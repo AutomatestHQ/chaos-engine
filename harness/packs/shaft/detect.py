@@ -1,7 +1,5 @@
 """Read-only SHAFT project detector. Never runs Maven or Gradle."""
-
 from __future__ import annotations
-
 import hashlib
 import json
 import os
@@ -9,7 +7,6 @@ import re
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-
 NAMES = ("shaft-engine-users", "shaft-core-developers")
 USER = "shaft-engine-users"
 CORE = "shaft-core-developers"
@@ -27,33 +24,23 @@ _GRADLE_PROP_ASSIGN = re.compile(
     r"""(?:val\s+|ext\.|set\s*\(\s*['"]|def\s+)?([A-Za-z0-9_.-]+)\s*(?:=|:)\s*['"]([^'"]+)['"]"""
 )
 _TAG = re.compile(r"<([A-Za-z0-9_.-]+)>\s*([^<]*?)\s*</\1>", re.S)
-
-
 def descriptor() -> dict[str, object]:
     path = Path(__file__).resolve().parent / "source.json"
     document = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(document, dict):
         raise ValueError("CE-INSTALL-FAILED: shaft source descriptor is invalid")
     return document
-
-
 def no_auto(environ: dict[str, str] | None = None) -> bool:
     source = os.environ if environ is None else environ
     return str(source.get("CHAOS_ENGINE_NO_AUTO_ADDONS", "")).strip() == "1"
-
-
 def _canon(names: set[str] | None) -> set[str]:
     aliases = {name.replace("-", ""): name for name in NAMES}
     found: set[str] = set()
     for name in names or ():
         found.add(name if name in NAMES else aliases.get(name.replace("-", ""), name))
     return found
-
-
 def denials_path(project: Path) -> Path:
     return Path(project) / DENIALS
-
-
 def denied(project: Path) -> set[str]:
     path = denials_path(project)
     try:
@@ -64,8 +51,6 @@ def denied(project: Path) -> set[str]:
     if not isinstance(values, list):
         return set()
     return {item for item in values if item in NAMES}
-
-
 def record_flags(project: Path, requested: set[str] | None, removed: set[str] | None) -> None:
     """Remember --without until a later --with. The file lives outside the payload."""
     requested, removed = _canon(requested), _canon(removed)
@@ -79,12 +64,8 @@ def record_flags(project: Path, requested: set[str] | None, removed: set[str] | 
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"denied": sorted(current)}, indent=2) + "\n", encoding="utf-8")
-
-
 def _strip_xml_comments(text: str) -> str:
     return re.sub(r"<!--.*?-->", "", text, flags=re.S)
-
-
 def _strip_line_comments(text: str, *, hash_comment: bool = False) -> str:
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     kept = []
@@ -95,45 +76,32 @@ def _strip_line_comments(text: str, *, hash_comment: bool = False) -> str:
             line = re.sub(r"//.*", "", line)
         kept.append(line)
     return "\n".join(kept)
-
-
 def _tag(block: str, name: str) -> str:
     match = re.search(rf"<{name}>\s*([^<]*?)\s*</{name}>", block, re.S)
     return match.group(1).strip() if match else ""
-
-
 def _own_artifact(text: str) -> str:
     without_parent = re.sub(r"<parent\b[^>]*>.*?</parent>", "", text, flags=re.S)
     return _tag(without_parent, "artifactId")
-
-
 def _properties(text: str) -> dict[str, str]:
     found: dict[str, str] = {}
     for block in re.findall(r"<properties\b[^>]*>(.*?)</properties>", text, flags=re.S):
         for match in _TAG.finditer(block):
             found[match.group(1)] = match.group(2).strip()
     return found
-
-
 def _modules(text: str) -> list[str]:
     found = []
     for block in re.findall(r"<modules\b[^>]*>(.*?)</modules>", text, flags=re.S):
         found.extend(re.findall(r"<module>\s*([^<]+?)\s*</module>", block))
     return found
-
-
 def _dependencies(text: str) -> list[tuple[str, str, str]]:
     rows = []
     for block in re.findall(r"<dependency\b[^>]*>(.*?)</dependency>", text, flags=re.S):
         rows.append((_tag(block, "groupId"), _tag(block, "artifactId"), _tag(block, "version")))
     return rows
-
-
 def iter_poms(project: Path) -> list[tuple[Path, str]]:
     """Root POM plus module POMs through depth 3, at most 50 files. Depth 4 is not read."""
     project = Path(project)
     found: list[tuple[Path, str]] = []
-
     def add(path: Path, depth: int, props: dict[str, str]) -> None:
         if len(found) >= 50 or depth > 3 or not path.is_file():
             return
@@ -146,28 +114,19 @@ def iter_poms(project: Path) -> list[tuple[Path, str]]:
         inherited.update(_properties(text))
         for module in _modules(text):
             add(path.parent / module / "pom.xml", depth + 1, inherited)
-
     add(project / "pom.xml", 1, {})
     return found
-
-
 def _artifact_matches(artifact: str, rules: dict[str, object]) -> bool:
     if artifact in {str(item) for item in rules.get("artifactIds", [])}:
         return True
     return any(artifact.startswith(str(prefix)) for prefix in rules.get("artifactPrefixes", []))
-
-
 def _resolve_token(token: str, props: dict[str, str]) -> str:
     match = re.fullmatch(r"\$\{([^}]+)\}", token or "")
     if match is None:
         return token
     return props.get(match.group(1), "")
-
-
 def _known(token: str) -> bool:
     return token in {"latest", "main"} or TAG.fullmatch(token or "") is not None
-
-
 def _parent_coordinate(text: str, props: dict[str, str], rules: dict[str, object]) -> tuple[str, str, str] | None:
     allowed_groups = {str(item) for item in rules.get("groupIds", [])}
     allowed_artifacts = {str(item) for item in rules.get("coreArtifactIds", [])}
@@ -178,8 +137,6 @@ def _parent_coordinate(text: str, props: dict[str, str], rules: dict[str, object
         if group in allowed_groups and (artifact in allowed_artifacts or _artifact_matches(artifact, rules)):
             return group, artifact, _resolve_token(version, props) or version
     return None
-
-
 def _gradle_properties(project: Path) -> dict[str, str]:
     props: dict[str, str] = {}
     path = Path(project) / "gradle.properties"
@@ -197,8 +154,6 @@ def _gradle_properties(project: Path) -> dict[str, str]:
             key, _, val = stripped.partition("=")
             props[key.strip()] = val.strip()
     return props
-
-
 def _resolve_gradle_version(version: str, versions: dict[str, str], gradle_props: dict[str, str]) -> str:
     raw = (version or "").strip().strip('"').strip("'")
     if raw in versions:
@@ -207,14 +162,11 @@ def _resolve_gradle_version(version: str, versions: dict[str, str], gradle_props
     if match is not None:
         return gradle_props.get(match.group(1), "")
     return raw
-
-
 def _iter_gradle_files(project: Path) -> list[Path]:
     """Root Gradle files, version catalog, and bounded settings.gradle(.kts) modules (depth<=3, max 50)."""
     project = Path(project)
     found: list[Path] = []
     seen: set[Path] = set()
-
     def add(path: Path) -> None:
         if len(found) >= 50 or path in seen or not path.is_file() or path.is_symlink():
             return
@@ -226,10 +178,8 @@ def _iter_gradle_files(project: Path) -> list[Path]:
             return
         seen.add(path)
         found.append(path)
-
     for rel in ("build.gradle", "build.gradle.kts", "gradle/libs.versions.toml"):
         add(project / rel)
-
     for settings_name in ("settings.gradle", "settings.gradle.kts"):
         settings_path = project / settings_name
         if not settings_path.is_file() or settings_path.is_symlink():
@@ -248,8 +198,6 @@ def _iter_gradle_files(project: Path) -> list[Path]:
                 add(sub / "build.gradle")
                 add(sub / "build.gradle.kts")
     return found
-
-
 def _toml_inline_tables(text: str, versions: dict[str, str], rules: dict[str, object]) -> list[tuple[int, str]]:
     """Parse [libraries] entries with separate group/name fields in libs.versions.toml."""
     found: list[tuple[int, str]] = []
@@ -284,8 +232,6 @@ def _toml_inline_tables(text: str, versions: dict[str, str], rules: dict[str, ob
             if ver:
                 found.append((0 if _known(ver) else 1, ver))
     return found
-
-
 def detect(project: Path) -> dict[str, object]:
     """Return kind core|user|none, the winning version, where it was found, and add-on names."""
     project = Path(project)
@@ -363,14 +309,10 @@ def detect(project: Path) -> dict[str, object]:
         "addons": [USER],
         "distribution": "portable",
     }
-
-
 def is_auto_tools_disabled(environ: Mapping[str, str] | None = None) -> bool:
     """True when CHAOS_ENGINE_SHAFT_AUTO_TOOLS disables automatic provisioning."""
     env = os.environ if environ is None else environ
     return str(env.get("CHAOS_ENGINE_SHAFT_AUTO_TOOLS") or "").strip().casefold() in {"0", "false", "no", "off"}
-
-
 def project_fingerprint(
     project: Path,
     *,
@@ -406,8 +348,6 @@ def project_fingerprint(
         "detectedFrom": origin,
         "digest": digest,
     }
-
-
 def _toml_versions(text: str) -> dict[str, str]:
     versions: dict[str, str] = {}
     in_versions = False
@@ -420,8 +360,6 @@ def _toml_versions(text: str) -> dict[str, str]:
             key, _, value = stripped.partition("=")
             versions[key.strip()] = value.strip().strip('"').strip("'")
     return versions
-
-
 def _parent_properties(path: Path, text: str) -> dict[str, str]:
     props: dict[str, str] = {}
     for block in re.findall(r"<parent\b[^>]*>(.*?)</parent>", text, flags=re.S):
@@ -437,8 +375,6 @@ def _parent_properties(path: Path, text: str) -> dict[str, str]:
             continue
         props.update(_properties(parent_text))
     return props
-
-
 def _is_core(project: Path, rules: dict[str, object]) -> bool:
     profile = project / "shaft-skills" / "ce-pack" / "profile.json"
     entry = project / "shaft-skills" / "ce-pack" / "entrypoint.md"
@@ -460,8 +396,6 @@ def _is_core(project: Path, rules: dict[str, object]) -> bool:
     text = _strip_xml_comments(pom.read_text(encoding="utf-8", errors="replace"))
     own = _own_artifact(text)
     return own in {str(item) for item in rules.get("coreArtifactIds", [])}
-
-
 def shaft_auto(project: Path, found: set[str]) -> tuple[set[str], set[str]]:
     """Add-ons reidentify should select or drop. Denial and --no-auto-addons win."""
     if no_auto():
@@ -473,8 +407,6 @@ def shaft_auto(project: Path, found: set[str]) -> tuple[set[str], set[str]]:
     if info["kind"] == "none":
         return set(), set(NAMES) & found
     return wanted, (set(NAMES) & found) - wanted
-
-
 def apply_identity(
     project: Path,
     found: dict[str, dict[str, object]],
@@ -502,8 +434,6 @@ def apply_identity(
         return set(select) - set(NAMES), set(drop) | (set(NAMES) & names), set(removed) - set(NAMES)
     extra_select, extra_drop = shaft_auto(project, names)
     return set(select) | extra_select, set(drop) | extra_drop, removed
-
-
 def names_to_drop(project: Path) -> set[str]:
     if no_auto():
         return set()
@@ -512,8 +442,6 @@ def names_to_drop(project: Path) -> set[str]:
     if detect(project)["kind"] == "none":
         return set(NAMES)
     return set(NAMES) - set(detect(project)["addons"])
-
-
 def doctor_note(project: Path) -> dict[str, str] | None:
     """Warn on a user-project version mismatch, or when skills were never installed.
 
@@ -538,19 +466,13 @@ def doctor_note(project: Path) -> dict[str, str] | None:
     )
     fix = "fix-next: rerun the installer or pass --with-shaft-engine-users"
     return {"warning": warning, "fixNext": fix}
-
-
 def _expand_env_path(raw: str | None) -> Path | None:
     text = str(raw or "").strip()
     if not text:
         return None
     return Path(os.path.expandvars(os.path.expanduser(text)))
-
-
 def _resolve_user_home(env: Mapping[str, str]) -> Path:
     return _expand_env_path(env.get("CHAOS_ENGINE_USER_HOME")) or Path.home()
-
-
 def _ce_user_data_root(environ: Mapping[str, str] | None = None) -> Path:
     env = os.environ if environ is None else environ
     override = _expand_env_path(env.get("CHAOS_ENGINE_USER_DIR"))
@@ -564,8 +486,6 @@ def _ce_user_data_root(environ: Mapping[str, str] | None = None) -> Path:
         return user_home / "Library" / "Application Support" / "chaos-engine"
     base = _expand_env_path(env.get("XDG_DATA_HOME")) or (user_home / ".local" / "share")
     return base / "chaos-engine"
-
-
 def shared_cache_root(environ: Mapping[str, str] | None = None) -> Path:
     """Return shared user-level SHAFT cache root across projects on this host."""
     env = os.environ if environ is None else environ
@@ -580,8 +500,6 @@ def shared_cache_root(environ: Mapping[str, str] | None = None) -> Path:
     cache_override = _expand_env_path(env_dict.get("CHAOS_ENGINE_CACHE_DIR"))
     assert cache_override is not None
     return cache_override / "shaft-shared"
-
-
 def _ce_user_state_root(environ: Mapping[str, str] | None = None) -> Path:
     env = os.environ if environ is None else environ
     override = _expand_env_path(env.get("CHAOS_ENGINE_STATE_DIR"))
@@ -595,8 +513,6 @@ def _ce_user_state_root(environ: Mapping[str, str] | None = None) -> Path:
         return user_home / "Library" / "Application Support" / "chaos-engine" / "state"
     base = _expand_env_path(env.get("XDG_STATE_HOME")) or (user_home / ".local" / "state")
     return base / "chaos-engine"
-
-
 def user_workspace_sentinel_path(project: Path, *, environ: Mapping[str, str] | None = None) -> Path:
     """Return canonical workspace sentinel path under user state root."""
     try:
@@ -606,8 +522,6 @@ def user_workspace_sentinel_path(project: Path, *, environ: Mapping[str, str] | 
     slug = re.sub(r"[^A-Za-z0-9._-]+", "-", canonical.name or "workspace").strip("-")[:32] or "workspace"
     digest = hashlib.sha256(os.path.normcase(str(canonical)).encode("utf-8")).hexdigest()[:12]
     return _ce_user_state_root(environ) / "workspaces" / f"{slug}-{digest}" / "shaft-provision.json"
-
-
 def _user_sentinel(project: Path, *, environ: Mapping[str, str] | None = None) -> dict[str, object]:
     env = os.environ if environ is None else environ
     resolved = Path(project).resolve()
@@ -621,8 +535,6 @@ def _user_sentinel(project: Path, *, environ: Mapping[str, str] | None = None) -
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return {}
     return doc if isinstance(doc, dict) else {}
-
-
 def _receipt(project: Path, *, environ: Mapping[str, str] | None = None) -> dict[str, object]:
     path = Path(project) / ".chaos-engine" / "addons" / USER / "receipt.json"
     try:
@@ -643,8 +555,6 @@ def _receipt(project: Path, *, environ: Mapping[str, str] | None = None) -> dict
             pass
         return {"tag": tag, "version": str(sentinel.get("version") or tag), "scope": "user"}
     return {}
-
-
 def shaft_agentic_data_root(environ: Mapping[str, str] | None = None) -> Path:
     """Match ``install_shaft_agentic_tools.py:application_data_root()`` across OSes."""
     env = os.environ if environ is None else environ
@@ -656,8 +566,6 @@ def shaft_agentic_data_root(environ: Mapping[str, str] | None = None) -> Path:
         return user_home / "Library" / "Application Support" / "ShaftHQ" / "shaft-mcp"
     base = _expand_env_path(env.get("XDG_DATA_HOME")) or (user_home / ".local" / "share")
     return base / "shafthq" / "shaft-mcp"
-
-
 def shaft_agentic_receipt(environ: dict[str, str] | None = None) -> dict[str, object]:
     path = shaft_agentic_data_root(environ) / "install-receipt.json"
     try:
@@ -665,14 +573,11 @@ def shaft_agentic_receipt(environ: dict[str, str] | None = None) -> dict[str, ob
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return {}
     return document if isinstance(document, dict) else {}
-
-
 def doctor_readiness(
     project: Path, *, environ: dict[str, str] | None = None
 ) -> dict[str, object] | None:
     """Readiness rows for SHAFT skills, ``shaft-cli``, and ``shaft-mcp`` in SHAFT projects."""
     import shutil
-
     project = Path(project)
     info = detect(project)
     kind = str(info.get("kind") or "none")
@@ -699,11 +604,9 @@ def doctor_readiness(
             "status": "missing",
             "fixNext": "rerun the ChaosEngine installer or pass --with-shaft-engine-users",
         }
-
     agentic = shaft_agentic_receipt(environ)
     components = agentic.get("components") if isinstance(agentic.get("components"), dict) else {}
     installed_ver = str(agentic.get("version") or "")
-
     env = os.environ if environ is None else environ
     search_path = env.get("PATH")
     cli_comp = components.get("shaft-cli") if isinstance(components.get("shaft-cli"), dict) else {}
@@ -730,7 +633,6 @@ def doctor_readiness(
             "status": "missing",
             "fixNext": "run scripts/mcp/install_shaft_agentic_tools.py --install-shaft-cli",
         }
-
     mcp_comp = components.get("shaft-mcp") if isinstance(components.get("shaft-mcp"), dict) else {}
     mcp_path = str(mcp_comp.get("path") or "")
     mcp_present = bool(mcp_path and Path(mcp_path).is_file())
@@ -754,7 +656,6 @@ def doctor_readiness(
             "status": "missing",
             "fixNext": "run scripts/mcp/install_shaft_agentic_tools.py --client <host>",
         }
-
     out: dict[str, object] = {
         "kind": kind,
         "version": expected_version,

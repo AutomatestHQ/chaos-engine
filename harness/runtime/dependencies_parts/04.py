@@ -26,8 +26,6 @@ def _crosscheck_dispatch_ownership(
             path, digest = dispatch["path"], dispatch["sha256"]
         if files.get(path) != digest:
             raise ValueError(f"dependency dispatch ownership digest drift detected: {name}")
-
-
 def _install_candidate_payload(
     project: Path,
     generation: Path,
@@ -130,8 +128,6 @@ def _install_candidate_payload(
         verify_installed_core=True,
     )
     return record
-
-
 def _cleanup_candidate_paths(removals, holds: ExitStack, failed: bool) -> None:
     try:
         if os.name != "nt":
@@ -166,8 +162,6 @@ def _cleanup_candidate_paths(removals, holds: ExitStack, failed: bool) -> None:
     except Exception:
         if not failed:
             raise
-
-
 def prepare_candidate(
     project: Path,
     specification: dict[str, object],
@@ -261,18 +255,15 @@ def prepare_candidate(
             (generation, candidate_hold, "candidate generation"),
             (transaction, candidate_transaction_hold, "candidate transaction"),
         ]
-
         def validate_holds() -> None:
             for path, held, label in held_paths:
                 _assert_held_directory(path, held, label)
-
         if runner is None:
             provision_generation_runtimes(
                 generation, transaction, specification, reporter=reporter,
                 confirmer=confirmer,
             )
             validate_holds()
-
         result = _install_candidate_payload(
             project,
             generation,
@@ -306,8 +297,6 @@ def prepare_candidate(
             ),
         )
         _cleanup_candidate_paths(removals, holds, failed)
-
-
 def unlink_owned_marker(path: Path, identity: tuple[int, int]) -> None:
     if is_link_or_reparse(path):
         raise ValueError("dependency build marker ownership drift detected")
@@ -326,29 +315,21 @@ def unlink_owned_marker(path: Path, identity: tuple[int, int]) -> None:
         if scratch.exists() and not path.exists():
             scratch.replace(path)
         raise
-
-
 def specification_digest(specification: dict[str, object]) -> str:
     tool_specification = {key: value for key, value in specification.items() if key != "components"}
     encoded = json.dumps(tool_specification, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(encoded).hexdigest()
-
-
 def capability_policy_digest(specification: dict[str, object]) -> str:
     components = specification.get("components")
     if not isinstance(components, dict):
         raise ValueError("dependency capability policy is missing or invalid")
     encoded = json.dumps(components, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(encoded).hexdigest()
-
-
 def is_generated_python_cache(relative: str, *, directory: bool = False) -> bool:
     parts = relative.split("/")
     if directory:
         return bool(parts) and parts[-1] == "__pycache__"
     return len(parts) >= 2 and parts[-2] == "__pycache__" and parts[-1].endswith(".pyc")
-
-
 def ownership_digest(
     files: dict[str, str], links: list[dict[str, str]] | None = None
 ) -> str:
@@ -367,8 +348,6 @@ def ownership_digest(
         digest.update(b"\0")
         digest.update(str(link.get("tag", "")).encode())
     return digest.hexdigest()
-
-
 def valid_link_records(value: object) -> bool:
     return isinstance(value, list) and all(
         isinstance(link, dict)
@@ -384,8 +363,6 @@ def valid_link_records(value: object) -> bool:
         )
         for link in value
     )
-
-
 def _lexical_path(path: Path) -> Path:
     value = os.path.abspath(path)
     if os.name == "nt" and value.startswith("\\\\?\\UNC\\"):
@@ -393,8 +370,6 @@ def _lexical_path(path: Path) -> Path:
     elif os.name == "nt" and value.startswith("\\\\?\\"):
         value = value[4:]
     return Path(value)
-
-
 def _windows_uv_junction_record(runtime: Path, path: Path) -> dict[str, str]:
     if os.name != "nt":
         raise ValueError("dependency runtime contains an unsupported reparse point")
@@ -423,8 +398,6 @@ def _windows_uv_junction_record(runtime: Path, path: Path) -> dict[str, str]:
         "type": "junction",
         "tag": "0xa0000003",
     }
-
-
 def _managed_link_target(
     runtime: Path, path: Path, active: set[Path] | None = None
 ) -> Path:
@@ -452,8 +425,6 @@ def _managed_link_target(
         elif not current.exists():
             raise DanglingRuntimeLink(f"dependency runtime link is dangling: {path}")
     return current
-
-
 def canonicalize_runtime_links(runtime: Path) -> None:
     """Validate every managed link, then rewrite safe targets for relocation."""
     runtime = _lexical_path(runtime)
@@ -474,8 +445,6 @@ def canonicalize_runtime_links(runtime: Path) -> None:
         path.symlink_to(target, target_is_directory=resolved.is_dir())
     for path, _, _ in links:
         _managed_link_target(runtime, path)
-
-
 def normalized_ownership_record(ownership: object) -> object:
     if not isinstance(ownership, dict):
         return ownership
@@ -504,8 +473,6 @@ def normalized_ownership_record(ownership: object) -> object:
     normalized["links"] = links
     normalized["sha256"] = ownership_digest(normalized_files, links)
     return normalized
-
-
 def ownership_record(
     runtime: Path, expected_links: dict[str, str] | None = None
 ) -> dict[str, object]:
@@ -540,8 +507,6 @@ def ownership_record(
         "links": links,
         "sha256": ownership_digest(files, links),
     }
-
-
 def _identity_from_stat(value) -> dict[str, int]:
     return {
         "size": value.st_size,
@@ -551,12 +516,8 @@ def _identity_from_stat(value) -> dict[str, int]:
         "device": value.st_dev,
         "inode": value.st_ino,
     }
-
-
 def _file_identity(path: Path) -> dict[str, int]:
     return _identity_from_stat(os.stat(path, follow_symlinks=False))
-
-
 def sealed_ownership_record(runtime: Path) -> dict[str, object]:
     if is_link_or_reparse(runtime):
         raise ValueError(f"dependency runtime is a link or reparse point: {runtime}")
@@ -591,8 +552,6 @@ def sealed_ownership_record(runtime: Path) -> dict[str, object]:
         "sha256": ownership_digest(files, links),
         "identities": identities,
     }
-
-
 def verify_sealed_ownership(
     runtime: Path, expected: object, *, full: bool = False
 ) -> None:
@@ -648,8 +607,6 @@ def verify_sealed_ownership(
             raise ValueError("dependency sealed generation identity drift detected")
         if digest != files[relative]:
             raise ValueError("dependency sealed generation content drift detected")
-
-
 def _capture_removal_files(
     generation: Path, files: dict, identities: dict
 ) -> dict[str, dict[str, int]]:
@@ -671,8 +628,6 @@ def _capture_removal_files(
             raise ValueError("dependency sealed generation changed before removal")
         captured[relative] = identity
     return captured
-
-
 def _validate_removal_links(generation: Path, links: list[dict[str, str]]) -> None:
     for link in links:
         relative = str(link["path"])
@@ -686,8 +641,6 @@ def _validate_removal_links(generation: Path, links: list[dict[str, str]]) -> No
                 raise ValueError("dependency sealed generation link changed before removal")
         else:
             raise ValueError("dependency sealed generation link is missing before removal")
-
-
 def _remove_captured_files(
     generation: Path, captured: dict[str, dict[str, int]]
 ) -> None:
@@ -697,8 +650,6 @@ def _remove_captured_files(
         if any(current.get(key) != identity.get(key) for key in ("size", "device", "inode")):
             raise ValueError("dependency sealed generation changed during removal")
         path.unlink()
-
-
 def _remove_owned_links(generation: Path, links: list[dict[str, str]]) -> None:
     for link in sorted(links, key=lambda item: str(item["path"]), reverse=True):
         path = generation / str(link["path"])
@@ -706,8 +657,6 @@ def _remove_owned_links(generation: Path, links: list[dict[str, str]]) -> None:
             path.unlink()
         else:
             path.rmdir()
-
-
 def _remove_generated_caches(generation: Path) -> set[str]:
     generated_directories: set[str] = set()
     for path in reversed(runtime_entries(generation)):
@@ -719,8 +668,6 @@ def _remove_generated_caches(generation: Path) -> set[str]:
         elif path.is_dir() and is_generated_python_cache(relative, directory=True):
             generated_directories.add(relative)
     return generated_directories
-
-
 def _remove_empty_directories(generation: Path, directories: set[str]) -> bool:
     for relative in sorted(
         directories, key=lambda value: (value.count("/"), value), reverse=True
@@ -739,8 +686,6 @@ def _remove_empty_directories(generation: Path, directories: set[str]) -> bool:
             raise
         return False
     return True
-
-
 def _remove_sealed_generation_contents(
     generation: Path,
     ownership: dict[str, object],
@@ -755,32 +700,24 @@ def _remove_sealed_generation_contents(
         raise ValueError("dependency sealed generation ownership is invalid")
     if not isinstance(directories, list) or not valid_link_records(links):
         raise ValueError("dependency sealed generation ownership is invalid")
-
     captured = _capture_removal_files(generation, files, identities)
-
     receipt_bytes = _read_regular_relative(
         generation, RECEIPT_NAME, "generation removal receipt", MAX_RECEIPT_BYTES
     )
     if hashlib.sha256(receipt_bytes).hexdigest() != receipt_sha256:
         raise ValueError("dependency generation receipt changed before removal")
     receipt_identity = _file_identity(generation / RECEIPT_NAME)
-
     _validate_removal_links(generation, links)
     _remove_captured_files(generation, captured)
     _remove_owned_links(generation, links)
-
     if _file_identity(generation / RECEIPT_NAME) != receipt_identity:
         raise ValueError("dependency generation receipt changed during removal")
     (generation / RECEIPT_NAME).unlink()
-
     generated_directories = _remove_generated_caches(generation)
-
     removable_directories = {
         str(relative) for relative in directories if isinstance(relative, str)
     } | generated_directories
     return _remove_empty_directories(generation, removable_directories)
-
-
 def remove_generation(project: Path, record: dict[str, str]) -> None:
     """Delete one unselected verified generation without following path links."""
     project = _trusted_root(project.absolute(), "project")
@@ -819,8 +756,6 @@ def remove_generation(project: Path, record: dict[str, str]) -> None:
         receipt["ownership"],
         record["receiptSha256"],
     )
-
-
 def _pointer_generation_records(pointer: dict[str, object]) -> list[dict[str, str]]:
     records = [_validate_generation_record(pointer["active"])]
     if pointer.get("previous") is not None:
@@ -828,8 +763,6 @@ def _pointer_generation_records(pointer: dict[str, object]) -> list[dict[str, st
         if previous not in records:
             records.append(previous)
     return records
-
-
 def prepare_generation_remove(
     project: Path,
     *,
@@ -869,8 +802,6 @@ def prepare_generation_remove(
         raise ValueError("dependency active generation does not match installed core")
     pointer_path.replace(removing_path)
     return records
-
-
 def cancel_generation_remove(project: Path) -> None:
     """Restore a prepared pointer after another uninstall resource failed."""
     project = _trusted_root(project.absolute(), "project")
@@ -888,8 +819,6 @@ def cancel_generation_remove(project: Path) -> None:
             verify_installed_core=False,
         )
     removing_path.replace(pointer_path)
-
-
 def finalize_generation_remove(project: Path) -> None:
     """Remove only authenticated selected generations, leaving foreign files intact."""
     project = _trusted_root(project.absolute(), "project")
@@ -912,8 +841,6 @@ def finalize_generation_remove(project: Path) -> None:
         if container.is_dir() and not any(container.iterdir()):
             container.rmdir()
     removing_path.unlink()
-
-
 def _project_runtime_python_pin(specification: dict[str, object]) -> str:
     """Series passed to project-runtime ``uv tool install --python`` (#6782)."""
     dependencies = specification.get("dependencies")
@@ -922,8 +849,6 @@ def _project_runtime_python_pin(specification: dict[str, object]) -> str:
     if not isinstance(series, str) or re.fullmatch(r"3\.\d+", series.strip()) is None:
         raise ValueError("project runtime install requires the Python maximum series")
     return series.strip()
-
-
 def install_plan(runtime: Path, specification: dict[str, object]) -> dict[str, list[list[str]]]:
     if specification.get("schemaVersion") == 3:
         validate_runtime_specification(specification)
@@ -957,8 +882,6 @@ def install_plan(runtime: Path, specification: dict[str, object]) -> dict[str, l
             [npm, "install", "--prefix", str(npm_prefix), str(tools["memory"]["package"])],  # type: ignore[index]
         ],
     }
-
-
 def tool_environment(runtime: Path) -> dict[str, str]:
     return {
         "UV_TOOL_DIR": str(runtime / "uv-tools"),
@@ -970,8 +893,6 @@ def tool_environment(runtime: Path) -> dict[str, str]:
         "NPM_CONFIG_PREFIX": str(runtime / "npm"),
         "PYTHONDONTWRITEBYTECODE": "1",
     }
-
-
 def freshness(receipt: dict[str, object], now: datetime | None = None) -> str:
     current = now or datetime.now(timezone.utc)
     try:
@@ -983,16 +904,12 @@ def freshness(receipt: dict[str, object], now: datetime | None = None) -> str:
     if checked > current + timedelta(minutes=5):
         raise ValueError("dependency receipt timestamp is in the future")
     return "stale" if current - checked > STALE_AFTER else "fresh"
-
-
 def load_specification(path: Path) -> dict[str, object]:
     value = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(value, dict):
         raise ValueError("dependency specification must be an object")
     validate_runtime_specification(value)
     return value
-
-
 def probe_plan(runtime: Path) -> dict[str, list[list[str]]]:
     bootstrap = runtime / "bootstrap" / ("Scripts" if os.name == "nt" else "bin")
     bin_dir = runtime / "bin"
@@ -1009,12 +926,8 @@ def probe_plan(runtime: Path) -> dict[str, list[list[str]]]:
             [node, str(memory_javascript(runtime, "memory-mcp")), "--help"],
         ],
     }
-
-
 _TOOL_INSTALL_TIMEOUT_ENV = "CHAOS_ENGINE_TOOL_INSTALL_TIMEOUT"
 _DEFAULT_TOOL_INSTALL_TIMEOUT = 900
-
-
 def tool_install_timeout() -> int:
     """Npm and tool install limit. Default is above 300s; the env var overrides it."""
     raw = (os.environ.get(_TOOL_INSTALL_TIMEOUT_ENV) or "").strip()
@@ -1026,8 +939,6 @@ def tool_install_timeout() -> int:
         if value > 0:
             return value
     return _DEFAULT_TOOL_INSTALL_TIMEOUT
-
-
 def _command_failure_suffix(error: BaseException) -> str:
     """Timeout, exit code, or stderr tail. The command path alone is not the failure."""
     details: list[str] = []
@@ -1046,8 +957,6 @@ def _command_failure_suffix(error: BaseException) -> str:
     if not details:
         details.append(str(error).strip() or error.__class__.__name__)
     return " (" + "; ".join(details) + ")"
-
-
 def run_command(command: list[str], environment: dict[str, str]) -> subprocess.CompletedProcess[str]:
     merged = os.environ.copy()
     merged.update(environment)
@@ -1060,8 +969,6 @@ def run_command(command: list[str], environment: dict[str, str]) -> subprocess.C
         stdin=subprocess.DEVNULL,
         timeout=tool_install_timeout(),
     )
-
-
 def invoke_tool_runner(runner, command: list[str], environment: dict[str, str]):
     """Call (command, environment) runners; adapt subprocess.run (env= kwargs)."""
     try:
@@ -1081,8 +988,6 @@ def invoke_tool_runner(runner, command: list[str], environment: dict[str, str]):
             timeout=tool_install_timeout(),
             **extra,
         )
-
-
 def execute_plan(
     runtime: Path,
     specification: dict[str, object],
@@ -1152,8 +1057,6 @@ def execute_plan(
         json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     return receipt
-
-
 def relative_command(runtime: Path, command: list[str]) -> list[str]:
     result = command.copy()
     for index, item in enumerate(result):
@@ -1163,8 +1066,6 @@ def relative_command(runtime: Path, command: list[str]) -> list[str]:
             # External system executables remain absolute; only runtime-owned paths relocate.
             pass
     return result
-
-
 def runtime_ownership_state(
     runtime: Path,
     receipt: dict[str, object],
@@ -1225,8 +1126,6 @@ def runtime_ownership_state(
     ):
         raise ValueError("dependency runtime ownership drift detected")
     return "missing-only"
-
-
 def repair(  # noqa: MC0001 - one locked transaction keeps recovery and publication atomic.
     runtime: Path,
     specification: dict[str, object],
@@ -1341,8 +1240,6 @@ def repair(  # noqa: MC0001 - one locked transaction keeps recovery and publicat
                     # The verified tombstone is durable recovery state for the next call.
                     pass
             return receipt
-
-
 def read_receipt(runtime: Path) -> dict[str, object]:
     try:
         receipt = json.loads((runtime / RECEIPT_NAME).read_text(encoding="utf-8"))
@@ -1357,8 +1254,6 @@ def read_receipt(runtime: Path) -> dict[str, object]:
     ):
         raise ValueError("ChaosEngine dependency receipt schema is unsupported")
     return receipt
-
-
 def verify_receipt(
     runtime: Path,
     receipt: dict[str, object],
@@ -1402,15 +1297,11 @@ def verify_receipt(
             candidate = runtime / path if isinstance(path, str) else runtime
             if not isinstance(path, str) or not isinstance(expected_digest, str) or sha256(candidate) != expected_digest:
                 raise ValueError("dependency entrypoint drift detected")
-
-
 def verify_receipt_integrity(receipt: dict[str, object]) -> None:
     integrity_receipt = {key: value for key, value in receipt.items() if key != "receiptIntegritySha256"}
     integrity = json.dumps(integrity_receipt, sort_keys=True, separators=(",", ":")).encode()
     if receipt["receiptIntegritySha256"] != hashlib.sha256(integrity).hexdigest():
         raise ValueError("dependency receipt integrity drift detected")
-
-
 def upgrade_capability_receipt(
     runtime: Path, receipt: dict[str, object], specification: dict[str, object]
 ) -> dict[str, object]:
@@ -1453,8 +1344,6 @@ def upgrade_capability_receipt(
             temporary.unlink()
     verify_receipt(runtime, upgraded, specification)
     return upgraded
-
-
 def doctor(
     runtime: Path,
     runner=run_command,
@@ -1472,8 +1361,6 @@ def doctor(
         "freshness": freshness(receipt, now),
         "checkedAt": receipt["checkedAt"],
     }
-
-
 def status(
     runtime: Path,
     specification: dict[str, object],
@@ -1486,8 +1373,6 @@ def status(
         "freshness": freshness(receipt, now),
         "checkedAt": receipt["checkedAt"],
     }
-
-
 def deps_fingerprint(specification: dict[str, object] | None = None) -> str:
     """SHA-256 of pinned dependency bytes, Python minor, and OS/arch."""
     parts: list[str] = []
@@ -1510,8 +1395,6 @@ def deps_fingerprint(specification: dict[str, object] | None = None) -> str:
     parts.append(platform.system())
     parts.append(platform.machine())
     return hashlib.sha256("|".join(parts).encode()).hexdigest()
-
-
 def deps_cache_hit(generation: Path, fingerprint: str, entrypoints: list[Path]) -> bool:
     """True when this generation already recorded the fingerprint and pins exist."""
     if os.environ.get("CHAOS_ENGINE_FORCE_REPROVISION") == "1":
@@ -1524,11 +1407,7 @@ def deps_cache_hit(generation: Path, fingerprint: str, entrypoints: list[Path]) 
     if recorded != fingerprint:
         return False
     return all(path.is_file() for path in entrypoints)
-
-
 _provision_generation_runtimes = provision_generation_runtimes
-
-
 def provision_generation_runtimes(
     generation: Path, transaction: Path, specification: dict[str, object], *,
     opener=urllib.request.urlopen, reporter=None, confirmer=None,

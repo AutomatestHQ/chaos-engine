@@ -6,15 +6,12 @@ applies a key only when that level's letter is in the catalog row (``U`` user,
 refused from every file before that skip. CLI-only keys in a file are ignored
 with a warning.
 """
-
 from __future__ import annotations
-
 import json
 import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-
 try:
     from runtime.install_options import (
         BY_KEY,
@@ -59,22 +56,16 @@ except ImportError:  # executed from the stage-1 bootstrap embed
         prefer_existing,
         state_dir,
     )
-
-
 class ConfigError(ValueError):
     """A config file cannot be applied. ``code`` is the stable token."""
-
     def __init__(self, code: str, detail: str) -> None:
         self.code = code
         super().__init__(f"{code} {detail}")
-
-
 @dataclass
 class Resolved:
     values: dict[str, object]
     sources: dict[str, str]
     warnings: list[str] = field(default_factory=list)
-
     def to_show(self) -> dict[str, object]:
         keys = []
         for row in CATALOG:
@@ -86,8 +77,6 @@ class Resolved:
                 }
             )
         return {"keys": keys, "warnings": list(self.warnings)}
-
-
 def user_config_path(explicit: Path | None = None, environ: dict[str, str] | None = None) -> Path:
     if explicit is not None:
         return Path(explicit)
@@ -96,25 +85,16 @@ def user_config_path(explicit: Path | None = None, environ: dict[str, str] | Non
         if override:
             return Path(os.path.expandvars(os.path.expanduser(override))) / "config.toml"
     return config_dir() / "config.toml"
-
-
 def project_config_path(project: Path) -> Path:
     return Path(project) / ".chaos-engine.toml"
-
-
 def local_config_path(project: Path) -> Path:
     return Path(project) / ".chaos-engine.local.toml"
-
 def state_config_path(project: Path) -> Path:
     return Path(project) / ".chaos-engine-state" / "config.json"
-
-
 def _jsonable(value: object) -> object:
     if isinstance(value, tuple):
         return list(value)
     return value
-
-
 def _flatten(document: dict, prefix: str = "") -> dict[str, object]:
     flat: dict[str, object] = {}
     for key, value in document.items():
@@ -124,11 +104,8 @@ def _flatten(document: dict, prefix: str = "") -> dict[str, object]:
         else:
             flat[name] = value
     return flat
-
-
 def _read_toml(path: Path) -> dict[str, object]:
     import tomllib
-
     raw = path.read_bytes()
     if raw.startswith(b"\xef\xbb\xbf"):
         raw = raw[3:]
@@ -143,8 +120,6 @@ def _read_toml(path: Path) -> dict[str, object]:
     if not isinstance(loaded, dict):
         raise ConfigError("CE_CONFIG_INVALID", f"{path}:file")
     return loaded
-
-
 def _truthy(value: str) -> bool | None:
     token = value.strip().casefold()
     if token in {"1", "true", "yes", "on"}:
@@ -152,12 +127,8 @@ def _truthy(value: str) -> bool | None:
     if token in {"0", "false", "no", "off"}:
         return False
     return None
-
-
 def _csv(value: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in value.split(",") if part.strip())
-
-
 def _check_secret(key: str, path: Path) -> None:
     if key in BY_KEY or key == "schema":
         return
@@ -166,8 +137,6 @@ def _check_secret(key: str, path: Path) -> None:
     leaf = key.rsplit(".", 1)[-1]
     if SECRET_KEY.search(leaf) or SECRET_KEY.search(key):
         raise ConfigError("CE_CONFIG_SECRET", f"{path}:{key}")
-
-
 def _coerce(row: InstallOption, value: object, path: Path) -> object:
     if row.kind == "bool":
         if isinstance(value, bool):
@@ -207,8 +176,6 @@ def _coerce(row: InstallOption, value: object, path: Path) -> object:
                 raise ConfigError("CE_CONFIG_INVALID", f"{path}:{row.key}")
         return tuple(items)
     raise ConfigError("CE_CONFIG_INVALID", f"{path}:{row.key}")
-
-
 def _load_file(path: Path, *, source: str, warnings: list[str]) -> dict[str, tuple[object, str]]:
     if not path.is_file():
         return {}
@@ -243,8 +210,6 @@ def _load_file(path: Path, *, source: str, warnings: list[str]) -> dict[str, tup
             continue
         found[key] = (coerced, source)
     return found
-
-
 def _load_state_json(path: Path, *, warnings: list[str]) -> dict[str, tuple[object, str]]:
     if not path.is_file():
         return {}
@@ -282,7 +247,6 @@ def _load_state_json(path: Path, *, warnings: list[str]) -> dict[str, tuple[obje
             continue
         found[key] = (coerced, "project-state")
     return found
-
 def _marker_layers(project: Path) -> dict[str, tuple[object, str]]:
     found: dict[str, tuple[object, str]] = {}
     root = Path(project)
@@ -304,8 +268,6 @@ def _marker_layers(project: Path) -> dict[str, tuple[object, str]]:
                 if name in enabled and enabled[name] is False:
                     found[f"components.{name}"] = (False, f"marker:{bundle.as_posix()}")
     return found
-
-
 def _env_value(row: InstallOption, environ: dict[str, str]) -> object | None:
     if not row.env or not row.env_kind:
         return None
@@ -351,8 +313,6 @@ def _env_value(row: InstallOption, environ: dict[str, str]) -> object | None:
             raise ConfigError("CE_CONFIG_INVALID", f"env:{row.env[0]}")
         return "refuse" if parsed else "copy-aside"
     return None
-
-
 def _cli_value(row: InstallOption, args: object) -> object | None:
     if args is None or not row.dest:
         return None
@@ -383,8 +343,6 @@ def _cli_value(row: InstallOption, args: object) -> object | None:
     if row.kind == "path":
         return str(value)
     return value
-
-
 def _without_env(environ: dict[str, str]) -> dict[str, object]:
     raw = environ.get("CHAOS_ENGINE_WITHOUT", "")
     if not raw.strip():
@@ -395,8 +353,6 @@ def _without_env(environ: dict[str, str]) -> dict[str, object]:
             raise ConfigError("CE_CONFIG_INVALID", "env:CHAOS_ENGINE_WITHOUT")
         found[f"components.{name}"] = False
     return found
-
-
 def resolve_config(
     project: Path | None,
     *,
@@ -409,7 +365,6 @@ def resolve_config(
     warnings: list[str] = []
     values: dict[str, object] = {row.key: row.default for row in CATALOG}
     sources: dict[str, str] = {row.key: "default" for row in CATALOG}
-
     def put(key: str, value: object, source: str, *, merge: bool = False) -> None:
         if merge and key in MERGE_LIST_KEYS:
             current = values.get(key) or ()
@@ -424,7 +379,6 @@ def resolve_config(
         else:
             values[key] = value
         sources[key] = source
-
     if project is not None:
         for key, (value, source) in _marker_layers(Path(project)).items():
             put(key, value, source)
@@ -441,7 +395,6 @@ def resolve_config(
     elif explicit_config is not None:
         for key, (value, origin) in _load_file(Path(explicit_config), source="user", warnings=warnings).items():
             put(key, value, origin, merge=key in MERGE_LIST_KEYS)
-
     for key, value in _without_env(env).items():
         put(key, value, "env:CHAOS_ENGINE_WITHOUT")
     for row in CATALOG:
@@ -462,16 +415,12 @@ def resolve_config(
         if row.kind == "path" and isinstance(env_value, str) and env_value.strip():
             env_value = str(Path(os.path.expandvars(os.path.expanduser(env_value))))
         put(row.key, env_value, f"env:{row.env[0]}", merge=row.merge)
-
     for row in CATALOG:
         cli_value = _cli_value(row, args)
         if cli_value is None:
             continue
         put(row.key, cli_value, "cli", merge=False)
-
     return Resolved(values=values, sources=sources, warnings=warnings)
-
-
 def apply_namespace(args: object, resolved: Resolved) -> None:
     """Copy non-default resolved values onto the argparse namespace."""
     for row in CATALOG:
@@ -514,8 +463,6 @@ def apply_namespace(args: object, resolved: Resolved) -> None:
         os.environ["REQUESTS_CA_BUNDLE"] = ca_bundle
         os.environ["NODE_EXTRA_CA_CERTS"] = ca_bundle
         os.environ["UV_NATIVE_TLS"] = "1"
-
-
 def announce(resolved: Resolved, stream=None) -> None:
     """Print project-sourced keys, marker hints, and safety-reducing values."""
     out = stream or sys.stderr
@@ -535,8 +482,6 @@ def announce(resolved: Resolved, stream=None) -> None:
         key = f"components.{name}"
         if resolved.values.get(key) is False and resolved.sources.get(key) not in {"default", "project", "project-local"}:
             print(f"config: {key}=false from {resolved.sources[key]}", file=out)
-
-
 def doctor_row(project: Path, *, environ: dict[str, str] | None = None) -> dict[str, object]:
     try:
         resolved = resolve_config(project, environ=environ)
@@ -554,8 +499,6 @@ def doctor_row(project: Path, *, environ: dict[str, str] | None = None) -> dict[
     if safety:
         return {"status": "warn", "safety": safety}
     return {"status": "pass"}
-
-
 def _toml_literal(value: object) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -564,8 +507,6 @@ def _toml_literal(value: object) -> str:
     if isinstance(value, (list, tuple)):
         return "[" + ", ".join(json.dumps(str(item)) for item in value) + "]"
     return json.dumps(str(value))
-
-
 def config_set(path: Path, key: str, raw: str) -> None:
     """Write one key. Comments and the file's line endings stay."""
     row = BY_KEY.get(key)
@@ -593,8 +534,6 @@ def config_set(path: Path, key: str, raw: str) -> None:
     payload = text.encode("utf-8")
     path.write_bytes((b"\xef\xbb\xbf" + payload) if bom else payload)
     _load_file(path, source="user", warnings=[])
-
-
 def _parse_set_value(row: InstallOption, raw: str, path: Path) -> object:
     if row.kind == "bool":
         parsed = _truthy(raw)
@@ -609,8 +548,6 @@ def _parse_set_value(row: InstallOption, raw: str, path: Path) -> object:
     if row.kind == "list":
         return list(_csv(raw))
     return raw
-
-
 def _upsert_toml(text: str, key: str, rendered: str) -> str:
     parts = key.split(".")
     leaf = parts[-1]
@@ -648,8 +585,6 @@ def _upsert_toml(text: str, key: str, rendered: str) -> str:
             return "\n".join(lines) + "\n"
     lines.insert(end, assignment)
     return "\n".join(lines) + "\n"
-
-
 def config_paths(project: Path, explicit: Path | None = None) -> dict[str, object]:
     rows = (
         ("user", user_config_path(explicit)),
@@ -662,8 +597,6 @@ def config_paths(project: Path, explicit: Path | None = None) -> dict[str, objec
             for level, path in rows
         ]
     }
-
-
 def run_config_command(args: object) -> int:
     """``install.py config`` implementation. Returns the process status."""
     command = getattr(args, "config_command", "")
@@ -713,8 +646,6 @@ def run_config_command(args: object) -> int:
         return 1
     print("CE_CONFIG_INVALID unknown config command", file=sys.stderr)
     return 1
-
-
 def _migrate_paths(*, yes: bool) -> int:
     moves = (
         (legacy_data_dir(), data_dir()),
@@ -731,7 +662,6 @@ def _migrate_paths(*, yes: bool) -> int:
         print("config migrate-paths: dry-run (pass --yes to copy)")
         return 0
     import shutil
-
     for old, new in planned:
         new.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(old, new)
@@ -746,8 +676,6 @@ def _migrate_paths(*, yes: bool) -> int:
             continue
         shutil.rmtree(old)
     return 0
-
-
 def path_receipt() -> dict[str, str]:
     """Where each kind resolved, including a legacy directory that is still in use."""
     return {

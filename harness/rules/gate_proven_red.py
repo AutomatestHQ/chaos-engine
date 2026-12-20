@@ -1,11 +1,7 @@
 """
 L74: prove each new gate FAIL on a known-bad fixture first."""
-
 from __future__ import annotations
-
 from typing import Any, Callable
-
-
 def prove_red(
     gate: Callable[[Any], dict[str, Any]],
     bad_fixture: Any,

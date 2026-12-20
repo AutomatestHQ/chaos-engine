@@ -2,7 +2,6 @@
 
 Stage-1 inlines this file into bootstrap.py. Keep it import-safe mid-file.
 """
-
 import importlib.util
 import os
 import platform
@@ -14,7 +13,6 @@ import sys
 import textwrap
 import urllib.parse
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -43,18 +41,12 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
                     sys.modules[spec.name] = _prev
                 raise
             return mod
-
-
 _UNICODE_PROBE = "✓✗◉·…█▀▄┬├┴╱◆⠋"
 _HYPERLINK_PROGRAMS = frozenset({"iTerm.app", "vscode", "WezTerm", "ghostty"})
 _URL_RE = re.compile(r"https?://\S+")
-
-
 class Capabilities:
     """What this stream can show. Cursor is not colour."""
-
     __slots__ = ("tty", "cursor", "color", "unicode", "hyperlinks", "width")
-
     def __init__(
         self,
         *,
@@ -71,12 +63,8 @@ class Capabilities:
         self.unicode = unicode
         self.hyperlinks = hyperlinks
         self.width = width
-
-
 def _environ(environ):
     return os.environ if environ is None else environ
-
-
 def _stream_is_tty(stream, environ=None) -> bool:
     environ = _environ(environ)
     if environ.get("TERM") == "dumb":
@@ -86,8 +74,6 @@ def _stream_is_tty(stream, environ=None) -> bool:
         return bool(isatty()) if callable(isatty) else False
     except (OSError, ValueError):
         return False
-
-
 def terminal_color_enabled(*, tty: bool, environ=None) -> bool:
     """Colour follows no-color.org. ``NO_COLOR`` wins. ``FORCE_COLOR`` never implies a TTY."""
     environ = _environ(environ)
@@ -103,8 +89,6 @@ def terminal_color_enabled(*, tty: bool, environ=None) -> bool:
     if force not in (None, "", "0"):
         return True
     return bool(tty)
-
-
 def color_level(environ=None, *, enabled: bool) -> str:
     """``none``, ``16``, ``256``, or ``truecolor``."""
     if not enabled:
@@ -115,8 +99,6 @@ def color_level(environ=None, *, enabled: bool) -> str:
     if "256color" in (environ.get("TERM") or ""):
         return "256"
     return "16"
-
-
 # >>> generated: brand_mark
 # Scan of docs/brand/symbol-primary.svg. Regenerate: python3 scripts/ci/render_brand_mark.py
 BRAND_MARK_WIDE = (
@@ -149,14 +131,11 @@ BRAND_WORDMARK_WIDE = (
 )
 BRAND_WORDMARK_ROW = 3
 # <<< generated: brand_mark
-
 # Cybernetic Red #FF3B4D. Truecolor uses RGB; 256-color uses 197; 16-color uses ANSI red.
 CYBERNETIC_RED = "\x1b[38;2;255;59;77m"
 ANSI_256_RED = "\x1b[38;5;197m"
 ANSI_RED = "\x1b[31m"
 _COLOR_ROLES = {"ok": "32", "warn": "33", "fail": "31", "fail-bright": "1;91", "accent": "36"}
-
-
 def paint(value: str, role: str, *, color: bool, intensity: bool = False) -> str:
     """Paint one semantic role. Prose stays the terminal's default foreground.
 
@@ -179,23 +158,17 @@ def paint(value: str, role: str, *, color: bool, intensity: bool = False) -> str
     if code is None:
         return value
     return f"\x1b[{code}m{value}\x1b[0m"
-
-
 def paint_core(glyph: str, *, truecolor: bool) -> str:
     """Colour one core glyph. Armour stays unpainted. 16-color uses ``paint_mark_lines``."""
     if not truecolor:
         return glyph
     return f"{CYBERNETIC_RED}{glyph}\x1b[0m"
-
-
 def mark_clear_space(rows: tuple) -> int:
     """Clear space equals the core's cell width."""
     indexes = [index for _glyphs, mask in rows for index, bit in enumerate(mask) if bit == "c"]
     if not indexes:
         return 1
     return max(indexes) - min(indexes) + 1
-
-
 def paint_mark_lines(rows: tuple, *, level: str) -> list[str]:
     """Paint core runs. ``level`` is ``truecolor``, ``256``, ``16``, or ``none``."""
     painted: list[str] = []
@@ -219,8 +192,6 @@ def paint_mark_lines(rows: tuple, *, level: str) -> list[str]:
             index = end
         painted.append("".join(parts))
     return painted
-
-
 def cursor_enabled(*, tty: bool, environ=None, vt_ok: bool = True) -> bool:
     """Cursor addressing follows the TTY, not ``NO_COLOR`` or ``FORCE_COLOR``."""
     environ = _environ(environ)
@@ -229,8 +200,6 @@ def cursor_enabled(*, tty: bool, environ=None, vt_ok: bool = True) -> bool:
     if environ.get("TERM") == "dumb":
         return False
     return True
-
-
 def unicode_enabled(stream, environ=None) -> bool:
     environ = _environ(environ)
     if environ.get("CHAOS_ENGINE_ASCII") == "1":
@@ -244,12 +213,8 @@ def unicode_enabled(stream, environ=None) -> bool:
     except (LookupError, UnicodeEncodeError):
         return False
     return True
-
-
 def terminal_width() -> int:
     return max(20, shutil.get_terminal_size(fallback=(80, 24)).columns)
-
-
 def select_mode(stream=None, *, tty: bool | None = None, environ=None) -> str:
     """``--json`` / ``CHAOS_ENGINE_JSON=1`` beats quiet, tty, and log."""
     environ = _environ(environ)
@@ -263,15 +228,12 @@ def select_mode(stream=None, *, tty: bool | None = None, environ=None) -> str:
     if tty and not ci and environ.get("TERM") != "dumb":
         return "tty"
     return "log"
-
-
 def enable_windows_vt() -> bool:
     """Enable VT on a Windows console. Failure means plain text and no ESC bytes."""
     if os.name != "nt":
         return True
     try:
         import ctypes
-
         kernel = ctypes.windll.kernel32
         handle = kernel.GetStdHandle(-12)
         mode = ctypes.c_uint()
@@ -282,8 +244,6 @@ def enable_windows_vt() -> bool:
         return True
     except (AttributeError, OSError, ValueError):
         return False
-
-
 def _tmux_supports_hyperlinks(environ) -> bool:
     term = environ.get("TERM") or ""
     if not environ.get("TMUX") and not term.startswith("tmux"):
@@ -303,8 +263,6 @@ def _tmux_supports_hyperlinks(environ) -> bool:
     if match is None:
         return False
     return (int(match.group(1)), int(match.group(2))) >= (3, 4)
-
-
 def hyperlinks_allowed(environ=None) -> bool:
     """Allowlist, unless ``CHAOS_ENGINE_HYPERLINKS`` is ``0`` or ``1``."""
     environ = _environ(environ)
@@ -323,8 +281,6 @@ def hyperlinks_allowed(environ=None) -> bool:
     if vte.isdigit() and int(vte) >= 5000:
         return True
     return _tmux_supports_hyperlinks(environ)
-
-
 def detect_capabilities(stream=None, environ=None, *, vt=None) -> Capabilities:
     """Detect once. A failed Windows VT enable stays plain: no cursor, colour, or links."""
     stream = sys.stderr if stream is None else stream
@@ -347,19 +303,13 @@ def detect_capabilities(stream=None, environ=None, *, vt=None) -> Capabilities:
         hyperlinks=False if plain else hyperlinks_allowed(environ),
         width=terminal_width(),
     )
-
-
 def link_label(url: str) -> str:
     host = urllib.parse.urlparse(url).hostname
     return host or "link"
-
-
 def osc8(url: str, label: str) -> str:
     """OSC 8 hyperlink. Callers emit this only when hyperlinks are on and mode is tty."""
     shown = label or "link"
     return f"\x1b]8;;{url}\x1b\\{shown}\x1b]8;;\x1b\\"
-
-
 def layout_lines(text: str, width: int, *, hyperlinks: bool = False) -> list[str]:
     """Wrap ``text``. A URL is never split at ``://``. It is its own line, or an OSC 8 label."""
     width = max(1, int(width))
@@ -367,7 +317,6 @@ def layout_lines(text: str, width: int, *, hyperlinks: bool = False) -> list[str
     parts = re.split(r"(https?://\S+)", raw)
     lines: list[str] = []
     pending = ""
-
     def flush() -> None:
         nonlocal pending
         if pending == "":
@@ -383,7 +332,6 @@ def layout_lines(text: str, width: int, *, hyperlinks: bool = False) -> list[str
         else:
             lines.extend(wrapped)
         pending = ""
-
     for part in parts:
         if not part:
             continue
@@ -397,16 +345,10 @@ def layout_lines(text: str, width: int, *, hyperlinks: bool = False) -> list[str
         pending += part
     flush()
     return lines or [""]
-
-
 _COMMIT_SHA_ROW = re.compile(r"Commit\b.*\b([0-9a-fA-F]{40})\s*$")
-
-
 def _commit_row_keeps_full_sha(line: str) -> bool:
     """A Commit row that already ends in a 40-hex SHA must stay intact."""
     return _COMMIT_SHA_ROW.search(line) is not None
-
-
 def line_may_exceed_width(line: str) -> bool:
     """True for an unbreakable URL, an OSC 8 label, or a full 40-hex Commit row."""
     if "\x1b]8;;" in line:
@@ -414,8 +356,6 @@ def line_may_exceed_width(line: str) -> bool:
     if _commit_row_keeps_full_sha(line):
         return True
     return _URL_RE.fullmatch(line.strip()) is not None
-
-
 def run_captured(argv, runner=None, *, trace=None, **kwargs):
     """Run ``argv`` with stdout and stderr captured. The child does not inherit this process's stderr.
 
@@ -450,7 +390,6 @@ def run_captured(argv, runner=None, *, trace=None, **kwargs):
     except (AttributeError, TypeError):
         pass
     return done
-
 _REDACTION_FAILED = "redaction failed; artifact withheld"
 _CLIENT_SCRUB_MODULE: object = None
 _TOKEN_PATTERNS = (
@@ -489,13 +428,9 @@ _OTHER_ABS = re.compile(
     rf"(?<![:\w])(?:[A-Za-z]:[\\/]|\\\\[^\s\"'`<>\[\]{{}},;\\/]+[\\/]|/(?:media|mnt|Volumes|tmp|var|private|dev)/){_SECRET_VALUE}"
 )
 _CONTROLS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
-
-
 def strip_controls(text: str) -> str:
     """Drop C0/C1 and ESC from an external value. Keep tab, LF, and CR."""
     return _CONTROLS.sub("", text)
-
-
 def _scrub_module():
     """Load ``client_name_scrub`` when this tree has it. Stage-1 may not."""
     global _CLIENT_SCRUB_MODULE
@@ -510,8 +445,6 @@ def _scrub_module():
     module = _ce_load_module("ce_client_name_scrub_redact", path)
     _CLIENT_SCRUB_MODULE = module
     return module
-
-
 def _denylist_tokens(root: Path | None) -> tuple[str, ...]:
     """Same tokens as ``client_name_scrub.load_denylist``."""
     module = _scrub_module()
@@ -539,8 +472,6 @@ def _denylist_tokens(root: Path | None) -> tuple[str, ...]:
         seen.add(key)
         cleaned.append(token)
     return tuple(cleaned)
-
-
 def _replace_env_values(text: str) -> str:
     values: list[str] = []
     for name, value in os.environ.items():
@@ -559,8 +490,6 @@ def _replace_env_values(text: str) -> str:
             text,
         )
     return text
-
-
 def _replace_hostname(text: str) -> str:
     names: list[str] = []
     for candidate in (
@@ -585,8 +514,6 @@ def _replace_hostname(text: str) -> str:
             text,
         )
     return text
-
-
 def redact(text: str, root: Path | None = None) -> str:
     """Mask secrets and home paths. Same contract S3 will move to ``ce_ui.redact``.
 
@@ -629,9 +556,6 @@ def redact(text: str, root: Path | None = None) -> str:
     text = _replace_hostname(text)
     text = _LEGACY_ASSIGN.sub(lambda match: f"{match.group(1)}=<redacted>", text)
     return text
-
-
 def redact_report_text(text: str, root: Path | None = None) -> str:
     """Redact paths and secrets in installer reports. ``redact`` is the contract."""
     return redact(text, root=root)
-

@@ -1,11 +1,7 @@
 """A pass counts only on a clean worktree of the commit."""
-
 from __future__ import annotations
-
 import subprocess  # nosec B404 - fixed git and tar argv only.
 from pathlib import Path
-
-
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     try:
         return subprocess.run(  # nosec B603 B607 - fixed git argv.
@@ -16,8 +12,6 @@ def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
         )
     except OSError as exc:
         return subprocess.CompletedProcess(["git", "-C", str(cwd), *args], 127, "", str(exc))
-
-
 def _porcelain(checkout: Path) -> tuple[list[str], list[str], list[str], str]:
     result = _git(checkout, "status", "--porcelain", "--ignored")
     if result.returncode != 0:
@@ -37,15 +31,11 @@ def _porcelain(checkout: Path) -> tuple[list[str], list[str], list[str], str]:
         else:
             tracked.append(path)
     return tracked, untracked, ignored, ""
-
-
 def _head(checkout: Path) -> str:
     result = _git(checkout, "rev-parse", "HEAD")
     if result.returncode != 0:
         return ""
     return result.stdout.strip()
-
-
 def accept_pass(checkout: Path, commit: str = "") -> dict:
     """Refuse a tracked edit, an untracked file, or a gitignored file.
 
@@ -69,8 +59,6 @@ def accept_pass(checkout: Path, commit: str = "") -> dict:
     if wanted and head != wanted and not (len(wanted) >= 7 and head.startswith(wanted)):
         return {"ok": False, "reason": "not the commit", "commit": head}
     return {"ok": True, "reason": "", "commit": head}
-
-
 def evidence_worktree(repo: Path, sha: str, dest: Path, archive: bool = False) -> Path:
     """Build dest from sha with git worktree add, or git archive. Never copy the parent."""
     repo = Path(repo)
@@ -87,8 +75,6 @@ def evidence_worktree(repo: Path, sha: str, dest: Path, archive: bool = False) -
     if result.returncode != 0:
         raise RuntimeError((result.stderr or "git worktree add failed").strip())
     return dest
-
-
 def _archive(repo: Path, sha: str, dest: Path) -> Path:
     if dest.exists():
         raise FileExistsError(dest)

@@ -6,9 +6,7 @@ Chroma Context Rot: a context over the character budget is reported as rot.
 Compaction keeps only segments marked keep, must shrink, and must land inside
 the budget. The compacted file stays under project state.
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -17,7 +15,6 @@ import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
-
 SCHEMA_VERSION = 1
 INDEX_RELATIVE = Path(".chaos-engine-state") / "context-rot" / "index.json"
 EVAL_TASK_ID = "reg-context-rot-6518"
@@ -35,8 +32,6 @@ PRIVATE = (
     re.compile(r"(?i)https?://"),
     re.compile(r"`"),
 )
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -47,16 +42,10 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def index_path(project: Path | None = None) -> Path:
     return project_root(project) / INDEX_RELATIVE
-
-
 def _empty() -> dict[str, Any]:
     return {"schemaVersion": SCHEMA_VERSION, "segments": []}
-
-
 def load_index(project: Path | None = None) -> dict[str, Any]:
     path = index_path(project)
     if not path.is_file():
@@ -66,14 +55,10 @@ def load_index(project: Path | None = None) -> dict[str, Any]:
         raise ValueError("context-rot index schema is unsupported")
     document.setdefault("segments", [])
     return document
-
-
 def _save(document: dict[str, Any], project: Path | None) -> None:
     path = index_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
 def _clean(value: str) -> str:
     text = " ".join(value.split())
     if not text or len(text) > MAX_SEGMENT:
@@ -82,12 +67,9 @@ def _clean(value: str) -> str:
         if pattern.search(text):
             raise ValueError("segment contains private text")
     return text
-
-
 def manifest_lists_task(manifest: Path | None = None) -> bool:
     if manifest is None:
         from runtime.repo_layout import harness_suite_manifest
-
         found = harness_suite_manifest(Path(__file__))
         manifest = found if found.is_file() else None
     if manifest is None or not Path(manifest).is_file():
@@ -103,8 +85,6 @@ def manifest_lists_task(manifest: Path | None = None) -> bool:
         and task.get("set") == "regression"
         for task in tasks
     )
-
-
 def record_segment(text: str, *, keep: bool = False, project: Path | None = None) -> dict[str, Any]:
     body = _clean(text)
     item = {
@@ -121,17 +101,11 @@ def record_segment(text: str, *, keep: bool = False, project: Path | None = None
     document["segments"] = kept[-32:]
     _save(document, project)
     return item
-
-
 def _rows(project: Path | None) -> list[dict[str, Any]]:
     document = load_index(project)
     return [row for row in document.get("segments") or [] if isinstance(row, dict)]
-
-
 def _chars(rows: list[dict[str, Any]]) -> int:
     return sum(len(str(row.get("text") or "")) for row in rows)
-
-
 def check_budget(project: Path | None = None) -> dict[str, Any]:
     rows = _rows(project)
     chars = _chars(rows)
@@ -143,8 +117,6 @@ def check_budget(project: Path | None = None) -> dict[str, Any]:
         "compactionNeeded": over,
         "evalGateOpen": manifest_lists_task(),
     }
-
-
 def compact(project: Path | None = None, *, eval_manifest: Path | None = None) -> dict[str, Any]:
     if not manifest_lists_task(eval_manifest):
         raise ValueError("context compaction stays behind the harness eval suite")
@@ -163,8 +135,6 @@ def compact(project: Path | None = None, *, eval_manifest: Path | None = None) -
     document["segments"] = kept
     _save(document, project)
     return {"path": str(destination), "before": before, "after": after, "budget": BUDGET_CHARS}
-
-
 HOBBLE_RULES = (
     ("explicit-reasoning-scaffold", "error"),
     ("uncalibrated-effort-booster", "warn"),
@@ -183,8 +153,6 @@ _MID_LOOP_RITUAL_RE = re.compile(
 _WHEN_TO_USE_RE = re.compile(r"(?is)^##+\s*when\s+to\s+use\b.*?(?=^##+\s|\Z)", re.MULTILINE)
 _RATIONALE_RE = re.compile(r"(?i)\b(?:because|so\s+that|prevents|when)\b")
 _RULE_BLOCK_RE = re.compile(r"(?im)^(?:-\s+|\*\s+)?(?:never|always)\b.*$")
-
-
 def _strip_markdown_fences(text: str) -> str:
     out: list[str] = []
     fence: str | None = None
@@ -198,8 +166,6 @@ def _strip_markdown_fences(text: str) -> str:
         elif stripped.startswith(fence) and not stripped[len(fence) :].strip():
             fence = None
     return "\n".join(out)
-
-
 def audit_prompt_hobbles(paths: list[Path] | tuple[Path, ...], *, strict_ci: bool = False) -> dict[str, Any]:
     """Static pure-stdlib audit for frontier-model prompt hobbles (#1019 Slice 1)."""
     findings: list[dict[str, Any]] = []
@@ -268,24 +234,19 @@ def audit_prompt_hobbles(paths: list[Path] | tuple[Path, ...], *, strict_ci: boo
         "warningCount": len(warnings),
         "findings": findings,
     }
-
-
 TOK_PER_CHAR_DEFAULT = 0.478
 DEFAULT_LOCAL_VRAM_MIB = 4740
 DEFAULT_LOCAL_MAX_B = 4.0
 LOCAL_ELIGIBLE_SHAPES = frozenset({"extraction", "classification", "ast-classification", "diff-classification", "pairwise-rubric", "single-item-rubric"})
-
 def _require_int(val: Any, name: str, *, min_value: int = 0) -> int:
     if isinstance(val, bool) or not isinstance(val, int) or val < min_value:
         raise ValueError(f"{name} must be an int >= {min_value}")
     return val
-
 def estimate_tokens(text_or_chars: str | int, *, tok_per_char: float = TOK_PER_CHAR_DEFAULT) -> int:
     chars = len(text_or_chars) if isinstance(text_or_chars, str) else _require_int(text_or_chars, "chars")
     if isinstance(tok_per_char, bool) or not isinstance(tok_per_char, (int, float)) or not math.isfinite(tok_per_char) or tok_per_char <= 0:
         raise ValueError("tok_per_char must be finite > 0 and chars >= 0")
     return math.ceil(chars * tok_per_char)
-
 def preflight_context_budget(
     *, input_text: str = "", input_chars: int | None = None, model_context_window: int = 32_768,
     reserved_output_tokens: int = 16_000, tool_schema_tokens: int = 0, tok_per_char: float = TOK_PER_CHAR_DEFAULT,
@@ -301,7 +262,6 @@ def preflight_context_budget(
     headroom = reserved_output_tokens - (reasoning_budget_tokens if reasoning_enabled else 0)
     ok, reason = (False, "context-window-exceeded") if (total > model_context_window or avail_in < 0) else ((False, "reasoning-output-starvation") if (reasoning_enabled and headroom < min_answer_tokens) else (True, "ok"))
     return {"ok": ok, "reason": reason, "estimated_input_tokens": est_in, "reserved_output_tokens": reserved_output_tokens, "tool_schema_tokens": tool_schema_tokens, "total_tokens": total, "model_context_window": model_context_window, "available_input_tokens": avail_in, "overflow_tokens": max(0, total - model_context_window), "answer_headroom_tokens": headroom}
-
 def prune_pareto_dominated(candidates: Sequence[Mapping[str, Any]], objectives: Sequence[tuple[str, str] | str]) -> list[Mapping[str, Any]]:
     if not objectives:
         raise ValueError("objectives must be non-empty")
@@ -313,7 +273,6 @@ def prune_pareto_dominated(candidates: Sequence[Mapping[str, Any]], objectives: 
             continue
         vecs.append((i, tuple(float(v) * s for v, (_, s) in zip(vals, specs))))
     return [candidates[i] for i, vi in vecs if not any(j != i and all(vj[d] >= vi[d] for d in range(len(specs))) and any(vj[d] > vi[d] for d in range(len(specs))) for j, vj in vecs)]
-
 def route_capability_tier(
     *, task_shape: str, option_count: int = 1, local_vram_mib: int = DEFAULT_LOCAL_VRAM_MIB,
     model_params_b: float | None = None, reasoning_enabled: bool = False,
@@ -333,8 +292,6 @@ def route_capability_tier(
     else:
         tier, allowed, reason = "frontier-free-first", False, "unclassified-shape"
     return {"tier": tier, "allowedLocal": allowed, "reason": reason, "localVramLimitMib": DEFAULT_LOCAL_VRAM_MIB, "outputHeadroomOk": headroom_ok}
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -372,7 +329,5 @@ def main(argv: list[str] | None = None) -> int:
         payload = compact(args.project, eval_manifest=args.eval_manifest)
     print(json.dumps(payload, sort_keys=True))
     return 0 if args.command != "preflight" or payload["ok"] else 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

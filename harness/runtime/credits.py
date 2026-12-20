@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Issue opener, commenter, and PR co-author attribution (#709)."""
 from __future__ import annotations
-
 import argparse
 import json
 import re
@@ -9,7 +8,6 @@ import subprocess  # nosec B404
 import time
 from pathlib import Path
 from typing import Any
-
 DEFAULT_REPO = "AutomatestHQ/chaos-engine"
 KNOWN_BOT_LOGINS = frozenset({
     "github-actions",
@@ -24,23 +22,15 @@ KNOWN_BOT_LOGINS = frozenset({
     "actions-user",
 })
 _DUPLICATE_SUFFIX_RE = ("-qa", "-dev", "-work", "-alt", "-test", "-bot")
-
-
 def noreply_email(login: str, user_id: int | str) -> str:
     c, u = login.strip(), str(user_id).strip()
     return f"{u}+{c}@users.noreply.github.com" if u.isdigit() else f"{c}@users.noreply.github.com"
-
-
 def is_bot_account(login: str, user_type: str = "") -> bool:
     low = login.strip().casefold()
     return not low or low.endswith("[bot]") or user_type.casefold() == "bot" or low in KNOWN_BOT_LOGINS
-
-
 def repo_root_from(start: Path | None = None) -> Path:
     here = (start or Path(__file__).resolve()).resolve()
     return next((p for p in (here, *here.parents) if (p / ".github").is_dir() and ((p / "harness").is_dir() or (p / "AGENTS.md").is_file())), Path.cwd())
-
-
 def load_contributor_aliases(root: Path) -> dict[str, Any]:
     p = root / ".github/contributor-aliases.json"
     try:
@@ -55,8 +45,6 @@ def load_contributor_aliases(root: Path) -> dict[str, Any]:
         return {"accountMerges": {}, "emailAliases": {}, "epicConsolidations": {}, "issueAliases": {}, "userOverrides": {}}
     except (OSError, UnicodeError, json.JSONDecodeError):
         return {"accountMerges": {}, "emailAliases": {}, "epicConsolidations": {}, "issueAliases": {}, "userOverrides": {}}
-
-
 def resolve_account_merge(login: str, aliases: dict[str, Any]) -> str:
     """Resolve secondary/duplicate GitHub logins through ``accountMerges`` (case-insensitive)."""
     merges_raw = aliases.get("accountMerges") or {}
@@ -81,8 +69,6 @@ def resolve_account_merge(login: str, aliases: dict[str, Any]) -> str:
             break
         current = nxt
     return current
-
-
 def override_for_login(login: str, overrides: dict[str, Any]) -> dict[str, Any]:
     """Case-insensitive lookup inside ``userOverrides``."""
     if not isinstance(overrides, dict):
@@ -94,8 +80,6 @@ def override_for_login(login: str, overrides: dict[str, Any]) -> dict[str, Any]:
         if str(k).strip().casefold() == target and isinstance(v, dict):
             return v
     return {}
-
-
 def detect_duplicate_accounts(records: list[dict[str, Any]]) -> list[tuple[str, str, str]]:
     """Heuristic detection of unmerged duplicate contributor accounts (-QA/-dev/stem/name)."""
     by_folded: dict[str, dict[str, Any]] = {}
@@ -112,7 +96,6 @@ def detect_duplicate_accounts(records: list[dict[str, Any]]) -> list[tuple[str, 
                 cur = cur[: -len(suffix)]
                 break
         return cur.rstrip("0123456789-_")
-
     items = sorted(by_folded.items())
     for folded, row in items:
         login = str(row.get("login") or "").strip()
@@ -136,8 +119,6 @@ def detect_duplicate_accounts(records: list[dict[str, Any]]) -> list[tuple[str, 
                     seen_pairs.add(pair)
                     suspects.append((pair[0], pair[1], reason))
     return suspects
-
-
 def _decode_json_stream(text: str) -> Any:
     """Decode single JSON value or concatenated `--paginate` JSON arrays (`[...][...]`)."""
     raw = (text or "").strip()
@@ -159,8 +140,6 @@ def _decode_json_stream(text: str) -> Any:
             elif chunk is not None:
                 items.append(chunk)
         return items
-
-
 def gh_json(args: list[str], *, runner=None, timeout: float = 10.0) -> Any:
     run_fn = runner or subprocess.run
     try:
@@ -170,8 +149,6 @@ def gh_json(args: list[str], *, runner=None, timeout: float = 10.0) -> Any:
     if res.returncode != 0:
         raise RuntimeError(f"gh {' '.join(args)} failed: {(res.stderr or res.stdout).strip()}")
     return _decode_json_stream(res.stdout or "null")
-
-
 BULK_ISSUE_THRESHOLD = 12
 _EPIC_FORWARD_LINE_RE = re.compile(
     r"(?im)(?:consolidat(?:es|ed|ing)|supersede[sd]?|fold(?:s|ed|ing)\s+in|merg(?:es|ed)\s+in|absorbs?|replaces?|closes?|fixes|resolves)"
@@ -183,8 +160,6 @@ _CHILD_REVERSE_RE = re.compile(
     r"\s*:?\s*(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#(\d+)\b"
 )
 _HASH_NUM_RE = re.compile(r"(?<![A-Za-z0-9_])#(\d+)\b")
-
-
 def build_consolidation_maps(
     issues_by_num: dict[int, dict[str, Any]],
     comments_by_num: dict[int, list[dict[str, Any]]] | None = None,
@@ -194,24 +169,20 @@ def build_consolidation_maps(
     children_of: dict[int, set[int]] = {}
     parents_of: dict[int, set[int]] = {}
     cmap = comments_by_num or {}
-
     def link(parent: int, child: int) -> None:
         if parent > 0 and child > 0 and parent != child and parent not in children_of.get(child, set()):
             children_of.setdefault(parent, set()).add(child)
             parents_of.setdefault(child, set()).add(parent)
-
     for epic_s, kids in (explicit_map or {}).items():
         if str(epic_s).isdigit() and isinstance(kids, list):
             for k in kids:
                 if str(k).isdigit():
                     link(int(epic_s), int(k))
-
     for num, row in sorted(issues_by_num.items()):
         blobs = [str(row.get("body") or ""), *(str(c.get("body") or "") for c in cmap.get(num, ()) if isinstance(c, dict))]
         for blob in blobs:
             for m in _CHILD_REVERSE_RE.finditer(blob):
                 link(int(m.group(1)), num)
-
     for num, row in sorted(issues_by_num.items()):
         title, body = str(row.get("title") or ""), str(row.get("body") or "")
         if not re.search(r"\b(?:epic|mega|wave|consolidat)\b", f"{title}\n{body[:600]}", re.I):
@@ -219,10 +190,7 @@ def build_consolidation_maps(
         for fm in _EPIC_FORWARD_LINE_RE.finditer(f"{title}\n{body}"):
             for hm in _HASH_NUM_RE.finditer(fm.group(1)):
                 link(num, int(hm.group(1)))
-
     return children_of, parents_of
-
-
 def expand_consolidated_issue_numbers(
     seed_numbers: set[int],
     children_of: dict[int, set[int]],
@@ -238,8 +206,6 @@ def expand_consolidated_issue_numbers(
         expanded.update(nxt)
         frontier = nxt
     return expanded
-
-
 def deduplicate_contributors(
     records: list[dict[str, Any]],
     *,
@@ -274,8 +240,6 @@ def deduplicate_contributors(
         seen_emails.add(ek)
         unique.append(dict(rec))
     return unique
-
-
 def _iter_rows(payload: Any) -> list[dict[str, Any]]:
     if isinstance(payload, dict):
         return [payload]
@@ -288,8 +252,6 @@ def _iter_rows(payload: Any) -> list[dict[str, Any]]:
         elif isinstance(item, dict):
             out.append(item)
     return out
-
-
 def fetch_bulk_issues_and_comments(
     repo: str,
     target_numbers: set[int],
@@ -307,7 +269,6 @@ def fetch_bulk_issues_and_comments(
     min_target = min(targets)
     issues_by_num: dict[int, dict[str, Any]] = {}
     seen_prs: set[int] = set()
-
     for page in range(1, max_pages + 1):
         if deadline is not None and time.monotonic() >= deadline:
             break
@@ -337,7 +298,6 @@ def fetch_bulk_issues_and_comments(
             break
         if page_numbers and min(page_numbers) < min_target:
             break
-
     comments_by_num: dict[int, list[dict[str, Any]]] = {n: [] for n in issues_by_num}
     if issues_by_num:
         valid_nums = set(issues_by_num)
@@ -361,8 +321,6 @@ def fetch_bulk_issues_and_comments(
             if len(rows) < per_page:
                 break
     return issues_by_num, comments_by_num
-
-
 def collect_issue_credits(
     repo: str,
     issue_numbers: list[int],
@@ -382,9 +340,7 @@ def collect_issue_credits(
     default_budget = 180.0 if len(target_set) >= BULK_ISSUE_THRESHOLD else 15.0
     budget = default_budget if timeout_seconds is None else float(timeout_seconds)
     deadline = time.monotonic() + max(0.5, budget)
-
     rest_cache: dict[tuple[str, ...], Any] = {}
-
     def _cached_runner(argv: list[str], **kw):
         key = tuple(argv)
         if key in rest_cache:
@@ -394,7 +350,6 @@ def collect_issue_credits(
         if getattr(res, "returncode", 1) == 0:
             rest_cache[key] = res
         return res
-
     def rec(login: str, role: str, issue: int, uid: Any = None, name: str = "", ut: str = "") -> None:
         raw_cl = login.strip()
         if not raw_cl or is_bot_account(raw_cl, ut):
@@ -408,7 +363,6 @@ def collect_issue_credits(
             e["id"], e["name"] = e["id"] or uid, e["name"] or name
         e["issues"].add(issue)
         e["roles"].add(role)
-
     def _fetch_batch(batch_nums: list[int]) -> tuple[dict[int, dict[str, Any]], dict[int, list[dict[str, Any]]], list[tuple[str, str, int, Any, str, str]]]:
         fetched_iss: dict[int, dict[str, Any]] = {}
         fetched_com: dict[int, list[dict[str, Any]]] = {}
@@ -454,7 +408,6 @@ def collect_issue_credits(
                 fetched_iss.clear()
                 fetched_com.clear()
                 people_rows.clear()
-
         if not gql_ok and time.monotonic() < deadline:
             try:
                 issues_by_num, comments_by_num = fetch_bulk_issues_and_comments(
@@ -477,7 +430,6 @@ def collect_issue_credits(
             except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
                 pass
         return fetched_iss, fetched_com, people_rows
-
     if not offline_only and nums and time.monotonic() < deadline:
         all_iss, all_com, all_people = _fetch_batch(nums)
         dyn_children, _ = build_consolidation_maps(all_iss, all_com, aliases.get("epicConsolidations"))
@@ -492,12 +444,10 @@ def collect_issue_credits(
         nums = sorted(target_set)
         for p_args in all_people:
             rec(*p_args)
-
     for n in nums:
         for a in ia.get(str(n), []):
             if isinstance(a, dict) and a.get("login"):
                 rec(str(a["login"]), str(a.get("role") or "reporter"), n, a.get("id"), str(a.get("name") or ""))
-
     user_cache: dict[str, dict[str, Any]] = {}
     raw_contributors = []
     for k in sorted(by_login):
@@ -520,8 +470,6 @@ def collect_issue_credits(
         raw_contributors.append({"login": raw["login"], "id": ui, "name": nm, "email": em, "issues": sorted(raw["issues"]), "roles": sorted(raw["roles"]), "trailer": f"Co-authored-by: {nm} <{em}>"})
     contributors = deduplicate_contributors(raw_contributors)
     return {"repo": repo, "issues": nums, "contributors": contributors}
-
-
 def render_coauthor_trailers(
     doc: dict[str, Any],
     *,
@@ -534,14 +482,10 @@ def render_coauthor_trailers(
         exclude_emails=exclude_emails,
     )
     return [str(c["trailer"]) for c in unique]
-
-
 def render_pr_acknowledgments(doc: dict[str, Any], *, exclude_logins: set[str] | None = None) -> str:
     ex = {x.strip().casefold() for x in (exclude_logins or set()) if x.strip()}
     rows = [f"- @{c['login']} ({c['name']}) — {', '.join(c.get('roles', []))} ({', '.join(f'#{n}' for n in c.get('issues', []))})" for c in doc.get("contributors", []) if c.get("login", "").casefold() not in ex]
     return "## Issue & Discussion Contributors\n\n" + ("\n".join(rows) if rows else "No external issue openers or commenters recorded.")
-
-
 def pre_done_credits_problems(obs: dict[str, Any], root: Path | None = None) -> list[str]:
     raw = obs.get("linked_issues") or obs.get("closes_issues") or []
     issues = [int(x) for x in raw if str(x).isdigit()] if isinstance(raw, (list, tuple)) else []
@@ -551,8 +495,6 @@ def pre_done_credits_problems(obs: dict[str, Any], root: Path | None = None) -> 
     author = str(obs.get("author_login") or "").strip().casefold()
     combined = (str(obs.get("pr_body") or "") + "\n" + "\n".join(str(x) for x in (obs.get("commit_trailers") or []))).casefold()
     return [f"credits: missing Co-authored-by / PR mention for @{c['login']} (issues {c.get('issues')})" for c in doc.get("contributors", []) if c.get("login") and c["login"].casefold() != author and c["login"].casefold() not in combined and str(c.get("email") or "").casefold() not in combined]
-
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--issues", nargs="+", type=int, required=True)
@@ -570,7 +512,5 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(json.dumps({**doc, "trailers": render_coauthor_trailers(doc, exclude_logins=ex), "markdown": render_pr_acknowledgments(doc, exclude_logins=ex)}, indent=2))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

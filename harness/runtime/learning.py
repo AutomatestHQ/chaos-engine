@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Queue privacy-safe reusable learnings and submit only confirmed GitHub issues."""
-
 from __future__ import annotations
-
 import argparse
 from contextlib import contextmanager
 import hashlib
@@ -16,7 +14,6 @@ import threading
 import time
 from pathlib import Path
 from urllib.parse import urlencode
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -26,8 +23,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 SCHEMA_VERSION = 1
 QUEUE_NAME = "queue.json"
 LOCK_NAME = ".queue.lock"
@@ -59,8 +54,6 @@ LIMITS = {"title": 100, "lesson": 400, "proposedChange": 300, "benefit": 300}
 QUEUED_KEYS = ALLOWED_KEYS | {"id", "status", "upstream"}
 OPTIONAL_ITEM_KEYS = {"lastError", "issueUrl", "fallbackUrl", "origin", "trust", "verifiedBy", "verifiedAt"}
 THREAD_LOCK = threading.RLock()
-
-
 def is_link_or_reparse(path: Path) -> bool:
     if path.is_symlink():
         return True
@@ -69,15 +62,11 @@ def is_link_or_reparse(path: Path) -> bool:
     except FileNotFoundError:
         return False
     return bool(attributes & 0x400)
-
-
 def reject_linked_ancestors(path: Path) -> None:
     absolute = path.absolute()
     for candidate in (*reversed(absolute.parents), absolute):
         if (candidate.exists() or is_link_or_reparse(candidate)) and is_link_or_reparse(candidate):
             raise ValueError("ChaosEngine learning path has a linked or reparse ancestor")
-
-
 @contextmanager
 def _file_learning_lock(state: Path):
     reject_linked_ancestors(state)
@@ -100,7 +89,6 @@ def _file_learning_lock(state: Path):
             raise ValueError("ChaosEngine learning lock collision")
         if os.name == "nt":
             import msvcrt
-
             stream.seek(0)
             deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS
             while True:
@@ -115,7 +103,6 @@ def _file_learning_lock(state: Path):
                     time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
         else:
             import fcntl
-
             deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS
             while True:
                 try:
@@ -144,8 +131,6 @@ def _file_learning_lock(state: Path):
                 fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
         finally:
             stream.close()
-
-
 @contextmanager
 def learning_lock(state: Path):
     if not THREAD_LOCK.acquire(timeout=LOCK_TIMEOUT_SECONDS):
@@ -157,18 +142,12 @@ def learning_lock(state: Path):
             yield
     finally:
         THREAD_LOCK.release()
-
-
 def canonical(value: object) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-
 def issue_url_matches(url: object, upstream: str) -> bool:
     return isinstance(url, str) and re.fullmatch(
         rf"https://github\.com/{re.escape(upstream)}/issues/[1-9][0-9]*", url, re.IGNORECASE
     ) is not None
-
-
 def validate_candidate(candidate: dict[str, object], upstream: str) -> dict[str, object]:
     if not isinstance(candidate, dict) or set(candidate) != ALLOWED_KEYS:
         raise ValueError("learning privacy gate requires the minimal structured schema")
@@ -201,8 +180,6 @@ def validate_candidate(candidate: dict[str, object], upstream: str) -> dict[str,
     result["estimatedTokens"] = tokens
     result["upstream"] = upstream
     return result
-
-
 def queue_document(state: Path) -> dict[str, object]:
     path = state / QUEUE_NAME
     if not path.exists():
@@ -250,8 +227,6 @@ def queue_document(state: Path) -> dict[str, object]:
         if "fallbackUrl" in item and item["fallbackUrl"] != enhancement_url(item):
             raise ValueError("ChaosEngine learning queue is invalid")
     return value
-
-
 def write_queue(state: Path, document: dict[str, object]) -> None:
     state.mkdir(parents=True, exist_ok=True)
     if is_link_or_reparse(state):
@@ -270,22 +245,15 @@ def write_queue(state: Path, document: dict[str, object]) -> None:
     finally:
         if temporary.exists():
             temporary.unlink()
-
-
 def _provenance():
     import importlib.util as _ilu
-
     path = Path(__file__).resolve().with_name("memory_provenance.py")
     mod = _ce_load_module("chaos_engine_memory_provenance_learning", path)
     return mod
-
-
 HARNESS_LOCAL_REFUSAL = (
     "ChaosEngine harness learning, findings, and potential enhancements "
     "are GitHub issues only. Do not write them to a local queue or into chat."
 )
-
-
 def queue_learning(
     state: Path,
     candidate: dict[str, object],
@@ -316,15 +284,11 @@ def queue_learning(
         items.append(item)
         write_queue(state, document)
         return item
-
-
 def contribution_prompt(candidate: dict[str, object]) -> str:
     tokens = candidate.get("estimatedTokens")
     if isinstance(tokens, bool) or not isinstance(tokens, int):
         raise ValueError("estimatedTokens is required")
     return f"Share this reusable learning upstream for {tokens} estimated tokens? [y/N]"
-
-
 def issue_body(item: dict[str, object]) -> str:
     return (
         "## Reusable learning\n\n"
@@ -335,8 +299,6 @@ def issue_body(item: dict[str, object]) -> str:
         f"Estimated contribution cost: {item['estimatedTokens']} tokens\n\n"
         f"<!-- chaos-engine-learning:{item['id']} -->\n"
     )
-
-
 def enhancement_url(item: dict[str, object]) -> str:
     """Return a prefilled browser fallback without exposing local runtime data."""
     upstream = str(item["upstream"])
@@ -349,8 +311,6 @@ def enhancement_url(item: dict[str, object]) -> str:
         }
     )
     return f"https://github.com/{upstream}/issues/new?{query}"
-
-
 def _mark_unavailable(
     item: dict[str, object], document: dict[str, object], state: Path
 ) -> dict[str, object]:
@@ -358,16 +318,12 @@ def _mark_unavailable(
     item["fallbackUrl"] = enhancement_url(item)
     write_queue(state, document)
     return item
-
-
 def submit_learning(state: Path, learning_id: str, *, confirmed: bool, runner=subprocess.run) -> dict[str, object]:
     if not confirmed:
         raise ValueError("learning submission requires explicit confirmation")
     state = Path(state)
     with learning_lock(state):
         return _submit_learning_locked(state, learning_id, runner=runner)
-
-
 def _submit_learning_locked(state: Path, learning_id: str, *, runner=subprocess.run) -> dict[str, object]:
     document = queue_document(state)
     items = document["items"]
@@ -440,8 +396,6 @@ def _submit_learning_locked(state: Path, learning_id: str, *, runner=subprocess.
     item.pop("fallbackUrl", None)
     write_queue(state, document)
     return item
-
-
 def default_learning_state(project: Path | None = None) -> Path:
     here = (project or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -452,8 +406,6 @@ def default_learning_state(project: Path | None = None) -> Path:
         ):
             return candidate / ".chaos-engine-state" / "learning"
     return here / ".chaos-engine-state" / "learning"
-
-
 def _count_learning_sessions(project: Path) -> dict[str, object]:
     root = project / ".chaos-engine-state" / "learning-session"
     if not root.is_dir():
@@ -471,8 +423,6 @@ def _count_learning_sessions(project: Path) -> dict[str, object]:
         disposition = str(document.get("disposition") or "unknown")
         dispositions[disposition] = dispositions.get(disposition, 0) + 1
     return {"completions": completions, "dispositions": dispositions}
-
-
 def _queue_metric_counts(document: dict[str, object]) -> dict[str, object]:
     queued = 0
     submitted = 0
@@ -511,22 +461,17 @@ def _queue_metric_counts(document: dict[str, object]) -> dict[str, object]:
         "categories": categories,
         "issueNumbers": issue_numbers[-32:],
     }
-
-
 def _load_optional_summary(module_name: str, attribute: str, root: Path) -> dict[str, object]:
     path = Path(__file__).resolve().with_name(module_name)
     if not path.is_file():
         return {}
     try:
         import importlib.util as _ilu
-
         mod = _ce_load_module(f"chaos_engine_{module_name}_metrics", path)
         value = getattr(mod, attribute)(root)
         return value if isinstance(value, dict) else {}
     except (OSError, RuntimeError, ValueError, AttributeError):
         return {}
-
-
 def learning_metrics(
     state: Path | None = None,
     *,
@@ -565,8 +510,6 @@ def learning_metrics(
         "heuristics": heuristics,
         "status": "healthy" if counts["total"] or sessions.get("completions") else "absent",
     }
-
-
 def doctor_learning_metrics(project: Path | None = None) -> dict[str, object]:
     """Bounded doctor --json learningMetrics surface (no secrets)."""
     metrics = learning_metrics(project=project)
@@ -590,8 +533,6 @@ def doctor_learning_metrics(project: Path | None = None) -> dict[str, object]:
         "deliveryDigestCount": len(metrics.get("deliveryDigests") or []),
         "learningSessionDigestCount": len(metrics.get("learningSessionDigests") or []),
     }
-
-
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     commands = result.add_subparsers(dest="command", required=True)
@@ -608,8 +549,6 @@ def parser() -> argparse.ArgumentParser:
     metrics.add_argument("--state", type=Path, default=None)
     metrics.add_argument("--project", type=Path, default=None)
     return result
-
-
 def main() -> int:
     args = parser().parse_args()
     try:
@@ -627,7 +566,5 @@ def main() -> int:
         return 1
     print(json.dumps(result, sort_keys=True))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

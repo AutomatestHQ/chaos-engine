@@ -1,18 +1,14 @@
 """Shared quoted-CLI stripping and inline-Python AST checks (#855 WS-1)."""
-
 from __future__ import annotations
-
 import os
 import re
 from pathlib import Path
-
 _FENCED_CODE_RE = re.compile(r"```.*?```", re.DOTALL)
 _INLINE_BACKTICK_RE = re.compile(r"`[^`\n]+`")
 _QUOTED_CLI_EXAMPLE_RE = re.compile(
     r"""(?:"[^"\n]*(?:--|\b(?:gh|git|tool\.py|pytest|python3?)\s+)[^"\n]*"|'[^'\n]*(?:--|\b(?:gh|git|tool\.py|pytest|python3?)\s+)[^'\n]*')""",
     re.IGNORECASE,
 )
-
 _READ_MODE_LIT_RE = re.compile(r"^[rtb]+$", re.IGNORECASE)
 _SAFE_OPEN_KWARGS = frozenset({"mode", "encoding", "errors", "newline", "buffering", "closefd"})
 _PY_ALLOWED_IMPORTS = frozenset({
@@ -66,15 +62,11 @@ _OS_SHUTIL_MUTATE = frozenset({
 _FALLBACK_MUTATE_RE = re.compile(
     r"\b(?:write_text|write_bytes|unlink|remove|rmtree|move|open)\b"
 )
-
-
 def strip_quoted_cli_examples(text: str) -> str:
     """Remove fenced/backticked snippets and quoted CLI examples before verb checks."""
     stripped = _FENCED_CODE_RE.sub(" ", text)
     stripped = _INLINE_BACKTICK_RE.sub(" ", stripped)
     return _QUOTED_CLI_EXAMPLE_RE.sub(" ", stripped)
-
-
 def unwrap_nonposix_code(raw_code: str, shlex_mod=None) -> str | None:
     """Strip outer cmd.exe quote delimiters when ``shlex.split(..., posix=False)`` ran."""
     if raw_code[:1] not in {"'", '"'}:
@@ -86,12 +78,9 @@ def unwrap_nonposix_code(raw_code: str, shlex_mod=None) -> str | None:
     except ValueError:
         return None
     return parts[0] if len(parts) == 1 else None
-
-
 def extract_inline_python_code(raw_seg: str, *, posix: bool | None = None) -> str | None:
     """Extract inline ``-c`` Python snippet from *raw_seg* via lazy ``shlex``."""
     import shlex
-
     posix_mode = (os.name != "nt") if posix is None else posix
     try:
         tokens = shlex.split(raw_seg, posix=posix_mode)
@@ -134,12 +123,9 @@ def extract_inline_python_code(raw_seg: str, *, posix: bool | None = None) -> st
             continue
         return None
     return None
-
-
 def is_readonly_open_call(call) -> bool:
     """Verify an ``ast.Call`` to ``open`` or ``.open`` uses only read-only modes."""
     import ast
-
     is_method = isinstance(call.func, ast.Attribute)
     mode_idx = 0 if is_method else 1
     for arg in call.args:
@@ -163,12 +149,9 @@ def is_readonly_open_call(call) -> bool:
         ):
             return False
     return True
-
-
 def inline_python_is_readonly(code: str) -> bool:
     """Strict AST allowlist proving inline Python cannot mutate files or evade analysis (#848)."""
     import ast
-
     if not code or not code.strip():
         return False
     try:
@@ -216,12 +199,9 @@ def inline_python_is_readonly(code: str) -> bool:
             ) and not is_readonly_open_call(node):
                 return False
     return True
-
-
 def python_source_mutates_files(source: str) -> bool:
     """AST check: True when Python *source* calls file-mutating APIs or non-readonly open()."""
     import ast
-
     if not source or not source.strip():
         return False
     try:
@@ -266,8 +246,6 @@ def python_source_mutates_files(source: str) -> bool:
             if attr in _OS_SHUTIL_MUTATE and mod_name in {"os", "shutil"}:
                 return True
     return False
-
-
 _REFLECTION_NAMES = frozenset({
     "__doc__", "__dict__", "__code__", "__globals__", "func_doc", "func_globals",
     "getdoc", "get_docstring", "getsource", "getsourcelines", "getmembers",
@@ -299,35 +277,28 @@ _SAFE_READONLY_FLAGS = frozenset({
     "--include-untracked", "--host-parity", "--markdown", "--links",
     "--mermaid", "--render",
 })
-
-
 def antigravity_parent_session_id(session_id: str = "", event: dict | None = None) -> str:
     """Return Antigravity rootConversationId when event or env proves subagent lineage (#1021, #1033)."""
     import json
-
     def _s(value: object) -> str:
         if not isinstance(value, str):
             return ""
         s = value.strip()
         return s if s and all(32 <= ord(ch) != 127 for ch in s) else ""
-
     def _pair(d: dict, *keys: str) -> tuple[str, bool]:
         vs = [d[k] for k in keys if d.get(k) not in (None, "")]
         if any(not isinstance(v, str) or any(ord(ch) < 32 or ord(ch) == 127 for ch in v) for v in vs):
             return "", True
         cs = {v.strip() for v in vs if v.strip()}
         return (next(iter(cs)) if len(cs) == 1 else ""), len(cs) > 1
-
     cur = _s(session_id)
     if not cur:
         return ""
-
     def _valid(conv: object, root: object) -> str:
         c, r = _s(conv), _s(root)
         if not c or not r or c == r:
             return ""
         return r if (cur == c or cur == f"{r}:agent:{c}") else ""
-
     if isinstance(event, dict):
         ev_conv, cb = _pair(event, "conversationId", "conversation_id")
         ev_sid, sb = _pair(event, "session_id", "sessionId")
@@ -343,7 +314,6 @@ def antigravity_parent_session_id(session_id: str = "", event: dict | None = Non
                 return ""
         if ev_conv and isinstance(event.get("tool"), dict):
             return ""
-
     raw_meta_env = os.environ.get("ANTIGRAVITY_SOURCE_METADATA")
     # Explicit "" acts as an unset override in callers/tests; whitespace-only fails closed.
     if raw_meta_env is not None and raw_meta_env != "":
@@ -357,20 +327,15 @@ def antigravity_parent_session_id(session_id: str = "", event: dict | None = Non
         if not isinstance(meta, dict):
             return ""
         return _valid(meta.get("conversationId"), meta.get("rootConversationId"))
-
     return _valid(
         os.environ.get("ANTIGRAVITY_CONVERSATION_ID"),
         os.environ.get("ANTIGRAVITY_ROOT_CONVERSATION_ID"),
     )
-
-
 def _is_chaos_engine_repo(root: Path) -> bool:
     return (
         (root / "harness" / "manifests" / "harness-index.json").is_file()
         and (root / "scripts" / "ci" / "agent_harness_parity.json").is_file()
     )
-
-
 def is_readonly_ci_script_call(resolved_script: Path, trailing_args: list[str], root: Path) -> bool:
     """Allow known ChaosEngine CI validators only in strictly read-only mode (#1021)."""
     try:
@@ -419,8 +384,6 @@ def is_readonly_ci_script_call(resolved_script: Path, trailing_args: list[str], 
     if rel in _FLAG_CHECK_CI_SCRIPTS:
         return "--check" in arg_set
     return False
-
-
 def iter_python_cli_targets(words: list[str], py_bin_re, py_short_c_re) -> list[tuple[str, str, list[str]]]:
     """Extract ``('code', src, [])`` or ``('script', path, trailing_args)`` from argv tokens."""
     found: list[tuple[str, str, list[str]]] = []
@@ -462,8 +425,6 @@ def iter_python_cli_targets(words: list[str], py_bin_re, py_short_c_re) -> list[
             found.append(("script", words[index], words[index + 1 :]))
             index += 1
     return found
-
-
 _SAFE_PARSER_METHODS = frozenset({"add_argument", "parse_args", "parse_known_args"})
 _SAFE_PARSER_ACTIONS = frozenset({"store", "store_true", "store_false", "store_const", "append", "count", "version"})
 _SAFE_LITERAL_IMPORTS = frozenset({"argparse", "ast", "base64", "json", "pathlib", "re", "sys", "zlib"})
@@ -503,12 +464,9 @@ _DISALLOWED_LITERAL_NODES = (
     "With", "AsyncWith", "TryStar", "Match", "Lambda", "ClassDef",
     "TypeAlias", "TypeVar", "ParamSpec", "TypeVarTuple",
 )
-
-
 def _literal_allowlist_state(tree) -> tuple[bool, set[str], dict[str, int], dict[str, int], set[int]]:
     """Verify strict import/syntax allowlist before masking docstrings or SystemExit (#1031)."""
     import ast
-
     disallowed = tuple(getattr(ast, name) for name in _DISALLOWED_LITERAL_NODES if hasattr(ast, name))
     bind_counts: dict[str, int] = {}
     store_counts: dict[str, int] = {}
@@ -574,12 +532,9 @@ def _literal_allowlist_state(tree) -> tuple[bool, set[str], dict[str, int], dict
         }:
             return False, set(), {}, {}, set()
     return True, bound, bind_counts, store_counts, set(plain_imports)
-
-
 def _benign_argparse_doc_node_ids(tree, bound: set[str], bind_counts: dict[str, int], store_counts: dict[str, int], plain_imports: set[str]) -> set[int]:
     """Allow ``parser = argparse.ArgumentParser(description=__doc__)`` inside allowlisted scripts (#1031)."""
     import ast
-
     if "argparse" not in plain_imports or "__doc__" in bound:
         return set()
     doc_ids: set[int] = set()
@@ -629,12 +584,9 @@ def _benign_argparse_doc_node_ids(tree, bound: set[str], bind_counts: dict[str, 
             if isinstance(node, ast.Name) and node.id == var and isinstance(node.ctx, ast.Load) and id(node) not in safe_receivers:
                 return set()
     return doc_ids
-
-
 def _safe_system_exit_literal_ids(tree, bound: set[str], plain_imports: set[str]) -> set[int]:
     """Return ``raise SystemExit("...")`` literal node ids inside allowlisted scripts (#1031)."""
     import ast
-
     if "SystemExit" in bound or "SystemExit" in plain_imports:
         return set()
     for node in ast.walk(tree):
@@ -669,12 +621,9 @@ def _safe_system_exit_literal_ids(tree, bound: set[str], plain_imports: set[str]
         ):
             ids.add(id(node.exc.args[0]))
     return ids
-
-
 def has_reflection_primitive(tree, *, ignore_node_ids: frozenset[int] | set[int] = frozenset()) -> bool:
     """True when AST references docstring/reflection primitives that can read masked literals."""
     import ast
-
     def _const_str(node) -> str | None:
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             return node.value
@@ -684,7 +633,6 @@ def has_reflection_primitive(tree, *, ignore_node_ids: frozenset[int] | set[int]
             if left is not None and right is not None:
                 return left + right
         return None
-
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and node.id in _REFLECTION_NAMES and id(node) not in ignore_node_ids:
             return True
@@ -698,12 +646,9 @@ def has_reflection_primitive(tree, *, ignore_node_ids: frozenset[int] | set[int]
             if any(k in node.value for k in ("__doc__", "__dict__", "__globals__", "__code__")):
                 return True
     return False
-
-
 def non_target_literal_ids(tree) -> set[int]:
     """Return docstring and uncatchable ``raise SystemExit`` literal ids under strict allowlist (#1021, #1031)."""
     import ast
-
     if tree is None:
         return set()
     ok, bound, bind_counts, store_counts, plain_imports = _literal_allowlist_state(tree)
@@ -713,7 +658,6 @@ def non_target_literal_ids(tree) -> set[int]:
     if has_reflection_primitive(tree, ignore_node_ids=ignore_doc_ids):
         return set()
     ids: set[int] = _safe_system_exit_literal_ids(tree, bound, plain_imports)
-
     def _mark_docstring(body) -> None:
         if (
             body
@@ -722,7 +666,6 @@ def non_target_literal_ids(tree) -> set[int]:
             and isinstance(body[0].value.value, str)
         ):
             ids.add(id(body[0].value))
-
     _mark_docstring(getattr(tree, "body", ()))
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):

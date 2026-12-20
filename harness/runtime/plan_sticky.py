@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Opt-in sticky GitHub comment for one live plan. Off unless the owner enables it."""
-
 from __future__ import annotations
-
 import hashlib
 import json
 import os
@@ -11,30 +9,22 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-
 _DIR = str(Path(__file__).resolve().parent)
 _HARNESS_DIR = str(Path(_DIR).parent)
 for _entry in (_DIR, _HARNESS_DIR):
     if _entry not in sys.path:
         sys.path.insert(0, _entry)
-
 import atomic_io  # noqa: E402
 import proc_utils  # noqa: E402
-
 OWNERS_DIR = ".owners"
-
 RATE_S = 60
 _PRICE = re.compile(
     r"\$\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?(?:USD|EUR|GBP)\b",
     re.IGNORECASE,
 )
 _NUMBER = re.compile(r"(?:#|/(?:pull|issues)/)(\d+)\b")
-
-
 def comment_marker(task: str) -> str:
     return f"<!-- ce-plan:{task} -->"
-
-
 def linked_number(plan: dict) -> str | None:
     """Return the PR or issue number stored on plan evidence, if one is linked."""
     for step in plan.get("steps") or []:
@@ -48,21 +38,15 @@ def linked_number(plan: dict) -> str | None:
             if match:
                 return match.group(1)
     return None
-
-
 def render_comment(plan: dict) -> str:
     import plan_render
-
     task = str(plan.get("task") or "")
     markdown = plan_render.render(plan, "md").rstrip()
     chart = plan_render.render(plan, "mermaid").rstrip()
     return f"{markdown}\n\n```mermaid\n{chart}\n```\n{comment_marker(task)}\n"
-
-
 def scrub_text(text: str, denylist: tuple[str, ...]) -> str:
     import content_scan_preflight
     import secret_guard
-
     raw = secret_guard.ASSIGNMENT.sub(b"[redacted]", text.encode("utf-8"))
     raw = secret_guard.TOKEN.sub(b"[redacted]", raw)
     cleaned = raw.decode("utf-8", errors="replace")
@@ -70,19 +54,12 @@ def scrub_text(text: str, denylist: tuple[str, ...]) -> str:
         if token:
             cleaned = content_scan_preflight.token_pattern(token).sub("[redacted]", cleaned)
     return _PRICE.sub("[redacted]", cleaned)
-
-
 def sticky_enabled(root: Path) -> bool:
     import install_config
-
     resolved = install_config.resolve_config(root, environ={})
     return bool(resolved.values.get("plan.sticky_comment"))
-
-
 def _state_path(root: Path) -> Path:
     return root / ".chaos-engine-state" / "plan-sticky.json"
-
-
 def _load_state(root: Path) -> dict:
     path = _state_path(root)
     try:
@@ -92,14 +69,10 @@ def _load_state(root: Path) -> dict:
     if not isinstance(payload, dict) or not isinstance(payload.get("tasks"), dict):
         return {"tasks": {}}
     return payload
-
-
 def _save_state(root: Path, payload: dict) -> None:
     path = _state_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-
-
 def _default_runner(argv: list[str], cwd: Path):
     return subprocess.run(  # nosec B603 - fixed gh argv, no shell
         argv,
@@ -108,8 +81,6 @@ def _default_runner(argv: list[str], cwd: Path):
         text=True,
         check=False,
     )
-
-
 def _comments(stdout: str) -> list[dict]:
     text = (stdout or "").strip()
     if not text:
@@ -135,8 +106,6 @@ def _comments(stdout: str) -> list[dict]:
     if not isinstance(payload, list):
         return []
     return [item for item in payload if isinstance(item, dict)]
-
-
 def publish(
     plan: dict,
     *,
@@ -166,7 +135,6 @@ def publish(
             "warning": "plan-sticky: skipped; the plan has no linked pull request or issue",
         }
     from client_name_scrub import load_denylist
-
     names = load_denylist(root) if denylist is None else denylist
     body = scrub_text(render_comment(plan), tuple(names))
     run = runner or _default_runner
@@ -222,8 +190,6 @@ def publish(
     state["tasks"][task] = {"at": moment, "comment_id": comment_id, "number": number}
     _save_state(root, state)
     return {"status": status}
-
-
 def after_change(plan: dict, *, root: Path) -> None:
     """Plan commands call this after a local save. A skip does not fail the plan."""
     try:
@@ -234,13 +200,9 @@ def after_change(plan: dict, *, root: Path) -> None:
     warning = result.get("warning")
     if warning:
         print(warning, file=sys.stderr)
-
-
 # ---------------------------------------------------------------------------
 # Shared (session_id, window_key, project_root) ownership & liveness helpers (#838)
 # ---------------------------------------------------------------------------
-
-
 def normalize_project_root(project: Path | str | None) -> str:
     """Canonical POSIX root string for cross-repo ownership checks."""
     if project is None:
@@ -249,11 +211,7 @@ def normalize_project_root(project: Path | str | None) -> str:
         return Path(project).resolve().as_posix()
     except OSError:
         return str(project).replace("\\", "/")
-
-
 _NAME_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]{1,96}$")
-
-
 def _slug_owned_by_other(base_slug: str, session_id: str, *, root: Path | None = None) -> bool:
     """True when *base_slug* is already owned on disk by a different session ID."""
     dirs: list[Path] = []
@@ -291,8 +249,6 @@ def _slug_owned_by_other(base_slug: str, session_id: str, *, root: Path | None =
             except (OSError, json.JSONDecodeError):
                 pass
     return False
-
-
 def session_plan_slug(session_id: object, *, terminal_key: str = "", root: Path | None = None) -> str:
     """Collision-free plan task slug for *session_id* / *terminal_key* (#838).
 
@@ -318,8 +274,6 @@ def session_plan_slug(session_id: object, *, terminal_key: str = "", root: Path 
         wh = hashlib.sha256(f"{r_tok}|{tkey}".encode("utf-8")).hexdigest()[:12]
         return f"win-{wh}"
     return "session"
-
-
 def _persistent_host_pid() -> int:
     """Resolve a persistent ancestor host/shell PID so short-lived hook/CLI exits do not reap live bindings."""
     ppid = os.getppid()
@@ -352,8 +306,6 @@ def _persistent_host_pid() -> int:
             return cur
         cur = parent
     return cur if cur > 1 else 0
-
-
 def proc_start_ticks(pid: int | None = None) -> int:
     """Linux `/proc/<pid>/stat` starttime (field 22) to catch PID recycling, else 0."""
     target = os.getpid() if pid is None else pid
@@ -371,8 +323,6 @@ def proc_start_ticks(pid: int | None = None) -> int:
     if len(fields) > 19 and fields[19].isdigit():
         return int(fields[19])
     return 0
-
-
 def binding_owner_meta(root: Path | None = None, *, pid: int | None = None) -> dict[str, object]:
     """Persistent host/shell PID + normalized project root metadata for `.sessions`/`.terminals` records."""
     pid_val = int(pid) if pid is not None else _persistent_host_pid()
@@ -384,8 +334,6 @@ def binding_owner_meta(root: Path | None = None, *, pid: int | None = None) -> d
     if r_str:
         meta["projectRoot"] = r_str
     return meta
-
-
 def record_is_live(doc: dict, *, now: float | None = None, ttl: float = 43200.0, fresh_fn=None) -> bool:
     """True when binding record is fresh AND its creator PID (if present) is alive (#838)."""
     if not doc:
@@ -408,12 +356,8 @@ def record_is_live(doc: dict, *, now: float | None = None, ttl: float = 43200.0,
     if (cur >= 1_000_000_000) != (float(ts) >= 1_000_000_000):
         return True
     return (cur - float(ts)) <= ttl
-
-
 def plan_owner_path(tasks_dir: Path, task: str) -> Path:
     return Path(tasks_dir) / OWNERS_DIR / f"{task}.json"
-
-
 def write_plan_owner(
     tasks_dir: Path,
     task: str,
@@ -453,15 +397,11 @@ def write_plan_owner(
         atomic_io.atomic_write_json(path, payload, indent=2, sort_keys=True)
     except OSError:
         pass
-
-
 def unlink_plan_owner(tasks_dir: Path, task: str) -> None:
     try:
         plan_owner_path(tasks_dir, task).unlink(missing_ok=True)
     except OSError:
         pass
-
-
 def plan_matches_root(tasks_dir: Path, task: str, root: Path | None) -> bool:
     """False when *task* has an owner sidecar belonging to a different canonical repo root."""
     if root is None:

@@ -2,19 +2,14 @@
 
 Failure hides the traceback unless --verbose.
 """
-
 from __future__ import annotations
-
 import json
 import os
 import sys
 import traceback
 from pathlib import Path
-
-
 class Failure(RuntimeError):
     """An installer failure with a bounded code, cause, why, and fix-next."""
-
     def __init__(
         self,
         code: str,
@@ -30,11 +25,8 @@ class Failure(RuntimeError):
         self.why = why
         self.fix_next = fix_next
         self.phase = phase
-
     def __str__(self) -> str:  # pragma: no cover - diagnostic rendering
         return f"[{self.code}] {self.what}"
-
-
 def format_failure(
     failure: Failure | str | None = None,
     *args: str,
@@ -74,8 +66,6 @@ def format_failure(
         if error is not None:
             lines.append("".join(traceback.format_exception(type(error), error, error.__traceback__)).rstrip())
     return "\n".join(lines) + "\n"
-
-
 def report_failure(
     failure: Failure,
     *,
@@ -92,8 +82,6 @@ def report_failure(
     stream.write(format_failure(failure, verbose=verbose, include_traceback=include_traceback))
     stream.flush()
     return 1
-
-
 def exception_to_failure(error: BaseException, *, phase: str | None = None) -> Failure:
     """Convert a raised exception into a Failure with a bounded [CODE]."""
     code = getattr(error, "code", None)
@@ -108,8 +96,6 @@ def exception_to_failure(error: BaseException, *, phase: str | None = None) -> F
         "`python3 .chaos-engine/install.py doctor --project .`.",
         phase=phase,
     )
-
-
 def failure_from_traceback(
     error: BaseException,
     *,
@@ -122,8 +108,6 @@ def failure_from_traceback(
     if not verbose:
         tb_text = ""
     return visible, tb_text
-
-
 def is_verbose(environ: dict[str, str] | None = None) -> bool:
     """True when --verbose / CHAOS_ENGINE_VERBOSE=1 is set."""
     env = os.environ if environ is None else environ

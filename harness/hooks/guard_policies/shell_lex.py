@@ -1,10 +1,7 @@
 """Pure-stdlib shell lexer and readonly/inspection classifiers for guard policies."""
-
 from __future__ import annotations
-
 import re
 import shlex
-
 _G: dict = {}
 _SHELL_META_TOKENS = (">", "|", ";", "&", "$(", "`", "\n", "\r")
 _SAFE_READONLY_SHELL_CMDS = frozenset({
@@ -41,8 +38,6 @@ _INLINE_PY_EXEC_RE = re.compile(
     rf"^{_ENV_PREFIX}(?:env\s+(?:{_ENV_PREFIX})?)?(?:[\w./\\-]*python(?:3(?:\.\d+)?)?|[\w./\\-]*\bpy)(?:\s+-[A-Za-z0-9.]+)*\s+-c\b",
     re.IGNORECASE,
 )
-
-
 def strip_safe_null_redirections(command: str) -> str:
     """Strip unquoted null-sink (/dev/null) and fd-dup (2>&1) redirections."""
     if ">" not in command:
@@ -59,8 +54,6 @@ def strip_safe_null_redirections(command: str) -> str:
         for idx in range(start, end):
             out[idx] = " "
     return "".join(out)
-
-
 def is_safe_readonly_shell_command(command: str) -> bool:
     """True only for plain read-only/test commands with zero non-null shell metacharacters."""
     if not command:
@@ -85,8 +78,6 @@ def is_safe_readonly_shell_command(command: str) -> bool:
     if head == "python" or head == "python3" or re.fullmatch(r"python3\.\d+", head):
         return len(tokens) >= 3 and tokens[1] == "-m" and tokens[2].casefold() in {"pytest", "unittest"}
     return False
-
-
 def has_command_substitution(cmd: str) -> bool:
     """True when command contains unquoted or double-quoted $(...) or backticks."""
     in_single = False
@@ -119,8 +110,6 @@ def has_command_substitution(cmd: str) -> bool:
             return True
         i += 1
     return False
-
-
 def strip_shell_quotes(cmd: str) -> str:
     """Replace single- and double-quoted spans with spaces, preserving unquoted shell structure."""
     out: list[str] = []
@@ -147,8 +136,6 @@ def strip_shell_quotes(cmd: str) -> str:
         out.append(ch)
         i += 1
     return "".join(out)
-
-
 def split_raw_shell_segments(cmd: str) -> list[str]:
     """Split *cmd* on unquoted shell operators while preserving quotes inside segments."""
     segments: list[str] = []
@@ -189,13 +176,9 @@ def split_raw_shell_segments(cmd: str) -> list[str]:
     if tail:
         segments.append(tail)
     return segments
-
-
 def has_line_continuation(line: str) -> bool:
     stripped = line.rstrip()
     return stripped.endswith("\\") and (len(stripped) - len(stripped.rstrip("\\"))) % 2 == 1
-
-
 def is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) -> bool:
     """True when shell command is purely read-only / gh metadata / AST-verified python -c."""
     del markers

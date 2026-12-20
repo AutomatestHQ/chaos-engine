@@ -5,18 +5,14 @@ Memory provenance, trust levels, and quarantine (#6520 / AgentPoison).
 Every learned item records origin + trust. Untrusted origins stay quarantined so
 retrieval and skill promotion skip them until a verifier passes.
 """
-
 from __future__ import annotations
-
 import argparse
 import json
 import re
 import time
 from pathlib import Path
 from typing import Any
-
 SCHEMA_VERSION = 1
-
 # Origins the harness itself or the owner produced.
 TRUSTED_ORIGINS = frozenset(
     {
@@ -43,13 +39,10 @@ ORG_HUB_ORIGIN = "org-hub"
 ORIGINS = TRUSTED_ORIGINS | UNTRUSTED_ORIGINS | {ORG_HUB_ORIGIN}
 TRUST_LEVELS = frozenset({"trusted", "verified", "quarantined"})
 ORIGIN_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
-
 PROVENANCE_KEYS = frozenset({"origin", "trust", "verifiedBy", "verifiedAt"})
 _CAUSE = re.compile(r"\b(root cause|caused by|the cause is|because)\b", re.I)
 _HYPOTHESIS = re.compile(r"\bhypothesis\b", re.I)
 _VERIFIED_WORD = re.compile(r"\bverified\b", re.I)
-
-
 def _note_text(note: object) -> str:
     if isinstance(note, str):
         return note
@@ -60,8 +53,6 @@ def _note_text(note: object) -> str:
                 parts.append(str(note[key]))
         return "\n".join(parts)
     return ""
-
-
 def accept_memory_note(note: object) -> dict[str, Any]:
     """Reject a cause that has no explicit hypothesis or verified marker."""
     text = _note_text(note)
@@ -81,22 +72,16 @@ def accept_memory_note(note: object) -> dict[str, Any]:
         "rejected": True,
         "reasons": ["cause-without-hypothesis-or-verified"],
     }
-
-
 def normalize_origin(value: object) -> str:
     raw = re.sub(r"[^a-z0-9_-]+", "-", str(value or "").strip().casefold())[:32]
     if not raw or ORIGIN_RE.fullmatch(raw) is None:
         return "unknown"
     return raw
-
-
 def default_trust(origin: str) -> str:
     name = normalize_origin(origin)
     if name in TRUSTED_ORIGINS:
         return "trusted"
     return "quarantined"
-
-
 def stamp_fields(
     *,
     origin: str = "unknown",
@@ -121,8 +106,6 @@ def stamp_fields(
         fields["verifiedBy"] = by
         fields["verifiedAt"] = int(verified_at if verified_at is not None else time.time())
     return fields
-
-
 def stamp_item(item: dict[str, Any], *, origin: str = "unknown", trust: str | None = None) -> dict[str, Any]:
     """Return a shallow copy of item with provenance fields applied."""
     if not isinstance(item, dict):
@@ -130,8 +113,6 @@ def stamp_item(item: dict[str, Any], *, origin: str = "unknown", trust: str | No
     stamped = dict(item)
     stamped.update(stamp_fields(origin=origin, trust=trust))
     return stamped
-
-
 def read_provenance(item: dict[str, Any] | None) -> dict[str, Any]:
     """Normalize provenance on read. Legacy items without fields are trusted."""
     if not isinstance(item, dict):
@@ -164,12 +145,8 @@ def read_provenance(item: dict[str, Any] | None) -> dict[str, Any]:
         except (TypeError, ValueError):
             fields["verifiedAt"] = 0
     return fields
-
-
 def is_retrievable(item: dict[str, Any] | None) -> bool:
     return read_provenance(item).get("trust") in {"trusted", "verified"}
-
-
 def is_promotable(item: dict[str, Any] | None) -> bool:
     """Skill / playbook promotion requires verified, or trusted from a trusted origin.
 
@@ -192,8 +169,6 @@ def is_promotable(item: dict[str, Any] | None) -> bool:
     if trust == "trusted" and origin in TRUSTED_ORIGINS:
         return True
     return False
-
-
 def promote_local(item: dict[str, Any], *, by: str = "owner", at: int | None = None) -> dict[str, Any]:
     """Local promote for org-hub items: mark ``promotedLocally`` (REQ-12/REQ-14)."""
     if not isinstance(item, dict):
@@ -208,8 +183,6 @@ def promote_local(item: dict[str, Any], *, by: str = "owner", at: int | None = N
     updated.update(stamp_fields(origin=str(prov.get("origin") or "unknown"), trust="verified", verified_by=by, verified_at=at))
     updated["promotedLocally"] = True
     return updated
-
-
 def filter_retrievable(items: list[Any], *, limit: int | None = None) -> list[dict[str, Any]]:
     selected: list[dict[str, Any]] = []
     for item in items:
@@ -221,12 +194,8 @@ def filter_retrievable(items: list[Any], *, limit: int | None = None) -> list[di
         if limit is not None and len(selected) >= limit:
             break
     return selected
-
-
 def filter_promotable(items: list[Any]) -> list[dict[str, Any]]:
     return [item for item in items if isinstance(item, dict) and is_promotable(item)]
-
-
 def verify_item(
     item: dict[str, Any],
     *,
@@ -247,8 +216,6 @@ def verify_item(
         )
     )
     return updated
-
-
 def summarize_items(items: list[Any]) -> dict[str, Any]:
     trusted = quarantined = verified = 0
     for item in items:
@@ -271,8 +238,6 @@ def summarize_items(items: list[Any]) -> dict[str, Any]:
         "quarantined": quarantined,
         "status": "healthy" if total else "absent",
     }
-
-
 def doctor_provenance_summary(project: Path | None = None) -> dict[str, Any]:
     """Aggregate provenance across the heuristics store (primary learned-item home)."""
     root = (project or Path.cwd()).resolve()
@@ -298,8 +263,6 @@ def doctor_provenance_summary(project: Path | None = None) -> dict[str, Any]:
     summary["store"] = "heuristics"
     summary["path"] = str(path.relative_to(root)) if path.is_relative_to(root) else str(path)
     return summary
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -325,7 +288,5 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         print(str(error), file=__import__("sys").stderr)
         return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

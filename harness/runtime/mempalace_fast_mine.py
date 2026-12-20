@@ -15,9 +15,7 @@ Anything unexpected (another MemPalace version, a changed method) runs MemPalace
 The shim also retires itself when the installed ``_replace_fts`` already deletes by rowid
 (upstream MemPalace/mempalace#2727). MemPalace 3.12.0 deletes FTS rows by rowid, so the wrap retires for that pin (#6912).
 """
-
 from __future__ import annotations
-
 import importlib.util
 import os
 import re
@@ -26,7 +24,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -36,8 +33,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 SUPPORTED_VERSIONS = frozenset({"3.8.0", "3.10.0", "3.11.0", "3.12.0"})
 DEFAULT_MINE_NICE = 10
 DEFAULT_THERMAL_PAUSE_C = 88.0
@@ -47,14 +42,10 @@ _THERMAL_OPS = 0
 _SENSORS_BIN_MISSING = False
 _PREFERRED_TEMP_LABELS = frozenset({"tctl", "tdie", "package id 0", "cpu", "core 0"})
 _SENSORS_TEMP_RE = re.compile(r"(?:Tctl|Tdie|Package id 0|CPU)\s*:\s*\+?([0-9]+(?:\.[0-9]+)?)\s*°?C", re.IGNORECASE)
-
-
 def default_mine_workers(cpu_count: int | None = None) -> int:
     """Cap background mine concurrency to at most half of logical cores (bounded to 1..4)."""
     logical = cpu_count if isinstance(cpu_count, int) and cpu_count > 0 else (os.cpu_count() or 2)
     return min(4, max(1, logical // 2))
-
-
 def parse_shim_args(argv: list[str]) -> tuple[int | None, list[str]]:
     """Extract optional ``--workers N`` / ``--workers=N`` shim flag before forwarding to MemPalace CLI."""
     workers: int | None = None
@@ -79,8 +70,6 @@ def parse_shim_args(argv: list[str]) -> tuple[int | None, list[str]]:
         forwarded.append(arg)
         idx += 1
     return workers, forwarded
-
-
 def apply_low_priority_and_worker_caps(
     workers: int | None = None,
     *,
@@ -116,8 +105,6 @@ def apply_low_priority_and_worker_caps(
         env.setdefault(var, w_str)
     env.setdefault("TOKENIZERS_PARALLELISM", "false")
     return {"workers": workers, "nice": applied_nice}
-
-
 def read_cpu_temp_c(hwmon_root: Path = Path("/sys/class/hwmon")) -> float | None:
     """Read Linux CPU package/Tctl temperature in Celsius via sysfs hwmon (fallback: ``sensors``)."""
     best_labeled: float | None = None
@@ -168,8 +155,6 @@ def read_cpu_temp_c(hwmon_root: Path = Path("/sys/class/hwmon")) -> float | None
         return None
     matches = [float(m.group(1)) for m in _SENSORS_TEMP_RE.finditer(proc.stdout or "")]
     return max(matches) if matches else None
-
-
 def thermal_guard_wait(
     *,
     pause_c: float | None = None,
@@ -208,8 +193,6 @@ def thermal_guard_wait(
         polls += 1
         current = probe()
     return polls
-
-
 def _maybe_thermal_throttle() -> None:
     global _THERMAL_OPS
     _THERMAL_OPS += 1
@@ -219,8 +202,6 @@ SOURCE_FILE_INDEX = (
     "CREATE INDEX IF NOT EXISTS chaos_engine_idx_source_file "
     "ON documents(collection_id, json_extract(metadata_json, '$.source_file'))"
 )
-
-
 def _ensure_map(cur) -> None:
     cur.execute(
         "CREATE TABLE IF NOT EXISTS fts_rowid_map("
@@ -231,13 +212,9 @@ def _ensure_map(cur) -> None:
     if mapped != indexed:
         cur.execute("DELETE FROM fts_rowid_map")
         cur.execute("INSERT OR REPLACE INTO fts_rowid_map SELECT collection_id, doc_id, rowid FROM docs_fts")
-
-
 def ensure_source_file_index(cur) -> None:
     """Create the source_file index even when MemPalace itself is left unpatched."""
     cur.execute(SOURCE_FILE_INDEX)
-
-
 def arm_source_file_index(collection) -> bool:
     """Create the source_file index on the next write connection.
 
@@ -247,7 +224,6 @@ def arm_source_file_index(collection) -> bool:
     original = getattr(collection, "_connect", None)
     if not callable(original) or getattr(original, "chaos_engine_source_index", False):
         return False
-
     def _connect(self, *args, **kwargs):
         handle = original(self, *args, **kwargs)
         if kwargs.get("read_only"):
@@ -258,16 +234,12 @@ def arm_source_file_index(collection) -> bool:
         except (AttributeError, OSError, sqlite3.Error, TypeError):
             return handle
         return handle
-
     _connect.chaos_engine_source_index = True
     collection._connect = _connect
     return True
-
-
 def replace_fts(original):
     """Build the rowid-mapped ``_replace_fts``; ``original`` is the fallback."""
     prepared: set[int] = set()
-
     def _replace_fts(self, cur, collection_id, doc_id, document):
         _maybe_thermal_throttle()
         if not self._fts_available(cur):
@@ -296,26 +268,18 @@ def replace_fts(original):
         cur.execute(
             "INSERT OR REPLACE INTO fts_rowid_map VALUES (?, ?, ?)", (collection_id, doc_id, cur.lastrowid)
         )
-
     _replace_fts.chaos_engine_original = original
     return _replace_fts
-
-
 def upstream_deletes_by_rowid(method) -> bool:
     """True when MemPalace's own ``_replace_fts`` already uses the rowid delete (#6912)."""
     import inspect
-
     try:
         source = inspect.getsource(method)
     except (OSError, TypeError):
         return False
     return "DELETE FROM docs_fts WHERE rowid" in source
-
-
 _STORES = None
 _ROOTS: dict[str, list] = {}
-
-
 def _stores():
     global _STORES
     if _STORES is not None:
@@ -329,18 +293,13 @@ def _stores():
     module = _ce_load_module("_chaos_engine_fast_mine_stores", path)
     _STORES = module
     return module
-
-
 def cached_registered_roots(stores, start: Path):
     key = str(start)
     if key not in _ROOTS:
         _ROOTS[key] = stores.registered_roots(start)
     return _ROOTS[key]
-
-
 def wrap_file_already_mined(original):
     """Treat another checkout's absolute ``source_file`` as the same repository file."""
-
     def file_already_mined(collection, source_file, check_mtime=False, *args, **kwargs):
         _maybe_thermal_throttle()
         if original(collection, source_file, check_mtime=check_mtime, *args, **kwargs):
@@ -359,16 +318,12 @@ def wrap_file_already_mined(original):
             except (OSError, RuntimeError, TypeError, ValueError, ModuleNotFoundError):
                 continue
         return False
-
     file_already_mined.chaos_engine_source_alias = True
     file_already_mined.chaos_engine_original = original
     return file_already_mined
-
-
 def _install_source_alias() -> bool:
     """Patch ``file_already_mined`` when MemPalace is installed. Never required to import."""
     import importlib
-
     patched = False
     for module_name in ("mempalace.miner", "mempalace.palace"):
         try:
@@ -381,8 +336,6 @@ def _install_source_alias() -> bool:
         setattr(module, "file_already_mined", wrap_file_already_mined(original))
         patched = True
     return patched
-
-
 def install_collection_route() -> None:
     """Send a harness mine at the separate collection.
 
@@ -399,11 +352,9 @@ def install_collection_route() -> None:
     original = collection.get_collection
     if getattr(original, "chaos_engine_collection_route", False):
         return
-
     def routed(palace_path, collection_name=None, *args, **kwargs):
         kwargs["_skip_name_check"] = True
         return original(palace_path, name, *args, **kwargs)
-
     routed.chaos_engine_collection_route = True
     collection.get_collection = routed
     try:
@@ -412,8 +363,6 @@ def install_collection_route() -> None:
         palace = None
     if palace is not None and getattr(palace, "get_collection", None) is original:
         palace.get_collection = routed
-
-
 def _shim_tokenizers_truncation() -> None:
     """Restore Tokenizer.enable_truncation removed in tokenizers>=1.0 for chromadb==1.5.9."""
     try:
@@ -422,16 +371,12 @@ def _shim_tokenizers_truncation() -> None:
         return
     if hasattr(_Tokenizer, "enable_truncation"):
         return
-
     def _enable_truncation(self, max_length=256, stride=0, strategy="longest_first", direction="right"):
         set_trunc = getattr(self, "set_truncation", None)
         if callable(set_trunc):
             return set_trunc(max_length=max_length, stride=stride, strategy=strategy, direction=direction)
         return None
-
     _Tokenizer.enable_truncation = _enable_truncation  # type: ignore[attr-defined]
-
-
 def install() -> bool:
     """Patch MemPalace in this process; False (unpatched) for any unexpected shape."""
     _shim_tokenizers_truncation()
@@ -460,8 +405,6 @@ def install() -> bool:
         return aliased
     collection._replace_fts = replace_fts(original)
     return True
-
-
 def main(argv: list[str]) -> int:
     """Throttle priority/workers, guard thermals, patch when supported, then run MemPalace CLI."""
     workers, forwarded = parse_shim_args(argv)
@@ -469,11 +412,8 @@ def main(argv: list[str]) -> int:
     thermal_guard_wait()
     install()
     from mempalace import cli
-
     sys.argv = ["mempalace", *forwarded]
     result = cli.main()
     return int(result or 0)
-
-
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

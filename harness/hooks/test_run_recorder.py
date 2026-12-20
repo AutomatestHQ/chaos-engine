@@ -1,7 +1,5 @@
 """Parse one test command and append a JSONL row outside the worktree. Stdlib only."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import re
@@ -9,7 +7,6 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 import sys
-
 def _ce_loader_mod():
     try:
         from hooks import _part_loader
@@ -27,12 +24,8 @@ def _ce_loader_mod():
                 sys.path.insert(0, _h)
             import _part_loader
             return _part_loader
-
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     return _ce_loader_mod().load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 _COMMANDS: tuple[re.Pattern[str], ...] = tuple(
     re.compile(pattern, re.IGNORECASE)
     for pattern in (
@@ -81,21 +74,15 @@ _CARGO = re.compile(
     re.IGNORECASE,
 )
 _LEDGER = None
-
-
 def is_test_command(cmd: str) -> bool:
     text = " ".join(str(cmd or "").split())
     return any(pattern.search(text) for pattern in _COMMANDS)
-
-
 def infer_test_level(cmd: str) -> str:
     text = str(cmd or "").casefold()
     for level, needles in _LEVELS:
         if any(needle in text for needle in needles):
             return level
     return "unknown"
-
-
 def _tasks_module():
     global _LEDGER
     if _LEDGER is not None:
@@ -104,8 +91,6 @@ def _tasks_module():
     module = _ce_load_module("ce_task_ledger_test_runs", path)
     _LEDGER = module
     return module
-
-
 def _blank() -> dict:
     return {
         "passed": 0,
@@ -116,8 +101,6 @@ def _blank() -> dict:
         "first_failure": "",
         "artifacts": [],
     }
-
-
 def _ints(summary: dict) -> dict:
     row = _blank()
     row["passed"] = int(summary.get("passed") or 0)
@@ -125,8 +108,6 @@ def _ints(summary: dict) -> dict:
     row["errors"] = int(summary.get("other") or summary.get("errors") or 0)
     row["skipped"] = int(summary.get("skipped") or summary.get("pending") or 0)
     return row
-
-
 def _ctrf_payload(payload: object) -> dict | None:
     if not isinstance(payload, dict):
         return None
@@ -149,15 +130,11 @@ def _ctrf_payload(payload: object) -> dict | None:
                 row["first_failure"] = str(case.get("message") or case.get("name") or "failed")
                 break
     return row
-
-
 def _fresh(path: Path, since_ts: float) -> bool:
     try:
         return path.stat().st_mtime + 1 >= float(since_ts or 0)
     except OSError:
         return False
-
-
 def _from_ctrf(workdir: Path, since_ts: float) -> dict | None:
     found: list[tuple[float, Path, dict]] = []
     for root in (workdir, workdir / "ctrf", workdir / "reports", workdir / "test-results"):
@@ -178,12 +155,8 @@ def _from_ctrf(workdir: Path, since_ts: float) -> dict | None:
         return None
     found.sort(key=lambda item: item[0])
     return found[-1][1]
-
-
 def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
-
-
 def _suite_row(node: ET.Element) -> dict:
     row = _blank()
     tests = int(node.attrib.get("tests") or 0)
@@ -203,8 +176,6 @@ def _suite_row(node: ET.Element) -> dict:
                 ).strip()
                 return row
     return row
-
-
 def _from_junit(workdir: Path, since_ts: float) -> dict | None:
     found: list[tuple[float, Path]] = []
     for root in (workdir, workdir / "reports", workdir / "test-results", workdir / "target" / "surefire-reports"):
@@ -238,8 +209,6 @@ def _from_junit(workdir: Path, since_ts: float) -> dict | None:
         row["artifacts"] = [str(path)]
         return row
     return None
-
-
 def _named_counts(body: str) -> dict:
     row = _blank()
     for count, label in _COUNT.findall(body):
@@ -253,8 +222,6 @@ def _named_counts(body: str) -> dict:
         elif key == "skipped":
             row["skipped"] += int(count)
     return row
-
-
 def _from_stdout(text: str) -> dict | None:
     surefire = _SUREFIRE.search(text)
     if surefire:
@@ -310,8 +277,6 @@ def _from_stdout(text: str) -> dict | None:
             row["duration_s"] = float(playwright.group(4))
         return row
     return None
-
-
 def parse_test_results(
     cmd: str,
     stdout: str,
@@ -330,15 +295,11 @@ def parse_test_results(
     row["level"] = infer_test_level(cmd)
     row.setdefault("artifacts", [])
     return row
-
-
 def _safe_task(task: str) -> str:
     name = str(task or "").strip() or "default"
     if "/" in name or "\\" in name or name in {".", ".."}:
         return "default"
     return name
-
-
 def record_test_run(task: str, entry: dict) -> Path:
     """Append one immutable JSONL row under the task ledger root."""
     root = _tasks_module().tasks_root()
@@ -362,8 +323,6 @@ def record_test_run(task: str, entry: dict) -> Path:
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(row, separators=(",", ":")) + "\n")
     return path
-
-
 def load_runs(task: str) -> list[dict]:
     path = _tasks_module().tasks_root() / f"{_safe_task(task)}.test-runs.jsonl"
     if not path.is_file():
@@ -373,14 +332,10 @@ def load_runs(task: str) -> list[dict]:
         if line.strip():
             rows.append(json.loads(line))
     return rows
-
-
 def _duration(value: object) -> str:
     if value is None or value == "":
         return "—"
     return f"{float(value):.1f}s"
-
-
 def render_session_report(task: str, *, unmeasured: list[str] | None = None) -> str:
     """ISO/IEC/IEEE 29119-3 executed-tests summary, about 150 tokens."""
     rows = load_runs(task)

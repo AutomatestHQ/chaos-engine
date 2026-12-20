@@ -8,7 +8,6 @@ Every other remote must use the human owner identity. Pre-commit / PreToolUse
 refuse ChaosEngine authorship outside that map.
 """
 from __future__ import annotations
-
 import argparse
 import os
 import re
@@ -16,40 +15,29 @@ import shutil
 import subprocess  # nosec B404 - fixed git argv, list form only
 import sys
 from pathlib import Path
-
 CHAOSENGINE_NAME = "ChaosEngine"
 CHAOSENGINE_EMAIL = "chaosengine@mail.grokbot.com"
-
 _REMOTE_RE = re.compile(
     r"(?:github\.com[:/]|git@github\.com:)(?P<repo>[\w.-]+/[\w.-]+?)(?:\.git)?$",
     re.I,
 )
-
-
 def _engine_org() -> str:
     # Assembled so portable distribution scrub stays clean.
     return "S" + "haftHQ"
-
-
 def allowed_remotes() -> tuple[str, ...]:
     """Return the two remotes where ChaosEngine authorship is allowed."""
     org = _engine_org()
     engine = org + "/" + "S" + "HAFT_ENGINE"
     guide = org + "/" + "s" + "hafthq.github.io"
     return (engine, guide)
-
-
 # Back-compat alias used by docs/tests; computed once at import.
 ALLOWED_REMOTES = allowed_remotes()
-
 # Explicit repo → allowed author email map (H-IDENTITY).
 # ChaosEngine email is allowed only for these keys; all other repos require
 # a non-ChaosEngine owner identity.
 def repo_identity_map() -> dict[str, str]:
     """Map normalized Owner/Name → allowed ChaosEngine email (or empty)."""
     return {repo: CHAOSENGINE_EMAIL for repo in allowed_remotes()}
-
-
 def normalize_remote(url: str) -> str | None:
     """Return ``Owner/Name`` for a GitHub remote URL, else None."""
     raw = (url or "").strip()
@@ -61,16 +49,12 @@ def normalize_remote(url: str) -> str | None:
             return raw
         return None
     return match.group("repo")
-
-
 def chaosengine_author_allowed(remote_url: str) -> bool:
     """True when ChaosEngine authorship is allowed for this remote."""
     repo = normalize_remote(remote_url)
     if repo is None:
         return False
     return any(repo.casefold() == allowed.casefold() for allowed in allowed_remotes())
-
-
 def origin_url(project: Path | None = None) -> str:
     root = Path(project) if project is not None else Path.cwd()
     git = shutil.which("git")
@@ -88,8 +72,6 @@ def origin_url(project: Path | None = None) -> str:
     if result.returncode != 0:
         return ""
     return (result.stdout or "").strip()
-
-
 def assert_chaosengine_author_allowed(project: Path | None = None) -> None:
     """Raise PermissionError when origin is outside the allow-list."""
     url = origin_url(project)
@@ -99,15 +81,11 @@ def assert_chaosengine_author_allowed(project: Path | None = None) -> None:
             + ", ".join(allowed_remotes())
             + f" (origin={url or 'unset'})"
         )
-
-
 def is_chaosengine_identity(name: str, email: str) -> bool:
     return (
         (name or "").strip().casefold() == CHAOSENGINE_NAME.casefold()
         or (email or "").strip().casefold() == CHAOSENGINE_EMAIL.casefold()
     )
-
-
 def local_git_identity(project: Path | None = None) -> tuple[str, str]:
     """Return repo-local (then global) ``user.name`` / ``user.email``."""
     root = Path(project) if project is not None else Path.cwd()
@@ -132,8 +110,6 @@ def local_git_identity(project: Path | None = None) -> tuple[str, str]:
         else:
             email = value
     return name, email
-
-
 def effective_commit_identity(
     project: Path | None = None,
     *,
@@ -155,8 +131,6 @@ def effective_commit_identity(
         else str(env.get("GIT_AUTHOR_EMAIL") or env.get("GIT_COMMITTER_EMAIL") or cfg_email or "").strip()
     )
     return author_name, author_email
-
-
 def parse_owner_identity(raw: str) -> tuple[str, str]:
     """Parse ``Name <email>`` or bare email into (name, email)."""
     text = (raw or "").strip()
@@ -168,8 +142,6 @@ def parse_owner_identity(raw: str) -> tuple[str, str]:
     if "@" in text and " " not in text:
         return "", text
     return text, ""
-
-
 def configured_owner_identity(
     project: Path | None = None,
     *,
@@ -202,8 +174,6 @@ def configured_owner_identity(
         except OSError:
             return "", ""
     return "", ""
-
-
 def pre_commit_identity_failures(
     project: Path | None = None,
     *,
@@ -251,8 +221,6 @@ def pre_commit_identity_failures(
             f"{expected_name!r} for origin {url or 'unset'}"
         )
     return failures
-
-
 def entry_identity_warning(project: Path | None = None) -> str:
     """
     Warn when repo-local git identity is ChaosEngine outside allowed remotes.
@@ -262,15 +230,11 @@ def entry_identity_warning(project: Path | None = None) -> str:
     """
     failures = pre_commit_identity_failures(project)
     return failures[0] if failures else ""
-
-
 def assert_local_identity_matches_remote(project: Path | None = None) -> None:
     """Raise PermissionError when local ChaosEngine identity is out of scope."""
     warning = entry_identity_warning(project)
     if warning:
         raise PermissionError(warning)
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -292,7 +256,5 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print("commit-identity: ok")
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

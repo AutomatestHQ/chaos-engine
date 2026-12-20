@@ -4,18 +4,14 @@
 Stdlib only. No skill. ``save`` refuses an unrun or unmeasured pass and
 refuses to overwrite a newer ``schemaVersion``.
 """
-
 from __future__ import annotations
-
 import json
 import re
 from pathlib import Path
-
 try:
     from runtime import atomic_io
 except ImportError:
     import atomic_io  # type: ignore[no-redef]
-
 SCHEMA_VERSION = 1
 PASS_STATUS = frozenset({"passed", "pass", "green"})
 MEASURED = frozenset({"measured", "computed"})
@@ -25,21 +21,13 @@ DROP_KEYS = frozenset({
     "arguments", "args", "prompt", "prompts", "result", "results",
     "stderr", "stdout", "error", "toolarguments",
 })
-
-
 class HonestyError(ValueError):
     """A receipt claims a pass the checks do not support."""
-
-
 class NewerReceiptError(ValueError):
     """An older writer must not overwrite a newer schema."""
-
-
 def scrub_text(text: str) -> str:
     text = SECRET_TOKEN.sub("[redacted]", text)
     return SECRET_ASSIGN.sub(lambda match: f"{match.group(1)}=[redacted]", text)
-
-
 def scrub(value: object) -> object:
     if isinstance(value, dict):
         cleaned = {}
@@ -53,8 +41,6 @@ def scrub(value: object) -> object:
     if isinstance(value, str):
         return scrub_text(value)
     return value
-
-
 def reject_unrun_pass(checks: object) -> list[str]:
     """Unrun or unmeasured checks must not be marked passed."""
     reasons: list[str] = []
@@ -72,8 +58,6 @@ def reject_unrun_pass(checks: object) -> list[str]:
         elif check.get("howObtained") not in MEASURED:
             reasons.append(f"unmeasured is not a pass: {name}")
     return reasons
-
-
 def _needs_honesty_fields(receipt: dict) -> bool:
     checks = receipt.get("checks") or []
     if not isinstance(checks, list):
@@ -94,8 +78,6 @@ def _needs_honesty_fields(receipt: dict) -> bool:
         ):
             return True
     return False
-
-
 def problems(receipt: object) -> list[str]:
     """Fail closed. An empty list means the receipt may be stored."""
     if not isinstance(receipt, dict):
@@ -115,15 +97,11 @@ def problems(receipt: object) -> list[str]:
             if isinstance(settle, str) and settle != scrub_text(settle):
                 reasons.append("secret in settlement hint")
     return reasons
-
-
 def should_retry(check: object) -> bool:
     """False when another turn cannot resolve the failure."""
     if not isinstance(check, dict) or check.get("canRefine") is False:
         return False
     return str(check.get("status", "")).casefold() in {"failed", "fail"}
-
-
 def score(receipt: object) -> dict:
     """Keep limitations attached. Problems are not a pass."""
     body = receipt if isinstance(receipt, dict) else {}
@@ -134,8 +112,6 @@ def score(receipt: object) -> dict:
         "limitations": list(limitations) if isinstance(limitations, list) else [],
         "problems": found,
     }
-
-
 def community_always_on_problems(
     record: object,
     *,
@@ -153,15 +129,11 @@ def community_always_on_problems(
     if untrusted and core_names and name in core_names:
         reasons.append(f"community skill name collides with core: {name}")
     return reasons
-
-
 def _schema_of(payload: dict) -> int:
     value = payload.get("schemaVersion", SCHEMA_VERSION)
     if isinstance(value, bool) or not isinstance(value, int):
         return SCHEMA_VERSION
     return value
-
-
 def save(path: Path, payload: dict) -> None:
     """Write JSON. Refuse a dishonest pass and a newer on-disk schema."""
     if not isinstance(payload, dict):
@@ -189,8 +161,6 @@ def save(path: Path, payload: dict) -> None:
         if isinstance(current, int) and not isinstance(current, bool) and current > writer:
             raise NewerReceiptError(f"newer receipt schema {current} left untouched")
     atomic_io.atomic_write_json(target, cleaned)
-
-
 def load(path: Path) -> dict:
     """Read a receipt. Older schemas migrate in memory and are not rewritten."""
     target = Path(path)
@@ -211,12 +181,8 @@ def load(path: Path) -> dict:
     loaded.setdefault("coverage", "unknown")
     loaded.setdefault("outcome", "unknown")
     return loaded
-
-
 _CLAIM_WORDS = re.compile(r"\b(verified|confirmed|measured)\b", re.IGNORECASE)
 _PASS_WORDS = re.compile(r"\b(passed|pass|green)\b", re.IGNORECASE)
-
-
 def _probability_rejected(evidence: dict) -> bool:
     if "probability" not in evidence:
         return False
@@ -224,8 +190,6 @@ def _probability_rejected(evidence: dict) -> bool:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return True
     return not 0 <= value <= 1
-
-
 def evidence_label(evidence: object) -> str:
     """below-bar, advisory, measured, pending-confirmation, or inferred.
 
@@ -248,8 +212,6 @@ def evidence_label(evidence: object) -> str:
     if evidence.get("ran") is True and evidence.get("howObtained") in MEASURED:
         return "measured"
     return "inferred"
-
-
 def pre_done_problems(report: object, evidence: object) -> list[str]:
     """Report lines that over-claim an advisory, below-bar, or inferred field."""
     if not isinstance(evidence, dict):

@@ -1,12 +1,9 @@
 """Pure-stdlib anti-bypass target and inline-Python safety checks."""
-
 from __future__ import annotations
-
 import ast as _ast
 import os
 import re
 from pathlib import Path
-
 _G: dict = {}
 _ANTI_BYPASS_SUBSTRINGS = (
     "hooks.disabled", "user-receipt.json", "chaos-engine-user.json", "chaos-engine.json",
@@ -34,8 +31,6 @@ _SAFE_TRACKED_PY_ATTRS = frozenset({
     "write", "writelines", "write_text", "write_bytes", "mkdir", "makedirs", "touch", "open",
 })
 _ANTI_BYPASS_SAFE_DATA_HEADS = frozenset({"cat", "gh", "git"})
-
-
 def match_anti_bypass_marker(cmd: str) -> str:
     low = cmd.casefold()
     for marker in _ANTI_BYPASS_SUBSTRINGS:
@@ -46,8 +41,6 @@ def match_anti_bypass_marker(cmd: str) -> str:
         if m:
             return m.group(0).lstrip(" \t\"'=/\\")
     return ""
-
-
 def inline_python_anti_bypass_safe(raw_seg: str, cwd: Path, data_dir: str, state_dir: str, protected_markers: tuple[str, ...]) -> bool:
     """True when inline python3 -c AST resolves all mutating targets outside protected paths."""
     sl = _G["_policy"]("shell_lex")
@@ -97,8 +90,6 @@ def inline_python_anti_bypass_safe(raw_seg: str, cwd: Path, data_dir: str, state
         if abs_p == data_dir or abs_p.startswith(data_dir + "/") or (state_dir and abs_p == f"{state_dir}/identity-policy.json") or any(m in abs_p for m in protected_markers):
             return False
     return True
-
-
 def strip_data_heredocs_for_anti_bypass(command: str) -> str:
     """Strip quoted non-code data/markdown heredoc bodies (keeping shell/python/node heredocs)."""
     if "<<" not in command or ("\n" not in command and "\r" not in command):
@@ -136,8 +127,6 @@ def strip_data_heredocs_for_anti_bypass(command: str) -> str:
                 out.append(body_line)
             index += 1
     return "\n".join(out)
-
-
 def anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: tuple[str, ...], cwd: Path) -> str:
     if _G["_is_exempt_shell"](tool_name, tool_input):
         return ""

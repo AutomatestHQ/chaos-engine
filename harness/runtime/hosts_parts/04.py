@@ -1,7 +1,5 @@
 from __future__ import annotations
 _UNIX_HOOK_ARG = re.compile(r"[A-Za-z0-9_-]+")
-
-
 def _unix_hook_arg_words(args: str) -> str:
     """Validate host/event tokens and render each as a literal shell word.
 
@@ -13,8 +11,6 @@ def _unix_hook_arg_words(args: str) -> str:
     if any(_UNIX_HOOK_ARG.fullmatch(word) is None for word in words):
         raise ValueError(f"unsafe hook launch arguments: {args!r}")
     return " ".join(shlex.quote(word) for word in words)
-
-
 def _unix_antigravity_command(args: str, event: str | None) -> str:
     """POSIX sh (`sh -c`) launcher for Antigravity. Fail-closed JSON on exit 0."""
     missing_json = _antigravity_fail_json(event, f"missing {HOOK_LAUNCH_PY}")
@@ -60,18 +56,14 @@ def _unix_antigravity_command(args: str, event: str | None) -> str:
         '[ $x = py ]&&k=-3||k=;"$p" $k -c "import sys;exit(sys.version<\'3\')" 2>&-&&exec "$p" $k "$f" "$@";esac;done;'
         + np_echo
     )
-
-
 def _py_text_expr(text: str) -> str:
     """Python expression for text. No double quote, dollar, or newline in the result."""
     parts: list[str] = []
     buf: list[str] = []
-
     def flush() -> None:
         if buf:
             parts.append("'" + "".join(buf) + "'")
             buf.clear()
-
     for char in text:
         if char.isalnum() or char in " ./-_:;+":
             buf.append(char)
@@ -80,8 +72,6 @@ def _py_text_expr(text: str) -> str:
         parts.append(f"chr({ord(char)})")
     flush()
     return "+".join(parts) if parts else "''"
-
-
 def chaos_guard_locator_command(
     *, windows: bool, host: str, managed_python: Path | None = None, event: str | None = None,
 ) -> str:
@@ -180,21 +170,14 @@ def chaos_guard_locator_command(
         if unresolved:
             raise ValueError("grok hook command still requires env vars: " + ", ".join(unresolved))
     return command
-
-
-
 def hook_command_source(command: str) -> str:
     """Locator source carried by a hook command, any generation (#6632)."""
     match = re.search(r"^s='([^']*)'$", command, re.MULTILINE)
     if match is not None:
         return match.group(1)
     return decoded_quote_free_exec(command)
-
-
 _PS_BLOCK_COMMENT = re.compile(r"<#.*?#>", re.DOTALL)
 _PS_FILE_REDIRECT = re.compile(r"(?<![0-9&])>(?!&)\s*([^\s;|&]+)")
-
-
 def powershell_out_file_targets(command: str, drive: str = "D") -> list[str]:
     """File paths a PowerShell ``>`` redirect would hand to Out-File.
 
@@ -215,8 +198,6 @@ def powershell_out_file_targets(command: str, drive: str = "D") -> list[str]:
         if token not in found:
             found.append(token)
     return found
-
-
 def _powershell_interpreter_probe(host: str, event: str | None, block: str, *, walk: bool = False) -> str:
     """Probe python3, py, then python. Fail closed only when none of them start.
 
@@ -263,8 +244,6 @@ def _powershell_interpreter_probe(host: str, event: str | None, block: str, *, w
         "$r=@{};u $a;if($r.v){exit $LASTEXITCODE}"
         ";$k;exit 2}"
     )
-
-
 def _unix_powershell_polyglot(
     target: str,
     block: str,
@@ -332,8 +311,6 @@ def _unix_powershell_polyglot(
         f"{probe}\n"
         "#\n"
     )
-
-
 def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) -> str | None:
     """Return why a hook command would fail under Copilot CLI's PowerShell, or None.
 
@@ -387,13 +364,9 @@ def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) 
             re.fullmatch(r"exec\(bytes\(\([0-9,]+\)\)\)", argument) is None for argument in arguments):
         return "PowerShell branch passes a quoted argument; PowerShell 5.1 strips its double quotes"
     return None
-
-
 # Current form hands the payload over in a temporary file; `$d|&` is the
 # earlier pipe-only generation, still parse-safe.
 LAUNCH_INVOCATION_PREFIXES = ("if($p){& $c[0]", "$d|& $c[0]")
-
-
 HOOK_CONTROLLER_NAMES = (
     "guard.py",
     "lifecycle.py",
@@ -408,8 +381,6 @@ HOOK_CONTROLLER_NAMES = (
     "reflection.py",
     "session_scratch.py",
 )
-
-
 def installed_hook_drift(project: Path) -> list[dict[str, str]]:
     """Installed hook copies that differ from ``chaos-engine/hooks``.
 
@@ -513,8 +484,6 @@ def installed_hook_drift(project: Path) -> list[dict[str, str]]:
                     }
                 )
     return findings
-
-
 def copilot_surface_findings(project: Path) -> list[dict[str, str]]:
     """Open Copilot parity, duplication, token-waste, and blocker findings."""
     findings: list[dict[str, str]] = []
@@ -565,8 +534,6 @@ def copilot_surface_findings(project: Path) -> list[dict[str, str]]:
         )
     findings.extend(installed_hook_drift(project))
     return findings
-
-
 def managed_python_for(
     dependency_runtime: Path | None, account_commands: dict[str, str] | None
 ) -> Path | None:
@@ -577,8 +544,6 @@ def managed_python_for(
     if account_commands is not None and account_commands.get("python3"):
         return Path(account_commands["python3"])
     return None
-
-
 def write_hook_python_pointer(project: Path, managed_python: Path | None) -> None:
     """Record the managed hook interpreter in untracked state, never in tracked host files."""
     pointer = project / HOOK_PYTHON_POINTER
@@ -588,8 +553,6 @@ def write_hook_python_pointer(project: Path, managed_python: Path | None) -> Non
         return
     pointer.parent.mkdir(parents=True, exist_ok=True)
     pointer.write_text(f"{managed_python}\n", encoding="utf-8")
-
-
 def lifecycle_hooks_document(host: str, events: dict[str, str] | None = None, managed_python: Path | None = None) -> bytes:
     handler = {
         "type": "command",
@@ -642,8 +605,6 @@ def lifecycle_hooks_document(host: str, events: dict[str, str] | None = None, ma
             group["matcher"] = POST_TOOL_MATCHER
         hooks[native] = [group]
     return (json.dumps({"hooks": hooks}, indent=2, sort_keys=True) + "\n").encode()
-
-
 def copilot_launcher_command(event: str) -> str:
     """Copilot `.github/hooks` command: the shared Python launcher plus the event.
 
@@ -654,8 +615,6 @@ def copilot_launcher_command(event: str) -> str:
     if not re.fullmatch(r"[A-Za-z]+", event):
         raise ValueError(f"unsupported copilot hook event: {event}")
     return chaos_guard_locator_command(windows=False, host="copilot", event=event)
-
-
 def copilot_hooks_document(managed_node: Path | None = None) -> bytes:
     # #6632: the shared Python launcher (no Node), run from the repository
     # root (`cwd` is relative to it) and reading the untracked hook-python
@@ -689,8 +648,6 @@ def copilot_hooks_document(managed_node: Path | None = None) -> bytes:
             entry["timeoutMs"] = 900
         hooks[event] = [entry]
     return (json.dumps({"version": 1, "hooks": hooks}, indent=2, sort_keys=True) + "\n").encode()
-
-
 def gemini_hooks_document(managed_node: Path | None = None) -> bytes:
     del managed_node  # #6199: portable, see copilot_hooks_document.
     node = "node"
@@ -721,8 +678,6 @@ def gemini_hooks_document(managed_node: Path | None = None) -> bytes:
             group["matcher"] = POST_TOOL_MATCHER
         hooks[event] = [group]
     return (json.dumps({"hooks": hooks}, indent=2, sort_keys=True) + "\n").encode()
-
-
 def copilot_hook_content(before: bytes | None, managed_node: Path | None = None) -> bytes:
     desired = json.loads(copilot_hooks_document(managed_node))
     if before is None:
@@ -753,15 +708,10 @@ def copilot_hook_content(before: bytes | None, managed_node: Path | None = None)
             if entry not in current:
                 current.append(entry)
     from runtime import upgrade_manifest as _um
-
     raw_text = before.decode("utf-8") if before is not None else "{}"
     detected_indent = _um._detect_json_indent(raw_text) if before is not None else 2
     return (json.dumps(existing, indent=detected_indent, sort_keys=False) + "\n").encode()
-
-
 QUOTE_FREE_EXEC = re.compile(r"exec\(bytes\(\(([0-9]+(?:,[0-9]+)*)\)\)\)")
-
-
 def decoded_quote_free_exec(command: str) -> str:
     """Expand every `exec(bytes((...)))` body in a hook command to its source (#6632)."""
     decoded = []
@@ -770,8 +720,6 @@ def decoded_quote_free_exec(command: str) -> str:
         if all(value < 128 for value in values):
             decoded.append(bytes(values).decode("ascii"))
     return "\n".join(decoded)
-
-
 def chaos_hook_command(command: object) -> bool:
     if not isinstance(command, str):
         return False
@@ -801,8 +749,6 @@ def chaos_hook_command(command: object) -> bool:
             if after == len(token) or token[after] in "/\"';, )|":
                 return True
     return False
-
-
 def without_chaos_hooks(before: bytes | None, label: str) -> bytes:
     """Remove only owned command handlers while preserving foreign handlers and metadata."""
     try:
@@ -836,12 +782,9 @@ def without_chaos_hooks(before: bytes | None, label: str) -> bytes:
         else:
             del hooks[event]
     from runtime import upgrade_manifest as _um
-
     raw_text = before.decode("utf-8") if before is not None else "{}"
     detected_indent = _um._detect_json_indent(raw_text) if before is not None else 2
     return (json.dumps(existing, indent=detected_indent, sort_keys=False) + "\n").encode()
-
-
 def replace_owned_text_block(
     existing: str,
     start: str,
@@ -885,8 +828,6 @@ def replace_owned_text_block(
     if finish < len(existing) and existing[finish] == "\n":
         finish += 1
     return (existing[:begin] + block + existing[finish:]).encode()
-
-
 def strip_owned_text_block(
     current: bytes,
     recorded: bytes | None,
@@ -904,7 +845,6 @@ def strip_owned_text_block(
         )
     except UnicodeDecodeError as error:
         raise ValueError(f"invalid {label} configuration") from error
-
     def bounds(content: str) -> tuple[int, int]:
         if content.count(start) != 1 or content.count(end) != 1:
             raise ValueError(f"ChaosEngine {label} collision")
@@ -915,7 +855,6 @@ def strip_owned_text_block(
         if finish < len(content) and content[finish] == "\n":
             finish += 1
         return begin, finish
-
     begin, finish = bounds(existing)
     normalized = existing[begin:finish].replace("\r\n", "\n")
     accepted = set()
@@ -925,8 +864,6 @@ def strip_owned_text_block(
     if normalized not in accepted:
         raise ValueError(f"ChaosEngine {label} collision")
     return (existing[:begin] + existing[finish:]).encode()
-
-
 def gitignore_content(before: bytes | None) -> bytes:
     original = b"" if before is None else before
     try:
@@ -1021,8 +958,6 @@ def gitignore_content(before: bytes | None) -> bytes:
         relative=".gitignore",
         original=original,
     )
-
-
 def gitattributes_content(before: bytes | None) -> bytes:
     original = b"" if before is None else before
     try:
@@ -1084,8 +1019,6 @@ def gitattributes_content(before: bytes | None) -> bytes:
         relative=".gitattributes",
         original=original,
     )
-
-
 def _owned_claude_version_record(existing: dict, entry: dict) -> bool:
     """True when the catalog row matches except for its cache version."""
     if "skills" not in entry and existing.get("skills") in (None, [], ["./chaos-engine"]):
@@ -1101,8 +1034,6 @@ def _owned_claude_version_record(existing: dict, entry: dict) -> bool:
     if _canonical_plugin_source(versionless.get("source")) == _canonical_plugin_source(expected.get("source")):
         versionless["source"] = expected.get("source")
     return versionless == expected and isinstance(existing.get("version"), str)
-
-
 def owned_claude_plugin_version_bytes(
     project: Path | None,
     marketplace: dict,
@@ -1143,9 +1074,6 @@ def owned_claude_plugin_version_bytes(
         )
         return b"" if before is None else before
     return None
-
-
-
 def _chaos_plugin_source_path(source: object) -> str | None:
     """``plugins/<name>`` when ``source`` is already a ChaosEngine plugin path.
 
@@ -1163,8 +1091,6 @@ def _chaos_plugin_source_path(source: object) -> str | None:
                 return f"plugins/{name}"
             return None
     return None
-
-
 def _rewrite_agents_collision_sources(marketplace: dict) -> None:
     """On an ownership collision, drop a redundant ``./`` on our plugin paths."""
     plugins = marketplace.get("plugins")
@@ -1181,5 +1107,3 @@ def _rewrite_agents_collision_sources(marketplace: dict) -> None:
             source["path"] = rewritten
         else:
             item["source"] = rewritten
-
-

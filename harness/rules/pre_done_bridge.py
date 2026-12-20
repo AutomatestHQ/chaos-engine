@@ -3,12 +3,9 @@
 RETIRED maps a module name to why it stays on disk but is not a gate.
 Empty means every module is wired. Do not delete a module tests still import.
 """
-
 from __future__ import annotations
-
 import sys
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -18,11 +15,8 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 # Retirement records live in this registry. None are retired: each module is wired.
 RETIRED: dict[str, str] = {}
-
 WIRED = (
     "consent_stops",
     "ethics_check",
@@ -42,10 +36,7 @@ WIRED = (
     "self_modify",
     "verify_dropped",
 )
-
 _CACHE: dict[str, object] = {}
-
-
 def load_module(name: str):
     cached = _CACHE.get(name)
     if cached is not None:
@@ -54,70 +45,43 @@ def load_module(name: str):
     module = _ce_load_module(f"ce_rule_{name}", path)
     _CACHE[name] = module
     return module
-
-
 def _evaluate(module, payload):
     return module.evaluate(payload)
-
-
 def _ethics(module, payload):
     blocked = module.blocks_submit(payload if isinstance(payload, dict) else None)
     return {"ok": not blocked, "hits": ["blocks-submit"] if blocked else []}
-
-
 def _proven(module, payload):
     def green(_obs):
         return {"ok": True, "hits": []}
-
     try:
         module.prove_red(green, payload)
     except AssertionError as error:
         return {"ok": False, "hits": ["gate-not-red"], "error": str(error)}
     return {"ok": True, "hits": []}
-
-
 def _large(module, payload):
     body = payload if isinstance(payload, dict) else {}
     reason = module.deny_reason(body.get("tool_name"), body.get("tool_input"), body.get("cwd"))
     return {"ok": reason is None, "hits": [] if reason is None else [reason]}
-
-
 def _worker(module, payload):
     return module.evaluate_worker_budget(payload if isinstance(payload, dict) else {})
-
-
 def _board(module, payload):
     return module.evaluate_status_board(payload if isinstance(payload, dict) else {})
-
-
 def _delegation(module, payload):
     return module.evaluate_delegation_cycle(payload if isinstance(payload, dict) else {})
-
-
 def _compose(module, payload):
     return module.evaluate_evidence_compose(payload if isinstance(payload, str) else "")
-
-
 def _repeat(module, payload):
     return module.evaluate_repeat_failure_pdca(payload if isinstance(payload, dict) else {})
-
-
 def _memory(module, payload):
     text = payload if isinstance(payload, str) else ""
     truncated = module.looks_truncated(text)
     return {"ok": not truncated, "hits": ["truncated-memory"] if truncated else []}
-
-
 def _boundary(module, payload):
     hits = module.secret_failures(payload if isinstance(payload, str) else "")
     return {"ok": not hits, "hits": list(hits)}
-
-
 def _remote(module, payload):
     reason = module.url_embeds_credentials(payload if isinstance(payload, str) else "")
     return {"ok": reason is None, "hits": [] if reason is None else [reason]}
-
-
 def _consent(module, payload):
     if isinstance(payload, dict):
         text = str(payload.get("command") or payload.get("text") or "")
@@ -139,8 +103,6 @@ def _consent(module, payload):
     text = payload if isinstance(payload, str) else ""
     reason = module.consent_command_reason(text) or module.consent_text_reason(text)
     return {"ok": reason == "", "hits": [reason] if reason else []}
-
-
 def _self_modify(module, payload):
     if isinstance(payload, dict):
         reason = module.chaosskills_write_guard(
@@ -151,8 +113,6 @@ def _self_modify(module, payload):
     else:
         reason = module.chaosskills_write_guard("Bash", {"command": str(payload or "")})
     return {"ok": reason is None, "hits": [] if reason is None else [reason]}
-
-
 _CALLERS = {
     "consent_stops": _consent,
     "ethics_check": _ethics,
@@ -172,8 +132,6 @@ _CALLERS = {
     "self_modify": _self_modify,
     "verify_dropped": _evaluate,
 }
-
-
 def invoke(name: str, payload: object) -> dict:
     """Call the shipped function for one rule module."""
     if name in RETIRED:

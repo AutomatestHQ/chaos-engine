@@ -1,39 +1,29 @@
 """Push, remote, delete, and secret policy for operation-boundary checks."""
-
 from __future__ import annotations
-
 import hashlib
 import importlib.util
 import json
 import re
 import shlex
-
 class _LazyPattern:
     """Compile this pattern on first use so other rule groups stay unbuilt."""
-
     __slots__ = ("_pattern", "_flags", "_compiled")
-
     def __init__(self, pattern, flags=0):
         self._pattern = pattern
         self._flags = flags
         self._compiled = None
-
     def _get(self):
         compiled = self._compiled
         if compiled is None:
             compiled = re.compile(self._pattern, self._flags)
             self._compiled = compiled
         return compiled
-
     def __getattr__(self, name):
         return getattr(self._get(), name)
-
-
 import sys
 import time
 from pathlib import Path
 from typing import Any
-
 from .parser import (
     _ASSIGN,
     _BURIED_ASSIGN,
@@ -59,7 +49,6 @@ from .parser import (
     _unquoted_code,
     strip_heredoc_bodies,
 )
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -69,11 +58,8 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 # Sibling rule modules live next to the facade, one directory above this package.
 _FACADE = (Path(__file__).resolve().parents[1] / "operation_boundary.py").resolve()
-
 def _load(path: Path, name: str) -> Any:
     resolved = path.resolve()
     digest = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:12]
@@ -88,20 +74,12 @@ def _load(path: Path, name: str) -> Any:
         sys.modules.pop(scoped, None)
         raise
     return module
-
-
 def _rules() -> Any:
     return _load(_FACADE.with_name("delegation_cycle.py"), "ce_boundary_lessons")
-
-
 def _pdca() -> Any:
     return _load(_FACADE.with_name("pdca_cap.py"), "ce_boundary_pdca")
-
-
 def _self_modify() -> Any:
     return _load(_FACADE.with_name("self_modify.py"), "ce_boundary_self_modify")
-
-
 def _approval_root(root: Path) -> Path:
     """Git toplevel, so a subdirectory tool call sees the recorded approval."""
     current = Path(root)
@@ -109,8 +87,6 @@ def _approval_root(root: Path) -> Path:
         if (candidate / ".git").exists():
             return candidate
     return current
-
-
 def _collapsed_force(command: str) -> bool:
     """True when one statement still contains a force push.
 
@@ -122,13 +98,9 @@ def _collapsed_force(command: str) -> bool:
         return False
     segments = [p for p in _hparts(command or "") if _has_git_push(p)]
     return any(_FORCE.search(part) for part in segments)
-
-
 _BORROWED_FORCE = re.compile(
     r"""(?:^|[\s="'`])(?:--force(?:-with-lease|-if-includes)?(?=$|[\s;|&)<>\\"'`=])|-[A-Za-z]*f[A-Za-z]*(?=$|[\s;|&)<>\\"'`])|\+\S+)"""
 )
-
-
 def _force_push_pieces(pieces: list[str]) -> bool:
     segments = [
         part for part in pieces if _has_git_push(part) and not _is_approve_invocation(part)
@@ -143,8 +115,6 @@ def _force_push_pieces(pieces: list[str]) -> bool:
         or any(_FORCE_WORD.search(_unquoted_code(part)) for part in segments)
         or borrowed
     )
-
-
 def _strip_leading_redirs(toks: list[str]) -> list[str]:
     i = 0
     while i < len(toks):
@@ -155,8 +125,6 @@ def _strip_leading_redirs(toks: list[str]) -> list[str]:
             i += 1; continue
         break
     return toks[i:]
-
-
 def _stage_runs_shell(stage: str) -> bool:
     norm = re.sub(
         r"([A-Za-z]:\\|\\\\)([^\s;|&\"']+)",
@@ -171,8 +139,6 @@ def _stage_runs_shell(stage: str) -> bool:
         return True
     head = _effective_heredoc_head(toks, 0)
     return bool(head) and _sh_head(head)
-
-
 def _scan_backtick(tx: str, start: int) -> int | None:
     i, n = start + 1, len(tx)
     while i < n:
@@ -180,8 +146,6 @@ def _scan_backtick(tx: str, start: int) -> int | None:
             return i + 1
         i += 1
     return None
-
-
 def _scan_piped_heredocs(text: str, *, match_pipeline: bool = False, _depth: int = 0) -> tuple[bool, list[str]]:
     """Quote-aware heredoc collector; checks downstream shell stages when *match_pipeline*."""
     bodies: list[str] = []
@@ -192,12 +156,10 @@ def _scan_piped_heredocs(text: str, *, match_pipeline: bool = False, _depth: int
     heredocs: list[tuple[int, int, str]] = []
     stages: list[tuple[int, int, str]] = []
     buf: list[str] = []
-
     def flush() -> None:
         nonlocal s_idx
         if match_pipeline:
             stages.append((cur_grp, s_idx, "".join(buf))); buf.clear(); s_idx += 1
-
     def check() -> bool:
         nonlocal cur_grp, s_idx
         if not match_pipeline:
@@ -209,7 +171,6 @@ def _scan_piped_heredocs(text: str, *, match_pipeline: bool = False, _depth: int
                     return True
         heredocs.clear(); stages.clear(); cur_grp = 0; s_idx = 0
         return False
-
     def absorb_sub(span_inner: str, span_raw: str) -> bool:
         hit, inner = _scan_piped_heredocs(span_inner, match_pipeline=match_pipeline, _depth=_depth + 1)
         if hit and match_pipeline:
@@ -219,7 +180,6 @@ def _scan_piped_heredocs(text: str, *, match_pipeline: bool = False, _depth: int
             buf.append(span_raw)
         bodies.extend(inner)
         return False
-
     while i < n:
         c = text[i]
         if q:
@@ -279,14 +239,10 @@ def _scan_piped_heredocs(text: str, *, match_pipeline: bool = False, _depth: int
             buf.append(c)
         i += 1
     return check(), bodies
-
-
 def _piped_shell_force_push(command: str, _depth: int = 0) -> bool:
     if _depth > 4 or not command or "push" not in command.casefold() or "|" not in command or "<<" not in command:
         return False
     return _scan_piped_heredocs(command, match_pipeline=True, _depth=_depth)[0]
-
-
 def force_push_block(root: Path, command: str, *, attempt_token: str = "") -> str | None:
     text = _normalized(command)
     if (
@@ -321,8 +277,6 @@ def force_push_block(root: Path, command: str, *, attempt_token: str = "") -> st
             if not attempt_token or not bridge_token or attempt_token == bridge_token:
                 return None
     return "force-push-without-approval"
-
-
 def force_push_hint(command: str) -> str:
     """User-facing approval step. The denial token itself stays exact."""
     text = _normalized(command)
@@ -331,8 +285,6 @@ def force_push_hint(command: str) -> str:
     return (
         f"{form}. Ask the user to run `python3 .chaos-engine/tool.py force-push-approve -- {text}`"
     )
-
-
 def _shell_tokens(text: str) -> list[str]:
     """Split one statement on whitespace. An empty quoted argument stays empty."""
     tokens: list[str] = []
@@ -361,8 +313,6 @@ def _shell_tokens(text: str) -> list[str]:
     if started:
         tokens.append("".join(buf))
     return tokens
-
-
 def _checked_out_branch(root: Path) -> str | None:
     """Local branch name. Detached HEAD and a missing checkout are unknown."""
     result = _git(root, ["rev-parse", "--abbrev-ref", "HEAD"])
@@ -372,8 +322,6 @@ def _checked_out_branch(root: Path) -> str | None:
     if not name or name == "HEAD":
         return None
     return name
-
-
 def _head_commit_sha(root: Path) -> str | None:
     """SHA of the current HEAD commit."""
     result = _git(root, ["rev-parse", "--verify", "--quiet", "HEAD"])
@@ -381,8 +329,6 @@ def _head_commit_sha(root: Path) -> str | None:
         return None
     sha = (result.stdout or "").strip()
     return sha if sha else None
-
-
 def _ref_commit_sha(root: Path, ref: str) -> str | None:
     """SHA of a given ref."""
     result = _git(root, ["rev-parse", "--verify", "--quiet", ref])
@@ -390,14 +336,10 @@ def _ref_commit_sha(root: Path, ref: str) -> str | None:
         return None
     sha = (result.stdout or "").strip()
     return sha if sha else None
-
-
 def _is_ancestor(root: Path, ancestor: str, descendant: str) -> bool:
     """True when *ancestor* is an ancestor of *descendant*."""
     result = _git(root, ["merge-base", "--is-ancestor", ancestor, descendant])
     return bool(result is not None and result.returncode == 0)
-
-
 def _detached_feature_fast_forward(base: Path, name: str) -> bool:
     """Whether a detached-HEAD push to *name* is a fast-forward or new branch."""
     if not name or name in {"main", "master"}:
@@ -412,8 +354,6 @@ def _detached_feature_fast_forward(base: Path, name: str) -> bool:
     if target_sha is None:
         return True
     return _is_ancestor(base, target_sha, head_sha)
-
-
 def _absolute_git_path(cwd: Path, text: str) -> Path | None:
     """rev-parse prints a cwd-relative path when the repo root is cwd."""
     path = Path(text)
@@ -423,8 +363,6 @@ def _absolute_git_path(cwd: Path, text: str) -> Path | None:
         return path.resolve()
     except OSError:
         return None
-
-
 def _git_dir_and_common(cwd: Path) -> tuple[Path, Path] | None:
     result = _git(cwd, ["rev-parse", "--git-dir", "--git-common-dir"])
     if result is None or result.returncode != 0:
@@ -437,8 +375,6 @@ def _git_dir_and_common(cwd: Path) -> tuple[Path, Path] | None:
     if git_dir is None or common is None:
         return None
     return git_dir, common
-
-
 def _linked_worktree_checkout(root: Path) -> Path | None:
     """Process cwd when it is a linked worktree of root, not root itself."""
     try:
@@ -455,15 +391,9 @@ def _linked_worktree_checkout(root: Path) -> Path | None:
     if other_common != root_dirs[1] or other_git == other_common:
         return None
     return cwd
-
-
 _DIRECTORY_COMMANDS = frozenset({"cd", "set-location", "push-location"})
-
-
 def _dynamic_path(text: str) -> bool:
     return (not text) or any(char in text for char in "$`*?~()<>")
-
-
 def _directory_operand(statement: str) -> str | None:
     """Literal path, or empty when a directory change is not one literal path.
 
@@ -475,8 +405,6 @@ def _directory_operand(statement: str) -> str | None:
     if len(tokens) != 2 or _dynamic_path(tokens[1]):
         return ""
     return tokens[1]
-
-
 def _leading_directory(pieces: list[str], root: Path) -> Path | None:
     """Directory selected before the first HEAD push.
 
@@ -500,8 +428,6 @@ def _leading_directory(pieces: list[str], root: Path) -> Path | None:
         path = Path(found[0])
         return path if path.is_absolute() else Path(root) / path
     return Path(root)
-
-
 def _head_push_pairs(statement: str, root: Path) -> tuple[str | None, list[str | None]]:
     """
     Return the directory flag path and destinations whose source is HEAD.
@@ -514,7 +440,6 @@ def _head_push_pairs(statement: str, root: Path) -> tuple[str | None, list[str |
     tokens = _shell_tokens(_strip_unquoted_comment(statement))
     workdir: Path | None = None
     directory_flag = "-" + "C"
-
     def remember(argument: str) -> None:
         nonlocal workdir
         if argument == "":
@@ -525,7 +450,6 @@ def _head_push_pairs(statement: str, root: Path) -> tuple[str | None, list[str |
             return
         base = workdir if workdir is not None else Path(root)
         workdir = base / candidate
-
     index = 0
     while index < len(tokens) and tokens[index] != "git":
         index += 1
@@ -555,8 +479,6 @@ def _head_push_pairs(statement: str, root: Path) -> tuple[str | None, list[str |
         elif bare.startswith("HEAD:"):
             destinations.append(bare.split(":", 1)[1])
     return None if workdir is None else str(workdir), destinations
-
-
 def head_destination_block(root: Path, command: str) -> str | None:
     """
     Refuse a HEAD push whose destination branch is not the checked-out branch.
@@ -605,8 +527,6 @@ def head_destination_block(root: Path, command: str) -> str | None:
             if branch is None and not _detached_feature_fast_forward(base, name):
                 return "head-destination-mismatch"
     return None
-
-
 def private_remote_block(root: Path, command: str) -> str | None:
     if not _REMOTE_ADD.search(command or ""):
         return None
@@ -614,15 +534,9 @@ def private_remote_block(root: Path, command: str) -> str | None:
     if marker.is_file():
         return "remote-on-private-copy"
     return None
-
-
 _SAFE_FD_DUP = re.compile(r"(?:^|\s)\d*[<>]&(?:\d+|-)(?=\s|$)")
-
-
 def _strip_safe_fd_dups(span: str) -> str:
     return _SAFE_FD_DUP.sub(" ", span)
-
-
 def _exemption_is_unsafe(text: str) -> bool:
     """True when a delete-check exemption still carries shell syntax.
 
@@ -657,8 +571,6 @@ def _exemption_is_unsafe(text: str) -> bool:
     if quote == '"':
         return "$" in text[start:] or "`" in text[start:]
     return _UNSAFE_ARG.search(_strip_safe_fd_dups(text[start:])) is not None
-
-
 _NON_DELETE_CLI_HEADS = frozenset({"gh", "git"})
 _TEXT_VALUE_FLAGS = frozenset(
     {
@@ -674,13 +586,10 @@ _TEXT_VALUE_FLAGS = frozenset(
         "--description",
     }
 )
-
-
 def _strip_non_delete_text_flags(statement: str) -> str:
     """Drop literal --title/--body/--message text values on non-delete CLIs."""
     try:
         import shlex
-
         tokens = shlex.split(statement, posix=True)
     except ValueError:
         return statement
@@ -715,8 +624,6 @@ def _strip_non_delete_text_flags(statement: str) -> str:
         kept.append(tok)
         pos += 1
     return " ".join(kept)
-
-
 _HEREDOC_SHELL_HEADS = frozenset(
     {
         "sh", "bash", "zsh", "dash", "ksh", "ash", "fish", "eval", "source", ".",
@@ -752,12 +659,8 @@ _SCRIPT_EXTS = (
     ".py", ".pyw", ".ps1", ".bat", ".cmd", ".vbs",
     ".rb", ".pl", ".php", ".lua", ".js", ".ts", ".mjs", ".cjs",
 )
-
-
 def _strip_opener_token(tok: str) -> str:
     return tok.lstrip("({").rstrip(")}").partition("<<")[0]
-
-
 def _effective_heredoc_head(tokens: list[str], start: int, _depth: int = 0) -> str:
     if _depth > 8:
         return "sh"
@@ -812,13 +715,9 @@ def _effective_heredoc_head(tokens: list[str], start: int, _depth: int = 0) -> s
             continue
         return base
     return ""
-
-
 def _sh_head(h: str) -> bool:
     folded = (h or "").casefold()
     return not folded or folded in _HEREDOC_SHELL_HEADS or folded in {"py", "py.exe"} or folded.startswith("python")
-
-
 def _sp(ts, ops):
     out, cur = [], []
     for t in ts:
@@ -829,8 +728,6 @@ def _sp(ts, ops):
         else:
             cur.append(t)
     return out + ([cur] if cur else [])
-
-
 def _hparts(cmd: str) -> list[str]:
     return [
         p
@@ -838,8 +735,6 @@ def _hparts(cmd: str) -> list[str]:
         for c in (strip_non_shell_heredocs(r),)
         for p in (_shell_statements(c) or [c])
     ]
-
-
 def _is_shell_heredoc(s):
     op = s.split("\n", 1)[0].split("\r", 1)[0]
     try:
@@ -868,16 +763,12 @@ def _is_shell_heredoc(s):
                 if c and c.casefold().endswith(_SCRIPT_EXTS):
                     return True
     return False
-
-
 def _is_arith_shift(tx: str, pos: int) -> bool:
     prefix = tx[:pos]
     line_start = max(prefix.rfind("\n"), prefix.rfind("\r")) + 1
     seg = prefix[line_start:]
     open_pos = seg.rfind("$((")
     return open_pos >= 0 and "))" not in seg[open_pos + 3 :]
-
-
 def _scan_cs(tx, st):
     i, n, d, q, ticks, pd = st, len(tx), 1, "", False, []
     while i < n and d:
@@ -913,15 +804,11 @@ def _scan_cs(tx, st):
             d += (c == "(") - (c == ")")
             i += 1
     return i if d == 0 else None
-
-
 def _outer_sh(p: str) -> bool:
     stmts = _shell_statements(p)
     last = stmts[-1] if stmts else p
     words = _command_words(last)
     return not words or _sh_head(_effective_heredoc_head(words, 0))
-
-
 def _strip_dq_cmdsub(tx, kw):
     if "$(" not in tx or "<<" not in tx: return tx
     out, i, n, q, dq = [], 0, len(tx), "", 0
@@ -943,16 +830,12 @@ def _strip_dq_cmdsub(tx, kw):
         elif c == q: q = ""
         out.append(c); i += 1
     return "".join(out)
-
-
 def strip_non_shell_heredocs(statement: str, *, keep_unquoted_substitutions: bool = True) -> str:
     """Strip heredoc bodies attached to non-shell CLIs while preserving shell heredocs."""
     if "<<" not in statement or ("\n" not in statement and "\r" not in statement):
         return statement
     c = _strip_dq_cmdsub(statement, keep_unquoted_substitutions)
     return c if _is_shell_heredoc(c) else strip_heredoc_bodies(c, keep_unquoted_substitutions=keep_unquoted_substitutions)
-
-
 def relayed_delete_block(command: str) -> str | None:
     """A delete code inside the agent command was relayed, not typed by the human.
 
@@ -976,8 +859,6 @@ def relayed_delete_block(command: str) -> str | None:
         if _DELETE.search(candidate) and _DELETE_CODE.search(candidate):
             return "relayed-delete-code"
     return None
-
-
 _CREDENTIAL_HELPER_CMD = _LazyPattern(
     r"\bgit\b[^\n;|&]*\bcredential\s+fill\b"
     r"|'git'\s*,\s*'credential'\s*,\s*'fill'"
@@ -990,18 +871,12 @@ _PRINTS_OR_LOGS = _LazyPattern(
     r"|--password[=\s]",
     re.I,
 )
-
-
 def _is_credential_helper_command(command: str) -> bool:
     """True when *command* invokes ``git credential fill``."""
     return bool(_CREDENTIAL_HELPER_CMD.search(command or ""))
-
-
 def _prints_or_logs_secret(command: str) -> bool:
     """True when *command* prints / logs / echoes a credential or passes it on argv."""
     return bool(_PRINTS_OR_LOGS.search(command or ""))
-
-
 _OPTIONAL_CHAIN_RE = _LazyPattern(r"\?\.")
 _NULLISH_COALESCE_RE = _LazyPattern(r"\?\?")
 _BENIGN_DOM_CALL_RE = _LazyPattern(
@@ -1023,8 +898,6 @@ _SECRET_ASSIGN_REDACT_RE = _LazyPattern(
 _RAW_TOKEN_REDACT_RE = _LazyPattern(
     r"\b(?:ghp_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{8,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})\b"
 )
-
-
 def _strip_benign_dom_call(match: re.Match[str]) -> str:
     method = match.group(1)
     arg = match.group(2)[1:-1]
@@ -1034,8 +907,6 @@ def _strip_benign_dom_call(match: re.Match[str]) -> str:
     if re.search(r"[0-9]", arg) and len(arg) >= 16 and not re.search(r"[\[\]=]", arg):
         return match.group(0)
     return f"{method}()"
-
-
 def _normalize_secret_scan_line(line: str) -> str:
     text = line or ""
     if _SHA256_LINE_RE.search(text) or _HEADER_TOKEN_VAR_RE.match(text) or _CODE_DECL_EXEMPT_RE.match(text):
@@ -1044,8 +915,6 @@ def _normalize_secret_scan_line(line: str) -> str:
     text = _NULLISH_COALESCE_RE.sub("||", text)
     text = _BENIGN_DOM_CALL_RE.sub(_strip_benign_dom_call, text)
     return text
-
-
 def _redact_secret_line(line: str) -> str:
     cleaned = " ".join((line or "").strip().split())
     cleaned = _RAW_TOKEN_REDACT_RE.sub("<redacted-token>", cleaned)
@@ -1059,8 +928,6 @@ def _redact_secret_line(line: str) -> str:
     if len(cleaned) > 64:
         return cleaned[:61] + "..."
     return cleaned
-
-
 def secret_failures(text: str, *, kind: str = "output") -> list[str]:
     lines = [_normalize_secret_scan_line(line) for line in (text or "").splitlines()]
     normalized = "\n".join(line for line in lines if line)
@@ -1068,16 +935,12 @@ def secret_failures(text: str, *, kind: str = "output") -> list[str]:
         return []
     result = _rules().evaluate_secrets_text(normalized, kind=kind)
     return list(result.get("hits") or [])
-
-
 _STAGE = _LazyPattern(r"\b(?:pytest|unittest)\b|\bmvn\b[^\n]*\btest\b|\bnpm\b[^\n]*\btest\b")
 _STAGE_FLAG = _LazyPattern(r"--stage(?:=|\s+)([A-Za-z0-9_.-]+)")
 _EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 # #6216: origin/HEAD is the configured default. These names are only a fallback
 # when that symref was never written, which a fetch-only checkout often skips.
 _REMOTE_BRANCH_FALLBACKS = ("main", "master")
-
-
 def stage_of_command(command: str) -> str | None:
     flagged = _STAGE_FLAG.search(command or "")
     if flagged:
@@ -1085,12 +948,8 @@ def stage_of_command(command: str) -> str | None:
     if _STAGE.search(command or ""):
         return "test"
     return None
-
-
 def _pdca_dir(root: Path) -> Path:
     return Path(root) / ".chaos-engine-state" / "repeat-failure-pdca"
-
-
 def _replay_events(path: Path) -> dict[str, int]:
     counts: dict[str, int] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -1104,8 +963,6 @@ def _replay_events(path: Path) -> dict[str, int]:
             continue
         counts[name] = counts.get(name, 0) + 1 if item.get("failed") is True else 0
     return counts
-
-
 def record_stage_event(root: Path, stage: str, *, failed: bool) -> str | None:
     """Append one observed failure or reset. The events file is the source of truth."""
     folder = _pdca_dir(root)
@@ -1119,8 +976,6 @@ def record_stage_event(root: Path, stage: str, *, failed: bool) -> str | None:
     except (OSError, json.JSONDecodeError, TypeError, ValueError):
         return "pdca-state-unavailable"
     return None
-
-
 def observe_commands(root: Path, commands: list[str] | tuple[str, ...], *, failed: bool) -> str | None:
     """Persist a stage event for a command the host actually ran."""
     for command in commands:
@@ -1131,13 +986,9 @@ def observe_commands(root: Path, commands: list[str] | tuple[str, ...], *, faile
         if problem:
             return problem
     return None
-
-
 # Base64 alphabet plus wrapping whitespace. A character outside this class ends
 # the run, so punctuation keeps unrelated prose tokens from being joined.
 _B64_WS_RUN = _LazyPattern(r"[A-Za-z0-9+/=_-]+(?:[ \t\r\n\f\v]+[A-Za-z0-9+/=_-]+)*")
-
-
 def _base64_whitespace_blobs(text: str) -> list[bytes]:
     """Collapse whitespace inside each base64 run of at least 16 alphabet chars.
 
@@ -1153,8 +1004,6 @@ def _base64_whitespace_blobs(text: str) -> list[bytes]:
         if len(compact) >= 16:
             blobs.append(compact.encode("ascii", errors="ignore"))
     return blobs
-
-
 def _output_has_guarded_secret(guard: Any, encoded: bytes, values: set[bytes]) -> bool:
     """True when output holds a guarded value or a base64 / percent-encoded form.
 
@@ -1186,7 +1035,6 @@ def _output_has_guarded_secret(guard: Any, encoded: bytes, values: set[bytes]) -
     text = encoded.decode("utf-8", errors="ignore")
     parse = guard.urllib.parse
     ordered_raw = sorted(set(raws), key=len, reverse=True)
-
     def _percent_chain(decoder: Any) -> bool:
         current = text
         for _pass in range(2):
@@ -1198,15 +1046,12 @@ def _output_has_guarded_secret(guard: Any, encoded: bytes, values: set[bytes]) -
                 return True
             current = decoded
         return False
-
     if _percent_chain(parse.unquote) or _percent_chain(parse.unquote_plus):
         return True
     for blob in _base64_whitespace_blobs(text):
         if ordered and guard._scrub_bytes(blob, ordered) != blob:
             return True
     return False
-
-
 def output_secret_block(result: object, root: Path | None = None) -> str | None:
     """Scan tool stdout/stderr/output. The command string is not this evidence."""
     if not isinstance(result, dict):
@@ -1229,11 +1074,8 @@ def output_secret_block(result: object, root: Path | None = None) -> str | None:
         "to read secret-like IDs inside a script without echoing them, use "
         "`secret_guard.py --exec-with-secret KEY=ENV_VAR -- <cmd>` or `read_secret_key`"
     )
-
-
 def _git(root: Path, args: list[str]):
     import subprocess  # nosec B404 - fixed git argv, no shell.
-
     try:
         return subprocess.run(  # nosec B603 B607 - git from PATH, argument list, no shell.
             ["git", *args],
@@ -1244,8 +1086,6 @@ def _git(root: Path, args: list[str]):
         )
     except OSError:
         return None
-
-
 def _remote_candidates(root: Path) -> list[str] | None:
     head = _git(root, ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"])
     if head is None:
@@ -1257,8 +1097,6 @@ def _remote_candidates(root: Path) -> list[str] | None:
     names.append("origin/HEAD")
     names.extend(f"refs/remotes/origin/{name}" for name in _REMOTE_BRANCH_FALLBACKS)
     return names
-
-
 def _remote_base(root: Path) -> str | None:
     """Merge base with the remote default branch. ``''`` means no such branch."""
     names = _remote_candidates(root)
@@ -1275,8 +1113,6 @@ def _remote_base(root: Path) -> str | None:
             return None
         return merged.stdout.strip()
     return ""
-
-
 def _outgoing_base(root: Path) -> str | None:
     """Commit range being published. ``None`` means the range cannot be read."""
     upstream = _git(root, ["rev-parse", "--verify", "--quiet", "@{upstream}"])
@@ -1303,8 +1139,6 @@ def _outgoing_base(root: Path) -> str | None:
     if commits > 40:
         return None
     return _EMPTY_TREE
-
-
 def _added_diff_text(patch: str) -> str:
     """Additions in one surviving patch. ``+++`` headers are not additions.
 
@@ -1316,11 +1150,7 @@ def _added_diff_text(patch: str) -> str:
             continue
         added.append(line[1:])
     return "\n".join(added)
-
-
 _HUNK_NEW_START_RE = _LazyPattern(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
-
-
 def _iter_diff_added_lines(patch: str) -> list[tuple[str, int, str]]:
     """Return ``(file_path, new_line_number, line_text)`` for every ``+`` line in *patch*."""
     current_file = ""
@@ -1348,8 +1178,6 @@ def _iter_diff_added_lines(patch: str) -> list[tuple[str, int, str]]:
         if not raw_line.startswith("-"):
             line_no += 1
     return rows
-
-
 def committed_secret_diagnostics(root: Path) -> tuple[list[dict[str, object]], str]:
     """Scan outgoing tip + staged additions and return ``(diagnostics, error_code)``."""
     if not (Path(root) / ".git").exists():
@@ -1377,8 +1205,6 @@ def committed_secret_diagnostics(root: Path) -> tuple[list[dict[str, object]], s
                     "hint": _redact_secret_line(line_text),
                 })
     return diagnostics, ""
-
-
 def committed_secret_failures(root: Path) -> list[str]:
     """Scan the surviving tip and the index. History that the tip dropped is not a secret."""
     diagnostics, error_code = committed_secret_diagnostics(root)
@@ -1390,8 +1216,6 @@ def committed_secret_failures(root: Path) -> list[str]:
         if rule and rule not in seen:
             seen.append(rule)
     return seen
-
-
 def format_committed_secret_blocks(root: Path) -> list[str]:
     """Rich pre-push/commit secret denials with ``file:line``, rule, and safe redacted hint."""
     diagnostics, error_code = committed_secret_diagnostics(root)
@@ -1404,8 +1228,6 @@ def format_committed_secret_blocks(root: Path) -> list[str]:
             "run `tool.py pre-push --explain` for details"
         )
     return blocks
-
-
 def pdca_push_failures(root: Path) -> list[str]:
     """A second consecutive observed failure blocks push until that stage's note exists."""
     folder = _pdca_dir(root)
@@ -1421,8 +1243,6 @@ def pdca_push_failures(root: Path) -> list[str]:
     if summary.is_file():
         return _summary_stage_hits(Path(root), summary)
     return [] if folder.is_dir() else ["pdca-state-unavailable"]
-
-
 def _summary_stage_hits(root: Path, summary: Path) -> list[str]:
     try:
         payload = json.loads(summary.read_text(encoding="utf-8"))
@@ -1432,8 +1252,6 @@ def _summary_stage_hits(root: Path, summary: Path) -> list[str]:
     if not isinstance(stages, dict):
         return ["pdca-state-unavailable"]
     return _pdca_stage_hits(root, stages)
-
-
 def _pdca_stage_hits(root: Path, stages: dict[str, Any]) -> list[str]:
     notes = _pdca()
     hits: list[str] = []
@@ -1455,8 +1273,6 @@ def _pdca_stage_hits(root: Path, stages: dict[str, Any]) -> list[str]:
         if not notes.note_covers_stage(note, str(stage)):
             hits.append(f"push-without-rca:{stage}")
     return hits
-
-
 def write_blocks(
     root: Path,
     tool_name: str,
@@ -1470,8 +1286,6 @@ def write_blocks(
     sm = _self_modify()
     hit = sm.chaosskills_write_guard(tool_name, tool_input, commands, root=root)
     return [hit] if hit else []
-
-
 def command_blocks(root: Path, command: str, *, attempt_token: str = "") -> list[str]:
     """Guards that read the command about to run and the files already on disk."""
     hits: list[str] = []
@@ -1488,8 +1302,6 @@ def command_blocks(root: Path, command: str, *, attempt_token: str = "") -> list
     if _is_credential_helper_command(command) and not _prints_or_logs_secret(command):
         hits = [h for h in hits if h != "password-in-command"]
     return hits
-
-
 def _watcher_loop_failures(root: Path, changed: list[str]) -> list[str]:
     interesting = [
         relative
@@ -1537,16 +1349,12 @@ def _watcher_loop_failures(root: Path, changed: list[str]) -> list[str]:
         for item in preflight(text):
             hits.append(f"watcher:{item}")
     return hits
-
-
 def disk_blocks(root: Path, changed: list[str] | None = None) -> list[str]:
     """Push-time evidence: PDCA events, outgoing blobs, bounded watcher loops."""
     hits = list(pdca_push_failures(root))
     hits.extend(format_committed_secret_blocks(root))
     hits.extend(_watcher_loop_failures(root, list(changed or [])))
     return hits
-
-
 def explain_pre_push(root: Path, changed: list[str] | None = None) -> dict[str, object]:
     """Structured diagnostic for ``tool.py pre-push --explain`` / ``operation-boundary --explain``."""
     resolved = Path(root).resolve()
@@ -1564,8 +1372,6 @@ def explain_pre_push(root: Path, changed: list[str] | None = None) -> dict[str, 
         "secret_error": secret_err,
         "watchers": watchers,
     }
-
-
 def explain_pre_push_cli(root: Path, tool: str, args: list[str]) -> int:
     """Format ``tool.py pre-push|operation-boundary --explain`` output."""
     report = explain_pre_push(root)

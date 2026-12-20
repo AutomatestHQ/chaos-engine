@@ -6,14 +6,11 @@ focus on action-shaped commands and target-scoped rights receipts while keeping
 read-only search operands, fresh empty browser profiles, method-only wording,
 and ordinary public curl allowed.
 """
-
 from __future__ import annotations
-
 import json
 import re
 import shlex
 from pathlib import Path
-
 RIGHTS_RECEIPT_SCHEMA = "rights-receipt/v1"
 RIGHTS_RECEIPT_STATE_FILES = (
     ".chaos-engine-state/rights-receipts.json",
@@ -67,28 +64,21 @@ _COMPOUND_TARGET_RE = re.compile(r"\b[a-z0-9]+(?:[-_/][a-z0-9]+)+\b")
 _IGNORED_COMPOUND_WORDS = frozenset({"re-create", "close-copy", "own-capture", "method-only"})
 _ENV_ASSIGN_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=")
 _SHELL_SEPARATORS = frozenset({";", "&&", "||", "|"})
-
 class _LazyPattern:
     """Compile this pattern on first use so other rule groups stay unbuilt."""
-
     __slots__ = ("_pattern", "_flags", "_compiled")
-
     def __init__(self, pattern, flags=0):
         self._pattern = pattern
         self._flags = flags
         self._compiled = None
-
     def _get(self):
         compiled = self._compiled
         if compiled is None:
             compiled = re.compile(self._pattern, self._flags)
             self._compiled = compiled
         return compiled
-
     def __getattr__(self, name):
         return getattr(self._get(), name)
-
-
 _REMOTE = _LazyPattern(
     r"(?:--remote-debugging-port(?:\s*=\s*|\s+)\d+"
     r"|--remote-debugging-pipe\b"
@@ -124,14 +114,10 @@ _REMAKE = _LazyPattern(
     r"\b(?:remake|recreate|re-create)\b|\bclosely\s+copy\b|\bclose[- ]copy\b",
     re.IGNORECASE,
 )
-
-
 def _normalize_target(target: object) -> str:
     if not isinstance(target, str):
         return ""
     return target.strip().casefold().rstrip("/")
-
-
 def validate_rights_receipt(receipt: object, *, target: str | None = None) -> list[str]:
     """Validate a target-scoped rights receipt (rights-receipt/v1, #882 REQ-4)."""
     if not isinstance(receipt, dict):
@@ -167,15 +153,11 @@ def validate_rights_receipt(receipt: object, *, target: str | None = None) -> li
         elif rec_target and rec_target != want:
             errors.append(f"rights receipt target {rec_target!r} does not match {want!r}")
     return errors
-
-
 def receipt_authorizes_target(receipt: object, target: str) -> bool:
     """True only when *receipt* is valid and scoped to *target* (T == U)."""
     if not isinstance(target, str) or not target.strip():
         return False
     return not validate_rights_receipt(receipt, target=target)
-
-
 def load_rights_receipts(project: object) -> list[dict[str, object]]:
     """Load valid rights-receipt/v1 entries from project or repo-root .chaos-engine-state/."""
     if not project:
@@ -215,8 +197,6 @@ def load_rights_receipts(project: object) -> list[dict[str, object]]:
             elif isinstance(data, list):
                 raw_items.extend(data)
     return [item for item in raw_items if isinstance(item, dict) and not validate_rights_receipt(item)]
-
-
 def _extract_command_url_targets(body: str) -> tuple[list[str], str]:
     urls: list[str] = []
     masked = body
@@ -228,8 +208,6 @@ def _extract_command_url_targets(body: str) -> tuple[list[str], str]:
                 urls.append(norm)
         masked = pattern.sub(" ", masked)
     return urls, masked
-
-
 def _non_flag_compound_targets(masked_body: str) -> list[str]:
     try:
         tokens = shlex.split(masked_body, posix=True)
@@ -248,14 +226,10 @@ def _non_flag_compound_targets(masked_body: str) -> list[str]:
             if match not in found:
                 found.append(match)
     return found
-
-
 def _specific_named_target(rec_target: str) -> bool:
     if any(ch in rec_target for ch in "-_/.:"):
         return len(rec_target) >= 4
     return len(rec_target) >= 6
-
-
 def receipts_authorize_command(receipts: object, command: str, *, target: str = "") -> bool:
     """True when valid *receipts* authorize *target* and all targets named in *command*."""
     if isinstance(receipts, dict):
@@ -293,8 +267,6 @@ def receipts_authorize_command(receipts: object, command: str, *, target: str = 
         if re.search(rf"(?<![a-z0-9_.-]){re.escape(rec_target)}(?![a-z0-9_.-])", folded):
             return True
     return False
-
-
 def _has_real_path_or_flag(rest: list[str]) -> bool:
     for tok in rest:
         if tok.startswith("-") and len(tok) >= 2:
@@ -304,8 +276,6 @@ def _has_real_path_or_flag(rest: list[str]) -> bool:
         if "." in tok and not tok.endswith(".") and not tok.startswith("."):
             return True
     return False
-
-
 def _segment_is_readonly_search(tokens: list[str]) -> bool:
     idx = 0
     while idx < len(tokens):
@@ -376,8 +346,6 @@ def _segment_is_readonly_search(tokens: list[str]) -> bool:
             break
         return sub in _GIT_READ_SUBCOMMANDS
     return False
-
-
 def _has_unsafe_shell_syntax(text: str) -> bool:
     quote = ""
     escaped = False
@@ -424,8 +392,6 @@ def _has_unsafe_shell_syntax(text: str) -> bool:
             return True
         i += 1
     return bool(quote)
-
-
 def is_search_or_read_operand_command(command: str) -> bool:
     """True when every shell segment is a read-only search/inspect command without unsafe shell ops."""
     text = str(command or "").strip()
@@ -454,8 +420,6 @@ def is_search_or_read_operand_command(command: str) -> bool:
         return False
     segments.append(segment)
     return all(_segment_is_readonly_search(seg) for seg in segments)
-
-
 def is_action_shaped_remake(command: str) -> bool:
     """True when *command* carries remake intent outside read-only search operands."""
     body = str(command or "")
@@ -464,8 +428,6 @@ def is_action_shaped_remake(command: str) -> bool:
     if not _REMAKE.search(body):
         return False
     return not is_search_or_read_operand_command(body)
-
-
 def consent_text_reason(text: str, *, receipt: object = None, target: str = "") -> str:
     """Deny a third-party remake and any install of JuneYaooo/rea-video.
 
@@ -490,8 +452,6 @@ def consent_text_reason(text: str, *, receipt: object = None, target: str = "") 
             return ""
         return REMAKE_DENIAL
     return ""
-
-
 def consent_command_with_receipt(
     command: str,
     *,
@@ -508,9 +468,7 @@ def consent_command_with_receipt(
     body = str(command or "")
     if _REA_VIDEO.search(body):
         return REA_VIDEO_DENIAL
-
     target_str = target.strip() if isinstance(target, str) else ""
-
     def _authorized() -> bool:
         if receipt is not None:
             return receipts_authorize_command([receipt], body, target=target_str)
@@ -522,7 +480,6 @@ def consent_command_with_receipt(
         if project is not None:
             pool.extend(load_rights_receipts(project))
         return receipts_authorize_command(pool, body, target=target_str)
-
     if action_shaped_only:
         if not is_action_shaped_remake(body):
             return ""
@@ -533,8 +490,6 @@ def consent_command_with_receipt(
     if reason == REMAKE_DENIAL and _authorized():
         return ""
     return reason
-
-
 def consent_command_reason(command: str) -> str:
     """Deny a CDP or remote-debugging attach to a default browser profile."""
     text = str(command or "")
@@ -548,8 +503,6 @@ def consent_command_reason(command: str) -> str:
         if directory and not _DEFAULT_PROFILE.search(directory):
             return ""
     return PERSONAL_PROFILE_DENIAL
-
-
 def _last_user_data_dir(text: str) -> tuple[bool, str]:
     """Last --user-data-dir, keeping quoted paths that contain spaces.
 

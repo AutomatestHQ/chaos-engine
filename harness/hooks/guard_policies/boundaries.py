@@ -1,12 +1,9 @@
 """Pure-stdlib PowerShell delete rewriting, .memory write firewall, and scout taint guard."""
-
 from __future__ import annotations
-
 import json
 import re
 import shlex
 from collections.abc import Mapping
-
 _G: dict = {}
 _PS_DELETE_CMDS = frozenset({"remove-item", "del", "ri"})
 _MEMORY_DENY = "ChaosEngine refuses a direct .memory/** write. Use tool.py memory save."
@@ -14,8 +11,6 @@ _RE_MEM_REDIR = re.compile(r">>?\s*[^\s;&|]*\.memory(?:/|\s|$)")
 _RE_MEM_COPY = re.compile(r"\b(tee|cp|mv|install)\b(.*)$")
 _RE_MEM_PATCH = re.compile(r"(?m)^(?:\*\*\* |\+\+\+ |--- |diff --git ).*\.memory/")
 _RE_NON_ALPHA = re.compile(r"[^a-z]")
-
-
 def powershell_words(text: str) -> list[list[str]]:
     try:
         raw = shlex.split(text, posix=False)
@@ -30,18 +25,12 @@ def powershell_words(text: str) -> list[list[str]]:
             if cleaned:
                 statements[-1].append(cleaned)
     return [item for item in statements if item]
-
-
 def powershell_cmdlet(token: str) -> str:
     return token.replace("/", "\\").rsplit("\\", 1)[-1].casefold()
-
-
 def powershell_delete_path(token: str) -> str:
     while token.startswith(".\\") or token.startswith("./"):
         token = token[2:]
     return token
-
-
 def powershell_delete_forms(text: str) -> list[str]:
     """Rewrite PowerShell delete cmdlets so the shell delete check can see them."""
     body = text.strip()
@@ -72,15 +61,11 @@ def powershell_delete_forms(text: str) -> list[str]:
         rewrite = "rm -rf " if recursive else "rm -f " if forced else "rm "
         rewrites.append(rewrite + " ".join(shlex.quote(item) for item in paths))
     return [body, *rewrites] if rewrites else [body]
-
-
 def memory_part(path: str) -> bool:
     return any(
         ".memory" in [part for part in token.strip("\"'").split("/") if part not in {"", "."}]
         for token in path.replace("\\", "/").split()
     )
-
-
 def direct_memory_write_reason(tool_name: str, tool_input: object, commands: tuple[str, ...] = ()) -> str:
     """Deny a Write, Edit, patch, or shell copy aimed at ``.memory/**``."""
     texts = [item for item in commands if isinstance(item, str)]
@@ -107,8 +92,6 @@ def direct_memory_write_reason(tool_name: str, tool_input: object, commands: tup
     if kind == "applypatch" and _RE_MEM_PATCH.search(str(payload.patch or "").replace("\\", "/")):
         return _MEMORY_DENY
     return ""
-
-
 def scout_taint_guard_reason(event: dict, tool_name: str, tool_input: object) -> str:
     """Enforce taintIsolation: scout-web-only on parent Task dispatches and scout tool calls."""
     active = next((str(event.get(k) or "").strip() for k in ("subagent_type", "subagentType", "agent_type", "agentType") if str(event.get(k) or "").strip()), "")

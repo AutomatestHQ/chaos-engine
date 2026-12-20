@@ -1,20 +1,14 @@
 #!/usr/bin/env python3
 """Portable deep-research run scaffold & learning-syllabus Scout fan-out."""
-
 from __future__ import annotations
-
 import argparse
 import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-
-
 TRACK_BUDGET = 10
 HARD_CAP_TRACKS = 6
-
-
 def init(query: str, out: Path, breadth: int = 4, slow: bool = False) -> dict[str, object]:
     if breadth < 2 or breadth > HARD_CAP_TRACKS:
         breadth = 4
@@ -46,8 +40,6 @@ def init(query: str, out: Path, breadth: int = 4, slow: bool = False) -> dict[st
     )
     (out / "report.md").write_text(answer + "\n## Unresolved\n", encoding="utf-8")
     return run
-
-
 def from_syllabus(syllabus_path: Path, out: Path, *, breadth: int = 4, slow: bool = False) -> dict[str, Any]:
     """Materialize isolated Scout run packets from a ce-learning-syllabus/v1 JSON manifest."""
     doc = json.loads(Path(syllabus_path).read_text(encoding="utf-8"))
@@ -57,7 +49,6 @@ def from_syllabus(syllabus_path: Path, out: Path, *, breadth: int = 4, slow: boo
         for tr in dom.get("tracks") or []:
             if isinstance(tr, dict) and tr.get("status") in {None, "pending", "dispatched"}:
                 all_tracks.append(tr)
-
     selected = all_tracks[:cap]
     dispatched: list[dict[str, str]] = []
     out.mkdir(parents=True, exist_ok=True)
@@ -106,7 +97,6 @@ def from_syllabus(syllabus_path: Path, out: Path, *, breadth: int = 4, slow: boo
             "scout_prompt": (tdir / "scout-prompt.md").as_posix(),
             "pin_destination": str(tr.get("pin_destination") or ""),
         })
-
     manifest = {
         "schemaVersion": 1,
         "syllabus": Path(syllabus_path).as_posix(),
@@ -117,8 +107,6 @@ def from_syllabus(syllabus_path: Path, out: Path, *, breadth: int = 4, slow: boo
     }
     (out / "scout-batch.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="deep_research.py")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -127,13 +115,11 @@ def main(argv: list[str] | None = None) -> int:
     init_p.add_argument("--out", type=Path, required=True)
     init_p.add_argument("--breadth", type=int, default=4)
     init_p.add_argument("--slow", action="store_true")
-
     syl_p = sub.add_parser("from-syllabus")
     syl_p.add_argument("--syllabus", type=Path, required=True)
     syl_p.add_argument("--out", type=Path, required=True)
     syl_p.add_argument("--breadth", type=int, default=4)
     syl_p.add_argument("--slow", action="store_true")
-
     args = parser.parse_args(argv)
     if args.cmd == "init":
         run = init(args.query, args.out, args.breadth, slow=args.slow)
@@ -144,7 +130,5 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(res, sort_keys=True))
         return 0
     return 2
-
-
 if __name__ == "__main__":
     sys.exit(main())

@@ -5,9 +5,7 @@ query reads that collection when the palace has it, and the whole sqlite file
 when it does not. Search does not start a second Graphify, a second palace,
 or another embedding model.
 """
-
 from __future__ import annotations
-
 import json
 import os
 import re
@@ -15,7 +13,6 @@ import sqlite3
 import subprocess  # nosec B404 - checkout git ls-files and git grep only.
 from pathlib import Path
 import sys
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -25,8 +22,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 HARNESS_COLLECTION = "chaos-engine-harness"
 PRODUCT_COLLECTION = "mempalace_drawers"
 REASONING_EXTENSIONS = frozenset({".md", ".mdx", ".txt", ".rst", ".adr"})
@@ -73,8 +68,6 @@ _STOP = frozenset(
         "tail",
     }
 )
-
-
 def is_harness_path(path: str) -> bool:
     text = _harness_text(path)
     if text.startswith(("chaos-engine/", ".chaos-engine/")) or _host_or_index(text):
@@ -83,24 +76,16 @@ def is_harness_path(path: str) -> bool:
         return True
     name = text.rsplit("/", 1)[-1]
     return text.startswith("tests/scripts/") and name.startswith("test_ce_") and name.endswith(".py")
-
-
 def collection_for_path(path: str) -> str:
     return HARNESS_COLLECTION if is_harness_path(path) else PRODUCT_COLLECTION
-
-
 def _mine_code() -> bool:
     """Code stays in Graphify when the caller sets the mine-code env to 0."""
     raw = os.environ.get(CODE_MINE_ENV)
     if raw is None or not str(raw).strip():
         return True
     return str(raw).strip() != "0"
-
-
 def _reasoning_path(path: str) -> bool:
     return Path(path).suffix.casefold() in REASONING_EXTENSIONS
-
-
 def mempalace_mine_groups(
     paths: list[str] | None,
 ) -> list[tuple[str | None, list[str] | None]]:
@@ -117,12 +102,8 @@ def mempalace_mine_groups(
     if harness:
         groups.append((HARNESS_COLLECTION, harness))
     return groups
-
-
 def _java_type(token: str) -> bool:
     return token.casefold() not in GENERIC_SEEDS and bool(_JAVA_TYPE.fullmatch(token))
-
-
 def is_rare(token: str) -> bool:
     if not token or token.casefold() in GENERIC_SEEDS or token.casefold() in _STOP:
         return False
@@ -133,23 +114,15 @@ def is_rare(token: str) -> bool:
     if token.isupper() and len(token) >= 4:
         return True
     return _java_type(token)
-
-
 def rare_tokens(query: str) -> list[str]:
     return [token for token in str(query).split() if is_rare(token)]
-
-
 def walk_seeds(query: str) -> list[str]:
     words = str(query).split()
     if len(words) == 1 and words[0].casefold() in GENERIC_SEEDS:
         return [words[0]]
     return [word for word in words if is_rare(word)]
-
-
 def _blob(hit: dict) -> str:
     return " ".join(str(hit.get(key) or "") for key in ("path", "section", "label", "text"))
-
-
 def drop_semantic_misses(query: str, hits: list[dict]) -> list[dict]:
     rare = rare_tokens(query)
     if not rare:
@@ -160,8 +133,6 @@ def drop_semantic_misses(query: str, hits: list[dict]) -> list[dict]:
         if any(token.casefold() in blob for token in rare):
             kept.append(hit)
     return kept
-
-
 def drop_path_section_misses(query: str, hits: list[dict]) -> list[dict]:
     """Drop a semantic hit whose path and section lack every rare query token.
 
@@ -181,8 +152,6 @@ def drop_path_section_misses(query: str, hits: list[dict]) -> list[dict]:
         ):
             kept.append(hit)
     return kept
-
-
 def drop_always_loaded(query: str, hits: list[dict]) -> list[dict]:
     rare = rare_tokens(query)
     kept = []
@@ -192,8 +161,6 @@ def drop_always_loaded(query: str, hits: list[dict]) -> list[dict]:
             continue
         kept.append(hit)
     return kept
-
-
 def apply_path_predicate(query: str, hits: list[dict]) -> list[dict]:
     rare = rare_tokens(query)
     if not rare:
@@ -210,8 +177,6 @@ def apply_path_predicate(query: str, hits: list[dict]) -> list[dict]:
         if product:
             return product
     return kept
-
-
 def relativize(source: str) -> str:
     text = _drop_windows_drive(str(source or "").replace("\\", "/").strip())
     marker = "/store-snapshot/"
@@ -229,8 +194,6 @@ def relativize(source: str) -> str:
     while text.startswith("./"):
         text = text[2:]
     return text
-
-
 def _rank(hit: dict, rare: list[str]) -> tuple[int, str]:
     path = str(hit.get("path") or "")
     if any(token.casefold() in path.casefold() for token in rare):
@@ -244,12 +207,9 @@ def _rank(hit: dict, rare: list[str]) -> tuple[int, str]:
     else:
         score = 4
     return (score, path)
-
-
 def _palace_sqlite(project: Path) -> Path | None:
     try:
         import importlib.util
-
         path = Path(__file__).resolve().with_name("stores.py")
         module = _ce_load_module("chaos_engine_corpus_split_stores", path)
         palace = module.resolve_palace(project)
@@ -259,8 +219,6 @@ def _palace_sqlite(project: Path) -> Path | None:
         palace = Path(str(palace))
     candidate = palace / "sqlite_exact.sqlite3" if palace.is_dir() else palace
     return candidate if candidate.is_file() else None
-
-
 def _harness_collection_id(connection: sqlite3.Connection) -> int | None:
     try:
         row = connection.execute(
@@ -272,16 +230,12 @@ def _harness_collection_id(connection: sqlite3.Connection) -> int | None:
     if not row or row[0] is None:
         return None
     return int(row[0])
-
-
 def _query_scopes_harness(query: str, tokens: list[str]) -> bool:
     if any(_java_type(token) for token in tokens):
         return False
     if any("_" in token or "/" in token or "." in token for token in tokens):
         return True
     return _POLICY.search(query) is not None
-
-
 def _path_rows(
     connection: sqlite3.Connection, token: str, collection_id: int | None
 ) -> list[tuple]:
@@ -306,8 +260,6 @@ def _path_rows(
         return list(connection.execute(sql, params).fetchall())
     except sqlite3.OperationalError:
         return []
-
-
 def _path_hits(
     connection: sqlite3.Connection, token: str, collection_id: int | None = None
 ) -> list[dict]:
@@ -331,8 +283,6 @@ def _path_hits(
     if collection_id is not None and not hits:
         return _path_hits(connection, token, None)
     return hits
-
-
 def _has_table(connection: sqlite3.Connection, table_name: str) -> bool:
     try:
         row = connection.execute(
@@ -342,8 +292,6 @@ def _has_table(connection: sqlite3.Connection, table_name: str) -> bool:
         return row is not None
     except sqlite3.Error:
         return False
-
-
 def _docs_fts_join_sql(connection: sqlite3.Connection) -> str:
     if _has_table(connection, "fts_rowid_map"):
         return """
@@ -370,8 +318,6 @@ def _docs_fts_join_sql(connection: sqlite3.Connection) -> str:
         JOIN documents AS d ON d.rowid = docs_fts.rowid
         WHERE docs_fts MATCH ?
     """
-
-
 def _symbol_hits(
     connection: sqlite3.Connection, token: str, collection_id: int | None = None
 ) -> list[dict]:
@@ -401,8 +347,6 @@ def _symbol_hits(
     if collection_id is not None and not hits:
         return _symbol_hits(connection, token, None)
     return hits
-
-
 def _git_text(project: Path, args: list[str], timeout: int) -> tuple[int, str] | None:
     """Real git, even when a test has patched ``subprocess.run``."""
     process = None
@@ -423,15 +367,11 @@ def _git_text(project: Path, args: list[str], timeout: int) -> tuple[int, str] |
     except (OSError, subprocess.SubprocessError):
         return None
     return process.returncode, stdout or ""
-
-
 def _tracked_files(project: Path) -> list[str]:
     completed = _git_text(project, ["git", "ls-files", "-z"], 20)
     if completed is None or completed[0] != 0:
         return []
     return [line for line in completed[1].split("\0") if line]
-
-
 def _disk_path_hits(paths: list[str], token: str) -> list[dict]:
     hits = []
     for path in paths:
@@ -442,8 +382,6 @@ def _disk_path_hits(paths: list[str], token: str) -> list[dict]:
             continue
         hits.append({"path": path, "label": path.rsplit("/", 1)[-1], "section": path})
     return hits
-
-
 def _disk_text_hits(project: Path, token: str) -> list[dict]:
     """Exact token in checkout file text. No palace and no Graphify index."""
     completed = _git_text(project, ["git", "grep", "-l", "-I", "-F", "--", token], 30)
@@ -455,8 +393,6 @@ def _disk_text_hits(project: Path, token: str) -> list[dict]:
             continue
         hits.append({"path": path, "label": path.rsplit("/", 1)[-1], "section": token})
     return hits
-
-
 def _text_search_token(token: str) -> bool:
     """Uppercase length-4 symbols, plus short and prefixed classified ids."""
     return bool(
@@ -464,8 +400,6 @@ def _text_search_token(token: str) -> bool:
         or _SHORT_RARE_ID.fullmatch(token)
         or _PREFIX_RARE_ID.match(token)
     )
-
-
 def _checkout_hits(project: Path, tokens: list[str]) -> list[dict]:
     paths = _tracked_files(project)
     found: list[dict] = []
@@ -477,8 +411,6 @@ def _checkout_hits(project: Path, tokens: list[str]) -> list[dict]:
         if _java_type(token):
             found.extend(_disk_path_hits(paths, token))
     return found
-
-
 def _palace_found(project: Path, query: str, tokens: list[str]) -> list[dict]:
     database = _palace_sqlite(project)
     if database is None or not tokens:
@@ -501,8 +433,6 @@ def _palace_found(project: Path, query: str, tokens: list[str]) -> list[dict]:
     finally:
         connection.close()
     return found
-
-
 def _finish_hits(query: str, tokens: list[str], found: list[dict]) -> list[dict]:
     found = apply_path_predicate(query, found)
     if _POLICY.search(query) and not any(_java_type(token) for token in tokens):
@@ -519,8 +449,6 @@ def _finish_hits(query: str, tokens: list[str], found: list[dict]) -> list[dict]
         seen.add(path)
         unique.append(hit)
     return unique[:8]
-
-
 def resolve_hits(project: Path, query: str, rare: list[str] | None = None) -> list[dict]:
     tokens = list(rare if rare is not None else rare_tokens(query))
     if not tokens:
@@ -529,8 +457,6 @@ def resolve_hits(project: Path, query: str, rare: list[str] | None = None) -> li
     if found:
         return found
     return _finish_hits(query, tokens, _checkout_hits(project, tokens))
-
-
 def direct_graphify_outcome(project: Path, query: str) -> dict | None:
     """Exact path or text hits. ``None`` means Graphify should still run."""
     cleaned = " ".join(str(query).split())
@@ -561,15 +487,11 @@ def direct_graphify_outcome(project: Path, query: str) -> dict | None:
         "excerpt": excerpt,
         "bytes": len(excerpt.encode("utf-8")),
     }
-
-
 _INVENTORY_START = "<!-- inventory:external-services:start -->"
 _INVENTORY_END = "<!-- inventory:external-services:end -->"
 _COMPANION_ABSENT = "companion page was not searched"
 _IMPACT_TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{2,}")
 _IMPACT_FLAG = re.compile(r"--[A-Za-z0-9][\w-]*")
-
-
 def _impact_needles(query: str) -> list[str]:
     flags = [item.casefold() for item in _IMPACT_FLAG.findall(query)]
     if flags:
@@ -579,30 +501,21 @@ def _impact_needles(query: str) -> list[str]:
         for token in _IMPACT_TOKEN.findall(query)
         if token.casefold() not in _STOP
     ]
-
-
 def _page_blob(page: dict) -> str:
     return json.dumps(page, ensure_ascii=False).casefold()
-
-
 def _line_of(text: str, needle: str) -> int | None:
     at = text.casefold().find(needle)
     if at < 0:
         return None
     return text[:at].count("\n") + 1
-
-
 def _resolved_graph_out(project: Path) -> Path:
     try:
         import importlib.util
-
         path = Path(__file__).resolve().with_name("stores.py")
         module = _ce_load_module("chaos_engine_corpus_split_graph", path)
         return module.resolve_graph_out(project)
     except (OSError, RuntimeError, TypeError, ValueError, ImportError):
         return project / "graphify-out"
-
-
 def _documentation_pages(project: Path) -> list[dict]:
     path = _resolved_graph_out(project) / "documentation-pages.json"
     try:
@@ -611,8 +524,6 @@ def _documentation_pages(project: Path) -> list[dict]:
         return []
     pages = payload.get("pages") if isinstance(payload, dict) else None
     return [page for page in pages if isinstance(page, dict) and page.get("path")] if isinstance(pages, list) else []
-
-
 def _graph_code_nodes(project: Path) -> list[dict]:
     path = _resolved_graph_out(project) / "graph.json"
     try:
@@ -621,8 +532,6 @@ def _graph_code_nodes(project: Path) -> list[dict]:
         return []
     nodes = payload.get("nodes") if isinstance(payload, dict) else None
     return [node for node in nodes if isinstance(node, dict)] if isinstance(nodes, list) else []
-
-
 def _companion_checkout(project: Path) -> dict[str, str]:
     """Name the companion page when that checkout is present. Never invent a path."""
     readme = project / "chaos-engine" / "README.md"
@@ -657,8 +566,6 @@ def _companion_checkout(project: Path) -> dict[str, str]:
     if checkout is None:
         return {"companion": _COMPANION_ABSENT}
     return {"companion": _COMPANION_ABSENT, "companionCheckout": str(checkout)}
-
-
 def _impact_documentation_hits(project: Path, needles: list[str]) -> list[tuple[int, dict]]:
     scored: list[tuple[int, dict]] = []
     for page in _documentation_pages(project):
@@ -682,8 +589,6 @@ def _impact_documentation_hits(project: Path, needles: list[str]) -> list[tuple[
             hit["line"] = line
         scored.append((score, hit))
     return scored
-
-
 def _impact_code_hits(project: Path, needles: list[str]) -> list[tuple[int, dict]]:
     scored: list[tuple[int, dict]] = []
     for node in _graph_code_nodes(project):
@@ -702,8 +607,6 @@ def _impact_code_hits(project: Path, needles: list[str]) -> list[tuple[int, dict
             score = 15
         scored.append((score, {"path": path, "label": path.rsplit("/", 1)[-1], "section": path}))
     return scored
-
-
 def impact_graphify_outcome(project: Path, query: str) -> dict:
     """Rank skill and documentation pages for one contract. No network, cap 8.
 
@@ -744,8 +647,6 @@ def impact_graphify_outcome(project: Path, query: str) -> dict:
             return receipt
     receipt["companion"] = _COMPANION_ABSENT
     return receipt
-
-
 def _companion_page(checkout: Path, needles: list[str]) -> str | None:
     try:
         files = sorted(checkout.rglob("*.md"))
@@ -761,8 +662,6 @@ def _companion_page(checkout: Path, needles: list[str]) -> str | None:
         if any(needle in text.casefold() for needle in needles):
             return path.relative_to(checkout).as_posix()
     return None
-
-
 HOST_EXCLUDE_PREFIXES = (
     ".agents/",
     ".claude/",
@@ -774,25 +673,18 @@ HOST_EXCLUDE_PREFIXES = (
     ".opencode/",
     "plugins/",
 )
-
-
 def sqlite_ro_uri(database: Path) -> str:
     return f"{Path(database).resolve().as_uri()}?mode=ro"
-
-
 def _harness_text(path: str) -> str:
     text = str(path or "").replace("\\", "/")
     while text.startswith("./"):
         text = text[2:]
     return text.lstrip("/")
-
-
 def _harness_index_paths() -> frozenset[str]:
     cached = getattr(_harness_index_paths, "paths", None)
     if cached is not None:
         return cached
     from runtime.repo_layout import find_manifest
-
     index = find_manifest(Path(__file__).resolve(), "harness-index.json")
     found: set[str] = set()
     try:
@@ -805,14 +697,10 @@ def _harness_index_paths() -> frozenset[str]:
     paths = frozenset(found)
     _harness_index_paths.paths = paths
     return paths
-
-
 def _host_or_index(text: str) -> bool:
     if any(text == prefix.rstrip("/") or text.startswith(prefix) for prefix in HOST_EXCLUDE_PREFIXES):
         return True
     return text in _harness_index_paths()
-
-
 def _drop_windows_drive(text: str) -> str:
     """Drive-letter paths drop the drive and the checkout folder above src/."""
     if len(text) < 2 or text[1] != ":":

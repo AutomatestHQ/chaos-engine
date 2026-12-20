@@ -4,28 +4,18 @@ Linux and macOS config stay under ``~/.config`` (``delete_guard`` already reads
 that tree). Data, state, and cache use the platform directories. An existing
 tree at the previous Linux-style path is kept in place; nothing is moved here.
 """
-
 from __future__ import annotations
-
 import hashlib
 import os
 import re
 import sys
 from pathlib import Path
-
-
 def _windows() -> bool:
     return os.name == "nt"
-
-
 def _darwin() -> bool:
     return sys.platform == "darwin"
-
-
 def _expand(value: str) -> Path:
     return Path(os.path.expandvars(os.path.expanduser(value)))
-
-
 def home_dir(*, strict: bool = False) -> Path:
     """Host home. ``CHAOS_ENGINE_USER_HOME`` isolates a test or a contract cell."""
     override = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
@@ -45,10 +35,7 @@ def home_dir(*, strict: bool = False) -> Path:
         if drive or path:
             return Path(f"{drive}{path}")
         import tempfile
-
         return Path(tempfile.gettempdir()) / "chaos-engine-home"
-
-
 def config_dir() -> Path:
     """User config directory. ``CHAOS_ENGINE_CONFIG_HOME`` replaces the default."""
     override = os.environ.get("CHAOS_ENGINE_CONFIG_HOME", "").strip()
@@ -63,8 +50,6 @@ def config_dir() -> Path:
     xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
     root = _expand(xdg) if xdg else home_dir() / ".config"
     return root / "chaos-engine"
-
-
 def data_dir() -> Path:
     """User data directory. ``CHAOS_ENGINE_USER_DIR`` replaces the default."""
     override = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
@@ -79,8 +64,6 @@ def data_dir() -> Path:
     xdg = os.environ.get("XDG_DATA_HOME", "").strip()
     root = _expand(xdg) if xdg else home_dir() / ".local" / "share"
     return root / "chaos-engine"
-
-
 def state_dir() -> Path:
     """User state directory. ``CHAOS_ENGINE_STATE_DIR`` replaces the default."""
     override = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
@@ -95,8 +78,6 @@ def state_dir() -> Path:
     xdg = os.environ.get("XDG_STATE_HOME", "").strip()
     root = _expand(xdg) if xdg else home_dir() / ".local" / "state"
     return root / "chaos-engine"
-
-
 def cache_dir() -> Path:
     """User cache directory. ``CHAOS_ENGINE_CACHE_DIR`` replaces the default."""
     override = os.environ.get("CHAOS_ENGINE_CACHE_DIR", "").strip()
@@ -111,20 +92,12 @@ def cache_dir() -> Path:
     xdg = os.environ.get("XDG_CACHE_HOME", "").strip()
     root = _expand(xdg) if xdg else home_dir() / ".cache"
     return root / "chaos-engine"
-
-
 def legacy_config_dir() -> Path:
     return home_dir() / ".config" / "chaos-engine"
-
-
 def legacy_data_dir() -> Path:
     return home_dir() / ".local" / "share" / "chaos-engine"
-
-
 def legacy_state_dir() -> Path:
     return home_dir() / ".local" / "state" / "chaos-engine"
-
-
 def download_cache_dir() -> Path:
     """Artifact cache. Linux stays ``~/.cache/chaos-engine/downloads``.
 
@@ -137,8 +110,6 @@ def download_cache_dir() -> Path:
         root = _expand(base) if base else home_dir() / "AppData" / "Local"
         return prefer_existing(preferred, root / "chaos-engine" / "downloads")
     return preferred
-
-
 def prefer_existing(preferred: Path, legacy: Path) -> Path:
     """Use ``legacy`` when it already exists and ``preferred`` does not."""
     if preferred == legacy:
@@ -149,8 +120,6 @@ def prefer_existing(preferred: Path, legacy: Path) -> Path:
     except OSError:
         return preferred
     return preferred
-
-
 SESSION_ID_ENV_KEYS = (
     "CHAOS_ENGINE_SESSION_ID",
     "CODEX_THREAD_ID",
@@ -160,8 +129,6 @@ SESSION_ID_ENV_KEYS = (
     "CURSOR_CONVERSATION_ID",
     "GROK_SESSION_ID",
 )
-
-
 def resolve_env_session_id(explicit: str | None = None) -> str:
     """Resolve explicit session id, else host/harness session env vars."""
     text = str(explicit or "").strip()
@@ -179,15 +146,11 @@ def resolve_env_session_id(explicit: str | None = None) -> str:
     elif resolved and resolved.casefold() != "none":
         return resolved
     return ""
-
-
 def _safe_resolve(path: Path) -> Path:
     try:
         return Path(path).resolve() if not isinstance(path, Path) else path.resolve()
     except (NotImplementedError, OSError):
         return path
-
-
 def is_user_scoped_workspace(project: Path) -> bool:
     """True when mutable state for *project* should live outside the repo under user state."""
     resolved = _safe_resolve(project)
@@ -211,8 +174,6 @@ def is_user_scoped_workspace(project: Path) -> bool:
     except (NotImplementedError, OSError):
         pass
     return False
-
-
 def workspace_state_dir(project: Path, *, user_state_root: Path | None = None) -> Path:
     """Use in-repo `.chaos-engine-state` when project-scoped; else isolate under user state."""
     resolved = _safe_resolve(project)
@@ -224,8 +185,6 @@ def workspace_state_dir(project: Path, *, user_state_root: Path | None = None) -
     slug = re.sub(r"[^A-Za-z0-9._-]+", "-", resolved.name or "workspace").strip("-")[:32] or "workspace"
     digest = hashlib.sha256(os.path.normcase(str(resolved)).encode("utf-8")).hexdigest()[:12]
     return base_state / "workspaces" / f"{slug}-{digest}"
-
-
 def is_user_payload_root(installed_root: Path) -> bool:
     """True when *installed_root* lives under the global user-scope data tree."""
     try:
@@ -241,12 +200,9 @@ def is_user_payload_root(installed_root: Path) -> bool:
     except OSError:
         pass
     return resolved.parent.name == "payload" and (resolved / "tool.py").is_file() and (resolved / "install.py").is_file()
-
-
 def active_user_payload_dir() -> Path | None:
     """Return active global user-scope payload directory when installed."""
     import json
-
     data = data_dir()
     receipt = data / "user-receipt.json"
     commit = ""
@@ -278,8 +234,6 @@ def active_user_payload_dir() -> Path | None:
         return current if (current / "tool.py").is_file() else None
     except OSError:
         return None
-
-
 def invocation_project_root(installed_root: Path) -> Path:
     """Resolve consumer workspace root even when *installed_root* is a user payload dir."""
     resolved = _safe_resolve(installed_root)
@@ -304,8 +258,6 @@ def invocation_project_root(installed_root: Path) -> Path:
         except OSError:
             continue
     return cwd
-
-
 def entry_stamp_path(installed_root: Path, project: Path | None = None) -> Path:
     """Return path to `entry-stamp`, keeping uninitialized user-scope workspaces clean."""
     if installed_root.name == ".chaos-engine":
@@ -313,13 +265,9 @@ def entry_stamp_path(installed_root: Path, project: Path | None = None) -> Path:
     proj = Path(project).resolve() if project is not None else invocation_project_root(installed_root)
     forced_state = state_dir() if is_user_payload_root(installed_root) else None
     return workspace_state_dir(proj, user_state_root=forced_state) / "entry-stamp"
-
-
 _REWRITE_TOOL_RE = re.compile(r"(?<![/\w.-])\.chaos-engine/tool\.py\b")
 _REWRITE_INSTALL_RE = re.compile(r"(?<![/\w.-])\.chaos-engine/install\.py\b")
 _REWRITE_ENV_DOCTOR_RE = re.compile(r"(?<![/\w.-])\.chaos-engine/scripts/ci/env_doctor\.py\b")
-
-
 def _running_from_user_payload() -> bool:
     try:
         data_resolved = _safe_resolve(data_dir())
@@ -330,8 +278,6 @@ def _running_from_user_payload() -> bool:
         pass
     parents = Path(__file__).resolve().parents
     return len(parents) >= 3 and parents[2].name == "payload" and (parents[1] / "tool.py").is_file()
-
-
 def has_active_user_cli(installed_root: Path | None = None, project: Path | None = None) -> bool:
     """True when `.chaos-engine/tool.py` is absent in *project* and a user-scope CLI is active."""
     proj = _safe_resolve(
@@ -364,8 +310,6 @@ def has_active_user_cli(installed_root: Path | None = None, project: Path | None
     ):
         return True
     return _running_from_user_payload()
-
-
 def tool_cli_for_root(installed_root: Path | None = None, project: Path | None = None) -> str:
     """Render `.chaos-engine/tool.py` for project installs or active user-scope `tool.py`."""
     proj = _safe_resolve(
@@ -393,8 +337,6 @@ def tool_cli_for_root(installed_root: Path | None = None, project: Path | None =
     if here_tool.is_file() and is_user_payload_root(here_tool.parent):
         return here_tool.as_posix()
     return current.as_posix()
-
-
 def _payload_rel_cli(rel: str, installed_root: Path | None = None, project: Path | None = None) -> str:
     """Render `.chaos-engine/<rel>` for project installs or active user-scope payload."""
     proj = _safe_resolve(
@@ -420,18 +362,12 @@ def _payload_rel_cli(rel: str, installed_root: Path | None = None, project: Path
     if here_target.is_file() and is_user_payload_root(Path(__file__).resolve().parents[1]):
         return here_target.as_posix()
     return current_target.as_posix()
-
-
 def install_cli_for_root(installed_root: Path | None = None, project: Path | None = None) -> str:
     """Render `.chaos-engine/install.py` for project installs or active user-scope `install.py`."""
     return _payload_rel_cli("install.py", installed_root=installed_root, project=project)
-
-
 def env_doctor_cli_for_root(installed_root: Path | None = None, project: Path | None = None) -> str:
     """Render `.chaos-engine/scripts/ci/env_doctor.py` for project or active user-scope installs."""
     return _payload_rel_cli("scripts/ci/env_doctor.py", installed_root=installed_root, project=project)
-
-
 def rewrite_cli_paths(
     text: str,
     *,
@@ -452,8 +388,6 @@ def rewrite_cli_paths(
     if doctor_cli != ".chaos-engine/scripts/ci/env_doctor.py":
         out = _REWRITE_ENV_DOCTOR_RE.sub(lambda _m: doctor_cli, out)
     return out
-
-
 def project_root(start: Path | None = None) -> Path:
     """Resolve the enclosing ChaosEngine project root (overlay, source checkout, or legacy)."""
     here = _safe_resolve(Path(start) if start is not None else Path.cwd())

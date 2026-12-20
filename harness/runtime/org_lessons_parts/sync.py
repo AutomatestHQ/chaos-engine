@@ -1,25 +1,19 @@
 """Atomic sync (REQ-10/12/13/16/17): staging + rename-with-retry; offline keeps last good pack."""
-
 from __future__ import annotations
-
 import hashlib
 import json
 import shutil
 import time
 from pathlib import Path
 from typing import Any, Callable
-
 from runtime import user_overlay
 from runtime.org_lessons_parts.config import HubConfig, consume_allowed
 from runtime.org_lessons_parts.constants import GIT_TIMEOUT, SCHEMA_VERSION
 from runtime.org_lessons_parts import hub_git
 from runtime.org_lessons_parts.schema import emit_lesson, split_frontmatter, validate_lesson_dict
-
 FaultInjection = Callable[[str], None] | None
-
 ONLY_LESSONS_PREFIX = "lessons/"
 PACK_NAME = "PACK.json"
-
 # REQ-13: only lessons/*.md and PACK.json are read. Everything else is skipped + counted.
 def _is_readable(path: str) -> bool:
     norm = path.replace("\\", "/").lstrip("./")
@@ -31,19 +25,14 @@ def _is_readable(path: str) -> bool:
         if rest and "/" not in rest and not rest.startswith("."):
             return True
     return False
-
-
 def _is_lesson_file(path: str) -> bool:
     norm = path.replace("\\", "/").lstrip("./")
     if not norm.startswith(ONLY_LESSONS_PREFIX) or not norm.endswith(".md"):
         return False
     rest = norm[len(ONLY_LESSONS_PREFIX):]
     return bool(rest) and "/" not in rest and not rest.startswith(".")
-
-
 def _tree_sha(root: Path) -> dict[str, str]:
     import hashlib
-
     result: dict[str, str] = {}
     if not root.exists():
         return result
@@ -55,20 +44,14 @@ def _tree_sha(root: Path) -> dict[str, str]:
             except OSError:
                 continue
     return result
-
-
 def _state_file(project: Path, hub_id: str) -> Path:
     return hub_git.state_root(project) / "synced" / f"{hub_id}.json"
-
-
 def _load_state(path: Path) -> dict:
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
         return document if isinstance(document, dict) else {}
     except (OSError, UnicodeError, json.JSONDecodeError):
         return {}
-
-
 def _restamp_provenance(lesson: dict, hub_id: str) -> dict:
     """Synced lessons carry origin=org-hub, trust=verified, non-empty verifiedBy (REQ-12)."""
     out = dict(lesson)
@@ -87,16 +70,10 @@ def _restamp_provenance(lesson: dict, hub_id: str) -> dict:
     )
     out["provenance"] = provenance
     return out
-
-
 def _overlay_root(project: Path) -> Path:
     return user_overlay.project_overlay(Path(project))
-
-
 def org_lessons_root(project: Path, hub_id: str) -> Path:
     return _overlay_root(project) / "org-lessons" / hub_id
-
-
 def snapshot_outside_org_lessons(project: Path) -> dict[str, str]:
     """sha256 map of every overlay path outside org-lessons/ (REQ-10)."""
     root = _overlay_root(project)
@@ -113,14 +90,9 @@ def snapshot_outside_org_lessons(project: Path) -> dict[str, str]:
                 pass
             result[path.relative_to(root).as_posix()] = _sha256(path)
     return result
-
-
 def _sha256(path: Path) -> str:
     import hashlib
-
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def _detect_local_edits(target: Path, previous_tree: dict[str, str]) -> list[str]:
     current = _tree_sha(target)
     edits: list[str] = []
@@ -131,8 +103,6 @@ def _detect_local_edits(target: Path, previous_tree: dict[str, str]) -> list[str
         if rel not in current:
             edits.append(rel)
     return sorted(set(edits))
-
-
 def _preserve_edits(target: Path, edits: list[str], project: Path, hub_id: str) -> list[str]:
     kept: list[str] = []
     if not edits:
@@ -150,13 +120,9 @@ def _preserve_edits(target: Path, edits: list[str], project: Path, hub_id: str) 
         except OSError:
             continue
     return kept
-
-
 def _fault(injection: FaultInjection, name: str) -> None:
     if injection is not None:
         injection(name)
-
-
 def _atomic_swap(target: Path, build: Callable[[Path], None], *, fault_injection: FaultInjection = None) -> None:
     """Staging dir + rename-with-retry. Mid-swap failure leaves previous pack intact."""
     parent = target.parent
@@ -191,14 +157,11 @@ def _atomic_swap(target: Path, build: Callable[[Path], None], *, fault_injection
         elif backup.exists():
             shutil.rmtree(backup, ignore_errors=True)
         raise
-
-
 def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInjection = None) -> dict:
     """Sync hub pack into <overlay>/org-lessons/<hubId>. Offline keeps last good pack (REQ-16)."""
     project = Path(project)
     result: dict[str, Any] = {"ok": True, "stale": False}
     from runtime.org_lessons_parts.config import load_config
-
     cfg = load_config(project)  # raises ConfigError; feature off handled by caller
     assert cfg is not None
     result["hubId"] = cfg.hubId
@@ -206,7 +169,6 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
     previous = _load_state(state_path)
     target = org_lessons_root(project, cfg.hubId)
     outside_before = snapshot_outside_org_lessons(project)
-
     try:
         cache = hub_git.ensure_cache(project, cfg, timeout=timeout)
         hub_git.check_remote_url(cache, cfg)
@@ -235,7 +197,6 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
             if isinstance(item, dict) and item.get("path") and item.get("sha256"):
                 active_sha[str(item["path"])] = str(item["sha256"]).lower()
         from runtime.org_lessons_parts.gates import core_gate_violations
-
         # which lessons are active: verify schema, PACK.json digest, and core-gate safety
         retired_ids = set(retired)
         lessons: list[tuple[str, dict, str]] = []
@@ -278,7 +239,6 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
         local_edits = _detect_local_edits(target, previous_tree) if target.exists() else []
         kept_edits = _preserve_edits(target, local_edits, project, cfg.hubId)
         outside_before = outside_before  # snapshot already taken
-
         active_entries: list[dict] = []
         staged_lessons: list[tuple[str, str]] = []
         for rel, fields, body, status in active_lessons:
@@ -288,7 +248,6 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
             staged_lessons.append((name, text))
             active_entries.append({"id": restamped["id"], "path": f"lessons/{name}"})
         active_entries.sort(key=lambda item: item["id"])
-
         def build(staging: Path) -> None:
             lessons_dir = staging / "lessons"
             lessons_dir.mkdir(parents=True, exist_ok=True)
@@ -319,20 +278,17 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
                 "retired": retired_sorted,
             }
             (staging / PACK_NAME).write_text(json.dumps(pack, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
-
         try:
             _atomic_swap(target, build, fault_injection=fault_injection)
         except hub_git.GitError:
             raise
         except Exception as error:  # noqa: BLE001 - mid-swap failure: previous pack intact
             raise hub_git.GitError(f"atomic swap failed: {type(error).__name__}") from error
-
         # verify nothing outside org-lessons changed
         outside_after = snapshot_outside_org_lessons(project)
         # org-hub.json inside overlay must remain byte-identical (not under org-lessons)
         if outside_after != outside_before:
             raise RuntimeError("sync modified overlay path outside org-lessons")
-
         tree_now = _tree_sha(target)
         state = {
             "hubId": cfg.hubId,
@@ -383,23 +339,15 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
     except Exception as error:  # noqa: BLE001 - never propagate; previous pack intact
         result.update({"ok": False, "state": "error", "reason": "swap", "error": type(error).__name__})
         return result
-
-
 def _sha256_bytes(data: bytes) -> str:
     import hashlib
-
     return hashlib.sha256(data).hexdigest()
-
-
 def sync_offline_result(project: Path, cfg: HubConfig) -> dict:
     return {"ok": True, "stale": True, "hubId": cfg.hubId}
-
-
 def sync_on_upgrade(project: Path, *, timeout: int = GIT_TIMEOUT) -> None:
     """Best-effort sync when syncOnUpgrade: true. Never raises or blocks upgrade (10s)."""
     try:
         from runtime.org_lessons_parts.config import load_config, consume_allowed
-
         cfg = load_config(Path(project))
         if cfg is None:
             return

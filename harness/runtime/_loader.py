@@ -1,13 +1,9 @@
 """Process-lifetime cache for hook modules loaded by path. Stdlib only."""
-
 from __future__ import annotations
-
 import importlib.util
 import sys
 from pathlib import Path
 from types import ModuleType
-
-
 def _part_loader() -> ModuleType:
     helper = (Path(__file__).resolve().parents[1] / "hooks" / "_part_loader.py").resolve()
     cached = sys.modules.get("_ce_part_loader")
@@ -30,8 +26,6 @@ def _part_loader() -> ModuleType:
             sys.modules.pop(spec.name, None)
         raise
     return module
-
-
 def load_module(
     module_name: str,
     path: Path | str,
@@ -48,8 +42,6 @@ def load_module(
         check_mtime=check_mtime,
         cache_key=cache_key,
     )
-
-
 def load_optional(
     module_name: str,
     path: Path | str,
@@ -66,13 +58,9 @@ def load_optional(
         check_mtime=check_mtime,
         cache_key=cache_key,
     )
-
-
 def load_cached(module_name: str, path: Path | str) -> ModuleType:
     """Return the module for ``path``, compiling it once per process."""
     return _part_loader().load_cached(module_name, path)
-
-
 def trace_load_error(module_name: str, path: Path | str, exc: BaseException) -> None:
     """Append one redacted single-line diagnostic when CE_HOOK_TRACE is a file path."""
     _part_loader().trace_load_error(module_name, path, exc)

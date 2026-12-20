@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Insight bank from success/failure pairs (#6544; ExpeL + ReasoningBank)."""
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -11,7 +9,6 @@ import time
 from pathlib import Path
 from typing import Any
 import sys
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -21,8 +18,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 SCHEMA_VERSION = 1
 INDEX_RELATIVE = Path(".chaos-engine-state") / "insights" / "index.json"
 MAX_INSIGHTS = 32
@@ -34,7 +29,6 @@ INITIAL_IMPORTANCE = 2
 OUTCOMES = frozenset({"success", "failure"})
 KINDS = frozenset({"pair", "failure-distilled", "success-chunk"})
 OPERATORS = frozenset({"ADD", "EDIT", "UPVOTE", "DOWNVOTE"})
-
 PRIVATE = (
     re.compile(
         r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
@@ -46,24 +40,16 @@ PRIVATE = (
     re.compile(r"`"),
     re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE),
 )
-
-
 def _provenance():
     import importlib.util as _ilu
-
     path = Path(__file__).resolve().with_name("memory_provenance.py")
     mod = _ce_load_module("chaos_engine_memory_provenance", path)
     return mod
-
-
 def _heuristics():
     import importlib.util as _ilu
-
     path = Path(__file__).resolve().with_name("heuristics.py")
     mod = _ce_load_module("chaos_engine_heuristics", path)
     return mod
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -74,12 +60,8 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def index_path(project: Path | None = None) -> Path:
     return project_root(project) / INDEX_RELATIVE
-
-
 def _empty() -> dict[str, Any]:
     return {
         "schemaVersion": SCHEMA_VERSION,
@@ -87,8 +69,6 @@ def _empty() -> dict[str, Any]:
         "experiences": [],
         "insights": [],
     }
-
-
 def _sanitize_text(value: str) -> str:
     cleaned = re.sub(r"\s+", " ", str(value or "").strip())
     if not cleaned or len(cleaned) > MAX_TEXT:
@@ -96,23 +76,17 @@ def _sanitize_text(value: str) -> str:
     if any(pattern.search(cleaned) for pattern in PRIVATE):
         raise ValueError("insight privacy gate rejected text")
     return cleaned
-
-
 def _sanitize_task_key(value: str) -> str:
     cleaned = re.sub(r"[^a-z0-9._/-]+", "-", str(value or "").strip().casefold())
     cleaned = cleaned.strip("-./")[:MAX_TASK_KEY]
     if not cleaned:
         raise ValueError("task key required")
     return cleaned
-
-
 def _importance(item: dict[str, Any]) -> int:
     value = item.get("importance", 0)
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
         return 0
     return value
-
-
 def load_index(project: Path | None = None) -> dict[str, Any]:
     path = index_path(project)
     if not path.is_file():
@@ -129,8 +103,6 @@ def load_index(project: Path | None = None) -> dict[str, Any]:
         document["experiences"] = []
     document["schemaVersion"] = SCHEMA_VERSION
     return document
-
-
 def save_index(document: dict[str, Any], project: Path | None = None) -> Path:
     path = index_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -147,8 +119,6 @@ def save_index(document: dict[str, Any], project: Path | None = None) -> Path:
     payload["experiences"] = experiences[-MAX_EXPERIENCES:]
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
-
-
 def _find_insight(document: dict[str, Any], insight_id: str) -> dict[str, Any]:
     cleaned = str(insight_id or "").strip()
     if not cleaned:
@@ -157,8 +127,6 @@ def _find_insight(document: dict[str, Any], insight_id: str) -> dict[str, Any]:
         if isinstance(item, dict) and item.get("id") == cleaned:
             return item
     raise ValueError(f"unknown insight id: {cleaned}")
-
-
 def _task_outcomes(document: dict[str, Any], task_key: str) -> set[str]:
     found: set[str] = set()
     for item in document.get("experiences") or []:
@@ -170,8 +138,6 @@ def _task_outcomes(document: dict[str, Any], task_key: str) -> set[str]:
         if outcome in OUTCOMES:
             found.add(str(outcome))
     return found
-
-
 def record_experience(
     task_key: str,
     outcome: str,
@@ -209,8 +175,6 @@ def record_experience(
     document["experiences"] = experiences[-MAX_EXPERIENCES:]
     save_index(document, project)
     return item
-
-
 def _append_insight(
     document: dict[str, Any],
     *,
@@ -236,7 +200,6 @@ def _append_insight(
             save_index(document, project)
             return existing
     from runtime import yield_stats
-
     item = {
         "id": insight_id,
         "text": cleaned,
@@ -252,8 +215,6 @@ def _append_insight(
     document["insights"] = insights[-MAX_INSIGHTS:]
     save_index(document, project)
     return item
-
-
 def record_pair_insight(
     task_key: str,
     text: str,
@@ -275,8 +236,6 @@ def record_pair_insight(
         origin=origin,
         project=project,
     )
-
-
 def distill_failure(
     task_key: str,
     text: str,
@@ -298,8 +257,6 @@ def distill_failure(
         origin=origin,
         project=project,
     )
-
-
 def record_success_chunk(
     text: str,
     *,
@@ -316,8 +273,6 @@ def record_success_chunk(
         origin=origin,
         project=project,
     )
-
-
 def apply_operator(
     operator: str,
     *,
@@ -351,7 +306,6 @@ def apply_operator(
         if text is None:
             raise ValueError("EDIT requires text")
         from runtime import yield_stats
-
         cleaned_edit = _sanitize_text(text)
         old_hash = str(item.get("claimHash") or yield_stats.compute_claim_hash(str(item.get("text") or "")))
         new_hash = yield_stats.compute_claim_hash(cleaned_edit)
@@ -384,8 +338,6 @@ def apply_operator(
     item["at"] = int(time.time())
     save_index(document, project)
     return item
-
-
 def retrieve_top(top: int = DEFAULT_TOP, project: Path | None = None) -> list[dict[str, Any]]:
     """Return ≤top retrievable insights by importance, then recency."""
     if top < 1:
@@ -404,8 +356,6 @@ def retrieve_top(top: int = DEFAULT_TOP, project: Path | None = None) -> list[di
         reverse=True,
     )
     return retrievable[:top]
-
-
 def promote_to_playbook(
     insight_id: str,
     *,
@@ -423,8 +373,6 @@ def promote_to_playbook(
         origin=origin,
         project=project,
     )
-
-
 def doctor_insights_summary(project: Path | None = None) -> dict[str, Any]:
     document = load_index(project)
     insights = document.get("insights") or []
@@ -447,48 +395,38 @@ def doctor_insights_summary(project: Path | None = None) -> dict[str, Any]:
             if isinstance(item, dict) and _provenance().is_promotable(item)
         ),
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-
     experience = sub.add_parser("experience")
     experience.add_argument("--task-key", required=True)
     experience.add_argument("--outcome", required=True, choices=sorted(OUTCOMES))
     experience.add_argument("--summary", required=True)
     experience.add_argument("--origin", default="learning-session")
     experience.add_argument("--project", type=Path, default=None)
-
     pair = sub.add_parser("pair")
     pair.add_argument("--task-key", required=True)
     pair.add_argument("--text", required=True)
     pair.add_argument("--origin", default="learning-session")
     pair.add_argument("--project", type=Path, default=None)
-
     failure = sub.add_parser("distill-failure")
     failure.add_argument("--task-key", required=True)
     failure.add_argument("--text", required=True)
     failure.add_argument("--origin", default="learning-session")
     failure.add_argument("--project", type=Path, default=None)
-
     op = sub.add_parser("operator")
     op.add_argument("--op", required=True, choices=sorted(OPERATORS))
     op.add_argument("--id", default=None)
     op.add_argument("--text", default=None)
     op.add_argument("--project", type=Path, default=None)
-
     top = sub.add_parser("retrieve")
     top.add_argument("--top", type=int, default=DEFAULT_TOP)
     top.add_argument("--project", type=Path, default=None)
-
     promote = sub.add_parser("promote")
     promote.add_argument("--id", required=True)
     promote.add_argument("--project", type=Path, default=None)
-
     summary = sub.add_parser("summary")
     summary.add_argument("--project", type=Path, default=None)
-
     args = parser.parse_args(argv)
     try:
         if args.command == "experience":
@@ -556,7 +494,5 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         print(str(error), file=__import__("sys").stderr)
         return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

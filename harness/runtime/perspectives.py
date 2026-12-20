@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
 """5-lens committed Advisory Council CLI (`tool.py perspectives`, #710)."""
 from __future__ import annotations
-
 import argparse
 import json
 import sys
 from pathlib import Path
 from typing import Any
-
 from runtime.user_paths import config_dir, home_dir
-
 VALID_POSITIONS = frozenset({"yes", "no", "yes-with-conditions"})
 FORBIDDEN_HEDGES = ("it depends", "maybe", "undecided")
-
 DEFAULT_ADVISORS: tuple[dict[str, Any], ...] = (
     {"name": "Operator", "lens": "execution/breakage", "focus": "operational blast radius, rollback path, and failure recovery"},
     {"name": "Skeptic", "lens": "downside/cost of wrong", "focus": "hidden assumptions, reversibility, and failure cost"},
@@ -20,7 +16,6 @@ DEFAULT_ADVISORS: tuple[dict[str, Any], ...] = (
     {"name": "Customer Advocate", "lens": "real user value", "focus": "end-user workflow clarity, cognitive load, and time saved"},
     {"name": "Finance Mind", "lens": "cost/ROI/margin", "focus": "maintenance drag, compute/license cost, and payback horizon"},
 )
-
 SPECIALIST_SEATS: dict[str, dict[str, Any]] = {
     "architect": {
         "name": "Technical Architect",
@@ -48,8 +43,6 @@ SPECIALIST_SEATS: dict[str, dict[str, Any]] = {
         "focus": "user narrative, onboarding friction, and rollout packaging",
     },
 }
-
-
 def _load_panel_config(project: Path, explicit: Path | None = None) -> dict[str, Any]:
     candidates = [explicit] if explicit is not None else [
         config_dir() / "advisory-panel.json",
@@ -62,8 +55,6 @@ def _load_panel_config(project: Path, explicit: Path | None = None) -> dict[str,
             if isinstance(doc, dict):
                 return doc
     return {}
-
-
 def _resolve_advisors(
     config: dict[str, Any],
     seats: list[str] | tuple[str, ...] | None = None,
@@ -85,8 +76,6 @@ def _resolve_advisors(
             merged.update(custom)
             by_name[name] = merged
     return list(by_name.values())
-
-
 def _domain_primary_seats(decision: str, context: str, advisors: list[dict[str, Any]]) -> list[str]:
     low = f"{decision} {context}".casefold()
     primary: list[str] = []
@@ -107,15 +96,11 @@ def _domain_primary_seats(decision: str, context: str, advisors: list[dict[str, 
     if not primary:
         primary = [str(a["name"]) for a in advisors[:2]]
     return primary
-
-
 def _normalize_position(raw: str) -> str:
     cleaned = raw.strip().casefold()
     if any(h in cleaned for h in FORBIDDEN_HEDGES) or cleaned not in VALID_POSITIONS:
         raise ValueError(f"invalid advisor position {raw!r}; must be one of {sorted(VALID_POSITIONS)} (never 'it depends')")
     return cleaned
-
-
 def evaluate_perspectives(
     decision: str,
     *,
@@ -145,13 +130,11 @@ def evaluate_perspectives(
             "blind_spot_check": None,
             "unanimous_blind_spot": None,
         }
-
     advisors = _resolve_advisors(cfg, seats=seats)
     domain_primary = _domain_primary_seats(decision, context, advisors)
     low_ctx = f"{decision} {context}".casefold()
     high_risk = any(tok in low_ctx for tok in ("delete", "rewrite", "migrate", "billing", "auth", "schema", "public", "force"))
     cost_heavy = any(tok in low_ctx for tok in ("gpu", "cloud", "vendor", "hire", "paid", "license"))
-
     resolved: list[dict[str, Any]] = []
     overrides = {k.casefold(): v for k, v in (positions or {}).items()}
     for adv in advisors:
@@ -175,7 +158,6 @@ def evaluate_perspectives(
             "rationale": f"Evaluated '{decision.strip()[:80]}' through {adv['focus']}.",
             "condition": cond,
         })
-
     yes_n = sum(1 for r in resolved if r["position"] == "yes")
     no_n = sum(1 for r in resolved if r["position"] == "no")
     cond_n = sum(1 for r in resolved if r["position"] == "yes-with-conditions")
@@ -185,7 +167,6 @@ def evaluate_perspectives(
         consensus = "yes-with-conditions"
     else:
         consensus = "yes"
-
     conditions = [r["condition"] for r in resolved if r["condition"]]
     key_cond = conditions[0] if conditions else "Preserve existing tests and rollback path."
     fault_lines: list[str] = []
@@ -195,7 +176,6 @@ def evaluate_perspectives(
         other_names = [r["advisor"] for r in resolved if r["position"] != "yes"]
         if yes_names and other_names:
             fault_lines.append(f"{', '.join(yes_names)} push velocity/unlock vs {', '.join(other_names)} gating risk/cost")
-
     blind_spot = (
         "Unanimous agreement detected — explicitly verify inverse failure mode and customer friction before shipping."
         if len(distinct_pos) == 1
@@ -214,8 +194,6 @@ def evaluate_perspectives(
         "blind_spot_check": blind_spot,
         "unanimous_blind_spot": blind_spot,
     }
-
-
 def render_markdown(panel: dict[str, Any]) -> str:
     lines = [
         "## Executive Summary",
@@ -235,8 +213,6 @@ def render_markdown(panel: dict[str, Any]) -> str:
     if panel["unanimous_blind_spot"]:
         lines.extend(["", f"## Blind Spot Check\n- {panel['unanimous_blind_spot']}"])
     return "\n".join(lines) + "\n"
-
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="tool.py perspectives", description=__doc__)
     p.add_argument("--decision", required=True)
@@ -269,7 +245,5 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print(json.dumps(res, indent=2) if a.json else render_markdown(res), end="")
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

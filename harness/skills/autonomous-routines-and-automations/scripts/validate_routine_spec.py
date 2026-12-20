@@ -1,15 +1,11 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-
 import argparse
 import json
 import sys
 from pathlib import Path
-
 IRREVERSIBLE_5 = frozenset({"send", "publish", "buy", "delete", "sign"})
 REQUIRED = ("trigger", "instructions", "execution", "state_file", "tools")
-
-
 def validate_spec(spec: dict[str, object]) -> list[str]:
     errs = [f"missing '{k}'" for k in REQUIRED if k not in spec]
     inst, exe, tools = spec.get("instructions"), spec.get("execution"), spec.get("tools")
@@ -22,8 +18,6 @@ def validate_spec(spec: dict[str, object]) -> list[str]:
         if bad:
             errs.append(f"tools.allowed grants Irreversible-5: {bad}")
     return errs
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("spec_json", type=Path)
@@ -31,7 +25,5 @@ def main(argv: list[str] | None = None) -> int:
     for e in errs:
         print(e, file=sys.stderr)
     return 1 if errs else 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

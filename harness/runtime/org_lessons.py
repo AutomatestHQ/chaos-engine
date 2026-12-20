@@ -9,14 +9,11 @@ Public entrypoints for the Integration phase:
 S0 REQ-1..REQ-19, S1 REQ-20, S2 REQ-21. S3 REQ-22 deferred.
 No auth/token field in org-hub.json. No ``--force`` / no ``--skip-redaction``.
 """
-
 from __future__ import annotations
-
 import argparse
 import json
 import sys
 from pathlib import Path
-
 from runtime.org_lessons_parts.config import ConfigError, config_safe_url, env_opted_out, load_config
 from runtime.org_lessons_parts.pack import write_pack
 from runtime.org_lessons_parts.propose import flush_outbox, propose
@@ -24,33 +21,24 @@ from runtime.org_lessons_parts.review import review_proposal, validate_hub
 from runtime.org_lessons_parts.schema import validate_lesson_file
 from runtime.org_lessons_parts.sync import sync
 from runtime.org_lessons_parts.sync import sync_on_upgrade as _sync_on_upgrade
-
 # Re-exports
 STATE_OFF = "off"
 STATE_OK = "ok"
 STATE_STALE = "stale"
 STATE_ERROR = "error"
 STATE_OPTED_OUT = "opted-out"
-
-
 def sync_on_upgrade(project: Path) -> None:
     """Best-effort sync when syncOnUpgrade: true. Never raises; 10s timeout (REQ-17)."""
     try:
         _sync_on_upgrade(Path(project))
     except Exception:  # noqa: BLE001
         return
-
-
 def _org_state(project: Path) -> Path:
     return Path(project) / ".chaos-engine-state" / "org-hub"
-
-
 def _count_dir(path: Path, pattern: str = "*") -> int:
     if not path.is_dir():
         return 0
     return sum(1 for p in path.rglob(pattern) if p.is_file())
-
-
 def _load_synced(project: Path, hub_id: str) -> dict:
     path = _org_state(project) / "synced" / f"{hub_id}.json"
     try:
@@ -58,14 +46,9 @@ def _load_synced(project: Path, hub_id: str) -> dict:
         return doc if isinstance(doc, dict) else {}
     except (OSError, UnicodeError, json.JSONDecodeError):
         return {}
-
-
 def _pack_root(project: Path, hub_id: str) -> Path:
     from runtime import user_overlay
-
     return user_overlay.project_overlay(Path(project)) / "org-lessons" / hub_id
-
-
 def _synced_pack_version(project: Path, hub_id: str) -> str:
     pack = _pack_root(project, hub_id) / "PACK.json"
     try:
@@ -73,11 +56,8 @@ def _synced_pack_version(project: Path, hub_id: str) -> str:
         return str(doc.get("packVersion") or "")
     except (OSError, UnicodeError, json.JSONDecodeError):
         return ""
-
-
 def _conflicts(project: Path, hub_id: str) -> list[str]:
     from runtime.org_lessons_parts.schema import split_frontmatter
-
     root = _pack_root(project, hub_id) / "lessons"
     found: set[str] = set()
     if root.is_dir():
@@ -90,8 +70,6 @@ def _conflicts(project: Path, hub_id: str) -> list[str]:
                 found.add(str(fields.get("id") or path.stem))
                 found.add(str(other))
     return sorted(found)
-
-
 def doctor_row(project: Path) -> dict:
     """REQ-18. ``{state, reason, hubId, url, pack, ageDays, outbox, quarantine, skippedFiles, keptEdits, conflicts}``.
 
@@ -119,7 +97,6 @@ def doctor_row(project: Path) -> dict:
         return row
     # feature off -> no git/network at all
     from runtime.org_lessons_parts.config import config_paths
-
     project_path, user_path = config_paths(project)
     if not project_path.is_file() and not user_path.is_file():
         row["state"] = STATE_OFF
@@ -145,7 +122,6 @@ def doctor_row(project: Path) -> dict:
     last_sync = state.get("lastSync")
     if isinstance(last_sync, (int, float)):
         import time
-
         row["ageDays"] = max(0, int((time.time() - float(last_sync)) // 86400))
     row["outbox"] = _count_dir(_org_state(project) / "outbox", "*.md")
     row["quarantine"] = _count_dir(_org_state(project) / "quarantine", "*.md")
@@ -170,8 +146,6 @@ def doctor_row(project: Path) -> dict:
     if row["keptEdits"] and row["state"] == STATE_OK:
         row["reason"] = "kept-edits"
     return row
-
-
 def main(argv: list[str] | None = None, *, project: Path | str | None = None) -> int:
     """CLI. ``main(argv, project=...)``. No ``--force`` / no ``--skip-redaction``."""
     argv = list(argv if argv is not None else sys.argv[1:])
@@ -181,7 +155,6 @@ def main(argv: list[str] | None = None, *, project: Path | str | None = None) ->
     parser = argparse.ArgumentParser(prog="tool.py lessons", description="Organization Lessons Hub (#474)")
     parser.add_argument("--project", default=None)
     sub = parser.add_subparsers(dest="command", required=True)
-
     sub.add_parser("sync", help="atomic sync from hub")
     propose_p = sub.add_parser("propose", help="validate + redact + push PR/MR")
     propose_p.add_argument("file", nargs="?", default=None)
@@ -199,11 +172,9 @@ def main(argv: list[str] | None = None, *, project: Path | str | None = None) ->
     review_p = sub.add_parser("review", help="verdict-only reviewer")
     review_p.add_argument("--hub", required=True)
     review_p.add_argument("--file", required=True)
-
     args = parser.parse_args(argv)
     if args.project:
         project_path = Path(args.project)
-
     try:
         if args.command == "sync":
             return _cmd_sync(project_path)
@@ -221,12 +192,9 @@ def main(argv: list[str] | None = None, *, project: Path | str | None = None) ->
         print(json.dumps({"ok": False, "state": "error", "reason": "config", "error": str(error)}, sort_keys=True))
         return 1
     return 2
-
-
 def _cmd_sync(project: Path) -> int:
     # REQ-1: feature off -> zero git/network; doctor off
     from runtime.org_lessons_parts.config import config_paths
-
     project_path, user_path = config_paths(project)
     if not project_path.is_file() and not user_path.is_file():
         print(json.dumps({"ok": True, "state": "off"}, sort_keys=True))
@@ -249,12 +217,9 @@ def _cmd_sync(project: Path) -> int:
     result = sync(project)
     print(json.dumps(result, sort_keys=True, default=str))
     return 0  # offline keeps last good pack; exits 0
-
-
 def _cmd_propose(project: Path, args: argparse.Namespace) -> int:
     # REQ-1 feature-off + per-repo opt-out checked BEFORE any git/network
     from runtime.org_lessons_parts.config import config_paths, contribute_allowed
-
     project_path, user_path = config_paths(project)
     if not project_path.is_file() and not user_path.is_file():
         print(json.dumps({"ok": False, "state": "off", "reason": "off"}, sort_keys=True))
@@ -286,8 +251,6 @@ def _cmd_propose(project: Path, args: argparse.Namespace) -> int:
     if result.get("reason") == "opted-out":
         return 1
     return 0 if result.get("ok") else 1
-
-
 def _cmd_validate(project: Path, args: argparse.Namespace) -> int:
     hub = args.hub
     target = args.target or args.file
@@ -301,31 +264,20 @@ def _cmd_validate(project: Path, args: argparse.Namespace) -> int:
     errors = validate_lesson_file(Path(target))
     print(json.dumps({"ok": not errors, "errors": errors}, sort_keys=True))
     return 0 if not errors else 1
-
-
 def _cmd_pack(args: argparse.Namespace) -> int:
     pack = write_pack(Path(args.hub))
     print(json.dumps(pack, sort_keys=True))
     return 0
-
-
 def _cmd_status(project: Path) -> int:
     print(json.dumps(doctor_row(project), sort_keys=True))
     return 0
-
-
 def _cmd_review(args: argparse.Namespace) -> int:
     verdict = review_proposal(Path(args.hub), Path(args.file))
     print(json.dumps(verdict, sort_keys=True))
     return 0  # verdict-only; no merge/branch-write
-
-
 def _lazy_draft():
     from runtime.org_lessons_parts.learning import draft_from_learning_session as _d
-
     return _d
-
-
 def draft_from_learning_session(project, notes, *, consent_path=None, max_drafts=3):  # noqa: ANN001
     """REQ-20. Wire Learning Session project-track + verified notes into outbox drafts.
 
@@ -333,7 +285,5 @@ def draft_from_learning_session(project, notes, *, consent_path=None, max_drafts
     One-time per-machine consent (``org-hub-consent.json``, default deny).
     """
     return _lazy_draft()(project, notes, consent_path=consent_path, max_drafts=max_drafts)
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

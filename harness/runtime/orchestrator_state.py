@@ -1,15 +1,9 @@
 """Live orchestrator status outside the transcript (#576)."""
-
 from __future__ import annotations
-
 import json
 from pathlib import Path
-
-
 def _path(root: Path) -> Path:
     return Path(root) / ".chaos-engine-state" / "orchestrator.json"
-
-
 def save(
     root: Path,
     *,
@@ -32,8 +26,6 @@ def save(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return payload
-
-
 def load(root: Path) -> dict[str, list]:
     path = _path(root)
     if not path.is_file():
@@ -49,17 +41,11 @@ def load(root: Path) -> dict[str, list]:
         "ci": [str(c) for c in raw.get("ci") or []],
         "ci_analyst": [str(a) for a in raw.get("ci_analyst") or []],
     }
-
-
 def head_ci_status_path(root: Path) -> Path:
     return Path(root) / ".chaos-engine-state" / "ci-head-status.json"
-
-
 def default_ci_analyst_report(sha: str) -> str:
     short = str(sha or "").strip()[:12] or "head"
     return f".chaos-engine-state/ci-analyst-{short}.md"
-
-
 def record_head_ci_status(
     root: Path,
     *,
@@ -82,8 +68,6 @@ def record_head_ci_status(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return payload
-
-
 def load_head_ci_status(root: Path) -> dict[str, object]:
     path = head_ci_status_path(root)
     if not path.is_file():

@@ -1,13 +1,10 @@
 """Org-hub.json config loading, validation, and per-repo opt-out (REQ-1 / REQ-2)."""
-
 from __future__ import annotations
-
 import json
 import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
-
 from runtime.org_lessons_parts.constants import (
     CONFIG_FIELDS,
     CONFIG_REQUIRED,
@@ -17,16 +14,11 @@ from runtime.org_lessons_parts.constants import (
     SCHEMA_VERSION,
 )
 from runtime import user_overlay
-
 HUB_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _USERINFO_RE = re.compile(r"(://)([^/@:\s]+)(:([^/@\s]*))?@")
 _SCP_USERINFO_RE = re.compile(r"^([A-Za-z0-9._~-]+)@([A-Za-z0-9.-]+:)")
-
-
 class ConfigError(ValueError):
     """org-hub.json is invalid. Nothing else changes."""
-
-
 @dataclass
 class HubConfig:
     schema: int
@@ -44,8 +36,6 @@ class HubConfig:
     # Per-repo raw opt-out flags read before full validation.
     raw_contribute: bool | None = None
     raw_consume: bool | None = None
-
-
 def _read_json(path: Path) -> dict:
     try:
         text = path.read_text(encoding="utf-8")
@@ -58,30 +48,22 @@ def _read_json(path: Path) -> dict:
     if not isinstance(document, dict):
         raise ConfigError("config must be a JSON object")
     return document
-
-
 def _bool(value: object, name: str) -> bool:
     if isinstance(value, bool):
         return value
     raise ConfigError(f"field {name} must be a boolean")
-
-
 def strip_userinfo(url: str) -> str:
     """Remove ``user:token@`` userinfo from a URL for printing (REQ-18)."""
     text = str(url or "")
     text = _USERINFO_RE.sub(r"\1", text)
     text = _SCP_USERINFO_RE.sub(r"\2", text)
     return text
-
-
 def _compare_url(url: str) -> str:
     """Normalized URL for equality with the configured hub URL."""
     text = strip_userinfo(str(url or "").strip()).rstrip("/")
     if text.endswith(".git"):
         text = text[: -len(".git")]
     return text.rstrip("/").lower()
-
-
 def _validate_document(document: dict, *, source: Path) -> HubConfig:
     for key in document:
         key_name = str(key)
@@ -129,20 +111,14 @@ def _validate_document(document: dict, *, source: Path) -> HubConfig:
         allowedHosts=tuple(item.strip().lower() for item in allowed if item.strip()),
         source_path=source,
     )
-
-
 def config_paths(project: Path) -> tuple[Path, Path]:
     """(project overlay path, user-scope path)."""
     project = Path(project)
     project_path = user_overlay.project_overlay(project) / ORG_HUB_FILENAME
     user_path = user_overlay.user_scope_overlay() / ORG_HUB_FILENAME
     return project_path, user_path
-
-
 def _env_opted_out() -> bool:
     return os.environ.get(ENV_OPT_OUT, "").strip().lower() == "off"
-
-
 def load_config(project: Path) -> HubConfig | None:
     """Load org-hub.json. ``None`` when feature is off. Raises ``ConfigError``.
 
@@ -162,12 +138,8 @@ def load_config(project: Path) -> HubConfig | None:
     cfg.raw_contribute = raw_contribute
     cfg.raw_consume = raw_consume
     return cfg
-
-
 def env_opted_out() -> bool:
     return _env_opted_out()
-
-
 def contribute_allowed(cfg: HubConfig, project: Path) -> bool:
     if _env_opted_out():
         return False
@@ -176,8 +148,6 @@ def contribute_allowed(cfg: HubConfig, project: Path) -> bool:
     if not cfg.contribute:
         return False
     return True
-
-
 def consume_allowed(cfg: HubConfig, project: Path) -> bool:
     if _env_opted_out():
         return False
@@ -186,15 +156,9 @@ def consume_allowed(cfg: HubConfig, project: Path) -> bool:
     if not cfg.consume:
         return False
     return True
-
-
 def url_matches(cfg: HubConfig, remote_url: str) -> bool:
     return _compare_url(remote_url) == _compare_url(cfg.url)
-
-
 def config_safe_url(cfg: HubConfig) -> str:
     return strip_userinfo(cfg.url)
-
-
 def safe_url(url: str) -> str:
     return strip_userinfo(url)

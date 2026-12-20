@@ -49,8 +49,6 @@ def install_exact_node(
         raise ValueError("installed Node account runtime is incomplete")
     _ensure_node_siblings(root, system)
     return str(executable.resolve())
-
-
 def _ensure_node_siblings(root: Path, system: str) -> None:
     """Restore safe npm launchers omitted when archive links are rejected."""
     for name in ("npm", "npx"):
@@ -68,8 +66,6 @@ def _ensure_node_siblings(root: Path, system: str) -> None:
             encoding="utf-8",
         )
         launcher.chmod(launcher.stat().st_mode | stat.S_IXUSR)
-
-
 def _pinned_temurin_version() -> str:
     path = _specification_path()
     try:
@@ -77,8 +73,6 @@ def _pinned_temurin_version() -> str:
     except (OSError, ValueError):
         return ""
     return str(data.get("runtimes", {}).get("temurin", {}).get("version") or "")
-
-
 def install_exact_java(
     version: str, *, system: str, opener=urllib.request.urlopen
 ) -> str:
@@ -94,8 +88,6 @@ def install_exact_java(
         if error.code != 404 or not pinned or pinned == version:
             raise
         return _install_temurin_release(pinned, system=system, opener=opener)
-
-
 def _temurin_url(version: str, system: str) -> str:
     """Official Temurin 25 archive URL for this platform."""
     match = re.fullmatch(r"(25\.\d+(?:\.\d+)+)\+(\d+)", version)
@@ -120,8 +112,6 @@ def _temurin_url(version: str, system: str) -> str:
         f"{tag}/{filename}"
     )
     return url
-
-
 def _install_temurin_release(
     version: str, *, system: str, opener=urllib.request.urlopen
 ) -> str:
@@ -166,8 +156,6 @@ def _install_temurin_release(
     if not executable.is_file():
         raise ValueError("installed JDK account runtime is incomplete")
     return str(executable.resolve())
-
-
 def provision_generation_runtimes(
     generation: Path, transaction: Path, specification: dict[str, object], *,
     opener=urllib.request.urlopen, reporter=None, confirmer=None,
@@ -190,12 +178,8 @@ def provision_generation_runtimes(
             if name == "uv" else generation / "node"
         )
         _extract_runtime_archive(archive, destination)
-
-
 class DanglingRuntimeLink(ValueError):
     pass
-
-
 def runtime_entries(runtime: Path) -> list[Path]:
     """List a runtime tree without traversing links or reparse points."""
     entries: list[Path] = []
@@ -209,18 +193,12 @@ def runtime_entries(runtime: Path) -> list[Path]:
             if not is_link_or_reparse(path) and path.is_dir():
                 pending.append(path)
     return sorted(entries)
-
-
 def executable(directory: Path, name: str) -> str:
     suffix = ".exe" if os.name == "nt" else ""
     return str(directory / f"{name}{suffix}")
-
-
 def npm_executable(directory: Path, name: str) -> str:
     suffix = ".cmd" if os.name == "nt" else ""
     return str(directory / f"{name}{suffix}")
-
-
 @contextmanager
 def runtime_lock(runtime: Path):
     lock = runtime.with_name(f"{runtime.name}.lock")
@@ -245,11 +223,9 @@ def runtime_lock(runtime: Path):
             raise ValueError(f"dependency lock collision: {lock}")
         if os.name == "nt":
             import msvcrt
-
             msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl
-
             fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except (OSError, BlockingIOError) as error:
         stream.close()
@@ -277,12 +253,8 @@ def runtime_lock(runtime: Path):
                 fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
         finally:
             stream.close()
-
-
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def json_integrity(value: dict[str, object]) -> str:
     body = {
         key: item
@@ -291,8 +263,6 @@ def json_integrity(value: dict[str, object]) -> str:
     }
     encoded = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(encoded).hexdigest()
-
-
 def _validate_generation_record(value: object) -> dict[str, str]:
     fields = {
         "generationId",
@@ -311,8 +281,6 @@ def _validate_generation_record(value: object) -> dict[str, str]:
     ):
         raise ValueError("dependency generation digest is invalid")
     return record
-
-
 def _select_previous(project: Path, active: dict[str, str]) -> dict[str, str] | None:
     pointer_path = project / POINTER_NAME
     if not (pointer_path.exists() or is_link_or_reparse(pointer_path)):
@@ -345,8 +313,6 @@ def _select_previous(project: Path, active: dict[str, str]) -> dict[str, str] | 
     except (OSError, ValueError):
         return None
     return previous
-
-
 def _persist_pointer(
     project: Path, pointer: dict[str, object], transaction: str
 ) -> dict[str, object]:
@@ -388,8 +354,6 @@ def _persist_pointer(
     result = dict(pointer)
     result["publicationStatus"] = "durable"
     return result
-
-
 def publish_pointer(
     project: Path,
     active: dict[str, str],
@@ -425,8 +389,6 @@ def publish_pointer(
     }
     persisted_pointer["integritySha256"] = json_integrity(persisted_pointer)
     return _persist_pointer(project, persisted_pointer, transaction)
-
-
 def _relative_parts(relative: str, label: str) -> tuple[str, ...]:
     path = Path(relative)
     if (
@@ -439,8 +401,6 @@ def _relative_parts(relative: str, label: str) -> tuple[str, ...]:
     ):
         raise ValueError(f"dependency {label} path is unsafe")
     return path.parts
-
-
 def _trusted_root(root: Path, label: str) -> Path:
     lexical = _lexical_path(root)
     try:
@@ -452,8 +412,6 @@ def _trusted_root(root: Path, label: str) -> Path:
     ):
         raise ValueError(f"dependency {label} root has an unsafe ancestor or link")
     return lexical
-
-
 @contextmanager
 def _hold_directory(path: Path, label: str):
     """Hold directory identity; Windows handle denies rename/delete while in use."""
@@ -464,7 +422,6 @@ def _hold_directory(path: Path, label: str):
                 ("FileAttributes", ctypes.wintypes.DWORD),
                 ("ReparseTag", ctypes.wintypes.DWORD),
             ]
-
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         create_file = kernel32.CreateFileW
         create_file.argtypes = [
@@ -508,8 +465,6 @@ def _hold_directory(path: Path, label: str):
         yield (descriptor, (value.st_dev, value.st_ino))
     finally:
         os.close(descriptor)
-
-
 def _assert_held_directory(path: Path, held: tuple[object, tuple[int, int]], label: str) -> None:
     if is_link_or_reparse(path):
         raise ValueError(f"dependency {label} directory became unsafe")
@@ -519,8 +474,6 @@ def _assert_held_directory(path: Path, held: tuple[object, tuple[int, int]], lab
         raise ValueError(f"dependency {label} directory identity changed") from error
     if (value.st_dev, value.st_ino) != held[1]:
         raise ValueError(f"dependency {label} directory identity changed")
-
-
 def _delete_fd_contents(directory: int) -> None:
     for name in os.listdir(directory):
         value = os.stat(name, dir_fd=directory, follow_symlinks=False)
@@ -545,8 +498,6 @@ def _delete_fd_contents(directory: int) -> None:
             os.rmdir(name, dir_fd=directory)
         else:
             os.unlink(name, dir_fd=directory)
-
-
 def _delete_held_child(
     parent: tuple[object, tuple[int, int]],
     name: str,
@@ -568,8 +519,6 @@ def _delete_held_child(
         raise ValueError("dependency cleanup identity changed; quarantine retained")
     _delete_fd_contents(child_fd)
     os.rmdir(name, dir_fd=parent_fd)
-
-
 def _delete_windows_tree(
     path: Path, expected: tuple[int, int], runtime: Path | None = None
 ) -> None:
@@ -596,8 +545,6 @@ def _delete_windows_tree(
         else:
             child.unlink()
     path.rmdir()
-
-
 def _open_regular_relative(root: Path, relative: str, label: str) -> int:
     """Open a regular descendant without following POSIX links in any component."""
     root = _trusted_root(root, label)
@@ -645,18 +592,14 @@ def _open_regular_relative(root: Path, relative: str, label: str) -> int:
         os.close(descriptor)
         raise
     return descriptor
-
-
 def _open_windows_regular(root: Path, path: Path, label: str) -> int:
     """Open final Windows file without following it; validate kernel-resolved location."""
     import msvcrt
-
     class FILE_ATTRIBUTE_TAG_INFO(ctypes.Structure):
         _fields_ = [
             ("FileAttributes", ctypes.wintypes.DWORD),
             ("ReparseTag", ctypes.wintypes.DWORD),
         ]
-
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     create_file = kernel32.CreateFileW
     create_file.argtypes = [
@@ -721,8 +664,6 @@ def _open_windows_regular(root: Path, path: Path, label: str) -> int:
     finally:
         if handle is not None:
             kernel32.CloseHandle(handle)
-
-
 def _read_regular_relative(
     root: Path, relative: str, label: str, limit: int | None = None
 ) -> bytes:
@@ -746,8 +687,6 @@ def _read_regular_relative(
         return data
     finally:
         os.close(descriptor)
-
-
 def _capture_regular_relative(
     root: Path,
     relative: str,
@@ -789,14 +728,10 @@ def _capture_regular_relative(
     finally:
         os.close(descriptor)
     return digest.hexdigest(), _identity_from_stat(after)
-
-
 def _digest_regular_relative(
     root: Path, relative: str, label: str, expected_size: int
 ) -> str:
     return _capture_regular_relative(root, relative, label, expected_size)[0]
-
-
 def _bounded_json(
     root: Path,
     relative: str,
@@ -811,8 +746,6 @@ def _bounded_json(
     if not isinstance(value, dict):
         raise ValueError(f"dependency {label} is invalid")
     return value, data
-
-
 def _validate_generation_receipt(receipt: dict[str, object]) -> None:
     required = {
         "schemaVersion",
@@ -863,8 +796,6 @@ def _validate_generation_receipt(receipt: dict[str, object]) -> None:
     for name, record in tools.items():
         dispatch = record.get("dispatch") if isinstance(record, dict) else None
         _validate_dispatch_metadata(name, dispatch)
-
-
 def _validate_dispatch_metadata(name: str, value: object) -> dict[str, object]:
     if not isinstance(value, dict):
         raise ValueError(f"dependency generation tool metadata is invalid: {name}")
@@ -938,8 +869,6 @@ def _validate_dispatch_metadata(name: str, value: object) -> dict[str, object]:
     ):
         raise ValueError(f"dependency generation tool metadata is invalid: {name}")
     return value
-
-
 def _read_pointer_at(project: Path, relative: str) -> dict[str, object]:
     pointer, _ = _bounded_json(project, relative, "pointer")
     if (
@@ -959,12 +888,8 @@ def _read_pointer_at(project: Path, relative: str) -> dict[str, object]:
     if pointer.get("previous") is not None:
         _validate_generation_record(pointer["previous"])
     return pointer
-
-
 def _read_pointer(project: Path) -> dict[str, object]:
     return _read_pointer_at(project, POINTER_NAME)
-
-
 def _authenticate_selected_generation(
     project: Path,
     active: dict[str, str],
@@ -995,8 +920,6 @@ def _authenticate_selected_generation(
     if receipt.get("coreSha256") != expected_core_sha256:
         raise ValueError("dependency generation core digest drift detected")
     return generation, receipt
-
-
 def _validate_selected_generation(
     project: Path,
     active: dict[str, str],
@@ -1022,8 +945,6 @@ def _validate_selected_generation(
         if hashlib.sha256(core).hexdigest() != expected_core_sha256:
             raise ValueError("dependency installed core digest drift detected")
     return generation
-
-
 def active_generation(
     project: Path,
     *,
@@ -1041,13 +962,9 @@ def active_generation(
         verify_installed_core=True,
     )
     return generation, pointer
-
-
 def pointer_records(project: Path) -> dict[str, object]:
     """Return authenticated active/previous records without accepting paths."""
     return _read_pointer(project.absolute())
-
-
 def validated_previous(
     project: Path,
     expected_specification_sha256: str,
@@ -1086,8 +1003,6 @@ def validated_previous(
     for name, arguments in probes.items():
         execute(dispatch_command(generation, receipt, name, arguments), environment)
     return previous
-
-
 def probe_active(
     project: Path,
     expected_specification_sha256: str,
@@ -1121,8 +1036,6 @@ def probe_active(
         "memory-mcp": ["--help"],
     }.items():
         execute(dispatch_command(generation, receipt, name, arguments), environment)
-
-
 def dependency_heal_fix_next() -> str:
     """Actionable restore path when the dependency receipt/pointer is missing (#5586)."""
     cli = python_cli()
@@ -1131,8 +1044,6 @@ def dependency_heal_fix_next() -> str:
         f"(or `{cli} chaos-engine/bootstrap.py` / `{cli} .chaos-engine/install.py install` "
         f"from a source checkout), then `{cli} .chaos-engine/install.py doctor --project .`"
     )
-
-
 def _shared_account_receipt(project: Path) -> Path | None:
     """Receipt recorded for this origin by another checkout. Missing stores stay local."""
     finder = _stores_namespace().get("registered_account_receipt")
@@ -1140,8 +1051,6 @@ def _shared_account_receipt(project: Path) -> Path | None:
         return None
     found = finder(project)
     return found if isinstance(found, Path) else None
-
-
 def active_dispatch(project: Path, tool: str, arguments: list[str]) -> list[str]:
     """Resolve one account command, falling back to authenticated legacy generations."""
     project = project.absolute()
@@ -1182,8 +1091,6 @@ def active_dispatch(project: Path, tool: str, arguments: list[str]) -> list[str]
             f"{message}. fix-next: {dependency_heal_fix_next()}"
         ) from error
     return dispatch_command(generation, receipt, tool, arguments)
-
-
 def dispatch_command(
     generation: Path,
     receipt: dict[str, object],
@@ -1278,8 +1185,6 @@ def dispatch_command(
             raise ValueError(f"dependency npm script drift detected: {tool}")
         return [shutil.which("node") or "node", str(script), *arguments]
     raise ValueError(f"dependency tool dispatch kind is unsupported: {tool}")
-
-
 def generation_environment(generation: Path, transaction: Path) -> dict[str, str]:
     return {
         "UV_TOOL_DIR": str(generation / "uv-tools"),
@@ -1293,8 +1198,6 @@ def generation_environment(generation: Path, transaction: Path) -> dict[str, str
         "PIP_NO_CACHE_DIR": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
     }
-
-
 def graphify_with_flags(extras: object) -> list[str]:
     """One ``--with`` argument per Graphify extra. One extra stays one flag."""
     if not isinstance(extras, (list, tuple)) or not extras:
@@ -1305,8 +1208,6 @@ def graphify_with_flags(extras: object) -> list[str]:
             raise ValueError("tool dependency specification is invalid")
         flags.extend(("--with", dependency))
     return flags
-
-
 def generation_install_plan(
     generation: Path, specification: dict[str, object]
 ) -> dict[str, list[list[str]]]:
@@ -1373,18 +1274,14 @@ def generation_install_plan(
             str(tools["memory"]["package"]),  # type: ignore[index]
         ]],
     }
-
-
 def _generation_dispatches(generation: Path) -> dict[str, dict[str, object]]:
     scripts = "Scripts" if os.name == "nt" else "bin"
     python_name = "python.exe" if os.name == "nt" else "python"
     uv_name = "uv.exe" if os.name == "nt" else "uv"
-
     def file_record(path: Path) -> tuple[str, int]:
         if is_link_or_reparse(path) or not path.is_file():
             raise ValueError(f"dependency entrypoint is missing or unsafe: {path}")
         return sha256(path), path.stat().st_size
-
     uv = generation / f"bootstrap/{scripts}/{uv_name}"
     uv_digest, uv_size = file_record(uv)
     records: dict[str, dict[str, object]] = {
@@ -1434,8 +1331,6 @@ def _generation_dispatches(generation: Path) -> dict[str, dict[str, object]]:
             }
         )}
     return records
-
-
 def _verify_dispatch_set(
     generation: Path, records: dict[str, dict[str, object]]
 ) -> None:

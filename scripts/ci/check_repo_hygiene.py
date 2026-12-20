@@ -185,6 +185,7 @@ BUNDLE_CAP = 9500
 # 2026-12-20 (Wave 1 capacity + #1070 shrink): Measured census 20332268, 143636 slack after pruning verification (131 unused-private/import/whitespace cuts = -7694 B, 0 dead_modules, 0 consolidated_reintroduced; +256 KiB step approved for Waves 1-3 at +0 B L1, +0 listing).
 # 2026-12-20 (Wave 1B #1047-#1051/#1058-#1061/#1064/#1067-#1069/#1071/#1073/#1084-#1086/#1088/#1090/#1091): Measured census 20651423, 86625 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; 2nd +256 KiB step approved at +0 B L1, +0 listing).
 # 2026-12-20 (Wave 2 #1035/#1043-#1046/#1053-#1057/#1059/#1074/#1075/#1077-#1080/#1085/#1087/#1106): Measured census 20737166, 882 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +0 B L1, +0 listing).
+# 2026-12-20 (Wave 2 fence follow-up): Measured census 20724255, 13793 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; blank-line prune recovered the fence bytes).
 SIZE_CAP = 15 * 1024 * 1024 + 4892 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(

@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
 """OmniRoute proof-of-dispatch checks when the adopter required OmniRoute."""
-
 from __future__ import annotations
-
 from typing import Any
-
-
 _PROBE_CALL_LOG_MODELS = frozenset({
     "connection-test",
     "credentialhealth",
@@ -28,8 +24,6 @@ _BLOCKER = (
     "completion call_log was found. Catalog/candidates/health probes "
     "alone are not OmniRoute progress."
 )
-
-
 def call_log_is_probe(entry: object) -> bool:
     """True for CredentialHealth / connection-test / catalog-style probe rows."""
     if not isinstance(entry, dict):
@@ -47,8 +41,6 @@ def call_log_is_probe(entry: object) -> bool:
         if "credentialhealth" in value or value in {"health", "probe", "catalog"}:
             return True
     return False
-
-
 def call_log_is_coding_completion(entry: object) -> bool:
     """True for a non-probe completion row suitable as OmniRoute coding proof."""
     if not isinstance(entry, dict) or call_log_is_probe(entry):
@@ -71,8 +63,6 @@ def call_log_is_coding_completion(entry: object) -> bool:
         return True
     # After probe filtering, a successful POST to a real model id counts.
     return True
-
-
 def run_receipt_proves_dispatch(receipt: object) -> bool:
     """True when a ChaosEngine OmniRoute runner receipt proves omniroute run."""
     if not isinstance(receipt, dict):
@@ -87,8 +77,6 @@ def run_receipt_proves_dispatch(receipt: object) -> bool:
     if exit_code == 0 and status == "completed":
         return True
     return False
-
-
 def evaluate_required_dispatch_proof(
     *,
     omniroute_required: bool,

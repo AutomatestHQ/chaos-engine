@@ -3,15 +3,11 @@
 ``bootstrap.py`` and ``install.py install`` call :func:`add_install_flags`.
 ``--repository`` and ``--project`` stay on the entry point that owns them.
 """
-
 from __future__ import annotations
-
 import argparse
 import os
 from dataclasses import dataclass
 from pathlib import Path
-
-
 HOST_IDS = (
     "claude",
     "codex",
@@ -65,12 +61,9 @@ MERGE_LIST_KEYS = frozenset({
     "stores.graphify.extra_ignore",
 })
 SECRET_KEY = __import__("re").compile(r"token|secret|password|key", __import__("re").IGNORECASE)
-
-
 @dataclass(frozen=True)
 class InstallOption:
     """One catalog row. ``key`` is the TOML key; empty when the row is CLI-only."""
-
     key: str
     default: object
     kind: str
@@ -90,12 +83,8 @@ class InstallOption:
     metavar: str = ""
     optin: str = ""
     effect: str = ""
-
-
 def _opt(**kwargs: object) -> InstallOption:
     return InstallOption(**kwargs)  # type: ignore[arg-type]
-
-
 def _components() -> list[InstallOption]:
     rows: list[InstallOption] = []
     for name in COMPONENT_NAMES:
@@ -118,8 +107,6 @@ def _components() -> list[InstallOption]:
             )
         )
     return rows
-
-
 def build_catalog() -> tuple[InstallOption, ...]:
     """Every user-facing option. Defaults match the installer with no config file."""
     rows: list[InstallOption] = [
@@ -968,20 +955,13 @@ def build_catalog() -> tuple[InstallOption, ...]:
         _opt(key="git.promotion_branches", default=(), kind="list", levels="PL", help="Release/promotion branch names exempt from PR prefix & lighter body checks.", env=("CHAOS_ENGINE_PROMOTION_BRANCHES",), env_kind="csv", optin="value", effect="Release/promotion branches exempt from PR prefix & lighter body checks."),
     ]
     return tuple(rows)
-
-
 CATALOG: tuple[InstallOption, ...] = build_catalog()
 BY_KEY = {row.key: row for row in CATALOG}
-
-
 class _SecretGuardOff(argparse.Action):
     """``--no-secret-guard`` matches ``CHAOS_ENGINE_SECRET_GUARD=0``."""
-
     def __call__(self, parser, namespace, values, option_string=None):
         setattr(namespace, self.dest, True)
         os.environ["CHAOS_ENGINE_SECRET_GUARD"] = "0"
-
-
 def add_install_flags(parser: argparse.ArgumentParser, *, entry: str) -> None:
     """Add the shared install flags. ``entry`` is ``bootstrap`` or ``install``."""
     del entry  # both entries receive the same shared set
@@ -1011,8 +991,6 @@ def add_install_flags(parser: argparse.ArgumentParser, *, entry: str) -> None:
     parser.add_argument("--allow-downgrade", action="store_true", help="Allow installing older version over newer.")
     parser.add_argument("--keep-backup", action="store_true", help="Keep backup directory after success.")
     parser.add_argument("--overwrite-edits", action="store_true", help="Overwrite user-edited ChaosEngine files.")
-
-
 def _add_row(parser: argparse.ArgumentParser, row: InstallOption) -> None:
     if row.flags:
         kwargs: dict[str, object] = {"dest": row.dest, "help": row.help}
@@ -1049,8 +1027,6 @@ def _add_row(parser: argparse.ArgumentParser, row: InstallOption) -> None:
             action="store_true",
             help="Withdraw a previous --with-mcp opt-in.",
         )
-
-
 def flag_strings(parser: argparse.ArgumentParser) -> set[str]:
     """Option strings registered on ``parser``, including compressed flags."""
     found: set[str] = set()

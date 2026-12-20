@@ -4,9 +4,7 @@ Stdlib only. Avoids raw ``os.kill(pid, 0)`` / ``SIGTERM`` pitfalls on Windows
 (where ``os.kill(pid, 0)`` terminates or raises and ``install_parts`` leaked
 snapshots by hardcoding ``True``) and handles POSIX zombie states cleanly.
 """
-
 from __future__ import annotations
-
 import contextlib
 import os
 import shutil
@@ -15,13 +13,10 @@ import subprocess  # nosec B404 - fixed argv taskkill/ps only.
 import sys
 import time
 from pathlib import Path
-
 _STILL_ACTIVE = 259
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _MAX_PID = 0x7FFFFFFF
 _HOOK_DAEMON_MARKERS = ("hook_daemon", "hook-daemon")
-
-
 def _coerce_pid(pid: object) -> int | None:
     if isinstance(pid, bool):
         return None
@@ -30,8 +25,6 @@ def _coerce_pid(pid: object) -> int | None:
     except (TypeError, ValueError, OverflowError):
         return None
     return number if 0 < number <= _MAX_PID else None
-
-
 def _read_proc_stat(pid: int, *, proc_root: Path | None = None) -> list[str]:
     if proc_root is None and os.name == "nt":
         return []
@@ -44,8 +37,6 @@ def _read_proc_stat(pid: int, *, proc_root: Path | None = None) -> list[str]:
     if rparen < 0:
         return []
     return stat[rparen + 2 :].split()
-
-
 def _win_process_creation_token(pid: int) -> str:
     """Return Windows process creation FILETIME token via kernel32, or ''."""
     if os.name != "nt":
@@ -53,7 +44,6 @@ def _win_process_creation_token(pid: int) -> str:
     try:
         import ctypes
         from ctypes import wintypes
-
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
         kernel32.OpenProcess.restype = wintypes.HANDLE
@@ -89,8 +79,6 @@ def _win_process_creation_token(pid: int) -> str:
     except Exception:
         return ""
     return ""
-
-
 def _win_process_image(pid: int) -> str:
     """Return lowercase executable path for Windows *pid*, or ''."""
     if os.name != "nt":
@@ -98,7 +86,6 @@ def _win_process_image(pid: int) -> str:
     try:
         import ctypes
         from ctypes import wintypes
-
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
         kernel32.OpenProcess.restype = wintypes.HANDLE
@@ -124,8 +111,6 @@ def _win_process_image(pid: int) -> str:
     except Exception:
         return ""
     return ""
-
-
 def pid_start_token(pid: object, *, proc_root: Path | None = None) -> str:
     """Return kernel process start-time fingerprint when available (guards against PID recycling)."""
     number = _coerce_pid(pid)
@@ -137,8 +122,6 @@ def pid_start_token(pid: object, *, proc_root: Path | None = None) -> str:
     if len(fields) >= 20 and fields[19].isdigit():
         return f"proc:{fields[19]}"
     return ""
-
-
 def _parent_pid(pid: int, *, proc_root: Path | None = None) -> int | None:
     fields = _read_proc_stat(pid, proc_root=proc_root)
     if len(fields) >= 2:
@@ -157,8 +140,6 @@ def _parent_pid(pid: int, *, proc_root: Path | None = None) -> int | None:
                 if res.returncode == 0:
                     return _coerce_pid((res.stdout or "").strip())
     return None
-
-
 def _ancestor_pids(*, proc_root: Path | None = None) -> set[int]:
     """Return self, parent, and reachable ancestor PIDs so cleanup never signals the caller tree."""
     ancestors: set[int] = set()
@@ -178,8 +159,6 @@ def _ancestor_pids(*, proc_root: Path | None = None) -> set[int]:
         ancestors.add(parent)
         cur = parent
     return ancestors
-
-
 def process_cmdline(pid: object, *, proc_root: Path | None = None) -> str:
     """Return space-joined command line for *pid*, or empty string when unavailable."""
     number = _coerce_pid(pid)
@@ -209,8 +188,6 @@ def process_cmdline(pid: object, *, proc_root: Path | None = None) -> str:
                 if res.returncode == 0:
                     return (res.stdout or "").strip()
     return ""
-
-
 def is_protected_pid(
     pid: object,
     *,
@@ -231,8 +208,6 @@ def is_protected_pid(
             if number == caller_pgrp:
                 return True
     return False
-
-
 def process_matches_daemon(
     pid: object,
     *,
@@ -265,16 +240,12 @@ def process_matches_daemon(
     if not cmdline or not any(marker in cmdline for marker in markers):
         return False
     return True
-
-
 def _posix_zombie(pid: int) -> bool:
     try:
         stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
     return stat.rsplit(")", 1)[-1].split()[:1] == ["Z"]
-
-
 def _windows_pid_alive(pid: int) -> bool:  # pragma: no cover - Windows only
     if sys.platform != "win32" or not (0 < pid <= _MAX_PID):
         return False
@@ -283,7 +254,6 @@ def _windows_pid_alive(pid: int) -> bool:  # pragma: no cover - Windows only
         import ctypes.wintypes
     except ImportError:
         return False
-
     dll_factory = getattr(ctypes, "WinDLL", None)
     if dll_factory is None:
         return True
@@ -313,8 +283,6 @@ def _windows_pid_alive(pid: int) -> bool:  # pragma: no cover - Windows only
     finally:
         kernel32.CloseHandle(handle)
     return bool(ok) and code.value == _STILL_ACTIVE
-
-
 def pid_alive(pid: object) -> bool:
     """Return True while *pid* is an active non-zombie process."""
     number = _coerce_pid(pid)
@@ -331,8 +299,6 @@ def pid_alive(pid: object) -> bool:
     except OSError:
         return False
     return not _posix_zombie(number)
-
-
 def _signal_posix(
     pid: int,
     sig: int,
@@ -356,8 +322,6 @@ def _signal_posix(
     if pid != caller_pgrp:
         with contextlib.suppress(ProcessLookupError, PermissionError, OSError, OverflowError):
             os.kill(pid, sig)
-
-
 def terminate_process(
     pid: object,
     *,
@@ -391,7 +355,6 @@ def terminate_process(
                 with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                     subprocess.run(force_argv, capture_output=True, check=False, timeout=5.0)  # nosec B603
         return not pid_alive(number)
-
     if is_protected_pid(number, pgid=pgid, proc_root=proc_root):
         return False
     sig = signal.SIGKILL if force else signal.SIGTERM

@@ -4,9 +4,7 @@ Java pack: managed Temurin JDK, managed Maven, and the Maven Tools MCP runtime.
 Bound into ``hosts.py`` by ``pack_binding.bind_pack``; functions resolve core
 helpers through the host controller namespace.
 """
-
 from __future__ import annotations
-
 from contextlib import contextmanager
 import errno
 import hashlib
@@ -23,20 +21,13 @@ import sys
 import threading
 import time
 from pathlib import Path
-
 # Core helpers resolved through the hosts controller namespace after binding.
-
-
 def _core_helper(name: str):
     """Stand-in for a core helper; binding replaces it with the controller's own."""
-
     def unbound(*_args, **_kwargs):
         raise RuntimeError(f"java pack helper {name} is resolved by the controller binding")
-
     unbound.__name__ = name
     return unbound
-
-
 _cache_anchor = _core_helper("_cache_anchor")
 _discard_tree_nofollow = _core_helper("_discard_tree_nofollow")
 _load_dependencies_controller = _core_helper("_load_dependencies_controller")
@@ -49,7 +40,6 @@ _unlink_stable_cache_file = _core_helper("_unlink_stable_cache_file")
 _validate_cache_path = _core_helper("_validate_cache_path")
 is_link_or_reparse = _core_helper("is_link_or_reparse")
 portable_python_server = _core_helper("portable_python_server")
-
 __all__ = (
     "MAVEN_TOOLS_JAR_SUFFIX",
     "MAVEN_TOOLS_MCP_VERSION",
@@ -119,48 +109,25 @@ __all__ = (
     "surefire_watch_main",
     "main",
 )
-
-
 # #6216: branch-agnostic fallback; the tool's own fix-next names the resolved branch.
 # Account-relative jar location (the account root varies per machine).
 MAVEN_TOOLS_JAR_SUFFIX = "ChaosEngine/tools/maven-tools-mcp/3.4.1/maven-tools-mcp-3.4.1.jar"
-
-
 MAVEN_TOOLS_MCP_VERSION = "3.4.1"
-
-
 MAVEN_TOOLS_MCP_COMMIT = "33878374f4ba24256d47c6e802f83ffaf17a7eea"
-
-
 MAVEN_TOOLS_MCP_RECEIPT = "install-receipt.json"
-
-
 MAVEN_TOOLS_CACHE_LOCK = ".cache.lock"
-
-
 MAVEN_TOOLS_CACHE_LOCK_MAGIC = b"chaos-engine-maven-tools-cache-lock-v1\n"
-
-
 # The creator writes the magic right after O_EXCL; an opener in that window sees
 # empty or partial magic and waits this long before calling it a collision (#6333).
 MAVEN_TOOLS_CACHE_LOCK_INIT_GRACE_SECONDS = 1.0
-
-
 MAVEN_TOOLS_CACHE_LOCK_INIT_POLL_SECONDS = 0.02
-
-
 TEMURIN_RECEIPT = "runtime-receipt.json"
-
 # #7115: an invalid managed tree is not a permanent failure. This is the command that heals it.
 TEMURIN_REPAIR_HINT = "repair --component tools"
-
-
 LEGACY_MAVEN_TOOLS_SERVER = {
     "command": "docker",
     "args": ["run", "-i", "--rm", "arvindand/maven-tools-mcp:3.2.4"],
 }
-
-
 def java_major(java: Path) -> int | None:
     try:
         result = subprocess.run(  # nosec B603 - executable is resolved before use.
@@ -174,8 +141,6 @@ def java_major(java: Path) -> int | None:
         return None
     match = re.search(r'version "(?P<major>\d+)', result.stderr + result.stdout)
     return int(match.group("major")) if match else None
-
-
 def java_compiler_present(java: Path) -> bool:
     """True when the Java home that owns `java` also ships `javac` (JDK, not JRE)."""
     try:
@@ -184,8 +149,6 @@ def java_compiler_present(java: Path) -> bool:
         return False
     javac = resolved.with_name("javac.exe" if os.name == "nt" else "javac")
     return javac.is_file() and not is_link_or_reparse(javac)
-
-
 def managed_temurin_root(version: str = "25.0.5.1+2") -> Path:
     system, architecture, _host = _tools_host_platform()
     return (
@@ -194,8 +157,6 @@ def managed_temurin_root(version: str = "25.0.5.1+2") -> Path:
         / version
         / f"{system}-{architecture}"
     )
-
-
 def managed_maven_root(version: str = "3.10.3") -> Path:
     system, architecture, _host = _tools_host_platform()
     return (
@@ -204,8 +165,6 @@ def managed_maven_root(version: str = "3.10.3") -> Path:
         / version
         / f"{system}-{architecture}"
     )
-
-
 def _jdk_home_if_usable(home: Path) -> str | None:
     """Return ``home`` when it contains a real executable ``java`` binary."""
     java_name = "java.exe" if os.name == "nt" else "java"
@@ -220,8 +179,6 @@ def _jdk_home_if_usable(home: Path) -> str | None:
         return str(home.resolve())
     except OSError:
         return None
-
-
 def _jdk_home_from_java_binary(java_bin: Path) -> str | None:
     """Map a java binary path to its JDK home (linux/windows or macOS Contents/Home)."""
     for home in (java_bin.parent.parent, java_bin.parent.parent.parent):
@@ -229,8 +186,6 @@ def _jdk_home_from_java_binary(java_bin: Path) -> str | None:
         if usable is not None:
             return usable
     return None
-
-
 def _managed_temurin_java_home() -> str | None:
     """Return the verified managed Temurin JDK home when provisioned."""
     try:
@@ -243,8 +198,6 @@ def _managed_temurin_java_home() -> str | None:
     if verified is None:
         return None
     return _jdk_home_if_usable(verified.parent.parent)
-
-
 def _account_java_roots() -> list[Path]:
     """User-data portable JDK, then the older Linux account tree."""
     roots: list[Path] = []
@@ -263,8 +216,6 @@ def _account_java_roots() -> list[Path]:
     if legacy not in roots:
         roots.append(legacy)
     return roots
-
-
 def _account_java_home() -> str | None:
     """Newest portable JDK this user can run without admin rights."""
     try:
@@ -284,8 +235,6 @@ def _account_java_home() -> str | None:
         # Directory vanished mid-scan; ambient/managed candidates still apply.
         return None
     return None
-
-
 def _java_home_for_maven_probe() -> str | None:
     """Return a JDK home for `mvn -v` when ambient JAVA_HOME is empty/unusable (#7558)."""
     ambient = str(os.environ.get("JAVA_HOME") or "").strip()
@@ -293,13 +242,11 @@ def _java_home_for_maven_probe() -> str | None:
         usable = _jdk_home_if_usable(Path(ambient).expanduser())
         if usable is not None:
             return usable
-
     configured = str(os.environ.get("CHAOSENGINE_JAVA") or "").strip()
     if configured:
         usable = _jdk_home_from_java_binary(Path(configured).expanduser())
         if usable is not None:
             return usable
-
     path_java = shutil.which("java")
     if path_java:
         try:
@@ -310,14 +257,11 @@ def _java_home_for_maven_probe() -> str | None:
             usable = _jdk_home_from_java_binary(resolved)
             if usable is not None:
                 return usable
-
     for candidate in (_managed_temurin_java_home, _account_java_home):
         usable = candidate()
         if usable is not None:
             return usable
     return None
-
-
 def maven_version(mvn: Path, *, env: dict[str, str] | None = None) -> str | None:
     """Parse a stable Apache Maven version from `mvn -v` output."""
     probe_env = dict(env) if env is not None else os.environ.copy()
@@ -343,8 +287,6 @@ def maven_version(mvn: Path, *, env: dict[str, str] | None = None) -> str | None
         result.stdout + result.stderr,
     )
     return match.group("version") if match else None
-
-
 def verified_managed_maven(candidate: Path, host_platform: str, *, version: str) -> Path | None:
     if not candidate.is_file() or is_link_or_reparse(candidate):
         return None
@@ -383,15 +325,11 @@ def verified_managed_maven(candidate: Path, host_platform: str, *, version: str)
     except ValueError:
         return None
     return candidate.resolve()
-
-
 def _temurin_java_relative() -> str:
     return (
         "bin/java.exe" if os.name == "nt" else
         "Contents/Home/bin/java" if sys.platform == "darwin" else "bin/java"
     )
-
-
 def _runtime_artifact(contract: dict[str, object], host_platform: str) -> tuple[str, str] | None:
     """The (url, sha256) pair a runtime contract pins for this host, if any."""
     artifacts = contract.get("artifacts")
@@ -402,8 +340,6 @@ def _runtime_artifact(contract: dict[str, object], host_platform: str) -> tuple[
     if not isinstance(url, str) or not isinstance(digest, str):
         return None
     return url, digest
-
-
 def _write_runtime_receipt(
     transaction: Path, runtime: str, version: str, host_platform: str, key: str, relative: str
 ) -> None:
@@ -423,8 +359,6 @@ def _write_runtime_receipt(
     (transaction / TEMURIN_RECEIPT).write_text(
         json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8"
     )
-
-
 def _materialize_runtime(module, artifact: tuple[str, str], open_url, transaction: Path, root: Path, *, reporter, prepare) -> None:
     """Download and extract into ``transaction``, validate with ``prepare``, publish to ``root``."""
     url, digest = artifact
@@ -441,8 +375,6 @@ def _materialize_runtime(module, artifact: tuple[str, str], open_url, transactio
         raise
     finally:
         archive.unlink(missing_ok=True)
-
-
 def _prepare_temurin(transaction: Path, version: str, host_platform: str) -> None:
     relative_java = _temurin_java_relative()
     installed_java = transaction / relative_java
@@ -455,8 +387,6 @@ def _prepare_temurin(transaction: Path, version: str, host_platform: str) -> Non
     if major is None or major < 25:
         raise ValueError("Temurin JDK archive failed java -version")
     _write_runtime_receipt(transaction, "temurin", version, host_platform, "java", relative_java)
-
-
 @contextmanager
 def temurin_provision_lock(root: Path, *, timeout: float = 120):
     """Hold the live provision lock. A second provision waits; it does not clobber (#7115)."""
@@ -473,11 +403,9 @@ def temurin_provision_lock(root: Path, *, timeout: float = 120):
             try:
                 if os.name == "nt":
                     import msvcrt  # pylint: disable=import-outside-toplevel
-
                     msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
                 else:
                     import fcntl  # pylint: disable=import-outside-toplevel
-
                     fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except OSError:
@@ -493,17 +421,13 @@ def temurin_provision_lock(root: Path, *, timeout: float = 120):
             handle.seek(0)
             if os.name == "nt":
                 import msvcrt  # pylint: disable=import-outside-toplevel
-
                 msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
             else:
                 import fcntl  # pylint: disable=import-outside-toplevel
-
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
         except OSError:
             pass  # the lock file may already be closed by the other process
         handle.close()
-
-
 def _quarantine_invalid_temurin(root: Path) -> Path:
     """Move an unverified tree aside so provisioning can publish a new one (#7115)."""
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
@@ -512,8 +436,6 @@ def _quarantine_invalid_temurin(root: Path) -> Path:
         destination = root.parent / f"{root.name}.invalid-{stamp}-{secrets.token_hex(2)}"
     root.rename(destination)
     return destination
-
-
 def _prepare_maven(transaction: Path, version: str, host_platform: str) -> None:
     relative_mvn = "bin/mvn.cmd" if os.name == "nt" else "bin/mvn"
     installed = transaction / relative_mvn
@@ -522,8 +444,6 @@ def _prepare_maven(transaction: Path, version: str, host_platform: str) -> None:
     if os.name != "nt":
         installed.chmod(installed.stat().st_mode | stat.S_IXUSR)
     _write_runtime_receipt(transaction, "maven", version, host_platform, "mvn", relative_mvn)
-
-
 def ensure_managed_temurin_jdk(
     specification: dict[str, object] | None = None,
     *,
@@ -598,8 +518,6 @@ def ensure_managed_temurin_jdk(
             f"heal it with {TEMURIN_REPAIR_HINT}"
         )
     return verified
-
-
 def _ambient_maven(module, minimum: str, which) -> Path | None:
     ambient = which("mvn")
     if not ambient or module is None:
@@ -608,8 +526,6 @@ def _ambient_maven(module, minimum: str, which) -> Path | None:
     if observed is not None and module.version_at_least(observed, minimum):
         return Path(ambient).resolve()
     return None
-
-
 def ensure_managed_maven(
     specification: dict[str, object] | None = None,
     *,
@@ -676,8 +592,6 @@ def ensure_managed_maven(
     if verified is None:
         raise ValueError("managed Maven provision did not produce a usable mvn")
     return verified
-
-
 def verified_maven_tools_jar(candidate: Path) -> Path | None:
     if not candidate.is_file() or is_link_or_reparse(candidate):
         return None
@@ -714,23 +628,15 @@ def verified_maven_tools_jar(candidate: Path) -> Path | None:
         and receipt == expected
         and jar.name == expected["jar"]
     ) else None
-
-
 def maven_tools_data_root() -> Path:
     configured = os.environ.get("LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME", "")
     return Path(configured or Path.home() / ".local/share").absolute()
-
-
 def maven_tools_cache_root() -> Path:
     return maven_tools_data_root() / "ChaosEngine/tools/maven-tools-mcp"
-
-
 def _maven_tools_version_directory(root: Path, version: str) -> Path:
     if re.fullmatch(r"\d+(?:\.\d+){1,3}", version) is None:
         raise ValueError(f"unsupported Maven Tools MCP cache version: {version}")
     return root.absolute() / version
-
-
 def _read_maven_tools_cache_lock(stream) -> bytes:
     """
     Read the cache lock, waiting out a creator that has not finished writing the magic.
@@ -750,8 +656,6 @@ def _read_maven_tools_cache_lock(stream) -> bytes:
         if not initializing or time.monotonic() - started >= MAVEN_TOOLS_CACHE_LOCK_INIT_GRACE_SECONDS:
             return contents
         time.sleep(MAVEN_TOOLS_CACHE_LOCK_INIT_POLL_SECONDS)
-
-
 @contextmanager
 def maven_tools_cache_lock(root: Path | None = None, *, anchor: Path | None = None):
     root = (root or maven_tools_cache_root()).absolute()
@@ -788,11 +692,9 @@ def maven_tools_cache_lock(root: Path | None = None, *, anchor: Path | None = No
         stream.seek(0)
         if os.name == "nt":
             import msvcrt  # pylint: disable=import-outside-toplevel
-
             msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl  # pylint: disable=import-outside-toplevel,import-error
-
             fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError as error:
         stream.close()
@@ -811,8 +713,6 @@ def maven_tools_cache_lock(root: Path | None = None, *, anchor: Path | None = No
                 fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
         finally:
             stream.close()
-
-
 def _maven_tools_cache_status_unlocked(
     root: Path, version: str, *, anchor: Path
 ) -> dict[str, str]:
@@ -842,8 +742,6 @@ def _maven_tools_cache_status_unlocked(
         return {**result, "status": "invalid", "reason": "JAR receipt validation failed"}
     receipt = json.loads((version_root / MAVEN_TOOLS_MCP_RECEIPT).read_text(encoding="utf-8"))
     return {**result, "status": "healthy", "commit": str(receipt["commit"])}
-
-
 def maven_tools_cache_status(
     version: str = MAVEN_TOOLS_MCP_VERSION, *, root: Path | None = None
 ) -> dict[str, str]:
@@ -860,8 +758,6 @@ def maven_tools_cache_status(
         return {"component": "maven-tools-mcp", "version": version, "path": str(version_root), "status": "busy"}
     except (OSError, ValueError):
         return {"component": "maven-tools-mcp", "version": version, "path": str(version_root), "status": "invalid", "reason": "cache lock is linked or invalid"}
-
-
 def purge_maven_tools_cache(
     version: str, *, root: Path | None = None
 ) -> dict[str, str]:
@@ -910,8 +806,6 @@ def purge_maven_tools_cache(
                 _rename_no_replace(tombstone, version_root)
             raise
         return {**observed, "status": "purged"}
-
-
 def discard_invalid_maven_tools_cache(
     version: str, *, root: Path | None = None
 ) -> dict[str, str]:
@@ -976,8 +870,6 @@ def discard_invalid_maven_tools_cache(
             _rename_no_replace(version_root, claim)
             _discard_tree_nofollow(claim, cache_root)
         return {**observed, "status": "discarded"}
-
-
 def _reuse_healthy_maven_tools_cache(
     cache_root: Path, version: str, *, anchor: Path, target: Path
 ) -> Path | None:
@@ -991,8 +883,6 @@ def _reuse_healthy_maven_tools_cache(
     if observed.get("status") == "healthy":
         return target
     return None
-
-
 def _staged_maven_tools_version(staging: Path, cache_root: Path) -> str:
     """Validate a staged Maven Tools MCP pair and return its version."""
     try:
@@ -1015,8 +905,6 @@ def _staged_maven_tools_version(staging: Path, cache_root: Path) -> str:
     if names != {jar.name, MAVEN_TOOLS_MCP_RECEIPT} or verified_maven_tools_jar(jar) is None:
         raise ValueError("Maven Tools MCP staging pair is invalid")
     return version
-
-
 def _reuse_or_collide(
     cache_root: Path, version: str, *, anchor, target: Path, error: OSError | None = None
 ) -> Path:
@@ -1025,8 +913,6 @@ def _reuse_or_collide(
     if reused is not None:
         return reused
     raise ValueError(f"Maven Tools MCP cache version already exists: {target}") from error
-
-
 def publish_maven_tools_cache(staging: Path, *, root: Path | None = None) -> Path:
     """
     Publish a staged Maven Tools MCP version into the shared user cache.
@@ -1053,8 +939,6 @@ def publish_maven_tools_cache(staging: Path, *, root: Path | None = None) -> Pat
                 raise
             return _reuse_or_collide(cache_root, version, anchor=anchor, target=target, error=error)
         return target
-
-
 def maven_tools_cached_versions(*, root: Path | None = None) -> list[str]:
     """
     Return numeric cached Maven Tools versions, newest first.
@@ -1071,13 +955,9 @@ def maven_tools_cached_versions(*, root: Path | None = None) -> list[str]:
         key=lambda value: tuple(int(part) for part in value.split(".")),
         reverse=True,
     ) if cache.is_dir() else []
-
-
 def _configured_maven_tools_jar() -> Path | None:
     configured_jar = os.environ.get("CHAOSENGINE_MAVEN_TOOLS_MCP_JAR")
     return Path(configured_jar).expanduser() if configured_jar else None
-
-
 def selected_maven_tools_cache_status(*, root: Path | None = None) -> dict[str, str]:
     """
     Report the Maven Tools JAR that runtime discovery would select (#6336).
@@ -1109,8 +989,6 @@ def selected_maven_tools_cache_status(*, root: Path | None = None) -> dict[str, 
         if match is not None:
             return match
     return {"component": "maven-tools-mcp", "path": str(cache_root), "status": "absent"}
-
-
 def discover_maven_tools_runtime() -> tuple[Path, Path] | None:
     cache = maven_tools_cache_root()
     versions = maven_tools_cached_versions(root=cache)
@@ -1129,7 +1007,6 @@ def discover_maven_tools_runtime() -> tuple[Path, Path] | None:
     )
     if jar is None:
         return None
-
     configured_java = os.environ.get("CHAOSENGINE_JAVA")
     java_home = os.environ.get("JAVA_HOME")
     path_java = shutil.which("java")
@@ -1164,8 +1041,6 @@ def discover_maven_tools_runtime() -> tuple[Path, Path] | None:
         if (java_major(resolved) or 0) >= 25:
             return resolved, jar
     return None
-
-
 def verified_managed_temurin(
     candidate: Path, host_platform: str, *, version: str = "25.0.5.1+2"
 ) -> Path | None:
@@ -1201,8 +1076,6 @@ def verified_managed_temurin(
         return None
     # Floor only: installed major must meet the Java 25+ contract, not an exact build pin.
     return candidate.resolve() if major >= 25 else None
-
-
 def probe_maven_tools_runtime(
     java: Path,
     jar: Path,
@@ -1217,11 +1090,9 @@ def probe_maven_tools_runtime(
     fails closed. The JVM uses the no-context7 profile so the default profile
     cannot attach Context7 tools. Legacy detection still matches docker,no-context7.
     """
-
     def policy_module():
         import importlib.util
         import sys
-
         name = "ce_mcp_policy_for_probe"
         cached = sys.modules.get(name)
         if cached is not None and hasattr(cached, "tool_catalog_mismatch"):
@@ -1251,7 +1122,6 @@ def probe_maven_tools_runtime(
                 sys.modules.pop(name, None)
             raise
         return module
-
     def argv_path(path: Path) -> str:
         # A Windows extended-length prefix is not a jar path the JVM accepts.
         text = str(path)
@@ -1259,10 +1129,8 @@ def probe_maven_tools_runtime(
             return "\\\\" + text[8:]
         prefix = "\\\\?\\"
         return text[len(prefix):] if text.startswith(prefix) else text
-
     def failure_text(captured: list[str]) -> str:
         return " ".join(line.strip() for line in captured if line.strip())[:180]
-
     process = None
     stderr_lines: list[str] = []
     stderr_thread = None
@@ -1281,7 +1149,6 @@ def probe_maven_tools_runtime(
         )
         if process.stdin is None or process.stdout is None:
             return False
-
         def pump_stderr() -> None:
             if process.stderr is None:
                 return
@@ -1289,19 +1156,14 @@ def probe_maven_tools_runtime(
                 stderr_lines.append(line)
                 if sum(len(item) for item in stderr_lines) > 4000:
                     break
-
         stderr_thread = threading.Thread(target=pump_stderr, daemon=True)
         stderr_thread.start()
-
         lines: queue.Queue[str] = queue.Queue()
-
         def pump() -> None:
             for line in process.stdout:
                 lines.put(line)
             lines.put("")
-
         threading.Thread(target=pump, daemon=True).start()
-
         def exchange(requests: list[dict[str, object]]) -> dict[str, object]:
             # Skip log lines and notifications on stdout until the reply with the
             # expected id arrives (#7300: a startup log line read as the reply).
@@ -1320,7 +1182,6 @@ def probe_maven_tools_runtime(
                     continue
                 if isinstance(response, dict) and response.get("id") == expected:
                     return response
-
         initialized = exchange([{
             "jsonrpc": "2.0", "id": 1, "method": "initialize",
             "params": {"protocolVersion": "2025-11-25", "capabilities": {},
@@ -1398,8 +1259,6 @@ def probe_maven_tools_runtime(
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=5)
-
-
 def _add_maven_server(
     servers: dict[str, dict[str, object]],
     maven_runtime: tuple[Path, Path] | None,
@@ -1423,8 +1282,6 @@ def _add_maven_server(
             "command": "docker",
             "args": ["run", "-i", "--rm", image],
         }
-
-
 def exact_legacy_native_maven_server(server: object) -> bool:
     if not isinstance(server, dict) or set(server) != {"command", "args"}:
         return False
@@ -1451,16 +1308,12 @@ def exact_legacy_native_maven_server(server: object) -> bool:
     return (
         normalized_jar.startswith("/") or re.match(r"^[A-Za-z]:/", normalized_jar)
     ) and normalized_jar.endswith("/" + MAVEN_TOOLS_JAR_SUFFIX)
-
-
 _LEGACY_NATIVE_MAVEN_CODEX_BLOCK = re.compile(
     r'\r?\n\[mcp_servers\."maven-tools-mcp"\]\r?\n'
     r'command = (?P<command>"(?:[^"\\]|\\.)*")\r?\n'
     r'args = \["-jar", (?P<jar>"(?:[^"\\]|\\.)*"), '
     r'"--spring\.profiles\.active=docker,no-context7"\]\r?\n'
 )
-
-
 def remove_exact_legacy_native_maven_codex_block(existing: str) -> str:
     match = _LEGACY_NATIVE_MAVEN_CODEX_BLOCK.search(existing)
     if match is None:
@@ -1479,14 +1332,10 @@ def remove_exact_legacy_native_maven_codex_block(existing: str) -> str:
     if not exact_legacy_native_maven_server(server):
         return existing
     return existing[:match.start()] + existing[match.end():]
-
-
 SUREFIRE_ROOT_CAUSE_EXIT = 5
 DEFAULT_ROOT_CAUSE_PATTERN = re.compile(
     r"(?<![A-Za-z0-9_])(?:DEF-\d+|G\d+|SHAFT#\d+|FUNC-\d+|J\d+-BUG-\d+)(?![A-Za-z0-9_])"
 )
-
-
 def same_root_cause_limit(explicit: int | None = None) -> int:
     """Resolve Surefire same-root-cause stop threshold (default 2, env CE_SAME_ROOT_LIMIT)."""
     if explicit is not None:
@@ -1500,8 +1349,6 @@ def same_root_cause_limit(explicit: int | None = None) -> int:
         except ValueError:
             pass
     return 2
-
-
 def extract_root_cause_token(
     line: str, pattern: str | re.Pattern[str] = DEFAULT_ROOT_CAUSE_PATTERN
 ) -> str | None:
@@ -1511,8 +1358,6 @@ def extract_root_cause_token(
     compiled = re.compile(pattern) if isinstance(pattern, str) else pattern
     match = compiled.search(line)
     return match.group(0) if match is not None else None
-
-
 def terminate_process_tree(target: int | subprocess.Popen[object]) -> None:
     """Cross-OS termination for Maven/Surefire JVM trees via ``proc_utils.terminate_process``."""
     pid = target.pid if isinstance(target, subprocess.Popen) else int(target)
@@ -1526,15 +1371,11 @@ def terminate_process_tree(target: int | subprocess.Popen[object]) -> None:
             sys.path.insert(0, str(runtime_dir.parent))
         from runtime import proc_utils
     proc_utils.terminate_process(pid, tree=True, pgid=pid, timeout=0.0, force=True)
-
-
 def _format_stop_message(token: str, limit: int) -> str:
     return (
         f"STOP (exit {SUREFIRE_ROOT_CAUSE_EXIT}): Surefire root cause {token} repeated {limit} "
         "time(s). Rewrite Resume at: and restart with --keep-results."
     )
-
-
 def watch_surefire_log(
     log_path: Path,
     *,
@@ -1590,8 +1431,6 @@ def watch_surefire_log(
         if follow and callable(process_done) and process_done():
             return 0, None
         time.sleep(poll_interval)
-
-
 def run_maven_with_root_cause_stop(
     cmd: list[str],
     log_path: Path,
@@ -1623,12 +1462,9 @@ def run_maven_with_root_cause_stop(
             print(_format_stop_message(token, same_root_cause_limit(limit)), file=sys.stderr)
             return SUREFIRE_ROOT_CAUSE_EXIT
         return int(proc.wait())
-
-
 def surefire_watch_main(argv: list[str] | None = None) -> int:
     """CLI entrypoint for Surefire same-root-cause stop gate (#664)."""
     import argparse
-
     parser = argparse.ArgumentParser(description="Stop Surefire after N identical Root cause classifier tokens.")
     parser.add_argument("--log", required=True, type=Path, help="Path to active Surefire/Maven log")
     parser.add_argument("--pid", type=int, default=None, help="Existing Maven/Surefire PID to terminate")
@@ -1657,11 +1493,7 @@ def surefire_watch_main(argv: list[str] | None = None) -> int:
     if code == SUREFIRE_ROOT_CAUSE_EXIT and token is not None:
         print(_format_stop_message(token, same_root_cause_limit(args.same_root_limit)), file=sys.stderr)
     return code
-
-
 def main(argv: list[str] | None = None) -> int:
     return surefire_watch_main(argv)
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

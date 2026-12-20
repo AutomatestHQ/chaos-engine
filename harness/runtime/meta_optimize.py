@@ -8,9 +8,7 @@ NOT continuous Task Observer. NOT always-on SessionStart scan.
 Operator cadence: run periodically (e.g. weekly) or after a Learning Session
 burst — never from SessionStart / every-turn hooks.
 """
-
 from __future__ import annotations
-
 import argparse
 import importlib.util
 import json
@@ -18,7 +16,6 @@ import time
 from pathlib import Path
 from typing import Any
 import sys
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -28,8 +25,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 SCHEMA_VERSION = 1
 MAX_ISSUE_CANDIDATES = 8
 MAX_NOTE_CHARS = 160
@@ -40,8 +35,6 @@ CADENCE = (
     "never SessionStart",
     "never Task Observer / always-on",
 )
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -52,23 +45,17 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def _load_sibling(name: str, attribute: str | None = None):
     path = Path(__file__).resolve().parent / name
     module = _ce_load_module(f"ce_meta_{name}", path)
     if attribute is None:
         return module
     return getattr(module, attribute)
-
-
 def _clip(text: str, limit: int = MAX_NOTE_CHARS) -> str:
     cleaned = " ".join(str(text).split())
     if len(cleaned) <= limit:
         return cleaned
     return cleaned[: max(0, limit - 1)] + "…"
-
-
 def _significance_slice(project: Path) -> dict[str, Any]:
     significance = _load_sibling("significance.py")
     marks = significance.list_marks(project)
@@ -94,8 +81,6 @@ def _significance_slice(project: Path) -> dict[str, Any]:
         "drained": False,
         "policy": "list-only; Learning Session owns drain",
     }
-
-
 def _learning_slice(project: Path) -> dict[str, Any]:
     learning = _load_sibling("learning.py")
     metrics = learning.learning_metrics(project=project)
@@ -109,8 +94,6 @@ def _learning_slice(project: Path) -> dict[str, Any]:
         "denials": metrics.get("denials"),
         "status": metrics.get("status"),
     }
-
-
 def _compress_slice(project: Path) -> dict[str, Any]:
     compress = _load_sibling("skill_compress_audit.py")
     report = compress.audit_tree(project, include_diff=False)
@@ -136,8 +119,6 @@ def _compress_slice(project: Path) -> dict[str, Any]:
         "mutate": False,
         "applyGate": report.get("applyGate"),
     }
-
-
 def _env_blockers_slice(project: Path) -> dict[str, Any]:
     path = project / ".chaos-engine-state" / "env-blockers.jsonl"
     if not path.is_file():
@@ -156,8 +137,6 @@ def _env_blockers_slice(project: Path) -> dict[str, Any]:
             by_key[key] = by_key.get(key, 0) + 1
             total += 1
     return {"count": total, "byKey": dict(sorted(by_key.items(), key=lambda kv: (-kv[1], kv[0])))}
-
-
 def _issue_candidates(
     significance: dict[str, Any],
     learning: dict[str, Any],
@@ -227,8 +206,6 @@ def _issue_candidates(
             }
         )
     return candidates[:MAX_ISSUE_CANDIDATES]
-
-
 def review(project: Path | None = None) -> dict[str, Any]:
     """Aggregate shared logs into a bounded offline review summary."""
     root = project_root(project)
@@ -291,16 +268,12 @@ def review(project: Path | None = None) -> dict[str, Any]:
         "mutate": False,
         "autoMerge": False,
     }
-
-
 def write_review(document: dict[str, Any], project: Path | None = None) -> Path:
     root = project_root(project)
     path = root / SUMMARY_RELATIVE
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
-
-
 def cadence_text() -> str:
     return (
         "Operator cadence (periodic, not continuous):\n"
@@ -310,8 +283,6 @@ def cadence_text() -> str:
         "  4. Skill compress proposals → draft-skill-pr ONLY with opt-in gate.\n"
         "Never wire this into SessionStart or always-on Task Observer.\n"
     )
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -338,7 +309,5 @@ def main(argv: list[str] | None = None) -> int:
         document["writtenTo"] = str(path)
     print(json.dumps(document, indent=2, sort_keys=True))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

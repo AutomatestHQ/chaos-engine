@@ -1,14 +1,9 @@
 """Core-gate-disabling check (REQ-8/15/21) + contradiction detection."""
-
 from __future__ import annotations
-
 import re
 from typing import Any
-
 from runtime.org_lessons_parts.constants import CORE_GATE_DISABLE_WORDS, CORE_GATES
 from runtime.org_lessons_parts.schema import normalize_trigger, normalize_text
-
-
 def _contains_gate(text: str) -> list[str]:
     folded = normalize_text(text)
     folded = folded.replace("_", "-")
@@ -22,8 +17,6 @@ def _contains_gate(text: str) -> list[str]:
                 seen.add(canonical)
                 found.append(gate.lower().replace("_", "-"))
     return found
-
-
 def _contains_disable(text: str) -> bool:
     folded = normalize_text(text)
     for word in CORE_GATE_DISABLE_WORDS:
@@ -33,8 +26,6 @@ def _contains_disable(text: str) -> bool:
     if re.search(r"\boff\b", folded):
         return True
     return False
-
-
 def core_gate_violations(lesson: dict[str, Any], body: str = "") -> list[str]:
     """Heuristic: refuse rules or body text telling the agent to skip/disable a core gate."""
     fields = [
@@ -76,8 +67,6 @@ def core_gate_violations(lesson: dict[str, Any], body: str = "") -> list[str]:
         seen.add(key)
         unique.append(v.replace("_", "-"))
     return unique
-
-
 def find_contradictions(lessons: list[tuple[str, dict[str, Any]]]) -> list[dict[str, Any]]:
     """Same normalized trigger, different normalized rule -> conflict pair."""
     conflicts: list[dict[str, Any]] = []

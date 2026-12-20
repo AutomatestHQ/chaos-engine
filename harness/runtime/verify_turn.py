@@ -1,15 +1,10 @@
 #!/usr/bin/env python3
 """One deterministic pass/fail body for a completed turn fixture."""
-
 from __future__ import annotations
-
 import json
 import sys
 from pathlib import Path
-
 REQUIRED_GATES = ("pre-done", "ethics-check")
-
-
 def evaluate(document: object) -> tuple[bool, list[str]]:
     if not isinstance(document, dict):
         return False, ["fixture must be one JSON object"]
@@ -26,8 +21,6 @@ def evaluate(document: object) -> tuple[bool, list[str]]:
             if gate not in gates:
                 reasons.append(f"gate {gate} missing")
     return not reasons, reasons
-
-
 def main(arguments: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if arguments is None else arguments)
     fixture: Path | None = None
@@ -56,7 +49,5 @@ def main(arguments: list[str] | None = None) -> int:
         return 0
     print("verify-turn: FAIL\nfixture: " + fixture.name + "\n" + "\n".join(reasons))
     return 1
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -1,7 +1,5 @@
 """Stdio and streamable-HTTP MCP client. Stdlib only. One call, then close."""
-
 from __future__ import annotations
-
 import base64
 import contextlib
 import hashlib
@@ -17,7 +15,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
-
 from runtime.mcp_cli_config import (
     SPKI_PIN_RE,
     WELL_KNOWN_PATHS,
@@ -26,37 +23,25 @@ from runtime.mcp_cli_config import (
     normalize_capabilities_doc,
     resolve_command,
 )
-
-
 class McpHttpAuthError(RuntimeError):
     """HTTP 401/403 from an MCP endpoint (never cached as an empty tool list)."""
-
     def __init__(self, status_code: int, url: str, detail: str = "") -> None:
         self.status_code = int(status_code)
         self.url = url
         super().__init__(detail or f"HTTP {self.status_code} auth failure for {url}")
-
-
 def check_request_host(host_header: str, entry: dict) -> None:
     if not host_allowed(host_header, entry):
         raise ValueError(f"disallowed Host header {host_header!r}")
-
 PROTOCOL = "2024-11-05"
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 MAX_HEADER_LINE_BYTES = 8192
 MAX_HEADER_BYTES = 64 * 1024
 MAX_ERROR_BYTES = 65536
 _ASCII_DIGITS_RE = re.compile(rb"^[0-9]+$")
-
-
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
-
-
 _NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirectHandler())
-
-
 def _read_bounded(stream: Any, limit: int = MAX_FRAME_BYTES) -> bytes:
     chunks: list[bytes] = []
     total = 0
@@ -70,8 +55,6 @@ def _read_bounded(stream: Any, limit: int = MAX_FRAME_BYTES) -> bytes:
     if total > limit:
         raise RuntimeError(f"HTTP response exceeds {limit} byte limit")
     return b"".join(chunks)
-
-
 def _pinned_http_request(method: str, url: str, headers: dict[str, str], body: bytes | None, timeout: float, pin: str) -> tuple[int, dict[str, str], bytes]:
     if not SPKI_PIN_RE.fullmatch(pin):
         raise RuntimeError("invalid spkiPin format (expected sha256/<44-char-base64>)")
@@ -97,27 +80,18 @@ def _pinned_http_request(method: str, url: str, headers: dict[str, str], body: b
         return response.status, resp_headers, data
     finally:
         conn.close()
-
-
 class _McpClientBase:
     entry: dict
-
     def request(self, method: str, params: dict | None, timeout: float) -> Any:
         raise NotImplementedError
-
     def list_tools(self) -> Any:
         return _apply_list_tools_policy(self.entry, self.request("tools/list", {}, self.entry.get("callTimeoutSec") or 30))
-
     def list_resources(self) -> Any:
         return self.request("resources/list", {}, self.entry.get("callTimeoutSec") or 30)
-
     def call_tool(self, name: str, arguments: dict, timeout_sec: float) -> Any:
         return _apply_entry_policy(self.entry, self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec))
-
     def read_resource(self, uri: str, timeout_sec: float) -> Any:
         return _apply_entry_policy(self.entry, self.request("resources/read", {"uri": uri}, timeout_sec))
-
-
 class StdioMcpClient(_McpClientBase):
     def __init__(self, entry: dict):
         self.entry = entry
@@ -144,7 +118,6 @@ class StdioMcpClient(_McpClientBase):
             timeout,
         )
         self.notify("notifications/initialized", {})
-
     def _read_exact(self, stdout, length: int) -> bytes | None:
         chunks: list[bytes] = []
         remaining = length
@@ -155,7 +128,6 @@ class StdioMcpClient(_McpClientBase):
             chunks.append(chunk)
             remaining -= len(chunk)
         return b"".join(chunks)
-
     def _read_loop(self) -> None:
         stdout = self.proc.stdout
         assert stdout is not None
@@ -223,20 +195,16 @@ class StdioMcpClient(_McpClientBase):
             self._reader_error = f"mcp reader failed: {exc}"
         finally:
             self._queue.put(b"")
-
     def _send(self, payload: dict) -> None:
         stdin = self.proc.stdin
         assert stdin is not None
         stdin.write(json.dumps(payload).encode("utf-8") + b"\n")
         stdin.flush()
-
     def notify(self, method: str, params: dict) -> None:
         with self._io_lock:
             self._send({"jsonrpc": "2.0", "method": method, "params": params})
-
     def request(self, method: str, params: dict | None, timeout: float) -> Any:
         import time
-
         with self._io_lock:
             if self._reader_error:
                 raise RuntimeError(self._reader_error)
@@ -263,7 +231,6 @@ class StdioMcpClient(_McpClientBase):
                     raise RuntimeError(json.dumps(message["error"]))
                 return message.get("result")
             raise TimeoutError(method)
-
     def close(self) -> None:
         if self.proc.poll() is None:
             self.proc.terminate()
@@ -272,8 +239,6 @@ class StdioMcpClient(_McpClientBase):
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.proc.wait(timeout=2)
-
-
 class HttpMcpClient(_McpClientBase):
     def __init__(self, entry: dict):
         self.entry = expand_env_vars(entry)
@@ -291,7 +256,6 @@ class HttpMcpClient(_McpClientBase):
             timeout,
         )
         self.notify("notifications/initialized", {})
-
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
         extra = self.entry.get("headers") or {}
@@ -305,11 +269,9 @@ class HttpMcpClient(_McpClientBase):
         if self.session_id:
             headers["Mcp-Session-Id"] = self.session_id
         return headers
-
     @staticmethod
     def _cert_spki_pin(der_cert: bytes) -> str:
         """Compute RFC 7469 SHA-256 SPKI pin from DER X.509 certificate (stdlib ASN.1 walk)."""
-
         def _tlv(buf: bytes, pos: int) -> tuple[int, int, int, int]:
             if pos + 2 > len(buf):
                 raise ValueError("truncated DER header")
@@ -328,7 +290,6 @@ class HttpMcpClient(_McpClientBase):
             if end > len(buf):
                 raise ValueError("truncated DER element")
             return tag, pos, pos + hdr, end
-
         cert_tag, _, cert_body, cert_end = _tlv(der_cert, 0)
         if cert_tag != 0x30 or cert_end != len(der_cert):
             raise ValueError("invalid X.509 certificate envelope")
@@ -352,7 +313,6 @@ class HttpMcpClient(_McpClientBase):
             raise ValueError("invalid X.509 subjectPublicKeyInfo")
         digest = hashlib.sha256(der_cert[spki_start:spki_end]).digest()
         return "sha256/" + base64.b64encode(digest).decode("ascii")
-
     def _pinned_post(self, payload: dict, timeout: float, pin: str) -> tuple[str, bytes]:
         status, resp_headers, body = _pinned_http_request(
             "POST",
@@ -373,7 +333,6 @@ class HttpMcpClient(_McpClientBase):
         if session:
             self.session_id = session
         return resp_headers.get("content-type") or "", body
-
     def _post(self, payload: dict, timeout: float) -> tuple[str, bytes]:
         pin = str(self.entry.get("spkiPin") or "").strip()
         if pin:
@@ -404,7 +363,6 @@ class HttpMcpClient(_McpClientBase):
             finally:
                 with contextlib.suppress(Exception):
                     error.close()
-
     def _messages(self, content_type: str, body: bytes) -> list[dict]:
         text = body.decode("utf-8", "replace")
         if "text/event-stream" in content_type or text.lstrip().startswith("data:"):
@@ -419,11 +377,9 @@ class HttpMcpClient(_McpClientBase):
             return []
         parsed = json.loads(text)
         return parsed if isinstance(parsed, list) else [parsed]
-
     def notify(self, method: str, params: dict) -> None:
         with self._io_lock:
             self._post({"jsonrpc": "2.0", "method": method, "params": params}, self.entry.get("callTimeoutSec") or 30)
-
     def request(self, method: str, params: dict | None, timeout: float) -> Any:
         with self._io_lock:
             content_type, body = self._post(
@@ -436,11 +392,8 @@ class HttpMcpClient(_McpClientBase):
             if "result" in message:
                 return message["result"]
         raise RuntimeError(f"empty MCP response for {method}")
-
     def close(self) -> None:
         return None
-
-
 def truncate_tool_output_utf8(text: str, max_bytes: int) -> str:
     """UTF-8 head/tail truncation strictly <= max_bytes including marker bytes."""
     if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes < 0:
@@ -461,8 +414,6 @@ def truncate_tool_output_utf8(text: str, max_bytes: int) -> str:
         head = head[:-1]
         out = head + marker.decode("utf-8") + tail
     return out
-
-
 def apply_tool_output_policy(
     result: Any,
     *,
@@ -536,8 +487,6 @@ def apply_tool_output_policy(
     if content or isinstance(raw_content, list):
         out["content"] = content
     return out
-
-
 def _apply_list_tools_policy(entry: dict, raw: Any) -> Any:
     overrides = entry.get("descriptionOverrides")
     if not isinstance(overrides, dict) or not overrides:
@@ -549,16 +498,12 @@ def _apply_list_tools_policy(entry: dict, raw: Any) -> Any:
     if isinstance(raw, dict) and isinstance(raw.get("tools"), list):
         return {**raw, "tools": apply_description_overrides(raw["tools"], overrides, warn=warn)}
     return raw
-
-
 def _apply_entry_policy(entry: dict, raw: Any) -> Any:
     budget = entry.get("maxToolOutputBytes")
     flatten = entry.get("flattenStructuredContent") is True
     if budget is not None or flatten:
         return apply_tool_output_policy(raw, max_tool_output_bytes=budget, flatten_structured_content=flatten)
     return raw
-
-
 def _lookup_path(doc: Any, dotted: str) -> tuple[bool, Any]:
     cur = doc
     for part in dotted.split("."):
@@ -567,8 +512,6 @@ def _lookup_path(doc: Any, dotted: str) -> tuple[bool, Any]:
         else:
             return False, None
     return True, cur
-
-
 def apply_description_overrides(
     tools: list[dict[str, Any]],
     overrides: dict[str, dict[str, Any]],
@@ -600,8 +543,6 @@ def apply_description_overrides(
                 warn(f"mcp description override missed for tool {name!r}; retaining upstream metadata")
         out.append(tcopy)
     return out
-
-
 def discover_capabilities(entry: dict, *, timeout: float = 10.0) -> dict:
     """Fetch and normalize /.well-known/* or /v1/capabilities descriptor (fail closed on 401/403)."""
     resolved = expand_env_vars(entry)
@@ -662,8 +603,6 @@ def discover_capabilities(entry: dict, *, timeout: float = 10.0) -> dict:
         except (OSError, ValueError, RuntimeError) as err:
             last_err = err
     raise RuntimeError(f"capability discovery failed for {base}: {last_err}")
-
-
 def open_client(entry: dict):
     transport = entry.get("transport")
     if transport == "http":

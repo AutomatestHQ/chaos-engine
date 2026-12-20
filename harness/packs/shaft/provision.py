@@ -1,7 +1,5 @@
 """Unified once-per-project, delta-optimized SHAFT toolchain provisioner."""
-
 from __future__ import annotations
-
 import contextlib
 import importlib.util
 import json
@@ -13,11 +11,8 @@ import urllib.error
 import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
-
 _SESSION_PROVISIONED: set[tuple[str, str]] = set()
 _OFFLINE_COOLDOWN_SECONDS = 300.0
-
-
 def _load_sibling(filename: str, mod_name: str):
     existing = sys.modules.get(mod_name)
     if existing is not None:
@@ -41,12 +36,8 @@ def _load_sibling(filename: str, mod_name: str):
             sys.modules.pop(mod_name, None)
         raise
     return module
-
-
 def _detect():
     return _load_sibling("detect.py", "ce_shaft_detect")
-
-
 def _sync():
     sync_path = Path(__file__).resolve().with_name("sync.py")
     if "bootstrap" not in sys.modules:
@@ -78,8 +69,6 @@ def _sync():
             if loaded:
                 break
     return _load_sibling(sync_path.name, "ce_shaft_sync")
-
-
 def is_protected_checkout(project: Path, *, environ: Mapping[str, str] | None = None) -> bool:
     """Honor CHAOS_ENGINE_PROTECTED_CHECKOUTS (#6239) to avoid unexpected writes."""
     env = os.environ if environ is None else environ
@@ -102,16 +91,12 @@ def is_protected_checkout(project: Path, *, environ: Mapping[str, str] | None = 
         if resolved == cand_resolved or cand_resolved in resolved.parents:
             return True
     return False
-
-
 def _canonical_project(project: Path) -> Path:
     raw = Path(project)
     try:
         return Path(os.path.realpath(str(raw)))
     except OSError:
         return raw.resolve()
-
-
 def _effective_scope(project: Path, scope: str, *, environ: Mapping[str, str] | None = None) -> str:
     if scope in {"user", "project"}:
         return scope
@@ -125,8 +110,6 @@ def _effective_scope(project: Path, scope: str, *, environ: Mapping[str, str] | 
     if (canonical / ".chaos-engine").is_dir():
         return "project"
     return "user"
-
-
 def sentinel_path(
     project: Path,
     *,
@@ -141,8 +124,6 @@ def sentinel_path(
         return canonical / ".chaos-engine-state" / "shaft-provision.json"
     env_dict = dict(os.environ if environ is None else environ)
     return detect.user_workspace_sentinel_path(canonical, environ=env_dict)
-
-
 def _read_sentinel(path: Path) -> dict[str, object]:
     if not path.is_file() or path.is_symlink():
         return {}
@@ -151,8 +132,6 @@ def _read_sentinel(path: Path) -> dict[str, object]:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return {}
     return doc if isinstance(doc, dict) else {}
-
-
 def _local_artifacts_intact(
     canonical: Path,
     sentinel: dict[str, object],
@@ -182,8 +161,6 @@ def _local_artifacts_intact(
         if cli_status in {"missing", "outdated"} or mcp_status in {"missing", "outdated"}:
             return False
     return True
-
-
 def check_provisioned_o1(
     project: Path,
     *,
@@ -253,8 +230,6 @@ def check_provisioned_o1(
                 "sentinel": str(spath),
             }
     return None
-
-
 def clear_project_sentinel(
     project: Path,
     *,
@@ -276,15 +251,11 @@ def clear_project_sentinel(
                 removed = True
     _SESSION_PROVISIONED.clear()
     return removed
-
-
 def _write_sentinel(path: Path, payload: dict[str, object], sync_mod) -> None:
     if path.is_symlink():
         return
     data = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
     sync_mod._atomic_write_bytes(path, data)
-
-
 def _installed_project_skills_result(canonical: Path, info: dict[str, object], detect) -> dict[str, object] | None:
     """Return existing project skill status if core publish already installed addons."""
     if info.get("kind") == "core":
@@ -301,8 +272,6 @@ def _installed_project_skills_result(canonical: Path, info: dict[str, object], d
     if not isinstance(doc, dict) or not doc.get("tag"):
         return None
     return {"status": "installed", "downloads": 0, "tag": str(doc.get("tag") or ""), "receipt": doc}
-
-
 def ensure_shaft_provisioned(
     project: Path,
     *,
@@ -373,13 +342,11 @@ def ensure_shaft_provisioned(
     force_run = force or str(env.get("CHAOS_ENGINE_SHAFT_FORCE", "")).strip() == "1"
     is_dry = dry_run or str(env.get("CHAOS_ENGINE_DRY_RUN", "")).strip() == "1"
     is_offline = offline or str(env.get("CHAOS_ENGINE_OFFLINE", "")).strip() == "1"
-
     if not force_run and not is_dry:
         fast = check_provisioned_o1(canonical, scope=eff_scope, environ=env)
         if fast is not None:
             if not (fast.get("status") == "deferred-offline" and trigger == "installer"):
                 return fast
-
     info = detect.detect(canonical)
     explicit = detect._canon(requested) & set(detect.NAMES)
     if info.get("kind") == "none" and not explicit:
@@ -397,7 +364,6 @@ def ensure_shaft_provisioned(
             "version": info.get("version"),
             "scope": eff_scope,
         }
-
     fp = detect.project_fingerprint(canonical, info=info, environ=env)
     spath = sentinel_path(canonical, scope=eff_scope, environ=env)
     active_opener = opener or urllib.request.urlopen
@@ -408,7 +374,6 @@ def ensure_shaft_provisioned(
             rechecked = check_provisioned_o1(canonical, scope=eff_scope, environ=env)
             if rechecked is not None and not (rechecked.get("status") == "deferred-offline" and trigger == "installer"):
                 return rechecked
-
         if eff_scope == "project":
             existing_proj = _installed_project_skills_result(canonical, info, detect) if trigger == "installer" else None
             if existing_proj is not None:
@@ -446,7 +411,6 @@ def ensure_shaft_provisioned(
                 environ=env,
                 quiet_stdout=quiet_stdout,
             )
-
         skills_status = str(skills_res.get("status") or "")
         tag = str(skills_res.get("tag") or info.get("version") or "")
         commit = str((skills_res.get("receipt") or {}).get("commit") or skills_res.get("commit") or "")
@@ -473,7 +437,6 @@ def ensure_shaft_provisioned(
                     flush=True,
                 )
             return deferred
-
         tools_res = sync_mod.provision_agentic_tools(
             canonical,
             active_opener,
@@ -524,7 +487,6 @@ def ensure_shaft_provisioned(
                     flush=True,
                 )
             return deferred
-
         tools_provisioned = tools_status in {"installed", "unchanged"}
         skills_ready = skills_status in {"installed", "dry-run"} or (skills_status == "kept" and bool(tag))
         if skills_ready and tools_provisioned:
@@ -533,7 +495,6 @@ def ensure_shaft_provisioned(
             final_status = "provisioned-skills-only"
         else:
             final_status = "partial"
-
         record = {
             "schemaVersion": 1,
             "canonicalRoot": fp["canonicalRoot"],
@@ -569,11 +530,7 @@ def ensure_shaft_provisioned(
             "tools": tools_res,
             "sentinel": str(spath),
         }
-
-
 ensure_provisioned = ensure_shaft_provisioned
-
-
 def format_shaft_session_line(result: Mapping[str, object] | None, project: Path | None = None) -> str:
     """Return one concise prompt/session summary line in SHAFT projects; empty for non-SHAFT projects."""
     if not isinstance(result, Mapping):
@@ -595,8 +552,6 @@ def format_shaft_session_line(result: Mapping[str, object] | None, project: Path
     if status in {"deferred", "deferred-offline", "partial"}:
         return f"SHAFT pack: detected (version={tag}, status={status}; run tool.py doctor when online)."
     return f"SHAFT pack: {status} (version={tag})."
-
-
 def maybe_auto_provision_for_command(
     project: Path,
     *,

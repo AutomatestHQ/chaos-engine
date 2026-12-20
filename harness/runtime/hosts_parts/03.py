@@ -9,17 +9,11 @@ def _upgrade_manifest_mod():
             Path(__file__).resolve().parent / "upgrade_manifest.py",
             cache=True,
         )
-
-
 _healed_merges: list[str] = []
-
-
 def consume_healed_merges() -> list[str]:
     items = list(_healed_merges)
     _healed_merges.clear()
     return items
-
-
 def merge_instruction(
     before: bytes | None,
     instruction: str,
@@ -88,30 +82,20 @@ def merge_instruction(
     remainder = existing[:begin] + existing[span_end:]
     out = _insert_instruction_top(remainder, instruction).encode()
     return original if out == original else out
-
-
 def instruction_content(before: bytes | None, instruction: str) -> bytes:
     return merge_instruction(before, instruction, relative="instruction")
-
-
 AGENTS_IMPORT = "@AGENTS.md"
 IMPORT_POINTER_FILES = ("CLAUDE.md", "GEMINI.md")
 _AGENTS_INCLUDE = re.compile(r"^@\[[^\]]*\]\(\.?/?AGENTS\.md\)$")
-
-
 def _agents_include_line(line: str) -> bool:
     """True for @AGENTS.md and the Gemini labeled include of the same file."""
     stripped = line.strip()
     if stripped in {AGENTS_IMPORT, "@./AGENTS.md"}:
         return True
     return _AGENTS_INCLUDE.fullmatch(stripped) is not None
-
-
 def claude_pointer_bytes() -> bytes:
     """#6178: CLAUDE.md (and GEMINI.md) only import AGENTS.md; one pointer, one router load."""
     return f"{AGENTS_IMPORT}\n".encode()
-
-
 def import_pointer_instruction(before: bytes | None, *, relative: str) -> bytes:
     """Rewrite a host file to import AGENTS.md, keeping any user text outside the owned block."""
     if before is None:
@@ -137,8 +121,6 @@ def import_pointer_instruction(before: bytes | None, *, relative: str) -> bytes:
     rest = [line for line in existing.split("\n") if not _agents_include_line(line)]
     body = "\n".join(rest).strip("\n")
     return (f"{AGENTS_IMPORT}\n" + (f"\n{body}\n" if body else "")).encode()
-
-
 def user_owned_agents_text(text: str) -> str:
     """Project text outside the owned marker. The marker is not project policy."""
     if text.count(START) == 1 and text.count(END) == 1:
@@ -151,8 +133,6 @@ def user_owned_agents_text(text: str) -> str:
         if not _agents_include_line(line)
     ]
     return "\n".join(lines).strip()
-
-
 def load_project_agents(root: Path, edited: Path | None = None) -> str:
     """Hookless load of user-owned AGENTS.md text. Does not write.
 
@@ -175,8 +155,6 @@ def load_project_agents(root: Path, edited: Path | None = None) -> str:
         if text:
             parts.append(text)
     return "\n\n".join(parts)
-
-
 def _agents_directories(root: Path, edited: Path | None) -> list[Path]:
     """Directories from the repo root down to the edited file's directory."""
     if edited is None:
@@ -198,13 +176,9 @@ def _agents_directories(root: Path, edited: Path | None) -> list[Path]:
     if not ordered or ordered[0] != root:
         return [root, *ordered]
     return ordered
-
-
 def _handoff_doctor_command() -> str:
     command = "py -3" if os.name == "nt" else "python3"
     return f"{command} .chaos-engine/install.py doctor --project ."
-
-
 def write_merge_handoff(project: Path, doctor_command: str) -> Path | None:
     """Overwrite the handoff markdown, or remove a stale one after a clean merge."""
     target = project / MERGE_HANDOFF_RELATIVE
@@ -240,8 +214,6 @@ def write_merge_handoff(project: Path, doctor_command: str) -> Path | None:
     payload = ("\n".join(lines)).encode("utf-8")
     target.write_bytes(payload)
     return target
-
-
 def merge_handoff_prompt(doctor_command: str) -> str:
     return (
         "Merge ChaosEngine host configuration using "
@@ -250,8 +222,6 @@ def merge_handoff_prompt(doctor_command: str) -> str:
         "Preserve every foreign handler and MCP server. Apply only the listed "
         f"owned blocks. Then run {doctor_command} and follow each fix-next."
     )
-
-
 def legacy_owned_python_server(name: str, platform_name: str) -> dict[str, object]:
     command, prefix = interpreter(platform_name)
     args = {
@@ -270,8 +240,6 @@ def legacy_owned_python_server(name: str, platform_name: str) -> dict[str, objec
     if name == "chaosengine-mempalace":
         server["env"] = dict(MEMPALACE_MCP_ENV)
     return server
-
-
 def _replaceable_chrome_devtools_mcp(existing: object) -> bool:
     """Prior unpinned / missing telemetry flags are replaceable by the pinned shape."""
     if not isinstance(existing, dict) or existing.get("command") != "npx":
@@ -280,8 +248,6 @@ def _replaceable_chrome_devtools_mcp(existing: object) -> bool:
     if not isinstance(args, list):
         return False
     return "chrome-devtools-mcp" in " ".join(str(item) for item in args)
-
-
 def replaceable_owned_server(name: str, existing: object, desired: dict[str, object]) -> bool:
     if existing == desired:
         return True
@@ -340,8 +306,6 @@ def replaceable_owned_server(name: str, existing: object, desired: dict[str, obj
         legacy_owned_python_server(name, "nt"),
         legacy_owned_python_server(name, "posix"),
     )
-
-
 def exact_legacy_alias(name: str, server: object) -> bool:
     """Recognize only complete historical alias dictionaries.
 
@@ -400,8 +364,6 @@ def exact_legacy_alias(name: str, server: object) -> bool:
         }
         return server in (*direct, *wrapped, frozen_portable)
     return False
-
-
 def legacy_codex_python_block(platform_name: str) -> str:
     command, prefix = interpreter(platform_name)
     prefix_text = '"-3", ' if prefix else ""
@@ -414,8 +376,6 @@ def legacy_codex_python_block(platform_name: str) -> str:
         '".chaos-engine-state/mempalace", "--backend", "sqlite_exact"]\ncwd = ".."\n'
         f"{MEMPALACE_MCP_ENV_TOML}# CHAOSENGINE:END\n"
     )
-
-
 def legacy_portable_codex_block() -> str:
     """Return the exact historical cross-platform owned wrapper block."""
     memory_args = '".chaos-engine/tool.py", "memory-mcp"'
@@ -433,8 +393,6 @@ def legacy_portable_codex_block() -> str:
         f'argsWindows = ["-3", {mempalace_args}]\ncwd = "."\n'
         f"{MEMPALACE_MCP_ENV_TOML}# CHAOSENGINE:END\n"
     )
-
-
 def remove_exact_legacy_codex_mempalace(existing: str) -> str:
     """Remove only the prior owned wrapper alias, preserving foreign TOML."""
     arguments = (
@@ -458,8 +416,6 @@ def remove_exact_legacy_codex_mempalace(existing: str) -> str:
             for candidate in (block, block.replace("\n", "\r\n")):
                 existing = existing.replace(candidate, "")
     return existing
-
-
 def remove_exact_legacy_codex_store_aliases(existing: str) -> str:
     """Remove only historical project aliases; preserve every other TOML byte."""
     legacy_memory = "sha" + "ft-memory"
@@ -485,8 +441,6 @@ def remove_exact_legacy_codex_store_aliases(existing: str) -> str:
         for candidate in (block, block.replace("\n", "\r\n")):
             existing = existing.replace(candidate, "")
     return remove_exact_legacy_codex_mempalace(existing)
-
-
 def managed_codex_block(content: str) -> str | None:
     start = content.find("# CHAOSENGINE:START")
     end = content.find("# CHAOSENGINE:END")
@@ -500,8 +454,6 @@ def managed_codex_block(content: str) -> str | None:
     elif content[finish:finish + 1] == "\n":
         finish += 1
     return content[start:finish]
-
-
 _CODEX_ABSOLUTE_COMMAND = re.compile(
     r'(command(?:Windows)?) = "((?:[A-Za-z]:[\\/]|/|\\\\)[^"\n]*)"'
 )
@@ -511,12 +463,8 @@ _CODEX_MANAGED_WINDOWS_ARGS = re.compile(
 _CODEX_MANAGED_INTERPRETER_NAMES = frozenset(
     {"python", "python3", "python.exe", "python3.exe"}
 )
-
-
 def _codex_absolute_command_paths(block: str) -> frozenset[str]:
     return frozenset(match.group(2) for match in _CODEX_ABSOLUTE_COMMAND.finditer(block))
-
-
 def _is_known_managed_codex_interpreter(path: str, known_absolutes: frozenset[str]) -> bool:
     if path in known_absolutes:
         return True
@@ -528,8 +476,6 @@ def _is_known_managed_codex_interpreter(path: str, known_absolutes: frozenset[st
         return False
     lower = normalized.casefold()
     return "uv-tools/mempalace" in lower or "chaos-engine-runtime" in lower
-
-
 def normalize_codex_interpreter_spelling(
     block: str, *, known_absolutes: frozenset[str] = frozenset()
 ) -> str:
@@ -550,11 +496,8 @@ def normalize_codex_interpreter_spelling(
     if rewritten_windows or known_absolutes:
         def restore_windows_prefix(match: re.Match[str]) -> str:
             return 'argsWindows = ["-3", '
-
         normalized = _CODEX_MANAGED_WINDOWS_ARGS.sub(restore_windows_prefix, normalized)
     return normalized
-
-
 def strip_known_codex_ownership(
     current: bytes, before: bytes | None, after: bytes | None
 ) -> bytes:
@@ -596,16 +539,10 @@ def strip_known_codex_ownership(
     if normalized not in accepted:
         raise ValueError("ChaosEngine Codex configuration collision")
     return existing.replace(block, "", 1).encode()
-
-
 _GEMINI_MCP_OMITTED = frozenset({"commandWindows", "argsWindows"})
-
-
 def _gemini_mcp_server(server: dict[str, object]) -> dict[str, object]:
     """Gemini CLI rejects Windows launcher keys on mcpServers entries."""
     return {key: value for key, value in server.items() if key not in _GEMINI_MCP_OMITTED}
-
-
 def json_content(
     before: bytes | None, maven_runtime: tuple[Path, Path] | None = None,
     managed_python: Path | None = None,
@@ -680,8 +617,6 @@ def json_content(
             return original
         servers[name] = server
     return (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
-
-
 def _drop_opted_out_servers(
     servers: dict[str, object],
     managed_python: Path | None,
@@ -693,8 +628,6 @@ def _drop_opted_out_servers(
     for name, desired in owned.items():
         if name in servers and replaceable_owned_server(name, servers[name], desired):
             del servers[name]
-
-
 _OWNED_CODEX_MCP_SERVERS = frozenset(
     {
         "chaosengine-memory",
@@ -708,8 +641,6 @@ _CODEX_MCP_SERVER_HEADER = re.compile(
     r'^\[mcp_servers\.(?:"(?P<quoted>[^"\n]+)"|(?P<plain>[^\].\s]+))'
     r'(?P<rest>(?:\.[^\]]+)*)\]\s*$'
 )
-
-
 def strip_owned_codex_server_sections(
     content: str, owned: frozenset[str] | None = None
 ) -> str:
@@ -752,8 +683,6 @@ def strip_owned_codex_server_sections(
         kept.append(line)
         index += 1
     return "".join(kept)
-
-
 def _codex_non_owned_interior(managed_block: str) -> str:
     """Return foreign mcp_servers tables that were wrapped inside CE markers."""
     body = managed_block
@@ -768,8 +697,6 @@ def _codex_non_owned_interior(managed_block: str) -> str:
         body = body.replace(marker, "")
     preserved = strip_owned_codex_server_sections(body)
     return preserved.strip()
-
-
 def heal_replace_codex_managed_block(existing: str, block: str) -> str:
     """Replace a drifted CE managed Codex stanza; preserve non-owned keys outside it."""
     managed = managed_codex_block(existing)
@@ -792,8 +719,6 @@ def heal_replace_codex_managed_block(existing: str, block: str) -> str:
     if not merged.endswith("\n"):
         merged += "\n"
     return merged
-
-
 def remove_known_codex_orphans(existing: str) -> str:
     """Remove exact residue emitted by the historical context7 migration."""
     for orphan in (
@@ -805,16 +730,11 @@ def remove_known_codex_orphans(existing: str) -> str:
             orphan.rsplit("required = false", 1)[0] + "# CHAOSENGINE:START",
         )
     return existing
-
-
 def _path_handed_off(relative: str) -> bool:
     return any(item["path"] == relative for item in _merge_handoffs)
-
-
 def _antigravity_hooks_bytes(before: bytes | None) -> bytes:
     """Render .agents/hooks.json, keeping foreign handlers."""
     import importlib.util as _ilu
-
     path = Path(__file__).resolve().with_name("hook_surfaces.py")
     module = _ce_load_module("ce_hosts_antigravity_hooks", path)
     existing = None
@@ -828,8 +748,6 @@ def _antigravity_hooks_bytes(before: bytes | None) -> bytes:
         existing = parsed
     merged = module.merge_antigravity_hooks(existing)
     return (json.dumps(merged, indent=2) + "\n").encode()
-
-
 def _merge_or_preserve(relative: str, original: bytes | None, builder):
     """Apply a host merge; impossible files stay byte-identical and record a handoff."""
     preserved = b"" if original is None else original
@@ -849,9 +767,6 @@ def _merge_or_preserve(relative: str, original: bytes | None, builder):
             reason = "marker count is not a single matching start and end"
         _note_merge_handoff(relative, reason, "")
         return preserved
-
-
-
 def _append_optional_codex_mcp_servers(block: str) -> str:
     """Insert Context7 + Chrome DevTools MCP tables before the CE end marker."""
     optional = (
@@ -863,8 +778,6 @@ def _append_optional_codex_mcp_servers(block: str) -> str:
         "# CHAOSENGINE:END\n"
     )
     return block.replace("# CHAOSENGINE:END\n", optional, 1)
-
-
 def _strip_legacy_codex_mcp_blocks(existing: str) -> str:
     """Drop known legacy Context7 / package-index Codex tables before re-emitting CE."""
     legacy_blocks = (
@@ -888,8 +801,6 @@ def _strip_legacy_codex_mcp_blocks(existing: str) -> str:
             existing = existing.replace(newline_variant, "")
     existing = remove_exact_legacy_native_maven_codex_block(existing)
     return remove_exact_legacy_codex_store_aliases(existing)
-
-
 def _append_codex_maven_mcp(
     block: str,
     *,
@@ -923,8 +834,6 @@ def _append_codex_maven_mcp(
             "# CHAOSENGINE:END\n",
         )
     return block
-
-
 def _merge_codex_managed_block(
     existing: str, block: str, original: bytes
 ) -> bytes | None:
@@ -954,8 +863,6 @@ def _merge_codex_managed_block(
             block,
         )
         return original
-
-
 def codex_content(
     before: bytes | None,
     platform_name: str | None = None,
@@ -1032,9 +939,6 @@ def codex_content(
     existing = strip_owned_codex_server_sections(existing)
     separator = "\n" if existing and not existing.endswith("\n") else ""
     return (existing + separator + block).encode()
-
-
-
 def hook_content(before: bytes | None, rendered: bytes, label: str) -> bytes:
     """Drop owned ChaosEngine handlers, then append the desired groups.
 
@@ -1067,8 +971,6 @@ def hook_content(before: bytes | None, rendered: bytes, label: str) -> bytes:
     else:
         indent = 2
     return (json.dumps(existing, indent=indent, sort_keys=False) + "\n").encode("utf-8")
-
-
 REQUIRED_HOOK_EVENTS = (
     "SessionStart",
     "SubagentStart",
@@ -1123,8 +1025,6 @@ CODEX_EXTRA_EVENTS = (
     "PostModelRequest",
     "Interrupt",
 )
-
-
 def lifecycle_event_names(host: str) -> tuple[str, ...]:
     """Events a generated lifecycle document registers.
 
@@ -1142,8 +1042,6 @@ def lifecycle_event_names(host: str) -> tuple[str, ...]:
     if host == "grok":
         return REQUIRED_HOOK_EVENTS + compact + GROK_OBSERVE_EVENTS
     return REQUIRED_HOOK_EVENTS
-
-
 def _tool_matchers() -> tuple[str, str]:
     policy = json.loads(
         (Path(__file__).resolve().parents[1] / "hooks/matchers.json").read_text(encoding="utf-8")
@@ -1151,10 +1049,7 @@ def _tool_matchers() -> tuple[str, str]:
     preventive = tuple(policy["preventive"])
     observational = tuple(policy["observational"])
     return "|".join(preventive), "|".join(observational)
-
-
 PRE_TOOL_MATCHER, POST_TOOL_MATCHER = _tool_matchers()
-
 LAUNCH_CWD_UNAVAILABLE = (
     "repository working directory unavailable; restore the original mount or checkout, then retry"
 )
@@ -1166,8 +1061,6 @@ LAUNCH_GUARD_TEMPORARILY_UNAVAILABLE = (
     "ChaosEngine guard temporarily unavailable while install rewrites the harness; "
     "retry shortly; do not repair from this child"
 )
-
-
 def guard_wait_budget_seconds(raw: str | None = None) -> float:
     """#7492: parse CHAOS_ENGINE_GUARD_WAIT_MS safely (default 60s, clamp 0..600s)."""
     if raw is None:
@@ -1179,8 +1072,6 @@ def guard_wait_budget_seconds(raw: str | None = None) -> float:
     if value != value:  # NaN
         value = 60000.0
     return max(0.0, min(value, 600000.0)) / 1000.0
-
-
 LAUNCH_PYTHON_UNAVAILABLE = (
     "ChaosEngine hook found no Python 3.14 or newer; install Python 3.14+ or rerun the ChaosEngine installer, then start a new session"
 )
@@ -1195,12 +1086,8 @@ _CWD_UNAVAILABLE_ERRNOS = {
     getattr(errno, "ESTALE", 116),
     getattr(errno, "ENOTCONN", 107),
 }
-
-
 def is_cwd_unavailable_errno(code: int | None) -> bool:
     return code in _CWD_UNAVAILABLE_ERRNOS
-
-
 def is_unusable_launch_cwd(start: Path) -> bool:
     """True when a cwd path is already gone (ghost cwd) (#7515 / #5519).
 
@@ -1212,11 +1099,7 @@ def is_unusable_launch_cwd(start: Path) -> bool:
         return not start.exists()
     except OSError as error:
         return is_cwd_unavailable_errno(error.errno)
-
-
 DIGEST_OK_STATUSES = frozenset({"healthy", "ok", "compatible-legacy", "sync-advisory"})
-
-
 def doctor_digest(report: dict[str, object]) -> str:
     """#6179: one line when healthy; otherwise only failing checks and their fix-next."""
     items: list[tuple[str, dict]] = []
@@ -1243,11 +1126,7 @@ def doctor_digest(report: dict[str, object]) -> str:
     for name, item in failing:
         lines.extend(doctor_digest_row(name, item))
     return "\n".join(lines) + hint
-
-
 DIGEST_SEVERITY_BY_IMPACT = {"advisory": "warning", "optional": "info"}
-
-
 def doctor_digest_row(name: str, item: dict) -> list[str]:
     """#6325: one failing check in the same row grammar as human `doctor`."""
     impact = str(item.get("taskImpact") or "required")
@@ -1258,17 +1137,12 @@ def doctor_digest_row(name: str, item: dict) -> list[str]:
     if fix:
         rows.append(f"  fix-next: {fix}")
     return rows
-
-
 HOOK_PYTHON_POINTER = ".chaos-engine-state/hook-python"
 HOOK_SOURCE_ENV = "CHAOS_ENGINE_HOOK_SOURCE"
 HOOK_PAYLOAD_ENV = "CHAOS_ENGINE_HOOK_PAYLOAD"
-
 # The sh/PowerShell polyglot plus one hook-python exec (#550, #7831). Not an inline guard.
 HOOK_COMMAND_MAX_CHARS = 1200
 HOOK_LAUNCH_PY = ".chaos-engine/hooks/launch.py"
-
-
 def _locator_script(host: str, event: str | None = None) -> str:
     """Inline guard locator. No single quotes: the Windows form is cmd.exe-quoted.
 
@@ -1434,8 +1308,6 @@ def _locator_script(host: str, event: str | None = None) -> str:
         "except OSError as error:\n"
         "    deny(CWD) if error.errno in E else (_ for _ in ()).throw(error)\n"
     )
-
-
 def _quote_free_exec(script: str) -> str:
     """`exec(bytes((...)))`: digits, commas, and parentheses only.
 
@@ -1447,16 +1319,10 @@ def _quote_free_exec(script: str) -> str:
     byte-for-byte from bash, PowerShell 5.1, and PowerShell 7.
     """
     return "exec(bytes((" + ",".join(str(byte) for byte in script.encode("ascii")) + ")))"
-
-
 HOOK_PYTHON_FLOOR = (3, 14)
-
-
 def _polyglot_unsafe(text: str) -> bool:
     """Text that would end the PowerShell block comment or a single-quoted string."""
     return "'" in text or "#>" in text or "<#" in text
-
-
 _GROK_SINGLE_QUOTED = re.compile(r"'[^']*'", re.DOTALL)
 _GROK_ASSIGNMENT = re.compile(r"(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]*)=")
 _GROK_BRACED_ENV = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -1464,8 +1330,6 @@ _GROK_PLAIN_ENV = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 _GROK_ENCODED_POWERSHELL = re.compile(
     r"^Invoke-Expression \(\[Text\.Encoding\]::Unicode\.GetString\(\[Convert\]::FromBase64String\('([A-Za-z0-9+/=]+)'\)\)\)$"
 )
-
-
 def grok_unresolved_env_refs(command: str) -> list[str]:
     """`$NAME` refs Grok refuses to execute because they are not assigned in the command.
 
@@ -1497,8 +1361,6 @@ def grok_unresolved_env_refs(command: str) -> list[str]:
     assigned = set(_GROK_ASSIGNMENT.findall(text))
     referenced = set(_GROK_BRACED_ENV.findall(text)) | set(_GROK_PLAIN_ENV.findall(text))
     return sorted(referenced - assigned)
-
-
 def _grok_powershell_tail(body: str) -> str:
     """Run the PowerShell branch in-process without putting `$` names in the command.
 
@@ -1512,8 +1374,6 @@ def _grok_powershell_tail(body: str) -> str:
         + encoded
         + "')))\n"
     )
-
-
 def _decoded_powershell_branch(lines: list[str]) -> list[str] | None:
     if len(lines) != 1:
         return None
@@ -1521,8 +1381,6 @@ def _decoded_powershell_branch(lines: list[str]) -> list[str] | None:
     if match is None:
         return None
     return base64.b64decode(match.group(1)).decode("utf-16le").splitlines()
-
-
 def _antigravity_fail_json(event: str | None, reason: str) -> str:
     if event == "PreInvocation":
         payload: dict[str, object] = {
@@ -1536,5 +1394,3 @@ def _antigravity_fail_json(event: str | None, reason: str) -> str:
     else:
         payload = {"decision": "deny", "reason": reason}
     return json.dumps(payload, separators=(",", ":"))
-
-

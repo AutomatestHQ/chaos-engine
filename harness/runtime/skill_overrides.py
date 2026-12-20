@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """ChaosBrain DSL skill overrides (`.chaos-engine-user/wiki/dsl/skill-overrides/<slug>.yaml`)."""
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -12,7 +10,6 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _PROTECTED_INVARIANTS = (
     ("identity.md", re.compile(r"\bidentity(?:\.md)?\b", re.I)),
@@ -27,39 +24,27 @@ _WEAKEN_RE = re.compile(
     re.I,
 )
 _PROTECTED_SLUGS = frozenset({"chaos-engine", "caveman", "ponytail", "ultracave"})
-
-
 class CoreInvariantError(ValueError):
     """Raised when a DSL override attempts to disable or weaken a core invariant."""
-
-
 def _repo_or_project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for cand in (here, *here.parents):
         if (cand / ".chaos-engine").is_dir() or (cand / ".git").exists() or (cand / "harness" / "tool.py").is_file():
             return cand
     return here
-
-
 def _overlay_root(project: Path) -> Path:
     try:
         from runtime import user_overlay
         return user_overlay.project_overlay(Path(project).resolve())
     except Exception:  # noqa: BLE001
         return Path(project).resolve() / ".chaos-engine-user"
-
-
 def overrides_dir(project: Path) -> Path:
     return _overlay_root(project) / "wiki" / "dsl" / "skill-overrides"
-
-
 def override_path(project: Path, slug: str) -> Path:
     clean = str(slug or "").strip().casefold()
     if not _SLUG_RE.fullmatch(clean):
         raise ValueError(f"invalid skill slug: {slug!r}")
     return overrides_dir(project) / f"{clean}.yaml"
-
-
 def resolve_base_skill_path(project: Path, slug: str) -> Path | None:
     root = Path(project).resolve()
     clean = str(slug or "").strip().casefold()
@@ -81,14 +66,10 @@ def resolve_base_skill_path(project: Path, slug: str) -> Path | None:
                 if nested.is_file() and not nested.is_symlink():
                     return nested
     return None
-
-
 def compute_skill_sha256(path: Path | None) -> str:
     if path is None or not Path(path).is_file():
         return ""
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
 def _text_weakens_invariant(text: str) -> str | None:
     s = str(text or "").strip()
     if not s:
@@ -101,8 +82,6 @@ def _text_weakens_invariant(text: str) -> str | None:
         if pat.search(s):
             return f"core-invariant-guard: DSL override cannot weaken or disable `{name}`"
     return None
-
-
 def validate_override_payload(slug: str, payload: dict[str, Any]) -> None:
     """Enforce Core-Invariant Guard: overrides can extend, never weaken core invariants."""
     clean = str(slug or "").strip().casefold()
@@ -137,8 +116,6 @@ def validate_override_payload(slug: str, payload: dict[str, Any]) -> None:
             for name, pat in _PROTECTED_INVARIANTS:
                 if pat.search(key_s) and (v is False or val_s in {"false", "off", "0", "none", "disabled", "skip", "lite", "normal", "verbose"}):
                     raise CoreInvariantError(f"core-invariant-guard: param `{key_s}={v}` weakens `{name}`")
-
-
 def _dump_yaml(data: dict[str, Any]) -> str:
     try:
         import yaml  # type: ignore[import-untyped]
@@ -160,8 +137,6 @@ def _dump_yaml(data: dict[str, Any]) -> str:
             else:
                 lines.append(f"{key}: {json.dumps(value, ensure_ascii=False)}")
         return "\n".join(lines) + "\n"
-
-
 def _load_yaml(text: str) -> dict[str, Any]:
     try:
         import yaml  # type: ignore[import-untyped]
@@ -205,8 +180,6 @@ def _load_yaml(text: str) -> dict[str, Any]:
                     except ValueError:
                         result[cur_key] = vs.strip("\"'")
         return result
-
-
 def save_skill_override(
     project: Path,
     slug: str,
@@ -222,27 +195,22 @@ def save_skill_override(
     clean = str(slug or "").strip().casefold()
     path = override_path(root, clean)
     existing = load_skill_override(root, clean) if (merge_existing and path.is_file()) else None
-
     merged_rules: list[str] = list((existing or {}).get("append_rules") or [])
     for rule in rules:
         r = str(rule or "").strip()
         if r and r not in merged_rules:
             merged_rules.append(r)
-
     merged_refs: list[str] = list((existing or {}).get("extra_references") or [])
     for ref in references:
         rf = str(ref or "").strip()
         if rf and rf not in merged_refs:
             merged_refs.append(rf)
-
     merged_params: dict[str, Any] = dict((existing or {}).get("params") or {})
     if params:
         merged_params.update(params)
-
     merged_notes = str(notes).strip() if str(notes or "").strip() else str((existing or {}).get("notes") or "")
     skill_file = base_skill_path or resolve_base_skill_path(root, clean)
     base_sha = compute_skill_sha256(skill_file)
-
     payload: dict[str, Any] = {
         "schema_version": 1,
         "slug": clean,
@@ -254,7 +222,6 @@ def save_skill_override(
         "notes": merged_notes,
     }
     validate_override_payload(clean, payload)
-
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
     tmp.write_text(_dump_yaml(payload), encoding="utf-8")
@@ -264,8 +231,6 @@ def save_skill_override(
         "override_path": path.as_posix(),
         "drifted": False,
     }
-
-
 def load_skill_override(
     project: Path,
     slug: str,
@@ -295,8 +260,6 @@ def load_skill_override(
         out["current_base_sha256"] = live_sha
         out["drift_reason"] = "base_skill_sha256 changed since override was authored"
     return out
-
-
 def list_skill_overrides(project: Path) -> dict[str, dict[str, Any]]:
     root = Path(project).resolve()
     folder = overrides_dir(root)
@@ -310,8 +273,6 @@ def list_skill_overrides(project: Path) -> dict[str, dict[str, Any]]:
         if loaded is not None:
             items[p.stem] = loaded
     return items
-
-
 def _parse_kv_params(items: list[str]) -> dict[str, Any]:
     parsed: dict[str, Any] = {}
     for item in items:
@@ -328,8 +289,6 @@ def _parse_kv_params(items: list[str]) -> dict[str, Any]:
             except ValueError:
                 parsed[ks] = vs
     return parsed
-
-
 def main_dsl(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in {"-h", "--help", "help"}:
@@ -389,7 +348,5 @@ def main_dsl(argv: list[str] | None = None) -> int:
     else:
         print(f"saved override for {saved['slug']} -> {saved['override_path']}")
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main_dsl())

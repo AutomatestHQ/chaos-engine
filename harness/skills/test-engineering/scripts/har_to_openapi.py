@@ -5,9 +5,7 @@ Refuses HAR inputs containing cookie or authorization header values unless
 ``strip_secrets=True`` (``--strip-secrets``). Never retains body values, query
 values, auth headers, cookies, or URL userinfo. Deterministic JSON output.
 """
-
 from __future__ import annotations
-
 import argparse
 import json
 import math
@@ -16,7 +14,6 @@ import sys
 import urllib.parse
 from pathlib import Path
 from typing import Any
-
 _SENSITIVE_HEADERS = frozenset({
     "authorization",
     "proxy-authorization",
@@ -50,8 +47,6 @@ _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F
 _HEX_ID_RE = re.compile(r"^[0-9a-fA-F]{16,}$")
 _JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}")
 _TOKEN_PREFIX_RE = re.compile(r"^(?:Bearer|Basic)\s+\S+|^(?:sk|pk)_(?:live|test)_[A-Za-z0-9]+|^gh[pousr]_[A-Za-z0-9]+|^github_pat_|^AKIA[0-9A-Z]{16}|^AIza[0-9A-Za-z_-]{10,}|^xox[baprs]-")
-
-
 def _shannon_entropy(text: str) -> float:
     if not text:
         return 0.0
@@ -60,8 +55,6 @@ def _shannon_entropy(text: str) -> float:
         counts[ch] = counts.get(ch, 0) + 1
     length = len(text)
     return -sum((cnt / length) * math.log2(cnt / length) for cnt in counts.values())
-
-
 def _secret_variants(secret: str) -> set[str]:
     if not secret:
         return set()
@@ -70,8 +63,6 @@ def _secret_variants(secret: str) -> set[str]:
     if escaped:
         variants.add(escaped)
     return {v for v in variants if len(v) >= 4}
-
-
 def _looks_like_secret_key(key: str, known_secrets: set[str]) -> bool:
     if not key:
         return False
@@ -92,8 +83,6 @@ def _looks_like_secret_key(key: str, known_secrets: set[str]) -> bool:
     ):
         return True
     return False
-
-
 def _normalize_path(raw_path: str) -> str:
     if not raw_path or raw_path == "/":
         return "/"
@@ -106,8 +95,6 @@ def _normalize_path(raw_path: str) -> str:
         else:
             parts.append(seg)
     return "/" + "/".join(parts)
-
-
 def _json_type(val: Any) -> str:
     if val is None:
         return "null"
@@ -124,8 +111,6 @@ def _json_type(val: Any) -> str:
     if isinstance(val, dict):
         return "object"
     return "string"
-
-
 def _new_schema_node() -> dict[str, Any]:
     return {
         "types": set(),
@@ -133,8 +118,6 @@ def _new_schema_node() -> dict[str, Any]:
         "properties": {},
         "items": None,
     }
-
-
 def _record_schema(node: dict[str, Any], value: Any, known_secrets: set[str]) -> None:
     node["samples"] += 1
     jtype = _json_type(value)
@@ -153,8 +136,6 @@ def _record_schema(node: dict[str, Any], value: Any, known_secrets: set[str]) ->
             node["items"] = _new_schema_node()
         for item in value:
             _record_schema(node["items"], item, known_secrets)
-
-
 def _render_schema(node: dict[str, Any], *, in_array: bool = False) -> dict[str, Any]:
     types = sorted(node["types"])
     schema: dict[str, Any] = {}
@@ -179,8 +160,6 @@ def _render_schema(node: dict[str, Any], *, in_array: bool = False) -> dict[str,
     if "array" in node["types"] and node["items"] is not None:
         schema["items"] = _render_schema(node["items"], in_array=True)
     return schema
-
-
 def _collect_and_check_secrets(entries: list[dict[str, Any]], *, strip_secrets: bool) -> set[str]:
     known: set[str] = set()
     for idx, entry in enumerate(entries):
@@ -229,8 +208,6 @@ def _collect_and_check_secrets(entries: list[dict[str, Any]], *, strip_secrets: 
                 if qval and (qname.casefold() in _SENSITIVE_QUERY_NAMES or len(qval) >= 8):
                     known.update(_secret_variants(qval))
     return known
-
-
 def _try_parse_json(text: str) -> tuple[bool, Any]:
     stripped = text.strip()
     if not stripped or stripped[0] not in "{[":
@@ -239,8 +216,6 @@ def _try_parse_json(text: str) -> tuple[bool, Any]:
         return True, json.loads(stripped)
     except json.JSONDecodeError:
         return False, None
-
-
 def har_to_openapi(
     har_doc: object,
     *,
@@ -253,13 +228,10 @@ def har_to_openapi(
     entries = har_doc["log"].get("entries")
     if not isinstance(entries, list):
         raise ValueError("HAR log.entries must be a list")
-
     known_secrets = _collect_and_check_secrets(entries, strip_secrets=strip_secrets)
-
     servers: set[str] = set()
     operations: dict[tuple[str, str], dict[str, Any]] = {}
     total_samples = 0
-
     for entry in entries:
         req = entry.get("request") or {}
         resp = entry.get("response") or {}
@@ -272,7 +244,6 @@ def har_to_openapi(
         if parsed.scheme and hostname:
             port_part = f":{parsed.port}" if parsed.port else ""
             servers.add(f"{parsed.scheme}://{hostname}{port_part}")
-
         path_template = _normalize_path(parsed.path or "/")
         op_key = (path_template, method)
         op = operations.get(op_key)
@@ -285,10 +256,8 @@ def har_to_openapi(
                 "responses": {},
             }
             operations[op_key] = op
-
         op["samples"] += 1
         total_samples += 1
-
         for qname, _qval in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True):
             if qname and not _looks_like_secret_key(qname, known_secrets):
                 op["query_params"].add(qname)
@@ -297,13 +266,11 @@ def har_to_openapi(
                 qname = str(qitem.get("name") or "")
                 if qname and not _looks_like_secret_key(qname, known_secrets):
                     op["query_params"].add(qname)
-
         for hdr in req.get("headers") or ():
             if isinstance(hdr, dict):
                 hname = str(hdr.get("name") or "").strip()
                 if hname and hname.casefold() not in _SENSITIVE_HEADERS:
                     op["header_params"].add(hname.casefold())
-
         post_data = req.get("postData") or {}
         if isinstance(post_data, dict):
             body_text = post_data.get("text")
@@ -313,7 +280,6 @@ def har_to_openapi(
                     if op["req_body"] is None:
                         op["req_body"] = _new_schema_node()
                     _record_schema(op["req_body"], payload, known_secrets)
-
         status_code = str(resp.get("status") or 200)
         resp_bucket = op["responses"].get(status_code)
         if resp_bucket is None:
@@ -331,7 +297,6 @@ def har_to_openapi(
                 if resp_bucket["body"] is None:
                     resp_bucket["body"] = _new_schema_node()
                 _record_schema(resp_bucket["body"], payload, known_secrets)
-
     paths: dict[str, Any] = {}
     for (path_template, method), op in sorted(operations.items()):
         path_item = paths.setdefault(path_template, {})
@@ -340,7 +305,6 @@ def har_to_openapi(
             params.append({"name": qname, "in": "query", "required": False, "schema": {"type": "string"}})
         for hname in sorted(op["header_params"]):
             params.append({"name": hname, "in": "header", "required": False, "schema": {"type": "string"}})
-
         op_obj: dict[str, Any] = {
             "x-inferred": True,
             "x-observed-samples": op["samples"],
@@ -373,7 +337,6 @@ def har_to_openapi(
             rendered_responses[status] = resp_obj
         op_obj["responses"] = rendered_responses or {"200": {"description": "Observed response"}}
         path_item[method] = op_obj
-
     host_label = host or (", ".join(sorted(servers)) if servers else "observed-target")
     return {
         "openapi": "3.1.0",
@@ -387,8 +350,6 @@ def har_to_openapi(
         "servers": [{"url": url} for url in sorted(servers)],
         "paths": paths,
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Infer a scrubbed OpenAPI 3.1 draft from a HAR 1.2 file.")
     parser.add_argument("input", type=Path, help="Path to input HAR JSON file.")
@@ -416,7 +377,5 @@ def main(argv: list[str] | None = None) -> int:
     else:
         sys.stdout.write(rendered)
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -1,11 +1,8 @@
 """Evidence packs and Learning Session stop/start enhancement drafts (#602)."""
-
 from __future__ import annotations
-
 import re
 import sys
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -15,8 +12,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 HEADING = "## Evidence pack"
 WAIVER = "<!-- evidence-pack: waived -->"
 _FIELDS = (
@@ -39,8 +34,6 @@ _NEXT = re.compile(
 _SKIP = re.compile(
     r"(?i)nothing actionable|already shipped|already tracked|already-shipped|already-tracked"
 )
-
-
 def evidence_pack(fields: dict[str, str], *, waiver: bool = False) -> str:
     """Render the pack. Required cells must be non-empty unless waived."""
     if waiver:
@@ -58,8 +51,6 @@ def evidence_pack(fields: dict[str, str], *, waiver: bool = False) -> str:
         cell = " ".join(str(fields[name]).split())
         rows.append(f"| {name} | {cell} |")
     return HEADING + "\n\n" + "\n".join(rows) + "\n"
-
-
 def pack_errors(body: str) -> list[str]:
     """Fail closed when a harness issue body omits the pack."""
     text = body or ""
@@ -69,8 +60,6 @@ def pack_errors(body: str) -> list[str]:
         return ["issue body lacks ## Evidence pack"]
     errors = [f"evidence pack lacks {name}" for name in _FIELDS if name not in text]
     return errors
-
-
 def harness_issue_body(
     summary: str,
     fields: dict[str, str],
@@ -89,13 +78,10 @@ def harness_issue_body(
     if errors:
         raise ValueError("; ".join(errors))
     return body
-
-
 def _section_lines(note: str, title: str) -> list[str]:
     """Delegate section extraction to shared retro_parser.py (#787 BUG-04)."""
     import importlib.util
     from pathlib import Path
-
     rp_path = Path(__file__).resolve().with_name("retro_parser.py")
     if rp_path.is_file():
         mod = _ce_load_module("ce_retro_parser_te", rp_path)
@@ -119,8 +105,6 @@ def _section_lines(note: str, title: str) -> list[str]:
         if text:
             picked.append(text)
     return picked
-
-
 def stop_start_drafts(note: str, fields: dict[str, str]) -> list[dict[str, str]]:
     """Novel stop/start lines become awaiting-approval enhancement drafts.
 

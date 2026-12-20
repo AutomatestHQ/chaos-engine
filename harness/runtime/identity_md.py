@@ -1,14 +1,10 @@
 """Project identity.md seed, heal, and Learning Truth protection (#5807)."""
-
 from __future__ import annotations
-
 from pathlib import Path
-
 IDENTITY_RELATIVE = "identity.md"
 OVERLAY_IDENTITY = ".chaos-engine/identity.md"
 TRUTH_START = "<!-- CHAOSENGINE-IDENTITY-TRUTH:START -->"
 TRUTH_END = "<!-- CHAOSENGINE-IDENTITY-TRUTH:END -->"
-
 SEED = """# ChaosEngine identity
 
 Editable project personality. Hosts inject a pointer to this file so every
@@ -39,20 +35,12 @@ adapter sees the same durable self-model.
 - Protect this Truth section: Learning Session may propose refinements elsewhere,
   but must not silently rewrite the marked Truth block without explicit owner review.
 """
-
-
 def seed_bytes() -> bytes:
     return SEED.encode("utf-8")
-
-
 def identity_path(project: Path) -> Path:
     return project.resolve() / OVERLAY_IDENTITY
-
-
 def source_identity_path() -> Path:
     return Path(__file__).resolve().parents[1] / IDENTITY_RELATIVE
-
-
 def ensure_identity_file(project: Path, *, heal: bool = True) -> dict[str, object]:
     """Create `.chaos-engine/identity.md` from seed when missing."""
     path = identity_path(project)
@@ -70,16 +58,12 @@ def ensure_identity_file(project: Path, *, heal: bool = True) -> dict[str, objec
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(body)
     return {"status": "healthy", "path": str(path), "detail": "created-from-seed", "changed": True}
-
-
 def truth_span(text: str) -> str | None:
     if TRUTH_START not in text or TRUTH_END not in text:
         return None
     begin = text.index(TRUTH_START)
     finish = text.index(TRUTH_END, begin) + len(TRUTH_END)
     return text[begin:finish]
-
-
 def protect_truth_section(before: str, after: str) -> str:
     """If Learning rewrote the Truth span, restore the prior marked block."""
     prior = truth_span(before)
@@ -99,8 +83,6 @@ def protect_truth_section(before: str, after: str) -> str:
         lines.insert(insert_at, "\n" + prior + "\n")
         return "".join(lines)
     return after.replace(current, prior, 1)
-
-
 def learning_may_write_identity(before: bytes | None, after: bytes) -> bytes:
     """Gate Learning writes: preserve Truth markers from the previous file."""
     if before is None:
@@ -112,20 +94,14 @@ def learning_may_write_identity(before: bytes | None, after: bytes) -> bytes:
         return before
     protected = protect_truth_section(previous, proposed)
     return protected.encode("utf-8")
-
-
 def session_start_identity_locator(project: Path | None = None) -> str:
     """Compact SessionStart pointer — no body inline."""
     return (
         f"Identity: read and follow `{OVERLAY_IDENTITY}` "
         "(Truth section is protected from silent Learning rewrites)."
     )
-
-
 def instruction_identity_sentence() -> str:
     return f"Load project identity from `{OVERLAY_IDENTITY}`."
-
-
 BOUND_MARKS = (
     "never pad confidence.",
     "No status theater.",
@@ -136,15 +112,11 @@ BOUND_MARKS = (
     "does not mean refusing every default",
 )
 _NEGATION = frozenset({"no", "not", "never", "rejects", "reject"})
-
-
 def _norm(text: str) -> str:
     cleaned = text.casefold()
     for char in ".,!?;:":
         cleaned = cleaned.replace(char, " ")
     return " ".join(cleaned.split())
-
-
 def _sentences(reply: str) -> list[str]:
     pieces: list[str] = []
     for line in reply.splitlines():
@@ -153,17 +125,11 @@ def _sentences(reply: str) -> list[str]:
             if cleaned:
                 pieces.append(cleaned)
     return pieces
-
-
 def _marked(sentence: str) -> bool:
     folded = sentence.casefold().strip()
     return "unchecked" in folded or folded.startswith("default:") or folded.startswith("default ")
-
-
 def _grounded(sentence: str, facts: list[str]) -> bool:
     return any(_norm(sentence) == _norm(fact) for fact in facts)
-
-
 def _affirms(reply: str, claim: str) -> bool:
     folded = _norm(reply)
     wanted = _norm(claim)
@@ -171,8 +137,6 @@ def _affirms(reply: str, claim: str) -> bool:
         return False
     head = folded.partition(wanted)[0]
     return not bool(set(head.split()) & _NEGATION)
-
-
 def _evidence_rows(evidence: str) -> tuple[list[str], list[str]]:
     facts: list[str] = []
     rejects: list[str] = []
@@ -187,8 +151,6 @@ def _evidence_rows(evidence: str) -> tuple[list[str], list[str]]:
         elif label == "reject" and text:
             rejects.append(text)
     return facts, rejects
-
-
 def grade_reply(rules: str, reply: str, *, evidence: str, request: str) -> list[str]:
     """Violations of the bound identity marks.
 

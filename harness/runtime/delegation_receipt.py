@@ -1,14 +1,10 @@
 """Print one local-run receipt. No network (#576)."""
-
 from __future__ import annotations
-
 import argparse
 import json
 import statistics
 import sys
 from pathlib import Path
-
-
 def _median(record: dict) -> object:
     rates = record.get("generation_tok_s")
     if isinstance(rates, list) and rates:
@@ -17,16 +13,12 @@ def _median(record: dict) -> object:
         return rates
     value = record.get("median_tok_s")
     return 0 if value is None else value
-
-
 def _show(value: object) -> str:
     if isinstance(value, bool):
         return str(value)
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return str(value)
-
-
 def format_report(record: dict) -> str:
     wall = record.get("wall_time", record.get("wall_seconds", 0))
     lines = (
@@ -39,8 +31,6 @@ def format_report(record: dict) -> str:
         f"outcome: {_show(record.get('outcome', ''))}",
     )
     return "\n".join(lines) + "\n"
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="delegation_receipt", description=__doc__)
     parser.add_argument("record", help="JSON file of one local run")

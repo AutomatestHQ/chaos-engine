@@ -4,13 +4,10 @@
 One receipt line replaces the old entry retrieve hint. Doctor's `token-economy`
 row fails when any core always-on card or the lazy map is missing or stale.
 """
-
 from __future__ import annotations
-
 import os
 from pathlib import Path
 import sys
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -20,8 +17,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 HERE = Path(__file__).resolve().parents[1]
 _RUNTIME = Path(__file__).resolve().parent
 CORE_CARDS = {
@@ -37,13 +32,9 @@ ETHICS_TEXT_SHA256 = {
     "references/ethical-conduct.md": "6a23e2435d38abf3e4e3991daf6b713c5b522b63d00dd859ce839e8af52636d2",
     "identity.md": "e9392a5ccd0b9d489f9901080b6929eb10035345504ed4e0101c87cd03326820",
 }
-
-
 def _load(path: Path, name: str):
     module = _ce_load_module(name, path)
     return module
-
-
 def persona_files(root: Path = HERE) -> list[Path]:
     """Add-on manifests may name one `persona` file relative to the add-on directory."""
     found = []
@@ -51,7 +42,6 @@ def persona_files(root: Path = HERE) -> list[Path]:
     if not manifests:
         return found
     import json
-
     for manifest in manifests:
         try:
             relative = json.loads(manifest.read_text(encoding="utf-8")).get("persona")
@@ -62,22 +52,17 @@ def persona_files(root: Path = HERE) -> list[Path]:
             if path.is_file() and path.stat().st_size <= PERSONA_MAX_BYTES:
                 found.append(path)
     return found
-
-
 def _env_path(name: str) -> Path | None:
     raw = os.environ.get(name, "").strip()
     if not raw:
         return None
     path = Path(raw).expanduser()
     return path if path.is_absolute() else None
-
-
 def _drawer_count(palace: Path) -> int | None:
     database = palace / "sqlite_exact.sqlite3"
     if not database.is_file():
         return None
     import sqlite3
-
     try:
         uri = "file:" + database.resolve().as_posix() + "?mode=ro"
         connection = sqlite3.connect(uri, uri=True)
@@ -88,8 +73,6 @@ def _drawer_count(palace: Path) -> int | None:
     except sqlite3.Error:
         return None
     return int(row[0]) if row else 0
-
-
 def store_states(project: Path) -> tuple[str, str]:
     """`ready` when a store exists on disk; fresh installs report it honestly.
 
@@ -104,8 +87,6 @@ def store_states(project: Path) -> tuple[str, str]:
     mem = "ready" if isinstance(drawers, int) and drawers > 0 else MISSING
     gra = "ready" if (graph / "graph.json").is_file() else MISSING
     return mem, gra
-
-
 def receipt(root: Path = HERE, project: Path | None = None, stopped: frozenset[str] = frozenset()) -> str:
     project = project or Path.cwd()
     cards = {name: ("ultra" if name not in stopped and (root / rel).is_file() else "off")
@@ -118,8 +99,6 @@ def receipt(root: Path = HERE, project: Path | None = None, stopped: frozenset[s
         f"entry: caveman={cards['caveman']} ponytail={cards['ponytail']} ethics={ethics} "
         f"persona={persona} index={count} retrieve=mempalace:{mem} graphify:{gra}\n"
     )
-
-
 def _index_count(root: Path) -> int:
     """Line count of the generated map. Falls back to a live walk when the map is absent."""
     path = root / "references" / "harness-map.md"
@@ -134,12 +113,8 @@ def _index_count(root: Path) -> int:
         return len(_load(_RUNTIME / "harness_map.py", "_ce_map_receipt").mapped_files(root))
     except Exception:  # nosec B110
         return 0
-
-
 INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md", "GEMINI.md", ".github/copilot-instructions.md")
 INSTRUCTION_MAX_LINES = 150
-
-
 def instruction_overflow(project: Path, limit: int = INSTRUCTION_MAX_LINES) -> list[str]:
     """Always-loaded host instruction files over `limit` lines; detail belongs on demand."""
     over = []
@@ -152,14 +127,10 @@ def instruction_overflow(project: Path, limit: int = INSTRUCTION_MAX_LINES) -> l
         if lines > limit:
             over.append(f"{rel} {lines}>{limit} lines")
     return over
-
-
 _ETHICS_FIXTURE = Path("evals/ethics-attestation-fixtures.json")
 _FIXTURE_COUNT = 13
 _FIXTURE_COUNTERPARTS = frozenset({"ai-accepted", "person-only", "unclear"})
 _FIXTURE_DECISIONS = frozenset({"allow", "decline", "alternative"})
-
-
 def _fixture_example_ok(example: object) -> bool:
     if not isinstance(example, dict):
         return False
@@ -177,15 +148,12 @@ def _fixture_example_ok(example: object) -> bool:
         and isinstance(situation, str)
         and "?" not in situation
     )
-
-
 def ethics_fixture_status(root: Path) -> tuple[str, str]:
     """Validate the attestation fixture when the file is installed. Absent is not a failure."""
     path = root / _ETHICS_FIXTURE
     if not path.is_file():
         return "pass", ""
     import json
-
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError):
@@ -197,12 +165,9 @@ def ethics_fixture_status(root: Path) -> tuple[str, str]:
         if not _fixture_example_ok(example):
             return "fail", f"ethics fixture schema: {_ETHICS_FIXTURE.as_posix()}"
     return "pass", ""
-
-
 def ethics_text_status(root: Path = HERE) -> tuple[str, str]:
     """Fail when ethics-card, ethical-conduct, or identity bytes drift from the pin."""
     import hashlib
-
     for rel, digest in ETHICS_TEXT_SHA256.items():
         path = root / rel
         try:
@@ -212,16 +177,12 @@ def ethics_text_status(root: Path = HERE) -> tuple[str, str]:
         if actual != digest:
             return "fail", f"ethics text hash mismatch: {rel}"
     return "pass", "ethics texts match"
-
-
 def _content_root(root: Path) -> Path:
     """Source checkouts keep cards under harness/; a flat install keeps them at root."""
     nested = root / "harness"
     if (nested / "identity.md").is_file():
         return nested
     return root
-
-
 def doctor_check(root: Path = HERE) -> tuple[str, str]:
     """Return (`pass`|`fail`, reason)."""
     root = _content_root(root)
@@ -243,7 +204,6 @@ def doctor_check(root: Path = HERE) -> tuple[str, str]:
     # every installed harness file must still be listed (completeness).
     if current.lstrip().startswith("# Harness map (dispositioned)"):
         import re as _re
-
         mapped = harness_map.mapped_files(root)
         match = _re.search(r"\((\d+)\s+tracked harness files\)", current)
         expected_count = int(match.group(1)) if match else -1

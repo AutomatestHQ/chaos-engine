@@ -1,19 +1,14 @@
 """Lightweight entry-stamp writer/reader so SessionStart avoids importing tool.py."""
-
 from __future__ import annotations
-
 import hashlib
 import time
 from pathlib import Path
-
 _STAMP_SOURCES = (
     "identity.md",
     "companions/style-card.md",
     "companions/ethics-card.md",
     "skills/chaos-engine/SKILL.md",
 )
-
-
 def _user_paths_attr(installed_root: Path, attr: str, default):
     up_path = Path(__file__).resolve().with_name("user_paths.py")
     if not up_path.is_file():
@@ -29,7 +24,6 @@ def _user_paths_attr(installed_root: Path, attr: str, default):
             return default
         import importlib.util
         import sys
-
         resolved_loader = loader_path.resolve()
         mod = sys.modules.get("_ce_part_loader")
         mod_file = getattr(mod, "__file__", None) if mod is not None else None
@@ -53,24 +47,18 @@ def _user_paths_attr(installed_root: Path, attr: str, default):
         return getattr(up_mod, attr)(installed_root)
     except Exception:
         return default
-
-
 def stamp_path(installed_root: Path) -> Path:
     """Return the entry-stamp path for an installed project overlay or user payload."""
     root = Path(installed_root)
     if root.name == ".chaos-engine":
         return root / "runtime" / "entry-stamp"
     return Path(_user_paths_attr(root, "entry_stamp_path", root / "runtime" / "entry-stamp"))
-
-
 def has_stamp_gate(installed_root: Path) -> bool:
     """True when ``installed_root`` is a project overlay or user payload with a stamp gate."""
     root = Path(installed_root)
     if root.name == ".chaos-engine":
         return True
     return bool(_user_paths_attr(root, "is_user_payload_root", False))
-
-
 def entry_digest(installed_root: Path, opt_out: str = "") -> str:
     """Compute a lightweight 12-hex digest over the installed entry cards and opt-out state."""
     root = Path(installed_root)
@@ -88,8 +76,6 @@ def entry_digest(installed_root: Path, opt_out: str = "") -> str:
     if opt_out:
         h.update(opt_out.encode("utf-8"))
     return h.hexdigest()[:12]
-
-
 def read_entry_stamp(installed_root: Path) -> tuple[str, int, str]:
     """Return ``(digest, timestamp, opt_out)`` or ``("", 0, "")`` when absent/malformed."""
     try:
@@ -100,13 +86,9 @@ def read_entry_stamp(installed_root: Path) -> tuple[str, int, str]:
         return digest, stamped, opt_out
     except (OSError, ValueError):
         return "", 0, ""
-
-
 def entry_stamp_time(installed_root: Path) -> int:
     """Return the integer Unix timestamp of the entry stamp, or 0 when absent."""
     return read_entry_stamp(installed_root)[1]
-
-
 def write_entry_stamp(installed_root: Path, opt_out: str = "", digest: str = "") -> Path | None:
     """Write the entry load stamp without importing the 1,681-line ``harness/tool.py``."""
     root = Path(installed_root)

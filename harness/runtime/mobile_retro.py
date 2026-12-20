@@ -5,9 +5,7 @@ Pure helpers plus live-orchestration APIs used by real executor surfaces
 failure reporter NamedBlock, overlay pin enforce, hooks PostToolUse).
 See references/mobile-retro-harness.md. Runtime CLI lives under scripts/ci.
 """
-
 from __future__ import annotations
-
 import json
 import os
 import multiprocessing
@@ -18,20 +16,16 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import Callable, Iterable
-
 NO_PUSH_GUARD_REL = "scripts/ci/no_push_guard.py"
 HELPER_REL = "chaos-engine/mobile_retro.py"
 LIVE_CLI_REL = "scripts/ci/mobile_retro_live.py"
 PIN_REL = ".chaos-engine-state/mobile-retro/evidence-pin.json"
 _RESULTS_LEAF = "all" + "ure-results"
 SNAPSHOT_REL = ".chaos-engine-state/mobile-retro/" + _RESULTS_LEAF + "-green"
-
-
 def _git_output(root: Path, *args: str) -> str:
     """Best-effort git stdout; empty on failure (no git / not a repo)."""
     import shutil
     import subprocess  # nosec B404 — local git identity only
-
     git = shutil.which("git")
     if not git:
         return ""
@@ -42,8 +36,6 @@ def _git_output(root: Path, *args: str) -> str:
         text=True,
     )
     return (proc.stdout or "").strip()
-
-
 def current_build_and_branch(root: Path | None = None) -> tuple[str, str]:
     """Build/branch identity for pin persist and overlay enforce (same source).
 
@@ -65,13 +57,9 @@ def current_build_and_branch(root: Path | None = None) -> tuple[str, str]:
         or "unknown-branch"
     )
     return build_id, branch
-
-
 def default_build_and_branch(root: Path | None = None) -> tuple[str, str]:
     """Alias of current_build_and_branch (kept for older call sites)."""
     return current_build_and_branch(root)
-
-
 def find_green_results_dir(root: Path) -> Path | None:
     """Return the first existing adopter results directory under root, else None."""
     root = Path(root)
@@ -80,29 +68,19 @@ def find_green_results_dir(root: Path) -> Path | None:
         if path.is_dir():
             return path
     return None
-
-
 @dataclass(frozen=True)
 class EvidencePin:
     """Immutable identity of the green evidence cohort."""
-
     build_id: str
     branch: str
-
-
 @dataclass(frozen=True)
 class NamedBlock:
     """One block keyed by gap id, not scenario id."""
-
     gap_id: str
     scenarios: tuple[str, ...]
     reason: str
-
-
 class EvidencePinMismatch(ValueError):
     """Fail-closed reject when evidence does not match the green pin."""
-
-
 def freeze_results_snapshot(results_dir: Path, snapshot_dir: Path, *, green: bool) -> Path | None:
     """Copy a green results directory into snapshot_dir.
 
@@ -122,8 +100,6 @@ def freeze_results_snapshot(results_dir: Path, snapshot_dir: Path, *, green: boo
     if snapshot_dir.exists():
         return snapshot_dir
     return None
-
-
 def classify_blocker(signature: str) -> str:
     """Return Blocked early for known backend-gated signatures.
 
@@ -141,8 +117,6 @@ def classify_blocker(signature: str) -> str:
     if any(marker in text for marker in backend_markers):
         return "Blocked"
     return "Failed"
-
-
 def _mp_context(*, start_method: str | None = None):
     """Prefer fork on POSIX; spawn on Windows / when forced (tests)."""
     if start_method:
@@ -153,18 +127,12 @@ def _mp_context(*, start_method: str | None = None):
         return multiprocessing.get_context("fork")
     except ValueError:
         return multiprocessing.get_context("spawn")
-
-
 def _primary_worker(queue: multiprocessing.Queue, primary: Callable[[], object]) -> None:
     try:
         queue.put(("ok", primary()))
     except BaseException as exc:  # noqa: BLE001 - surface any primary failure to parent
         queue.put(("err", exc))
-
-
 # --- module-level picklable callables for spawn (Windows + Linux spawn tests) ---
-
-
 def _mode_primary(mode: str, error_msg: str = "") -> str:
     """Picklable primary used by device-fallback live CLI and spawn tests."""
     if mode == "hang":
@@ -173,13 +141,9 @@ def _mode_primary(mode: str, error_msg: str = "") -> str:
     if mode == "error":
         raise RuntimeError(error_msg or "ClassNotFoundException")
     return "primary-ok"
-
-
 def _mode_fallback(value: str = "fallback-ok") -> str:
     """Picklable fallback used by device-fallback live CLI and spawn tests."""
     return value
-
-
 def run_with_time_cap(
     primary: Callable[[], object],
     fallback: Callable[[], object],
@@ -214,19 +178,14 @@ def run_with_time_cap(
     if kind == "err":
         return fallback()
     return payload
-
-
 def feature_present(root: Path) -> bool:
     """True when this checkout ships the mobile-retro helper (not a sparse fixture)."""
     return (Path(root) / HELPER_REL).is_file()
-
-
 def no_push_guard_tracked(root: Path, *, tracked_paths: Iterable[str] | None = None) -> list[str]:
     """Fail when the NO_PUSH guard is missing from the tracked set."""
     rel = NO_PUSH_GUARD_REL
     if tracked_paths is None:
         import subprocess  # nosec B404
-
         proc = subprocess.run(  # nosec B603 B607
             ["git", "-C", str(root), "ls-files", "--", rel],
             check=False,
@@ -242,13 +201,9 @@ def no_push_guard_tracked(root: Path, *, tracked_paths: Iterable[str] | None = N
     if not path.is_file():
         return [f"NO_PUSH guard tracked path missing on disk: {rel}"]
     return []
-
-
 def evidence_matches_pin(pin: EvidencePin, *, build_id: str, branch: str) -> bool:
     """Accept evidence only when build id and branch match the green pin."""
     return pin.build_id == build_id and pin.branch == branch
-
-
 def named_blocks_by_gap(scenarios: Iterable[tuple[str, str, str]]) -> list[NamedBlock]:
     """Collapse scenarios that share a gap id into one NamedBlock."""
     buckets: dict[str, list[tuple[str, str]]] = {}
@@ -260,11 +215,7 @@ def named_blocks_by_gap(scenarios: Iterable[tuple[str, str, str]]) -> list[Named
         reason = rows[0][1]
         blocks.append(NamedBlock(gap_id=gap_id, scenarios=scenarios_ids, reason=reason))
     return blocks
-
-
 # --- Live path APIs (called by runtime / hooks / CI) ---------------------------
-
-
 def post_run_freeze(
     results_dir: Path,
     snapshot_dir: Path,
@@ -279,13 +230,9 @@ def post_run_freeze(
     if green and pin_path is not None and build_id and branch:
         persist_evidence_pin(Path(pin_path), EvidencePin(build_id=build_id, branch=branch))
     return kept
-
-
 def should_stop_rebuild(classification: str) -> bool:
     """True when rebuild loop must stop (backend Blocked)."""
     return classification == "Blocked"
-
-
 def rebuild_loop_classify(signature: str, *, rebuild: Callable[[], object] | None = None) -> str:
     """Rebuild-loop path: classify first; skip rebuild when Blocked."""
     classification = classify_blocker(signature)
@@ -294,8 +241,6 @@ def rebuild_loop_classify(signature: str, *, rebuild: Callable[[], object] | Non
     if rebuild is not None:
         rebuild()
     return classification
-
-
 def device_fallback_run(
     primary: Callable[[], object],
     fallback: Callable[[], object],
@@ -305,8 +250,6 @@ def device_fallback_run(
 ) -> object:
     """Device-fallback path: time-cap the primary, then authorized fallback."""
     return run_with_time_cap(primary, fallback, cap_s=cap_s, start_method=start_method)
-
-
 def device_fallback_mode(
     mode: str,
     *,
@@ -322,8 +265,6 @@ def device_fallback_mode(
         cap_s=cap_s,
         start_method=start_method,
     )
-
-
 def persist_evidence_pin(path: Path, pin: EvidencePin) -> Path:
     """Write build_id+branch pin JSON for later enforcement."""
     path = Path(path)
@@ -333,19 +274,13 @@ def persist_evidence_pin(path: Path, pin: EvidencePin) -> Path:
         encoding="utf-8",
     )
     return path
-
-
 def load_evidence_pin(path: Path) -> EvidencePin:
     """Load a previously persisted evidence pin."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     return EvidencePin(build_id=str(data["build_id"]), branch=str(data["branch"]))
-
-
 def enforce_evidence_pin(pin_path: Path, *, build_id: str, branch: str) -> bool:
     """Return True when evidence matches the persisted green pin."""
     return evidence_matches_pin(load_evidence_pin(pin_path), build_id=build_id, branch=branch)
-
-
 def require_evidence_pin(pin_path: Path, *, build_id: str, branch: str) -> None:
     """Fail-closed: raise EvidencePinMismatch when pin does not match."""
     if not enforce_evidence_pin(pin_path, build_id=build_id, branch=branch):
@@ -353,8 +288,6 @@ def require_evidence_pin(pin_path: Path, *, build_id: str, branch: str) -> None:
             f"evidence pin mismatch: expected build_id={build_id!r} branch={branch!r} "
             f"from {Path(pin_path)}"
         )
-
-
 def live_report_named_blocks(
     scenarios: Iterable[tuple[str, str, str]],
     *,

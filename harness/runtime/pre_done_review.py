@@ -21,9 +21,7 @@ and new CR bytes: exit 0 pass, 1 findings, 2 usage error. A ``diff`` or
 no diff is passed, is scored by the test quality gate so instruction-only
 hosts and GAP-EXIT2 hosts see the same findings. Stdlib only.
 """
-
 from __future__ import annotations
-
 from collections.abc import Sequence
 import importlib.util
 import json
@@ -33,7 +31,6 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -43,8 +40,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 GAP_STATUSES = ("blocked", "skipped")
 STATUS_WORDS = ("passed", "pass", "done", "failed", "fail", "blocked", "skipped", "wip", "todo",
                 "in progress", "pending", "mocked")
@@ -67,12 +62,8 @@ NODE = re.compile(r"\b([A-Za-z][\w-]*)\s*(?:\[\[?|\(\(?|\{\{?|>)\s*\"?([^\]\)\}\
 CLASS = re.compile(r"^\s*class\s+([\w,-]+)\s+([\w-]+)", re.M)
 COUNT = re.compile(r"\b(" + "|".join(w for w in STATUS_WORDS if " " not in w) + r")\s*[:=]\s*(\d+)\b", re.I)
 MISSING = re.compile(r"^#{2,6}\s*what'?s missing\??\s*$(.*?)(?=^#{1,6}\s|\Z)", re.I | re.M | re.S)
-
-
 def _cells(line: str) -> list[str]:
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
-
-
 def norm(status: str) -> str:
     text = status.strip().lower().replace("-", " ").replace("_", " ")
     if _NEGATED_PASS.search(text):
@@ -84,8 +75,6 @@ def norm(status: str) -> str:
         if re.search(rf"\b{word}\b", text):
             return ALIASES.get(word, word)
     return text
-
-
 def parse_table(text: str) -> list[dict]:
     """First markdown table with a Status/Verdict/Result column; rows keep the raw line for rule/alt search."""
     lines = text.splitlines()
@@ -107,8 +96,6 @@ def parse_table(text: str) -> list[dict]:
             rows.append({"id": cells[0].strip("` *"), "status": norm(cells[status_at]), "line": row_line})
         return rows
     return []
-
-
 def mermaid_statuses(text: str, ids: set[str]) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for block in MERMAID.findall(text):
@@ -120,8 +107,6 @@ def mermaid_statuses(text: str, ids: set[str]) -> dict[str, list[str]]:
                 if node in ids and norm(klass) in STATUS_WORDS + ("passed", "failed"):
                     found.setdefault(node, []).append(norm(klass))
     return found
-
-
 def _covering_file(alt: str, roots: list[Path]) -> bool:
     for path, name in PATH_TOKEN.findall(alt):
         for root in roots:
@@ -130,8 +115,6 @@ def _covering_file(alt: str, roots: list[Path]) -> bool:
                 if not name or name in target.read_text(encoding="utf-8", errors="ignore"):
                     return True
     return False
-
-
 def alternative_problem(line: str, roots: list[Path]) -> str | None:
     match = ALT_TEXT.search(line)
     if not match:
@@ -151,8 +134,6 @@ def alternative_problem(line: str, roots: list[Path]) -> str | None:
     if not _covering_file(alt, roots):
         return "with an 'alt:' naming no existing covering test file (`path` or `path::name`)"
     return None
-
-
 def _missing_problem(body: str) -> str | None:
     lines = [line for line in body.strip().splitlines() if line.strip()]
     if not lines:
@@ -160,8 +141,6 @@ def _missing_problem(body: str) -> str | None:
     if any(NOTHING.match(line) for line in lines) and not VERIFIED.search(body):
         return "unverified adversarial pass: a 'nothing' item needs 'verified: <how>'"
     return None
-
-
 def review(text: str, roots: list[Path] | None = None) -> list[str]:
     roots = roots or [Path.cwd()]
     rows = parse_table(text)
@@ -193,8 +172,6 @@ def review(text: str, roots: list[Path] | None = None) -> list[str]:
     if problem:
         findings.append(problem)
     return findings
-
-
 _DIFF_FILE = re.compile(r"^diff --git a/(.+?) b/(.+)$")
 _PARAM_INTRO = re.compile(
     r"(os\.environ|getenv|getProperty|config(?:uration)?\s*[\.\[]|"
@@ -208,22 +185,16 @@ _READER_SUFFIXES = frozenset({
 })
 _BRIDGE = None
 _QUALITY = None
-
-
 def _line_literals(line: str) -> set[str]:
     found = {match.group("body") for match in _STRING_LITERAL.finditer(line)}
     found.update(match.group(1) for match in _NUMBER_LITERAL.finditer(line))
     return found
-
-
 def _literal_on_line(literal: str, line: str) -> bool:
     if literal.isdigit():
         pattern = rf"(?<![\w.]){re.escape(literal)}(?![\w.])"
     else:
         pattern = rf"(?<![\w]){re.escape(literal)}(?![\w])"
     return re.search(pattern, line) is not None
-
-
 def check_replaced_literal_readers(diff_text: str, project_root) -> list[str]:
     """Warn with file and line when a parameter replaces a literal another file still reads."""
     root = Path(project_root)
@@ -232,7 +203,6 @@ def check_replaced_literal_readers(diff_text: str, project_root) -> list[str]:
     file_name: str | None = None
     removed: set[str] = set()
     saw_param = False
-
     def flush() -> None:
         nonlocal removed, saw_param
         if file_name and saw_param:
@@ -240,7 +210,6 @@ def check_replaced_literal_readers(diff_text: str, project_root) -> list[str]:
             changed.add(file_name.replace("\\", "/"))
         removed = set()
         saw_param = False
-
     for line in (diff_text or "").splitlines():
         if line.startswith("diff --git "):
             flush()
@@ -275,11 +244,7 @@ def check_replaced_literal_readers(diff_text: str, project_root) -> list[str]:
                 if _literal_on_line(literal, content):
                     warnings.append(f"replaced-literal: {literal} still read at {relative}:{number}")
     return warnings
-
-
 _SHELL_SHEBANG = re.compile(r"^#!\s*(?:\S*/)?(?:env(?:\s+-\S+)*\s+)?(?:ba)?sh(?:\s|$)")
-
-
 def _is_shell_script(path: Path, raw: bytes) -> bool:
     if path.suffix.casefold() == ".sh":
         return True
@@ -287,8 +252,6 @@ def _is_shell_script(path: Path, raw: bytes) -> bool:
         return False
     first_line = raw.splitlines()[0].decode("ascii", errors="ignore").rstrip("\r")
     return _SHELL_SHEBANG.match(first_line) is not None
-
-
 def _git_prefix(root: Path) -> str:
     try:
         completed = subprocess.run(
@@ -302,12 +265,9 @@ def _git_prefix(root: Path) -> str:
     if completed.returncode != 0:
         return ""
     return completed.stdout.decode("utf-8", errors="surrogateescape").strip().replace("\\", "/")
-
-
 def _git_edited_files(root: Path, base_ref: str) -> list[str]:
     found: list[str] = []
     seen: set[str] = set()
-
     def add_nul(data: bytes) -> None:
         for entry in data.split(b"\0"):
             if not entry:
@@ -316,7 +276,6 @@ def _git_edited_files(root: Path, base_ref: str) -> list[str]:
             if rel not in seen:
                 seen.add(rel)
                 found.append(rel)
-
     try:
         diff = subprocess.run(
             [
@@ -352,8 +311,6 @@ def _git_edited_files(root: Path, base_ref: str) -> list[str]:
     except OSError:
         return []
     return sorted(found)
-
-
 def _git_blob(root: Path, git_path: str, base_ref: str) -> bytes | None:
     try:
         shown = subprocess.run(
@@ -367,8 +324,6 @@ def _git_blob(root: Path, git_path: str, base_ref: str) -> bytes | None:
     if shown.returncode != 0:
         return None
     return shown.stdout
-
-
 def _core_autocrlf_true(root: Path) -> bool:
     try:
         proc = subprocess.run(
@@ -380,8 +335,6 @@ def _core_autocrlf_true(root: Path) -> bool:
     except OSError:
         return False
     return proc.returncode == 0 and proc.stdout.strip() == b"true"
-
-
 def _attr_blocks_autocrlf_smudge(root: Path, attr_path: str) -> bool:
     """True when ``eol=lf`` or ``-text`` keeps checkout from turning LF into CRLF."""
     try:
@@ -419,8 +372,6 @@ def _attr_blocks_autocrlf_smudge(root: Path, attr_path: str) -> bool:
             elif attr == "eol":
                 eol_value = value.strip()
     return eol_value == "lf" or text_value == "unset"
-
-
 def _lone_cr_count(data: bytes) -> int:
     """Count ``\\r`` bytes that are not the CR of a CRLF pair."""
     count = 0
@@ -434,13 +385,9 @@ def _lone_cr_count(data: bytes) -> int:
             count += 1
         index += 1
     return count
-
-
 def _smudge_autocrlf(blob: bytes) -> bytes:
     """Worktree bytes git writes for a text blob when ``core.autocrlf`` is true."""
     return blob.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
-
-
 def _cr_growth(
     root: Path,
     git_path: str,
@@ -469,8 +416,6 @@ def _cr_growth(
         return before, after, grew
     before = blob.count(b"\r")
     return before, after, after > before
-
-
 def _bash_syntax_detail(bash_exe: str, root: Path, target: Path) -> str | None:
     try:
         rel_to_root = target.resolve().relative_to(root.resolve()).as_posix()
@@ -488,8 +433,6 @@ def _bash_syntax_detail(bash_exe: str, root: Path, target: Path) -> str | None:
     raw_msg = completed.stderr or completed.stdout
     lines = [line.strip() for line in raw_msg.decode("utf-8", errors="replace").splitlines() if line.strip()]
     return "; ".join(lines) if lines else f"bash -n exited {completed.returncode}"
-
-
 def shell_script_problems(
     project_root: Path,
     files: Sequence[str] | None = None,
@@ -542,8 +485,6 @@ def shell_script_problems(
         if grew:
             findings.append(f"NEW CR BYTES {rel_path} ({before} -> {_after})")
     return findings
-
-
 def _rules_bridge():
     global _BRIDGE
     if _BRIDGE is not None:
@@ -552,8 +493,6 @@ def _rules_bridge():
     module = _ce_load_module("ce_pre_done_bridge", path)
     _BRIDGE = module
     return module
-
-
 def _test_quality_module():
     """Load the test quality gate. Missing file fails open."""
     global _QUALITY
@@ -568,8 +507,6 @@ def _test_quality_module():
         return None
     _QUALITY = module
     return module
-
-
 def _test_quality_findings(diff_text: str) -> list[str]:
     module = _test_quality_module()
     if module is None or not str(diff_text or "").strip():
@@ -590,8 +527,6 @@ def _test_quality_findings(diff_text: str) -> list[str]:
         detail = hit.get("detail") or ""
         found.append(f"test-quality:{code}:{file_path}:{line}:{detail}")
     return found
-
-
 def _git_bytes(root: Path, args: list[str]) -> bytes:
     try:
         completed = subprocess.run(
@@ -605,8 +540,6 @@ def _git_bytes(root: Path, args: list[str]) -> bytes:
     if completed.returncode != 0:
         return b""
     return completed.stdout or b""
-
-
 def _working_tree_test_diff(root: Path) -> str:
     """Unified diff of tracked edits plus synthetic diffs for untracked test files."""
     module = _test_quality_module()
@@ -633,11 +566,7 @@ def _working_tree_test_diff(root: Path) -> str:
             f"@@ -0,0 +1,{max(text.count(chr(10)) + (0 if text.endswith(chr(10)) or not text else 1), 1)} @@\n{body}"
         )
     return "\n".join(part for part in parts if part.strip())
-
-
 _NON_GIT_PRUNE_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__", ".tox", ".pytest_cache"})
-
-
 def _normalize_deliverable_roots(obs: dict, base_root: Path | None = None) -> tuple[list[Path], list[str]]:
     """Validate declared deliverable_root / work_roots paths; fail closed when missing."""
     raw_items: list[object] = []
@@ -676,8 +605,6 @@ def _normalize_deliverable_roots(obs: dict, base_root: Path | None = None) -> tu
             seen.add(real)
             resolved.append(real)
     return resolved, findings
-
-
 def _directory_test_diff(root: Path) -> str:
     """Test diff for git checkouts or synthetic diff for non-git deliverable workspaces."""
     if not root.is_dir():
@@ -688,7 +615,6 @@ def _directory_test_diff(root: Path) -> str:
     if module is None:
         return ""
     import os
-
     parts: list[str] = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in _NON_GIT_PRUNE_DIRS)
@@ -710,8 +636,6 @@ def _directory_test_diff(root: Path) -> str:
                 f"@@ -0,0 +1,{line_count} @@\n{body}"
             )
     return "\n".join(part for part in parts if part.strip())
-
-
 def apply_wired_rules(payload: object) -> list[str]:
     """Run wired rules/*.py functions when the gate payload names them."""
     if not isinstance(payload, dict) or not payload:
@@ -727,20 +651,15 @@ def apply_wired_rules(payload: object) -> list[str]:
             for hit in result.get("hits") or ["fail"]:
                 found.append(f"rule:{name}:{hit}")
     return found
-
-
 def _memory_cause_problems(note: object) -> list[str]:
     directory = str(Path(__file__).resolve().parent)
     if directory not in sys.path:
         sys.path.insert(0, directory)
     import memory_provenance
-
     decision = memory_provenance.accept_memory_note(note)
     if decision.get("rejected"):
         return list(decision["reasons"])
     return []
-
-
 def _plan_evidence_findings(obs: dict) -> list[str]:
     if not isinstance(obs, dict) or not any(key in obs for key in ("plan", "task", "plan_path")):
         return []
@@ -748,10 +667,7 @@ def _plan_evidence_findings(obs: dict) -> list[str]:
     if directory not in sys.path:
         sys.path.insert(0, directory)
     import plan_gate
-
     return plan_gate.evidence_findings(obs)
-
-
 def _docs_drift_findings(obs: dict) -> list[str]:
     """Call scripts/ci/docs_drift.py when that file exists. Absent means no findings."""
     module_path = Path(__file__).resolve().parents[1] / "scripts" / "ci" / "docs_drift.py"
@@ -769,8 +685,6 @@ def _docs_drift_findings(obs: dict) -> list[str]:
     if not found:
         return []
     return [str(item) for item in found]
-
-
 def _parity_ledger_findings(obs: dict) -> list[str]:
     """Optional parity ledger check when obs supplies parity_ledger or parity_ledger_path."""
     if not isinstance(obs, dict):
@@ -799,8 +713,6 @@ def _parity_ledger_findings(obs: dict) -> list[str]:
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             return [f"parity-ledger: bad JSON: {exc}"]
     return [f"parity-ledger: {err}" for err in module.validate_ledger(payload)]
-
-
 def mechanical_problems(obs: dict) -> list[str]:
     """Named misses. Empty means the mechanical rules that apply were not skipped.
 
@@ -912,7 +824,6 @@ def mechanical_problems(obs: dict) -> list[str]:
     if root:
         try:
             import importlib.util as _ilu
-
             rl_path = Path(__file__).resolve().with_name("retro_ledger.py")
             if rl_path.is_file():
                 rl_mod = _ce_load_module("ce_retro_ledger_pd", rl_path)
@@ -961,8 +872,6 @@ def mechanical_problems(obs: dict) -> list[str]:
         if has_kb and obs.get("kb_lint_clean") is False:
             found.append("business-kb: vault lint has unresolved findings (#698)")
     return found
-
-
 def _load_script_module(path: Path, name: str):
     if not path.is_file():
         return None
@@ -971,8 +880,6 @@ def _load_script_module(path: Path, name: str):
     except (OSError, ImportError, SyntaxError, AttributeError):
         return None
     return module
-
-
 def _changed_files_and_numstat(root: Path, base: str | None = None) -> tuple[list[str], int, int]:
     """Return (changed_paths, lines_added, lines_removed) against base or HEAD."""
     ref = str(base or "").strip() or "origin/main"
@@ -1009,8 +916,6 @@ def _changed_files_and_numstat(root: Path, base: str | None = None) -> tuple[lis
             if dels.isdigit():
                 removed += int(dels)
     return changed, added, removed
-
-
 def diff_efficiency_summary(root: Path, base: str | None = None) -> dict[str, object]:
     """Compute tracked net byte delta, add:delete ratio, test share, and cap headroom (#673)."""
     proj = Path(root)
@@ -1060,8 +965,6 @@ def diff_efficiency_summary(root: Path, base: str | None = None) -> dict[str, ob
         "bundle_cap": bundle_cap,
         "bundle_slack": bundle_slack,
     }
-
-
 def sibling_entrypoint_checklist(changed_paths: list[str]) -> list[str]:
     """Emit sibling-path audit items when hook, runtime, or installer files changed (#673)."""
     touched = [
@@ -1076,16 +979,12 @@ def sibling_entrypoint_checklist(changed_paths: list[str]) -> list[str]:
         "canonical root resolution (resolve_entry_root / project_root)",
         "8-host matcher & adapter parity (launch.py / launch.js / matchers.json)",
     ]
-
-
 def affected_shards_for_changes(root: Path, changed_paths: list[str], total: int = 8) -> dict[int, list[Path]]:
     """Map changed paths onto affected 1-based shard indices via run_test_shard.py."""
     runner = _load_script_module(Path(root) / "scripts" / "ci" / "run_test_shard.py", "ce_pre_done_shards")
     if runner is None or not hasattr(runner, "affected_shards"):
         return {}
     return runner.affected_shards(Path(root), changed_paths, total=total)
-
-
 def hook_latency_summary(root: Path, *, samples: int = 3, measure_fn=None) -> list[str]:
     """Run an advisory cold-start hook micro-benchmark via scripts/ci/hook_latency.py (#684)."""
     if measure_fn is None:
@@ -1110,8 +1009,6 @@ def hook_latency_summary(root: Path, *, samples: int = 3, measure_fn=None) -> li
             if isinstance(row, dict) and "p50" in row and "p95" in row:
                 parts.append(f"{name}={round(float(row['p50']), 1)}/{round(float(row['p95']), 1)}ms")
     return [f"pre-done: hook-latency p50/p95: {', '.join(parts)}"] if parts else []
-
-
 def render_efficiency_summary(
     root: Path,
     *,
@@ -1154,8 +1051,6 @@ def render_efficiency_summary(
             ]
             rc = subprocess.run(cmd, cwd=str(proj), check=False).returncode
     return lines, rc
-
-
 def _test_run_recorder():
     cached = getattr(_test_run_recorder, "module", None)
     if cached is not None:
@@ -1166,8 +1061,6 @@ def _test_run_recorder():
     module = _ce_load_module("ce_test_run_recorder", path)
     _test_run_recorder.module = module
     return module
-
-
 def _stale_test_evidence(obs: dict) -> list[str]:
     """Flag a test ledger whose fingerprint is not the current tree."""
     if not isinstance(obs, dict):
@@ -1192,8 +1085,6 @@ def _stale_test_evidence(obs: dict) -> list[str]:
     if isinstance(report, str) and report.strip() and rows and "Executed Tests Summary" not in report:
         found.append("missing Executed Tests Summary")
     return found
-
-
 def _print_test_summary(obs: dict) -> None:
     if not isinstance(obs, dict):
         return
@@ -1211,20 +1102,14 @@ def _print_test_summary(obs: dict) -> None:
         print(module.render_session_report(task, unmeasured=gaps), end="")
     except (OSError, UnicodeError, json.JSONDecodeError, TypeError, ValueError):
         return
-
-
 def _runtime_sibling(name: str):
     directory = str(Path(__file__).resolve().parent)
     if directory not in sys.path:
         sys.path.insert(0, directory)
     return __import__(name)
-
-
 def ceremony_receipt(obs: dict) -> dict:
     """ceremony.tier, ceremony.harnessCalls, ceremony.harnessChars, ceremony.references."""
     return _runtime_sibling("ceremony_tier").ceremony_receipt(obs)
-
-
 def gate_relaxation_advisories(obs: dict) -> list[str]:
     """Return advisory gate-relaxation leads without failing pre-done (#883 REQ-2)."""
     if not isinstance(obs, dict):
@@ -1252,32 +1137,23 @@ def gate_relaxation_advisories(obs: dict) -> list[str]:
         detail = lead.get("detail") or ""
         out.append(f"advisory:{code}:{file_path}:{line}: {detail}")
     return out
-
-
 def ceremony_warnings(obs: dict) -> list[str]:
     """Budget overrun warns. Callers must not treat these strings as a failed gate."""
     warnings = list(_runtime_sibling("ceremony_tier").ceremony_warnings(obs))
     warnings.extend(gate_relaxation_advisories(obs))
     return warnings
-
-
 def _ceremony_findings(obs: dict) -> list[str]:
     sibling = _runtime_sibling
     found = list(sibling("headless_review").pre_done_findings(obs))
     found.extend(sibling("requirements_file").pre_done_findings(obs))
     return found
-
-
 def review_model_problems(text: str, review: object) -> list[str]:
     """Model label check. The verified field is stored as given and is not checked against host logs."""
     directory = str(Path(__file__).resolve().parent)
     if directory not in sys.path:
         sys.path.insert(0, directory)
     import review_packet
-
     return review_packet.review_model_problems(text, review)
-
-
 def _review_model_findings(obs: dict) -> list[str]:
     if "review_records" not in obs and "review_record" not in obs:
         return []
@@ -1313,16 +1189,12 @@ def _review_model_findings(obs: dict) -> list[str]:
             except ImportError:
                 pass
     return found
-
-
 def _shell_check_main(root: Path) -> int:
     found = shell_script_problems(root)
     for item in found:
         print(f"pre-done: {item}")
     print(f"pre-done: {'fail' if found else 'pass'} ({len(found)} finding(s))")
     return 1 if found else 0
-
-
 def _gate_main(path: Path, deliverable_roots: Sequence[str] = ()) -> int:
     if not path.is_file():
         print(f"pre-done: {path} not found", file=sys.stderr)
@@ -1358,8 +1230,6 @@ def _gate_main(path: Path, deliverable_roots: Sequence[str] = ()) -> int:
         print(f"pre-done: {advisory}")
     print(f"pre-done: {'fail' if found else 'pass'} ({len(found)} finding(s))")
     return 1 if found else 0
-
-
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--gate"]:
         gate_args = argv[1:]
@@ -1432,8 +1302,6 @@ def main(argv: list[str]) -> int:
             print(f"pre-done: {finding}")
         print(f"pre-done: {'fail' if findings else 'pass'} ({len(findings)} finding(s))")
     return 1 if findings else 0
-
-
 COMMIT_GATE_MODES = ("off", "observe", "enforce")
 DIFF_RELIABILITY_CHECKS = (
     ("installer-catalog-embed", ("harness/runtime/install_options.py", "installer/bootstrap_parts/05.py"), r"_INSTALL_CATALOG_EMBED|CATALOG", "#1019", "Run scripts/ci/build_bootstrap.py --check after catalog edits."),
@@ -1443,8 +1311,6 @@ DIFF_RELIABILITY_CHECKS = (
     ("crlf-gitattributes-guard", (".gitattributes", "install.sh", "install.ps1"), r"\beol=", "#1019", "Keep LF for .sh and expected line endings per .gitattributes."),
     ("worktree-overlay-push", ("harness/runtime/worktree_overlay.py", "harness/runtime/git_hooks.py"), r"worktree|overlay", "#1019", "Verify worktree overlay preserves primary checkout safety."),
 )
-
-
 def select_diff_triggered_checks(changed_files: list[str] | tuple[str, ...], diff_text: str = "") -> list[dict[str, str]]:
     """Select only incident-backed checks matching touched files or diff symbols (#1019 Slice 3)."""
     norm_files = [str(f).replace("\\", "/").lstrip("./") for f in changed_files if str(f).strip()]
@@ -1455,8 +1321,6 @@ def select_diff_triggered_checks(changed_files: list[str] | tuple[str, ...], dif
         if file_hit or sym_hit:
             selected.append({"id": check_id, "ref": ref, "hint": hint})
     return selected
-
-
 def evaluate_commit_gate_escape(
     block_ids: list[str] | tuple[str, ...],
     *,
@@ -1478,7 +1342,5 @@ def evaluate_commit_gate_escape(
     if not is_security and attempt_count >= 3:
         return {"allow": True, "mode": eff_mode, "verification_stamp": "escape_hatch_after_2_blocks", "blocking_ids": ids}
     return {"allow": False, "mode": eff_mode, "verification_stamp": "blocked", "blocking_ids": ids}
-
-
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

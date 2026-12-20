@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Cross-OS shared-workstation GPU lease & dead-man LLM restore guard (#712)."""
 from __future__ import annotations
-
 import argparse
 import datetime as dt
 import json
@@ -15,8 +14,6 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable
-
-
 def _service_argv(action: str, service: str, platform_name: str | None = None) -> list[str]:
     """Build space-safe argv for Linux systemd --user, macOS launchctl, or Windows."""
     plat = platform_name or sys.platform
@@ -28,16 +25,12 @@ def _service_argv(action: str, service: str, platform_name: str | None = None) -
         return ["launchctl", verb, f"gui/{uid}/{service}"] if "/" not in service else ["launchctl", verb, f"gui/{uid}", service]
     verb = "stop" if action == "stop" else "start"
     return ["sc.exe", verb, service]
-
-
 def _default_health_check(url: str, timeout: float = 2.0) -> bool:
     try:
         with urllib.request.urlopen(url, timeout=timeout) as resp:  # nosec B310 - loopback/user health endpoint
             return int(resp.status) == 200
     except (urllib.error.URLError, OSError, ValueError):
         return False
-
-
 def _default_telemetry_probe() -> dict[str, float]:
     """Query nvidia-smi if present; falls back cleanly to safe synthetic zeros if unavailable."""
     nvsmi = shutil.which("nvidia-smi")
@@ -53,8 +46,6 @@ def _default_telemetry_probe() -> dict[str, float]:
         return {"vram_free_mib": float(free_s), "temp_c": float(temp_s)}
     except (OSError, ValueError, subprocess.SubprocessError):
         return {"vram_free_mib": 99999.0, "temp_c": 0.0}
-
-
 def run_guarded_session(
     command: list[str],
     *,
@@ -79,12 +70,10 @@ def run_guarded_session(
     lease_path.parent.mkdir(parents=True, exist_ok=True)
     if lease_path.exists():
         raise RuntimeError(f"active GPU lease already present: {lease_path}")
-
     svc = service_runner or (lambda act, name: subprocess.run(_service_argv(act, name), capture_output=True, text=True, check=False).returncode)
     tel = telemetry_probe or _default_telemetry_probe
     hprobe = health_probe or _default_health_check
     wrun = workload_runner or (lambda cmd: subprocess.run(cmd, check=False).returncode)  # nosec B603
-
     dt_log = downtime_log or lease_path.with_name("service_downtime.log")
     rb_md = rollback_md or lease_path.with_name("ROLLBACK.md")
     rb_md.write_text(
@@ -95,7 +84,6 @@ def run_guarded_session(
         f"- Verify health: `{health_url}` returns `200 OK`\n",
         encoding="utf-8",
     )
-
     started_wall = dt.datetime.now(dt.timezone.utc).isoformat()
     started_mono = time.monotonic()
     lease_doc: dict[str, Any] = {
@@ -107,12 +95,10 @@ def run_guarded_session(
         "status": "running",
     }
     lease_path.write_text(json.dumps(lease_doc, indent=2) + "\n", encoding="utf-8")
-
     stop_event = threading.Event()
     restored = {"done": False, "deadman_fired": False, "health_ok": False, "thermal_throttle_events": 0, "vram_low_events": 0}
     telemetry_samples: list[dict[str, float]] = []
     restore_lock = threading.Lock()
-
     def _restore_service(reason: str) -> None:
         with restore_lock:
             if restored["done"]:
@@ -130,7 +116,6 @@ def run_guarded_session(
                 fh.write(json.dumps({"service": service_name, "started_at": started_wall, "reason": reason, "downtime_s": elapsed, "health_ok": ok}) + "\n")
             if lease_path.exists():
                 lease_path.unlink()
-
     def _watchdog() -> None:
         while not stop_event.wait(min(sample_interval, 0.25)):
             sample = tel()
@@ -150,7 +135,6 @@ def run_guarded_session(
                 restored["deadman_fired"] = True
                 _restore_service("deadman-timeout")
                 break
-
     wd = threading.Thread(target=_watchdog, daemon=True)
     exit_code = 1
     reason = "completed"
@@ -166,7 +150,6 @@ def run_guarded_session(
         if wd.is_alive():
             wd.join(timeout=1.0)
         _restore_service(reason)
-
     return {
         "exit_code": exit_code,
         "health_ok": restored["health_ok"],
@@ -176,8 +159,6 @@ def run_guarded_session(
         "downtime_log": str(dt_log),
         "rollback_md": str(rb_md),
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--lease-file", type=Path, default=Path(".gpu-lease.json"))
@@ -203,7 +184,5 @@ def main(argv: list[str] | None = None) -> int:
     )
     print(json.dumps(res, indent=2))
     return 0 if res["exit_code"] == 0 and res["health_ok"] else 1
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

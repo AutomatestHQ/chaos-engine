@@ -34,7 +34,6 @@ files skip the token and assignment checks. Report paths and known values are al
 for the report names a project's own tools generate. The core knows no report tool.
 """
 from __future__ import annotations
-
 import base64
 import binascii
 import fnmatch
@@ -51,7 +50,6 @@ import urllib.parse
 from collections import Counter
 from pathlib import Path
 from typing import Iterable, Iterator, Sequence
-
 DEFAULT_GUARDED_FILES = "src/main/resources/properties/secrets.properties,src/main/resources/secrets.properties,browserstack.yml"  # nosec B105 - file paths, not a secret
 ALLOW_FILE = ".secret-guard-allow"
 ALLOW_MAIN_FILE = ".secret-guard-allow-main"
@@ -85,22 +83,16 @@ REPORT_BLOB = re.compile(rb'd\("[^"]+","([A-Za-z0-9+/=]{16,})"\)')
 SECRET_LINE = re.compile(r"\s*[^#=:\s]+\s*[=:]\s*(\S{12,})")
 MINIMUM_VALUE_LENGTH = 12
 ZERO_SHA = re.compile(r"^0+$")
-
-
 def _git_executable() -> str:
     found = shutil.which("git")
     if not found:
         raise RuntimeError("secret_guard: git is not on PATH")
     return found
-
-
 def git(*args: str, data: bytes | None = None) -> bytes:
     """Run git and return its standard output."""
     return subprocess.run(  # nosec B603 - fixed git argv, no shell
         [_git_executable(), *args], input=data, capture_output=True, check=True
     ).stdout
-
-
 def _contained_secret_file(root: Path, name: str) -> Path | None:
     """Return a guarded path inside ``root``, or None if it is absolute or escapes via ``..``."""
     cleaned = (name or "").strip()
@@ -117,8 +109,6 @@ def _contained_secret_file(root: Path, name: str) -> Path | None:
     if resolved != base and base not in resolved.parents:
         return None
     return resolved
-
-
 def secret_values(root: Path, names: Iterable[str]) -> set[bytes]:
     """Read the literal secret values from the local secret files that exist."""
     values: set[bytes] = set()
@@ -137,8 +127,6 @@ def secret_values(root: Path, names: Iterable[str]) -> set[bytes]:
                 if len(value) >= MINIMUM_VALUE_LENGTH:
                     values.add(value.encode())
     return values
-
-
 def _json_values(node: object, values: set[bytes]) -> None:
     if isinstance(node, dict):
         for child in node.values():
@@ -148,8 +136,6 @@ def _json_values(node: object, values: set[bytes]) -> None:
             _json_values(child, values)
     elif isinstance(node, str) and len(node) >= MINIMUM_VALUE_LENGTH:
         values.add(node.encode())
-
-
 def allowed_globs(root: Path) -> list[str]:
     """Path globs whose files skip the token and assignment heuristics."""
     path = root / ALLOW_FILE
@@ -157,8 +143,6 @@ def allowed_globs(root: Path) -> list[str]:
         return []
     lines = path.read_text(encoding="utf-8").splitlines()
     return [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
-
-
 def blocked_paths(root: Path) -> re.Pattern[str]:
     """The core report and secret-file paths plus the project's own path regexes."""
     extra = [os.environ.get("SECRET_GUARD_PATHS", "").strip()]
@@ -171,8 +155,6 @@ def blocked_paths(root: Path) -> re.Pattern[str]:
         return BLOCKED_PATH
     core = BLOCKED_PATH.pattern.removeprefix("(?i)")
     return re.compile("|".join([core, *(f"(?:{pattern})" for pattern in extra)]), re.IGNORECASE)
-
-
 def _decoded_blobs(data: bytes) -> list[bytes]:
     blobs = [data]
     for encoded in REPORT_BLOB.findall(data):
@@ -181,8 +163,6 @@ def _decoded_blobs(data: bytes) -> list[bytes]:
         except (binascii.Error, ValueError):
             continue
     return blobs
-
-
 def _is_benign_framework_session_id(path: str, data: bytes, match: re.Match[bytes]) -> bool:
     """Exempt W3C WebDriver / Appium / BrowserStack UUID or hex ``sessionId`` trace fields (#799)."""
     key = match.group(1).lower().replace(b"_", b"")
@@ -196,8 +176,6 @@ def _is_benign_framework_session_id(path: str, data: bytes, match: re.Match[byte
     line = data[line_start : (len(data) if line_end < 0 else line_end)]
     norm_path = path.replace("\\", "/").casefold()
     return _FRAMEWORK_TRACE_CONTEXT.search(line) is not None or "allure-results" in norm_path
-
-
 def _shannon_entropy(value: str) -> float:
     """Return Shannon entropy in bits/char for *value*."""
     if not value:
@@ -205,8 +183,6 @@ def _shannon_entropy(value: str) -> float:
     length = len(value)
     counts = Counter(value)
     return -sum((count / length) * math.log2(count / length) for count in counts.values())
-
-
 def _load_gitleaks_allowlist(root: Path) -> dict[str, list[re.Pattern[str]]]:
     """Parse ``[allowlist]`` / ``[[allowlists]]`` paths and regexes from ``.gitleaks.toml``."""
     cfg = root / ".gitleaks.toml"
@@ -238,8 +214,6 @@ def _load_gitleaks_allowlist(root: Path) -> dict[str, list[re.Pattern[str]]]:
                 except re.error:
                     continue
     return empty
-
-
 def _has_high_entropy_generic_key(
     data: bytes,
     allow_regexes: Sequence[re.Pattern[str]] = (),
@@ -261,8 +235,6 @@ def _has_high_entropy_generic_key(
             continue
         return True
     return False
-
-
 def findings(
     path: str,
     data: bytes,
@@ -297,8 +269,6 @@ def findings(
     elif _has_high_entropy_generic_key(data, gl_regexes):
         found.append("high-entropy generic API key")
     return found
-
-
 _SMUG=re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\U000e0000-\U000e007f]")
 _HSEC=re.compile(r"(?i)(?:eyJ[\w-]{10,}\.eyJ[\w-]{10,}(?:\.[\w-]+)?|(?:gh[oprsu]_|github_pat_|sk-|xox[abp]-|AIza|AKIA)[\w-]{12,}|(?:(?:secret|password|x-api-key|api_?key|token)\s*[:=]\s*[\"']?|Bearer\s+)[\w.~+/=-]{12,})")
 _HTOK=re.compile(r"\b[\w+/=-]{24,}\b")
@@ -316,8 +286,6 @@ def sanitize_subagent_handback(text:str)->dict:
   if not(_WEBDRIVER_SESSION_UUID_OR_HEX.fullmatch(b) or _SHA256_HEX.fullmatch(b) or (_CAMEL.fullmatch(tk) and len(re.findall(r"[A-Z][a-z]{2,}",tk))>=3)) and any(c.isdigit() for c in tk) and any(c.isupper() for c in tk) and any(c.islower() for c in tk) and _shannon_entropy(tk)>=3.8:sc+=1;return "[REDACTED_SECRET]"
   return tk
  cl=_HTOK.sub(_er,cl);return {"text":cl,"scrubbed_secrets_count":sc,"stripped_codepoints":codes,"injection_flags":[n for n,p in _INJP if p.search(cl)],"elapsed_ms":round((time.perf_counter()-t0)*1000,3)}
-
-
 def staged() -> Iterator[tuple[str, bytes]]:
     """Blobs added or changed in the index."""
     already = _remote_blob_shas()
@@ -332,8 +300,6 @@ def staged() -> Iterator[tuple[str, bytes]]:
             except subprocess.CalledProcessError:
                 pass
         yield path, git("show", ":" + path)
-
-
 def pushed_revisions(refs: str) -> list[str]:
     """Turn pre-push stdin into rev-list arguments; refuse a direct push to main."""
     args: list[str] = []
@@ -351,8 +317,6 @@ def pushed_revisions(refs: str) -> list[str]:
             args.append("^" + remote_sha)
     # Blobs already on any remote are public; only new local commits need a scan (#7203).
     return [*args, "--not", "--remotes"] if args else args
-
-
 def _known(sha: str) -> bool:
     """True when the object exists locally."""
     try:
@@ -360,8 +324,6 @@ def _known(sha: str) -> bool:
     except subprocess.CalledProcessError:
         return False
     return True
-
-
 def _push_pairs(refs: str) -> list[tuple[str, str]]:
     """Local and remote SHAs for a pre-push stdin. Deletes are skipped."""
     pairs: list[tuple[str, str]] = []
@@ -376,8 +338,6 @@ def _push_pairs(refs: str) -> list[tuple[str, str]]:
             raise PermissionError(_direct_main_message(remote_ref))
         pairs.append((local_sha, remote_sha))
     return pairs
-
-
 def _remote_blob_shas() -> set[str]:
     """Blob SHAs already published on any remote. An empty set means scan the tip."""
     try:
@@ -390,8 +350,6 @@ def _remote_blob_shas() -> set[str]:
         if path:
             shas.add(sha)
     return shas
-
-
 def _range_blobs(local_sha: str, remote_sha: str) -> list[tuple[str, str]]:
     """Path and full blob SHA for every blob the push range will publish."""
     if not ZERO_SHA.match(remote_sha) and _known(remote_sha):
@@ -412,8 +370,6 @@ def _range_blobs(local_sha: str, remote_sha: str) -> list[tuple[str, str]]:
     ).decode().split()
     blobs = {kinds[index] for index in range(0, len(kinds) - 1, 2) if kinds[index + 1] == "blob"}
     return [(path, sha) for path, sha in listed if sha in blobs]
-
-
 def push_contents(refs: str) -> Iterator[tuple[str, bytes]]:
     """Blobs this push newly publishes. Blobs already on a remote are skipped.
 
@@ -432,8 +388,6 @@ def push_contents(refs: str) -> Iterator[tuple[str, bytes]]:
                 continue
             seen.add(sha)
             yield path, git("cat-file", "blob", sha)
-
-
 def revisions(args: list[str]) -> Iterator[tuple[str, bytes]]:
     """Blobs reachable from the given rev-list arguments, each once."""
     if not args:
@@ -456,13 +410,9 @@ def revisions(args: list[str]) -> Iterator[tuple[str, bytes]]:
         if sha in blob_shas and sha not in seen:
             seen.add(sha)
             yield path, git("cat-file", "blob", sha)
-
-
 YAML_MAPPING = re.compile(r"^(\s*)([^#:\n]+?)\s*:(?:\s+(.*)|\s*)$")
 ENV_VAR_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 REDACTED_BYTES = b"[REDACTED]"
-
-
 def _guarded_file_names(files: Iterable[str] | None = None) -> list[str]:
     source = (
         os.environ.get("SECRET_GUARD_FILES", DEFAULT_GUARDED_FILES).split(",")
@@ -470,8 +420,6 @@ def _guarded_file_names(files: Iterable[str] | None = None) -> list[str]:
         else files
     )
     return [name.strip() for name in source if name and name.strip()]
-
-
 def _strip_scalar_value(raw: str, *, allow_inline_comment: bool) -> str:
     """Extract a scalar string value without printing or expanding it."""
     text = raw.strip()
@@ -497,16 +445,12 @@ def _strip_scalar_value(raw: str, *, allow_inline_comment: bool) -> str:
             if ch == "#" and index > 0 and text[index - 1] in " \t":
                 return text[:index].rstrip()
     return text
-
-
 def _json_scalar(node: object) -> str | None:
     if isinstance(node, str):
         return node if node else None
     if isinstance(node, (int, float)) and not isinstance(node, bool):
         return str(node)
     return None
-
-
 def _json_find_key(node: object, key: str) -> str | None:
     if isinstance(node, dict):
         if key in node:
@@ -523,8 +467,6 @@ def _json_find_key(node: object, key: str) -> str | None:
             if found is not None:
                 return found
     return None
-
-
 def _read_json_key(text: str, key: str) -> str | None:
     try:
         data = json.loads(text or "null")
@@ -547,8 +489,6 @@ def _read_json_key(text: str, key: str) -> str | None:
             if found is not None:
                 return found
     return _json_find_key(data, key)
-
-
 def _read_yaml_key(text: str, key: str) -> str | None:
     stack: list[tuple[int, str]] = []
     leaf_match: str | None = None
@@ -580,8 +520,6 @@ def _read_yaml_key(text: str, key: str) -> str | None:
         if leaf_match is None and "." not in key and name == key:
             leaf_match = value
     return leaf_match
-
-
 def _read_kv_key(text: str, key: str, *, env_style: bool) -> str | None:
     for line in text.splitlines():
         stripped = line.strip()
@@ -605,8 +543,6 @@ def _read_kv_key(text: str, key: str, *, env_style: bool) -> str | None:
             value = _strip_scalar_value(raw_val, allow_inline_comment=env_style)
             return value if value else None
     return None
-
-
 def read_secret_key(
     root: Path, key: str, *, files: Iterable[str] | None = None
 ) -> str | None:
@@ -635,8 +571,6 @@ def read_secret_key(
         if value is not None:
             return value
     return None
-
-
 def _secret_byte_forms(secret: bytes) -> list[bytes]:
     """Raw secret plus base64 and URL-encoded forms that must not leak on output."""
     if not secret:
@@ -665,15 +599,11 @@ def _secret_byte_forms(secret: bytes) -> list[bytes]:
             if lowered and lowered not in forms:
                 forms.append(lowered)
     return forms
-
-
 def _percent_hex_class(byte: int) -> bytes:
     char = chr(byte)
     if char.isalpha():
         return b"[" + char.upper().encode("ascii") + char.lower().encode("ascii") + b"]"
     return re.escape(bytes((byte,)))
-
-
 def _percent_casefold_pattern(encoded: bytes) -> re.Pattern[bytes] | None:
     """Match ``encoded`` with any hex-digit case in ``%HH`` escapes."""
     if not re.search(rb"%[0-9A-Fa-f]{2}", encoded):
@@ -694,8 +624,6 @@ def _percent_casefold_pattern(encoded: bytes) -> re.Pattern[bytes] | None:
         parts.append(re.escape(encoded[index : index + 1]))
         index += 1
     return re.compile(b"".join(parts))
-
-
 def _scrub_bytes(data: bytes, secrets: Sequence[bytes]) -> bytes:
     if not data or not secrets:
         return data
@@ -709,8 +637,6 @@ def _scrub_bytes(data: bytes, secrets: Sequence[bytes]) -> bytes:
         if pattern is not None:
             scrubbed = pattern.sub(REDACTED_BYTES, scrubbed)
     return scrubbed
-
-
 def _write_stream(stream: object, data: bytes) -> None:
     if not data:
         return
@@ -721,8 +647,6 @@ def _write_stream(stream: object, data: bytes) -> None:
     else:
         stream.write(data.decode("utf-8", errors="replace"))  # type: ignore[attr-defined]
         stream.flush()  # type: ignore[attr-defined]
-
-
 def exec_with_secrets(
     root: Path,
     mappings: Sequence[tuple[str, str]],
@@ -748,7 +672,6 @@ def exec_with_secrets(
             print(f"secret_guard: secret key not found: {clean_key}", file=sys.stderr)
             return 2
         resolved.append((clean_env, value))
-
     env = dict(os.environ)
     scrub_set: set[bytes] = set(secret_values(base, guarded))
     for env_var, value in resolved:
@@ -756,7 +679,6 @@ def exec_with_secrets(
         for form in _secret_byte_forms(value.encode("utf-8")):
             scrub_set.add(form)
     ordered_secrets = sorted(scrub_set, key=len, reverse=True)
-
     try:
         completed = subprocess.run(  # nosec B603 - explicit argv without shell; output is scrubbed
             list(argv), env=env, capture_output=True, check=False
@@ -765,12 +687,9 @@ def exec_with_secrets(
         message = _scrub_bytes(f"secret_guard: failed to execute command: {exc}\n".encode("utf-8"), ordered_secrets)
         _write_stream(sys.stderr, message)
         return 127
-
     _write_stream(sys.stdout, _scrub_bytes(completed.stdout, ordered_secrets))
     _write_stream(sys.stderr, _scrub_bytes(completed.stderr, ordered_secrets))
     return completed.returncode
-
-
 def _parse_exec_with_secret_argv(argv: Sequence[str]) -> tuple[list[tuple[str, str]], list[str]] | None:
     mappings: list[tuple[str, str]] = []
     index = 0
@@ -794,8 +713,6 @@ def _parse_exec_with_secret_argv(argv: Sequence[str]) -> tuple[list[tuple[str, s
             return None
         mappings.append((key.strip(), env_var.strip()))
     return None
-
-
 def pre_rebase_findings_from_diff(diff_output: str) -> list[str]:
     """Flag `.gitignore` deletion/rename or new secret/binary adds from `git diff --name-status -M` output."""
     if not diff_output:
@@ -834,8 +751,6 @@ def pre_rebase_findings_from_diff(diff_output: str) -> list[str]:
         else:
             _collect_pre_rebase_entry(status, parts[1], parts[1], found)
     return found
-
-
 def _collect_pre_rebase_entry(status: str, old_path: str, new_path: str, found: list[str]) -> None:
     if status == "D" and old_path == ".gitignore":
         found.append(".gitignore (deleted)")
@@ -847,8 +762,6 @@ def _collect_pre_rebase_entry(status: str, old_path: str, new_path: str, found: 
     elif status.startswith("R"):
         if PRE_REBASE_BLOCKED_ADD.search(new_path) and not PRE_REBASE_BLOCKED_ADD.search(old_path):
             found.append(f"{new_path} (renamed from {old_path})")
-
-
 def pre_rebase_findings(
     base_ref: str, target_ref: str, *, cwd: Path | None = None
 ) -> list[str]:
@@ -868,15 +781,11 @@ def pre_rebase_findings(
         err = completed.stderr.decode("utf-8", errors="replace").strip()
         raise RuntimeError(err or f"git diff exited {completed.returncode}")
     return pre_rebase_findings_from_diff(completed.stdout.decode("utf-8", errors="replace"))
-
-
 def _resolve_root() -> Path:
     try:
         return Path(git("rev-parse", "--show-toplevel").decode().strip())
     except (subprocess.CalledProcessError, RuntimeError, OSError):
         return Path.cwd()
-
-
 def _is_ancestor(old_sha: str, new_sha: str) -> bool:
     """True when ``old_sha`` is an ancestor of ``new_sha`` (fast-forward)."""
     completed = subprocess.run(  # nosec B603 - fixed git argv, no shell
@@ -885,8 +794,6 @@ def _is_ancestor(old_sha: str, new_sha: str) -> bool:
         check=False,
     )
     return completed.returncode == 0
-
-
 def _ancestor_git_push_forces() -> bool:
     """Best-effort check of ancestor ``git push`` cmdline on Linux for explicit force flags."""
     pid = os.getppid()
@@ -917,8 +824,6 @@ def _ancestor_git_push_forces() -> bool:
         except (OSError, ValueError, IndexError):
             break
     return False
-
-
 def _approval_roots(root: Path) -> list[Path]:
     roots = [root]
     try:
@@ -931,8 +836,6 @@ def _approval_roots(root: Path) -> list[Path]:
     except (subprocess.CalledProcessError, OSError):
         pass
     return roots
-
-
 def _pushed_ref_names(refs: str) -> set[str]:
     names: set[str] = set()
     for line in refs.splitlines():
@@ -947,8 +850,6 @@ def _pushed_ref_names(refs: str) -> set[str]:
                     if ref.startswith(prefix):
                         names.add(ref[len(prefix) :])
     return names
-
-
 def _approval_matches_refs(approved_line: str, refs: str) -> bool:
     """True when *approved_line* targets a pushed ref (or specifies no ref target)."""
     tokens = approved_line.split()
@@ -974,8 +875,6 @@ def _approval_matches_refs(approved_line: str, refs: str) -> bool:
                 except subprocess.CalledProcessError:
                     pass
     return False
-
-
 def _has_git_force_approval(root: Path, refs: str = "") -> bool:
     """Read-only check that returns True iff a valid non-expired force-push approval exists."""
     now = time.time()
@@ -1000,8 +899,6 @@ def _has_git_force_approval(root: Path, refs: str = "") -> bool:
                 if _approval_matches_refs(entry, refs):
                     return True
     return False
-
-
 def _allow_main_push(root: Path) -> bool:
     """Return True when the owner has opted in to pushing directly to main/master."""
     val = os.environ.get("CHAOS_ALLOW_MAIN_PUSH", "").strip().casefold()
@@ -1013,8 +910,6 @@ def _allow_main_push(root: Path) -> bool:
     except OSError:
         pass
     return False
-
-
 def _direct_main_message(remote_ref: str) -> str:
     """Return the single-line message for blocked direct pushes to main/master."""
     return (
@@ -1025,8 +920,6 @@ def _direct_main_message(remote_ref: str) -> str:
         "Secret checks still run. "
         "This does not bypass server branch protection."
     )
-
-
 def _protected_ref_allowed(remote_ref: str, line: str) -> bool:
     """Return True when remote_ref is not protected or owner has approved this push."""
     if remote_ref not in PROTECTED_REFS:
@@ -1038,8 +931,6 @@ def _protected_ref_allowed(remote_ref: str, line: str) -> bool:
         return _has_git_force_approval(root, line)
     except (subprocess.CalledProcessError, OSError):
         return False
-
-
 def _consume_git_force_approval(root: Path, refs: str = "") -> bool:
     """Consume a scoped one-shot PreToolUse bridge token or force-push approval."""
     now = time.time()
@@ -1069,8 +960,6 @@ def _consume_git_force_approval(root: Path, refs: str = "") -> bool:
                     direct.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
                     return True
     return False
-
-
 def _force_push_refused(root: Path, refs: str) -> str:
     """Block non-fast-forward or explicit force updates without one-shot approval (#493)."""
     forced = False
@@ -1102,8 +991,6 @@ def _force_push_refused(root: Path, refs: str) -> str:
         "secret_guard BLOCKED force-push (force-push-without-approval): "
         "run `tool.py force-push-approve -- <command>` with explicit owner approval."
     )
-
-
 def main(argv: list[str], stdin: str = "") -> int:
     """Run the guard; return the process exit code."""
     if argv[:1] == ["--pre-rebase"]:
@@ -1130,7 +1017,6 @@ def main(argv: list[str], stdin: str = "") -> int:
             )
             return 2
         return 0
-
     if argv[:1] and (argv[0] == "--exec-with-secret" or argv[0].startswith("--exec-with-secret=")):
         parsed = _parse_exec_with_secret_argv(argv)
         if parsed is None:
@@ -1141,7 +1027,6 @@ def main(argv: list[str], stdin: str = "") -> int:
             return 2
         mappings, command = parsed
         return exec_with_secrets(_resolve_root(), mappings, command)
-
     root = _resolve_root()
     try:
         if argv[:1] == ["--push"]:
@@ -1170,7 +1055,5 @@ def main(argv: list[str], stdin: str = "") -> int:
             print(force_reason, file=sys.stderr)
             return 1
     return 0
-
-
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:], sys.stdin.read() if sys.argv[1:2] == ["--push"] else ""))

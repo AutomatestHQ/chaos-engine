@@ -3,9 +3,7 @@
 
 Stdlib only. CLI-first (gh, glab, az, acli/jira) -> env-token REST -> needs-auth.
 """
-
 from __future__ import annotations
-
 import argparse
 import base64
 import json
@@ -22,16 +20,13 @@ from pathlib import Path
 from typing import Any, Callable
 import urllib.parse
 from urllib.parse import urlparse
-
 _RUNTIME_DIR = str(Path(__file__).resolve().parent)
 if _RUNTIME_DIR not in sys.path:
     sys.path.insert(0, _RUNTIME_DIR)
-
 import domain_vault  # noqa: E402
 import plan_model  # noqa: E402
 import secret_guard  # noqa: E402
 import user_overlay  # noqa: E402
-
 _JIRA_KEY_RE = re.compile(r"\b([A-Z][A-Z0-9]{1,15}-\d+)\b")
 _GH_URL_RE = re.compile(r"^/([^/]+)/([^/]+)/(issues|pull)/(\d+)")
 _GL_URL_RE = re.compile(r"^/(.+?)/-/(issues|merge_requests)/(\d+)")
@@ -42,27 +37,20 @@ _AMBIGUOUS_RE = re.compile(
 )
 _AC_LINE_RE = re.compile(r"^\s*(?:[-*]|\d+[.)]|AC[-_ ]?\d+[:.)]?)\s+(.+)$")
 _GWT_RE = re.compile(r"\b(given|when|then)\b", re.IGNORECASE)
-
-
 class _TextHTMLParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self._parts: list[str] = []
-
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4"}:
             self._parts.append("\n")
         if tag == "li":
             self._parts.append("- ")
-
     def handle_data(self, data: str) -> None:
         self._parts.append(data)
-
     def text(self) -> str:
         raw = "".join(self._parts)
         return re.sub(r"\n{3,}", "\n\n", raw).strip()
-
-
 def html_to_markdown(value: str) -> str:
     """Normalize HTML work-item descriptions into readable Markdown."""
     if not value or "<" not in value:
@@ -71,8 +59,6 @@ def html_to_markdown(value: str) -> str:
     parser.feed(value)
     parser.close()
     return parser.text()
-
-
 def adf_to_markdown(node: Any) -> str:
     """Convert Atlassian Document Format (Jira REST v3) JSON into Markdown."""
     if node is None:
@@ -100,8 +86,6 @@ def adf_to_markdown(node: Any) -> str:
     if kind == "codeBlock":
         return f"```\n{children.strip()}\n```\n\n"
     return children
-
-
 def parse_work_item_ref(ref: str) -> dict[str, str]:
     """Classify a GitHub, GitLab, Azure Boards, or Jira URL/key."""
     text = str(ref or "").strip()
@@ -146,8 +130,6 @@ def parse_work_item_ref(ref: str) -> dict[str, str]:
         if m:
             return {"provider": "jira", "id": m.group(1), "url": text, "base_url": f"{parsed.scheme}://{parsed.netloc}"}
     raise ValueError(f"unsupported work-item URL: {text}")
-
-
 def _run_cli(argv: list[str]) -> tuple[int, str, str]:
     exe = shutil.which(argv[0])
     if not exe:
@@ -157,8 +139,6 @@ def _run_cli(argv: list[str]) -> tuple[int, str, str]:
         return int(completed.returncode), completed.stdout or "", completed.stderr or ""
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, "", str(exc)
-
-
 def _http_json(url: str, headers: dict[str, str]) -> dict[str, Any] | None:
     req = urllib.request.Request(url, headers={"Accept": "application/json", **headers})
     try:
@@ -167,8 +147,6 @@ def _http_json(url: str, headers: dict[str, str]) -> dict[str, Any] | None:
             return data if isinstance(data, dict) else None
     except (OSError, urllib.error.URLError, ValueError):
         return None
-
-
 def _needs_auth(provider: str, url: str) -> dict[str, Any]:
     hints = {
         "github": "Run `gh auth login` or set GITHUB_TOKEN.",
@@ -177,8 +155,6 @@ def _needs_auth(provider: str, url: str) -> dict[str, Any]:
         "jira": "Run `acli jira auth` or set JIRA_BASE_URL, JIRA_EMAIL, and JIRA_API_TOKEN.",
     }
     return {"status": "needs-auth", "provider": provider, "url": url, "fixNext": hints.get(provider, "Authenticate CLI or token.")}
-
-
 def _default_transport(parsed: dict[str, str]) -> dict[str, Any]:
     provider = parsed["provider"]
     if provider == "github":
@@ -254,8 +230,6 @@ def _default_transport(parsed: dict[str, str]) -> dict[str, Any]:
                 return {"status": "ok", "source": "rest:jira", "payload": data}
         return _needs_auth("jira", parsed["url"])
     return _needs_auth(provider, parsed["url"])
-
-
 def _scrub_value(value: Any) -> Any:
     if isinstance(value, str):
         # Scrub inline tokens/secrets detected by secret_guard or known patterns.
@@ -269,8 +243,6 @@ def _scrub_value(value: Any) -> Any:
     if isinstance(value, list):
         return [_scrub_value(v) for v in value]
     return value
-
-
 def _normalize_payload(parsed: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
     provider = parsed["provider"]
     item_id = parsed["id"]
@@ -343,7 +315,6 @@ def _normalize_payload(parsed: dict[str, str], payload: dict[str, Any]) -> dict[
         parent = None
         children = []
         links = re.findall(r"https?://[^\s)>\"']+", description + "\n" + "\n".join(c["body"] for c in comments))
-
     dedup_links = list(dict.fromkeys(lnk for lnk in links if lnk))
     linked_prs = [u for u in dedup_links if "/pull/" in u or "/pullrequest/" in u or "/merge_requests/" in u]
     doc_refs = [u for u in dedup_links if any(k in u.casefold() for k in ("confluence", "/wiki/", "figma.com", "openapi", "swagger"))]
@@ -365,8 +336,6 @@ def _normalize_payload(parsed: dict[str, str], payload: dict[str, Any]) -> dict[
         "acceptance_criteria": acs,
         "open_questions": open_questions,
     })
-
-
 def extract_acceptance_criteria(description: str, *, title: str = "") -> tuple[list[dict[str, str]], list[str]]:
     """Turn prose descriptions into atomic falsifiable AC-1..AC-n items + open_questions."""
     lines = description.splitlines()
@@ -389,7 +358,6 @@ def extract_acceptance_criteria(description: str, *, title: str = "") -> tuple[l
                 candidates.append(m.group(1).strip())
     if not candidates and title:
         candidates.append(f"Deliver verified behavior for: {title}")
-
     acs: list[dict[str, str]] = []
     questions: list[str] = []
     for idx, text in enumerate(candidates[:20], start=1):
@@ -403,8 +371,6 @@ def extract_acceptance_criteria(description: str, *, title: str = "") -> tuple[l
         if desc_amb:
             questions.append(f"Spec contains ambiguous qualifier(s): {', '.join(sorted(set(desc_amb)))}")
     return acs, questions
-
-
 def hydrate_work_item(
     project: Path,
     ref: str,
@@ -425,7 +391,6 @@ def hydrate_work_item(
     norm = _normalize_payload(parsed, raw_payload)
     overlay = user_overlay.project_overlay(project)
     user_overlay.ensure_skeleton(overlay)
-
     slug = re.sub(r"[^a-z0-9-]+", "-", f"{parsed['provider']}-{norm['id']}".casefold()).strip("-")
     raw_path = overlay / "raw" / "intake" / f"{slug}.json"
     raw_path.parent.mkdir(parents=True, exist_ok=True)
@@ -437,7 +402,6 @@ def hydrate_work_item(
         "raw": _scrub_value(raw_payload),
     }
     raw_path.write_text(json.dumps(raw_doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
     req_dir = overlay / "wiki" / "requirements"
     req_dir.mkdir(parents=True, exist_ok=True)
     brief_path = req_dir / f"{slug}.md"
@@ -470,7 +434,6 @@ def hydrate_work_item(
     )
     brief_path.write_text(brief_md, encoding="utf-8")
     domain_vault.rebuild_index(project, sync=False)
-
     seeded_task = ""
     if seed_plan:
         seeded_task = plan_task or slug
@@ -485,7 +448,6 @@ def hydrate_work_item(
         if plan_model.read_active_session(root=project) is not None:
             plan_model.bind_active_task(seeded_task, root=project)
         plan_model.emit_reflection_plan_epoch(seeded_task, root=project)
-
     return {
         "status": "ok",
         "id": norm["id"],
@@ -496,13 +458,9 @@ def hydrate_work_item(
         "open_questions": norm["open_questions"],
         "seeded_plan": seeded_task,
     }
-
-
 _GH_REPO_LIST_RE = re.compile(r"^/([^/]+)/([^/]+?)(?:/(issues|pulls|milestones(?:/\d+)?))?/?$")
 _GL_PROJ_LIST_RE = re.compile(r"^/(.+?)(?:/-/(issues|merge_requests))?/?$")
 _AZDO_PROJ_LIST_RE = re.compile(r"^/([^/]+)/([^/]+?)(?:/_(?:workitems|boards|backlogs).*)?/?$")
-
-
 def parse_backlog_ref(ref: str) -> dict[str, str]:
     """Classify a multi-item backlog URL (GitHub repo, GitLab project, Jira project/JQL, Azure Boards) or local bundle path."""
     text = str(ref or "").strip()
@@ -536,8 +494,6 @@ def parse_backlog_ref(ref: str) -> dict[str, str]:
         if m:
             return {"provider": "gitlab", "project_path": m.group(1).strip("/"), "host": parsed.netloc, "url": text}
     raise ValueError(f"unsupported backlog URL: {text}")
-
-
 def _default_list_transport(parsed: dict[str, str], *, limit: int = 50, state: str = "all") -> dict[str, Any]:
     provider = parsed["provider"]
     if provider == "local-bundle":
@@ -573,7 +529,6 @@ def _default_list_transport(parsed: dict[str, str], *, limit: int = 50, state: s
                 st = "closed" if m.group(1).strip().casefold() == "x" else "open"
                 items.append({"number": str(idx), "title": m.group(2).strip(), "state": st, "labels": ["checklist"], "body": m.group(2).strip(), "url": f"{p.name}#L{idx}"})
         return {"status": "ok", "source": "local:markdown", "items": items[:limit]}
-
     if provider == "github":
         repo = f"{parsed['owner']}/{parsed['repo']}"
         rc, out, _ = _run_cli(["gh", "issue", "list", "--repo", repo, "--state", state, "--limit", str(limit), "--json", "number,title,state,labels,body,comments,url,updatedAt"])
@@ -593,13 +548,11 @@ def _default_list_transport(parsed: dict[str, str], *, limit: int = 50, state: s
             except (OSError, urllib.error.URLError, ValueError):
                 pass
         return _needs_auth("github", parsed["url"])
-
     if provider == "gitlab":
         rc, out, _ = _run_cli(["glab", "issue", "list", "--repo", parsed["project_path"], "--per-page", str(min(limit, 100)), "-F", "json"])
         if rc == 0 and out.strip():
             return {"status": "ok", "source": "cli:glab", "items": json.loads(out)[:limit]}
         return _needs_auth("gitlab", parsed["url"])
-
     if provider == "jira":
         pkey = parsed.get("project_key", "")
         jql = f"project = {pkey} ORDER BY updated DESC" if pkey else "ORDER BY updated DESC"
@@ -617,7 +570,6 @@ def _default_list_transport(parsed: dict[str, str], *, limit: int = 50, state: s
             if data and isinstance(data.get("issues"), list):
                 return {"status": "ok", "source": "rest:jira", "items": data["issues"][:limit]}
         return _needs_auth("jira", parsed["url"])
-
     if provider == "azure-boards":
         wiql = f"SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = '{parsed['project']}' ORDER BY [System.ChangedDate] DESC"
         rc, out, _ = _run_cli(["az", "boards", "query", "--wiql", wiql, "-o", "json"])
@@ -632,10 +584,7 @@ def _default_list_transport(parsed: dict[str, str], *, limit: int = 50, state: s
                         items.append(single["payload"])
             return {"status": "ok", "source": "cli:az", "items": items}
         return _needs_auth("azure-boards", parsed["url"])
-
     return _needs_auth(provider, parsed["url"])
-
-
 def crawl_backlog(
     project: Path,
     ref: str,
@@ -653,7 +602,6 @@ def crawl_backlog(
     raw_items = fetched.get("items")
     if not isinstance(raw_items, list):
         return _needs_auth(parsed["provider"], parsed["url"])
-
     provider_for_norm = "github" if parsed["provider"] == "local-bundle" else parsed["provider"]
     hydrated_ids: list[str] = []
     for idx, payload in enumerate(raw_items[:limit], start=1):
@@ -706,7 +654,6 @@ def crawl_backlog(
         )
         (req_dir / f"{slug}.md").write_text(brief_md, encoding="utf-8")
         hydrated_ids.append(norm["id"])
-
     domain_vault.rebuild_index(project, sync=False)
     ckpt = project / ".chaos-engine-state" / "intake-crawl-checkpoint.json"
     ckpt.parent.mkdir(parents=True, exist_ok=True)
@@ -732,8 +679,6 @@ def crawl_backlog(
         "items": hydrated_ids,
         "checkpoint": ckpt.as_posix(),
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tool.py intake", description=__doc__)
     parser.add_argument("ref", help="Work-item URL/key, or project/board URL / local bundle with --crawl")
@@ -759,7 +704,5 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print(json.dumps(res, sort_keys=True))
     return 0 if res.get("status") == "ok" else 1
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

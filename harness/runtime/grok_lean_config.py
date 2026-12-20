@@ -3,9 +3,7 @@
 Merges ChaosEngine-owned spans into ``~/.grok/config.toml`` (or ``$GROK_HOME``)
 without clobbering foreign keys. Uninstall removes only the CE marker span.
 """
-
 from __future__ import annotations
-
 import contextlib
 import os
 import re
@@ -13,7 +11,6 @@ import shutil
 import tempfile
 import time
 from pathlib import Path
-
 try:  # Python 3.11+
     import tomllib as _toml
 except ImportError:  # pragma: no cover - older interpreters
@@ -21,7 +18,6 @@ except ImportError:  # pragma: no cover - older interpreters
         import tomli as _toml  # type: ignore[no-redef]
     except ImportError:
         _toml = None  # type: ignore[assignment]
-
 LEAN_START = "# CHAOSENGINE-GROK-LEAN:START"
 LEAN_END = "# CHAOSENGINE-GROK-LEAN:END"
 SKILLS_START = "# CHAOSENGINE-GROK-SKILLS:START"
@@ -32,7 +28,6 @@ UI_ASSIGNMENTS = (
     ("show_thinking_blocks", "true"),
     ("group_tool_verbs", "false"),
 )
-
 COMPAT_FALSE_KEYS = (
     "hooks",
     "rules",
@@ -41,7 +36,6 @@ COMPAT_FALSE_KEYS = (
     "skills",
     "sessions",
 )
-
 # First-pass lean skill disable set (#5805). Office/resume-* deferred.
 LEAN_GROK_SKILL_DISABLE = (
     "game-animation-frames",
@@ -51,11 +45,8 @@ LEAN_GROK_SKILL_DISABLE = (
     "game-ui-icons",
     "imagine",
 )
-
 _TABLE_HEADER = re.compile(r"^\[([^\]]+)\]\s*(?:#.*)?$")
 _ANY_HEADER = re.compile(r"^\[\[[^\]]+\]\]\s*(?:#.*)?$|^\[[^\]]+\]\s*(?:#.*)?$")
-
-
 def grok_home(home: Path | None = None) -> Path:
     """Return Grok home directory (``GROK_HOME`` or ``~/.grok``)."""
     env = os.environ.get("GROK_HOME")
@@ -64,28 +55,17 @@ def grok_home(home: Path | None = None) -> Path:
     if home is not None:
         return home / ".grok"
     from runtime.user_paths import home_dir
-
     return home_dir() / ".grok"
-
-
 def grok_user_config_path(home: Path | None = None) -> Path:
     return grok_home(home) / "config.toml"
-
-
 def grok_detected(*, which=shutil.which) -> bool:
     return which("grok") is not None
-
-
 def project_has_grok_hooks(project: Path) -> bool:
     path = project / ".grok" / "hooks" / "lifecycle.json"
     return path.is_file()
-
-
 def should_apply_grok_lean(project: Path, *, which=shutil.which) -> bool:
     """Apply lean compat when Grok CLI exists or project already has `.grok/hooks`."""
     return grok_detected(which=which) or project_has_grok_hooks(project)
-
-
 def lean_compat_block() -> str:
     lines = [LEAN_START]
     for section in ("compat.claude", "compat.cursor"):
@@ -95,8 +75,6 @@ def lean_compat_block() -> str:
         lines.append("")
     lines.append(LEAN_END)
     return "\n".join(lines).rstrip() + "\n"
-
-
 def lean_skills_block(disabled: tuple[str, ...] = LEAN_GROK_SKILL_DISABLE) -> str:
     items = ", ".join(f'"{name}"' for name in disabled)
     return (
@@ -105,16 +83,11 @@ def lean_skills_block(disabled: tuple[str, ...] = LEAN_GROK_SKILL_DISABLE) -> st
         f"disabled = [{items}]\n"
         f"{SKILLS_END}\n"
     )
-
-
 _ARRAY_HEADER = re.compile(r"^\[\[([^\]]+)\]\]\s*(?:#.*)?$")
-
 # What each marker span owns. Anything else found between the markers (for
 # example tables the Grok CLI appended before our END line) belongs to the user
 # and survives every strip (#8070).
 _SPAN_OWNERSHIP: dict[str, tuple[frozenset[str], frozenset[str]]] = {}
-
-
 def _register_ownership() -> None:
     _SPAN_OWNERSHIP[LEAN_START] = (
         frozenset({"compat.claude", "compat.cursor"}), frozenset(COMPAT_FALSE_KEYS)
@@ -123,8 +96,6 @@ def _register_ownership() -> None:
     _SPAN_OWNERSHIP[UI_START] = (
         frozenset({"ui"}), frozenset(key for key, _value in UI_ASSIGNMENTS)
     )
-
-
 def _foreign_lines(interior: list[str], start: str) -> list[str]:
     """Return the lines inside a span that ChaosEngine does not own, in order.
 
@@ -135,13 +106,11 @@ def _foreign_lines(interior: list[str], start: str) -> list[str]:
     current_owned = True  # assignments before any header belong to the host table
     pending_header: str | None = None
     owned_notes: list[str] = []
-
     def take_notes(foreign_next: bool) -> None:
         nonlocal owned_notes
         if foreign_next:
             kept.extend(owned_notes)
         owned_notes = []
-
     for line in interior:
         stripped = line.strip()
         array = _ARRAY_HEADER.match(stripped)
@@ -180,8 +149,6 @@ def _foreign_lines(interior: list[str], start: str) -> list[str]:
     while kept and not kept[-1].strip():
         kept.pop()
     return kept
-
-
 def _strip_marker_span(text: str, start: str, end: str) -> str:
     """Remove ChaosEngine-owned lines between paired markers; keep everything else.
 
@@ -220,16 +187,10 @@ def _strip_marker_span(text: str, start: str, end: str) -> str:
     if not result.strip():
         return ""
     return result
-
-
-
-
 def _ensure_trailing_newline(text: str) -> str:
     if not text:
         return ""
     return text if text.endswith("\n") else text + "\n"
-
-
 def _top_level_spans(lines: list[str]) -> list[tuple[str, int, int]]:
     """``(name, start, end)`` for each ``[table]``. An array header ends the previous table."""
     spans: list[tuple[str, int, int]] = []
@@ -252,15 +213,11 @@ def _top_level_spans(lines: list[str]) -> list[tuple[str, int, int]]:
     if start is not None:
         spans.append((name, start, len(lines)))
     return spans
-
-
 def _table_span(lines: list[str], wanted: str) -> tuple[int, int] | None:
     for name, start, end in _top_level_spans(lines):
         if name == wanted:
             return start, end
     return None
-
-
 def _keys_in_span(lines: list[str], start: int, end: int) -> set[str]:
     found: set[str] = set()
     for line in lines[start + 1 : end]:
@@ -268,8 +225,6 @@ def _keys_in_span(lines: list[str], start: int, end: int) -> set[str]:
         if key:
             found.add(key)
     return found
-
-
 def merge_lean_compat(text: str) -> str:
     """Install lean compat keys. An existing table is updated in place, never duplicated."""
     body = _strip_marker_span(text, LEAN_START, LEAN_END)
@@ -304,13 +259,9 @@ def merge_lean_compat(text: str) -> str:
         block.append("# lean compat keys are in the existing tables")
     block.append(LEAN_END)
     return rebuilt + "\n".join(block) + "\n"
-
-
 def remove_lean_compat(text: str) -> str:
     """Remove only the CE lean-compat marker span."""
     return _strip_marker_span(text, LEAN_START, LEAN_END)
-
-
 def lean_compat_applied(text: str) -> bool:
     """True when the marker is present and every lean key lives in a compat table."""
     if LEAN_START not in text or LEAN_END not in text:
@@ -321,9 +272,6 @@ def lean_compat_applied(text: str) -> bool:
         if span is None or not set(COMPAT_FALSE_KEYS) <= _keys_in_span(lines, span[0], span[1]):
             return False
     return True
-
-
-
 def grok_ui_block() -> str:
     """Owned ``[ui]`` span. Used only when the user has no ``[ui]`` table."""
     lines = [UI_START, "[ui]"]
@@ -331,8 +279,6 @@ def grok_ui_block() -> str:
         lines.append(f"{key} = {value}")
     lines.append(UI_END)
     return "\n".join(lines) + "\n"
-
-
 def _assignment_key(line: str) -> str | None:
     bare = line.split("#", 1)[0].strip()
     if not bare or bare.startswith("["):
@@ -340,8 +286,6 @@ def _assignment_key(line: str) -> str | None:
     key, _sep, _value = bare.partition("=")
     key = key.strip()
     return key or None
-
-
 def _ui_table_span(lines: list[str]) -> tuple[int, int] | None:
     """Return ``[start, end)`` covering a top-level ``[ui]`` table, header included."""
     start = None
@@ -360,8 +304,6 @@ def _ui_table_span(lines: list[str]) -> tuple[int, int] | None:
     if start is None:
         return None
     return start, len(lines)
-
-
 def _keys_in_ui(lines: list[str], start: int, end: int) -> set[str]:
     found: set[str] = set()
     for line in lines[start + 1 : end]:
@@ -369,8 +311,6 @@ def _keys_in_ui(lines: list[str], start: int, end: int) -> set[str]:
         if key:
             found.add(key)
     return found
-
-
 def merge_grok_ui(text: str) -> str:
     """Pin thinking visibility without a second ``[ui]`` table or clobbering user keys."""
     body = _strip_marker_span(text, UI_START, UI_END)
@@ -391,13 +331,9 @@ def merge_grok_ui(text: str) -> str:
     insertion.append(UI_END)
     updated = lines[:end] + insertion + lines[end:]
     return _ensure_trailing_newline("\n".join(updated))
-
-
 def remove_grok_ui(text: str) -> str:
     """Remove only the CE Grok UI marker span."""
     return _strip_marker_span(text, UI_START, UI_END)
-
-
 def grok_ui_applied(text: str) -> bool:
     """True when both pins are set, either by the user or inside the CE span."""
     body = _strip_marker_span(text, UI_START, UI_END)
@@ -412,16 +348,12 @@ def grok_ui_applied(text: str) -> bool:
         if key not in outside and not in_span:
             return False
     return True
-
-
 class GrokConfigWriteRefused(OSError):
     """Raised when a write would corrupt ``config.toml`` or touch a protected home.
 
     An ``OSError`` subtype so callers that already handle I/O failures (doctor
     heal paths catch ``OSError``) report a refused write instead of crashing.
     """
-
-
 def _toml_problem(text: str) -> str | None:
     if _toml is None or not text.strip():
         return None
@@ -430,8 +362,6 @@ def _toml_problem(text: str) -> str | None:
     except Exception as error:  # noqa: BLE001 - any parser error refuses the write
         return str(error)
     return None
-
-
 def _guard_protected_home(path: Path) -> None:
     """Test isolation tripwire: refuse writes under ``CHAOS_ENGINE_PROTECTED_GROK_HOME``."""
     protected = os.environ.get("CHAOS_ENGINE_PROTECTED_GROK_HOME", "").strip()
@@ -455,16 +385,10 @@ def _guard_protected_home(path: Path) -> None:
             f"refusing to write {target}: it is under the protected Grok home {root} "
             "(tests must sandbox GROK_HOME/HOME, #8070)"
         )
-
-
 CONFIG_LOCK_TIMEOUT_SECONDS = 10.0
-
-
 def lock_retry_delay(attempt: int) -> float:
     """Backoff for a contended msvcrt byte-range lock. ``attempt`` is 0-based."""
     return min(0.5, 0.01 * (2 ** min(max(attempt, 0), 8)))
-
-
 @contextlib.contextmanager
 def _config_lock(path: Path):
     """Exclusive advisory lock beside ``path`` so ChaosEngine writers serialize."""
@@ -474,11 +398,9 @@ def _config_lock(path: Path):
         windows_lock = False
         try:
             import fcntl
-
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
         except ImportError:  # pragma: no cover - Windows
             import msvcrt
-
             windows_lock = True
             handle.seek(0)
             attempt = 0
@@ -501,15 +423,11 @@ def _config_lock(path: Path):
                 handle.seek(0)
                 msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
         handle.close()
-
-
 def _read_snapshot(path: Path) -> bytes | None:
     try:
         return path.read_bytes()
     except FileNotFoundError:
         return None
-
-
 def _write_temp(path: Path, data: bytes) -> str:
     """Write ``data`` to a fsynced temp file beside ``path``; return its name."""
     mode = None
@@ -528,8 +446,6 @@ def _write_temp(path: Path, data: bytes) -> str:
             os.unlink(tmp_name)
         raise
     return tmp_name
-
-
 def _commit_temp(tmp_name: str, path: Path) -> None:
     try:
         os.replace(tmp_name, path)
@@ -543,8 +459,6 @@ def _commit_temp(tmp_name: str, path: Path) -> None:
             os.fsync(dir_fd)
         finally:
             os.close(dir_fd)
-
-
 def update_config_file(
     path: Path,
     transform,
@@ -597,8 +511,6 @@ def update_config_file(
     raise GrokConfigWriteRefused(
         f"refusing to write {path}: another writer kept changing it; file left unchanged"
     )
-
-
 def apply_grok_ui_file(path: Path, *, dry_run: bool = False) -> dict[str, object]:
     result: dict[str, object] = {"path": str(path), "changed": False, "status": "healthy"}
     before, after = update_config_file(path, lambda text: merge_grok_ui(text), dry_run=dry_run)
@@ -608,8 +520,6 @@ def apply_grok_ui_file(path: Path, *, dry_run: bool = False) -> dict[str, object
     result["changed"] = True
     result["detail"] = "grok-ui-applied"
     return result
-
-
 def remove_grok_ui_file(path: Path, *, dry_run: bool = False) -> dict[str, object]:
     result: dict[str, object] = {"path": str(path), "changed": False, "status": "healthy"}
     if not path.is_file():
@@ -622,15 +532,11 @@ def remove_grok_ui_file(path: Path, *, dry_run: bool = False) -> dict[str, objec
     result["changed"] = True
     result["detail"] = "grok-ui-removed"
     return result
-
-
 def _disabled_names(line: str) -> list[str] | None:
     if _assignment_key(line) != "disabled":
         return None
     raw = line.split("=", 1)[1].split("#", 1)[0]
     return re.findall(r'"([^"]+)"', raw)
-
-
 def _balanced_end(lines: list[str], index: int) -> int:
     """Exclusive end of the assignment at ``index``, including a multiline array."""
     code = lines[index].split("#", 1)[0]
@@ -643,8 +549,6 @@ def _balanced_end(lines: list[str], index: int) -> int:
         if depth <= 0:
             return cursor + 1
     return len(lines)
-
-
 def _flatten_disabled(lines: list[str], start: int, end: int) -> list[str]:
     """Collapse a multiline ``disabled`` array so the table stays valid TOML."""
     region = lines[start + 1 : end]
@@ -662,8 +566,6 @@ def _flatten_disabled(lines: list[str], start: int, end: int) -> list[str]:
         flat.append(f"disabled = [{items}]")
         index = stop
     return [*lines[: start + 1], *flat, *lines[end:]]
-
-
 def merge_lean_skills(
     text: str, disabled: tuple[str, ...] = LEAN_GROK_SKILL_DISABLE
 ) -> str:
@@ -709,12 +611,8 @@ def merge_lean_skills(
         rebuilt = ""
     marker = f"{SKILLS_START}\n# lean skills live in the existing skills table\n{SKILLS_END}\n"
     return rebuilt + marker
-
-
 def remove_lean_skills(text: str) -> str:
     return _strip_marker_span(text, SKILLS_START, SKILLS_END)
-
-
 def lean_skills_applied(
     text: str, disabled: tuple[str, ...] = LEAN_GROK_SKILL_DISABLE
 ) -> bool:
@@ -728,8 +626,6 @@ def lean_skills_applied(
     blob = "\n".join(lines[span[0] : span[1]])
     interior = text.split(SKILLS_START, 1)[1].split(SKILLS_END, 1)[0]
     return all(name in blob or name in interior for name in disabled)
-
-
 def lean_skills_flag_enabled(
     *,
     cli_flag: bool | None = None,
@@ -748,8 +644,6 @@ def lean_skills_flag_enabled(
         "yes",
         "YES",
     }
-
-
 def apply_lean_compat_file(
     path: Path,
     *,
@@ -768,8 +662,6 @@ def apply_lean_compat_file(
     result["changed"] = True
     result["detail"] = "lean-compat-applied"
     return result
-
-
 def remove_lean_compat_file(path: Path, *, dry_run: bool = False) -> dict[str, object]:
     result: dict[str, object] = {
         "path": str(path),
@@ -786,8 +678,6 @@ def remove_lean_compat_file(path: Path, *, dry_run: bool = False) -> dict[str, o
     result["changed"] = True
     result["detail"] = "lean-compat-removed"
     return result
-
-
 def apply_lean_skills_file(
     path: Path,
     *,
@@ -806,8 +696,6 @@ def apply_lean_skills_file(
     result["changed"] = True
     result["detail"] = "lean-skills-applied"
     return result
-
-
 def remove_lean_skills_file(path: Path, *, dry_run: bool = False) -> dict[str, object]:
     result: dict[str, object] = {
         "path": str(path),
@@ -824,8 +712,6 @@ def remove_lean_skills_file(path: Path, *, dry_run: bool = False) -> dict[str, o
     result["changed"] = True
     result["detail"] = "lean-skills-removed"
     return result
-
-
 def sync_project_grok_lean(
     project: Path,
     *,
@@ -868,8 +754,6 @@ def sync_project_grok_lean(
         "path": str(path),
     }
     return report
-
-
 def doctor_lean_compat(
     project: Path,
     *,
@@ -937,8 +821,6 @@ def doctor_lean_compat(
             f"into {path}."
         ),
     }
-
-
 def doctor_lean_skills_tip(
     project: Path,
     *,
@@ -972,15 +854,11 @@ def doctor_lean_skills_tip(
             f"{SKILLS_START} span from ~/.grok/config.toml."
         ),
     }
-
-
 def _inspect_skill_path(item: dict) -> str:
     source = item.get("source")
     if isinstance(source, dict):
         return str(source.get("path") or "")
     return str(item.get("path") or source or item.get("target") or item.get("location") or "")
-
-
 def duplicate_chaos_engine_skills_from_inspect(
     payload: object,
 ) -> list[str]:
@@ -1026,8 +904,6 @@ def duplicate_chaos_engine_skills_from_inspect(
         if normalized not in seen:
             seen.append(normalized)
     return seen if len(seen) >= 2 else []
-
-
 def expected_chaos_engine_pointer_pair(paths: list[str]) -> bool:
     """True when grok lists only the plugin stub plus one router pointer.
 
@@ -1042,8 +918,6 @@ def expected_chaos_engine_pointer_pair(paths: list[str]) -> bool:
     has_grok = any(".grok/skills/chaos-engine" in path for path in norms)
     has_plugin = any("plugins/chaos-engine/skills/chaos-engine" in path for path in norms)
     return has_plugin and (has_agents or has_grok)
-
-
 def doctor_grok_skill_dedupe(
     project: Path,
     *,
@@ -1053,7 +927,6 @@ def doctor_grok_skill_dedupe(
     """Sync-advisory when grok inspect shows duplicate chaos-engine skills."""
     import json
     import subprocess
-
     command = executable or shutil.which("grok")
     if not command:
         return {"status": "skipped", "detail": "grok-not-detected"}
@@ -1093,12 +966,9 @@ def doctor_grok_skill_dedupe(
             "does not load a second full body."
         ),
     }
-
-
 def _fmt_toml_val(val: object) -> str:
     import datetime as _dt
     import json as _json
-
     if isinstance(val, bool):
         return "true" if val else "false"
     if isinstance(val, (int, float)):
@@ -1110,15 +980,10 @@ def _fmt_toml_val(val: object) -> str:
     if isinstance(val, (list, tuple)):
         return "[" + ", ".join(_fmt_toml_val(v) for v in val) + "]"
     raise TypeError(f"Unsupported TOML scalar: {val!r}")
-
-
 def _fmt_toml_key(k: object) -> str:
     import json as _json
-
     raw = str(k)
     return raw if re.fullmatch(r"[A-Za-z0-9_-]+", raw) else _json.dumps(raw)
-
-
 def _dump_toml(doc: dict[str, object], prefix: str = "") -> list[str]:
     lines: list[str] = []
     scalars = {k: v for k, v in doc.items() if not isinstance(v, dict)}
@@ -1131,8 +996,6 @@ def _dump_toml(doc: dict[str, object], prefix: str = "") -> list[str]:
         ks = _fmt_toml_key(k)
         lines.extend(_dump_toml(sub, f"{prefix}.{ks}" if prefix else ks))
     return lines
-
-
 def merge_project_grok_config(project: Path) -> Path:
     if _toml is None:
         raise RuntimeError("tomllib is required")

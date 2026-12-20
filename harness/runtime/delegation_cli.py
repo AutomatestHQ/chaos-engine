@@ -1,11 +1,7 @@
 """CLI wrapper exposing delegation receipt commands through tool.py (#859)."""
-
 from __future__ import annotations
-
 import sys
 from pathlib import Path
-
-
 def _delegation_gate_path(installed_root: Path | None) -> Path | None:
     if installed_root is not None:
         base = Path(installed_root)
@@ -18,8 +14,6 @@ def _delegation_gate_path(installed_root: Path | None) -> Path | None:
             if cand.is_file():
                 return cand
     return None
-
-
 def main(arguments: list[str] | None = None, installed_root: Path | None = None) -> int:
     """Delegate ``tool.py delegation ...`` to hooks/delegation_gate.py via _loader."""
     args = list(sys.argv[1:] if arguments is None else arguments)
@@ -39,7 +33,5 @@ def main(arguments: list[str] | None = None, installed_root: Path | None = None)
         from hooks._part_loader import load_module
     gate = load_module("_chaos_engine_delegation_gate_cli", gate_path)
     return int(gate.main(args))
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

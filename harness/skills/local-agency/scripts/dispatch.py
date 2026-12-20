@@ -5,9 +5,7 @@ Stdlib only. Never installs OpenCode, never starts servers, never invokes FreeTo
 launch/serve helpers, and never falls back to OmniRoute unless the caller passes
 ``--allow-cloud``.
 """
-
 from __future__ import annotations
-
 import argparse
 import importlib.util
 import io
@@ -26,15 +24,10 @@ from pathlib import Path
 from types import ModuleType
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
-
 SCRIPT_DIR = Path(__file__).resolve().parent
 SKILLS_ROOT = SCRIPT_DIR.parents[1]
-
-
 # Issue #597: delegates pick up this repo unless a brief/--project names another.
 DEFAULT_DELEGATE_REPO = "AutomatestHQ/chaos-engine"
-
-
 def _origin_slug(root: Path) -> str:
     """Return owner/repo for root's origin remote, or empty."""
     git = shutil.which("git")
@@ -57,8 +50,6 @@ def _origin_slug(root: Path) -> str:
         completed.stdout.strip(),
     )
     return match.group(1) if match else ""
-
-
 def default_delegate_project(explicit: Path | str | None = None, *, cwd: Path | None = None) -> Path:
     """Resolve the delegate project root.
 
@@ -76,9 +67,6 @@ def default_delegate_project(explicit: Path | str | None = None, *, cwd: Path | 
             break
         cursor = cursor.parent
     return start
-
-
-
 def _harness_module(name: str) -> Path:
     """Prefer ``runtime/<name>`` beside the skills tree; fall back to a flat file."""
     root = SKILLS_ROOT.parent
@@ -86,31 +74,19 @@ def _harness_module(name: str) -> Path:
     if nested.is_file():
         return nested
     return root / name
-
-
 CE_BRIEF_PATH = _harness_module("ce_brief.py")
-
-
 def load_ce_brief():
     """Import chaos-engine/ce_brief.py by path (stdlib only)."""
     return _load_module("ce_brief", CE_BRIEF_PATH)
-
-
 def attach_ce_brief(out: dict[str, object], project: Path | None = None) -> dict[str, object]:
     """Attach locator-only CE brief payload under ce_brief (#6068)."""
     brief = load_ce_brief().build_brief(project=project)
     out["ce_brief"] = brief
     return out
-
-
 SESSION_TOKEN_USAGE_PATH = _harness_module("session_token_usage.py")
-
-
 def load_session_token_usage():
     """Import chaos-engine/session_token_usage.py by path."""
     return _load_module("session_token_usage", SESSION_TOKEN_USAGE_PATH)
-
-
 def runtime_class_for(runtime: str) -> str:
     """Map dispatch runtime id to session_token_usage coarse class (#6069).
 
@@ -123,8 +99,6 @@ def runtime_class_for(runtime: str) -> str:
     if runtime in OPENAI_COMPAT_BASES:
         return "openai-compat"
     return "unknown"
-
-
 def record_local_usage_from_chat(
     *,
     session_id: str,
@@ -153,28 +127,18 @@ def record_local_usage_from_chat(
         runtime_class=runtime_class_for(runtime),
         project=project,
     )
-
-
-
 # Prefer FreeToken, then OpenAI-compat peers. Order is intentional.
 RUNTIME_RANK = ("freetoken", "ollama", "lmstudio", "llamacpp", "colibri")
-
 FREETOKEN_OPENAI_BASE = "http://127.0.0.1:1919/v1"
 FREETOKEN_MODELS_URL = "http://127.0.0.1:1919/v1/models"
-
 COLIBRI_OPENAI_BASE = "http://127.0.0.1:8000/v1"
 COLIBRI_MODELS_URL = "http://127.0.0.1:8000/v1/models"
-
 OPENAI_COMPAT_BASES = {
     "ollama": "http://127.0.0.1:11434/v1",
     "lmstudio": "http://127.0.0.1:1234/v1",
     "llamacpp": "http://127.0.0.1:8080/v1",
 }
-
-
 DURABLE_OPENCODE_MARKERS = (".config/opencode", ".opencode")
-
-
 def is_durable_opencode_dir(directory: Path) -> bool:
     """True when a write would land in a durable OpenCode config location."""
     resolved = directory.expanduser().resolve()
@@ -183,19 +147,12 @@ def is_durable_opencode_dir(directory: Path) -> bool:
         return True
     rendered = str(resolved).replace("\\", "/").lower()
     return any(marker in rendered for marker in DURABLE_OPENCODE_MARKERS)
-
-
-
 # ---------------------------------------------------------------------------
 # Issue 517 / 524 – pre-dispatch brief check for small-context writers
 # ---------------------------------------------------------------------------
-
 FROZEN_FIXTURES = {"questions.json"}
-
 FILE_CAP = 1400
 LINE_CEILING = 1700
-
-
 def _parse_brief_scope(brief_text: str) -> dict[str, object] | None:
     """Return {\"symbols\": [...], \"lines\": [(start, end)]} or None if absent."""
     symbols: list[str] = []
@@ -226,8 +183,6 @@ def _parse_brief_scope(brief_text: str) -> dict[str, object] | None:
     if symbols or lines:
         return {"symbols": symbols, "lines": lines}
     return None
-
-
 def _parse_brief_frozen_files(brief_text: str) -> list[str] | None:
     """Return a ``frozen_files`` list from the brief text, or None."""
     for raw_line in brief_text.splitlines():
@@ -240,8 +195,6 @@ def _parse_brief_frozen_files(brief_text: str) -> list[str] | None:
                 return []
             return [item.strip().strip("'\"") for item in inner.split(",")]
     return None
-
-
 def _brief_would_overwrite_frozen(brief_text: str) -> str | None:
     """Return the frozen fixture path if the brief references it, else None.
 
@@ -259,8 +212,6 @@ def _brief_would_overwrite_frozen(brief_text: str) -> str | None:
                 if any(kw in lower for kw in ("write", "edit", "modify", "change", "overwrite", "replace", "new ", "set ")):
                     return fixture
     return None
-
-
 def _brief_would_read_oversized(brief_text: str, context_budget: int) -> str | None:
     """Return a file path the brief asks to read that exceeds context_budget, else None."""
     for raw_line in brief_text.splitlines():
@@ -283,14 +234,10 @@ def _brief_would_read_oversized(brief_text: str, context_budget: int) -> str | N
             if end_line > context_budget // 50:
                 return fpath
     return None
-
-
 _NEGATION_RE = re.compile(
     r"\b(do\s+not|don't|never|no\s+(to\s+)?(change|edit|modify|overwrite|replace))\b",
     re.IGNORECASE,
 )
-
-
 def _brief_modifies_protected(brief_text: str) -> str | None:
     """Return FILE_CAP or LINE_CEILING if the brief would modify them, else None.
 
@@ -306,15 +253,11 @@ def _brief_modifies_protected(brief_text: str) -> str | None:
             if "file_cap" in lower or "line_ceiling" in lower:
                 return "FILE_CAP" if "file_cap" in lower else "LINE_CEILING"
     return None
-
-
 _BRIEF_FILE_RE = re.compile(
     r"(?:brief\s+file|brief-file|brief_path)\s+"
     r"(?:is|at|:|=|\")?\s*"
     r"(/[^\s\"',;)<>]+)",
 )
-
-
 def _resolve_brief_file(brief_text: str, project: Path | None = None) -> str | None:
     """If *brief_text* names a brief-file path on disk, return its contents; else ``None``."""
     m = _BRIEF_FILE_RE.search(brief_text)
@@ -329,8 +272,6 @@ def _resolve_brief_file(brief_text: str, project: Path | None = None) -> str | N
     if project and (project / fpath).is_file():
         return (project / fpath).read_text(encoding="utf-8")
     return None
-
-
 def validate_brief_check(
     brief_text: str,
     context_budget: int,
@@ -348,10 +289,8 @@ def validate_brief_check(
     """
     if context_budget > 65536:
         return {"ok": True}
-
     # Resolve a named brief file – validate on its content, not the prompt.
     effective_text = _resolve_brief_file(brief_text, project) or brief_text
-
     # Hard rejections – apply regardless of scope presence
     frozen_hit = _brief_would_overwrite_frozen(effective_text)
     if frozen_hit:
@@ -359,37 +298,29 @@ def validate_brief_check(
             "ok": False,
             "reason": f"brief would overwrite frozen fixture: {frozen_hit}",
         }
-
     oversized = _brief_would_read_oversized(effective_text, context_budget)
     if oversized:
         return {
             "ok": False,
             "reason": f"brief would read a file larger than the stated context budget ({oversized})",
         }
-
     protected = _brief_modifies_protected(effective_text)
     if protected:
         return {
             "ok": False,
             "reason": f"brief would modify protected constant: {protected}",
         }
-
     # Check for explicit patch scope or frozen_files
     scope = _parse_brief_scope(effective_text)
     frozen = _parse_brief_frozen_files(effective_text)
-
     has_scope = bool(scope and (scope.get("symbols") or scope.get("lines")))
     has_frozen = frozen is not None
-
     if not has_scope and not has_frozen:
         return {
             "ok": False,
             "reason": "brief lacks explicit patch scope (symbol or line range) and frozen_files list",
         }
-
     return {"ok": True}
-
-
 def _brief_pasted_doc_missing_newline(brief_text: str) -> str | None:
     """Return the path of a pasted documentation body that lacks a trailing newline."""
     lines = brief_text.splitlines(keepends=True)
@@ -411,8 +342,6 @@ def _brief_pasted_doc_missing_newline(brief_text: str) -> str | None:
             continue
         return stripped
     return None
-
-
 def validate_small_context_brief(
     brief_text: str, n_ctx: int, root: Path | None = None
 ) -> dict[str, object]:
@@ -450,14 +379,10 @@ def validate_small_context_brief(
                 "reason": "brief references a whole file over 500 lines without a line range",
             }
     return {"ok": True}
-
-
 REQUIRED_CE_POINTERS = (
     "AGENTS.md",
     ".agents/skills/chaos-engine/SKILL.md",
 )
-
-
 def require_ce_pointers(project: Path | None = None) -> dict[str, object]:
     """Fail closed when project CE pointers for OpenCode are missing (#6070).
 
@@ -483,8 +408,6 @@ def require_ce_pointers(project: Path | None = None) -> dict[str, object]:
             ),
         }
     return {"ok": True, "project": str(root), "missing": []}
-
-
 def _project_root_from_args(args: argparse.Namespace) -> Path | None:
     """Prefer explicit --project, else --workdir, else default harness pickup (#597)."""
     project = getattr(args, "project", None)
@@ -494,28 +417,18 @@ def _project_root_from_args(args: argparse.Namespace) -> Path | None:
     if workdir:
         return default_delegate_project(workdir)
     return default_delegate_project()
-
-
 DISPATCH_MODES = ("mechanical", "design")
-
-
 def resolve_dispatch_mode(args: argparse.Namespace) -> str:
     """Return mechanical|design. Default mechanical for 7B tool loops (#6073)."""
     mode = getattr(args, "mode", None) or "mechanical"
     if mode not in DISPATCH_MODES:
         raise ValueError(f"unsupported dispatch mode: {mode}")
     return mode
-
-
 def wants_ce_brief(args: argparse.Namespace) -> bool:
     """Design mode always attaches CE brief; mechanical only when flagged."""
     if resolve_dispatch_mode(args) == "design":
         return True
     return bool(getattr(args, "with_ce_brief", False))
-
-
-
-
 def _load_module(name: str, path: Path) -> ModuleType:
     """Load a sibling probe module by path."""
     spec = importlib.util.spec_from_file_location(name, path)
@@ -534,31 +447,21 @@ def _load_module(name: str, path: Path) -> ModuleType:
             sys.modules.pop(spec.name, None)
         raise
     return module
-
-
 def freetoken_probe() -> ModuleType:
     """Import the FreeToken probe helper."""
     return _load_module("freetoken_probe", SKILLS_ROOT / "local-runtimes/scripts/freetoken/probe.py")
-
-
 def colibri_probe() -> ModuleType:
     """Import the Colibri probe helper."""
     return _load_module("colibri_probe", SKILLS_ROOT / "local-runtimes/scripts/colibri/probe.py")
-
-
 def rog_freetoken_gate() -> ModuleType:
     """Import the ROG FreeToken host gate (#6021)."""
     return _load_module("require_rog_freetoken", SCRIPT_DIR / "require_rog_freetoken.py")
-
-
 def local_openai_probe() -> ModuleType:
     """Import the local OpenAI-compat probe helper."""
     return _load_module(
         "local_openai_compat_probe",
         SKILLS_ROOT / "local-runtimes/scripts/local-openai-compat/probe.py",
     )
-
-
 def loopback_openai_base(url: str) -> bool:
     """Accept only http loopback OpenAI-compat base URLs ending in /v1."""
     parsed = urlsplit(url)
@@ -572,20 +475,14 @@ def loopback_openai_base(url: str) -> bool:
         and not parsed.query
         and not parsed.fragment
     )
-
-
 def agency_present(binary: str = "opencode") -> bool:
     """Whether a local agency CLI is on PATH. Never executes it."""
     return shutil.which(binary) is not None
-
-
 def _ready_models(fetch_models, is_models_payload, parse_model_ids, models_url: str) -> list[str]:
     answered, body = fetch_models(models_url)
     if answered and is_models_payload(body):
         return parse_model_ids(body)
     return []
-
-
 def probe_runtime(runtime: str) -> dict[str, object]:
     """Return state / base URL / models for one ranked runtime."""
     if runtime == "freetoken":
@@ -599,7 +496,6 @@ def probe_runtime(runtime: str) -> dict[str, object]:
             "models": models,
             "provider_id": "freetoken",
         }
-
     if runtime == "colibri":
         coli = colibri_probe()
         state = coli.probe(COLIBRI_MODELS_URL)
@@ -615,10 +511,8 @@ def probe_runtime(runtime: str) -> dict[str, object]:
             "models": models,
             "provider_id": "colibri",
         }
-
     if runtime not in OPENAI_COMPAT_BASES:
         raise ValueError(f"unknown runtime: {runtime}")
-
     loc = local_openai_probe()
     state = loc.probe_backend(runtime)
     models = (
@@ -633,8 +527,6 @@ def probe_runtime(runtime: str) -> dict[str, object]:
         "models": models,
         "provider_id": runtime,
     }
-
-
 def _prefer_order(prefer: str | None) -> list[str]:
     order = list(RUNTIME_RANK)
     if prefer is None:
@@ -642,8 +534,6 @@ def _prefer_order(prefer: str | None) -> list[str]:
     if prefer not in RUNTIME_RANK:
         raise ValueError(f"unknown prefer runtime: {prefer}")
     return [prefer] + [item for item in order if item != prefer]
-
-
 def _empty_payload(order: list[str], probed: list[dict[str, object]], allow_cloud: bool) -> dict[str, object]:
     return {
         "mode": "local-agency",
@@ -659,8 +549,6 @@ def _empty_payload(order: list[str], probed: list[dict[str, object]], allow_clou
         "allow_cloud": allow_cloud,
         "durable_config_rewrite": False,
     }
-
-
 def _select_model(chosen: dict[str, object], model: str | None) -> tuple[str | None, str | None]:
     models = list(chosen["models"])  # type: ignore[arg-type]
     if model and models and model not in models:
@@ -670,8 +558,6 @@ def _select_model(chosen: dict[str, object], model: str | None) -> tuple[str | N
     if models:
         return models[0], None
     return None, f"READY runtime {chosen['runtime']} listed no models"
-
-
 def resolve_local(
     *,
     prefer: str | None = None,
@@ -729,13 +615,11 @@ def resolve_local(
             "opencode_model": f"{provider_id}/{selected_model}",
         }
         return payload
-
     if last_error is not None:
         payload["state"] = "UNHEALTHY"
         payload["chosen"] = None
         payload["advice"] = last_error
         return payload
-
     payload["state"] = "ABSENT"
     payload["chosen"] = None
     advice = (
@@ -746,8 +630,6 @@ def resolve_local(
         advice += " --allow-cloud set: caller may use OmniRoute deliberately."
     payload["advice"] = advice
     return payload
-
-
 def _compute_ctx_limit(chosen: dict[str, object], context_limit: int | None) -> int:
     """Compute a conservative context limit strictly < served_context (N)."""
     if context_limit is not None:
@@ -762,8 +644,6 @@ def _compute_ctx_limit(chosen: dict[str, object], context_limit: int | None) -> 
         # 4096 < N <= 8192: use max(2048, min(N*0.9, N-4096))
         return max(2048, min(int(n * 0.9), n - 4096))
     return 60000
-
-
 def opencode_config(
     chosen: dict[str, object],
     *,
@@ -800,8 +680,6 @@ def opencode_config(
         },
         "model": f"{provider_id}/{model}",
     }
-
-
 def write_ephemeral_config(chosen: dict[str, object], directory: Path | None = None) -> Path:
     """Write OpenCode config under a temp dir. Refuse durable OpenCode paths."""
     if directory is None:
@@ -814,8 +692,6 @@ def write_ephemeral_config(chosen: dict[str, object], directory: Path | None = N
     path = root / "opencode.json"
     path.write_text(json.dumps(opencode_config(chosen), indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
-
-
 def opencode_argv(
     chosen: dict[str, object],
     *,
@@ -838,8 +714,6 @@ def opencode_argv(
         argv.extend(["--dir", workdir])
     argv.append(prompt)
     return argv
-
-
 def detect_writers(cloud_model: str | None = None) -> dict[str, object]:
     """Detect available writers (REQ-1).
 
@@ -855,7 +729,6 @@ def detect_writers(cloud_model: str | None = None) -> dict[str, object]:
     }
     on_path = agency_present()
     result["agency_on_path"] = on_path
-
     if on_path:
         local_payload = resolve_local()
         local_state = local_payload.get("state", "ABSENT")
@@ -865,7 +738,6 @@ def detect_writers(cloud_model: str | None = None) -> dict[str, object]:
         }
         if local_state == "READY":
             result["state"] = "READY"
-
     if cloud_model:
         try:
             proc = subprocess.run(  # nosec B603 - model_spec validated before use
@@ -878,10 +750,7 @@ def detect_writers(cloud_model: str | None = None) -> dict[str, object]:
                 result["cloud_available"] = True
         except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
             pass
-
     return result
-
-
 def cloud_opencode_argv(
     model_spec: str,
     *,
@@ -909,22 +778,16 @@ def cloud_opencode_argv(
         argv.extend(["--dir", workdir])
     argv.append(prompt)
     return argv
-
-
 def _chosen_or_fail(payload: dict[str, object]) -> dict[str, object] | None:
     chosen = payload.get("chosen")
     if payload.get("state") == "READY" and isinstance(chosen, dict):
         return chosen
     print(json.dumps(payload, sort_keys=True))
     return None
-
-
 def cmd_resolve(args: argparse.Namespace) -> int:
     payload = resolve_local(prefer=args.prefer, model=args.model, allow_cloud=args.allow_cloud)
     print(json.dumps(payload, sort_keys=True))
     return 0 if payload.get("state") == "READY" else 1
-
-
 def cmd_config(args: argparse.Namespace) -> int:
     pointers = require_ce_pointers(_project_root_from_args(args))
     if not pointers.get("ok"):
@@ -959,8 +822,6 @@ def cmd_config(args: argparse.Namespace) -> int:
         attach_ce_brief(out, project=Path(args.project) if getattr(args, "project", None) else None)
     print(json.dumps(out, sort_keys=True))
     return 0
-
-
 def _free_writer_block(args: argparse.Namespace, command: str) -> str | None:
     """Refuse a free writer until the shared ladder receipt matches. Every host.
 
@@ -978,8 +839,6 @@ def _free_writer_block(args: argparse.Namespace, command: str) -> str | None:
     if brief and brief not in command:
         command = f"{command} {brief}"
     return gate.writer_block("Bash", {}, (command,), start)
-
-
 def cmd_argv(args: argparse.Namespace) -> int:
     variant = getattr(args, "variant", None) or "high"
     blocked = _free_writer_block(args, f"opencode run --variant {variant}")
@@ -1052,8 +911,6 @@ def cmd_argv(args: argparse.Namespace) -> int:
         attach_ce_brief(out, project=Path(args.project) if getattr(args, "project", None) else None)
     print(json.dumps(out, sort_keys=True))
     return 0
-
-
 def cmd_brief(args: argparse.Namespace) -> int:
     """Print CE brief text or JSON (#6068)."""
     project = Path(args.project) if getattr(args, "project", None) else None
@@ -1063,8 +920,6 @@ def cmd_brief(args: argparse.Namespace) -> int:
     else:
         sys.stdout.write(str(brief["text"]))
     return 0
-
-
 def cmd_chat(args: argparse.Namespace) -> int:
     """POST one chat completion to a READY local OpenAI-compat runtime (#6068)."""
     problem = delegate_prompt_error(str(getattr(args, "prompt", "") or ""))
@@ -1132,8 +987,6 @@ def cmd_chat(args: argparse.Namespace) -> int:
                     )
                 )
     return 0
-
-
 def cmd_loop(args: argparse.Namespace, trailing_cmd: list[str]) -> int:
     """Run bounded continuation loop over headless OpenCode or explicit command (#495 REQ-5)."""
     task_name = str(getattr(args, "loop", "") or getattr(args, "task", "") or "").strip()
@@ -1174,11 +1027,7 @@ def cmd_loop(args: argparse.Namespace, trailing_cmd: list[str]) -> int:
             check_cmd=str(getattr(args, "check_cmd", "") or ""),
         )
     )
-
-
 _WRITER_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
-
-
 def missing_delegate_fields(text: str) -> list[str]:
     """FILES and VERIFY are required on a delegate prompt. Name only what is absent."""
     folded = text.casefold()
@@ -1188,11 +1037,7 @@ def missing_delegate_fields(text: str) -> list[str]:
     if re.search(r"\bverify(?:_cmd)?\b", folded) is None:
         missing.append("VERIFY")
     return missing
-
-
 _POLL_TASK = re.compile(r"poll every (?:\d+|N) seconds", re.IGNORECASE)
-
-
 def delegate_prompt_error(text: str) -> str | None:
     if _POLL_TASK.search(text):
         return "rejected: poll every N seconds"
@@ -1200,16 +1045,12 @@ def delegate_prompt_error(text: str) -> str | None:
     if not missing:
         return None
     return "missing " + " and ".join(missing)
-
-
 def _verify_command(text: str) -> str:
     for line in text.splitlines():
         match = re.match(r"(?i)^\s*(?:[-*]\s*)?verify(?:_cmd)?\s*[:=]\s*(.+?)\s*$", line)
         if match:
             return match.group(1).strip()
     return ""
-
-
 def _record_free_receipt(worktree: Path, brief: Path) -> int:
     """One free-rung receipt per launch. The caller does not run delegation_gate record."""
     gate_path = SKILLS_ROOT.parent / "hooks" / "delegation_gate.py"
@@ -1230,8 +1071,6 @@ def _record_free_receipt(worktree: Path, brief: Path) -> int:
     )
     with redirect_stdout(io.StringIO()):
         return int(gate.record(namespace))
-
-
 def _ready_writer(args: argparse.Namespace, prompt: str, worktree: Path) -> tuple[list[str], dict[str, str]] | None:
     payload = resolve_local(prefer=args.prefer, model=args.model, allow_cloud=args.allow_cloud)
     chosen = payload.get("chosen")
@@ -1242,8 +1081,6 @@ def _ready_writer(args: argparse.Namespace, prompt: str, worktree: Path) -> tupl
     content = json.dumps(opencode_config(chosen), separators=(",", ":"), sort_keys=True)
     argv = opencode_argv(chosen, prompt=prompt, workdir=str(worktree), pure=True, variant="high")
     return argv, {"OPENCODE_CONFIG": str(path), "OPENCODE_CONFIG_CONTENT": content}
-
-
 def _spawn_reaper(state: Path, worktree: Path, command: list[str], extra_env: dict[str, str]) -> None:
     env = os.environ.copy()
     env.update(extra_env)
@@ -1255,8 +1092,6 @@ def _spawn_reaper(state: Path, worktree: Path, command: list[str], extra_env: di
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-
-
 def _supervise(argv: list[str]) -> int:
     """Parent of the writer. Writes pid and exit. Not an orchestrator watcher script."""
     if "--" not in argv or len(argv) < 3:
@@ -1283,25 +1118,16 @@ def _supervise(argv: list[str]) -> int:
         code = proc.wait()
     (state / "exit").write_text(str(code), encoding="utf-8")
     return 0
-
-
 def _load_proc_utils():
     runtime_dir = SCRIPT_DIR.parents[2] / "runtime"
     if str(runtime_dir) not in sys.path:
         sys.path.insert(0, str(runtime_dir))
     import proc_utils
-
     return proc_utils
-
-
 def _pid_alive(pid: int) -> bool:
     return _load_proc_utils().pid_alive(pid)
-
-
 def _stop_pid(pid: int) -> None:
     _load_proc_utils().terminate_process(pid, tree=True, timeout=0.1)
-
-
 def _progress(state: Path, worktree: Path) -> tuple[int, str]:
     log = state / "log"
     size = log.stat().st_size if log.is_file() else 0
@@ -1313,8 +1139,6 @@ def _progress(state: Path, worktree: Path) -> tuple[int, str]:
     )
     tree = status.stdout if status.returncode == 0 else ""
     return size, tree
-
-
 def _run_verify(command: str, worktree: Path) -> int | None:
     if not command:
         return None
@@ -1329,8 +1153,6 @@ def _run_verify(command: str, worktree: Path) -> int | None:
     except (OSError, subprocess.TimeoutExpired):
         return 1
     return int(done.returncode)
-
-
 def _tree_delta(worktree: Path) -> tuple[list[str], str]:
     status = subprocess.run(
         ["git", "-C", str(worktree), "status", "--porcelain"],
@@ -1354,18 +1176,12 @@ def _tree_delta(worktree: Path) -> tuple[list[str], str]:
         check=False,
     )
     return files, diff.stdout if diff.returncode == 0 else ""
-
-
 NO_DIFF_SECONDS = 8 * 60
 DEFAULT_WRITER_BUDGET_SECONDS = 10 * 60
-
-
 def select_writer_rung(fixture: dict) -> dict[str, str]:
     """Local when the fixture is healthy. Paid logs local-degraded with the metric."""
     health = _load_module("local_writer_health", _harness_module("local_writer_health.py"))
     return health.select_rung(fixture)
-
-
 def writer_outcome(
     *,
     no_diff_for: float,
@@ -1380,13 +1196,9 @@ def writer_outcome(
     if no_diff_for >= no_diff_limit or (budget > 0 and elapsed >= budget):
         return "budget-stop"
     return ""
-
-
 def claim_task_launch(root: Path, issue: str, slice_name: str, description: str, task_id: str) -> str | None:
     module = _load_module("task_launch_key", _harness_module("task_launch_key.py"))
     return module.claim(root, issue, slice_name, description, task_id)
-
-
 def _new_files_allowed(root: Path) -> str:
     """Exact ``new files allowed: N`` when file_budget.remaining_new_files imports."""
     try:
@@ -1401,15 +1213,11 @@ def _new_files_allowed(root: Path) -> str:
     except TypeError:
         remaining = fn()
     return f"new files allowed: {int(remaining)}"
-
-
 def _with_new_files_line(text: str, root: Path) -> str:
     line = _new_files_allowed(root)
     if not line or line in text.splitlines():
         return text
     return text.rstrip() + "\n" + line + "\n"
-
-
 def _degraded_log() -> str:
     raw = os.environ.get("CHAOS_ENGINE_WRITER_HEALTH", "").strip()
     if not raw:
@@ -1424,8 +1232,6 @@ def _degraded_log() -> str:
     if decision.get("rung") == "local":
         return ""
     return str(decision.get("log") or "")
-
-
 def cmd_launch(args: argparse.Namespace) -> int:
     """Validate, record rung=free, start the writer detached, return its id."""
     brief_path = Path(args.brief).expanduser()
@@ -1489,8 +1295,6 @@ def cmd_launch(args: argparse.Namespace) -> int:
     _spawn_reaper(state, worktree, command, extra)
     print(writer_id)
     return 0
-
-
 def cmd_wait(args: argparse.Namespace) -> int:
     """Block until the writer exits or stalls. Exit 0 on clean exit and on stall."""
     worktree = Path(args.worktree).expanduser().resolve()
@@ -1594,8 +1398,6 @@ def cmd_wait(args: argparse.Namespace) -> int:
     if code < 0:
         return 128 + abs(code)
     return code
-
-
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # allow_abbrev=False: otherwise --mode abbreviates to --model (#6073).
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
@@ -1674,8 +1476,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="wall budget before budget-stop",
     )
     return parser.parse_args(argv)
-
-
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     if raw[:1] == ["_supervise"]:
@@ -1704,7 +1504,5 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_wait(args)
     print(f"unknown command: {command}", file=sys.stderr)
     return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

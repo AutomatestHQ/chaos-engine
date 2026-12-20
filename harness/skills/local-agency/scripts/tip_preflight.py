@@ -15,9 +15,7 @@ fresh-installer matrix cycle:
 babysitters fetch a bounded excerpt instead of a full failed log (#6167).
 Stdlib only; portable across every host.
 """
-
 from __future__ import annotations
-
 import argparse
 import ast
 import hashlib
@@ -28,9 +26,7 @@ import shutil
 import subprocess  # nosec B404 - list argv with an absolute git from shutil.which.
 import sys
 from pathlib import Path
-
 SUBPROCESS_FUNCS = frozenset({"run", "call", "check_call", "check_output", "Popen"})
-
 def _bare_argv0(node: ast.Call) -> str | None:
     """Find the bare argument for subprocess functions."""
     if not isinstance(node.func, ast.Attribute) or node.func.attr not in SUBPROCESS_FUNCS:
@@ -44,17 +40,14 @@ def _bare_argv0(node: ast.Call) -> str | None:
     if not (isinstance(head, ast.Constant) and isinstance(head.value, str)) or "/" in head.value or "\\" in head.value:
         return None
     return head.value
-
 def _suppressed(lines: list[str], node: ast.Call) -> bool:
     """Check if the line is suppressed."""
     return any("nosec" in line and "B607" in line for line in lines[node.lineno - 1 : (node.end_lineno or node.lineno)])
-
 def b607_findings(source: str, filename: str) -> list[str]:
     """Find B607 subprocess findings."""
     tree = ast.parse(source, filename=filename)
     lines = source.splitlines()
     pairs = []
-
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             name = _bare_argv0(node)
@@ -63,10 +56,7 @@ def b607_findings(source: str, filename: str) -> list[str]:
             if _suppressed(lines, node):
                 continue
             pairs.append((node.lineno, f"{filename}:{node.lineno}: B607 partial executable path {name!r}; resolve once with shutil.which() and pass the absolute path"))
-
     return [message for _, message in sorted(pairs)]
-
-
 KNOWN_FINGERPRINTS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("graphify-empty-output-after-version", re.compile(r"graphify(?:\.exe)?\b.*(?:no process output|graphify-empty-output-after-version)", re.IGNORECASE)),
     ("inventory-drift", re.compile(r"source-derived inventory drift: [\w-]+")),
@@ -74,24 +64,18 @@ KNOWN_FINGERPRINTS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("memory-content-hash", re.compile(r"memory-content-hash|ObjectContentHashMismatch|content_hash .* does not match")),
     ("static-analysis-action-required", re.compile(r"\bACTION_REQUIRED\b"))
 )
-
-
 def classify_failure(text: str) -> str | None:
     """Return the first known fingerprint found in a failure summary/log, else None."""
     for fingerprint, regex in KNOWN_FINGERPRINTS:
         if regex.search(text):
             return fingerprint
     return None
-
-
 def memory_content_hash(sidecar: dict, body: str) -> str:
     """Memory CLI content_hash recipe (mirrors validate_agent_setup.memory_content_hash)."""
     payload = {key: sidecar[key] for key in sidecar if key != "content_hash"}
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     blob = canonical + "\n" + body.replace("\r\n", "\n")
     return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()
-
-
 def _sidecar_rel(path: str) -> str | None:
     """Map a touched Memory path to its sidecar path."""
     path = path.replace("\\", "/")
@@ -100,8 +84,6 @@ def _sidecar_rel(path: str) -> str | None:
     if path.endswith(".md"):
         path = path[:-3] + ".json"
     return path if path.endswith(".json") else None
-
-
 def memory_hash_failures(root: Path, paths: list[str]) -> list[str]:
     """Recompute content_hash for touched .memory/memory objects; report mismatches before push."""
     sidecars = {_sidecar_rel(p) for p in paths if _sidecar_rel(p) is not None}
@@ -120,8 +102,6 @@ def memory_hash_failures(root: Path, paths: list[str]) -> list[str]:
         if sidecar.get("content_hash") != actual:
             failures.append(f"{rel}: memory-content-hash stale (recorded {sidecar.get('content_hash')!r}, recomputed {actual!r}); run tip_preflight.py --rehash {rel} or memory save --stdin")
     return failures
-
-
 def rehash_memory_object(root: Path, rel: str) -> str:
     """Rewrite only the stored content_hash of one sidecar; return the new hash."""
     sidecar_path = root / rel
@@ -132,8 +112,6 @@ def rehash_memory_object(root: Path, rel: str) -> str:
     sidecar["content_hash"] = new_hash
     sidecar_path.write_text(json.dumps(sidecar, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return new_hash
-
-
 def default_base(root: Path) -> str:
     """Portable base ref: the remote default branch, else upstream, else HEAD."""
     git = shutil.which("git")
@@ -147,8 +125,6 @@ def default_base(root: Path) -> str:
         if result.returncode == 0 and result.stdout.strip():
             return result.stdout.strip()
     return "HEAD"
-
-
 def changed_paths(root: Path, base: str | None = None) -> list[str]:
     """Paths changed versus base plus staged and unstaged edits (order-preserving, unique)."""
     base = base or default_base(root)
@@ -162,8 +138,6 @@ def changed_paths(root: Path, base: str | None = None) -> list[str]:
             continue
         paths.extend([line.strip() for line in completed.stdout.splitlines() if line.strip()])
     return list(dict.fromkeys(paths))
-
-
 def _load_module(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -181,8 +155,6 @@ def _load_module(name: str, path: Path):
             sys.modules.pop(spec.name, None)
         raise
     return module
-
-
 def inventory_drift(root: Path, validator=None) -> list[str]:
     """Mirror Agent Guidance Gate README inventory validation before push."""
     if validator is None:
@@ -194,28 +166,20 @@ def inventory_drift(root: Path, validator=None) -> list[str]:
             return []
         validator = module.validate
     return [f"{error}; refresh with python3 scripts/ci/validate_chaos_engine_readme.py --write in the same commit" for error in validator(root)]
-
-
 _HARNESS_PREFIXES = (".chaos-engine", "chaos-engine")
 _MAP_STALE = "references/harness-map.md is stale: run python3 chaos-engine/runtime/harness_map.py --write"
 _ADDED_COMMAND = re.compile(
     r"(?<![A-Za-z0-9_])(?:python3|py\s+-3|python)\s+(?P<path>[\w./-]+\.py)"
 )
-
-
 def _strip_harness_prefix(relative: str) -> str:
     normalized = relative.replace("\\", "/")
     for prefix in _HARNESS_PREFIXES:
         if normalized.startswith(prefix + "/"):
             return normalized[len(prefix) + 1 :]
     return normalized
-
-
 def _touches_harness_map(relative: str) -> bool:
     normalized = _strip_harness_prefix(relative)
     return bool(re.fullmatch(r"runtime/[^/]+\.py", normalized)) or normalized == "references/harness-map.md"
-
-
 def _harness_bases(root: Path, paths: list[str]) -> list[Path]:
     ordered: list[Path] = []
     for relative in paths:
@@ -231,8 +195,6 @@ def _harness_bases(root: Path, paths: list[str]) -> list[Path]:
         if candidate not in ordered:
             ordered.append(candidate)
     return ordered
-
-
 def harness_map_failures(root: Path, paths: list[str]) -> list[str]:
     """Fail when a touched runtime file or the map itself leaves the map stale."""
     if not any(_touches_harness_map(path) for path in paths):
@@ -250,8 +212,6 @@ def harness_map_failures(root: Path, paths: list[str]) -> list[str]:
         if module.render(base) != target.read_text(encoding="utf-8"):
             return [_MAP_STALE]
     return []
-
-
 def _parse_added_diff(text: str, relatives: list[str]) -> dict[str, list[tuple[int, str]]]:
     added: dict[str, list[tuple[int, str]]] = {relative: [] for relative in relatives}
     current: str | None = None
@@ -272,8 +232,6 @@ def _parse_added_diff(text: str, relatives: list[str]) -> dict[str, list[tuple[i
         elif line.startswith(" "):
             line_number += 1
     return added
-
-
 def _added_markdown_lines(root: Path, relatives: list[str]) -> dict[str, list[tuple[int, str]]] | None:
     """Added lines on the committed tip and in the uncommitted diff.
 
@@ -309,15 +267,11 @@ def _added_markdown_lines(root: Path, relatives: list[str]) -> dict[str, list[tu
                 seen.add(key)
                 merged.setdefault(relative, []).append((line_number, text))
     return merged
-
-
 def _install_script(root: Path) -> Path | None:
     for candidate in (root / "install.py", root / "installer" / "install.py"):
         if candidate.is_file():
             return candidate
     return None
-
-
 def _checkout_root() -> Path | None:
     """Repo root that owns install.py and the chaos-engine skill.
 
@@ -331,8 +285,6 @@ def _checkout_root() -> Path | None:
         if _install_script(parent) is not None and skill.is_file():
             return parent
     return None
-
-
 def _installed_py_paths(root: Path) -> frozenset[str] | None:
     """Relative portable source paths from install.py, loaded by path."""
     layouts: list[Path] = []
@@ -359,8 +311,6 @@ def _installed_py_paths(root: Path) -> frozenset[str] | None:
         except (OSError, ValueError, AttributeError, SyntaxError):
             continue
     return None
-
-
 def command_failures(root: Path, paths: list[str]) -> list[str]:
     """Fail when an added Markdown line documents a command that is not installed."""
     relatives = [path for path in paths if path.replace("\\", "/").endswith(".md")]
@@ -387,8 +337,6 @@ def command_failures(root: Path, paths: list[str]) -> list[str]:
                     f"{normalized}:{line_number}: added command {candidate!r} is not installed; mark the line repo-only"
                 )
     return failures
-
-
 def b607_failures(root: Path, paths: list[str]) -> list[str]:
     """Bandit B607 local blocking preflight for changed Python files."""
     failures = []
@@ -398,8 +346,6 @@ def b607_failures(root: Path, paths: list[str]) -> list[str]:
             if file.is_file():
                 failures.extend(b607_findings(file.read_text(encoding="utf-8"), path))
     return failures
-
-
 def content_scan_self_test_failures(root: Path) -> list[str]:
     """Run content_scan_preflight planted self-test (L2 adoption).
 
@@ -430,8 +376,6 @@ def content_scan_self_test_failures(root: Path) -> list[str]:
         f"content-scan --self-test exited {code} "
         "(plant must be detected for PASS; missed plant means broken/name-only scan)"
     ]
-
-
 def worker_ce_entry_self_test_failures(root: Path) -> list[str]:
     """Planted self-test: bad brief fails, good brief passes (#7639 N1)."""
     script = root / "chaos-engine/skills/local-agency/scripts/worker_ce_entry.py"
@@ -450,20 +394,14 @@ def worker_ce_entry_self_test_failures(root: Path) -> list[str]:
     if good:
         failures.append(f"worker_ce_entry: planted good brief failed: {good}")
     return failures
-
-
 # Same trees as scripts/ci/validate_chaos_engine_readme.py PACKAGED_PYTHON_SKIP.
 # A slash entry skips that directory only (docs/research, not all of docs/).
 PACKAGED_PYTHON_SKIP = frozenset({"tests", "scripts", ".github", ".git", ".chaos-engine", ".chaos-engine-state", "experiments", "docs/research"})
-
-
 def _skipped_packaged_python(relative: str) -> bool:
     parts = relative.replace("\\", "/").split("/")
     if parts[0] in PACKAGED_PYTHON_SKIP:
         return True
     return len(parts) >= 2 and f"{parts[0]}/{parts[1]}" in PACKAGED_PYTHON_SKIP
-
-
 def harness_source(root: Path) -> bool:
     """True when this checkout is the harness repository, not an adopter tree.
 
@@ -471,8 +409,6 @@ def harness_source(root: Path) -> bool:
     product Python must not run the harness README inventory.
     """
     return (root / "install.py").is_file() and (root / "VERSION").is_file()
-
-
 def inventory_python(path: str, *, harness: bool) -> bool:
     """True when this changed path can move the README python-libraries table."""
     normalized = path.replace("\\", "/")
@@ -483,8 +419,6 @@ def inventory_python(path: str, *, harness: bool) -> bool:
     if not harness:
         return False
     return not _skipped_packaged_python(normalized)
-
-
 def skill_catalog_failures(root: Path, paths: list[str]) -> list[str]:
     """Fail when a changed portable skill is absent from ``harness-index.json``."""
     index_path = root / "harness" / "manifests" / "harness-index.json"
@@ -510,8 +444,6 @@ def skill_catalog_failures(root: Path, paths: list[str]) -> list[str]:
         if match.group(1) not in indexed:
             failures.append(f"skill missing from harness-index.json: {match.group(1)}")
     return failures
-
-
 def census_failures(root: Path, paths: list[str]) -> list[str]:
     """Fail when a skill or runtime edit would break the file or byte census."""
     interesting = False
@@ -530,8 +462,6 @@ def census_failures(root: Path, paths: list[str]) -> list[str]:
     if module is None:
         return []
     return [f"repo census: {item}" for item in module.size_failures(root)]
-
-
 ALWAYS_LOADED_SURFACES = frozenset(
     {
         "AGENTS.md",
@@ -542,8 +472,6 @@ ALWAYS_LOADED_SURFACES = frozenset(
         "references/bot-entry.md",
     }
 )
-
-
 def contract_test_grep_targets(
     root: Path,
     changed_paths: list[str],
@@ -579,8 +507,6 @@ def contract_test_grep_targets(
         ]
         matches[target] = hits
     return matches
-
-
 def preflight_failures(root: Path, paths: list[str], *, inventory_validator=None) -> list[str]:
     """One tip-churn preflight: B607 + Memory hash + self-tests + inventory + map + commands."""
     failures = (
@@ -596,8 +522,6 @@ def preflight_failures(root: Path, paths: list[str], *, inventory_validator=None
     if any(inventory_python(path, harness=harness_source(root)) for path in paths):
         failures += inventory_drift(root, inventory_validator)
     return failures
-
-
 def main(argv: list[str] | None = None) -> int:
     """CLI: exit 1 with one line per failure; exit 0 prints 'tip preflight: pass'."""
     parser = argparse.ArgumentParser(description="Tip churn preflight checks")
@@ -606,15 +530,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rehash", type=str, default=None, help="Rehash specific path")
     parser.add_argument("paths", nargs="*", help="Paths to check")
     args = parser.parse_args(argv)
-
     root = args.root.resolve()
     if args.rehash:
         print(f"rehashed {args.rehash}: {rehash_memory_object(root, args.rehash)}")
         return 0
-
     paths = args.paths or changed_paths(root, args.base)
     failures = preflight_failures(root, paths, inventory_validator=None)
-
     if failures:
         for failure in failures:
             print(f"tip preflight: {failure}", file=sys.stderr)
@@ -622,7 +543,5 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("tip preflight: pass")
         return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

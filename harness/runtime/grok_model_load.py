@@ -10,16 +10,12 @@ retargeted so they resolve from `.grok/rules`. Skill bodies stay one source at
 puts in the prompt, routes them. Cursor, Claude, and Codex injected text is
 not read here.
 """
-
 from __future__ import annotations
-
 import os
 import re
 from pathlib import Path
-
 _LINK = re.compile(r"(!?)\[([^]]*)\]\(([^)]*)\)")
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
-
 INJECTED_RULES = ("identity.md", "entrypoint.md", "companions.md")
 COVERED_HOSTS = ("grok",)
 HOST_GAPS = {
@@ -36,7 +32,6 @@ HOST_GAPS = {
         "This module does not read Codex's injected text."
     ),
 }
-
 COMPANIONS = """\
 # ChaosEngine load
 
@@ -52,8 +47,6 @@ Before work, run `python3 .chaos-engine/tool.py entry`, then `python3 .chaos-eng
 Follow `.chaos-engine/references/iterative-flow.md`, including its session-close checklist.
 Memory, MemPalace, and Graphify are the tools that entry reports.
 """
-
-
 def _canonical_root(project: Path) -> Path | None:
     """Source tree wins so a stale install cannot overwrite the canonical card."""
     source = project / "chaos-engine"
@@ -62,8 +55,6 @@ def _canonical_root(project: Path) -> Path | None:
         if (root / "skills" / "chaos-engine" / "SKILL.md").is_file():
             return root
     return None
-
-
 def _split_link_target(raw: str) -> tuple[str, str] | None:
     """Return the path and any title suffix, or None when the target stays."""
     text = raw.strip()
@@ -81,8 +72,6 @@ def _split_link_target(raw: str) -> tuple[str, str] | None:
     if not path or path.startswith("#") or _SCHEME.match(path):
         return None
     return path, suffix
-
-
 def _retarget(source: Path, destination: Path, raw: str) -> str:
     """Point one link at the same file from the rules directory."""
     parts = _split_link_target(raw)
@@ -96,17 +85,11 @@ def _retarget(source: Path, destination: Path, raw: str) -> str:
     relative = Path(os.path.relpath(resolved, destination.parent.resolve())).as_posix()
     fragment_text = f"{hash_sep}{fragment}" if hash_sep else ""
     return f"{relative}{fragment_text}{suffix}"
-
-
 def _linked_bytes(source: Path, destination: Path) -> bytes:
     text = source.read_text(encoding="utf-8")
-
     def replace(match: re.Match[str]) -> str:
         return f"{match.group(1)}[{match.group(2)}]({_retarget(source, destination, match.group(3))})"
-
     return _LINK.sub(replace, text).encode("utf-8")
-
-
 def _write_same(destination: Path, payload: bytes) -> str | None:
     if destination.is_symlink():
         return None
@@ -115,8 +98,6 @@ def _write_same(destination: Path, payload: bytes) -> str | None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(payload)
     return destination.as_posix()
-
-
 def publish_from(start: Path) -> list[str]:
     """Publish for the project that contains `start`, walking parents."""
     start = Path(start).resolve()
@@ -124,8 +105,6 @@ def publish_from(start: Path) -> list[str]:
         if _canonical_root(candidate) is not None:
             return publish(candidate)
     return []
-
-
 def publish(project: Path) -> list[str]:
     """Write the Grok rules Grok actually reads. Return the paths that changed."""
     project = Path(project)
@@ -148,8 +127,6 @@ def publish(project: Path) -> list[str]:
     if changed:
         written.append(changed)
     return written
-
-
 def injected_prompt_bytes(project: Path, audience: str, *, host: str = "grok") -> bytes | None:
     """Bytes Grok puts in the model prompt for this audience.
 

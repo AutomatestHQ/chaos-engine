@@ -10,9 +10,7 @@ PRs ONLY when:
 
 Default OFF. Never auto-merge. Never apply skill mutations without the gate.
 """
-
 from __future__ import annotations
-
 import argparse
 import importlib.util
 import json
@@ -23,7 +21,6 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -33,8 +30,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 SCHEMA_VERSION = 1
 OPT_IN_ENV = "CHAOS_ENGINE_DRAFT_SKILL_PRS"
 STATE_RELATIVE = Path(".chaos-engine-state") / "draft-skill-prs"
@@ -45,8 +40,6 @@ DEFAULT_UNIT_TESTS = (
 EVAL_SCRIPT = Path("scripts/ci/validate_skills.py")
 EVAL_SCRIPT_ARGS = ("--check",)
 LEGACY_EVAL_SCRIPT = Path("scripts/ci/chaos_engine_eval_parity.py")
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -57,21 +50,15 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def _load_sibling(name: str):
     path = Path(__file__).resolve().parent / name
     module = _ce_load_module(f"ce_draft_{name}", path)
     return module
-
-
 def _valid_fresh_confirmations(item: dict[str, Any]) -> int:
     raw = item.get("freshConfirmations")
     if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
         return 0
     return raw
-
-
 def provenance_promotion_status(root: Path) -> dict[str, Any]:
     """Report learned-item quarantine; quarantined or unvalidated stamped items are skipped."""
     try:
@@ -96,15 +83,11 @@ def provenance_promotion_status(root: Path) -> dict[str, Any]:
         "awaitingRevalidation": len(promotable) - len(eligible),
         "policy": "quarantined items skipped; stamped items require fresh confirmation and no pending revalidation",
     }
-
-
 def opt_in_enabled(*, flag: bool = False, environ: dict[str, str] | None = None) -> bool:
     """Require BOTH CLI flag and env=1. Default OFF."""
     env = environ if environ is not None else os.environ
     value = str(env.get(OPT_IN_ENV) or "").strip().casefold()
     return bool(flag) and value in {"1", "true", "yes", "on"}
-
-
 def gate_status(*, flag: bool = False, environ: dict[str, str] | None = None) -> dict[str, Any]:
     enabled = opt_in_enabled(flag=flag, environ=environ)
     return {
@@ -130,8 +113,6 @@ def gate_status(*, flag: bool = False, environ: dict[str, str] | None = None) ->
             "Untrusted-origin learned items stay quarantined until verified."
         ),
     }
-
-
 def run_eval_parity(root: Path, *, python: str | None = None) -> dict[str, Any]:
     script = root / EVAL_SCRIPT
     args = list(EVAL_SCRIPT_ARGS) if EVAL_SCRIPT == Path("scripts/ci/validate_skills.py") else []
@@ -155,8 +136,6 @@ def run_eval_parity(root: Path, *, python: str | None = None) -> dict[str, Any]:
         "stdoutTail": (completed.stdout or "")[-400:],
         "stderrTail": (completed.stderr or "")[-400:],
     }
-
-
 def run_unit_tests(
     root: Path,
     *,
@@ -186,8 +165,6 @@ def run_unit_tests(
         "stdoutTail": (completed.stdout or "")[-500:],
         "stderrTail": (completed.stderr or "")[-500:],
     }
-
-
 def collect_proposals(
     root: Path,
     *,
@@ -211,8 +188,6 @@ def collect_proposals(
         "skills": selected,
         "mutate": False,
     }
-
-
 def prepare_artifact(
     root: Path,
     *,
@@ -253,8 +228,6 @@ def prepare_artifact(
     compress.assert_no_mutate(before, after)
     document["artifact"] = str(path)
     return document
-
-
 def evaluate_gates(
     root: Path,
     *,
@@ -303,8 +276,6 @@ def evaluate_gates(
         "unitTests": unit_result,
         "provenance": provenance,
     }
-
-
 def open_draft_pr(
     root: Path,
     *,
@@ -340,7 +311,6 @@ def open_draft_pr(
         result["ok"] = False
         result["blocked"] = gates.get("blocked") or "gate failed"
         return result
-
     pr_title = artifact["pr"]["title"]
     pr_body = artifact["pr"]["body"] + f"\nArtifact: `{artifact.get('artifact')}`\n"
     if dry_run:
@@ -352,15 +322,12 @@ def open_draft_pr(
             "autoMerge": False,
         }
         return result
-
     runner = gh_runner or _default_gh_create
     created = runner(root, title=pr_title, body=pr_body)
     result["ok"] = bool(created.get("ok"))
     result["created"] = bool(created.get("ok"))
     result["gh"] = created
     return result
-
-
 def _default_gh_create(root: Path, *, title: str, body: str) -> dict[str, Any]:
     gh_bin = shutil.which("gh")
     if not gh_bin:
@@ -394,8 +361,6 @@ def _default_gh_create(root: Path, *, title: str, body: str) -> dict[str, Any]:
         "stderr": (completed.stderr or "").strip(),
         "autoMerge": False,
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -424,18 +389,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     root = project_root(args.project)
-
     if args.command == "status":
         print(json.dumps(gate_status(flag=args.opt_in), indent=2, sort_keys=True))
         return 0
-
     if args.command == "prepare":
         document = prepare_artifact(
             root, skill=args.skill, gate=gate_status(flag=args.opt_in)
         )
         print(json.dumps(document, indent=2, sort_keys=True))
         return 0
-
     # open
     result = open_draft_pr(
         root,
@@ -448,7 +410,5 @@ def main(argv: list[str] | None = None) -> int:
     if not result.get("ok"):
         return 2
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

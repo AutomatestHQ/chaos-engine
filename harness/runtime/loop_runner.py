@@ -5,9 +5,7 @@ Drives any headless CLI worker in a bounded loop governed by
 ``hooks/continuation_gate.py:evaluate_continuation`` and enforces
 ``rules/operation_boundary.py`` on every iteration and child git call (#493).
 """
-
 from __future__ import annotations
-
 import argparse
 import json
 import os
@@ -22,10 +20,7 @@ import threading
 import time
 from pathlib import Path, PureWindowsPath
 from typing import Any
-
 _ROOT = Path(__file__).resolve().parents[1]
-
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -35,20 +30,14 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 def _load_module(name: str, path: Path) -> Any:
     mod = _ce_load_module(name, path)
     return mod
-
-
 def _check_command_boundary(command_text: str, workdir: Path, boundary_mod: Any) -> str:
     blocks = boundary_mod.command_blocks(workdir, command_text)
     if blocks:
         return "\n".join(str(b) for b in blocks)
     return ""
-
-
 def _install_git_boundary_shim(bin_dir: Path, real_git: str) -> None:
     shim = bin_dir / "git"
     boundary_path = _ROOT / "rules" / "operation_boundary.py"
@@ -96,12 +85,8 @@ if __name__ == "__main__":
 """
     shim.write_text(code, encoding="utf-8")
     shim.chmod(shim.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-
-
 def _substitute_prompt(cmd: list[str], prompt: str) -> list[str]:
     return [prompt if tok == "{prompt}" else tok.replace("{prompt}", prompt) for tok in cmd]
-
-
 def build_claude_echo_args(argv: list[str]) -> list[str]:
     """Add `--replay-user-messages` for headless Claude CLI before prompt substitution."""
     if not argv:
@@ -118,8 +103,6 @@ def build_claude_echo_args(argv: list[str]) -> list[str]:
         ):
             return [argv[0], "--replay-user-messages", *argv[1:]]
     return list(argv)
-
-
 def is_echoed_user_prompt(line: str, expected_prompt: str) -> bool:
     """True when a streamed JSON line echoes the non-empty queued user prompt."""
     if not expected_prompt:
@@ -141,17 +124,13 @@ def is_echoed_user_prompt(line: str, expected_prompt: str) -> bool:
         texts = [str(b.get("text") or "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
         return bool(texts) and "".join(texts) == expected_prompt
     return False
-
-
 class ActivityHeartbeat:
     """Throttled regular-file heartbeat (`O_NOFOLLOW | O_NONBLOCK`, FD-utime safe, <= 1 touch/interval)."""
-
     def __init__(self, path: Path, *, min_interval_sec: float = 5.0) -> None:
         self.path = Path(path)
         self.min_interval_sec = max(0.0, float(min_interval_sec))
         self._last_touch: float | None = None
         self._lock = threading.Lock()
-
     def touch(self, *, force: bool = False) -> bool:
         with self._lock:
             now = time.monotonic()
@@ -172,8 +151,6 @@ class ActivityHeartbeat:
                 os.utime(self.path, None, follow_symlinks=False)
             self._last_touch = now
             return True
-
-
 def _run_with_heartbeat(
     argv: list[str],
     *,
@@ -201,7 +178,6 @@ def _run_with_heartbeat(
     )
     out_chunks: list[str] = []
     err_chunks: list[str] = []
-
     def _drain(stream: Any, buf: list[str], *, check_echo: bool = False) -> None:
         if stream is None:
             return
@@ -218,7 +194,6 @@ def _run_with_heartbeat(
                         pass
         except (OSError, ValueError):
             pass
-
     def _feed_stdin() -> None:
         if proc.stdin is None:
             return
@@ -232,7 +207,6 @@ def _run_with_heartbeat(
                 proc.stdin.close()
             except (OSError, ValueError):
                 pass
-
     t_in = threading.Thread(target=_feed_stdin, daemon=True)
     t_out = threading.Thread(target=_drain, args=(proc.stdout, out_chunks), kwargs={"check_echo": True}, daemon=True)
     t_err = threading.Thread(target=_drain, args=(proc.stderr, err_chunks), daemon=True)
@@ -269,8 +243,6 @@ def _run_with_heartbeat(
                 except (OSError, ValueError):
                     pass
     return rc, "".join(out_chunks), "".join(err_chunks)
-
-
 def run_loop(
     task_name: str,
     cmd: list[str],
@@ -286,26 +258,21 @@ def run_loop(
     if not cmd:
         print("tool.py loop: headless command after `--` is required", file=sys.stderr)
         return 2
-
     cg = _load_module("_ce_loop_cg", _ROOT / "hooks" / "continuation_gate.py")
     ledger_mod = _load_module("_ce_loop_ledger", _ROOT / "runtime" / "task_ledger.py")
     boundary_mod = _load_module("_ce_loop_ob", _ROOT / "rules" / "operation_boundary.py")
-
     if workdir:
         wd = Path(workdir).resolve()
     else:
         rows = ledger_mod.entries(task_name) if ledger_mod.ledger(task_name).is_file() else []
         recorded_wd = ledger_mod.last_field(rows, "workdir") if rows else ""
         wd = Path(str(recorded_wd)).resolve() if recorded_wd else Path.cwd()
-
     real_git = shutil.which("git") or "git"
     hb = ActivityHeartbeat(Path(activity_path)) if activity_path else None
-
     with tempfile.TemporaryDirectory(prefix="ce-loop-bin-") as tmp_bin:
         bin_dir = Path(tmp_bin)
         if os.path.isabs(real_git) and os.path.exists(real_git):
             _install_git_boundary_shim(bin_dir, real_git)
-
         while True:
             decision = cg.evaluate_task_stop(
                 ledger_mod,
@@ -328,13 +295,11 @@ def run_loop(
                     return 0
                 print(reason, file=sys.stderr)
                 return 2
-
             cmd_text = shlex.join(cmd)
             blocked = _check_command_boundary(cmd_text, wd, boundary_mod)
             if blocked:
                 print(f"blocked: operation_boundary\n{blocked}", file=sys.stderr)
                 return 2
-
             prompt = str(decision.get("prompt") or "")
             argv = _substitute_prompt(build_claude_echo_args(cmd), prompt)
             child_env = os.environ.copy()
@@ -344,7 +309,6 @@ def run_loop(
             if session_id:
                 child_env["CHAOS_ENGINE_SESSION_ID"] = session_id
             child_env["PATH"] = f"{bin_dir}{os.pathsep}{child_env.get('PATH', '')}"
-
             # Drain echoed queued-prompt lines out of stdout so they cannot trip heartbeat or sentinel checks.
             echoed_lines: list[str] = []
             try:
@@ -364,19 +328,15 @@ def run_loop(
                 cg.set_cont_flags(ledger_mod.tasks_root(), task_name, user_aborted=True)
                 print("user_aborted", file=sys.stderr)
                 return 130
-
             completed = subprocess.CompletedProcess(argv, rc, stdout_txt, stderr_txt)
-
             if completed.stdout:
                 print(completed.stdout, end="")
             if completed.stderr:
                 print(completed.stderr, end="", file=sys.stderr)
-
             if completed.returncode == 130:
                 cg.set_cont_flags(ledger_mod.tasks_root(), task_name, user_aborted=True)
                 print("user_aborted", file=sys.stderr)
                 return 130
-
             combined_err = (completed.stderr or "") + "\n" + (completed.stdout or "")
             if (
                 completed.returncode == 126
@@ -384,7 +344,6 @@ def run_loop(
                 or "ChaosEngine rejected" in combined_err
             ):
                 return 2
-
             if check_cmd:
                 all_files = ledger_mod._all_item_files(task_name)
                 chk = cg.run_check_command(wd, check_cmd, all_files)
@@ -401,8 +360,6 @@ def run_loop(
                         state["same_fail_hash_count"] = 1
                         state["last_fail_hash"] = fhash
                 cg.save_cont_state(tasks_dir, task_name, state)
-
-
 def parse_args(argv: list[str] | None = None) -> tuple[argparse.Namespace, list[str]]:
     raw = list(sys.argv[1:] if argv is None else argv)
     if "--" in raw:
@@ -410,7 +367,6 @@ def parse_args(argv: list[str] | None = None) -> tuple[argparse.Namespace, list[
         head, tail = raw[:sep], raw[sep + 1 :]
     else:
         head, tail = raw, []
-
     parser = argparse.ArgumentParser(
         prog="tool.py loop",
         description=__doc__,
@@ -439,8 +395,6 @@ def parse_args(argv: list[str] | None = None) -> tuple[argparse.Namespace, list[
     if cmd and cmd[0] == "--":
         cmd = cmd[1:]
     return ns, cmd
-
-
 def main(argv: list[str] | None = None) -> int:
     ns, cmd = parse_args(argv)
     return run_loop(
@@ -453,7 +407,5 @@ def main(argv: list[str] | None = None) -> int:
         check_cmd=ns.check_cmd,
         activity_path=ns.activity_path,
     )
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

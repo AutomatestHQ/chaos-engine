@@ -1,11 +1,7 @@
 """Moving-channel version pin policy."""
 from __future__ import annotations
-
 from typing import Literal
-
 PinMode = Literal["exact", "min"]
-
-
 def _parse_dotted(version: str) -> tuple[int, ...]:
     parts: list[int] = []
     for piece in str(version).strip().split("."):
@@ -15,8 +11,6 @@ def _parse_dotted(version: str) -> tuple[int, ...]:
     if not parts:
         raise ValueError("empty version")
     return tuple(parts)
-
-
 def channel_pin_allows(
     installed: str,
     pinned: str,

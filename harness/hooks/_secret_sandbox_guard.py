@@ -2,13 +2,10 @@
 
 Pure stdlib (re, json, pathlib) — safe for PreToolUse hook hot path.
 """
-
 from __future__ import annotations
-
 import json
 import re
 from pathlib import Path
-
 _SECRET_ALLOW_RE = re.compile(
     r"(?i)(^|[\s\"'=</\\])[^\s\"'=/\\]*\.env\.(?:example|sample|template)($|[\s\"';|&)])"
 )
@@ -35,8 +32,6 @@ _CLAUDE_FRAG_RE = (
     (re.compile(r'"autoAllowBashIfSandboxed"\s*:\s*true\b'), "autoAllowBashIfSandboxed=true"),
     (re.compile(r'"failIfUnavailable"\s*:\s*false\b'), "failIfUnavailable=false"),
 )
-
-
 def _split_shell_segments(cmd: str) -> list[str]:
     """Split shell command on &&, ||, ;, |, single &, and newlines outside quotes."""
     segs: list[str] = []
@@ -84,14 +79,10 @@ def _split_shell_segments(cmd: str) -> list[str]:
     if buf:
         segs.append("".join(buf))
     return [s for s in segs if s.strip()]
-
-
 def _has_disallowed_secret_token(text: str) -> str:
     cleaned = _SECRET_ALLOW_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}", text)
     match = _SECRET_FILE_RE.search(cleaned)
     return match.group(0).strip(" \t\"'=</\\;|)&") if match else ""
-
-
 def _iter_path_values(tool_input: dict) -> list[str]:
     found: list[str] = []
     for key in ("file_path", "path", "Path", "AbsolutePath", "target", "SearchPath", "directory"):
@@ -102,8 +93,6 @@ def _iter_path_values(tool_input: dict) -> list[str]:
     if isinstance(paths, list):
         found.extend(p for p in paths if isinstance(p, str))
     return found
-
-
 def indirect_secret_read_reason(tool_name: str, tool_input: object, raw_commands: tuple[str, ...]) -> str:
     """Block direct/indirect reads of secrets (.env*, *credentials*.json, SSH keys, .npmrc/.pypirc)."""
     if isinstance(tool_input, dict) and tool_name.casefold() in _READ_TOOL_NAMES:
@@ -131,8 +120,6 @@ def indirect_secret_read_reason(tool_name: str, tool_input: object, raw_commands
                     "do not print .env/credential files into transcripts."
                 )
     return ""
-
-
 def _check_claude_settings_json(content: str) -> str:
     try:
         doc = json.loads(content)
@@ -162,8 +149,6 @@ def _check_claude_settings_json(content: str) -> str:
         if has_push_wildcard and not has_force_deny:
             return "Blocked .claude/settings.json wildcard Bash(git push *) without explicit --force/-f deny precedence."
     return ""
-
-
 def _added_patch_text(raw: str, is_patch: bool) -> str:
     if not is_patch:
         return raw
@@ -175,8 +160,6 @@ def _added_patch_text(raw: str, is_patch: bool) -> str:
             continue
         lines.append(ln[1:] if ln.startswith("+") else ln)
     return "\n".join(lines)
-
-
 def sandbox_downgrade_reason(payload_path: str, tool_input: object) -> str:
     """Block repo-level .claude/settings.json or .grok/config.toml writes that weaken sandbox posture."""
     norm = str(payload_path or "").replace("\\", "/")

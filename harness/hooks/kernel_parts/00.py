@@ -1,41 +1,31 @@
 #!/usr/bin/env python3
 """Provider-neutral ChaosEngine lifecycle policy kernel."""
-
 from __future__ import annotations
-
 import contextlib
 import hashlib
 import json
 import os
 import re
-
 class _LazyPattern:
     """Compile this pattern on first use so other rule groups stay unbuilt."""
-
     __slots__ = ("_pattern", "_flags", "_compiled")
-
     def __init__(self, pattern, flags=0):
         self._pattern = pattern
         self._flags = flags
         self._compiled = None
-
     def _get(self):
         compiled = self._compiled
         if compiled is None:
             compiled = re.compile(self._pattern, self._flags)
             self._compiled = compiled
         return compiled
-
     def __getattr__(self, name):
         return getattr(self._get(), name)
-
-
 import threading
 import time
 from pathlib import Path
 from types import MappingProxyType
 from typing import Callable, Mapping
-
 if "_ce_load_module" not in globals():
     try:
         from hooks._part_loader import (
@@ -52,26 +42,17 @@ if "_ce_load_module" not in globals():
             load_module as _ce_load_module,
             load_optional as _ce_load_optional,
         )
-
-
 # Stdlib dataclasses imports inspect. These hooks only need frozen records.
 _MISSING = object()
-
-
 class _Field:
     __slots__ = ("default", "default_factory", "init", "repr")
-
     def __init__(self, default=_MISSING, default_factory=None, init=True, repr=True):
         self.default = default
         self.default_factory = default_factory
         self.init = init
         self.repr = repr
-
-
 def field(*, default=_MISSING, default_factory=None, init=True, repr=True):
     return _Field(default, default_factory, init, repr)
-
-
 def _record_fields(cls):
     found = {}
     for klass in reversed(cls.__mro__):
@@ -79,13 +60,10 @@ def _record_fields(cls):
             value = klass.__dict__.get(name, _MISSING)
             found[name] = value if isinstance(value, _Field) else _Field(default=value)
     return list(found.items())
-
-
 def dataclass(cls=None, *, frozen=False):
     def wrap(cls):
         specs = _record_fields(cls)
         init_specs = [(name, spec) for name, spec in specs if spec.init]
-
         def __init__(self, *args, **kwargs):
             if len(args) > len(init_specs):
                 raise TypeError(f"{cls.__name__} expected at most {len(init_specs)} arguments")
@@ -121,31 +99,25 @@ def dataclass(cls=None, *, frozen=False):
             post = getattr(self, "__post_init__", None)
             if post is not None:
                 post()
-
         def __setattr__(self, name, value):
             if getattr(self, "_ce_frozen", False):
                 raise AttributeError("frozen")
             object.__setattr__(self, name, value)
-
         def __delattr__(self, name):
             if getattr(self, "_ce_frozen", False):
                 raise AttributeError("frozen")
             object.__delattr__(self, name)
-
         def __eq__(self, other):
             if type(other) is not type(self):
                 return NotImplemented
             return all(getattr(self, name) == getattr(other, name) for name, _spec in specs)
-
         def __hash__(self):
             return hash(tuple(getattr(self, name) for name, _spec in specs))
-
         def __repr__(self):
             parts = ", ".join(
                 f"{name}={getattr(self, name)!r}" for name, spec in specs if spec.repr
             )
             return f"{cls.__name__}({parts})"
-
         cls.__init__ = __init__
         cls.__setattr__ = __setattr__
         cls.__delattr__ = __delattr__
@@ -153,12 +125,9 @@ def dataclass(cls=None, *, frozen=False):
         cls.__repr__ = __repr__
         cls.__hash__ = __hash__ if frozen else None
         return cls
-
     if cls is None:
         return wrap
     return wrap(cls)
-
-
 def replace(obj, **changes):
     data = {
         name: getattr(obj, name)
@@ -167,8 +136,6 @@ def replace(obj, **changes):
     }
     data.update(changes)
     return type(obj)(**data)
-
-
 SCHEMA_VERSION = 1
 STATE_SCHEMA_VERSION = 3
 CANONICAL_IDENTITY = "chaos-engine"
@@ -181,15 +148,11 @@ JOURNAL_ROLES = frozenset({
     "mechanical-helper",
     "scout",
 })
-
-
 def _accepted_journal_identity(identity: str, schema_version: int) -> bool:
     """Accept the product identity, or a v1 role. Never a person token."""
     if identity == CANONICAL_IDENTITY:
         return True
     return schema_version == 1 and identity in JOURNAL_ROLES
-
-
 TERMINAL_PHASES = frozenset({"Complete", "Blocked"})
 LIFECYCLE_TRANSITIONS: Mapping[str, tuple[str, ...]] = {
     "ReadOnly": ("Complete", "Planned", "Blocked"),
@@ -210,7 +173,6 @@ LIFECYCLE_TRANSITIONS: Mapping[str, tuple[str, ...]] = {
     "Complete": (),
     "Blocked": (),
 }
-
 CLAUDE_EVENTS = (
     "SessionStart",
     "UserPromptSubmit",
@@ -310,8 +272,6 @@ COPILOT_EVENTS = (
     "errorOccurred",
     "notification",
 )
-
-
 @dataclass(frozen=True)
 class HostCapability:
     instruction_paths: tuple[str, ...]
@@ -330,17 +290,12 @@ class HostCapability:
     blocking_gap: str = ""
     # Host CLI executable doctor probes for exit-2 fidelity (#6408).
     cli: str = ""
-
-
-
 # Plugin hook copies do not ship references/. Keep this equal to the
 # GAP-EXIT2-SENTENCE line in references/host-parity-matrix.md.
 _GAP_EXIT2_FALLBACK = (
     "GAP-EXIT2: ChaosEngine still emits decision=block or "
     "permissionDecision=deny and exit 2; verify host trust."
 )
-
-
 def gap_exit2_sentence() -> str:
     """Single compensating sentence owned by host-parity-matrix.md."""
     path = Path(__file__).resolve().parents[1] / "references" / "host-parity-matrix.md"
@@ -355,10 +310,7 @@ def gap_exit2_sentence() -> str:
             if sentence:
                 return sentence
     raise RuntimeError("GAP-EXIT2 sentence missing from host-parity-matrix.md")
-
-
 GAP_EXIT2_SENTENCE = gap_exit2_sentence()
-
 # A subagent is a new session on Claude, Codex, and Grok. Those hosts do not
 # fire SessionStart for it. The same locator injection handles the native name.
 # Official native name. Convenience spellings stay in INPUT_SYNONYMS so the
@@ -385,14 +337,10 @@ INPUT_SYNONYMS = MappingProxyType({
     "subagent_stop": "SubagentStop",
     "session_end": "SessionEnd",
 })
-
-
 def _aliases(supported: tuple[str, ...], **values: str) -> Mapping[str, str]:
     base = {event: event for event in supported}
     base.update(values)
     return MappingProxyType(base)
-
-
 HOST_CAPABILITIES: Mapping[str, HostCapability] = {
     "codex": HostCapability(
         ("AGENTS.md", ".agents/skills/chaos-engine/SKILL.md"),
@@ -544,7 +492,6 @@ HOST_CAPABILITIES: Mapping[str, HostCapability] = {
         cli="agy",
     ),
 }
-
 FIELD_ALIASES = {
     "hookEventName": "hook_event_name",
     "toolName": "tool_name",
@@ -620,10 +567,7 @@ TOOL_ALIASES = {
     "applypatch": "apply_patch",
     "apply_patch": "apply_patch",
 }
-
 _DIRECT_READ_ONLY_TOOLS = frozenset({"glob", "grep", "listdir", "read"})
-
-
 @dataclass(frozen=True)
 class HookEvent:
     name: str
@@ -643,11 +587,7 @@ class HookEvent:
     cwd: str = ""
     identity_tier: str = "T0"
     identity_source: str = ""
-
-
 _HOST_ALIASES = {"agy": "antigravity"}
-
-
 def detect_host(raw: Mapping[str, object] | None = None) -> str:
     configured = os.environ.get("CHAOS_ENGINE_HOST", "").strip().lower()
     configured = _HOST_ALIASES.get(configured, configured)
@@ -669,8 +609,6 @@ def detect_host(raw: Mapping[str, object] | None = None) -> str:
     if os.environ.get("CODEX_HOME"):
         return "codex"
     return "unknown"
-
-
 def _event_name(value: object, host: str) -> str:
     rendered = str(value or "")
     capability = HOST_CAPABILITIES.get(host)
@@ -683,17 +621,12 @@ def _event_name(value: object, host: str) -> str:
     if rendered in INPUT_SYNONYMS:
         return INPUT_SYNONYMS[rendered]
     return rendered
-
-
 def _tool_name(value: object) -> str:
     rendered = str(value or "")
     key = re.sub(r"[^a-z_]", "", rendered.casefold())
     return TOOL_ALIASES.get(key, rendered)
-
-
 # Absent or non-string body. An explicit "" is a real value and must not use this.
 UNREADABLE = object()
-
 _FILE_PATH_KEYS = (
     "file_path",
     "filePath",
@@ -743,15 +676,11 @@ _NEW_TEXT_KEYS = (
 )
 _CHUNK_KEYS = ("ReplacementChunks", "replacementChunks", "replacements")
 _PATCH_BODY_KEYS = ("input", "patch", "diff")
-
-
 @dataclass(frozen=True)
 class FileChunk:
     old_text: str | None
     new_text: str | None
     recognized: bool
-
-
 @dataclass(frozen=True)
 class FilePayload:
     kind: str
@@ -761,8 +690,6 @@ class FilePayload:
     chunks: tuple[FileChunk, ...]
     patch: object
     recognized: bool
-
-
 def _present_str(mapping: Mapping[str, object], keys: tuple[str, ...]) -> object:
     """First string under ``keys``. Missing and non-strings are ``UNREADABLE``."""
     for key in keys:
@@ -772,8 +699,6 @@ def _present_str(mapping: Mapping[str, object], keys: tuple[str, ...]) -> object
         if isinstance(value, str):
             return value
     return UNREADABLE
-
-
 def _file_chunks(mapping: Mapping[str, object]) -> tuple[FileChunk, ...]:
     found: list[FileChunk] = []
     for key in _CHUNK_KEYS:
@@ -795,8 +720,6 @@ def _file_chunks(mapping: Mapping[str, object]) -> tuple[FileChunk, ...]:
                 )
             )
     return tuple(found)
-
-
 def extract_file_payload(tool_name: str, tool_input: dict | None) -> FilePayload:
     """Read a Write, Edit, or apply_patch body. Does not mutate ``tool_input`` or the filesystem.
 
@@ -851,15 +774,11 @@ def extract_file_payload(tool_name: str, tool_input: dict | None) -> FilePayload
         patch=UNREADABLE,
         recognized=False,
     )
-
-
 def _is_mutation(tool_name: str, _tool_input: Mapping[str, object]) -> bool:
     compact_name = re.sub(r"[^a-z]", "", tool_name.casefold())
     # Shell tools can execute configured helpers even for commands which look
     # read-only. Exempt only host-native tools whose contract is direct reading.
     return compact_name not in _DIRECT_READ_ONLY_TOOLS
-
-
 def normalize_event(raw: Mapping[str, object], host: str | None = None) -> HookEvent:
     selected = host or detect_host(raw)
     normalized = dict(raw)
@@ -956,9 +875,6 @@ def normalize_event(raw: Mapping[str, object], host: str | None = None) -> HookE
         identity_tier=identity_tier,
         identity_source=identity_source,
     )
-
-
-
 def _read_transcript_tail(path: Path, max_tail_bytes: int) -> str:
     try:
         if not path.is_file():
@@ -970,8 +886,6 @@ def _read_transcript_tail(path: Path, max_tail_bytes: int) -> str:
             return fh.read().decode("utf-8", errors="replace")
     except OSError:
         return ""
-
-
 def _extract_from_transcript_chunk(chunk: str) -> str:
     lines = [ln.strip() for ln in chunk.splitlines() if ln.strip().startswith("{")]
     for ln in reversed(lines):
@@ -1003,8 +917,6 @@ def _extract_from_transcript_chunk(chunk: str) -> str:
             if joined:
                 return joined
     return ""
-
-
 def _extract_last_assistant_from_transcript(path: Path, max_tail_bytes: int = 524_288) -> str:
     """Extract latest assistant/model message text from JSONL/JSON transcript tail (#759, #831)."""
     if path.name.casefold() == "transcript.jsonl":
@@ -1014,7 +926,6 @@ def _extract_last_assistant_from_transcript(path: Path, max_tail_bytes: int = 52
             if extracted:
                 return extracted
     return _extract_from_transcript_chunk(_read_transcript_tail(path, max_tail_bytes))
-
 def normalize_hook_input(raw: Mapping[str, object]) -> dict[str, object]:
     """Compatibility projection for existing source callbacks."""
     event = normalize_event({k: v for k, v in raw.items() if k != "_raw_fields"})
@@ -1081,10 +992,7 @@ def normalize_hook_input(raw: Mapping[str, object]) -> dict[str, object]:
     ):
         normalized["tool_response"] = {"isError": True, "error": err}
     return normalized
-
-
 _NO_DECISION_EVENTS = frozenset({"Elicitation", "ElicitationResult"})
-
 # Claude reads additionalContext only inside hookSpecificOutput, and only on
 # these events. PreCompact stdout is the compaction summary. PostCompact has
 # no context channel (use capsule hook). hookEventName=raw host name; Claude
@@ -1100,8 +1008,6 @@ _CLAUDE_CONTEXT_EVENTS = frozenset({
     "Stop",
     "SubagentStop",
 })
-
-
 def _drop_permission_decision(output: dict[str, object]) -> dict[str, object]:
     """Elicitation stays guide-only. Never allow or deny."""
     cleaned = dict(output)
@@ -1114,13 +1020,9 @@ def _drop_permission_decision(output: dict[str, object]) -> dict[str, object]:
             inner.pop(key, None)
         cleaned["hookSpecificOutput"] = inner
     return cleaned
-
-
 _ALLOW_DECISIONS = frozenset({"allow", "approve"})
 _DENY_DECISIONS = frozenset({"deny", "block"})
 _DECISION_KEYS = ("permissionDecision", "decision", "behavior")
-
-
 def _has_deny(node: object) -> bool:
     if isinstance(node, dict):
         for key, value in node.items():
@@ -1132,8 +1034,6 @@ def _has_deny(node: object) -> bool:
     if isinstance(node, list):
         return any(_has_deny(item) for item in node)
     return False
-
-
 def _strip_permission_allows(node: object) -> object:
     """Drop allow and approve decisions. Keep a deny that shares the payload."""
     if isinstance(node, list):
@@ -1156,8 +1056,6 @@ def _strip_permission_allows(node: object) -> object:
     if not permission_denies:
         cleaned.pop("permissionDecisionReason", None)
     return cleaned
-
-
 def _claude_context_event(event_name: str, native_event: str) -> str:
     """Return the hookEventName Claude will read, or empty when it has no channel."""
     shown = native_event or event_name
@@ -1166,8 +1064,6 @@ def _claude_context_event(event_name: str, native_event: str) -> str:
     if event_name in _CLAUDE_CONTEXT_EVENTS:
         return event_name
     return ""
-
-
 def _nest_claude_additional_context(
     adapted: dict[str, object], event_name: str, native_event: str
 ) -> None:
@@ -1181,8 +1077,6 @@ def _nest_claude_additional_context(
     specific["hookEventName"] = shown
     specific["additionalContext"] = context
     adapted["hookSpecificOutput"] = specific
-
-
 def _codex_permission_request(adapted: dict[str, object]) -> dict[str, object]:
     """Deny a Codex PermissionRequest. Allow is already stripped."""
     decision = adapted.pop("decision", None)
@@ -1212,8 +1106,6 @@ def _codex_permission_request(adapted: dict[str, object]) -> dict[str, object]:
         specific["additionalContext"] = context
     adapted["hookSpecificOutput"] = specific
     return adapted
-
-
 def adapt_hook_output(
     output: Mapping[str, object],
     event_name: str,
@@ -1302,8 +1194,6 @@ def adapt_hook_output(
     elif host == "antigravity":
         _adapt_antigravity(adapted, event_name, native_event)
     return adapted
-
-
 def _adapt_cursor(adapted: dict[str, object], event_name: str, native_event: str = "") -> None:
     """Render Cursor fields. No policy: the decision is already made."""
     context = adapted.pop("additionalContext", None)
@@ -1335,8 +1225,6 @@ def _adapt_cursor(adapted: dict[str, object], event_name: str, native_event: str
         adapted.clear()
         if permission in {"allow", "deny"}:
             adapted["permission"] = permission
-
-
 def _adapt_antigravity(
     adapted: dict[str, object], event_name: str, native_event: str = ""
 ) -> None:
@@ -1390,37 +1278,26 @@ def _adapt_antigravity(
     if event_name == "PostToolUse":
         adapted.clear()
         return
-
-
 _IDENTITY_BODY = _LazyPattern(r"Identity \(`([^`]*)`\):\n(?:- [^\n]*\n)+")
-
-
 def _session_start_max_bytes() -> int:
     cached = getattr(_session_start_max_bytes, "value", None)
     if isinstance(cached, int):
         return cached
     import importlib.util
-
     path = Path(__file__).resolve().parent / "lifecycle.py"
     module = _ce_load_module("chaos_engine_lifecycle_budget", path)
     value = int(module.SESSION_START_MAX_BYTES)
     _session_start_max_bytes.value = value
     return value
-
-
 def _grok_session_bytes(context: str) -> int:
     payload = {"systemMessage": context}
     return len(json.dumps(payload).encode("utf-8"))
-
-
 def _degrade_identity_to_path(context: str) -> str:
     match = _IDENTITY_BODY.search(context)
     if match is None:
         return context
     locator = match.group(1) or ".chaos-engine/identity.md"
     return f"{context[: match.start()]}Identity: `{locator}`\n{context[match.end() :]}"
-
-
 def _fit_grok_session_start(context: str) -> str:
     """Keep the Grok systemMessage payload inside SESSION_START_MAX_BYTES.
 
@@ -1447,8 +1324,6 @@ def _fit_grok_session_start(context: str) -> str:
     if newline > 0:
         return best[:newline]
     return best
-
-
 _GROK_CONTEXT_EVENTS = frozenset({
     "SessionStart",
     "SessionEnd",
@@ -1458,8 +1333,6 @@ _GROK_CONTEXT_EVENTS = frozenset({
     "Stop",
     "SubagentStop",
 })
-
-
 def _copy_grok_session_start(adapted: dict[str, object], event_name: str, host: str) -> None:
     """Grok reads hook text from systemMessage. SessionStart is still size-fitted."""
     if host != "grok":
@@ -1496,13 +1369,9 @@ def _copy_grok_session_start(adapted: dict[str, object], event_name: str, host: 
         adapted["systemMessage"] = context
     if had_system or event_name != "Stop":
         adapted.pop("additionalContext", None)
-
-
 @dataclass(frozen=True)
 class _FactFlight:
     done: threading.Event
-
-
 @dataclass
 class HarnessSnapshot:
     providers: Mapping[str, Callable[[], object]] = field(default_factory=dict)
@@ -1510,13 +1379,11 @@ class HarnessSnapshot:
     _cache: dict[str, object] = field(default_factory=dict, init=False, repr=False)
     _lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)
     _inflight: dict[str, _FactFlight] = field(default_factory=dict, init=False, repr=False)
-
     def __post_init__(self) -> None:
         """Freeze providers and validate the bounded wait."""
         self.providers = MappingProxyType(dict(self.providers))
         if self.wait_timeout < 0:
             raise ValueError("fact wait timeout must be non-negative")
-
     def _resolve(
         self, name: str, provider: Callable[[], object] | None, flight: _FactFlight
     ) -> None:
@@ -1533,7 +1400,6 @@ class HarnessSnapshot:
                 if self._inflight.get(name) is flight:
                     self._inflight.pop(name, None)
                 flight.done.set()
-
     def fact(self, name: str) -> object:
         start_resolver = False
         with self._lock:
@@ -1545,7 +1411,6 @@ class HarnessSnapshot:
                 self._inflight[name] = flight
                 provider = self.providers.get(name)
                 start_resolver = True
-
         if start_resolver:
             try:
                 threading.Thread(
@@ -1560,7 +1425,6 @@ class HarnessSnapshot:
                     if self._inflight.get(name) is flight:
                         self._inflight.pop(name, None)
                     flight.done.set()
-
         if not flight.done.wait(self.wait_timeout):
             with self._lock:
                 self._cache.setdefault(name, "unknown")
@@ -1569,13 +1433,10 @@ class HarnessSnapshot:
                 flight.done.set()
         with self._lock:
             return self._cache.get(name, "unknown")
-
     @property
     def used_facts(self) -> tuple[str, ...]:
         with self._lock:
             return tuple(sorted(self._cache))
-
-
 @dataclass(frozen=True)
 class Rule:
     code: str
@@ -1586,8 +1447,6 @@ class Rule:
     terminal: bool
     predicate_code: str
     remedy_code: str | None = None
-
-
 PREDICATE_CODES = frozenset(
     {
         "always",
@@ -1601,8 +1460,6 @@ PREDICATE_CODES = frozenset(
 REMEDY_PREDICATES: Mapping[str, frozenset[str]] = {
     "retry_with_session": frozenset({"missing_session", "missing_session_mutation"})
 }
-
-
 def _predicate_matches(code: str, event: HookEvent) -> bool:
     if code == "always":
         return True
@@ -1618,8 +1475,6 @@ def _predicate_matches(code: str, event: HookEvent) -> bool:
     if code == "stop_without_target":
         return event.name == "Stop" and not event.target_phase
     return False
-
-
 @dataclass(frozen=True)
 class Effect:
     session_id: str
@@ -1629,12 +1484,10 @@ class Effect:
     effect: str
     payload: Mapping[str, object] = field(default_factory=dict)
     phase: str = ""
-
     def __post_init__(self) -> None:
         """Reject effects that cannot be scoped to a session."""
         if not self.session_id.strip():
             raise ValueError("effect requires a non-empty session identity")
-
     @property
     def key(self) -> str:
         rendered = json.dumps(
@@ -1650,7 +1503,6 @@ class Effect:
             separators=(",", ":"),
         )
         return hashlib.sha256(rendered.encode("utf-8")).hexdigest()
-
     def to_record(self) -> dict[str, object]:
         record = {
             "schemaVersion": STATE_SCHEMA_VERSION,
@@ -1675,8 +1527,6 @@ class Effect:
             if self.phase not in LIFECYCLE_TRANSITIONS:
                 raise ValueError("effect lifecycle phase is invalid")
         return record
-
-
 @dataclass(frozen=True)
 class EvaluationReport:
     host: str
@@ -1689,7 +1539,6 @@ class EvaluationReport:
     terminal_reason: str | None
     facts_used: tuple[str, ...] = ()
     effects: tuple[Effect, ...] = ()
-
     def to_dict(self) -> dict[str, object]:
         return {
             "schemaVersion": SCHEMA_VERSION,
@@ -1705,8 +1554,6 @@ class EvaluationReport:
             "effects": [effect.to_record() for effect in self.effects],
             "terminalReason": self.terminal_reason,
         }
-
-
 RULES = (
     Rule(
         code="CE_CANCELLED",
@@ -1755,15 +1602,12 @@ RULES = (
         predicate_code="stop_without_target",
     ),
 )
-
-
 def _testing_prompt_hook_point() -> None:
     """UserPromptSubmit advisory when this kernel is the hook process. Never exits 2."""
     if __name__ != "__main__":
         return
     import importlib.util
     import sys
-
     try:
         raw = sys.stdin.read()
     except Exception:

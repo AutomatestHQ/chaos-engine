@@ -1,7 +1,5 @@
 """Heal upgrade debris and move always-loaded MCP servers onto tool.py mcp."""
-
 from __future__ import annotations
-
 import hashlib
 import json
 import os
@@ -9,7 +7,6 @@ import re
 import shutil
 import time
 from pathlib import Path
-
 _HASHED = re.compile(r"^chaos-engine-[0-9a-f]{12}$")
 _STATEFUL = ("maven-tools-mcp", "playwright", "postgres", "sqlite", "mysql")
 _HOST_DIRS = (".claude", ".codex", ".grok", ".cursor", ".gemini", ".opencode", ".antigravity", ".copilot")
@@ -18,20 +15,14 @@ _LEGACY_GLOBAL_HOOK_FILES = (
     Path(".copilot/hooks/chaos-engine.json"),
     Path(".config/opencode/plugins/chaos-engine-user.js"),
 )
-
-
 def _home(home: Path | None) -> Path:
     if home is not None:
         return home
     from runtime.user_paths import home_dir
-
     return home_dir()
-
-
 def _detect_indent(text: str) -> int | str:
     try:
         from runtime.upgrade_manifest import _detect_json_indent
-
         return _detect_json_indent(text)
     except Exception:
         for line in text.splitlines():
@@ -40,17 +31,11 @@ def _detect_indent(text: str) -> int | str:
                 prefix = line[: len(line) - len(stripped)]
                 return "\t" if "\t" in prefix else max(1, len(prefix))
         return 2
-
-
 def _rec(planned: list[dict[str, str]] | None, path: Path, op: str, kind: str) -> None:
     if planned is not None:
         planned.append({"path": str(path), "op": op, "kind": kind})
-
-
 def _stamp() -> str:
     return time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-
-
 def _backup(
     project: Path,
     source: Path,
@@ -65,8 +50,6 @@ def _backup(
     if not dest.exists():
         shutil.copy2(source, dest)
     backups.append(str(dest))
-
-
 def _active_marketplace(path: Path) -> bool:
     """Marketplace root only. Host skill dirs share the chaos-engine name."""
     if path.name not in {"chaos-engine-project", "chaos-engine"}:
@@ -74,8 +57,6 @@ def _active_marketplace(path: Path) -> bool:
     if path.parent.name == "marketplaces":
         return True
     return path.parent.name == "plugins" and path.name == "chaos-engine"
-
-
 def _has_valid_marketplace_manifest(path: Path) -> bool:
     """True when *path* holds a live ChaosEngine marketplace or plugin bundle."""
     if not path.is_dir():
@@ -90,13 +71,9 @@ def _has_valid_marketplace_manifest(path: Path) -> bool:
             path / "plugins" / "chaos-engine",
         )
     )
-
-
 def _hashed_marketplace_name(key: str) -> str | None:
     tail = key.rsplit("@", 1)[-1]
     return tail if _HASHED.fullmatch(tail) else None
-
-
 def _entry_has_live_backing(entry: object) -> bool:
     """True when a marketplace/plugin registry record points to an existing bundle/project."""
     items = entry if isinstance(entry, list) else [entry]
@@ -116,14 +93,11 @@ def _entry_has_live_backing(entry: object) -> bool:
                 if src_path.is_dir() and _has_valid_marketplace_manifest(src_path.parent.parent):
                     return True
     return False
-
-
 def _protected_hashed_marketplaces(project: Path, home_path: Path) -> set[str]:
     """Return active project and live multi-repo hashed marketplace names to preserve."""
     protected: set[str] = set()
     try:
         from runtime.hosts import activation_contract
-
         _root, active_name, _plugin_id, _version = activation_contract(project)
         if _HASHED.fullmatch(active_name):
             protected.add(active_name)
@@ -179,8 +153,6 @@ def _protected_hashed_marketplaces(project: Path, home_path: Path) -> set[str]:
                                     if hashed and _entry_has_live_backing(item):
                                         protected.add(hashed)
     return protected
-
-
 def _backup_dir(
     project: Path,
     source: Path,
@@ -198,23 +170,17 @@ def _backup_dir(
     if not dest.exists():
         shutil.copytree(source, dest, symlinks=True, dirs_exist_ok=True)
     backups.append(str(dest))
-
-
 def plan_heal_upgrade_debris(project: Path, *, home: Path | None = None) -> list[dict[str, str]]:
     """Return all file and directory paths ``heal_upgrade_debris`` would modify or delete."""
     planned: list[dict[str, str]] = []
     heal_upgrade_debris(project, home=home, dry_run=True, planned_paths=planned)
     return planned
-
-
 _ORPHAN_JSON_HOOKS = (
     (".claude/settings.json", "Claude"),
     (".codex/hooks.json", "Codex"),
     (".grok/hooks/lifecycle.json", "Grok"),
     (".gemini/settings.json", "Gemini"),
 )
-
-
 def _orphan_candidate_roots(project: Path, home_path: Path) -> list[Path]:
     """Return *project* and non-home ancestor dirs lacking `.chaos-engine/hooks/launch.py`."""
     try:
@@ -238,8 +204,6 @@ def _orphan_candidate_roots(project: Path, home_path: Path) -> list[Path]:
                 roots.append(parent)
             break
     return roots
-
-
 def _has_chaos_hooks(raw: bytes, ho: object) -> bool:
     """True when a hook JSON config contains at least one ChaosEngine-owned handler."""
     try:
@@ -259,14 +223,11 @@ def _has_chaos_hooks(raw: bytes, ho: object) -> bool:
         if isinstance(group, dict) and isinstance(group.get("hooks"), list)
         for hook in group["hooks"]
     )
-
-
 def find_orphaned_project_hooks(project: Path, *, home: Path | None = None) -> list[str]:
     """List project-scoped ChaosEngine hook files stranded without `.chaos-engine/hooks/launch.py`."""
     home_path = _home(home)
     found: list[str] = []
     from runtime import hook_surfaces as hs, hosts as ho
-
     for root in _orphan_candidate_roots(Path(project), home_path):
         if (root / ".chaos-engine").is_dir():
             continue
@@ -318,8 +279,6 @@ def find_orphaned_project_hooks(project: Path, *, home: Path | None = None) -> l
         if hrec.is_file() and not hrec.is_symlink():
             found.append(str(hrec))
     return found
-
-
 def heal_orphaned_project_hooks(
     project: Path,
     *,
@@ -335,7 +294,6 @@ def heal_orphaned_project_hooks(
     bks = backups if backups is not None else []
     healed: list[str] = []
     from runtime import hook_surfaces as hs, hosts as ho
-
     for root in _orphan_candidate_roots(Path(project), home_path):
         if (root / ".chaos-engine").is_dir():
             continue
@@ -396,8 +354,6 @@ def heal_orphaned_project_hooks(
                 elif dry_run:
                     healed.append(f"orphan-hook:{owned_rel}")
     return healed
-
-
 def heal_upgrade_debris(
     project: Path,
     *,
@@ -414,7 +370,6 @@ def heal_upgrade_debris(
     skipped: list[str] = []
     backups: list[str] = []
     from runtime.hosts import strip_unsupported_plugin_hook_fields
-
     for manifest in project.glob("plugins/*/plugin.json"):
         try:
             raw_manifest = manifest.read_text(encoding="utf-8")
@@ -514,7 +469,6 @@ def heal_upgrade_debris(
                 fixed.append(f"debris:{debris.name}")
     try:
         from runtime.hosts import deduplicate_host_skills
-
         if active and post_verify and not dry_run:
             fixed.extend(deduplicate_host_skills(project, home_path, active))
     except Exception:
@@ -525,7 +479,6 @@ def heal_upgrade_debris(
     if post_verify and not dry_run:
         try:
             from runtime.stores import ensure_mempalace_project_config, resolve_palace
-
             palace = resolve_palace(project)
             if palace.is_dir():
                 ensure_mempalace_project_config(project)
@@ -537,8 +490,6 @@ def heal_upgrade_debris(
         fixed.extend(_stamp_user_hook_layer(home_path, dry_run=dry_run, post_verify=post_verify, project=project, backups=backups, backup_dir=backup_dir, planned_paths=planned_paths))
         fixed.extend(_prune_duplicate_user_skills(project, home_path, dry_run=dry_run, post_verify=post_verify, backups=backups, backup_dir=backup_dir, planned_paths=planned_paths))
     return {"fixed": fixed, "skipped": skipped, "backups": backups}
-
-
 def _migrate_consumer_mode_marker(
     project: Path,
     *,
@@ -578,14 +529,12 @@ def _migrate_consumer_mode_marker(
         return ["config:install.git_visibility"]
     except OSError:
         return []
-
 def _refresh_stale_graphify_cache(project: Path, *, dry_run: bool, skipped: list[str]) -> list[str]:
     """Auto-refresh stale Graphify index (sync-advisory tip lag or non-git fingerprint) during setup optimization."""
     if os.environ.get("CHAOS_ENGINE_SKIP_TOOLS") == "1":
         return []
     try:
         from runtime import stores
-
         row = stores.graphify_doctor_row(project)
         if not isinstance(row, dict):
             return []
@@ -604,12 +553,9 @@ def _refresh_stale_graphify_cache(project: Path, *, dry_run: bool, skipped: list
     except Exception:
         skipped.append("graphify-refresh")
     return []
-
 def _is_hashed_ce_id(key: str, *, protected: set[str] | frozenset[str] = frozenset()) -> bool:
     tail = key.rsplit("@", 1)[-1]
     return bool(_HASHED.fullmatch(tail)) and tail not in protected
-
-
 def _prune_hashed_plugin_registries(
     root: Path,
     *,
@@ -676,8 +622,6 @@ def _prune_hashed_plugin_registries(
                     path.write_text(json.dumps(doc, indent=_detect_indent(raw_text)) + "\n", encoding="utf-8")
                 if post_verify or dry_run:
                     fixed.append(f"plugin-registry:{fname}")
-
-
 _USER_HOOK_FILES = (
     Path(".grok/hooks/chaos-engine-user.json"),
     Path(".copilot/hooks/chaos-engine-user.json"),
@@ -695,8 +639,6 @@ _USER_SKILL_DIRS = (
     Path(".config/opencode/skills/chaos-engine-user"),
     Path(".gemini/config/skills/chaos-engine-user"),
 )
-
-
 def _patch_layer(node: object) -> int:
     changed = 0
     if isinstance(node, dict):
@@ -710,14 +652,10 @@ def _patch_layer(node: object) -> int:
         for item in node:
             changed += _patch_layer(item)
     return changed
-
-
 def _needs_layer(command: str) -> bool:
     if "--layer" in command:
         return False
     return "launch.py" in command or "chaos-engine" in command
-
-
 def _stamp_user_hook_layer(
     home: Path,
     *,
@@ -748,8 +686,6 @@ def _stamp_user_hook_layer(
                 _backup(project, path, backups, backup_dir=backup_dir)
             path.write_text(json.dumps(document, indent=_detect_indent(raw_text)) + "\n", encoding="utf-8")
     return fixed
-
-
 def _project_skill_active(project: Path) -> bool:
     candidates = (
         project / ".chaos-engine" / "skills" / "chaos-engine" / "SKILL.md",
@@ -757,8 +693,6 @@ def _project_skill_active(project: Path) -> bool:
         project / "plugins" / "chaos-engine" / "skills" / "chaos-engine" / "SKILL.md",
     )
     return any(path.is_file() for path in candidates)
-
-
 def _prune_duplicate_user_skills(
     project: Path,
     home: Path,
@@ -776,7 +710,6 @@ def _prune_duplicate_user_skills(
             from user_layer import is_ce_owned_user_skill  # type: ignore[no-redef]
         except ImportError:
             is_ce_owned_user_skill = None  # type: ignore[assignment]
-
     fixed: list[str] = []
     for relative in _USER_SKILL_DIRS:
         user_named = home / relative
@@ -804,15 +737,12 @@ def _prune_duplicate_user_skills(
                     _backup_dir(project, project_named, backups, backup_dir=backup_dir)
                 shutil.rmtree(project_named)
     return fixed
-
-
 def _keep_native(project: Path) -> set[str]:
     path = project / ".chaos-engine.toml"
     if not path.is_file():
         return set()
     try:
         import tomllib
-
         doc = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return set()
@@ -821,8 +751,6 @@ def _keep_native(project: Path) -> set[str]:
     if isinstance(raw, list):
         return {str(item) for item in raw}
     return set()
-
-
 def _servers_json(path: Path) -> dict[str, dict]:
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
@@ -830,8 +758,6 @@ def _servers_json(path: Path) -> dict[str, dict]:
         return {}
     servers = doc.get("mcpServers") if isinstance(doc, dict) else None
     return dict(servers) if isinstance(servers, dict) else {}
-
-
 def _toml_servers(path: Path) -> dict[str, dict]:
     if not path.is_file():
         return {}
@@ -848,8 +774,6 @@ def _toml_servers(path: Path) -> dict[str, dict]:
             key, value = line.split("=", 1)
             found[current][key.strip()] = value.strip().strip('"')
     return found
-
-
 def _drop_toml_server(path: Path, name: str) -> None:
     lines = path.read_text(encoding="utf-8").splitlines()
     kept: list[str] = []
@@ -861,8 +785,6 @@ def _drop_toml_server(path: Path, name: str) -> None:
         if not skip:
             kept.append(line)
     path.write_text("\n".join(kept).rstrip() + "\n", encoding="utf-8")
-
-
 def _receipt_owns(project: Path, relative: str) -> bool:
     try:
         receipt = json.loads((project / ".chaos-engine-hosts.json").read_text(encoding="utf-8"))
@@ -870,8 +792,6 @@ def _receipt_owns(project: Path, relative: str) -> bool:
         return False
     after = receipt.get("after") if isinstance(receipt, dict) else None
     return isinstance(after, dict) and relative in after
-
-
 def convert_host_mcps_to_cli(
     project: Path,
     *,
@@ -905,7 +825,6 @@ def convert_host_mcps_to_cli(
     gh_ok = False
     if mcp_policy is not None:
         import subprocess
-
         try:
             gh_ok = subprocess.run(["gh", "auth", "status"], capture_output=True, timeout=5).returncode == 0
         except (OSError, subprocess.TimeoutExpired):
@@ -943,7 +862,6 @@ def convert_host_mcps_to_cli(
             }
             if not dry_run:
                 from runtime.mcp_cli_config import save_server_entry
-
                 save_server_entry(project, name, record, scope=scope)
                 servers.pop(name, None)
             host_changed = True
@@ -967,8 +885,6 @@ def convert_host_mcps_to_cli(
         "advisories": advisories,
         "backups": backups,
     }
-
-
 def optimize_setup(
     project: Path,
     *,
@@ -985,7 +901,5 @@ def optimize_setup(
         f"converted {len(converted['converted'])} MCP ({tools} tools) -> tool.py mcp"
     )
     return {"heal": healed, "mcp": converted, "report": report}
-
-
 def summarize_optimize(result: dict) -> str:
     return str(result.get("report") or "")

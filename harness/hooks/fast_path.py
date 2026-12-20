@@ -1,10 +1,7 @@
 """Cheap PreToolUse decisions that return before the heavy hook stacks load."""
-
 from __future__ import annotations
-
 import json
 from pathlib import Path
-
 _SECRET = (
     ".env",
     "id_rsa",
@@ -27,8 +24,6 @@ _RANGE_KEYS = frozenset({
     "startLine",
     "endLine",
 })
-
-
 def _payload(raw: str) -> dict | None:
     text = (raw or "").strip()
     if not text:
@@ -38,12 +33,8 @@ def _payload(raw: str) -> dict | None:
     except json.JSONDecodeError:
         return None
     return payload if isinstance(payload, dict) else None
-
-
 def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
-
-
 def _has_bounded_range(tool_input: dict) -> bool:
     """True only when a positive bounded limit or end_line/endLine is supplied."""
     limit = tool_input.get("limit")
@@ -62,15 +53,11 @@ def _has_bounded_range(tool_input: dict) -> bool:
     if _is_int(start):
         return start >= 0 and end >= start and (end - start + 1) <= _MAX_RANGE_LINES
     return end <= _MAX_RANGE_LINES
-
-
 def _is_secret_or_skill(path: Path) -> bool:
     folded = path.as_posix().casefold()
     if folded.endswith("skill.md"):
         return True
     return any(token in folded for token in _SECRET)
-
-
 def safe_read(payload: dict, cwd: Path | None = None) -> bool:
     """True for one in-repo Read whose resolved path is not a secret or skill file."""
     event = str(payload.get("hook_event_name") or payload.get("hookEventName") or "").strip().casefold()
@@ -115,8 +102,6 @@ def safe_read(payload: dict, cwd: Path | None = None) -> bool:
     if resolved.suffix.casefold() in _DUMP_SUFFIXES and size >= _DUMP_BYTES:
         return False
     return size < _ANY_BYTES
-
-
 def handled(raw: str, cwd: Path | None = None) -> bool:
     payload = _payload(raw)
     return bool(payload and safe_read(payload, cwd))

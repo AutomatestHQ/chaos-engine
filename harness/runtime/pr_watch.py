@@ -1,7 +1,5 @@
 """Blocking pull-request watcher. Backoff is at least 60 seconds (#576)."""
-
 from __future__ import annotations
-
 import argparse
 import json
 import re
@@ -9,14 +7,11 @@ import subprocess  # nosec B404 - fixed gh argv, no shell
 import time
 from collections.abc import Callable
 from pathlib import Path
-
 MIN_BACKOFF_SECONDS = 60
-
 _GREEN = frozenset({"green", "success", "passing"})
 _RED = frozenset({"red", "failure", "failed", "fail"})
 _TERMINAL_GREEN = frozenset({"success", "skipped", "neutral"})
 _TERMINAL_RED = frozenset({"failure", "failed", "cancelled", "timed_out", "error"})
-
 CODE_QUALITY_BOTS = frozenset({
     "codacy-production",
     "github-code-quality",
@@ -52,14 +47,10 @@ _CODE_QUALITY_SIGNAL_RE = re.compile(
     r"\b(?:code[- ]quality|codacy|sonar|vulnerability|security\s+finding|complexity|unused\s+(?:import|variable)|lint\s+error)\b",
     re.IGNORECASE,
 )
-
-
 def backoff_seconds(requested: float | None = None) -> float:
     if requested is None:
         return float(MIN_BACKOFF_SECONDS)
     return max(float(MIN_BACKOFF_SECONDS), float(requested))
-
-
 def _satisfied(state: str, until: str) -> bool:
     folded = state.strip().casefold()
     if until == "merged":
@@ -69,8 +60,6 @@ def _satisfied(state: str, until: str) -> bool:
     if until == "red":
         return folded in _RED
     return False
-
-
 def classify_rollup(payload: dict) -> tuple[str, list[str]]:
     """Return ``(state, red_check_names)`` from a gh pr view JSON payload.
 
@@ -96,8 +85,6 @@ def classify_rollup(payload: dict) -> tuple[str, list[str]]:
     if states and all(item in _TERMINAL_GREEN for item in states):
         return "green", []
     return "pending", []
-
-
 def _gh_fetch(number: int) -> str:
     """One ``gh pr view``. Tests pass ``fetch`` and do not call this."""
     completed = subprocess.run(
@@ -116,12 +103,8 @@ def _gh_fetch(number: int) -> str:
         return "pending"
     state, _red_names = classify_rollup(payload)
     return state
-
-
 _ORIG_GH_FETCH = _gh_fetch
 _ORIG_SUBPROCESS_RUN = subprocess.run
-
-
 def _current_head_sha(root: Path) -> str:
     if not (Path(root) / ".git").exists():
         return ""
@@ -132,8 +115,6 @@ def _current_head_sha(root: Path) -> str:
         check=False,
     )
     return completed.stdout.strip() if completed.returncode == 0 else ""
-
-
 def _target_paths(tool_input: object) -> list[str]:
     if not isinstance(tool_input, dict):
         return []
@@ -143,8 +124,6 @@ def _target_paths(tool_input: object) -> list[str]:
         if isinstance(value, str) and value.strip():
             found.append(value.strip().replace("\\", "/"))
     return found
-
-
 def _is_state_only_mutation(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> bool:
     canonical = re.sub(r"[^a-z]", "", str(tool_name or "").casefold())
     if canonical in {"read", "readfile", "view", "viewfile", "readmanyfiles", "glob", "grep", "grepsearch", "listdir", "findbyname", "search", "find", "ls", "cat"}:
@@ -157,8 +136,6 @@ def _is_state_only_mutation(tool_name: str, tool_input: object, commands: tuple[
         if ".chaos-engine-state/" in text and not re.search(r"\b(?:harness|src|tests|scripts|installer)/", text):
             return True
     return False
-
-
 def red_head_edit_block(
     root: Path,
     *,
@@ -168,7 +145,6 @@ def red_head_edit_block(
 ) -> str:
     """Deny product-file mutations on a watched red head until the analyst report exists (#653/#665)."""
     from runtime import orchestrator_state
-
     root = Path(root)
     state = orchestrator_state.load_head_ci_status(root)
     if state.get("status") != "red":
@@ -189,22 +165,16 @@ def red_head_edit_block(
         f"red-head CI analyst gate: watched head {sha[:12]} has red check(s); "
         f"write full-scope analyst report to {report_rel} before product edits"
     )
-
-
 def _normalize_bot_login(login: object) -> str:
     raw = str(login or "").strip().casefold()
     if raw.endswith("[bot]"):
         raw = raw[:-5]
     return raw
-
-
 def _snippet(text: object, limit: int = 120) -> str:
     collapsed = " ".join(str(text or "").split())
     if len(collapsed) <= limit:
         return collapsed
     return collapsed[: limit - 3].rstrip() + "..."
-
-
 def classify_bot_comment(comment: dict) -> str:
     """Classify a PR issue comment as ``'actionable'``, ``'informational'``, or ``'human'``."""
     if not isinstance(comment, dict):
@@ -233,8 +203,6 @@ def classify_bot_comment(comment: dict) -> str:
             return "informational"
         return "actionable"
     return "actionable" if has_actionable else "informational"
-
-
 def extract_unresolved_threads(threads_conn: object) -> tuple[list[dict], bool]:
     """Extract normalized unresolved review threads plus ``hasNextPage``."""
     if not isinstance(threads_conn, dict):
@@ -263,8 +231,6 @@ def extract_unresolved_threads(threads_conn: object) -> tuple[list[dict], bool]:
             "body": _snippet(first.get("body") or ""),
         })
     return unresolved, has_next
-
-
 def extract_actionable_bot_comments(comments_conn: object) -> tuple[list[dict], list[dict], bool]:
     """Split PR issue comments into ``(actionable_bot_comments, ignored_bot_comments, has_next_page)``."""
     if not isinstance(comments_conn, dict):
@@ -295,8 +261,6 @@ def extract_actionable_bot_comments(comments_conn: object) -> tuple[list[dict], 
         else:
             ignored.append(item)
     return actionable, ignored, has_next
-
-
 def format_pr_triage_report(
     number: int,
     threads: list[dict],
@@ -321,8 +285,6 @@ def format_pr_triage_report(
     if threads or actionable_bots:
         lines.append("  action: batch genuine fixes in one commit/push, reply with commit SHA, and resolveReviewThread via GraphQL.")
     return "\n".join(lines)
-
-
 def _gh_fetch_triage(number: int) -> dict:
     """Fetch paginated reviewThreads and issue comments for ``number`` via ``gh api graphql``."""
     try:
@@ -339,7 +301,6 @@ def _gh_fetch_triage(number: int) -> dict:
     if repo_proc.returncode != 0 or "/" not in slug:
         return {"error": "repository slug could not be read"}
     owner, name = slug.split("/", 1)
-
     def _run_gql(query: str, cursor: str | None = None) -> dict:
         cmd = ["gh", "api", "graphql", "-f", f"query={query}", "-F", f"owner={owner}", "-F", f"name={name}", "-F", f"number={int(number)}"]
         if cursor is not None:
@@ -356,7 +317,6 @@ def _gh_fetch_triage(number: int) -> dict:
             return pr_obj if isinstance(pr_obj, dict) else {"_error": "missing pull request in graphql response"}
         except (ValueError, KeyError, TypeError):
             return {"_error": "invalid graphql response"}
-
     base_q = (
         "query($owner: String!, $name: String!, $number: Int!) { "
         "repository(owner: $owner, name: $name) { pullRequest(number: $number) { "
@@ -367,7 +327,6 @@ def _gh_fetch_triage(number: int) -> dict:
     pr = _run_gql(base_q)
     if "_error" in pr:
         return {"error": pr["_error"]}
-
     t_conn = dict(pr.get("reviewThreads") or {})
     t_nodes = list(t_conn.get("nodes") or [])
     t_page = dict(t_conn.get("pageInfo") or {})
@@ -385,7 +344,6 @@ def _gh_fetch_triage(number: int) -> dict:
             break
         t_nodes.extend(sub.get("nodes") or [])
         t_page = dict(sub.get("pageInfo") or {})
-
     c_conn = dict(pr.get("comments") or {})
     c_nodes = list(c_conn.get("nodes") or [])
     c_page = dict(c_conn.get("pageInfo") or {})
@@ -403,7 +361,6 @@ def _gh_fetch_triage(number: int) -> dict:
             break
         c_nodes.extend(sub.get("nodes") or [])
         c_page = dict(sub.get("pageInfo") or {})
-
     threads, threads_next = extract_unresolved_threads({"pageInfo": t_page, "nodes": t_nodes})
     actionable, ignored, comments_next = extract_actionable_bot_comments({"pageInfo": c_page, "nodes": c_nodes})
     return {
@@ -414,8 +371,6 @@ def _gh_fetch_triage(number: int) -> dict:
         "ignoredBotComments": ignored,
         "commentsHasNextPage": comments_next,
     }
-
-
 def main(
     argv: list[str] | None = None,
     *,

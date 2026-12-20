@@ -1,7 +1,5 @@
 """Graphify and MemPalace bridge: anchors, temporal triples, tunnels, explain."""
-
 from __future__ import annotations
-
 import contextlib
 import json
 import sqlite3
@@ -9,8 +7,6 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
-
-
 def canonical_anchor(repo_rel_path: str, symbol: str | None = None) -> str:
     """POSIX ``path`` or ``path::symbol``."""
     text = str(repo_rel_path or "").replace("\\", "/").strip()
@@ -19,18 +15,11 @@ def canonical_anchor(repo_rel_path: str, symbol: str | None = None) -> str:
     path = Path(text).as_posix() if text else ""
     symbol_text = str(symbol or "").strip()
     return f"{path}::{symbol_text}" if symbol_text else path
-
-
 def _palace(project: Path) -> Path:
     import runtime.stores as stores
-
     return stores.resolve_palace(project)
-
-
 def _database(project: Path) -> Path:
     return _palace(project) / "knowledge_graph.sqlite3"
-
-
 def ensure_kg_schema(connection: sqlite3.Connection) -> None:
     """Create full KG schema (nodes, triples, tunnels), indexes, WAL, and busy_timeout."""
     connection.execute("PRAGMA busy_timeout = 5000")
@@ -44,23 +33,17 @@ def ensure_kg_schema(connection: sqlite3.Connection) -> None:
     connection.execute("CREATE INDEX IF NOT EXISTS idx_triples_subject_valid ON triples(subject, valid_to)")
     connection.execute("CREATE INDEX IF NOT EXISTS idx_triples_object_valid ON triples(object, valid_to)")
     connection.execute("CREATE INDEX IF NOT EXISTS idx_tunnels_wing_rooms ON tunnels(wing, source_room, target_room)")
-
-
 def _connect(project: Path) -> sqlite3.Connection:
     database = _database(project)
     database.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(database, timeout=5.0)
     ensure_kg_schema(connection)
     return connection
-
-
 def _connect_ro(database: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True, timeout=5.0)
     with contextlib.suppress(sqlite3.Error):
         conn.execute("PRAGMA busy_timeout = 5000")
     return conn
-
-
 def _quarantine_sql_clause() -> str:
     """SQL predicate filtering quarantined/untrusted rows before LIMIT."""
     trusted_origins = "('owner', 'learning-session', 'verifier', 'doctor', 'ci', 'legacy')"
@@ -79,8 +62,6 @@ def _quarantine_sql_clause() -> str:
         f" OR ({q_pred_norm} LIKE 'origin:%' AND LOWER(TRIM(SUBSTR(TRIM(COALESCE(q.predicate, '')), 8))) NOT IN {trusted_origins}))"
         ")"
     )
-
-
 def _import_sibling_runtime(name: str):
     try:
         return __import__(f"runtime.{name}", fromlist=[name])
@@ -89,8 +70,6 @@ def _import_sibling_runtime(name: str):
         if _h not in sys.path:
             sys.path.insert(0, _h)
         return __import__(f"runtime.{name}", fromlist=[name])
-
-
 def kg_query(project: Path, entity: str, *, include_expired: bool = False, limit: int = 100, filter_quarantined: bool = False) -> dict[str, Any]:
     """Triples whose subject or object matches ``entity``."""
     wanted = str(entity or "").strip()
@@ -117,8 +96,6 @@ def kg_query(project: Path, entity: str, *, include_expired: bool = False, limit
             return {"triples": [], "degraded": True, "reason": str(error)}
     triples = [{"subject": s, "predicate": p, "object": o, "wing": w, "room": r, "valid_to": v} for s, p, o, w, r, v in rows]
     return {"triples": triples, "degraded": False}
-
-
 def kg_invalidate(project: Path, entity: str) -> dict[str, Any]:
     """Close live triples that name ``entity``."""
     connection = _connect(project)
@@ -131,8 +108,6 @@ def kg_invalidate(project: Path, entity: str) -> dict[str, Any]:
         return {"ok": True, "updated": int(cursor.rowcount)}
     finally:
         connection.close()
-
-
 def kg_record(
     project: Path, *, subject: str, predicate: str, obj: str, wing: str, room: str, supersedes: str | None = None, deduplicate: bool = True,
 ) -> dict[str, Any]:
@@ -159,8 +134,6 @@ def kg_record(
     finally:
         connection.close()
     return {"ok": True, "triple": fields, "supersedes": supersedes, "deduplicated": False}
-
-
 def tunnel_link(
     project: Path, *, source_room: str, target_room: str, label: str, wing: str | None = None, deduplicate: bool = True,
 ) -> dict[str, Any]:
@@ -184,8 +157,6 @@ def tunnel_link(
     finally:
         connection.close()
     return {"ok": True, "source": source_room, "target": target_room, "label": label, "wing": wing, "deduplicated": False}
-
-
 def _resolve_graph_path(project: Path) -> Path:
     candidates: list[Path] = []
     with contextlib.suppress(ImportError, OSError, RuntimeError):
@@ -196,8 +167,6 @@ def _resolve_graph_path(project: Path) -> Path:
         if c.is_file() and not c.is_symlink():
             return c
     return candidates[0]
-
-
 def load_graph_json(project: Path) -> dict[str, Any]:
     """Load graph.json in-process, normalizing edges/links and overlaying fresher graph-delta.json."""
     root = Path(project)
@@ -254,8 +223,6 @@ def load_graph_json(project: Path) -> dict[str, Any]:
     hyperedges = [h for h in (payload.get("hyperedges") or []) if isinstance(h, dict)]
     eff_mtime = max(x for x in (stat_mtime, delta_mtime) if x is not None) if (stat_mtime is not None or delta_mtime is not None) else None
     return {"exists": True, "path": str(path if base_exists else delta_path), "nodes": nodes, "edges": edges, "hyperedges": hyperedges, "schema_version": payload.get("schema_version"), "mtime": eff_mtime, "error": None}
-
-
 def _graph_staleness(project: Path, graph: dict[str, Any]) -> dict[str, Any]:
     if not graph.get("exists"):
         return {"fresh": False, "status": "absent", "detail": str(graph.get("error") or "graph-absent")}
@@ -266,8 +233,6 @@ def _graph_staleness(project: Path, graph: dict[str, Any]) -> dict[str, Any]:
     except (ImportError, OSError, RuntimeError, ValueError):
         mtime = graph.get("mtime")
         return {"fresh": True, "status": "unknown", "age_seconds": max(0, int(time.time() - float(mtime))) if isinstance(mtime, (int, float)) else None}
-
-
 def _node_file_line(node: dict[str, Any]) -> str | None:
     raw = str(node.get("source_file") or node.get("file") or node.get("path") or "").strip()
     if not raw:
@@ -277,8 +242,6 @@ def _node_file_line(node: dict[str, Any]) -> str | None:
     if (isinstance(line, int) and line > 0) or (isinstance(line, str) and line.isdigit()):
         return f"{norm}:{line}"
     return norm
-
-
 def _graphify_explain(project: Path, symbol: str) -> dict[str, Any]:
     graph = load_graph_json(project)
     staleness = _graph_staleness(project, graph)
@@ -290,7 +253,6 @@ def _graphify_explain(project: Path, symbol: str) -> dict[str, Any]:
     want_file = anchor.split("::", 1)[0] if "::" in anchor else ""
     nodes: list[dict[str, Any]] = graph["nodes"]
     by_id = {str(n.get("id")): n for n in nodes if n.get("id") is not None}
-
     def _hit(node: dict[str, Any], ci: bool = False) -> bool:
         nid, lbl = str(node.get("id") or ""), str(node.get("label") or node.get("name") or "")
         src = canonical_anchor(str(node.get("source_file") or node.get("file") or node.get("path") or ""))
@@ -299,7 +261,6 @@ def _graphify_explain(project: Path, symbol: str) -> dict[str, Any]:
         if ci:
             return bool({t.casefold() for t in targets if t} & {p.casefold() for p in probes if p}) or (bool(want_file) and src.casefold().endswith(want_file.casefold()) and lbl.casefold() == short.casefold())
         return any(p and p in targets for p in probes) or (bool(want_file) and src.endswith(want_file) and lbl == short)
-
     matched = [n for n in nodes if _hit(n)] or [n for n in nodes if _hit(n, True)]
     mids = {str(n.get("id") or n.get("label") or "") for n in matched} - {""} or ({wanted, short} if wanted else set())
     callers, callees, seen_in, seen_out = [], [], set(), set()
@@ -318,8 +279,6 @@ def _graphify_explain(project: Path, symbol: str) -> dict[str, Any]:
     fl = _node_file_line(primary)
     comm = primary.get("community") or primary.get("cluster") or primary.get("group")
     return {"symbol": symbol, "project": str(project), "matched_id": primary.get("id"), "callers": callers, "callees": callees, "file_line": fl, "file:line": fl, "community": str(comm) if comm and str(comm).strip() else None, "staleness": staleness, "degraded": False}
-
-
 def build_compaction_survival_packet(root: Path, *, max_paths: int = 8, max_brief_chars: int = 600) -> dict[str, Any]:
     """Pure read-only compaction survival packet (active brief, top cited paths, wake-pack, staleness)."""
     project, state = Path(root), Path(root) / ".chaos-engine-state"
@@ -356,8 +315,6 @@ def build_compaction_survival_packet(root: Path, *, max_paths: int = 8, max_brie
     staleness = _graph_staleness(project, load_graph_json(project))
     parts = [x for x in (f"brief={brief_source}" if brief_source else "", "cited=" + ",".join(top_cited[:4]) if top_cited else "", f"wake_pack={wake_pack}" if wake_pack else "", f"graph={staleness.get('status', 'unknown')}") if x]
     return {"active_brief": active_brief, "brief_source": brief_source, "top_cited_paths": top_cited[:max_paths], "wake_pack_pointer": wake_pack, "staleness": staleness, "summary": " | ".join(parts)}
-
-
 def _vault_anchor_notes(project: Path, symbol: str) -> list[dict[str, str]]:
     """Find domain wiki notes referencing ``path::symbol`` code anchors (#635)."""
     try:
@@ -397,12 +354,8 @@ def _vault_anchor_notes(project: Path, symbol: str) -> list[dict[str, str]]:
                             notes.append({"path": rel})
                             break
     return notes
-
-
 _VAULT_WIKILINK_RE = None
 _VAULT_ANCHOR_RE = None
-
-
 def sync_vault_links(project: Path) -> dict[str, Any]:
     """Sync compiled ``wiki/`` wikilinks and ``path::symbol`` anchors into ``knowledge_graph.sqlite3``."""
     import re
@@ -461,8 +414,6 @@ def sync_vault_links(project: Path) -> dict[str, Any]:
     except sqlite3.Error as error:
         return {"ok": False, "reason": str(error), "pages": len(notes), "triples": 0}
     return {"ok": True, "pages": len(notes), "triples": len(rows)}
-
-
 FAULT_SIDES = (
     "prompt-or-skill",
     "hook-or-guard",
@@ -484,26 +435,18 @@ MEMORY_FAULT_MODES = (
     "subagent-handoff-loss",
 )
 MAX_BLAST_RADIUS_NODES = 200
-
-
 def validate_fault_side(fault_side: str) -> str:
     value = str(fault_side or "").strip().casefold()
     if value not in FAULT_SIDES:
         raise ValueError(f"fault_side must be one of {FAULT_SIDES}")
     return value
-
-
 def validate_memory_fault_mode(memory_mode: str) -> str:
     value = str(memory_mode or "").strip().casefold()
     if value not in MEMORY_FAULT_MODES:
         raise ValueError(f"memory_mode must be one of {MEMORY_FAULT_MODES}")
     return value
-
-
 def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
 def record_causal_root_cause(
     project: Path,
     *,
@@ -521,7 +464,6 @@ def record_causal_root_cause(
     mm = validate_memory_fault_mode(memory_mode) if memory_mode is not None else None
     memory_provenance = _import_sibling_runtime("memory_provenance")
     retro_distill = _import_sibling_runtime("retro_distill")
-
     prov_item = memory_provenance.stamp_fields(origin=origin)
     if not memory_provenance.is_retrievable(prov_item):
         return {"ok": False, "reason": "untrusted-origin", "origin": prov_item.get("origin", origin)}
@@ -529,14 +471,12 @@ def record_causal_root_cause(
     r_norm = str(room or "").strip().casefold()
     if w_norm == "quarantined" or r_norm in memory_provenance.UNTRUSTED_ORIGINS or r_norm == memory_provenance.ORG_HUB_ORIGIN:
         return {"ok": False, "reason": "quarantined-target", "wing": wing, "room": room}
-
     raw_anchor = canonical_anchor(anchor) if "::" in anchor else str(anchor or "").strip()
     canon_anchor = retro_distill.scrub_distill_text(raw_anchor)
     clean_cause = retro_distill.scrub_distill_text(root_cause)
     clean_mit = retro_distill.scrub_distill_text(mitigation) if mitigation else ""
     if not canon_anchor or not clean_cause:
         return {"ok": False, "reason": "empty-anchor-or-cause"}
-
     triples_written: list[dict[str, Any]] = [
         kg_record(project, subject=canon_anchor, predicate="caused_by", obj=clean_cause, wing=wing, room=room),
         kg_record(project, subject=canon_anchor, predicate=f"fault_side:{fs}", obj=clean_cause, wing=wing, room=room),
@@ -558,8 +498,6 @@ def record_causal_root_cause(
         "origin": prov_item.get("origin", origin),
         "triples": triples_written,
     }
-
-
 def query_causal_blast_radius(
     db_path: Path,
     graph_path: Path,
@@ -570,7 +508,6 @@ def query_causal_blast_radius(
 ) -> dict[str, Any]:
     """Join provenance-filtered KG causal triples with 1-2 hop Graphify AST neighbors (EXTRACTED before INFERRED)."""
     from collections import deque
-
     memory_provenance = _import_sibling_runtime("memory_provenance")
     try:
         hops_raw = 2 if isinstance(max_hops, bool) else int(max_hops or 2)
@@ -599,7 +536,6 @@ def query_causal_blast_radius(
                     triples.append({"subject": s, "predicate": p, "object": o, "wing": w, "room": r, "valid_to": v})
         except sqlite3.Error:
             triples = []
-
     neighbors: list[dict[str, Any]] = []
     raw: dict[str, Any] = {}
     if isinstance(graph_data, dict):
@@ -655,8 +591,6 @@ def query_causal_blast_radius(
         "triples": triples,
         "neighbors": neighbors,
     }
-
-
 def explain_with_context(project: Path, symbol: str, *, wing: str | None = None, room: str | None = None) -> dict[str, Any]:
     """One object joining a Graphify explain with MemPalace triples and wiki vault anchors."""
     anchor = canonical_anchor(symbol) if "::" in symbol else symbol
@@ -708,20 +642,13 @@ def explain_with_context(project: Path, symbol: str, *, wing: str | None = None,
         "causal_blast_radius": causal,
         "degraded": degraded,
     }
-
-
 def chaosbrain_writeback(project: Path, retro_summary: dict[str, Any] | str) -> dict[str, Any]:
     """Delegate transactional 4-pillar retrospective write-back to ``runtime.chaosbrain_heal``."""
     from runtime import chaosbrain_heal
-
     return chaosbrain_heal.chaosbrain_writeback(project, retro_summary)
-
-
 def _print(payload: dict[str, Any]) -> int:
     print(json.dumps(payload, sort_keys=True))
     return 0 if payload.get("ok", True) and not payload.get("degraded") else 1
-
-
 def _split_project_flag(arguments: list[str]) -> tuple[list[str], Path]:
     cleaned: list[str] = []
     explicit = ""
@@ -742,8 +669,6 @@ def _split_project_flag(arguments: list[str]) -> tuple[list[str], Path]:
     else:
         project = Path.cwd()
     return cleaned, project
-
-
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in {"-h", "--help"}:

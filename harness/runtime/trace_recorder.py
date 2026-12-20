@@ -4,16 +4,13 @@
 Set CHAOS_ENGINE_TRACE=1 to append one JSONL file per session under
 .chaos-engine-state/traces/. Secrets and client-name tokens are not stored.
 """
-
 from __future__ import annotations
-
 import hashlib
 import json
 import os
 import re
 from pathlib import Path
 from typing import Any
-
 ENV_NAME = "CHAOS_ENGINE_TRACE"
 _ON = frozenset({"1", "true", "yes", "on"})
 EXCERPT_LIMIT = 80
@@ -23,17 +20,11 @@ ASSIGNMENT = re.compile(
     r"[A-Za-z0-9._~+/=-]{16,}"
 )
 _ADVISORY = {"sent": False}
-
-
 def enabled(environ: dict[str, str] | None = None) -> bool:
     env = os.environ if environ is None else environ
     return str(env.get(ENV_NAME, "")).strip().casefold() in _ON
-
-
 def reset_advisory() -> None:
     _ADVISORY["sent"] = False
-
-
 def _redact(text: str, *, denylist: tuple[str, ...] = ()) -> dict[str, str]:
     raw = text or ""
     secret = bool(TOKEN.search(raw) or ASSIGNMENT.search(raw))
@@ -47,8 +38,6 @@ def _redact(text: str, *, denylist: tuple[str, ...] = ()) -> dict[str, str]:
         excerpt = excerpt_source[:EXCERPT_LIMIT]
     digest = hashlib.sha256(excerpt_source.encode("utf-8", errors="replace")).hexdigest()
     return {"sha256": digest, "excerpt": excerpt}
-
-
 def record_event(
     project: Path,
     session_id: str,
@@ -88,12 +77,8 @@ def record_event(
             _ADVISORY["sent"] = True
             return {"recorded": False, "advisory": "trace recorder failed open"}
         return {"recorded": False, "advisory": None}
-
-
 def _sensitive(text: str) -> bool:
     return bool(TOKEN.search(text) or ASSIGNMENT.search(text))
-
-
 def read_trace(project: Path, session_id: str) -> list[dict[str, Any]]:
     safe_id = re.sub(r"[^A-Za-z0-9._-]+", "-", str(session_id or "").strip()) or "session"
     path = Path(project) / ".chaos-engine-state" / "traces" / f"{safe_id}.jsonl"

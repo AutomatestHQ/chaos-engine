@@ -10,19 +10,14 @@ Denylist sources (merged):
 - ``.chaos-engine-state/client-name-denylist.txt`` — one token per line
   (``#`` comments and blanks ignored). File is gitignored with the state dir.
 """
-
 from __future__ import annotations
-
 import os
 import subprocess
 from pathlib import Path
 from typing import Iterable
-
 ENV_KEY = "CHAOS_ENGINE_CLIENT_NAME_DENYLIST"
 STATE_REL = ".chaos-engine-state/client-name-denylist.txt"
 MIN_TOKEN_LEN = 3
-
-
 def load_denylist(root: Path | None = None, *, environ: dict[str, str] | None = None) -> tuple[str, ...]:
     """Return configured denylist tokens (original casing preserved)."""
     env = environ if environ is not None else os.environ
@@ -49,12 +44,8 @@ def load_denylist(root: Path | None = None, *, environ: dict[str, str] | None = 
         seen.add(key)
         cleaned.append(token)
     return tuple(cleaned)
-
-
 def is_configured(denylist: Iterable[str]) -> bool:
     return bool(tuple(denylist))
-
-
 def findings_in_text(text: str, denylist: Iterable[str], *, surface: str) -> list[str]:
     """Return failure strings when any denylist token appears in text (case-insensitive)."""
     if not text:
@@ -64,8 +55,6 @@ def findings_in_text(text: str, denylist: Iterable[str], *, surface: str) -> lis
         if token.casefold() in hay:
             return [f"client-name scrub: denied marker in {surface}"]
     return []
-
-
 def _git(root: Path, *args: str) -> str:
     try:
         proc = subprocess.run(  # nosec B603 B607
@@ -79,8 +68,6 @@ def _git(root: Path, *args: str) -> str:
     if proc.returncode != 0:
         return ""
     return proc.stdout or ""
-
-
 def default_base_ref(root: Path) -> str:
     """Resolve the remote default branch tip without a hard-coded branch token."""
     sym = _git(root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD").strip()
@@ -92,12 +79,8 @@ def default_base_ref(root: Path) -> str:
         if _git(root, "rev-parse", "--verify", ref).strip():
             return ref
     return f"{remote}/{'main'}"
-
-
 def current_branch(root: Path) -> str:
     return _git(root, "branch", "--show-current").strip()
-
-
 def commit_messages_since_merge_base(root: Path, *, base_ref: str | None = None) -> list[str]:
     """Subjects + bodies for commits reachable from HEAD but not base_ref."""
     ref = base_ref or default_base_ref(root)
@@ -109,8 +92,6 @@ def commit_messages_since_merge_base(root: Path, *, base_ref: str | None = None)
         return []
     log = _git(root, "log", f"{mb}..HEAD", "--format=%s%n%b%n---")
     return [c.strip() for c in log.split("---") if c.strip()]
-
-
 def open_pr_body(root: Path) -> str:
     """Best-effort open PR body for the current branch (empty when unavailable)."""
     branch = current_branch(root)
@@ -129,8 +110,6 @@ def open_pr_body(root: Path) -> str:
     if proc.returncode != 0:
         return ""
     return proc.stdout or ""
-
-
 def added_lines_from_diff(diff_text: str) -> str:
     """Extract added file content from a unified diff (ignore headers and removals)."""
     out: list[str] = []
@@ -138,8 +117,6 @@ def added_lines_from_diff(diff_text: str) -> str:
         if line.startswith("+") and not line.startswith("+++"):
             out.append(line[1:])
     return "\n".join(out)
-
-
 def diff_added_text_since_merge_base(root: Path, *, base_ref: str | None = None) -> str:
     """Added-line content of ``merge-base...HEAD`` (empty when git cannot resolve)."""
     ref = base_ref or default_base_ref(root)
@@ -147,8 +124,6 @@ def diff_added_text_since_merge_base(root: Path, *, base_ref: str | None = None)
     if not mb:
         return ""
     return added_lines_from_diff(_git(root, "diff", f"{mb}...HEAD"))
-
-
 def client_name_scrub_failures(
     root: Path,
     *,
@@ -169,11 +144,9 @@ def client_name_scrub_failures(
     tokens = tuple(denylist) if denylist is not None else load_denylist(root, environ=environ)
     if not is_configured(tokens):
         return []
-
     failures: list[str] = []
     branch_name = current_branch(root) if branch is None else branch
     failures.extend(findings_in_text(branch_name, tokens, surface="branch name"))
-
     messages = (
         list(commit_messages)
         if commit_messages is not None
@@ -181,10 +154,8 @@ def client_name_scrub_failures(
     )
     for idx, message in enumerate(messages):
         failures.extend(findings_in_text(message, tokens, surface=f"commit message[{idx}]"))
-
     body = open_pr_body(root) if pr_body is None else pr_body
     failures.extend(findings_in_text(body, tokens, surface="PR body"))
-
     added = (
         diff_added_text
         if diff_added_text is not None

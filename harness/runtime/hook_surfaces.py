@@ -3,14 +3,11 @@
 Adapters normalize and render. Policy stays in the guard and in
 ``runtime/gate_fail_closed.py``. Every command calls ``hooks/launch.py``.
 """
-
 from __future__ import annotations
-
 import json
 import os
 import platform
 from pathlib import Path
-
 CURSOR_HOOKS = ".cursor/hooks.json"
 OPENCODE_PLUGIN = ".opencode/plugins/chaos-engine/index.js"
 OPENCODE_SKILL_MIRROR = ".opencode/skills/chaos-engine/SKILL.md"
@@ -21,7 +18,6 @@ CODEX_HOOKS = ".codex/hooks.json"
 COPILOT_HOOKS = ".github/hooks/chaos-engine.json"
 GEMINI_HOOKS = ".gemini/settings.json"
 GROK_HOOKS = ".grok/hooks/lifecycle.json"
-
 # Canonical 8 hook hosts, same order as worktree_overlay.HOOK_HOSTS.
 # grok-bot is instruction-only and is not a surface here.
 HOOK_SURFACE_HOSTS = (
@@ -44,7 +40,6 @@ HOOK_SURFACE_PATHS = {
     "cursor": CURSOR_HOOKS,
     "antigravity": ANTIGRAVITY_HOOKS,
 }
-
 # #106 event table. Names are Cursor's native camelCase.
 CURSOR_EVENTS = (
     "sessionStart",
@@ -69,7 +64,6 @@ CURSOR_EVENTS = (
     "afterAgentThought",
     "workspaceOpen",
 )
-
 # Current server hook names. V1 keys are not in this tuple. Order matches the pin.
 _OPENCODE_SESSION_OBSERVE = (
     "context",
@@ -94,38 +88,26 @@ OPENCODE_NATIVE_EVENTS = (
     "execute.before",
     "execute.after",
 )
-
 ANTIGRAVITY_HOOK_NAME = "chaos-engine"
 ANTIGRAVITY_MATCHER_EVENTS = ("PreToolUse", "PostToolUse")
 # PostInvocation observes. It does not deny and does not spawn a subagent.
 ANTIGRAVITY_FLAT_EVENTS = ("SessionStart", "PreInvocation", "PostInvocation", "Stop")
 ANTIGRAVITY_EVENTS = (*ANTIGRAVITY_MATCHER_EVENTS, *ANTIGRAVITY_FLAT_EVENTS)
-
 _OWNED_MARKERS = ("hooks/launch.py", "receipt_shim.py")
 _OPENCODE_MARKERS = (
     "// ChaosEngine guard bridge",
     "// ChaosEngine research-receipt shim",
 )
-
-
 def _fail_closed(event: str) -> bool:
     from runtime.gate_fail_closed import hook_event_fail_closed
-
     return hook_event_fail_closed(event)
-
-
 def _locator(host: str, event: str | None = None) -> str:
     from runtime.hosts import chaos_guard_locator_command
-
     return chaos_guard_locator_command(
         windows=os.name == "nt", host=host, event=event
     )
-
-
 def generated_platform() -> str:
     return platform.system().casefold()
-
-
 def cursor_hooks_document() -> dict[str, object]:
     """Version-1 Cursor hooks. failClosed on preToolUse, beforeShellExecution, and beforeReadFile."""
     hooks: dict[str, list[dict[str, object]]] = {}
@@ -142,8 +124,6 @@ def cursor_hooks_document() -> dict[str, object]:
         "hooks": hooks,
         "chaosEngineGeneratedOn": generated_platform(),
     }
-
-
 def _owned_command(entry: object) -> bool:
     if not isinstance(entry, dict):
         return False
@@ -151,8 +131,6 @@ def _owned_command(entry: object) -> bool:
     if not isinstance(command, str):
         return False
     return any(marker in command for marker in _OWNED_MARKERS)
-
-
 def merge_cursor_hooks(existing: dict[str, object] | None) -> dict[str, object]:
     """Keep foreign hooks. Replace shim and guard entries. Migrate a shim-only file."""
     document = dict(existing) if isinstance(existing, dict) else {}
@@ -180,8 +158,6 @@ def merge_cursor_hooks(existing: dict[str, object] | None) -> dict[str, object]:
     document["hooks"] = hooks
     document["chaosEngineGeneratedOn"] = desired["chaosEngineGeneratedOn"]
     return document
-
-
 def cursor_platform_finding(document: dict[str, object], machine: str | None = None) -> str | None:
     """Doctor: a hooks file generated on another OS is not this machine's command."""
     recorded = str(document.get("chaosEngineGeneratedOn") or "")
@@ -191,8 +167,6 @@ def cursor_platform_finding(document: dict[str, object], machine: str | None = N
             f"cursor hooks were generated on {recorded}; this machine is {current}"
         )
     return None
-
-
 def opencode_plugin_source() -> str:
     """Plain JS directory plugin. No build and no npm. Current server hooks only."""
     fail_closed = "true" if _fail_closed("PreToolUse") else "false"
@@ -530,15 +504,11 @@ export default Plugin.define({
 });
 """
     return template.replace("@@FAIL@@", fail_closed).replace("@@OBSERVE@@", session_observe)
-
-
 def _joined_matchers() -> tuple[str, str]:
     """Read hooks/matchers.json directly. hosts.py already imports this module."""
     path = Path(__file__).resolve().parents[1] / "hooks" / "matchers.json"
     policy = json.loads(path.read_text(encoding="utf-8"))
     return "|".join(policy["preventive"]), "|".join(policy["observational"])
-
-
 def antigravity_hooks_document() -> dict[str, object]:
     """Named hook object for Antigravity (.agents/hooks.json).
 
@@ -563,16 +533,12 @@ def antigravity_hooks_document() -> dict[str, object]:
             "command": _locator("antigravity", event),
         }]
     return {ANTIGRAVITY_HOOK_NAME: spec}
-
-
 def antigravity_hook_events(document: dict[str, object]) -> set[str]:
     """Return event names registered inside the named Antigravity hook spec."""
     spec = document.get(ANTIGRAVITY_HOOK_NAME)
     if isinstance(spec, dict):
         return {str(key) for key in spec if key in ANTIGRAVITY_EVENTS}
     return {str(key) for key in document if key in ANTIGRAVITY_EVENTS}
-
-
 def _antigravity_owned(entry: object) -> bool:
     if not isinstance(entry, dict):
         return False
@@ -582,8 +548,6 @@ def _antigravity_owned(entry: object) -> bool:
     if isinstance(hooks, list) and hooks and all(_owned_command(item) for item in hooks):
         return True
     return False
-
-
 def antigravity_hooks_findings(
     document: object, *, require_chaos_engine: bool = True
 ) -> list[str]:
@@ -636,8 +600,6 @@ def antigravity_hooks_findings(
         elif not any(_antigravity_owned(handler) for handler in handlers):
             findings.append(f"antigravity hook '{ANTIGRAVITY_HOOK_NAME}' {event} does not call hooks/launch.py")
     return findings
-
-
 def merge_antigravity_hooks(existing: dict[str, object] | None) -> dict[str, object]:
     """Keep foreign named hooks, migrate legacy top-level entries, write chaos-engine hook."""
     document = dict(existing) if isinstance(existing, dict) else {}
@@ -667,15 +629,11 @@ def merge_antigravity_hooks(existing: dict[str, object] | None) -> dict[str, obj
         merged_spec[event] = kept
     document[ANTIGRAVITY_HOOK_NAME] = merged_spec
     return document
-
-
 def _write_json(path: Path, payload: dict[str, object]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f"{path.name}.tmp-{os.getpid()}")
     temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     temporary.replace(path)
-
-
 def install_cursor(project: Path) -> Path:
     target = project / CURSOR_HOOKS
     try:
@@ -686,8 +644,6 @@ def install_cursor(project: Path) -> Path:
         existing = {}
     _write_json(target, merge_cursor_hooks(existing))
     return target
-
-
 def _drop_owned_js(path: Path) -> bool:
     if not path.is_file() or path.is_symlink():
         return False
@@ -699,8 +655,6 @@ def _drop_owned_js(path: Path) -> bool:
         return False
     path.unlink()
     return True
-
-
 def install_opencode(project: Path, *, mirror_skills: bool | None = None) -> Path:
     target = project / OPENCODE_PLUGIN
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -711,15 +665,12 @@ def install_opencode(project: Path, *, mirror_skills: bool | None = None) -> Pat
     should_mirror = (os.name == "nt") if mirror_skills is None else bool(mirror_skills)
     if should_mirror:
         from runtime.hosts import INSTALLED_TREE, skill_adapter_bytes
-
         mirror = project / OPENCODE_SKILL_MIRROR
         mirror.parent.mkdir(parents=True, exist_ok=True)
         tmp_skill = mirror.with_name(f"{mirror.name}.tmp-{os.getpid()}")
         tmp_skill.write_bytes(skill_adapter_bytes(INSTALLED_TREE, profile=None))
         tmp_skill.replace(mirror)
     return target
-
-
 def install_antigravity(project: Path) -> Path:
     target = project / ANTIGRAVITY_HOOKS
     try:
@@ -730,8 +681,6 @@ def install_antigravity(project: Path) -> Path:
         existing = {}
     _write_json(target, merge_antigravity_hooks(existing))
     return target
-
-
 def uninstall_cursor(project: Path) -> bool:
     target = project / CURSOR_HOOKS
     try:
@@ -760,8 +709,6 @@ def uninstall_cursor(project: Path) -> bool:
         document.pop("chaosEngineGeneratedOn", None)
         _write_json(target, document)
     return True
-
-
 def uninstall_opencode(project: Path) -> bool:
     removed = _drop_owned_js(project / OPENCODE_PLUGIN)
     removed = _drop_owned_js(project / _OPENCODE_LEGACY_PLUGIN) or removed
@@ -775,8 +722,6 @@ def uninstall_opencode(project: Path) -> bool:
     except OSError:
         pass
     return removed
-
-
 PROVIDER_SPECS_2026: dict[str, dict[str, object]] = {
     "claude": {
         "hook_surface": CLAUDE_HOOKS,
@@ -826,15 +771,12 @@ PROVIDER_SPECS_2026: dict[str, dict[str, object]] = {
         "rules_frontmatter_key": "trigger",
     },
 }
-
-
 def compile_host_bundle(host: str, *, windows: bool = False) -> dict[str, object]:
     """Return compiled 2026 ChaosHooks + ChaosSkills specification bundle for `host`."""
     key = host.strip().casefold()
     if key not in PROVIDER_SPECS_2026:
         raise ValueError(f"unsupported provider host: {host}")
     from runtime import hosts as _hosts
-
     spec = dict(PROVIDER_SPECS_2026[key])
     if key == "cursor":
         hook_doc: object = cursor_hooks_document()
@@ -857,8 +799,6 @@ def compile_host_bundle(host: str, *, windows: bool = False) -> dict[str, object
         "hooks_document": hook_doc,
         "skill_mirror": OPENCODE_SKILL_MIRROR if (key == "opencode" and windows) else None,
     }
-
-
 def uninstall_antigravity(project: Path) -> bool:
     target = project / ANTIGRAVITY_HOOKS
     try:

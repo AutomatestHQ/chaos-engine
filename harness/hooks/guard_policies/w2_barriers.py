@@ -207,9 +207,17 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
    b,envt=cp,None
    for sg in (x.strip().strip("(){} ") for x in _R["sp"].split(scan)):
     while (nx:=re.sub(r"^(?:then|do|else|elif|if|fi|done)\b\s*","",sg))!=sg:sg=nx
+    if em:=re.match(r"^(?:command\s+)?env\s+(?:--chdir(?:=|\s+)|-C\s+)(\"[^\"]+\"|'[^']+'|\S+)(?:\s+(.*))?$",sg):
+     q=Path(em.group(1).strip("\"'"));b=(q if q.is_absolute() else b/q).resolve();sg=(em.group(2) or "").strip()
+     if not sg:continue
+    if cm:=re.match(r"^(?:(?:command|builtin)\s+)?(?:cd|pushd)\s+(?:(?:--|-P|-L|-e|-@)\s+)+(\"[^\"]+\"|'[^']+'|\S+)",sg):
+     q=Path(cm.group(1).strip("\"'"));b=(q if q.is_absolute() else b/q).resolve();continue
     if cm:=_R["cd"].match(sg):q=Path(cm.group(1).strip("\"'"));b=(q if q.is_absolute() else b/q).resolve();continue
-    if em:=_R["gev"].match(sg):
-     q=Path(em.group(2).strip("\"'"));q=q if q.is_absolute() else b/q;envt=q.parent if em.group(1)=="GIT_DIR" and q.name==".git" else q;continue
+    while sg:
+     am=re.match(r"^(?:export\s+)?(GIT_WORK_TREE|GIT_DIR)=(\"[^\"]+\"|'[^']+'|\S+)(?:\s+|$)(.*)$",sg)
+     if not am:break
+     q=Path(am.group(2).strip("\"'"));q=q if q.is_absolute() else b/q;envt=q.parent if am.group(1)=="GIT_DIR" and q.name==".git" else q;sg=(am.group(3) or "").strip()
+    if not sg:continue
     for gm in _R["dgt"].finditer(sg):
      t,ts=(envt or b),[]
      for fl,va in _R["gfl"].findall(sg):

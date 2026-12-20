@@ -5,12 +5,10 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TypeVar, Union, get_args, get_origin, get_type_hints
-
 try:
     from runtime import atomic_io
 except ImportError:
     import atomic_io  # type: ignore[no-redef]
-
 T = TypeVar("T")
 SENSITIVE_ENVELOPE_KEYS = frozenset({
     "identitytoken", "identity_token", "authorization", "proxy_authorization",
@@ -22,18 +20,14 @@ _AUTH_HEADER_RE = re.compile(r"(?i)\b(bearer|basic)\s+[^\s,;\"']+")
 _URL_USERINFO_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s@?#]+@")
 _MAX_STATE_BYTES = 4 * 1024 * 1024
 DEFAULT_MAX_ATTEMPTS, DEFAULT_MAX_HOPS = 3, 8
-
 class EnvelopeContractError(ValueError): ...
 class NoAnswerError(EnvelopeContractError): ...
 class CausationBudgetError(EnvelopeContractError): ...
-
 def _valid_cap(val: Any, name: str) -> None:
     if val is None or isinstance(val, bool) or not isinstance(val, int) or val < 1:
         raise ValueError(f"{name} must be an integer >= 1 (never None)")
-
 def _redact_string(val: str) -> str:
     return _URL_USERINFO_RE.sub(r"\1[REDACTED]@", _AUTH_HEADER_RE.sub(r"\1 [REDACTED]", val))
-
 def strip_envelope_credentials(obj: Any) -> Any:
     if isinstance(obj, Mapping):
         return {k: strip_envelope_credentials(v) for k, v in obj.items() if str(k).casefold().replace("-", "_") not in SENSITIVE_ENVELOPE_KEYS}
@@ -44,7 +38,6 @@ def strip_envelope_credentials(obj: Any) -> Any:
     if isinstance(obj, str):
         return _redact_string(obj)
     return obj
-
 def _matches(val: Any, hint: Any) -> bool:
     if hint in (Any, object):
         return True
@@ -74,10 +67,8 @@ def _matches(val: Any, hint: Any) -> bool:
     if orig is Sequence:
         return not isinstance(val, (str, bytes, bytearray)) and isinstance(val, Sequence) and (len(args) != 1 or all(_matches(v, args[0]) for v in val))
     return isinstance(val, hint) if isinstance(hint, type) else True
-
 def _allows_none(hint: Any) -> bool:
     return hint in (Any, type(None)) or (get_origin(hint) in (Union, types.UnionType) and type(None) in get_args(hint))
-
 def read_tolerantly(cls: type[T], raw: Mapping[str, Any]) -> T:
     if not dataclasses.is_dataclass(cls) or not isinstance(raw, Mapping):
         raise EnvelopeContractError("read_tolerantly requires a dataclass type and mapping")
@@ -94,7 +85,6 @@ def read_tolerantly(cls: type[T], raw: Mapping[str, Any]) -> T:
         elif f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING:
             raise EnvelopeContractError(f"{cls.__name__}.{f.name}: missing required field")
     return cls(**kw)
-
 def validate_strict_outbound(obj: T) -> T:
     if not dataclasses.is_dataclass(obj) or isinstance(obj, type):
         raise EnvelopeContractError("validate_strict_outbound requires a dataclass instance")
@@ -109,7 +99,6 @@ def validate_strict_outbound(obj: T) -> T:
         if (v is None and not _allows_none(h)) or not _matches(v, h):
             raise EnvelopeContractError(f"{cls.__name__}.{f.name}: invalid outbound value for {h}")
     return obj
-
 def require_answer(value: Any, *, code_answers: bool, label: str = "handler", required_keys: Sequence[str] = ()) -> Any:
     if code_answers:
         return value
@@ -123,7 +112,6 @@ def require_answer(value: Any, *, code_answers: bool, label: str = "handler", re
             if v is None or (isinstance(v, str) and not v.strip()):
                 raise NoAnswerError(f"{label}: missing key {k!r}")
     return value
-
 def check_causation_budget(envelope: Mapping[str, Any], *, max_hops: int = DEFAULT_MAX_HOPS) -> int:
     _valid_cap(max_hops, "max_hops")
     depth, chain = envelope.get("causation_depth", 0), envelope.get("causation_chain") or ()
@@ -143,7 +131,6 @@ def check_causation_budget(envelope: Mapping[str, Any], *, max_hops: int = DEFAU
     if depth >= max_hops:
         raise CausationBudgetError(f"causation_depth={depth} >= max_hops={max_hops}")
     return depth + 1
-
 def quarantine_event(path: Path | str, envelope: Mapping[str, Any], *, reason: str, attempts: int, max_attempts: int = DEFAULT_MAX_ATTEMPTS) -> dict[str, Any]:
     _valid_cap(max_attempts, "max_attempts")
     rec = {
@@ -171,7 +158,6 @@ def quarantine_event(path: Path | str, envelope: Mapping[str, Any], *, reason: s
         finally:
             os.close(fd)
     return rec
-
 class KeyedLanes:
     """Thread-safe FIFO-per-key lanes with durable bounded attempts."""
     def __init__(self, max_in_flight: int = 64, *, max_attempts: int = DEFAULT_MAX_ATTEMPTS, attempts_path: Path | str | None = None) -> None:
@@ -193,12 +179,10 @@ class KeyedLanes:
             for k, v in data.items():
                 if not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v):
                     self._attempts[str(k)] = int(v)
-
     def _save(self) -> None:
         if self._path is not None:
             with atomic_io.file_lock(self._path):
                 atomic_io.atomic_write_json(self._path, self._attempts, sort_keys=True)
-
     def submit(self, key: str, event_id: str, fn: Callable[[], T], *, quarantine_path: Path | str | None = None, envelope: Mapping[str, Any] | None = None) -> T:
         with self._guard:
             lock = self._locks.get(key)
@@ -234,8 +218,6 @@ class KeyedLanes:
                     self._locks.pop(key, None)
                 else:
                     self._lock_refs[key] = refs
-
-
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args[:1] != ["strip"]:

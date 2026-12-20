@@ -1,13 +1,10 @@
 """Status surface for the brain node. A later argv wire calls this main."""
-
 from __future__ import annotations
-
 import importlib.util
 import os
 import stat
 import sys
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -17,8 +14,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 def _resolve_project_dir(explicit: Path | None = None) -> Path:
     if explicit is not None:
         return Path(explicit).expanduser().resolve()
@@ -32,12 +27,9 @@ def _resolve_project_dir(explicit: Path | None = None) -> Path:
         if (cand / ".chaos-engine").is_dir() or (cand / ".git").exists() or (cand / "harness" / "tool.py").is_file():
             return cand
     return cwd
-
-
 def state_path_command(argv: list[str] | None = None) -> int:
     """Print the resolved workspace state directory (`tool.py state-path`)."""
     import json
-
     args = list(argv or ())
     if any(a in {"-h", "--help"} for a in args):
         print("usage: tool.py state-path [--project DIR] [--json]")
@@ -61,7 +53,6 @@ def state_path_command(argv: list[str] | None = None) -> int:
     project = _resolve_project_dir(explicit)
     try:
         from runtime.user_paths import is_user_scoped_workspace, workspace_state_dir
-
         resolved = workspace_state_dir(project)
         user_scoped = is_user_scoped_workspace(project)
     except ImportError:
@@ -72,12 +63,9 @@ def state_path_command(argv: list[str] | None = None) -> int:
     else:
         print(str(resolved))
     return 0
-
-
 def catalog_command(argv: list[str] | None = None) -> int:
     """Render the zero-LLM skill/route catalog directly from `harness-index.json`."""
     import json
-
     args = list(argv or ())
     if any(a in {"-h", "--help"} for a in args):
         print("usage: tool.py brain catalog [--kind K] [--family F] [--filter TEXT] [--project DIR] [--json] [QUERY...]")
@@ -121,7 +109,6 @@ def catalog_command(argv: list[str] | None = None) -> int:
         i += 1
     from runtime.harness_index import filter_catalog_entries, load_index, render_brain_catalog
     from runtime.repo_layout import harness_root
-
     tree = harness_root(_resolve_project_dir(explicit))
     index = load_index(tree)
     query = " ".join([filter_text, *positional]).strip()
@@ -131,14 +118,11 @@ def catalog_command(argv: list[str] | None = None) -> int:
         return 0
     print(render_brain_catalog(index, kind=kind, family=family, query=query), end="")
     return 0
-
-
 def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
     """Unified ChaosBrain CLI: retrieve, explain, skill, catalog, build, impact, explore, status, map, kg-query, kg-add, tunnel."""
     args = list(sys.argv[1:] if argv is None else argv)
     if args in ([], ["status"]):
         from runtime.stores import brain_status
-
         word = brain_status(home=home)
         return 1 if word == "error" else 0
     cmd, rest = args[0], args[1:]
@@ -154,11 +138,9 @@ def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
         return catalog_command(rest)
     if cmd == "skill":
         from runtime.skill_brain_index import main_brain_skill
-
         return main_brain_skill(rest)
     if cmd == "skill-eval":
         from runtime.skill_eval import main_skill_eval
-
         return main_skill_eval(rest)
     if cmd=="ecr-merge":
         import json;from runtime.atomic_io import read_regular_file;from runtime.ecr_witness import merge_persona_findings;c=4<<20
@@ -173,31 +155,23 @@ def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
     if cmd == "retrieve":
         if "--store=skills" in rest or any(rest[i] == "--store" and i + 1 < len(rest) and rest[i + 1] == "skills" for i in range(len(rest))):
             from runtime.skill_brain_index import main_retrieve_skills
-
             return main_retrieve_skills(rest)
         from runtime.retrieve import main as retrieve_main
-
         return int(retrieve_main(rest))
     if cmd == "explore":
         from runtime.explore import main as explore_main
-
         return int(explore_main(rest))
     if cmd == "build":
         from runtime.domain_vault import main as vault_main
-
         build_sub = rest[:1]
         if build_sub and build_sub[0] in {"build-kb", "build-product-kb", "build-business-kb", "build-technology-kb", "build-dsl", "-h", "--help"}:
             return int(vault_main(rest if build_sub[0] not in {"-h", "--help"} else ["build-kb", *rest]))
         return int(vault_main(["build-kb", *rest]))
     if cmd == "impact":
         from runtime.domain_vault import main as vault_main
-
         return int(vault_main(["impact", *rest]))
     from runtime.brain_bridge import main as bridge_main
-
     return bridge_main(args)
-
-
 def _split_entry_flags(arguments: list[str]) -> tuple[list[str], str, bool, bool, bool]:
     cleaned: list[str] = []
     session_id = ""
@@ -222,8 +196,6 @@ def _split_entry_flags(arguments: list[str]) -> tuple[list[str], str, bool, bool
             cleaned.append(arg)
         index += 1
     return cleaned, session_id, direct, orchestrated, contract
-
-
 def entry_contract_line(installed_root: Path, project: Path | None = None) -> str:
     """Turn-1 branch, PR-body, and impact-retrieve contract (outside --full byte cap)."""
     text = (
@@ -237,8 +209,6 @@ def entry_contract_line(installed_root: Path, project: Path | None = None) -> st
         return rewrite_cli_paths(text, installed_root=installed_root, project=project)
     except ImportError:
         return text
-
-
 def _load_hook_mod(installed_root: Path, filename: str, mod_name: str):
     path = Path(installed_root) / "hooks" / filename
     if not path.is_file():
@@ -247,14 +217,10 @@ def _load_hook_mod(installed_root: Path, filename: str, mod_name: str):
         return None
     mod = _ce_load_module(mod_name, path)
     return mod
-
-
 def _is_installed_overlay_dir(path: Path) -> bool:
     return path.name == ".chaos-engine" or (
         path.name == "chaos-engine" and not ((path / "harness").is_dir() or (path / ".git").exists())
     )
-
-
 def _is_kmw_link(path: Path) -> bool:
     try:
         if path.is_symlink():
@@ -264,8 +230,6 @@ def _is_kmw_link(path: Path) -> bool:
         return False
     except OSError:
         return True
-
-
 def _resolve_kmw_prefs_root(project: Path, resolve_git_roots=None) -> Path | None:
     if callable(resolve_git_roots):
         wt_root, _common, state = resolve_git_roots(project)
@@ -298,12 +262,9 @@ def _resolve_kmw_prefs_root(project: Path, resolve_git_roots=None) -> Path | Non
     except OSError as exc:
         sys.stderr.write(f"warning: kmw prefs read skipped: {exc}\n")
         return None
-
-
 def _read_kmw_prefs(project: Path, *, resolve_git_roots=None) -> tuple[bool, bool]:
     """Read install-time ``[KMW]`` opt-outs from ``.chaos-engine-state/kmw-prefs.json``."""
     import json
-
     base = _resolve_kmw_prefs_root(project, resolve_git_roots=resolve_git_roots)
     if base is None:
         return True, True
@@ -360,8 +321,6 @@ def _read_kmw_prefs(project: Path, *, resolve_git_roots=None) -> tuple[bool, boo
             sys.stderr.write(f"warning: kmw prefs {key!r} ignored (expected bool, got {type(data[key]).__name__})\n")
             out.append(True)
     return out[0], out[1]
-
-
 def entry_command(installed_root, arguments, runpy, runtime_module, load_stores, entry_cli, entry_output) -> int:
     # shortcut: harness/tool.py line ceiling is 1700, move this branch back when the file has room
     if arguments[:1] == ["--bot-paste"]:
@@ -434,7 +393,6 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
         if not session_id:
             try:
                 from runtime.user_paths import resolve_env_session_id
-
                 session_id = resolve_env_session_id(flag_sid)
             except ImportError:
                 pass
@@ -473,8 +431,6 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
         text += entry_contract_line(Path(installed_root), overlay_project)
     print(text, end="")
     return 0
-
-
 _PRE_PR_CHECKS: tuple[tuple[str, ...], ...] = (
     ("scripts/ci/check_repo_hygiene.py",),
     ("scripts/ci/docs_drift.py", "--all"),
@@ -485,12 +441,9 @@ _PRE_PR_CHECKS: tuple[tuple[str, ...], ...] = (
     ("scripts/ci/dead_reference.py",),
     ("harness/runtime/harness_map.py", "--check"),
 )
-
-
 def pre_pr_command(installed_root: Path, arguments: list[str], resolve_proj, shared_root) -> int:
     """Fast local pre-PR gate running repo hygiene, docs parity, and skill checks."""
     import subprocess
-
     if any(arg in {"--help", "-h"} for arg in arguments):
         print("usage: tool.py pre-pr [--project DIR]")
         return 0
@@ -518,15 +471,11 @@ def pre_pr_command(installed_root: Path, arguments: list[str], resolve_proj, sha
         return 1
     print(f"pre-pr: pass ({ran} checks)")
     return 0
-
-
 def pre_push_command(installed_root: Path, tool: str, arguments: list[str], resolve_proj, shared_root, overlay_file, load_mod) -> int:
     """Dispatch `tool.py pre-push|pre-pr|operation-boundary` (#899; keeps tool.py under 1700 lines)."""
     import json
-
     if tool == "pre-pr":
         return pre_pr_command(installed_root, arguments, resolve_proj, shared_root)
-
     if arguments and arguments[0] in {"--help", "-h"}:
         print(f"usage: tool.py {tool} [--explain] [--json] [--project DIR]")
         return 0
@@ -556,8 +505,6 @@ def pre_push_command(installed_root: Path, tool: str, arguments: list[str], reso
     report = explain_fn(proj)
     print(json.dumps(report, sort_keys=True) if "--json" in rem else f"{tool}: {'pass' if report.get('ok') else 'fail'} (root={report.get('root')})")
     return 0 if report.get("ok") else 1
-
-
 def _prompt_audit_paths(proj: Path) -> list[Path]:
     paths: list[Path] = []
     for base in (proj / "harness", proj / ".chaos-engine", proj):
@@ -582,13 +529,10 @@ def _prompt_audit_paths(proj: Path) -> list[Path]:
             seen.add(rp)
             unique.append(p)
     return unique
-
-
 def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, shared_root, runtime_module, load_mod) -> int:
     """Dispatch `tool.py doctor` with --prompt-audit (#1019) and plan-pane diagnostic (#903)."""
     import json
     import subprocess
-
     raw_project, rem = resolve_proj(installed_root, arguments)
     proj = shared_root(raw_project)
     if "--prompt-audit" in rem:
@@ -622,12 +566,9 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
         except Exception:
             pass
     return rc
-
-
 def extra_tool_command(installed_root: Path, tool: str, arguments: list[str], resolve_proj, shared_root, runtime_module, runpy_fn, load_mod) -> int:
     """Dispatch `self-heal`, `update-check`, and `siblings` (#894; keeps tool.py under 1700 lines)."""
     import json
-
     if tool == "self-heal":
         raw_project, rem = resolve_proj(installed_root, arguments)
         p = runtime_module(installed_root, "git_hooks.py")
@@ -646,16 +587,12 @@ def extra_tool_command(installed_root: Path, tool: str, arguments: list[str], re
     if rows:
         print(json.dumps(rows, sort_keys=True))
     return 0
-
-
 _ENGINE_PACK = "s" + "haft"
 _SKIP_AUTO_PROVISION_TOOLS = frozenset({
     "help", "issues", "upstream-issues", "state-path", "ce-version",
     "doctor", "self-heal", "update-check", "uninstall", "rollback",
     "mempalace-mcp", "memory-mcp", "maven-tools-mcp",
 })
-
-
 def maybe_provision_user_engine(installed_root: Path, tool: str, arguments: list[str], resolve_proj, shared_root) -> None:
     """Trigger B: auto-provision engine toolchain once per project for user-scope CLI runs."""
     auto_env = f"CHAOS_ENGINE_{_ENGINE_PACK.upper()}_AUTO_TOOLS"
@@ -665,7 +602,6 @@ def maybe_provision_user_engine(installed_root: Path, tool: str, arguments: list
         return
     try:
         from runtime.user_paths import has_active_user_cli
-
         raw_project, _rem = resolve_proj(installed_root, arguments)
         proj = shared_root(raw_project)
         if not has_active_user_cli(installed_root, proj):
@@ -683,16 +619,12 @@ def maybe_provision_user_engine(installed_root: Path, tool: str, arguments: list
                 return
     except Exception:  # noqa: BLE001 - auto-provision must never break normal CLI usage
         return
-
-
 def _default_runtime_module(root: Path, name: str) -> Path:
     root = Path(root)
     for nested in (root / "runtime" / name, root / "harness" / "runtime" / name):
         if nested.is_file():
             return nested
     return root / name
-
-
 def _layout_fns(runpy_fn=None):
     rl_path = Path(__file__).resolve().parent / "repo_layout.py"
     if rl_path.is_file():
@@ -701,10 +633,7 @@ def _layout_fns(runpy_fn=None):
         mod = _ce_load_module("_ce_repo_layout", rl_path)
         return {"harness_root": mod.harness_root, "manifest_path": mod.manifest_path}
     from runtime import repo_layout
-
     return {"harness_root": repo_layout.harness_root, "manifest_path": repo_layout.manifest_path}
-
-
 def search_local_tools(
     query: str,
     limit: int = 5,
@@ -716,7 +645,6 @@ def search_local_tools(
     """Rank harness index, MCP names, and the level-1 catalog. Never more than ``limit``."""
     import json
     import re
-
     if root is not None:
         project = Path(root)
     else:
@@ -810,8 +738,6 @@ def search_local_tools(
         ranked.append((score, {key: value for key, value in document.items() if key != "text"}))
     ranked.sort(key=lambda item: (-item[0], str(item[1].get("name") or "")))
     return [row for _score, row in ranked[: max(0, int(limit))]]
-
-
 def tools_command(
     installed_root: Path,
     arguments: list[str],
@@ -821,7 +747,6 @@ def tools_command(
 ) -> int:
     """`tool.py tools search <query> --limit N`."""
     import json
-
     if not arguments or arguments[0] != "search":
         print("usage: tool.py tools search <query> [--limit N]", file=sys.stderr)
         return 2
@@ -843,7 +768,5 @@ def tools_command(
     rows = search_local_tools(" ".join(words), limit=limit, root=project, runtime_module_fn=runtime_module_fn, runpy_fn=runpy_fn)
     print(json.dumps(rows[:limit]))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -1,7 +1,5 @@
 from __future__ import annotations
-
 import sys
-
 def validate_rules(rules: tuple[Rule, ...]) -> list[str]:
     errors: list[str] = []
     codes: set[str] = set()
@@ -34,8 +32,6 @@ def validate_rules(rules: tuple[Rule, ...]) -> list[str]:
             elif rule.predicate_code not in compatible_predicates:
                 errors.append(f"nonterminal denial fails structural remedy: {rule.code}")
     return errors
-
-
 def validate_lifecycle(
     transitions: Mapping[str, tuple[str, ...]] | None = None,
 ) -> list[str]:
@@ -59,7 +55,6 @@ def validate_lifecycle(
         if phase not in TERMINAL_PHASES and not visited.intersection(TERMINAL_PHASES):
             errors.append(f"phase has no terminal path: {phase}")
     colors: dict[str, int] = {}
-
     def visits_cycle(phase: str) -> bool:
         colors[phase] = 1
         for target in transitions.get(phase, ()):
@@ -69,14 +64,11 @@ def validate_lifecycle(
                 return True
         colors[phase] = 2
         return False
-
     for phase in phases - TERMINAL_PHASES:
         if colors.get(phase, 0) == 0 and visits_cycle(phase):
             errors.append("lifecycle contains a nonterminal cycle")
             break
     return errors
-
-
 _TODO_TOOLS = frozenset({
     "TodoWrite",
     "TaskCreate",
@@ -112,11 +104,8 @@ _WRITE_PLAN_TOOLS_FOLDED = frozenset({
     "createfile",
 })
 _PLAN_MD_PATH_RE = re.compile(r"(?:^|/)\.(?:cursor|grok)/plans/([^/]+)\.plan\.md$", re.IGNORECASE)
-
-
 def _plan_modules():
     import importlib
-
     overlay = Path(__file__).resolve().parents[1]
     runtime = overlay / "runtime"
     if not runtime.is_dir():
@@ -128,8 +117,6 @@ def _plan_modules():
     if runtime_text not in sys.path:
         sys.path.insert(0, runtime_text)
     return importlib.import_module("plan_cli"), importlib.import_module("plan_model")
-
-
 def _session_task_name(session_id: str | None, *, terminal_key: str = "", root: Path | None = None) -> str:
     try:
         plan_sticky = _load_runtime_mod("plan_sticky")
@@ -142,8 +129,6 @@ def _session_task_name(session_id: str | None, *, terminal_key: str = "", root: 
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,96}", cleaned):
         return "session-active"
     return cleaned
-
-
 def _extract_plan_md_payload(tool_name: str, tool_input: dict) -> tuple[str, dict] | None:
     if str(tool_name or "").strip().casefold() not in _WRITE_PLAN_TOOLS_FOLDED:
         return None
@@ -172,8 +157,6 @@ def _extract_plan_md_payload(tool_name: str, tool_input: dict) -> tuple[str, dic
     if not content.strip():
         return None
     return "create_plan", {"plan": content, "title": match.group(1)}
-
-
 def mirror_todo_tool(
     tool_name: str,
     tool_input: dict,
@@ -193,7 +176,6 @@ def mirror_todo_tool(
         tool_name, tool_input = extracted
     try:
         import os as _os
-
         plan_cli, plan_model = _plan_modules()
         norm_raw = (
             plan_model.normalize_project_root(Path(root))
@@ -285,11 +267,8 @@ def mirror_todo_tool(
     except Exception:
         # Observer only. A plan write must not fail the host tool.
         return False
-
-
 def _load_runtime_mod(module_name: str):
     import importlib.util
-
     cached = sys.modules.get(f"_ce_k_{module_name}")
     if cached is not None:
         return cached
@@ -299,19 +278,13 @@ def _load_runtime_mod(module_name: str):
             mod = _ce_load_module(f"_ce_k_{module_name}", cand, cache=True)
             return mod
     return None
-
-
 def _is_weak_event_identity(event: HookEvent) -> bool:
     return (not event.session_id) or (getattr(event, "identity_tier", "T0") in {"T2", "T3", "none"})
-
-
 def _command_is_exempt(event: HookEvent) -> bool:
     exempt_mod = _load_runtime_mod("exempt_commands")
     if exempt_mod is None:
         return False
     return bool(exempt_mod.is_exempt_tool_call(event.tool_name, event.tool_input))
-
-
 def evaluate(
     event: HookEvent,
     snapshot: HarnessSnapshot | None = None,
@@ -341,7 +314,6 @@ def evaluate(
     if (not weak_identity) and event.session_id and event.name in {"PreToolUse", "PostToolUse", "PostToolUseFailure"}:
         import importlib.util
         import sys
-
         module = sys.modules.get("session_token_usage")
         if module is None or not hasattr(module, "note_tool_boundary"):
             overlay = Path(__file__).resolve().parents[1]
@@ -530,60 +502,43 @@ def evaluate(
         ),
         facts_used=observed.used_facts,
     )
-
-
 class JournalCorruptionError(ValueError):
     pass
-
-
 _EFFECT_FIELDS_V1 = ("sessionId", "event", "toolCallId", "rule", "effect")
 _EFFECT_FIELDS = (*_EFFECT_FIELDS_V1, "phase")
 _CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f]")
-
-
 def _v2_effect_key(values: tuple[str, ...]) -> str:
     rendered = json.dumps(list(values), ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(rendered.encode("utf-8")).hexdigest()
-
-
 def _v1_effect_key(values: tuple[str, ...]) -> str:
     return hashlib.sha256("\0".join(values).encode("utf-8")).hexdigest()
-
-
 class EffectJournal:
     def __init__(self, path: Path, lock_timeout: float = 5.0):
         """Create a bounded, process-safe journal for one local path."""
         self.path = path
         self.lock_path = path.with_suffix(path.suffix + ".lock")
         self.lock_timeout = lock_timeout
-
     @staticmethod
     def _try_lock(handle) -> bool:
         try:
             if os.name == "nt":
                 import msvcrt
-
                 msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
-
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             return True
         except (BlockingIOError, OSError):
             return False
-
     @staticmethod
     def _unlock(handle) -> None:
         handle.seek(0)
         if os.name == "nt":
             import msvcrt
-
             msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
         else:
             import fcntl
-
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-
     @contextlib.contextmanager
     def _lock(self):
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -602,7 +557,6 @@ class EffectJournal:
                 yield
             finally:
                 self._unlock(handle)
-
     def _records_unlocked(self, session_id: str) -> list[dict[str, object]]:
         if not self.path.is_file():
             return []
@@ -671,13 +625,11 @@ class EffectJournal:
             if item.get("sessionId") == session_id:
                 records.append(item)
         return records
-
     def records(self, session_id: str) -> list[dict[str, object]]:
         if not session_id.strip():
             raise ValueError("journal read requires a non-empty session identity")
         with self._lock():
             return self._records_unlocked(session_id)
-
     def _append_unlocked(self, effect: Effect) -> bool:
         effect_values = tuple(str(effect.to_record()[field]) for field in _EFFECT_FIELDS)
         if any(
@@ -702,12 +654,9 @@ class EffectJournal:
             handle.flush()
             os.fsync(handle.fileno())
         return True
-
     def append(self, effect: Effect) -> bool:
         with self._lock():
             return self._append_unlocked(effect)
-
-
 def evaluate_session(
     event: HookEvent,
     journal: EffectJournal,

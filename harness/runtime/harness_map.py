@@ -6,16 +6,13 @@ Entry prints one pointer line; bodies load on demand. Zero LLM, stdlib only.
     python3 .chaos-engine/runtime/harness_map.py --check
     python3 chaos-engine/runtime/harness_map.py --write   # repo-only: source tree
 """
-
 from __future__ import annotations
-
 import argparse
 import ast
 import json
 import re
 import sys
 from pathlib import Path
-
 HERE = Path(__file__).resolve().parents[1]
 MAP = "references/harness-map.md"
 # WIDTH=48 keeps the generated lazy map compact; repo-only 16384-byte chain budgets live in scripts/ci/agent_guidance_budget.json.
@@ -28,27 +25,21 @@ SCOPES = (
     ("Hooks", ("hooks/*.py",)),
     ("Tools", ("*.py", "runtime/*.py")),
 )
-
-
 def _files_named(directory: Path, suffix: str) -> list[str]:
     if not directory.is_dir():
         return []
     found = [entry.name for entry in directory.iterdir() if entry.is_file() and entry.name.endswith(suffix)]
     found.sort()
     return found
-
-
 def mapped_files(root: Path = HERE) -> list[tuple[str, str]]:
     root = Path(root)
     seen: set[str] = set()
     rows: list[tuple[str, str]] = []
-
     def add(group: str, relative: str) -> None:
         if relative in seen or relative == MAP:
             return
         seen.add(relative)
         rows.append((group, relative))
-
     try:
         from repo_layout import harness_root
     except ImportError:
@@ -82,8 +73,6 @@ def mapped_files(root: Path = HERE) -> list[tuple[str, str]]:
     for name in _files_named(runtime, ".py"):
         add("Tools", f"runtime/{name}")
     return rows
-
-
 def _listed_source(root: Path, relative: str) -> Path:
     """Resolve a map label to the file the summary is taken from.
 
@@ -106,8 +95,6 @@ def _listed_source(root: Path, relative: str) -> Path:
     if under.is_file():
         return under
     return direct
-
-
 def summary(path: Path) -> str:
     text = path.read_text(encoding="utf-8", errors="replace")
     if path.suffix == ".py":
@@ -128,8 +115,6 @@ def summary(path: Path) -> str:
     line = re.sub(r"\s*\(?#\d{3,5}\)?:?", "", line)
     line = line.replace("|", "/").strip() or "(no summary; open to read)"
     return line if len(line) <= WIDTH else line[: WIDTH - 1].rstrip() + "…"
-
-
 def render(root: Path = HERE) -> str:
     rows = mapped_files(root)
     return (
@@ -139,15 +124,9 @@ def render(root: Path = HERE) -> str:
         "- Zero-LLM full catalog: `chaos-engine tool brain catalog` (`tool.py catalog`)\n"
         "- Semantic skill route: `chaos-engine tool brain skill \"<intent>\"`\n"
     )
-
-
 def entry_line(root: Path = HERE) -> str:
     return f"index: {len(mapped_files(root))} files, `.chaos-engine/{MAP}`\n"
-
-
 _REFERENCE_BUDGET_KEY = "chaos-engine/references/*.md"
-
-
 def reference_byte_cap(repo: Path) -> int | None:
     """Read file_budgets['chaos-engine/references/*.md'].max_bytes. Do not invent one."""
     path = repo / "scripts/ci/agent_guidance_budget.json"
@@ -161,8 +140,6 @@ def reference_byte_cap(repo: Path) -> int | None:
     if isinstance(maximum, bool) or not isinstance(maximum, int):
         return None
     return maximum
-
-
 def overflow_finding(repo: Path, rendered: str) -> str | None:
     """Fail when the rendered map's UTF-8 length exceeds the reference cap."""
     ceiling = reference_byte_cap(repo)
@@ -172,8 +149,6 @@ def overflow_finding(repo: Path, rendered: str) -> str | None:
     if count <= ceiling:
         return None
     return f"harness-map overflow: host=harness-map count={count} ceiling={ceiling}"
-
-
 def main(argv: list[str] | None = None, repo: Path | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     action = parser.add_mutually_exclusive_group(required=True)
@@ -213,7 +188,5 @@ def main(argv: list[str] | None = None, repo: Path | None = None) -> int:
         if route_findings:
             return 1
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

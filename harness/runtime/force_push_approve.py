@@ -3,14 +3,10 @@
 Chat text is not approval. The operation-boundary hook consumes the recorded
 line once and then refuses again.
 """
-
 from __future__ import annotations
-
 import subprocess  # nosec B404 - fixed git rev-parse of the current directory.
 import sys
 from pathlib import Path
-
-
 def main(arguments: list[str]) -> int:
     if arguments[:1] != ["--"] or len(arguments) < 2:
         print("usage: tool.py force-push-approve -- <command>", file=sys.stderr)
@@ -35,7 +31,5 @@ def main(arguments: list[str]) -> int:
     dest.write_text("".join(f"{line}\n" for line in existing), encoding="utf-8")
     print("force-push-approve: recorded one use")
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

@@ -25,8 +25,6 @@ def _cleanup_failed_mempalace_initialization(
         palace.rmdir()
     if state_root_created and state_root.exists() and not any(state_root.iterdir()):
         state_root.rmdir()
-
-
 _EMPTY_SQLITE_EXACT_SQL = """
 PRAGMA journal_mode=WAL;
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -52,8 +50,6 @@ CREATE INDEX idx_documents_collection ON documents(collection_id);
 INSERT INTO collections(name, created_at)
 VALUES ('mempalace_drawers', CURRENT_TIMESTAMP);
 """
-
-
 def _write_empty_exact_sqlite(database: Path) -> None:
     """Create one empty sqlite_exact file. The parent directory must already exist."""
     descriptor = os.open(
@@ -68,8 +64,6 @@ def _write_empty_exact_sqlite(database: Path) -> None:
         connection.commit()
     finally:
         connection.close()
-
-
 def _drop_created_exact_sqlite(database: Path) -> None:
     for suffix in ("", "-wal", "-shm"):
         path = Path(f"{database}{suffix}") if suffix else database
@@ -78,8 +72,6 @@ def _drop_created_exact_sqlite(database: Path) -> None:
                 path.unlink()
         except OSError:
             continue
-
-
 def _create_missing_external_sqlite(palace: Path) -> None:
     """Write sqlite_exact into a resolved palace that sits outside the checkout.
 
@@ -100,8 +92,6 @@ def _create_missing_external_sqlite(palace: Path) -> None:
         return
     if mempalace_directory_status(palace).get("status") != "healthy":
         _drop_created_exact_sqlite(database)
-
-
 def _align_mempalace_project_config(project: Path) -> None:
     """Point the project MemPalace config at sqlite_exact and the palace embedder."""
     module = _stores_status_module()
@@ -112,8 +102,6 @@ def _align_mempalace_project_config(project: Path) -> None:
         align(project)
     except (OSError, RuntimeError, ValueError, sqlite3.Error):
         return
-
-
 def initialize_mempalace_runtime(project: Path) -> None:
     """Create only a fresh empty sqlite_exact collection; never migrate user state."""
     project = project.resolve()
@@ -134,7 +122,6 @@ def initialize_mempalace_runtime(project: Path) -> None:
         _create_missing_external_sqlite(palace)
         return
     state_root = palace.parent
-
     validate_path(project, palace)
     state_root_created = not state_root.exists()
     palace_created = not palace.exists()
@@ -189,8 +176,6 @@ def initialize_mempalace_runtime(project: Path) -> None:
             state_root_created=state_root_created,
         )
         raise
-
-
 def parse_mcp_stdout_frames(stdout: str) -> list[dict[str, object]]:
     """Parse every non-empty stdio frame as one valid JSON-RPC 2.0 message."""
     frames: list[dict[str, object]] = []
@@ -231,8 +216,6 @@ def parse_mcp_stdout_frames(stdout: str) -> list[dict[str, object]]:
             raise ValueError("invalid MCP stdout frame")
         frames.append(value)
     return frames
-
-
 def _memory_origin_main_desync_output(stderr: str | None, stdout: str | None) -> bool:
     """Fingerprint the Memory default-branch hard-fail without treating other crashes as sync."""
     text = f"{stderr or ''}\n{stdout or ''}"
@@ -240,21 +223,15 @@ def _memory_origin_main_desync_output(stderr: str | None, stdout: str | None) ->
         "not synchronized with origin/" in text
         and "fix-next:" in text.casefold()
     )
-
-
 DESYNC_FIX_NEXT_FALLBACK = (
     "git fetch origin main\n"
     "git merge --ff-only origin/main"
 )
-
-
 def _two_git_commands(text: str) -> str:
     """PowerShell 5.1 rejects ``&&``. Keep each git command on its own line."""
     if "&&" not in text:
         return text.strip()
     return "\n".join(part.strip() for part in text.split("&&") if part.strip())
-
-
 def _sync_fix_next_text(project: Path) -> str:
     """Branch names come from tool.py ``sync_fix_next`` when that helper is on disk."""
     tool_path = Path(__file__).resolve().parent.parent / "tool.py"
@@ -268,8 +245,6 @@ def _sync_fix_next_text(project: Path) -> str:
         return _two_git_commands(str(helper(project)))
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         return DESYNC_FIX_NEXT_FALLBACK
-
-
 def _desync_fix_next(stderr: str | None, stdout: str | None, project: Path | None = None) -> str:
     """Reuse the fix-next the Memory tool printed (it names the resolved default branch)."""
     text = f"{stderr or ''}\n{stdout or ''}"
@@ -283,8 +258,6 @@ def _desync_fix_next(stderr: str | None, stdout: str | None, project: Path | Non
     if second:
         return first + "\n" + second.group(1).strip()
     return first
-
-
 def _bundle_component_enabled(project: Path | None, name: str) -> bool:
     """True unless .chaos-engine-state/bundle-options.json disables the component."""
     if project is None:
@@ -298,8 +271,6 @@ def _bundle_component_enabled(project: Path | None, name: str) -> bool:
         return True
     enabled = document.get("enabled") if isinstance(document, dict) else None
     return not (isinstance(enabled, dict) and enabled.get(name) is False)
-
-
 def mcp_runtime_status(
     project: Path,
     managed_python: Path | None = None,
@@ -427,8 +398,6 @@ def mcp_runtime_status(
             "fixNext": memory_origin_main_desync_fix_next,
         }
     return {"status": "healthy"}
-
-
 def mcp_runtime_healthy(
     project: Path,
     managed_python: Path | None = None,
@@ -436,8 +405,6 @@ def mcp_runtime_healthy(
 ) -> bool:
     """Retain the historical MCP health predicate for existing callers."""
     return mcp_runtime_status(project, managed_python, account_commands)["status"] == "healthy"
-
-
 def hook_runtime_healthy(project: Path, managed_python: Path) -> bool:
     """Run changed-sensitive hook events through generated managed Python."""
     guard = project / ".chaos-engine/hooks/guard.py"
@@ -458,8 +425,6 @@ def hook_runtime_healthy(project: Path, managed_python: Path) -> bool:
         except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
             return False
     return True
-
-
 def client_probe_timeout() -> int:
     """Configurable host-CLI probe timeout in seconds (larger default on Windows; #477-C)."""
     default = 60 if os.name == "nt" else 30
@@ -471,8 +436,6 @@ def client_probe_timeout() -> int:
         return parsed if parsed > 0 else default
     except ValueError:
         return default
-
-
 def client_command(
     executable: str,
     arguments: list[str],
@@ -503,8 +466,6 @@ def client_command(
         detail = (result.stderr or result.stdout).strip()
         raise RuntimeError(f"client plugin command failed: {detail}")
     return result
-
-
 def _codex_marketplace_already_added(arguments: list[str], stdout: str) -> bool:
     if arguments[:3] != ["plugin", "marketplace", "add"]:
         return False
@@ -513,23 +474,17 @@ def _codex_marketplace_already_added(arguments: list[str], stdout: str) -> bool:
     except (json.JSONDecodeError, TypeError):
         return False
     return isinstance(payload, dict) and payload.get("alreadyAdded") is True
-
-
 def log_codex_marketplace_path(root: Path) -> Path:
     """Log the absolute marketplace path Codex is about to receive."""
     resolved = Path(os.path.abspath(root))
     print(f"ChaosEngine Codex marketplace path: {resolved}", file=sys.stderr, flush=True)
     return resolved
-
-
 def fsync_marketplace_tree(root: Path) -> None:
     """Flush a just-created marketplace so a child process can open it."""
     for dirpath, _dirnames, filenames in os.walk(root):
         for name in filenames:
             _fsync_marketplace_entry(os.path.join(dirpath, name))
         _fsync_marketplace_entry(dirpath)
-
-
 def _fsync_marketplace_entry(path: str) -> None:
     try:
         descriptor = os.open(path, os.O_RDONLY)
@@ -541,11 +496,7 @@ def _fsync_marketplace_entry(path: str) -> None:
         pass
     finally:
         os.close(descriptor)
-
-
 _CODEX_CHILD_EXISTS = "import os,sys; sys.exit(0 if os.path.exists(sys.argv[1]) else 2)"
-
-
 def codex_child_sees_path(path: Path) -> bool:
     """Ask a fresh interpreter whether the marketplace path exists."""
     try:
@@ -561,8 +512,6 @@ def codex_child_sees_path(path: Path) -> bool:
     except (OSError, subprocess.SubprocessError):
         return False
     return result.returncode == 0
-
-
 def codex_marketplace_visible(root: Path) -> bool:
     """True when a child can open the marketplace manifest after a dir flush."""
     resolved = Path(os.path.abspath(root))
@@ -572,8 +521,6 @@ def codex_marketplace_visible(root: Path) -> bool:
         return True
     fsync_marketplace_tree(resolved)
     return codex_child_sees_path(target)
-
-
 def codex_marketplace_resolve_failure(error: BaseException) -> bool:
     text = str(error)
     return (
@@ -581,8 +528,6 @@ def codex_marketplace_resolve_failure(error: BaseException) -> bool:
         or "os error 2" in text
         or "child cannot resolve" in text
     )
-
-
 def client_json(
     executable: str,
     arguments: list[str],
@@ -598,8 +543,6 @@ def client_json(
         raise RuntimeError(
             f"client plugin command `{name} {' '.join(arguments)}` returned invalid JSON"
         ) from error
-
-
 _STALE_MARKETPLACE_HEADER = re.compile(
     r"^(?:client plugin command failed:\s*)?(?:Error:\s*)?"
     r"failed to load (?:configured )?marketplace(?: snapshot)?\(s\):\s*",
@@ -616,12 +559,9 @@ _SUPPORTED_MARKETPLACE_MANIFESTS = (
 )
 _MAX_STALE_MARKETPLACE_PRUNES = 64
 _HASHED_MARKETPLACE = re.compile(r"chaos-engine-[0-9a-f]{12}")
-
-
 def strip_unsupported_plugin_hook_fields(doc: dict) -> tuple[dict, int]:
     """Drop ``statusMessage``. Grok's plugin hook schema rejects it."""
     removed = 0
-
     def walk(node: object) -> None:
         nonlocal removed
         if isinstance(node, dict):
@@ -633,11 +573,8 @@ def strip_unsupported_plugin_hook_fields(doc: dict) -> tuple[dict, int]:
         elif isinstance(node, list):
             for item in node:
                 walk(item)
-
     walk(doc)
     return doc, removed
-
-
 def _receipt_keeps_project_skill(project: Path, relative: str) -> bool:
     """Keep a project skill dir the host receipt still requires."""
     if not (project / RECEIPT_NAME).is_file():
@@ -656,8 +593,6 @@ def _receipt_keeps_project_skill(project: Path, relative: str) -> bool:
         return True
     after = document.get("after")
     return isinstance(after, dict) and skill in after
-
-
 def deduplicate_host_skills(
     project: Path,
     home: Path,
@@ -684,8 +619,6 @@ def deduplicate_host_skills(
                 shutil.rmtree(path)
                 removed.append(str(path))
     return removed
-
-
 def _owned_stale_marketplace_name(name: str, root: Path) -> str | None:
     if not root.is_absolute():
         return None
@@ -722,8 +655,6 @@ def _owned_stale_marketplace_name(name: str, root: Path) -> str | None:
     if supported_manifest:
         return None
     return name
-
-
 def stale_owned_marketplaces(error: RuntimeError) -> list[str]:
     """Return every CE-owned stale marketplace named in a Claude load error."""
     text = str(error).strip()
@@ -741,13 +672,9 @@ def stale_owned_marketplaces(error: RuntimeError) -> list[str]:
         seen.add(owned)
         names.append(owned)
     return names
-
-
 def stale_owned_marketplace(error: RuntimeError) -> str | None:
     names = stale_owned_marketplaces(error)
     return names[0] if names else None
-
-
 def remove_stale_marketplace_before_activation(
     client: str,
     executable: str,
@@ -774,8 +701,6 @@ def remove_stale_marketplace_before_activation(
     raise RuntimeError(
         "client plugin command failed: exhausted stale ChaosEngine marketplace prune attempts"
     )
-
-
 def same_path(left: object, right: Path) -> bool:
     if not isinstance(left, str):
         return False
@@ -783,8 +708,6 @@ def same_path(left: object, right: Path) -> bool:
         return os.path.normcase(str(Path(left).resolve())) == os.path.normcase(str(right.resolve()))
     except OSError:
         return False
-
-
 def activation_contract(project: Path) -> tuple[Path, str, str, str]:
     project = project.resolve()
     digest = hashlib.sha256(os.path.normcase(str(project)).encode()).hexdigest()[:12]
@@ -799,8 +722,6 @@ def activation_contract(project: Path) -> tuple[Path, str, str, str]:
     if not isinstance(version, str) or re.fullmatch(r"\d+\.\d+\.\d+", version) is None:
         raise ValueError("ChaosEngine plugin version is invalid")
     return root, marketplace_name, f"{PLUGIN_NAME}@{marketplace_name}", version
-
-
 def activation_bundle_root(activation: dict[str, object]) -> Path:
     """Return the exact receipt-owned durable marketplace path."""
     name = activation.get("marketplaceName")
@@ -813,8 +734,6 @@ def activation_bundle_root(activation: dict[str, object]) -> Path:
     if not root.is_absolute() or root.name != name or root.parent.name != "client-marketplaces":
         raise ValueError("ChaosEngine client activation receipt bundle root is invalid")
     return root
-
-
 def activation_plugins(project: Path, marketplace_name: str) -> dict[str, dict[str, object]]:
     plugins: dict[str, dict[str, object]] = {}
     for name in (PLUGIN_NAME, *COMPANION_PLUGIN_NAMES):
@@ -836,8 +755,6 @@ def activation_plugins(project: Path, marketplace_name: str) -> dict[str, dict[s
             "source": project / f"plugins/{name}",
         }
     return plugins
-
-
 def activation_plugins_from_root(root: Path, marketplace_name: str) -> dict[str, dict[str, object]]:
     plugins: dict[str, dict[str, object]] = {}
     source_root = root / "plugins"
@@ -862,12 +779,9 @@ def activation_plugins_from_root(root: Path, marketplace_name: str) -> dict[str,
             "source": root / f"plugins/{name}",
         }
     return plugins
-
-
 def _index_codex_defaults() -> dict[str, str]:
     """Codex install policy per vendor plugin, from harness-index.json (#6177)."""
     from runtime.repo_layout import find_manifest
-
     path = find_manifest(Path(__file__).resolve(), "harness-index.json")
     try:
         entries = json.loads(path.read_text(encoding="utf-8")).get("entries", [])
@@ -879,13 +793,9 @@ def _index_codex_defaults() -> dict[str, str]:
         if isinstance(entry, dict) and entry.get("kind") == "vendor" and entry.get("codexDefault")
     }
     return {ICM_ARCHITECT_PLUGIN_NAME: "AVAILABLE", **defaults}
-
-
 def codex_plugin_installation(name: str) -> str:
     """Advisory companions are AVAILABLE on Codex; core companions install by default."""
     return _index_codex_defaults().get(name, "INSTALLED_BY_DEFAULT")
-
-
 def _canonical_plugin_source(value: object) -> object:
     """Plugin source with a collapsed ``.`` segment, for ownership compares."""
     if isinstance(value, str):
@@ -897,8 +807,6 @@ def _canonical_plugin_source(value: object) -> object:
             copied["path"] = PurePosixPath(path).as_posix()
         return copied
     return value
-
-
 def _owned_plugin_row(existing: dict, entry: dict) -> bool:
     """True when the catalog row is ours aside from a ``./`` source prefix."""
     left = dict(existing)
@@ -906,13 +814,9 @@ def _owned_plugin_row(existing: dict, entry: dict) -> bool:
     if _canonical_plugin_source(left.get("source")) == _canonical_plugin_source(right.get("source")):
         left["source"] = right.get("source")
     return left == right
-
-
 def _adopt_plugin_source(existing: dict | None, entry: dict) -> None:
     if isinstance(existing, dict) and _owned_plugin_row(existing, entry):
         existing["source"] = entry.get("source", existing.get("source"))
-
-
 def local_plugin_path(name: str) -> str:
     """Claude and Codex marketplace source. Keep the ``./`` prefix.
 
@@ -923,8 +827,6 @@ def local_plugin_path(name: str) -> str:
     ``.agents`` marketplace uses ``agents_plugin_path`` instead.
     """
     return f"./plugins/{name}"
-
-
 def agents_plugin_path(name: str) -> str:
     """Project ``.agents`` marketplace source with no ``.`` path segment.
 
@@ -933,8 +835,6 @@ def agents_plugin_path(name: str) -> str:
     install from the activation bundle, which keeps ``local_plugin_path``.
     """
     return f"plugins/{name}"
-
-
 def marketplace_documents(marketplace_name: str, version: str) -> dict[str, dict]:
     """Codex and Claude marketplace manifests generated from one plugin table."""
     table = (
@@ -971,8 +871,6 @@ def marketplace_documents(marketplace_name: str, version: str) -> dict[str, dict
         ".codex-plugin/marketplace.json": codex,
         ".claude-plugin/marketplace.json": claude,
     }
-
-
 def prepare_activation_bundle(project: Path) -> tuple[Path, str, str, str]:
     """Publish one path-unique generated marketplace without tracked machine paths."""
     project = project.resolve()
@@ -1018,8 +916,6 @@ def prepare_activation_bundle(project: Path) -> tuple[Path, str, str, str]:
             backup.replace(root)
         raise
     return root, marketplace_name, plugin_id, version
-
-
 def detected_plugin_status(
     project: Path,
     *,
@@ -1151,8 +1047,6 @@ def detected_plugin_status(
                 "hint": f"Run `{client} plugin list --json` or `install.py repair --project . --component plugins`.",
             }
     return status
-
-
 def publish_vendor_plugin(
     after: dict[str, bytes],
     *,
@@ -1185,8 +1079,6 @@ def publish_vendor_plugin(
         f"- Skill version: `{version}`\n"
         "- Install is project-local. Companion hooks do not deny tools or hold completion.\n"
     ).encode()
-
-
 def companion_managed_paths() -> tuple[str, ...]:
     paths: list[str] = []
     try:
@@ -1212,8 +1104,6 @@ def companion_managed_paths() -> tuple[str, ...]:
             if path.is_file() and path.name not in {"PIN.json", "INVENTORY.md"}:
                 paths.append(f"plugins/{name}/{path.relative_to(root).as_posix()}")
     return tuple(paths)
-
-
 def companion_plugin_images() -> dict[str, bytes]:
     """Build project-local Caveman/Ponytail plugin bytes from CE vendor pins."""
     after: dict[str, bytes] = {}
@@ -1293,7 +1183,6 @@ def companion_plugin_images() -> dict[str, bytes]:
         commit=PONYTAIL_UPSTREAM_COMMIT,
         version=PONYTAIL_PLUGIN_VERSION,
     )
-
     icm_manifest = {
         "name": ICM_ARCHITECT_PLUGIN_NAME,
         "version": ICM_ARCHITECT_PLUGIN_VERSION,
@@ -1334,10 +1223,7 @@ def companion_plugin_images() -> dict[str, bytes]:
         commit=ICM_ARCHITECT_UPSTREAM_COMMIT,
         version=ICM_ARCHITECT_PLUGIN_VERSION,
     )
-    
     return after
-
-
 def companion_required_files(name: str) -> tuple[str, ...]:
     if name == CAVEMAN_PLUGIN_NAME:
         return (
@@ -1360,8 +1246,6 @@ def companion_required_files(name: str) -> tuple[str, ...]:
             "UPSTREAM.md",
         )
     raise ValueError(f"unknown companion plugin: {name}")
-
-
 def companion_plugin_payload(name: str) -> dict[str, bytes]:
     """Build receipt-bound companion plugin bytes from CE vendor (official publish)."""
     after: dict[str, bytes] = {}
@@ -1490,8 +1374,6 @@ def companion_plugin_payload(name: str) -> dict[str, bytes]:
         )
         return after
     raise ValueError(f"unknown companion plugin: {name}")
-
-
 def rematerialize_companions(
     project: Path,
     *,
@@ -1528,8 +1410,6 @@ def rematerialize_companions(
             "(chaos-engine/vendor/{caveman,ponytail,icm-architect} → plugins/)"
         ),
     }
-
-
 def cached_plugin_matches(installed_path: object, source: Path) -> bool:
     if not isinstance(installed_path, str):
         return False
@@ -1560,8 +1440,6 @@ def cached_plugin_matches(installed_path: object, source: Path) -> bool:
         except OSError:
             return False
     return True
-
-
 def activation_commands(root: Path, plugin_id: str) -> dict[str, dict[str, list[str]]]:
     return {
         "codex": {
@@ -1579,8 +1457,6 @@ def activation_commands(root: Path, plugin_id: str) -> dict[str, dict[str, list[
             ],
         },
     }
-
-
 def record_client_activation(project: Path, activation: dict[str, object]) -> None:
     receipt_path = project / RECEIPT_NAME
     if read_file(project, receipt_path) is None:
@@ -1596,8 +1472,6 @@ def record_client_activation(project: Path, activation: dict[str, object]) -> No
         "claudeLocalBefore": activation["claudeLocalBefore"],
     }
     write_receipt(project, receipt, raw)
-
-
 def restore_claude_local_before(project: Path, activation: dict[str, object]) -> None:
     encoded = activation.get("claudeLocalBefore")
     if encoded is not None and not isinstance(encoded, str):
@@ -1610,8 +1484,6 @@ def restore_claude_local_before(project: Path, activation: dict[str, object]) ->
             atomic_remove(project, path, current)
     elif current != before:
         atomic_write(project, path, before, current)
-
-
 def remove_client_activation(
     project: Path,
     clients: list[str],
@@ -1636,8 +1508,6 @@ def remove_client_activation(
         if current.get("marketplace") == "healthy":
             commands = activation_commands(root, str(plugins[PLUGIN_NAME]["id"]))
             client_command(executable, commands[client]["removeMarketplace"], project, runner=runner)
-
-
 def restore_client_activation(
     project: Path,
     activation: dict[str, object] | None,
@@ -1663,5 +1533,3 @@ def restore_client_activation(
         for contract in plugins.values():
             plugin_commands = activation_commands(root, str(contract["id"]))
             client_command(executable, plugin_commands[client]["install"], project, runner=runner)
-
-

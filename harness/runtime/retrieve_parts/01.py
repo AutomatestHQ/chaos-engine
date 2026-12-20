@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 import argparse
 import contextlib
 import json
@@ -9,8 +8,6 @@ import sqlite3
 import sys
 from pathlib import Path
 from typing import Any
-
-
 def _resolve_mempalace_backend(project: Path) -> str:
     env_b = os.environ.get("CHAOS_ENGINE_MEMPALACE_BACKEND", "").strip().lower()
     if env_b in {"hybrid", "chromadb", "sqlite_exact"}:
@@ -23,8 +20,6 @@ def _resolve_mempalace_backend(project: Path) -> str:
     common = _git_common_without_process(project)
     palace = (common / "chaos-engine" / "mempalace") if common else (project / ".chaos-engine-state" / "mempalace")
     return "hybrid" if (palace / "chroma.sqlite3").is_file() and not (palace / "chroma.sqlite3").is_symlink() else PALACE_BACKEND
-
-
 def _parse_mempalace_output(project: Path, body: str, query: str) -> list[dict[str, Any]]:
     text = str(body or "").strip()
     if not text:
@@ -50,12 +45,8 @@ def _parse_mempalace_output(project: Path, body: str, query: str) -> list[dict[s
         if hits:
             return hits
     return _mempalace_hits(project, text, query)
-
-
 def _sanitize_fts5_query(query: str) -> str:
     return " ".join(f'"{t.replace(chr(34), chr(34)*2)}"' for t in str(query or "").split() if t.strip())
-
-
 def fts_ranked_hits(
     database: Path, query: str, root: Path, *,
     wing: str | None = None, room: str | None = None, since: str | None = None, limit: int = _HIT_LIMIT,
@@ -107,8 +98,6 @@ def fts_ranked_hits(
                 if len(found) >= capped:
                     break
         return found
-
-
 def _resolve_source_candidates(project: Path, body: str, listed: list[str], limit: int) -> list[dict[str, object]]:
     names = list(dict.fromkeys(m.group("name") for m in _SOURCE_LINE.finditer(body)))
     if not names:
@@ -144,8 +133,6 @@ def _resolve_source_candidates(project: Path, body: str, listed: list[str], limi
             if len(hits) >= limit:
                 break
     return hits
-
-
 def _resolve_repo_root(repo: Path) -> Path:
     candidate = Path(repo).expanduser()
     if not candidate.exists():
@@ -153,8 +140,6 @@ def _resolve_repo_root(repo: Path) -> Path:
     if candidate.is_file():
         candidate = candidate.parent
     return project_root(candidate)
-
-
 def _record_cross_repo_link(caller_root: Path, target_root: Path) -> None:
     try:
         if caller_root.resolve() == target_root.resolve():
@@ -174,8 +159,6 @@ def _record_cross_repo_link(caller_root: Path, target_root: Path) -> None:
         fn(caller_root, target_root, session_id=sid)
     except Exception:
         return
-
-
 def retrieve(
     query: str,
     *,
@@ -308,9 +291,6 @@ def retrieve(
         _record_cross_repo_link(project_root(None), root)
     _commit_retrieve_receipt(root, chosen, cleaned, receipt)
     return receipt
-
-
-
 def heuristics_retrieve(top: int = 3, project: Path | None = None) -> dict[str, Any]:
     """Once-per-task ERL heuristic retrieve (#5656); never SessionStart prose."""
     path = Path(__file__).resolve().with_name("heuristics.py")
@@ -323,7 +303,6 @@ def heuristics_retrieve(top: int = 3, project: Path | None = None) -> dict[str, 
             "items": [],
         }
     import importlib.util as _ilu
-
     mod = _ce_load_module("chaos_engine_heuristics_retrieve", path)
     items = mod.retrieve_top(top, project)
     return {
@@ -335,12 +314,8 @@ def heuristics_retrieve(top: int = 3, project: Path | None = None) -> dict[str, 
         "items": items,
         "policy": "once-per-task",
     }
-
-
 _QUERY_FORM = 'tool.py retrieve --store graphify "<query>"'
 _OPTION_VALUES = frozenset({"--store", "--project", "--repo", "--host", "--mode", "--top", "--query"})
-
-
 def _positional_indexes(argv: list[str]) -> list[int]:
     indexes: list[int] = []
     index = 0
@@ -355,8 +330,6 @@ def _positional_indexes(argv: list[str]) -> list[int]:
         indexes.append(index)
         index += 1
     return indexes
-
-
 def _flag_value(argv: list[str], name: str) -> str | None:
     prefix = f"{name}="
     for index, token in enumerate(argv):
@@ -365,8 +338,6 @@ def _flag_value(argv: list[str], name: str) -> str | None:
         if token.startswith(prefix):
             return token[len(prefix) :]
     return None
-
-
 def _promote_leading_store(argv: list[str]) -> list[str]:
     """A store name plus a following query is ``--store``. A lone store name stays the query."""
     indexes = _positional_indexes(argv)
@@ -382,8 +353,6 @@ def _promote_leading_store(argv: list[str]) -> list[str]:
     kept = [token for index, token in enumerate(argv) if index not in drop]
     kept.extend(["--store", store, query])
     return kept
-
-
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     if raw and raw[0] == "heuristics":
@@ -425,7 +394,6 @@ def main(argv: list[str] | None = None) -> int:
             for stream in (sys.stdout, sys.stderr):
                 print(legal, file=stream)
             raise SystemExit(2)
-
     parser = _RetrieveParser(description=__doc__)
     parser.add_argument("query", nargs="?", default="")
     parser.add_argument(
@@ -469,7 +437,6 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     if args.scope == "overlay":
         import runtime.explore as explore_mod
-
         print(json.dumps(explore_mod.retrieve_overlay(target_proj or Path("."), query), sort_keys=True))
         return 0
     try:
@@ -491,7 +458,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.scope in {None, "mix"} and query:
         try:
             import runtime.explore as explore_mod
-
             extra = explore_mod.retrieve_overlay(target_proj or Path("."), query)
             hits = extra.get("hits") or []
             if hits:
@@ -501,18 +467,12 @@ def main(argv: list[str] | None = None) -> int:
             pass
     print(json.dumps(receipt, sort_keys=True))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())
-
-
 def _token_budget() -> tuple[int, int]:
     raw = os.environ.get("CHAOS_ENGINE_TOKEN_BUDGET", "balanced").strip().casefold().replace("_", "-")
     raw = {"lean": "ultra-lean", "ultra": "ultra-lean", "default": "balanced"}.get(raw, raw)
     return {"ultra-lean": (800, 4), "balanced": (1500, 8), "deep": (2500, 12)}.get(raw, (1500, 8))
-
-
 def _retrieve_env(project: Path) -> dict[str, str]:
     """Config dir follows the git common dir. Reading `.git` text never spawns git."""
     env = {
@@ -526,8 +486,6 @@ def _retrieve_env(project: Path) -> dict[str, str]:
     config = (common / "chaos-engine" / "mempalace-config") if common else (project / "chaos-engine" / "mempalace-config")
     env["MEMPALACE_CONFIG_DIR"] = str(config)
     return env
-
-
 def _repository_source(source: str, anchor: Path) -> str | None:
     """Repo-relative path. A store-snapshot or other checkout maps back; a stranger path does not."""
     raw = str(source or "").replace("\\", "/").strip()
@@ -556,8 +514,6 @@ def _repository_source(source: str, anchor: Path) -> str | None:
         if "/store-snapshot/" in relative.replace("\\", "/"):
             return None
         return relative
-
-
 def fts_source_hits(
     database: Path,
     query: str,
@@ -579,16 +535,12 @@ def fts_source_hits(
         limit=limit,
     )
     return [str(item["path"]) for item in hits if item.get("path")]
-
-
 def _has_overlay(candidate: Path) -> bool:
     return (
         (candidate / ".chaos-engine" / "install.py").is_file()
         or (candidate / "installer" / "install.py").is_file()
         or (candidate / "harness" / "tool.py").is_file()
     )
-
-
 def _git_main_root(start: Path) -> Path | None:
     """Main worktree root from `.git` text, including a commondir worktree (#258)."""
     here = start.resolve()
@@ -597,8 +549,6 @@ def _git_main_root(start: Path) -> Path | None:
             common = _git_common_without_process(candidate)
             return common.parent.resolve() if common is not None else None
     return None
-
-
 def _tool_py_in_root(root: Path | None) -> Path | None:
     if root is None:
         return None
@@ -607,24 +557,18 @@ def _tool_py_in_root(root: Path | None) -> Path | None:
         if path.is_file():
             return path
     return None
-
-
 _SECTION_BYTES = 512
-
-
 def _source_sections(body: str) -> dict[str, str]:
     """Bounded MemPalace snippet under each ``Source:`` line (#257)."""
     sections: dict[str, str] = {}
     name: str | None = None
     lines: list[str] = []
-
     def keep() -> None:
         if name is None:
             return
         text = _bounded_excerpt("\n".join(lines).strip(), _SECTION_BYTES)
         if text and (name not in sections or len(text) > len(sections[name])):
             sections[name] = text
-
     for line in body.splitlines():
         match = _SOURCE_LINE.match(line)
         if match:
@@ -635,12 +579,8 @@ def _source_sections(body: str) -> dict[str, str]:
             lines.append(line)
     keep()
     return sections
-
-
 def _source_hit(path: str, section: str) -> dict[str, object]:
     return {"path": path, "section": section} if section else {"path": path}
-
-
 def _normalize_graphify_paths(
     project: Path, hits: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -676,7 +616,6 @@ def _normalize_graphify_paths(
         seen.add(key)
         kept.append(item)
     return kept
-
 def _mempalace_hybrid_receipt(project: Path, query: str, scoped: dict[str, Any]) -> dict[str, Any] | None:
     if subprocess.run is not _REAL_RUN:
         return None

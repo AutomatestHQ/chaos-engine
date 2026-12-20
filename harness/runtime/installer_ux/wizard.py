@@ -2,14 +2,11 @@
 
 --yes, a non-TTY, and CI=true skip all questions.
 """
-
 from __future__ import annotations
-
 import os
 import shutil
 import sys
 from pathlib import Path
-
 # Question 2: exactly one of these roles.
 ROLES = (
     "Developer",
@@ -18,13 +15,10 @@ ROLES = (
     "Scrum Master",
     "Full-SDLC Team",
 )
-
 # Hookless bots that can be added in Question 1 (never pre-checked).
 HOOKLESS_BOTS = ("Grok Bot", "OpenBot")
-
 # Question 1 host ids detected on PATH.
 DETECTABLE_HOSTS = ("claude", "codex", "grok", "gemini")
-
 HOST_LABELS = {
     "claude": "Claude Code",
     "codex": "Codex",
@@ -32,7 +26,6 @@ HOST_LABELS = {
     "gemini": "Gemini CLI",
     "copilot": "GitHub Copilot",
 }
-
 HOST_ACTIVATION = {
     "claude": "Open Claude Code in this project and ask it to use the chaos-engine skill.",
     "codex": "Start a Codex session in this project and ask it to use chaos-engine.",
@@ -40,12 +33,9 @@ HOST_ACTIVATION = {
     "gemini": "Open Gemini CLI in this project and ask it to use the chaos-engine skill.",
     "copilot": "Open this repo in an IDE with GitHub Copilot and ask Copilot to use chaos-engine.",
 }
-
 NEXT_60_SMOKE_PROMPT = (
     "Run a quick ChaosEngine health check and summarize this repo's architecture"
 )
-
-
 def next_60_card(
     host: str,
     *,
@@ -66,15 +56,12 @@ def next_60_card(
         f"  4. Upgrade: {cli} upgrade --project {project}\n"
         f"  5. Uninstall: {cli} uninstall --project {project}\n"
     )
-
-
 class WizardResult:
     """Outcome of the three-question wizard.
 
     ``skipped`` is True when --yes / non-TTY / CI=true means no questions were asked.
     ``answers`` holds the three answers when not skipped.
     """
-
     def __init__(
         self,
         *,
@@ -83,13 +70,10 @@ class WizardResult:
     ) -> None:
         self.skipped = skipped
         self.answers = answers or {}
-
     @property
     def question_count(self) -> int:
         """Number of questions asked: 0 when skipped, otherwise exactly 3."""
         return 0 if self.skipped else 3
-
-
 def prompt_skipped(
     *,
     yes: bool = False,
@@ -100,22 +84,14 @@ def prompt_skipped(
     if yes or ci:
         return True
     return not tty
-
-
 def os_ci(environ: dict[str, str] | None = None) -> bool:
     env = _environ(environ)
     return str(env.get("CI") or "").strip().casefold() in {"1", "true", "yes"}
-
-
 def os_no_input(environ: dict[str, str] | None = None) -> bool:
     env = _environ(environ)
     return env.get("CHAOS_ENGINE_NO_INPUT") == "1"
-
-
 def _environ(environ: dict[str, str] | None = None) -> dict[str, str]:
     return os.environ if environ is None else environ
-
-
 def detected_hosts(*, which=shutil.which) -> list[str]:
     """Host ids detected on PATH, in stable order."""
     found: list[str] = []
@@ -123,8 +99,6 @@ def detected_hosts(*, which=shutil.which) -> list[str]:
         if which(host_id):
             found.append(host_id)
     return found
-
-
 def hosts_question(
     detected: list[str] | None = None,
     *,
@@ -146,8 +120,6 @@ def hosts_question(
         "available": available_hookless,
         "selected": selected,
     }
-
-
 def role_question(role: str | None = None) -> dict[str, object]:
     """Question 2: exactly one of Developer, Tester, Product Owner, Scrum Master, Full-SDLC Team."""
     return {
@@ -155,8 +127,6 @@ def role_question(role: str | None = None) -> dict[str, object]:
         "options": list(ROLES),
         "selected": role,
     }
-
-
 def packs_question(
     project: str | os.PathLike[str],
     *,
@@ -170,8 +140,6 @@ def packs_question(
         "suggested": list(suggested),
         "repo_scan": scan,
     }
-
-
 def _repo_scan(project: Path) -> dict[str, object]:
     """Scan the repo for pack signals. Pure filesystem read, no mutation."""
     signals: list[str] = []
@@ -185,8 +153,6 @@ def _repo_scan(project: Path) -> dict[str, object]:
         "signals": signals,
         "packs_available": ["design-skills", "shaft-engine-users"],
     }
-
-
 def _answer_line(input_stream) -> str:
     """Read one answer line; no stream means keep the offered default."""
     if input_stream is None:
@@ -198,12 +164,8 @@ def _answer_line(input_stream) -> str:
         return str(reader() or "")
     except (OSError, ValueError):
         return ""
-
-
 def _tokens(line: str) -> list[str]:
     return [token for token in line.replace(",", " ").split() if token]
-
-
 def _chosen_hosts(answer: str, offered: list[str], fallback: list[str]) -> list[str]:
     tokens = _tokens(answer)
     if not tokens:
@@ -220,8 +182,6 @@ def _chosen_hosts(answer: str, offered: list[str], fallback: list[str]) -> list[
         if name is not None and name not in chosen:
             chosen.append(name)
     return chosen or list(fallback)
-
-
 def _chosen_role(answer: str, fallback: str | None) -> str | None:
     token = answer.strip()
     if not token:
@@ -233,8 +193,6 @@ def _chosen_role(answer: str, fallback: str | None) -> str | None:
         if role.casefold() == token.casefold():
             return role
     return fallback
-
-
 def _chosen_packs(answer: str, suggested: list[str], available: list[str]) -> list[str]:
     tokens = _tokens(answer)
     if not tokens:
@@ -246,8 +204,6 @@ def _chosen_packs(answer: str, suggested: list[str], available: list[str]) -> li
         if name is not None and name not in chosen:
             chosen.append(name)
     return chosen
-
-
 def run_wizard(
     *,
     yes: bool = False,
@@ -273,12 +229,10 @@ def run_wizard(
     )
     if skip:
         return WizardResult(skipped=True)
-
     answers: dict[str, object] = {}
     hosts_answer = hosts_question(detected=detected)
     role_answer = role_question(role=role)
     packs_answer = packs_question(project=project, suggested=packs)
-
     # Exactly three reads: hosts, role, packs. Empty answers keep the offered
     # defaults, so a TTY operator can accept every question with Enter.
     hosts_answer["selected"] = _chosen_hosts(
@@ -295,7 +249,6 @@ def run_wizard(
     answers["hosts"] = hosts_answer
     answers["role"] = role_answer
     answers["packs"] = packs_answer
-
     out = output if output is not None else sys.stdout
     if out is not None:
         for key in ("hosts", "role", "packs"):

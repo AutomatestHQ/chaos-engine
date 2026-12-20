@@ -1,15 +1,11 @@
 """Organization Lessons Hub (#474). Shared constants."""
-
 from __future__ import annotations
-
 SCHEMA_VERSION = 1
-
 ORG_HUB_FILENAME = "org-hub.json"
 ORG_LESSONS_DIRNAME = "org-lessons"
 STATE_DIRNAME = ".chaos-engine-state"
 ORG_HUB_STATE = ("org-hub",)
 CONSENT_FILENAME = "org-hub-consent.json"
-
 # REQ-1 / REQ-2 org-hub.json schema.
 CONFIG_REQUIRED = ("schema", "hubId", "url")
 CONFIG_FIELDS = frozenset(
@@ -47,7 +43,6 @@ FORBIDDEN_CONFIG_FIELDS = frozenset(
     }
 )
 ENV_OPT_OUT = "CHAOS_ENGINE_ORG_HUB"
-
 # REQ-3 lesson schema v1.
 LESSON_REQUIRED = (
     "schema",
@@ -81,7 +76,6 @@ PROVENANCE_FIELDS = frozenset({"origin", "trust", "verifiedBy", "verifiedAt"})
 ID_RE = "ol-"
 MAX_BODY_CHARS = 2000
 MAX_FENCED_BLOCK_LINES = 10
-
 # REQ-4 / REQ-5 redaction + egress.
 BUILTIN_PUBLIC_HOSTS = (
     "github.com",

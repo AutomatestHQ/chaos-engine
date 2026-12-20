@@ -1,40 +1,31 @@
 #!/usr/bin/env python3
 """Opt-in detached HMAC v3 ChaosHub FinOps syncer (#1088). Pure stdlib."""
 from __future__ import annotations
-
 import argparse, errno, hashlib, hmac, json, math, os, secrets, stat, subprocess, sys, time  # nosec B404
 from collections.abc import Callable
 from pathlib import Path
-
 try:
     from runtime import atomic_io
 except ImportError:
     import atomic_io  # type: ignore[no-redef]
-
 LEASE_TTL_SECONDS, MAX_BATCH_ROWS, SYNC_PATH = 120, 500, "/api/v1/finops/sync"
 MAX_TOKEN_BYTES, MAX_RESPONSE_BYTES, MAX_NONCE_CACHE = 65_536, 1_048_576, 4096
 _LEASE_TOKENS: dict[str, str] = {}
 URL_ENV, TOKEN_FILE_ENV, ALLOW_LOOPBACK_ENV = "CHAOSHUB_URL", "CHAOSHUB_TOKEN_FILE", "CHAOSHUB_ALLOW_LOOPBACK_HTTP"
 _sp = lambda p, n: (Path(p) if p is not None else Path.cwd()) / ".chaos-engine-state" / n
 _lease_path, _dirty_path, _envelopes_path = (lambda p: _sp(p, "sync.lease")), (lambda p: _sp(p, "sync_dirty")), (lambda p: _sp(p, "chaoshub-envelopes.json"))
-
-
 def _validate_sync_url(raw: str) -> str:
     from urllib.parse import urlsplit
     base, u = raw.strip().rstrip("/"), urlsplit(raw.strip().rstrip("/"))
     if u.username or u.password: raise ValueError("credentials in URL forbidden")
     if u.scheme == "https" or (u.scheme == "http" and os.environ.get(ALLOW_LOOPBACK_ENV) == "1" and u.hostname in {"127.0.0.1", "localhost", "::1"}): return base
     raise ValueError("CHAOSHUB_URL requires https:// (or loopback opt-in)")
-
-
 def _keyring_tok() -> str:
     cmds = (("secret-tool", "lookup", "service", "chaoshub", "account", "token") if sys.platform.startswith("linux") else ("security", "find-generic-password", "-s", "chaoshub", "-a", "token", "-w") if sys.platform == "darwin" else ())
     if not cmds: return ""
     try: r = subprocess.run(cmds, capture_output=True, text=True, timeout=2, check=False)  # nosec B603
     except (OSError, subprocess.SubprocessError): return ""
     return r.stdout.strip() if r.returncode == 0 else ""
-
-
 def load_auth_token(*, token_file: str | Path | None = None, use_keyring: bool = True) -> str:
     exp = token_file or os.environ.get(TOKEN_FILE_ENV, "").strip()
     if use_keyring and not exp and (kr := _keyring_tok()): return kr
@@ -69,17 +60,11 @@ def load_auth_token(*, token_file: str | Path | None = None, use_keyring: bool =
     if len(data) > MAX_TOKEN_BYTES: raise ValueError("token file too large")
     if not (tok := data.decode("utf-8").strip()): raise ValueError("empty token")
     return tok
-
-
 def _sig(secret: str, method: str, path: str, ts: str, nn: str, body: bytes) -> str:
     return hmac.new(secret.encode(), f"v3\n{method.upper()}\n{path}\n{ts}\n{nn}\n{hashlib.sha256(body).hexdigest()}".encode(), hashlib.sha256).hexdigest()
-
-
 def sign_request_v3(secret: str, *, method: str, path: str, body: bytes, timestamp: str | None = None, nonce: str | None = None) -> dict[str, str]:
     ts, nn = (str(int(time.time())) if timestamp is None else str(timestamp)), (secrets.token_hex(16) if nonce is None else str(nonce))
     return {"X-ChaosHub-Sig-Version": "v3", "X-ChaosHub-Timestamp": ts, "X-ChaosHub-Nonce": nn, "X-ChaosHub-Signature": _sig(secret, method, path, ts, nn, body)}
-
-
 def verify_request_v3(
     secret: str, headers: dict[str, str], *, method: str, path: str, body: bytes,
     max_skew_seconds: int = 300, now: float | None = None,
@@ -118,8 +103,6 @@ def verify_request_v3(
     if seen_nonce is not None and seen_nonce(nn):
         return False
     return True
-
-
 def acquire_lease(project: Path | None = None, *, ttl_seconds: int = LEASE_TTL_SECONDS, now: float | None = None, owner_token: str | None = None) -> bool:
     lp, cur = _lease_path(project), (time.time() if now is None else float(now))
     tok = owner_token or f"{os.getpid()}:{secrets.token_hex(16)}"
@@ -146,8 +129,6 @@ def acquire_lease(project: Path | None = None, *, ttl_seconds: int = LEASE_TTL_S
                 if cur < exp: return False
                 lp.unlink(missing_ok=True)
     return False
-
-
 def _release_lease(project: Path | None = None, owner_token: str | None = None) -> None:
     lp = _lease_path(project)
     key = str(lp.resolve())
@@ -166,17 +147,11 @@ def _release_lease(project: Path | None = None, owner_token: str | None = None) 
         if isinstance(cur_tok, str) and hmac.compare_digest(cur_tok.encode("utf-8"), expected.encode("utf-8")):
             lp.unlink(missing_ok=True)
             if _LEASE_TOKENS.get(key) == expected: _LEASE_TOKENS.pop(key, None)
-
-
 def _write_0600_json(path: Path, payload: dict[str, object]) -> None:
     atomic_io.atomic_write_json(path, payload, sort_keys=True)
-
-
 def load_cached_envelopes(project: Path | None = None) -> dict[str, object]:
     try: ep = _envelopes_path(project); return d if ep.is_file() and isinstance((d := json.loads(ep.read_text(encoding="utf-8"))), dict) else {}
     except (OSError, json.JSONDecodeError): return {}
-
-
 def request_sync(project: Path | None = None, *, spawn=None) -> dict[str, object]:
     if not os.environ.get(URL_ENV, "").strip(): return {"ok": True, "skipped": "unconfigured"}
     proj, dp = (Path(project) if project is not None else Path.cwd()), _dirty_path(project)
@@ -189,8 +164,6 @@ def request_sync(project: Path | None = None, *, spawn=None) -> dict[str, object
     try: proc = (spawn or subprocess.Popen)([sys.executable, str(Path(__file__).resolve()), "worker", "--project", str(proj), "--lease-token", tok], **kw)  # nosec B603
     except OSError as e: _release_lease(proj, owner_token=tok); return {"ok": False, "error": str(e)}
     return {"ok": True, "spawned": True, "pid": getattr(proc, "pid", None)}
-
-
 def run_sync_worker(project: Path | None = None, *, token_file: str | Path | None = None, use_keyring: bool = True, timeout: float = 10.0, lease_token: str | None = None) -> dict[str, object]:
     if not (raw_url := os.environ.get(URL_ENV, "").strip()): return {"ok": True, "skipped": "unconfigured"}
     proj = Path(project) if project is not None else Path.cwd()
@@ -225,14 +198,10 @@ def run_sync_worker(project: Path | None = None, *, token_file: str | Path | Non
         if not stu.unsynced_ledgers(proj, limit=1): _dirty_path(proj).unlink(missing_ok=True)
         return {"ok": True, "synced": len(batch)}
     finally: _release_lease(proj, owner_token=lease_token)
-
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(); sub = p.add_subparsers(dest="cmd", required=True)
     req_p = sub.add_parser("request"); req_p.add_argument("--project", type=Path, default=None)
     wrk_p = sub.add_parser("worker"); wrk_p.add_argument("--project", type=Path, default=None); wrk_p.add_argument("--lease-token", default=None)
     a = p.parse_args(argv); r = request_sync(a.project) if a.cmd == "request" else run_sync_worker(a.project, lease_token=a.lease_token)
     print(json.dumps(r, sort_keys=True)); return 0 if r.get("ok") else 1
-
-
 if __name__ == "__main__": raise SystemExit(main())

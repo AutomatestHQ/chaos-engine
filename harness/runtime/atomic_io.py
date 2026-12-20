@@ -1,7 +1,5 @@
 """Atomic text and JSON writes + cross-platform advisory file locking. Stdlib only."""
-
 from __future__ import annotations
-
 import contextlib
 import errno
 import itertools
@@ -12,13 +10,10 @@ import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
-
 _NONCE = itertools.count()
 _THREAD_LOCKS_GUARD = threading.Lock()
 _THREAD_LOCKS: dict[str, threading.RLock] = {}
 _LOCK_DEPTH: dict[tuple[str, int], int] = {}
-
-
 def _thread_lock_for(key: str) -> threading.RLock:
     with _THREAD_LOCKS_GUARD:
         lock = _THREAD_LOCKS.get(key)
@@ -26,19 +21,14 @@ def _thread_lock_for(key: str) -> threading.RLock:
             lock = threading.RLock()
             _THREAD_LOCKS[key] = lock
         return lock
-
-
 def _lock_file_path(path: Path | str) -> Path:
     target = Path(path)
     if target.name.endswith(".lock"):
         return target
     return target.with_name(f".{target.name}.lock")
-
-
 def _try_acquire_os_lock(fd: int) -> bool:
     if os.name == "nt":
         import msvcrt
-
         try:
             os.lseek(fd, 0, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
@@ -46,7 +36,6 @@ def _try_acquire_os_lock(fd: int) -> bool:
         except OSError:
             return False
     import fcntl
-
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return True
@@ -56,22 +45,16 @@ def _try_acquire_os_lock(fd: int) -> bool:
         if exc.errno in {errno.EAGAIN, errno.EACCES, errno.EWOULDBLOCK}:
             return False
         raise
-
-
 def _release_os_lock(fd: int) -> None:
     if os.name == "nt":
         import msvcrt
-
         with contextlib.suppress(OSError):
             os.lseek(fd, 0, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
         return
     import fcntl
-
     with contextlib.suppress(OSError):
         fcntl.flock(fd, fcntl.LOCK_UN)
-
-
 @contextlib.contextmanager
 def file_lock(
     path: Path | str,
@@ -84,17 +67,14 @@ def file_lock(
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + max(0.0, float(timeout))
     sleep_step = max(0.001, float(poll_interval))
-
     try:
         key = str(lock_path.resolve())
     except OSError:
         key = str(lock_path)
     tlock = _thread_lock_for(key)
-
     remaining = max(0.0, deadline - time.monotonic())
     if not tlock.acquire(timeout=remaining):
         raise TimeoutError(f"timed out acquiring thread lock on {lock_path}")
-
     depth_key = (key, threading.get_ident())
     with _THREAD_LOCKS_GUARD:
         prev_depth = _LOCK_DEPTH.get(depth_key, 0)
@@ -126,8 +106,6 @@ def file_lock(
             with contextlib.suppress(OSError):
                 handle.close()
         tlock.release()
-
-
 def _fsync_dir(directory: Path) -> None:
     """Fsync a directory FD on POSIX so rename/unlink entries survive crash. No-op on Windows."""
     if os.name != "posix":
@@ -138,14 +116,10 @@ def _fsync_dir(directory: Path) -> None:
         os.fsync(fd)
     finally:
         os.close(fd)
-
-
 _DIR_FSYNC_IGNORED = frozenset(
     code for name in ("EACCES", "EROFS", "EINVAL", "EPERM", "EOPNOTSUPP", "ENOTSUP", "ENOSYS")
     if (code := getattr(errno, name, None)) is not None
 )
-
-
 def _seal_dirs(start: Path, *, seal_ancestors: bool) -> None:
     if os.name != "posix":
         return
@@ -169,8 +143,6 @@ def _seal_dirs(start: Path, *, seal_ancestors: bool) -> None:
             if exc.errno in _DIR_FSYNC_IGNORED:
                 break
             raise
-
-
 def read_regular_file(path: Path | str, limit: int = 65536) -> bytes:
     """Read a regular file without following symlinks or blocking on FIFOs (POSIX O_NOFOLLOW|O_NONBLOCK)."""
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
@@ -206,8 +178,6 @@ def read_regular_file(path: Path | str, limit: int = 65536) -> bytes:
         return data
     finally:
         os.close(fd)
-
-
 def atomic_write_text(
     path: Path,
     text: str,
@@ -242,8 +212,6 @@ def atomic_write_text(
     finally:
         if created and temporary is not None:
             temporary.unlink(missing_ok=True)
-
-
 def atomic_write_json(
     path: Path,
     payload: object,
@@ -256,8 +224,6 @@ def atomic_write_json(
     """Serialize JSON with a trailing newline and write it atomically."""
     text = json.dumps(payload, indent=indent, sort_keys=sort_keys) + "\n"
     atomic_write_text(path, text, fsync=fsync, seal_ancestors=seal_ancestors)
-
-
 def _replace(source: Path, target: Path) -> None:
     delay = 0.01
     for attempt in range(3):

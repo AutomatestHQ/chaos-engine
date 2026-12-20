@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
 """Stage-first retrospective collection, sanitization, 4-way classification, dedupe & apply."""
-
 from __future__ import annotations
-
 import contextlib, hashlib, json, os, re, sqlite3, subprocess, sys, urllib.parse
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-
-
 def _sib(name: str, *, hook: bool = False):
     b = Path(__file__).resolve().parents[1]
     if str(b) not in sys.path:
@@ -16,8 +12,6 @@ def _sib(name: str, *, hook: bool = False):
     from hooks import _part_loader
     p = (b / ("hooks" if hook else "runtime")) / name
     return _part_loader.load_module(f"ce_tri_{'h_' if hook else ''}{name[:-3]}", p) if p.is_file() else None
-
-
 _FILL = frozenset({"", "none", "n/a", "nil", "nothing actionable", "nothing-durable", "no durable lesson", "-"})
 _HOME_RE = re.compile(r"(?:[A-Za-z]:\\Users\\[^\\/\s\"']+|/(?:home|Users)/[^/\s\"']+)")
 _WS_RE = re.compile(r"(?:[A-Za-z]:\\[^\s\"']+|/(?:media|mnt|workspace|tmp|var|private|opt)/[^\s\"']+)")
@@ -34,41 +28,27 @@ _DEST = {
     "issue": _DE, "enhancement": _DE, "track": _DE, _DE: _DE, "upstream": _DE,
     "both": "both", "drop": "drop-duplicate", "drop-duplicate": "drop-duplicate",
 }
-
-
 def _now() -> str:
     return datetime.now(UTC).isoformat()
-
-
 def _rl():
     return _sib("retro_ledger.py")
-
-
 def _s(v: Any, df: str = "") -> str:
     return str(v if v is not None else df).strip()
-
-
 def _git(proj: Path, *args: str) -> str:
     with contextlib.suppress(Exception):
         p = subprocess.run(["git", "-C", str(proj), *args], capture_output=True, text=True, timeout=2.0, check=False)
         if p.returncode == 0:
             return p.stdout or ""
     return ""
-
-
 def _fp(s: str, nat: str = "") -> str:
     n = " ".join(sorted(_rl()._tokens(s))) or " ".join(s.casefold().split())
     return hashlib.sha256(f"{nat.casefold()}::{n}".encode()).hexdigest()[:16]
-
-
 def _gh_ok(res: Any) -> tuple[bool, str]:
     if isinstance(res, tuple):
         return res[0] == 0, _s(res[1] if len(res) > 1 else "")
     if isinstance(res, str):
         return True, res
     return getattr(res, "returncode", 0) in (0, None), _s(getattr(res, "stdout", ""))
-
-
 def sanitize_finding(text: str, *, target: str = "brain", project: Path | None = None) -> str:
     """Redact secrets, env values, home/private paths, emails, and `hrsd-*`/`excludedPaths`."""
     s = " ".join(str(text or "").split())
@@ -98,8 +78,6 @@ def sanitize_finding(text: str, *, target: str = "brain", project: Path | None =
     if not (s := s.strip()):
         raise ValueError("empty after sanitize")
     return s[:240]
-
-
 def _up_repo(proj: Path) -> str:
     if _REPO_RE.fullmatch(ev := os.environ.get("CHAOS_ENGINE_UPSTREAM_REPO", "").strip()):
         return ev
@@ -107,20 +85,14 @@ def _up_repo(proj: Path) -> str:
         if _REPO_RE.fullmatch(ln := (proj / "scripts" / "ci" / "chaos-engine-upstream.txt").read_text(encoding="utf-8").splitlines()[0].strip()):
             return ln
     return "AutomatestHQ/chaos-engine"
-
-
 def _infer_repo(proj: Path) -> str:
     m = re.search(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?$", _git(proj, "remote", "get-url", "origin").strip())
     return m.group(1) if m else _up_repo(proj)
-
-
 def collect_session_findings(project: Path | None, session_id: str, *, note: str | None = None, repo: str | None = None) -> list[dict[str, Any]]:
     """Collect unified findings from retro_parser, subagents, scratch notes, significance, and learning queue."""
     proj, sid, out, seen, rp = _rl()._repo_root_for_retro(project), _s(session_id), [], set(), _sib("retro_parser.py")
-
     def _pt(t: Any, ld: str = "single-loop") -> tuple[str, list[str]]:
         return rp.classify_portability(str(t or ""), loop_depth=ld) if rp else ("upstream-harness", ["harness"])
-
     def _add(raw: Any, nat: str, src: str, pol: str = "", sf: list[str] | None = None, ld: str = "single-loop", pt: str = "workspace-local", tr: str = "", url: str = "", meta: dict[str, Any] | None = None) -> None:
         if not (rc := " ".join(str(raw or "").split())) or rc.casefold() in _FILL:
             return
@@ -129,7 +101,6 @@ def collect_session_findings(project: Path | None, session_id: str, *, note: str
             if (f := _fp(bt, nat)) not in seen:
                 seen.add(f)
                 out.append({"fingerprint": f, "text": bt, "sanitized_text": bt, "upstream_text": ut, "nature": nat, "polarity": pol, "source": src, "surfaces": list(sf or ["workflow"]), "loop_depth": ld, "portability_class": pt, "target_repo": tr or (repo or ""), "url": url, "meta": dict(meta or {})})
-
     if isinstance(note, str) and note.strip() and rp:
         pd = rp.parse_retrospective(note)
         ld = _s(pd.get("loop_depth"), "single-loop")
@@ -139,7 +110,6 @@ def collect_session_findings(project: Path | None, session_id: str, *, note: str
             if _s(e.get("kind")).lower() in {"awaiting approval", "awaiting confirmation"}:
                 pt, sf = _pt(e.get("text"), ld)
                 _add(e.get("text"), "enhancement", "retro_parser", sf=sf, ld=ld, pt=pt, url=_s(e.get("url")))
-
     if sid:
         if agg := getattr(_sib("learning_session.py"), "aggregate_subagent_enhancements", None):
             for it in (agg(sid, proj).get("items") or []):
@@ -152,12 +122,10 @@ def collect_session_findings(project: Path | None, session_id: str, *, note: str
                 if (k := _s(sn.get("kind")).casefold()) in {"enhancement", "prevention"}:
                     pt, sf = _pt(sn.get("text"))
                     _add(sn.get("text"), k if k == "prevention" else "enhancement", "session_scratch", sf=sf, pt=pt)
-
     if lm := getattr(_sib("significance.py"), "load_marks", None):
         for it in (lm(proj).get("items") or []):
             if isinstance(it, dict) and _s(it.get("sessionId") or it.get("session_id")) in {"", sid}:
                 _add(it.get("note"), "gotcha", "significance", sf=["hooks", "workflow"], pt="user-global", meta={"kind": it.get("kind", "")})
-
     if qd := getattr(_sib("learning.py"), "queue_document", None):
         up = _sib("user_paths.py")
         lst = (up.workspace_state_dir(proj) / "learning") if up else (proj / ".chaos-engine-state" / "learning")
@@ -166,8 +134,6 @@ def collect_session_findings(project: Path | None, session_id: str, *, note: str
                 if isinstance(qi, dict) and _s(qi.get("status"), "queued") == "queued":
                     _add(qi.get("lesson") or qi.get("proposedChange") or qi.get("title"), "enhancement", "learning_queue", tr=_s(qi.get("upstream")))
     return out
-
-
 def classify_finding(finding: dict[str, Any] | str, *, project: Path | None = None) -> dict[str, Any]:
     """Deterministic 4-way classification (`distill-to-brain` | `track-as-enhancement` | `both` | `drop-duplicate`)."""
     proj = _rl()._repo_root_for_retro(project)
@@ -177,7 +143,6 @@ def classify_finding(finding: dict[str, Any] | str, *, project: Path | None = No
         bt, ut = sanitize_finding(raw, target="brain", project=proj), sanitize_finding(_s(item.get("upstream_text"), raw), target="upstream", project=proj)
     except ValueError:
         return {"disposition": "drop-duplicate", "nature": _s(item.get("nature"), "behavior"), "brain_targets": [], "issue_repo": "", "rationale": "empty or unsafe", "confidence": 1.0, "sanitized_text": "", "upstream_text": "", "fingerprint": _fp(raw)}
-
     nat, src = _s(item.get("nature"), "behavior"), _s(item.get("source"), "manual")
     sf, ld, pt, tr = list(item.get("surfaces") or ["workflow"]), _s(item.get("loop_depth"), "single-loop"), _s(item.get("portability_class"), "workspace-local"), _s(item.get("target_repo"))
     if (rp := _sib("retro_parser.py")) and sf == ["workflow"] and src == "manual":
@@ -186,7 +151,6 @@ def classify_finding(finding: dict[str, Any] | str, *, project: Path | None = No
     ext = res_ext(proj) if res_ext else None
     bt_list = ["local-retro", "local-chaosbrain"] + (["external-brain"] if ext and (bool(_ECO_RE.search(bt)) or pt == "user-global") else [])
     b_targets, irepo, disp, why, conf = [], "", "distill-to-brain", "", 0.85
-
     if item.get("url"):
         disp, why, conf = "drop-duplicate", f"already tracked at {item['url']}", 0.95
     elif src == "retro_parser" and nat == "behavior":
@@ -206,14 +170,9 @@ def classify_finding(finding: dict[str, Any] | str, *, project: Path | None = No
         disp, irepo, why = ("both", (tr or _up_repo(proj)), f"recurring gotcha on {irepo}") if ("hooks" in sf or "repeated-failure" in _s((item.get("meta") or {}).get("kind"))) else ("distill-to-brain", "", "friction gotcha")
     else:
         b_targets, why, conf = ["local-retro", "local-chaosbrain"], "workspace lesson", 0.75
-
     return {**item, "disposition": disp, "nature": nat, "brain_targets": b_targets, "issue_repo": irepo, "rationale": why, "confidence": conf, "sanitized_text": bt, "upstream_text": ut, "fingerprint": item.get("fingerprint") or _fp(bt, nat)}
-
-
 def _gh_run(argv: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(argv, capture_output=True, text=True, timeout=1.5, check=False)
-
-
 def _dedupe_local(proj: Path, text: str, fp: str, toks: set[str]) -> tuple[str, str]:
     rl, heal = _rl(), _sib("chaosbrain_heal.py")
     hit = lambda s, thr=0.72: rl._jaccard(toks, rl._tokens(s)) >= thr
@@ -255,8 +214,6 @@ def _dedupe_local(proj: Path, text: str, fp: str, toks: set[str]) -> tuple[str, 
             if hit(subj, 0.65):
                 return "git_log", sha.strip()
     return "", ""
-
-
 def dedupe_finding(item: dict[str, Any], *, project: Path | None = None, gh_runner=None, gh_only: bool = False) -> dict[str, Any]:
     """Deduplicate against local ChaosBrain, external brain, recent git commits, and GitHub issues."""
     rl = _rl()
@@ -281,8 +238,6 @@ def dedupe_finding(item: dict[str, Any], *, project: Path | None = None, gh_runn
         return _r("checked")
     except Exception:
         return _r("offline")
-
-
 def _sync_pending(proj: Path, staged: list[dict[str, Any]], ep_id: str, now: str) -> None:
     rl = _rl()
     rdir = rl._workspace_retro_dir(proj)
@@ -309,13 +264,9 @@ def _sync_pending(proj: Path, staged: list[dict[str, Any]], ep_id: str, now: str
     if synced:
         with contextlib.suppress(OSError):
             rl._sync_user_pending(proj, synced)
-
-
 def _counts(items: list[dict[str, Any]]) -> dict[str, int]:
     pend = [r for r in items if r.get("status") in {"pending", "offline-queued"}]
     return {"total": len(items), "pending": len(pend), "distill_to_brain": sum(1 for r in pend if r.get("disposition") == _DB), "track_as_enhancement": sum(1 for r in pend if r.get("disposition") == _DE), "both": sum(1 for r in pend if r.get("disposition") == "both"), "drop_duplicate": sum(1 for r in items if r.get("disposition") == "drop-duplicate")}
-
-
 def stage_triage_batch(project: Path | None, findings: list[dict[str, Any]], *, session_id: str = "", episode_id: str = "", gh_runner=None) -> dict[str, Any]:
     """Classify, dedupe, and stage findings into `pending-triage.json` + v3 `pending-approvals.json`."""
     rl = _rl()
@@ -358,8 +309,6 @@ def stage_triage_batch(project: Path | None, findings: list[dict[str, Any]], *, 
     rl._atomic_write_json(tpath, doc)
     _sync_pending(proj, staged, _s(episode_id), now)
     return {"state": "offline" if gs == "offline" else ("empty" if counts["pending"] == 0 else "default"), "path": str(tpath), **doc}
-
-
 def load_triage_batch(project: Path | None) -> dict[str, Any]:
     rl = _rl()
     tpath = rl._workspace_retro_dir(project) / "pending-triage.json"
@@ -368,13 +317,9 @@ def load_triage_batch(project: Path | None) -> dict[str, Any]:
     counts = _counts(items)
     doc.update({"items": items, "counts": counts, "path": str(tpath), "state": "empty" if not counts["pending"] else ("offline" if doc.get("gh_dedupe") == "offline" else "default")})
     return doc
-
-
 def has_staged_triage_for_session(project: Path | None, session_id: str) -> bool:
     sid = _s(session_id)
     return bool(sid) and any(_s(r.get("session_id")) == sid and r.get("status") in {"pending", "offline-queued"} for r in (load_triage_batch(project).get("items") or []))
-
-
 def _issue_body(project: Path, item: dict[str, Any]) -> str:
     te, fp = _sib("ticket_evidence.py"), _s(item.get("fingerprint"))
     text = _s(item.get("upstream_text") or item.get("sanitized_text") or item.get("text"))
@@ -386,8 +331,6 @@ def _issue_body(project: Path, item: dict[str, Any]) -> str:
         except ValueError:
             pack = ev_pack({}, waiver=True)
     return f"## Summary\n\n{text}\n\n**Nature:** `{item.get('nature', 'enhancement')}` · **Surfaces:** `{', '.join(item.get('surfaces') or ['workflow'])}`\n\n{pack}\n<!-- ce-retro-fp:{fp} -->\n"
-
-
 def _apply_override(it: dict[str, Any], rd: str, proj: Path) -> bool:
     if rd.startswith("repo:"):
         rv = rd.split(":", 1)[1].strip()
@@ -408,8 +351,6 @@ def _apply_override(it: dict[str, Any], rd: str, proj: Path) -> bool:
     if mp in {"track-as-enhancement", "both"} and not it.get("issue_repo"):
         it["issue_repo"] = _up_repo(proj)
     return True
-
-
 def _exec_gh(proj: Path, it: dict[str, Any], gh_runner, offline: bool) -> str:
     rt, ut = str(it["issue_repo"]), _s(it.get("upstream_text") or it.get("sanitized_text") or it.get("text"))[:120]
     body = _issue_body(proj, it)
@@ -433,8 +374,6 @@ def _exec_gh(proj: Path, it: dict[str, Any], gh_runner, offline: bool) -> str:
         return url
     it["enhancement_url"], it["status"] = prefill, "offline-queued"
     return ""
-
-
 def apply_triage_decisions(
     project: Path | None, *, approve_all: bool = False, approve_ids: list[str] | None = None,
     overrides: dict[str, str] | None = None, drop_ids: list[str] | None = None, defer_ids: list[str] | None = None,
@@ -448,7 +387,6 @@ def apply_triage_decisions(
     doc = rl._read_json(tpath, {"schema_version": 1, "items": []})
     items = [r for r in (doc.get("items") or []) if isinstance(r, dict)]
     pitems = [p for p in (rl._read_json(rdir / "pending-approvals.json", {"items": []}).get("items") or []) if isinstance(p, dict)]
-
     app_s, drp_s, def_s = ({x.strip() for x in (s or []) if x.strip()} for s in (approve_ids, drop_ids, defer_ids))
     ov_m = {k.strip(): v.strip() for k, v in (overrides or {}).items() if k.strip() and v.strip()}
     known = {_s(r.get("id")) for r in items}
@@ -458,13 +396,11 @@ def apply_triage_decisions(
             items.append({"id": tid or pid, "status": "pending", **classify_finding({"text": _s(p.get("sanitized_text") or p.get("title")), "nature": _s(p.get("candidate_kind"), "enhancement"), "portability_class": _s(p.get("portability_class"), "upstream-harness"), "loop_depth": _s(p.get("loop_depth"), "single-loop"), "surfaces": [s.strip() for s in _s(p.get("target_surface"), "workflow").split(",") if s.strip()], "target_repo": _s(p.get("issue_repo"))}, project=proj)})
     if not items:
         return {"state": "empty", "applied": [], "dropped": [], "deferred": [], "offline_queued": [], "brain_commits": 0, "issues_created": []}
-
     applied, dropped, deferred, offline_q, created, rules, ext_res = [], [], [], [], [], [], []
     def _pend(pid: str, act: str, **kw: Any) -> None:
         if pid:
             with contextlib.suppress(KeyError):
                 rl.update_pending_status(proj, pid, act, **kw)
-
     for it in items:
         tid, fp = _s(it.get("id")), _s(it.get("fingerprint"))
         pr = next((p for p in pitems if p.get("triage_id") == tid or p.get("id") == tid or (fp and p.get("fingerprint") == fp)), None)
@@ -482,7 +418,6 @@ def apply_triage_decisions(
             deferred.append(it)
             _pend(pid, "defer", sessions=defer_sessions)
             continue
-
         ov_k = next((k for k in keys if k in ov_m), None)
         if (not approve_all and not (keys & app_s) and ov_k is None) or (approve_all and it.get("disposition") == "drop-duplicate" and ov_k is None and not (keys & app_s)):
             continue
@@ -491,7 +426,6 @@ def apply_triage_decisions(
             dropped.append(it)
             _pend(pid, "reject", reason="dropped in retro triage")
             continue
-
         disp = str(it.get("disposition") or "distill-to-brain")
         if disp in {"distill-to-brain", "both"} and not it.get("brain_committed"):
             pol = _s(it.get("polarity") or ("STOP" if it.get("nature") == "prevention" else "KEEP")).upper()
@@ -499,7 +433,6 @@ def apply_triage_decisions(
             if "external-brain" in (it.get("brain_targets") or []) and (we := getattr(heal, "write_external_brain_lesson", None)):
                 ext_res.append(we(proj, it, confirmed=True))
             it["brain_committed"] = True
-
         if disp in {"track-as-enhancement", "both"} and it.get("issue_repo"):
             if _s(track_url):
                 it["tracked_url"], it["status"] = _s(track_url), "applied"
@@ -516,7 +449,6 @@ def apply_triage_decisions(
             tu = it.get("tracked_url")
             tgt = target_override or ("upstream" if tu else ("user" if it.get("portability_class") == "user-global" else "local"))
             _pend(pid, "approve", target=tgt, track_url=tu)
-
     bcommits = 0
     if rules:
         ep, sid = _s(doc.get("episode_id")), _s(doc.get("session_id"))
@@ -524,7 +456,6 @@ def apply_triage_decisions(
         if wb := getattr(heal, "chaosbrain_writeback", None):
             summary = {"episode_id": ep or "retro-confirmed", "session_id": sid, "title": str(rules[0]["canonical_text"])[:100], "lessons": [f"[{r['polarity']}] {r['canonical_text']}" for r in rules if r["nature"] != "gotcha"], "gotchas": [r["canonical_text"] for r in rules if r["nature"] == "gotcha"], "domain_rules": [r["canonical_text"] for r in rules if r["nature"] == "domain_rule"]}
             with contextlib.suppress(Exception): wb(proj, summary, confirmed=True)
-
     doc["updated_at"], doc["items"] = now, items
     rl._atomic_write_json(tpath, doc)
     return {"state": "offline" if offline_q else "default", "path": str(tpath), "applied": applied, "dropped": dropped, "deferred": deferred, "offline_queued": offline_q, "brain_commits": bcommits, "external_brain": ext_res, "issues_created": created}

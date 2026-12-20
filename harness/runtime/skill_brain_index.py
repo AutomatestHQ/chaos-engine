@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """ChaosBrain ChaosSkills indexer & sub-50ms router (MemPalace `chaos_skills` + Graphify `skill:` nodes)."""
-
 from __future__ import annotations
-
 import argparse
 import contextlib
 import hashlib
@@ -14,7 +12,6 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
-
 CACHE_FILE = "skill-brain-index.json"
 WING = "chaos_skills"
 _SKILL_EDGE_RELS = frozenset({"has_reference", "routes_to", "supersedes", "overridden_by"})
@@ -47,8 +44,6 @@ _TOOL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("mempalace", re.compile(r"\bmempalace\b", re.I)),
     ("graphify", re.compile(r"\bgraphify\b", re.I)),
 )
-
-
 def _sibling(name: str) -> Any | None:
     try:
         return __import__(f"runtime.{name}", fromlist=[name])
@@ -60,16 +55,12 @@ def _sibling(name: str) -> Any | None:
             return __import__(f"runtime.{name}", fromlist=[name])
         except ImportError:
             return None
-
-
 def _resolve_project(project: Path | None = None) -> Path:
     here = Path(project).resolve() if project is not None else Path.cwd().resolve()
     for cand in (here, *here.parents):
         if (cand / ".chaos-engine").is_dir() or (cand / ".git").exists() or (cand / "harness" / "tool.py").is_file():
             return cand
     return here
-
-
 def _state_dir(project: Path) -> Path:
     if (project / ".chaos-engine").is_dir():
         return project / ".chaos-engine-state"
@@ -80,8 +71,6 @@ def _state_dir(project: Path) -> Path:
         except Exception:  # noqa: BLE001
             pass
     return project / ".chaos-engine-state"
-
-
 def _harness_roots(project: Path) -> tuple[Path, Path | None]:
     """Return (core_root, source_repo_root_or_none)."""
     installed = project / ".chaos-engine"
@@ -94,8 +83,6 @@ def _harness_roots(project: Path) -> tuple[Path, Path | None]:
     here_root = Path(__file__).resolve().parents[1]
     repo_root = here_root.parent if (here_root.parent / "addons").is_dir() else None
     return here_root, repo_root
-
-
 def _core_commit(project: Path, core_root: Path) -> str:
     manifest = core_root / "manifest.json"
     if manifest.is_file() and not manifest.is_symlink():
@@ -119,8 +106,6 @@ def _core_commit(project: Path, core_root: Path) -> str:
         except OSError:
             pass
     return "source-tree"
-
-
 def _parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     if not text.startswith("---"):
         return {}, text
@@ -147,8 +132,6 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
             k, v = ln.split(":", 1)
             meta[k.strip()] = v.strip().strip("\"'")
     return meta, body
-
-
 def _load_family_map(core_root: Path) -> dict[str, str]:
     idx = core_root / "manifests" / "harness-index.json"
     if not idx.is_file():
@@ -162,8 +145,6 @@ def _load_family_map(core_root: Path) -> dict[str, str]:
         }
     except (OSError, ValueError):
         return {}
-
-
 def _active_addon_dirs(project: Path, core_root: Path, source_root: Path | None) -> list[tuple[str, Path]]:
     ac = _sibling("addon_catalog")
     bases: list[Path] = []
@@ -204,8 +185,6 @@ def _active_addon_dirs(project: Path, core_root: Path, source_root: Path | None)
         except (OSError, ValueError):
             pass
     return [(n, found[n]) for n in sorted(found)]
-
-
 def _extract_tools(text: str) -> list[str]:
     tools: list[str] = []
     for label, pat in _TOOL_PATTERNS:
@@ -216,8 +195,6 @@ def _extract_tools(text: str) -> list[str]:
             if len(tools) >= 8:
                 return tools
     return tools
-
-
 def _extract_intents(slug: str, desc: str, body: str, meta: dict[str, Any]) -> list[str]:
     intents: list[str] = []
     if desc:
@@ -235,15 +212,12 @@ def _extract_intents(slug: str, desc: str, body: str, meta: dict[str, Any]) -> l
     if not intents:
         intents.append(slug.replace("-", " "))
     return intents[:6]
-
-
 def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dict[str, Any]], str]:
     """Scan core, vendor, and active addon skills; return (core_commit, addon_digests, entries, stat_sig)."""
     core_root, source_root = _harness_roots(project)
     commit = _core_commit(project, core_root)
     families = _load_family_map(core_root)
     ac = _sibling("addon_catalog")
-
     addon_dirs = _active_addon_dirs(project, core_root, source_root)
     addon_digests: dict[str, str] = {}
     for name, aroot in addon_dirs:
@@ -254,7 +228,6 @@ def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dic
                 addon_digests[name] = ""
         else:
             addon_digests[name] = ""
-
     candidates: list[tuple[Path, str, str]] = []  # (skill_md_path, cluster, source_kind)
     if (core_root / "skills").is_dir():
         for sm in sorted((core_root / "skills").glob("*/SKILL.md")):
@@ -291,11 +264,9 @@ def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dic
                 if "_drafts" in osm.parts:
                     continue
                 candidates.append((osm, cluster_name, "user-overlay"))
-
     entries: list[dict[str, Any]] = []
     seen_slugs: set[str] = set()
     stat_parts: list[str] = [commit, json.dumps(addon_digests, sort_keys=True)]
-
     for sm, cluster, source_kind in candidates:
         if sm.is_symlink() or sm.parent.is_symlink() or not sm.is_file():
             continue
@@ -314,7 +285,6 @@ def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dic
             rel_skill = sm.resolve().relative_to(project.resolve()).as_posix()
         except ValueError:
             rel_skill = sm.as_posix()
-
         refs: list[dict[str, Any]] = []
         refs_dir = sm.parent / "references"
         if refs_dir.is_dir():
@@ -338,7 +308,6 @@ def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dic
                 })
                 st = rmd.stat()
                 stat_parts.append(f"{rel_ref}:{st.st_size}:{st.st_mtime_ns}")
-
         st_sm = sm.stat()
         stat_parts.append(f"{rel_skill}:{st_sm.st_size}:{st_sm.st_mtime_ns}")
         entries.append({
@@ -353,7 +322,6 @@ def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dic
             "references": refs,
             "supersedes": list(_SUPERSEDED_MAP.get(slug, ())),
         })
-
     # Include DSL overrides in stat signature
     so = _sibling("skill_overrides")
     if so is not None:
@@ -363,11 +331,8 @@ def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dic
                 if yp.is_file() and not yp.is_symlink():
                     st = yp.stat()
                     stat_parts.append(f"override:{yp.name}:{st.st_size}:{st.st_mtime_ns}")
-
     cache_key = hashlib.sha256("\n".join(stat_parts).encode("utf-8")).hexdigest()
     return commit, addon_digests, entries, cache_key
-
-
 def _fast_stat_signature(project: Path) -> str:
     """Sub-millisecond stat signature for warm cache validation."""
     core_root, source_root = _harness_roots(project)
@@ -401,8 +366,6 @@ def _fast_stat_signature(project: Path) -> str:
                 except OSError:
                     continue
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
-
-
 def _sync_mempalace_skills(
     project: Path,
     entries: list[dict[str, Any]],
@@ -452,7 +415,6 @@ def _sync_mempalace_skills(
         for room in sorted(clusters):
             for ctx in dsl_contexts[:4]:
                 tunnels.append((f"{WING}:{room}", f"kb_dsl:{ctx}", "skill_domain_bridge", WING))
-
         conn.execute("DELETE FROM triples WHERE wing = ?", (WING,))
         conn.execute("DELETE FROM tunnels WHERE wing = ?", (WING,))
         if triples:
@@ -469,8 +431,6 @@ def _sync_mempalace_skills(
     finally:
         conn.close()
     return len(set(triples)), len(set(tunnels))
-
-
 def _sync_graphify_skills(
     project: Path,
     entries: list[dict[str, Any]],
@@ -488,7 +448,6 @@ def _sync_graphify_skills(
                 doc = loaded
         except (OSError, ValueError):
             pass
-
     existing_nodes = [
         n for n in (doc.get("nodes") or [])
         if isinstance(n, dict) and not str(n.get("id") or "").startswith(("skill:", "skill-ref:"))
@@ -500,7 +459,6 @@ def _sync_graphify_skills(
         and str(e.get("relation") or e.get("kind") or "") not in _SKILL_EDGE_RELS
         and not str(e.get("source") or "").startswith("skill:")
     ]
-
     new_nodes: list[dict[str, Any]] = []
     new_edges: list[dict[str, Any]] = []
     for e in entries:
@@ -553,22 +511,18 @@ def _sync_graphify_skills(
                 "kind": "overridden_by",
                 "confidence": "EXTRACTED",
             })
-
     doc["nodes"] = existing_nodes + new_nodes
     doc[ekey] = existing_edges + new_edges
     tmp = gjson.with_name(f".{gjson.name}.tmp.{os.getpid()}")
     tmp.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, gjson)
     return len(new_nodes), len(new_edges)
-
-
 def ensure_skills_indexed(project: Path | None = None, *, force: bool = False) -> dict[str, Any]:
     """Ensure all core + active addon skills are indexed into MemPalace & Graphify (<50ms on warm cache)."""
     t0 = time.perf_counter()
     root = _resolve_project(project)
     cache_path = _state_dir(root) / CACHE_FILE
     stat_sig = _fast_stat_signature(root)
-
     if not force and cache_path.is_file() and not cache_path.is_symlink():
         try:
             cached_doc = json.loads(cache_path.read_text(encoding="utf-8"))
@@ -586,14 +540,11 @@ def ensure_skills_indexed(project: Path | None = None, *, force: bool = False) -
                 }
         except (OSError, ValueError):
             pass
-
     commit, addon_digests, entries, cache_key = _collect_skill_entries(root)
     so = _sibling("skill_overrides")
     overrides = so.list_skill_overrides(root) if so is not None else {}
-
     kg_triples, tunnels = _sync_mempalace_skills(root, entries, overrides)
     graph_nodes, graph_edges = _sync_graphify_skills(root, entries, overrides)
-
     payload = {
         "schemaVersion": 1,
         "core_commit": commit,
@@ -618,13 +569,9 @@ def ensure_skills_indexed(project: Path | None = None, *, force: bool = False) -
         "cached": False,
         "elapsed_ms": elapsed_ms,
     }
-
-
 def _tokens(text: str) -> list[str]:
     raw = re.findall(r"[a-z0-9]+", str(text or "").casefold())
     return [t for t in raw if len(t) >= 2 and t not in _STOP_WORDS]
-
-
 def query_skills(
     project: Path | None,
     intent: str,
@@ -640,10 +587,8 @@ def query_skills(
     q_raw = str(intent or "").strip()
     q_fold = q_raw.casefold()
     q_toks = _tokens(q_raw)
-
     so = _sibling("skill_overrides")
     overrides = so.list_skill_overrides(root) if so is not None else {}
-
     scored: list[tuple[float, dict[str, Any]]] = []
     for entry in entries:
         slug = str(entry.get("slug") or "")
@@ -659,7 +604,6 @@ def query_skills(
                 *(str(r) for r in (ov.get("append_rules") or [])),
                 str(ov.get("notes") or ""),
             ])
-
         score = 0.0
         slug_norm = slug.replace("-", " ")
         if q_fold and (q_fold == slug or q_fold == slug_norm):
@@ -668,12 +612,10 @@ def query_skills(
             score += 45.0
         if q_fold and any(q_fold == s for s in (entry.get("supersedes") or [])):
             score += 80.0
-
         slug_toks = set(_tokens(slug))
         desc_toks = set(_tokens(f"{desc} {intents_txt} {sup_txt} {cluster}"))
         tool_toks = set(_tokens(tools))
         ov_toks = set(_tokens(ov_txt))
-
         matched_refs: list[tuple[int, str]] = []
         for ref in entry.get("references") or []:
             r_blob = f"{ref.get('name', '')} {ref.get('title', '')}".casefold()
@@ -681,7 +623,6 @@ def query_skills(
             if rhits > 0:
                 matched_refs.append((rhits, str(ref.get("path") or "")))
         matched_refs.sort(key=lambda item: (-item[0], item[1]))
-
         for tk in q_toks:
             if tk in slug_toks:
                 score += 18.0
@@ -696,7 +637,6 @@ def query_skills(
             if any(tk in str(ref.get("name", "")).casefold() or tk in str(ref.get("title", "")).casefold() for ref in (entry.get("references") or [])):
                 score += 7.0
         score += min(12.0, sum(h for h, _ in matched_refs) * 3.0)
-
         if score > 0 or not q_toks:
             ref_paths = [p for _, p in matched_refs[:4]]
             if not ref_paths:
@@ -718,7 +658,6 @@ def query_skills(
                     "override": resolved_ov,
                 },
             ))
-
     scored.sort(key=lambda pair: (-pair[0], pair[1]["slug"]))
     cap = max(1, min(int(top_k or 3), 10))
     results = [item for _, item in scored[:cap]]
@@ -731,8 +670,6 @@ def query_skills(
         "skill_count": len(entries),
         "results": results,
     }
-
-
 def main_brain_skill(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     p = argparse.ArgumentParser(prog="tool.py brain skill", description=__doc__)
@@ -765,8 +702,6 @@ def main_brain_skill(argv: list[str] | None = None) -> int:
     if not res["results"]:
         print("no matching skills")
     return 0
-
-
 def main_retrieve_skills(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     p = argparse.ArgumentParser(prog="tool.py retrieve --store skills")
@@ -805,7 +740,5 @@ def main_retrieve_skills(argv: list[str] | None = None) -> int:
     }
     print(json.dumps(out, indent=2))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main_brain_skill())

@@ -1,11 +1,8 @@
 """Hub-side CI validation (REQ-8/15) + verdict-only reviewer (REQ-21). Zero git writes."""
-
 from __future__ import annotations
-
 import json
 from pathlib import Path
 from typing import Any
-
 from runtime.org_lessons_parts.gates import core_gate_violations, find_contradictions
 from runtime.org_lessons_parts.redact import format_findings, scan_lesson
 from runtime.org_lessons_parts.schema import (
@@ -15,7 +12,6 @@ from runtime.org_lessons_parts.schema import (
     split_frontmatter,
     validate_lesson_dict,
 )
-
 # REQ-21 generality: repo/path-specific jargon.
 REPO_JARGON = (
     "this repo",
@@ -34,12 +30,8 @@ REPO_JARGON = (
     ".git/",
     "__pycache__",
 )
-
-
 def _names_failing(errors: list[str]) -> list[str]:
     return errors
-
-
 def validate_hub(hub_dir: Path, *, fix_conflicts: bool = False) -> dict:
     """REQ-8: schema + redaction + dedupe + contradiction + core-gate. Non-zero names files+categories."""
     hub_dir = Path(hub_dir)
@@ -108,8 +100,6 @@ def validate_hub(hub_dir: Path, *, fix_conflicts: bool = False) -> dict:
         _apply_conflicts(hub_dir, conflict_map)
     ok = not errors
     return {"ok": ok, "errors": errors, "conflicts": conflicts, "conflictsWith": {k: sorted(v) for k, v in conflict_map.items()}}
-
-
 def _apply_conflicts(hub_dir: Path, conflict_map: dict[str, set[str]]) -> None:
     """Set/flag conflictsWith on both sides (REQ-15)."""
     lessons_dir = hub_dir / "lessons"
@@ -127,10 +117,7 @@ def _apply_conflicts(hub_dir: Path, conflict_map: dict[str, set[str]]) -> None:
             if merged != existing:
                 fields["conflictsWith"] = merged
                 from runtime.org_lessons_parts.schema import emit_lesson
-
                 path.write_text(emit_lesson(fields, body), encoding="utf-8")
-
-
 def _generality_issues(lesson: dict[str, Any]) -> list[str]:
     """REQ-21: flag repo/path-specific jargon."""
     fields = [str(lesson.get("title") or ""), str(lesson.get("trigger") or ""), str(lesson.get("rule") or ""), str(lesson.get("rationale") or "")]
@@ -142,13 +129,10 @@ def _generality_issues(lesson: dict[str, Any]) -> list[str]:
     # absolute paths are also generality + redaction issues
     for probe in fields:
         import re
-
         if re.search(r"(?:/Users/|/home/|[A-Za-z]:[\\/])", probe):
             issues.append("generality: absolute filesystem path")
             break
     return issues
-
-
 def review_proposal(hub_dir: Path, lesson_path: Path | str) -> dict:
     """REQ-21 verdict-only reviewer. ZERO git-merge or branch-write calls."""
     hub_dir = Path(hub_dir)
@@ -197,7 +181,6 @@ def review_proposal(hub_dir: Path, lesson_path: Path | str) -> dict:
     contradictions = find_contradictions(with_self)
     contradiction_issues = [c for c in contradictions if lesson_id_value in (c["a"], c["b"])]
     reasons.extend(f"contradiction: {c['a']},{c['b']}: same trigger, different rule" for c in contradiction_issues)
-
     hard_reject = bool(schema_errors or redaction_lines or any(r.startswith("core-gate") for r in reasons) or any(r.startswith("schema") for r in reasons))
     if hard_reject:
         verdict = "reject"

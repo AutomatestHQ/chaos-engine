@@ -1,7 +1,5 @@
 """Merge inventory and confirmed replace for existing instruction files (#116)."""
-
 from __future__ import annotations
-
 import hashlib
 import json
 import os
@@ -10,7 +8,6 @@ import subprocess
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY_PATH = ROOT / "references" / "instruction-inventory.json"
 CONFLICTS_PATH = ROOT / "references" / "instruction-conflicts.json"
@@ -37,29 +34,18 @@ _INSTALLER_OWNED_HOST_FILES = frozenset({
 _INSTALLER_OWNED_BUDGET_FIX = (
     "Installer-owned host file. Do not shorten it; this warning is not a recovery."
 )
-
-
 class ReplaceRefusal(RuntimeError):
     """A replace that must stop before it writes or deletes."""
-
     def __init__(self, code: str, exit_code: int = 2) -> None:
         super().__init__(code)
         self.code = code
         self.exit_code = exit_code
-
-
 def _load(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
-
-
 def inventory_document() -> dict:
     return _load(INVENTORY_PATH)
-
-
 def conflict_document() -> dict:
     return _load(CONFLICTS_PATH)
-
-
 def _glob_match(relative: str, pattern: str) -> bool:
     path = Path(relative)
     if path.match(pattern):
@@ -67,8 +53,6 @@ def _glob_match(relative: str, pattern: str) -> bool:
     parts = pattern.split("/")
     rel_parts = relative.split("/")
     return _parts_match(rel_parts, parts)
-
-
 def _parts_match(rel: list[str], pattern: list[str]) -> bool:
     if not pattern:
         return not rel
@@ -82,8 +66,6 @@ def _parts_match(rel: list[str], pattern: list[str]) -> bool:
     if Path(rel[0]).match(head):
         return _parts_match(rel[1:], rest)
     return False
-
-
 def _ignored(relative: str) -> bool:
     name = Path(relative).name
     if name in CE_SKILL_NAMES or f"/{name}/" in f"/{relative}/" and name in CE_SKILL_NAMES:
@@ -98,8 +80,6 @@ def _ignored(relative: str) -> bool:
     if relative.startswith(f"{STATE_DIR}/"):
         return True
     return False
-
-
 def _walk(project: Path) -> list[str]:
     found: list[str] = []
     if not project.is_dir():
@@ -112,8 +92,6 @@ def _walk(project: Path) -> list[str]:
             continue
         found.append(relative)
     return found
-
-
 def _class_for(relative: str, document: dict) -> tuple[str, str] | None:
     if _ignored(relative):
         return None
@@ -130,8 +108,6 @@ def _class_for(relative: str, document: dict) -> tuple[str, str] | None:
         if _glob_match(relative, str(row["glob"])):
             return "unmanaged", str(row["host"])
     return None
-
-
 def classify(project: Path) -> list[dict[str, object]]:
     document = inventory_document()
     rows: list[dict[str, object]] = []
@@ -153,14 +129,10 @@ def classify(project: Path) -> list[dict[str, object]]:
             }
         )
     return rows
-
-
 def _context_budget_fix(relative: str) -> str:
     if relative in _INSTALLER_OWNED_HOST_FILES:
         return _INSTALLER_OWNED_BUDGET_FIX
     return "Shorten the file."
-
-
 def _tracked(project: Path, relative: str) -> bool:
     if not (project / ".git").exists():
         return False
@@ -175,8 +147,6 @@ def _tracked(project: Path, relative: str) -> bool:
     except OSError:
         return False
     return completed.returncode == 0
-
-
 def write_inventory(project: Path) -> Path:
     destination = project / STATE_DIR / INVENTORY_NAME
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -186,17 +156,11 @@ def write_inventory(project: Path) -> Path:
         return destination
     destination.write_text(text, encoding="utf-8")
     return destination
-
-
 def _outside_fences(text: str) -> str:
     return FENCE.sub("", text.replace("\r\n", "\n"))
-
-
 def _outside_owned(text: str) -> str:
     """Drop the ChaosEngine primary block. Its own wording is not a conflict."""
     return OWNED_SPAN.sub("", text)
-
-
 def conflicts(project: Path) -> list[dict[str, str]]:
     rules = conflict_document().get("rules", [])
     found: list[dict[str, str]] = []
@@ -239,8 +203,6 @@ def conflicts(project: Path) -> list[dict[str, str]]:
                 }
             )
     return found
-
-
 def write_report(project: Path) -> Path:
     rows = classify(project)
     found = conflicts(project)
@@ -259,13 +221,9 @@ def write_report(project: Path) -> Path:
     if not destination.is_file() or destination.read_text(encoding="utf-8") != text:
         destination.write_text(text, encoding="utf-8")
     return destination
-
-
 def doctor_row(project: Path) -> dict[str, object]:
     found = conflicts(project) if project.is_dir() else []
     return {"status": "warn" if found else "pass", "conflicts": len(found), "items": found}
-
-
 def _git(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
     try:
         return subprocess.run(
@@ -276,8 +234,6 @@ def _git(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
         )
     except OSError as exc:
         return subprocess.CompletedProcess(["git", "-C", str(project), *args], 127, "", str(exc))
-
-
 def source_tree_kind(project: Path) -> str | None:
     hosts = (project / "runtime" / "hosts.py").is_file() or (
         project / "harness" / "runtime" / "hosts.py"
@@ -295,8 +251,6 @@ def source_tree_kind(project: Path) -> str | None:
     if (project / "shaft-engine" / "pom.xml").is_file() and (project / "pom.xml").is_file():
         return "shaft"
     return None
-
-
 def _dirty_class_i(project: Path, rows: list[dict[str, object]]) -> list[str]:
     if not (project / ".git").exists():
         return []
@@ -309,8 +263,6 @@ def _dirty_class_i(project: Path, rows: list[dict[str, object]]) -> list[str]:
         if status:
             dirty.append(relative)
     return dirty
-
-
 def _targets(project: Path, *, include_local: bool) -> list[dict[str, object]]:
     rows = classify(project)
     selected = []
@@ -318,33 +270,20 @@ def _targets(project: Path, *, include_local: bool) -> list[dict[str, object]]:
         if row["class"] == "I" or (include_local and row["class"] == "P"):
             selected.append(row)
     return selected
-
-
 def plan_replace(project: Path, *, include_local: bool = False) -> list[str]:
     return [str(row["path"]) for row in _targets(project, include_local=include_local)]
-
-
 def _stamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-
-
 def _backup_dir(project: Path, stamp: str) -> Path:
     return project / STATE_DIR / BACKUP_ROOT / f"{stamp}-replace"
-
-
 def _guard_targets(project: Path, paths: list[str]) -> None:
     from runtime.delete_guard import never_touch
-
     for relative in paths:
         hit = never_touch(project / relative)
         if hit:
             raise ReplaceRefusal(f"CE_DELETE_GUARD {hit}")
-
-
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
 def begin_replace(
     project: Path,
     *,
@@ -413,27 +352,19 @@ def begin_replace(
     for relative in paths:
         (project / relative).unlink()
     return {"status": "replaced", "stamp": f"{stamp}-replace", "delete": paths, "wrote": True}
-
-
 def note_created(project: Path, stamp: str, created: list[str]) -> None:
     destination = project / STATE_DIR / BACKUP_ROOT / stamp
     path = destination / "manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
     manifest["created"] = sorted(set(created))
     path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
 def list_backups(project: Path) -> list[str]:
     root = project / STATE_DIR / BACKUP_ROOT
     if not root.is_dir():
         return []
     return sorted(path.name for path in root.iterdir() if path.is_dir() and path.name.endswith("-replace"))
-
-
 def relative_files(project: Path) -> list[str]:
     return _walk(project)
-
-
 def restore(project: Path, stamp: str, *, dry_run: bool = False) -> dict[str, object]:
     destination = project / STATE_DIR / BACKUP_ROOT / stamp
     manifest = json.loads((destination / "manifest.json").read_text(encoding="utf-8"))

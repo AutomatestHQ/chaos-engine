@@ -1,9 +1,6 @@
 """Registry and lazy loader for pure-stdlib guard policy modules."""
-
 from __future__ import annotations
-
 from pathlib import Path
-
 _POLICY_DIR = Path(__file__).resolve().parent
 PRETOOL_POLICY_ORDER = (
     "scout_taint",
@@ -20,8 +17,6 @@ def load_policy(name: str, load_module_fn, host_globals: dict | None = None):
     if host_globals is not None:
         module._G = host_globals
     return module
-
-
 def evaluate_pretool_policies(handlers: dict[str, object]) -> str:
     """Run registered PreToolUse policy checks in fixed security-first order."""
     for name in PRETOOL_POLICY_ORDER:

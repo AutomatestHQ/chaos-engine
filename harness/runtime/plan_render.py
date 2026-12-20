@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Pure ce-plan renderers: terminal, Markdown, Mermaid, HTML, walkthrough."""
-
 from __future__ import annotations
-
 import html
 import os
 import re
@@ -12,23 +10,18 @@ import textwrap
 import time
 import unicodedata
 from pathlib import Path
-
 try:
     import fcntl as _fcntl
     import termios as _termios
 except ImportError:  # pragma: no cover - Windows
     _fcntl = None  # type: ignore[assignment]
     _termios = None  # type: ignore[assignment]
-
 _DIR = str(Path(__file__).resolve().parent)
 if _DIR not in sys.path:
     sys.path.insert(0, _DIR)
-
 import ce_ui  # noqa: E402
 import plan_model  # noqa: E402
-
 MAX_TUI_WIDTH = 240
-
 _UNI = {
     "done": "✓",
     "in_progress": "◉",
@@ -54,8 +47,6 @@ _CLASS = {
     "skipped": "fill:#ddd,stroke:#333",
     "blocked": "fill:#fda,stroke:#333",
 }
-
-
 _ANSI_RE = re.compile(
     r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|\Z)"
     r"|\x1b[PX^_][^\x1b]*(?:\x1b\\|\Z)"
@@ -63,12 +54,8 @@ _ANSI_RE = re.compile(
     r"|\x1b[()*+-./].?"
     r"|\x1b[@-_]?"
 )
-
-
 def _strip_ansi(text: str) -> str:
     return _ANSI_RE.sub("", text)
-
-
 def _sanitize_inline(text: object, *, ascii_only: bool = False) -> str:
     """Strip VT escape sequences and C0/C1 controls; flatten tabs/newlines to spaces."""
     raw = _strip_ansi(str(text or ""))
@@ -84,12 +71,8 @@ def _sanitize_inline(text: object, *, ascii_only: bool = False) -> str:
         else:
             out.append(ch)
     return "".join(out)
-
-
 def _vs16_widens(cp: int) -> bool:
     return (cp in {0x23, 0x2A} or 0x30 <= cp <= 0x39 or cp >= 0x00A9) and not (0x2500 <= cp <= 0x259F)
-
-
 def _char_width(ch: str) -> int:
     cp = ord(ch)
     if cp < 32 or (0x7F <= cp < 0xA0):
@@ -99,8 +82,6 @@ def _char_width(ch: str) -> int:
     if unicodedata.east_asian_width(ch) in {"W", "F"}:
         return 2
     return 1
-
-
 def display_width(text: str) -> int:
     clean = _strip_ansi(text)
     total, cl_w, cl_cp, after_zwj = 0, 0, 0, False
@@ -127,12 +108,8 @@ def display_width(text: str) -> int:
         cl_w, cl_cp = cw, ord(ch)
         total += cw
     return total
-
-
 def _visible_len(text: str) -> int:
     return display_width(text)
-
-
 def _slice_to_width(clean: str, budget: int) -> str:
     if budget <= 0 or not clean:
         return ""
@@ -179,8 +156,6 @@ def _slice_to_width(clean: str, budget: int) -> str:
     while out and out[-1] == "\u200d":
         out.pop()
     return "".join(out)
-
-
 def _clip_visible(text: str, limit: int, *, unicode: bool) -> str:
     """Truncate plain or ANSI-free text cleanly at word boundary with ellipsis."""
     clean = _sanitize_inline(text, ascii_only=not unicode)
@@ -199,8 +174,6 @@ def _clip_visible(text: str, limit: int, *, unicode: bool) -> str:
         if display_width(trimmed) >= max(4, budget // 2):
             candidate = trimmed
     return candidate.rstrip().rstrip("\u200d") + ellipsis
-
-
 def _pad_visible(text: str, inner: int, *, unicode: bool) -> str:
     """Pad (or visibly clamp then pad) a row payload to exact visible column width."""
     vis = _visible_len(text)
@@ -208,8 +181,6 @@ def _pad_visible(text: str, inner: int, *, unicode: bool) -> str:
         text = _clip_visible(text, inner, unicode=unicode)
         vis = _visible_len(text)
     return text + (" " * max(0, inner - vis))
-
-
 def _paint(text: str, *codes: str, enabled: bool) -> str:
     if not enabled or not codes or not text:
         return text
@@ -217,21 +188,16 @@ def _paint(text: str, *codes: str, enabled: bool) -> str:
     if not prefix:
         return text
     return f"{prefix}{text}\x1b[0m"
-
-
 def _clamp_tmux_cols(fd: int, cols: int) -> int:
     if not os.environ.get("TMUX") or not os.environ.get("TMUX_PANE"):
         return cols
     try:
         import plan_pane
-
         if hasattr(plan_pane, "clamp_tmux_tty_width"):
             return plan_pane.clamp_tmux_tty_width(fd, cols)
     except Exception:
         pass
     return cols
-
-
 def live_terminal_size(stream=None, fallback: tuple[int, int] = (80, 24)) -> tuple[int, int]:
     """Query live (cols, rows) from stream's OS TTY fd when available, else shutil fallback."""
     targets = [stream] if stream is not None else [sys.stdout, sys.stderr]
@@ -267,8 +233,6 @@ def live_terminal_size(stream=None, fallback: tuple[int, int] = (80, 24)) -> tup
             pass
     sz = ce_ui.shutil.get_terminal_size(fallback)
     return max(16, int(sz.columns)), max(4, int(sz.lines))
-
-
 def fixed_caps(*, unicode: bool, width: int = 80, tty: bool = True, color: str = "") -> ce_ui.Capabilities:
     return ce_ui.Capabilities(
         tty=tty,
@@ -278,8 +242,6 @@ def fixed_caps(*, unicode: bool, width: int = 80, tty: bool = True, color: str =
         hyperlinks=False,
         width=width,
     )
-
-
 def caps_for(stream=None) -> ce_ui.Capabilities:
     target = sys.stdout if stream is None else stream
     detected = ce_ui.detect_capabilities(target)
@@ -293,20 +255,14 @@ def caps_for(stream=None) -> ce_ui.Capabilities:
         hyperlinks=bool(detected.hyperlinks),
         width=width,
     )
-
-
 def display_title(plan: dict, *, ascii_only: bool = False) -> str:
     explanation = _sanitize_inline(plan.get("explanation") or "", ascii_only=ascii_only).strip()
     if explanation and display_width(explanation) <= 80:
         return explanation
     return "Plan"
-
-
 def _fit(line: str, caps: ce_ui.Capabilities) -> str:
     width = max(1, int(caps.width or 80))
     return _clip_visible(line, width, unicode=bool(caps.unicode))
-
-
 def _split_wide_token(token: str, limit: int) -> list[str]:
     chunks: list[str] = []
     cur: list[str] = []
@@ -359,8 +315,6 @@ def _split_wide_token(token: str, limit: int) -> list[str]:
     if cur:
         chunks.append("".join(cur))
     return chunks or [token]
-
-
 def _wrap_visible(text: str, width: int, *, ascii_only: bool = False) -> list[str]:
     clean = " ".join(_sanitize_inline(text, ascii_only=ascii_only).split())
     if not clean:
@@ -396,23 +350,17 @@ def _wrap_visible(text: str, width: int, *, ascii_only: bool = False) -> list[st
     if cur_words:
         lines.append(" ".join(cur_words))
     return lines or [_slice_to_width(clean, limit)]
-
-
 def _clock(seconds: float) -> str:
     total = max(0, int(seconds))
     if total >= 3600:
         hours, rem = divmod(total, 3600)
         return f"{hours:02d}:{rem // 60:02d}:{rem % 60:02d}"
     return f"{total // 60:02d}:{total % 60:02d}"
-
-
 def _step_elapsed(step: dict, elapsed_seconds: float, now: float) -> str:
     started = step.get("startedAt")
     if isinstance(started, (int, float)) and not isinstance(started, bool) and started > 0:
         return _clock(max(0.0, now - float(started)))
     return _clock(elapsed_seconds)
-
-
 def _render_step_rows(
     steps: list[dict],
     *,
@@ -470,7 +418,6 @@ def _render_step_rows(
             else:
                 row = f"{prefix_plain}{segment}" if line_i == 0 else f"{cont_indent}{segment}"
             rows.append(frame_row(row))
-
         active_text = _sanitize_inline(step.get("activeText") or "", ascii_only=not uni).strip()
         note_text = _sanitize_inline(step.get("note") or "", ascii_only=not uni).strip()
         if status == "in_progress" and active_text:
@@ -493,8 +440,6 @@ def _render_step_rows(
         if a0:
             active_span.append(max(active_span[0], len(rows) - 1))
     return rows
-
-
 def compute_scroll_window(total_rows: int, budget: int, scroll_offset: int | None, active_row: int | None = None, auto_follow: bool = True) -> tuple[int, int]:
     t, c, o = max(0, int(total_rows)), max(1, int(budget)), (0 if scroll_offset is None else int(scroll_offset))
     if auto_follow and active_row is not None and t > c:
@@ -502,12 +447,8 @@ def compute_scroll_window(total_rows: int, budget: int, scroll_offset: int | Non
         o = a if a < o else (a - c + 1 if a >= o + c else o)
     o = max(0, min(o, max(0, t - c)))
     return o, min(t, o + c)
-
-
 def _clamp_plain_lines(lines: list[str], width: int, *, unicode: bool) -> list[str]:
     return [line if _visible_len(line) <= width else _clip_visible(line, width, unicode=unicode) for line in lines]
-
-
 def render_tui(
     plan: dict,
     caps: ce_ui.Capabilities | None = None,
@@ -536,7 +477,6 @@ def render_tui(
     disp_title = display_title(plan, ascii_only=not uni)
     label = task_name or disp_title
     clock_str = _clock(elapsed_seconds)
-
     h = "─" if uni else "-"
     v = "│" if uni else "|"
     fill_ch = "█" if uni else "#"
@@ -544,15 +484,12 @@ def render_tui(
     arrow = "↳" if uni else "->"
     sep = " · " if uni else " - "
     border_code = "96"
-
     def clip(text: str, budget: int) -> str:
         return _clip_visible(text, budget, unicode=uni)
-
     def frame_row(payload: str) -> str:
         padded = pad_str + _pad_visible(payload, content_w, unicode=uni) + pad_str
         border_v = _paint(v, border_code, enabled=use_color)
         return f"{border_v}{padded}{border_v}"
-
     if use_color:
         tl, tr, bl, br = ("╭", "╮", "╰", "╯") if uni else ("+", "+", "+", "+")
         header_inner = clip(f"ChaosEngine Plan{sep}{label}", max(4, inner - 4))
@@ -567,7 +504,6 @@ def render_tui(
         if _visible_len(top_raw) > width:
             top_line = _paint(tl + (h * inner) + tr, border_code, enabled=True)
         bot_line = _paint(bl + (h * inner) + br, border_code, enabled=True)
-
         pct_text = f" {pct:3d}%"
         bar_w = max(6, content_w - len(pct_text))
         filled_w = 0 if total == 0 else min(bar_w, int(round((done / total) * bar_w)))
@@ -592,7 +528,6 @@ def render_tui(
         filled_w = 0 if total == 0 else min(content_w, int(round((done / total) * content_w)))
         bar = (fill_ch * filled_w + empty_ch * (content_w - filled_w))[:content_w]
         head_lines = [top_line, frame_row(header), frame_row(bar)]
-
     now_ts = time.time()
     footer_lines: list[str] = []
     if width >= 48:
@@ -604,7 +539,6 @@ def render_tui(
             footer_raw = f"Updated {stamp}{sep}Ctrl+C to close{sep}Reopen: ce-plan"
         footer = clip(footer_raw, content_w)
         footer_lines.append(frame_row(_paint(footer, "2", enabled=use_color)))
-
     if scroll_offset is not None:
         cap, sp = max(1, (max_rows - len(head_lines) - len(footer_lines) - 1) if (max_rows and max_rows > 0) else 9999), []
         kw = dict(width=width, use_color=use_color, uni=uni, marks=marks, arrow=arrow, elapsed_seconds=elapsed_seconds, now_ts=now_ts, frame_row=lambda s: s, clip=clip, active_span=sp)
@@ -626,14 +560,12 @@ def render_tui(
             sr, fr = [frame_row(r) for r in raw], f"Updated {ts}{sep}{hn}{sep}Ctrl+C to close{sep}Reopen: ce-plan"
         out = [*head_lines, *sr, *([frame_row(_paint(clip(fr, content_w), "2", enabled=use_color))] if width >= 48 else []), bot_line]
         return "\n".join(out if use_color else _clamp_plain_lines(out, width, unicode=uni)) + "\n"
-
     leading_done = 0
     for s in steps:
         if s.get("status") == "done":
             leading_done += 1
         else:
             break
-
     step_rows = _render_step_rows(
         steps,
         inner=content_w,
@@ -696,13 +628,10 @@ def render_tui(
             step_rows = step_rows[: max(1, budget - 1)]
             more = clip(f"{marks['pending']} ... more steps below (widen window or ce-plan)", content_w)
             step_rows.append(frame_row(_paint(more, "2", enabled=use_color)))
-
     lines = [*head_lines, *step_rows, *footer_lines, bot_line]
     if not use_color:
         lines = _clamp_plain_lines(lines, width, unicode=uni)
     return "\n".join(lines) + "\n"
-
-
 def estimate_geometry(plan: dict | None, *, default_cols: int = 96) -> tuple[int, int]:
     """Return dynamic ``(cols, rows)`` sized to fit *plan* cleanly without truncation."""
     cols = max(80, min(int(default_cols or 96), 120))
@@ -711,8 +640,6 @@ def estimate_geometry(plan: dict | None, *, default_cols: int = 96) -> tuple[int
     rendered = render_tui(plan, fixed_caps(unicode=True, width=cols, tty=True, color=""))
     row_count = len(rendered.splitlines())
     return cols, max(20, min(row_count + 4, 42))
-
-
 def render_empty_tui(
     caps: ce_ui.Capabilities | None = None,
     *,
@@ -735,15 +662,12 @@ def render_empty_tui(
     clock_str = _clock(elapsed_seconds)
     clean_sid = _sanitize_inline(session_id, ascii_only=not uni).strip()
     border_code = "96"
-
     def clip(text: str, budget: int) -> str:
         return _clip_visible(text, budget, unicode=uni)
-
     def frame_row(payload: str) -> str:
         padded = pad_str + _pad_visible(payload, content_w, unicode=uni) + pad_str
         border_v = _paint(v, border_code, enabled=use_color)
         return f"{border_v}{padded}{border_v}"
-
     if use_color:
         tl, tr, bl, br = ("╭", "╮", "╰", "╯") if uni else ("+", "+", "+", "+")
         header_inner = clip(f"ChaosEngine Plan{sep}Ready", max(4, inner - 4))
@@ -771,7 +695,6 @@ def render_empty_tui(
             lines.append(frame_row(footer_row))
         lines.append(bot_line)
         return "\n".join(lines) + "\n"
-
     tl, tr, bl, br = ("╭", "╮", "╰", "╯") if uni else ("+", "+", "+", "+")
     header_inner = clip(f"ChaosEngine Plan{sep}Ready", max(4, inner - 4))
     header_tag = f" {header_inner} "
@@ -790,8 +713,6 @@ def render_empty_tui(
         lines.append(frame_row(footer_row))
     lines.append(bot_line)
     return "\n".join(_clamp_plain_lines(lines, width, unicode=uni)) + "\n"
-
-
 def render_term(plan: dict, caps: ce_ui.Capabilities | None = None) -> str:
     chosen = caps or fixed_caps(unicode=True, width=80, tty=True)
     uni = bool(chosen.unicode)
@@ -804,8 +725,6 @@ def render_term(plan: dict, caps: ce_ui.Capabilities | None = None) -> str:
         mark = marks.get(step.get("status") or "", marks["pending"])
         lines.append(_fit(f"{mark} {text}", chosen))
     return "\n".join(lines) + "\n"
-
-
 def render_md(plan: dict, *, pr_section: bool = False) -> str:
     lines: list[str] = []
     if pr_section:
@@ -820,15 +739,11 @@ def render_md(plan: dict, *, pr_section: bool = False) -> str:
         for item in step.get("evidence") or []:
             lines.append(f"  - [{item.get('kind')}]({item.get('ref')})")
     return "\n".join(lines) + "\n"
-
-
 def _mermaid_id(step_id: str) -> str:
     cleaned = "".join(char if char.isalnum() or char == "_" else "_" for char in step_id)
     if not cleaned or cleaned[0].isdigit():
         cleaned = "s_" + cleaned
     return cleaned
-
-
 def _mermaid_label(text: str) -> str:
     return (
         text.replace("&", "#amp;")
@@ -838,8 +753,6 @@ def _mermaid_label(text: str) -> str:
         .replace("[", "#lbrack;")
         .replace("]", "#rbrack;")
     )
-
-
 def render_mermaid(plan: dict) -> str:
     lines = ["flowchart TD"]
     for step in plan.get("steps") or []:
@@ -857,13 +770,9 @@ def render_mermaid(plan: dict) -> str:
     for step in plan.get("steps") or []:
         lines.append(f"  class {_mermaid_id(step['id'])} {step.get('status')}")
     return "\n".join(lines) + "\n"
-
-
 def _image(ref: str) -> bool:
     path = ref.split("?", 1)[0].split("#", 1)[0].lower()
     return path.endswith(_IMAGE)
-
-
 def _html_evidence(item: dict) -> str:
     ref = str(item.get("ref") or "")
     kind = html.escape(str(item.get("kind") or ""))
@@ -873,8 +782,6 @@ def _html_evidence(item: dict) -> str:
     if _image(ref):
         return f'<img src="{href}" alt="{kind}">'
     return f'<a href="{href}">{kind}</a>'
-
-
 def _html_shell(title: str, body: str) -> str:
     safe = html.escape(title)
     return (
@@ -894,8 +801,6 @@ def _html_shell(title: str, body: str) -> str:
         "</body>\n"
         "</html>\n"
     )
-
-
 def render_html(plan: dict) -> str:
     done, total = plan_model.progress(plan)
     percent = 0 if not total else round(100 * done / total)
@@ -917,8 +822,6 @@ def render_html(plan: dict) -> str:
         chunks.append("</li>")
     chunks.append("</ol>")
     return _html_shell(title, "\n".join(chunks))
-
-
 def render_compact(plan: dict, *, unicode: bool = True) -> str:
     """One Tier-3 line, at most 160 characters, with no trailing newline."""
     marks = _UNI if unicode else _ASCII
@@ -938,7 +841,6 @@ def render_compact(plan: dict, *, unicode: bool = True) -> str:
         span = f"{done_ids[0]}{dash}{done_ids[-1]}"
     current = next((step for step in steps if step.get("status") == "in_progress"), None)
     nxt = next((step for step in steps if step.get("status") == "pending"), None)
-
     def build(title: str) -> str:
         parts = [f"Plan [{done}/{total}]:"]
         if span:
@@ -949,7 +851,6 @@ def render_compact(plan: dict, *, unicode: bool = True) -> str:
         if nxt is not None:
             parts.append(f" | {marks['pending']} Next: {_sanitize_inline(nxt.get('id') or '', ascii_only=not unicode)}")
         return "".join(parts)
-
     title = _sanitize_inline((current or {}).get("title") or "", ascii_only=not unicode)
     line = build(title)
     if len(line) > 160 and title:
@@ -957,14 +858,9 @@ def render_compact(plan: dict, *, unicode: bool = True) -> str:
     if len(line) > 160:
         line = line[:160]
     return line
-
-
 def render_json(plan: dict) -> str:
     import json
-
     return json.dumps(plan, indent=2, sort_keys=True) + "\n"
-
-
 def render(plan: dict, fmt: str, *, caps: ce_ui.Capabilities | None = None, pr_section: bool = False) -> str:
     chosen = fmt.strip().casefold()
     if chosen == "term":
@@ -981,8 +877,6 @@ def render(plan: dict, fmt: str, *, caps: ce_ui.Capabilities | None = None, pr_s
         use_unicode = True if caps is None else bool(caps.unicode)
         return render_compact(plan, unicode=use_unicode) + "\n"
     raise plan_model.PlanError([f"unknown format: {fmt}"])
-
-
 def render_walkthrough_md(plan: dict, root: Path | None = None) -> str:
     lines = ["# Walkthrough", "", "## Goal", "", str(plan.get("goal") or plan.get("explanation") or "Plan"), "", "## Steps", ""]
     for step in plan.get("steps") or []:
@@ -1006,8 +900,6 @@ def render_walkthrough_md(plan: dict, root: Path | None = None) -> str:
     lines.extend(plan_model.open_items(plan) or ["none"])
     lines.append("")
     return "\n".join(lines)
-
-
 def render_walkthrough_html(plan: dict, root: Path | None = None) -> str:
     body = ["<h1>Walkthrough</h1>", "<h2>Goal</h2>", f"<p>{html.escape(str(plan.get('goal') or plan.get('explanation') or 'Plan'))}</p>", "<h2>Steps</h2>", "<ul>"]
     for step in plan.get("steps") or []:
@@ -1034,8 +926,6 @@ def render_walkthrough_html(plan: dict, root: Path | None = None) -> str:
     body.extend(f"<li>{html.escape(line)}</li>" for line in opened)
     body.append("</ul>")
     return _html_shell("Walkthrough", "\n".join(body))
-
-
 def resume_block(plan: dict, caps: ce_ui.Capabilities | None = None) -> str:
     uni = True if caps is None else bool(caps.unicode)
     lines = [render_term(plan, caps).rstrip("\n")]

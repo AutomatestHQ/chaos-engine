@@ -8,9 +8,7 @@ synthesis), Markdown vault generation under `technology/`, and bidirectional
 `Technology <-> Subproject` mapping (`technology/INDEX.md` + `technology/index.json`).
 Stdlib only; Python 3.14+.
 """
-
 from __future__ import annotations
-
 import hashlib
 import json
 import os
@@ -21,16 +19,12 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
-
 for _p in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[1]):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
-
 from runtime import deep_research, domain_vault, explore, user_overlay  # noqa: E402
-
 CATEGORY_DEV = "dev"
 CATEGORY_TEST = "test-automation"
-
 _TEST_EXACT_NAMES = frozenset({
     "pytest", "unittest", "unittest2", "nose", "nose2", "behave", "locust", "hypothesis",
     "coverage", "playwright", "selenium", "appium", "robotframework", "tox", "nox",
@@ -44,7 +38,6 @@ _TEST_EXACT_NAMES = frozenset({
     "xunit", "nunit", "mstest", "fluentassertions", "moq", "nsubstitute", "specflow", "reqnroll",
     "rspec", "capybara", "minitest", "phpunit", "codeception", "mockery",
 })
-
 _TEST_SUBSTRINGS = (
     "pytest", "junit", "testng", "selenium", "playwright", "appium", "cypress",
     "webdriver", "rest-assured", "restassured", "mockito", "assertj", "hamcrest",
@@ -53,14 +46,12 @@ _TEST_SUBSTRINGS = (
     "xunit", "nunit", "mstest", "fluentassertions", "rspec", "phpunit", "pestphp",
     "mock", "faker", "supertest", "vitest", "jest", "mocha", "chai", "sinon",
 )
-
 _DEV_OVERRIDES = frozenset({
     "typescript", "eslint", "prettier", "vite", "webpack", "rollup", "esbuild",
     "babel", "ruff", "black", "mypy", "pyright", "flake8", "isort", "pydantic",
     "fastapi", "flask", "django", "react", "next", "vue", "angular", "express",
     "spring-boot-starter-web", "spring-boot-starter-data-jpa",
 })
-
 _OFFICIAL_DOC_HINTS: dict[str, str] = {
     "pytest": "https://docs.pytest.org/",
     "playwright": "https://playwright.dev/",
@@ -98,23 +89,16 @@ _OFFICIAL_DOC_HINTS: dict[str, str] = {
     "node": "https://nodejs.org/docs/latest/api/",
     "go": "https://go.dev/doc/",
 }
-
 _MANIFEST_FILENAMES = frozenset({
     "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts",
     "libs.versions.toml", "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock",
     "pyproject.toml", "uv.lock", "poetry.lock", "Cargo.toml", "Cargo.lock", "go.mod", "go.work",
     "Gemfile", "composer.json",
 })
-
-
 def _slug(val: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(val or "").casefold()).strip("-") or "dep"
-
-
 def _jlist(items: list[str] | tuple[str, ...]) -> str:
     return json.dumps(list(dict.fromkeys(str(x) for x in items if str(x).strip())))
-
-
 def _is_test_dependency(name: str, *, scope: str = "", manifest_name: str = "") -> bool:
     norm = name.strip().casefold()
     short = norm.split("/")[-1].split(":")[-1]
@@ -131,8 +115,6 @@ def _is_test_dependency(name: str, *, scope: str = "", manifest_name: str = "") 
         if not any(tok in norm for tok in ("lint", "ruff", "black", "mypy", "flake8")):
             return True
     return False
-
-
 def _official_urls(name: str, ecosystem: str, version: str) -> list[str]:
     norm = name.strip().casefold()
     short = norm.split(":")[-1].split("/")[-1]
@@ -164,8 +146,6 @@ def _official_urls(name: str, ecosystem: str, version: str) -> list[str]:
     elif ecosystem == "github-actions":
         urls.append(f"https://github.com/{name}")
     return list(dict.fromkeys(urls)) or ["https://devdocs.io/"]
-
-
 def _is_manifest_file(path: Path) -> bool:
     name = path.name
     if name in _MANIFEST_FILENAMES:
@@ -180,11 +160,7 @@ def _is_manifest_file(path: Path) -> bool:
     if len(parts) >= 3 and parts[-3] == ".github" and parts[-2] == "workflows" and path.suffix.casefold() in {".yml", ".yaml"}:
         return True
     return False
-
-
 _SYNTHETIC_FIXTURE_PREFIXES = ("tests/fixtures", "test/fixtures", "evals/live-tasks")
-
-
 def _scan_manifest_paths(project: Path) -> list[Path]:
     found: list[Path] = []
     project = Path(project).resolve()
@@ -214,8 +190,6 @@ def _scan_manifest_paths(project: Path) -> list[Path]:
             if _is_manifest_file(p):
                 found.append(p)
     return sorted(found)
-
-
 def _manifest_fingerprint(project: Path, manifest_paths: list[Path]) -> str:
     h = hashlib.sha256()
     for p in manifest_paths:
@@ -229,17 +203,13 @@ def _manifest_fingerprint(project: Path, manifest_paths: list[Path]) -> str:
         h.update(hashlib.sha256(data).digest())
         h.update(b"\n")
     return h.hexdigest()
-
-
 def _discover_all_subprojects(project: Path, manifests: list[Path]) -> list[dict[str, Any]]:
     from runtime import domain_layers
-
     raw_subs = domain_layers._discover_subprojects(project)
     by_rel: dict[str, dict[str, Any]] = {}
     for cid, cdir, eco, _desc in raw_subs:
         rel = "." if cdir.resolve() == project.resolve() else cdir.resolve().relative_to(project.resolve()).as_posix()
         by_rel[rel] = {"id": cid, "path": rel, "ecosystem": eco, "dir": cdir.resolve()}
-
     for mf in manifests:
         rel_mf = mf.relative_to(project).as_posix()
         if rel_mf.startswith(".github/") or mf.name in {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "uv.lock", "poetry.lock", "go.work", "settings.gradle", "settings.gradle.kts"}:
@@ -262,14 +232,11 @@ def _discover_all_subprojects(project: Path, manifests: list[Path]) -> list[dict
             if any(v["id"] == sid for v in by_rel.values()):
                 sid = _slug(parent_rel.replace("/", "-"))
             by_rel[parent_rel] = {"id": sid, "path": parent_rel, "ecosystem": eco, "dir": mf.parent.resolve()}
-
     if not by_rel:
         by_rel["."] = {"id": _slug(project.name), "path": ".", "ecosystem": "single-context", "dir": project.resolve()}
-
     subs = sorted(by_rel.values(), key=lambda s: (0 if s["path"] == "." else len(s["path"].split("/")), s["path"]))
     non_root_prefixes = [s["path"] for s in subs if s["path"] != "."]
     product_files = domain_vault._iter_product_files(project)
-
     for sub in subs:
         sp = sub["path"]
         areas: set[str] = set()
@@ -286,8 +253,6 @@ def _discover_all_subprojects(project: Path, manifests: list[Path]) -> list[dict
             areas.add(area)
         sub["code_areas"] = sorted(areas)[:20] or [sp]
     return subs
-
-
 def _owner_subproject(rel_manifest: str, subs: list[dict[str, Any]]) -> dict[str, Any]:
     parent = Path(rel_manifest).parent.as_posix()
     if parent == "":
@@ -297,8 +262,6 @@ def _owner_subproject(rel_manifest: str, subs: list[dict[str, Any]]) -> dict[str
         if parent == sub["path"] or parent.startswith(sub["path"] + "/"):
             return sub
     return next((s for s in subs if s["path"] == "."), subs[0])
-
-
 def _load_lock_versions(project: Path, manifests: list[Path]) -> dict[tuple[str, str], str]:
     """Return {(ecosystem, lower_name): pinned_version} from lockfiles present in the repo."""
     locks: dict[tuple[str, str], str] = {}
@@ -336,8 +299,6 @@ def _load_lock_versions(project: Path, manifests: list[Path]) -> dict[tuple[str,
             except (OSError, ValueError):
                 pass
     return locks
-
-
 def _parse_req_line(line: str) -> tuple[str, str] | None:
     clean = line.split("#", 1)[0].split(";", 1)[0].strip()
     if not clean or clean.startswith(("-", "--", "git+", "http://", "https://")):
@@ -349,8 +310,6 @@ def _parse_req_line(line: str) -> tuple[str, str] | None:
     ver = (m.group(2) or "").strip()
     ver = ver.lstrip("=").strip() if ver.startswith("==") else ver
     return name, (ver or "unpinned")
-
-
 def _extract_manifest_deps(mf: Path, rel_mf: str, lock_versions: dict[tuple[str, str], str]) -> list[dict[str, str]]:
     out: list[dict[str, str]] = []
     name = mf.name
@@ -358,7 +317,6 @@ def _extract_manifest_deps(mf: Path, rel_mf: str, lock_versions: dict[tuple[str,
         text = mf.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return out
-
     def _add(dep: str, ver: str, eco: str, scope: str = "") -> None:
         dname = dep.strip()
         if not dname:
@@ -366,7 +324,6 @@ def _extract_manifest_deps(mf: Path, rel_mf: str, lock_versions: dict[tuple[str,
         pinned = lock_versions.get((eco, dname.casefold())) or ver.strip() or "unpinned"
         cat = CATEGORY_TEST if _is_test_dependency(dname, scope=scope, manifest_name=name) else CATEGORY_DEV
         out.append({"dependency": dname, "version": pinned, "ecosystem": eco, "category": cat, "manifest": rel_mf})
-
     if name == "package.json":
         try:
             doc = json.loads(text)
@@ -432,7 +389,6 @@ def _extract_manifest_deps(mf: Path, rel_mf: str, lock_versions: dict[tuple[str,
         def _resolve_prop(val: str) -> str:
             m = re.fullmatch(r"\$\{([^}]+)\}", val.strip())
             return props.get(m.group(1), val.strip()) if m else val.strip()
-
         for dep in root_el.iter():
             if dep.tag.split("}")[-1] != "dependency":
                 continue
@@ -523,8 +479,6 @@ def _extract_manifest_deps(mf: Path, rel_mf: str, lock_versions: dict[tuple[str,
         for m in re.finditer(r"(?m)^\s*-?\s*uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([^\s#]+)", text):
             _add(m.group(1), m.group(2), "github-actions", scope="ci")
     return out
-
-
 def discover_technology(project: Path) -> dict[str, Any]:
     """Deterministically discover subprojects, manifests, and dev vs test-automation dependencies."""
     project = Path(project).resolve()
@@ -532,7 +486,6 @@ def discover_technology(project: Path) -> dict[str, Any]:
     fingerprint = _manifest_fingerprint(project, manifests)
     subs = _discover_all_subprojects(project, manifests)
     locks = _load_lock_versions(project, manifests)
-
     agg: dict[tuple[str, str], dict[str, Any]] = {}
     for mf in manifests:
         rel_mf = mf.relative_to(project).as_posix()
@@ -564,7 +517,6 @@ def discover_technology(project: Path) -> dict[str, Any]:
                     ent["code_areas"].append(area)
             if rel_mf not in ent["manifests"]:
                 ent["manifests"].append(rel_mf)
-
     deps = sorted(agg.values(), key=lambda d: (d["category"], d["ecosystem"], d["slug"]))
     seen_slugs: dict[tuple[str, str], int] = {}
     for d in deps:
@@ -573,7 +525,6 @@ def discover_technology(project: Path) -> dict[str, Any]:
         seen_slugs[pair] = cnt + 1
         if cnt > 0:
             d["slug"] = f"{d['slug']}-{d['ecosystem']}"
-
     dev_deps = [d for d in deps if d["category"] == CATEGORY_DEV]
     test_deps = [d for d in deps if d["category"] == CATEGORY_TEST]
     return {
@@ -593,8 +544,6 @@ def discover_technology(project: Path) -> dict[str, Any]:
             "manifests": len(manifests),
         },
     }
-
-
 def synthesize_curriculum(dep: dict[str, Any]) -> list[str]:
     """Synthesize a dependency-specific Domain Mastery Curriculum checklist."""
     name = dep["dependency"]
@@ -612,19 +561,15 @@ def synthesize_curriculum(dep: dict[str, Any]) -> list[str]:
         f"- [ ] **Version-Specific Breaking Changes (`{name}@{ver}`):** Check deprecations, behavior changes, and migration notes pinned to `{ver}`.",
         f"- [ ] **Common Anti-Patterns & Guardrails (`{name}`):** Avoid flaky waits, unclosed handles, deprecated selectors/APIs, and configuration drift.",
     ]
-
-
 def build_technology_syllabus(project: Path, *, seed_scouts: bool = False, breadth: int = 4) -> dict[str, Any]:
     """Compile ce-technology-syllabus/v1 manifest for taint-isolated official-source Scout research."""
     from runtime import domain_layers
-
     project = Path(project).resolve()
     domain_layers.ensure_git_excluded(project)
     overlay = user_overlay.project_overlay(project)
     wiki = domain_vault._kb_wiki_dir(project)
     inv = discover_technology(project)
     syl_p = wiki / "technology" / "learning-syllabus.json"
-
     prev_verified: dict[str, str] = {}
     if syl_p.is_file():
         try:
@@ -633,7 +578,6 @@ def build_technology_syllabus(project: Path, *, seed_scouts: bool = False, bread
                     prev_verified[str(tr["track_id"])] = str(tr.get("verified_sha256") or "")
         except (OSError, ValueError):
             pass
-
     tracks: list[dict[str, Any]] = []
     for dep in inv["dependencies"]:
         tid = f"tech-{dep['category']}-{dep['slug']}"
@@ -675,7 +619,6 @@ def build_technology_syllabus(project: Path, *, seed_scouts: bool = False, bread
         if prev_verified.get(tid):
             tr["verified_sha256"] = prev_verified[tid]
         tracks.append(tr)
-
     syllabus = {
         "schema": "ce-technology-syllabus/v1",
         "schemaVersion": 1,
@@ -696,8 +639,6 @@ def build_technology_syllabus(project: Path, *, seed_scouts: bool = False, bread
     domain_vault._atomic_write(syl_p, json.dumps(syllabus, indent=2, sort_keys=True) + "\n")
     seeded = deep_research.from_syllabus(syl_p, overlay / "raw" / "research-runs", breadth=breadth) if seed_scouts and tracks else {}
     return {"syllabus_json": syl_p.as_posix(), "tracks": len(tracks), "seeded_scouts": seeded}
-
-
 def ingest_technology_scout_report(
     project: Path,
     *,
@@ -708,7 +649,6 @@ def ingest_technology_scout_report(
 ) -> dict[str, Any]:
     """Verify and pin a completed official-source Scout report for a technology track."""
     from runtime import domain_dsl
-
     project = Path(project).resolve()
     overlay = user_overlay.project_overlay(project)
     user_overlay.ensure_skeleton(overlay)
@@ -722,7 +662,6 @@ def ingest_technology_scout_report(
     target_tr = next((tr for tr in (doc.get("tracks") or []) if tr.get("track_id") == track_id), None)
     if target_tr is None:
         raise ValueError(f"Unknown technology scout track_id `{track_id}`")
-
     scrubbed = re.sub(r"(?i)(gh[pousr]_[A-Za-z0-9_]{12,}|Bearer\s+[A-Za-z0-9._-]{12,}|sk-[A-Za-z0-9]{16,})", "[REDACTED]", content)
     inj = bool(explore.INJECTION.search(scrubbed))
     dig = hashlib.sha256(scrubbed.encode("utf-8")).hexdigest()
@@ -743,8 +682,6 @@ def ingest_technology_scout_report(
         build_technology_kb(project, sync_stores=True)
         domain_dsl.link_bidirectional(project)
     return {"track_id": track_id, "status": target_tr["status"], "pin_path": pin_path.as_posix(), "sha256": dig}
-
-
 def _read_pinned_tech_sources(overlay: Path) -> dict[str, dict[str, str]]:
     out: dict[str, dict[str, str]] = {}
     tdir = overlay / "raw" / "tech-sources"
@@ -760,8 +697,6 @@ def _read_pinned_tech_sources(overlay: Path) -> dict[str, dict[str, str]]:
             "excerpt": " ".join(body.strip().split())[:400],
         }
     return out
-
-
 def _preserve_gotchas_section(note_path: Path) -> str:
     if not note_path.is_file():
         return ""
@@ -774,8 +709,6 @@ def _preserve_gotchas_section(note_path: Path) -> str:
         after = after.split("## Links", 1)[0]
     cleaned = after.strip()
     return f"{marker}\n\n{cleaned}" if cleaned else ""
-
-
 def _render_tech_note(
     dep: dict[str, Any],
     *,
@@ -791,7 +724,6 @@ def _render_tech_note(
         srcs.insert(0, pin["url"])
     verified_by = "verified-scout" if (pin and pin["trust"] == "verified") or scout_note else "domain-technology"
     trust = "quarantined" if (pin and pin["trust"] == "quarantined") else "verified"
-
     links = ["technology/l0-technology-landscape", "technology/INDEX"]
     if (wiki / "product" / "l0-product-map.md").is_file():
         links.append("product/l0-product-map")
@@ -801,7 +733,6 @@ def _render_tech_note(
             links.append(p1)
     links.append("index")
     dlinks = list(dict.fromkeys(links))
-
     checklist = "\n".join(synthesize_curriculum(dep))
     research_block = (
         f"- **Official Scout Synthesis (`{pin['rel']}`):** {pin['excerpt']}"
@@ -816,7 +747,6 @@ def _render_tech_note(
     area_list = ", ".join(f"`{a}`" for a in dep["code_areas"])
     man_list = ", ".join(f"`{m}`" for m in dep["manifests"])
     safe_t = f"Technology - {dep['dependency']} ({dep['version']})".replace(":", " -")
-
     fm = [
         "---",
         f"title: {safe_t}",
@@ -869,8 +799,6 @@ def _render_tech_note(
         body_parts.extend(["", existing_gotchas])
     body_parts.extend(["", "## Links", "", " ".join(f"[[{l}]]" for l in dlinks), ""])
     return "\n".join(fm) + "\n\n" + "\n".join(body_parts)
-
-
 def rebuild_technology_index(project: Path, inv: dict[str, Any] | None = None, *, sync: bool = False) -> dict[str, Any]:
     """Build bidirectional `technology/INDEX.md` and `technology/index.json`."""
     project = Path(project).resolve()
@@ -879,7 +807,6 @@ def rebuild_technology_index(project: Path, inv: dict[str, Any] | None = None, *
     tech_dir.mkdir(parents=True, exist_ok=True)
     if inv is None:
         inv = discover_technology(project)
-
     forward: dict[str, list[str]] = {}
     reverse: dict[str, dict[str, Any]] = {}
     for md in sorted(tech_dir.rglob("*.md")):
@@ -907,12 +834,10 @@ def rebuild_technology_index(project: Path, inv: dict[str, Any] | None = None, *
                 lst = forward.setdefault(key, [])
                 if rel_no_ext not in lst:
                     lst.append(rel_no_ext)
-
     for sp in inv.get("subprojects") or []:
         sp_id, sp_path = sp.get("id", ""), sp.get("path", "")
         if sp_id in forward and sp_path and sp_path not in forward:
             forward[sp_path] = list(forward[sp_id])
-
     index_payload = {
         "schemaVersion": 1,
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -921,7 +846,6 @@ def rebuild_technology_index(project: Path, inv: dict[str, Any] | None = None, *
         "reverse": dict(sorted(reverse.items())),
     }
     domain_vault._atomic_write(tech_dir / "index.json", json.dumps(index_payload, indent=2, sort_keys=True) + "\n")
-
     today = date.today().isoformat()
     fwd_rows = ["| Subproject / Code Area | Technology Notes |", "| :--- | :--- |"]
     for key, targets in sorted(index_payload["forward"].items()):
@@ -932,7 +856,6 @@ def rebuild_technology_index(project: Path, inv: dict[str, Any] | None = None, *
             fwd_rows.append(f"| `{sp_id}` | *(no manifest dependencies detected)* |")
     if len(fwd_rows) == 2:
         fwd_rows.append("| `.` | *(no manifest dependencies detected)* |")
-
     rev_rows = ["| Technology Note | Dependency | Version | Category | Subprojects | Code Areas |", "| :--- | :--- | :--- | :--- | :--- | :--- |"]
     for note_rel, info in sorted(reverse.items()):
         s_txt = ", ".join(f"`{s}`" for s in info["subprojects"]) or "-"
@@ -940,7 +863,6 @@ def rebuild_technology_index(project: Path, inv: dict[str, Any] | None = None, *
         rev_rows.append(f"| [[{note_rel}]] | `{info['dependency']}` | `{info['version']}` | `{info['category']}` | {s_txt} | {a_txt} |")
     if len(rev_rows) == 2:
         rev_rows.append("| [[technology/l0-technology-landscape]] | - | - | - | - | - |")
-
     links = ["technology/l0-technology-landscape", "index"]
     if (wiki / "product" / "l0-product-map.md").is_file():
         links.append("product/l0-product-map")
@@ -979,8 +901,6 @@ def rebuild_technology_index(project: Path, inv: dict[str, Any] | None = None, *
     if sync:
         domain_vault.rebuild_index(project, sync=True, wiki_dir=wiki)
     return index_payload
-
-
 def build_technology_kb(
     project: Path,
     *,
@@ -990,7 +910,6 @@ def build_technology_kb(
 ) -> dict[str, Any]:
     """Discover dependencies, synthesize curriculums, write `technology/` notes, and build bidirectional index."""
     from runtime import domain_layers
-
     project = Path(project).resolve()
     domain_layers.ensure_git_excluded(project)
     overlay = user_overlay.project_overlay(project)
@@ -998,11 +917,9 @@ def build_technology_kb(
     wiki = domain_vault._kb_wiki_dir(project)
     tech_dir = wiki / "technology"
     tech_dir.mkdir(parents=True, exist_ok=True)
-
     inv = discover_technology(project)
     syl = build_technology_syllabus(project, seed_scouts=seed_scouts)
     pinned = _read_pinned_tech_sources(overlay)
-
     written: list[str] = []
     expected_paths: set[Path] = set()
     for dep in inv["dependencies"]:
@@ -1013,21 +930,18 @@ def build_technology_kb(
         expected_paths.add(target.resolve())
         domain_vault._atomic_write(target, _render_tech_note(dep, wiki=wiki, pinned=pinned, scout_note=scout_note))
         written.append(target.relative_to(wiki).as_posix())
-
     for cat in (CATEGORY_DEV, CATEGORY_TEST):
         cdir = tech_dir / cat
         if cdir.is_dir():
             for old in sorted(cdir.glob("*.md")):
                 if old.resolve() not in expected_paths:
                     old.unlink()
-
     today = date.today().isoformat()
     l0_links = ["technology/INDEX", "index"]
     if (wiki / "product" / "l0-product-map.md").is_file():
         l0_links.append("product/l0-product-map")
     for wrel in written[:25]:
         l0_links.append(wrel[:-3])
-
     dev_lines = [f"- [[technology/{d['category']}/{d['slug']}]] (`{d['dependency']}@{d['version']}`, `{d['ecosystem']}`)" for d in inv["dev_dependencies"]] or ["- No source-code development dependencies detected."]
     test_lines = [f"- [[technology/{d['category']}/{d['slug']}]] (`{d['dependency']}@{d['version']}`, `{d['ecosystem']}`)" for d in inv["test_automation_dependencies"]] or ["- No testing/test-automation dependencies detected."]
     l0_md = "\n".join([
@@ -1063,7 +977,6 @@ def build_technology_kb(
     ])
     domain_vault._atomic_write(tech_dir / "l0-technology-landscape.md", l0_md)
     written.append("technology/l0-technology-landscape.md")
-
     idx_payload = rebuild_technology_index(project, inv, sync=False)
     written.extend(["technology/INDEX.md", "technology/index.json"])
     domain_vault.rebuild_index(project, sync=sync_stores, wiki_dir=wiki)
@@ -1075,8 +988,6 @@ def build_technology_kb(
         "syllabus": syl,
         "index_entries": {"forward": len(idx_payload["forward"]), "reverse": len(idx_payload["reverse"])},
     }
-
-
 def load_technology_index(project: Path) -> dict[str, Any]:
     wiki = domain_vault._kb_wiki_dir(Path(project).resolve())
     idx_file = wiki / "technology" / "index.json"
@@ -1087,8 +998,6 @@ def load_technology_index(project: Path) -> dict[str, Any]:
         return doc if isinstance(doc, dict) else {"forward": {}, "reverse": {}, "manifest_fingerprint": ""}
     except (OSError, ValueError):
         return {"forward": {}, "reverse": {}, "manifest_fingerprint": ""}
-
-
 def resolve_technology_for_path(project: Path, path_or_subproject: str) -> list[dict[str, Any]]:
     """Forward lookup (`subproject / code_area -> technology files`) for pre-code context loading."""
     project = Path(project).resolve()
@@ -1098,7 +1007,6 @@ def resolve_technology_for_path(project: Path, path_or_subproject: str) -> list[
     raw = str(path_or_subproject or "").replace("\\", "/").strip().strip("/")
     if not raw:
         raw = "."
-
     matched_notes: list[str] = []
     for key, notes in forward.items():
         if raw == key or raw.startswith(key.rstrip("/") + "/") or key.startswith(raw + "/") or raw.casefold() == key.casefold():
@@ -1107,14 +1015,11 @@ def resolve_technology_for_path(project: Path, path_or_subproject: str) -> list[
                     matched_notes.append(n)
     if not matched_notes and "." in forward:
         matched_notes.extend(forward["."])
-
     results: list[dict[str, Any]] = []
     for n in matched_notes:
         info = reverse.get(n) or {}
         results.append({"note": f"{n}.md", **info})
     return results
-
-
 def trace_technology_blast_radius(project: Path, query: str) -> dict[str, Any]:
     """Reverse lookup (`technology file / dependency -> subprojects / code_areas`) for blast-radius tracing."""
     project = Path(project).resolve()
@@ -1136,8 +1041,6 @@ def trace_technology_blast_radius(project: Path, query: str) -> dict[str, Any]:
         "affected_subprojects": sorted(subprojects),
         "affected_code_areas": sorted(code_areas),
     }
-
-
 def technology_drift_status(project: Path) -> dict[str, Any]:
     """Check whether `technology/` arm is missing or drifted against current manifests/lockfiles."""
     project = Path(project).resolve()
@@ -1159,8 +1062,6 @@ def technology_drift_status(project: Path) -> dict[str, Any]:
         "expected_fingerprint": expected_fp,
         "recorded_fingerprint": recorded_fp,
     }
-
-
 def record_technology_gotcha(
     project: Path,
     *,
@@ -1175,7 +1076,6 @@ def record_technology_gotcha(
     tech_dir = wiki / "technology"
     if not tech_dir.is_dir() or not (tech_dir / "index.json").is_file():
         build_technology_kb(project, sync_stores=False)
-
     dep_fold = dependency.strip().casefold()
     target: Path | None = None
     for md in sorted(tech_dir.rglob("*.md")):
@@ -1185,7 +1085,6 @@ def record_technology_gotcha(
         if str(meta.get("dependency") or "").casefold() == dep_fold or _slug(dependency) == md.stem:
             target = md
             break
-
     today = date.today().isoformat()
     bullet = f"- **{today} (`{source_ref}`):** **{title}** — {body.strip()}"
     if target is not None:
@@ -1206,7 +1105,6 @@ def record_technology_gotcha(
             updated = orig.rstrip() + f"\n\n{marker}\n\n{bullet}\n"
         domain_vault._atomic_write(target, updated)
         return {"path": target.as_posix(), "updated": True}
-
     title = domain_vault._scrub_wiki_text(title)
     body = domain_vault._scrub_wiki_text(body)
     bullet = f"- **{today} ({source_ref}) — {title}**: {body.strip()}"

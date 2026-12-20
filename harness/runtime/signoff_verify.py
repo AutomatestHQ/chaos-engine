@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 """SHA-256 artifact-bound adversarial signoff verification (`tool.py signoff-verify`, #712)."""
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
 import sys
 from pathlib import Path
 from typing import Any
-
-
 def compute_artifact_digests(artifacts: list[Path]) -> tuple[dict[str, str], str]:
     """Compute SHA-256 digests per artifact plus one deterministic bundle digest."""
     per_file: dict[str, str] = {}
@@ -20,8 +17,6 @@ def compute_artifact_digests(artifacts: list[Path]) -> tuple[dict[str, str], str
     canonical = "\n".join(f"{k}:{per_file[k]}" for k in sorted(per_file))
     bundle = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return per_file, bundle
-
-
 def verify_signoff(artifacts: list[Path], receipt_path: Path) -> tuple[int, dict[str, Any]]:
     """Verify reviewer PASS receipts match exact current SHA-256 bytes of every delivered artifact."""
     if not artifacts:
@@ -32,7 +27,6 @@ def verify_signoff(artifacts: list[Path], receipt_path: Path) -> tuple[int, dict
         current, bundle = compute_artifact_digests(artifacts)
     except FileNotFoundError as exc:
         return 2, {"status": "FAIL", "error": str(exc)}
-
     try:
         receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
@@ -57,7 +51,6 @@ def verify_signoff(artifacts: list[Path], receipt_path: Path) -> tuple[int, dict
                 errors.append(f"self-review forbidden: author {r_name} cannot sign off own artifact")
             if verdict != "PASS":
                 errors.append(f"reviewer {r_name or idx} did not PASS (status={verdict!r})")
-
     rec_artifacts = receipt.get("artifacts")
     rec_bundle = str(receipt.get("bundle_sha256") or "")
     if not isinstance(rec_artifacts, dict) or not rec_artifacts:
@@ -75,7 +68,6 @@ def verify_signoff(artifacts: list[Path], receipt_path: Path) -> tuple[int, dict
                 errors.append(f"SHA-256 mismatch (tampered after review): {path_str}")
         if rec_bundle and matched_all and rec_bundle.lower() != bundle.lower():
             errors.append("bundle_sha256 mismatch")
-
     code = 2 if errors else 0
     return code, {
         "status": "FAIL" if errors else "PASS",
@@ -83,8 +75,6 @@ def verify_signoff(artifacts: list[Path], receipt_path: Path) -> tuple[int, dict
         "bundle_sha256": bundle,
         "artifacts": current,
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="tool.py signoff-verify", description=__doc__)
     p.add_argument("--artifact", type=Path, action="append", required=True)
@@ -94,7 +84,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--author", default="writer")
     p.add_argument("--json", action="store_true")
     a = p.parse_args(argv)
-
     if a.write_template:
         per_file, bundle = compute_artifact_digests(a.artifact)
         doc = {
@@ -107,11 +96,8 @@ def main(argv: list[str] | None = None) -> int:
         a.receipt.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(doc, indent=2))
         return 0
-
     code, res = verify_signoff(a.artifact, a.receipt)
     print(json.dumps(res, indent=2))
     return code
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

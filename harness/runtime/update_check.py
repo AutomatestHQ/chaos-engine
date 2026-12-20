@@ -3,9 +3,7 @@
 A newer release is reported and left unapplied until the caller confirms.
 A failed fetch does not raise and does not change files.
 """
-
 from __future__ import annotations
-
 import hashlib
 import json
 import os
@@ -14,18 +12,13 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
-
 _RELEASE = "https://api.github.com/repos/AutomatestHQ/chaos-engine/releases/latest"
 _VERSION = re.compile(r"^v?(\d+(?:\.\d+)*)$")
-
-
 def _parts(value: str) -> tuple[int, ...] | None:
     match = _VERSION.fullmatch(value.strip())
     if match is None:
         return None
     return tuple(int(part) for part in match.group(1).split("."))
-
-
 def _version_file() -> Path:
     """VERSION stays at the package root. A harness/ checkout is one level deeper."""
     tree = Path(__file__).resolve().parents[1]
@@ -33,13 +26,10 @@ def _version_file() -> Path:
     if direct.is_file() or tree.name != "harness":
         return direct
     return tree.parent / "VERSION"
-
-
 def _installed_text(version_file: Path | None) -> str:
     path = version_file or _version_file()
     try:
         from runtime.version_resolver import resolve_version
-
         root = path.parent if path.name == "VERSION" else path
         resolved = resolve_version(root)
         if resolved.version:
@@ -50,11 +40,8 @@ def _installed_text(version_file: Path | None) -> str:
         return path.read_text(encoding="utf-8").strip()
     except OSError:
         return ""
-
-
 def _default_fetcher(timeout: float = 1.5) -> str:
     import urllib.request
-
     request = urllib.request.Request(
         _RELEASE,
         headers={
@@ -68,8 +55,6 @@ def _default_fetcher(timeout: float = 1.5) -> str:
     if not isinstance(tag, str) or not tag.strip():
         raise ValueError("release tag missing")
     return tag.strip()
-
-
 def _parsed(payload: object) -> tuple[str, object, dict]:
     if isinstance(payload, str):
         return payload.strip(), None, {}
@@ -78,8 +63,6 @@ def _parsed(payload: object) -> tuple[str, object, dict]:
         files = payload.get("files")
         return version, payload.get("root"), files if isinstance(files, dict) else {}
     return "", None, {}
-
-
 def _apply_files(root: object, files: dict) -> None:
     if not root or not files:
         return
@@ -97,8 +80,6 @@ def _apply_files(root: object, files: dict) -> None:
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(str(content), encoding="utf-8")
-
-
 def session_start_update_check(
     fetcher: Callable[[], object] | None = None,
     installed_version: str | None = None,
@@ -140,11 +121,7 @@ def session_start_update_check(
     except Exception:
         return "update check failed"
     return f"update confirmed: {remote}"
-
-
 _MAX_RECORDED_SESSIONS = 64
-
-
 def format_update_offer(status: str, installed: str = "") -> str:
     """Return a non-intrusive update offer when behind latest, else empty string."""
     if not isinstance(status, str) or not status.startswith("update available:"):
@@ -155,8 +132,6 @@ def format_update_offer(status: str, installed: str = "") -> str:
         f"ChaosEngine update available: {remote}{current_note}. "
         "Run `chaos-engine upgrade` or `tool.py upgrade` to update (never auto-applies)."
     )
-
-
 def daily_update_check_once(
     state_root: Path,
     *,
@@ -198,8 +173,6 @@ def daily_update_check_once(
     except OSError:
         pass
     return status
-
-
 def session_update_check_once(
     session_id: str,
     state_root: Path,
@@ -249,12 +222,9 @@ def session_update_check_once(
         except OSError:
             pass
     return status
-
-
 def _load_user_paths(installed_root: Path):
     try:
         from runtime import user_paths
-
         return user_paths
     except Exception:
         pass
@@ -275,8 +245,6 @@ def _load_user_paths(installed_root: Path):
                 pass
             break
     return None
-
-
 def _default_state_root(installed_root: Path, project: Path) -> Path:
     up = _load_user_paths(installed_root)
     if up is not None and hasattr(up, "workspace_state_dir"):
@@ -285,8 +253,6 @@ def _default_state_root(installed_root: Path, project: Path) -> Path:
         except Exception:
             pass
     return project / ".chaos-engine-state"
-
-
 def _resolve_cli_session_id(installed_root: Path, resolved_state: Path, explicit: str) -> str:
     sid = str(explicit or "").strip()
     if sid:
@@ -308,8 +274,6 @@ def _resolve_cli_session_id(installed_root: Path, resolved_state: Path, explicit
         if sid:
             return sid
     return f"ppid:{os.getppid()}"
-
-
 def format_payload_reload_notice(info: dict[str, object] | None) -> str:
     """One-line session-start notice when user payload lags origin/main (never auto-applies)."""
     if not isinstance(info, dict):
@@ -331,8 +295,6 @@ def format_payload_reload_notice(info: dict[str, object] | None) -> str:
             f"origin/main ({origin}) with hook/runtime changes; run `tool.py upgrade --scope user` and reload session when ready (never auto-applies)."
         )
     return ""
-
-
 def _resolve_user_receipt_path(installed_root: Path, explicit: Path | None) -> Path | None:
     if explicit is not None:
         return explicit
@@ -346,11 +308,7 @@ def _resolve_user_receipt_path(installed_root: Path, explicit: Path | None) -> P
         except Exception:
             pass
     return None
-
-
 _COMMIT_ISH_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._/-]{3,127}$")
-
-
 def payload_freshness_notice(
     project: Path | None = None,
     *,
@@ -359,7 +317,6 @@ def payload_freshness_notice(
 ) -> dict[str, object] | None:
     """Detect whether installed user-receipt.json lags origin/main on hook/runtime paths (never fetches or applies)."""
     import subprocess  # nosec B404 - fixed git argv, no shell.
-
     installed_root = Path(__file__).resolve().parents[1]
     target_receipt = _resolve_user_receipt_path(installed_root, receipt_path)
     if target_receipt is None or not target_receipt.is_file():
@@ -468,8 +425,6 @@ def payload_freshness_notice(
         "changed_paths": True,
         "repo": str(repo_root),
     }
-
-
 def update_check_cli(
     installed_root: Path,
     project: Path,

@@ -15,16 +15,13 @@ CE_ALLOW_BOX_LOCAL_AGENCY=1). Exit 2 with HARD_BLOCKER when unbound.
 
 Stdlib only. Never starts servers.
 """
-
 from __future__ import annotations
-
 import argparse
 import json
 import os
 import socket
 import sys
 from pathlib import Path
-
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 from require_rog_freetoken import (  # noqa: E402
@@ -33,16 +30,12 @@ from require_rog_freetoken import (  # noqa: E402
     is_rog_bound,
     require_rog_bound,
 )
-
-
 PLATFORM_GAP = (
     "HARD_BLOCKER: Task/executor Shell has no machineId. "
     "Parent must Shell with machineId on ROG (see #6051 / #6021). "
     "Do not dispatch ROG FreeToken/OpenCode implementers via Task until "
     "Grok Bot exposes machineId to Task children."
 )
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -56,7 +49,6 @@ def main(argv: list[str] | None = None) -> int:
         help="Print JSON only (no HARD_BLOCKER line on stderr).",
     )
     args = parser.parse_args(argv)
-
     host = socket.gethostname()
     bound = is_rog_bound()
     payload = require_rog_bound()
@@ -73,15 +65,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
         payload["advice"] = binding_advice(hostname=host)
     print(json.dumps(payload, indent=2, sort_keys=True))
-
     if bound:
         return 0
-
     if not args.json_only:
         print(PLATFORM_GAP, file=sys.stderr)
         print(binding_advice(hostname=host), file=sys.stderr)
     return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

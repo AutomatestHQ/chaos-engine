@@ -8,9 +8,7 @@ denials, doctor recovery). Soft PostToolUse path never loads self-improve refs
 and never injects mid-turn prose. SessionStart gets the significance path
 line, not mark prose. The identity body is a separate SessionStart injection.
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -19,7 +17,6 @@ import re
 import time
 from pathlib import Path
 from typing import Any
-
 SCHEMA_VERSION = 1
 MARKS_RELATIVE = Path(".chaos-engine-state") / "significance" / "marks.json"
 MAX_MARKS = 48
@@ -45,8 +42,6 @@ PRIVATE = (
     re.compile(r"`"),
     re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE),
 )
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -57,16 +52,10 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def marks_path(project: Path | None = None) -> Path:
     return project_root(project) / MARKS_RELATIVE
-
-
 def _empty() -> dict[str, Any]:
     return {"schemaVersion": SCHEMA_VERSION, "updatedAt": 0, "items": []}
-
-
 def _sanitize_note(value: str) -> str:
     cleaned = re.sub(r"\s+", " ", str(value or "").strip())
     if not cleaned or len(cleaned) > MAX_NOTE:
@@ -74,15 +63,11 @@ def _sanitize_note(value: str) -> str:
     if any(pattern.search(cleaned) for pattern in PRIVATE):
         raise ValueError("significance privacy gate rejected note")
     return cleaned
-
-
 def _sanitize_kind(kind: str) -> str:
     cleaned = re.sub(r"[^a-z0-9-]+", "-", str(kind or "").strip().casefold()).strip("-")
     if cleaned not in KINDS:
         raise ValueError(f"unsupported significance kind: {kind}")
     return cleaned
-
-
 def load_marks(project: Path | None = None) -> dict[str, Any]:
     path = marks_path(project)
     if not path.is_file():
@@ -95,8 +80,6 @@ def load_marks(project: Path | None = None) -> dict[str, Any]:
         return _empty()
     document["schemaVersion"] = SCHEMA_VERSION
     return document
-
-
 def save_marks(document: dict[str, Any], project: Path | None = None) -> Path:
     path = marks_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -109,8 +92,6 @@ def save_marks(document: dict[str, Any], project: Path | None = None) -> Path:
     payload["items"] = items[-MAX_MARKS:]
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
-
-
 def is_significant(
     *,
     kind: str | None = None,
@@ -138,8 +119,6 @@ def is_significant(
     if kind in KINDS:
         return True
     return False
-
-
 def _prior_signatures(document: dict[str, Any]) -> set[str]:
     items = document.get("items")
     if not isinstance(items, list):
@@ -149,8 +128,6 @@ def _prior_signatures(document: dict[str, Any]) -> set[str]:
         if isinstance(item, dict) and isinstance(item.get("signature"), str):
             out.add(item["signature"])
     return out
-
-
 def record_mark(
     kind: str,
     note: str,
@@ -205,16 +182,12 @@ def record_mark(
     items.append(item)
     save_marks(document, project)
     return item
-
-
 def list_marks(project: Path | None = None) -> list[dict[str, Any]]:
     document = load_marks(project)
     items = document.get("items")
     if not isinstance(items, list):
         return []
     return [item for item in items if isinstance(item, dict)]
-
-
 def drain_marks(project: Path | None = None) -> list[dict[str, Any]]:
     """Return pending marks and clear the store (Learning Session deferred path)."""
     document = load_marks(project)
@@ -222,8 +195,6 @@ def drain_marks(project: Path | None = None) -> list[dict[str, Any]]:
     document["items"] = []
     save_marks(document, project)
     return items
-
-
 def soft_post_tool_capture(
     event: dict[str, Any] | None,
     *,
@@ -282,8 +253,6 @@ def soft_post_tool_capture(
         project=project,
         source="soft-post-tool",
     )
-
-
 def session_start_locator(project: Path | None = None) -> str:
     """Path line only — never inject mark prose into SessionStart."""
     count = len(list_marks(project))
@@ -291,8 +260,6 @@ def session_start_locator(project: Path | None = None) -> str:
         "Significance: `.chaos-engine-state/significance/` "
         f"(pending={count}; soft fail/deny marks only; no Observer)."
     )
-
-
 def doctor_significance_summary(project: Path | None = None) -> dict[str, Any]:
     items = list_marks(project)
     by_kind: dict[str, int] = {}
@@ -305,8 +272,6 @@ def doctor_significance_summary(project: Path | None = None) -> dict[str, Any]:
         "byKind": by_kind,
         "policy": "significance-filtered; no Task Observer",
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -365,7 +330,5 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"significant": ok}, indent=2, sort_keys=True))
         return 0 if ok else 1
     return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

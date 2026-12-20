@@ -6,15 +6,12 @@ Offline/script CLI that scores skill bodies for filler/bloat and emits a bounded
 propose-only report (optional unified-diff stubs). Never writes SKILL.md.
 Apply path: draft_skill_pr.py opt-in (#5665/#8) — eval-parity + unit tests; default OFF.
 """
-
 from __future__ import annotations
-
 import argparse
 import json
 import re
 from pathlib import Path
 from typing import Any
-
 SCHEMA_VERSION = 1
 L2_LINE_BUDGET = 500
 MAX_DIFF_LINES = 80
@@ -29,8 +26,6 @@ FILLER = re.compile(
 )
 BLANK_RUN = re.compile(r"\n{3,}")
 FENCE = re.compile(r"^```")
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -42,8 +37,6 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def discover_skills(root: Path | None = None) -> list[Path]:
     """Locate ChaosEngine overlay SKILL.md files (portable skills only)."""
     base = project_root(root)
@@ -58,8 +51,6 @@ def discover_skills(root: Path | None = None) -> list[Path]:
             if path.is_file():
                 found.append(path)
     return found
-
-
 def _split_frontmatter(text: str) -> tuple[str | None, str]:
     norm = text.replace("\r\n", "\n").replace("\r", "\n")
     if not norm.startswith("---\n"):
@@ -72,8 +63,6 @@ def _split_frontmatter(text: str) -> tuple[str | None, str]:
             return (norm[4 : end + 1] if end >= 4 else ""), body
         end = norm.find("\n---", after)
     return None, norm
-
-
 # Agent Skills name/description rules. permissions: is unused ChaosEngine-only
 # metadata (not read by the installer, the index, or this audit). Do not add
 # allowed-tools.
@@ -81,18 +70,14 @@ _NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _NAME_MAX = 64
 _DESCRIPTION_MAX = 1024
 _COMPAT_MAX = 500
-
-
 def _parse_frontmatter_unique(block: str) -> tuple[dict[str, Any] | None, str | None]:
     """Parse YAML frontmatter strictly with PyYAML, rejecting duplicate keys."""
     try:
         import yaml  # type: ignore[import-untyped]
     except ImportError:
         return None, "PyYAML is required for strict frontmatter validation"
-
     class _UniqueKeyLoader(yaml.SafeLoader):
         pass
-
     def _construct_mapping(loader: Any, node: Any, deep: bool = False) -> dict[Any, Any]:
         mapping: dict[Any, Any] = {}
         for key_node, value_node in node.value:
@@ -103,7 +88,6 @@ def _parse_frontmatter_unique(block: str) -> tuple[dict[str, Any] | None, str | 
                 )
             mapping[key] = loader.construct_object(value_node, deep=deep)
         return mapping
-
     _UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_mapping)
     try:
         parsed = yaml.load(block, Loader=_UniqueKeyLoader)  # nosec B506 - SafeLoader subclass
@@ -112,8 +96,6 @@ def _parse_frontmatter_unique(block: str) -> tuple[dict[str, Any] | None, str | 
     if not isinstance(parsed, dict):
         return None, "YAML frontmatter must be a mapping"
     return parsed, None
-
-
 def skill_markdown_paths(root: Path | None = None) -> list[Path]:
     """In-tree SKILL.md files across core, harness, vendor, plugin-adapter, and addon trees."""
     base = project_root(root)
@@ -137,8 +119,6 @@ def skill_markdown_paths(root: Path | None = None) -> list[Path]:
                 seen.add(rp)
                 found.append(path)
     return found
-
-
 def frontmatter_errors(path: Path) -> list[str]:
     """Official name, description, and compatibility failures for one SKILL.md. Empty means pass."""
     try:
@@ -178,8 +158,6 @@ def frontmatter_errors(path: Path) -> list[str]:
         elif len(compat) > _COMPAT_MAX:
             errors.append(f"{path}: compatibility length {len(compat)} exceeds {_COMPAT_MAX}")
     return errors
-
-
 def lint_skill_frontmatter(
     root: Path | None = None,
     *,
@@ -194,8 +172,6 @@ def lint_skill_frontmatter(
             continue
         errors.extend(frontmatter_errors(path))
     return errors
-
-
 def _fence_spans(lines: list[str]) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = []
     start: int | None = None
@@ -207,8 +183,6 @@ def _fence_spans(lines: list[str]) -> list[tuple[int, int]]:
                 spans.append((start, index))
                 start = None
     return spans
-
-
 def audit_skill(path: Path) -> dict[str, Any]:
     """Score one SKILL.md; propose compress actions without mutating the file."""
     text = path.read_text(encoding="utf-8")
@@ -297,8 +271,6 @@ def audit_skill(path: Path) -> dict[str, Any]:
         "mutate": False,
         "applyGate": "draft_skill_pr opt-in (#5665/#8): eval-parity + unit tests; default OFF; never auto-merge",
     }
-
-
 def _drop_lines_from_proposals(report: dict[str, Any]) -> set[int]:
     drop_lines: set[int] = set()
     for proposal in report.get("proposals") or []:
@@ -310,15 +282,11 @@ def _drop_lines_from_proposals(report: dict[str, Any]) -> set[int]:
             if isinstance(line_no, int):
                 drop_lines.add(line_no)
     return drop_lines
-
-
 def _trim_trailing_blanks(lines: list[str]) -> list[str]:
     kept = list(lines)
     while kept and not kept[-1].strip():
         kept.pop()
     return kept
-
-
 def _diff_body_lines(
     original: list[str], drop_lines: set[int], *, max_lines: int
 ) -> list[str]:
@@ -332,8 +300,6 @@ def _diff_body_lines(
         if any(abs(index - dropped) <= 1 for dropped in drop_lines):
             body.append(f" {line}")
     return body
-
-
 def propose_diff_stub(report: dict[str, Any], *, max_lines: int = MAX_DIFF_LINES) -> str:
     """
     Build a bounded unified-diff *stub* of filler line removals (never written).
@@ -364,8 +330,6 @@ def propose_diff_stub(report: dict[str, Any], *, max_lines: int = MAX_DIFF_LINES
     if len(body) > max_lines:
         stub += f"\n# ... truncated ({len(body) - max_lines} more propose lines)"
     return stub + "\n"
-
-
 def audit_tree(
     root: Path | None = None,
     *,
@@ -397,14 +361,10 @@ def audit_tree(
         "skills": skills,
         "mutate": False,
     }
-
-
 def assert_no_mutate(before: dict[str, bytes], after: dict[str, bytes]) -> None:
     """Test helper: skill file bytes must be unchanged by audit."""
     if before != after:
         raise AssertionError("skill_compress_audit mutated SKILL.md (forbidden)")
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -439,7 +399,5 @@ def main(argv: list[str] | None = None) -> int:
     if args.strict and report["overBudgetCount"]:
         return 1
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

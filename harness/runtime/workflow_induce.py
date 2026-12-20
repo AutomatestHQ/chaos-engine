@@ -4,9 +4,7 @@
 Publishing an induced workflow as a skill stays behind the harness eval suite:
 materialize refuses unless the suite manifest lists this regression task.
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -14,7 +12,6 @@ import re
 import time
 from pathlib import Path
 from typing import Any
-
 SCHEMA_VERSION = 1
 INDEX_RELATIVE = Path(".chaos-engine-state") / "workflows" / "index.json"
 EVAL_TASK_ID = "reg-workflow-induction-6518"
@@ -25,7 +22,6 @@ MIN_SUPPORT = 2
 MAX_TRAJECTORIES = 64
 MAX_WORKFLOWS = 32
 MAX_STEP = 80
-
 PRIVATE = (
     re.compile(
         r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
@@ -35,8 +31,6 @@ PRIVATE = (
     re.compile(r"(?i)https?://"),
     re.compile(r"`"),
 )
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -47,16 +41,10 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def index_path(project: Path | None = None) -> Path:
     return project_root(project) / INDEX_RELATIVE
-
-
 def _empty() -> dict[str, Any]:
     return {"schemaVersion": SCHEMA_VERSION, "updatedAt": 0, "trajectories": [], "workflows": []}
-
-
 def load_index(project: Path | None = None) -> dict[str, Any]:
     path = index_path(project)
     if not path.is_file():
@@ -67,15 +55,11 @@ def load_index(project: Path | None = None) -> dict[str, Any]:
     document.setdefault("trajectories", [])
     document.setdefault("workflows", [])
     return document
-
-
 def _save(document: dict[str, Any], project: Path | None) -> None:
     path = index_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
     document["updatedAt"] = int(time.time())
     path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
 def _check_text(value: str, *, label: str, limit: int) -> str:
     text = " ".join(value.split())
     if not text or len(text) > limit:
@@ -84,13 +68,9 @@ def _check_text(value: str, *, label: str, limit: int) -> str:
         if pattern.search(text):
             raise ValueError(f"{label} contains private text")
     return text
-
-
 def _slug(step: str) -> str:
     lowered = re.sub(r"[^a-z0-9]+", "-", step.casefold()).strip("-")
     return lowered or "step"
-
-
 def record_trajectory(
     name: str,
     steps: list[str],
@@ -120,8 +100,6 @@ def record_trajectory(
     document["trajectories"] = kept[-MAX_TRAJECTORIES:]
     _save(document, project)
     return item
-
-
 def _windows(steps: list[str]) -> list[tuple[str, ...]]:
     found: list[tuple[str, ...]] = []
     limit = min(MAX_WINDOW, len(steps))
@@ -129,8 +107,6 @@ def _windows(steps: list[str]) -> list[tuple[str, ...]]:
         for start in range(0, len(steps) - size + 1):
             found.append(tuple(steps[start : start + size]))
     return found
-
-
 def induce(project: Path | None = None) -> list[dict[str, Any]]:
     """Induce workflows that repeat across at least two successful trajectories."""
     document = load_index(project)
@@ -162,13 +138,10 @@ def induce(project: Path | None = None) -> list[dict[str, Any]]:
     document["workflows"] = workflows
     _save(document, project)
     return workflows
-
-
 def eval_gate_open(manifest: Path | None = None) -> bool:
     """True when the harness eval suite still scores this induction task."""
     if manifest is None:
         from runtime.repo_layout import harness_suite_manifest
-
         found = harness_suite_manifest(Path(__file__))
         manifest = found if found.is_file() else None
     if manifest is None or not manifest.is_file():
@@ -184,8 +157,6 @@ def eval_gate_open(manifest: Path | None = None) -> bool:
         and task.get("set") == "regression"
         for task in tasks
     )
-
-
 def materialize_skill(
     workflow_id: str,
     *,
@@ -223,8 +194,6 @@ def materialize_skill(
     lines.append("")
     destination.write_text("\n".join(lines), encoding="utf-8")
     return destination
-
-
 def retrieve(query: str, *, top: int = 3, project: Path | None = None) -> list[dict[str, Any]]:
     needle = _check_text(query, label="query", limit=80).casefold()
     document = load_index(project)
@@ -237,8 +206,6 @@ def retrieve(query: str, *, top: int = 3, project: Path | None = None) -> list[d
             matched.append(row)
     matched.sort(key=lambda row: (-int(row.get("support") or 0), str(row.get("id"))))
     return matched[:top]
-
-
 def summary(project: Path | None = None) -> dict[str, Any]:
     document = load_index(project)
     trajectories = document.get("trajectories") or []
@@ -251,8 +218,6 @@ def summary(project: Path | None = None) -> dict[str, Any]:
         "evalGateOpen": eval_gate_open(),
         "status": "healthy" if workflows else "absent",
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -306,7 +271,5 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print(json.dumps(summary(args.project), sort_keys=True))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

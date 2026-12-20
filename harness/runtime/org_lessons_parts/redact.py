@@ -3,19 +3,15 @@
 Never echoes a matched secret, token, email, IP, client name, or value.
 Output is (category, field) only.
 """
-
 from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
-
 from runtime import client_name_scrub, mempalace_privacy, secret_guard, state_bundle
 from runtime.org_lessons_parts.constants import BUILTIN_PUBLIC_HOSTS, PROVIDER_TOKEN_PREFIXES
 from runtime.org_lessons_parts.schema import LESSON_FIELDS
-
 JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}")
 _NON_BEARER_PREFIXES = [p for p in PROVIDER_TOKEN_PREFIXES if not p.lower().startswith("bearer")]
 PROVIDER_RE = re.compile(
@@ -54,21 +50,15 @@ URL_RE = re.compile(r"\b(?:https?|git|ssh|ftp|wss?|rsync)://[^\s'\"<>()\[\]]+", 
 SCP_GIT_RE = re.compile(r"\bgit@([A-Za-z0-9.-]+):[^\s'\"<>]+")
 USERINFO_RE = re.compile(r"(://)([^/@:\s]+)(:[^/@\s]*)?@")
 IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
-
 CLIENT_NAME_WARNING = (
     "warning: client-name denylist unconfigured; set CHAOS_ENGINE_CLIENT_NAME_DENYLIST or "
     ".chaos-engine-state/client-name-denylist.txt (warning shown once)"
 )
-
 _warned_once = False
-
-
 @dataclass(frozen=True)
 class Finding:
     category: str
     field: str
-
-
 def _host_allowed(host: str, allowed_hosts: set[str]) -> bool:
     host = host.lower().strip().rstrip(".")
     if not host:
@@ -83,8 +73,6 @@ def _host_allowed(host: str, allowed_hosts: set[str]) -> bool:
         if host == allowed or host.endswith("." + allowed):
             return True
     return False
-
-
 def _url_host(url: str) -> str:
     match = URL_RE.search(url)
     if match:
@@ -102,18 +90,13 @@ def _url_host(url: str) -> str:
         rest = rest.rsplit("@", 1)[1]
     host = rest.split(":", 1)[0]
     return host.lower()
-
-
 def _strip_urls_for_path_scan(text: str) -> str:
     """Remove URL host+scheme so URL paths aren't flagged as filesystem paths."""
     def _clean(match: re.Match) -> str:
         url = match.group(0)
         parsed = urlparse(url)
         return (parsed.path or "").replace("//", "/")
-
     return URL_RE.sub(_clean, text)
-
-
 def scan_string(text: str, field: str, *, allowed_hosts: set[str], project_root: Path | None, known_secrets: set[bytes], denylist: tuple[str, ...], privacy_patterns: dict[str, re.Pattern[str]], secret_allow: list[str]) -> list[Finding]:
     findings: list[Finding] = []
     if not isinstance(text, str) or not text:
@@ -185,8 +168,6 @@ def scan_string(text: str, field: str, *, allowed_hosts: set[str], project_root:
         seen.add(key)
         unique.append(finding)
     return unique
-
-
 def _walk_strings(value: Any, field: str, out: list[tuple[str, str]]) -> None:
     if isinstance(value, str):
         out.append((field, value))
@@ -196,8 +177,6 @@ def _walk_strings(value: Any, field: str, out: list[tuple[str, str]]) -> None:
     elif isinstance(value, list):
         for index, child in enumerate(value):
             _walk_strings(child, f"{field}[{index}]", out)
-
-
 def scan_lesson(lesson: dict[str, Any], body: str, raw_text: str, *, project: Path, allowed_hosts: list[str]) -> list[Finding]:
     """Scan every field + body + raw frontmatter. Returns category+field only."""
     global _warned_once
@@ -207,7 +186,6 @@ def scan_lesson(lesson: dict[str, Any], body: str, raw_text: str, *, project: Pa
     denylist = client_name_scrub.load_denylist(project)
     if not client_name_scrub.is_configured(denylist) and not _warned_once:
         import sys
-
         print(CLIENT_NAME_WARNING, file=sys.stderr)
         _warned_once = True
     privacy_patterns = mempalace_privacy.patterns(project)
@@ -236,13 +214,9 @@ def scan_lesson(lesson: dict[str, Any], body: str, raw_text: str, *, project: Pa
             seen.add(key)
             findings.append(finding)
     return findings
-
-
 def format_findings(findings: list[Finding]) -> list[str]:
     """ONLY category + field name. Never echo a matched value."""
     return sorted({f"{finding.category}: {finding.field or 'body'}" for finding in findings})
-
-
 def scan_text(text: str, *, field: str, project: Path, allowed_hosts: list[str]) -> list[Finding]:
     project = Path(project)
     known_secrets = secret_guard.secret_values(project, secret_guard.DEFAULT_GUARDED_FILES.split(","))
@@ -258,8 +232,6 @@ def scan_text(text: str, *, field: str, project: Path, allowed_hosts: list[str])
         privacy_patterns=privacy_patterns,
         secret_allow=secret_guard.allowed_globs(project),
     )
-
-
 # REQ-5 egress allowlist: proposed commit touches ONLY lessons/<id>.md with schema fields only.
 def egress_violations(lesson: dict[str, Any], touched_paths: list[str]) -> list[str]:
     violations: list[str] = []

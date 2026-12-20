@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Automated retrospective knowledge distillation & shared-brain manifest drift detection (#968)."""
-
 from __future__ import annotations
-
 import hashlib
 import json
 import os
@@ -11,7 +9,6 @@ import secrets
 import subprocess  # nosec B404 - fixed read-only git rev-parse argv, no shell.
 from pathlib import Path
 from typing import Any
-
 PILLAR_FILES: dict[str, str] = {
     "invariant": "invariants-and-contracts.md",
     "architecture": "ecosystem-architecture.md",
@@ -19,7 +16,6 @@ PILLAR_FILES: dict[str, str] = {
     "business": "business-knowledge.md",
     "lesson": "retrospective-lessons.md",
 }
-
 _PILLAR_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "invariant",
@@ -38,7 +34,6 @@ _PILLAR_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"\b(pricing|revenue|monetiz|license|spdx|commercial|sponsor|roi|cost|budget|customer|sla)\b", re.I),
     ),
 )
-
 _SECRET_RE = re.compile(
     r"(?:(?<![A-Za-z0-9_])(?:Bearer|Basic)\s+[A-Za-z0-9._\-+/=]{6,}"
     r"|(?<![A-Za-z0-9_])(?:sk-|sk_(?:live|test)_|pk_(?:live|test)_|rk_(?:live|test)_|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|AKIA)[A-Za-z0-9_\-]{8,}"
@@ -59,27 +54,19 @@ _PLACEHOLDER_CMD_RE = re.compile(r"^\s*(?:|todo|tbd|n/?a|none|placeholder|<[^>]+
 _STOPWORDS = frozenset({
     "the", "and", "for", "with", "from", "that", "this", "into", "when", "only", "not", "are", "was", "were", "has", "have",
 })
-
-
 def _tokens(text: str) -> set[str]:
     return {
         tok
         for tok in re.findall(r"[a-z0-9]{3,}", str(text or "").casefold())
         if tok not in _STOPWORDS
     }
-
-
 def _fingerprint(text: str) -> str:
     norm = " ".join(re.findall(r"[a-z0-9]+", str(text or "").casefold()))
     return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:16]
-
-
 def _jaccard(a: set[str], b: set[str]) -> float:
     if not a or not b:
         return 0.0
     return len(a & b) / len(a | b)
-
-
 def scrub_distill_text(text: str, *, excluded_paths: list[str] | tuple[str, ...] = (), denylist: tuple[str, ...] = ()) -> str:
     """Scrub secrets, emails, home/excluded paths, client identifiers, and denylist tokens."""
     cleaned = " ".join(str(text or "").split())
@@ -99,8 +86,6 @@ def scrub_distill_text(text: str, *, excluded_paths: list[str] | tuple[str, ...]
         if len(token) >= 3:
             cleaned = re.sub(re.escape(token), "<client>", cleaned, flags=re.I)
     return cleaned.strip()
-
-
 def route_pillar(text: str, *, category: str = "") -> str:
     """Classify a finding into one canonical ChaosBrain knowledge pillar key."""
     cat = str(category or "").strip().casefold()
@@ -110,8 +95,6 @@ def route_pillar(text: str, *, category: str = "") -> str:
         if pattern.search(text):
             return pillar
     return "lesson"
-
-
 def _existing_bullets(path: Path) -> list[str]:
     if not path.is_file():
         return []
@@ -124,8 +107,6 @@ def _existing_bullets(path: Path) -> list[str]:
     except OSError:
         return []
     return bullets
-
-
 def _is_duplicate(candidate: str, existing: list[str], *, threshold: float = 0.72) -> bool:
     cand_fp = _fingerprint(candidate)
     cand_toks = _tokens(candidate)
@@ -135,8 +116,6 @@ def _is_duplicate(candidate: str, existing: list[str], *, threshold: float = 0.7
         if cand_toks and _jaccard(cand_toks, _tokens(line)) >= threshold:
             return True
     return False
-
-
 def _atomic_write_text(path: Path, text: str) -> None:
     if path.is_symlink():
         raise ValueError(f"refusing to write through symlink: {path}")
@@ -158,8 +137,6 @@ def _atomic_write_text(path: Path, text: str) -> None:
     finally:
         if tmp.exists() or tmp.is_symlink():
             tmp.unlink(missing_ok=True)
-
-
 def distill_retro_findings(
     findings: list[dict[str, Any] | str],
     knowledge_dir: Path,
@@ -177,7 +154,6 @@ def distill_retro_findings(
     routed: list[dict[str, str]] = []
     skipped_duplicates: list[dict[str, str]] = []
     dropped_empty = 0
-
     for raw in findings:
         raw_fault_side = ""
         raw_memory_mode = ""
@@ -196,7 +172,6 @@ def distill_retro_findings(
                     if _h not in _sys.path:
                         _sys.path.insert(0, _h)
                     from runtime import memory_provenance
-
                 if not memory_provenance.is_retrievable(raw):
                     continue
             raw_text = str(raw.get("text") or raw.get("lesson") or "")
@@ -212,7 +187,6 @@ def distill_retro_findings(
                     if _h not in _sys.path:
                         _sys.path.insert(0, _h)
                     from runtime import brain_bridge
-
                 if fs_in:
                     raw_fault_side = brain_bridge.validate_fault_side(fs_in)
                 if mm_in:
@@ -236,7 +210,6 @@ def distill_retro_findings(
         if raw_memory_mode:
             entry["memoryMode"] = raw_memory_mode
         routed.append(entry)
-
     written_files: list[str] = []
     if not stage_only and routed:
         kdir.mkdir(parents=True, exist_ok=True)
@@ -255,7 +228,6 @@ def distill_retro_findings(
             additions = "".join(f"- {item['text']}\n" for item in items)
             _atomic_write_text(target, content + additions)
             written_files.append(str(target))
-
     return {
         "schemaVersion": 1,
         "kind": "retro-distill",
@@ -266,8 +238,6 @@ def distill_retro_findings(
         "droppedEmpty": dropped_empty,
         "writtenFiles": written_files,
     }
-
-
 def _git_head_sha(repo_path: Path) -> str:
     try:
         proc = subprocess.run(  # nosec B603 - fixed git rev-parse argv.
@@ -280,8 +250,6 @@ def _git_head_sha(repo_path: Path) -> str:
     except (OSError, subprocess.SubprocessError):
         return ""
     return proc.stdout.strip() if proc.returncode == 0 else ""
-
-
 def _read_repo_version(repo_path: Path) -> str:
     for rel in ("VERSION", "package.json", "pyproject.toml"):
         p = repo_path / rel
@@ -307,8 +275,6 @@ def _read_repo_version(repo_path: Path) -> str:
             if m:
                 return m.group(1).strip()
     return ""
-
-
 def detect_manifest_staleness(
     manifest_path: Path,
     repo_roots: dict[str, Path] | None = None,

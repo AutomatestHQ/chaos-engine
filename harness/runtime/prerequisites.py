@@ -26,9 +26,7 @@ Design decisions (settled in #7220's batch-3 PR):
   when the project's framework version is older than the latest release (newer
   local dev versions count as current). That prompt uses the same default.
 """
-
 from __future__ import annotations
-
 import errno
 import json
 import os
@@ -40,7 +38,6 @@ import time
 import urllib.request
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -50,22 +47,15 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
-
 def _load_ce_ui():
     """Load the sibling UI module by path. Bootstrap execs this file, not the package."""
     path = Path(__file__).resolve().parent / "ce_ui.py"
     module = _ce_load_module("ce_ui_sibling", path)
     return module
-
-
 ce_ui = _load_ce_ui()
-
 CACHE_SECONDS = 24 * 3600
 PROMPT_SECONDS = 10
 RELEASES = "https://api.github.com/repos/{}/releases/latest"
-
 # tool -> executable, GitHub repo for "latest" (None: no cheap lookup), per-OS install argv.
 TOOLS: dict[str, dict[str, object]] = {
     "git": {"exe": "git", "repo": "git-for-windows/git",
@@ -83,14 +73,10 @@ WINGET_BOOTSTRAP = ["powershell", "-NoProfile", "-Command",
                     "Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe"]
 CHOCO_BOOTSTRAP = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
                    "iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))"]
-
-
 def _scrub_psmodulepath(env: Mapping[str, str] | None = None) -> dict[str, str]:
     """Return a child env copy with ``PSModulePath`` stripped case-insensitively (#941)."""
     source = os.environ if env is None else env
     return {str(k): str(v) for k, v in source.items() if str(k).casefold() != "psmodulepath"}
-
-
 def _windows_powershell_invocation(
     command: str,
     *,
@@ -110,20 +96,14 @@ def _windows_powershell_invocation(
             break
     argv = [exe or "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]
     return argv, clean_env
-
-
 def in_ci(env: dict[str, str] | None = None) -> bool:
     env = os.environ if env is None else env
     return any(env.get(name) for name in ("CI", "GITHUB_ACTIONS", "TF_BUILD", "BUILDKITE", "JENKINS_URL"))
-
-
 def interactive(env: dict[str, str] | None = None) -> bool:
     try:
         return sys.stdin.isatty() and sys.stdout.isatty() and not in_ci(env)
     except (AttributeError, ValueError):
         return False
-
-
 def mode(env: dict[str, str] | None = None) -> str:
     env = os.environ if env is None else env
     chosen = env.get("CHAOS_ENGINE_PREREQUISITES", "").strip().lower()
@@ -132,8 +112,6 @@ def mode(env: dict[str, str] | None = None) -> str:
     if chosen == "install":
         return "install" if not in_ci(env) else "report"
     return "install" if interactive(env) else "report"
-
-
 def is_admin() -> bool:
     if os.name != "nt":
         return hasattr(os, "geteuid") and os.geteuid() == 0
@@ -142,16 +120,12 @@ def is_admin() -> bool:
         return bool(ctypes.windll.shell32.IsUserAnAdmin())  # type: ignore[attr-defined]
     except (AttributeError, OSError):
         return False
-
-
 def github_remote(project: Path) -> bool:
     config = project / ".git" / "config"
     try:
         return "github.com" in config.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
-
-
 def pack_tools() -> dict[str, dict[str, object]]:
     """Ecosystem tools declared by language packs next to this file; also merged into TOOLS."""
     found: dict[str, dict[str, object]] = {}
@@ -166,8 +140,6 @@ def pack_tools() -> dict[str, dict[str, object]]:
     for name, spec in found.items():
         TOOLS.setdefault(name, spec)
     return found
-
-
 def required(project: Path, *, windows: bool) -> list[str]:
     """Tools this project needs, in provisioning order (winget first on Windows)."""
     tools: list[str] = []
@@ -183,20 +155,14 @@ def required(project: Path, *, windows: bool) -> list[str]:
         tools.append("gh")
     tools.append("node")
     return tools
-
-
 def parse_version(text: str) -> tuple[int, ...]:
     match = re.search(r"(\d+(?:\.\d+)+)", text or "")
     return tuple(int(part) for part in match.group(1).split(".")) if match else ()
-
-
 _STALE_MOUNT_ERRNOS = frozenset(
     code
     for code in (getattr(errno, "ENOTCONN", 107), getattr(errno, "ESTALE", 116))
     if isinstance(code, int)
 )
-
-
 def stale_fuse_path_entries(env: dict[str, str] | None = None) -> list[str]:
     """Return PATH segments raising ENOTCONN/ESTALE on os.stat (#786)."""
     raw_path = (os.environ if env is None else env).get("PATH", "")
@@ -213,8 +179,6 @@ def stale_fuse_path_entries(env: dict[str, str] | None = None) -> list[str]:
             if exc.errno in _STALE_MOUNT_ERRNOS:
                 stale.append(cleaned)
     return stale
-
-
 def stale_fuse_path_fix_next(entries: list[str]) -> str:
     """Actionable remediation naming the exact offending PATH entries (#786)."""
     joined = ", ".join(entries)
@@ -223,8 +187,6 @@ def stale_fuse_path_fix_next(entries: list[str]) -> str:
         "(for example `fusermount -uz <mount>` or `umount -l <mount>`), or guard/remove the "
         "broken directory from shell PATH."
     )
-
-
 def _safe_which(exe: str, env: dict[str, str] | None = None) -> str | None:
     """Resolve executable on PATH without crashing on ENOTCONN/ESTALE entries."""
     path_env = None if env is None else env.get("PATH")
@@ -249,8 +211,6 @@ def _safe_which(exe: str, env: dict[str, str] | None = None) -> str | None:
             return shutil.which(exe, path=os.pathsep.join(healthy))
         except OSError:
             return None
-
-
 def installed_version(exe: str, runner=subprocess.run, *, trace=None) -> tuple[int, ...]:
     path = _safe_which(exe)
     if not path:
@@ -263,22 +223,15 @@ def installed_version(exe: str, runner=subprocess.run, *, trace=None) -> tuple[i
     except (OSError, subprocess.SubprocessError):
         return ()
     return parse_version(getattr(done, "stdout", None) or getattr(done, "stderr", None) or "")
-
-
 class _PlanRows(list):
     """Plan rows plus the captured probe trace."""
-
     def __init__(self) -> None:
         super().__init__()
         self.trace: list = []
-
-
 def _probe_version(version_of, exe: str, trace: list):
     if version_of is installed_version:
         return version_of(exe, trace=trace)
     return version_of(exe)
-
-
 def latest_version(tool: str, cache_file: Path, fetch=None, now=None) -> tuple[int, ...]:
     """Cached latest stable version; () when unknown or offline."""
     if os.environ.get("CHAOS_ENGINE_OFFLINE") == "1":
@@ -307,14 +260,10 @@ def latest_version(tool: str, cache_file: Path, fetch=None, now=None) -> tuple[i
     except OSError:
         pass  # A read-only state dir only loses the cache; the lookup result still stands.
     return version
-
-
 def _fetch_json(url: str) -> dict:
     request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(request, timeout=10) as response:  # nosec B310 - fixed https URL.
         return json.loads(response.read().decode("utf-8"))
-
-
 def install_command(tool: str, *, windows: bool, have_winget: bool, have_brew: bool) -> list[str] | str | None:
     """argv to run, a str to report only, or None when there is no route."""
     spec = TOOLS[tool]
@@ -332,8 +281,6 @@ def install_command(tool: str, *, windows: bool, have_winget: bool, have_brew: b
     if sys.platform == "darwin" and spec["brew"] and have_brew:
         return ["brew", "install", str(spec["brew"])]
     return str(spec["linux"]) if spec["linux"] else None
-
-
 def plan(project: Path, *, windows: bool, current_mode: str, cache_file: Path,
          version_of=installed_version, latest_of=latest_version) -> list[dict[str, object]]:
     rows = _PlanRows()
@@ -350,8 +297,6 @@ def plan(project: Path, *, windows: bool, current_mode: str, cache_file: Path,
         rows.append({"tool": tool, "installed": ".".join(map(str, have)) or ("present" if present else ""),
                      "latest": ".".join(map(str, latest)), "action": action})
     return rows
-
-
 def provision(project: Path, *, env: dict[str, str] | None = None, runner=subprocess.run,
               windows: bool | None = None, version_of=installed_version,
               latest_of=latest_version) -> dict[str, object]:
@@ -402,8 +347,6 @@ def provision(project: Path, *, env: dict[str, str] | None = None, runner=subpro
             choco.update(status="reported", command=" ".join(CHOCO_BOOTSTRAP) + "  # needs admin")
         rows.append(choco)
     return {"mode": current, "tools": rows}
-
-
 def framework_hooks(project: Path) -> list[dict[str, object]]:
     """Post-install hooks shipped as data by selected add-ons (``addons/*/post-install.json``)."""
     hooks: list[dict[str, object]] = []
@@ -415,8 +358,6 @@ def framework_hooks(project: Path) -> list[dict[str, object]]:
         if isinstance(data, dict) and data.get("schemaVersion") == 1:
             hooks.append(data)
     return hooks
-
-
 def framework_version(project: Path, group_id: str, manifest: str) -> str | None:
     """Version of the first dependency or parent with ``group_id`` in the hook's manifest file.
 
@@ -447,14 +388,10 @@ def framework_version(project: Path, group_id: str, manifest: str) -> str | None
         if resolved and not resolved.startswith("${"):
             return resolved
     return None
-
-
 def is_outdated(local: str, latest: str) -> bool:
     """Newer or equal local (including dev builds) counts as current."""
     mine, theirs = parse_version(local), parse_version(latest)
     return bool(mine and theirs and mine < theirs)
-
-
 def ask_yes_no(question: str, *, timeout: int = PROMPT_SECONDS, env: dict[str, str] | None = None,
                reader=None) -> bool:
     """Default No; times out to No; never asks without a TTY or in CI."""
@@ -465,18 +402,13 @@ def ask_yes_no(question: str, *, timeout: int = PROMPT_SECONDS, env: dict[str, s
     print(f"{question} [y/N] (default No in {timeout}s): ", end="", flush=True, file=sys.stderr)
     answer = reader(timeout)
     return (answer or "").strip().lower() in {"y", "yes"}
-
-
 def _timed_input(timeout: int) -> str | None:
     import threading
-
     box: list[str] = []
     worker = threading.Thread(target=lambda: box.append(sys.stdin.readline()), daemon=True)
     worker.start()
     worker.join(timeout)
     return box[0] if box else None
-
-
 def _snapshot_addons(project: Path) -> dict[str, bytes]:
     """Bytes of the installed skills add-ons. The agentic offer must leave them in place."""
     root = project / ".chaos-engine" / "addons"
@@ -488,26 +420,18 @@ def _snapshot_addons(project: Path) -> dict[str, bytes]:
             continue
         found[path.relative_to(root).as_posix()] = path.read_bytes()
     return found
-
-
 def _path_stays_inside(overlay: Path, path: Path) -> bool:
     try:
         return path.resolve().is_relative_to(overlay.resolve())
     except OSError:
         return False
-
-
 def _real_directory(overlay: Path, path: Path) -> bool:
     """True when ``path`` is a real directory inside the overlay."""
     return not path.is_symlink() and path.is_dir() and _path_stays_inside(overlay, path)
-
-
 def _discard_link_or_file(path: Path) -> None:
     """Remove a symlink or a non-directory without following the link."""
     if path.is_symlink() or (path.exists() and not path.is_dir()):
         path.unlink()
-
-
 def _restore_addons(project: Path, snapshot: dict[str, bytes]) -> None:
     """Put the skills add-on tree back if the agentic offer wrote over it.
 
@@ -565,8 +489,6 @@ def _restore_addons(project: Path, snapshot: dict[str, bytes]) -> None:
             continue
         if relative not in snapshot:
             path.unlink()
-
-
 def _addons_entries(root: Path) -> list[Path]:
     """Files and symlinks under ``root``. Directory links are not descended."""
     found: list[Path] = []
@@ -591,12 +513,8 @@ def _addons_entries(root: Path) -> list[Path]:
             else:
                 stack.append(child)
     return found
-
-
 def _is_windows() -> bool:
     return os.name == "nt"
-
-
 def framework_steps(project: Path, hook: dict[str, object], *, install_ok: bool,
                     env: dict[str, str] | None = None, runner=subprocess.run, latest_tag=None,
                     ask=ask_yes_no) -> dict[str, object]:
@@ -664,7 +582,6 @@ def framework_steps(project: Path, hook: dict[str, object], *, install_ok: bool,
         result["upgrade"] = "declined"
         return result
     import tempfile
-
     with tempfile.TemporaryDirectory() as scratch:
         script = Path(scratch) / "upgrader.py"
         with urllib.request.urlopen(str(hook["upgrader"]), timeout=60) as resp:  # nosec B310 - add-on https URL.
@@ -676,8 +593,6 @@ def framework_steps(project: Path, hook: dict[str, object], *, install_ok: bool,
     if up_rc != 0:
         result["upgradeReturnCode"] = int(up_rc)
     return result
-
-
 def chaosengine_cli_advisory(
     *, runner=subprocess.run, which=shutil.which
 ) -> dict[str, object] | None:
@@ -702,8 +617,6 @@ def chaosengine_cli_advisory(
         "detail": detail,
         "fixNext": "Use python3 .chaos-engine/tool.py <command> directly, or reinstall chaosengine-harness cleanly.",
     }
-
-
 def run(project: Path, *, install_ok: bool) -> dict[str, object]:
     """Entry point from install.py; never raises into the install transaction."""
     try:

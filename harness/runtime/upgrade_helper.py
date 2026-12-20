@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Managed Python 3.14 discovery/provisioning, version-aware bootstrap selection, and workspace sweep (#906)."""
-
 from __future__ import annotations
-
 import fnmatch
 import json
 import os
@@ -13,7 +11,6 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Any
-
 FLOOR_PYTHON = (3, 14)
 DEFAULT_REPOSITORY = "AutomatestHQ/chaos-engine"
 _PRUNE_DIRS = frozenset({".git", "node_modules", ".venv", "venv", "target", "__pycache__"})
@@ -21,16 +18,11 @@ _VERSION_RE = re.compile(r"(\d+)")
 _EMBEDDED_VERSION_RE = re.compile(r"""_EMBEDDED_VERSION\s*=\s*["']([^"']+)["']""")
 _PROJECT_SCOPE_PIN_RE = re.compile(r"""(?m)^\s*scope\s*=\s*["']project["']""")
 _INSTALL_SECTION_RE = re.compile(r"""(?m)^\s*\[([^\]]+)\]\s*$""")
-
-
 def _is_windows_stub(candidate: str) -> bool:
     return "\\microsoft\\windowsapps\\" in candidate.replace("/", "\\").lower()
-
-
 def _safe_home() -> Path | None:
     try:
         from runtime import user_paths
-
         return user_paths.home_dir()
     except Exception:  # noqa: BLE001
         pass
@@ -40,8 +32,6 @@ def _safe_home() -> Path | None:
             return Path(os.path.expandvars(os.path.expanduser(raw)))
     expanded = os.path.expanduser("~")
     return Path(expanded) if expanded and expanded != "~" else None
-
-
 def _state_dirs(project: Path | None = None) -> list[Path]:
     dirs: list[Path] = []
     if project is not None:
@@ -62,8 +52,6 @@ def _state_dirs(project: Path | None = None) -> list[Path]:
     if home is not None:
         dirs.append(home / ".local" / "state" / "chaos-engine")
     return dirs
-
-
 def _data_dirs() -> list[Path]:
     if override := os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip():
         return [Path(override)]
@@ -81,8 +69,6 @@ def _data_dirs() -> list[Path]:
     if home is not None:
         dirs.append(home / ".local" / "share" / "chaos-engine")
     return dirs
-
-
 def _python_ok(executable: str, runner: Any = subprocess.run) -> bool:
     if not executable or _is_windows_stub(executable):
         return False
@@ -102,8 +88,6 @@ def _python_ok(executable: str, runner: Any = subprocess.run) -> bool:
         return int(getattr(res, "returncode", 1)) == 0
     except (OSError, subprocess.SubprocessError):
         return False
-
-
 def _find_uv() -> str | None:
     for data_root in _data_dirs():
         for name in ("uv.exe", "uv"):
@@ -111,8 +95,6 @@ def _find_uv() -> str | None:
             if cand.is_file():
                 return str(cand)
     return shutil.which("uv")
-
-
 def _stamp_hook_python(python_exe: str, project: Path | None = None) -> None:
     targets = _state_dirs(project)
     primary_user = _state_dirs(None)[:1]
@@ -132,8 +114,6 @@ def _stamp_hook_python(python_exe: str, project: Path | None = None) -> None:
             (targets[0] / "hook-python").write_text(python_exe + "\n", encoding="utf-8")
         except OSError:
             pass
-
-
 def discover_or_provision_python_314(
     project: Path | None = None,
     *,
@@ -143,13 +123,11 @@ def discover_or_provision_python_314(
     """Resolve a Python >= 3.14 interpreter, provisioning via managed `uv` when absent."""
     candidates: list[str] = []
     seen: set[str] = set()
-
     def add(path_str: str) -> None:
         cleaned = str(path_str or "").strip()
         if cleaned and cleaned not in seen:
             seen.add(cleaned)
             candidates.append(cleaned)
-
     for st in _state_dirs(project):
         ptr = st / "hook-python"
         try:
@@ -157,7 +135,6 @@ def discover_or_provision_python_314(
                 add(ptr.read_text(encoding="utf-8").strip())
         except OSError:
             pass
-
     for d in _data_dirs():
         for exe in ("python3.14", "python3", "python", "python.exe"):
             add(str(d / "bin" / exe))
@@ -166,18 +143,15 @@ def discover_or_provision_python_314(
             for exe in ("python.exe", "python3", "python"):
                 for match in sorted(py_root.rglob(exe)):
                     add(str(match))
-
     if uv_py := os.environ.get("UV_PYTHON_INSTALL_DIR", "").strip():
         uv_root = Path(uv_py)
         if uv_root.is_dir():
             for exe in ("python.exe", "python3", "python"):
                 for match in sorted(uv_root.rglob(exe)):
                     add(str(match))
-
     for name in ("python3.14", "python3", "python"):
         if w := shutil.which(name):
             add(w)
-
     uv_bin = _find_uv()
     if uv_bin:
         try:
@@ -192,11 +166,9 @@ def discover_or_provision_python_314(
                 add(found.stdout.strip().splitlines()[0].strip())
         except (OSError, subprocess.SubprocessError):
             pass
-
     for cand in candidates:
         if _python_ok(cand, runner=runner):
             return cand
-
     if auto_install and uv_bin:
         try:
             inst = runner(  # nosec B603
@@ -221,16 +193,12 @@ def discover_or_provision_python_314(
         except (OSError, subprocess.SubprocessError):
             pass
     return None
-
-
 def parse_version_tuple(raw: str) -> tuple[int, ...]:
     """Parse dot-separated numeric version components for monotonic ordering."""
     cleaned = str(raw or "").strip()
     if not cleaned:
         return ()
     return tuple(int(m.group(1)) for m in _VERSION_RE.finditer(cleaned))
-
-
 def bootstrap_embedded_version(path: Path) -> tuple[int, ...]:
     """Read `_EMBEDDED_VERSION` from a bootstrap.py file (or adjacent VERSION)."""
     try:
@@ -244,8 +212,6 @@ def bootstrap_embedded_version(path: Path) -> tuple[int, ...]:
     if ver_file.is_file():
         return parse_version_tuple(ver_file.read_text(encoding="utf-8", errors="replace"))
     return ()
-
-
 def _user_payload_bootstraps(data_root: Path) -> list[Path]:
     cands: list[Path] = []
     receipt = data_root / "user-receipt.json"
@@ -260,16 +226,12 @@ def _user_payload_bootstraps(data_root: Path) -> list[Path]:
             cands.append(data_root / "payload" / commit / "bootstrap.py")
     cands.append(data_root / "current" / "bootstrap.py")
     return cands
-
-
 def _resolve_real_bootstrap(path: Path) -> Path:
     if path.parent.name != "installer":
         nested = path.parent / "installer" / "bootstrap.py"
         if nested.is_file() and not nested.is_symlink():
             return nested
     return path
-
-
 def select_newest_bootstrap(
     installed_root: Path,
     project: Path,
@@ -318,8 +280,6 @@ def select_newest_bootstrap(
         return None
     existing.sort(key=lambda item: (item[0], item[1]), reverse=True)
     return existing[0][2]
-
-
 def has_fallback_target(installed_root: Path) -> bool:
     """True when `installed_root` or user-scope payload can serve a consumer fallback upgrade."""
     if (installed_root / "bootstrap.py").is_file():
@@ -327,8 +287,6 @@ def has_fallback_target(installed_root: Path) -> bool:
     if (installed_root / "VERSION").is_file():
         return any((d / "user-receipt.json").is_file() for d in _data_dirs())
     return False
-
-
 def maintain_local_fallback_command(
     installed_root: Path,
     project: Path,
@@ -369,8 +327,6 @@ def maintain_local_fallback_command(
         "--repository",
         DEFAULT_REPOSITORY,
     ]
-
-
 def has_intentional_project_scope_pin(project: Path) -> bool:
     """True when project config explicitly pins `install.scope = \"project\"`."""
     for name in (".chaos-engine.toml", ".chaos-engine.local.toml"):
@@ -390,8 +346,6 @@ def has_intentional_project_scope_pin(project: Path) -> bool:
             if in_install and _PROJECT_SCOPE_PIN_RE.match(line):
                 return True
     return False
-
-
 def _matches_keep(repo: Path, patterns: tuple[str, ...]) -> bool:
     posix = repo.as_posix()
     name = repo.name
@@ -412,8 +366,6 @@ def _matches_keep(repo: Path, patterns: tuple[str, ...]) -> bool:
             except OSError:
                 continue
     return False
-
-
 def discover_overlay_workspaces(scan_root: Path) -> list[Path]:
     """Walk `scan_root` returning repos with `.chaos-engine/`, pruning build/backup trees."""
     root = Path(scan_root).expanduser().resolve()
@@ -432,8 +384,6 @@ def discover_overlay_workspaces(scan_root: Path) -> list[Path]:
             found.append(cur_path)
             dirs.remove(".chaos-engine")
     return found
-
-
 def sweep_workspaces(
     scan_root: Path,
     *,
@@ -462,7 +412,6 @@ def sweep_workspaces(
         summary["error"] = "bootstrap.py not found"
         return summary
     boot = _resolve_real_bootstrap(boot)
-
     temp_dir = Path(tempfile.mkdtemp(prefix="ce-sweep-bootstrap-"))
     staged_bootstrap = temp_dir / "bootstrap.py"
     try:

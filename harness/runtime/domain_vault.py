@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Obsidian-compatible raw/ + wiki/ domain knowledge vault manager (#635). Stdlib only."""
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -11,9 +9,7 @@ import re
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
-
 from runtime import explore, user_overlay
-
 _KIND_DIRS = {
     "domain": "domain",
     "entity": "entities",
@@ -61,20 +57,14 @@ _TEST_NAME_PATTERNS = (
     re.compile(r'(?m)\b(?:it|test)\(\s*[\'"]([^\'"]+)[\'"]'),
     re.compile(r'(?m)^\s*Scenario(?:\s+Outline)?:\s*(.+)$'),
 )
-
-
 def _atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
-
-
 def _slugify(title: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-")
     return slug or "note"
-
-
 def _parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
@@ -91,8 +81,6 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     if end_idx is None:
         return {}, text
     return meta, "\n".join(lines[end_idx + 1 :])
-
-
 def _wiki_note_paths(overlay: Path) -> list[Path]:
     wiki = overlay / "wiki"
     if not wiki.is_dir():
@@ -102,8 +90,6 @@ def _wiki_note_paths(overlay: Path) -> list[Path]:
         for p in sorted(wiki.rglob("*.md"))
         if p.is_file() and not p.is_symlink() and p.name not in {"index.md", "log.md"}
     ]
-
-
 def _raw_source_paths(overlay: Path) -> list[Path]:
     raw = overlay / "raw"
     if not raw.is_dir():
@@ -116,12 +102,8 @@ def _raw_source_paths(overlay: Path) -> list[Path]:
         and "assets" not in p.relative_to(raw).parts
         and not p.name.startswith(".")
     ]
-
-
 def _state_path(project: Path) -> Path:
     return Path(project) / ".chaos-engine-state" / "vault-state.json"
-
-
 def _load_processed_hashes(project: Path, overlay: Path) -> set[str]:
     known: set[str] = set()
     st = _state_path(project)
@@ -139,8 +121,6 @@ def _load_processed_hashes(project: Path, overlay: Path) -> set[str]:
             if rel in src or p.name in src:
                 known.add(rel)
     return known
-
-
 def scan_raw(project: Path) -> dict[str, object]:
     """List raw/ sources and identify unprocessed drops."""
     project = Path(project)
@@ -156,8 +136,6 @@ def scan_raw(project: Path) -> dict[str, object]:
         if not done:
             unprocessed.append(rel)
     return {"overlay": str(overlay), "raw": raw_items, "unprocessed": unprocessed}
-
-
 def status(project: Path) -> dict[str, object]:
     """Summarize vault health and raw/wiki counts."""
     project = Path(project)
@@ -167,7 +145,6 @@ def status(project: Path) -> dict[str, object]:
     tech_arm: dict[str, object] = {"missing": not (_kb_wiki_dir(project) / "technology" / "INDEX.md").is_file()}
     try:
         from runtime import domain_technology
-
         tech_arm = domain_technology.technology_drift_status(project)
     except Exception:
         pass
@@ -181,8 +158,6 @@ def status(project: Path) -> dict[str, object]:
         "index_exists": (overlay / "wiki" / "index.md").is_file(),
         "technology_arm": tech_arm,
     }
-
-
 def sync_bridges(project: Path) -> dict[str, object]:
     """Fail-open sync of compiled vault pages & untracked L0-L2/DSL layers into Graphify and MemPalace."""
     project = Path(project)
@@ -195,19 +170,15 @@ def sync_bridges(project: Path) -> dict[str, object]:
         overlay_sync = {"ok": False}
     try:
         from runtime import brain_bridge
-
         kg_sync = brain_bridge.sync_vault_links(project)
     except Exception:
         kg_sync = {"ok": False}
     try:
         from runtime import domain_layers
-
         stores_sync = domain_layers.sync_untracked_overlay_to_stores(project)
     except Exception:
         stores_sync = {"ok": False}
     return {"overlay": overlay_sync, "kg": kg_sync, "stores": stores_sync}
-
-
 def _match_test(rule: dict[str, str], tests: list[dict[str, str]]) -> dict[str, str] | None:
     stem = Path(rule["path"]).stem.casefold().removeprefix("test_")
     for test in tests:
@@ -216,8 +187,6 @@ def _match_test(rule: dict[str, str], tests: list[dict[str, str]]) -> dict[str, 
         if stem and (stem in t_path or stem in t_name):
             return test
     return tests[0] if tests else None
-
-
 def rebuild_index(project: Path, *, sync: bool = True, wiki_dir: Path | None = None) -> dict[str, object]:
     """Regenerate ``<wiki>/index.md`` from wiki page frontmatter and first summary lines."""
     project = Path(project)
@@ -255,8 +224,6 @@ def rebuild_index(project: Path, *, sync: bool = True, wiki_dir: Path | None = N
     if sync:
         result["bridges"] = sync_bridges(project)
     return result
-
-
 def _append_log(overlay: Path, entry: str) -> None:
     log_path = overlay / "wiki" / "log.md"
     existing = log_path.read_text(encoding="utf-8") if log_path.is_file() else user_overlay.WIKI_LOG_TEMPLATE
@@ -264,8 +231,6 @@ def _append_log(overlay: Path, entry: str) -> None:
     if existing and not existing.endswith("\n"):
         existing += "\n"
     _atomic_write(log_path, existing + f"- `{stamp}` {entry}\n")
-
-
 _VAULT_SECRET_RE = re.compile(
     r"(?:Bearer\s+[A-Za-z0-9._\-]{12,}|(?:sk|pk|rk|ghp|gho|ghu|ghs|xoxb|xoxp|AKIA)[A-Za-z0-9_\-]{10,}"
     r"|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_\-]{20,}"
@@ -276,8 +241,6 @@ _VAULT_ASSIGN_RE = re.compile(
     r"((?:api[_-]?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*['\"]?)([^'\"\s,;]{6,})",
     re.IGNORECASE,
 )
-
-
 def _scrub_wiki_text(text: str) -> str:
     cleaned = _VAULT_SECRET_RE.sub("[REDACTED]", str(text or ""))
     cleaned = _VAULT_ASSIGN_RE.sub(r"\1[REDACTED]", cleaned)
@@ -291,8 +254,6 @@ def _scrub_wiki_text(text: str) -> str:
     except Exception:
         pass
     return cleaned
-
-
 def _norm_body_fingerprint(body: str) -> str:
     kept = []
     for ln in str(body or "").splitlines():
@@ -301,8 +262,6 @@ def _norm_body_fingerprint(body: str) -> str:
             continue
         kept.append(" ".join(s.split()).casefold())
     return "\n".join(kept)
-
-
 def file_back(
     project: Path,
     *,
@@ -394,8 +353,6 @@ def file_back(
     _append_log(overlay, f"file-back `{rel}` from sources={seen_sources}")
     idx = rebuild_index(project, sync=sync)
     return {"path": str(note_path), "relative": rel, "index_pages": idx["pages"], "deduplicated": False}
-
-
 def ingest(project: Path, *, name: str, content: str) -> dict[str, object]:
     """Drop a new immutable clip into ``<overlay>/raw/`` without overwriting an existing file."""
     project = Path(project)
@@ -408,16 +365,12 @@ def ingest(project: Path, *, name: str, content: str) -> dict[str, object]:
     _atomic_write(target, content)
     _append_log(overlay, f"ingest `raw/{clean_name}`")
     return {"path": str(target), "relative": f"raw/{clean_name}"}
-
-
 def _kb_wiki_dir(project: Path) -> Path:
     """Return ``docs/business-kb`` when ``overlay.commit=true``, else ``<overlay>/wiki``."""
     project = Path(project)
     if user_overlay.overlay_commit(project):
         return project / "docs" / "business-kb"
     return user_overlay.project_overlay(project) / "wiki"
-
-
 def _iter_product_files(project: Path) -> list[Path]:
     found: list[Path] = []
     for root, dirs, files in os.walk(project):
@@ -427,8 +380,6 @@ def _iter_product_files(project: Path) -> list[Path]:
             if p.suffix.casefold() in {".py", ".java", ".kt", ".ts", ".tsx", ".js", ".jsx", ".go", ".cs", ".sql", ".prisma", ".feature"}:
                 found.append(p)
     return found
-
-
 def extract_code_surfaces(project: Path) -> dict[str, list[dict[str, str]]]:
     """Deterministically extract routes, entities, business rules, and tests from source files."""
     project = Path(project)
@@ -462,8 +413,6 @@ def extract_code_surfaces(project: Path) -> dict[str, list[dict[str, str]]]:
                 line = text[: m.start()].count("\n") + 1
                 rules.append({"expr": " ".join(m.group(0).split())[:140], "path": rel, "line": str(line)})
     return {"routes": routes, "entities": entities, "rules": rules, "tests": tests}
-
-
 def build_kb(project: Path, *, write: bool = True) -> dict[str, object]:
     """Compile a cited Markdown Business Knowledge Base from code surfaces and requirements (#698)."""
     project = Path(project)
@@ -473,7 +422,6 @@ def build_kb(project: Path, *, write: bool = True) -> dict[str, object]:
     surfaces = extract_code_surfaces(project)
     today = date.today().isoformat()
     written: list[str] = []
-
     def _emit(rel: str, title: str, kind: str, body: str, links: list[str]) -> None:
         target = wiki / rel
         if not write:
@@ -493,13 +441,11 @@ def build_kb(project: Path, *, write: bool = True) -> dict[str, object]:
         link_line = " ".join(f"[[{lnk}]]" for lnk in dict.fromkeys([*links, "index", "traceability-matrix"]))
         _atomic_write(target, fm + f"# {title}\n\n{body.strip()}\n\n## Links\n\n{link_line}\n")
         written.append(target.relative_to(wiki).as_posix())
-
     glossary_rows = [
         f"- **{ent['name']}**: Domain entity anchored at `{ent['path']}:{ent['line']}`."
         for ent in surfaces["entities"][:30]
     ] or ["- No explicit domain entities extracted yet."]
     _emit("domain/glossary.md", "Domain Glossary", "domain", "\n".join(glossary_rows), ["domain/actors-and-roles"])
-
     _emit(
         "domain/actors-and-roles.md",
         "Actors and Roles",
@@ -508,7 +454,6 @@ def build_kb(project: Path, *, write: bool = True) -> dict[str, object]:
         + ("\n".join(f"- Route `{r['route']}` (`{r['path']}:{r['line']}`)" for r in surfaces["routes"][:20]) or "- Public / unauthenticated surface."),
         ["domain/glossary"],
     )
-
     cap_groups: dict[str, list[dict[str, str]]] = {}
     for rt in surfaces["routes"]:
         seg = rt["route"].strip("/").split("/", 1)[0] or "core"
@@ -522,7 +467,6 @@ def build_kb(project: Path, *, write: bool = True) -> dict[str, object]:
         if not rts:
             lines.append("- No HTTP routes detected; see entity definitions.")
         _emit(f"capabilities/{slug}.md", f"Capability: {cap}", "capability", "\n".join(lines), ["domain/glossary"])
-
     for ent in surfaces["entities"][:20]:
         slug = _slugify(ent["name"])
         _emit(
@@ -532,7 +476,6 @@ def build_kb(project: Path, *, write: bool = True) -> dict[str, object]:
             f"Defined at `{ent['path']}:{ent['line']}`.",
             ["domain/glossary"],
         )
-
     rule_links: list[str] = []
     for idx, rule in enumerate(surfaces["rules"][:25], start=1):
         rid = f"rule-{idx:03d}"
@@ -545,11 +488,9 @@ def build_kb(project: Path, *, write: bool = True) -> dict[str, object]:
         )
         _emit(f"rules/{rid}.md", f"Business Rule {rid.upper()}", "rule", body, ["domain/glossary"])
         rule_links.append(f"rules/{rid}")
-
     if surfaces["routes"]:
         j_body = "\n".join(f"{i}. `{r['route']}` -> `{r['path']}:{r['line']}`" for i, r in enumerate(surfaces["routes"][:15], start=1))
         _emit("journeys/primary-flows.md", "Primary API & User Journeys", "journey", j_body, ["domain/glossary"])
-
     reqs = sorted((wiki / "requirements").glob("*.md")) if (wiki / "requirements").is_dir() else []
     req_ref = f"[[requirements/{reqs[0].stem}]]" if reqs else "none"
     matrix_rows = [
@@ -566,7 +507,6 @@ def build_kb(project: Path, *, write: bool = True) -> dict[str, object]:
         c_cell = f"`{surfaces['routes'][0]['path']}:{surfaces['routes'][0]['line']}`" if surfaces["routes"] else "-"
         matrix_rows.append(f"| {req_ref} | [[domain/glossary]] | {c_cell} | {t_cell} |")
     _emit("traceability-matrix.md", "Traceability Matrix", "domain", "\n".join(matrix_rows), ["domain/glossary"])
-
     if write:
         rebuild_index(project, wiki_dir=wiki)
     return {
@@ -574,8 +514,6 @@ def build_kb(project: Path, *, write: bool = True) -> dict[str, object]:
         "written": written,
         "counts": {k: len(v) for k, v in surfaces.items()},
     }
-
-
 def kb_impact(project: Path, query_or_url: str) -> dict[str, object]:
     """Cross-reference Business KB notes & tests to produce an Impact & Coverage Brief (#698)."""
     project = Path(project)
@@ -605,7 +543,6 @@ def kb_impact(project: Path, query_or_url: str) -> dict[str, object]:
                     touched_technology.append(rel)
     try:
         from runtime import domain_technology
-
         for hit in domain_technology.resolve_technology_for_path(project, str(query_or_url or "")):
             nrel = str(hit.get("note") or "")
             if nrel and nrel not in touched_technology:
@@ -635,8 +572,6 @@ def kb_impact(project: Path, query_or_url: str) -> dict[str, object]:
         "existing_tests": matching_tests,
         "missing_pyramid_layers": missing_layers,
     }
-
-
 def lint(project: Path) -> list[dict[str, str]]:
     """Run Obsidian vault lint checks: broken wikilinks, orphans, frontmatter, staleness, duplicates, secrets."""
     project = Path(project)
@@ -695,8 +630,6 @@ def lint(project: Path) -> list[dict[str, str]]:
     for left, right, score in explore.near_duplicates(bodies):
         findings.append({"code": "near-duplicate", "path": right, "detail": f"similar to {left} ({score:.2f})"})
     return findings
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Obsidian-compatible raw/ + wiki/ domain vault, DSL Studio & Layered KB CLI.")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -814,7 +747,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "chaosbrain-writeback":
         from runtime import chaosbrain_heal
-
         raw_txt = args.file.read_text(encoding="utf-8") if args.file else args.summary
         try:
             payload = json.loads(raw_txt) if raw_txt.strip().startswith("{") else raw_txt
@@ -823,7 +755,6 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(chaosbrain_heal.chaosbrain_writeback(args.project, payload), sort_keys=True))
         return 0
     from runtime import domain_layers, domain_technology
-
     if args.cmd == "discover-contexts":
         print(json.dumps(domain_layers.discover_contexts(args.project), sort_keys=True))
         return 0
@@ -891,7 +822,5 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(res, sort_keys=True))
         return 0 if res["ok"] else 1
     return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

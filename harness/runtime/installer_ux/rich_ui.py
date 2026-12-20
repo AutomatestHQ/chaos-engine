@@ -1,11 +1,7 @@
 """Optional rich panels for doctor and the wizard. Stdlib text remains the default."""
-
 from __future__ import annotations
-
 import os
 import sys
-
-
 def rich_enabled(stream=None, *, json_mode: bool = False, plain: bool = False, ascii_mode: bool = False) -> bool:
     """True only on a TTY when rich imports and color is allowed."""
     if json_mode or plain or ascii_mode or os.environ.get("NO_COLOR"):
@@ -19,8 +15,6 @@ def rich_enabled(stream=None, *, json_mode: bool = False, plain: bool = False, a
     except ImportError:
         return False
     return True
-
-
 def render_doctor_table(components: dict, *, stream=None) -> str:
     """Doctor rows. Falls back to plain lines when rich is absent."""
     rows = []
@@ -32,7 +26,6 @@ def render_doctor_table(components: dict, *, stream=None) -> str:
         return "\n".join(f"{name}: {status}" for name, status in rows)
     from rich.console import Console
     from rich.table import Table
-
     table = Table(title="Doctor")
     table.add_column("Component")
     table.add_column("Status")
@@ -41,8 +34,6 @@ def render_doctor_table(components: dict, *, stream=None) -> str:
     console = Console(file=stream, force_terminal=True)
     console.print(table)
     return "\n".join(f"{name}: {status}" for name, status in rows)
-
-
 def render_attention_panel(items: list, *, stream=None) -> str:
     """Attention items. Plain text when rich is not in use."""
     lines = [str(item) for item in items]
@@ -51,6 +42,5 @@ def render_attention_panel(items: list, *, stream=None) -> str:
         return body
     from rich.console import Console
     from rich.panel import Panel
-
     Console(file=stream, force_terminal=True).print(Panel(body, title="Needs attention"))
     return body

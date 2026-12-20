@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """Install and remove receipt-bound project adapters for coding agents."""
-
 from __future__ import annotations
-
 import contextlib
-
 import base64
 import ctypes
 import errno
@@ -24,7 +21,6 @@ import subprocess  # nosec B404 - probes resolved local tool executables.
 import sys
 import time
 from pathlib import Path, PurePosixPath
-
 if "_ce_load_module" not in globals():
     try:
         from hooks._part_loader import (
@@ -41,8 +37,6 @@ if "_ce_load_module" not in globals():
             load_module as _ce_load_module,
             load_optional as _ce_load_optional,
         )
-
-
 def _load_common():
     try:
         import runtime.common as module
@@ -54,26 +48,18 @@ def _load_common():
     path = (here.parents[1] if here.parent.name.endswith("_parts") else here.parent) / "common.py"
     key = f"_ce_common_{hashlib.sha256(str(path).encode('utf-8')).hexdigest()[:12]}"
     return _ce_load_module(key, path, cache=True)
-
-
 is_link_or_reparse = _load_common().is_link_or_reparse
-
-
 def _source_root() -> Path:
     """Repo root when runtime lives under harness/; overlay/runtime parent otherwise."""
     runtime = Path(__file__).resolve().parent
     parent = runtime.parent
     return parent.parent if parent.name == "harness" else parent
-
-
 def _layout_vendor_root():
     try:
         from runtime.repo_layout import vendor_root
     except ImportError:
         from repo_layout import vendor_root
     return vendor_root(_source_root())
-
-
 def _bind_java_pack() -> dict[str, object]:
     """Bind the java pack (maven_tools.py) into this controller's namespace."""
     runtime = Path(__file__).resolve().parent
@@ -89,8 +75,6 @@ def _bind_java_pack() -> dict[str, object]:
     except ImportError:
         from repo_layout import packs_root
     return binding.bind_pack(globals(), packs_root(repo) / "java" / "maven_tools.py")
-
-
 _JAVA_PACK = _bind_java_pack()
 LEGACY_MAVEN_TOOLS_SERVER = _JAVA_PACK["LEGACY_MAVEN_TOOLS_SERVER"]
 remove_exact_legacy_native_maven_codex_block = _JAVA_PACK["remove_exact_legacy_native_maven_codex_block"]
@@ -99,8 +83,6 @@ maven_tools_cache_root = _JAVA_PACK["maven_tools_cache_root"]
 exact_legacy_native_maven_server = _JAVA_PACK["exact_legacy_native_maven_server"]
 discover_maven_tools_runtime = _JAVA_PACK["discover_maven_tools_runtime"]
 _add_maven_server = _JAVA_PACK["_add_maven_server"]
-
-
 RECEIPT_NAME = ".chaos-engine-hosts.json"
 ROLLBACK_PREVIOUS_RECEIPT = "rollbackPreviousReceipt"
 ROLLBACK_PREVIOUS_ACCOUNT_RECEIPT = "rollbackPreviousAccountReceipt"
@@ -129,8 +111,6 @@ def _vendor_pin_commit(name: str, root: Path | None = None) -> str:
     if not isinstance(commit, str) or re.fullmatch(r"[0-9a-f]{40}", commit) is None:
         raise ValueError(f"vendor pin commit is invalid: {name}")
     return commit
-
-
 CAVEMAN_PLUGIN_NAME = "caveman"
 CAVEMAN_PLUGIN_VERSION = "0.1.0"
 CAVEMAN_UPSTREAM_COMMIT = _vendor_pin_commit("caveman")
@@ -219,14 +199,10 @@ LEGACY_MANAGED_PATHS = (
     ".gemini/settings.json",
     ".codex/config.toml",
 )
-
-
 def default_mempalace_wing(project_name: str) -> str:
     """Return the shared `{repository}_main` wing for a new MemPalace config."""
     safe = re.sub(r"[^a-z0-9]+", "_", project_name.casefold()).strip("_") or "project"
     return f"{safe}_main"
-
-
 def project_identity_name(project: Path) -> str:
     """Return the repository identity, independent of a checkout/worktree folder name."""
     try:
@@ -247,8 +223,6 @@ def project_identity_name(project: Path) -> str:
         if candidate:
             return candidate
     return project.name
-
-
 def _memory_project_valid(project_config: object) -> bool:
     return (
         isinstance(project_config, dict)
@@ -258,8 +232,6 @@ def _memory_project_valid(project_config: object) -> bool:
         and isinstance(project_config.get("name"), str)
         and bool(project_config["name"].strip())
     )
-
-
 def _memory_options_valid(memory_options: object, required: set[str]) -> bool:
     budget = memory_options.get("defaultTokenBudget") if isinstance(memory_options, dict) else None
     return (
@@ -274,8 +246,6 @@ def _memory_options_valid(memory_options: object, required: set[str]) -> bool:
             or isinstance(memory_options.get("saveContextPacks"), bool)
         )
     )
-
-
 def validate_memory_config(content: bytes) -> None:
     try:
         config = json.loads(content)
@@ -304,8 +274,6 @@ def validate_memory_config(content: bytes) -> None:
         valid = False
     if not valid:
         raise ValueError("invalid Memory configuration")
-
-
 def migrate_memory_config(content: bytes) -> bytes:
     validate_memory_config(content)
     config = json.loads(content)
@@ -323,15 +291,12 @@ def migrate_memory_config(content: bytes) -> bytes:
     payload = (json.dumps(migrated, indent=2, sort_keys=True) + "\n").encode()
     validate_memory_config(payload)
     return payload
-
-
 def memory_schema_assets() -> Path:
     root = Path(__file__).resolve().parents[1]
     try:
         from repo_layout import harness_root
     except ImportError:
         from runtime.repo_layout import harness_root
-
     preferred = harness_root(root) / "schemas" / "memory-v5"
     if preferred.is_dir():
         return preferred
@@ -339,8 +304,6 @@ def memory_schema_assets() -> Path:
     if preferred.is_dir():
         return preferred
     return root / "assets" / "memory-v5"
-
-
 def validate_memory_storage(project: Path) -> None:
     schema_root = project / ".memory/schema"
     for name in MEMORY_SCHEMA_FILES:
@@ -360,8 +323,6 @@ def validate_memory_storage(project: Path) -> None:
                 raise ValueError("invalid Memory storage")
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError("invalid Memory storage") from error
-
-
 # Mirrors dependencies.MEMPALACE_OWNED_EXCLUDES (#6540); a test keeps them equal.
 MEMPALACE_OWNED_EXCLUDES = (
     "mempalace.yaml",
@@ -387,8 +348,6 @@ MEMPALACE_OWNED_EXCLUDES = (
     "**/*.bundle.js",
     "**/*-embedded.html",
 )
-
-
 def merge_owned_mempalace_excludes_bytes(content: bytes) -> bytes:
     """Append missing owned exclude_patterns; preserve every existing entry (#7465).
 
@@ -414,7 +373,6 @@ def merge_owned_mempalace_excludes_bytes(content: bytes) -> bytes:
                 if item:
                     present.add(item)
     missing = [pattern for pattern in MEMPALACE_OWNED_EXCLUDES if pattern not in present]
-
     if not missing:
         return content
     addition = "".join(f"  - '{pattern}'\n" for pattern in missing)
@@ -440,8 +398,6 @@ def merge_owned_mempalace_excludes_bytes(content: bytes) -> bytes:
     if block is None:
         return content
     return (text[: block.end()] + addition + text[block.end() :]).encode()
-
-
 def ensure_owned_mempalace_excludes(project: Path) -> bool:
     """Merge missing owned excludes on disk (#7465). Safe for consumer tracked yaml."""
     configuration = Path(project).resolve() / "mempalace.yaml"
@@ -453,8 +409,6 @@ def ensure_owned_mempalace_excludes(project: Path) -> bool:
         return False
     configuration.write_bytes(after)
     return True
-
-
 def validate_mempalace_config(content: bytes) -> None:
     try:
         text = content.decode("utf-8")
@@ -486,8 +440,6 @@ def validate_mempalace_config(content: bytes) -> None:
         )
     ):
         raise ValueError("invalid MemPalace configuration")
-
-
 def retrieval_configs_healthy(project: Path) -> bool:
     try:
         validate_memory_config((project / ".memory/config.json").read_bytes())
@@ -496,8 +448,6 @@ def retrieval_configs_healthy(project: Path) -> bool:
     except (OSError, ValueError):
         return False
     return True
-
-
 LEGACY_MEMORY_V5_OBJECT_FIELDS = frozenset(
     {
         "body_path", "content_hash", "created_at", "evidence", "facets", "id",
@@ -529,8 +479,6 @@ LEGACY_MEMORY_V5_RELATION_REQUIRED_FIELDS = frozenset(
 LEGACY_MEMORY_V5_PREDICATES = frozenset(
     {"affects", "derived_from", "documents", "mentions", "related_to", "summarizes", "supersedes", "supports"}
 )
-
-
 def legacy_memory_v5_objects_compatible(project: Path) -> bool:
     """Recognize the historical v5 corpus without rewriting persistent data."""
     try:
@@ -603,8 +551,6 @@ def legacy_memory_v5_objects_compatible(project: Path) -> bool:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
         return False
     return True
-
-
 def memory_schema_validation_failure(output: str) -> bool:
     try:
         payload = json.loads(output)
@@ -612,8 +558,6 @@ def memory_schema_validation_failure(output: str) -> bool:
         return False
     error = payload.get("error") if isinstance(payload, dict) else None
     return isinstance(error, dict) and error.get("code") == "MemorySchemaValidationFailed"
-
-
 def memory_schema_issue_paths(output: str) -> list[str]:
     """List `path field` pairs from a MemorySchemaValidationFailed payload."""
     try:
@@ -626,8 +570,6 @@ def memory_schema_issue_paths(output: str) -> list[str]:
         if isinstance(item, dict) and item.get("path")
     ]
     return sorted(set(found)) or ["see `memory check --json`"]
-
-
 def account_command_environment(account_commands: dict[str, str] | None = None) -> dict[str, str]:
     """Build a probe environment from the receipt-managed Node executable."""
     environment = os.environ.copy()
@@ -642,8 +584,6 @@ def account_command_environment(account_commands: dict[str, str] | None = None) 
                 str(managed_node.parent), environment.get("PATH", ""),
             ))
     return environment
-
-
 RUNTIME_MEMORY_OBJECT_TYPES = frozenset(
     {"project", "feature", "decision", "gotcha", "question"}
 )
@@ -685,8 +625,6 @@ RUNTIME_MEMORY_OBJECT_FIELDS = frozenset(
         "updated_at",
     }
 )
-
-
 def _normalize_memory_evidence(evidence: object) -> list[dict[str, str]]:
     if not isinstance(evidence, list):
         return []
@@ -709,22 +647,16 @@ def _normalize_memory_evidence(evidence: object) -> list[dict[str, str]]:
                 kind = "source"
             normalized.append({"kind": kind, "id": item})
     return normalized
-
-
 def _mapped_memory_type(value: dict[str, object]) -> str:
     mapped_type = value.get("type")
     if mapped_type in RUNTIME_MEMORY_OBJECT_TYPES:
         return str(mapped_type)
     return LEGACY_MEMORY_TYPE_MAP.get(str(mapped_type), "gotcha")
-
-
 def _remap_memory_id(old_id: object, mapped_type: str) -> str:
     if not isinstance(old_id, str) or "." not in old_id:
         return f"{mapped_type}.migrated"
     rest = old_id.split(".", 1)[1]
     return f"{mapped_type}.{rest}"
-
-
 def _memory_object_content_hash(sidecar: dict[str, object], body: str) -> str:
     """Match scripts/ci/validate_agent_setup.memory_content_hash (Memory CLI recipe)."""
     payload = {key: value for key, value in sidecar.items() if key != "content_hash"}
@@ -733,8 +665,6 @@ def _memory_object_content_hash(sidecar: dict[str, object], body: str) -> str:
     )
     blob = canonical + "\n" + body.replace("\r\n", "\n")
     return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()
-
-
 def _remap_evidence_memory_ids(
     evidence: list[dict[str, str]], id_map: dict[str, str]
 ) -> list[dict[str, str]]:
@@ -745,8 +675,6 @@ def _remap_evidence_memory_ids(
         else:
             remapped.append(item)
     return remapped
-
-
 def _migrate_one_memory_object(
     value: dict[str, object], id_map: dict[str, str]
 ) -> dict[str, object]:
@@ -772,8 +700,6 @@ def _migrate_one_memory_object(
     if "superseded_by" in value and "superseded_by" not in migrated:
         migrated["superseded_by"] = value["superseded_by"]
     return migrated
-
-
 def _rewrite_memory_events(project: Path, id_map: dict[str, str]) -> bytes | None:
     events_path = project / ".memory/events.jsonl"
     if not events_path.is_file():
@@ -797,12 +723,9 @@ def _rewrite_memory_events(project: Path, id_map: dict[str, str]) -> bytes | Non
     payload = ("\n".join(rewritten_lines) + ("\n" if rewritten_lines else "")).encode()
     events_path.write_bytes(payload)
     return original
-
-
 def migrate_legacy_memory_store(project: Path) -> dict[str, object]:
     """Rewrite historical Memory objects to the runtime schema. Fail closed."""
     from datetime import datetime, timezone
-
     project = Path(project)
     if not legacy_memory_v5_objects_compatible(project):
         return {"status": "skipped", "reason": "not-legacy-v5"}
@@ -889,27 +812,20 @@ def migrate_legacy_memory_store(project: Path) -> dict[str, object]:
                 pass
         return {"status": "failed", "reason": f"transform-failed:{error}"}
     return {"status": "migrated", "backup": str(backup), "objects": len(objects)}
-
-
 _MEMORY_PROBE_CACHE: dict[tuple[str, int, int], tuple[float, dict[str, str]]] = {}
 _MEMORY_PROBE_RUNNERS: dict[tuple[str, int, int], int] = {}
-
-
 def _memory_store_dir(project: Path) -> Path:
     local = project / ".memory"
     if local.is_dir():
         return local
     try:
         from runtime.user_paths import workspace_state_dir
-
         ext = workspace_state_dir(project) / "memory"
         if ext.is_dir():
             return ext
     except ImportError:
         pass
     return local
-
-
 def _memory_store_fingerprint(project: Path) -> tuple[str, int, int]:
     store = _memory_store_dir(project)
     if not store.is_dir():
@@ -926,13 +842,9 @@ def _memory_store_fingerprint(project: Path) -> tuple[str, int, int]:
             if st.st_mtime_ns > newest_ns:
                 newest_ns = st.st_mtime_ns
     return (str(project.resolve()), count, newest_ns)
-
-
 def _dynamic_memory_timeout(object_count: int) -> int:
     # Scale cleanly from 45s base up to 120s on large/mounted disks
     return min(120, max(45, 45 + (object_count // 150) * 15))
-
-
 def _clear_stale_memory_locks(project: Path, *, max_age_seconds: float = 30.0) -> list[str]:
     store = _memory_store_dir(project)
     removed: list[str] = []
@@ -947,8 +859,6 @@ def _clear_stale_memory_locks(project: Path, *, max_age_seconds: float = 30.0) -
         except OSError:
             continue
     return removed
-
-
 def _fast_inprocess_memory_check(project: Path) -> dict[str, str]:
     # Under-100ms stdlib fallback when subprocess CLI times out on cold/mounted storage.
     store = _memory_store_dir(project)
@@ -975,8 +885,6 @@ def _fast_inprocess_memory_check(project: Path) -> dict[str, str]:
         "code": "memory-check-timeout-self-healed",
         "reason": f"memory CLI timed out on slow filesystem; verified {checked} store JSON file(s) in-process",
     }
-
-
 def retrieval_runtime_status(
     project: Path,
     account_commands: dict[str, str] | None = None,
@@ -995,14 +903,12 @@ def retrieval_runtime_status(
     ):
         return dict(cached[1])
     timeout_sec = _dynamic_memory_timeout(fp[1])
-
     def _legacy_result() -> dict[str, str]:
         return {
             "status": "compatible-legacy",
             "compatibility": "legacy-v5-read-only",
             "reason": "installed Memory runtime rejects known legacy v5 storage",
         }
-
     def _try_migrate() -> dict[str, str] | None:
         if not migrate or not legacy_memory_v5_objects_compatible(project):
             return None
@@ -1012,7 +918,6 @@ def retrieval_runtime_status(
         return retrieval_runtime_status(
             project, account_commands, migrate=False
         )
-
     for arguments in (("status", "--json"), ("check", "--json")):
         result = None
         for attempt in range(2):
@@ -1082,12 +987,8 @@ def retrieval_runtime_status(
     _MEMORY_PROBE_CACHE[fp] = (time.monotonic(), dict(healthy_doc))
     _MEMORY_PROBE_RUNNERS[fp] = id(subprocess.run)
     return healthy_doc
-
-
 def retrieval_runtime_healthy(project: Path) -> bool:
     return retrieval_runtime_status(project).get("status") == "healthy"
-
-
 def _sqlite_runtime_valid(
     database: Path,
     *,
@@ -1123,8 +1024,6 @@ def _sqlite_runtime_valid(
             )
     except (OSError, sqlite3.DatabaseError):
         return False
-
-
 def _sqlite_connection_ok(
     connection: sqlite3.Connection,
     *,
@@ -1163,17 +1062,11 @@ def _sqlite_connection_ok(
     ).fetchone() != (1,):
         return False
     return True
-
-
 def repository_map_resolver_present(project: Path) -> bool:
     return (project / "tools/repository-map/resolve_mempalace.py").is_file()
-
-
 def _operator_python() -> str:
     """Operator CLI spelling: Windows py -3, POSIX python3."""
     return "py -3" if os.name == "nt" else "python3"
-
-
 def centralized_mempalace_status() -> dict[str, str]:
     cli = _operator_python()
     return {
@@ -1183,11 +1076,7 @@ def centralized_mempalace_status() -> dict[str, str]:
             f"use {cli} scripts/agents/knowledge_stores.py status"
         ),
     }
-
-
 _STORES_STATUS = None
-
-
 def _stores_status_module():
     """Load stores.py for resolve_palace. Does not create a palace directory."""
     global _STORES_STATUS
@@ -1204,15 +1093,11 @@ def _stores_status_module():
         sys.dont_write_bytecode = previous
     _STORES_STATUS = module
     return module
-
-
 def _palace_env_set() -> bool:
     for name in ("CHAOS_ENGINE_MEMPALACE", "SHA" + "FT_MEMPALACE"):
         if os.environ.get(name, "").strip():
             return True
     return False
-
-
 def _status_palace(project: Path) -> Path:
     """Palace to classify. A shaft resolver keeps the local path for existing probes.
 
@@ -1243,8 +1128,6 @@ def _status_palace(project: Path) -> Path:
     except OSError:
         return local
     return local
-
-
 def mempalace_sidecar_paths(palace: Path) -> tuple[Path, Path]:
     """Documentation and revision sidecars live beside the palace, not inside it."""
     parent = Path(palace).parent
@@ -1252,8 +1135,6 @@ def mempalace_sidecar_paths(palace: Path) -> tuple[Path, Path]:
         parent / "mempalace-documentation-pages.json",
         parent / "mempalace-source-revision.json",
     )
-
-
 def resolved_central_palace(project: Path) -> Path | None:
     """Return the resolver palace path when it is absolute and printable."""
     resolver = project / "tools/repository-map/resolve_mempalace.py"
@@ -1275,14 +1156,10 @@ def resolved_central_palace(project: Path) -> Path | None:
         return None
     path = Path(palace)
     return path if path.is_absolute() else None
-
-
 _MEMPALACE_OPERATOR_BACKUP = re.compile(
     r"^(?:.*\.(?:bak|backup|old|orig)(?:\..*)?|.*~|sqlite_exact\.sqlite3(?:-wal|-shm)?\.(?:bak|backup).*)$",
     re.IGNORECASE,
 )
-
-
 def _corrupt_palace_gate(palace: Path) -> dict[str, str] | None:
     """Load stores.corrupt_palace_gate. Doctor reports quarantine + rebuild, not hits."""
     path = Path(__file__).resolve().with_name("stores.py")
@@ -1293,8 +1170,6 @@ def _corrupt_palace_gate(palace: Path) -> dict[str, str] | None:
     finally:
         sys.dont_write_bytecode = previous
     return module.corrupt_palace_gate(palace)
-
-
 def quarantine_mempalace_operator_backups(
     palace: Path, children: list[Path] | None = None
 ) -> list[Path]:
@@ -1322,8 +1197,6 @@ def quarantine_mempalace_operator_backups(
         except OSError:
             continue
     return moved
-
-
 def attempt_mempalace_sqlite_exact_heal(palace: Path) -> bool:
     """Bounded FTS5 rebuild for malformed sqlite_exact inverted indexes (#5630)."""
     exact = palace / "sqlite_exact.sqlite3"
@@ -1359,9 +1232,6 @@ def attempt_mempalace_sqlite_exact_heal(palace: Path) -> bool:
     finally:
         if connection is not None:
             connection.close()
-
-
-
 def _classify_missing_exact_after_quarantine(palace: Path) -> dict[str, str]:
     """#7431: quarantine leftovers without a live sqlite are recovery-required."""
     quarantine = palace / ".chaos-engine-quarantine"
@@ -1379,8 +1249,6 @@ def _classify_missing_exact_after_quarantine(palace: Path) -> dict[str, str]:
             ),
         }
     return {"status": "initialization-required", "backend": "sqlite_exact"}
-
-
 def _classify_exact_mempalace(
     palace: Path,
     exact: Path,
@@ -1464,8 +1332,6 @@ def _classify_exact_mempalace(
             }
         return {"status": "healthy", "backend": "sqlite_exact"}
     return _classify_missing_exact_after_quarantine(palace)
-
-
 def mempalace_directory_status(palace: Path) -> dict[str, str]:
     """Classify one MemPalace directory without importing its native backend."""
     if is_link_or_reparse(palace):
@@ -1480,7 +1346,6 @@ def mempalace_directory_status(palace: Path) -> dict[str, str]:
             "status": "recovery-required",
             "detail": "MemPalace state path is not a directory",
         }
-
     chroma = palace / "chroma.sqlite3"
     exact = palace / "sqlite_exact.sqlite3"
     try:
@@ -1530,7 +1395,6 @@ def mempalace_directory_status(palace: Path) -> dict[str, str]:
                 "ChaosEngine will not open its native index"
             ),
         }
-
     wal = Path(f"{exact}-wal")
     shared_memory = Path(f"{exact}-shm")
     sidecar = palace / ".mempalace"
@@ -1576,8 +1440,6 @@ def mempalace_directory_status(palace: Path) -> dict[str, str]:
                 "detail": "MemPalace state contains unrecognized recoverable data",
             }
     return _classify_exact_mempalace(palace, exact, wal, shared_memory, sidecar, mined)
-
-
 def mempalace_runtime_status(project: Path) -> dict[str, str]:
     """Classify project-local or centralized MemPalace state.
 
@@ -1618,5 +1480,3 @@ def mempalace_runtime_status(project: Path) -> dict[str, str]:
                 return central_status
         return centralized_mempalace_status()
     return status
-
-

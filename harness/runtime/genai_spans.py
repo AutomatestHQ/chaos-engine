@@ -6,16 +6,13 @@ Span names and attributes follow the GenAI agent span conventions:
 invoke_agent {agent} and execute_tool {tool}, with gen_ai.operation.name and
 gen_ai.provider.name required. Spans stay in project state.
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
 import re
 from pathlib import Path
 from typing import Any
-
 SCHEMA_VERSION = 1
 INDEX_RELATIVE = Path(".chaos-engine-state") / "genai-spans" / "index.json"
 EVAL_TASK_ID = "reg-genai-spans-6518"
@@ -39,8 +36,6 @@ PRIVATE = (
     re.compile(r"(?i)https?://"),
     re.compile(r"`"),
 )
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -51,16 +46,10 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def index_path(project: Path | None = None) -> Path:
     return project_root(project) / INDEX_RELATIVE
-
-
 def _empty() -> dict[str, Any]:
     return {"schemaVersion": SCHEMA_VERSION, "spans": []}
-
-
 def load_index(project: Path | None = None) -> dict[str, Any]:
     path = index_path(project)
     if not path.is_file():
@@ -70,14 +59,10 @@ def load_index(project: Path | None = None) -> dict[str, Any]:
         raise ValueError("genai span index schema is unsupported")
     document.setdefault("spans", [])
     return document
-
-
 def _save(document: dict[str, Any], project: Path | None) -> None:
     path = index_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
 def _field(value: str, label: str) -> str:
     text = " ".join(value.split())
     if not text or len(text) > MAX_FIELD or not SLUG.fullmatch(text):
@@ -86,12 +71,9 @@ def _field(value: str, label: str) -> str:
         if pattern.search(text):
             raise ValueError(f"{label} contains private text")
     return text
-
-
 def manifest_lists_task(manifest: Path | None = None) -> bool:
     if manifest is None:
         from runtime.repo_layout import harness_suite_manifest
-
         found = harness_suite_manifest(Path(__file__))
         manifest = found if found.is_file() else None
     if manifest is None or not Path(manifest).is_file():
@@ -107,13 +89,9 @@ def manifest_lists_task(manifest: Path | None = None) -> bool:
         and task.get("set") == "regression"
         for task in tasks
     )
-
-
 def _ids(material: str) -> tuple[str, str]:
     digest = hashlib.sha256(material.encode()).hexdigest()
     return digest[:32], digest[32:48]
-
-
 def emit_span(
     operation: str,
     provider: str,
@@ -162,8 +140,6 @@ def emit_span(
     document["spans"] = spans[-128:]
     _save(document, project)
     return item
-
-
 def summary(project: Path | None = None) -> dict[str, Any]:
     document = load_index(project)
     spans = [row for row in document.get("spans") or [] if isinstance(row, dict)]
@@ -176,8 +152,6 @@ def summary(project: Path | None = None) -> dict[str, Any]:
         "evalGateOpen": manifest_lists_task(),
         "status": "healthy" if spans else "absent",
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -206,7 +180,5 @@ def main(argv: list[str] | None = None) -> int:
         payload = summary(args.project)
     print(json.dumps(payload, sort_keys=True))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

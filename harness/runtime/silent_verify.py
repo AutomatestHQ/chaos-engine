@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Silent-on-success / errors-only verification wrappers (#5654 / HumanLayer)."""
-
 from __future__ import annotations
-
 import argparse
 import os
 import subprocess  # nosec B404 - fixed argv list only, never shell=True.
@@ -10,7 +8,6 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -20,12 +17,8 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 SUCCESS_EXIT = 0
 FAILURE_EXIT = 2
-
-
 def silent_result(
     ok: bool,
     *,
@@ -39,8 +32,6 @@ def silent_result(
     line = " ".join(str(failure_message).split()).strip() or "verification failed"
     target.write(line + "\n")
     return FAILURE_EXIT
-
-
 def run_argv(argv: Sequence[str], *, cwd: Path | None = None) -> int:
     """Run a fixed argv list; swallow green stdout; keep one failure line."""
     if not argv:
@@ -57,8 +48,6 @@ def run_argv(argv: Sequence[str], *, cwd: Path | None = None) -> int:
     detail = (completed.stderr or completed.stdout or "").strip().splitlines()
     message = detail[-1] if detail else f"command failed (exit {completed.returncode})"
     return silent_result(False, failure_message=message)
-
-
 def check_callable(fn: Callable[[], Any], *, failure_message: str | None = None) -> int:
     try:
         result = fn()
@@ -67,14 +56,10 @@ def check_callable(fn: Callable[[], Any], *, failure_message: str | None = None)
     if result is False:
         return silent_result(False, failure_message=failure_message or "check returned false")
     return SUCCESS_EXIT
-
-
 def _load(name: str):
     path = Path(__file__).resolve().with_name(name)
     module = _ce_load_module(f"chaos_engine_silent_{name}", path)
     return module
-
-
 def verify_session_start_budget(project: Path | None = None) -> int:
     """Check the SessionStart locator byte budget used on Check/Stop."""
     hook_path = Path(__file__).resolve().parents[1] / "hooks" / "lifecycle.py"
@@ -89,13 +74,10 @@ def verify_session_start_budget(project: Path | None = None) -> int:
         )
     # Record bytes for metrics (#5653) when project root is available.
     import contextlib
-
     with contextlib.suppress(Exception):
         counters = _load("learning_counters.py")
         counters.record_session_start_bytes(len(encoded), project=project)
     return SUCCESS_EXIT
-
-
 def verify_learning_session_finalize(session_id: str, *, disposition: str = "issues-first") -> int:
     learning_session = _load("learning_session.py")
     try:
@@ -103,8 +85,6 @@ def verify_learning_session_finalize(session_id: str, *, disposition: str = "iss
     except Exception as error:  # noqa: BLE001
         return silent_result(False, failure_message=str(error))
     return SUCCESS_EXIT
-
-
 def verify_eval_parity(fixtures: Path | None = None) -> int:
     core_root = Path(__file__).resolve().parents[1]
     candidate_roots = [core_root]
@@ -132,8 +112,6 @@ def verify_eval_parity(fixtures: Path | None = None) -> int:
         False,
         failure_message="eval-parity validator missing (set CHAOS_ENGINE_ALLOW_MISSING_EVAL=1 to skip)",
     )
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -161,7 +139,5 @@ def main(argv: list[str] | None = None) -> int:
     if command and command[0] == "--":
         command = command[1:]
     return run_argv(command)
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -3,15 +3,12 @@
 Callers re-export these names. Bootstrap keeps inline copies for a curl|bash
 run that has not downloaded ``runtime/`` yet, then rebinds when this file exists.
 """
-
 from __future__ import annotations
-
 import hashlib
 import os
 import re
 import sys
 from pathlib import Path
-
 MINIMUM_PYTHON = (3, 14)
 _BRANCH_PATTERN = re.compile(r"[^\x00-\x20\x7f~^:?*\\\[\]]+")
 KG_COMPANION_FILES = frozenset({
@@ -19,8 +16,6 @@ KG_COMPANION_FILES = frozenset({
     "knowledge_graph.sqlite3-wal",
     "knowledge_graph.sqlite3-shm",
 })
-
-
 def is_kg_only_palace(palace: Path) -> bool:
     """True when ``palace`` is a non-empty dir holding ``knowledge_graph.sqlite3`` and only regular KG companion files."""
     try:
@@ -37,8 +32,6 @@ def is_kg_only_palace(palace: Path) -> bool:
         )
     except OSError:
         return False
-
-
 def runtime_module(root: Path, name: str) -> Path:
     """Prefer runtime/<name>; fall back to harness/runtime or a flat older tree."""
     root = Path(root)
@@ -50,15 +43,9 @@ def runtime_module(root: Path, name: str) -> Path:
             if nested.is_file():
                 return nested
     return (bases[-1] if bases else root) / name
-
-
 def file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 _file_sha256 = file_sha256
-
-
 def is_link_or_reparse(path: Path) -> bool:
     if path.is_symlink():
         return True
@@ -67,8 +54,6 @@ def is_link_or_reparse(path: Path) -> bool:
     except FileNotFoundError:
         return False
     return bool(attributes & 0x400)
-
-
 def valid_branch(branch: str) -> bool:
     parts = branch.split("/")
     return (
@@ -82,8 +67,6 @@ def valid_branch(branch: str) -> bool:
         and branch != "HEAD"
         and all(part and not part.startswith(".") and not part.endswith(".lock") for part in parts)
     )
-
-
 def python_floor_message(version: tuple[int, ...] | None = None) -> str:
     """What is missing, why, and the one fix (#7766)."""
     found = ".".join(str(part) for part in (version or sys.version_info)[:3])

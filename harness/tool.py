@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
 """Resolve and run a project-local tool."""
-
 from __future__ import annotations
-
 import importlib.util
 import os
 import sys
 import time
 from pathlib import Path
-
 # Cold `entry` skips unused stdlib; importing this file still binds subprocess.
 _ENTRY_MAIN = __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "entry"
 if _ENTRY_MAIN:
@@ -19,8 +16,6 @@ else:
     import re
     import shutil
     import subprocess  # nosec B404 - executes only fixed owned tool names.
-
-
 def _ce_load_module(module_name: str, path: Path, *, cache: bool = False):
     try:
         from hooks._part_loader import load_module
@@ -30,8 +25,6 @@ def _ce_load_module(module_name: str, path: Path, *, cache: bool = False):
             sys.path.insert(0, _here)
         from hooks._part_loader import load_module
     return load_module(module_name, path, cache=cache)
-
-
 def runtime_module(root: Path, name: str) -> Path:
     """Prefer runtime/<name> under overlay, harness/, or a flat older tree."""
     root = Path(root)
@@ -39,18 +32,13 @@ def runtime_module(root: Path, name: str) -> Path:
         if nested.is_file():
             return nested
     return root / name
-
-
 def overlay_file(root: Path, relative: str) -> Path:
     from runtime.repo_layout import harness_root
     path = harness_root(root) / relative
     return path if path.exists() else root / relative
-
-
 def _runpy(path: Path, run_name: str) -> dict:
     """Load *path* source and exec it under *run_name*. Zip-safe."""
     import zipfile
-
     source = None
     member_path = str(path)
     try:
@@ -68,20 +56,16 @@ def _runpy(path: Path, run_name: str) -> dict:
                     continue
     if source is None:
         raise FileNotFoundError(f"script not found: {path}")
-
     code = compile(source, member_path, "exec")
     namespace: dict = {"__name__": run_name, "__file__": member_path}
     exec(code, namespace)
     return namespace
-
-
 TOOLS = {"uv", "mempalace", "mempalace-mcp", "graphify", "memory", "memory-mcp"}
 MEMORY_ORIGIN_MAIN_TOOLS = frozenset({"memory", "memory-mcp"})
 ADVISORY_ORIGIN_MAIN_TOOLS = frozenset({"mempalace", "mempalace-mcp", "graphify"})
 DEFAULT_REMOTE = "origin"
 FETCH_RETRY_ATTEMPTS = 4
 FETCH_RETRY_BASE_SECONDS = 1.0
-
 DEFAULT_BRANCH_FALLBACKS = ("main", "master")
 HELP_FLAGS = frozenset({"--help", "-h", "help"})
 UPGRADE_USAGE = (
@@ -91,8 +75,6 @@ UPGRADE_USAGE = (
     "Upgrade the installed ChaosEngine overlay in place via bootstrap.py."
 )
 _CAPTURE_STORES = frozenset({"mempalace", "graphify"})
-
-
 CORE_ENTRY_FILES = ("identity.md", "companions/ethics-card.md", "skills/chaos-engine/SKILL.md")
 _COMPANION_FILES = {
     "caveman": "companions/caveman-ultra.md",
@@ -105,57 +87,38 @@ _STOP_PHRASES = (
     ("radio_silence", ("stop radio silence", "verbose mode")),
 )
 _STYLE_MARKERS = {"<!-- caveman -->": "caveman", "<!-- ponytail -->": "ponytail", "<!-- radio silence -->": "radio_silence"}
-
-
 def stopped_companions(opt_out: str) -> frozenset[str]:
     """Same phrases as hooks/lifecycle.py stopped_companion_names. Entry does not import it."""
     folded = str(opt_out or "").casefold()
     if "normal mode" in folded:
         return frozenset(_COMPANION_FILES)
     return frozenset(name for name, phrases in _STOP_PHRASES if any(p in folded for p in phrases))
-
-
 def entry_files(opt_out: str = "") -> tuple[str, ...]:
     stopped = stopped_companions(opt_out)
     if stopped >= frozenset(_COMPANION_FILES):
         return CORE_ENTRY_FILES
     return CORE_ENTRY_FILES + ("companions/style-card.md",)
-
-
 def python_cli() -> str:
     """Operator spelling shared with resolve_command. Windows has no python3.exe."""
     return "py -3" if os.name == "nt" else "python3"
-
-
 def _up_attr(attr: str, *args, default=None):
     try:
         p = Path(__file__).resolve().parent / "runtime" / "user_paths.py"
         return getattr(_load_runtime_file("user_paths.py"), attr)(*args) if p.is_file() else default
     except (NotImplementedError, OSError, AttributeError):
         return default
-
 def _tool_cli(root: Path | None = None) -> str:
     return ".chaos-engine/tool.py" if root is None or root.name == ".chaos-engine" else _up_attr("tool_cli_for_root", root, default=".chaos-engine/tool.py")
-
 def _stamp_path(root: Path) -> Path:
     return root / "runtime" / "entry-stamp" if root.name == ".chaos-engine" else _up_attr("entry_stamp_path", root, default=root / "runtime" / "entry-stamp")
-
 def _has_stamp_gate(root: Path) -> bool:
     return True if root.name == ".chaos-engine" else bool(_up_attr("is_user_payload_root", root, default=False))
-
-
 def entry_retrieve(installed_root: Path | None = None) -> str:
     return f'Run `{python_cli()} {_tool_cli(installed_root)} retrieve --store graphify|mempalace "<q>"` before the first broad search; record `retrieve: used` or `skipped(<reason>)`.\n'
-
-
 def retrieve_refusal(installed_root: Path | None = None) -> str:
     return f'run `{python_cli()} {_tool_cli(installed_root)} retrieve --store graphify|mempalace "<q>"` first'
-
-
 def entry_full_hint(digest: str, installed_root: Path | None = None) -> str:
     return f"ChaosEngine entry unchanged ({digest}); new conversation, context summary, or cards not in context: run `{python_cli()} {_tool_cli(installed_root)} entry --full`.\n"
-
-
 def _style_sections(text: str) -> dict[str, str]:
     sections: dict[str, str] = {}
     current = ""
@@ -167,8 +130,6 @@ def _style_sections(text: str) -> dict[str, str]:
         elif current and line.strip() != "caveman=ultra. ponytail=ultra.":
             sections[current] += line
     return {name: body.strip() for name, body in sections.items()}
-
-
 def _companion_bundle(installed_root: Path, opt_out: str) -> str:
     """One style card. Stop phrases drop a register independently. A divergent card file still shows."""
     stopped = stopped_companions(opt_out)
@@ -191,8 +152,6 @@ def _companion_bundle(installed_root: Path, opt_out: str) -> str:
     if not parts and card_text.strip() and stopped < frozenset(_COMPANION_FILES):
         parts.append(f"<!-- companions/style-card.md -->\n{card_text.strip()}\n")
     return "\n".join(parts)
-
-
 def delegate_entry(installed_root: Path) -> str:
     """Identity Truth, the ethics card, and the delegate card. No router."""
     identity = overlay_file(installed_root, "identity.md").read_text(encoding="utf-8")
@@ -202,8 +161,6 @@ def delegate_entry(installed_root: Path) -> str:
     ethics = overlay_file(installed_root, "companions/ethics-card.md").read_text(encoding="utf-8").strip()
     card = (installed_root / "references" / "delegate-card.md").read_text(encoding="utf-8").strip()
     return "\n\n".join(part for part in (truth, ethics, card) if part) + "\n"
-
-
 def _context_budget_module(installed_root: Path):
     """Load read-only context-budget module (#495 REQ-1)."""
     for candidate in (
@@ -216,8 +173,6 @@ def _context_budget_module(installed_root: Path):
             except Exception:  # nosec B110 - entry must not fail on probe error
                 break
     return None
-
-
 def entry_bundle(installed_root: Path, opt_out: str = "", *, full: bool = False) -> str:
     """#6377: one startup bundle for bots that auto-load nothing (Grok Bot, GPTs)."""
     mod = _context_budget_module(installed_root)
@@ -257,8 +212,6 @@ def entry_bundle(installed_root: Path, opt_out: str = "", *, full: bool = False)
     parts.extend(footer_lines)
     parts.append(entry_retrieve(installed_root))
     return "\n".join(parts)
-
-
 def entry_identity_line(installed_root: Path) -> str:
     """Repo-local ChaosEngine git identity outside allowed remotes → one warning line."""
     path = runtime_module(installed_root, "commit_identity.py")
@@ -269,7 +222,6 @@ def entry_identity_line(installed_root: Path) -> str:
     if not path.is_file():
         return ""
     import importlib.util
-
     try:
         module = _ce_load_module("_ce_commit_identity_entry", path)
     except Exception:  # nosec B110 - entry must not crash
@@ -277,8 +229,6 @@ def entry_identity_line(installed_root: Path) -> str:
     project = _resolve_invocation_project(installed_root)[0]
     warn = module.entry_identity_warning(project)
     return (warn + "\n") if warn else ""
-
-
 def _tasks_root() -> Path:
     if override := os.environ.get("CHAOS_ENGINE_TASKS_DIR"):
         return Path(override)
@@ -289,15 +239,12 @@ def _tasks_root() -> Path:
         sd = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
         return Path(sd) / "tasks" if sd else Path.cwd() / ".chaos-engine-state" / "tasks"
     return Path(os.environ.get("XDG_STATE_HOME") or str(home / ".local" / "state")) / "chaos-engine" / "tasks"
-
-
 def _entry_unfinished_fast(project: Path) -> str:
     """Same listing as task_ledger.unfinished_listing, without importing that module."""
     root = _tasks_root()
     if not root.is_dir():
         return ""
     import json
-
     try:
         stale_days = float(os.environ.get("CHAOS_ENGINE_RESUME_STALE_DAYS") or 7)
     except ValueError:
@@ -357,14 +304,10 @@ def _entry_unfinished_fast(project: Path) -> str:
         tag = " [stale]" if stale else ""
         lines.append(f"- {name}{tag} ({when}): Resume at: {nxt}")
     return "\n".join(lines) + "\n"
-
-
 def entry_unfinished(installed_root: Path) -> str:
     """#8065 R3: unfinished task checkpoints for this project, newest first ('' when none)."""
     project = _resolve_invocation_project(installed_root)[0] if _has_stamp_gate(installed_root) else Path.cwd()
     return _entry_unfinished_fast(project)
-
-
 def _load_wake_pack(installed_root: Path):
     """Load runtime/wake_pack.py from the installed root or colocated source tree."""
     candidates = (
@@ -375,8 +318,6 @@ def _load_wake_pack(installed_root: Path):
         if path.is_file():
             return _ce_load_module("_chaos_engine_wake_pack", path)
     return None
-
-
 def _env_memory_project(installed_root: Path) -> Path:
     if installed_root.name in {".chaos-engine", "harness"} or (
         installed_root.name == "chaos-engine"
@@ -384,13 +325,9 @@ def _env_memory_project(installed_root: Path) -> Path:
     ):
         return installed_root.parent
     return _resolve_invocation_project(installed_root)[0]
-
-
 def _claude_project_key(root: str) -> str:
     """ASCII twin of wake_pack's ``re.sub(r'[^A-Za-z0-9-]', '-', root)``."""
     return "".join(ch if ("A" <= ch <= "Z" or "a" <= ch <= "z" or ch.isdigit() or ch == "-") else "-" for ch in root)
-
-
 def _memory_index_present(project: Path) -> bool:
     """shortcut: miss-path of wake_pack.find_memory_index_files, upgrade when that finder grows a root."""
     environ = os.environ
@@ -427,8 +364,6 @@ def _memory_index_present(project: Path) -> bool:
         except OSError:
             continue
     return False
-
-
 def entry_env_memory(installed_root: Path) -> str:
     """#205: surface OS/shell/tools memory index hints only when entries match (0 bytes otherwise)."""
     try:
@@ -442,12 +377,9 @@ def entry_env_memory(installed_root: Path) -> str:
         return (hints + "\n") if hints else ""
     except Exception:  # nosec B110 - entry must not crash
         return ""
-
-
 def env_memory_command(installed_root: Path, arguments: list[str]) -> int:
     """`tool.py env-memory [--tools a,b] [--memory-dir DIR]`: print matching MEMORY.md lines (#205)."""
     import argparse
-
     if arguments and arguments[0] in HELP_FLAGS:
         print(
             "usage: tool.py env-memory [--tools a,b] [--memory-dir DIR] [--project PATH]\n"
@@ -476,13 +408,9 @@ def env_memory_command(installed_root: Path, arguments: list[str]) -> int:
     if hints:
         print(hints)
     return 0
-
-
 def _load_runtime_file(name: str):
     path = Path(__file__).resolve().parent / "runtime" / name
     return _ce_load_module(f"_ce_tool_{name.replace('.', '_')}", path)
-
-
 def entry_output(
     installed_root: Path,
     full: bool = False,
@@ -518,8 +446,6 @@ def entry_output(
         + entry_env_memory(installed_root)
         + entry_unfinished(installed_root)
     )
-
-
 def _entry_cli(arguments: list[str]) -> tuple[bool, str, str, str, str, str]:
     full = False
     project = ""
@@ -558,8 +484,6 @@ def _entry_cli(arguments: list[str]) -> tuple[bool, str, str, str, str, str]:
             rest.append(arg)
         index += 1
     return full, project, request, tier, " ".join(rest), role
-
-
 def _memory_save_main(arguments: list[str]) -> int | None:
     outcome = _load_runtime_file("memory_save.py").intercept(arguments)
     if outcome is None:
@@ -570,14 +494,11 @@ def _memory_save_main(arguments: list[str]) -> int | None:
     if err:
         sys.stderr.write(err)
     return code
-
-
 def _entry_output(installed_root: Path, full: bool = False, opt_out: str = "") -> str:
     bundle = entry_bundle(installed_root, opt_out, full=full)
     if not _has_stamp_gate(installed_root):
         return bundle
     import hashlib
-
     digest = hashlib.sha256(bundle.encode("utf-8")).hexdigest()[:12]
     try:
         unchanged = _stamp_path(installed_root).read_text(encoding="utf-8").split(" ", 1)[0].strip() == digest
@@ -588,12 +509,9 @@ def _entry_output(installed_root: Path, full: bool = False, opt_out: str = "") -
         return identity + entry_full_hint(digest, installed_root)
     write_entry_stamp(installed_root, opt_out, digest)
     return identity + bundle
-
-
 def write_entry_stamp(installed_root: Path, opt_out: str = "", digest: str = "") -> None:
     """The one load-stamp writer: `entry` (bots) and SessionStart/PreCompact (CLI hooks)."""
     import hashlib
-
     if not digest:
         digest = hashlib.sha256(entry_bundle(installed_root, opt_out).encode("utf-8")).hexdigest()[:12]
     stamp = _stamp_path(installed_root)
@@ -602,18 +520,12 @@ def write_entry_stamp(installed_root: Path, opt_out: str = "", digest: str = "")
         stamp.write_text(f"{digest} {int(time.time())} {opt_out}".rstrip() + "\n", encoding="utf-8")
     except OSError:
         pass
-
-
 def entry_stamp_time(installed_root: Path) -> int:
     try:
         return int(_stamp_path(installed_root).read_text(encoding="utf-8").split(" ", 2)[1])
     except (OSError, ValueError, IndexError):
         return 0
-
-
 RETRIEVE_REFUSAL = retrieve_refusal()
-
-
 def retrieve_owed(installed_root: Path, arguments: list[str]) -> bool:
     """Bot twin of the CLI Stop retrieve gate: a work step needs a retrieve since the last load."""
     if not _has_stamp_gate(installed_root) or len(arguments) < 2 or arguments[1] in {"done", "--budget"} or "--start" in arguments or "--budget" in arguments:
@@ -623,13 +535,9 @@ def retrieve_owed(installed_root: Path, arguments: list[str]) -> bool:
         return False
     module = _ce_load_module("_chaos_engine_justification", gate)
     return not module.retrieved_since(_resolve_invocation_project(installed_root)[0], entry_stamp_time(installed_root))
-
-
 LOAD_STAMP_MAX_AGE = 40 * 60
 LOAD_STAMP_GATED = {"checkpoint", "resume"}
 LOAD_STAMP_REFUSAL = "run entry --full"
-
-
 def load_stamp_fresh(installed_root: Path, now: float | None = None) -> bool:
     """Load-stamp gate: the cards were printed by `entry --full` (or a changed bundle) under 40 min ago."""
     if not _has_stamp_gate(installed_root):
@@ -640,8 +548,6 @@ def load_stamp_fresh(installed_root: Path, now: float | None = None) -> bool:
     except (OSError, ValueError):
         return False
     return 0 <= age <= LOAD_STAMP_MAX_AGE and digest == hashlib.sha256(entry_bundle(installed_root, " ".join(phrase).strip()).encode("utf-8")).hexdigest()[:12]
-
-
 def load_stamp_refusal(installed_root: Path, tool: str) -> str:
     """#7207: say why the stamp is stale and list every step, in order."""
     try:
@@ -656,15 +562,11 @@ def load_stamp_refusal(installed_root: Path, tool: str) -> str:
     else:
         steps += [f"`{_tool_cli(installed_root)} {tool} <task>`"]
     return f"{LOAD_STAMP_REFUSAL} ({why}). Order: " + "; then ".join(steps)
-
-
 MAINTAIN_STASH = "chaos-engine-maintain"
 MAINTAIN_RELOAD = (
     "Reload now: re-read `.chaos-engine/skills/chaos-engine/SKILL.md` and both companion "
     "cards (bots without hooks: `tool.py entry`, see references/bot-entry.md).\n"
 )
-
-
 def _bind_runner(runner):
     """Default runner is subprocess.run. Entry leaves subprocess unbound until a git command."""
     if runner is not None:
@@ -672,23 +574,17 @@ def _bind_runner(runner):
     global subprocess
     if subprocess is None:
         import subprocess as module
-
         subprocess = module
     return subprocess.run
-
-
 def _maintain_git(project: Path, *args: str, runner=None) -> subprocess.CompletedProcess:
     return _bind_runner(runner)(  # nosec B603 - fixed Git argv, no shell.
         [_git_executable(), *args], cwd=project, capture_output=True, text=True, check=False
     )
-
-
 def maintain_sync(project: Path, *, runner=None) -> tuple[bool, str]:
     """Fast-forward the default-branch checkout, keeping tracked edits (#6377)."""
     runner = _bind_runner(runner)
     def git(*args: str) -> subprocess.CompletedProcess:
         return _maintain_git(project, *args, runner=runner)
-
     branch = default_branch_name(project)
     current = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     if current != branch:
@@ -737,24 +633,16 @@ def maintain_sync(project: Path, *, runner=None) -> tuple[bool, str]:
     if not merged:
         return False, f"sync: failed (not a fast-forward of {DEFAULT_REMOTE}/{branch})"
     return True, f"sync: fast-forwarded {behind} commit(s)" + (", edits kept" if dirty else "")
-
-
 MAINTAIN_UNKNOWN_SOURCE = (
     "maintain: cannot recover the install source from its digest; rerun the install one-liner "
     "(or set CHAOS_ENGINE_REPOSITORY=owner/repository) (#6664)"
 )
-
-
 MAINTAIN_NO_LOCAL_SOURCE = (
     "maintain: this harness was installed from a local source and the project has no "
     "chaos-engine/install.py to reinstall from; rerun the install one-liner (#6757)"
 )
-
-
 def _digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
-
-
 def _origin_repository(project: Path) -> str:
     """`owner/name` of the project's origin remote, or "" when it is not a GitHub remote."""
     try:
@@ -763,23 +651,16 @@ def _origin_repository(project: Path) -> str:
         return ""
     match = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", url)
     return match.group(1) if match else ""
-
-
 def _match_digest(digest: object, candidates: tuple[str, ...], *, fold: bool = False) -> str:
     """First candidate whose sha256 equals the recorded digest, else ""."""
     for candidate in candidates:
         if candidate and _digest(candidate.casefold() if fold else candidate) == digest:
             return candidate
     return ""
-
-
 INSTALL_SOURCE_RECORD = ".chaos-engine-state/install-source.json"
-
-
 def _recorded_install_source(project: Path) -> tuple[str, str]:
     """`repository`/`branch` the bootstrap wrote to local, untracked state."""
     import json
-
     try:
         value = json.loads((project / INSTALL_SOURCE_RECORD).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -789,8 +670,6 @@ def _recorded_install_source(project: Path) -> tuple[str, str]:
     repository, branch = value.get("repository"), value.get("branch")
     return (repository if isinstance(repository, str) else "",
             branch if isinstance(branch, str) else "")
-
-
 def recorded_source(source: dict, project: Path) -> tuple[str, str]:
     """Plain `repository`/`branch` win; git-digest installs match candidates by sha256 (#6664).
 
@@ -807,21 +686,14 @@ def recorded_source(source: dict, project: Path) -> tuple[str, str]:
         source.get("branchSha256"),
         (default_branch_name(project), *DEFAULT_BRANCH_FALLBACKS, recorded_branch))
     return repository, branch
-
-
 STORES_REFRESH_JOB = "stores-refresh"
-
-
 def _upgrade_helper(installed_root: Path):
     path = runtime_module(installed_root, "upgrade_helper.py")
     path = path if path.is_file() else Path(__file__).resolve().parent / "runtime" / "upgrade_helper.py"
     return _runpy(path, "_ce_upgrade_helper") if path.is_file() else {}
-
-
 def maintain_commands(installed_root: Path, project: Path) -> list[list[str]]:
     """Reinstall from the recorded source, then doctor and a stale-store refresh (#906)."""
     import json
-
     manifest = json.loads((installed_root / "manifest.json").read_text(encoding="utf-8"))
     source = manifest.get("source", {})
     uh = _upgrade_helper(installed_root)
@@ -847,8 +719,6 @@ def maintain_commands(installed_root: Path, project: Path) -> list[list[str]]:
         [python, str(installed_root / "tool.py"), "job", "start", STORES_REFRESH_JOB, "--",
          python, str(installed_root / "tool.py"), "stores", "refresh", "--if-stale"],
     ]
-
-
 def local_reinstall_command(project: Path) -> list[str]:
     """Reinstall a `kind: local` harness from a snapshot of the project's own source (#6757)."""
     snapshot = _runpy(
@@ -859,12 +729,9 @@ def local_reinstall_command(project: Path) -> list[str]:
     commit = _maintain_git(project, "rev-parse", "HEAD").stdout.strip()
     return [sys.executable, str(snapshot / "install.py"), "install", "--project", str(project),
             "--source", str(snapshot), "--commit", commit]
-
-
 def refresh_runs_superseded_code(installed_root: Path, project: Path) -> bool:
     """A live stores refresh started before the reinstall replaced stores.py keeps running old code."""
     import json
-
     lease_path = project / ".chaos-engine-state/jobs" / STORES_REFRESH_JOB / "lease.json"
     stores = runtime_module(installed_root, "stores.py")
     try:
@@ -875,8 +742,6 @@ def refresh_runs_superseded_code(installed_root: Path, project: Path) -> bool:
     if not isinstance(lease, dict) or lease.get("state") != "running":
         return False
     return float(lease.get("started_at") or 0) < installed_at
-
-
 def maintain(installed_root: Path, *, runner=None) -> int:
     """`tool.py maintain`: sync, reinstall, doctor, refresh, reload (#6377)."""
     runner = _bind_runner(runner)
@@ -917,8 +782,6 @@ def maintain(installed_root: Path, *, runner=None) -> int:
             return completed.returncode or 1
     print(MAINTAIN_RELOAD, end="")
     return 0
-
-
 def _resolve_overlay_root(installed_root: Path, project: Path) -> Path:
     rl_path = Path(__file__).resolve().parent / "runtime" / "repo_layout.py"
     if rl_path.is_file():
@@ -926,8 +789,6 @@ def _resolve_overlay_root(installed_root: Path, project: Path) -> Path:
     return installed_root if (installed_root / "manifest.json").is_file() else (
         project / ".chaos-engine" if (project / ".chaos-engine" / "manifest.json").is_file() else installed_root
     )
-
-
 def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
     """`tool.py upgrade`: reinstall overlay or run multi-repo workspace sweep (#184, #906)."""
     if arguments and arguments[0] in HELP_FLAGS:
@@ -970,19 +831,14 @@ def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
     if not given("--branch") and not given("--commit"): cmd.extend(["--branch", branch])
     cmd.extend(arguments)
     return int(runner(cmd, cwd=project, check=False).returncode)
-
-
 def tool_help_text() -> str:
     """One usage text for every host. There is no per-host help."""
     names = ", ".join(sorted(TOOLS | {"architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "doctor", "pre-push", "operation-boundary", "dsl", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "catalog", "state-path", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt"}))
     render_fn = _load_help_renderer()
     return render_fn(names)
-
-
 def _load_help_renderer():
     """Exec harness_index help without re-entering __main__."""
     import zipfile
-
     here = Path(__file__).resolve()
     member = "runtime/harness_index.py"
     candidate = here.parent / member
@@ -994,23 +850,17 @@ def _load_help_renderer():
     namespace = {"__name__": "_chaos_engine_render_help", "__file__": member}
     exec(compile(source, member, "exec"), namespace)  # nosec B102 - owned help module
     return namespace["render_tool_help_text"]
-
-
 def _record_store_output(installed_root: Path, store: str, text: str) -> None:
     path = installed_root / "hooks" / "retrieve_justification.py"
     if path.is_file() and text.strip() and callable(fn := _runpy(path, "chaos_engine_retrieve_justification").get("record_citations")):
         sid = _up_attr("resolve_env_session_id", default="") or None
         fn(shared_project_root(_resolve_invocation_project(installed_root)[0]), store, text, **({"session_id": sid} if sid else {}))
-
-
 def _git_executable() -> str:
     """Resolve git once to an absolute path (Bandit B607 parity, #6165)."""
     git = shutil.which("git")
     if git is None:
         raise FileNotFoundError("git executable not found on PATH")
     return git
-
-
 def shared_project_root(project: Path) -> Path:
     """Resolve the primary checkout that owns shared MemPalace / Memory / Graphify state."""
     if not (project / "tools/repository-map/resolve_mempalace.py").is_file():
@@ -1044,8 +894,6 @@ def shared_project_root(project: Path) -> Path:
     if not common.is_absolute():
         common = (project / common).resolve()
     return common.parent.resolve()
-
-
 def default_branch_name(root: Path) -> str:
     """Resolve the remote default branch from origin/HEAD, else a conventional fallback."""
     try:
@@ -1068,12 +916,8 @@ def default_branch_name(root: Path) -> str:
         # No git or no probe: fall back to the first documented default below.
         pass
     return DEFAULT_BRANCH_FALLBACKS[0]
-
-
 def default_remote_ref(root: Path) -> str:
     return f"{DEFAULT_REMOTE}/{default_branch_name(root)}"
-
-
 def sync_fix_next(root: Path) -> str:
     branch = default_branch_name(root)
     # Two lines: PowerShell 5.1 rejects ``&&``.
@@ -1081,8 +925,6 @@ def sync_fix_next(root: Path) -> str:
         f"git fetch {DEFAULT_REMOTE} {branch}\n"
         f"git merge --ff-only {DEFAULT_REMOTE}/{branch}"
     )
-
-
 def origin_main_revisions(root: Path) -> tuple[str, str]:
     """Return (HEAD, remote default-branch tip) for the primary checkout."""
     revisions = subprocess.run(  # nosec B603 - fixed Git query, no shell.
@@ -1099,21 +941,15 @@ def origin_main_revisions(root: Path) -> tuple[str, str]:
             f"(not synchronized with {ref}). fix-next: {sync_fix_next(root)}"
         )
     return revisions[0], revisions[1]
-
-
 QUIET_ENVIRONMENT = {
     "TQDM_DISABLE": "1",
     "HF_HUB_DISABLE_PROGRESS_BARS": "1",
     "TRANSFORMERS_VERBOSITY": "error",
     "TOKENIZERS_PARALLELISM": "false",
 }
-
-
 def quiet_environment(environment: dict[str, str]) -> dict[str, str]:
     """#6179: retrieval output carries answers, not download progress bars."""
     return {**environment, **QUIET_ENVIRONMENT}
-
-
 def desync_notice_applies(repo: Path) -> bool:
     """#6179: detached session worktrees never see the default-branch desync notice."""
     try:
@@ -1128,8 +964,6 @@ def desync_notice_applies(repo: Path) -> bool:
         return True
     # `symbolic-ref -q` exits 1 only for a detached HEAD; other failures keep the notice.
     return completed.returncode != 1
-
-
 def origin_main_desync_message(head: str, origin_main: str, root: Path | None = None) -> str:
     """Name HEAD != the default-branch tip and print the fast-forward fix-next (#5591)."""
     root = root or Path.cwd()
@@ -1138,8 +972,6 @@ def origin_main_desync_message(head: str, origin_main: str, root: Path | None = 
         f"primary checkout HEAD ({head}) != {ref} ({origin_main}) "
         f"(not synchronized with {ref}). fix-next: {sync_fix_next(root)}"
     )
-
-
 def enforce_tool_origin_main_policy(project: Path, tool: str) -> None:
     """Hard-fail Memory tools when HEAD != the default branch; soft-warn advisory tools."""
     if not (project / "tools/repository-map/resolve_mempalace.py").is_file():
@@ -1154,16 +986,12 @@ def enforce_tool_origin_main_policy(project: Path, tool: str) -> None:
         raise ValueError(message)
     if (tool in ADVISORY_ORIGIN_MAIN_TOOLS or retrieve) and desync_notice_applies(project):
         print(f"warning: {message}", file=sys.stderr)
-
-
 def load_host_controller(installed_root: Path):
     """Load the colocated state classifier without requiring a Python package."""
     path = runtime_module(installed_root, "hosts.py")
     if not path.is_file():
         raise ValueError("ChaosEngine host controller could not be loaded")
     return _runpy(path, "_chaos_engine_runtime_hosts")
-
-
 def _load_stores(installed_root: Path):
     """Load the colocated store resolver, including a source tree beside tool.py."""
     candidates = (runtime_module(installed_root, "stores.py"), runtime_module(Path(__file__).resolve().parent, "stores.py"))
@@ -1171,8 +999,6 @@ def _load_stores(installed_root: Path):
         if path.is_file():
             return _runpy(path, "_chaos_engine_stores")
     raise ValueError("ChaosEngine store resolver could not be loaded")
-
-
 def bind_store_invocation(tool: str, invocation: list[str], project: Path, installed_root: Path) -> list[str]:
     """Pin MemPalace and Graphify invocations to the shared repository stores."""
     if tool not in {"mempalace", "mempalace-mcp", "graphify"} or len(invocation) < 2:
@@ -1186,20 +1012,14 @@ def bind_store_invocation(tool: str, invocation: list[str], project: Path, insta
         return [invocation[0], *stores["inject_mempalace_arguments"](invocation[1:], palace)]
     graph_json = stores["resolve_graph_out"](project) / "graph.json"
     return [invocation[0], *stores["inject_graphify_arguments"](invocation[1:], graph_json)]
-
-
 def search_local_tools(query: str, limit: int = 5, root: Path | None = None) -> list[dict]:
     """Rank harness index, MCP names, and the level-1 catalog. Never more than ``limit``."""
     p = Path(__file__).resolve().parent / "runtime" / "brain_cli.py"
     return (_ce_load_module("_ce_brain_cli_tool", p, cache=True) if p.is_file() else __import__("runtime.brain_cli", fromlist=("brain_cli",))).search_local_tools(query, limit=limit, root=root, runtime_module_fn=runtime_module, runpy_fn=_runpy)
-
-
 def tools_command(installed_root: Path, arguments: list[str]) -> int:
     """`tool.py tools search <query> --limit N`."""
     p = Path(__file__).resolve().parent / "runtime" / "brain_cli.py"
     return (_ce_load_module("_ce_brain_cli_tool", p, cache=True) if p.is_file() else __import__("runtime.brain_cli", fromlist=("brain_cli",))).tools_command(installed_root, arguments, runtime_module_fn=runtime_module, runpy_fn=_runpy)
-
-
 def _resolve_invocation_project(installed_root: Path, arguments: list[str] | None = None) -> tuple[Path, list[str]]:
     rl_path = Path(__file__).resolve().parent / "runtime" / "repo_layout.py"
     if rl_path.is_file():
@@ -1207,8 +1027,6 @@ def _resolve_invocation_project(installed_root: Path, arguments: list[str] | Non
     resolved = Path(installed_root).resolve()
     proj = resolved.parent if resolved.name in {".chaos-engine", "harness"} else Path.cwd().resolve()
     return proj, list(arguments or ())
-
-
 def stores_command(installed_root: Path, arguments: list[str]) -> int:
     """Refresh, describe, or schedule the shared MemPalace, Graphify, and Memory stores."""
     stores = _load_stores(installed_root)
@@ -1232,12 +1050,9 @@ def stores_command(installed_root: Path, arguments: list[str]) -> int:
         return int(stores["refresh_registered"]())
     if action == "coverage":
         import json
-
         print(json.dumps(stores["store_coverage"](project), separators=(",", ":")))
         return 0
     raise ValueError(f"unsupported stores command: {action}")
-
-
 def mempalace_mcp_arguments(installed_root: Path, arguments: list[str]) -> list[str]:
     """Resolve the one owned palace and return its native MCP arguments."""
     project, _ = _resolve_invocation_project(installed_root)
@@ -1261,13 +1076,9 @@ def mempalace_mcp_arguments(installed_root: Path, arguments: list[str]) -> list[
         )
     backend = stores["mempalace_backend_flag"](palace) if "mempalace_backend_flag" in stores else "sqlite_exact"
     return ["--palace", str(palace), "--backend", str(backend), *extra]
-
-
 def guard_mempalace_mcp(installed_root: Path, arguments: list[str]) -> None:
     """Compatibility wrapper for callers that only need validation."""
     mempalace_mcp_arguments(installed_root, arguments)
-
-
 def resolve_command(installed_root: Path, tool: str, arguments: list[str] | None = None) -> list[str]:
     if tool not in TOOLS:
         raise ValueError(f"unsupported ChaosEngine tool: {tool}")
@@ -1283,8 +1094,6 @@ def resolve_command(installed_root: Path, tool: str, arguments: list[str] | None
         )
     controller = _runpy(path, "_chaos_engine_runtime_dependencies")
     return controller["active_dispatch"](project, tool, arguments or [])
-
-
 def resolve_maven_tools_command(installed_root: Path) -> list[str]:
     """Resolve java + cached jar via hosts discover_maven_tools_runtime (#5782)."""
     controller = load_host_controller(installed_root)
@@ -1299,8 +1108,6 @@ def resolve_maven_tools_command(installed_root: Path) -> list[str]:
         )
     java, jar = runtime
     return [str(java), "-jar", str(jar), "--spring.profiles.active=no-context7"]
-
-
 # In-process stdlib scripts.
 PRODUCTION_RUNTIME = (
     "conformance.py",
@@ -1326,8 +1133,6 @@ PRODUCTION_RUNTIME = (
     "windows_py_shim.py",
     "workflow_induce.py",
 )
-
-
 def load_production_runtime(installed_root: Path) -> tuple[str, ...]:
     """Import runtime modules shared by evals and product commands."""
     loaded: list[str] = []
@@ -1338,8 +1143,6 @@ def load_production_runtime(installed_root: Path) -> tuple[str, ...]:
         _ce_load_module(f"_ce_prod_{path.stem}", path)
         loaded.append(name)
     return tuple(loaded)
-
-
 SCRIPT_TOOLS = {
     "dod": "dod.py",
     "usage": "session_token_usage.py",
@@ -1375,8 +1178,6 @@ SCRIPT_TOOLS = {
     "learning-session": "learning_session.py",
     "reflection": "hooks/reflection.py",
 }
-
-
 def script_tool(installed_root: Path, tool: str, arguments: list[str]) -> int:
     if tool in LOAD_STAMP_GATED and not load_stamp_fresh(installed_root):
         print(load_stamp_refusal(installed_root, tool), file=sys.stderr)
@@ -1401,8 +1202,6 @@ def script_tool(installed_root: Path, tool: str, arguments: list[str]) -> int:
     if tool == "prompt":
         return int(module["main_prompt"](arguments, installed_root))
     return int(module["main"](arguments))
-
-
 def upstream_issues_text(installed_root: Path) -> str:
     """Return the issue URL and safe gh commands for filing a harness bug."""
     _ir = runtime_module(installed_root, "issue_repository.py")
@@ -1423,8 +1222,6 @@ def upstream_issues_text(installed_root: Path) -> str:
         f'Push-Location $env:TEMP; try {{ gh issue create --repo {repo} '
         "--title \'<short cause>\' --body-file \"$env:TEMP\\ce-issue.md\" }} finally {{ Pop-Location }}"
     ) + "\n"
-
-
 def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int | None:
     if tool in {"issues", "upstream-issues"}:
         if arguments and arguments[0] in {"--help", "-h"}:
@@ -1518,8 +1315,6 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
         fn = _runpy(runtime_module_path, "_chaos_engine_lr_dispatch")["local_runtime_dispatch"]
         return fn(arguments)
     return None
-
-
 def _dispatch_process(installed_root: Path, tool: str, arguments: list[str]) -> int:
     if tool == "mempalace-mcp":
         arguments = mempalace_mcp_arguments(installed_root, arguments)
@@ -1559,8 +1354,6 @@ def _dispatch_process(installed_root: Path, tool: str, arguments: list[str]) -> 
                 pass
         return completed.returncode
     return subprocess.call(invocation, env=environment, cwd=project)  # nosec B603
-
-
 def _configure_utf8_streams() -> None:
     for stream in (sys.stdout, sys.stderr):
         if callable(getattr(stream, "reconfigure", None)):
@@ -1568,15 +1361,11 @@ def _configure_utf8_streams() -> None:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except (AttributeError, OSError, ValueError):
                 pass
-
-
 def _dispatch_any(installed_root: Path, tool: str, arguments: list[str]) -> int:
     from runtime.brain_cli import maybe_provision_user_engine
     maybe_provision_user_engine(installed_root, tool, arguments, _resolve_invocation_project, shared_project_root)
     local = _dispatch_core(installed_root, tool, arguments)
     return local if local is not None else _dispatch_process(installed_root, tool, arguments)
-
-
 def main() -> int:
     _configure_utf8_streams()
     installed_root = Path(__file__).resolve().parent
@@ -1594,7 +1383,5 @@ def main() -> int:
     except (OSError, RuntimeError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 1
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

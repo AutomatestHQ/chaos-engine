@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
 """Probe optional local OpenAI-compat runtimes. Stdlib only. Never installs or starts them."""
-
 from __future__ import annotations
-
 import argparse
 import json
 import shutil
 import sys
 from pathlib import Path
-
 _SCRIPTS_ROOT = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_ROOT not in sys.path:
     sys.path.insert(0, _SCRIPTS_ROOT)
-
 from _probe_common import (  # noqa: E402
     LOOPBACK_HOSTS,
     STATES,
@@ -24,9 +20,7 @@ from _probe_common import (  # noqa: E402
     loopback_models_url,
     parse_model_ids,
 )
-
 BACKEND_IDS = ("ollama", "lmstudio", "llamacpp")
-
 # Discovery defaults per product. CE never starts these servers.
 BACKENDS: dict[str, dict[str, object]] = {
     "ollama": {
@@ -45,24 +39,16 @@ BACKENDS: dict[str, dict[str, object]] = {
         "binaries": ("llama-server", "llama-cpp-server"),
     },
 }
-
-
 def binary_present(backend: str) -> bool:
     """Return whether a known CLI for this backend is on PATH. Never executes it."""
     binaries = BACKENDS[backend]["binaries"]
     if not isinstance(binaries, tuple):
         return False
     return any(shutil.which(name) is not None for name in binaries)
-
-
 def default_url(backend: str) -> str:
     return str(BACKENDS[backend]["default_url"])
-
-
 def openai_base(backend: str) -> str:
     return str(BACKENDS[backend]["openai_base"])
-
-
 def probe_backend(backend: str, url: str | None = None, *, timeout: float = TIMEOUT_SECONDS) -> str:
     if backend not in BACKENDS:
         raise ValueError(f"unknown backend: {backend}")
@@ -71,16 +57,12 @@ def probe_backend(backend: str, url: str | None = None, *, timeout: float = TIME
         raise ValueError("non-loopback local OpenAI-compat URL ignored")
     answered, body = fetch_models(target, timeout=timeout)
     return classify(binary_present(backend), answered, answered and is_models_payload(body))
-
-
 def resolve_backends(backend: str) -> tuple[str, ...]:
     if backend == "all":
         return BACKEND_IDS
     if backend not in BACKENDS:
         raise ValueError(f"unknown backend: {backend}")
     return (backend,)
-
-
 def cmd_probe(args: argparse.Namespace) -> int:
     backends = resolve_backends(args.backend)
     if args.url is not None and len(backends) != 1:
@@ -102,8 +84,6 @@ def cmd_probe(args: argparse.Namespace) -> int:
         for backend, state in results:
             print(f"{backend} {state}")
     return 0
-
-
 def cmd_attest(args: argparse.Namespace) -> int:
     backends = resolve_backends(args.backend)
     if args.url is not None and len(backends) != 1:
@@ -139,8 +119,6 @@ def cmd_attest(args: argparse.Namespace) -> int:
         payload["models_url"] = rows[0]["models_url"]
     print(json.dumps(payload, sort_keys=True))
     return 0 if ready_any else 1
-
-
 def cmd_models(args: argparse.Namespace) -> int:
     backends = resolve_backends(args.backend)
     if len(backends) != 1:
@@ -163,8 +141,6 @@ def cmd_models(args: argparse.Namespace) -> int:
         for mid in ids:
             print(mid)
     return 0
-
-
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend", default="all", choices=(*BACKEND_IDS, "all"), help="runtime profile (default: %(default)s)")
@@ -175,8 +151,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     models_p = sub.add_parser("models", help="list model ids when READY (session only)")
     models_p.add_argument("--json", action="store_true", help="JSON object with models array")
     return parser.parse_args(argv)
-
-
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     # Ambient OPENAI_BASE_URL / OLLAMA_HOST / LMS_* are intentionally unread.
@@ -189,7 +163,5 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_models(args)
     print(f"unknown command: {command}", file=sys.stderr)
     return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

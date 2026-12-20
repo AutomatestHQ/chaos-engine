@@ -3,9 +3,7 @@
 Pure functions are tested without Windows; the shell wrappers call them only
 where the behavior lives in install.sh / install.ps1.
 """
-
 from __future__ import annotations
-
 from .corners import (
     ANTIVIRUS_RETRY_DELAYS,
     antivirus_exclusion_hint,
@@ -33,7 +31,6 @@ from .wizard import (
     prompt_skipped,
     run_wizard,
 )
-
 __all__ = [
     "ANTIVIRUS_RETRY_DELAYS",
     "HOOKLESS_BOTS",

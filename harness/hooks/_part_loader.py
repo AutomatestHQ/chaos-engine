@@ -1,7 +1,5 @@
 """Load ordered sibling part files as modules without a compile/exec shim."""
-
 from __future__ import annotations
-
 import importlib._bootstrap as _bootstrap
 import importlib.machinery
 import importlib.util
@@ -9,13 +7,10 @@ import os
 import sys
 from pathlib import Path
 from types import ModuleType
-
 _MISSING = object()
 _TRACE_FLAGS = frozenset({"0", "1", "true", "false", "yes", "no", "on", "off"})
 _MTIME_CACHE: dict[str, tuple[Path, tuple[tuple[str, int, int, int, int], ...], ModuleType]] = {}
 _LOADED_PATHS: set[Path] = set()
-
-
 def safe_home() -> Path | None:
     """Return user home directory or None when unset/unresolvable."""
     override = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
@@ -39,8 +34,6 @@ def safe_home() -> Path | None:
         if drive or hpath:
             return Path(f"{drive}{hpath}")
         return None
-
-
 def non_project_host_roots() -> frozenset[Path]:
     """User home and host-config roots that must never be mistaken for project repos (#937)."""
     raw: list[Path] = []
@@ -88,8 +81,6 @@ def non_project_host_roots() -> frozenset[Path]:
         except (OSError, RuntimeError):
             resolved.add(item)
     return frozenset(resolved)
-
-
 def _stat_sig(resolved: Path) -> tuple[tuple[str, int, int, int, int], ...]:
     st = resolved.stat()
     entries: list[tuple[str, int, int, int, int]] = [(resolved.name, st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns)]
@@ -102,8 +93,6 @@ def _stat_sig(resolved: Path) -> tuple[tuple[str, int, int, int, int], ...]:
             except OSError:
                 continue
     return tuple(entries)
-
-
 def _redact_trace(text: str) -> str:
     single = " ".join(str(text).splitlines()).replace("\t", " ")
     home_path = safe_home()
@@ -111,8 +100,6 @@ def _redact_trace(text: str) -> str:
     if home and home != "~":
         single = single.replace(home, "~")
     return single[:180]
-
-
 def trace_load_error(module_name: str, path: Path | str, exc: BaseException) -> None:
     """Append one redacted single-line diagnostic when CE_HOOK_TRACE is a file path."""
     trace_path = os.environ.get("CE_HOOK_TRACE", "").strip()
@@ -126,15 +113,10 @@ def trace_load_error(module_name: str, path: Path | str, exc: BaseException) -> 
             handle.write(line)
     except OSError:
         return
-
-
 class _SourceOnlyLoader(importlib.machinery.SourceFileLoader):
     """Compile directly from source so sub-second reloads skip 1s-granularity .pyc caches."""
-
     def get_code(self, fullname: str):  # type: ignore[override]
         return self.source_to_code(self.get_data(self.path), self.path)
-
-
 def load_module(
     module_name: str,
     path: Path | str,
@@ -197,8 +179,6 @@ def load_module(
     if cache and check_mtime and sig:
         _MTIME_CACHE[key] = (resolved, sig, module)
     return module
-
-
 def load_optional(
     module_name: str,
     path: Path | str,
@@ -215,19 +195,14 @@ def load_optional(
         return load_module(module_name, target, cache=cache, check_mtime=check_mtime, cache_key=cache_key)
     except Exception:
         return None
-
-
 def load_cached(module_name: str, path: Path | str) -> ModuleType:
     """Return the module for ``path``, compiling it once per process."""
     return load_module(module_name, path, cache=True, check_mtime=False)
-
-
 class _PartLoader(importlib.machinery.SourceFileLoader):
     def __init__(self, name: str, path: str, parent_name: str, parent_file: str) -> None:
         super().__init__(name, path)
         self._parent_name = parent_name
         self._parent_file = parent_file
-
     def exec_module(self, module):  # noqa: A003 - importlib API name
         code_name = module.__name__
         if code_name == "__main__":
@@ -237,8 +212,6 @@ class _PartLoader(importlib.machinery.SourceFileLoader):
         module.__name__ = self._parent_name
         module.__file__ = self._parent_file
         _bootstrap._call_with_frames_removed(eval, code, module.__dict__)
-
-
 def load_parts(parent: dict, directory: Path, module_name: str) -> None:
     """Run each part in the parent globals so later parts see earlier names."""
     for part in sorted(path for path in directory.glob("*.py") if path.name != "__init__.py"):

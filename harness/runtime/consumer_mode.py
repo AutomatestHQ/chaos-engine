@@ -14,13 +14,10 @@ core, so consumer mode cannot keep those files clean; the installer still
 upgrades the core, reports ``consumerMode.trackedCore`` and names the two ways
 out: commit the upgrade (adopter) or untrack the core (true consumer).
 """
-
 from __future__ import annotations
-
 import os
 import subprocess  # nosec B404 - fixed git argv, never a shell.
 from pathlib import Path
-
 CONSUMER_ENV = "CHAOS_ENGINE_CONSUMER"
 MARKER = ".chaos-engine-state/consumer-mode"
 EXCLUDE_START = "# CHAOSENGINE-CONSUMER:START"
@@ -42,17 +39,13 @@ STATIC_PATTERNS = (
     "/.agents/hooks.json",
 )
 _FALSE = {"", "0", "false", "no", "off"}
-
-
 def _config_git_visibility_excluded(project: Path) -> bool:
     import json
-
     root = Path(project)
     local_toml = root / ".chaos-engine.local.toml"
     if local_toml.is_file() and not local_toml.is_symlink():
         try:
             import tomllib
-
             doc = tomllib.loads(local_toml.read_bytes().decode("utf-8-sig"))
             inst = doc.get("install") if isinstance(doc, dict) else None
             vis = inst.get("git_visibility") if isinstance(inst, dict) else (doc.get("install.git_visibility") if isinstance(doc, dict) else None)
@@ -71,7 +64,6 @@ def _config_git_visibility_excluded(project: Path) -> bool:
         except (OSError, UnicodeDecodeError, ValueError):
             pass
     return False
-
 def enabled(project: Path) -> bool:
     """True when the env opt-in is set, the persisted marker exists, or config sets git_visibility=excluded."""
     flag = os.environ.get(CONSUMER_ENV)
@@ -83,8 +75,6 @@ def enabled(project: Path) -> bool:
         return True
     marker = Path(project) / MARKER
     return marker.is_file() and not marker.is_symlink()
-
-
 def record(project: Path) -> None:
     """Persist an env opt-in so later repairs and reinstalls keep consumer mode."""
     flag = os.environ.get(CONSUMER_ENV)
@@ -93,8 +83,6 @@ def record(project: Path) -> None:
     marker = Path(project) / MARKER
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text("consumer\n", encoding="utf-8")
-
-
 def _git(project: Path, *arguments: str) -> str | None:
     try:
         completed = subprocess.run(  # nosec B603 B607 - fixed git argv.
@@ -108,14 +96,10 @@ def _git(project: Path, *arguments: str) -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     return completed.stdout if completed.returncode == 0 else None
-
-
 def exclude_file(project: Path) -> Path | None:
     """`info/exclude` of the repository; linked worktrees share the common one."""
     rendered = _git(project, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
     return Path(rendered.strip()) if rendered and rendered.strip() else None
-
-
 def tracked(project: Path, relatives) -> set[str]:
     """Subset of ``relatives`` that git tracks in ``project``."""
     names = sorted(set(relatives))
@@ -123,14 +107,10 @@ def tracked(project: Path, relatives) -> set[str]:
         return set()
     listed = _git(project, "ls-files", "-z", "--", *names)
     return {item for item in (listed or "").split("\0") if item}
-
-
 def tracked_core(project: Path) -> list[str]:
     """Tracked files under ``.chaos-engine/`` (a committed core, #7314)."""
     listed = _git(project, "ls-files", "-z", "--", ".chaos-engine")
     return sorted(item for item in (listed or "").split("\0") if item)
-
-
 def tracked_core_advice(count: int) -> str:
     """One-line advisory for a consumer install over a committed core."""
     return (
@@ -141,8 +121,6 @@ def tracked_core_advice(count: int) -> str:
         "`git rm --cached -r .chaos-engine` then add `/.chaos-engine/` to .gitignore "
         "and commit (the info/exclude block then hides it too)."
     )
-
-
 def _reincluded_by_tracked_gitignore(project: Path, candidates: list[str]) -> set[str]:
     """Paths that a tracked ``.gitignore`` negation (e.g. ``!plugins/chaos-engine/**``) forces into ``git status``."""
     if not candidates:
@@ -168,8 +146,6 @@ def _reincluded_by_tracked_gitignore(project: Path, candidates: list[str]) -> se
         rel for rel in candidates
         if any(rel.startswith(prefix) for prefix in negated_prefixes)
     }
-
-
 def filter_content(
     project: Path,
     before: dict[str, bytes | None],
@@ -197,8 +173,6 @@ def filter_content(
     for relative in _reincluded_by_tracked_gitignore(project, new_untracked):
         filtered[relative] = before.get(relative)
     return filtered, untouched
-
-
 def _live_bytes(project: Path, relative: str, fallback: bytes | None) -> bytes | None:
     """#7312: a tracked file keeps the bytes on disk, not the receipt baseline.
 
@@ -210,8 +184,6 @@ def _live_bytes(project: Path, relative: str, fallback: bytes | None) -> bytes |
         return path.read_bytes() if path.is_file() and not path.is_symlink() else fallback
     except OSError:
         return fallback
-
-
 def exclude_block(managed, *, include_core: bool = True) -> str:
     static = (
         STATIC_PATTERNS
@@ -220,8 +192,6 @@ def exclude_block(managed, *, include_core: bool = True) -> str:
     )
     patterns = [*static, *(f"/{path}" for path in sorted(managed) if path != ".gitignore")]
     return "\n".join([EXCLUDE_START, *dict.fromkeys(patterns), EXCLUDE_END]) + "\n"
-
-
 def _without_block(text: str) -> str:
     if EXCLUDE_START not in text or EXCLUDE_END not in text:
         return text
@@ -230,8 +200,6 @@ def _without_block(text: str) -> str:
     if text[finish:finish + 1] == "\n":
         finish += 1
     return text[:begin] + text[finish:]
-
-
 def write_exclude(project: Path, managed) -> Path | None:
     """Write or refresh the one marked block; other exclude lines are kept."""
     path = exclude_file(project)
@@ -245,8 +213,6 @@ def write_exclude(project: Path, managed) -> Path | None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(kept + exclude_block(managed, include_core=include_core), encoding="utf-8")
     return path
-
-
 def remove_exclude(project: Path) -> bool:
     """Remove only the ChaosEngine block; True when one was removed."""
     path = exclude_file(project)

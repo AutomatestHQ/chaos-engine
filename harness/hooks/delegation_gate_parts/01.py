@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 def review_subject(tool_input: object, cwd: Path) -> str:
     """Branch key for one review chain. The session checkout is not a subject."""
     blob = _blob(tool_input)
@@ -25,8 +24,6 @@ def review_subject(tool_input: object, cwd: Path) -> str:
         if branch:
             return branch
     return "unscoped"
-
-
 def _review_cap(root: Path, now: float | None = None, *, session_id: str = "") -> int:
     """Default 2; explicit owner lift via receipt ``review_cap`` or ``CHAOS_ENGINE_REVIEW_CAP_LIFT``."""
     cap = REVIEW_CHAIN_CAP
@@ -41,8 +38,6 @@ def _review_cap(root: Path, now: float | None = None, *, session_id: str = "") -
         if env_cap > cap:
             cap = env_cap
     return cap
-
-
 def _review_rounds_denial(reason: str) -> str:
     """Name the counter file and the append-only recovery step."""
     return (
@@ -51,17 +46,11 @@ def _review_rounds_denial(reason: str) -> str:
         f"Restore each subject count to the number of lines for that subject in {REVIEW_ROUNDS_LOG}. "
         "One JSON object per recorded round. Do not lower a count."
     )
-
-
 def _review_lock(state_dir: Path):
     """Advisory lock serializing review-round JSON/JSONL mutations."""
     return _get_atomic_io().file_lock(state_dir / "review-rounds.json")
-
-
 def _session_matches(existing_sid: str, sid: str) -> bool:
     return not existing_sid or existing_sid == sid
-
-
 def _read_review_log(path: Path) -> tuple[dict[str, int], dict[str, list[tuple[str, str]]]] | str:
     """Replay append-only review rounds and idempotent rollbacks. A bad line denies."""
     if not path.is_file():
@@ -111,14 +100,10 @@ def _read_review_log(path: Path) -> tuple[dict[str, int], dict[str, list[tuple[s
         if call_id:
             active_calls.setdefault(call_id, []).append((subject, row_sid))
     return counts, active_calls
-
-
 def _review_log_counts(path: Path) -> dict[str, int] | str:
     """Count append-only review rounds minus idempotent rollbacks. A bad line denies."""
     replayed = _read_review_log(path)
     return replayed if isinstance(replayed, str) else replayed[0]
-
-
 def _merge_review_counts(
     json_counts: dict[str, int] | None,
     log_counts: dict[str, int],
@@ -133,8 +118,6 @@ def _merge_review_counts(
     for subject, logged in log_counts.items():
         used[subject] = max(used.get(subject, 0), logged)
     return used
-
-
 def _review_json_counts(path: Path) -> dict[str, int] | str | None:
     """Load the counter. ``None`` means the file is absent. A bad file denies."""
     if not path.is_file():
@@ -152,8 +135,6 @@ def _review_json_counts(path: Path) -> dict[str, int] | str | None:
             return _review_rounds_denial("is foreign")
         counts[str(key)] = value
     return counts
-
-
 def _review_subjects(root: Path) -> dict[str, int] | str:
     """Counter checked against the append-only log. A lowered count denies."""
     state = _state_dir_dg(root)
@@ -164,8 +145,6 @@ def _review_subjects(root: Path) -> dict[str, int] | str:
     if isinstance(log_counts, str):
         return log_counts
     return _merge_review_counts(json_counts, log_counts)
-
-
 def check_review_chain(
     tool_input: object,
     cwd: Path,
@@ -193,8 +172,6 @@ def check_review_chain(
             "Do not open another reviewer for a further example."
         )
     return None
-
-
 def record_review_round(
     tool_input: object,
     cwd: Path,
@@ -251,8 +228,6 @@ def record_review_round(
     except (OSError, TimeoutError):
         return "delegation ladder: cannot record the review round."
     return None
-
-
 def rollback_review_round(cwd: Path, *, tool_call_id: str, session_id: str = "") -> bool:
     """Idempotently roll back a recorded review round when a host rejects/fails the call.
 
@@ -306,8 +281,6 @@ def rollback_review_round(cwd: Path, *, tool_call_id: str, session_id: str = "")
     except (OSError, TimeoutError):
         return False
     return True
-
-
 def _review_chain_block(
     tool_input: object,
     cwd: Path,
@@ -323,8 +296,6 @@ def _review_chain_block(
     if not commit:
         return None
     return record_review_round(tool_input, cwd, session_id=session_id)
-
-
 _SMALL_REVIEWER_EDIT = (
     "delegation ladder: a reviewer prompt that changes product files needs a paid receipt. "
     "Fields: rung, free, effort, brief, why. "
@@ -332,8 +303,6 @@ _SMALL_REVIEWER_EDIT = (
     "--rung paid --free too-complex --effort low --brief BRIEF.md "
     '--why "reviewer edits product files".'
 )
-
-
 def _recorded_tier(cwd: Path) -> str:
     path = _state_dir_dg(project_root(cwd)) / "tier.json"
     try:
@@ -344,15 +313,11 @@ def _recorded_tier(cwd: Path) -> str:
         return ""
     tier = str(payload.get("tier") or "")
     return tier if tier in {"small", "normal", "high-risk"} else ""
-
-
 def _reviewer_changes_product(tool_input: object) -> bool:
     """Reviewer subagent whose prompt instructs a product-file change."""
     if _REVIEW_TYPE.search(_subagent_type(tool_input) or "") is None:
         return False
     return _review_instruction(_prompt_only(tool_input, _blob(tool_input)))
-
-
 def _readonly_same_host_reviewer(tool_input: object) -> bool:
     """Subagent type contains reviewer, the text is an adversarial review, and nothing edits a product file."""
     if _REVIEW_TYPE.search(_subagent_type(tool_input) or "") is None:
@@ -360,8 +325,6 @@ def _readonly_same_host_reviewer(tool_input: object) -> bool:
     if _REVIEW_TEXT.search(_blob(tool_input)) is None:
         return False
     return not _reviewer_changes_product(tool_input)
-
-
 def _session_id_flag(session_id: str) -> str:
     raw = str(session_id or "").strip()
     if not raw or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw) or not _safe_session_key(raw):
@@ -370,33 +333,23 @@ def _session_id_flag(session_id: str) -> str:
         return f" --session-id {raw}"
     quoted = subprocess.list2cmdline([raw]) if os.name == "nt" else shlex.quote(raw)
     return f" --session-id {quoted}"
-
-
 def _small_product_reviewer_denial(tool_input: object, cwd: Path, session_id: str = "") -> str | None:
     if _recorded_tier(cwd) != "small" or not _reviewer_changes_product(tool_input):
         return None
     hint = _session_id_flag(session_id)
     return _SMALL_REVIEWER_EDIT.replace("delegation record ", f"delegation record{hint} ", 1) if hint else _SMALL_REVIEWER_EDIT
-
-
 _SCRIPT_READ_MAX = 262144
 _PY_BIN = re.compile(r"^python(?:3(?:\.\d+)?)?(?:\.exe)?$", re.IGNORECASE)
 _PY_SHORT_C = re.compile(r"^-[BEqsSuv]*c(.*)$")
 _QUOTED_PATH = re.compile(r"""(?P<q>['"])(?P<path>(?:\\.|(?!\1).){1,500})\1""")
-
-
 SESSION_MODE_NAME = ".chaos-engine-state/session-mode.json"
 EXECUTION_MODES = ("single", "orchestrated")
-
-
 def session_mode_path(root: Path, session_id: str = "") -> Path:
     state = _state_dir_dg(root)
     safe = _safe_session_key(session_id)
     if safe:
         return state / "sessions" / f"{safe}.execution-mode.json"
     return state / "session-mode.json"
-
-
 def _read_mode_file(path: Path) -> str:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -405,8 +358,6 @@ def _read_mode_file(path: Path) -> str:
     if not isinstance(payload, dict):
         return ""
     return str(payload.get("mode") or "").strip().casefold()
-
-
 def _raw_session_mode(
     root: Path, *, session_id: str = "", parent_session_id: str = "", is_subagent: bool = False
 ) -> str:
@@ -421,15 +372,12 @@ def _raw_session_mode(
         if parent_scoped:
             return parent_scoped
     return _read_mode_file(session_mode_path(root))
-
-
 def _config_execution_mode(root: Path) -> str:
     for candidate in (root / ".chaos-engine.toml", root / ".chaos-engine" / "config.toml"):
         if not candidate.is_file():
             continue
         try:
             import tomllib
-
             with candidate.open("rb") as handle:
                 doc = tomllib.load(handle)
         except Exception:
@@ -440,8 +388,6 @@ def _config_execution_mode(root: Path) -> str:
             if raw in {"single", "orchestrated"}:
                 return raw
     return ""
-
-
 def execution_mode(
     root: Path, *, session_id: str = "", parent_session_id: str = "", is_subagent: bool = False
 ) -> str:
@@ -460,8 +406,6 @@ def execution_mode(
     if cfg_mode:
         return cfg_mode
     return "single"
-
-
 def set_execution_mode(root: Path, mode: str, *, session_id: str = "") -> Path:
     """Persist ``single``, ``orchestrated``, or ``orchestrate-only`` mode atomically."""
     normalized = str(mode or "").strip().casefold()
@@ -470,8 +414,6 @@ def set_execution_mode(root: Path, mode: str, *, session_id: str = "") -> Path:
     target = session_mode_path(project_root(root), session_id)
     _atomic_write_text(target, json.dumps({"mode": normalized}) + "\n")
     return target
-
-
 def _orchestrate_only(
     root: Path, *, session_id: str = "", parent_session_id: str = "", is_subagent: bool = False
 ) -> bool:
@@ -480,8 +422,6 @@ def _orchestrate_only(
     ) in {"orchestrate-only", "orchestrated"} or execution_mode(
         root, session_id=session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
     ) == "orchestrated"
-
-
 def _is_harness_script(resolved_script: Path) -> bool:
     try:
         harness_root = Path(__file__).resolve().parents[1]
@@ -531,15 +471,9 @@ def _is_harness_script(resolved_script: Path) -> bool:
         except (OSError, RuntimeError, AttributeError):
             pass
     return False
-
-
 _CD_FLAG_CHARS_DG = frozenset({"P", "L", "e", "@"})
-
-
 def _is_cd_flag_dg(tok: str) -> bool:
     return tok.startswith("-") and len(tok) > 1 and tok != "--" and set(tok[1:]) <= _CD_FLAG_CHARS_DG
-
-
 def _statement_cd_target(statement: str, cwd: Path) -> Path | None:
     stripped = statement.strip().lstrip("(").rstrip(")").strip()
     try:
@@ -568,8 +502,6 @@ def _statement_cd_target(statement: str, cwd: Path) -> Path | None:
     if not target.is_absolute():
         target = Path(cwd) / target
     return _resolve_existing_ancestor(target)
-
-
 def _iter_statements_with_cwd_dg(command: str, cwd: Path) -> list[tuple[str, Path]]:
     cur = Path(cwd)
     out: list[tuple[str, Path]] = []
@@ -593,16 +525,11 @@ def _iter_statements_with_cwd_dg(command: str, cwd: Path) -> list[tuple[str, Pat
         if next_dir is not None:
             cur = next_dir
     return out
-
-
 _READONLY_SCRIPT_FLAGS_DG = frozenset({"-h", "--help", "-V", "--version"})
 _HELP_MODULES_DG = frozenset({"argparse", "optparse", "click", "typer"})
 _DANGEROUS_HELP_NAMES_DG = frozenset({"open", "exec", "eval", "__import__", "compile", "system", "popen", "subprocess", "shutil", "os"})
-
-
 def _has_real_help_cli_ast(tree) -> bool:
     import ast
-
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -612,11 +539,8 @@ def _has_real_help_cli_ast(tree) -> bool:
             if node.module.split(".", 1)[0] in _HELP_MODULES_DG:
                 return True
     return False
-
-
 def _expr_is_safe_help_expr(node, pa, local_funcs: set[str]) -> bool:
     import ast
-
     if node is None:
         return True
     # Reject any expression that mutates files, executes subprocesses, aliases builtins, or calls local helpers.
@@ -636,11 +560,8 @@ def _expr_is_safe_help_expr(node, pa, local_funcs: set[str]) -> bool:
             except Exception:
                 return False
     return True
-
-
 def _is_main_guard_if(stmt) -> bool:
     import ast
-
     return (
         isinstance(stmt, ast.If)
         and isinstance(stmt.test, ast.Compare)
@@ -652,24 +573,17 @@ def _is_main_guard_if(stmt) -> bool:
         and isinstance(stmt.test.comparators[0], ast.Constant)
         and stmt.test.comparators[0].value == "__main__"
     )
-
-
 def _is_parse_args_stmt(stmt) -> bool:
     import ast
-
     for sub in ast.walk(stmt):
         if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and sub.func.attr == "parse_args":
             return True
     return False
-
-
 def _top_level_has_mutation(tree, pa) -> bool:
     import ast
-
     local_funcs: set[str] = {
         n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
     }
-
     def _alias_unsafe(stmt) -> bool:
         targets = []
         val = None
@@ -682,7 +596,6 @@ def _top_level_has_mutation(tree, pa) -> bool:
         if targets and isinstance(val, ast.Name) and val.id in _DANGEROUS_HELP_NAMES_DG:
             return True
         return False
-
     def _def_header_or_class_mutates(stmt) -> bool:
         for dec in getattr(stmt, "decorator_list", ()):
             if not _expr_is_safe_help_expr(dec, pa, local_funcs):
@@ -704,7 +617,6 @@ def _top_level_has_mutation(tree, pa) -> bool:
                     return True
             return False
         return False
-
     def _stmts_mutate(stmts: list, *, stop_on_parse_args: bool) -> bool:
         for stmt in stmts:
             if isinstance(stmt, (ast.Import, ast.ImportFrom, ast.Pass)):
@@ -750,14 +662,10 @@ def _top_level_has_mutation(tree, pa) -> bool:
                 if isinstance(sub, ast.Call) and not _expr_is_safe_help_expr(sub, pa, local_funcs):
                     return True
         return False
-
     return _stmts_mutate(tree.body, stop_on_parse_args=True)
-
-
 def _script_invoked_for_help_dg(script_text: str, trailing_args: list[str]) -> bool:
     """True only for standalone ``-h/--help/-V/--version`` on an AST-verified CLI with zero pre-parse mutations."""
     import ast
-
     if len(trailing_args) != 1 or trailing_args[0] not in _READONLY_SCRIPT_FLAGS_DG:
         return False
     try:
@@ -767,8 +675,6 @@ def _script_invoked_for_help_dg(script_text: str, trailing_args: list[str]) -> b
     if not _has_real_help_cli_ast(tree):
         return False
     return not _top_level_has_mutation(tree, _prompt_ast())
-
-
 def _python_sources_with_paths(statement: str, cwd: Path) -> list[tuple[str, Path | None]]:
     try:
         words = shlex.split(statement)
@@ -805,12 +711,8 @@ def _python_sources_with_paths(statement: str, cwd: Path) -> list[tuple[str, Pat
         except (OSError, UnicodeError):
             pass
     return sources
-
-
 def _python_sources_for_statement(statement: str, cwd: Path) -> list[str]:
     return [source for source, _script_path in _python_sources_with_paths(statement, cwd)]
-
-
 def _python_sources(command: str, cwd: Path) -> list[str]:
     sources: list[str] = []
     for statement, eff_cwd in _iter_statements_with_cwd_dg(command, cwd):
@@ -818,11 +720,7 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
     for body_text, _eff_cwd in _python_heredoc_sources(command, cwd):
         sources.append(body_text)
     return sources
-
-
 _NON_PATH_CHARS_DG = frozenset("\n\r\t|*?\0")
-
-
 def _product_edit_path(raw: str, cwd: Path) -> str | None:
     text = raw.strip()
     if not text or text.startswith(("http://", "https://", "#", "(?:", "^(", "\\")):
@@ -856,8 +754,6 @@ def _product_edit_path(raw: str, cwd: Path) -> str | None:
         if (cand / ".git").exists():
             return resolved.as_posix()
     return None
-
-
 def _ast_const_path(
     node,
     env: dict[str, str],
@@ -866,7 +762,6 @@ def _ast_const_path(
     path_names: frozenset[str] = frozenset({"Path", "PosixPath", "WindowsPath", "PurePath"}),
 ) -> str | None:
     import ast
-
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
     if isinstance(node, ast.Name):
@@ -915,8 +810,6 @@ def _ast_const_path(
                 parts.append(part)
             return "/".join(p.rstrip("/") if i < len(parts) - 1 else p for i, p in enumerate(parts)) if parts else None
     return None
-
-
 def _kw_call_arg(node, name: str, pos: int):
     for kw in node.keywords:
         if kw.arg == name:
@@ -924,11 +817,8 @@ def _kw_call_arg(node, name: str, pos: int):
     if len(node.args) > pos:
         return node.args[pos]
     return None
-
-
 def _ast_mutating_paths(source: str) -> list[str] | None:
     import ast
-
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError, TypeError):
@@ -951,7 +841,6 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
     path_names = frozenset(path_names_set)
     env: dict[str, list[str]] = {}
     ambiguous_vars: set[str] = set()
-
     def _invalidate(target_node) -> None:
         if target_node is None:
             return
@@ -959,7 +848,6 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
             if isinstance(sub, ast.Name):
                 ambiguous_vars.add(sub.id)
                 env.pop(sub.id, None)
-
     def _add_const(target_id: str, val: str | None) -> None:
         if not val or target_id in ambiguous_vars:
             ambiguous_vars.add(target_id)
@@ -968,7 +856,6 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
         vals = env.setdefault(target_id, [])
         if val not in vals:
             vals.append(val)
-
     # Walk in source order so top-level `p = '/tmp/'; p += '../...'` evaluates against current constant(s),
     # while function args, loops, unpacking, and any dynamic RHS invalidate `p` (fail-closed to _QUOTED_PATH).
     def _scan_stmt(stmt) -> None:
@@ -1042,12 +929,10 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
                 _invalidate(child.target)
             else:
                 _scan_stmt(child)
-
     _scan_stmt(tree)
     single_env = {k: v[0] for k, v in env.items() if len(v) == 1}
     multi_env = {k: v for k, v in env.items() if len(v) > 1}
     raw_paths: list[str] = []
-
     def _resolve_all(arg_node) -> list[str] | None:
         if arg_node is None:
             return None
@@ -1065,14 +950,12 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
             return list(multi_env[arg_node.args[0].id])
         val = _ast_const_path(arg_node, single_env, mod_aliases, from_aliases, path_names)
         return [val] if val else None
-
     def _record_target(arg_node) -> bool:
         vals = _resolve_all(arg_node)
         if not vals:
             return False
         raw_paths.extend(vals)
         return True
-
     _OS_ONE_ARG = {"remove", "removedirs", "rmdir", "unlink", "chmod", "chown", "mkdir", "makedirs", "rmtree"}
     _TWO_ARG_BOTH = {"rename", "renames", "replace", "link", "symlink", "move", "move_into", "copy", "copy2", "copyfile", "copytree", "copy_into"}
     _PATH_TWO_ARG = {"rename", "replace", "symlink_to", "hardlink_to", "copy", "copy_into", "move", "move_into"}

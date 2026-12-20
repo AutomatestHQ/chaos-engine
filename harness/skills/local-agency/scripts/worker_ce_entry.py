@@ -13,14 +13,11 @@ Every fresh worker brief must:
 
 Exit 0 pass, 1 fail, 2 usage. Stdlib only.
 """
-
 from __future__ import annotations
-
 import argparse
 import re
 import sys
 from pathlib import Path
-
 CE_LOAD = re.compile(r"(?m)^ce_load:\s*required\s*$")
 ENTRY = re.compile(
     r"(?:(?:python3|py(?:\s+-3)?)\s+)?"
@@ -30,8 +27,6 @@ ENTRY = re.compile(
     re.I,
 )
 CURSOR_HANDOFF = re.compile(r"cursor cloud agent|cursor bot|launch a cursor", re.I)
-
-
 def lint_brief(text: str) -> list[str]:
     failures: list[str] = []
     if CE_LOAD.search(text) is None:
@@ -41,8 +36,6 @@ def lint_brief(text: str) -> list[str]:
     if CURSOR_HANDOFF.search(text):
         failures.append("do not route implementation to a Cursor cloud agent or the Cursor bot")
     return failures
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -61,7 +54,5 @@ def main(argv: list[str] | None = None) -> int:
         print("worker_ce_entry: pass")
         return 0
     return 2
-
-
 if __name__ == "__main__":
     sys.exit(main())

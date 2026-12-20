@@ -16,16 +16,13 @@ Manifest locations, relative to the portable tree ``source``:
 
 Zero LLM, stdlib only.
 """
-
 from __future__ import annotations
-
 import hashlib
 import json
 import os
 import sys
 import re
 from pathlib import Path, PurePosixPath
-
 MANIFEST = "addon.json"
 DIRECTORY = "addons"
 ENVIRONMENT = "CHAOS_ENGINE_ADDONS"
@@ -40,12 +37,8 @@ RESERVED = frozenset({
     "caveman", "icm-architect", "addon", "addons",
 })
 FLAG = re.compile(r"--(with|without)-([a-z][a-z0-9-]*)")
-
-
 def _is_link(path: Path) -> bool:
     return path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
-
-
 def _load(path: Path, internal: bool) -> dict[str, object]:
     if _is_link(path) or _is_link(path.parent):
         raise ValueError(f"ChaosEngine add-on manifest is a link: {path}")
@@ -78,19 +71,13 @@ def _load(path: Path, internal: bool) -> dict[str, object]:
         ):
             raise ValueError(f"invalid include in ChaosEngine add-on: {name}")
     return manifest
-
-
 _ORIGIN_RANK = {"internal": 0, "paths": 1, "sibling": 2}
-
-
 def _explicit_addon_roots() -> list[Path]:
     return [
         Path(folder).resolve()
         for folder in os.environ.get(PATHS_ENVIRONMENT, "").split(os.pathsep)
         if folder.strip()
     ]
-
-
 def _addon_candidates(source: Path, explicit_roots: list[Path]) -> list[tuple[Path, bool, str]]:
     """Internal, sibling-scan, then CHAOS_ENGINE_ADDON_PATHS manifests."""
     candidates: list[tuple[Path, bool, str]] = [
@@ -102,12 +89,8 @@ def _addon_candidates(source: Path, explicit_roots: list[Path]) -> list[tuple[Pa
     for folder in explicit_roots:
         candidates.extend((path, False, "paths") for path in sorted(folder.glob(f"*/{MANIFEST}")))
     return candidates
-
-
 def _warn_addon_choice(message: str) -> None:
     print(f"chaos-engine: {message}", file=sys.stderr)
-
-
 def _addon_root_digest(root: Path) -> str:
     """blake2b-160 of sorted relative paths + file bytes under an add-on root."""
     root = Path(root).resolve()
@@ -128,8 +111,6 @@ def _addon_root_digest(root: Path) -> str:
         digest.update(path.read_bytes())
         digest.update(b"\n")
     return digest.hexdigest()
-
-
 def _record_addon(
     found: dict[str, dict[str, object]],
     name: str,
@@ -180,8 +161,6 @@ def _record_addon(
             f"intended pack root, or remove the stale sibling ce-addons tree"
         )
     raise ValueError(f"duplicate ChaosEngine add-on: {name}")
-
-
 def _drop_unsatisfied(found: dict[str, dict[str, object]]) -> None:
     """Remove dependents whose required add-ons are missing from this source tree."""
     changed = True
@@ -192,8 +171,6 @@ def _drop_unsatisfied(found: dict[str, dict[str, object]]) -> None:
             if any(required not in found for required in requires):
                 del found[name]
                 changed = True
-
-
 def discover(source: Path) -> dict[str, dict[str, object]]:
     """Every add-on shipped with ``source``, keyed by name (validated, acyclic).
 
@@ -220,8 +197,6 @@ def discover(source: Path) -> dict[str, dict[str, object]]:
     for name in found:
         _closure(found, {name})
     return found
-
-
 def _closure(found: dict[str, dict[str, object]], names: set[str]) -> set[str]:
     selected: set[str] = set()
     stack = [(name, ()) for name in sorted(names)]
@@ -235,8 +210,6 @@ def _closure(found: dict[str, dict[str, object]], names: set[str]) -> set[str]:
         for required in found[name]["manifest"].get("requires", []):  # type: ignore[union-attr]
             stack.append((required, (*path, name)))
     return selected
-
-
 def split_flags(arguments: list[str]) -> tuple[set[str], set[str], list[str]]:
     """Separate ``--with-<addon>`` / ``--without-<addon>`` from other unknown arguments."""
     requested: set[str] = set()
@@ -249,19 +222,13 @@ def split_flags(arguments: list[str]) -> tuple[set[str], set[str], list[str]]:
             continue
         (requested if match.group(1) == "with" else removed).add(match.group(2))
     return requested, removed, rest
-
-
 def environment_names(environ: dict[str, str] | None = None) -> set[str]:
     raw = (os.environ if environ is None else environ).get(ENVIRONMENT, "")
     return {item.strip() for item in raw.split(",") if item.strip()}
-
-
 def canonical(found: dict[str, dict[str, object]], names: set[str]) -> set[str]:
     """Accept the hyphen-free spelling PowerShell switches produce (designskills)."""
     aliases = {name.replace("-", ""): name for name in found}
     return {name if name in found else aliases.get(name.replace("-", ""), name) for name in names}
-
-
 def resolve(
     found: dict[str, dict[str, object]],
     requested: set[str],
@@ -289,8 +256,6 @@ def resolve(
             f"cannot remove ChaosEngine add-on {', '.join(blocked)}: required by {', '.join(dependents)}"
         )
     return sorted(selected)
-
-
 def distribution(found: dict[str, dict[str, object]], selected: list[str], default: str) -> str:
     declared = sorted({
         str(found[name]["manifest"]["distribution"])
@@ -300,8 +265,6 @@ def distribution(found: dict[str, dict[str, object]], selected: list[str], defau
     if len(declared) > 1:
         raise ValueError("selected ChaosEngine add-ons need different distributions: " + ", ".join(declared))
     return declared[0] if declared else default
-
-
 def installed(found: dict[str, dict[str, object]], files: dict[str, object], distribution_id: str | None) -> set[str]:
     """Add-ons an existing install recorded (file ownership plus a pack distribution)."""
     names = {
@@ -313,8 +276,6 @@ def installed(found: dict[str, dict[str, object]], files: dict[str, object], dis
         if distribution_id and entry["manifest"].get("distribution") == distribution_id:
             names.add(name)
     return names
-
-
 def external_files(found: dict[str, dict[str, object]], name: str) -> dict[Path, Path]:
     """Source files of a repository-shipped add-on mapped to ``addons/<name>/...``."""
     entry = found[name]
@@ -339,8 +300,6 @@ def external_files(found: dict[str, dict[str, object]], name: str) -> dict[Path,
                 if path.is_file() and "__pycache__" not in path.parts and not path.is_relative_to(root):
                     mapping.setdefault(path, base / path.relative_to(origin))
     return mapping
-
-
 def repository_paths(manifest_path: PurePosixPath, manifest: dict[str, object]) -> list[tuple[PurePosixPath, str]]:
     """(base, glob) pairs, as repository paths, that a download must fetch for an add-on."""
     root = manifest_path.parent
@@ -349,8 +308,6 @@ def repository_paths(manifest_path: PurePosixPath, manifest: dict[str, object]) 
         base = PurePosixPath(os.path.normpath((root / item["from"]).as_posix()))
         pairs.extend((base, pattern) for pattern in item["globs"])
     return pairs
-
-
 def index_rows(found: dict[str, dict[str, object]], selected: list[str]) -> list[str]:
     """Human summary lines: name, state, flag and use-when."""
     rows = []
