@@ -198,7 +198,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 
 | Name | Class | Type | Default | Values | Opt | Effect | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `ANTIGRAVITY_HOME` | user | str | `unset` | directory path | value | Override base directory for Antigravity session trace discovery (defaults to ~/.gemini/antigravity-cli). | [owner](../../harness/runtime/learn_traces.py#L294) |
+| `ANTIGRAVITY_HOME` | user | str | `unset` | directory path | value | Override base directory for Antigravity session trace discovery (defaults to ~/.gemini/antigravity-cli). | [owner](../../harness/runtime/learn_traces.py#L295) |
 | `CE_ALLOW_BOX_LOCAL_AGENCY` | user | str | `unset` |  | opt-in | Set to 1 to allow the local-agency box path. | [owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L24) |
 | `CE_HOOKS_DISABLED` | user | bool | `unset` | 1\|true\|yes\|on | opt-out | Disable ChaosEngine hook execution across Python and Node launchers when set to a truthy value. | [owner](../../harness/hooks/launch.py#L966) |
 | `CE_HOOK_DAEMON` | user | str | `unset` | 1 | opt-in | Set to 1 to answer hook payloads from the session worker. | [owner](../../harness/hooks/hook_daemon.py#L516) |
@@ -289,8 +289,8 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_WRITER_HEALTH` | user | str | `unset` | JSON object or path | value | Skips writer launch when health is not the local rung. JSON or a path to JSON. | [owner](../../harness/skills/local-agency/scripts/dispatch.py#L1414) |
 | `CHAOS_RADIO_SILENCE` | user | str | `unset` | 1, true, full | opt-in | Blocks owner-visible status when set to 1, true, or full. | [owner](../../harness/runtime/radio_silence.py#L7) |
 | `CHAOS_UNATTENDED` | user | bool | `0` | 0\|1 | opt-in | When 1, expire AG-UI HITL approval prompts immediately instead of waiting interactive_ttl. | [owner](../../harness/runtime/agui_stream.py#L290) |
-| `CURSOR_HOME` | user | str | `unset` | directory path | value | Override base directory for Cursor session trace discovery (defaults to ~/.cursor). | [owner](../../harness/runtime/learn_traces.py#L293) |
-| `OPENCODE_HOME` | user | str | `unset` | directory path | value | Override base directory for OpenCode session trace discovery (defaults to ~/.local/share/opencode). | [owner](../../harness/runtime/learn_traces.py#L291) |
+| `CURSOR_HOME` | user | str | `unset` | directory path | value | Override base directory for Cursor session trace discovery (defaults to ~/.cursor). | [owner](../../harness/runtime/learn_traces.py#L294) |
+| `OPENCODE_HOME` | user | str | `unset` | directory path | value | Override base directory for OpenCode session trace discovery (defaults to ~/.local/share/opencode). | [owner](../../harness/runtime/learn_traces.py#L292) |
 | `CE_NEUTRAL_TERMS_FILE` | maint | str | `unset` |  | value | Path to neutral-terms JSON override for abstraction check. | [owner](../../addons/job-search/scripts/check_abstraction.py#L24) |
 | `CE_ROG_CHECKOUT` | maint | str | `unset` |  | value | Path to the ROG checkout used by local-agency probe. | [owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L23) |
 | `CHAOS_BACKUPS_WATCH_PATH` | maint | str | `unset` |  | value | Override root path scanned by backups_watch.py. | [owner](../../harness/runtime/backups_watch.py#L242) |
@@ -315,13 +315,13 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_OWNER_CONFIRM_TOKEN` | maint | str | `unset` |  | value | Owner confirmation token used when hooks.disable_requires_owner_code is enabled. | [owner](../../harness/runtime/hooks_cli.py#L109) |
 | `CHAOS_ENGINE_PLAN_MUX` | maint | str | `unset` |  | value | Active in-terminal frozen-pane PTY multiplexer session token set for child shells (#756). | [owner](../../harness/runtime/plan_pane.py#L197) |
 | `CHAOS_ENGINE_PLAN_TERMINAL_KEY` | maint | str | `unset` |  | value | Explicit terminal-tab or pane isolation key scoping active plan bindings and watch sentinels. | [owner](../../harness/runtime/plan_pane.py#L195) |
-| `CHAOS_ENGINE_PREREQ_DISK_PATH` | maint | str | `unset` |  | value | Path checked for free disk space during prerequisite probe. | [owner](../../harness/runtime/task_ledger.py#L939) |
+| `CHAOS_ENGINE_PREREQ_DISK_PATH` | maint | str | `unset` |  | value | Path checked for free disk space during prerequisite probe. | [owner](../../harness/runtime/task_ledger.py#L941) |
 | `CHAOS_ENGINE_PRIMARY` | maint | str | `unset` |  | value | Override primary checkout path for delete_guard checks. | [owner](../../harness/runtime/delete_guard_parts/03.py#L222) |
 | `CHAOS_ENGINE_PROBE_TTY` | maint | bool | `0` | 0\|1 | value | When 1, allows plan_pane terminal-key resolution to probe the live controlling TTY even when given an isolated mapping env. | [owner](../../harness/runtime/plan_pane.py#L219) |
 | `CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN` | maint | str | `unset` |  | value | Override origin URL for SHAFT pack sync fixtures. | [owner](../../harness/packs/shaft/sync.py#L90) |
 | `CHAOS_ENGINE_SHAFT_LOCK_TIMEOUT` | maint | str | `30` | float seconds | value | Override bounded lock wait timeout in seconds for concurrent SHAFT cache and provisioning operations. | [owner](../../harness/packs/shaft/sync.py#L175) |
 | `CHAOS_ENGINE_SHIM_INTERPRETER` | maint | str | `unset` |  | value | Explicit Python path baked into the Windows py shim. | [owner](../../install.ps1#L1214) |
-| `CHAOS_ENGINE_SPEC_DIR` | maint | str | `unset` |  | value | Override directory storing task spec files. | [owner](../../harness/runtime/task_ledger.py#L1094) |
+| `CHAOS_ENGINE_SPEC_DIR` | maint | str | `unset` |  | value | Override directory storing task spec files. | [owner](../../harness/runtime/task_ledger.py#L1096) |
 | `CHAOS_ENGINE_STORE_REGISTRY` | maint | str | `unset` |  | value | Override path to the local store registry JSON. | [owner](../../harness/runtime/stores_parts/00.py#L424) |
 | `CHAOS_ENGINE_TASKS_DIR` | maint | str | `unset` |  | value | Override directory storing task ledger state. | [owner](../../harness/runtime/task_ledger.py#L38) |
 | `CHAOS_ENGINE_TOOL_PY` | maint | str | `unset` | path | value | Explicit user-scope tool.py CLI entrypoint path emitted by hooks and store hints (#748). | [owner](../../harness/runtime/user_paths.py#L350) |
@@ -386,8 +386,8 @@ The harness sets these itself. They are not owner switches.
 | `CHAOS_ENGINE_USER_PATHS` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/packs/java/installer.py#L452) |
 | `CHAOS_ENGINE_USER_PAYLOAD` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.js#L553) |
 | `CHAOS_ENGINE_USER_RECEIPT` | Override the user-receipt.json path inspected by update_check.payload_freshness_notice(). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/update_check.py#L339) |
-| `CHAOS_MCP_BROKER_SOCK` | Socket endpoint for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L781) |
-| `CHAOS_MCP_BROKER_TOKEN` | Bearer token for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L782) |
+| `CHAOS_MCP_BROKER_SOCK` | Socket endpoint for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L680) |
+| `CHAOS_MCP_BROKER_TOKEN` | Bearer token for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L680) |
 | `CHAOS_SESSION_CONTAINMENT_ROOTS` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/delete_guard_parts/00.py#L67) |
 | `CHAOS_SESSION_CREATED_MANIFEST` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/delete_guard_parts/00.py#L64) |
 | `CHAOS_SESSION_MANIFEST_HMAC` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/delete_guard_parts/00.py#L66) |

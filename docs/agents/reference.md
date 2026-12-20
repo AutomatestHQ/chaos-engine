@@ -99,7 +99,7 @@ Full text: [settings](../reference/settings.md).
 
 | Name | Class | Opt | Default | Effect | Source |
 | --- | --- | --- | --- | --- | --- |
-|`ANTIGRAVITY_HOME`|user|value|`unset`|Override base direc…|[owner](../../harness/runtime/learn_traces.py#L294)|
+|`ANTIGRAVITY_HOME`|user|value|`unset`|Override base direc…|[owner](../../harness/runtime/learn_traces.py#L295)|
 |`CE_ALLOW_BOX_LOCAL_AGENCY`|user|opt-in|`unset`|Set to 1 to allow t…|[owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L24)|
 |`CE_HOOKS_DISABLED`|user|opt-out|`unset`|Disable ChaosEngine…|[owner](../../harness/hooks/launch.py#L966)|
 |`CE_HOOK_DAEMON`|user|opt-in|`unset`|Set to 1 to answer…|[owner](../../harness/hooks/hook_daemon.py#L516)|
@@ -192,8 +192,8 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_WRITER_HEALTH`|user|value|`unset`|Skips writer launch…|[owner](../../harness/skills/local-agency/scripts/dispatch.py#L1414)|
 |`CHAOS_RADIO_SILENCE`|user|opt-in|`unset`|Blocks owner-visibl…|[owner](../../harness/runtime/radio_silence.py#L7)|
 |`CHAOS_UNATTENDED`|user|opt-in|`0`|When 1, expire AG-U…|[owner](../../harness/runtime/agui_stream.py#L290)|
-|`CURSOR_HOME`|user|value|`unset`|Override base direc…|[owner](../../harness/runtime/learn_traces.py#L293)|
-|`OPENCODE_HOME`|user|value|`unset`|Override base direc…|[owner](../../harness/runtime/learn_traces.py#L291)|
+|`CURSOR_HOME`|user|value|`unset`|Override base direc…|[owner](../../harness/runtime/learn_traces.py#L294)|
+|`OPENCODE_HOME`|user|value|`unset`|Override base direc…|[owner](../../harness/runtime/learn_traces.py#L292)|
 
 ## Keywords
 
