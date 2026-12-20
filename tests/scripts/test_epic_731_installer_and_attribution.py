@@ -11,7 +11,6 @@ import sys
 import tempfile
 _TD = tempfile.TemporaryDirectory
 import time
-import types
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path

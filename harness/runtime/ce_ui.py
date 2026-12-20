@@ -45,7 +45,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             return mod
 
 
-
 _UNICODE_PROBE = "✓✗◉·…█▀▄┬├┴╱◆⠋"
 _HYPERLINK_PROGRAMS = frozenset({"iTerm.app", "vscode", "WezTerm", "ghostty"})
 _URL_RE = re.compile(r"https?://\S+")
@@ -635,5 +634,4 @@ def redact(text: str, root: Path | None = None) -> str:
 def redact_report_text(text: str, root: Path | None = None) -> str:
     """Redact paths and secrets in installer reports. ``redact`` is the contract."""
     return redact(text, root=root)
-
 

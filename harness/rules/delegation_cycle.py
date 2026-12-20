@@ -7,7 +7,6 @@ Extends the 2026-11-02 evaluators. Each evaluate_* returns
 
 from __future__ import annotations
 
-import importlib.util
 import re
 
 class _LazyPattern:
@@ -1164,9 +1163,6 @@ def _is_safe_value(value: str, op: str = "=", *, inside_quote: bool = False) -> 
     return False
 
 
-def _credential_looking(value: str) -> bool:
-    """Backward-compatible wrapper: True when *value* is not a safe code/placeholder value."""
-    return not _is_safe_value(value, "=")
 
 
 def _password_hit(text: str) -> bool:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-import shutil
 import sqlite3
 import subprocess  # nosec B404 - tests invoke fixed local Python/sh scripts.
 import sys

@@ -584,8 +584,6 @@ def reconcile_truth(project: Path) -> dict[str, Any]:
     return {"matrix_md": (wiki / "traceability-matrix.md").as_posix(), "counts": counts, "total_records": len(records)}
 
 
-
-
 def __getattr__(name: str) -> Any:
     """Lazy re-export of Stage 3/6/7 DSL, technology, store-bridge, skill, BAU, and eval entrypoints."""
     from runtime import domain_dsl, domain_technology

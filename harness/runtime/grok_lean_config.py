@@ -222,31 +222,6 @@ def _strip_marker_span(text: str, start: str, end: str) -> str:
     return result
 
 
-def _strip_toml_tables(text: str, tables: set[str]) -> str:
-    """Remove whole ``[name]`` tables (not nested ``[name.x]`` beyond exact name)."""
-    lines = text.splitlines(keepends=True)
-    kept: list[str] = []
-    skipping = False
-    for line in lines:
-        bare = line.splitlines()[0] if line else ""
-        stripped = bare.strip()
-        if stripped.startswith("[[") and _ANY_HEADER.match(stripped):
-            # An array table ends the skipped table and is never ours (#8070).
-            skipping = False
-            kept.append(line)
-            continue
-        match = _TABLE_HEADER.match(stripped)
-        if match is not None:
-            name = match.group(1).strip().strip('"')
-            skipping = name in tables
-            if skipping:
-                continue
-            kept.append(line)
-            continue
-        if skipping:
-            continue
-        kept.append(line)
-    return "".join(kept)
 
 
 def _ensure_trailing_newline(text: str) -> str:

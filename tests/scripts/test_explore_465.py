@@ -7,7 +7,6 @@ import hashlib
 import http.server
 import json
 import os
-import socket
 import threading
 from pathlib import Path
 

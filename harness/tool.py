@@ -1497,8 +1497,8 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
     if tool == "retrieve" and ("--store=skills" in arguments or any(arguments[i] == "--store" and i + 1 < len(arguments) and arguments[i + 1] == "skills" for i in range(len(arguments)))):
         from runtime.skill_brain_index import main_retrieve_skills
         return main_retrieve_skills(arguments)
-    if tool in {"verify-turn", "explore", "retrieve", "mcp", "perspectives", "skill-sync", "git-consolidate-plan", "signoff-verify", "freeze"}:
-        mod_name = {"verify-turn": "verify_turn.py", "explore": "explore.py", "retrieve": "retrieve.py", "mcp": "mcp_cli.py", "perspectives": "perspectives.py", "skill-sync": "skill_sync.py", "git-consolidate-plan": "git_consolidate.py", "signoff-verify": "signoff_verify.py", "freeze": "scope_freeze.py"}[tool]
+    if tool in {"verify-turn", "explore", "retrieve", "mcp", "perspectives", "skill-sync", "git-consolidate-plan", "signoff-verify", "freeze", "worktree", "pr-attest", "ideate"}:
+        mod_name = {"verify-turn": "verify_turn.py", "explore": "explore.py", "retrieve": "retrieve.py", "mcp": "mcp_cli.py", "perspectives": "perspectives.py", "skill-sync": "skill_sync.py", "git-consolidate-plan": "git_consolidate.py", "signoff-verify": "signoff_verify.py", "freeze": "scope_freeze.py", "worktree": "worktree_lease.py", "pr-attest": "pr_attest.py", "ideate": "ideate.py"}[tool]
         path = runtime_module(installed_root, mod_name)
         if not path.is_file():
             print(f"{mod_name} missing from installed core", file=sys.stderr)

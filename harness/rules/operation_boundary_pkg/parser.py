@@ -25,7 +25,6 @@ class _LazyPattern:
         return getattr(self._get(), name)
 
 
-
 # `set +e` is a separate shell statement, so it is not part of the git push
 # statement. Any plus argument on the push statement is a force refspec.
 # A short option cluster that contains f counts only on that statement (#7901).
@@ -1261,5 +1260,4 @@ def strip_heredoc_bodies(text: str, *, keep_unquoted_substitutions: bool = False
         out.append(char)
         index += 1
     return "".join(out)
-
 

@@ -638,4 +638,3 @@ class FullCoverage7738Test(unittest.TestCase):
             with self.assertRaises(ValueError):
                 wup.addon_skill_pins(root)
 
-

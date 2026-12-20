@@ -204,7 +204,6 @@ def shard_expected_total(
 TranscriptLookup = Callable[[MemoryFact], str | None]
 
 
-
 def _collect_raw_facts(
     batches: Sequence[QueryBatch],
     structured_hits: Iterable[Any],
@@ -381,7 +380,6 @@ def host_derived_shard_total(
         "(caller --expected/shard_total alone cannot satisfy count_ok)"
     )
     return None, notes
-
 
 
 def _resolve_expected_total(

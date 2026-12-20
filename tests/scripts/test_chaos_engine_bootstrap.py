@@ -939,8 +939,6 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_bootstrap_is_reachable_and_runs_in_three_os_ci.
 
 
-
-
 def test_committed_bootstrap_matches_part_bytes_448() -> None:
     from runtime.repo_layout import installer_entry
 

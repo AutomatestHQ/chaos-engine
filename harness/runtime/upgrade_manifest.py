@@ -598,4 +598,3 @@ def validate_json_files(paths: object) -> None:
         if not isinstance(doc, dict):
             raise ValueError(f"expected JSON object in {p}")
 
-

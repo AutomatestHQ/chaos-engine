@@ -78,7 +78,6 @@ def build_brief(project: Path | None = None, max_bytes: int = DEFAULT_MAX_BYTES)
     }
 
 
-
 def doctor_ce_brief(project: Path | None = None) -> dict:
     """Bounded doctor --json ceBrief surface (healthy|absent; no secrets) (#6071)."""
     root = Path(project).resolve() if project is not None else Path.cwd().resolve()

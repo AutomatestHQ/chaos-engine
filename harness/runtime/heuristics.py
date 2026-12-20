@@ -23,7 +23,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 
 
-
 def _provenance():
     import importlib.util as _ilu
 
@@ -258,7 +257,6 @@ def extract_from_lessons(
     return added
 
 
-
 def record_feedback(
     item_id: str,
     outcome: str,
@@ -339,7 +337,6 @@ def retrieve_top(top: int = DEFAULT_TOP, project: Path | None = None) -> list[di
         reverse=True,
     )
     return retrievable[:top]
-
 
 
 def session_start_locator(project: Path | None = None) -> str:

@@ -182,7 +182,8 @@ BUNDLE_CAP = 9500
 # 2026-12-20 (#1037): Measured census 20061772, 151988 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
 # 2026-12-20 (PDCA k3 CI velocity & state hygiene): Measured census 20134332, 79428 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
 # 2026-12-20 (Wave 0 #1105/#1070/#1092/#1107/#1106/#1038): Measured census 20204930, 8830 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
-SIZE_CAP = 15 * 1024 * 1024 + 4380 * 1024
+# 2026-12-20 (Wave 1 capacity + #1070 shrink): Measured census 20332268, 143636 slack after pruning verification (131 unused-private/import/whitespace cuts = -7694 B, 0 dead_modules, 0 consolidated_reintroduced; +256 KiB step approved for Waves 1-3 at +0 B L1, +0 listing).
+SIZE_CAP = 15 * 1024 * 1024 + 4636 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {

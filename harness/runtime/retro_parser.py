@@ -51,16 +51,6 @@ _HOME_PATH_RE = re.compile(r"(?:[A-Za-z]:\\Users\\[^\\/\s\"']+|/(?:home|Users)/[
 _EMAIL_RE = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
 _DUMP_MARKER_RE = re.compile(r"(?i)\b(?:raw\s+system\s+prompt|system\s+prompt\s+dump|full\s+transcript)\b")
 
-_SURFACE_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "hooks": ("hook", "pretooluse", "posttooluse", "stop hook", "guard", "lifecycle", "sessionstart"),
-    "cli": ("tool.py", "cli", "subcommand", "exit code", "stderr", "stdout", "--json"),
-    "skills": ("skill.md", "skill", "l1", "l2", "references/", "budget"),
-    "hosts": ("claude", "codex", "gemini", "grok", "copilot", "opencode", "cursor", "antigravity", "openbot"),
-    "tui": ("tui", "render", "ansi", "tty", "columns", "plan watch", "ce_ui"),
-    "verification": ("test", "pytest", "unittest", "pre-done", "verify", "check", "ci"),
-    "stores": ("mempalace", "graphify", "memory", "retrieve", "retro", "heuristics"),
-    "installer": ("install.py", "bootstrap", "doctor", "repair", "overlay"),
-}
 
 _SURFACE_PATTERNS: dict[str, re.Pattern[str]] = {
     "hooks": re.compile(r"\b(?:hooks?|pretooluse|posttooluse|stop\s+hooks?|guards?|lifecycle|sessionstart)\b"),
@@ -73,23 +63,6 @@ _SURFACE_PATTERNS: dict[str, re.Pattern[str]] = {
     "installer": re.compile(r"\b(?:install\.py|bootstrap|doctor|repair|overlays?)\b"),
 }
 
-_DOUBLE_LOOP_MARKERS = (
-    "premise",
-    "policy",
-    "contract",
-    "gate",
-    "budget",
-    "threshold",
-    "parser",
-    "schema",
-    "validator",
-    "spec",
-    "missing check",
-    "structural",
-    "assumption",
-    "architecture",
-    "blind spot",
-)
 
 _DOUBLE_LOOP_RE = re.compile(
     r"\b(?:premises?|polic(?:y|ies)|contracts?|gates?|budgets?|thresholds?|parsers?|"

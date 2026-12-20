@@ -10,7 +10,6 @@ Each evaluate_* returns {"ok": bool, "hits": list, "error": str|None}.
 
 from __future__ import annotations
 
-import importlib.util
 import sys
 from pathlib import Path
 from typing import Any

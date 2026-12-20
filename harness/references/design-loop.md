@@ -46,6 +46,13 @@ This contract does not execute the PR plan; delivery stays on
 
 A round carries one of four labels: **rejected** when a mechanical fail comes with fewer open findings, **unverified** when a mechanical pass leaves the finding count unchanged, **improved** when a viewed pass reduces findings, and **cycle** when the artifact hash matches the previous round. A missing tool stays unchecked and is not a pass.
 
+## Brief Contract, Calibration & Anti-Regression (`ROUNDS.md`)
+
+- **Brief-as-verbatim-critic-contract:** copy active domain hard bans (`HB1..HBn`) and explicit brand-supplied exceptions verbatim into `BRIEF.md` and pass `BRIEF.md` directly to fresh-context reviewers. Verified `HB*` hits are non-downgradeable and non-waivable regardless of duration or visual size (`brief_contract.py`).
+- **Delta re-review:** subsequent rounds pass `{changed_files_or_frames, fixed_issue_ids}` — inspect changed regions hardest and do not re-report verified-fixed items.
+- **Zero-context multi-critic median:** critics see only the deliverable, non-collapsed 5–7 axis rubric, and target bar (zero builder self-score or narrative). Take per-axis **median** across `>= 2` critics; spread `> 10/100` (`1.0/10`) spawns a tiebreaker; vision-only critics emit `"not reviewed"` on audio axes (`design_round.py`).
+- **Calibration & revert ledger (`ROUNDS.md`):** persist `calibration_offset = owner_score - raw_critic_median`, report both raw and calibrated medians, tag every claim `measured` or `eyeballed`, close verbatim owner feedback only with artifact proof, record `best_round_commit` (revert on score regression), and resume compaction from `BRIEF.md` + last `2` rounds only.
+
 ## ICM Architect (advisory)
 
 For workspace / process structure ("ICM this", folder-as-architecture), load

@@ -28,7 +28,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 
 
-
 def _load_sibling(name: str):
     path = Path(__file__).resolve().with_name(name)
     module = _ce_load_module(f"chaos_engine_{name}", path)
@@ -88,7 +87,6 @@ def _extract_heuristics(session_id: str, limit: int = 3, *, note: str | None = N
     )
 
 
-
 def _drain_significance(session_id: str) -> list[dict]:
     """Deferred Learning Session path for significance marks (#5658)."""
     try:
@@ -128,9 +126,6 @@ def _significance_receipt_notes(items: list) -> tuple[list[dict[str, str]], int]
             "note": note,
         })
     return notes, dropped
-
-
-
 
 
 def _activity_retrospective(session_id: str) -> dict[str, object]:
@@ -574,8 +569,6 @@ def _enhancement_tracking(note: str | None, disposition: str) -> list[str]:
     if disposition == "no-durable" and tracked:
         raise ValueError("no-durable refuses tracked enhancements")
     return tracked
-
-
 
 
 def default_state_dir() -> Path:

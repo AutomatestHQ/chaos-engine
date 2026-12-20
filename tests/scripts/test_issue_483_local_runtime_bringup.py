@@ -14,10 +14,9 @@ import tempfile
 _TD = tempfile.TemporaryDirectory
 import socketserver
 import threading
-import time
 import unittest
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 from unittest.mock import patch
 
 # Import the modules under test via their package-relative paths.

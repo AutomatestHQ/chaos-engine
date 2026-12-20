@@ -237,9 +237,6 @@ def is_ce_owned_user_skill(skill_dir: Path, data_root: Path | None = None) -> bo
     return False
 
 
-def _skill_text() -> str:
-    data = data_dir()
-    return unified_user_skill_markdown(data / "current" / "tool.py", data)
 
 
 def _stable_command(launch: Path, host: str, event: str, *, data_root: Path | None = None, windows: bool | None = None) -> str:
@@ -279,19 +276,6 @@ def _is_ce_user_command(command: str) -> bool:
     )
 
 
-def _is_ce_user_hook_entry(entry: object) -> bool:
-    if isinstance(entry, str):
-        return _is_ce_user_command(entry)
-    if not isinstance(entry, dict):
-        return False
-    for key in ("command", "bash", "powershell"):
-        value = entry.get(key)
-        if isinstance(value, str) and _is_ce_user_command(value):
-            return True
-    nested = entry.get("hooks")
-    if isinstance(nested, list):
-        return any(_is_ce_user_hook_entry(item) for item in nested)
-    return False
 
 
 def _merge_json_hooks(
@@ -705,9 +689,6 @@ def write_current_forwarders(data_root: Path) -> tuple[Path, Path]:
     return launch, tool
 
 
-def _write_launcher(data: Path) -> Path:
-    launch, _tool = write_current_forwarders(data)
-    return launch
 
 
 def _windows_shim_py() -> str:

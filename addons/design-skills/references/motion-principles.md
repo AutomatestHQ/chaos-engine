@@ -72,6 +72,11 @@ scenes, or kinetic type. D09 and D10 consume the tokens defined here.
   of its spoken word. This card stays the motion tokens.
 - Seam continuity: A-exit sets B-enter (axis, direction, speed); cut mid-motion;
   prefer a carrier (cursor/container/mark). Storyboard vectors; contact-sheet verify.
+- Physics & holds: use critically damped zero-overshoot `settle`,
+  Fritsch-Carlson monotone C1 splines, cut-velocity `carry`, power-law
+  `stagger` (`i^0.82`), crafted pointer bow/lean/click physics, and
+  non-harmonic `live` holds (`<= 0.50 s` consecutive still, `<= 15%` total
+  still). Arabic RTL uses per-word `bidiRuns` only (never per-glyph splits).
 - Ban idle wobble (breathe/float/glow with no story). Stillness before climax
   **0.3–0.75 s**. Gate: `design_qc.py motionstill` (still ≤3.0 s; end-hold ≥30
   frames; no float overlay to game the meter).

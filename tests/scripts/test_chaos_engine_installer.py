@@ -1323,6 +1323,5 @@ class ChaosEngineInstallerTest(ChaosEngineInstallerBase):
             self._eq("recovery-required", result["components"]["mcps"]["status"])
 
 
-
 if __name__ == "__main__":
     unittest.main()

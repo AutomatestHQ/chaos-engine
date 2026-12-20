@@ -366,7 +366,6 @@ def propose_diff_stub(report: dict[str, Any], *, max_lines: int = MAX_DIFF_LINES
     return stub + "\n"
 
 
-
 def audit_tree(
     root: Path | None = None,
     *,

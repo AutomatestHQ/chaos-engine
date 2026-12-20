@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import shutil
 import subprocess
 import tempfile
 _TD = tempfile.TemporaryDirectory

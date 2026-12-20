@@ -89,4 +89,3 @@ def test_nothing_to_strip_creates_no_lock_file(tmp_path, monkeypatch):
     assert result["unchangedFiles"] == [str(config)]
     assert sorted(p.name for p in config.parent.iterdir()) == ["config.toml"]
 
-

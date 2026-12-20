@@ -17,19 +17,9 @@ import json
 import sys
 from pathlib import Path
 
-from runtime.org_lessons_parts.config import (
-    ConfigError,
-    HubConfig,
-    config_safe_url,
-    env_opted_out,
-    load_config,
-    safe_url,
-    strip_userinfo,
-)
-from runtime.org_lessons_parts.constants import GIT_TIMEOUT
-from runtime.org_lessons_parts.pack import harness_version, write_pack
+from runtime.org_lessons_parts.config import ConfigError, config_safe_url, env_opted_out, load_config
+from runtime.org_lessons_parts.pack import write_pack
 from runtime.org_lessons_parts.propose import flush_outbox, propose
-from runtime.org_lessons_parts.redact import format_findings
 from runtime.org_lessons_parts.review import review_proposal, validate_hub
 from runtime.org_lessons_parts.schema import validate_lesson_file
 from runtime.org_lessons_parts.sync import sync

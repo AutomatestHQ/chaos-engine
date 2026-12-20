@@ -652,9 +652,6 @@ def _materialize_relatives(primary: Path) -> list[str]:
     return list(dict.fromkeys(relatives))
 
 
-def _is_version_relative(relative: str) -> bool:
-    rel = relative.replace("\\", "/")
-    return rel == VERSION_REL or rel.endswith("/VERSION") and TREE in rel.split("/")
 
 
 def materialize(primary: Path, session: Path, *, transactional: bool = True) -> list[str]:
@@ -1413,28 +1410,8 @@ def _is_ce_owned_relative(relative: str) -> bool:
     return False
 
 
-def _ce_owned_upgrade_relatives(primary: Path) -> list[str]:
-    """Backward-compatible alias — prefer ``_installer_owned_relatives``."""
-    return _installer_owned_relatives(primary)
 
 
-def _path_is_ignored(session: Path, relative: str) -> bool:
-    """True when git reports ``relative`` ignored in ``session`` (or git unavailable)."""
-    git = shutil.which("git")
-    if git is None:
-        return True
-    try:
-        result = subprocess.run(  # nosec B603
-            [git, "check-ignore", "-q", "--", relative],
-            cwd=session, capture_output=True, text=True, timeout=15, check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return True
-    if result.returncode == 0:
-        return True
-    # Not ignored: still treat as eligible when the path is absent from the index.
-    listed = _git(session, "ls-files", "--", relative)
-    return not listed
 
 
 def _adopt_ce_owned(primary: Path, session: Path, *, force: bool = False) -> list[str]:

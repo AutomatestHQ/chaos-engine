@@ -65,7 +65,6 @@ def _load_sibling(name: str):
     return module
 
 
-
 def _valid_fresh_confirmations(item: dict[str, Any]) -> int:
     raw = item.get("freshConfirmations")
     if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:

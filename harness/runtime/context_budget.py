@@ -676,4 +676,3 @@ def consultant_decision_rejection(decision: str, tests_root: Path | None = None)
             return f"consultant decision names a missing covering test: {token}"
     return None
 
-

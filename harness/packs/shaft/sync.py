@@ -1234,9 +1234,6 @@ def _detect_host_clients(
     return user_found
 
 
-def _detect_host_client(project: Path, env: Mapping[str, str]) -> str | None:
-    found = _detect_host_clients(project, env)
-    return found[0] if found else None
 
 
 def _in_ci_or_no_input(env: Mapping[str, str]) -> bool:

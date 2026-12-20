@@ -13,6 +13,31 @@ from pathlib import Path
 from typing import Any
 
 EMOTIONS = ("neutral", "curious", "urgent", "warm", "confident")
+JUDGE_DIMENSIONS = ("idea", "motion", "type_layout", "color_brand", "product_truth", "sound", "finish", "brief_fit")
+def judge1_expectation_grade(m: dict[str, Any], s: dict[str, Any]) -> dict[str, Any]:
+ p = [f"{k}={m.get(k)}!={s[k]}" for k in ("width","height") if k in s and m.get(k)!=s[k]]
+ if "fps" in s and abs(float(m.get("fps",0))-float(s["fps"]))>0.01: p.append(f"fps={m.get('fps')}!={s['fps']}")
+ if "duration_s" in s and abs(float(m.get("duration_s",0))-float(s["duration_s"]))>float(s.get("duration_tol_s",0.5)): p.append(f"duration_s={m.get('duration_s')}")
+ if s.get("require_rec709",True) and m.get("rec709") is not True: p.append("rec709 fail")
+ if float(m.get("stillness_pct",0))>float(s.get("max_stillness_pct",1.0)): p.append("stillness")
+ if "loop_seam_ratio" in m and float(m["loop_seam_ratio"])>float(s.get("max_loop_seam_ratio",1.5)): p.append("loop_seam")
+ if "lufs" in m and "target_lufs" in s and abs(float(m["lufs"])-float(s["target_lufs"]))>float(s.get("lufs_tol",1.0)): p.append("lufs")
+ if "true_peak_dbtp" in m and float(m["true_peak_dbtp"])>float(s.get("max_true_peak_dbtp",-1.5)): p.append("true_peak")
+ return {"judge":"J1_expectation","passed":not p,"problems":p}
+def evaluate_4judge_contract(j1: dict[str, Any], j2: dict[str, Any], j3: dict[str, Any], j4: dict[str, Any]) -> dict[str, Any]:
+ p = [] if j1.get("passed") else ["J1 failed"]
+ hb: list[Any] = []
+ for lbl, j in (("J2",j2),("J3",j3),("J4",j4)):
+  if j.get("saw_source_or_notes"): p.append(f"{lbl}: blind violation")
+  sc = j.get("scores") or {}
+  if (ms:=[d for d in JUDGE_DIMENSIONS if d not in sc or isinstance(sc[d], bool) or not isinstance(sc[d], (int, float))]): p.append(f"{lbl}: invalid/missing {ms}")
+  jh = list(j.get("hard_ban_hits") or [])
+  if jh: hb.extend(jh); p.append(f"{lbl}: HB {jh}")
+ return {"passed":not p,"dimensions":list(JUDGE_DIMENSIONS),"hard_ban_hits":hb,"problems":p}
+def pairwise_order_swapped_gate(ab_winner: str, ba_winner: str, *, hb_hits_candidate: int = 0, margin_tie: bool = False) -> dict[str, Any]:
+ ab, ba = ab_winner.strip().upper(), ba_winner.strip().upper()
+ r = "hard_ban_hit" if hb_hits_candidate>0 else ("unanimous_win" if (ab=="A" and ba=="B") else ("position_bias_split" if (ab==ba and ab in ("A","B")) else ("tie_within_margin" if (margin_tie and ab in ("A","TIE") and ba in ("B","TIE")) else "no_order_invariant_win")))
+ return {"passed":r in ("unanimous_win","tie_within_margin"),"reason":r,"ab":ab,"ba":ba}
 
 
 def generate_expressive_script(topic: str) -> list[dict[str, str]]:
@@ -81,10 +106,17 @@ def main(argv: list[str] | None = None) -> int:
     s_ab.add_argument("--b", type=Path, required=True)
     s_ab.add_argument("--out", type=Path, required=True)
     s_ab.add_argument("--seed", type=int, default=42)
+    s_gt = sub.add_parser("gate")
+    s_gt.add_argument("--input", type=Path, required=True)
     a = p.parse_args(argv)
     if a.cmd == "script":
         print(json.dumps(generate_expressive_script(a.topic), indent=2))
         return 0
+    if a.cmd == "gate":
+        doc = json.loads(a.input.read_text(encoding="utf-8"))
+        res = pairwise_order_swapped_gate(doc["ab_winner"], doc["ba_winner"], hb_hits_candidate=int(doc.get("hb_hits_candidate", 0)), margin_tie=bool(doc.get("margin_tie", False)))
+        print(json.dumps(res, indent=2, sort_keys=True))
+        return 0 if res["passed"] else 1
     print(json.dumps(create_blind_ab_pair(a.a, a.b, out_dir=a.out, seed=a.seed), indent=2))
     return 0
 

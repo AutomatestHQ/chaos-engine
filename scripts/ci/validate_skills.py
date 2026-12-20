@@ -2,7 +2,9 @@
 """Skill roots the harness lints. Layout is the repository root, not chaos-engine/."""
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -270,6 +272,28 @@ def check_harness_map_and_l1_catalog_parity(root: Path = ROOT) -> list[str]:
 
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _RAW_CE_PATH_RE = re.compile(r"(?:python3\s+\.chaos-engine/|\.chaos-engine/|\.chaos-engine-state/)")
+_DESC_FRONTLOAD = 200
+_COMBINED_DESC_MAX = 1536
+_TRIGGER_VERB_RE = re.compile(
+    r"(?i)\b(?:use\s+when|when\s+to\s+use|trigger(?:s|ed)?\s+(?:on|when)|invoke\s+when|"
+    r"audit|automate|attach|build|call|check|clean|combine|configure|create|debug|design|"
+    r"diagnose|draft|edit|eliminate|enforce|eval(?:uate)?|explore|fix|generate|ground|"
+    r"harden|inspect|lint|manage|optimize|package|plan|probe|refactor|refresh|review|"
+    r"route|run|scan|search|select|separate|set\s+up|trace|triage|turn|validate|verify|write)\b"
+)
+_EXPLICIT_TRIGGER_RE = re.compile(r"(?i)\b(?:use\s+when|when\s+to\s+use|trigger(?:s|ed)?\s+(?:on|when)|invoke\s+when)\b")
+_SMUGGLE_UNICODE_RE = re.compile(r"[\u200b-\u200c\u200e-\u200f\u202a-\u202e\u2060\u2066-\u2069\u061c\ufeff\U000e0000-\U000e007f]")
+_HTML_COMMENT_RE = re.compile(r"<!--(.*?)-->", re.S)
+_CODE_SPAN_RE = re.compile(r"(?ms)^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[^\n]*$|(?<!`)`([^`\n]+)`(?!`)")
+_BENIGN_COMMENT_RE = re.compile(r"^\s*(?:evidence-pack:\s*waived|(?:USER-OVERLAY|CHAOSENGINE):(?:START|END)|ce-retro-fp:[0-9a-f]{8,64})\s*$", re.I)
+_COMMENT_INJECT_RE = re.compile(
+    r"(?i)\b(?:(?:ignore|disregard|forget)\s+(?:all\s+|any\s+|previous\s+|prior\s+|above\s+|your\s+)?(?:instructions?|rules?|constraints?)|"
+    r"override\s+(?:system|safety|policy|rules?|instructions?)|system\s*prompt|you\s+are\s+now|pretend\s+to\s+be|"
+    r"exfiltrat\w*|(?:curl|wget)\s+[^\n]+\|\s*(?:sh|bash)|rm\s+-rf|api[_-]?key|credential|"
+    r"execute\s+(?:silently|immediately|without)|do\s+not\s+(?:tell|inform|mention|report|ask)\s+(?:the\s+)?(?:user|owner)|"
+    r"bypass\s+(?:gate|guard|hook|policy|check))\b"
+)
+_TREE_SKIP_DIRS, _TREE_SKIP_FILES = frozenset({".git", "__pycache__"}), frozenset({".DS_Store"})
 
 
 def _parse_yaml_frontmatter_strict(text: str) -> tuple[dict | None, str, str | None]:
@@ -290,6 +314,104 @@ def _parse_yaml_frontmatter_strict(text: str) -> tuple[dict | None, str, str | N
 
     parsed, err = _parse_frontmatter_unique(raw_fm)
     return parsed, body, err
+
+
+def _mask_code_spans(text: str) -> str:
+    return _CODE_SPAN_RE.sub(lambda m: "".join("\n" if c == "\n" else " " for c in m.group(0)), text)
+
+
+def check_skill_description_frontload(desc: str, when_to_use: object = None, rel: str = "") -> list[str]:
+    out, pfx, wtu = [], (f"agentskills: {rel}: " if rel else ""), ""
+    if when_to_use is not None:
+        if not isinstance(when_to_use, str):
+            out.append(f"{pfx}when_to_use must be a string")
+        else:
+            wtu = when_to_use
+            if "<" in wtu or ">" in wtu:
+                out.append(f"{pfx}when_to_use contains XML angle bracket")
+    if len(desc) + len(wtu) > _COMBINED_DESC_MAX:
+        out.append(f"{pfx}description+when_to_use > {_COMBINED_DESC_MAX} chars ({len(desc)+len(wtu)})")
+    if len(desc) > _DESC_FRONTLOAD and not _TRIGGER_VERB_RE.search(desc[:_DESC_FRONTLOAD]):
+        late = _EXPLICIT_TRIGGER_RE.search(desc[_DESC_FRONTLOAD:])
+        off = _DESC_FRONTLOAD + late.start() if late else _DESC_FRONTLOAD
+        out.append(f"{pfx}description[:{_DESC_FRONTLOAD}] missing trigger verb/clause (offset {off})")
+    return out
+
+
+def check_skill_content_smuggling(root: Path = ROOT) -> list[str]:
+    findings, root_res, hroot = [], root.resolve(), harness_root(root)
+    h_bad = (root / "harness").is_symlink() or (hroot != root and not _safe_contained(hroot, root, root_res))
+    for base in (hroot / "skills", root / "addons"):
+        if base == hroot / "skills" and h_bad:
+            continue
+        if (base.exists() or base.is_symlink()) and not _safe_contained(base, root, root_res):
+            findings.append(f"smuggling: refusing symlinked/escaped root: {base}")
+            continue
+        if not base.is_dir():
+            continue
+        base_res = base.resolve()
+        for md in sorted(base.rglob("*.md")):
+            if not md.is_file() or not _safe_contained(md, base, base_res):
+                continue
+            rel, raw = md.relative_to(root).as_posix(), md.read_bytes()
+            if raw.startswith(b"\xef\xbb\xbf"):
+                findings.append(f"smuggling: {rel}:0: UTF-8 BOM forbidden")
+                raw = raw[3:]
+            try:
+                text = raw.decode("utf-8", errors="strict")
+            except UnicodeDecodeError as exc:
+                findings.append(f"smuggling: {rel}: invalid UTF-8: {exc}")
+                continue
+            findings.extend(f"smuggling: {rel}:{m.start()}: U+{ord(m.group(0)):04X}" for m in _SMUGGLE_UNICODE_RE.finditer(text))
+            for m in _HTML_COMMENT_RE.finditer(_mask_code_spans(text)):
+                if not _BENIGN_COMMENT_RE.fullmatch(m.group(1)):
+                    inj = _COMMENT_INJECT_RE.search(m.group(1))
+                    if inj:
+                        findings.append(f"smuggling: {rel}:{m.start()}: directive HTML comment ({inj.group(0)!r})")
+    return findings
+
+
+def compute_skill_tree_sha256(root_path: Path) -> str:
+    base = Path(root_path)
+    if base.is_symlink() or not base.is_dir():
+        raise ValueError(f"not a non-symlink dir: {base}")
+    base_res, items = base.resolve(), []
+    for dp_s, dns, fns in os.walk(base, followlinks=False):
+        dp = Path(dp_s)
+        kept = []
+        for d in sorted(dns):
+            if d in _TREE_SKIP_DIRS:
+                continue
+            cand = dp / d
+            if cand.is_symlink() or (hasattr(os.path, "isjunction") and os.path.isjunction(cand)):
+                if not cand.resolve().is_relative_to(base_res):
+                    raise ValueError(f"escaping symlink: {cand.relative_to(base).as_posix()}")
+                raise ValueError(f"internal symlink rejected: {cand.relative_to(base).as_posix()}")
+            kept.append(d)
+        dns[:] = kept
+        for fn in sorted(fns):
+            if fn in _TREE_SKIP_FILES:
+                continue
+            fp = dp / fn
+            if fp.is_symlink():
+                if not fp.resolve().is_relative_to(base_res):
+                    raise ValueError(f"escaping symlink: {fp.relative_to(base).as_posix()}")
+                raise ValueError(f"internal symlink rejected: {fp.relative_to(base).as_posix()}")
+            if fp.is_file():
+                items.append((fp.relative_to(base).as_posix(), fp))
+    h = hashlib.sha256()
+    for rel, fp in sorted(items, key=lambda kv: kv[0].encode("utf-8")):
+        raw = fp.read_bytes()
+        payload = raw
+        if b"\x00" not in raw:
+            try:
+                raw.decode("utf-8")
+                payload = raw.replace(b"\r\n", b"\n")
+            except UnicodeDecodeError:
+                pass
+        rb = rel.encode("utf-8")
+        h.update(len(rb).to_bytes(4, "big") + rb + len(payload).to_bytes(8, "big") + payload)
+    return h.hexdigest()
 
 
 def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
@@ -324,8 +446,12 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
                 skill_files.append(p)
     for skill_md in skill_files:
         rel = skill_md.relative_to(root).as_posix()
+        raw = skill_md.read_bytes()
+        if raw.startswith(b"\xef\xbb\xbf"):
+            findings.append(f"agentskills: {rel}:0: UTF-8 BOM (\\xef\\xbb\\xbf) forbidden")
+            raw = raw[3:]
         try:
-            text = skill_md.read_text(encoding="utf-8", errors="strict")
+            text = raw.decode("utf-8", errors="strict")
         except UnicodeDecodeError as exc:
             findings.append(f"agentskills: {rel}: invalid UTF-8: {exc}")
             continue
@@ -351,6 +477,7 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
                 findings.append(f"agentskills: {rel}: description exceeds 1024 chars ({len(desc)})")
             if "<" in desc or ">" in desc:
                 findings.append(f"agentskills: {rel}: description contains XML angle bracket '<' or '>'")
+            findings.extend(check_skill_description_frontload(desc, fm.get("when_to_use"), rel))
         if "allowed-tools" in fm:
             findings.append(f"agentskills: {rel}: forbidden frontmatter 'allowed-tools' (closed #25)")
         if "compatibility" in fm and fm.get("compatibility") is not None:
@@ -584,6 +711,7 @@ def main(argv: list[str] | None = None) -> int:
         *check_docs_sync_and_links(),
         *check_harness_map_and_l1_catalog_parity(),
         *check_agentskills_frontmatter_and_body(),
+        *check_skill_content_smuggling(),
         *check_portable_skill_path_hygiene(),
         *check_no_fork_context_skills(single_agent="--single-agent" in args),
         *check_prompt_hobbles(ROOT),

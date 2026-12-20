@@ -89,8 +89,6 @@ class _LazyPattern:
         return getattr(self._get(), name)
 
 
-
-
 _REMOTE = _LazyPattern(
     r"(?:--remote-debugging-port(?:\s*=\s*|\s+)\d+"
     r"|--remote-debugging-pipe\b"
