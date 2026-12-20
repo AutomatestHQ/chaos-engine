@@ -275,8 +275,8 @@ _REFLECTION_NAMES = frozenset({
     "co_consts", "f_globals", "f_locals", "f_code", "f_builtins",
     "gi_frame", "gi_code", "cr_frame", "cr_code",
     "format", "format_map", "pydoc", "dis",
-    "eval", "exec", "compile", "__import__", "setattr", "getattr",
-    "__getattribute__", "globals", "locals", "vars",
+    "eval", "exec", "compile", "__import__", "setattr", "getattr", "delattr",
+    "__setattr__", "__delattr__", "__getattribute__", "globals", "locals", "vars",
 })
 _READONLY_CI_SCRIPTS = frozenset({
     ("scripts", "ci", "check_repo_hygiene.py"),
@@ -352,7 +352,257 @@ def is_readonly_ci_script_call(resolved_script: Path, trailing_args: list[str], 
     return False
 
 
-def has_reflection_primitive(tree) -> bool:
+def iter_python_cli_targets(words: list[str], py_bin_re, py_short_c_re) -> list[tuple[str, str, list[str]]]:
+    """Extract ``('code', src, [])`` or ``('script', path, trailing_args)`` from argv tokens."""
+    found: list[tuple[str, str, list[str]]] = []
+    index = 0
+    while index < len(words):
+        if py_bin_re.fullmatch(Path(words[index]).name) is None:
+            index += 1
+            continue
+        index += 1
+        seen_module = False
+        seen_code = False
+        while index < len(words) and words[index].startswith("-") and words[index] != "-":
+            flag = words[index]
+            index += 1
+            if flag == "-m" and index < len(words):
+                seen_module = True
+                index += 1
+                break
+            if flag == "-c" and index < len(words):
+                found.append(("code", words[index], []))
+                index += 1
+                seen_code = True
+                break
+            c_match = py_short_c_re.fullmatch(flag)
+            if c_match is not None:
+                inline_tail = c_match.group(1)
+                if inline_tail:
+                    found.append(("code", inline_tail, []))
+                    seen_code = True
+                    break
+                if index < len(words):
+                    found.append(("code", words[index], []))
+                    index += 1
+                    seen_code = True
+                    break
+            if flag in {"-W", "-X"} and index < len(words):
+                index += 1
+        if not seen_module and not seen_code and index < len(words) and not words[index].startswith("-"):
+            found.append(("script", words[index], words[index + 1 :]))
+            index += 1
+    return found
+
+
+_SAFE_PARSER_METHODS = frozenset({"add_argument", "parse_args", "parse_known_args"})
+_SAFE_PARSER_ACTIONS = frozenset({"store", "store_true", "store_false", "store_const", "append", "count", "version"})
+_SAFE_LITERAL_IMPORTS = frozenset({"argparse", "ast", "base64", "json", "pathlib", "re", "sys", "zlib"})
+_SAFE_LITERAL_FROM_IMPORTS = frozenset({
+    ("__future__", "annotations"),
+    ("pathlib", "Path"),
+    ("runtime.repo_layout", "ensure_import_path"),
+    ("runtime.repo_layout", "installer_entry"),
+    ("runtime.repo_layout", "installer_root"),
+    ("runtime.repo_layout", "runtime_root"),
+})
+_SAFE_MOD_ATTRS = {
+    "argparse": frozenset({"ArgumentParser"}),
+    "ast": frozenset({"parse", "literal_eval", "Assign", "Name"}),
+    "base64": frozenset({"b85encode", "b85decode"}),
+    "json": frozenset({"loads", "dumps", "JSONDecodeError"}),
+    "re": frozenset({"compile", "search", "match", "fullmatch", "sub", "IGNORECASE", "MULTILINE", "DOTALL"}),
+    "sys": frozenset({"path", "argv", "stderr", "exit"}),
+    "zlib": frozenset({"compress", "decompress", "error"}),
+}
+_SAFE_LITERAL_BANNED_NAMES = frozenset({
+    "builtins", "open", "exec", "eval", "compile", "getattr", "setattr", "delattr",
+    "globals", "locals", "vars", "type", "super", "object", "breakpoint", "input",
+    "BaseException", "Exception",
+})
+_SAFE_NON_SYSTEM_EXIT_EXCS = frozenset({
+    "ArithmeticError", "AssertionError", "AttributeError", "EOFError",
+    "FileExistsError", "FileNotFoundError", "ImportError", "IndexError",
+    "IsADirectoryError", "KeyError", "LookupError", "ModuleNotFoundError",
+    "NameError", "NotADirectoryError", "NotImplementedError", "OSError",
+    "OverflowError", "PermissionError", "RuntimeError", "SyntaxError",
+    "TimeoutError", "TypeError", "UnicodeDecodeError", "UnicodeEncodeError",
+    "UnicodeError", "ValueError", "ZeroDivisionError",
+})
+_SAFE_MOD_EXCS = frozenset({("zlib", "error"), ("json", "JSONDecodeError")})
+_DISALLOWED_LITERAL_NODES = (
+    "With", "AsyncWith", "TryStar", "Match", "Lambda", "ClassDef",
+    "TypeAlias", "TypeVar", "ParamSpec", "TypeVarTuple",
+)
+
+
+def _literal_allowlist_state(tree) -> tuple[bool, set[str], dict[str, int], dict[str, int], set[int]]:
+    """Verify strict import/syntax allowlist before masking docstrings or SystemExit (#1031)."""
+    import ast
+
+    disallowed = tuple(getattr(ast, name) for name in _DISALLOWED_LITERAL_NODES if hasattr(ast, name))
+    bind_counts: dict[str, int] = {}
+    store_counts: dict[str, int] = {}
+    plain_imports: dict[str, int] = {}
+    print_stderr_ids: set[int] = set()
+    annotation_object_ids: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.arg) and isinstance(node.annotation, ast.Name) and node.annotation.id == "object":
+            annotation_object_ids.add(id(node.annotation))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.annotation, ast.Name) and node.annotation.id == "object":
+            annotation_object_ids.add(id(node.annotation))
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and isinstance(node.returns, ast.Name) and node.returns.id == "object":
+            annotation_object_ids.add(id(node.returns))
+    for node in ast.walk(tree):
+        if isinstance(node, disallowed):
+            return False, set(), {}, {}, set()
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname or alias.name not in _SAFE_LITERAL_IMPORTS:
+                    return False, set(), {}, {}, set()
+                plain_imports[alias.name] = plain_imports.get(alias.name, 0) + 1
+        elif isinstance(node, ast.ImportFrom):
+            if node.level != 0:
+                return False, set(), {}, {}, set()
+            for alias in node.names:
+                if alias.asname or (node.module, alias.name) not in _SAFE_LITERAL_FROM_IMPORTS:
+                    return False, set(), {}, {}, set()
+                bind_counts[alias.name] = bind_counts.get(alias.name, 0) + 1
+        elif isinstance(node, ast.Name):
+            if node.id in _SAFE_LITERAL_BANNED_NAMES and id(node) not in annotation_object_ids:
+                return False, set(), {}, {}, set()
+            if node.id.startswith("__") and node.id not in {"__name__", "__file__", "__doc__"}:
+                return False, set(), {}, {}, set()
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                bind_counts[node.id] = bind_counts.get(node.id, 0) + 1
+                store_counts[node.id] = store_counts.get(node.id, 0) + 1
+        elif isinstance(node, ast.Attribute):
+            if node.attr.startswith("_") or isinstance(node.ctx, (ast.Store, ast.Del)):
+                return False, set(), {}, {}, set()
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            bind_counts[node.name] = bind_counts.get(node.name, 0) + 1
+        elif isinstance(node, ast.arg):
+            bind_counts[node.arg] = bind_counts.get(node.arg, 0) + 1
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            bind_counts[node.name] = bind_counts.get(node.name, 0) + 1
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "print":
+            for kw in node.keywords:
+                if kw.arg == "file" and isinstance(kw.value, ast.Attribute) and isinstance(kw.value.value, ast.Name) and kw.value.value.id == "sys" and kw.value.attr == "stderr":
+                    print_stderr_ids.add(id(kw.value))
+    bound = set(bind_counts)
+    for mod in plain_imports:
+        if mod in bound:
+            return False, set(), {}, {}, set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in _SAFE_MOD_ATTRS:
+            if node.value.id in plain_imports:
+                if node.attr not in _SAFE_MOD_ATTRS[node.value.id]:
+                    return False, set(), {}, {}, set()
+                if node.value.id == "sys" and node.attr == "stderr" and (id(node) not in print_stderr_ids or "print" in bound):
+                    return False, set(), {}, {}, set()
+        elif isinstance(node, ast.Name) and node.id == "sys" and id(node) not in {
+            id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "sys"
+        }:
+            return False, set(), {}, {}, set()
+    return True, bound, bind_counts, store_counts, set(plain_imports)
+
+
+def _benign_argparse_doc_node_ids(tree, bound: set[str], bind_counts: dict[str, int], store_counts: dict[str, int], plain_imports: set[str]) -> set[int]:
+    """Allow ``parser = argparse.ArgumentParser(description=__doc__)`` inside allowlisted scripts (#1031)."""
+    import ast
+
+    if "argparse" not in plain_imports or "__doc__" in bound:
+        return set()
+    doc_ids: set[int] = set()
+    parser_vars: dict[str, list] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Try):
+            return set()
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            call = node.value
+            if (
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Attribute)
+                and isinstance(call.func.value, ast.Name)
+                and call.func.value.id == "argparse"
+                and call.func.attr == "ArgumentParser"
+                and not call.args
+                and len(call.keywords) == 1
+                and call.keywords[0].arg == "description"
+                and isinstance(call.keywords[0].value, ast.Name)
+                and call.keywords[0].value.id == "__doc__"
+            ):
+                parser_vars.setdefault(node.targets[0].id, []).append(call.keywords[0].value)
+                doc_ids.add(id(call.keywords[0].value))
+    if not parser_vars:
+        return set()
+    safe_receivers: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _SAFE_PARSER_METHODS:
+            if isinstance(node.func.value, ast.Name) and node.func.value.id in parser_vars:
+                if node.func.attr == "add_argument":
+                    if any(not isinstance(a, ast.Constant) for a in node.args):
+                        return set()
+                    for kw in node.keywords:
+                        if kw.arg is None or not isinstance(kw.value, ast.Constant):
+                            return set()
+                        if kw.arg == "action" and (
+                            not isinstance(kw.value.value, str) or kw.value.value not in _SAFE_PARSER_ACTIONS
+                        ):
+                            return set()
+                elif any(kw.arg not in {"args", "namespace"} for kw in node.keywords):
+                    return set()
+                safe_receivers.add(id(node.func.value))
+    for var, doc_nodes in parser_vars.items():
+        if len(doc_nodes) != 1 or bind_counts.get(var) != 1 or store_counts.get(var) != 1:
+            return set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id == var and isinstance(node.ctx, ast.Load) and id(node) not in safe_receivers:
+                return set()
+    return doc_ids
+
+
+def _safe_system_exit_literal_ids(tree, bound: set[str], plain_imports: set[str]) -> set[int]:
+    """Return ``raise SystemExit("...")`` literal node ids inside allowlisted scripts (#1031)."""
+    import ast
+
+    if "SystemExit" in bound or "SystemExit" in plain_imports:
+        return set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ExceptHandler):
+            if node.type is None or node.name is not None:
+                return set()
+            elts = node.type.elts if isinstance(node.type, ast.Tuple) else [node.type]
+            for elt in elts:
+                if isinstance(elt, ast.Name):
+                    if elt.id not in _SAFE_NON_SYSTEM_EXIT_EXCS or elt.id in bound or elt.id in plain_imports:
+                        return set()
+                elif (
+                    isinstance(elt, ast.Attribute)
+                    and isinstance(elt.value, ast.Name)
+                    and (elt.value.id, elt.attr) in _SAFE_MOD_EXCS
+                    and elt.value.id in plain_imports
+                ):
+                    continue
+                else:
+                    return set()
+    ids: set[int] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Raise)
+            and isinstance(node.exc, ast.Call)
+            and isinstance(node.exc.func, ast.Name)
+            and node.exc.func.id == "SystemExit"
+            and not node.exc.keywords
+            and len(node.exc.args) == 1
+            and isinstance(node.exc.args[0], ast.Constant)
+            and isinstance(node.exc.args[0].value, str)
+        ):
+            ids.add(id(node.exc.args[0]))
+    return ids
+
+
+def has_reflection_primitive(tree, *, ignore_node_ids: frozenset[int] | set[int] = frozenset()) -> bool:
     """True when AST references docstring/reflection primitives that can read masked literals."""
     import ast
 
@@ -367,7 +617,7 @@ def has_reflection_primitive(tree) -> bool:
         return None
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.Name) and node.id in _REFLECTION_NAMES:
+        if isinstance(node, ast.Name) and node.id in _REFLECTION_NAMES and id(node) not in ignore_node_ids:
             return True
         if isinstance(node, ast.Attribute) and node.attr in _REFLECTION_NAMES:
             return True
@@ -382,12 +632,18 @@ def has_reflection_primitive(tree) -> bool:
 
 
 def non_target_literal_ids(tree) -> set[int]:
-    """Return AST node ids of module/function/class docstrings only when reflection-free (#1021)."""
+    """Return docstring and uncatchable ``raise SystemExit`` literal ids under strict allowlist (#1021, #1031)."""
     import ast
 
-    if tree is None or has_reflection_primitive(tree):
+    if tree is None:
         return set()
-    ids: set[int] = set()
+    ok, bound, bind_counts, store_counts, plain_imports = _literal_allowlist_state(tree)
+    if not ok:
+        return set()
+    ignore_doc_ids = _benign_argparse_doc_node_ids(tree, bound, bind_counts, store_counts, plain_imports)
+    if has_reflection_primitive(tree, ignore_node_ids=ignore_doc_ids):
+        return set()
+    ids: set[int] = _safe_system_exit_literal_ids(tree, bound, plain_imports)
 
     def _mark_docstring(body) -> None:
         if (

@@ -1968,76 +1968,46 @@ def _script_invoked_for_help_dg(script_text: str, trailing_args: list[str]) -> b
     return not _top_level_has_mutation(tree, _prompt_ast())
 
 
-def _python_sources_for_statement(statement: str, cwd: Path) -> list[str]:
+def _python_sources_with_paths(statement: str, cwd: Path) -> list[tuple[str, Path | None]]:
     try:
         words = shlex.split(statement)
     except ValueError:
         return []
-    sources: list[str] = []
-    index = 0
-    while index < len(words):
-        if _PY_BIN.fullmatch(Path(words[index]).name) is None:
-            index += 1
+    pa = _prompt_ast()
+    sources: list[tuple[str, Path | None]] = []
+    for kind, value, trailing_args in pa.iter_python_cli_targets(words, _PY_BIN, _PY_SHORT_C):
+        if kind == "code":
+            sources.append((value, None))
             continue
-        index += 1
-        seen_module = False
-        seen_code = False
-        while index < len(words) and words[index].startswith("-") and words[index] != "-":
-            flag = words[index]
-            index += 1
-            if flag == "-m" and index < len(words):
-                seen_module = True
-                index += 1
-                break
-            if flag == "-c" and index < len(words):
-                sources.append(words[index])
-                index += 1
-                seen_code = True
-                break
-            c_match = _PY_SHORT_C.fullmatch(flag)
-            if c_match is not None:
-                inline_tail = c_match.group(1)
-                if inline_tail:
-                    sources.append(inline_tail)
-                    seen_code = True
-                    break
-                if index < len(words):
-                    sources.append(words[index])
-                    index += 1
-                    seen_code = True
-                    break
-            if flag in {"-W", "-X"} and index < len(words):
-                index += 1
-        if not seen_module and not seen_code and index < len(words) and not words[index].startswith("-"):
-            script = Path(words[index])
-            trailing_args = words[index + 1 :]
-            if not script.is_absolute():
-                script = Path(cwd) / script
-            try:
-                resolved_script = script.resolve()
-                skip = _is_harness_script(resolved_script) or _prompt_ast().is_readonly_ci_script_call(resolved_script, trailing_args, project_root(resolved_script))
-                if not skip:
-                    for root_cand in (project_root(cwd).resolve(), project_root(resolved_script).resolve()):
-                        try:
-                            rel_parts = resolved_script.relative_to(root_cand).parts
-                            if rel_parts and rel_parts[0] in {".chaos-engine", ".chaos-engine-state"}:
-                                skip = True
-                                break
-                        except ValueError:
-                            continue
-                if skip:
-                    index += 1
-                    continue
-            except OSError:
-                pass
-            try:
-                script_text = script.read_text(encoding="utf-8")[:_SCRIPT_READ_MAX]
-                if not _script_invoked_for_help_dg(script_text, trailing_args):
-                    sources.append(script_text)
-            except (OSError, UnicodeError):
-                pass
-            index += 1
+        script = Path(value) if Path(value).is_absolute() else Path(cwd) / value
+        resolved_script = script
+        try:
+            resolved_script = script.resolve()
+            skip = _is_harness_script(resolved_script) or pa.is_readonly_ci_script_call(resolved_script, trailing_args, project_root(resolved_script))
+            if not skip:
+                for root_cand in (project_root(cwd).resolve(), project_root(resolved_script).resolve()):
+                    try:
+                        rel_parts = resolved_script.relative_to(root_cand).parts
+                        if rel_parts and rel_parts[0] in {".chaos-engine", ".chaos-engine-state"}:
+                            skip = True
+                            break
+                    except ValueError:
+                        continue
+            if skip:
+                continue
+        except OSError:
+            pass
+        try:
+            script_text = script.read_text(encoding="utf-8")[:_SCRIPT_READ_MAX]
+            if not _script_invoked_for_help_dg(script_text, trailing_args):
+                sources.append((script_text, resolved_script))
+        except (OSError, UnicodeError):
+            pass
     return sources
+
+
+def _python_sources_for_statement(statement: str, cwd: Path) -> list[str]:
+    return [source for source, _script_path in _python_sources_with_paths(statement, cwd)]
 
 
 def _python_sources(command: str, cwd: Path) -> list[str]:
@@ -2560,7 +2530,7 @@ def _ast_constant_paths(tree: object | None, masked_ids: set[int]) -> list[str]:
     return found
 
 
-def _script_product_paths(source: str, cwd: Path) -> list[str]:
+def _script_product_paths(source: str, cwd: Path, *, script_path: Path | None = None) -> list[str]:
     pa = _prompt_ast()
     if pa.inline_python_is_readonly(source) or not pa.python_source_mutates_files(source):
         return []
@@ -2571,7 +2541,7 @@ def _script_product_paths(source: str, cwd: Path) -> list[str]:
         masked, tree, masked_ids = _mask_non_target_py_literals_info(source)
         extra_ids = pa.non_target_literal_ids(tree)
         if extra_ids:
-            # Skip raw regex over docstrings when reflection-free (#1021).
+            # Skip raw regex over docstrings/SystemExit when reflection-free (#1021, #1031).
             candidates = _ast_constant_paths(tree, masked_ids | extra_ids)
         else:
             candidates = [m.group("path") for m in _QUOTED_PATH.finditer(masked)]
@@ -2581,6 +2551,10 @@ def _script_product_paths(source: str, cwd: Path) -> list[str]:
         named = _product_edit_path(raw, cwd)
         if named and named not in found:
             found.append(named)
+    if not found and ast_paths is None and script_path is not None:
+        fallback = _product_edit_path(script_path.as_posix(), cwd)
+        if fallback:
+            found.append(fallback)
     return found
 
 
@@ -3166,8 +3140,8 @@ def _script_targets(blobs: list[str], cwd: Path) -> list[str]:
     targets: list[str] = []
     for blob in blobs:
         for statement, eff_cwd in _iter_statements_with_cwd_dg(blob, cwd):
-            for source in _python_sources_for_statement(statement, eff_cwd):
-                for path in _script_product_paths(source, eff_cwd):
+            for source, script_path in _python_sources_with_paths(statement, eff_cwd):
+                for path in _script_product_paths(source, eff_cwd, script_path=script_path):
                     if path not in targets:
                         targets.append(path)
         if "<<" in blob and ("\n" in blob or "\r" in blob):

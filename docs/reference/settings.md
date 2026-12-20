@@ -51,7 +51,7 @@ Bool catalog rows and env rows marked opt-in or opt-out. `opt-out` means the def
 | `hooks.disable_requires_owner_code` | opt-in | `false` |  | `CHAOS_ENGINE_HOOKS_DISABLE_OWNER_CODE` | Require owner confirmation code before `hooks disable` runs. | [owner](../../harness/runtime/install_options.py#L962) |
 | `CE_ALLOW_BOX_LOCAL_AGENCY` | opt-in | `unset` |  | `CE_ALLOW_BOX_LOCAL_AGENCY` | Set to 1 to allow the local-agency box path. | [owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L24) |
 | `CE_HOOKS_DISABLED` | opt-out | `unset` |  | `CE_HOOKS_DISABLED` | Disable ChaosEngine hook execution across Python and Node launchers when set to a truthy value. | [owner](../../harness/hooks/launch.py#L966) |
-| `CE_HOOK_DAEMON` | opt-in | `unset` |  | `CE_HOOK_DAEMON` | Set to 1 to answer hook payloads from the session worker. | [owner](../../harness/hooks/hook_daemon.py#L500) |
+| `CE_HOOK_DAEMON` | opt-in | `unset` |  | `CE_HOOK_DAEMON` | Set to 1 to answer hook payloads from the session worker. | [owner](../../harness/hooks/hook_daemon.py#L516) |
 | `CHAOS_ALLOW_MAIN_PUSH` | opt-in | `unset` |  | `CHAOS_ALLOW_MAIN_PUSH` | Allows a direct push to main or master while secret scanning still runs. | [owner](../../harness/runtime/secret_guard.py#L988) |
 | `CHAOS_ENGINE_ALLOW_DOWNGRADE` | opt-in | `0` |  | `CHAOS_ENGINE_ALLOW_DOWNGRADE` | Allow installing an older ChaosEngine version over a newer installed version. | [owner](../../installer/bootstrap_parts/05.py#L750) |
 | `CHAOS_ENGINE_ALLOW_MISSING_EVAL` | opt-out | `unset` |  | `CHAOS_ENGINE_ALLOW_MISSING_EVAL` | Set to 1 to skip the eval-parity check. | [owner](../../harness/runtime/silent_verify.py#L130) |
@@ -78,7 +78,7 @@ Bool catalog rows and env rows marked opt-in or opt-out. `opt-out` means the def
 | `CHAOS_ENGINE_SIGNIFICANCE_CAPTURE` | opt-in | `unset` |  | `CHAOS_ENGINE_SIGNIFICANCE_CAPTURE` | Set to 1 to capture significance. | [owner](../../harness/runtime/significance.py#L243) |
 | `CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL` | opt-out | `unset` |  | `CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL` | Set to 1 to skip first-prompt ChaosBrain 4-pillar self-heal in entry_gate (#892). | [owner](../../harness/hooks/entry_gate.py#L346) |
 | `CHAOS_ENGINE_SKIP_UPDATE_CHECK` | opt-out | `unset` |  | `CHAOS_ENGINE_SKIP_UPDATE_CHECK` | Set to 1 to skip unpinned live SessionStart release update checks (used by isolated test workers). | [owner](../../harness/hooks/lifecycle.py#L647) |
-| `CHAOS_ENGINE_SKIP_WORKER_ENTRY` | opt-in | `unset` |  | `CHAOS_ENGINE_SKIP_WORKER_ENTRY` | Set to 1 to skip the compact worker entry. | [owner](../../harness/hooks/delegation_gate.py#L3360) |
+| `CHAOS_ENGINE_SKIP_WORKER_ENTRY` | opt-in | `unset` |  | `CHAOS_ENGINE_SKIP_WORKER_ENTRY` | Set to 1 to skip the compact worker entry. | [owner](../../harness/hooks/delegation_gate.py#L3334) |
 | `CHAOS_ENGINE_TRACE` | opt-in | `off` |  | `CHAOS_ENGINE_TRACE` | Opt-in local session trace. Unset, empty, or any value other than 1, true, yes, or on leaves recording off. The recorder fails open. | [owner](../../harness/runtime/trace_recorder.py#L17) |
 | `CHAOS_ENGINE_WITHOUT` | opt-out | `unset` |  | `CHAOS_ENGINE_WITHOUT` | Comma-separated component names to turn off. | [owner](../../harness/runtime/install_config.py#L389) |
 | `CHAOS_RADIO_SILENCE` | opt-in | `unset` |  | `CHAOS_RADIO_SILENCE` | Blocks owner-visible status when set to 1, true, or full. | [owner](../../harness/runtime/radio_silence.py#L7) |
@@ -195,9 +195,9 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `CE_ALLOW_BOX_LOCAL_AGENCY` | user | str | `unset` |  | opt-in | Set to 1 to allow the local-agency box path. | [owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L24) |
 | `CE_HOOKS_DISABLED` | user | bool | `unset` | 1\|true\|yes\|on | opt-out | Disable ChaosEngine hook execution across Python and Node launchers when set to a truthy value. | [owner](../../harness/hooks/launch.py#L966) |
-| `CE_HOOK_DAEMON` | user | str | `unset` | 1 | opt-in | Set to 1 to answer hook payloads from the session worker. | [owner](../../harness/hooks/hook_daemon.py#L500) |
-| `CE_HOOK_DAEMON_SOCK` | user | str | `unset` |  | value | Unix socket path for the hook worker. Defaults to the session socket. | [owner](../../harness/hooks/hook_daemon.py#L503) |
-| `CE_HOOK_SESSION` | user | str | `unset` |  | value | Session id used to name the hook worker socket. | [owner](../../harness/hooks/hook_daemon.py#L502) |
+| `CE_HOOK_DAEMON` | user | str | `unset` | 1 | opt-in | Set to 1 to answer hook payloads from the session worker. | [owner](../../harness/hooks/hook_daemon.py#L516) |
+| `CE_HOOK_DAEMON_SOCK` | user | str | `unset` |  | value | Unix socket path for the hook worker. Defaults to the session socket. | [owner](../../harness/hooks/hook_daemon.py#L519) |
+| `CE_HOOK_SESSION` | user | str | `unset` |  | value | Session id used to name the hook worker socket. | [owner](../../harness/hooks/hook_daemon.py#L518) |
 | `CE_HOOK_TRACE` | user | str | `unset` |  | value | Write hook dispatch trace lines to the named file path. | [owner](../../harness/hooks/launch.py#L1010) |
 | `CE_OPENCODE_GUARD_TIMEOUT_MS` | user | str | `unset` |  | value | Timeout in milliseconds for the OpenCode guard subprocess. | [owner](../../harness/runtime/hook_surfaces.py#L211) |
 | `CE_OPENCODE_PYTHON` | user | str | `unset` |  | value | Explicit Python executable for the OpenCode guard plugin. | [owner](../../harness/runtime/hook_surfaces.py#L217) |
@@ -248,7 +248,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_ORG_HUB` | user | str | `unset` | off | opt-out | Set to off to disable organization lessons hub sync and proposals. | [owner](../../harness/runtime/org_lessons_parts/constants.py#L49) |
 | `CHAOS_ENGINE_OVERWRITE_EDITS` | user | bool | `0` | 0\|1 | opt-in | Overwrite user edits on ChaosEngine-owned files during upgrade instead of preserving them. | [owner](../../installer/bootstrap_parts/05.py#L751) |
 | `CHAOS_ENGINE_OWNER_FINISH_GOAL` | user | str | `unset` |  | value | Goal string unlocking owner-finish task ledger override. | [owner](../../harness/runtime/task_ledger.py#L112) |
-| `CHAOS_ENGINE_PLAN_TASK` | user | str | `session` | [A-Za-z0-9_.-]{1,96} | value | Delegation plan task id. Invalid or empty values become session. | [owner](../../harness/hooks/delegation_gate.py#L3494) |
+| `CHAOS_ENGINE_PLAN_TASK` | user | str | `session` | [A-Za-z0-9_.-]{1,96} | value | Delegation plan task id. Invalid or empty values become session. | [owner](../../harness/hooks/delegation_gate.py#L3468) |
 | `CHAOS_ENGINE_PLATFORM` | user | str | `unset` |  | value | Overrides process.platform for the macOS PATH prepend. | [owner](../../harness/hooks/launch.js#L244) |
 | `CHAOS_ENGINE_PLAYWRIGHT_MCP_VERSION` | user | str | `unset` |  | value | Playwright MCP package version. Default 0.0.28. | [owner](../../harness/runtime/mcp_cli_config.py#L23) |
 | `CHAOS_ENGINE_PROBE_TIMEOUT_SECONDS` | user | str | `30` | positive seconds | value | Timeout in seconds for account dependency probes before one retry. | [owner](../../harness/runtime/dependencies_parts/00.py#L87) |
@@ -262,7 +262,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_SIGNIFICANCE_CAPTURE` | user | str | `unset` |  | opt-in | Set to 1 to capture significance. | [owner](../../harness/runtime/significance.py#L243) |
 | `CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL` | user | str | `unset` | 1 | opt-out | Set to 1 to skip first-prompt ChaosBrain 4-pillar self-heal in entry_gate (#892). | [owner](../../harness/hooks/entry_gate.py#L346) |
 | `CHAOS_ENGINE_SKIP_UPDATE_CHECK` | user | str | `unset` | 1 | opt-out | Set to 1 to skip unpinned live SessionStart release update checks (used by isolated test workers). | [owner](../../harness/hooks/lifecycle.py#L647) |
-| `CHAOS_ENGINE_SKIP_WORKER_ENTRY` | user | str | `unset` | 1 | opt-in | Set to 1 to skip the compact worker entry. | [owner](../../harness/hooks/delegation_gate.py#L3360) |
+| `CHAOS_ENGINE_SKIP_WORKER_ENTRY` | user | str | `unset` | 1 | opt-in | Set to 1 to skip the compact worker entry. | [owner](../../harness/hooks/delegation_gate.py#L3334) |
 | `CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD` | user | int | `256000` | positive integer tokens | value | Threshold below which small-window context-budget mode turns on automatically (#495 REQ-1). | [owner](../../harness/runtime/context_budget.py#L61) |
 | `CHAOS_ENGINE_STORE_MAX_WALL_SECONDS` | user | int | `7200` | seconds >= 1 | value | Upper wall-clock safety ceiling for long-running active MemPalace/Graphify refreshes (#697). | [owner](../../harness/runtime/stores_parts/00.py#L1805) |
 | `CHAOS_ENGINE_STORE_WALL_SECONDS` | user | int | `900` | seconds >= 1 | value | Base wall-clock budget extended while a store refresh/mine command makes forward progress (#697). | [owner](../../harness/runtime/stores_parts/00.py#L1800) |
@@ -347,7 +347,7 @@ The harness sets these itself. They are not owner switches.
 | `CHAOS_ENGINE_MINE_NICE` | POSIX scheduling priority applied to MemPalace fast-mine workers (#801). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mempalace_fast_mine.py#L98) |
 | `CHAOS_ENGINE_MINE_WORKERS` | Worker thread cap exported to BLAS/OMP/Rayon during MemPalace fast-mine (#801). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mempalace_fast_mine.py#L93) |
 | `CHAOS_ENGINE_PARENT_SESSION_ID` | Parent session identifier inherited by delegated subagent hooks when the child session ID lacks an inline :agent: suffix. | Set by the harness, not an owner switch. | [owner](../../harness/hooks/delegation_gate.py#L335) |
-| `CHAOS_ENGINE_PLAN_` | Prefix for CHAOS_ENGINE_PLAN_* terminal/pane env vars forwarded across hook_daemon (#903). | Set by the harness, not an owner switch. | [owner](../../harness/hooks/hook_daemon.py#L33) |
+| `CHAOS_ENGINE_PLAN_` | Prefix for CHAOS_ENGINE_PLAN_* terminal/pane env vars forwarded across hook_daemon (#903). | Set by the harness, not an owner switch. | [owner](../../harness/hooks/hook_daemon.py#L40) |
 | `CHAOS_ENGINE_PROJECT_DIR` | Preserves caller project root when tool.py retrieve delegates to the shared user-layer payload (#701). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/repo_layout.py#L276) |
 | `CHAOS_ENGINE_PROTECTED_CHECKOUTS` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/hooks/guard_parts/03.py#L2334) |
 | `CHAOS_ENGINE_PROTECTED_GROK_HOME` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/grok_lean_config.py#L462) |

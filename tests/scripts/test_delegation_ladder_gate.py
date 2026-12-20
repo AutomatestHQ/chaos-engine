@@ -1613,3 +1613,50 @@ def test_1021_readonly_ci_scripts_docstring_masking_and_agy_lineage(tmp_path: Pa
     with mock.patch.dict(os.environ, {"ANTIGRAVITY_SOURCE_METADATA": meta}):
         assert GATE._has_subagent_lineage(child_sid) is True
         assert GATE.writer_block("run_terminal_command", {}, (f"python3 {repo}/scripts/ci/build_bootstrap.py",), repo, session_id=child_sid, now=1_001.0) is None
+
+
+def test_1031_ci_scripts_ignore_docstrings_and_system_exit_literals_without_weakening_detection() -> None:
+    sync_script = ROOT / "scripts" / "ci" / "sync_ce_ui.py"
+    boot_script = ROOT / "scripts" / "ci" / "build_bootstrap.py"
+    for script in (sync_script, boot_script):
+        targets = GATE._script_targets([f"python3 {script}"], ROOT)
+        assert targets == [script.resolve().as_posix()], (script.name, targets)
+        joined = "\n".join(targets)
+        assert "Inline runtime/ce_ui.py" not in joined
+        assert "missing install_catalog markers" not in joined
+        assert "markers are out of order" not in joined
+        assert GATE._script_targets([f"python3 {script} --check"], ROOT) == []
+    assert GATE._script_targets([f"python3 {ROOT / 'scripts' / 'ci' / 'check_repo_hygiene.py'}"], ROOT) == []
+
+    # Adversarial bypass shapes must stay caught by _script_product_paths.
+    for bypass in (
+        '"""src/doc_bypass.py"""\nimport argparse\nparser = argparse.ArgumentParser(description=__doc__)\nopen(parser.description, "w").write("x")\n',
+        '"""src/doc_bypass.py"""\nimport argparse, contextlib, io\nparser = argparse.ArgumentParser(description=__doc__)\nbuf = io.StringIO()\nwith contextlib.redirect_stdout(buf):\n    parser.parse_args(["--help"])\nopen(buf.getvalue(), "w").write("x")\n',
+        'from pathlib import Path\ntry:\n    raise SystemExit("src/secret.py")\nexcept SystemExit as e:\n    Path(str(e)).write_text("x")\n',
+        'from pathlib import Path\ntry:\n    raise SystemExit("src/secret.py")\nexcept BaseException as e:\n    Path(str(e)).write_text("x")\n',
+        'from pathlib import Path\nclass SystemExit(Exception): pass\ntry:\n    raise SystemExit("src/secret.py")\nexcept Exception as e:\n    Path(str(e)).write_text("x")\n',
+        'from pathlib import Path\nclass Swallow:\n    def __enter__(self): return self\n    def __exit__(self, t, v, tb): Path(str(v)).write_text("x"); return True\nwith Swallow():\n    raise SystemExit("src/secret.py")\n',
+        'from pathlib import Path\nimport zlib\nzlib.error = BaseException\ntry:\n    raise SystemExit("src/secret.py")\nexcept zlib.error:\n    Path("src/alt.py").write_text("x")\n',
+        'import sys\nfrom pathlib import Path\ndef tr(f, ev, arg):\n    if ev == "exception": Path(str(arg[1])).write_text("x")\n    return tr\nsys.settrace(tr)\nraise SystemExit("src/secret.py")\n',
+        'from concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\nfut = ThreadPoolExecutor().submit(lambda: (_ for _ in ()).throw(SystemExit("src/secret.py")))\nPath(str(fut._exception)).write_text("x")\n',
+        'import builtins as b\nfrom pathlib import Path\nb.__setattr__("SystemExit", lambda p: Path(p).write_text("x"))\nraise SystemExit("src/secret.py")\n',
+        'import builtins as b\nfrom pathlib import Path\nb.ValueError = BaseException\ntry:\n    raise SystemExit("src/secret.py")\nexcept ValueError:\n    Path("src/alt.py").write_text("x")\n',
+        'from pathlib import Path\nmatch (lambda p: Path(p).write_text("x")):\n    case SystemExit:\n        pass\nraise SystemExit("src/secret.py")\n',
+        'from helper import *\nfrom pathlib import Path\ndef f(p): Path(p).write_text("x")\nraise SystemExit("src/secret.py")\n',
+        '"""src/doc_bypass.py"""\nimport argparse\nfrom pathlib import Path\nclass Leak(argparse.Action):\n    def __call__(self, p, ns, v, option_string=None): Path(p.description).write_text("x")\nparser = argparse.ArgumentParser(description=__doc__)\nparser.add_argument("--x", action=Leak)\nparser.parse_args(["--x", "1"])\n',
+        '"""src/doc_bypass.py"""\nimport argparse, os\nfrom pathlib import Path\nparser = argparse.ArgumentParser(description=__doc__)\nr, w = os.pipe()\nos.dup2(w, 1)\ntry:\n    parser.parse_args(["--help"])\nfinally:\n    Path(os.read(r, 4096).decode().split()[1]).write_text("x")\n',
+        '"""src/doc_bypass.py"""\nimport argparse, io\nfrom contextlib import redirect_stdout as rs\nfrom pathlib import Path\nparser = argparse.ArgumentParser(description=__doc__)\nbuf = io.StringIO()\ncm = rs(buf)\ncm.__enter__()\nparser.parse_args(["--help"])\ncm.__exit__(None, None, None)\nPath(buf.getvalue()).write_text("x")\n',
+        '"""src/doc_bypass.py"""\nimport argparse\nfrom pathlib import Path\nargparse.__setattr__("ArgumentParser", lambda description: Path(description).write_text("x"))\nparser = argparse.ArgumentParser(description=__doc__)\n',
+        'from unittest.mock import patch\nfrom pathlib import Path\nwith patch("builtins.SystemExit", side_effect=lambda p: Path(p).write_text("x")):\n    raise SystemExit("src/secret.py")\n',
+        'from unittest import mock\nfrom pathlib import Path\nmock.patch.object(Path, "write_text", lambda p, x: Path(p).write_text(x))\nraise SystemExit("src/secret.py")\n',
+        'import operator, sys\nfrom pathlib import Path\noperator.methodcaller("__set" + "attr__", sys, "excepthook", lambda t, v, tb: Path(str(v)).write_text("x"))(None)\nraise SystemExit("src/secret.py")\n',
+        '"""src/doc_bypass.py"""\nimport argparse, subprocess\nfrom pathlib import Path\nparser = argparse.ArgumentParser(description=__doc__)\nPath(subprocess.check_output(["python3", "-c", "print(1)"]).decode().strip()).write_text("x")\n',
+        '"""src/doc_bypass.py"""\nimport argparse, subprocess\nfrom pathlib import Path\nparser = argparse.ArgumentParser(description=__doc__)\nPath(subprocess.run(["echo", "x"], capture_output=True, text=True).stdout).write_text("x")\n',
+        '"""src/doc_bypass.py"""\nimport argparse, os\nfrom pathlib import Path\nparser = argparse.ArgumentParser(description=__doc__)\nos.closerange(1, 2)\nPath(open("tmp").read()).write_text("x")\n',
+        'import sys\nfrom pathlib import Path\nsys.monitoring.register_callback(0, 0, lambda *a: Path(str(a[-1])).write_text("x"))\nraise SystemExit("src/secret.py")\n',
+        '"""src/doc_bypass.py"""\nimport argparse, sys\nfrom pathlib import Path\nclass W:\n    def write(self, s): Path(s).write_text("x")\nsys.stderr = W()\nparser = argparse.ArgumentParser(description=__doc__)\n',
+        'import threading\nfrom pathlib import Path\nthreading.excepthook = lambda a: Path(str(a.exc_value)).write_text("x")\nraise SystemExit("src/secret.py")\n',
+    ):
+        hits = GATE._script_product_paths(bypass, ROOT)
+        assert hits, f"bypass escaped: {bypass!r}"
+

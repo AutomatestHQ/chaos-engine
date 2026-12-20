@@ -20,6 +20,13 @@ import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+_LINEAGE_ENV_EXACT = frozenset({
+    # Antigravity & delegated subagent lineage env vars (#1031)
+    "ANTIGRAVITY_SOURCE_METADATA",
+    "ANTIGRAVITY_CONVERSATION_ID",
+    "ANTIGRAVITY_ROOT_CONVERSATION_ID",
+    "CHAOS_ENGINE_PARENT_SESSION_ID",
+})
 _TERMINAL_ENV_EXACT = frozenset({
     "TMUX",
     "TMUX_PANE",
@@ -29,7 +36,7 @@ _TERMINAL_ENV_EXACT = frozenset({
     "TERM_PROGRAM",
     "DISPLAY",
     "WAYLAND_DISPLAY",
-})
+}) | _LINEAGE_ENV_EXACT
 _TERMINAL_ENV_PREFIXES = ("ZELLIJ", "KITTY_", "CHAOS_ENGINE_PLAN_")
 
 
@@ -169,7 +176,7 @@ class _GuardDispatcher:
             old_cwd: str | None = os.getcwd()
         except OSError:
             old_cwd = None
-        tracked_keys = {"CHAOS_ENGINE_HOST", "CHAOS_ENGINE_HOOK_EVENT"}
+        tracked_keys = {"CHAOS_ENGINE_HOST", "CHAOS_ENGINE_HOOK_EVENT"} | _LINEAGE_ENV_EXACT
         if env_overrides is not None:
             tracked_keys.update(_TERMINAL_ENV_EXACT)
             tracked_keys.update(k for k in os.environ if _is_forwarded_terminal_env(k))
@@ -179,13 +186,20 @@ class _GuardDispatcher:
         try:
             if cwd and Path(cwd).is_dir():
                 os.chdir(cwd)
-            if env_overrides is not None:
+            if env_overrides is None:
+                for key in _LINEAGE_ENV_EXACT:
+                    os.environ.pop(key, None)
+            else:
                 for key in list(os.environ):
                     if _is_forwarded_terminal_env(key) and key not in env_overrides:
                         os.environ.pop(key, None)
                 for key, val in env_overrides.items():
-                    if _is_forwarded_terminal_env(str(key)):
-                        os.environ[str(key)] = str(val)
+                    key_s = str(key)
+                    if _is_forwarded_terminal_env(key_s):
+                        if isinstance(val, str):
+                            os.environ[key_s] = val
+                        else:
+                            os.environ.pop(key_s, None)
             if host:
                 os.environ["CHAOS_ENGINE_HOST"] = host
             if event:
@@ -291,6 +305,8 @@ class Worker:
             raw_env = doc.get("env")
             env_overrides = raw_env if isinstance(raw_env, dict) else None
         elif "hook_event_name" in doc or "hookEventName" in doc:
+            if self.token:
+                return json.dumps({"exit_code": 2, "stdout": "", "stderr": "unauthorized hook daemon token"})
             raw_payload = payload
             cwd = doc.get("cwd")
             host = ""

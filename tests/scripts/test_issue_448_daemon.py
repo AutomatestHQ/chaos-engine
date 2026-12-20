@@ -110,3 +110,129 @@ def test_daemon_dispatches_hooks_invalidates_mtime_and_auth_loopback(tmp_path: P
     stat_ns = (hooks_dir / "guard.py").stat().st_mtime_ns + 1_000_000_000
     os.utime(hooks_dir / "guard.py", ns=(stat_ns, stat_ns))
     assert w.dispatcher.is_stale(tmp_path)
+
+
+def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path, monkeypatch) -> None:
+    import json
+    from hooks import delegation_gate, hook_daemon
+
+    lineage = {
+        "ANTIGRAVITY_SOURCE_METADATA": json.dumps({"conversationId": "agy-child-1031", "rootConversationId": "agy-parent-1031"}),
+        "ANTIGRAVITY_CONVERSATION_ID": "agy-child-1031",
+        "ANTIGRAVITY_ROOT_CONVERSATION_ID": "agy-parent-1031",
+        "CHAOS_ENGINE_PARENT_SESSION_ID": "agy-parent-1031",
+    }
+    captured = hook_daemon._caller_terminal_env({**lineage, "UNRELATED_SECRET": "nope"})
+    assert captured == lineage
+
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".chaos-engine").mkdir()
+    script = repo / "scripts" / "ci" / "sync_ce_ui.py"
+    script.parent.mkdir(parents=True)
+    script.write_text('"""Inline runtime/ce_ui.py."""\nfrom pathlib import Path\ndef w(p):\n    Path(p).write_text("x")\n', encoding="utf-8")
+    delegation_gate.set_execution_mode(repo, "orchestrate-only")
+    sp = delegation_gate.receipt_path(repo, "agy-parent-1031")
+    sp.parent.mkdir(parents=True, exist_ok=True)
+    sp.write_text(
+        json.dumps({"rung": "paid", "effort": "low", "free": "unreachable-declined", "why": "test", "tier": "cheapest", "brief_ok": True, "root": repo.as_posix(), "recorded_at": time.time()}),
+        encoding="utf-8",
+    )
+
+    hooks_dir = tmp_path / "hooks"
+    hooks_dir.mkdir()
+    (hooks_dir / "guard.py").write_text(
+        "import json, os, sys\n"
+        f"sys.path.insert(0, {str(ROOT / 'harness')!r})\n"
+        "from pathlib import Path\n"
+        "from hooks import delegation_gate\n"
+        "ev = json.loads(sys.stdin.read() or '{}')\n"
+        "denial = delegation_gate.writer_block('run_terminal_command', {}, (ev['cmd'],), Path(ev['cwd']), session_id=ev['sid'])\n"
+        "print(json.dumps({'denial': denial, 'has_meta': 'ANTIGRAVITY_SOURCE_METADATA' in os.environ, 'has_parent': 'CHAOS_ENGINE_PARENT_SESSION_ID' in os.environ, 'conv': os.environ.get('ANTIGRAVITY_CONVERSATION_ID', ''), 'root_conv': os.environ.get('ANTIGRAVITY_ROOT_CONVERSATION_ID', '')}))\n",
+        encoding="utf-8",
+    )
+    ep = tmp_path / "lineage-daemon.json"
+    srv_env = {k: v for k, v in os.environ.items() if k not in lineage}
+    srv_code = (
+        f"import sys, threading; sys.path.insert(0, {str(ROOT / 'harness')!r}); "
+        "from pathlib import Path; from hooks import hook_daemon; "
+        "ready = threading.Event(); "
+        f"t = threading.Thread(target=hook_daemon.serve, args=(Path({str(ep)!r}),), kwargs={{'token': 'tok-1031', 'use_tcp': True, 'hooks_dir': Path({str(hooks_dir)!r}), 'ready_event': ready}}, daemon=True); "
+        "t.start(); ready.wait(5.0); print('READY', flush=True); sys.stdin.readline()"
+    )
+    proc = subprocess.Popen([sys.executable, "-c", srv_code], env=srv_env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        assert proc.stdout is not None and proc.stdout.readline().strip() == "READY"
+        assert hook_daemon.worker_up(ep)
+        monkeypatch.setenv("CE_HOOK_DAEMON", "1")
+        monkeypatch.setenv("CE_HOOK_DAEMON_SOCK", str(ep))
+        for key, val in lineage.items():
+            monkeypatch.setenv(key, val)
+        payload = json.dumps({"cmd": f"python3 {script}", "cwd": str(repo), "sid": "agy-child-1031"})
+        res = hook_daemon.dispatch_via_daemon(payload, cwd=repo)
+        assert res is not None and res[0] == 0, res
+        assert json.loads(res[1]) == {"denial": None, "has_meta": True, "has_parent": True, "conv": "agy-child-1031", "root_conv": "agy-parent-1031"}
+        # Second call from unrelated caller without lineage must not inherit first call's lineage.
+        for key in lineage:
+            monkeypatch.delenv(key, raising=False)
+        res2 = hook_daemon.dispatch_via_daemon(payload, cwd=repo)
+        assert res2 is not None and res2[0] == 0, res2
+        out2 = json.loads(res2[1])
+        assert out2["has_meta"] is False and out2["has_parent"] is False and out2["denial"] is not None
+        assert out2["conv"] == "" and out2["root_conv"] == ""
+    finally:
+        if proc.stdin is not None:
+            proc.stdin.write("\n")
+            proc.stdin.flush()
+            proc.stdin.close()
+        proc.wait(timeout=5)
+
+    # Stale lineage on worker process must be popped for env_overrides={}, env_overrides=None,
+    # and raw/v1 payloads omitting "env", then restored afterward.
+    worker = hook_daemon.Worker(time.monotonic, hooks_dir=hooks_dir)
+    for key, val in lineage.items():
+        monkeypatch.setenv(key, val)
+    for env_arg in ({}, None, {"TMUX": "1"}):
+        code, stdout, stderr = worker.dispatcher.run(
+            json.dumps({"cmd": f"python3 {script}", "cwd": str(repo), "sid": "agy-child-1031"}),
+            cwd=str(repo),
+            env_overrides=env_arg,
+        )
+        assert code == 0, stderr
+        isolated = json.loads(stdout)
+        assert isolated["has_meta"] is False and isolated["has_parent"] is False
+        assert isolated["conv"] == "" and isolated["root_conv"] == ""
+        assert isolated["denial"] is not None
+        assert os.environ.get("ANTIGRAVITY_SOURCE_METADATA") == lineage["ANTIGRAVITY_SOURCE_METADATA"]
+    # Explicit None and non-string values pop stale worker env (never coerced to "None" / "123").
+    code_n, stdout_n, stderr_n = worker.dispatcher.run(
+        json.dumps({"cmd": f"python3 {script}", "cwd": str(repo), "sid": "agy-child-1031"}),
+        cwd=str(repo),
+        env_overrides={"ANTIGRAVITY_SOURCE_METADATA": None, "ANTIGRAVITY_CONVERSATION_ID": 123, "CHAOS_ENGINE_PARENT_SESSION_ID": None},
+    )
+    assert code_n == 0, stderr_n
+    none_out = json.loads(stdout_n)
+    assert none_out["has_meta"] is False and none_out["has_parent"] is False and none_out["conv"] == ""
+    # Authenticated worker rejects unauthenticated raw hook_event_name payload.
+    authed = hook_daemon.Worker(time.monotonic, token="tok-1031", hooks_dir=hooks_dir)
+    denied_raw = json.loads(authed.handle(json.dumps({"hook_event_name": "PreToolUse", "cmd": f"python3 {script}"})))
+    assert denied_raw["exit_code"] == 2 and "unauthorized" in denied_raw["stderr"]
+    # Unauthenticated Unix-socket raw hook_event_name payload also pops stale lineage.
+    unauthed = hook_daemon.Worker(time.monotonic, hooks_dir=hooks_dir)
+    raw_resp = json.loads(unauthed.handle(json.dumps({"hook_event_name": "PreToolUse", "cmd": f"python3 {script}", "cwd": str(repo), "sid": "agy-child-1031"})))
+    assert raw_resp["exit_code"] == 0 and json.loads(raw_resp["stdout"])["has_meta"] is False
+    # v1 envelope omitting "env" pops stale lineage too.
+    no_env_resp = json.loads(authed.handle(json.dumps({"__ce_daemon_v1__": True, "token": "tok-1031", "payload": json.dumps({"cmd": f"python3 {script}", "cwd": str(repo), "sid": "agy-child-1031"}), "cwd": str(repo)})))
+    assert no_env_resp["exit_code"] == 0 and json.loads(no_env_resp["stdout"])["has_parent"] is False
+    # CHAOS_ENGINE_PARENT_SESSION_ID alone inherits parent receipt on :agent: child session.
+    for key in lineage:
+        monkeypatch.delenv(key, raising=False)
+    code_p, stdout_p, stderr_p = worker.dispatcher.run(
+        json.dumps({"cmd": f"python3 {script}", "cwd": str(repo), "sid": "agy-other:agent:child"}),
+        cwd=str(repo),
+        env_overrides={"CHAOS_ENGINE_PARENT_SESSION_ID": "agy-parent-1031"},
+    )
+    assert code_p == 0, stderr_p
+    parent_ok = json.loads(stdout_p)
+    assert parent_ok["has_meta"] is False and parent_ok["has_parent"] is True and parent_ok["denial"] is None
+

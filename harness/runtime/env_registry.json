@@ -33,7 +33,7 @@
       "optin": "opt-in",
       "effect": "Set to 1 to answer hook payloads from the session worker.",
       "read_at": [
-        "harness/hooks/hook_daemon.py:500"
+        "harness/hooks/hook_daemon.py:516"
       ],
       "since": "unknown"
     },
@@ -46,7 +46,7 @@
       "optin": "value",
       "effect": "Unix socket path for the hook worker. Defaults to the session socket.",
       "read_at": [
-        "harness/hooks/hook_daemon.py:503"
+        "harness/hooks/hook_daemon.py:519"
       ],
       "since": "unknown"
     },
@@ -59,7 +59,7 @@
       "optin": "value",
       "effect": "Session id used to name the hook worker socket.",
       "read_at": [
-        "harness/hooks/hook_daemon.py:502"
+        "harness/hooks/hook_daemon.py:518"
       ],
       "since": "unknown"
     },
@@ -1127,7 +1127,7 @@
       "optin": "prefix",
       "effect": "Prefix for CHAOS_ENGINE_PLAN_* terminal/pane env vars forwarded across hook_daemon (#903).",
       "read_at": [
-        "harness/hooks/hook_daemon.py:33"
+        "harness/hooks/hook_daemon.py:40"
       ],
       "since": "1.20261216.0"
     },
@@ -1153,7 +1153,7 @@
       "optin": "value",
       "effect": "Delegation plan task id. Invalid or empty values become session.",
       "read_at": [
-        "harness/hooks/delegation_gate.py:3497"
+        "harness/hooks/delegation_gate.py:3468"
       ],
       "since": "2026-12-07"
     },
@@ -1573,7 +1573,7 @@
       "optin": "opt-in",
       "effect": "Set to 1 to skip the compact worker entry.",
       "read_at": [
-        "harness/hooks/delegation_gate.py:3363"
+        "harness/hooks/delegation_gate.py:3334"
       ],
       "since": "unknown"
     },
@@ -2176,7 +2176,7 @@
       "optin": "internal",
       "effect": "Parent session identifier inherited by delegated subagent hooks when the child session ID lacks an inline :agent: suffix.",
       "read_at": [
-        "harness/hooks/delegation_gate.py:342",
+        "harness/hooks/delegation_gate.py:335",
         "harness/hooks/retrieve_justification_parts/00.py:827"
       ],
       "since": "1.20261218"
