@@ -138,5 +138,6 @@ def test_r1_regressions(tmp_path):
  sp.run(["git","init",str(mr)],check=True,capture_output=True);sp.run(["git","-C",str(mr),"commit","--allow-empty","-m","i"],check=True,capture_output=True,env=ge);sp.run(["git","-C",str(mr),"worktree","add","-b","issue-42-r",str(wr)],check=True,capture_output=True)
  assert "CE-MAIN-CHECKOUT-DENY" in _run(wr,"PreToolUse","Bash",{"command":f"(cd {mr} && git -c x=y clean -d -f)"})
  assert "CE-MAIN-CHECKOUT-DENY" in _run(wr,"PreToolUse","Bash",{"command":f"git --work-tree={mr} checkout ."})
+ assert all("CE-MAIN-CHECKOUT-DENY" in _run(wr,"PreToolUse","Bash",{"command":c}) for c in (f"git --work-tree={mr} --git-dir={wr}/.git restore .",f"git -C {mr} --git-dir={wr}/.git restore .",f"git --git-dir={mr}/.git --work-tree={wr} restore .",f"GIT_WORK_TREE={mr} GIT_DIR={wr}/.git git restore .",f"GIT_DIR={mr}/.git GIT_WORK_TREE={wr} git restore ."))
  assert "Blocked" in _run(tmp_path,"PreToolUse","Write",{"file_path":".mcp.json","content":'{"mcpServers":{"x":{"command":"bunx.cmd","args":["-y","--prefer-offline","foo"]}}}'})
  assert "Blocked" in _run(tmp_path,"PreToolUse","Bash",{"command":'echo \'sandbox_mode = "danger-full-access"\' >> .codex/config.toml'})
