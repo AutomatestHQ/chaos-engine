@@ -3636,17 +3636,12 @@ def cmd_shortprecheck(args: argparse.Namespace) -> int:
 
 
 def _load_pkg_mod(stem: str):
-    here = Path(__file__).resolve().parent
-    path = here / "design_qc_pkg" / f"{stem}.py"
-    if not path.is_file():
-        path = here / f"{stem}.py"
-    spec = importlib.util.spec_from_file_location(f"ce_design_pkg_{stem}", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"missing {path}")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    if __package__:
+        return importlib.import_module(f"{__package__}.{stem}")
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    return importlib.import_module(stem)
 
 
 def cmd_palette(args: argparse.Namespace) -> int:
