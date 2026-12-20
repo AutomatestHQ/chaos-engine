@@ -167,6 +167,34 @@ def _orig(u):
  except ValueError:return ""
  return f"{s}://{f'[{q.hostname.casefold()}]' if ':' in q.hostname else q.hostname.casefold()}"+(f":{pt}" if pt and pt!=(443 if s=="https" else 80 if s=="http" else None) else "") if s and q.hostname else ""
 _luhn=lambda g:13<=len(g)<=19 and g.isdigit() and sum((x*2-9 if (x:=int(c))>4 else x*2) if i%2 else int(c) for i,c in enumerate(reversed(g)))%10==0
+def _env_chdir(sg):
+ try:parts=shlex.split(sg)
+ except ValueError:return None
+ i=1 if parts and parts[0]=="command" else 0
+ if i>=len(parts) or (parts[i]!="env" and not parts[i].endswith("/env")):return None
+ i+=1;chdir=None
+ while i<len(parts):
+  a=parts[i]
+  if a=="--":
+   i+=1;break
+  if a in {"-i","--ignore-environment","-0","--null","-v","--debug","-"}:
+   i+=1;continue
+  if a in {"-u","--unset","-S","--split-string","--argv0","-a","-C","--chdir"}:
+   if i+1>=len(parts):return None
+   if a in {"-C","--chdir"}:chdir=parts[i+1]
+   i+=2;continue
+  if a.startswith("--chdir="):
+   chdir=a.split("=",1)[1];i+=1;continue
+  if a.startswith("-C") and a!="-C" and not a.startswith("--"):
+   chdir=a[2:];i+=1;continue
+  if a.startswith(("--unset=","--split-string=","--argv0=")) or (a.startswith("-u") and a!="-u" and not a.startswith("--")):
+   i+=1;continue
+  if "=" in a and not a.startswith("-"):
+   i+=1;continue
+  if a.startswith("-"):return None
+  break
+ if chdir is None:return None
+ return chdir," ".join(shlex.quote(p) for p in parts[i:])
 def check_event(ev,tn,ti,raw_cmds,cwd):
  d,cp=(ti if isinstance(ti,dict) else {}),Path(cwd);cmds="\n".join(c for c in raw_cmds if isinstance(c,str))
  ps,wr=_tgt(tn,ti);add=_add(ti) if wr else "";nb=cmds+("\n"+add if add and not all(_R["dt"].search(_sl(p)) for p in ps) else "")
@@ -207,8 +235,8 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
    b,envt=cp,None
    for sg in (x.strip().strip("(){} ") for x in _R["sp"].split(scan)):
     while (nx:=re.sub(r"^(?:then|do|else|elif|if|fi|done)\b\s*","",sg))!=sg:sg=nx
-    if em:=re.match(r"^(?:command\s+)?(?:\S*/)?env\s+(?:--chdir(?:=|\s+)|-C\s*)(\"[^\"]+\"|'[^']+'|\S+)(?:\s+(.*))?$",sg):
-     q=Path(em.group(1).strip("\"'"));b=(q if q.is_absolute() else b/q).resolve();sg=(em.group(2) or "").strip()
+    if em:=_env_chdir(sg):
+     q=Path(em[0]);b=(q if q.is_absolute() else b/q).resolve();sg=em[1].strip()
      if not sg:continue
     if cm:=re.match(r"^(?:(?:command|builtin)\s+)?(?:cd|pushd)\s+(?:(?:--|-P|-L|-e|-@)\s+)+(\"[^\"]+\"|'[^']+'|\S+)",sg):
      q=Path(cm.group(1).strip("\"'"));b=(q if q.is_absolute() else b/q).resolve();continue
