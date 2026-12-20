@@ -245,6 +245,42 @@
       "module": "tests.scripts.test_self_improve_yield_and_exposure",
       "k": 1,
       "runner": "unittest"
+    },
+    {
+      "id": "reg-tool-server-guard",
+      "set": "regression",
+      "area": "hooks",
+      "source_issue": 994,
+      "module": "tests.scripts.test_tool_server_guard",
+      "k": 1,
+      "runner": "unittest"
+    },
+    {
+      "id": "reg-e2e-security-posture",
+      "set": "regression",
+      "area": "hooks",
+      "source_issue": 996,
+      "module": "tests.scripts.test_e2e_security_posture",
+      "k": 1,
+      "runner": "unittest"
+    },
+    {
+      "id": "reg-delete-guard-1006",
+      "set": "regression",
+      "area": "hooks",
+      "source_issue": 1006,
+      "module": "tests.scripts.test_chaos_engine_delete_guard_7251",
+      "k": 1,
+      "runner": "unittest"
+    },
+    {
+      "id": "reg-kmw-auto-bootstrap",
+      "set": "regression",
+      "area": "retrieve",
+      "source_issue": 1009,
+      "module": "tests.scripts.test_kmw_auto_bootstrap",
+      "k": 1,
+      "runner": "pytest"
     }
   ]
 }

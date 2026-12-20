@@ -231,21 +231,33 @@ def test_one_added_file_passes_and_delta_is_not_a_failure(tmp_path: Path) -> Non
 
 
 def test_skill_only_diff_skips_installer_and_keeps_offline_job() -> None:
-    patterns = (
-        "harness/skills/**",
-        "harness/references/catalog.md",
-        "harness/references/level-1-catalog.md",
-        "harness/references/delivery-cycle.md",
-        "harness/manifests/harness-index.json",
-        "docs/guides/**",
-        "docs/reference/**",
-    )
+    import yaml
+
+    expected_skip = hygiene._HEAVY_SKIP_EXACT | {p + "**" for p in hygiene._HEAVY_SKIP_PREFIXES}
     workflows = ROOT / ".github" / "workflows"
     for name in ("installer-contract.yml", "install-windows.yml"):
-        text = (workflows / name).read_text(encoding="utf-8")
-        assert "paths-ignore:" in text
-        for pattern in patterns:
-            assert pattern in text
+        doc = yaml.safe_load((workflows / name).read_text(encoding="utf-8"))
+        triggers = doc.get(True, doc.get("on", {}))
+        assert set(triggers["pull_request"]["paths-ignore"]) == expected_skip, name
+    for wf in sorted(workflows.glob("*.yml")):
+        doc = yaml.safe_load(wf.read_text(encoding="utf-8"))
+        jobs = doc.get("jobs") or {}
+        assert jobs, wf.name
+        top_perms = doc.get("permissions")
+        for job_name, job in jobs.items():
+            assert top_perms or job.get("permissions"), f"{wf.name}:{job_name} missing permissions"
+            timeout = job.get("timeout-minutes")
+            ok_timeout = (isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0) or (
+                isinstance(timeout, str) and bool(timeout.strip())
+            )
+            assert ok_timeout, f"{wf.name}:{job_name} missing timeout-minutes"
+    mac_text = (workflows / "installer-macos.yml").read_text(encoding="utf-8")
+    assert "./.github/actions/setup-py" in mac_text
+    assert "pip install" not in mac_text
+    manifest = json.loads((ROOT / "evals" / "harness-suite" / "manifest.json").read_text(encoding="utf-8"))
+    for task in manifest["tasks"]:
+        mod_file = ROOT.joinpath(*task["module"].split(".")).with_suffix(".py")
+        assert mod_file.is_file(), f"missing eval module {task['module']} -> {mod_file}"
     ci = (workflows / "ci.yml").read_text(encoding="utf-8")
     offline = ci.split("  harness-tests:", 1)[0]
     assert "name: Offline structure and syntax checks" in offline
