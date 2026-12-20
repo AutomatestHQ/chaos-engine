@@ -22,6 +22,7 @@ import ipaddress
 import json
 import math
 import os
+import re
 import shutil
 import signal
 import stat
@@ -79,7 +80,29 @@ RULE_META: dict[str, dict[str, str]] = {
         "severity": "error",
         "title": "Non-loopback HTTP bind or unleased chaos-control/shaft mutation call",
     },
+    "CE-MCP-ANNOT-001": {
+        "cwe": "CWE-863",
+        "asvs": "v5.0.0-V8.2",
+        "severity": "error",
+        "title": "MCP tool safety annotation contradicts handler mutations",
+    },
 }
+
+_HTTP_MUTATING_METHODS = frozenset({"post", "put", "patch", "delete"})
+_SQL_MUTATING_RE = re.compile(r"\b(?:INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|DROP\s+(?:TABLE|DATABASE|INDEX)|ALTER\s+TABLE|TRUNCATE\s+TABLE)\b", re.IGNORECASE)
+_SQL_DESTRUCTIVE_RE = re.compile(r"\b(?:DELETE\s+FROM|DROP\s+(?:TABLE|DATABASE|INDEX)|TRUNCATE\s+TABLE)\b", re.IGNORECASE)
+_TS_TOOL_REG_RE = re.compile(r"\b(?:registerTool|tool)\s*\(\s*['\"]([^'\"]+)['\"]\s*,\s*\{", re.DOTALL)
+_TS_ANNOT_READONLY_RE = re.compile(r"\breadOnlyHint\s*:\s*(true|false)\b")
+_TS_ANNOT_DESTRUCT_RE = re.compile(r"\bdestructiveHint\s*:\s*(true|false)\b")
+_TS_MUTATION_RE = re.compile(
+    r"(?:\bchild_process\b|\b(?:exec|execSync|spawn|spawnSync)\s*\(|\bfs\.(?:writeFile|appendFile|unlink|rm|rmdir|rename|mkdir)\w*\s*\(|\b(?:writeFileSync|unlinkSync|rmSync)\s*\(|\b(?:axios|got|ky)\.(?:post|put|patch|delete)\s*\(|method\s*:\s*['\"](?:POST|PUT|PATCH|DELETE)['\"]|"
+    + _SQL_MUTATING_RE.pattern + ")",
+    re.IGNORECASE,
+)
+_TS_DESTRUCT_RE = re.compile(
+    r"(?:\b(?:exec|execSync|spawn|spawnSync)\s*\(|\bfs\.(?:unlink|rm|rmdir)\w*\s*\(|\b(?:unlinkSync|rmSync)\s*\(|" + _SQL_DESTRUCTIVE_RE.pattern + ")",
+    re.IGNORECASE,
+)
 
 _SUBPROCESS_FUNCS = frozenset({"run", "Popen", "call", "check_call", "check_output"})
 _RAW_ARG_NAMES = frozenset({"additional_args", "extra_args", "raw_args", "cli_args", "extra_flags"})
@@ -294,6 +317,90 @@ def _func_param_names(func_node: ast.FunctionDef | ast.AsyncFunctionDef) -> set[
 
 
 _MAX_SOURCE_BYTES = 16 * 1024 * 1024
+
+
+def _extract_mcp_tool_annotations(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> dict[str, bool] | None:
+    for d in fn.decorator_list:
+        t = d.func if isinstance(d, ast.Call) else d
+        if not ((isinstance(t, ast.Attribute) and t.attr in {"tool", "register_tool"}) or (isinstance(t, ast.Name) and t.id in {"tool", "register_tool"})):
+            continue
+        ann: dict[str, bool] = {}
+        if isinstance(d, ast.Call):
+            for kw in d.keywords:
+                if kw.arg in {"readOnlyHint", "destructiveHint"} and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, bool):
+                    ann[kw.arg] = kw.value.value
+                elif kw.arg == "annotations" and isinstance(kw.value, ast.Dict):
+                    ann.update({str(k.value): v.value for k, v in zip(kw.value.keys, kw.value.values) if isinstance(k, ast.Constant) and k.value in {"readOnlyHint", "destructiveHint"} and isinstance(v, ast.Constant) and isinstance(v.value, bool)})
+                elif kw.arg == "annotations" and isinstance(kw.value, ast.Call):
+                    ann.update({ak.arg: ak.value.value for ak in kw.value.keywords if ak.arg in {"readOnlyHint", "destructiveHint"} and isinstance(ak.value, ast.Constant) and isinstance(ak.value.value, bool)})
+        return ann
+    return None
+
+
+def _handler_mutations(fn: ast.FunctionDef | ast.AsyncFunctionDef, resolve_call: Callable[[ast.Call], tuple[str | None, str]]) -> tuple[list[str], list[str]]:
+    muts: set[str] = set()
+    destr: set[str] = set()
+    for s in ast.walk(fn):
+        if not isinstance(s, ast.Call):
+            continue
+        ow, nm = resolve_call(s)
+        if (ow == "subprocess" and nm in _SUBPROCESS_FUNCS) or (ow == "os" and nm in _OS_SHELL_FUNCS) or nm == "create_subprocess_shell":
+            muts.add(nm); destr.add(nm)
+        elif (ow == "os" and nm in _FILE_OPS_OS) or (ow == "shutil" and nm in _FILE_OPS_SHUTIL):
+            muts.add(f"{ow}.{nm}")
+            if nm in {"remove", "unlink", "rmdir", "rmtree"}: destr.add(f"{ow}.{nm}")
+        elif nm in {"write_text", "write_bytes", "unlink", "rmdir", "mkdir", "touch"}:
+            muts.add(nm)
+            if nm in {"unlink", "rmdir"}: destr.add(nm)
+        elif ow in {None, "builtins"} and nm == "open":
+            mv = s.args[1].value if len(s.args) >= 2 and isinstance(s.args[1], ast.Constant) and isinstance(s.args[1].value, str) else next((kw.value.value for kw in s.keywords if kw.arg == "mode" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str)), "")
+            if any(c in mv for c in "wax+"): muts.add(f"open({mv!r})")
+        elif nm in _HTTP_MUTATING_METHODS and ow in {"requests", "httpx", "client", "session", "aiohttp", "urllib", "http", None}:
+            muts.add(f"{ow or 'http'}.{nm}")
+            if nm == "delete": destr.add(f"{ow or 'http'}.{nm}")
+        elif nm in {"execute", "executemany", "executescript"} and s.args and isinstance(s.args[0], ast.Constant) and isinstance(s.args[0].value, str):
+            if _SQL_MUTATING_RE.search(s.args[0].value): muts.add("sql.write")
+            if _SQL_DESTRUCTIVE_RE.search(s.args[0].value): destr.add("sql.destructive")
+    return sorted(muts), sorted(destr)
+
+
+def _brace_slice(text: str, start: int) -> tuple[str, int]:
+    d = 0
+    for i in range(start, len(text)):
+        if text[i] == "{": d += 1
+        elif text[i] == "}":
+            d -= 1
+            if d == 0: return text[start : i + 1], i + 1
+    return "", start
+
+
+def scan_ts_tool_server(path_or_source: str | Path, *, source: str | None = None) -> list[Finding]:
+    """Regex/brace CE-MCP-ANNOT-001 scanner for @modelcontextprotocol/server TS SDK v1/v2."""
+    ps = str(path_or_source).replace("\\", "/")
+    text = Path(path_or_source).read_text(encoding="utf-8") if source is None else source
+    lines, meta, out = text.splitlines(), RULE_META["CE-MCP-ANNOT-001"], []
+    for m in _TS_TOOL_REG_RE.finditer(text):
+        meta_blk, mend = _brace_slice(text, m.end() - 1)
+        tb = text.find("{", mend)
+        body = _brace_slice(text, tb)[0] if 0 <= tb < mend + 200 else ""
+        ro_m, ds_m = _TS_ANNOT_READONLY_RE.search(meta_blk), _TS_ANNOT_DESTRUCT_RE.search(meta_blk)
+        ro, ds = (ro_m.group(1) == "true" if ro_m else None), (ds_m.group(1) == "true" if ds_m else None)
+        ln = text.count("\n", 0, m.start()) + 1
+        if ro is True and _TS_MUTATION_RE.search(body):
+            out.append(Finding("CE-MCP-ANNOT-001", meta["cwe"], meta["asvs"], meta["severity"], ps, ln, 0, f"TS MCP tool {m.group(1)!r} readOnlyHint=true contradicts mutations.", _line_snippet(lines, ln)))
+        elif ds is not True and _TS_DESTRUCT_RE.search(body):
+            out.append(Finding("CE-MCP-ANNOT-001", meta["cwe"], meta["asvs"], meta["severity"], ps, ln, 0, f"TS MCP tool {m.group(1)!r} omits destructiveHint=true.", _line_snippet(lines, ln)))
+    return out
+
+
+def _check_annot_001(node: ast.FunctionDef | ast.AsyncFunctionDef, resolve_call, add) -> None:
+    ann = _extract_mcp_tool_annotations(node)
+    if ann is None: return
+    muts, destr = _handler_mutations(node, resolve_call)
+    if ann.get("readOnlyHint") is True and muts:
+        add("CE-MCP-ANNOT-001", node, f"MCP tool '{node.name}' readOnlyHint=True contradicts {', '.join(muts)}.")
+    elif ann.get("destructiveHint") is not True and destr:
+        add("CE-MCP-ANNOT-001", node, f"MCP tool '{node.name}' omits destructiveHint=True for {', '.join(destr)}.")
 
 
 def scan_python_tool_server(
@@ -567,6 +674,7 @@ def scan_python_tool_server(
 
     def walk(node: ast.AST, func_ctx: ast.FunctionDef | ast.AsyncFunctionDef | None) -> None:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            _check_annot_001(node, resolve_call, add)
             if any(_decorator_is_route(d) for d in node.decorator_list) and not _func_has_auth(node):
                 add(
                     "CE-MCP-AUTH-001",
@@ -965,7 +1073,7 @@ def _iter_python_files(targets: Sequence[str]) -> list[Path]:
             raise FileNotFoundError(f"Target does not exist: {raw}")
         if p.is_dir():
             files.extend(sorted(p.rglob("*.py")))
-        elif p.suffix == ".py":
+        elif p.suffix in {".py", ".ts", ".mts", ".js", ".mjs"}:
             files.append(p)
     return files
 
@@ -995,7 +1103,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     all_findings: list[Finding] = []
     try:
         for path in py_files:
-            all_findings.extend(scan_python_tool_server(path))
+            if path.suffix in {".ts", ".mts", ".js", ".mjs"}:
+                all_findings.extend(scan_ts_tool_server(path))
+            else:
+                all_findings.extend(scan_python_tool_server(path))
     except (OSError, SyntaxError, UnicodeDecodeError) as exc:
         print(str(exc), file=sys.stderr)
         return 2

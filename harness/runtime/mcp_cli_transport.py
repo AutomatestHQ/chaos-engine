@@ -17,7 +17,28 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-from runtime.mcp_cli_config import SPKI_PIN_RE, expand_env_vars, resolve_command
+from runtime.mcp_cli_config import (
+    SPKI_PIN_RE,
+    WELL_KNOWN_PATHS,
+    expand_env_vars,
+    host_allowed,
+    normalize_capabilities_doc,
+    resolve_command,
+)
+
+
+class McpHttpAuthError(RuntimeError):
+    """HTTP 401/403 from an MCP endpoint (never cached as an empty tool list)."""
+
+    def __init__(self, status_code: int, url: str, detail: str = "") -> None:
+        self.status_code = int(status_code)
+        self.url = url
+        super().__init__(detail or f"HTTP {self.status_code} auth failure for {url}")
+
+
+def check_request_host(host_header: str, entry: dict) -> None:
+    if not host_allowed(host_header, entry):
+        raise ValueError(f"disallowed Host header {host_header!r}")
 
 PROTOCOL = "2024-11-05"
 MAX_FRAME_BYTES = 16 * 1024 * 1024
@@ -223,7 +244,12 @@ class HttpMcpClient(_McpClientBase):
         headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
         extra = self.entry.get("headers") or {}
         if isinstance(extra, dict):
-            headers.update({str(key): str(value) for key, value in extra.items()})
+            for key, value in extra.items():
+                if str(key).strip().casefold() == "host":
+                    check_request_host(str(value), self.entry)
+                headers[str(key)] = str(value)
+        if self.entry.get("clientId"):
+            headers["X-Client-Id"] = str(self.entry["clientId"])
         if self.session_id:
             headers["Mcp-Session-Id"] = self.session_id
         return headers
@@ -299,6 +325,8 @@ class HttpMcpClient(_McpClientBase):
             body = response.read()
             if response.status >= 400:
                 detail = body.decode("utf-8", "replace")
+                if response.status in (401, 403):
+                    raise McpHttpAuthError(response.status, self.url, detail)
                 raise RuntimeError(detail or f"HTTP {response.status}")
             if session:
                 self.session_id = session
@@ -325,6 +353,8 @@ class HttpMcpClient(_McpClientBase):
                 return content_type, response.read()
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", "replace")
+            if error.code in (401, 403):
+                raise McpHttpAuthError(error.code, self.url, detail) from error
             raise RuntimeError(detail or str(error)) from error
 
     def _messages(self, content_type: str, body: bytes) -> list[dict]:
@@ -522,6 +552,39 @@ def apply_description_overrides(
                 warn(f"mcp description override missed for tool {name!r}; retaining upstream metadata")
         out.append(tcopy)
     return out
+
+
+def discover_capabilities(entry: dict, *, timeout: float = 10.0) -> dict:
+    """Fetch and normalize /.well-known/* or /v1/capabilities descriptor (fail closed on 401/403)."""
+    resolved = expand_env_vars(entry)
+    parsed = urllib.parse.urlparse(str(resolved.get("url") or ""))
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("discover requires an http(s) MCP endpoint URL")
+    check_request_host(parsed.netloc, resolved)
+    base = f"{parsed.scheme}://{parsed.netloc}"
+    headers = {"Accept": "application/json"}
+    if isinstance(resolved.get("headers"), dict):
+        headers.update({str(k): str(v) for k, v in resolved["headers"].items()})
+    if resolved.get("clientId"):
+        headers["X-Client-Id"] = str(resolved["clientId"])
+    last_err: Exception | None = None
+    for path in WELL_KNOWN_PATHS:
+        url = base + path
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
+                doc = json.loads(resp.read().decode("utf-8"))
+                out = normalize_capabilities_doc(doc)
+                out["source"] = path
+                return out
+        except urllib.error.HTTPError as err:
+            detail = err.read().decode("utf-8", "replace")
+            if err.code in (401, 403):
+                raise McpHttpAuthError(err.code, url, detail) from err
+            last_err = err
+        except (OSError, ValueError) as err:
+            last_err = err
+    raise RuntimeError(f"capability discovery failed for {base}: {last_err}")
 
 
 def open_client(entry: dict):
