@@ -58,7 +58,12 @@ the product claims will cite (doc URLs, command output, files).
 ## Workflow
 
 1. Write `brief.md`: audience, message, CTA, channel, duration, aspect,
-   tone, banned claims, owner decisions still open.
+   tone, banned claims, owner decisions still open, and verbatim active hard
+   bans (`HB1..HBn`, e.g., per-glyph Arabic splits, synthetic logos,
+   single-pass `loudnorm`, `(2,2,1)` unspecified color tags) plus any explicit
+   brand-supplied exceptions. Pass `BRIEF.md` directly to fresh-context
+   adversarial reviewers; `HB*` hits are non-downgradeable via
+   `brief_contract.py`.
 2. Draft the narration script scene by scene; read it aloud with a timer.
 3. Fill `storyboard.json`; list shots and assets in `manifest.json`.
 4. Route each scene: captures to D11, graphics to D07/D09/D10, narration to

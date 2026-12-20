@@ -6,9 +6,26 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 import unicodedata
 from pathlib import Path
+
+_HB_RE = re.compile(r"^HB[A-Za-z0-9_-]+$")
+_DOWN = frozenset({"p2", "p3", "minor", "nit", "low", "info", "waived", "accepted"})
+def enforce_hard_ban_non_downgrade(findings: list[dict], active_hard_bans: set[str] | None = None) -> dict:
+ act = {str(h).strip() for h in (active_hard_bans or set()) if str(h).strip()}
+ out, blk, opn = [], [], []
+ for raw in findings:
+  r = dict(raw); h = str(r.get("hard_ban_id") or "").strip()
+  if h and (_HB_RE.match(h) or h in act) and str(r.get("status") or "open").strip().casefold() != "refuted":
+   if str(r.get("severity") or "").strip().casefold() in _DOWN or r.get("waived"):
+    blk.append(h); r.update(severity="P0", waived=False, non_downgradable=True)
+   opn.append(h)
+  out.append(r)
+ return {"findings": out, "blocked_downgrades": blk, "open_hard_bans": opn, "ok": not blk and not opn}
+def format_delta_rereview_context(changed_files_or_frames: list[str], fixed_issue_ids: list[str]) -> dict:
+ return {"changed_files_or_frames": list(changed_files_or_frames), "fixed_issue_ids": list(fixed_issue_ids), "rule": "inspect changed regions hardest; do not re-report verified-fixed items"}
 
 
 def payload_hash(texts: list[str], colours: list[str]) -> str:
@@ -61,6 +78,21 @@ def main(argv: list[str] | None = None) -> int:
     round_no = int(brief.get("round") or 1)
     if round_no > 1 and approved and approved != current and not args.owner_approved:
         problems.append(f"brief changed after round 1 approved_sha256={approved} current_sha256={current}")
+    extra: dict = {}
+    raw_hbs = brief.get("hard_bans")
+    if raw_hbs or "findings" in artifact:
+        hb_ids = set(raw_hbs.keys() if isinstance(raw_hbs, dict) else (raw_hbs or []))
+        hb_check = enforce_hard_ban_non_downgrade(list(artifact.get("findings") or []), hb_ids)
+        extra["hard_ban_gate"] = {"blocked_downgrades": hb_check["blocked_downgrades"], "open_hard_bans": hb_check["open_hard_bans"]}
+        for h in hb_check["blocked_downgrades"]:
+            problems.append(f"hard-ban {h} cannot be downgraded or waived")
+        for h in hb_check["open_hard_bans"]:
+            if h not in hb_check["blocked_downgrades"]:
+                problems.append(f"open hard-ban violation: {h}")
+    if "changed_files_or_frames" in brief or "fixed_issue_ids" in brief:
+        extra["delta_rereview"] = format_delta_rereview_context(
+            list(brief.get("changed_files_or_frames") or []), list(brief.get("fixed_issue_ids") or [])
+        )
     status = "fail" if problems else "pass"
     print(json.dumps({
         "approved_sha256": approved,
@@ -68,6 +100,7 @@ def main(argv: list[str] | None = None) -> int:
         "problems": problems,
         "status": status,
         "warnings": warnings,
+        **extra,
     }, ensure_ascii=False, sort_keys=True))
     return 1 if problems else 0
 

@@ -59,6 +59,13 @@ or a master shows wrong levels, washed-out blacks, or shifted brand colors.
 - `design_qc.py levels master.mp4` passes (YMIN 16 or more, YMAX 235 or
   less).
 - Scope images attached; brand swatch frames compared against the tokens.
+- Anti-banding: apply subtle `feTurbulence` dither on gradients with grain
+  cutoff at `Y_709 >= 0.60`.
+- Dual check: `design_qc.py --color-only master.mp4` verifies container
+  `nclx` matches `ffmpeg -bsf:v trace_headers` AVC VUI Rec.709 limited
+  range `(1,1,1,0)` (rejects `(2,2,1)`).
+- Token drift: `design_qc.py --check-palette swatches.json` passes
+  `CIE Delta-E 2000 <= 2.0` (`oklab_palette.py`).
 
 ## Sources
 

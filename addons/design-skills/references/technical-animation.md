@@ -31,6 +31,10 @@ on screen (use `Text`, not `Tex`).
 - Code on screen is real code from the repository at a pinned commit, with
   the file path shown.
 - Glyph cap height at least 24 px at 1080p.
+- Motion continuity: use critically damped zero-overshoot `settle`,
+  Fritsch-Carlson monotone C1 spline interpolation, and cut-velocity `carry`
+  between diagram states. Keep Arabic RTL labels in per-word `bidiRuns`
+  (never split glyphs).
 
 ## Workflow
 

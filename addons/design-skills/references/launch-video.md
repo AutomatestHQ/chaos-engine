@@ -56,6 +56,9 @@ format (16:9, 9:16, 1:1), duration, and one feature or version to focus on.
 2. Storyboard with [D01](design-brief-storyboard.md); durations sum to target.
    Copy the logo from `addons/design-skills/brand/` (symbol or lockup) and
    record that file's sha256 from `MANIFEST.json` in the claims table.
+   Copy active hard bans (`HB1..HBn`) and brand-supplied exceptions verbatim
+   into `BRIEF.md` and pass `BRIEF.md` directly to blind reviewers; check
+   [anti-slop-video-tells.md](anti-slop-video-tells.md).
 3. Build with [D09](html-motion-graphics.md) or [D12](edit-assembly.md).
    Check stills of every scene and mid-transition ([D08](motion-principles.md)).
 4. Deliver per [D20](delivery-qc.md): poster as frame 0, plus

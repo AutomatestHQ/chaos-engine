@@ -20,6 +20,8 @@ Evidence-first workflow for inbound feedback from independent human reviewers, s
 - Never reject a claim with prose alone: every `REJECTED` row requires an inspectable workspace evidence path.
 - Never install bundled reviewer configs/skills verbatim without stripping project specifics and checking shared conventions.
 - Never re-run only the single check that failed: one fix can regress neighboring checks.
+- **Hard-ban non-downgrade invariant:** refute false-positive `P0`/`P1` claims from primary evidence, **except** verified `HB*` hard-ban hits, which cannot be downgraded to `P2`/minor or waived regardless of duration or visual size.
+- **Delta re-review & calibration:** pass `{changed_files_or_frames, fixed_issue_ids}` on re-reviews (focus on changed regions; do not re-litigate closed items). Tag each claim `measured` or `eyeballed`, and apply persisted `calibration_offset` when evaluating critic medians.
 
 ## Reusable `review_findings_log.md` Template
 

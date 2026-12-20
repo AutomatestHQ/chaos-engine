@@ -51,6 +51,9 @@ Give up the lower ones first.
   change every 5 to 8 s; trailer 1 to 2 s.
 - With music, align major cuts to beats within two frames; with no music,
   skip beat alignment.
+- Pre-render `edit.json` rehearsal: reading density `<= 4.5` wps EN,
+  `<= 3.4` wps AR; `192px` `100ms/200ms` quiet-vs-strongest window check;
+  `6s` muted cold-open test; `JOINS` `-2..+4f` strip proof across cuts.
 
 
 ## Beat-sync cut vocabulary (music-led)
