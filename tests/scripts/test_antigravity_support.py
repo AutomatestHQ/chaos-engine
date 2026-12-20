@@ -1132,6 +1132,7 @@ class AntigravitySupportTests(unittest.TestCase):
             self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/docs/gen_reference.py", [], ROOT))
             self.assertTrue(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/overlay_pre_push.py", ["--skill-doc"], ROOT))
             self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/overlay_pre_push.py", ["--skill-doc", "--skill-doc"], ROOT))
+            self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/overlay_pre_push.py", ["", "--skill-doc"], ROOT))
             self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/overlay_pre_push.py", ["--check"], ROOT))
             self.assertTrue(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total", "6", "--verify-no-stranded-tests"], ROOT))
             self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--shard", "1", "--total", "6", "--verify-no-stranded-tests"], ROOT))
@@ -1139,6 +1140,7 @@ class AntigravitySupportTests(unittest.TestCase):
             self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total=0", "--verify-no-stranded-tests"], ROOT))
             self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total=6", "--total=6", "--verify-no-stranded-tests"], ROOT))
             self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total=9999", "--verify-no-stranded-tests"], ROOT))
+            self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total=" + "9" * 5000, "--verify-no-stranded-tests"], ROOT))
 
 
 if __name__ == "__main__":

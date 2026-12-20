@@ -460,22 +460,31 @@ def scan_python_tool_server(
             name == "add_argument"
         ):
             def _is_unsafe_bind(raw_target: str) -> bool:
+                def _ip_unsafe(text: str) -> bool | None:
+                    try:
+                        ip = ipaddress.ip_address(text.strip().casefold().strip("[]"))
+                    except ValueError:
+                        return None
+                    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+                        return not ip.ipv4_mapped.is_loopback
+                    return not ip.is_loopback
+
+                direct = _ip_unsafe(raw_target)
+                if direct is not None:
+                    return direct
                 try:
                     parsed = urllib.parse.urlparse(raw_target if "://" in raw_target else f"http://{raw_target}")
                     host = (parsed.hostname or "").strip().casefold().strip("[]")
                 except ValueError:
-                    return False
+                    host = ""
                 if not host:
-                    return False
+                    rest = raw_target.split("://", 1)[-1].split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+                    fallback = _ip_unsafe(rest)
+                    return bool(fallback) if fallback is not None else False
                 if host == "localhost":
                     return False
-                try:
-                    ip = ipaddress.ip_address(host)
-                except ValueError:
-                    return False
-                if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-                    return not ip.ipv4_mapped.is_loopback
-                return not ip.is_loopback
+                ip_res = _ip_unsafe(host)
+                return bool(ip_res) if ip_res is not None else False
 
             seq_nodes: list[ast.AST] = []
             for arg in node.args:
@@ -517,7 +526,7 @@ def scan_python_tool_server(
                         )
         # CE-MCP-LEASE-001: unleased mutating shaft.call_tool / chaos_control.dispatch
         if name in {"call_tool", "dispatch"} and owner in {"shaft", "chaos_control"}:
-            has_lease = any(kw.arg in {"lease", "approval_lease", "lease_id"} or kw.arg is None for kw in node.keywords)
+            has_lease = any(kw.arg in {"lease", "approval_lease", "lease_id"} for kw in node.keywords)
             if not has_lease:
                 add(
                     "CE-MCP-LEASE-001",

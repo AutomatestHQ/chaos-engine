@@ -381,7 +381,7 @@ def is_readonly_ci_script_call(resolved_script: Path, trailing_args: list[str], 
         return False
     args = [str(a).strip() for a in trailing_args if str(a).strip()]
     if rel == ("scripts", "ci", "overlay_pre_push.py"):
-        return args == ["--skill-doc"]
+        return [str(a) for a in trailing_args] == ["--skill-doc"]
     if rel == ("scripts", "ci", "run_test_shard.py"):
         seen_verify = False
         seen_total = False
@@ -394,14 +394,14 @@ def is_readonly_ci_script_call(resolved_script: Path, trailing_args: list[str], 
                 continue
             if tok == "--total" and not seen_total and idx + 1 < len(args):
                 val = args[idx + 1]
-                if not re.fullmatch(r"[0-9]+", val) or not (1 <= int(val) <= 64):
+                if not re.fullmatch(r"[1-9][0-9]?", val) or int(val) > 64:
                     return False
                 seen_total = True
                 idx += 2
                 continue
             if tok.startswith("--total=") and not seen_total:
                 val = tok.split("=", 1)[1]
-                if not re.fullmatch(r"[0-9]+", val) or not (1 <= int(val) <= 64):
+                if not re.fullmatch(r"[1-9][0-9]?", val) or int(val) > 64:
                     return False
                 seen_total = True
                 idx += 1

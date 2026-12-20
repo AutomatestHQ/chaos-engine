@@ -60,7 +60,7 @@ def _pid_alive(pid: object, expected_token: str = "") -> bool:
         return False
     if expected_token:
         current = proc_utils.pid_start_token(pid)
-        if current and current != expected_token:
+        if current != expected_token:
             return False
     return True
 
@@ -69,16 +69,16 @@ def _lease_alive(lease: dict) -> bool:
     return _pid_alive(lease.get("pid"), str(lease.get("pid_start_token") or ""))
 
 
-def _lock_owner_alive(lock_path: Path, stale_sec: float) -> bool:
+def _lock_owner_stale(lock_path: Path, stale_sec: float) -> bool:
     try:
         raw = lock_path.read_text(encoding="utf-8").strip()
         age = time.time() - lock_path.stat().st_mtime
     except OSError:
         return False
     pid_txt, _, tok = raw.partition(":")
-    if pid_txt.isdigit() and _pid_alive(int(pid_txt), tok):
-        return True
-    return age < max(2.0, min(stale_sec, 30.0)) and not pid_txt.isdigit()
+    if _ASCII_DIGITS.fullmatch(pid_txt):
+        return not _pid_alive(int(pid_txt), tok)
+    return age >= max(2.0, min(stale_sec, 30.0))
 
 
 def _acquire_spawn_lock(lock_path: Path, stale_sec: float) -> int | None:
@@ -87,18 +87,22 @@ def _acquire_spawn_lock(lock_path: Path, stale_sec: float) -> int | None:
         try:
             fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
-            if not _lock_owner_alive(lock_path, stale_sec):
-                try:
-                    raw = lock_path.read_text(encoding="utf-8").strip()
-                    pid_txt, _, tok = raw.partition(":")
-                    if not (pid_txt.isdigit() and _pid_alive(int(pid_txt), tok)):
+            if _lock_owner_stale(lock_path, stale_sec):
+                # Re-verify staleness immediately before unlinking to avoid racing a fresh writer.
+                if _lock_owner_stale(lock_path, stale_sec):
+                    with contextlib.suppress(OSError):
                         lock_path.unlink(missing_ok=True)
-                        continue
-                except OSError:
                     continue
             return None
         owner_tok = proc_utils.pid_start_token(os.getpid())
-        os.write(fd, f"{os.getpid()}:{owner_tok}".encode("utf-8"))
+        try:
+            os.write(fd, f"{os.getpid()}:{owner_tok}".encode("utf-8"))
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+            with contextlib.suppress(OSError):
+                lock_path.unlink(missing_ok=True)
+            raise
         return fd
     return None
 
@@ -106,8 +110,15 @@ def _acquire_spawn_lock(lock_path: Path, stale_sec: float) -> int | None:
 def _release_spawn_lock(fd: int, lock_path: Path) -> None:
     with contextlib.suppress(OSError):
         os.close(fd)
-    with contextlib.suppress(OSError):
-        lock_path.unlink(missing_ok=True)
+    try:
+        raw = lock_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return
+    pid_txt, _, tok = raw.partition(":")
+    my_tok = proc_utils.pid_start_token(os.getpid())
+    if pid_txt == str(os.getpid()) and (not tok or not my_tok or tok == my_tok):
+        with contextlib.suppress(OSError):
+            lock_path.unlink(missing_ok=True)
 
 
 def _read_lease(path: Path) -> dict | None:
@@ -158,7 +169,11 @@ def serve_lease(project: Path, name: str) -> int:
             if not _ASCII_DIGITS.fullmatch(raw_len):
                 self._reply(400, {"ok": False, "error": "invalid Content-Length"})
                 return
-            length = int(raw_len)
+            digits = raw_len.lstrip("0") or "0"
+            if len(digits) > 10:
+                self._reply(413, {"ok": False, "error": "request body exceeds limit"})
+                return
+            length = int(digits)
             if length < 0 or length > MAX_REQUEST_BYTES:
                 self._reply(413, {"ok": False, "error": "request body exceeds limit"})
                 return
@@ -230,7 +245,9 @@ def serve_lease(project: Path, name: str) -> int:
     finally:
         client.close()
         server.server_close()
-        path.unlink(missing_ok=True)
+        current = _read_lease(path)
+        if isinstance(current, dict) and current.get("pid") == os.getpid() and current.get("token") == token:
+            path.unlink(missing_ok=True)
     return 0
 
 
@@ -281,7 +298,7 @@ def _is_timeout_error(exc: BaseException) -> bool:
 
 def _http_error_detail(exc: urllib.error.HTTPError, fallback: str) -> str:
     try:
-        raw = exc.read().decode("utf-8", "replace")
+        raw = exc.read(4096).decode("utf-8", "replace")
         doc = json.loads(raw) if raw.strip() else {}
         if isinstance(doc, dict) and doc.get("error"):
             return str(doc["error"])
@@ -289,6 +306,9 @@ def _http_error_detail(exc: urllib.error.HTTPError, fallback: str) -> str:
             return raw.strip()
     except (OSError, ValueError):
         pass
+    finally:
+        with contextlib.suppress(Exception):
+            exc.close()
     return fallback
 
 
@@ -345,7 +365,11 @@ def call_via_lease(project: Path, name: str, entry: dict, method: str, params: d
                     if lock_fd is None:
                         lock_fd = _acquire_spawn_lock(lock_path, stale_sec=max(10.0, float(startup)))
                         if lock_fd is not None:
-                            _spawn(project, name)
+                            fresh = _read_lease(path)
+                            if fresh is None or not _lease_alive(fresh):
+                                if fresh is not None:
+                                    path.unlink(missing_ok=True)
+                                _spawn(project, name)
                     time.sleep(0.05)
                     continue
                 try:
@@ -415,7 +439,13 @@ def stop_lease(project: Path, name: str) -> bool:
         try:
             _post(lease, {"method": "shutdown", "params": {}}, 2)
         except Exception:
-            if isinstance(pid, int):
+            if isinstance(pid, int) and _lease_alive(lease):
+                proc_utils.terminate_process(pid, tree=True, timeout=0.5)
+        else:
+            deadline = time.monotonic() + 2.0
+            while _lease_alive(lease) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if isinstance(pid, int) and _lease_alive(lease):
                 proc_utils.terminate_process(pid, tree=True, timeout=0.5)
         if not _lease_alive(lease):
             path.unlink(missing_ok=True)

@@ -272,12 +272,15 @@ class TestRuntimePrimitives(unittest.TestCase):
             'import subprocess\n'
             'subprocess.run(["python3", "-m", "chaos_control.mcp_server", "--http", "0.0.0.0:8787"])\n'
             'subprocess.run(args=["python3", "--host", "[::]:8787"])\n'
+            'subprocess.run(["python3", "--host", "::"])\n'
+            'subprocess.run(["python3", "--host", "::ffff:0.0.0.0"])\n'
             'parser.add_argument("--host", default="192.168.1.10")\n'
             'shaft.call_tool("tap", {"x": 1})\n'
+            'shaft.call_tool("tap", {"x": 1}, **{})\n'
         )
         findings = guard.scan_python_tool_server("bad_mcp.py", source=bad)
         lease_hits = [f for f in findings if f.rule_id == "CE-MCP-LEASE-001"]
-        self.assertEqual(4, len(lease_hits), lease_hits)
+        self.assertEqual(7, len(lease_hits), lease_hits)
         good = (
             'import subprocess\n'
             'subprocess.run(["python3", "-m", "chaos_control.mcp_server", "--http", "127.0.0.1:8787"])\n'

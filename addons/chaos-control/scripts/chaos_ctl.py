@@ -13,7 +13,7 @@ import sys
 import urllib.parse
 from pathlib import Path
 
-SPKI_PIN_RE = re.compile(r"^sha256/[A-Za-z0-9+/]{43}=$")
+SPKI_PIN_RE = re.compile(r"^sha256/[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$")
 ENV_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 GATEWAY_OPS = (
     "shaft.list_toolsets",

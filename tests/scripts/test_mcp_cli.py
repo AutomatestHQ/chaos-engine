@@ -252,6 +252,13 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Pa
     assert any("Bearer" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "http://127.0.0.1:8787/mcp"}, scope="user"))
     assert any("16 chars" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "http://127.0.0.1:8787/mcp", "headers": {"Authorization": "Bearer short"}}, scope="user"))
     assert any("non-loopback HTTP/WS bind" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "stdio", "command": "python3", "args": ["--http", "0.0.0.0:8787"]}, scope="project"))
+    # Adv R2 M4/m2/N2/N3 regressions: endpoint scheme enforcement, non-secret words allowed, SPKI padding char, whitespace header key
+    assert any("unsupported endpoint scheme" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "ws://127.0.0.1:8787/mcp", "headers": {"Authorization": "Bearer ${TOK}"}}, scope="project"))
+    assert any("URL scheme required" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "127.0.0.1:8787/mcp", "headers": {"Authorization": "Bearer ${TOK}"}}, scope="project"))
+    assert not any("literal secrets" in e for e in mcp_cli_config.validate_server_entry("demo", {"transport": "stdio", "command": "tool", "args": ["TASK-1", "RISK-2", "Mask-a", "mask-a"]}, scope="project"))
+    assert any("literal secrets" in e for e in mcp_cli_config.validate_server_entry("demo", {"transport": "http", "url": "http://127.0.0.1:8787/mcp", "headers": {"Authorization": "Bearer\u00a0real-secret"}}, scope="project"))
+    assert any("spkiPin" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "https", "url": "https://example.test/mcp", "spkiPin": "sha256/" + "A" * 42 + "B=", "headers": {"Authorization": "Bearer ${TOK}"}}, scope="project"))
+    assert any("duplicate Authorization" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "http://127.0.0.1:8787/mcp", "headers": {"Authorization": "Bearer ${A}", " authorization ": "Bearer ${B}"}}, scope="project"))
 
     # Transport _read_loop: malformed, negative, oversized, duplicate, reordered, and truncated Content-Length fail fast
     for label, stream_bytes, needle in (
@@ -262,6 +269,7 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Pa
         ("dup_cl", b"Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}", "duplicate Content-Length"),
         ("missing_cl", b"Content-Type: application/json\r\n\r\n{}", "missing Content-Length"),
         ("oversized", f"Content-Length: {mcp_cli_transport.MAX_FRAME_BYTES + 1}\r\n\r\n".encode(), "out of bounds"),
+        ("huge_digits", b"Content-Length: " + b"9" * 5000 + b"\r\n\r\n", "out of bounds"),
         ("truncated", b"Content-Length: 50\r\n\r\nshort", "truncated MCP frame"),
     ):
         c = object.__new__(mcp_cli_transport.StdioMcpClient)
@@ -278,6 +286,20 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Pa
     c_reord._read_loop()
     assert c_reord._reader_error == "" and c_reord._queue.get_nowait() == b"{}"
 
+    # Adv R2 m1: _cert_spki_pin DER bounds validation (valid minimal, truncated, indefinite, trailing bytes)
+    def _der(tag: int, payload: bytes) -> bytes:
+        n = len(payload)
+        ln = bytes([n]) if n < 0x80 else bytes([0x80 | ((n.bit_length() + 7) // 8)]) + n.to_bytes((n.bit_length() + 7) // 8, "big")
+        return bytes([tag]) + ln + payload
+    spki_der = _der(0x30, _der(0x03, b"\x00key"))
+    tbs = _der(0x30, _der(0xA0, _der(0x02, b"\x02")) + _der(0x02, b"\x01") * 5 + spki_der)
+    cert_der = _der(0x30, tbs + _der(0x30, b"") + _der(0x03, b"\x00"))
+    pin_ok = mcp_cli_transport.HttpMcpClient._cert_spki_pin(cert_der)
+    assert mcp_cli_config.SPKI_PIN_RE.fullmatch(pin_ok)
+    for bad_der in (cert_der[:4], bytes([0x30, 0x80, 0x00, 0x00]), cert_der + b"\x00"):
+        with pytest.raises(ValueError):
+            mcp_cli_transport.HttpMcpClient._cert_spki_pin(bad_der)
+
     # Lease: 0o600 perms, dead PID cleanup, no duplicate spawn on URLError(TimeoutError), cold-start HTTPError(500) fails immediately
     lp = mcp_cli_lease.lease_path(tmp_path, "dead")
     mcp_cli_lease._write_lease(lp, {"pid": 99999999, "port": 1, "token": "t", "idle_timeout_sec": 10})
@@ -289,6 +311,11 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Pa
     mcp_cli_lease._write_lease(lp, {"pid": 99999999, "port": 1, "token": "t", "idle_timeout_sec": 10})
     assert mcp_cli_lease.stop_lease(tmp_path, "dead") is False
     assert not lp.exists()
+    # Adv R2 M2: fresh empty spawn lock must not be stolen within grace window
+    empty_lock = tmp_path / "fresh.spawn.lock"
+    empty_lock.write_text("", encoding="utf-8")
+    assert mcp_cli_lease._acquire_spawn_lock(empty_lock, stale_sec=10.0) is None
+    assert empty_lock.exists()
     alive_lp = mcp_cli_lease.lease_path(tmp_path, "alive")
     mcp_cli_lease._write_lease(alive_lp, {"pid": os.getpid(), "port": 1, "token": "t", "idle_timeout_sec": 10})
     spawned: list[str] = []
@@ -309,6 +336,17 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Pa
     with pytest.raises(RuntimeError, match="tool-boom"):
         mcp_cli_lease.call_via_lease(tmp_path, "cold", {"callTimeoutSec": 1, "startupTimeoutSec": 2}, "tools/call", {})
     assert calls == 1
+    # Adv R2 M1: live stateful lease graceful stop waits for exit and unlinks lease file
+    grace_dir = tmp_path / "grace"
+    grace_dir.mkdir()
+    _write_server(grace_dir, "grace", mode="stateful", idle=60)
+    call_res = _run(grace_dir, "call", "grace", "echo", "--json", "{}")
+    assert call_res.returncode == 0, call_res.stderr
+    grace_lp = mcp_cli_lease.lease_path(grace_dir, "grace")
+    assert grace_lp.is_file()
+    monkeypatch.undo()
+    assert mcp_cli_lease.stop_lease(grace_dir, "grace") is True
+    assert not grace_lp.exists()
 
     # Add-on pack chaos-control CLI smoke (incl. malformed IPv6 URL)
     ctl = ROOT / "addons" / "chaos-control" / "scripts" / "chaos_ctl.py"

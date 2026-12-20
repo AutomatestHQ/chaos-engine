@@ -124,7 +124,11 @@ class StdioMcpClient(_McpClientBase):
                         if not _ASCII_DIGITS_RE.fullmatch(raw_len):
                             self._reader_error = f"invalid Content-Length header: {raw_len!r}"
                             return
-                        content_length = int(raw_len)
+                        digits = raw_len.lstrip(b"0") or b"0"
+                        if len(digits) > 10:
+                            self._reader_error = f"Content-Length out of bounds: {raw_len!r}"
+                            return
+                        content_length = int(digits)
                         if content_length < 0 or content_length > MAX_FRAME_BYTES:
                             self._reader_error = f"Content-Length out of bounds: {content_length}"
                             return
@@ -229,26 +233,45 @@ class HttpMcpClient(_McpClientBase):
         """Compute RFC 7469 SHA-256 SPKI pin from DER X.509 certificate (stdlib ASN.1 walk)."""
 
         def _tlv(buf: bytes, pos: int) -> tuple[int, int, int, int]:
+            if pos + 2 > len(buf):
+                raise ValueError("truncated DER header")
             tag = buf[pos]
             length = buf[pos + 1]
             hdr = 2
+            if length == 0x80:
+                raise ValueError("indefinite-length DER not allowed")
             if length & 0x80:
                 n = length & 0x7F
+                if pos + 2 + n > len(buf):
+                    raise ValueError("truncated DER length")
                 length = int.from_bytes(buf[pos + 2 : pos + 2 + n], "big")
                 hdr = 2 + n
-            return tag, pos, pos + hdr, pos + hdr + length
+            end = pos + hdr + length
+            if end > len(buf):
+                raise ValueError("truncated DER element")
+            return tag, pos, pos + hdr, end
 
-        _, _, cert_body, cert_end = _tlv(der_cert, 0)
-        _, _, tbs_body, _ = _tlv(der_cert, cert_body)
-        if cert_end > len(der_cert):
-            raise ValueError("truncated X.509 certificate")
+        cert_tag, _, cert_body, cert_end = _tlv(der_cert, 0)
+        if cert_tag != 0x30 or cert_end != len(der_cert):
+            raise ValueError("invalid X.509 certificate envelope")
+        tbs_tag, _, tbs_body, tbs_end = _tlv(der_cert, cert_body)
+        if tbs_tag != 0x30 or tbs_end > cert_end:
+            raise ValueError("invalid X.509 tbsCertificate")
         cur = tbs_body
+        if cur >= tbs_end:
+            raise ValueError("truncated X.509 tbsCertificate")
         tag, _, _, nxt = _tlv(der_cert, cur)
         if tag == 0xA0:  # optional explicit [0] version
             cur = nxt
         for _ in range(5):  # serial, sigAlg, issuer, validity, subject
+            if cur >= tbs_end:
+                raise ValueError("truncated X.509 tbsCertificate field")
             _, _, _, cur = _tlv(der_cert, cur)
-        _, spki_start, _, spki_end = _tlv(der_cert, cur)
+        if cur >= tbs_end:
+            raise ValueError("missing X.509 subjectPublicKeyInfo")
+        spki_tag, spki_start, _, spki_end = _tlv(der_cert, cur)
+        if spki_tag != 0x30 or spki_end > tbs_end:
+            raise ValueError("invalid X.509 subjectPublicKeyInfo")
         digest = hashlib.sha256(der_cert[spki_start:spki_end]).digest()
         return "sha256/" + base64.b64encode(digest).decode("ascii")
 
@@ -272,13 +295,13 @@ class HttpMcpClient(_McpClientBase):
             conn.request("POST", target, body=json.dumps(payload).encode("utf-8"), headers=self._headers())
             response = conn.getresponse()
             session = response.getheader("Mcp-Session-Id") or ""
-            if session:
-                self.session_id = session
             content_type = response.getheader("Content-Type") or ""
             body = response.read()
             if response.status >= 400:
                 detail = body.decode("utf-8", "replace")
                 raise RuntimeError(detail or f"HTTP {response.status}")
+            if session:
+                self.session_id = session
             return content_type, body
         finally:
             conn.close()

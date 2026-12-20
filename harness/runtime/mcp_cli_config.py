@@ -17,9 +17,9 @@ DEFAULTS = {
     "startupTimeoutSec": 20,
 }
 SECRET_RE = re.compile(
-    r"(?i)(Bearer(?:\s+|\\[tnr])+(?!\$\{[A-Za-z_][A-Za-z0-9_]*\}(?:\"|$))\S+|sk-[A-Za-z0-9]|xoxb-|ghp_)"
+    r"(?:(?<![A-Za-z0-9_])(?i:Bearer)(?:\s+|\\(?:[tnrf]|u000b|u00a0))+(?!\$\{[A-Za-z_][A-Za-z0-9_]*\}(?:\"|$))\S+|(?<![A-Za-z0-9_])(?:sk-[A-Za-z0-9]|xoxb-|ghp_))"
 )
-SPKI_PIN_RE = re.compile(r"^sha256/[A-Za-z0-9+/]{43}=$")
+SPKI_PIN_RE = re.compile(r"^sha256/[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$")
 ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 PROXY_MARKERS = ("proxy", "host-invoke", "host_invoke", "ft launch")
 
@@ -81,7 +81,6 @@ BUILTIN_PRESETS = {
     "chaos-control": chaos_control_preset,
     "shaft-mcp": shaft_mcp_preset,
 }
-_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _NON_LOOPBACK_FLAGS = frozenset({"--http", "--host", "--bind"})
 
 
@@ -195,9 +194,28 @@ def _is_loopback_host(host: str) -> bool:
     return ip.is_loopback
 
 
-def _check_bind_target(raw_target: str, spki_pin: str, label: str) -> list[str]:
+def _check_bind_target(
+    raw_target: str,
+    spki_pin: str,
+    label: str,
+    *,
+    allowed_schemes: frozenset[str] = frozenset({"http", "https", "ws", "wss"}),
+    require_scheme: bool = False,
+) -> list[str]:
+    if require_scheme and "://" not in raw_target:
+        return [f"invalid {label}: URL scheme required ({raw_target or 'unset'})"]
+    candidate = raw_target
+    if "://" not in raw_target:
+        try:
+            bare_ip = ipaddress.ip_address(raw_target.strip().strip("[]"))
+        except ValueError:
+            bare_ip = None
+        if bare_ip is not None:
+            candidate = f"http://[{bare_ip}]" if bare_ip.version == 6 else f"http://{bare_ip}"
+        else:
+            candidate = f"http://{raw_target}"
     try:
-        parsed = urllib.parse.urlparse(raw_target if "://" in raw_target else f"http://{raw_target}")
+        parsed = urllib.parse.urlparse(candidate)
         host = (parsed.hostname or "").strip().casefold()
     except ValueError:
         return [f"invalid {label}: {raw_target}"]
@@ -205,6 +223,8 @@ def _check_bind_target(raw_target: str, spki_pin: str, label: str) -> list[str]:
         return [f"invalid {label}: {raw_target or 'unset'}"]
     if parsed.username is not None or parsed.password is not None:
         return [f"URL userinfo refused in {label}"]
+    if parsed.scheme not in allowed_schemes:
+        return [f"unsupported {label} scheme {parsed.scheme!r}: {raw_target}"]
     if parsed.scheme in {"http", "ws"}:
         if not _is_loopback_host(host):
             return [f"non-loopback HTTP/WS {label} refused without TLS/SPKI: {raw_target}"]
@@ -238,9 +258,17 @@ def _loopback_and_bearer_errors(name: str, entry: dict, *, scope: str) -> list[s
                 errs.extend(_check_bind_target(raw_target, spki_pin, "bind"))
     if str(entry.get("transport") or ("http" if entry.get("url") else "stdio")) in {"http", "https"}:
         url = str(entry.get("url") or "").strip()
-        errs.extend(_check_bind_target(url, spki_pin, "endpoint"))
+        errs.extend(
+            _check_bind_target(
+                url,
+                spki_pin,
+                "endpoint",
+                allowed_schemes=frozenset({"http", "https"}),
+                require_scheme=True,
+            )
+        )
         headers = entry.get("headers") if isinstance(entry.get("headers"), dict) else {}
-        auth_vals = [str(v).strip() for k, v in headers.items() if str(k).casefold() == "authorization"]
+        auth_vals = [str(v).strip() for k, v in headers.items() if str(k).strip().casefold() == "authorization"]
         if len(auth_vals) > 1:
             errs.append("duplicate Authorization headers refused")
         elif not auth_vals or not auth_vals[0].startswith("Bearer "):
