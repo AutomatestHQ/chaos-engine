@@ -180,14 +180,12 @@ def functions_exec_source(tool_input: object) -> str:
                 return source
     return ""
 
-
 def functions_exec_direct_command(tool_input: object) -> str:
     if isinstance(tool_input, dict):
         command = tool_input.get("cmd") or tool_input.get("command")
         if isinstance(command, str):
             return command
     return ""
-
 
 def _event_commands(tool_name: str, tool_input: object) -> tuple[str, ...]:
     functions_source = functions_exec_source(tool_input)
@@ -201,7 +199,6 @@ def _event_commands(tool_name: str, tool_input: object) -> tuple[str, ...]:
     command = str(tool_input.get("command") or tool_input.get("cmd") or "")
     return (command,) if command else ()
 
-
 def _tool_response_payload(event: dict) -> object:
     """Return the first non-empty tool response payload across supported host keys."""
     fallback: object = None
@@ -212,7 +209,6 @@ def _tool_response_payload(event: dict) -> object:
         if fallback is None and value is not None:
             fallback = value
     return fallback
-
 
 def _tool_result_failed(event_name: str, result: object) -> bool:
     if event_name == "PostToolUseFailure":
@@ -250,7 +246,6 @@ def _tool_result_failed(event_name: str, result: object) -> bool:
         or bad_exit
     )
 
-
 def _command_is_destructive(command: str) -> bool:
     if _is_gh_remote_post(command):
         return False
@@ -258,16 +253,13 @@ def _command_is_destructive(command: str) -> bool:
         return True
     return catastrophic_posix(command) or _has_git_reset_hard(command) or _has_broad_pwsh_remove(command)
 
-
 STASH_READ_ONLY = frozenset({"list", "show"})
 GIT_OPTIONS_WITH_VALUE = frozenset({"-c", "-C", "--git-dir", "--work-tree", "--namespace"})
-
 
 def _git_path_is_absolute(path: str) -> bool:
     if path.startswith("/") or path.startswith("\\"):
         return True
     return len(path) >= 3 and path[0].isalpha() and path[1] == ":" and path[2] in "/\\"
-
 
 def _stack_git_directory(current: str, nxt: str) -> str:
     """Join git -C paths. An absolute path replaces the stack; empty leaves it."""
@@ -284,7 +276,6 @@ STASH_R8_REASON = (
     "later), and take baselines from a separate `git worktree add --detach <dir> <base-ref>`. "
     "Read-only `git stash list` / `git stash show` stay allowed."
 )
-
 
 def _stash_invocation(command: str) -> tuple[bool, str, str]:
     """Return (mutating stash, subcommand, -C directory) for one shell segment."""
@@ -307,7 +298,6 @@ def _stash_invocation(command: str) -> tuple[bool, str, str]:
     subcommand = rest[0].casefold() if rest else ""
     return subcommand not in STASH_READ_ONLY, subcommand, directory
 
-
 def shares_git_directory(cwd: Path) -> bool:
     """True inside a linked worktree, or a main checkout that has linked worktrees."""
     for candidate in (cwd, *cwd.parents):
@@ -322,7 +312,6 @@ def shares_git_directory(cwd: Path) -> bool:
             return False
     return False
 
-
 def _delete_guard():
     """#7251: core module one level up (installed `.chaos-engine/` and source `chaos-engine/`)."""
     path = _overlay_module("delete_guard.py")
@@ -330,7 +319,6 @@ def _delete_guard():
         return None
     module = _ce_load_module("chaos_engine_delete_guard", path)
     return module
-
 
 _DELETE_GUARD_HINTS = (
     "rm",
@@ -348,7 +336,6 @@ _DELETE_GUARD_HINTS = (
 )
 _SAFE_GIT = frozenset({"status", "diff", "log", "show", "rev-parse", "branch", "remote", "help"})
 
-
 def _needs_delete_guard(command: str) -> bool:
     """Load delete-guard patterns only for a delete or an unsure command (#552)."""
     if any(char in command for char in "$'\"\\`"):
@@ -360,7 +347,6 @@ def _needs_delete_guard(command: str) -> bool:
     if len(parts) >= 2 and parts[0].rsplit("/", 1)[-1] == "git" and parts[1] not in _SAFE_GIT:
         return True
     return False
-
 
 def _positional_shell_bodies(commands: tuple[str, ...], cwd: Path) -> set[str]:
     """Raw bodies of positional shell scripts already covered directly by *commands*."""
@@ -385,7 +371,6 @@ def _positional_shell_bodies(commands: tuple[str, ...], cwd: Path) -> set[str]:
             bodies.add(text)
     return bodies
 
-
 def delete_guard_reason(commands: tuple[str, ...], cwd: Path) -> str:
     """Refuse deletes of untracked, dirty, or unpushed work (#7251); unsure parse refuses."""
     if not any(_needs_delete_guard(command) for command in commands):
@@ -402,7 +387,6 @@ def delete_guard_reason(commands: tuple[str, ...], cwd: Path) -> str:
             return reason
     return ""
 
-
 def linked_worktree_stash_reason(commands: tuple[str, ...], cwd: Path) -> str:
     for command in commands:
         for segment in _shell_statements(command):
@@ -414,7 +398,6 @@ def linked_worktree_stash_reason(commands: tuple[str, ...], cwd: Path) -> str:
                 return STASH_R8_REASON.format(sub=f" {subcommand}" if subcommand else "")
     return ""
 
-
 def _secret_guard():
     """Load runtime/secret_guard.py (or flat secret_guard.py) for pre-rebase checks (#266)."""
     path = _overlay_module("secret_guard.py")
@@ -423,14 +406,12 @@ def _secret_guard():
     module = _ce_load_module("chaos_engine_secret_guard", path)
     return module
 
-
 def _git_env_for_repo(repo_dir: Path) -> dict[str, str]:
     env = os.environ.copy()
     if (repo_dir / ".git").exists():
         env.pop("GIT_DIR", None)
         env.pop("GIT_WORK_TREE", None)
     return env
-
 
 def _git_resolves_tree(repo_dir: Path, ref: str) -> bool:
     git_bin = _which("git")
@@ -447,7 +428,6 @@ def _git_resolves_tree(repo_dir: Path, ref: str) -> bool:
     except OSError:
         return False
     return completed.returncode == 0
-
 
 def _consume_git_subcommand(arguments: list[str]) -> tuple[str, str, list[str]]:
     directory = ""
@@ -469,7 +449,6 @@ def _consume_git_subcommand(arguments: list[str]) -> tuple[str, str, list[str]]:
             continue
         return directory, option.casefold(), arguments[index + 1 :]
     return directory, "", []
-
 
 def _pre_rebase_targets(statement: str) -> tuple[str, list[tuple[str, str]]]:
     head, arguments = command_head(tokens(statement))
@@ -568,7 +547,6 @@ def _pre_rebase_targets(statement: str) -> tuple[str, list[tuple[str, str]]]:
         return directory, [("HEAD", "@{upstream}")]
     return directory, []
 
-
 def pre_rebase_guard_reason(commands: tuple[str, ...], cwd: Path) -> str:
     """Refuse git rebase/merge/pull --rebase onto a target that deletes .gitignore or adds secrets/binaries (#266)."""
     guard = None
@@ -596,7 +574,6 @@ def pre_rebase_guard_reason(commands: tuple[str, ...], cwd: Path) -> str:
                     )
     return ""
 
-
 def _enhancement_disposition():
     path = _overlay_module("enhancement_disposition.py")
     if not path.is_file():
@@ -604,14 +581,12 @@ def _enhancement_disposition():
     module = _ce_load_module("chaos_engine_enhancement_disposition", path)
     return module
 
-
 def enhancement_errors(message: str) -> list[str]:
     """Shared close check. The repository stop hook delegates here."""
     module = _enhancement_disposition()
     if module is None:
         return ["enhancement disposition checker unavailable"]
     return list(module.enhancement_errors(message))
-
 
 _IGNORED_STOP_REASONS = frozenset({
     "channel_closed",
@@ -623,7 +598,6 @@ _IGNORED_STOP_REASONS = frozenset({
     "max_token_budget_exceeded",
     "terminal_custom_hook",
 })
-
 
 def _stop_turn_closed(event: dict) -> bool:
     """True when a Stop must not emit decision continue.
@@ -640,7 +614,6 @@ def _stop_turn_closed(event: dict) -> bool:
     reason = str(event.get("reason") or "").strip().casefold()
     return reason in _IGNORED_STOP_REASONS
 
-
 def _in_flight_background(event: dict) -> bool:
     """True when Grok still has a shell, monitor, or subagent in flight.
 
@@ -656,7 +629,6 @@ def _in_flight_background(event: dict) -> bool:
             return True
     return False
 
-
 def _delegates_still_open(event: dict, session_id: str) -> bool:
     if session_scratch is None:
         return False
@@ -665,13 +637,11 @@ def _delegates_still_open(event: dict, session_id: str) -> bool:
     except Exception:
         return False
 
-
 def _terminal_note(event: dict) -> str:
     message = event.get("last_assistant_message")
     if not isinstance(message, str):
         message = event.get("lastAssistantMessage")
     return message if isinstance(message, str) else ""
-
 
 def _terminal_note_accepted(
     message: str, *, project: Path | None = None, session_id: str = ""
@@ -692,7 +662,6 @@ def _terminal_note_accepted(
             return True
     return False
 
-
 def _activity_recorded(session_id: str, activity: str) -> bool:
     try:
         items = reflection.entries(session_id)
@@ -702,7 +671,6 @@ def _activity_recorded(session_id: str, activity: str) -> bool:
         item.get("kind") == "task-activity" and item.get("activity") == activity
         for item in items
     )
-
 
 def _active_plan_in_progress(event: dict, session_id: str) -> bool:
     """True when the session has a non-terminal active plan with in_progress steps."""
@@ -743,7 +711,6 @@ def _active_plan_in_progress(event: dict, session_id: str) -> bool:
     except Exception:
         return False
 
-
 def _terminal_unpaid(event: dict, session_id: str) -> bool:
     if str(event.get("hook_event_name") or "") == "SubagentStop":
         return False
@@ -779,7 +746,6 @@ def _terminal_unpaid(event: dict, session_id: str) -> bool:
         project=Path(str(event.get("cwd") or Path.cwd())),
         session_id=session_id,
     )
-
 
 def _terminal_reflection_reason(event: dict, session_id: str) -> str:
     """Demand the learning retrospective once, on a live Stop after one hour.
@@ -833,9 +799,7 @@ def _terminal_reflection_reason(event: dict, session_id: str) -> str:
         "approval: plus a non-empty draft is the other close with no URL."
     )
 
-
 _PULL_REQUEST_URL = _LazyPattern(r"/pull/(\d+)\b")
-
 
 def _workspace_state_g02(cwd: Path) -> Path:
     import sys
@@ -858,10 +822,8 @@ def _workspace_state_g02(cwd: Path) -> Path:
             return mod.workspace_state_dir(base)
     return base / ".chaos-engine-state"
 
-
 def _open_pull_request_state_path(cwd: Path) -> Path:
     return _workspace_state_g02(cwd) / "open-pull-request.json"
-
 
 def _pull_request_number(event: dict, commands: tuple[str, ...]) -> int | None:
     response = event.get("tool_response") or event.get("toolResponse") or {}
@@ -877,8 +839,6 @@ def _pull_request_number(event: dict, commands: tuple[str, ...]) -> int | None:
             return int(match.group(1))
     return None
 
-
-
 _GITHUB_PERMISSION_DENIED = "github-permission-denied"
 _AUTO_MERGE_ARM = _LazyPattern(
     r"(?:^|[\s;|&])gh\s+pr\s+merge\b[^\n]*--auto\b",
@@ -893,7 +853,6 @@ _FORK_WORKFLOW_APPROVE = _LazyPattern(
     re.IGNORECASE,
 )
 
-
 def _merge_statement_arms_auto(statement: str) -> bool:
     """True when one ``gh pr merge`` argument is ``--auto`` or starts with ``--auto=``."""
     parsed = shell_tokens(statement)
@@ -903,7 +862,6 @@ def _merge_statement_arms_auto(statement: str) -> bool:
     if head != "gh" or arguments[:2] != ["pr", "merge"]:
         return False
     return any(arg == "--auto" or arg.startswith("--auto=") for arg in arguments)
-
 
 def _command_is_github_write_permission_mutation(command: str) -> bool:
     """True for auto-merge arm or fork-workflow approve mutations (#7443)."""
@@ -918,7 +876,6 @@ def _command_is_github_write_permission_mutation(command: str) -> bool:
     if "EnablePullRequestAutoMerge" in text:
         return True
     return False
-
 
 def _tool_result_looks_like_http_403(result: object) -> bool:
     """True when a tool result reports HTTP 403 / permission denied."""
@@ -940,7 +897,6 @@ def _tool_result_looks_like_http_403(result: object) -> bool:
         or "must have write" in blob
     )
 
-
 def remember_github_permission_denied(session_id: str, event: dict, commands: tuple[str, ...]) -> None:
     """Record a write-permission failure so the same mutation is not retried (#7443)."""
     if not session_id:
@@ -951,7 +907,6 @@ def remember_github_permission_denied(session_id: str, event: dict, commands: tu
     if not _tool_result_looks_like_http_403(result):
         return
     reflection.record_activity(session_id, _GITHUB_PERMISSION_DENIED)
-
 
 def github_permission_denied_reason(session_id: str, commands: tuple[str, ...]) -> str:
     """Block repeating auto-merge / fork-approve after HTTP 403 (#7443)."""
@@ -969,7 +924,6 @@ def github_permission_denied_reason(session_id: str, commands: tuple[str, ...]) 
         "That is a permission failure, not a pending check. Stop; do not retry "
         "the same mutation. Ask a maintainer with write access."
     )
-
 
 def remember_open_pull_request(cwd: Path, number: int | None, *, repository: str | None = None) -> None:
     """Persist a numbered pull request opened by gh pr create for later sessions.
@@ -993,7 +947,6 @@ def remember_open_pull_request(cwd: Path, number: int | None, *, repository: str
     except OSError:
         return
 
-
 def clear_open_pull_request(cwd: Path) -> None:
     """Drop the checkout open-PR mark after gh pr merge."""
     path = _open_pull_request_state_path(cwd)
@@ -1001,7 +954,6 @@ def clear_open_pull_request(cwd: Path) -> None:
         path.unlink(missing_ok=True)
     except OSError:
         return
-
 
 def _marked_pull_request_number(cwd: Path) -> int | None:
     path = _open_pull_request_state_path(cwd)
@@ -1016,7 +968,6 @@ def _marked_pull_request_number(cwd: Path) -> int | None:
         return None
     return number
 
-
 def _result_stdout(result: dict) -> str:
     chunks = (result.get("stdout"), result.get("output"))
     for item in chunks:
@@ -1027,10 +978,8 @@ def _result_stdout(result: dict) -> str:
             return item
     return ""
 
-
 def _integer_argument(text: str) -> int | None:
     return int(text) if text.isdigit() else None
-
 
 def _flag_number(arguments: list[str], flag: str) -> int | None:
     for index, arg in enumerate(arguments):
@@ -1040,7 +989,6 @@ def _flag_number(arguments: list[str], flag: str) -> int | None:
             return _integer_argument(arg.split("=", 1)[1])
     return None
 
-
 def _positional_number(arguments: list[str]) -> int | None:
     for arg in arguments:
         number = _integer_argument(arg)
@@ -1048,14 +996,12 @@ def _positional_number(arguments: list[str]) -> int | None:
             return number
     return None
 
-
 def _json_state_merged(stdout: str) -> bool:
     try:
         payload = json.loads(stdout)
     except json.JSONDecodeError:
         return False
     return isinstance(payload, dict) and str(payload.get("state") or "").casefold() == "merged"
-
 
 def _observed_merge(command: str, stdout: str) -> tuple[int | None] | None:
     """A verified MERGED from watch --until-merged or gh pr view, not gh pr merge --auto.
@@ -1078,7 +1024,6 @@ def _observed_merge(command: str, stdout: str) -> tuple[int | None] | None:
     if head == "gh" and arguments[:2] == ["pr", "view"] and _json_state_merged(stdout):
         return (_positional_number(arguments[2:]),)
     return None
-
 
 def _record_observed_pull_request_merge(
     event: dict, commands: tuple[str, ...], session_id: str
@@ -1106,7 +1051,6 @@ def _record_observed_pull_request_merge(
     reflection.record_activity(session_id, "pull-request-merged")
     clear_open_pull_request(cwd)
 
-
 def delivery_goal_open_pull_request(event: dict) -> bool:
     """True when this checkout still has a pull request opened by gh pr create.
 
@@ -1133,13 +1077,11 @@ def delivery_goal_open_pull_request(event: dict) -> bool:
     repository = str(payload.get("repository") or "") or None
     return not out_of_scope_pull_request(Path(str(cwd)), number, repository=repository)
 
-
 _OPEN_PULL_REQUEST_NAME = ".chaos-engine-state/open-pull-request.json"
 _OPEN_PULL_REQUEST_CORRUPT = (
     f"{_OPEN_PULL_REQUEST_NAME} is corrupt. "
     "Remove the corrupt file so the harness can write a fresh one."
 )
-
 
 def _open_pull_request_corrupt_reason(cwd: Path) -> str:
     """Deny text when the open-PR mark exists but is not a JSON object."""
@@ -1153,7 +1095,6 @@ def _open_pull_request_corrupt_reason(cwd: Path) -> str:
     if not isinstance(payload, dict):
         return _OPEN_PULL_REQUEST_CORRUPT
     return ""
-
 
 def _open_pull_request_reason(session_id: str, event: dict) -> str:
     """An open delivery PR is unfinished until gh pr merge is recorded.
@@ -1191,9 +1132,7 @@ def _open_pull_request_reason(session_id: str, event: dict) -> str:
         "Do not stop on an open pull request."
     )
 
-
 _READ_ONLY_TOOL_SUBCOMMANDS = frozenset({"entry", "ce-version", "retrieve"})
-
 
 def _tool_subcommand(arguments: list[str], script: str) -> str:
     folded_script = script.replace("\\", "/")
@@ -1207,7 +1146,6 @@ def _tool_subcommand(arguments: list[str], script: str) -> str:
             continue
         return arg.casefold()
     return ""
-
 
 def _read_only_project_tool_command(command: str, cwd: Path) -> bool:
     """True for entry, ce-version, or retrieve of this project's tool.py.
@@ -1229,7 +1167,6 @@ def _read_only_project_tool_command(command: str, cwd: Path) -> bool:
         return False
     return _tool_subcommand(arguments, script) in _READ_ONLY_TOOL_SUBCOMMANDS
 
-
 def _retrieve_gap_reason(event: dict, session_id: str) -> str:
     """One retrieve demand. None after a demand, a blocked project retrieve, or no debt.
 
@@ -1243,7 +1180,6 @@ def _retrieve_gap_reason(event: dict, session_id: str) -> str:
         return ""
     gap = justification.session_retrieve_gap(root, session_id)
     return gap or ""
-
 
 _ONE_CLOSE = (
     "Learning Session: delivery is complete, and a Learning Session after "
@@ -1265,7 +1201,6 @@ _ONE_CLOSE = (
 _NEXT_ACTION_MERGE = _LazyPattern(r"(?im)^\s*next action:\s*merge\s+pr\s+(\d+)\b")
 _REVIEW_PACKET = None
 
-
 def _review_packet():
     global _REVIEW_PACKET
     if _REVIEW_PACKET is not None:
@@ -1276,10 +1211,6 @@ def _review_packet():
     module = _ce_load_module("chaos_engine_review_packet_gate", path)
     _REVIEW_PACKET = module
     return module
-
-
-
-
 
 def _one_close_reason(event: dict, session_id: str) -> str:
     """One Stop block. Learning Session and terminal reflection share this grammar."""
@@ -1295,7 +1226,6 @@ def _one_close_reason(event: dict, session_id: str) -> str:
             session_scratch.run_learning_session(project, session_id, "lesson", run=None)
     return _ONE_CLOSE
 
-
 def _merge_watcher_running(event: dict, number: str) -> bool:
     tasks = event.get("backgroundTasks")
     if tasks is None:
@@ -1304,7 +1234,6 @@ def _merge_watcher_running(event: dict, number: str) -> bool:
         return False
     blob = json.dumps(tasks)
     return "watch_pr_checks" in blob and "--until-merged" in blob and number in blob
-
 
 def _auto_merge_armed(event: dict, number: str) -> bool:
     path = _workspace_state_g02(Path(str(event.get("cwd") or Path.cwd()))) / "auto-merge.json"
@@ -1315,7 +1244,6 @@ def _auto_merge_armed(event: dict, number: str) -> bool:
     if not isinstance(payload, dict) or payload.get("armed") is not True:
         return False
     return str(payload.get("pullRequest")) == str(number)
-
 
 def _next_action_merge_reason(event: dict) -> str:
     match = _NEXT_ACTION_MERGE.search(_terminal_note(event))
@@ -1330,7 +1258,6 @@ def _next_action_merge_reason(event: dict) -> str:
         f"`gh pr merge {number} --merge` (or `scripts/agents/watch_pr_checks.py --pr {number} --until-merged`)."
     )
 
-
 def _stop_mount_unavailable(event: dict) -> bool:
     import errno as _errno
 
@@ -1342,7 +1269,6 @@ def _stop_mount_unavailable(event: dict) -> bool:
             if exc.errno in {getattr(_errno, "ENOTCONN", 107), getattr(_errno, "ESTALE", 116)}:
                 return True
     return False
-
 
 def _stop_block_reason(event: dict, session_id: str) -> str:
     if _stop_turn_closed(event) or _stop_mount_unavailable(event):
@@ -1393,7 +1319,6 @@ def _stop_block_reason(event: dict, session_id: str) -> str:
         return ""
     return _pending_watch_claim_reason(event)
 
-
 _HOOK_BLOCK_MARKERS = (
     "chaosengine rejected",
     "delegation ladder:",
@@ -1407,7 +1332,6 @@ _HOOK_BLOCK_MARKERS = (
     "tool call denied by pre-tool hook:",
     "ce_session_required",
 )
-
 
 def blocked_outcome_reason(text: str) -> str | None:
     """One block reason. None when the text is a product-check failure."""
@@ -1427,7 +1351,6 @@ def blocked_outcome_reason(text: str) -> str | None:
         ):
             return line
     return None
-
 
 def _is_edit_mismatch_failure(tool_name: str, blob: str) -> bool:
     """True when a non-shell edit tool failed only on snippet/target matching."""
@@ -1450,7 +1373,6 @@ def _is_edit_mismatch_failure(tool_name: str, blob: str) -> bool:
             "exact match",
         )
     )
-
 
 def classify_result_failure(
     result: object, commands: tuple[str, ...], *, tool_name: str = ""
@@ -1497,7 +1419,6 @@ def classify_result_failure(
         return "edit-mismatch", None
     return "tool-failure", None
 
-
 def _architect_escalation():
     if getattr(_architect_escalation, "loaded", False):
         return _architect_escalation.module
@@ -1512,7 +1433,6 @@ def _architect_escalation():
         return None
     _architect_escalation.module = module
     return module
-
 
 _ARCH_EDIT_KINDS = frozenset(
     {
@@ -1543,13 +1463,11 @@ _EXTRA_VERIFY_MARKERS = (
     "check_repo_hygiene",
 )
 
-
 def _is_architect_verification_command(command: str) -> bool:
     if test_command(command):
         return True
     folded = str(command or "").casefold()
     return any(marker in folded for marker in _EXTRA_VERIFY_MARKERS)
-
 
 def _failure_fingerprint(shown: dict, target: str, failure_class: str) -> str:
     for key in ("error", "stderr", "message", "stdout", "output"):
@@ -1560,7 +1478,6 @@ def _failure_fingerprint(shown: dict, target: str, failure_class: str) -> str:
         if first_line:
             return f"{failure_class}:{first_line[:120]}"
     return f"{failure_class}:{target}"
-
 
 def _record_architect_post_tool(
     event: dict, commands: tuple[str, ...], tool_name: str, session_id: str
@@ -1592,7 +1509,6 @@ def _record_architect_post_tool(
     if commands and any(_is_architect_verification_command(cmd) for cmd in commands):
         with contextlib.suppress(Exception):
             esc.note_verification_pass(project, session_id)
-
 
 def _record_failed_result(
     event: dict, event_name: str, commands: tuple[str, ...], tool_name: str, session_id: str
@@ -1685,7 +1601,6 @@ def _record_failed_result(
         print(json.dumps({"additionalContext": "\n\n".join(notes)}))
     return bool(checkpoint or tripped)
 
-
 def _unchanged_test_requested(event: dict, commands: tuple[str, ...], tool_name: str, session_id: str) -> bool:
     active_targets = {
         item.get("target")
@@ -1697,7 +1612,6 @@ def _unchanged_test_requested(event: dict, commands: tuple[str, ...], tool_name:
         test_command(candidate) and outcome_target(candidate, tool_name, target) in active_targets
         for candidate in commands
     )
-
 
 def _uninspectable_functions_call(
     tool_name: str, tool_input: object, functions_source: str,
@@ -1712,7 +1626,6 @@ def _uninspectable_functions_call(
     if _indirect_tools_use(functions_source):
         return True
     return wrapped_exec_call_count(functions_source) != len(commands)
-
 
 def _collect_merge_residual_roots(roots: list[Path], start: Path) -> None:
     """Append *start* plus ancestors up to its nearest ``.git`` root."""
@@ -1732,7 +1645,6 @@ def _collect_merge_residual_roots(roots: list[Path], start: Path) -> None:
     for item in chain:
         if item not in roots and item.is_dir():
             roots.append(item)
-
 
 def _command_guard_state(
     event: dict, event_name: str, commands: tuple[str, ...], tool_name: str, tool_input: object,
@@ -1834,25 +1746,21 @@ def _command_guard_state(
         return receipt_command, mutation, reason
     return receipt_command, mutation, ""
 
-
 def _denial_fragment(text: str) -> str:
     shown = " ".join(str(text).split())
     if len(shown) > 160:
         shown = shown[:157] + "..."
     return shown or "(none)"
 
-
 def _scope_denial(branch: str, fragment: str) -> str:
     """Name which check fired and the text it matched."""
     return f"{_SCOPE_DENIAL} branch={branch} fragment={_denial_fragment(fragment)}"
-
 
 def _visible_command(commands: tuple[str, ...]) -> str:
     for command in commands:
         if command and command != _UNINSPECTED_PROCESS:
             return command
     return "uninspected-process"
-
 
 def _compound_installer_reason(command: str, project: Path) -> str | None:
     """Allow a compound whose only destructive statements are this project's installer.
@@ -1875,7 +1783,6 @@ def _compound_installer_reason(command: str, project: Path) -> str | None:
     if not saw_installer:
         return None
     return ""
-
 
 def _destructive_scope_reason(
     commands: tuple[str, ...], project: Path, uninspectable: bool, found: str = ""
@@ -1903,7 +1810,6 @@ def _destructive_scope_reason(
         return _scope_denial("uninspected", f"found={found} in {visible}")
     return ""
 
-
 def _pending_watch_claim_reason(event: dict) -> str:
     module = _unattended_delivery()
     if module is None:
@@ -1920,7 +1826,6 @@ def _pending_watch_claim_reason(event: dict) -> str:
         "Wait on that same task id until MERGED or RED."
     )
 
-
 def _unattended_delivery():
     root = Path(__file__).resolve().parents[2]
     path = root / "scripts/agents/unattended_delivery.py"
@@ -1928,7 +1833,6 @@ def _unattended_delivery():
         return None
     module = _ce_load_module("chaos_engine_unattended_delivery", path)
     return module
-
 
 def _schedule_store_refresh(cwd: Path) -> None:
     """Spawn a detached store refresh when the shared cache is stale. Never blocks."""
@@ -1943,14 +1847,12 @@ def _schedule_store_refresh(cwd: Path) -> None:
     except (OSError, RuntimeError, ValueError, KeyError):
         return
 
-
 def _phase_ledger_module():
     path = _overlay_module("phase_ledger.py")
     if not path.is_file():
         return None
     module = _ce_load_module("chaos_engine_phase_ledger", path)
     return module
-
 
 def _phase_ledger_triage(session_id: str) -> str | None:
     """Read triage from zero-LLM phase ledger when present (#5623)."""
@@ -1964,7 +1866,6 @@ def _phase_ledger_triage(session_id: str) -> str | None:
     except (OSError, RuntimeError, ValueError, AttributeError):
         return None
 
-
 def _phase_ledger_corrupt_reason() -> str | None:
     """Name a corrupt phase ledger. A missing file is not corrupt."""
     try:
@@ -1974,7 +1875,6 @@ def _phase_ledger_corrupt_reason() -> str | None:
         return module.corrupt_reason()
     except (OSError, RuntimeError, ValueError, AttributeError):
         return None
-
 
 def _research_before_mutation_reason(event_name: str, mutation: bool, session_id: str) -> str | None:
     """Triage-scaled research gate (#5623); hard for public-contract, soft for one-file."""
@@ -1998,8 +1898,6 @@ def _research_before_mutation_reason(event_name: str, mutation: bool, session_id
         "or phase_ledger.py record --phase research)."
     )
 
-
-
 def _soft_significance_capture(
     event: dict,
     event_name: str,
@@ -2022,7 +1920,6 @@ def _soft_significance_capture(
             tool_name=tool_name,
         )
 
-
 def _record_denial_counter() -> None:
     with contextlib.suppress(Exception):
         counters_path = _overlay_module("learning_counters.py")
@@ -2031,15 +1928,11 @@ def _record_denial_counter() -> None:
         mod = _ce_load_module("ce_learning_counters_deny", counters_path)
         mod.record_denial()
 
-
-
-
 def _record_denial_with_significance(event: dict, event_name: str, tool_name: str = "") -> None:
     _record_denial_counter()
     _soft_significance_capture(
         event, event_name, failed=False, denied=True, tool_name=tool_name
     )
-
 
 # Soft complexity reminder for hot-spot mutations. Profiles declare the
 # hot-spot markers in their profile.json `complexityHint`; the core ships none.
@@ -2056,19 +1949,16 @@ def _complexity_hint_markers() -> tuple[tuple[str, ...], tuple[str, ...]]:
             names.extend(str(item).casefold() for item in hint.get("nameMarkers", ()))
     return tuple(paths), tuple(names)
 
-
 COMPLEXITY_GATE_HINT = (
     "Complexity gate: kind-family helpers / rule tables before "
     "fat dispatch arms; Complexity ACTION_REQUIRED == unit red. "
     "Checklist: references/complexity-gate.md"
 )
 
-
 def _blob_text(value: object) -> str:
     if isinstance(value, str) and value.strip():
         return value
     return ""
-
 
 def _mutation_path_blobs(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> str:
     """Flatten Write/Edit/patch/shell targets for classifier-path matching."""
@@ -2096,7 +1986,6 @@ def _mutation_path_blobs(tool_name: str, tool_input: object, commands: tuple[str
         chunks.append(compact)
     return "\n".join(chunks).casefold()
 
-
 def classifier_complexity_gate_hint(
     event_name: str,
     *,
@@ -2118,10 +2007,8 @@ def classifier_complexity_gate_hint(
         return COMPLEXITY_GATE_HINT
     return None
 
-
 def _entry_injected(session_id: str) -> bool:
     return any(item.get("kind") == "entry-injected" for item in reflection.entries(session_id))
-
 
 def _mark_entry_injected(session_id: str) -> None:
     if not session_id:
@@ -2130,7 +2017,6 @@ def _mark_entry_injected(session_id: str) -> None:
         session_id,
         {"schemaVersion": reflection.SCHEMA_VERSION, "kind": "entry-injected"},
     )
-
 
 def _parse_hook_event(event: dict) -> tuple:
     tool_input = event.get("tool_input", {}) if isinstance(event, dict) else {}
@@ -2149,7 +2035,6 @@ def _parse_hook_event(event: dict) -> tuple:
         event_name,
     )
 
-
 def _repair_denial(reason: str, event: dict) -> str:
     """#7964: a denial that names tool.py says how to restore it when the file is gone."""
     if not reason or "tool.py" not in reason:
@@ -2159,7 +2044,6 @@ def _repair_denial(reason: str, event: dict) -> str:
         return reason
     cwd = Path(str(event.get("cwd") or Path.cwd()))
     return guard.denial_with_tool_repair(reason, cwd)
-
 
 def _repeat_api():
     cached = getattr(_repeat_api, "module", None)
@@ -2171,7 +2055,6 @@ def _repeat_api():
     module = _ce_load_module("chaos_engine_repeat_reminder", path)
     _repeat_api.module = module
     return module
-
 
 def _repeat_advice(event_name: str, session_id: str, tool_name: str, tool_input: object) -> str | None:
     if event_name not in {"PostToolUse", "PostToolUseFailure"} and not _preventive_event(event_name):
@@ -2185,5 +2068,4 @@ def _repeat_advice(event_name: str, session_id: str, tool_name: str, tool_input:
         )
     except Exception:
         return None
-
 

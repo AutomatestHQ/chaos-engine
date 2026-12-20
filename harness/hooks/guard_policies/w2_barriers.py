@@ -32,7 +32,7 @@ _RS={
 "tos":(r"sk-ant-oa[\w-]*|chatgpt\.com/backend-api/|wham/usage|claude-code-20250219",2),
 "sdl":(r"\b(?:rm|rmdir|unlink|mv|remove-item|del|ri|shutil\.rmtree|git\s+clean)\b[^\n;&|]{0,200}(?:\.chaos-engine(?:-state)?|\.git/worktrees)(?:/|\s|[\"']|$)",2),
 "dgt":(r"\bgit\s+((?:(?:--no-pager|--literal-pathspecs|-c\s+"+_QP+r"|(?:--(?:work-tree|git-dir)(?:=|\s+)|-C\s+)"+_QP+r")\s+)*)(clean\s+(?:(?:-[a-zA-Z]+\s+)*(?:-[a-zA-Z]*f|--force))|reset\s+--hard|checkout(?:\s+\S+)?\s+(?:--\s+)?\.|restore\s+(?:-\S*W\S*|--worktree)\s+\.)",2),
-"gfl":(r'(-C|--work-tree|--git-dir|core\.worktree|GIT_DIR|GIT_WORK_TREE)(?:=|\s+)("[^"]+"|\'[^\']+\'|\S+)',2),"cd":(r"""^(?:cd|pushd)\s+("[^"]+"|'[^']+'|\S+)""",2),
+"gfl":(r'(-C|(?i:--work-tree|--git-dir|core\.worktree|GIT_DIR|GIT_WORK_TREE))(?:=|\s+)("[^"]+"|\'[^\']+\'|\S+)',0),"cd":(r"""^(?:cd|pushd)\s+("[^"]+"|'[^']+'|\S+)""",2),
 "hb":(r"(?:^|/)(?:deploy|helm|migrations|\.github/workflows)/",2),"sp":(r"&&|\|\||[;&|\r\n]",0),
 }
 class _RM:
@@ -200,17 +200,19 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
   if (".knownDefect(" in rem and ".knownDefect(" not in add) or (any(x in (md+str(ev.get("branch") or "")+str(d.get("reason") or "")).casefold() for x in ("heal-ci","self_heal","auto_heal")) and (_R["skp"].search(add) or len(_R["asr"].findall(add))<len(_R["asr"].findall(rem)))):return "L6_ORACLE_IMMUTABILITY_DENY"
  if nb and _R["tos"].search(nb):return "INV-TOS-01"
  if _R["sdl"].search(cmds) or (tn.casefold() in {"delete","delete_file"} and any(s in _sl(p) for p in ps for s in (".chaos-engine",".git/worktrees"))):return "CE-STATE-IMMUTABLE-001"
- if cmds and "git" in cl and (gw:=_git(cp))[1] and gw[0]:
-  b=cp
-  for sg in (x.strip().strip("() ") for x in _R["sp"].split(cmds)):
-   if cm:=_R["cd"].match(sg):q=Path(cm.group(1).strip("\"'"));b=(q if q.is_absolute() else b/q).resolve();continue
-   for gm in _R["dgt"].finditer(sg):
-    t,ts=b,[]
-    for fl,va in _R["gfl"].findall(sg):
-     q=Path(va.strip("\"'"));q=q if q.is_absolute() else t/q;q=q.parent if fl.lower() in {"--git-dir","git_dir"} and q.name==".git" else q
-     if fl.lower() in {"core.worktree","git_dir","git_work_tree"}:ts.append(q)
-     else:t=q
-    if any(not (gt:=_git(tc.resolve()))[1] and gt[0]==gw[0] for tc in (*ts,t)):return "CE-MAIN-CHECKOUT-DENY"
+ if cmds and (gw:=_git(cp))[1] and gw[0]:
+  ins=tuple(x for x in raw_cmds if isinstance(x,str));scan="\n".join(_G["_inspected_commands"](ins,cp) if callable(_G.get("_inspected_commands")) else ins)
+  if "git" in scan.casefold():
+   b=cp
+   for sg in (x.strip().strip("() ") for x in _R["sp"].split(scan)):
+    if cm:=_R["cd"].match(sg):q=Path(cm.group(1).strip("\"'"));b=(q if q.is_absolute() else b/q).resolve();continue
+    for gm in _R["dgt"].finditer(sg):
+     t,ts=b,[]
+     for fl,va in _R["gfl"].findall(sg):
+      q=Path(va.strip("\"'"));q=q if q.is_absolute() else t/q;q=q.parent if fl.lower() in {"--git-dir","git_dir"} and q.name==".git" else q
+      if fl.lower() in {"core.worktree","git_dir","git_work_tree"}:ts.append(q)
+      else:t=q
+     if any(not (gt:=_git(tc.resolve()))[1] and gt[0]==gw[0] for tc in (*ts,t)):return "CE-MAIN-CHECKOUT-DENY"
  if wr and any(_R["hb"].search(_sl(rp)) for rp in ps):
   for rp in ps:
    if _R["hb"].search(nm:=_sl(rp)):

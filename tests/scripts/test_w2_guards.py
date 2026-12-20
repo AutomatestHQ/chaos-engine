@@ -67,6 +67,7 @@ def test_stateful_and_1106(tmp_path,monkeypatch):
  mr,wr=tmp_path/"m",tmp_path/"w";mr.mkdir();wr.mkdir();ge={**os.environ,"GIT_AUTHOR_NAME":"t","GIT_AUTHOR_EMAIL":"t@t","GIT_COMMITTER_NAME":"t","GIT_COMMITTER_EMAIL":"t@t"}
  sp.run(["git","init",str(mr)],check=True,capture_output=True);sp.run(["git","-C",str(mr),"commit","--allow-empty","-m","i"],check=True,capture_output=True,env=ge);sp.run(["git","-C",str(mr),"worktree","add","-b","issue-42-w2",str(wr)],check=True,capture_output=True)
  assert "CE-MAIN-CHECKOUT-DENY" in _run(wr,"PreToolUse","Bash",{"command":f"git -C {mr} clean -fd"}) and "CE-MAIN-CHECKOUT-DENY" in _run(wr,"PreToolUse","Bash",{"command":f"cd {mr} & git clean -fd"})
+ assert all("CE-MAIN-CHECKOUT-DENY" in _run(wr,"PreToolUse","Bash",{"command":c}) for c in (f'bash -c "git -C {mr} clean -fd"',f"sh -c 'git -C {mr} clean -fd'",f"git -c core.worktree={mr} clean -fd",f'bash -c "git -C {mr} checkout -- ."',f"python3 -c \"import subprocess; subprocess.run(['git','-C','{mr}','clean','-fd'])\"")) and not _run(wr,"PreToolUse","Bash",{"command":"git clean -fd"})
  st=wr/".chaos-engine-state";st.mkdir();(st/"mobile-gate-lease.json").write_text(json.dumps({"issued_at":time.time(),"expires_at":time.time()+120}))
  assert _run(wr,"PreToolUse","Write",{"file_path":"deploy/a.yaml","content":"x: 1"})==""
  (wr/"pyproject.toml").write_text("[project]\nname='x'\n");import base64 as B64
