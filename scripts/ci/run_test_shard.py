@@ -202,12 +202,14 @@ def verify_no_stranded_tests(root: Path, total: int) -> list[str]:
     return problems
 
 
-def _child_pytest_env() -> dict[str, str]:
-    """Configure out-of-tree tmpfs TMPDIR + PYTHONPYCACHEPREFIX and strip ambient overrides."""
-    env = os.environ.copy()
-    if strip_ambient_harness_env is not None:
-        strip_ambient_harness_env(env)
-    env.update(select_fast_temp_and_pycache())
+def _child_pytest_env(*, wt_iso: bool = False) -> dict[str, str]:
+    env = dict(os.environ)
+    keep = {k: env[k] for k in ("CHAOS_ENGINE_STATE_DIR", "XDG_STATE_HOME", "HOME", "TMPDIR") if env.get(k)} if wt_iso else {}
+    if strip_ambient_harness_env: strip_ambient_harness_env(env)
+    if wt_iso and "TMPDIR" in keep:
+        t = keep["TMPDIR"]; c = Path(t) / "pyc"; c.mkdir(parents=True, exist_ok=True)
+        env.update(keep, TEMP=t, TMP=t, PYTHONPYCACHEPREFIX=str(c))
+    else: env.update(select_fast_temp_and_pycache()); env.update(keep)
     env.pop("PYTHONDONTWRITEBYTECODE", None)
     return env
 
@@ -289,6 +291,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--junitxml", type=Path, default=None, help="optional JUnit XML output path")
     parser.add_argument("--write-timings", nargs="*", default=None, help="aggregate JUnit XML reports into scripts/ci/shard_timings.json")
     parser.add_argument("--affected", nargs="*", default=None, help="list or run tests affected by changed paths")
+    parser.add_argument("--worktree-isolated", action="store_true")
     parser.add_argument("--extra", nargs="*", default=[], help="extra pytest args")
     args = parser.parse_args(argv)
     if args.write_timings is not None:
@@ -316,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
         for problem in problems:
             print(problem)
         return 1 if problems else 0
-    child_env = _child_pytest_env()
+    child_env = _child_pytest_env(wt_iso=args.worktree_isolated)
     if args.affected is not None:
         changed = list(args.affected)
         shards_map = affected_shards(args.root, changed, total=args.total)

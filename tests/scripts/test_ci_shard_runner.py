@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -163,6 +164,32 @@ class CiShardRunnerTest(unittest.TestCase):
         self.assertNotIn("CHAOS_ENGINE_GRAPHIFY_OUT", child_env)
         self.assertNotIn("TMUX_PANE", child_env)
         self.assertNotIn("ANTIGRAVITY_CONVERSATION_ID", child_env)
+
+    def test_check_generator_drift_table(self):
+        import json;from scripts.ci import check_generator_drift as g;from tests.support.fast_harness import invoke_cli_inproc as run
+        rs,oj="raise SystemExit('x')",["--offline","--json"]
+        for fl,ov,w,rc,e in ((oj,{5:rs},"",0,("roadmap","skip")),(oj[:1],{0:rs},"replay: python3 "+g.SPECS[0][1],1,0),(oj[1:],{5:rs},"",1,("roadmap","fail")),(oj,{3:None},"",1,("harness_map","fail"))):
+            with self.subTest(fl=fl,ov=ov),tempfile.TemporaryDirectory() as t:
+                for i,s in enumerate(g.SPECS):
+                    if(b:=ov.get(i,"pass"))is not None:p=Path(t)/s[1];p.parent.mkdir(parents=True,exist_ok=True);p.write_text(b+"\n")
+                got,out,err=run(g.main,["--root",t,*fl]);self.assertEqual(rc,got,out+err)
+                if w:self.assertIn(w,out)
+                if e:self.assertEqual(e[1],{r["name"]:r["status"]for r in json.loads(out)["results"]}[e[0]])
+        self.assertEqual(2,run(g.main,["--root",str(ROOT/"no-dir")])[0])
+
+    def test_concurrent_two_worktree_isolation(self):
+        import os,shutil,site;py=sys.executable if importlib.util.find_spec("pytest") else shutil.which("python3");self.assertIsNotNone(py)
+        ks=("CHAOS_ENGINE_STATE_DIR","XDG_STATE_HOME","HOME","TMPDIR");ub=site.getuserbase()
+        with tempfile.TemporaryDirectory() as t:
+            top,ps=Path(t).resolve(),[];src=top/"s";src.mkdir();(src/"k").write_text("0")
+            for a,b in("ab","ba"):
+                ds=[top/a/str(i)for i in range(5)];(ds[0]/"tests").mkdir(parents=True)
+                (ds[0]/f"tests/test_{a}.py").write_text(f"import os,pathlib as P\ndef test_i():\n assert not any(k in os.environ for k in('CHAOS_ENGINE_GRAPHIFY_OUT','TMUX_PANE','ANTIGRAVITY_CONVERSATION_ID'))\n for k in {(*ks,'PYTHONPYCACHEPREFIX')!r}:\n  p=P.Path(os.environ[k]);p.mkdir(parents=True,exist_ok=True);assert not p.is_relative_to(P.Path({src.as_posix()!r}))and not p.is_relative_to(P.Path({(top/b).as_posix()!r}));(p/'{a}').write_text('{a}')\n")
+                ps.append(subprocess.Popen([py,str(RUNNER),"--root",str(ds[0]),"--worktree-isolated","--shard","1","--total","1"],env={**os.environ,**dict(zip(ks,map(str,ds[1:]))),"PYTHONUSERBASE":ub,"PYTHONPYCACHEPREFIX":str(ds[4]/"r"),"CHAOS_ENGINE_GRAPHIFY_OUT":"/x","TMUX_PANE":"%1","ANTIGRAVITY_CONVERSATION_ID":"c"},stdout=-1,stderr=-1,text=True))
+            for p in ps:o,e=p.communicate(30);self.assertEqual(0,p.returncode,o+e)
+            self.assertEqual(["k"],[p.name for p in src.iterdir()])
+            for a,b in("ab","ba"):
+                for i in range(1,5):ns={p.name for p in(top/a/str(i)).iterdir()};self.assertIn(a,ns);self.assertNotIn(b,ns)
 
 
 if __name__ == "__main__":
