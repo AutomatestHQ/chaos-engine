@@ -177,6 +177,7 @@
   "tests/scripts/test_issue_621_self_heal/Issue621SelfHealTests.py": 17.8,
   "tests/scripts/test_issue_627_host_drift/HostDirectoryDriftTest.py": 12.3,
   "tests/scripts/test_issue_627_scoped_snapshot/PowerShellSnapshotBehaviorTest.py": 1.1,
+  "tests/scripts/test_kmw_auto_bootstrap.py": 5.2,
   "tests/scripts/test_launch_layer_parity/LaunchLayerParityTests.py": 1.4,
   "tests/scripts/test_ledger_pdca_495/LedgerPDCA495Test.py": 8.2,
   "tests/scripts/test_mcp_cli.py": 12.8,
