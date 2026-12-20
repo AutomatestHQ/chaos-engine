@@ -151,6 +151,7 @@ BUNDLE_CAP = 9500
 # 2026-12-19 (PDCA R5 #1015, #1016): Measured census 20080335, 67889 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
 # 2026-12-20 (mega #1018/#1019/#1021/#1024/#1027/#1028 + R1/R2): Measured census 20164027, 49733 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +64 KiB cap step).
 # 2026-12-20 (#1031): Measured census 20191198, 22562 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
+# 2026-12-20 (#1012/#1033/WP-02): Measured census 20055994, 157766 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
 SIZE_CAP = 15 * 1024 * 1024 + 4380 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -1296,14 +1297,6 @@ def bare_exec_module(root: Path) -> list[str]:
             if "__pycache__" in path.parts:
                 continue
             rel = _relative(root, path)
-            # Deferred pending #1021 (bootstrap rebuild deadlocked under orchestrate-only) — #1012 partial.
-            # ce_ui.py is inlined verbatim into bootstrap.py / bootstrap_parts/00.py by sync_ce_ui.py;
-            # restore BaseException rollback and remove this skip once #1012 rebuilds bootstrap.py cleanly.
-            if (
-                rel in {"installer/bootstrap.py", "harness/runtime/ce_ui.py"}
-                or rel.startswith("installer/bootstrap_parts/")
-            ):
-                continue
             try:
                 tree = ast.parse(_read(path), filename=str(path))
             except SyntaxError:

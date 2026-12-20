@@ -191,6 +191,10 @@ def test_ce_ui_standalone_fallback_without_hooks_811(tmp_path: Path, monkeypatch
     isolated.write_text((ROOT / "harness" / "runtime" / "ce_ui.py").read_text(encoding="utf-8"), encoding="utf-8")
     helper = tmp_path / "helper_mod.py"
     helper.write_text("VALUE = 42\n", encoding="utf-8")
+    boom_ki = tmp_path / "boom_ki.py"
+    boom_ki.write_text("raise KeyboardInterrupt('stop')\n", encoding="utf-8")
+    boom_imp = tmp_path / "boom_imp.py"
+    boom_imp.write_text("raise ImportError('missing dep')\n", encoding="utf-8")
     monkeypatch.setattr(sys, "path", [str(tmp_path)])
     for key in [k for k in sys.modules if k == "hooks" or k.startswith("hooks.")]:
         monkeypatch.delitem(sys.modules, key, raising=False)
@@ -198,6 +202,69 @@ def test_ce_ui_standalone_fallback_without_hooks_811(tmp_path: Path, monkeypatch
     loaded = ui_mod._ce_load_module("ce_isolated_helper_811", helper)
     try:
         assert loaded.VALUE == 42 and sys.modules.get("ce_isolated_helper_811") is loaded
+        # BaseException rollback: absent key popped, existing entry restored.
+        sys.modules.pop("ce_isolated_absent_811", None)
+        with pytest.raises(KeyboardInterrupt):
+            ui_mod._ce_load_module("ce_isolated_absent_811", boom_ki)
+        assert "ce_isolated_absent_811" not in sys.modules
+        sentinel = object()
+        sys.modules["ce_isolated_prev_811"] = sentinel  # type: ignore[assignment]
+        with pytest.raises(KeyboardInterrupt):
+            ui_mod._ce_load_module("ce_isolated_prev_811", boom_ki)
+        assert sys.modules.get("ce_isolated_prev_811") is sentinel
     finally:
         sys.modules.pop("ce_isolated_helper_811", None)
+        sys.modules.pop("ce_isolated_absent_811", None)
+        sys.modules.pop("ce_isolated_prev_811", None)
         sys.modules.pop("ce_test_isolated_ui_811", None)
+
+
+def test_bootstrap_baseexception_rollback_1012(tmp_path: Path) -> None:
+    """Verify bootstrap.py BaseException rollback (holder + mod_name) and nested try/except."""
+    boom_ki = tmp_path / "boom_ki.py"
+    boom_ki.write_text("raise KeyboardInterrupt('stop')\n", encoding="utf-8")
+    boom_imp = tmp_path / "boom_imp.py"
+    boom_imp.write_text("raise ImportError('missing dep')\n", encoding="utf-8")
+    bs_mod = _load("ce_test_bootstrap_1012", ROOT / "installer" / "bootstrap.py")
+    proj = tmp_path / "proj"
+    hosts_py = proj / ".chaos-engine" / "runtime" / "hosts.py"
+    hosts_py.parent.mkdir(parents=True)
+    hosts_py.write_text(boom_imp.read_text(encoding="utf-8"), encoding="utf-8")
+    pack_py = proj / ".chaos-engine" / "packs" / "engine_skills" / "boom_pack.py"
+    pack_py.parent.mkdir(parents=True)
+    pack_py.write_text(boom_ki.read_text(encoding="utf-8"), encoding="utf-8")
+    prev_bs = object()
+    prev_pack = object()
+    prev_probe = object()
+    had_bs = "bootstrap" in sys.modules
+    orig_bs = sys.modules.get("bootstrap")
+    try:
+        sys.modules["bootstrap"] = prev_bs  # type: ignore[assignment]
+        sys.modules["ce_test_pack_1012"] = prev_pack  # type: ignore[assignment]
+        with pytest.raises(KeyboardInterrupt):
+            bs_mod._load_shaft_pack_module(proj, proj, "boom_pack.py", "ce_test_pack_1012")
+        assert sys.modules.get("bootstrap") is prev_bs
+        assert sys.modules.get("ce_test_pack_1012") is prev_pack
+
+        sys.modules.pop("bootstrap", None)
+        sys.modules.pop("ce_test_pack_1012", None)
+        with pytest.raises(KeyboardInterrupt):
+            bs_mod._load_shaft_pack_module(proj, proj, "boom_pack.py", "ce_test_pack_1012")
+        assert "bootstrap" not in sys.modules
+        assert "ce_test_pack_1012" not in sys.modules
+
+        sys.modules["ce_install_host_probes"] = prev_probe  # type: ignore[assignment]
+        assert bs_mod.installed_host_probes(proj) == {}
+        assert sys.modules.get("ce_install_host_probes") is prev_probe
+        hosts_py.write_text(boom_ki.read_text(encoding="utf-8"), encoding="utf-8")
+        with pytest.raises(KeyboardInterrupt):
+            bs_mod.installed_host_probes(proj)
+        assert sys.modules.get("ce_install_host_probes") is prev_probe
+    finally:
+        if had_bs:
+            sys.modules["bootstrap"] = orig_bs  # type: ignore[assignment]
+        else:
+            sys.modules.pop("bootstrap", None)
+        sys.modules.pop("ce_test_pack_1012", None)
+        sys.modules.pop("ce_install_host_probes", None)
+        sys.modules.pop("ce_test_bootstrap_1012", None)

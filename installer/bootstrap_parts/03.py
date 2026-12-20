@@ -105,7 +105,16 @@ def _grok_bot_onboarding_lines() -> list[str]:
     if spec is None or spec.loader is None:
         raise RuntimeError("hosts.py is required for the Grok Bot card")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     entry = module.INSTRUCTION_ONLY_HOSTS["grok-bot"]
     instructions = str(entry["instructions"])
     gap = str(entry["gap"])
@@ -130,7 +139,16 @@ def _openbot_onboarding_lines() -> list[str]:
     if spec is None or spec.loader is None:
         raise RuntimeError("hosts.py is required for the OpenBot card")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     entry = module.INSTRUCTION_ONLY_HOSTS["openbot"]
     instructions = str(entry["instructions"])
     skill = str(entry.get("skill") or ".chaos-engine/skills/chaos-engine/SKILL.md")
@@ -1306,8 +1324,17 @@ def _dry_run_runtime_module(project: Path, source: Path, name: str, module_name:
         if spec is None or spec.loader is None:
             continue
         module = importlib.util.module_from_spec(spec)
+        _prev = sys.modules.get(spec.name)
+        sys.modules[spec.name] = module
         try:
-            spec.loader.exec_module(module)
+            try:
+                spec.loader.exec_module(module)
+            except BaseException:
+                if _prev is None:
+                    sys.modules.pop(spec.name, None)
+                else:
+                    sys.modules[spec.name] = _prev
+                raise
         except (OSError, SyntaxError, ImportError, ValueError):
             continue
         return module
@@ -1408,8 +1435,17 @@ def _hook_surfaces_module(project: Path, source: Path):
         if spec is None or spec.loader is None:
             continue
         module = importlib.util.module_from_spec(spec)
+        _prev = sys.modules.get(spec.name)
+        sys.modules[spec.name] = module
         try:
-            spec.loader.exec_module(module)
+            try:
+                spec.loader.exec_module(module)
+            except BaseException:
+                if _prev is None:
+                    sys.modules.pop(spec.name, None)
+                else:
+                    sys.modules[spec.name] = _prev
+                raise
         except (OSError, SyntaxError, ImportError, ValueError):
             continue
         return module

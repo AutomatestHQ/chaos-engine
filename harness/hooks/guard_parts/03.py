@@ -1414,13 +1414,14 @@ def _record_identity_health(host: str, event_name: str, tier: str, policy: str, 
 
 
 def _event_parent_session_id(event: dict) -> str:
-    return str(
-        event.get("parent_session_id")
-        or event.get("parentSessionId")
-        or event.get("parent_conversation_id")
-        or event.get("parentConversationId")
-        or ""
-    ).strip()
+    def _u(ks: tuple[str, ...]) -> tuple[str, bool]:
+        vs = [event[k] for k in ks if event.get(k) not in (None, "")]
+        if any(not isinstance(v, str) or any(ord(ch) < 32 or ord(ch) == 127 for ch in v) for v in vs): return "", True
+        cs = {v.strip() for v in vs if v.strip()}
+        return (next(iter(cs)) if len(cs) == 1 else ""), len(cs) > 1
+    s, sb = _u(("session_id", "sessionId")); c, cb = _u(("conversation_id", "conversationId"))
+    p, pb = _u(("parent_session_id", "parentSessionId", "parent_conversation_id", "parentConversationId")); r, rb = _u(("rootConversationId", "root_conversation_id"))
+    return "" if (sb or cb or pb or rb or (s and c and s != c) or (p and r and p != r)) else ((p or r) if (s or c) and (p or r) and (p or r) != (s or c) else "")
 
 
 def _scope_session(event: dict) -> str:

@@ -69,8 +69,17 @@ def installed_host_probes(project: Path) -> dict[str, dict]:
     if spec is None or spec.loader is None:
         return {}
     module = importlib.util.module_from_spec(spec)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
     try:
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
+            raise
     except (OSError, SyntaxError, ImportError):
         return {}
     probes: dict[str, dict] = {}
@@ -739,11 +748,15 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             if spec is None or spec.loader is None:
                 raise ImportError(f"cannot load {resolved}")
             mod = importlib.util.module_from_spec(spec)
+            _prev = sys.modules.get(spec.name)
             sys.modules[spec.name] = mod
             try:
                 spec.loader.exec_module(mod)
-            except Exception:
-                sys.modules.pop(spec.name, None)
+            except BaseException:
+                if _prev is None:
+                    sys.modules.pop(spec.name, None)
+                else:
+                    sys.modules[spec.name] = _prev
                 raise
             return mod
 
@@ -4874,7 +4887,16 @@ def _grok_bot_onboarding_lines() -> list[str]:
     if spec is None or spec.loader is None:
         raise RuntimeError("hosts.py is required for the Grok Bot card")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     entry = module.INSTRUCTION_ONLY_HOSTS["grok-bot"]
     instructions = str(entry["instructions"])
     gap = str(entry["gap"])
@@ -4899,7 +4921,16 @@ def _openbot_onboarding_lines() -> list[str]:
     if spec is None or spec.loader is None:
         raise RuntimeError("hosts.py is required for the OpenBot card")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     entry = module.INSTRUCTION_ONLY_HOSTS["openbot"]
     instructions = str(entry["instructions"])
     skill = str(entry.get("skill") or ".chaos-engine/skills/chaos-engine/SKILL.md")
@@ -6075,8 +6106,17 @@ def _dry_run_runtime_module(project: Path, source: Path, name: str, module_name:
         if spec is None or spec.loader is None:
             continue
         module = importlib.util.module_from_spec(spec)
+        _prev = sys.modules.get(spec.name)
+        sys.modules[spec.name] = module
         try:
-            spec.loader.exec_module(module)
+            try:
+                spec.loader.exec_module(module)
+            except BaseException:
+                if _prev is None:
+                    sys.modules.pop(spec.name, None)
+                else:
+                    sys.modules[spec.name] = _prev
+                raise
         except (OSError, SyntaxError, ImportError, ValueError):
             continue
         return module
@@ -6177,8 +6217,17 @@ def _hook_surfaces_module(project: Path, source: Path):
         if spec is None or spec.loader is None:
             continue
         module = importlib.util.module_from_spec(spec)
+        _prev = sys.modules.get(spec.name)
+        sys.modules[spec.name] = module
         try:
-            spec.loader.exec_module(module)
+            try:
+                spec.loader.exec_module(module)
+            except BaseException:
+                if _prev is None:
+                    sys.modules.pop(spec.name, None)
+                else:
+                    sys.modules[spec.name] = _prev
+                raise
         except (OSError, SyntaxError, ImportError, ValueError):
             continue
         return module
@@ -8080,8 +8129,17 @@ def _optimizer_module(project: Path):
     inserted = runtime not in sys.path
     if inserted:
         sys.path.insert(0, runtime)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
     try:
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
+            raise
     finally:
         if inserted:
             try:
@@ -8293,9 +8351,22 @@ def _load_shaft_pack_module(project: Path, source: Path, filename: str, mod_name
     if holder is None:
         holder = types.ModuleType("bootstrap")
         holder.__dict__.update({key: value for key, value in globals().items() if key != "__builtins__"})
+    _prev_bs = sys.modules.get("bootstrap")
+    _prev = sys.modules.get(mod_name)
     sys.modules["bootstrap"] = holder
     sys.modules[mod_name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(mod_name, None)
+        else:
+            sys.modules[mod_name] = _prev
+        if _prev_bs is None:
+            sys.modules.pop("bootstrap", None)
+        else:
+            sys.modules["bootstrap"] = _prev_bs
+        raise
     return module
 
 
@@ -8469,8 +8540,16 @@ def _load_install_backup_mod(source: Path | None = None):
     if spec is None or spec.loader is None:
         return None
     mod = importlib.util.module_from_spec(spec)
+    _prev = sys.modules.get("ce_install_backup_bs")
     sys.modules["ce_install_backup_bs"] = mod
-    spec.loader.exec_module(mod)
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop("ce_install_backup_bs", None)
+        else:
+            sys.modules["ce_install_backup_bs"] = _prev
+        raise
     return mod
 
 
@@ -10756,7 +10835,16 @@ def _run_framework_offers(project: Path) -> dict[str, object] | None:
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     runner = getattr(module, "run", None)
     if not callable(runner):
         return None
@@ -11246,8 +11334,16 @@ def main() -> int:
                         _sp = _ilu.spec_from_file_location("_ce_cb_heal_boot", heal_file)
                         if _sp is not None and _sp.loader is not None:
                             _cb_heal = _ilu.module_from_spec(_sp)
+                            _prev = sys.modules.get(_sp.name)
                             sys.modules[_sp.name] = _cb_heal
-                            _sp.loader.exec_module(_cb_heal)
+                            try:
+                                _sp.loader.exec_module(_cb_heal)
+                            except BaseException:
+                                if _prev is None:
+                                    sys.modules.pop(_sp.name, None)
+                                else:
+                                    sys.modules[_sp.name] = _prev
+                                raise
                             _cb_heal.probe_and_heal_pillars(proj_path, auto_heal=True)
                     else:
                         import runtime.chaosbrain_heal as _cb_heal

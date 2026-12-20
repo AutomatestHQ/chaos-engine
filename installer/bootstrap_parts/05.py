@@ -186,8 +186,17 @@ def _optimizer_module(project: Path):
     inserted = runtime not in sys.path
     if inserted:
         sys.path.insert(0, runtime)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
     try:
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
+            raise
     finally:
         if inserted:
             try:
@@ -399,9 +408,22 @@ def _load_shaft_pack_module(project: Path, source: Path, filename: str, mod_name
     if holder is None:
         holder = types.ModuleType("bootstrap")
         holder.__dict__.update({key: value for key, value in globals().items() if key != "__builtins__"})
+    _prev_bs = sys.modules.get("bootstrap")
+    _prev = sys.modules.get(mod_name)
     sys.modules["bootstrap"] = holder
     sys.modules[mod_name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(mod_name, None)
+        else:
+            sys.modules[mod_name] = _prev
+        if _prev_bs is None:
+            sys.modules.pop("bootstrap", None)
+        else:
+            sys.modules["bootstrap"] = _prev_bs
+        raise
     return module
 
 
@@ -575,8 +597,16 @@ def _load_install_backup_mod(source: Path | None = None):
     if spec is None or spec.loader is None:
         return None
     mod = importlib.util.module_from_spec(spec)
+    _prev = sys.modules.get("ce_install_backup_bs")
     sys.modules["ce_install_backup_bs"] = mod
-    spec.loader.exec_module(mod)
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop("ce_install_backup_bs", None)
+        else:
+            sys.modules["ce_install_backup_bs"] = _prev
+        raise
     return mod
 
 

@@ -68,8 +68,17 @@ def installed_host_probes(project: Path) -> dict[str, dict]:
     if spec is None or spec.loader is None:
         return {}
     module = importlib.util.module_from_spec(spec)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
     try:
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
+            raise
     except (OSError, SyntaxError, ImportError):
         return {}
     probes: dict[str, dict] = {}
@@ -738,11 +747,15 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             if spec is None or spec.loader is None:
                 raise ImportError(f"cannot load {resolved}")
             mod = importlib.util.module_from_spec(spec)
+            _prev = sys.modules.get(spec.name)
             sys.modules[spec.name] = mod
             try:
                 spec.loader.exec_module(mod)
-            except Exception:
-                sys.modules.pop(spec.name, None)
+            except BaseException:
+                if _prev is None:
+                    sys.modules.pop(spec.name, None)
+                else:
+                    sys.modules[spec.name] = _prev
                 raise
             return mod
 

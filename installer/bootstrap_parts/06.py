@@ -391,7 +391,16 @@ def _run_framework_offers(project: Path) -> dict[str, object] | None:
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     runner = getattr(module, "run", None)
     if not callable(runner):
         return None
@@ -881,8 +890,16 @@ def main() -> int:
                         _sp = _ilu.spec_from_file_location("_ce_cb_heal_boot", heal_file)
                         if _sp is not None and _sp.loader is not None:
                             _cb_heal = _ilu.module_from_spec(_sp)
+                            _prev = sys.modules.get(_sp.name)
                             sys.modules[_sp.name] = _cb_heal
-                            _sp.loader.exec_module(_cb_heal)
+                            try:
+                                _sp.loader.exec_module(_cb_heal)
+                            except BaseException:
+                                if _prev is None:
+                                    sys.modules.pop(_sp.name, None)
+                                else:
+                                    sys.modules[_sp.name] = _prev
+                                raise
                             _cb_heal.probe_and_heal_pillars(proj_path, auto_heal=True)
                     else:
                         import runtime.chaosbrain_heal as _cb_heal

@@ -300,27 +300,63 @@ _SAFE_READONLY_FLAGS = frozenset({
 })
 
 
-def antigravity_parent_session_id(session_id: str = "") -> str:
-    """Return Antigravity rootConversationId when env metadata proves subagent lineage (#1021)."""
+def antigravity_parent_session_id(session_id: str = "", event: dict | None = None) -> str:
+    """Return Antigravity rootConversationId when event or env proves subagent lineage (#1021, #1033)."""
     import json
 
+    def _s(value: object) -> str:
+        if not isinstance(value, str):
+            return ""
+        s = value.strip()
+        return s if s and all(32 <= ord(ch) != 127 for ch in s) else ""
+
+    def _pair(d: dict, *keys: str) -> tuple[str, bool]:
+        vs = [d[k] for k in keys if d.get(k) not in (None, "")]
+        if any(not isinstance(v, str) or any(ord(ch) < 32 or ord(ch) == 127 for ch in v) for v in vs):
+            return "", True
+        cs = {v.strip() for v in vs if v.strip()}
+        return (next(iter(cs)) if len(cs) == 1 else ""), len(cs) > 1
+
+    cur = _s(session_id)
+    if not cur:
+        return ""
+
+    def _valid(conv: object, root: object) -> str:
+        c, r = _s(conv), _s(root)
+        if not c or not r or c == r:
+            return ""
+        return r if (cur == c or cur == f"{r}:agent:{c}") else ""
+
+    if isinstance(event, dict):
+        ev_conv, cb = _pair(event, "conversationId", "conversation_id")
+        ev_sid, sb = _pair(event, "session_id", "sessionId")
+        ev_root, rb = _pair(event, "rootConversationId", "root_conversation_id")
+        if cb or sb or rb or (ev_conv and ev_sid and ev_conv != ev_sid):
+            return ""
+        ev_cur = ev_conv or ev_sid
+        if "rootConversationId" in event or "root_conversation_id" in event:
+            return _valid(ev_cur, ev_root)
+        if ev_cur:
+            ev_child = cur.split(":agent:", 1)[1] if ":agent:" in cur else cur
+            if ev_cur != cur and ev_cur != ev_child:
+                return ""
+        if ev_conv and isinstance(event.get("tool"), dict):
+            return ""
+
     raw_meta = os.environ.get("ANTIGRAVITY_SOURCE_METADATA", "").strip()
-    if not raw_meta:
-        return ""
-    try:
-        meta = json.loads(raw_meta)
-    except (ValueError, TypeError):
-        return ""
-    if not isinstance(meta, dict):
-        return ""
-    conv = str(meta.get("conversationId") or "").strip()
-    root_conv = str(meta.get("rootConversationId") or "").strip()
-    if not conv or not root_conv or conv == root_conv:
-        return ""
-    cur = str(session_id or "").strip()
-    if cur and cur != conv:
-        return ""
-    return root_conv
+    if raw_meta:
+        try:
+            meta = json.loads(raw_meta)
+        except (ValueError, TypeError):
+            return ""
+        if not isinstance(meta, dict):
+            return ""
+        return _valid(meta.get("conversationId"), meta.get("rootConversationId"))
+
+    return _valid(
+        os.environ.get("ANTIGRAVITY_CONVERSATION_ID"),
+        os.environ.get("ANTIGRAVITY_ROOT_CONVERSATION_ID"),
+    )
 
 
 def _is_chaos_engine_repo(root: Path) -> bool:
