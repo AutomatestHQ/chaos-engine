@@ -137,3 +137,37 @@ def test_env_conversation_socket_and_missing_cwd_resilience(tmp_path: Path, monk
 
     monkeypatch.setattr(session_identity.os, "getcwd", lambda: (_ for _ in ()).throw(FileNotFoundError("gone")))
     assert session_identity._extract_workspace_path({}) == ""
+
+
+def test_claude_session_id_and_missing_id_regression_1106(tmp_path: Path) -> None:
+    """#1106: valid Claude session_id stays T0 while empty/null session_id stays weak T3."""
+    base = {
+        "hook_event_name": "PreToolUse",
+        "stop_hook_active": False,
+        "tool_name": "Read",
+        "tool_input": {"file_path": "README.md"},
+    }
+    strong_cases = [
+        ({**base, "session_id": "550e8400-e29b-41d4-a716-446655440000", "agent_id": ""}, {}, "T0", "payload.session_id"),
+        ({**base, "session_id": "  claude-ws-01  ", "agent_id": "sub-99"}, {}, "T0", "payload.session_id"),
+        ({**base, "session_id": "c" * 95, "agent_id": ""}, {}, "T0", "payload.session_id"),
+        ({**base, "session_id": ""}, {"CLAUDE_SESSION_ID": "env-claude-1"}, "T0", "env.CLAUDE_SESSION_ID"),
+    ]
+    for payload, env, expected_tier, expected_src in strong_cases:
+        res = session_identity.resolve_identity(payload, host="claude", env=env, state_root=tmp_path)
+        assert res.tier == expected_tier, payload
+        assert res.strong is True, payload
+        assert res.source == expected_src, payload
+
+    tp = tmp_path / "claude-transcript.jsonl"
+    tp.write_text("{}\n", encoding="utf-8")
+    res_t1 = session_identity.resolve_identity({**base, "session_id": "", "transcript_path": str(tp)}, host="claude", env={}, state_root=tmp_path)
+    assert res_t1.tier == "T1" and res_t1.strong is True
+
+    # Missing/empty/null session_id MUST remain weak T3 (never weaken missing-id detection).
+    for bad_val in ("", "   ", None):
+        res_weak = session_identity.resolve_identity({**base, "session_id": bad_val, "agent_id": ""}, host="claude", env={}, state_root=tmp_path)
+        assert res_weak.tier == "T3", repr(bad_val)
+        assert res_weak.strong is False, repr(bad_val)
+        assert "session_id" in res_weak.raw_fields
+
