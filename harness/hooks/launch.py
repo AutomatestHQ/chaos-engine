@@ -908,23 +908,37 @@ def append_hook_trace(host: str, data: str | None, event: str | None, resolved=N
         return
 _HOST_ALIASES = {"agy": "antigravity"}
 def _launch_options(argv: list[str]) -> tuple[str, str | None, str | None]:
-    if len(argv) < 2 or not re.fullmatch(r"[a-z0-9-]+", argv[1] or ""):
-        deny("ChaosEngine launch.py requires host name (e.g. claude)")
-    host = _HOST_ALIASES.get(argv[1], argv[1])
+    args = list(argv[1:])
+    host = None
     event = None
     layer = None
-    index = 2
-    while index < len(argv):
-        item = argv[index]
-        if item == "--layer" and index + 1 < len(argv):
-            layer = argv[index + 1]
+    index = 0
+    while index < len(args):
+        item = args[index]
+        if item == "--host" and index + 1 < len(args):
+            host = args[index + 1]
             index += 2
+            continue
+        if item.startswith("--host="):
+            host = item.split("=", 1)[1]
+            index += 1
+            continue
+        if item == "--layer" and index + 1 < len(args):
+            layer = args[index + 1]
+            index += 2
+            continue
+        if host is None:
+            host = item
+            index += 1
             continue
         if event is None:
             if not re.fullmatch(r"[A-Za-z]+", item):
                 deny("ChaosEngine launch.py event must be alphanumeric")
             event = item
         index += 1
+    if not host or not re.fullmatch(r"[a-z0-9-]+", host):
+        deny("ChaosEngine launch.py requires host name (e.g. claude)")
+    host = _HOST_ALIASES.get(host, host)
     if layer is None:
         layer = os.environ.get("CHAOS_ENGINE_HOOK_LAYER", "project")
     return host, event, layer

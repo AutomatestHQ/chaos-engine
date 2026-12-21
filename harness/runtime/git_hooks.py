@@ -121,6 +121,12 @@ if [ -n "$ROOT" ]; then
       break
     fi
   done
+  for _ce_gh in "$ROOT/.chaos-engine/runtime/git_hooks.py" "$ROOT/harness/runtime/git_hooks.py" "$ROOT/.chaos-engine/git_hooks.py" "$(dirname "$0")/git_hooks.py"; do
+    if [ -f "$_ce_gh" ]; then
+      "$PY" "$_ce_gh" --check-hookless-receipt "$ROOT" || exit 1
+      break
+    fi
+  done
 fi
 if [ -n "$chained" ]; then
   run_chained "$chained/pre-commit" "$@"
@@ -697,14 +703,26 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
 _HOOKLESS_GIT_HOSTS = frozenset({
     "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
 })
+def _hookless_entry_gate_file(project: Path) -> Path | None:
+    here = Path(__file__).resolve()
+    root = Path(project)
+    for candidate in (
+        here.parents[1] / "hooks" / "entry_gate.py",
+        here.parent / "entry_gate.py",
+        root / ".chaos-engine" / "hooks" / "entry_gate.py",
+        root / "harness" / "hooks" / "entry_gate.py",
+    ):
+        if candidate.is_file():
+            return candidate
+    return None
 def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
     """Verify .entry.json acked receipt when CHAOS_ENGINE_HOST is a hookless host."""
     host = os.environ.get("CHAOS_ENGINE_HOST", "").strip().casefold()
     if host not in _HOOKLESS_GIT_HOSTS:
         return True, "not-hookless-host"
     import importlib.util
-    gate_file = Path(__file__).resolve().parents[1] / "hooks" / "entry_gate.py"
-    if not gate_file.is_file():
+    gate_file = _hookless_entry_gate_file(project)
+    if gate_file is None:
         return False, "entry_gate unavailable"
     mod_name = "ce_entry_gate_git_hooks"
     entry_gate = sys.modules.get(mod_name)
@@ -719,6 +737,11 @@ def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
         except BaseException:
             sys.modules.pop(mod_name, None)
             raise
+    here = Path(__file__).resolve()
+    for extra in (here.parent, here.parent.parent, Path(project) / "harness", Path(project) / ".chaos-engine"):
+        text = str(extra)
+        if extra.is_dir() and text not in sys.path:
+            sys.path.insert(0, text)
     from runtime import session_identity
     sid = session_identity.resolve_strong_session_id() or entry_gate.derive_fallback_session_id(host=host, cwd=project)
     state = entry_gate.load_entry_state(project, sid)

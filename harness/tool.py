@@ -1340,7 +1340,8 @@ def require_entry_receipt(installed_root: Path, tool: str, arguments: list[str] 
         return None
     gate_path = Path(installed_root) / "hooks" / "entry_gate.py"
     if not gate_path.is_file():
-        return None
+        sys.stderr.write(json.dumps({"error": "ENTRY_GATE_MISSING", "tool": tool, "host": host or "unknown"}) + "\n")
+        return 2
     gate = _ce_load_module("ce_entry_gate_tool", gate_path)
     project = shared_project_root(_resolve_invocation_project(installed_root)[0])
     sid = os.environ.get("CHAOS_ENGINE_SESSION_ID", "").strip() or gate.derive_fallback_session_id(host=host, cwd=project)

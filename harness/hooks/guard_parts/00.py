@@ -1261,8 +1261,6 @@ def entry_gate_pretool_reason(event: dict, event_name: str) -> str:
     """PreToolUse denial from entry_gate. Empty when the call may proceed."""
     if event_name != "PreToolUse":
         return ""
-    if not _event_session_id(event):
-        return ""
     gate = _entry_gate_module()
     if gate is None:
         return ""

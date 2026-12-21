@@ -7,7 +7,9 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "harness"))
 from hooks import entry_gate
-from runtime import aider_host, cob_openbot, git_hooks, grok_bot_host, hook_surfaces, hookless_adapters, hosts, mcp_entry_gate_server, openbot_host
+from hooks import guard, launch
+from runtime import aider_host, cob_openbot, git_hooks, grok_bot_host, hook_surfaces, hookless_adapters, hosts, mcp_entry_gate_server, openbot_host, verify_turn
+import tool as ce_tool
 
 class TestHooklessEnforcement(unittest.TestCase):
     def test_phase1_receipt_and_nonce(self) -> None:
@@ -69,6 +71,58 @@ class TestHooklessEnforcement(unittest.TestCase):
                 self.assertTrue(git_hooks.check_hookless_entry_receipt(r)[0])
         self.assertEqual(json.loads((REPO / "harness/manifests/always-loaded-budget.json").read_text())["bytes"], 7086)
         self.assertEqual(hosts.competing_policy_errors(REPO), [])
+
+    def test_live_entrypoints_enforce_hookless_receipt(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            r = Path(t)
+            blank = {"hook_event_name": "PreToolUse", "cwd": str(r), "tool_name": "Write", "tool_input": {"path": "a.py"}}
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "crush"}, clear=False):
+                self.assertIn("entry gate", guard.entry_gate_pretool_reason(blank, "PreToolUse"))
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "claude"}, clear=False):
+                self.assertEqual(guard.entry_gate_pretool_reason(blank, "PreToolUse"), "")
+            self.assertIn("--check-hookless-receipt", git_hooks.hook_text("pre-commit"))
+            self.assertIn("secret_guard.py", git_hooks.hook_text("pre-commit"))
+            emitted = hookless_adapters.emit_adapters(r, "all-hookless")
+            self.assertTrue(emitted)
+            crush = json.loads((r / ".crush.json").read_text(encoding="utf-8"))
+            muse = json.loads((r / ".muse/hooks.json").read_text(encoding="utf-8"))
+            goose = json.loads((r / ".goose/plugins/chaos-engine/hooks/hooks.json").read_text(encoding="utf-8"))
+            windsurf = json.loads((r / ".windsurf/hooks.json").read_text(encoding="utf-8"))
+            commands = [
+                crush["hooks"]["PreToolUse"]["command"],
+                muse["hooks"]["PreToolUse"][0]["command"],
+                goose["PreToolUse"][0]["command"],
+                windsurf["hooks"]["pre_write_code"][0]["command"],
+            ]
+            for command in commands:
+                self.assertNotIn("--host", command)
+                host = command.rsplit(" ", 1)[-1]
+                parsed = launch._launch_options(["launch.py", *command.split()[2:]])
+                self.assertEqual(parsed[0], host)
+            self.assertEqual(launch._launch_options(["launch.py", "--host", "crush", "PreToolUse"])[0], "crush")
+            self.assertIn("verify-turn --host aider", (r / ".aider.conf.yml").read_text(encoding="utf-8"))
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "aider"}, clear=False):
+                cwd = os.getcwd()
+                try:
+                    os.chdir(r)
+                    self.assertEqual(verify_turn.main(["--host", "aider"]), 2)
+                    entry_gate.mark_entrypoint_acked(entry_gate.derive_fallback_session_id(host="aider", cwd=r), root=r, host_id="aider")
+                    self.assertEqual(verify_turn.main(["--host", "aider"]), 0)
+                finally:
+                    os.chdir(cwd)
+            missing = Path(t) / "no-gate"
+            missing.mkdir()
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "openbot"}, clear=False):
+                self.assertEqual(ce_tool.require_entry_receipt(missing, "pre-done", []), 2)
+            copied = r / "chaos-engine-hooks"
+            copied.mkdir()
+            (copied / "git_hooks.py").write_bytes((REPO / "harness/runtime/git_hooks.py").read_bytes())
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("ce_copied_git_hooks", copied / "git_hooks.py")
+            copied_mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(copied_mod)
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "crush"}, clear=False):
+                self.assertFalse(copied_mod.check_hookless_entry_receipt(REPO)[0])
 
 if __name__ == "__main__":
     unittest.main()

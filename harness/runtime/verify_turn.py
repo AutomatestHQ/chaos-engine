@@ -26,13 +26,30 @@ def evaluate(document: object) -> tuple[bool, list[str]]:
     if document.get("diagwait") and checker_active(root, touched):
         settle_after_edit(lambda: int(document.get("publish_count") or 1))
     return not reasons, reasons
+def _host_entry_ok(host: str) -> tuple[bool, str]:
+    import os
+    from runtime import git_hooks
+    previous = os.environ.get("CHAOS_ENGINE_HOST")
+    os.environ["CHAOS_ENGINE_HOST"] = host
+    try:
+        return git_hooks.check_hookless_entry_receipt(Path.cwd())
+    finally:
+        if previous is None:
+            os.environ.pop("CHAOS_ENGINE_HOST", None)
+        else:
+            os.environ["CHAOS_ENGINE_HOST"] = previous
 def main(arguments: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if arguments is None else arguments)
     fixture: Path | None = None
+    host = ""
     index = 0
     while index < len(arguments):
         if arguments[index] == "--fixture" and index + 1 < len(arguments):
             fixture = Path(arguments[index + 1])
+            index += 2
+            continue
+        if arguments[index] == "--host" and index + 1 < len(arguments):
+            host = str(arguments[index + 1]).strip().casefold()
             index += 2
             continue
         if arguments[index] in {"-h", "--help"}:
@@ -40,6 +57,13 @@ def main(arguments: list[str] | None = None) -> int:
             return 0
         print(f"verify-turn: unexpected argument {arguments[index]}", file=sys.stderr)
         return 2
+    if fixture is None and host:
+        ok, reason = _host_entry_ok(host)
+        if not ok:
+            print(f"verify-turn: FAIL\n{reason}", file=sys.stderr)
+            return 2
+        print("verify-turn: PASS\nhost: " + host)
+        return 0
     if fixture is None:
         print("verify-turn: --fixture is required", file=sys.stderr)
         return 2
