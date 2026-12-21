@@ -734,6 +734,9 @@ PROVIDER_SPECS_2026: dict[str, dict[str, object]] = {
     "grok": {
         "hook_surface": GROK_HOOKS,
         "fail_closed": True,
+        "pretool_fail_closed_exit": 2,
+        "pretool_json_deny": True,
+        "compat_disable": ("compat.claude", "compat.cursor"),
         "rules_pattern": ".grok/rules/*.md",
         "rules_frontmatter_key": "paths",
     },

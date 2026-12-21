@@ -1313,7 +1313,43 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
         runtime_module_path = Path(__file__).resolve().parent / "runtime" / "harness_index.py"
         fn = _runpy(runtime_module_path, "_chaos_engine_lr_dispatch")["local_runtime_dispatch"]
         return fn(arguments)
+    if tool == "mcp-gate-serve":
+        path = runtime_module(installed_root, "mcp_entry_gate_server.py")
+        if not path.is_file():
+            print("mcp_entry_gate_server.py missing from installed core", file=sys.stderr)
+            return 1
+        return int(_runpy(path, "_chaos_engine_mcp_gate")["main"](arguments))
+    if tool == "host-adapters":
+        path = runtime_module(installed_root, "hookless_adapters.py")
+        if not path.is_file():
+            print("hookless_adapters.py missing from installed core", file=sys.stderr)
+            return 1
+        return int(_runpy(path, "_chaos_engine_hookless_adapters")["main"](arguments))
     return None
+_HOOKLESS_HOSTS = frozenset({
+    "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
+})
+_ENTRY_GATED_TOOLS = frozenset({"architect", "worktree", "pre-done", "dod", "pr-attest", "mcp", "checkpoint"})
+def require_entry_receipt(installed_root: Path, tool: str, arguments: list[str] | None = None) -> int | None:
+    """Fail closed (exit 2) for hookless hosts or CHAOS_ENGINE_REQUIRE_TOOL_ENTRY=1 before entry ack."""
+    if tool not in _ENTRY_GATED_TOOLS or (arguments and arguments[0] in HELP_FLAGS):
+        return None
+    host = os.environ.get("CHAOS_ENGINE_HOST", "").strip().casefold()
+    force = os.environ.get("CHAOS_ENGINE_REQUIRE_TOOL_ENTRY", "").strip() == "1"
+    if not force and host not in _HOOKLESS_HOSTS:
+        return None
+    gate_path = Path(installed_root) / "hooks" / "entry_gate.py"
+    if not gate_path.is_file():
+        return None
+    gate = _ce_load_module("ce_entry_gate_tool", gate_path)
+    project = shared_project_root(_resolve_invocation_project(installed_root)[0])
+    sid = os.environ.get("CHAOS_ENGINE_SESSION_ID", "").strip() or gate.derive_fallback_session_id(host=host, cwd=project)
+    state = gate.load_entry_state(project, sid)
+    if state.get("injected") and state.get("acked"):
+        return None
+    status, updated, payload = gate.verify_or_rotate_epoch_nonce(sid, "", root=project, host=host)
+    sys.stderr.write(json.dumps({"error": payload.get("code", "SESSION_UNINITIALIZED"), "status": status, "tool": tool, "host": host or "unknown", "epochNonce": updated.get("epochNonce", ""), "remediation": f"tool.py entry --full && tool.py entry --ack-nonce {updated.get('epochNonce', '')}"}) + "\n")
+    return 2
 def _dispatch_process(installed_root: Path, tool: str, arguments: list[str]) -> int:
     if tool == "mempalace-mcp":
         arguments = mempalace_mcp_arguments(installed_root, arguments)
@@ -1362,6 +1398,9 @@ def _configure_utf8_streams() -> None:
 def _dispatch_any(installed_root: Path, tool: str, arguments: list[str]) -> int:
     from runtime.brain_cli import maybe_provision_user_engine
     maybe_provision_user_engine(installed_root, tool, arguments, _resolve_invocation_project, shared_project_root)
+    gate_rc = require_entry_receipt(installed_root, tool, arguments)
+    if gate_rc is not None:
+        return gate_rc
     local = _dispatch_core(installed_root, tool, arguments)
     return local if local is not None else _dispatch_process(installed_root, tool, arguments)
 def main() -> int:

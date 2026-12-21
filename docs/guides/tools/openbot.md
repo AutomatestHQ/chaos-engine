@@ -13,3 +13,5 @@ Grok does not discover the project pointers at `.agents/skills/chaos-engine/SKIL
 Published context cap is `unknown`. The instruction injection cap is 32000 characters. See [capability profiles](../../../harness/references/installer-program.md#capability-profiles).
 
 Example, not yet validated by the offline conformance job: install into a project, then follow [the developer start](../start-developer.md) or [the product-owner start](../start-product-owner.md).
+
+Deterministic enforcement adapter: run `tool.py host-adapters --emit openbot` to emit `.openbot/chaos-engine.json` and executable `.openbot/bin/chaos-acp-shim` (`CLAUDE_CODE_ENTRYPOINT=openbot`, `opencode/compaction` re-anchor). Use `openbot_host.sync_openbot_sqlite_mcp()` for bounded `projection_mcp_servers` registration; CopilotKit OpenBot tenant export adds fail-closed `chaos-entry-gate.cedar` and `bootstrap-skill.json`.

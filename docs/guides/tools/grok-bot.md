@@ -13,3 +13,5 @@ The skill is private. The installer writes it under the grok-bot user skill root
 Published context and instruction caps are `unknown`. See [capability profiles](../../../harness/references/installer-program.md#capability-profiles).
 
 Example, not yet validated by the offline conformance job: from a story repository, follow [the product-owner start](../start-product-owner.md) after reading the bot entry. No Java is required.
+
+Deterministic enforcement adapter: run `tool.py host-adapters --emit grok-bot` to emit host-exclusive `.grok-bot/mcp-server.json` (stdio + Streamable HTTP `chaos-gate-mcp`) and `.grok-bot/inference-hook-verifier.py` (HMAC-SHA256 `whsec_` Enterprise Inference Hook verifier). Call `chaos_bootstrap` on Turn 1 and pass the returned `CE-EPOCH` nonce on `chaos_exec`.

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import time
 from pathlib import Path
 import sys
@@ -27,11 +28,15 @@ def _ce_loader_mod():
             return _part_loader
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     return _ce_loader_mod().load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-STATE_VERSION = 1
+STATE_VERSION = 2
 STATE_DIR_NAME = "sessions"
 ENTRY_SUFFIX = ".entry.json"
 UNPUSHED_SUFFIX = ".unpushed"
 LATEST_SESSION_FILE = "latest"
+EPOCH_NONCE_PREFIX = "CE-EPOCH-"
+HOOKLESS_HOSTS = frozenset({
+    "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
+})
 DEFAULT_ACTIVE_PILLARS = (
     "caveman=ultra",
     "ponytail=ultra",
@@ -146,6 +151,15 @@ def resolve_entry_root(root: Path | None = None) -> Path:
 def session_hash(session_id: str) -> str:
     digest = hashlib.sha256(str(session_id or "").strip().encode("utf-8")).hexdigest()
     return digest[:24]
+def derive_fallback_session_id(host: str = "", cwd: str | Path | None = None, ppid: int | None = None) -> str:
+    """Deterministic fallback session key when host omits session_id."""
+    h = str(host or os.environ.get("CHAOS_ENGINE_HOST") or "unknown").strip().casefold() or "unknown"
+    p = os.getppid() if ppid is None else int(ppid)
+    base = os.path.realpath(str(cwd if cwd is not None else Path.cwd()))
+    return hashlib.sha256(f"{h}:{p}:{base}".encode("utf-8")).hexdigest()[:24]
+def mint_epoch_nonce() -> str:
+    """Mint a 12-byte CE-EPOCH-<8hex> compaction watermark nonce."""
+    return f"{EPOCH_NONCE_PREFIX}{secrets.token_hex(4)}"
 def entry_state_path(root: Path | None, session_id: str) -> Path:
     base = resolve_entry_root(root)
     return _workspace_state_dir(base) / STATE_DIR_NAME / f"{session_hash(session_id)}{ENTRY_SUFFIX}"
@@ -218,12 +232,15 @@ def is_unpushed(session_id: str, *, root: Path | None = None) -> bool:
     return False
 def _canonical(tool_name: str) -> str:
     return re.sub(r"[^a-z]", "", str(tool_name or "").casefold())
-def default_entry_state(session_id: str, now: float | None = None) -> dict:
+def default_entry_state(session_id: str, now: float | None = None, *, host_id: str = "") -> dict:
     return {
         "schemaVersion": STATE_VERSION,
         "sessionId": str(session_id or ""),
+        "hostId": str(host_id or os.environ.get("CHAOS_ENGINE_HOST") or "").strip().casefold(),
         "injected": False,
         "acked": False,
+        "epochNonce": "",
+        "compactionEpoch": 0,
         "activePillars": [],
         "updatedAt": float(time.time() if now is None else now),
     }
@@ -240,6 +257,13 @@ def load_entry_state(root: Path | None, session_id: str, now: float | None = Non
         return state
     state["injected"] = bool(payload.get("injected"))
     state["acked"] = bool(payload.get("acked"))
+    if isinstance(payload.get("hostId"), str):
+        state["hostId"] = payload["hostId"].strip().casefold()
+    if isinstance(payload.get("epochNonce"), str):
+        state["epochNonce"] = payload["epochNonce"].strip()
+    epoch = payload.get("compactionEpoch")
+    if isinstance(epoch, int) and not isinstance(epoch, bool) and epoch >= 0:
+        state["compactionEpoch"] = epoch
     raw_pillars = payload.get("activePillars")
     if isinstance(raw_pillars, list):
         state["activePillars"] = [
@@ -292,6 +316,10 @@ def mark_session_injected(
     state["injected"] = True
     if reset_ack:
         state["acked"] = False
+        state["epochNonce"] = mint_epoch_nonce()
+        state["compactionEpoch"] = int(state.get("compactionEpoch") or 0) + 1
+    elif not state.get("epochNonce"):
+        state["epochNonce"] = mint_epoch_nonce()
     if active_pillars is not None:
         state["activePillars"] = [str(item) for item in active_pillars if str(item).strip()]
     elif not state.get("activePillars"):
@@ -307,13 +335,46 @@ def mark_session_injected(
         ):
             ensure_first_prompt_chaosbrain(base, auto_heal=True)
     return state
-def mark_entrypoint_acked(session_id: str, *, root: Path | None = None, now: float | None = None) -> dict:
+def mark_entrypoint_acked(session_id: str, *, root: Path | None = None, now: float | None = None, host_id: str = "", epoch_nonce: str = "") -> dict:
     state = load_entry_state(root, session_id, now=now)
     state["injected"] = True
     state["acked"] = True
+    if host_id:
+        state["hostId"] = str(host_id).strip().casefold()
+    state["epochNonce"] = str(epoch_nonce or state.get("epochNonce") or mint_epoch_nonce()).strip()
     state["updatedAt"] = float(time.time() if now is None else now)
     _write_entry_state(entry_state_path(root, session_id), state)
     return state
+def verify_or_rotate_epoch_nonce(
+    session_id: str,
+    supplied_nonce: str = "",
+    *,
+    root: Path | None = None,
+    host: str = "",
+    now: float | None = None,
+) -> tuple[str, dict, dict]:
+    """Validate supplied CE-EPOCH nonce; rotate and return re-anchor payload on eviction."""
+    sid = str(session_id or "").strip() or derive_fallback_session_id(host=host, cwd=root)
+    state = load_entry_state(root, sid, now=now)
+    supplied = str(supplied_nonce or "").strip()
+    expected = str(state.get("epochNonce") or "").strip()
+    if not state.get("injected") or not state.get("acked") or not expected:
+        nonce = expected or mint_epoch_nonce()
+        state["epochNonce"] = nonce
+        if host:
+            state["hostId"] = str(host).strip().casefold()
+        state["updatedAt"] = float(time.time() if now is None else now)
+        _write_entry_state(entry_state_path(root, sid), state)
+        return ("uninitialized", state, {"code": "SESSION_UNINITIALIZED", "epochNonce": nonce, "sessionId": sid})
+    if supplied and secrets.compare_digest(supplied, expected):
+        return ("ok", state, {"code": "OK", "epochNonce": expected, "sessionId": sid})
+    new_nonce = mint_epoch_nonce()
+    state["epochNonce"] = new_nonce
+    state["compactionEpoch"] = int(state.get("compactionEpoch") or 0) + 1
+    state["acked"] = False
+    state["updatedAt"] = float(time.time() if now is None else now)
+    _write_entry_state(entry_state_path(root, sid), state)
+    return ("compacted", state, {"code": "NONCE_EVICTED_BY_COMPACTION", "epochNonce": new_nonce, "sessionId": sid, "compactionEpoch": state["compactionEpoch"], "activePillars": list(state.get("activePillars") or DEFAULT_ACTIVE_PILLARS)})
 _MUTATION_MARKER = re.compile(
     r"(?<![a-z0-9_-])(?:write|writefile|edit|editfile|multiedit|applypatch|patch|strreplace|creat|create|"
     r"delete|remove|move|copy|drop|push|commit|deploy|destroy|truncate|chmod|chown|mkdir|touch|rm|mv|cp|"
@@ -462,7 +523,7 @@ def check_pretool(
     now: float | None = None,
 ) -> str | None:
     """Return a denial reason for a mutating tool call before injection and entrypoint ack.
-    A blank session id is not denied. Ack cannot be stored without one.
+    A blank session id falls back to derive_fallback_session_id() instead of failing open.
     """
     canonical = _canonical(tool_name)
     if not canonical or canonical in PROTECTED_TOOL_NAMES or canonical in READ_ONLY_TOOL_NAMES:
@@ -472,9 +533,15 @@ def check_pretool(
     immutable = _chaosskills_write_block(tool_name, tool_input, root=root)
     if immutable:
         return immutable
-    if not str(session_id or "").strip():
-        return None
-    state = load_entry_state(root, session_id, now=now)
+    sid = str(session_id or "").strip()
+    if not sid:
+        host_env = os.environ.get("CHAOS_ENGINE_HOST", "").strip().casefold()
+        require_entry = os.environ.get("CHAOS_ENGINE_REQUIRE_TOOL_ENTRY", "").strip() == "1"
+        if host_env in HOOKLESS_HOSTS or require_entry:
+            sid = derive_fallback_session_id(host=host_env, cwd=root)
+        else:
+            return None
+    state = load_entry_state(root, sid, now=now)
     if state.get("injected") and state.get("acked"):
         return None
     return f"{DENY_REASON} (tool {canonical})"
