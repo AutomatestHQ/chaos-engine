@@ -1912,7 +1912,7 @@ def _run_event(event: dict, _host: str) -> int:
     )
     if guard_reason:
         return _deny(event, event_name, tool_name, guard_reason)
-    open_pr_block, open_pr_note = _open_pr_pretool(event, event_name, commands, skip_session_gates=(weak_identity or exempt_cmd))
+    open_pr_block, open_pr_note = _open_pr_pretool(event, event_name, commands, skip_session_gates=(weak_identity or exempt_cmd), host=_host)
     if open_pr_block:
         if "not valid UTF-8" in open_pr_block:
             print(open_pr_block, file=sys.stderr)

@@ -152,11 +152,14 @@ def session_hash(session_id: str) -> str:
     digest = hashlib.sha256(str(session_id or "").strip().encode("utf-8")).hexdigest()
     return digest[:24]
 def derive_fallback_session_id(host: str = "", cwd: str | Path | None = None, ppid: int | None = None) -> str:
-    """Deterministic fallback session key when host omits session_id."""
+    """Deterministic fallback session key when host omits session_id.
+
+    Parent pid is ignored so ack, guard, and git commit share one receipt.
+    """
+    del ppid
     h = str(host or os.environ.get("CHAOS_ENGINE_HOST") or "unknown").strip().casefold() or "unknown"
-    p = os.getppid() if ppid is None else int(ppid)
     base = os.path.realpath(str(cwd if cwd is not None else Path.cwd()))
-    return hashlib.sha256(f"{h}:{p}:{base}".encode("utf-8")).hexdigest()[:24]
+    return hashlib.sha256(f"{h}:{base}".encode("utf-8")).hexdigest()[:24]
 def mint_epoch_nonce() -> str:
     """Mint a 12-byte CE-EPOCH-<8hex> compaction watermark nonce."""
     return f"{EPOCH_NONCE_PREFIX}{secrets.token_hex(4)}"
@@ -344,6 +347,7 @@ def mark_entrypoint_acked(session_id: str, *, root: Path | None = None, now: flo
     state["epochNonce"] = str(epoch_nonce or state.get("epochNonce") or mint_epoch_nonce()).strip()
     state["updatedAt"] = float(time.time() if now is None else now)
     _write_entry_state(entry_state_path(root, session_id), state)
+    persist_latest_session(session_id, root=root)
     return state
 def verify_or_rotate_epoch_nonce(
     session_id: str,
@@ -493,12 +497,20 @@ def is_entrypoint_ack(
             canonical in _SHELL_LIKE and has_entry
         )
     return False
+_TOOL_PY_DRY_INSTALL_RE = re.compile(r"""(?:^|[\s"'/\\])tool\.py["']?\s+["']?install\b[^\n]*\s--dry-run(?:\s|$)""")
+def _dry_install_only(text: str) -> bool:
+    if re.search(r"[<>`|]|\$\(|&&|;|\n", _unquoted_shell_view(text)):
+        return False
+    seg = text.strip()
+    return bool(_PROTECTED_LEAD_RE.match(seg) and _TOOL_PY_DRY_INSTALL_RE.search(seg.casefold()))
 def _mutating(canonical: str, tool_input: object) -> bool:
     if canonical in _SHELL_LIKE:
         if is_protected_shell_command(tool_input):
             return False
-        text = _shell_command_text(tool_input)
-        return bool(_MUTATION_MARKER.search(str(text or "").casefold()))
+        text = str(_shell_command_text(tool_input) or "")
+        if _dry_install_only(text):
+            return False
+        return bool(_MUTATION_MARKER.search(text.casefold()))
     return canonical in MUTATING_TOOL_NAMES
 def _chaosskills_write_block(tool_name: str, tool_input: object, *, root: Path | None = None) -> str | None:
     for parent_idx in (1, 2):
@@ -534,14 +546,21 @@ def check_pretool(
     if immutable:
         return immutable
     sid = str(session_id or "").strip()
+    host_env = os.environ.get("CHAOS_ENGINE_HOST", "").strip().casefold()
+    require_entry = os.environ.get("CHAOS_ENGINE_REQUIRE_TOOL_ENTRY", "").strip() == "1"
+    hookless = host_env in HOOKLESS_HOSTS or require_entry
     if not sid:
-        host_env = os.environ.get("CHAOS_ENGINE_HOST", "").strip().casefold()
-        require_entry = os.environ.get("CHAOS_ENGINE_REQUIRE_TOOL_ENTRY", "").strip() == "1"
-        if host_env in HOOKLESS_HOSTS or require_entry:
+        if hookless:
             sid = derive_fallback_session_id(host=host_env, cwd=root)
         else:
             return None
     state = load_entry_state(root, sid, now=now)
     if state.get("injected") and state.get("acked"):
         return None
+    if hookless and not state.get("injected"):
+        for alt in (derive_fallback_session_id(host=host_env, cwd=root), read_latest_session(root)):
+            if alt and alt != sid:
+                alt_state = load_entry_state(root, alt, now=now)
+                if alt_state.get("injected") and alt_state.get("acked"):
+                    return None
     return f"{DENY_REASON} (tool {canonical})"

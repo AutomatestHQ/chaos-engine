@@ -310,6 +310,16 @@ INPUT_SYNONYMS = MappingProxyType({
     "stop": "Stop",
     "subagent_stop": "SubagentStop",
     "session_end": "SessionEnd",
+    "pre_write_code": "PreToolUse",
+    "pre_run_command": "PreToolUse",
+    "pre_read_code": "PreToolUse",
+    "pre_mcp_tool_use": "PreToolUse",
+    "pre_user_prompt": "UserPromptSubmit",
+    "post_write_code": "PostToolUse",
+    "post_run_command": "PostToolUse",
+    "post_read_code": "PostToolUse",
+    "post_mcp_tool_use": "PostToolUse",
+    "post_cascade_response": "Stop",
 })
 def _aliases(supported: tuple[str, ...], **values: str) -> Mapping[str, str]:
     base = {event: event for event in supported}
@@ -559,7 +569,9 @@ _HOST_ALIASES = {"agy": "antigravity"}
 def detect_host(raw: Mapping[str, object] | None = None) -> str:
     configured = os.environ.get("CHAOS_ENGINE_HOST", "").strip().lower()
     configured = _HOST_ALIASES.get(configured, configured)
-    if configured in HOST_CAPABILITIES:
+    if configured in HOST_CAPABILITIES or configured in {
+        "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
+    }:
         return configured
     if os.environ.get("GROK_HOOK_EVENT"):
         return "grok"
@@ -746,6 +758,23 @@ def normalize_event(raw: Mapping[str, object], host: str | None = None) -> HookE
     for source, target in FIELD_ALIASES.items():
         if target not in normalized and source in normalized:
             normalized[target] = normalized[source]
+    if not normalized.get("hook_event_name"):
+        native_action = raw.get("agent_action_name")
+        if isinstance(native_action, str) and native_action.strip():
+            normalized["hook_event_name"] = native_action.strip()
+    if "tool_input" not in normalized and isinstance(raw.get("tool_info"), Mapping):
+        normalized["tool_input"] = raw.get("tool_info")
+    if not normalized.get("tool_name"):
+        action = str(normalized.get("hook_event_name") or raw.get("agent_action_name") or "")
+        if action == "pre_write_code" or action == "post_write_code":
+            normalized["tool_name"] = "Write"
+        elif action == "pre_run_command" or action == "post_run_command":
+            normalized["tool_name"] = "Bash"
+        elif action == "pre_read_code" or action == "post_read_code":
+            normalized["tool_name"] = "Read"
+        elif action in {"pre_mcp_tool_use", "post_mcp_tool_use"}:
+            info = raw.get("tool_info") if isinstance(raw.get("tool_info"), Mapping) else {}
+            normalized["tool_name"] = str(info.get("tool_name") or info.get("name") or "mcp")
     if selected == "grok" and not normalized.get("hook_event_name") and os.environ.get("GROK_HOOK_EVENT"):
         normalized["hook_event_name"] = os.environ["GROK_HOOK_EVENT"]
     if selected == "grok" and not normalized.get("session_id") and os.environ.get("GROK_SESSION_ID"):

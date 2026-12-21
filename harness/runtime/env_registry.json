@@ -2506,7 +2506,7 @@
       "optin": "1",
       "effect": "Require entry receipt without session_id.",
       "read_at": [
-        "harness/hooks/entry_gate.py:534",
+        "harness/hooks/entry_gate.py:539",
         "harness/tool.py:require_entry_receipt"
       ],
       "since": "2.0.0"

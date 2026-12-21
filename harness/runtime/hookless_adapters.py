@@ -10,6 +10,8 @@ from runtime import openbot_host
 ALL_HOSTS = ("openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo")
 MCP = {"command": "python3", "args": [".chaos-engine/tool.py", "mcp-gate-serve"]}
 PTR = "Read `.chaos-engine/references/bot-entry.md` and call `chaos_bootstrap` before mutating tools.\n"
+def _launch(host: str) -> str:
+    return f"python3 .chaos-engine/hooks/launch.py {host}"
 
 def _w(p: Path, content: str | dict) -> str:
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -26,21 +28,22 @@ def emit_adapters(project: Path, target: str) -> list[str]:
         elif h == "grok-bot":
             out.extend(grok_bot_host.emit_grok_bot_bundle(root))
         elif h == "muse-code":
-            _w(root / ".muse/hooks.json", {"hooks": {"PreToolUse": [{"command": "python3 .chaos-engine/hooks/launch.py --host muse-code", "permissionDecision": "deny"}]}}); out.append(".muse/hooks.json")
+            _w(root / ".muse/hooks.json", {"hooks": {"PreToolUse": [{"command": _launch("muse-code"), "permissionDecision": "deny"}]}}); out.append(".muse/hooks.json")
         elif h == "muse-cloud":
             _w(root / ".chaos-engine/manifests/muse-cloud-mcp.json", {"name": "chaos-engine-gate", "transport": "streamable-http", "url": "http://127.0.0.1:8765/mcp"}); out.append(".chaos-engine/manifests/muse-cloud-mcp.json")
         elif h == "crush":
-            c = "python3 .chaos-engine/hooks/launch.py --host crush"
+            c = _launch("crush")
             _w(root / ".crush.json", {"hooks": {"SessionStart": c, "PreToolUse": {"command": c, "on_error": "deny"}, "PreCompact": c, "PostCompact": c}, "mcp": {"chaos-engine-gate": MCP}})
             _w(root / "CRUSH.md", PTR); out.extend([".crush.json", "CRUSH.md"])
         elif h == "goose":
-            _w(root / ".goose/plugins/chaos-engine/hooks/hooks.json", {"PreToolUse": [{"command": "python3 .chaos-engine/hooks/launch.py --host goose", "on_failure": "block"}]})
+            _w(root / ".goose/plugins/chaos-engine/hooks/hooks.json", {"PreToolUse": [{"command": _launch("goose"), "on_failure": "block"}]})
             _w(root / ".goosehints", PTR); out.extend([".goose/plugins/chaos-engine/hooks/hooks.json", ".goosehints"])
         elif h == "junie":
             _w(root / ".junie/AGENTS.md", PTR); _w(root / ".junie/mcp/mcp.json", {"mcpServers": {"chaos-engine-gate": MCP}}); out.extend([".junie/AGENTS.md", ".junie/mcp/mcp.json"])
         elif h == "windsurf":
             _w(root / ".windsurf/rules/chaos-engine.md", "---\ntrigger: always_on\n---\n" + PTR)
-            _w(root / ".windsurf/hooks.json", {"hooks": {"pre_write_code": [{"command": "python3 .chaos-engine/hooks/launch.py --host windsurf", "show_output": True}]}}); out.extend([".windsurf/rules/chaos-engine.md", ".windsurf/hooks.json"])
+            ws = [{"command": _launch("windsurf") + " PreToolUse", "show_output": True}]
+            _w(root / ".windsurf/hooks.json", {"hooks": {k: ws for k in ("pre_write_code", "pre_run_command", "pre_mcp_tool_use")}}); out.extend([".windsurf/rules/chaos-engine.md", ".windsurf/hooks.json"])
         elif h == "zed":
             _w(root / ".rules", "@AGENTS.md\n" + PTR); out.append(".rules")
         elif h == "cline":

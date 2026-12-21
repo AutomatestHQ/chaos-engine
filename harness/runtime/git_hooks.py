@@ -121,6 +121,27 @@ if [ -n "$ROOT" ]; then
       break
     fi
   done
+  _ce_gh_found=
+  for _ce_gh in "$ROOT/.chaos-engine/runtime/git_hooks.py" "$ROOT/harness/runtime/git_hooks.py" "$ROOT/.chaos-engine/git_hooks.py" "$(dirname "$0")/git_hooks.py"; do
+    if [ -f "$_ce_gh" ]; then
+      "$PY" "$_ce_gh" --check-hookless-receipt "$ROOT" || exit 1
+      _ce_gh_found=1
+      break
+    fi
+  done
+  if [ -z "$_ce_gh_found" ]; then
+    _ce_host=$(printf '%s' "${CHAOS_ENGINE_HOST:-}" | tr '[:upper:]' '[:lower:]')
+    case "$_ce_host" in
+      openbot|aider|grok-bot|muse-cloud|muse-code|crush|goose|junie|windsurf|zed|cline|roo)
+        printf '%s\\n' 'ChaosEngine hook: git_hooks.py missing for hookless host' >&2
+        exit 1
+        ;;
+    esac
+    if [ -f "$ROOT/.crush.json" ] || [ -f "$ROOT/.aider.conf.yml" ] || [ -f "$ROOT/.windsurf/hooks.json" ] || [ -f "$ROOT/.muse/hooks.json" ] || [ -f "$ROOT/.openbot/chaos-engine.json" ] || [ -f "$ROOT/.goosehints" ] || [ -f "$ROOT/.clinerules" ] || [ -f "$ROOT/.roo/rules/chaos-engine.md" ] || [ -f "$ROOT/.junie/AGENTS.md" ] || [ -f "$ROOT/.grok-bot/mcp-server.json" ]; then
+      printf '%s\\n' 'ChaosEngine hook: git_hooks.py missing for hookless adapter' >&2
+      exit 1
+    fi
+  fi
 fi
 if [ -n "$chained" ]; then
   run_chained "$chained/pre-commit" "$@"
@@ -697,14 +718,136 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
 _HOOKLESS_GIT_HOSTS = frozenset({
     "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
 })
+def _user_data_dir() -> Path | None:
+    """User data dir via the exempt path helper."""
+    try:
+        from runtime import user_paths
+        return user_paths.data_dir()
+    except Exception:  # noqa: BLE001 - copied hook; honor explicit dirs only
+        pass
+    override = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
+    if override:
+        return Path(override)
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    if xdg:
+        return Path(xdg) / "chaos-engine"
+    home = os.environ.get("HOME", "").strip() or os.environ.get("USERPROFILE", "").strip()
+    if home:
+        return Path(home) / ".local" / "share" / "chaos-engine"
+    return None
+def _user_payload_dir() -> Path | None:
+    data = _user_data_dir()
+    if data is None:
+        return None
+    try:
+        commit = str(json.loads((data / "user-receipt.json").read_text(encoding="utf-8")).get("commit") or "").strip()
+    except (OSError, ValueError, AttributeError):
+        return None
+    payload = data / "payload" / commit
+    return payload if commit and payload.is_dir() else None
+def _hookless_entry_gate_file(project: Path) -> Path | None:
+    here = Path(__file__).resolve()
+    root = Path(project)
+    user = _user_payload_dir()
+    for candidate in (
+        here.parents[1] / "hooks" / "entry_gate.py",
+        here.parent / "entry_gate.py",
+        root / ".chaos-engine" / "hooks" / "entry_gate.py",
+        root / "harness" / "hooks" / "entry_gate.py",
+        *((user / "hooks" / "entry_gate.py",) if user else ()),
+    ):
+        if candidate.is_file():
+            return candidate
+    return None
+_HOOKED_HOST_ENV = ("CLAUDECODE", "CODEX_THREAD_ID", "CODEX_SANDBOX", "CURSOR_TRACE_ID", "GEMINI_PROJECT_DIR", "OPENCODE_SESSION_ID", "OPENCODE_CLIENT", "GROK_HOOK_EVENT", "COPILOT_CLI")
+def _hooked_host_env() -> bool:
+    entry = os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").strip().casefold()
+    if entry and entry not in _HOOKLESS_GIT_HOSTS:
+        return True
+    return any(os.environ.get(key, "").strip() for key in _HOOKED_HOST_ENV)
+def _infer_hookless_host(project: Path) -> str:
+    root = Path(project)
+    markers = (
+        (root / ".openbot" / "chaos-engine.json", "openbot"),
+        (root / ".aider.conf.yml", "aider"),
+        (root / ".grok-bot" / "mcp-server.json", "grok-bot"),
+        (root / ".muse" / "hooks.json", "muse-code"),
+        (root / ".chaos-engine" / "manifests" / "muse-cloud-mcp.json", "muse-cloud"),
+        (root / ".crush.json", "crush"),
+        (root / ".goosehints", "goose"),
+        (root / ".junie" / "AGENTS.md", "junie"),
+        (root / ".windsurf" / "hooks.json", "windsurf"),
+        (root / ".clinerules", "cline"),
+        (root / ".roo" / "rules" / "chaos-engine.md", "roo"),
+    )
+    for path, host in markers:
+        if path.is_file():
+            return host
+    rules = root / ".rules"
+    if rules.is_file():
+        try:
+            text = rules.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        folded = text.casefold()
+        if "chaos-engine" in folded or "bot-entry.md" in folded:
+            return "zed"
+    return ""
+def _load_session_identity_file(path: Path):
+    """Load session_identity.py with the required sys.modules rollback."""
+    import importlib.util
+    mod_name = "ce_session_identity_git_hooks"
+    spec = importlib.util.spec_from_file_location(mod_name, path)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(mod_name, None)
+        raise
+    return module
+def _strong_hookless_session_id(project: Path) -> str:
+    """Resolve a strong session id without reading the session env in this module."""
+    try:
+        from runtime import session_identity
+        return str(session_identity.resolve_strong_session_id() or "")
+    except Exception:  # noqa: BLE001 - copied hook; load the stdlib module by path
+        pass
+    candidates = [
+        Path(__file__).resolve().parent / "session_identity.py",
+        Path(project) / "harness" / "runtime" / "session_identity.py",
+        Path(project) / ".chaos-engine" / "runtime" / "session_identity.py",
+    ]
+    user_payload = _user_payload_dir()
+    if user_payload is not None:
+        candidates.append(user_payload / "runtime" / "session_identity.py")
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            module = _load_session_identity_file(path)
+        except Exception:  # noqa: BLE001 - try the next install layout
+            continue
+        resolver = getattr(module, "resolve_strong_session_id", None)
+        if not callable(resolver):
+            continue
+        try:
+            return str(resolver() or "")
+        except Exception:  # noqa: BLE001 - try the next install layout
+            continue
+    return ""
 def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
     """Verify .entry.json acked receipt when CHAOS_ENGINE_HOST is a hookless host."""
     host = os.environ.get("CHAOS_ENGINE_HOST", "").strip().casefold()
     if host not in _HOOKLESS_GIT_HOSTS:
+        host = _infer_hookless_host(project) if not host and not _hooked_host_env() else ""
+    if host not in _HOOKLESS_GIT_HOSTS:
         return True, "not-hookless-host"
     import importlib.util
-    gate_file = Path(__file__).resolve().parents[1] / "hooks" / "entry_gate.py"
-    if not gate_file.is_file():
+    gate_file = _hookless_entry_gate_file(project)
+    if gate_file is None:
         return False, "entry_gate unavailable"
     mod_name = "ce_entry_gate_git_hooks"
     entry_gate = sys.modules.get(mod_name)
@@ -719,11 +862,23 @@ def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
         except BaseException:
             sys.modules.pop(mod_name, None)
             raise
-    from runtime import session_identity
-    sid = session_identity.resolve_strong_session_id() or entry_gate.derive_fallback_session_id(host=host, cwd=project)
-    state = entry_gate.load_entry_state(project, sid)
-    if state.get("injected") and state.get("acked"):
-        return True, "acked"
+    here = Path(__file__).resolve()
+    for extra in (gate_file.parent.parent, here.parent, here.parent.parent, Path(project) / "harness", Path(project) / ".chaos-engine"):
+        text = str(extra)
+        if extra.is_dir() and text not in sys.path:
+            sys.path.insert(0, text)
+    strong = _strong_hookless_session_id(project)
+    candidates = [
+        strong,
+        entry_gate.derive_fallback_session_id(host=host, cwd=project),
+        entry_gate.read_latest_session(project) if hasattr(entry_gate, "read_latest_session") else "",
+    ]
+    for sid in dict.fromkeys(item for item in candidates if item):
+        state = entry_gate.load_entry_state(project, sid)
+        if state.get("injected") and state.get("acked"):
+            return True, "acked"
+        if sid == strong and state.get("injected"):
+            break
     return False, f"missing entry receipt for hookless host {host}"
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ChaosEngine git hooks & adopter pre-push helper")
