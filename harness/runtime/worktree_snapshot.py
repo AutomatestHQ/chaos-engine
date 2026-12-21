@@ -11,7 +11,8 @@ MAX_UNTRACKED = 2 * 1024 * 1024
 class SnapshotError(RuntimeError):
     pass
 def _home() -> Path:
-    return Path.home().resolve()
+    from runtime.user_paths import home_dir
+    return home_dir().resolve()
 def _git(root: Path, *args: str, runner=None) -> subprocess.CompletedProcess[str]:
     git = shutil.which("git") or "git"
     run = runner or subprocess.run

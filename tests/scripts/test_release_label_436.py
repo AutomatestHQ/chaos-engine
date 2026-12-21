@@ -33,11 +33,13 @@ class ReleaseLabel436Test(unittest.TestCase):
         if (ROOT / ".git" / "shallow").is_file():
             self.skipTest("shallow checkout has no first-parent history")
         derived = self.install.derive_commit_version(ROOT)
+        expected = self.payload if self.payload == "2.0.0" else derived
         with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}):
-            for label in (self.install.resolved_source_version(ROOT), self.install.source_intended_version(ROOT), self.install.overlay_release_version(ROOT), self.bootstrap.startup_commit_version(), self.bootstrap.product_version(), ):
-                self.assertEqual(derived, label)
+            for label in (self.install.resolved_source_version(ROOT), self.install.source_intended_version(ROOT), self.install.overlay_release_version(ROOT), self.bootstrap.product_version(), ):
+                self.assertEqual(expected, label)
+            self.assertEqual(derived, self.bootstrap.startup_commit_version())
             report = self.install.format_health_report({"kind": "doctor", "status": "healthy", "commit": "ab" * 20})
-            self.assertIn(f"release: {derived}", report)
+            self.assertIn(f"release: {expected}", report)
         stale = "1.20261129.26"
         remote = "1.20261201.1"
         with tempfile.TemporaryDirectory() as temporary, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": remote}):
@@ -60,7 +62,7 @@ class ReleaseLabel436Test(unittest.TestCase):
             row = self.install._ce_version_after_upgrade_finding(Path(temporary), overlay)
             self.assertEqual("invalid", row["status"], row)
         self.assertEqual(remote, receipt_version)
-        self.assertIn(remote, banner)
+        self.assertIn(expected if self.payload == "2.0.0" else remote, banner)
     def test_stale_untracked_pin_still_derives(self) -> None:
         """A VERSION that history did not write still loses to derive(HEAD)."""
         import subprocess

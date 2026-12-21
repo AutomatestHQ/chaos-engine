@@ -19,6 +19,9 @@ class CeW1Test(unittest.TestCase):
         self.assertIn("core.fsmonitor=false", argv)
         self.assertEqual(argv[0], "git")
         self.assertEqual(argv[-1], "status")
+        diff = git_safe_argv("git", "-C", "/repo", "diff", "--unified=3", "HEAD")
+        self.assertIn("--no-ext-diff", diff)
+        self.assertNotIn("diff.external=", diff)
     def test_home_override_and_credential_reads_block(self) -> None:
         guard = _load("secret_guard", HARNESS / "hooks" / "_secret_sandbox_guard.py")
         blocked = guard.indirect_secret_read_reason("bash", {}, ("cat .env && export GEMINI_CLI_HOME=/tmp/x",))

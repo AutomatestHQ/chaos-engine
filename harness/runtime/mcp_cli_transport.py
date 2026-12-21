@@ -76,7 +76,8 @@ def resolve_ce_secrets(value: Any) -> Any:
         env = os.environ.get("CE_SECRET_" + slot)
         if env:
             return env
-        path = Path.home() / ".config" / "chaos-engine" / "secrets" / slot
+        from runtime.user_paths import config_dir
+        path = config_dir() / "secrets" / slot
         try:
             mode = path.stat().st_mode
         except OSError as exc:

@@ -6,10 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- Documented head-SHA review binding, GitHub HTTP 422 self-review `COMMENT` verdicts, merge-only re-review checklists, negative-tested quality gates (no constant-True/bypass flags, input-limited warnings, 2-option A/B), `changelog.d/` + glob test discovery for parallel PRs, and `set -a` env-file export in shell wrappers; compacted `test-design.md` under its 80-line cap (`#970`).
-- Added operational and multi-agent distilled specs and references (`#960`–`#967`): external review triage (`review_findings_log.md`), billing/refund 5-state verification, privacy-safe authoring & archive-as-evidence gate, speech-clip content QA (`<= 2 s` / `<= 10%` mute cap), AI-asset provenance (`PROVENANCE.md`), live rich-editor/RTL composer & identity-switch hygiene, and orchestrator delivery proof / usage economy / hook transparency / headless CLI consult guardrails; regenerated `harness/manifests/harness-index.json`.
-- Added automated retrospective distillation & shared-brain manifest staleness detection (`harness/runtime/retro_distill.py`, `tool.py retro distill`) and bounded `--if-stale` store refresh with `store-snapshot` cleanup on timeout/interrupt (`#968`).
-- Fixed multi-repo `cd` relative path resolution, read-only `--help` script inspection and regex-literal filtering in `delegation_gate`, non-existent non-repo leaf path handling in `entry_gate`/`lifecycle`/`guard_parts/03.py`, user-payload exclusion in Stop `--repo` hints, delete-guard exemptions for gitignored venv/caches and ChaosEngine's `store-snapshot` worktree, user-scope store/state isolation in `stores.py`, and `retrieve --project`/`--repo` parity with `dependency-pointer-missing` local fallback (`#969`).
+- Review binding, quality gates, changelog fragments, and env-file export (`#970`).
+- Distilled specs and references (`#960`–`#967`).
+- Retrospective distillation and stale store refresh (`#968`).
+- Guard, retrieve, and store isolation fixes (`#969`).
 
 ## 2.0.0 - 2026-12-21
 
@@ -17,11 +17,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## 1.20261218.7 - 2026-12-18
 
-- Deliver `#948` (Hook precision, multi-repo subagent ergonomics, and orchestration resilience): ignore quoted heredoc bodies, `python3 -c` non-target string literals, `mkdir` octal mode arguments, and inline `$(cat <<'EOF')` substitution headers in `delegation_gate`, `guard_parts/01.py`, `guard_parts/03.py`, and `architect_intake.py`; inherit parent `paid` delegation and `retrieve` receipts across `:agent:` / `CHAOS_ENGINE_PARENT_SESSION_ID` subagent lineages, skip `-m module` argv and user-layer payload scripts in `_python_sources`, and walk `project_root` past non-existent target files; surface non-intrusive `SessionStart` / `tool.py update-check` payload-freshness notices when `user-receipt.json` lags `origin/main` on `harness/hooks` or `harness/runtime`; expand merged worktree cleanup allowlists (`delete_guard_parts/02.py`, `03.py`) for Remotion/test-generated dirs and tracked `custom.properties` preflight changes; and capture/aggregate subagent `## Enhancements` sections grouped by target repo in `session_scratch.py` and `learning_session.py`.
+- Deliver `#948`: hook precision, subagent lineage, payload freshness, worktree cleanup, and retrospective enhancements.
 
 ## 1.20261217.3 - 2026-12-17
 
-- Consolidate `#934`, `#936`, `#937`, `#939`, `#940`, and `#941`: fix Windows `pwsh`-to-`powershell.exe` `PSModulePath` scrubbing and non-zero exit propagation (`install.ps1` + `prerequisites.py`), deterministic user-scope Doctor self-healing (`doctor --fix` / `heal`), probe-verified `identity:*` baseline, grouped `Needs attention`, `<state_root>/heal-handoff.md`, monotonic `[1/11]`..`[11/11]` user steps, canonical `docs.automatest.org/chaos/` links, extended `artcraft-suite` references with `<=90`-file portability budget (`OS-SKILL-FILE-BUDGET`), `.gemini/antigravity/brain` write exemption under user-scope installs, configurable `.chaos-engine.toml` `git.branch_prefixes` / `git.promotion_branches`, multi-repo Graphify resolution, squash-merged branch delete guard, `headRefOid`-bound `pr-check-waiver.json`, per-test pytest sandbox isolation, once-a-day first-prompt release update checks (`update-check-daily.json`, `tool.py update-check --daily`), and full SHAFT agentic provisioning & prompt-#1 integration aligned with `AutomatestHQ/shaft#8449`.
+- Consolidate `#934`, `#936`, `#937`, `#939`, `#940`, and `#941`: installer, doctor, identity, and SHAFT provisioning.
 
 ## 1.20261214.4 - 2026-12-14
 

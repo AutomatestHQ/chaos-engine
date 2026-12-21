@@ -578,7 +578,9 @@ def _manifest_stamp(root: Path) -> str:
         return ""
     source = document.get("source") if isinstance(document, dict) else None
     version = source.get("version") if isinstance(source, dict) else None
-    return version.strip() if valid_commit_version(version) else ""
+    if valid_commit_version(version) or (isinstance(version, str) and version.strip() == _LAUNCH_VERSION):
+        return version.strip()
+    return ""
 
 
 def startup_commit_version() -> str | None:

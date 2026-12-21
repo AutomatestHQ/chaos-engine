@@ -118,12 +118,24 @@ UPGRADE_WITH_PLUGINS_BUDGET_S = 15.0
 SLOW_INSTALL_MARK_S = 30.0
 class OverlayLocalEditError(RuntimeError):
     """Session file diverges from source and from the last materialized hash."""
+def _standalone_git_safe_argv(git: str, *arguments: str) -> list[str]:
+    """Stdlib fallback when this file is copied without the runtime package."""
+    rest = [str(item) for item in arguments]
+    index = 0
+    while index < len(rest) and rest[index] in {"-C", "-c"} and index + 1 < len(rest):
+        index += 2
+    if index < len(rest) and rest[index] in {"diff", "show", "log"} and "--no-ext-diff" not in rest:
+        rest = rest[: index + 1] + ["--no-ext-diff"] + rest[index + 1 :]
+    return [str(git or "git"), "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.file.allow=never", *rest]
 def _git(cwd: Path, *arguments: str) -> str | None:
     git = shutil.which("git")
     if git is None:
         return None
     try:
-        from runtime.git_safe import git_safe_argv
+        try:
+            from runtime.git_safe import git_safe_argv
+        except ImportError:
+            git_safe_argv = _standalone_git_safe_argv
         result = subprocess.run(  # nosec B603 - resolved git executable, fixed arguments.
             git_safe_argv(git, *arguments), cwd=cwd, capture_output=True, text=True, timeout=15, check=False
         )
