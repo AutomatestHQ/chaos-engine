@@ -44,9 +44,11 @@ NEGATION = re.compile(r"\b(never|not|no|none|nothing|nobody|without|cannot|neith
 
 problems, warnings, cuts = [], [], []
 
+
 def norm(s):
     s = s.lower().replace("’", "'").replace("'", "")
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", s)).strip()
+
 
 def secs(t):
     n = 0
@@ -54,8 +56,10 @@ def secs(t):
         n = n * 60 + int(part)
     return n
 
+
 def straighten(text):
     return text.replace("“", '"').replace("”", '"')
+
 
 def match_in_order(pieces, haystack):
     """Return (missing_piece, gaps): the first piece not found in order, and the text between pieces."""
@@ -68,6 +72,7 @@ def match_in_order(pieces, haystack):
             gaps.append(haystack[pos:i])
         pos = i + len(piece)
     return None, gaps
+
 
 def load_sources(root):
     raw = root / "sources" / "raw"
@@ -106,6 +111,7 @@ def load_sources(root):
             sources[key] = ("plain", norm(text))
     return sources
 
+
 def check_quote(text, key, position, sources):
     """Return (error or None, warning or None, cut gaps)."""
     pieces = [norm(p) for p in re.split(r"\.\.\.|…", text) if norm(p)]
@@ -140,6 +146,7 @@ def check_quote(text, key, position, sources):
         return None, "found in a neighboring paragraph, not the cited one", gaps
     return None, None, gaps
 
+
 def body_of(text):
     if text.startswith("---"):
         end = text.find("\n---", 3)
@@ -147,10 +154,12 @@ def body_of(text):
             return text[end + 4:]
     return text
 
+
 def keep_out_patterns(root):
     path = root / "_meta" / "keep-out.txt"
     lines = (x.strip() for x in path.read_text(encoding="utf-8-sig").splitlines()) if path.exists() else ()
     return [re.compile(r"(?<!\w)" + re.escape(p) + r"(?!\w)", re.I) for p in lines if p and not p.startswith("#")]
+
 
 def check_words_sections(rel, body, sources):
     """Every bullet under 'In their words' must be a cited quote."""
@@ -162,6 +171,7 @@ def check_words_sections(rel, body, sources):
         if inside and re.match(r"\s*[-*]\s", line):
             if not any(m.group(2) in sources for m in QUOTE.finditer(line)):
                 problems.append(f"{rel}: a bullet under 'In their words' has no cited quote: {line.strip()[:60]}")
+
 
 def main():
     args = [a for a in sys.argv[1:] if a != "--show-cuts"]
@@ -219,6 +229,7 @@ def main():
             print("  " + p)
         sys.exit(1)
     print("ok: every quote matches its source")
+
 
 if __name__ == "__main__":
     main()

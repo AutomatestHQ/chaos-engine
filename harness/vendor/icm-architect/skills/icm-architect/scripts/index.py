@@ -22,12 +22,14 @@ except Exception:
 
 NOT_NOTES = {"_index.md", "index.md", "log.md", "context.md", "agents.md", "claude.md", "gemini.md"}
 
+
 def split(text):
     if text.startswith("---"):
         end = text.find("\n---", 3)
         if end != -1:
             return text[3:end], text[end + 4:]
     return "", text
+
 
 def field(front, name):
     m = re.search(rf"^{name}:\s*(.+)$", front, re.M)
@@ -42,6 +44,7 @@ def field(front, name):
         except ValueError:
             return v[1:-1]
     return v[1:-1] if len(v) > 1 and v[0] == v[-1] == "'" else v
+
 
 def main():
     if len(sys.argv) < 2:
@@ -67,6 +70,7 @@ def main():
             lines.append(line)
         (folder / "_index.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
         print(f"wrote {folder.as_posix()}/_index.md: {len(lines) - 3} notes")
+
 
 if __name__ == "__main__":
     main()

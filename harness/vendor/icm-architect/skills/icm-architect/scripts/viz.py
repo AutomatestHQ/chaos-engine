@@ -28,6 +28,7 @@ PALETTE = ["#1d4ed8", "#15803d", "#c2410c", "#7e22ce", "#b45309", "#0e7490",
 CATALOGS = {"agents.md", "claude.md", "gemini.md", "index.md", "_index.md", "log.md"}
 LINK = re.compile(r"\[([^\]]*)\]\((<[^>]+>|[^)\s]+)\)")
 
+
 def load(path):
     root, nodes, edges = None, [], []
     for line in path.read_text(encoding="utf-8-sig").splitlines():
@@ -41,6 +42,7 @@ def load(path):
                 edges.append(item["edge"])
     return root, nodes, edges
 
+
 def body_of(path):
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     if text.startswith("---"):
@@ -49,12 +51,14 @@ def body_of(path):
             return text[end + 4:].lstrip("\n")
     return text
 
+
 def heading_of(path):
     if path.exists():
         for line in body_of(path).splitlines():
             if line.startswith("# "):
                 return line[2:].strip()
     return ""
+
 
 def main():
     args = sys.argv[1:]
@@ -129,6 +133,7 @@ def main():
     html = SHELL.replace("__NAME__", json.dumps(" + ".join(names))).replace("__DATA__", data)
     out.write_text(html, encoding="utf-8", newline="\n")
     print(f"wrote {out.name}: {len(nodes)} nodes, {len(edges)} edges")
+
 
 SHELL = r"""<!DOCTYPE html>
 <html lang="en">
