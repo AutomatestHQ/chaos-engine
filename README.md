@@ -82,7 +82,7 @@ Windows PowerShell:
 
 A project-scope install also adds a daily per-user store-refresh timer; `--no-store-schedule` (`-NoStoreSchedule`) turns it off, and `uninstall` removes it.
 
-### Option C — Let Your AI Agent Install Its Own Harness
+### Option C — Ask Your AI Agent to Install ChaosEngine
 
 Hand your coding agent this repository URL and [llms.txt](llms.txt) (the self-contained install guide):
 
