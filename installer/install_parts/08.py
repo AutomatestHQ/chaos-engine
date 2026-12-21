@@ -1,12 +1,9 @@
 from __future__ import annotations
-
 import sys
-
 from runtime.installer_ux import corners
 from runtime.installer_ux import errors as ux_errors
 from runtime.installer_ux import preview as ux_preview
 from runtime.installer_ux import wizard as ux_wizard
-
 def _planned_install_diff(args, requested, removed) -> list:
     """The real dry-run diff: every payload file plus the host instruction merges."""
     project = Path(getattr(args, "project", "."))
@@ -24,7 +21,6 @@ def _planned_install_diff(args, requested, removed) -> list:
     distribution = catalog.distribution(found, list(selected), DEFAULT_DISTRIBUTION)
     files = source_files(source, distribution, selected)
     ownership, _, _ = payload_ownership(source, files)
-
     lines = []
     for relative in sorted(ownership):
         target = project / INSTALL_DIRECTORY / relative
@@ -42,13 +38,11 @@ def _planned_install_diff(args, requested, removed) -> list:
             lines.append(ux_preview.diff_line("create", target))
     lines.append(ux_preview.diff_line("skip", project / "README.md"))
     return lines
-
 def _ux_wizard_answers(args) -> None:
     """Run the three-question wizard when interactive; stash answers on args."""
     if bool(getattr(args, "no_input", False)):
         return
     import os
-
     if os.environ.get("CI") == "1" or os.environ.get("CHAOS_ENGINE_NO_INPUT") == "1":
         return
     if not sys.stdin.isatty():
@@ -69,7 +63,6 @@ def _ux_wizard_answers(args) -> None:
     args._ux_hosts = result.answers.get("hosts", {})
     args._ux_role = result.answers.get("role", {})
     args._ux_packs = result.answers.get("packs", {})
-
 def relocate_wsl_cache(project: Path) -> None:
     """Move a WSL /mnt/<drive> cache onto a native filesystem path."""
     try:
@@ -94,7 +87,6 @@ def relocate_wsl_cache(project: Path) -> None:
         native_home = ""
         try:
             import pwd
-
             native_home = pwd.getpwuid(os.getuid()).pw_dir
         except (ImportError, KeyError, OSError):
             native_home = ""
@@ -125,7 +117,6 @@ def relocate_wsl_cache(project: Path) -> None:
     os.environ["CHAOS_ENGINE_CACHE_DIR"] = os.fspath(destination)
     if moved:
         print(corners.wsl_cache_path_hint(str(project)), file=sys.stderr)
-
 def _load_engine_pack_module(source: Path | None, project: Path | None, filename: str, mod_name: str):
     candidates: list[Path] = []
     for base in [source, checkout_root(), project / INSTALL_DIRECTORY if project is not None else None]:
@@ -176,10 +167,8 @@ def _load_engine_pack_module(source: Path | None, project: Path | None, filename
             sys.modules[mod_name] = _prev
         raise
     return module
-
 def _load_engine_provision(source: Path | None, project: Path | None = None):
     return _load_engine_pack_module(source, project, "provision.py", "ce_engine_provision")
-
 def _prepare_engine_addons_before_plan(args, project: Path, *, requested=None, removed=None) -> None:
     src = getattr(args, "source", None)
     if src is None or bool(getattr(args, "dry_run", False)):
@@ -193,7 +182,6 @@ def _prepare_engine_addons_before_plan(args, project: Path, *, requested=None, r
             import shutil
             import tempfile
             import urllib.request
-
             if (src_path / ".git").exists() or (src_path.parent / ".git").exists():
                 staging = Path(tempfile.mkdtemp(prefix="ce-engine-addons-"))
                 atexit.register(shutil.rmtree, staging, True)
@@ -206,7 +194,6 @@ def _prepare_engine_addons_before_plan(args, project: Path, *, requested=None, r
                 fn(project, src_path, urllib.request.urlopen, requested=set(requested or ()), removed=set(removed or ()))
     except Exception:
         return
-
 def _provision_engine_on_install(args, project: Path, *, scope: str, requested=None, removed=None) -> None:
     if bool(getattr(args, "dry_run", False)):
         return
@@ -228,7 +215,6 @@ def _provision_engine_on_install(args, project: Path, *, scope: str, requested=N
             )
     except Exception as error:  # noqa: BLE001 - optional toolchain auto-provision must not break core install
         print(f"warning: agentic toolchain provisioning skipped ({error}).", file=sys.stderr)
-
 def _clear_engine_sentinel(project: Path, *, scope: str) -> None:
     try:
         mod = _load_engine_provision(None, project)
@@ -237,7 +223,6 @@ def _clear_engine_sentinel(project: Path, *, scope: str) -> None:
             fn(project, scope=scope)
     except Exception:
         pass
-
 def _maybe_run_build_dsl(args, result: object) -> None:
     want_dsl = bool(getattr(args, "build_dsl", False)) or os.environ.get("CHAOS_ENGINE_BUILD_DSL", "").strip().casefold() in {"1", "true", "yes"}
     if not want_dsl or not isinstance(result, dict):
@@ -253,7 +238,6 @@ def _maybe_run_build_dsl(args, result: object) -> None:
     except Exception as exc:  # noqa: BLE001 - optional post-verify DSL step never fails core install
         if not getattr(args, "quiet", False):
             print(f"Note: --build-dsl deferred: {exc}", file=sys.stderr)
-
 def _run_install_command(args, requested, removed) -> object:
     """The `install` subcommand: the JSON result, or ``_HANDLED`` for an unchanged no-op."""
     relocate_wsl_cache(Path(getattr(args, "project", ".")))
@@ -264,7 +248,6 @@ def _run_install_command(args, requested, removed) -> object:
     if not bool(getattr(args, "dry_run", False)):
         try:
             import runtime.install_backup as install_backup
-
             src = getattr(args, "source", None)
             req_ver = ""
             if src is not None and (Path(src) / "VERSION").is_file():
@@ -289,20 +272,17 @@ def _run_install_command(args, requested, removed) -> object:
     before_bytes = _install_snapshot(Path(args.project)) if interactive else None
     before_dirs = _install_directories(Path(args.project)) if interactive else None
     if bool(getattr(args, "dry_run", False)):
-        # Source-tree replace still refuses. A consumer dry-run prints the real plan.
         if (
             getattr(args, "_resolved_mode", "merge") == "replace"
             and not getattr(args, "force_replace_source_tree", False)
         ):
             import runtime.instruction_mode as instruction_mode
-
             if instruction_mode.source_tree_kind(Path(args.project)):
                 print("CE_MODE_REPLACE_SOURCE_TREE", file=sys.stderr)
                 raise SystemExit(2)
         sys.stderr.write(ux_preview.preview_diff(_planned_install_diff(args, requested, removed)))
         return _HANDLED
     if interactive:
-        # A TTY install shows the same diff before the first project write.
         sys.stderr.write(ux_preview.preview_diff(_planned_install_diff(args, requested, removed)))
     replaced = _instruction_replace(args)
     if replaced == "dry-run":
@@ -317,7 +297,6 @@ def _run_install_command(args, requested, removed) -> object:
                     user_result.pop("coexistence", None)
             if not (proj_dir / ".chaos-engine").is_dir():
                 import runtime.setup_optimizer as _so
-
                 healed = _so.heal_orphaned_project_hooks(proj_dir)
                 if healed and isinstance(user_result, dict):
                     existing = list(user_result.get("healedOrphanHooks") or [])
@@ -433,7 +412,6 @@ def _run_install_command(args, requested, removed) -> object:
     if tips:
         print(addon_tip(tips), file=sys.stderr)
     if legacy_packs:
-        # CE-10 hard cut: the old profiles/<name> layout is replaced, never shimmed.
         notice = hard_cut_message(legacy_packs, replaced=not legacy_profile_layout(target))
         result["migration"] = {"hardCut": notice}
         print(notice, file=sys.stderr)
@@ -443,7 +421,6 @@ def _run_install_command(args, requested, removed) -> object:
         consumer.write_exclude(args.project, load_source_controller("hosts").managed_paths())
     untouched = consumer_untouched_files(args.project)
     if untouched:
-        # #6237 FR-2: name every tracked file consumer mode left alone.
         result["consumerMode"] = {"untouchedTrackedFiles": untouched}
         print(
             "ChaosEngine consumer mode left tracked files untouched: "
@@ -461,7 +438,6 @@ def _run_install_command(args, requested, removed) -> object:
     stamp = getattr(args, "_replace_stamp", None)
     if stamp:
         import runtime.instruction_mode as instruction_mode
-
         present = set(getattr(args, "_replace_present", []) or [])
         created = [
             relative
@@ -475,7 +451,6 @@ def _run_install_command(args, requested, removed) -> object:
             result["userLayer"] = user_result.get("status")
     try:
         import runtime.instruction_mode as instruction_mode
-
         instruction_mode.write_inventory(Path(args.project))
         report = instruction_mode.write_report(Path(args.project))
         if isinstance(result, dict):
@@ -494,7 +469,6 @@ def _run_install_command(args, requested, removed) -> object:
     _provision_engine_on_install(args, Path(args.project), scope=eff_prov_scope, requested=requested, removed=removed)
     _maybe_run_build_dsl(args, result)
     return result
-
 def _cache_result(args) -> object:
     """`cache status|purge` for the downloads or maven-tools-mcp component."""
     if args.component == "downloads":
@@ -514,7 +488,6 @@ def _cache_result(args) -> object:
             else controller.purge_maven_tools_cache(args.version)
         )
     return result
-
 def _doctor_result(project: Path) -> dict:
     """Doctor probe, or a stub when ownership drift is only a missing tool.py.
 
@@ -535,7 +508,6 @@ def _doctor_result(project: Path) -> dict:
             "components": {"core": {"status": "healthy"}},
             "policySha256": "0" * 64,
         }
-
 def _command_result(args, extra) -> object:
     """Dispatch one subcommand; ``_HANDLED`` when it already printed its own output."""
     requested, removed, unknown = addon_catalog().split_flags(extra)
@@ -544,7 +516,6 @@ def _command_result(args, extra) -> object:
     validate_install_options(args)
     if args.command == "config":
         import runtime.install_config as install_config
-
         raise SystemExit(install_config.run_config_command(args))
     if args.command == "install":
         return _run_install_command(args, requested, removed)
@@ -565,7 +536,6 @@ def _command_result(args, extra) -> object:
         result = _cache_result(args)
     elif args.command == "status":
         import runtime.user_layer as user_layer
-
         scope = getattr(args, "scope", "auto") or "auto"
         proj = Path(args.project)
         user_only = scope == "user" or (
@@ -579,7 +549,6 @@ def _command_result(args, extra) -> object:
             result = status_json(args.project)
     elif args.command == "doctor":
         import runtime.user_layer as user_layer
-
         scope = getattr(args, "scope", "auto") or "auto"
         proj = Path(args.project)
         fix_requested = bool(getattr(args, "fix", False))
@@ -646,16 +615,13 @@ def _command_result(args, extra) -> object:
             result["migration"] = {"hardCut": hard_cut_message(legacy_packs)}
         _require_overlay_tool(result, args.project)
         import runtime.install_config as install_config
-
         result["config"] = install_config.doctor_row(Path(args.project))
         import runtime.instruction_mode as instruction_mode
-
         result["instructions_merge"] = instruction_mode.doctor_row(Path(args.project))
         result = attach_local_runtime_doctor(result, Path(args.project))
         result = attach_routing_doctor(result, Path(args.project))
     elif args.command == "heal":
         import runtime.user_layer as user_layer
-
         scope = getattr(args, "scope", "auto") or "auto"
         proj = Path(args.project)
         user_only = scope == "user" or (
@@ -724,7 +690,6 @@ def _command_result(args, extra) -> object:
         backup_dir = getattr(args, "backup", None)
         if backup_dir is not None:
             import runtime.install_backup as install_backup
-
             manifest_file = Path(backup_dir) / "manifest.json"
             if not manifest_file.is_file():
                 raise FileNotFoundError(f"backup manifest not found: {manifest_file}")
@@ -766,7 +731,6 @@ def _command_result(args, extra) -> object:
         result = restore_kept_edits(args.project, args.stamp)
     elif args.command == "restore":
         import runtime.instruction_mode as instruction_mode
-
         if getattr(args, "list_backups", False):
             result = {"backups": instruction_mode.list_backups(Path(args.project))}
         elif not getattr(args, "backup", None):
@@ -779,7 +743,6 @@ def _command_result(args, extra) -> object:
             )
     elif args.command == "instructions":
         import runtime.instruction_mode as instruction_mode
-
         inventory = instruction_mode.write_inventory(Path(args.project))
         report = instruction_mode.write_report(Path(args.project))
         result = {
@@ -798,13 +761,11 @@ def _command_result(args, extra) -> object:
             )
             if dry_run:
                 import runtime.installer_ux.preview as uninstall_preview
-
                 print(uninstall_preview.render_uninstall_preview(planned or {}), end="")
                 result = planned
                 return result
         if scope in {"user", "all"}:
             import runtime.user_layer as user_layer
-
             user_layer.uninstall_user_layer(user_layer.user_home())
         if scope != "user":
             if not reviewed:
@@ -814,7 +775,6 @@ def _command_result(args, extra) -> object:
     else:
         raise RuntimeError(f"unknown command {args.command}")
     return result
-
 def _blocked_diagnostic_code(args, error: BaseException) -> tuple[str, str]:
     message = str(error)
     diagnostic_code = "CE_DIAGNOSTIC_UNAVAILABLE"
@@ -868,9 +828,7 @@ def _blocked_diagnostic_code(args, error: BaseException) -> tuple[str, str]:
     ):
         diagnostic_code = "CE_HOST_ADAPTER_DRIFT"
     return message, diagnostic_code
-
 _BOOTSTRAP_HTTP = None
-
 def _bootstrap_http():
     global _BOOTSTRAP_HTTP
     if _BOOTSTRAP_HTTP is not None:
@@ -892,7 +850,6 @@ def _bootstrap_http():
         raise
     _BOOTSTRAP_HTTP = module
     return module
-
 def _http_blocked_reason(error: urllib.error.HTTPError) -> str:
     url = str(getattr(error, "filename", None) or getattr(error, "url", "") or "")
     helpers = _bootstrap_http()
@@ -900,14 +857,12 @@ def _http_blocked_reason(error: urllib.error.HTTPError) -> str:
     if limited:
         return limited
     return helpers.http_error_detail(error)
-
 def _visible_failure_text(message: str, *, root: Path | None = None) -> str:
     """Redact user-visible failure text. A redaction error withholds the original."""
     try:
         return ce_ui.redact(message, root=root)
     except Exception:
         return ce_ui._REDACTION_FAILED
-
 def _apply_ui_flags(args) -> None:
     """Same colour, glyph, link, json, and quiet flags as bootstrap.py. No config keys."""
     color = getattr(args, "color", None)
@@ -928,7 +883,6 @@ def _apply_ui_flags(args) -> None:
         os.environ["CHAOS_ENGINE_JSON"] = "1"
     if getattr(args, "quiet", False):
         os.environ["CHAOS_ENGINE_QUIET"] = "1"
-
 def _report_blocked(args, error: BaseException) -> int:
     message, diagnostic_code = _blocked_diagnostic_code(args, error)
     if isinstance(error, urllib.error.HTTPError):
@@ -1029,7 +983,6 @@ def _report_blocked(args, error: BaseException) -> int:
                 file=sys.stderr,
             )
     return 1
-
 def _emit_result(args, result) -> int:
     if (
         isinstance(result, dict)
@@ -1099,7 +1052,6 @@ def _emit_result(args, result) -> int:
             )
         if args.command == "doctor":
             import runtime.user_overlay as user_overlay
-
             project = Path(getattr(args, "project", Path(".")))
             if user_overlay.core_edited(project) and str(result.get("status") or "") == "healthy":
                 body = body.replace("ChaosEngine doctor: healthy", "ChaosEngine doctor: warn", 1)
@@ -1118,7 +1070,6 @@ def _emit_result(args, result) -> int:
                 print(attachment, end="")
             try:
                 import runtime.org_lessons as org_lessons
-
                 org_row = org_lessons.doctor_row(project)
                 state = str(org_row.get("state") or "off")
                 if state == "off":
@@ -1148,12 +1099,10 @@ def _emit_result(args, result) -> int:
                 targets=targets,
                 probes=probes,
             )
-            # Coordinator: host/copilot+grok cards were printed twice; keep one block.
             if onboarding and "Host onboarding cards:" not in body:
                 print(onboarding, end="")
             return doctor_exit_code(result)
         return 0
-
     if args.command == "heal" and not getattr(args, "json", False) and isinstance(result, dict):
         heal_info = result.get("heal") if isinstance(result.get("heal"), dict) else {}
         print(f"ChaosEngine heal ({result.get('scope', 'auto')}): {result.get('status', 'unknown')}")
@@ -1168,7 +1117,6 @@ def _emit_result(args, result) -> int:
     if args.command == "doctor" and isinstance(result, dict):
         try:
             import runtime.org_lessons as org_lessons
-
             org_row = dict(org_lessons.doctor_row(Path(getattr(args, "project", Path(".")))))
             state = str(org_row.get("state") or "off")
             org_row.setdefault(
@@ -1182,7 +1130,6 @@ def _emit_result(args, result) -> int:
             pass
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))
     return doctor_exit_code(result) if args.command == "doctor" else 0
-
 def content_edit_only(project: Path) -> bool:
     """True when receipt drift is only changed bytes of files that still exist."""
     target = Path(project) / ".chaos-engine"
@@ -1204,9 +1151,7 @@ def content_edit_only(project: Path) -> bool:
     missing = [path for path in expected if path not in payload]
     extra = [path for path in payload if path not in expected]
     return bool(edited) and not missing and not extra
-
 _parser_without_uninstall_preview = parser
-
 def parser() -> argparse.ArgumentParser:
     """Project uninstall accepts ``--dry-run`` and ``--plan-fingerprint`` (#605)."""
     built = _parser_without_uninstall_preview()
@@ -1230,7 +1175,6 @@ def parser() -> argparse.ArgumentParser:
             help="Reviewed plan fingerprint. Uninstall stops when the tree no longer matches.",
         )
     return built
-
 def _delegate_migrate_to_bootstrap(raw_argv: list[str]) -> int | None:
     """Route ``install.py [install] --migrate-to-user`` straight to disjoint ``bootstrap.py``."""
     env_mig = os.environ.get("CHAOS_ENGINE_MIGRATE_TO_USER", "").strip().casefold() in {"1", "true", "yes"}
@@ -1249,7 +1193,6 @@ def _delegate_migrate_to_bootstrap(raw_argv: list[str]) -> int | None:
     candidates: list[Path] = []
     try:
         import runtime.user_layer as user_layer
-
         pay = user_layer.active_user_payload()
         if pay is not None:
             candidates.extend([pay / "bootstrap.py", pay / "installer" / "bootstrap.py"])
@@ -1268,7 +1211,6 @@ def _delegate_migrate_to_bootstrap(raw_argv: list[str]) -> int | None:
         return int(completed.returncode)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-
 def _stderr_is_live_tty() -> bool:
     if os.environ.get("TERM") == "dumb" or os.environ.get("CHAOS_ENGINE_QUIET") == "1":
         return False
@@ -1277,7 +1219,6 @@ def _stderr_is_live_tty() -> bool:
         return bool(isatty()) if callable(isatty) else False
     except (OSError, ValueError):
         return False
-
 _MAIN_ENV_KEYS = (
     "NO_COLOR",
     "CHAOS_ENGINE_COLOR",
@@ -1289,7 +1230,6 @@ _MAIN_ENV_KEYS = (
     "CHAOS_ENGINE_ADDON_PATHS",
     "CHAOS_ENGINE_OVERWRITE_EDITS",
 )
-
 def main() -> int:
     if sys.version_info < MINIMUM_PYTHON:
         located = locate_supported_python()
@@ -1325,11 +1265,7 @@ def main() -> int:
         except Exception as error:  # noqa: BLE001 - doctor/lifecycle never raises raw tracebacks (#477 C-1)
             if getattr(args, "command", None) == "doctor" and "ownership drift" in str(error):
                 import runtime.user_overlay as user_overlay
-
                 project = Path(getattr(args, "project", Path(".")))
-                # Warn only when every drifted receipt path is a hash mismatch of a
-                # file that is still on disk. A missing or extra file stays blocked,
-                # including when another file is also edited.
                 if content_edit_only(project):
                     print("ChaosEngine doctor: warn")
                     print(user_overlay.doctor_lines(project), end="")
@@ -1350,6 +1286,5 @@ def main() -> int:
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = previous
-
 if __name__ == "__main__":
     raise SystemExit(main())

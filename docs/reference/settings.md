@@ -63,7 +63,7 @@ Bool catalog rows and env rows marked opt-in or opt-out. `opt-out` means the def
 | `CHAOS_ENGINE_COMPACT_REACK` | opt-in | `0` |  | `CHAOS_ENGINE_COMPACT_REACK` | Set to 1 to reset entrypoint ack on duplicate SessionStart (compaction). | [owner](../../harness/hooks/lifecycle.py#L759) |
 | `CHAOS_ENGINE_DRAFT_SKILL_PRS` | opt-in | `unset` |  | `CHAOS_ENGINE_DRAFT_SKILL_PRS` | Set to 1, with the CLI opt-in, to allow a draft skill pull request. | [owner](../../harness/runtime/draft_skill_pr.py#L9) |
 | `CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL` | opt-in | `0` |  | `CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL` | When 1, true, yes, or on, a stateful write is denied until the current plan revision is approved with a one-use owner code. Default stays off. | [owner](../../harness/runtime/plan_gate.py#L20) |
-| `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | opt-in | `unset` |  | `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | Set to a truthy value to require a research receipt before mutation. | [owner](../../harness/hooks/guard_parts/02.py#L1801) |
+| `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | opt-in | `unset` |  | `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | Set to a truthy value to require a research receipt before mutation. | [owner](../../harness/hooks/guard_parts/02.py#L1803) |
 | `CHAOS_ENGINE_EXECUTION_MODE` | opt-in | `single` |  | `CHAOS_ENGINE_EXECUTION_MODE` | Override delivery execution mode (single default allows direct edits; orchestrated requires delegation receipt). | [owner](../../harness/hooks/delegation_gate_parts/01.py#L395) |
 | `CHAOS_ENGINE_FORCE_PATH_DIRS` | opt-in | `unset` |  | `CHAOS_ENGINE_FORCE_PATH_DIRS` | Set to 1 to treat the Homebrew and ~/.local/bin directories as present for the macOS PATH prepend. | [owner](../../harness/hooks/launch.js#L246) |
 | `CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER` | opt-in | `unset` |  | `CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER` | Set to 1 to extract Graphify without clustering. | [owner](../../harness/runtime/stores_parts/01.py#L454) |
@@ -219,7 +219,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_CONTROL_HTTP_URL` | user | str | `unset` |  | value | Optional loopback HTTP (or SPKI-pinned HTTPS) ChaosControl MCP URL overriding stdio default. | [owner](../../addons/chaos-control/scripts/chaos_ctl.py#L39) |
 | `CHAOS_ENGINE_ADDON_PATHS` | user | str | `unset` |  | value | Search path list for local optional add-on packs. | [owner](../../harness/runtime/addon_catalog.py#L31) |
 | `CHAOS_ENGINE_ALLOW_DOWNGRADE` | user | bool | `0` | 0\|1 | opt-in | Allow installing an older ChaosEngine version over a newer installed version. | [owner](../../installer/bootstrap_parts/05.py#L780) |
-| `CHAOS_ENGINE_ALLOW_LINKED_WORKTREE` | user | str | `unset` |  | value | Set to 1 to allow install inside a linked git worktree. | [owner](../../installer/install_parts/06.py#L67) |
+| `CHAOS_ENGINE_ALLOW_LINKED_WORKTREE` | user | str | `unset` |  | value | Set to 1 to allow install inside a linked git worktree. | [owner](../../installer/install_parts/06.py#L63) |
 | `CHAOS_ENGINE_ALLOW_MISSING_EVAL` | user | str | `unset` |  | opt-out | Set to 1 to skip the eval-parity check. | [owner](../../harness/runtime/silent_verify.py#L109) |
 | `CHAOS_ENGINE_ALLOW_NON_PROJECT` | user | bool | `0` | 0\|1 | opt-in | Allow project-scoped installs in directories without git or project markers. | [owner](../../installer/bootstrap_parts/05.py#L779) |
 | `CHAOS_ENGINE_APPLY_UPDATE` | user | str | `unset` |  | value | Set to 1 to apply an available update during lifecycle check. | [owner](../../harness/hooks/lifecycle.py#L558) |
@@ -227,13 +227,13 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_BUILD_DSL` | user | bool | `0` | 0\|1 | opt-in | Initialize and build the ChaosBrain Product & Business DSL layer for the target project after verify. | [owner](../../installer/bootstrap_parts/06.py#L560) |
 | `CHAOS_ENGINE_CLIENT_NAME_DENYLIST` | user | str | `unset` |  | value | Comma-separated client names redacted from reports and UI. | [owner](../../installer/bootstrap_parts/00.py#L1169) |
 | `CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT` | user | str | `30` | positive seconds | value | Timeout in seconds for host CLI probe before failure (larger default on Windows; #477-C). | [owner](../../harness/runtime/hosts_parts/01.py#L431) |
-| `CHAOS_ENGINE_COMMIT_GATE_MODE` | user | str | `enforce` | off, observe, enforce | value | Commit gate mode for pre_done_review escape hatch (#1019). | [owner](../../harness/runtime/pre_done_review.py#L1364) |
+| `CHAOS_ENGINE_COMMIT_GATE_MODE` | user | str | `enforce` | off, observe, enforce | value | Commit gate mode for pre_done_review escape hatch (#1019). | [owner](../../harness/runtime/pre_done_review.py#L1370) |
 | `CHAOS_ENGINE_COMPACT_REACK` | user | bool | `0` | 0\|1 | opt-in | Set to 1 to reset entrypoint ack on duplicate SessionStart (compaction). | [owner](../../harness/hooks/lifecycle.py#L759) |
 | `CHAOS_ENGINE_CONTEXT_WINDOW` | user | int | `unset` | positive integer tokens | value | Explicit context-window size in tokens used before host config or loopback /props detection (#495 REQ-1). | [owner](../../harness/runtime/context_budget.py#L5) |
 | `CHAOS_ENGINE_DEBUG` | user | str | `unset` |  | value | Set to 1 to enable verbose installer debug diagnostics. | [owner](../../installer/bootstrap_parts/06.py#L21) |
 | `CHAOS_ENGINE_DRAFT_SKILL_PRS` | user | str | `unset` |  | opt-in | Set to 1, with the CLI opt-in, to allow a draft skill pull request. | [owner](../../harness/runtime/draft_skill_pr.py#L9) |
 | `CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL` | user | str | `0` | 0, 1, true, yes, on | opt-in | When 1, true, yes, or on, a stateful write is denied until the current plan revision is approved with a one-use owner code. Default stays off. | [owner](../../harness/runtime/plan_gate.py#L20) |
-| `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | user | str | `unset` |  | opt-in | Set to a truthy value to require a research receipt before mutation. | [owner](../../harness/hooks/guard_parts/02.py#L1801) |
+| `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | user | str | `unset` |  | opt-in | Set to a truthy value to require a research receipt before mutation. | [owner](../../harness/hooks/guard_parts/02.py#L1803) |
 | `CHAOS_ENGINE_EXECUTION_MODE` | user | str | `single` | single, orchestrated | opt-in | Override delivery execution mode (single default allows direct edits; orchestrated requires delegation receipt). | [owner](../../harness/hooks/delegation_gate_parts/01.py#L395) |
 | `CHAOS_ENGINE_EXTERNAL_BRAIN` | user | string | `` | directory path | value | Root directory of an external shared ecosystem brain (checked against manifest.json excludedPaths and hrsd-* firewall before confirmed retrospective writeback). | [owner](../../harness/runtime/chaosbrain_heal.py#L689) |
 | `CHAOS_ENGINE_FILE_ISSUE` | user | str | `unset` |  | value | Set to 1 to enable automatic GitHub issue filing on failure. | [owner](../../installer/bootstrap_parts/00.py#L1293) |
@@ -243,7 +243,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_HOOKS_DISABLE_OWNER_CODE` | user | bool | `0` | 0, 1 | opt-in | Require owner confirmation token before `tool.py hooks disable` runs. | [owner](../../harness/runtime/hooks_cli.py#L79) |
 | `CHAOS_ENGINE_HYPERLINKS` | user | str | `unset` |  | value | Set 0 or 1 to disable or force OSC 8 terminal hyperlinks. | [owner](../../installer/bootstrap_parts/00.py#L982) |
 | `CHAOS_ENGINE_IDENTITY_POLICY` | user | str | `degrade` | degrade, strict | value | Weak-identity hook policy: degrade (user-scope default) or strict. | [owner](../../harness/hooks/kernel_parts/01.py#L311) |
-| `CHAOS_ENGINE_INSTALL_SCOPE` | user | str | `project` |  | value | Host install scope stamped on the host receipt. Unset means project. | [owner](../../installer/install_parts/03.py#L1159) |
+| `CHAOS_ENGINE_INSTALL_SCOPE` | user | str | `project` |  | value | Host install scope stamped on the host receipt. Unset means project. | [owner](../../installer/install_parts/03.py#L1080) |
 | `CHAOS_ENGINE_JSON` | user | str | `unset` |  | value | Set to 1 to emit machine-readable JSON installer output. | [owner](../../installer/bootstrap_parts/00.py#L496) |
 | `CHAOS_ENGINE_KEEP_BACKUP` | user | bool | `0` | 0\|1 | opt-in | Preserve the scoped pre-install backup directory after a successful install. | [owner](../../installer/bootstrap_parts/05.py#L697) |
 | `CHAOS_ENGINE_LEARNING_PREAUTHORIZED` | user | str | `unset` | 1 | opt-in | Set to 1 to allow a Learning Session to file issues. | [owner](../../harness/hooks/session_scratch.py#L535) |
@@ -282,7 +282,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_TOOL_INSTALL_TIMEOUT` | user | int | `900` | positive seconds | value | Seconds allowed for an npm or tool install. Default is 900. A positive integer overrides it. | [owner](../../harness/runtime/dependencies_parts/04.py#L929) |
 | `CHAOS_ENGINE_TRACE` | user | bool | `off` | 1\|true\|yes\|on | opt-in | Opt-in local session trace. Unset, empty, or any value other than 1, true, yes, or on leaves recording off. The recorder fails open. | [owner](../../harness/runtime/trace_recorder.py#L4) |
 | `CHAOS_ENGINE_UPSTREAM_REPO` | user | str | `unset` |  | value | Override upstream owner/repo slug for session checks. | [owner](../../harness/hooks/session_scratch.py#L289) |
-| `CHAOS_ENGINE_USER_HOOKS` | user | csv | `unset` |  | value | Hosts to wire hooks for at user scope, or none. | [owner](../../installer/install_parts/07.py#L1642) |
+| `CHAOS_ENGINE_USER_HOOKS` | user | csv | `unset` |  | value | Hosts to wire hooks for at user scope, or none. | [owner](../../installer/install_parts/07.py#L1546) |
 | `CHAOS_ENGINE_USER_LAUNCH` | user | str | `unset` |  | value | OpenCode user-layer launch script. Unset uses the installed user launch path. | [owner](../../harness/runtime/user_layer.py#L395) |
 | `CHAOS_ENGINE_VERBOSE` | user | str | `unset` |  | value | Set to 1 to emit full installer trace and host cards. | [owner](../../installer/bootstrap_parts/00.py#L273) |
 | `CHAOS_ENGINE_WITHOUT` | user | str | `unset` | comma-separated component ids | opt-out | Comma-separated component names to turn off. | [owner](../../harness/runtime/install_config.py#L347) |
@@ -390,8 +390,8 @@ The harness sets these itself. They are not owner switches.
 | `CHAOS_ENGINE_USER_PATHS` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/packs/java/installer.py#L398) |
 | `CHAOS_ENGINE_USER_PAYLOAD` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.js#L553) |
 | `CHAOS_ENGINE_USER_RECEIPT` | Override the user-receipt.json path inspected by update_check.payload_freshness_notice(). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/update_check.py#L301) |
-| `CHAOS_MCP_BROKER_SOCK` | Socket endpoint for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L598) |
-| `CHAOS_MCP_BROKER_TOKEN` | Bearer token for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L598) |
+| `CHAOS_MCP_BROKER_SOCK` | Socket endpoint for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L599) |
+| `CHAOS_MCP_BROKER_TOKEN` | Bearer token for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L599) |
 | `CHAOS_NICE` | Nice level exported by filmcraft_env on Linux. | Set by the harness, not an owner switch. | [owner](../../addons/artcraft-suite/scripts/artcraft_ctl.py#L503) |
 | `CHAOS_SESSION_CONTAINMENT_ROOTS` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/delete_guard_parts/00.py#L64) |
 | `CHAOS_SESSION_CREATED_MANIFEST` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/delete_guard_parts/00.py#L61) |

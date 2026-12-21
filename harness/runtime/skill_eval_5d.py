@@ -14,13 +14,13 @@ def score_pair(cases: list[dict]) -> dict:
   effect = 0.5 * rate("goal_accuracy") + 0.5 * rate("behavior_check")
   effic = 0.5 * rate("skill_efficiency") + 0.5 * rate("token_efficiency")
   decoy_false = sum(1 for c in cases if c.get("expected_skill") is None and c.get("triggered")) / max(sum(1 for c in cases if c.get("expected_skill") is None), 1)
-  uplift = float(cases[0].get("uplift_pct") or 0) if cases else 0.0
-  if "uplift_pct" in (cases[0] if cases else {}):
-    uplift = sum(float(c.get("uplift_pct") or 0) for c in cases) / len(cases)
-  bd = cases[0].get("baseline_decoy")
+  up_vals = [float(c["uplift_pct"]) for c in cases if c.get("uplift_pct") is not None]
+  uplift = (sum(up_vals) / len(up_vals)) if up_vals else 0.0
+  bd_vals = [float(c["baseline_decoy"]) for c in cases if c.get("baseline_decoy") is not None]
+  decoy_cap = min(bd_vals) if bd_vals else 1.0
   hooks_ok = all(c.get("hook_ran", True) for c in cases)
   mcp_ok = all(c.get("mcp_ran", True) for c in cases)
-  ok = uplift >= 0.0 and decoy_false <= (1.0 if bd is None else float(bd))
+  ok = uplift >= 0.0 and decoy_false <= decoy_cap
   return {
     "security": security, "correctness": correctness, "discoverability": discover,
     "effectiveness": effect, "efficiency": effic, "decoy_false_trigger": decoy_false,

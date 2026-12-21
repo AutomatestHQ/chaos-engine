@@ -561,11 +561,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--verify-hub-pack", type=Path, default=None)
     p.add_argument("--root", type=Path, default=None)
     p.add_argument("--prune-orphans", nargs="*", default=None)
-    p.add_argument("--manifests-ok", action="store_true", default=True)
+    p.add_argument("--manifests-ok", action=argparse.BooleanOptionalAction, default=True)
+    p.add_argument("--apply", action="store_true")
     a = p.parse_args(argv)
     if a.materialize is not None:
         from runtime.skill_federation import materialize
-        mode = materialize(Path(a.materialize[0]), Path(a.materialize[1]), a.host)
+        src_p = Path(a.materialize[0])
+        mode = materialize(src_p, Path(a.materialize[1]), a.host, meta={"name": src_p.name})
         print(json.dumps({"mode": mode, "host": a.host, "dest": a.materialize[1]}))
         return 0
     if a.verify_hub_pack is not None:
@@ -596,7 +598,7 @@ def main(argv: list[str] | None = None) -> int:
         from runtime.skill_federation import prune_retired
         root = Path(__file__).resolve().parents[2]
         skills = root / "harness" / "skills"
-        print(json.dumps(prune_retired(skills, dry_run=a.dry_run)))
+        print(json.dumps(prune_retired(skills, dry_run=(a.dry_run or not a.apply))))
         return 0
     if a.import_from is None and a.export_to is None and not a.verify_privacy:
         print("usage: tool.py skill-sync [--import-from DIR] [--export-to DIR] [--host HOST] [--verify-privacy] [--dry-run]", file=sys.stderr)

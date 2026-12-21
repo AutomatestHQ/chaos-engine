@@ -84,9 +84,11 @@ def catalog_command(argv: list[str] | None = None) -> int:
             want_json = True
         elif a == "--limit" and i + 1 < len(args):
             i += 1
-            limit = int(args[i])
+            try: limit = int(args[i])
+            except ValueError: return 2
         elif a.startswith("--limit="):
-            limit = int(a.split("=", 1)[1])
+            try: limit = int(a.split("=", 1)[1])
+            except ValueError: return 2
         elif a == "--kind" and i + 1 < len(args):
             i += 1
             kind = args[i]
@@ -125,7 +127,12 @@ def catalog_command(argv: list[str] | None = None) -> int:
             entries = entries[:eff_limit]
         print(json.dumps({"schemaVersion": index.get("schemaVersion", 1), "entries": entries, "references_count": len(index.get("references") or [])}, sort_keys=True))
         return 0
-    print(render_brain_catalog(index, kind=kind, family=family, query=query), end="")
+    rendered = render_brain_catalog(index, kind=kind, family=family, query=query)
+    if eff_limit and rendered:
+        rlines = rendered.splitlines(keepends=True)
+        print("".join(rlines[:eff_limit + 2]), end="")
+    else:
+        print(rendered, end="")
     return 0
 def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
     """Unified ChaosBrain CLI: retrieve, explain, skill, catalog, build, impact, explore, status, map, kg-query, kg-add, tunnel."""

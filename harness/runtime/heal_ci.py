@@ -68,15 +68,16 @@ def record_heal_effect(wal_db: Path, *, act_id: str, step_seq: int, payload: dic
   con = open_journal(wal_db)
   try:
     sha = tool_call_digest("heal_ci", payload)
-    begin_mutating_effect(con, act_id, step_seq, sha)
-    complete_mutating_effect(con, act_id, step_seq, sha, digest)
-    return {"call_sha": sha, "summary": assert_nothing_lost(con)}
+    beg = begin_mutating_effect(con, act_id, step_seq, sha)
+    if not beg.get("replay"):
+      complete_mutating_effect(con, act_id, step_seq, sha, digest)
+    return {"call_sha": sha, "replay": bool(beg.get("replay")), "summary": assert_nothing_lost(con)}
   finally:
     con.close()
 def graphify_rca_context(ev: dict, *, db_path: Path | None = None, root: Path | None = None) -> str:
   from runtime.codegraph_wal import graph_slice
   return graph_slice(str(ev.get("test_name") or ev.get("message") or ""), Path(root or Path.cwd()), db_path=db_path)
-def detached_replay(repo: Path, patch_text: str, test_cmd: list[str], *, runs: int = 3) -> dict:
+def detached_replay(repo: Path, patch_text: str, test_cmd: list[str], *, runs: int = 3, timeout_s: float = 60.0) -> dict:
   repo = Path(repo)
   rb = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
   with tempfile.TemporaryDirectory() as td:
@@ -88,8 +89,11 @@ def detached_replay(repo: Path, patch_text: str, test_cmd: list[str], *, runs: i
         subprocess.check_call(["git", "-C", str(wt), "apply", str(pf)])
       ok = 0
       for _ in range(max(1, int(runs))):
-        if subprocess.run(test_cmd, cwd=str(wt), capture_output=True, check=False).returncode == 0:
-          ok += 1
+        try:
+          if subprocess.run(test_cmd, cwd=str(wt), capture_output=True, check=False, timeout=timeout_s).returncode == 0:
+            ok += 1
+        except subprocess.TimeoutExpired:
+          pass
       return {"rollback_sha": rb, "green_passes": ok, "runs": max(1, int(runs))}
     finally:
       subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", str(wt)], capture_output=True, check=False)
@@ -98,9 +102,19 @@ def main(argv=None):
   if not a or a[0] in ("-h", "--help"): print("usage: tool.py heal-ci [--run DIR|FILE | ingest|rca|gate|plan|replay PATH]"); return 0 if a else 2
   cmd, tgt = ("rca", a[1]) if a[0] == "--run" and len(a) > 1 else (a[0], a[1] if len(a) > 1 else None)
   d = _ld(tgt) if tgt and tgt != "-" else json.loads(sys.stdin.read() or "{}")
-  if cmd in ("ingest", "rca"): ev = ingest_evidence(d); print(json.dumps(ev if cmd == "ingest" else build_rca_packet(ev))); return 0
+  if cmd in ("ingest", "rca"):
+    ev = ingest_evidence(d)
+    if cmd == "ingest": print(json.dumps(ev)); return 0
+    pkt = build_rca_packet(ev); pkt["graph_context"] = graphify_rca_context(ev, db_path=Path(d["db_path"]) if d.get("db_path") else None)
+    print(json.dumps(pkt)); return 0
   if cmd == "gate": r = check_oracle_and_proof(d.get("patch_text", ""), patch_sha256=d.get("patch_sha256", ""), witnesses=d.get("witnesses", ()), green_passes=d.get("green_passes", 0), owner_authorized=bool(d.get("owner_authorized")), planted_killed=d.get("planted_killed"), planted_total=d.get("planted_total")); print(json.dumps(r)); return 0 if r["allow"] else 1
-  if cmd == "plan": r = build_pr_plan(d["rca"], d["proof"], rollback_sha=d.get("rollback_sha", ""), patch_text=d.get("patch_text", ""), artifacts=d.get("artifacts", ())); print(json.dumps(r)); return 0 if r["eligible"] else 1
-  if cmd == "replay": r = detached_replay(Path(d["repo"]), d.get("patch_text", ""), list(d["test_cmd"]), runs=int(d.get("runs", 3))); print(json.dumps(r)); return 0 if r["green_passes"] >= 3 else 1
+  if cmd == "plan":
+    r = build_pr_plan(d["rca"], d["proof"], rollback_sha=d.get("rollback_sha", ""), patch_text=d.get("patch_text", ""), artifacts=d.get("artifacts", ()))
+    if d.get("wal_db"): record_heal_effect(Path(d["wal_db"]), act_id=str(d.get("act_id") or "heal-plan"), step_seq=1, payload=r, digest=hashlib.sha256(_JB(r)).hexdigest())
+    print(json.dumps(r)); return 0 if r["eligible"] else 1
+  if cmd == "replay":
+    r = detached_replay(Path(d["repo"]), d.get("patch_text", ""), list(d["test_cmd"]), runs=int(d.get("runs", 3)))
+    if d.get("wal_db"): record_heal_effect(Path(d["wal_db"]), act_id=str(d.get("act_id") or "heal-replay"), step_seq=1, payload=r, digest=hashlib.sha256(_JB(r)).hexdigest())
+    print(json.dumps(r)); return 0 if r["green_passes"] >= 3 else 1
   return 2
 if __name__ == "__main__": raise SystemExit(main())

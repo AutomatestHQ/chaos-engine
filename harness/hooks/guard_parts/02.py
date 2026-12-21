@@ -1246,7 +1246,9 @@ def _stop_block_reason(event: dict, session_id: str) -> str:
             reflection.record_activity(session_id, "retrieve-demanded")
             return gap
     if event.get("hook_event_name") == "SubagentStop":
-        if isinstance(event.get("assessment"), dict):
+        if "assessment" in event and event.get("assessment") is not None:
+            if not isinstance(event.get("assessment"), dict):
+                return "noca-assess:assessment_evidence_invalid"
             try:
                 from runtime.noca_assessor import assess as _noca_assess
                 art = {k: Path(str(v)) for k, v in (event.get("artifacts") or {}).items()} if isinstance(event.get("artifacts"), dict) else {}

@@ -39,11 +39,9 @@ def pair_mesh(out_path: Path | None = None, *, spki: str = "", next_spki: str = 
   payload = pairing_payload(spki=p_pin, next_spki=n_pin, device=device)
   if out_path is not None:
     out = Path(out_path); out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    try:
-      os.chmod(out, 0o600)
-    except OSError:
-      pass
+    fd = os.open(str(out), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+      fh.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
   return payload
 def cold_start(workdir: Path | None = None) -> dict:
   t0 = time.monotonic()
@@ -57,29 +55,33 @@ def cold_start(workdir: Path | None = None) -> dict:
     rotated = accept_pin(loaded, str(loaded["next_spki"]))
     doc = doctor_mesh(loaded)
     from runtime import client_name_scrub
-    scrub_hits = client_name_scrub.scan_text(json.dumps(loaded)) if hasattr(client_name_scrub, "scan_text") else []
+    scrub_hits = client_name_scrub.findings_in_text(json.dumps(loaded), client_name_scrub.load_denylist(wd), surface="mesh-pair")
     elapsed = round(time.monotonic() - t0, 3)
     return {"paired": primary and rotated, "doctor": doc["status"], "manual_edits": 0, "author_env": len(scrub_hits), "elapsed_s": elapsed, "under_90s": elapsed < 90.0}
   finally:
     if ctx is not None:
       ctx.cleanup()
+def _flag_val(args: list[str], flag: str) -> str | None:
+  if flag not in args: return ""
+  idx = args.index(flag)
+  return args[idx + 1] if idx + 1 < len(args) else None
 def main(argv: list[str] | None = None) -> int:
   args = list(sys.argv[1:] if argv is None else argv)
   if not args or args[0] in ("-h", "--help"):
     print("usage: tool.py pair --mesh [--out PATH] [--spki HEX] [--next-spki HEX] | cold-start [--workdir DIR] | doctor --mesh [--live]")
     return 0
   if args[0] == "cold-start":
-    wd = Path(args[args.index("--workdir") + 1]) if "--workdir" in args else None
-    rep = cold_start(wd); print(json.dumps(rep, sort_keys=True))
+    raw_wd = _flag_val(args, "--workdir")
+    if raw_wd is None: return 2
+    rep = cold_start(Path(raw_wd) if raw_wd else None); print(json.dumps(rep, sort_keys=True))
     return 0 if rep["paired"] and rep["doctor"] == "HEALTHY" and rep["author_env"] == 0 and rep["under_90s"] else 1
   if args[0] == "doctor" or ("doctor" in args and "--mesh" in args):
     rep = doctor_mesh(live="--live" in args); print(json.dumps(rep, sort_keys=True))
     return 0 if rep["status"] == "HEALTHY" else 1
   if "--mesh" in args or args[0] == "pair":
-    out = Path(args[args.index("--out") + 1]) if "--out" in args else None
-    sp = args[args.index("--spki") + 1] if "--spki" in args else ""
-    np = args[args.index("--next-spki") + 1] if "--next-spki" in args else ""
-    print(json.dumps(pair_mesh(out, spki=sp, next_spki=np), sort_keys=True))
+    raw_out, sp, np = _flag_val(args, "--out"), _flag_val(args, "--spki"), _flag_val(args, "--next-spki")
+    if raw_out is None or sp is None or np is None: return 2
+    print(json.dumps(pair_mesh(Path(raw_out) if raw_out else None, spki=sp, next_spki=np), sort_keys=True))
     return 0
   return 2
 if __name__ == "__main__":

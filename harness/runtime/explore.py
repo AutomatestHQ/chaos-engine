@@ -920,11 +920,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--public", action="store_true")
     parser.add_argument("--verified-by", default="owner")
     parser.add_argument("--private", action="store_true")
+    parser.add_argument("--scip", default="")
     args = parser.parse_args(argv)
     project = Path(args.project)
     if args.command == "census":
-        from runtime.scip_ingestor import census
+        from runtime.scip_ingestor import census, run_pyrefly_scip
         report = census(project)
+        if args.scip:
+            report["scip_run"] = run_pyrefly_scip(project, Path(args.scip))
         try:
             ov = user_overlay.project_overlay(project)
             ov.mkdir(parents=True, exist_ok=True)

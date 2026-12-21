@@ -1,6 +1,7 @@
 """SQLite WAL code graph, PEP 503 symbol_norm, and outward CTEs (#1126)."""
 from __future__ import annotations
 import hashlib, re, sqlite3, time
+from urllib.parse import quote
 from pathlib import Path
 INDEXES = (
   "idx_nodes_name", "idx_nodes_qualified_name", "idx_nodes_file_line",
@@ -69,10 +70,12 @@ def register_symbol(con: sqlite3.Connection, *, repo: str, symbol_full: str, fil
   sh = symbol_hash(symbol_full)
   if not norm or not sh:
     return None
-  con.execute("INSERT OR REPLACE INTO repos(repo, root_path, head_sha, updated_at) VALUES (?,?,?,?)", (repo, "", "", time.time()))
+  con.execute("INSERT OR IGNORE INTO repos(repo, root_path, head_sha, updated_at) VALUES (?,?,?,?)", (repo, "", "", time.time()))
   con.execute("INSERT OR REPLACE INTO symbol_defs(symbol_hash, symbol_norm, symbol_full, repo) VALUES (?,?,?,?)", (sh, norm, symbol_full, repo))
   if file_path:
-    con.execute("INSERT OR REPLACE INTO registry_files(repo, path, content_hash) VALUES (?,?,?)", (repo, file_path, hashlib.sha256(file_path.encode()).hexdigest()[:16]))
+    fp_p = Path(file_path)
+    ch = hashlib.sha256(fp_p.read_bytes()).hexdigest()[:16] if fp_p.is_file() and not fp_p.is_symlink() else ""
+    con.execute("INSERT OR REPLACE INTO registry_files(repo, path, content_hash) VALUES (?,?,?)", (repo, file_path, ch))
   con.execute("INSERT INTO symbol_refs(repo, symbol_hash, file_path, line, kind) VALUES (?,?,?,?,?)", (repo, sh, file_path, int(line), kind))
   return sh
 def bridge_key(kind: str, name: str) -> str:
@@ -110,12 +113,22 @@ def seed_hub(con: sqlite3.Connection, edges: int = 50000) -> int:
   con.executemany("INSERT INTO edges(source,target,kind,line_key,col_key,provenance,source_file_path) VALUES (?,?,?,?,?,?,?)", rows_e)
   con.commit()
   return 1
-def graph_slice(query: str, root: Path, *, db_path: Path | None = None, spill_dir: Path | None = None) -> str:
+def graph_slice(query: str, root: Path, *, db_path: Path | None = None, spill_dir: Path | None = None, overlay_db: Path | None = None) -> str:
   root = Path(root)
   candidates = [Path(db_path)] if db_path else [root / ".chaos-engine-user" / "codegraph.sqlite", root / ".chaos-engine-state" / "codegraph.sqlite"]
-  db = next((c for c in candidates if c.is_file()), None)
+  db = next((c for c in candidates if c.is_file() and not c.is_symlink()), None)
+  ov_path = Path(overlay_db) if overlay_db else (root / ".chaos-engine-state" / "codegraph-overlay.sqlite")
+  dirty_syms: set[str] = set()
+  if ov_path.is_file() and not ov_path.is_symlink():
+    ov_con = sqlite3.connect(f"file:{quote(ov_path.resolve().as_posix(), safe='/:')}?mode=ro", uri=True)
+    try:
+      dirty_syms = {str(r[0]) for r in ov_con.execute("SELECT symbol FROM overlay").fetchall()}
+    except sqlite3.Error:
+      dirty_syms = set()
+    finally:
+      ov_con.close()
   if db is not None:
-    con = open_graph(db)
+    con = sqlite3.connect(f"file:{quote(db.resolve().as_posix(), safe='/:')}?mode=ro", uri=True)
     try:
       q = str(query or "").strip()
       rows = con.execute("SELECT id, name, file_path, start_line, kind FROM nodes WHERE lower_name LIKE ? OR qualified_name LIKE ? LIMIT 12", (f"%{q.lower()}%", f"%{q}%")).fetchall()
@@ -128,9 +141,13 @@ def graph_slice(query: str, root: Path, *, db_path: Path | None = None, spill_di
             ph = ",".join("?" * len(callers))
             for cname, cfp, csl in con.execute(f"SELECT name, file_path, start_line FROM nodes WHERE id IN ({ph})", callers):
               c_info.append(f"{cname}@{cfp}:{csl}")
-          lines.append(f"{kind} {name} {fp}:{sl} blast={len(callers)}" + (f" callers=[{', '.join(c_info[:6])}]" if c_info else ""))
+          tag = " [dirty-overlay]" if str(name) in dirty_syms else ""
+          lines.append(f"{kind} {name}{tag} {fp}:{sl} blast={len(callers)}" + (f" callers=[{', '.join(c_info[:6])}]" if c_info else ""))
         packet = "\n".join(lines)
-        if len(packet.encode("utf-8")) > 24576 and spill_dir is not None:
+        if dirty_syms:
+          from runtime.dirty_graph_overlay import code_answer
+          code_answer({"slice": packet, "completeness_signal": {"dirty_overlay_syms": len(dirty_syms)}}, indexed=True)
+        if len(packet.encode("utf-8")) > 3950 and spill_dir is not None:
           sd = Path(spill_dir); sd.mkdir(parents=True, exist_ok=True)
           sp = sd / f"explore-{hashlib.sha256(q.encode()).hexdigest()[:12]}.txt"
           sp.write_text(packet, encoding="utf-8")

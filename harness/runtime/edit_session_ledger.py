@@ -16,15 +16,12 @@ def live_lock(path: Path) -> str | None:
   journal = path.with_name(path.name + ".autosave")
   return str(journal) if journal.is_file() else None
 def _wal_save(state_dir: Path, path: Path, event_id: str, state: dict) -> None:
+  from runtime.wal_journal import commit_activation_atomic, open_journal
+  con = open_journal(state_dir / "edit-sessions.sqlite")
   try:
-    from runtime.wal_journal import commit_activation_atomic, open_journal
-    con = open_journal(state_dir / "edit-sessions.sqlite")
-    try:
-      commit_activation_atomic(con, namespace="edit-session", aggregate_key=str(path), event_id=event_id, new_state=state)
-    finally:
-      con.close()
-  except Exception:  # noqa: BLE001
-    pass
+    commit_activation_atomic(con, namespace="edit-session", aggregate_key=str(path), event_id=event_id, new_state=state)
+  finally:
+    con.close()
 def begin(path: Path, state_dir: Path) -> dict:
   path, state_dir = Path(path), Path(state_dir)
   state_dir.mkdir(parents=True, exist_ok=True)
@@ -93,6 +90,8 @@ def main(argv: list[str] | None = None) -> int:
   if len(args) >= 4 and args[0] in ("catch-up", "commit"):
     sdir = Path(args[2])
     sess = json.loads((sdir / "session.json").read_text(encoding="utf-8"))
+    if Path(args[1]).resolve() != Path(str(sess.get("path") or "")).resolve():
+      print("session path mismatch", file=sys.stderr); return 2
     draft = json.loads(Path(args[3]).read_text(encoding="utf-8"))
     res = catch_up(Path(args[1]), sess, draft) if args[0] == "catch-up" else commit(Path(args[1]), sess, draft, sdir)
     print(json.dumps(res)); return 0 if args[0] == "catch-up" or res.get("committed") else 1

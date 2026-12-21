@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 @contextmanager
 def staged_candidate_host_controller(
     project: Path,
@@ -47,10 +46,8 @@ def staged_candidate_host_controller(
         )
         verify_install(stage)
         yield load_installed_controller(stage, "hosts")
-
 def load_dependency_controller(installed_root: Path):
     return load_installed_controller(installed_root, "dependencies")
-
 def exit2_capability(capability: object, which=shutil.which) -> str:
     """Probe one host's exit-2 fidelity as ``verified``, ``unsupported`` or ``unknown`` (#6408).
 
@@ -62,15 +59,12 @@ def exit2_capability(capability: object, which=shutil.which) -> str:
         return "verified"
     cli = str(getattr(capability, "cli", "") or "")
     return "unsupported" if cli and which(cli) else "unknown"
-
 def installed_kernel_status(installed_root: Path) -> dict[str, object]:
     """Report canonical kernel health and declared host coverage."""
     try:
         kernel = load_installed_controller(installed_root / "hooks", "kernel")
         errors = [*kernel.validate_lifecycle(), *kernel.validate_rules(kernel.RULES)]
         hosts = sorted(kernel.HOST_CAPABILITIES)
-        # Tripwire for a partial kernel. Cursor, OpenCode, and Antigravity
-        # share this matrix with the original five hosts.
         if hosts != [
             "antigravity",
             "claude",
@@ -122,7 +116,6 @@ def installed_kernel_status(installed_root: Path) -> dict[str, object]:
         }
     except (OSError, RuntimeError, ValueError) as error:
         return {"status": "recovery-required", "errors": [str(error)]}
-
 def _reporter_transition_to_provision(reporter, *, detail: str | None = None) -> None:
     """Complete Install core (if active) then start Install tools sequentially."""
     if reporter is None:
@@ -160,7 +153,6 @@ def _reporter_transition_to_provision(reporter, *, detail: str | None = None) ->
             remaining=prov_remaining,
             detail=detail,
         )
-
 def _safe_command_trace_line(command: list[str] | tuple[str, ...]) -> str:
     """Format argv for traces without leaking secret-looking values."""
     secret = re.compile(
@@ -179,27 +171,21 @@ def _safe_command_trace_line(command: list[str] | tuple[str, ...]) -> str:
             value = "***"
         parts.append(value)
     return " ".join(parts)
-
 def _tracing_dependency_runner(reporter, runner):
     """Wrap a dependency runner so each command is traced at info level."""
     if reporter is None:
         return runner
-
     def traced(*args, **kwargs):
         command = args[0] if args else kwargs.get("args")
         if isinstance(command, (list, tuple)) and command:
             try:
                 reporter.trace(f"run {_safe_command_trace_line(command)}")
             except Exception:
-                # Tracing must never fail the dependency command itself.
                 pass
         return runner(*args, **kwargs)
-
-    # #6377: dependencies.py swaps the inner subprocess.run for its stall watchdog.
     traced.inner = runner
     traced.rewrap = lambda inner: _tracing_dependency_runner(reporter, inner)
     return traced
-
 RECEIPT_SHIM_HOSTS = ("cursor", "opencode", "antigravity")
 GUARD_SURFACE_HOSTS = ("cursor", "opencode", "antigravity")
 RECEIPT_SHIM_MARKERS = {
@@ -217,7 +203,6 @@ RECEIPT_SHIM_TARGETS = {
     "opencode": ".opencode/plugins/chaos-engine/index.js",
     "antigravity": ".agents/hooks.json",
 }
-
 def _resolved_palace(project: Path) -> Path | None:
     """Active palace from source ``stores.resolve_palace``, or None if it cannot be resolved."""
     try:
@@ -225,7 +210,6 @@ def _resolved_palace(project: Path) -> Path | None:
         return Path(palace).resolve()
     except (OSError, RuntimeError, ValueError, AttributeError, TypeError, ImportError, SyntaxError, KeyError):
         return None
-
 def _external_resolved_palace(project: Path) -> Path | None:
     """Resolved palace directory outside the checkout, even when sqlite is missing."""
     resolved = _resolved_palace(project)
@@ -238,7 +222,6 @@ def _external_resolved_palace(project: Path) -> Path | None:
     except OSError:
         return None
     return resolved
-
 def _central_palace_active(project: Path) -> bool:
     """True when a resolved palace outside the checkout already has sqlite_exact.
 
@@ -252,19 +235,16 @@ def _central_palace_active(project: Path) -> bool:
     if resolved is None:
         return False
     return (resolved / "sqlite_exact.sqlite3").is_file()
-
 def _legacy_migration_under_tests() -> bool:
     if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("PYTEST_XDIST_WORKER"):
         return True
     return _running_under_tests()
-
 def _path_inside(path: Path, root: Path) -> bool:
     try:
         path.resolve().relative_to(root.resolve())
     except (OSError, ValueError):
         return False
     return True
-
 def _palace_dirs_for_migration(project: Path) -> list[Path]:
     """Palace directories whose legacy sidecars may move beside the palace.
 
@@ -282,7 +262,6 @@ def _palace_dirs_for_migration(project: Path) -> list[Path]:
     found: list[Path] = []
     seen: set[str] = set()
     for candidate in candidates:
-        # A gitfile makes ``.git/chaos-engine/...`` ENOTDIR. That is not a palace.
         try:
             if is_link_or_reparse(candidate) or not candidate.is_dir():
                 continue
@@ -296,7 +275,6 @@ def _palace_dirs_for_migration(project: Path) -> list[Path]:
         seen.add(key)
         found.append(candidate)
     return found
-
 def _rewrite_legacy_pointer_text(text: str) -> str:
     """Rewrite retired paths inside ChaosEngine marker blocks only."""
     pieces: list[str] = []
@@ -318,7 +296,6 @@ def _rewrite_legacy_pointer_text(text: str) -> str:
         pieces.append(block)
         cursor = block_end
     return "".join(pieces)
-
 def _prune_orphaned_quarantine(state: Path) -> dict[str, object]:
     """Keep the newest receipt and the newest active anchor. Leave other files."""
     removed_receipts: list[str] = []
@@ -370,7 +347,6 @@ def _prune_orphaned_quarantine(state: Path) -> dict[str, object]:
         "anchorsRemoved": removed_anchors,
         "anchorKept": kept_anchor,
     }
-
 def _migrate_palace_sidecars(project: Path) -> list[str]:
     """Move in-palace legacy sidecars next to the palace. Never overwrite."""
     moved: list[str] = []
@@ -387,7 +363,6 @@ def _migrate_palace_sidecars(project: Path) -> list[str]:
             os.replace(legacy, destination)
             moved.append(f"moved:{palace.name}/{legacy_name}")
     return moved
-
 def _rewrite_legacy_pointers(
     project: Path,
     *,
@@ -414,7 +389,6 @@ def _rewrite_legacy_pointers(
         path.write_bytes(updated.encode("utf-8"))
         rewritten.append(relative)
     return rewritten
-
 def _real_tree_postorder(root: Path) -> list[Path] | None:
     """Real files and directories under ``root``, children before parents.
 
@@ -422,7 +396,6 @@ def _real_tree_postorder(root: Path) -> list[Path] | None:
     into a link, so a swap-to-symlink cannot be walked.
     """
     ordered: list[Path] = []
-
     def walk(current: Path) -> bool:
         try:
             iterator = os.scandir(current)
@@ -441,14 +414,11 @@ def _real_tree_postorder(root: Path) -> list[Path] | None:
                     return False
                 ordered.append(child)
         return True
-
     if not walk(root):
         return None
     return ordered
-
 def _entry_is_link(path: Path) -> bool:
     return path.is_symlink() or is_link_or_reparse(path)
-
 def _remove_real_directory(root: Path) -> bool:
     """Remove a real directory bottom-up. Leave it in place if a link appears.
 
@@ -477,7 +447,6 @@ def _remove_real_directory(root: Path) -> bool:
     except OSError:
         return False
     return True
-
 def _remove_legacy_backup(
     path: Path,
     *,
@@ -497,7 +466,6 @@ def _remove_legacy_backup(
         return True
     path.unlink()
     return True
-
 def migrate_legacy_paths(project: Path) -> dict[str, object]:
     """Idempotent upgrade cleanup for retired paths. Never uses a shell.
 
@@ -529,7 +497,6 @@ def migrate_legacy_paths(project: Path) -> dict[str, object]:
     summary["backupsRemoved"] = removed
     summary["backupsSkippedNestedLink"] = skipped_nested
     return summary
-
 def initialize_account_project_palace(project: Path, controller, host_controller) -> bool:
     """#6236: create the checkout palace only when no central palace is active.
 
@@ -541,9 +508,6 @@ def initialize_account_project_palace(project: Path, controller, host_controller
     local = (project / ".chaos-engine-state/mempalace").resolve()
     if _central_palace_active(project):
         return False
-    # A resolver path equal to the checkout palace is not ownership.
-    # The account controller owns it only when it says so. Otherwise runtime
-    # init still merges owned excludes and creates the empty sqlite.
     resolve = getattr(controller, "mempalace_project_palace", None)
     if callable(resolve):
         try:
@@ -553,7 +517,6 @@ def initialize_account_project_palace(project: Path, controller, host_controller
             pass
     host_controller.initialize_mempalace_runtime(project)
     return True
-
 def _prerequisites_module():
     """#7220: host prerequisites helper shipped next to this installer, or None."""
     path = runtime_module(checkout_root(), "prerequisites.py")
@@ -584,7 +547,6 @@ def _prerequisites_module():
     finally:
         sys.dont_write_bytecode = previous
     return module
-
 def _attach_prerequisites(args, result: dict[str, object]) -> None:
     """#7220: report or provision host prerequisites after a successful install."""
     if args.skip_tools or getattr(args, "skip_prerequisites", False):
@@ -592,7 +554,6 @@ def _attach_prerequisites(args, result: dict[str, object]) -> None:
     prerequisites = _prerequisites_module()
     if prerequisites is not None:
         result["prerequisites"] = prerequisites.run(args.project, install_ok=True)
-
 def _consumer_mode_module():
     """#6237: consumer-mode helper shipped next to this installer, or None."""
     path = runtime_module(checkout_root(), "consumer_mode.py")
@@ -617,7 +578,6 @@ def _consumer_mode_module():
     finally:
         sys.dont_write_bytecode = previous
     return module
-
 def _strip_retired_mcp(project: Path) -> None:
     """Upgrade removes an MCP entry a previous install wrote, then drops the list."""
     path = runtime_module(checkout_root(), "mcp_policy.py")
@@ -636,7 +596,6 @@ def _strip_retired_mcp(project: Path) -> None:
             sys.modules[spec.name] = _prev
         raise
     module.upgrade_strip_retired_mcp(project)
-
 def post_install_housekeeping(project: Path) -> None:
     """#7316: every install, including a store-reuse one that mines nothing,
     prunes excluded/deleted MemPalace drawers and reaps leaked snapshots."""
@@ -649,7 +608,6 @@ def post_install_housekeeping(project: Path) -> None:
         return
     if prune is not None:
         prune(project)
-
 def report_consumer_tracked_core(project: Path, result: dict) -> list[str]:
     """#7314: a committed core means adopter mode; say so instead of a silent diff."""
     consumer = _consumer_mode_module()
@@ -660,7 +618,6 @@ def report_consumer_tracked_core(project: Path, result: dict) -> list[str]:
         result.setdefault("consumerMode", {})["trackedCore"] = len(core)
         print(consumer.tracked_core_advice(len(core)), file=sys.stderr)
     return core
-
 def consumer_untouched_files(project: Path) -> list[str]:
     """Tracked host files consumer mode left without ChaosEngine instructions."""
     consumer = _consumer_mode_module()
@@ -668,7 +625,6 @@ def consumer_untouched_files(project: Path) -> list[str]:
         return []
     hosts = load_source_controller("hosts")
     return sorted(consumer.tracked(project, [*hosts.managed_paths(), ".graphifyignore"]))
-
 def _receipt_shim_module():
     path = source_hooks() / "receipt_shim.py"
     spec = importlib.util.spec_from_file_location("ce_receipt_shim_installer", path)
@@ -686,7 +642,6 @@ def _receipt_shim_module():
             sys.modules[spec.name] = _prev
         raise
     return module
-
 def receipt_shim_hosts(project: Path, *, which=None) -> tuple[str, ...]:
     """Hosts with a project marker or a CLI on PATH that get a receipt shim (#6230)."""
     which = which or shutil.which
@@ -696,14 +651,12 @@ def receipt_shim_hosts(project: Path, *, which=None) -> tuple[str, ...]:
         if any((project / marker).exists() for marker in RECEIPT_SHIM_MARKERS[host])
         or any(which(command) for command in RECEIPT_SHIM_COMMANDS[host])
     )
-
 def _consumer_tracked_shim_targets(project: Path) -> set[str]:
     """#6330: consumer mode never edits a tracked file, receipt shims included."""
     consumer = _consumer_mode_module()
     if consumer is None or not consumer.enabled(project):
         return set()
     return consumer.tracked(project, RECEIPT_SHIM_TARGETS.values())
-
 def wire_receipt_shims(project: Path, *, which=None) -> dict[str, str]:
     """Write the shared guard on Cursor, OpenCode, and Antigravity.
 
@@ -721,19 +674,14 @@ def wire_receipt_shims(project: Path, *, which=None) -> dict[str, str]:
         else:
             module.install(project, host)
             result[host] = "wired"
-    # Shim writers use Path.write_text. On Windows that expands newlines, and a
-    # path rewrite after the receipt is sealed is host adapter drift (#192).
     _restore_receipt_owned_shim_files(project)
     return result
-
 def unwire_receipt_shims(project: Path, module=None) -> None:
     """Remove the guard entries install wrote; foreign hooks stay (#6230)."""
     module = module or _receipt_shim_module()
     for host in GUARD_SURFACE_HOSTS:
         module.uninstall(project, host)
-
 COMPLETION_TARGETS_RELATIVE = ".chaos-engine-state/host-completion.json"
-
 def record_completion_targets(project: Path, targets: tuple[str, ...]) -> None:
     path = Path(project) / COMPLETION_TARGETS_RELATIVE
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -741,12 +689,10 @@ def record_completion_targets(project: Path, targets: tuple[str, ...]) -> None:
         json.dumps({"schemaVersion": 1, "targets": list(targets)}, indent=2) + "\n",
         encoding="utf-8",
     )
-
 def clear_completion_targets(project: Path) -> None:
     path = Path(project) / COMPLETION_TARGETS_RELATIVE
     if is_link_or_reparse(path) or path.is_file():
         path.unlink()
-
 def read_completion_targets(project: Path) -> tuple[str, ...]:
     path = Path(project) / COMPLETION_TARGETS_RELATIVE
     try:
@@ -759,7 +705,6 @@ def read_completion_targets(project: Path) -> tuple[str, ...]:
     if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
         return ()
     return tuple(raw)
-
 def wire_selected_receipt_shims(project: Path, targets: tuple[str, ...]) -> dict[str, str]:
     """Call the shared-guard surface install for selected cursor, opencode, and antigravity targets.
 
@@ -781,7 +726,6 @@ def wire_selected_receipt_shims(project: Path, targets: tuple[str, ...]) -> dict
             result[host] = "wired"
     _restore_receipt_owned_shim_files(project)
     return result
-
 def apply_install_host_completion(
     project: Path, targets: tuple[str, ...] | None
 ) -> dict[str, str]:
@@ -794,10 +738,8 @@ def apply_install_host_completion(
         wired = wire_selected_receipt_shims(project, targets)
         if "grok-bot" in targets:
             write_grok_bot_private_skill()
-    # Completion unwire removes receipt-owned shim paths such as .agents/hooks.json.
     _restore_receipt_owned_shim_files(project)
     return wired
-
 def _restore_receipt_owned_shim_files(project: Path) -> None:
     """Completion unwire deletes shim files. A host receipt that owns the same path must keep its after image."""
     try:
@@ -832,7 +774,6 @@ def _restore_receipt_owned_shim_files(project: Path) -> None:
             continue
         destination.parent.mkdir(parents=True, exist_ok=True)
         hosts.atomic_write(project, destination, wanted, current)
-
 def reconcile_locked_host_completion(
     project: Path, targets: tuple[str, ...] | None
 ) -> dict[str, str]:
@@ -843,14 +784,12 @@ def reconcile_locked_host_completion(
     unwire_receipt_shims(project)
     wired = apply_install_host_completion(project, targets)
     return wired
-
 def with_completion_target_line(body: str, targets: object) -> str:
     """Name selected clients on the human doctor summary without touching its renderer."""
     if not isinstance(targets, (list, tuple)) or not targets:
         return body
     line = "completion targets: " + ", ".join(str(item) for item in targets)
     return body + ("" if body.endswith("\n") else "\n") + line + "\n"
-
 def activate_completion_targets(
     project: Path,
     targets: tuple[str, ...],
@@ -867,18 +806,15 @@ def activate_completion_targets(
     native = tuple(host for host in ("codex", "claude") if host in targets and which(host))
     if not native or host_controller is None:
         return {"clients": {}}
-
     def filtered(name: str, allowed: tuple[str, ...] = native):
         if name not in allowed:
             return None
         return which(name)
-
     kwargs = {"which": filtered}
     if confirmer is not None:
         kwargs["confirmer"] = confirmer
     result = host_controller.activate_detected_plugins(project, **kwargs)
     return result if isinstance(result, dict) else {"clients": {}}
-
 def install_with_dependencies(  # noqa: MC0001 - owned resources share one compensation boundary.
     project: Path,
     source: Path,
@@ -911,14 +847,7 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
     )
     generation_mode = provisioner is None and not account_mode
     with project_lock(project):
-        # Finish any in-flight account/host upgrade journal BEFORE quarantine.
-        # #5633 upgrade-drift quarantine would otherwise remove the prior host
-        # receipt that recover_account_rollback_journal needs to authenticate.
         recover_account_rollback_journal(project)
-        # Heal: wiped .chaos-engine and/or rematerialized core with a stale
-        # host receipt/anchor + missing dependency receipt must not block
-        # curl|bash reinstall (#5606/#5586/#5587). Also #5633 deps+core present
-        # with drifted receipt/adapters. Quarantine then rematerialize/rebind.
         quarantine_orphaned_host_receipt(project, reporter=reporter)
         if read_cross_rollback_journal(project) is not None:
             raise ValueError("rollback recovery is required before install")
@@ -987,7 +916,6 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
                         old_specification_sha256 = None
                         old_core_sha256 = None
         if account_mode:
-            # #6498: an add-on-only rerun copies Graphify output only if it must provision.
             project_setup_copy_deferred = addon_change_only and old_commit == commit
             project_setup_snapshot, project_setup_before = snapshot_project_setup_outputs(
                 project, copy_graphify_output=not project_setup_copy_deferred
@@ -1014,7 +942,6 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
                 shutil.rmtree(project_setup_snapshot, ignore_errors=True)
             raise
         installed_manifest = verify_install(target)
-        # #5635: core and provision are sequential — never leave both "running".
         _reporter_transition_to_provision(
             reporter, detail=f"core={commit[:12]}… ready; provisioning tools"
         )
@@ -1090,10 +1017,6 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
                     prior_host_receipt = (
                         host_snapshot.get("raw") if isinstance(host_snapshot, dict) else None
                     )
-                    # When hosts were quarantined for upgrade adapter drift (#5633),
-                    # host_snapshot is None — skip the account/host pairing journal so
-                    # recover cannot treat the rebound receipt as an incomplete upgrade
-                    # and roll the core back. Normal upgrades keep host_snapshot.raw.
                     if host_snapshot is not None:
                         account_rollback_journal = write_account_rollback_journal(
                             project,
@@ -1110,8 +1033,6 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
                         )
                 if reporter is not None:
                     reporter.trace("provision account dependencies (uv/python/node/java/tools)")
-                # #6494: an add-on change on the same core reuses the account tools
-                # and project stores; doctor still verifies them afterwards.
                 account_receipt = (
                     reusable_account_receipt(controller, project, reporter)
                     if addon_change_only and old_commit == commit else None
@@ -1250,7 +1171,6 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
                     pointer = controller.pointer_records(project)
                     candidate_published = pointer.get("active") == candidate
                 except (OSError, ValueError):
-                    # Compensation continues from the last authenticated state.
                     pass
             if candidate_published and old_specification_sha256 and old_core_sha256:
                 try:
@@ -1332,10 +1252,6 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
                     if old_commit is None and try_verify_install(backup_path) is not None:
                         rollback(project, _locked=True)
                     elif old_commit is None and not generation_mode:
-                        # Keep portable core after first-install dependency/provision
-                        # failure so `.chaos-engine/install.py` remains for doctor/heal
-                        # (#5629/#5630, #564). Re-run rematerializes hosts.
-                        # Generation mode still uninstalls below.
                         if reporter is not None:
                             reporter.trace(
                                 "kept installed core after provision failure for self-heal"
@@ -1397,10 +1313,6 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
         clear_install_rollback(project)
         if not _running_under_tests():
             refresh_stale_graph(project)
-        # Doctor runs before the one-liner's client step, and a cursor-only
-        # selection never activates Claude or Codex. Register them here.
-        # In-process pytest imports pytest; CI's `python -m pytest tests` does not
-        # match the argv guard above. A real install and the proof child do not.
         if "pytest" not in sys.modules:
             host_controller.activate_detected_plugins(project, which=shutil.which)
         migrate_legacy_paths(project)
@@ -1417,7 +1329,6 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
         except (KeyError, OSError, RuntimeError, ValueError, TypeError, ImportError) as exc:
             sys.stderr.write(f"warning: kmw bootstrap skipped: {exc}\n")
         return target
-
 def _write_kmw_prefs(project: Path, *, init_kg: bool, init_memory: bool) -> None:
     """Persist install-time ``[KMW]`` opt-outs atomically without modifying ``.chaos-engine/``."""
     state_dir = project / ".chaos-engine-state"
@@ -1443,7 +1354,6 @@ def _write_kmw_prefs(project: Path, *, init_kg: bool, init_memory: bool) -> None
         writer(prefs_path, payload)
         return
     import stat
-
     existing_mode: int | None = None
     try:
         st = os.lstat(prefs_path)
@@ -1473,22 +1383,17 @@ def _write_kmw_prefs(project: Path, *, init_kg: bool, init_memory: bool) -> None
         except OSError:
             pass
         raise
-
 _install_with_dependencies_body = install_with_dependencies
-
 def _lifted_install_with_dependencies(project, *args, **kwargs):
     """Install into the given directory, then run the dependency install."""
     return _install_with_dependencies_body(lift_consumer_project(Path(project)), *args, **kwargs)
-
 install_with_dependencies = _lifted_install_with_dependencies
-
 def default_bundle_options() -> dict[str, bool]:
     """Return bundle enablement. Default-on components are true; opt-in stays false."""
     options = {name: True for name in DEFAULT_BUNDLE_COMPONENTS}
     for name in OPT_IN_BUNDLE_COMPONENTS:
         options[name] = False
     return options
-
 def normalize_bundle_options(
     raw: object | None = None, *, honor_env: bool = True
 ) -> dict[str, bool]:
@@ -1504,7 +1409,6 @@ def normalize_bundle_options(
             if raw.get(f"without_{name}"):
                 options[name] = False
     return options
-
 def _bundle_flags_set(args: argparse.Namespace) -> bool:
     """True when a resolved component flag differs from the built-in default."""
     for name in (*DEFAULT_BUNDLE_COMPONENTS, *OPT_IN_BUNDLE_COMPONENTS):
@@ -1512,7 +1416,6 @@ def _bundle_flags_set(args: argparse.Namespace) -> bool:
         if getattr(args, f"without_{attr}", False) or getattr(args, f"with_{attr}", False):
             return True
     return False
-
 def bundle_from_install_args(args: argparse.Namespace) -> dict[str, bool]:
     """Resolve install CLI flags. Explicit CLI wins over a stored file."""
     raw: dict[str, object] = {}
@@ -1523,7 +1426,6 @@ def bundle_from_install_args(args: argparse.Namespace) -> dict[str, bool]:
         if getattr(args, f"with_{attr}", False):
             raw[f"with_{name}"] = True
     return normalize_bundle_options(raw, honor_env=True)
-
 def write_bundle_options(project: Path, options: dict[str, bool]) -> Path:
     """Persist operator bundle enablement under `.chaos-engine-state/`."""
     project = project.resolve()
@@ -1538,7 +1440,6 @@ def write_bundle_options(project: Path, options: dict[str, bool]) -> Path:
     }
     target.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return target
-
 def read_bundle_options(project: Path) -> dict[str, bool]:
     """Load persisted bundle options; missing file means full default-on."""
     path = project.resolve() / BUNDLE_OPTIONS_PATH

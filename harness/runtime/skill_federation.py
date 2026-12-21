@@ -8,7 +8,7 @@ RETIRED = (
   "codebase-onboarding", "requirements-intake",
 )
 PRUNE_CAP = 5
-COPY_HOSTS = frozenset({"codex", "gemini", "antigravity"})
+COPY_HOSTS = frozenset({"codex", "cursor", "gemini", "antigravity"})
 def file_sha(path: Path) -> str:
   return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 def zip_entries(pkg: Path) -> int:
@@ -126,8 +126,12 @@ def skill_impact(anchor: str, citations: list[str]) -> list[str]:
 def discover(repo_skills: Path, shared_manifest: Path | None) -> list[str]:
   found = [p.name for p in Path(repo_skills).iterdir() if (p / "SKILL.md").is_file()] if Path(repo_skills).is_dir() else []
   if shared_manifest and Path(shared_manifest).is_file():
-    data = json.loads(Path(shared_manifest).read_text(encoding="utf-8"))
-    found.extend(str(x) for x in data.get("skills") or [])
+    try:
+      data = json.loads(Path(shared_manifest).read_text(encoding="utf-8"))
+      if isinstance(data, dict):
+        found.extend(str(x) for x in data.get("skills") or [])
+    except (OSError, ValueError):
+      pass
   return sorted(set(found))
 def cache_key(head: str, blob: bytes) -> str:
   return hashlib.sha256(head.encode() + blob).hexdigest()

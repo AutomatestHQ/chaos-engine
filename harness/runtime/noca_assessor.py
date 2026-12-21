@@ -41,12 +41,15 @@ def assess_with_retries(
     if wal_conn is not None:
       from runtime.wal_journal import begin_mutating_effect, complete_mutating_effect, tool_call_digest
       sha = tool_call_digest("noca_assess", {"attempt": idx, "doc": doc if isinstance(doc, dict) else str(doc)})
-      begin_mutating_effect(wal_conn, act_id or "noca-assess", idx, sha)
+      st = begin_mutating_effect(wal_conn, act_id or "noca-assess", idx, sha)
+      if st.get("replay"):
+        return {**last, "ok": st.get("status") == "COMMITTED", "code": "replayed", "replay": True, "attempts": idx, "retries": idx - 1}
       last = assess(doc, receipts=receipts, artifacts=artifacts, semantic_ok=semantic_ok)
       complete_mutating_effect(wal_conn, act_id or "noca-assess", idx, sha, hashlib.sha256(str(last.get("code") or "").encode()).hexdigest())
     else:
       last = assess(doc, receipts=receipts, artifacts=artifacts, semantic_ok=semantic_ok)
-    if last.get("ok") or not replay_decision(str(last.get("status") or ""))["replay"]:
+    st_hint = str(doc.get("status") or "") if isinstance(doc, dict) else ""
+    if last.get("ok") or not replay_decision(st_hint)["replay"]:
       return {**last, "attempts": idx, "retries": idx - 1}
   count = min(len(attempts), limit)
   return {**last, "attempts": count, "retries": max(0, count - 1)}

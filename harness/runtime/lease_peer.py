@@ -4,7 +4,7 @@ import ctypes, math, os, re, socket, struct, sys
 PLACEHOLDERS = frozenset({"local", "none", "sk-1", "dummy", "changeme", "password"})
 _TOK_PREFIX = re.compile(r"^(?:sk-|ghp_|AKIA|Bearer\s)", re.I)
 _HDR_SECRET = re.compile(r"(?i)^((?:set-cookie|authorization|x-api-key):)\s*.+$")
-_URL_CRED = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s@?#]+@")
+_URL_CRED = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s?#]+@")
 SO_PEERCRED = getattr(socket, "SO_PEERCRED", None)
 def _shannon_entropy(val: str) -> float:
   if not val:

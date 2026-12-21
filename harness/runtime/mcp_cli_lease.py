@@ -591,6 +591,7 @@ class McpBroker:
             self._srv.bind(("127.0.0.1", 0))
             self.endpoint = f"tcp://127.0.0.1:{self._srv.getsockname()[1]}"
         self._srv.listen(16); self._srv.settimeout(0.2)
+        proc_utils.apply_task_write_guard(self.project)
         self._thread = threading.Thread(target=self._serve, daemon=True); self._thread.start()
         _write_lease(_broker_state_path(self.project), {"pid": os.getpid(), "pid_start_token": proc_utils.pid_start_token(os.getpid()), "endpoint": self.endpoint, "token": self.token, "expires_wall": time.time() + self.ttl})
     def child_env(self, base_env: dict[str, str] | None = None) -> dict[str, str]:
@@ -679,12 +680,17 @@ class McpBroker:
             server, tool = str(req.get("server") or "").strip(), str(req.get("tool") or "").strip()
             arguments = req.get("arguments") if isinstance(req.get("arguments"), dict) else {}
             from runtime.lease_peer import route_ok as _route_ok, scrub_journal as _scrub_j
-            if not _route_ok(str(req.get("route") or tool)):
+            if not _route_ok(server) or not _route_ok(tool) or ("route" in req and not _route_ok(str(req.get("route") or ""))):
                 self._send(conn, {"ok": False, "code": 400, "error": "unsafe route"}); return
             if server == "chaos-brain" and tool in DEFERRED_TOOLS:
+                sig = hashlib.sha256(json.dumps({"server": server, "tool": tool, "args": arguments}, sort_keys=True, default=str).encode()).hexdigest()
+                if sig in self.denied_digests:
+                    self._send(conn, {"ok": False, "code": 403, "error": "denied by broker policy"}); return
                 try:
                     res = DEFERRED_TOOLS[tool](self.project, arguments)
                     self._send(conn, {"ok": True, "result": res})
+                except PermissionError as exc:
+                    self._send(conn, {"ok": False, "code": 403, "error": _scrub_j(str(exc), [self.token])})
                 except Exception as exc:  # noqa: BLE001
                     self._send(conn, {"ok": False, "code": 500, "error": _scrub_j(str(exc), [self.token])})
                 return
@@ -722,9 +728,17 @@ class McpBroker:
         self._thread.join(timeout=2.0); self._cleanup_files()
 def _deferred_brain_explore(project: Path, arguments: dict) -> dict:
     from runtime.codegraph_wal import graph_slice
-    db_raw = arguments.get("db_path")
-    spill_raw = arguments.get("spill_dir")
-    out = graph_slice(str(arguments.get("query") or ""), project, db_path=Path(str(db_raw)) if db_raw else None, spill_dir=Path(str(spill_raw)) if spill_raw else None)
+    base = Path(project).resolve()
+    def _confine(raw: object, label: str) -> Path | None:
+        if not raw: return None
+        p = Path(str(raw))
+        cand = p if p.is_absolute() else (base / p)
+        if cand.is_symlink() or not cand.resolve().is_relative_to(base):
+            raise PermissionError(f"{label} escapes project root")
+        return cand.resolve()
+    db_p = _confine(arguments.get("db_path"), "db_path")
+    spill_p = _confine(arguments.get("spill_dir"), "spill_dir")
+    out = graph_slice(str(arguments.get("query") or ""), base, db_path=db_p, spill_dir=spill_p)
     return {"slice": out, "bytes": len(out.encode("utf-8"))}
 DEFERRED_TOOLS: dict[str, object] = {"brain_explore": _deferred_brain_explore}
 def register_deferred_tool(name: str, handler: object) -> None:

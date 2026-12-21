@@ -14,7 +14,6 @@ def apply_mcp_doctor_status(
     if mcp_status_value == "healthy":
         return
     if mcp_status_value in {"compatible-legacy", "degraded", "sync-advisory"}:
-        # Memory default-branch write gate is advisory for required mcps (#5630).
         mcps["status"] = "compatible-legacy"
         _attach_probe_fields(mcps, mcp_status)
         return
@@ -25,7 +24,6 @@ def apply_mcp_doctor_status(
         named = component_fix_next("mcps", mcps)
         if named:
             mcps["fixNext"] = named
-
 def apply_hooks_probe_failure(result: dict[str, object], components: object) -> None:
     """Name a failed hook runtime probe (#5680)."""
     result["status"] = "recovery-required"
@@ -38,7 +36,6 @@ def apply_hooks_probe_failure(result: dict[str, object], components: object) -> 
     named = component_fix_next("hooks", hooks)
     if named:
         hooks["fixNext"] = named
-
 def attach_host_environment_finding(
     component: dict[str, object],
     *,
@@ -55,7 +52,6 @@ def attach_host_environment_finding(
     if isinstance(code, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", code):
         finding["code"] = code
     component["hostEnvironment"] = finding
-
 def apply_hooks_host_environment_probe(
     result: dict[str, object],
     components: object,
@@ -86,7 +82,6 @@ def apply_hooks_host_environment_probe(
         ),
         code=HOOKS_PROBE_FAILED_CODE,
     )
-
 def apply_ce_plugin_pin_doctor(
     result: dict[str, object],
     components: object,
@@ -111,7 +106,6 @@ def apply_ce_plugin_pin_doctor(
     error = error_fn(enabled if isinstance(enabled, dict) else None)
     if not error:
         return
-    # Heal: rewrite enable list to CE trio when marketplace name is known.
     marketplace = "chaos-engine-project"
     marketplaces = payload.get("extraKnownMarketplaces")
     if isinstance(marketplaces, dict) and marketplaces:
@@ -132,7 +126,6 @@ def apply_ce_plugin_pin_doctor(
         components["plugins"]["fixNext"] = (
             "Enable only chaos-engine, caveman, and ponytail plugins."
         )
-
 def apply_dual_grok_hook_doctor(result: dict[str, object], project: Path) -> None:
     """Report when Claude-compat settings and native .grok hooks are both active."""
     claude = project / ".claude" / "settings.json"
@@ -155,12 +148,10 @@ def apply_dual_grok_hook_doctor(result: dict[str, object], project: Path) -> Non
         "reason": "both Claude-compat and native .grok hooks are active",
         "code": "CE_DUAL_GROK_HOOKS",
     }
-
 def apply_grok_lean_doctor(result: dict, project: Path) -> None:
     """Attach lean-compat / lean-skills / skill-dedupe advisories (#5802/#5804/#5805)."""
     import importlib.util as _ilu
     import sys as _sys
-
     path = runtime_module(checkout_root(), "grok_lean_config.py")
     if not path.is_file():
         return
@@ -201,15 +192,12 @@ def apply_grok_lean_doctor(result: dict, project: Path) -> None:
     tip = mod.doctor_lean_skills_tip(project)
     if isinstance(tip, dict) and tip.get("status") == "sync-advisory":
         hosts["grokLeanSkills"] = tip
-    # skill dedupe best-effort (also inside grok_runtime_status)
     dedupe = mod.doctor_grok_skill_dedupe(project)
     if isinstance(dedupe, dict) and dedupe.get("status") != "skipped":
         hosts["grokSkillDedupe"] = dedupe
-
 def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
     """Doctor: self-heal companions + identity via official CE publish paths (#5806/#5807/#5811)."""
     import importlib.util as _ilu
-
     components = result.get("components")
     if not isinstance(components, dict):
         components = {}
@@ -225,10 +213,8 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
         present = (project / rel).is_file()
         if enabled and not present:
             missing_enabled.append(name)
-
     healed: dict[str, object] = {}
     if missing_enabled:
-        # Official CE companion install = rematerialize vendor pins (same bytes as install).
         hosts_path = runtime_module(checkout_root(), "hosts.py")
         if hosts_path.is_file():
             spec = _ilu.spec_from_file_location("ce_hosts_companion_heal", hosts_path)
@@ -236,7 +222,6 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
                 hosts_mod = _ilu.module_from_spec(spec)
                 try:
                     import sys as _sys
-
                     previous = _sys.dont_write_bytecode
                     _sys.dont_write_bytecode = True
                     _prev = _sys.modules.get(spec.name)
@@ -256,7 +241,6 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
                     )
                 except (OSError, ValueError, AttributeError) as error:
                     healed = {"status": "failed", "error": str(error), "missing": missing_enabled}
-
     for name, rel in (
         ("caveman", "plugins/caveman/skills/caveman/SKILL.md"),
         ("ponytail", "plugins/ponytail/skills/ponytail/SKILL.md"),
@@ -282,10 +266,8 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
                 "detail": detail,
             }
             continue
-        # Heal failed — agentic handoff with official install command, not bare doctor choreography.
         doctor = f"{_doctor_python_cli()} .chaos-engine/install.py doctor --project ."
         repair = f"{_doctor_python_cli()} .chaos-engine/install.py repair --project . --component plugins"
-        # Portable tree must not embed origin repo URLs (forbiddenTokens).
         oneliner = "the ChaosEngine install one-liner from INSTALL.md"
         handoff_dir = project / ".chaos-engine-state"
         handoff_dir.mkdir(parents=True, exist_ok=True)
@@ -315,7 +297,6 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
                 encoding="utf-8",
             )
         except OSError:
-            # Best-effort handoff file; doctor still returns sync-advisory + agentPrompt.
             pass
         components[key] = {
             "status": "sync-advisory",
@@ -327,13 +308,9 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
             ),
             "agentPrompt": prompt,
         }
-        # Keep overall status advisory when heal attempted; do not force recovery-required
-        # when an official install path is documented for the operator/agent.
-
     identity_path = runtime_module(checkout_root(), "identity_md.py")
     if identity_path.is_file():
         import sys as _sys
-
         spec = _ilu.spec_from_file_location("ce_identity_doctor", identity_path)
         if spec is not None and spec.loader is not None:
             mod = _ilu.module_from_spec(spec)
@@ -357,7 +334,6 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
                 "taskImpact": "advisory",
                 **{k: v for k, v in identity.items() if k != "status"},
             }
-
 def apply_mcp_policy_doctor(
     result: dict[str, object],
     components: object,
@@ -375,7 +351,6 @@ def apply_mcp_policy_doctor(
         mcps["detail"] = project_error
         mcps["fixNext"] = policy_mod.HEAL_PROMPT
         return
-    # #5781: when gh is healthy, strip user-host GitHub MCP during doctor/repair path.
     repair_fn = getattr(policy_mod, "repair_user_github_mcp", None)
     if callable(repair_fn):
         try:
@@ -427,13 +402,11 @@ def apply_mcp_policy_doctor(
             skills["fixNext"] = (
                 "Remove vendored Grok office/game skills from the overlay catalog."
             )
-    # #5780: document unfixable Grok host-product limits when extras cannot be deleted.
     grok_status = getattr(policy_mod, "grok_host_product_status", None)
     if callable(grok_status):
         hosts = components.get("hosts")
         if isinstance(hosts, dict):
             hosts["grokHostProduct"] = grok_status()
-
 def _codex_hook_config_texts(project: Path) -> tuple[str, ...]:
     """Project Codex config plus the user config. Tests pass texts directly."""
     texts: list[str] = []
@@ -448,7 +421,6 @@ def _codex_hook_config_texts(project: Path) -> tuple[str, ...]:
         except (OSError, UnicodeError):
             continue
     return tuple(texts)
-
 def memory_cli_miss_is_absent_store(dependency_status: object, retrieval: object) -> bool:
     """True when a missing runtime's memory CLI failure is absence, not recovery.
 
@@ -461,7 +433,6 @@ def memory_cli_miss_is_absent_store(dependency_status: object, retrieval: object
         return False
     code = str(retrieval.get("code") or "")
     return code not in {"memory-store-schema-invalid", "memory-check-invalid-store"}
-
 def doctor_with_dependencies(
     project: Path, *, verify_clients: bool = True, probe_retrieve: bool = False
 ) -> dict[str, object]:
@@ -491,10 +462,6 @@ def doctor_with_dependencies(
             account_commands = commands
     components = result.get("components")
     dependency_status = dependency.get("status") if isinstance(dependency, dict) else None
-    # Skip-tools never creates a runtime. Probing memory then reports
-    # recovery-required for a store this install did not create. A wiped runtime
-    # still probes, but a CLI miss stays an advisory absence. A provisioned
-    # runtime still probes. A missing interpreter still fails closed below.
     if not (dependency_status == "absent" and tools_were_skipped(target)):
         retrieval = host_controller.retrieval_runtime_status(project.resolve(), account_commands)
         retrieval_status = str(retrieval.get("status") or "recovery-required")
@@ -508,8 +475,6 @@ def doctor_with_dependencies(
                 code = retrieval.get("code")
                 if isinstance(code, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", code):
                     components["memory"]["code"] = code
-            # compatible-legacy / sync-advisory / degraded, and an absent CLI
-            # on a missing runtime, must not flip overall (#G1, #547).
             if retrieval_status not in DOCTOR_NON_ESCALATING_STATUSES | {"absent"}:
                 result["status"] = "recovery-required"
     managed_python = resolve_managed_python(generation_path, account_commands)
@@ -531,12 +496,10 @@ def doctor_with_dependencies(
             ),
         )
         if not host_controller.hook_runtime_healthy(project.resolve(), managed_python):
-            # Owned hook payload stays healthy; host runtime probe is advisory (#5699).
             apply_hooks_host_environment_probe(result, components)
     apply_merge_handoff_fix_next(project.resolve(), components)
     try:
         import importlib.util as _ilu
-
         policy_path = runtime_module(checkout_root(), "mcp_policy.py")
         if policy_path.is_file() and isinstance(components, dict):
             _spec = _ilu.spec_from_file_location("ce_mcp_policy_doctor", policy_path)
@@ -618,11 +581,9 @@ def doctor_with_dependencies(
                 )
                 _mod.apply_official_self_heal_fix_next(project.resolve(), components)
     except (OSError, RuntimeError, ValueError, AttributeError, ImportError, TypeError):
-        # Optional #5689/#5811 probes; missing helpers must not crash doctor.
         pass
     try:
         import errno as _errno
-
         prereq_path = runtime_module(checkout_root(), "prerequisites.py")
         stale_entries: list[str] = []
         fix_next_msg = ""
@@ -683,7 +644,6 @@ def doctor_with_dependencies(
     )
     reconcile_doctor_overall_status(result)
     if not verify_clients:
-        # Still attach activationProof from receipt when available (no live CLI probe).
         result.setdefault("activationProof", {})
         result.setdefault(
             "phaseLedger",
@@ -710,7 +670,6 @@ def doctor_with_dependencies(
         ledger_path = runtime_module(checkout_root(), "phase_ledger.py")
         if ledger_path.is_file():
             import importlib.util as _ilu
-
             _spec = _ilu.spec_from_file_location("chaos_engine_phase_ledger_doctor", ledger_path)
             if _spec is not None and _spec.loader is not None:
                 _mod = _ilu.module_from_spec(_spec)
@@ -731,7 +690,6 @@ def doctor_with_dependencies(
         metrics_path = runtime_module(checkout_root(), "learning.py")
         if metrics_path.is_file():
             import importlib.util as _ilu
-
             _spec = _ilu.spec_from_file_location(
                 "chaos_engine_learning_metrics_doctor", metrics_path
             )
@@ -754,7 +712,6 @@ def doctor_with_dependencies(
         brief_path = runtime_module(checkout_root(), "ce_brief.py")
         if brief_path.is_file():
             import importlib.util as _ilu
-
             _spec = _ilu.spec_from_file_location(
                 "chaos_engine_ce_brief_doctor", brief_path
             )
@@ -775,7 +732,6 @@ def doctor_with_dependencies(
         result["ceBrief"] = {"schemaVersion": 1, "status": "absent"}
     reconcile_doctor_overall_status(result)
     return result
-
 _SECRET_FIELD = re.compile(
     r"(?:authorization|credential|password|private.?key|secret|token)", re.IGNORECASE
 )
@@ -805,7 +761,6 @@ _DIAGNOSTIC_REQUIRED_FIELDS = {
     kind: frozenset(fields) - _DIAGNOSTIC_OPTIONAL_FIELDS.get(kind, frozenset())
     for kind, fields in _DIAGNOSTIC_FIELDS.items()
 }
-
 def _diagnostic_value(value: object, project: Path) -> object:
     """Return bounded, canonical JSON data without paths or credential-shaped fields."""
     if isinstance(value, dict):
@@ -814,8 +769,6 @@ def _diagnostic_value(value: object, project: Path) -> object:
             if key in {"path", "root"}:
                 continue
             child = value[key]
-            # A doctor row such as secret-guard carries status. Dropping the key
-            # leaves overall recovery-required with no visible component.
             if _SECRET_FIELD.search(key) and not (
                 isinstance(child, dict) and "status" in child
             ):
@@ -837,7 +790,6 @@ def _diagnostic_value(value: object, project: Path) -> object:
     if value is None or type(value) in {bool, int, float}:
         return value
     return type(value).__name__
-
 def validate_diagnostic_json(document: object) -> dict[str, object]:
     """Reject schema drift in the current diagnostic contract."""
     if not isinstance(document, dict) or document.get("schemaVersion") != 2:
@@ -855,7 +807,6 @@ def validate_diagnostic_json(document: object) -> dict[str, object]:
             "diagnostic JSON is missing required fields: " + ", ".join(sorted(missing))
         )
     return document
-
 def apply_static_overlay_doctor(state: dict[str, object], project: Path) -> None:
     """Give status the doctor's static policy-overlay row so --digest agrees (#6225)."""
     match_path = runtime_module(checkout_root(), "overlay_match.py")
@@ -877,22 +828,18 @@ def apply_static_overlay_doctor(state: dict[str, object], project: Path) -> None
         raise
     if hasattr(module, "apply_policy_hash_doctor"):
         module.apply_policy_hash_doctor(state, project, probe_retrieve=False)
-
 def status_json(project: Path, *, active_probes: bool = False) -> dict[str, object]:
     """Expose the stable secret-free status JSON v2 contract."""
     if active_probes:
         state = doctor_with_dependencies(project, probe_retrieve=True)
     else:
         state = status_with_dependencies(project)
-        # Required `plugins` must never look healthier than doctor when a native
-        # client CLI is present (#5619 status ⊆ doctor).
         target = project.resolve() / INSTALL_DIRECTORY
         if target.is_dir() and not (project.resolve() / ACCOUNT_ROLLBACK_JOURNAL_NAME).exists():
             try:
                 host_controller = load_installed_controller(target, "hosts")
                 apply_plugin_client_health(state, project, host_controller)
             except (OSError, RuntimeError, ValueError):
-                # Status stays fail-closed via existing component/file checks.
                 pass
         apply_static_overlay_doctor(state, project.resolve())
     apply_git_husk_doctor(state, Path(project).resolve())
@@ -904,7 +851,6 @@ def status_json(project: Path, *, active_probes: bool = False) -> dict[str, obje
         **_diagnostic_value(state, project.resolve()),  # type: ignore[arg-type]
     }
     return validate_diagnostic_json(payload)
-
 def explain_json(
     project: Path,
     event: str,
@@ -940,7 +886,6 @@ def explain_json(
         "identity": CANONICAL_IDENTITY,
         "kind": "explain",
     })
-
 def uninstall_with_dependencies(
     project: Path,
     *,
@@ -954,7 +899,6 @@ def uninstall_with_dependencies(
     """
     project = project.resolve()
     import runtime.installer_ux.preview as uninstall_preview
-
     if plan_fingerprint:
         uninstall_preview.refuse_stale_plan(project, plan_fingerprint)
     if dry_run:
@@ -968,7 +912,6 @@ def uninstall_with_dependencies(
     try:
         _uninstall_with_dependencies(project)
     except Exception:
-        # Keep live receipt blobs when teardown aborts mid-flight.
         uninstall_preview.restore_retained_blobs(project, retained_blobs)
         raise
     uninstall_preview.release_uninstalled_blobs(project, receipt_raw)
@@ -987,7 +930,6 @@ def uninstall_with_dependencies(
         pass
     except OSError as exc:
         sys.stderr.write(f"warning: kmw prefs cleanup skipped: {exc}\n")
-
 def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, and core teardown.
     project: Path,
 ) -> None:
@@ -999,7 +941,6 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
             raise ValueError("rollback recovery is required before uninstall")
         target = project / INSTALL_DIRECTORY
         try:
-            # Loaded before core removal deletes the file it lives in (#6230).
             receipt_shim = _receipt_shim_module()
         except (ImportError, OSError):
             receipt_shim = None
@@ -1056,7 +997,6 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
                 host_controller.finalize_uninstall(project, images_confirmed=True)
             try:
                 from runtime import setup_optimizer as _so
-
                 _so.heal_orphaned_project_hooks(project)
             except Exception:
                 pass
@@ -1068,7 +1008,6 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
             uninstall(project, _locked=True)
             return
         preserve_owned_edits(project)
-        # Controller drift raises here, before those modules are imported.
         allow_edits = content_edits_allow_uninstall(project)
         if not allow_edits:
             verify_install(target)
@@ -1100,7 +1039,6 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
             if host_receipt_present:
                 host_controller.prepare_uninstall(project)
                 host_prepared = True
-            # else: wiped-runtime quarantine already removed host state
             if generation_mode:
                 controller.prepare_generation_remove(
                     project,
@@ -1155,11 +1093,8 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
             unwire_receipt_shims(project, receipt_shim)
         if host_prepared:
             host_controller.finalize_uninstall(project, images_confirmed=True)
-        # A second install records the host receipt as changed. Restoring those
-        # bytes before finalize rewrites phase "removing" and host removal raises.
         _restore_pre_install_bytes(project)
         if consumer is not None:
-            # #6237: remove only our marked info/exclude block.
             consumer.remove_exclude(project)
         if callable(remove_kmw):
             try:
@@ -1169,7 +1104,6 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
         if user_overlay is not None:
             user_overlay.remove_pointer(project)
         _uninstall_store_schedule(project)
-
 def finalize_dependency_tombstone(removing: Path) -> None:
     if is_link_or_reparse(removing):
         raise ValueError("dependency removal path is a link or reparse point")
@@ -1246,7 +1180,6 @@ def finalize_dependency_tombstone(removing: Path) -> None:
         directory.rmdir()
     receipt_path.unlink()
     removing.rmdir()
-
 def stage_project_packs(project: Path, source: Path) -> None:
     """
     Copy project `ce-pack` and `ce-addons` trees beside a chaos-engine snapshot.
@@ -1268,7 +1201,6 @@ def stage_project_packs(project: Path, source: Path) -> None:
                 continue
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(path, destination, ignore=shutil.ignore_patterns("__pycache__"))
-
 def _overlay_match_module():
     spec = importlib.util.spec_from_file_location(
         "ce_overlay_match_repair", runtime_module(checkout_root(), "overlay_match.py")
@@ -1287,7 +1219,6 @@ def _overlay_match_module():
             sys.modules[spec.name] = _prev
         raise
     return module
-
 def _repair_policy_overlay(project: Path, runner) -> dict[str, object]:
     """Heal doctor's policy-overlay drift: reinstall from a snapshot of the checkout's source.
 
@@ -1296,13 +1227,11 @@ def _repair_policy_overlay(project: Path, runner) -> dict[str, object]:
     import shutil as _shutil
     import subprocess
     import tempfile
-
     match = _overlay_match_module()
     source, overlay = project / "chaos-engine", project / INSTALL_DIRECTORY
     if not overlay.is_dir():
         raise ValueError("ChaosEngine core is missing; rerun the install one-liner before repair")
     if not match.is_repository_checkout(project):
-        # The directory is a forwarding shim, not a tree we can reinstall from.
         removed = (
             remove_nested_install_artifacts(overlay) if match.nested_overlay_drift(overlay) else []
         )
@@ -1335,7 +1264,6 @@ def _repair_policy_overlay(project: Path, runner) -> dict[str, object]:
         return {"status": "repaired", "component": "policy-overlay", "action": action, "removed": removed}
     refusal = linked_worktree_refusal(project)
     if refusal:
-        # #7229: install refuses linked worktrees; give its exact fix instead of "reinstall failed".
         raise ValueError("policy-overlay drift in a " + refusal)
     commit = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
         ["git", "-C", str(project), "rev-parse", "HEAD"],
@@ -1356,7 +1284,6 @@ def _repair_policy_overlay(project: Path, runner) -> dict[str, object]:
             installed_id = distribution.get("id")
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError):
         installed_id = None
-    # Reidentify against the staged pack. A recorded id must not force the other distribution.
     rematerialize = resolve_rematerialize_distribution(installed_id, snapshot, project)
     argv = [sys.executable, str(snapshot / "install.py"), "install", "--project", str(project),
             "--source", str(snapshot), "--commit", commit, "--distribution", rematerialize, "--no-input"]
@@ -1371,7 +1298,6 @@ def _repair_policy_overlay(project: Path, runner) -> dict[str, object]:
         raise ValueError("policy-overlay still drifts after reinstall: " + ", ".join(left[:5]))
     return {"status": "repaired", "component": "policy-overlay",
             "action": "reinstalled-from-local-source", "healed": mismatches}
-
 def _is_app_control_block(error: BaseException) -> bool:
     """True when Windows Smart App Control / WDAC blocked the tool probe."""
     if getattr(error, "code", None) == "CE-OS-APP-CONTROL-BLOCKED":
@@ -1394,7 +1320,6 @@ def _is_app_control_block(error: BaseException) -> bool:
             "failed to spawn python child process",
         )
     )
-
 def _store_runtime_is_healthy(
     project: Path,
     name: str,
@@ -1447,7 +1372,6 @@ def _store_runtime_is_healthy(
     if isinstance(cmd, str) and cmd.strip():
         return Path(cmd).is_file()
     return False
-
 def _fast_store_refresh_succeeded(project: Path, name: str, refreshed: str) -> bool:
     if refreshed.startswith("skipped:") or refreshed.startswith("failed"):
         return False
@@ -1459,7 +1383,6 @@ def _fast_store_refresh_succeeded(project: Path, name: str, refreshed: str) -> b
         except (KeyError, OSError, RuntimeError, ValueError):
             return False
     return True
-
 def _align_mempalace_repair_payload(
     project: Path, target: Path, host_controller: object, payload: dict[str, object]
 ) -> None:
@@ -1495,7 +1418,6 @@ def _align_mempalace_repair_payload(
         else:
             payload["status"] = "skipped"
             payload["reason"] = str(config_result.get("reason") or "config-write-failed")
-
 def _repair_dependency_component(
     project: Path,
     name: str,
@@ -1508,9 +1430,7 @@ def _repair_dependency_component(
 ) -> dict[str, object]:
     """Repair memory, mempalace, graphify, and tools, or reject an unknown component."""
     import subprocess
-
     if name == "retrieval-config":
-        # #7465: merge missing owned MemPalace excludes without clobbering user entries.
         if hasattr(host_controller, "ensure_owned_mempalace_excludes"):
             merged = bool(host_controller.ensure_owned_mempalace_excludes(project))
         else:
@@ -1629,7 +1549,6 @@ def _repair_dependency_component(
             _install_store_schedule(project)
         return payload
     raise ValueError(f"repair not implemented for component: {name}")
-
 def _ethics_text_pins() -> dict[str, str]:
     """ETHICS_TEXT_SHA256 from the sibling token_economy module. No second table."""
     path = runtime_module(checkout_root(), "token_economy.py")
@@ -1656,7 +1575,6 @@ def _ethics_text_pins() -> dict[str, str]:
             raise ValueError("ethics text hash mismatch: token_economy.py")
         typed[relative] = digest
     return typed
-
 def restore_pinned_ethics_texts(project: Path, target: Path) -> list[str]:
     """Copy pinned ethics texts from the package tree onto the overlay.
 
@@ -1707,7 +1625,6 @@ def restore_pinned_ethics_texts(project: Path, target: Path) -> list[str]:
                 temporary.unlink()
         restored.append(relative)
     return restored
-
 def _repair_core_component(project: Path, target: Path, name: str) -> dict[str, object]:
     """Verify core after putting pinned ethics texts back from the package."""
     if not target.exists():
@@ -1736,7 +1653,6 @@ def _repair_core_component(project: Path, target: Path, name: str) -> dict[str, 
             "restored": restored,
         }
     return {"status": "repaired", "component": name, "action": "verified"}
-
 def repair_component(  # noqa: MC0001 - component switch keeps one operator entrypoint.
     project: Path,
     component: str,
@@ -1745,7 +1661,6 @@ def repair_component(  # noqa: MC0001 - component switch keeps one operator entr
 ) -> dict[str, object]:
     """Zero-LLM targeted repair for one capability component (no full wipe)."""
     import subprocess
-
     project = project.resolve()
     name = str(component).strip().casefold()
     if name not in REPAIRABLE_COMPONENTS:
@@ -1786,11 +1701,9 @@ def repair_component(  # noqa: MC0001 - component switch keeps one operator entr
                     for key, value in account_payload["commands"].items()
                     if isinstance(key, str) and isinstance(value, str)
                 }
-        # Clear stale account journals that block bind when hosts receipt is gone (#5636).
         recover_account_rollback_journal(project)
         if name == "maven-tools-mcp":
             host_receipt = project / ".chaos-engine-hosts.json"
-
             def rebind() -> None:
                 if not host_receipt.exists() and not is_link_or_reparse(host_receipt):
                     return
@@ -1801,13 +1714,10 @@ def repair_component(  # noqa: MC0001 - component switch keeps one operator entr
                     capability_policy_digest=repair_capability,
                     account_commands=account_commands,
                 )
-
             return repair_maven_tools(
                 project, target, host_controller, runner=runner, rebind=rebind
             )
         if name == "plugins":
-            # Republish marketplace/plugins via host install preflight path, then
-            # activate detected clients — no full dependency wipe.
             quarantine_orphaned_host_receipt(project)
             host_controller.install(
                 project,
@@ -1827,8 +1737,6 @@ def repair_component(  # noqa: MC0001 - component switch keeps one operator entr
                 },
             }
         if name == "hosts":
-            # #5633: quarantine drifted receipt/anchors before rebind when deps+core
-            # are healthy so repair is not fail-closed on upgrade adapter drift.
             quarantine_orphaned_host_receipt(project)
             host_controller.install(
                 project,
@@ -1864,5 +1772,4 @@ def repair_component(  # noqa: MC0001 - component switch keeps one operator entr
             repair_capability,
             account_commands,
         )
-
 _repair_component_locked = repair_component

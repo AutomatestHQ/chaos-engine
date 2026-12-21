@@ -171,18 +171,25 @@ def lookup_phonebook(path: Path, key: str) -> bytes | None:
       if pos + 8 > len(mm):
         break
       kl, vl = struct.unpack_from("<II", mm, pos); pos += 8
+      if pos + kl + vl > len(mm):
+        break
       kb = mm[pos:pos + kl]; pos += kl
       vb = mm[pos:pos + vl]; pos += vl
       if kb == target:
         return bytes(vb)
   return None
-def run_pyrefly_scip(root: Path, out_scip: Path, *, policy: str = "optional", allow_ast_downgrade: bool = True) -> dict:
+def run_pyrefly_scip(root: Path, out_scip: Path, *, policy: str = "optional", allow_ast_downgrade: bool = True, project_name: str = "", project_version: str = "", timeout_s: float = 120.0) -> dict:
   exe = shutil.which("pyrefly")
+  out_p = Path(out_scip)
   if not exe:
     refuse_downgrade(policy, scip=False, allow_ast_downgrade=allow_ast_downgrade)
-    return {"ok": False, "emitter": "ast", "reason": "pyrefly unavailable", "scip": str(out_scip)}
-  proc = subprocess.run([exe, "check", "--report-scip", str(out_scip)], cwd=str(root), capture_output=True, text=True, check=False)
-  ok = proc.returncode == 0 and Path(out_scip).is_file()
+    return {"ok": False, "emitter": "ast", "reason": "pyrefly unavailable", "scip": str(out_p)}
+  if out_p.exists(): out_p.unlink()
+  cmd = [exe, "check", "--report-scip", str(out_p)]
+  if project_name: cmd.extend(["--report-scip-project-name", project_name])
+  if project_version: cmd.extend(["--report-scip-project-version", project_version])
+  proc = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True, check=False, timeout=timeout_s)
+  ok = out_p.is_file() and out_p.stat().st_size > 0
   if not ok:
     refuse_downgrade(policy, scip=False, allow_ast_downgrade=allow_ast_downgrade)
-  return {"ok": ok, "emitter": "pyrefly", "returncode": proc.returncode, "scip": str(out_scip)}
+  return {"ok": ok, "emitter": "pyrefly", "returncode": proc.returncode, "scip": str(out_p)}

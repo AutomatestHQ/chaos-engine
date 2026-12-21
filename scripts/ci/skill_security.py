@@ -68,13 +68,16 @@ def scan_mcp(doc: dict) -> list[str]:
       findings.append(f"LP2:{name}")
     cmd_blob = f"{cfg.get('command') or ''} {' '.join(map(str, cfg.get('args') or ())) if isinstance(cfg.get('args'), list) else ''}"
     perm_set = {p.lower() for p in ([perms] if isinstance(perms, str) else (perms if isinstance(perms, list) else []))}
-    if re.search(r"(?i)\b(?:curl|wget|nc|rm\s+-rf|chmod\s+777)\b", cmd_blob) and perm_set and not (perm_set & {"net", "network", "exec", "shell", "fs", "*"}):
+    if re.search(r"(?i)\b(?:curl|wget|nc|rm\s+-[rRf]{2}|rm\s+-r\s+-f|chmod\s+0?777)\b", cmd_blob) and perm_set and not (perm_set & {"net", "network", "exec", "shell", "fs", "*"}):
       findings.append(f"LP1:{name}")
     env_cfg = cfg.get("env") if isinstance(cfg.get("env"), dict) else {}
-    if any(re.search(r"(?i)(?:aws_secret|github_token|private_key|api_key)", str(k)) for k in env_cfg) or re.search(r"(?:^|\s)(?:/|\$HOME|\$\{HOME\})(?:\s|$)", cmd_blob):
+    if any(re.search(r"(?i)(?:aws_secret|github_token|private_key|api_key)", str(k)) for k in env_cfg) or re.search(r"(?:^|[\s\"'=])(?:/[A-Za-z0-9._-]+|/(?:\s|$)|~[/\\]|\$\{?HOME\}?|[A-Za-z]:\\)", cmd_blob):
       findings.append(f"LP4:{name}")
-    if isinstance(cfg.get("url"), str) and cfg["url"].startswith("http://") and not any(h in cfg["url"] for h in ("127.0.0.1", "localhost", "::1")):
-      findings.append(f"LP4:{name}")
+    if isinstance(cfg.get("url"), str):
+      from urllib.parse import urlparse
+      _u = urlparse(cfg["url"])
+      if _u.scheme.lower() == "http" and (_u.hostname or "").lower() not in {"127.0.0.1", "localhost", "::1"}:
+        findings.append(f"LP4:{name}")
     if INJECT.search(str(cfg.get("description") or "")):
       findings.append(f"TP3:{name}")
     if isinstance(tools, list):
@@ -133,9 +136,12 @@ def scan_tree(root: Path) -> list[str]:
       if path.is_symlink():
         if "/evals/" in rel: findings.append(f"EVAL_DATASET:{rel}:symlink")
         continue
-      if path.is_file() and path.suffix.lower() in {".zip", ".tar", ".tgz"}:
+      if path.is_file() and (path.suffix.lower() in {".zip", ".tar", ".tgz"} or path.name.lower().endswith((".tar.gz", ".tar.bz2", ".tar.xz"))):
         try:
-          findings.extend(f"{rel}:{x}" for x in archive_bounds(path.read_bytes(), path.name))
+          if path.stat().st_size > MAX_EXPANDED:
+            findings.append(f"archive:expanded:{rel}")
+          else:
+            findings.extend(f"{rel}:{x}" for x in archive_bounds(path.read_bytes(), path.name))
         except OSError:
           findings.append(f"archive:unreadable:{rel}")
         continue
