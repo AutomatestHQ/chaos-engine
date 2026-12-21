@@ -1939,9 +1939,10 @@ def source_tree_url(repository: str, commit: str, *, root_layout: bool) -> str:
 
 # install.sh copies this file alone and draws the header before the repository
 # download, so the sibling VERSION file is not there yet. Keep this equal to VERSION.
-_EMBEDDED_VERSION = "1.20261218.7"
+_EMBEDDED_VERSION = "2.0.0"
 
 _MAJOR_VERSION = 1
+_LAUNCH_VERSION = "2.0.0"
 _DERIVED_VERSION_ENV = "CHAOS_ENGINE_DERIVED_VERSION"
 _COMMIT_VERSION_RE = re.compile(r"^[1-9]\d*\.\d{8}\.\d+$")
 _EXTERNAL_DERIVED_VERSION: str | None = None
@@ -1976,6 +1977,10 @@ def derive_commit_version(root: Path, *, major: int = _MAJOR_VERSION, ref: str =
     Self-contained stdlib equivalent of scripts/ci/ce_version.py: install.sh
     downloads bootstrap.py on its own, with no sibling scripts or packages.
     """
+    if major == _MAJOR_VERSION:
+        pin = _version_file_text(root)
+        if pin == _LAUNCH_VERSION or pin.startswith("2."):
+            major = 2
     if major < 1:
         raise ValueError("major must be >= 1")
     git = shutil.which("git")
@@ -2091,7 +2096,9 @@ def _manifest_stamp(root: Path) -> str:
         return ""
     source = document.get("source") if isinstance(document, dict) else None
     version = source.get("version") if isinstance(source, dict) else None
-    return version.strip() if valid_commit_version(version) else ""
+    if valid_commit_version(version) or (isinstance(version, str) and version.strip() == _LAUNCH_VERSION):
+        return version.strip()
+    return ""
 
 
 def startup_commit_version() -> str | None:
@@ -4077,7 +4084,7 @@ def install_receipt_document(
         "clients": dict(clients) if isinstance(clients, dict) else {},
         "trace": trace,
     }
-    if valid_commit_version(version):
+    if valid_commit_version(version) or (isinstance(version, str) and version.strip() == _LAUNCH_VERSION):
         document["version"] = str(version).strip()
     return document
 

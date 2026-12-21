@@ -28,7 +28,7 @@
 
 Spec-only contract for the installer rewrite. This file does not implement
 `install.py`, `hosts.py`, or the wrappers. Delivery PRs for the children
-implement it. Live operator steps today remain in `chaos-engine/INSTALL.md` (repo-only).
+implement it. Live operator steps today remain in [`self-install.md`](self-install.md).
 Caller matrices and acceptance proof live in
 [`installer-program-executable-spec.md`](installer-program.md#installer-program-executable-specification).
 
@@ -230,7 +230,7 @@ Human path. Python is not required before the wrapper.
 
 1. `cd` into the target directory (empty, pack-matched, or
    unmatched).
-2. Run exactly one official one-liner from `chaos-engine/INSTALL.md` (repo-only)
+2. Run exactly one official one-liner from [`self-install.md`](self-install.md)
    (Windows PowerShell `install.ps1`, or macOS/Linux `install.sh`). Do not
    substitute a different upstream URL.
 3. If the TTY shows styled success without `Merge handoff`, run:
@@ -272,7 +272,7 @@ unmatched). It is the agent-facing equivalent of the human one-liner.
 ```
 Install or upgrade ChaosEngine in this project.
 
-1. cd to the project root. Run the official one-liner from chaos-engine/INSTALL.md for this OS (install.ps1 on Windows, install.sh on macOS/Linux). Do not substitute a different repository URL.
+1. cd to the project root. Run the official one-liner from self-install.md for this OS (install.ps1 on Windows, install.sh on macOS/Linux). Do not substitute a different repository URL.
 2. Parse the installer output. If it prints a Merge handoff panel, execute the backtick prompt it printed. Read .chaos-engine-state/merge-handoff.md. Merge only using chaos-engine/references/installer-program.md deterministic merge. Never overwrite foreign handlers, MCP servers, or instruction text outside CHAOSENGINE markers.
 3. If there is no handoff, run: python3 .chaos-engine/install.py doctor --project .  (Windows: py -3 .chaos-engine/install.py doctor --project .)
 4. Follow every fix-next line. Heal unmerged items from the handoff details. Then tell the user to close this chat and start a new session so hosts reload managed guidance. Do not implement a new installer. Do not treat an unmergeable foreign config as a failed install.
@@ -300,7 +300,7 @@ verify. First-install empty next (golden path). Conflict last; it depends on
 success-with-agent-prompt plumbing.
 
 ## Official self-heal
-Required third parties self-heal via each item's official install command (CE vendor publish for companions). See `chaos-engine/INSTALL.md` (repo-only) inventory and [`official_self_heal.py`](../runtime/official_self_heal.py).
+Required third parties self-heal via each item's official install command (CE vendor publish for companions). See [`self-install.md`](self-install.md) and [`official_self_heal.py`](../runtime/official_self_heal.py).
 
 ## Out of scope
 
@@ -325,14 +325,14 @@ Required third parties self-heal via each item's official install command (CE ve
 Sibling of [`installer-program.md`](installer-program.md). Required before the
 first implementing commit on any child. Re-copy onto that child if a cell
 changes. Portable payload must stay free of repository-identity tokens; quote
-artifact ids and upstream URLs only from origin-only `chaos-engine/INSTALL.md` (repo-only)
+artifact ids and upstream URLs only from [`self-install.md`](self-install.md)
 and the live profile catalog.
 
 ### Resolved caller matrix
 
 | Site | Effective cwd/path | Runtime/version/platform | Permissions/trust | Configuration precedence | Input existence |
 | --- | --- | --- | --- | --- | --- |
-| Empty first install | Operator cwd is the empty directory; wrappers install into cwd | POSIX `install.sh` / Windows `install.ps1`; Python bootstrapped | User-scoped uv/npm; no sudo | Official upstream URL from INSTALL.md unless `CHAOS_ENGINE_REPOSITORY` | Directory exists and is writable |
+| Empty first install | Operator cwd is the empty directory; wrappers install into cwd | POSIX `install.sh` / Windows `install.ps1`; Python bootstrapped | User-scoped uv/npm; no sudo | Official upstream URL from self-install.md unless `CHAOS_ENGINE_REPOSITORY` | Directory exists and is writable |
 | Pack-matched first install | Operator cwd is the project root that contains the pack's build manifest | Same wrappers; pack runtime for the pack tool server | Same | `installWhen.mavenArtifactIds` selects `repository` | Root build manifest readable, not a reparse point |
 | Unmatched first install | Operator cwd is the existing project root | Same wrappers | Same | No matching pack id → `portable` | Project files may already include host configs |
 | Upgrade of each profile | Same cwd as the original install | Same wrappers; existing `.chaos-engine/` verified or rematerialized | Receipt-owned replace; persistent data retained | Existing bundle-options + current payload | `.chaos-engine/` present; hosts receipt may be drifted |

@@ -268,7 +268,7 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
             continue
         doctor = f"{_doctor_python_cli()} .chaos-engine/install.py doctor --project ."
         repair = f"{_doctor_python_cli()} .chaos-engine/install.py repair --project . --component plugins"
-        oneliner = "the ChaosEngine install one-liner from INSTALL.md"
+        oneliner = "the ChaosEngine install one-liner from self-install.md"
         handoff_dir = project / ".chaos-engine-state"
         handoff_dir.mkdir(parents=True, exist_ok=True)
         handoff = handoff_dir / "companion-handoff.md"

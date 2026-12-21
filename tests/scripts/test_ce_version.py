@@ -22,7 +22,7 @@ class CeVersionTest(unittest.TestCase):
         cls.mod = _load()
     def test_repo_version_readable(self) -> None:
         value = self.mod.read_version()
-        self.assertRegex(value, r"^[1-9]\d*\.\d{8}\.\d+$")
+        self.assertRegex(value, r"^(?:2\.0\.0|[1-9]\d*\.\d{8}\.\d+)$")
         self.assertEqual(f"CE upgrade {value}", self.mod.upgrade_broadcast())
         self.assertEqual(value, (ROOT / "VERSION").read_text(encoding="utf-8").strip())
     def test_scheme_keys_and_next(self) -> None:

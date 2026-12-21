@@ -1249,7 +1249,7 @@ def install_receipt_document(
         "clients": dict(clients) if isinstance(clients, dict) else {},
         "trace": trace,
     }
-    if valid_commit_version(version):
+    if valid_commit_version(version) or (isinstance(version, str) and version.strip() == _LAUNCH_VERSION):
         document["version"] = str(version).strip()
     return document
 

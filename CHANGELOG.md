@@ -6,18 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- Documented head-SHA review binding, GitHub HTTP 422 self-review `COMMENT` verdicts, merge-only re-review checklists, negative-tested quality gates (no constant-True/bypass flags, input-limited warnings, 2-option A/B), `changelog.d/` + glob test discovery for parallel PRs, and `set -a` env-file export in shell wrappers; compacted `test-design.md` under its 80-line cap (`#970`).
-- Added operational and multi-agent distilled specs and references (`#960`–`#967`): external review triage (`review_findings_log.md`), billing/refund 5-state verification, privacy-safe authoring & archive-as-evidence gate, speech-clip content QA (`<= 2 s` / `<= 10%` mute cap), AI-asset provenance (`PROVENANCE.md`), live rich-editor/RTL composer & identity-switch hygiene, and orchestrator delivery proof / usage economy / hook transparency / headless CLI consult guardrails; regenerated `harness/manifests/harness-index.json`.
-- Added automated retrospective distillation & shared-brain manifest staleness detection (`harness/runtime/retro_distill.py`, `tool.py retro distill`) and bounded `--if-stale` store refresh with `store-snapshot` cleanup on timeout/interrupt (`#968`).
-- Fixed multi-repo `cd` relative path resolution, read-only `--help` script inspection and regex-literal filtering in `delegation_gate`, non-existent non-repo leaf path handling in `entry_gate`/`lifecycle`/`guard_parts/03.py`, user-payload exclusion in Stop `--repo` hints, delete-guard exemptions for gitignored venv/caches and ChaosEngine's `store-snapshot` worktree, user-scope store/state isolation in `stores.py`, and `retrieve --project`/`--repo` parity with `dependency-pointer-missing` local fallback (`#969`).
+- Review binding, quality gates, changelog fragments, and env-file export (`#970`).
+- Distilled specs and references (`#960`–`#967`).
+- Retrospective distillation and stale store refresh (`#968`).
+- Guard, retrieve, and store isolation fixes (`#969`).
+
+## 2.0.0 - 2026-12-21
+
+- Launch `2.0.0`; later dailies use `2.YYYYMMDD.N`. Deliver `#1149`, `#1158`, `#1151`.
 
 ## 1.20261218.7 - 2026-12-18
 
-- Deliver `#948` (Hook precision, multi-repo subagent ergonomics, and orchestration resilience): ignore quoted heredoc bodies, `python3 -c` non-target string literals, `mkdir` octal mode arguments, and inline `$(cat <<'EOF')` substitution headers in `delegation_gate`, `guard_parts/01.py`, `guard_parts/03.py`, and `architect_intake.py`; inherit parent `paid` delegation and `retrieve` receipts across `:agent:` / `CHAOS_ENGINE_PARENT_SESSION_ID` subagent lineages, skip `-m module` argv and user-layer payload scripts in `_python_sources`, and walk `project_root` past non-existent target files; surface non-intrusive `SessionStart` / `tool.py update-check` payload-freshness notices when `user-receipt.json` lags `origin/main` on `harness/hooks` or `harness/runtime`; expand merged worktree cleanup allowlists (`delete_guard_parts/02.py`, `03.py`) for Remotion/test-generated dirs and tracked `custom.properties` preflight changes; and capture/aggregate subagent `## Enhancements` sections grouped by target repo in `session_scratch.py` and `learning_session.py`.
+- Deliver `#948`: hook precision, subagent lineage, payload freshness, worktree cleanup, and retrospective enhancements.
 
 ## 1.20261217.3 - 2026-12-17
 
-- Consolidate `#934`, `#936`, `#937`, `#939`, `#940`, and `#941`: fix Windows `pwsh`-to-`powershell.exe` `PSModulePath` scrubbing and non-zero exit propagation (`install.ps1` + `prerequisites.py`), deterministic user-scope Doctor self-healing (`doctor --fix` / `heal`), probe-verified `identity:*` baseline, grouped `Needs attention`, `<state_root>/heal-handoff.md`, monotonic `[1/11]`..`[11/11]` user steps, canonical `docs.automatest.org/chaos/` links, extended `artcraft-suite` references with `<=90`-file portability budget (`OS-SKILL-FILE-BUDGET`), `.gemini/antigravity/brain` write exemption under user-scope installs, configurable `.chaos-engine.toml` `git.branch_prefixes` / `git.promotion_branches`, multi-repo Graphify resolution, squash-merged branch delete guard, `headRefOid`-bound `pr-check-waiver.json`, per-test pytest sandbox isolation, once-a-day first-prompt release update checks (`update-check-daily.json`, `tool.py update-check --daily`), and full SHAFT agentic provisioning & prompt-#1 integration aligned with `AutomatestHQ/shaft#8449`.
+- Consolidate `#934`, `#936`, `#937`, `#939`, `#940`, and `#941`: installer, doctor, identity, and SHAFT provisioning.
 
 ## 1.20261214.4 - 2026-12-14
 
@@ -144,88 +148,3 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A doctor store probe does not append a retrieve-usage row, so a second `install.py doctor --json` keeps the same `retrieveUsage.records` count. The README python-libraries inventory includes `packs/java/maven_tools.py` as an `importlib` source.
 - Lean Grok config keeps a comment above a foreign table, merges into an existing `[skills]` or `[compat.*]` table, treats `[ui] # comment` as a header, and retries Windows locks with backoff. A Grok sync failure still records project identity. Test sandboxes no longer share one Grok home, and a real config.toml byte change fails the session.
 - The Grok companions card a publisher writes into an install overlay points at `.chaos-engine/skills`, `.chaos-engine/references`, and `.chaos-engine/companions`. The retired `chaos-engine/` tree is not a read target.
-
-## [0.4.20261115.5] - 2026-11-15
-
-### Added
-
-- Offline host-doc conformance now checks Claude Code, Codex, Gemini CLI, Cursor, and Grok layouts against the pinned fixture, warns or fails when a published tool-page example disagrees with its pin, and scores a Grok golden-task ledger where an unmeasured check is unknown or skipped, never a pass.
-- Five-minute starts for a frontend developer and a backend developer.
-
-### Changed
-
-- INSTALL.md no longer tells a visitor to install from a ShaftHQ/SHAFT_ENGINE checkout. The overview no longer says the redirect is still open.
-- The open-PR advisory recognizes `gh -R <repo> pr create|ready|reopen`, counts past the first page, and treats a non-UTF-8 config as a loud exit instead of an uncaught decode error. With no config file the cap stays review WIP times one stream, as the kanban skill states.
-- A linked-worktree hook adopt now copies `session_token_usage.py` next to the hooks. Without it, every session-scoped tool call crashed and the lifecycle protocol reported that crash as invalid JSON.
-- The pre-push secret scan reads every blob the push newly publishes and skips blobs already on a remote. A secret that is not on a remote still blocks when a later commit removes it from the tip. A plain Markdown file under `.cursor/rules` fails only the Cursor layout. A tool-page config key the pin does not list warns for every tool, including Claude and Cursor. A golden check passes only when it both ran and was measured. A worktree adopt refuses a symlinked `session_token_usage.py`.
-
-## [0.4.20261115.4] - 2026-11-15
-
-### Added
-
-- Crash-safe, resumable long tasks (ShaftHQ/SHAFT_ENGINE#8065), on top of `tool.py checkpoint` / `resume`:
-  - `checkpoint --start --workdir PATH` declares the work root. `/tmp` and `/dev/shm` are refused (exit 5, `--allow-volatile` to override); `$TMPDIR` and tmpfs roots warn. A ledger on volatile storage warns too.
-  - Each step records the work root's git HEAD (or `--head`) and `--prereq` checks (`swap`, `disk:GiB`, `mem:GiB`) that `resume` re-runs.
-  - `checkpoint TASK --verify` exits 7 when the pushed HEAD has no checkpoint.
-  - `tool.py entry` and the SessionStart card list unfinished tasks for the project, newest first, with `Resume at:`; ones older than `CHAOS_ENGINE_RESUME_STALE_DAYS` (default 7) are marked stale. Done tasks are not listed.
-  - A budget stop (exit 3) records a planned-stop row and prints "planned stop at step X; next Y".
-  - `resume` names why the last session ended: box restart (boot after the last checkpoint), planned stop, or likely host cap.
-- `tests/scripts/test_task_ledger_crash_safe_8065.py`: offline fixtures for each requirement.
-
-## [0.4.20261115.3] - 2026-11-15
-
-### Added
-
-- `ROADMAP.md`, generated from epic ShaftHQ/SHAFT_ENGINE#8056 and its sub-issues in the epic's order by `.github/scripts/roadmap.py` (ShaftHQ/SHAFT_ENGINE#8061 R6). `--check` fails when the file no longer matches the epic; a weekly workflow runs it. The roadmap is a view, not a second tracker. It stays out of the adopter payload.
-
-### Changed
-
-- CONTRIBUTING describes the in-repo test suite and the roadmap. SECURITY points at `VERSION` instead of a dated version string.
-
-## [0.4.20261115.2] - 2026-11-15
-
-### Fixed
-
-- `mcp_policy.py` host-config rewrites (GitHub MCP strip in `repair_user_github_mcp`, and the retired transcript-store strip) now go through the same locked, atomic, parse-checked writer as the Grok lean config (ShaftHQ/SHAFT_ENGINE#8070). This covers `~/.grok/config.toml`, `~/.codex/config.toml`, `~/.claude.json` and the other host MCP files. Files with nothing to strip are not locked or written. The test tripwire now also catches these writes.
-
-### Added
-
-- `update_config_file(..., validate=...)` takes a parse check, so JSON host configs are checked as JSON.
-- `tests/scripts/test_mcp_policy_safe_writer_8070.py`: crash before rename, symlinked config, tripwire, no lock file when nothing changes, JSON output.
-
-## [0.4.20261115.1] - 2026-11-15
-
-### Fixed
-
-- Grok user config (`~/.grok/config.toml`) edits are now safe (ShaftHQ/SHAFT_ENGINE#8070). Every write takes a lock, writes a temp file in the same folder, fsyncs and renames it into place. The file is re-read after the temp file is durable and replaced only if no other writer changed it; otherwise the edit is redone. It is refused if the result is not valid TOML or another writer keeps changing the file. A symlinked config is edited at its target. An interrupted or concurrent ChaosEngine write can no longer leave a torn file.
-- Removing a ChaosEngine marker span now drops only the lines ChaosEngine owns. Tables another tool wrote between the markers (for example the Grok CLI's `[marketplace]` and `[[marketplace.sources]]`) are kept. For ordinary LF files, install then uninstall returns the user's file byte for byte (extra trailing blank lines, CRLF and a missing final newline may be normalized), and repeated installs no longer add blank lines.
-- `[[array]]` tables now end the `[ui]` table and the outside `[compat.*]` tables the installer replaces, so UI pins are no longer added to a preceding array element and following array tables (for example `[[marketplace.sources]]`) are no longer deleted.
-
-### Added
-
-- `tests/conftest.py` points `GROK_HOME` at a throwaway folder for the whole run. A tripwire refuses and logs any `grok_lean_config` write under the real Grok home, and the session fails if it fired.
-- `tests/scripts/test_grok_config_safety_8070.py`: torn writes, parallel writers, a foreign writer mid-edit and after the temp fsync, invalid TOML, symlinked configs, array tables next to `[ui]`/`[compat.*]`, and preserving unrelated sections.
-
-## [0.4.20261114.7] - 2026-11-14
-
-### Changed
-
-- The one-liners default to `ShaftHQ/chaosengine-harness` `main`; receipts still pin the resolved 40-hex commit. An explicit install URL, `CHAOS_ENGINE_REPOSITORY`, `--source` and `--commit` still win (ShaftHQ/SHAFT_ENGINE#8057 R1, R3).
-- The bootstrap accepts the source at the repository root (`skills/chaos-engine/SKILL.md`) or in the legacy nested `chaos-engine/` folder, and fails closed otherwise.
-- `.github/`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md` and `CHANGELOG.md` stay out of the adopter payload.
-
-### Added
-
-- `tests/test_bootstrap_source_layout.py`: root-tree and nested fixtures, tarball fallback, fail-closed cases, wrapper defaults. CI runs `tests/`.
-
-## [0.4.20261114.6] - 2026-11-14
-
-### Added
-
-- Review budget in `references/delivery-cycle.md`: plan-time MIN and MAX review rounds from task risk. At MAX, only wrong, unsafe or untruthful findings block; the rest are logged follow-ups. The handoff records the budget and the rounds used (ShaftHQ/SHAFT_ENGINE#8063).
-
-## [0.4.20261114.5] - 2026-11-14
-
-### Changed
-
-- Repository extracted from ShaftHQ/SHAFT_ENGINE with history; community files added.

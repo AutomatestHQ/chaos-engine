@@ -72,6 +72,10 @@ def _repo_is_shallow(root: Path) -> bool:
         return False
     return False
 def derive_commit_version(root: Path, *, major: int = 1, ref: str = "HEAD") -> str:
+    if major == 1:
+        pin = _version_file(root)
+        if pin == "2.0.0" or pin.startswith("2."):
+            major = 2
     if major < 1:
         raise ValueError("major must be >= 1")
     if shutil.which("git") is None:
@@ -248,6 +252,9 @@ def resolve_version(
 ) -> VersionResolution:
     """override, local git, manifest, remote GitHub, then offline fallback."""
     root = Path(root)
+    static = _version_file(root)
+    if static == "2.0.0":
+        return VersionResolution(static, "launch-pin", False)
     override = (os.environ.get(_DERIVED_VERSION_ENV) or "").strip()
     if valid_commit_version(override):
         return VersionResolution(override, "override", False)

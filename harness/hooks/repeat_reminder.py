@@ -1,5 +1,5 @@
-"""Advisory reminder when one tool repeats with the same arguments.
-The reminder is context for the model. It is never a deny. Bookkeeping tools
+"""Reminder when one tool repeats, plus A-B-C cycle detection.
+Thresholds 3 and 5 stay advisory. Threshold 8 blocks. Bookkeeping tools
 in EXCLUDED_TOOLS neither increment nor reset the chain. State is in-memory
 for this process; a new user turn clears one session.
 """
@@ -43,7 +43,21 @@ class _Chain:
     def __init__(self) -> None:
         self.key: tuple[str, str] | None = None
         self.count = 0
+        self.history: list[tuple[str, str]] = []
+        self.block = False
 _SESSIONS: dict[str, _Chain] = {}
+def cycle_detected(history: list[tuple[str, str]], period: int | None = None) -> bool:
+    periods = (period,) if period else (1, 2, 3, 4)
+    for size in periods:
+        if len(history) < size * 2:
+            continue
+        tail = history[-size * 2 :]
+        if tail[:size] == tail[size:]:
+            return True
+    return False
+def should_block(session_id: str) -> bool:
+    chain = _SESSIONS.get(str(session_id or ""))
+    return bool(chain and chain.block)
 def reset_session(session_id: str) -> None:
     """Drop one session chain. A new user turn calls this."""
     _SESSIONS.pop(str(session_id or ""), None)
@@ -75,10 +89,22 @@ def _observe(
         return None
     chain = _SESSIONS.setdefault(str(session_id or ""), _Chain())
     key = (name, canonical_args(tool_input))
+    chain.history.append(key)
+    if len(chain.history) > 24:
+        chain.history = chain.history[-24:]
     if chain.key != key:
         chain.key = key
         chain.count = 0
     chain.count += 1
+    if cycle_detected(chain.history):
+        chain.block = True
+        return "Repeat reminder: A->B->C cycle detected. Change approach."
+    if chain.count >= max(thresholds):
+        chain.block = True
+        return (
+            f"Repeat reminder: {name} ran {chain.count} times with the same arguments. "
+            "This call is blocked."
+        )
     if chain.count in thresholds:
         return _advice(name, chain.count)
     return None

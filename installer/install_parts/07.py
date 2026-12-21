@@ -688,6 +688,13 @@ def is_shallow_repository(root: Path) -> bool:
     return completed.returncode == 0 and completed.stdout.strip() == "true"
 def derive_commit_version(root: Path, *, major: int = 1, ref: str = "HEAD") -> str:
     """``<major>.<UTC YYYYMMDD>.<0-based first-parent index on that UTC day>``."""
+    if major == 1:
+        try:
+            pin = (Path(root) / "VERSION").read_text(encoding="utf-8").strip().splitlines()[0].strip()
+        except (OSError, IndexError):
+            pin = ""
+        if pin == "2.0.0" or pin.startswith("2."):
+            major = 2
     if major < 1:
         raise ValueError("major must be >= 1")
     git = shutil.which("git")

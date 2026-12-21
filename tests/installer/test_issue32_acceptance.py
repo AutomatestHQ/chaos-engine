@@ -255,7 +255,7 @@ def test_banner_source_link_and_no_color_spinner(monkeypatch):
     plain = "\n".join(boot.brand_lines(width=80, color=False, unicode=False))
     assert "\x1b" not in plain
     assert plain.startswith("[ChaosEngine ")
-    version = (boot._local_git_version(ROOT) or (ROOT / "VERSION").read_text(encoding="utf-8").strip())  # #475
+    version = boot.product_version()  # launch pin 2.0.0, else derive(HEAD)
     assert "chaosengine-harness" in boot.brand_lockup()
     assert version in boot.brand_lockup()
     assert "/chaos-engine" not in boot.source_tree_url("o/r", "a" * 40, root_layout=True)

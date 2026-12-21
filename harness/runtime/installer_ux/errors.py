@@ -89,7 +89,7 @@ def exception_to_failure(error: BaseException, *, phase: str | None = None) -> F
         code=code,
         what=message.split("\n", 1)[0] or "install failed",
         why=message,
-        fix_next="Rerun the ChaosEngine install one-liner from INSTALL.md, then "
+        fix_next="Rerun the ChaosEngine install one-liner from self-install.md, then "
         "`python3 .chaos-engine/install.py doctor --project .`.",
         phase=phase,
     )

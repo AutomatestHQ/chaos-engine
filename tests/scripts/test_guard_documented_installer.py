@@ -16,6 +16,7 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
+_PRETOOL_SEQ = 0
 from runtime.repo_layout import hooks_root  # noqa: E402
 GUARD = hooks_root(ROOT) / "guard.py"
 PUBLISHED = ('curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/SHAFT_ENGINE/main/chaos-engine/install.sh"' " | bash -s -- " '"https://raw.githubusercontent.com/ShaftHQ/SHAFT_ENGINE/main/chaos-engine/install.sh"')
@@ -146,10 +147,14 @@ class DocumentedInstallerGuardTest(unittest.TestCase):
                 if reason.startswith(DENIAL):
                     self.assertIn("branch=", reason)
                     self.assertIn("fragment=", reason)
-    def _run_guarded_pretool(self, command: str, project: Path, session_id: str = "s-184") -> tuple[int, str]:
+    def _run_guarded_pretool(self, command: str, project: Path, session_id: str = "") -> tuple[int, str]:
         import contextlib
         import io
+        global _PRETOOL_SEQ
         buf = io.StringIO()
+        if not session_id:
+            _PRETOOL_SEQ += 1
+            session_id = f"s-184-{_PRETOOL_SEQ}"
         event = {"cwd": str(project), "hook_event_name": "PreToolUse", "session_id": session_id, "tool_name": "Bash", "tool_input": {"command": command}, }
         _stamp_entry(project, session_id)
         with contextlib.redirect_stdout(buf):

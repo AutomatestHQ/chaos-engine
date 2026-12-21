@@ -21,8 +21,8 @@ points here; do not require plugin activation to heal.
    checkouts) reinstalls from a snapshot of `chaos-engine/` at HEAD when
    doctor reports policy hash drift.
    `status --digest` carries the same row as doctor.
-4. Official install one-liner from `chaos-engine/INSTALL.md` (repo-only) for missing
-   core, wiped runtime, or multi-component drift
+4. Official install one-liner from [`self-install.md`](self-install.md) for missing
+   core, wiped runtime, or multi-component drift. Pick the command for this OS.
 5. Canonical guard-safe in-place upgrade (does not inline `install.sh`, so the
    delete guard does not treat its bootstrap `rm` as an unknown target):
    `python3 .chaos-engine/tool.py upgrade [--branch main] [--yes] [--allow-dirty]`
@@ -37,10 +37,10 @@ already uses `GITHUB_TOKEN`, `GH_TOKEN`, or a signed-in `gh`; otherwise run
 
 ## When marketplace plugin is absent
 
-- Read this file and `chaos-engine/INSTALL.md` (repo-only) from the portable tree or
-  `.chaos-engine/` copy — path locators stay valid without Codex/Claude plugin
-  registration. For first install, upgrade, and conflict merge duties, also
-  follow [`installer-program.md`](installer-program.md).
+- Read this file and [`self-install.md`](self-install.md) from the portable tree or
+  `.chaos-engine/` copy. Path locators stay valid without plugin registration.
+  For first install, upgrade, and conflict merge duties, also follow
+  [`installer-program.md`](installer-program.md).
 - SessionStart still injects the Heal locator under `SESSION_START_MAX_BYTES`.
 
 ## Out of scope
@@ -53,8 +53,8 @@ already uses `GITHUB_TOKEN`, `GH_TOKEN`, or a signed-in `gh`; otherwise run
 When doctor/install refuses because the on-disk distribution id does not match
 the source you are installing from: **uninstall the portable overlay, then
 install** from the matching `--source` / commit. Do not re-run the bootstrap
-one-liner over a broken or foreign install (INSTALL.md; bot-entry repair
-order).
+one-liner over a broken or foreign install ([self-install](self-install.md);
+bot-entry repair order).
 
 ## Session overlay vs primary doctor
 

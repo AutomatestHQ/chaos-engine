@@ -577,3 +577,13 @@ def consultant_decision_rejection(decision: str, tests_root: Path | None = None)
 def compaction_reserve(thinking_tokens: int = 0) -> dict:
     from runtime.cob_crush import compaction_budget
     return compaction_budget(thinking_tokens)
+COMPACT_TRIGGER = 0.70
+COMPACT_KEEP = 0.30
+def compact_with_prefix(messages: list, summary: object) -> list:
+    """Keep the startup prefix at index 0. Reject an empty standalone summary."""
+    text = str(summary or "")
+    if not text.strip():
+        raise ValueError("empty compaction summary")
+    if not messages:
+        return [{"role": "system", "content": text}]
+    return [messages[0], {"role": "system", "content": text}, *list(messages[1:])]

@@ -1,6 +1,6 @@
 # ChaosEngine agent reference
 
-Version 1.20261218.7.
+Version 2.0.0.
 
 ## Settings
 
@@ -101,6 +101,7 @@ Full text: [settings](../reference/settings.md).
 | --- | --- | --- | --- | --- | --- |
 |`ANTIGRAVITY_HOME`|user|value|`unset`|Override base direc…|[owner](../../harness/runtime/learn_traces.py#L249)|
 |`CE_ALLOW_BOX_LOCAL_AGENCY`|user|opt-in|`unset`|Set to 1 to allow t…|[owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L18)|
+|`CE_EVAL_SAFE_MODE`|user|opt-in|`unset`|Set to 1 to block i…|[owner](../../evals/eval_loader.py#L8)|
 |`CE_HOOKS_DISABLED`|user|opt-out|`unset`|Disable ChaosEngine…|[owner](../../harness/hooks/launch.py#L845)|
 |`CE_HOOK_DAEMON`|user|opt-in|`unset`|Set to 1 to answer…|[owner](../../harness/hooks/hook_daemon.py#L1)|
 |`CE_HOOK_DAEMON_SOCK`|user|value|`unset`|Unix socket path fo…|[owner](../../harness/hooks/hook_daemon.py#L465)|
@@ -185,11 +186,11 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_TOOL_INSTALL_TIMEOUT`|user|value|`900`|Seconds allowed for…|[owner](../../harness/runtime/dependencies_parts/04.py#L926)|
 |`CHAOS_ENGINE_TRACE`|user|opt-in|`off`|Opt-in local sessio…|[owner](../../harness/runtime/trace_recorder.py#L3)|
 |`CHAOS_ENGINE_UPSTREAM_REPO`|user|value|`unset`|Override upstream o…|[owner](../../harness/hooks/session_scratch.py#L286)|
-|`CHAOS_ENGINE_USER_HOOKS`|user|value|`unset`|Hosts to wire hooks…|[owner](../../installer/install_parts/07.py#L1546)|
+|`CHAOS_ENGINE_USER_HOOKS`|user|value|`unset`|Hosts to wire hooks…|[owner](../../installer/install_parts/07.py#L1553)|
 |`CHAOS_ENGINE_USER_LAUNCH`|user|value|`unset`|OpenCode user-layer…|[owner](../../harness/runtime/user_layer.py#L394)|
 |`CHAOS_ENGINE_VERBOSE`|user|value|`unset`|Set to 1 to emit fu…|[owner](../../installer/bootstrap_parts/00.py#L273)|
 |`CHAOS_ENGINE_WITHOUT`|user|opt-out|`unset`|Comma-separated com…|[owner](../../harness/runtime/install_config.py#L346)|
-|`CHAOS_ENGINE_WRITER_HEALTH`|user|value|`unset`|Skips writer launch…|[owner](../../harness/skills/local-agency/scripts/dispatch.py#L1183)|
+|`CHAOS_ENGINE_WRITER_HEALTH`|user|value|`unset`|Skips writer launch…|[owner](../../harness/skills/local-agency/scripts/dispatch.py#L1189)|
 |`CHAOS_RADIO_SILENCE`|user|opt-in|`unset`|Blocks owner-visibl…|[owner](../../harness/runtime/radio_silence.py#L5)|
 |`CHAOS_UNATTENDED`|user|opt-in|`0`|When 1, expire AG-U…|[owner](../../harness/runtime/agui_stream.py#L262)|
 |`CURSOR_HOME`|user|value|`unset`|Override base direc…|[owner](../../harness/runtime/learn_traces.py#L248)|
@@ -282,7 +283,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_OPENBOT_SKILL_MISSING`|OpenBot skill pointer m…|[owner](../../installer/install_parts/04.py#L714)|
 |`CE_RETRIEVE_DEGRADED`|Retrieve store degraded.|[owner](../../harness/runtime/overlay_match.py#L459)|
 |`CE_SCOPE_USER_UNSUPPORTED`|User scope unsupported.|[owner](../../installer/bootstrap_parts/05.py#L527)|
-|`CE_SCOPE_USER_WROTE_PROJECT`|User scope touched proj…|[owner](../../installer/install_parts/07.py#L1568)|
+|`CE_SCOPE_USER_WROTE_PROJECT`|User scope touched proj…|[owner](../../installer/install_parts/07.py#L1575)|
 |`CE_SESSION_MISSING_STOP`|Stop missing session id.|[owner](../../harness/hooks/kernel_parts/00.py#L1533)|
 |`CE_SESSION_REQUIRED`|Verified session requir…|[owner](../../harness/hooks/kernel_parts/00.py#L1523)|
 |`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L1864)|

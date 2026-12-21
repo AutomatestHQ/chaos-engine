@@ -77,7 +77,7 @@ def _minimal_source(root: Path) -> Path:
     source = root / "chaos-engine"
     source.mkdir(parents=True)
     shutil.copy2(installer_entry(ROOT, "install.py"), source / "install.py")
-    shutil.copy2(ROOT / "VERSION", source / "VERSION")
+    (source / "VERSION").write_text(STALE_VERSION + "\n", encoding="utf-8")
     shutil.copy2(manifest_path(ROOT, "distributions.json"), source / "distributions.json")
     shutil.copy2(manifest_path(ROOT, "dependencies.json"), source / "dependencies.json")
     copies = {"profiles/portable": harness_root(ROOT) / "profiles" / "portable", "runtime": runtime_root(ROOT), "hooks": hooks_root(ROOT), "skills/chaos-engine": skills_root(ROOT) / "chaos-engine", }
@@ -405,7 +405,8 @@ class BootstrapVersionFlags253Test(unittest.TestCase):
             stream = io.StringIO()
             reporter = BOOTSTRAP.InstallReporter(stream=stream)
             reporter.announce(Path("/project"), "ShaftHQ/chaos-engine", "main")
-            self.assertIn("1.20261127.0", stream.getvalue())
+            shown = "2.0.0" if (ROOT / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0" else "1.20261127.0"
+            self.assertIn(shown, stream.getvalue())
     def test_announce_skips_remote_lookup_offline_external_and_bundle(self):
         with mock.patch.object(BOOTSTRAP, "_EXTERNAL_DERIVED_VERSION", None), mock.patch.object(BOOTSTRAP, "startup_commit_version", return_value=None), mock.patch.object(
             BOOTSTRAP, "derive_remote_commit_version", return_value="1.20261127.0"
