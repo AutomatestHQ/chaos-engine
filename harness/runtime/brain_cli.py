@@ -398,7 +398,16 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
     if arguments[:1] == ["--bot-paste"]:
         module = runpy(runtime_module(installed_root, "bot_paste.py"), "_chaos_engine_bot_paste")
         return int(module["main"](arguments[1:]))
-    cleaned_args, flag_sid, direct, orchestrated, contract = _split_entry_flags(list(arguments))
+    ack_nonce = ""
+    raw_args = list(arguments)
+    if "--ack-nonce" in raw_args:
+        idx = raw_args.index("--ack-nonce")
+        if idx + 1 >= len(raw_args) or not raw_args[idx + 1].strip():
+            print("entry: --ack-nonce requires a nonce value", file=sys.stderr)
+            return 2
+        ack_nonce = raw_args[idx + 1].strip()
+        del raw_args[idx:idx + 2]
+    cleaned_args, flag_sid, direct, orchestrated, contract = _split_entry_flags(raw_args)
     if direct and orchestrated:
         print("entry: --direct and --orchestrated are mutually exclusive", file=sys.stderr)
         return 2
@@ -407,6 +416,18 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
     overlay_project = project_path or (
         installed_root.parent if _is_installed_overlay_dir(installed_root.resolve()) else Path.cwd()
     )
+    if ack_nonce:
+        gate_mod = _load_hook_mod(Path(installed_root), "entry_gate.py", "ce_entry_gate_ack")
+        from runtime import session_identity
+        sid = flag_sid.strip() or session_identity.resolve_strong_session_id() or gate_mod.derive_fallback_session_id(cwd=overlay_project)
+        state = gate_mod.load_entry_state(overlay_project, sid)
+        expected = str(state.get("epochNonce") or "").strip()
+        if expected and ack_nonce != expected:
+            print(json.dumps({"error": "NONCE_MISMATCH", "sessionId": sid, "expected": expected}), file=sys.stderr)
+            return 2
+        updated = gate_mod.mark_entrypoint_acked(sid, root=overlay_project, epoch_nonce=ack_nonce)
+        print(json.dumps({"acked": True, "sessionId": sid, "epochNonce": updated["epochNonce"], "compactionEpoch": updated["compactionEpoch"]}))
+        return 0
     if contract:
         print(entry_contract_line(Path(installed_root), overlay_project), end="")
         return 0

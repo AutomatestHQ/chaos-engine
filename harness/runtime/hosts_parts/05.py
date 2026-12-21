@@ -825,6 +825,30 @@ def _path_allowed_for_hosts(rel: str, sel: frozenset[str]) -> bool:
         return "antigravity" in sel
     if rel.startswith(".agents/"):
         return bool(sel & {"codex", "cursor", "antigravity", "opencode"})
+    if rel.startswith(".openbot/"):
+        return "openbot" in sel
+    if rel == ".aider.conf.yml":
+        return "aider" in sel
+    if rel.startswith(".grok-bot/"):
+        return "grok-bot" in sel
+    if rel.startswith(".muse/"):
+        return "muse-code" in sel
+    if rel == ".chaos-engine/manifests/muse-cloud-mcp.json":
+        return "muse-cloud" in sel
+    if rel in {".crush.json", "CRUSH.md"}:
+        return "crush" in sel
+    if rel == ".goosehints" or rel.startswith(".goose/"):
+        return "goose" in sel
+    if rel.startswith(".junie/"):
+        return "junie" in sel
+    if rel.startswith(".windsurf/"):
+        return "windsurf" in sel
+    if rel == ".rules":
+        return "zed" in sel
+    if rel == ".clinerules":
+        return "cline" in sel
+    if rel.startswith(".roo/"):
+        return "roo" in sel
     return True
 def consumer_mode_module():
     """#6237: optional consumer-mode helper next to this controller."""

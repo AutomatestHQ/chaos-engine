@@ -694,11 +694,49 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
         detail = f" ({result['reason']})" if status in {"skipped", "failed"} and result.get("reason") else ""
         print(f"self-heal ({scope}): git-hooks={status}{detail} project={project}")
     return 1 if status == "failed" else 0
+_HOOKLESS_GIT_HOSTS = frozenset({
+    "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
+})
+def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
+    """Verify .entry.json acked receipt when CHAOS_ENGINE_HOST is a hookless host."""
+    host = os.environ.get("CHAOS_ENGINE_HOST", "").strip().casefold()
+    if host not in _HOOKLESS_GIT_HOSTS:
+        return True, "not-hookless-host"
+    import importlib.util
+    gate_file = Path(__file__).resolve().parents[1] / "hooks" / "entry_gate.py"
+    if not gate_file.is_file():
+        return False, "entry_gate unavailable"
+    mod_name = "ce_entry_gate_git_hooks"
+    entry_gate = sys.modules.get(mod_name)
+    if entry_gate is None:
+        spec = importlib.util.spec_from_file_location(mod_name, gate_file)
+        if spec is None or spec.loader is None:
+            return False, "entry_gate unavailable"
+        entry_gate = importlib.util.module_from_spec(spec)
+        sys.modules[mod_name] = entry_gate
+        try:
+            spec.loader.exec_module(entry_gate)
+        except BaseException:
+            sys.modules.pop(mod_name, None)
+            raise
+    from runtime import session_identity
+    sid = session_identity.resolve_strong_session_id() or entry_gate.derive_fallback_session_id(host=host, cwd=project)
+    state = entry_gate.load_entry_state(project, sid)
+    if state.get("injected") and state.get("acked"):
+        return True, "acked"
+    return False, f"missing entry receipt for hookless host {host}"
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ChaosEngine git hooks & adopter pre-push helper")
     parser.add_argument("--adopter-pre-push", type=Path, default=None)
     parser.add_argument("--doctor", type=Path, default=None)
+    parser.add_argument("--check-hookless-receipt", type=Path, default=None)
     args = parser.parse_args(argv)
+    if args.check_hookless_receipt is not None:
+        ok, reason = check_hookless_entry_receipt(args.check_hookless_receipt)
+        if not ok:
+            print(reason, file=sys.stderr)
+            return 2
+        return 0
     if args.doctor is not None:
         print(doctor_line(args.doctor))
         return 0

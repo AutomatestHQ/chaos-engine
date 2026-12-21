@@ -122,7 +122,14 @@ def export_tenant(out_dir: Path, skills: list[dict]) -> dict:
             skill_lines.append("  skill_tools: []")
     (out / "skills.yaml").write_text("\n".join(skill_lines) + "\n", encoding="utf-8")
     (out / "agents.yaml").write_text("protocol: \"1.0\"\nendpoint: agui_stream\nreject:\n- channels.allowed_groups\n", encoding="utf-8")
-    return {"skills": len(rows), "host": "copilotkit-openbot"}
+    cedar = (
+        "forbid (principal, action, resource)\n"
+        "when { context.mutating == true && !context.chaos_session_acked };\n"
+    )
+    (out / "chaos-entry-gate.cedar").write_text(cedar, encoding="utf-8")
+    capsule = {"kind": "skill", "id": "chaos-engine-bootstrap", "pinned": True, "entry": "tool.py entry --full"}
+    (out / "bootstrap-skill.json").write_text(json.dumps(capsule, indent=2) + "\n", encoding="utf-8")
+    return {"skills": len(rows), "host": "copilotkit-openbot", "cedar_policy": "chaos-entry-gate.cedar", "bootstrap_skill": capsule}
 def load_policy(path: Path | None = None) -> dict:
     target = Path(path) if path else Path(__file__).with_name("model_call_policy.json")
     return json.loads(target.read_text(encoding="utf-8")) if target.is_file() else {"routes": []}
