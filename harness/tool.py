@@ -1167,6 +1167,9 @@ SCRIPT_TOOLS = {
     "stage-gates": "stage_gates.py",
     "learning-session": "learning_session.py",
     "reflection": "hooks/reflection.py",
+    "patch": "safe_patch.py",
+    "snapshot": "worktree_snapshot.py",
+    "repomap": "repomap.py",
 }
 def script_tool(installed_root: Path, tool: str, arguments: list[str]) -> int:
     if tool in LOAD_STAMP_GATED and not load_stamp_fresh(installed_root):

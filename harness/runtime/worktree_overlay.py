@@ -123,8 +123,9 @@ def _git(cwd: Path, *arguments: str) -> str | None:
     if git is None:
         return None
     try:
+        from runtime.git_safe import git_safe_argv
         result = subprocess.run(  # nosec B603 - resolved git executable, fixed arguments.
-            [git, *arguments], cwd=cwd, capture_output=True, text=True, timeout=15, check=False
+            git_safe_argv(git, *arguments), cwd=cwd, capture_output=True, text=True, timeout=15, check=False
         )
     except (OSError, subprocess.TimeoutExpired):
         return None

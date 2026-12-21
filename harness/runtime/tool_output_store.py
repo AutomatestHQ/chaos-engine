@@ -16,6 +16,7 @@ leaves the file in place.
 """
 from __future__ import annotations
 import contextlib
+import re
 import runpy
 import shlex
 import sqlite3
@@ -23,7 +24,43 @@ import sys
 import time
 from pathlib import Path
 TRIGGER_BYTES = 32768
+ARIA_SPILL_BYTES = 48 * 1024
 DUMP_TRIGGER_BYTES = 8192
+_OAUTH_PARAM_RE = re.compile(
+    r"([?&#](?:access_token|id_token|refresh_token|code|sig|X-Amz-Signature)=)[^&#\s]+",
+    re.IGNORECASE,
+)
+def redact_oauth_urls(text: str) -> str:
+    return _OAUTH_PARAM_RE.sub(r"\1REDACTED", str(text or ""))
+def spill_aria_snapshot(text: str, *, project: Path | None = None, name: str = "aria-snapshot.yaml") -> str:
+    cleaned = redact_oauth_urls(str(text or "").replace("[cursor=pointer]", ""))
+    raw = cleaned.encode("utf-8")
+    if len(raw) <= ARIA_SPILL_BYTES:
+        return cleaned
+    root = (project or Path.cwd()).resolve()
+    dest = root / ".chaos-engine-state" / "mcp-snapshots"
+    dest.mkdir(parents=True, exist_ok=True)
+    path = dest / name
+    path.write_text(cleaned, encoding="utf-8")
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+    landmarks = [line for line in cleaned.splitlines() if line[:1] not in {" ", "\t", "-"}][:12]
+    return "\n".join([*landmarks, f"mcp snapshot-find --file {path}"])
+def snapshot_find(path: Path, *, role: str = "", text: str = "") -> list[str]:
+    body = Path(path).read_text(encoding="utf-8", errors="replace")
+    hits = []
+    role_l = role.casefold()
+    text_l = text.casefold()
+    for line in body.splitlines():
+        folded = line.casefold()
+        if role_l and role_l not in folded:
+            continue
+        if text_l and text_l not in folded:
+            continue
+        hits.append(line)
+    return hits
 DUMP_SUFFIXES = (".xml", ".html", ".log", ".har")
 BUDGETS = {"ultra-lean": 1024, "balanced": 4096, "deep": 8192}
 _LOADED: dict[str, dict] = {}

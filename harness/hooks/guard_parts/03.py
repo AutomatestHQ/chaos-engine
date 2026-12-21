@@ -2035,6 +2035,10 @@ def _guarded_event(event: dict, host: str) -> int:
         if reason:
             native = str(event.get("hook_event_name") or event.get("hookEventName") or "")
             return _deny(event, native, tool_name, reason)
+        reminder = _repeat_api()
+        if reminder is not None and reminder.should_block(_scope_session(event)):
+            native = str(event.get("hook_event_name") or event.get("hookEventName") or "")
+            return _deny(event, native, tool_name, "CE_DOOM_LOOP_BLOCK: repeated tool cycle")
     return _run_event(event, host)
 def _scope_freeze_guard_reason(tool_name: str, tool_input: object, cwd: Path) -> str | None:
     import errno as _errno

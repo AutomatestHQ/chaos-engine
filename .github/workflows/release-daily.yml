@@ -25,7 +25,8 @@ jobs:
         shell: bash
         run: |
           set -eu
-          t="$(git tag --list '1.*' --sort=-v:refname | head -n 1 || true)"
+          t="$(git tag --list '2.*' --sort=-v:refname | head -n 1 || true)"
+          [ -n "$t" ] || t="$(git tag --list '1.*' --sort=-v:refname | head -n 1 || true)"
           [ -n "$t" ] || t="$(git tag --sort=-v:refname | head -n 1 || true)"
           echo "last_tag=$t" >> "$GITHUB_OUTPUT"
           c="$([ -n "$t" ] && git rev-list "${t}..HEAD" --count || git rev-list HEAD --count)"
@@ -50,7 +51,9 @@ jobs:
           ver = Path("VERSION").read_text(encoding="utf-8").strip()
           sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
           tags = set(subprocess.check_output(["git", "tag", "--list"], text=True).splitlines())
-          if not re.fullmatch(r"1\.[0-9]{8}\.[0-9]+", ver) or ver in tags:
+          if ver == "2.0.0" and ver not in tags:
+              pass
+          elif not re.fullmatch(r"[12]\.[0-9]{8}\.[0-9]+", ver) or ver in tags:
               ver = ce_version.derive_commit_version(Path("."), ref="HEAD")
               while ver in tags:
                   p, i = ver.rsplit(".", 1)

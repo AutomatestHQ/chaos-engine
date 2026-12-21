@@ -20,6 +20,15 @@ def _metric(value: object) -> str:
 def _paid(metric: str) -> dict[str, str]:
     reason = f"local-degraded({metric})"
     return {"rung": "paid", "reason": reason, "log": f"rung=paid reason={reason}"}
+MIN_N_CTX = 8192
+def require_n_ctx(n_ctx: object) -> int:
+    try:
+        value = int(n_ctx)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("CE_LOCAL_CTX_TOO_SMALL") from exc
+    if value < MIN_N_CTX:
+        raise ValueError("CE_LOCAL_CTX_TOO_SMALL")
+    return value
 def select_rung(fixture: dict) -> dict[str, str]:
     """Paid when generation is under half the benchmark or swap free is under 10 percent.
     A healthy fixture stays on the local rung. This function reads only ``fixture``.
@@ -35,4 +44,9 @@ def select_rung(fixture: dict) -> dict[str, str]:
     swap_free = _swap_fraction(fixture.get("swap_free"))
     if swap_free is not None and swap_free < 0.10:
         return _paid(f"swap_free={_metric(swap_free)}")
+    if "n_ctx" in fixture:
+        try:
+            require_n_ctx(fixture.get("n_ctx"))
+        except ValueError:
+            return _paid("CE_LOCAL_CTX_TOO_SMALL")
     return {"rung": "local", "reason": "", "log": "rung=local"}

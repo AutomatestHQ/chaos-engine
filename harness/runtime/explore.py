@@ -906,7 +906,7 @@ def write_promotion(project: Path, report: dict) -> Path:
     return path
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tool.py explore")
-    parser.add_argument("command", choices=("add", "lint", "sync", "export", "promote", "crawl", "inventory", "eval", "census"))
+    parser.add_argument("command", choices=("add", "lint", "sync", "export", "promote", "crawl", "inventory", "eval", "census", "repomap"))
     parser.add_argument("rest", nargs="*")
     parser.add_argument("--project", default=".")
     parser.add_argument("--public", action="store_true")
@@ -967,6 +967,10 @@ def main(argv: list[str] | None = None) -> int:
         if not args.rest:
             return 2
         print(json.dumps(crawl(args.rest[0], project), sort_keys=True))
+        return 0
+    if args.command == "repomap":
+        from runtime.repomap import render_map
+        print(render_map(project))
         return 0
     if args.command == "eval":
         task_path = project / "evals" / "explore" / "tasks.json"

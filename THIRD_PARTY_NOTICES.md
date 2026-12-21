@@ -122,6 +122,10 @@ Original ChaosEngine code/prose inspired by MIT-licensed ideas (zero copied upst
 
 Clean-room architectural references studied for `addons/chaos-control/` and `mcp_cli` presets (zero upstream code copied, zero AGPL dependencies):
 - **playwright-mcp** (accessibility-tree browser session patterns) — Apache-2.0 (`https://github.com/microsoft/playwright-mcp`).
+- **Aider RepoMap** (personalized PageRank map ideas; zero copied source) — Apache-2.0 (`https://github.com/Aider-AI/aider`).
+- **Goose recipes** (non-nesting sub-recipe and compaction-summary ideas; zero copied source) — Apache-2.0 (`https://github.com/aaif-goose/goose`).
+- **Stagehand** (`%secret%` prompt-blind substitution ideas; zero copied source) — MIT (`https://github.com/browserbase/stagehand`).
+- **Maestro** (mobile session pattern ideas; zero copied source) — Apache-2.0 (`https://github.com/mobile-dev-inc/Maestro`).
 - **chrome-devtools-mcp** (loopback DevToolsActivePort attach patterns) — Apache-2.0 (`https://github.com/ChromeDevTools/chrome-devtools-mcp`).
 - **Windows-MCP** (Windows UIA desktop grounding concepts) — MIT (`https://github.com/CursorTouch/Windows-MCP`).
 - **Microsoft UFO²** (desktop OS-agent readiness & focus patterns) — MIT (`https://github.com/microsoft/UFO`).
