@@ -15,6 +15,58 @@ from pathlib import Path
 def unattended_env(base=None):
   from runtime.cob_crush import headless_env
   return headless_env(base)
+def sanitize_terminal_display(text: str) -> str:
+    raw = str(text or "")
+    out: list[str] = []
+    i = 0
+    while i < len(raw):
+        ch = raw[i]
+        if ch == "\x1b":
+            i += 1
+            if i < len(raw) and raw[i] in "]P^_":
+                i += 1
+                while i < len(raw) and raw[i] not in "\x07\x1b":
+                    i += 1
+                if i < len(raw) and raw[i] == "\x07":
+                    i += 1
+                elif i < len(raw) and raw[i] == "\x1b" and i + 1 < len(raw) and raw[i + 1] == "\\":
+                    i += 2
+                continue
+            if i < len(raw) and raw[i] == "[":
+                i += 1
+                while i < len(raw) and not ("@" <= raw[i] <= "~"):
+                    i += 1
+                i += 1
+                continue
+            i += 1
+            continue
+        code = ord(ch)
+        if (code < 32 and ch not in "\t\n") or 0x7F <= code <= 0x9F:
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+def _terminfo_present(name: str) -> bool:
+    if not name:
+        return False
+    try:
+        probe = subprocess.run(["infocmp", name], capture_output=True, timeout=2, check=False)  # nosec B603 B607
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return probe.returncode == 0
+def term_fallback(term: str | None = None, *, terminfo_ok: bool | None = None) -> str:
+    name = str(term if term is not None else os.environ.get("TERM") or "")
+    missing = terminfo_ok is False or (terminfo_ok is None and not _terminfo_present(name))
+    if missing or name in {"", "dumb", "xterm-ghostty"}:
+        return "xterm-256color"
+    return name
+def python_safe_argv(args: list[str] | tuple[str, ...]) -> list[str]:
+    return [sys.executable, "-P", *[str(a) for a in args]]
+def python_safe_env(base: dict | None = None) -> dict:
+    env = dict(os.environ if base is None else base)
+    env["PYTHONSAFEPATH"] = "1"
+    return env
 _STILL_ACTIVE = 259
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _MAX_PID = 0x7FFFFFFF

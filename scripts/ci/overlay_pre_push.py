@@ -137,7 +137,7 @@ def _normalized_paths(paths: list[str] | None) -> list[str]:
 
 _MODULE_CACHE: dict[Path, object] = {}
 _OFFLINE_CACHE: dict[str, list[str]] = {}
-_VERSION_RE = re.compile(r"^([1-9][0-9]*\.[0-9]{8}\.[0-9]+|0\.[1-4]\.[0-9]{8}\.[0-9]+)$")
+_VERSION_RE = re.compile(r"^(2\.0\.0|[1-9][0-9]*\.[0-9]{8}\.[0-9]+|0\.[1-4]\.[0-9]{8}\.[0-9]+)$")
 _MD_LINK = re.compile(r"\]\(([^)\s#]+)(#[^)]*)?\)")
 _LAYOUT_FILES = (
     "VERSION",
@@ -330,7 +330,7 @@ def _root_layout_failures(root: Path) -> list[str]:
     version_path = root / "VERSION"
     version = version_path.read_text(encoding="utf-8").strip() if version_path.is_file() else ""
     if _VERSION_RE.fullmatch(version) is None:
-        failures.append("VERSION must be 1.YYYYMMDD.N or 0.Q.YYYYMMDD.n")
+        failures.append("VERSION must be 2.0.0, 2.YYYYMMDD.N, 1.YYYYMMDD.N or 0.Q.YYYYMMDD.n")
     changelog = root / "CHANGELOG.md"
     if version and (not changelog.is_file() or version not in changelog.read_text(encoding="utf-8")):
         failures.append(f"CHANGELOG.md does not mention VERSION {version}")

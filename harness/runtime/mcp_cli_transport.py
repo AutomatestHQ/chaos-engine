@@ -62,6 +62,37 @@ MAX_HEADER_LINE_BYTES = 8192
 MAX_HEADER_BYTES = 64 * 1024
 MAX_ERROR_BYTES = 65536
 _ASCII_DIGITS_RE = re.compile(rb"^[0-9]+$")
+_CE_SECRET_RE = re.compile(r"%CE_SECRET:([A-Za-z0-9_.-]+)%")
+def resolve_ce_secrets(value: Any) -> Any:
+    """Replace %CE_SECRET:slot% from env or a 0600 slot file. Never log the secret."""
+    if isinstance(value, dict):
+        return {key: resolve_ce_secrets(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [resolve_ce_secrets(item) for item in value]
+    if not isinstance(value, str) or "%CE_SECRET:" not in value:
+        return value
+    def _slot(match: re.Match[str]) -> str:
+        slot = match.group(1)
+        env = os.environ.get("CE_SECRET_" + slot)
+        if env:
+            return env
+        from runtime.user_paths import config_dir
+        path = config_dir() / "secrets" / slot
+        try:
+            mode = path.stat().st_mode
+        except OSError as exc:
+            raise ValueError(f"missing CE_SECRET slot {slot}") from exc
+        if mode & 0o077:
+            raise ValueError(f"CE_SECRET slot {slot} is not 0600")
+        return path.read_text(encoding="utf-8").rstrip("\n")
+    return _CE_SECRET_RE.sub(_slot, value)
+def loggable_arguments(value: Any) -> Any:
+    """Copy arguments with secret placeholders left unresolved for logs."""
+    if isinstance(value, dict):
+        return {key: loggable_arguments(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [loggable_arguments(item) for item in value]
+    return value
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -122,7 +153,8 @@ class _McpClientBase:
         timeout = self.entry.get("callTimeoutSec") or 30
         return {"prompts": paginate(lambda params: self.request("prompts/list", params, timeout), "prompts")}
     def call_tool(self, name: str, arguments: dict, timeout_sec: float) -> Any:
-        return _apply_entry_policy(self.entry, self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec))
+        resolved = resolve_ce_secrets(arguments)
+        return _apply_entry_policy(self.entry, self.request("tools/call", {"name": name, "arguments": resolved}, timeout_sec))
     def read_resource(self, uri: str, timeout_sec: float) -> Any:
         return _apply_entry_policy(self.entry, self.request("resources/read", {"uri": uri}, timeout_sec))
 class StdioMcpClient(_McpClientBase):
@@ -273,6 +305,10 @@ class StdioMcpClient(_McpClientBase):
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.proc.wait(timeout=2)
+        for stream in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
+            if stream is not None:
+                with contextlib.suppress(Exception):
+                    stream.close()
 class HttpMcpClient(_McpClientBase):
     def __init__(self, entry: dict):
         self.entry = expand_env_vars(entry)

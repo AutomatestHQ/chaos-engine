@@ -80,7 +80,7 @@ jobs:
           test -f harness/manifests/distributions.json -o -f distributions.json \
             || { echo "missing harness/manifests/distributions.json or distributions.json"; exit 1; }
           test ! -e chaos-engine || { echo "unexpected wrapping chaos-engine/ directory"; exit 1; }
-          grep -Eq '^([1-9][0-9]*\.[0-9]{8}\.[0-9]+|0\.[1-4]\.[0-9]{8}\.[0-9]+)$' VERSION || { echo "VERSION must be 1.YYYYMMDD.N or 0.Q.YYYYMMDD.n"; exit 1; }
+          grep -Eq '^(2\.0\.0|[1-9][0-9]*\.[0-9]{8}\.[0-9]+|0\.[1-4]\.[0-9]{8}\.[0-9]+)$' VERSION || { echo "VERSION must be 2.0.0, 1.YYYYMMDD.N, 2.YYYYMMDD.N or 0.Q.YYYYMMDD.n"; exit 1; }
           grep -q "$(cat VERSION)" CHANGELOG.md || { echo "CHANGELOG.md does not mention VERSION $(cat VERSION)"; exit 1; }
 
       - name: Python syntax

@@ -679,7 +679,6 @@ def opencode_argv(
     argv.extend(["--model", str(chosen["opencode_model"])])
     if workdir:
         argv.extend(["--dir", workdir])
-    argv.append(prompt)
     return argv
 def detect_writers(cloud_model: str | None = None) -> dict[str, object]:
     """Detect available writers (REQ-1).
@@ -741,7 +740,6 @@ def cloud_opencode_argv(
     argv.extend(["-m", model_spec])
     if workdir:
         argv.extend(["--dir", workdir])
-    argv.append(prompt)
     return argv
 def _chosen_or_fail(payload: dict[str, object]) -> dict[str, object] | None:
     chosen = payload.get("chosen")
@@ -863,6 +861,7 @@ def cmd_argv(args: argparse.Namespace) -> int:
             "OPENCODE_CONFIG_CONTENT": content,
         },
         "argv": argv,
+        "stdin": "prompt",
         "durable_config_rewrite": False,
         "may_ft_launch": False,
         "omniroute_fallback": False,
@@ -1042,7 +1041,7 @@ def _ready_writer(args: argparse.Namespace, prompt: str, worktree: Path) -> tupl
     path = write_ephemeral_config(chosen, None)
     content = json.dumps(opencode_config(chosen), separators=(",", ":"), sort_keys=True)
     argv = opencode_argv(chosen, prompt=prompt, workdir=str(worktree), pure=True, variant="high")
-    return argv, {"OPENCODE_CONFIG": str(path), "OPENCODE_CONFIG_CONTENT": content}
+    return argv, {"OPENCODE_CONFIG": str(path), "OPENCODE_CONFIG_CONTENT": content, "OPENCODE_DISABLE_FREE_MODELS": "1"}
 def _spawn_reaper(state: Path, worktree: Path, command: list[str], extra_env: dict[str, str]) -> None:
     env = os.environ.copy()
     env.update(extra_env)
@@ -1069,13 +1068,20 @@ def _supervise(argv: list[str]) -> int:
     log_path = state / "log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("ab") as log:
+        brief = state / "brief.md"
+        prompt_text = brief.read_text(encoding="utf-8") if brief.is_file() else ""
         proc = subprocess.Popen(  # nosec B603 - argv already validated by launch
             command,
             cwd=cwd,
+            stdin=subprocess.PIPE,
             stdout=log,
             stderr=subprocess.STDOUT,
             start_new_session=True,
+            text=True,
         )
+        if proc.stdin is not None:
+            proc.stdin.write(prompt_text)
+            proc.stdin.close()
         (state / "pid").write_text(str(proc.pid), encoding="utf-8")
         code = proc.wait()
     (state / "exit").write_text(str(code), encoding="utf-8")

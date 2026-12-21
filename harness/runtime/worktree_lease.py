@@ -28,7 +28,8 @@ def _sub(cmd: list[str], cwd: Path, timeout: int = 30) -> subprocess.CompletedPr
         return subprocess.CompletedProcess(cmd, 127, "", str(exc))
 def run_git(cwd: Path, *args: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
     g = shutil.which("git")
-    return _sub([g, *args], Path(cwd), timeout) if g else subprocess.CompletedProcess(["git", *args], 127, "", "git not found")
+    from runtime.git_safe import git_safe_argv
+    return _sub(git_safe_argv(g, *args), Path(cwd), timeout) if g else subprocess.CompletedProcess(["git", *args], 127, "", "git not found")
 def _h(s: str) -> str: return hashlib.sha256(s.encode("utf-8", errors="replace")).hexdigest()
 def _norm(p: str) -> str: return p.replace("\\", "/").lstrip("./")
 def hash_symbol(salt: str, rel: str, kind: str, sym: str) -> str: return _h(f"{salt}\0{_norm(rel)}\0{kind}\0{sym}")

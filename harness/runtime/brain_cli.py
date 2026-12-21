@@ -634,6 +634,10 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
             rc = subprocess.call([sys.executable, str(inst), "doctor", "--project", str(proj), *rem])  # nosec B603
             break
     for w in dm.check_claude_env_and_rules(proj): print(f"  [warn] {w}")
+    pre_path = runtime_module(installed_root, "host_preflight.py")
+    if pre_path.is_file():
+        for issue in load_mod("_ce_host_preflight", pre_path).doctor_issues(proj):
+            print(f"  [warn] {issue}")
     pane_mod = runtime_module(installed_root, "plan_pane.py")
     if pane_mod.is_file():
         try:

@@ -193,6 +193,16 @@ def _call(project: Path, name: str, tool: str, arguments: dict, timeout: float |
     else:
         assert_tool_role_allowed(entry, tool)
     res = _invoke_tool(project, name, entry, tool, arguments, timeout)
+    from runtime.tool_output_store import spill_aria_snapshot
+    text = json.dumps(res, sort_keys=True) if not isinstance(res, str) else res
+    if isinstance(res, dict) and isinstance(res.get("content"), list):
+        bits = [str(item.get("text") or "") for item in res["content"] if isinstance(item, dict)]
+        if bits:
+            text = "\n".join(bits)
+    spilled = spill_aria_snapshot(text, project=project)
+    if spilled != text:
+        print(spilled)
+        return 0
     if not _maybe_spill_result(project, name, tool, entry, res, max_inline_tokens=max_inline_tokens, turn_id=turn_id): _print_result(res)
     return 0
 def _verify_cmd(project: Path, name: str, contract_path: Path, *, allow_unannotated: bool, as_agui: bool = False) -> int:
@@ -441,6 +451,10 @@ def main(argv: list[str] | None = None) -> int:
     session.add_argument("action", choices=("status", "stop"))
     session.add_argument("name", nargs="?", default="")
     session.add_argument("--all", action="store_true")
+    snap = sub.add_parser("snapshot-find")
+    snap.add_argument("--file", required=True)
+    snap.add_argument("--role", default="")
+    snap.add_argument("--text", default="")
     args = parser.parse_args(argv)
     project = _project(args.project)
     try:
@@ -527,6 +541,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.verb == "add":
             return _add(args)
+        if args.verb == "snapshot-find":
+            from runtime.tool_output_store import snapshot_find
+            for line in snapshot_find(Path(args.file), role=args.role, text=args.text):
+                print(line)
+            return 0
         if args.verb == "session" and args.action == "status":
             print(json.dumps(lease_status(project), sort_keys=True))
             return 0

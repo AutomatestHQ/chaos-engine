@@ -135,3 +135,17 @@ def discover(repo_skills: Path, shared_manifest: Path | None) -> list[str]:
   return sorted(set(found))
 def cache_key(head: str, blob: bytes) -> str:
   return hashlib.sha256(head.encode() + blob).hexdigest()
+def write_index(skills_dir: Path, dest: Path) -> dict:
+  skills_dir = Path(skills_dir)
+  rows = []
+  if skills_dir.is_dir():
+    for skill in sorted(p for p in skills_dir.iterdir() if (p / "SKILL.md").is_file()):
+      body = (skill / "SKILL.md").read_bytes()
+      rows.append({"name": skill.name, "sha256": hashlib.sha256(body).hexdigest()})
+  payload = {"schema": "ce-skill-index.v1", "skills": rows}
+  dest = Path(dest)
+  dest.parent.mkdir(parents=True, exist_ok=True)
+  blob = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+  dest.write_bytes(blob + b"\n")
+  payload["index_sha256"] = hashlib.sha256(blob).hexdigest()
+  return payload

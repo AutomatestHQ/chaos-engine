@@ -49,7 +49,7 @@ class ReleaseCommitTests(unittest.TestCase):
     def setUpClass(cls):
         cls.install = load("ce_doctor_224_install", installer_entry(ROOT, "install.py"))
         cls.bootstrap = load("ce_doctor_224_bootstrap", installer_entry(ROOT, "bootstrap.py"))
-        cls.version = (cls.bootstrap._local_git_version(ROOT) or (ROOT / "VERSION").read_text(encoding="utf-8").strip())  # #475
+        cls.version = cls.install.source_version(ROOT)  # launch pin 2.0.0, else derive(HEAD)
     def test_health_report_prints_release_after_full_commit(self):
         rendered = self.install.format_health_report({"kind": "doctor", "status": "healthy", "commit": SHA})
         lines = rendered.splitlines()

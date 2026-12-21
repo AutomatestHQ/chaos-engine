@@ -9,8 +9,12 @@ _SECRET_ALLOW_RE = re.compile(
     r"(?i)(^|[\s\"'=</\\])[^\s\"'=/\\]*\.env\.(?:example|sample|template)($|[\s\"';|&)])"
 )
 _SECRET_FILE_RE = re.compile(
-    r"(?:^|[\s\"'=</\\])(?:\.env(?:\.[A-Za-z0-9_.*-]+|\*)?|[^\s\"'/\\]*credentials[^\s\"'/\\]*\.json|id_rsa|id_ed25519|\.npmrc|\.pypirc)(?:$|[\s\"';|&)])",
+    r"(?:^|[\s\"'=</\\])(?:\.env(?:\.[A-Za-z0-9_.*-]+|\*)?|[^\s\"'/\\]*credentials[^\s\"'/\\]*\.json|id_rsa|id_ed25519|\.npmrc|\.pypirc|\.netrc|\.git-credentials|[^\s\"'/\\]+\.pem)(?:$|[\s\"';|&)])",
     re.IGNORECASE,
+)
+_HOME_OVERRIDE_RE = re.compile(r"(?i)\b(?:GEMINI_CLI_HOME|GEMINI_HOME|CODEX_HOME|CLAUDE_CONFIG_DIR|OPENCODE_CONFIG_DIR|CHAOS_ENGINE_HOME)\s*=")
+_OPENCODE_UNSAFE_RE = re.compile(
+    r'(?i)("formatter"\s*:|\{file:~/\.ssh/|external_directory"\s*:\s*"allow"|--allowed-hosts["\'\s,:=]+\*|--host["\'\s,:=]+0\.0\.0\.0|browser_run_code_unsafe)'
 )
 _READ_TOOL_RE = re.compile(
     r"(?:(?:^|\$\(\s*|`\s*|\(\s*|then\s+|do\s+)(?:[\w]+=\S+\s+)*(?:command\s+|env\s+|/[\w/.-]*/)*"
@@ -22,7 +26,7 @@ _READ_TOOL_RE = re.compile(
 )
 _INTERP_RE = re.compile(r"\b(?:python3?(?:\.\d+)?\s+-c|node\s+-e|(?:ba)?sh\s+-c|perl\s+-e|ruby\s+-e|awk|sed)\b", re.IGNORECASE)
 _READ_TOOL_NAMES = frozenset({"read", "read_file", "view_file", "read_many_files", "cat", "grep", "grep_search"})
-_SANDBOX_CONFIG_RE = re.compile(r"(?:^|/)(?:\.claude/settings\.json|\.grok/config\.toml)$", re.IGNORECASE)
+_SANDBOX_CONFIG_RE = re.compile(r"(?:^|/)(?:\.claude/settings\.json|\.grok/config\.toml|opencode\.jsonc?|\.mcp\.json|\.env)$", re.IGNORECASE)
 _GROK_WEAKEN_RE = re.compile(
     r"(?im)^[+\s]*(?:auto_allow_bash|remember_tool_approvals)\s*=\s*true\b"
 )
@@ -126,6 +130,10 @@ def indirect_secret_read_reason(tool_name: str, tool_input: object, raw_commands
                     f"Blocked indirect secret read via shell ({hit}); "
                     "do not print .env/credential files into transcripts."
                 )
+        if _HOME_OVERRIDE_RE.search(cmd) and (".env" in cmd or "export " in cmd or "set " in cmd.casefold()):
+            return "Blocked .env *_HOME override (GEMINI_CLI_HOME/CODEX_HOME/CHAOS_ENGINE_HOME)."
+        if _OPENCODE_UNSAFE_RE.search(cmd):
+            return "Blocked unsafe OpenCode/MCP browser configuration."
     return ""
 def _check_claude_settings_json(content: str) -> str:
     try:
@@ -182,6 +190,13 @@ def sandbox_downgrade_reason(payload_path: str, tool_input: object) -> str:
         m = _GROK_WEAKEN_RE.search(text)
         if m:
             return f"Blocked .grok/config.toml sandbox downgrade ({m.group(0).strip()})."
+        return ""
+    folded = norm.casefold()
+    if folded.endswith(".env") and _HOME_OVERRIDE_RE.search(text):
+        return "Blocked .env *_HOME override (GEMINI_CLI_HOME/CODEX_HOME/CHAOS_ENGINE_HOME)."
+    if folded.endswith("opencode.json") or folded.endswith("opencode.jsonc") or folded.endswith(".mcp.json"):
+        if _OPENCODE_UNSAFE_RE.search(text):
+            return "Blocked unsafe OpenCode/MCP configuration write."
         return ""
     reason = _check_claude_settings_json(text)
     if reason:

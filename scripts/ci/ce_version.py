@@ -29,8 +29,9 @@ VERSION_PATH = ROOT / "VERSION"
 COMMIT_VERSION_RE = re.compile(r"^(?P<major>[1-9]\d*)\.(?P<date>\d{8})\.(?P<index>\d+)$")
 NEW_VERSION_RE = re.compile(r"^(?P<major>\d+)\.(?P<quarter>[1-4])\.(?P<date>\d{8})\.(?P<n>[1-9]\d*)$")
 LEGACY_VERSION_RE = re.compile(r"^(?P<y>\d{4})\.(?P<m>\d{2})\.(?P<d>\d{2})(?:\.(?P<ln>\d+))?$")
+LAUNCH_VERSION = "2.0.0"
 VERSION_RE = re.compile(
-    r"^(?:[1-9]\d*\.\d{8}\.\d+|\d+\.[1-4]\.\d{8}\.[1-9]\d*|\d{4}\.\d{2}\.\d{2}(?:\.\d+)?)$"
+    r"^(?:2\.0\.0|[1-9]\d*\.\d{8}\.\d+|\d+\.[1-4]\.\d{8}\.[1-9]\d*|\d{4}\.\d{2}\.\d{2}(?:\.\d+)?)$"
 )
 _EMBEDDED_RE = re.compile(r'^_EMBEDDED_VERSION = "([^"]*)"', re.MULTILINE)
 _VER_LINE = re.compile(r"\bVersion ([^\s]+)\.$", re.MULTILINE)
@@ -64,6 +65,8 @@ def version_key(value: str) -> tuple[int, int, int]:
     ``1.20261126.0`` sorts by major, then the validated UTC day, then the index.
     """
     text = str(value).strip()
+    if text == LAUNCH_VERSION:
+        return 2, 0, 0
     commit = COMMIT_VERSION_RE.fullmatch(text)
     if commit:
         date_int = _validated_yyyymmdd(int(commit["date"]))
@@ -98,6 +101,8 @@ def next_version(current: str, merge_day: str) -> str:
     if stamp < cur_date:
         raise ValueError("merge day is before the current CE version date")
     text = current.strip()
+    if text == LAUNCH_VERSION:
+        return f"2.{stamp}.0"
     if COMMIT_VERSION_RE.fullmatch(text):
         if stamp == cur_date:
             return f"{major}.{stamp}.{cur_n + 1}"
@@ -135,7 +140,7 @@ def read_version(path: Path | None = None) -> str:
     value = target.read_text(encoding="utf-8").strip().splitlines()[0].strip()
     if VERSION_RE.fullmatch(value) is None or version_key(value)[0] < 0:
         raise ValueError(
-            f"invalid VERSION {value!r}; expected <major>.<YYYYMMDD>.<index> "
+            f"invalid VERSION {value!r}; expected 2.0.0, <major>.<YYYYMMDD>.<index> "
             "or 0.<quarter>.<YYYYMMDD>.<n>"
         )
     return value
@@ -163,8 +168,19 @@ def is_shallow_repository(root: Path = ROOT) -> bool:
     )
     return completed.returncode == 0 and completed.stdout.strip() == "true"
 
+def _major_from_version_file(root: Path, fallback: int) -> int:
+    try:
+        text = (Path(root) / "VERSION").read_text(encoding="utf-8").strip().splitlines()[0].strip()
+    except OSError:
+        return fallback
+    if text == LAUNCH_VERSION or text.startswith("2."):
+        return 2
+    return fallback
+
 def derive_commit_version(root: Path = ROOT, *, major: int = 1, ref: str = "HEAD") -> str:
     """``<major>.<UTC YYYYMMDD>.<0-based first-parent index on that day>``."""
+    if major == 1:
+        major = _major_from_version_file(root, 1)
     if major < 1:
         raise ValueError("major must be >= 1")
     if is_shallow_repository(root):
