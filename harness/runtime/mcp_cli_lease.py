@@ -672,7 +672,7 @@ class McpBroker:
                 from runtime.lease_peer import authorize_peer
                 try:
                     authorize_peer(conn)
-                except PermissionError:
+                except (PermissionError, OSError, ValueError):
                     self._send(conn, {"ok": False, "code": 403, "error": "peer credentials rejected"}); return
             if req.get("method") == "shutdown":
                 self._send(conn, {"ok": True, "result": {"stopped": True}}); self._stop.set(); return

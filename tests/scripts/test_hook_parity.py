@@ -1,5 +1,7 @@
 """Hook parity: pins, Cursor and Antigravity rendering, OpenCode bridge, trace."""
+
 from __future__ import annotations
+
 import importlib.util
 import io
 import json
@@ -13,11 +15,13 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 from pathlib import Path
+
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root, references_root, runtime_root  # noqa: E402
 from tests.support.io_helpers import _TD, _mk, _rt, _wt  # noqa: E402
+
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -26,6 +30,7 @@ def load(path: Path, name: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+
 class HookParityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -34,6 +39,7 @@ class HookParityTests(unittest.TestCase):
         cls.hosts = load(runtime_root(ROOT) / "hosts.py", "ce_hook_parity_hosts")
         cls.guard = load(hooks_root(ROOT) / "guard.py", "ce_hook_parity_guard")
         cls.launch = load(hooks_root(ROOT) / "launch.py", "ce_hook_parity_launch")
+
     def test_cursor_native_payload_normalizes_and_renders_deny_fields(self):
         event = self.kernel.normalize_event(
             {
@@ -64,6 +70,7 @@ class HookParityTests(unittest.TestCase):
         )
         self.assertEqual("finish", stop["followup_message"])
         self.assertIn("additional_context", stop)
+
     def test_cursor_document_fail_closed_on_three_events(self):
         document = self.surfaces.cursor_hooks_document()
         self.assertEqual(1, document["version"])
@@ -103,6 +110,7 @@ class HookParityTests(unittest.TestCase):
                 self.assertTrue(entries[0]["failClosed"])
             else:
                 self.assertNotIn("failClosed", entries[0])
+
     def test_antigravity_shapes_are_not_swapped_and_deny_is_json(self):
         document = self.surfaces.antigravity_hooks_document()
         spec = document["chaos-engine"]
@@ -128,6 +136,7 @@ class HookParityTests(unittest.TestCase):
             {"decision": "block", "reason": "keep going"}, "Stop", "antigravity"
         )
         self.assertEqual({"decision": "continue", "reason": "keep going"}, stop)
+
     def test_antigravity_guard_process_exit_is_zero(self):
         payload = json.dumps(
             {
@@ -149,6 +158,7 @@ class HookParityTests(unittest.TestCase):
         self.assertEqual(0, completed.returncode, completed.stderr)
         rendered = json.loads(completed.stdout)
         self.assertEqual("deny", rendered["decision"])
+
     def test_trace_is_off_by_default_and_one_line_when_set(self):
         secret = "SECRET-PROMPT-VALUE"
         payload = json.dumps(
@@ -196,6 +206,7 @@ class HookParityTests(unittest.TestCase):
             self.assertEqual("sess-9", session)
             self.assertEqual("call-9", tool_call)
             self.assertTrue(pid.isdigit())
+
     def test_opencode_plugin_denies_allows_and_does_not_hang(self):
         matrix = (references_root(ROOT) / "host-parity-matrix.md").read_text(encoding="utf-8")
         gap = next(line for line in matrix.splitlines() if line.startswith("| GAP-OPENCODE-HOOKS |"))
@@ -275,6 +286,7 @@ class HookParityTests(unittest.TestCase):
             driver = textwrap.dedent(
                 """\
                 import plugin from "./plugin.js";
+
                 function domain() {
                   const hooks = {};
                   return {
@@ -284,6 +296,7 @@ class HookParityTests(unittest.TestCase):
                     },
                   };
                 }
+
                 const session = domain();
                 const tool = domain();
                 const permission = domain();
@@ -363,6 +376,7 @@ class HookParityTests(unittest.TestCase):
                 }
                 """
             )
+
             def prepare(directory: Path) -> None:
                 _wt(directory / "package.json", '{"type":"module"}\n')
                 _wt(directory / "plugin.js", source)
@@ -371,7 +385,9 @@ class HookParityTests(unittest.TestCase):
                 _wt(stub / "package.json", '{"type":"module","main":"index.js"}\n')
                 _wt(stub / "index.js", "export const Plugin = { define(definition) { return definition; } };\n")
                 _wt(directory / "driver.mjs", driver)
+
             prepare(root)
+
             def run(mode: str, timeout_ms: str | None = None) -> subprocess.CompletedProcess[str]:
                 hooks = root / ".chaos-engine" / "hooks"
                 _mk(hooks)
@@ -392,6 +408,7 @@ class HookParityTests(unittest.TestCase):
                     check=False,
                     timeout=timeout,
                 )
+
             registered = run("register")
             self.assertIn("registered-ok", registered.stdout, registered.stderr)
             allowed = run("allow")
@@ -462,6 +479,7 @@ class HookParityTests(unittest.TestCase):
             timed = run("sleep", timeout_ms="50")
             self.assertIn("threw:", timed.stdout, timed.stderr)
             self.assertIn("timed out", timed.stdout)
+
             bare = root / "bare"
             bare.mkdir()
             prepare(bare)
@@ -480,6 +498,7 @@ class HookParityTests(unittest.TestCase):
             self.assertIn("threw:", missing_launch.stdout, missing_launch.stderr)
             self.assertIn("invalid JSON", missing_launch.stdout)
             self.assertNotIn("allowed", missing_launch.stdout)
+
     def test_multi_source_hook_documents_and_user_layer_deferral_trace(self):
         # 1. Verify every generated project hook document registers at most one
         # ChaosEngine launch.py entry per lifecycle event (#106, #108).
@@ -489,6 +508,7 @@ class HookParityTests(unittest.TestCase):
                 e for e in entries if isinstance(e, dict) and "hooks/launch.py" in str(e.get("command", ""))
             ]
             self.assertEqual(1, len(launch_entries), f"cursor {event}: {entries}")
+
         agy_doc = self.surfaces.antigravity_hooks_document()
         agy_spec = agy_doc["chaos-engine"]
         for event, entries in agy_spec.items():
@@ -504,6 +524,7 @@ class HookParityTests(unittest.TestCase):
                 commands = [h.get("command", "") for h in entries if isinstance(h, dict)]
             launch_cmds = [c for c in commands if "hooks/launch.py" in str(c)]
             self.assertEqual(1, len(launch_cmds), f"antigravity {event}: {entries}")
+
         for host_name in ("claude", "grok"):
             doc = json.loads(self.hosts.lifecycle_hooks_document(host_name).decode("utf-8"))
             for event, groups in doc["hooks"].items():
@@ -516,12 +537,14 @@ class HookParityTests(unittest.TestCase):
                 ]
                 launch_cmds = [c for c in commands if "hooks/launch.py" in str(c)]
                 self.assertEqual(1, len(launch_cmds), f"{host_name} {event}: {groups}")
+
         copilot_doc = json.loads(self.hosts.copilot_hooks_document().decode("utf-8"))
         for event, entries in copilot_doc["hooks"].items():
             launch_entries = [
                 e for e in entries if isinstance(e, dict) and "hooks/launch.py" in str(e.get("bash", ""))
             ]
             self.assertEqual(1, len(launch_entries), f"copilot {event}: {entries}")
+
         # 2. Simulate a host firing hooks/launch.py with CE_HOOK_TRACE across
         # project hook and --layer user (including foreign host env and active
         # project layer markers).
@@ -547,6 +570,7 @@ class HookParityTests(unittest.TestCase):
             sessions_dir = project / ".chaos-engine-state" / "sessions"
             _mk(sessions_dir)
             _wt(sessions_dir / "sess-108.layer", "project\n")
+
             payload = json.dumps(
                 {
                     "hook_event_name": "PreToolUse",
@@ -563,6 +587,7 @@ class HookParityTests(unittest.TestCase):
             base_env.pop("CLAUDE_CODE_ENTRYPOINT", None)
             base_env.pop("CURSOR_TRACE_ID", None)
             base_env["CE_HOOK_TRACE"] = str(project_trace)
+
             # Project hook fires and executes guard once.
             proj_res = subprocess.run(
                 [sys.executable, str(hooks_root(ROOT) / "launch.py"), "claude", "PreToolUse"],
@@ -577,6 +602,7 @@ class HookParityTests(unittest.TestCase):
             self.assertEqual({"decision": "allow"}, json.loads(proj_res.stdout))
             self.assertEqual(1, len(_rt(project_trace).splitlines()))
             self.assertEqual(1, len(_rt(guard_hits).splitlines()))
+
             # User-layer duplicate for active project session defers cleanly (exit 0, 0 extra guard runs).
             user_res = subprocess.run(
                 [sys.executable, str(hooks_root(ROOT) / "launch.py"), "claude", "PreToolUse", "--layer", "user"],
@@ -590,6 +616,7 @@ class HookParityTests(unittest.TestCase):
             self.assertEqual(0, user_res.returncode, user_res.stderr)
             self.assertEqual("", user_res.stdout.strip())
             self.assertEqual(1, len(_rt(guard_hits).splitlines()))
+
             # Foreign host env (GROK_HOOK_EVENT / CURSOR_TRACE_ID) on user layer also defers cleanly.
             for env_key, env_val in (("GROK_HOOK_EVENT", "PreToolUse"), ("CURSOR_TRACE_ID", "trace-1")):
                 foreign_env = dict(base_env)
@@ -616,6 +643,7 @@ class HookParityTests(unittest.TestCase):
                 self.assertEqual(0, foreign_res.returncode, foreign_res.stderr)
                 self.assertEqual("", foreign_res.stdout.strip())
                 self.assertEqual(1, len(_rt(guard_hits).splitlines()))
+
         # 3. Verify Cursor preToolUse and stop payloads normalize and render accurately.
         cursor_pre = self.kernel.normalize_event(
             {
@@ -644,6 +672,7 @@ class HookParityTests(unittest.TestCase):
         )
         self.assertEqual("continue working", rendered_stop["followup_message"])
         self.assertIn("additional_context", rendered_stop)
+
     def test_cursor_shell_strreplace_and_multiedit_reach_the_guard(self):
         """Cursor Shell and edit tools must not be matcher-short-circuited."""
         launch_path = hooks_root(ROOT) / "launch.py"
@@ -661,6 +690,7 @@ class HookParityTests(unittest.TestCase):
                     {"hook_event_name": event, "tool_name": tool, "tool_input": tool_input}
                 )
                 self.assertEqual(data, self.launch.apply_matchers(launch_path, data, event))
+
     def test_mutation_aliases_are_accepted_by_matchers(self):
         policy = json.loads((hooks_root(ROOT) / "matchers.json").read_text(encoding="utf-8"))
         shell_tools = {"PowerShell", "Bash"}
@@ -671,10 +701,13 @@ class HookParityTests(unittest.TestCase):
                     continue
                 with self.subTest(bucket=bucket, raw=raw, canonical=canonical):
                     self.assertIsNotNone(pattern.fullmatch(raw), raw)
+
     def test_claude_pretooluse_callback_exception_fails_closed(self):
         lifecycle = load(hooks_root(ROOT) / "lifecycle.py", "ce_hook_parity_lifecycle_closed")
+
         def boom(_event, _host):
             raise RuntimeError("boom")
+
         stdout = io.StringIO()
         stderr = io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
@@ -699,6 +732,7 @@ class HookParityTests(unittest.TestCase):
         payload = json.loads(rendered[-1])
         self.assertEqual("block", payload.get("decision"))
         self.assertEqual(lifecycle.HOOK_PROTOCOL_ERROR, payload.get("reason"))
+
     def test_symlinked_guard_is_refused_in_launch_py(self):
         """launch.py must deny when the guard file is a symlink."""
         with _TD() as temporary:
@@ -724,6 +758,7 @@ class HookParityTests(unittest.TestCase):
             result = json.loads(res.stdout)
             self.assertEqual("block", result.get("decision"))
             self.assertIn("symlink", result.get("reason", "").lower())
+
     def test_bom_stripped_before_payload_parse_in_launch_py(self):
         """launch.py must decode stdin as UTF-8 and strip a leading BOM."""
         with _TD() as temporary:
@@ -749,6 +784,7 @@ class HookParityTests(unittest.TestCase):
             self.assertFalse(written.startswith("\ufeff"))
             parsed = json.loads(written)
             self.assertEqual("PreToolUse", parsed["hook_event_name"])
+
     def test_bom_stripped_before_payload_parse_in_launch_js(self):
         """launch.js must decode stdin as UTF-8 and strip a leading BOM."""
         node = shutil.which("node")
@@ -777,6 +813,7 @@ class HookParityTests(unittest.TestCase):
             self.assertFalse(written.startswith("\ufeff"))
             parsed = json.loads(written)
             self.assertEqual("PreToolUse", parsed["hook_event_name"])
+
     def test_symlinked_guard_is_refused_in_launch_js(self):
         """launch.js must deny when the guard file is a symlink."""
         node = shutil.which("node")
@@ -805,6 +842,7 @@ class HookParityTests(unittest.TestCase):
             result = json.loads(res.stdout)
             self.assertEqual("block", result.get("decision"))
             self.assertIn("symlink", result.get("reason", "").lower())
+
 class RetrieveGateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -812,6 +850,7 @@ class RetrieveGateTests(unittest.TestCase):
             hooks_root(ROOT) / "retrieve_justification.py", "ce_hook_parity_retrieve"
         )
         cls.shim = load(hooks_root(ROOT) / "receipt_shim.py", "ce_hook_parity_shim")
+
     def test_skill_shell_and_prompt_expansion_share_pretool_denies(self):
         justify = self.justification
         with _TD() as temporary:
@@ -872,6 +911,7 @@ class RetrieveGateTests(unittest.TestCase):
                             tool_input={"file_path": "kept.txt"},
                         )
                     )
+
     def test_shim_edit_tools_and_graph_commands_clear_owe(self):
         self.assertIn("antigravity", self.shim.SHIM_HOSTS)
         self.assertIn("apply_patch", self.justification.EDIT_TOOLS)
@@ -928,6 +968,7 @@ class RetrieveGateTests(unittest.TestCase):
                 self.assertIsNotNone(
                     self.justification.session_retrieve_gap(project, session), command
                 )
+
     def test_branch_delta_edit_clears_and_ledger_write_is_atomic(self):
         justification = self.justification
         with _TD() as temporary:
@@ -965,15 +1006,18 @@ class RetrieveGateTests(unittest.TestCase):
             self.assertIsNotNone(blocked)
             called = {}
             real = justification.os.replace
+
             def spy(source, destination):
                 called["yes"] = True
                 return real(source, destination)
+
             with mock.patch.object(justification.os, "replace", side_effect=spy):
                 justification._write_payload(project, {"schemaVersion": 1, "citations": []})
             self.assertTrue(called.get("yes"))
             ledger = project / ".chaos-engine-state" / "retrieve-justification.json"
             json.loads(_rt(ledger))
             self.assertEqual([], list(ledger.parent.glob(".retrieve-justification.*.tmp")))
+
     def test_prepend_macos_path_on_darwin(self):
         """launch.py must prepend /opt/homebrew/bin and ~/.local/bin on darwin."""
         launch = load(hooks_root(ROOT) / "launch.py", "ce_test_prepend_darwin")
@@ -995,6 +1039,7 @@ class RetrieveGateTests(unittest.TestCase):
                     os.environ["PATH"] = original_path
                 else:
                     os.environ.pop("PATH", None)
+
     def test_prepend_macos_path_skipped_on_linux(self):
         """launch.py must leave PATH unchanged on linux."""
         launch = load(hooks_root(ROOT) / "launch.py", "ce_test_prepend_linux")
@@ -1004,6 +1049,7 @@ class RetrieveGateTests(unittest.TestCase):
             launch._prepend_macos_path_if_needed()
             new_path = os.environ.get("PATH", "")
             self.assertEqual(original_path, new_path)
+
     def test_launch_js_prepend_macos_path_on_darwin(self):
         """launch.js must prepend /opt/homebrew/bin and ~/.local/bin on darwin."""
         node = shutil.which("node")
@@ -1035,6 +1081,7 @@ class RetrieveGateTests(unittest.TestCase):
             local_bin = require_homedir_local_bin()
             self.assertTrue(path_value.startswith("/opt/homebrew/bin:" + local_bin + ":"),
                             f"expected PATH to start with /opt/homebrew/bin:{local_bin}:, got {path_value!r}")
+
     def test_launch_js_prepend_macos_path_skipped_on_linux(self):
         """launch.js must leave PATH unchanged on linux."""
         node = shutil.which("node")
@@ -1063,6 +1110,7 @@ class RetrieveGateTests(unittest.TestCase):
             self.assertEqual(0, res.returncode, res.stderr)
             path_value = _rt(guard_log)
             self.assertEqual(original_path, path_value)
+
     def test_darwin_path_assertion_is_not_skipped_on_this_host(self):
         """A PATH assertion must not sit inside a host is_dir() guard."""
         source = Path(__file__).read_text(encoding="utf-8")
@@ -1074,10 +1122,13 @@ class RetrieveGateTests(unittest.TestCase):
         darwin = darwin.split("\n    def ", 1)[0]
         self.assertIn('env["CHAOS_ENGINE_PLATFORM"] = "darwin"', darwin)
         self.assertNotIn(".is_dir()", darwin)
+
 def require_homedir_local_bin():
     return str(Path.home()) + "/.local/bin"
+
 class HookPathIssueTests(unittest.TestCase):
     """Issues 546 and 549-554. Issue 555 stays out: no Rust port and no warm worker."""
+
     @classmethod
     def setUpClass(cls):
         cls.launch = load(hooks_root(ROOT) / "launch.py", "ce_hook_path_launch")
@@ -1085,12 +1136,14 @@ class HookPathIssueTests(unittest.TestCase):
         cls.guard = load(hooks_root(ROOT) / "guard.py", "ce_hook_path_guard")
         cls.lifecycle = load(hooks_root(ROOT) / "lifecycle.py", "ce_hook_path_lifecycle")
         cls.install = load(ROOT / "installer" / "install.py", "ce_hook_path_install")
+
     def test_session_card_omits_the_token(self):
         token = "token-fixture-value"
         text = self.lifecycle.session_start_context(token, "activation")
         self.assertNotIn(token, text)
         self.assertNotIn("never track it", text)
         self.assertIn("read-receipt", text)
+
     def test_generated_hook_commands_have_no_b64decode(self):
         user = self.hosts.grok_user_hook_command(Path("/tmp/launch.py"), windows=False)
         self.assertNotIn("b64decode", user)
@@ -1106,6 +1159,7 @@ class HookPathIssueTests(unittest.TestCase):
                 )
                 self.assertNotIn("b64decode", command)
                 self.assertLessEqual(len(command), self.hosts.HOOK_COMMAND_MAX_CHARS)
+
     def test_companion_prompt_hooks_are_not_a_second_process(self):
         images = self.hosts.companion_plugin_images()
         for key in (
@@ -1118,6 +1172,7 @@ class HookPathIssueTests(unittest.TestCase):
             payload = self.hosts.companion_plugin_payload(plugin_name)
             document = json.loads(payload[f"plugins/{plugin_name}/.claude-plugin/plugin.json"])
             self.assertEqual({}, document.get("hooks"))
+
     def test_safe_read_does_not_load_guard_secret_and_dotdot_do(self):
         with _TD() as temporary:
             project = Path(temporary)
@@ -1134,6 +1189,7 @@ class HookPathIssueTests(unittest.TestCase):
                 encoding="utf-8",
             )
             _wt(project / "notes.txt", "hi\n")
+
             def run(payload: str) -> subprocess.CompletedProcess[str]:
                 return subprocess.run(
                     [sys.executable, str(hooks / "launch.py"), "claude", "PreToolUse"],
@@ -1143,6 +1199,7 @@ class HookPathIssueTests(unittest.TestCase):
                     cwd=project,
                     check=False,
                 )
+
             safe = json.dumps(
                 {
                     "hook_event_name": "PreToolUse",
@@ -1194,6 +1251,7 @@ class HookPathIssueTests(unittest.TestCase):
                 )
                 self.assertEqual(0, denied_path.returncode, denied_path.stderr)
             self.assertTrue(log.is_file())
+
     def test_run_guard_does_not_execv_the_current_interpreter(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -1205,6 +1263,7 @@ class HookPathIssueTests(unittest.TestCase):
             with mock.patch.object(self.launch.os, "execv") as execv:
                 self.launch.run_guard(root, guard, "{}")
             self.assertFalse(execv.called)
+
     def test_hook_time_counter_persists(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -1213,6 +1272,7 @@ class HookPathIssueTests(unittest.TestCase):
             report = self.launch.read_hook_time(root)
             self.assertEqual(2, report["invocations"])
             self.assertEqual(5.0, report["milliseconds"])
+
     def test_cached_branch_skips_rev_parse(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -1230,6 +1290,7 @@ class HookPathIssueTests(unittest.TestCase):
             with mock.patch.object(self.guard.subprocess, "run", return_value=completed) as run:
                 self.assertEqual("other", self.guard._push_head_branch(root))
                 self.assertTrue(run.called)
+
     def test_upgrade_copies_cached_part_loader(self):
         with _TD() as temporary:
             target = Path(temporary) / ".chaos-engine"
@@ -1245,6 +1306,7 @@ class HookPathIssueTests(unittest.TestCase):
             self.assertNotIn("compile(part.read_text())", (hooks / "guard.py").read_text(encoding="utf-8"))
             after = self.install.hook_path_warnings(Path(temporary), target)
             self.assertFalse(any("compiles part text" in item for item in after))
+
     def test_install_precompile_writes_pyc_when_bytecode_flag_is_set(self):
         with _TD() as temporary:
             project = Path(temporary)
@@ -1274,6 +1336,7 @@ class HookPathIssueTests(unittest.TestCase):
             )
             self.assertNotEqual("read-only", manifest.get("skipped"))
             self.assertIn("hooks/launch.py", manifest["files"])
+
     def test_universal_host_identity_guard_precedence_and_project_layer_parity(self):
         cases = (
             ({"GROK_HOOK_EVENT": "PreToolUse", "COPILOT_CLI": "1"}, "grok"),
@@ -1367,6 +1430,7 @@ class HookPathIssueTests(unittest.TestCase):
                 )
             )
             self.assertFalse(guard_hits.exists())
+
     def test_wave13_lazy_loads_delegation_gate_and_delete_guard(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -1400,12 +1464,15 @@ class HookPathIssueTests(unittest.TestCase):
                     {"cwd": str(root)}, "Bash", {"command": "pytest -q"}, ("pytest -q",)
                 )
                 self.assertFalse(load_del.called)
+
                 # _repair_denial skips delete_guard when "tool.py" is absent.
                 self.assertEqual("blocked", self.guard._repair_denial("blocked", {"cwd": str(root)}))
                 self.assertFalse(load_dg.called)
+
                 # _repair_denial loads delete_guard when "tool.py" is named.
                 self.guard._repair_denial("missing tool.py", {"cwd": str(root)})
                 self.assertTrue(load_dg.called)
+
             # Writer/Edit/subagent tools and delegation tokens/state DO load delegation_gate.
             for tool_name, tool_input, cmds in (
                 ("Edit", {"file_path": "a.py"}, ()),
@@ -1417,6 +1484,7 @@ class HookPathIssueTests(unittest.TestCase):
                         {"cwd": str(root)}, "PreToolUse", tool_name, tool_input, cmds
                     )
                     self.assertTrue(load_del.called, (tool_name, tool_input))
+
             state = root / ".chaos-engine-state"
             state.mkdir()
             _wt(state / "delegation-receipt.json", "{}\n")
@@ -1425,14 +1493,17 @@ class HookPathIssueTests(unittest.TestCase):
                     {"cwd": str(root)}, "PreToolUse", "Bash", {"command": "pytest -q"}, ("pytest -q",)
                 )
                 self.assertTrue(load_del.called)
+
             _wt(state / "diff-snapshot.json", "{}\n")
             with mock.patch.object(self.guard, "_delegation_module", return_value=None) as load_del:
                 self.guard._finish_delegation_diff(
                     {"cwd": str(root)}, "Bash", {"command": "pytest -q"}, ("pytest -q",)
                 )
                 self.assertTrue(load_del.called)
+
     def test_wave2_grok_gemini_deny_exit_and_antigravity_preinvocation_dedupe(self):
         import uuid
+
         with _TD() as temporary:
             root = Path(temporary)
             (root / ".chaos-engine").mkdir()
@@ -1490,6 +1561,7 @@ class HookPathIssueTests(unittest.TestCase):
                 self.assertEqual(0, first)
                 second = self.guard._prompt_entry(first_event, "UserPromptSubmit", session_id, "antigravity")
                 self.assertIsNone(second)
+
     def test_latency_self_check_rejects_old_loader(self):
         script = ROOT / "scripts" / "ci" / "hook_latency.py"
         completed = subprocess.run(
@@ -1499,6 +1571,7 @@ class HookPathIssueTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(0, completed.returncode, completed.stderr)
+
     def test_latency_floor_shift_and_p50_retry(self):
         hl = load(ROOT / "scripts" / "ci" / "hook_latency.py", "ce_hook_latency_835")
         report = {
@@ -1515,6 +1588,7 @@ class HookPathIssueTests(unittest.TestCase):
         # measure() retries once on p50 overrun (not just p95 overrun)
         src = (ROOT / "scripts" / "ci" / "hook_latency.py").read_text(encoding="utf-8")
         self.assertIn('row["p50"] > budget["p50"] or row["p95"] > budget["p95"]', src)
+
     def test_1033_event_parent_session_id_root_lineage_and_fail_closed(self):
         fn = self.guard._event_parent_session_id
         self.assertEqual("root-1", fn({"conversationId": "child-1", "rootConversationId": "root-1"}))
@@ -1532,5 +1606,6 @@ class HookPathIssueTests(unittest.TestCase):
         self.assertEqual("", fn({"conversationId": "child-1", "rootConversationId": "root\n1"}))
         self.assertEqual("", fn({"conversationId": "child-1", "parent_session_id": "p1", "rootConversationId": "r1"}))
         self.assertEqual("parent-1", fn({"conversationId": "child-1", "parent_session_id": "parent-1"}))
+
 if __name__ == "__main__":
     unittest.main()

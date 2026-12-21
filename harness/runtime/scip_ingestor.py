@@ -2,138 +2,126 @@
 from __future__ import annotations
 import ast, re
 from pathlib import Path
-
 SUFFIX = {"/": "namespace", "#": "type", ".": "term", ":": "meta", "!": "macro"}
 _DESC = re.compile(r"(`(?:[^`]|``)+`|[^/#.:!`\[\]()]+)(/|#|\.|:|!|\([^)]*\)\.|\[[^\]]+\]|\([^)]*\))")
-
-
 def _varint(buf: bytes, i: int) -> tuple[int, int]:
-    n = s = 0
-    while i < len(buf):
-        b = buf[i]; i += 1
-        n |= (b & 0x7F) << s
-        if b < 0x80:
-            return n, i
-        s += 7
-    raise ValueError("truncated varint")
-
-
+  n = s = 0
+  while i < len(buf):
+    if s >= 70:
+      raise ValueError("varint overflow")
+    b = buf[i]; i += 1
+    n |= (b & 0x7F) << s
+    if b < 0x80:
+      return n, i
+    s += 7
+  raise ValueError("truncated varint")
 def decode_fields(buf: bytes) -> list[tuple[int, int, object]]:
-    i, out = 0, []
-    while i < len(buf):
-        key, i = _varint(buf, i)
-        field, wire = key >> 3, key & 7
-        if wire == 0:
-            val, i = _varint(buf, i)
-        elif wire == 2:
-            ln, i = _varint(buf, i)
-            val = buf[i:i + ln]; i += ln
-        elif wire == 1:
-            val = buf[i:i + 8]; i += 8
-        elif wire == 5:
-            val = buf[i:i + 4]; i += 4
-        else:
-            raise ValueError(f"bad wire {wire}")
-        out.append((field, wire, val))
-    return out
-
-
+  i, out = 0, []
+  while i < len(buf):
+    key, i = _varint(buf, i)
+    field, wire = key >> 3, key & 7
+    if wire == 0:
+      val, i = _varint(buf, i)
+    elif wire == 2:
+      ln, i = _varint(buf, i)
+      if i + ln > len(buf): raise ValueError("truncated bytes")
+      val = buf[i:i + ln]; i += ln
+    elif wire == 1:
+      if i + 8 > len(buf): raise ValueError("truncated fixed64")
+      val = buf[i:i + 8]; i += 8
+    elif wire == 5:
+      if i + 4 > len(buf): raise ValueError("truncated fixed32")
+      val = buf[i:i + 4]; i += 4
+    else:
+      raise ValueError(f"bad wire {wire}")
+    out.append((field, wire, val))
+  return out
 def typed_range(fields: list[tuple[int, int, object]]) -> dict | None:
-    nums = [int(v) for f, w, v in fields if w == 0 and f in (8, 9, 10, 11)]
-    if len(nums) == 4:
-        return {"start_line": nums[0], "start_character": nums[1], "end_line": nums[2], "end_character": nums[3]}
-    if len(nums) >= 3 and 8 in [f for f, w, _ in fields]:
-        got = {f: int(v) for f, w, v in fields if w == 0 and f in (8, 9, 10, 11)}
-        if set(got) == {8, 9, 10, 11}:
-            return {"start_line": got[8], "start_character": got[9], "end_line": got[10], "end_character": got[11]}
-    return None
-
-
+  nums = [int(v) for f, w, v in fields if w == 0 and f in (8, 9, 10, 11)]
+  if len(nums) == 4:
+    return {"start_line": nums[0], "start_character": nums[1], "end_line": nums[2], "end_character": nums[3]}
+  if len(nums) >= 3 and 8 in [f for f, w, _ in fields]:
+    got = {f: int(v) for f, w, v in fields if w == 0 and f in (8, 9, 10, 11)}
+    if set(got) == {8, 9, 10, 11}:
+      return {"start_line": got[8], "start_character": got[9], "end_line": got[10], "end_character": got[11]}
+  return None
 def tokenize_symbol(symbol: str) -> dict:
-    raw = str(symbol or "")
-    if raw.startswith("local "):
-        return {"local": True, "descriptors": raw[6:]}
-    parts, buf, i = [], "", 0
-    while i < len(raw):
-        if raw[i] == " ":
-            if i + 1 < len(raw) and raw[i + 1] == " ":
-                buf += " "; i += 2; continue
-            parts.append(buf); buf = ""; i += 1
-            if len(parts) == 4:
-                break
-            continue
-        buf += raw[i]; i += 1
-    if len(parts) < 4:
-        return {"ok": False, "reason": "bare_descriptor"}
-    header = [("" if p == "." else p) for p in parts]
-    rest = raw[i:] if len(parts) == 4 else buf
-    if len(parts) == 4 and not rest and buf and buf not in parts:
-        rest = buf
-    descs = []
-    for bracket in re.finditer(r"\[([^\]]+)\]", rest):
-        descs.append({"name": bracket.group(1), "suffix": "[]", "kind": "typeparameter"})
-    for m in _DESC.finditer(rest):
-        name, suf = m.group(1), m.group(2)
-        if name.startswith("`") and name.endswith("`"):
-            name = name[1:-1].replace("``", "`")
-        descs.append({"name": name, "suffix": suf, "kind": SUFFIX.get(suf, "method" if suf.endswith(").") else "other")})
-    return {"ok": True, "scheme": header[0], "manager": header[1], "package": header[2], "version": header[3], "descriptors": descs}
-
-
+  raw = str(symbol or "")
+  if raw.startswith("local "):
+    return {"local": True, "descriptors": raw[6:]}
+  parts, buf, i = [], "", 0
+  while i < len(raw):
+    if raw[i] == " ":
+      if i + 1 < len(raw) and raw[i + 1] == " ":
+        buf += " "; i += 2; continue
+      parts.append(buf); buf = ""; i += 1
+      if len(parts) == 4:
+        break
+      continue
+    buf += raw[i]; i += 1
+  if len(parts) < 4:
+    return {"ok": False, "reason": "bare_descriptor"}
+  header = [("" if p == "." else p) for p in parts]
+  rest = raw[i:] if len(parts) == 4 else buf
+  if len(parts) == 4 and not rest and buf and buf not in parts:
+    rest = buf
+  descs = []
+  for bracket in re.finditer(r"\[([^\]]+)\]", rest):
+    descs.append({"name": bracket.group(1), "suffix": "[]", "kind": "typeparameter"})
+  for m in _DESC.finditer(rest):
+    name, suf = m.group(1), m.group(2)
+    if name.startswith("`") and name.endswith("`"):
+      name = name[1:-1].replace("``", "`")
+    descs.append({"name": name, "suffix": suf, "kind": SUFFIX.get(suf, "method" if suf.endswith(").") else "other")})
+  return {"ok": True, "scheme": header[0], "manager": header[1], "package": header[2], "version": header[3], "descriptors": descs}
 def kind_from_suffix(symbol: str, declared: int = 0) -> str:
-    if declared:
-        return str(declared)
-    tok = tokenize_symbol(symbol)
-    descs = tok.get("descriptors") or []
-    if not descs:
-        return "unknown"
-    return str(descs[-1]["kind"])
-
-
+  if declared:
+    return str(declared)
+  tok = tokenize_symbol(symbol)
+  descs = tok.get("descriptors") or []
+  if not descs:
+    return "unknown"
+  return str(descs[-1]["kind"])
 def ingest_guards(occurrences: list[dict], source: str = "") -> dict:
-    nodes, quarantined, unions = [], [], []
-    star = "import *" in source
-    for occ in occurrences:
-        sym = str(occ.get("symbol") or "")
-        tok = tokenize_symbol(sym)
-        if not tok.get("ok") and not tok.get("local"):
-            quarantined.append(sym); continue
-        role = int(occ.get("symbol_roles") or 0)
-        kind = kind_from_suffix(sym, int(occ.get("kind") or 0))
-        if role & 0x1 and not occ.get("has_info"):
-            nodes.append({"symbol": sym, "kind": kind, "fallback": True})
-        else:
-            nodes.append({"symbol": sym, "kind": kind, "fallback": False})
-        if occ.get("union"):
-            unions.append({"symbol": sym, "provenance": "ast_union_candidate"})
-    lazy = []
-    if "importlib" in source:
-        lazy = re.findall(r"['\"]([A-Za-z0-9_]+)['\"]\s*:", source)
-    return {"nodes": nodes, "quarantined": quarantined, "unions": unions, "star_import": star, "lazy": lazy, "test_role": 0x20}
-
-
+  nodes, quarantined, unions = [], [], []
+  star = "import *" in source
+  for occ in occurrences:
+    sym = str(occ.get("symbol") or "")
+    tok = tokenize_symbol(sym)
+    if not tok.get("ok") and not tok.get("local"):
+      quarantined.append(sym); continue
+    role = int(occ.get("symbol_roles") or 0)
+    kind = kind_from_suffix(sym, int(occ.get("kind") or 0))
+    if role & 0x1 and not occ.get("has_info"):
+      nodes.append({"symbol": sym, "kind": kind, "fallback": True})
+    else:
+      nodes.append({"symbol": sym, "kind": kind, "fallback": False})
+    if occ.get("union"):
+      unions.append({"symbol": sym, "provenance": "ast_union_candidate"})
+  lazy = []
+  if "importlib" in source:
+    lazy = re.findall(r"['\"]([A-Za-z0-9_]+)['\"]\s*:", source)
+  return {"nodes": nodes, "quarantined": quarantined, "unions": unions, "star_import": star, "lazy": lazy, "test_role": 0x20}
 def census(root: Path) -> dict:
-    root = Path(root)
-    buckets = {"code": 0, "test": 0, "fixtures": 0, "generated": 0}
-    py = java = 0
-    for path in root.rglob("*"):
-        if not path.is_file():
-            continue
-        rel = path.as_posix()
-        if any(p in rel for p in ("/__fixtures__/", "/fixtures/", "/snapshots/")):
-            buckets["fixtures"] += 1
-        elif path.name.startswith("test_") or "/tests/" in rel:
-            buckets["test"] += 1
-        elif path.suffix in {".py", ".java", ".ts", ".js"}:
-            buckets["code"] += 1
-        if path.suffix == ".py":
-            py += 1
-        if path.suffix == ".java":
-            java += 1
-    emitter = "pyrefly" if py else ("scip-java" if java else "ast")
-    return {"buckets": buckets, "emitter": emitter, "excludes": ["**/__fixtures__/", "**/snapshots/", "**/vendor/**"]}
-
-
+  root = Path(root)
+  buckets = {"code": 0, "test": 0, "fixtures": 0, "generated": 0}
+  py = java = 0
+  for path in root.rglob("*"):
+    if not path.is_file():
+      continue
+    rel = path.as_posix()
+    if any(p in rel for p in ("/__fixtures__/", "/fixtures/", "/snapshots/")):
+      buckets["fixtures"] += 1
+    elif path.name.startswith("test_") or "/tests/" in rel:
+      buckets["test"] += 1
+    elif path.suffix in {".py", ".java", ".ts", ".js"}:
+      buckets["code"] += 1
+    if path.suffix == ".py":
+      py += 1
+    if path.suffix == ".java":
+      java += 1
+  emitter = "pyrefly" if py else ("scip-java" if java else "ast")
+  return {"buckets": buckets, "emitter": emitter, "excludes": ["**/__fixtures__/", "**/snapshots/", "**/vendor/**"]}
 def refuse_downgrade(policy: str, *, scip: bool, allow_ast_downgrade: bool) -> None:
-    if policy == "required" and not scip and not allow_ast_downgrade:
-        raise SystemExit(1)
+  if policy == "required" and not scip and not allow_ast_downgrade:
+    raise SystemExit(1)

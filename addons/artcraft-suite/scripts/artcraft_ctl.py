@@ -479,19 +479,23 @@ def models_folder(action: str = "status", dest: str = "", require_mount: str = "
 
 def confine_path(path: str, root: str) -> Path:
   base = Path(root).resolve()
-  flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-  resolved = Path(path).resolve()
+  orig = Path(path)
+  if orig.is_symlink():
+    raise PermissionError(f"symlink rejected: {path}")
+  resolved = orig.resolve()
   if not resolved.is_relative_to(base):
     raise PermissionError(f"path escapes root: {path}")
-  if resolved.exists():
-    fd = os.open(resolved, flags)
+  if orig.exists():
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(orig, flags)
     os.close(fd)
   return resolved
 
-def filmcraft_env(write_root: str) -> dict:
+def filmcraft_env(write_root: str, *, dry_run: bool = False) -> dict:
   env = os.environ.copy()
   scratch = Path(write_root) / ".xdg"
-  scratch.mkdir(parents=True, exist_ok=True)
+  if not dry_run:
+    scratch.mkdir(parents=True, exist_ok=True)
   env["XDG_CONFIG_HOME"] = str(scratch)
   if sys.platform.startswith("linux"):
     env["MALLOC_ARENA_MAX"] = "2"
@@ -501,20 +505,27 @@ def filmcraft_env(write_root: str) -> dict:
 
 def confine_args(args: list[str], read_root: str, write_root: str) -> list[str]:
   out = []
-  suffixes = (".fcproj", ".ecproj", ".otio", ".mp4", ".mov", ".wav", ".png", ".jpg")
+  sufs = (".fcproj", ".ecproj", ".otio", ".mp4", ".mov", ".wav", ".png", ".jpg", ".srt", ".mkv", ".webm", ".json")
+  w_sufs = (".mp4", ".mov", ".wav", ".png", ".jpg", ".mkv", ".webm")
+  def _chk(val: str) -> str:
+    norm = val.replace("\\", "/")
+    if "://" in norm or re.fullmatch(r"[a-z]+/[a-z0-9.+-]+", norm) or not (("/" in norm) or norm.lower().endswith(sufs) or Path(val).exists()):
+      return val
+    rt = write_root if norm.lower().endswith(w_sufs) else read_root
+    try:
+      return str(confine_path(val, rt))
+    except PermissionError:
+      if rt != write_root: return str(confine_path(val, write_root))
+      raise
   for arg in args:
     raw = str(arg)
-    if raw.startswith("-") or not (("/" in raw) or raw.endswith(suffixes) or Path(raw).exists()):
+    if raw.startswith("--") and "=" in raw:
+      k, v = raw.split("=", 1)
+      out.append(f"{k}={_chk(v)}")
+    elif raw.startswith("-"):
       out.append(raw)
-      continue
-    root = write_root if raw.endswith((".mp4", ".mov", ".wav", ".png", ".jpg")) else read_root
-    try:
-      out.append(str(confine_path(raw, root)))
-    except PermissionError:
-      if root != write_root:
-        out.append(str(confine_path(raw, write_root)))
-      else:
-        raise
+    else:
+      out.append(_chk(raw))
   return out
 
 def main(argv: list[str] | None = None) -> int:
@@ -647,7 +658,7 @@ def main(argv: list[str] | None = None) -> int:
   except PermissionError as exc:
     print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
     return 2
-  env = filmcraft_env(wr) if a.app in {"filmcraft", "effectcraft"} else None
+  env = filmcraft_env(wr, dry_run=a.dry_run) if a.app in {"filmcraft", "effectcraft"} else None
   prefix = ["nice", "-n", "10"] if env and sys.platform.startswith("linux") else []
   if not a.mcp_tool:
     if a.dry_run:

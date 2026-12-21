@@ -23,7 +23,6 @@ hosts and GAP-EXIT2 hosts see the same findings. Stdlib only.
 """
 from __future__ import annotations
 from collections.abc import Sequence
-from runtime.noca_assessor import assess as _noca_assess  # noqa: F401
 import importlib.util
 import json
 import os
@@ -1236,7 +1235,10 @@ def main(argv: list[str]) -> int:
         if len(argv) != 2:
             print("usage: pre_done_review.py --assess ASSESS.json", file=sys.stderr)
             return 2
+        from runtime.noca_assessor import assess as _noca_assess
         doc = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+        if not isinstance(doc, dict):
+            return 2
         artifacts = {name: Path(path) for name, path in (doc.pop("artifacts", {}) or {}).items()}
         receipts = {tuple(item): {} for item in doc.pop("receipts", [])}
         report = _noca_assess(doc, receipts=receipts, artifacts=artifacts, semantic_ok=bool(doc.pop("semantic_ok", True)))

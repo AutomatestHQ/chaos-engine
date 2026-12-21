@@ -140,11 +140,12 @@ def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
         from runtime.skill_brain_index import main_brain_skill
         return main_brain_skill(rest)
     if cmd == "skill-eval":
+        import json
+        from pathlib import Path
         from runtime.skill_eval import main_skill_eval
         from runtime.skill_eval_5d import score_pair
         if rest[:1] == ["--5d"]:
-            import json
-            from pathlib import Path
+            if len(rest) < 2: return 2
             print(json.dumps(score_pair(json.loads(Path(rest[1]).read_text(encoding="utf-8")))))
             return 0
         return main_skill_eval(rest)
@@ -158,15 +159,20 @@ def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
         import json
         from pathlib import Path
         from runtime.skill_eval_5d import write_card
+        if not rest: return 2
         meta = json.loads(Path(rest[0]).read_text(encoding="utf-8"))
         write_card(Path(rest[1] if len(rest) > 1 else "skill-card.json"), meta)
         return 0
-    if cmd == "explore" and rest and rest[0] not in {"--graph", "add", "lint", "sync", "export", "promote", "crawl", "inventory", "eval", "census"}:
+    if cmd == "explore" and rest and not rest[0].startswith("-") and rest[0] not in {"add", "lint", "sync", "export", "promote", "crawl", "inventory", "eval", "census"}:
+        from pathlib import Path
         from runtime.codegraph_wal import graph_slice
-        print(graph_slice(" ".join(rest), __import__("pathlib").Path(os.getcwd())))
+        print(graph_slice(" ".join(rest), Path(os.getcwd())))
         return 0
     if cmd == "explore" and rest[:1] == ["--graph"]:
+        import json
+        from pathlib import Path
         from runtime.codegraph_wal import open_graph, outward_callers
+        if len(rest) < 3: return 2
         con = open_graph(Path(rest[1]))
         print(json.dumps({"callers": outward_callers(con, int(rest[2]))}))
         return 0

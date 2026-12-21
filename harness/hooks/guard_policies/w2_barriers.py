@@ -197,7 +197,9 @@ def _env_chdir(sg):
  return chdir," ".join(shlex.quote(p) for p in parts[i:])
 def check_event(ev,tn,ti,raw_cmds,cwd):
  d,cp=(ti if isinstance(ti,dict) else {}),Path(cwd);cmds="\n".join(c for c in raw_cmds if isinstance(c,str))
- if cmds and os.environ.get("CHAOS_ENGINE_REQUIRE_SCHEDULER","").strip() in {"1","true","yes"} and os.environ.get("CHAOS_ENGINE_SCHEDULER","gpusched") not in cmds:return "CE-SCHEDULER-001"
+ if cmds and os.environ.get("CHAOS_ENGINE_REQUIRE_SCHEDULER","").strip() in {"1","true","yes"}:
+  _sc=os.environ.get("CHAOS_ENGINE_SCHEDULER","").strip() or "gpusched"
+  if not all((tk:=re.split(r"\s+",sg.strip())[0] if sg.strip() else "")==_sc or tk.endswith("/"+_sc) for sg in re.split(r"(?:&&|\|\||[;\n|])",cmds) if sg.strip() and not sg.lstrip().startswith("#")):return "CE-SCHEDULER-001"
  ps,wr=_tgt(tn,ti);add=_add(ti) if wr else "";nb=cmds+("\n"+add if add and not all(_R["dt"].search(_sl(p)) for p in ps) else "")
  if any(_oi(s.get("max_approvals")) and s["max_approvals"]>1 for s in (d,ev)):return "CE-MCP-LEASE-001"
  if cmds and _R["svc"].search(cmds):

@@ -1,5 +1,7 @@
 """Issue 181: install leaves a harness tree doctor-clean without a later repair."""
+
 from __future__ import annotations
+
 import importlib.util
 import json
 import os
@@ -10,11 +12,13 @@ import unittest
 from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 from unittest import mock
+
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, manifest_path  # noqa: E402
 COMMIT = "1" * 40
+
 def load_install():
     spec = importlib.util.spec_from_file_location("ce_install_converge_181", installer_entry(ROOT, "install.py"))
     module = importlib.util.module_from_spec(spec)
@@ -22,27 +26,35 @@ def load_install():
         raise RuntimeError("install.py has no loader")
     spec.loader.exec_module(module)
     return module
+
 INSTALL = load_install()
+
 def _account_controller(specification: dict):
     def install_account(project, _specification, **_kwargs):
         receipt = {"schemaVersion": 2, "scope": "user", "components": {}, "commands": {"memory-mcp": sys.executable, "mempalace-mcp": sys.executable, "node": sys.executable, "python3": sys.executable, }, }
         project.joinpath(".chaos-engine-dependencies.json").write_text(json.dumps(receipt), encoding="utf-8")
         return receipt
+
     return SimpleNamespace(load_specification=lambda _path: specification, install_account_dependencies=install_account, )
+
 class InstallConverges181Tests(unittest.TestCase):
     def _install_mocked(self, project: Path, specification: dict, reporter=None):
         def _refuse(*_a, **_kw):
             raise AssertionError("install_with_dependencies called activate_detected_plugins under pytest")
+
         real_load = INSTALL.load_installed_controller
+
         def _load_ctrl(installed_root, name):
             ctrl = real_load(installed_root, name)
             if name == "hosts":
                 ctrl.activate_detected_plugins = _refuse
             return ctrl
+
         with mock.patch.object(INSTALL, "load_dependency_controller", return_value=_account_controller(specification)), \
                 mock.patch.object(INSTALL.shutil, "which", return_value=None), \
                 mock.patch.object(INSTALL, "load_installed_controller", side_effect=_load_ctrl):
             INSTALL.install_with_dependencies(project, ROOT, COMMIT, with_maven_tools=False, reporter=reporter)
+
     def test_selected_completion_keeps_receipt_owned_hooks(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary) / "checkout"
@@ -60,6 +72,7 @@ class InstallConverges181Tests(unittest.TestCase):
             self.assertTrue(hooks.is_file())
             receipt, _raw = hosts.read_receipt(project)
             self.assertEqual(hosts.decode_images(receipt["after"], nullable=True)[".agents/hooks.json"], hooks.read_bytes())
+
     def test_rebind_clears_windows_shim_path_before_verify(self):
         """#192: quarantine and rebind must leave hosts healthy after a Windows shim rewrite."""
         launch = ".chaos-engine/hooks/launch.py"
@@ -67,6 +80,7 @@ class InstallConverges181Tests(unittest.TestCase):
         json_windows = json.dumps(windows_launch)[1:-1]
         self.assertNotEqual(launch, windows_launch)
         self.assertIn("\\", json_windows)
+
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary) / "checkout"
             project.mkdir()
@@ -77,21 +91,26 @@ class InstallConverges181Tests(unittest.TestCase):
             self.assertIn(launch, original_hooks)
             hooks.write_text(original_hooks.replace(launch, json_windows), encoding="utf-8")
             self.assertTrue(INSTALL.upgrade_host_receipt_drift_needed(project))
+
             mcp_path = project / ".mcp.json"
             payload = json.loads(mcp_path.read_text(encoding="utf-8"))
             payload.setdefault("mcpServers", {})["user-foreign-192"] = {"command": "keep-me", "args": ["--foreign"]}
             mcp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
             seen, orig_wt = {"hooks": 0}, Path.write_text
+
             def windows_write_text(self, data, encoding=None, errors=None, newline=None):
                 if isinstance(data, str) and self.parent.name == ".agents" and self.name.startswith("hooks.json") and launch in data:
                     seen["hooks"] += 1
                     data = data.replace(launch, json_windows)
                 return orig_wt(self, data, encoding=encoding, errors=errors, newline=newline)
+
             class _Trace:
                 def __init__(self): self.lines = []
                 def trace(self, msg): self.lines.append(str(msg))
                 def start(self, *_a, **_kw): return None
                 def complete(self, *_a, **_kw): return None
+
             reporter = _Trace()
             with mock.patch.object(Path, "write_text", windows_write_text):
                 self._install_mocked(project, specification, reporter=reporter)
@@ -105,6 +124,7 @@ class InstallConverges181Tests(unittest.TestCase):
             self.assertNotEqual("CE_HOST_ADAPTER_DRIFT", status["hosts"].get("code"))
             self.assertNotEqual("CE_HOST_ADAPTER_DRIFT", ((status.get("components") or {}).get("hosts") or {}).get("code"))
             self.assertEqual("keep-me", json.loads(mcp_path.read_text(encoding="utf-8"))["mcpServers"]["user-foreign-192"]["command"])
+
     def test_user_visible_commands_use_doctor_python_cli(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -151,6 +171,7 @@ class InstallConverges181Tests(unittest.TestCase):
                     INSTALL.apply_companion_and_identity_doctor({"components": {}}, project)
                 handoff = (project / ".chaos-engine-state" / "companion-handoff.md").read_text(encoding="utf-8")
                 self.assertIn(needle, handoff)
+
     def test_harness_checkout_doctor_passes_without_repair(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary) / "harness"
@@ -167,6 +188,9 @@ class InstallConverges181Tests(unittest.TestCase):
             else:
                 stamped = subprocess.run(["git", "-C", str(ROOT), "show", "-s", "--format=%cI", "HEAD"], check=True, capture_output=True, text=True, )
                 seed_stamp = stamped.stdout.strip()
+            # One commit on the payload pin's UTC day derives an older index than
+            # that pin, so L92 stays a checkout-drift advisory. A later HEAD day
+            # makes the intended version newer than the installed release label.
             seed_env = os.environ.copy()
             seed_env["GIT_AUTHOR_DATE"] = seed_stamp
             seed_env["GIT_COMMITTER_DATE"] = seed_stamp
@@ -204,6 +228,7 @@ class InstallConverges181Tests(unittest.TestCase):
             self.assertEqual("healthy", document["hosts"]["status"])
             self.assertNotEqual("CE_HOST_ADAPTER_DRIFT", document["hosts"].get("code"))
             self.assertEqual("healthy", document["plugins"])
+
 _FAKE_MEMORY = r'''#!/usr/bin/env python3
 import json, sys
 args = sys.argv[1:]
@@ -213,6 +238,7 @@ elif args[:2] == ["check", "--json"]:
     json.dump({"ok": True, "data": {"valid": True}}, sys.stdout)
 raise SystemExit(0)
 '''
+
 _FAKE_CLIENT = r'''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -220,11 +246,14 @@ state_path = Path(os.environ["CE_FAKE_CLIENT_STATE"])
 client = Path(sys.argv[0]).name
 args = sys.argv[1:]
 state = json.loads(state_path.read_text(encoding="utf-8"))
+
 def emit(payload):
     json.dump(payload, sys.stdout)
     raise SystemExit(0)
+
 def paths():
     return [item for item in args if item.startswith("/")]
+
 if args[:1] != ["plugin"]:
     emit({})
 kind = args[1] if len(args) > 1 else ""
@@ -278,6 +307,7 @@ if kind in {"add", "install"}:
     emit({})
 emit({})
 '''
+
 _CHILD = r'''
 import importlib.util, json, os, sys
 from pathlib import Path
@@ -289,6 +319,7 @@ _dep = source / "harness" / "manifests" / "dependencies.json"
 if not _dep.is_file():
     _dep = source / "dependencies.json"
 specification = json.loads(_dep.read_text(encoding="utf-8"))
+
 def install_account(target, _specification, **_kwargs):
     receipt = {
         "schemaVersion": 2,
@@ -304,6 +335,7 @@ def install_account(target, _specification, **_kwargs):
     }
     target.joinpath(".chaos-engine-dependencies.json").write_text(json.dumps(receipt), encoding="utf-8")
     return receipt
+
 controller = type("Controller", (), {
     "load_specification": staticmethod(lambda _path: specification),
     "install_account_dependencies": staticmethod(install_account),
@@ -333,5 +365,6 @@ print(json.dumps({
     "plugins": plugins.get("status"),
 }))
 '''
+
 if __name__ == "__main__":
     unittest.main()

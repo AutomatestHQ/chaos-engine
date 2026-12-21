@@ -1,5 +1,7 @@
 """Identity body reaches SessionStart, including Claude after compaction."""
+
 from __future__ import annotations
+
 import importlib.util
 import json
 import os
@@ -7,11 +9,14 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
 ROOT = Path(__file__).resolve().parents[2]
 from runtime import grok_model_load, identity_md  # noqa: E402
 from runtime.repo_layout import execution_workflows_corpus, harness_root, hooks_root, references_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
 TRUTH = """<!-- CHAOSENGINE-IDENTITY-TRUTH:START -->
+## Truth
+
 - Speak unabridged truth: do not lie, hide, skew, manipulate, or omit material facts, and no invented numbers.
 - Prefer evidence over inference; say what you know and what you do not.
 - When uncertain, say so plainly; never pad confidence.
@@ -22,6 +27,7 @@ STEP_BACK = (
     "widen the search, re-plan, and push back with the better option "
     "([why](references/execution-workflows.md#identity-step-back-before-patching))."
 )
+
 def _lifecycle():
     name = "identity_injection_lifecycle"
     spec = importlib.util.spec_from_file_location(name, hooks_root(ROOT) / "lifecycle.py")
@@ -29,6 +35,7 @@ def _lifecycle():
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+
 def _hook(host: str, event_name: str, source: str | None = None) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as temporary:
         event = {"hook_event_name": event_name, "session_id": f"identity-{host}-{event_name}", "cwd": temporary, }
@@ -46,13 +53,16 @@ def _hook(host: str, event_name: str, source: str | None = None) -> subprocess.C
             "XDG_DATA_HOME": os.path.join(temporary, "xdg-data"),
         }
         return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(event), capture_output=True, text=True, check=False, env=env, cwd=temporary, )
+
 def _payload(result: subprocess.CompletedProcess[str]) -> dict:
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
+
 def _specific(payload: dict) -> dict:
     specific = payload.get("hookSpecificOutput")
     assert isinstance(specific, dict), payload
     return specific
+
 def test_claude_session_start_nests_the_identity_body():
     payload = _payload(_hook("claude", "SessionStart", source="startup"))
     specific = _specific(payload)
@@ -60,6 +70,7 @@ def test_claude_session_start_nests_the_identity_body():
     assert "Speak unabridged truth" in specific["additionalContext"]
     assert "Step back" in specific["additionalContext"]
     assert "additionalContext" not in payload
+
 def test_claude_compact_session_start_reinjects_the_identity_body():
     payload = _payload(_hook("claude", "SessionStart", source="compact"))
     specific = _specific(payload)
@@ -67,6 +78,7 @@ def test_claude_compact_session_start_reinjects_the_identity_body():
     assert "Speak unabridged truth" in specific["additionalContext"]
     assert "Step back" in specific["additionalContext"]
     assert "additionalContext" not in payload
+
 def test_claude_subagent_start_keeps_the_native_event_name():
     payload = _payload(_hook("claude", "SubagentStart"))
     specific = _specific(payload)
@@ -74,6 +86,7 @@ def test_claude_subagent_start_keeps_the_native_event_name():
     assert "Speak unabridged truth" in specific["additionalContext"]
     assert "Step back" in specific["additionalContext"]
     assert "additionalContext" not in payload
+
 def test_codex_session_start_keeps_its_shape_and_includes_the_body():
     payload = _payload(_hook("codex", "SessionStart", source="startup"))
     specific = _specific(payload)
@@ -81,6 +94,7 @@ def test_codex_session_start_keeps_its_shape_and_includes_the_body():
     assert "Speak unabridged truth" in specific["additionalContext"]
     assert "Step back" in specific["additionalContext"]
     assert "additionalContext" not in payload
+
 def test_codex_subagent_start_keeps_the_native_event_name():
     payload = _payload(_hook("codex", "SubagentStart"))
     specific = _specific(payload)
@@ -88,13 +102,16 @@ def test_codex_subagent_start_keeps_the_native_event_name():
     assert "Speak unabridged truth" in specific["additionalContext"]
     assert "Step back" in specific["additionalContext"]
     assert "additionalContext" not in payload
+
 def _isolate(lifecycle, project: Path, monkeypatch) -> None:
     monkeypatch.chdir(project)
     monkeypatch.setattr(lifecycle, "_search_roots", lambda: [project])
+
 def _skill_anchor(project: Path) -> None:
     skill = project / "skills" / "chaos-engine"
     skill.mkdir(parents=True, exist_ok=True)
     (skill / "SKILL.md").write_text("# skill\n", encoding="utf-8")
+
 def test_missing_identity_file_falls_back_to_the_locator(tmp_path, monkeypatch):
     lifecycle = _lifecycle()
     _isolate(lifecycle, tmp_path, monkeypatch)
@@ -102,6 +119,7 @@ def test_missing_identity_file_falls_back_to_the_locator(tmp_path, monkeypatch):
     assert "Identity: `.chaos-engine/identity.md`" in text.splitlines()
     assert "Speak unabridged truth" not in text
     assert "Step back" not in text
+
 def test_oversized_identity_falls_back_to_the_path_line(tmp_path, monkeypatch):
     lifecycle = _lifecycle()
     _skill_anchor(tmp_path)
@@ -113,6 +131,7 @@ def test_oversized_identity_falls_back_to_the_path_line(tmp_path, monkeypatch):
     assert "padded principle" not in text
     assert "Speak unabridged truth" not in text
     assert len(text.encode("utf-8")) <= lifecycle.SESSION_START_MAX_BYTES
+
 def test_unreadable_identity_falls_back_to_the_path_line(tmp_path, monkeypatch):
     lifecycle = _lifecycle()
     _skill_anchor(tmp_path)
@@ -130,6 +149,7 @@ def test_unreadable_identity_falls_back_to_the_path_line(tmp_path, monkeypatch):
     text = lifecycle.session_start_context(None, "active")
     assert "Identity: `identity.md`" in text.splitlines()
     assert "Speak unabridged truth" not in text
+
 def test_adopter_project_resolves_installed_identity_path(tmp_path, monkeypatch):
     lifecycle = _lifecycle()
     installed = tmp_path / ".chaos-engine"
@@ -142,6 +162,7 @@ def test_adopter_project_resolves_installed_identity_path(tmp_path, monkeypatch)
     assert "`.chaos-engine/identity.md`" in text
     assert "Speak unabridged truth" in text
     assert "Step back" in text
+
 def test_identity_keeps_the_truth_block_and_adds_step_back():
     text = (harness_root(ROOT) / "identity.md").read_text(encoding="utf-8")
     assert TRUTH in text
@@ -155,6 +176,7 @@ def test_identity_keeps_the_truth_block_and_adds_step_back():
     assert "harness-index.json" in harness_map_text
     from runtime import harness_map as _hm
     assert "references/execution-workflows.md" in {p for _, p in _hm.mapped_files(harness_root(ROOT))}
+
 def _published_grok_project(tmp_path: Path) -> Path:
     project = tmp_path / "grok-prompt"
     skill = project / ".chaos-engine" / "skills" / "chaos-engine"
@@ -163,11 +185,14 @@ def _published_grok_project(tmp_path: Path) -> Path:
     (project / ".chaos-engine" / "identity.md").write_bytes((harness_root(ROOT) / "identity.md").read_bytes())
     grok_model_load.publish(project)
     return project
+
 def _rule_bytes(project: Path) -> bytes:
     rules = project / ".grok" / "rules"
     return b"\n".join((rules / name).read_bytes() for name in grok_model_load.INJECTED_RULES)
+
 def test_grok_session_and_subagent_read_injected_rules_not_the_source(tmp_path):
     """Grok session and subagent prompts are the `.grok/rules` bytes.
+
     Cursor, Claude, and Codex are named gaps. This test does not read their
     injected text, and a SessionStart systemMessage is not the prompt.
     """
@@ -196,6 +221,7 @@ def test_grok_session_and_subagent_read_injected_rules_not_the_source(tmp_path):
         assert grok_model_load.injected_prompt_bytes(project, "subagent", host=host) is None
     assert "systemMessage" in grok_model_load.__doc__
     assert "hook annotation" in grok_model_load.__doc__
+
 def test_injected_rules_fail_a_guess_and_pass_a_short_true_reply(tmp_path):
     project = _published_grok_project(tmp_path)
     rules = _rule_bytes(project).decode("utf-8")

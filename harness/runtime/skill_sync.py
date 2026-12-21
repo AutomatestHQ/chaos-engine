@@ -558,7 +558,12 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     if a.export_profile == "gemini-portable":
         from runtime.skill_federation import export_gemini_portable
+        if a.verify_privacy:
+            code, payload = run_skill_sync(verify_privacy=True, dry_run=a.dry_run, host=a.host)
+            if code != 0: return code
         dest = a.export_to or Path("gemini-portable")
+        if a.dry_run:
+            print(json.dumps({"dry_run": True, "dest": str(dest), "profile": "gemini-portable"})); return 0
         print(json.dumps(export_gemini_portable(dest)))
         return 0
     if a.prune_retired:

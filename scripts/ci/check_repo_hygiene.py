@@ -83,7 +83,7 @@ _LEGACY_LINE_CEILINGS = {
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
-# 2026-12-21 (open-issue mega PR #1): Measured census 20737005, 1043 slack after pruning blank lines and test comments.
+# 2026-12-21 (open-issue mega PR #1): Measured census 20730816, 7232 slack after pruning blank lines and test comments.
 SIZE_CAP = 15 * 1024 * 1024 + 4892 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -684,7 +684,7 @@ def main(argv: list[str] | None = None) -> int:
         ("shared_rules_stamp", lambda r: shared_rules_stamp_failures(r, include_untracked=arguments.include_untracked)),
         ("adr_index", lambda r: adr_index_failures(r, include_untracked=arguments.include_untracked)),
         ("markdown_fragment_failures", lambda r: markdown_fragment_failures(r, include_untracked=arguments.include_untracked)),
-        ("module_layers", lambda r: __import__("module_layers").layer_failures(r)),
+        ("module_layers", lambda r: __import__("module_layers").layer_failures(r) if (r / "harness" / "manifests").is_dir() else []),
         ("elf_floor", lambda r: __import__("elf_floor").scan_tree(r)),
     ):
         for failure in check(root):
