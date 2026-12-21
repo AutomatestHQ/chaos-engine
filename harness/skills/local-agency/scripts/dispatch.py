@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Resolve a READY local runtime and emit ephemeral OpenCode dispatch material.
-
 Stdlib only. Never installs OpenCode, never starts servers, never invokes FreeToken
 launch/serve helpers, and never falls back to OmniRoute unless the caller passes
 ``--allow-cloud``.
@@ -26,7 +25,6 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 SCRIPT_DIR = Path(__file__).resolve().parent
 SKILLS_ROOT = SCRIPT_DIR.parents[1]
-# Issue #597: delegates pick up this repo unless a brief/--project names another.
 DEFAULT_DELEGATE_REPO = "AutomatestHQ/chaos-engine"
 def _origin_slug(root: Path) -> str:
     """Return owner/repo for root's origin remote, or empty."""
@@ -52,7 +50,6 @@ def _origin_slug(root: Path) -> str:
     return match.group(1) if match else ""
 def default_delegate_project(explicit: Path | str | None = None, *, cwd: Path | None = None) -> Path:
     """Resolve the delegate project root.
-
     An explicit path wins. Otherwise prefer a cwd (or ancestor) whose origin is
     ``DEFAULT_DELEGATE_REPO``. Fall back to cwd.
     """
@@ -89,7 +86,6 @@ def load_session_token_usage():
     return _load_module("session_token_usage", SESSION_TOKEN_USAGE_PATH)
 def runtime_class_for(runtime: str) -> str:
     """Map dispatch runtime id to session_token_usage coarse class (#6069).
-
     Never returns a model or vendor product id — only ledger enums.
     """
     if runtime == "freetoken":
@@ -127,7 +123,6 @@ def record_local_usage_from_chat(
         runtime_class=runtime_class_for(runtime),
         project=project,
     )
-# Prefer FreeToken, then OpenAI-compat peers. Order is intentional.
 RUNTIME_RANK = ("freetoken", "ollama", "lmstudio", "llamacpp", "colibri")
 FREETOKEN_OPENAI_BASE = "http://127.0.0.1:1919/v1"
 FREETOKEN_MODELS_URL = "http://127.0.0.1:1919/v1/models"
@@ -147,9 +142,6 @@ def is_durable_opencode_dir(directory: Path) -> bool:
         return True
     rendered = str(resolved).replace("\\", "/").lower()
     return any(marker in rendered for marker in DURABLE_OPENCODE_MARKERS)
-# ---------------------------------------------------------------------------
-# Issue 517 / 524 – pre-dispatch brief check for small-context writers
-# ---------------------------------------------------------------------------
 FROZEN_FIXTURES = {"questions.json"}
 FILE_CAP = 1400
 LINE_CEILING = 1700
@@ -159,21 +151,17 @@ def _parse_brief_scope(brief_text: str) -> dict[str, object] | None:
     lines: list[tuple[int, int]] = []
     for raw_line in brief_text.splitlines():
         stripped = raw_line.strip()
-        # Skip comment-only and bullet lines
         if stripped.startswith("#") or stripped.startswith("-"):
             continue
-        # symbol scope: preceded by a scope marker word like `symbol`, `@name`, etc.
         sym_match = re.search(r"(?:^|\s)(?:symbol\s+|@)(\w[\w.]*)", stripped)
         if sym_match:
             symbols.append(sym_match.group(1))
-        # line-range scope: `file.py:Ls-Le` pattern (colon before L)
         lr_match = re.search(r"(\S+):L(\d+)(?:-L(\d+))?", stripped)
         if lr_match:
             fpath = lr_match.group(1)
             s = int(lr_match.group(2))
             e = int(lr_match.group(3)) if lr_match.group(3) else s
             lines.append((s, e))
-        # bare line-range on a read/read-like line: `read X.py L1-L500`
         if re.search(r"(?:read|cat|load|open)\b", stripped, re.IGNORECASE):
             bare_lr = re.search(r"L(\d+)(?:-L(\d+))?", stripped)
             if bare_lr:
@@ -188,7 +176,6 @@ def _parse_brief_frozen_files(brief_text: str) -> list[str] | None:
     for raw_line in brief_text.splitlines():
         stripped = raw_line.strip()
         if stripped.startswith("frozen_files"):
-            # Expect something like `frozen_files: [a.json, b.json]`
             bracket_content = stripped.split(":", 1)[-1].strip()
             inner = bracket_content.strip("[]").strip()
             if not inner:
@@ -197,17 +184,14 @@ def _parse_brief_frozen_files(brief_text: str) -> list[str] | None:
     return None
 def _brief_would_overwrite_frozen(brief_text: str) -> str | None:
     """Return the frozen fixture path if the brief references it, else None.
-
     Lines that negate the action (e.g. ``do not edit questions.json``) are skipped.
     """
     for raw_line in brief_text.splitlines():
         stripped = raw_line.strip()
-        # Skip negated lines – "do not edit questions.json" is safe
         if _NEGATION_RE.search(stripped):
             continue
         for fixture in FROZEN_FIXTURES:
             if re.search(rf"(?:^|\s){re.escape(fixture)}\b", stripped):
-                # Check if the line is a write/modify/edit operation, not just mention
                 lower = stripped.lower()
                 if any(kw in lower for kw in ("write", "edit", "modify", "change", "overwrite", "replace", "new ", "set ")):
                     return fixture
@@ -216,15 +200,11 @@ def _brief_would_read_oversized(brief_text: str, context_budget: int) -> str | N
     """Return a file path the brief asks to read that exceeds context_budget, else None."""
     for raw_line in brief_text.splitlines():
         stripped = raw_line.strip()
-        # Look for patterns like `read file.py`, `cat file.py`, or whole-file reads
         read_match = re.search(r"(?:read|cat|load|open)\s+(\S+)", stripped, re.IGNORECASE)
         if read_match:
             fpath = read_match.group(1)
-            # Skip binary / non-text patterns
             if fpath.startswith(".") or fpath.endswith(".json") or fpath.endswith(".md"):
                 continue  # skip frozen and known small files for this check
-            # Estimate file size by line count * ~50 chars per line as proxy
-            # Prefer the L-start-L-end pattern (e.g. L1-L5000) over bare L1
             end_match = re.search(r"L(\d+)-L(\d+)", stripped)
             if end_match:
                 end_line = int(end_match.group(2))
@@ -240,13 +220,11 @@ _NEGATION_RE = re.compile(
 )
 def _brief_modifies_protected(brief_text: str) -> str | None:
     """Return FILE_CAP or LINE_CEILING if the brief would modify them, else None.
-
     Lines that negate the action (e.g. ``do not change FILE_CAP``) are skipped.
     """
     for raw_line in brief_text.splitlines():
         stripped = raw_line.strip()
         lower = stripped.lower()
-        # Skip negated lines – "do not change FILE_CAP" is safe
         if _NEGATION_RE.search(stripped):
             continue
         if any(kw in lower for kw in ("write", "edit", "modify", "change", "overwrite", "replace")):
@@ -263,12 +241,10 @@ def _resolve_brief_file(brief_text: str, project: Path | None = None) -> str | N
     m = _BRIEF_FILE_RE.search(brief_text)
     if not m:
         return None
-    # Strip trailing punctuation that the regex greedily captures (e.g. ``.`` after a sentence)
     raw_path = m.group(1).rstrip(r".,;:!\)>]")
     fpath = Path(raw_path)
     if fpath.is_file():
         return fpath.read_text(encoding="utf-8")
-    # Also try relative to project root
     if project and (project / fpath).is_file():
         return (project / fpath).read_text(encoding="utf-8")
     return None
@@ -279,19 +255,15 @@ def validate_brief_check(
     project: Path | None = None,
 ) -> dict[str, object]:
     """Pre-dispatch brief validation for small-context writers (≤ 65536 tokens).
-
     If *brief_text* names an existing brief-file path on disk, the validator reads
     that file and checks **its** content instead of the prompt string.
-
     Returns ``{"ok": True}`` when the brief is acceptable.
     Returns ``{"ok": False, "reason": <string>}`` when the brief should be rejected.
     Larger writers (context > 65536) always pass with ``{"ok": True}``.
     """
     if context_budget > 65536:
         return {"ok": True}
-    # Resolve a named brief file – validate on its content, not the prompt.
     effective_text = _resolve_brief_file(brief_text, project) or brief_text
-    # Hard rejections – apply regardless of scope presence
     frozen_hit = _brief_would_overwrite_frozen(effective_text)
     if frozen_hit:
         return {
@@ -310,7 +282,6 @@ def validate_brief_check(
             "ok": False,
             "reason": f"brief would modify protected constant: {protected}",
         }
-    # Check for explicit patch scope or frozen_files
     scope = _parse_brief_scope(effective_text)
     frozen = _parse_brief_frozen_files(effective_text)
     has_scope = bool(scope and (scope.get("symbols") or scope.get("lines")))
@@ -385,7 +356,6 @@ REQUIRED_CE_POINTERS = (
 )
 def require_ce_pointers(project: Path | None = None) -> dict[str, object]:
     """Fail closed when project CE pointers for OpenCode are missing (#6070).
-
     ``--pure`` only disables plugins; it does not load ChaosEngine. OpenCode still
     needs project pointers (AGENTS.md + chaos-engine skill adapter) in the worktree.
     """
@@ -641,7 +611,6 @@ def _compute_ctx_limit(chosen: dict[str, object], context_limit: int | None) -> 
             return min(int(n * 0.9), n - 512)
         if n > 8192:
             return min(60000, int(n * 0.92), n - 4096)
-        # 4096 < N <= 8192: use max(2048, min(N*0.9, N-4096))
         return max(2048, min(int(n * 0.9), n - 4096))
     return 60000
 def opencode_config(
@@ -658,8 +627,6 @@ def opencode_config(
     out_limit = int(output_limit) if output_limit else 8192
     return {
         "$schema": "https://opencode.ai/config.json",
-        # Restrict this process to the local provider. OpenCode merges configs;
-        # without this allowlist, durable global providers can remain reachable.
         "enabled_providers": [provider_id],
         "provider": {
             provider_id: {
@@ -716,7 +683,6 @@ def opencode_argv(
     return argv
 def detect_writers(cloud_model: str | None = None) -> dict[str, object]:
     """Detect available writers (REQ-1).
-
     Checks agency_present(), probes local runtimes via resolve_local(), and if
     cloud_model is supplied checks ``opencode models`` output. Never fails when
     OpenCode/runtime/credentials are absent.
@@ -761,7 +727,6 @@ def cloud_opencode_argv(
     variant: str | None = "high",
 ) -> list[str]:
     """Build cloud ``opencode run`` argv with ``-m provider/model`` (REQ-3).
-
     Rejects blank or ``/``-less model_spec with ValueError.
     """
     if not model_spec or "/" not in model_spec:
@@ -824,7 +789,6 @@ def cmd_config(args: argparse.Namespace) -> int:
     return 0
 def _free_writer_block(args: argparse.Namespace, command: str) -> str | None:
     """Refuse a free writer until the shared ladder receipt matches. Every host.
-
     The receipt names the brief. Put that path on the prompt and on the command
     the gate sees, so argv and chat carry the same brief the receipt recorded.
     """
@@ -845,7 +809,6 @@ def cmd_argv(args: argparse.Namespace) -> int:
     if blocked:
         print(json.dumps({"state": "UNHEALTHY", "advice": blocked, "durable_config_rewrite": False}, sort_keys=True))
         return 2
-    # Issue 517 / 524 – pre-dispatch brief check for small-context writers
     prompt_text = str(getattr(args, "prompt", "") or "")
     if prompt_text:
         chosen_for_ctx = None
@@ -972,7 +935,6 @@ def cmd_chat(args: argparse.Namespace) -> int:
                 project=project,
             )
             if ledger is not None:
-                # Second line: privacy-safe receipt (no model ids).
                 print(
                     json.dumps(
                         {
@@ -1190,7 +1152,6 @@ def writer_outcome(
     budget: float = DEFAULT_WRITER_BUDGET_SECONDS,
 ) -> str:
     """budget-stop when the tree is idle for 8 minutes or the wall budget expires.
-
     The string is never ``failed``. The partial diff stays on disk.
     """
     if no_diff_for >= no_diff_limit or (budget > 0 and elapsed >= budget):
@@ -1399,7 +1360,6 @@ def cmd_wait(args: argparse.Namespace) -> int:
         return 128 + abs(code)
     return code
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    # allow_abbrev=False: otherwise --mode abbreviates to --model (#6073).
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         "--prefer",

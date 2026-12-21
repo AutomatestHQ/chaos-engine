@@ -1,5 +1,4 @@
 """Call one shipped function in each rules/*.py module from pre-done and done.
-
 RETIRED maps a module name to why it stays on disk but is not a gate.
 Empty means every module is wired. Do not delete a module tests still import.
 """
@@ -15,7 +14,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-# Retirement records live in this registry. None are retired: each module is wired.
 RETIRED: dict[str, str] = {}
 WIRED = (
     "consent_stops",

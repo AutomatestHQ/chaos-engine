@@ -462,7 +462,6 @@ def _ethics_pretool_reason(event: dict, commands: tuple, tool_input: object) -> 
 def _stash_block(event: dict, event_name: str, tool_name: str, commands: tuple) -> int | None:
     if not _preventive_event(event_name):
         return None
-    # R8 is session-independent: enforce it before identity or ledger checks.
     reason = linked_worktree_stash_reason(commands, Path(str(event.get("cwd") or Path.cwd())))
     if reason:
         return _deny(event, event_name, tool_name, reason)
@@ -514,9 +513,22 @@ def _resolved_identity_state(event: dict, host: str):
     return (effective_sid, res.tier, res.degraded, raw_fields)
 def _is_exempt_shell(tool_name: str, tool_input: object) -> bool:
     exempt_mod = _identity_runtime_mod("exempt_commands")
-    if exempt_mod is None:
+    if exempt_mod is None or not isinstance(tool_input, dict):
         return False
-    return bool(exempt_mod.is_exempt_tool_call(tool_name, tool_input))
+    if not exempt_mod.is_exempt_tool_call(tool_name, tool_input):
+        return False
+    cmd = ""
+    for key in ("command", "cmd", "CommandLine"):
+        val = tool_input.get(key)
+        if isinstance(val, str) and val.strip():
+            cmd = val.strip()
+            break
+    if not cmd:
+        return False
+    expanded = symmetric_argv((cmd,), Path.cwd())
+    if any(item == _UNINSPECTED_PROCESS for item in expanded):
+        return False
+    return all(exempt_mod.is_exempt_command(item)[0] for item in expanded if item)
 def _harness_user_data_dir() -> Path:
     override = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
     if override:
@@ -859,17 +871,11 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
                 intake = architect.DIRECTIVE
     if learning_requested(event):
         reflection.record_activity(session_id, "learning-requested")
-    # #7424: /goal finish-delivery writes the owner-finish-goal marker automatically.
     activate_owner_finish_goal_from_prompt(event)
-    # #7443: owner "out of scope" + PR URL → allowlist for --until-merged refuse.
     record_out_of_scope_from_prompt(event)
     opencode_reminder = (
         _opencode_entry_order_reminder(_architect_project(event)) if host == "opencode" else ""
     )
-    # Grok discards UserPromptSubmit context. Antigravity PreInvocation must
-    # never re-inject duplicate messages on repeated turns for the same session.
-    # Gemini and Copilot have no subagent-start event; Claude and Codex use
-    # this only when SubagentStart did not already inject for this agent scope.
     native_event = str(
         event.get("native_hook_event_name")
         or event.get("hook_event_name")
@@ -926,7 +932,6 @@ def _mobile_retro_post_run(event: dict, commands: tuple) -> None:
         result = event.get("toolResponse")
     if result is None:
         result = event.get("tool_result")
-    # Derive green from the real tool result; missing/failed → do not freeze.
     if result is None or _tool_result_failed(event_name, result):
         return
     root = Path(str(event.get("cwd") or Path.cwd()))
@@ -948,7 +953,6 @@ def _mobile_retro_post_run(event: dict, commands: tuple) -> None:
             branch=branch,
         )
     except Exception:
-        # Post-run freeze must never break the hook protocol.
         return
 def _tool_stdout(event: dict) -> str:
     result = event.get("tool_response")
@@ -959,7 +963,6 @@ def _tool_stdout(event: dict) -> str:
     return ""
 def merge_queue_not_merged(event: dict, commands: tuple[str, ...]) -> bool:
     """True when ``gh pr merge`` only entered the merge queue.
-
     Exit 0 plus the queue warning is not a merged pull request. Empty output
     stays a confirmed merge: hosts do not always forward stdout.
     """
@@ -1215,7 +1218,6 @@ def _sync_plan_post_tool(event: dict, tool_name: str, tool_input: object, comman
                 root=root,
             )
 def _post_tool_activity(event: dict, event_name: str, commands: tuple, session_id: str, receipt_command: bool, mutation: bool) -> None:
-    # Spill stays off. No PostToolUse body replacement: hosts cannot prove the original bytes left the window.
     if event_name != "PostToolUse" or receipt_command:
         return
     _auto_checkpoint_delivery(event, commands)
@@ -2026,7 +2028,7 @@ def _guarded_event(event: dict, host: str) -> int:
         raw_commands = _event_commands(tool_name, tool_input)
         commands = tuple(
             command
-            for command in _inspected_commands(raw_commands, cwd)
+            for command in symmetric_argv(raw_commands, cwd)
             if command != _UNINSPECTED_PROCESS
         )
         reason = _evaluate_pretool_policies(event, tool_name, tool_input, raw_commands, commands, cwd)
@@ -2107,8 +2109,6 @@ def main() -> int:
         host_for_input=_kernel.detect_host,
         adapt_output=_kernel.adapt_hook_output,
     )
-    # Antigravity treats any non-zero exit as fail-open and ignores the JSON.
-    # The deny is the JSON body. The process exit stays 0.
     if os.environ.get("CHAOS_ENGINE_HOST", "").strip().lower() == "antigravity":
         return 0
     return code

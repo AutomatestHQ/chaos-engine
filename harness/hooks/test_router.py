@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import re
 import sys
-# At most two skills. First match wins. Boundaries avoid "united" and "bios".
 _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("web-e2e-automation", re.compile(r"\b(?:playwright|selenium|e2e)\b", re.IGNORECASE)),
     ("api-integration-testing", re.compile(r"\b(?:openapi|graphql|grpc|asyncapi|api)\b", re.IGNORECASE)),

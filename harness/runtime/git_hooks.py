@@ -1,15 +1,12 @@
 """
 Install the secret guard as git pre-commit and pre-push hooks (#7177).
-
 The hooks are written to ``<git common dir>/chaos-engine-hooks`` so they are never
 tracked and serve every worktree of the clone. ``core.hooksPath`` points there.
 A hooks setup that already existed is chained, not replaced:
-
 - the previous ``core.hooksPath`` (or ``.git/hooks`` when it holds real hooks) is kept
   in ``chaosengine.chainedHooksPath``,
 - ``pre-commit`` and ``pre-push`` run the guard first, then the chained hook,
 - every other chained hook gets a pass-through shim.
-
 Set ``CHAOS_ENGINE_SECRET_GUARD=0`` (or pass ``--no-secret-guard`` to install.py, which sets it) to skip.
 """
 from __future__ import annotations
@@ -27,8 +24,6 @@ HOOKS_DIRECTORY = "chaos-engine-hooks"
 ADOPTER_PRE_PUSH_CONFIG_REL = ".chaos-engine/pre-push.json"
 CHAIN_KEY = "chaosengine.chainedHooksPath"
 GUARDED = ("pre-commit", "pre-push", "pre-rebase")
-# #7323: only git's own hook names get shims; helper files in a chained dir (a copied
-# secret_guard.py, __init__.py, README) must never overwrite what we install.
 GIT_HOOK_NAMES = frozenset({
     "applypatch-msg", "pre-applypatch", "post-applypatch", "pre-commit", "pre-merge-commit",
     "prepare-commit-msg", "commit-msg", "post-commit", "pre-rebase", "post-checkout", "post-merge",
@@ -37,7 +32,6 @@ GIT_HOOK_NAMES = frozenset({
     "fsmonitor-watchman", "p4-changelist", "p4-prepare-changelist", "p4-post-changelist", "p4-pre-submit",
     "post-index-change",
 })
-# Git for Windows executes an unquoted ?: case arm as a command named colon.
 _PREAMBLE = """#!/bin/sh
 # ChaosEngine secret guard (#7177). Written by install.py; re-run the install to update it.
 chained=$(git config --get {key})
@@ -69,7 +63,6 @@ run_chained() {
   return 0
 }
 """
-# An empty "$PY" is the ": command not found" failure on the guard line.
 _PY = """_ce_is_winapps() {
   case "$1" in
     *[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]/[Ww][Ii][Nn][Dd][Oo][Ww][Ss][Aa][Pp][Pp][Ss]*|*[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]\\\\[Ww][Ii][Nn][Dd][Oo][Ww][Ss][Aa][Pp][Pp][Ss]*) return 0 ;;
@@ -289,7 +282,6 @@ def _git_objects_healthy(common_dir: Path) -> bool:
     return objects.is_dir() and refs.is_dir()
 def _owned_common_dir(marker: Path) -> Path | None:
     """Common dir named by this project's own ``.git`` marker.
-
     Git's discovery walks past a husk (HEAD present, no ``objects``/``refs``)
     into a parent worktree. That walk must not decide the guard's status.
     """
@@ -309,7 +301,6 @@ def _owned_common_dir(marker: Path) -> Path | None:
             target = (marker.parent / target).resolve()
         else:
             target = target.resolve()
-        # Only …/worktrees/<name> climbs; a modules/ gitdir stays on its own gitdir.
         if target.parent.name == "worktrees" and (target.parent.parent / "objects").is_dir():
             return target.parent.parent
         return target
@@ -336,8 +327,6 @@ def install_secret_guard(project: Path, guard_source: Path) -> dict[str, object]
     common = _git(project, "rev-parse", "--git-common-dir", missing_ok=True)
     if not common:
         if marker is not None:
-            # .git exists but git cannot open the repository (box restart with
-            # empty objects/refs, corrupt gitfile, …). Never silent-skip.
             return {
                 "status": "failed",
                 "reason": (
@@ -426,7 +415,6 @@ def _resolve_within_project(project: Path, rel_or_abs: str) -> Path | None:
     return resolved
 def branch_aware_patch_coverage(report_path: Path) -> tuple[float | None, dict[str, int]]:
     """Compute strict branch-aware coverage ``hits / (hits + partials + misses) * 100`` (#831).
-
     Supports JSON summaries (``hits``, ``partials``, ``misses``) and Cobertura XML
     (per-line ``condition-coverage`` / ``hits`` attributes).
     """

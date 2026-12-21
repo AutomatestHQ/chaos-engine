@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Playwright/Web flow -> branded video + VTT/SRT captions + illustrated Markdown guide (#694).
-
 Stdlib only at import time (Playwright/ffmpeg used opportunistically when present;
 deterministic offline fallbacks preserve artifact contracts everywhere).
 """
@@ -38,7 +37,6 @@ _QUANTUM_MANDATE_SVG = (
     '<text x="980" y="560" fill="#61D4FF" font-size="36" font-family="JetBrains Mono, monospace">{subtitle}</text>'
     '</svg>'
 )
-# Tiny valid 1x1 PNG fallback when Playwright screenshot engine is absent offline.
 _FALLBACK_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 )
@@ -377,10 +375,8 @@ def run_flow(
     slug = _slugify(str(resolved.get("slug") or title))
     base_url = str(resolved.get("baseUrl") or resolved.get("base_url") or "")
     redact_css = build_redaction_css(list(resolved.get("redactSelectors") or []))
-    # Zero-logo-drift intro slate
     slate_path = out_dir / "intro-slate.svg"
     slate_path.write_text(render_brand_slate_svg(title, f"{len(resolved['steps'])} interactive steps"), encoding="utf-8")
-    # Save / load script JSON (--script-only or --script OVERRIDE)
     override_cues: dict[str, str] = {}
     if script_path and script_path.is_file():
         loaded = json.loads(script_path.read_text(encoding="utf-8"))
@@ -463,7 +459,6 @@ def run_flow(
     vtt_path = out_dir / f"{slug}.vtt"
     srt_path = out_dir / f"{slug}.srt"
     write_captions(cues, vtt_path, srt_path)
-    # Concat step WAVs + per-step frames concat manifest for multi-frame -16 LUFS muxing
     master_wav = out_dir / f"{slug}.wav"
     step_wavs = [out_dir / cue["wav_path"] for cue in cues if cue.get("wav_path")]
     _concat_wavs(step_wavs, master_wav, max(1000, cursor_ms))
@@ -495,7 +490,6 @@ def run_flow(
     if ffmpeg and cues:
         res = subprocess.run(mux_cmd, capture_output=True, text=True, check=False, timeout=60)  # nosec B603
         mux_status = "ok" if res.returncode == 0 and mp4_path.is_file() else f"ffmpeg-rc-{res.returncode}"
-    # Illustrated Markdown guide
     guide_path = out_dir / f"{slug}-guide.md"
     guide_lines = [
         f"# {title}",

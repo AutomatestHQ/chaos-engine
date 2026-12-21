@@ -81,7 +81,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    # Ambient COLIBRI_BASE_URL / OPENAI_BASE_URL are intentionally unread.
     command = args.command or "probe"
     if command == "probe":
         return cmd_probe(args)

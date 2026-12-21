@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
 Memory provenance, trust levels, and quarantine (#6520 / AgentPoison).
-
 Every learned item records origin + trust. Untrusted origins stay quarantined so
 retrieval and skill promotion skip them until a verifier passes.
 """
@@ -13,7 +12,6 @@ import time
 from pathlib import Path
 from typing import Any
 SCHEMA_VERSION = 1
-# Origins the harness itself or the owner produced.
 TRUSTED_ORIGINS = frozenset(
     {
         "owner",
@@ -24,7 +22,6 @@ TRUSTED_ORIGINS = frozenset(
         "legacy",
     }
 )
-# Origins that must not influence retrieval or promotion until verified.
 UNTRUSTED_ORIGINS = frozenset(
     {
         "web",
@@ -33,8 +30,6 @@ UNTRUSTED_ORIGINS = frozenset(
         "unknown",
     }
 )
-# #474 Organization Lessons Hub: synced lessons carry origin "org-hub". NOT a
-# trusted origin; never auto-promotable until a local promote (REQ-12/REQ-14).
 ORG_HUB_ORIGIN = "org-hub"
 ORIGINS = TRUSTED_ORIGINS | UNTRUSTED_ORIGINS | {ORG_HUB_ORIGIN}
 TRUST_LEVELS = frozenset({"trusted", "verified", "quarantined"})
@@ -97,7 +92,6 @@ def stamp_fields(
         level = str(trust).strip().casefold()
         if level not in TRUST_LEVELS:
             raise ValueError(f"invalid trust level: {trust}")
-        # Untrusted origins cannot be written as trusted without verify().
         if level == "trusted" and origin_name not in TRUSTED_ORIGINS:
             raise ValueError("untrusted origin cannot be stamped trusted; use verify()")
     fields: dict[str, Any] = {"origin": origin_name, "trust": level}
@@ -120,14 +114,12 @@ def read_provenance(item: dict[str, Any] | None) -> dict[str, Any]:
     origin = item.get("origin")
     trust = item.get("trust")
     if origin is None and trust is None:
-        # #474: nested provenance block (org-lesson schema) is authoritative.
         nested = item.get("provenance")
         if isinstance(nested, dict) and (nested.get("origin") is not None or nested.get("trust") is not None):
             origin = nested.get("origin")
             trust = nested.get("trust")
             item = {**item, **{k: nested.get(k) for k in ("verifiedBy", "verifiedAt") if nested.get(k) is not None}}
         else:
-            # Grandfather pre-#6520 stores so retrieval keeps working.
             source = item.get("source")
             inferred = normalize_origin(source) if source else "legacy"
             if inferred not in ORIGINS:
@@ -149,7 +141,6 @@ def is_retrievable(item: dict[str, Any] | None) -> bool:
     return read_provenance(item).get("trust") in {"trusted", "verified"}
 def is_promotable(item: dict[str, Any] | None) -> bool:
     """Skill / playbook promotion requires verified, or trusted from a trusted origin.
-
     #474 REQ-12/REQ-14: origin ``org-hub`` items are NOT promotable until a
     local promote (``promote_local``) marks them ``promotedLocally``; org-hub
     is never in ``TRUSTED_ORIGINS``.

@@ -77,7 +77,6 @@ def already_emitted(
     layer: str | None = None,
 ) -> bool:
     """Return True when this key was already emitted. Record it otherwise.
-
     ``layer`` records project and user separately. Project rows are not
     suppressed. A user row is suppressed only when the project row for the
     same key is already present, including a project SessionStart that had

@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Periodic meta-optimize over shared CE logs (#5664 / Top 10 #9).
-
 Offline/script aggregation of significance marks + learning queue metrics +
 skill_compress_audit proposals into a bounded review summary / issue candidates.
-
 NOT continuous Task Observer. NOT always-on SessionStart scan.
 Operator cadence: run periodically (e.g. weekly) or after a Learning Session
 burst — never from SessionStart / every-turn hooks.
@@ -144,7 +142,6 @@ def _issue_candidates(
     env_blockers: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     candidates: list[dict[str, Any]] = []
-    # Surface recurring infrastructure/env faults ahead of prompt-edit candidates (#1019 Slice 2).
     for key, count in ((env_blockers or {}).get("byKey") or {}).items():
         if len(candidates) >= MAX_ISSUE_CANDIDATES:
             break
@@ -269,8 +266,6 @@ def review(project: Path | None = None) -> dict[str, Any]:
         "autoMerge": False,
         "skillLifecycle": _skill_lifecycle(root),
     }
-
-
 def _skill_lifecycle(root: Path) -> dict[str, Any]:
     import re, subprocess
     from runtime.learning import owner_repo, reject_duplicate, stale_skill_anchors

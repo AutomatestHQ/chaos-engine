@@ -1,5 +1,4 @@
 """Pre-classifier guards for indirect secret reads and sandbox downgrades (#1019 Slice 4).
-
 Pure stdlib (re, json, pathlib) — safe for PreToolUse hook hot path.
 """
 from __future__ import annotations
@@ -97,6 +96,14 @@ def indirect_secret_read_reason(tool_name: str, tool_input: object, raw_commands
     """Block direct/indirect reads of secrets (.env*, *credentials*.json, SSH keys, .npmrc/.pypirc)."""
     if isinstance(tool_input, dict) and tool_name.casefold() in _READ_TOOL_NAMES:
         for val in _iter_path_values(tool_input):
+            candidate = Path(val).expanduser()
+            try:
+                from runtime.cob_crush import confine_claimed, project_root
+                confine_claimed(project_root(Path.cwd()), candidate if candidate.is_absolute() else Path.cwd() / candidate)
+            except ImportError:
+                return "File access guard failed closed."
+            except (ValueError, OSError):
+                return "Blocked path escape outside the project root."
             hit = _has_disallowed_secret_token(val)
             if hit:
                 return f"Blocked secret file read ({hit}); ask owner for redacted values instead of reading credentials."
@@ -188,3 +195,6 @@ def sandbox_downgrade_reason(payload_path: str, tool_input: object) -> str:
         if not has_deny:
             return "Blocked .claude/settings.json wildcard Bash(git push *) without explicit --force/-f deny precedence."
     return ""
+def confined_path(root, candidate):
+    from runtime.cob_crush import confine
+    return confine(root, candidate)

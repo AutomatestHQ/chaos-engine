@@ -24,8 +24,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 SOURCE_DIR = "chaos-engine"
 OVERLAY_DIR = ".chaos-engine"
-# CE-10 portable+packs: origin ownership compares the portable payload (#7564).
-# Kept name for call-site stability; value follows install.DEFAULT_DISTRIBUTION.
 REPOSITORY_DISTRIBUTION = "portable"
 OVERLAY_HANDOFF_RELATIVE = ".chaos-engine-state/overlay-handoff.md"
 def _sha256(path: Path) -> str:
@@ -55,7 +53,6 @@ def _payload_relative(source: Path, path: Path) -> Path:
 def owned_source_files(source: Path, distribution: str | None = None) -> tuple[Path, ...]:
     """
     Payload `source_files()` installs for `distribution`.
-
     Omitting `distribution` keeps the portable payload (#7564). Doctor passes
     the installed id so a pack-home install is not judged against portable.
     """
@@ -133,7 +130,6 @@ def owned_tree_differs_from_commit(project: Path, tree: Path, commit: str) -> li
     relatives = _owned_rels_at_commit(project, commit, _manifest_distribution(project))
     if relatives is None:
         return None
-    # The SOURCE tree is compared at repository paths; an overlay at installed paths.
     source_side = tree.resolve() == (project / SOURCE_DIR).resolve()
     differing: list[str] = []
     for installed, repository in relatives:
@@ -185,7 +181,6 @@ def _bytes_match_commit(project: Path, tree: Path, commit: str, relatives: list[
 def published_commit_ahead_of_checkout(project: Path, mismatches: list[str]) -> bool:
     """
     True when the overlay matches the installed commit and the checkout does not.
-
     Repair must not copy that older checkout over the published payload (#6121).
     """
     commit = _manifest_commit(project)
@@ -247,7 +242,6 @@ def clear_overlay_handoff(project: Path) -> None:
         try:
             target.unlink()
         except OSError:
-            # Stale handoff cleanup must not fail doctor/install success.
             pass
 def write_overlay_handoff(
     project: Path,
@@ -338,7 +332,6 @@ def _replace_bytes(destination: Path, payload: bytes) -> None:
             temporary.unlink()
 def sync_overlay_from_source(project: Path) -> dict[str, object]:
     """Copy owned SOURCE files into overlay (byte-identical) and refresh digests.
-
     Repository checkouts only. Adopters have no SOURCE tree and are a no-op.
     """
     root = project.resolve()
@@ -484,8 +477,6 @@ def apply_policy_hash_doctor(
     portable = root / SOURCE_DIR
     overlay = root / OVERLAY_DIR
     if portable.is_dir() and overlay.is_dir():
-        # A forwarding shim keeps the chaos-engine/ directory after the engine
-        # moves out. It is not SOURCE. Hash-comparing it fails every portable install.
         repository = is_repository_checkout(root)
         mismatches = policy_hash_mismatches(portable, overlay) if repository else []
         nested = nested_overlay_drift(overlay)
@@ -529,8 +520,6 @@ def apply_policy_hash_doctor(
         if store not in {"mempalace", "graphify"}:
             continue
         reason = str(report.get("reason") or "degraded")
-        # Fresh installs degrade when a store is simply absent. Only a backend
-        # mismatch is a blocking doctor row; it must not fail installer acceptance.
         if "backend" not in reason.casefold():
             continue
         components[f"retrieve-{store}"] = _retrieve_row(store, reason)
@@ -612,7 +601,6 @@ def apply_mempalace_backend_doctor(
     environ: dict[str, str] | None = None,
 ) -> None:
     """Detect a MemPalace backend selection that would refuse the owned palace (#6212).
-
     A host config selecting another backend blocks; an ambient shell variable is
     advisory because ChaosEngine's own calls pin ``--backend sqlite_exact``.
     Never migrates or re-indexes: the fixNext names the safe repair.
@@ -634,7 +622,6 @@ def apply_mempalace_backend_doctor(
             ),
         }
         result["status"] = "recovery-required"
-        # Do not return: owned-excludes and other mempalace checks must still run.
     selected = (os.environ if environ is None else environ).get("MEMPALACE_BACKEND")
     if selected and selected != MEMPALACE_BACKEND:
         components["mempalace-backend"] = {
@@ -660,7 +647,6 @@ def apply_mempalace_backend_doctor(
             components["windows-mcp-python"] = warning
 def apply_mempalace_config_doctor(result: dict[str, object], project: Path) -> None:
     """Advisory when the project MemPalace config does not match the palace embedder.
-
     Repair rewrites the config to ``sqlite_exact`` and the recorded model.
     A MiniLM palace is not moved to EmbeddingGemma 2.
     """
@@ -723,8 +709,6 @@ def _probe_degraded_retrieves(project: Path) -> list[dict[str, object]]:
     reports: list[dict[str, object]] = []
     for store in ("mempalace", "graphify"):
         try:
-            # A doctor probe must not append durable retrieve-usage rows.
-            # Those rows made the next doctor JSON differ from this one.
             receipt = module.retrieve(
                 "doctor policy", store=store, project=project, account=False
             )

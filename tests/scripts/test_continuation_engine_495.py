@@ -134,7 +134,6 @@ class ContinuationEngine495Test(unittest.TestCase):
                 textwrap.dedent(
                     """\
                     import plugin from "./plugin.mjs";
-
                     function domain() {
                       const hooks = {};
                       return { hooks, async hook(name, fn) { hooks[name] = fn; } };
@@ -147,12 +146,10 @@ class ContinuationEngine495Test(unittest.TestCase):
                     const shell = domain();
                     let subFn = null;
                     const event = { async subscribe(fn) { subFn = fn; } };
-
                     await plugin.setup({
                       location: { directory: process.cwd() },
                       session, tool, permission, shell, event,
                     });
-
                     // 1. Overlapping concurrent idle events -> at most 1 prompt.
                     const idleType = "session" + ".idle";
                     await Promise.all([
@@ -170,7 +167,6 @@ class ContinuationEngine495Test(unittest.TestCase):
                     // 5. User abort -> permanently silent on subsequent idle.
                     await subFn({ type: "session.aborted", properties: { sessionID: "oc-1" } });
                     await subFn({ type: idleType, properties: { sessionID: "oc-1" } });
-
                     console.log(JSON.stringify({ count: prompts.length, prompts }));
                     """
                 ),
@@ -207,7 +203,6 @@ class ContinuationEngine495Test(unittest.TestCase):
                 self.assertEqual(0, self._run_tool("checkpoint", "t-ok", "--item", f"I{idx}", "--files", "a.py", "--goal", f"ok {idx}", "--check", "python3 -c 'pass'", "--workdir", str(repo), cwd=repo, env=env).returncode)
             ok = self._run_tool("loop", "t-ok", "--workdir", str(repo), "--max-iterations", "5", "--", sys.executable, str(worker), cwd=repo, env=env)
             self.assertEqual(0, ok.returncode, ok.stdout + ok.stderr)
-            # assert-justified: table-driven subTest consolidation preserves all AC4/AC5 loop exit assertions (#715)
             prog = root / "prog.py"
             prog.write_text("import time; open('a.py', 'a').write(f'# {time.time()}\\n')\n", encoding="utf-8")
             noop = root / "noop.py"
@@ -302,7 +297,6 @@ class ContinuationEngine495Test(unittest.TestCase):
             with self.assertRaises(subprocess.TimeoutExpired):
                 lr._run_with_heartbeat([sys.executable, "-c", child_code], cwd=str(root), env=os.environ.copy(), prompt="", timeout=1.0, heartbeat=None)
             if os.name == "posix":
-                # assert-justified: polling pid_file + ProcessLookupError/zombie Z avoids unreaped-grandchild CI race
                 import time as _t
                 pid_deadline = _t.monotonic() + 2.0
                 pid_text = ""

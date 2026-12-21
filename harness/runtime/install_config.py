@@ -1,5 +1,4 @@
 """Layered installer config: flag, env, project-local, project, user, default.
-
 Files are TOML (``tomllib``). A missing file changes nothing. A file level
 applies a key only when that level's letter is in the catalog row (``U`` user,
 ``P`` project, ``L`` project-local). ``replace`` for ``instructions.mode`` is

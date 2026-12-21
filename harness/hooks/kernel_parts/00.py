@@ -42,7 +42,6 @@ if "_ce_load_module" not in globals():
             load_module as _ce_load_module,
             load_optional as _ce_load_optional,
         )
-# Stdlib dataclasses imports inspect. These hooks only need frozen records.
 _MISSING = object()
 class _Field:
     __slots__ = ("default", "default_factory", "init", "repr")
@@ -139,7 +138,6 @@ def replace(obj, **changes):
 SCHEMA_VERSION = 1
 STATE_SCHEMA_VERSION = 3
 CANONICAL_IDENTITY = "chaos-engine"
-# Provider-neutral roles. A person token is not an identity.
 JOURNAL_ROLES = frozenset({
     "orchestrator",
     "implementer",
@@ -159,10 +157,6 @@ LIFECYCLE_TRANSITIONS: Mapping[str, tuple[str, ...]] = {
     "Planned": ("Approved", "Blocked"),
     "Approved": ("Do", "Blocked"),
     "Do": ("Check", "Blocked"),
-    # A warm maven cache is not proof of a newly declared repository.
-    # jitpack.io served the docker-java POM for a coordinate that was not the
-    # intended artifact. Stay in Check until a resolve that does not reuse that
-    # cache succeeds.
     "Check": ("Act", "Blocked"),
     "Act": ("PullRequest", "Blocked"),
     "PullRequest": ("Reviewed", "Blocked"),
@@ -208,8 +202,6 @@ CLAUDE_EVENTS = (
     "Elicitation",
     "ElicitationResult",
 )
-# Official Codex hooks have no PostToolUseFailure. Failure stays on PostToolUse.
-# PreCompact and PostCompact are official; the guard already emits them.
 CODEX_EVENTS = (
     "SessionStart",
     "UserPromptSubmit",
@@ -248,9 +240,6 @@ GEMINI_EVENTS = (
     "Stop",
     "PreCompact",
     "SessionEnd",
-    # Native names. They are not REQUIRED_HOOK_EVENTS or LIFECYCLE_EVENTS.
-    # BeforeModel and BeforeToolSelection alias to PreToolUse. AfterModel is
-    # not a lifecycle event, so the protocol answers {}. Notification already is.
     "BeforeModel",
     "AfterModel",
     "BeforeToolSelection",
@@ -266,8 +255,6 @@ COPILOT_EVENTS = (
     "SubagentStop",
     "PreCompact",
     "SessionEnd",
-    # Observe-only native names. Not REQUIRED_HOOK_EVENTS or LIFECYCLE_EVENTS.
-    # The protocol answers {} and exits 0. notification must not inject context.
     "userPromptTransformed",
     "errorOccurred",
     "notification",
@@ -280,18 +267,11 @@ class HostCapability:
     strict_json_stdout: bool = True
     live_gate: bool = True
     static_surfaces: tuple[str, ...] = ()
-    # How a deny becomes a hard block on this host (parity with #5579).
     hard_block_mechanism: str = "decision_json"
     deny_exit_code: int = 2
-    # True when the host/process boundary reliably honors exit code 2 (or
-    # equivalent native deny). False hosts still emit deny payloads + exit 2
-    # from ChaosEngine; trust the adapter and surface blocking_gap to owners.
     process_exit2_honored: bool = True
     blocking_gap: str = ""
-    # Host CLI executable doctor probes for exit-2 fidelity (#6408).
     cli: str = ""
-# Plugin hook copies do not ship references/. Keep this equal to the
-# GAP-EXIT2-SENTENCE line in references/host-parity-matrix.md.
 _GAP_EXIT2_FALLBACK = (
     "GAP-EXIT2: ChaosEngine still emits decision=block or "
     "permissionDecision=deny and exit 2; verify host trust."
@@ -311,14 +291,8 @@ def gap_exit2_sentence() -> str:
                 return sentence
     raise RuntimeError("GAP-EXIT2 sentence missing from host-parity-matrix.md")
 GAP_EXIT2_SENTENCE = gap_exit2_sentence()
-# A subagent is a new session on Claude, Codex, and Grok. Those hosts do not
-# fire SessionStart for it. The same locator injection handles the native name.
-# Official native name. Convenience spellings stay in INPUT_SYNONYMS so the
-# pin check only sees names the host documents.
 _OFFICIAL_SUBAGENT_START = {"SubagentStart": "SessionStart"}
 INPUT_SYNONYMS = MappingProxyType({
-    # Convenience spellings. Official names stay in each host's event_aliases.
-    # The 2026-11-22 Grok hooks page lists PascalCase only.
     "SubagentStart": "SessionStart",
     "subagentStart": "SessionStart",
     "subagent_start": "SessionStart",
@@ -415,8 +389,6 @@ HOST_CAPABILITIES: Mapping[str, HostCapability] = {
         blocking_gap=GAP_EXIT2_SENTENCE,
         cli="copilot",
     ),
-    # Exit-2 stays unhonored until a live probe. The adapter still renders
-    # the host's deny fields. Do not flip process_exit2_honored from docs.
     "cursor": HostCapability(
         ("AGENTS.md",),
         _aliases(
@@ -455,9 +427,6 @@ HOST_CAPABILITIES: Mapping[str, HostCapability] = {
     ),
     "opencode": HostCapability(
         ("AGENTS.md",),
-        # Current server names only. V1 keys are not aliases. These names are
-        # not REQUIRED_HOOK_EVENTS. Observe names stay out of this map so they
-        # cannot deny. session.created is not an alias and does not inject text.
         _aliases(
             (),
             **{
@@ -524,7 +493,6 @@ TOOL_ALIASES = {
     "run_in_terminal": "PowerShell",
     "runcommand": "PowerShell",
     "run_command": "PowerShell",
-    # Cursor names the tool Shell. Shell aliases share one canonical name.
     "shell": "PowerShell",
     "read": "Read",
     "view": "Read",
@@ -614,8 +582,6 @@ def _event_name(value: object, host: str) -> str:
     capability = HOST_CAPABILITIES.get(host)
     if capability is not None and rendered in capability.event_aliases:
         return capability.event_aliases[rendered]
-    # Copilot's input spells the lifecycle name. The registered key stays notification,
-    # so this spelling is not an alias the pin check would publish.
     if host == "copilot" and rendered == "Notification":
         return "notification"
     if rendered in INPUT_SYNONYMS:
@@ -625,7 +591,6 @@ def _tool_name(value: object) -> str:
     rendered = str(value or "")
     key = re.sub(r"[^a-z_]", "", rendered.casefold())
     return TOOL_ALIASES.get(key, rendered)
-# Absent or non-string body. An explicit "" is a real value and must not use this.
 UNREADABLE = object()
 _FILE_PATH_KEYS = (
     "file_path",
@@ -639,7 +604,6 @@ _FILE_PATH_KEYS = (
     "notebook_path",
     "notebookPath",
 )
-# new_string and input are edit/patch fields. A Write that only has them is not a whole file.
 _WRITE_BODY_KEYS = (
     "CodeContent",
     "content",
@@ -722,7 +686,6 @@ def _file_chunks(mapping: Mapping[str, object]) -> tuple[FileChunk, ...]:
     return tuple(found)
 def extract_file_payload(tool_name: str, tool_input: dict | None) -> FilePayload:
     """Read a Write, Edit, or apply_patch body. Does not mutate ``tool_input`` or the filesystem.
-
     ``UNREADABLE`` means the host omitted that side. An explicit ``""`` stays ``""``.
     """
     mapping: Mapping[str, object] = tool_input if isinstance(tool_input, Mapping) else {}
@@ -776,8 +739,6 @@ def extract_file_payload(tool_name: str, tool_input: dict | None) -> FilePayload
     )
 def _is_mutation(tool_name: str, _tool_input: Mapping[str, object]) -> bool:
     compact_name = re.sub(r"[^a-z]", "", tool_name.casefold())
-    # Shell tools can execute configured helpers even for commands which look
-    # read-only. Exempt only host-native tools whose contract is direct reading.
     return compact_name not in _DIRECT_READ_ONLY_TOOLS
 def normalize_event(raw: Mapping[str, object], host: str | None = None) -> HookEvent:
     selected = host or detect_host(raw)
@@ -993,10 +954,6 @@ def normalize_hook_input(raw: Mapping[str, object]) -> dict[str, object]:
         normalized["tool_response"] = {"isError": True, "error": err}
     return normalized
 _NO_DECISION_EVENTS = frozenset({"Elicitation", "ElicitationResult"})
-# Claude reads additionalContext only inside hookSpecificOutput, and only on
-# these events. PreCompact stdout is the compaction summary. PostCompact has
-# no context channel (use capsule hook). hookEventName=raw host name; Claude
-# SubagentStart is normalized to SessionStart before this adapter runs.
 _CLAUDE_CONTEXT_EVENTS = frozenset({
     "SessionStart",
     "SubagentStart",
@@ -1129,8 +1086,6 @@ def adapt_hook_output(
     if host == "claude":
         _nest_claude_additional_context(adapted, event_name, native_event)
     if host == "codex":
-        # Codex docs require the native SubagentStart name. The alias to
-        # SessionStart is internal and must not be what the host reads.
         shown = event_name
         if event_name == "SessionStart" and native_event in {
             "SubagentStart",
@@ -1166,15 +1121,11 @@ def adapt_hook_output(
             text = str(reason or "Blocked by ChaosEngine.")
             adapted["permissionDecision"] = "deny"
             adapted["permissionDecisionReason"] = text
-            # CLI permission service short-circuits on behavior. permissionDecision
-            # stays because exit 2 is not a proven process block.
             if native_event == "permissionRequest":
                 adapted["behavior"] = "deny"
                 adapted["message"] = text
         elif decision == "allow" and native_event != "permissionRequest":
             adapted["permissionDecision"] = "allow"
-    # GAP-EXIT2 hosts ignore exit 2. The continuation channel is the text
-    # they still surface after a Stop that returned decision=block.
     capability = HOST_CAPABILITIES.get(host)
     if (
         capability is not None
@@ -1215,7 +1166,6 @@ def _adapt_cursor(adapted: dict[str, object], event_name: str, native_event: str
             adapted["followup_message"] = str(reason or "Blocked by ChaosEngine.")
     elif decision == "allow" and event_name == "PreToolUse":
         adapted["permission"] = "allow"
-    # Shell and MCP schemas have no updated_input. Tab output is permission only.
     if native_event in {"beforeShellExecution", "beforeMCPExecution", "beforeReadFile", "beforeTabFileRead"}:
         adapted.pop("updated_input", None)
     if native_event == "beforeReadFile":
@@ -1229,7 +1179,6 @@ def _adapt_antigravity(
     adapted: dict[str, object], event_name: str, native_event: str = ""
 ) -> None:
     """Project canonical decisions/context into Antigravity's native hook contract.
-
     Deny is JSON on exit 0. Context uses `injectSteps` with nested `systemMessage`.
     `PreToolUse` requires `decision`; `PostToolUse` expects `{}`; `Stop` continues
     with `decision: "continue"` and `reason`. `PostInvocation` observes: no
@@ -1270,7 +1219,6 @@ def _adapt_antigravity(
             adapted["injectSteps"] = [{"systemMessage": {"systemMessage": context}}]
         return
     if event_name == "PostInvocation" or native_event == "PostInvocation":
-        # Observe. A deny is {}. Do not set terminationBehavior or decision.
         adapted.clear()
         if decision not in {"block", "deny"} and isinstance(context, str) and context:
             adapted["injectSteps"] = [{"systemMessage": {"systemMessage": context}}]
@@ -1300,7 +1248,6 @@ def _degrade_identity_to_path(context: str) -> str:
     return f"{context[: match.start()]}Identity: `{locator}`\n{context[match.end() :]}"
 def _fit_grok_session_start(context: str) -> str:
     """Keep the Grok systemMessage payload inside SESSION_START_MAX_BYTES.
-
     Drop the identity body to its path line before cutting the tail. Drift and
     unfinished-task lines are the tail, so the path line survives that cut.
     """
@@ -1392,7 +1339,6 @@ class HarnessSnapshot:
             if provider is not None:
                 value = provider()
         except (Exception, KeyboardInterrupt, SystemExit):
-            # Provider failures are facts, not authority to break the lifecycle caller.
             pass
         finally:
             with self._lock:

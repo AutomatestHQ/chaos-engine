@@ -1,5 +1,4 @@
 """Choose the GitHub repository for one upstream defect.
-
 A ChaosEngine harness defect is filed on AutomatestHQ/chaos-engine.
 A SHAFT_ENGINE product defect is filed on AutomatestHQ/shaft.
 Naming the other repository as the destination does not move the defect.
@@ -15,7 +14,6 @@ _HARNESS = ("chaosengine harness", "chaos engine", "chaosengine")
 _SHAFT = ("shaft engine",)
 def choose_issue_repository(subject: str) -> str:
     """Return the one repo that owns this defect.
-
     A destination clause (``on shaft engine`` / ``on chaosengine harness``)
     is not the defect. Raises ValueError when the remaining subject names
     both products or neither. One issue owns one product.

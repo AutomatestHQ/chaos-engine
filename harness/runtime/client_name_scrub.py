@@ -1,10 +1,8 @@
 """Client-name scrub for public repositories.
-
 When a denylist is configured (env or untracked local file), refuse PR bodies,
 commit subjects/bodies, branch names, and added lines in the PR diff that
 contain any listed marker.
 Not configured → no-op. Configured → fail closed.
-
 Denylist sources (merged):
 - ``CHAOS_ENGINE_CLIENT_NAME_DENYLIST`` — comma-separated tokens
 - ``.chaos-engine-state/client-name-denylist.txt`` — one token per line
@@ -135,7 +133,6 @@ def client_name_scrub_failures(
     environ: dict[str, str] | None = None,
 ) -> list[str]:
     """Fail closed when a configured denylist marker appears on PR-visible surfaces.
-
     Surfaces: branch name, commit messages, PR body, and added lines of the PR
     diff. When no denylist is configured, returns []. Explicit kwargs avoid
     git/gh (tests and fixtures).

@@ -1,5 +1,4 @@
 """Operation-boundary guards for push, remotes, deletes, and secret-bearing output.
-
 Callers pass the real command and the project root. Approval is a file on disk,
 not a boolean the caller asserts.
 """

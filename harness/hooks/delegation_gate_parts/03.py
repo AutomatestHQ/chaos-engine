@@ -41,7 +41,6 @@ _PLAN_STEP_NAME = ".chaos-engine-state/delegation-plan-step.json"
 _LEGIT_ESCALATION = frozenset({"escalated-after-fail", "complex-scope"})
 def companion_flags_denied(text: str) -> str | None:
     """Subagent prompts and briefs keep all 5 pillars and reject unrequested opt-outs.
-
     The Off/Off only catalog clause is the inheritance stamp, not a request to disable them.
     """
     folded = text.casefold()
@@ -674,7 +673,6 @@ def _brief_sha256(brief: str) -> str:
 def _eval_suite():
     """Load pass^k and flakiness from the harness eval suite. Do not copy the math."""
     here = Path(__file__).resolve()
-    # This file is harness/hooks/delegation_gate.py. The suite stays at the repo root.
     base = here.parents[2] if here.parents[1].name == "harness" else here.parents[1]
     path = base / "scripts" / "ci" / "chaos_engine_harness_eval_suite.py"
     if not path.is_file():

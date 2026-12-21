@@ -42,7 +42,6 @@ def classify_probe_failure(
     return None
 def windows_app_control_enforced(*, platform_name: str | None = None, reg_reader=None) -> bool:
     """True when Smart App Control's VerifiedAndReputablePolicyState is 1.
-
     Safe no-op on non-Windows or when the registry key is absent. ``reg_reader``
     is injectable for tests and may accept (path, value), (root, path, value),
     or (path) returning a mapping.
@@ -326,7 +325,6 @@ def _graphify_sibling_python(path: Path) -> str | None:
     return None
 def _graphify_tool_python(executable_path: str) -> str | None:
     """Interpreter from a uv tool shim. ``--version`` does not import extras.
-
     A Windows ``graphify.exe`` is a binary launcher with no shebang. A
     ``python.exe`` beside that shim in ``~/.local/bin`` is not the tool
     environment. uv on Windows keeps the environment under ``%APPDATA%\\uv\\tools``.
@@ -377,7 +375,6 @@ def optional_store_cmd_path(executable_path: str) -> Path | None:
     return path.parent / f"{path.stem}.cmd"
 def write_optional_store_cmd_shim(executable_path: str, python: str) -> str | None:
     """Write a ``.cmd`` shim that launches the store via signed ``python -m``.
-
     An existing shim is reused. A write failure stays non-fatal.
     """
     cmd = optional_store_cmd_path(executable_path)
@@ -838,9 +835,6 @@ def discover_account_commands(
         probed = probe_account_dependency(
             name, sibling_paths[primary], value, runner=runner
         )
-        # The installer upgrades a tool to the latest stable it can run.
-        # A later probe, including a hook, does not fail that tool for a
-        # version that differs from the pin. PATH may still hold an older copy.
         fallback = probed.get("launcherFallback")
         chosen = sibling_paths[primary]
         if isinstance(fallback, list) and fallback and isinstance(fallback[0], str):
@@ -873,7 +867,6 @@ def _current_system() -> str:
     return "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
 def _published_temurin_or_pinned(version: str, *, opener=urllib.request.urlopen) -> str:
     """Resolve to the pinned Temurin when the latest GA has no binary for this platform yet.
-
     Keeps resolve and install in agreement, so a healthy rerun reuses the pinned JDK
     instead of planning an upgrade it cannot download (Temurin 25.0.5+8, Oct 22 2026).
     """
@@ -959,8 +952,6 @@ def resolve_account_actions(
             verified = lookup_error is None
         installed = record.get("version") if isinstance(record.get("version"), str) else None
         healthy = record.get("healthy") is True
-        # A missing tool with a pinned runtime still installs when the channel
-        # lookup fails (#7823). A healthy tool keeps the unverified reuse.
         if latest is None and not (installed and healthy):
             pinned_runtime = _pinned_runtime_version(specification, name)
             if pinned_runtime:
@@ -1203,7 +1194,6 @@ def preflight_mempalace_palace_path(project: Path) -> Path:
     return palace
 def mempalace_project_cli(executable: str, action: str, project: Path) -> list[str]:
     """Pin init/mine to sqlite_exact at the exact project palace (#5854).
-
     ``--palace`` / global ``--backend`` must precede the subcommand (MemPalace
     argparse). Do not pass ``--auto-mine``: empty or Downloads-like folders must
     not be mined as a corpus. Init without ``--auto-mine`` still prompts to mine;
@@ -1296,7 +1286,6 @@ def git_head_is_unborn(project: Path) -> bool:
     return head.returncode != 0
 def memory_init_environment(project: Path) -> dict[str, str]:
     """Let ``memory init`` succeed in a repository with no commits (#6496).
-
     Memory reads ``git rev-parse HEAD`` during init and fails with
     MemoryGitOperationFailed on an unborn HEAD. Hiding Git for that one call
     makes Memory initialize exactly as in a plain folder; the files it writes
@@ -1347,7 +1336,6 @@ def _close_sqlite(connection) -> None:
         connection.close()
 def ensure_mempalace_exact_target(project: Path) -> Path:
     """Create sqlite_exact when CLI init/mine did not (#5854).
-
     ``mempalace init`` writes ``mempalace.yaml`` and may add ``.mempalace/origin.json``
     without creating the sqlite_exact database. User config.json ``backend`` also
     outranks ``MEMPALACE_BACKEND``, so mine can persist Chroma instead. Heal by
@@ -1423,7 +1411,6 @@ def ensure_mempalace_exact_target(project: Path) -> Path:
         )
         connection.commit()
     finally:
-        # Checkpoint then close once. Do not also wrap with closing().
         _close_sqlite(connection)
     if not database.is_file():
         raise RuntimeError(
@@ -1477,7 +1464,6 @@ def prepare_mempalace_project_target(project: Path) -> Path:
     return palace
 def apply_owned_mempalace_excludes(project: Path) -> bool:
     """Ensure every owned exclude is listed; append missing ones, keep user entries (#7465).
-
     Installer-created configs and user/consumer configs are both merged. Existing
     ``exclude_patterns`` entries are preserved; only absent owned patterns are added.
     An owned pattern the user removed is re-added by design on the next install, mine,
@@ -1498,7 +1484,6 @@ def apply_owned_mempalace_excludes(project: Path) -> bool:
         separator = "" if not text or text.endswith("\n") else "\n"
         configuration.write_text(text + separator + block, encoding="utf-8")
         return True
-    # Flow-style list on one line: expand to a block, keep prior items, then owned.
     flow = re.search(r"(?m)^(exclude_patterns\s*:\s*)\[([^\]]*)\]\s*$", text)
     if flow is not None:
         prior = [item.strip().strip("'\"") for item in flow.group(2).split(",") if item.strip()]
@@ -1511,7 +1496,6 @@ def apply_owned_mempalace_excludes(project: Path) -> bool:
         block = "exclude_patterns:\n" + "".join(f"  - '{pattern}'\n" for pattern in ordered)
         configuration.write_text(text[: flow.start()] + block + text[flow.end() :].lstrip("\n"), encoding="utf-8")
         return True
-    # Block-style: insert missing entries just before the next top-level key (or EOF).
     match = re.search(r"(?ms)^exclude_patterns\s*:\s*\n((?:[ \t]+.*\n?|\s*\n)*)", text)
     if match is None:
         return False
@@ -1586,8 +1570,6 @@ def mempalace_mine_decision(project: Path, command: list[str] | None = None,
                             environ=None) -> tuple[str, str]:
     """Return (``full``|``incremental``, reason) for the next project mine."""
     environ = os.environ if environ is None else environ
-    # #7436: always merge owned harness excludes before deciding to mine, so a
-    # user-owned mempalace.yaml cannot leave .chaos-engine/** indexable.
     apply_owned_mempalace_excludes(project)
     if str(environ.get(MEMPALACE_FULL_ENV, "")).strip().lower() in {"1", "true", "yes", "full"}:
         return "full", f"explicit request ({MEMPALACE_FULL_ENV})"
@@ -1631,7 +1613,6 @@ def set_aside_mempalace_index(project: Path) -> Path | None:
             )
         present.append(child)
     if not present:
-        # L84: never leave empty previous-* dirs from a prior aborted repair.
         _remove_empty_mempalace_previous(palace.parent)
         return None
     base_name = f"{palace.name}.previous-{time.strftime('%Y%m%d%H%M%S')}"
@@ -1642,13 +1623,11 @@ def set_aside_mempalace_index(project: Path) -> Path | None:
     for path in present:
         dest = aside / path.name
         path.replace(dest)
-    # L84: if move left the aside empty, remove it; also prune other empty previous-* dirs.
     try:
         if aside.is_dir() and not any(aside.iterdir()):
             aside.rmdir()
             aside = None
     except OSError:
-        # Best-effort cleanup; a busy aside must not fail the full mine.
         pass
     _remove_empty_mempalace_previous(palace.parent)
     return aside
@@ -1665,7 +1644,6 @@ def _remove_empty_mempalace_previous(parent: Path) -> list[str]:
                 child.rmdir()
                 removed.append(child.name)
         except OSError:
-            # Skip unreadable previous-* dirs; doctor will still flag leftovers.
             continue
     return removed
 _stderr_note = _stores_namespace("_chaos_engine_stores_stderr_note")["_stderr_note"]
@@ -1676,7 +1654,6 @@ def apply_nested_repository_excludes(project: Path) -> list[str]:
     if is_link_or_reparse(configuration) or not configuration.is_file():
         return nested
     text = configuration.read_text(encoding="utf-8")
-    # #7465: merge owned excludes first so nested marker updates can run on a complete list.
     apply_owned_mempalace_excludes(project)
     text = configuration.read_text(encoding="utf-8")
     if missing_owned_mempalace_excludes(project):
@@ -1770,7 +1747,6 @@ def _prunable_source(project: Path, source: str, patterns: list[re.Pattern[str]]
     return any(pattern.match(relative) for pattern in patterns)
 def prune_mempalace_drawers(project: Path) -> tuple[int, int]:
     """Drop drawers whose source is deleted or now excluded, without a reindex (#7314).
-
     ``mempalace sync`` ignores ``exclude_patterns``, and its per-id
     ``DELETE FROM docs_fts WHERE doc_id=?`` scans the whole FTS table per row.
     One transaction joins the doomed ids against ``docs_fts`` by rowid instead.

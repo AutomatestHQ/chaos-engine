@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Objective, zero-LLM checks for the design-skills add-on.
-
 Every sub-command prints one JSON object and exits:
 0 pass, 1 fail, 2 usage error, 4 skipped (a required tool is missing).
 Advisory checks (e.g. ``viralpacing``) may report status=flag with exit 0;
@@ -236,7 +235,6 @@ _SENTENCE_START_DENYLIST = frozenset(
 def extract_proper_nouns(script: str) -> list[str]:
     """
     Auto-extract TitleCase / CamelCase proper nouns from *script* (L96 fail-closed).
-
     Sentence-initial Capitalized tokens are kept unless they match the common
     English starter denylist (Designer L4: leading TitleCase names).
     Explicit ``--proper-noun`` values are merged by the caller.
@@ -345,7 +343,6 @@ def _raw_words(text: str) -> list[tuple[str, int]]:
     return [(match.group(0), match.start()) for match in re.finditer(r"[A-Za-z0-9']+", text)]
 def protected_term_problems(script: str, transcript: str, terms: list[dict]) -> list[str]:
     """Exact protected names before fold substitutions. A fold must not hide a variant.
-
     For each term that appears in the script, the transcript token at that word
     index must be the term itself (case folded only). Forbidden variants fail
     anywhere in the raw transcript.
@@ -476,7 +473,6 @@ def cmd_tts(args: argparse.Namespace) -> int:
 STOP = frozenset("a an the and or to of in it is for with on so its that this".split())
 def load_lines(path: str, spoken: bool = False) -> dict[str, str]:
     """Script lines as id -> text from {"lines": [...]}, a mapping, or plain text (one line per id).
-
     With `spoken`, a line's optional `say` (its spoken form) replaces `text`.
     """
     raw = Path(path).read_text(encoding="utf-8")
@@ -1178,7 +1174,6 @@ def cmd_frozentail(args: argparse.Namespace) -> int:
     )
 def cmd_motionstill(args: argparse.Namespace) -> int:
     """Still-span + end-hold gate (a2e motion_check idea; own implementation).
-
     Fails when any static span exceeds --max-still seconds, or when the final
     --end-hold-frames sampled frames are not a held still (idle float banned).
     """
@@ -2321,7 +2316,6 @@ def _spoken_words(line: dict) -> list[str]:
     return spoken
 def word_cue_reasons(data: object, whisper: Path | None) -> list[str]:
     """Overflow, take, scratch name, and cue word. The timing file is the evidence.
-
     A shipped file fails when the add-on whisper.cpp binary is missing. A draft
     may omit it. This does not execute that file.
     """

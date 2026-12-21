@@ -77,7 +77,6 @@ def install_exact_java(
     version: str, *, system: str, opener=urllib.request.urlopen
 ) -> str:
     """Latest Temurin first; pinned runtime when its binary is not yet published here.
-
     Adoptium's API lists a GA release before every platform binary is uploaded
     (25.0.5+8: linux 200, windows 404 on Oct 22 2026). Only a 404 falls back.
     """
@@ -339,7 +338,6 @@ def _persist_pointer(
             try:
                 os.fsync(directory)
             except OSError:
-                # Replacement is commit point; a durability warning cannot be rolled back.
                 persisted, _ = _bounded_json(project, POINTER_NAME, "pointer")
                 if persisted != pointer:
                     raise

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Scratch notes for one session and every subagent it starts.
-
 SessionStart creates the folder once. The root session and its subagents append
 notes there. Every SessionEnd writes a prevention report. Enhancement and
 prevention notes are filed as GitHub issues only when the session exceeded one
@@ -80,7 +79,6 @@ _AWAITING_APPROVAL = _LazyPattern(
 )
 def note_has_valid_close(message: str) -> bool:
     """Return True when the note has a valid close for Stop hook acceptance.
-
     A close is valid when the note carries a cited GitHub issue URL, an
     ``- awaiting approval: ...`` bullet, or the ``nothing actionable``
     attestation.  Empty or missing notes return False.
@@ -134,7 +132,6 @@ def _rule(session_id: str) -> str:
     return _howto(session_id)
 def ensure(project: Path, session_id: str, *, publish: bool = True) -> bool:
     """Create the shared folder once. Return True only on the creating call.
-
     ``publish`` writes `.grok/rules/session-scratch.md` under ``project``.
     A SubagentStart that did not ask for that file passes ``publish=False``.
     """
@@ -378,7 +375,6 @@ def file_enhancements(
     confirmed: bool = False,
 ) -> tuple[list[str], list[str], dict[str, str]]:
     """File each distinct enhancement or prevention note once when explicitly confirmed.
-
     Unconfirmed calls never invoke `gh issue create` and leave notes staged.
     """
     target = folder(project, session_id)
@@ -560,7 +556,6 @@ def run_learning_session(project: Path, session_id: str, text: str, run=None) ->
         except Exception:
             pass
     elif not draft.is_file():
-        # Preserve file existence with actionable pending pointer rather than empty placeholder.
         draft.write_text("- nothing actionable\n", encoding="utf-8")
     if owner_learning_authorized(project, session_id) and run is not None:
         run(["gh", "issue", "create", "--title", cleaned[:80] or "harness-improvement", "--body-file", str(draft)])
@@ -607,7 +602,6 @@ def _protected_worktree(path: Path) -> bool:
     return resolved == source or source in resolved.parents
 def delivery_merge_cleanup(repo: Path, paths: list[Path]) -> int:
     """Remove session stream worktrees and return the count.
-
     Only paths this call names, and only when git lists them as linked
     worktrees. The main worktree and any protected checkout stay.
     """
@@ -858,12 +852,28 @@ def write_precompact_capsule(project:Path,sid:str,text):
  if not sid or not (b:=_scrub_capsule(text)):return None
  p=folder(project,sid)/"precompact-capsule.txt"
  if p.is_symlink() or p.parent.is_symlink():return None
- _aio().atomic_write_text(p,b,fsync=False);return p
+ _aio().atomic_write_text(p,b,fsync=False)
+ try:
+  from runtime.cob_crush import append_entry
+  append_entry(Path(project), sid, "decision", b, cut_turn_seq=0)
+ except Exception:
+  pass
+ return p
 def consume_postcompact_capsule(project:Path,sid:str)->str:
  import threading as _th
  p=folder(project,sid)/"precompact-capsule.txt"
  if not sid or not p.exists() or p.is_symlink() or p.parent.is_symlink():return ""
  cl=p.with_name(f"{p.name}.{os.getpid()}.{_th.get_ident()}.rd")
- try:os.replace(p,cl);return _scrub_capsule(_aio().read_regular_file(cl,8192).decode("utf-8","replace"))
+ try:
+  os.replace(p,cl)
+  text=_scrub_capsule(_aio().read_regular_file(cl,8192).decode("utf-8","replace"))
+  if text.lstrip().startswith("{") and "Completed State" in text:
+   try:sections=json.loads(text)
+   except ValueError:sections=None
+   if isinstance(sections,dict):return passive_postcompact(sections)
+  return text
  except (OSError,ValueError):return ""
  finally:cl.unlink(missing_ok=True)
+def passive_postcompact(sections):
+ from runtime.cob_crush import passive_capsule
+ return passive_capsule(sections)

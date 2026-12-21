@@ -12,7 +12,6 @@ import time
 import unicodedata
 from collections.abc import Mapping
 from pathlib import Path, PosixPath, WindowsPath
-# Path() follows live os.name and cannot construct WindowsPath on POSIX.
 _Path = WindowsPath if os.name == "nt" else PosixPath
 _DIR = str(Path(__file__).resolve().parent)
 _ROOT = str(Path(_DIR).parent)

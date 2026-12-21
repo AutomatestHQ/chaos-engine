@@ -106,7 +106,7 @@ def _servers_from(path: Path) -> dict[str, dict]:
     raw = _read_json(path).get("mcpServers") or {}
     if not isinstance(raw, dict):
         raise ValueError(f"{path} mcpServers must be an object")
-    return {str(name): dict(entry) for name, entry in raw.items() if isinstance(entry, dict)}
+    return {str(name): tool_selector_aliases(dict(entry)) for name, entry in raw.items() if isinstance(entry, dict)}
 def _active_packs(project: Path) -> list[str]:
     manifest = _read_json(project / ".chaos-engine" / "manifest.json")
     packs = manifest.get("packs") or manifest.get("activePacks") or []
@@ -425,7 +425,7 @@ def save_server_entry(project: Path, name: str, entry: dict, *, scope: str = "us
         raise ValueError("; ".join(errors))
     path = _scope_path(Path(project), scope)
     servers = _servers_from(path)
-    servers[name] = entry
+    servers[name] = tool_selector_aliases(entry)
     _write(path, servers)
     return path
 def remove_server_entry(project: Path, name: str, *, scope: str = "user") -> bool:
@@ -444,3 +444,10 @@ def resolve_command(entry: dict) -> list[str]:
     if not command:
         raise ValueError("stdio server requires command")
     return [command, *args]
+def tool_selector_aliases(entry: dict) -> dict:
+    out = dict(entry)
+    if "enabled_tools" in out and "enableTools" not in out:
+        out["enableTools"] = out["enabled_tools"]
+    if "disabled_tools" in out and "disableTools" not in out:
+        out["disableTools"] = out["disabled_tools"]
+    return out

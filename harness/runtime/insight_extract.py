@@ -194,7 +194,6 @@ def _append_insight(
         document["insights"] = insights
     for existing in insights:
         if isinstance(existing, dict) and existing.get("id") == insight_id:
-            # Re-ADD of identical text is an UPVOTE (ExpeL robustness).
             existing["importance"] = _importance(existing) + 1
             existing["at"] = int(time.time())
             save_index(document, project)
@@ -321,7 +320,6 @@ def apply_operator(
         item["at"] = int(time.time())
         save_index(document, project)
         return item
-    # DOWNVOTE
     next_score = _importance(item) - 1
     insights = document.get("insights") or []
     if not isinstance(insights, list):

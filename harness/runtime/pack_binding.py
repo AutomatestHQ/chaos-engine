@@ -1,6 +1,5 @@
 """
 Bind a pack module's API into a ChaosEngine controller namespace.
-
 Packs keep their code in their own module (for example the java pack's
 ``packs/java/maven_tools.py``). A controller such as ``hosts.py`` binds the
 pack's ``__all__`` into its own globals, so pack functions resolve shared core
@@ -22,7 +21,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-# Every ``contextlib.contextmanager`` helper shares one code object.
 _CONTEXTMANAGER_CODE = contextlib.contextmanager(lambda: iter(())).__code__
 def _rebind_function(function: types.FunctionType, namespace: dict[str, object]) -> types.FunctionType:
     rebound = types.FunctionType(

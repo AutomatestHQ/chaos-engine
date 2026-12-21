@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Single-link requirement hydration (Jira / Azure DevOps / GitHub / GitLab) (#698).
-
 Stdlib only. CLI-first (gh, glab, az, acli/jira) -> env-token REST -> needs-auth.
 """
 from __future__ import annotations
@@ -232,7 +231,6 @@ def _default_transport(parsed: dict[str, str]) -> dict[str, Any]:
     return _needs_auth(provider, parsed["url"])
 def _scrub_value(value: Any) -> Any:
     if isinstance(value, str):
-        # Scrub inline tokens/secrets detected by secret_guard or known patterns.
         cleaned = re.sub(r"(?i)(gh[pousr]_[A-Za-z0-9_]{12,}|AIza[0-9A-Za-z_-]{20,}|Bearer\s+[A-Za-z0-9._-]{12,}|sk-[A-Za-z0-9]{16,})", "[REDACTED]", value)
         hits = secret_guard.findings("intake.txt", cleaned.encode("utf-8"), set(), [])
         if any(h not in {"generated report or secret file"} for h in hits):

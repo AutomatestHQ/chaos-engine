@@ -72,7 +72,6 @@ class ChaosEngineInstallWrapperTest(unittest.TestCase):
         self.assertEqual("", root["prefix"])
         self.assertEqual("https://raw.githubusercontent.com/Example/chaos-engine/main/bootstrap.py", root["bootstrap_url"], )
         self.assertIsNone(parse_raw_url('irm "https://raw.githubusercontent.com/owner/repository/main/' 'chaos-engine/install.ps1" | iex'))
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_wrappers_contain_the_raw_url_grammar_and_reject_the_placeholder.
     def test_wrappers_prefer_invocation_url_over_placeholder_env(self):
         powershell = POWERSHELL.read_text(encoding="utf-8")
         shell = SHELL.read_text(encoding="utf-8")
@@ -81,9 +80,6 @@ class ChaosEngineInstallWrapperTest(unittest.TestCase):
         self.assertRegex(powershell, r"ConvertFrom-ChaosEngineRawUrl")
         self.assertNotRegex(powershell, r"if \(\[string\]::IsNullOrWhiteSpace\(\$repository\)\) \{\s*" r'throw "Set CHAOS_ENGINE_REPOSITORY', )
         self.assertNotIn('fail "Set CHAOS_ENGINE_REPOSITORY to the upstream owner/repository', shell, )
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_documented_one_liners_put_owner_repository_in_the_url.
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_wrapper_errors_name_exact_next_fix_without_embedding_source_identity.
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_shaft_profile_keeps_the_real_url_without_an_env_preamble.
     def test_powershell_parser_matches_the_python_grammar_when_pwsh_exists(self):
         powershell = POWERSHELL.read_text(encoding="utf-8")
         self.assertIn("ConvertFrom-ChaosEngineRawUrl", powershell)

@@ -1,5 +1,4 @@
 """Cursor, OpenCode, and Antigravity hook documents.
-
 Adapters normalize and render. Policy stays in the guard and in
 ``runtime/gate_fail_closed.py``. Every command calls ``hooks/launch.py``.
 """
@@ -18,8 +17,6 @@ CODEX_HOOKS = ".codex/hooks.json"
 COPILOT_HOOKS = ".github/hooks/chaos-engine.json"
 GEMINI_HOOKS = ".gemini/settings.json"
 GROK_HOOKS = ".grok/hooks/lifecycle.json"
-# Canonical 8 hook hosts, same order as worktree_overlay.HOOK_HOSTS.
-# grok-bot is instruction-only and is not a surface here.
 HOOK_SURFACE_HOSTS = (
     "claude",
     "codex",
@@ -40,7 +37,6 @@ HOOK_SURFACE_PATHS = {
     "cursor": CURSOR_HOOKS,
     "antigravity": ANTIGRAVITY_HOOKS,
 }
-# #106 event table. Names are Cursor's native camelCase.
 CURSOR_EVENTS = (
     "sessionStart",
     "beforeSubmitPrompt",
@@ -64,7 +60,6 @@ CURSOR_EVENTS = (
     "afterAgentThought",
     "workspaceOpen",
 )
-# Current server hook names. V1 keys are not in this tuple. Order matches the pin.
 _OPENCODE_SESSION_OBSERVE = (
     "context",
     "compaction",
@@ -90,7 +85,6 @@ OPENCODE_NATIVE_EVENTS = (
 )
 ANTIGRAVITY_HOOK_NAME = "chaos-engine"
 ANTIGRAVITY_MATCHER_EVENTS = ("PreToolUse", "PostToolUse")
-# PostInvocation observes. It does not deny and does not spawn a subagent.
 ANTIGRAVITY_FLAT_EVENTS = ("SessionStart", "PreInvocation", "PostInvocation", "Stop")
 ANTIGRAVITY_EVENTS = (*ANTIGRAVITY_MATCHER_EVENTS, *ANTIGRAVITY_FLAT_EVENTS)
 _OWNED_MARKERS = ("hooks/launch.py", "receipt_shim.py")
@@ -176,23 +170,19 @@ def opencode_plugin_source() -> str:
 // Other current hooks only observe. No npm build.
 import { Plugin } from '@opencode/plugin';
 import { spawn } from 'node:child_process';
-
 const FAIL_CLOSED_PRE_TOOL = @@FAIL@@;
 const DEFAULT_TIMEOUT_MS = 30000;
 const SESSION_OBSERVE = [@@OBSERVE@@];
-
 function timeoutMs() {
   const raw = Number(process.env.CE_OPENCODE_GUARD_TIMEOUT_MS || DEFAULT_TIMEOUT_MS);
   if (!Number.isFinite(raw) || raw < 1) return DEFAULT_TIMEOUT_MS;
   return Math.min(raw, DEFAULT_TIMEOUT_MS);
 }
-
 function pythonCandidates() {
   const forced = process.env.CE_OPENCODE_PYTHON;
   if (forced) return [forced];
   return process.platform === 'win32' ? ['py', 'python'] : ['python3', 'python'];
 }
-
 function runGuard(directory, payload) {
   const candidates = pythonCandidates();
   const failClosed = FAIL_CLOSED_PRE_TOOL && payload.hook_event_name === 'PreToolUse';
@@ -274,11 +264,9 @@ function runGuard(directory, payload) {
     attempt();
   });
 }
-
 function nonEmptyObj(value) {
   return value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0 ? value : null;
 }
-
 function payloadFor(eventName, event) {
   const source = event || {};
   const promptValue = source.prompt;
@@ -314,25 +302,21 @@ function payloadFor(eventName, event) {
   }
   return payload;
 }
-
 function denied(result) {
   return Boolean(result && (
     result.decision === 'block' || result.decision === 'deny' || result.permission === 'deny'
   ));
 }
-
 async function guard(directory, event) {
   const result = await runGuard(directory, payloadFor('PreToolUse', event));
   if (denied(result)) {
     throw new Error(result.reason || result.user_message || 'Blocked by ChaosEngine.');
   }
 }
-
 function afterEvent(event) {
   if (event && (event.status === 'error' || event.error)) return 'PostToolUseFailure';
   return 'PostToolUse';
 }
-
 async function observe(directory, eventName, event) {
   try {
     await runGuard(directory, payloadFor(eventName, event));
@@ -340,7 +324,6 @@ async function observe(directory, eventName, event) {
     // Observe hooks do not deny.
   }
 }
-
 async function onPrompt(directory, event) {
   let result = null;
   try {
@@ -353,7 +336,6 @@ async function onPrompt(directory, event) {
   const current = typeof event.prompt.text === 'string' ? event.prompt.text : '';
   event.prompt.text = current ? current + '\\n' + extra : extra;
 }
-
 async function onCompaction(directory, event, tracker) {
   const sid = String((event && (event.sessionID || event.sessionId || event.session_id)) || '');
   if (tracker && sid) tracker.compacting.add(sid);
@@ -374,7 +356,6 @@ async function onCompaction(directory, event, tracker) {
     event.result = replacement;
   }
 }
-
 async function shellGuard(directory, event) {
   const source = event || {};
   const inp = nonEmptyObj(source.input);
@@ -390,17 +371,14 @@ async function shellGuard(directory, event) {
   }
   await observe(directory, "create.before", event);
 }
-
 const DEFAULT_IDLE_COOLDOWN_MS = 5000;
 const IDLE_EVENT_NAME = 'session' + '.idle';
-
 function idleCooldownMs() {
   const raw = process.env.CE_OPENCODE_IDLE_COOLDOWN_MS;
   if (raw == null || raw === '') return DEFAULT_IDLE_COOLDOWN_MS;
   const parsed = Number(raw);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_IDLE_COOLDOWN_MS;
 }
-
 function createIdleTracker() {
   return {
     lastPromptAt: new Map(),
@@ -410,7 +388,6 @@ function createIdleTracker() {
     inFlight: new Set(),
   };
 }
-
 async function onSessionEvent(directory, ctx, incoming, tracker) {
   const source = (incoming && incoming.event && typeof incoming.event === 'object')
     ? incoming.event
@@ -454,7 +431,6 @@ async function onSessionEvent(directory, ctx, incoming, tracker) {
   const waitMs = baseMs * Math.pow(2, Math.min(streak, 2));
   const prevAt = tracker.lastPromptAt.get(sid);
   if (typeof prevAt === 'number' && (Date.now() - prevAt) < waitMs) return;
-
   tracker.inFlight.add(sid);
   try {
     const dir = String(props.directory || directory);
@@ -474,7 +450,6 @@ async function onSessionEvent(directory, ctx, incoming, tracker) {
     tracker.inFlight.delete(sid);
   }
 }
-
 export default Plugin.define({
   id: 'chaos-engine',
   async setup(ctx) {
@@ -511,7 +486,6 @@ def _joined_matchers() -> tuple[str, str]:
     return "|".join(policy["preventive"]), "|".join(policy["observational"])
 def antigravity_hooks_document() -> dict[str, object]:
     """Named hook object for Antigravity (.agents/hooks.json).
-
     Top-level keys are hook names. Matcher groups wrap tool events; the other
     events are flat handler arrays (swapping shapes drops flat events).
     PostInvocation is one flat observe command, same locator shape as SessionStart.
@@ -603,7 +577,6 @@ def antigravity_hooks_findings(
 def merge_antigravity_hooks(existing: dict[str, object] | None) -> dict[str, object]:
     """Keep foreign named hooks, migrate legacy top-level entries, write chaos-engine hook."""
     document = dict(existing) if isinstance(existing, dict) else {}
-    # Migrate/strip legacy flat top-level ChaosEngine event arrays.
     for event in ANTIGRAVITY_EVENTS:
         legacy = document.get(event)
         if not isinstance(legacy, list):

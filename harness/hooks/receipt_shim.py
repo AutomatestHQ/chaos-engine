@@ -1,14 +1,11 @@
 """Research-receipt shims for hosts that can read a project file before the hook gate (#6218).
-
 Cursor and OpenCode have a hook runtime. This shim still opens a pending
 receipt at `.chaos-engine-state/research-receipt.md` before the host's first
 project read. It never blocks, never overwrites an existing receipt, and never
 fills the `retrieve:` field: the agent still records `used`, `skipped(<reason>)`
 or `exempt(harness)`, and the Learning Session keeps flagging a pending one.
-
     ensure  --host cursor|opencode|antigravity|copilot-cloud [--project DIR]   (Cursor: JSON on stdin)
     install --host cursor|opencode|antigravity [--project DIR]
-
 The installer wires these automatically for detected hosts (#6230).
 """
 from __future__ import annotations
@@ -67,7 +64,6 @@ def _load_instruction_only_hosts() -> tuple[str, ...]:
     return ("grok-bot", "openbot")
 SINK = ".chaos-engine-state/research-receipt.md"
 SHIM_HOSTS = ("cursor", "opencode", "antigravity")
-# Copilot cloud has no project hook file; its setup-steps job runs `ensure` (#6218).
 SETUP_STEP_HOSTS = ("copilot-cloud",)
 INSTRUCTION_ONLY = _load_instruction_only_hosts()
 CURSOR_HOOKS = ".cursor/hooks.json"
@@ -132,7 +128,6 @@ def cursor_hooks(existing: dict[str, object]) -> dict[str, object]:
     return document
 def _load_surfaces():
     """Load the sibling surface writer while the core tree is still on disk.
-
     Uninstall loads this module, then deletes ``.chaos-engine``. A later
     import would look for ``runtime`` after that directory is gone.
     Load by file path so a consumer overlay on sys.path cannot shadow it.
@@ -179,7 +174,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "install":
         print(install((args.project or Path.cwd()).resolve(), host))
         return 0
-    # Only the Cursor hook sends a JSON payload; any other host would wait on an open pipe (#6234).
     reads_payload = host == "cursor" and sys.stdin is not None and not sys.stdin.isatty()
     raw = sys.stdin.read() if reads_payload else ""
     project = args.project or _project_from_payload(raw, Path.cwd())

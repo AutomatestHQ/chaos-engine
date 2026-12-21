@@ -614,7 +614,6 @@ def test_issue_734_junit5_assertions_and_nontrivial_java_predicates_pass_without
 package com.shaft.conformance;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
-
 class ProviderConformanceTest {
     @Test
     void verifiesContract() {

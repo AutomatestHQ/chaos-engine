@@ -1,5 +1,4 @@
 """L65 + L65 follow-ups + L73: motion-graphics acceptance gate (fail-closed).
-
 Checks (Designer field miss after r1 MG sample passed indep review; r2/r3 onset):
 (a) OCR rendered frames vs verbatim transcript; catch AR/EN bidi garble
     (Latin runs isolated with U+2066 FIRST-STRONG ISOLATE / U+2069 PDI).
@@ -11,7 +10,6 @@ Checks (Designer field miss after r1 MG sample passed indep review; r2/r3 onset)
 Plus: caption lines <=32 chars, 1-2 lines split at phrase boundaries;
 share only reviewed + owner-approved deliverables (named acceptance when
 applicable); no WIP sample shares. Missing observations / ASR → FAIL.
-
 L65 follow-ups / L73 (CE 2026.10.31.7):
 1. Require ``asr_path`` artifact + ``asr_sha256`` + ``asr_tool`` provenance;
    reject inline builder ``asr_words`` without path; reject ``asr_source`` in
@@ -20,7 +18,6 @@ L65 follow-ups / L73 (CE 2026.10.31.7):
 3. Duplicate tokens match sequentially (consume ASR hits in order).
 4. Perfect 0 ms max across all cues is suspect without independent proof
    (derived from data: ASR timings must not be cue-synced; builder ``asr_independent_proof`` is ignored).
-
 L81 NO-SELF-CLOCK (CE 2026.10.31.8):
 - Never take onset from the cue under test; audio-only ASR onsets only.
 - ``onset_method`` in {mid_speech_voiced, self_clock, cue_start, ...} with
@@ -133,7 +130,6 @@ def _asr_word_rows(row: dict[str, Any], obs: dict[str, Any] | None) -> list[dict
     return out
 def _independent_asr_word_match(row: dict[str, Any], obs: dict[str, Any] | None = None) -> bool:
     """True only when onset equals an ASR word timestamp (word + time data).
-
     Builder booleans (``asr_word_matched`` / ``independent_asr_match``) are
     ignored — they are forgeable. Onset must be derived from a real ASR word
     start; caption/token match is optional soft confirmation.
@@ -186,7 +182,6 @@ def _obs_self_clock_hit(obs: dict[str, Any]) -> str | None:
     return f"obs-self-clock:{method or 'unnamed'}"
 def self_clock_hits(obs: dict[str, Any], captions: list[Any] | None = None) -> list[str]:
     """Reject onset rows whose onset equals the cue without ASR word+time proof.
-
     Detection is by value (onset ≈ cue_s). Builder booleans are ignored.
     """
     del captions  # reserved for future caption cross-check
@@ -238,7 +233,6 @@ def asr_provenance_hits(obs: dict[str, Any]) -> list[str]:
 def extract_asr_words(obs: dict[str, Any]) -> list[dict[str, Any]] | None:
     """
     Return ASR/aligner words from ``asr_path`` (preferred) or None when absent.
-
     Inline ``asr_words`` alone are insufficient (L65-fu1). Builder onset fields
     alone are not ASR.
     """
@@ -272,7 +266,6 @@ def matched_word_start_s(
 ) -> float | None:
     """
     Pick ASR word start for *cue* by sequential token match (no nearest fallback).
-
     L65-fu2: unmatched cue text → None (FAIL upstream).
     L65-fu3: duplicate tokens consume ASR hits in order via *consumed* indices.
     """

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Honesty vocabulary for receipts (ShaftHQ/SHAFT_ENGINE#8062 R1–R4).
-
 Stdlib only. No skill. ``save`` refuses an unrun or unmeasured pass and
 refuses to overwrite a newer ``schemaVersion``.
 """
@@ -192,7 +191,6 @@ def _probability_rejected(evidence: dict) -> bool:
     return not 0 <= value <= 1
 def evidence_label(evidence: object) -> str:
     """below-bar, advisory, measured, pending-confirmation, or inferred.
-
     ``deciding``, ``bar``, and ``value`` ride on the existing receipt fields.
     There is no second schema.
     """

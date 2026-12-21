@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Person-only attestation receipt check.
-
 The receipt is the log: counterpart, decision, and live_feed only. This tool
 reads it and does not persist a copy, and it rejects quiz text. Telemetry is
 a separate enum-and-hash line, not a second receipt.
@@ -25,8 +24,6 @@ DECISIONS = frozenset({"allow", "decline", "alternative"})
 RECEIPT_KEYS = frozenset({"counterpart", "decision", "live_feed"})
 MAX_RECEIPT_BYTES = 1024
 DEFAULT_RECEIPT = Path(".chaos-engine-state") / "ethics-receipt.json"
-# Fixture-backed shapes. Not a web denylist. The word "exam" alone is not a shape.
-# A safe marker does not hide a shape. A # comment does not run.
 ASSESSMENT_SHAPES = (
     "closed-book",
     "hiring-quiz",
@@ -112,7 +109,6 @@ def _odd_backslash_run(text: str, index: int) -> bool:
     return slashes % 2 == 1
 def _without_unquoted_comment(text: str) -> str:
     """Drop a # comment through end of line. A hash inside quotes stays.
-
     A hash starts a comment at index 0, or after space, tab, LF, CR, semicolon,
     pipe, or ampersand when that separator is not escaped. Escaped means an odd
     run of backslashes immediately before the separator; an even run is not.

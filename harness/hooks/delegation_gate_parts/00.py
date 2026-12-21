@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Delegation ladder receipt and the PreToolUse writer gate.
-
 The ladder text lives in the router. This module refuses a writer dispatch
 that does not match a receipt for that rule.
 """
@@ -156,7 +155,6 @@ _FOLLOW_OBJECT = re.compile(
     re.IGNORECASE,
 )
 _PREV_WORD = re.compile(r"([A-Za-z]+)\W*$")
-# "to edit" / "help me edit" are imperatives. "the impact edit" / "Proposed Fix" stay nouns.
 _IMPERATIVE_PREVIOUS = frozenset({"to", "me", "you", "us"})
 _NOUN_MODIFIER_PREVIOUS = frozenset(
     {
@@ -226,7 +224,6 @@ def _is_non_temp_state_dir(candidate: Path) -> bool:
         return False
     if _is_non_project_host_root(candidate):
         return False
-    # tempfile imports shutil. Keep it off the PreToolUse allow path.
     import tempfile
     try:
         return candidate.resolve() != Path(tempfile.gettempdir()).resolve()
@@ -255,7 +252,6 @@ def _resolve_existing_ancestor(path: Path) -> Path:
     return base
 def project_root(start: Path) -> Path:
     """Resolve the governing ChaosEngine root for *start*.
-
     Priority order walking upward from *start*: ``.chaos-engine/`` > ``.git``
     (stopping the walk so an outer checkout never claims a nested repo or
     linked worktree) > standalone ``skills/chaos-engine/SKILL.md`` (so
@@ -423,7 +419,6 @@ def live_receipts(
     is_subagent: bool = False,
 ) -> list[dict]:
     """One live receipt per delegate rung, scoped by *session_id* when present.
-
     Session-scoped files win over legacy root-level receipts. Delegate files
     win over the primary receipt file so an expired delegate file cannot be
     revived by that shared copy. Scoped subagents inherit their parent
@@ -594,7 +589,6 @@ def _explicit_subagent_type(tool_input: object) -> str:
     return ""
 def _verb_is_instruction(text: str, match: re.Match[str]) -> bool:
     """True when the verb tells the spawn to change something, not a title or noun."""
-    # Keep the newline. rstrip() would glue the verb to the previous field.
     before = text[: match.start()].rstrip(" \t")
     if before.endswith(("/", "\\")):
         return False
@@ -769,8 +763,6 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
             if reviewer and not _review_instruction(_prompt_only(tool_input, text)):
                 return "review"
             return None if not reviewer else "host-writer"
-        # A title or a noun keeps an edit verb. Ignore that for an adversarial reviewer
-        # or a read-only research / owner-consult subagent when no change instruction remains.
         if reviewer and adversarial and not _review_instruction(_prompt_only(tool_input, text)):
             return "review"
         if reviewer and not _review_instruction(_prompt_only(tool_input, text)):
@@ -910,7 +902,6 @@ def _same_path(left: str, right: str) -> bool:
         return False
 def _brief_path(raw: str, receipt: dict | None) -> bool:
     """True for an orchestrator brief, not for a product file that mentions one.
-
     The path is normalized first. ``.chaos-engine-state/../docs/api-brief.md``
     is ``docs/api-brief.md`` and stays a product edit.
     """
@@ -1024,7 +1015,6 @@ def _direct_edit_block(
     is_subagent: bool = False,
 ) -> str | None:
     """Allow a product edit in single mode or when that file's project root receipt is direct.
-
     In ``orchestrated`` mode, a direct receipt does not authorize an edit in another root.
     A repair receipt with rung=direct and files permits only paths in that list even in single mode.
     """

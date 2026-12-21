@@ -395,7 +395,6 @@ def _read_kmw_prefs(project: Path, *, resolve_git_roots=None) -> tuple[bool, boo
             out.append(True)
     return out[0], out[1]
 def entry_command(installed_root, arguments, runpy, runtime_module, load_stores, entry_cli, entry_output) -> int:
-    # shortcut: harness/tool.py line ceiling is 1700, move this branch back when the file has room
     if arguments[:1] == ["--bot-paste"]:
         module = runpy(runtime_module(installed_root, "bot_paste.py"), "_chaos_engine_bot_paste")
         return int(module["main"](arguments[1:]))

@@ -74,7 +74,6 @@ def _drop_created_exact_sqlite(database: Path) -> None:
             continue
 def _create_missing_external_sqlite(palace: Path) -> None:
     """Write sqlite_exact into a resolved palace that sits outside the checkout.
-
     The directory must already exist. This does not create a second
     ``.chaos-engine-state/mempalace`` and does not initialize over a link.
     """
@@ -105,7 +104,6 @@ def _align_mempalace_project_config(project: Path) -> None:
 def initialize_mempalace_runtime(project: Path) -> None:
     """Create only a fresh empty sqlite_exact collection; never migrate user state."""
     project = project.resolve()
-    # #7465: merge owned excludes whenever runtime init is consulted (healthy or not).
     ensure_owned_mempalace_excludes(project)
     _align_mempalace_project_config(project)
     status = mempalace_runtime_status(project)["status"]
@@ -278,7 +276,6 @@ def mcp_runtime_status(
 ) -> dict[str, str]:
     """Return one bounded MCP runtime result without retaining child output."""
     if not mcp_opt_in(project):
-        # #6199: CLI-equivalent servers are not published, so nothing to probe.
         return {"status": "healthy", "detail": "mcp-opted-out"}
     mempalace_enabled = _bundle_component_enabled(project, "mempalace")
     if mempalace_enabled:
@@ -289,7 +286,6 @@ def mcp_runtime_status(
         )
         palace_status = None if palace is None else mempalace_directory_status(palace).get("status")
         if palace_status == "initialization-required" and not repository_map_resolver_present(project):
-            # #6236: a missing store is fixable by `repair --component mempalace`.
             return {
                 "status": "recovery-required",
                 "detail": "mempalace-state",
@@ -362,7 +358,6 @@ def mcp_runtime_status(
             if name == "memory-mcp" and _memory_origin_main_desync_output(
                 result.stderr, result.stdout
             ):
-                # Keep probing mempalace-mcp; required mcps stay non-blocking (#5630).
                 memory_origin_main_desync = True
                 memory_origin_main_desync_fix_next = _desync_fix_next(
                     result.stderr, result.stdout, project
@@ -456,8 +451,6 @@ def client_command(
         timeout=effective_timeout,
         **extra,
     )
-    # Windows can hand back stdout/stderr as None (#6975: json.loads(None)
-    # failed "Activate clients"). Normalize so callers see text.
     result.stdout = result.stdout or ""
     result.stderr = result.stderr or ""
     if result.returncode != 0:
@@ -819,7 +812,6 @@ def _adopt_plugin_source(existing: dict | None, entry: dict) -> None:
         existing["source"] = entry.get("source", existing.get("source"))
 def local_plugin_path(name: str) -> str:
     """Claude and Codex marketplace source. Keep the ``./`` prefix.
-
     Codex lists no plugins when the path is ``plugins/<name>``, and
     ``plugin add`` then fails with plugin-not-found. Claude rejects a
     source string that does not start with ``./``. ``PurePosixPath``
@@ -829,7 +821,6 @@ def local_plugin_path(name: str) -> str:
     return f"./plugins/{name}"
 def agents_plugin_path(name: str) -> str:
     """Project ``.agents`` marketplace source with no ``.`` path segment.
-
     Grok joins this path onto the repo and does not normalize ``./``,
     so ``<repo>/./plugins/<name>`` fails to open. Codex and Claude
     install from the activation bundle, which keeps ``local_plugin_path``.
@@ -892,7 +883,6 @@ def prepare_activation_bundle(project: Path) -> tuple[Path, str, str, str]:
     try:
         for name, contract in plugins.items():
             shutil.copytree(contract["source"], building / f"plugins/{name}")
-        # Codex joins ./plugins/<name> onto the manifest directory (os error 2 if missing).
         for manifest_dir in (building / ".codex-plugin", building / ".agents" / "plugins"):
             for name in plugins:
                 destination = manifest_dir / "plugins" / name
@@ -933,8 +923,6 @@ def detected_plugin_status(
         if executable is None:
             continue
         try:
-            # Doctor calls this without activate; prune CE-owned stale marketplaces
-            # first so marketplace list is not Blocked by missing manifests (#7559).
             remove_stale_marketplace_before_activation(
                 client, executable, project, runner=runner
             )
@@ -983,8 +971,6 @@ def detected_plugin_status(
                 marketplaces = client_json(
                     executable, ["plugin", "marketplace", "list", "--json"], project, runner=runner, timeout=timeout
                 )
-                # Use installed-only `claude plugin list --json` to avoid slow network-wide
-                # marketplace fetches (#477-C).
                 plugin_document = client_json(
                     executable, ["plugin", "list", "--json"], project, runner=runner, timeout=timeout
                 )
@@ -1068,7 +1054,6 @@ def publish_vendor_plugin(
             continue
         relative = path.relative_to(root).as_posix()
         after[f"plugins/{name}/{relative}"] = path.read_bytes()
-    # #6198: a short adapter replaces the listed body; the pinned body stays in vendor/.
     adapter = plugin_adapters_root(repo) / vendor / "SKILL.md"
     if adapter.is_file():
         after[f"plugins/{name}/skills/{vendor}/SKILL.md"] = adapter.read_bytes()
@@ -1399,7 +1384,6 @@ def rematerialize_companions(
     present = [
         (project / f"plugins/{name}/skills/{name}/SKILL.md").is_file() for name in selected
     ]
-    # "healthy" matches #5806/#5810 doctor contract; "healed" alias for #5811 callers.
     ok = all(present)
     return {
         "status": "healthy" if ok else "failed",

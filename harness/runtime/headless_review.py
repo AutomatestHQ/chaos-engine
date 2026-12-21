@@ -1,5 +1,4 @@
 """Headless review wait. Does not spawn a model.
-
 In headless mode the review step is a blocking wait whose timeout is the tier
 budget. Interactive review stays background. A reviewer that exceeds the budget
 is recorded timed-out, and that verdict is not a pass.

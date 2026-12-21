@@ -175,7 +175,6 @@ def _shaft_cache_lock(
                     raise ValueError(f"CE-INSTALL-FAILED: symlink lock file refused: {lock_path}")
                 if (time.time() - st.st_mtime) > 120.0:
                     seen_token = _read_lock_token(lock_path)
-                    # Only reap the exact stale owner we inspected so concurrent acquirers are not unlinked.
                     if _read_lock_token(lock_path) == seen_token:
                         lock_path.unlink(missing_ok=True)
                     continue
@@ -209,7 +208,6 @@ def _atomic_write_bytes(target: Path, content: bytes) -> None:
             tmp.unlink(missing_ok=True)
 def _read(opener, url: str, *, environ: Mapping[str, str] | None = None) -> bytes:
     """Fetch one SHAFT URL.
-
     ``CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN`` redirects this pack's downloads.
     The harness fixture origin must not capture them when that variable is
     unset, so a local-clone harness install can still pin skills from GitHub.
@@ -351,7 +349,6 @@ def _stored(project: Path) -> dict:
     return document if isinstance(document, dict) else {}
 def doctor_note(project: Path) -> dict[str, str] | None:
     """Warn on a user-project version mismatch, or when skills were never installed.
-
     Kind ``none`` and ``core`` stay quiet. A denied user project
     (``--without-shaft-engine-users``) stays quiet when the receipt tag is
     missing. A known version that differs from the receipt tag still warns.
@@ -455,7 +452,6 @@ def _walk(opener, sha: str, prefix: str, *, environ: Mapping[str, str] | None = 
         else:
             raise ValueError(f"CE-INSTALL-FAILED: unsupported shaft entry {relative}")
     return found
-# The consumer offer lives beside the generated addon manifest, not in the skill tree.
 USER_POST_INSTALL = "ce-addons/shaft-engine-users/post-install.json"
 def _classify(relative: str, *, core: bool) -> tuple[str, str] | None:
     """Return ``(addon, installed path)``. Core checkouts do not get the consumer offer."""
@@ -646,7 +642,6 @@ def prepare(project: Path, source: Path, opener, *, requested: set[str] | None =
     prepare.downloads = 0  # type: ignore[attr-defined]
     requested = detect._canon(requested)
     removed = detect._canon(removed)
-    # The catalog must see both add-ons to refuse this pair. Do not remember it.
     refused = USER in removed and CORE in requested
     if not refused:
         detect.record_flags(project, requested, removed)
@@ -742,10 +737,8 @@ def _install_into(project, source, opener, info, *, dry_run: bool, offline: bool
             remote_files[stored] = {"sha256": digest, "gitBlobSha1": blob or "0" * 40, "mode": "100644"}
             indexes.setdefault(name, {})[stored] = digest
         if local:
-            # Working-tree bytes are the install. A difference from the installed copy is an edit.
             actions = bootstrap.plan_file_actions(remote_files, installed_sha, compare_local)
         else:
-            # Receipt hashes are the base. On-disk hashes are the local edit.
             actions = bootstrap.plan_file_actions(remote_files, base_map, installed_sha)
         edited = [str(row["path"]) for row in actions if row["action"] == "edited"]
         if os.environ.get("CHAOS_ENGINE_KEEP_EDITS") == "1" and edited:
@@ -974,7 +967,6 @@ def prepare_user_scope(
                 dest = _safe_cache_child(shared_root, stored)
                 if not (dest.is_file() and not dest.is_symlink() and dest.read_bytes() == norm):
                     _atomic_write_bytes(dest, norm)
-            # Prune removed files from shared tag root.
             if shared_root.is_dir():
                 for existing in sorted(shared_root.rglob("*"), reverse=True):
                     if existing.is_symlink() or not existing.is_file():
@@ -994,7 +986,6 @@ def prepare_user_scope(
             }
             _atomic_write_bytes(shared_root / "addon.json", (json.dumps(ADDON_JSON[USER], indent=2) + "\n").encode("utf-8"))
             _atomic_write_bytes(shared_root / "receipt.json", (json.dumps(receipt, indent=2, sort_keys=True) + "\n").encode("utf-8"))
-            # Mirror shaft-developer into detected user host skill roots (non-destructive).
             if not local:
                 for _host, host_skills in _user_host_skill_roots(env_dict):
                     if host_skills.is_symlink():

@@ -139,8 +139,6 @@ def parse_retrospective(message: str) -> dict[str, Any]:
             label = re.sub(r"\s+", " ", matched.group("label").strip().casefold())
             colon = bool(matched.group("colon"))
             rest = matched.group("rest").strip()
-            # Only treat as a section boundary when it has a colon, is a markdown heading,
-            # or matches an exact standalone multi-word heading with no trailing prose.
             is_multiword = " " in label
             if colon or is_markdown_heading or (is_multiword and not rest):
                 sec = _SECTION_ALIASES.get(label)

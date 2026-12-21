@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Shared continuation decision function & scratchpad helpers (REQ-2..REQ-5).
-
 Operates on ChaosEngine's existing single task ledger (`runtime/task_ledger.py`,
 outside worktrees in `$CHAOS_ENGINE_TASKS_DIR` or `~/.local/state/chaos-engine/tasks`).
 Never creates a parallel plan store. Stdlib only.
-
 Used by all three continuation adapters:
 1. Stop-hook hosts (Claude Code, Codex, Grok, Gemini; GAP-EXIT2 per parity matrix)
 2. OpenCode V2 plugin (`ctx.event.subscribe` idle -> `ctx.session.prompt`)
@@ -47,7 +45,6 @@ MAX_SPLIT_DEPTH = 1
 SCRATCHPAD_MAX_LINES = 60
 def working_tree_fingerprint(workdir: Path, item_files: Sequence[str]) -> str:
     """Return a deterministic fingerprint of (HEAD, item_files content/diff).
-
     Keying Check freshness on this fingerprint instead of HEAD alone ensures any
     uncommitted edit to an item's files immediately invalidates an earlier Check.
     """
@@ -150,7 +147,6 @@ def evaluate_continuation(
     resume_text: str = "",
 ) -> dict[str, Any]:
     """Single provider-neutral continuation decision function (REQ-5).
-
     Returns:
       - ``continue_loop``: bool
       - ``exit_code``: ``2`` when blocking a Stop hook to continue, ``0`` to allow stop

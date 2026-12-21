@@ -39,11 +39,9 @@ def desired_content(
         relative: skill_adapter_bytes(tree, profile=None) for relative in adapters
     }
     if profile:
-        # Codex discovers `.agents/skills`; keep the selected profile pointer there.
         after[".agents/skills/chaos-engine/SKILL.md"] = skill_adapter_bytes(
             tree, profile=profile
         )
-    # Grok's skill list does not include project .agents/skills or .claude/skills.
     after[GROK_ROUTER_SKILL] = skill_adapter_bytes(tree, profile=None)
     stub_readme = (
         "# Installed agent harness\n\n"
@@ -452,7 +450,6 @@ def desired_content(
         desired_marketplace = {
             "source": {"source": "directory", "path": "."}
         }
-        # Pin enable list to CE trio only; strip marketplace auto-install extras (#5783).
         pinned_enabled = {
             key: value
             for key, value in enabled.items()
@@ -1179,7 +1176,6 @@ def atomic_write(  # noqa: MC0001 - one descriptor-bound transaction protects us
     project: Path, path: Path, content: bytes, expected: bytes | None
 ) -> None:
     validate_path(project, path)
-    # Claim is a sibling of path. The parent has to exist before os.open.
     path.parent.mkdir(parents=True, exist_ok=True)
     validate_path(project, path.parent)
     scratch = path.with_name(f".{path.name}.chaos-engine-old")
@@ -1269,7 +1265,6 @@ def atomic_write(  # noqa: MC0001 - one descriptor-bound transaction protects us
                 try:
                     os.link(scratch, path)
                 except FileExistsError:
-                    # A concurrent publisher now owns the destination; preserve it.
                     pass
                 if read_file(project, path) == moved:
                     scratch.unlink()
@@ -1296,7 +1291,6 @@ def atomic_remove(project: Path, path: Path, expected: bytes) -> None:
         if read_file(project, claim) != b"":
             raise ValueError(f"ChaosEngine host removal scratch collision: {scratch}")
     else:
-        # Claim is a sibling. os.open in a missing parent raises FileNotFoundError.
         if not path.parent.exists():
             raise ValueError(f"ChaosEngine host path changed before removal: {path}")
         claim = ensure_claim(project, claim_base, "host-remove", claim_payload)
@@ -1435,8 +1429,6 @@ def read_receipt(project: Path) -> tuple[dict[str, object], bytes]:
         stored_hosts["gemini"] = current_hosts["gemini"]
         value["hosts"] = stored_hosts
     if stored_hosts != current_hosts:
-        # A newer installer may add a host that points at an existing entrypoint.
-        # Shared routes must still match; removed or rewritten routes stay invalid.
         if not host_routes_cover(stored_hosts) or not isinstance(stored_hosts, dict) or set(stored_hosts) == set(current_hosts):
             raise ValueError("ChaosEngine host receipt routes are invalid")
         value["hosts"] = dict(current_hosts)

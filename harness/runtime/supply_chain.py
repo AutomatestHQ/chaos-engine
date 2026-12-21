@@ -1,5 +1,4 @@
 """Outside-skill supply-chain refusal gate.
-
 The gate checks tier, a pin or content hash, an injected-instruction scan, and
 provenance. It never installs files. Signing is optional and not implemented.
 """
@@ -91,7 +90,6 @@ def included_in_default_portable(tier: str) -> bool:
     return tier == CORE_TIER
 def scan_skill_text(text: str, allow: tuple[tuple[str, str], ...] = ()) -> list[str]:
     """Fail closed on injected-instruction patterns.
-
     An allow entry is one pattern name plus a documented reason. A blank reason
     does not silence the finding. There is no global off switch.
     """
@@ -226,7 +224,6 @@ def main(arguments: list[str] | None = None) -> int:
     return 2
 def stage_outside_skill(dest: Path, request: OutsideSkill) -> dict[str, object]:
     """Decide an outside skill. Never writes dest, even when the policy passes.
-
     Signing is reported as optional and not implemented. A signature is not a pass.
     """
     if not isinstance(dest, Path):

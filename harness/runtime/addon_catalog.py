@@ -1,19 +1,15 @@
 #!/usr/bin/env python3
 """Optional ChaosEngine add-ons: discovery, selection and payload mapping.
-
 An add-on is an explicit, opt-in bundle of skills and references described by an
 ``addon.json`` manifest. Nothing here selects an add-on by default: the caller
 passes the names a user asked for (``--with-<addon>`` / ``--without-<addon>`` or
 ``CHAOS_ENGINE_ADDONS``) and the names an earlier install already recorded.
-
 Manifest locations, relative to the portable tree ``source``:
-
 * ``source/addons/<name>/addon.json``: project-neutral add-ons in the core tree.
 * ``source.parent/*/ce-addons/<name>/addon.json``: add-ons a source repository
   ships beside the core.
 * ``source.parent/*/ce-pack/addon.json``: an add-on that selects a project pack's
   distribution instead of copying files.
-
 Zero LLM, stdlib only.
 """
 from __future__ import annotations
@@ -26,12 +22,9 @@ from pathlib import Path, PurePosixPath
 MANIFEST = "addon.json"
 DIRECTORY = "addons"
 ENVIRONMENT = "CHAOS_ENGINE_ADDONS"
-# Extra directories of `<name>/addon.json` external add-ons (os.pathsep-separated);
-# the installer points it at kept copies of recorded add-ons a source lacks (#7248).
 PATHS_ENVIRONMENT = "CHAOS_ENGINE_ADDON_PATHS"
 EXTERNAL_GLOBS = ("*/ce-addons/*/addon.json", "*/ce-pack/addon.json")
 NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)+")
-# Flags the installers already own; an add-on may never shadow one of them.
 RESERVED = frozenset({
     "maven-tools", "mcp", "memory", "mempalace", "graphify", "ponytail",
     "caveman", "icm-architect", "addon", "addons",
@@ -128,7 +121,6 @@ def _record_addon(
     prior_rank = _ORIGIN_RANK.get(prior_origin, 9)
     new_rank = _ORIGIN_RANK.get(origin, 9)
     if new_rank < prior_rank:
-        # PATHS (or internal) beats sibling — even when content diverges.
         if "sibling" in (prior_origin, origin):
             _warn_addon_choice(
                 f"add-on {name}: preferring {origin} ({entry['root']}) "
@@ -147,7 +139,6 @@ def _record_addon(
     new_root = Path(entry["root"])  # type: ignore[arg-type]
     if new_root == prior_root:
         return
-    # Same tier: only identical sibling trees may collapse; never lex-pick divergent.
     if prior_origin == "sibling" and origin == "sibling":
         if _addon_root_digest(prior_root) == _addon_root_digest(new_root):
             _warn_addon_choice(
@@ -173,7 +164,6 @@ def _drop_unsatisfied(found: dict[str, dict[str, object]]) -> None:
                 changed = True
 def discover(source: Path) -> dict[str, dict[str, object]]:
     """Every add-on shipped with ``source``, keyed by name (validated, acyclic).
-
     #7487: sibling-scan name collisions fail-closed unless the add-on roots have
     identical content or ``CHAOS_ENGINE_ADDON_PATHS`` wins. Two PATHS entries with
     the same name still fail. Internal trees beat both.

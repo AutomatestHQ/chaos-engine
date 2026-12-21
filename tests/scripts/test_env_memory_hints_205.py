@@ -30,7 +30,6 @@ def load_module(name: str, relative: str):
     return module
 WINDOWS_MEMORY_INDEX = """\
 # Project Memory Index
-
 ## Platform Notes
 - [Windows local mock run](windows-mock.md) — MSYS path traps in Git Bash (`--base-path /` rewrite)
 - [Gradle wrapper](gradle-wrapper.md) — do not carry MSYS_NO_PATHCONV=1 into Gradle shell

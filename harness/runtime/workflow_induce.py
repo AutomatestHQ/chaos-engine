@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Induce reusable workflows from successful trajectories (#6518; AWM 2409.07429).
-
 Publishing an induced workflow as a skill stays behind the harness eval suite:
 materialize refuses unless the suite manifest lists this regression task.
 """

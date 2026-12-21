@@ -83,7 +83,7 @@ _LEGACY_LINE_CEILINGS = {
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
-# 2026-12-21 (open-issue mega PR #2): Measured census 20730534, 7514 slack after pruning pure comments and blank lines.
+# 2026-12-21 (COB mega PR #1145/#1146): Measured census 20686750, 51298 slack after pruning pure comments and blank lines.
 SIZE_CAP = 15 * 1024 * 1024 + 4892 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -654,6 +654,19 @@ def main(argv: list[str] | None = None) -> int:
         print("true" if schedule_heavy_jobs(paths) else "false")
         return 0
     root = arguments.root if arguments.root is not None else Path.cwd()
+    crush_hits = []
+    crush_suffixes = {".py", ".go", ".json", ".yml", ".yaml", ".toml"}
+    for path in root.rglob("*"):
+        if path.suffix.lower() not in crush_suffixes:
+            continue
+        if "tests" in path.parts or ".git" in path.parts or path.name == "check_repo_hygiene.py":
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if "charmbracelet/crush" in text or "github.com/charmbracelet/crush" in text:
+            crush_hits.append(str(path.relative_to(root)))
     measured = bundle_bytes(root)
     print(f"bundle_bytes: {measured}")
     print(f"bundle_slack: {BUNDLE_CAP - measured}")
@@ -661,6 +674,9 @@ def main(argv: list[str] | None = None) -> int:
     if measured > BUNDLE_CAP:
         exit_code = 1
         print(f"bundle_bytes: {measured} > {BUNDLE_CAP}")
+    for hit in crush_hits:
+        exit_code = 1
+        print(f"crush_vendor: {hit}")
     for problem in invariant_problems(root):
         exit_code = 1
         print(f"invariant: {problem}")

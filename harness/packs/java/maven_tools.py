@@ -1,6 +1,5 @@
 """
 Java pack: managed Temurin JDK, managed Maven, and the Maven Tools MCP runtime.
-
 Bound into ``hosts.py`` by ``pack_binding.bind_pack``; functions resolve core
 helpers through the host controller namespace.
 """
@@ -21,7 +20,6 @@ import sys
 import threading
 import time
 from pathlib import Path
-# Core helpers resolved through the hosts controller namespace after binding.
 def _core_helper(name: str):
     """Stand-in for a core helper; binding replaces it with the controller's own."""
     def unbound(*_args, **_kwargs):
@@ -109,20 +107,15 @@ __all__ = (
     "surefire_watch_main",
     "main",
 )
-# #6216: branch-agnostic fallback; the tool's own fix-next names the resolved branch.
-# Account-relative jar location (the account root varies per machine).
 MAVEN_TOOLS_JAR_SUFFIX = "ChaosEngine/tools/maven-tools-mcp/3.4.1/maven-tools-mcp-3.4.1.jar"
 MAVEN_TOOLS_MCP_VERSION = "3.4.1"
 MAVEN_TOOLS_MCP_COMMIT = "33878374f4ba24256d47c6e802f83ffaf17a7eea"
 MAVEN_TOOLS_MCP_RECEIPT = "install-receipt.json"
 MAVEN_TOOLS_CACHE_LOCK = ".cache.lock"
 MAVEN_TOOLS_CACHE_LOCK_MAGIC = b"chaos-engine-maven-tools-cache-lock-v1\n"
-# The creator writes the magic right after O_EXCL; an opener in that window sees
-# empty or partial magic and waits this long before calling it a collision (#6333).
 MAVEN_TOOLS_CACHE_LOCK_INIT_GRACE_SECONDS = 1.0
 MAVEN_TOOLS_CACHE_LOCK_INIT_POLL_SECONDS = 0.02
 TEMURIN_RECEIPT = "runtime-receipt.json"
-# #7115: an invalid managed tree is not a permanent failure. This is the command that heals it.
 TEMURIN_REPAIR_HINT = "repair --component tools"
 LEGACY_MAVEN_TOOLS_SERVER = {
     "command": "docker",
@@ -172,8 +165,6 @@ def _jdk_home_if_usable(home: Path) -> str | None:
         java = home / "bin" / java_name
         if not java.is_file() or is_link_or_reparse(java):
             return None
-        # Missing is already rejected above; non-executable ambient JAVA_HOME
-        # is also unusable for `mvn -v` (#7558).
         if os.name != "nt" and not os.access(java, os.X_OK):
             return None
         return str(home.resolve())
@@ -193,7 +184,6 @@ def _managed_temurin_java_home() -> str | None:
         managed_java = managed_temurin_root() / _temurin_java_relative()
         verified = verified_managed_temurin(managed_java, host_platform)
     except (OSError, RuntimeError, TypeError, ValueError):
-        # Pack helpers may be unbound in unit stubs; treat as absent.
         return None
     if verified is None:
         return None
@@ -226,13 +216,11 @@ def _account_java_home() -> str | None:
                 usable = _jdk_home_if_usable(child)
                 if usable is not None:
                     return usable
-                # macOS Temurin extracts to Contents/Home.
                 home = child / "Contents" / "Home"
                 usable = _jdk_home_if_usable(home)
                 if usable is not None:
                     return usable
     except OSError:
-        # Directory vanished mid-scan; ambient/managed candidates still apply.
         return None
     return None
 def _java_home_for_maven_probe() -> str | None:
@@ -266,7 +254,6 @@ def maven_version(mvn: Path, *, env: dict[str, str] | None = None) -> str | None
     """Parse a stable Apache Maven version from `mvn -v` output."""
     probe_env = dict(env) if env is not None else os.environ.copy()
     ambient = str(probe_env.get("JAVA_HOME") or "").strip()
-    # #7558: inject when ambient is empty OR unusable (missing/non-executable).
     if not ambient or _jdk_home_if_usable(Path(ambient).expanduser()) is None:
         fallback = _java_home_for_maven_probe()
         if fallback is not None:
@@ -453,7 +440,6 @@ def ensure_managed_temurin_jdk(
     lock_timeout: float = 120,
 ) -> Path | None:
     """Provision checksum-verified Temurin JDK into the CE tools cache when needed (#5630).
-
     An unverified tree with no live lock is quarantined and re-provisioned (#7115).
     Extraction lands in a sibling ``.part`` directory and is renamed only after
     ``java -version`` and the receipt checksum succeed. A ``.part`` tree is never
@@ -573,7 +559,6 @@ def ensure_managed_maven(
                     "available to verify managed Maven; set JAVA_HOME to a JDK 25+ "
                     "home or install the managed Temurin JDK"
                 )
-            # The managed root is ours. A link or reparse point is left in place.
             if is_link_or_reparse(root) or not root.is_dir():
                 raise ValueError("existing managed Maven tree is invalid")
             shutil.rmtree(root)
@@ -640,7 +625,6 @@ def _maven_tools_version_directory(root: Path, version: str) -> Path:
 def _read_maven_tools_cache_lock(stream) -> bytes:
     """
     Read the cache lock, waiting out a creator that has not finished writing the magic.
-
     Empty or partial magic is re-read for up to ``MAVEN_TOOLS_CACHE_LOCK_INIT_GRACE_SECONDS``
     (#6333, same rule as the #6328 project lock). Foreign bytes return at once so the
     caller still reports a collision without delay; an abandoned partial lock is
@@ -811,7 +795,6 @@ def discard_invalid_maven_tools_cache(
 ) -> dict[str, str]:
     """
     Discard an invalid Maven Tools version tree so install can rebuild it.
-
     Healthy trees stay purge-only via purge_maven_tools_cache. Never follows
     links out of the cache root: linked leaves are unlinked in place.
     """
@@ -832,7 +815,6 @@ def discard_invalid_maven_tools_cache(
                 cache_root, version, anchor=anchor
             )
         except ValueError:
-            # Linked version leaves fail path validation; still discardable in place.
             if is_link_or_reparse(version_root) and _path_is_under(
                 version_root, cache_root
             ):
@@ -916,7 +898,6 @@ def _reuse_or_collide(
 def publish_maven_tools_cache(staging: Path, *, root: Path | None = None) -> Path:
     """
     Publish a staged Maven Tools MCP version into the shared user cache.
-
     An already-present *healthy* version is reused (idempotent install / dual
     reinstall) instead of raising CE-INSTALL-FAILED. Invalid or colliding trees
     still fail closed.
@@ -942,7 +923,6 @@ def publish_maven_tools_cache(staging: Path, *, root: Path | None = None) -> Pat
 def maven_tools_cached_versions(*, root: Path | None = None) -> list[str]:
     """
     Return numeric cached Maven Tools versions, newest first.
-
     Runtime discovery and doctor share this order so doctor judges the version
     the installer actually reuses instead of a pinned release (#6336).
     """
@@ -961,7 +941,6 @@ def _configured_maven_tools_jar() -> Path | None:
 def selected_maven_tools_cache_status(*, root: Path | None = None) -> dict[str, str]:
     """
     Report the Maven Tools JAR that runtime discovery would select (#6336).
-
     Order matches ``discover_maven_tools_runtime``: a verified configured JAR,
     then the newest cached version whose receipt verifies. With no healthy
     candidate, report busy, then the newest invalid tree (with its reason),
@@ -1030,14 +1009,8 @@ def discover_maven_tools_runtime() -> tuple[Path, Path] | None:
             resolved = candidate.resolve(strict=True)
         except OSError:
             continue
-        # A Windows toolcache JDK or App Execution Alias can still report a
-        # reparse point after resolve. The build already ran this java.exe.
-        # Only a reparse that is not a file is unusable (#7300).
         if is_link_or_reparse(resolved) and not resolved.is_file():
             continue
-        # The published jar is class-file 25. JAVA_HOME on the Windows runner
-        # is often 17 or 21 and used to win this loop, then the probe died
-        # with UnsupportedClassVersionError (#7300).
         if (java_major(resolved) or 0) >= 25:
             return resolved, jar
     return None
@@ -1050,7 +1023,6 @@ def verified_managed_temurin(
         receipt_path = candidate.parents[3 if sys.platform == "darwin" else 1] / TEMURIN_RECEIPT
     except IndexError:
         return None
-    # A sibling ``.part`` extract is not a published tree (#7115).
     if receipt_path.parent.name.endswith(".part"):
         return None
     if not receipt_path.is_file() or is_link_or_reparse(receipt_path):
@@ -1074,7 +1046,6 @@ def verified_managed_temurin(
     major = java_major(candidate)
     if receipt != expected or major is None:
         return None
-    # Floor only: installed major must meet the Java 25+ contract, not an exact build pin.
     return candidate.resolve() if major >= 25 else None
 def probe_maven_tools_runtime(
     java: Path,
@@ -1084,7 +1055,6 @@ def probe_maven_tools_runtime(
     timeout: float = 30.0,
 ) -> bool:
     """Require initialize, the declared tool set, one read-only call, and a refusal.
-
     Startup log lines on stdout are not JSON-RPC replies (#7300). Tool names
     and the two tools/call payloads come from mcp_policy. A missing declaration
     fails closed. The JVM uses the no-context7 profile so the default profile
@@ -1123,7 +1093,6 @@ def probe_maven_tools_runtime(
             raise
         return module
     def argv_path(path: Path) -> str:
-        # A Windows extended-length prefix is not a jar path the JVM accepts.
         text = str(path)
         if text.startswith("\\\\?\\UNC\\"):
             return "\\\\" + text[8:]
@@ -1137,7 +1106,6 @@ def probe_maven_tools_runtime(
     succeeded = False
     reason = ""
     try:
-        # Local java -jar. application-no-context7.yaml drops the Context7 client.
         process = popen(  # nosec B603 - both executables are receipt-verified owned paths.
             [argv_path(java), "-jar", argv_path(jar), "--spring.profiles.active=no-context7"],
             stdin=subprocess.PIPE,
@@ -1165,8 +1133,6 @@ def probe_maven_tools_runtime(
             lines.put("")
         threading.Thread(target=pump, daemon=True).start()
         def exchange(requests: list[dict[str, object]]) -> dict[str, object]:
-            # Skip log lines and notifications on stdout until the reply with the
-            # expected id arrives (#7300: a startup log line read as the reply).
             expected = next((r.get("id") for r in requests if "id" in r), None)
             for request in requests:
                 process.stdin.write(json.dumps(request, separators=(",", ":")) + "\n")
@@ -1267,9 +1233,6 @@ def _add_maven_server(
     platform_name: str | None = None,
 ) -> None:
     if maven_runtime is not None:
-        # Portable shared-cache contract: never embed workstation-absolute
-        # java/jar paths in git-tracked project overlay (#5782). Discovery of
-        # maven_runtime still gates whether the entry is published.
         servers["maven-tools-mcp"] = portable_python_server(
             [".chaos-engine/tool.py", "maven-tools-mcp"],
             managed_python=managed_python,
@@ -1277,7 +1240,6 @@ def _add_maven_server(
         )
     elif maven_docker is not None:
         _docker, image = maven_docker
-        # Prefer bare `docker` so committed overlay stays machine-portable.
         servers["maven-tools-mcp"] = {
             "command": "docker",
             "args": ["run", "-i", "--rm", image],

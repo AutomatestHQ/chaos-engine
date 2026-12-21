@@ -1,5 +1,4 @@
 """Pure-stdlib yield statistics, claim hashing & anti-proxy heuristic linting.
-
 Clean-room Python implementation using only stdlib (`math`, `hashlib`, `re`, `dataclasses`).
 """
 from __future__ import annotations

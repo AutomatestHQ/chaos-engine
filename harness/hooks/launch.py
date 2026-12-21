@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
 Host hook launcher (#7667).
-
 Host hook entries point here so a block returns only its reason, not an 11KB
 inline polyglot. Finds guard.py by walking parents (and CLAUDE_PROJECT_DIR /
 payload cwd), then runs it.
@@ -142,7 +141,6 @@ def deny(message: str, *, host: str | None = None, event: str | None = None) -> 
     if resolved_host == "antigravity":
         print(json.dumps(_antigravity_deny_payload(message, resolved_event)))
         raise SystemExit(0)
-    # Codex treats exit 2 with empty stderr as a failed hook and runs the tool.
     print(message, file=sys.stderr)
     print(json.dumps({"decision": "block", "reason": message}))
     raise SystemExit(2)
@@ -450,7 +448,6 @@ def _preventive_allow() -> None:
     raise SystemExit(0)
 def _fast_budget_note(data: str, cwd: pathlib.Path) -> str | None:
     """None when the read budget or a missing module says not to fast-allow.
-
     A string is the PostToolUse warning to print with the allow. Counting
     happens here because a fast Read does not start the guard.
     """
@@ -496,7 +493,6 @@ def _fast_handled(data: str | None, cwd: pathlib.Path) -> bool:
 _HOOK_NOTE = {"done": False, "event": "", "started": 0.0}
 def note_hook_time() -> None:
     """Append one content-free timing line. A write error does not change the decision."""
-    # User layer must not stamp a project checkout (coexistence: project wins).
     if os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user":
         return
     if _HOOK_NOTE["done"]:
@@ -726,7 +722,6 @@ def run_guard(base: pathlib.Path, path: pathlib.Path, data: str | None, *, cwd: 
         py = ptr.read_text(encoding="utf-8").strip() if ptr.is_file() else ""
         if (not py or not os.path.isfile(py) or _is_windows_store_python_stub(py)) and sys.version_info < HOOK_PYTHON_FLOOR:
             py = _find_python_314(base) or ""
-        # Already the pointer target: a second execv is another interpreter start (#550).
         if py and os.path.isfile(py) and os.path.realpath(py) != os.path.realpath(sys.executable):
             _reexec_with_python(py, [str(path)], data=data, extra_pythonpath=overlay_roots)
     except OSError as error:
@@ -776,7 +771,6 @@ def _overlay_module():
     return None
 def seed_delegate_hooks_if_guard_missing(start: pathlib.Path) -> None:
     """Copy the primary guard when this checkout has none beside the launcher.
-
     A fresh linked worktree has no ``.chaos-engine/hooks``. Never write a stub.
     """
     try:
@@ -889,7 +883,6 @@ def _resolve_and_export_identity(host: str, data: str | None, layer: str | None)
     return res
 def append_hook_trace(host: str, data: str | None, event: str | None, resolved=None) -> None:
     """Append one content-free line when CE_HOOK_TRACE is a file path.
-
     The line is host, native event, session id, tool-call id, pid, tier, and source.
     Prompt text and tool arguments are never written. A write error is ignored.
     """
@@ -1056,7 +1049,6 @@ def _defer_host_hook(host: str, event: str | None) -> None:
     raise SystemExit(0)
 def _detect_invoking_host(env: dict[str, str] | None = None, payload: object = None) -> str:
     """Detect the host CLI running this hook from process env.
-
     Precedence 1-7 check host-specific session/event env vars. Never inspect
     CLAUDE_PROJECT_DIR (a guard-lookup path hint, not a host identity signal),
     ANTIGRAVITY_*, GEMINI_API_KEY, or CODEX_HOME.
@@ -1269,8 +1261,6 @@ def main(argv: list[str]) -> None:
     if found is None:
         found = _user_link_guard(start, data)
     if found is None and layer == "user":
-        # Loaded in every workspace. No project guard and no user payload
-        # means this directory is outside ChaosEngine, so do not deny.
         _early_exit_ok(host, event)
     if found is None:
         start = usable_cwd(data, host=host, event=event)

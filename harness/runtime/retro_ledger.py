@@ -784,7 +784,6 @@ def list_pending(project: Path | None, *, kind: str | None = None, scope: str | 
     proj_tag = _proj_tag(project)
     ws_doc = _read_json(_workspace_retro_dir(project) / "pending-approvals.json", _empty_pending())
     mapped_scope = _PENDING_SCOPE_ALIASES.get(scope, scope) if scope else None
-    # Read user-global pending for two-way status reconciliation & cross-repo visibility
     user_items: list[dict[str, Any]] = []
     if scope != "workspace":
         with contextlib.suppress(Exception):
@@ -805,7 +804,6 @@ def list_pending(project: Path | None, *, kind: str | None = None, scope: str | 
         ws_keys_seen.add(ns_key)
         ws_status = str(item.get("status") or "pending")
         u_status = user_status_by_key.get(ns_key)
-        # Two-way sync: if resolved in user-global store, honor resolved state
         if ws_status != "pending" or (u_status is not None and u_status != "pending"):
             continue
         if kind and item.get("candidate_kind") != kind:
@@ -909,7 +907,6 @@ def update_pending_status(
         with contextlib.suppress(OSError):
             _sync_user_pending(project, [found])
         return found
-    # Fallback: resolve cross-repo / namespaced item directly in user-global store
     udir = _user_retro_dir()
     with _retro_lock(udir):
         udoc = _read_json(udir / "pending-approvals.json", _empty_pending())
@@ -997,7 +994,6 @@ def record_memory_feedback(project: Path | None, ret_id: str, *, outcome: str, n
                 _sync_user_memories(project, [target_item])
         _maybe_export_git_tracked(project)
         return target_item
-    # Fallback: lookup namespaced memory in user-global store
     udir = _user_retro_dir()
     with _retro_lock(udir):
         udoc = _read_json(udir / "behavioral-memories.json", _empty_memories())
@@ -1124,7 +1120,6 @@ def wake_up_digest(
     def _join(rules: list[str], pend: str) -> str:
         return "\n".join([*rules, *([pend] if pend else [])])
     out = _join(rule_parts, pending_line)
-    # Trim lower-priority non-pending tail rules first (KEEP -> START -> 2nd STOP), preserving top STOP rule.
     while len(out.encode("utf-8")) > max_bytes and len(rule_parts) > 1:
         rule_parts.pop()
         out = _join(rule_parts, pending_line)

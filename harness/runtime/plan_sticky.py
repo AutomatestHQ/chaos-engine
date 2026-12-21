@@ -200,9 +200,6 @@ def after_change(plan: dict, *, root: Path) -> None:
     warning = result.get("warning")
     if warning:
         print(warning, file=sys.stderr)
-# ---------------------------------------------------------------------------
-# Shared (session_id, window_key, project_root) ownership & liveness helpers (#838)
-# ---------------------------------------------------------------------------
 def normalize_project_root(project: Path | str | None) -> str:
     """Canonical POSIX root string for cross-repo ownership checks."""
     if project is None:
@@ -251,7 +248,6 @@ def _slug_owned_by_other(base_slug: str, session_id: str, *, root: Path | None =
     return False
 def session_plan_slug(session_id: object, *, terminal_key: str = "", root: Path | None = None) -> str:
     """Collision-free plan task slug for *session_id* / *terminal_key* (#838).
-
     Preserves ``session-<sid[:12]>`` whenever unowned or owned by *session_id*,
     and appends an 8-char SHA-256 suffix when another long session already
     claims the same 12-char prefix (e.g. concurrent UUIDv7 sessions).

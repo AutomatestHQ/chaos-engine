@@ -1,5 +1,4 @@
 """Ceremony tier decided once from the request, the tree, and the planned change.
-
 high-risk (payments, auth, secrets) wins over size. A near-empty repo plus a
 one-sentence request is small. A large repo is normal. Over-budget is a warning.
 """
@@ -18,7 +17,6 @@ REF_BUDGET = {"small": 2}
 _SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".chaos-engine", "dist", "build"}
 _SUFFIXES = {".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".go", ".rs", ".rb", ".c", ".h", ".css", ".html"}
 _INTEGRATIONS = ("postgres", "postgresql", "kafka", "redis", "kubernetes", "graphql", "firebase", "dynamodb")
-# Same path tokens and suffixes as runtime/review_packet.py. Keywords stay request-only.
 _MONEY_PATHS = (
     "payment", "payments", "billing", "invoice", "invoices", "checkout",
     "wallet", "refund", "refunds", "payout", "payouts",

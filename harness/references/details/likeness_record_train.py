@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Record the owner and gate a likeness checkpoint on those recordings only.
-
 Synthesized introductions are not training audio. This file does not download
 weights, rewrite a base model, upload, or publish. With no command it prints
 the passage the owner reads aloud.
@@ -20,7 +19,6 @@ REFUSED_SHA256 = frozenset(
 )
 REFUSED_NAME_MARKERS = ("qwen-cv-intro",)
 SPEAKER_FLOOR = 0.9860
-# U+0443 U+043C. Spelling the filler in that writing system moved the accent.
 FORBIDDEN_SPELLING = "\u0443\u043c"
 READ_ALOUD = (
     "My name is Mohab Mohie. I founded Automatest. "

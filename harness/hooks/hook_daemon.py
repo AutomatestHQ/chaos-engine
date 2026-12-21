@@ -1,5 +1,4 @@
 """Cross-OS per-session hook worker. CE_HOOK_DAEMON=1. Idle cutoff is 5 minutes.
-
 The clock is an argument. Tests advance it. The process does not sleep for the cutoff.
 POSIX uses AF_UNIX sockets (0600); Windows uses authenticated 127.0.0.1 loopback.
 """
@@ -18,7 +17,6 @@ import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 _LINEAGE_ENV_EXACT = frozenset({
-    # Antigravity & delegated subagent lineage env vars (#1031)
     "ANTIGRAVITY_SOURCE_METADATA",
     "ANTIGRAVITY_CONVERSATION_ID",
     "ANTIGRAVITY_ROOT_CONVERSATION_ID",
@@ -508,7 +506,6 @@ def handled(raw: str) -> bool:
         return False
     res = dispatch_via_daemon(raw)
     if res is None:
-        # Backward compat: if custom non-JSON test daemon answers raw echo
         session = os.environ.get("CE_HOOK_SESSION") or "session"
         if os.environ.get("CE_HOOK_DAEMON_SOCK"):
             path = Path(os.environ["CE_HOOK_DAEMON_SOCK"])

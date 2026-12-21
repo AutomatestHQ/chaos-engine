@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
 """Eval-gated draft skill PRs — opt-in phase 2 only (#5665 / Top 10 #8).
-
 Proposed skill patches from skill_compress_audit / meta_optimize become draft
 PRs ONLY when:
-
 1. eval-parity fixtures pass
 2. focused unit tests pass
 3. explicit opt-in is set (CLI --opt-in AND env CHAOS_ENGINE_DRAFT_SKILL_PRS=1)
-
 Default OFF. Never auto-merge. Never apply skill mutations without the gate.
 """
 from __future__ import annotations
@@ -142,10 +139,8 @@ def run_unit_tests(
     modules: tuple[str, ...] = DEFAULT_UNIT_TESTS,
     python: str | None = None,
 ) -> dict[str, Any]:
-    # Prefer modules that exist; skip missing so sparse checkouts still gate on available tests.
     existing: list[str] = []
     for module in modules:
-        # unittest module path → tests/scripts/foo.py
         candidate = root / Path(module.replace(".", "/") + ".py")
         if candidate.is_file():
             existing.append(module)
@@ -196,7 +191,6 @@ def prepare_artifact(
 ) -> dict[str, Any]:
     """Write propose-only artifact; never mutates SKILL.md."""
     proposals = collect_proposals(root, skill=skill)
-    # Snapshot skill bytes to prove no mutate.
     compress = _load_sibling("skill_compress_audit.py")
     before = {str(path): path.read_bytes() for path in compress.discover_skills(root)}
     state_dir = root / STATE_RELATIVE
@@ -247,7 +241,6 @@ def evaluate_gates(
             "unitTests": None,
         }
     if skip_tests:
-        # Test helper path only — still requires opt-in.
         return {
             **status,
             "passed": True,
@@ -287,7 +280,6 @@ def open_draft_pr(
     gh_runner: Any | None = None,
 ) -> dict[str, Any]:
     """Create a *draft* PR only when opt-in + gates pass.
-
     dry_run=True (default) never calls gh — returns the would-be payload.
     Never applies skill file mutations. Never enables auto-merge.
     """
@@ -398,7 +390,6 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(document, indent=2, sort_keys=True))
         return 0
-    # open
     result = open_draft_pr(
         root,
         flag=args.opt_in,

@@ -107,7 +107,6 @@ def _section_lines(note: str, title: str) -> list[str]:
     return picked
 def stop_start_drafts(note: str, fields: dict[str, str]) -> list[dict[str, str]]:
     """Novel stop/start lines become awaiting-approval enhancement drafts.
-
     Empty, nothing-actionable, already-shipped, and already-tracked lines are skipped.
     """
     drafts: list[dict[str, str]] = []

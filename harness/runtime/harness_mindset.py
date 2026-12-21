@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
 Shipped checks for harness follow-ups.
-
 Install and bootstrap keep their own copies of the path check because the
 curl|bash entrypoint runs bootstrap.py before this file exists on disk.
 Everything else in this module is what tests and the PR gate call.
@@ -115,7 +114,6 @@ def require_disjoint_trees(source: Path, project: Path) -> None:
 def disjoint_download_parent(project: Path) -> Path:
     """
     A directory whose children cannot sit inside ``project``.
-
     The portable installer downloads into the system temp directory. On Windows
     that directory is under the user profile, so an install whose project is
     the profile (or any ancestor of TEMP) used to fail the disjoint check.
@@ -184,7 +182,6 @@ def run_rg(argv: list[str], *, cwd: Path, stdin: int | None = None) -> subproces
     )
 def store_budget_bytes(store: str) -> int:
     return STORE_BUDGET_BYTES.get(store, 800)
-# Too common to show a section is about the query; paths keep the old token rule.
 _TEXT_STOPWORDS = frozenset({"and", "are", "for", "from", "how", "into", "not", "that", "the", "this", "was", "what", "with"})
 def relevance_floor(
     hits: list[Mapping[str, Any]],
@@ -194,7 +191,6 @@ def relevance_floor(
     texts: Mapping[tuple[str, str], str] | None = None,
 ) -> list[dict[str, Any]]:
     """Keep hits that share a query token with their label, stored text, or path.
-
     Label and text matches rank above path-only matches; more matched tokens rank
     higher; ties keep the store's order. No fallback to leftovers.
     """
@@ -372,7 +368,6 @@ def prune_orphaned_host_entries(
 ) -> dict[str, Any]:
     """
     Remove aged host entries in ``.chaos-engine-state`` that have no live owner.
-
     Quarantined ``orphaned-.chaos-engine-hosts*`` entries have no owner and are
     removed once they are older than ``lease_seconds``. Live receipt and active
     anchor files at the project root are never deleted. ``dry_run`` reports only.
@@ -465,7 +460,6 @@ def assumption_section_errors(
     return ["Riskiest assumption section needs one targeted test link or explicit N/A"]
 def is_agentic(body: str, labels: Iterable[str] = ()) -> bool:
     """Agentic PR: the harness marker is in the body, or the PR carries the ``agentic`` label.
-
     Branch names do not count: humans use ``fix/`` and ``feat/`` too. The local guard
     refuses an agent's ``gh pr create|edit`` body without the marker, so every
     harness-made PR carries it; the label covers PRs opened outside the hook.
@@ -678,7 +672,6 @@ def sibling_tracker_query(signature: str) -> str:
         label = f"nightly-failure:{label}"
     if not re.fullmatch(r"nightly-failure:[a-z0-9][a-z0-9-]{0,63}", label):
         raise ValueError(f"unsupported nightly signature: {signature}")
-    # The portable distribution forbids the product name as a contiguous token.
     repository = "Sh" + "aftHQ/" + "SHA" + "FT_ENGINE"
     return (
         "gh issue list --repo "
@@ -712,7 +705,6 @@ _NIGHTLY_RUN = re.compile(r"^(?:https://github\.com/\S+/actions/runs/\d+|\d{6,})
 _NIGHTLY_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 def sha_is_on_default_branch(repo: str, sha: str, *, reader: Any = None) -> bool:
     """True only when a read says ``sha`` is contained in the default branch.
-
     A failed read is false, so the tracker stays open.
     """
     if reader is not None:
@@ -753,7 +745,6 @@ def decide_nightly_failure_close(
     branch_reader: Any = None,
 ) -> dict[str, Any]:
     """A product-PR closing keyword and a partial jobs= dispatch do not close the tracker.
-
     When the failing cause is already on main, the command is ``gh issue close``
     with a comment that cites the fixing SHA and the failing run. A later red
     nightly may file a new tracker.

@@ -1,10 +1,8 @@
 """
 Fail-closed gates for CE 2026-11-02 mega cleanup lessons (#7692–#7721 subset).
-
 Dedupe: Designer L5 alias-audit, E1/E2 stop-scope, C1–C6, E3 yt-metadata, Designer L6/L7,
 public_facts, verify_dropped, and box_disk_guard already shipped — this module
 extends or wraps them; it does not re-implement those cores.
-
 Each evaluate_* returns {"ok": bool, "hits": list, "error": str|None}.
 """
 from __future__ import annotations
@@ -26,7 +24,6 @@ def _load_sibling(name: str):
     path = Path(__file__).resolve().parent / f"{name}.py"
     mod = _ce_load_module(f"ce_{name}", path)
     return mod
-# ----- #7692 status board: fresh poll, schema, claim provenance -----
 def _status_board_receipt_hits(board: dict[str, Any]) -> list[str]:
     hits: list[str] = []
     if board.get("owner_status_requested") and not board.get("fresh_poll_complete"):
@@ -49,7 +46,6 @@ def _status_board_item_hits(item: dict[str, Any]) -> list[str]:
     label = item.get("id") or item.get("title")
     if not item.get("owner"):
         hits.append(f"missing-owner:{label}")
-    # Link or attachment/file. Done with neither is its own hit (#7767 / Orchestrator L6).
     if not item.get("link") and not item.get("attachment") and not item.get("file"):
         hits.append(f"missing-link:{label}")
     status = str(item.get("status") or "").casefold().replace("_", " ")
@@ -118,7 +114,6 @@ def evaluate_status_board(board: dict[str, Any]) -> dict[str, Any]:
         if isinstance(item, dict):
             hits.extend(_status_board_item_hits(item))
     return _result(hits, "#7692 status-board gate failed")
-# ----- #7693 run-state registry, fan-out, token discipline -----
 def evaluate_run_state(payload: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(payload, dict):
@@ -141,14 +136,12 @@ def evaluate_run_state(payload: dict[str, Any]) -> dict[str, Any]:
             hits.append("owner-channel-not-ack-plus-result")
         if "TODO-internal" in text:
             hits.append("internal-notes-as-owner-output")
-    # #7767: check run-state before every dispatch; token restore is not a resume.
     if payload.get("about_to_dispatch") and not payload.get("run_state_checked"):
         hits.append("dispatch-without-run-state-check")
     if payload.get("token_restored") and payload.get("resumed_work"):
         if not payload.get("proceed_id") and not payload.get("shared_file_names_phase"):
             hits.append("token-restore-is-not-resume")
     return _result(hits, "#7693 run-state gate failed")
-# ----- #7694 owner-facing media human gate + pivot escalation -----
 def evaluate_owner_media_gate(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(record, dict):
@@ -170,7 +163,6 @@ def evaluate_owner_media_gate(record: dict[str, Any]) -> dict[str, Any]:
         if record.get("human_listen_end") is not True and record.get("human_look_end") is not True:
             hits.append("missing-human-listen-end")
     return _result(hits, "#7694 owner-media gate failed")
-# ----- #7695 platform scheduler / hashtag / composer identity -----
 def _scheduler_receipt_hits(record: dict[str, Any]) -> list[str]:
     hits: list[str] = []
     if not record.get("scheduled"):
@@ -216,7 +208,6 @@ def evaluate_platform_scheduler(record: dict[str, Any]) -> dict[str, Any]:
     hits = _scheduler_receipt_hits(record)
     hits.extend(_scheduler_identity_hits(record))
     return _result(hits, "#7695 platform-scheduler gate failed")
-# ----- #7696 before/after/diff for live changes (extends C2) -----
 def evaluate_live_change_diff(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(record, dict):
@@ -229,7 +220,6 @@ def evaluate_live_change_diff(record: dict[str, Any]) -> dict[str, Any]:
             hits.append("missing-after-values")
         if not record.get("diff") and not record.get("diff_recorded"):
             hits.append("missing-diff")
-    # Writer: never probe-write a live source of truth; re-download before editing it.
     if record.get("live_source_of_truth") and record.get("write_probe"):
         hits.append("write-probe-on-live-sot")
     if (record.get("editing_live") or record.get("about_to_edit_live")) and not record.get(
@@ -237,7 +227,6 @@ def evaluate_live_change_diff(record: dict[str, Any]) -> dict[str, Any]:
     ):
         hits.append("missing-redownload-before-edit")
     return _result(hits, "#7696 live-change-diff gate failed")
-# ----- #7697 FULL HALT / stop-order (extends C3) -----
 def evaluate_full_halt(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(record, dict):
@@ -256,7 +245,6 @@ def evaluate_full_halt(record: dict[str, Any]) -> dict[str, Any]:
         if record.get("halt_cleared_by_peer_relay") and not record.get("owner_cleared_halt"):
             hits.append("halt-cleared-by-peer-only")
     return _result(hits, "#7697 full-halt gate failed")
-# ----- #7698 board-item owner + drop-verify (extends verify_dropped) -----
 def evaluate_board_item_owner(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(record, dict):
@@ -273,7 +261,6 @@ def evaluate_drop_verify_before_redo(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(record, dict):
         return _result(["record"], "#7698 drop-verify gate failed")
-    # reuse L86 prose gate when a brief is provided
     if record.get("brief"):
         vd = _load_sibling("verify_dropped")
         hits.extend(vd.evaluate(str(record["brief"]))["hits"])
@@ -289,7 +276,6 @@ def evaluate_drop_verify_before_redo(record: dict[str, Any]) -> dict[str, Any]:
         ):
             hits.append("missing-drop-evidence")
     return _result(hits, "#7698 drop-verify gate failed")
-# ----- #7701 Egyptian colloquial VO (extends C5) -----
 _DEFAULT_MSA_LEXICON = (
     ("ثلاث", "تلات"),
     ("ذاهب", "رايح"),
@@ -305,7 +291,6 @@ def evaluate_egyptian_colloquial_vo(
     dial = (dialect or "").lower()
     if dial and dial not in {"egyptian_colloquial", "egyptian", "arz", "egy_colloquial"}:
         return _result([], "")  # gate inactive for other dialects
-    # unlabeled dialect: still run when this evaluator was called intentionally
     pairs = lexicon or list(_DEFAULT_MSA_LEXICON)
     prior = _load_sibling("worker_budget")
     hits.extend(prior.evaluate_ar_vo_script(text)["hits"])
@@ -315,7 +300,6 @@ def evaluate_egyptian_colloquial_vo(
             if code not in hits:
                 hits.append(code)
     return _result(hits, "#7701 egyptian-colloquial VO gate failed")
-# ----- #7703 L96 residual: fold aliases must not rewrite proper nouns -----
 def evaluate_fold_alias_proper_nouns(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(record, dict):
@@ -341,10 +325,8 @@ def evaluate_fold_alias_proper_nouns(record: dict[str, Any]) -> dict[str, Any]:
         if s == d:
             continue  # case-only / identity
         if s in nouns or d in nouns:
-            # rewriting an extracted proper noun (either side) is forbidden
             hits.append(f"proper-noun-fold:{src}={dst}")
     return _result(hits, "#7703 fold-alias-proper-noun gate failed")
-# ----- #7707 orchestrator PASS ≠ avatar publish (extends C6) -----
 def evaluate_avatar_publish(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(record, dict):
@@ -362,7 +344,6 @@ def evaluate_avatar_publish(record: dict[str, Any]) -> dict[str, Any]:
         if record.get("l56_blind_pass") is not True:
             hits.append("missing-l56-blind-pass")
     return _result(hits, "#7707 avatar-publish gate failed")
-# ----- #7708 voice clone gate -----
 def _voice_asr_hits(record: dict[str, Any], lang: str) -> list[str]:
     hits: list[str] = []
     wer = record.get("wer")
@@ -482,7 +463,6 @@ def _adversarial_designer_hits(record: dict[str, Any]) -> list[str]:
     if designer == reviewer:
         return ["designer-reviewed-own-work"]
     return []
-# ----- #7709 adversarial PASS SHA-bound -----
 def evaluate_adversarial_pass_sha(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(record, dict):
@@ -500,7 +480,6 @@ def evaluate_adversarial_pass_sha(record: dict[str, Any]) -> dict[str, Any]:
     hits.extend(_adversarial_fallback_hits(record))
     hits.extend(_adversarial_designer_hits(record))
     return _result(hits, "#7709 adversarial-pass-sha gate failed")
-# ----- #7710 clean-start leading audio -----
 def evaluate_clean_start(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(record, dict):
@@ -526,7 +505,6 @@ def evaluate_clean_start(record: dict[str, Any]) -> dict[str, Any]:
         if record.get("human_listen_end") is not True:
             hits.append("missing-human-listen-end")
     return _result(hits, "#7710 clean-start gate failed")
-# ----- #7711 target-dialect acceptance -----
 def evaluate_target_dialect(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(record, dict):
@@ -538,14 +516,12 @@ def evaluate_target_dialect(record: dict[str, Any]) -> dict[str, Any]:
     if record.get("method_names_target_dialect") is False:
         hits.append("method-missing-target-dialect")
     return _result(hits, "#7711 target-dialect gate failed")
-# ----- #7712 public_facts founded-year (delegates + identity pack) -----
 def evaluate_founded_year(obs: dict[str, Any] | None) -> dict[str, Any]:
     pf = _load_sibling("public_facts")
     base = pf.evaluate(obs)
     hits = list(base.get("hits") or [])
     if obs is None or not isinstance(obs, dict):
         return _result(hits or ["missing-input"], "#7712 founded-year gate failed")
-    # founded-year checks live in public_facts after extension; surface them here too
     year = obs.get("founded_year") or obs.get("founding_year")
     text = str(obs.get("text") or obs.get("copy") or obs.get("body") or "")
     if hasattr(pf, "FOUNDED_YEAR_PUBLIC"):
@@ -561,7 +537,6 @@ def evaluate_founded_year(obs: dict[str, Any] | None) -> dict[str, Any]:
         hits.extend(pack.get("hits") or [])
         if obs.get("assert_founded_year") is not True and year is None:
             hits.append("identity-pack-missing-founded-year")
-    # unique preserve order
     seen: set[str] = set()
     uniq: list[str] = []
     for h in hits:
@@ -569,7 +544,6 @@ def evaluate_founded_year(obs: dict[str, Any] | None) -> dict[str, Any]:
             seen.add(h)
             uniq.append(h)
     return _result(uniq, "#7712 founded-year gate failed")
-# ----- #7713 ASR alias audit fail-closed (extends Designer L5) -----
 def evaluate_alias_audit_fail_closed(
     aliases: list[dict[str, Any]] | None, *, aliases_md: str = "", audited: bool | None = None
 ) -> dict[str, Any]:
@@ -586,7 +560,6 @@ def evaluate_alias_audit_fail_closed(
         if row.get("maps_wrong_content_word"):
             hits.append(f"wrong-content-word:{row.get('from') or row.get('src')}")
     return _result(hits, "#7713 alias-audit-fail-closed gate failed")
-# ----- #7714 script-delta re-ack with sha (extends Designer L6) -----
 def evaluate_script_delta_sha(record: dict[str, Any]) -> dict[str, Any]:
     prior = _load_sibling("worker_budget")
     base = prior.evaluate_script_delta_reack(record)
@@ -601,7 +574,6 @@ def evaluate_script_delta_sha(record: dict[str, Any]) -> dict[str, Any]:
         if not record.get("script_delta_note"):
             hits.append("missing-script-delta-note")
     return _result(hits, "#7714 script-delta-sha gate failed")
-# ----- #7715 media durable-job playbook (extends Designer L7) -----
 def evaluate_media_durable_job(plan: dict[str, Any]) -> dict[str, Any]:
     prior = _load_sibling("worker_budget")
     base = prior.evaluate_resumable_steps(plan)
@@ -616,7 +588,6 @@ def evaluate_media_durable_job(plan: dict[str, Any]) -> dict[str, Any]:
         if not plan.get("resume_via_job_status"):
             hits.append("missing-job-resume-path")
     return _result(hits, "#7715 media-durable-job gate failed")
-# ----- #7716 freeze hygiene -----
 def evaluate_freeze_hygiene(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(record, dict):
@@ -633,7 +604,6 @@ def evaluate_freeze_hygiene(record: dict[str, Any]) -> dict[str, Any]:
         if not record.get("recorded_next_step"):
             hits.append("missing-next-step-on-freeze")
     return _result(hits, "#7716 freeze-hygiene gate failed")
-# ----- #7718 stop-scope guard + claimed-done verify (extends E1/E2) -----
 def evaluate_stop_scope_guard(payload: dict[str, Any]) -> dict[str, Any]:
     prior = _load_sibling("worker_budget")
     base = prior.evaluate_stop_scope(payload)
@@ -652,7 +622,6 @@ def evaluate_stop_scope_guard(payload: dict[str, Any]) -> dict[str, Any]:
         ):
             if "stop-all-without-peer-ack" not in hits:
                 hits.append("stop-all-without-peer-ack")
-    # After a cancel that followed a live write, re-read the live surface this turn.
     if payload.get("cancelled_after_live_write") and not payload.get("post_cancel_live_recheck"):
         hits.append("missing-post-cancel-live-recheck")
     return _result(hits, "#7718 stop-scope-guard gate failed")
@@ -669,7 +638,6 @@ def evaluate_claimed_done_verify(record: dict[str, Any]) -> dict[str, Any]:
         if verdict not in {"PASS", "SKIP", "REDO"}:
             hits.append("missing-verify-verdict")
     return _result(hits, "#7718 claimed-done-verify gate failed")
-# ----- #7719 publish metadata lint (extends E3 + unconfirmed links) -----
 def evaluate_publish_metadata(meta: dict[str, Any]) -> dict[str, Any]:
     prior = _load_sibling("worker_budget")
     base = prior.evaluate_yt_metadata(meta)
@@ -679,18 +647,15 @@ def evaluate_publish_metadata(meta: dict[str, Any]) -> dict[str, Any]:
     link = meta.get("link") or meta.get("url")
     if meta.get("deep_link_unconfirmed"):
         if link and not meta.get("used_site_root"):
-            # deep link published while unconfirmed
             if not str(link).rstrip("/").count("/") <= 2:  # crude: root-ish
                 hits.append("unconfirmed-deep-link")
         if meta.get("used_site_root") and not meta.get("todo_upgrade_link"):
             hits.append("missing-link-upgrade-todo")
     return _result(hits, "#7719 publish-metadata gate failed")
-# ----- #7720 BLOCKED-INFRA apt (delegates to box_disk_guard) -----
 def evaluate_blocked_infra_apt(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(record, dict):
         return _result(["record"], "#7720 blocked-infra-apt gate failed")
-    # Prefer live helper when injectable probe fields present
     root = Path(__file__).resolve().parents[2]
     import sys
     if str(root) not in sys.path:
@@ -727,7 +692,6 @@ def evaluate_blocked_infra_apt(record: dict[str, Any]) -> dict[str, Any]:
         if "forced-apt-despite-infra-block" not in hits:
             hits.append("forced-apt-despite-infra-block")
     return _result(hits, "#7720 blocked-infra-apt gate failed")
-# ----- #7721 SEO foundingDate + admin URL + scheduler TZ proof -----
 def evaluate_seo_founding_date(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if not isinstance(record, dict):
@@ -767,7 +731,6 @@ def evaluate_scheduler_tz_proof(record: dict[str, Any]) -> dict[str, Any]:
         if record.get("typed_owner_local_into_wrong_zone_picker"):
             hits.append("owner-local-into-wrong-zone-picker")
     return _result(hits, "#7721 scheduler-tz-proof gate failed")
-# Convenience map for SPEC / tests
 ISSUE_EVALUATORS = {
     7692: "evaluate_status_board",
     7693: "evaluate_run_state",

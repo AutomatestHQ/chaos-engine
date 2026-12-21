@@ -1,5 +1,4 @@
 """Structural check for a retrospective ``## Enhancements`` block.
-
 Reads that block only. It does not classify the rest of the chat.
 """
 from __future__ import annotations

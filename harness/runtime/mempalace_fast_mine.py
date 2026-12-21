@@ -1,16 +1,12 @@
 """Run ``mempalace`` with two write-path speedups for the sqlite_exact backend.
-
 Runs under MemPalace's own interpreter: ``<mempalace python> mempalace_fast_mine.py <mempalace args>``.
-
 MemPalace 3.8 rewrites each drawer's full-text row with ``DELETE FROM docs_fts WHERE doc_id = ?``.
 ``doc_id`` is an UNINDEXED FTS5 column, so every drawer scans the whole FTS table. On a palace with
 126k drawers that was 145 s of a 227 s mine of 36 files. Measured on the same palace: 230 s before,
 48 s after (4.8x), with identical search results.
-
 1. ``fts_rowid_map(collection_id, doc_id) -> rowid`` turns that delete into a rowid lookup. The
    rowid is re-checked against ``doc_id`` before deleting; a miss falls back to the original delete.
 2. An expression index on ``source_file`` serves ``file_already_mined`` and per-file deletes.
-
 Anything unexpected (another MemPalace version, a changed method) runs MemPalace unpatched.
 The shim also retires itself when the installed ``_replace_fts`` already deletes by rowid
 (upstream MemPalace/mempalace#2727). MemPalace 3.12.0 deletes FTS rows by rowid, so the wrap retires for that pin (#6912).
@@ -217,7 +213,6 @@ def ensure_source_file_index(cur) -> None:
     cur.execute(SOURCE_FILE_INDEX)
 def arm_source_file_index(collection) -> bool:
     """Create the source_file index on the next write connection.
-
     MemPalace 3.12 deletes FTS rows by rowid, so ``install`` does not wrap
     ``_replace_fts``. The index still has to exist for ``file_already_mined``.
     """
@@ -259,7 +254,6 @@ def replace_fts(original):
                 (row[0], collection_id, doc_id),
             ).rowcount
         if row is None or deleted != 1:
-            # Unmapped or moved: the original full-scan delete is always correct.
             cur.execute("DELETE FROM docs_fts WHERE collection_id = ? AND doc_id = ?", (collection_id, doc_id))
         cur.execute(
             "INSERT INTO docs_fts(collection_id, doc_id, document) VALUES (?, ?, ?)",
@@ -284,8 +278,6 @@ def _stores():
     global _STORES
     if _STORES is not None:
         return _STORES
-    # MemPalace runs this file as a script, so sys.path[0] is runtime/, not the
-    # install root. stores.py then imports runtime.user_paths.
     install_root = str(Path(__file__).resolve().parent.parent)
     if install_root not in sys.path:
         sys.path.insert(0, install_root)
@@ -338,7 +330,6 @@ def _install_source_alias() -> bool:
     return patched
 def install_collection_route() -> None:
     """Send a harness mine at the separate collection.
-
     ``get_collection`` rejects an ad-hoc name unless ``_skip_name_check`` is set (#2347).
     The env wraps each harness mine, including the harness files of a full tree.
     """
@@ -401,7 +392,6 @@ def install() -> bool:
     if getattr(mempalace, "__version__", None) not in SUPPORTED_VERSIONS or original is None:
         return aliased
     if upstream_deletes_by_rowid(original):
-        # Rowid deletes stay upstream. The index is armed on _connect above.
         return aliased
     collection._replace_fts = replace_fts(original)
     return True

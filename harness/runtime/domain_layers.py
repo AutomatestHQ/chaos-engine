@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Built-in DSL, Product Knowledge, and Business/Domain Knowledge Layer Studio.
-
 Domain-agnostic compiler for OKF v0.3 L0/L1/L2 Product & Business trees,
 project-specific Ubiquitous Language & Business DSL specs/linters, 6-state
 Code-vs-Tracker truth reconciliation, ce-learning-syllabus/v1 Deep Research

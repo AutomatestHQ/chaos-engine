@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Task ledger: resume agent work after a host session cap (#6854).
-
 Some hosts (Grok Bot: about 50 minutes) hard-stop a background session on
 wall-clock time. Keepalive pings do not reset such a cap, so the work must be
 resumable instead: bounded work units, a short durable ledger line per step,
@@ -9,21 +8,17 @@ transcript. The harness enforces the stop: every in-flight step checkpoint
 also checks the session budget (default 35 min), warns in the last 5 minutes,
 and exits 3 once it is spent, after recording the step (#7194). A gap longer
 than the host cap starts a new session, so a stale ledger never blocks.
-
     tool.py checkpoint TASK STEP [--branch B] [--pr N] [--next TEXT] [--start]  exit 3 = stop now
     tool.py checkpoint TASK --budget [N | --minutes N] exit 3 = wrap up now
     tool.py resume [TASK]                             brief; exit 6 = absent
     tool.py checkpoint TASK --item ID --group G --status S [--note TEXT]
-
 Delivery ledger (#6980): when a user asks for several tasks, issues, or PRs,
 record every item with its target PR group and status before implementing,
 show the table, and update the item at each milestone (todo, in-progress,
 PR #N, merged, blocked: reason). ``resume`` prints the table, so a resumed
 session or the parent sees what is left without the transcript.
-
 Resume at (#7293): the brief's first line is exactly one ``Resume at: <next>``;
 a step without ``--next`` warns and keeps the last one.
-
 Crash-safe (ShaftHQ/SHAFT_ENGINE#8065): ``--start --workdir PATH`` declares
 the work root. ``/tmp`` and ``/dev/shm`` are refused (exit 5) and other volatile
 roots ($TMPDIR, tmpfs) warn. Steps also record ``--head`` (or the work root's
@@ -34,7 +29,6 @@ names the cause (box restart, host cap, planned stop). ``checkpoint TASK
 --verify`` exits 7 when the work root's pushed HEAD has no checkpoint.
 A checkpoint also writes ``TASK.handoff.json``. ``resume`` prints SHA, open
 step, and verification from that receipt, not from chat.
-
 State: ``$CHAOS_ENGINE_TASKS_DIR`` or ``~/.local/state/chaos-engine/tasks``,
 one ``TASK.jsonl`` per task, outside any worktree so it survives cleanup.
 Stdlib only.
@@ -63,14 +57,11 @@ NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,96}$")
 DEFAULT_BUDGET_MINUTES = 35
 BUDGET_WARN_MINUTES = 5
 HOST_CAP_MINUTES = 50
-# L80: per-task kind overrides (explicit --minutes/--budget still wins).
 KIND_BUDGET_MINUTES = {
     "test-run": 90.0,
     "testrun": 90.0,
     "test_run": 90.0,
 }
-# Evidence that the task is a real test run (not a budget-bypass label).
-# Strip leading env assignments / cd && chains, then require a runner at argv[0].
 TEST_RUN_LEAD_RE = re.compile(
     r"(?i)^(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)|(?:cd\s+\S+\s*(?:&&|;)\s*))*"
 )
@@ -94,9 +85,7 @@ TEST_RUN_ABUSE_CLASSES = frozenset({
 _SUREFIRE_SUMMARY_RE = re.compile(
     r"Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)"
 )
-# Whole token: letters then digits, bounded by a non-alphanumeric. G54extra is not one.
 _SKIP_ID_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]+[0-9]+(?![A-Za-z0-9])")
-# After the Surefire summary is removed, ids count only on these lines.
 _SKIP_LINE_RE = re.compile(r"(?i)skipped|\bBLOCKED\b")
 _TEST_RUN_NEXT_LABELS = ("methods:", "hypothesis:", "command:")
 MISSING_NEXT = "(missing: rerun checkpoint with --next \"<exact next step>\")"
@@ -108,7 +97,6 @@ OWNER_FINISH_ENV = "CHAOS_ENGINE_OWNER_FINISH_GOAL"
 OWNER_FINISH_STATE = "owner-finish-goal.json"
 DONE = "done"
 TERMINAL_STEPS = frozenset({DONE, "dismissed", "archived"})
-# #8065: work roots a reboot wipes. Refused outright; other volatile roots only warn.
 REFUSED_VOLATILE_ROOTS = ("/tmp", "/dev/shm")
 VOLATILE_FS_TYPES = frozenset({"tmpfs", "ramfs"})
 STALE_DAYS_ENV = "CHAOS_ENGINE_RESUME_STALE_DAYS"
@@ -336,7 +324,6 @@ def record_item(
     prev = existing.get(item, {})
     cg = _continuation_gate()
     wd = _resolve_workdir(name, workdir)
-    # Forward-only / split-only guard: rewording, changing scope/check, or dropping needs --owner-note.
     if prev:
         if head in {"dropped", "skipped"} and not owner_note.strip():
             raise ValueError(f"{name}: dropping/skipping existing item {item} requires --owner-note")
@@ -435,7 +422,6 @@ def _ledger_rows(document: object) -> list:
     return []
 def ledger_wip(document: object) -> dict:
     """Read a delivery-ledger JSON object or item list and report WIP counts.
-
     ``items`` is the count of doing rows, not the size of the whole ledger.
     """
     doing = 0
@@ -456,7 +442,6 @@ def ledger_wip(document: object) -> dict:
     return {"items": doing, "branches": len(branches), "openPrs": len(prs)}
 def wip_gate(*, doing: int, branches: int, open_prs: int, waiver: str = "") -> dict:
     """Fail closed over the per-stream caps.
-
     ``waiver`` stays in the signature so older callers still run. No string
     lifts the cap, including a token that used to be printed on the
     always-loaded card.
@@ -546,7 +531,6 @@ def kind_budget_minutes(kind: str | None) -> float | None:
     return KIND_BUDGET_MINUTES.get(str(kind).strip().casefold())
 def test_run_cmd_matches(cmd: str | None) -> bool:
     """True when *cmd* is an argv-shaped test-runner at the command position.
-
     Allows leading ``ENV=val`` and ``cd dir &&`` prefixes. Rejects ``echo`` /
     ``printf`` / ``true`` / comments that merely mention a runner name.
     """
@@ -765,7 +749,6 @@ def brief(name: str) -> str | None:
             text += "\n" + "\n".join(pdca_diag)
         out = text + ("\n" + receipt if receipt else "")
         return "\n".join(out.splitlines()[:25])
-    # #8065: why the last session ended, and the environment to re-check first.
     cause = stop_cause(entries(name))
     if cause:
         text += "\n" + cause
@@ -776,7 +759,6 @@ def brief(name: str) -> str | None:
             continue
         ok, message = check_prereq(prereq)
         text += f"\nprereq {'ok' if ok else 'FAIL'}: {message}"
-    # #7293: exactly one exact next step, first, so a resumed session never rereads history.
     resume_at = merged.get("next") or MISSING_NEXT
     body = f"Resume at: {resume_at}\n{text}" + ("\n" + table if table else "")
     if pdca_diag:
@@ -786,7 +768,6 @@ def brief(name: str) -> str | None:
     if len(lines) > 25:
         lines = lines[:25]
     return "\n".join(lines)
-# --- #8065 crash-safe helpers -------------------------------------------------
 def _under(path: str, root: str) -> bool:
     path, root = os.path.normpath(path), os.path.normpath(root)
     return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
@@ -939,7 +920,6 @@ def unfinished(project: str | os.PathLike | None = None, now: float | None = Non
     return out
 def checkpoint_from_delivery(project: str | os.PathLike, step: str) -> dict | None:
     """Record a push or pr step on the newest unfinished task for this work root.
-
     Hook hosts call this from PostToolUse so a crash after ``git push`` or ``gh pr``
     resumes from that step. No open task means nothing is invented.
     """
@@ -1034,7 +1014,6 @@ def open_tasks() -> list[str]:
     return names
 def classify_surefire(log: str, exit_code: int, *, lost_device: bool = False) -> str:
     """One line: CLASSIFIED plus Surefire counts, or FAILED.
-
     Exit 0, device present, and every non-pass a classified skip (or no non-pass).
     A skip is classified only by a whole-token id on a skip message. Fewer ids
     than skips, a missing summary, failures, errors, a non-zero exit, or a lost
@@ -1119,13 +1098,11 @@ def checkpoint_step(ns: argparse.Namespace) -> int:
         workdir = os.path.abspath(os.path.expanduser(workdir))
     cg = _continuation_gate()
     wd_path = _resolve_workdir(ns.task, workdir)
-    # REQ-2 AC3: in REQ-1 small-window mode, a non-done step without --next is refused (not merely warned).
     if ns.step != DONE and not (ns.next_action or "").strip():
         if cg is not None and cg.small_window_enabled(wd_path):
             print(f'{ns.task}: small-window mode requires --next "<exact next step>"', file=sys.stderr)
             return 2
     full_check_result: dict | None = None
-    # REQ-3 AC3: when items exist, task completion requires every item done/dropped and full-scope Check at final fingerprint.
     if ns.step == DONE:
         item_rows = items(ns.task)
         if item_rows:
@@ -1194,7 +1171,6 @@ def checkpoint_step(ns: argparse.Namespace) -> int:
     return code
 def planned_stop(name: str, reason: str, now: float | None = None) -> dict:
     """#8065 R4: mark a planned stop at a step boundary; start no new step after this.
-
     The same reason with no newer step is one row. A second budget check does not append.
     """
     rows = entries(name)
@@ -1220,7 +1196,6 @@ def write_owner_finish_goal(
     source: str = "/goal",
 ) -> Path:
     """Persist ``.chaos-engine-state/owner-finish-goal.json`` for #7424.
-
     Called when the owner starts a ``/goal`` finish-delivery session so the
     35-minute checkpoint stop becomes a warning instead of exit 3.
     """
@@ -1232,7 +1207,6 @@ def write_owner_finish_goal(
     return path
 def owner_finish_goal_active(project: Path | None = None) -> bool:
     """True when the owner explicitly asked to finish a named delivery (#7424).
-
     Marker: env ``CHAOS_ENGINE_OWNER_FINISH_GOAL`` in {1,true,yes}, or
     ``.chaos-engine-state/owner-finish-goal.json`` with ``{"active": true}``.
     Ordinary unattended sessions without that marker still stop at the budget.
@@ -1259,7 +1233,6 @@ def _load_sibling(stem: str):
     return module
 def next_implementation_step(instructions, criteria=None, nudge=""):
     """Delegate the next implementation step. Does not read owner-finish-goal.json.
-
     session_gate does not call this. That path only relaxes the checkpoint budget
     and does not choose an implementation step.
     """
@@ -1274,7 +1247,6 @@ def _sync_plan_checkpoint(**kwargs) -> None:
         pass
 def session_gate(name: str, minutes: float, now: float | None = None) -> int:
     """Hard stop after the step is recorded: exit 3 past the budget, warn in its last minutes.
-
     #7424: an explicit owner finish-delivery goal keeps exit 0 past the budget
     (warning only). Sessions without that goal still get exit 3.
     """
@@ -1309,14 +1281,12 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
             cns = cp.parse_args(args)
             return check_ledger_command(cns.task, cns.workdir)
         if command == "resume":
-            # --help on resume: print usage, exit 0.
             if "-h" in args or "--help" in args:
                 print(
                     "usage: tool.py resume [TASK]\n"
                     '       tool.py retrieve --store graphify|mempalace "<query>"'
                 )
                 return 0
-            # Reject flags, --conversation, and UUIDs with a clear hint.
             _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
             for token in args:
                 if token.startswith("-") or _UUID_RE.match(token):
@@ -1328,7 +1298,6 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
                     for stream in (sys.stdout, sys.stderr):
                         print(hint, file=stream)
                     return 2
-            # Reject extra positional arguments.
             if len(args) > 1:
                 print(
                     "usage: tool.py resume [TASK]\n"
@@ -1359,7 +1328,6 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
                 pass
             print(text)
             return 0
-        # Check for --conversation before argparse to give a clear hint.
         if any(
             tok == "--conversation" or tok.startswith("--conversation=") or tok == "-conversation"
             for tok in args
@@ -1372,7 +1340,6 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
             for stream in (sys.stdout, sys.stderr):
                 print(hint, file=stream)
             return 2
-        # Custom parser that gives a clear TASK-required hint instead of raw argparse usage.
         class _CheckpointParser(argparse.ArgumentParser):
             def error(self, message):  # noqa: D102
                 self.print_usage(sys.stderr)
@@ -1503,5 +1470,8 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
     except ValueError as error:
         print(str(error), file=sys.stderr)
         return 2
+def recall_session(root, session_id, **kwargs):
+    from runtime.cob_crush import recall
+    return recall(root, session_id, **kwargs)
 if __name__ == "__main__":
     sys.exit(main())

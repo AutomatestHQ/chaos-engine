@@ -33,7 +33,6 @@ class HubConfig:
     syncOnUpgrade: bool = True
     allowedHosts: tuple[str, ...] = ()
     source_path: Path | None = None
-    # Per-repo raw opt-out flags read before full validation.
     raw_contribute: bool | None = None
     raw_consume: bool | None = None
 def _read_json(path: Path) -> dict:
@@ -121,7 +120,6 @@ def _env_opted_out() -> bool:
     return os.environ.get(ENV_OPT_OUT, "").strip().lower() == "off"
 def load_config(project: Path) -> HubConfig | None:
     """Load org-hub.json. ``None`` when feature is off. Raises ``ConfigError``.
-
     Project overlay wins over user-scope. Per-repo opt-out (contribute/consume
     false or CHAOS_ENGINE_ORG_HUB=off) overrides user-scope opt-in.
     """

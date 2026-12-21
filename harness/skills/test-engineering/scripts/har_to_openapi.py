@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Infer a scrubbed OpenAPI 3.1 draft from a HAR 1.2 recording (stdlib only).
-
 Refuses HAR inputs containing cookie or authorization header values unless
 ``strip_secrets=True`` (``--strip-secrets``). Never retains body values, query
 values, auth headers, cookies, or URL userinfo. Deterministic JSON output.

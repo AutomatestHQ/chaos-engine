@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Same-model review floor (ShaftHQ/SHAFT_ENGINE#8055, #8048 R2, #8063).
-
 Does not call a model. A missing second CLI stays on the active host and spawns nothing.
 """
 from __future__ import annotations
@@ -36,8 +35,6 @@ _PLAN = _LazyPattern(r"(?m)^##\s+Plan\b")
 _REASONING = _LazyPattern(r"(?i)author reasoning|chain of thought|inner monologue|tool transcript")
 _DIFF = _LazyPattern(r"(?m)^(diff --git|## Diff\b)")
 _BLOCK = ("wrong", "unsafe", "untruthful")
-# A token matches a path segment or a filename stem, case-insensitively.
-# Diff keywords match whole words. Category names are the classifier result.
 MONEY_PATH_TOKENS = (
     "payment", "payments", "billing", "invoice", "invoices", "checkout",
     "wallet", "refund", "refunds", "payout", "payouts",
@@ -151,7 +148,6 @@ def required_reviews(
     return 1
 def review_sequence(rounds: int) -> tuple[str, ...]:
     """Adversarial review 1 starts with the self-accept push, beside CI.
-
     The two reviewers do not start in one step. A fix cycle sits between them.
     This tuple names develop, test, self-accept, then each review, then
     develop, test, accept, then finalize. CI is not a step here.
@@ -168,7 +164,6 @@ def review_sequence(rounds: int) -> tuple[str, ...]:
     return tuple(steps)
 def is_pass(review: dict) -> bool:
     """LGTM without the checklist and a SHA is not a PASS.
-
     When old_refused, new_allows, and brief_names_example are bools,
     classify_unbound_example runs. A regression fail is appended once to
     unbound_findings and is_pass returns False.

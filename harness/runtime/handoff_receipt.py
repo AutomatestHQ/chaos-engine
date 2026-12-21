@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """One handoff receipt (ShaftHQ/SHAFT_ENGINE#8054).
-
 The timings ledger stays ``tool.py usage``. This file stores ``usageRef`` and
 one outcome line, not a second meter. Resume text comes from the receipt alone.
 """

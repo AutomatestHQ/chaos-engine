@@ -1,5 +1,4 @@
 """Explore: cited Markdown knowledge in the user overlay.
-
 No live model call. Fetched bytes are data. This module does not run a shell.
 """
 from __future__ import annotations
@@ -584,7 +583,6 @@ def reindex(project: Path) -> dict:
         "rooms": sorted({item["room"] for item in documents} | set(ROOMS.values())),
         "count": len(documents),
     }
-    # The doctor stamp hashes file bytes under knowledge/, so write that digest.
     state = project / ".chaos-engine-state"
     state.mkdir(parents=True, exist_ok=True)
     knowledge = root / "knowledge"
@@ -623,7 +621,6 @@ def retrieve_overlay(project: Path, query: str, *, limit: int = 3, index_stale: 
     if knowledge.is_dir():
         for path in sorted(knowledge.rglob("*.md")):
             documents[path.relative_to(root).as_posix()] = path.read_text(encoding="utf-8")
-    # #474 REQ-14: user overlay tiers (instructions/, knowledge/, skills/)
     for tier in ("wiki", "instructions", "skills"):
         base = root / tier
         if not base.is_dir():
@@ -650,10 +647,6 @@ def retrieve_overlay(project: Path, query: str, *, limit: int = 3, index_stale: 
         if trust == "quarantined":
             excerpt = "[quarantined] " + text.split("---", 2)[-1].strip()[:240]
         hits.append({"path": path, "trust": trust, "excerpt": excerpt, "origin": "user"})
-    # #474 REQ-19 precedence:
-    # 1. enforcement:org org lessons ONLY when org-hub.json allowEnforce: true (outrank user overlay)
-    # 2. user overlay items (instructions/, knowledge/, skills/)
-    # 3. advisory org lessons (and enforcement:org when allowEnforce: false)
     org_ranked = _rank_org(query, org_items, limit=max(limit, len(org_items)))
     org_hits = [_org_hit(item) for item in org_ranked]
     enforce_first = _allow_enforce(project)
@@ -874,7 +867,6 @@ def with_summary(text: str, language: str, translator: Callable[[str], str] | No
     return {"text": text, "summary": translator(text), "summary_lang": "en"}
 def evaluate(tasks: list[dict]) -> dict:
     """Sum the scores recorded on each task. No model call.
-
     A task without ``with`` and ``without`` score objects adds nothing, so it
     cannot produce a promotion.
     """

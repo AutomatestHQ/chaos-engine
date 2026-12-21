@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
 Check a context budget and compact by dropping unmarked segments (#6518).
-
 Chroma Context Rot: a context over the character budget is reported as rot.
 Compaction keeps only segments marked keep, must shrink, and must land inside
 the budget. The compacted file stays under project state.

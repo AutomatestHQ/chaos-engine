@@ -135,7 +135,6 @@ def user_owned_agents_text(text: str) -> str:
     return "\n".join(lines).strip()
 def load_project_agents(root: Path, edited: Path | None = None) -> str:
     """Hookless load of user-owned AGENTS.md text. Does not write.
-
     Root text comes first. The closest AGENTS.md to the edited path comes
     last and wins where they conflict. A missing file yields an empty string.
     Nested files stay user-owned; this function does not rewrite them.
@@ -266,7 +265,6 @@ def replaceable_owned_server(name: str, existing: object, desired: dict[str, obj
         )
         if existing == portable or existing == desired:
             return True
-        # Prior absolute java/jar shapes are replaceable by the portable launcher.
         if isinstance(existing, dict):
             command = str(existing.get("command") or "")
             args = existing.get("args")
@@ -282,7 +280,6 @@ def replaceable_owned_server(name: str, existing: object, desired: dict[str, obj
     if name == "chaosengine-memory":
         argument_sets = [[".chaos-engine/tool.py", "memory-mcp"]]
     else:
-        # No storage flags, plus the older generated shape that named the palace.
         argument_sets = [
             [".chaos-engine/tool.py", "mempalace-mcp"],
             [
@@ -308,7 +305,6 @@ def replaceable_owned_server(name: str, existing: object, desired: dict[str, obj
     )
 def exact_legacy_alias(name: str, server: object) -> bool:
     """Recognize only complete historical alias dictionaries.
-
     The aliases are reserved names but can also be user-owned.  Match the exact
     serialized historical shapes, rather than executable basenames, so an
     absolute custom command or any host-specific setting remains untouched.
@@ -492,7 +488,6 @@ def normalize_codex_interpreter_spelling(
             rewritten_windows = True
         else:
             normalized = normalized.replace(text, 'command = "python3"', 1)
-    # Managed absolute Windows args omit the py -3 prefix; restore it for compare.
     if rewritten_windows or known_absolutes:
         def restore_windows_prefix(match: re.Match[str]) -> str:
             return 'argsWindows = ["-3", '
@@ -565,7 +560,6 @@ def json_content(
         with_mcp=with_mcp,
         project=project,
     )
-    # Never publish GitHub MCP or the consumer product MCP into CE overlay (#5943).
     _ce_forbidden_mcp = {
         "github",
         "github-gh",
@@ -890,8 +884,6 @@ def codex_content(
     del platform_name
     posix_command, _posix_prefix = interpreter("posix")
     windows_command, _windows_prefix = interpreter("nt")
-    # #6199: tracked Codex config never embeds the managed interpreter; tool.py
-    # hands off to it. Legacy absolute spellings stay recognized for upgrade.
     windows_prefix = '"-3", '
     memory_args = '".chaos-engine/tool.py", "memory-mcp"'
     mempalace_args = ", ".join(json.dumps(part) for part in mempalace_mcp_arguments(project))
@@ -941,7 +933,6 @@ def codex_content(
     return (existing + separator + block).encode()
 def hook_content(before: bytes | None, rendered: bytes, label: str) -> bytes:
     """Drop owned ChaosEngine handlers, then append the desired groups.
-
     Preserves existing indentation and key order; returns *before* unchanged
     when the resulting document already matches (zero writes on no-op).
     """
@@ -1018,7 +1009,6 @@ CLAUDE_HOOK_EVENTS = (
     *CLAUDE_DENY_EVENTS,
     *CLAUDE_OBSERVE_EVENTS,
 )
-# Codex extras (Interrupt is shared with Claude v2.1.353); keep out of REQUIRED_HOOK_EVENTS.
 CODEX_EXTRA_EVENTS = (
     "PermissionRequest",
     "PreModelRequest",
@@ -1027,7 +1017,6 @@ CODEX_EXTRA_EVENTS = (
 )
 def lifecycle_event_names(host: str) -> tuple[str, ...]:
     """Events a generated lifecycle document registers.
-
     Codex has no official PostToolUseFailure. Failure stays on PostToolUse.
     Codex and Grok also register PreCompact and PostCompact: both pages list
     them, and the guard already emits the compact locator.
@@ -1056,7 +1045,6 @@ LAUNCH_CWD_UNAVAILABLE = (
 LAUNCH_GUARD_UNAVAILABLE = (
     "ChaosEngine guard unavailable; repair the original installation, then retry"
 )
-# #7425: distinct from permanent deny so a parent can retry while bootstrap rewrites.
 LAUNCH_GUARD_TEMPORARILY_UNAVAILABLE = (
     "ChaosEngine guard temporarily unavailable while install rewrites the harness; "
     "retry shortly; do not repair from this child"
@@ -1075,11 +1063,6 @@ def guard_wait_budget_seconds(raw: str | None = None) -> float:
 LAUNCH_PYTHON_UNAVAILABLE = (
     "ChaosEngine hook found no Python 3.14 or newer; install Python 3.14+ or rerun the ChaosEngine installer, then start a new session"
 )
-# Short reason for #7667 shell fail-closed JSON (keeps command <= HOOK_COMMAND_MAX_CHARS).
-# #7766: what is missing, why, and the one fix. Kept short so the hook
-# command stays within HOOK_COMMAND_MAX_CHARS.
-# Short enough that the unix polyglot, including the Stop receipt and the zsh
-# heredoc, stays within HOOK_COMMAND_MAX_CHARS. What is missing, and the fix.
 HOOK_LAUNCH_PYTHON_BLOCK = "no Python 3.14+; reinstall"
 _CWD_UNAVAILABLE_ERRNOS = {
     errno.ENOENT,
@@ -1090,7 +1073,6 @@ def is_cwd_unavailable_errno(code: int | None) -> bool:
     return code in _CWD_UNAVAILABLE_ERRNOS
 def is_unusable_launch_cwd(start: Path) -> bool:
     """True when a cwd path is already gone (ghost cwd) (#7515 / #5519).
-
     Some OS/FS combinations return a path from getcwd after the directory was
     removed. Walking parents from that path can find an unrelated checkout's
     guard; treat a missing cwd path as unavailable before any parent walk.
@@ -1140,12 +1122,10 @@ def doctor_digest_row(name: str, item: dict) -> list[str]:
 HOOK_PYTHON_POINTER = ".chaos-engine-state/hook-python"
 HOOK_SOURCE_ENV = "CHAOS_ENGINE_HOOK_SOURCE"
 HOOK_PAYLOAD_ENV = "CHAOS_ENGINE_HOOK_PAYLOAD"
-# The sh/PowerShell polyglot plus one hook-python exec (#550, #7831). Not an inline guard.
 HOOK_COMMAND_MAX_CHARS = 1200
 HOOK_LAUNCH_PY = ".chaos-engine/hooks/launch.py"
 def _locator_script(host: str, event: str | None = None) -> str:
     """Inline guard locator. No single quotes: the Windows form is cmd.exe-quoted.
-
     Copilot CLI runs `.claude/settings.json` hooks from cwd `/` and does not set
     `CLAUDE_PROJECT_DIR` (github/copilot-cli#4001). When walking up from the
     working directory finds no guard, try `CLAUDE_PROJECT_DIR`, then the `cwd`
@@ -1166,9 +1146,6 @@ def _locator_script(host: str, event: str | None = None) -> str:
     ):
         if "'" in message or '"' in message:
             raise ValueError("hook locator message must be quote-free")
-    # Hosts without per-tool matchers (Copilot `.github/hooks`) pass the
-    # native event: the payload omits it, and tools outside matchers.json are
-    # answered `{}` here, exactly as launch.js did, without a Node runtime.
     read_first = (
         "if data is None:\n"
         "    try:\n"
@@ -1209,7 +1186,6 @@ def _locator_script(host: str, event: str | None = None) -> str:
         'cands=(".chaos-engine/hooks/guard.py","plugins/chaos-engine/hooks/guard.py","chaos-engine/hooks/guard.py")\n'
         "def locate(start):\n"
         "    return next(((root,root/rel) for root in (start,*start.parents) for rel in cands if (root/rel).is_file()),None)\n"
-        # #7515: ghost cwd (getcwd returns a deleted path) must deny before parent walk.
         "def usable_cwd():\n"
         "    try:\n"
         "        start=pathlib.Path.cwd()\n"
@@ -1223,9 +1199,6 @@ def _locator_script(host: str, event: str | None = None) -> str:
         "        deny(CWD)\n"
         "    return start\n"
         "data=None\n"
-        # #6632: the Windows PowerShell branch hands the payload over in an
-        # untracked temporary file; Windows PowerShell 5.1 does not deliver a
-        # string piped to a native program intact.
         f'src=os.environ.pop("{HOOK_PAYLOAD_ENV}","")\n'
         "if src:\n"
         "    try:\n"
@@ -1310,7 +1283,6 @@ def _locator_script(host: str, event: str | None = None) -> str:
     )
 def _quote_free_exec(script: str) -> str:
     """`exec(bytes((...)))`: digits, commas, and parentheses only.
-
     Windows PowerShell 5.1 does not escape embedded double quotes when it
     passes an argument to a native program, so `python3 -c 'exec("...")'`
     parses but reaches Python with its quotes stripped: SyntaxError, exit 1,
@@ -1332,7 +1304,6 @@ _GROK_ENCODED_POWERSHELL = re.compile(
 )
 def grok_unresolved_env_refs(command: str) -> list[str]:
     """`$NAME` refs Grok refuses to execute because they are not assigned in the command.
-
     Confirmed against Grok's hook runner: a real `NAME=` statement (anywhere,
     including after the use) satisfies `$NAME`. A `#` comment or a single-quoted
     `NAME=` does not. `${NAME:-...}` and `$(...)` are not plain refs. `$env:NAME`
@@ -1363,7 +1334,6 @@ def grok_unresolved_env_refs(command: str) -> list[str]:
     return sorted(referenced - assigned)
 def _grok_powershell_tail(body: str) -> str:
     """Run the PowerShell branch in-process without putting `$` names in the command.
-
     Grok rewrites bare `$NAME` in a Windows PowerShell hook command. Encoding the
     branch keeps those names out of the scanned text. `Invoke-Expression` applies
     the script's own `exit` to the hook process.

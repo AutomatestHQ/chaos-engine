@@ -200,7 +200,6 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
         bootstrap = load()
         opener = mock.Mock(side_effect=AssertionError("network lookup was attempted"))
         self.assertEqual((COMMIT_ONE, COMMIT_ONE), bootstrap.resolve_latest("ShaftHQ/SHAFT_ENGINE", COMMIT_ONE, opener))
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_documented_command_contains_the_bounded_initial_fetch_contract.
     def test_documented_posix_one_liner_uses_explicit_concatenation(self):
         """#5253: adjacent literals in the documented POSIX one-liner go red."""
         source = Path(__file__).read_text(encoding="utf-8")
@@ -295,7 +294,6 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
         value, _opener, sleeper = self._read_retry(module, _http_err(403, "Forbidden", {"Retry-After": "5"}))
         self.assertEqual(b"ready", value)
         sleeper.assert_called_once_with(5.0)
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_documented_one_command_contains_valid_python_source.
     def test_public_full_flow_activates_clients_and_runs_doctor(self):
         module = load()
         with _TD() as temporary:
@@ -806,7 +804,6 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             self.assertTrue((source / "file-0.txt").is_file())
             self.assertGreater(peak, 1)
             self.assertGreaterEqual(module.DOWNLOAD_WORKERS, 2)
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_bootstrap_is_reachable_and_runs_in_three_os_ci.
 def test_committed_bootstrap_matches_part_bytes_448() -> None:
     from runtime.repo_layout import installer_entry
     builder = load_unregistered("issue_448_build_bootstrap", ROOT / "scripts" / "ci" / "build_bootstrap.py")

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """L41 spoken-lock title scope gate. Stdlib only; exit 0 pass / 1 fail / 2 usage.
-
 Does not modify craft_qc.py (sibling video sign-off lesson owns that surface for L39 video gates).
-
 Matching is casefold exact, plus light stemming / Arabic definite-article strip /
 brand allowlist so titles like "testing basics" hit "tests of the craft" and
 brand tokens need not appear in the answer SRT.

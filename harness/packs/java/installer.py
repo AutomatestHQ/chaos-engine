@@ -1,6 +1,5 @@
 """
 Java pack installer hooks: POM artifact detection and Maven Tools provisioning.
-
 Bound into ``install.py`` by ``pack_binding.bind_pack``.
 """
 from __future__ import annotations
@@ -15,7 +14,6 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-# Core helpers resolved through the install controller namespace after binding.
 def _core_helper(name: str):
     """Stand-in for a core helper; binding replaces it with the controller's own."""
     def unbound(*_args, **_kwargs):
@@ -145,7 +143,6 @@ MAVEN_TOOLS_CLONE_ATTEMPTS = 3
 def clone_maven_tools_source(runner, git: str, tag: str, source: Path, *, sleep=time.sleep) -> None:
     """
     Shallow-clone the pinned Maven Tools tag into ``source`` (#7170).
-
     ``core.longpaths`` is set per command because Windows Git defaults it off
     (CI only passed because the workflow sets it globally). Transient failures
     are retried on a clean directory, and the final error carries git's stderr
@@ -197,8 +194,6 @@ def _await_maven_tools_cache(hosts, version: str, reporter):
         if status == "healthy":
             existing = hosts.discover_maven_tools_runtime()
             if existing is not None:
-                # Healthy shared cache is reuse (action:reused); probe flakes must
-                # not force a rebuild that then hits "cache version already exists".
                 return existing
             return None
         if status == "busy":
@@ -304,7 +299,6 @@ def _jdk_homes_under_root(
         try:
             candidates.extend(sorted(root.iterdir()))
         except OSError:
-            # Directory vanished mid-scan; keep the root candidate only.
             pass
         for candidate in candidates:
             homes = [candidate]
@@ -351,8 +345,6 @@ def maven_tools_java_home_fix_next(*, required_major: int, suggested: list[str] 
         listed = "; ".join(suggestions[:3])
         extra = f" Detected JDK candidate(s): {listed}."
     if os.name == "nt":
-        # Set User JAVA_HOME, refresh $env:JAVA_HOME, then mutate Path with the
-        # literal $jdk value (User-scope set does not update $env:JAVA_HOME).
         return (
             "fix-next: set a JDK "
             f"{required_major}+ home with bin\\java.exe and bin\\javac.exe, then reopen PowerShell "
@@ -442,7 +434,6 @@ def _persist_windows_user_jdk(java_home: str, bin_dir: str) -> None:
 def _persist_posix_user_jdk(java_home: str, bin_dir: str) -> None:
     """
     Persist JDK env for POSIX users via ChaosEngine user-data ``env.sh`` (L95).
-
     Matches ``dependencies.publish_user_tool_paths``: we do **not** rewrite
     ``~/.profile`` / ``bashrc`` / ``zshrc``. New shells source the file when
     doctor/status print the `source <env.sh>` hint, or the user adds that one
@@ -509,7 +500,6 @@ def resolve_maven_tools_build_cli(
     )
 def _is_windows_stub_binary(path: Path) -> bool:
     """True for Windows Oracle javapath-style stub/reparse binaries (#7734).
-
     POSIX Homebrew/alternatives layouts use ordinary symlinks to real JDK
     binaries; those must remain usable. Only Windows reparse/symlink stubs are
     rejected here.
@@ -522,9 +512,7 @@ def _is_windows_stub_binary(path: Path) -> bool:
         attributes = getattr(os.lstat(path), "st_file_attributes", 0)
     except FileNotFoundError:
         return False
-    # FILE_ATTRIBUTE_REPARSE_POINT
     return bool(attributes & 0x400)
-# Backward-compatible alias used by older call sites / tests.
 _is_link_or_reparse = _is_windows_stub_binary
 def _jdk_binaries_usable(home: str | Path) -> bool:
     """True when home/bin has java+javac; reject Windows stub/reparse (#7734)."""
@@ -557,7 +545,6 @@ def _jdk_home_from_standard_layout(resolved_java: Path, java_name: str) -> str |
     return None
 def _jdk_home_from_host_probes(hosts, resolved_java: Path, required_major: int) -> str | None:
     """Non-standard layouts: trust hosts major+javac; JAVA_HOME=parent.parent.
-
     Reject Oracle Windows javapath stub leaves (#7734). Managed bare-java
     fixtures and POSIX symlink JDKs still resolve via host probes.
     """
@@ -611,7 +598,6 @@ def preflight_maven_tools_jdk(
 ) -> str:
     """
     Validate the JDK home used for Maven Tools before `mvn package`.
-
     When the candidate is unusable, auto-provision managed Temurin (L94) and
     re-validate. Wrapper / Maven CLI resolution is
     ``resolve_maven_tools_build_cli`` (L95: no dead wrapper soft-pass here).
@@ -666,7 +652,6 @@ def _maven_tools_build_java(hosts, specification, *, opener, reporter, confirmer
     configured = os.environ.get("CHAOSENGINE_JAVA")
     java_home = os.environ.get("JAVA_HOME")
     path_java = shutil.which("java")
-    # Ambient JAVA_HOME that is a Windows stub/javapath must not win over managed Temurin (#7734).
     ambient_usable = bool(java_home) and _jdk_binaries_usable(Path(java_home).expanduser())
     if configured:
         java_candidates.append(Path(configured).expanduser())
@@ -688,7 +673,6 @@ def _maven_tools_build_java(hosts, specification, *, opener, reporter, confirmer
     )
     compiler_present = getattr(hosts, "java_compiler_present", None)
     if java is not None and callable(compiler_present) and not compiler_present(java):
-        # JRE-only Java cannot compile Maven Tools; prefer managed Temurin JDK.
         java = None
     if java is None:
         provision = getattr(hosts, "ensure_managed_temurin_jdk", None)
@@ -729,24 +713,16 @@ _MAVEN_WRAPPER_FETCH_MARKERS = (
     "invoke-webrequest",
     'exception calling "downloadfile"',
 )
-# These match only when the same line, or one of the previous three lines,
-# names the wrapper bootstrap. A bare ``wget:`` or ``Failed to fetch`` in a
-# dependency log is not a wrapper bootstrap failure.
 _MAVEN_WRAPPER_CONTEXT_FETCH_MARKERS = (
     "cannot download",
     "failed to fetch",
     "wget:",
 )
-# These match only on a wrapper-bootstrap line. A global hit is a plugin or
-# dependency log (``curl: command failed``, ``Failed to download artifact``,
-# ``Could not download artifact``).
 _MAVEN_WRAPPER_SCOPED_FETCH_MARKERS = (
     "curl:",
     "failed to download",
     "could not download",
 )
-# Repository hosts are not bootstrap context. A dependency download from
-# Maven Central or archive.apache.org is an ordinary build failure.
 _MAVEN_WRAPPER_BOOTSTRAP_CONTEXT = (
     "mvnw",
     "maven-wrapper",
@@ -769,7 +745,6 @@ def _is_maven_wrapper_cli(maven_cli: Path) -> bool:
     return maven_cli.name.casefold() in _MAVEN_WRAPPER_NAMES
 def _is_maven_wrapper_fetch_failure(maven_out: str) -> bool:
     """True for a wrapper download/bootstrap failure, not a later compile error.
-
     A log that merely contains both ``maven-wrapper`` and ``error`` is a
     compile failure. Fallback requires an unconditional fetch marker
     (``unable to download``, ``invoke-webrequest``, or
@@ -780,11 +755,9 @@ def _is_maven_wrapper_fetch_failure(maven_out: str) -> bool:
     the wrapper bootstrap, a missing ``maven-wrapper.jar`` on the same line
     as the missing-file wording, a failed fetch/download of
     ``maven-wrapper`` on one line, or ``MavenWrapperMain`` not loading.
-
     ``error`` is a whole word with a negative lookahead (``\\berror\\b(?!-)``).
     ``\\b`` alone still matches ``error-prone`` because the hyphen is a
     non-word character, so the lookahead is what excludes that token.
-
     The line checks stay in this function. Pack binding rebinds only ``__all__``
     names into the install controller, so helpers defined beside it would not
     resolve there.
@@ -794,9 +767,6 @@ def _is_maven_wrapper_fetch_failure(maven_out: str) -> bool:
         return True
     if "mavenwrappermain" in detail_cf and "could not find or load main class" in detail_cf:
         return True
-    # Same-line only for the scoped markers. Context markers also accept the
-    # previous three lines. A bare "Downloading … maven-wrapper.jar" line is
-    # not a failure. "fail" stays a prefix so "failed" still matches.
     lines = detail_cf.splitlines()
     action_failures = ("fail", "unable", "cannot", "could not", "can't")
     for index, line in enumerate(lines):
@@ -849,8 +819,6 @@ def _raise_maven_build_failure(
 ) -> None:
     maven_out = ((error.stderr or "") + chr(10) + (error.stdout or "")).strip()
     detail_cf = maven_out.casefold()
-    # Opaque empty Maven logs are the Windows stub/JAVA_HOME failure mode (#7734).
-    # Non-JDK build failures (compile/deps/network) keep CalledProcessError.
     java_home_related = (
         not maven_out
         or "environment variable" in detail_cf
@@ -955,7 +923,6 @@ def _build_and_publish_maven_tools(
         if re.fullmatch(r"[0-9a-f]{40}", revision) is None:
             raise ValueError("Maven Tools stable tag did not resolve to an immutable commit")
         required_major = _maven_tools_required_major(specification, source)
-        # Self-provision JDK env + Maven CLI before package (L94).
         java_home = preflight_maven_tools_jdk(
             hosts,
             java,
@@ -983,8 +950,6 @@ def _build_and_publish_maven_tools(
         environment["PATH"] = os.pathsep.join([bin_dir, *path_parts])
         if confirmer is not None:
             confirmer("Build and install Maven Tools")
-        # Upstream tests are skipped: they are upstream CI's job, and a crashing
-        # upstream test (#6339) must not block installing a tagged release.
         _run_maven_tools_build(
             runner,
             maven_cli,
@@ -1010,7 +975,6 @@ def _build_and_publish_maven_tools(
             hosts.publish_maven_tools_cache(staging)
 def maven_tools_install_version(hosts, dependencies, contract, *, opener=None) -> str:
     """Return the reviewed Maven Tools pin when the host controller publishes one.
-
     ``releases/latest`` can add a tool the allowlist has not reviewed (#62).
     Building that tag fails the publication probe and rolls the core back.
     A controller with no pin still follows the stable channel.
@@ -1054,9 +1018,6 @@ def ensure_maven_tools(
     java = _maven_tools_build_java(
         hosts, specification, opener=opener, reporter=reporter, confirmer=confirmer,
     )
-    # Ensure a Maven CLI exists for operators when ambient mvn is missing/too old.
-    # Upstream build still prefers mvnw below; managed Maven is provisioned into the
-    # CE tools cache during this dependencies phase rather than after a failure.
     ensure_maven = getattr(hosts, "ensure_managed_maven", None)
     if callable(ensure_maven):
         ensure_maven(

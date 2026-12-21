@@ -5,19 +5,16 @@ import sys
 BLOCK = """ChaosEngine bot entry (host-adapter v1)
 Load first: <python> .chaos-engine/tool.py entry
 Then retrieve with --store mempalace and --store graphify before file reads.
-
 Mechanical gates:
 - tool.py delete-check PATHS before any delete.
 - tool.py pre-done REPORT.md and tool.py pre-done --gate OBS.json.
 - tool.py ethics-check, tool.py dod, tool.py resume.
 - tool.py entry --bot-paste prints this block; tool.py verify-turn --fixture FILE reports PASS or FAIL.
-
 Working rules:
 - Small vertical slice. At most 3 local PDCA loops.
 - Never weaken a test to reach green. Never force-push, send, or pay without owner approval.
 - backup dir = push. No auto-merge. Use gh pr merge --merge.
 - Learning Session after every final delivery, then tool.py maintain.
-
 Identity truth and principles stay in .chaos-engine/identity.md.
 The canonical router is skills/chaos-engine/SKILL.md.
 """

@@ -61,7 +61,6 @@ def call_log_is_coding_completion(entry: object) -> bool:
     tokens = entry.get("tokens")
     if isinstance(tokens, (int, float)) and tokens > 0:
         return True
-    # After probe filtering, a successful POST to a real model id counts.
     return True
 def run_receipt_proves_dispatch(receipt: object) -> bool:
     """True when a ChaosEngine OmniRoute runner receipt proves omniroute run."""

@@ -40,4 +40,9 @@ def main(argv: list[str] | None = None) -> int:
         print("record must be an object", file=sys.stderr)
         return 2
     sys.stdout.write(format_report(payload))
+    if "initiator_kind" in payload or "watched" in payload:
+        sys.stdout.write(json.dumps(attributed_receipt(str(payload.get("initiator_kind") or "unknown"), bool(payload.get("watched"))), sort_keys=True) + "\n")
     return 0
+def attributed_receipt(initiator_kind, watched):
+    from runtime.cob_openbot import receipt_ok
+    return receipt_ok(initiator_kind, watched)

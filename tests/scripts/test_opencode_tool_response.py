@@ -1,5 +1,4 @@
 """OpenCode after-hook forwards tool output into the guard payload (#227).
-
 PostToolUse stdout secret scan reads ``tool_response``. The bridge must put the
 after-hook output on that field.
 """

@@ -1,11 +1,9 @@
 """
 Repeat-failure PDCA: stop after two failures on the same stage/gate.
-
 When the same stage or gate fails twice, a task overruns its budget, or
 different failures hit the same stage, the agent must STOP. It writes a
 root-cause note (stage, failures, hypothesis, evidence), then a plan, makes
 one change, checks it, then acts. No chained fix-after-fail.
-
 Notes live under ``.chaos-engine-state/repeat-failure-pdca/`` (JSON). The
 always-loaded path is ``references/bot-entry.md`` + ChaosEngine SKILL
 ``Check and deliver``.
@@ -75,7 +73,6 @@ def evaluate_repeat_failure_pdca(record: dict[str, Any]) -> dict[str, Any]:
     hits: list[str] = []
     if record.get("chained_fix_after_fail"):
         hits.append("chained-fix-after-fail")
-    # Second consecutive failure of the same stage blocks the next push until an RCA is in the progress file.
     if record.get("push_attempted"):
         count = record.get("consecutive_failure_count")
         if not isinstance(count, int):

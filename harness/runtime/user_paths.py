@@ -1,5 +1,4 @@
 """One resolver for ChaosEngine config, data, state, and cache directories.
-
 Linux and macOS config stay under ``~/.config`` (``delete_guard`` already reads
 that tree). Data, state, and cache use the platform directories. An existing
 tree at the previous Linux-style path is kept in place; nothing is moved here.
@@ -100,7 +99,6 @@ def legacy_state_dir() -> Path:
     return home_dir() / ".local" / "state" / "chaos-engine"
 def download_cache_dir() -> Path:
     """Artifact cache. Linux stays ``~/.cache/chaos-engine/downloads``.
-
     Windows used to put downloads directly under ``%LOCALAPPDATA%\\chaos-engine``.
     That tree is still read when it is the one that exists.
     """

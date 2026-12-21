@@ -51,7 +51,6 @@ _MEMPALACE_HINT = re.compile(
     r"\b(history|palace|session|timeline|before|why|decision|rationale|incident|trade-?off|architecture)\b",
     re.I,
 )
-# Native memory answers only a gotcha question. It is not a justifying store (#7407).
 _MEMORY_HINT = re.compile(r"\b(gotcha|bitten|constraint|invariant|forbidden|rule)\b", re.I)
 _REAL_RUN = subprocess.run
 def _mindset():
@@ -100,7 +99,6 @@ def pick_store(query: str, store: str | None = None) -> str:
     if intent == "dual":
         return "graphify"
     return intent
-# First match wins. A second backend runs only after a miss, never after an error.
 _IMPACT_RE = re.compile(r"\b(who\s+calls|callers?|calls|impact|breaks|depends|depend)\b", re.I)
 _EXPLAIN_RE = re.compile(r"\b(explain|orient|overview)\b", re.I)
 _HISTORY_RE = re.compile(r"\b(why|when|decided|decision|before|last\s+time|history)\b", re.I)
@@ -443,7 +441,6 @@ _HIT = re.compile(
     r"(?::L?(?P<colon>\d+)|\s+L(?P<space>\d+))?"
 )
 _HIT_LIMIT = 8
-# MemPalace prints only a basename ("Source: CdpWorkers.java"); resolve unique ones to repo paths.
 _SOURCE_LINE = re.compile(r"^\s*Source:\s+(?P<name>(?:[\w.-]+/)*[\w.-]+\.[A-Za-z0-9]+)\s*$", re.MULTILINE)
 _EXCERPT_WITH_HITS = 800
 def _query_tokens(query: str) -> set[str]:
@@ -456,7 +453,6 @@ def _hit_matches_query(path: str, tokens: set[str]) -> bool:
     return any(token in parts or token in lowered for token in tokens)
 def _query_outside_workspace(project: Path, query: str) -> bool:
     """True when every absolute path in the query sits outside this checkout.
-
     An in-repo hit must not be reported as ``used`` for that query (#6312).
     A query with no absolute path is unchanged.
     """
@@ -535,7 +531,6 @@ def _graphify_hits(body: str, query: str = "") -> list[dict[str, object]]:
 _LABELS_PER_FILE = 3
 def _collapse_hits_by_file(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """One hit per path at its best-ranked position (#7179).
-
     The best section keeps ``label`` and ``line``; when several sections of the
     file matched, ``labels`` lists up to three of them in rank order.
     """
@@ -578,7 +573,6 @@ def _source_name_hits(project: Path, body: str, limit: int = _HIT_LIMIT) -> list
     return _resolve_source_candidates(project, body, listed, limit)
 def _mempalace_hits(project: Path, body: str, query: str) -> list[dict[str, object]]:
     """MemPalace names each hit's file on its ``Source:`` line; excerpt links are page text.
-
     A relative link inside an excerpt (``../index.md``) is not a hit and never becomes one.
     """
     sources = _source_name_hits(project, body)
@@ -632,7 +626,6 @@ def _git_common_without_process(project: Path) -> Path | None:
         return None
 def _palace_for_gate(project: Path) -> Path | None:
     """Palace path for the corrupt-store gate, through the shared store resolver."""
-    # Patched subprocess tests must not spawn git via the resolver.
     if subprocess.run is _REAL_RUN and (stores := _load_stores()) is not None:
         try:
             return stores.resolve_palace(project)
@@ -662,7 +655,6 @@ def _graphify_seeds(query: str) -> list[str]:
     return seeds
 def _skip_no_rare_before_store(store: str, query: str) -> bool:
     """Unpatched Graphify does not walk a query that has no rare token.
-
     A patched ``subprocess.run`` still runs so a concrete ``src=`` path is kept.
     """
     if store != "graphify" or subprocess.run is not _REAL_RUN:
@@ -674,7 +666,6 @@ def _skip_no_rare_before_store(store: str, query: str) -> bool:
     return not (len(words) == 1 and words[0].casefold() in split.GENERIC_SEEDS)
 def _keep_store_path_or_skip_no_rare(store: str, query: str, outcome: dict[str, Any]) -> dict[str, Any]:
     """A query with no rare token keeps a store path that contains a query word.
-
     With no such path, the result is skipped. ``failure tail`` does not need a
     Graphify index. One generic word still uses the store walk.
     """
@@ -965,7 +956,6 @@ def _run_store(
             "reason": "tool.py-absent",
             "query": query,
         }
-    # Map store → advisory CLI shape (bounded; never writes).
     if store == "mempalace":
         gate = _corrupt_mempalace_gate(project)
         if gate is not None:
@@ -1029,7 +1019,6 @@ def _run_store(
             return hit
         env["MEMPALACE_BACKEND"] = "chromadb" if backend in {"hybrid", "chromadb"} else PALACE_BACKEND
     try:
-        # A patched subprocess.run (tests) is used as-is; the real one gets the watchdog.
         runner = run_until_stalled if subprocess.run is _REAL_RUN else subprocess.run
         completed = runner(  # nosec B603 - fixed owned tool.py only.
             args,
@@ -1228,7 +1217,6 @@ def _run_rg(project: Path, query: str, reason: str) -> dict[str, Any]:
     else:
         needle = query
     needles = [needle]
-    # A natural-language fallback must not end at a literal-string miss (#257).
     if not exact and len(query.split()) > 1:
         tokens = question_rare_tokens(query) or [
             token
@@ -1311,7 +1299,6 @@ def _docs_hit_limit() -> int:
     return _token_budget()[1]
 def _docs_answer(project: Path, query: str) -> dict[str, Any] | None:
     """Natural language can be answered from filed docs without a rare code token.
-
     ``OrderService?`` is still a rare token. A docs answer is verified against
     live files and capped by the token-budget result count.
     """

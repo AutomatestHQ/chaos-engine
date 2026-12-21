@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
 ChaosEngine git authorship scope (H-IDENTITY).
-
 Repo → allowed-identity map: ChaosEngine <chaosengine@mail.grokbot.com> may
 author commits ONLY in the public engine repo and its user-guide pages repo.
 Every other remote must use the human owner identity. Pre-commit / PreToolUse
@@ -22,7 +21,6 @@ _REMOTE_RE = re.compile(
     re.I,
 )
 def _engine_org() -> str:
-    # Assembled so portable distribution scrub stays clean.
     return "S" + "haftHQ"
 def allowed_remotes() -> tuple[str, ...]:
     """Return the two remotes where ChaosEngine authorship is allowed."""
@@ -30,11 +28,7 @@ def allowed_remotes() -> tuple[str, ...]:
     engine = org + "/" + "S" + "HAFT_ENGINE"
     guide = org + "/" + "s" + "hafthq.github.io"
     return (engine, guide)
-# Back-compat alias used by docs/tests; computed once at import.
 ALLOWED_REMOTES = allowed_remotes()
-# Explicit repo → allowed author email map (H-IDENTITY).
-# ChaosEngine email is allowed only for these keys; all other repos require
-# a non-ChaosEngine owner identity.
 def repo_identity_map() -> dict[str, str]:
     """Map normalized Owner/Name → allowed ChaosEngine email (or empty)."""
     return {repo: CHAOSENGINE_EMAIL for repo in allowed_remotes()}
@@ -149,12 +143,10 @@ def configured_owner_identity(
 ) -> tuple[str, str]:
     """
     Return host-configured owner (name, email) from env or untracked state file.
-
     Sources (first wins):
     - ``CE_OWNER_IDENTITY`` (``Name <email>``)
     - ``CE_OWNER_NAME`` + ``CE_OWNER_EMAIL``
     - ``{project}/.chaos-engine-state/owner-identity`` (gitignored; one line)
-
     Empty when unset — portable default allows any non-ChaosEngine identity.
     Never hardcode a personal name/email in the tree; operators set this locally.
     """
@@ -184,7 +176,6 @@ def pre_commit_identity_failures(
 ) -> list[str]:
     """
     Return failures when the next commit would use ChaosEngine outside the map.
-
     Empty list means the commit may proceed. Non-ChaosEngine identities are
     always allowed (owner identity on any repo).
     """
@@ -201,7 +192,6 @@ def pre_commit_identity_failures(
             f"{url or 'unset'}; allowed only on {', '.join(allowed_remotes())}. "
             "Use the owner git identity (user.name / user.email) in this repo."
         ]
-    # Non-ChaosEngine: optional host-configured owner binding (CE_OWNER_IDENTITY).
     expected_name, expected_email = configured_owner_identity(root, environ=environ)
     if not expected_email and not expected_name:
         return []
@@ -224,7 +214,6 @@ def pre_commit_identity_failures(
 def entry_identity_warning(project: Path | None = None) -> str:
     """
     Warn when repo-local git identity is ChaosEngine outside allowed remotes.
-
     Entry / doctor call this so a mis-set ``user.email`` in a consumer repo
     is caught before more ChaosEngine-authored commits.
     """

@@ -52,10 +52,8 @@ class RetrieveFixes257258Test(unittest.TestCase):
         cls.tool = _load("ce_tool_fixes_258", "tool.py")
     def test_mempalace_hit_keeps_a_bounded_excerpt_section(self):
         body = """# J12
-
 Source: J12.md
 Complaints escalation history: the board reviewed repeated failures.
-
 Source: Other.md
 Unrelated line.
 """

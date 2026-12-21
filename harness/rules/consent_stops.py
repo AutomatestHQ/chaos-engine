@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Consent stops: default-profile CDP attach, third-party remake (with rights-receipt/v1), and rea-video.
-
 The conduct table lives in references/ethical-conduct.md. Shell remake checks
 focus on action-shaped commands and target-scoped rights receipts while keeping
 read-only search operands, fresh empty browser profiles, method-only wording,
@@ -250,7 +249,6 @@ def receipts_authorize_command(receipts: object, command: str, *, target: str = 
         if not any(receipt_authorizes_target(item, target) for item in valid_items):
             return False
         if compound and not all(any(receipt_authorizes_target(item, cid) for item in valid_items) for cid in compound):
-            # Allow explicit target when command prose contains no conflicting target identifiers.
             norm_target = _normalize_target(target)
             if any(cid != norm_target and cid not in norm_target for cid in compound):
                 return False
@@ -430,7 +428,6 @@ def is_action_shaped_remake(command: str) -> bool:
     return not is_search_or_read_operand_command(body)
 def consent_text_reason(text: str, *, receipt: object = None, target: str = "") -> str:
     """Deny a third-party remake and any install of JuneYaooo/rea-video.
-
     Method-only text analysis and an own-capture request stay allowed.
     An opt-in target-scoped rights *receipt* allows remake only for *target*.
     """
@@ -505,7 +502,6 @@ def consent_command_reason(command: str) -> str:
     return PERSONAL_PROFILE_DENIAL
 def _last_user_data_dir(text: str) -> tuple[bool, str]:
     """Last --user-data-dir, keeping quoted paths that contain spaces.
-
     An unmatched quote is a default-profile deny (found, empty path).
     """
     last: str | None = None

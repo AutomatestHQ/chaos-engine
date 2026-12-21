@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Store reflections grounded only in external signals (#6518).
-
 Reflexion (2303.11366) and Huang et al. (2310.01798): a note is kept only when
 its ground is tests, CI, or doctor. Self-report and model-only judgment are
 refused. This store does not edit shipped skills.

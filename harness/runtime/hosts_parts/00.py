@@ -120,8 +120,6 @@ PONYTAIL_UPSTREAM_COMMIT = _vendor_pin_commit("ponytail")
 ICM_ARCHITECT_PLUGIN_NAME = "icm-architect"
 ICM_ARCHITECT_PLUGIN_VERSION = "0.1.0"
 ICM_ARCHITECT_UPSTREAM_COMMIT = _vendor_pin_commit("icm-architect")
-# Intensity companions (SessionStart required) stay caveman/ponytail.
-# ICM Architect is an installer-owned advisory skill companion (#6001).
 COMPANION_PLUGIN_NAMES = (
     CAVEMAN_PLUGIN_NAME,
     PONYTAIL_PLUGIN_NAME,
@@ -323,7 +321,6 @@ def validate_memory_storage(project: Path) -> None:
                 raise ValueError("invalid Memory storage")
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError("invalid Memory storage") from error
-# Mirrors dependencies.MEMPALACE_OWNED_EXCLUDES (#6540); a test keeps them equal.
 MEMPALACE_OWNED_EXCLUDES = (
     "mempalace.yaml",
     ".memory/**",
@@ -350,7 +347,6 @@ MEMPALACE_OWNED_EXCLUDES = (
 )
 def merge_owned_mempalace_excludes_bytes(content: bytes) -> bytes:
     """Append missing owned exclude_patterns; preserve every existing entry (#7465).
-
     Quoted and unquoted list items both count as present (same optional-quote rule as
     ``missing_owned_mempalace_excludes``). An owned pattern the user removed is
     re-added by design on the next merge.
@@ -359,7 +355,6 @@ def merge_owned_mempalace_excludes_bytes(content: bytes) -> bytes:
     present: set[str] = set()
     block = re.search(r"(?ms)^exclude_patterns\s*:\s*\n((?:[ \t]+.*\n?|\s*\n)*)", text)
     if block is not None:
-        # Optional quotes — unquoted owned lines must not be treated as missing.
         for match in re.finditer(
             r"(?m)^\s*-\s*['\"]?([^'\"#\n]+?)['\"]?\s*$",
             block.group(1),
@@ -808,7 +803,6 @@ def migrate_legacy_memory_store(project: Path) -> dict[str, object]:
             try:
                 path.write_bytes(original)
             except OSError:
-                # Best-effort restore; backup under .memory/.backup remains authoritative.
                 pass
         return {"status": "failed", "reason": f"transform-failed:{error}"}
     return {"status": "migrated", "backup": str(backup), "objects": len(objects)}
@@ -843,7 +837,6 @@ def _memory_store_fingerprint(project: Path) -> tuple[str, int, int]:
                 newest_ns = st.st_mtime_ns
     return (str(project.resolve()), count, newest_ns)
 def _dynamic_memory_timeout(object_count: int) -> int:
-    # Scale cleanly from 45s base up to 120s on large/mounted disks
     return min(120, max(45, 45 + (object_count // 150) * 15))
 def _clear_stale_memory_locks(project: Path, *, max_age_seconds: float = 30.0) -> list[str]:
     store = _memory_store_dir(project)
@@ -860,7 +853,6 @@ def _clear_stale_memory_locks(project: Path, *, max_age_seconds: float = 30.0) -
             continue
     return removed
 def _fast_inprocess_memory_check(project: Path) -> dict[str, str]:
-    # Under-100ms stdlib fallback when subprocess CLI times out on cold/mounted storage.
     store = _memory_store_dir(project)
     if not store.exists():
         return {"status": "healthy", "mode": "inprocess-empty-store"}
@@ -945,7 +937,6 @@ def retrieval_runtime_status(
                     return retried
                 return _legacy_result()
             if memory_schema_validation_failure(result.stdout):
-                # Store data, not the CLI: name the objects so the fix is an edit (#6234).
                 return {
                     "status": "recovery-required",
                     "reason": "memory store fails the CLI schema: "
@@ -1100,7 +1091,6 @@ def _palace_env_set() -> bool:
     return False
 def _status_palace(project: Path) -> Path:
     """Palace to classify. A shaft resolver keeps the local path for existing probes.
-
     Non-git projects without an override use the local palace. That is the path
     stores.resolve_palace returns, and skipping git keeps a mocked MCP launcher
     quiet. A git checkout or an override calls stores.resolve_palace and does
@@ -1118,9 +1108,6 @@ def _status_palace(project: Path) -> Path:
         resolved = Path(module.resolve_palace(project))
     except (OSError, RuntimeError, TypeError, ValueError, AttributeError):
         return local
-    # A missing resolver path must not hide the checkout palace doctor and
-    # account init already use. An existing central palace still wins.
-    # Ignore a palace dir holding only KMW knowledge_graph companions unless explicitly pinned.
     try:
         if resolved.exists() and resolved.resolve() != local.resolve():
             if _palace_env_set() or not _load_common().is_kg_only_palace(resolved):
@@ -1204,8 +1191,6 @@ def attempt_mempalace_sqlite_exact_heal(palace: Path) -> bool:
         return False
     connection = None
     try:
-        # Read-only probe first — avoid writable opens (and WAL sidecars) unless
-        # quick_check specifically reports FTS corruption.
         connection = sqlite3.connect(f"{exact.resolve().as_uri()}?mode=ro", uri=True)
         connection.execute("PRAGMA trusted_schema=OFF")
         quick = connection.execute("PRAGMA quick_check(1)").fetchone()
@@ -1238,7 +1223,6 @@ def _classify_missing_exact_after_quarantine(palace: Path) -> dict[str, str]:
     try:
         has_quarantine = quarantine.is_dir() and any(quarantine.iterdir())
     except OSError:
-        # Unreadable quarantine dir: treat as absent and fall through to init.
         has_quarantine = False
     if has_quarantine:
         return {
@@ -1301,14 +1285,11 @@ def _classify_exact_mempalace(
             "detail": "SQLite-exact MemPalace WAL state has no database",
         }
     if exact.exists():
-        # Never open the DB (even for FTS heal) when WAL/SHM pairing is broken —
-        # a probe connection can create a missing sidecar and hide the defect.
         if wal_exists != shared_memory_exists:
             return {
                 "status": "recovery-required",
                 "detail": "SQLite-exact MemPalace state is unreadable or malformed",
             }
-        # #7118: a torn snapshot must not look like a healthy or partial store.
         gate = _corrupt_palace_gate(palace)
         if gate is not None:
             return {"status": "recovery-required", "detail": gate["detail"]}
@@ -1432,7 +1413,6 @@ def mempalace_directory_status(palace: Path) -> dict[str, str]:
                 "status": "recovery-required",
                 "detail": "MemPalace state is unreadable or contains a link or reparse point",
             }
-        # Quarantine directory itself is operator-owned recovery state; allow it.
         allowed_with_quarantine = set(allowed_names) | {".chaos-engine-quarantine"}
         if any(child.name not in allowed_with_quarantine for child in children):
             return {
@@ -1442,7 +1422,6 @@ def mempalace_directory_status(palace: Path) -> dict[str, str]:
     return _classify_exact_mempalace(palace, exact, wal, shared_memory, sidecar, mined)
 def mempalace_runtime_status(project: Path) -> dict[str, str]:
     """Classify project-local or centralized MemPalace state.
-
     Uses stores.resolve_palace when no shaft resolver is present. Does not
     create .chaos-engine-state/mempalace. A healthy central palace wins over
     a local directory the resolver did not select.

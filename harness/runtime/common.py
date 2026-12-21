@@ -1,5 +1,4 @@
 """Shared helpers used by the installer, hosts, bootstrap, and dependencies.
-
 Callers re-export these names. Bootstrap keeps inline copies for a curl|bash
 run that has not downloaded ``runtime/`` yet, then rebinds when this file exists.
 """

@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
 """
 Lean executor prompts + fingerprint-first failed-log budget (#6167).
-
 Executor / Task / ``codex exec`` prompts carry a ``brief_path:`` pointer to a
 spilled wave brief plus the delta slice only (goal, constraints, files, RED
 command), capped at ``MAX_INLINE_BYTES``. A failed CI log whose summary already
 names a known fingerprint (see ``tip_preflight.classify_failure``) is read as at
 most ``FAILED_LOG_LINE_CAP`` lines around that fingerprint; otherwise the full
 log is spilled to disk and only its path plus tail stays in context.
-
     python3 chaos-engine/skills/local-agency/scripts/executor_brief.py lint PROMPT.md
     python3 chaos-engine/skills/local-agency/scripts/executor_brief.py log-budget job.log --fingerprint inventory-drift
-
 Stdlib only; identical on Codex, Claude, Grok CLI, Gemini, Copilot, and Grok Bot.
 """
 from __future__ import annotations

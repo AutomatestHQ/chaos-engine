@@ -1,5 +1,4 @@
 """Installer UX for issue 448: three-question wizard, dry-run preview, [CODE] errors.
-
 Pure functions are tested without Windows; the shell wrappers call them only
 where the behavior lives in install.sh / install.ps1.
 """

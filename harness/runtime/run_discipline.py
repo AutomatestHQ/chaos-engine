@@ -13,7 +13,8 @@ def record_attempt(root: Path, defect: str) -> dict:
   data[defect] = n
   path.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
   warn = n >= WARN_AT
-  return {"defect": defect, "attempts": n, "warn": warn, "message": f"warn: defect {defect} attempt {n}" if warn else ""}
+  blocked = unattended_guard(os.environ.get("CHAOS_ENGINE_INITIATOR_KIND", "person"), os.environ.get("CHAOS_ENGINE_WATCHED", "1") not in {"0", "false", "no"}, hour_runs=0, day_runs=0, steps=n, handoff_depth=0, handoffs=0)
+  return {"defect": defect, "attempts": n, "warn": warn, "unattended": blocked, "message": f"warn: defect {defect} attempt {n}" if warn else ""}
 def budget_report(started: float, budget_s: float, now: float | None = None) -> dict:
   elapsed = (time.time() if now is None else now) - started
   return {"elapsed_s": round(elapsed, 3), "budget_s": budget_s, "remaining_s": round(budget_s - elapsed, 3)}
@@ -27,3 +28,6 @@ def scheduler_flag(command: str, *, enabled: bool, scheduler: str = "") -> dict:
   return {"flagged": not inside, "command": command, "scheduler": sched}
 def guard_enabled() -> bool:
   return os.environ.get("CHAOS_ENGINE_REQUIRE_SCHEDULER", "").strip() in {"1", "true", "yes"}
+def unattended_guard(initiator_kind, watched, **caps):
+  from runtime.cob_openbot import unattended_block
+  return unattended_block(initiator_kind, watched, **caps)

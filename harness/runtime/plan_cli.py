@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """tool.py plan: local plan commands. No model calls.
-
 The sticky GitHub mirror is the only network path. It stays off unless
 ``plan.sticky_comment`` is true in the project install config.
 """
@@ -38,7 +37,6 @@ usage: tool.py plan new TASK (--from plan.json | --from-md checklist.md) [--goal
        tool.py plan open [--restart] [--no-alt-screen] [--window] [--position EDGE] [--size N] [--shell-init [SH]] [wrap -- CMD...]
        tool.py plan pane [open|status|close|resize|move|toggle] [VALUE] [--position EDGE] [--size N]
        tool.py plan walkthrough TASK [--format md|html] [--out PATH]
-
 exit 0 ok, 1 validation, 2 usage, 4 awaiting, 5 stopped, 6 no plan
 """
 def _need(task: str) -> dict | None:

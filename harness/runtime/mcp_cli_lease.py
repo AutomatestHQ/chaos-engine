@@ -128,7 +128,6 @@ def _acquire_spawn_lock(lock_path: Path, stale_sec: float) -> int | None:
             fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
             if _lock_owner_stale(lock_path, stale_sec):
-                # Re-verify staleness immediately before unlinking to avoid racing a fresh writer.
                 if _lock_owner_stale(lock_path, stale_sec):
                     with contextlib.suppress(OSError):
                         lock_path.unlink(missing_ok=True)

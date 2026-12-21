@@ -1,5 +1,4 @@
 """Memory full-dump: multi-query recall beyond top-50 with shard count check.
-
 CE 2026.10.31.8 field-report fixes (Designer 82/209, Coordinator 123/126, Writer 66−1):
 - expected total = the bot's OWN shard only (exclude shared/other bots)
 - dedupe by fact text + date + type
@@ -21,7 +20,6 @@ _SECRETISH = re.compile(
     r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
     r"[A-Za-z0-9_:=./+\-]{8,}"
 )
-# Host UIs often truncate mid-sentence with an ellipsis or hard cut.
 _TRUNCATION_MARKERS = ("…", "...", "\u2026")
 TRANSCRIPT_FALLBACK_REQUIRED = (
     "ReadTranscript fallback is required for truncated or missing shard facts; "
@@ -82,7 +80,6 @@ def looks_truncated(text: str, *, min_chars: int = 80) -> bool:
         return False
     if any(clean.endswith(m) for m in _TRUNCATION_MARKERS):
         return True
-    # Hard cut with no terminal punctuation after a long span.
     if len(clean) >= min_chars and clean[-1] not in ".!?…\"'”’)":
         return True
     return False
@@ -114,7 +111,6 @@ def fact_from_hit(hit: Any, *, default_bot: str = "") -> MemoryFact:
         return MemoryFact(text=text, bot=default_bot, truncated=looks_truncated(text))
     text = redact(str(hit.get("text") or hit.get("fact") or hit.get("content") or "")).strip()
     fact_id = str(hit.get("id") or hit.get("fact_id") or hit.get("memory_id") or "")
-    # Explicit empty bot/shard/owner means shared — do NOT inherit default_bot.
     if "bot" in hit or "shard" in hit or "owner" in hit:
         bot = str(
             hit["bot"] if "bot" in hit else hit["shard"] if "shard" in hit else hit["owner"]
@@ -147,11 +143,9 @@ def shard_expected_total(
     require_shard: bool = False,
 ) -> int | None:
     """Expected dump size.
-
     When ``require_shard`` (bot filter on): prefer ``shard_total``; else derive
     from host_total minus shared/other. Never treat the cross-bot host pool as
     the expected count for a bot dump (Designer 82/209, Coordinator 123/126).
-
     When ``require_shard`` is false (legacy / team-wide dump): ``host_total``
     alone is accepted as the expected count.
     """
@@ -313,7 +307,6 @@ def host_derived_shard_total(
     cap_incomplete: bool = False,
 ) -> tuple[int | None, list[str]]:
     """Derive own-shard expected from host-supplied inventory only.
-
     ``known_shard_ids`` (exhaustive host / ReadTranscript id list) is the only
     source here. Never derive from exported ``by_id`` — that makes
     ``exported == expected`` tautological (Designer 82/209 forge). ``by_id`` and
@@ -430,7 +423,6 @@ def merge_batches(
     known_shard_ids: Iterable[str] = (),
 ) -> tuple[list[str], DumpReport]:
     """Dedup + shard count-check. Returns (unique_texts, report).
-
     When ``bot`` is set, only that shard's facts count toward exported_unique
     and expected total. Truncated facts MUST go through ``transcript_lookup``
     (ReadTranscript); missing recovery → uncaptured_ids and count_ok=false.
@@ -520,7 +512,6 @@ def report_to_dict(report: DumpReport) -> dict[str, Any]:
     }
 def load_batches_jsonl(path: Path) -> list[QueryBatch]:
     """Load RecallMemory JSONL batches: one JSON object per line.
-
     Accepted shapes per line:
     - ``{"query": "...", "hits": ["...", ...], "top_n": 50}``
     - ``{"query": "...", "hits": [{"text": "...", "bot": "...", ...}, ...]}``
@@ -542,13 +533,8 @@ def load_batches_jsonl(path: Path) -> list[QueryBatch]:
         hits = payload.get("hits") or payload.get("results") or payload.get("memories") or []
         if not isinstance(hits, list):
             raise ValueError(f"batches.jsonl line {index}: hits must be a list")
-        # Keep structured dicts as-is; merge_batches accepts them via fact_from_hit
-        # when passed through structured_hits. For QueryBatch.hits we store a
-        # JSON-serialized form only when needed — prefer structured path.
         top_n = int(payload.get("top_n") or payload.get("topN") or DEFAULT_TOP_N)
         query = str(payload.get("query") or payload.get("q") or f"batch-{index}")
-        # Store hits as strings OR leave markers; merge will also get structured.
-        # Dict hits travel via structured_hits only (preserve bot/date/type/id).
         string_hits = [hit for hit in hits if isinstance(hit, str)]
         batches.append(QueryBatch(query=query, hits=string_hits, top_n=top_n))
     return batches
@@ -620,7 +606,6 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
             for line in args.known_ids.read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.strip().startswith("#")
         ]
-    # CLI cannot call ReadTranscript itself; flag required + list uncaptured.
     def _no_live_transcript(_fact: MemoryFact) -> str | None:
         return None
     texts, report = merge_batches(
@@ -631,7 +616,6 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
         known_shard_ids=known_ids,
         transcript_lookup=_no_live_transcript if known_ids else None,
     )
-    # When truncated facts exist without recovery, notes already require transcript.
     write_dump_markdown(texts, args.out, shard=args.bot)
     args.receipt.write_text(
         json.dumps(report_to_dict(report), indent=2, ensure_ascii=False) + "\n",

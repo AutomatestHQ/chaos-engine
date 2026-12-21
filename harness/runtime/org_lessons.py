@@ -1,11 +1,8 @@
 """Organization Lessons Hub facade + CLI (#474).
-
 Public entrypoints for the Integration phase:
-
 - ``main(argv, project=...) -> int``        (CLI ``tool.py lessons ...``)
 - ``doctor_row(project) -> dict``           (doctor hook)
 - ``sync_on_upgrade(project) -> None``      (syncOnUpgrade hook)
-
 S0 REQ-1..REQ-19, S1 REQ-20, S2 REQ-21. S3 REQ-22 deferred.
 No auth/token field in org-hub.json. No ``--force`` / no ``--skip-redaction``.
 """
@@ -21,7 +18,6 @@ from runtime.org_lessons_parts.review import review_proposal, validate_hub
 from runtime.org_lessons_parts.schema import validate_lesson_file
 from runtime.org_lessons_parts.sync import sync
 from runtime.org_lessons_parts.sync import sync_on_upgrade as _sync_on_upgrade
-# Re-exports
 STATE_OFF = "off"
 STATE_OK = "ok"
 STATE_STALE = "stale"
@@ -72,7 +68,6 @@ def _conflicts(project: Path, hub_id: str) -> list[str]:
     return sorted(found)
 def doctor_row(project: Path) -> dict:
     """REQ-18. ``{state, reason, hubId, url, pack, ageDays, outbox, quarantine, skippedFiles, keptEdits, conflicts}``.
-
     Feature off -> ZERO git/network subprocesses, state="off".
     Invalid config -> state="error", reason="config". userinfo stripped from url.
     """
@@ -90,12 +85,10 @@ def doctor_row(project: Path) -> dict:
         "keptEdits": 0,
         "conflicts": [],
     }
-    # opt-out env
     if env_opted_out():
         row["state"] = STATE_OPTED_OUT
         row["reason"] = "CHAOS_ENGINE_ORG_HUB=off"
         return row
-    # feature off -> no git/network at all
     from runtime.org_lessons_parts.config import config_paths
     project_path, user_path = config_paths(project)
     if not project_path.is_file() and not user_path.is_file():
@@ -113,7 +106,6 @@ def doctor_row(project: Path) -> dict:
         return row
     row["hubId"] = cfg.hubId
     row["url"] = config_safe_url(cfg)
-    # per-repo opt-out
     if not cfg.contribute and not cfg.consume:
         row["state"] = STATE_OPTED_OUT
         row["reason"] = "opted-out"
@@ -142,7 +134,6 @@ def doctor_row(project: Path) -> dict:
         row["state"] = STATE_OK  # no pack synced yet
     else:
         row["state"] = STATE_OK
-    # kept-edits warning
     if row["keptEdits"] and row["state"] == STATE_OK:
         row["reason"] = "kept-edits"
     return row
@@ -160,7 +151,6 @@ def main(argv: list[str] | None = None, *, project: Path | str | None = None) ->
     propose_p.add_argument("file", nargs="?", default=None)
     propose_p.add_argument("--file", dest="file_opt", default=None)
     propose_p.add_argument("--flush", action="store_true", help="retry outbox items")
-    # NOTE: no --force, no --skip-redaction
     validate_p = sub.add_parser("validate", help="validate a lesson file or a hub")
     validate_p.add_argument("target", nargs="?", default=None)
     validate_p.add_argument("--hub", default=None)
@@ -193,7 +183,6 @@ def main(argv: list[str] | None = None, *, project: Path | str | None = None) ->
         return 1
     return 2
 def _cmd_sync(project: Path) -> int:
-    # REQ-1: feature off -> zero git/network; doctor off
     from runtime.org_lessons_parts.config import config_paths
     project_path, user_path = config_paths(project)
     if not project_path.is_file() and not user_path.is_file():
@@ -210,7 +199,6 @@ def _cmd_sync(project: Path) -> int:
     if cfg is None:
         print(json.dumps({"ok": True, "state": "off"}, sort_keys=True))
         return 0
-    # per-repo opt-out: consume false -> no sync
     if not cfg.consume:
         print(json.dumps({"ok": True, "state": "opted-out", "reason": "consume=false"}, sort_keys=True))
         return 0
@@ -218,7 +206,6 @@ def _cmd_sync(project: Path) -> int:
     print(json.dumps(result, sort_keys=True, default=str))
     return 0  # offline keeps last good pack; exits 0
 def _cmd_propose(project: Path, args: argparse.Namespace) -> int:
-    # REQ-1 feature-off + per-repo opt-out checked BEFORE any git/network
     from runtime.org_lessons_parts.config import config_paths, contribute_allowed
     project_path, user_path = config_paths(project)
     if not project_path.is_file() and not user_path.is_file():
@@ -245,7 +232,6 @@ def _cmd_propose(project: Path, args: argparse.Namespace) -> int:
         return 1
     result = propose(project, Path(file_arg), cfg=cfg)
     print(json.dumps(result, sort_keys=True, default=str))
-    # per-repo opt-out exit nonzero "opted-out"
     if result.get("state") == "opted-out":
         return 1
     if result.get("reason") == "opted-out":
@@ -280,7 +266,6 @@ def _lazy_draft():
     return _d
 def draft_from_learning_session(project, notes, *, consent_path=None, max_drafts=3):  # noqa: ANN001
     """REQ-20. Wire Learning Session project-track + verified notes into outbox drafts.
-
     ``draft_from_learning_session(project, notes, *, consent_path=None, max_drafts=3)``
     One-time per-machine consent (``org-hub-consent.json``, default deny).
     """

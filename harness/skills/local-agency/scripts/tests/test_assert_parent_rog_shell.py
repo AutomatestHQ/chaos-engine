@@ -35,7 +35,6 @@ def test_script_runs_and_emits_json():
     assert payload["gate"] == "rog-freetoken"
     assert "platform_gap" in payload
     assert payload["issue"] == "#6051"
-    # On ROG expect 0; on box expect 2
     host = socket.gethostname().lower()
     if "rog" in host:
         assert proc.returncode == 0

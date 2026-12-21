@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Activate ChaosEngine and reject catastrophic shell scope.
-
 Canonical portable core guard (ships to every install). A project's own
 repository guard stays outside the core and shares no code with it.
 """
@@ -62,7 +61,6 @@ class _LazyModule:
         globals()[self._name.split(".")[-1]] = module
         return getattr(module, attr)
 ast = _LazyModule("ast")
-# PreToolUse plus the Claude events that share its deny policy.
 _PREVENTIVE_EVENTS = frozenset({
     "PreToolUse",
     "PreSkillShellCommand",
@@ -70,7 +68,6 @@ _PREVENTIVE_EVENTS = frozenset({
 })
 def _preventive_event(event_name: str) -> bool:
     return event_name in _PREVENTIVE_EVENTS
-# Codex observe events. Not preventive: they must not deny or inject a follow-up.
 _CODEX_OBSERVE_EVENTS = frozenset({
     "Interrupt",
     "PreModelRequest",
@@ -182,9 +179,6 @@ TERMINAL_LABELS = (
     "start doing",
     "next action",
 )
-# Line-leading short headings from a real retrospective. The four long phrases
-# above still count. "what happened" and "next action" already match the
-# colon form the model writes.
 _SHORT_TERMINAL_HEADINGS = {
     "why it happened": _LazyPattern(r"(?im)^[ \t>*_-]*why\s*:"),
     "continue doing": _LazyPattern(r"(?im)^[ \t>*_-]*(?:continue(?:\s+doing)?|keep(?:\s+doing)?)\s*:|\bkeep doing\b"),
@@ -192,9 +186,6 @@ _SHORT_TERMINAL_HEADINGS = {
     "start doing": _LazyPattern(r"(?im)^[ \t>*_-]*start\s*:"),
 }
 _SCOPE_DENIAL = "ChaosEngine rejected destructive broad scope."
-# An actionable retrospective line is a GitHub issue. Up to approval it is not yet filed;
-# awaiting approval: plus a draft is a close with no URL. Upstream is the ChaosEngine
-# repository. Private is the repository of the project using ChaosEngine.
 _TRACKING_ATTESTATION = "nothing actionable"
 _ISSUE_URL = _LazyPattern(r"https://github\.com/[^\s)]+/issues/[1-9][0-9]*", re.IGNORECASE)
 _TRACKING_DEMAND = (
@@ -208,12 +199,10 @@ def learning_requested(event: dict) -> bool:
     """True when the owner's prompt asks for a Learning Session."""
     prompt = event.get("prompt") or event.get("user_prompt") or ""
     return isinstance(prompt, str) and bool(LEARNING_REQUEST.search(prompt))
-# #7424: owner ``/goal`` (finish-delivery) → write owner-finish-goal marker.
 OWNER_GOAL_FINISH = _LazyPattern(
     r"(?i)(?:^|\s)/goal\b|"
     r"\bfinish(?:ing)?\s+(?:the\s+)?(?:delivery|multi[- ]?pr)\b"
 )
-# #7443: owner names a pull request as out of scope (do not babysit / until-merged).
 _OUT_OF_SCOPE_PR_URL = _LazyPattern(
     r"https://github\.com/([^\s/]+/[^\s/]+)/pull/(\d+)",
     re.IGNORECASE,
@@ -221,7 +210,6 @@ _OUT_OF_SCOPE_PR_URL = _LazyPattern(
 _OUT_OF_SCOPE_CUE = _LazyPattern(
     r"(?i)\b(?:out\s+of\s+scope|do\s+not\s+(?:watch|babysit|merge)|don'?t\s+watch)\b"
 )
-# #7797: these are owner decisions even inside a dispatch brief. "do not merge" is not.
 _OWNER_SCOPE_DECISION = _LazyPattern(
     r"(?i)\b(?:out\s+of\s+scope|do\s+not\s+(?:watch|babysit)|don'?t\s+watch)\b"
 )
@@ -323,7 +311,6 @@ def record_out_of_scope_from_prompt(event: dict) -> None:
     prompt = event.get("prompt") or event.get("user_prompt") or ""
     if not isinstance(prompt, str) or not _OUT_OF_SCOPE_CUE.search(prompt):
         return
-    # #7797: an implementer brief that says "do not merge" is not an owner allowlist entry.
     if _DELEGATED_BRIEF.search(prompt) and not _OWNER_SCOPE_DECISION.search(prompt):
         return
     cwd = Path(str(event.get("cwd") or Path.cwd()))
@@ -363,9 +350,6 @@ def until_merged_out_of_scope_reason(cwd: Path, commands: tuple[str, ...]) -> st
             )
     return ""
 def learning_session_reason(session_id: str, event: dict) -> str | None:
-    # #6739: Learning Session after every final delivery. delivery-complete
-    # alone owes it; the completion artifact pays it (the Learning Session
-    # pull request's own merge lands after that artifact and owes nothing).
     recorded = reflection.entries(session_id)
     activities = {
         item.get("activity")
@@ -376,9 +360,6 @@ def learning_session_reason(session_id: str, event: dict) -> str | None:
         return None
     if learning_completion_artifact(session_id) is not None:
         return None
-    # One retrospective close. A note that pays this close, or one already
-    # recorded for the session, pays the Learning Session and the terminal
-    # reflection. A host retry of the asked turn still owes the note.
     if _retrospective_note_pays(event):
         msg = event.get("last_assistant_message") or event.get("lastAssistantMessage") or ""
         _remember_retrospective_paid(
@@ -405,8 +386,7 @@ def learning_session_reason(session_id: str, event: dict) -> str | None:
         else "what can we learn from what happened so far for our harness or memory modules to avoid such failures in the future?"
     )
     return (
-        "Learning Session: delivery is complete, and a Learning Session after "
-        "every final delivery is owed. "
+        "Learning Session: delivery is complete, and a Learning Session after every final delivery is owed. "
         "Diff the session lessons against the skills and references; a lesson "
         "already shipped in this pull request or already in a skill is not new. "
         "Do not write them to a local queue or into chat. Product lessons may queue. "
@@ -508,9 +488,6 @@ def _retrospective_closed(session_id: str, event: dict) -> bool:
         pass
     if _hook_retry(event):
         return False
-    # A demand recorded by this Stop stays unpaid. Closing on
-    # retrospective-close-demanded made the next identical call fall
-    # through to the retrieve gap.
     return "terminal-reflection-demanded" in activities
 _AWAITING_APPROVAL_PREFIX = _LazyPattern(
     r"(?:`(?:awaiting approval|awaiting confirmation)\s*:`|`(?:awaiting approval|awaiting confirmation)`\s*:|\*\*(?:awaiting approval|awaiting confirmation)\s*:\*\*|\*\*(?:awaiting approval|awaiting confirmation)\*\*\s*:|(?:awaiting approval|awaiting confirmation)\s*:)",
@@ -541,7 +518,6 @@ def _learning_paid_by_note(event: dict) -> bool:
     staged_ok = bool(sid and "pending-triage.json" in message and _has_staged_triage(proj, sid))
     if not has_prefix and not staged_ok:
         return False
-    # nothing actionable beside awaiting approval is not a close (#602).
     try:
         if enhancement_errors(message):
             return False
@@ -592,7 +568,6 @@ def tracker_command(command: str) -> bool:
     return head == "gh" and arguments[:2] in (["issue", "comment"], ["issue", "edit"])
 def git_push_command(command: str) -> bool:
     """True for one ``git push``, including ``git -C`` and ``--work-tree``.
-
     A compound shell that hides the push is not one push. Global git options
     use the same prefix scan as ``delivery_command``.
     """
@@ -612,7 +587,6 @@ def _push_ref_branch(refspec: str, head_branch: str) -> str:
     return local
 def push_target_branch(command: str, head_branch: str) -> str | None:
     """Branch a single ``git push`` updates, or None when the command is not that push.
-
     ``git -C <wt> push`` keeps the same refspec branch as ``git push``.
     """
     if not git_push_command(command):
@@ -649,7 +623,6 @@ def _push_positionals(arguments: list[str]) -> list[str]:
     return positionals
 def read_pull_request_state(branch: str, cwd: Path | None = None) -> str | None:
     """OPEN, MERGED, CLOSED, None when no pull request, or ``unavailable``.
-
     Tests set ``read_pull_request_state.inject``. A missing gh binary or a
     failed read is ``unavailable`` so the push is allowed with a warning.
     """
@@ -763,7 +736,6 @@ def _push_head_branch(cwd: Path | None = None) -> str:
     return name
 def merged_pr_push_reason(commands: tuple[str, ...], *, lookup, head_branch: str) -> str:
     """Deny a push whose known pull request is MERGED or CLOSED.
-
     No pull request leaves the push unchanged. OPEN allows it. When the
     lookup cannot read state, allow the push and warn with the branch name.
     """
@@ -961,7 +933,6 @@ def _pr_body_argument(arguments: list[str], cwd: Path | None = None) -> str | No
     return body
 def _pr_head_argument(arguments: list[str]) -> str | None:
     """Last ``--head`` value, including ``--head=name``; None when it is absent.
-
     ``-H`` is ``gh``'s hostname flag, not the pull-request head.
     """
     head = None
@@ -1044,8 +1015,6 @@ def _assumption_errors(
         promotion = bool(branch and callable(promo_fn) and promo_fn(branch, project=project))
         if promotion:
             return list(module.provider_chrome_errors(body))
-        # The guard runs only in agent sessions, so this body is agentic by definition:
-        # it must carry the marker, which is what makes CI apply the plan checks.
         marker = [] if module.is_agentic(body) else [
             f"agent PR body is missing the `{module.AGENTIC_MARKER}` marker (it identifies agentic PRs)"
         ]
@@ -1064,7 +1033,6 @@ def _assumption_errors(
         return []
 def _pr_body_block(commands: tuple[str, ...]) -> str:
     """Check a ``gh pr create|edit`` body for the riskiest-assumption section before it ships.
-
     CI's PR Body guard rejects a missing or link-free section, and a rerun keeps the
     old event body, so a fix then costs a push and a full CI round trip.
     ``gh pr create`` also refuses a head ``branch_prefix_errors`` rejects: ``--head``
@@ -1111,7 +1079,6 @@ _OPEN_PR_PAGE = 100
 _OPEN_PR_PAGE_CAP = 1000
 def _gh_pr_verb(arguments: list[str] | tuple[str, ...]) -> str | None:
     """Token after ``pr``, once global flags are skipped.
-
     ``-H`` and ``--hostname`` take a host. ``--hostname=github.com`` does not
     consume the next token. ``-H`` is never the pull-request ``--head``.
     """
@@ -1182,7 +1149,6 @@ def _open_pr_skip(detail: str) -> None:
     print(f"open-pr advisory skipped: {detail}", file=sys.stderr)
 def _open_pr_numbers(cwd: Path) -> list[int] | None:
     """Open pull-request numbers for ``@me``, or None when ``gh`` cannot be trusted.
-
     Closed and merged rows are ignored. Drafts stay in ``open``. None means do not advise.
     """
     gh = _which("gh")
@@ -1295,7 +1261,6 @@ def entry_gate_pretool_reason(event: dict, event_name: str) -> str:
     """PreToolUse denial from entry_gate. Empty when the call may proceed."""
     if event_name != "PreToolUse":
         return ""
-    # No session id: note_entrypoint_ack cannot store an ack, so do not deny forever.
     if not _event_session_id(event):
         return ""
     gate = _entry_gate_module()
@@ -1450,7 +1415,6 @@ def _safety_pretool_reason(
     event: dict, event_name: str, commands: tuple[str, ...], *, skip_session_gates: bool = False,
 ) -> str:
     """Specialized denies before entry_gate.check_pretool.
-
     Order: secret_guard, delete_guard, unpushed, bootstrap_parts, red_head_ci_analyst,
     quality_gate, plan_gate, ledger_pdca, open_pr. A direct call then sees that gate's own sentence.
     """
@@ -1936,7 +1900,6 @@ def _published_push_paths(
     prefix: list[str], push_args: list[str], cwd: Path | None = None,
 ) -> list[str]:
     """Paths the push updates on the remote.
-
     shortcut: ``--all`` and ``--mirror`` stay on the default refspec, upgrade when those pushes must list every branch.
     """
     remote, specs = _push_remote_specs(_push_positionals(push_args))
@@ -2013,7 +1976,6 @@ def _overlay_one_push(
     try:
         with contextlib.redirect_stdout(captured):
             module = _ce_load_module(spec_name, script)
-            # No path list: offline checks stay, and ce-version-bump does not see the diff.
             failures = list(module.overlay_pre_push_failures(project))
             published = _published_push_paths(prefix, push_args or [], cwd)
             bundle_names = getattr(module, "_GENERATED_BUNDLE", ())
@@ -2032,8 +1994,6 @@ def _overlay_one_push(
         detail = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
         return "overlay pre-push contract failed: " + type(error).__name__ + ": " + detail
     except Exception as error:
-        # A checker crash is a contract failure. Leaving it uncaught makes the
-        # hook protocol report invalid JSON, and the same push is retried.
         detail = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
         return "overlay pre-push contract failed: " + type(error).__name__ + ": " + detail
     finally:
@@ -2124,7 +2084,6 @@ def pull_request_merged_command(command: str) -> bool:
     return confirmed_delivery_command(command) and not terminal_delivery_command(command)
 def _enables_auto_merge(arguments: list[str]) -> bool:
     """True when ``gh pr merge --auto`` only arms merge and leaves the PR open.
-
     ``--auto=false`` is an immediate merge. Exit 0 on an arm is not delivery.
     """
     for arg in arguments:
@@ -2135,7 +2094,6 @@ def _enables_auto_merge(arguments: list[str]) -> bool:
     return False
 def confirmed_delivery_command(command: str) -> bool:
     """True for merge delivery that completes a PR without waiting on delivery-status.
-
     Intermediate pushes, draft PR create/edit, and ``gh pr merge --auto`` stay
     off this path so Learning Session never starts while the pull request is
     open. A successful ``gh pr merge`` without ``--auto`` is confirmed delivery
@@ -2164,7 +2122,6 @@ _PR_URL = _LazyPattern(r"github\.com/([^/]+)/([^/]+)/pull/(\d+)")
 _GITHUB_NAME = _LazyPattern(r"^[A-Za-z0-9_.-]+\Z")
 def _gh_repo_value(token: str, following: str | None) -> tuple[str | object, int]:
     """Parse a ``-R``/``--repo`` flag before ``merge``.
-
     Returns (repo, consumed) where consumed is 0, 1, or 2 tokens,
     ``(_UNREADABLE_MERGE, 0)`` for a missing or flag-like value,
     ``(_UNREADABLE_MERGE, 2)`` for an explicitly empty value, and ``(None, 0)``
@@ -2193,7 +2150,6 @@ def _gh_pr_merge_tail(
     arguments: list[str] | tuple[str, ...],
 ) -> tuple[list[str], str | object] | None:
     """Locate ``merge`` after ``pr`` across global and parent flags.
-
     Returns (["pr", "merge", *tail], repo_before_merge). The second element is
     ``None``, a repo string, or ``_UNREADABLE_MERGE`` when a pre-``merge`` repo
     value is malformed. Returns None when this is not a ``gh ... pr ... merge``.
@@ -2253,7 +2209,6 @@ def _parse_gh_pr_merge(
     arguments: list[str], initial_repo: str | None = None
 ) -> tuple[str | object, str | None, bool, bool]:
     """Parse one ``gh pr merge`` argument tail into (target, repo, has_strategy, has_delete_branch).
-
     ``target`` is the first positional token, ``""`` for the current branch, or
     ``_UNREADABLE_MERGE`` when a value flag or repository value is malformed.
     Value flags always swallow their value token, even when it looks like a
@@ -2346,7 +2301,6 @@ def _parse_gh_pr_merge(
     return target, repo, has_strategy, has_delete_branch
 def pull_request_merge_target(command: str) -> str | object | None:
     """PR number or URL for one ``gh pr merge``, including ``--auto``.
-
     ``None`` means this statement is not a merge. ``""`` means merge the
     pull request for the current branch. ``_UNREADABLE_MERGE`` means a merge
     is present but its target cannot be isolated, so the caller fails closed.

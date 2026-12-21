@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Offline live-task validator and hidden verifier.
-
 The agent workspace is a copy of environment/ only. tests/ is copied in after
 the handed-back tree is cloned, so edits under tests/ cannot change the reward.
 """

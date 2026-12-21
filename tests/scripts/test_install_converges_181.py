@@ -220,14 +220,11 @@ state_path = Path(os.environ["CE_FAKE_CLIENT_STATE"])
 client = Path(sys.argv[0]).name
 args = sys.argv[1:]
 state = json.loads(state_path.read_text(encoding="utf-8"))
-
 def emit(payload):
     json.dump(payload, sys.stdout)
     raise SystemExit(0)
-
 def paths():
     return [item for item in args if item.startswith("/")]
-
 if args[:1] != ["plugin"]:
     emit({})
 kind = args[1] if len(args) > 1 else ""
@@ -292,7 +289,6 @@ _dep = source / "harness" / "manifests" / "dependencies.json"
 if not _dep.is_file():
     _dep = source / "dependencies.json"
 specification = json.loads(_dep.read_text(encoding="utf-8"))
-
 def install_account(target, _specification, **_kwargs):
     receipt = {
         "schemaVersion": 2,
@@ -308,7 +304,6 @@ def install_account(target, _specification, **_kwargs):
     }
     target.joinpath(".chaos-engine-dependencies.json").write_text(json.dumps(receipt), encoding="utf-8")
     return receipt
-
 controller = type("Controller", (), {
     "load_specification": staticmethod(lambda _path: specification),
     "install_account_dependencies": staticmethod(install_account),

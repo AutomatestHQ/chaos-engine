@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Read-only context-window detection & small-window budget policy (#495 REQ-1).
-
 Detection order (read-only; never mutates host config or server state):
 1. ``CHAOS_ENGINE_CONTEXT_WINDOW`` env var
 2. Host config (``limit.context`` / ``limit.input`` in OpenCode JSON/JSONC)
@@ -155,7 +154,6 @@ def _detect_from_loopback_props(environ: Mapping[str, str]) -> int | None:
         return None
     if not isinstance(payload, dict):
         return None
-    # llama-server /props exposes default_generation_settings.n_ctx or top-level n_ctx.
     n_ctx = _positive_int(payload.get("n_ctx"))
     if n_ctx is not None:
         return n_ctx
@@ -168,7 +166,6 @@ def delegate_context_limit(server_n_ctx: int, budget: int) -> int:
     return min(int(server_n_ctx), int(budget))
 def n_ctx_doctor(server_n_ctx: int, delegate_limit: int) -> str:
     """Warn when unused server context is more than 1.5 times the delegate limit.
-
     A matching pair, or a server context at or under that multiple, returns no warning.
     """
     limit = int(delegate_limit)
@@ -226,6 +223,7 @@ def effective_token_budget(
         if normalized in {"ultra-lean", "balanced", "deep"}:
             return normalized, True
     if budget_info.get("enabled"):
+        compaction_reserve(int(budget_info.get("thinking_tokens") or 0))
         return "ultra-lean", False
     return "balanced", False
 def protected_truth_block(identity_text: str) -> str:
@@ -276,7 +274,6 @@ def entry_budget_footer(budget_info: Mapping[str, object]) -> list[str]:
     if overridden:
         lines.append(f"Token budget: {mode} (explicit CHAOS_ENGINE_TOKEN_BUDGET override)")
     return lines
-# Issue 545: product reads before the first dispatch. Warn at 25, deny at 50.
 SOFT_PRODUCT_READS = 25
 HARD_PRODUCT_READS = 50
 TOPIC_LOAD_CAP = 5
@@ -331,7 +328,6 @@ def product_read_state_path(session_id: str) -> Path:
             local = os.environ.get("LOCALAPPDATA", "").strip()
             base = str(Path(local) / "Temp") if local else str(Path.cwd())
         else:
-            # Avoid importing tempfile on hot hook allow path (#552: tempfile imports shutil).
             base = str(Path("/", "tmp"))
     return Path(base) / "agent-session-ledger" / f"{key}.product-reads.json"
 def _load_product_reads(session_id: str) -> dict[str, object]:
@@ -578,3 +574,6 @@ def consultant_decision_rejection(decision: str, tests_root: Path | None = None)
         if not path.is_file():
             return f"consultant decision names a missing covering test: {token}"
     return None
+def compaction_reserve(thinking_tokens: int = 0) -> dict:
+    from runtime.cob_crush import compaction_budget
+    return compaction_budget(thinking_tokens)

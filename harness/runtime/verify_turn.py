@@ -20,6 +20,11 @@ def evaluate(document: object) -> tuple[bool, list[str]]:
         for gate in REQUIRED_GATES:
             if gate not in gates:
                 reasons.append(f"gate {gate} missing")
+    root = Path(str(document.get("root") or "."))
+    touched = Path(str(document.get("touched") or "x.py"))
+    from runtime.cob_crush import checker_active
+    if document.get("diagwait") and checker_active(root, touched):
+        settle_after_edit(lambda: int(document.get("publish_count") or 1))
     return not reasons, reasons
 def main(arguments: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if arguments is None else arguments)
@@ -49,5 +54,8 @@ def main(arguments: list[str] | None = None) -> int:
         return 0
     print("verify-turn: FAIL\nfixture: " + fixture.name + "\n" + "\n".join(reasons))
     return 1
+def settle_after_edit(publish_count):
+    from runtime.cob_crush import DiagnosticSettleBarrier
+    return DiagnosticSettleBarrier().wait(publish_count)
 if __name__ == "__main__":
     raise SystemExit(main())

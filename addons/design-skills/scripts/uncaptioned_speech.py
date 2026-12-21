@@ -1,5 +1,4 @@
 """L64: uncaptioned speech gate — ASR speech span coverage by human cues.
-
 Port of the designer-workspace coverage helper, project-neutral and fail-closed.
 ASR word timestamps (seconds) merge into speech spans; any span >= MIN_SPEECH_S
 (300 ms) that is less than MIN_COVERED_RATIO covered by human (non-hall) cues
@@ -136,7 +135,6 @@ def merge_asr_spans(
     return spans
 def human_cues(cues: list[dict]) -> list[dict]:
     """Return speech cues that count toward coverage.
-
     Coverage requires JSON ``human: true`` (see ``human_cue.is_human_json_cue``).
     ASS Style/Name ``Human`` is L63-only and does **not** count here.
     """
@@ -184,7 +182,6 @@ def evaluate(
 ) -> dict[str, Any]:
     """
     Fail-closed coverage gate.
-
     Missing cues or asr → FAIL. Each merged ASR speech span >= min_speech_s must
     be covered >= min_covered_ratio by human (non-hall) cues.
     """

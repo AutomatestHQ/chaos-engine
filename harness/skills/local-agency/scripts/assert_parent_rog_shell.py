@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
 """Fail-closed check: ROG local writers must run under parent Shell + machineId (#6051).
-
 Grok Bot Task/executor Shell historically has no machineId parameter. Box
 children see hostname like \"cursor\" and cannot reach ROG FreeToken/llama on
 127.0.0.1. Until the platform binds machineId into Task, process-owner MUST:
-
   1. ListMachines → pick connected ROG id
   2. Shell / Read / AwaitShell with that machineId
   3. Never claim ROG/FreeToken delivery from a Task that only has box Shell
-
 This script is for parent (or a child that somehow landed on ROG) to print a
 JSON verdict. Exit 0 only when the current host is ROG-bound (or
 CE_ALLOW_BOX_LOCAL_AGENCY=1). Exit 2 with HARD_BLOCKER when unbound.
-
 Stdlib only. Never starts servers.
 """
 from __future__ import annotations

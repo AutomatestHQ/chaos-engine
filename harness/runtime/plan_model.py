@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """ce-plan/v1 model. Status lives in task-ledger plan-step rows. No network.
-
 When file mtime is unavailable, freshness compares recordedAt.
 """
 from __future__ import annotations
@@ -1075,8 +1074,6 @@ def set_status(
             raise PlanError([f'step {step_id} needs --evidence or --note "no-evidence: <reason>"'])
     step["status"] = status
     if built is not None:
-        # Re-marking done with the same file evidence must not churn recordedAt
-        # (second-run snapshot equality in plan CLI).
         prior = step.get("evidence") or []
         if (
             isinstance(prior, list)
@@ -1114,7 +1111,6 @@ def on_checkpoint(task: str, step: str, *, status: str = "in_progress", now: flo
     if plan is None or not any(item["id"] == step for item in plan["steps"]):
         return False
     current = _find(plan, step)
-    # shortcut: checkpoint has no evidence slot, so a verify step stays in_progress until plan step --evidence
     if status == "done" and current.get("verify") and not current.get("evidence") and not _waived(current.get("note") or ""):
         status = "in_progress"
     set_status(plan, step, status, now=now)
@@ -1399,7 +1395,6 @@ def merge_folded_steps(
     preserve_missing: bool = False,
 ) -> list[dict]:
     """Merge folded todo steps into existing steps.
-
     Keeps delegation steps missing from folded payload so a todo snapshot
     cannot wipe completed/failed delegation history, while letting removed
     non-delegation steps drop cleanly unless ``preserve_missing`` is True.

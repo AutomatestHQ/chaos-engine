@@ -1,0 +1,307 @@
+"""Clean-room Crush lessons: compaction ledger, guards, diagwait, MCP pages (#1145)."""
+from __future__ import annotations
+import hashlib, json, os, re, sqlite3, time
+from pathlib import Path
+KINDS = frozenset({"decision", "constraint", "file_state", "tool_evidence", "open_gap"})
+MAX_COMPACTION_RETRIES_PER_TURN = 1
+CHECKPOINT_OUTPUT_TOKENS = 8192
+MAX_MCP_PAGES = 25
+MAX_MCP_ITEMS = 2500
+_SECRET = re.compile(r"(?i)(api[_-]?key|token|secret|password)\s*[:=]\s*\S+")
+_IMPERATIVE = re.compile(r"(?im)^(goal|instructions)\s*:")
+def scrub(text: str) -> str:
+    raw = str(text or "")
+    redacted = _SECRET.sub(r"\1=[redacted]", raw)
+    secrets = []
+    for match in _SECRET.finditer(raw):
+        value = match.group(0)
+        for sep in ("=", ":"):
+            if sep in value:
+                token = value.split(sep, 1)[1].strip()
+                if token:
+                    secrets.append(token.encode("utf-8"))
+                break
+    if secrets:
+        try:
+            from runtime.secret_guard import _scrub_bytes
+            redacted = _scrub_bytes(redacted.encode("utf-8"), secrets).decode("utf-8", "replace")
+        except Exception:
+            pass
+    return redacted
+def ledger_path(root: Path) -> Path:
+    return Path(root) / ".chaos-engine-state" / "compaction-ledger.sqlite3"
+def open_ledger(root: Path) -> sqlite3.Connection:
+    path = ledger_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("PRAGMA busy_timeout=5000")
+    con.execute("""CREATE TABLE IF NOT EXISTS compaction_ledger (
+        entry_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, seq INTEGER NOT NULL,
+        cut_turn_seq INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('decision','constraint','file_state','tool_evidence','open_gap')),
+        summary_text TEXT NOT NULL, relevance INTEGER NOT NULL DEFAULT 1, source_refs_json TEXT NOT NULL DEFAULT '[]',
+        retires_entry_id TEXT, created_at_ms INTEGER NOT NULL, UNIQUE(session_id, seq))""")
+    cols = {row[1] for row in con.execute("PRAGMA table_info(compaction_ledger)")}
+    if "summary_cut" not in cols:
+        con.execute("ALTER TABLE compaction_ledger ADD COLUMN summary_cut INTEGER NOT NULL DEFAULT 0")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_compaction_session_seq ON compaction_ledger(session_id, seq ASC)")
+    con.commit()
+    os.chmod(path, 0o600)
+    return con
+def append_entry(root: Path, session_id: str, kind: str, summary: str, *, cut_turn_seq: int = 0, source_refs: list | None = None) -> dict:
+    if kind not in KINDS:
+        raise ValueError(f"bad kind {kind}")
+    text = scrub(summary)
+    refs = scrub(json.dumps(source_refs or [], separators=(",", ":")))
+    con = open_ledger(root)
+    try:
+        seq = int(con.execute("SELECT COALESCE(MAX(seq),0)+1 FROM compaction_ledger WHERE session_id=?", (session_id,)).fetchone()[0])
+        entry_id = hashlib.sha256(f"{session_id}:{seq}:{text}".encode()).hexdigest()[:32]
+        con.execute("INSERT INTO compaction_ledger(entry_id,session_id,seq,cut_turn_seq,kind,summary_text,source_refs_json,created_at_ms,summary_cut) VALUES (?,?,?,?,?,?,?,?,?)",
+                    (entry_id, session_id, seq, int(cut_turn_seq), kind, text, refs, int(time.time() * 1000), int(cut_turn_seq)))
+        con.commit()
+        return {"entry_id": entry_id, "seq": seq, "kind": kind}
+    finally:
+        con.close()
+def recall(root: Path, session_id: str, *, kind: str = "", query: str = "", limit: int = 8) -> list[dict]:
+    con = open_ledger(root)
+    try:
+        sql = "SELECT entry_id, seq, kind, summary_text, cut_turn_seq, summary_cut FROM compaction_ledger WHERE session_id=?"
+        args: list = [session_id]
+        if kind:
+            sql += " AND kind=?"
+            args.append(kind)
+        if query:
+            sql += " AND summary_text LIKE ?"
+            args.append(f"%{query}%")
+        sql += " ORDER BY seq ASC LIMIT ?"
+        cap = max(1, min(int(limit), 32))
+        args.append(cap)
+        rows = [{"entry_id": r[0], "seq": r[1], "kind": r[2], "summary_text": r[3], "cut_turn_seq": r[4], "summary_cut": r[5]} for r in con.execute(sql, args)]
+        if query and len(rows) < cap:
+            rows.extend(_recall_spilled(Path(root), query, cap - len(rows)))
+        return rows
+    finally:
+        con.close()
+def _recall_spilled(root: Path, query: str, limit: int) -> list[dict]:
+    try:
+        path = Path(root) / ".chaos-engine-state" / "tool-output" / "output.db"
+        if not path.is_file() or not query:
+            return []
+        con = sqlite3.connect(path)
+        try:
+            found = con.execute("SELECT id, body FROM outputs WHERE body LIKE ? LIMIT ?", (f"%{query}%", int(limit))).fetchall()
+        finally:
+            con.close()
+        return [{"entry_id": f"spill-{row[0]}", "seq": 0, "kind": "tool_evidence", "summary_text": scrub(str(row[1])[:400]), "cut_turn_seq": 0, "summary_cut": 0} for row in found]
+    except Exception:
+        return []
+def passive_capsule(sections: dict) -> str:
+    order = ("Completed State", "Verified File Hashes", "Active Constraints", "Remaining Checklist Items")
+    lines = []
+    for title in order:
+        body = str(sections.get(title) or "").strip()
+        if _IMPERATIVE.search(body):
+            raise ValueError("imperative compaction heading refused")
+        lines.append(f"{title}\n{body}")
+    tools = str(sections.get("tool_names") or "")[:240]
+    if tools:
+        lines.append("Host Tools\n" + tools)
+    return "\n\n".join(lines) + "\n"
+def compaction_budget(thinking_tokens: int = 0) -> dict:
+    return {"retries": MAX_COMPACTION_RETRIES_PER_TURN, "checkpoint_output_tokens": CHECKPOINT_OUTPUT_TOKENS + max(0, int(thinking_tokens))}
+def confine(root: Path, candidate: Path) -> Path:
+    root_real = Path(root).resolve(strict=False)
+    target = Path(candidate).resolve(strict=False)
+    target.relative_to(root_real)
+    return target
+def record_read(state: Path, session_id: str, path: Path) -> dict:
+    path = Path(path)
+    st = path.stat()
+    rec = {"session_id": session_id, "realpath": str(path.resolve()), "read_at_ms": int(time.time() * 1000), "mtime_ns": st.st_mtime_ns, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    state = Path(state)
+    state.parent.mkdir(parents=True, exist_ok=True)
+    rows = json.loads(state.read_text(encoding="utf-8")) if state.is_file() else []
+    rows = [r for r in rows if not (r.get("session_id") == session_id and r.get("realpath") == rec["realpath"])]
+    rows.append(rec)
+    state.write_text(json.dumps(rows), encoding="utf-8")
+    os.chmod(state, 0o600)
+    return rec
+def stale_write(state: Path, session_id: str, path: Path) -> str:
+    path = Path(path)
+    if not path.is_file() or not Path(state).is_file():
+        return ""
+    real = str(path.resolve())
+    rows = json.loads(Path(state).read_text(encoding="utf-8"))
+    prev = next((r for r in rows if r.get("session_id") == session_id and r.get("realpath") == real), None)
+    if not prev:
+        return ""
+    st = path.stat()
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if st.st_mtime_ns != prev.get("mtime_ns") or digest != prev.get("sha256"):
+        return f"CE_STALE_FILE_WRITE: {path} modified since last read"
+    return ""
+def headless_env(base: dict | None = None) -> dict:
+    env = dict(os.environ if base is None else base)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GCM_INTERACTIVE"] = "never"
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+    env["GPG_TTY"] = ""
+    return env
+def ring_cap(data: bytes, head: int = 65536, tail: int = 32768) -> bytes:
+    if len(data) <= head + tail:
+        return data
+    omitted = len(data) - head - tail
+    return data[:head] + f"\n... omitted {omitted} bytes ...\n".encode() + data[-tail:]
+class DiagnosticSettleBarrier:
+    def __init__(self, give_up_ms: int = 1000, settle_ms: int = 300):
+        self.give_up_ms, self.settle_ms = give_up_ms, settle_ms
+    def wait(self, publish_count, clock=time.monotonic, sleeper=time.sleep) -> dict:
+        start = clock()
+        mark = int(publish_count())
+        first = None
+        while (clock() - start) * 1000 < self.give_up_ms:
+            now = int(publish_count())
+            if now > mark:
+                first = clock()
+                break
+            sleeper(0.01)
+        if first is None:
+            return {"settled": False, "reason": "give_up"}
+        last_change, last = first, int(publish_count())
+        while (clock() - last_change) * 1000 < self.settle_ms:
+            if (clock() - start) * 1000 >= self.give_up_ms + self.settle_ms:
+                break
+            sleeper(0.01)
+            now = int(publish_count())
+            if now != last:
+                last, last_change = now, clock()
+        return {"settled": True, "publications": last}
+def checker_active(root: Path, touched: Path) -> bool:
+    markers = {"pyproject.toml": {".py"}, "pom.xml": {".java"}, "tsconfig.json": {".ts", ".tsx", ".js"}, "go.mod": {".go"}}
+    root, touched = Path(root), Path(touched)
+    for marker, exts in markers.items():
+        if (root / marker).is_file() and touched.suffix in exts:
+            return True
+    return False
+def paginate(fetch, key: str) -> list:
+    items, cursor, seen, pages = [], None, set(), 0
+    while True:
+        pages += 1
+        if pages > MAX_MCP_PAGES:
+            raise RuntimeError("CE_MCP_PAGINATION_OVERFLOW")
+        params = {"cursor": cursor} if cursor else {}
+        raw = fetch(params)
+        page = raw.get(key) if isinstance(raw, dict) else None
+        if not isinstance(page, list):
+            page = raw if isinstance(raw, list) else []
+        items.extend(x for x in page if isinstance(x, dict))
+        if len(items) > MAX_MCP_ITEMS:
+            raise RuntimeError("CE_MCP_PAGINATION_OVERFLOW")
+        cursor = raw.get("nextCursor") if isinstance(raw, dict) else None
+        if not cursor:
+            return items
+        if cursor in seen:
+            raise RuntimeError("CE_MCP_PAGINATION_OVERFLOW")
+        seen.add(cursor)
+def store_oauth_token(state_dir: Path, token: dict) -> Path:
+    path = Path(state_dir) / "mcp-oauth.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(token), encoding="utf-8")
+    os.chmod(path, 0o600)
+    return path
+def load_oauth_token(state_dir: Path) -> dict:
+    path = Path(state_dir) / "mcp-oauth.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+def nested_commands(command: str) -> tuple[str, ...]:
+    text = str(command or "")
+    found = [text] if text else []
+    for match in re.finditer(r"\$\(([^()]*)\)|`([^`]*)`", text):
+        inner = (match.group(1) or match.group(2) or "").strip()
+        if inner:
+            found.append(inner)
+    for match in re.finditer(r"(?:^|[\s;|&])(?:[\w./-]*/)?(?:ba|z|da)?sh\s+-c\s+(['\"])(.*?)\1", text):
+        if match.group(2).strip():
+            found.append(match.group(2).strip())
+    for match in re.finditer(r"(?:python3?(?:\.\d+)?\s+-c|node\s+-e)\s+(['\"])(.*?)\1", text):
+        if match.group(2).strip():
+            found.append(match.group(2).strip())
+    return tuple(dict.fromkeys(found))
+def linux_pdeathsig() -> None:
+    if os.name != "posix" or not hasattr(os, "uname") or os.uname().sysname != "Linux":
+        return
+    try:
+        import ctypes, signal
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGTERM)
+    except Exception:
+        pass
+def project_root(start: Path) -> Path:
+    cur = Path(start).resolve(strict=False)
+    for cand in (cur, *cur.parents):
+        if (cand / ".git").exists() or (cand / ".chaos-engine").exists():
+            return cand
+    return cur
+def claimed_inside(root: Path, candidate: Path) -> bool:
+    raw = Path(candidate)
+    root_real = Path(root).resolve(strict=False)
+    if not raw.is_absolute():
+        return True
+    if ".." in raw.parts:
+        return True
+    text, base = str(raw), str(root_real)
+    return text == base or text.startswith(base + os.sep)
+def confine_claimed(root: Path, candidate: Path) -> Path:
+    raw = Path(candidate)
+    target = raw if raw.is_absolute() else Path(root) / raw
+    if claimed_inside(root, raw):
+        return confine(root, target)
+    return target.resolve(strict=False)
+def read_state_path(root: Path) -> Path:
+    return Path(root) / ".chaos-engine-state" / "read-files.json"
+def file_access_guard(tool_name: str, tool_input: object, cwd: Path, session_id: str = "") -> str:
+    if not isinstance(tool_input, dict):
+        return ""
+    root = project_root(cwd)
+    kind = str(tool_name or "").casefold().replace("_", "")
+    paths = []
+    for key in ("file_path", "path", "Path", "AbsolutePath", "target"):
+        val = tool_input.get(key)
+        if isinstance(val, str) and val.strip():
+            paths.append(val.strip())
+    sid = session_id or "hook"
+    state = read_state_path(root)
+    reads = kind in {"read", "readfile", "viewfile", "view", "grep", "grepsearch"}
+    writes = kind in {"write", "edit", "multiedit", "applypatch", "patch", "writefile", "strreplace"}
+    for raw in paths:
+        try:
+            resolved = confine_claimed(root, Path(raw).expanduser())
+        except (ValueError, OSError):
+            return "Blocked path escape outside the project root."
+        if writes:
+            stale = stale_write(state, sid, resolved)
+            if stale:
+                return stale
+        if reads and resolved.is_file():
+            try:
+                if resolved.stat().st_size <= 8 * 1024 * 1024:
+                    record_read(state, sid, resolved)
+            except OSError:
+                pass
+    return ""
+def main(argv: list[str] | None = None) -> int:
+    import argparse, sys
+    p = argparse.ArgumentParser(prog="tool.py recall")
+    p.add_argument("--session", required=True)
+    p.add_argument("--kind", default="")
+    p.add_argument("--query", default="")
+    p.add_argument("--limit", type=int, default=8)
+    p.add_argument("--root", type=Path, default=Path.cwd())
+    a = p.parse_args(argv)
+    print(json.dumps(recall(a.root, a.session, kind=a.kind, query=a.query, limit=a.limit), sort_keys=True))
+    return 0

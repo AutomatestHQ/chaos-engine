@@ -1,5 +1,4 @@
 """Surface checks for design_qc.py: web tokens, a11y, colour, captions, stills, decks, Arabic and OG images.
-
 Sources: the batch-3 cards W07-W14, V10, I01, S04 and L07 (re-expressed rules, pins in INVENTORY.md).
 Each check is red-then-green tested in tests/scripts/test_ce_design_batch3.py (deck review checks: test_ce_design_decks.py).
 """

@@ -1,7 +1,6 @@
 from __future__ import annotations
 def merge_documentation_graph(graph_json: Path, indexed: dict) -> dict:
     """Replace generated documentation pages, sections and edges in a Graphify graph.json.
-
     A section node's label is its heading trail under the page title and its body
     text rides in ``rationale``, which Graphify's query scorer reads.
     """
@@ -19,9 +18,7 @@ def merge_documentation_graph(graph_json: Path, indexed: dict) -> dict:
     if not isinstance(edges, list):
         edges = []
     if edge_key == "edges" and isinstance(graph.get("links"), list):
-        # The old merger could write docs into edges beside legacy code links.
         edges = edges + graph.pop("links")
-    # Incremental extraction can carry forward the previous documentation layer.
     nodes = [node for node in nodes if not isinstance(node, dict) or not _is_documentation_id(node.get("id"))]
     doc_targets: dict[tuple[str, str], str] = {}
     doc_edges: list[dict] = []
@@ -102,7 +99,6 @@ def _documentation_filing_path(directory: Path) -> Path:
     return directory / "documentation-pages.json"
 def write_documentation_filing(directory: Path, indexed: dict) -> Path:
     """Record the pages a documentation mine files, including .mdx.
-
     Palace pages sit beside the palace. Graphify-out keeps its own filing.
     """
     legacy = directory / "documentation-pages.json"
@@ -343,7 +339,6 @@ def _refresh_graphify(
     invoke: Runner,
 ) -> None:
     """Extract Graphify into the shared graphify-out for one detached snapshot.
-
     Stage beside the target so the extract and the publish stay on one filesystem.
     ``scratch`` remains the caller's cleanup directory and is not the extract out dir.
     """
@@ -720,7 +715,6 @@ def cleanup_store_snapshot(cwd: Path, common: Path) -> bool:
     return removed
 def ensure_store_snapshot(cwd: Path, common: Path, revision: str) -> Path:
     """Check out ``revision`` in the one reused snapshot.
-
     A fresh temporary directory on every refresh gives every file a new
     absolute path. MemPalace's unchanged-file skip then never matches, and
     each refresh re-embeds the whole tree. Reusing this path keeps mtimes
@@ -745,14 +739,9 @@ def ensure_store_snapshot(cwd: Path, common: Path, revision: str) -> Path:
             shutil.rmtree(snapshot)
         _git(cwd, "worktree", "add", "--detach", str(snapshot), revision)
     return snapshot
-# A project mine checks every file against the palace one query at a time; on a large palace
-# that full pass takes hours. Mine only what changed since the stamped revision (#7465).
-# A large change set stays incremental: never force a full remine solely because many
-# files changed. Full remine only when the stamped revision is missing or not an ancestor.
 def incremental_mine_paths(snapshot: Path, previous: str | None, revision: str) -> list[str] | None:
     """
     Files added or modified since ``previous``, or None when a full mine is required.
-
     Full mine only when there is no stamped revision or it is not an ancestor of
     ``revision`` (missing index stamp / rewritten history). Corrupt or format-changed
     indexes are decided by ``mempalace_mine_decision`` on the project-mine path.
@@ -778,7 +767,6 @@ def incremental_mine_paths(snapshot: Path, previous: str | None, revision: str) 
     return [line for line in changed.splitlines() if line.strip()]
 def confine_rules(paths: list[str]) -> list[str]:
     """Anchored ignore rules that keep exactly ``paths``, honoured by git and MemPalace.
-
     A wildcard ``!*/`` makes MemPalace un-ignore every file under every directory, turning an
     incremental mine into a full walk; so open each ancestor directory explicitly instead.
     """
@@ -798,7 +786,6 @@ def _mine_only(
     progress_paths: list[Path] | None = None,
 ) -> None:
     """Mine just ``paths``: a temporary root ``.gitignore`` hides every other file from the miner.
-
     Files stay on disk with their mtimes, so a later full mine still skips them. The original
     ``.gitignore`` (bytes and mtime) is restored even when the mine fails.
     """
@@ -841,7 +828,6 @@ def _structural_mine_python(launcher: Path) -> Path | None:
     return None
 def fast_mine_prefix(mempalace: str) -> list[str]:
     """Run the mine through ``mempalace_fast_mine.py`` under MemPalace's interpreter (4.8x faster writes).
-
     A structural interpreter (uv tool tree, including paths with spaces) wins over the shebang.
     Without either, the plain CLI runs.
     """
@@ -921,7 +907,6 @@ def _mine_full_tree(
     progress_paths: list[Path] | None = None,
 ) -> None:
     """Mine product files on the drawers default, then harness files into their collection.
-
     A non-git tree is one mine. Rewriting a live ``.gitignore`` is a git-only confine.
     """
     if not (snapshot / ".git").exists():
@@ -984,7 +969,6 @@ def _refresh_mempalace(
     if wing:
         mine.extend(["--wing", wing])
     paths = incremental_mine_paths(snapshot, palace_indexed_revision(palace), revision)
-    # The job log is the only progress signal for a mine that can run for many minutes.
     scope = "full tree" if paths is None else f"incremental, {len(paths)} changed file(s)"
     _stderr_note(f"stores: mempalace mine ({scope}) at {revision[:12]}", flush=True)
     if paths is None:
@@ -1123,7 +1107,6 @@ def refresh(
     sync_origin: bool = True,
 ) -> int:
     """Pull origin default branch when applicable, then index shared stores (#488).
-
     Allowed from any worktree. Fast-forwards clean primary default branch to
     ``origin/<default>`` when an ``origin`` remote exists. A store already
     indexed at that tip is left alone.
@@ -1139,7 +1122,6 @@ def refresh(
     if unknown:
         raise RuntimeError(f"unsupported store component: {sorted(unknown)[0]}")
     if _git_metadata_husk(Path(cwd)):
-        # Do not index a husk. Git would walk into a parent repository.
         return 0
     common = resolve_common_dir(cwd)
     if common is None and not is_git_work_tree(cwd):
@@ -1150,7 +1132,6 @@ def refresh(
                 flush=True,
             )
             return 0
-        # #7487: non-git projects bind stores to one content fingerprint.
         def _pending(name: str) -> bool:
             return name in selected and not _component_current(cwd, name)
         if not any(_pending(name) for name in ("graphify", "mempalace", "memory")):
@@ -1259,7 +1240,6 @@ def refresh(
     except RefreshBusy:
         if not if_stale:
             raise
-        # The attempt never started. Drop the stamp so the next commit can retry.
         (common / "chaos-engine" / ATTEMPT_STAMP).unlink(missing_ok=True)
         print("stores: refresh already running in another process; skipped", file=sys.stderr)
     except Exception:
@@ -1363,7 +1343,6 @@ def refresh_priority_argv(command: list[str]) -> list[str]:
     return [*prefix, *command]
 def maybe_spawn_refresh(cwd: Path, *, popen: Callable[..., object] = subprocess.Popen) -> str:
     """Start one detached refresh when the shared store is behind the local tip.
-
     The stamp is the revision already attempted, not a calendar day. A later
     default-branch commit spawns again. The same tip does not spawn again while
     that attempt is in flight. A failed ``--if-stale`` attempt may retry once.

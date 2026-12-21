@@ -1,17 +1,12 @@
 """Wave stagger and offline historical review backtest (#1057)."""
 from __future__ import annotations
-
 import argparse, json, re, subprocess, sys, threading
 from pathlib import Path
-
 DEFAULT_PREFIX_STAGGER_MS = 5000
-
-
 def dispatch_staggered_wave(ws, *, stagger_ms=5000):
     if len(ws) <= 1 or stagger_ms <= 0:
         return {"results": [w(lambda: None) for w in ws], "telemetry": [{"worker_index": i, "trigger": "single_worker" if len(ws) == 1 else "disabled"} for i in range(len(ws))]}
     res, ev = [None] * len(ws), threading.Event()
-
     def go(i, f):
         try:
             res[i] = f(ev.set if not i else (lambda: None))
@@ -20,7 +15,6 @@ def dispatch_staggered_wave(ws, *, stagger_ms=5000):
         finally:
             if not i:
                 ev.set()
-
     t0 = threading.Thread(target=go, args=(0, ws[0]))
     t0.start()
     tr = "stream_start" if ev.wait(stagger_ms / 1000) else "timeout_elapsed"
@@ -28,33 +22,24 @@ def dispatch_staggered_wave(ws, *, stagger_ms=5000):
     [t.start() for t in ts[1:]]
     [t.join() for t in ts]
     return {"results": res, "telemetry": [{"worker_index": 0, "trigger": "leader"}] + [{"worker_index": i, "trigger": tr} for i in range(1, len(ws))]}
-
-
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False)
-
-
 def _review_rules(repo: Path) -> str:
     for path in (repo / "REVIEW.md", repo / "harness" / "REVIEW.md"):
         if path.is_file():
             return path.read_text(encoding="utf-8")
     return "important findings need a concrete failure_scenario"
-
-
 def _rules_cover(rules: str, bug: str) -> bool:
     text = rules.casefold()
     if "flag removed defects" in text or "removed defect" in text:
         return True
     tokens = re.findall(r"[a-z0-9_./-]{4,}", bug.casefold())
     return any(tok in text for tok in tokens)
-
-
 def review_backtest(repo: Path, commits: list[str]) -> dict:
     harness = Path(__file__).resolve().parents[1]
     if str(harness) not in sys.path:
         sys.path.insert(0, str(harness))
     from runtime.review_packet import filter_and_cap_findings
-
     rules = _review_rules(repo)
     rows, recalled, tokens, demoted = [], 0, 0, 0
     for sha in commits:
@@ -80,8 +65,6 @@ def review_backtest(repo: Path, commits: list[str]) -> dict:
     recall = recalled / n
     per = recall / (tokens / 1000.0) if tokens else 0.0
     return {"recall": recall, "tokens": tokens, "recall_per_1k": per, "auto_demoted": demoted, "commits": rows}
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Offline review backtest")
     ap.add_argument("--review-backtest", action="store_true")
@@ -108,7 +91,5 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps(report, sort_keys=True))
     print(f"recall={report['recall']:.3f} tokens={report['tokens']} recall_per_1k={report['recall_per_1k']:.3f} auto_demoted={report['auto_demoted']}")
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

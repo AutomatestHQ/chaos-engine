@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Export and import learned heuristics and repeat-failure notes.
-
 Derived indexes (graphify-out, mempalace) are not part of the bundle.
 A secret-pattern hit refuses the write. Client-name denylist tokens are scrubbed.
 """

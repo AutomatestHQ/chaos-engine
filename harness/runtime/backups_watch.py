@@ -1,12 +1,9 @@
 """Optional watcher for a backups parking directory.
-
 Prefer ``inotifywait`` when installed; otherwise poll mtime/inode snapshots.
 Logs JSON lines to ``~/.local/state/chaos-engine/backups-watch.log``.
 Doctor documents how to start it; tests never auto-start a daemon.
-
 Set ``CHAOS_BACKUPS_WATCH_PATH`` (or pass ``--path``) to the backups root.
 There is no machine-specific default in the portable core.
-
 Usage:
   python3 .chaos-engine/tool.py backups-watch --path DIR [--poll-seconds N]
   python3 .chaos-engine/runtime/backups_watch.py --self-test
@@ -116,7 +113,6 @@ def _diff_events(before: dict[str, tuple[int, int, bool]], after: dict[str, tupl
     events: list[tuple[str, str]] = []
     gone = set(before) - set(after)
     appeared = set(after) - set(before)
-    # Heuristic moves: same inode left one path and appeared at another.
     by_ino_gone = {before[p][0]: p for p in gone}
     for path in list(appeared):
         ino = after[path][0]
@@ -131,7 +127,6 @@ def _diff_events(before: dict[str, tuple[int, int, bool]], after: dict[str, tupl
 def poll_loop(root: Path, seconds: float, once: bool = False) -> int:
     previous = _load_snapshot(root) or _snapshot(root)
     if once and not _snapshot_store(root).is_file():
-        # First --once seeds the baseline without sleeping, so a later --once can diff.
         _save_snapshot(root, previous)
         return 0
     while True:

@@ -55,13 +55,11 @@ delete process.env.PONYTAIL_DEFAULT_MODE;
 const caveman = require(process.argv[4]);
 const parse = require(process.argv[5]);
 const ponytail = require(process.argv[6]);
-
 function writeConfig(dir, mode) {
   const folder = path.join(home, dir);
   fs.mkdirSync(folder, {recursive: true});
   fs.writeFileSync(path.join(folder, 'config.json'), JSON.stringify({defaultMode: mode}));
 }
-
 function resolve(at) {
   process.chdir(at);
   const modes = {};
@@ -69,7 +67,6 @@ function resolve(at) {
   modes.ponytail = ponytail.getDefaultMode();
   return modes;
 }
-
 const lines = [];
 for (const label of ['off-run-1', 'off-run-2']) {
   writeConfig('caveman', 'off');

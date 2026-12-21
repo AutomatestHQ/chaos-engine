@@ -27,6 +27,9 @@ def begin(path: Path, state_dir: Path) -> dict:
   state_dir.mkdir(parents=True, exist_ok=True)
   rec = {"path": str(path), "expected_version": digest(path) if path.is_file() else "", "mtime": path.stat().st_mtime if path.is_file() else 0}
   (state_dir / "session.json").write_text(json.dumps(rec), encoding="utf-8")
+  if path.is_file():
+    from runtime.cob_crush import record_read
+    record_read(state_dir / "reads.json", "edit", path)
   _wal_save(state_dir, path, f"begin:{rec['expected_version'] or 'new'}:{int(rec['mtime'])}", rec)
   return rec
 def catch_up(path: Path, session: dict, draft: dict) -> dict:
@@ -55,6 +58,9 @@ def commit(path: Path, session: dict, draft: dict, state_dir: Path) -> dict:
     shadow.write_text(json.dumps(draft), encoding="utf-8")
     plan["shadow_path"] = str(shadow)
     return plan
+  stale = stale_guard(state_dir / "reads.json", "edit", path)
+  if stale:
+    return {"mode": "stale", "committed": False, "reason": stale}
   import tempfile
   path = Path(path)
   fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
@@ -97,5 +103,8 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps(res)); return 0 if args[0] == "catch-up" or res.get("committed") else 1
   print("usage: tool.py edit-session {begin PATH STATE | catch-up|commit PATH STATE DRAFT}")
   return 0 if args[:1] in (["-h"], ["--help"]) else 2
+def stale_guard(state, session_id, path):
+  from runtime.cob_crush import stale_write
+  return stale_write(state, session_id, path)
 if __name__ == "__main__":
   raise SystemExit(main())

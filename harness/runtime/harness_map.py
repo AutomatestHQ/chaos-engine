@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Generate and check the lazy harness map (#7242): one line per harness file.
-
 Entry prints one pointer line; bodies load on demand. Zero LLM, stdlib only.
-
     python3 .chaos-engine/runtime/harness_map.py --check
     python3 chaos-engine/runtime/harness_map.py --write   # repo-only: source tree
 """
@@ -15,7 +13,6 @@ import sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]
 MAP = "references/harness-map.md"
-# WIDTH=48 keeps the generated lazy map compact; repo-only 16384-byte chain budgets live in scripts/ci/agent_guidance_budget.json.
 WIDTH = 48
 SCOPES = (
     ("Core", ("identity.md",)),
@@ -75,7 +72,6 @@ def mapped_files(root: Path = HERE) -> list[tuple[str, str]]:
     return rows
 def _listed_source(root: Path, relative: str) -> Path:
     """Resolve a map label to the file the summary is taken from.
-
     Entry scripts live at the repo or installer root. Runtime and hooks live
     under the harness tree. A label stays harness-relative either way.
     """
@@ -168,9 +164,6 @@ def main(argv: list[str] | None = None, repo: Path | None = None) -> int:
     if current != rendered:
         print(f"{MAP} is stale: run python3 chaos-engine/runtime/harness_map.py --write", file=sys.stderr)
         return 1
-    # Budget fixtures pass a temp repo. Route surfaces are this checkout only.
-    # Import the sibling by path insert, not importlib: a new stdlib import
-    # rewrites the README python-libraries inventory.
     real = repo is None or Path(repo).resolve() in {HERE.resolve(), HERE.parent.resolve()}
     if real and (HERE / "skills/chaos-engine/SKILL.md").is_file():
         runtime = str((HERE / "runtime").resolve())

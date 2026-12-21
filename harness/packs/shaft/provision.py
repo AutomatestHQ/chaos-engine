@@ -379,7 +379,6 @@ def ensure_shaft_provisioned(
             if existing_proj is not None:
                 skills_res = existing_proj
             elif trigger == "installer" and (canonical / ".chaos-engine" / "manifest.json").is_file():
-                # Never write unsealed files into an already-sealed project overlay (#920).
                 if info.get("kind") == "core":
                     skills_res = {"status": "skipped", "downloads": 0, "tag": "local", "receipt": {"tag": "local", "commit": "local"}}
                 else:

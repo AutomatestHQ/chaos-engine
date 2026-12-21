@@ -47,7 +47,6 @@ def _find_item(document: dict[str, Any], item_id: str) -> dict[str, Any]:
         if isinstance(item, dict) and item.get("id") == cleaned:
             return item
     raise ValueError(f"unknown heuristic id: {cleaned}")
-# Privacy: reject secrets, paths, URLs, transcripts while preserving technical backticks/flags (#787 BUG-08).
 PRIVATE = (
     re.compile(r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)[A-Za-z0-9_:=./+\-]{8,}"),
     re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
@@ -225,7 +224,6 @@ def record_feedback(
     document = load_index(project)
     item = _find_item(document, item_id)
     item[name] = _counter(item, name) + 1
-    # Normalize the sibling counter so legacy items persist both keys.
     item["helpful"] = _counter(item, "helpful")
     item["harmful"] = _counter(item, "harmful")
     if task_key and str(task_key).strip():

@@ -106,7 +106,6 @@ def render_retro_card(
         if not lines:
             lines.append(_clamp(f"[retro:{ui_state}] episode={ep_id} memories=0 pending=0", max_w))
         return "\n".join(lines) + "\n"
-    # TTY wide (>= 80) or compact (44-79)
     if ui_state == "error":
         err = str(payload.get("error") or "Missing required retrospective sections.")
         body = [

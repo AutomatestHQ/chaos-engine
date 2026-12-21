@@ -170,7 +170,6 @@ def _rule_bytes(project: Path) -> bytes:
     return b"\n".join((rules / name).read_bytes() for name in grok_model_load.INJECTED_RULES)
 def test_grok_session_and_subagent_read_injected_rules_not_the_source(tmp_path):
     """Grok session and subagent prompts are the `.grok/rules` bytes.
-
     Cursor, Claude, and Codex are named gaps. This test does not read their
     injected text, and a SessionStart systemMessage is not the prompt.
     """

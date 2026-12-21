@@ -1,5 +1,4 @@
 """Installer failure reporting: [CODE] plus what, why, and a copy-paste fix.
-
 Failure hides the traceback unless --verbose.
 """
 from __future__ import annotations
@@ -38,7 +37,6 @@ def format_failure(
     error: BaseException | None = None,
 ) -> str:
     """Render one failure: [CODE] what / why / fix-next.
-
     The traceback is omitted unless verbose is true.
     """
     if isinstance(failure, Failure):
@@ -74,7 +72,6 @@ def report_failure(
     include_traceback: bool = False,
 ) -> int:
     """Print the failure to ``stream`` (stderr default) and return exit code 1.
-
     The traceback is hidden unless --verbose.
     """
     if stream is None:

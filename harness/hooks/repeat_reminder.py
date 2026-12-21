@@ -1,5 +1,4 @@
 """Advisory reminder when one tool repeats with the same arguments.
-
 The reminder is context for the model. It is never a deny. Bookkeeping tools
 in EXCLUDED_TOOLS neither increment nor reset the chain. State is in-memory
 for this process; a new user turn clears one session.

@@ -25,7 +25,6 @@ OWNED_SPAN = re.compile(
 )
 CODEX_CAP = 32 * 1024
 CLAUDE_LINE_CAP = 200
-# Installer writes these. A budget warning must not tell the operator to shorten them.
 _INSTALLER_OWNED_HOST_FILES = frozenset({
     ".claude/settings.json",
     ".codex/hooks.json",

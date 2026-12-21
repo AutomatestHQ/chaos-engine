@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
 Apply a harness candidate only behind the eval suite, and keep an archive (#6518).
-
 DGM (2505.22954) and SICA (2504.15228): the previous body is archived before a
 new body is stored. Nothing here edits a shipped chaos-engine file.
 """

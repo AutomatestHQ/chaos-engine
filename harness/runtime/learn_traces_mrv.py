@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Map-reduce-verify file contract for portable learn (#5847).
-
 Isolated from collect so host TUI workflows are never vendored here.
 """
 from __future__ import annotations
@@ -34,17 +33,14 @@ STOPWORDS = frozenset(
     }
 )
 MAP_PROMPT = """# Map batch (isolated)
-
 Read only the session JSON files listed in this batch. Extract:
 - repeated human phrases worth encoding as overlay policy
 - stale skill lines / unused loaded surfaces
 - gaps (jobs humans re-explained)
-
 Cite session `id` values. Invent nothing. Write JSON to the batch path.
 Do not edit ~/.grok/skills. Do not open other batches.
 """
 REDUCE_PROMPT = """# Reduce (isolated)
-
 Fold every map/batch-*.json note into one synthesis.json.
 Open candidate overlay files under chaos-engine/ (or installed .chaos-engine/
 source pointers) as context only. Invent nothing.
@@ -52,7 +48,6 @@ Targets must be git-tracked overlay paths (chaos-engine/... or patches/*.diff).
 Never propose ~/.grok/skills/... as the primary write.
 """
 VERIFY_PROMPT = """# Verify skeptics (isolated)
-
 Three independent checks: phrases, stale lines, deletes.
 Keep or drop candidates from reduce/synthesis.json. Add nothing.
 Fail closed when evidence (session ids) is missing.
@@ -406,7 +401,6 @@ def _write_verify(
                 + " (first-run: curate only, no auto-delete)"
             ).strip()
         kept.append(action)
-    # First-run: deletes never survive as auto actions.
     kept = [item for item in kept if item.get("kind") != "curate-delete"]
     phrases = {
         "schemaVersion": 1,

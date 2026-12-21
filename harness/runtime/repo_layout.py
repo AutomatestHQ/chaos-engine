@@ -74,7 +74,6 @@ def install_doc(repo: Path) -> Path:
     return preferred
 def brand_root(repo: Path) -> Path:
     """Return the first brand directory that exists.
-
     Preference: the design-skills pack that ships with an install, then the
     repo source tree under docs/brand, then a legacy checkout that still has
     the old assets directory. A missing pack raises.
@@ -105,13 +104,11 @@ def references_root(repo: Path) -> Path:
     if preferred.is_dir():
         return preferred
     return repo / "references"
-# Thin router basename -> topic directory under references_root (#599).
 THIN_REFERENCE_ROUTERS = {
     "execution-workflows.md": "workflows",
 }
 def reference_corpus(repo: Path, name: str) -> str:
     """Prose for a reference. Split routers concatenate their topic files.
-
     A known thin router is not the prose source once its topic directory
     exists. Callers that only need the link index read the router file.
     """
@@ -125,7 +122,6 @@ def reference_corpus(repo: Path, name: str) -> str:
     return (root / name).read_text(encoding="utf-8")
 def execution_workflows_corpus(repo: Path) -> str:
     """Full execution-workflow prose after the topic split (#596).
-
     ``execution-workflows.md`` is only the router. Tests and doc greps that need
     section bodies read the ``workflows/*.md`` topics through this helper.
     """

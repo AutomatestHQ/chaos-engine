@@ -299,7 +299,6 @@ def launcher_name(command: str) -> str:
     return normalized.rsplit("/", 1)[-1]
 def executable_probe_kind(path: str | None) -> str:
     """Classify one launcher path. A Store alias and a missing path are equally unusable.
-
     POSIX ``which`` already returns nothing for a missing binary. Windows
     ``which`` returns the ``WindowsApps`` app-execution alias, which is not an
     interpreter. Callers treat both kinds with one rule.
@@ -385,7 +384,6 @@ def decide_provision_child(
     probes: list[dict[str, str]] | None = None,
 ) -> tuple[str, str]:
     """Decide whether one provision child failed for a real reason.
-
     ``continue`` is the false failure: graphify had nothing to index, or
     graphify's own launcher is a Windows Store stub or a POSIX missing binary
     and the child never started a real extract. A sibling probe does not absorb
@@ -440,7 +438,6 @@ def _run_transient_mempalace_mine(
                 project,
                 runner=runner,
                 extra_environment=extra_environment,
-                # subprocess cannot wait on float("inf"); None means no wall-clock cap.
                 timeout=remaining if math.isfinite(remaining) else None,
             )
         except _AccountCommandError as error:
@@ -487,7 +484,6 @@ def _run_project_setup_command(
     host_probes: list[dict[str, str]] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run one project-setup command.
-
     Windows reupgrade can launch graphify.exe for ``extract`` or
     ``install --platform agents`` and get a non-zero exit with empty streams
     even though ``--version`` still works (#6127, #6166). Retry once (after
@@ -572,7 +568,6 @@ def _run_account_mempalace_setup(
         if command[0] == commands.get("memory") and command[1:2] == ["init"]:
             environment.update(memory_init_environment(project))
         action = mempalace_project_setup_action(command)
-        # MemPalace init prompts to mine unless --auto-mine; decline via EOF.
         stdin = subprocess.DEVNULL if action == "init" else None
         if action == "mine" and background_mine:
             if apply_owned_mempalace_excludes(project):
@@ -743,8 +738,6 @@ def _reprobe_managed_account_runtimes(
             npm=str(managed_npm.resolve()),
             npx=str(managed_npx.resolve()),
         )
-        # Discovery already published the PATH pair. Rewrite the receipt with
-        # the managed siblings before a later step can fail closed.
         publish_user_tool_paths(commands, _published_command_versions(local))
     missing = [
         name for name in ("uv", "python", "node", "java")
@@ -1037,7 +1030,6 @@ def gh_account_plan(
     bin_dir: Path,
 ) -> dict[str, object]:
     """Plan a GitHub CLI install. A found binary downloads nothing.
-
     ``commands`` is an argv list, never a shell string. The probe is ``gh --version``.
     """
     asset = gh_release_asset(version, system, machine)
@@ -1264,7 +1256,6 @@ def _resolve_account_python(
     force: bool = False,
 ) -> tuple[str | None, str | None, str]:
     """R4/R5 interpreter choice for uv tool install on Windows and opt-ins.
-
     ``force`` looks for a signed system CPython after uv's managed interpreter
     was blocked (os error 4551) even when Smart App Control's registry bit is off.
     """
@@ -1600,9 +1591,6 @@ def install_account_dependencies(  # noqa: MC0001 - preflight then ordered accou
             code=code,
             fix_next=APP_CONTROL_FIX_NEXT if code else None,
         )
-    # An injected runner without mine_spawner keeps the mine synchronous.
-    # install.py wraps subprocess.run for tracing (``.inner``); unwrap before deciding.
-    # Upgrades snapshot MemPalace state for rollback, so the mine must finish first.
     background_mine = background_mine_allowed and mempalace_mine_mode() == "background" and (
         mine_spawner is not None
         or runner is subprocess.run
@@ -1805,12 +1793,10 @@ def _download_artifact(
             reporter.trace(f"cache hit {expected[:12]} → {destination.name}")
         return
     if reporter is not None:
-        # Keep Provision as the sole running phase; refresh detail/trace only.
         if getattr(reporter, "current_operation", None) != "Provision dependencies":
             reporter.start("Provision dependencies", detail=url)
         else:
             reporter.trace(f"download {url}")
-            # Update detail via begin_download below.
         reporter.trace(f"download artifact → {destination.name} ({url})")
     digest = hashlib.sha256()
     total = 0

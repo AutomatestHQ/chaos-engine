@@ -9,7 +9,6 @@ def prove_red(
     expected_hit_substr: str | None = None,
 ) -> dict[str, Any]:
     """Run *gate* on *bad_fixture*; raise AssertionError unless FAIL.
-
     Returns the gate payload for the test to assert hit codes.
     """
     result = gate(bad_fixture)

@@ -1,5 +1,4 @@
 """Issue 585: overlay push measures the hook cwd, not the session checkout.
-
 The hook process stays on a dirty primary. The event cwd is a clean linked
 worktree. A push with no ``-C`` must not report that primary's bundle_bytes.
 ``git -C`` the worktree still satisfies the head-destination check.

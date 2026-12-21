@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Consumer-repository install mode: keep the overlay out of `git status` (#6237).
-
 Opt in with ``install --consumer`` or ``CHAOS_ENGINE_CONSUMER=1``; the choice
 persists in ``.chaos-engine-state/consumer-mode`` so repairs keep it. In this
 mode ChaosEngine never edits a tracked file (an exclude cannot hide a tracked
 change) and never writes ``.gitignore``; it writes one marked block to the
 repository's ``info/exclude`` instead. Uninstall removes only that block.
 Adopter repositories keep the default tracked-overlay behavior.
-
 #7314: a repository that commits the ``.chaos-engine/`` core is an adopter
 (maintainer-mode) layout, whatever the marker says. An upgrade must rewrite the
 core, so consumer mode cannot keep those files clean; the installer still
@@ -22,7 +20,6 @@ CONSUMER_ENV = "CHAOS_ENGINE_CONSUMER"
 MARKER = ".chaos-engine-state/consumer-mode"
 EXCLUDE_START = "# CHAOSENGINE-CONSUMER:START"
 EXCLUDE_END = "# CHAOSENGINE-CONSUMER:END"
-# Installer artifacts outside the host receipt's managed files.
 STATIC_PATTERNS = (
     "/.chaos-engine/",
     "/.chaos-engine-*",
@@ -33,7 +30,6 @@ STATIC_PATTERNS = (
     "/.graphifyignore",
     "/mempalace.yaml",
     ".chaos-engine-owned-directory",
-    # Guard surfaces wired for Cursor, OpenCode, and Antigravity.
     "/.cursor/hooks.json",
     "/.opencode/plugins/chaos-engine/index.js",
     "/.agents/hooks.json",
@@ -152,7 +148,6 @@ def filter_content(
     after: dict[str, bytes | None],
 ) -> tuple[dict[str, bytes | None], list[str]]:
     """Keep every tracked file and ``.gitignore`` at its current bytes, and skip new ``!``-negated untracked files.
-
     Returns the filtered desired content and the tracked files ChaosEngine
     would have changed but left untouched.
     """
@@ -175,7 +170,6 @@ def filter_content(
     return filtered, untouched
 def _live_bytes(project: Path, relative: str, fallback: bytes | None) -> bytes | None:
     """#7312: a tracked file keeps the bytes on disk, not the receipt baseline.
-
     On upgrade ``before`` is the host receipt baseline, which is absent for files
     ChaosEngine created; once committed, keeping that baseline deletes them.
     """

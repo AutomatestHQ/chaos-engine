@@ -153,7 +153,6 @@ def _active_addon_dirs(project: Path, core_root: Path, source_root: Path | None)
             bases.append(cand)
     if not bases:
         return []
-    # Prefer installed addons under core_root/addons when present; otherwise use discovered source addons.
     primary_base = bases[0]
     found: dict[str, Path] = {}
     if ac is not None and hasattr(ac, "discover"):
@@ -170,7 +169,6 @@ def _active_addon_dirs(project: Path, core_root: Path, source_root: Path | None)
         for child in sorted(primary_base.iterdir()):
             if child.is_dir() and not child.is_symlink() and ((child / "addon.json").is_file() or (child / "SKILL.md").is_file()):
                 found[child.name] = child
-    # Respect explicit active filter if installed receipts, chaos-engine.json, or CHAOS_ENGINE_ADDONS exist.
     env_addons = {x.strip() for x in os.environ.get("CHAOS_ENGINE_ADDONS", "").split(",") if x.strip()}
     if env_addons:
         return [(n, found[n]) for n in sorted(found) if n in env_addons]
@@ -322,7 +320,6 @@ def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dic
             "references": refs,
             "supersedes": list(_SUPERSEDED_MAP.get(slug, ())),
         })
-    # Include DSL overrides in stat signature
     so = _sibling("skill_overrides")
     if so is not None:
         odir = so.overrides_dir(project)
@@ -439,7 +436,6 @@ def _sync_mempalace_skills(
                 triples.append((subj, "has_ref", ref["path"], WING, room))
             if slug in overrides:
                 triples.append((subj, "overridden_by", f"dsl:skill-overrides/{slug}.yaml", WING, room))
-        # Link chaos_skills rooms to DSL bounded contexts if present
         dsl_contexts: list[str] = []
         so = _sibling("skill_overrides")
         if so is not None:
@@ -730,7 +726,6 @@ def main_brain_skill(argv: list[str] | None = None) -> int:
         return 2
     res = query_skills(root, intent, top_k=ns.top, force_rebuild=ns.rebuild)
     if ns.json or True:
-        # Emit structured JSON by default for deterministic parsing, or formatted text if needed
         if ns.json:
             print(json.dumps(res, indent=2))
             return 0

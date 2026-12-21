@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Generate and check the one ChaosEngine harness/skill index (#6177).
-
 `harness-index.json` is the single source for the router catalog
 (`references/catalog.md`), the repository skills map block, both
 marketplace manifests, `expected_skill_names`, and the retrieve-gate
 harness allowlist (`hooks/retrieve_justification.py`). Zero LLM, stdlib only.
-
     python3 .chaos-engine/runtime/harness_index.py --check
     python3 chaos-engine/runtime/harness_index.py --write   # repo-only: source tree
 """
@@ -54,7 +52,6 @@ README_START = "<!-- HARNESS-INDEX:START -->"
 README_END = "<!-- HARNESS-INDEX:END -->"
 _NATIVE = {"claude": "plugin", "codex": "plugin"}
 _ADAPTER = {"gemini": "adapter", "grok": "adapter", "copilot": "adapter", "antigravity": "adapter"}
-# name, kind, path, description, family, codex default
 SKILLS = (
     ("chaos-engine", "portable", "skills/chaos-engine/SKILL.md",
      "Use at task start: ChaosEngine router for main threads & delegates.",
@@ -89,22 +86,17 @@ SKILLS = (
     ("data-and-ai-systems", "portable", "skills/data-and-ai-systems/SKILL.md",
      "Data pipelines, contracts, and production AI/LLM systems.",
      "on-demand"),
-    # On demand: one grouped core-card row. Bodies stay unloaded until that route matches.
     ("technical-presentations", "portable", "skills/technical-presentations/SKILL.md",
      "Plan, build, or review technical talks and training decks.",
      "on-demand"),
-    # On demand: linked from the core card, bot-entry, and done/handoff paths.
     ("pre-done-self-review", "portable", "skills/pre-done-self-review/SKILL.md",
      "Pre-done reconciliation: check rules, evidence & tables.", "on-demand"),
-    # On demand: core-card group row when applying for a job.
     ("job-search", "portable", "addons/job-search/SKILL.md",
      "Use when searching for a role, choosing the application channel (email, LinkedIn, or ATS), or drafting one application.",
      "on-demand"),
-    # On demand: owned-channel comms — voice profiles, post preflight, inbox triage.
     ("owned-channel-comms", "portable", "addons/owned-channel-comms/SKILL.md",
      "Use when writing or triaging posts, replies, or inbox threads on owned channels.",
      "on-demand"),
-    # On demand: design cards and objective QC. Not an always-loaded route.
     ("design-skills", "portable", "addons/design-skills/SKILL.md",
      "Use when a web/image/motion/video task needs one verified design card plus objective QC.",
      "on-demand"),
@@ -120,7 +112,6 @@ SKILLS = (
     ("secure-by-design", "portable", "addons/secure-by-design/SKILL.md",
      "Use when designing mTLS/OIDC pairing, sealed CI/CD, ANR-proof mobile clients, agentic CLI turn detectors, terminal UX, apk-delivery, MCP tool-server guards, or passive E2E security gates.",
      "on-demand"),
-    # On demand: source-of-truth docs, status vocabulary, journey maps (#7726).
     ("docs-hygiene", "portable", "skills/docs-hygiene/SKILL.md", "Source-of-truth docs, status tables, and formula checks.",
      "on-demand"),
     ("git-cleanup", "portable", "skills/git-cleanup/SKILL.md", "Clean dirty worktrees or stray branches (ask first).", "delivery"),
@@ -128,7 +119,6 @@ SKILLS = (
      "delivery"),
     ("security-audit", "portable", "skills/security-audit/SKILL.md", "Use when auditing a repository we own or designing executable security tests; a 2nd pass confirms all findings.",
      "on-demand"),
-    # On demand: testing hub covering unit, API, web/mobile E2E, DB, and NFR suites.
     ("test-engineering", "portable", "skills/test-engineering/SKILL.md", "Route unit, API, web/mobile E2E, DB, NFR & ISO 29119 tests.",
      "on-demand"),
     ("test-env-setup", "portable", "skills/test-env-setup/SKILL.md", "Web, grid, mobile, or API host setup (doctor first).",
@@ -294,7 +284,6 @@ def build_index(source: Path | None = None) -> dict:
             "family": family, "hosts": _hosts(native),
         })
     for name, path, description, codex_default in VENDOR:
-        # ultracave is the intensity body inside the caveman plugin, not its own plugin.
         native = {} if name == "ultracave" else _NATIVE
         entries.append({
             "name": name, "kind": "vendor", "path": path, "description": description,
@@ -378,7 +367,6 @@ ROUTER_USE = {
     "explore": "refresh or query project knowledge base",
     "brain-retrieval": "trace callers, impact, and prior decisions",
 }
-# On-demand skills that still get one always-loaded route row. Family stays on-demand.
 ROUTED_ON_DEMAND = frozenset({
     "security-audit",
     "product-discovery",
@@ -475,7 +463,6 @@ def _index_script(tree: Path) -> Path | None:
     return None
 def _source_tree(root: Path) -> Path:
     """Prefer the tree that owns this generator.
-
     A source checkout keeps this file at runtime/harness_index.py and may also
     symlink .chaos-engine to an installed overlay. Catalogs for that checkout
     are the root copies. An installed copy still resolves chaos-engine/ then
@@ -509,7 +496,6 @@ def generated(root: Path) -> dict[Path, str]:
     return targets
 def foreign_write_block(root: Path) -> str | None:
     """Block a --root whose chaos-engine/harness_index.py is a different file.
-
     The same file, including a symlink that resolves to this script, may write.
     A tree with no chaos-engine/harness_index.py keeps the previous write path.
     """
@@ -584,7 +570,6 @@ def _relative_inside(path: Path, root: Path) -> str | None:
         return None
 def _index_entry_present(source: Path, relative: str) -> bool:
     """True when the indexed file exists under the harness source or the repo root.
-
     Addon skills stay at ``<repo>/addons/``. Skills stay under ``harness/skills``.
     """
     if (source / relative).is_file():

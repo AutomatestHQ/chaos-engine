@@ -55,7 +55,6 @@ def _mask_non_target_py_literals_info(source: str) -> tuple[str, object | None, 
             for part in node.values:
                 if isinstance(part, ast.Constant) and isinstance(part.value, str):
                     if sp := _span(part):
-                        # CPython < 3.12 assigns JoinedStr's full span to Constant segments.
                         if has_fv and parent_span is not None and sp == parent_span:
                             continue
                         out_spans.append(sp)
@@ -192,7 +191,6 @@ def _script_product_paths(source: str, cwd: Path, *, script_path: Path | None = 
         masked, tree, masked_ids = _mask_non_target_py_literals_info(source)
         extra_ids = pa.non_target_literal_ids(tree)
         if extra_ids:
-            # Skip raw regex over docstrings/SystemExit when reflection-free (#1021, #1031).
             candidates = _ast_constant_paths(tree, masked_ids | extra_ids)
         else:
             candidates = [m.group("path") for m in _QUOTED_PATH.finditer(masked)]
@@ -546,7 +544,6 @@ def _index_stamp(root: Path) -> int:
     except OSError:
         return 0
 def _tracked_names(root: Path) -> tuple[str, ...]:
-    # shortcut: misses mode-only and untracked edits, upgrade when porcelain fits the 30 ms p95
     key = root.resolve().as_posix()
     stamp = _index_stamp(root)
     cached = _TRACKED.get(key)
@@ -793,7 +790,6 @@ def _orchestrate_script_denial(
     now: float | None = None,
 ) -> str | None:
     """In orchestrate-only, a script or mkdir/printf write into the worktree names that path.
-
     Outside that mode the same write is allowed and logged as rung=direct.
     A write whose path is outside the worktree, including /tmp, is not a product edit.
     A delegated paid subagent inheriting an active ``rung=paid`` receipt is also allowed.
