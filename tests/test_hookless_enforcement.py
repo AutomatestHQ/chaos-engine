@@ -17,6 +17,10 @@ class TestHooklessEnforcement(unittest.TestCase):
             r = Path(t)
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "openbot"}, clear=False):
                 self.assertIsNotNone(entry_gate.check_pretool("Write", {"path": "a"}, session_id="", root=r))
+                dry = "python3 /x/tool.py install --scope user --dry-run"
+                self.assertIsNone(entry_gate.check_pretool("Shell", {"command": dry}, session_id="", root=r))
+                for bad in (dry + "; rm -rf a", dry + " > f", "rm -rf a --dry-run", "python3 /x/tool.py install --scope user"):
+                    self.assertIsNotNone(entry_gate.check_pretool("Shell", {"command": bad}, session_id="", root=r), bad)
             sid = entry_gate.derive_fallback_session_id("openbot", r, 123)
             st, _, info = entry_gate.verify_or_rotate_epoch_nonce(sid, "", root=r, host="openbot")
             self.assertEqual((st, info["epochNonce"].startswith("CE-EPOCH-")), ("uninitialized", True))
@@ -77,6 +81,13 @@ class TestHooklessEnforcement(unittest.TestCase):
                 ok, reason = git_hooks.check_hookless_entry_receipt(zed)
                 self.assertFalse(ok)
                 self.assertIn("zed", reason)
+            with mock.patch.dict(os.environ, {**cleared, "CLAUDECODE": "1"}, clear=True):
+                self.assertTrue(git_hooks.check_hookless_entry_receipt(zed)[0])
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "crush", "CHAOS_ENGINE_SESSION_ID": "s-new"}):
+                entry_gate.mark_entrypoint_acked("s-old", root=zed, host_id="crush")
+                entry_gate.mark_session_injected("s-new", root=zed, heal_chaosbrain=False)
+                self.assertFalse(git_hooks.check_hookless_entry_receipt(zed)[0])
+                self.assertIsNotNone(entry_gate.check_pretool("Write", {"path": "a"}, session_id="s-new", root=zed))
         self.assertEqual(json.loads((REPO / "harness/manifests/always-loaded-budget.json").read_text())["bytes"], 7086)
         self.assertEqual(hosts.competing_policy_errors(REPO), [])
 
@@ -189,6 +200,15 @@ class TestHooklessEnforcement(unittest.TestCase):
             )
             self.assertEqual(windsurf.returncode, 2, windsurf.stderr + windsurf.stdout)
             self.assertIn("entry gate", (windsurf.stderr + windsurf.stdout).casefold())
+            native = (
+                {"agent_action_name": "pre_write_code", "tool_info": {"file_path": str(root / "a.py"), "edits": []}},
+                {"agent_action_name": "pre_run_command", "tool_info": {"command_line": "rm -rf a.py", "cwd": str(root)}},
+            )
+            for payload in native:
+                live = self._launch(root, "windsurf", payload)
+                self.assertEqual(live.returncode, 2, live.stderr + live.stdout)
+            shimmed = self._launch(root, "openbot", blank, {"CLAUDE_CODE_ENTRYPOINT": "openbot", "CODEX_THREAD_ID": "x"})
+            self.assertEqual(shimmed.returncode, 2, shimmed.stderr + shimmed.stdout)
             sid = entry_gate.derive_fallback_session_id(host="crush", cwd=root)
             entry_gate.mark_entrypoint_acked(sid, root=root, host_id="crush")
             acked = self._launch(root, "crush", blank)

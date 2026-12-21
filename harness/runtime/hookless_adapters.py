@@ -42,7 +42,8 @@ def emit_adapters(project: Path, target: str) -> list[str]:
             _w(root / ".junie/AGENTS.md", PTR); _w(root / ".junie/mcp/mcp.json", {"mcpServers": {"chaos-engine-gate": MCP}}); out.extend([".junie/AGENTS.md", ".junie/mcp/mcp.json"])
         elif h == "windsurf":
             _w(root / ".windsurf/rules/chaos-engine.md", "---\ntrigger: always_on\n---\n" + PTR)
-            _w(root / ".windsurf/hooks.json", {"hooks": {"pre_write_code": [{"command": _launch("windsurf") + " PreToolUse", "show_output": True}]}}); out.extend([".windsurf/rules/chaos-engine.md", ".windsurf/hooks.json"])
+            ws = [{"command": _launch("windsurf") + " PreToolUse", "show_output": True}]
+            _w(root / ".windsurf/hooks.json", {"hooks": {k: ws for k in ("pre_write_code", "pre_run_command", "pre_mcp_tool_use")}}); out.extend([".windsurf/rules/chaos-engine.md", ".windsurf/hooks.json"])
         elif h == "zed":
             _w(root / ".rules", "@AGENTS.md\n" + PTR); out.append(".rules")
         elif h == "cline":

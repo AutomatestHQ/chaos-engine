@@ -497,12 +497,20 @@ def is_entrypoint_ack(
             canonical in _SHELL_LIKE and has_entry
         )
     return False
+_TOOL_PY_DRY_INSTALL_RE = re.compile(r"""(?:^|[\s"'/\\])tool\.py["']?\s+["']?install\b[^\n]*\s--dry-run(?:\s|$)""")
+def _dry_install_only(text: str) -> bool:
+    if re.search(r"[<>`|]|\$\(|&&|;|\n", _unquoted_shell_view(text)):
+        return False
+    seg = text.strip()
+    return bool(_PROTECTED_LEAD_RE.match(seg) and _TOOL_PY_DRY_INSTALL_RE.search(seg.casefold()))
 def _mutating(canonical: str, tool_input: object) -> bool:
     if canonical in _SHELL_LIKE:
         if is_protected_shell_command(tool_input):
             return False
-        text = _shell_command_text(tool_input)
-        return bool(_MUTATION_MARKER.search(str(text or "").casefold()))
+        text = str(_shell_command_text(tool_input) or "")
+        if _dry_install_only(text):
+            return False
+        return bool(_MUTATION_MARKER.search(text.casefold()))
     return canonical in MUTATING_TOOL_NAMES
 def _chaosskills_write_block(tool_name: str, tool_input: object, *, root: Path | None = None) -> str | None:
     for parent_idx in (1, 2):
@@ -549,7 +557,7 @@ def check_pretool(
     state = load_entry_state(root, sid, now=now)
     if state.get("injected") and state.get("acked"):
         return None
-    if hookless:
+    if hookless and not state.get("injected"):
         for alt in (derive_fallback_session_id(host=host_env, cwd=root), read_latest_session(root)):
             if alt and alt != sid:
                 alt_state = load_entry_state(root, alt, now=now)

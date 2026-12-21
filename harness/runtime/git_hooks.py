@@ -718,18 +718,35 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
 _HOOKLESS_GIT_HOSTS = frozenset({
     "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
 })
+def _user_payload_dir() -> Path | None:
+    base = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
+    data = Path(base) if base else Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "chaos-engine"
+    try:
+        commit = str(json.loads((data / "user-receipt.json").read_text(encoding="utf-8")).get("commit") or "").strip()
+    except (OSError, ValueError, AttributeError):
+        return None
+    payload = data / "payload" / commit
+    return payload if commit and payload.is_dir() else None
 def _hookless_entry_gate_file(project: Path) -> Path | None:
     here = Path(__file__).resolve()
     root = Path(project)
+    user = _user_payload_dir()
     for candidate in (
         here.parents[1] / "hooks" / "entry_gate.py",
         here.parent / "entry_gate.py",
         root / ".chaos-engine" / "hooks" / "entry_gate.py",
         root / "harness" / "hooks" / "entry_gate.py",
+        *((user / "hooks" / "entry_gate.py",) if user else ()),
     ):
         if candidate.is_file():
             return candidate
     return None
+_HOOKED_HOST_ENV = ("CLAUDECODE", "CODEX_THREAD_ID", "CODEX_SANDBOX", "CURSOR_TRACE_ID", "GEMINI_PROJECT_DIR", "OPENCODE_SESSION_ID", "OPENCODE_CLIENT", "GROK_HOOK_EVENT", "COPILOT_CLI")
+def _hooked_host_env() -> bool:
+    entry = os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").strip().casefold()
+    if entry and entry not in _HOOKLESS_GIT_HOSTS:
+        return True
+    return any(os.environ.get(key, "").strip() for key in _HOOKED_HOST_ENV)
 def _infer_hookless_host(project: Path) -> str:
     root = Path(project)
     markers = (
@@ -762,7 +779,7 @@ def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
     """Verify .entry.json acked receipt when CHAOS_ENGINE_HOST is a hookless host."""
     host = os.environ.get("CHAOS_ENGINE_HOST", "").strip().casefold()
     if host not in _HOOKLESS_GIT_HOSTS:
-        host = _infer_hookless_host(project) if not host else ""
+        host = _infer_hookless_host(project) if not host and not _hooked_host_env() else ""
     if host not in _HOOKLESS_GIT_HOSTS:
         return True, "not-hookless-host"
     import importlib.util
@@ -783,13 +800,17 @@ def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
             sys.modules.pop(mod_name, None)
             raise
     here = Path(__file__).resolve()
-    for extra in (here.parent, here.parent.parent, Path(project) / "harness", Path(project) / ".chaos-engine"):
+    for extra in (gate_file.parent.parent, here.parent, here.parent.parent, Path(project) / "harness", Path(project) / ".chaos-engine"):
         text = str(extra)
         if extra.is_dir() and text not in sys.path:
             sys.path.insert(0, text)
-    from runtime import session_identity
+    try:
+        from runtime import session_identity
+        strong = session_identity.resolve_strong_session_id()
+    except Exception:  # noqa: BLE001 - copied hook without runtime/; env id still counts
+        strong = os.environ.get("CHAOS_ENGINE_SESSION_ID", "").strip()
     candidates = [
-        session_identity.resolve_strong_session_id(),
+        strong,
         entry_gate.derive_fallback_session_id(host=host, cwd=project),
         entry_gate.read_latest_session(project) if hasattr(entry_gate, "read_latest_session") else "",
     ]
@@ -797,6 +818,8 @@ def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
         state = entry_gate.load_entry_state(project, sid)
         if state.get("injected") and state.get("acked"):
             return True, "acked"
+        if sid == strong and state.get("injected"):
+            break
     return False, f"missing entry receipt for hookless host {host}"
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ChaosEngine git hooks & adopter pre-push helper")

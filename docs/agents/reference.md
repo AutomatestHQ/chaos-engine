@@ -102,11 +102,11 @@ Full text: [settings](../reference/settings.md).
 |`ANTIGRAVITY_HOME`|user|value|`unset`|Override base direc…|[owner](../../harness/runtime/learn_traces.py#L249)|
 |`CE_ALLOW_BOX_LOCAL_AGENCY`|user|opt-in|`unset`|Set to 1 to allow t…|[owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L18)|
 |`CE_EVAL_SAFE_MODE`|user|opt-in|`unset`|Set to 1 to block i…|[owner](../../evals/eval_loader.py#L8)|
-|`CE_HOOKS_DISABLED`|user|opt-out|`unset`|Disable ChaosEngine…|[owner](../../harness/hooks/launch.py#L845)|
+|`CE_HOOKS_DISABLED`|user|opt-out|`unset`|Disable ChaosEngine…|[owner](../../harness/hooks/launch.py#L864)|
 |`CE_HOOK_DAEMON`|user|opt-in|`unset`|Set to 1 to answer…|[owner](../../harness/hooks/hook_daemon.py#L1)|
 |`CE_HOOK_DAEMON_SOCK`|user|value|`unset`|Unix socket path fo…|[owner](../../harness/hooks/hook_daemon.py#L465)|
 |`CE_HOOK_SESSION`|user|value|`unset`|Session id used to…|[owner](../../harness/hooks/hook_daemon.py#L464)|
-|`CE_HOOK_TRACE`|user|value|`unset`|Write hook dispatch…|[owner](../../harness/hooks/launch.py#L885)|
+|`CE_HOOK_TRACE`|user|value|`unset`|Write hook dispatch…|[owner](../../harness/hooks/launch.py#L904)|
 |`CE_OPENCODE_GUARD_TIMEOUT_MS`|user|value|`unset`|Timeout in millisec…|[owner](../../harness/runtime/hook_surfaces.py#L177)|
 |`CE_OPENCODE_PYTHON`|user|value|`unset`|Explicit Python exe…|[owner](../../harness/runtime/hook_surfaces.py#L182)|
 |`CE_OWNER_EMAIL`|user|value|`unset`|Expected owner comm…|[owner](../../harness/runtime/commit_identity.py#L148)|

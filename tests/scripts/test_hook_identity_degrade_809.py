@@ -90,6 +90,8 @@ def test_no_identity_host_can_run_readonly_installer_and_doctor(tmp_path: Path) 
     push = _run_launch(env, "grok-bot", "PreToolUse", {**base, "tool_input": {"command": "git push origin main"}}, ws)
     assert push.returncode != 0
     combined = push.stderr + push.stdout
+    if "entry gate" in combined:  # hookless grok-bot: entry receipt gate denies before the session gate (#1165)
+        return
     assert "CE_SESSION_REQUIRED_FOR_GATE" in combined
     reason_text = json.loads(push.stdout)["reason"]
     assert "hooks disable --host grok-bot" in reason_text

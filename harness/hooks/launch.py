@@ -356,6 +356,23 @@ def wait_for_guard(data: str | None, *, host: str | None = None, event: str | No
                 if found is not None:
                     break
     return found, data
+_WINDSURF_ACTION_TOOLS = {"pre_write_code": "Write", "pre_run_command": "Bash", "pre_read_code": "Read"}
+def _normalize_windsurf(ev: dict) -> bool:
+    """Map a native Windsurf Cascade hook payload onto tool_name/tool_input in place."""
+    action = str(ev.get("agent_action_name") or "")
+    if ev.get("tool_name") or not action.startswith("pre_"):
+        return False
+    info = ev.get("tool_info") if isinstance(ev.get("tool_info"), dict) else {}
+    tool = _WINDSURF_ACTION_TOOLS.get(action)
+    if action == "pre_mcp_tool_use":
+        tool = str(info.get("mcp_tool_name") or info.get("tool_name") or "mcp_tool")
+    if not tool:
+        return False
+    ev["tool_name"] = tool
+    ev["tool_input"] = dict(info)
+    if tool == "Bash" and "command" not in ev["tool_input"]:
+        ev["tool_input"]["command"] = str(info.get("command_line") or "")
+    return True
 def _payload_tool_name(ev: dict) -> str:
     tool = ev.get("tool_name") or ev.get("toolName")
     if not tool and isinstance(ev.get("toolCall"), dict):
@@ -410,6 +427,8 @@ def apply_matchers(
         return data
     if event is not None and not ev.get("hook_event_name") and not ev.get("hookEventName"):
         ev["hook_event_name"] = event
+        data = json.dumps(ev)
+    if _normalize_windsurf(ev):
         data = json.dumps(ev)
     name = str(ev.get("hook_event_name") or ev.get("hookEventName") or "")
     tool = _payload_tool_name(ev)
@@ -907,6 +926,9 @@ def append_hook_trace(host: str, data: str | None, event: str | None, resolved=N
     except OSError:
         return
 _HOST_ALIASES = {"agy": "antigravity"}
+_HOOKLESS_LAUNCH_HOSTS = frozenset({
+    "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
+})
 def _launch_options(argv: list[str]) -> tuple[str, str | None, str | None]:
     args = list(argv[1:])
     host = None
@@ -1091,8 +1113,10 @@ def _foreign_host_guard(
     env: dict[str, str] | None = None,
     payload: object = None,
 ) -> bool:
-    inferred = _detect_invoking_host(env, payload)
     normalized = _HOST_ALIASES.get(adapter, adapter)
+    if normalized in _HOOKLESS_LAUNCH_HOSTS:
+        return False
+    inferred = _detect_invoking_host(env, payload)
     return bool(inferred) and inferred != normalized
 def _foreign_user_host(adapter: str) -> bool:
     return _foreign_host_guard(adapter)
