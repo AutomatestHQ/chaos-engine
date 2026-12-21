@@ -43,7 +43,6 @@ _DOC_MIRRORS = (
     ("docs/guides/overview.md", re.compile(r"^Tree version: `([^`]+)`", re.MULTILINE)),
 )
 
-
 def _quarter_from_yyyymmdd(date_int: int) -> int:
     """Calendar quarter 1-4 derived from a YYYYMMDD stamp (Cairo calendar day)."""
     month = (date_int // 100) % 100
@@ -51,13 +50,11 @@ def _quarter_from_yyyymmdd(date_int: int) -> int:
         raise ValueError(f"invalid month in date stamp {date_int}")
     return (month - 1) // 3 + 1
 
-
 def _validated_yyyymmdd(date_int: int) -> int:
     text = f"{date_int:08d}"
     year, month, day = int(text[:4]), int(text[4:6]), int(text[6:8])
     dt.date(year, month, day)
     return date_int
-
 
 def version_key(value: str) -> tuple[int, int, int]:
     """Comparable key (major, date, n); quarter is derived from the date.
@@ -88,7 +85,6 @@ def version_key(value: str) -> tuple[int, int, int]:
         return 0, date_int, int(old["ln"] or 0)
     raise ValueError(f"invalid CE version {text!r}")
 
-
 def next_version(current: str, merge_day: str) -> str:
     """Next version for ``merge_day`` (YYYY-MM-DD).
 
@@ -108,7 +104,6 @@ def next_version(current: str, merge_day: str) -> str:
         return f"{major}.{stamp}.0"
     return f"1.{stamp}.0"
 
-
 def future_version_error(value: str, today: dt.date | None = None) -> str | None:
     """Reject a version dated later than ``today``.
 
@@ -125,14 +120,12 @@ def future_version_error(value: str, today: dt.date | None = None) -> str | None
         )
     return None
 
-
 def resolve_effective_version(root: Path, *, allow_remote: bool | None = None) -> str:
     """Derived, manifest, or offline-fallback version. Not the raw VERSION bytes."""
     from runtime.version_resolver import resolve_version
 
     remote = (os.environ.get("CHAOS_ENGINE_OFFLINE") != "1") if allow_remote is None else allow_remote
     return resolve_version(Path(root), allow_remote=remote).version
-
 
 def read_version(path: Path | None = None) -> str:
     """Return the stripped VERSION string; raise ValueError if missing or invalid."""
@@ -147,7 +140,6 @@ def read_version(path: Path | None = None) -> str:
         )
     return value
 
-
 def embedded_version(root: Path | None = None) -> str:
     """Return ``_EMBEDDED_VERSION`` from ``bootstrap.py``."""
     base = ROOT if root is None else Path(root)
@@ -157,11 +149,9 @@ def embedded_version(root: Path | None = None) -> str:
         raise ValueError("bootstrap.py is missing _EMBEDDED_VERSION")
     return match.group(1)
 
-
 def _utc_day(timestamp: int) -> str:
     moment = dt.datetime.fromtimestamp(timestamp, dt.timezone.utc)
     return f"{moment:%Y%m%d}"
-
 
 def is_shallow_repository(root: Path = ROOT) -> bool:
     """True for a shallow checkout, whose truncated log cannot index a day."""
@@ -172,7 +162,6 @@ def is_shallow_repository(root: Path = ROOT) -> bool:
         check=False,
     )
     return completed.returncode == 0 and completed.stdout.strip() == "true"
-
 
 def derive_commit_version(root: Path = ROOT, *, major: int = 1, ref: str = "HEAD") -> str:
     """``<major>.<UTC YYYYMMDD>.<0-based first-parent index on that day>``."""
@@ -215,7 +204,6 @@ def derive_commit_version(root: Path = ROOT, *, major: int = 1, ref: str = "HEAD
         raise ValueError(f"no commit on {target_day} for {ref}")
     return f"{major}.{target_day}.{index}"
 
-
 def _sync_embedded_version(path: Path, version: str) -> bool:
     text = path.read_text(encoding="utf-8")
     updated, count = re.subn(
@@ -232,11 +220,9 @@ def _sync_embedded_version(path: Path, version: str) -> bool:
         return True
     return False
 
-
 def _part01_path(base: Path) -> Path:
     preferred = base / "installer" / "bootstrap_parts" / "01.py"
     return preferred if preferred.is_file() else installer_root(base) / "bootstrap_parts" / "01.py"
-
 
 def sync_version_files(root: Path, version: str) -> list[str]:
     """Write ``VERSION``, ``bootstrap.py`` / ``bootstrap_parts/01.py`` ``_EMBEDDED_VERSION``, and ``package.json``."""
@@ -266,10 +252,8 @@ def sync_version_files(root: Path, version: str) -> list[str]:
             changed.append("package.json")
     return changed
 
-
 def _first(base: Path, name: str) -> Path | None:
     return next((base / p / name for p in ("harness/agent-plugins/chaos-engine", "agent-plugins/chaos-engine") if (base / p / name).is_file()), None)
-
 
 def version_mirror_defects(root: Path, *, value: str | None = None, require_bootstrap: bool = False) -> list[str]:
     """Return defects for every present file mirroring root ``VERSION``."""
@@ -312,7 +296,6 @@ def version_mirror_defects(root: Path, *, value: str | None = None, require_boot
                 out.append(f"{rel} version {got!r} != VERSION {exp!r}")
     return out
 
-
 def check_tree(root: Path) -> str:
     """Validate ``VERSION`` and require every present version mirror to match."""
     base = Path(root)
@@ -323,14 +306,12 @@ def check_tree(root: Path) -> str:
         raise ValueError("; ".join(defects))
     return value
 
-
 def upgrade_broadcast(version: str | None = None) -> str:
     """Return the canonical broadcast string ``CE upgrade <version>``."""
     value = read_version() if version is None else version.strip()
     if VERSION_RE.fullmatch(value) is None:
         raise ValueError(f"invalid VERSION {value!r}")
     return f"CE upgrade {value}"
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -394,7 +375,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ce_version: {exc}", file=sys.stderr)
         return 1
     return 2
-
 
 if __name__ == "__main__":
     sys.exit(main())

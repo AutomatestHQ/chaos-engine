@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 class Screen:
     """Replay CR, LF, CUU, CPL, CHA, EL, ED, SGR, and private cursor show/hide."""
 

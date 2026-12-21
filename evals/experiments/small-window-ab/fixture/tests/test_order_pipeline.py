@@ -8,7 +8,6 @@ from pkg.catalog import Catalog, parse_price_cents
 from pkg.pricing import price_order, stack_discount_cents, tier_discount_bps
 from pkg.reporting import build_order_summary, compute_tax_cents, format_cents, format_csv_lines
 
-
 class OrderPipelineTest(unittest.TestCase):
     def test_parse_price_cents_exact_decimal_and_validation(self) -> None:
         self.assertEqual(1999, parse_price_cents("19.99"))
@@ -109,7 +108,6 @@ class OrderPipelineTest(unittest.TestCase):
         self.assertEqual(20000, summary["net_cents"])
         self.assertEqual(1600, summary["tax_cents"])
         self.assertEqual(21600, summary["total_cents"])
-
 
 if __name__ == "__main__":
     unittest.main()

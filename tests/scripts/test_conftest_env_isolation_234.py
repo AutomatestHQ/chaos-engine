@@ -11,15 +11,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def test_01_set_secret_guard():
     os.environ["CHAOS_ENGINE_SECRET_GUARD"] = "0"
     assert os.environ["CHAOS_ENGINE_SECRET_GUARD"] == "0"
 
-
 def test_02_secret_guard_does_not_leak():
     assert os.environ.get("CHAOS_ENGINE_SECRET_GUARD") != "0"
-
 
 def test_03_ambient_session_store_env_stripped_and_isolated():
     from tests.support.fast_harness import AMBIENT_ISOLATION_EXACT, strip_ambient_harness_env
@@ -46,11 +43,9 @@ def test_03_ambient_session_store_env_stripped_and_isolated():
     os.environ["CHAOS_ENGINE_GRAPHIFY_OUT"] = "/tmp/test-leak"
     os.environ["TMUX_PANE"] = "%99"
 
-
 def test_04_ambient_override_does_not_leak_across_tests():
     assert "CHAOS_ENGINE_GRAPHIFY_OUT" not in os.environ
     assert "TMUX_PANE" not in os.environ
-
 
 def test_05_harness_env_key_tracks_xdg_state_and_tmpdir():
     import tests.conftest as ce_conftest
@@ -63,7 +58,6 @@ def test_05_harness_env_key_tracks_xdg_state_and_tmpdir():
     os.environ["XDG_STATE_HOME"] = "/tmp/leak-xdg"
     assert next(gen, "done") == "done"
     assert os.environ.get("XDG_STATE_HOME") == before
-
 
 class CeUiSyncSpeedTest(unittest.TestCase):
     def test_fast_validator_detects_inline_drift(self):
@@ -87,7 +81,6 @@ class CeUiSyncSpeedTest(unittest.TestCase):
             self.assertTrue(any("ce_ui inline drift" in item for item in failures))
             hooked = module.overlay_pre_push_failures(root, ["runtime/ce_ui.py"])
             self.assertTrue(any("ce_ui inline drift" in item for item in hooked))
-
 
 if __name__ == "__main__":
     unittest.main()

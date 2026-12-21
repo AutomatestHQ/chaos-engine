@@ -53,7 +53,6 @@ from tests.scripts.test_chaos_engine_installer import (
     tree_digest,
 )
 
-
 class ChaosEngineInstallerLifecycleTest(ChaosEngineInstallerBase):
     def test_default_uninstall_removes_an_owned_dependency_runtime(self):
         with _TmpConsumer() as project:
@@ -840,8 +839,6 @@ class ChaosEngineInstallerLifecycleTest(ChaosEngineInstallerBase):
             self._no((project / _TX).exists())
             self._no((project / ".chaos-engine-uninstall-current").exists())
             self._eq("mine\n", _rt(collision))
-
-
 
 if __name__ == "__main__":
     unittest.main()

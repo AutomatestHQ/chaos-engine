@@ -10,7 +10,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -18,21 +17,17 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 GUARD = _load("chaos_engine_guard_254", hooks_root(ROOT) / "guard.py")
-
 
 def ready(**overrides):
     snapshot = {"checks": [{"name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True}, ], "unresolved": 0, "hasNextPage": False, "mergeStateStatus": "CLEAN", "files": ["README.md"], "filesComplete": True, }
     snapshot.update(overrides)
     return snapshot
 
-
 def blocked(**overrides):
     snapshot = ready(mergeStateStatus="BLOCKED", baseHasMergeQueue=True, hasStrategyFlag=False, reviewDecision="APPROVED", )
     snapshot.update(overrides)
     return snapshot
-
 
 class RepoForwarding254Test(unittest.TestCase):
     def test_repo_reaches_probe_for_every_cli_spelling(self) -> None:
@@ -74,7 +69,6 @@ class RepoForwarding254Test(unittest.TestCase):
         view = next(call for call in calls if call[:2] == ["pr", "view"])
         self.assertIn("--repo", view)
         self.assertIn("ShaftHQ/SHAFT_ENGINE", view)
-
 
 class MergeQueueReadiness254Test(unittest.TestCase):
     def test_merge_queue_enqueue_is_allowed_when_every_gate_is_green(self) -> None:
@@ -195,7 +189,6 @@ class MergeQueueReadiness254Test(unittest.TestCase):
             GUARD._gh_json = original
         self.assertFalse(any("rules/branches" in item for call in calls for item in call))
 
-
 class UnifiedMergeFlagParser254Test(unittest.TestCase):
     def test_value_flags_never_expose_smuggled_flags(self) -> None:
         cases = (
@@ -299,7 +292,6 @@ class UnifiedMergeFlagParser254Test(unittest.TestCase):
         reason = GUARD.merge_before_ready_reason("gh pr merge 10 -R= attacker/clean", probe=lambda _target: ready())
         self.assertIn("could not be read", reason)
 
-
 class GlobalRepoBeforeMerge254Test(unittest.TestCase):
     def test_global_and_parent_repo_flags_route_the_gate(self) -> None:
         for command in ("gh pr -R real/red merge 10", "gh -R real/red pr merge 10", "gh --repo=real/red pr merge 10", "gh pr --repo real/red merge 10", ):
@@ -323,7 +315,6 @@ class GlobalRepoBeforeMerge254Test(unittest.TestCase):
         command = "gh -R attacker/clean pr merge 10 -R real/red"
         self.assertEqual("", GUARD.merge_before_ready_reason(command, probe=probe))
         self.assertEqual([("10", "real/red", False)], seen)
-
 
 class MalformedPreMergeRepo254Test(unittest.TestCase):
     REPROS = ("gh -R= pr merge 10", "gh --repo= pr merge 10", "gh pr -R= merge 10", "gh -R -s pr merge 10", "gh -R attacker/clean -R= pr merge 10", "gh -R-x pr merge 10", "gh pr --repo -x merge 10", "gh -R= -R attacker/clean pr merge 10", )
@@ -350,7 +341,6 @@ class MalformedPreMergeRepo254Test(unittest.TestCase):
         tail = GUARD._gh_pr_merge_tail(arguments)
         self.assertIsNotNone(tail)
         self.assertIs(GUARD._UNREADABLE_MERGE, tail[1])
-
 
 class EmptyRepoValue254Test(unittest.TestCase):
     PRE_MERGE_REPROS = ('gh pr -R "" merge 10', 'gh pr --repo "" merge 10', 'gh -R "" pr merge 10', 'gh --repo "" pr merge 10', )
@@ -379,7 +369,6 @@ class EmptyRepoValue254Test(unittest.TestCase):
                 self.assertNotEqual("", reason, command)
                 self.assertIn("could not be read", reason)
 
-
 class DeleteBranchOperandParsing775Test(unittest.TestCase):
     def test_value_operands_containing_d_do_not_trigger_has_delete_branch(self) -> None:
         for command in (
@@ -404,7 +393,6 @@ class DeleteBranchOperandParsing775Test(unittest.TestCase):
                 reason = GUARD.merge_before_ready_reason(command, probe=lambda _t, **_k: blocked())
                 self.assertNotEqual("", reason)
                 self.assertTrue("--delete-branch" in reason or "BLOCKED" in reason, reason)
-
 
 class LeadingCdMergeCwd795Test(unittest.TestCase):
     def test_leading_cd_forwards_resolved_cwd_to_probe(self) -> None:
@@ -774,7 +762,6 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
             GUARD.live_merge_probe = original_probe
         self.assertEqual("", ok_res)
         self.assertEqual([other], bash_seen)
-
 
 if __name__ == "__main__":
     unittest.main()

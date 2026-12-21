@@ -22,7 +22,6 @@ GATEWAY_OPS = (
     "shaft.call_tool",
 )
 
-
 def _is_loopback_host(host: str) -> bool:
     h = host.strip().casefold().strip("[]")
     if h == "localhost":
@@ -34,7 +33,6 @@ def _is_loopback_host(host: str) -> bool:
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         return ip.ipv4_mapped.is_loopback
     return ip.is_loopback
-
 
 def preset_config(name: str) -> dict[str, object]:
     if name == "chaos-control":
@@ -77,7 +75,6 @@ def preset_config(name: str) -> dict[str, object]:
         }
     raise ValueError(f"unknown preset: {name}")
 
-
 def validate_bind_url(url: str, *, spki_pin: str = "", bearer_env: str = "") -> list[str]:
     errors: list[str] = []
     try:
@@ -99,7 +96,6 @@ def validate_bind_url(url: str, *, spki_pin: str = "", bearer_env: str = "") -> 
         errors.append(f"invalid bearer env var name: {bearer_env!r}")
     return errors
 
-
 def doctor_report() -> dict[str, object]:
     runtime_bins = {name: shutil.which(name) for name in ("shaft-mcp", "shaft-cli", "adb")}
     binaries = {**runtime_bins, "python3": shutil.which("python3")}
@@ -112,7 +108,6 @@ def doctor_report() -> dict[str, object]:
         "binaries": {k: bool(v) for k, v in binaries.items()},
         "status": "ready" if any(runtime_bins.values()) else "missing-runtime",
     }
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -148,7 +143,6 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"skills": names}, sort_keys=True))
         return 0
     return 2
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -22,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
 from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
@@ -30,7 +29,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 SAMPLE_RETRO = (
     "What happened: hook loop retried a failing command.\n"
@@ -42,7 +40,6 @@ SAMPLE_RETRO = (
     "## Enhancements\n"
     "- awaiting approval: add idempotent retro ingestion guard\n"
 )
-
 
 class RetroLaneBTest(unittest.TestCase):
     @classmethod
@@ -392,10 +389,8 @@ class RetroLaneBTest(unittest.TestCase):
                     triage.apply_triage_decisions(proj, approve_ids=[applied["offline_queued"][0]["id"]], offline=True)
                     self.assertEqual(mems[0]["weight"], self.ledger.list_memories(proj, scope="workspace")[0]["weight"])
 
-
 if __name__ == "__main__":
     unittest.main()
-
 
 class AdversarialRetroLockTests(unittest.TestCase):
     def test_adv_reentrant_lock_and_duplicate_ingest_no_deadlock(self):

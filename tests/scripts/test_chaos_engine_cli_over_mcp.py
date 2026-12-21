@@ -12,7 +12,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, runtime_root, skills_root  # noqa: E402
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -21,7 +20,6 @@ def load(path: Path, name: str):
         raise ImportError(f"unable to load {path}")
     spec.loader.exec_module(module)
     return module
-
 
 class CliOverMcpTests(unittest.TestCase):
     @classmethod
@@ -121,7 +119,6 @@ class CliOverMcpTests(unittest.TestCase):
             self.assertEqual("advisory", row["taskImpact"])
             self.assertEqual("healthy", row["status"])
             self.assertNotIn("windows-mcp-python", clean["components"])
-
 
 if __name__ == "__main__":
     unittest.main()

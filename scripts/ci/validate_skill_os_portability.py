@@ -34,17 +34,14 @@ _PS7_RESPONSE_RE = re.compile(r"\bGetResponseStream\s*\(")
 _TMP_PATH_RE = re.compile(r"(?:^|[\s\"'=])/tmp/[A-Za-z0-9_.-]+")
 _BARE_PYTHON3_RE = re.compile(r"(?<![A-Za-z0-9_./-])python3\s+")
 
-
 def _has_exempt(line: str, context: list[str]) -> bool:
     blob = "\n".join([*context, line]).casefold()
     return any(marker in blob for marker in _EXEMPT_MARKERS)
-
 
 def _has_os_guard(lines: list[str], index: int) -> bool:
     lo = max(0, index - 3)
     hi = min(len(lines), index + 4)
     return bool(_OS_GUARD_RE.search("\n".join(lines[lo:hi])))
-
 
 def scan_text(
     rel_path: str,
@@ -116,7 +113,6 @@ def scan_text(
 
     return findings
 
-
 def scan_repo(
     root: Path = ROOT,
     *,
@@ -147,7 +143,6 @@ def scan_repo(
         text = target.read_text(encoding="utf-8", errors="replace")
         all_findings.extend(scan_text(rel, text, strict_python3=strict_python3))
     return all_findings
-
 
 def check_skill_file_budget(
     root: Path = ROOT, *, max_files: int = MAX_PORTABLE_SKILL_FILES
@@ -184,7 +179,6 @@ def check_skill_file_budget(
                 )
     return findings
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Cross-OS portability lint for skills, addons, and references.")
     parser.add_argument("--check", action="store_true", help="Exit non-zero if portability findings exist.")
@@ -201,7 +195,6 @@ def main(argv: list[str] | None = None) -> int:
     for item in findings:
         print(f"{item['code']}: {item['path']}:{item['line']}: {item['detail']}", file=sys.stderr)
     return 1 if findings else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

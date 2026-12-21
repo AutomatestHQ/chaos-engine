@@ -187,7 +187,6 @@ function ConvertTo-ChaosEngineAddOnFlags([string[]]$tokens) {
     return $flags
 }
 
-
 function Get-ChaosEngineManagedJdkHome {
     # Prefer an already-provisioned managed JDK when ambient JAVA_HOME is a stub
     # (Oracle javapath) or otherwise missing bin\javac.exe (#7734).

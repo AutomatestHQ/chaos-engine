@@ -50,10 +50,8 @@ _WORD_KEYS = ("word", "w", "t", "text")
 _START_KEYS = ("start", "s", "start_s", "t_start")
 _ASR_KEYS = ("asr_words", "aligner_words", "asr", "words")
 
-
 def _words(text: str) -> list[str]:
     return [tok for tok in re.split(r"\s+", (text or "").strip()) if tok]
-
 
 def latin_runs_isolated(text: str) -> list[str]:
     """Return Latin runs in *text* that are not inside U+2066…U+2069."""
@@ -61,22 +59,17 @@ def latin_runs_isolated(text: str) -> list[str]:
     stripped = re.sub(re.escape(LRI) + r".*?" + re.escape(PDI), " ", bare, flags=re.S)
     return [m.group(0) for m in _LATIN_RUN.finditer(stripped)]
 
-
 def has_rtl(text: str) -> bool:
     return any("\u0600" <= ch <= "\u06FF" or "\u0750" <= ch <= "\u077F" for ch in (text or ""))
-
 
 def _norm_text(value: str) -> str:
     return (value or "").replace(LRI, "").replace(PDI, "").strip()
 
-
 def _norm_tok(token: str) -> str:
     return (token or "").casefold().rstrip(".,:;!?\"'")
 
-
 def _key(item: dict[str, Any], keys: tuple[str, ...]) -> Any:
     return next((item[k] for k in keys if k in item), None)
-
 
 def _as_seconds(value: Any, *, assume_ms: bool = False) -> float | None:
     try:
@@ -90,12 +83,10 @@ def _as_seconds(value: Any, *, assume_ms: bool = False) -> float | None:
     # the caller already named a seconds key.
     return number
 
-
 def _word_start_s(row: dict[str, Any]) -> float | None:
     if "start_ms" in row or "s_ms" in row:
         return _as_seconds(row.get("start_ms", row.get("s_ms")), assume_ms=True)
     return _as_seconds(_key(row, _START_KEYS))
-
 
 def _normalize_asr_words(raw: Any) -> list[dict[str, Any]]:
     """Flatten word-level ASR/aligner rows to {word, start} seconds."""
@@ -122,7 +113,6 @@ def _normalize_asr_words(raw: Any) -> list[dict[str, Any]]:
     found.sort(key=lambda row: row["start"])
     return found
 
-
 _CUE_ALIGNED = frozenset({
     "cue-aligned", "cue_aligned", "from-cues", "from_cues", "builder", "builder-asr",
 })
@@ -131,7 +121,6 @@ _SELF_CLOCK_METHODS = frozenset({
     "mid_speech_voiced", "self_clock", "self-clock", "cue_start", "cue-start",
     "onset_eq_cue", "cue_as_onset",
 })
-
 
 def _asr_word_rows(row: dict[str, Any], obs: dict[str, Any] | None) -> list[dict[str, Any]]:
     """Collect ASR word dicts with non-empty token + numeric start (no booleans)."""
@@ -163,7 +152,6 @@ def _asr_word_rows(row: dict[str, Any], obs: dict[str, Any] | None) -> list[dict
         out.append({"word": token, "start": start})
     return out
 
-
 def _independent_asr_word_match(row: dict[str, Any], obs: dict[str, Any] | None = None) -> bool:
     """True only when onset equals an ASR word timestamp (word + time data).
 
@@ -181,7 +169,6 @@ def _independent_asr_word_match(row: dict[str, Any], obs: dict[str, Any] | None 
     # Word + timestamp at onset is sufficient; builder booleans are ignored.
     return any(abs(float(word["start"]) - onset) <= 1e-4 for word in words)
 
-
 def _row_self_clock_hit(index: int, row: dict[str, Any], obs: dict[str, Any]) -> str | None:
     """Return a self-clock hit for one onset row, or None when the row is clean."""
     method = str(row.get("onset_method") or row.get("method") or "").strip().casefold()
@@ -198,7 +185,6 @@ def _row_self_clock_hit(index: int, row: dict[str, Any], obs: dict[str, Any]) ->
     if _independent_asr_word_match(row, obs):
         return None
     return f"onset_rows[{index}]:self-clock:{method or 'unnamed'}"
-
 
 def _obs_self_clock_hit(obs: dict[str, Any]) -> str | None:
     """Top-level obs onset==cue without ASR word+time proof."""
@@ -224,7 +210,6 @@ def _obs_self_clock_hit(obs: dict[str, Any]) -> str | None:
         return None
     return f"obs-self-clock:{method or 'unnamed'}"
 
-
 def self_clock_hits(obs: dict[str, Any], captions: list[Any] | None = None) -> list[str]:
     """Reject onset rows whose onset equals the cue without ASR word+time proof.
 
@@ -245,8 +230,6 @@ def self_clock_hits(obs: dict[str, Any], captions: list[Any] | None = None) -> l
     if top:
         hits.append(top)
     return hits
-
-
 
 def asr_provenance_hits(obs: dict[str, Any]) -> list[str]:
     """L65-fu1 / L73: require asr_path + hash/tool; reject cue-aligned sources."""
@@ -281,7 +264,6 @@ def asr_provenance_hits(obs: dict[str, Any]) -> list[str]:
         hits.append("inline-asr-words-without-path")
     return hits
 
-
 def extract_asr_words(obs: dict[str, Any]) -> list[dict[str, Any]] | None:
     """
     Return ASR/aligner words from ``asr_path`` (preferred) or None when absent.
@@ -301,12 +283,10 @@ def extract_asr_words(obs: dict[str, Any]) -> list[dict[str, Any]] | None:
         return _normalize_asr_words(data)
     return None
 
-
 def _cue_start_s(cue: dict[str, Any]) -> float | None:
     if "start_ms" in cue or "t_start_ms" in cue:
         return _as_seconds(cue.get("start_ms", cue.get("t_start_ms")), assume_ms=True)
     return _as_seconds(_key(cue, ("start_s", "start", "s", "t_start")))
-
 
 def _cue_text_tokens(cue: dict[str, Any]) -> list[str]:
     lines = cue.get("lines")
@@ -315,7 +295,6 @@ def _cue_text_tokens(cue: dict[str, Any]) -> list[str]:
     if not isinstance(lines, list):
         return []
     return [_norm_tok(tok) for line in lines for tok in _words(str(line)) if _norm_tok(tok)]
-
 
 def matched_word_start_s(
     cue: dict[str, Any],
@@ -343,8 +322,6 @@ def matched_word_start_s(
             used.add(index)
             return float(row["start"])
     return None
-
-
 
 def _cue_asr_starts_correlated(
     captions: list[Any],
@@ -377,7 +354,6 @@ def _cue_asr_starts_correlated(
             matched += 1
     return considered > 0 and matched == considered
 
-
 def measured_onset_ms(
     cue: dict[str, Any],
     asr_words: list[dict[str, Any]],
@@ -391,7 +367,6 @@ def measured_onset_ms(
         return None
     return abs(float(cue_start) - float(word_start)) * 1000.0
 
-
 def _check_share(obs: dict[str, Any], hits: list[str]) -> None:
     shared = obs.get("shared_with_owner") is True or obs.get("deliverable_shared") is True
     if obs.get("wip_sample_shared") is True:
@@ -404,7 +379,6 @@ def _check_share(obs: dict[str, Any], hits: list[str]) -> None:
         hits.append("shared-without-owner-approval")
     if obs.get("orchestrator_acceptance_applicable") is True and obs.get("orchestrator_accepted") is not True:
         hits.append("shared-without-orchestrator-acceptance")
-
 
 def _check_ocr(frames: Any, hits: list[str]) -> None:
     if frames is None:
@@ -424,7 +398,6 @@ def _check_ocr(frames: Any, hits: list[str]) -> None:
         if has_rtl(ocr):
             for run in latin_runs_isolated(ocr):
                 hits.append(f"ocr_frames[{index}]:bidi-unisolated:{run}")
-
 
 def _check_static(obs: dict[str, Any], hits: list[str]) -> None:
     kind = str(obs.get("kind") or obs.get("deliverable_kind") or "").casefold()
@@ -447,7 +420,6 @@ def _check_static(obs: dict[str, Any], hits: list[str]) -> None:
         if word_count > MAX_STATIC_WORDS:
             hits.append(f"static_text_blocks[{index}]:words>{MAX_STATIC_WORDS}")
 
-
 def _phrase_split_ok(cue: dict[str, Any], lines: list[Any]) -> bool:
     phrase_ok = cue.get("phrase_split")
     if phrase_ok is False:
@@ -460,7 +432,6 @@ def _phrase_split_ok(cue: dict[str, Any], lines: list[Any]) -> bool:
     if right.split() and len(right.split()[0]) == 1:
         return False
     return True
-
 
 def _check_caption_lines(cue: dict[str, Any], index: int, hits: list[str]) -> list[Any] | None:
     lines = cue.get("lines")
@@ -477,7 +448,6 @@ def _check_caption_lines(cue: dict[str, Any], index: int, hits: list[str]) -> li
     if not _phrase_split_ok(cue, lines):
         hits.append(f"captions[{index}]:mid-phrase-split")
     return lines
-
 
 def _check_caption_onset(
     cue: dict[str, Any],
@@ -499,7 +469,6 @@ def _check_caption_onset(
     measured.append(float(delta))
     if delta > MAX_ONSET_MS + 1e-9:
         hits.append(f"captions[{index}]:onset>{MAX_ONSET_MS}ms (measured={delta:.1f}ms)")
-
 
 def _check_captions(
     captions: Any,
@@ -538,7 +507,6 @@ def _check_captions(
     elif measured and _cue_asr_starts_correlated(captions, words):
         hits.append("asr-timings-cue-correlated")
 
-
 def _check_diagrams(diagrams: Any, hits: list[str]) -> None:
     if diagrams is None:
         hits.append("missing-diagrams")
@@ -553,7 +521,6 @@ def _check_diagrams(diagrams: Any, hits: list[str]) -> None:
             hits.append(f"diagrams[{index}]:missing-animation")
         elif anim in _POP_FADE or anim not in _DRAW_ON:
             hits.append(f"diagrams[{index}]:animation={anim} (need draw-on)")
-
 
 def evaluate(obs: dict[str, Any] | None) -> dict[str, Any]:
     """Fail-closed evaluation of one MG observations receipt."""
@@ -585,7 +552,6 @@ def evaluate(obs: dict[str, Any] | None) -> dict[str, Any]:
         "asr_tool": obs.get("asr_tool") or obs.get("aligner_tool"),
         "asr_sha256": obs.get("asr_sha256") or obs.get("asr_hash"),
     }
-
 
 def load_observations(path: Path) -> dict[str, Any] | None:
     if not path.is_file():

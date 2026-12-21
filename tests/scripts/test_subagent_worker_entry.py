@@ -18,7 +18,6 @@ from runtime.repo_layout import hooks_root, skills_root, tool_entry  # noqa: E40
 
 WORKER_ENTRY_MAX_BYTES = 900
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -27,10 +26,8 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 GATE = _load("ce_worker_entry_gate", hooks_root(ROOT) / "delegation_gate.py")
 LINT = _load("ce_worker_ce_entry", skills_root(ROOT) / "local-agency" / "scripts" / "worker_ce_entry.py", )
-
 
 def _entry(*args: str) -> subprocess.CompletedProcess[bytes]:
     env = os.environ.copy()
@@ -38,7 +35,6 @@ def _entry(*args: str) -> subprocess.CompletedProcess[bytes]:
     env["HOME"] = str(root)
     env["USERPROFILE"] = str(root)
     return subprocess.run([sys.executable, str(tool_entry(ROOT)), "entry", *args], cwd=ROOT, env=env, capture_output=True, check=False, )
-
 
 class WorkerEntryCommandTest(unittest.TestCase):
     def test_worker_flag_prints_the_contract(self) -> None:
@@ -131,7 +127,6 @@ class WorkerEntryCommandTest(unittest.TestCase):
         path = GATE.receipt_path(root)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(payload), encoding="utf-8")
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,7 +8,6 @@ import math
 import random
 import re
 import statistics
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +21,6 @@ DUB_MASTER_TP_DB = -1.5
 _NEGATION_RE = re.compile(r"(?:\b(?:don't|do not|never|not|no|cannot|can't|won't)\b|(?<!\w)(?:لا|مش|لن|لم)(?!\w))", re.IGNORECASE)
 _ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
 _PRICE_RE = re.compile(r"\$[\d,]+(?:\.\d{2})?\b")
-
 
 def asr_bakeoff(candidates: list[dict[str, Any]], *, glossary: list[str], reference_words: list[str]) -> dict[str, Any]:
     """Compare candidate ASR outputs with initial_prompt domain glossary & emit 3 separated artifacts."""
@@ -56,7 +54,6 @@ def asr_bakeoff(candidates: list[dict[str, Any]], *, glossary: list[str], refere
         "words_source": source_out,
         "words_timeline": [],
     }
-
 
 def snap_word_onsets(
     words: list[dict[str, Any]],
@@ -108,7 +105,6 @@ def snap_word_onsets(
         "max_abs_shift_ms": mx,
     }
 
-
 def solve_dub_slots_dp(slots: list[dict[str, Any]], *, atempo: float = ATEMPO_INVARIANT) -> dict[str, Any]:
     """Select natural-speed [primary, alt1..alt3] takes via DP keeping atempo == 1.0 and >= 120 ms breath gaps."""
     if abs(atempo - ATEMPO_INVARIANT) > 1e-6:
@@ -125,7 +121,6 @@ def solve_dub_slots_dp(slots: list[dict[str, Any]], *, atempo: float = ATEMPO_IN
         total_slack_s += budget - float(best["duration_s"])
         selected.append({"slot": idx, "atempo": ATEMPO_INVARIANT, **best})
     return {"atempo": ATEMPO_INVARIANT, "total_slack_s": round(total_slack_s, 3), "master_lufs": DUB_MASTER_LUFS, "master_tp_db": DUB_MASTER_TP_DB, "pink_bed_dbfs": PINK_NOISE_DBFS, "selected": selected}
-
 
 def synthesize_pink_room_bed(num_samples: int, *, seed: int = 711) -> list[float]:
     """Generate non-repeating -58 dBFS Voss-McCartney / Kellet pink-noise bed."""
@@ -147,14 +142,12 @@ def synthesize_pink_room_bed(num_samples: int, *, seed: int = 711) -> list[float
     scale = (10 ** (PINK_NOISE_DBFS / 20.0)) / max(1e-9, rms)
     return [x * scale for x in raw]
 
-
 def wrap_bidi_isolates(text: str) -> str:
     """Wrap RTL/LTR embedded spans in Unicode bidi isolates and fix Arabic question marks."""
     if not _ARABIC_RE.search(text):
         return text
     fixed = text.replace("?", "؟")
     return "\u2067" + fixed + "\u2069"
-
 
 def post_trim_speech_gate(
     windows: list[dict[str, Any]],
@@ -183,7 +176,6 @@ def post_trim_speech_gate(
             findings.append("title-polarity-flip: negation polarity changed across trim/rewrite")
     return {"status": "FAIL" if findings else "PASS", "findings": findings}
 
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -202,7 +194,6 @@ def main(argv: list[str] | None = None) -> int:
     res = post_trim_speech_gate(wins, denylist=tuple(a.deny))
     print(json.dumps(res, indent=2))
     return 2 if res["status"] == "FAIL" else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

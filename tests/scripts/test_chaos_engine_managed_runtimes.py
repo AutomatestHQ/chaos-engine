@@ -10,10 +10,8 @@ from unittest import TestCase, main, mock
 from types import SimpleNamespace
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import packs_root,  hooks_root, manifest_path, runtime_root  # noqa: E402
-
 
 def load(name: str):
     path = ROOT / f"{name}.py"
@@ -28,11 +26,9 @@ def load(name: str):
     spec.loader.exec_module(module)
     return module
 
-
 DEPENDENCIES = load("dependencies")
 INSTALLER = load("install")
 HOSTS = load("hosts")
-
 
 def _healthy_maven_probe_stdout(startup_log: str = "") -> str:
     """Full catalog plus the read-only call and the negative refusal."""
@@ -55,11 +51,9 @@ def _healthy_maven_probe_stdout(startup_log: str = "") -> str:
     )
     return "\n".join(lines) + "\n"
 
-
 # These suites pin the opted-in MCP rendering; the default (CLI-only)
 # catalog is covered by test_mcp_opt_in_6199 (#6199).
 _WITH_MCP = None
-
 
 def setUpModule():
     global _WITH_MCP
@@ -69,11 +63,9 @@ def setUpModule():
     _WITH_MCP = _mock.patch.dict(_os.environ, {"CHAOS_ENGINE_WITH_MCP": "1"})
     _WITH_MCP.start()
 
-
 def tearDownModule():
     if _WITH_MCP is not None:
         _WITH_MCP.stop()
-
 
 class ManagedRuntimeManifestTest(TestCase):
     def setUp(self):
@@ -247,7 +239,6 @@ class ManagedRuntimeManifestTest(TestCase):
             memory = DEPENDENCIES.generation_install_plan(generation, specification)["memory"][0]
             self.assertEqual(str(generation / "node/bin/node"), memory[0])
             self.assertEqual(str(generation / "node/lib/node_modules/npm/bin/npm-cli.js"), memory[1])
-
 
 class ManagedRuntimeCliTest(TestCase):
     def test_wrappers_bootstrap_uv_and_forward_maven_tools(self):
@@ -643,7 +634,6 @@ class ManagedRuntimeCliTest(TestCase):
             self.assertEqual(mvn.resolve(), result)
             self.assertTrue(mvn.is_file())
 
-
 class TemurinPartialTree7115Test(TestCase):
     """#7115: an unverified Temurin tree is quarantined and re-provisioned; a live lock is not."""
 
@@ -734,13 +724,11 @@ time.sleep(30)
                     holder.terminate()
                     holder.wait(timeout=5)
 
-
 _JAVA_INSTALLER_SPEC = importlib.util.spec_from_file_location("chaos_engine_java_installer_7170", packs_root(Path(__file__).resolve().parents[2]) / "java/installer.py")
 JAVA_INSTALLER = importlib.util.module_from_spec(_JAVA_INSTALLER_SPEC)
 if _JAVA_INSTALLER_SPEC.loader is None:
     raise ImportError("java pack installer is not loadable")
 _JAVA_INSTALLER_SPEC.loader.exec_module(JAVA_INSTALLER)
-
 
 class MavenToolsCloneTest(TestCase):
     """#7170: ``clone_maven_tools_source`` is diagnosable, long-path safe and retries."""
@@ -785,7 +773,6 @@ class MavenToolsCloneTest(TestCase):
                 JAVA_INSTALLER.clone_maven_tools_source(runner, "git", "v3.2.3", Path(tmp) / "source", sleep=lambda _: None)
         self.assertIn("Filename too long", str(raised.exception))
         self.assertIn("exit 128", str(raised.exception))
-
 
 class ManagedMavenJavaHomeProbeTest(TestCase):
     def test_maven_version_injects_managed_java_home_when_unset(self):

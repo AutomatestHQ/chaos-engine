@@ -19,7 +19,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 def _load_hosts():
     path = runtime_root(ROOT) / "hosts.py"
     specification = importlib.util.spec_from_file_location("chaos_engine_hosts_grok_hook_env", path)
@@ -29,16 +28,13 @@ def _load_hosts():
     specification.loader.exec_module(module)
     return module
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 HOSTS = _load_hosts()
 
-
 def _py_launcher_rejected(returncode: int, words: list[str]) -> bool:
     """A Windows py launcher exits 0 and does not echo the -3 selector."""
     return returncode != 0 or "-3" in words
-
 
 class GrokHookEnvRefTest(unittest.TestCase):
     def test_scanner_matches_the_runner(self):
@@ -145,7 +141,6 @@ class GrokHookEnvRefTest(unittest.TestCase):
             )
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertNotEqual("block", json.loads(result.stdout or "{}").get("decision"))
-
 
 if __name__ == "__main__":
     unittest.main()

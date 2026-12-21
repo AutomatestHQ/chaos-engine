@@ -16,7 +16,6 @@ import time
 from pathlib import Path
 from unittest import mock
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 ROOT = PROJECT_ROOT
 QUESTIONS = Path(__file__).with_name("questions.json")
@@ -25,7 +24,6 @@ REPORT = Path(__file__).with_name("REPORT.md")
 STOP = frozenset(
     "the a an of to and or for with from that this what when why where who how does did has have been into about must never not".split()
 )
-
 
 def _load(name: str, relative: str):
     path = ROOT / "harness" / relative
@@ -39,10 +37,8 @@ def _load(name: str, relative: str):
     spec.loader.exec_module(module)
     return module
 
-
 RETRIEVE = _load("ce_retrieve_router_score", "runtime/retrieve.py")
 SPLIT = _load("ce_corpus_split_score", "runtime/corpus_split.py")
-
 
 def _corpus() -> list[tuple[str, int, str]]:
     rows: list[tuple[str, int, str]] = []
@@ -65,14 +61,11 @@ def _corpus() -> list[tuple[str, int, str]]:
             rows.append((relative, number, line))
     return rows
 
-
 CORPUS = _corpus()
-
 
 def _tokens(query: str) -> list[str]:
     found = re.findall(r"[A-Za-z0-9_./-]{3,}", query)
     return [token.casefold() for token in found if token.casefold() not in STOP]
-
 
 def lexical_hits(query: str, limit: int = 8) -> list[tuple[str, int, str]]:
     tokens = _tokens(query)
@@ -87,7 +80,6 @@ def lexical_hits(query: str, limit: int = 8) -> list[tuple[str, int, str]]:
     scored.sort(key=lambda item: (-item[0], item[1], item[2]))
     return [(path, number, line) for score, path, number, line in scored[:limit]]
 
-
 def _format_hits(hits: list[tuple[str, int, str]]) -> str:
     lines = []
     for path, number, line in hits:
@@ -95,7 +87,6 @@ def _format_hits(hits: list[tuple[str, int, str]]) -> str:
         lines.append(f"{path}:{number}:{line}")
         lines.append(f"NODE {label} [src={path} loc=L{number}")
     return "\n".join(lines)
-
 
 def _fake_run(calls: list[list[str]]):
     def run(args, **kwargs):
@@ -111,7 +102,6 @@ def _fake_run(calls: list[list[str]]):
         return mock.Mock(returncode=0, stdout=_format_hits(hits), stderr="")
 
     return run
-
 
 def _project() -> Path:
     root = Path(tempfile.mkdtemp())
@@ -129,7 +119,6 @@ def _project() -> Path:
         del number, line
     return root
 
-
 def _gold_file(relative: str) -> Path:
     """Gold paths are harness-relative after the overlay move."""
     direct = ROOT / relative
@@ -140,12 +129,10 @@ def _gold_file(relative: str) -> Path:
         return under
     return direct
 
-
 def _same_path(hit_path: str, gold_path: str) -> bool:
     if hit_path == gold_path:
         return True
     return hit_path.removeprefix("harness/") == gold_path.removeprefix("harness/")
-
 
 def _resolve_gold_line_number(gold: dict) -> int | None:
     gold_line = gold.get("line")
@@ -165,7 +152,6 @@ def _resolve_gold_line_number(gold: dict) -> int | None:
                 return number
     return None
 
-
 def _hit_matches(hit: dict, gold: dict) -> bool:
     if not _same_path(str(hit.get("path") or ""), str(gold.get("path") or "")):
         return False
@@ -177,7 +163,6 @@ def _hit_matches(hit: dict, gold: dict) -> bool:
         return hit_line == expected_line
     return _resolve_gold_line_number(hit) == expected_line
 
-
 def recall_at_5(question: dict, hits: list[dict]) -> float:
     gold = question["gold"]
     if not gold:
@@ -186,10 +171,8 @@ def recall_at_5(question: dict, hits: list[dict]) -> float:
     found = sum(1 for item in gold if any(_hit_matches(hit, item) for hit in top))
     return found / len(gold)
 
-
 def _mean(values: list[float]) -> float:
     return sum(values) / len(values) if values else 0.0
-
 
 def _p95(samples: list[float]) -> float:
     if not samples:
@@ -197,7 +180,6 @@ def _p95(samples: list[float]) -> float:
     ordered = sorted(samples)
     index = int(round(0.95 * (len(ordered) - 1)))
     return ordered[index]
-
 
 def _ask(query: str, project: Path, mode: str):
     """retrieve_py is the explicit-store path. router_v2 is classify_scope."""
@@ -207,7 +189,6 @@ def _ask(query: str, project: Path, mode: str):
     if mode != "router_v2":
         raise ValueError(mode)
     return RETRIEVE.retrieve(query, project=project, account=False)
-
 
 def _scale(retrieve_module, project: Path, mode: str) -> dict:
     """N, 4N, 16N padded store bodies. Bytes must not grow with N."""
@@ -256,10 +237,8 @@ def _scale(retrieve_module, project: Path, mode: str) -> dict:
             }
     return report
 
-
 def _no_rare(question: dict) -> bool:
     return not RETRIEVE.question_rare_tokens(question["question"])
-
 
 def evaluate() -> dict:
     """Score the frozen file. Does not rewrite it."""
@@ -327,7 +306,6 @@ def evaluate() -> dict:
         "scale": v2["scale"],
         "store_calls": len(calls),
     }
-
 
 def _report(result: dict) -> str:
     recall = result["recall_at_5"]
@@ -400,14 +378,12 @@ def _report(result: dict) -> str:
     )
     return "\n".join(lines)
 
-
 def main() -> int:
     result = evaluate()
     OUT.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     REPORT.write_text(_report(result), encoding="utf-8")
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

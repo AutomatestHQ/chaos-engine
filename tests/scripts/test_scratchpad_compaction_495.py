@@ -19,7 +19,6 @@ GUARD = hooks_root(ROOT) / "guard.py"
 SURFACES = runtime_root(ROOT) / "hook_surfaces.py"
 OUTPUT_STORE = runtime_root(ROOT) / "tool_output_store.py"
 
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -28,7 +27,6 @@ def _load(path: Path, name: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class ScratchpadCompaction495Test(unittest.TestCase):
     @classmethod
@@ -150,7 +148,6 @@ class ScratchpadCompaction495Test(unittest.TestCase):
             row_id = preview.split("[tool-output id=", 1)[1].split(" ", 1)[0]
             resumed = subprocess.run([sys.executable, str(TOOL), "output-resume", row_id, "--project", str(project)], cwd=project, capture_output=True, text=True, check=True, )
             self.assertIn("line-39:", resumed.stdout)
-
 
 if __name__ == "__main__":
     unittest.main()

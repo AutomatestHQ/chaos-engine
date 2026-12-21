@@ -35,7 +35,6 @@ BUDGET = ROOT / "scripts/ci/agent_guidance_budget.json"
 MECHANISM = re.compile(r"^(plugin|adapter|catalog|gap:GAP-[A-Z0-9-]+)$")
 NEAR_CAP_BYTES = 512
 
-
 def _tree(relative: str) -> Path:
     parts = Path(relative).parts
     if parts and parts[0] == "skills":
@@ -46,10 +45,8 @@ def _tree(relative: str) -> Path:
         return vendor_root(SOURCE).joinpath(*parts[1:])
     return SOURCE / relative
 
-
 def index() -> dict:
     return json.loads(INDEX.read_text(encoding="utf-8"))
-
 
 def frontmatter_description(text: str) -> str:
     match = re.search(r"(?ms)^---\n.*?^description:\s*(.+?)\n(?:[a-z_-]+:|---)", text)
@@ -57,7 +54,6 @@ def frontmatter_description(text: str) -> str:
         return ""
     value = re.sub(r"^[>|][-+]?\s*", "", match.group(1).strip())
     return " ".join(value.strip("\"'").split())
-
 
 class SkillIndexParityTest(unittest.TestCase):
     def test_index_schema_and_hosts(self):
@@ -200,32 +196,26 @@ class SkillIndexParityTest(unittest.TestCase):
         for phrase in ("Do not remove tests", "Hidden links", "Needless links", "Surplus", "Do not untangle a whole repository", "never weaken, delete, or rewrite a test to reach green", "remove tests that would not catch a real bug"):
             self.assertIn(phrase, text)
 
-
 _GENERATED_SNAPSHOTS = (manifest_path(SOURCE, "harness-index.json"), references_root(SOURCE) / "catalog.md", skills_root(SOURCE) / "chaos-engine/SKILL.md", ROOT / "scripts/ci/agent_guidance_budget.json")
-
 
 def _snapshot_generated() -> dict[Path, bytes]:
     return {path: path.read_bytes() for path in _GENERATED_SNAPSHOTS}
-
 
 def _restore_generated(snapshot: dict[Path, bytes]) -> None:
     for path, payload in snapshot.items():
         if path.read_bytes() != payload:
             path.write_bytes(payload)
 
-
 def _write_skill(root: Path, relative: str, name: str, description: str) -> None:
     path = root / relative
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"---\nname: {name}\ndescription: {description}\n---\n\n# {name}\n", encoding="utf-8")
-
 
 def _write_listing_budget(root: Path, ceiling: int, hosts: dict[str, list[str]]) -> Path:
     path = root / "scripts/ci/agent_guidance_budget.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"max_skill_listing_chars": ceiling, "host_skill_metadata_globs": hosts}), encoding="utf-8")
     return path
-
 
 class HarnessIndexLocalCheckTest(unittest.TestCase):
     def test_foreign_root_write_is_refused_before_any_write(self):
@@ -537,7 +527,6 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
             self.assertEqual(0, rc_add, rep_add)
             self.assertIn("architect/references/brand-new-ref-726.md", rep_add["imported"])
             self.assertIn("rejected-orphan:brand-new-orphan", rep_add["already_covered"])
-
 
 if __name__ == "__main__":
     unittest.main()

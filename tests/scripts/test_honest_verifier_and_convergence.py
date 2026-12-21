@@ -12,7 +12,6 @@ sys.path.insert(0, str(ROOT / "harness" / "hooks"))
 import _causal_integrity as ci  # noqa: E402
 from runtime import pre_done_review as pdr, review_packet as rp  # noqa: E402
 
-
 def test_modified_verification_gate_requires_governance_marker() -> None:
     unapproved = (
         "diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n"
@@ -34,7 +33,6 @@ def test_modified_verification_gate_requires_governance_marker() -> None:
     assert any(f["code"] == "modified-verification-gate" for f in ci.check_self_patch_integrity(tri_marker)["findings"])
     assert "harness/hooks/_secret_sandbox_guard.py" in ci.PROTECTED_VERIFICATION_SURFACES
 
-
 def test_diff_triggered_checks_and_commit_gate_escape() -> None:
     checks = pdr.select_diff_triggered_checks(["harness/runtime/install_options.py"], "")
     assert [c["id"] for c in checks] == ["installer-catalog-embed"]
@@ -44,7 +42,6 @@ def test_diff_triggered_checks_and_commit_gate_escape() -> None:
     assert pdr.evaluate_commit_gate_escape(["sec"], mode="enforce", attempt_count=3, is_security=True)["allow"] is False
     assert pdr.evaluate_commit_gate_escape(["sec"], mode="off", attempt_count=1, is_security=True)["allow"] is False
     assert pdr.evaluate_commit_gate_escape(["hygiene"], mode="observe", attempt_count=1)["allow"] is True
-
 
 def test_scope_rereview_round_suppresses_closed_nit_and_pre_existing() -> None:
     closed = rp.compute_finding_class_key("R1", "a.py", "bug")

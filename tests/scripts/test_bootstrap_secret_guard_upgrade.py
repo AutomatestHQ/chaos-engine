@@ -18,13 +18,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
 
-
 def load():
     spec = importlib.util.spec_from_file_location("ce_bootstrap_secret_guard", installer_entry(ROOT, "bootstrap.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class BootstrapSecretGuardUpgradeTest(unittest.TestCase):
     def test_upgrade_calls_the_installer_post_install_wiring(self):
@@ -45,7 +43,6 @@ class BootstrapSecretGuardUpgradeTest(unittest.TestCase):
         finish = source.index("_finish_host_completion(installer, project, completion_targets")
         self.assertLess(steps, wire)
         self.assertLess(wire, finish)
-
 
 if __name__ == "__main__":
     unittest.main()

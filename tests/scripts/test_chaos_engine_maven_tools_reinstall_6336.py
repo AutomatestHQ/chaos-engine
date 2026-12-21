@@ -36,7 +36,6 @@ NEW_COMMIT = "2" * 40
 UPSTREAM_COMMIT = "a" * 40
 REPAIR = "install.py repair --project . --component maven-tools-mcp"
 
-
 def module_source(path: Path) -> str:
     """Loader text plus ordered part files when the module is split."""
     parts = path.parent / f"{path.stem}_parts"
@@ -45,7 +44,6 @@ def module_source(path: Path) -> str:
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -53,7 +51,6 @@ def _load(name: str, path: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def publish(root: Path, version: str, *, corrupt: bool = False) -> Path:
     """Write one receipt-owned cache tree; ``corrupt`` flips JAR bytes after the receipt."""
@@ -66,7 +63,6 @@ def publish(root: Path, version: str, *, corrupt: bool = False) -> Path:
     if corrupt:
         jar.write_bytes(b"bit-rot: invalid CRC")
     return jar
-
 
 class SelectedMavenToolsStatus6336Test(unittest.TestCase):
     """Doctor must judge the version the installer selects, not a pinned 3.2.0."""
@@ -124,7 +120,6 @@ class SelectedMavenToolsStatus6336Test(unittest.TestCase):
         self.assertIn("selected_maven_tools_cache_status", source)
         self.assertNotIn("cache_state = host_controller.maven_tools_cache_status()", source)
 
-
 class DoctorRowUsesSelectedVersion6336Test(unittest.TestCase):
     def test_install_doctor_row_is_healthy_for_a_reused_newer_cache(self):
         with _TD() as temporary:
@@ -147,7 +142,6 @@ class DoctorRowUsesSelectedVersion6336Test(unittest.TestCase):
             row = result["components"]["maven-tools-mcp"]
             self.assertEqual("healthy", row["status"], row)
             self.assertEqual("3.2.2", row["version"])
-
 
 class MavenToolsRepair6337Test(unittest.TestCase):
     def setUp(self):
@@ -247,7 +241,6 @@ class MavenToolsRepair6337Test(unittest.TestCase):
             listed = set(re.findall(r"`([a-z0-9-]+)`", match.group(1)))
             self.assertEqual(expected, listed, relative)
 
-
 class RollbackTruth6338Test(unittest.TestCase):
     def setUp(self):
         self.bootstrap = _load("ce_bootstrap_6338", installer_entry(SOURCE, "bootstrap.py"))
@@ -333,7 +326,6 @@ class RollbackTruth6338Test(unittest.TestCase):
             self.bootstrap.clear_stale_install_failure_artifacts(project)
             self.assertFalse((state / "install-rollback.json").exists())
 
-
 class UpstreamSourceBuild6339Test(unittest.TestCase):
     def test_source_build_skips_upstream_tests(self):
         source = (packs_root(SOURCE) / "java" / "installer.py").read_text(encoding="utf-8")
@@ -382,7 +374,6 @@ class UpstreamSourceBuild6339Test(unittest.TestCase):
         boot._complete_dependency_steps(rep2, remaining, with_maven_tools=True)
         self.assertEqual(["Provision dependencies", "Install Maven Tools"], rep2.completed_operations)
         self.assertEqual(("Activate clients",), rep2.remaining_operations)
-
 
 if __name__ == "__main__":
     unittest.main()

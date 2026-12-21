@@ -11,14 +11,12 @@ import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import manifest_path, runtime_root  # noqa: E402
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 SPECIFICATION = manifest_path(ROOT, "dependencies.json")
 
 NODE_SPEC = {"schemaVersion": 3, "dependencies": {"node": {"executables": ["node", "npm", "npx"], "probe": ["node", "--version"], }}, }
-
 
 def load_controller():
     spec = importlib.util.spec_from_file_location("chaos_engine_dependencies", CONTROLLER)
@@ -28,16 +26,13 @@ def load_controller():
     spec.loader.exec_module(module)
     return module
 
-
 def _python_pin(argv: list[str]) -> str:
     return argv[argv.index("--python") + 1]
-
 
 def _touch(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("#!/bin/sh\n", encoding="utf-8")
     path.chmod(0o755)
-
 
 def _version_tree(root: Path) -> tuple[Path, Path, Path]:
     """Node, npm, and npx laid out the way the account installer writes them."""
@@ -49,10 +44,8 @@ def _version_tree(root: Path) -> tuple[Path, Path, Path]:
         _touch(path)
     return node, npm, npx
 
-
 def _probe_runner(*_args, **_kwargs):
     return SimpleNamespace(returncode=0, stdout="v22.21.0\n", stderr="")
-
 
 class MempalaceMacosPinTest(unittest.TestCase):
     def setUp(self):
@@ -90,7 +83,6 @@ class MempalaceMacosPinTest(unittest.TestCase):
         plan = self.plan("Darwin", "x86_64", python="3.13.2")
         self.assertEqual("3.13.2", _python_pin(plan["mempalace"][0]))
         self.assertEqual("3.13.2", _python_pin(plan["graphify"][0]))
-
 
 class ManagedNodeNpmTest(unittest.TestCase):
     def setUp(self):
@@ -214,7 +206,6 @@ class ManagedNodeNpmTest(unittest.TestCase):
         self.assertIn(str(managed_npm.resolve()), text)
         self.assertNotIn(str(node13_npm.resolve()), text)
         self.assertNotIn(str(node13_npx.resolve()), text)
-
 
 if __name__ == "__main__":
     unittest.main()

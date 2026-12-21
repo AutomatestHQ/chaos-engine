@@ -22,7 +22,6 @@ SILENT_VERIFY = runtime_root(ROOT) / "silent_verify.py"
 GIT = shutil.which("git") or "git"
 SYNTHETIC_SECRET = "SYNTHETIC_TEST_TOKEN_999"  # nosec B105 - synthetic test token
 
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -32,7 +31,6 @@ def _load(path: Path, name: str):
     spec.loader.exec_module(module)
     return module
 
-
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e", CHAOS_ENGINE_SECRET_GUARD="1", )
     env.pop("GIT_DIR", None)
@@ -40,7 +38,6 @@ def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(  # nosec B603
         [GIT, *args], cwd=cwd, capture_output=True, text=True, env=env
     )
-
 
 class PreRebaseTreeGuardTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -321,7 +318,6 @@ class PreRebaseTreeGuardTest(unittest.TestCase):
                 self.assertEqual(2, proc.returncode, msg=proc.stdout + proc.stderr)
                 self.assertTrue(".gitignore" in proc.stdout or "login.json" in proc.stdout, msg=proc.stdout, )
                 self.assertNotIn(SYNTHETIC_SECRET, proc.stdout + proc.stderr)
-
 
 if __name__ == "__main__":
     unittest.main()

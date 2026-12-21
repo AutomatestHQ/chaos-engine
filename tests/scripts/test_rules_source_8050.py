@@ -13,7 +13,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, runtime_root  # noqa: E402
 
-
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
     if specification is None or specification.loader is None:
@@ -21,7 +20,6 @@ def load(path: Path, name: str):
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class RulesSourceTests(unittest.TestCase):
     @classmethod
@@ -107,7 +105,6 @@ class RulesSourceTests(unittest.TestCase):
             agents.write_bytes(original)
         self.assertEqual([], self.rules.policy_drift())
         self.assertEqual([], self.hosts.competing_policy_errors(ROOT))
-
 
 if __name__ == "__main__":
     unittest.main()

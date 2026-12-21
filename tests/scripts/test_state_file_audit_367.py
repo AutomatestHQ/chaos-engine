@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import execution_workflows_corpus, hooks_root, references_root, runtime_root  # noqa: E402
 AUDIT = references_root(ROOT) / "execution-workflows.md"  # router path
 
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -25,7 +24,6 @@ def load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 GATE = load("ce_state_file_audit_367", hooks_root(ROOT) / "delegation_gate.py")
 GUARD = load("ce_state_file_audit_367_guard", hooks_root(ROOT) / "guard.py")
@@ -39,19 +37,16 @@ RETRIEVE_LEDGER = ".chaos-engine-state/retrieve-justification.json"
 
 PROMPT = "Read-only adversarial review. Do not edit. review-subject: ChaosEngine/audit"
 
-
 def _project(root: Path) -> None:
     skill = root / "skills" / "chaos-engine"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("x", encoding="utf-8")
-
 
 def _deny(root: Path) -> str:
     denied = GATE.check_review_chain({"subagent_type": "chaos-engine-reviewer", "prompt": PROMPT}, root, now=1_000.0)
     if not denied:
         raise AssertionError("gate passed")
     return denied
-
 
 class StateFileAudit367(unittest.TestCase):
     def test_audit_lists_each_counter_gate_the_test_calls(self) -> None:
@@ -166,18 +161,15 @@ class StateFileAudit367(unittest.TestCase):
             self.assertIn(GATE.REVIEW_ROUNDS_LOG, denied)
             self.assertIn(GATE.REVIEW_ROUNDS_NAME, denied)
 
-
 def _marked_checkout(root: Path) -> None:
     marker = root / "chaos-engine"
     marker.mkdir(parents=True)
     (marker / "install.py").write_text("# stub\n", encoding="utf-8")
 
-
 def _assert_corrupt_denial(test: unittest.TestCase, denied: str, name: str) -> None:
     test.assertTrue(denied)
     test.assertIn(name, denied)
     test.assertIn(RECOVERY, denied)
-
 
 class CorruptStateFailsClosed(unittest.TestCase):
     def test_audit_rows_no_longer_skip_corrupt_content(self) -> None:

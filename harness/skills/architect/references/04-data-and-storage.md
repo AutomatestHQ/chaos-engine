@@ -32,3 +32,7 @@ One writer per fact. Migrations are code.
 - [ ] Backup restore tested
 - [ ] Query plan checked
 - [ ] Retention policy set
+
+## Single-writer state
+
+`StateStore` writes use `expected_version` CAS and do not delete. CQRS `StateView` reads committed `version > 0` rows and `after_seq` watermarks. Journal, outbox, and tool effect receipts commit in one transaction. Do not rewrite unbounded single-row JSON history.

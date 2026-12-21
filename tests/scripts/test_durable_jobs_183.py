@@ -11,17 +11,14 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 
 def load_jobs():
     spec = importlib.util.spec_from_file_location("ce_runtime_jobs_183", runtime_root(ROOT) / "jobs.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class DurableJobsIdleStallTest(unittest.TestCase):
     def setUp(self):
@@ -172,7 +169,6 @@ class DurableJobsIdleStallTest(unittest.TestCase):
         with mock.patch.object(proc_utils.os, "name", "nt"), mock.patch.object(proc_utils, "_windows_pid_alive", side_effect=[True, False]):
             self.assertTrue(proc_utils.pid_alive(4321))
             self.assertFalse(proc_utils.pid_alive(4321))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,7 +8,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
-
 def _fixtures():
     path = HERE / "stop_close_fixtures.py"
     spec = importlib.util.spec_from_file_location("stop_close_fixtures_614", path)
@@ -16,7 +15,6 @@ def _fixtures():
     assert spec.loader is not None
     spec.loader.exec_module(module)
     return module
-
 
 class Issue614StopFixturesTest(unittest.TestCase):
     def test_shared_grammar_and_importers(self) -> None:

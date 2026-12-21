@@ -26,14 +26,12 @@ HOST_FILES = {
     "antigravity": Path(".agents/hooks.json"),
 }
 
-
 def _load(name: str, relative: str):
     path = hooks_root(ROOT) / relative
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class HookDedupeTests(unittest.TestCase):
     def test_project_wins_short_circuit_for_every_host(self):
@@ -104,7 +102,6 @@ class HookDedupeTests(unittest.TestCase):
             self.assertTrue(module.already_emitted(**kwargs))
             kwargs["tool_call_id"] = "call-2"
             self.assertFalse(module.already_emitted(**kwargs))
-
 
 if __name__ == "__main__":
     unittest.main()

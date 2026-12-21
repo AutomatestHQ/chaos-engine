@@ -19,12 +19,10 @@ from runtime.repo_layout import agent_plugins_root, manifest_path, references_ro
 from scripts.ci.assemble_chaos_engine_plugin import assemble  # noqa: E402
 from scripts.ci.check_plugin_changelog_version import defects, engine_version  # noqa: E402
 
-
 def _runtime_names() -> list[str]:
     manifest = json.loads((manifest_path(ROOT, "distributions.json")).read_text(encoding="utf-8"))
     files = manifest["distributions"]["portable"]["runtimeFiles"]
     return ["__main__.py", "tool.py", *files]
-
 
 class AssembleChaosEnginePluginTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -102,7 +100,6 @@ class AssembleChaosEnginePluginTest(unittest.TestCase):
         self.assertIn("overlap", str(caught.exception))
         self.assertFalse(output.exists())
 
-
 def _fixture_repository(source: Path, *, kernel: bool) -> None:
     source.mkdir()
     (source / "VERSION").write_text("1.2.3\n", encoding="utf-8")
@@ -124,7 +121,6 @@ def _fixture_repository(source: Path, *, kernel: bool) -> None:
     assert git is not None
     subprocess.run([git, "init", "--quiet"], cwd=source, check=True)
     subprocess.run([git, "add", "--", "."], cwd=source, check=True)
-
 
 if __name__ == "__main__":
     unittest.main()

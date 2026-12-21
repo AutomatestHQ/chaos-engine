@@ -1,6 +1,5 @@
 ## delegation continued
 
-
 A self-review is not a review. Neither is a delegate's own report on its own
 work.
 

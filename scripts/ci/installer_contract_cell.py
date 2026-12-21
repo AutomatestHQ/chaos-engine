@@ -20,7 +20,6 @@ import tempfile
 import time
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 HTTP_PROBE = Path(__file__).resolve().parent / "contract_http"
 FALLBACK_TAG = "0.4.20261115.5"
@@ -41,14 +40,12 @@ mempalace = false
 servers = ["context7"]
 """
 
-
 def _child_env() -> dict[str, str]:
     env = os.environ.copy()
     env.update(_FACTOR_ENV)
     previous = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(HTTP_PROBE) if not previous else str(HTTP_PROBE) + os.pathsep + previous
     return env
-
 
 def _invoke(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
@@ -62,18 +59,15 @@ def _invoke(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.Completed
         env=_child_env(),
     )
 
-
 # A minute, then two. Covers a GitHub secondary limit and a Maven Central blip.
 _TRANSIENT_DELAYS_SECONDS = (60, 120)
 _RETRY_AFTER_RE = re.compile(r"retry-after\s*[:=]\s*([0-9]+)\b", re.IGNORECASE)
-
 
 def _retry_after_seconds(completed: subprocess.CompletedProcess[str]) -> int | None:
     matches = _RETRY_AFTER_RE.findall(_output_text(completed))
     if not matches:
         return None
     return max(1, min(180, int(matches[-1])))
-
 
 def _retry_delay_seconds(
     completed: subprocess.CompletedProcess[str],
@@ -89,10 +83,8 @@ def _retry_delay_seconds(
         return default_delay + random.randint(0, max(0, jitter_max))
     return default_delay
 
-
 def _output_text(completed: subprocess.CompletedProcess[str]) -> str:
     return f"{completed.stdout or ''}{completed.stderr or ''}"
-
 
 def _fetch_flake(completed: subprocess.CompletedProcess[str]) -> bool:
     text = _output_text(completed)
@@ -105,7 +97,6 @@ def _fetch_flake(completed: subprocess.CompletedProcess[str]) -> bool:
         return True
     return "Failed to fetch" in text or "wget:" in text or "error: 618" in text
 
-
 def _rate_limited(completed: subprocess.CompletedProcess[str]) -> bool:
     if completed.returncode == 0:
         return False
@@ -115,11 +106,9 @@ def _rate_limited(completed: subprocess.CompletedProcess[str]) -> bool:
         for marker in ("rate limit exceeded", "http status: 429", "status 429", "too many requests")
     )
 
-
 def _emit(completed: subprocess.CompletedProcess[str]) -> None:
     sys.stdout.write(completed.stdout or "")
     sys.stderr.write(completed.stderr or "")
-
 
 def _retry(
     argv: list[str], *, cwd: Path, timeout: int, attempt: int = 1, delay: int = 0
@@ -131,7 +120,6 @@ def _retry(
     completed = _invoke(argv, cwd=cwd, timeout=timeout)
     _emit(completed)
     return completed
-
 
 def _run(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
     completed = _invoke(argv, cwd=cwd, timeout=timeout)
@@ -147,7 +135,6 @@ def _run(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedPro
         raise SystemExit(completed.returncode)
     return completed
 
-
 def _commit(source: Path, timeout: int) -> str:
     completed = _run(
         ["git", "-C", str(source), "rev-parse", "HEAD"],
@@ -158,7 +145,6 @@ def _commit(source: Path, timeout: int) -> str:
     if len(commit) != 40:
         raise SystemExit(f"source pin is not 40 hex: {commit}")
     return commit
-
 
 def _prepare(context: str, framework: str, project: Path, workspace: Path, timeout: int) -> None:
     project.mkdir(parents=True, exist_ok=True)
@@ -207,7 +193,6 @@ def _prepare(context: str, framework: str, project: Path, workspace: Path, timeo
         return
     raise SystemExit(f"unknown context: {context}")
 
-
 def _assert_output(output: str, completed: subprocess.CompletedProcess[str]) -> None:
     if _PIPED_STDOUT:
         text = _output_text(completed)
@@ -231,7 +216,6 @@ def _assert_output(output: str, completed: subprocess.CompletedProcess[str]) -> 
     if output == "tty-pty":
         return
     raise SystemExit(f"unknown output: {output}")
-
 
 def _install(
     source: Path,
@@ -262,7 +246,6 @@ def _install(
     completed = _run(argv, cwd=project, timeout=timeout)
     if assert_output:
         _assert_output(output, completed)
-
 
 def _upgrade(
     source: Path,
@@ -295,7 +278,6 @@ def _upgrade(
     )
     _assert_output(output, completed)
 
-
 def _doctor(project: Path, timeout: int) -> None:
     _run(
         [
@@ -309,7 +291,6 @@ def _doctor(project: Path, timeout: int) -> None:
         timeout=timeout,
     )
 
-
 def _mempalace_enabled(project: Path) -> bool:
     path = project / ".chaos-engine-state" / "bundle-options.json"
     if not path.is_file():
@@ -322,7 +303,6 @@ def _mempalace_enabled(project: Path) -> bool:
     if not isinstance(enabled, dict):
         return True
     return enabled.get("mempalace") is not False
-
 
 def _smoke(project: Path, timeout: int) -> None:
     tool = project / ".chaos-engine" / "tool.py"
@@ -338,18 +318,15 @@ def _smoke(project: Path, timeout: int) -> None:
             timeout=timeout,
         )
 
-
 def _write_sentinel(project: Path) -> None:
     memory = project / ".memory"
     memory.mkdir(parents=True, exist_ok=True)
     (memory / SENTINEL_NAME).write_text(SENTINEL, encoding="utf-8")
 
-
 def _assert_sentinel(project: Path) -> None:
     path = project / ".memory" / SENTINEL_NAME
     if not path.is_file() or path.read_text(encoding="utf-8") != SENTINEL:
         raise SystemExit("sentinel memory record missing")
-
 
 def _resolve_pinned_tag() -> str:
     global _RESOLVED_TAG
@@ -364,7 +341,6 @@ def _resolve_pinned_tag() -> str:
     _RESOLVED_TAG = FALLBACK_TAG
     return _RESOLVED_TAG
 
-
 def _clone_tag(destination: Path, timeout: int, *, cache_dir: Path | None = None) -> None:
     tag = _resolve_pinned_tag()
     cached = cache_dir / f"tag-{tag}" if cache_dir is not None else None
@@ -376,7 +352,6 @@ def _clone_tag(destination: Path, timeout: int, *, cache_dir: Path | None = None
     _run(["git", "clone", "--depth", "1", "--branch", tag, HARNESS_REPO, str(target)], cwd=target.parent, timeout=timeout)
     if cached is not None and destination != cached:
         _run(["git", "clone", "--local", str(cached), str(destination)], cwd=destination.parent, timeout=timeout)
-
 
 def _prove_tty_pty(workspace: Path) -> None:
     """Non-Windows proof is the existing NO_COLOR redraw snapshot. Windows has no pty here."""
@@ -417,7 +392,6 @@ def _prove_tty_pty(workspace: Path) -> None:
     if completed.returncode != 0:
         raise SystemExit(completed.returncode or 1)
 
-
 def _isolate(root: Path, *, cache_dir: Path | None = None) -> None:
     names = {"HOME": "home", "USERPROFILE": "home", "CHAOS_ENGINE_USER_HOME": "user-home", "CHAOS_ENGINE_CONFIG_HOME": "config-home", "CHAOS_ENGINE_USER_DIR": "user-dir", "CHAOS_ENGINE_STATE_DIR": "state-dir", "CHAOS_ENGINE_CACHE_DIR": "cache-dir", "CODEX_HOME": "codex-home", "COPILOT_HOME": "copilot-home", "GROK_HOME": "grok-home"}
     _FACTOR_ENV.clear()
@@ -449,7 +423,6 @@ def _isolate(root: Path, *, cache_dir: Path | None = None) -> None:
             if "-Dmaven.repo.local=" not in existing:
                 _FACTOR_ENV["MAVEN_OPTS"] = f"{existing} {flag}".strip()
 
-
 def _pinned_install_extra(pinned: Path, scope: str, context: str) -> list[str]:
     probe = subprocess.run(
         [sys.executable, str(pinned / "install.py"), "install", "--help"],
@@ -474,7 +447,6 @@ def _checkout_extra(scope: str, instructions_mode: str) -> list[str]:
         extra.extend(["--mode", "replace", "--yes"])
     return extra
 
-
 def _write_config(root: Path, project: Path, source: str) -> None:
     if source == "none":
         return
@@ -491,7 +463,6 @@ def _write_config(root: Path, project: Path, source: str) -> None:
             encoding="utf-8",
         )
         (project / ".chaos-engine.local.toml").write_text(text, encoding="utf-8")
-
 
 def _seed_rich(project: Path) -> dict[str, bytes]:
     files = {
@@ -512,7 +483,6 @@ def _seed_rich(project: Path) -> dict[str, bytes]:
         path.write_bytes(data)
         saved[relative] = data
     return saved
-
 
 def _assert_config(workspace: Path, project: Path, source: str, timeout: int) -> None:
     if source == "none":
@@ -546,7 +516,6 @@ def _assert_config(workspace: Path, project: Path, source: str, timeout: int) ->
     if enabled.get("mempalace") is not False:
         raise SystemExit("bundle mempalace was not false")
 
-
 def _assert_source_replace_refused(workspace: Path, project: Path, timeout: int) -> None:
     completed = _invoke(
         [
@@ -571,7 +540,6 @@ def _assert_source_replace_refused(workspace: Path, project: Path, timeout: int)
     text = completed.stderr + completed.stdout
     if completed.returncode == 0 or "CE_MODE_REPLACE_SOURCE_TREE" not in text:
         raise SystemExit("source tree replace dry-run did not refuse")
-
 
 def _user_cell(workspace: Path, project: Path, timeout: int, output: str) -> None:
     """Scope user writes no project files, restores home bytes, and the shim defers."""
@@ -645,7 +613,6 @@ def _user_cell(workspace: Path, project: Path, timeout: int, output: str) -> Non
     if (overlay / "install.py").read_text(encoding="utf-8") != "print('SENTINEL')\n":
         raise SystemExit("uninstall --scope user touched the project")
 
-
 def _recapture_saved(project: Path, saved: dict[str, bytes]) -> dict[str, bytes]:
     """Bytes restore must match are the files just before replace.
 
@@ -662,7 +629,6 @@ def _recapture_saved(project: Path, saved: dict[str, bytes]) -> dict[str, bytes]
         else:
             current[relative] = data
     return current
-
 
 def _replace_stamp(project: Path, saved: dict[str, bytes]) -> str:
     """The replace backup that still holds the pre-replace bytes.
@@ -686,7 +652,6 @@ def _replace_stamp(project: Path, saved: dict[str, bytes]) -> str:
             return stamp
     return stamps[-1]
 
-
 def _restore_round_trip(workspace: Path, project: Path, saved: dict[str, bytes], timeout: int) -> None:
     stamp = _replace_stamp(project, saved)
     _run(
@@ -706,7 +671,6 @@ def _restore_round_trip(workspace: Path, project: Path, saved: dict[str, bytes],
         path = project / relative
         if not path.is_file() or path.read_bytes() != data:
             raise SystemExit(f"restore did not return {relative}")
-
 
 def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> int:
     global _PIPED_STDOUT
@@ -868,7 +832,6 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
         _prove_tty_pty(workspace)
     return 0
 
-
 def _run_batch(raw: str, *, workspace: Path, log_dir: Path | None) -> int:
     cand = Path(raw)
     specs = json.loads(cand.read_text(encoding="utf-8") if cand.is_file() else raw)
@@ -904,7 +867,6 @@ def _run_batch(raw: str, *, workspace: Path, log_dir: Path | None) -> int:
         raise SystemExit("installer-contract batch failures:\n" + "\n".join(failures))
     return 0
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--batch", default="", help="JSON array or file of batched cell specs")
@@ -928,7 +890,6 @@ def main(argv: list[str] | None = None) -> int:
         if not getattr(args, req):
             parser.error(f"--{req} is required unless --batch is specified")
     return _run_cell(args)
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

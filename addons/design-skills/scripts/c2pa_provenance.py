@@ -18,7 +18,6 @@ COMMERCIAL_ALLOWLIST = frozenset({
 })
 DISALLOWED_MARKERS = ("non-commercial", "cc-by-nc", "research-only", "no-derivatives")
 
-
 def inspect_c2pa_and_tos(asset_path: Path, *, manifest: dict[str, Any] | None = None) -> dict[str, Any]:
     """Probe asset bytes for C2PA/JUMBF box markers and enforce commercial-ToS allowlist."""
     if not asset_path.is_file():
@@ -39,7 +38,6 @@ def inspect_c2pa_and_tos(asset_path: Path, *, manifest: dict[str, Any] | None = 
         "errors": errors,
     }
 
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("asset", type=Path)
@@ -49,7 +47,6 @@ def main(argv: list[str] | None = None) -> int:
     res = inspect_c2pa_and_tos(a.asset, manifest=doc)
     print(json.dumps(res, indent=2))
     return 2 if res["status"] == "FAIL" else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

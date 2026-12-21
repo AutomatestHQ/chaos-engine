@@ -20,7 +20,6 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import ensure_import_path, installer_entry, runtime_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -29,7 +28,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class OpenBotIssue260Tests(unittest.TestCase):
     @classmethod
@@ -419,7 +417,6 @@ class OpenBotIssue260Tests(unittest.TestCase):
             self.assertEqual([], state["hooks"])
             self.assertIs(False, state["hooksLoaded"])
             self.assertNotIn("/hooks-trust", str(state["detail"]))
-
 
 if __name__ == "__main__":
     unittest.main()

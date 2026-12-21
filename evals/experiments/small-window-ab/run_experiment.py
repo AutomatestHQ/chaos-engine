@@ -122,14 +122,12 @@ TOOLS_SCHEMA = [
     },
 ]
 
-
 def _load_mod(name: str, path: Path) -> Any:
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 
 def compute_manifest_lines() -> list[str]:
     files: list[Path] = [EXP_DIR / name for name in PRE_REGISTER_FILES]
@@ -141,20 +139,17 @@ def compute_manifest_lines() -> list[str]:
         lines.append(f"{digest}  {rel}")
     return lines
 
-
 def write_manifest() -> Path:
     lines = compute_manifest_lines()
     MANIFEST_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {MANIFEST_PATH} ({len(lines)} entries)")
     return MANIFEST_PATH
 
-
 def verify_manifest() -> bool:
     if not MANIFEST_PATH.is_file():
         return False
     expected = MANIFEST_PATH.read_text(encoding="utf-8").strip().splitlines()
     return expected == compute_manifest_lines()
-
 
 def sanitize_text(text: str, *, workdir: Path, tasks_dir: Path) -> str:
     """Scrub temporary/home filesystem paths so artifacts pass public-safety checks."""
@@ -167,7 +162,6 @@ def sanitize_text(text: str, *, workdir: Path, tasks_dir: Path) -> str:
     out = re.sub(r"/home/[^/\s\"']+", "<HOME>", out)
     return out
 
-
 def probe_server() -> dict[str, Any]:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(urllib.request.Request(PROPS_URL, method="GET"), timeout=5) as resp:
@@ -178,7 +172,6 @@ def probe_server() -> dict[str, Any]:
         "total_slots": int(props.get("total_slots") or 1),
         "model_alias": str(props.get("model_alias") or MODEL_ID),
     }
-
 
 def chat_completion(messages: list[dict[str, Any]], *, seed: int) -> dict[str, Any]:
     body = {
@@ -201,7 +194,6 @@ def chat_completion(messages: list[dict[str, Any]], *, seed: int) -> dict[str, A
     with opener.open(req, timeout=180) as resp:
         return json.loads(resp.read().decode("utf-8", errors="replace"))
 
-
 def run_tool_py(args: list[str], *, cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(TOOL), *args],
@@ -211,7 +203,6 @@ def run_tool_py(args: list[str], *, cwd: Path, env: dict[str, str]) -> subproces
         text=True,
         check=False,
     )
-
 
 def evaluate_unittest_suite(workdir: Path) -> tuple[int, int, str]:
     proc = subprocess.run(
@@ -233,7 +224,6 @@ def evaluate_unittest_suite(workdir: Path) -> tuple[int, int, str]:
         passed = total
     return passed, total, combined
 
-
 def _safe_rel_path(workdir: Path, rel: str) -> Path | None:
     cleaned = rel.strip().replace("\\", "/").lstrip("./")
     if not cleaned or cleaned.startswith("/") or ".." in Path(cleaned).parts:
@@ -244,7 +234,6 @@ def _safe_rel_path(workdir: Path, rel: str) -> Path | None:
     except ValueError:
         return None
     return target
-
 
 def execute_tool_call(
     name: str,
@@ -292,7 +281,6 @@ def execute_tool_call(
         return f"finished: {arguments.get('summary', '')}", True, written
 
     return f"error: unknown tool {name}", False, written
-
 
 def run_worker_episode(
     *,
@@ -371,7 +359,6 @@ def run_worker_episode(
         "files_touched": touched,
     }
 
-
 def _check_and_close_items(
     task_name: str,
     workdir: Path,
@@ -418,7 +405,6 @@ def _check_and_close_items(
                 cwd=workdir,
                 env=env,
             )
-
 
 def cmd_worker_step(argv: list[str]) -> int:
     """Single headless worker step invoked inside Arm C by `tool.py loop`."""
@@ -468,7 +454,6 @@ def cmd_worker_step(argv: list[str]) -> int:
         prior[k] = int(prior.get(k, 0)) + int(ep.get(k, 0))
     stats_path.write_text(json.dumps(prior), encoding="utf-8")
     return 0
-
 
 def run_single(arm: str, run_idx: int) -> dict[str, Any]:
     seed = SEEDS[run_idx - 1]
@@ -629,7 +614,6 @@ def run_single(arm: str, run_idx: int) -> dict[str, Any]:
         )
         return result
 
-
 def beats_control(arm_stats: dict[str, float], ctrl_stats: dict[str, float]) -> tuple[bool, str]:
     if arm_stats["median_full_pass"] > ctrl_stats["median_full_pass"]:
         return True, "higher median full_pass"
@@ -643,7 +627,6 @@ def beats_control(arm_stats: dict[str, float], ctrl_stats: dict[str, float]) -> 
         ):
             return True, "equal full_pass with lower median prompt_tokens"
     return False, "did not exceed control on primary pass or token efficiency"
-
 
 def summarize_and_write_report(results: list[dict[str, Any]], server_info: dict[str, Any], commit_sha: str) -> None:
     by_arm: dict[str, list[dict[str, Any]]] = {"A": [], "B": [], "C": []}
@@ -718,7 +701,6 @@ def summarize_and_write_report(results: list[dict[str, Any]], server_info: dict[
     lines.append("")
     (EXP_DIR / "REPORT.md").write_text("\n".join(lines), encoding="utf-8")
 
-
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     if "--worker-step" in raw:
@@ -755,7 +737,6 @@ def main(argv: list[str] | None = None) -> int:
     summarize_and_write_report(all_results, server_info, commit_sha)
     print(f"wrote {EXP_DIR / 'REPORT.md'}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

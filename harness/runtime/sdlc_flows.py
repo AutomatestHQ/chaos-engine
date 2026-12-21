@@ -41,10 +41,8 @@ FLOW_STAGES = (
     "incident",
 )
 
-
 def flow_stages() -> tuple[str, ...]:
     return FLOW_STAGES
-
 
 def role_gates(role: str) -> tuple[str, ...]:
     try:
@@ -52,18 +50,15 @@ def role_gates(role: str) -> tuple[str, ...]:
     except KeyError as error:
         raise ValueError(f"unknown role: {role}") from error
 
-
 def _text(criterion: object) -> str:
     if isinstance(criterion, dict):
         return str(criterion.get("text") or "").strip()
     return str(criterion).strip()
 
-
 def _criterion_id(criterion: object) -> str:
     if isinstance(criterion, dict) and criterion.get("id"):
         return str(criterion["id"])
     return _text(criterion)
-
 
 def _testable(criterion: object) -> bool:
     if isinstance(criterion, dict) and criterion.get("testable") is False:
@@ -71,10 +66,8 @@ def _testable(criterion: object) -> bool:
     text = _text(criterion)
     return bool(text) and text.casefold() not in UNTESTABLE_CRITERIA
 
-
 def _dedupe(reasons: list[str]) -> list[str]:
     return list(dict.fromkeys(reasons))
-
 
 def ready_gate(story: dict) -> dict:
     """Fail closed when criteria are missing, untestable, or hide two problems."""
@@ -91,11 +84,9 @@ def ready_gate(story: dict) -> dict:
         reasons.append("untestable-criteria")
     return {"ready": not reasons, "reasons": _dedupe(reasons)}
 
-
 def refine(item: dict) -> dict:
     """Backlog refinement exits through the ready gate."""
     return ready_gate(item)
-
 
 def intent_match(
     *,
@@ -123,7 +114,6 @@ def intent_match(
     reasons = _dedupe(reasons)
     return {"ok": not reasons, "reasons": reasons}
 
-
 def review_floor(
     *,
     review_count: int,
@@ -145,7 +135,6 @@ def review_floor(
         "unit_tests_green": bool(unit_tests_green),
     }
 
-
 def test_plan_gate(plan: dict, criteria) -> dict:
     """Every acceptance criterion must be mapped, and the plan must be reviewed."""
     reasons: list[str] = []
@@ -157,7 +146,6 @@ def test_plan_gate(plan: dict, criteria) -> dict:
     if plan.get("executable") is False:
         reasons.append("missing-executable-check")
     return {"ok": not reasons, "reasons": reasons}
-
 
 def story_flow(story: dict, checks, *, review_count: int, high_stakes: bool = False) -> dict:
     """Story, then criteria, then executable checks, then intent-match."""
@@ -172,7 +160,6 @@ def story_flow(story: dict, checks, *, review_count: int, high_stakes: bool = Fa
     )
     return {"stage": "intent-match", "ready": True, **intent}
 
-
 def _blank(value: object) -> bool:
     if value is None:
         return True
@@ -181,7 +168,6 @@ def _blank(value: object) -> bool:
     if isinstance(value, (list, tuple)):
         return not any(not _blank(item) for item in value)
     return False
-
 
 def thin_brief_gate(brief: dict) -> dict:
     """Refuse test-case generation until the request, behavior, and code are present.
@@ -205,10 +191,8 @@ def thin_brief_gate(brief: dict) -> dict:
         "cases": [],
     }
 
-
 def _behavior_key(case: dict) -> str:
     return str(case.get("behavior") or case.get("name") or "").strip().casefold()
-
 
 def _gap_ready(case: dict) -> bool:
     if case.get("executable") is True:
@@ -217,7 +201,6 @@ def _gap_ready(case: dict) -> bool:
     expected = str(case.get("expected") or "").strip()
     has_steps = isinstance(steps, list) and any(str(step).strip() for step in steps)
     return bool(has_steps and expected)
-
 
 def conflict_check(proposed, tree, *, owner_named=None) -> dict:
     """Do not copy a test already in the tree or overwrite a human-edited file."""
@@ -269,7 +252,6 @@ def conflict_check(proposed, tree, *, owner_named=None) -> dict:
         "drafts": drafts,
     }
 
-
 def prepare_test_draft(brief: dict, tree=None, *, owner_named=None) -> dict:
     """Draft only from a complete brief. Deterministic. No model call."""
     gate = thin_brief_gate(brief)
@@ -307,9 +289,7 @@ def prepare_test_draft(brief: dict, tree=None, *, owner_named=None) -> dict:
         "gaps": checked["gaps"],
     }
 
-
 _INVALID_PARTITIONS = frozenset({"invalid", "negative", "error"})
-
 
 def _input_bearing(criterion: object) -> bool:
     if not isinstance(criterion, dict):
@@ -321,7 +301,6 @@ def _input_bearing(criterion: object) -> bool:
     inputs = criterion.get("inputs")
     return isinstance(inputs, list) and bool(inputs)
 
-
 def _is_negative_check(check: dict) -> bool:
     """An invalid partition or a non-empty boundary value. A technique name is not enough."""
     partition = str(check.get("partition") or "").strip().casefold()
@@ -331,7 +310,6 @@ def _is_negative_check(check: dict) -> bool:
     if boundary is False or boundary is None:
         return False
     return not _blank(boundary)
-
 
 def negative_check_gate(criteria, checks) -> dict:
     """Fail when an input-bearing criterion has no invalid or boundary check."""
@@ -351,7 +329,6 @@ def negative_check_gate(criteria, checks) -> dict:
         "reasons": ["missing-negative-check"] if missing else [],
         "missing": missing,
     }
-
 
 def missing_reference(symbols, tree) -> dict:
     """Fail when a cited symbol is absent from the fixture tree. No model call."""
@@ -378,7 +355,6 @@ def missing_reference(symbols, tree) -> dict:
         "missing": missing,
     }
 
-
 def traceability_matrix(criteria, checks, results=None) -> str:
     """Requirement to check to result, for the completion report."""
     found = results or {}
@@ -398,7 +374,6 @@ def traceability_matrix(criteria, checks, results=None) -> str:
             lines.append(f"| {cid} | {name} | {result} |")
     return "\n".join(lines) + "\n"
 
-
 def _risk_level(risk: dict) -> int | None:
     likelihood = risk.get("likelihood")
     impact = risk.get("impact")
@@ -407,7 +382,6 @@ def _risk_level(risk: dict) -> int | None:
     if isinstance(likelihood, int) and isinstance(impact, int):
         return likelihood * impact
     return None
-
 
 def risk_register_gate(risks) -> dict:
     """A high-impact risk with no test is an owner decision."""
@@ -431,7 +405,6 @@ def risk_register_gate(risks) -> dict:
         "missing": missing,
         "levels": levels,
     }
-
 
 ISO_25010 = (
     "functional suitability",
@@ -473,7 +446,6 @@ _TRACE_HEADER_WORDS = frozenset({"requirement", "check", "result"})
 ORACLE_TYPES = frozenset({"specified", "derived", "metamorphic", "differential", "human"})
 _DIFF_PATH = re.compile(r"^diff --git a/(.+?) b/(.+)$", re.M)
 
-
 def _trace_data_line(line: str) -> bool:
     """A markdown trace row with real cells. Headers and dash separators are not data."""
     text = line.strip()
@@ -489,7 +461,6 @@ def _trace_data_line(line: str) -> bool:
             return False
     return True
 
-
 class _TraceRowFinder:
     """Stand-in for the old row regex. `.search` returns the first real data row."""
 
@@ -499,14 +470,11 @@ class _TraceRowFinder:
                 return line
         return None
 
-
 _TRACE_ROW = _TraceRowFinder()
-
 
 def quality_checklist() -> dict:
     """Names only. Not a quotation of ISO/IEC 25010 or 25059."""
     return {"25010": ISO_25010, "25059": ISO_25059}
-
 
 def iso_29119_template(kind: str, text: str) -> dict:
     """Check an ISO/IEC/IEEE 29119-3 style template. Completion needs a trace row."""
@@ -528,7 +496,6 @@ def iso_29119_template(kind: str, text: str) -> dict:
                 reasons.append("missing-" + phrase.replace(" ", "-"))
     return {"ok": not reasons, "reasons": reasons}
 
-
 def risk_controls(risk: dict) -> dict:
     """Likelihood times impact. Level 8 or more needs techniques and a mutation target."""
     row = risk if isinstance(risk, dict) else {}
@@ -548,7 +515,6 @@ def risk_controls(risk: dict) -> dict:
         "mutation_target": mutation,
     }
 
-
 def _testish(path: str) -> bool:
     name = path.replace("\\", "/")
     lowered = name.casefold()
@@ -559,7 +525,6 @@ def _testish(path: str) -> bool:
         or lowered.endswith("test.java")
         or lowered.endswith("tests.java")
     )
-
 
 def oracle_gate(diff_text: str, checks) -> dict:
     """A changed test in the diff needs one of the five oracle types."""
@@ -591,14 +556,12 @@ def oracle_gate(diff_text: str, checks) -> dict:
         reasons.append("unknown-oracle-type")
     return {"ok": not reasons, "reasons": reasons, "missing": missing, "oracles": sorted(ORACLE_TYPES)}
 
-
 def rerun_flake(results) -> dict:
     """Three identical results are stable. Fewer than three, or a mismatch, is flake."""
     shown = list(results or [])
     if len(shown) < 3 or len({str(item) for item in shown[:3]}) != 1:
         return {"ok": False, "flake": True, "reasons": ["rerun-to-flake"], "runs": len(shown)}
     return {"ok": True, "flake": False, "reasons": [], "runs": len(shown)}
-
 
 _FULL_TRACE_KEYS = ("requirement", "risk", "technique", "check", "result", "defect")
 _FULL_TRACE_HEADER = (
@@ -646,18 +609,15 @@ _ASSERT_SIGNAL = re.compile(
     re.IGNORECASE,
 )
 
-
 def _risk_at_least(risk_level: object, floor: int) -> bool:
     if isinstance(risk_level, bool) or not isinstance(risk_level, int):
         return False
     return risk_level >= floor
 
-
 def _cell(value: object) -> str:
     if value is None:
         return ""
     return str(value).strip().replace("|", "/").replace("\n", " ")
-
 
 def _full_trace_cells(row: object) -> list[str] | None:
     if isinstance(row, dict):
@@ -669,7 +629,6 @@ def _full_trace_cells(row: object) -> list[str] | None:
             cells.extend("" for _ in range(len(_FULL_TRACE_KEYS) - len(cells)))
         return cells[: len(_FULL_TRACE_KEYS)]
     return None
-
 
 def traceability_matrix_full(rows) -> dict:
     """Six-column requirement trace. A blank required cell is incomplete-trace-row."""
@@ -697,11 +656,9 @@ def traceability_matrix_full(rows) -> dict:
         "matrix": "\n".join(body) + "\n",
     }
 
-
 def _technique_name(check: dict) -> str:
     text = str(check.get("technique") or "").strip().casefold().replace("_", " ").replace("-", " ")
     return "-".join(text.split())
-
 
 def _boundary_tokens(check: dict) -> set[str]:
     raw: list[object] = []
@@ -718,7 +675,6 @@ def _boundary_tokens(check: dict) -> set[str]:
             tokens.add(text)
     return tokens
 
-
 def bva_depth_gate(risk_level, check) -> dict:
     """Level 8 and above needs 3-value BVA, two boundary points, or a table or transition."""
     if not _risk_at_least(risk_level, 8):
@@ -730,7 +686,6 @@ def bva_depth_gate(risk_level, check) -> dict:
     if len(tokens) >= 2 or any(pair <= tokens for pair in _BVA_PAIRS):
         return {"ok": True, "reasons": []}
     return {"ok": False, "reasons": ["insufficient-bva-depth"]}
-
 
 def _mutation_target_exists(target: str, repo_root) -> bool:
     root = Path(repo_root).resolve()
@@ -745,7 +700,6 @@ def _mutation_target_exists(target: str, repo_root) -> bool:
         return False
     return resolved.is_file()
 
-
 def _survivors_present(survivors: object) -> bool:
     if survivors is None or isinstance(survivors, (str, bytes)):
         return False
@@ -753,7 +707,6 @@ def _survivors_present(survivors: object) -> bool:
         return len(list(survivors)) > 0
     except TypeError:
         return False
-
 
 def mutation_target_gate(risk_level, target, *, repo_root=None, survivors=None) -> dict:
     """Level 8 and above needs a real mutation target and no survivor on a changed line."""
@@ -767,12 +720,10 @@ def mutation_target_gate(risk_level, target, *, repo_root=None, survivors=None) 
         reasons.append("survived-mutant")
     return {"ok": not reasons, "reasons": reasons}
 
-
 def _number(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value)
-
 
 def coverage_gate(patch_percent, repo_percent, repo_percent_base, *, strict: bool = False) -> dict:
     """Patch floor is 80, or 90 when strict. Repo coverage may not fall below its base."""
@@ -786,7 +737,6 @@ def coverage_gate(patch_percent, repo_percent, repo_percent_base, *, strict: boo
     if current is None or base is None or current < base:
         reasons.append("coverage-ratchet")
     return {"ok": not reasons, "reasons": reasons}
-
 
 def quality_scope_gate(plan_scope, *, subject: str = "software") -> dict:
     """Every quality characteristic is explicitly in or out. AI subjects add ISO 25059."""
@@ -806,7 +756,6 @@ def quality_scope_gate(plan_scope, *, subject: str = "software") -> dict:
         "missing": missing,
     }
 
-
 def _posix_rel(value: object) -> str:
     text = str(value or "").strip().replace("\\", "/")
     if "://" in text:
@@ -814,7 +763,6 @@ def _posix_rel(value: object) -> str:
     while text.startswith("./"):
         text = text[2:]
     return text.lstrip("/")
-
 
 def _uri_matches(uri: str, changed: list[str]) -> bool:
     norm = _posix_rel(uri)
@@ -824,7 +772,6 @@ def _uri_matches(uri: str, changed: list[str]) -> bool:
             return True
     return False
 
-
 def _sarif_message(result: dict) -> str:
     message = result.get("message")
     if isinstance(message, dict):
@@ -832,7 +779,6 @@ def _sarif_message(result: dict) -> str:
     else:
         text = str(message or "")
     return " ".join(text.split())[:180]
-
 
 def _sarif_results(sarif_doc: dict) -> list[dict]:
     found: list[dict] = []
@@ -846,7 +792,6 @@ def _sarif_results(sarif_doc: dict) -> list[dict]:
         if isinstance(results, list):
             found.extend(item for item in results if isinstance(item, dict))
     return found
-
 
 def _sarif_uris(result: dict) -> list[str]:
     uris: list[str] = []
@@ -863,7 +808,6 @@ def _sarif_uris(result: dict) -> list[str]:
         if isinstance(artifact, dict) and artifact.get("uri"):
             uris.append(str(artifact["uri"]))
     return uris
-
 
 def sarif_gate(sarif_doc, changed_paths, *, max_rows: int = 20) -> dict:
     """SARIF 2.1.0. Error, warning, and omitted level block on changed paths. Note does not."""
@@ -901,12 +845,10 @@ def sarif_gate(sarif_doc, changed_paths, *, max_rows: int = 20) -> dict:
     reasons = ["static-finding"] if blocked else []
     return {"ok": not reasons, "reasons": reasons, "rows": rows, "notes": notes, "blocked": blocked}
 
-
 def _run_token(item: object) -> str:
     if isinstance(item, dict):
         item = item.get("result", item.get("status", item.get("outcome", "")))
     return str(item).strip().casefold()
-
 
 def _as_date(value: object) -> date | None:
     if isinstance(value, date):
@@ -919,13 +861,11 @@ def _as_date(value: object) -> date | None:
     except ValueError:
         return None
 
-
 def _expiry_in_window(expires: str, today: date) -> bool:
     day = _as_date(expires)
     if day is None:
         return False
     return today <= day <= today + timedelta(days=30)
-
 
 def _quarantine_fields(quarantine: object, today: date) -> tuple[list[str], str]:
     record = quarantine if isinstance(quarantine, dict) else None
@@ -939,7 +879,6 @@ def _quarantine_fields(quarantine: object, today: date) -> tuple[list[str], str]
     if owner and ticket and known and _expiry_in_window(expires, today):
         return [], cause
     return ["flake-quarantine"], cause if known else ""
-
 
 def flake_quarantine_gate(runs, quarantine=None, *, today=None) -> dict:
     """Three identical failures are a defect. A flake needs a quarantine and is never a pass."""
@@ -970,7 +909,6 @@ def flake_quarantine_gate(runs, quarantine=None, *, today=None) -> dict:
         "passed": False,
     }
 
-
 def _diff_source_lines(diff_text: str) -> list[tuple[str, str]]:
     rows: list[tuple[str, str]] = []
     for raw in (diff_text or "").splitlines():
@@ -985,14 +923,12 @@ def _diff_source_lines(diff_text: str) -> list[tuple[str, str]]:
         rows.append(("+", raw))
     return rows
 
-
 def _sibling_function(text: str) -> bool:
     if not text or text[0].isspace() or text[0] in "})]":
         return False
     if _TEST_HEADER.search(text) or _TEST_ATTR.search(text):
         return False
     return bool(re.match(r"(?:async\s+def |def |func |fn |class )\w", text))
-
 
 def _added_test_lines(diff_text: str) -> list[str]:
     rows = _diff_source_lines(diff_text)
@@ -1028,10 +964,8 @@ def _added_test_lines(diff_text: str) -> list[str]:
         return [text for mark, text in rows if mark == "+"]
     return captured
 
-
 def _blank_keep_breaks(chunk: str) -> str:
     return "".join("\n" if char == "\n" else " " for char in chunk)
-
 
 _JS_LINE_MARKERS = ("=>", ";", "{", "}", "const ", "let ", "var ", "function ", "it(", "test(")
 _FLOOR_BEFORE = re.compile(r"(?:\)|\]|\d|[A-Za-z_]\w*)$")
@@ -1040,7 +974,6 @@ _FLOOR_AFTER = re.compile(
 )
 _COMMENT_KEYWORD = re.compile(r"(?:assert|expect|raise)\b")
 _PROSE_WORDS = re.compile(r"[A-Za-z_]\w*\s+[A-Za-z_]")
-
 
 def _is_floor_division(prefix: str, after: str) -> bool:
     """True when ``//`` sits between two Python operands, not a comment."""
@@ -1051,7 +984,6 @@ def _is_floor_division(prefix: str, after: str) -> bool:
     if _COMMENT_KEYWORD.match(token) or _PROSE_WORDS.search(token):
         return False
     return _FLOOR_AFTER.match(token) is not None
-
 
 def _slash_line_comment(text: str, index: int) -> bool:
     """True when ``//`` starts a comment. URLs and Python floor division do not.
@@ -1073,7 +1005,6 @@ def _slash_line_comment(text: str, index: int) -> bool:
     ):
         return False
     return True
-
 
 def _mask_source(text: str) -> str:
     """Blank comments and string contents. Newlines stay so line counts hold."""
@@ -1158,7 +1089,6 @@ def _mask_source(text: str) -> str:
         index += 1
     return "".join(out)
 
-
 def _mask_comments_and_strings(lines: list[str]) -> list[str]:
     if not lines:
         return lines
@@ -1166,7 +1096,6 @@ def _mask_comments_and_strings(lines: list[str]) -> list[str]:
     if len(masked) != len(lines):
         return lines
     return masked
-
 
 def assertion_signal_gate(diff_text, *, is_new_file: bool = True) -> dict:
     """A new test file with no assertion signal blocks. An edit without one is a review warning.

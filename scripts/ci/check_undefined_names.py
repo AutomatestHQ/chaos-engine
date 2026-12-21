@@ -28,7 +28,6 @@ _KNOWN_DUPLICATES = {
 }
 _FUTURE_LINE = re.compile(r"^from __future__ import (.+)$", re.M)
 
-
 def _join_parts(files: list[Path]) -> str:
     """Concatenate *_parts modules for one symtable unit.
 
@@ -50,7 +49,6 @@ def _join_parts(files: list[Path]) -> str:
     header = f"from __future__ import {', '.join(features)}\n" if features else ""
     return header + "\n".join(bodies)
 
-
 def _units(root: Path) -> list[tuple[str, str]]:
     units: list[tuple[str, str]] = []
     for base in ROOTS:
@@ -71,7 +69,6 @@ def _units(root: Path) -> list[tuple[str, str]]:
             units.append((path.relative_to(root).as_posix(), path.read_text(encoding="utf-8")))
     return units
 
-
 def _defined(table: symtable.SymbolTable) -> set[str]:
     names = set()
     for symbol in table.get_symbols():
@@ -79,14 +76,12 @@ def _defined(table: symtable.SymbolTable) -> set[str]:
             names.add(symbol.get_name())
     return names
 
-
 def _duplicates(table: symtable.SymbolTable) -> list[str]:
     counts: dict[str, int] = {}
     for symbol in table.get_symbols():
         if symbol.is_namespace():
             counts[symbol.get_name()] = counts.get(symbol.get_name(), 0) + len(symbol.get_namespaces())
     return [name for name, count in sorted(counts.items()) if count > 1]
-
 
 def _undefined(table: symtable.SymbolTable, bound: set[str]) -> list[str]:
     found: list[str] = []
@@ -106,7 +101,6 @@ def _undefined(table: symtable.SymbolTable, bound: set[str]) -> list[str]:
 
     walk(table, local)
     return sorted(set(found))
-
 
 def findings(root: Path) -> list[str]:
     rows: list[str] = []
@@ -129,7 +123,6 @@ def findings(root: Path) -> list[str]:
             rows.append(f"{label}: undefined {name}")
     return rows
 
-
 def main() -> int:
     root = Path(__file__).resolve().parents[2]
     rows = findings(root)
@@ -137,7 +130,6 @@ def main() -> int:
         print(row, file=sys.stderr)
     print(f"{len(rows)} undefined-name findings")
     return 1 if rows else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

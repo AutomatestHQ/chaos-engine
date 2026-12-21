@@ -47,7 +47,6 @@ Reject and re-coach when any gate fails:
 On reject: paste the failing gate + evidence (missing path, wrong locator list,
 schema diff). Do not praise partial free-form.
 
-
 ## Default first ask
 
 The first design request is a skeleton that already contains the exact

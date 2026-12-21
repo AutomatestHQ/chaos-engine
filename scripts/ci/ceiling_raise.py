@@ -24,12 +24,10 @@ _ALWAYS_LOADED_PATHS = (
 _DECISION = "docs/evidence/decision-quality-score.baseline.json"
 _MISSING_LOG = "missing failed-step log: do not move a gate without a failed step naming it"
 
-
 def _names_gate(gate: str, log: str) -> bool:
     """True when ``gate`` appears in ``log`` as a case-insensitive token."""
     pattern = rf"(?<![A-Za-z0-9_-]){re.escape(gate)}(?![A-Za-z0-9_-])"
     return re.search(pattern, log, re.IGNORECASE) is not None
-
 
 def verify_gate_change_evidence(changed_gates: list[str], failed_step_log: str | None) -> list[str]:
     """Reject a gate move unless the failed step's log names every moved gate (#469).
@@ -47,16 +45,13 @@ def verify_gate_change_evidence(changed_gates: list[str], failed_step_log: str |
         if not _names_gate(gate, failed_step_log)
     ]
 
-
 def _is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
-
 
 def _format_ceiling(value: float) -> str:
     if value.is_integer():
         return str(int(value))
     return format(value, "g")
-
 
 def _json_object(text: str) -> dict | None:
     if not text.strip():
@@ -66,7 +61,6 @@ def _json_object(text: str) -> dict | None:
     except json.JSONDecodeError:
         return None
     return loaded if isinstance(loaded, dict) else None
-
 
 def _loosened(path: str, before: dict[str, float], after: dict[str, float], *, higher: bool) -> list[str]:
     lines: list[str] = []
@@ -80,7 +74,6 @@ def _loosened(path: str, before: dict[str, float], after: dict[str, float], *, h
         if loosened:
             lines.append(f"{path}: {key} {_format_ceiling(base_value)} -> {_format_ceiling(head_value)}")
     return lines
-
 
 def findings(path: str, base_text: str, head_text: str) -> list[str]:
     """One line per loosened number. Identical text returns no lines."""
@@ -113,7 +106,6 @@ def findings(path: str, base_text: str, head_text: str) -> list[str]:
         )
     return lines
 
-
 def _blob(root: Path, rev: str, path: str) -> str:
     completed = subprocess.run(
         ["git", "show", f"{rev}:{path}"],
@@ -130,7 +122,6 @@ def _blob(root: Path, rev: str, path: str) -> str:
         return ""
     raise RuntimeError(f"git could not read {rev}:{path}")
 
-
 def compare(root: Path, base: str) -> list[str]:
     """Flag live ceilings that HEAD loosened against ``base``."""
     found: list[str] = []
@@ -140,7 +131,6 @@ def compare(root: Path, base: str) -> list[str]:
         head = live.read_text(encoding="utf-8") if live.is_file() else ""
         found.extend(findings(path, _blob(root, base, path) or _blob(root, base, _ALWAYS_LOADED), head))
     return found
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -190,7 +180,6 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print("ceiling ratchet: pass")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

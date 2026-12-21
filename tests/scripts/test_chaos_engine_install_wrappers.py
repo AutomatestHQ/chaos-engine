@@ -18,7 +18,6 @@ import unittest.mock as mock
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,7 +32,6 @@ POSIX_ONE_LINER = ('curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/SHAFT_
 USER_WINDOWS_COMMAND = ('irm "https://raw.githubusercontent.com/ShaftHQ/SHAFT_ENGINE/main/chaos-engine/install.ps1" | iex')
 FORK_WINDOWS_COMMAND = ('irm "https://raw.githubusercontent.com/Other/SHAFT_ENGINE/main/chaos-engine/install.ps1" | iex')
 ROOT_WINDOWS_COMMAND = ('irm "https://raw.githubusercontent.com/Example/chaos-engine/main/install.ps1" | iex')
-
 
 def parse_raw_url(text: str) -> dict[str, str] | None:
     match = RAW_URL.search(text)
@@ -58,7 +56,6 @@ def parse_raw_url(text: str) -> dict[str, str] | None:
         bootstrap_path = "bootstrap.py"
     return {"repository": repository, "ref": ref, "prefix": prefix, "script": f"install.{script}", "bootstrap_url": (f"https://raw.githubusercontent.com/{repository}/{ref}/{bootstrap_path}"), }
 
-
 SLASH_REF_CASES = (
     ("https://raw.githubusercontent.com/Example/project/refs/heads/feature/x/chaos-engine/install.ps1", "refs/heads/feature/x", "chaos-engine", ),
     ("https://raw.githubusercontent.com/Example/project/feature/x/chaos-engine/install.sh", "feature/x", "chaos-engine", ),
@@ -67,12 +64,10 @@ SLASH_REF_CASES = (
     ("https://raw.githubusercontent.com/Example/chaos-engine/refs/tags/v1.2/install.ps1", "refs/tags/v1.2", "", ),
 )
 
-
 def _expected_resolution(url: str, ref: str, prefix: str) -> str:
     repository = "/".join(url.split("/")[3:5])
     bootstrap = f"{prefix}/bootstrap.py" if prefix else "bootstrap.py"
     return (f"{repository}|{ref}|{prefix}|" f"https://raw.githubusercontent.com/{repository}/{ref}/{bootstrap}")
-
 
 class ChaosEngineInstallWrapperTest(unittest.TestCase):
     def test_python_grammar_extracts_nested_fork_and_root_urls(self):
@@ -270,7 +265,6 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
             completed = subprocess.run([pwsh, "-NoProfile", "-File", str(wrapper), ], check=False, capture_output=True, text=True, env={**os.environ, "CHAOS_ENGINE_RESOLVE_ONLY": "1", "CHAOS_ENGINE_REPOSITORY": "Example/Project", }, )
         self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
         self.assertIn("Example/Project|main|local|", completed.stdout)
-
 
     def test_powershell_scratch_directory_with_stale_sibling_bootstrap_is_rejected(self):
         pwsh = shutil.which("pwsh") or shutil.which("powershell")
@@ -507,11 +501,9 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
         self.assertFalse(requested[0].endswith("/installer/bootstrap.py"), requested)
         self.assertTrue(any(item.endswith("/installer/bootstrap.py") for item in requested), requested)
 
-
 _STRINGY = {tokenize.STRING}
 if hasattr(tokenize, "FSTRING_START"):
     _STRINGY.add(tokenize.FSTRING_START)
-
 
 def has_implicit_string_concat(source: str) -> bool:
     pending = False
@@ -528,7 +520,6 @@ def has_implicit_string_concat(source: str) -> bool:
             pending = False
     return False
 
-
 def source_segment_for_assignment(source: str, name: str) -> str:
     tree = ast.parse(source)
     for node in tree.body:
@@ -542,7 +533,6 @@ def source_segment_for_assignment(source: str, name: str) -> str:
                 return segment
     raise AssertionError(f"assignment {name} is missing")
 
-
 def source_segment_for_function(source: str, name: str) -> str:
     tree = ast.parse(source)
     for node in ast.walk(tree):
@@ -553,12 +543,10 @@ def source_segment_for_function(source: str, name: str) -> str:
             return segment
     raise AssertionError(f"function {name} is missing")
 
-
 def write_posix_stub(path: Path, body: str) -> None:
     text = body.replace("\r\n", "\n").replace("\r", "\n").rstrip() + "\n"
     path.write_bytes(text.encode("utf-8"))
     path.chmod(0o755)
-
 
 def shell_visible_path(shell: str, path: Path) -> str:
     script = path.resolve().as_posix()
@@ -580,10 +568,8 @@ def shell_visible_path(shell: str, path: Path) -> str:
         return script
     raise unittest.SkipTest(f"{shell} cannot see {path}")
 
-
 COMMIT_ONE = "1" * 40
 OPENER_COMMITS = [(COMMIT_ONE, "one")]
-
 
 def _load_bootstrap():
     specification = importlib.util.spec_from_file_location("issue_527_bootstrap", installer_entry(ROOT, "bootstrap.py"))
@@ -592,7 +578,6 @@ def _load_bootstrap():
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 def _make_opener(commits):
     from tests.scripts.test_chaos_engine_bootstrap import (Response, blob_tree_entry, pack_payload, source_payload, )
@@ -620,7 +605,6 @@ def _make_opener(commits):
 
     return open_url, calls
 
-
 class BOMStripTest(unittest.TestCase):
     """Verify install.ps1 no longer starts with UTF-8 BOM."""
 
@@ -633,7 +617,6 @@ class BOMStripTest(unittest.TestCase):
         ps1 = ROOT / "install.ps1"
         first_bytes = ps1.read_bytes()[:4]
         self.assertEqual(first_bytes, b"# In")
-
 
 class EmptyDirectoryResolveTest(unittest.TestCase):
     """Empty .chaos-engine directory + OSError opener must raise, not defer."""
@@ -680,7 +663,6 @@ class EmptyDirectoryResolveTest(unittest.TestCase):
             deferred = module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=open_offline, )
             self.assertEqual("upgrade-skipped", deferred["status"])
 
-
 class IexBomTest(unittest.TestCase):
     """If pwsh is available, verify BOM causes iex to fail."""
 
@@ -712,7 +694,6 @@ class IexBomTest(unittest.TestCase):
         self.assertNotEqual(result_bom.returncode, 0)
         stderr = result_bom.stderr.decode(errors="replace")
         self.assertIn("Unexpected attribute", stderr)
-
 
 class CliAndNodeParity1012Tests(unittest.TestCase):
     """#1012 partial: Python CLI and Node shim parity, JSON receipt parsing, and traversal guards."""
@@ -1046,7 +1027,6 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
                     self.assertIsNone(cli._project_from_tool_args([]))
                 with mock.patch.object(cli.subprocess, "run", side_effect=PermissionError("denied")):
                     self.assertIsNone(cli._git_main_root(proj))
-
 
 if __name__ == "__main__":
     unittest.main()

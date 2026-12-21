@@ -11,7 +11,6 @@ ensure_import_path(ROOT)
 RUNNER = skills_root(ROOT) / "local-runtimes" / "scripts" / "omniroute" / "runner.py"
 PACKAGE = RUNNER.parent / "runner_pkg"
 
-
 def test_runner_facade_exposes_main_and_the_body_moved() -> None:
     spec = importlib.util.spec_from_file_location("omniroute_runner_448", RUNNER)
     module = importlib.util.module_from_spec(spec)

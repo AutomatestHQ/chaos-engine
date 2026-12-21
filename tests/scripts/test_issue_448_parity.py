@@ -38,26 +38,21 @@ CAPABILITIES = {
 BACKSTOP_HOSTS = {"copilot", "cursor", "opencode", "antigravity"}
 MANIFEST_FIELDS = ("entry_point", "hooks", "skill_projection", "plugin_packaging", "mcp")
 
-
 def load_module(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
-
 def run_tool(*arguments: str, cwd: Path | None = None, env: dict[str, str] | None = None):
     return subprocess.run([sys.executable, str(tool_entry(ROOT)), *arguments], cwd=str(cwd or ROOT), env=env, capture_output=True, text=True, check=False, )
-
 
 def read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
-
 def proof_path(proof: str) -> str:
     parts = proof.split(":", 2)
     return parts[1].strip() if parts[0] == "control" else proof
-
 
 def layout_file(rel: str) -> Path:
     """Resolve install_parts via installer_root; skills/references/runtime/hooks via layout roots."""
@@ -80,7 +75,6 @@ def layout_file(rel: str) -> Path:
             return path
     return ROOT / rel
 
-
 def test_manifest_lists_every_host_with_real_fields() -> None:
     manifest = read_json(MANIFEST_PATH)
     hosts = manifest["hosts"]
@@ -99,7 +93,6 @@ def test_manifest_lists_every_host_with_real_fields() -> None:
         assert "github" not in " ".join(item["mcp"]["servers"]).casefold(), item["id"]
         assert set(item["hooks"]) <= {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", }
     assert set(manifest["backstop_hosts"]) == BACKSTOP_HOSTS
-
 
 def test_every_capability_has_a_real_proof_for_every_host() -> None:
     parity = read_json(PARITY_PATH)
@@ -120,7 +113,6 @@ def test_every_capability_has_a_real_proof_for_every_host() -> None:
                     assert len(proof.split(":", 1)[1].strip()) > len(proof_path(proof))
     assert rows["architect_skill"]["claude"] == ["skills/architect/SKILL.md"]
     assert rows["technical_presentations_skill"]["claude"] == ["skills/technical-presentations/SKILL.md"]
-
 
 def test_git_backstop_text_and_doctor_report(tmp_path: Path) -> None:
     git_hooks = load_module(runtime_root(ROOT) / "git_hooks.py", "ce_git_hooks_448")
@@ -144,7 +136,6 @@ def test_git_backstop_text_and_doctor_report(tmp_path: Path) -> None:
     assert installed["status"] == "installed"
     assert git_hooks.doctor_line(tmp_path) == "git-hooks: active"
 
-
 def test_entry_bot_paste_is_stable_and_bounded() -> None:
     first = run_tool("entry", "--bot-paste")
     second = run_tool("entry", "--bot-paste")
@@ -152,7 +143,6 @@ def test_entry_bot_paste_is_stable_and_bounded() -> None:
     assert first.stdout == second.stdout
     assert first.stdout.strip()
     assert math.ceil(len(first.stdout.encode("utf-8")) / 4) <= 1500
-
 
 def test_verify_turn_prints_one_stable_body(tmp_path: Path) -> None:
     fixture = tmp_path / "turn.json"
@@ -164,14 +154,12 @@ def test_verify_turn_prints_one_stable_body(tmp_path: Path) -> None:
     assert first.stdout.strip()
     assert "verify-turn: PASS" in first.stdout
 
-
 def test_verify_turn_fails_a_missing_gate(tmp_path: Path) -> None:
     fixture = tmp_path / "turn.json"
     fixture.write_text(json.dumps({"entry": True, "retrieve": True, "gates": ["pre-done"]}), encoding="utf-8", )
     result = run_tool("verify-turn", "--fixture", str(fixture))
     assert result.returncode == 1
     assert "verify-turn: FAIL" in result.stdout
-
 
 def test_shipped_checks_still_have_their_source_proofs() -> None:
     manifest = read_json(MANIFEST_PATH)
@@ -200,13 +188,11 @@ def test_shipped_checks_still_have_their_source_proofs() -> None:
         assert "SessionStart" in text or "PostToolUse" in text
     assert "hooks/launch.js" in (installer_root(ROOT) / "install_parts" / "04.py").read_text(encoding="utf-8")
 
-
 def test_posix_stale_lock_timeout_is_pure() -> None:
     git_hooks = load_module(runtime_root(ROOT) / "git_hooks.py", "ce_git_hooks_lock_448")
     assert git_hooks.lock_is_stale(31, limit=30)
     assert not git_hooks.lock_is_stale(29, limit=30)
     assert not git_hooks.lock_is_stale(31, limit=None)
-
 
 def test_line_endings_rule_is_not_a_new_untracked_file() -> None:
     attributes = ROOT / ".gitattributes"
@@ -217,7 +203,6 @@ def test_line_endings_rule_is_not_a_new_untracked_file() -> None:
             assert f"*.{suffix} text eol=lf" in text
     else:
         assert not attributes.exists()
-
 
 def test_noisy_tool_output_uses_existing_store_and_returns_a_handle(tmp_path: Path, capsys) -> None:
     store = load_module(runtime_root(ROOT) / "tool_output_store.py", "ce_tool_output_store_448")
@@ -238,7 +223,6 @@ def test_noisy_tool_output_uses_existing_store_and_returns_a_handle(tmp_path: Pa
             connection.close()
         (store.db_path(tmp_path)).unlink()
 
-
 def test_cross_os_core_job_and_windows_timing_gate() -> None:
     text = CI_PATH.read_text(encoding="utf-8")
     assert "name: Offline structure and syntax checks" in text
@@ -249,7 +233,6 @@ def test_cross_os_core_job_and_windows_timing_gate() -> None:
     assert "hooks/kernel.py" in text
     assert re.search(r"median.*80|80.*median", text, re.IGNORECASE)
     assert "20" in text
-
 
 def test_installer_contract_adds_spaces_unicode_and_piped_stdout_cells() -> None:
     text = CONTRACT_PATH.read_text(encoding="utf-8")

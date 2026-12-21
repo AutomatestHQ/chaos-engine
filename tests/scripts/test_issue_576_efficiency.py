@@ -36,7 +36,6 @@ FILES notes.txt
 VERIFY true
 """
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -46,7 +45,6 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 dispatch = _load("ce_dispatch_576", DISPATCH_PATH)
 pr_watch = _load("ce_pr_watch_576", RUNTIME / "pr_watch.py")
 delegation_receipt = _load("ce_delegation_receipt_576", RUNTIME / "delegation_receipt.py")
@@ -54,16 +52,13 @@ orchestrator_state = _load("ce_orchestrator_state_576", RUNTIME / "orchestrator_
 read_dedupe = _load("ce_read_dedupe_576", HOOKS / "read_dedupe.py")
 stores = _load("ce_stores_576", RUNTIME / "stores.py")
 
-
 def _brief(root: Path, text: str) -> Path:
     path = root / "brief.md"
     path.write_text(text, encoding="utf-8")
     return path
 
-
 def _git(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True)
-
 
 def test_throttled_or_swap_selects_paid_and_healthy_stays_local(monkeypatch) -> None:
     def blocked(*_args, **_kwargs):
@@ -84,7 +79,6 @@ def test_throttled_or_swap_selects_paid_and_healthy_stays_local(monkeypatch) -> 
     assert healthy["rung"] == "local"
     assert "local-degraded" not in healthy["log"]
 
-
 def test_degraded_launch_logs_and_does_not_probe_local(tmp_path, monkeypatch, capsys) -> None:
     def boom(*_args, **_kwargs):
         raise AssertionError("local probe")
@@ -98,7 +92,6 @@ def test_degraded_launch_logs_and_does_not_probe_local(tmp_path, monkeypatch, ca
     assert "local-degraded" in captured.out
     assert "4" in captured.out
     assert not (tmp_path / ".chaos-engine-state" / "writers").exists()
-
 
 def test_budget_stop_keeps_partial_diff_and_is_not_failed(tmp_path) -> None:
     assert dispatch.NO_DIFF_SECONDS == 8 * 60
@@ -133,7 +126,6 @@ def test_budget_stop_keeps_partial_diff_and_is_not_failed(tmp_path) -> None:
     assert target.read_text(encoding="utf-8") == "base\npartial\n"
     assert "notes.txt" in verdict["diffstat"]
 
-
 def test_duplicate_launch_names_the_first_id(tmp_path, capsys) -> None:
     for phrase in PHRASES:
         assert dispatch.claim_task_launch(tmp_path, "576", "installer", phrase, phrase) is None
@@ -155,7 +147,6 @@ def test_duplicate_launch_names_the_first_id(tmp_path, capsys) -> None:
     assert second == 2
     assert first_id in second_out.err
 
-
 def test_poll_every_n_seconds_is_rejected(tmp_path, capsys) -> None:
     assert dispatch.delegate_prompt_error("poll every 30 seconds") == "rejected: poll every N seconds"
     assert dispatch.delegate_prompt_error("poll every N seconds") == "rejected: poll every N seconds"
@@ -164,7 +155,6 @@ def test_poll_every_n_seconds_is_rejected(tmp_path, capsys) -> None:
     captured = capsys.readouterr()
     assert code == 2
     assert "poll every N seconds" in captured.err
-
 
 def test_launch_brief_states_remaining_new_files(tmp_path, monkeypatch, capsys) -> None:
     fake = types.ModuleType("file_budget")
@@ -177,7 +167,6 @@ def test_launch_brief_states_remaining_new_files(tmp_path, monkeypatch, capsys) 
     stored = list((tmp_path / ".chaos-engine-state" / "writers").glob("*/brief.md"))
     assert stored
     assert "new files allowed: 2" in stored[0].read_text(encoding="utf-8").splitlines()
-
 
 def test_launch_works_when_file_budget_is_absent(tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.delitem(sys.modules, "file_budget", raising=False)
@@ -197,7 +186,6 @@ def test_launch_works_when_file_budget_is_absent(tmp_path, monkeypatch, capsys) 
     assert stored
     assert not any(line.startswith("new files allowed:") for line in stored[0].read_text(encoding="utf-8").splitlines())
 
-
 def test_third_overlapping_read_hints_and_write_clears(tmp_path) -> None:
     path = "pkg/notes.py"
     assert read_dedupe.observe(tmp_path, agent="orch", kind="read", path=path, turn=7, start=1, end=10) == ""
@@ -206,7 +194,6 @@ def test_third_overlapping_read_hints_and_write_clears(tmp_path) -> None:
     assert "earlier turn 7" in hint
     assert read_dedupe.observe(tmp_path, agent="orch", kind="write", path=path, turn=10) == ""
     assert read_dedupe.observe(tmp_path, agent="orch", kind="read", path=path, turn=11, start=1, end=10) == ""
-
 
 def test_guard_hint_names_the_earlier_turn(tmp_path) -> None:
     guard = _load("ce_guard_576", HOOKS / "guard.py")
@@ -226,7 +213,6 @@ def test_guard_hint_names_the_earlier_turn(tmp_path) -> None:
     assert "additionalContext" in hinted
     run(10, "Edit")
     assert "earlier turn" not in run(11)
-
 
 def test_third_read_protocol_stdout_is_one_object_with_the_overlap_hint(tmp_path, monkeypatch) -> None:
     for name in ("CHAOS_ENGINE_HOST", "GROK_HOOK_EVENT", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_PLUGIN_ROOT", "CODEX_HOME", ):
@@ -259,7 +245,6 @@ def test_third_read_protocol_stdout_is_one_object_with_the_overlap_hint(tmp_path
     assert "Repeat reminder" in third
     assert "earlier turn" not in json.dumps(run(10, "Bash"))
 
-
 def test_pr_watch_blocks_with_backoff_and_no_network(monkeypatch, capsys) -> None:
     def explode(*_args, **_kwargs):
         raise AssertionError("network")
@@ -274,7 +259,6 @@ def test_pr_watch_blocks_with_backoff_and_no_network(monkeypatch, capsys) -> Non
     assert min(slept) >= 60
     assert "pr 12 green" in capsys.readouterr().out
 
-
 def test_delegation_receipt_main_prints_the_run(tmp_path, capsys) -> None:
     record = tmp_path / "run.json"
     record.write_text(json.dumps({"wall_time": 1998, "requests": 113, "prompt_tokens": 174260, "generated_tokens": 12772, "generation_tok_s": [14, 15, 16], "max_context": 52000, "outcome": "budget-stop", }), encoding="utf-8", )
@@ -288,11 +272,9 @@ def test_delegation_receipt_main_prints_the_run(tmp_path, capsys) -> None:
     assert "max context: 52000" in text
     assert "outcome: budget-stop" in text
 
-
 def test_orchestrator_state_round_trip(tmp_path) -> None:
     saved = orchestrator_state.save(tmp_path, pull_requests=[519, 576], shas=["a" * 40, "b" * 40], open_slices=["ws-c", "installer"], )
     assert orchestrator_state.load(tmp_path) == saved
-
 
 def test_refresh_yields_and_timer_doctor_flags_a_missing_path(tmp_path, monkeypatch) -> None:
     argv = stores.refresh_priority_argv(["python3", "tool.py", "stores", "refresh"])
@@ -319,7 +301,6 @@ def test_refresh_yields_and_timer_doctor_flags_a_missing_path(tmp_path, monkeypa
     assert called == []
     assert stores.local_model_generating({"slots": [{"is_processing": False}]}) is False
 
-
 def test_spawn_prefix_is_on_the_refresh_command(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("CHAOS_ENGINE_STORE_REFRESH", "1")
     monkeypatch.delenv("CHAOS_ENGINE_MODEL_SLOTS", raising=False)
@@ -339,7 +320,6 @@ def test_spawn_prefix_is_on_the_refresh_command(tmp_path, monkeypatch) -> None:
     assert "19" in seen[0]
     assert "ionice" in seen[0]
     assert "--if-stale" in seen[0]
-
 
 def test_delegate_context_caps_at_budget_and_warns_on_oversized_n_ctx() -> None:
     context_budget = _load("ce_context_budget_576", RUNTIME / "context_budget.py")

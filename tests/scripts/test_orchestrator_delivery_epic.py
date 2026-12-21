@@ -9,7 +9,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def test_delivery_cycle_has_adv_r1_mega_pr_push() -> None:
     """Acceptance 1: delivery-cycle.md has Adv R1 parallel with CI on mega-PR push."""
     path = ROOT / "harness" / "references" / "delivery-cycle.md"
@@ -20,7 +19,6 @@ def test_delivery_cycle_has_adv_r1_mega_pr_push() -> None:
     assert "One reconcile" in text, "delivery-cycle.md must have One reconcile"
     assert "Adv R2" in text, "delivery-cycle.md must contain Adv R2"
     assert "CI analyst fan-out" in text, "delivery-cycle.md must have CI analyst fan-out"
-
 
 def test_orchestrator_state_tracks_review1_ci_ci_analyst() -> None:
     """Acceptance 2: orchestrator_state tracks review1/ci/ci_analyst in orchestrator-cycle.json."""
@@ -49,7 +47,6 @@ def test_orchestrator_state_tracks_review1_ci_ci_analyst() -> None:
         assert loaded["ci"] == []
         assert loaded["ci_analyst"] == []
 
-
 def test_watch_pr_checks_emit_structured_failure() -> None:
     """Acceptance 3: watch_pr_checks emits structured full-scope failure event."""
     from scripts.agents.watch_pr_checks import STRUCTURED_FAILURE, classify_checks, main
@@ -63,7 +60,6 @@ def test_watch_pr_checks_emit_structured_failure() -> None:
     # STRUCTURED_FAILURE should have the expected structure
     assert STRUCTURED_FAILURE["event"] == "full-scope-failure"
     assert STRUCTURED_FAILURE["spawned_agents"] is False
-
 
 def test_guard_parts_mid_cycle_hook() -> None:
     """Acceptance 4: guard_parts/01.py mid-cycle guard hook if needed."""
@@ -83,7 +79,6 @@ def test_guard_parts_mid_cycle_hook() -> None:
     snapshot_clear = {"review1": [], "ci_analyst": []}
     reason = mid_cycle_guard(snapshot_clear)
     assert reason == ""
-
 
 def test_ci_cd_skill_within_budget() -> None:
     """Acceptance 5: ci-cd skill <= 3200 bytes (budget enforcement)."""

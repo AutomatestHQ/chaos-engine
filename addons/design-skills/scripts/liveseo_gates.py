@@ -58,7 +58,6 @@ LD_JSON_SCRIPT = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 
-
 class _Outline(HTMLParser):
     """Lenient html.parser extract of outline + head SEO attrs (quoted or not)."""
 
@@ -116,10 +115,8 @@ class _Outline(HTMLParser):
         if self._in_title:
             self.title += data
 
-
 def _ok(val: Any) -> bool:
     return val is True or val in {"pass", "ok", "unfixable", "n/a"}
-
 
 def _robots_groups(body: str) -> tuple[list[str], list[tuple[list[str], list[tuple[str, str]]]]]:
     """Split robots.txt into sitemap URLs and (agents, rules) groups."""
@@ -147,7 +144,6 @@ def _robots_groups(body: str) -> tuple[list[str], list[tuple[list[str], list[tup
         groups.append((agents, rules))
     return sitemaps, groups
 
-
 def _rules_for_agent(
     groups: list[tuple[list[str], list[tuple[str, str]]]],
     agent_name: str,
@@ -166,7 +162,6 @@ def _rules_for_agent(
         return matched
     return star
 
-
 def _home_disallowed(rules: list[tuple[str, str]] | None) -> bool:
     """True when Disallow:/ wins over Allow for the site root."""
     if not rules:
@@ -182,7 +177,6 @@ def _home_disallowed(rules: list[tuple[str, str]] | None) -> bool:
         elif best_all is None or len(path) >= len(best_all):
             best_all = path
     return best_dis == "/" and (best_all is None or len(best_all) <= 1)
-
 
 def parse_robots(text: str) -> dict[str, Any]:
     """
@@ -203,7 +197,6 @@ def parse_robots(text: str) -> dict[str, Any]:
         "allows_home": not home_blocked,
     }
 
-
 def heading_skips(levels: list[int]) -> list[tuple[int, int]]:
     skips: list[tuple[int, int]] = []
     prev = 0
@@ -212,7 +205,6 @@ def heading_skips(levels: list[int]) -> list[tuple[int, int]]:
             skips.append((prev, level))
         prev = level
     return skips
-
 
 def _jsonld_node_has_type(node: Any) -> bool:
     """True when a JSON-LD node (dict/list/@graph) exposes @type."""
@@ -225,7 +217,6 @@ def _jsonld_node_has_type(node: Any) -> bool:
     if "@graph" in node:
         return _jsonld_node_has_type(node.get("@graph"))
     return False
-
 
 def check_jsonld(html: str) -> dict[str, Any]:
     """
@@ -251,7 +242,6 @@ def check_jsonld(html: str) -> dict[str, Any]:
             "json-ld ok" if ok else "json-ld invalid or missing @type: " + ",".join(fails)
         ),
     }
-
 
 def check_page_html(html: str) -> dict[str, Any]:
     """
@@ -295,7 +285,6 @@ def check_page_html(html: str) -> dict[str, Any]:
         "imgs_missing_alt": outline.imgs_missing_alt,
         "anchors": outline.anchors,
     }
-
 
 def evaluate_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
     """
@@ -419,7 +408,6 @@ def evaluate_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
         ),
     }
 
-
 def _split_curl_writeout(out: str, fallback_url: str) -> tuple[int, str, str]:
     """
     Split curl stdout into (status, body, final_url) using WRITEOUT_MARK.
@@ -441,7 +429,6 @@ def _split_curl_writeout(out: str, fallback_url: str) -> tuple[int, str, str]:
     except ValueError:
         code = 0
     return code, body, final or fallback_url
-
 
 def _curl(url: str, *, head: bool = False, timeout: int = 20) -> tuple[int, str, str, dict[str, str]]:
     """
@@ -482,7 +469,6 @@ def _curl(url: str, *, head: bool = False, timeout: int = 20) -> tuple[int, str,
                 # Temp header dump is best-effort cleanup after curl.
                 pass
 
-
 def fetch_bundle(url: str, *, link_sample: int = 5, missing_path: str = "/chaosengine-liveseo-missing-probe-404") -> dict[str, Any]:
     """Fetch a public URL into an evaluate_bundle input."""
     code, html, final, headers = _curl(url)
@@ -522,7 +508,6 @@ def fetch_bundle(url: str, *, link_sample: int = 5, missing_path: str = "/chaose
         "link_statuses": link_statuses,
         "missing_status": m_code,
     }
-
 
 def load_fixture(folder: str | Path) -> dict[str, Any]:
     """Load an offline fixture directory for CI."""

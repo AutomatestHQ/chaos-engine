@@ -16,12 +16,10 @@ from pathlib import Path
 from contextlib import redirect_stdout
 from unittest import TestCase, main, mock
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, references_root, runtime_root  # noqa: E402
 KERNEL = hooks_root(ROOT) / "kernel.py"
 LIFECYCLE = hooks_root(ROOT) / "lifecycle.py"
-
 
 def load_kernel():
     specification = importlib.util.spec_from_file_location("chaos_engine_kernel", KERNEL)
@@ -32,7 +30,6 @@ def load_kernel():
     specification.loader.exec_module(module)
     return module
 
-
 def load_lifecycle():
     specification = importlib.util.spec_from_file_location("chaos_engine_lifecycle", LIFECYCLE)
     if specification is None or specification.loader is None:
@@ -41,7 +38,6 @@ def load_lifecycle():
     sys.modules[specification.name] = module
     specification.loader.exec_module(module)
     return module
-
 
 class ChaosEngineKernelTest(TestCase):
     def setUp(self):
@@ -719,10 +715,8 @@ class ChaosEngineKernelTest(TestCase):
                 self.assertTrue(set(capability.event_aliases.values()).issubset(capability.supported_events))
         self.assertNotEqual(self.kernel.HOST_CAPABILITIES["gemini"].supported_events, self.kernel.HOST_CAPABILITIES["claude"].supported_events)
 
-
 _GEMINI_HOOK_NAMES = {"SessionStart", "SessionEnd", "BeforeAgent", "AfterAgent", "BeforeModel", "AfterModel", "BeforeToolSelection", "BeforeTool", "AfterTool", "PreCompress", "Notification", }
 _GEMINI_DENY_COMMAND = "git reset --hard HEAD"
-
 
 def _load_guard():
     path = hooks_root(ROOT) / "guard.py"
@@ -734,7 +728,6 @@ def _load_guard():
     specification.loader.exec_module(module)
     return module
 
-
 def _load_hosts():
     path = runtime_root(ROOT) / "hosts.py"
     specification = importlib.util.spec_from_file_location("chaos_engine_hosts_277", path)
@@ -743,7 +736,6 @@ def _load_hosts():
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class GeminiHookEventsTest(TestCase):
     """Issue 277: register the four Gemini events and their decisions."""
@@ -871,7 +863,6 @@ class GeminiHookEventsTest(TestCase):
                 self.assertEqual("{}", stdout.strip())
                 self.assertEqual("{}\n", stdout)
 
-
 _COPILOT_HOOK_EVENTS = {
     "sessionStart",
     "sessionEnd",
@@ -892,10 +883,8 @@ _COPILOT_OBSERVE_EVENTS = ("userPromptTransformed", "errorOccurred", "notificati
 _COPILOT_DENY_COMMAND = "git reset --hard HEAD"
 _DENY_DECISIONS = {"deny", "block"}
 
-
 def _context_without_token(text: str) -> str:
     return "\n".join(line for line in text.splitlines() if not line.startswith("Token (never track it):"))
-
 
 def _payload_denies(body: object) -> bool:
     if not isinstance(body, dict):
@@ -908,7 +897,6 @@ def _payload_denies(body: object) -> bool:
             return True
     nested = body.get("hookSpecificOutput")
     return isinstance(nested, dict) and _payload_denies(nested)
-
 
 class CopilotHookEventsTest(TestCase):
     """Issue 278: register the five Copilot events and their decisions."""
@@ -1045,7 +1033,6 @@ class CopilotHookEventsTest(TestCase):
         self.assertIn("cloud", capability.static_surfaces)
         self.assertFalse(capability.process_exit2_honored)
 
-
 _CURSOR_HOOK_EVENTS = {
     "sessionStart",
     "beforeSubmitPrompt",
@@ -1073,14 +1060,12 @@ _CURSOR_OBSERVE_EVENTS = ("afterShellExecution", "afterMCPExecution", "afterFile
 _CURSOR_FAIL_CLOSED = {"preToolUse", "beforeShellExecution", "beforeReadFile"}
 _CURSOR_DENY_COMMAND = "git reset --hard HEAD"
 
-
 def _cursor_denies(body: object) -> bool:
     if not isinstance(body, dict):
         return False
     if body.get("permission") == "deny" or body.get("continue") is False:
         return True
     return _payload_denies(body)
-
 
 class CursorHookEventsTest(TestCase):
     """Issue 279: register the Cursor shell, file, MCP, Tab, and workspace hooks."""
@@ -1260,7 +1245,6 @@ class CursorHookEventsTest(TestCase):
         capability = self.kernel.HOST_CAPABILITIES["cursor"]
         self.assertEqual("cursor-agent", capability.cli)
         self.assertFalse(capability.process_exit2_honored)
-
 
 if __name__ == "__main__":
     main()

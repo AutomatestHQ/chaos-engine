@@ -19,13 +19,11 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import harness_root, manifest_path, references_root, runtime_root, tool_entry  # noqa: E402
 CE = harness_root(ROOT)
 
-
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class HarnessMapTests(unittest.TestCase):
     @classmethod
@@ -98,13 +96,11 @@ class HarnessMapTests(unittest.TestCase):
             self.assertEqual(ceiling, int(match.group(2)))
             self.assertGreater(int(match.group(1)), ceiling)
 
-
 def _write_map_budget(repo: Path, ceiling: int) -> Path:
     path = repo / "scripts/ci/agent_guidance_budget.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"file_budgets": {"chaos-engine/references/*.md": {"max_bytes": ceiling}}}), encoding="utf-8", )
     return path
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,14 +19,12 @@ import worktree_lease as wl  # noqa: E402
 
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
-
 def _git(cwd: Path, *args: str) -> str:
     res = subprocess.run(
         ["git", "-C", str(cwd), *args],
         check=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     return res.stdout.strip()
-
 
 def _init_repo(root: Path) -> None:
     _git(root, "init", "-b", "main")
@@ -37,7 +35,6 @@ def _init_repo(root: Path) -> None:
     (root / "app.py").write_text("def alpha():\n    return 1\n\ndef beta():\n    return 2\n", encoding="utf-8")
     _git(root, "add", ".")
     _git(root, "commit", "-m", "init")
-
 
 class WorktreeAttestIdeateTests(unittest.TestCase):
     def test_inv03_symbol_extraction_and_hash_only_payload(self) -> None:
@@ -171,7 +168,6 @@ class WorktreeAttestIdeateTests(unittest.TestCase):
             self.assertIn("## code_quality (5)", ideate.render_markdown(sweep))
             scanned = ideate.run_sweep(repo)
             self.assertTrue(any(c["category"] == "security_hardening" for c in scanned["candidates"]))
-
 
 if __name__ == "__main__":
     unittest.main()

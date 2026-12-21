@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
 
-
 def _run(event: dict) -> subprocess.CompletedProcess[str]:
     protected = [item for item in os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS", "").split(os.pathsep) if item]
     protected.append(str(ROOT))
@@ -29,7 +28,6 @@ def _run(event: dict) -> subprocess.CompletedProcess[str]:
         env=environment,
     )
 
-
 def _decision(result: subprocess.CompletedProcess[str]) -> str:
     payload = json.loads(result.stdout or "{}")
     decision = payload.get("decision")
@@ -38,7 +36,6 @@ def _decision(result: subprocess.CompletedProcess[str]) -> str:
         if isinstance(specific, dict):
             decision = specific.get("permissionDecision") or specific.get("decision")
     return str(decision or "")
-
 
 class GuardIndirectionTests(unittest.TestCase):
     def assert_denies(self, event: dict) -> None:

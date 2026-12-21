@@ -10,11 +10,9 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
-
 
 def load(name: str):
     specification = importlib.util.spec_from_file_location(name, HOSTS)
@@ -23,7 +21,6 @@ def load(name: str):
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class ManagedGitignoreHostBytecodeTest(unittest.TestCase):
     def test_session_scratch_and_host_pycache_stay_ignored(self):
@@ -58,7 +55,6 @@ class ManagedGitignoreHostBytecodeTest(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(1, kept_result.returncode, kept)
-
 
 class ExternalSqliteCreateRaceTest(unittest.TestCase):
     def test_file_exists_keeps_the_other_sqlite_and_sidecars(self):

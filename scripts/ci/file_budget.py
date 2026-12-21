@@ -11,7 +11,6 @@ from pathlib import Path
 
 FILE_BUDGET = 1400
 
-
 def _tracked_count(root: Path) -> int:
     try:
         completed = subprocess.run(
@@ -29,7 +28,6 @@ def _tracked_count(root: Path) -> int:
             continue
         count += 1
     return count
-
 
 def remaining_new_files(root: Path) -> int:
     """How many new tracked files still fit under ``FILE_BUDGET``. Never negative."""

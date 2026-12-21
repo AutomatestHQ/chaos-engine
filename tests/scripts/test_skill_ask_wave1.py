@@ -18,7 +18,6 @@ for _p in (str(REPO), str(REPO / "harness")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-
 def _load(name: str, rel: str):
     spec = importlib.util.spec_from_file_location(name, REPO / rel)
     assert spec and spec.loader
@@ -27,11 +26,9 @@ def _load(name: str, rel: str):
     spec.loader.exec_module(mod)
     return mod
 
-
 VS = _load("_ce_vs_w1", "scripts/ci/validate_skills.py")
 AQ = _load("_ce_aq_w1", "scripts/ci/artifact_qa.py")
 from runtime import skill_eval  # noqa: E402
-
 
 def _make_zip(path: Path, files: dict[str, bytes], symlinks: tuple[str, ...] = ()) -> Path:
     with zipfile.ZipFile(path, "w") as zf:
@@ -42,7 +39,6 @@ def _make_zip(path: Path, files: dict[str, bytes], symlinks: tuple[str, ...] = (
             zi.external_attr = 0o120777 << 16
             zf.writestr(zi, b"../etc/passwd")
     return path
-
 
 class TestSkillAskWave1(unittest.TestCase):
     def test_frontload_and_combined_cap(self) -> None:
@@ -207,7 +203,6 @@ class TestSkillAskWave1(unittest.TestCase):
             qs = ["Where is artifact_qa.py?", "Which xlsx errors?", "How about pptx math?", "Does docx zoom pass?", "What exit code?"]
             self.assertTrue(AQ.audit_blind_reader_spec(good_spec, qs)["ok"])
             self.assertFalse(AQ.audit_blind_reader_spec("TBD later", ["q1"])["ok"])
-
 
 if __name__ == "__main__":
     unittest.main()

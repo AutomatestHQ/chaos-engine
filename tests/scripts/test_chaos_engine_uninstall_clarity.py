@@ -19,7 +19,6 @@ sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import install_doc, installer_entry  # noqa: E402, installer_entry
 INSTALLER = installer_entry(SOURCE, "install.py")
 
-
 def load_install():
     spec = importlib.util.spec_from_file_location("ce_uninstall_clarity", INSTALLER)
     if spec is None or spec.loader is None:
@@ -27,7 +26,6 @@ def load_install():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class UninstallClarityTests(unittest.TestCase):
     def test_install_docs_name_removed_vs_retained(self):
@@ -62,7 +60,6 @@ class UninstallClarityTests(unittest.TestCase):
             self.assertFalse((project / ".chaos-engine").exists())
             self.assertEqual("knowledge", memory.joinpath("keep.txt").read_text(encoding="utf-8"))
             self.assertEqual("index", graphify.joinpath("keep.txt").read_text(encoding="utf-8"))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-
 def evaluate(obs: dict[str, Any] | None) -> dict[str, Any]:
     if not isinstance(obs, dict):
         return {"ok": False, "hits": ["missing-input"]}

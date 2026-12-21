@@ -100,7 +100,6 @@ SETTLED_THEME_AXE_BARRIER_JS = """async function waitForSettledTheme(page, expec
 }
 """
 
-
 class _VisibleBlockExtractor(html.parser.HTMLParser):
     """Extract visible prose text outside code/pre/script/style/textarea/template."""
 
@@ -142,13 +141,11 @@ class _VisibleBlockExtractor(html.parser.HTMLParser):
         self._flush()
         return self.blocks
 
-
 def _non_empty_file(path: Path) -> bool:
     try:
         return path.is_file() and path.stat().st_size > 0
     except OSError:
         return False
-
 
 def _route_backed(build_dir: Path, route: str) -> bool:
     clean = route.split("#", 1)[0].split("?", 1)[0].strip()
@@ -167,7 +164,6 @@ def _route_backed(build_dir: Path, route: str) -> bool:
         return True
     return False
 
-
 def _mirror_backed(build_dir: Path, rel_mirror: Path) -> bool:
     rel_no_ext = rel_mirror.with_suffix("")
     if rel_no_ext.as_posix() == "index":
@@ -175,7 +171,6 @@ def _mirror_backed(build_dir: Path, rel_mirror: Path) -> bool:
     return _non_empty_file(build_dir / f"{rel_no_ext.as_posix()}.html") or _non_empty_file(
         build_dir / rel_no_ext / "index.html"
     )
-
 
 def _normalize_origin(raw_url: str) -> tuple[str, str] | None:
     import urllib.parse
@@ -270,7 +265,6 @@ def purge_and_verify_static_mirrors(
             findings.append(f"required route missing or empty: {route}")
     return findings
 
-
 def scan_built_html_directives(build_dir: Path) -> list[str]:
     """Scan built HTML prose blocks for unparsed admonitions or leaked MDX ESM."""
     root = Path(build_dir)
@@ -294,7 +288,6 @@ def scan_built_html_directives(build_dir: Path) -> list[str]:
                 findings.append(f"{rel}: leaked raw ESM export in visible prose")
     return findings
 
-
 def validate_axe_barrier_js(js_source: str) -> list[str]:
     """Verify JS barrier enforces fonts, double-rAF, data-theme, and contrast checks."""
     findings: list[str] = []
@@ -313,7 +306,6 @@ def validate_axe_barrier_js(js_source: str) -> list[str]:
         findings.append("missing >= 4.5 body/code contrast floor")
     return findings
 
-
 def validate_settled_theme_axe_test(test_source: str) -> list[str]:
     """Verify Playwright axe-core test runs the settled-theme barrier before analyze()."""
     findings = validate_axe_barrier_js(test_source)
@@ -328,7 +320,6 @@ def validate_settled_theme_axe_test(test_source: str) -> list[str]:
             findings.append(f"barrier check '{marker}' appears after .analyze()")
     return findings
 
-
 def _in_face_exclusion_zone(y0: float, y1: float) -> bool:
     """True when [y0, y1] violates the A-roll Face-Exclusion Zone (120..860) outside 190..310 / 920..1240."""
     if y1 < 120 or y0 > 860:
@@ -338,7 +329,6 @@ def _in_face_exclusion_zone(y0: float, y1: float) -> bool:
     if 920 <= y0 and y1 <= 1240:
         return False
     return True
-
 
 def audit_short_storyboard_spec(spec: dict[str, Any]) -> list[str]:
     """Run the 10-point 1080x1920 9:16 30fps objective storyboard QC gate."""
@@ -485,9 +475,7 @@ def audit_short_storyboard_spec(spec: dict[str, Any]) -> list[str]:
 
     return findings
 
-
 REQUIRED_UI_STATES: tuple[str, ...] = ("default", "loading", "empty", "error", "offline", "disabled", "partial", "permission-denied")
-
 
 def audit_ui_state_coverage(target: Path) -> list[str]:
     p = Path(target)

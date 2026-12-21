@@ -16,10 +16,8 @@ import plan_render  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "fixtures" / "plan"
 
-
 def _golden_plan() -> dict:
     return plan_model.normalize(json.loads((FIXTURE / "all-status.plan.json").read_text(encoding="utf-8")))
-
 
 def test_golden_formats_match_bytes():
     plan = _golden_plan()
@@ -29,7 +27,6 @@ def test_golden_formats_match_bytes():
     assert plan_render.render_mermaid(plan) == (FIXTURE / "all-status.mermaid").read_text(encoding="utf-8")
     assert plan_render.render_html(plan) == (FIXTURE / "all-status.html").read_text(encoding="utf-8")
     assert plan_render.render_walkthrough_md(plan, FIXTURE) == (FIXTURE / "all-status.walkthrough.md").read_text(encoding="utf-8")
-
 
 def test_seven_step_header_and_ascii():
     steps = [
@@ -52,13 +49,11 @@ def test_seven_step_header_and_ascii():
     assert "✓" not in ascii_text
     assert "\x1b" not in ascii_text
 
-
 def test_term_truncates_to_width():
     plan = plan_model.fresh_plan("wide", [plan_model.blank_step("s1", "x" * 80)], explanation="Title", now=0)
     text = plan_render.render_term(plan, plan_render.fixed_caps(unicode=True, width=20, tty=True))
     assert all(len(line) <= 20 for line in text.splitlines())
     assert text.splitlines()[1].endswith("…")
-
 
 def test_script_title_is_inert_in_html_and_mermaid():
     step = plan_model.blank_step("s1", 'before <script>alert(1)</script> "]')
@@ -70,7 +65,6 @@ def test_script_title_is_inert_in_html_and_mermaid():
     assert "<script" not in chart.casefold()
     assert "#quot;#rbrack;" in chart
     assert "#lt;script#gt;" in chart
-
 
 def test_html_has_no_http_src():
     plan = _golden_plan()
@@ -91,7 +85,6 @@ def test_html_has_no_http_src():
     assert parser.srcs
     assert all(not src.startswith(("http://", "https://")) for src in parser.srcs)
 
-
 def test_mermaid_uses_depends_on_edges():
     steps = [plan_model.blank_step("s1", "One"), plan_model.blank_step("s2", "Two"), plan_model.blank_step("s3", "Three")]
     steps[1]["dependsOn"] = ["s1"]
@@ -99,7 +92,6 @@ def test_mermaid_uses_depends_on_edges():
     chart = plan_render.render_mermaid(plan)
     assert "s1 --> s2" in chart
     assert "s2 --> s3" not in chart
-
 
 def test_changed_and_missing_evidence(tmp_path):
     log = tmp_path / "log.txt"
@@ -112,7 +104,6 @@ def test_changed_and_missing_evidence(tmp_path):
     assert "changed (sha mismatch)" in plan_render.render_walkthrough_md(plan, tmp_path)
     log.unlink()
     assert "missing" in plan_render.render_walkthrough_md(plan, tmp_path)
-
 
 def test_plan_tui_v2_multiline_wrap_folding_and_hhmmss_timer():
     plan = {
@@ -144,7 +135,6 @@ def test_plan_tui_v2_multiline_wrap_folding_and_hhmmss_timer():
     assert cols == 96
     assert 20 <= rows <= 42
 
-
 def test_scrollable_unfolded_tui_and_scrollbar():
     steps = [plan_model.blank_step(f"s{i}", f"Step {i} dock item", "done" if i < 6 else ("in_progress" if i == 6 else "pending")) for i in range(1, 15)]
     plan, caps = {"task": "sc14", "steps": steps}, plan_render.fixed_caps(unicode=True, width=92, tty=True, color="")
@@ -154,7 +144,6 @@ def test_scrollable_unfolded_tui_and_scrollbar():
     assert "[1]" in plan_render.render_tui(plan, caps, elapsed_seconds=5, max_rows=10, scroll_offset=0, auto_follow=False)
     assert "[14]" in plan_render.render_tui(plan, caps, elapsed_seconds=5, max_rows=10, scroll_offset=99, auto_follow=False)
     assert plan_render.compute_scroll_window(20, 6, 0, active_row=10, auto_follow=True) == (5, 11)
-
 
 def test_render_tui_empty_width_parity_and_wide_unicode_alignment(monkeypatch):
     import os
@@ -210,7 +199,6 @@ def test_render_tui_empty_width_parity_and_wide_unicode_alignment(monkeypatch):
     finally:
         os.close(master_fd)
         os.close(slave_fd)
-
 
 def test_adversarial_osc_csi_control_escape_injection_and_zwj_grapheme_width():
     import shutil
@@ -271,7 +259,6 @@ def test_adversarial_osc_csi_control_escape_injection_and_zwj_grapheme_width():
         finally:
             subprocess.run(["tmux", "-L", srv, "kill-server"], check=False, timeout=3)
 
-
 def test_rc06_inner_horizontal_padding_and_bright_cyan_border_contrast():
     plan = {
         "task": "pad-check",
@@ -296,7 +283,6 @@ def test_rc06_inner_horizontal_padding_and_bright_cyan_border_contrast():
         for body_ln in plain_lines[1:-1]:
             # Every interior row at width >= 44 has 1-cell left and right breathing padding inside │ ... │.
             assert body_ln.startswith("│ ") and body_ln.endswith(" │"), f"missing inner padding: {body_ln!r}"
-
 
 def test_838_large_plan_binary_search_leading_done_within_budget():
     steps = [plan_model.blank_step(f"s{i}", f"Completed task {i}", "done") for i in range(1, 89)]

@@ -13,14 +13,12 @@ RUNTIME = ROOT / "harness" / "runtime"
 PILLARS = ("caveman=ultra", "ponytail=ultra", "graphify", "mempalace", "memory")
 BARE_BRIEF = "goal: ship\nfile scope: a.py\npreserve: behavior\nacceptance: green\ntest command: pytest\nstop: done\n"
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     assert spec is not None and spec.loader is not None
     spec.loader.exec_module(module)
     return module
-
 
 def _project(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
@@ -29,7 +27,6 @@ def _project(path: Path) -> Path:
     (skill / "SKILL.md").write_text("x\n", encoding="utf-8")
     (path / ".chaos-engine-state").mkdir()
     return path
-
 
 def _receipt(root: Path, rung: str, brief: Path) -> None:
     moment = time.time()
@@ -52,14 +49,12 @@ def _receipt(root: Path, rung: str, brief: Path) -> None:
     path = root / ".chaos-engine-state" / "delegation-receipt.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
 
-
 def _assert_pillars(text: str, *, two_strike: bool = False) -> None:
     folded = text.casefold()
     for token in PILLARS:
         assert token in folded, token
     if two_strike:
         assert "two-strike" in folded
-
 
 def test_session_and_subagent_start_keep_pillars(tmp_path: Path) -> None:
     life = _load("ce_life_652", HOOKS / "lifecycle.py")
@@ -79,7 +74,6 @@ def test_session_and_subagent_start_keep_pillars(tmp_path: Path) -> None:
             joined = " ".join(state["activePillars"])
             for token in PILLARS:
                 assert token in joined
-
 
 def test_dispatches_stamp_every_subagent_brief(tmp_path: Path) -> None:
     gate = _load("ce_gate_652", HOOKS / "delegation_gate.py")
@@ -107,7 +101,6 @@ def test_dispatches_stamp_every_subagent_brief(tmp_path: Path) -> None:
         reason = gate.writer_block(tool, rendered_input, rendered_commands, root, now=time.time())
         assert reason is None, (name, reason)
         _assert_pillars(path.read_text(encoding="utf-8"), two_strike=True)
-
 
 def test_inline_prompt_without_pillars_is_blocked(tmp_path: Path) -> None:
     gate = _load("ce_gate_652b", HOOKS / "delegation_gate.py")
@@ -137,7 +130,6 @@ def test_inline_prompt_without_pillars_is_blocked(tmp_path: Path) -> None:
     opted = gate.writer_block("Task", {"prompt": stamped + "\nstop caveman"}, (), root, now=moment)
     assert opted and "stop caveman" not in opted
     assert "caveman=ultra" in (opted or "")
-
 
 def test_two_strike_locks_edits_until_replan(tmp_path: Path) -> None:
     esc = _load("ce_esc_652", RUNTIME / "architect_escalation.py")
@@ -196,7 +188,6 @@ def test_two_strike_locks_edits_until_replan(tmp_path: Path) -> None:
     assert intake.write_block("Write", project, sid) == ""
     assert intake.write_block("Edit", project, sid) == ""
 
-
 def test_ignored_failures_do_not_trip_strike_two(tmp_path: Path) -> None:
     esc = _load("ce_esc_652b", RUNTIME / "architect_escalation.py")
     project = tmp_path / "false"
@@ -218,7 +209,6 @@ def test_ignored_failures_do_not_trip_strike_two(tmp_path: Path) -> None:
     assert second["tripped"] is False and second["streak"] == 1
     assert esc.load_streak(project, sid)["escalated"] is False
 
-
 def test_json_escaped_pillar_boilerplate_does_not_trigger_edit_classification() -> None:
     gate = _load("ce_gate_775", HOOKS / "delegation_gate.py")
     payload = {
@@ -233,7 +223,6 @@ def test_json_escaped_pillar_boilerplate_does_not_trigger_edit_classification() 
     }
     serialized = json.dumps(payload, ensure_ascii=False)
     assert gate._editing(serialized) is False
-
 
 def test_edit_mismatch_does_not_trip_two_strike_hotfix(tmp_path: Path) -> None:
     post = _load("ce_post_784", HOOKS / "guard.py")
@@ -275,7 +264,6 @@ def test_edit_mismatch_does_not_trip_two_strike_hotfix(tmp_path: Path) -> None:
         project, sid, tool="Bash", command="python3 -m pytest -q tests/scripts/test_x.py", failure_class=cls_shell
     )
     assert r1["tripped"] is False and r2["tripped"] is True
-
 
 def test_readonly_probes_and_hook_blocks_do_not_trip_two_strike_815(tmp_path: Path) -> None:
     guard = _load("ce_guard_815", HOOKS / "guard.py")

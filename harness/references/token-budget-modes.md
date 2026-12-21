@@ -31,9 +31,6 @@ deeper guidance.
 
 Machine-readable labels live in `hooks/lifecycle.py` (`TOKEN_BUDGET_MODES`).
 
-
-
-
 ## Triage → token budget defaults
 
 When `CHAOS_ENGINE_TOKEN_BUDGET` is **unset**, pick the default from triage

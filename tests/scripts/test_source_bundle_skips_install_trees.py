@@ -12,7 +12,6 @@ from runtime.repo_layout import ensure_import_path, evals_experiments_root  # no
 ensure_import_path(ROOT)
 SCORE = evals_experiments_root(ROOT) / "harness-ab" / "score.py"
 
-
 def _score():
     specification = importlib.util.spec_from_file_location("harness_ab_score", SCORE)
     if specification is None or specification.loader is None:
@@ -20,7 +19,6 @@ def _score():
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class SourceBundleSkipTest(unittest.TestCase):
     def test_bundle_skips_install_trees_and_existing_strip_dirs(self):
@@ -47,7 +45,6 @@ class SourceBundleSkipTest(unittest.TestCase):
         self.assertNotIn(str(Path(".memory") / "b.md"), bundle)
         self.assertNotIn("git-should-stay-skipped", bundle)
         self.assertNotIn(str(Path(".git") / "note.md"), bundle)
-
 
 if __name__ == "__main__":
     unittest.main()

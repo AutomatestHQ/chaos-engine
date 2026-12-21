@@ -23,7 +23,6 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 _USES_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)")
 _SHA_PIN_RE = re.compile(r"^[^@]+@[0-9a-f]{40}$")
 
-
 def audit_workflow_sha_pins(root: Path) -> list[str]:
     """Verify every external uses: target in workflows and composite actions is a 40-char SHA."""
     findings: list[str] = []
@@ -49,13 +48,11 @@ def audit_workflow_sha_pins(root: Path) -> list[str]:
                 findings.append(f"{rel}:{lineno}: unpinned external action '{ref}' (require 40-char SHA)")
     return findings
 
-
 def audit_skill_entrypoints_and_links(root: Path) -> list[str]:
     """Delegate to runtime.harness_index.verify_skill_entrypoints_and_links."""
     from runtime.harness_index import verify_skill_entrypoints_and_links
 
     return verify_skill_entrypoints_and_links(root)
-
 
 def audit_skill_scripts_discoverability(root: Path) -> list[str]:
     """Verify every top-level scripts/*.py under harness/skills/* and addons/* is referenced in *.md."""
@@ -78,7 +75,6 @@ def audit_skill_scripts_discoverability(root: Path) -> list[str]:
                 if script.name not in md_corpus and script.stem not in md_corpus:
                     findings.append(f"undocumented-skill-script: {script.relative_to(root).as_posix()}")
     return findings
-
 
 def audit_shard_timings_compactness(root: Path, max_bytes: int = 25_600) -> list[str]:
     """Enforce compact <= 25.6 KiB, <= 2-decimal scripts/ci/shard_timings.json."""
@@ -103,7 +99,6 @@ def audit_shard_timings_compactness(root: Path, max_bytes: int = 25_600) -> list
             findings.append(f"shard_timings.json >2 decimal places for {key}: {val}")
             break
     return findings
-
 
 def audit_user_scope_config_paths(root: Path) -> list[str]:
     """Verify perspectives.py & extract_voice_card.py use config_dir() and block new .chaos-engine-user writes."""
@@ -134,7 +129,6 @@ def audit_user_scope_config_paths(root: Path) -> list[str]:
                 findings.append(f"hardcoded .chaos-engine-user path in {py.relative_to(root).as_posix()}")
     return findings
 
-
 def audit_attribution_and_credits_resilience(root: Path) -> list[str]:
     """Verify credits.py bulk/PR-safe GraphQL and prune_parent_repo_history.py --rewrite-attribution."""
     findings: list[str] = []
@@ -156,7 +150,6 @@ def audit_attribution_and_credits_resilience(root: Path) -> list[str]:
             if marker not in pr_text:
                 findings.append(f"scripts/maint/prune_parent_repo_history.py missing {marker}")
     return findings
-
 
 def audit_installer_resilience_and_pipe_hints(root: Path) -> list[str]:
     """Verify memory timeout self-heal, SubprocessError fallback, resolve_palace, quiet packs, pipe hints."""
@@ -184,7 +177,6 @@ def audit_installer_resilience_and_pipe_hints(root: Path) -> list[str]:
             findings.append(f"installer/bootstrap_parts/06.py missing {marker}")
     return findings
 
-
 def audit_portable_privacy(root: Path) -> list[str]:
     """Run skill_sync.audit_privacy_and_policy across harness/skills and addons."""
     from runtime import skill_sync
@@ -196,23 +188,19 @@ def audit_portable_privacy(root: Path) -> list[str]:
             findings.extend(skill_sync.audit_privacy_and_policy(target, root=root))
     return findings
 
-
 def audit_sqlite_quick_check_bounds(root: Path) -> list[str]:
     txt = (root / "harness/runtime/stores_parts/00.py").read_text(encoding="utf-8", errors="replace")
     return [f"stores_parts/00.py missing {m}" for m in ("SQLite format 3", ".quick-check-stamp.json", "set_progress_handler") if m not in txt]
-
 
 def audit_migrate_to_user_routing(root: Path) -> list[str]:
     ul = (root / "harness/runtime/user_layer.py").read_text(encoding="utf-8", errors="replace")
     cli = (root / "installer/cli.py").read_text(encoding="utf-8", errors="replace")
     return ([] if '"bootstrap.py"' in ul else ["user_layer.py missing bootstrap.py"]) + ([] if "_is_migrate_request" in cli else ["installer/cli.py missing _is_migrate_request"])
 
-
 def audit_grok_compat_dedup(root: Path) -> list[str]:
     glc = (root / "harness/runtime/grok_lean_config.py").read_text(encoding="utf-8", errors="replace")
     mcp = (root / "harness/runtime/mcp_policy.py").read_text(encoding="utf-8", errors="replace")
     return ([] if "def merge_project_grok_config" in glc else ["grok_lean_config.py missing merge_project_grok_config"]) + ([] if "def audit_grok_mcp_shadowing" in mcp else ["mcp_policy.py missing audit_grok_mcp_shadowing"])
-
 
 def audit_map_and_l1_catalog_parity(root: Path) -> list[str]:
     """Enforce harness-map.md freshness and level-1-catalog.md parity (#752)."""
@@ -221,7 +209,6 @@ def audit_map_and_l1_catalog_parity(root: Path) -> list[str]:
     from scripts.ci.validate_skills import check_harness_map_and_l1_catalog_parity
 
     return check_harness_map_and_l1_catalog_parity(root)
-
 
 def audit_brand_manifest(root: Path) -> list[str]:
     """Verify docs/brand/brand-manifest.json SVG paths, SHA-256 digests, and viewBox (#860)."""
@@ -275,7 +262,6 @@ def audit_brand_manifest(root: Path) -> list[str]:
             findings.append(f"brand-manifest:{label}: viewBox mismatch for {rel}")
     return findings
 
-
 def run_self_review(root: Path = ROOT) -> dict[str, Any]:
     """Run all deterministic repository self-review invariants."""
     resolved = Path(root).resolve()
@@ -301,7 +287,6 @@ def run_self_review(root: Path = ROOT) -> dict[str, Any]:
         "checks": checks,
     }
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
@@ -319,7 +304,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.strict and report["total_findings"] > 0:
         return 1
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

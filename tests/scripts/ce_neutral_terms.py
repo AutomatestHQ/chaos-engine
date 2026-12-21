@@ -11,7 +11,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-
 def private_terms() -> tuple[str, ...]:
     path = Path(os.environ.get("CE_NEUTRAL_TERMS_FILE", Path.home() / ".config/chaos-engine/neutral-terms.txt"))
     if not path.is_file():

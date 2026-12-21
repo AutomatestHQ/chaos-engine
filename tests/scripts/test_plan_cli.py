@@ -20,10 +20,8 @@ import plan_render  # noqa: E402
 import pre_done_review  # noqa: E402
 import tool  # noqa: E402
 
-
 def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
-
 
 def test_tool_registers_plan_and_state():
     assert tool.SCRIPT_TOOLS["plan"] == "plan_cli.py"
@@ -31,7 +29,6 @@ def test_tool_registers_plan_and_state():
     help_text = tool.tool_help_text()
     for line in ("tool.py plan new", "tool.py plan show", "tool.py plan approve", "tool.py plan step", "tool.py plan walkthrough", ):
         assert line in help_text
-
 
 def test_no_network_and_no_sticky_comment():
     for name in ("plan_model.py", "plan_render.py", "plan_cli.py", "plan_gate.py"):
@@ -42,13 +39,11 @@ def test_no_network_and_no_sticky_comment():
         assert "<!-- ce-plan:" not in text
         assert "Mohab" not in text
 
-
 def test_host_probe_is_skipped():
     probe = json.loads((ROOT / "tests" / "fixtures" / "plan" / "host-ui-probe.json").read_text(encoding="utf-8"))
     assert probe["captured"] is False
     assert probe["hosts"]
     assert {row["status"] for row in probe["hosts"]} == {"skipped"}
-
 
 def test_checklist_import_and_exit_codes(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
@@ -68,7 +63,6 @@ def test_checklist_import_and_exit_codes(tmp_path, monkeypatch):
     assert plan_cli.main(["step", "login", "missing", "--status", "done"]) == 1
     assert plan_cli.main(["edit", "login", "--remove", "missing"]) == 1
     assert plan_model.plan_path("login").read_bytes() == before
-
 
 def test_revision_approval_and_comments(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
@@ -96,7 +90,6 @@ def test_revision_approval_and_comments(tmp_path, monkeypatch, capsys):
     assert plan_cli.main(["gate", "fix"]) == 5
     capsys.readouterr()
 
-
 def test_owner_code_and_approval_block(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
     monkeypatch.setenv("CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL", "1")
@@ -119,7 +112,6 @@ def test_owner_code_and_approval_block(tmp_path, monkeypatch, capsys):
     assert status == 1
     assert "expired" in message
 
-
 def test_done_without_evidence_fails_pre_done(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
     source = tmp_path / "plan.json"
@@ -138,7 +130,6 @@ def test_done_without_evidence_fails_pre_done(tmp_path, monkeypatch):
     cleared = pre_done_review.mechanical_problems({"proof_required": False, "task": "bare"})
     assert not any("no evidence" in item for item in cleared)
     assert pre_done_review.mechanical_problems({"proof_required": False}) == []
-
 
 def test_second_run_same_done_total_and_evidence(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "tasks"))
@@ -172,7 +163,6 @@ def test_second_run_same_done_total_and_evidence(tmp_path, monkeypatch, capsys):
     assert first_walk.read_bytes() == second_walk.read_bytes()
     assert "exit 0" in first_walk.read_text(encoding="utf-8")
 
-
 def test_pr_section_and_public_contract(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
     markdown = tmp_path / "in.md"
@@ -182,7 +172,6 @@ def test_pr_section_and_public_contract(tmp_path, monkeypatch, capsys):
     capsys.readouterr()
     assert plan_cli.main(["show", "one", "--format", "md", "--pr-section"]) == 0
     assert capsys.readouterr().out.startswith("## Plan\n")
-
 
 def test_watch_reports_one_change(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
@@ -202,7 +191,6 @@ def test_watch_reports_one_change(tmp_path, monkeypatch, capsys):
     assert "0/1 done" in output
     assert "s1 done 1/1 done" in output
 
-
 def test_tool_py_plan_new_dispatches(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
     markdown = tmp_path / "in.md"
@@ -216,7 +204,6 @@ def test_tool_py_plan_new_dispatches(tmp_path, monkeypatch):
     help_run = subprocess.run([sys.executable, str(tool_entry(ROOT)), "plan", "--help"], cwd=tmp_path, env=env, capture_output=True, text=True, check=False, )
     assert help_run.returncode == 0
     assert "tool.py plan approve" in help_run.stdout
-
 
 def test_watch_alt_screen_and_reopen_ce_plan_recovery(tmp_path, monkeypatch):
     import io
@@ -254,7 +241,6 @@ def test_watch_alt_screen_and_reopen_ce_plan_recovery(tmp_path, monkeypatch):
     win_shims = plan_pane.install_ce_plan_shim(tmp_path / "bin-win", is_windows=True)
     assert (tmp_path / "bin-win" / "ce-plan.cmd") in win_shims
     assert (tmp_path / "bin-win" / "ce-plan.ps1") in win_shims
-
 
 def test_watch_scroll_and_live_pty_and_tmux_dock(tmp_path, monkeypatch, capsys):
     import fcntl, io, pty, select, shutil, struct, termios, threading, time
@@ -324,7 +310,6 @@ def test_watch_scroll_and_live_pty_and_tmux_dock(tmp_path, monkeypatch, capsys):
         finally:
             subprocess.run(["tmux", "kill-session", "-t", sn], check=False, timeout=3)
 
-
 def test_step_plan_key_csi_size_validation_and_dead_subparsers_773(tmp_path, monkeypatch, capsys):
     from runtime import plan_pane
 
@@ -352,7 +337,6 @@ def test_step_plan_key_csi_size_validation_and_dead_subparsers_773(tmp_path, mon
     sub = next(a for a in plan_cli._parser()._actions if hasattr(a, "choices") and isinstance(a.choices, dict))
     for dead in ("open", "reopen", "pane"):
         assert dead not in sub.choices
-
 
 def test_watch_double_box_transition_resize_clear_and_cmd_watch_sigwinch(tmp_path, monkeypatch):
     import argparse
@@ -458,7 +442,6 @@ def test_watch_double_box_transition_resize_clear_and_cmd_watch_sigwinch(tmp_pat
     finally:
         os.close(mfd)
         os.close(sfd)
-
 
 def test_live_dual_pty_docks_and_multitab_multiserver_tmux(tmp_path, monkeypatch):
     import fcntl
@@ -610,7 +593,6 @@ def test_live_dual_pty_docks_and_multitab_multiserver_tmux(tmp_path, monkeypatch
         finally:
             subprocess.run(["tmux", "-L", srv_a, "kill-server"], check=False, timeout=3)
             subprocess.run(["tmux", "-L", srv_b, "kill-server"], check=False, timeout=3)
-
 
 def test_adversarial_2d_vt_physics_transitions_conpty_autowrap_cp1252_and_tmux_project_anchor(tmp_path, monkeypatch):
     import io
@@ -816,7 +798,6 @@ def test_adversarial_2d_vt_physics_transitions_conpty_autowrap_cp1252_and_tmux_p
         finally:
             subprocess.run(["tmux", "-L", srv, "kill-server"], check=False, timeout=3)
 
-
 def test_rc05_no_global_window_size_home_cursor_parking_and_multiclient_tmux_clamp(tmp_path, monkeypatch):
     from runtime import plan_pane
 
@@ -862,7 +843,6 @@ def test_rc05_no_global_window_size_home_cursor_parking_and_multiclient_tmux_cla
     monkeypatch.setattr(plan_pane.os, "ttyname", lambda _fd: "/dev/pts/fake99")
     assert plan_pane.clamp_tmux_tty_width(1, 160, env_tmux) == 76
 
-
 def test_838_sleep_watch_fd_none_sleeps_without_spin(monkeypatch) -> None:
     slept: list[float] = []
     monkeypatch.setattr(plan_cli.time, "sleep", slept.append)
@@ -875,7 +855,6 @@ def test_838_sleep_watch_fd_none_sleeps_without_spin(monkeypatch) -> None:
 
     plan_cli._sleep_watch(0.25, current="x", latest=False, is_tty=True, sleep=plan_cli.time.sleep, wake=_HeadlessWt().wake)
     assert slept and abs(sum(slept) - 0.25) < 1e-6
-
 
 def test_838_watch_signature_tracks_goal_revision_and_step_title(tmp_path: Path, monkeypatch) -> None:
     import io

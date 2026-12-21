@@ -18,7 +18,6 @@ sys.path.insert(0, str(runtime_root(ROOT)))
 
 import model_routing as mr  # noqa: E402
 
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -27,7 +26,6 @@ def load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 GATE = load("ce_delegation_gate_645", hooks_root(ROOT) / "delegation_gate.py")
 
@@ -42,13 +40,11 @@ BRIEF = "\n".join(
     ]
 )
 
-
 def _record(root: Path, brief: Path, *extra: str) -> tuple[int, str]:
     err = io.StringIO()
     with redirect_stderr(err):
         code = GATE.main(["record", "--root", str(root), "--why", "issue 645", "--brief", str(brief), *extra, ])
     return code, err.getvalue()
-
 
 class TestIssue645Routing(unittest.TestCase):
     def test_complexity_epic_line_skips_free(self) -> None:
@@ -200,7 +196,6 @@ class TestIssue645Routing(unittest.TestCase):
             brief.write_text(BRIEF, encoding="utf-8")
             code, err = _record(root, brief, "--rung", "free", "--effort", "high", "--free", "selected")
             self.assertEqual(code, 0, err)
-
 
 if __name__ == "__main__":
     unittest.main()

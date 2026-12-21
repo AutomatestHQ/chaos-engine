@@ -24,7 +24,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 
-
 def _run_user_prompt(project: Path, session_id: str) -> subprocess.CompletedProcess[str]:
     payload = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "hello", "session_id": session_id, "cwd": str(project), })
     return subprocess.run(
@@ -37,7 +36,6 @@ def _run_user_prompt(project: Path, session_id: str) -> subprocess.CompletedProc
         check=False,
         timeout=15,
     )
-
 
 class OpenCodeDocAssertions(unittest.TestCase):
     """Verify docs/guides/tools/opencode.md contains the required content."""
@@ -67,7 +65,6 @@ class OpenCodeDocAssertions(unittest.TestCase):
 
     def test_compaction_reserved_mentioned(self):
         self.assertIn("compaction.reserved", self.content)
-
 
 class InstalledOverlayStampTests(unittest.TestCase):
     """Installed overlay: resume blocked without entry-stamp, unblocked after."""
@@ -102,7 +99,6 @@ class InstalledOverlayStampTests(unittest.TestCase):
             result = subprocess.run([sys.executable, str(ce_dir / "tool.py"), "resume", "t1581-repro"], cwd=project, capture_output=True, text=True, env=env, check=False, timeout=30, )
             self.assertNotEqual(2, result.returncode)
             self.assertNotIn("run entry --full", result.stderr + result.stdout)
-
 
 class GuardInjectionTests(unittest.TestCase):
     """hooks/guard.py with CHAOS_ENGINE_HOST=opencode injects reminder."""
@@ -170,7 +166,6 @@ class GuardInjectionTests(unittest.TestCase):
         ctx3 = json.loads(result3.stdout).get("additionalContext", "") if result3.stdout.strip() else ""
         self.assertNotIn("tool.py entry --full", ctx3)
 
-
 def _materialize_overlay():
     """Return the ``.chaos-engine/`` overlay directory for tests.
 
@@ -190,7 +185,6 @@ def _materialize_overlay():
         pass
     # Fallback: the real checkout's .chaos-engine/ directory.
     return ROOT / ".chaos-engine"
-
 
 if __name__ == "__main__":
     unittest.main()

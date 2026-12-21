@@ -21,7 +21,6 @@ guard = importlib.util.module_from_spec(_SPEC)
 sys.modules["tool_server_guard"] = guard
 _SPEC.loader.exec_module(guard)
 
-
 class TestAstScanner(unittest.TestCase):
     def _rule_ids(self, code: str) -> set[str]:
         return {f.rule_id for f in guard.scan_python_tool_server("sample.py", source=code)}
@@ -114,7 +113,6 @@ class TestAstScanner(unittest.TestCase):
         findings = guard.scan_python_tool_server("dyn.py", source=code)
         self.assertEqual([f.rule_id for f in findings], ["CE-MCP-EXEC-001"] * 3)
 
-
 class TestCliOutput(unittest.TestCase):
     def test_cli_json_and_sarif(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -136,7 +134,6 @@ class TestCliOutput(unittest.TestCase):
             sarif = json.loads(buf_sarif.getvalue())
             self.assertEqual(sarif["version"], "2.1.0")
             self.assertEqual(sarif["runs"][0]["results"][0]["ruleId"], "CE-MCP-SHELL-001")
-
 
 class TestRuntimePrimitives(unittest.TestCase):
     def test_bounded_subprocess_runner_allowlists_and_separator(self) -> None:
@@ -400,7 +397,6 @@ class TestRuntimePrimitives(unittest.TestCase):
         )
         hits_r2 = [f for f in guard.scan_python_tool_server("r2.py", source=py_r2) if f.rule_id == "CE-MCP-ANNOT-001"]
         self.assertEqual(4, len(hits_r2), hits_r2)
-
 
 if __name__ == "__main__":
     unittest.main()

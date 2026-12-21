@@ -23,7 +23,6 @@ def _module_text(path: Path) -> str:
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
 
-
 RUNTIME_FILES = ("hooks/kernel.py", "hooks/launch.js", "hooks/lifecycle.py", "hooks/matchers.json")
 
 DISTRIBUTIONS = {
@@ -35,7 +34,6 @@ DISTRIBUTIONS = {
     },
 }
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -43,11 +41,9 @@ def load(path: Path, name: str):
     spec.loader.exec_module(module)
     return module
 
-
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-
 
 def seed_repository_project(root: Path, *, mutate: str | None = None, omit: str | None = None, extra: str | None = None) -> Path:
     """Build a temp origin-shaped tree; overlay follows owned source_files()."""
@@ -77,7 +73,6 @@ def seed_repository_project(root: Path, *, mutate: str | None = None, omit: str 
     if extra is not None:
         _write(overlay / extra, "unowned extra\n")
     return root
-
 
 class TokenMaxTests(TestCase):
     @classmethod

@@ -13,13 +13,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, tool_entry  # noqa: E402
 
-
 def _load():
     spec = importlib.util.spec_from_file_location("task_ledger_8065", runtime_root(ROOT) / "task_ledger.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 @pytest.fixture
 def ledger(tmp_path, monkeypatch):
@@ -35,12 +33,10 @@ def ledger(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     return _load()
 
-
 def _durable(tmp_path: Path, name: str = "work") -> Path:
     path = tmp_path / name
     path.mkdir(parents=True, exist_ok=True)
     return path
-
 
 @pytest.fixture
 def durable(ledger, monkeypatch):
@@ -48,7 +44,6 @@ def durable(ledger, monkeypatch):
     monkeypatch.setattr(ledger, "REFUSED_VOLATILE_ROOTS", ("/nonexistent-volatile-root",))
     monkeypatch.setattr(ledger, "VOLATILE_FS_TYPES", frozenset())
     return ledger
-
 
 # R1 ---------------------------------------------------------------------------
 
@@ -58,12 +53,10 @@ def test_tmp_workdir_is_refused(ledger, capsys):
     assert "refused" in capsys.readouterr().err
     assert ledger.entries("t1") == []
 
-
 def test_dev_shm_refused_and_override_records(ledger):
     assert ledger.volatile_reason("/dev/shm/x")[1] is True
     assert ledger.main(["t1", "plan", "--start", "--workdir", "/tmp/x", "--allow-volatile", "--next", "y"]) == 0
     assert ledger.entries("t1")[-1]["workdir"] == "/tmp/x"
-
 
 def test_tmpdir_and_tmpfs_warn_only(durable, tmp_path, monkeypatch):
     ledger = durable
@@ -78,7 +71,6 @@ def test_tmpdir_and_tmpfs_warn_only(durable, tmp_path, monkeypatch):
     assert "tmpfs" in reason and not refused
     assert ledger.volatile_reason("/srv/w", mounts_file=str(mounts)) == ("", False)
 
-
 def test_durable_workdir_records_head_and_prereqs(durable, tmp_path):
     ledger = durable
     work = _durable(tmp_path)
@@ -92,13 +84,11 @@ def test_durable_workdir_records_head_and_prereqs(durable, tmp_path):
     assert text.startswith("Resume at: write code")
     assert "prereq ok: disk:" in text
 
-
 def test_failing_prereq_is_reported(durable, tmp_path):
     ledger = durable
     work = _durable(tmp_path)
     ledger.main(["t1", "plan", "--start", "--workdir", str(work), "--prereq", "disk:999999", "--next", "n"])
     assert "prereq FAIL: disk:" in ledger.brief("t1")
-
 
 # R2 ---------------------------------------------------------------------------
 
@@ -113,19 +103,16 @@ def _pushed_repo(tmp_path: Path) -> tuple[Path, str]:
     head = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     return work, head
 
-
 def test_push_without_checkpoint_is_flagged(ledger, tmp_path, capsys):
     work, head = _pushed_repo(tmp_path)
     ledger.record("t2", "plan", workdir=str(work), head="0" * 40, next_action="push")
     assert ledger.main(["t2", "--verify"]) == ledger.EXIT_UNCHECKPOINTED
     assert head[:12] in capsys.readouterr().err
 
-
 def test_push_with_checkpoint_passes(ledger, tmp_path):
     work, head = _pushed_repo(tmp_path)
     ledger.record("t2", "push", workdir=str(work), head=head[:12], next_action="open PR")
     assert ledger.main(["t2", "--verify"]) == 0
-
 
 # R3 ---------------------------------------------------------------------------
 
@@ -146,14 +133,12 @@ def test_restart_then_entry_lists_task_and_next_step(ledger, tmp_path):
     assert "t3" not in listing
     assert ledger.unfinished_listing(_durable(tmp_path, "elsewhere"), now=now) == ""
 
-
 def test_tool_entry_prints_unfinished_tasks(ledger, tmp_path, monkeypatch):
     work = _durable(tmp_path)
     ledger.record("t1", "pr", workdir=str(work), next_action="merge PR 5")
     monkeypatch.chdir(work)
     out = subprocess.run([sys.executable, str(tool_entry(ROOT)), "entry"], capture_output=True, text=True, cwd=work, env={**__import__("os").environ})
     assert "Unfinished tasks" in out.stdout and "Resume at: merge PR 5" in out.stdout
-
 
 # R4 ---------------------------------------------------------------------------
 
@@ -170,12 +155,10 @@ def test_budget_exhausted_records_planned_stop_with_next_step(ledger, tmp_path, 
     assert text.startswith("Resume at: push branch")
     assert "cause: planned stop (budget)" in text
 
-
 def test_budget_check_alone_also_marks_planned_stop(ledger):
     ledger.record("t1", "plan", next_action="x", start=True, now=time.time() - 40 * 60)
     assert ledger.main(["t1", "--budget"]) == 3
     assert ledger.entries("t1")[-1].get(ledger.PLANNED_STOP) == "budget"
-
 
 # R5 ---------------------------------------------------------------------------
 
@@ -185,18 +168,15 @@ def test_restart_cause_named(ledger, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_BOOT_TIME", str(then + 60))
     assert "cause: box restarted" in ledger.brief("t1")
 
-
 def test_host_cap_cause_named(ledger, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_BOOT_TIME", "1")
     ledger.record("t1", "review", next_action="merge", now=time.time() - 3 * 3600)
     assert "likely the host cap" in ledger.brief("t1")
 
-
 def test_recent_checkpoint_has_no_cause(ledger, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_BOOT_TIME", "1")
     ledger.record("t1", "review", next_action="merge")
     assert "cause:" not in ledger.brief("t1")
-
 
 def test_tasks_root_falls_back_when_path_home_fails(ledger, monkeypatch, tmp_path):
     monkeypatch.delenv("CHAOS_ENGINE_TASKS_DIR", raising=False)

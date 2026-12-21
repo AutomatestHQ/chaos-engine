@@ -9,12 +9,10 @@ from pathlib import Path
 
 _LINK = re.compile(r"\[[^\]\n]*\]\(([^)\n]+)\)")
 
-
 def _root_from(argv: list[str]) -> Path:
     if argv:
         return Path(argv[0]).resolve()
     return Path(__file__).resolve().parents[2]
-
 
 def _sources(root: Path) -> list[Path]:
     found: list[Path] = []
@@ -33,7 +31,6 @@ def _sources(root: Path) -> list[Path]:
         )
     return list(dict.fromkeys(found))
 
-
 def _reference_target(raw: str) -> str:
     target = raw.strip().strip("<>")
     if not target:
@@ -46,7 +43,6 @@ def _reference_target(raw: str) -> str:
     if "references" not in parts or parts[-1] == "references":
         return ""
     return target
-
 
 def _candidates(root: Path, source: Path, target: str) -> list[Path]:
     norm = target.replace("\\", "/")
@@ -73,13 +69,11 @@ def _candidates(root: Path, source: Path, target: str) -> list[Path]:
             current = parent
     return found
 
-
 def _is_file(path: Path) -> bool:
     try:
         return path.is_file()
     except OSError:
         return False
-
 
 def dangling_references(root: Path) -> list[str]:
     rows: list[str] = []
@@ -101,7 +95,6 @@ def dangling_references(root: Path) -> list[str]:
             rows.append(f"{relative}: {target}")
     return rows
 
-
 def main(argv: list[str] | None = None) -> int:
     root = _root_from(list(sys.argv[1:] if argv is None else argv))
     rows = dangling_references(root)
@@ -109,7 +102,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print("\n".join(rows), file=sys.stderr)
     return 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

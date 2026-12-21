@@ -32,7 +32,6 @@ STRUCTURED_FAILURE = {
     "detail": "CI checks failed across full scope; no agents spawned.",
 }
 
-
 def check_phase(checks: list[dict]) -> str:
     """queued, in_progress, or idle from check state/bucket. No network."""
     active = False
@@ -51,7 +50,6 @@ def check_phase(checks: list[dict]) -> str:
     if not active:
         return "idle"
     return "queued" if queued_only else "in_progress"
-
 
 def wait_policy(
     *,
@@ -75,14 +73,12 @@ def wait_policy(
         return max(seconds, RATE_LIMIT_FLOOR_SECONDS), "adaptive"
     return max(static_interval, RATE_LIMIT_FLOOR_SECONDS), "static"
 
-
 def wake_file_token(path: Path | None) -> tuple[int, int] | None:
     """mtime_ns and size, or None when the wake file is absent."""
     if path is None or not path.is_file():
         return None
     stat = path.stat()
     return (stat.st_mtime_ns, stat.st_size)
-
 
 def default_max_polls(interval: int) -> int:
     """Polls that still cover the slowest required check at this interval."""
@@ -91,11 +87,9 @@ def default_max_polls(interval: int) -> int:
     needed = SLOWEST_REQUIRED_CHECK_MINUTES * 60
     return max(1, (needed + interval - 1) // interval)
 
-
 def _has_terminal_failure(checks: list[dict[str, str]]) -> bool:
     """True when at least one check has reached a non-CANCELLED terminal failure state."""
     return any(str(item.get("state") or "") in _TERMINAL_FAILURE_STATES for item in checks)
-
 
 def classify_checks(
     checks: list[dict[str, str]],
@@ -115,7 +109,6 @@ def classify_checks(
     if any(state not in {"SUCCESS", "NEUTRAL", "SKIPPED"} for state in states):
         return ("PENDING",)
     return ("GREEN",)
-
 
 def _gh_json(args: list[str], *, json_flag: bool = True) -> tuple[dict | None, str]:
     """Run ``gh <args>`` and return (parsed_dict, stderr).
@@ -141,14 +134,12 @@ def _gh_json(args: list[str], *, json_flag: bool = True) -> tuple[dict | None, s
     except (json.JSONDecodeError, TypeError):
         return None, result.stdout
 
-
 def _fetch_head_sha(pr_number: str) -> str | None:
     """Return the current head SHA for the given PR number."""
     data, err = _gh_json(["pr", "view", pr_number, "--json", "headRefOid"])
     if data is None or err:
         return None
     return data.get("headRefOid")
-
 
 def _fetch_checks(pr_number: str) -> list[dict] | None:
     """Return the check-run list for the PR's current head, or ``None`` on fetch failure."""
@@ -170,7 +161,6 @@ def _fetch_checks(pr_number: str) -> list[dict] | None:
         })
     return checks
 
-
 def _is_merged(pr_number: str) -> bool:
     """Return True when the PR has been merged."""
     data, err = _gh_json(["pr", "view", pr_number, "--json", "isMerged"])
@@ -178,14 +168,12 @@ def _is_merged(pr_number: str) -> bool:
         return False
     return bool(data.get("isMerged"))
 
-
 def _fetch_run_state(run_id: str) -> dict | None:
     """Return ``{status, conclusion, headSha}`` for a workflow run ID, or None on error."""
     data, err = _gh_json(["run", "view", str(run_id), "--json", "status,conclusion,headSha"])
     if not isinstance(data, dict) or err:
         return None
     return data
-
 
 def _fetch_active_runs_for_sha(head_sha: str | None) -> list[dict]:
     """Return active workflow runs matching ``head_sha`` (empty list if unavailable)."""
@@ -201,7 +189,6 @@ def _fetch_active_runs_for_sha(head_sha: str | None) -> list[dict]:
         if isinstance(item, dict)
         and str(item.get("status") or "").strip().casefold() in _ACTIVE_RUN_STATES
     ]
-
 
 def _evaluate_rerun_gate(
     rerun_ids: list[str],
@@ -243,7 +230,6 @@ def _evaluate_rerun_gate(
         elif conclusion in _FAILED_RUN_CONCLUSIONS:
             rerun_failed = True
     return still_waiting, phase_override, rerun_failed
-
 
 def main(
     argv: list[str] | None = None,
@@ -490,7 +476,6 @@ def main(
     print(f"TIMEOUT pr={pr_number} checks red/pending mode={mode}", file=sys.stderr)
     print(json.dumps(STRUCTURED_FAILURE))
     return 1
-
 
 if __name__ == "__main__":
     sys.exit(main())

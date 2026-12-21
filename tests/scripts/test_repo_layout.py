@@ -31,7 +31,6 @@ from runtime.repo_layout import (  # noqa: E402
     vendor_root,
 )
 
-
 class RepoLayoutHelpersTest(unittest.TestCase):
     def test_legacy_flat_checkout(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -119,7 +118,6 @@ class RepoLayoutHelpersTest(unittest.TestCase):
             (manifests / "always-loaded-budget.json").write_text("{}\n", encoding="utf-8")
             self.assertEqual(harness_root(repo), repo)
             self.assertEqual(manifest_path(repo, "always-loaded-budget.json"), manifests / "always-loaded-budget.json", )
-
 
 if __name__ == "__main__":
     unittest.main()

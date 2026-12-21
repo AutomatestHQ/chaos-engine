@@ -12,7 +12,6 @@ from pathlib import Path
 MARKDOWN_LINK = re.compile(r"(?<!!)\[[^]]*\]\(([^)]+)\)")
 URI_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 
-
 def _record_overlay_pointer(
     root: Path,
     path: Path,
@@ -41,7 +40,6 @@ def _record_overlay_pointer(
         return True
     broken.append(f"{current} -> {raw}")
     return True
-
 
 def link_walk(root: Path, entrypoint: str) -> tuple[set[str], list[str]]:
     """Walk markdown links from the entrypoint. Return reached paths and broken links."""

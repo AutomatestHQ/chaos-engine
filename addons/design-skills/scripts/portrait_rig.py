@@ -6,7 +6,6 @@ import argparse
 import json
 import math
 import struct
-import sys
 import wave
 from pathlib import Path
 from typing import Any
@@ -21,7 +20,6 @@ LAG_MIN_MS = -45.0
 LAG_MAX_MS = 15.0
 MIN_PAUSE_CLOSURE_RATIO = 0.98
 VISEMES = ("A", "B", "C", "D", "E", "F", "G", "H", "X")
-
 
 def _rgb_to_lab(r: int, g: int, b: int) -> tuple[float, float, float]:
     """Approximate sRGB -> CIE Lab for skin-tone & background-neutral matting."""
@@ -40,12 +38,10 @@ def _rgb_to_lab(r: int, g: int, b: int) -> tuple[float, float, float]:
     fx, fy, fz = f(x), f(y), f(z)
     return (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz))
 
-
 def _lab_delta_e(c1: tuple[int, int, int], c2: tuple[int, int, int]) -> float:
     l1, a1, b1 = _rgb_to_lab(*c1)
     l2, a2, b2 = _rgb_to_lab(*c2)
     return math.sqrt((l1 - l2) ** 2 + (a1 - a2) ** 2 + (b1 - b2) ** 2)
-
 
 def estimate_border_bg(pixels: list[list[tuple[int, int, int]]]) -> tuple[int, int, int]:
     """Sample perimeter border pixels so dark/light/warm backgrounds adapt across all skin tones."""
@@ -67,7 +63,6 @@ def estimate_border_bg(pixels: list[list[tuple[int, int, int]]]) -> tuple[int, i
         sum(c[2] for c in border) // n,
     )
 
-
 def compute_adaptive_matte(pixels: list[list[tuple[int, int, int]]], *, threshold: float = 18.0) -> list[list[float]]:
     """Compute border-adaptive Lab alpha matte (0.0 bg .. 1.0 fg) preserving dark hair & skin."""
     bg = estimate_border_bg(pixels)
@@ -80,7 +75,6 @@ def compute_adaptive_matte(pixels: list[list[tuple[int, int, int]]], *, threshol
             m_row.append(round(alpha, 3))
         matte.append(m_row)
     return matte
-
 
 def clean_lip_inpaint(pixels: list[list[tuple[int, int, int]]], roi: tuple[int, int, int, int]) -> list[list[tuple[int, int, int]]]:
     """Normalized-convolution clean-lip neutral infill across a mouth ROI (x, y, w, h)."""
@@ -104,7 +98,6 @@ def clean_lip_inpaint(pixels: list[list[tuple[int, int, int]]], roi: tuple[int, 
             out[y][x] = avg
     return out
 
-
 def _read_wav_rms(audio_path: Path, frame_ms: float = 16.6667) -> tuple[int, list[float]]:
     with wave.open(str(audio_path), "rb") as wf:
         rate = wf.getframerate()
@@ -122,7 +115,6 @@ def _read_wav_rms(audio_path: Path, frame_ms: float = 16.6667) -> tuple[int, lis
         rms = math.sqrt(sum(s * s for s in chunk) / max(1, len(chunk)))
         dbs.append(20.0 * math.log10(max(1e-7, rms)))
     return rate, dbs
-
 
 def simulate_60fps_springs(
     viseme_cues: list[dict[str, Any]],
@@ -169,7 +161,6 @@ def simulate_60fps_springs(
             "blink": (fi % 210) in (0, 1, 2),
         })
     return frames
-
 
 def qa_sync_and_closure(
     audio_dbs: list[float],
@@ -237,7 +228,6 @@ def qa_sync_and_closure(
         "problems": problems,
     }
 
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -262,7 +252,6 @@ def main(argv: list[str] | None = None) -> int:
     res = qa_sync_and_closure(doc.get("dbs", []), doc.get("frames", []), strict=a.strict)
     print(json.dumps(res, indent=2))
     return 2 if a.strict and res["status"] == "FAIL" else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

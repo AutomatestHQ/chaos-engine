@@ -10,13 +10,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 
-
 def _load_guard():
     spec = importlib.util.spec_from_file_location("ce_guard_6986", hooks_root(ROOT) / "guard.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class PrBodyPreflightTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -154,7 +152,6 @@ class PrBodyPreflightTest(unittest.TestCase):
         self.assertIn("`## Scope`", reason)
         self.assertIn("receipt line", reason)
         self.assertIn("ChaosEngine/<short-slug>", reason)
-
 
 if __name__ == "__main__":
     unittest.main()

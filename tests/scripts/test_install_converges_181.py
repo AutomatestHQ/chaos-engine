@@ -13,13 +13,11 @@ from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 from unittest import mock
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, manifest_path  # noqa: E402
 COMMIT = "1" * 40
-
 
 def load_install():
     spec = importlib.util.spec_from_file_location("ce_install_converge_181", installer_entry(ROOT, "install.py"))
@@ -29,9 +27,7 @@ def load_install():
     spec.loader.exec_module(module)
     return module
 
-
 INSTALL = load_install()
-
 
 def _account_controller(specification: dict):
     def install_account(project, _specification, **_kwargs):
@@ -40,7 +36,6 @@ def _account_controller(specification: dict):
         return receipt
 
     return SimpleNamespace(load_specification=lambda _path: specification, install_account_dependencies=install_account, )
-
 
 class InstallConverges181Tests(unittest.TestCase):
     def _install_mocked(self, project: Path, specification: dict, reporter=None):
@@ -234,7 +229,6 @@ class InstallConverges181Tests(unittest.TestCase):
             self.assertNotEqual("CE_HOST_ADAPTER_DRIFT", document["hosts"].get("code"))
             self.assertEqual("healthy", document["plugins"])
 
-
 _FAKE_MEMORY = r'''#!/usr/bin/env python3
 import json, sys
 args = sys.argv[1:]
@@ -244,7 +238,6 @@ elif args[:2] == ["check", "--json"]:
     json.dump({"ok": True, "data": {"valid": True}}, sys.stdout)
 raise SystemExit(0)
 '''
-
 
 _FAKE_CLIENT = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -315,7 +308,6 @@ if kind in {"add", "install"}:
 emit({})
 '''
 
-
 _CHILD = r'''
 import importlib.util, json, os, sys
 from pathlib import Path
@@ -373,7 +365,6 @@ print(json.dumps({
     "plugins": plugins.get("status"),
 }))
 '''
-
 
 if __name__ == "__main__":
     unittest.main()

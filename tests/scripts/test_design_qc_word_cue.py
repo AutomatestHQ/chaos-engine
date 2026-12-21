@@ -14,7 +14,6 @@ sys.modules[_SPEC.name] = design_qc
 assert _SPEC.loader is not None
 _SPEC.loader.exec_module(design_qc)
 
-
 def _line(**overrides: object) -> dict:
     line = {
         "text": "Fluent waits.",
@@ -27,21 +26,17 @@ def _line(**overrides: object) -> dict:
     line.update(overrides)
     return line
 
-
 def _data(*lines: dict, draft: bool = False) -> dict:
     payload: dict = {"lines": list(lines) or [_line()]}
     if draft:
         payload["draft"] = True
     return payload
 
-
 def _reasons(data: dict, whisper: Path | None) -> list[str]:
     return design_qc.word_cue_reasons(data, whisper)
 
-
 def test_addon_whisper_binary_is_absent() -> None:
     assert design_qc.addon_whisper_bin() is None
-
 
 def test_overflow_text_fails(tmp_path: Path) -> None:
     whisper = tmp_path / "whisper-cli"
@@ -52,7 +47,6 @@ def test_overflow_text_fails(tmp_path: Path) -> None:
     assert _reasons(_data(_line(overflow=True)), whisper) == ["overflow-text"]
     assert _reasons(_data(_line(overflow="title clipped")), whisper) == ["overflow-text"]
 
-
 def test_missing_take_fails(tmp_path: Path) -> None:
     whisper = tmp_path / "whisper-cli"
     whisper.write_bytes(b"")
@@ -61,14 +55,12 @@ def test_missing_take_fails(tmp_path: Path) -> None:
     assert _reasons(gone, whisper) == ["missing-take"]
     assert _reasons(_data(_line(take="  ")), whisper) == ["missing-take"]
 
-
 def test_scratch_take_fails_when_shipped(tmp_path: Path) -> None:
     whisper = tmp_path / "whisper-cli"
     whisper.write_bytes(b"")
     scratch = _data(_line(take="vo/line.scratch.wav"))
     assert _reasons(scratch, whisper) == ["scratch-take"]
     assert _reasons(_data(_line(take="vo/scratch.wav")), whisper) == []
-
 
 def test_cue_without_word_fails(tmp_path: Path) -> None:
     whisper = tmp_path / "whisper-cli"
@@ -79,7 +71,6 @@ def test_cue_without_word_fails(tmp_path: Path) -> None:
     assert _reasons(_data(_line(word="")), whisper) == ["cue-without-word"]
     assert _reasons(_data(_line(word="Sleep")), whisper) == ["cue-without-word"]
 
-
 def test_shipped_missing_whisper_fails(tmp_path: Path, capsys) -> None:
     path = tmp_path / "timings.json"
     path.write_text(json.dumps(_data()), encoding="utf-8")
@@ -87,7 +78,6 @@ def test_shipped_missing_whisper_fails(tmp_path: Path, capsys) -> None:
     out = capsys.readouterr().out
     assert code != 0
     assert "missing-whisper" in out
-
 
 def test_draft_allows_missing_whisper_and_scratch_take(tmp_path: Path, capsys) -> None:
     path = tmp_path / "timings.json"
@@ -97,7 +87,6 @@ def test_draft_allows_missing_whisper_and_scratch_take(tmp_path: Path, capsys) -
     assert code == 0
     assert '"status": "pass"' in out
 
-
 def test_shipped_fake_timing_passes_without_running_whisper(tmp_path: Path) -> None:
     marker = tmp_path / "whisper-ran"
     whisper = tmp_path / "whisper-cli"
@@ -105,7 +94,6 @@ def test_shipped_fake_timing_passes_without_running_whisper(tmp_path: Path) -> N
     whisper.chmod(0o755)
     assert _reasons(_data(), whisper) == []
     assert not marker.exists()
-
 
 def _review_line(**overrides: object) -> dict:
     line = {
@@ -120,12 +108,10 @@ def _review_line(**overrides: object) -> dict:
     line.update(overrides)
     return line
 
-
 def _aspect(**overrides: object) -> dict:
     block = {"laid_out": True, "cropped": False, "overflow": False, "overlap": False}
     block.update(overrides)
     return block
-
 
 def _good_review(**overrides: object) -> dict:
     payload = {
@@ -138,10 +124,8 @@ def _good_review(**overrides: object) -> dict:
     payload.update(overrides)
     return payload
 
-
 def _sync(fps: float, cue_at: float, start: float = 1.0) -> dict:
     return {"fps": fps, "lines": [_review_line(word="Fluent", cue_at=cue_at, words=[{"text": "Fluent", "start": start, "end": start + 0.4}], )], }
-
 
 def test_cue_sync_tolerance_is_three_frames_or_150ms() -> None:
     assert design_qc.cue_sync_reasons(_sync(60, 1.150)) == []
@@ -155,7 +139,6 @@ def test_cue_sync_tolerance_is_three_frames_or_150ms() -> None:
     no_cue = _good_review()
     del no_cue["lines"][0]["cue_at"]
     assert design_qc.cue_sync_reasons(no_cue) == ["missing-cue-sync"]
-
 
 def test_retake_retimes_only_the_replaced_line() -> None:
     other = _review_line(word="Sleep", cues=["Sleep"], take="vo/02-sleep.wav", cue_at=1.0, words=[{"text": "Sleep", "start": 1.0, "end": 1.4}])
@@ -172,7 +155,6 @@ def test_retake_retimes_only_the_replaced_line() -> None:
     payload["retake"] = {"index": 0, "before": before}
     assert "retake-stale-cue" in design_qc.word_review_reasons(payload)["reasons"]
 
-
 def test_orphaned_cue_fails() -> None:
     assert design_qc.orphaned_cue_reasons(_good_review()) == []
     renamed = _good_review()
@@ -181,7 +163,6 @@ def test_orphaned_cue_fails() -> None:
     gone = _good_review()
     del gone["lines"][0]["cues"]
     assert design_qc.orphaned_cue_reasons(gone) == ["orphaned-cue"]
-
 
 def test_narration_pace_cap_and_wpm_report() -> None:
     ok = design_qc.narration_pace_report(_good_review())
@@ -212,7 +193,6 @@ def test_narration_pace_cap_and_wpm_report() -> None:
     assert slow["wpm"] == [120.0]
     assert design_qc.narration_pace_report({"lines": []})["reasons"] == ["missing-pace"]
 
-
 def test_format_overflow_requires_both_layouts() -> None:
     assert design_qc.format_layout_reasons(_good_review()) == []
     wide = _good_review()
@@ -231,7 +211,6 @@ def test_format_overflow_requires_both_layouts() -> None:
     del missing["formats"]["9:16"]
     assert design_qc.format_layout_reasons(missing) == ["missing-format-9:16"]
 
-
 def test_hero_anchor_inside_both_frames() -> None:
     assert design_qc.hero_anchor_reasons(_good_review()) == []
     off = _good_review()
@@ -242,7 +221,6 @@ def test_hero_anchor_inside_both_frames() -> None:
     assert design_qc.hero_anchor_reasons(gone) == ["missing-hero"]
     waived = _good_review(hero=None, hero_waiver="no hero in this piece")
     assert design_qc.hero_anchor_reasons(waived) == []
-
 
 def test_score_stem_payoff_window() -> None:
     ok = design_qc.score_payoff_report(_good_review())
@@ -260,7 +238,6 @@ def test_score_stem_payoff_window() -> None:
     assert design_qc.score_payoff_report(gone)["reasons"] == ["score-payoff"]
     waived = _good_review(score_payoff=None, score_waiver="no score stem")
     assert design_qc.score_payoff_report(waived)["reasons"] == []
-
 
 def test_wordreview_logs_wpm_and_fails_closed(tmp_path: Path, capsys) -> None:
     path = tmp_path / "timings.json"
@@ -282,7 +259,6 @@ def test_wordreview_logs_wpm_and_fails_closed(tmp_path: Path, capsys) -> None:
     failed = capsys.readouterr().out
     for reason in ("missing-pace", "missing-cue-sync", "orphaned-cue", "missing-format", "missing-hero", "score-payoff"):
         assert reason in failed
-
 
 def test_d24_card_example_and_wordtiming_gates(tmp_path: Path, capsys) -> None:
     import re
@@ -312,7 +288,6 @@ def test_d24_card_example_and_wordtiming_gates(tmp_path: Path, capsys) -> None:
     wt_path.write_text(json.dumps({"lines": [{"text": "Fluent waits.", "words": [{"text": "Fluent", "start": 0.0, "end": 0.42}, {"text": "waits", "start": 0.42, "end": 0.9}], "picture": "queue holds one job"}, {"text": "Sleep guesses.", "words": [{"text": "Sleep", "start": 1.0, "end": 1.4}], "picture": "clock drifts off the cue"}]}), encoding="utf-8")
     assert design_qc.main(["wordtiming", str(wt_path)]) == 0 and '"status": "pass"' in capsys.readouterr().out
 
-
 def _load_design_script(stem: str):
     import importlib.util
     p = ROOT / "addons" / "design-skills" / "scripts" / f"{stem}.py"
@@ -320,7 +295,6 @@ def _load_design_script(stem: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 
 def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Path) -> None:
     import math, pytest, zipfile
@@ -399,7 +373,6 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
     assert cp.check_course_preflight({"ai_disclosure_present": True, "pricing": {"amount": 49, "coupon_expires": "2099-01-01"}, "chapters": [{"id": "01", "caption_path": "01.srt", "lufs": -16.0, "deck": {"width": 1920, "height": 1080, "fg": "#FFFFFF", "bg": "#0D1117"}}]}, today="2026-12-09")["status"] == "PASS"
     assert cp.check_course_preflight({"ai_disclosure_present": False, "pricing": {"amount": -5, "coupon_expires": "2020-01-01"}, "chapters": [{"id": "01", "caption_path": "", "lufs": -30.0, "deck": {"width": 1280, "height": 720, "fg": "#777777", "bg": "#666666"}}]}, today="2026-12-09")["status"] == "FAIL"
     assert "course-studio" in (ROOT / "harness" / "runtime" / "install_options.py").read_text(encoding="utf-8")
-
 
     # 6. Studio Master v7.3: DriveFolderClient (mock HTTP + /favicon.ico OAuth resilience + .superseded skip + (Done) rename) & violet-safe chroma key
     import http.server, threading, urllib.parse, urllib.request, zipfile

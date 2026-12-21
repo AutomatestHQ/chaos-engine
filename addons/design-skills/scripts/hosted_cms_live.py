@@ -16,7 +16,6 @@ from hosted_cms_gates import HEADER_VIEWPORTS
 DEFAULT_LOGO_SEL = ".header-title-logo a, [data-test='header-logo'], header a[href='/']"
 DEFAULT_NAV_SEL = "header nav, .header-nav-list, [data-test='header-nav']"
 
-
 def _require_selenium():
     try:
         from selenium import webdriver
@@ -30,7 +29,6 @@ def _require_selenium():
             "(pip install selenium). Or pass a receipt with header_measure."
         ) from exc
     return webdriver, Options, By, WebDriverWait, EC
-
 
 def _box(driver, by, sel: str) -> dict[str, float]:
     el = driver.find_element(by, sel)
@@ -46,12 +44,10 @@ def _box(driver, by, sel: str) -> dict[str, float]:
         "h": float(rect["h"]),
     }
 
-
 def _content_width(driver) -> float:
     return float(
         driver.execute_script("return document.documentElement.clientWidth") or 0
     )
-
 
 def _origin_home(page_url: str, home_url: str | None) -> str:
     if home_url:
@@ -61,10 +57,8 @@ def _origin_home(page_url: str, home_url: str | None) -> str:
         raise ValueError(f"page_url must be absolute http(s): {page_url!r}")
     return f"{parsed.scheme}://{parsed.netloc}/"
 
-
 def _xy_only(box: dict[str, float]) -> dict[str, float]:
     return {"x": box["x"], "y": box["y"]}
-
 
 def _measure_width(
     driver: Any,
@@ -98,7 +92,6 @@ def _measure_width(
         "home_content_width": home_w,
         "page_content_width": page_w,
     }
-
 
 def measure_header_viewports(
     page_url: str,
@@ -143,7 +136,6 @@ def measure_header_viewports(
         "logo_sel": logo_sel,
         "nav_sel": nav_sel,
     }
-
 
 def looks_like_url(value: str) -> bool:
     parsed = urlparse(value or "")

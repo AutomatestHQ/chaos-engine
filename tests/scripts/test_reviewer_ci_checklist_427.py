@@ -9,7 +9,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,13 +22,11 @@ HARNESS_EVAL_STEP = "Harness eval suite"
 VERSION_STEP = "Harness tests"
 HEADINGS = ("### regression", "### missing-adoption", "### broken-verification", "### unbound-check", "### verdict", )
 
-
 def _document(name: str) -> dict:
     loaded = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
     if not isinstance(loaded, dict):
         raise AssertionError(f"{name} did not parse to a mapping")
     return loaded
-
 
 def _step_name(step: dict) -> str:
     named = step.get("name")
@@ -40,13 +37,11 @@ def _step_name(step: dict) -> str:
         return uses.strip()
     raise AssertionError(f"workflow step has no name or uses: {step!r}")
 
-
 def _jobs(document: dict) -> list[dict]:
     jobs = document.get("jobs")
     if not isinstance(jobs, dict):
         return []
     return [job for job in jobs.values() if isinstance(job, dict)]
-
 
 def _required_steps() -> list[str]:
     document = _document("ci.yml")
@@ -58,7 +53,6 @@ def _required_steps() -> list[str]:
             raise AssertionError("required job has no steps")
         return [_step_name(step) for step in steps if isinstance(step, dict)]
     raise AssertionError(f"job {REQUIRED_JOB!r} is not in ci.yml")
-
 
 def _workflow_step_names() -> set[str]:
     names: set[str] = set()
@@ -72,14 +66,12 @@ def _workflow_step_names() -> set[str]:
                     names.add(_step_name(step))
     return names
 
-
 def _reviewer_section() -> str:
     text = ROLES.read_text(encoding="utf-8")
     match = re.search(r"^## Reviewer\n(.*)^## ", text, re.M | re.S)
     if match is None:
         raise AssertionError("references/roles.md has no Reviewer section")
     return match.group(1)
-
 
 def _checklist_rows(section: str) -> list[list[str]]:
     rows: list[list[str]] = []
@@ -96,13 +88,11 @@ def _checklist_rows(section: str) -> list[list[str]]:
         rows.append(cells)
     return rows
 
-
 def _row_step(cells: list[str]) -> str:
     label = cells[0].replace("`", "").strip()
     if " / " in label:
         return label.split(" / ", 1)[1].strip()
     return label
-
 
 def test_required_job_stays_structure_and_syntax() -> None:
     """#572: a harness-test failure must not fail the required structure job."""
@@ -113,13 +103,11 @@ def test_required_job_stays_structure_and_syntax() -> None:
     assert "Python syntax" in names
     assert "Generated reference check" in names
 
-
 def test_required_job_steps_each_have_one_checklist_row() -> None:
     rows = _checklist_rows(_reviewer_section())
     present = {_row_step(row) for row in rows}
     missing = [name for name in _required_steps() if name not in present]
     assert missing == []
-
 
 def test_checklist_rows_name_steps_the_workflows_still_run() -> None:
     live = _workflow_step_names()
@@ -130,30 +118,25 @@ def test_checklist_rows_name_steps_the_workflows_still_run() -> None:
             stale.append(name)
     assert stale == []
 
-
 def test_each_row_names_a_command_and_a_failing_diff() -> None:
     for row in _checklist_rows(_reviewer_section()):
         assert row[1]
         assert row[2]
-
 
 def test_harness_eval_row_exists() -> None:
     rows = _checklist_rows(_reviewer_section())
     matched = [row for row in rows if _row_step(row) == HARNESS_EVAL_STEP]
     assert len(matched) == 1
 
-
 def test_version_row_is_the_harness_tests_step() -> None:
     rows = _checklist_rows(_reviewer_section())
     matched = [row for row in rows if _row_step(row) == VERSION_STEP]
     assert len(matched) == 1
 
-
 def test_reviewer_headings_stay_in_order() -> None:
     section = _reviewer_section()
     positions = [section.index(heading) for heading in HEADINGS]
     assert positions == sorted(positions)
-
 
 def test_one_checklist_table() -> None:
     section = _reviewer_section()

@@ -22,7 +22,6 @@ import runtime.plan_model as plan_model  # noqa: E402
 import runtime.pre_done_review as pre_done_review  # noqa: E402
 import runtime.user_overlay as user_overlay  # noqa: E402
 
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -31,7 +30,6 @@ def _load(path: Path, name: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 def test_vault_skeleton_external_path_and_non_destructive_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     proj = tmp_path / "proj"
@@ -52,7 +50,6 @@ def test_vault_skeleton_external_path_and_non_destructive_lifecycle(tmp_path: Pa
     assert user_overlay.vault_mode(proj) is True
     user_overlay.ensure_skeleton(ext_vault)
     assert (ext_vault / "raw" / "assets").is_dir() and (ext_vault / "wiki" / "domain").is_dir()
-
 
 def test_raw_immutability_guard_blocks_edits_and_allows_reads_and_new_ingest(tmp_path: Path) -> None:
     proj = tmp_path / "proj"
@@ -82,7 +79,6 @@ def test_raw_immutability_guard_blocks_edits_and_allows_reads_and_new_ingest(tmp
     assert Path(res["path"]).is_file()
     with pytest.raises(FileExistsError):
         domain_vault.ingest(proj, name="clip.md", content="# Overwrite attempt\n")
-
 
 def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_path: Path) -> None:
     proj = tmp_path / "proj"
@@ -146,7 +142,6 @@ def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_pa
     # CLI wiring via tool.py vault status
     cli = subprocess.run([sys.executable, str(tool_entry(ROOT)), "vault", "status", "--project", str(proj)], cwd=str(ROOT), capture_output=True, text=True, check=False)
     assert cli.returncode == 0 and json.loads(cli.stdout)["wiki_pages"] >= 4
-
 
 def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     proj = tmp_path / "app"
@@ -256,7 +251,6 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
     assert any("business-kb:" in p for p in problems) and any("vault lint" in p for p in problems)
     cli_kb = subprocess.run([sys.executable, str(tool_entry(ROOT)), "kb", "impact", "/api/pricing/quote", "--project", str(proj)], cwd=str(ROOT), capture_output=True, text=True, check=False)
     assert cli_kb.returncode == 0 and "src/pricing.py" in cli_kb.stdout
-
 
 def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Path) -> None:
     """Verify 7-story built-in DSL, Product/Business L0-L2, 6-state Reconciler, Scout Syllabus, Store Folding & BAU loop."""
@@ -449,7 +443,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
     )
     assert archived["lifecycle"] == "archived"
     assert domain_layers.eval_comprehension(mono)["ok"] is True
-
 
 def test_scout_web_only_runtime_profile_and_pretooluse_firewall(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     hosts = _load(runtime_root(ROOT) / "hosts.py", "ce_scout_hosts_857")

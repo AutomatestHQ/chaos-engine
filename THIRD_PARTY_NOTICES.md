@@ -26,7 +26,6 @@ included here.
 
 The skill body in that pin is verbatim upstream. `hooks/ponytail-config.js` carries a ChaosEngine project-mode overlay, documented in [vendor/ponytail/INVENTORY.md](harness/vendor/ponytail/INVENTORY.md). The other hook bodies are verbatim upstream.
 
-
 ## ICM Architect
 
 - License: MIT
@@ -44,7 +43,6 @@ Skill, references, and templates in that pin are verbatim upstream, nested under
 - Copyright / credit: Eoghan Henn / rebelytics
 - Upstream: https://github.com/rebelytics/one-skill-to-rule-them-all
 - Local adaptation: [skills/self-improve](harness/skills/self-improve) (lean CE-native rewrite; see UPSTREAM.md and references/research-adopt-reject.md)
-
 
 ## Test-driven development adaptation
 
@@ -94,7 +92,7 @@ when the add-on is installed).
 
 - Anthropic skills (frontend-design, canvas-design, algorithmic-art,
   brand-guidelines, theme-factory): Apache-2.0 (per-skill LICENSE.txt).
-  https://github.com/anthropics/skills
+  See the anthropics/skills notice below.
 - impeccable: Apache-2.0; its NOTICE terms apply.
   https://github.com/pbakaus/impeccable
 - taste-skill: MIT. https://github.com/leonxlnx/taste-skill
@@ -167,3 +165,23 @@ Optional `addons/artcraft-suite/` ships `scripts/artcraft_ctl.py` (stdlib Python
 
 - **Anthropic `claude.dev/blog` engineering series** (anti-hobble prompt auditing, truthful wall-clock pacing & low-token-budget suppression, honest verifier convergence, and indirect `.env*`/sandbox pre-guards; ideas only, zero prose or code copied; studied 2026-12-19) — © 2026 Anthropic PBC.
 - **`anthropics/skills` (`skills/claude-api`)** (audit & held-out hillclimb evaluation concepts; ideas only, zero files vendored; pinned commit `c82f95bc9d46711013adb11f692bcd915f559ce0`) — `Apache-2.0`.
+
+## Clean-Room Wave 1–3 Study References
+
+Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight lines copied). Excluded as adopted deps: `AGPL-3.0`, `CC-BY-NC`, `OmAI-1.0`, `qwen-research`, `lfm1.0`.
+
+- **agentskills/agentskills** — `Apache-2.0`, https://github.com/agentskills/agentskills
+- **AndyMik90/Aperant** — `AGPL-3.0-only` (excluded study only), `develop@20250db069a849ab001ac6ab9e3e9779886ab9e2`, https://github.com/AndyMik90/Aperant
+- **Anthropic docs** — ©2026 Anthropic PBC (`code.claude.com/docs` v2.1.353; proprietary; 0 lines copied)
+- **anthropics/claude-agent-sdk-python** — `MIT`, ©2025 Anthropic, PBC, https://github.com/anthropics/claude-agent-sdk-python
+- **anthropics/claude-code-action** — `MIT`, ©2025 Anthropic, PBC, https://github.com/anthropics/claude-code-action
+- **anthropics/sandbox-runtime** — `Apache-2.0`, https://github.com/anthropics/sandbox-runtime
+- **EL4CTEO/fast-anything** — `MIT OR Apache-2.0`, ©2026 EL4CTEO, `v3.1.1@54f0e8df12e40df5ce621f507cb07c34edaab89a`, https://github.com/EL4CTEO/fast-anything
+- **EL4CTEO/shrink-anything** — `MIT`, ©2026 EL4CTEO, `v0.5.5@49383f36ca29eb0661ff811a4fc7fb868b9d9c9d`, https://github.com/EL4CTEO/shrink-anything
+- **lymvista/DeskDive** — `MIT OR Apache-2.0`, ©2026 DeskDive contributors, `v0.4.1@b1b87d6e89bda2c56e8cc65ac1897bc49fd29f28`, https://github.com/lymvista/DeskDive
+- **milenvk/agentic-eda** — `Apache-2.0`, `main@7ab1e8e7877e8693f2bb3c4730bed5e19e24a33e`, https://github.com/milenvk/agentic-eda
+- **pierridotite/explore-compile-replay** — `Apache-2.0`, ©2026 Pierre Raffalli, `v0.1.0@f7a7799f29745d7f44a4ba32f8430c12dd7b7d77`, Zenodo `10.5281/zenodo.24565285` / `10.5281/zenodo.24565053`, https://github.com/pierridotite/explore-compile-replay
+- **pierridotite/mobile-agent-testers** — `MIT`, ©2026 Pierre Raffalli, `v0.2+@5d074950fee0af87d59f8dab672f743bbe536191`, https://github.com/pierridotite/mobile-agent-testers
+- **pierridotite/web-agent-testers** — `MIT`, ©2026 Pierre Raffalli, `v0.2.0@af8259752a2d8677729275ee9f6a389a05f626a5`, https://github.com/pierridotite/web-agent-testers
+- **SteelmanLabs/Dexter-1-0.8B** — `Apache-2.0`, https://huggingface.co/SteelmanLabs/Dexter-1-0.8B
+- **UnderSpecBench** — `arXiv:2607.02294v1`, https://arxiv.org/abs/2607.02294v1

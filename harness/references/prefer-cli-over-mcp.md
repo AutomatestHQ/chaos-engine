@@ -46,7 +46,6 @@ vendor those bundles into the overlay catalog. Where the host allows it,
 doctor/repair disables user GitHub MCP when `gh` is healthy and reports the
 remaining host-product limit (`GAP-GROK-BUNDLED`).
 
-
 ## Chrome DevTools MCP
 
 Optional host MCP only (`chrome-devtools-mcp`). Off by default; opt in with

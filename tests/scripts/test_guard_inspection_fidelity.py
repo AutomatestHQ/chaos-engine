@@ -16,14 +16,11 @@ ROOT = Path(__file__).resolve().parents[2]
 LAUNCH = ROOT / "harness" / "hooks" / "launch.py"
 GIT = shutil.which("git") or "git"
 
-
 def _git(cwd: Path, *argv: str) -> None:
     subprocess.run([GIT, "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", *argv], check=True, capture_output=True, text=True, )
 
-
 def _utf16(script: str) -> str:
     return base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-
 
 class GuardInspectionFidelityTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -166,7 +163,6 @@ class GuardInspectionFidelityTest(unittest.TestCase):
                 self.assertNotEqual(0, completed.returncode, command)
                 text = completed.stdout + completed.stderr
                 self.assertTrue("delete-check" in text or "computed command head" in text, text, )
-
 
 if __name__ == "__main__":
     unittest.main()

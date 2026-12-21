@@ -19,14 +19,12 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 GUARD = hooks_root(ROOT) / "guard.py"
 PUBLISHED = ('curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/SHAFT_ENGINE/main/chaos-engine/install.sh"' " | bash -s -- " '"https://raw.githubusercontent.com/ShaftHQ/SHAFT_ENGINE/main/chaos-engine/install.sh"')
 DENIAL = "ChaosEngine rejected destructive broad scope."
 ORIGIN_DENIAL_MARKERS = ("GitHub origin", "Download the script")
-
 
 def _stamp_entry(project: Path, session_id: str) -> None:
     gate = getattr(_stamp_entry, "mod", None)
@@ -38,23 +36,19 @@ def _stamp_entry(project: Path, session_id: str) -> None:
     gate.mark_session_injected(session_id, root=project)
     gate.mark_entrypoint_acked(session_id, root=project)
 
-
 def load_guard():
     spec = importlib.util.spec_from_file_location("ce_guard_documented_installer", GUARD)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
-
 def installer(owner: str, repo: str, ref: str = "main") -> str:
     url = f"https://raw.githubusercontent.com/{owner}/{repo}/{ref}/chaos-engine/install.sh"
     return f'curl -fsSL "{url}" | bash -s -- "{url}"'
 
-
 def init_origin(root: Path, remote: str) -> None:
     subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
     subprocess.run(["git", "remote", "add", "origin", remote], cwd=root, check=True, capture_output=True)
-
 
 class DocumentedInstallerGuardTest(unittest.TestCase):
     @classmethod
@@ -248,7 +242,6 @@ class DocumentedInstallerGuardTest(unittest.TestCase):
                 code, out = self._run_guarded_pretool("sh .chaos-engine/install.sh --yes --allow-dirty", project)
                 self.assertEqual(code, 0, (line, out))
 
-
     def test_both_canonical_and_legacy_published_consumer_oneliners_allowed(self) -> None:
         with _TD() as td:
             other = Path(td)
@@ -257,7 +250,6 @@ class DocumentedInstallerGuardTest(unittest.TestCase):
                 url = f"https://raw.githubusercontent.com/{slug}/main/install.sh"
                 cmd = f'curl -fsSL "{url}" | bash -s -- "{url}"'
                 self.assertEqual("", self.reason(cmd, other), slug)
-
 
 if __name__ == "__main__":
     unittest.main()

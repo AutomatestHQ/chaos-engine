@@ -3,10 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
-
 def _norm(text: object) -> str:
     return " ".join(str(text or "").split())
-
 
 def evaluate(obs: dict[str, Any] | None) -> dict[str, Any]:
     """Fail-closed: paste/save without matching block identity → FAIL."""

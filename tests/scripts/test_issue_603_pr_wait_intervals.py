@@ -11,7 +11,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def _load():
     spec = importlib.util.spec_from_file_location("watch_pr_checks_603", ROOT / "scripts" / "agents" / "watch_pr_checks.py", )
     module = importlib.util.module_from_spec(spec)
@@ -19,9 +18,7 @@ def _load():
     spec.loader.exec_module(module)
     return module
 
-
 WPC = _load()
-
 
 class WaitPolicyTests(unittest.TestCase):
     def test_event_wake_sleeps_zero(self):
@@ -286,7 +283,6 @@ class WaitPolicyTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             WPC.main(["--pr", "855", "--fast-red-polls", "-1"])
-
 
 if __name__ == "__main__":
     sys.exit(unittest.main())

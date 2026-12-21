@@ -16,7 +16,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -36,14 +35,11 @@ _PTR_NAME = ".chaos-engine-runtime-current.json"
 _GENS_NAME = ".chaos-engine-runtime-generations"
 _CORE_JSON = '{"owned":true}\n'
 
-
 def _core_deps(c):
     return dict(load_specification=c.load_specification, specification_digest=c.specification_digest, active_generation=c.active_generation)
 
-
 def _bin_layout():
     return ("Scripts", "python.exe", "uv.exe") if os.name == "nt" else ("bin", "python", "uv")
-
 
 def _init_core(project: Path) -> Path:
     core = project / ".chaos-engine/manifest.json"
@@ -52,14 +48,11 @@ def _init_core(project: Path) -> Path:
         _wt(core, _CORE_JSON)
     return core
 
-
 def _spec():
     return json.loads(_rt(manifest_path(ROOT, "dependencies.json")))
 
-
 def _ok_runner(*_args):
     return SimpleNamespace(stdout="ok\n", stderr="")
-
 
 def _consumer_root(root: Path) -> tuple[Path, Path]:
     source = root / "source"
@@ -68,7 +61,6 @@ def _consumer_root(root: Path) -> tuple[Path, Path]:
     project.mkdir()
     return source, project
 
-
 def _reseal_receipt(module, generation: Path, mutate) -> tuple[Path, str]:
     receipt_path = generation / "receipt.json"
     receipt = json.loads(_rt(receipt_path))
@@ -76,7 +68,6 @@ def _reseal_receipt(module, generation: Path, mutate) -> tuple[Path, str]:
     receipt["receiptIntegritySha256"] = module.json_integrity(receipt)
     _wt(receipt_path, json.dumps(receipt))
     return receipt_path, module.sha256(receipt_path)
-
 
 def _copy_source(destination: Path) -> None:
     """Copy the checkout. Skip root ``tmp*`` dirs that parallel tests delete mid-walk."""
@@ -93,18 +84,14 @@ def _copy_source(destination: Path) -> None:
         if not rows or any(not (isinstance(row, tuple) and len(row) >= 3 and (Path(str(row[0])).name.startswith("tmp") or ".chaos-engine-state" in str(row[0])) and "No such file or directory" in str(row[2])) for row in rows):
             raise
 
-
 def load_controller():
     return load_unregistered("chaos_engine_generation_dependencies", CONTROLLER)
-
 
 def load_tool():
     return load_unregistered("chaos_engine_generation_tool", TOOL)
 
-
 def load_installer():
     return load_unregistered("chaos_engine_generation_installer", INSTALLER)
-
 
 class GenerationRuntimeTests(unittest.TestCase):
     @staticmethod
@@ -1187,7 +1174,6 @@ class GenerationRuntimeTests(unittest.TestCase):
         self.assertIn("memory install command failed", message)
         self.assertIn("timed out after", message)
         self.assertIn(str(module.tool_install_timeout()), message)
-
 
 if __name__ == "__main__":
     unittest.main()

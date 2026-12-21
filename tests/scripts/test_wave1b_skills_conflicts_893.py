@@ -13,7 +13,6 @@ HARNESS = ROOT / "harness"
 if str(HARNESS) not in sys.path:
     sys.path.insert(0, str(HARNESS))
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -21,7 +20,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class Wave1BSkillsConflictsTests(unittest.TestCase):
     def test_independent_companion_toggles_in_tool_and_lifecycle(self) -> None:
@@ -95,7 +93,6 @@ class Wave1BSkillsConflictsTests(unittest.TestCase):
         # assert-justified: identity.md SHA-256 lock + contract-pinned router floor is under 8000 B (down from 8796 B).
         always = json.loads((HARNESS / "manifests" / "always-loaded-budget.json").read_text(encoding="utf-8"))
         self.assertLess(always["bytes"], 8000)
-
 
 if __name__ == "__main__":
     unittest.main()

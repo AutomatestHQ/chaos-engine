@@ -64,7 +64,6 @@ _ISSUE_TOKEN_RE = re.compile(r"(?:(?<![A-Za-z0-9_])#(\d+)|\bissue\s+#?(\d+)\b)",
 _COAUTHOR_RE = re.compile(r"(?im)^Co-authored-by:\s*(.+?)\s*<([^>\s]+)>\s*$")
 _NOREPLY_RE = re.compile(r"^(?:(\d+)\+)?([^@]+)@users\.noreply\.github\.com$", re.IGNORECASE)
 
-
 def _author_counts(repo: Path, extra: tuple[str, ...] = ()) -> Counter[str]:
     counts: Counter[str] = Counter()
     seen: set[str] = set()
@@ -81,7 +80,6 @@ def _author_counts(repo: Path, extra: tuple[str, ...] = ()) -> Counter[str]:
             counts[f"{p[2]} <{p[1]}>"] += 1
     return counts
 
-
 def analyze_history(repo: Path) -> dict[str, object]:
     all_a, kept_a = _author_counts(repo), _author_counts(repo, ("--", *RETAIN_PATHS))
     tags = subprocess.check_output(["git", "tag", "--list"], cwd=repo, text=True, encoding="utf-8").splitlines()
@@ -95,12 +93,10 @@ def analyze_history(repo: Path) -> dict[str, object]:
         "legacyTags": sorted(t for t in tags if t.startswith(LEGACY_TAG_PREFIX)),
     }
 
-
 def _parse_iso_epoch(ts: str | None) -> int:
     if not ts:
         return 0
     return int(datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(timezone.utc).timestamp())
-
 
 def _canonical_person(
     login: str,
@@ -123,7 +119,6 @@ def _canonical_person(
         "email": email,
         "trailer": f"Co-authored-by: {final_name} <{email}>",
     }
-
 
 def parse_mailmap(text: str) -> dict[tuple[str, str], tuple[str, str]]:
     """Parse all 4 gitmailmap(5) shapes into {(commit_name_cf, commit_email_cf): (proper_name, proper_email)}."""
@@ -150,13 +145,11 @@ def parse_mailmap(text: str) -> dict[tuple[str, str], tuple[str, str]]:
                 mapping[(commit_name.casefold(), commit_email.casefold())] = (proper_name, proper_email)
     return mapping
 
-
 def load_mailmap(repo: Path) -> dict[tuple[str, str], tuple[str, str]]:
     path = Path(repo) / ".mailmap"
     if not path.is_file():
         return {}
     return parse_mailmap(path.read_text(encoding="utf-8", errors="replace"))
-
 
 def normalize_git_identity(
     name: str,
@@ -196,7 +189,6 @@ def normalize_git_identity(
 
     return (cur_name, cur_email)
 
-
 def _canonicalize_existing_trailer(name: str, email: str, aliases: dict[str, Any]) -> dict[str, Any] | None:
     em = email.strip()
     m = _NOREPLY_RE.match(em)
@@ -221,7 +213,6 @@ def _canonicalize_existing_trailer(name: str, email: str, aliases: dict[str, Any
             return _canonical_person(canonical_login, aliases)
     nm = name.strip()
     return {"login": nm.casefold() or em.casefold(), "id": None, "name": nm, "email": em, "trailer": f"Co-authored-by: {nm} <{em}>"}
-
 
 def _rewrite_commit_message(
     message: str,
@@ -254,7 +245,6 @@ def _rewrite_commit_message(
     ordered = sorted((str(c["trailer"]) for c in unique), key=str.casefold)
     return "\n".join(body_lines) + "\n\n" + "\n".join(ordered) + "\n"
 
-
 def _extract_issue_numbers(text: str, valid_issues: set[int]) -> list[int]:
     found: list[int] = []
     for m in _ISSUE_TOKEN_RE.finditer(text or ""):
@@ -264,7 +254,6 @@ def _extract_issue_numbers(text: str, valid_issues: set[int]) -> list[int]:
             if num in valid_issues and num not in found:
                 found.append(num)
     return found
-
 
 def _read_git_commits(repo: Path, base_rev: str | None) -> list[dict[str, Any]]:
     rev_spec = f"{base_rev}^..HEAD" if base_rev else "HEAD"
@@ -308,7 +297,6 @@ def _read_git_commits(repo: Path, base_rev: str | None) -> list[dict[str, Any]]:
             "message": parts[9],
         })
     return rows
-
 
 def plan_retroactive_attribution(
     repo: Path,
@@ -491,7 +479,6 @@ def plan_retroactive_attribution(
         "commits": commits,
     }
 
-
 def rewrite_attribution_dag(repo: Path, plan: dict[str, Any], *, target_ref: str = "refs/heads/main") -> str:
     """Pure-Python topological git commit-tree DAG rewriter preserving trees, timestamps, and merges."""
     sha_map: dict[str, str] = {}
@@ -519,7 +506,6 @@ def rewrite_attribution_dag(repo: Path, plan: dict[str, Any], *, target_ref: str
         subprocess.check_call(["git", "update-ref", target_ref, head_out], cwd=repo)
     return head_out
 
-
 def _fetch_repo_attribution_data(remote: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     def slurp(ep: str) -> list[dict[str, Any]]:
         data = gh_json(["api", "--paginate", "--slurp", ep], timeout=60.0)
@@ -530,7 +516,6 @@ def _fetch_repo_attribution_data(remote: str) -> tuple[list[dict[str, Any]], lis
         slurp(f"repos/{remote}/issues/comments?per_page=100"),
         slurp(f"repos/{remote}/pulls?state=closed&per_page=100"),
     )
-
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
@@ -611,7 +596,6 @@ def main(argv: list[str] | None = None) -> int:
     subprocess.check_call(["git-filter-repo"] + [x for path in RETAIN_PATHS for x in ("--path", path)], cwd=m)
     print(f"filtered mirror ready at {m}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

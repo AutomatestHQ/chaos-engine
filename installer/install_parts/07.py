@@ -64,7 +64,6 @@ def _ce_version_after_upgrade_finding(
         "fixNext": f"{_doctor_python_cli()} .chaos-engine/install.py repair --project .",
     }
 
-
 def _manifest_source_commit(overlay: Path) -> str | None:
     """40-hex ``manifest.source.commit`` written by an install, else None."""
     try:
@@ -73,7 +72,6 @@ def _manifest_source_commit(overlay: Path) -> str | None:
         return None
     commit = source.get("commit") if isinstance(source, dict) else None
     return commit if isinstance(commit, str) and COMMIT_PATTERN.fullmatch(commit) else None
-
 
 def _mempalace_empty_finding(
     project: Path, index: dict[str, object] | None
@@ -101,7 +99,6 @@ def _mempalace_empty_finding(
         "fixNext": f"{_doctor_python_cli()} .chaos-engine/install.py repair --project . --component mempalace",
     }
 
-
 def _mempalace_index_finding(target: Path, project: Path) -> dict[str, object] | None:
     """Background initial-mine status from the installed dependency controller."""
     try:
@@ -110,7 +107,6 @@ def _mempalace_index_finding(target: Path, project: Path) -> dict[str, object] |
         return None
     reader = getattr(controller, "mempalace_index_status", None)
     return reader(project) if callable(reader) else None
-
 
 def format_openbot_instruction_cap_warnings(document: dict[str, object]) -> list[str]:
     """Warn when OpenBot will cut an instruction file longer than 32000 characters."""
@@ -124,7 +120,6 @@ def format_openbot_instruction_cap_warnings(document: dict[str, object]) -> list
     if not isinstance(warning, str) or not warning.strip():
         return []
     return [f"[warning] hooks/openbot — {warning.strip()}"]
-
 
 def format_blocking_fidelity_warnings(document: dict[str, object]) -> list[str]:
     """Owner-visible warnings when a host may not honor exit-2 hard blocks (#5579)."""
@@ -148,7 +143,6 @@ def format_blocking_fidelity_warnings(document: dict[str, object]) -> list[str]:
             if line not in lines:
                 lines.append(line)
     return lines
-
 
 def _dedupe_severity_rows(lines: list[str]) -> list[str]:
     """Drop repeated ``[severity]`` rows and duplicate host-onboarding blocks (#6363)."""
@@ -186,7 +180,6 @@ def _dedupe_severity_rows(lines: list[str]) -> list[str]:
         result.append(line)
     return result
 
-
 def format_unverified_dependency_findings(document: dict[str, object]) -> list[str]:
     """Warn when a healthy tool was reused because its stable channel was unreachable."""
     dependencies = document.get("dependencies")
@@ -208,7 +201,6 @@ def format_unverified_dependency_findings(document: dict[str, object]) -> list[s
         )
         lines.append("  fix-next: rerun install when the registry is reachable to verify the latest version")
     return lines
-
 
 def format_host_environment_findings(document: dict[str, object]) -> list[str]:
     """Surface install-owned-healthy host-environment advisories (#5699)."""
@@ -249,9 +241,7 @@ def format_host_environment_findings(document: dict[str, object]) -> list[str]:
                 lines.append(f"  fix-next: {fix.strip()}")
     return lines
 
-
 AGENT_SUMMARY_MAX_LINES = 16
-
 
 def _agent_summary_parts(document: dict[str, object]) -> tuple[str, str, str]:
     """Return failing component label(s), worst status, and drift token.
@@ -314,7 +304,6 @@ def _agent_summary_parts(document: dict[str, object]) -> tuple[str, str, str]:
         status = str(core.get("status") or status)
     return name, status, drift
 
-
 def agent_summary_hard_rows(project: Path | None) -> list[tuple[str, str]]:
     """Rows that force `doctor: fail` in --agent-summary (#336).
 
@@ -338,7 +327,6 @@ def agent_summary_hard_rows(project: Path | None) -> list[tuple[str, str]]:
         rows.append(("git-husk", husk))
     return rows
 
-
 def apply_agent_summary_doctor(result: dict[str, object], project: Path) -> None:
     """Mirror --agent-summary's hard rows into doctor components (#336).
 
@@ -361,7 +349,6 @@ def apply_agent_summary_doctor(result: dict[str, object], project: Path) -> None
             "detail": detail,
         }
     reconcile_doctor_overall_status(result)
-
 
 def format_agent_summary(document: dict[str, object]) -> str:
     """Bounded agent-facing doctor summary. `--json` stays the full document."""
@@ -425,7 +412,6 @@ def format_agent_summary(document: dict[str, object]) -> str:
         lines.append(privacy)
     return "\n".join(lines[:AGENT_SUMMARY_MAX_LINES]) + "\n"
 
-
 def _delete_guard_module(root: Path | None = None):
     path = runtime_module(root or checkout_root(), "delete_guard.py")
     if not path.is_file():
@@ -444,7 +430,6 @@ def _delete_guard_module(root: Path | None = None):
         raise
     return module
 
-
 def delete_guard_status(root: Path | None = None) -> tuple[str, ...]:
     """#7251: core doctor row; fails when the delete guard is missing or unwired."""
     root = root or checkout_root()
@@ -456,7 +441,6 @@ def delete_guard_status(root: Path | None = None) -> tuple[str, ...]:
     except Exception as error:  # nosec B110 - doctor reports, never crashes
         return ("fail", f"({type(error).__name__})")
     return (status,) if status == "pass" else (status, f"({reason})")
-
 
 def backups_watch_advisory(root: Path | None = None) -> tuple[str, ...]:
     """Advisory tip for the optional backups-dir watcher; never fails doctor."""
@@ -481,7 +465,6 @@ def backups_watch_advisory(root: Path | None = None) -> tuple[str, ...]:
         return ("warn", f"({type(error).__name__})")
     return (status,) if not reason else (status, f"({reason})")
 
-
 def backup_remote_advisory(project: Path | None, root: Path | None = None) -> tuple[str, ...]:
     """#7251: advisory row; warns on workspaces with no pushed copy, never fails doctor."""
     try:
@@ -492,8 +475,6 @@ def backup_remote_advisory(project: Path | None, root: Path | None = None) -> tu
     except Exception as error:  # nosec B110 - advisory only
         return ("warn", f"({type(error).__name__})")
     return (status,) if status == "pass" else (status, f"({reason})")
-
-
 
 def remote_credential_status(project: Path | None, root: Path | None = None) -> tuple[str, ...]:
     """L77: fail when any git remote URL embeds credentials (values never printed)."""
@@ -522,7 +503,6 @@ def remote_credential_status(project: Path | None, root: Path | None = None) -> 
         return ("fail", f"({type(error).__name__})")
     return (status,) if not reason else (status, f"({reason})")
 
-
 def _format_secret_guard_line(project: Path | None) -> str:
     """`secret-guard: not live <hooksPath>` when the generated directory is not wired."""
     parts = secret_guard_status(project)
@@ -531,7 +511,6 @@ def _format_secret_guard_line(project: Path | None) -> str:
         current = text.split("not live", 1)[-1].strip(" ()")
         return f"secret-guard: not live {current}".rstrip()
     return "secret-guard: " + text
-
 
 def _eol_doctor_lines(project: Path | None) -> list[str]:
     if project is None:
@@ -558,7 +537,6 @@ def _eol_doctor_lines(project: Path | None) -> list[str]:
         return []
     return ["core.autocrlf=true"]
 
-
 def _harness_porcelain_dirty(project: Path | None) -> bool:
     """True when an untracked `.grok/rules/` file is still unclassified."""
     if project is None:
@@ -577,7 +555,6 @@ def _harness_porcelain_dirty(project: Path | None) -> bool:
     if proc.returncode != 0:
         return False
     return any(line.startswith("??") for line in proc.stdout.splitlines())
-
 
 def secret_guard_status(project: Path | None, root: Path | None = None) -> tuple[str, ...]:
     """#7323: fail when core.hooksPath runs a secret_guard.py that does not compile."""
@@ -601,7 +578,6 @@ def secret_guard_status(project: Path | None, root: Path | None = None) -> tuple
     except Exception as error:  # nosec B110 - a broken helper must not crash doctor
         return ("warn", f"({type(error).__name__})")
     return (status,) if not reason else (status, f"({reason})")
-
 
 def token_economy_status(root: Path | None = None) -> tuple[str, ...]:
     """#7242: core doctor row for every bot; never raises."""
@@ -627,9 +603,7 @@ def token_economy_status(root: Path | None = None) -> tuple[str, ...]:
         return ("fail", f"({type(error).__name__})")
     return (status,) if status == "pass" else (status, f"({reason})")
 
-
 DOCTOR_FAILING_STATUSES = frozenset({"recovery-required", "failed", "degraded"})
-
 
 def doctor_exit_code(document: dict[str, object]) -> int:
     """Doctor exits non-zero when recovery is required or any error component fails."""
@@ -643,11 +617,9 @@ def doctor_exit_code(document: dict[str, object]) -> int:
         return 1
     return 0
 
-
 def installed_project() -> Path:
     """The project an installed overlay serves: the parent of `.chaos-engine/`."""
     return checkout_root().parent
-
 
 def mempalace_privacy_line(project: Path, root: Path | None = None) -> str:
     """#7242: opt-in privacy row; only workspaces with an untracked privacy-terms file get it."""
@@ -673,7 +645,6 @@ def mempalace_privacy_line(project: Path, root: Path | None = None) -> str:
         return f"mempalace privacy: fail ({type(error).__name__})"
     return f"mempalace privacy: {verdict} ({detail})"
 
-
 def agent_summary_exit_code(document: dict[str, object]) -> int:
     """Fail closed when policy hash drifted or the summary cannot stay bounded."""
     rendered = format_agent_summary(document)
@@ -697,7 +668,6 @@ def agent_summary_exit_code(document: dict[str, object]) -> int:
         return 1
     return 0
 
-
 def format_fix_next_only(document: dict[str, object]) -> str:
     """Emit only actionable fix-next lines for unhealthy components (#5582)."""
     components = document.get("components")
@@ -719,10 +689,8 @@ def format_fix_next_only(document: dict[str, object]) -> str:
     )
     return ("\n".join(lines) + "\n") if lines else ""
 
-
 _DERIVED_VERSION_ENV = "CHAOS_ENGINE_DERIVED_VERSION"
 _COMMIT_VERSION_RE = re.compile(r"^[1-9]\d*\.\d{8}\.\d+$")
-
 
 def valid_commit_version(value: object) -> bool:
     """Fail-closed check for ``<major>.<YYYYMMDD>.<index>`` versions."""
@@ -737,12 +705,10 @@ def valid_commit_version(value: object) -> bool:
         return False
     return True
 
-
 def derived_version_override() -> str | None:
     """Bootstrap-propagated version, or None when absent/invalid."""
     value = (os.environ.get(_DERIVED_VERSION_ENV) or "").strip()
     return value if valid_commit_version(value) else None
-
 
 def is_shallow_repository(root: Path) -> bool:
     """A shallow log cannot count first-parent commits on the HEAD day."""
@@ -760,7 +726,6 @@ def is_shallow_repository(root: Path) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return completed.returncode == 0 and completed.stdout.strip() == "true"
-
 
 def derive_commit_version(root: Path, *, major: int = 1, ref: str = "HEAD") -> str:
     """``<major>.<UTC YYYYMMDD>.<0-based first-parent index on that UTC day>``."""
@@ -805,7 +770,6 @@ def derive_commit_version(root: Path, *, major: int = 1, ref: str = "HEAD") -> s
         raise ValueError(f"no commit on {target_day} for {ref}")
     return f"{major}.{target_day}.{index}"
 
-
 def commit_version_or_none(root: Path, ref: str = "HEAD") -> str | None:
     """Derived version, or None for shallow/non-git/unreadable history."""
     try:
@@ -814,13 +778,11 @@ def commit_version_or_none(root: Path, ref: str = "HEAD") -> str | None:
         return None
     return value if valid_commit_version(value) else None
 
-
 def _version_file_text(root: Path) -> str:
     try:
         return (Path(root) / "VERSION").read_text(encoding="utf-8").strip()
     except OSError:
         return ""
-
 
 def _directory_is_git_root(root: Path) -> bool:
     """True only when ``root`` itself is the work tree. A parent repo does not count."""
@@ -844,7 +806,6 @@ def _directory_is_git_root(root: Path) -> bool:
     except OSError:
         return False
 
-
 def _repo_is_shallow(root: Path) -> bool:
     """True for a shallow clone, whose first-parent history cannot index HEAD."""
     git_path = Path(root) / ".git"
@@ -862,13 +823,11 @@ def _repo_is_shallow(root: Path) -> bool:
         return False
     return False
 
-
 def _local_git_version(root: Path) -> str | None:
     """``derive(HEAD)`` when ``root`` itself is a full-history git work tree, else None."""
     if not _directory_is_git_root(root) or _repo_is_shallow(root):
         return None
     return commit_version_or_none(Path(root))
-
 
 def source_version(source_root: Path | None = None) -> str:
     """Legacy pin, else the derived override, else derive(HEAD), else the file (#475)."""
@@ -883,7 +842,6 @@ def source_version(source_root: Path | None = None) -> str:
     if derived:
         return derived
     return static
-
 
 def resolved_source_version(source: Path) -> str:
     """Version recorded in ``manifest.source.version``; payload bytes stay untouched.
@@ -904,7 +862,6 @@ def resolved_source_version(source: Path) -> str:
         return derived
     return static or commit_version_or_none(root) or ""
 
-
 def _read_installed_version(overlay: Path) -> str:
     """Recorded installed version, preferring the manifest over the payload copy."""
     try:
@@ -919,7 +876,6 @@ def _read_installed_version(overlay: Path) -> str:
         return (Path(overlay) / "VERSION").read_text(encoding="utf-8").strip()
     except OSError:
         return ""
-
 
 def overlay_release_version(overlay: Path | None = None) -> str:
     """Installed release label (#475).
@@ -937,7 +893,6 @@ def overlay_release_version(overlay: Path | None = None) -> str:
     if derived:
         return derived
     return _read_installed_version(root)
-
 
 def overlay_release_display(overlay: Path | None = None) -> str:
     """Doctor label. A static pin with no derivation is marked offline-fallback."""
@@ -961,7 +916,6 @@ def overlay_release_display(overlay: Path | None = None) -> str:
     if valid_commit_version(version):
         return f"{version} (offline-fallback)"
     return version
-
 
 def _hooks_instruction_advisory(document: dict[str, object]) -> str | None:
     """One agent-summary line when completion targets include an instruction-only host."""
@@ -993,14 +947,12 @@ def _hooks_instruction_advisory(document: dict[str, object]) -> str | None:
         )
     return text
 
-
 def _release_commit_advisory(commit: str, note: str = "") -> tuple[str, ...]:
     body = commit if not note else f"{commit} {note}"
     release = overlay_release_display()
     if release:
         return ("release:", release, "commit:", body)
     return ("commit:", body)
-
 
 def format_health_report(
     document: dict[str, object],
@@ -1118,13 +1070,11 @@ def format_health_report(
     lines.extend(_routing_doctor_lines(document))
     return "\n".join(_dedupe_severity_rows(lines)) + "\n"
 
-
 def _local_runtime_doctor_lines(document: dict[str, object]) -> list[str]:
     lr = document.get("localRuntime")
     if isinstance(lr, dict) and lr.get("status") == "UNHEALTHY":
         return [f"[warning] local-runtime — UNHEALTHY log={lr.get('logPath') or 'unknown'} ({lr.get('reason') or 'stopped'})"]
     return []
-
 
 def _engine_doctor_lines(document: dict[str, object]) -> list[str]:
     lines: list[str] = []
@@ -1150,13 +1100,11 @@ def _engine_doctor_lines(document: dict[str, object]) -> list[str]:
                 lines.append(line)
     return lines
 
-
 def _routing_doctor_lines(document: dict[str, object]) -> list[str]:
     if not isinstance(document.get("routing"), dict):
         return []
     r = document["routing"]
     return [f"routing: {r.get('summary') or r.get('status')}"]
-
 
 def attach_engine_doctor(result: dict, project: Path, *, environ: dict[str, str] | None = None) -> dict:
     """Warn on a skills-tag mismatch, or when a detected user project has no skills."""
@@ -1176,7 +1124,6 @@ def attach_engine_doctor(result: dict, project: Path, *, environ: dict[str, str]
     if isinstance(readiness, dict):
         updated[_ENGINE_PACK + "Readiness"] = readiness
     return updated
-
 
 def attach_local_runtime_doctor(result: dict, project: Path) -> dict:
     """Attach localRuntime row when the supervised service is UNHEALTHY."""
@@ -1209,7 +1156,6 @@ def attach_local_runtime_doctor(result: dict, project: Path) -> dict:
     except Exception:
         pass
     return result
-
 
 def attach_routing_doctor(result: dict, project: Path) -> dict:
     """Attach routing doctor summary from model-routing profile validation."""
@@ -1246,9 +1192,7 @@ def attach_routing_doctor(result: dict, project: Path) -> dict:
         pass
     return result
 
-
 BUNDLE_MANIFEST = "chaos-engine-bundle.json"
-
 
 def build_bundle(source: Path, commit: str, output: Path) -> Path:
     """Zip the portable source tree with a sha256 manifest for offline installs (#6415)."""
@@ -1274,7 +1218,6 @@ def build_bundle(source: Path, commit: str, output: Path) -> Path:
             archive.writestr(BUNDLE_MANIFEST, json.dumps({"commit": commit, "files": files}, indent=2, sort_keys=True))
         shutil.move(str(staged_zip), str(output))
     return output
-
 
 def extract_bundle(bundle: Path, destination: Path) -> tuple[Path, str]:
     """Verify every bundle member against its manifest, then extract; fail closed on any mismatch."""
@@ -1306,7 +1249,6 @@ def extract_bundle(bundle: Path, destination: Path) -> tuple[Path, str]:
             shutil.rmtree(stage, ignore_errors=True)
             raise
     return destination, commit
-
 
 def resolve_commit_sha(commit: str, *, cwd: Path | None = None) -> str:
     """Accept a short or full lowercase hex sha; return the full 40-hex object name.
@@ -1352,7 +1294,6 @@ def resolve_commit_sha(commit: str, *, cwd: Path | None = None) -> str:
         )
     return sha
 
-
 def validate_install_options(args: argparse.Namespace) -> None:
     if getattr(args, "skip_tools", False) and getattr(args, "with_maven_tools", False):
         raise ValueError("--with-maven-tools cannot be combined with --skip-tools")
@@ -1375,9 +1316,7 @@ def validate_install_options(args: argparse.Namespace) -> None:
             )
         args.commit = lowered
 
-
 WITH_MCP_MARKER = ".chaos-engine-state/with-mcp"
-
 
 def record_mcp_opt_in(project: Path, args: argparse.Namespace) -> None:
     """Persist `--with-mcp` / `--without-mcp` for hosts rendering and later repairs."""
@@ -1389,9 +1328,7 @@ def record_mcp_opt_in(project: Path, args: argparse.Namespace) -> None:
         with contextlib.suppress(FileNotFoundError):
             marker.unlink()
 
-
 MINIMUM_PYTHON = (3, 14)
-
 
 def managed_python_roots() -> list[Path]:
     """Directories where the installer provisions uv-managed or signed CPython (#7766)."""
@@ -1411,7 +1348,6 @@ def managed_python_roots() -> list[Path]:
     roots.append(share / "chaos-engine" / "bin")
     return roots
 
-
 def interpreter_meets_floor(path: Path) -> bool:
     """True when ``path`` runs and reports Python >= MINIMUM_PYTHON."""
     try:
@@ -1425,7 +1361,6 @@ def interpreter_meets_floor(path: Path) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return completed.returncode == 0
-
 
 def locate_supported_python(roots: list[Path] | None = None) -> Path | None:
     """Find a provisioned Python 3.14+ under managed install dirs or hook-python pointers, not on PATH."""
@@ -1454,15 +1389,9 @@ def locate_supported_python(roots: list[Path] | None = None) -> Path | None:
                     return candidate
     return None
 
-
 _HANDLED = object()
 
-
-
-
-
 _SOURCE_URL_PREFIX_RE = re.compile(r"^(?:https?|ssh|git|file):/+", re.IGNORECASE)
-
 
 def _reject_url_install_source(source: object) -> None:
     """Reject remote/file URLs passed to ``--source`` before Path resolution (#911)."""
@@ -1483,7 +1412,6 @@ def _reject_url_install_source(source: object) -> None:
                 "or run the remote install.sh / bootstrap.py upgrade command"
             )
 
-
 def normalize_install_source(source: Path | str) -> Path:
     """Accept ``<repo>/chaos-engine`` or the clone root that contains it.
 
@@ -1500,7 +1428,6 @@ def normalize_install_source(source: Path | str) -> Path:
     if (nested / "install.py").is_file() and (nested / "VERSION").is_file():
         return nested.resolve()
     return source
-
 
 def detect_repo_chaos_engine_source(project: Path) -> Path | None:
     """Return the ChaosEngine source root when `project` sits in a source checkout (#906 REQ-3)."""
@@ -1520,7 +1447,6 @@ def detect_repo_chaos_engine_source(project: Path) -> Path | None:
         return here
     return None
 
-
 def detect_full_commit(project: Path) -> str | None:
     """Return the 40-hex HEAD sha for ``project``, or None."""
     git = shutil.which("git")
@@ -1537,7 +1463,6 @@ def detect_full_commit(project: Path) -> str | None:
     if completed.returncode == 0 and COMMIT_PATTERN.fullmatch(sha):
         return sha
     return None
-
 
 def apply_install_source_defaults(args: argparse.Namespace) -> None:
     """Auto-detect ``--source <repo>/chaos-engine`` and ``--commit`` HEAD (40-hex)."""
@@ -1560,7 +1485,6 @@ def apply_install_source_defaults(args: argparse.Namespace) -> None:
         resolve_root = Path(source).resolve().parent if source is not None else project
         args.commit = resolve_commit_sha(args.commit, cwd=resolve_root)
 
-
 def installed_commit_of(project: Path) -> str | None:
     """Return the installed core commit from the overlay manifest, if any."""
     try:
@@ -1572,7 +1496,6 @@ def installed_commit_of(project: Path) -> str | None:
         return None
     commit = source.get("commit")
     return commit if isinstance(commit, str) and COMMIT_PATTERN.fullmatch(commit) else None
-
 
 def source_behind_advisory(project: Path | None) -> tuple[str, ...]:
     """
@@ -1602,7 +1525,6 @@ def source_behind_advisory(project: Path | None) -> tuple[str, ...]:
         f"--source <repo>/chaos-engine --commit {head})",
     )
 
-
 def detect_project_chaos_engine_source(project: Path) -> Path | None:
     """Return the source tree walking from `project` (top-level or `chaos-engine/`)."""
     root = Path(project).resolve()
@@ -1615,7 +1537,6 @@ def detect_project_chaos_engine_source(project: Path) -> Path | None:
         if candidate.parent == candidate:
             break
     return None
-
 
 def _local_source_required_message() -> str:
     """#7487: name the local-source flags; a bare --commit is not enough."""
@@ -1631,7 +1552,6 @@ def _local_source_required_message() -> str:
         "--source ../ce-src/chaos-engine --commit <sha>. "
         "After install, doctor/tool use .chaos-engine/install.py."
     )
-
 
 def _bootstrap_host_resolution():
     path = Path(__file__).resolve().with_name("bootstrap.py")
@@ -1651,14 +1571,12 @@ def _bootstrap_host_resolution():
         raise
     return module
 
-
 def completion_targets_from_args(args) -> tuple[str, ...] | None:
     """Explicit --hosts or CHAOS_ENGINE_HOST. Empty means the unattended install."""
     raw = getattr(args, "hosts", None)
     explicit = ",".join(raw) if raw else None
     resolution = _bootstrap_host_resolution().resolve_install_hosts(explicit=explicit)
     return resolution.hosts or None
-
 
 def _apply_install_config(args) -> None:
     """Resolve layered config onto ``args``. Defaults do not change the namespace."""
@@ -1695,7 +1613,6 @@ def _apply_install_config(args) -> None:
     elif scope == "both" and scope_source != "default":
         args._user_scope_also = True
 
-
 def _user_layer_commit(args) -> str:
     commit = str(getattr(args, "commit", None) or "")
     if COMMIT_PATTERN.fullmatch(commit):
@@ -1714,7 +1631,6 @@ def _user_layer_commit(args) -> str:
         if installed:
             return installed
     raise ValueError("unable to determine 40-hex commit for user layer; pass --commit <40-hex>")
-
 
 def _install_user_scope(args, *, defer_cleanup: bool = False) -> dict[str, object]:
     import runtime.user_layer as user_layer
@@ -1748,7 +1664,6 @@ def _install_user_scope(args, *, defer_cleanup: bool = False) -> dict[str, objec
         raise RuntimeError("CE_SCOPE_USER_WROTE_PROJECT")
     return result
 
-
 def _instruction_replace(args) -> str | None:
     """Run confirmed replace. ``dry-run`` means the caller must not install."""
     if getattr(args, "_resolved_mode", "merge") != "replace":
@@ -1780,7 +1695,6 @@ def _instruction_replace(args) -> str | None:
 
     args._replace_present = instruction_mode.relative_files(Path(args.project))
     return "replaced"
-
 
 _DEP_ERR=(ImportError,FileNotFoundError,OSError,RuntimeError)
 def user_scope_paths():

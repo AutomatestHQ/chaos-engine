@@ -10,17 +10,14 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, references_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
-
 HEADLESS = _load("ce_headless_review_439", runtime_root(ROOT) / "headless_review.py")
 PRE_DONE = _load("ce_pre_done_439", runtime_root(ROOT) / "pre_done_review.py")
-
 
 class HeadlessReviewTest(unittest.TestCase):
     def test_headless_wait_matches_the_tier_budget(self) -> None:
@@ -63,7 +60,6 @@ class HeadlessReviewTest(unittest.TestCase):
         text = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")
         self.assertIn("--background-wait-timeout", text)
         self.assertIn("reviewer budget + 60 seconds is less than `--background-wait-timeout`", text)
-
 
 if __name__ == "__main__":
     unittest.main()

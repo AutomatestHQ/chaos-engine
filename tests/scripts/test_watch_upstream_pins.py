@@ -29,12 +29,10 @@ from scripts.ci.watch_upstream_pins import (
     uv_release_from_github_payload,
 )
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import manifest_path  # noqa: E402
 GRAPHIFY_URL = "https://pypi.org/pypi/graphifyy/json"
 MEMPALACE_URL = "https://pypi.org/pypi/mempalace/json"
-
 
 class MemoryIssues:
     def __init__(self) -> None:
@@ -56,7 +54,6 @@ class MemoryIssues:
     def update(self, number: int, body: str) -> None:
         self.updated.append((number, body))
 
-
 class RefusingStore:
     def open_by_title(self, title: str) -> int | None:
         raise AssertionError(title)
@@ -66,7 +63,6 @@ class RefusingStore:
 
     def update(self, number: int, body: str) -> None:
         raise AssertionError(number)
-
 
 class WatchUpstreamPinsTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -360,7 +356,6 @@ class WatchUpstreamPinsTest(unittest.TestCase):
         self.assertIn("dependencies.json", script)
         self.assertIn("vendor/*/PIN.json", script)
 
-
 class LinkedPinSyncTest(unittest.TestCase):
     """A newer stable release moves every consumer, or the bump is rejected."""
 
@@ -502,10 +497,8 @@ class LinkedPinSyncTest(unittest.TestCase):
         with self.assertRaises(Exception):
             uv_release_from_github_payload({"tag_name": "0.12.4", "assets": assets[:-1]})
 
-
 if __name__ == "__main__":
     unittest.main()
-
 
 class PreserveFormatTest(unittest.TestCase):
     """#7205: a one-pin bump edits one line, keeping compact entries compact."""
@@ -532,7 +525,6 @@ class PreserveFormatTest(unittest.TestCase):
         self.assertNotIn("--apply", workflow)
         self.assertNotIn("chaos-engine/", workflow)
         self.assertNotIn("contents: write", workflow)
-
 
 class FullCoverage7738Test(unittest.TestCase):
     """Consolidated #7738 full pin coverage, LTS, and held-back checks."""

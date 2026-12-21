@@ -11,24 +11,20 @@ _SECRET_RE = re.compile(r"(gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{1
 _EVIDENCE_RE = re.compile(r"(^##\s+Evidence\s+Pack\b[\s\S]*?)(?=^##\s+|\Z)", re.IGNORECASE | re.MULTILINE)
 _COAUTHOR_RE = re.compile(r"^\s*Co-authored-by:\s*(?P<name>[^<\r\n]+?)\s*<(?P<email>[^>\s]+)>\s*$", re.IGNORECASE | re.MULTILINE)
 
-
 class GitHubBatchError(RuntimeError): pass
 class GitHubConfigError(GitHubBatchError): pass
 class BodyLengthValidationError(GitHubBatchError): pass
 class ActivePullRequestLockError(GitHubBatchError): pass
 class ProtectedIssueError(GitHubBatchError): pass
 
-
 class GitHubAPIError(GitHubBatchError):
     def __init__(self, status: int, message: str) -> None:
         super().__init__(f"GitHub API error ({status}): {message}")
         self.status = status
 
-
 def redact_secrets(text: str, raw_token: str | None = None) -> str:
     c = _SECRET_RE.sub("[REDACTED_GITHUB_TOKEN]", text or "")
     return c.replace(raw_token.strip(), "[REDACTED_GITHUB_TOKEN]") if (raw_token and raw_token.strip()) else c
-
 
 def load_github_token(token_file: Path | None = None, environ: Mapping[str, str] | None = None, search_paths: Sequence[Path] | None = None) -> str:
     env = os.environ if environ is None else environ
@@ -49,16 +45,13 @@ def load_github_token(token_file: Path | None = None, environ: Mapping[str, str]
             return r.stdout.strip()
     raise GitHubConfigError("No GitHub token found.")
 
-
 def validate_body_length(body: str, max_chars: int = GITHUB_HARD_BODY_LIMIT) -> int:
     if len(body or "") > max_chars:
         raise BodyLengthValidationError(f"Body {len(body)} > {max_chars} chars.")
     return len(body or "")
 
-
 def validate_epic_body_length(body: str, max_chars: int = GITHUB_EPIC_BODY_LIMIT) -> int:
     return validate_body_length(body, max_chars=max_chars)
-
 
 def _label_names(doc: Mapping[str, Any]) -> list[str]:
     out: list[str] = []
@@ -67,7 +60,6 @@ def _label_names(doc: Mapping[str, Any]) -> list[str]:
         if isinstance(name, str) and name.strip():
             out.append(name.strip().casefold())
     return out
-
 
 def check_issue_mutable(doc: Mapping[str, Any], *, allow_pr: bool = False, allow_protected: bool = False) -> None:
     if "pull_request" in doc and not allow_pr:
@@ -79,7 +71,6 @@ def check_issue_mutable(doc: Mapping[str, Any], *, allow_pr: bool = False, allow
             raise ProtectedIssueError(f"#{doc.get('number')} is protected by 'blocked' pin-hold.")
         if lbl.startswith("nightly-failure:"):
             raise ProtectedIssueError(f"#{doc.get('number')} is protected by '{lbl}'.")
-
 
 def harvest_coauthors(messages: Sequence[str], *, exclude_emails: Sequence[str] = ()) -> list[str]:
     seen = {e.strip().casefold() for e in exclude_emails if e and e.strip()}
@@ -95,18 +86,15 @@ def harvest_coauthors(messages: Sequence[str], *, exclude_emails: Sequence[str] 
             trailers.append(f"Co-authored-by: {name} <{email}>")
     return trailers
 
-
 def extract_evidence_pack(existing_body: str) -> str | None:
     m = _EVIDENCE_RE.search(existing_body or "")
     return m.group(1).strip() if m else None
-
 
 def parse_repo(slug: str) -> tuple[str, str]:
     pts = [p.strip() for p in (slug or "").strip("/").split("/") if p.strip()]
     if len(pts) != 2 or any(p in {".", ".."} or not re.fullmatch(r"[A-Za-z0-9_.-]+", p) for p in pts):
         raise GitHubConfigError(f"Expected 'owner/repo', got {slug!r}")
     return pts[0], pts[1]
-
 
 class GitHubBatchClient:
     def __init__(self, token: str | None = None, *, api_base: str = "https://api.github.com", max_retries: int = 3) -> None:
@@ -207,7 +195,6 @@ class GitHubBatchClient:
                 raise GitHubConfigError(f"Unknown op: {k}")
         return out
 
-
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--token-file", type=Path)
@@ -228,7 +215,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     print(json.dumps(res, indent=2))
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

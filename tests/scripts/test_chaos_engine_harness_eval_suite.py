@@ -20,7 +20,6 @@ DOC = references_root(ROOT) / "harness-learn.md"
 MANIFEST = ROOT / "evals/harness-suite/manifest.json"
 CATALOG = references_root(ROOT) / "zero-llm-catalog.md"
 
-
 class HarnessEvalSuiteTests(unittest.TestCase):
     def test_manifest_schema_and_coverage(self):
         document = load_manifest(MANIFEST)
@@ -359,7 +358,6 @@ class HarnessEvalSuiteTests(unittest.TestCase):
                 self.assertTrue(Path(stdlib_env[key]).is_dir())
             self.assertEqual(str(tr / "home"), stdlib_env["HOME"])
             self.assertEqual(str(tr / "home"), stdlib_env["USERPROFILE"])
-
 
 if __name__ == "__main__":
     unittest.main()

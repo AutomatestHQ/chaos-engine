@@ -20,7 +20,6 @@ MATRIX = references_root(ROOT) / "host-parity-matrix.md"
 CONTRACT_HOSTS = ("claude", "codex", "gemini", "grok", "copilot", "cursor")
 _PRETOOL_STDIN = frozenset({"PreToolUse", "preToolUse", "BeforeTool"})
 
-
 def _json_object(text: str) -> dict:
     stripped = text.strip()
     if not stripped:
@@ -36,7 +35,6 @@ def _json_object(text: str) -> dict:
         if isinstance(value, dict):
             return value
     return {}
-
 
 def effective_block(host: str, exit_code: int, stdout: str, stderr: str) -> bool:
     """Host PreToolUse parser. Codex exit 2 blocks only when stderr has text."""
@@ -68,7 +66,6 @@ def effective_block(host: str, exit_code: int, stdout: str, stderr: str) -> bool
         return stdout_payload.get("permission") == "deny"
     return False
 
-
 def load_module(name: str, relative: str):
     if relative.startswith("hooks/"):
         path = hooks_root(ROOT) / relative.split("/", 1)[1]
@@ -83,7 +80,6 @@ def load_module(name: str, relative: str):
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class Exit2FidelityTests(unittest.TestCase):
     @classmethod
@@ -343,7 +339,6 @@ class Exit2FidelityTests(unittest.TestCase):
         visible = followed.stderr + followed.stdout
         self.assertIn("deny not enforced", visible)
         self.assertNotEqual("deny", _json_object(followed.stdout).get("permissionDecision"))
-
 
 if __name__ == "__main__":
     unittest.main()

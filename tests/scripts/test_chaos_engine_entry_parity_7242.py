@@ -14,19 +14,16 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import harness_root, runtime_root, skills_root, tool_entry  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
 
-
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
 
-
 def outside_block(text: str, start: str, end: str) -> list[str]:
     if start in text:
         text = text[: text.index(start)] + text[text.index(end) + len(end):]
     return [line.strip() for line in text.splitlines() if line.strip()]
-
 
 class EntryParityTests(unittest.TestCase):
     @classmethod
@@ -52,7 +49,6 @@ class EntryParityTests(unittest.TestCase):
         self.assertIn("references/ethical-conduct.md", card.read_text(encoding="utf-8"))
         core = (skills_root(ROOT) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("companions/ethics-card.md", core)
-
 
 # assert-justified: #684 remove SHAFT_ENGINE-only ShaftSkillsEntryLinkTest referencing absent shaft-skills tree.
 if __name__ == "__main__":

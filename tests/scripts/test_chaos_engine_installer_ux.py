@@ -18,7 +18,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -26,7 +25,6 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
-
 
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -36,13 +34,10 @@ def load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 BOOTSTRAP = load("chaos_engine_bootstrap_ux", installer_entry(ROOT, "bootstrap.py"))
 INSTALL = load("chaos_engine_install_ux", installer_entry(ROOT, "install.py"))
 
-
 _TD = tempfile.TemporaryDirectory
-
 
 def _rep(s): return BOOTSTRAP.InstallReporter(stream=s)
 def _repc(s, c): return BOOTSTRAP.InstallReporter(stream=s, clock=c)
@@ -53,14 +48,12 @@ def _proj(t): return Path(t) / "project"
 def _no_thread(): return mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None)
 def _err(s): return mock.patch.object(BOOTSTRAP.sys, "stderr", s)
 
-
 class Response(io.BytesIO):
     def __enter__(self):
         return self
 
     def __exit__(self, *_args):
         self.close()
-
 
 class InstallerUxTests(unittest.TestCase):
     def test_reporter_brand_is_first_and_pipe_output_is_durable(self):
@@ -1792,16 +1785,13 @@ class InstallerUxTests(unittest.TestCase):
         self.assertIn("Install {tool} package", dependencies)
         self.assertIn("Activate {name} plugin for {client}", hosts)
 
-
 HOSTS = load("chaos_engine_hosts_ux", runtime_root(ROOT) / "hosts.py")
-
 
 class _Tty(io.StringIO):
     encoding = "utf-8"
 
     def isatty(self):
         return True
-
 
 class InstallerVisualLanguage6325Tests(unittest.TestCase):
     """#6325 installer polish: shared glyphs, color policy, pipe safety, summary."""
@@ -2252,7 +2242,6 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
         self.assertEqual([], modern.calls)
         BOOTSTRAP.harden_stream_encoding(object())  # no reconfigure: must not raise
 
-
 class DoctorDigestParity6325Tests(unittest.TestCase):
     """#6325: doctor rows and status --digest rows share one severity grammar."""
 
@@ -2274,7 +2263,6 @@ class DoctorDigestParity6325Tests(unittest.TestCase):
         self.assertIn("  fix-next: repair core", lines)
         self.assertIn("[warning] memory — broken (advisory)", lines)
         self.assertNotIn("hooks", broken)
-
 
 class InstallerPalaceAndIgnoreTests(unittest.TestCase):
     """#164 install slice: resolved palace and the nine host ignore trees."""
@@ -2314,10 +2302,8 @@ class InstallerPalaceAndIgnoreTests(unittest.TestCase):
         self.assertNotIn("TheMohie-ROG-Zephyrus-G14-GA401QM-GA401QM", text)
         self.assertIn("<user>@<host>", text)
 
-
 if __name__ == "__main__":
     unittest.main()
-
 
 class TestIssue524FirstRunCardAndWsl(unittest.TestCase):
     def test_install_sh_has_wsl_detection_block(self):
@@ -2362,7 +2348,6 @@ class TestIssue524FirstRunCardAndWsl(unittest.TestCase):
         self.assertIn("Remove-Item -LiteralPath $work -Recurse -Force", ps1)
         self.assertNotIn("Save-ChaosEngineRollbackBytes", ps1)
         self.assertNotIn("Restore-ChaosEngineRollbackBytes", ps1)
-
 
 class InstallerUxPolish594Test(unittest.TestCase):
     """Consolidated #594 summary bugs, IDE redraw, narrow hosts, warm dependency cache."""

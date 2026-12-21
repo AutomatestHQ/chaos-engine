@@ -13,7 +13,6 @@ The installer wires these automatically for detected hosts (#6230).
 """
 from __future__ import annotations
 import argparse
-import importlib.util
 import json
 import os
 import sys

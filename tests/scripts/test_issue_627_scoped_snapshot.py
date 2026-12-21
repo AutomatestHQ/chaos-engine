@@ -41,10 +41,8 @@ CE_STATE_DIR = ".chaos-engine-state"
 
 PWSH = shutil.which("pwsh") or shutil.which("powershell")
 
-
 def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
-
 
 def _extract_sh_python(script: str, func_name: str) -> str:
     """Pull the embedded `python -c '...'` body out of a shell function."""
@@ -53,12 +51,10 @@ def _extract_sh_python(script: str, func_name: str) -> str:
         raise AssertionError(f"could not extract embedded python from {func_name}")
     return match.group(1)
 
-
 def _extract_ps1_block(script: str, start_marker: str, end_marker: str) -> str:
     start = script.index(start_marker)
     end = script.index(end_marker, start)
     return script[start:end]
-
 
 class PowerShellStage0Test(unittest.TestCase):
     @classmethod
@@ -149,7 +145,6 @@ class PowerShellStage0Test(unittest.TestCase):
         self.assertIsNotNone(save)
         self.assertIn("Test-ChaosEngineSurfacePath", save.group(0))
 
-
 class PowerShellSnapshotBehaviorTest(unittest.TestCase):
     """Execute the real PowerShell snapshot functions offline (pwsh)."""
 
@@ -191,7 +186,6 @@ Restore-ChaosEngineProjectBytes -Project $args[0] -Snap $args[1]
             self.assertIn("x.txt", snap_names)
             self.assertNotIn("AGENTS.md", snap_names)
             self.assertNotIn("install-trace.json", snap_names)
-
 
 class ShellStage0Test(unittest.TestCase):
     @classmethod
@@ -261,7 +255,6 @@ class ShellStage0Test(unittest.TestCase):
         snap = _extract_sh_python(self.sh, "snapshot_project_bytes")
         self.assertIn(CE_STATE_DIR, snap)
 
-
 class ShellSnapshotBehaviorTest(unittest.TestCase):
     """Execute the embedded snapshot/restore Python offline."""
 
@@ -305,7 +298,6 @@ class ShellSnapshotBehaviorTest(unittest.TestCase):
             self.assertEqual("trace", (proj / CE_STATE_DIR / "install-trace.json").read_text(encoding="utf-8"))
             self.assertEqual("diag", (proj / CE_STATE_DIR / "new-diag.txt").read_text(encoding="utf-8"))
 
-
 class ShellSyntaxTest(unittest.TestCase):
     def test_posix_sh_parse(self):
         sh = shutil.which("sh")
@@ -320,7 +312,6 @@ class ShellSyntaxTest(unittest.TestCase):
         cmd = ("$errs=$null;" "[void][System.Management.Automation.Language.Parser]::ParseFile(" f"'{INSTALL_PS1}', [ref]$null, [ref]$errs);" "if ($errs) { $errs | ForEach-Object { $_.ToString() }; exit 1 }")
         result = subprocess.run([PWSH, "-NoProfile", "-Command", cmd], capture_output=True, text=True)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-
 
 if __name__ == "__main__":
     unittest.main()

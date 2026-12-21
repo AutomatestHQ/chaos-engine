@@ -24,13 +24,11 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 
-
 def load_controller():
     spec = importlib.util.spec_from_file_location("chaos_engine_dependencies_reuse", CONTROLLER)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def make_palace(palace: Path, drawers: int = 2) -> None:
     palace.mkdir(parents=True, exist_ok=True)
@@ -41,7 +39,6 @@ def make_palace(palace: Path, drawers: int = 2) -> None:
         connection.commit()
     finally:
         connection.close()
-
 
 class NoGitEnvironment(unittest.TestCase):
     def setUp(self):
@@ -57,7 +54,6 @@ class NoGitEnvironment(unittest.TestCase):
 
     def palace(self) -> Path:
         return self.module.mempalace_project_palace(self.project)
-
 
 class NestedRepositoryTest(NoGitEnvironment):
     def test_nested_repos_and_worktrees_are_found_and_not_descended(self):
@@ -93,7 +89,6 @@ class NestedRepositoryTest(NoGitEnvironment):
         self.assertIn("mine/**", text)
         self.assertEqual([], self.module.missing_owned_mempalace_excludes(self.project))
         self.assertIn("'site/**'", text)
-
 
 class MineDecisionTest(NoGitEnvironment):
     def test_missing_index_is_full(self):
@@ -141,7 +136,6 @@ class MineDecisionTest(NoGitEnvironment):
         self.assertTrue((aside / "sqlite_exact.sqlite3").is_file())
         self.assertFalse((self.palace() / "sqlite_exact.sqlite3").exists())
 
-
 class PalaceContentsTest(NoGitEnvironment):
     def test_index_meta_lives_beside_the_palace_not_inside(self):
         self.module.mark_mempalace_project_setup(self.project, "3.11.0")
@@ -149,7 +143,6 @@ class PalaceContentsTest(NoGitEnvironment):
         self.assertNotIn("mempalace-index-meta.json", names)
         meta = json.loads((self.palace().parent / "mempalace-index-meta.json").read_text(encoding="utf-8"))
         self.assertEqual("3.11.0", meta["embedder"])
-
 
 class RelocationReuseTest(NoGitEnvironment):
     def test_state_to_git_location_reuses_populated_index(self):
@@ -178,7 +171,6 @@ class RelocationReuseTest(NoGitEnvironment):
         make_palace(self.project / ".git/chaos-engine/mempalace", drawers=1)
         self.assertIsNone(self.module.adopt_relocated_mempalace_palace(self.project))
 
-
 class GraphifyNestedIgnoreTest(NoGitEnvironment):
     def test_seed_graphify_ignore_adds_nested_repos_once(self):
         import runpy
@@ -191,7 +183,6 @@ class GraphifyNestedIgnoreTest(NoGitEnvironment):
         lines = (self.project / ".graphifyignore").read_text(encoding="utf-8").splitlines()
         self.assertEqual(1, lines.count("site/"))
         self.assertIn(".chaos-engine/", lines)
-
 
 if __name__ == "__main__":
     unittest.main()

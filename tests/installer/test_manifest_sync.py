@@ -11,14 +11,12 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 
-
 def _bootstrap():
     root = Path(__file__).resolve().parents[2]
     spec = importlib.util.spec_from_file_location("ce_bootstrap_sync", root / "bootstrap.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class PlanSyncTest(unittest.TestCase):
     def test_truncated_curl_bash_and_foreign_edit_are_preserved_or_refused(self):
@@ -55,14 +53,12 @@ class PlanSyncTest(unittest.TestCase):
         self.assertEqual("", completed.stdout)
         self.assertEqual("", completed.stderr)
 
-
 def _install():
     root = Path(__file__).resolve().parents[2]
     spec = importlib.util.spec_from_file_location("ce_install_receipt_stage", root / "install.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class AddonReceiptStageTest(unittest.TestCase):
     def test_candidate_stage_does_not_seal_addon_receipts(self):
@@ -167,7 +163,6 @@ class AddonReceiptStageTest(unittest.TestCase):
             with self.assertRaises(ValueError) as raised:
                 install.content_edits_allow_uninstall(project)
             self.assertIn("ownership drift", str(raised.exception))
-
 
 class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
     def test_keep_edits_ignores_receipts_and_matching_cr_bytes(self):

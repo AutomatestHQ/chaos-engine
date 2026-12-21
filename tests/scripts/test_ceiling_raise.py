@@ -17,7 +17,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "ceiling_raise.py"
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -26,9 +25,7 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 _MOD = _load("ceiling_raise_8032_suite", ROOT / "scripts" / "ci" / "ceiling_raise.py")
-
 
 class TestCeilingRaise(unittest.TestCase):
     """#8032 R3 + #469 CLI regression on the stable test_ceiling_raise entry point."""
@@ -57,7 +54,6 @@ class TestCeilingRaise(unittest.TestCase):
             completed = subprocess.run([sys.executable, str(SCRIPT), "--root", str(root), "--base", "HEAD"], capture_output=True, text=True, check=False, )
         self.assertEqual(0, completed.returncode, completed.stderr)
         self.assertIn("ceiling ratchet: pass", completed.stdout)
-
 
 if __name__ == "__main__":
     unittest.main()

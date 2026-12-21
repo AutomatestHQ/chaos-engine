@@ -8,7 +8,6 @@ from pathlib import Path
 
 _PACKAGE = "craft_qc_pkg"
 
-
 def _load() -> None:
     here = Path(__file__).resolve()
     engine = here.parent / _PACKAGE / "engine.py"
@@ -21,7 +20,6 @@ def _load() -> None:
     }
     _bootstrap._call_with_frames_removed(eval, code, namespace)
     globals().update({key: value for key, value in namespace.items() if not key.startswith("__")})
-
 
 _load()
 

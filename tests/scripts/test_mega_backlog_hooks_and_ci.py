@@ -19,7 +19,6 @@ HARNESS = ROOT / "harness"
 if str(HARNESS) not in sys.path:
     sys.path.insert(0, str(HARNESS))
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -28,7 +27,6 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(mod)
     return mod
 
-
 DG = _load("ce_dg_mega_test", HARNESS / "hooks" / "delegation_gate.py")
 from hooks import guard as GUARD
 CG = _load("ce_cg_mega_test", HARNESS / "hooks" / "continuation_gate.py")
@@ -36,7 +34,6 @@ LEDGER = _load("ce_ledger_mega_test", HARNESS / "runtime" / "task_ledger.py")
 THIN = _load("ce_thin_mega_test", ROOT / "scripts" / "ci" / "check_thin_router.py")
 HYG = _load("ce_hyg_mega_test", ROOT / "scripts" / "ci" / "check_repo_hygiene.py")
 EVAL_SUITE = _load("ce_eval_suite_mega_test", ROOT / "scripts" / "ci" / "chaos_engine_harness_eval_suite.py")
-
 
 class MegaBacklogHooksAndCITests(unittest.TestCase):
     def _git_repo(self, path: Path, branch: str = "ChaosEngine/demo-branch") -> Path:
@@ -200,7 +197,6 @@ class MegaBacklogHooksAndCITests(unittest.TestCase):
                 self.assertEqual("", lifecycle._note_session_start_update(session_id="s-skip", hook_event="SessionStart", project=proj))
                 with mock.patch.dict(os.environ, {"CHAOS_ENGINE_RELEASE_VERSION": "9.9.9"}, clear=False):
                     self.assertIn("9.9.9", lifecycle._note_session_start_update(session_id="s-pinned", hook_event="SessionStart", project=proj))
-
 
 if __name__ == "__main__":
     unittest.main()

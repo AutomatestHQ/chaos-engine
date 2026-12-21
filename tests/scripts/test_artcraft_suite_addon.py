@@ -11,14 +11,12 @@ from runtime import addon_catalog, harness_index  # noqa: E402
 AD = ROOT / "addons" / "artcraft-suite"
 CTL = AD / "scripts" / "artcraft_ctl.py"
 
-
 def _ctl():
   s = importlib.util.spec_from_file_location("artcraft_ctl", CTL)
   assert s and s.loader
   m = importlib.util.module_from_spec(s)
   s.loader.exec_module(m)
   return m
-
 
 class ArtCraftSuiteAddonTests(unittest.TestCase):
   def test_manifest_router_zero_duplication_trademarks_and_upstream_pointers(self) -> None:
@@ -241,7 +239,6 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
         for tok in live_args:
           if tok.startswith("--"):
             self.assertIn(tok, live_flags)
-
 
 if __name__ == "__main__":
   unittest.main()

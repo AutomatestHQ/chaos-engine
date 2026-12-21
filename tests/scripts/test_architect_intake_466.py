@@ -11,7 +11,6 @@ from runtime import architect_intake
 ROOT = Path(__file__).resolve().parents[2]
 SKILLS = skills_root(ROOT)
 
-
 class ClassifyTierTests(unittest.TestCase):
     def test_trivial_fast_track(self):
         self.assertEqual("TRIVIAL", architect_intake.classify_tier("fix typo in readme --fast-track"))
@@ -27,7 +26,6 @@ class ClassifyTierTests(unittest.TestCase):
 
     def test_boundary_fast_track_phrase(self):
         self.assertEqual("TRIVIAL", architect_intake.classify_tier("rewrite everything skip plan"))
-
 
 class WriteBlockTests(unittest.TestCase):
     def test_big_or_vague_denied_until_approved(self):
@@ -93,7 +91,6 @@ class WriteBlockTests(unittest.TestCase):
                 else:
                     os.environ["CHAOS_ENGINE_TASKS_DIR"] = prev
 
-
 class SkillByteCapTests(unittest.TestCase):
     def _size(self, rel):
         if rel.startswith("skills/"):
@@ -140,7 +137,6 @@ class SkillByteCapTests(unittest.TestCase):
         for skill, count in expected.items():
             refs = list((SKILLS / skill / "references").glob("*.md"))
             self.assertEqual(count, len(refs), msg=skill)
-
 
 if __name__ == "__main__":
     unittest.main()

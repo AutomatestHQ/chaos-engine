@@ -16,7 +16,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
 
-
 def _load(name: str, filename: str):
     spec = importlib.util.spec_from_file_location(name, installer_entry(ROOT, filename))
     module = importlib.util.module_from_spec(spec)
@@ -25,10 +24,8 @@ def _load(name: str, filename: str):
     spec.loader.exec_module(module)
     return module
 
-
 BOOT = _load("ce_boot_608", "bootstrap.py")
 INSTALL = _load("ce_install_608", "install.py")
-
 
 class SolidificationTests(unittest.TestCase):
     def test_recovery_banner_names_blocker_not_full_health(self):

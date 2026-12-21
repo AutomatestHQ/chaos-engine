@@ -15,7 +15,6 @@ INSTALL_COMMANDS = frozenset(
 )
 DEFAULT_REPOSITORY = "AutomatestHQ/chaos-engine"
 
-
 def _is_migrate_request(argv: list[str]) -> bool:
     if "--migrate-to-user" in argv:
         return True
@@ -41,13 +40,11 @@ def bootstrap_args(argv: list[str], project: str) -> list[str]:
         args.extend(["--project", project])
     return args
 
-
 def _is_file_safe(path: Path) -> bool:
     try:
         return path.is_file()
     except OSError:
         return False
-
 
 def _is_dir_safe(path: Path) -> bool:
     try:
@@ -55,13 +52,11 @@ def _is_dir_safe(path: Path) -> bool:
     except OSError:
         return False
 
-
 def _is_link_or_junction(path: Path) -> bool:
     try:
         return path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
     except OSError:
         return True
-
 
 def _is_contained_file(path: Path, base_real: Path) -> bool:
     try:
@@ -70,7 +65,6 @@ def _is_contained_file(path: Path, base_real: Path) -> bool:
         return path.resolve().is_relative_to(base_real)
     except OSError:
         return False
-
 
 def _managed_python_candidates() -> list[list[str]]:
     found, seen = [], set()
@@ -113,7 +107,6 @@ def _managed_python_candidates() -> list[list[str]]:
                     add(m)
     return found
 
-
 def discover_python() -> list[str] | None:
     cmds = [[sys.executable], *_managed_python_candidates()]
     for n in ("python3", "python"):
@@ -130,7 +123,6 @@ def discover_python() -> list[str] | None:
             continue
     return None
 
-
 def _user_data_dir() -> Path:
     override = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
     if override:
@@ -146,7 +138,6 @@ def _user_data_dir() -> Path:
     xdg = os.environ.get("XDG_DATA_HOME", "").strip()
     root = Path(os.path.expandvars(os.path.expanduser(xdg))) if xdg else home / ".local" / "share"
     return root / "chaos-engine"
-
 
 def _project_from_tool_args(argv: list[str]) -> Path | None:
     for idx, arg in enumerate(argv):
@@ -170,7 +161,6 @@ def _project_from_tool_args(argv: list[str]) -> Path | None:
             return None
     return None
 
-
 def _git_main_root(start: Path) -> Path | None:
     git_exe = shutil.which("git")
     if not git_exe:
@@ -185,7 +175,6 @@ def _git_main_root(start: Path) -> Path | None:
         return common.parent.resolve()
     except OSError:
         return None
-
 
 def resolve_tool_py(project: Path | None = None, *, here: Path | None = None) -> Path | None:
     """Resolve `tool.py` along project `.chaos-engine/tool.py` -> git_main_root -> active_user_payload."""
@@ -270,7 +259,6 @@ def resolve_tool_py(project: Path | None = None, *, here: Path | None = None) ->
             return repo_tool
     return None
 
-
 def main() -> int:
     here = Path(__file__).resolve().parent
     argv = sys.argv[1:]
@@ -307,7 +295,6 @@ def main() -> int:
         sys.stderr.write("ChaosEngine requires Python 3.14 or newer. fix-next: install Python 3.14+ or rerun the ChaosEngine installer.\n")
         return 1
     return int(subprocess.run([*py, str(target), *bootstrap_args(argv, os.getcwd())], check=False).returncode)
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

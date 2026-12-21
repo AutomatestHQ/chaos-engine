@@ -12,7 +12,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 
-
 def _load():
     spec = importlib.util.spec_from_file_location("hosts", runtime_root(ROOT) / "hosts.py")
     if spec is None or spec.loader is None:
@@ -20,7 +19,6 @@ def _load():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class CursorPowerShellWrapperTest(unittest.TestCase):
     def test_cursor_windows_pretooluse_is_pipeline_safe_and_under_char_cap(self):

@@ -13,7 +13,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
 
-
 class InstallCommitRefTest(unittest.TestCase):
     def run_install(self, commit: str) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as project:
@@ -37,7 +36,6 @@ class InstallCommitRefTest(unittest.TestCase):
         output = result.stdout + result.stderr
         self.assertTrue("could not be resolved" in output or "hex sha" in output.casefold(), msg=output, )
         self.assertNotIn("source record is invalid", output)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,17 +20,14 @@ HOOK = hooks_root(ROOT) / "guard.py"
 LIFECYCLE = hooks_root(ROOT) / "lifecycle.py"
 GENERIC = "Lifecycle hook produced invalid JSON output."
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
-
 def _git(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
-
 
 class WorktreeRemoveJsonTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -109,7 +106,6 @@ class WorktreeRemoveJsonTest(unittest.TestCase):
         self.assertTrue(reason.startswith("overlay pre-push contract failed:"))
         self.assertIn("boom overlay", reason)
         self.assertNotIn(GENERIC, reason)
-
 
 class WorktreeOverlayUnadoptTests(unittest.TestCase):
     """Consolidated #667 Wave 1 worktree_overlay unadopt tests (#673)."""

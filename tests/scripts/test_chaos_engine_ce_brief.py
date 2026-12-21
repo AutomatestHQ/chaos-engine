@@ -10,14 +10,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class CeBriefTests(unittest.TestCase):
     @classmethod
@@ -44,7 +42,6 @@ class CeBriefTests(unittest.TestCase):
     def test_max_bytes_clamped(self):
         brief = self.mod.build_brief(project=ROOT, max_bytes=99999)
         self.assertLessEqual(brief["bytes"], 6144)
-
 
     def test_brief_text_is_locator_only_paths(self):
         """#6072: brief text is path locators, not skill-body prose."""

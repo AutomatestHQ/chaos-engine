@@ -76,7 +76,6 @@ from tests.scripts.test_chaos_engine_installer import (
     tree_digest,
 )
 
-
 class ChaosEngineInstallerMiddleTest(ChaosEngineInstallerBase):
     def test_doctor_uses_receipt_python_for_account_mcps_and_hooks(self):
         with _TD() as temporary:
@@ -950,8 +949,6 @@ class ChaosEngineInstallerMiddleTest(ChaosEngineInstallerBase):
             # The locked concurrent install never published. #564 keeps this call's core.
             self._ok((project / f"{_CE}/install.py").is_file())
             self._eq(TEST_COMMIT, _st_c(project))
-
-
 
 if __name__ == "__main__":
     unittest.main()

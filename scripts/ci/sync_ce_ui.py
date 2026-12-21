@@ -7,7 +7,6 @@ import argparse
 import sys
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -22,7 +21,6 @@ PART0 = installer_root(ROOT) / "bootstrap_parts" / "00.py"
 START = "# >>> generated: ce_ui\n"
 END = "# <<< generated: ce_ui\n"
 
-
 def payload_text(source: Path | None = None) -> str:
     text = (source or SOURCE).read_text(encoding="utf-8")
     if text.startswith("#!"):
@@ -30,7 +28,6 @@ def payload_text(source: Path | None = None) -> str:
     if not text.endswith("\n"):
         text += "\n"
     return text
-
 
 def splice(bootstrap: str, payload: str) -> str:
     if START not in bootstrap or END not in bootstrap:
@@ -41,12 +38,10 @@ def splice(bootstrap: str, payload: str) -> str:
         raise SystemExit("ce_ui markers are out of order")
     return bootstrap[:start] + START + payload + END + bootstrap[end + len(END) :]
 
-
 def _targets(target: Path | None) -> tuple[Path, ...]:
     if target is not None:
         return (target,)
     return (TARGET, PART0) if PART0.is_file() else (TARGET,)
-
 
 def matches(target: Path | None = None, source: Path | None = None) -> bool:
     payload = payload_text(source)
@@ -55,7 +50,6 @@ def matches(target: Path | None = None, source: Path | None = None) -> bool:
         if splice(original, payload) != original:
             return False
     return True
-
 
 def rewrite(target: Path | None = None, source: Path | None = None) -> bool:
     payload = payload_text(source)
@@ -68,7 +62,6 @@ def rewrite(target: Path | None = None, source: Path | None = None) -> bool:
             changed = True
     return changed
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="exit 1 when the inline copy differs")
@@ -80,7 +73,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print("updated" if rewrite() else "unchanged")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

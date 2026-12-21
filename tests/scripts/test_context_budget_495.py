@@ -19,7 +19,6 @@ from runtime.repo_layout import hooks_root, runtime_root, tool_entry, harness_ro
 CONTEXT_BUDGET = runtime_root(ROOT) / "context_budget.py"
 LIFECYCLE = hooks_root(ROOT) / "lifecycle.py"
 
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -28,7 +27,6 @@ def _load(path: Path, name: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class ContextBudget495Test(unittest.TestCase):
     @classmethod
@@ -155,7 +153,6 @@ class ContextBudget495Test(unittest.TestCase):
             self.assertIn(truth_block, default_out)
             self.assertIn(ethics_block, small_out)
             self.assertIn(ethics_block, default_out)
-
 
 class ProductReadBudget545Test(unittest.TestCase):
     """Issue 545: warn at 25 product reads, deny at 50, exempt retrieve."""
@@ -325,7 +322,6 @@ class ProductReadBudget545Test(unittest.TestCase):
             self.assertEqual(0, passed.returncode, passed.stderr)
         live = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=False, cwd=str(ROOT))
         self.assertEqual(0, live.returncode, live.stderr)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,9 +9,7 @@ from unittest import mock
 
 from runtime.repo_layout import runtime_root
 
-
 ROOT = Path(__file__).resolve().parents[2]
-
 
 def _load(name: str, relative: str):
     import importlib.util
@@ -23,7 +21,6 @@ def _load(name: str, relative: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class HybridBackendTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -85,7 +82,6 @@ class HybridBackendTest(unittest.TestCase):
                     lexical_only = self.retrieve._run_mempalace_hybrid(self.project, "why the palace")
         self.assertTrue(lexical_only)
         self.assertTrue(all(hit["retrieval_mode"] == "lexical" for hit in lexical_only))
-
 
 if __name__ == "__main__":
     unittest.main()

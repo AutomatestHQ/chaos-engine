@@ -8,7 +8,6 @@ from runtime.repo_layout import ensure_import_path, runtime_root
 ROOT = Path(__file__).resolve().parents[2]
 ensure_import_path(ROOT)
 
-
 def _load(name: str, rel: str):
     path = (ROOT / "harness" / rel) if rel.startswith("hooks/") else (runtime_root(ROOT) / rel)
     spec = importlib.util.spec_from_file_location(name, path)
@@ -16,7 +15,6 @@ def _load(name: str, rel: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class BrainLaneATest(unittest.TestCase):
     @classmethod
@@ -181,10 +179,8 @@ class BrainLaneATest(unittest.TestCase):
             self.assertIn("src/mod.py::compute_delta", {n["id"] for n in delta["nodes"]})
             self.assertTrue(any(e["target"] == "json" and e["relation"] == "imports" for e in delta["edges"]))
 
-
 if __name__ == "__main__":
     unittest.main()
-
 
 class AdversarialBrainReviewTests(unittest.TestCase):
     def test_adv_graph_delta_and_tunnel_guard(self):

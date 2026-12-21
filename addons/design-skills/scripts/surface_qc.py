@@ -25,15 +25,12 @@ AL_LATIN = re.compile(r"(?:^|[\s(«\"])(?:وبال|فبال|بال|كال|فال
 # Caption form from L01/L02: tatweel then a space before the Latin word («الـ X») is accepted in .srt/.vtt.
 AL_ATTACHED = re.compile(r"(?:^|[\s(«\"])(?:وبال|فبال|بال|كال|فال|وال|لل|ال)(?:ـ)?[A-Za-z]")
 
-
 def files_of(root: str, suffixes: set[str]) -> list[Path]:
     base = Path(root)
     return [base] if base.is_file() else sorted(p for p in base.rglob("*") if p.suffix in suffixes and p.is_file())
 
-
 def line_of(text: str, index: int) -> int:
     return text.count("\n", 0, index) + 1
-
 
 def rules(text: str):
     """Yield (selector, body, start) for innermost CSS rules."""
@@ -48,7 +45,6 @@ def rules(text: str):
             if "{" not in body:
                 yield head.strip(), body, start
 
-
 def cmd_spacing(qc, args) -> int:
     scale = {int(v) for v in args.scale.split(",")} | {0}
     hits = []
@@ -61,7 +57,6 @@ def cmd_spacing(qc, args) -> int:
                     hits.append(f"{file}:{line_of(text, match.start())} {match.group(1)} {value}px off the scale")
     return qc.report("spacing", qc.FAIL if hits else qc.PASS, scale=sorted(scale), hits=hits)
 
-
 def cmd_tokens(qc, args) -> int:
     hits = []
     for file in files_of(args.path, CSS_LIKE | {".js", ".ts"}):
@@ -71,7 +66,6 @@ def cmd_tokens(qc, args) -> int:
         for match in PRIMITIVE_USE.finditer(text):
             hits.append(f"{file}:{line_of(text, match.start())} primitive {match.group(0).strip()} in a component")
     return qc.report("tokens", qc.FAIL if hits else qc.PASS, hits=hits)
-
 
 def cmd_a11yscan(qc, args) -> int:
     checks = {
@@ -92,7 +86,6 @@ def cmd_a11yscan(qc, args) -> int:
                     hits.append(f"{file}:{line_of(text, match.start())} ui-duration {number}{unit} over {args.max_ms:g}ms")
                     break
     return qc.report("a11yscan", qc.FAIL if hits else qc.PASS, hits=hits)
-
 
 def cmd_p3fallback(qc, args) -> int:
     hits = []
@@ -115,7 +108,6 @@ def cmd_p3fallback(qc, args) -> int:
                     seen.add(name)
     return qc.report("p3fallback", qc.FAIL if hits else qc.PASS, hits=hits)
 
-
 def oklch(value: str) -> tuple[float, float, float]:
     match = re.fullmatch(r"\s*oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?\s*(?:/[^)]*)?\)\s*", value)
     if not match:
@@ -123,11 +115,9 @@ def oklch(value: str) -> tuple[float, float, float]:
     lightness = float(match.group(1)) / (100 if match.group(2) else 1)
     return lightness, float(match.group(3)), float(match.group(4))
 
-
 def hue_gap(a: float, b: float) -> float:
     gap = abs(a - b) % 360
     return min(gap, 360 - gap)
-
 
 def oklch_css(text: str) -> dict:
     """Read --name-step: oklch(...) custom properties into ramps, accent and status (pairs need JSON)."""
@@ -141,7 +131,6 @@ def oklch_css(text: str) -> dict:
         elif step:
             spec["ramps"].setdefault(step.group(1), []).append(value)
     return spec
-
 
 def cmd_oklch(qc, args) -> int:
     text = Path(args.file).read_text(encoding="utf-8")
@@ -160,7 +149,6 @@ def cmd_oklch(qc, args) -> int:
         if (lb > 0.85 and lf >= 0.45) or (lb < 0.25 and lf <= 0.75):
             hits.append(f"pair {fg} on {bg}: lightness gap too small")
     return qc.report("oklch", qc.FAIL if hits else qc.PASS, hits=hits)
-
 
 def cmd_sidecar(qc, args) -> int:
     raw = Path(args.file).read_bytes()
@@ -188,7 +176,6 @@ def cmd_sidecar(qc, args) -> int:
             warnings.append(f"cue {index}: {chars / duration:.1f} chars/s")
     return qc.report("sidecar", qc.FAIL if hits else qc.PASS, cues=len(cues), hits=hits, warnings=warnings)
 
-
 def cmd_thumb(qc, args) -> int:
     spec = json.loads(Path(args.file).read_text(encoding="utf-8"))
     width, height = (int(v) for v in str(spec.get("frame", "1280x720")).split("x"))
@@ -208,7 +195,6 @@ def cmd_thumb(qc, args) -> int:
     if spec.get("headline_baked"):
         hits.append("headline baked into the generated image; add it as an overlay")
     return qc.report("thumb", qc.FAIL if hits else qc.PASS, hits=hits)
-
 
 def cmd_pptxlint(qc, args) -> int:
     hits, path = [], Path(args.file)
@@ -238,7 +224,6 @@ def cmd_pptxlint(qc, args) -> int:
             hits += [f"{path}:{line_of(text, m.start())} {name}" for m in re.finditer(pattern, text)]
     return qc.report("pptxlint", qc.FAIL if hits else qc.PASS, hits=hits)
 
-
 def cmd_arabiccss(qc, args) -> int:
     hits = []
     for file in files_of(args.path, CSS_LIKE):
@@ -261,7 +246,6 @@ def cmd_arabiccss(qc, args) -> int:
                 hits.append(f"{file}:{line_of(text, match.start())} Arabic text inside dir=ltr")
     return qc.report("arabiccss", qc.FAIL if hits else qc.PASS, hits=hits)
 
-
 def cmd_alprefix(qc, args) -> int:
     hits = []
     for file in files_of(args.path, {".srt", ".vtt", ".txt", ".md", ".html", ".htm", ".json"}):
@@ -271,14 +255,12 @@ def cmd_alprefix(qc, args) -> int:
                 hits.append(f"{file}:{number} Arabic article bound to a Latin word")
     return qc.report("alprefix", qc.FAIL if hits else qc.PASS, hits=hits)
 
-
 def image_size(qc, path: Path) -> tuple[int, int]:
     head = path.read_bytes()[:32]
     if head[:8] == b"\x89PNG\r\n\x1a\n":
         return struct.unpack(">II", head[16:24])
     stream = next(s for s in qc.ffprobe(str(path))["streams"] if s.get("codec_type") == "video")
     return int(stream["width"]), int(stream["height"])
-
 
 def cmd_ogimage(qc, args) -> int:
     hits, path = [], Path(args.file)
@@ -301,16 +283,13 @@ def cmd_ogimage(qc, args) -> int:
             hits.append("no brand mark")
     return qc.report("ogimage", qc.FAIL if hits else qc.PASS, size=f"{width}x{height}", hits=hits)
 
-
 # ---------------------------------------------------------------- deck review checks (#7418)
 EMU_PT = 12700.0
 DECK_SLIDE = re.compile(r"ppt/slides/slide(\d+)\.xml$")
 
-
 def _attr(tag: str, name: str) -> str | None:
     found = re.search(rf'(?<![\w:-]){name}="([^"]*)"', tag)
     return found.group(1) if found else None
-
 
 def _deck_slides(deck: zipfile.ZipFile) -> list[tuple[int, str]]:
     """Slides in show order (presentation.xml sldIdLst via its rels), else by slideN.xml number."""
@@ -327,14 +306,12 @@ def _deck_slides(deck: zipfile.ZipFile) -> list[tuple[int, str]]:
     ordered = [(number[n], n) for n in ordered if n in number]
     return ordered or found
 
-
 ELBOW_LEGS = {  # leg lengths of the preset path as (w, h, adj1, adj2, adj3) -> legs, start to arrow end
     "bentConnector2": lambda w, h, a1, a2, a3: [w, h],
     "bentConnector3": lambda w, h, a1, a2, a3: [w * a1, h, w * (1 - a1)],
     "bentConnector4": lambda w, h, a1, a2, a3: [w * a1, h * a2, w * (1 - a1), h * (1 - a2)],
     "bentConnector5": lambda w, h, a1, a2, a3: [w * a1, h * a2, abs(w * (a3 - a1)), h * (1 - a2), w * (1 - a3)],
 }
-
 
 def _connector_legs(block: str) -> tuple[str, list[float]]:
     """('straight'|'elbow'|preset, legs in pt). Legs come from ext and adj*; rot and flips move the
@@ -352,7 +329,6 @@ def _connector_legs(block: str) -> tuple[str, list[float]]:
             adj[name] = int(val) / 100000
         return "elbow", [abs(v) for v in ELBOW_LEGS[prst](w, h, adj["adj1"], adj["adj2"], adj["adj3"])]
     return "straight", [math.hypot(w, h)]
-
 
 def cmd_cxnglue(qc, args) -> int:
     """Connectors glued at both ends; elbow legs >= --min-leg, elbow final leg >= --min-length,
@@ -378,13 +354,10 @@ def cmd_cxnglue(qc, args) -> int:
                     hits.append(f"{where}: {legs[0]:.1f} pt long (min {args.min_straight:g})")
     return qc.report("cxnglue", qc.FAIL if hits else qc.PASS, slides=len(slides), hits=hits)
 
-
 SKIP_PH = {"sldNum", "ftr", "dt", "sldImg"}
-
 
 def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
-
 
 def _shape_text(shape) -> str:
     """Paragraph texts of one shape joined by newlines (entities decoded by the XML parser)."""
@@ -393,7 +366,6 @@ def _shape_text(shape) -> str:
         if _local(para.tag) == "p":
             paras.append("".join(t.text or "" for t in para.iter() if _local(t.tag) == "t"))
     return "\n".join(re.sub(r"[ \t\u00a0]+", " ", p).strip() for p in paras if p.strip())
-
 
 def _shapes(xml: str) -> list[tuple[str | None, str]]:
     """(placeholder type or None, text) for every p:sp; falls back to a regex read on broken XML."""
@@ -417,16 +389,13 @@ def _shapes(xml: str) -> list[tuple[str | None, str]]:
         out.append((kind, _shape_text(shape)))
     return out
 
-
 def _notes_text(xml: str) -> str:
     """Body-placeholder text of a notes slide, entities decoded, one line per paragraph."""
     return "\n".join(t for kind, t in _shapes(xml) if kind == "body" and t).strip()
 
-
 def _body_text(xml: str) -> str:
     """Slide text without footer, date, slide-number placeholders."""
     return "\n".join(t for kind, t in _shapes(xml) if kind not in SKIP_PH and t).strip()
-
 
 def _deck_facts(path: str) -> dict:
     """Per-slide (show order) notes, body text, external links, plus the typefaces used, from a .pptx."""
@@ -452,11 +421,9 @@ def _deck_facts(path: str) -> dict:
             facts["body"][position] = _body_text(xml)
     return facts
 
-
 def _signature(facts: dict, position: int) -> str:
     """Slide identity that survives renumbering: body and notes text with digits removed."""
     return re.sub(r"\d+", "#", facts["body"][position] + "\x00" + facts["notes"][position])
-
 
 def _slide_pairs(old: dict, new: dict) -> list[tuple[int, int]]:
     """(old, new) positions; by position when counts match, else aligned by signature."""
@@ -469,7 +436,6 @@ def _slide_pairs(old: dict, new: dict) -> list[tuple[int, int]]:
     for block in difflib.SequenceMatcher(None, sa, sb, autojunk=False).get_matching_blocks():
         pairs += [(a[block.a + i], b[block.b + i]) for i in range(block.size)]
     return pairs
-
 
 def cmd_pptxparity(qc, args) -> int:
     """After a re-upload or export: size under the cap, and (with --before) notes, body text, links and fonts unchanged."""
@@ -501,10 +467,8 @@ def cmd_pptxparity(qc, args) -> int:
         hits += [f"typeface added: {f}" for f in sorted(new["fonts"] - old["fonts"])]
     return qc.report("pptxparity", qc.FAIL if hits else qc.PASS, size=size, slides=slides, hits=hits)
 
-
 def _box(item: dict) -> tuple[float, float, float, float]:
     return float(item["x"]), float(item["y"]), float(item["w"]), float(item["h"])
-
 
 def _pad_rows(entry: dict, default: dict, sym: float | None) -> tuple[list[str], dict]:
     ox, oy, ow, oh = _box(entry["outer"])
@@ -517,7 +481,6 @@ def _pad_rows(entry: dict, default: dict, sym: float | None) -> tuple[list[str],
         hits += [f"{entry['id']}: padding {a}/{b} {got[a]:.1f} vs {got[b]:.1f} not within {tol:g}"
                  for a, b in ("lr", "tb") if abs(got[a] - got[b]) > tol]
     return hits, {k: round(v, 1) for k, v in got.items()}
-
 
 def cmd_deckgap(qc, args) -> int:
     """Spacing contracts on measured (rendered ink) boxes: container padding, gaps, whole gap chains."""
@@ -538,7 +501,6 @@ def cmd_deckgap(qc, args) -> int:
         raise qc.Skip("no pads, gaps or chains in the measurement file")
     return qc.report("deckgap", qc.FAIL if hits else qc.PASS, hits=hits, table=table)
 
-
 def _gap_rows(entry: dict, first: dict, second: dict, floor: float, table: list, label: str) -> list[str]:
     axis = entry.get("axis", "y")
     ax, ay, aw, ah = _box(first)
@@ -547,12 +509,10 @@ def _gap_rows(entry: dict, first: dict, second: dict, floor: float, table: list,
     table.append({"id": label, "gap": round(gap, 1)})
     return [f"{label}: gap {gap:.1f} below {floor:g}"] if gap < floor else []
 
-
 def _pixels(qc, path: str) -> tuple[int, int, bytes]:
     stream = qc.video_stream(qc.ffprobe(path))
     width, height = int(stream["width"]), int(stream["height"])
     return width, height, qc.decode_raw(path, ["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24"])
-
 
 def _changed_share(a: bytes, b: bytes, width: int, chan: int) -> float:
     row, over = width * 3, 0
@@ -564,7 +524,6 @@ def _changed_share(a: bytes, b: bytes, width: int, chan: int) -> float:
             if abs(left[i] - right[i]) + abs(left[i + 1] - right[i + 1]) + abs(left[i + 2] - right[i + 2]) > chan:
                 over += 1
     return 100.0 * over / (len(a) // 3)
-
 
 def cmd_slidediff(qc, args) -> int:
     """Per-slide PNG diff between two rounds: only the slides listed in --expect may change."""
@@ -581,7 +540,6 @@ def cmd_slidediff(qc, args) -> int:
     hits += [f"{n}: changed {share}% of pixels, not expected" for n, share in changed.items() if n not in expect]
     hits += [f"{n}: expected to change but did not" for n in sorted(expect - set(changed)) if n in after]
     return qc.report("slidediff", qc.FAIL if hits else qc.PASS, compared=len(set(before) & set(after)), changed=changed, hits=hits)
-
 
 def _load_web_and_media_qc():
     import importlib.util
@@ -603,7 +561,6 @@ def _load_web_and_media_qc():
         raise
     return mod
 
-
 def cmd_mirrorgate(qc, args) -> int:
     wm = _load_web_and_media_qc()
     routes = tuple(args.route) if args.route else ("/", "/docs", "/llms.txt")
@@ -615,12 +572,10 @@ def cmd_mirrorgate(qc, args) -> int:
     )
     return qc.report("mirrorgate", qc.FAIL if hits else qc.PASS, hits=hits)
 
-
 def cmd_directivescan(qc, args) -> int:
     wm = _load_web_and_media_qc()
     hits = wm.scan_built_html_directives(Path(args.build_dir))
     return qc.report("directivescan", qc.FAIL if hits else qc.PASS, hits=hits)
-
 
 def cmd_axebarrier(qc, args) -> int:
     wm = _load_web_and_media_qc()
@@ -633,11 +588,9 @@ def cmd_axebarrier(qc, args) -> int:
     hits = wm.validate_settled_theme_axe_test(src)
     return qc.report("axebarrier", qc.FAIL if hits else qc.PASS, hits=hits)
 
-
 def cmd_uistates(qc, args) -> int:
     hits = _load_web_and_media_qc().audit_ui_state_coverage(Path(args.target))
     return qc.report("uistates", qc.FAIL if hits else qc.PASS, hits=hits)
-
 
 def register(add, qc) -> None:
     """Add the surface subcommands to design_qc's parser."""

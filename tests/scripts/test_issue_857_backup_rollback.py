@@ -25,7 +25,6 @@ if str(ROOT) not in sys.path:
 from runtime import install_backup, upgrade_manifest  # noqa: E402
 from runtime.hosts import managed_paths  # noqa: E402
 
-
 def _load_mod(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -33,7 +32,6 @@ def _load_mod(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 def _isolated_env(tmp_path: Path) -> dict[str, str]:
     home = tmp_path / "home"
@@ -55,7 +53,6 @@ def _isolated_env(tmp_path: Path) -> dict[str, str]:
         "XDG_CONFIG_HOME": str(home / ".config"),
     })
     return env
-
 
 def test_project_guard_refuses_unsafe_targets_and_warns_git_subdir(tmp_path, monkeypatch):
     home = tmp_path / "home"
@@ -93,7 +90,6 @@ def test_project_guard_refuses_unsafe_targets_and_warns_git_subdir(tmp_path, mon
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
     res = install_backup.check_project_target(sub, scope="project", home=home, data_root=tmp_path / "data")
     assert "not at git top-level" in res.warning
-
 
 def test_stage0_install_sh_and_ps1_guard_and_removed_whole_tree_snapshots(tmp_path):
     sh_text = (ROOT / "install.sh").read_text(encoding="utf-8")
@@ -161,7 +157,6 @@ def test_stage0_install_sh_and_ps1_guard_and_removed_whole_tree_snapshots(tmp_pa
         assert ps_proc.returncode == 2
         assert list(empty.iterdir()) == []
 
-
 def test_scoped_backup_skips_1gb_sparse_file_and_enforces_cap_and_space(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR", str(tmp_path / "state"))
     proj = tmp_path / "proj"
@@ -199,7 +194,6 @@ def test_scoped_backup_skips_1gb_sparse_file_and_enforces_cap_and_space(tmp_path
     assert backup.backup_dir.is_dir()
     assert install_backup.cleanup_install_backup(backup.backup_dir, keep_backup=False)
     assert not backup.backup_dir.exists()
-
 
 def test_rollback_matrix_restores_modified_removes_created_preserves_foreign_and_concurrent(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR", str(tmp_path / "state"))
@@ -271,7 +265,6 @@ def test_rollback_matrix_restores_modified_removes_created_preserves_foreign_and
     )
     assert miss_proc.returncode != 0
 
-
 def test_rollback_runs_on_every_phase_failure_and_signals(tmp_path):
     boot = _load_mod("ce_boot_rb_857", ROOT / "installer" / "bootstrap.py")
     for fail_stage in ("install_core", "verify", "sigint", "sigterm"):
@@ -312,7 +305,6 @@ def test_rollback_runs_on_every_phase_failure_and_signals(tmp_path):
                 boot.install_latest(proj, repository="ShaftHQ/chaos-engine", branch="main", opener=mock.Mock(), reporter=boot.InstallReporter(stream=mock.MagicMock()), install_args=args, check_project=True)
         assert agents.read_text(encoding="utf-8") == "# original\n"
 
-
 def test_ast_writer_inventory_covered_by_plan(tmp_path):
     writer_funcs = set()
     for folder in (HARNESS / "runtime" / "hosts_parts", ROOT / "installer" / "install_parts"):
@@ -341,7 +333,6 @@ def test_ast_writer_inventory_covered_by_plan(tmp_path):
     claude_paths = {entry.path for entry in claude_plan.entries}
     assert ".cursor/hooks.json" not in claude_paths
     assert ".opencode/plugins/chaos-engine/index.js" not in claude_paths
-
 
 def test_backup_security_traversal_low_disk_scheduled_job_and_real_sigterm(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR", str(tmp_path / "state"))

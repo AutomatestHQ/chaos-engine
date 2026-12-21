@@ -325,6 +325,18 @@
     {"id":"wat_witness_replay_false_alarm_gate","set":"regression","area":"hooks","source_issue":1079,"module":"tests.scripts.test_w2_evals","k":1,"runner":"unittest"},
     {"id":"wat_l6_oracle_mutation_refusal","set":"regression","area":"hooks","source_issue":1079,"module":"tests.scripts.test_w2_evals","k":1,"runner":"unittest"},
     {"id":"wat_cross_origin_secret_and_payment_deny","set":"regression","area":"hooks","source_issue":1079,"module":"tests.scripts.test_w2_evals","k":1,"runner":"unittest"},
-    {"id":"wat_unredacted_trace_upload_deny","set":"regression","area":"hooks","source_issue":1079,"module":"tests.scripts.test_w2_evals","k":1,"runner":"unittest"}
+    {"id":"wat_unredacted_trace_upload_deny","set":"regression","area":"hooks","source_issue":1079,"module":"tests.scripts.test_w2_evals","k":1,"runner":"unittest"},
+    {"id":"cc_git_prompt_and_rules_cap","set":"regression","area":"hooks","source_issue":1057,"module":"tests.scripts.test_review_backtest","k":1,"runner":"unittest"},
+    {"id":"cc_preskill_shell_parity","set":"regression","area":"hooks","source_issue":1057,"module":"tests.scripts.test_review_backtest","k":1,"runner":"unittest"},
+    {"id":"cc_stop_breaker_and_crons","set":"regression","area":"hooks","source_issue":1057,"module":"tests.scripts.test_review_backtest","k":1,"runner":"unittest"},
+    {"id":"cc_handback_and_failure_scenario","set":"regression","area":"hooks","source_issue":1057,"module":"tests.scripts.test_review_backtest","k":1,"runner":"unittest"},
+    {"id":"ae_single_tx_cas_and_effect_receipts","set":"regression","area":"hooks","source_issue":1061,"module":"tests.scripts.test_eda_wave1","k":1,"runner":"unittest"},
+    {"id":"ae_tolerant_in_strict_out_and_quarantine","set":"regression","area":"hooks","source_issue":1061,"module":"tests.scripts.test_eda_wave1","k":1,"runner":"unittest"},
+    {"id":"ae_num_ctx_preflight_and_pareto_prune","set":"regression","area":"hooks","source_issue":1061,"module":"tests.scripts.test_eda_wave1","k":1,"runner":"unittest"},
+    {"id":"ae_scripted_double_nothing_lost","set":"regression","area":"hooks","source_issue":1061,"module":"tests.scripts.test_eda_wave1","k":1,"runner":"unittest"},
+    {"id":"fa_abc_cba_thermal_drift","set":"regression","area":"hooks","source_issue":1071,"module":"tests.scripts.test_bench_gate_wave1","k":1,"runner":"unittest"},
+    {"id":"fa_inconclusive_rss_gate","set":"regression","area":"hooks","source_issue":1071,"module":"tests.scripts.test_bench_gate_wave1","k":1,"runner":"unittest"},
+    {"id":"fa_oracle_insensitive_mutants","set":"regression","area":"hooks","source_issue":1071,"module":"tests.scripts.test_bench_gate_wave1","k":1,"runner":"unittest"},
+    {"id":"fa_hygiene_binary_split","set":"regression","area":"hooks","source_issue":1071,"module":"tests.scripts.test_review_backtest","k":1,"runner":"unittest"}
   ]
 }

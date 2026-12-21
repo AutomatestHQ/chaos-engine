@@ -15,7 +15,6 @@ SFACE_MEAN_MIN = 0.768
 SFACE_MIN_MIN = 0.70
 IDENTITY_MIN = 0.75
 
-
 def _ref_hits(obs: dict[str, Any]) -> list[str]:
     hits: list[str] = []
     if obs.get("reference_conditioned") is not True:
@@ -30,7 +29,6 @@ def _ref_hits(obs: dict[str, Any]) -> list[str]:
         hits.append("missing-edit-provenance")
     return hits
 
-
 def _threshold_hit(obs: dict[str, Any], key: str, minimum: float, label: str) -> str | None:
     try:
         value = float(obs.get(key))
@@ -39,7 +37,6 @@ def _threshold_hit(obs: dict[str, Any], key: str, minimum: float, label: str) ->
     if value < minimum:
         return f"{label}-below-threshold:{value}"
     return None
-
 
 def _identity_hit(obs: dict[str, Any]) -> str | None:
     raw = obs.get("identity_score")
@@ -54,7 +51,6 @@ def _identity_hit(obs: dict[str, Any]) -> str | None:
     if identity < IDENTITY_MIN:
         return f"identity-below-threshold:{identity}"
     return None
-
 
 def _likeness_hits(obs: dict[str, Any]) -> list[str]:
     hits: list[str] = []
@@ -78,7 +74,6 @@ def _likeness_hits(obs: dict[str, Any]) -> list[str]:
         hits.append("reviewer-doubt")
     return hits
 
-
 def _stack_hits(obs: dict[str, Any]) -> list[str]:
     hits: list[str] = []
     license_raw = str(obs.get("license") or obs.get("stack_license") or "").strip().casefold()
@@ -99,7 +94,6 @@ def _stack_hits(obs: dict[str, Any]) -> list[str]:
         if banned in hay:
             hits.append(f"banned-stack:{banned}")
     return hits
-
 
 def evaluate(obs: dict[str, Any] | None) -> dict[str, Any]:
     if not isinstance(obs, dict):

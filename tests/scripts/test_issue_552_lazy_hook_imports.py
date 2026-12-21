@@ -47,7 +47,6 @@ sys.stderr.write(json.dumps({
 }) + "\n")
 """ % (json.dumps(BANNED),)
 
-
 def _hook(payload: dict) -> dict:
     env = os.environ.copy()
     env["CE_ROOT"] = str(ROOT)
@@ -59,7 +58,6 @@ def _hook(payload: dict) -> dict:
     report["process_stdout"] = completed.stdout
     report["process_stderr"] = completed.stderr
     return report
-
 
 class LazyHookImportsTest(unittest.TestCase):
     def test_safe_read_skips_network_and_delete_patterns(self) -> None:
@@ -77,7 +75,6 @@ class LazyHookImportsTest(unittest.TestCase):
     def test_delete_command_imports_urllib(self) -> None:
         report = _hook({"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": "s552-rm", "cwd": str(ROOT), "tool_input": {"command": "rm -f harness/hooks/fast_path.py"}, })
         self.assertIn("urllib.request", report["present"])
-
 
 if __name__ == "__main__":
     unittest.main()

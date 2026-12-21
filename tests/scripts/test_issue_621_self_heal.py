@@ -16,7 +16,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
 
-
 def _load():
     spec = importlib.util.spec_from_file_location("ce_boot_621", installer_entry(ROOT, "bootstrap.py"))
     module = importlib.util.module_from_spec(spec)
@@ -25,9 +24,7 @@ def _load():
     spec.loader.exec_module(module)
     return module
 
-
 BOOT = _load()
-
 
 def _doctor(status, name=None, reason="drift"):
     if status == "healthy":
@@ -38,7 +35,6 @@ def _doctor(status, name=None, reason="drift"):
         "components": {name: {"status": "recovery-required", "taskImpact": "required", "detail": reason, }},
         "escalatingChecks": [{"name": name, "status": "recovery-required", "reason": reason, "fixNext": "repair", }],
     }
-
 
 class Issue621SelfHealTests(unittest.TestCase):
     def test_step_order_activates_before_verify(self):

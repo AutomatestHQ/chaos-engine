@@ -21,7 +21,6 @@ import task_ledger  # noqa: E402
 
 KERNEL = hooks_root(ROOT) / "kernel.py"
 
-
 def _kernel():
     specification = importlib.util.spec_from_file_location("chaos_engine_kernel_plans", KERNEL)
     if specification is None or specification.loader is None:
@@ -30,7 +29,6 @@ def _kernel():
     sys.modules[specification.name] = module
     specification.loader.exec_module(module)
     return module
-
 
 def test_scoped_and_big_materialize_trivial_one_file_does_not(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
@@ -48,7 +46,6 @@ def test_scoped_and_big_materialize_trivial_one_file_does_not(tmp_path, monkeypa
     assert huge["schema"] == "ce-plan/v1"
     assert len(huge["steps"]) == 3
 
-
 def test_watch_latest_waits_then_attaches(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
     markdown = tmp_path / "in.md"
@@ -65,7 +62,6 @@ def test_watch_latest_waits_then_attaches(tmp_path, monkeypatch, capsys):
     assert "Waiting for active ChaosEngine plan..." in captured.out
     assert "plan: no plan" not in captured.err
     assert "0/1 done" in captured.out
-
 
 def test_watch_latest_switches_to_newer_open_plan(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
@@ -91,7 +87,6 @@ def test_watch_latest_switches_to_newer_open_plan(tmp_path, monkeypatch, capsys)
     assert "0/2 done" in output
     assert plan_cli.latest_active_task() == "newer"
 
-
 def test_watch_latest_flag_needs_no_task(monkeypatch):
     seen: dict = {}
 
@@ -106,7 +101,6 @@ def test_watch_latest_flag_needs_no_task(monkeypatch):
     assert seen["latest"] is True
     assert seen["poll_s"] == 1.0
     assert plan_cli.main(["watch"]) == 2
-
 
 def test_compact_line_is_at_most_160_characters():
     sample = {
@@ -129,7 +123,6 @@ def test_compact_line_is_at_most_160_characters():
     assert len(long) <= 160
     assert "\n" not in long
 
-
 def test_show_format_compact(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
     plan = plan_model.fresh_plan("job", [plan_model.blank_step("W1", "A", "done"), plan_model.blank_step("W2", "B", "in_progress"), plan_model.blank_step("W3", "C", "pending"), ], now=0, )
@@ -138,7 +131,6 @@ def test_show_format_compact(tmp_path, monkeypatch, capsys):
     line = capsys.readouterr().out.strip("\n")
     assert "1/3" in line
     assert len(line) <= 160
-
 
 def test_fold_native_todo_aliases_and_host_status():
     assert plan_model.host_status("in_progress", "opencode") == "in_progress"
@@ -158,7 +150,6 @@ def test_fold_native_todo_aliases_and_host_status():
     assert updated is not None
     assert updated[0]["status"] == "in_progress"
     assert updated[0]["activeText"] == "Running"
-
 
 def test_mirror_ignores_non_todo_and_applies_native_tools(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
@@ -183,7 +174,6 @@ def test_mirror_ignores_non_todo_and_applies_native_tools(tmp_path, monkeypatch)
     before = plan_model.plan_path("job").read_bytes()
     assert kernel.mirror_todo_tool("Grep", {"pattern": "x"}) is False
     assert plan_model.plan_path("job").read_bytes() == before
-
 
 def test_post_tool_use_mirrors_only_todo_tools(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))

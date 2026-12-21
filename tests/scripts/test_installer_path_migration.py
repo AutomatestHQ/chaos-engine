@@ -13,7 +13,6 @@ import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -22,7 +21,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
 
-
 def load_installer():
     spec = importlib.util.spec_from_file_location("chaos_engine_installer_path_migration", installer_entry(ROOT, "install.py"))
     if spec is None or spec.loader is None:
@@ -30,7 +28,6 @@ def load_installer():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 INSTALL = load_installer()
 EXCLUDED_CI = (
@@ -56,13 +53,11 @@ KEPT_CI = (
 EXCLUDED_DETAILS = ()
 KEPT_DETAILS = ("harness/references/installer-program.md", "harness/references/design-review-video-checklist.md", "harness/references/work-github-playbook.md", )
 
-
 def _healthy_overlay(project: Path) -> None:
     target = project / ".chaos-engine"
     target.mkdir()
     manifest = {"schemaVersion": INSTALL.SCHEMA_VERSION, "distribution": {"id": "portable", "policySha256": "0" * 64}, "source": {"commit": "a" * 40, "kind": "local"}, "files": {}, "hostToken": "b" * 64, }
     (target / INSTALL.MANIFEST_NAME).write_text(json.dumps(manifest), encoding="utf-8")
-
 
 class LegacyPathMigrationTest(unittest.TestCase):
     def test_upgrade_cleans_pointers_orphans_and_a_verified_backup(self):
@@ -198,7 +193,6 @@ class LegacyPathMigrationTest(unittest.TestCase):
                 INSTALL._repair_graphify_extra_after_upgrade(project)
         loader.assert_not_called()
 
-
 class ConsumerPayloadLeanTest(unittest.TestCase):
     def test_origin_only_ci_and_historical_retros_stay_out_of_the_payload(self):
         for relative in EXCLUDED_CI + EXCLUDED_DETAILS:
@@ -246,7 +240,6 @@ class ConsumerPayloadLeanTest(unittest.TestCase):
                 if disk_path.is_file() and resolved not in payload:
                     broken.append(f"{relative} -> {target} ({resolved})")
         self.assertEqual([], broken)
-
 
 if __name__ == "__main__":
     unittest.main()

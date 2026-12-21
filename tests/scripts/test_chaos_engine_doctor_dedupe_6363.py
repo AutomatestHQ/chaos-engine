@@ -11,7 +11,6 @@ from tests.scripts.test_chaos_engine_installer import MODULE
 
 GAP = "GAP-EXIT2: verify host trust."
 
-
 def _document(*, failing: bool) -> dict[str, object]:
     components: dict[str, object] = {"core": {"status": "healthy"}}
     if failing:
@@ -23,7 +22,6 @@ def _document(*, failing: bool) -> dict[str, object]:
         "components": components,
         "kernel": {"capabilities": {"copilot": {"blockingGap": GAP, "processExit2Honored": False}, "grok": {"blockingGap": GAP, "processExit2Honored": False}, }},
     }
-
 
 class DoctorWarningDedupeTest(unittest.TestCase):
     def _assert_unique_rows(self, text: str) -> None:
@@ -43,7 +41,6 @@ class DoctorWarningDedupeTest(unittest.TestCase):
     def test_dedupe_helper_keeps_first_order_and_plain_lines(self) -> None:
         lines = ["[warning] a", "  fix-next: x", "[warning] a", "  fix-next: x", "[info] b"]
         self.assertEqual(MODULE._dedupe_severity_rows(lines), ["[warning] a", "  fix-next: x", "  fix-next: x", "[info] b"], )
-
 
 if __name__ == "__main__":
     unittest.main()

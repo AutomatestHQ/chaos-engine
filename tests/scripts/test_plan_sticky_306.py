@@ -14,13 +14,11 @@ sys.path.insert(0, str(runtime_root(ROOT)))
 
 import plan_sticky  # noqa: E402
 
-
 class Result:
     def __init__(self, code: int, out: str = "", err: str = "") -> None:
         self.returncode = code
         self.stdout = out
         self.stderr = err
-
 
 class FakeGh:
     def __init__(self, *, authed: bool = True) -> None:
@@ -47,10 +45,8 @@ class FakeGh:
             return Result(0, json.dumps({"id": self.comments[0]["id"]}))
         return Result(1, "", "unexpected")
 
-
 def _plan(goal: str = "Open the gate") -> dict:
     return {"schema": "ce-plan/v1", "task": "demo", "goal": goal, "revision": 1, "steps": [{"id": "s1", "title": "Open the gate", "status": "pending", "evidence": [{"kind": "pr", "ref": "#12"}], }], }
-
 
 class PlanStickyTests(unittest.TestCase):
     def test_default_is_off_and_posts_nothing(self) -> None:
@@ -109,7 +105,6 @@ class PlanStickyTests(unittest.TestCase):
         self.assertEqual("skipped", result["status"])
         self.assertIn("not authenticated", result["warning"])
         self.assertEqual([], fake.comments)
-
 
 if __name__ == "__main__":
     unittest.main()

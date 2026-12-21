@@ -21,7 +21,6 @@ if str(ROOT) not in sys.path:
 from runtime import install_backup, setup_optimizer, upgrade_manifest, user_layer  # noqa: E402
 import runtime.hosts as hosts  # noqa: E402
 
-
 def _load_boot():
     spec = importlib.util.spec_from_file_location("ce_boot_upg_857", ROOT / "installer" / "bootstrap.py")
     assert spec is not None and spec.loader is not None
@@ -29,7 +28,6 @@ def _load_boot():
     sys.modules["ce_boot_upg_857"] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 def _iso_env(monkeypatch, tmp_path: Path) -> dict[str, Path]:
     home = tmp_path / "home"
@@ -46,7 +44,6 @@ def _iso_env(monkeypatch, tmp_path: Path) -> dict[str, Path]:
     monkeypatch.setenv("CHAOS_ENGINE_CONFIG_HOME", str(cfg))
     return {"home": home, "data": data, "state": state, "cfg": cfg}
 
-
 def _seed_core(proj: Path, *, version: str = "") -> Path:
     core = proj / ".chaos-engine"
     skill = core / "skills" / "chaos-engine" / "SKILL.md"
@@ -55,7 +52,6 @@ def _seed_core(proj: Path, *, version: str = "") -> Path:
     if version:
         (core / "VERSION").write_text(version + "\n", encoding="utf-8")
     return core
-
 
 @pytest.mark.parametrize("prior_ver", ["0.4.20261115.5", "1.20261209.9", "1.20261211.5", ""])
 def test_upgrade_fixtures_keep_edits_by_default_and_write_report(tmp_path, monkeypatch, prior_ver):
@@ -94,7 +90,6 @@ def test_upgrade_fixtures_keep_edits_by_default_and_write_report(tmp_path, monke
     # --overwrite-edits replaces user edit
     hosts.install(proj, core_commit="3" * 40, keep_edits=False)
     assert "# customized by developer" not in owned_file.read_text(encoding="utf-8")
-
 
 def test_zero_write_idempotent_merges_preserve_formatting_and_fail_loudly_on_bad_json(tmp_path, monkeypatch):
     _iso_env(monkeypatch, tmp_path)
@@ -158,7 +153,6 @@ def test_zero_write_idempotent_merges_preserve_formatting_and_fail_loudly_on_bad
         )
     assert settings.read_text(encoding="utf-8") == bad_json
 
-
 def test_retired_files_and_unselected_user_host_cleanup(tmp_path, monkeypatch):
     paths = _iso_env(monkeypatch, tmp_path)
     proj = tmp_path / "proj"
@@ -200,7 +194,6 @@ def test_retired_files_and_unselected_user_host_cleanup(tmp_path, monkeypatch):
     assert not unmodified.exists()
     assert modified.is_file()
     assert str(modified) in kept_user
-
 
 def test_atomic_user_receipt_staged_probe_failure_and_deferred_finalize(tmp_path, monkeypatch):
     paths = _iso_env(monkeypatch, tmp_path)
@@ -244,7 +237,6 @@ def test_atomic_user_receipt_staged_probe_failure_and_deferred_finalize(tmp_path
     assert not (paths["data"] / "payload" / ("1" * 40)).exists()
     assert (paths["data"] / "payload" / ("2" * 40)).is_dir()
 
-
 def test_downgrade_refusal_dual_layer_skew_and_optimize_post_verify(tmp_path, monkeypatch):
     paths = _iso_env(monkeypatch, tmp_path)
     proj = tmp_path / "proj"
@@ -279,7 +271,6 @@ def test_downgrade_refusal_dual_layer_skew_and_optimize_post_verify(tmp_path, mo
     setup_optimizer.heal_upgrade_debris(proj, home=paths["home"], backup_dir=tmp_path / "opt-bak", post_verify=True)
     assert not debris.exists()
     assert (tmp_path / "opt-bak").is_dir()
-
 
 def test_installer_upgrade_keeps_edits_by_default_and_legacy_synthesis(tmp_path, monkeypatch):
     import importlib.util
@@ -320,7 +311,6 @@ def test_installer_upgrade_keeps_edits_by_default_and_legacy_synthesis(tmp_path,
         boot.install_latest(proj, repository="ShaftHQ/chaos-engine", branch="main", skip_tools=True, opener=mock.Mock(), reporter=boot.InstallReporter(stream=io.StringIO()), install_args=args, check_project=True)
     assert "# developer custom edit" not in (proj / owned_rel).read_text(encoding="utf-8")
 
-
 def test_step_ux_16char_labels_substeps_and_header_dedup():
     boot = _load_boot()
     for skip_tools in (False, True):
@@ -339,7 +329,6 @@ def test_step_ux_16char_labels_substeps_and_header_dedup():
     assert any("STEP Plan changes: +3 ~1 -0" in line for _t, line in rep.traces)
     assert "___" not in stream.getvalue()
 
-
 def test_default_scope_refuses_empty_dir_and_optimizer_no_rewrite_when_unchanged(tmp_path, monkeypatch):
     import subprocess
     paths = _iso_env(monkeypatch, tmp_path)
@@ -357,7 +346,6 @@ def test_default_scope_refuses_empty_dir_and_optimizer_no_rewrite_when_unchanged
     res = setup_optimizer.convert_host_mcps_to_cli(empty_proj, home=paths["home"], scope="user", backup_dir=bak_opt)
     assert not res["converted"] and not res["backups"]
     assert mcp_cfg.read_text(encoding="utf-8") == raw
-
 
 def test_logo_mark_renders_with_header_shown_and_suppresses_with_brand_shown():
     import io
@@ -388,7 +376,6 @@ def test_logo_mark_renders_with_header_shown_and_suppresses_with_brand_shown():
     suppressed = "\n".join(rep_sup._brand_header())
     assert not any(ch in suppressed for ch in ("▀", "▄", "█"))
     assert "Project" in suppressed and "Source" in suppressed
-
 
 def test_session_scoped_absolute_paths_cleanup_and_readonly_backup(tmp_path, monkeypatch):
     import io

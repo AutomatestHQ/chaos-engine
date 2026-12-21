@@ -26,7 +26,6 @@ SOURCE = ROOT
 BOT_ENTRY = "chaos-engine/references/bot-entry.md"
 CORE = (skills_root(SOURCE) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
 
-
 def module_source(path: Path) -> str:
     """Loader text plus ordered part files when the module is split."""
     parts = path.parent / f"{path.stem}_parts"
@@ -34,7 +33,6 @@ def module_source(path: Path) -> str:
     if parts.is_dir():
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
-
 
 def _load(name: str):
     path = SOURCE / f"{name}.py"
@@ -47,7 +45,6 @@ def _load(name: str):
     spec.loader.exec_module(module)
     return module
 
-
 class CoreCardTest(unittest.TestCase):
     def test_retrieve_is_a_concrete_step(self):
         self.assertIn("tool.py retrieve", CORE)
@@ -57,7 +54,6 @@ class CoreCardTest(unittest.TestCase):
     def test_companions_load_at_task_start(self):
         self.assertIn("at task start", CORE)
         self.assertNotIn("cards before the first edit", CORE)
-
 
 class GrokBotTest(unittest.TestCase):
     def test_grok_bot_has_no_auto_loaded_instructions(self):
@@ -159,7 +155,6 @@ class GrokBotTest(unittest.TestCase):
         self.assertNotIn("reads `AGENTS.md`", row)
         self.assertIn("core card", row)
 
-
 class StallWatchdogTest(unittest.TestCase):
     """Graphify/MemPalace runs have no wall-clock cap; only a stall stops them (#6377)."""
 
@@ -214,7 +209,6 @@ class StallWatchdogTest(unittest.TestCase):
         self.assertNotIn("BACKGROUND_MINE_TIMEOUT_SECONDS", dependencies)
         self.assertIn("run_until_stalled", dependencies)
 
-
 def _palace(root: Path, documents: int) -> Path:
     palace = root / "palace"
     palace.mkdir()
@@ -224,7 +218,6 @@ def _palace(root: Path, documents: int) -> Path:
     connection.commit()
     connection.close()
     return palace
-
 
 class EmptyPalaceTest(unittest.TestCase):
     """An existing but empty palace is not an indexed palace (#6377)."""
@@ -262,7 +255,6 @@ class EmptyPalaceTest(unittest.TestCase):
         with mock.patch.dict(dependencies.mempalace_project_setup_complete.__globals__, {"mempalace_project_palace": lambda _p: empty}):
             self.assertFalse(dependencies.mempalace_project_setup_complete(self.tmp))
 
-
 class DoctorEmptyPalaceTest(unittest.TestCase):
     """#260: an existing 0-drawer project palace reports status='empty', never healthy."""
 
@@ -287,7 +279,6 @@ class DoctorEmptyPalaceTest(unittest.TestCase):
             self.assertIsNotNone(finding)
             self.assertEqual("empty", finding["status"])
             self.assertIn("0 drawers", finding["detail"])
-
 
 class SynchronousMineTest(unittest.TestCase):
     """The synchronous upgrade mine never hands float('inf') to a runner (#6377)."""
@@ -319,20 +310,17 @@ class SynchronousMineTest(unittest.TestCase):
             dependencies._run_transient_mempalace_mine([sys.executable, "-V"], Path.cwd(), runner=traced)
         watchdog.assert_called_once()
 
-
 class NoResultsTest(unittest.TestCase):
     def test_no_results_text_is_not_used(self):
         retrieve = _load("retrieve")
         self.assertTrue(retrieve.is_empty_result('No results found for: "x"'))
         self.assertFalse(retrieve.is_empty_result("[1] src/Foo.java hit"))
 
-
 def _git(path: Path, *args: str) -> str:
     git = shutil.which("git") or "git"
     return subprocess.run(  # nosec B603 B607 - resolved git, fixed test argv.
         [git, *args], cwd=path, capture_output=True, text=True, check=True
     ).stdout.strip()
-
 
 class MaintainTest(unittest.TestCase):
     """`tool.py maintain` keeps checkouts from drifting (#6377)."""
@@ -394,7 +382,6 @@ class MaintainTest(unittest.TestCase):
         reinstall = self.tool.maintain_commands(root, self.work)[0]
         self.assertNotIn("--distribution", reinstall)
         self.assertNotIn("repository", reinstall)
-
 
     def _digest_manifest(self, repository: str, branch: str) -> Path:
         import hashlib

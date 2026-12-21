@@ -15,7 +15,6 @@ from runtime import harness_index  # noqa: E402
 AD = ROOT / "addons" / "artcraft-suite"
 SCRIPT = AD / "scripts" / "digital_twin_studio_ctl.py"
 
-
 def _mod():
     spec = importlib.util.spec_from_file_location("digital_twin_studio_ctl", SCRIPT)
     assert spec and spec.loader
@@ -23,10 +22,8 @@ def _mod():
     spec.loader.exec_module(mod)
     return mod
 
-
 def _run(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, str(SCRIPT), *args], text=True, capture_output=True, check=check)
-
 
 class DigitalTwinStudioCtlTests(unittest.TestCase):
     def test_spdx_firewall_allows_27_and_blocks_all_16_noncommercial_copyleft(self) -> None:
@@ -119,7 +116,6 @@ class DigitalTwinStudioCtlTests(unittest.TestCase):
         desc = next(line.split(":", 1)[1].strip() for line in skill_md.splitlines() if line.startswith("description:"))
         self.assertLessEqual(len(desc), 140)
         self.assertEqual([], harness_index.verify_skill_entrypoints_and_links(ROOT))
-
 
 if __name__ == "__main__":
     unittest.main()

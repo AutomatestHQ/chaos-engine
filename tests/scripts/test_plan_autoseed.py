@@ -4,13 +4,11 @@ import json
 
 from harness.runtime import plan_autoseed, plan_model
 
-
 def _iso_env(tmp_path, monkeypatch):
     root = tmp_path / "tasks"
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(root))
     monkeypatch.delenv("CHAOS_ENGINE_PLAN_PANE_AUTO", raising=False)
     return root
-
 
 def test_ensure_session_plan_create_update_done_fail(tmp_path, monkeypatch):
     _iso_env(tmp_path, monkeypatch)
@@ -40,7 +38,6 @@ def test_ensure_session_plan_create_update_done_fail(tmp_path, monkeypatch):
     again = plan_autoseed.ensure_session_plan("sess-1", goal="other", now=140.0)
     assert again["goal"] == "g"
 
-
 def test_milestone_merge_preserves_completed_delegation(tmp_path, monkeypatch):
     _iso_env(tmp_path, monkeypatch)
     plan_autoseed.ensure_session_plan("sess-2", now=100.0)
@@ -64,7 +61,6 @@ def test_milestone_merge_preserves_completed_delegation(tmp_path, monkeypatch):
     x = [s for s in loaded["steps"] if s["id"] == "dlg-x"][0]
     assert x["status"] == "done"
     assert x["evidence"][0]["ref"] == "pytest -q"
-
 
 def test_mirror_todo_tool_covers_native_names_and_merges(tmp_path, monkeypatch):
     _iso_env(tmp_path, monkeypatch)
@@ -97,7 +93,6 @@ def test_mirror_todo_tool_covers_native_names_and_merges(tmp_path, monkeypatch):
     s1 = [s for s in loaded["steps"] if s["id"] == "s1"][0]
     assert s1["status"] == "done"
 
-
 def test_plan_model_save_load_signatures_unchanged():
     import inspect
 
@@ -105,7 +100,6 @@ def test_plan_model_save_load_signatures_unchanged():
     load_sig = inspect.signature(plan_model.load)
     assert list(save_sig.parameters) == ["plan"]
     assert list(load_sig.parameters) == ["task"]
-
 
 def test_reset_plan_epoch_clears_json_sticky_and_ledger_projection(tmp_path, monkeypatch):
     _iso_env(tmp_path, monkeypatch)
@@ -127,7 +121,6 @@ def test_reset_plan_epoch_clears_json_sticky_and_ledger_projection(tmp_path, mon
     assert loaded["steps"][0]["status"] == "pending"
     assert [s["id"] for s in loaded["steps"]] == ["s1"]
 
-
 def test_apply_fold_resets_fresh_plans_and_drops_removed_terminal_todos(tmp_path, monkeypatch):
     _iso_env(tmp_path, monkeypatch)
     monkeypatch.chdir(tmp_path)
@@ -148,7 +141,6 @@ def test_apply_fold_resets_fresh_plans_and_drops_removed_terminal_todos(tmp_path
     # (c) merge_todo_steps drops removed non-delegation terminal steps while keeping dlg-*
     kept = plan_autoseed.merge_todo_steps([plan_model.blank_step("s1", "Removed done todo", "done"), plan_model.blank_step("dlg-1", "Delegated worker", "done"), ], [plan_model.blank_step("s2", "Current todo", "in_progress")], )
     assert [s["id"] for s in kept] == ["s2", "dlg-1"]
-
 
 def test_plan_cli_replace_terminal_autoreset_and_clear(tmp_path, monkeypatch):
     import plan_cli
@@ -174,7 +166,6 @@ def test_plan_cli_replace_terminal_autoreset_and_clear(tmp_path, monkeypatch):
 
     assert plan_cli.main(["clear", "cli-job"]) == 0
     assert plan_model.load("cli-job") is None
-
 
 def test_smart_matching_explicit_plan_delegation_and_post_tool_sync(tmp_path, monkeypatch):
     from pathlib import Path
@@ -243,7 +234,6 @@ def test_smart_matching_explicit_plan_delegation_and_post_tool_sync(tmp_path, mo
     guard._clear_stale_session_plan(tmp_path, "top-sess-1")
     assert plan_model.load("session") is not None
 
-
 def test_universal_host_todo_payloads_and_low_overlap_replace(tmp_path, monkeypatch):
     _iso_env(tmp_path, monkeypatch)
     monkeypatch.chdir(tmp_path)
@@ -256,7 +246,6 @@ def test_universal_host_todo_payloads_and_low_overlap_replace(tmp_path, monkeypa
         loaded = plan_model.load("uni-job")
         assert [s["title"] for s in loaded["steps"]] == [f"{tool_name} step one", f"{tool_name} step two"]
         assert [s["status"] for s in loaded["steps"]] == ["done", "in_progress"]
-
 
 def test_rc01_rc02_rc03_rc04_prompt_autoseed_consult_subagent_unwrapping_and_checkpoint_bridge(tmp_path, monkeypatch):
     import importlib.util
@@ -389,7 +378,6 @@ def test_rc01_rc02_rc03_rc04_prompt_autoseed_consult_subagent_unwrapping_and_che
     st_plan = plan_model.load("ckpt-step-only")
     assert st_plan is not None and st_plan["steps"][0]["status"] == "in_progress" and st_plan["steps"][0]["activeText"] == "Run tests"
 
-
 def test_838_cross_repo_filtering_and_tab_delegation_isolation(tmp_path: Path, monkeypatch) -> None:
     from harness.runtime import plan_cli
 
@@ -420,7 +408,6 @@ def test_838_cross_repo_filtering_and_tab_delegation_isolation(tmp_path: Path, m
     assert plan_autoseed.has_inflight_delegation(repo_a, session_id="sid-tab-a", terminal_key="tmux:%101") is True
     # Tab B in the SAME repo has its own SessionStart and must NOT be blocked by Tab A's delegation
     assert plan_autoseed.has_inflight_delegation(repo_a, session_id="sid-tab-b", terminal_key="tmux:%102") is False
-
 
 def test_838_named_terminal_plan_protection_and_owner_sidecar(tmp_path: Path, monkeypatch) -> None:
     from harness.runtime import plan_cli

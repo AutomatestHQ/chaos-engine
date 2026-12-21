@@ -11,7 +11,6 @@ sys.path.insert(0, str(runtime_root(ROOT)))
 
 import handoff_receipt  # noqa: E402
 
-
 def test_three_tagged_assumptions_are_in_the_first_ten_lines():
     receipt = {
         "headSha": "abc123def456",
@@ -28,7 +27,6 @@ def test_three_tagged_assumptions_are_in_the_first_ten_lines():
     assert "beta-holds" in joined
     assert "gamma-holds" in joined
     assert "ignore-me" not in joined
-
 
 def test_no_assumptions_prints_none():
     text = handoff_receipt.resume_from_receipt({"headSha": "abc123def456", "open": {"next": "ship"}})

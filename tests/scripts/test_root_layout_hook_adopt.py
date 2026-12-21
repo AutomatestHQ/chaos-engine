@@ -16,7 +16,6 @@ from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import hosts  # noqa: E402
 
-
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
     if specification is None or specification.loader is None:
@@ -26,11 +25,9 @@ def load(path: Path, name: str):
     specification.loader.exec_module(module)
     return module
 
-
 def _root_overlay_candidate(command: str) -> str:
     """Locator text with the two nested overlay paths removed."""
     return command.replace(".chaos-engine/worktree_overlay.py", "").replace("chaos-engine/worktree_overlay.py", "")
-
 
 class RootLayoutHookAdoptTest(unittest.TestCase):
     def test_root_layout_adopt_copies_regular_hooks_and_locator_sees_root(self):
@@ -122,11 +119,9 @@ class RootLayoutHookAdoptTest(unittest.TestCase):
             env={**os.environ, "GIT_CONFIG_COUNT": "0"},
         )
 
-
 def stat_regular(path: Path) -> bool:
     import stat
     return stat.S_ISREG(path.lstat().st_mode)
-
 
 if __name__ == "__main__":
     unittest.main()

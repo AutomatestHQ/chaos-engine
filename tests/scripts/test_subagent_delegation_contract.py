@@ -9,7 +9,6 @@ def _load_preflight_for_subagent_contract():
     spec.loader.exec_module(mod)
     return mod
 
-
 def test_subagent_contract_emitted_brief_passes_all_invariants():
     mod = _load_preflight_for_subagent_contract()
     brief = mod.emit_subagent_brief("Build and verify release artifact")
@@ -17,7 +16,6 @@ def test_subagent_contract_emitted_brief_passes_all_invariants():
     assert report["schema_version"] == "ce-subagent-contract/v1"
     assert report["valid"] is True
     assert report["violations"] == []
-
 
 def test_subagent_contract_rejects_artificial_offline_bans_unless_airgapped():
     mod = _load_preflight_for_subagent_contract()
@@ -30,7 +28,6 @@ def test_subagent_contract_rejects_artificial_offline_bans_unless_airgapped():
 
     allowed = mod.validate_subagent_brief_text(poisoned, airgapped_fixture_test=True)
     assert allowed["valid"] is True
-
 
 def test_subagent_contract_rejects_taint_tools_and_ask_question():
     mod = _load_preflight_for_subagent_contract()
@@ -45,7 +42,6 @@ def test_subagent_contract_rejects_taint_tools_and_ask_question():
     codes = {v["code"] for v in report["violations"]}
     assert "WEB_TAINT_TOOL_FORWARDED" in codes
     assert "INTERACTIVE_QUESTION_ALLOWED" in codes
-
 
 def test_subagent_contract_structured_validator_and_cli_roundtrip(tmp_path):
     import json

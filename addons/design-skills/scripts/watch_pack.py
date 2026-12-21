@@ -52,7 +52,6 @@ _HTML_IMAGE = re.compile(
     r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", re.IGNORECASE
 )
 
-
 def parse_timestamp(value: Any) -> int | None:
     """Return milliseconds. Accepts seconds, ``0:04``, ``1:02:03``, or ``4s``."""
     if value is None or isinstance(value, bool):
@@ -85,7 +84,6 @@ def parse_timestamp(value: Any) -> int | None:
     except ValueError:
         return None
 
-
 def format_timestamp(millis: int) -> str:
     """Clock form used in sheets and citations (``0:04``, ``1:02:03``)."""
     if millis < 0:
@@ -102,10 +100,8 @@ def format_timestamp(millis: int) -> str:
         return f"{hours}:{minutes:02d}:{body}"
     return f"{minutes}:{body}"
 
-
 def missing_extract_binaries() -> list[str]:
     return [name for name in EXTRACT_BINARIES if shutil.which(name) is None]
-
 
 def timestamps_in_text(text: str) -> list[int]:
     found: list[int] = []
@@ -119,15 +115,12 @@ def timestamps_in_text(text: str) -> list[int]:
             found.append(parsed)
     return found
 
-
 def _sentences(text: str) -> list[str]:
     parts = re.split(r"(?<=[.!?])\s+|\n+", text or "")
     return [part.strip() for part in parts if part.strip()]
 
-
 def _load_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
-
 
 def _cue_millis(item: dict[str, Any]) -> int | None:
     for key in ("t", "time", "at", "start", "s"):
@@ -135,13 +128,11 @@ def _cue_millis(item: dict[str, Any]) -> int | None:
             return parse_timestamp(item.get(key))
     return None
 
-
 def _frame_millis(item: dict[str, Any]) -> int | None:
     for key in ("t", "time", "at", "start", "s"):
         if key in item:
             return parse_timestamp(item.get(key))
     return None
-
 
 def load_pack_times(pack: Path) -> set[int]:
     """Tile times plus transcript cue times. An empty transcript adds none."""
@@ -164,7 +155,6 @@ def load_pack_times(pack: Path) -> set[int]:
                         times.add(parsed)
     return times
 
-
 def cite(pack: Path, text: str) -> list[str]:
     """Fail claims whose timestamps are not a tile or a transcript cue.
 
@@ -186,7 +176,6 @@ def cite(pack: Path, text: str) -> list[str]:
                 problems.append(f"timestamp-not-in-pack: {label}")
     return problems
 
-
 def inline_full_frames(text: str) -> int:
     """Count inlined full-resolution frames (data URIs and ``full`` image refs)."""
     count = len(_DATA_URI.findall(text or ""))
@@ -203,14 +192,12 @@ def inline_full_frames(text: str) -> int:
                 count += 1
     return count
 
-
 def lint_report(text: str) -> list[str]:
     """Reject a report that inlines 30 or more full-resolution frames."""
     count = inline_full_frames(text)
     if count >= FULL_FRAME_LIMIT:
         return [f"pasted-frames: {count}"]
     return []
-
 
 def _read_frames(path: Path) -> list[dict[str, Any]]:
     payload = _load_json(path)
@@ -235,7 +222,6 @@ def _read_frames(path: Path) -> list[dict[str, Any]]:
     frames.sort(key=lambda item: int(item["ms"]))
     return frames
 
-
 def _read_cues(path: Path | None) -> list[dict[str, Any]]:
     if path is None:
         return []
@@ -258,7 +244,6 @@ def _read_cues(path: Path | None) -> list[dict[str, Any]]:
         cues.append({"ms": millis, "t": format_timestamp(millis), "text": text})
     cues.sort(key=lambda item: int(item["ms"]))
     return cues
-
 
 def _write_sheet(pack: Path, frames: list[dict[str, Any]]) -> None:
     lines = [
@@ -285,13 +270,11 @@ def _write_sheet(pack: Path, frames: list[dict[str, Any]]) -> None:
         json.dumps({"tiles": index}, indent=2) + "\n", encoding="utf-8"
     )
 
-
 def _write_transcript(pack: Path, cues: list[dict[str, Any]]) -> None:
     body = {"cues": [{"t": cue["t"], "ms": cue["ms"], "text": cue["text"]} for cue in cues]}
     (pack / TRANSCRIPT_NAME).write_text(
         json.dumps(body, indent=2) + "\n", encoding="utf-8"
     )
-
 
 def _write_map(pack: Path, missing: list[str]) -> None:
     extract = "env-unavailable" if missing else "binaries-present"
@@ -311,7 +294,6 @@ def _write_map(pack: Path, missing: list[str]) -> None:
         ]
     )
     (pack / MAP_NAME).write_text(text, encoding="utf-8")
-
 
 def build_pack(
     out: Path,
@@ -338,7 +320,6 @@ def build_pack(
         "cues": len(cues),
     }
 
-
 def extract_unavailable(video: Path | None) -> dict[str, Any]:
     """Report the binary extract path without crashing when tools are absent."""
     missing = missing_extract_binaries()
@@ -348,7 +329,6 @@ def extract_unavailable(video: Path | None) -> dict[str, Any]:
         "missing": missing,
         "video": str(video) if video else "",
     }
-
 
 def _cmd_build(args: argparse.Namespace) -> int:
     if not args.frames:
@@ -365,7 +345,6 @@ def _cmd_build(args: argparse.Namespace) -> int:
     sys.stdout.write("\n")
     return 0
 
-
 def _cmd_cite(args: argparse.Namespace) -> int:
     text = args.text
     if args.text_file:
@@ -376,7 +355,6 @@ def _cmd_cite(args: argparse.Namespace) -> int:
     sys.stdout.write("\n")
     return 1 if problems else 0
 
-
 def _cmd_lint_report(args: argparse.Namespace) -> int:
     text = Path(args.report).read_text(encoding="utf-8")
     problems = lint_report(text)
@@ -386,7 +364,6 @@ def _cmd_lint_report(args: argparse.Namespace) -> int:
     json.dump(payload, sys.stdout)
     sys.stdout.write("\n")
     return 1 if problems else 0
-
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Build a one-video watch pack and lint citations.")
@@ -411,7 +388,6 @@ def build_parser() -> argparse.ArgumentParser:
     report.set_defaults(func=_cmd_lint_report)
     return parser
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -421,7 +397,6 @@ def main(argv: list[str] | None = None) -> int:
         json.dump({"status": "error", "error": str(exc)}, sys.stdout)
         sys.stdout.write("\n")
         return 1
-
 
 if __name__ == "__main__":
     sys.exit(main())

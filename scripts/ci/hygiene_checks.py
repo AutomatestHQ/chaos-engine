@@ -28,17 +28,14 @@ _HOST_PREFIXES = (
 PROSE_SKIP = ("link", "frontmatter", "budget", "route", "hygiene")
 _BLOCK_MARK = re.compile(r"^([>|])([+-]?)$")
 
-
 def _relative(root: Path, path: Path) -> str:
     return path.relative_to(root).as_posix()
-
 
 def _read(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")
     except OSError:
         return ""
-
 
 def prose_pin_files(root: Path) -> list[str]:
     """Tests that only open Markdown and assert an English sentence."""
@@ -59,7 +56,6 @@ def prose_pin_files(root: Path) -> list[str]:
         if _markdown_prose_pin(text):
             flagged.append(relative)
     return flagged
-
 
 def executes_harness(text: str) -> bool:
     """True when the test source runs a harness module, CLI, or hook."""
@@ -82,7 +78,6 @@ def executes_harness(text: str) -> bool:
         if match.group(1).split(".", 1)[0] not in _IMPORT_SKIP:
             return True
     return False
-
 
 def markdown_prose_counts(root: Path) -> tuple[int, int]:
     """English Markdown asserts, then every assert, under tests/."""
@@ -108,7 +103,6 @@ def markdown_prose_counts(root: Path) -> tuple[int, int]:
                 prose += 1
     return prose, total
 
-
 def _markdown_prose_pin(text: str) -> bool:
     if not _reads_markdown(text):
         return False
@@ -121,14 +115,12 @@ def _markdown_prose_pin(text: str) -> bool:
         for node in ast.walk(tree)
     )
 
-
 def _reads_markdown(text: str) -> bool:
     for match in re.finditer(r"read_text|\bopen\s*\(", text):
         window = text[max(0, match.start() - 400) : match.end() + 400]
         if ".md" in window:
             return True
     return False
-
 
 def _is_assertion(node: ast.AST) -> bool:
     if isinstance(node, ast.Assert):
@@ -142,7 +134,6 @@ def _is_assertion(node: ast.AST) -> bool:
         return func.id.startswith("assert")
     return False
 
-
 def _string_consts(node: ast.AST) -> list[str]:
     return [
         child.value
@@ -150,12 +141,10 @@ def _string_consts(node: ast.AST) -> list[str]:
         if isinstance(child, ast.Constant) and isinstance(child.value, str)
     ]
 
-
 def _english_prose(value: str) -> bool:
     if len(value) < 24 or " " not in value:
         return False
     return sum(character.isalpha() for character in value) >= 12
-
 
 def _assertion_is_markdown_prose(node: ast.AST, text: str) -> bool:
     if not any(_english_prose(value) for value in _string_consts(node)):
@@ -168,7 +157,6 @@ def _assertion_is_markdown_prose(node: ast.AST, text: str) -> bool:
     lines = text.splitlines()
     window = "\n".join(lines[max(0, start - 8) : end])
     return ".md" in window and ("read_text" in window or "open(" in window)
-
 
 def dead_modules(root: Path) -> list[str]:
     """runtime/*.py and rules/*.py (under harness/ or flat root) with no caller outside tests/ and docs/."""
@@ -201,7 +189,6 @@ def dead_modules(root: Path) -> list[str]:
             failing.append(relative)
     return sorted(failing)
 
-
 def _calls_module(text: str, stem: str) -> bool:
     escaped = re.escape(stem)
     if re.search(rf"(?:runtime|rules)/{escaped}(?![A-Za-z0-9_])", text):
@@ -212,7 +199,6 @@ def _calls_module(text: str, stem: str) -> bool:
         return True
     return re.search(rf"""['\"]{escaped}(?:\.py)?['\"]""", text) is not None
 
-
 def banned_tracked(root: Path) -> list[str]:
     """Paths ending in .pyc .docx .pdf, or containing cache and runner junk."""
     root = Path(root)
@@ -221,7 +207,6 @@ def banned_tracked(root: Path) -> list[str]:
         paths = _walk_files(root)
     failing = [relative for relative in paths if _banned_path(relative)]
     return sorted(dict.fromkeys(failing))
-
 
 def _git_ls_files(root: Path) -> list[str] | None:
     env = os.environ.copy()
@@ -246,19 +231,16 @@ def _git_ls_files(root: Path) -> list[str] | None:
         if item
     ]
 
-
 def _walk_files(root: Path) -> list[str]:
     if not root.is_dir():
         return []
     return [_relative(root, path) for path in root.rglob("*") if path.is_file()]
-
 
 def _banned_path(relative: str) -> bool:
     lowered = relative.replace("\\", "/").casefold()
     return lowered.endswith((".pyc", ".docx", ".pdf")) or any(
         token in lowered for token in ("__pycache__", "jquery", "surefire-")
     )
-
 
 def folded_purpose(text: str) -> str:
     """Prose of a YAML ``description``, including folded and literal blocks."""
@@ -276,7 +258,6 @@ def folded_purpose(text: str) -> str:
         if match:
             return _render_description(match.group(1).strip(), block[index + 1 :])
     return ""
-
 
 def _render_description(value: str, following: list[str]) -> str:
     marker = _BLOCK_MARK.fullmatch(value.strip())
@@ -299,7 +280,6 @@ def _render_description(value: str, following: list[str]) -> str:
     joiner = "\n" if marker.group(1) == "|" else " "
     return joiner.join(parts).strip()
 
-
 def _census_paths(root: Path, include_untracked: bool = False) -> list[str]:
     tracked = _git_ls_files(root)
     if tracked is None:
@@ -311,7 +291,6 @@ def _census_paths(root: Path, include_untracked: bool = False) -> list[str]:
     if include_untracked:
         return tracked + _git_untracked(root)
     return tracked
-
 
 def _git_untracked(root: Path) -> list[str]:
     env = os.environ.copy()
@@ -330,7 +309,6 @@ def _git_untracked(root: Path) -> list[str]:
         if item
     ]
     return [relative for relative in paths if not relative.startswith(_HOST_PREFIXES)]
-
 
 def unencoded_file_io(root: Path) -> list[str]:
     """AST check: .read_text() / .write_text() in harness/ and installer/ must set encoding=."""
@@ -354,7 +332,6 @@ def unencoded_file_io(root: Path) -> list[str]:
                             flagged.append(f"{_relative(root, path)}:{node.lineno}:{node.func.attr}")
     return flagged
 
-
 def _sys_aliases(tree: ast.AST) -> set[str]:
     names = {"sys"}
     for node in ast.walk(tree):
@@ -364,7 +341,6 @@ def _sys_aliases(tree: ast.AST) -> set[str]:
                     names.add(alias.asname or alias.name)
     return names
 
-
 def _is_sys_modules_attr(node: ast.AST, aliases: set[str]) -> bool:
     return (
         isinstance(node, ast.Attribute)
@@ -373,10 +349,8 @@ def _is_sys_modules_attr(node: ast.AST, aliases: set[str]) -> bool:
         and node.attr == "modules"
     )
 
-
 def _is_const_false(test: ast.AST) -> bool:
     return isinstance(test, ast.Constant) and not bool(test.value)
-
 
 def _stmt_mutates_sys_modules(stmt: ast.stmt, aliases: set[str]) -> bool:
     for node in _iter_non_nested(stmt):
@@ -391,10 +365,8 @@ def _stmt_mutates_sys_modules(stmt: ast.stmt, aliases: set[str]) -> bool:
             return True
     return False
 
-
 def _has_early_exit(stmt: ast.stmt) -> bool:
     return any(isinstance(n, (ast.Raise, ast.Return, ast.Break, ast.Continue)) for n in _iter_non_nested(stmt))
-
 
 def _is_const_false_expr(test: ast.AST) -> bool:
     if _is_const_false(test):
@@ -402,7 +374,6 @@ def _is_const_false_expr(test: ast.AST) -> bool:
     if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and isinstance(test.operand, ast.Constant):
         return bool(test.operand.value)
     return False
-
 
 def _iter_non_nested(node: ast.AST):
     """Yield AST descendants without entering nested defs/classes/lambdas or dead branches."""
@@ -416,7 +387,6 @@ def _iter_non_nested(node: ast.AST):
             continue
         yield cur
         stack.extend(ast.iter_child_nodes(cur))
-
 
 def _has_base_exception_rollback(handlers: list[ast.ExceptHandler], aliases: set[str]) -> bool:
     for handler in handlers:
@@ -438,7 +408,6 @@ def _has_base_exception_rollback(handlers: list[ast.ExceptHandler], aliases: set
             continue
         return True
     return False
-
 
 def _check_block_exec_modules(
     stmts: list[ast.stmt], aliases: set[str], registered: bool,
@@ -495,17 +464,14 @@ def _check_block_exec_modules(
                         registered = False
     return registered
 
-
 def _is_spec_from_file_call(node: ast.Call) -> bool:
     func = node.func
     return (isinstance(func, ast.Attribute) and func.attr == "spec_from_file_location") or (
         isinstance(func, ast.Name) and func.id == "spec_from_file_location"
     )
 
-
 def _calls_spec_from_file_location(expr: ast.AST) -> bool:
     return any(isinstance(n, ast.Call) and _is_spec_from_file_call(n) for n in ast.walk(expr))
-
 
 def bare_exec_module(root: Path) -> list[str]:
     """AST check: every .exec_module() in harness/, addons/, and installer/ must register sys.modules[...] first."""
@@ -533,13 +499,11 @@ def bare_exec_module(root: Path) -> list[str]:
                 flagged.append(f"{rel}:{lineno}:exec_module")
     return flagged
 
-
 _HOT_PATH_BANNED_IMPORTS = frozenset({"tempfile", "dataclasses", "inspect", "shutil"})
 _HOT_PATH_ALLOW_FUNCS = frozenset({
     "_scratch_edit", "_outside_project_edit", "_safe_home", "_home_dir",
     "_is_safe_inspection_or_gh_command", "is_exempt_tool_call", "decide", "main",
 })
-
 
 def _module_level_banned_imports(stmts: list[ast.stmt]) -> list[tuple[int, str]]:
     found: list[tuple[int, str]] = []
@@ -563,7 +527,6 @@ def _module_level_banned_imports(stmts: list[ast.stmt]) -> list[tuple[int, str]]
             for handler in stmt.handlers:
                 found.extend(_module_level_banned_imports(handler.body))
     return found
-
 
 def hook_hot_path_hygiene(root: Path) -> list[str]:
     """AST check: ban bare Path.home() and module/allow-path heavy imports in harness/hooks/."""
@@ -611,7 +574,6 @@ def hook_hot_path_hygiene(root: Path) -> list[str]:
                     flagged.append(f"{rel}:{node.lineno}:bare_Path_home")
     return flagged
 
-
 _DIRECT_SESSION_ENV_RE = re.compile(
     r"""\bos\.(?:getenv\s*\(|environ(?:\.(?:get|setdefault|pop)\s*\(\s*|\[))\s*["']CHAOS_ENGINE_SESSION_ID["']"""
 )
@@ -619,7 +581,6 @@ _SESSION_ENV_EXEMPT_PATHS = frozenset({
     "harness/runtime/user_paths.py", "runtime/user_paths.py",
     "harness/runtime/session_identity.py", "runtime/session_identity.py",
 })
-
 
 def direct_session_env_reads(root: Path) -> list[str]:
     """Flag runtime/hook modules reading CHAOS_ENGINE_SESSION_ID directly (#867)."""
@@ -645,7 +606,6 @@ def direct_session_env_reads(root: Path) -> list[str]:
                     flagged.append(f"{rel}:{lineno}:direct_session_env_read")
     return flagged
 
-
 _MD_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}[^`]*|~{3,}[^~]*)$")
 _MD_FENCE_TOKEN_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 _MD_FENCE_CLOSE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})\s*$")
@@ -653,7 +613,6 @@ _MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*$")
 _MD_ANCHOR_TAG_RE = re.compile(r"""<a\b[^>]*\b(?:id|name)\s*=\s*["']([^"']+)["']""", re.I)
 _MD_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
 _MD_LINE_FRAG_RE = re.compile(r"^L(\d+)(?:-L?(\d+))?$")
-
 
 def _github_heading_slug(heading: str) -> str:
     text = re.sub(r"\s+#+\s*$", "", heading.strip())
@@ -664,7 +623,6 @@ def _github_heading_slug(heading: str) -> str:
         for ch in text
         if ch.isalnum() or ch in ("_", "-") or ch.isspace()
     )
-
 
 def _step_fence(line: str, fence: tuple[str, int] | None) -> tuple[bool, tuple[str, int] | None]:
     """Track Markdown code fences by marker char and minimum closing length."""
@@ -678,7 +636,6 @@ def _step_fence(line: str, fence: tuple[str, int] | None) -> tuple[bool, tuple[s
     if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= fence[1]:
         return True, None
     return True, fence
-
 
 def _markdown_anchors_and_lines(path: Path) -> tuple[set[str], int]:
     anchors: set[str] = set()
@@ -699,7 +656,6 @@ def _markdown_anchors_and_lines(path: Path) -> tuple[set[str], int]:
                 counts[base] = idx + 1
                 anchors.add(base if idx == 0 else f"{base}-{idx}")
     return anchors, len(lines)
-
 
 def markdown_fragment_failures(
     root: Path, *, paths: tuple[Path, ...] | None = None, include_untracked: bool = False
@@ -747,7 +703,6 @@ def markdown_fragment_failures(
                     failures.append(f"{rel}:{lineno}:bad_anchor:{target_ref}")
     return failures
 
-
 def gitignore_duplicate_failures(root: Path) -> list[str]:
     """Flag duplicate non-comment ignore rules in .gitignore (#871)."""
     gitignore = Path(root) / ".gitignore"
@@ -765,7 +720,6 @@ def gitignore_duplicate_failures(root: Path) -> list[str]:
             seen[entry] = lineno
     return failures
 
-
 def install_ps1_bom_failures(root: Path) -> list[str]:
     """Fail immediately when install.ps1 begins with a UTF-8 BOM (#868)."""
     ps1 = Path(root) / "install.ps1"
@@ -774,7 +728,6 @@ def install_ps1_bom_failures(root: Path) -> list[str]:
     if ps1.read_bytes().startswith(b"\xef\xbb\xbf"):
         return ["install.ps1: utf8-bom present; Windows PowerShell script must remain UTF-8 no BOM"]
     return []
-
 
 _SHARED_RULES_START_RE = re.compile(
     r"^<!-- ce-shared-rules:start source=([0-9a-f]{40}) sha256=([0-9a-f]{64}) -->$"
@@ -786,7 +739,6 @@ _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _REPO_OVERRIDE_HEADING = "## This repository"
 _ADR_FILE_RE = re.compile(r"^\d{4}-.+\.md$", re.IGNORECASE)
 _ADR_DIRS = ("docs/adrs", "docs/adr", "docs/decisions")
-
 
 def _shared_rules_candidate_paths(root: Path, *, include_untracked: bool = False) -> list[Path]:
     """Return tracked (and optionally untracked) Markdown files plus root AGENTS.md."""
@@ -809,10 +761,8 @@ def _shared_rules_candidate_paths(root: Path, *, include_untracked: bool = False
         candidates.append(agents)
     return candidates
 
-
 def _is_indented_code_line(line: str) -> bool:
     return line.startswith("    ") or line.startswith("\t")
-
 
 def shared_rules_stamp_failures(root: Path, *, include_untracked: bool = False) -> list[str]:
     """Verify optional sha256-stamped shared rules blocks (#1115).
@@ -932,7 +882,6 @@ def shared_rules_stamp_failures(root: Path, *, include_untracked: bool = False) 
             failures.append(f"{rel}:{start_line}:unclosed_shared_rules_block")
     return failures
 
-
 def _strip_markdown_comments_and_fences(text: str) -> str:
     """Remove fenced code blocks first, then HTML comments, before ADR index matching."""
     kept: list[str] = []
@@ -944,11 +893,9 @@ def _strip_markdown_comments_and_fences(text: str) -> str:
         kept.append(line)
     return _HTML_COMMENT_RE.sub(" ", "\n".join(kept))
 
-
 def _adr_name_indexed(name: str, searchable_text: str) -> bool:
     pattern = re.compile(rf"(?<![A-Za-z0-9_.\-]){re.escape(name)}(?![A-Za-z0-9_.\-])")
     return pattern.search(searchable_text) is not None
-
 
 def adr_index_failures(root: Path, *, include_untracked: bool = False) -> list[str]:
     """Ensure every NNNN-*.md ADR file is listed in its directory README.md (#1115)."""

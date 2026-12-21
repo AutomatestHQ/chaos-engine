@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[2]
 DS = ROOT / "addons/design-skills/scripts"
 PKG = DS / "design_qc_pkg"
 
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
@@ -25,11 +24,9 @@ def _load(path: Path, name: str):
     spec.loader.exec_module(mod)
     return mod
 
-
 def _cli(*args: str) -> tuple[int, dict]:
     p = subprocess.run([sys.executable, str(DS / "design_qc.py"), *args], capture_output=True, text=True, check=False)
     return p.returncode, json.loads(p.stdout)
-
 
 def test_1096_video_gates_and_bisquare() -> None:
     eng = _load(PKG / "engine.py", "w1_eng")
@@ -55,7 +52,6 @@ def test_1096_video_gates_and_bisquare() -> None:
     assert eng.check_pts_av_skew([i / 30.0 for i in range(10)], 0.0, 0.0, 30.0)["ok"]
     assert not eng.check_pts_av_skew([0.0, 0.05, 0.08], 0.03, 0.0, 30.0)["ok"]
 
-
 def test_1097_hard_ban_non_downgrade_and_delta_rereview(tmp_path: Path) -> None:
     bc = _load(DS / "brief_contract.py", "w1_bc")
     res = bc.enforce_hard_ban_non_downgrade(
@@ -76,7 +72,6 @@ def test_1097_hard_ban_non_downgrade_and_delta_rereview(tmp_path: Path) -> None:
     p = subprocess.run([sys.executable, str(DS / "brief_contract.py"), str(bp), str(ap)], capture_output=True, text=True, check=False)
     data = json.loads(p.stdout)
     assert p.returncode == 1 and data["hard_ban_gate"]["blocked_downgrades"] == ["HB1"] and "delta_rereview" in data
-
 
 def test_1098_verify_skill_pack_atomic_and_rejections(tmp_path: Path) -> None:
     vp = _load(ROOT / "scripts/ci/verify_skill_pack.py", "w1_vp")
@@ -123,7 +118,6 @@ def test_1098_verify_skill_pack_atomic_and_rejections(tmp_path: Path) -> None:
         vp.build_verified_pack(sym_dir, ["link.py"], sym_out)
     assert not sym_out.exists()
 
-
 def test_1099_component_doc_props_graceful_and_syntax(tmp_path: Path) -> None:
     script = ROOT / "scripts/ci/check_component_doc_props.mjs"
     if not shutil.which("node"):
@@ -141,7 +135,6 @@ def test_1099_component_doc_props_graceful_and_syntax(tmp_path: Path) -> None:
     else:
         assert p.returncode == 1 and any(e.get("prop") == "bogusProp" for e in out["errors"])
 
-
 def test_1100_four_judge_and_position_swap() -> None:
     ab = _load(DS / "blind_ab_pair.py", "w1_ab")
     assert not ab.pairwise_order_swapped_gate("A", "A")["passed"]
@@ -154,7 +147,6 @@ def test_1100_four_judge_and_position_swap() -> None:
     ok_j = {"scores": scores, "saw_source_or_notes": False}
     assert ab.evaluate_4judge_contract(j1, ok_j, {**ok_j, "hard_ban_hits": []}, ok_j)["passed"]
     assert not ab.evaluate_4judge_contract(j1, {**ok_j, "saw_source_or_notes": True}, ok_j, ok_j)["passed"]
-
 
 def test_1102_critic_median_calibration_and_revert() -> None:
     dr = _load(DS / "design_round.py", "w1_dr")
@@ -181,7 +173,6 @@ def test_1102_critic_median_calibration_and_revert() -> None:
     assert best["best_round_commit"] == "aaa111" and best["revert_required"] is True
     assert len(dr.compact_resume_state("BRIEF.md", rounds)["last_rounds"]) == 2
 
-
 @pytest.mark.parametrize(
     ("rule", "html"),
     [
@@ -202,7 +193,6 @@ def test_1103_motion_seek_lint_rules(tmp_path: Path, rule: str, html: str) -> No
     code, data = _cli("--check-motion-html", str(fp))
     assert code == 1 and rule in data["rules"], data
 
-
 def test_1103_clean_rtl_fromto_passes(tmp_path: Path) -> None:
     fp = tmp_path / "rtl.html"
     fp.write_text(
@@ -214,7 +204,6 @@ def test_1103_clean_rtl_fromto_passes(tmp_path: Path) -> None:
     )
     code, data = _cli("--check-motion-html", str(fp))
     assert code == 0 and data["hits"] == [], data
-
 
 def test_1104_palette_delta_e2000_and_sprite_qc(tmp_path: Path) -> None:
     okl = _load(PKG / "oklab_palette.py", "w1_okl2")

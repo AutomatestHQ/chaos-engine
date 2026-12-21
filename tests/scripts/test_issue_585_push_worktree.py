@@ -27,7 +27,6 @@ def overlay_pre_push_failures(root, paths=None):
     return []
 """
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -36,10 +35,8 @@ def load(path: Path, name: str):
     spec.loader.exec_module(module)
     return module
 
-
 def git(cwd: Path, *args: str) -> None:
     subprocess.run(["git", "-c", "user.email=t@example.com", "-c", "user.name=Tester", *args], cwd=cwd, check=True, capture_output=True, text=True, )
-
 
 class PushWorktreeCwdTest(unittest.TestCase):
     def test_event_cwd_is_the_measured_repository(self) -> None:

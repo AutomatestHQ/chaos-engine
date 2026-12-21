@@ -31,7 +31,6 @@ def verify_install(target: Path) -> dict[str, object]:
     detail = f" ({', '.join(offending[:5])})" if offending else ""
     raise ValueError(f"ChaosEngine ownership drift detected: {target}{detail}")
 
-
 # Uninstall imports these from the installed tree. hosts.py loads pack_binding
 # and the java pack at import. A byte change here must refuse before that import.
 _UNINSTALL_IMPORTED = frozenset({
@@ -41,7 +40,6 @@ _UNINSTALL_IMPORTED = frozenset({
     "runtime/pack_binding.py",
     "packs/java/maven_tools.py",
 })
-
 
 def content_edits_allow_uninstall(project: Path) -> bool:
     """True when drift is not in a controller uninstall would import.
@@ -58,7 +56,6 @@ def content_edits_allow_uninstall(project: Path) -> bool:
         )
     return True
 
-
 def _manifest_for_removal(target: Path, *, allow_content_edits: bool) -> dict[str, object]:
     if not allow_content_edits:
         return verify_install(target)
@@ -66,10 +63,8 @@ def _manifest_for_removal(target: Path, *, allow_content_edits: bool) -> dict[st
     installed_payload(target)
     return manifest
 
-
 def _is_link_or_reparse_error(error: BaseException) -> bool:
     return str(error).startswith("path is a link or reparse point:")
-
 
 def try_verify_install(target: Path) -> dict[str, object] | None:
     try:
@@ -79,14 +74,12 @@ def try_verify_install(target: Path) -> dict[str, object] | None:
             raise
         return None
 
-
 def account_dependency_receipt_missing(project: Path) -> bool:
     """True when the account dependency receipt is absent or unsafe to read."""
     path = project / ".chaos-engine-dependencies.json"
     if is_link_or_reparse(path):
         return True
     return not path.is_file()
-
 
 def _installed_hosts_receipt_payload(project: Path) -> dict[str, object] | None:
     """Return the installed-phase host receipt payload, else None."""
@@ -101,14 +94,12 @@ def _installed_hosts_receipt_payload(project: Path) -> dict[str, object] | None:
         return payload
     return None
 
-
 def missing_core_with_installed_hosts(project: Path) -> bool:
     """True when host receipt claims installed but the portable core tree is absent."""
     target = project / INSTALL_DIRECTORY
     if target.exists() or is_link_or_reparse(target):
         return False
     return _installed_hosts_receipt_payload(project) is not None
-
 
 def _iter_host_anchors(project: Path) -> list[tuple[Path, str, bool]]:
     """Return ``(path, token, is_active)`` across root legacy and state-dir anchors."""
@@ -129,7 +120,6 @@ def _iter_host_anchors(project: Path) -> list[tuple[Path, str, bool]]:
             elif name.startswith(removing_prefix):
                 anchors.append((path, name[len(removing_prefix) :], False))
     return anchors
-
 
 def stale_host_state_after_wiped_runtime(project: Path) -> bool:
     """True for rematerialized core with unbound host anchors (#5587).
@@ -162,7 +152,6 @@ def stale_host_state_after_wiped_runtime(project: Path) -> bool:
             return True
     return False
 
-
 def orphan_host_anchors_without_core(project: Path) -> bool:
     """True when active/removing host anchors exist but `.chaos-engine` is absent (#5630).
 
@@ -174,7 +163,6 @@ def orphan_host_anchors_without_core(project: Path) -> bool:
     if target.exists() or is_link_or_reparse(target):
         return False
     return bool(_iter_host_anchors(project))
-
 
 def _core_tracked_in_git(project: Path) -> bool:
     """True when `.chaos-engine/` has at least one tracked file in Git (#910)."""
@@ -195,7 +183,6 @@ def _core_tracked_in_git(project: Path) -> bool:
         return False
     return any(entry for entry in (completed.stdout or b"").split(b"\0") if entry)
 
-
 def _has_provision_journal(project: Path) -> bool:
     """True when an install or rollback transaction journal is present on disk."""
     for name in (
@@ -207,7 +194,6 @@ def _has_provision_journal(project: Path) -> bool:
         if path.exists() or is_link_or_reparse(path):
             return True
     return False
-
 
 def _gitignored_paths(project: Path, relatives: tuple[str, ...] | list[str]) -> set[str]:
     """Return subset of ``relatives`` ignored by Git in ``project``."""
@@ -232,7 +218,6 @@ def _gitignored_paths(project: Path, relatives: tuple[str, ...] | list[str]) -> 
         if entry
     }
 
-
 def _host_adapter_bytes_match(
     host_controller: object,
     relative: str,
@@ -256,7 +241,6 @@ def _host_adapter_bytes_match(
             except (UnicodeDecodeError, json.JSONDecodeError):
                 pass
     return False
-
 
 def _committed_host_adapters_intact(
     project: Path, target: Path, manifest: dict[str, object]
@@ -340,7 +324,6 @@ def _committed_host_adapters_intact(
     except (OSError, RuntimeError, ValueError, TypeError, ImportError):
         return False
 
-
 def fresh_tracked_overlay_without_hosts_receipt(project: Path) -> bool:
     """True for a clean fresh clone of a tracked-overlay repo lacking machine-local receipts (#910)."""
     target = project / INSTALL_DIRECTORY
@@ -358,7 +341,6 @@ def fresh_tracked_overlay_without_hosts_receipt(project: Path) -> bool:
         return False
     return _committed_host_adapters_intact(project, target, manifest)
 
-
 def orphan_core_without_hosts_receipt(project: Path) -> bool:
     """True when portable core verifies but hosts receipt is absent (#5636, #910)."""
     target = project / INSTALL_DIRECTORY
@@ -372,7 +354,6 @@ def orphan_core_without_hosts_receipt(project: Path) -> bool:
     if fresh_tracked_overlay_without_hosts_receipt(project):
         return False
     return True
-
 
 def missing_hosts_receipt_recovery_status(project: Path) -> dict[str, object]:
     """Doctor/status payload for keep-core without hosts receipt (#5636, #910)."""
@@ -420,7 +401,6 @@ def missing_hosts_receipt_recovery_status(project: Path) -> dict[str, object]:
             }
         },
     }
-
 
 def upgrade_host_receipt_drift_needed(project: Path) -> bool:
     """True when deps+core healthy but host receipt/anchors drifted (#5633).
@@ -492,7 +472,6 @@ def upgrade_host_receipt_drift_needed(project: Path) -> bool:
         return any(token in message for token in healable_tokens)
     return False
 
-
 def wiped_runtime_recovery_needed(project: Path) -> bool:
     """Unified heal gate for missing-core, rematerialized-core, and upgrade drift."""
     return (
@@ -501,7 +480,6 @@ def wiped_runtime_recovery_needed(project: Path) -> bool:
         or orphan_host_anchors_without_core(project)
         or upgrade_host_receipt_drift_needed(project)
     )
-
 
 def _quarantine_state_path(state: Path, preferred: str) -> Path:
     destination = state / preferred
@@ -514,7 +492,6 @@ def _quarantine_state_path(state: Path, preferred: str) -> Path:
                 f"ChaosEngine cannot quarantine orphaned host state: {destination}"
             )
     return destination
-
 
 def _is_healable_host_drift(error: BaseException) -> bool:
     """True when host preflight/verify drift should quarantine and rebind (#5685/#7463/#692)."""
@@ -539,7 +516,6 @@ def _is_healable_host_drift(error: BaseException) -> bool:
             "Codex configuration collision",
         )
     )
-
 
 def quarantine_orphaned_host_receipt(
     project: Path, reporter=None, *, force: bool = False
@@ -592,7 +568,6 @@ def quarantine_orphaned_host_receipt(
         reporter.trace(detail)
     return destination
 
-
 def missing_core_recovery_status(project: Path) -> dict[str, object]:
     del project  # project identity is implied by the caller lock scope
     return {
@@ -615,7 +590,6 @@ def missing_core_recovery_status(project: Path) -> dict[str, object]:
             }
         },
     }
-
 
 def wiped_runtime_recovery_status(project: Path) -> dict[str, object]:
     """Doctor/status payload for rematerialized core + stale hosts (#5587)."""
@@ -663,7 +637,6 @@ def wiped_runtime_recovery_status(project: Path) -> dict[str, object]:
         },
     }
 
-
 def upgrade_host_receipt_drift_status(project: Path) -> dict[str, object]:
     """Doctor/status payload for deps+core present + drifted hosts (#5633)."""
     target = project / INSTALL_DIRECTORY
@@ -700,13 +673,11 @@ def upgrade_host_receipt_drift_status(project: Path) -> dict[str, object]:
         },
     }
 
-
 def inspect_current_install(target: Path) -> dict[str, object] | None:
     reject_link_or_reparse(target)
     if not target.is_dir():
         raise ValueError(f"ChaosEngine install path is not a directory: {target}")
     return try_verify_install(target)
-
 
 def peek_host_token(target: Path) -> str | None:
     try:
@@ -718,7 +689,6 @@ def peek_host_token(target: Path) -> str | None:
         return token
     return None
 
-
 def remove_repairable_tree(path: Path) -> None:
     unseal = globals().get("_set_chaosskills_readonly")
     if callable(unseal):
@@ -727,7 +697,6 @@ def remove_repairable_tree(path: Path) -> None:
         shutil.rmtree(path)
     elif path.exists():
         path.unlink()
-
 
 def project_setup_output_files(project: Path, relative: str) -> tuple[bool, dict[str, str]]:
     """Return one Graphify output tree's exact regular-file digests."""
@@ -746,12 +715,10 @@ def project_setup_output_files(project: Path, relative: str) -> tuple[bool, dict
             raise ValueError(f"project setup output is not a file or directory: {child}")
     return True, files
 
-
 SNAPSHOT_PREFIX = "chaos-engine-project-setup-"
 SNAPSHOT_DISK_MARGIN = 512 * 1024 * 1024
 LEGACY_SNAPSHOT_STALE_SECONDS = 6 * 3600
 _LIVE_SNAPSHOTS: set[Path] = set()
-
 
 def _pid_alive(pid: int) -> bool:
     """Probe a pid safely across POSIX and Windows (no NT snapshot leak)."""
@@ -767,12 +734,10 @@ def _pid_alive(pid: int) -> bool:
 
     return pid_alive(pid)
 
-
 def _snapshot_owner(name: str) -> int | None:
     """Owner pid encoded in a snapshot dir name, None for the legacy unnamed form."""
     head = name[len(SNAPSHOT_PREFIX):].split("-", 1)[0]
     return int(head) if head.isdigit() and "-" in name[len(SNAPSHOT_PREFIX):] else None
-
 
 def snapshot_scan_roots() -> list[Path]:
     """TMPDIR plus the system temp dirs: a run under another TMPDIR leaks there (#7316)."""
@@ -787,7 +752,6 @@ def snapshot_scan_roots() -> list[Path]:
                 roots.append(path)
     return roots
 
-
 def _stale_snapshot(entry: Path) -> bool:
     if not entry.name.startswith(SNAPSHOT_PREFIX) or entry.is_symlink() or not entry.is_dir():
         return False
@@ -795,7 +759,6 @@ def _stale_snapshot(entry: Path) -> bool:
     if owner is not None:
         return owner != os.getpid() and not _pid_alive(owner)
     return time.time() - entry.stat().st_mtime >= LEGACY_SNAPSHOT_STALE_SECONDS
-
 
 def reap_stale_project_setup_snapshots(root: Path | None = None, *, verbose: bool | None = None) -> list[Path]:
     """Remove snapshots a killed install left behind (#7314): owner pid dead.
@@ -817,7 +780,6 @@ def reap_stale_project_setup_snapshots(root: Path | None = None, *, verbose: boo
               + ", ".join(str(item) for item in reaped), file=sys.stderr)
     return reaped
 
-
 def _tree_bytes(path: Path) -> int:
     total = 0
     for current, _dirs, files in os.walk(path):
@@ -825,7 +787,6 @@ def _tree_bytes(path: Path) -> int:
             with contextlib.suppress(OSError):
                 total += os.lstat(os.path.join(current, name)).st_size
     return total
-
 
 def require_snapshot_disk_space(project: Path, *, free: int | None = None) -> None:
     """Refuse before copying when the temp volume cannot hold the snapshot (#7314)."""
@@ -842,17 +803,14 @@ def require_snapshot_disk_space(project: Path, *, free: int | None = None) -> No
             f"in {base}; free space or point TMPDIR at a larger volume, then rerun"
         )
 
-
 def _cleanup_live_snapshots() -> None:
     """Exit trap: never leave a snapshot behind on exit, SIGTERM or SIGHUP."""
     for snapshot in list(_LIVE_SNAPSHOTS):
         shutil.rmtree(snapshot, ignore_errors=True)
         _LIVE_SNAPSHOTS.discard(snapshot)
 
-
 def _exit_on_signal(signum, _frame) -> None:
     raise SystemExit(128 + signum)
-
 
 def install_snapshot_trap() -> None:
     """Register the exit trap and ensure SIGTERM/SIGHUP always clean live snapshots."""
@@ -868,7 +826,6 @@ def install_snapshot_trap() -> None:
         if number is not None and signal.getsignal(number) in (signal.SIG_DFL, None):
             with contextlib.suppress(ValueError, OSError):
                 signal.signal(number, _exit_on_signal)
-
 
 def snapshot_project_setup_outputs(
     project: Path,
@@ -903,14 +860,12 @@ def snapshot_project_setup_outputs(
         raise
     return snapshot, before
 
-
 def project_setup_after_images(project: Path) -> dict[str, dict[str, str]]:
     """Capture exact setup-owned Graphify files just before host publication."""
     return {
         relative: project_setup_output_files(project, relative)[1]
         for relative in PROJECT_SETUP_OUTPUTS
     }
-
 
 def mempalace_rollback_image(
     before: tuple[bool, dict[str, str]], after: tuple[bool, dict[str, str]]
@@ -921,7 +876,6 @@ def mempalace_rollback_image(
         "after": {"exists": after[0], "files": dict(after[1])},
     }
 
-
 def _mempalace_state_relative(relative: str = "") -> str:
     path = PurePosixPath(MEMPALACE_STATE_OUTPUT)
     if relative:
@@ -930,7 +884,6 @@ def _mempalace_state_relative(relative: str = "") -> str:
             raise ValueError("account rollback has invalid MemPalace state image")
         path = path / child
     return path.as_posix()
-
 
 def _mempalace_changed_error(
     mismatches: list[dict[str, str | None]],
@@ -959,7 +912,6 @@ def _mempalace_changed_error(
         + json.dumps(payload, sort_keys=True, separators=(",", ":"))
     )
 
-
 def _mempalace_file_mismatches(
     expected_files: dict[str, str],
     actual_files: dict[str, str],
@@ -977,7 +929,6 @@ def _mempalace_file_mismatches(
                 }
             )
     return mismatches
-
 
 def restore_candidate_mempalace_state(project: Path, image: dict[str, object]) -> None:
     """Restore a base palace by deleting only unchanged candidate-created files."""
@@ -1082,7 +1033,6 @@ def restore_candidate_mempalace_state(project: Path, image: dict[str, object]) -
     if restored_mismatches:
         raise _mempalace_changed_error(restored_mismatches)
 
-
 def restore_project_setup_outputs(
     project: Path,
     snapshot: Path,
@@ -1120,14 +1070,12 @@ def restore_project_setup_outputs(
             if not any(root.iterdir()):
                 root.rmdir()
 
-
 _LOCK_BUSY_FIX_NEXT = (
     "wait for the listed PID(s) to finish; "
     "do not run install one-liner in parallel with doctor/install/repair; "
     "do not delete `.chaos-engine.lock`"
 )
 _LOCK_CMDLINE_MAX = 120
-
 
 def format_lock_holder_detail(holders):
     """Format lock holder tuples for busy-lock errors.
@@ -1149,14 +1097,12 @@ def format_lock_holder_detail(holders):
         return ""
     return "holder(s): " + "; ".join(parts)
 
-
 def _pid_cmdline(pid: int) -> str:
     try:
         raw = Path(f"/proc/{pid}/cmdline").read_bytes()
     except OSError:
         return ""
     return raw.replace(b"\x00", b" ").decode("utf-8", "replace").strip()
-
 
 def _pid_elapsed(pid: int):
     try:
@@ -1174,7 +1120,6 @@ def _pid_elapsed(pid: int):
         return f"{int(elapsed // 60)}m"
     return f"{elapsed / 3600:.1f}h"
 
-
 def _pid_has_open_path(pid: int, lock_path: Path, fd_paths_by_pid=None) -> bool:
     """Whether ``pid`` holds ``lock_path`` open (``/proc/<pid>/fd`` links; test seam)."""
     target = os.path.realpath(lock_path)
@@ -1191,7 +1136,6 @@ def _pid_has_open_path(pid: int, lock_path: Path, fd_paths_by_pid=None) -> bool:
         except OSError:
             continue
     return False
-
 
 def linux_flock_holders(lock_path: Path, *, locks_text=None, cmdline_by_pid=None, fd_paths_by_pid=None):
     """Best-effort Linux flock holders for ``lock_path`` via ``/proc/locks``.
@@ -1249,7 +1193,6 @@ def linux_flock_holders(lock_path: Path, *, locks_text=None, cmdline_by_pid=None
         holders.append((pid, cmdline, elapsed))
     return holders
 
-
 def lock_busy_message(operation: str, lock_path: Path, *, holders=None) -> str:
     """Build the busy-lock RuntimeError text with holder detail and fix-next."""
     if holders is None:
@@ -1263,7 +1206,6 @@ def lock_busy_message(operation: str, lock_path: Path, *, holders=None) -> str:
     if detail:
         message = f"{message}; {detail}"
     return f"{message}. fix-next: {_LOCK_BUSY_FIX_NEXT}"
-
 
 def read_lock_contents(
     stream, magic: bytes, *, lock_path: Path, busy_label: str, wait_budget: float
@@ -1290,7 +1232,6 @@ def read_lock_contents(
         if not initializing or time.monotonic() - started >= LOCK_INIT_GRACE_SECONDS:
             return contents
         time.sleep(LOCK_INIT_POLL_SECONDS)
-
 
 @contextmanager
 def project_lock(project: Path, *, wait_seconds: float | None = None):
@@ -1385,7 +1326,6 @@ def project_lock(project: Path, *, wait_seconds: float | None = None):
         finally:
             lock_file.close()
 
-
 @contextmanager
 def dependency_runtime_lock(runtime: Path):
     lock_path = runtime.with_name(f"{runtime.name}.lock")
@@ -1450,7 +1390,6 @@ def dependency_runtime_lock(runtime: Path):
         finally:
             stream.close()
 
-
 def quarantine_stale_journal_scratch(project: Path, temporary: Path) -> Path | None:
     """Move an empty or invalid leftover journal scratch aside, never delete it (#7314).
 
@@ -1479,7 +1418,6 @@ def quarantine_stale_journal_scratch(project: Path, temporary: Path) -> Path | N
           f"({len(data)} bytes, no live owner) to {target}", file=sys.stderr)
     return target
 
-
 def write_journal(project: Path, operation: str, commit: str) -> Path:
     journal = project / JOURNAL_NAME
     temporary = journal.with_suffix(journal.suffix + ".tmp")
@@ -1505,7 +1443,6 @@ def write_journal(project: Path, operation: str, commit: str) -> Path:
             raise ValueError(f"transaction journal scratch path collision: {temporary}")
     temporary.replace(journal)
     return journal
-
 
 def validate_account_rollback_mempalace_state(value: object) -> dict[str, object]:
     """Validate the pre-mutation MemPalace image kept outside host receipts."""
@@ -1536,7 +1473,6 @@ def validate_account_rollback_mempalace_state(value: object) -> dict[str, object
     if normalized[0] != normalized[1]:
         raise ValueError("account rollback journal is invalid")
     return {"before": normalized[0], "after": normalized[1]}
-
 
 def _account_rollback_journal_body(
     desired_commit: str,
@@ -1570,7 +1506,6 @@ def _account_rollback_journal_body(
         json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
     return body
-
 
 def write_account_rollback_journal(
     project: Path,
@@ -1608,7 +1543,6 @@ def write_account_rollback_journal(
     fsync_directory(transaction)
     return journal
 
-
 def fsync_directory(path: Path) -> None:
     """Persist directory-entry changes on POSIX filesystems."""
     if os.name == "nt":
@@ -1618,7 +1552,6 @@ def fsync_directory(path: Path) -> None:
         os.fsync(descriptor)
     finally:
         os.close(descriptor)
-
 
 def _decode_account_rollback_journal_bytes(value: object) -> bytes | None:
     if value is None:
@@ -1632,7 +1565,6 @@ def _decode_account_rollback_journal_bytes(value: object) -> bytes | None:
     if base64.b64encode(decoded).decode("ascii") != value:
         raise ValueError("account rollback journal is invalid")
     return decoded
-
 
 def read_account_rollback_journal(project: Path) -> dict[str, object] | None:
     transaction = project / ACCOUNT_ROLLBACK_JOURNAL_NAME
@@ -1685,7 +1617,6 @@ def read_account_rollback_journal(project: Path) -> dict[str, object] | None:
         "priorMempalaceState": value["priorMempalaceState"],
     }
 
-
 def remove_account_rollback_journal(project: Path) -> None:
     transaction = project / ACCOUNT_ROLLBACK_JOURNAL_NAME
     journal = transaction / "journal.json"
@@ -1699,7 +1630,6 @@ def remove_account_rollback_journal(project: Path) -> None:
     fsync_directory(transaction)
     transaction.rmdir()
     fsync_directory(project)
-
 
 def _restore_account_receipt_from_journal(project: Path, controller, before: bytes | None) -> None:
     path = project / ".chaos-engine-dependencies.json"

@@ -51,7 +51,6 @@ PROFILE = {
     },
 }
 
-
 def _path_without_agent_clis() -> str:
     """Hide host Claude/Codex so doctor does not demand client activation.
 
@@ -67,7 +66,6 @@ def _path_without_agent_clis() -> str:
             continue
         kept.append(entry)
     return os.pathsep.join(kept) or "/usr/bin:/bin"
-
 
 @pytest.fixture(autouse=True)
 def _isolate_home_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -92,7 +90,6 @@ def _isolate_home_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LOCALAPPDATA", str(fake_home / "AppData" / "Local"))
     for var in ("CODEX_HOME", "COPILOT_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_HOME"):
         monkeypatch.setenv(var, str(fake_home / f".{var.lower()}"))
-
 
 def _env(tmp_path: Path, origin: str) -> dict[str, str]:
     env = os.environ.copy()
@@ -123,7 +120,6 @@ def _env(tmp_path: Path, origin: str) -> dict[str, str]:
     )
     return env
 
-
 def _run(project: Path, args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     # A cp1252 console decodes the child's UTF-8 arrow unless the child is forced to UTF-8.
     env["PYTHONIOENCODING"] = "utf-8"
@@ -144,7 +140,6 @@ def _run(project: Path, args: list[str], env: dict[str, str]) -> subprocess.Comp
         check=False,
     )
 
-
 def _cli(project: Path, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     if env is None:
         env = os.environ.copy()
@@ -160,7 +155,6 @@ def _cli(project: Path, *args: str, env: dict[str, str] | None = None) -> subpro
         check=False,
     )
 
-
 def _seed_host_skills(project: Path) -> tuple[Path, Path]:
     agents = project / ".agents" / "skills" / "local.md"
     claude = project / ".claude" / "skills" / "shaft-cli" / "SKILL.md"
@@ -170,16 +164,13 @@ def _seed_host_skills(project: Path) -> tuple[Path, Path]:
     claude.write_bytes(b"claude-shaft\n")
     return agents, claude
 
-
 def _assert_host_skills(agents: Path, claude: Path) -> None:
     assert agents.read_bytes() == b"agents\n"
     assert claude.read_bytes() == b"claude-shaft\n"
 
-
 def _distribution(project: Path) -> str:
     manifest = json.loads((project / ".chaos-engine" / "manifest.json").read_text(encoding="utf-8"))
     return str(manifest["distribution"]["id"])
-
 
 def _doctor(project: Path) -> dict:
     completed = _cli(project, "doctor", "--json")
@@ -194,14 +185,12 @@ def _doctor(project: Path) -> dict:
         pytest.fail(f"doctor {document.get('status')}: {rows}")
     return document
 
-
 def _runtime_provision_argv(argv: object) -> bool:
     """True when a doctor child is `python -m venv` or ensurepip (#77)."""
     parts = [str(part) for part in argv] if isinstance(argv, (list, tuple)) else [str(argv)]
     if "ensurepip" in parts:
         return True
     return "-m" in parts and "venv" in parts
-
 
 def _load_installed_install(project: Path):
     import importlib.util
@@ -214,12 +203,10 @@ def _load_installed_install(project: Path):
     spec.loader.exec_module(module)
     return module
 
-
 def _addons(project: Path) -> dict:
     completed = _cli(project, "addons", "--json")
     assert completed.returncode == 0, completed.stderr[-2000:]
     return json.loads(completed.stdout)
-
 
 def _core_tree(project: Path, *, exit_code: int = 0) -> None:
     pack = project / "shaft-skills" / "ce-pack"
@@ -246,10 +233,8 @@ def _core_tree(project: Path, *, exit_code: int = 0) -> None:
         encoding="utf-8",
     )
 
-
 def _assert_ran(completed: subprocess.CompletedProcess[str], code: int = 0) -> None:
     assert completed.returncode == code, completed.stderr[-2500:] + completed.stdout[-1500:]
-
 
 def _offer_module():
     import importlib.util
@@ -258,7 +243,6 @@ def _offer_module():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def _skill_project(tmp_path: Path, name: str) -> tuple[Path, Path]:
     project = tmp_path / name

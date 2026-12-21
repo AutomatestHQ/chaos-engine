@@ -20,7 +20,6 @@ from pathlib import Path
 from tests.scripts import test_chaos_engine_bootstrap as bootstrap_tests
 from runtime.repo_layout import ensure_import_path, installer_entry, runtime_root  # noqa: E402
 
-
 COMMIT = "3" * 40
 SOURCE_SKILL = b"new core skill\n"
 INSTALLED_SKILL = b"old core skill\n"
@@ -30,11 +29,9 @@ ADDED = b"new only\n"
 REMOVED = b"old only\n"
 RETIRED_BYTES = b"retired shim"
 
-
 def _sha(content: bytes) -> str:
     import hashlib
     return hashlib.sha256(content).hexdigest()
-
 
 @contextmanager
 def _dry_run_env():
@@ -67,15 +64,12 @@ def _dry_run_env():
             else:
                 os.environ[key] = value
 
-
 def _source_payload() -> dict[str, bytes]:
     return {"skills/chaos-engine/SKILL.md": SOURCE_SKILL, "README.md": SOURCE_README, "add-me.txt": ADDED, }
-
 
 def _hosts_module():
     from types import SimpleNamespace
     return SimpleNamespace(read_receipt=lambda project: ({"after": {}}, b""), retired_receipt_paths=lambda previous_after: (), )
-
 
 def _written_hook_surfaces() -> dict[str, str]:
     """Hook surfaces the upgrade writes: receipt paths plus receipt shims."""
@@ -86,10 +80,8 @@ def _written_hook_surfaces() -> dict[str, str]:
     written_paths = set(managed_paths()) | shim_paths
     return {host: relative for host, relative in HOOK_SURFACE_PATHS.items() if relative in written_paths}
 
-
 def _shim_gated_hosts() -> frozenset[str]:
     return frozenset({"cursor", "opencode", "antigravity"})
-
 
 def _manifest_project(temporary: str, extra_files: dict[str, bytes] | None = None, *, with_skill: bool = False) -> Path:
     project = Path(temporary) / "project"
@@ -106,7 +98,6 @@ def _manifest_project(temporary: str, extra_files: dict[str, bytes] | None = Non
         target.write_bytes(data)
     return project
 
-
 def _install_dry_run(case: unittest.TestCase, project: Path, *, hosts: str | None = None, live_hosts: bool = False, module=None):
     module = module or bootstrap_tests.load()
     with _dry_run_env():
@@ -122,7 +113,6 @@ def _install_dry_run(case: unittest.TestCase, project: Path, *, hosts: str | Non
                 with patches[2]:
                     return module.install_latest(project, **kwargs)
             return module.install_latest(project, **kwargs)
-
 
 def _uninstall_unlinks(project: Path, host: str, relative: str) -> bool:
     """True when the real host uninstall would unlink this file. The project stays put."""
@@ -144,7 +134,6 @@ def _uninstall_unlinks(project: Path, host: str, relative: str) -> bool:
         except (OSError, ValueError, TypeError):
             return False
         return not copy.exists()
-
 
 class TestIssue461UpgradeDryRun(unittest.TestCase):
     def test_cursor_and_opencode_dry_run_plans(self):

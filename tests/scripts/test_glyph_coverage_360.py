@@ -12,10 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "addons/design-skills/scripts/glyph_coverage.py"
 ARABIC = (ROOT / "tests/fixtures/design-413/glyph/arabic.txt").read_text(encoding="utf-8").strip()
 
-
 def _cli(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, check=False)
-
 
 def _load():
     spec = importlib.util.spec_from_file_location("glyph_coverage_360", SCRIPT)
@@ -23,7 +21,6 @@ def _load():
     assert spec.loader is not None
     spec.loader.exec_module(module)
     return module
-
 
 def _install_fake(cmap_for) -> None:
     ttlib = types.ModuleType("fontTools.ttLib")
@@ -44,7 +41,6 @@ def _install_fake(cmap_for) -> None:
     sys.modules["fontTools"] = package
     sys.modules["fontTools.ttLib"] = ttlib
 
-
 def test_missing_font_or_fonttools_is_unverified(tmp_path: Path) -> None:
     present = tmp_path / "present.ttf"
     present.write_bytes(b"not-a-font")
@@ -56,14 +52,12 @@ def test_missing_font_or_fonttools_is_unverified(tmp_path: Path) -> None:
         assert "unverified" in folded
         assert "verified" not in folded.replace("unverified", "")
 
-
 def test_presence_check_does_not_say_verified(tmp_path: Path) -> None:
     present = tmp_path / "present.ttf"
     present.write_bytes(b"not-a-font")
     proc = _cli("--font", str(present), "--text", ARABIC)
     assert proc.returncode != 0
     assert "verified" not in proc.stdout.casefold().replace("unverified", "")
-
 
 def test_latin_cmap_fails_with_uncovered_count(tmp_path: Path, capsys) -> None:
     font = tmp_path / "latin.ttf"
@@ -76,7 +70,6 @@ def test_latin_cmap_fails_with_uncovered_count(tmp_path: Path, capsys) -> None:
     assert str(len(set(ARABIC))) in out
     assert "shaping" in out.casefold()
     assert "bidi" in out.casefold()
-
 
 def test_arabic_cmap_passes_without_verified_label(tmp_path: Path, capsys) -> None:
     font = tmp_path / "arabic.ttf"

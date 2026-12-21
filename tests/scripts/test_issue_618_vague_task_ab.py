@@ -13,7 +13,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 EXP = ROOT / "evals" / "experiments" / "vague-task-ab"
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -22,7 +21,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class VagueTaskAbTests(unittest.TestCase):
     @classmethod
@@ -98,7 +96,6 @@ class VagueTaskAbTests(unittest.TestCase):
         template = ROOT / ".github" / "ISSUE_TEMPLATE" / "experiment_report.yml"
         text = template.read_text(encoding="utf-8")
         self.assertIn("Evidence is a committed path, a release asset, or an issue attachment, never an absolute path on a developer's machine.", text, )
-
 
 if __name__ == "__main__":
     unittest.main()

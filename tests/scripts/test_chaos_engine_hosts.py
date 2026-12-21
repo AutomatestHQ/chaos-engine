@@ -20,7 +20,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -53,33 +52,25 @@ _COPILOT_HOOK_EVENTS = {
     "notification",
 }
 
-
 _GROK_EVENTS = ("session_start", "subagent_start", "user_prompt_submit", "pre_tool_use", "post_tool_use", "post_tool_use_failure", "stop", "subagent_stop", "session_end")
 _MAVEN_COMMIT = "4475ff6c61f23ea9a93cb6d5665a63235ef2ef36"
 
-
 def _mt_st(m, r): return m.maven_tools_cache_status(root=r)["status"]
 
-
 def _ms(m, p): return m.mempalace_runtime_status(p)["status"]
-
 
 def _ce(t): return _consumer(t, "# ChaosEngine\n", "utf-8")
 def _out(c): return c.stdout + c.stderr
 def _imp(m, p): return m.initialize_mempalace_runtime(p)
 def _inst1(m, p): return m.install(p, core_commit="1" * 40)
 
-
 def _none_map(m): return {k: None for k in m.managed_paths()}
-
 
 def _hosts():
     return load_unregistered("chaos_engine_hosts", HOSTS)
 
-
 def _tool():
     return load_unregistered("chaos_engine_tool", TOOL)
-
 
 def _rj(p: Path): return json.loads(_rt(p))
 def _wj(p: Path, obj, **kw): return _wt(p, json.dumps(obj, **kw))
@@ -131,14 +122,12 @@ def _fake_codex_runner(m, project: Path, root: Path, mkt: str, state: dict, call
         return _mock_json(value)
     return runner
 
-
 def _consumer(tmp: str, text: str = '# C\n', enc: str = 'utf-8') -> Path:
     p = Path(tmp) / 'consumer'
     s = p / '.chaos-engine' / 'skills' / 'chaos-engine' / 'SKILL.md'
     s.parent.mkdir(parents=True)
     s.write_text(text, encoding=enc)
     return p
-
 
 class _TmpConsumer:
     def __init__(self, text: str = '# C\n', enc: str = 'utf-8'):
@@ -152,7 +141,6 @@ class _TmpConsumer:
             raise
     def __exit__(self, *exc):
         return self._t.__exit__(*exc)
-
 
 def create_sqlite_exact_state(path: Path) -> None:
     database = sqlite3.connect(path)
@@ -188,7 +176,6 @@ def create_sqlite_exact_state(path: Path) -> None:
     finally:
         database.close()
 
-
 def create_chroma_state(path: Path) -> None:
     database = sqlite3.connect(path)
     try:
@@ -213,11 +200,9 @@ def create_chroma_state(path: Path) -> None:
     finally:
         database.close()
 
-
 # These suites pin the opted-in MCP rendering; the default (CLI-only)
 # catalog is covered by test_mcp_opt_in_6199 (#6199).
 _WITH_MCP = None
-
 
 def setUpModule():
     global _WITH_MCP
@@ -227,11 +212,9 @@ def setUpModule():
     _WITH_MCP = _mock.patch.dict(_os.environ, {"CHAOS_ENGINE_WITH_MCP": "1"})
     _WITH_MCP.start()
 
-
 def tearDownModule():
     if _WITH_MCP is not None:
         _WITH_MCP.stop()
-
 
 class ChaosEngineHostsTest(unittest.TestCase):
     def test_hook_receipt_reports_exact_hash_trust_and_restart_only_on_change(self):
@@ -602,7 +585,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertEqual("healthy", receipt["clients"]["codex"]["status"])
             self.assertEqual(1, sum(command[1:] == ["plugin", "marketplace", "remove", marketplace_name] for command in calls))
 
-
     def test_stale_owned_marketplaces_extracts_all_ce_owned_from_multi_error(self):
         module = _hosts()
         with _TD() as temporary:
@@ -733,7 +715,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertIn("claude", status)
         self.assertEqual("prune:claude", calls[0])
         self.assertIn("plugin marketplace list --json", calls)
-
 
     def test_activation_preserves_unclassified_broken_marketplace(self):
         module = _hosts()
@@ -1221,7 +1202,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertIn("wait_budget_s", script)
         self.assertIn("except (TypeError,ValueError)", script)
 
-
     def test_lifecycle_hook_invalid_wait_ms_with_markers_waits(self):
         """#7492/#7434: markers + invalid WAIT_MS must not NaN-instant; default 60s (JS parity)."""
         module = _hosts()
@@ -1265,7 +1245,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                     with contextlib.suppress(Exception):
                         planter.wait(timeout=5)
         self.assertEqual(60.0, module.guard_wait_budget_seconds("not-a-number"))
-
 
     def test_lifecycle_hook_negative_wait_ms_with_markers_temps_immediately(self):
         """#7434: negative WAIT_MS → 0s budget; markers still present → TEMP deny."""
@@ -3858,7 +3837,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
 
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_host_tests_are_reached_by_pull_request_gate.
 
-
 class HostReceiptImageTest(unittest.TestCase):
     def test_decode_images_keeps_receipt_keys_when_live_inventory_shrinks(self) -> None:
         hosts = _hosts()
@@ -3906,7 +3884,6 @@ class CompanionPinTest(unittest.TestCase):
         self.assertNotIn("You are a lazy senior developer", entrypoint)
         self.assertNotIn("@caveman-ai/cli", entrypoint)
 
-
 class ClientCommandNoneOutputTest(unittest.TestCase):
     """#6975: Windows returned stdout None and json.loads(None) failed activation."""
 
@@ -3921,7 +3898,6 @@ class ClientCommandNoneOutputTest(unittest.TestCase):
         self.assertEqual("", result.stdout)
         with self.assertRaisesRegex(RuntimeError, r"`claude plugin list --json` returned invalid JSON"):
             hosts.client_json("claude", ["plugin", "list", "--json"], Path("."), runner=runner)
-
 
 class TokenEconomyWave2HostsParityTest(unittest.TestCase):
     """#6178 / #6179 parity rows."""
@@ -3945,7 +3921,6 @@ class TokenEconomyWave2HostsParityTest(unittest.TestCase):
                 document = self.hosts.lifecycle_hooks_document(host, managed_python=managed).decode("utf-8")
                 self.assertNotIn(str(managed), document)
                 self.assertIn("python3", document)
-
 
 class Ws3HostSliceTest(unittest.TestCase):
     def test_posix_centralized_wording_and_light_preference(self):
@@ -4017,7 +3992,6 @@ class Ws3HostSliceTest(unittest.TestCase):
         self.assertIn('globs: "tests/**,src/test/**,*test*.*"', cursor)
         self.assertIn("invalid partition", copilot)
         self.assertIn(".chaos-engine/references/test-design.md", claude)
-
 
 if __name__ == "__main__":
     unittest.main()

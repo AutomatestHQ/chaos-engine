@@ -35,14 +35,12 @@ from runtime.repo_layout import installer_entry  # noqa: E402
 COMMIT = "1" * 40
 REPOSITORY = "AutomatestHQ/chaos-engine"
 
-
 def load(name: str):
     spec = importlib.util.spec_from_file_location(f"ce_layout_{name}", ROOT / f"{name}.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 BOOT = load("bootstrap")
 
@@ -63,7 +61,6 @@ SOURCE = {
 }
 ORIGIN_ONLY = {"CONTRIBUTING.md", "CHANGELOG.md", ".github/workflows/ci.yml", "docs/research.md", "SECURITY.md", "CODE_OF_CONDUCT.md", "ROADMAP.md", "tests/test_x.py", }
 
-
 class Response(io.BytesIO):
     def __enter__(self):
         return self
@@ -71,10 +68,8 @@ class Response(io.BytesIO):
     def __exit__(self, *_args):
         self.close()
 
-
 def blob(path: str, content: bytes) -> dict:
     return {"path": path, "mode": "100644", "type": "blob", "size": len(content), "sha": BOOT.git_blob_sha1(content), }
-
 
 def tree_entries(files: dict[str, bytes]) -> list[dict]:
     rows = [blob(path, content) for path, content in files.items()]
@@ -87,7 +82,6 @@ def tree_entries(files: dict[str, bytes]) -> list[dict]:
     rows += [{"path": d, "mode": "040000", "type": "tree", "sha": "f" * 40} for d in sorted(expanded)]
     return rows
 
-
 def one_level(files: dict[str, bytes], tree_sha) -> list[dict]:
     rows = []
     for name in sorted({PurePosixPath(p).parts[0] for p in files}):
@@ -97,10 +91,8 @@ def one_level(files: dict[str, bytes], tree_sha) -> list[dict]:
             rows.append({"path": name, "mode": "040000", "type": "tree", "sha": tree_sha(name)})
     return rows
 
-
 def tree_sha_of(files: dict[str, bytes]) -> str:
     return BOOT.source_directory_tree_sha({k: (v, False) for k, v in files.items()})
-
 
 def tarball(files: dict[str, bytes], top: str = "AutomatestHQ-chaos-engine-1111111") -> bytes:
     raw = io.BytesIO()
@@ -111,7 +103,6 @@ def tarball(files: dict[str, bytes], top: str = "AutomatestHQ-chaos-engine-11111
             info.mode = 0o644
             archive.addfile(info, io.BytesIO(content))
     return gzip.compress(raw.getvalue())
-
 
 class FakeGitHub:
     """Serves one commit whose repository is either root-layout or nested."""
@@ -157,7 +148,6 @@ class FakeGitHub:
             return Response(tarball(self.files))
         raise urllib.error.HTTPError(url, 404, "unexpected", {}, None)
 
-
 def download(fake: FakeGitHub, destination: Path) -> Path:
     # URL assertions require a cold blob cache. A warm git-oid cache skips the GET.
     cache = destination / "blob-cache"
@@ -165,10 +155,8 @@ def download(fake: FakeGitHub, destination: Path) -> Path:
     with mock.patch.object(BOOT.time, "sleep"), mock.patch.dict(os.environ, {"CHAOS_ENGINE_CACHE_DIR": str(cache)}):
         return BOOT.download_source_remote(REPOSITORY, COMMIT, destination, opener=fake)
 
-
 def installed(source: Path) -> set[str]:
     return {p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file()}
-
 
 class RootLayoutTest(unittest.TestCase):
     def test_root_tree_fixture_installs_root_source(self):
@@ -214,7 +202,6 @@ class RootLayoutTest(unittest.TestCase):
                     BOOT.download_source_remote(REPOSITORY, COMMIT, Path(temporary), opener=opener)
             self.assertFalse((Path(temporary) / "chaos-engine").exists())
 
-
 HARNESS_SOURCE = {
     "harness/skills/chaos-engine/SKILL.md": b"skill\n",
     "installer/install.py": b"# installer\n",
@@ -231,7 +218,6 @@ HARNESS_SOURCE = {
     "harness/references/CHANGELOG.md": b"kept: not at the root\n",
 }
 
-
 class HarnessLayoutTest(unittest.TestCase):
     def test_harness_tree_fixture_installs_harness_source(self):
         self.assertNotIn("chaos-engine", {PurePosixPath(path).parts[0] for path in HARNESS_SOURCE})
@@ -247,7 +233,6 @@ class HarnessLayoutTest(unittest.TestCase):
         self.assertTrue(raw)
         self.assertFalse([u for u in raw if f"/{COMMIT}/chaos-engine/" in u], raw)
 
-
 class NestedLayoutTest(unittest.TestCase):
     def test_nested_fixture_keeps_legacy_prefix(self):
         nested = {f"chaos-engine/{k}": v for k, v in SOURCE.items()}
@@ -260,7 +245,6 @@ class NestedLayoutTest(unittest.TestCase):
         self.assertTrue(raw)
         self.assertTrue(all(f"/{COMMIT}/chaos-engine/" in u for u in raw), raw)
         self.assertFalse(any("Main.java" in u for u in fake.urls))
-
 
 class FailClosedTest(unittest.TestCase):
     def test_neither_layout_fails_closed(self):
@@ -284,7 +268,6 @@ class FailClosedTest(unittest.TestCase):
                 download(FakeGitHub(files), Path(temporary))
             self.assertFalse((Path(temporary) / "chaos-engine").exists())
 
-
 class LocalCloneTest(unittest.TestCase):
     def test_root_layout_local_clone_copies_root_without_origin_files(self):
         with _TD() as temporary:
@@ -299,7 +282,6 @@ class LocalCloneTest(unittest.TestCase):
             source = BOOT.copy_source_from_local_clone(clone, out)
             self.assertEqual(set(SOURCE) - ORIGIN_ONLY, installed(source))
             self.assertEqual(clone.resolve(), BOOT.resolve_local_clone(clone))
-
 
     def test_root_skill_wins_over_a_nested_folder_in_the_same_clone(self):
         with _TD() as temporary:
@@ -337,7 +319,6 @@ class LocalCloneTest(unittest.TestCase):
             module_spec.loader.exec_module(module)
             with mock.patch.dict(os.environ, {module.LOCAL_CLONE_ENV: ""}):
                 self.assertEqual(clone.resolve(), module.resolve_local_clone())
-
 
 class InstallerOmitTest(unittest.TestCase):
     def test_origin_only_repo_files_stay_out_of_adopter_payload(self):
@@ -387,7 +368,6 @@ class InstallerOmitTest(unittest.TestCase):
         self.assertEqual({}, packs)
         with self.assertRaisesRegex(ValueError, "download limit"):
             BOOT._collect_tarball_files(Archive(Member("top/chaos-engine/skills/chaos-engine/SKILL.md", over)), expected=None, expected_by_repo=None, identities={})
-
 
 class KnownSizeDownloadProgressTest(unittest.TestCase):
     """A pipe gets one progress line for a known-size download and none otherwise (#67)."""
@@ -441,7 +421,6 @@ class KnownSizeDownloadProgressTest(unittest.TestCase):
                 reporter._stop.set()
                 reporter._thread = None
 
-
 class WrapperDefaultTest(unittest.TestCase):
     def resolve_sh(self, *args: str, **env: str) -> list[str]:
         clean = {k: v for k, v in os.environ.items() if not k.startswith("CHAOS_ENGINE_")}
@@ -477,7 +456,6 @@ class WrapperDefaultTest(unittest.TestCase):
         ).stdout.strip().splitlines()[-1]
         self.assertEqual(f"{REPOSITORY}|main||https://raw.githubusercontent.com/{REPOSITORY}/main/bootstrap.py", out)
 
-
 class Utf8TextStreamTest(unittest.TestCase):
     def test_reconfigure_lets_arrow_write_and_main_calls_it(self):
         class Stream:
@@ -509,7 +487,6 @@ class Utf8TextStreamTest(unittest.TestCase):
         self.assertEqual("→", stream.written)
         bootstrap = BOOT
         self.assertIn("utf8_text_stream(sys.stdout)", inspect.getsource(bootstrap.main))
-
 
 if __name__ == "__main__":
     unittest.main()

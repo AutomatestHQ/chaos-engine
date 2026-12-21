@@ -21,18 +21,15 @@ from runtime.repo_layout import execution_workflows_corpus, ensure_import_path, 
 ensure_import_path(_Path(__file__).resolve().parents[2])
 from scripts.ci import env_doctor as mod  # noqa: E402
 
-
 ROOT = Path(__file__).resolve().parents[2]
 BANNED_TOKENS = ("ShaftHQ", "SHAFT_ENGINE")
 SKILL_DIRS = (skills_root(ROOT) / "test-env-setup", skills_root(ROOT) / "test-engineering", )
-
 
 class _Proc:
     def __init__(self, stdout: str = "", stderr: str = "", code: int = 0) -> None:
         self.stdout = stdout
         self.stderr = stderr
         self.returncode = code
-
 
 class _Body:
     def __init__(self, payload: bytes, status: int = 200) -> None:
@@ -49,10 +46,8 @@ class _Body:
     def __exit__(self, *_args: object) -> bool:
         return False
 
-
 def _json_body(payload: dict) -> _Body:
     return _Body(json.dumps(payload).encode())
-
 
 def _frontmatter_description(text: str) -> str:
     match_end = text.find("\n---\n", 4)
@@ -61,7 +56,6 @@ def _frontmatter_description(text: str) -> str:
         if line.startswith("description:"):
             return " ".join(line.split(":", 1)[1].strip().strip("'\"").split())
     return ""
-
 
 def _ready_runner(argv: list[str], **_kwargs: object) -> _Proc:
     name = os.path.basename(argv[0]).lower()
@@ -108,7 +102,6 @@ def _ready_runner(argv: list[str], **_kwargs: object) -> _Proc:
         return _Proc('{"devices":{"runtime":[{"name":"iPhone 16","isAvailable":true}]}}')
     return _Proc("unexpected " + " ".join(argv), code=1)
 
-
 def _statuses(argv: list[str], **kwargs: object):
     calls: list[list[str]] = []
 
@@ -124,7 +117,6 @@ def _statuses(argv: list[str], **kwargs: object):
 
     code, out, err = _invoke(argv, runner=runner, urlopen=urlopen, **kwargs)
     return code, out, err, calls
-
 
 def _invoke(argv: list[str], *, system: str = "Linux", env: dict[str, str] | None = None, which_map: dict[str, str | None] | None = None, which_fn=None, runner=None, urlopen=None, ):
     env = {} if env is None else env
@@ -151,10 +143,8 @@ def _invoke(argv: list[str], *, system: str = "Linux", env: dict[str, str] | Non
         code = mod.main(argv)
     return code, stdout.getvalue(), stderr.getvalue()
 
-
 def _check_map(payload: dict) -> dict[str, dict]:
     return {item["id"]: item for item in payload["checks"]}
-
 
 class EnvDoctorTest(unittest.TestCase):
     def test_report_exits_0_when_all_tools_absent(self) -> None:
@@ -594,7 +584,6 @@ class EnvDoctorTest(unittest.TestCase):
             "security-audit",
         ):
             self.assertIn(needle, pattern_text, needle)
-
 
 if __name__ == "__main__":
     unittest.main()

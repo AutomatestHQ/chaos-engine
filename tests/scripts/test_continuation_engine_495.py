@@ -20,7 +20,6 @@ TOOL = tool_entry(ROOT)
 GUARD = hooks_root(ROOT) / "guard.py"
 DISPATCH = skills_root(ROOT) / "local-agency" / "scripts" / "dispatch.py"
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -28,11 +27,9 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(mod)
     return mod
 
-
 CG = _load("ce_test_cg", hooks_root(ROOT) / "continuation_gate.py")
 LEDGER = _load("ce_test_ledger", runtime_root(ROOT) / "task_ledger.py")
 SURFACES = _load("ce_test_surfaces", runtime_root(ROOT) / "hook_surfaces.py")
-
 
 class ContinuationEngine495Test(unittest.TestCase):
     def _env(self, root: Path, **extra: str) -> dict[str, str]:
@@ -413,7 +410,6 @@ class ContinuationEngine495Test(unittest.TestCase):
             self.assertIn("render_snapshot drift warning", summary.read_text(encoding="utf-8"))
             self.assertEqual(1, rs.compare_with_base(repo, "no-such-ref-xyz")[0])
             self.assertEqual(1, rs.compare_with_base(repo, "-f")[0])
-
 
 if __name__ == "__main__":
     unittest.main()

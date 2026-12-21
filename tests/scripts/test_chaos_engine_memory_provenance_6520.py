@@ -10,7 +10,6 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, runtime_root  # noqa: E402
 
-
 def load(path: pathlib.Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -18,7 +17,6 @@ def load(path: pathlib.Path, name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 
 class MemoryProvenanceTest(unittest.TestCase):
     @classmethod
@@ -101,7 +99,6 @@ class MemoryProvenanceTest(unittest.TestCase):
         self.assertTrue(self.prov.is_promotable(self.prov.promote_local(item, by="owner")))
         nested = {"origin": None, "trust": None, "provenance": {"origin": "org-hub", "trust": "verified", "verifiedBy": "ci", "verifiedAt": 1}}
         self.assertEqual("org-hub", self.prov.read_provenance(nested)["origin"])
-
 
 if __name__ == "__main__":
     unittest.main()

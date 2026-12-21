@@ -14,7 +14,6 @@ ASSIGNMENT = re.compile(
     r"[A-Za-z0-9._~+/=-]{16,}"
 )
 
-
 def sample(sessions: list[dict[str, Any]], *, n: int = 30, seed: int = 0, preset: str = "random") -> dict[str, Any]:
     if preset not in {"errors", "long", "denied", "random"}:
         raise ValueError("preset must be errors|long|denied|random")
@@ -41,7 +40,6 @@ def sample(sessions: list[dict[str, Any]], *, n: int = 30, seed: int = 0, preset
     random.Random(seed).shuffle(ordered)
     return {"sessions": ordered[:n], "dropped": dropped, "preset": preset, "seed": seed}
 
-
 def _label_error(sid: str, labels: dict[str, dict[str, Any]]) -> str | None:
     label = labels.get(sid)
     if not isinstance(label, dict):
@@ -54,7 +52,6 @@ def _label_error(sid: str, labels: dict[str, dict[str, Any]]) -> str | None:
     if verdict == "problematic" and not str(label.get("first_failure_span") or "").strip():
         return "first-failure"
     return None
-
 
 def build_cohort(
     name: str,
@@ -71,13 +68,11 @@ def build_cohort(
             raise ValueError(f"{sid}: {reason}")
     return {"name": name, "sessions": list(session_ids), "severity": severity}
 
-
 def rank(cohorts: list[dict[str, Any]]) -> list[dict[str, Any]]:
     def score(cohort: dict[str, Any]) -> int:
         return len(cohort.get("sessions") or []) * int(cohort.get("severity") or 0)
 
     return sorted(cohorts, key=lambda cohort: (-score(cohort), str(cohort.get("name") or "")))
-
 
 def pin(name: str, evaluator: str, session: dict[str, Any], fixing_pr: str) -> dict[str, Any]:
     """One redacted session plus a code evaluator, as a regression task."""
@@ -94,7 +89,6 @@ def pin(name: str, evaluator: str, session: dict[str, Any], fixing_pr: str) -> d
         "fixing_pr": fixing_pr,
     }
 
-
 ASSERTION_CLASSES = (
     "always_pass_both",
     "always_fail_both",
@@ -103,7 +97,6 @@ ASSERTION_CLASSES = (
     "high_variance",
     "insufficient_data",
 )
-
 
 def _validate_token_usage(token_usage: dict[str, Any] | None) -> dict[str, int | float | None] | None:
     import math
@@ -122,7 +115,6 @@ def _validate_token_usage(token_usage: dict[str, Any] | None) -> dict[str, int |
             raise ValueError(f"token_usage[{key!r}] must be finite non-negative number or None")
         out[key] = val
     return out
-
 
 def classify_paired_assertions(
     treatment_runs: dict[str, list[bool]],

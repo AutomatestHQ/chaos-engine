@@ -19,7 +19,6 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
 
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -27,7 +26,6 @@ def _load(path: Path, name: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class TestEpic731InstallerSelfHeal(unittest.TestCase):
     def test_memory_timeout_lock_sweep_and_inprocess_fallback(self):
@@ -170,7 +168,6 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
             self.assertTrue(resolved.values["install.migrate_to_user"])
         self.assertIn("CHAOS_ENGINE_MIGRATE_TO_USER", (ROOT / "install.sh").read_text(encoding="utf-8"))
         self.assertIn("CHAOS_ENGINE_MIGRATE_TO_USER", (ROOT / "install.ps1").read_text(encoding="utf-8"))
-
 
 class TestEpic731CreditsAndAttribution(unittest.TestCase):
     def test_bulk_issue_pagination_early_stop_and_pr_exclusion_730(self):
@@ -384,7 +381,6 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
             self.assertEqual(1, msg.count("11061082+AfnanElnomrosy@users.noreply.github.com"))
             self.assertNotIn("19201898+MohabMohie@users.noreply.github.com", msg)
 
-
 class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
     def test_migrate_to_user_routing_across_cli_user_layer_install_and_hint(self):
         cli = _load(ROOT / "installer" / "cli.py", "ce_cli_mig_fix")
@@ -500,7 +496,6 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
         self.assertEqual(130, rc)
         self.assertIn("ChaosEngine: interrupted (exit 130).", stderr.getvalue())
         self.assertNotIn("Traceback", stderr.getvalue())
-
 
 class TestIssues742To744SelectiveHostsDryRunAndWindowsStoreStub(unittest.TestCase):
     def test_issues_742_to_744(self):

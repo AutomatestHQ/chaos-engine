@@ -32,7 +32,6 @@ from runtime import (  # noqa: E402
 )
 from runtime.repo_layout import hooks_root, installer_entry, tool_entry  # noqa: E402
 
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -42,12 +41,10 @@ def _load(path: Path, name: str):
     spec.loader.exec_module(module)
     return module
 
-
 def _iso_tasks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "tasks"))
     monkeypatch.setenv("CHAOS_ENGINE_STICKY_CHECKLIST", "1")
     monkeypatch.chdir(tmp_path)
-
 
 def _fake_source(root: Path) -> None:
     payload = (
@@ -66,7 +63,6 @@ def _fake_source(root: Path) -> None:
         path = root / "harness" / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(rel + "\n", encoding="utf-8")
-
 
 # 1. Cross-tool inheritance suppression (project & user layers, launch.py & launch.js)
 def test_suite1_cross_tool_inheritance_suppression(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -96,7 +92,6 @@ def test_suite1_cross_tool_inheritance_suppression(tmp_path: Path, monkeypatch: 
                 completed = subprocess.run([node, str(launch_js), "claude", "PreToolUse"], input="{}", env={**os.environ, "CHAOS_ENGINE_LAYER": layer, **foreign_env}, capture_output=True, text=True, check=False, cwd=tmp_path, )
                 assert completed.returncode == 0
                 assert completed.stdout == ""
-
 
 # 2. Legacy hooks, companion JS hooks, duplicate skills & stale hashed cache cleanup
 def test_suite2_legacy_hooks_companion_plugins_and_stale_cache_cleanup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -166,7 +161,6 @@ def test_suite2_legacy_hooks_companion_plugins_and_stale_cache_cleanup(tmp_path:
     user_layer.install_user_layer(home=home, project=project, source=src, commit="abc", hosts=("grok",))
     assert not (home / ".grok" / "hooks" / "chaos-engine.json").exists()
 
-
 # 3. Official 8-host event schema conformance across project + user configs
 def test_suite3_official_eight_host_schema_conformance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     kernel = _load(hooks_root(ROOT) / "kernel.py", "ce_epic650_kernel")
@@ -212,7 +206,6 @@ def test_suite3_official_eight_host_schema_conformance(tmp_path: Path, monkeypat
     assert hook_surfaces.opencode_plugin_source() != ""
     assert (home / ".codex" / "hooks.json").is_file()
 
-
 # 4. Plan clear-before-fill & ledger epoch isolation
 def test_suite4_plan_clear_before_fill_and_epoch_isolation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _iso_tasks(tmp_path, monkeypatch)
@@ -254,7 +247,6 @@ def test_suite4_plan_clear_before_fill_and_epoch_isolation(tmp_path: Path, monke
     assert plan_model.load("session") is not None
     guard._clear_stale_session_plan(tmp_path, "fresh-top-session")
     assert plan_model.load("session") is None
-
 
 # 5. Plan TUI visual & width assertions
 def test_suite5_plan_tui_visual_width_and_geometry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -301,7 +293,6 @@ def test_suite5_plan_tui_visual_width_and_geometry(tmp_path: Path, monkeypatch: 
     assert any(arg.startswith("--geometry=96x") for arg in popped[0])
     assert "--hide-menubar" in popped[0]
 
-
 # 6. End-to-end 0/9 -> 9/9 auto-advancement
 def test_suite6_end_to_end_nine_step_auto_advancement(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _iso_tasks(tmp_path, monkeypatch)
@@ -336,7 +327,6 @@ def test_suite6_end_to_end_nine_step_auto_advancement(tmp_path: Path, monkeypatc
     assert all(step["status"] == "done" for step in final["steps"])
     assert final["steps"][6]["evidence"][0]["kind"] == "commit"
     assert final["steps"][8]["evidence"][0]["ref"] == "#654"
-
 
 def test_review1_regressions_named_plan_checklist_repo_local_and_subdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     guard = _load(hooks_root(ROOT) / "guard.py", "ce_epic650_guard")
@@ -388,7 +378,6 @@ def test_review1_regressions_named_plan_checklist_repo_local_and_subdir(tmp_path
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(local_tasks))
     assert plan_model.load("named-local")["steps"][0]["status"] == "done"
 
-
 def test_review2_linked_worktree_overlay_fallback_resolves_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = tmp_path / "wt-repo"
     (repo / ".git").mkdir(parents=True)
@@ -421,7 +410,6 @@ def test_review2_linked_worktree_overlay_fallback_resolves_runtime(tmp_path: Pat
         if old_model is not None:
             sys.modules["plan_model"] = old_model
 
-
 def test_review2_clear_stale_session_plan_never_stamps_marker_when_autoseed_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _iso_tasks(tmp_path, monkeypatch)
     plan_model.save(plan_model.fresh_plan("session", [plan_model.blank_step("s1", "Old", "done")], now=5.0))
@@ -432,7 +420,6 @@ def test_review2_clear_stale_session_plan_never_stamps_marker_when_autoseed_miss
     marker = tmp_path / ".chaos-engine-state" / "sessions" / "sess-no-autoseed.plan-cleared"
     assert not marker.exists()
     assert plan_model.load("session") is not None
-
 
 def test_review2_mirror_todo_tool_does_not_overwrite_completed_named_plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _iso_tasks(tmp_path, monkeypatch)
@@ -449,7 +436,6 @@ def test_review2_mirror_todo_tool_does_not_overwrite_completed_named_plan(tmp_pa
     sess = plan_model.load("session-abc12345")
     assert sess is not None
     assert [s["title"] for s in sess["steps"]] == ["Brand new session task"]
-
 
 def test_review2_shell_mutations_trigger_begin_diff_and_direct_edits_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     guard = _load(hooks_root(ROOT) / "guard.py", "ce_epic650_guard_shell_diff")
@@ -473,7 +459,6 @@ def test_review2_shell_mutations_trigger_begin_diff_and_direct_edits_log(tmp_pat
         log_path = repo / ".chaos-engine-state" / "direct-edits.jsonl"
         assert log_path.is_file(), f"missing direct-edits.jsonl for {cmd}"
         assert "README.md" in log_path.read_text(encoding="utf-8")
-
 
 # 7. Issue #658: Session-scoped plan isolation, Antigravity native todo mirroring, and empty-state TUI
 def test_issue_658_fresh_session_hides_stale_named_plan_and_renders_empty_tui(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -507,7 +492,6 @@ def test_issue_658_fresh_session_hides_stale_named_plan_and_renders_empty_tui(tm
     assert "Ready" in rendered
     assert "0/0 done" in rendered
     assert "policy-645" not in rendered
-
 
 def test_issue_658_subagent_and_antigravity_native_steps_bind_fresh_plan_without_hijack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _iso_tasks(tmp_path, monkeypatch)
@@ -552,7 +536,6 @@ def test_issue_658_subagent_and_antigravity_native_steps_bind_fresh_plan_without
     assert plan_cli.latest_active_task(root=tmp_path) == "policy-645"
     guard._session_start_output({"hook_event_name": "PreCompact", "session_id": "agy-sess-88", "cwd": str(tmp_path)}, "PreCompact", "agy-sess-88", "tok", )
     assert plan_cli.latest_active_task(root=tmp_path) == "policy-645"
-
 
 # 8. Issue #674: Unified Grok Build / Cursor plan & todo_write mirroring parity
 def test_issue_674_unified_grok_cursor_plan_mirroring(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -627,7 +610,6 @@ def test_issue_674_unified_grok_cursor_plan_mirroring(tmp_path: Path, monkeypatc
         md_plan = plan_model.load(f"session-{sid}")
         assert [s["status"] for s in md_plan["steps"]] == ["pending", "done"]
 
-
 # 9. Consolidated #668 hook stability tests (#673 Wave 1)
 def _hook_env_668(tmp: Path) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("CHAOS_ENGINE_")}
@@ -645,10 +627,8 @@ def _hook_env_668(tmp: Path) -> dict[str, str]:
     )
     return env
 
-
 def _run_hook_668(cwd: Path, event: dict, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, str(hooks_root(ROOT) / "guard.py")], input=json.dumps(event), capture_output=True, text=True, check=False, cwd=str(cwd), env=env, )
-
 
 def test_hook_runtime_stability_668_stop_dedupe_and_nested_cwd(tmp_path: Path) -> None:
     import time
@@ -691,7 +671,6 @@ def test_hook_runtime_stability_668_stop_dedupe_and_nested_cwd(tmp_path: Path) -
     (ce_dir / ".chaos-engine-state" / "rogue.txt").write_text("x\n", encoding="utf-8")
     with pytest.raises(ValueError, match=r"\.chaos-engine-state/rogue\.txt"):
         install_mod.verify_install(ce_dir)
-
 
 def test_hook_runtime_stability_668_delegation_paths_and_cp1252(tmp_path: Path) -> None:
     import time

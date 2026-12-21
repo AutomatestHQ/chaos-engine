@@ -25,7 +25,6 @@ if str(ROOT) not in sys.path:
 from hooks import session_scratch  # noqa: E402
 from runtime import ce_ui, dependencies, hosts, learning_session, pre_done_review, stores  # noqa: E402
 
-
 def _load_module(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -34,10 +33,8 @@ def _load_module(name: str, path: Path):
     spec.loader.exec_module(mod)
     return mod
 
-
 BOOTSTRAP = _load_module("ce_test_mega_bootstrap", ROOT / "installer" / "bootstrap.py")
 INSTALL = _load_module("ce_test_mega_install", ROOT / "installer" / "install.py")
-
 
 class Issue839PreDoneChecklistTests(unittest.TestCase):
     """#839: Verdict/Result columns, APPROVED/FIXED aliases, and decoupled checklist template."""
@@ -103,7 +100,6 @@ class Issue839PreDoneChecklistTests(unittest.TestCase):
         findings = pre_done_review.review(verdict_blocked, [ROOT])
         self.assertTrue(any("uncited gap" in item for item in findings))
         self.assertTrue(any("no alternative" in item for item in findings))
-
 
 class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
     """#840: --deliverable-root / work_roots and delegated multi-agent PDCA tracking."""
@@ -406,7 +402,6 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
             self.assertIn("enhancementsByRepo", receipt)
             self.assertIn("subagentEnhancements", receipt)
             self.assertEqual(6, len(receipt["subagentEnhancements"]))
-
 
 class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
     """#842: Subprocess timeouts/DEVNULL, watchdogs, ticker/OSC 9;4, and report formatting."""

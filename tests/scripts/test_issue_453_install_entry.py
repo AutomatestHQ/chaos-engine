@@ -36,7 +36,6 @@ COMMIT = "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18"
 INSTALL_SH = ROOT / "install.sh"
 INSTALL_PS1 = ROOT / "install.ps1"
 
-
 def _which(name: str) -> str | None:
     found = shutil.which(name)
     if found:
@@ -46,9 +45,7 @@ def _which(name: str) -> str | None:
         return str(candidate)
     return None
 
-
 PWSH = _which("pwsh")
-
 
 def _git_repo(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
@@ -56,13 +53,11 @@ def _git_repo(path: Path) -> None:
     subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=path, check=True, capture_output=True, )
     subprocess.run(["git", "config", "user.name", "T"], cwd=path, check=True, capture_output=True, )
 
-
 def _commit_file(repo: Path, name: str, data: bytes) -> None:
     target = repo / name
     target.write_bytes(data)
     subprocess.run(["git", "add", name], cwd=repo, check=True, capture_output=True)
     subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True, capture_output=True)
-
 
 def _tree_bytes(root: Path) -> dict[str, bytes]:
     found: dict[str, bytes] = {}
@@ -77,14 +72,12 @@ def _tree_bytes(root: Path) -> dict[str, bytes]:
         found[relative.as_posix()] = path.read_bytes()
     return found
 
-
 def _copy_script(source: Path, directory: Path) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / source.name
     target.write_bytes(source.read_bytes())
     target.chmod(target.stat().st_mode | stat.S_IEXEC)
     return target
-
 
 def _fake_curl(directory: Path, log: Path, *, body: str = "raise SystemExit(0)\n") -> None:
     directory.mkdir(parents=True, exist_ok=True)
@@ -111,13 +104,11 @@ def _fake_curl(directory: Path, log: Path, *, body: str = "raise SystemExit(0)\n
     )
     script.chmod(0o755)
 
-
 def _failing_curl(directory: Path, log: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     script = directory / "curl"
     script.write_text("#!/bin/sh\n" f"printf '%s\\n' \"$*\" >> {shlex.quote(str(log))}\n" "exit 99\n", encoding="utf-8", )
     script.chmod(0o755)
-
 
 def _bundle(path: Path, files: dict[str, bytes], *, corrupt: str | None = None) -> None:
     digests = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
@@ -129,7 +120,6 @@ def _bundle(path: Path, files: dict[str, bytes], *, corrupt: str | None = None) 
         for name, data in files.items():
             archive.writestr(name, data)
         archive.writestr("chaos-engine-bundle.json", manifest)
-
 
 def _base_env(path_prefix: Path | None = None) -> dict[str, str]:
     env = os.environ.copy()
@@ -161,7 +151,6 @@ def _base_env(path_prefix: Path | None = None) -> dict[str, str]:
         env["PATH"] = str(path_prefix) + os.pathsep + env.get("PATH", "")
     return env
 
-
 def _inet_lines(trace: Path) -> list[str]:
     if not trace.is_file():
         return []
@@ -170,7 +159,6 @@ def _inet_lines(trace: Path) -> list[str]:
         if "AF_INET" in line or "AF_INET6" in line:
             lines.append(line)
     return lines
-
 
 def _trace_body(line: str) -> str:
     text = line.strip()
@@ -181,7 +169,6 @@ def _trace_body(line: str) -> str:
         if sep and head.isdigit():
             text = tail
     return text
-
 
 def _net_io_calls(trace: Path) -> list[str]:
     """connect, sendto, and sendmsg lines. socket() datagram opens are not included."""
@@ -200,7 +187,6 @@ def _net_io_calls(trace: Path) -> list[str]:
             break
     return found
 
-
 def _calls_beyond(seen: list[str], allowed: list[str]) -> list[str]:
     pool = list(allowed)
     extra = []
@@ -211,12 +197,10 @@ def _calls_beyond(seen: list[str], allowed: list[str]) -> list[str]:
             extra.append(call)
     return extra
 
-
 def _require_pwsh() -> str:
     if not PWSH or not Path(PWSH).is_file():
         pytest.fail("pwsh is required to execute install.ps1")
     return PWSH
-
 
 def test_download_uses_corporate_proxy_and_custom_ca(tmp_path: Path) -> None:
     """install.sh's bootstrap download passes the proxy and the custom CA to curl."""
@@ -237,7 +221,6 @@ def test_download_uses_corporate_proxy_and_custom_ca(tmp_path: Path) -> None:
     assert completed.returncode == 0, completed.stderr + completed.stdout
     assert "--proxy" in recorded and "http://corp-proxy.example:3128" in recorded, recorded
     assert "--cacert" in recorded and str(ca) in recorded, recorded
-
 
 def test_from_bundle_sh_checks_sha256_and_opens_no_sockets(tmp_path: Path) -> None:
     project = tmp_path / "project"
@@ -273,7 +256,6 @@ def test_from_bundle_sh_checks_sha256_and_opens_no_sockets(tmp_path: Path) -> No
     assert "checksum" in (refused.stderr + refused.stdout).lower()
     assert "BUNDLE-OK" not in refused.stdout
     assert not log.is_file() or log.read_text(encoding="utf-8") == ""
-
 
 def test_from_bundle_ps1_checks_sha256_and_opens_no_sockets(tmp_path: Path) -> None:
     pwsh = _require_pwsh()
@@ -315,7 +297,6 @@ def test_from_bundle_ps1_checks_sha256_and_opens_no_sockets(tmp_path: Path) -> N
     assert "BUNDLE-OK" not in refused.stdout
     assert not log.is_file() or log.read_text(encoding="utf-8") == ""
 
-
 def test_install_sh_skips_windows_store_python3_exe(tmp_path: Path) -> None:
     store = tmp_path / "Microsoft" / "WindowsApps"
     store.mkdir(parents=True)
@@ -339,7 +320,6 @@ def test_install_sh_skips_windows_store_python3_exe(tmp_path: Path) -> None:
     completed = subprocess.run(["sh", str(INSTALL_SH)], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60, check=False, )
     assert completed.returncode == 0, completed.stderr
     assert completed.stdout.strip() == "python"
-
 
 def test_install_ps1_skips_windows_store_python3_exe(tmp_path: Path) -> None:
     pwsh = _require_pwsh()
@@ -366,7 +346,6 @@ def test_install_ps1_skips_windows_store_python3_exe(tmp_path: Path) -> None:
     completed = subprocess.run([pwsh, "-NoProfile", "-File", str(script)], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=40, check=False, )
     assert completed.returncode == 0, completed.stderr + completed.stdout
     assert completed.stdout.strip() == "python"
-
 
 def test_antivirus_file_lock_retries_at_the_corner_delays(tmp_path, monkeypatch) -> None:
     import importlib.util
@@ -415,7 +394,6 @@ def test_antivirus_file_lock_retries_at_the_corner_delays(tmp_path, monkeypatch)
     assert found, (delays, code, stderr.getvalue()[-2000:])
     assert flaky.left == 0
     assert code == 0, stderr.getvalue()[-2000:]
-
 
 def _assert_wsl_mnt_project_relocates_cache(tmp_path: Path, project_arg: str) -> None:
     probe = subprocess.run(["unshare", "-rm", "true"], capture_output=True, text=True, timeout=30, check=False, )
@@ -466,14 +444,11 @@ def _assert_wsl_mnt_project_relocates_cache(tmp_path: Path, project_arg: str) ->
     assert (tmp_path / "wsl-result.txt.code").read_text(encoding="utf-8").strip() == "0", detail
     native.unlink(missing_ok=True)
 
-
 def test_wsl_mnt_project_relocates_cache_off_the_mount(tmp_path: Path) -> None:
     _assert_wsl_mnt_project_relocates_cache(tmp_path, "/mnt/c/proj")
 
-
 def test_wsl_mnt_dot_project_relocates_cache_off_the_mount(tmp_path: Path) -> None:
     _assert_wsl_mnt_project_relocates_cache(tmp_path, ".")
-
 
 def _interrupt_bundle_payload() -> bytes:
     # Issue #857 replaced Stage-0 whole-tree shell snapshots with scoped Python
@@ -527,7 +502,6 @@ def _interrupt_bundle_payload() -> bytes:
         """
     ).encode("utf-8")
 
-
 def _wait_for_mutation(project: Path, proc: subprocess.Popen) -> None:
     import threading
 
@@ -546,7 +520,6 @@ def _wait_for_mutation(project: Path, proc: subprocess.Popen) -> None:
         stderr = err or ""
     pytest.fail(f"install never mutated the project\nstdout={stdout}\nstderr={stderr}")
 
-
 def _wait_for_rollback(project: Path, expected_agents: bytes) -> None:
     import threading
 
@@ -559,7 +532,6 @@ def _wait_for_rollback(project: Path, expected_agents: bytes) -> None:
         ):
             return
         waiter.wait(0.05)
-
 
 def test_interrupted_install_sh_restores_pre_install_bytes(tmp_path: Path) -> None:
     project = tmp_path / "project"
@@ -597,7 +569,6 @@ def test_interrupted_install_sh_restores_pre_install_bytes(tmp_path: Path) -> No
     assert not any((state_dir / "backups").glob("*")) if (state_dir / "backups").exists() else True
     assert not log.is_file() or log.read_text(encoding="utf-8") == ""
 
-
 def test_interrupted_install_ps1_restores_pre_install_bytes(tmp_path: Path) -> None:
     pwsh = _require_pwsh()
     project = tmp_path / "project"
@@ -634,7 +605,6 @@ def test_interrupted_install_ps1_restores_pre_install_bytes(tmp_path: Path) -> N
     assert (project / "CONCURRENT.txt").read_bytes() == b"keep-concurrent\n"
     assert not any((state_dir / "backups").glob("*")) if (state_dir / "backups").exists() else True
     assert not log.is_file() or log.read_text(encoding="utf-8") == ""
-
 
 def test_interrupted_install_ps1_main_path_restores_pre_install_bytes(tmp_path: Path) -> None:
     pwsh = _require_pwsh()

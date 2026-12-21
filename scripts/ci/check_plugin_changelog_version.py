@@ -19,10 +19,8 @@ def _plugin_file(root: Path, name: str) -> Path:
         return preferred
     return root / "agent-plugins" / "chaos-engine" / name
 
-
 CHANGELOG = Path("agent-plugins/chaos-engine/CHANGELOG.md")
 COMPATIBILITY = Path("agent-plugins/chaos-engine/COMPATIBILITY.md")
-
 
 def engine_version(root: Path) -> str:
     """Return the harness VERSION, which is the plugin version."""
@@ -30,7 +28,6 @@ def engine_version(root: Path) -> str:
     if not path.is_file():
         return ""
     return path.read_text(encoding="utf-8").strip()
-
 
 def defects(root: Path) -> list[str]:
     """Return human-readable defects; empty when both files cover the version."""
@@ -51,7 +48,6 @@ def defects(root: Path) -> list[str]:
         problems.append(f"{COMPATIBILITY} does not name the harness version {version}")
     return problems
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").strip().splitlines()[0])
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
@@ -62,7 +58,6 @@ def main(argv: list[str] | None = None) -> int:
     if not problems:
         print(f"plugin changelog covers chaos-engine {engine_version(args.root)}")
     return 1 if problems else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

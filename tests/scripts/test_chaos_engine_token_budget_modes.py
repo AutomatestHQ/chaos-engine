@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, references_root  # noqa: E402
 DOC = references_root(ROOT) / "token-budget-modes.md"
 
-
 def load_lifecycle():
     path = hooks_root(ROOT) / "lifecycle.py"
     spec = importlib.util.spec_from_file_location("ce_lifecycle_budget", path)
@@ -20,7 +19,6 @@ def load_lifecycle():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class TokenBudgetModesTests(unittest.TestCase):
     @classmethod
@@ -62,7 +60,6 @@ class TokenBudgetModesTests(unittest.TestCase):
 
     def test_unknown_env_falls_back_to_balanced(self):
         self.assertEqual("balanced", self.lifecycle.resolve_token_budget_mode({"CHAOS_ENGINE_TOKEN_BUDGET": "nope"}), )
-
 
 if __name__ == "__main__":
     unittest.main()

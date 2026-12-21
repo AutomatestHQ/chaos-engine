@@ -14,14 +14,12 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, tool_entry  # noqa: E402
 MOD = ROOT / "scripts/ci/ce_version.py"
 
-
 def _load():
     spec = importlib.util.spec_from_file_location("ce_version", MOD)
     mod = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(mod)
     return mod
-
 
 class CeVersionTest(unittest.TestCase):
     @classmethod
@@ -188,7 +186,6 @@ class CeVersionTest(unittest.TestCase):
             p.write_text('{"hosts":["claude"]}\n', encoding="utf-8")
             self.assertTrue(drift.host_parity_doc_findings(root))
 
-
 class ChaosEngineVersionFloorTest(unittest.TestCase):
     """Dependabot floor: harness VERSION stays at or above 2026.10.31.12."""
 
@@ -196,7 +193,6 @@ class ChaosEngineVersionFloorTest(unittest.TestCase):
         version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
         mod = _load()
         self.assertGreaterEqual(mod.version_key(version), mod.version_key("2026.10.31.12"))
-
 
 if __name__ == "__main__":
     unittest.main()

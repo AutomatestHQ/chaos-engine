@@ -11,14 +11,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "scripts/ci/run_test_shard.py"
 
-
 def load_runner():
     spec = importlib.util.spec_from_file_location("ce_run_test_shard", RUNNER)
     module = importlib.util.module_from_spec(spec)
     assert spec is not None and spec.loader is not None
     spec.loader.exec_module(module)
     return module
-
 
 class CiShardRunnerTest(unittest.TestCase):
     @classmethod
@@ -190,7 +188,6 @@ class CiShardRunnerTest(unittest.TestCase):
             self.assertEqual(["k"],[p.name for p in src.iterdir()])
             for a,b in("ab","ba"):
                 for i in range(1,5):ns={p.name for p in(top/a/str(i)).iterdir()};self.assertIn(a,ns);self.assertNotIn(b,ns)
-
 
 if __name__ == "__main__":
     unittest.main()

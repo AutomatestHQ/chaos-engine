@@ -42,13 +42,11 @@ MOCK = textwrap.dedent(
     """
 )
 
-
 def _run(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["MCP_COUNTER"] = str(project / "count.txt")
     return subprocess.run([sys.executable, str(TOOL), "mcp", "--project", str(project), *args], cwd=project, env=env, text=True, capture_output=True, check=False, )
-
 
 def _write_server(project: Path, name: str, *, mode: str, idle: int) -> None:
     mock = project / "mock_mcp.py"
@@ -57,14 +55,12 @@ def _write_server(project: Path, name: str, *, mode: str, idle: int) -> None:
     config.parent.mkdir(parents=True, exist_ok=True)
     config.write_text(json.dumps({"mcpServers": {name: {"transport": "stdio", "command": sys.executable, "args": [str(mock)], "mode": mode, "idleTimeoutSec": idle, "callTimeoutSec": 10, "startupTimeoutSec": 20, }}}), encoding="utf-8", )
 
-
 def _alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
     except OSError:
         return False
     return True
-
 
 def test_stateless_call_exits_after_one_call(tmp_path: Path) -> None:
     _write_server(tmp_path, "demo", mode="stateless", idle=120)
@@ -81,19 +77,16 @@ def test_stateless_call_exits_after_one_call(tmp_path: Path) -> None:
     assert second_pid != pid_text
     assert not _alive(int(second_pid))
 
-
 def test_missing_server_fails_closed(tmp_path: Path) -> None:
     completed = _run(tmp_path, "call", "absent", "echo", "--json", "{}")
     assert completed.returncode != 0
     assert "missing server" in completed.stderr
-
 
 def test_proxy_shape_is_refused(tmp_path: Path) -> None:
     completed = _run(tmp_path, "add", "wrap", "--command", "npx", "--arg", "mcp-proxy", "--scope", "project", )
     assert completed.returncode != 0
     assert "proxy" in completed.stderr.casefold()
     assert not (tmp_path / ".chaos-engine" / "mcp-cli.json").exists()
-
 
 def test_stateful_lease_reuses_process_then_expires(tmp_path: Path) -> None:
     _write_server(tmp_path, "live", mode="stateful", idle=10)
@@ -133,7 +126,6 @@ def test_stateful_lease_reuses_process_then_expires(tmp_path: Path) -> None:
     waiter.join(timeout=1)
     assert not any(folder.glob("*.json"))
     assert not _alive(int(pid_text))
-
 
 def test_mcp_output_policy_flatten_and_override_fallback_976() -> None:
     sys.path.insert(0, str(ROOT / "harness"))
@@ -185,7 +177,6 @@ def test_mcp_output_policy_flatten_and_override_fallback_976() -> None:
     assert mcp_cli_config.validate_server_entry("demo", {"transport": "stdio", "command": "echo", "descriptionOverrides": {"a": {"paths": ["meta.d"]}}}, scope="user") == []
     assert mcp_cli_transport._apply_list_tools_policy({"descriptionOverrides": {"a": {"paths": ["meta.d"]}}}, {"tools": [{"name": "a", "description": "old", "meta": {"d": "new"}}]})["tools"][0]["description"] == "new"
 
-
 def test_mcp_lease_validates_entry_and_read_resource_policy_984(tmp_path: Path) -> None:
     from runtime import mcp_cli_config, mcp_cli_lease, mcp_cli_transport
 
@@ -212,7 +203,6 @@ def test_mcp_lease_validates_entry_and_read_resource_policy_984(tmp_path: Path) 
     }
     mixed = client.read_resource("file:///b", 5)
     assert len(mixed["contents"][1]["text"].encode("utf-8")) == 4
-
 
 def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Path, monkeypatch) -> None:
     import io
@@ -360,7 +350,6 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Pa
         "browser-attach", "desktop-bench-doctor", "desktop-live", "fullstack-api-db-cli", "mobile-live", "visual-oculix", "voice-duplex-session"
     ]
 
-
 def test_user_scoped_workspace_state_isolation_and_legacy_fallback(tmp_path: Path, monkeypatch) -> None:
     """User-scoped workspaces keep state out-of-tree even with harness/tool.py; legacy trust checks hold."""
     # assert-justified: split clean user-scoped repo from pre-existing .chaos-engine-state legacy repo
@@ -406,7 +395,6 @@ def test_user_scoped_workspace_state_isolation_and_legacy_fallback(tmp_path: Pat
     (clean_repo / ".chaos-engine").mkdir()
     assert user_paths.is_user_scoped_workspace(clean_repo) is False
     assert mcp_cli_lease.session_dir(clean_repo) == clean_repo / ".chaos-engine-state" / "mcp-sessions"
-
 
 def test_wave1_mcp_1048_1049_1090_1064_1073(tmp_path: Path, monkeypatch) -> None:
     import http.server
@@ -536,7 +524,6 @@ def test_wave1_mcp_1048_1049_1090_1064_1073(tmp_path: Path, monkeypatch) -> None
     assert json.loads(conn.stdout)["hosts"] == 10
     grok_toml = (fake_home / ".grok" / "config.toml").read_text(encoding="utf-8")
     assert "automation_read_root" in grok_toml and "automation_write_root" in grok_toml
-
 
 def test_r1_mcp_broker_transport_toml_and_guard_regressions(tmp_path: Path, monkeypatch) -> None:
     import http.server
@@ -744,5 +731,4 @@ def test_r1_mcp_broker_transport_toml_and_guard_regressions(tmp_path: Path, monk
             mcp_cli_lease.broker_call("demo", "ping", {}, sock=brk.endpoint, token="\ud800")
     finally:
         brk.close()
-
 

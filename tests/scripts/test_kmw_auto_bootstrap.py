@@ -27,10 +27,8 @@ _CLEAR = (
     "CHAOS_ENGINE_PROTECTED_CHECKOUTS", "GIT_DIR", "GIT_WORK_TREE",
 )
 
-
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout  # nosec B603 B607
-
 
 def _init_repo(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
@@ -46,17 +44,14 @@ def _init_repo(path: Path) -> Path:
     excl.write_text("# user rule\n*.local\n", encoding="utf-8")
     return path
 
-
 def _clear_env(monkeypatch) -> None:
     for k in _CLEAR:
         monkeypatch.delenv(k, raising=False)
-
 
 def _clean_env(home: Path) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k not in _CLEAR}
     env.update({"HOME": str(home), "USERPROFILE": str(home), "CHAOS_ENGINE_STORE_REFRESH": "0"})
     return env
-
 
 def test_first_run_creates_kmw_and_excludes_under_one_second(tmp_path: Path, monkeypatch) -> None:
     repo = _init_repo(tmp_path / "repo")
@@ -100,7 +95,6 @@ def test_first_run_creates_kmw_and_excludes_under_one_second(tmp_path: Path, mon
         hosts.initialize_mempalace_runtime(repo)
         assert hosts.mempalace_directory_status(kg.parent)["status"] == "healthy"
     assert kg.is_file()
-
 
 def test_idempotent_preserves_existing_data_and_dedupes_exclude(tmp_path: Path, monkeypatch) -> None:
     repo = _init_repo(tmp_path / "repo")
@@ -149,7 +143,6 @@ def test_idempotent_preserves_existing_data_and_dedupes_exclude(tmp_path: Path, 
     excl.write_bytes(b"\xff\xfe")
     assert stores.ensure_kmw_exclude(repo)["reason"] == "encoding" and stores.remove_kmw_exclude(repo) is False
 
-
 def test_linked_worktree_uses_git_common_dir(tmp_path: Path, monkeypatch) -> None:
     _clear_env(monkeypatch)
     primary = _init_repo(tmp_path / "primary")
@@ -176,7 +169,6 @@ def test_linked_worktree_uses_git_common_dir(tmp_path: Path, monkeypatch) -> Non
     fake_kg = spoof / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3"
     fake_kg.mkdir(parents=True)
     assert hosts._status_palace(spoof) == fake_kg.parent
-
 
 def test_fail_open_nongit_protected_and_readonly(tmp_path: Path, monkeypatch) -> None:
     _clear_env(monkeypatch)
@@ -220,7 +212,6 @@ def test_fail_open_nongit_protected_and_readonly(tmp_path: Path, monkeypatch) ->
     assert r2["knowledgeGraph"]["reason"] == "protected" and r2["wiki"]["reason"] == "protected"
     assert list(ext_p.iterdir()) == [] and list(ext_o.iterdir()) == []
 
-
 def test_entry_bootstraps_kmw_and_preserves_byte_caps(tmp_path: Path) -> None:
     repo = _init_repo(tmp_path / "entry-repo")
     env = _clean_env(tmp_path / "home")
@@ -237,7 +228,6 @@ def test_entry_bootstraps_kmw_and_preserves_byte_caps(tmp_path: Path) -> None:
     assert (repo / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3").is_file()
     assert (repo / ".memory" / "config.json").is_file() and (repo / ".chaos-engine-user" / "wiki" / "index.md").is_file()
     assert _git(repo, "status", "--porcelain", "--untracked-files=all") == ""
-
 
 def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) -> None:
     import runtime.brain_cli as brain_cli

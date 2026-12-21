@@ -17,7 +17,6 @@ import pre_done_review  # noqa: E402
 PNG = b"\x89PNG\r\n\x1a\n" + b"png"
 JPEG = b"\xff\xd8\xff" + b"jpg"
 
-
 def _plan(steps: list[dict]) -> dict:
     return {
         "schema": plan_model.SCHEMA,
@@ -30,17 +29,14 @@ def _plan(steps: list[dict]) -> dict:
         "walkthrough": "walked",
     }
 
-
 def _done(evidence: list[dict], note: str = "") -> dict:
     return {"id": "s1", "title": "Prove", "status": "done", "verify": [{"kind": "test", "spec": "pytest"}], "evidence": evidence, "note": note, }
-
 
 def _obs(tmp: Path, evidence: list[dict], *, note: str = "", task_start: float | None = 0) -> dict:
     body = {"proof_required": False, "project_root": str(tmp), "evidence_dir": str(tmp / "evidence"), "plan": _plan([_done(evidence, note)]), }
     if task_start is not None:
         body["task_start"] = task_start
     return body
-
 
 def test_file_evidence_records_utc_and_head(tmp_path: Path):
     log = tmp_path / "run.log"
@@ -50,7 +46,6 @@ def test_file_evidence_records_utc_and_head(tmp_path: Path):
     assert item["recordedAt"].endswith("Z")
     assert "T" in item["recordedAt"]
     assert isinstance(item["headSha"], str) and item["headSha"]
-
 
 def test_missing_file_or_digest_fails_and_fresh_log_passes(tmp_path: Path):
     log = tmp_path / "run.log"
@@ -73,13 +68,11 @@ def test_missing_file_or_digest_fails_and_fresh_log_passes(tmp_path: Path):
     stale = plan_gate.evidence_findings(_obs(tmp_path, [fresh], task_start=10_000))
     assert any("mtime" in item for item in stale)
 
-
 def test_no_evidence_waiver_passes_and_is_listed(tmp_path: Path):
     obs = _obs(tmp_path, [], note="no-evidence: fixture", task_start=1)
     assert plan_gate.evidence_findings(obs) == []
     assert pre_done_review.mechanical_problems(obs) == []
     assert any(line.startswith("no-evidence:") for line in plan_gate.listed_evidence(obs))
-
 
 def test_screenshot_bytes_and_location(tmp_path: Path):
     folder = tmp_path / "evidence"
@@ -117,7 +110,6 @@ def test_screenshot_bytes_and_location(tmp_path: Path):
         assert any("outside" in item for item in placed)
     finally:
         outside.unlink(missing_ok=True)
-
 
 def test_ledger_start_sha_mismatch_and_nondict(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "tasks"))
@@ -158,7 +150,6 @@ def test_ledger_start_sha_mismatch_and_nondict(tmp_path: Path, monkeypatch):
     assert any("no evidence" in line for line in nondict)
     pre = pre_done_review.mechanical_problems({"project_root": str(tmp_path), "plan": bare, "task_start": 1})
     assert any("no evidence" in line for line in pre)
-
 
 def test_recorded_at_when_mtime_is_unavailable(tmp_path: Path, monkeypatch):
     log = tmp_path / "run.log"

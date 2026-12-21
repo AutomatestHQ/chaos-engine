@@ -21,13 +21,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 @unittest.skipIf(shutil.which("git") is None, "git is required")
 class VersionFollowsCommit475Test(unittest.TestCase):
@@ -79,7 +77,6 @@ class VersionFollowsCommit475Test(unittest.TestCase):
             self.assertEqual(expected, [self.boot.derive_commit_version(repo, ref=s) for s in shas])
         subprocess.run(["git", "-C", str(repo), "checkout", "-q", shas[2]], check=True)
         self.assertEqual("1.20261201.1", self.install.resolved_source_version(repo))
-
 
 if __name__ == "__main__":
     unittest.main()

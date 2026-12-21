@@ -57,7 +57,6 @@ from hygiene_checks import (  # noqa: E402
     unencoded_file_io,
 )
 
-
 LINE_CEILING = 1700
 # Shrink-only ratchet for legacy >1700-line modules under harness/runtime and harness/hooks (#1010).
 _LEGACY_LINE_CEILINGS = {
@@ -83,113 +82,8 @@ _LEGACY_LINE_CEILINGS = {
 }
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
-# Mega branch #491/#492/#493/#495 adds small-window continuation/KV/AB artifacts.
-# Explore fixtures for the user-owned overlay raised the census from 1300.
-# Org lessons hub (#474), Windows SAC fixes (#471), and v3 architect evals (#466)
-# passed the previous 515 KiB slack (check_repo_hygiene census: 13415744 B).
-# Mega branch #490 adds installer/doctor hardening, stores, delivery-cycle docs.
-# 2026-12-07 issue 645. origin/main census was 15725341 (3299 B under 15 MiB).
-# This branch measured 15744402, 15762 B over that cap. The policy text stays.
-# 15 MiB + 128 KiB covers #645 + #650 parity/TUI/plan-sync waves and test suites.
-# 2026-12-07 issue 652. Census was 15893766 (34054 over that cap) after the
-# two-strike gate and tests/scripts/test_subagent_pillars_and_two_strike_architect.py.
-# 2026-12-07 mega PR (#657, #667, #668, #658). Census measured 15982141 (81469 over
-# the #652 cap). 15 MiB + 264 KiB covers the combined fixes and regression suites.
-# 2026-12-08 mega PR (#669, #674, #653, #673, #655, #664, #635, #671).
-# Measured census 16011229 B after #673 Wave 1 test pruning (consolidated test_delete_guard.py,
-# test_worktree_overlay.py, test_hook_runtime_stability_epic.py; 0 dead_modules).
-# Policy: generated installer/bootstrap.py counts in the tracked census; step SIZE_CAP
-# only in clean 256 KiB increments with justification after dead code/test pruning.
-# 2026-12-08 issue #690: ratcheted SIZE_CAP down to measured census + ~64 KiB buffer.
-# 2026-12-08 mega PR (#692, #696, #700, #695, #698, #699, #694): Measured census 16239879 B
-# after pruning verification (0 dead_modules, 0 consolidated redundant test files); +256 KiB over
-# the #690 332 KiB cap (+324 KiB above _BASELINE_SIZE_CAP) covers Wave 1-7 features and Diataxis docs.
-# 2026-12-10 (#734-#746): census 16.34 MB (0 dead_modules); +256 KiB for grok skills & gh_batch_api.
-# 2026-12-10 (#754-#757, #762): Measured census 16607654 B after pruning verification (0 dead_modules,
-# 0 consolidated redundant test files); +256 KiB covers 4-edge plan-tui, Studio v7, addons/artcraft-suite,
-# video-restore-relight, and generated bootstrap/reference docs.
-# 2026-12-11 (#780, #782-#792): Measured census 16911369 B after pruning verification (0 dead_modules,
-# 0 consolidated redundant test files); +256 KiB covers #788 multitab plan-TUI, #787 retro Wave 1-4,
-# #780/#782 L2 cards, #783-#786/#789-#792 fixes, and source inventory/bootstrap.
-# 2026-12-11 (#797-#799, #801-#802, #805): Measured census 17098837 B after pruning verification
-# (0 dead_modules, 0 consolidated redundant test files; tests appended to existing suites); +256 KiB
-# covers intake session-slug binding, hook scoping, thermal mine guard, mobile/ADO cards, and bootstrap.
-# 2026-12-12 (5-lane consolidation: Brain/Retro/Hooks/Parity/Budget): Measured census 17491812 B
-# after pruning verification (0 dead_modules, 0 consolidated redundant test files); +256 KiB
-# covers Graphify/MemPalace RRF, retro persistence/git-export, hook daemon/fast_path security,
-# 10-host parity/backstop fixes, and 5 lane regression suites.
-# 2026-12-13 (#829, #830, #831): Measured census 17655918 B after pruning verification
-# (0 dead_modules, 0 consolidated redundant test files); +256 KiB covers watch_pr_checks rerun
-# gate, worktree_overlay unadopt primary fallback, and Antigravity Stop/pre-push parity.
-# 2026-12-14 (Epic #855 WS-1..WS-6): Measured census 17936659 B after pruning verification
-# (0 dead_modules, 0 consolidated redundant test files; tests appended to existing suites); +256 KiB
-# covers _prompt_and_ast.py, safe_home/entropy/diff-scoped Graphify, unified status/fast-loop/recovery docs,
-# and WS-6 JevEval research memo + prototype.
-# 2026-12-14 mega PR (#862, #870-#872, #874-#877): Measured census 18215509 after pruning verification
-# (0 dead_modules, 0 consolidated redundant test files); +256 KiB covers Waves 1-3 Domain Studio,
-# ce-subagent-contract/v1, #862 tool/hook fixes, and L2 skill references.
-# 2026-12-15 (Program #894 Wave 0: #886, #888, #882 REQ-7): Measured census 18444938 after
-# pruning verification (0 dead_modules, 0 consolidated redundant test files; tests appended to
-# existing suites); +256 KiB covers upstream ponytail 4b36f09c refresh, eval worker HOME/XDG
-# isolation, and craft-anything capability probe + regression tests.
-# 2026-12-16 (Mega PR: #879-#883, #892-#893, #897-#899, #901-#903, #905, #909-#917):
-# Measured census 19224157 after pruning verification (0 dead_modules, 0 consolidated redundant
-# test files); +64 KiB covers Wave 1-3 (#915-#917, #916 merge), Round 1/2 security fixes,
-# L2 policy owners, and regenerated bootstrap/source-inventory.
-# 2026-12-17 (Shared-Brain Harness Lessons): Measured census 19298964 after pruning verification
-# (0 dead_modules, 0 consolidated redundant test files); +64 KiB covers cross-OS/cross-provider
-# shared-brain discovery, overlay safety, fixture pruning, and regression tests.
-# 2026-12-17 (Mega PR: #934, #936, #937, #939, #940, #941 + SHAFT + daily update check):
-# Measured census 19411934 after pruning verification (0 dead_modules, 21 design-skills shards
-# pruned, 0 consolidated redundant test files); +128 KiB covers artcraft-suite extended refs,
-# user-scope Doctor self-heal & heal-handoff, SHAFT Gradle/PSModulePath integration, daily
-# update check, and regenerated bootstrap/source-inventory.
-# 2026-12-18 (Mega PR #948): Measured census 19522000 after pruning verification (0 dead_modules,
-# 0 consolidated redundant test files; tests appended to existing suites); +128 KiB covers
-# Wave 1-4 hook/subagent/freshness/cleanup/retro fixes, generated reference docs, and bootstrap.
-# 2026-12-19 (PDCA R2 #984): Measured census 19616499 after pruning verification (0 dead_modules,
-# 0 consolidated_reintroduced; shared _McpClientBase extracted in mcp_cli_transport.py); +64 KiB
-# covers #984 runtime wiring, #982 trigger corpus expansion, and #986 test/doc hardening.
-# 2026-12-19 (PDCA C1 #999, #992): Measured census 19680851 after pruning verification
-# (0 dead_modules, 0 consolidated_reintroduced; shared _payload_rel_cli extracted in user_paths.py,
-# test_io.py renamed to io_helpers.py, tool.py +0 lines, bundle_bytes 7086 B +0 B); +32 KiB
-# covers entry --contract, pre-pr, delete_guard gh-merge chain, non-git stores cap/guard,
-# env_registry/settings/bootstrap regen, #992 hardening, and regression tests.
-# 2026-12-19 (PDCA C2 #998: #994-#997): Measured census 19794812 after pruning verification
-# (0 dead_modules, 0 consolidated_reintroduced; always-loaded-budget.json 7086 B +0 B,
-# skill_listing_chars 2030/2200 +0 chars, tool.py +0 lines); +96 KiB covers clean-room stdlib
-# tool_server_guard.py, verify_e2e_security_posture.py, addon/skill refs, source-inventory/index regen, and tests.
-# 2026-12-19 (PDCA C3 #1006, #1001-#1005): Measured census 19884330 after pruning verification
-# (0 dead_modules, 0 consolidated_reintroduced; always-loaded-budget.json 7086 B +0 B,
-# skill_listing_chars 2030/2200 +0 chars, tool.py +0 lines); +128 KiB covers #1006 fail-closed
-# flag-branch pruning in delete_guard_parts/02.py and AutoFA clean-room slices 1-4 (causal
-# signatures, _causal_integrity.py, memory-edge fault graph, stdlib yield_stats.py, exposure gate,
-# evals, references, THIRD_PARTY_NOTICES.md, and tests).
-# 2026-12-19 (PR #1009 gpkmw-bootstrap): Measured census 19949033 after pruning verification
-# (0 dead_modules, 0 consolidated_reintroduced; always-loaded-budget.json 7086 B +0 B,
-# tool.py +0 lines); +16 KiB covers idempotent [KMW] + anchored info/exclude auto-bootstrap,
-# full v5 .memory schema init, symlink/reparse/worktree/bare/git-env/CRLF/orphan-block guards,
-# preloaded uninstall cleanup, hosts KG-companion allowlist, and regression tests.
-# 2026-12-19 (PDCA R1 #1010): Measured census 19964628, 118060 slack after pruning verification
-# (removed dead harness/runtime/hook_timing.py, stale .secret-guard-allow:5 runtime/handoff_receipt.py,
-# 0 dead_modules, 0 consolidated_reintroduced; harness/tool.py 1700->1600 lines); +128 KiB restores
-# headroom and covers harness/ hygiene blind-spot fixes, _LEGACY_LINE_CEILINGS ratchet, and tests.
-# 2026-12-19 (PDCA R2 #1011/#1013): Measured census 20001871, 80817 slack after pruning verification (0 dead_modules).
-# 2026-12-19 (PDCA R3 #1012 partial): Measured census 20048800, 33888 slack after pruning verification (0 dead_modules).
-# 2026-12-19 (PDCA R4 #1014, #1017): Measured census 20052116, 96108 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +64 KiB over prior cap, prior slack < 32768 B).
-# 2026-12-19 (PDCA R5 #1015, #1016): Measured census 20080335, 67889 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
-# 2026-12-20 (mega #1018/#1019/#1021/#1024/#1027/#1028 + R1/R2): Measured census 20164027, 49733 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +64 KiB cap step).
-# 2026-12-20 (#1031): Measured census 20191198, 22562 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
-# 2026-12-20 (#1012/#1033/WP-02): Measured census 20055994, 157766 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
-# 2026-12-20 (#1037): Measured census 20061772, 151988 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
-# 2026-12-20 (PDCA k3 CI velocity & state hygiene): Measured census 20134332, 79428 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
-# 2026-12-20 (Wave 0 #1105/#1070/#1092/#1107/#1106/#1038): Measured census 20204930, 8830 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
-# 2026-12-20 (Wave 1 capacity + #1070 shrink): Measured census 20332268, 143636 slack after pruning verification (131 unused-private/import/whitespace cuts = -7694 B, 0 dead_modules, 0 consolidated_reintroduced; +256 KiB step approved for Waves 1-3 at +0 B L1, +0 listing).
-# 2026-12-20 (Wave 1B #1047-#1051/#1058-#1061/#1064/#1067-#1069/#1071/#1073/#1084-#1086/#1088/#1090/#1091): Measured census 20651423, 62277 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; 2nd +256 KiB step approved at +0 B L1, +0 listing).
-# 2026-12-20 (Wave 2 #1035/#1043-#1046/#1053-#1057/#1059/#1074/#1075/#1077-#1080/#1085/#1087/#1106): Measured census 20737166, 882 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +0 B L1, +0 listing).
-# 2026-12-20 (Wave 2 fence follow-up): Measured census 20725618, 12430 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; env option walk closes the remaining chdir bypass).
-# 2026-12-21 (Wave 2 merge of main): Measured census 20731901, 6147 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; compacted machine-read env registry).
-# 2026-12-21 (main-checkout fence flag order): Measured census 20732547, 5501 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; deny retargeted restore regardless of --git-dir order).
+# Prior SIZE_CAP census notes remain in git history.
+# 2026-12-21 (open-issue mega): Measured census 20730876, 7172 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; blank-line and dead-code shrink plus notices, evals, and review-backtest; restored pinned icm-architect vendor bytes).
 SIZE_CAP = 15 * 1024 * 1024 + 4892 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -331,7 +225,6 @@ FORBIDDEN_EXACT_PATHS = (
     "scripts/ci/test_env_doctor.py",
 )
 
-
 def bundle_bytes(root: Path) -> int:
     """Bytes of ``tool.py entry --full`` stdout plus bot-entry.md and AGENTS.md."""
     root = Path(root)
@@ -349,7 +242,6 @@ def bundle_bytes(root: Path) -> int:
         except OSError:
             continue
     return total
-
 
 def _entry_stdout_bytes(root: Path) -> int:
     env = os.environ.copy()
@@ -381,7 +273,6 @@ def _entry_stdout_bytes(root: Path) -> int:
     except (OSError, subprocess.SubprocessError):
         return 0
     return len(completed.stdout or b"")
-
 
 def invariant_problems(root: Path) -> list[str]:
     """Missing required phrases, and forbidden phrases in any other always-loaded file."""
@@ -415,7 +306,6 @@ def invariant_problems(root: Path) -> list[str]:
                 if re.search(str(pattern), body):
                     problems.append(f"{name}: {relative} matches {pattern}")
     return problems
-
 
 def line_ceiling(root: Path) -> list[str]:
     """Root ``*.py``, ``tool_entry(root)``, plus ``*.py`` under runtime/ and hooks/ (harness/ or flat) over ceiling.
@@ -460,7 +350,6 @@ def line_ceiling(root: Path) -> list[str]:
         failing.append(relative)
     return failing
 
-
 def _dir_is_gitignored_only(root: Path, candidate: Path) -> bool:
     """True when candidate is untracked and gitignored in a git checkout (#753)."""
     if not candidate.is_dir() or not (root / ".git").exists():
@@ -483,7 +372,6 @@ def _dir_is_gitignored_only(root: Path, candidate: Path) -> bool:
         check=False,
     )
     return untracked_non_ignored.returncode == 0 and not untracked_non_ignored.stdout.strip()
-
 
 def purity_failures(root: Path) -> list[str]:
     """Legacy skill directories, dated lesson rules, and duplicate scripts."""
@@ -526,7 +414,6 @@ def purity_failures(root: Path) -> list[str]:
                     failing.append(rel)
     return failing
 
-
 def size_failures(
     root: Path,
     *,
@@ -561,7 +448,6 @@ def size_failures(
         failures.append(f"bytes: {total} > {byte_cap}")
     return failures
 
-
 # Skill, docs, catalog, and harness-index diffs do not need the installer matrix or Core.
 _HEAVY_SKIP_EXACT = frozenset(
     {
@@ -572,9 +458,7 @@ _HEAVY_SKIP_EXACT = frozenset(
     }
 )
 
-
 _HEAVY_SKIP_PREFIXES = ("harness/skills/", "docs/brand/", "docs/assets/", "docs/guides/", "docs/reference/")
-
 
 def schedule_heavy_jobs(paths: list[str]) -> bool:
     """True when a diff should run the Core matrix.
@@ -595,7 +479,6 @@ def schedule_heavy_jobs(paths: list[str]) -> bool:
             continue
         return True
     return False
-
 
 def tracked_file_delta(root: Path, base: str | None = None) -> str:
     """Added and removed paths versus the base. Not a hygiene failure."""
@@ -631,7 +514,6 @@ def tracked_file_delta(root: Path, base: str | None = None) -> str:
             removed += 1
     return f"tracked_file_delta: +{added} -{removed} vs {ref}"
 
-
 def _latest_size_cap_comment_block(root: Path) -> list[str]:
     """Return comment lines from the last dated entry above SIZE_CAP (or all contiguous comments)."""
     script = Path(root) / "scripts" / "ci" / "check_repo_hygiene.py"
@@ -653,7 +535,6 @@ def _latest_size_cap_comment_block(root: Path) -> list[str]:
     )
     return ordered[last_dated:]
 
-
 def size_cap_comment_failures(
     root: Path, total_bytes: int, byte_cap: int = SIZE_CAP
 ) -> list[str]:
@@ -671,7 +552,6 @@ def size_cap_comment_failures(
                     f"size_cap_comment: stated slack {int(raw)} != live size_slack {live_slack}"
                 )
     return failures
-
 
 def duplicate_test_stem_findings(
     root: Path, *, max_bytes_per_test: int = 1800
@@ -708,7 +588,6 @@ def duplicate_test_stem_findings(
         "high_boilerplate": high_boilerplate,
     }
 
-
 def size_cap_bump_failures(
     root: Path, byte_cap: int = SIZE_CAP, base_cap: int = _BASELINE_SIZE_CAP
 ) -> list[str]:
@@ -725,7 +604,6 @@ def size_cap_bump_failures(
     if stem_info["consolidated_reintroduced"]:
         failures.append(f"size_cap_bump: consolidated redundant tests exist: {stem_info['consolidated_reintroduced']}")
     return failures
-
 
 def quarantine_audit(root: Path) -> tuple[int, list[str]]:
     """Count active entries in tests/scripts/quarantine.txt and flag untagged additions."""
@@ -752,7 +630,6 @@ def quarantine_audit(root: Path) -> tuple[int, list[str]]:
         if not (has_tag or section_has_issue):
             failures.append(f"quarantine.txt:{lineno}: missing # issue-NNN tag on {entry}")
     return count, failures
-
 
 def main(argv: list[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
@@ -862,7 +739,6 @@ def main(argv: list[str] | None = None) -> int:
         exit_code = 1
         print("bootstrap_sync: drift; run python3 scripts/ci/build_bootstrap.py --check")
     return exit_code
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

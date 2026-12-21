@@ -14,7 +14,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import harness_root, manifest_path, references_root, skills_root  # noqa: E402
 
-
 def _read(relative: str) -> str:
     parts = Path(relative).parts
     if parts and parts[0] == "references":
@@ -24,7 +23,6 @@ def _read(relative: str) -> str:
     if relative == "identity.md" or (parts and parts[0] == "companions"):
         return (harness_root(ROOT).joinpath(*parts)).read_text(encoding="utf-8")
     return (ROOT / relative).read_text(encoding="utf-8")
-
 
 def test_c1_routine_work_proceeds_and_irreversible_work_needs_approval():
     rules = _read("references/permanent-rules.md")
@@ -37,7 +35,6 @@ def test_c1_routine_work_proceeds_and_irreversible_work_needs_approval():
     for relative in ("references/delivery-cycle.md", "skills/chaos-engine/SKILL.md"):
         text = _read(relative)
         assert "never for approval" not in text
-
 
 def test_c2_review_floor_is_one_or_two_not_both_always():
     cycle = _read("references/delivery-cycle.md")
@@ -55,7 +52,6 @@ def test_c2_review_floor_is_one_or_two_not_both_always():
     assert "hard-to-reverse: 2 sequential" in skill
     assert "review 1 with the self-accept push" in skill
 
-
 def test_c3_one_file_fast_path_has_no_multi_page_spec():
     skill = _read("skills/chaos-engine/SKILL.md")
     identity = _read("identity.md")
@@ -72,7 +68,6 @@ def test_c3_one_file_fast_path_has_no_multi_page_spec():
     assert "No multi-page spec" in card
     assert "retrieve-first" in card
 
-
 def test_c4_vertical_slice_allows_a_named_group_waiver():
     for relative in ("references/bot-entry.md", "references/permanent-rules.md", "skills/kanban/SKILL.md", ):
         text = _read(relative)
@@ -84,7 +79,6 @@ def test_c4_vertical_slice_allows_a_named_group_waiver():
         assert "never batch" not in folded
         assert "always one pr per ticket" not in folded
         assert "never one-pr-per-ticket" not in folded
-
 
 def test_c5_failure_caps_and_pr_babysit_coexist():
     identity = _read("identity.md")
@@ -99,7 +93,6 @@ def test_c5_failure_caps_and_pr_babysit_coexist():
         assert "blocking: unverifiable" in text
         assert "no retry cap" not in text
 
-
 def test_c6_never_arm_auto_merge():
     for relative in ("references/delivery-cycle.md", "references/bot-entry.md", "references/permanent-rules.md", ):
         text = _read(relative)
@@ -111,7 +104,6 @@ def test_c6_never_arm_auto_merge():
     assert "required checks" in cycle
     assert "review thread" in cycle
 
-
 def test_c7_caveman_fragments_are_bot_to_bot_only():
     text = _read("companions/style-card.md")
     assert "short plain full sentences" in text
@@ -121,7 +113,6 @@ def test_c7_caveman_fragments_are_bot_to_bot_only():
     for line in fragment_lines:
         assert "bot-to-bot" in line
         assert "not for humans" in line
-
 
 def test_c8_python_floor_and_managed_pin_are_both_stated():
     text = _read("AGENTS.md")
@@ -134,7 +125,6 @@ def test_c8_python_floor_and_managed_pin_are_both_stated():
     assert "3.14" in contributing
     assert "3.14.0" in contributing
 
-
 def test_c9_overlay_sync_compares_core_commit():
     for relative in ("AGENTS.md", "references/delegate-card.md"):
         text = _read(relative)
@@ -144,7 +134,6 @@ def test_c9_overlay_sync_compares_core_commit():
     card = _read("references/delegate-card.md")
     assert "prefer the source tree when both exist" not in card
     assert "chaos-engine/references/" not in card
-
 
 def test_always_loaded_budget_matches_the_measured_sum_and_ceiling(tmp_path: Path):
     # A populated store registry says "ready" and is 32 bytes shorter than a
@@ -165,15 +154,12 @@ def test_always_loaded_budget_matches_the_measured_sum_and_ceiling(tmp_path: Pat
     assert "not a target" in budget["note"]
     assert "26635" in (manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8")
 
-
 _AUTO_MERGE_PHRASES = ("arming auto-merge", "arm auto-merge", "auto-merges", "confirm auto-merge", )
-
 
 def _negates_auto_merge(sentence: str) -> bool:
     """A sentence that forbids the arm, including 'not a reason to arm'."""
     lowered = sentence.casefold()
     return any(marker in lowered for marker in ("never", "do not", "does not", "must not", "is not"))
-
 
 def test_auto_merge_arming_language_is_explicitly_negated():
     hits: list[str] = []
@@ -216,7 +202,6 @@ def test_issue_740_conftest_warns_below_314_and_stays_silent_on_314(monkeypatch,
     fake_stdlib = types.ModuleType("fake_stdlib_in_tmp")
     fake_stdlib.__file__ = str(Path(ce_conftest.sys.base_prefix) / "posixpath.py")
     assert not ce_conftest._module_from_temp(fake_stdlib, ("/tmp/",))
-
 
 def test_user_overlay_env_isolates_domain_vault_line(tmp_path: Path, monkeypatch):
     import runtime.user_overlay as user_overlay

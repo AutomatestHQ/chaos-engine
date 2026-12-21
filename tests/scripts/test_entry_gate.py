@@ -14,7 +14,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root  # noqa: E402
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -23,9 +22,7 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 ENTRY_GATE = _load("ce_entry_gate_test", hooks_root(ROOT) / "entry_gate.py")
-
 
 class EntryGateTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -162,7 +159,6 @@ class EntryGateTest(unittest.TestCase):
         cleared = ENTRY_GATE.mark_session_injected("sess-keep", root=sub, now=4.0, reset_ack=True)
         self.assertFalse(cleared["acked"])
 
-
 def test_entry_gate_wiring_and_antigravity_parity_629(monkeypatch, tmp_path):
     lifecycle = _load("ce_q_lifecycle", ROOT / "harness/hooks/lifecycle.py")
     guard = _load("ce_q_guard", ROOT / "harness/hooks/guard.py")
@@ -259,7 +255,6 @@ def test_entry_gate_wiring_and_antigravity_parity_629(monkeypatch, tmp_path):
     brain_cli.entry_command(tmp_path / "harness", ["--full", "--direct"], lambda *a: {}, lambda *a: tmp_path, lambda *a: {}, lambda args: (True, str(tmp_path), "", "", "", ""), lambda *a, **kw: "ok\n")
     assert ENTRY_GATE.load_entry_state(tmp_path, "sess-latest-675")["acked"] is True
     assert deleg.receipt_path(tmp_path, session_id="sess-latest-675").is_file() and deleg.execution_mode(tmp_path, session_id="sess-latest-675") == "single"
-
 
 if __name__ == "__main__":
     unittest.main()

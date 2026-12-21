@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
 sys.path.insert(0, str(ROOT / "installer"))
 
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -24,7 +23,6 @@ def _load(path: Path, name: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 def _valid_storyboard() -> dict:
     return {
@@ -47,7 +45,6 @@ def _valid_storyboard() -> dict:
         "outro_start_sec": 39.2,
         "encode": {"fps": 30, "pix_fmt": "yuv420p", "crf": 19, "estimated_mb_per_sec": 1.05},
     }
-
 
 class TestEpic732WebAndVideoQC(unittest.TestCase):
     def test_mirrorgate_directivescan_and_axebarrier(self):
@@ -134,7 +131,6 @@ class TestEpic732WebAndVideoQC(unittest.TestCase):
         prefixes = {h.split(".", 1)[0] for h in hits}
         self.assertEqual({str(i) for i in range(1, 11)}, prefixes, hits)
 
-
 class TestEpic732SkillsAndSelfReview(unittest.TestCase):
     def test_perspectives_specialist_seats_and_owned_channel_preflight(self):
         from runtime import perspectives
@@ -186,7 +182,6 @@ class TestEpic732SkillsAndSelfReview(unittest.TestCase):
         self.assertNotIn("scripts/maint/harness_self_review.py", bundle)
         self.assertNotIn("docs/maintainers/self-review-and-enhancement-playbook.md", bundle)
 
-
     def test_issue_738_mirrorgate_scopes_absolute_llms_links_to_same_origin(self):
         wm = _load(ROOT / "addons" / "design-skills" / "scripts" / "web_and_media_qc.py", "ce_wm_738")
         with _TD() as td:
@@ -234,7 +229,6 @@ class TestEpic732SkillsAndSelfReview(unittest.TestCase):
             hits_sm = wm.purge_and_verify_static_mirrors(build)
             self.assertIn("llms.txt: unbacked internal route /gone", hits_sm)
             self.assertIn("llms.txt: unbacked internal route /also-gone", hits_sm)
-
 
 class TestWave3GrokSkillsHorsemenAndBatchApi(unittest.TestCase):
     def test_uistates_grok_hardening_scope_freeze_and_gh_batch_api(self):
@@ -300,7 +294,6 @@ class TestWave3GrokSkillsHorsemenAndBatchApi(unittest.TestCase):
             hits = vs.check_harness_map_and_l1_catalog_parity(fx)
             self.assertTrue(any("skill missing from harness-index.json: skills/demo-skill/SKILL.md" in h for h in hits), hits)
             self.assertTrue(any("exceeds 600B stub cap: references/level-1-catalog.md" in h for h in hits), hits)
-
 
     def test_antigravity_stop_transcript_fallback_and_merge_queue_delete_branch_guard(self):
         from hooks import guard, kernel
@@ -372,7 +365,6 @@ class TestWave3GrokSkillsHorsemenAndBatchApi(unittest.TestCase):
             ],
             ghb.harvest_coauthors(msgs, exclude_emails=["Lead@example.invalid"]),
         )
-
 
 if __name__ == "__main__":
     unittest.main()

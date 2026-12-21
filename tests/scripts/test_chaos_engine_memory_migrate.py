@@ -8,11 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import harness_root, runtime_root  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
-
 
 def load():
     spec = importlib.util.spec_from_file_location("hosts_memory_migrate_5845", HOSTS)
@@ -21,7 +19,6 @@ def load():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def _write_minimal_store(project: Path, obj: dict) -> Path:
     memory = project / ".memory"
@@ -37,7 +34,6 @@ def _write_minimal_store(project: Path, obj: dict) -> Path:
     path.write_text(json.dumps(obj, indent=2) + "\n", encoding="utf-8")
     (memory / "memory" / "architecture.md").write_text("# architecture\n", encoding="utf-8")
     return path
-
 
 class MemoryMigrateTests(unittest.TestCase):
     def test_rewrites_extra_fields_and_types_with_backup(self):

@@ -14,7 +14,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, tool_entry  # noqa: E402
 
-
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
     if specification is None or specification.loader is None:
@@ -22,7 +21,6 @@ def load(path: Path, name: str):
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class SupplyChainTests(unittest.TestCase):
     @classmethod
@@ -167,7 +165,6 @@ class SupplyChainTests(unittest.TestCase):
             self.assertEqual(0, shown.returncode, shown.stderr)
             self.assertIn("origin=owner", shown.stdout)
             self.assertIn("trust=quarantined", shown.stdout)
-
 
 if __name__ == "__main__":
     unittest.main()

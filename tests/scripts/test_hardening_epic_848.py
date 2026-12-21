@@ -16,7 +16,6 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def _load(name: str, path: Path):
     if str(ROOT / "harness") not in sys.path:
         sys.path.insert(0, str(ROOT / "harness"))
@@ -26,7 +25,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class HardeningEpic848Tests(unittest.TestCase):
     def test_slice1_hook_lazy_and_standalone_pre_push_gate(self) -> None:
@@ -498,7 +496,6 @@ class HardeningEpic848Tests(unittest.TestCase):
             for cmd in blocked:
                 self.assertIn("Refusing shell modification", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)
 
-
 class HardeningEpic846Tests(unittest.TestCase):
     def test_slice1_cli_citation_validator_positive_and_negative(self) -> None:
         val = _load("ce_846_cli_cit", ROOT / "scripts/ci/validate_skill_cli_citations.py")
@@ -682,7 +679,6 @@ class HardeningEpic846Tests(unittest.TestCase):
             (adopter / ".chaos-engine/identity.md").write_text("# adopter\n", encoding="utf-8")
             adopter_brief = cb.build_brief(adopter)
             self.assertIn(".chaos-engine/identity.md", adopter_brief["used"])
-
 
 if __name__ == "__main__":
     unittest.main()

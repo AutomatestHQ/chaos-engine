@@ -19,7 +19,6 @@ PLUGIN_NAMES = ("chaos-engine", "caveman", "ponytail", "icm-architect")
 RESOLVE_ERROR = ("failed to resolve local marketplace source path: " "The system cannot find the file specified. (os error 2)")
 SOURCE = "./plugins/chaos-engine"
 
-
 def load_hosts():
     spec = importlib.util.spec_from_file_location("ce_hosts_issue_564", HOSTS)
     if spec is None or spec.loader is None:
@@ -27,7 +26,6 @@ def load_hosts():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def windows_joined_dir(base: Path) -> Path:
     """Local directory for ntpath.normpath(ntpath.join(base, './plugins/chaos-engine'))."""
@@ -39,7 +37,6 @@ def windows_joined_dir(base: Path) -> Path:
         return Path("/", *parts[1:])
     return Path(*parts)
 
-
 def seed_plugins(project: Path) -> None:
     for name in PLUGIN_NAMES:
         plugin = project / "plugins" / name
@@ -47,7 +44,6 @@ def seed_plugins(project: Path) -> None:
         manifest.parent.mkdir(parents=True)
         manifest.write_text(json.dumps({"name": name, "version": "1.2.3"}) + "\n", encoding="utf-8", )
         (plugin / "marker.txt").write_text(name + "\n", encoding="utf-8")
-
 
 def tree_files(path: Path) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
@@ -57,7 +53,6 @@ def tree_files(path: Path) -> dict[str, bytes]:
         if item.is_file():
             files[item.relative_to(path).as_posix()] = item.read_bytes()
     return files
-
 
 class CodexMarketplaceSourceTests(unittest.TestCase):
     def test_codex_marketplace_materializes_manifest_relative_sources(self):

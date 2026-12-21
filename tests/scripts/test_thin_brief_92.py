@@ -11,7 +11,6 @@ sys.path.insert(0, str(runtime_root(ROOT)))
 
 import sdlc_flows  # noqa: E402
 
-
 TITLE_ONLY = {"title": "Login"}
 COMPLETE = {
     "request": "A standard user can sign in and see Products.",
@@ -20,7 +19,6 @@ COMPLETE = {
     "behavior": "standard user sees Products",
     "path": "tests/test_login.py",
 }
-
 
 def test_title_only_refuses_and_names_the_missing_sources():
     result = sdlc_flows.thin_brief_gate(TITLE_ONLY)
@@ -31,7 +29,6 @@ def test_title_only_refuses_and_names_the_missing_sources():
     drafted = sdlc_flows.prepare_test_draft(TITLE_ONLY, [])
     assert drafted["drafts"] == []
 
-
 def test_complete_brief_may_draft_without_a_vendor_call():
     result = sdlc_flows.prepare_test_draft(COMPLETE, [])
     assert result["draft"] is True
@@ -39,13 +36,11 @@ def test_complete_brief_may_draft_without_a_vendor_call():
     assert result["drafts"][0]["expected"]
     assert result["drafts"][0]["steps"]
 
-
 def test_already_in_the_tree_is_not_copied():
     tree = [{"behavior": "standard user sees Products", "path": "tests/test_login.py", "human_edited": True}]
     result = sdlc_flows.prepare_test_draft(COMPLETE, tree)
     assert result["drafts"] == []
     assert "already-in-tree" in result["reasons"]
-
 
 def test_human_edited_file_is_not_overwritten_unless_owner_named_it():
     tree = [{"behavior": "other", "path": "tests/test_login.py", "human_edited": True}]
@@ -56,7 +51,6 @@ def test_human_edited_file_is_not_overwritten_unless_owner_named_it():
     allowed = sdlc_flows.prepare_test_draft(brief, tree, owner_named=["tests/test_login.py"])
     assert allowed["draft"] is True
     assert allowed["overwrites"] == []
-
 
 def test_gap_without_executable_or_expected_is_refused():
     proposed = [{"behavior": "new gap", "path": "tests/test_new.py", "steps": [], "expected": ""}]

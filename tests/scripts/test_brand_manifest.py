@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "docs" / "brand" / "brand-manifest.json"
 SELF_REVIEW = ROOT / "scripts" / "maint" / "harness_self_review.py"
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -23,9 +22,7 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(mod)
     return mod
 
-
 SR = _load("ce_self_review_brand_test", SELF_REVIEW)
-
 
 class BrandManifestTests(unittest.TestCase):
     def test_brand_manifest_schema_clients_and_self_review_pass(self) -> None:
@@ -57,7 +54,6 @@ class BrandManifestTests(unittest.TestCase):
             svg.write_text(svg.read_text(encoding="utf-8") + "<!-- tamper -->\n", encoding="utf-8")
             findings = SR.audit_brand_manifest(fake)
             self.assertTrue(any("sha256 mismatch" in f for f in findings), findings)
-
 
 if __name__ == "__main__":
     unittest.main()

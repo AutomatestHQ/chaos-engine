@@ -11,13 +11,10 @@ SPEC = importlib.util.spec_from_file_location("roadmap", ROOT / ".github" / "scr
 roadmap = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(roadmap)
 
-
 def _node(number, title, state="OPEN"):
     return {"number": number, "title": title, "url": f"https://github.com/o/r/issues/{number}", "state": state, "repository": {"nameWithOwner": "o/r"}, }
 
-
 EPIC = {"number": 1, "title": "Epic", "url": "https://github.com/o/r/issues/1", "state": "OPEN", "subIssues": {"nodes": [_node(3, "Third first"), _node(2, "Done one", "CLOSED"), _node(4, "Pipe | title")]}, }
-
 
 def test_render_keeps_epic_order_and_splits_done():
     text = roadmap.render(EPIC, "2026-01-01")
@@ -27,7 +24,6 @@ def test_render_keeps_epic_order_and_splits_done():
     assert "o/r#2" in done and "o/r#3" not in done
     assert "Pipe \\| title" in text
     assert "Generated on 2026-01-01" in text
-
 
 def test_check_ignores_date_and_flags_drift(tmp_path):
     data = tmp_path / "epic.json"
@@ -41,7 +37,6 @@ def test_check_ignores_date_and_flags_drift(tmp_path):
     assert roadmap.main(["--check", "--from-json", str(data), "--output", str(out)]) == 1
     assert roadmap.main(["--from-json", str(data), "--output", str(out)]) == 0
     assert "o/r#5" in out.read_text(encoding="utf-8")
-
 
 def test_committed_roadmap_is_a_generated_view():
     text = (ROOT / "ROADMAP.md").read_text(encoding="utf-8")

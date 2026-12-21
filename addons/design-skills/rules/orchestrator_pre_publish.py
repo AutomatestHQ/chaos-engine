@@ -12,7 +12,6 @@ _INTERNAL = frozenset({
     "internal", "draft", "scratch", "private-note", "private", "local",
 })
 
-
 def evaluate(obs: dict[str, Any] | None) -> dict[str, Any]:
     if not isinstance(obs, dict):
         return {"ok": False, "hits": ["missing-input"]}

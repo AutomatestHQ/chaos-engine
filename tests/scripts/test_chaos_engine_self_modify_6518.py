@@ -13,7 +13,6 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, runtime_root  # noqa: E402
 
-
 def load(path: pathlib.Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -21,7 +20,6 @@ def load(path: pathlib.Path, name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 
 def suite_report(*, task_passed: bool, suite_passed: bool, required: float) -> dict:
     missed = required - required
@@ -33,7 +31,6 @@ def suite_report(*, task_passed: bool, suite_passed: bool, required: float) -> d
         "threshold_pass_at_k": required,
         "results": [{"id": "reg-self-modify-6518", "module": "tests.scripts.test_chaos_engine_self_modify_6518", "passed": task_passed, "pass_at_k": task_score, }],
     }
-
 
 class SelfModifyTest(unittest.TestCase):
     @classmethod

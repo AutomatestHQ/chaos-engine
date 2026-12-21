@@ -13,14 +13,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-
 ROOT = Path(__file__).resolve().parents[2]
 import sys
 if str(ROOT / 'harness') not in sys.path:
     sys.path.insert(0, str(ROOT / 'harness'))
 from runtime.repo_layout import execution_workflows_corpus, ensure_import_path, packs_root, references_root  # noqa: E402
 ensure_import_path(ROOT)
-
 
 def _load_module(name: str, relative: str):
     candidate = Path(relative)
@@ -32,17 +30,14 @@ def _load_module(name: str, relative: str):
     spec.loader.exec_module(module)
     return module
 
-
 INSTALL = _load_module("chaos_engine_install_209", "install.py")
 JAVA_INSTALLER = _load_module("chaos_engine_java_installer_209", str(packs_root(ROOT) / "java/installer.py"))
-
 
 def _healthy_overlay(project: Path) -> None:
     target = project / ".chaos-engine"
     target.mkdir()
     manifest = {"schemaVersion": INSTALL.SCHEMA_VERSION, "distribution": {"id": "portable", "policySha256": "0" * 64}, "source": {"commit": "a" * 40, "kind": "local"}, "files": {}, "hostToken": "b" * 64, }
     (target / INSTALL.MANIFEST_NAME).write_text(json.dumps(manifest), encoding="utf-8")
-
 
 class MavenWrapperFetchFallback209Test(unittest.TestCase):
     def _make_jdk(self, root: Path) -> Path:
@@ -503,7 +498,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
                 self.assertTrue(JAVA_INSTALLER._is_maven_wrapper_fetch_failure(output))
                 self.assertTrue(INSTALL._is_maven_wrapper_fetch_failure(output))
 
-
 class LegacyMigrationSafety209Test(unittest.TestCase):
     def test_nested_symlink_blocks_backup_rmtree_and_records_summary(self):
         with _TD() as temporary:
@@ -578,7 +572,6 @@ class LegacyMigrationSafety209Test(unittest.TestCase):
             for key in ("orphans", "palaceSidecars", "pointersRewritten", "backupsRemoved"):
                 self.assertIn(key, summary)
 
-
 class Followup209DocAlignmentTest(unittest.TestCase):
     def test_static_analysis_gate_never_arms_auto_merge(self):
         full = execution_workflows_corpus(ROOT)
@@ -592,7 +585,6 @@ class Followup209DocAlignmentTest(unittest.TestCase):
         text = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")
         sentence = next(line for line in text.splitlines() if "installer-contract" in line and "truncated" in line.casefold() and "fails closed" in line.casefold())
         self.assertIn("installer-contract", sentence)
-
 
 if __name__ == "__main__":
     unittest.main()

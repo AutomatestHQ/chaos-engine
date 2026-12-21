@@ -24,14 +24,12 @@ TOOL = tool_entry(ROOT)
 GATES = references_root(ROOT) / "work-github-playbook.md"
 RETRIEVE_DOC = references_root(ROOT) / "retrieve-first.md"
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class WaveCLedgerRetrieveLearningTests(unittest.TestCase):
     @classmethod
@@ -196,7 +194,6 @@ class WaveCLedgerRetrieveLearningTests(unittest.TestCase):
         self.assertIn("tool.py retrieve", retrieve)
         self.assertIn("wake-pack.md", retrieve)
         self.assertIn("Any other\nquestion selects graphify, so a bare retrieve does not stop on memory.", retrieve)
-
 
 if __name__ == "__main__":
     unittest.main()

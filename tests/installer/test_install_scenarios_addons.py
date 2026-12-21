@@ -6,13 +6,11 @@ import json
 import sys
 from pathlib import Path
 
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from runtime.repo_layout import runtime_root  # noqa: E402
 from bash_path import posix_bash  # noqa: E402
 from test_issue33_shaft import NEW, OLD, REPO, ROOT, _ShaftServer, _modules, _pom  # noqa: E402
 from _install_scenarios_support import DROP_LINE, _addons, _assert_host_skills, _assert_ran, _core_tree, _distribution, _doctor, _env, _isolate_home_env, _run, _seed_host_skills  # noqa: E402,F401
-
 
 def test_core_checkout_installs_both_addons_and_runs_local_post_install(tmp_path):
     project = tmp_path / "core"
@@ -30,7 +28,6 @@ def test_core_checkout_installs_both_addons_and_runs_local_post_install(tmp_path
     _assert_host_skills(agents, claude)
     _doctor(project)
 
-
 def test_pack_post_install_failure_keeps_the_core(tmp_path):
     project = tmp_path / "core-fail"
     project.mkdir()
@@ -42,7 +39,6 @@ def test_pack_post_install_failure_keeps_the_core(tmp_path):
     assert (project / ".chaos-engine" / "manifest.json").is_file()
     assert (project / "agentic-tools-ran").is_file()
 
-
 def test_skip_pack_post_install_does_not_run_the_script(tmp_path):
     project = tmp_path / "core-skip"
     project.mkdir()
@@ -52,7 +48,6 @@ def test_skip_pack_post_install_does_not_run_the_script(tmp_path):
     assert "Skipped shaft pack postInstall (--skip-pack-post-install)." in completed.stderr
     assert not (project / "agentic-tools-ran").exists()
     assert (project / ".chaos-engine" / "manifest.json").is_file()
-
 
 def test_dry_run_prints_the_shaft_line_and_writes_nothing(tmp_path):
     boot, *_rest = _modules()
@@ -72,7 +67,6 @@ def test_dry_run_prints_the_shaft_line_and_writes_nothing(tmp_path):
     finally:
         server.close()
 
-
 def test_unknown_addon_fails_closed_and_lists_names(tmp_path):
     project = tmp_path / "unknown"
     project.mkdir()
@@ -83,7 +77,6 @@ def test_unknown_addon_fails_closed_and_lists_names(tmp_path):
     assert "unknown ChaosEngine add-on: not-an-addon" in text
     assert "design-skills" in text
     assert not (project / ".chaos-engine").exists()
-
 
 def test_removing_a_required_addon_is_refused(tmp_path):
     project = tmp_path / "refuse"
@@ -102,7 +95,6 @@ def test_removing_a_required_addon_is_refused(tmp_path):
     denial = project / ".chaos-engine-state" / "addon-denials.json"
     if denial.is_file():
         assert "shaft-engine-users" not in denial.read_text(encoding="utf-8")
-
 
 def test_without_users_on_a_core_checkout_is_remembered(tmp_path):
     project = tmp_path / "optout"
@@ -130,7 +122,6 @@ def test_without_users_on_a_core_checkout_is_remembered(tmp_path):
     assert not (project / ".chaos-engine" / "addons" / "shaft-engine-users").exists()
     assert not (project / ".chaos-engine" / "addons" / "shaft-core-developers").exists()
 
-
 def test_no_auto_addons_does_not_detect_shaft(tmp_path):
     boot, *_rest = _modules()
     server = _ShaftServer(boot)
@@ -145,7 +136,6 @@ def test_no_auto_addons_does_not_detect_shaft(tmp_path):
         assert not any(f"/repos/{REPO}/" in hit for hit in server.hits)
     finally:
         server.close()
-
 
 def test_design_skills_installs_only_when_asked(tmp_path):
     project = tmp_path / "design"

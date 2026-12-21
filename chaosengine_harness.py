@@ -18,7 +18,6 @@ def _load_cli():
         spec.loader.exec_module(mod)
         return mod
 
-
 _CLI = _load_cli()
 INSTALL_COMMANDS = _CLI.INSTALL_COMMANDS
 DEFAULT_REPOSITORY = _CLI.DEFAULT_REPOSITORY

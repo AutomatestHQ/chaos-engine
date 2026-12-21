@@ -14,7 +14,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import manifest_path, runtime_root  # noqa: E402
 
-
 def _load(name: str):
     path = ROOT / f"{name}.py"
     if not path.is_file():
@@ -26,11 +25,9 @@ def _load(name: str):
     spec.loader.exec_module(module)
     return module
 
-
 class _Collection:
     def _fts_available(self, cur):
         return True
-
 
 class FastMineTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -118,7 +115,6 @@ class FastMineTest(unittest.TestCase):
         self.shim.cached_registered_roots(first, Path("."))
         self.assertEqual(1, calls["n"])
 
-
     def test_alias_lookup_survives_a_missing_runtime_import(self) -> None:
         wrapped = self.shim.wrap_file_already_mined(lambda *_args, **_kwargs: False)
         with unittest.mock.patch.object(self.shim, "_stores", side_effect=ModuleNotFoundError("runtime")):
@@ -158,7 +154,6 @@ print(registry)
         self.assertEqual(0, completed.returncode, completed.stderr)
         self.assertTrue(Path(completed.stdout.strip()).is_absolute())
 
-
 class FastMinePinTest(unittest.TestCase):
     def test_pinned_mempalace_is_a_supported_shim_version(self) -> None:
         """A MemPalace pin bump silently disables the 4.8x shim; re-measure and extend SUPPORTED_VERSIONS."""
@@ -169,7 +164,6 @@ class FastMinePinTest(unittest.TestCase):
         package = json.dumps(pin)
         version = package.split("mempalace==", 1)[1].split('"', 1)[0]
         self.assertIn(version, shim.SUPPORTED_VERSIONS)
-
 
 class FastMinePrefixTest(unittest.TestCase):
     def test_launcher_shebang_selects_the_shim(self) -> None:
@@ -182,7 +176,6 @@ class FastMinePrefixTest(unittest.TestCase):
             self.assertEqual(sys.executable, prefix[0])
             self.assertTrue(prefix[1].endswith("mempalace_fast_mine.py"))
             self.assertEqual(["/missing/mempalace"], stores.fast_mine_prefix("/missing/mempalace"))
-
 
 class ShimRetirementTripwire6912Test(unittest.TestCase):
     """#6912: a MemPalace pin bump must re-decide the shim, never silently orphan it."""
@@ -228,7 +221,6 @@ class ThermalAndConcurrencyGuard801Test(unittest.TestCase):
         polls = shim.thermal_guard_wait(pause_c=88.0, resume_c=78.0, sleep_fn=slept.append, temp_fn=lambda: next(temps))
         self.assertEqual(2, polls)
         self.assertEqual([2.0, 2.0], slept)
-
 
 if __name__ == "__main__":
     unittest.main()

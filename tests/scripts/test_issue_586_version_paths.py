@@ -12,7 +12,6 @@ sys.path.insert(0, str(ROOT))
 
 _FAILURE = ("ce-version-bump: harness paths changed without VERSION; " "bump VERSION or add <!-- chaos-engine:no-version-bump --> / label ce-no-version-bump")
 
-
 class VersionPathRuleTest(unittest.TestCase):
     def test_empty_list_passes(self) -> None:
         from scripts.ci.overlay_pre_push import ce_version_bump_failures
@@ -51,7 +50,6 @@ class VersionPathRuleTest(unittest.TestCase):
 
         hits = ce_version_bump_failures(ROOT, ["docs/guides/overview.md", "scripts/ci/overlay_pre_push.py"])
         self.assertEqual([_FAILURE], hits)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,6 @@ from runtime.repo_layout import ensure_import_path, installer_entry, references_
 ensure_import_path(ROOT)
 CATALOG = references_root(ROOT) / "zero-llm-catalog.md"
 
-
 def load_install():
     path = installer_entry(ROOT, "install.py")
     spec = importlib.util.spec_from_file_location("ce_install_zero_llm", path)
@@ -22,7 +21,6 @@ def load_install():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class ZeroLlmCatalogTests(unittest.TestCase):
     @classmethod
@@ -57,7 +55,6 @@ class ZeroLlmCatalogTests(unittest.TestCase):
         args = self.install.parser().parse_args(["doctor", "--project", ".", "--json", "--fix-next-only"])
         with self.assertRaises(ValueError):
             self.install.validate_install_options(args)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,7 +20,6 @@ SH = shutil.which("sh") or "sh"
 MISSING = "ChaosEngine hook: python3 or python not found"
 _TOOLS = ("git", "sed", "tr", "dirname", "cat", "rm", "mktemp")
 
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -29,7 +28,6 @@ def _load(path: Path, name: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class GitHooksWindows562Test(unittest.TestCase):
     @classmethod

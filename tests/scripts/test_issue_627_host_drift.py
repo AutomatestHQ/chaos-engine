@@ -10,7 +10,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if str(_HARNESS) not in sys.path:
@@ -22,7 +21,6 @@ from runtime.repo_layout import installer_entry  # noqa: E402
 HOSTS = _HARNESS / "runtime" / "hosts.py"
 INSTALLER = installer_entry(ROOT, "install.py")
 
-
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
     if specification is None or specification.loader is None:
@@ -30,7 +28,6 @@ def load(path: Path, name: str):
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class HostDirectoryDriftTest(unittest.TestCase):
     @classmethod
@@ -93,7 +90,6 @@ class HostDirectoryDriftTest(unittest.TestCase):
             self.hosts.verify_created_directories(self.project, self.receipt)
 
         self.assertTrue(self.install._is_healable_host_drift(caught.exception))
-
 
 if __name__ == "__main__":
     unittest.main()

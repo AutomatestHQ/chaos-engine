@@ -8,10 +8,8 @@ import subprocess  # nosec B404
 from pathlib import Path
 from typing import Any
 
-
 def _git(repo: Path, *args: str) -> str:
     return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()  # nosec B603
-
 
 def build_course_repo(spec: dict[str, Any], *, out_repo: Path, extracts_dir: Path) -> dict[str, Any]:
     """Build lesson-XX-<slug> branches/tags and clean student starter/solution extracts."""
@@ -54,7 +52,6 @@ def build_course_repo(spec: dict[str, Any], *, out_repo: Path, extracts_dir: Pat
     subprocess.check_call(["git", "-C", str(out_repo), "checkout", "-q", "main"])  # nosec B603
     return {"status": "ok", "branches": [b["branch"] for b in built], "lessons": built}
 
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--spec", type=Path, required=True)
@@ -64,7 +61,6 @@ def main(argv: list[str] | None = None) -> int:
     spec = json.loads(a.spec.read_text(encoding="utf-8"))
     print(json.dumps(build_course_repo(spec, out_repo=a.out_repo, extracts_dir=a.extracts), indent=2))
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

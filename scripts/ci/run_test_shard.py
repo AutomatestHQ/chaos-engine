@@ -68,7 +68,6 @@ except ImportError:
             "PYTHONPYCACHEPREFIX": str(pyc_root),
         }
 
-
 def quarantine_files(root: Path) -> set[Path]:
     """Whole-file ``quarantine.txt`` entries. Same set ``collect_ignore`` drops.
 
@@ -84,7 +83,6 @@ def quarantine_files(root: Path) -> set[Path]:
             skipped.add((root / entry).resolve())
     return skipped
 
-
 def discover_files(root: Path = ROOT) -> list[Path]:
     """Test files under ``tests/`` plus local-agency tests, minus quarantine files."""
     ignored = quarantine_files(root)
@@ -95,7 +93,6 @@ def discover_files(root: Path = ROOT) -> list[Path]:
                 path for path in base.rglob("test_*.py") if path.resolve() not in ignored
             )
     return sorted(found)
-
 
 def _load_shard_timings(root: Path = ROOT) -> dict[str, float]:
     resolved = root.resolve()
@@ -124,7 +121,6 @@ def _load_shard_timings(root: Path = ROOT) -> dict[str, float]:
     _TIMINGS_CACHE[resolved] = loaded
     return loaded
 
-
 def file_weight(path: Path) -> int:
     """Recorded JUnit duration (ms) when available, else static size + process/fixture surcharge."""
     timings = _load_shard_timings(ROOT)
@@ -149,7 +145,6 @@ def file_weight(path: Path) -> int:
         + 512 * text.count("parametrize")
     )
 
-
 def partition(files: list[Path], total: int) -> list[list[Path]]:
     """Greedy LPT bin-packing: heaviest first onto the lightest shard."""
     if total < 1:
@@ -163,13 +158,11 @@ def partition(files: list[Path], total: int) -> list[list[Path]]:
         loads[index] += weights[path]
     return shards
 
-
 def shard_files(root: Path, shard: int, total: int) -> list[Path]:
     """Files for 1-based ``shard`` of ``total`` under ``root``."""
     if not 1 <= shard <= total:
         raise ValueError(f"shard {shard} out of range 1..{total}")
     return partition(discover_files(root), total)[shard - 1]
-
 
 def verify_partition(root: Path, total: int) -> list[str]:
     """Return problem lines; empty means an exact, disjoint partition."""
@@ -189,7 +182,6 @@ def verify_partition(root: Path, total: int) -> list[str]:
             problems.append(f"file missing from partition: {path}")
     return problems
 
-
 def verify_no_stranded_tests(root: Path, total: int) -> list[str]:
     ignored = quarantine_files(root)
     all_tests = {p.resolve() for base in (root / "tests", root / EXTRA_TESTS) if base.is_dir() for p in base.rglob("test_*.py")}
@@ -200,7 +192,6 @@ def verify_no_stranded_tests(root: Path, total: int) -> list[str]:
     if not problems:
         print(f"zero stranded tests: {len(covered)} sharded across {total} shard(s), {len(ignored)} whole-file quarantined")
     return problems
-
 
 def _child_pytest_env(*, wt_iso: bool = False) -> dict[str, str]:
     env = dict(os.environ)
@@ -214,7 +205,6 @@ def _child_pytest_env(*, wt_iso: bool = False) -> dict[str, str]:
     env.pop("PYTHONDONTWRITEBYTECODE", None)
     return env
 
-
 def _pytest_cmd(files: list[Path], extra: list[str], *, junitxml: Path | None = None) -> list[str]:
     argv = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
     if importlib.util.find_spec("xdist") is not None:
@@ -223,7 +213,6 @@ def _pytest_cmd(files: list[Path], extra: list[str], *, junitxml: Path | None = 
         argv.append(f"--junitxml={junitxml}")
     argv.extend([*extra, *[p.as_posix() for p in files]])
     return argv
-
 
 def core_shared_changed(changed_paths: list[str]) -> bool:
     """True when a shared core test/installer file changed that warrants running full shards."""
@@ -238,7 +227,6 @@ def core_shared_changed(changed_paths: list[str]) -> bool:
         }:
             return True
     return False
-
 
 def affected_shards(root: Path, changed_paths: list[str], total: int = 6) -> dict[int, list[Path]]:
     """Map changed hook/runtime/installer/test paths onto affected 1-based shard indices."""
@@ -278,7 +266,6 @@ def affected_shards(root: Path, changed_paths: list[str], total: int = 6) -> dic
         if hits:
             matched[idx] = hits
     return matched
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -402,7 +389,6 @@ def main(argv: list[str] | None = None) -> int:
         env=child_env,
         check=False,
     ).returncode  # nosec B603
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

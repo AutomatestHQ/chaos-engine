@@ -55,7 +55,6 @@ Give up the lower ones first.
   `<= 3.4` wps AR; `192px` `100ms/200ms` quiet-vs-strongest window check;
   `6s` muted cold-open test; `JOINS` `-2..+4f` strip proof across cuts.
 
-
 ## Beat-sync cut vocabulary (music-led)
 
 When a track drives the cut, build a grid first: `frames_per_beat = (60 / BPM) * fps`.

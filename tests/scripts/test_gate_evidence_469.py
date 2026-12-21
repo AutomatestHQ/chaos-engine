@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "ceiling_raise.py"
 MISSING = "missing failed-step log: do not move a gate without a failed step naming it"
 
-
 def load():
     spec = importlib.util.spec_from_file_location("ceiling_raise_469", SCRIPT)
     if spec is None or spec.loader is None:
@@ -21,7 +20,6 @@ def load():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class GateEvidenceTest(unittest.TestCase):
     @classmethod
@@ -61,7 +59,6 @@ class GateEvidenceTest(unittest.TestCase):
         self.assertNotEqual(0, mismatch.returncode)
         self.assertIn("does not name byte-cap", mismatch.stderr)
         self.assertEqual(0, match.returncode, match.stderr)
-
 
 if __name__ == "__main__":
     unittest.main()

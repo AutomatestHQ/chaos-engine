@@ -8,7 +8,6 @@ import xml.etree.ElementTree as ET  # nosec B405
 from pathlib import Path
 import sys
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -28,7 +27,6 @@ DELIVERY_CYCLE = references_root(CORE) / "delivery-cycle.md"
 LIFECYCLE_HOOKS = references_root(CORE) / "lifecycle-hooks.md"
 HOST_PARITY = references_root(CORE) / "host-parity-matrix.md"
 
-
 def router_text() -> str:
     """The router card plus canonical behavioral references."""
     return "\n\n".join(
@@ -39,11 +37,9 @@ def router_text() -> str:
 CLEANUP_SCOPES = references_root(CORE) / "execution-workflows.md"
 TASK_ISOLATION = references_root(CORE) / "execution-workflows.md"
 
-
 def _cleanup_scopes_section() -> str:
     text = execution_workflows_corpus(CORE)
     return text.split("## Cleanup scopes", 1)[1].split("\n## Cleanup at item close", 1)[0]
-
 
 def _task_isolation_section() -> str:
     text = execution_workflows_corpus(CORE)
@@ -66,7 +62,6 @@ _POSIX_PATH_CANDIDATE = re.compile(r"(?:^|[\s`\"'(=])(/[A-Za-z0-9._~-]+(?:/[A-Za
 # fragments such as `/.grok/skills` used for substring matching.
 NON_FILESYSTEM_PATH = re.compile(r"^/(?:v1|api|dashboard|proc)/|^/\.")
 
-
 class _MachinePathPattern:
     """`search` like a regex, but only for machine-specific filesystem paths."""
 
@@ -76,9 +71,7 @@ class _MachinePathPattern:
                 return match
         return None
 
-
 POSIX_ABSOLUTE_PATH = _MachinePathPattern()
-
 
 class ChaosEnginePortableCoreTest(unittest.TestCase):
     def test_validation_scope_recommends_balanced_and_ci_reruns_only_changed_tests(self):
@@ -592,7 +585,6 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
         self.assertIn("ask only questions whose answer changes the plan", compact_skill)
         self.assertIn("go unattended", compact_skill)
 
-
 class OrchestratorModeContractTest(unittest.TestCase):
     """Portable orchestrator-mode pins (#5210, #5246, #5249)."""
 
@@ -647,7 +639,6 @@ class OrchestratorModeContractTest(unittest.TestCase):
         self.assertIn("Never use it for independent adversarial review", agency)
         self.assertIn("## Principles", identity)
         self.assertIn("Tests protect behavior: never weaken one to reach green.", identity)
-
 
     def test_orchestrator_follow_through_is_inspect_and_adapt_not_waiting(self):
         follow_through = references_root(CORE) / "execution-workflows.md"
@@ -751,7 +742,6 @@ class OrchestratorModeContractTest(unittest.TestCase):
         combined = self._combined()
         self.assertIn("stay available", combined)
         self.assertIn("live status checklist + ETA", combined)
-
 
 if __name__ == "__main__":
     unittest.main()

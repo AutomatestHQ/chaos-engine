@@ -16,11 +16,9 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import installer_entry  # noqa: E402
 RECEIPT = re.compile(r"^entry: caveman=ultra ponytail=ultra ethics=loaded persona=none index=\d+ " r"retrieve=mempalace:missing-fresh-install graphify:missing-fresh-install$", re.M, )
 
-
 def git_head() -> str:
     return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,  # nosec B603 B607
                           text=True, check=True).stdout.strip()
-
 
 class FreshInstallReceiptTest(unittest.TestCase):
     def test_fresh_install_without_add_ons_prints_the_full_receipt(self):
@@ -37,7 +35,6 @@ class FreshInstallReceiptTest(unittest.TestCase):
                 cwd=project, capture_output=True, text=True, timeout=60, env=env, check=True).stdout
             self.assertRegex(entry, RECEIPT)
             self.assertFalse((project / ".chaos-engine/addons").exists())
-
 
 if __name__ == "__main__":
     unittest.main()

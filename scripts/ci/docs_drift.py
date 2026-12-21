@@ -46,19 +46,16 @@ _SKIP_PARTS = frozenset({
 })
 _CODE_SUFFIXES = (".py", ".sh", ".ps1", ".js", ".mjs")
 
-
 def _rel(path: Path, root: Path) -> str:
     try:
         return path.relative_to(root).as_posix()
     except ValueError:
         return path.resolve().relative_to(root.resolve()).as_posix()
 
-
 def _skipped(rel: str) -> bool:
     if rel.startswith("docs/research/"):
         return True
     return any(part in _SKIP_PARTS for part in rel.split("/"))
-
 
 def _interesting(rel: str) -> bool:
     """True when a diff path should run the full scan."""
@@ -78,17 +75,14 @@ def _interesting(rel: str) -> bool:
         return True
     return rel.startswith(("runtime/env_registry.d/", "harness/runtime/env_registry.d/", "references/keywords.d/", "harness/references/keywords.d/"))
 
-
 def _receiver_ok(node: ast.AST) -> bool:
     if isinstance(node, ast.Name) and node.id in _ENV_RECEIVERS:
         return True
     return isinstance(node, ast.Attribute) and node.attr in _ENV_RECEIVERS
 
-
 def _add(found: dict[str, set[tuple[str, int]]], name: str, rel: str, line: int) -> None:
     if NAME_RE.fullmatch(name):
         found.setdefault(name, set()).add((rel, line))
-
 
 class _EnvVisitor(ast.NodeVisitor):
     def __init__(self, rel: str, found: dict[str, set[tuple[str, int]]]) -> None:
@@ -177,7 +171,6 @@ def catalog_env_names(root: Path) -> set[str]:
                 names.add(elt.value)
     return names
 
-
 def load_env_registry(root: Path) -> dict[str, dict]:
     """Merge ``runtime/env_registry.json`` with ``runtime/env_registry.d/*.json``."""
     path = runtime_root(root) / "env_registry.json"
@@ -205,7 +198,6 @@ def load_env_registry(root: Path) -> dict[str, dict]:
                 if isinstance(row, dict) and row.get("name"):
                     entries[str(row["name"])] = row
     return entries
-
 
 def scan_env_reads(root: Path) -> dict[str, list[str]]:
     """Map each env name to sorted ``path:line`` read sites."""
@@ -248,13 +240,11 @@ def scan_env_reads(root: Path) -> dict[str, list[str]]:
         for name, sites in sorted(found.items())
     }
 
-
 def _fix_next(name: str, site: str) -> str:
     return (
         f"{name} read at {site} has no entry in runtime/env_registry.json; "
         "add it and run scripts/docs/gen_reference.py"
     )
-
 
 def _parse(path: Path) -> ast.AST | None:
     if not path.is_file():
@@ -263,7 +253,6 @@ def _parse(path: Path) -> ast.AST | None:
         return ast.parse(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, SyntaxError):
         return None
-
 
 def _keyword_phrases(root: Path) -> set[str]:
     phrases: set[str] = set()
@@ -282,14 +271,12 @@ def _keyword_phrases(root: Path) -> set[str]:
                 phrases.add(str(phrase).casefold())
     return phrases
 
-
 def _call_name(node: ast.AST) -> str:
     if isinstance(node, ast.Name):
         return node.id
     if isinstance(node, ast.Attribute):
         return node.attr
     return ""
-
 
 def _kw_filled(node: ast.Call, name: str) -> bool:
     for keyword in node.keywords:
@@ -300,7 +287,6 @@ def _kw_filled(node: ast.Call, name: str) -> bool:
             return False
         return True
     return False
-
 
 def catalog_findings(root: Path) -> list[str]:
     """Fail when a catalog call omits optin or effect."""
@@ -326,7 +312,6 @@ def catalog_findings(root: Path) -> list[str]:
         )
     return findings
 
-
 def _addon_ids(root: Path) -> list[str]:
     tree = _parse(runtime_root(root) / "install_options.py")
     if tree is None:
@@ -345,7 +330,6 @@ def _addon_ids(root: Path) -> list[str]:
         ]
     return []
 
-
 def _addon_flags(root: Path) -> set[str]:
     flags: set[str] = set()
     path = runtime_root(root) / "env_registry.json"
@@ -361,7 +345,6 @@ def _addon_flags(root: Path) -> set[str]:
             flags.update(str(item) for item in document.get("addon_flags", []))
     return flags
 
-
 def addon_findings(root: Path) -> list[str]:
     """Fail when an add-on id has no ``--with-<id>`` registry row."""
     findings: list[str] = []
@@ -375,10 +358,8 @@ def addon_findings(root: Path) -> list[str]:
         )
     return findings
 
-
 def _phrase_covered(phrase: str, known: set[str]) -> bool:
     return phrase.casefold() in known
-
 
 def stop_phrase_findings(root: Path) -> list[str]:
     """Fail when ``stopped_companion_names`` gains a phrase the glossary lacks."""
@@ -405,7 +386,6 @@ def stop_phrase_findings(root: Path) -> list[str]:
             )
     return findings
 
-
 def _dict_keys(node: ast.AST) -> list[str]:
     if not isinstance(node, ast.Dict):
         return []
@@ -414,7 +394,6 @@ def _dict_keys(node: ast.AST) -> list[str]:
         if isinstance(key, ast.Constant) and isinstance(key.value, str):
             keys.append(key.value)
     return keys
-
 
 def keyword_source_findings(root: Path) -> list[str]:
     """Fail when a code-enforced phrase source is missing from the glossary."""
@@ -464,7 +443,6 @@ def keyword_source_findings(root: Path) -> list[str]:
         )
     return findings
 
-
 def gate_findings(root: Path | str, changed: list[str] | None) -> list[str]:
     """Return one-line fix-next findings. Empty ``changed`` skips the scan."""
     root = Path(root)
@@ -485,7 +463,6 @@ def gate_findings(root: Path | str, changed: list[str] | None) -> list[str]:
     findings.extend(keyword_source_findings(root))
     return findings
 
-
 _LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
 _FENCE_RE = re.compile(r"```mermaid[ \t]*\r?\n(.*?)\r?\n```", re.DOTALL)
 _DIRECTIVE_RE = re.compile(
@@ -493,7 +470,6 @@ _DIRECTIVE_RE = re.compile(
     r"classDiagram|erDiagram|journey|gantt|timeline|block-beta|C4Context|quadrantChart)\b",
     re.IGNORECASE,
 )
-
 
 def _doc_files(root: Path) -> list[Path]:
     found: list[Path] = []
@@ -508,7 +484,6 @@ def _doc_files(root: Path) -> list[Path]:
         found.extend(sorted(guides.rglob("*.md")))
     return found
 
-
 def _slug(text: str) -> str:
     text = re.sub(r"\s+#+\s*$", "", text.strip())
     text = re.sub(r"<[^>]+>", "", text)
@@ -518,7 +493,6 @@ def _slug(text: str) -> str:
         for ch in text
         if ch.isalnum() or ch in ("_", "-") or ch.isspace()
     )
-
 
 def _step_fence(line: str, fence: tuple[str, int] | None) -> tuple[bool, tuple[str, int] | None]:
     if fence is None:
@@ -530,7 +504,6 @@ def _step_fence(line: str, fence: tuple[str, int] | None) -> tuple[bool, tuple[s
     if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= fence[1]:
         return True, None
     return True, fence
-
 
 def _heading_slugs(text: str) -> set[str]:
     slugs: set[str] = set()
@@ -550,7 +523,6 @@ def _heading_slugs(text: str) -> set[str]:
         counts[slug] = count + 1
         slugs.add(slug if count == 0 else f"{slug}-{count}")
     return slugs
-
 
 def link_findings(root: Path) -> list[str]:
     """Check relative links and markdown heading anchors. ``#L123`` is allowed."""
@@ -581,7 +553,6 @@ def link_findings(root: Path) -> list[str]:
             if anchor.lower() not in slugs:
                 findings.append(f"{rel} links to missing anchor {target}#{anchor}")
     return findings
-
 
 def mermaid_findings(root: Path) -> list[str]:
     """Validate fenced Mermaid blocks. A ``%% invalid`` line is a seeded failure."""
@@ -618,7 +589,6 @@ def mermaid_findings(root: Path) -> list[str]:
                 findings.append(f"{rel} mermaid block {index} is marked invalid")
     return findings
 
-
 def markdown_findings(root: Path) -> list[str]:
     """Lint rules the current tree already satisfies: fences and a final newline."""
     root = Path(root)
@@ -635,7 +605,6 @@ def markdown_findings(root: Path) -> list[str]:
             findings.append(f"{rel} does not end with a newline")
     return findings
 
-
 _HOST_DOC_TOKENS = {
     "claude": ("claude", "claude code"),
     "codex": ("codex",),
@@ -649,10 +618,8 @@ _HOST_DOC_TOKENS = {
     "openbot": ("openbot",),
 }
 
-
 def _host_token_present(token: str, folded_text: str) -> bool:
     return re.search(rf"(?<![a-z0-9_-]){re.escape(token.casefold())}(?![a-z0-9_-])", folded_text) is not None
-
 
 def host_parity_doc_findings(root: Path) -> list[str]:
     """Fail when any host ID from agent_harness_parity.json drops from core docs or budgets (#1016)."""
@@ -724,7 +691,6 @@ def host_parity_doc_findings(root: Path) -> list[str]:
                     findings.append(f"scripts/ci/agent_guidance_budget.json: mandated_chain.hosts missing {host}")
     return findings
 
-
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     flags = {item for item in args if item.startswith("--")}
@@ -752,7 +718,6 @@ def main(argv: list[str] | None = None) -> int:
     for item in findings:
         print(item)
     return 1 if findings else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -24,7 +24,6 @@ _UBU_UPG = "ubuntu-latest upgrade empty"
 _UBU_FRESH = "ubuntu-latest fresh empty"
 _DEP_PY = "runtime/dependencies.py"
 
-
 def _module_text(path: Path) -> str:
     parts = path.parent / f"{path.stem}_parts"
     chunks = [path.read_text(encoding="utf-8")]
@@ -32,14 +31,11 @@ def _module_text(path: Path) -> str:
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
 
-
 def load():
     return load_module("ce_merge_gate", hooks_root(ROOT) / "guard.py")
 
-
 def _chk(name: str, status: str = "COMPLETED", conclusion: str = "SUCCESS", **kw):
     return {"name": name, "status": status, "conclusion": conclusion, **kw}
-
 
 def _cr(name: str, status: str = "COMPLETED", conclusion: str = "SUCCESS", *, required: bool = False, wf: str | None = None, **kw):
     node = {"__typename": "CheckRun", "name": name, "status": status, "conclusion": conclusion, "isRequired": required, **kw}
@@ -47,14 +43,11 @@ def _cr(name: str, status: str = "COMPLETED", conclusion: str = "SUCCESS", *, re
         node["checkSuite"] = {"workflowRun": {"workflow": {"name": wf}}}
     return node
 
-
 def _pr_view(pr_id: str, num: int, files, *, status: str = "UNSTABLE", repo: str = "acme/widgets", **kw):
     return {"id": pr_id, "url": f"https://github.com/{repo}/pull/{num}", "mergeStateStatus": status, "statusCheckRollup": [], "files": files, **kw}
 
-
 def _docs(n: int = 100, prefix: str = "docs/file-"):
     return [{"path": f"{prefix}{i}.md"} for i in range(n)]
-
 
 def _gql_files(nodes, *, has_next: bool = False, end_cursor: str | None = None, threads: bool = False, page_info=None):
     info = page_info if page_info is not None else ({"hasNextPage": has_next, **({"endCursor": end_cursor} if end_cursor else {})} if (has_next or end_cursor or threads) else None)
@@ -64,16 +57,13 @@ def _gql_files(nodes, *, has_next: bool = False, end_cursor: str | None = None, 
         pr["reviewThreads"] = {"pageInfo": {"hasNextPage": False}, "nodes": []}
     return {"data": {"repository": {"pullRequest": pr}}}
 
-
 def _gql_checks(nodes, *, has_next: bool = False):
     return {"data": {"repository": {"pullRequest": {"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"pageInfo": {"hasNextPage": has_next}, "nodes": nodes}}}}]}}}}}
-
 
 def ready(**overrides):
     snapshot = {"checks": [_chk("installer"), _chk(_OFFLINE_NAME)], "unresolved": 0, "hasNextPage": False, "mergeStateStatus": "CLEAN"}
     snapshot.update(overrides)
     return snapshot
-
 
 class MergeGateTests(unittest.TestCase):
     @classmethod
@@ -328,10 +318,8 @@ class MergeGateTests(unittest.TestCase):
         self.assertEqual(["echo \\\\", "gh pr merge 76 --merge"], self.guard._merge_command_statements("echo \\\\\ngh pr merge 76 --merge"))
         self.assertEqual(['gh pr merge 76 --merge --body "a\nb"'], self.guard._merge_command_statements('gh pr merge 76 --merge --body "a\nb"'))
 
-
 def _required_green():
     return _chk(_OFFLINE_NAME, isRequired=True)
-
 
 class InstallerContractMergeGateTests(unittest.TestCase):
     @classmethod
@@ -646,7 +634,6 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         for field in ("startedAt", "completedAt", "createdAt"):
             self.assertIn(field, src)
 
-
 class WatchPrChecksTests(unittest.TestCase):
     """Tests for scripts/agents/watch_pr_checks.py via subprocess.run mocking."""
 
@@ -768,7 +755,6 @@ class WatchPrChecksTests(unittest.TestCase):
             self.assertFalse(gp._pr_check_waived(chk, {"headRefOid": "abc123", "number": 78, "stateDir": state_dir}))
             self.assertFalse(gp._pr_check_waived(other_chk, {"headRefOid": "abc123", "number": 77, "stateDir": state_dir}))
             self.assertFalse(gp._pr_check_waived({"name": "macos-runner", "isRequired": True}, {"headRefOid": "abc123", "number": 77, "stateDir": state_dir}))
-
 
 if __name__ == "__main__":
     unittest.main()

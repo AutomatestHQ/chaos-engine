@@ -66,10 +66,8 @@ TRADEMARK_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in BANNED_TRADE
 CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
 MCP_LAUNCH_RE = re.compile(r"^[a-z0-9-]+-cli\s+mcp(?:\s+(.*))?$")
 
-
 def find_banned_trademarks(text: str) -> list[str]:
   return [m.group(0) for m in TRADEMARK_RE.finditer(text)]
-
 
 def _append_mcp_launch(examples: list[str], candidate: str) -> None:
   cmd = candidate.strip()
@@ -78,7 +76,6 @@ def _append_mcp_launch(examples: list[str], candidate: str) -> None:
   rest = (m.group(1) or "").strip()
   if rest != "setup" and not rest.startswith("setup "):
     examples.append(cmd)
-
 
 def extract_mcp_launch_examples(text: str) -> list[str]:
   examples: list[str] = []
@@ -116,7 +113,6 @@ def extract_mcp_launch_examples(text: str) -> list[str]:
     _append_mcp_launch(examples, cont)
   return examples
 
-
 def mcp_confinement_errors(skill_name: str, text: str) -> list[str]:
   if skill_name in NON_MCP_APP_CLI_SKILLS:
     return []
@@ -144,7 +140,6 @@ def mcp_confinement_errors(skill_name: str, text: str) -> list[str]:
       errors.append(f"{skill_name} missing paired read/write root flags: {ex}")
   return errors
 
-
 def _sdir() -> Path:
   for p in Path(__file__).resolve().parents:
     for r in ("harness", "."):
@@ -153,7 +148,6 @@ def _sdir() -> Path:
         from runtime.user_paths import config_dir
         return config_dir() / "artcraft-ctl"
   return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state").expanduser() / "artcraft-ctl"
-
 
 def mcp_dir() -> Path:
   if e := os.environ.get("CRAFT_MCP_DIR", "").strip():
@@ -165,12 +159,10 @@ def mcp_dir() -> Path:
     return Path(os.environ.get("LOCALAPPDATA") or h / "AppData/Local") / "ArtCraft/mcp"
   return Path(os.environ.get("XDG_CONFIG_HOME") or h / ".config").expanduser() / "ArtCraft/mcp"
 
-
 def skills_cache_dir() -> Path:
   if e := os.environ.get("CRAFT_SKILLS_CACHE_DIR", "").strip():
     return Path(e).expanduser().resolve()
   return Path.home() / ".local/opt/artcraft/skills"
-
 
 def find_binary(tid: str, bn: str, udir: Path | None = None, bdir: Path | None = None) -> str | None:
   if not bn:
@@ -191,7 +183,6 @@ def find_binary(tid: str, bn: str, udir: Path | None = None, bdir: Path | None =
   ad = h / "Applications"
   return next((str(p.resolve()) for p in (sorted(ad.glob(f"{ap}*.AppImage")) if ad.is_dir() else ()) if os.access(p, os.X_OK)), None)
 
-
 def probe_craft_anything_mcp_flags(binary: str | None = None, *, help_text: str | None = None) -> frozenset[str]:
   if help_text is not None:
     return frozenset(re.findall(r"--[a-z0-9-]+", help_text))
@@ -209,7 +200,6 @@ def probe_craft_anything_mcp_flags(binary: str | None = None, *, help_text: str 
   except (OSError, subprocess.TimeoutExpired):
     return frozenset()
   return frozenset(re.findall(r"--[a-z0-9-]+", (p.stdout or "") + "\n" + (p.stderr or "")))
-
 
 def craft_anything_mcp_args(
   rr: str,
@@ -234,7 +224,6 @@ def craft_anything_mcp_args(
   )
   return base, warning
 
-
 def mcp_args(
   tid: str,
   rr: str,
@@ -256,16 +245,13 @@ def mcp_args(
   base = {"automation-roots": ["mcp", "--automation-read-root", rr, "--automation-write-root", wr], "rw-roots": ["mcp", "--read-root", rr, "--write-root", wr], "single-root": ["mcp", "--root", wr, "--compact"], "files-dir": ["mcp", "--files", wr], "notebooks-dir": ["mcp", "--notebooks", wr], "allow-path": ["mcp", "--allow-path", rr, *([] if rr == wr else ["--allow-path", wr])]}.get(str(TOOL_REGISTRY[tid]["mcp_confinement"]), ["mcp"])
   return [base[0], "--headless", *base[1:]] if headless and "--headless" not in base else base
 
-
 def _req(u: str, to: float = 30.0) -> tuple[bytes, str]:
   with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA}), timeout=to) as r:
     return r.read(), r.geturl()
 
-
 def _rpc(m: str, prm: dict[str, object]) -> str:
   i = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "ce", "version": "1"}}}
   return "\n".join(map(json.dumps, (i, {"jsonrpc": "2.0", "method": "notifications/initialized"}, {"jsonrpc": "2.0", "id": 2, "method": m, "params": prm}))) + "\n"
-
 
 def _probe(n: str) -> dict[str, object]:
   k, pt, ph, av = SERVICES[n]
@@ -279,7 +265,6 @@ def _probe(n: str) -> dict[str, object]:
     return {"service": n, "status": "running", "port": pt}
   except OSError:
     return {"service": n, "status": "stopped", "port": pt}
-
 
 def _inst(tid: str, cha: str, udir: Path, bdir: Path, src: bool, dry: bool) -> dict[str, object]:
   s, dst = TOOL_REGISTRY[tid], udir / tid
@@ -359,7 +344,6 @@ def _inst(tid: str, cha: str, udir: Path, bdir: Path, src: bool, dry: bool) -> d
       ln.symlink_to(f.resolve())
   return {**pl, "status": "installed"}
 
-
 def _hcfg(fmt: str, gw: str, md: Path, pv: str = "") -> str:
   if fmt in {"json", "vscode"}:
     d = json.loads(pv) if pv.strip() else {}
@@ -371,7 +355,6 @@ def _hcfg(fmt: str, gw: str, md: Path, pv: str = "") -> str:
   out = f"{bs}\n\n{bk}" if bs else bk
   tomllib.loads(out)
   return out
-
 
 def _aw(path: Path, txt: str, mode: int | None = None) -> None:
   path.parent.mkdir(parents=True, exist_ok=True)
@@ -385,16 +368,13 @@ def _aw(path: Path, txt: str, mode: int | None = None) -> None:
   finally:
     Path(t).unlink(missing_ok=True)
 
-
 def _valid_ref(ref: str) -> str:
   if not ref or ".." in ref or not re.fullmatch(r"[A-Za-z0-9._/-]+", ref):
     raise ValueError(f"invalid upstream git ref: {ref!r}")
   return ref
 
-
 def _upstream_rel_files() -> list[str]:
   return ["README.md", "artcraft-suite/SKILL.md", *(f"{sid}/SKILL.md" for sid in UPSTREAM_SKILL_IDS)]
-
 
 def _read_upstream_file(rel: str, ref: str, source_dir: Path | None) -> tuple[str, str]:
   if source_dir is not None:
@@ -406,7 +386,6 @@ def _read_upstream_file(rel: str, ref: str, source_dir: Path | None) -> tuple[st
   url = f"https://raw.githubusercontent.com/{UPSTREAM_SKILLS_REPO}/{_valid_ref(ref)}/{UPSTREAM_SKILLS_PATH}/{rel}"
   return _req(url)[0].decode("utf-8"), url
 
-
 def _resolve_local_source(source_dir: Path | None, *, include_sibling: bool = True) -> Path | None:
   if source_dir is not None:
     return source_dir.expanduser().resolve()
@@ -416,7 +395,6 @@ def _resolve_local_source(source_dir: Path | None, *, include_sibling: bool = Tr
     sibling = Path(__file__).resolve().parents[4] / "craft-ai-integrations" / UPSTREAM_SKILLS_PATH
     return sibling.resolve() if sibling.is_dir() else None
   return None
-
 
 def sync_skills(dest: Path, ref: str = UPSTREAM_SKILLS_REF, source_dir: Path | None = None, dry_run: bool = False, verify: bool = False) -> dict[str, object]:
   dest = dest.expanduser().resolve()
@@ -440,7 +418,6 @@ def sync_skills(dest: Path, ref: str = UPSTREAM_SKILLS_REF, source_dir: Path | N
     raise ValueError("; ".join(problems))
   return {"repo": UPSTREAM_SKILLS_REPO, "ref": ref, "source_dir": str(src) if src else None, "dest": str(dest), "count": len(synced), "files": synced, "dry_run": dry_run, "verified": bool(verify and not dry_run)}
 
-
 def read_skill(sid: str, dest: Path, ref: str = UPSTREAM_SKILLS_REF, source_dir: Path | None = None) -> tuple[str, str]:
   if sid in LOCAL_SKILL_IDS or sid in LOCAL_WORKFLOW_SKILL_IDS:
     local = Path(__file__).resolve().parents[1] / "skills" / sid / "SKILL.md"
@@ -459,7 +436,6 @@ def read_skill(sid: str, dest: Path, ref: str = UPSTREAM_SKILLS_REF, source_dir:
     if cand.is_relative_to(sibling) and cand.is_file():
       return cand.read_text(encoding="utf-8"), str(cand)
   return _read_upstream_file(rel, ref, None)
-
 
 def main(argv: list[str] | None = None) -> int:
   ap = argparse.ArgumentParser()
@@ -591,7 +567,6 @@ def main(argv: list[str] | None = None) -> int:
   p = subprocess.run(mc, input=_rpc("tools/call", {"name": a.mcp_tool, "arguments": json.loads(a.mcp_args)}), text=True, capture_output=True, check=False)
   sys.stdout.write(p.stdout)
   return p.returncode
-
 
 if __name__ == "__main__":
   raise SystemExit(main())

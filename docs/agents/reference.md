@@ -117,10 +117,10 @@ Full text: [settings](../reference/settings.md).
 |`CHAOSHUB_TOKEN_FILE`|user|value|`unset`|Explicit path to a…|[owner](../../harness/runtime/chaoshub_sync.py#L14)|
 |`CHAOSHUB_URL`|user|opt-in|`unset`|Base URL enabling o…|[owner](../../harness/runtime/chaoshub_sync.py#L14)|
 |`CHAOS_ALLOW_MAIN_PUSH`|user|opt-in|`unset`|Allows a direct pus…|[owner](../../harness/runtime/secret_guard.py#L16)|
-|`CHAOS_CONTROL_HTTP_URL`|user|value|`unset`|Optional loopback H…|[owner](../../addons/chaos-control/scripts/chaos_ctl.py#L41)|
+|`CHAOS_CONTROL_HTTP_URL`|user|value|`unset`|Optional loopback H…|[owner](../../addons/chaos-control/scripts/chaos_ctl.py#L39)|
 |`CHAOS_ENGINE_ADDON_PATHS`|user|value|`unset`|Search path list fo…|[owner](../../harness/runtime/addon_catalog.py#L31)|
 |`CHAOS_ENGINE_ALLOW_DOWNGRADE`|user|opt-in|`0`|Allow installing an…|[owner](../../installer/bootstrap_parts/05.py#L780)|
-|`CHAOS_ENGINE_ALLOW_LINKED_WORKTREE`|user|value|`unset`|Set to 1 to allow i…|[owner](../../installer/install_parts/06.py#L70)|
+|`CHAOS_ENGINE_ALLOW_LINKED_WORKTREE`|user|value|`unset`|Set to 1 to allow i…|[owner](../../installer/install_parts/06.py#L67)|
 |`CHAOS_ENGINE_ALLOW_MISSING_EVAL`|user|opt-out|`unset`|Set to 1 to skip th…|[owner](../../harness/runtime/silent_verify.py#L109)|
 |`CHAOS_ENGINE_ALLOW_NON_PROJECT`|user|opt-in|`0`|Allow project-scope…|[owner](../../installer/bootstrap_parts/05.py#L779)|
 |`CHAOS_ENGINE_APPLY_UPDATE`|user|value|`unset`|Set to 1 to apply a…|[owner](../../harness/hooks/lifecycle.py#L558)|
@@ -145,13 +145,13 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_HOOKS_DISABLE_OWNER_CODE`|user|opt-in|`0`|Require owner confi…|[owner](../../harness/runtime/hooks_cli.py#L79)|
 |`CHAOS_ENGINE_HYPERLINKS`|user|value|`unset`|Set 0 or 1 to disab…|[owner](../../installer/bootstrap_parts/00.py#L982)|
 |`CHAOS_ENGINE_IDENTITY_POLICY`|user|value|`degrade`|Weak-identity hook…|[owner](../../harness/hooks/kernel_parts/01.py#L311)|
-|`CHAOS_ENGINE_INSTALL_SCOPE`|user|value|`project`|Host install scope…|[owner](../../installer/install_parts/03.py#L1206)|
+|`CHAOS_ENGINE_INSTALL_SCOPE`|user|value|`project`|Host install scope…|[owner](../../installer/install_parts/03.py#L1159)|
 |`CHAOS_ENGINE_JSON`|user|value|`unset`|Set to 1 to emit ma…|[owner](../../installer/bootstrap_parts/00.py#L496)|
 |`CHAOS_ENGINE_KEEP_BACKUP`|user|opt-in|`0`|Preserve the scoped…|[owner](../../installer/bootstrap_parts/05.py#L697)|
 |`CHAOS_ENGINE_LEARNING_PREAUTHORIZED`|user|opt-in|`unset`|Set to 1 to allow a…|[owner](../../harness/hooks/session_scratch.py#L535)|
 |`CHAOS_ENGINE_LOCAL_RUNTIME_SERVICE`|user|value|`unset`|Optional path to su…|[owner](../../harness/skills/local-runtimes/scripts/local-openai-compat/budget.py#L406)|
 |`CHAOS_ENGINE_LOOPBACK_URL`|user|value|`unset`|Optional loopback b…|[owner](../../harness/runtime/context_budget.py#L7)|
-|`CHAOS_ENGINE_MANAGED_PYTHON_VERSION`|user|value|`unset`|Python version uv i…|[owner](../../install.ps1#L664)|
+|`CHAOS_ENGINE_MANAGED_PYTHON_VERSION`|user|value|`unset`|Python version uv i…|[owner](../../install.ps1#L663)|
 |`CHAOS_ENGINE_MEMORY`|user|opt-out|`unset`|Override or disable…|[owner](../../harness/runtime/retrieve_parts/00.py#L784)|
 |`CHAOS_ENGINE_MEMPALACE_BACKEND`|user|value|`unset`|Palace backend. hyb…|[owner](../../harness/runtime/stores_parts/00.py#L257)|
 |`CHAOS_ENGINE_MEMPALACE_MINE_CODE`|user|opt-in|`unset`|Set to 0 to keep ra…|[owner](../../harness/runtime/corpus_split.py#L28)|
@@ -185,7 +185,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_TOOL_INSTALL_TIMEOUT`|user|value|`900`|Seconds allowed for…|[owner](../../harness/runtime/dependencies_parts/04.py#L929)|
 |`CHAOS_ENGINE_TRACE`|user|opt-in|`off`|Opt-in local sessio…|[owner](../../harness/runtime/trace_recorder.py#L4)|
 |`CHAOS_ENGINE_UPSTREAM_REPO`|user|value|`unset`|Override upstream o…|[owner](../../harness/hooks/session_scratch.py#L289)|
-|`CHAOS_ENGINE_USER_HOOKS`|user|value|`unset`|Hosts to wire hooks…|[owner](../../installer/install_parts/07.py#L1726)|
+|`CHAOS_ENGINE_USER_HOOKS`|user|value|`unset`|Hosts to wire hooks…|[owner](../../installer/install_parts/07.py#L1642)|
 |`CHAOS_ENGINE_USER_LAUNCH`|user|value|`unset`|OpenCode user-layer…|[owner](../../harness/runtime/user_layer.py#L395)|
 |`CHAOS_ENGINE_VERBOSE`|user|value|`unset`|Set to 1 to emit fu…|[owner](../../installer/bootstrap_parts/00.py#L273)|
 |`CHAOS_ENGINE_WITHOUT`|user|opt-out|`unset`|Comma-separated com…|[owner](../../harness/runtime/install_config.py#L347)|
@@ -252,22 +252,22 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_CONFIG_INVALID`|Invalid config file.|[owner](../configuration.md#L15)|
 |`CE_CONFIG_REPLACE_FROM_FILE`|replace forbidden in co…|[owner](../configuration.md#L5)|
 |`CE_CONFIG_SECRET`|Secret key in config fi…|[owner](../configuration.md#L5)|
-|`CE_CORE_MISSING`|Core overlay missing.|[owner](../../installer/install_parts/01.py#L609)|
+|`CE_CORE_MISSING`|Core overlay missing.|[owner](../../installer/install_parts/01.py#L584)|
 |`CE_DELETE_GUARD`|Unsafe delete blocked.|[owner](../../harness/runtime/instruction_mode.py#L284)|
-|`CE_DEPENDENCY_RECEIPT_MISSING`|Deps receipt missing.|[owner](../../installer/install_parts/01.py#L654)|
-|`CE_DIAGNOSTIC_UNAVAILABLE`|Diagnostic data missing.|[owner](../../installer/install_parts/08.py#L834)|
-|`CE_DUAL_GROK_HOOKS`|Duplicate Grok hooks.|[owner](../../installer/install_parts/05.py#L161)|
+|`CE_DEPENDENCY_RECEIPT_MISSING`|Deps receipt missing.|[owner](../../installer/install_parts/01.py#L628)|
+|`CE_DIAGNOSTIC_UNAVAILABLE`|Diagnostic data missing.|[owner](../../installer/install_parts/08.py#L820)|
+|`CE_DUAL_GROK_HOOKS`|Duplicate Grok hooks.|[owner](../../installer/install_parts/05.py#L156)|
 |`CE_GROK_INSPECT_FAILED`|grok inspect failed.|[owner](../../harness/runtime/hosts_parts/06.py#L1075)|
 |`CE_GROK_PROJECT_UNBOUND`|Grok project hooks unbo…|[owner](../../harness/runtime/hosts_parts/06.py#L1123)|
-|`CE_HOOKS_PROBE_FAILED`|Hook runtime probe fail…|[owner](../../installer/install_parts/04.py#L1622)|
-|`CE_HOSTS_RECEIPT_MISSING`|Hosts receipt missing.|[owner](../../installer/install_parts/01.py#L417)|
-|`CE_HOST_ADAPTER_DRIFT`|Host adapter receipt dr…|[owner](../../installer/install_parts/01.py#L690)|
+|`CE_HOOKS_PROBE_FAILED`|Hook runtime probe fail…|[owner](../../installer/install_parts/04.py#L1567)|
+|`CE_HOSTS_RECEIPT_MISSING`|Hosts receipt missing.|[owner](../../installer/install_parts/01.py#L398)|
+|`CE_HOST_ADAPTER_DRIFT`|Host adapter receipt dr…|[owner](../../installer/install_parts/01.py#L663)|
 |`CE_IDENTITY_DEGRADED`|Weak/missing host sessi…|[owner](../../harness/hooks/kernel_parts/01.py#L413)|
 |`CE_INVALID_RULESET`|Invalid hook ruleset.|[owner](../../harness/hooks/kernel_parts/01.py#L338)|
 |`CE_INVALID_TRANSITION`|Invalid lifecycle trans…|[owner](../../harness/hooks/kernel_parts/01.py#L454)|
 |`CE_LIFECYCLE_STATE`|Lifecycle state error.|[owner](../../harness/hooks/kernel_parts/01.py#L689)|
 |`CE_LIVESEO_WRITEOUT`|LiveSEO writeout marker.|[owner](../../addons/design-skills/scripts/liveseo_gates.py#L52)|
-|`CE_MANAGED_PYTHON_MISSING`|Managed Python missing.|[owner](../../installer/install_parts/04.py#L1620)|
+|`CE_MANAGED_PYTHON_MISSING`|Managed Python missing.|[owner](../../installer/install_parts/04.py#L1565)|
 |`CE_MEMORY_ORIGIN_MAIN_DESYNC`|Primary HEAD != origin/…|[owner](../../harness/runtime/hosts_parts/01.py#L397)|
 |`CE_MEMPALACE_UNINITIALIZED`|MemPalace uninitialized.|[owner](../../harness/runtime/hosts_parts/01.py#L296)|
 |`CE_MODE_CONSUMER_CONFLICT`|--consumer conflicts re…|[owner](../../harness/runtime/instruction_mode.py#L303)|
@@ -276,13 +276,13 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_MODE_REPLACE_NEEDS_YES`|Non-TTY replace needs -…|[owner](../../harness/runtime/instruction_mode.py#L313)|
 |`CE_MODE_REPLACE_SOURCE_TREE`|Refused on source tree.|[owner](../../harness/runtime/instruction_mode.py#L306)|
 |`CE_MODE_REPLACE_UNSUPPORTED`|Replace unsupported her…|[owner](../../installer/bootstrap_parts/05.py#L520)|
-|`CE_MODE_RESTORE_STAMP`|Bad restore backup stam…|[owner](../../installer/install_parts/08.py#L786)|
+|`CE_MODE_RESTORE_STAMP`|Bad restore backup stam…|[owner](../../installer/install_parts/08.py#L773)|
 |`CE_MODE_SCOPE_CONFLICT`|--scope user conflicts…|[owner](../../harness/runtime/instruction_mode.py#L301)|
 |`CE_OK`|Event passed guards.|[owner](../../harness/hooks/kernel_parts/01.py#L401)|
-|`CE_OPENBOT_SKILL_MISSING`|OpenBot skill pointer m…|[owner](../../installer/install_parts/04.py#L802)|
+|`CE_OPENBOT_SKILL_MISSING`|OpenBot skill pointer m…|[owner](../../installer/install_parts/04.py#L763)|
 |`CE_RETRIEVE_DEGRADED`|Retrieve store degraded.|[owner](../../harness/runtime/overlay_match.py#L466)|
 |`CE_SCOPE_USER_UNSUPPORTED`|User scope unsupported.|[owner](../../installer/bootstrap_parts/05.py#L527)|
-|`CE_SCOPE_USER_WROTE_PROJECT`|User scope touched proj…|[owner](../../installer/install_parts/07.py#L1748)|
+|`CE_SCOPE_USER_WROTE_PROJECT`|User scope touched proj…|[owner](../../installer/install_parts/07.py#L1664)|
 |`CE_SESSION_MISSING_STOP`|Stop missing session id.|[owner](../../harness/hooks/kernel_parts/00.py#L1587)|
 |`CE_SESSION_REQUIRED`|Verified session requir…|[owner](../../harness/hooks/kernel_parts/00.py#L1577)|
 |`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L1862)|
@@ -293,7 +293,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_UNKNOWN_EVENT`|Unknown hook event name.|[owner](../../harness/hooks/kernel_parts/01.py#L376)|
 |`CE_UNKNOWN_PHASE`|Unknown lifecycle phase.|[owner](../../harness/hooks/kernel_parts/01.py#L349)|
 |`CE_USER_CODEX_OVERRIDE`|Codex AGENTS.override a…|[owner](../../harness/runtime/user_layer.py#L1215)|
-|`CE_WIPED_RUNTIME`|Runtime tree wiped.|[owner](../../installer/install_parts/01.py#L643)|
+|`CE_WIPED_RUNTIME`|Runtime tree wiped.|[owner](../../installer/install_parts/01.py#L617)|
 
 ## Commands
 
@@ -301,28 +301,28 @@ Subcommands. Routes stay in the keywords glossary.
 
 | Command | Source |
 | --- | --- |
-|`install`|[owner](../../installer/install_parts/06.py#L96)|
-|`repair`|[owner](../../installer/install_parts/06.py#L111)|
-|`status`|[owner](../../installer/install_parts/06.py#L127)|
-|`doctor`|[owner](../../installer/install_parts/06.py#L127)|
-|`rollback`|[owner](../../installer/install_parts/06.py#L127)|
-|`uninstall`|[owner](../../installer/install_parts/06.py#L127)|
-|`heal`|[owner](../../installer/install_parts/06.py#L172)|
-|`addons`|[owner](../../installer/install_parts/06.py#L179)|
-|`explain`|[owner](../../installer/install_parts/06.py#L184)|
-|`bundle`|[owner](../../installer/install_parts/06.py#L196)|
-|`cache`|[owner](../../installer/install_parts/06.py#L200)|
-|`cache status`|[owner](../../installer/install_parts/06.py#L202)|
-|`cache purge`|[owner](../../installer/install_parts/06.py#L204)|
-|`init`|[owner](../../installer/install_parts/06.py#L208)|
-|`upgrade`|[owner](../../installer/install_parts/06.py#L228)|
-|`verify`|[owner](../../installer/install_parts/06.py#L241)|
-|`restore-edits`|[owner](../../installer/install_parts/06.py#L243)|
-|`config`|[owner](../../installer/install_parts/06.py#L246)|
-|`config show`|[owner](../../installer/install_parts/06.py#L248)|
-|`config path`|[owner](../../installer/install_parts/06.py#L249)|
-|`config validate`|[owner](../../installer/install_parts/06.py#L250)|
-|`config set`|[owner](../../installer/install_parts/06.py#L251)|
-|`config migrate-paths`|[owner](../../installer/install_parts/06.py#L252)|
-|`restore`|[owner](../../installer/install_parts/06.py#L268)|
-|`instructions`|[owner](../../installer/install_parts/06.py#L274)|
+|`install`|[owner](../../installer/install_parts/06.py#L92)|
+|`repair`|[owner](../../installer/install_parts/06.py#L107)|
+|`status`|[owner](../../installer/install_parts/06.py#L123)|
+|`doctor`|[owner](../../installer/install_parts/06.py#L123)|
+|`rollback`|[owner](../../installer/install_parts/06.py#L123)|
+|`uninstall`|[owner](../../installer/install_parts/06.py#L123)|
+|`heal`|[owner](../../installer/install_parts/06.py#L168)|
+|`addons`|[owner](../../installer/install_parts/06.py#L175)|
+|`explain`|[owner](../../installer/install_parts/06.py#L180)|
+|`bundle`|[owner](../../installer/install_parts/06.py#L192)|
+|`cache`|[owner](../../installer/install_parts/06.py#L196)|
+|`cache status`|[owner](../../installer/install_parts/06.py#L198)|
+|`cache purge`|[owner](../../installer/install_parts/06.py#L200)|
+|`init`|[owner](../../installer/install_parts/06.py#L204)|
+|`upgrade`|[owner](../../installer/install_parts/06.py#L224)|
+|`verify`|[owner](../../installer/install_parts/06.py#L237)|
+|`restore-edits`|[owner](../../installer/install_parts/06.py#L239)|
+|`config`|[owner](../../installer/install_parts/06.py#L242)|
+|`config show`|[owner](../../installer/install_parts/06.py#L244)|
+|`config path`|[owner](../../installer/install_parts/06.py#L245)|
+|`config validate`|[owner](../../installer/install_parts/06.py#L246)|
+|`config set`|[owner](../../installer/install_parts/06.py#L247)|
+|`config migrate-paths`|[owner](../../installer/install_parts/06.py#L248)|
+|`restore`|[owner](../../installer/install_parts/06.py#L264)|
+|`instructions`|[owner](../../installer/install_parts/06.py#L270)|

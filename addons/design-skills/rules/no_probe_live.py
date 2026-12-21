@@ -10,7 +10,6 @@ _WRITE_ACTIONS = frozenset({
     "patch", "create", "move", "rename",
 })
 
-
 def _resolve(path: str | Path) -> Path | None:
     """Resolve *path*; reject ``..`` escapes that leave the declared prefix tree."""
     text = str(path).replace("\\", "/")
@@ -30,7 +29,6 @@ def _resolve(path: str | Path) -> Path | None:
     except (OSError, RuntimeError):
         return None
 
-
 def _under_root(resolved: Path, root: str | Path) -> bool:
     try:
         root_res = Path(root).resolve()
@@ -42,7 +40,6 @@ def _under_root(resolved: Path, root: str | Path) -> bool:
     except ValueError:
         return False
 
-
 def is_scratch_path(path: str | Path, *, scratch_roots: list[str] | None = None) -> bool:
     # Path-prefix allowlist for probe targets; does not create temp files.
     roots = scratch_roots or ["/tmp/", "/workspace/"]  # nosec B108
@@ -53,7 +50,6 @@ def is_scratch_path(path: str | Path, *, scratch_roots: list[str] | None = None)
     if resolved is None:
         return False
     return any(_under_root(resolved, root) for root in roots)
-
 
 def probe_allowed(
     action: str,
@@ -81,7 +77,6 @@ def probe_allowed(
         # Outside known scratch → treat as live-ish fail-closed for write probes.
         return False, "probe-write-outside-scratch"
     return True, "scratch"
-
 
 def evaluate(obs: dict[str, Any] | None) -> dict[str, Any]:
     if not isinstance(obs, dict):

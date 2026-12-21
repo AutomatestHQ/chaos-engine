@@ -58,7 +58,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 
-
 _REAL_GIT = {real_git!r}
 _BOUNDARY = Path({str(boundary_path)!r})
 

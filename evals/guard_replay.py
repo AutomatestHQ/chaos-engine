@@ -12,7 +12,6 @@ from typing import Any, Callable
 
 Protocol = Callable[[dict[str, Any], str], dict[str, Any]]
 
-
 def replay(
     events: list[dict[str, Any]],
     *,

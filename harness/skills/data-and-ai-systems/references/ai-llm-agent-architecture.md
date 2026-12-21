@@ -27,3 +27,7 @@ Production AI systems.
 - [ ] Cost cap & user-quota attribution header verified
 - [ ] Live model-capability filtering & `HTTP 400` fallback tested
 - [ ] Guardrails tested
+
+## Activation and prompt edits
+
+One framework-blind `Activator` is the single publish choke-point. `code_answers` fails closed on empty drift. A prompt changes as a whole; do not patch one failing case in isolation.

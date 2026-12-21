@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, references_root  # noqa: E402
 DOC = references_root(ROOT) / "work-github-playbook.md"
 
-
 def load_module(name: str, relative: str):
     if relative.startswith("hooks/"):
         path = hooks_root(ROOT) / relative.removeprefix("hooks/")
@@ -27,7 +26,6 @@ def load_module(name: str, relative: str):
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class DeliveryPhaseGatesTests(unittest.TestCase):
     @classmethod
@@ -139,7 +137,6 @@ class DeliveryPhaseGatesTests(unittest.TestCase):
         spec2.loader.exec_module(arch)
         self.assertEqual("receipt", guard.reflection_recovery("python3 hooks/reflection.py receipt --session-id s1", cwd=hooks_root(ROOT).parent))
         self.assertIsNotNone(arch._REFLECTION_RECEIPT.match('cd "my repo" && python3 -u -B hooks/reflection.py receipt --session-id s1'))
-
 
 if __name__ == "__main__":
     unittest.main()

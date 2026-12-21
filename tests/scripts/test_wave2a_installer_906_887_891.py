@@ -22,7 +22,6 @@ for p in (str(HARNESS), str(ROOT)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -30,7 +29,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class Wave2ARoleDerivation887Tests(unittest.TestCase):
     def test_expected_roles_derived_from_role_adapter_paths_and_selective_targets(self) -> None:
@@ -62,7 +60,6 @@ class Wave2ARoleDerivation887Tests(unittest.TestCase):
             paths_grok, expected_grok = install._derive_role_expectations(proj, {"grok"}, base_paths)
             self.assertEqual(1, expected_grok)
             self.assertEqual([], paths_grok)
-
 
 class Wave2AUpgrade906Tests(unittest.TestCase):
     def test_discover_or_provision_python314_and_uv_provisioning(self) -> None:
@@ -207,7 +204,6 @@ class Wave2AUpgrade906Tests(unittest.TestCase):
             tool = _load("wave2a_tool_scan_err", HARNESS / "tool.py")
             self.assertEqual(2, tool.upgrade(ROOT / "harness", ["--scan-root"]))
 
-
 class Wave2AChaosBrainAndUserHooksTests(unittest.TestCase):
     def test_first_prompt_user_hooks_non_destructive_and_cached(self) -> None:
         heal = _load("wave2a_heal", HARNESS / "runtime" / "chaosbrain_heal.py")
@@ -276,7 +272,6 @@ class Wave2AChaosBrainAndUserHooksTests(unittest.TestCase):
         self.assertIn("--init-dsl", sh_text)
         self.assertIn("$BuildDsl", ps_text)
         self.assertIn("$InitDsl", ps_text)
-
 
 if __name__ == "__main__":
     unittest.main()

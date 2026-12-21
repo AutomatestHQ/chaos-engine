@@ -20,7 +20,6 @@ BOUNDARY = rules_root(ROOT) / "operation_boundary.py"
 SURFACES = runtime_root(ROOT) / "hook_surfaces.py"
 APPROVE = runtime_root(ROOT) / "force_push_approve.py"
 
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -30,7 +29,6 @@ def _load(path: Path, name: str):
     spec.loader.exec_module(module)
     return module
 
-
 def _git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     merged_env = dict(os.environ if env is None else env)
     merged_env.setdefault("GIT_AUTHOR_NAME", "Tester")
@@ -38,7 +36,6 @@ def _git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> subprocess
     merged_env.setdefault("GIT_COMMITTER_NAME", "Tester")
     merged_env.setdefault("GIT_COMMITTER_EMAIL", "tester@example.com")
     return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, env=merged_env, check=False, )
-
 
 class ForcePushGitHook493Test(unittest.TestCase):
     @classmethod
@@ -247,7 +244,6 @@ class ForcePushGitHook493Test(unittest.TestCase):
                 "gh issue create --title 't' --body-file - <<EOF\n$(git push --force origin main)\nEOF\n",
             ):
                 self.assertEqual("force-push-without-approval", self.boundary.force_push_block(root, blocked), blocked)
-
 
 if __name__ == "__main__":
     unittest.main()

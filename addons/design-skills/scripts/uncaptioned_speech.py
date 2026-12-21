@@ -31,7 +31,6 @@ _HALL_RE = re.compile(
     r")\b"
 )
 
-
 def is_hall_text(text: str) -> bool:
     """True when cue/ASR text looks like a non-speech / hall filler."""
     raw = (text or "").strip()
@@ -44,7 +43,6 @@ def is_hall_text(text: str) -> bool:
     if re.fullmatch(r"[\[\(][^\]\)]+[\]\)]", raw):
         return True
     return False
-
 
 def _seconds(value: Any) -> float | None:
     """Coerce a timestamp to seconds. Accepts s / start / start_ms."""
@@ -79,7 +77,6 @@ def _seconds(value: Any) -> float | None:
     except ValueError:
         return None
 
-
 def _span_seconds(item: dict) -> tuple[float, float] | None:
     start = item.get("s", item.get("start", item.get("start_ms", item.get("begin"))))
     end = item.get("e", item.get("end", item.get("end_ms", item.get("finish"))))
@@ -102,10 +99,8 @@ def _span_seconds(item: dict) -> tuple[float, float] | None:
         a, b = b, a
     return a, b
 
-
 def _overlap(a0: float, a1: float, b0: float, b1: float) -> float:
     return max(0.0, min(a1, b1) - max(a0, b0))
-
 
 def load_asr_words(items: list[dict]) -> list[dict]:
     """Normalize ASR word dicts to {s,e,t} in seconds; drop halls."""
@@ -124,7 +119,6 @@ def load_asr_words(items: list[dict]) -> list[dict]:
         out.append({"s": span[0], "e": span[1], "t": text})
     out.sort(key=lambda row: row["s"])
     return out
-
 
 def merge_asr_spans(
     words: list[dict], *, merge_gap: float = DEFAULT_MERGE_GAP_S,
@@ -152,7 +146,6 @@ def merge_asr_spans(
     if not is_hall_text(span_text):
         spans.append({"s": cur_s, "e": cur_e, "dur": cur_e - cur_s, "text": span_text})
     return spans
-
 
 def human_cues(cues: list[dict]) -> list[dict]:
     """Return speech cues that count toward coverage.
@@ -197,7 +190,6 @@ def human_cues(cues: list[dict]) -> list[dict]:
             continue
         out.append({"s": span[0], "e": span[1], "t": text[:80]})
     return out
-
 
 def evaluate(
     cues: list[dict] | None,
@@ -260,7 +252,6 @@ def evaluate(
         "min_covered_ratio": min_covered_ratio,
     }
 
-
 def load_json_list(path: Path) -> list[dict] | None:
     if not path.is_file():
         return None
@@ -276,7 +267,6 @@ def load_json_list(path: Path) -> list[dict] | None:
     if isinstance(data, list):
         return data
     return None
-
 
 # Back-compat aliases used by craft_qc / tests.
 MIN_SPEECH_MS = int(MIN_SPEECH_S * 1000)

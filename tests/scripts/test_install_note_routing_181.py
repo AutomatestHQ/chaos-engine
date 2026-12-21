@@ -14,7 +14,6 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 NOTE = "chaos-engine: merged missing MemPalace owned exclude_patterns into mempalace.yaml"
@@ -28,7 +27,6 @@ MINE = "stores: mempalace mine (full tree) at " + ("a" * 12)
 GRAPHIFY_CONTINUED = "chaos-engine: graphify setup continued: graph is empty"
 INDEX_NOTES = (INDEX_MODE, PRUNE_SKIPPED, PRUNED, INDEX_SKIPS, MINE)
 
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -36,7 +34,6 @@ def load(name: str, path: Path):
         raise RuntimeError(f"no loader for {path}")
     spec.loader.exec_module(module)
     return module
-
 
 def _populate_palace(palace: Path, drawers: int = 1) -> None:
     palace.mkdir(parents=True, exist_ok=True)
@@ -51,7 +48,6 @@ def _populate_palace(palace: Path, drawers: int = 1) -> None:
     finally:
         connection.close()
 
-
 class _Reporter:
     def __init__(self) -> None:
         self.detail = None
@@ -59,7 +55,6 @@ class _Reporter:
 
     def trace(self, message: str) -> None:
         self.traces.append(message)
-
 
 class _Proxy:
     def __init__(self) -> None:
@@ -72,7 +67,6 @@ class _Proxy:
 
     def flush(self) -> None:
         return None
-
 
 class InstallNoteRouting181Tests(unittest.TestCase):
     @classmethod
@@ -213,7 +207,6 @@ class InstallNoteRouting181Tests(unittest.TestCase):
         notes = self._emit_mempalace_index_notes(captured)
         for note in notes:
             self.assertIn(note, captured.getvalue())
-
 
 if __name__ == "__main__":
     unittest.main()

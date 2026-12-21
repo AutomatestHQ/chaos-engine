@@ -32,13 +32,11 @@ _RECORDING = (
 
 EXIT = {"ok": 0, "needs-owner-words": 2, "needs-owner-recording": 3}
 
-
 def extra_phrases(path: Path | None) -> tuple[str, ...]:
     if path is None or not path.is_file():
         return ()
     lines = (line.split("#", 1)[0].strip() for line in path.read_text(encoding="utf-8").splitlines())
     return tuple(line for line in lines if line)
-
 
 def classify(text: str, phrases: tuple[str, ...] = ()) -> dict:
     hits: list[dict[str, str]] = []
@@ -66,7 +64,6 @@ def classify(text: str, phrases: tuple[str, ...] = ()) -> dict:
         status = "ok"
     return {"status": status, "hits": hits}
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Offline posting stop check")
     parser.add_argument("posting", nargs="?", type=Path, help="Posting text file")
@@ -83,7 +80,6 @@ def main(argv: list[str] | None = None) -> int:
     json.dump(result, sys.stdout)
     sys.stdout.write("\n")
     return EXIT[result["status"]]
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -19,11 +19,9 @@ from runtime.credits import (  # noqa: E402
     resolve_account_merge,
 )
 
-
 def _paginated_rows(endpoint: str) -> list[dict[str, Any]]:
     data = gh_json(["api", "--paginate", "--slurp", endpoint], timeout=60.0)
     return [r for page in (data if isinstance(data, list) else []) for r in (page if isinstance(page, list) else [page]) if isinstance(r, dict)]
-
 
 def build_contributors_markdown(repo: str, root: Path = ROOT) -> str:
     al = load_contributor_aliases(root)
@@ -80,7 +78,6 @@ def build_contributors_markdown(repo: str, root: Path = ROOT) -> str:
         lines.append(f"| [@{e['login']}](https://github.com/{e['login']}) | {e['name']} | {fmt(e['opened'])} | {fmt(e['commented'])} | {fmt(e['credited'])} |")
     return "\n".join(lines) + "\n"
 
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--repo", default=DEFAULT_REPO)
@@ -109,7 +106,6 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(out, end="")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

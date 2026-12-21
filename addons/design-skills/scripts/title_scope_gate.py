@@ -30,7 +30,6 @@ BRAND_ALLOW = {
 }
 _EN_SUFFIXES = ("ings", "ing", "tion", "tions", "ness", "ment", "ments", "ers", "er", "ied", "ies", "ed", "es", "s")
 
-
 def _strip_al(token: str) -> str:
     """Strip Arabic definite article الـ / ال when present."""
     if token.startswith("الـ") and len(token) > 4:
@@ -38,7 +37,6 @@ def _strip_al(token: str) -> str:
     if token.startswith("ال") and len(token) > 3:
         return token[2:]
     return token
-
 
 def _en_stems(token: str) -> set[str]:
     """Cheap English stem variants (no external stemmer)."""
@@ -57,7 +55,6 @@ def _en_stems(token: str) -> set[str]:
                 out.add(stem + "y")
     return out
 
-
 def _variants(token: str) -> set[str]:
     raw = _strip_al(token)
     variants = {token.casefold(), raw.casefold()}
@@ -66,14 +63,12 @@ def _variants(token: str) -> set[str]:
         variants.add(_strip_al(base).casefold())
     return {v for v in variants if len(v) >= 2}
 
-
 def _body_forms(srt_text: str) -> set[str]:
     forms: set[str] = set()
     for tok in TOKEN.findall(srt_text):
         forms |= _variants(tok)
         forms.add(tok.casefold())
     return forms
-
 
 def title_scope_hits(title: str, srt_text: str) -> list[str]:
     tokens = [t for t in TOKEN.findall(title) if t]
@@ -93,12 +88,10 @@ def title_scope_hits(title: str, srt_text: str) -> list[str]:
         hits.append(f"scope token {tok!r} missing from answer SRT")
     return hits
 
-
 def report(code: int, **details: object) -> int:
     status = "pass" if code == PASS else "fail" if code == FAIL else "usage"
     print(json.dumps({"check": "titlescope", "status": status, **details}, ensure_ascii=False))
     return code
-
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
@@ -111,7 +104,6 @@ def main(argv: list[str] | None = None) -> int:
         return report(USAGE, error=f"missing srt: {args.srt}")
     hits = title_scope_hits(args.title, args.srt.read_text(encoding="utf-8"))
     return report(FAIL if hits else PASS, title=args.title, hits=hits)
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -28,17 +28,14 @@ Q-1: which interface is in scope? (default taken: A-1)
 personas and UX research
 """
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
-
 REQ = _load("ce_requirements_438", runtime_root(ROOT) / "requirements_file.py")
 PRE_DONE = _load("ce_pre_done_438", runtime_root(ROOT) / "pre_done_review.py")
-
 
 class RequirementsLintTest(unittest.TestCase):
     def test_classifier_separates_vague_and_specific_requests(self) -> None:
@@ -110,7 +107,6 @@ class RequirementsLintTest(unittest.TestCase):
         self.assertIn("left-to-right pocket arithmetic", recorded)
         self.assertNotIn("14", recorded)
         self.assertNotIn("shows", recorded)
-
 
 if __name__ == "__main__":
     unittest.main()

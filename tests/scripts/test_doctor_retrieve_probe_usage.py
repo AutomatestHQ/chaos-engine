@@ -8,10 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 
 def _load(name: str, relative: str):
     path = ROOT / relative
@@ -25,7 +23,6 @@ def _load(name: str, relative: str):
         raise RuntimeError(f"cannot load {relative}")
     spec.loader.exec_module(module)
     return module
-
 
 class DoctorRetrieveProbeUsageTest(unittest.TestCase):
     def test_probe_does_not_append_usage_and_a_counted_retrieve_does(self) -> None:

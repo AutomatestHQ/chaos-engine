@@ -10,12 +10,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 RUNTIME = HARNESS / "runtime"
 HOOKS = HARNESS / "hooks"
-
 
 def _load(name: str, path: Path):
     for extra in (str(HARNESS), str(RUNTIME), str(ROOT)):
@@ -28,14 +26,12 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(mod)
     return mod
 
-
 def test_install_options_hosts_and_addons_parity() -> None:
     opts = _load("ce_lane_d_install_options", RUNTIME / "install_options.py")
     assert "openbot" in opts.HOST_IDS
     assert len(opts.HOST_IDS) >= 10
     for addon in ("job-search", "owned-channel-comms", "secure-by-design"):
         assert addon in opts.ADDON_IDS
-
 
 def test_canonical_instruction_only_hosts_and_hosts_part02() -> None:
     hosts = _load("ce_lane_d_hosts", RUNTIME / "hosts.py")
@@ -59,7 +55,6 @@ def test_canonical_instruction_only_hosts_and_hosts_part02() -> None:
         "light",
     ]
 
-
 def test_host_adapter_schema_and_grok_conformance() -> None:
     schema = json.loads((HARNESS / "schemas" / "host-adapter.v1.json").read_text(encoding="utf-8"))
     by_id = {row["id"]: row for row in schema["hosts"]}
@@ -71,7 +66,6 @@ def test_host_adapter_schema_and_grok_conformance() -> None:
     grok = next(row for row in eval_doc["hook_events"] if row.get("host") == "grok")
     assert "stays false" not in grok["blocks"].lower()
     assert "true" in grok["blocks"].lower()
-
 
 def test_git_hooks_identity_paths_and_backstop_behavior(tmp_path: Path) -> None:
     gh = _load("ce_lane_d_git_hooks", RUNTIME / "git_hooks.py")
@@ -150,14 +144,12 @@ def test_git_hooks_identity_paths_and_backstop_behavior(tmp_path: Path) -> None:
         git("reset", "-q", "HEAD", fname)
         (repo / fname).unlink()
 
-
 def test_env_registry_addons_and_docs_drift() -> None:
     reg = json.loads((RUNTIME / "env_registry.json").read_text(encoding="utf-8"))
     for addon in ("job-search", "owned-channel-comms", "secure-by-design"):
         assert addon in reg["addon_flags"]
     drift = _load("ce_lane_d_docs_drift", ROOT / "scripts" / "ci" / "docs_drift.py")
     assert drift.gate_findings(ROOT, None) == []
-
 
 def test_install_sh_quoting_nonce_cleanup_and_zero_byte_shim(tmp_path: Path) -> None:
     sh = shutil.which("sh")
@@ -207,7 +199,6 @@ def test_install_sh_quoting_nonce_cleanup_and_zero_byte_shim(tmp_path: Path) -> 
     assert probe.stdout.strip() == "python"
     assert not list(tmp_dir.glob("ce-py-nonce.*"))
 
-
 def test_bootstrap_deduplicated_detect_install_hosts() -> None:
     part_defs = []
     for part in sorted((ROOT / "installer" / "bootstrap_parts").glob("*.py")):
@@ -231,7 +222,6 @@ def test_bootstrap_deduplicated_detect_install_hosts() -> None:
         check=False,
     )
     assert check.returncode == 0, check.stderr
-
 
 def test_adv_install_sh_quote_arg_no_injection(tmp_path: Path) -> None:
     import subprocess

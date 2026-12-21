@@ -12,14 +12,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OWNED_HOOKS = (ROOT / "harness/hooks/delegation_gate.py", ROOT / "harness/hooks/read_dedupe.py", ROOT / "harness/hooks/continuation_gate.py", )
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     assert spec is not None and spec.loader is not None
     spec.loader.exec_module(module)
     return module
-
 
 class AuditRemediationTests(unittest.TestCase):
     def test_undefined_name_gate_is_clean(self) -> None:
@@ -94,7 +92,6 @@ class AuditRemediationTests(unittest.TestCase):
         text = index.read_text(encoding="utf-8")
         for topic in topics:
             self.assertIn(topic.name, text)
-
 
 if __name__ == "__main__":
     sys.exit(unittest.main())

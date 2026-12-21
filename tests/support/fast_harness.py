@@ -21,7 +21,6 @@ _PARENT_USER_BASE = (
     else None
 )
 
-
 def _shm_is_executable(shm: Path) -> bool:
     if os.name == "nt" or not (shm.is_dir() and os.access(shm, os.W_OK | os.X_OK)):
         return False
@@ -34,7 +33,6 @@ def _shm_is_executable(shm: Path) -> bool:
             return False
     return True
 
-
 def _non_shm_tempdir() -> Path:
     raw = Path(tempfile.gettempdir())
     if os.name != "nt" and (raw == Path("/dev/shm") or str(raw).startswith("/dev/shm/")) and not _shm_is_executable(Path("/dev/shm")):
@@ -42,7 +40,6 @@ def _non_shm_tempdir() -> Path:
         if tmp.is_dir() and os.access(tmp, os.W_OK | os.X_OK):
             return tmp
     return raw
-
 
 def select_fast_temp_and_pycache(
     min_free_bytes: int = 2 * 1024 * 1024 * 1024,
@@ -75,7 +72,6 @@ def select_fast_temp_and_pycache(
         "PYTHONPYCACHEPREFIX": str(pyc_root),
     }
 
-
 @contextlib.contextmanager
 def atomic_file_lock(lock_path: Path, *, timeout_s: float = 120.0):
     """Cross-platform exclusive lock on ``lock_path`` (flock on POSIX, lockfile on Windows)."""
@@ -107,7 +103,6 @@ def atomic_file_lock(lock_path: Path, *, timeout_s: float = 120.0):
         if fd is not None:
             os.close(fd)
         lock_path.unlink(missing_ok=True)
-
 
 class _LazyOverlaySubpath:
     """Deferred subpath beneath a LazyOverlayProxy so `/` at import time stays zero-cost."""
@@ -148,7 +143,6 @@ class _LazyOverlaySubpath:
     def __getattr__(self, name: str):
         return getattr(self._resolve(), name)
 
-
 class LazyOverlayProxy:
     """Lazily materializes session_overlay(root) on first actual Path access."""
 
@@ -185,7 +179,6 @@ class LazyOverlayProxy:
     def __getattr__(self, name: str):
         return getattr(self._get(), name)
 
-
 def invoke_cli_inproc(
     main_fn,
     argv: list[str],
@@ -215,7 +208,6 @@ def invoke_cli_inproc(
         os.environ.update(old_env)
     return rc, out_buf.getvalue(), err_buf.getvalue()
 
-
 def _resolve_classname_file(classname: str, root: Path) -> str:
     """Resolve pytest JUnit classname (e.g. ``tests.scripts.test_foo.MyTest``) to real ``.py`` path."""
     parts = [p for p in classname.split(".") if p]
@@ -224,7 +216,6 @@ def _resolve_classname_file(classname: str, root: Path) -> str:
         if (root / cand).is_file():
             return cand.as_posix()
     return "/".join(parts) + ".py" if parts else ""
-
 
 def parse_junit_durations(xml_paths: list[Path], *, root: Path | None = None) -> dict[str, float]:
     """Aggregate recorded per-file pytest durations (seconds) from JUnit XML reports for LPT sharding."""
@@ -252,13 +243,11 @@ def parse_junit_durations(xml_paths: list[Path], *, root: Path | None = None) ->
             totals[file_attr] = totals.get(file_attr, 0.0) + max(0.0, sec)
     return totals
 
-
 def shared_overlay_root(origin: Path, session_id: str) -> Path:
     """Deterministic shared overlay base directory for a pytest/xdist session."""
     digest = hashlib.sha256(str(origin.resolve()).encode("utf-8")).hexdigest()[:10]
     safe_id = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in session_id)[:48]
     return Path(tempfile.gettempdir()) / f"ce-shared-overlay-{safe_id}-{digest}"
-
 
 AMBIENT_ISOLATION_EXACT = frozenset({
     "ANTIGRAVITY_CONVERSATION_ID",
@@ -333,11 +322,9 @@ AMBIENT_ISOLATION_EXACT = frozenset({
 })
 AMBIENT_ISOLATION_PREFIXES = ("ANTIGRAVITY_",)
 
-
 def is_ambient_isolated_env_key(name: str) -> bool:
     """True for ambient host/session/mux/store overrides stripped for CI parity (#794)."""
     return name in AMBIENT_ISOLATION_EXACT or name.startswith(AMBIENT_ISOLATION_PREFIXES)
-
 
 def strip_ambient_harness_env(environ: MutableMapping[str, str]) -> list[str]:
     """Remove ambient host/session/mux/store env vars from *environ* in place."""
@@ -345,7 +332,6 @@ def strip_ambient_harness_env(environ: MutableMapping[str, str]) -> list[str]:
     for key in removed:
         environ.pop(key, None)
     return removed
-
 
 def fast_temp_base(*, create: bool = True) -> str:
     """Return a fast executable base temp dir (``/dev/shm/ce-pytest-<uid>`` when viable)."""
@@ -358,7 +344,6 @@ def fast_temp_base(*, create: bool = True) -> str:
     ):
         return str(_non_shm_tempdir())
     return base_tmp
-
 
 def isolated_worker_env(
     environ: Mapping[str, str],

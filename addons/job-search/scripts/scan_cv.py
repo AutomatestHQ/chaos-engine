@@ -18,7 +18,6 @@ _URL_RE = re.compile(r"https?://[^\s)>\]\"']+")
 _WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9+#._-]*")
 _METRIC_RE = re.compile(r"(?:\d+(?:\.\d+)?%|\$[\d,]+(?:\.\d+)?|\b\d+(?:\.\d+)?x\b|\b\d{2,}\+?\s*(?:ms|s|users?|reqs?|requests?|deployments?|teams?|services?)\b)", re.IGNORECASE)
 
-
 def _stem(word: str) -> str:
     w = word.casefold().strip(".,;:()[]{}\"'")
     for suf in ("ations", "ation", "ments", "ment", "ness", "ing", "ed", "es", "s"):
@@ -26,12 +25,10 @@ def _stem(word: str) -> str:
             return w[: -len(suf)]
     return w
 
-
 def _tokenize(text: str) -> tuple[set[str], set[str]]:
     raw = {w.casefold() for w in _WORD_RE.findall(text)}
     stemmed = {_stem(w) for w in raw}
     return raw, stemmed
-
 
 def _match_term(term: str, raw_tokens: set[str], stemmed_tokens: set[str], haystack_lower: str) -> bool:
     t = term.strip().casefold()
@@ -40,7 +37,6 @@ def _match_term(term: str, raw_tokens: set[str], stemmed_tokens: set[str], hayst
     if " " in t:
         return bool(re.search(rf"(?<!\w){re.escape(t)}(?!\w)", haystack_lower))
     return t in raw_tokens or _stem(t) in stemmed_tokens
-
 
 def extract_document_text(path: Path) -> dict[str, Any]:
     """Extract text from PDF, DOCX, or plain text while checking reading order and fidelity."""
@@ -103,7 +99,6 @@ def extract_document_text(path: Path) -> dict[str, Any]:
             issues.append(f"unverified-or-short-link ({url})")
     return {"text": text, "parse_issues": issues}
 
-
 def _extract_jd_terms(jd_text: str, explicit_keywords: list[str] | None = None) -> list[str]:
     if explicit_keywords:
         return list(dict.fromkeys(str(k).strip() for k in explicit_keywords if str(k).strip()))
@@ -118,7 +113,6 @@ def _extract_jd_terms(jd_text: str, explicit_keywords: list[str] | None = None) 
         return list(dict.fromkeys(terms))
     # Fallback: capitalized/technical tokens >= 3 chars
     return sorted({w for w in _WORD_RE.findall(jd_text) if len(w) >= 3 and (any(c.isupper() or c.isdigit() or c in "+#" for c in w))})[:30]
-
 
 def score_cv(
     cv_path: Path,
@@ -194,7 +188,6 @@ def score_cv(
         "tracker_errors": tracker_errors,
     }
 
-
 def _load_jds(path: Path) -> list[dict[str, Any]]:
     if path.is_file():
         if path.suffix.lower() == ".json":
@@ -207,7 +200,6 @@ def _load_jds(path: Path) -> list[dict[str, Any]]:
             if p.is_file() and p.suffix.lower() in {".txt", ".md", ".json"}:
                 rows.extend(_load_jds(p))
     return rows
-
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
@@ -225,7 +217,6 @@ def main(argv: list[str] | None = None) -> int:
     res = score_cv(a.cv, jds, prof, draft_text=draft, tracker_rows=tracker)
     print(json.dumps(res, indent=2))
     return 2 if res["status"] == "FAIL" else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

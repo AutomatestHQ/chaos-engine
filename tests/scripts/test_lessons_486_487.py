@@ -10,13 +10,11 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, installer_entry, manifest_path, runtime_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
-
 
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -25,7 +23,6 @@ def _load(path: Path, name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class ContractTestGrep486Tests(unittest.TestCase):
     def test_contract_test_grep_targets_finds_always_loaded_and_removed_ref_tests(self):
@@ -43,7 +40,6 @@ class ContractTestGrep486Tests(unittest.TestCase):
         self.assertTrue(any("#486" in item for item in findings))
         obs["contract_tests_run"] = True
         self.assertEqual([], pre_done.mechanical_problems(obs))
-
 
 class ComponentOptOut487Tests(unittest.TestCase):
     def test_mempalace_opt_out_keeps_sibling_setup_host_render_doctor_and_repair(self):
@@ -90,7 +86,6 @@ class ComponentOptOut487Tests(unittest.TestCase):
             # Doctor treats intentionally opted-out mempalace cleanly without blocking sibling health.
             fix_next = inst.component_fix_next("mempalace", {"status": "absent", "taskImpact": "required", "intentionalSkip": True}, )
             self.assertIsNone(fix_next)
-
 
 if __name__ == "__main__":
     unittest.main()

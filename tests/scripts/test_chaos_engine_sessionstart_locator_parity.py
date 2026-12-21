@@ -25,7 +25,6 @@ from runtime.repo_layout import (  # noqa: E402
 )
 MATRIX = references_root(ROOT) / "host-parity-matrix.md"
 
-
 def load_module(name: str, relative: str):
     if relative.startswith("hooks/"):
         path = hooks_root(ROOT) / relative.split("/", 1)[1]
@@ -44,7 +43,6 @@ def load_module(name: str, relative: str):
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 
 def unwrap_context(payload: dict) -> str:
     if "additionalContext" in payload:
@@ -65,7 +63,6 @@ def unwrap_context(payload: dict) -> str:
     if isinstance(message, str):
         return message
     raise AssertionError(f"no additionalContext in {payload!r}")
-
 
 class SessionStartLocatorParityTests(unittest.TestCase):
     @classmethod
@@ -244,7 +241,6 @@ class SessionStartLocatorParityTests(unittest.TestCase):
         self.assertIn('source: "compact"', text)
         self.assertIn("test_chaos_engine_sessionstart_locator_parity.py", text)
         self.assertIn("SESSION_START_MAX_BYTES", text)
-
 
 if __name__ == "__main__":
     unittest.main()

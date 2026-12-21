@@ -15,7 +15,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -27,7 +26,6 @@ from tests.support.io_helpers import _mk, _rt, _wt  # noqa: E402
 STORES = runtime_root(ROOT) / "stores.py"
 TOOL = tool_entry(ROOT)
 
-
 def load_stores():
     import importlib.util
 
@@ -38,7 +36,6 @@ def load_stores():
     spec.loader.exec_module(module)
     return module
 
-
 def load_tool():
     import importlib.util
 
@@ -48,7 +45,6 @@ def load_tool():
         raise RuntimeError(f"cannot load {TOOL}")
     spec.loader.exec_module(module)
     return module
-
 
 class SharedStoreTest(unittest.TestCase):
     def setUp(self):
@@ -802,7 +798,6 @@ class SharedStoreTest(unittest.TestCase):
         text = (ROOT / "docs/guides/architecture.md").read_text(encoding="utf-8")
         self.assertIn("Issue 536 records that Hindsight, Obsidian Sync, Hermes, Muse, and Tailscale are not required ChaosEngine dependencies.", text)
 
-
 class DocumentationPassTest(unittest.TestCase):
     """The Markdown pass honours .graphifyignore and files every section, not just the title."""
 
@@ -1072,7 +1067,6 @@ class DocumentationPassTest(unittest.TestCase):
         self.assertEqual(code_graph["nodes"], graph["nodes"][:-1])
         self.assertEqual(code_graph["edges"], graph["edges"])
 
-
 class StoreIndexAttributionTest(unittest.TestCase):
     """Doc nodes name their file; an incremental mine stays confined to its paths."""
 
@@ -1119,7 +1113,6 @@ class StoreIndexAttributionTest(unittest.TestCase):
         self._tree()
         found = sorted(Path(p).relative_to(self.root.resolve()).as_posix() for p in scan_project(str(self.root)))
         self.assertEqual(sorted(self.PATHS), found)
-
 
 class PalaceSnapshot7118Test(unittest.TestCase):
     """#7118: a snapshot during a mine is refused; a consistent snapshot passes quick_check."""
@@ -1208,7 +1201,6 @@ with mod.refresh_lock(Path(sys.argv[2])):
         self.assertEqual(self.stores.CORRUPT_PALACE_DETAIL, status["detail"])
         self.assertFalse(torn.exists())
 
-
 def load_hosts_directory_status(palace: Path) -> dict:
     import importlib.util
 
@@ -1216,7 +1208,6 @@ def load_hosts_directory_status(palace: Path) -> dict:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.mempalace_directory_status(palace)
-
 
 class StoreHardeningTest(unittest.TestCase):
     """#164 store integrity and OS parity. Each test names shipped behavior."""
@@ -1578,7 +1569,6 @@ class StoreHardeningTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, r"fix-next:"):
                 self.stores.refresh(primary, if_stale=True, runner=runner)
 
-
 class BrainNodeTest(unittest.TestCase):
     """Issue 535 slice: status words, one localhost fact bank, per-repo Graphify."""
 
@@ -1840,10 +1830,8 @@ class BrainNodeTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_WALL_SECONDS": "1800"}):
             self.assertEqual(1800.0, self.stores.store_wall_seconds())
 
-
 def load_split():
     return load_split_module("corpus_split")
-
 
 def load_split_module(name: str):
     import importlib.util
@@ -1853,10 +1841,8 @@ def load_split_module(name: str):
     spec.loader.exec_module(module)
     return module
 
-
 if __name__ == "__main__":
     unittest.main()
-
 
 def test_maybe_spawn_refresh_skips_isolated_mempalace_override(tmp_path: Path, monkeypatch):
     import runtime.stores as st
@@ -1867,7 +1853,6 @@ def test_maybe_spawn_refresh_skips_isolated_mempalace_override(tmp_path: Path, m
     result = st.maybe_spawn_refresh(ROOT, popen=lambda *a, **kw: called.append((a, kw)))
     assert result == "skipped"
     assert called == []
-
 
 def test_ensure_store_snapshot_prunes_orphaned_index_lock(tmp_path: Path, monkeypatch):
     import runtime.stores as st
@@ -1912,7 +1897,6 @@ def test_ensure_store_snapshot_prunes_orphaned_index_lock(tmp_path: Path, monkey
         assert st._prune_orphaned_snapshot_locks(common, snap2) == []
         assert target.read_text(encoding="utf-8") == "keep\n"
 
-
 def test_linked_worktree_drift_allows_edit_while_true_stale_blocks_812(tmp_path: Path) -> None:
     import importlib.util
 
@@ -1953,7 +1937,6 @@ def test_linked_worktree_drift_allows_edit_while_true_stale_blocks_812(tmp_path:
         tool_input={"file_path": "base.py"},
     )
     assert blocked is not None and "refresh first." in blocked
-
 
 def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatch) -> None:
     import importlib.util
@@ -2069,7 +2052,6 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatc
 
     st._refresh_graphify(repo, snapshot=repo, scratch=tmp_path / "scr3", revision=rev3, invoke=full_invoke)
     assert len(calls) == 1
-
 
 def test_934_non_repo_store_dir_graphify_advisory_not_blocking(tmp_path: Path) -> None:
     """#934 W1: parent workspace store dir without .git returns non-blocking advisory freshness."""

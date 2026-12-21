@@ -21,7 +21,6 @@ FIXTURE_CAP = """
 | open-host | unknown | hooks/kernel.py |
 """
 
-
 class SdlcFlowsTest(unittest.TestCase):
     def test_missing_criteria_is_not_ready(self):
         result = sdlc_flows.ready_gate({"intent": "see the balance", "criteria": [], "problems": ["balance"]})
@@ -110,7 +109,6 @@ class SdlcFlowsTest(unittest.TestCase):
             row = capability_profile.brief_fits(text, host, 10**9)
             self.assertTrue(row["fits"])
             self.assertEqual(row["mode"], "triage-defaults")
-
 
 if __name__ == "__main__":
     unittest.main()

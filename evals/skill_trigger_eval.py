@@ -23,13 +23,11 @@ from runtime import skill_brain_index as sbi  # noqa: E402
 
 DEFAULT_CORPUS = REPO / "evals" / "skill-trigger-corpus.json"
 
-
 def _skills_src(root: Path) -> Path:
     for cand in (root / "harness" / "skills", root / ".chaos-engine" / "skills", root / "skills"):
         if cand.is_dir():
             return cand
     raise FileNotFoundError(f"no skills directory under {root}")
-
 
 def _copy_no_symlinks(src: Path, dst: Path) -> None:
     """Copy directory tree skipping symlinks and cache artifacts."""
@@ -49,7 +47,6 @@ def _copy_no_symlinks(src: Path, dst: Path) -> None:
             if not sp.resolve().is_relative_to(src_resolved):
                 continue
             shutil.copy2(sp, out_dir / fn)
-
 
 def _stage_temp_project(root: Path, tmp: Path) -> tuple[Path, list[tuple[str, str]]]:
     """Copy non-symlink skills into an isolated temp project so live state is never touched."""
@@ -80,7 +77,6 @@ def _stage_temp_project(root: Path, tmp: Path) -> tuple[Path, list[tuple[str, st
         meta_pairs.append((slug, desc))
     return proj, meta_pairs
 
-
 def find_description_collisions(meta_pairs: list[tuple[str, str]], *, min_skills: int = 3) -> list[dict[str, Any]]:
     tok_map: dict[str, set[str]] = defaultdict(set)
     for slug, desc in meta_pairs:
@@ -94,10 +90,8 @@ def find_description_collisions(meta_pairs: list[tuple[str, str]], *, min_skills
     hits.sort(key=lambda item: (-item["count"], item["token"]))
     return hits
 
-
 def _safe_div(num: int, den: int) -> float | None:
     return round(num / den, 4) if den else None
-
 
 def evaluate(
     root: Path,
@@ -235,7 +229,6 @@ def evaluate(
         "reasons": reasons,
     }
 
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Zero-LLM skill trigger & collision evaluator.")
     ap.add_argument("--root", type=Path, default=REPO)
@@ -273,7 +266,6 @@ def main(argv: list[str] | None = None) -> int:
         for col in report["collisions"]:
             print(f"COLLISION: {col['token']} ({col['count']}): {','.join(col['skills'])}")
     return 0 if report["ok"] else 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

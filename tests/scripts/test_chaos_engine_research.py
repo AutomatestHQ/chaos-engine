@@ -6,14 +6,12 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 import sys
 if str(ROOT / "harness") not in sys.path:
     sys.path.insert(0, str(ROOT / "harness"))
 from runtime.repo_layout import agent_plugins_root  # noqa: E402
 MATRIX = ROOT / "docs/research.md"
-
 
 class ChaosEngineResearchTest(unittest.TestCase):
     def test_deepseek_harness_adoption_is_pinned_selective_and_dated(self):
@@ -56,7 +54,6 @@ class ChaosEngineResearchTest(unittest.TestCase):
         self.assertIn("latest-main", content)
 
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_versioned_release_keeps_shaft_skills_but_retires_act_as_mohab.
-
 
 if __name__ == "__main__":
     unittest.main()

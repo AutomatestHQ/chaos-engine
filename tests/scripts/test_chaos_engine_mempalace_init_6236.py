@@ -25,13 +25,11 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 PALACE = ".chaos-engine-state/mempalace"
 
-
 def load_hosts():
     spec = importlib.util.spec_from_file_location("ce_hosts_6236", runtime_root(SOURCE) / "hosts.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class MemPalaceInitializationTest(unittest.TestCase):
     def setUp(self):
@@ -112,7 +110,6 @@ class MemPalaceInitializationTest(unittest.TestCase):
         status = self.mcp_status()
         self.assertEqual("recovery-required", status["status"])
         self.assertNotIn("code", status)
-
 
     def test_quarantined_palace_without_sqlite_is_recovery_required_7431(self):
         """#7431: quarantine leftovers without live sqlite must not look fresh."""
@@ -232,7 +229,6 @@ class MemPalaceInitializationTest(unittest.TestCase):
             with self.assertRaises(RuntimeError) as ctx_broken_sym:
                 deps.ensure_mempalace_exact_target(self.project)
             self.assertIn("symlink or non-directory", str(ctx_broken_sym.exception))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,7 +24,6 @@ import sdlc_flows  # noqa: E402
 
 TECHNIQUES = ("Equivalence partitioning", "Boundary value analysis", "Decision table", "State transition", "Pairwise", "Metamorphic", "Scenario", "Error guessing", )
 
-
 def test_test_design_card_names_each_technique():
     text = (references_root(ROOT) / "test-design.md").read_text(encoding="utf-8")
     for name in TECHNIQUES:
@@ -40,7 +39,6 @@ def test_test_design_card_names_each_technique():
     assert "25059" in plan
     assert "shall" not in plan.casefold()
 
-
 def test_missing_negative_check_fails_an_input_without_an_invalid_or_boundary():
     criteria = [{"id": "FR-1", "text": "The amount is accepted", "input_bearing": True}]
     only_valid = [{"criterion_id": "FR-1", "technique": "equivalence", "partition": "valid"}]
@@ -54,7 +52,6 @@ def test_missing_negative_check_fails_an_input_without_an_invalid_or_boundary():
     plain = [{"id": "FR-2", "text": "The page has a title"}]
     assert sdlc_flows.negative_check_gate(plain, [])["ok"] is True
 
-
 def test_missing_reference_when_a_cited_symbol_is_absent(tmp_path: Path):
     (tmp_path / "LoginPage.java").write_text("class LoginPage {}\n", encoding="utf-8")
     found = sdlc_flows.missing_reference(["LoginPage"], tmp_path)
@@ -64,7 +61,6 @@ def test_missing_reference_when_a_cited_symbol_is_absent(tmp_path: Path):
     assert missing["reasons"] == ["missing-reference"]
     assert "MissingCheckoutPage" in missing["missing"]
 
-
 def test_traceability_matrix_and_high_impact_risk():
     matrix = sdlc_flows.traceability_matrix([{"id": "FR-1"}], [{"id": "check-1", "criterion_id": "FR-1", "result": "passed"}], )
     assert "| FR-1 | check-1 | passed |" in matrix
@@ -73,7 +69,6 @@ def test_traceability_matrix_and_high_impact_risk():
     assert "owner-decision-high-impact-untested" in risk["reasons"]
     covered = sdlc_flows.risk_register_gate([{"id": "R1", "likelihood": 2, "impact": 5, "test": "check-1"}])
     assert covered["ok"] is True
-
 
 def test_agents_block_sections_stay_short_and_keep_owner_text(tmp_path: Path):
     block = hosts.agents_md_block(project=ROOT)
@@ -103,7 +98,6 @@ def test_agents_block_sections_stay_short_and_keep_owner_text(tmp_path: Path):
     assert owned == b"# Owner testing note\n"
     hosts.consume_merge_handoffs()
 
-
 def test_stale_generated_path_names_a_missing_file(tmp_path: Path):
     generated = tmp_path / "AGENTS.md"
     generated.write_text("Test: `python3 -m pytest -q tests/present.py`\n" "Also `tests/missing.py`\n", encoding="utf-8", )
@@ -112,7 +106,6 @@ def test_stale_generated_path_names_a_missing_file(tmp_path: Path):
     errors = conformance.check_stale_generated_paths(tmp_path, ["AGENTS.md"])
     assert errors == ["stale-path: tests/missing.py"]
     assert conformance.check_stale_generated_paths(tmp_path, ["nope.md"]) == ["stale-path: nope.md missing"]
-
 
 def test_completion_and_incident_stages_and_29119_trace():
     stages = sdlc_flows.flow_stages()
@@ -131,7 +124,6 @@ def test_completion_and_incident_stages_and_29119_trace():
     assert "functional suitability" in listed["25010"]
     assert "robustness under input shift" in listed["25059"]
 
-
 def test_risk_level_sets_technique_and_mutation_target():
     raw = {"id": "R2", "likelihood": 3, "impact": 4, "test": "check-2"}
     registered = sdlc_flows.risk_register_gate([raw])
@@ -144,7 +136,6 @@ def test_risk_level_sets_technique_and_mutation_target():
     tight = sdlc_flows.risk_controls({**raw, "techniques": ["boundary"], "mutation_target": "amount"})
     assert tight["ok"] is True
     assert tight["level"] == 12
-
 
 def test_diff_oracle_types_and_three_reruns():
     diff = "diff --git a/tests/test_pay.py b/tests/test_pay.py\n"
@@ -163,7 +154,6 @@ def test_diff_oracle_types_and_three_reruns():
     assert stable["ok"] is True
     assert stable["flake"] is False
 
-
 def test_prompt_packet_has_six_parts_and_sampling_metadata():
     partial = review_packet.lint_structured_prompt({"role": "tester"})
     assert partial["ok"] is False
@@ -176,7 +166,6 @@ def test_prompt_packet_has_six_parts_and_sampling_metadata():
     assert done["ok"] is True
     assert done["metadata"] == {"model": "fixture", "version": "0", "sampling": {"temperature": 0}}
     assert set(review_packet.PROMPT_PARTS) == {"role", "context", "instruction", "input_data", "constraints", "output_format", }
-
 
 def test_ai_sut_profile_and_ct_genai_metrics():
     profile = json.loads((harness_root(ROOT) / "profiles" / "ai-sut" / "profile.json").read_text(encoding="utf-8"))

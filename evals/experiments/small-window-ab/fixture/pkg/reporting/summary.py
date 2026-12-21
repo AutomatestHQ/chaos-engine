@@ -7,17 +7,14 @@ from typing import Mapping, Sequence
 from pkg.catalog import Catalog
 from pkg.pricing import price_order
 
-
 def format_cents(cents: int) -> str:
     # Buggy baseline: misformats negative numbers as "$-1.25" instead of "-$1.25".
     dollars, rem = divmod(cents, 100)
     return f"${dollars}.{rem:02d}"
 
-
 def compute_tax_cents(taxable_net_cents: int, tax_bps: int) -> int:
     # Buggy baseline: ignores tax_bps range [0, 2500] and truncates via integer division.
     return (taxable_net_cents * tax_bps) // 10000
-
 
 def build_order_summary(
     catalog: Catalog,
@@ -42,7 +39,6 @@ def build_order_summary(
         "tax_cents": tax_cents,
         "total_cents": total_cents,
     }
-
 
 def format_csv_lines(order_lines: Sequence[Mapping[str, object]]) -> list[str]:
     # Buggy baseline: does not sort by uppercase sku ascending.

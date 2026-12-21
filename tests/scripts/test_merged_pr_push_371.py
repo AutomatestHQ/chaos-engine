@@ -10,18 +10,15 @@ import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 GUARD_PATH = hooks_root(ROOT) / "guard.py"
-
 
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class MergedPrPush371(unittest.TestCase):
     def setUp(self) -> None:
@@ -103,7 +100,6 @@ class MergedPrPush371(unittest.TestCase):
                 self.assertNotIn("CLOSED", open_reason)
             finally:
                 os.chdir(previous)
-
 
 if __name__ == "__main__":
     unittest.main()

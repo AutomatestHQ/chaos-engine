@@ -22,7 +22,6 @@ ensure_import_path(ROOT)
 INSTALLER = installer_entry(ROOT, "install.py")
 POLICY = "ab" * 32
 
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -31,7 +30,6 @@ def load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class DoctorSummaryJsonAgreementTest(unittest.TestCase):
     @classmethod
@@ -134,7 +132,6 @@ class DoctorSummaryJsonAgreementTest(unittest.TestCase):
         self.assertFalse(self.install.component_escalates_overall(advisory))
         healthy_cli = mock.MagicMock(returncode=0, stdout="usage: chaosengine-harness", stderr="")
         self.assertIsNone(prereq.chaosengine_cli_advisory(which=lambda _cmd: "/usr/local/bin/chaosengine-harness", runner=lambda *_a, **_kw: healthy_cli))
-
 
 if __name__ == "__main__":
     unittest.main()

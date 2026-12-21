@@ -22,7 +22,6 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import hooks_root, references_root, runtime_root  # noqa: E402
 from tests.support.io_helpers import _TD, _mk, _rt, _wt  # noqa: E402
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -31,7 +30,6 @@ def load(path: Path, name: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class HookParityTests(unittest.TestCase):
     @classmethod
@@ -845,7 +843,6 @@ class HookParityTests(unittest.TestCase):
             self.assertEqual("block", result.get("decision"))
             self.assertIn("symlink", result.get("reason", "").lower())
 
-
 class RetrieveGateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -1126,10 +1123,8 @@ class RetrieveGateTests(unittest.TestCase):
         self.assertIn('env["CHAOS_ENGINE_PLATFORM"] = "darwin"', darwin)
         self.assertNotIn(".is_dir()", darwin)
 
-
 def require_homedir_local_bin():
     return str(Path.home()) + "/.local/bin"
-
 
 class HookPathIssueTests(unittest.TestCase):
     """Issues 546 and 549-554. Issue 555 stays out: no Rust port and no warm worker."""
@@ -1611,7 +1606,6 @@ class HookPathIssueTests(unittest.TestCase):
         self.assertEqual("", fn({"conversationId": "child-1", "rootConversationId": "root\n1"}))
         self.assertEqual("", fn({"conversationId": "child-1", "parent_session_id": "p1", "rootConversationId": "r1"}))
         self.assertEqual("parent-1", fn({"conversationId": "child-1", "parent_session_id": "parent-1"}))
-
 
 if __name__ == "__main__":
     unittest.main()

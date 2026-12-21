@@ -6,17 +6,14 @@ import importlib.util
 import json
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "roadmap-epic.json"
-
 
 def _load():
     spec = importlib.util.spec_from_file_location("roadmap_followups", ROOT / ".github" / "scripts" / "roadmap.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def _page(numbers: list[int], *, has_next: bool, cursor: str | None) -> dict:
     return {
@@ -39,11 +36,9 @@ def _page(numbers: list[int], *, has_next: bool, cursor: str | None) -> dict:
         }
     }
 
-
 def test_epic_target_is_the_transferred_harness_issue():
     roadmap = _load()
     assert (roadmap.EPIC_OWNER, roadmap.EPIC_REPO, roadmap.EPIC_NUMBER) == ("AutomatestHQ", "chaos-engine", 1029, )
-
 
 def test_pagination_requests_the_next_page_when_the_first_is_full(monkeypatch):
     roadmap = _load()
@@ -64,7 +59,6 @@ def test_pagination_requests_the_next_page_when_the_first_is_full(monkeypatch):
     assert len(calls) == 2
     assert any(item == "cursor=CUR2" for item in calls[1])
     assert [node["number"] for node in epic["subIssues"]["nodes"]] == [1, 2]
-
 
 def test_roadmap_md_matches_render():
     roadmap = _load()

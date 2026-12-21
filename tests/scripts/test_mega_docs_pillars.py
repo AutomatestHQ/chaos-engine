@@ -17,10 +17,8 @@ from runtime.repo_layout import installer_entry, manifest_path, references_root,
 
 HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "grok-bot", "openbot", "antigravity", )
 
-
 def _skill() -> str:
     return (skills_root(ROOT) / "chaos-engine" / "SKILL.md").read_text(encoding="utf-8")
-
 
 def _load_install():
     path = installer_entry(ROOT, "install.py")
@@ -32,7 +30,6 @@ def _load_install():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def test_pillars_and_one_lowest_tier_sentence() -> None:
     skill = _skill()
@@ -66,7 +63,6 @@ def test_pillars_and_one_lowest_tier_sentence() -> None:
     for cap in ("user_project_hook_dedupe", "entrypoint_hook_enforcement"):
         assert set(HOSTS) <= set(by_id[cap])
 
-
 def test_doctor_rows_call_user_layer_helper(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     install = _load_install()
     project = tmp_path / "proj"
@@ -92,7 +88,6 @@ def test_doctor_rows_call_user_layer_helper(tmp_path: Path, monkeypatch: pytest.
     source = (ROOT / "installer" / "install_parts" / "06.py").read_text(encoding="utf-8")
     assert "project_skill_wins" in source
     assert "user_layer.py" in source
-
 
 def test_always_loaded_sum_within_8000(tmp_path: Path) -> None:
     env = os.environ.copy()

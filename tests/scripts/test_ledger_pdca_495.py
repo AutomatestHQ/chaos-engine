@@ -16,7 +16,6 @@ from runtime.repo_layout import hooks_root, tool_entry  # noqa: E402
 TOOL = tool_entry(ROOT)
 GUARD = hooks_root(ROOT) / "guard.py"
 
-
 def _stamp_entry(root: Path, session_id: str) -> None:
     import importlib.util
 
@@ -27,7 +26,6 @@ def _stamp_entry(root: Path, session_id: str) -> None:
         spec.loader.exec_module(gate)
         _stamp_entry.mod = gate
     gate.mark_entrypoint_acked(session_id, root=root)
-
 
 class LedgerPDCA495Test(unittest.TestCase):
     def _env(self, root: Path, **extra: str) -> dict[str, str]:
@@ -194,7 +192,6 @@ class LedgerPDCA495Test(unittest.TestCase):
             spoof = self._run_tool("checkpoint", "t-sr", "--item", "I1", "--check-rc", "0", "--status", "done", cwd=repo, env=env)
             self.assertNotEqual(0, spoof.returncode)
             self.assertIn("--run-check", spoof.stderr)
-
 
 if __name__ == "__main__":
     unittest.main()

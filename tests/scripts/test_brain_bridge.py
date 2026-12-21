@@ -12,9 +12,7 @@ from unittest import mock
 
 from runtime.repo_layout import runtime_root
 
-
 ROOT = Path(__file__).resolve().parents[2]
-
 
 def _load(name: str, relative: str):
     if relative.startswith("hooks/"):
@@ -26,7 +24,6 @@ def _load(name: str, relative: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class BrainBridgeTest(unittest.TestCase):
     def test_anchor_supersede_and_explain(self) -> None:
@@ -80,7 +77,6 @@ class BrainBridgeTest(unittest.TestCase):
         self.assertIsNone(again)
         narrow = gate.file_read_block_reason(project=project, event_name="PreToolUse", tool_name="Grep", tool_input={"pattern": "resolve_palace", "path": "src/app.py"}, commands=(), session_id="brain-narrow", )
         self.assertIsNone(narrow)
-
 
 if __name__ == "__main__":
     unittest.main()

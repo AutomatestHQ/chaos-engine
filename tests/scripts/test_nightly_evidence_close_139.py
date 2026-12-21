@@ -13,7 +13,6 @@ ensure_import_path(ROOT)
 SHA = "a40ede0b368ddff9d2fda803968708ecb7322a28"
 RUN = "https://github.com/example/widgets/actions/runs/44833666425"
 
-
 def _load():
     path = runtime_root(ROOT) / "harness_mindset.py"
     spec = importlib.util.spec_from_file_location("ce_mindset_139", path)
@@ -23,11 +22,9 @@ def _load():
     spec.loader.exec_module(module)
     return module
 
-
 class _Result:
     def __init__(self) -> None:
         self.returncode = 0
-
 
 class NightlyEvidenceCloseTest(unittest.TestCase):
     def setUp(self):
@@ -104,7 +101,6 @@ class NightlyEvidenceCloseTest(unittest.TestCase):
         self.assertIn("failing run", text)
         self.assertIn("A later red nightly may file a new tracker.", text)
         self.assertIn("already on `main`", text)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -26,11 +26,11 @@ HEADER = ("upstream", "commit", "licence", "use", "cards")
 USE_MARK = re.compile(r"\b(?:adapted|re-expressed)\b", re.IGNORECASE)
 LICENCE_MARK = re.compile(r"apache-2\.0|cc-by|cc\s+by", re.IGNORECASE)
 LINK = re.compile(r"\[([^\]]+)\]\((https://github\.com/[^)\s]+)\)")
+GH_REPO_URL = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)")
 COPYRIGHT_LINE = re.compile(
     r"^\s*[-*]*\s*Copyright(?:\s*/\s*credit)?\b(?:\s*\(c\))?(?:\s+\d{4}(?:\s*-\s*\d{4})?)?\s*[:\s]\s*\S+",
     re.IGNORECASE,
 )
-
 
 @dataclass(frozen=True)
 class InventoryRow:
@@ -46,18 +46,14 @@ class InventoryRow:
         """True when this row must have a notice."""
         return bool(USE_MARK.search(self.use) or LICENCE_MARK.search(self.licence))
 
-
 class InventoryParseError(ValueError):
     """The inventory markdown table could not be read."""
-
 
 def _cells(line: str) -> list[str]:
     return [part.strip() for part in line.strip().strip("|").split("|")]
 
-
 def _is_separator(cells: list[str]) -> bool:
     return all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells)
-
 
 def parse_inventory(text: str) -> list[InventoryRow]:
     """Return inventory rows. Raise when the table is missing or malformed."""
@@ -102,7 +98,6 @@ def parse_inventory(text: str) -> list[InventoryRow]:
         raise InventoryParseError(f"{INVENTORY}: no Upstream/Commit/Licence/Use/Cards table")
     return rows
 
-
 def _sections(text: str) -> list[str]:
     sections: list[str] = []
     current: list[str] = []
@@ -116,12 +111,10 @@ def _sections(text: str) -> list[str]:
         sections.append("\n".join(current))
     return sections
 
-
 def _section_has_notice(section: str, url: str) -> bool:
     if url not in section:
         return False
     return any(COPYRIGHT_LINE.match(line) for line in section.splitlines())
-
 
 def notice_gaps(root: Path) -> list[str]:
     """Return ledger defects. Raise InventoryParseError on a bad table."""
@@ -143,8 +136,16 @@ def notice_gaps(root: Path) -> list[str]:
         gaps.append(
             f"{row.name} has no notice row carrying {row.url} and a copyright holder"
         )
+    notices = root / "THIRD_PARTY_NOTICES.md"
+    if notices.is_file():
+        seen: set[str] = set()
+        for match in GH_REPO_URL.finditer(notices.read_text(encoding="utf-8")):
+            slug = f"{match.group(1)}/{match.group(2).removesuffix('.git')}".lower()
+            if slug in seen:
+                gaps.append(f"dup: https://github.com/{slug}")
+            else:
+                seen.add(slug)
     return gaps
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").strip().splitlines()[0])
@@ -161,7 +162,6 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print("notice ledger: marked inventory rows have URL and copyright holder")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

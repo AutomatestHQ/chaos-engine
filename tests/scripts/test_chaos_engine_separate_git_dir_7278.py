@@ -15,17 +15,14 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 GIT = shutil.which("git") or "git"
 
-
 def load():
     spec = importlib.util.spec_from_file_location("ce_stores_7278", runtime_root(ROOT) / "stores.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
-
 def git(cwd: Path, *args: str) -> None:
     subprocess.run([GIT, *args], cwd=cwd, check=True, capture_output=True)
-
 
 class SeparateGitDir7278Test(unittest.TestCase):
     def test_separate_git_dir_resolves_to_the_worktree(self):
@@ -57,7 +54,6 @@ class SeparateGitDir7278Test(unittest.TestCase):
                 self.assertEqual(state / "graphify-out", stores.resolve_graph_out(work))
                 self.assertFalse(str(state).startswith(str(work)))
                 self.assertFalse(str(state).startswith(str(base / "ws.git")))
-
 
 if __name__ == "__main__":
     unittest.main()

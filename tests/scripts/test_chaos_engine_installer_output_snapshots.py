@@ -30,7 +30,6 @@ from pathlib import Path
 
 import pytest
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -47,7 +46,6 @@ LONG_DETAIL = ("the installer is fetching a very long dependency list with sever
 
 SNAPSHOT_CASES = (("tty", 80, False, False, "success"), ("tty", 80, True, True, "success"), ("tty", 80, False, False, "failure"), ("tty", 80, True, True, "failure"), )
 
-
 def load_bootstrap():
     spec = importlib.util.spec_from_file_location("ce_bootstrap_snapshots", installer_entry(ROOT, "bootstrap.py"))
     if spec is None or spec.loader is None:
@@ -56,9 +54,7 @@ def load_bootstrap():
     spec.loader.exec_module(module)
     return module
 
-
 BOOTSTRAP = load_bootstrap()
-
 
 class _Clock:
     def __init__(self) -> None:
@@ -67,7 +63,6 @@ class _Clock:
     def __call__(self) -> float:
         self.n += 1
         return 1_700_000_000.0 + self.n
-
 
 class _SilentThread:
     """The live ticker waits on wall time. Golden frames are the synchronous ones."""
@@ -81,19 +76,16 @@ class _SilentThread:
     def join(self, timeout=None) -> None:
         return None
 
-
 class _PlainTty(io.StringIO):
     encoding = "utf-8"
 
     def isatty(self) -> bool:
         return True
 
-
 def case_name(mode: str, width: int, no_color: bool, ascii_mode: bool, outcome: str) -> str:
     color = "nocolor" if no_color else "color"
     glyphs = "ascii" if ascii_mode else "unicode"
     return f"{outcome}-{mode}-w{width}-{color}-{glyphs}"
-
 
 def project_for(name: str) -> Path:
     if name.startswith("failure"):
@@ -107,9 +99,7 @@ def project_for(name: str) -> Path:
     path.mkdir(parents=True)
     return path
 
-
 GOLDEN_RUN_STAMP = "20261215T000000Z-golden"
-
 
 def environment(width: int, mode: str, no_color: bool, ascii_mode: bool) -> dict[str, str]:
     env = {"PATH": str(EMPTY_PATH), "HOME": "/tmp/ce-golden-home", "TERM": "xterm-256color", "COLUMNS": str(width), "LINES": "40", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "PYTHONIOENCODING": "utf-8", "CHAOS_ENGINE_INSTALL_SESSION_ID": GOLDEN_RUN_STAMP, }
@@ -125,7 +115,6 @@ def environment(width: int, mode: str, no_color: bool, ascii_mode: bool) -> dict
         env["CHAOS_ENGINE_QUIET"] = "1"
     return env
 
-
 def normalize(text: str, project: Path) -> str:
     resolved = str(project.resolve())
     text = text.replace(resolved, "<project>")
@@ -135,7 +124,6 @@ def normalize(text: str, project: Path) -> str:
     text = text.replace(PROJECT_ROOT.as_posix(), "<root>")
     text = text.replace("\r\n", "\n").replace("\r", "")
     return text
-
 
 def _json_dict(text: str) -> dict | None:
     """Return a JSON object the reporter printed, or None when the frame is text."""
@@ -161,7 +149,6 @@ def _json_dict(text: str) -> dict | None:
             return payload
         index = start + max(end, 1)
 
-
 def _play(stream, project: Path, outcome: str) -> None:
     reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=_Clock())
     reporter.announce(project, "AutomatestHQ/chaos-engine", "main")
@@ -176,7 +163,6 @@ def _play(stream, project: Path, outcome: str) -> None:
     reporter.complete("Download source", remaining=())
     reporter.success(project, {"status": "healthy", "commit": COMMIT, "components": {"core": {"status": "healthy", "taskImpact": "required"}}, }, {"grok": {"status": "activated"}}, repository="AutomatestHQ/chaos-engine", )
 
-
 def _prepare_slave(fd: int, width: int) -> None:
     attrs = termios.tcgetattr(fd)
     attrs[1] &= ~termios.OPOST
@@ -187,7 +173,6 @@ def _prepare_slave(fd: int, width: int) -> None:
         import struct
 
         fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, width, 0, 0))
-
 
 def capture_pty(width: int, drive) -> str:
     master, slave = pty.openpty()
@@ -237,12 +222,10 @@ def capture_pty(width: int, drive) -> str:
         except OSError:
             pass
 
-
 def capture_plain(drive) -> str:
     stream = _PlainTty()
     drive(stream)
     return stream.getvalue()
-
 
 def render(
     mode: str,
@@ -274,15 +257,12 @@ def render(
         text = capture_plain(drive) if mode == "tty" else _capture_pipe(drive)
     return normalize(text, project)
 
-
 def _capture_pipe(drive) -> str:
     stream = io.StringIO()
     drive(stream)
     return stream.getvalue()
 
-
 CASES = tuple((mode, width, no_color, ascii_mode, outcome) for mode in MODES for width in WIDTHS for no_color in (False, True) for ascii_mode in (False, True) for outcome in ("success", "failure"))
-
 
 @pytest.mark.parametrize(
     ("mode", "width", "no_color", "ascii_mode", "outcome"),
@@ -325,7 +305,6 @@ def test_installer_output_semantics(mode, width, no_color, ascii_mode, outcome, 
         document = embedded if embedded is not None else payload
         assert any(key in document for key in ("status", "outcome", "phase", "doctorStatus"))
 
-
 @pytest.mark.parametrize("width", WIDTHS)
 def test_wrapped_output_stays_within_terminal_width(width):
     if os.name == "nt":
@@ -347,7 +326,6 @@ def test_wrapped_output_stays_within_terminal_width(width):
     for line in lines:
         assert len(ANSI.sub("", line)) <= width, line
 
-
 @pytest.mark.parametrize(
     ("mode", "width", "no_color", "ascii_mode", "outcome"),
     SNAPSHOT_CASES,
@@ -365,7 +343,6 @@ def test_tty_snapshot(mode, width, no_color, ascii_mode, outcome):
     assert path.is_file(), f"missing golden {path.name}; regenerate with UPDATE_GOLDEN=1"
     assert text == path.read_text(encoding="utf-8")
 
-
 def test_quiet_success_emits_fewer_lines_than_log(tmp_path):
     if os.name == "nt":
         pytest.skip("semantic capture is pinned from the Linux pty path")
@@ -373,7 +350,6 @@ def test_quiet_success_emits_fewer_lines_than_log(tmp_path):
     quiet = render("quiet", 80, True, False, "success", project=project)
     log = render("log", 80, True, False, "success", project=project)
     assert len(quiet.splitlines()) < len(log.splitlines())
-
 
 def test_plain_tty_matches_pty_capture(tmp_path):
     if os.name == "nt":
@@ -389,7 +365,6 @@ def test_plain_tty_matches_pty_capture(tmp_path):
 
     assert normalize(capture_plain(drive), project) == plain
 
-
 def test_no_color_tty_redraws_in_place(tmp_path):
     if os.name == "nt":
         pytest.skip("redraw capture uses the POSIX pty")
@@ -398,7 +373,6 @@ def test_no_color_tty_redraws_in_place(tmp_path):
     # AC-02: colour SGR is gone. Bold and dim stay.
     for code in re.findall(r"\x1b\[([0-9;]*)m", text):
         assert code in {"0", "1", "2", "22"}, code
-
 
 def test_plan_prints_bare_tool_names_on_stderr():
     """E2 repro: a .git checkout whose config names github.com must not write bare tool names.

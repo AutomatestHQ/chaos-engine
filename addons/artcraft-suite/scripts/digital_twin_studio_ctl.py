@@ -147,12 +147,10 @@ DIRECTOR_STATES_16_9 = (
     "split_compare_clinic",
 )
 
-
 def _norm(name: str) -> str:
     raw = name.strip().casefold()
     dashed = re.sub(r"[\s_]+", "-", raw)
     return _ALIASES.get(raw, _ALIASES.get(dashed, dashed))
-
 
 def audit_licenses(tools: list[str], *, strict: bool = False) -> tuple[int, dict[str, object]]:
     allowed, denied, unknown = [], [], []
@@ -168,7 +166,6 @@ def audit_licenses(tools: list[str], *, strict: bool = False) -> tuple[int, dict
     status = "DENY" if denied else ("UNKNOWN" if rc else "ALLOW")
     return rc, {"status": status, "allowed": allowed, "denied": denied, "unknown": unknown}
 
-
 def bake_plates(*, count: int = 10, duration_s: float = 12.0) -> tuple[int, dict[str, object]]:
     if not 8 <= count <= 12:
         return 2, {"ok": False, "error": f"plate count must be 8..12, got {count}"}
@@ -179,7 +176,6 @@ def bake_plates(*, count: int = 10, duration_s: float = 12.0) -> tuple[int, dict
         for i in range(1, count + 1)
     ]
     return 0, {"ok": True, "count": count, "duration_s": round(duration_s, 2), "plates": plates}
-
 
 def plan_twin(*, vram_gb: float = 6.0, lip_sync_engine: str = "musetalk-1.5", tts_engine: str = "chatterbox-tts") -> tuple[int, dict[str, object]]:
     ls = _norm(lip_sync_engine)
@@ -206,7 +202,6 @@ def plan_twin(*, vram_gb: float = 6.0, lip_sync_engine: str = "musetalk-1.5", tt
         "passes": passes,
     }
 
-
 def compile_cinema_prompt(*, camera: str, lens: str, target: str, subject: str) -> tuple[int, dict[str, object]]:
     if camera not in CAMERA_BODIES or lens not in CINEMA_LENSES:
         return 2, {"ok": False, "error": f"unknown camera={camera!r} or lens={lens!r}"}
@@ -232,7 +227,6 @@ def compile_cinema_prompt(*, camera: str, lens: str, target: str, subject: str) 
         "negative_prompt": negative,
     }
 
-
 def format_bidi_span(runs: list[tuple[str, str]], *, baseline_delta_px: float = 0.0, flex_direct_bdi: bool = False) -> tuple[int, dict[str, object]]:
     if flex_direct_bdi or abs(baseline_delta_px) > 1.0 or not runs:
         return 2, {
@@ -249,7 +243,6 @@ def format_bidi_span(runs: list[tuple[str, str]], *, baseline_delta_px: float = 
         parts.append(f'<bdi dir="{d}">{html.escape(text)}</bdi>')
     rendered = '<span class="ce-bidi-line" style="display:inline-block;vertical-align:baseline">' + " ".join(parts) + "</span>"
     return 0, {"ok": True, "baseline_delta_px": baseline_delta_px, "single_span_wrapper": True, "html": rendered}
-
 
 def emit_frosted_captions(words: list[dict[str, object]]) -> tuple[int, dict[str, object]]:
     cues = []
@@ -274,7 +267,6 @@ def emit_frosted_captions(words: list[dict[str, object]]) -> tuple[int, dict[str
         })
     return 0, {"ok": True, "cues": cues}
 
-
 def audit_mentioned_logos(transcript: str, rendered_logos: list[str]) -> tuple[int, dict[str, object]]:
     folded = " ".join(re.sub(r"[^a-z0-9]+", " ", transcript.casefold()).split())
     haystack = f" {folded} " if folded else " "
@@ -287,7 +279,6 @@ def audit_mentioned_logos(transcript: str, rendered_logos: list[str]) -> tuple[i
             unmentioned.append(logo)
     rc = 2 if unmentioned else 0
     return rc, {"status": "DENY" if unmentioned else "ALLOW", "allowed": allowed, "unmentioned": unmentioned}
-
 
 def plan_director(
     *,
@@ -332,7 +323,6 @@ def plan_director(
             "mini_presenter_dock": {"anchor": "bottom-right", "box": dock_box, "overlaps_hud": overlap},
         }
     return 2, {"ok": False, "error": f"unsupported format {fmt!r}"}
-
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Commercial-safe <5 GB VRAM digital twin & studio director controller.")
@@ -400,7 +390,6 @@ def main(argv: list[str] | None = None) -> int:
         rc, payload = plan_director(fmt=args.fmt, state=args.state, segment_kind=args.segment_kind)
     print(json.dumps(payload, indent=2, sort_keys=True))
     return rc
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

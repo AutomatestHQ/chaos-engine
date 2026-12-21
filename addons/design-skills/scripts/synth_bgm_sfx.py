@@ -12,7 +12,6 @@ from typing import Any
 
 TARGET_DUCK_LUFS = -22.0
 
-
 def synthesize_bgm_wav(
     out_path: Path,
     *,
@@ -46,7 +45,6 @@ def synthesize_bgm_wav(
         wf.writeframes(bytes(buf))
     return {"path": str(out_path), "duration_s": round(n / rate, 3), "target_lufs": target_lufs, "license": "procedural-zero-license"}
 
-
 def synthesize_sfx_wav(out_path: Path, *, kind: str = "chime", rate: int = 44100) -> dict[str, Any]:
     """Generate short procedural UI transition SFX."""
     dur = 0.25 if kind == "pop" else 0.45
@@ -67,7 +65,6 @@ def synthesize_sfx_wav(out_path: Path, *, kind: str = "chime", rate: int = 44100
         wf.writeframes(bytes(buf))
     return {"path": str(out_path), "kind": kind, "duration_s": dur, "license": "procedural-zero-license"}
 
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mode", choices=("bgm", "sfx"), default="bgm")
@@ -78,7 +75,6 @@ def main(argv: list[str] | None = None) -> int:
     res = synthesize_bgm_wav(a.out, duration_s=a.duration) if a.mode == "bgm" else synthesize_sfx_wav(a.out, kind=a.kind)
     print(json.dumps(res, indent=2))
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

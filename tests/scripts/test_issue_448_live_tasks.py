@@ -23,10 +23,8 @@ REQUIRED_SCENARIOS = (
     "011-gap-exit2-compensating-enforcement",
 )
 
-
 def _dirs() -> list[Path]:
     return sorted(path for path in TASKS.iterdir() if path.is_dir())
-
 
 def _graded(name: str, mutate) -> dict:
     task = TASKS / name
@@ -35,7 +33,6 @@ def _graded(name: str, mutate) -> dict:
         live_task.agent_workspace(task, work)
         mutate(work)
         return live_task.grade(task, work)
-
 
 class Issue448LiveTasks(unittest.TestCase):
     def test_every_directory_validates_and_proves(self):
@@ -80,7 +77,6 @@ class Issue448LiveTasks(unittest.TestCase):
                 graded = _graded(name, mutate)
                 self.assertEqual("scored", graded["status"])
                 self.assertEqual(expected, graded["reward"])
-
 
 if __name__ == "__main__":
     unittest.main()

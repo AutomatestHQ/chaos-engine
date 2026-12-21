@@ -24,7 +24,6 @@ BRIEF = "\n".join(
     ]
 )
 
-
 def load_gate():
     spec = importlib.util.spec_from_file_location("ce_delegation_gate_issue_463", hooks_root(ROOT) / "delegation_gate.py")
     if spec is None or spec.loader is None:
@@ -33,21 +32,17 @@ def load_gate():
     spec.loader.exec_module(module)
     return module
 
-
 GATE = load_gate()
-
 
 def mark_project(path: Path) -> None:
     skill = path / "skills" / "chaos-engine"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("x", encoding="utf-8")
 
-
 def write_brief(path: Path) -> Path:
     brief = path / "brief.md"
     brief.write_text(BRIEF, encoding="utf-8")
     return brief
-
 
 def record(root: Path, rung: str, brief: Path | None = None) -> None:
     argv = ["record", "--root", str(root), "--rung", rung, "--effort", "high" if rung == "free" else "low", "--free", "selected" if rung == "free" else "not-applicable", "--why", "issue 463 receipt root", ]
@@ -56,10 +51,8 @@ def record(root: Path, rung: str, brief: Path | None = None) -> None:
     if GATE.main(argv) != 0:
         raise AssertionError(f"record failed for {root} rung={rung}")
 
-
 def edit(cwd: Path, target: Path) -> str | None:
     return GATE.writer_block("search_replace", {"file_path": str(target)}, (), cwd, )
-
 
 class ReceiptRootIssue463Tests(unittest.TestCase):
     def test_worktree_direct_receipt_allows_edit_when_session_is_free(self) -> None:
@@ -138,7 +131,6 @@ class ReceiptRootIssue463Tests(unittest.TestCase):
         self.assertTrue(each_rung_names_root(published))
         self.assertFalse(each_rung_names_root(published.replace("--root <worktree> ", "", 1)))
         self.assertFalse(each_rung_names_root("no rung flag here"))
-
 
 if __name__ == "__main__":
     unittest.main()

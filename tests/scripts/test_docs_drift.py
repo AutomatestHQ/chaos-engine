@@ -8,13 +8,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def load(name: str, relative: str):
     spec = importlib.util.spec_from_file_location(name, ROOT / relative)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class DocsDriftTest(unittest.TestCase):
     @classmethod
@@ -316,7 +314,6 @@ class DocsDriftTest(unittest.TestCase):
             subprocess.run(["git", "init", "-q"], cwd=r, check=True)
             (r / "untracked.py").write_text("x = 1\n", encoding="utf-8")
             self.assertNotIn("untracked.py", hygiene._census_paths(r))
-
 
 if __name__ == "__main__":
     unittest.main()

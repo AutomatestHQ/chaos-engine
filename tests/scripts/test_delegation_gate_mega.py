@@ -9,14 +9,12 @@ from harness.runtime import plan_model
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def _gate():
     path = ROOT / "harness" / "hooks" / "delegation_gate.py"
     spec = importlib.util.spec_from_file_location("delegation_gate_mega", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 GATE = _gate()
 
@@ -36,7 +34,6 @@ stop when verify passes
 
 FLAGS = "Companions: caveman=ultra; ponytail=ultra; radio silence.\n"
 
-
 def _iso(tmp_path, monkeypatch, task):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "tasks"))
     monkeypatch.setenv("CHAOS_ENGINE_PLAN_TASK", task)
@@ -45,28 +42,23 @@ def _iso(tmp_path, monkeypatch, task):
     (root / ".chaos-engine").mkdir(parents=True)
     return root
 
-
 def _brief(root: Path, body: str) -> Path:
     path = root / "brief.md"
     path.write_text(BRIEF + body, encoding="utf-8")
     return path
-
 
 def _record(root: Path, brief: Path, *extra: str) -> dict:
     code = GATE.main(["record", "--rung", "paid", "--effort", "low", "--free", "too-complex", "--why", "bounded writer", "--brief", str(brief), "--root", str(root), *extra, ])
     assert code == 0
     return json.loads(GATE.receipt_path(root).read_text(encoding="utf-8"))
 
-
 def _step(task, step_id):
     plan = plan_model.load(task)
     assert plan is not None
     return [item for item in plan["steps"] if item["id"] == step_id][0]
 
-
 def _prompt(extra=""):
     return ("Implement the parser. You are a micro-worker. " "ce_load: required. " "Before the edit, run: python3 .chaos-engine/tool.py entry --worker. " + extra)
-
 
 def test_receipt_records_low_then_escalation(tmp_path, monkeypatch):
     root = _iso(tmp_path, monkeypatch, "mega-p-tier")
@@ -82,7 +74,6 @@ def test_receipt_records_low_then_escalation(tmp_path, monkeypatch):
     assert complex_scope["writer_tier"] == "high"
     assert complex_scope["escalation_reason"] == "complex-scope"
 
-
 def test_gate_blocks_unnecessary_top_tier_only(tmp_path, monkeypatch):
     root = _iso(tmp_path, monkeypatch, "mega-p-audit")
     brief = _brief(root, FLAGS)
@@ -92,7 +83,6 @@ def test_gate_blocks_unnecessary_top_tier_only(tmp_path, monkeypatch):
     _record(root, brief, "--complex-scope")
     allowed = GATE.writer_block("Task", {"subagent_type": "worker", "model": "high", "description": "parser", "prompt": _prompt()}, (), root, )
     assert allowed is None
-
 
 def test_dispatch_seeds_and_stop_marks_done_or_failed(tmp_path, monkeypatch):
     root = _iso(tmp_path, monkeypatch, "mega-p-seed")
@@ -111,7 +101,6 @@ def test_dispatch_seeds_and_stop_marks_done_or_failed(tmp_path, monkeypatch):
     receipt = _record(root, brief)
     GATE.note_subagent_stop(root, failed=True)
     assert _step("mega-p-seed", receipt["plan_step"])["status"] == "failed"
-
 
 def test_micro_worker_companion_flags(tmp_path, monkeypatch):
     root = _iso(tmp_path, monkeypatch, "mega-p-flags")

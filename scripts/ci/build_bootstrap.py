@@ -34,7 +34,6 @@ INSTALLER = installer_root(ROOT)
 PARTS = INSTALLER / "bootstrap_parts"
 TARGET = INSTALLER / "bootstrap.py"
 
-
 def _runtime_catalog_dir(parts_dir: Path) -> Path | None:
     if len(parts_dir.parents) >= 2:
         cand = parts_dir.parents[1] / "harness" / "runtime"
@@ -49,9 +48,7 @@ def _runtime_catalog_dir(parts_dir: Path) -> Path | None:
             return cand
     return None
 
-
 _EMBED_ZLIB_PREFIX = "z:"
-
 
 def _encode_install_catalog(catalog: dict[str, str]) -> dict[str, str]:
     return {
@@ -59,7 +56,6 @@ def _encode_install_catalog(catalog: dict[str, str]) -> dict[str, str]:
         + base64.b85encode(zlib.compress(src.encode("utf-8"), 9)).decode("ascii")
         for key, src in catalog.items()
     }
-
 
 def _decode_install_catalog_entry(value: object) -> str | None:
     if not isinstance(value, str):
@@ -72,13 +68,11 @@ def _decode_install_catalog_entry(value: object) -> str | None:
             return None
     return value
 
-
 def _expected_install_catalog(runtime_dir: Path) -> dict[str, str]:
     return {
         key: (runtime_dir / fname).read_text(encoding="utf-8")
         for key, fname in _INSTALL_CATALOG_MODULES
     }
-
 
 def _parse_install_catalog_embed(part05_text: str) -> dict[str, str] | None:
     try:
@@ -97,7 +91,6 @@ def _parse_install_catalog_embed(part05_text: str) -> dict[str, str] | None:
             return value if isinstance(value, dict) else None
     return None
 
-
 def install_catalog_drift(parts_dir: Path = PARTS) -> list[str]:
     """Return drifted module names when ``05.py`` ``_INSTALL_CATALOG_EMBED`` diverges from runtime sources."""
     part05 = parts_dir / "05.py"
@@ -109,7 +102,6 @@ def install_catalog_drift(parts_dir: Path = PARTS) -> list[str]:
         return ["_INSTALL_CATALOG_EMBED(missing_or_invalid)"]
     expected = _expected_install_catalog(runtime_dir)
     return [key for key, src in expected.items() if _decode_install_catalog_entry(embed.get(key)) != src]
-
 
 def sync_install_catalog(parts_dir: Path = PARTS) -> bool:
     """Refresh ``_INSTALL_CATALOG_EMBED`` in ``bootstrap_parts/05.py`` from runtime modules."""
@@ -137,7 +129,6 @@ def sync_install_catalog(parts_dir: Path = PARTS) -> bool:
     part05.write_text(updated, encoding="utf-8")
     return True
 
-
 def bundle_text() -> str:
     parts = sorted(PARTS.glob("*.py"))
     if not parts:
@@ -150,10 +141,8 @@ def bundle_text() -> str:
         return body
     return lines[0] + MARKER + "".join(lines[1:])
 
-
 def bundle_bytes() -> bytes:
     return bundle_text().encode("utf-8")
-
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
@@ -186,7 +175,6 @@ def main(argv: list[str] | None = None) -> int:
     TARGET.write_text(payload.decode("utf-8"), encoding="utf-8")
     print(f"wrote {TARGET.name} {len(payload.splitlines())} lines")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

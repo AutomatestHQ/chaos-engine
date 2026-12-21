@@ -11,7 +11,6 @@ import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -29,7 +28,6 @@ _MKT = ".claude-plugin/marketplace.json"
 _A40, _B40, _C1, _C2 = "a" * 40, "b" * 40, "1" * 40, "2" * 40
 _C64, _D64, _Z64 = "c" * 64, "d" * 64, "0" * 64
 _EMPTY_MEM = {"before": {"exists": False, "files": {}}, "after": {"exists": False, "files": {}}}
-
 
 def _src(r): return r / "chaos-engine-source"
 def _iwd1(m, p, s): return m.install_with_dependencies(p, s, _C1)
@@ -95,7 +93,6 @@ def _install_fail_once(install, project: Path, source: Path, loader, message: st
         install.install_with_dependencies(project, source, _C2)
     return raised["done"]
 
-
 def _ignore_checkout(directory, names):
     skipped = set(shutil.ignore_patterns("__pycache__", "*.pyc")(directory, names))
     if Path(directory).resolve() == SOURCE.resolve():
@@ -103,9 +100,7 @@ def _ignore_checkout(directory, names):
         skipped.update({".agents", ".grok", ".git", "graphify-out", "tests", "docs", "addons", "scripts"} & set(names))
     return skipped
 
-
 _CACHED_SOURCE: Path | None = None
-
 
 def _copy_checkout(destination: Path) -> None:
     if _CACHED_SOURCE is not None and _CACHED_SOURCE.is_dir():
@@ -118,13 +113,11 @@ def _copy_checkout(destination: Path) -> None:
         if not rows or any(not (isinstance(row, tuple) and len(row) >= 3 and Path(str(row[0])).name.startswith("tmp") and "No such file or directory" in str(row[2])) for row in rows):
             raise
 
-
 _HERMETIC_HOST_CLIS = frozenset({"claude", "codex", "cursor", "opencode", "grok", "copilot", "gemini", "antigravity", "memory", "mempalace", "graphify", "code", "uv"})
 _ORIG_SHUTIL_WHICH = shutil.which
 _HERMETIC_HOME_DIR: tempfile.TemporaryDirectory[str] | None = None
 _HERMETIC_ENV_PATCH = None
 _HERMETIC_WHICH_PATCH = None
-
 
 def setUpModule() -> None:  # noqa: N802 - unittest hook for hermetic #714 isolation.
     global _HERMETIC_HOME_DIR, _HERMETIC_ENV_PATCH, _HERMETIC_WHICH_PATCH, _CACHED_SOURCE
@@ -140,7 +133,6 @@ def setUpModule() -> None:  # noqa: N802 - unittest hook for hermetic #714 isola
     _HERMETIC_WHICH_PATCH = mock.patch("shutil.which", side_effect=lambda cmd, *a, **kw: None if cmd in _HERMETIC_HOST_CLIS else _ORIG_SHUTIL_WHICH(cmd, *a, **kw))
     _HERMETIC_WHICH_PATCH.start()
 
-
 def tearDownModule() -> None:  # noqa: N802 - unittest hook cleanup.
     global _CACHED_SOURCE
     _CACHED_SOURCE = None
@@ -151,7 +143,6 @@ def tearDownModule() -> None:  # noqa: N802 - unittest hook cleanup.
     if _HERMETIC_HOME_DIR is not None:
         _HERMETIC_HOME_DIR.cleanup()
 
-
 def load(path: Path, name: str):
     module = load_unregistered(name, path)
     if path == INSTALL:
@@ -159,7 +150,6 @@ def load(path: Path, name: str):
         if hasattr(module, "shutil"):
             module.shutil.which = lambda cmd, *a, **kw: None if cmd in _HERMETIC_HOST_CLIS else _ORIG_SHUTIL_WHICH(cmd, *a, **kw)
     return module
-
 
 class AccountDependencyController:
     """Retain generation helpers while replacing only account provisioning."""
@@ -180,7 +170,6 @@ class AccountDependencyController:
         _wj(project / _DEPS, receipt)
         return receipt
 
-
 class HostAdapterDrift5633Test(unittest.TestCase):
 
     def test_invalid_full_snapshot_falls_back_to_receipt_bytes(self):
@@ -197,7 +186,6 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             install._restore_captured_host_snapshot(project, Controller(), {"raw": raw, "receipt": {"phase": "installed"}, "images": {"AGENTS.md": b""}})
             self.assertEqual((project / _HOSTS).read_bytes(), raw)
 
-
     def test_receipt_only_snapshot_is_written_back_without_restore(self):
         """#6127: compensation must not call restore_snapshot for a raw receipt."""
         install = _inst("6127_restore_bytes")
@@ -213,7 +201,6 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             install._restore_captured_host_snapshot(project, Controller(), {"raw": raw, "receipt": {"phase": "installed"}})
             self.assertEqual((project / _HOSTS).read_bytes(), raw)
             self.assertEqual(calls, [])
-
 
     def test_prior_host_receipt_image_keeps_parsed_receipt(self):
         """#6127: restore_snapshot needs the receipt dict, not raw bytes alone."""
@@ -369,7 +356,6 @@ class HostAdapterDrift5633Test(unittest.TestCase):
                 install.rollback(project)
             self.assertEqual(_C1, install.verify_install(project / _CE)["source"]["commit"])
 
-
 class OrphanCoreMissingHosts5636Test(unittest.TestCase):
     def test_recover_clears_account_journal_when_hosts_receipt_absent(self):
         install = _inst("5636_journal")
@@ -441,7 +427,6 @@ class OrphanCoreMissingHosts5636Test(unittest.TestCase):
             if agents.is_file():
                 agents.write_bytes(agents.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
                 self.assertEqual("healthy", hosts.verify(project)["status"])
-
 
 if __name__ == "__main__":
     unittest.main()

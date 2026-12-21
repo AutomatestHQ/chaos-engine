@@ -1,6 +1,5 @@
 """Per-session and burst-window hook emission ledger. Fails open."""
 from __future__ import annotations
-import contextlib
 import hashlib
 import json
 import sys

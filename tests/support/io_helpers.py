@@ -7,7 +7,6 @@ from pathlib import Path
 
 _TD = tempfile.TemporaryDirectory
 
-
 class _TDP:
     """Context manager yielding a temporary directory as a ``Path``."""
 
@@ -20,14 +19,11 @@ class _TDP:
     def __exit__(self, *exc: object) -> bool | None:
         return self._t.__exit__(*exc)
 
-
 def _wt(path: Path, text: str) -> int:
     return path.write_text(text, encoding="utf-8")
 
-
 def _rt(path: Path) -> str:
     return path.read_text(encoding="utf-8")
-
 
 def _mk(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)

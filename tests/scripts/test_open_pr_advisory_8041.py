@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, hooks_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
 
-
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
     if specification is None or specification.loader is None:
@@ -24,14 +23,12 @@ def load(path: Path, name: str):
     specification.loader.exec_module(module)
     return module
 
-
 def _stamp_entry(root: Path, session_id: str) -> None:
     gate = getattr(_stamp_entry, "mod", None)
     if gate is None:
         gate = load(hooks_root(ROOT) / "entry_gate.py", "ce_entry_stamp_8041")
         _stamp_entry.mod = gate
     gate.mark_entrypoint_acked(session_id, root=root)
-
 
 class OpenPrAdvisoryTests(unittest.TestCase):
     @classmethod
@@ -103,7 +100,6 @@ class OpenPrAdvisoryTests(unittest.TestCase):
         self.assertEqual(4, raised)
         kanban = (skills_root(ROOT) / "kanban" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("default stays one stream", kanban)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -28,7 +28,6 @@ ROUTE_START = "<!-- HARNESS-ROUTES:START -->"
 ROUTE_END = "<!-- HARNESS-ROUTES:END -->"
 RELATIVE = "references/details/automation-on-demand.md"
 
-
 def load_installer():
     spec = importlib.util.spec_from_file_location("chaos_engine_installer_shaft_on_demand_333", installer_entry(ROOT, "install.py"))
     if spec is None or spec.loader is None:
@@ -36,7 +35,6 @@ def load_installer():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class ShaftOnDemand333Tests(unittest.TestCase):
     @classmethod
@@ -133,7 +131,6 @@ class ShaftOnDemand333Tests(unittest.TestCase):
         self.assertIn("--with-shaft-engine-users", rows[0])
         self.assertIn(RELATIVE, rows[0])
         self.assertIn("Do not invent SHAFT client syntax.", rows[0])
-
 
 if __name__ == "__main__":
     unittest.main()

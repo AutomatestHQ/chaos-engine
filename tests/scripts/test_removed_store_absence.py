@@ -11,13 +11,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
 REMOVED = "de" + "ja"
-
 
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -27,7 +25,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class RemovedStoreAbsenceTest(unittest.TestCase):
     def test_doctor_report_and_retrieve_stores_omit_removed_store(self):
@@ -80,7 +77,6 @@ class RemovedStoreAbsenceTest(unittest.TestCase):
         self.assertEqual(2, raised.exception.code)
         with self.assertRaises(SystemExit):
             install.parser().parse_args(["repair", "--project", ".", "--component", REMOVED])
-
 
 if __name__ == "__main__":
     unittest.main()

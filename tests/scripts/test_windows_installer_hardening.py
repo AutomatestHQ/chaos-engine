@@ -20,13 +20,11 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import installer_entry  # noqa: E402
 from runtime.win_fs import safe_link, safe_replace, safe_rmtree  # noqa: E402
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class SafeFsTest(unittest.TestCase):
     def test_rmtree_retries_transient_lock_and_clears_readonly(self):
@@ -100,7 +98,6 @@ class SafeFsTest(unittest.TestCase):
             self.assertEqual("copy", kind)
             self.assertEqual("body", link.read_text(encoding="utf-8"))
 
-
 class FailureDiagnosticTest(unittest.TestCase):
     def test_failure_file_redacts_token_and_profile(self):
         bootstrap = _load("ce_bootstrap_579_win", installer_entry(ROOT, "bootstrap.py"))
@@ -121,7 +118,6 @@ class FailureDiagnosticTest(unittest.TestCase):
             self.assertIn("step=Replace overlay", text)
             self.assertIn("winerror=32", text)
             self.assertIn("fix-next=", text)
-
 
 if __name__ == "__main__":
     unittest.main()

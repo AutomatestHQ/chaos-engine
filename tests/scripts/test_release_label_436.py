@@ -12,7 +12,6 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -21,7 +20,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -29,7 +27,6 @@ def _load(name: str, path: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class ReleaseLabel436Test(unittest.TestCase):
     @classmethod
@@ -128,7 +125,6 @@ class ReleaseLabel436Test(unittest.TestCase):
                 report = self.install.format_health_report({"kind": "doctor", "status": "healthy", "commit": "ab" * 20}, release_root=repo, )
             self.assertIn("release: 1.20261126.0", report)
             self.assertNotIn("1.20261120.0", report)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,6 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-
 def _default_voice_cards_dir() -> Path:
     here = Path(__file__).resolve()
     for parent in here.parents:
@@ -33,7 +32,6 @@ _CONTRACTIONS = re.compile(r"\b[a-zA-Z]+(?:'t|'re|'ve|'ll|'m|'s|'d)\b")
 _WORDS = re.compile(r"[A-Za-z0-9']+")
 _EMOJI = re.compile(r"[\U0001F300-\U0001FAFF]")
 
-
 def _load_samples(samples_dir: Path | None, samples_json: Path | None) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     if samples_json and samples_json.is_file():
@@ -52,7 +50,6 @@ def _load_samples(samples_dir: Path | None, samples_json: Path | None) -> list[d
             if txt:
                 rows.append({"channel": ch, "text": txt})
     return rows
-
 
 def extract_voice_card(
     samples: list[dict[str, str]],
@@ -153,7 +150,6 @@ def extract_voice_card(
         "dimensions": dimensions,
     }
 
-
 def render_voice_card_md(profile: dict[str, Any]) -> str:
     d = profile["dimensions"]
     cad = d["sentence_length_cadence"]
@@ -167,7 +163,6 @@ def render_voice_card_md(profile: dict[str, Any]) -> str:
         f"- Signature phrases: {', '.join(profile['signature_phrases']) or 'none'}\n"
         f"- Corrections: {', '.join(profile['corrections']) or 'none'}\n"
     )
-
 
 def learn_from_diff(draft_text: str, edited_text: str, profile: dict[str, Any] | None = None) -> dict[str, Any]:
     """Extract removed words (banned candidates), added words/phrases, and cadence deltas."""
@@ -198,7 +193,6 @@ def learn_from_diff(draft_text: str, edited_text: str, profile: dict[str, Any] |
         "added_words": list(dict.fromkeys(added)),
         "proposed_profile": proposed,
     }
-
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
@@ -261,7 +255,6 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"wrote {json_path} and {md_path}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

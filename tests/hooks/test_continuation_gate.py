@@ -15,7 +15,6 @@ if not _HOOKS.is_dir():
 sys.path.insert(0, str(_HOOKS))
 import continuation_gate as cg  # noqa: E402
 
-
 class ContinuationGateTest(unittest.TestCase):
     def test_decision_function_covers_all_req5_ac1_cases(self) -> None:
         # 1. No active ledger -> allow stop
@@ -102,7 +101,6 @@ class ContinuationGateTest(unittest.TestCase):
                 timed = cg.run_check_command(root, "sleep 10", [], timeout=1)
             self.assertEqual(124, timed["returncode"])
             self.assertTrue(any("timed out" in line for line in timed["tail"]))
-
 
 if __name__ == "__main__":
     unittest.main()

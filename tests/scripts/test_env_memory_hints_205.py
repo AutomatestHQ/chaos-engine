@@ -16,7 +16,6 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, runtime_root, tool_entry  # noqa: E402
 
-
 def load_module(name: str, relative: str):
     if relative == "tool.py":
         path = tool_entry(ROOT)
@@ -34,7 +33,6 @@ def load_module(name: str, relative: str):
     spec.loader.exec_module(module)
     return module
 
-
 WINDOWS_MEMORY_INDEX = """\
 # Project Memory Index
 
@@ -44,7 +42,6 @@ WINDOWS_MEMORY_INDEX = """\
 - [Appium server](appium-setup.md) — local Appium startup flags and port binding
 - [Release checklist](release.md) — bump version and verify changelog
 """
-
 
 class EnvMemoryHintsTests(unittest.TestCase):
     @classmethod
@@ -241,7 +238,6 @@ class EnvMemoryHintsTests(unittest.TestCase):
                 self.assertLessEqual(len(encoded) // 4, 512)
             finally:
                 os.chdir(previous)
-
 
 if __name__ == "__main__":
     unittest.main()

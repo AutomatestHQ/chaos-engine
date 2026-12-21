@@ -32,12 +32,10 @@ PUBLIC = (
     "_output_has_guarded_secret",
 )
 
-
 def _modules() -> list[Path]:
     if not PACKAGE.is_dir():
         return []
     return sorted(path for path in PACKAGE.glob("*.py") if path.is_file() and path.name != "__init__.py")
-
 
 def test_operation_boundary_is_split_across_package_modules() -> None:
     modules = _modules()
@@ -60,7 +58,6 @@ def test_operation_boundary_is_split_across_package_modules() -> None:
     spec.loader.exec_module(module)
     for name in PUBLIC:
         assert callable(getattr(module, name)), name
-
 
 def test_operation_boundary_isolates_package_and_sibling_modules_across_checkouts() -> None:
     with tempfile.TemporaryDirectory() as temporary:
@@ -132,7 +129,6 @@ def test_operation_boundary_isolates_package_and_sibling_modules_across_checkout
                 if key not in before:
                     sys.modules.pop(key, None)
 
-
 def test_overlay_one_push_cleans_up_hashed_operation_boundary_pkg_from_sys_modules() -> None:
     guard_spec = importlib.util.spec_from_file_location("ce_guard_448_test", ROOT / "harness" / "hooks" / "guard.py")
     assert guard_spec is not None and guard_spec.loader is not None
@@ -168,7 +164,6 @@ def test_overlay_one_push_cleans_up_hashed_operation_boundary_pkg_from_sys_modul
         for key in list(sys.modules):
             if key not in before_sys:
                 sys.modules.pop(key, None)
-
 
 def test_972_quoted_gh_heredocs_and_shell_negatives(tmp_path: Path) -> None:
     import pytest

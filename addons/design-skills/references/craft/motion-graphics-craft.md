@@ -38,7 +38,6 @@ Kinetic type, UI animation, or graphic scenes are built (with D08/D09). Load aft
 | Word stagger | 2-12 f by mode | SKILL.md:55 | review |
 | Motion band | mean 64x36 luma diff 0.5-6 | motion.md sec 1.7, calibrated on its comparison films | `motionband` |
 
-
 ## Motion art-direction checklist (review gate)
 
 Fill before animating. Pick **one** cell on calm↔kinetic × soft↔sharp and one
@@ -76,6 +75,5 @@ Score each deliverable against these anchors; quote the evidence (frame, check o
 - `design_qc.py motionband <film>`
 
 ## References
-
 
 Art-direction checklist re-expressed from iart-ai/motion-design-skills (MIT, pin in INVENTORY).

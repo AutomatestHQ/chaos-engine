@@ -16,7 +16,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -27,7 +26,6 @@ INSTALL_HOST_IDS = (*HOST_IDS, "openbot")
 IMPLICIT_ENV = ("CHAOS_ENGINE_HOST", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_PLUGIN_ROOT", "CODEX_HOME", "GROK_HOOK_EVENT", "CURSOR_AGENT", "CURSOR_CONVERSATION_ID")
 NOT_IMPLICIT_ENV = ("GROK_SESSION_ID", "GEMINI_HOME", "GEMINI_PROJECT_DIR", "COPILOT_HOME")
 
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -37,14 +35,12 @@ def load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 def quiet_host_env() -> dict[str, str]:
     """Process env with every install-host signal removed."""
     env = os.environ.copy()
     for key in (*IMPLICIT_ENV, *NOT_IMPLICIT_ENV, "CHAOS_ENGINE_ADDONS"):
         env.pop(key, None)
     return env
-
 
 class MatrixContractTests(unittest.TestCase):
     def test_gap_exit2_and_instruction_only_rows_stay_bound(self):
@@ -63,7 +59,6 @@ class MatrixContractTests(unittest.TestCase):
         hosts = load("ce_hosts_7814", runtime_root(CE) / "hosts.py")
         self.assertEqual({"grok-bot": "GAP-GROKBOT-HOOKS", "independent-bot": "GAP-BOT-ENTRY", "openbot": "GAP-OPENBOT-HOOKS", }, {host: row["gap"] for host, row in hosts.INSTRUCTION_ONLY_HOSTS.items()})
         self.assertEqual("chaos-engine/references/bot-entry.md", hosts.INSTRUCTION_ONLY_HOSTS["grok-bot"]["instructions"])
-
 
 class ResolverTests(unittest.TestCase):
     @classmethod
@@ -129,7 +124,6 @@ class ResolverTests(unittest.TestCase):
             self.assertFalse((project / ".chaos-engine-state/host-completion.json").exists())
             self.assertFalse((project / ".cursor/hooks.json").exists())
             self.assertFalse((project / ".opencode/plugins/chaos-engine/index.js").exists())
-
 
 class InteractiveSelectionTests(unittest.TestCase):
     @classmethod
@@ -273,7 +267,6 @@ class InteractiveSelectionTests(unittest.TestCase):
         finally:
             defaults["which"] = previous
         return captured["completion_targets"]
-
 
 class ActivationTests(unittest.TestCase):
     @classmethod
@@ -606,7 +599,6 @@ class ActivationTests(unittest.TestCase):
             self.assertFalse((project / ".opencode/plugins/chaos-engine/index.js").exists())
             self.assertEqual(("grok",), self.install.read_completion_targets(project))
 
-
 class CallerBindingTests(unittest.TestCase):
     """Each production keyword must be absent from the call for the matching test to fail."""
 
@@ -721,7 +713,6 @@ class CallerBindingTests(unittest.TestCase):
         self.assertTrue("chaos-engine/references/bot-entry.md" in text or "GAP-GROKBOT-HOOKS" in text, text)
         self.assertNotIn("Grok Bot", self.bootstrap.format_host_onboarding_cards())
 
-
 class InstallScriptHostTests(unittest.TestCase):
     def _run_install_sh(self, *arguments: str):
         with _TD() as temporary:
@@ -777,7 +768,6 @@ class InstallScriptHostTests(unittest.TestCase):
         self.assertIn("--hosts requires a client id", completed.stderr)
         self.assertNotIn("--hosts", recorded)
 
-
 class AddonSeparationTests(unittest.TestCase):
     def test_default_install_does_not_select_optional_packs(self):
         install = load("ce_install_7818", CE / "install.py")
@@ -797,7 +787,6 @@ class AddonSeparationTests(unittest.TestCase):
         self.assertIsNone(args.hosts)
         self.assertIn("node", prerequisites.required(ROOT, windows=False))
         self.assertIn('tools.append("node")', (runtime_root(CE) / "prerequisites.py").read_text(encoding="utf-8"))
-
 
 class InstallCommandDocsTests(unittest.TestCase):
     """The one-liner is followed by the client inference contract (#7813)."""
@@ -838,7 +827,6 @@ class InstallCommandDocsTests(unittest.TestCase):
         portable_body = reference.casefold().split("\n## proof", 1)[0]
         self.assertNotIn("shaft", portable_body)
         self.assertIn("changes already made in the session", reference)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -22,14 +22,12 @@ import model_routing as mr
 import review_packet as rp
 import session_token_usage as stu
 
-
 # ── helpers ──────────────────────────────────────────────────────────────────
 
 def _candidate(alias: str = "test-alias", **overrides: object) -> dict:
     base = {"alias": alias, "transport": "api", "model": "<model>", "service_tier": "standard", "data_use": "no-training", "max_concurrency": 1, "cache_min_tokens": 0, "cost_class": "cheap", }
     base.update(overrides)
     return base
-
 
 def _profile(tiers: dict | None = None, **extra: object) -> dict:
     if tiers is None:
@@ -41,7 +39,6 @@ def _profile(tiers: dict | None = None, **extra: object) -> dict:
             "bulk": [_candidate("bulk-1", service_tier="batch")],
         }
     return {"schema": "ce-model-routing.v1", "tiers": tiers, **extra}
-
 
 # ── REQ-1 role->tier mapping + ValueError on unknown role ───────────────────
 
@@ -72,7 +69,6 @@ class TestRoleToTier(unittest.TestCase):
         with self.assertRaises(ValueError) as ctx:
             mr.tier_for_role("nonexistent")
         self.assertIn("unknown role", str(ctx.exception))
-
 
 # ── REQ-2/REQ-3 schema validation passes all 3 templates ───────────────────
 
@@ -136,7 +132,6 @@ class TestSchemaValidation(unittest.TestCase):
         for pattern in ("claude-", "gpt-", "gemini-", "mistral-large"):
             self.assertNotIn(pattern, text)
 
-
 # ── load_routing_profile returns None when absent ───────────────────────────
 
 class TestLoadProfile(unittest.TestCase):
@@ -146,7 +141,6 @@ class TestLoadProfile(unittest.TestCase):
             result = mr.load_routing_profile(project)
             self.assertIsNone(result)
 
-
 # ── tool.py routing explain execute works cleanly ───────────────────────────
 
 class TestRoutingCLI(unittest.TestCase):
@@ -155,7 +149,6 @@ class TestRoutingCLI(unittest.TestCase):
         result = subprocess.run([sys.executable, str(tool_entry(ROOT)), "routing", "explain", "execute"], capture_output=True, text=True, cwd=str(ROOT))
         self.assertEqual(result.returncode, 0)
         self.assertIn("tier: execute", result.stdout)
-
 
 # ── REQ-4 check_data_use refuses may-train on project_private ───────────────
 
@@ -210,7 +203,6 @@ class TestDataUseGate(unittest.TestCase):
             for pattern in ("claude-", "gpt-", "gemini-"):
                 self.assertNotIn(pattern, text)
 
-
 # ── REQ-5/REQ-6 assemble_prompt deterministic order ────────────────────────
 
 class TestPromptAssembly(unittest.TestCase):
@@ -232,7 +224,6 @@ class TestPromptAssembly(unittest.TestCase):
         result = mr.assemble_prompt(identity_card="id", role_card="role", repo_context="", tool_schemas={}, volatile_tail="")
         self.assertEqual(result["prefix"], result["full_prompt"])
 
-
 # ── prefix_lint_errors rejects timestamp/UUID-/home/ ────────────────────────
 
 class TestPrefixLint(unittest.TestCase):
@@ -251,7 +242,6 @@ class TestPrefixLint(unittest.TestCase):
     def test_clean_prefix_no_errors(self):
         errors = mr.prefix_lint_errors("clean text without any issues")
         self.assertEqual(errors, [])
-
 
 # ── prefix_hash_report identical across 2 briefs & 10 entries ───────────────
 
@@ -286,7 +276,6 @@ class TestPrefixHash(unittest.TestCase):
         report = mr.prefix_hash_report("clean text without issues")
         self.assertIn("sha256", report)
 
-
 # ── tool.py prompt prefix-hash --kind entry exits 0 ────────────────────────
 
 class TestPromptCLI(unittest.TestCase):
@@ -294,7 +283,6 @@ class TestPromptCLI(unittest.TestCase):
         import subprocess
         result = subprocess.run([sys.executable, str(tool_entry(ROOT)), "prompt", "prefix-hash", "--kind", "entry"], capture_output=True, text=True, cwd=str(ROOT))
         self.assertEqual(result.returncode, 0)
-
 
 # ── REQ-7/REQ-13/REQ-14 record_task_usage preserves unknown, emits cache_advisory ──
 
@@ -326,7 +314,6 @@ class TestRecordTaskUsage(unittest.TestCase):
             summary = stu.summarize("nonexistent-session", project=proj)
             self.assertIsInstance(summary, dict)
 
-
 # ── tool.py usage report --fixture renders cleanly ──────────────────────────
 
 class TestUsageReportCLI(unittest.TestCase):
@@ -334,7 +321,6 @@ class TestUsageReportCLI(unittest.TestCase):
         import subprocess
         result = subprocess.run([sys.executable, str(tool_entry(ROOT)), "usage", "report"], capture_output=True, text=True, cwd=str(ROOT))
         self.assertEqual(result.returncode, 0)
-
 
 # ── REQ-8/REQ-9 probe_service_tier returns unavailable(service-tier) ───────
 
@@ -359,7 +345,6 @@ class TestServiceTierProbe(unittest.TestCase):
         c = _candidate("flex-1", service_tier="flex")
         result = mr.probe_service_tier(c, response_headers={"x-service-tier": "flex"})
         self.assertEqual(result["status"], "available")
-
 
 # ── run_bulk_lane over 20 items resumes after crash at 10 with 0 duplicates ─
 
@@ -400,7 +385,6 @@ class TestBulkLane(unittest.TestCase):
         # All should fail with unrecoverable since both candidates get 503
         self.assertTrue(all(r.get("error") == "unrecoverable" for r in result["results"]))
 
-
 # ── REQ-10 classify_error across all 6 classes (0 retries on spend-cap/quota-daily) ─
 
 class TestErrorClassification(unittest.TestCase):
@@ -436,7 +420,6 @@ class TestErrorClassification(unittest.TestCase):
         self.assertEqual(r["category"], "unknown")
         self.assertEqual(r["max_retries"], 0)
 
-
 # ── select_candidate never escalates free->paid without paid_receipt=True ───
 
 class TestSelectCandidate(unittest.TestCase):
@@ -460,7 +443,6 @@ class TestSelectCandidate(unittest.TestCase):
         result = mr.select_candidate(candidates, paid_receipt=False)
         self.assertIsNone(result)
 
-
 # ── acquire_endpoint_slot cap-2 blocks 3rd until release ───────────────────
 
 class TestEndpointSlots(unittest.TestCase):
@@ -477,7 +459,6 @@ class TestEndpointSlots(unittest.TestCase):
         mr.acquire_endpoint_slot(key, 1, lock_dir)
         mr.release_endpoint_slot(key, lock_dir)
         self.assertTrue(mr.acquire_endpoint_slot(key, 1, lock_dir), "should unblock after release")
-
 
 # ── record_canary_failure + is_in_cooldown with injected now clock ──────────
 
@@ -496,7 +477,6 @@ class TestCooldown(unittest.TestCase):
     def test_no_cooldown_when_not_recorded(self):
         mr._cooldowns.clear()
         self.assertFalse(mr.is_in_cooldown("alias-1"))
-
 
 # ── REQ-15 strong_tier_review_problems & pre_done_review.mechanical_problems ─
 
@@ -528,7 +508,6 @@ class TestReviewGate(unittest.TestCase):
         problems = pdr.mechanical_problems("not a dict")
         self.assertTrue(any("required proof" in p for p in problems) or any("missing" in p for p in problems))
 
-
 # ── REQ-16 qualify_candidate returns advisory at k=2, qualified at k=3 ─────
 
 class TestQualifyCandidate(unittest.TestCase):
@@ -555,7 +534,6 @@ class TestQualifyCandidate(unittest.TestCase):
         self.assertEqual(result["status"], "advisory")
         self.assertEqual(result["trials"], 2)
 
-
 # ── REQ-17 doctor_routing_summary reports off (no profile) when absent ─────
 
 class TestDoctorRoutingSummary(unittest.TestCase):
@@ -577,7 +555,6 @@ class TestDoctorRoutingSummary(unittest.TestCase):
             self.assertEqual(summary["status"], "ok")
             self.assertTrue(len(summary["aliases"]) > 0)
 
-
 # ── install.format_health_report on minimal healthy dict stays <= 4 lines ───
 
 class TestFormatHealthReport(unittest.TestCase):
@@ -591,7 +568,6 @@ class TestFormatHealthReport(unittest.TestCase):
         report = mod.format_health_report(healthy_doc, kind="test")
         lines = [l for l in report.split("\n") if l.strip()]
         self.assertLessEqual(len(lines), 4, f"report has {len(lines)} lines, expected <= 4:\n{report}")
-
 
 # ── install.attach_routing_doctor reports off (no profile) when absent ─────
 
@@ -610,7 +586,6 @@ class TestAttachRoutingDoctor(unittest.TestCase):
             routing = updated["routing"]
             self.assertEqual(routing.get("summary"), "off (no profile)")
 
-
 # ── no concrete vendor model IDs in test file ───────────────────────────────
 
 class TestNoVendorModelIds(unittest.TestCase):
@@ -625,7 +600,6 @@ class TestNoVendorModelIds(unittest.TestCase):
         self.assertIn("strong-plus-free", mr.OVERLAY_TEMPLATES)
         self.assertIn("strong-plus-local", mr.OVERLAY_TEMPLATES)
         self.assertIn("single-model", mr.OVERLAY_TEMPLATES)
-
 
 # ── schema file validation ──────────────────────────────────────────────────
 
@@ -656,10 +630,8 @@ class TestSchemaFile(unittest.TestCase):
             for key in ("alias", "transport", "model", "service_tier", "data_use", "max_concurrency", "cache_min_tokens", "cost_class"):
                 self.assertIn(key, required, f"Missing required key {key} in tier {tier_name}")
 
-
 if __name__ == "__main__":
     unittest.main()
-
 
 class TestLowestTier634(unittest.TestCase):
     """Consolidated #634 W1 lowest-tier writer/fixer routing helpers."""
