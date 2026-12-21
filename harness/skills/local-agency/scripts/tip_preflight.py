@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
 """
 Tip-churn local preflight for ChaosEngine PRs (#6161: #6164 #6165 #6169).
-
 Run before every push so Bandit B607, README inventory drift, stale
 Memory ``content_hash``, the content-scan planted ``--self-test``, a stale
 generated harness map, and undocumented Python commands in Markdown land in
 the same tip as the edit that caused them instead of costing a PR Gate +
 fresh-installer matrix cycle:
-
     python3 chaos-engine/skills/local-agency/scripts/tip_preflight.py
     python3 chaos-engine/skills/local-agency/scripts/tip_preflight.py --rehash .memory/memory/<type>/<slug>.json
-
 ``classify_failure`` maps a CI summary line to a known fingerprint so
 babysitters fetch a bounded excerpt instead of a full failed log (#6167).
 Stdlib only; portable across every host.
@@ -234,7 +231,6 @@ def _parse_added_diff(text: str, relatives: list[str]) -> dict[str, list[tuple[i
     return added
 def _added_markdown_lines(root: Path, relatives: list[str]) -> dict[str, list[tuple[int, str]]] | None:
     """Added lines on the committed tip and in the uncommitted diff.
-
     ``git diff HEAD`` misses a command that is already committed. The pre-push
     check is that tip, plus any staged or unstaged lines. None means git could
     not produce a diff.
@@ -274,7 +270,6 @@ def _install_script(root: Path) -> Path | None:
     return None
 def _checkout_root() -> Path | None:
     """Repo root that owns install.py and the chaos-engine skill.
-
     The skill lives at harness/skills/chaos-engine/SKILL.md in this tree, and
     install.py may be the repo shim or installer/install.py.
     """
@@ -348,7 +343,6 @@ def b607_failures(root: Path, paths: list[str]) -> list[str]:
     return failures
 def content_scan_self_test_failures(root: Path) -> list[str]:
     """Run content_scan_preflight planted self-test (L2 adoption).
-
     Prefer source-tree helper; fall back to installed overlay. Missing helper
     (scratch trees) is a no-op. Non-zero self-test exit is a tip failure:
     plant detected ⇒ 0; plant missed ⇒ 2.
@@ -394,8 +388,6 @@ def worker_ce_entry_self_test_failures(root: Path) -> list[str]:
     if good:
         failures.append(f"worker_ce_entry: planted good brief failed: {good}")
     return failures
-# Same trees as scripts/ci/validate_chaos_engine_readme.py PACKAGED_PYTHON_SKIP.
-# A slash entry skips that directory only (docs/research, not all of docs/).
 PACKAGED_PYTHON_SKIP = frozenset({"tests", "scripts", ".github", ".git", ".chaos-engine", ".chaos-engine-state", "experiments", "docs/research"})
 def _skipped_packaged_python(relative: str) -> bool:
     parts = relative.replace("\\", "/").split("/")
@@ -404,7 +396,6 @@ def _skipped_packaged_python(relative: str) -> bool:
     return len(parts) >= 2 and f"{parts[0]}/{parts[1]}" in PACKAGED_PYTHON_SKIP
 def harness_source(root: Path) -> bool:
     """True when this checkout is the harness repository, not an adopter tree.
-
     The harness keeps install.py and VERSION at the repository root. Adopter
     product Python must not run the harness README inventory.
     """

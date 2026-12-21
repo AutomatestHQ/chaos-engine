@@ -376,7 +376,6 @@ def selected_profile_name(project: Path | None, tree: str) -> str | None:
         )
         if len(names) == 1:
             return names[0]
-    # A source repository carries its project pack beside the core (`<dir>/ce-pack`).
     names = []
     for profile in sorted(project.glob("*/ce-pack/profile.json")):
         with contextlib.suppress(OSError, ValueError, AttributeError):
@@ -439,24 +438,17 @@ MARKER_POLICY_FILES = (
     "GEMINI.md",
     ".github/copilot-instructions.md",
 )
-# #6178: hosts that read AGENTS.md but have no project hook runtime ChaosEngine installs.
-# The research-receipt `retrieve:` field substitutes for the read gate on these hosts.
 BOT_ENTRY = "chaos-engine/references/bot-entry.md"
 OPENBOT_SKILL = f"{INSTALLED_TREE}/skills/chaos-engine/SKILL.md"
-# Grok discovers .grok/skills/, not project .agents/skills or .claude/skills.
 GROK_ROUTER_SKILL = ".grok/skills/chaos-engine/SKILL.md"
 INSTRUCTION_ONLY_HOSTS = {
-    # #6377: bots that auto-load nothing from the checkout (Grok Bot, GPTs, other
-    # independent agents) start from the bot entry instead of AGENTS.md.
-    # #260: OpenBot reads AGENTS.md and loads .chaos-engine/skills/chaos-engine/SKILL.md
-    # directly with no hook runtime; explicit retrieve receipt substitutes for the read gate.
-    # Cursor and OpenCode are hook hosts (#106, #107), not this set.
     "grok-bot": {"instructions": BOT_ENTRY, "gap": "GAP-GROKBOT-HOOKS"},
     "independent-bot": {"instructions": BOT_ENTRY, "gap": "GAP-BOT-ENTRY"},
     "openbot": {
         "instructions": "AGENTS.md",
         "skill": OPENBOT_SKILL,
         "gap": "GAP-OPENBOT-HOOKS",
+        "product": "nightly-labs-openbot",
     },
 }
 from runtime.install_options import INSTRUCTION_ONLY_HOST_IDS
@@ -588,7 +580,6 @@ def competing_policy_errors(project: Path) -> list[str]:
             continue
         text = path.read_text(encoding="utf-8")
         if consumer_mode and START not in text:
-            # #6237: consumer mode leaves tracked instruction files untouched.
             continue
         if relative == ".github/copilot-instructions.md":
             expected_copilot = normalize_marker_policy(copilot_instruction_block())
@@ -610,8 +601,6 @@ def competing_policy_errors(project: Path) -> list[str]:
                 errors.append(f"{relative}: extra ChaosEngine Load outside marker")
             continue
         normalized = normalize_marker_policy(text)
-        # agents_md_block keeps Commands/Testing inside the same marker, so a
-        # match is the canonical sentence or a marker that still contains it.
         matches = normalized == canonical or canonical in normalized
         if START in text and not matches:
             errors.append(f"{relative}: policy sentence drifted")
@@ -757,9 +746,6 @@ def portable_python_server(
     managed_python: Path | None = None,
     platform_name: str | None = None,
 ) -> dict[str, object]:
-    # #6179: tracked MCP config never embeds a workstation interpreter; tool.py
-    # hands off to the managed runtime itself.
-    # Claude and Cursor read `command` and ignore `commandWindows`.
     managed_python = None
     command, prefix = interpreter(platform_name)
     windows_command, windows_prefix = interpreter("nt")
@@ -811,7 +797,6 @@ def write_mcp_opt_in(project: Path, enabled: bool) -> None:
     marker.write_text("with-mcp\n", encoding="utf-8")
 def mempalace_mcp_arguments(project: Path | None, *, light: bool = False) -> list[str]:
     """Host MCP argv. ``tool.py`` injects ``--palace``; hosts must not.
-
     Pass ``light=True`` to append ``--mcp light`` for the 3-tool light profile.
     """
     argv = [".chaos-engine/tool.py", "mempalace-mcp"]
@@ -821,7 +806,6 @@ def mempalace_mcp_arguments(project: Path | None, *, light: bool = False) -> lis
 MEMPALACE_LIGHT_TOOLS = ("palace_query", "palace_exec", "palace_coordinate")
 def mempalace_mcp_light_preference(project: Path | None) -> tuple[str, ...]:
     """Prefer MemPalace light (3 tools) when MCP is opted in.
-
     Published host argv stays mempalace_mcp_arguments. tool.py rejects extra
     storage arguments, so this preference is not spliced into that argv.
     """
@@ -835,7 +819,6 @@ def windows_mcp_python_warning(
     finder=None,
 ) -> dict[str, object] | None:
     """Warn when Windows MCP opt-in would launch a missing or Store ``py``.
-
     Report-only. Does not flip doctor to recovery-required.
     ``command`` is ``py`` (``interpreter('nt')``); a missing python3 is not the launcher.
     """
@@ -920,8 +903,6 @@ def _optional_servers(
             platform_name=platform_name,
         ),
         "context7": {"url": "https://mcp.context7.com/mcp"},
-        # Optional live-Chrome DevTools debug aid (not a product-test replacement).
-        # Pin + telemetry/CrUX off; published only with --with-mcp (#reel-tools).
         "chrome-devtools-mcp": {
             "command": "npx",
             "args": [
@@ -1037,8 +1018,6 @@ def host_routes_cover(stored: object) -> bool:
     if not isinstance(stored, dict) or not stored or not isinstance(current, dict):
         return False
     return set(stored) <= set(current) and all(stored[key] == current[key] for key in stored)
-# Written on every install, including a machine with no named host CLI.
-# Any client that reads AGENTS.md or the agents skill shim discovers ChaosEngine.
 UNIVERSAL_ENTRY_PATHS = (
     "AGENTS.md",
     ".agents/skills/chaos-engine/SKILL.md",
@@ -1057,13 +1036,11 @@ _LEGACY_SKILL_POINTER = re.compile(
 )
 def universal_entry_paths() -> tuple[str, ...]:
     """Files any AI client can open when no named host CLI is installed.
-
     ``install`` writes the first two on every project. They point at the third,
     the installed ChaosEngine skill. ``AGENTS.md`` also loads
     ``.chaos-engine/identity.md``.
     """
     return UNIVERSAL_ENTRY_PATHS
-# Gemini CLI discovers this path and warns when a second chaos-engine skill exists.
 LEGACY_GEMINI_HOST_ROUTE = ".gemini/skills/chaos-engine/SKILL.md"
 def host_routes() -> dict[str, str]:
     return {
@@ -1294,9 +1271,6 @@ def _is_current_or_recognized_legacy_owned_span(
         return True
     if start == START and end == END:
         folded = interior.casefold()
-        # Either fingerprint is an owned ChaosEngine block, including the
-        # pre-overlay `chaos-engine/...` spelling. Owner text outside the
-        # markers stays. A marker pair with neither fingerprint is a handoff.
         return (
             ".chaos-engine/" in folded
             or "before every task, follow the canonical" in folded

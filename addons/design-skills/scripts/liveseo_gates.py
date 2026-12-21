@@ -1,6 +1,5 @@
 """
 Cheap public-site SEO + AI-answer-engine gates (curl/HTML; no browser).
-
 Opposite of cmsmeta: check the *published* page/headers, never paste ownership.
 """
 from __future__ import annotations
@@ -223,7 +222,6 @@ def check_jsonld(html: str) -> dict[str, Any]:
 def check_page_html(html: str) -> dict[str, Any]:
     """
     On-page SEO rows from published HTML (not paste).
-
     Head attrs (canonical, description, og:image, robots, lang) come from
     html.parser so quoted and unquoted markup both work (Docusaurus).
     """
@@ -264,7 +262,6 @@ def check_page_html(html: str) -> dict[str, Any]:
 def evaluate_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
     """
     Fail-closed evaluation of a fetched or fixture bundle.
-
     Expected keys: final_url, page_html, page_headers (dict), robots_text,
     robots_status, sitemap_text, sitemap_status, llms_status, llms_text,
     link_statuses (dict path->int), missing_status (int|None),
@@ -370,7 +367,6 @@ def evaluate_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
 def _split_curl_writeout(out: str, fallback_url: str) -> tuple[int, str, str]:
     """
     Split curl stdout into (status, body, final_url) using WRITEOUT_MARK.
-
     Bodies that omit a trailing newline must not glue into the status code.
     """
     text = out or ""

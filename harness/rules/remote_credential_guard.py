@@ -6,7 +6,6 @@ import subprocess  # nosec B404 — git remote get-url only, fixed argv
 from pathlib import Path
 from typing import Iterable
 from urllib.parse import urlsplit, urlunsplit
-# Fake-looking but non-functional fixtures for unit tests only.
 FAKE_GHP = "ghp_" + ("0" * 36)
 FAKE_PAT = "github_pat_" + ("A" * 22) + "_" + ("B" * 59)
 _TOKEN_PREFIX = re.compile(
@@ -32,7 +31,6 @@ def redact_url(url: str) -> str:
 def url_embeds_credentials(url: str) -> str | None:
     """
     Return a short reason code when *url* embeds credentials; else None.
-
     Reason codes never include the secret. Empty / missing URL → None.
     """
     text = (url or "").strip()
@@ -44,7 +42,6 @@ def url_embeds_credentials(url: str) -> str | None:
     if "x-access-token:" in lowered:
         return "x-access-token-userinfo"
     if _USERINFO_AT.match(text):
-        # git@github.com:org/repo is SSH scp-style — not user:pass.
         if text.startswith("git@"):
             return None
         return "userinfo-password"
@@ -130,7 +127,6 @@ def main(argv: list[str] | None = None) -> int:
     if status == "pass":
         print("remote-credential: pass")
         return 0
-    # Never print raw URLs or tokens.
     print(f"remote-credential: fail ({reason})", file=sys.stderr)
     return 1
 if __name__ == "__main__":

@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """MemPalace privacy check (#7242 chunk 6): mined drawers must contain no private data.
-
 Generic patterns (emails, money amounts) plus workspace-private terms from
 `.chaos-engine-state/privacy-terms.txt` (one case-insensitive term per line; never
 tracked; matched as whole words). Prints counts and drawer ids only, never the matched text. Stdlib only.
-
     python3 .chaos-engine/runtime/mempalace_privacy.py --project .
 """
 from __future__ import annotations

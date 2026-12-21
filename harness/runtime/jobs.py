@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
 """Durable jobs: long work that outlives the agent session (#6524).
-
 Hosts kill an agent session at a hard limit (session cap: references/bot-entry.md).
 A durable job runs detached from the session under a supervisor. The supervisor
 keeps a lease (PID, process group, command, heartbeat) and a step checkpoint
 log, so any later session or watchdog can tell live from stale without a doc
 mtime or ``pgrep``. A live lease means nobody starts a second worker.
-
     tool.py job start NAME [--heartbeat S] [--stale S] [--idle-timeout S] [--watch-log P]... [--part-dir D]... [--max-runs N] -- CMD...
     tool.py job status NAME [--json]   exit 0 live/done, 3 stale/stalled, 4 failed, 5 stopped, 6 absent
     tool.py job resume NAME            no-op while live or done; restarts a stale/stalled/failed run
     tool.py job stop NAME
     tool.py job checkpoint NAME STEP [--note TEXT] [--check]
-
 State lives in ``$CHAOS_ENGINE_JOBS_DIR`` or ``./.chaos-engine-state/jobs/NAME``.
 Stdlib only; the same on every host.
 """
@@ -44,13 +41,11 @@ PART_SUFFIX = ".part"
 EXIT = {"live": 0, "done": 0, "stale": 3, "stalled": 3, "failed": 4, "stopped": 5, "absent": 6}
 STILL_LIVE = 7  # `wait` timed out while the job is live
 REFUSED = 3
-# ---------------------------------------------------------------- state files
 def jobs_root(root: str | os.PathLike | None = None) -> Path:
     if root:
         return Path(root)
     if os.environ.get(ROOT_ENV):
         return Path(os.environ[ROOT_ENV])
-    # Walk up so a job is never "absent" because the caller stands in a sub-directory.
     here = Path.cwd()
     for folder in (here, *here.parents):
         if (folder / ".chaos-engine-state" / "jobs").is_dir():
@@ -82,7 +77,6 @@ def update_lease(directory: Path, **changes) -> dict:
 @contextlib.contextmanager
 def atomic_output(path: str | os.PathLike) -> Iterator[Path]:
     """Yield ``<path>.part``; on success flush it and rename it over ``path``.
-
     A kill or an exception leaves the previous file (or nothing), never a
     partial output. Resume deletes leftover ``.part`` files (#6526).
     """
@@ -127,7 +121,6 @@ def start_lock(directory: Path, wait: float = 10.0) -> Iterator[None]:
     finally:
         with contextlib.suppress(FileNotFoundError):
             path.unlink()
-# ------------------------------------------------------------------ processes
 _RUNTIME_DIR = str(Path(__file__).resolve().parent)
 if _RUNTIME_DIR not in sys.path:
     sys.path.insert(0, _RUNTIME_DIR)
@@ -161,7 +154,6 @@ def _windows_pid_alive(pid: int) -> bool:  # pragma: no cover - Windows only
     return proc_utils._windows_pid_alive(pid)
 def run_members(run_id: str) -> list[int]:
     """Every live process of one run, found by its inherited run id (Linux).
-
     This catches children of dead parents, even ones that left the job's
     process group, without ever matching an unrelated process by name.
     """
@@ -223,7 +215,6 @@ def clean_parts(part_dirs: list[str], cwd: str | None) -> list[str]:
                     part.unlink()
                     removed.append(str(part))
     return removed
-# ------------------------------------------------------------------- the lease
 def classify(lease: dict | None, now: float | None = None) -> str:
     """live | stale | stalled | done | failed | stopped | absent. Never reads a doc mtime."""
     if not lease:
@@ -255,7 +246,6 @@ def last_checkpoint(directory: Path) -> dict | None:
     return None
 def list_live_jobs(root: Path) -> list[dict]:
     """Metadata for jobs whose lease is live under ``root`` or ``$CHAOS_ENGINE_JOBS_DIR``.
-
     Each item has ``name``, ``pid``, and ``command``. ``done`` and ``stopped``
     leases are omitted. A missing jobs directory is an empty list.
     """
@@ -331,7 +321,6 @@ def status_line(report: dict) -> str:
     if report.get("state") == "stalled" and report.get("stall_reason"):
         line += f" ({report['stall_reason']})"
     return line
-# ------------------------------------------------------------------ operations
 def _spawn_supervisor(root: Path, name: str, run_id: str, cwd: str, log: Path) -> subprocess.Popen:
     environment = dict(os.environ, **{RUN_ENV: run_id, NAME_ENV: name, ROOT_ENV: str(root)})
     options: dict = {}
@@ -450,8 +439,6 @@ def stop(root: Path, name: str) -> tuple[int, str]:
         update_lease(directory, state="stopped", ended_at=time.time())
         killed = kill_run(lease)
         clean_parts(list(lease.get("part_dirs") or []), lease.get("cwd"))
-        # A heartbeat racing the first write must not leave "running" behind,
-        # or a watchdog would restart a job its owner stopped.
         if (read_lease(directory) or {}).get("run_id") == lease.get("run_id"):
             update_lease(directory, state="stopped")
     return 0, f"job {name}: stopped (killed {killed})"
@@ -618,7 +605,6 @@ def supervise(root: Path, name: str) -> int:
             "done" if code == 0 else "failed")
         update_lease(directory, state=state, exit_code=code, ended_at=time.time(), heartbeat_at=time.time())
     return 0
-# ------------------------------------------------------------------------- CLI
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="tool.py job", description="Durable jobs that outlive the agent session.")
     parser.add_argument("--root", help=f"state dir (default ${ROOT_ENV} or ./.chaos-engine-state/jobs)")

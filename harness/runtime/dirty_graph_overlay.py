@@ -65,3 +65,6 @@ def code_answer(payload: dict | None, *, indexed: bool) -> dict:
     return {"ok": True, "fallback": "cold repo: read the file or run rg", "completeness_signal": {"verified_scip_pct": 0, "dirty_overlay_files": 0, "indexed_head_sha": ""}}
   from runtime.envelope_contracts import require_answer
   return require_answer(payload, code_answers=True, require_code_completeness=True)
+def settle_dirty(publish_count):
+  from runtime.cob_crush import DiagnosticSettleBarrier
+  return DiagnosticSettleBarrier().wait(publish_count)

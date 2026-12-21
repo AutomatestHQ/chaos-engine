@@ -1,5 +1,4 @@
 """Free-writer dispatch: the OpenCode variant default is high.
-
 # assert-justified: issue 435 removes the markdown prose pins; this test calls dispatch.
 """
 from __future__ import annotations

@@ -38,7 +38,6 @@ def _head(checkout: Path) -> str:
     return result.stdout.strip()
 def accept_pass(checkout: Path, commit: str = "") -> dict:
     """Refuse a tracked edit, an untracked file, or a gitignored file.
-
     A clean tree of the named commit passes. A different commit does not.
     """
     checkout = Path(checkout)

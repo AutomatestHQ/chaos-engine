@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Check that a non-Latin string is inside a font cmap.
-
 fontTools is optional. When it is missing, or the font file is missing, the
 process exits 2 and prints unverified. A file that merely exists is not
 covered. Cmap coverage does not prove shaping or bidi order.

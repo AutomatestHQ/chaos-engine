@@ -1,5 +1,4 @@
 """Record one force-push approval at the git toplevel of the current directory.
-
 Chat text is not approval. The operation-boundary hook consumes the recorded
 line once and then refuses again.
 """

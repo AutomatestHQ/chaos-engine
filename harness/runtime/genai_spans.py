@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
 Emit OpenTelemetry GenAI agent spans for a local run (#6518).
-
 Span names and attributes follow the GenAI agent span conventions:
 invoke_agent {agent} and execute_tool {tool}, with gen_ai.operation.name and
 gen_ai.provider.name required. Spans stay in project state.

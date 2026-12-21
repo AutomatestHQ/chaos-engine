@@ -1,5 +1,4 @@
 """Session-start release check.
-
 A newer release is reported and left unapplied until the caller confirms.
 A failed fetch does not raise and does not change files.
 """
@@ -90,7 +89,6 @@ def session_start_update_check(
     version_file: Path | None = None,
 ) -> str:
     """Report whether a newer ChaosEngine release exists.
-
     ``up-to-date`` leaves files untouched. A failed fetch returns
     ``update check failed``. ``update confirmed`` is returned only after
     ``apply`` runs or a confirmed payload's files are written.

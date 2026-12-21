@@ -1,5 +1,4 @@
 """Private banned terms for neutrality tests, loaded from an untracked local file.
-
 Client and brand identifiers must never be committed. The file is read
 from ``CE_NEUTRAL_TERMS_FILE`` or ``~/.config/chaos-engine/neutral-terms.txt``,
 with one term per line (``#`` starts a comment). A missing file means

@@ -278,7 +278,6 @@ def find_signed_system_python(
     signature_checker=None,
 ) -> str | None:
     """Return a signed Windows CPython path that satisfies ``pin_series``.
-
     Candidates may be paths, argv lists, or shlex strings. On non-Windows hosts
     the default candidate list is empty; callers may still inject candidates and
     a checker for deterministic tests.
@@ -481,7 +480,6 @@ POINTER_SCHEMA = 1
 GENERATIONS_NAME = ".chaos-engine-runtime-generations"
 TRANSACTIONS_NAME = ".chaos-engine-runtime-transactions"
 MAX_CONTROL_BYTES = 4 * 1024 * 1024
-# Pinned uv 0.11.29 + Graphify/MemPalace ownership is ~6.74 MiB compact.
 MAX_RECEIPT_BYTES = 8 * 1024 * 1024
 MAX_EXECUTABLE_BYTES = 256 * 1024 * 1024
 MAX_RUNTIME_ARCHIVE_BYTES = 256 * 1024 * 1024
@@ -498,7 +496,6 @@ REQUIRED_DISPATCHES = {
 }
 def _specification_path() -> Path:
     """dependencies.json at the harness root.
-
     A ``runtime/`` module sits one level under that root. A flat copy sits
     beside the file, which is how older overlays and some fixtures load it.
     """
@@ -537,7 +534,6 @@ def _load_schema3_tools() -> dict[str, dict[str, object]]:
 SCHEMA3_TOOLS = _load_schema3_tools()
 PINNED_MEMPALACE_PACKAGE = str(SCHEMA3_TOOLS["mempalace"]["package"])
 PINNED_MEMPALACE_WITH = tuple(SCHEMA3_TOOLS["mempalace"]["with"])
-# Opt-in CLIs are never provisioned. A missing binary must not block account setup.
 OPTIONAL_ACCOUNT_DEPENDENCIES: frozenset[str] = frozenset()
 WINDOWS_UV_JUNCTION_TAG = 0xA0000003
 WINDOWS_UV_ALIAS = re.compile(
@@ -562,11 +558,7 @@ ACCOUNT_RECEIPT_SCHEMA = 2
 ACCOUNT_RECEIPT_NAME = ".chaos-engine-dependencies.json"
 DEPENDENCY_ACTIONS = frozenset({"reused", "installed", "upgraded", "repaired", "blocked"})
 ACCOUNT_COMMAND_TIMEOUT_SECONDS = 900
-# A fresh repository mine can embed tens of thousands of drawers on CPU, far past
-# the synchronous budget, so install hands it to a detached incremental runner.
 MEMPALACE_MINE_MODE_ENV = "CHAOS_ENGINE_MEMPALACE_MINE"
-# Installer-owned paths the project palace must never mine (#6540). Mining the
-# installed harness copies cost ~150 s per install and crowded retrieval.
 HOST_EXCLUDE_PREFIXES = (
     ".agents/",
     ".claude/",
@@ -596,8 +588,6 @@ MEMPALACE_OWNED_EXCLUDES = (
     "**/skills/chaos-engine/**",
     ".claude/agents/chaos-engine-*",
     ".codex/agents/chaos-engine-*",
-    # #7314: rollback journals and generated minified/embedded bundles are
-    # huge single files that dominate mining time and carry no project knowledge.
     ".chaos-engine-account-rollback/**",
     "**/*.min.js",
     "**/*.min.css",
@@ -605,12 +595,8 @@ MEMPALACE_OWNED_EXCLUDES = (
     "**/*-embedded.html",
 )
 MEMPALACE_INDEX_SUBCOMMAND = "mempalace-index"
-# Full re-index only on: no index, unreadable index, schema or embedder change,
-# or an explicit request (CHAOS_ENGINE_MEMPALACE_FULL=1). Otherwise MemPalace
-# mines incrementally (it skips files whose mtime is already recorded).
 MEMPALACE_FULL_ENV = "CHAOS_ENGINE_MEMPALACE_FULL"
 MEMPALACE_INDEX_SCHEMA = 1
-# Beside (never inside) the palace: doctor quarantines unknown palace files.
 MEMPALACE_INDEX_META_NAME = "mempalace-index-meta.json"
 _LAST_MINE_EMBEDDER: dict[str, str] = {}
 MEMPALACE_NESTED_MARKER = "  # chaos-engine: nested repositories (managed)"
@@ -680,7 +666,6 @@ def dependency_action(
     if not healthy:
         return "repaired" if latest_version_verified and resolved_version else "blocked"
     if not latest_version_verified or resolved_version is None:
-        # Registry unreachable: keep the healthy install; doctor warns (unverified).
         return "reused"
     return (
         "reused"
@@ -695,7 +680,6 @@ def graphify_import_action(
     extra_import_ok: bool | None,
 ) -> str:
     """A reused graphify install is a repair when anyio did not import.
-
     ``graphify --version`` can succeed without importing the query extra.
     An unverified registry (no resolved version) stays reused. A verified
     resolved version repairs even when the installed string is missing or
@@ -708,7 +692,6 @@ def graphify_import_action(
     return action
 def apply_graphify_extra_repair(actions: dict[str, dict[str, object]]) -> None:
     """Reinstall graphify/mempalace when an extra import failed, even if the registry is down.
-
     ``graphify_import_action`` keeps that unverified row reused. The installer
     still has to put the pinned extras back before verification.
     """
@@ -723,7 +706,6 @@ def apply_graphify_extra_repair(actions: dict[str, dict[str, object]]) -> None:
         record["action"] = "repaired"
 def _user_path_publish_enabled() -> bool:
     """Publish during a real install. Unit tests opt in with CHAOS_ENGINE_USER_PATHS=1.
-
     pytest-xdist workers do not keep ``pytest`` in ``sys.argv``. The worker
     environment is the signal, so a test cannot write the developer's
     ``user.properties``.
@@ -846,7 +828,6 @@ def _which_account_command(command: str, *, which, search_path: str, runner) -> 
     return _python3_from_python(which, search_path, runner)
 def _probe_path(executable_path: str):
     """Pure path for a probe file name.
-
     ``pathlib.Path`` on Python 3.11 follows ``os.name`` and refuses to construct
     ``WindowsPath`` on POSIX. The ``.cmd`` probe sets ``os.name`` to ``nt`` there.
     """
@@ -963,7 +944,6 @@ def publish_user_tool_paths(
     commands: dict[str, str], versions: dict[str, str] | None = None
 ) -> Path | None:
     """Record the paths and versions the installer greenlit.
-
     Writes ``user.properties`` under the ChaosEngine user directory. A later
     hook reads the path and does not compare the version. On Windows the user
     PATH gains the shim directory. A unit test does not write unless
@@ -974,8 +954,6 @@ def publish_user_tool_paths(
     root = user_data_dir()
     root.mkdir(parents=True, exist_ok=True)
     bindir = root / "bin"
-    # The install receipt keeps the discovered executables. The shim is only
-    # the user-facing python3 command and must not add keys to that receipt.
     recorded = {
         name: value for name, value in commands.items() if isinstance(value, str) and value
     }
@@ -1060,7 +1038,6 @@ def sanitize_receipt(value: object, *, home: Path | None = None) -> object:
         return value
     return type(value).__name__
 _CE_UV_TOOL_SHIMS = (
-    # launcher name → uv tools package directory name
     ("mempalace", "mempalace"),
     ("mempalace-mcp", "mempalace"),
     ("graphify", "graphifyy"),
@@ -1071,7 +1048,6 @@ def dangling_ce_uv_tool_shims(
     tools_root: Path | None = None,
 ) -> list[str]:
     """Return CE-owned ~/.local/bin uv shim names whose tool tree target is missing (#7557).
-
     Only ChaosEngine `uv tool install` launchers are considered. Foreign binaries
     in the same bin dir are ignored. Never deletes paths (delete_guard).
     """
@@ -1092,8 +1068,6 @@ def dangling_ce_uv_tool_shims(
                 else:
                     missing = not target.is_file()
             else:
-                # Rare non-link occupant with a CE launcher name: only treat as
-                # stale when the uv tools package tree for that launcher is gone.
                 expected = uv_tool_executable(tools, package, name)
                 missing = not expected.is_file()
             if missing:
@@ -1108,7 +1082,6 @@ def _python_series_at_least(version: str, major: int, minor: int) -> bool:
     return (int(match.group(1)), int(match.group(2))) >= (major, minor)
 def _mempalace_interpreter_pin(version: str, host: tuple[str, str]) -> str:
     """MemPalace on macOS x86_64 stays on CPython 3.13 when the pin is 3.14+.
-
     onnxruntime, which chromadb imports, publishes no cp314 wheel for that
     pair. No network call and no wheel probe: the platform pair is the decision.
     """
@@ -1163,8 +1136,6 @@ def account_tool_plan(
         action = actions.get(name)
         options = [item for dependency in extra for item in ("--with", dependency)]
         if action in {"installed", "upgraded", "repaired"}:
-            # Always --force: action "installed" still hits leftover ~/.local/bin
-            # uv shims after a tools wipe (mempalace/graphify; #7557).
             force = ["--force"]
             python_pin: list[str] = []
             if name in {"mempalace", "graphify"}:
@@ -1173,9 +1144,6 @@ def account_tool_plan(
                     python_version = _pinned_runtime_version(specification, "python")
                 if not isinstance(python_version, str) or not python_version.strip():
                     raise ValueError("account tool install requires the resolved Python version")
-                # Pin the interpreter. An unpinned install follows the newest CPython ABI,
-                # and chromadb/onnxruntime have no wheel for that ABI (#6780).
-                # macOS x86_64 has no cp314 onnxruntime wheel, so MemPalace uses 3.13 (#196).
                 pinned = python_version.strip()
                 if name == "mempalace":
                     pinned = _mempalace_interpreter_pin(pinned, host_platform)
@@ -1216,8 +1184,6 @@ def resolve_account_launcher(
     """Resolve one CreateProcess-safe launcher (Windows PATHEXT / pwsh→powershell) (#5629)."""
     if not command:
         raise ValueError("dependency launcher is empty")
-    # Absolute or explicit path forms: pass through so mocked/account receipt
-    # paths are not re-resolved (and missing fixtures stay FileNotFound at exec).
     if (
         os.path.isabs(command)
         or "/" in command
@@ -1315,7 +1281,6 @@ def uv_downloadable_python(
     uv_command: str, requested: str, minimum: str, project: Path, *, runner=subprocess.run
 ) -> str | None:
     """#6325: newest CPython uv can download, never newer than the stable channel.
-
     python.org can publish a patch (for example 3.14.8) days before uv's
     download metadata knows it, and ``uv python install 3.14.8`` then fails.
     A whole new minor can lag the same way: uv may list only a release
@@ -1406,7 +1371,6 @@ def _bootstrap_helpers():
         return cached
     import importlib.util
     here = Path(__file__).resolve()
-    # Parts execute with __file__ set to harness/runtime/dependencies.py.
     if here.parent.name == "runtime" and here.parents[1].name == "harness":
         repo = here.parents[2]
         installer = repo / "installer" / "bootstrap.py"
@@ -1421,7 +1385,6 @@ def _with_http_detail(error: urllib.error.HTTPError) -> urllib.error.HTTPError:
     return error
 def _retry_http_once(opener, target, *, timeout: float, sleeper, error: urllib.error.HTTPError):
     """Retry this request once when ``bootstrap.retry_delay`` would wait.
-
     That is a 403 with Retry-After, or a 429. A rate-limit 403/429 that names
     ``X-RateLimit-Reset`` and not Retry-After waits once, then fails.
     Returns None when the caller should keep its own decision.

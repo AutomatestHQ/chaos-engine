@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Portable learn-traces collect + map-reduce-verify (#5784 / #5847).
-
 Collect remains host-agnostic. Map-reduce-verify uses an isolated file
 contract (prompts + batch notes) so every host can run /learn without a
 Grok TUI workflow. Offline mode fills that contract deterministically for
@@ -170,7 +169,6 @@ def classify_session(rows: list[dict[str, object]], *, source: str) -> tuple[str
         marker in text
         for marker in ("isSidechain\": true", "issubagent", "\"subagent\"")
     ) or any("sidechain" in role or "subagent" in role for role in roles):
-        # Explicit sidechain flags on rows.
         for row in rows:
             if row.get("isSidechain") is True or row.get("isSubagent") is True:
                 return "drop", "subagent"
@@ -191,10 +189,8 @@ def classify_session(rows: list[dict[str, object]], *, source: str) -> tuple[str
     humanish = {"user", "human", "prompt", "user_message", "userpromptsubmit"}
     if roles & humanish or any(_row_role(row) == "user" for row in rows):
         return "keep", "human_session"
-    # Claude often uses type=user rather than role.
     if any(str(row.get("type", "")).casefold() == "user" for row in rows):
         return "keep", "human_session"
-    # Codex rollouts often nest under type=event_msg / payload
     for row in rows:
         payload = row.get("payload")
         if isinstance(payload, dict) and str(payload.get("type", "")).casefold() in {
@@ -234,7 +230,6 @@ def iter_session_files(root: Path) -> list[Path]:
         if path.name.casefold() in {"manifest.json", "config.json"}:
             continue
         if path.suffix.casefold() in {".jsonl", ".json"}:
-            # Skip obvious non-session trees.
             parts = {part.casefold() for part in path.parts}
             if parts & {"skills", "plugins", "node_modules", ".git"}:
                 continue
@@ -405,10 +400,8 @@ def collect(home: Path, out: Path) -> dict[str, object]:
             }
             target = sessions_dir / f"{sid}.json"
             target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-            # Guard: credentials must not survive redaction in written output.
             written = target.read_text(encoding="utf-8")
             if SECRET.search(written) or BEARER.search(written) or SK_TOKEN.search(written):
-                # Re-redact whole file as a belt-and-suspenders pass.
                 target.write_text(redact(written), encoding="utf-8")
             sessions.append(
                 {
@@ -633,9 +626,6 @@ def score_markdown_transcript(text: str) -> dict[str, object]:
     for index in tool_indexes:
         size = len(sections[index][1].strip("\n").encode("utf-8"))
         tool_bytes += size
-        # Intermediate only when another tool section follows before the next
-        # user turn. A final assistant section after the last tools block is
-        # not another tool result.
         for kind, _body in sections[index + 1 :]:
             if kind == "User":
                 break

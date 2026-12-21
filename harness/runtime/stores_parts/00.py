@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Shared MemPalace and Graphify locations for every ChaosEngine checkout.
-
 One Git repository has one palace and one graphify-out. Linked worktrees and
 other branches resolve those same paths. A second clone of the same origin
 reuses those paths when they already hold a palace database or ``graph.json``.
@@ -104,7 +103,6 @@ def _override(names: tuple[str, ...]) -> Path | None:
     return None
 def _fast_git_common_dir(cwd: Path) -> Path | None:
     """Pure-Python fast path for resolving the git common directory.
-
     Returns None when GIT_DIR or GIT_WORK_TREE is set (fall back to _git),
     or when no .git file/directory is found.
     """
@@ -115,7 +113,6 @@ def _fast_git_common_dir(cwd: Path) -> Path | None:
     for candidate in candidates:
         dotgit = candidate / ".git"
         if dotgit.is_dir():
-            # A palace directory under .git has no HEAD or refs. Stop here.
             marker = (dotgit / "HEAD").is_file() or (dotgit / "packed-refs").is_file() or (dotgit / "refs").is_dir()
             if marker:
                 return dotgit.resolve()
@@ -174,7 +171,6 @@ def _main_worktree(cwd: Path, common: Path) -> Path:
     first = listing.split("\n\n", 1)[0].splitlines() if listing else []
     if first and first[0].startswith("worktree ") and "bare" not in first:
         listed = Path(first[0][len("worktree "):]).resolve()
-        # `git init --separate-git-dir` records no main worktree; git then lists the git dir itself.
         if listed != common.resolve():
             return listed
     try:
@@ -222,7 +218,6 @@ def _keeps_in_tree_stores(cwd: Path, primary: Path) -> bool:
     return (cwd / "graphify-out").exists() or (primary / "graphify-out").exists()
 def user_scoped_project_state(cwd: Path) -> Path | None:
     """XDG ``projects/<hash>/`` only for an explicit user-scope install.
-
     Bare repositories keep ``.git/chaos-engine`` and the worktree
     ``graphify-out``. The hash is the primary worktree, so linked worktrees
     share one directory. A project overlay, an existing git palace, or a
@@ -281,7 +276,6 @@ NESTED_REPOSITORY_PRUNE = frozenset({".git", "node_modules", ".chaos-engine", ".
                                       ".chaos-engine-runtime", "graphify-out", ".memory", "target"})
 def nested_repository_roots(project: Path) -> list[str]:
     """Relative POSIX paths of Git repositories or worktrees below ``project``.
-
     A directory holding a ``.git`` directory or file (worktree, submodule) is a
     nested repository; it is reported once and never descended into. The root
     itself is not reported. Symlinked directories are not followed.
@@ -357,7 +351,6 @@ def _origin_url(cwd: Path) -> str | None:
     return raw.strip() or None
 def _registry_dir() -> Path:
     """User registry of populated stores, keyed by origin URL.
-
     ``CHAOS_ENGINE_STORE_REGISTRY`` isolates tests from the real home directory.
     """
     override = os.environ.get("CHAOS_ENGINE_STORE_REGISTRY", "").strip()
@@ -516,7 +509,6 @@ def palace_records_source(cwd: Path, relative: str) -> bool:
     )
 def inject_mempalace_arguments(arguments: list[str], palace: Path) -> list[str]:
     """Place ``--palace`` and ``--backend`` before the MemPalace subcommand.
-
     A caller-supplied ``--palace`` keeps its path but still gets the pinned
     backend, so an ambient backend selection cannot pick another one (#6212).
     """
@@ -562,7 +554,6 @@ def _read_ref(common: Path, ref: str) -> str | None:
                 continue
             if len(content) == 40 and all(c in "0123456789abcdef" for c in content):
                 return content
-        # Fallback to packed-refs when the loose ref is not found or is a symref.
         packed = common / "packed-refs"
         if packed.is_file():
             try:
@@ -582,12 +573,10 @@ def _read_ref(common: Path, ref: str) -> str | None:
     return None
 def default_branch_commit(cwd: Path) -> str:
     """Return the local default-branch tip. Does not fetch."""
-    # Fast path: read git metadata files directly when no env overrides.
     if "GIT_DIR" not in os.environ and "GIT_WORK_TREE" not in os.environ:
         common = _fast_git_common_dir(cwd)
         if common is not None:
             seen: set[str] = set()
-            # Check refs/remotes/origin/HEAD (symbolic or direct SHA).
             head_ref = common / "refs" / "remotes" / "origin" / "HEAD"
             if head_ref.is_file():
                 try:
@@ -606,7 +595,6 @@ def default_branch_commit(cwd: Path) -> str:
                     if len(sha) == 40 and all(c in "0123456789abcdef" for c in sha):
                         seen.add("refs/remotes/origin/HEAD")
                         return sha
-            # Check origin/main and origin/master.
             for fb in DEFAULT_BRANCH_FALLBACKS:
                 ref = f"refs/remotes/origin/{fb}"
                 if ref not in seen:
@@ -614,7 +602,6 @@ def default_branch_commit(cwd: Path) -> str:
                     if sha:
                         seen.add(ref)
                         return sha
-            # Check config file for [remote "..."] to confirm remotes exist.
             config_path = common / "config"
             if config_path.is_file():
                 try:
@@ -622,10 +609,7 @@ def default_branch_commit(cwd: Path) -> str:
                 except (OSError, UnicodeDecodeError):
                     cfg_text = ""
                 if "[remote " in cfg_text:
-                    # Remotes exist but no ref resolved; fall through to _git.
                     pass
-            # No remote refs found — fall back to _git (handles local-only repos).
-    # Fallback: use the original _git-based implementation.
     candidates: list[str] = []
     try:
         symbolic = _git(cwd, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
@@ -633,15 +617,12 @@ def default_branch_commit(cwd: Path) -> str:
         symbolic = ""
     if symbolic:
         candidates.append(symbolic)
-    # #6216: conventional names only as a fallback when origin/HEAD is unset.
     candidates.extend(f"refs/remotes/origin/{name}" for name in DEFAULT_BRANCH_FALLBACKS)
     try:
         remotes = _git(cwd, "remote")
     except RuntimeError:
         remotes = "unknown"
     if not remotes:
-        # #6493: a local-only repository has no remote default branch to fetch;
-        # its local main/master is the default branch.
         candidates.extend(f"refs/heads/{name}" for name in DEFAULT_BRANCH_FALLBACKS)
     seen: set[str] = set()
     for candidate in candidates:
@@ -919,8 +900,6 @@ def graph_freshness(cwd: Path) -> tuple[bool, str]:
     if indexed != requested:
         suffix = f" {report}" if report else ""
         return False, f"stale - indexed={indexed} requested={requested}{suffix}"
-    # Worktree drift is not a rebuild. The bool stays false so retrieve
-    # cannot call the default-branch snapshot current for this worktree.
     if report and "not current for this worktree" in report:
         return False, report
     if report:
@@ -949,7 +928,6 @@ def write_marker(graph_out: Path, revision: str) -> Path:
     )
     temporary.replace(marker)
     return marker
-# #7303/#7487: emitted for never-indexed non-git graphs; severity maps to warning.
 NON_GIT_GRAPHIFY_DETAIL = (
     "n/a - not a git repository; Graphify freshness binds to a git revision"
 )
@@ -1065,7 +1043,6 @@ def _has_commit(cwd: Path) -> bool:
     return True
 def _git_metadata_husk(cwd: Path) -> bool:
     """True when ``.git`` is a husk: missing objects/refs, or a born HEAD object is gone.
-
     A symbolic unborn HEAD stays a normal empty repository. Only a linked
     worktree (``worktrees/<name>``) climbs to the common dir, so a valid
     worktree is not a husk and a ``modules/`` gitdir stays one. This check
@@ -1091,7 +1068,6 @@ def _git_metadata_husk(cwd: Path) -> bool:
             target = (marker.parent / target).resolve()
         else:
             target = target.resolve()
-        # Only …/worktrees/<name> climbs; a modules/ gitdir stays on its own gitdir.
         if target.parent.name == "worktrees" and (target.parent.parent / "objects").is_dir():
             common = target.parent.parent
         else:
@@ -1146,8 +1122,6 @@ def graphify_doctor_row(cwd: Path) -> dict[str, str] | None:
             "detail": message,
             "fixNext": "index is the default-branch snapshot; not current for this worktree",
         }
-    # Classify a husk before git rev-parse. A directory .git missing objects/refs
-    # makes HEAD^{commit} walk into a parent repository and look committed.
     if _git_metadata_husk(cwd):
         return {
             "status": "absent",
@@ -1160,7 +1134,6 @@ def graphify_doctor_row(cwd: Path) -> dict[str, str] | None:
     tool_cli = _tool_cli_st(cwd)
     install_cli = _install_cli_st(cwd)
     if not is_git_work_tree(cwd):
-        # #7487: fingerprint-stale → repair. Never-indexed keeps #7303 warning detail.
         fix = f"{python_cli()} {install_cli} repair --project . --component graphify"
         if "non-git fingerprint" in message:
             return {"status": "degraded", "detail": message, "fixNext": fix}
@@ -1170,7 +1143,6 @@ def graphify_doctor_row(cwd: Path) -> dict[str, str] | None:
             "fixNext": fix,
         }
     if not _has_commit(cwd):
-        # #6499: repair cannot index a repository with no commits; say so.
         return {
             "status": "absent",
             "detail": "waiting for the first commit - Graphify indexes a revision",
@@ -1180,15 +1152,12 @@ def graphify_doctor_row(cwd: Path) -> dict[str, str] | None:
             ),
         }
     if _readable_tip_lag(message, graph_out):
-        # A readable graph behind the tip is still a lead. Stale stays on the
-        # retrieve receipt (#6409). Doctor must not call that degraded.
         return {
             "status": "sync-advisory",
             "detail": message,
             "fixNext": f"{python_cli()} {tool_cli} stores refresh --if-stale",
         }
     if message.startswith("stale - shared Graphify cache has no indexed revision marker"):
-        # Present files with no stamp are not a failed install. A bad stamp stays degraded.
         return {
             "status": "sync-advisory",
             "detail": message,
@@ -1202,7 +1171,6 @@ def graphify_doctor_row(cwd: Path) -> dict[str, str] | None:
 def _readable_tip_lag(message: str, graph_out: Path) -> bool:
     """
     True only when the graph parses and the sole gap is the branch tip.
-
     A file larger than 2 bytes can still be corrupt. Doctor must not call that
     sync-advisory (#7824).
     """
@@ -1428,7 +1396,6 @@ def quarantine_corrupt_palace(palace: Path) -> Path:
     return destination
 def corrupt_palace_gate(palace: Path) -> dict[str, str] | None:
     """Quarantine a palace whose bounded quick_check is not ok.
-
     A locked database is left alone: a live mine is not corruption. Returns
     None when the palace is missing or consistent.
     """
@@ -1491,7 +1458,6 @@ def _backup_sqlite(source: Path, destination: Path) -> str:
     return status
 def snapshot_palace_database(cwd: Path, destination: Path) -> str:
     """Snapshot the shared palace, or refuse while a refresh/mine holds the lease.
-
     #7118 writer: the torn file beside
     ``.git/chaos-engine/mempalace/sqlite_exact.sqlite3`` was not produced by
     ``ensure_store_snapshot`` (that path is a detached git worktree) or by
@@ -1518,7 +1484,6 @@ def snapshot_palace_database(cwd: Path, destination: Path) -> str:
         raise SnapshotRefused("store snapshot refused: refresh lease is held") from error
 def restore_palace_database(cwd: Path, snapshot: Path) -> str:
     """Restore a snapshot with the backup API, or refuse while the lease is held.
-
     A snapshot that fails ``quick_check`` is not restored. A published image
     that then fails ``quick_check`` is quarantined and reported as corrupt.
     """
@@ -1661,7 +1626,6 @@ def _read_indexed_revision(path: Path) -> str | None:
     return revision
 def palace_indexed_revision(palace: Path) -> str | None:
     """Revision recorded after a palace mine, or None when the stamp is absent.
-
     A legacy stamp inside the palace is copied beside it and then removed.
     """
     sidecar = palace_marker_path(palace)
@@ -1722,14 +1686,11 @@ def _component_current(cwd: Path, component: str) -> bool:
         fresh, message = graph_freshness(cwd)
         if fresh:
             return True
-        # Matches the default tip. A feature-branch HEAD is not a reason to rebuild.
         return (
             "not current for this worktree" in message
             and not message.startswith("stale - indexed=")
         )
     if component == "mempalace":
-        # #6377: an initialized but never-mined palace is not current.
-        # A palace with rows is current only when those rows match this tip.
         palace = resolve_palace(cwd)
         if not palace_drawer_count(palace):
             return False
@@ -1784,7 +1745,6 @@ def _ignore_regex(pattern: str) -> re.Pattern[str]:
     return re.compile("".join(out) + r"\Z")
 def graphify_ignore_rules(root: Path) -> list[tuple[bool, bool, bool, re.Pattern[str]]]:
     """Rules from ``root/.graphifyignore`` that the documentation pass honours.
-
     Each rule is ``(negated, directory_only, anchored, regex)``. A bare document-suffix
     rule (``*.md``) keeps pages out of Graphify's code extract, which this pass replaces,
     so it does not drop pages here; every path and directory rule does.
@@ -1850,7 +1810,6 @@ def _section_text(lines: list[str]) -> str:
     return " ".join(" ".join(lines).split())[:_SECTION_TEXT_LIMIT]
 def index_documentation(root: Path) -> dict:
     """File Markdown and MDX pages: headings, links, and one bounded text chunk per section.
-
     This is the zero-LLM documentation pass. External mine and code-only
     extract commands still run; refresh merges this result afterward. Pages
     that ``.graphifyignore`` excludes are skipped, and headings inside fenced
@@ -1947,7 +1906,6 @@ def _documentation_link_destination(page_path: str, link: str) -> tuple[str, str
         path = posixpath.normpath(posixpath.join(posixpath.dirname(page_path), path))
     else:
         path = page_path
-    # A decoded '#' in the path is a filename character, separate from the anchor.
     return path, unquote(destination.fragment)
 def _documentation_edge(source: str, target: str, kind: str) -> dict:
     return {

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Portable Learning Session finalizer (#5625); issues-first, no auto draft PRs.
-
 #474 REQ-20 (S1): project-track notes + verified heuristics can be wired into
 ``draft_from_learning_session`` (org-hub consent; outbox only; never auto-pushed).
 """
@@ -115,7 +114,6 @@ def _significance_receipt_notes(items: list) -> tuple[list[dict[str, str]], int]
     return notes, dropped
 def _activity_retrospective(session_id: str) -> dict[str, object]:
     """Name costly activity classes from the reflection ledger (#6311).
-
     Token totals stay separate. An empty ledger does not claim the session
     consumed nothing. Notes stay free of prompts, secrets, and absolute paths.
     """
@@ -176,8 +174,6 @@ def protect_identity_truth_if_present(project, before: bytes | None, after: byte
         return after
     mod = _ce_load_module("ce_identity_learn", path)
     return mod.learning_may_write_identity(before, after)
-# #6201: instruction-only hosts have no read gate or Stop hook; their research
-# receipt `retrieve:` field is checked here and flagged, never blocking.
 def _load_instruction_only_hosts() -> tuple[str, ...]:
     path = Path(__file__).resolve().with_name("install_options.py")
     if path.is_file():
@@ -743,9 +739,6 @@ def finalize(
         receipt["projectInstructionCandidates"] = plan["project"]
     if plan["bodies"]:
         receipt["upstreamBodies"] = plan["bodies"]
-    # #474 REQ-20 S1: wire project-track notes + verified heuristics/insights into
-    # draft_from_learning_session. Under org-hub consent deny -> 0 drafts; never
-    # auto-pushed. Best-effort: never break finalize.
     try:
         import runtime.org_lessons as org_lessons
         org_notes = [dict(item) for item in (plan.get("project") or []) if isinstance(item, dict)]

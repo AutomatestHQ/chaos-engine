@@ -21,7 +21,6 @@ def _measured(checks: object) -> list[dict]:
     return kept
 def _verdict_contradicts(row: dict) -> bool:
     """A review line that disagrees with a measured check stays unverified.
-
     ``model-only`` is not in the measured set, so it leaves the mechanical
     label alone. "looks fine to me" is not a measurement.
     """

@@ -62,7 +62,6 @@ def _satisfied(state: str, until: str) -> bool:
     return False
 def classify_rollup(payload: dict) -> tuple[str, list[str]]:
     """Return ``(state, red_check_names)`` from a gh pr view JSON payload.
-
     Pending-only checks and green required checks with pending optional checks
     return ``'pending'`` (never ``'red'``).
     """

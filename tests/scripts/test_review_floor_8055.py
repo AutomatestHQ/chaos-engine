@@ -9,14 +9,12 @@ sys.path.insert(0, str(runtime_root(ROOT)))
 import review_packet  # noqa: E402
 CLEAN = """## Artifact
 SHA: abcdef1234567890
-
 ## Checklist
 - missing tests
 - hidden scope
 - unverified claims
 - reader-cost
 - safety
-
 ## Diff
 diff --git a/honesty.py b/honesty.py
 """

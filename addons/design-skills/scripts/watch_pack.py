@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
 """Local watch pack for one video, plus a citation lint.
-
 A pack is a contact sheet (one row per sampled tile, with that tile's
 timestamp), a transcript file (empty is allowed), and an ARTIFACTS.md map.
 Claims about what is on screen or what was said must cite a timestamp that
 is one of those tiles or transcript cues.
-
 Extracting frames with ffmpeg or a speech binary is not done here. When
 those binaries are absent the extractor reports ``env-unavailable`` and
 returns. Injected frames and cues still build a pack. This module does not
 download URLs and does not call out to whisper, yt-dlp, ElevenLabs, or
 Deepgram.
-
 A review report that inlines 30 or more full-resolution frames fails.
 The sheet is the viewable evidence; pasting every frame is not.
 """
@@ -142,7 +139,6 @@ def load_pack_times(pack: Path) -> set[int]:
     return times
 def cite(pack: Path, text: str) -> list[str]:
     """Fail claims whose timestamps are not a tile or a transcript cue.
-
     A claim is a sentence about what is on screen or what was said. Each
     timestamp it cites must be in the pack. A claim with no timestamp fails.
     """

@@ -102,7 +102,6 @@ def _segment_reads_project(project: Path, segment: str, cwd: Path | None = None,
     return any(exploratory_project_path(project, _resolve_cwd_path(cwd, path)) for path in paths)
 def _strip_py_heredoc_bodies(command: str) -> str:
     """Drop each python-stdin heredoc body. The shell around the opener stays.
-
     Bash starts the body on the next line. Text after the delimiter on the
     opener line, such as ``&& cat``, is shell and stays. The closer is a line
     that is only the delimiter. Without a closer, lines after the opener are
@@ -244,8 +243,6 @@ def _shell_block(
                     effective_cwd = _update_effective_cwd(project, effective_cwd, dir_stack, pipe_parts[0])
             continue
         if _PY_HEREDOC.search(command or ""):
-            # The body is one program. Paths inside it still count. Shell outside
-            # it is scanned below; `;` and newlines in the body are not segments.
             heredoc_paths = _shell_read_paths(command)
             cheap = _cheap_named_files(project, heredoc_paths) and "file://" not in command.casefold()
             if not cheap and _ungated(project, heredoc_paths):
@@ -279,7 +276,6 @@ def _shell_block(
                     continue
                 head, arguments = _command_head(_tokens(segment))
                 if head in _SEARCH_HEADS:
-                    # find -exec / -execdir / -ok can open a project file. A plain search cannot.
                     if _FIND_OPEN.search(segment) and _read_segment_block(project, segment, cwd=effective_cwd):
                         reason = _shell_nudge(
                             project,
@@ -339,15 +335,12 @@ def _input_paths(tool_input: dict) -> list[str]:
     paths: list[str] = []
     if isinstance(payload.path, str) and payload.path.strip():
         paths.append(payload.path.strip())
-    # Glob/Grep may name a directory. The file extractor does not own that key.
     directory = tool_input.get("target_directory")
     if isinstance(directory, str) and directory.strip():
         folded = directory.strip()
         if folded not in paths:
             paths.append(folded)
     return paths
-# Canonical file mutations. Kinds are write/edit/patch. NotebookEdit stays
-# named because the extractor classifies it as other.
 EDIT_TOOLS = frozenset({
     "Write",
     "Edit",
@@ -357,7 +350,6 @@ EDIT_TOOLS = frozenset({
     "edit",
     "patch",
 })
-# Same deny surface as hooks/guard.py _PREVENTIVE_EVENTS. PermissionRequest is not in it.
 _PREVENTIVE_EVENTS = frozenset({
     "PreToolUse",
     "PreSkillShellCommand",
@@ -379,8 +371,6 @@ STALE_EDIT_BLOCK = (
     "refresh first. The retrieve receipt does not cite this path or its index is stale. "
     "Run `python3 .chaos-engine/tool.py retrieve --store graphify \"impact of this edit\"`."
 )
-# Mirror of runtime.install_options.INSTRUCTION_ONLY_HOST_IDS without importing
-# dataclasses/inspect on the PreToolUse hot path (issue #552).
 INSTRUCTION_ONLY_HOSTS: tuple[str, ...] = ("grok-bot", "independent-bot", "openbot")
 def _outside_project_edit(project: Path, tool_input: dict | None) -> bool:
     """True when at least one path is edited and every path resolves outside *project*."""
@@ -630,7 +620,6 @@ def impact_edit_block_reason(
     parent_session_id: str | None = None,
 ) -> str | None:
     """Deny the first edit until this session has an impact receipt.
-
     ``retrieved: True`` counts, as does a research-receipt line
     ``retrieve: used`` or ``retrieve: skipped(<reason>)``. A used receipt whose
     freshness is stale, or whose listed hits miss this path, still says
@@ -749,7 +738,6 @@ def file_read_block_reason(
     parent_session_id: str | None = None,
 ) -> str | None:
     """Return a deny reason for shell opens, or None when the tool may run.
-
     Read, Grep, Glob, and rg/grep/find/ag/ack/fd always run. A broad search
     records retrieveOwed for this session. Callers that only understand a deny
     string get None; the stop hook reads session_retrieve_gap.

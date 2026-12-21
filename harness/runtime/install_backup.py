@@ -272,7 +272,6 @@ def _collect_project_entries(
                 except OSError: live_sha = ""
                 if live_sha and live_sha != prev_row.get("sha256") and not overwrite_edits: op_exists = "keep_edited"; kept_edited.append(rel)
         _add(entries, seen, rel, disk, "project", op_exists, "create", kind, "host adapter")
-    # Core .chaos-engine tree + receipts + user overlay
     if (project / ".chaos-engine").exists(): _add(entries, seen, ".chaos-engine", project / ".chaos-engine", "project", "modify", "create", "dir", "core tree")
     elif source is not None and ((source / "install.py").is_file() or (source / "harness" / "install.py").is_file()):
         src_root = source / "harness" if (source / "harness" / "install.py").is_file() else source
@@ -283,10 +282,8 @@ def _collect_project_entries(
     for receipt_rel, reason in ((".chaos-engine-hosts.json", "hosts receipt"), (".chaos-engine-dependencies.json", "dependencies receipt"), (".chaos-engine-runtime.lock", "runtime lock"), (".chaos-engine-state/install-manifest.json", "install manifest"), (".chaos-engine-state/upgrade-report.md", "upgrade report"), (".chaos-engine-state/hook-python", "hook python pointer")):
         _add(entries, seen, receipt_rel, project / receipt_rel, "project", "modify", "create", "owned-file", reason)
     if (project / ".chaos-engine-user").exists(): _add(entries, seen, ".chaos-engine-user", project / ".chaos-engine-user", "project", "modify", "create", "dir", "user overlay")
-    # Graphify outputs
     for g_rel in (".agents/skills/graphify", "graphify-out"):
         if (project / g_rel).exists() or not options.get("without_graphify"): _add(entries, seen, g_rel, project / g_rel, "project", "modify", "create", "dir", "graphify output")
-    # Git hooks & git config
     is_git, _top, common_dir = _git_toplevel(project)
     if is_git and common_dir is not None:
         hooks_dir = common_dir / "chaos-engine-hooks"
@@ -294,7 +291,6 @@ def _collect_project_entries(
             hp = hooks_dir / hook_name; _add(entries, seen, str(hp), hp, "project", "modify", "create", "owned-file", "git hooks")
         entries.append(PlanEntry(path="git:core.hooksPath", scope="project", op="modify", kind="git-config", existed=True, reason="git hooks config"))
         entries.append(PlanEntry(path="git:chaosengine.chainedHooksPath", scope="project", op="modify", kind="git-config", existed=True, reason="git hooks chain"))
-    # Legacy project files + retired receipt paths
     legacy_receipt = project / _OPENCODE_LEGACY_PLUGIN
     if legacy_receipt.exists(): _add(entries, seen, _OPENCODE_LEGACY_PLUGIN, legacy_receipt, "project", "delete", "delete", "owned-file", "legacy opencode plugin"); retired_paths.append(_OPENCODE_LEGACY_PLUGIN)
     if isinstance(prev_manifest, dict):
@@ -310,7 +306,6 @@ def _collect_project_entries(
                 except OSError: live_sha = ""
                 if prev_sha and live_sha != prev_sha and not overwrite_edits: _add(entries, seen, rel, disk, "project", "keep_edited", "unchanged", "owned-file", "retired but user-edited"); kept_edited.append(rel)
                 else: _add(entries, seen, rel, disk, "project", "delete", "delete", "owned-file", "retired upstream"); retired_paths.append(rel)
-    # setup_optimizer dry-run planned paths
     if not options.get("no_optimize", False) and not options.get("skip_tools", False):
         try:
             from runtime import setup_optimizer
@@ -409,14 +404,12 @@ def _collect_user_entries(
     for kind, path_obj, reason in host_files:
         desired_paths.add(str(path_obj))
         _add(entries, seen, str(path_obj), path_obj, "user", "modify", "create", kind, reason)
-    # Legacy user files & skill dirs deleted during install/upgrade (U1)
     for rel in _LEGACY_USER_HOOK_FILES:
         lp = home / rel
         if lp.exists() and not lp.is_symlink(): _add(entries, seen, str(lp), lp, "user", "delete", "delete", "owned-file", "legacy user hook")
     for rel in _LEGACY_USER_SKILL_HOSTS:
         sp = (gemini_root / rel.split(".gemini/", 1)[1]) if rel.startswith(".gemini/") else (home / rel)
         if sp.is_dir() and not sp.is_symlink(): _add(entries, seen, str(sp), sp, "user", "delete", "delete", "dir", "legacy user skill dir")
-    # Retired / unselected host files from previous user manifest (U6)
     if isinstance(prev_manifest, dict):
         for item in prev_manifest.get("entries") or ():
             if not isinstance(item, dict) or not item.get("path"): continue
@@ -431,7 +424,6 @@ def _collect_user_entries(
                 except OSError: live_sha = ""
                 if prev_sha and live_sha != prev_sha and not overwrite_edits: _add(entries, seen, p_str, disk, "user", "keep_edited", "unchanged", "owned-file", "unselected host but user-edited"); kept_edited.append(p_str)
                 else: _add(entries, seen, p_str, disk, "user", "delete", "delete", "owned-file", "unselected host cleanup")
-    # Store refresh schedule & Windows PATH
     if not options.get("no_store_schedule", False):
         sched_files = ([data_root / "stores-refresh.cmd", home / "AppData/Local/ChaosEngine/stores-refresh.cmd"] if os.name == "nt" else ([home / "Library/LaunchAgents/com.chaosengine.stores.refresh.plist"] if sys.platform == "darwin" else [home / ".config/systemd/user/chaosengine-stores.timer", home / ".config/systemd/user/chaosengine-stores.service"]))
         for sf in sched_files: _add(entries, seen, str(sf), sf, "user", "modify", "create", "scheduled-job", "store refresh schedule")

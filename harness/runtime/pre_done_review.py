@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
 Pre-done self-review gate (#7325): fail a repository artifact whose views drift or whose gaps lack a rule.
-
 Checks one markdown repository artifact (PR body, handoff note, status doc):
 1. Status table parity: every mermaid node that names a table ID must carry that row's status.
 2. Every Blocked/Skipped row cites a permitting rule (``rule:``) and an alternative tried (``alt:``
@@ -43,7 +42,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
 GAP_STATUSES = ("blocked", "skipped")
 STATUS_WORDS = ("passed", "pass", "done", "failed", "fail", "blocked", "skipped", "wip", "todo",
                 "in progress", "pending", "mocked")
-# Short forms and review verdicts map to the table spelling; built with zip so no literal key looks like a secret.
 ALIASES = dict(zip(("pass", "fail", "approved", "fixed"), ("passed", "failed", "passed", "passed")))
 _NEGATED_PASS = re.compile(r"\b(?:not(?:\s+yet)?|never|no|without)\s+(?:passed|pass|done|approved|fixed)\b", re.I)
 _FAILURE_FIRST_WORDS = ("failed", "fail", "blocked", "skipped", "wip", "todo", "in progress", "pending")
@@ -398,7 +396,6 @@ def _cr_growth(
     autocrlf: bool,
 ) -> tuple[int, int, bool]:
     """Return ``(before, after, grew)`` for the new-CR check.
-
     When ``core.autocrlf`` is true and the path is not ``eol=lf`` or ``-text``,
     ``before`` is the CR count of the smudged blob. A new normal CRLF line is
     not growth. A ``\\r`` that is not followed by ``\\n``, or a CR count past
@@ -715,7 +712,6 @@ def _parity_ledger_findings(obs: dict) -> list[str]:
     return [f"parity-ledger: {err}" for err in module.validate_ledger(payload)]
 def mechanical_problems(obs: dict) -> list[str]:
     """Named misses. Empty means the mechanical rules that apply were not skipped.
-
     Over-limit open PRs stay advisory (the count must still be present).
     ``anti_compound_waiver`` and ``outbound_waiver`` are recorded waivers, not passes.
     """
@@ -1227,7 +1223,6 @@ def _gate_main(path: Path, deliverable_roots: Sequence[str] = ()) -> int:
                 obs["work_roots"] = [*existing, *deliverable_roots]
             elif isinstance(existing, (str, Path)) and str(existing).strip():
                 obs["work_roots"] = [existing, *deliverable_roots]
-            # Preserve empty/invalid obs["work_roots"] so _normalize_deliverable_roots fails closed.
         else:
             obs["work_roots"] = list(deliverable_roots)
     found = mechanical_problems(obs)

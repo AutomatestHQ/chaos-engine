@@ -1,5 +1,4 @@
 """VERSION-bump gate ported from SHAFT test_ce_retro_2026_10_31_6.VersionBumpGateTest.
-
 Paths are harness-root paths: this tree is the harness, not a chaos-engine/ subtree.
 """
 from __future__ import annotations

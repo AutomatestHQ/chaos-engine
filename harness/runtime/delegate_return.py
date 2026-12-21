@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Report check and dispatch width cap for delegate returns.
-
 The 16_000/N course budget is a reference point only. This cap is 4_000 bytes
 for one report. Width default is 6 prompts. An unusable report is not a finding.
 """

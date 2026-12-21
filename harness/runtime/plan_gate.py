@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Plan approval gate. Default is advisory. Enforcement needs the owner code.
-
 When file mtime is unavailable, freshness compares recordedAt.
 """
 from __future__ import annotations
@@ -232,7 +231,6 @@ def _file_evidence_problems(
     if task_start is None:
         reasons.append(f"plan evidence: step {step_id} file evidence has no task start")
         return reasons
-    # When file mtime is unavailable, freshness compares recordedAt.
     mtime = _mtime(path)
     if mtime is None:
         recorded = _epoch(item.get("recordedAt"))

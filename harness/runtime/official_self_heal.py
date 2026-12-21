@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 r"""
 Universal self-heal via each dependency's official install command (#5811).
-
 Deterministic first: run the documented official install / CE vendor rematerialize.
 If impossible: write an agentic handoff with the exact official command + pasteable
 agentPrompt — never a bare "rerun doctor".
@@ -34,7 +33,6 @@ def _uv_tool_install(tool: str) -> str:
     if extras:
         return f"uv tool install {extras} {package}"
     return f"uv tool install {package}"
-# Inventory: item → official install command (upstream docs or CE vendor publish).
 OFFICIAL_INSTALL_COMMANDS: dict[str, str] = {
     "caveman": (
         "CE vendor rematerialize: hosts.rematerialize_companions "
@@ -76,14 +74,11 @@ OFFICIAL_INSTALL_COMMANDS: dict[str, str] = {
     ),
 }
 BUNDLE_TOOL_ITEMS = ("memory", "mempalace", "graphify")
-# Store-data failures: reinstalling the CLI cannot fix them, so doctor must not
-# report them healed (the install check and doctor disagreed, #6234).
 STORE_DATA_CODES = frozenset({"memory-store-schema-invalid", "memory-check-invalid-store"})
 COMPANION_ITEMS = ("caveman", "ponytail")
 REPAIR_COMPONENT_ITEMS = ("mcps", "skills")
 CONTEXT7_ITEM = "context7"
 MANAGED_RUNTIME_ITEMS = ("node", "java", "maven")
-# Managed runtimes heal via repair --component tools (official CE helpers).
 MANAGED_RUNTIME_REPAIR_COMPONENT = "tools"
 def python_cli() -> str:
     return "py -3" if os.name == "nt" else "python3"
@@ -174,7 +169,6 @@ def _call_repair_component(
     try:
         return repair_fn(Path(project).resolve(), name, **kwargs)
     except TypeError as type_error:
-        # Signature mismatch only — subprocess TypeError must not be retried naked.
         if kwargs and "unexpected keyword" in str(type_error).lower():
             try:
                 return repair_fn(Path(project).resolve(), name)
@@ -255,7 +249,6 @@ def heal_context7(
     """Heal missing ctx7 via account tools repair / official npm install path (#5812)."""
     install = _install_module()
     repair_fn = repair or install.repair_component
-    # context7 lives under account tools provisioning; repair tools re-runs official npm.
     result = _call_repair_component(repair_fn, project, "tools", runner=runner)
     if isinstance(result, dict) and result.get("status") == "failed" and "error" in result:
         return {
@@ -414,7 +407,6 @@ def clear_companion_handoff(project: Path) -> None:
         try:
             target.unlink()
         except OSError:
-            # Best-effort cleanup; heal path still proceeds without the stale file.
             pass
 def clear_official_self_heal_handoff(project: Path) -> None:
     target = Path(project) / OFFICIAL_SELF_HEAL_HANDOFF_RELATIVE
@@ -422,7 +414,6 @@ def clear_official_self_heal_handoff(project: Path) -> None:
         try:
             target.unlink()
         except OSError:
-            # Best-effort cleanup; heal path still proceeds without the stale file.
             pass
 def read_bundle_enabled(project: Path) -> dict[str, bool]:
     """Load bundle enablement without importing install.py (doctor-safe)."""
@@ -590,8 +581,6 @@ def _doctor_heal_bundle_tools(
         item = components.get(name)
         if not _component_needs_heal(item if isinstance(item, dict) else None):
             continue
-        # Absent stores on a skip-tools install were never provisioned. Do not
-        # repair them. invalid, broken, and recovery-required still heal.
         if (
             isinstance(item, dict)
             and str(item.get("status") or "") == "absent"
@@ -655,11 +644,9 @@ def _doctor_heal_repair_components(
                 item["officialCommand"] = official_command_for(name)
                 item["officialHeal"] = "repair-ran"
                 if prior == "absent":
-                    # Missing adapters rematerialized — safe to mark healthy.
                     item["status"] = "healthy"
                     item["detail"] = "healed-via-official-repair"
                     item.pop("fixNext", None)
-                # Else keep probe status/detail/fixNext intact for diagnostics.
             summary["healed"].append(name)  # type: ignore[index]
             continue
         detail = str(heal.get("error") or "official-repair-failed")
@@ -687,12 +674,10 @@ def _doctor_heal_context7(
 ) -> None:
     """Heal missing context7/ctx7 via official npm path (#5812)."""
     dependencies = result.get("dependencies")
-    # Avoid expensive tools repair when the account dependency set is already healthy (#5853).
     if isinstance(dependencies, dict) and dependencies.get("status") == "healthy":
         if not _dependency_component_unhealthy(dependencies, CONTEXT7_ITEM):
             return
     needs = _dependency_component_unhealthy(dependencies, CONTEXT7_ITEM)
-    # Also heal when doctor surfaces an explicit context7 component.
     item = components.get(CONTEXT7_ITEM)
     if isinstance(item, dict) and _component_needs_heal(item):
         needs = True
@@ -727,7 +712,6 @@ def _doctor_heal_context7(
         "officialCommand": official_command_for(CONTEXT7_ITEM),
     }
     summary["failed"].append(CONTEXT7_ITEM)  # type: ignore[index]
-    # Advisory — do not escalate overall solely for context7 (#G1 soft rule).
     summary["officialSelfHealHandoff"] = str(handoff)
 def _doctor_heal_managed_runtimes(
     result: dict[str, object],
@@ -740,7 +724,6 @@ def _doctor_heal_managed_runtimes(
 ) -> None:
     """Heal managed Node, JDK, and build tools via official CE helpers (#5813)."""
     dependencies = result.get("dependencies")
-    # Skip noop tools repair when doctor already reports healthy deps (#5853).
     if isinstance(dependencies, dict) and dependencies.get("status") == "healthy":
         tools = components.get("tools")
         maven_tools = components.get("maven-tools-mcp")
@@ -825,7 +808,6 @@ def apply_doctor_official_self_heal(
 ) -> dict[str, object]:
     """
     Heal missing enabled third parties via official commands once during doctor.
-
     Returns a summary of heal attempts. Updates `result` components / status /
     handoffs in place.
     """
@@ -911,7 +893,6 @@ def apply_official_self_heal_fix_next(project: Path, components: object) -> None
             item = components.get(name)
             if not isinstance(item, dict) or item.get("status") == "healthy":
                 continue
-            # Do not clobber a more specific probe/managed-python fix-next.
             existing = item.get("fixNext")
             if isinstance(existing, str) and existing.strip():
                 continue

@@ -1,5 +1,4 @@
 """Installer option catalog and the flags both entry points share.
-
 ``bootstrap.py`` and ``install.py install`` call :func:`add_install_flags`.
 ``--repository`` and ``--project`` stay on the entry point that owns them.
 """

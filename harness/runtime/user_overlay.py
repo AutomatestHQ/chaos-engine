@@ -1,5 +1,4 @@
 """User-owned overlay. Lifecycle may create a missing skeleton and never edits one.
-
 #465 REQ-1 carve-out (#474 REQ-11): lifecycle (install / upgrade / rollback /
 uninstall / reinstall / syncOnUpgrade) may run ``lessons sync``, which writes
 ONLY ``org-lessons/`` inside this overlay. ``org-hub.json`` and all other
@@ -221,7 +220,6 @@ def _host_owns_gitignore(project: Path) -> bool:
     return "# CHAOSENGINE-RUNTIME:START" in text
 def apply_ignore(project: Path, *, commit: bool | None = None) -> None:
     """Add the overlay ignore only when ``overlay.commit`` is false.
-
     A host-owned ``.gitignore`` stays byte-identical. The exclude file carries
     the line instead.
     """
@@ -456,7 +454,6 @@ def doctor_lines(project: Path) -> str:
     return "\n".join(lines) + "\n"
 def settle(project: Path) -> None:
     """Fill a skeleton only when the overlay directory already exists.
-
     A project that has no overlay stays unchanged. explore creates the
     directory when the user builds a knowledge base.
     """

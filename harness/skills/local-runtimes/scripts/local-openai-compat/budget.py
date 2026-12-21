@@ -15,9 +15,6 @@ try:
 except ImportError:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from kv_probe import compute_kv_mib
-# ---------------------------------------------------------------------------
-# Hardware probing
-# ---------------------------------------------------------------------------
 def _read_meminfo() -> dict[str, int]:
     """Parse /proc/meminfo into {key: value_in_bytes}."""
     result: dict[str, int] = {}
@@ -49,34 +46,28 @@ def _nvidia_smi_json() -> dict[str, Any] | None:
         return None
 def probe_host_hardware() -> dict[str, Any]:
     """Return {total_ram_bytes, usable_ram_bytes, vram_bytes|None, free_disk_bytes|None, dimms}.
-
     Uses /proc/meminfo for RAM and shutil.disk_usage for disk.  Optionally reads
     nvidia-smi for VRAM when available.  The ``dimms`` list is populated from
     ``lshw -c memory -json`` when that command exists.
     """
     meminfo = _read_meminfo()
     total_ram = meminfo.get("MemTotal", 0)
-    # Subtract buffers/cache to approximate "usable" RAM; add back a small fraction
-    # so the number doesn't become unrealistically low.
     avail = meminfo.get("MemAvailable", 0)
     if avail == 0:
         free = meminfo.get("MemFree", 0)
         buffers = meminfo.get("Buffers", 0)
         cached = meminfo.get("Cached", 0)
         avail = free + buffers + min(cached, total_ram // 4)
-    # VRAM
     vram: int | None = None
     nvidia = _nvidia_smi_json()
     if nvidia and nvidia.get("vram_bytes"):
         vram = nvidia["vram_bytes"]
-    # Disk
     free_disk: int | None = None
     try:
         usage = shutil.disk_usage("/")
         free_disk = usage.free
     except OSError:
         pass
-    # DIMMs
     dimms: list[dict[str, Any]] = []
     try:
         lshw = subprocess.run(
@@ -121,18 +112,12 @@ def probe_host_hardware() -> dict[str, Any]:
         "free_disk_bytes": free_disk,
         "dimms": dimms,
     }
-# ---------------------------------------------------------------------------
-# DIMM warnings
-# ---------------------------------------------------------------------------
 def _check_mixed_dimms(dimms: list[dict[str, Any]]) -> list[str]:
     """Return a list of warning strings when mixed-size DIMMs are detected."""
     sizes = [d.get("size_bytes", 0) for d in dimms if isinstance(d, Mapping) and d.get("size_bytes") and d["size_bytes"] > 0]
     if len(set(sizes)) > 1:
         return ["WARNING: mixed-size DIMMs detected; running in partial dual-channel mode — performance may be reduced"]
     return []
-# ---------------------------------------------------------------------------
-# Candidate archetypes
-# ---------------------------------------------------------------------------
 _DEFAULT_CODING_GEOMETRY = {
     "kv_layers": 40,
     "kv_heads": 8,
@@ -159,9 +144,6 @@ def _default_candidates() -> list[dict[str, Any]]:
             "quants": ["q4_k_m"],
         },
     ]
-# ---------------------------------------------------------------------------
-# Budget analysis
-# ---------------------------------------------------------------------------
 def _kv_for_candidate(
     candidate: dict[str, Any],
     context: int,
@@ -184,7 +166,6 @@ def analyze_memory_budget(
     candidates: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Analyse whether a candidate model fits in RAM / VRAM with headroom.
-
     Returns a dict with ``warnings``, ``budget`` (RAM/VRAM info), and
     ``recommendations`` listing the largest quant that fits plus a fallback.
     """
@@ -198,7 +179,6 @@ def analyze_memory_budget(
         vram_mib = vram / (1024 ** 2)
     headroom_factor = 1.0 - headroom_pct / 100.0
     available_ram = usable_ram * headroom_factor
-    # When VRAM is present, the model can also offload to GPU.
     total_budget = available_ram + vram_mib
     if candidates is None:
         candidates = _default_candidates()
@@ -245,12 +225,10 @@ def analyze_memory_budget(
                 "fits_with_vram": needed <= total_budget,
             }
             if arch == "moe":
-                # Expert-to-CPU offload strategy
                 rec["offload_strategy"] = "-ot \".ffn_.*_exps.=CPU\""
                 rec["vram_mib"] = round(min(needed, vram_mib), 2)
                 rec["ram_mib"] = round(max(0.0, needed - vram_mib), 2)
             else:
-                # Dense uses -ngl (GPU layers) — fixed calculation
                 ngl = min(max(int((vram_mib / max(needed, 1.0)) * 40), 0), 40) if vram_mib > 0 else 0
                 rec["offload_strategy"] = f"-ngl {ngl}"
                 vram_mib_alloc = round(needed * (ngl / 40.0), 2)
@@ -264,7 +242,6 @@ def analyze_memory_budget(
                 if fallback_rec is None and not rec["fits_ram_only"]:
                     fallback_rec = {**rec, "note": "fallback (VRAM-assisted)"}
             elif not fallback_rec and arch == "dense" and needed <= usable_ram * 1.15:
-                # Barely fits without headroom — still offer as last resort
                 fallback_rec = {**rec, "note": "last-resort (exceeds headroom)"}
     if budget_info["kv_cache_mib"] == 0.0 and candidates:
         first_kv = None
@@ -280,15 +257,12 @@ def analyze_memory_budget(
             break
         if first_kv is not None:
             budget_info["kv_cache_mib"] = round(first_kv, 2)
-    # Sort recommendations descending by total_mib
     recommendations.sort(key=lambda r: r.get("total_mib", 0), reverse=True)
     recommended: dict[str, Any] | None = None
     if recommendations:
-        # Pick the largest that fits
         best = recommendations[0]
         recommended = {k: v for k, v in best.items() if k != "note"}
         recommended["role"] = "recommended"
-        # If there are >= 2 recommendations, set fallback to next smaller fitting candidate
         if len(recommendations) >= 2:
             fallback_rec = {**recommendations[1], "note": "smaller fitting fallback"}
             fallback_rec["role"] = "fallback"
@@ -304,12 +278,8 @@ def analyze_memory_budget(
         "fallback": fallback,
     }
     return result
-# ---------------------------------------------------------------------------
-# Park receipt (REQ-7)
-# ---------------------------------------------------------------------------
 def build_park_receipt(services: list[dict]) -> dict[str, Any]:
     """Create a non-destructive park receipt listing old stacks.
-
     Each service entry gets ``action: "parked"``, ``enabled: False``,
     ``deleted: False``, and zero delete operations.
     """
@@ -323,9 +293,6 @@ def build_park_receipt(services: list[dict]) -> dict[str, Any]:
             "delete_operations": 0,
         })
     return {"receipt_kind": "park", "services": parked}
-# ---------------------------------------------------------------------------
-# Local endpoint config (REQ-8)
-# ---------------------------------------------------------------------------
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 def _is_loopback_url(url: str) -> bool:
     from urllib.parse import urlsplit
@@ -339,7 +306,6 @@ def build_local_endpoint_config(
     cloud_env_vars: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Build a local-endpoint config with dummy keys for loopback URLs.
-
     Assigns explicit dummy ``"local-dummy"`` key so CLIs never forward session
     tokens.  Cloud keys are written as ``{env:VAR_NAME}`` placeholders.
     Raises ``ValueError`` if the URL is non-loopback or literal cloud keys exist.
@@ -361,7 +327,6 @@ _CLOUD_KEY_PATTERN = r"\{env:[A-Z_][A-Z0-9_]*\}"
 _URL_FIELD_NAMES = frozenset({"base_url", "baseURL", "url"})
 def validate_no_literal_cloud_keys(config: dict) -> None:
     """Raise ``ValueError`` if any literal cloud key or non-``{env:...}`` token is found.
-
     Recursively walks dicts/lists. Validates URL fields are loopback when apiKey/api_key
     is ``"local-dummy"``. Rejects any cloud/non-loopback key value that does not strictly
     match ``r"\\{env:[A-Z_][A-Z0-9_]*\\}"``, and validates every value in ``cloud_env_vars``
@@ -384,13 +349,11 @@ def validate_no_literal_cloud_keys(config: dict) -> None:
             for i, item in enumerate(obj):
                 _walk(item, f"{path}[{i}]")
     _walk(config)
-    # Also check top-level apiKey / api_key explicitly.
     for key_name in ("apiKey", "api_key"):
         val = config.get(key_name, "")
         if isinstance(val, str) and val != "local-dummy":
             if not re.match(r"^" + _CLOUD_KEY_PATTERN + r"$", val):
                 raise ValueError(f"literal cloud key found in '{key_name}': {val}")
-    # Check cloud_env_vars values — must match {env:...} pattern.
     cev = config.get("cloud_env_vars", {})
     if isinstance(cev, dict):
         for k, v in cev.items():
@@ -402,7 +365,6 @@ def service_health_status(
     environ: Mapping[str, str] | None = None,
 ) -> dict[str, Any] | None:
     """Check the supervised local-runtime service health.
-
     Reads ``CHAOS_ENGINE_LOCAL_RUNTIME_SERVICE`` env var or looks for a
     ``.chaos-engine-state/local-runtime-service.json`` file under *project*.
     Returns ``None`` when the service is healthy/running, otherwise returns a
@@ -412,7 +374,6 @@ def service_health_status(
     state_file: Path | None = None
     service_name = env.get("CHAOS_ENGINE_LOCAL_RUNTIME_SERVICE")
     if service_name:
-        # Try to read from the named service path
         candidate = Path(service_name)
         if candidate.is_file():
             state_file = candidate
@@ -438,9 +399,6 @@ def service_health_status(
             "reason": str(data.get("reason") or "supervised local runtime service is stopped"),
         }
     return None
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=__doc__,

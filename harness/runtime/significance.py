@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
 Significance-filtered mid-session capture — soft marks, no Task Observer (#5658 / #4).
-
 Writes tiny structured notes under `.chaos-engine-state/significance/` only when
 friction is significant (corrections, repeated failures, missing skill coverage,
 denials, doctor recovery). Soft PostToolUse path never loads self-improve refs
@@ -30,7 +29,6 @@ KINDS = frozenset(
         "doctor-recovery",
     }
 )
-# Privacy: reject secrets, paths, URLs, transcripts (aligned with heuristics/learning).
 PRIVATE = (
     re.compile(
         r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
@@ -114,7 +112,6 @@ def is_significant(
     if event_name == "PostToolUseFailure" or failed:
         if signature and prior_signatures is not None and signature in prior_signatures:
             return True  # repeated-failure
-        # First failure still significant (cheap mark); continuous success is not.
         return True
     if kind in KINDS:
         return True
@@ -145,7 +142,6 @@ def record_mark(
         return None
     document = load_marks(project)
     sig = re.sub(r"[^a-zA-Z0-9._:-]+", "-", str(signature or cleaned).strip())[:80]
-    # Deduplicate identical kind+signature within store.
     items = document.setdefault("items", [])
     if not isinstance(items, list):
         items = []
@@ -154,7 +150,6 @@ def record_mark(
     for existing in items:
         if isinstance(existing, dict) and existing.get("id") == item_id:
             return existing
-    # Soft path: only persist when filter says significant.
     prior = _prior_signatures(document)
     failed = kind_name in {"repeated-failure", "denial", "doctor-recovery"}
     if not is_significant(
@@ -167,8 +162,6 @@ def record_mark(
     ):
         return None
     if kind_name == "repeated-failure" and sig and sig not in prior:
-        # First sighting of this failure signature stays "repeated-failure" kind
-        # only when caller asked; still record as significant friction.
         pass
     item = {
         "id": item_id,
@@ -206,7 +199,6 @@ def soft_post_tool_capture(
 ) -> dict[str, Any] | None:
     """
     Ultra-cheap soft PostToolUse/deny path — state file only, no refs load.
-
     Default: only significant fail/deny. Opt-in broader capture via
     CHAOS_ENGINE_SIGNIFICANCE_CAPTURE=1 still requires the significance filter
     (never continuous observation of every edit).
@@ -216,7 +208,6 @@ def soft_post_tool_capture(
     if not failed and not denied and not env_broad:
         return None
     if not failed and not denied:
-        # Broad mode still rejects non-significant happy-path noise.
         return None
     name = event_name or (
         str((event or {}).get("hook_event_name") or (event or {}).get("hookEventName") or "")
@@ -229,8 +220,6 @@ def soft_post_tool_capture(
     kind = "denial" if denied else (
         "repeated-failure" if signature in prior else "repeated-failure"
     )
-    # First failure uses repeated-failure kind with a distinct first-fail note;
-    # second+ same signature stays repeated-failure (filter still true either way).
     note = (
         f"deny {tool or 'tool'}"[:MAX_NOTE]
         if denied

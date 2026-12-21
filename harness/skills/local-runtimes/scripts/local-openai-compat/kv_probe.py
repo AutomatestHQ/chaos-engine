@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Read-only KV cache and window probe against loopback OpenAI-compat `/props`.
-
 Strictly read-only (GET `/props` only, never mutates server state or config).
 """
 from __future__ import annotations

@@ -22,7 +22,6 @@ def _paid(metric: str) -> dict[str, str]:
     return {"rung": "paid", "reason": reason, "log": f"rung=paid reason={reason}"}
 def select_rung(fixture: dict) -> dict[str, str]:
     """Paid when generation is under half the benchmark or swap free is under 10 percent.
-
     A healthy fixture stays on the local rung. This function reads only ``fixture``.
     """
     generation = _number(fixture.get("generation_tok_s"))

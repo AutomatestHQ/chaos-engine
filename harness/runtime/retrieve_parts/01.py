@@ -229,8 +229,6 @@ def retrieve(
     if chosen == "live":
         outcome = _live_store_outcome(root, cleaned)
     elif mode == "impact" and direct is not None:
-        # A contract flag is not a Graphify walk seed. Keep the local impact
-        # ranking instead of the no-rare-token skip (#7824).
         outcome = direct
     elif docs is not None:
         outcome = docs
@@ -282,7 +280,6 @@ def retrieve(
             )
             _note_cited_usage(root, mindset, paths)
         except (OSError, TypeError, ValueError):
-            # Hit accounting is best-effort and must not fail the retrieve.
             pass
     if chosen == "graphify" and subprocess.run is _REAL_RUN:
         receipt["freshness"] = graph_freshness_field(root)
@@ -370,7 +367,6 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(receipt, sort_keys=True))
         return 0
     raw = _promote_leading_store(raw)
-    # Custom parser that rejects --conversation and unknown flags with clear hints.
     class _RetrieveParser(argparse.ArgumentParser):
         def error(self, message):  # noqa: D102
             has_conv = any(

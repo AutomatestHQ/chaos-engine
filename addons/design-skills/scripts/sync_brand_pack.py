@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Mirror the minimal brand pack from docs/brand into addons/design-skills/brand.
-
 docs/brand stays the source of truth. The shipped pack is the six shared files
 plus MANIFEST.json (sha256 of each). Stdlib only.
 """

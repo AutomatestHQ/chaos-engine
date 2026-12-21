@@ -69,8 +69,6 @@ def _parse_shell(command: str) -> list[tuple[str, object]]:
                 at_command_start = False
                 continue
             if not at_command_start and text.startswith("()", pos):
-                # name() defines a function. The name is not executed; end the
-                # command so the body is parsed as commands, not as arguments.
                 current.words.clear()
                 current.word_masks.clear()
                 flush()
@@ -106,7 +104,6 @@ def _parse_shell(command: str) -> list[tuple[str, object]]:
                 current.heredocs.append(hd)
                 pending_heredocs.append(hd)
                 continue
-            # Other redirections (>, >>, <, >&, <&, >|, <>): consume operator + target word.
             if text.startswith((">>", ">&", "<&", ">|", "<>"), redir_idx):
                 pos = redir_idx + 2
             else:
@@ -135,7 +132,6 @@ def _parse_shell(command: str) -> list[tuple[str, object]]:
                 pos = _consume_function_name(text, pos, current.cmd_subs)
                 while pos < n and text[pos] in " \t":
                     pos += 1
-                # `function name()` uses the same body rule as `name()`.
                 if text.startswith("()", pos):
                     pos += 2
                 continue
@@ -169,7 +165,6 @@ def _commit_cd(
     cwd_computed: bool,
 ) -> tuple[Path, bool]:
     """Apply ``cd``/``pushd`` only for separators the shell applies, and only if it works.
-
     ``;`` and newline leave the previous cwd when the target is missing, because
     ``cd`` fails and the next command still runs. ``&&`` keeps that cwd too.
     ``|``, ``|&``, ``&``, and ``||`` never change the next command's cwd.
@@ -184,7 +179,6 @@ def _commit_cd(
     return proposed, False
 def _stdin_passthrough(command: _SimpleCommand) -> bool:
     """True when ``cat`` or ``tee`` copies stdin to stdout unchanged.
-
     ``tee`` always copies stdin to stdout. ``cat`` does so with no file
     operands and only ``-``, ``--``, ``-u``, ``-s``, or ``--squeeze-blank``.
     A heredoc or here-string replaces that stdin.
@@ -201,7 +195,6 @@ def _stdin_passthrough(command: _SimpleCommand) -> bool:
     return all(item in _CAT_STDIN_FLAGS for item in rest)
 def _cat_flag_changes_script(command: _SimpleCommand) -> bool:
     """True when ``cat`` carries a flag outside the stdin passthrough set.
-
     A here-doc or here-string is the script text. It does not exempt ``-n``,
     ``-v``, or any other flag that rewrites those bytes.
     """
@@ -211,7 +204,6 @@ def _cat_flag_changes_script(command: _SimpleCommand) -> bool:
     return any(item.startswith("-") and item not in _CAT_STDIN_FLAGS for item in rest)
 def _mutating_cat_between(pipeline: list[_SimpleCommand]) -> bool:
     """True when a rewriting ``cat`` is any producer stage, including stage 0.
-
     The stdin consumer is not part of ``pipeline``, so every stage here is
     upstream of the shell, Python, or ``source`` that reads the pipe.
     """
@@ -232,13 +224,11 @@ def _piped_stdin_bodies(
     cwd: Path | None = None,
 ) -> tuple[list[str], bool] | None:
     """Stdin of the pipeline producer when ``command`` reads it as a script.
-
     Returns ``(bodies, computed)``. ``computed`` is True when a shell ``-c``
     script inherits a pipe whose text is not a proven literal. The caller
     forwards that into the script. It does not execute the pipe beside ``-c``.
     A shell without ``-c``, Python without ``-c``, or ``source`` / ``.`` of
     stdin raises ``Unsure`` when the producer is computed.
-
     Heredoc bodies, here-strings, and a literal ``echo`` / ``printf`` string count.
     ``cat`` and ``tee`` stages between the producer and ``command`` are
     skipped. The receiver has no heredoc or here-string of its own. Relative
@@ -265,8 +255,6 @@ def _piped_stdin_bodies(
         executes_stdin = True
     else:
         return None
-    # A flag outside the passthrough set rewrites the script. Refuse closed
-    # instead of scanning the pre-image and missing the transformed bytes.
     if _mutating_cat_between(pipeline):
         raise Unsure("cat flag changes the piped script")
     producer = _pipeline_producer(pipeline)
@@ -329,8 +317,6 @@ def _strip_top_level_gh_heredocs(command: str) -> tuple[str, list[str]]:
     while idx < n:
         line = lines[idx]
         kept_lines.append(line)
-        # Detect top-level heredoc redirects on lines outside quotes/$(...) heuristically:
-        # skip lines where `<<` is inside `"$(...)"` (e.g. `--body "$(cat <<'EOF'...)"`).
         pending: list[tuple[str, bool, bool]] = []
         quote = ""
         paren_depth = 0
@@ -908,7 +894,6 @@ def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> s
             if m_env:
                 if not _in_unmatched_arm(s):
                     disqualified.add(m_env.group(1))
-                # Keep at_start=True so `IFS=: read ...` still inspects `read`.
                 i += 1
                 continue
         if kind == "word" and not val.startswith(("'", '"')):
@@ -1217,7 +1202,6 @@ def _command_targets(
     mktemp_vars: set[str] | None = None,
 ) -> tuple[list[tuple[Path, bool]], Path]:
     """Every (path, follow_symlinks) a shell command would delete, against a tracked cwd.
-
     ``stdin_bodies`` is text already queued on this shell's stdin (a pipe into
     ``sh -c``). ``stdin_computed`` means that text is not a proven literal.
     """
@@ -1291,11 +1275,9 @@ def _command_targets(
             pipeline = []
         incoming_pipe = incoming in {"|", "|&"} and bool(pipeline)
         pipeline.append(cmd)
-        # Inspect command substitutions $(...) / `...` in a subshell copy of cwd state.
         for sub_cmd in cmd.cmd_subs:
             sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
             found.extend(sub_found)
-        # Unquoted heredoc bodies still expand $(...) and `...` in POSIX shells.
         for hd in cmd.heredocs:
             if not hd.quoted:
                 for _kind, sub_cmd in _scan_heredoc_cmd_subs_tagged(hd.body):
@@ -1506,7 +1488,6 @@ def _command_targets(
     return found, cwd
 def _brace_expansion_is_active(raw: str, quote_mask: str | None) -> bool:
     """True when an unquoted ``{a,b}`` or ``{1..3}`` would expand in ``raw``.
-
     ``quote_mask`` aligns with ``raw``: ``1`` is single-quoted, double-quoted,
     ANSI-C quoted, or backslash-escaped. Without a mask, any pattern is active.
     """
@@ -1971,7 +1952,6 @@ def _is_gitignored_recreatable_cache(path: Path, top: Path, dirty_lines: list[st
         return False
     if not rel.parts or (rel.parts[-1] not in _RECREATABLE_IGNORED_NAMES and rel.parts[0] not in _RECREATABLE_IGNORED_NAMES):
         return False
-    # Fail closed if any clean git-tracked file sits inside the ignored cache dir.
     tracked = _git(top, "ls-files", "--", str(path))
     if tracked.returncode != 0 or tracked.stdout.strip():
         return False
@@ -2218,7 +2198,6 @@ def _session_seal_ok(
         started_f = float(started_at)
     except (TypeError, ValueError):
         return False
-    # started_at must not predate seal ctime/mtime (small skew).
     seal_floor = max(float(sst.st_mtime), float(sst.st_ctime)) - SESSION_SEAL_TIME_TOLERANCE_S
     if started_f < seal_floor:
         return False
@@ -2231,7 +2210,6 @@ def _birth_or_ctime_ns(st: os.stat_result) -> int:
         try:
             return int(float(birth) * 1_000_000_000)
         except (TypeError, ValueError, OSError):
-            # Birthtime present but unusable; fall through to ctime.
             pass
     return int(getattr(st, "st_ctime_ns", int(st.st_ctime * 1_000_000_000)))
 def _proof_token(real: Path, st: os.stat_result) -> str:
@@ -2266,15 +2244,12 @@ def _walk_preexist_root(real_root: Path, paths: set[str], inodes: set[str], cap:
                     try:
                         _record_preexist_entry(entry, paths, inodes, stack)
                     except OSError:
-                        # Unreadable entry; skip and keep scanning.
                         continue
         except OSError:
-            # Unreadable directory; skip remainder of this branch.
             continue
 def _snapshot_preexist(roots: list[Path]) -> tuple[list[str], list[str]]:
     """
     Inventory existing real paths + inodes under floors at session start.
-
     Fail-closed bound: capped walk; errors skip that root's remainder.
     """
     paths: set[str] = set()
@@ -2307,7 +2282,6 @@ def _is_acceptable_containment_root(root: Path) -> bool:
     resolved = _realpath_root(root)
     if resolved is None:
         return False
-    # Depth < 3 => filesystem root or a single top-level dir (/, /etc, /home, /tmp).
     if len(resolved.parts) < 3:
         return False
     try:
@@ -2315,7 +2289,6 @@ def _is_acceptable_containment_root(root: Path) -> bool:
         if home is not None and resolved == home:
             return False
     except OSError:
-        # HOME unresolvable: skip the home equality check only.
         pass
     if never_touch(resolved):
         return False
@@ -2323,7 +2296,6 @@ def _is_acceptable_containment_root(root: Path) -> bool:
 def _discover_git_toplevel(hint: Path | None = None) -> Path | None:
     """
     Real ``git rev-parse --show-toplevel`` from hint and process cwd only.
-
     ``CHAOS_SESSION_WORKTREE`` is never probed here — it must not expand floors.
     Git env redirects are scrubbed inside ``_git``.
     """
@@ -2355,7 +2327,6 @@ def _discover_git_toplevel(hint: Path | None = None) -> Path | None:
 def _scoped_session_floor(manifest: Path) -> Path | None:
     """
     Return the scoped temp dir for this manifest.
-
     Uses ``…/chaos-engine-sessions/<id>`` when present, else an acceptable
     manifest parent (never ``/`` or ``$HOME``).
     """
@@ -2376,7 +2347,6 @@ def _scoped_session_floor(manifest: Path) -> Path | None:
 def _floor_containment_roots(manifest: Path) -> list[Path]:
     """
     Independently derived max roots.
-
     A floor must sit inside the scoped manifest floor, or be the process cwd's
     real git toplevel. ``CHAOS_SESSION_WORKTREE`` never adds a floor.
     """
@@ -2386,7 +2356,6 @@ def _floor_containment_roots(manifest: Path) -> list[Path]:
     if scoped is not None:
         floors.append(scoped)
         seen.add(str(scoped))
-    # Process cwd real toplevel only (git env scrubbed; WORKTREE env not probed).
     cwd_top = _discover_git_toplevel()
     if cwd_top is not None and str(cwd_top) not in seen:
         floors.append(cwd_top)
@@ -2418,7 +2387,6 @@ def _resolve_containment_roots(
 ) -> list[Path]:
     """
     Roots that may contain allowlisted session-created paths.
-
     Floor roots come only from the scoped manifest dir and a real git toplevel.
     Env / explicit / JSON candidates are untrusted: kept only when acceptable and
     under those floors. ``CHAOS_SESSION_WORKTREE`` is never a root and never a discover probe.
@@ -2433,7 +2401,6 @@ def _resolve_containment_roots(
             part = part.strip()
             if part:
                 candidates.append(Path(os.path.expanduser(part)))
-    # Intentionally ignore SESSION_WORKTREE_ENV (never a root; never expands floors).
     if data_roots:
         for item in data_roots:
             if isinstance(item, str) and item.strip():
@@ -2467,10 +2434,8 @@ def _path_escape_or_symlink_reason(path: Path, roots: list[Path]) -> str:
         expanded = Path(os.path.expanduser(str(path)))
     except OSError:
         return "unresolvable path"
-    # Reject symlink leafs and any symlink in the recorded path chain.
     probe = expanded if expanded.is_absolute() else Path.cwd() / expanded
     try:
-        # Walk parents for symlinks; also reject the leaf when it is a symlink.
         if probe.is_symlink():
             return "symlink refused"
         for parent in [probe, *probe.parents]:
@@ -2569,7 +2534,6 @@ def _proven_session_paths(
 def load_session_created_paths(manifest: Path | None = None) -> set[str]:
     """
     Absolute realpath strings recorded as self-created by this session.
-
     Forge-closed: missing/invalid HMAC yields an empty set. Signed JSON ``roots``
     that escape the live floor fail the whole load. Paths that escape containment
     or are symlinks are dropped. Containment is never expanded from JSON alone.
@@ -2600,7 +2564,6 @@ def init_session_created_manifest(
 ) -> Path:
     """
     Create an empty HMAC manifest with session-start inventory.
-
     Call before creating session files, then ``record_session_created_paths``.
     Idempotent when an existing manifest verifies.
     """
@@ -2711,7 +2674,6 @@ def _refuse_or_proof_new_path(
         raise PermissionError(
             f"session-manifest refused `{candidate}`: pre-existing before session start"
         )
-    # Fail closed: birth/ctime must not predate session start (1s skew).
     if _birth_or_ctime_ns(st) < started_ns - 1_000_000_000:
         raise PermissionError(
             f"session-manifest refused `{candidate}`: pre-existing before session start"

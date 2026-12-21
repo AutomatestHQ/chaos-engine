@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Summarise per-dir ChaosEngine install / upgrade-session elapsed times.
-
 Reads JSON objects (one per line or a single object) that contain ``elapsed_s``
 and a session/path field. Used when installs look slow across many worktrees.
 """

@@ -52,7 +52,6 @@ def _outbox_write(project: Path, lesson_id_value: str, lesson_text: str, *, stat
 def _hub_lessons(cache: Path, ref: str) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
     lessons_dir = cache / "lessons"
-    # read committed lessons at ref via git show to avoid checkout requirements
     tree = hub_git.list_tree(cache, ref)
     for rel in tree:
         if not rel.startswith("lessons/") or not rel.endswith(".md"):
@@ -65,7 +64,6 @@ def _hub_lessons(cache: Path, ref: str) -> list[dict[str, Any]]:
         fields, _body, _fm = split_frontmatter(raw)
         if isinstance(fields, dict) and fields.get("id"):
             found.append(fields)
-    # also read any local open proposal branches' lessons
     if lessons_dir.is_dir():
         for path in lessons_dir.glob("*.md"):
             try:
@@ -97,7 +95,6 @@ def _dedup(
     candidates: list[dict[str, Any]] = []
     if cache is not None:
         candidates.extend(_hub_lessons(cache, ref))
-    # last synced pack
     from runtime import user_overlay
     synced_root = user_overlay.project_overlay(Path(project)) / "org-lessons" / cfg.hubId / "lessons"
     if synced_root.is_dir():
@@ -107,8 +104,6 @@ def _dedup(
             except OSError:
                 continue
             candidates.append(fields)
-    # open existing proposal branches in cache
-    # dedup against last synced pack ids
     pack_ids = {str(item.get("id")) for item in _last_synced_pack(project, cfg.hubId)}
     for candidate in candidates:
         cid = str(candidate.get("id") or "")
@@ -118,7 +113,6 @@ def _dedup(
             return "exact-id", candidate
         if is_near_duplicate(trigger, rule, candidate.get("trigger"), candidate.get("rule")):
             return "near-dup", candidate
-    # exact id in pack but candidate not loaded
     if lesson_id_value in pack_ids:
         return "exact-id", {**lesson, "id": lesson_id_value}
     return "new", None
@@ -130,12 +124,10 @@ def _confirmation_diff(existing: dict[str, Any], body: str, project: Path) -> tu
     except (TypeError, ValueError):
         updated["confirmations"] = 2
     evidence = list(existing.get("evidence") or [])
-    # append optional evidence line if not already present
     if not any(item.get("summary") == CONFIRMATION_EVIDENCE["summary"] for item in evidence if isinstance(item, dict)):
         evidence.append(dict(CONFIRMATION_EVIDENCE))
     updated["evidence"] = evidence
     updated["id"] = str(existing.get("id") or lesson_id(existing.get("rule"), existing.get("trigger")))
-    # find existing body
     existing_body = ""
     return updated, existing_body
 def propose(
@@ -161,7 +153,6 @@ def propose(
     if lesson_source is None and lesson_text is None:
         return {"ok": False, "state": "error", "reason": "no-lesson"}
     raw_text = lesson_text if lesson_text is not None else Path(lesson_source).read_text(encoding="utf-8")
-    # REQ-3 schema validation FIRST
     errors, lesson, body = validate_lesson_text(raw_text)
     lesson_id_value = str(lesson.get("id") or "")
     if not lesson_id_value:
@@ -169,34 +160,27 @@ def propose(
         lesson["id"] = lesson_id_value
     if errors:
         return {"ok": False, "state": "error", "reason": "schema", "errors": errors}
-    # REQ-8 core-gate check
     gate_hits = core_gate_violations(lesson, body)
     if gate_hits:
         return {"ok": False, "state": "error", "reason": "core-gate", "errors": gate_hits}
-    # REQ-4 mandatory local redaction gate
     canonical_text = emit_lesson(lesson, body)
     findings = scan_lesson(lesson, body, raw_text + "\n" + canonical_text, project=project, allowed_hosts=list(cfg.allowedHosts))
     if findings:
         formatted = format_findings(findings)  # category + field ONLY
         _quarantine(project, canonical_text, formatted, name=lesson_id_value)
-        # print ONLY category + field name; never echo a matched value
         print("redaction blocked (category + field only):", file=sys.stderr)
         for line in formatted:
             print(f"  {line}", file=sys.stderr)
         return {"ok": False, "state": "error", "reason": "redaction", "findings": formatted, "quarantined": True}
-    # contradiction check against hub existing + this lesson is single; checked hub-wide in validate
-    # REQ-5 egress: proposed commit touches ONLY lessons/<id>.md with schema fields only
     egress = egress_violations(lesson, [f"lessons/{lesson_id_value}.md"])
     if egress:
         return {"ok": False, "state": "error", "reason": "egress", "errors": egress}
-    # hub cache + dedup
     try:
         cache = hub_git.ensure_cache(project, cfg, timeout=timeout)
     except hub_git.NeedsAuth:
         target = _outbox_write(project, lesson_id_value, canonical_text, status="needs-auth")
         return {"ok": True, "state": "outbox", "reason": "needs-auth", "path": str(target), "id": lesson_id_value}
     except hub_git.Offline:
-        # offline -> outbox
         target = _outbox_write(project, lesson_id_value, canonical_text, status="offline")
         return {"ok": True, "state": "outbox", "reason": "offline", "path": str(target), "id": lesson_id_value}
     except hub_git.RemoteMismatch as error:
@@ -205,12 +189,9 @@ def propose(
     kind, existing = _dedup(project, cfg, cache, ref, lesson)
     branch_id = str((existing or {}).get("id") or lesson_id_value)
     branch = f"lessons/{hub_git.install_hash8(project)}/{branch_id}"
-    # REQ-6: re-running with the same lesson creates no second branch or PR
     if hub_git.branch_exists(cache, branch):
         return {"ok": True, "state": "existing", "reason": "already-proposed", "branch": branch, "id": branch_id}
-    # prepare a detached worktree copy of hub cache for branching without touching host files
     work = cache
-    # find base ref to branch from
     base = ref if hub_git.resolve_commit(cache, ref) else (f"origin/{cfg.branch}" if hub_git.resolve_commit(cache, f"origin/{cfg.branch}") else cfg.branch)
     hub_git.run_git(work, "checkout", "-B", branch, base, check=False)
     if kind in ("exact-id", "near-dup") and existing:
@@ -232,7 +213,6 @@ def propose(
         (work / "lessons").mkdir(parents=True, exist_ok=True)
         (work / target_rel).write_text(canonical_text, encoding="utf-8")
         title = f"lessons: propose {lesson_id_value}"
-    # stage ONLY lessons/<id>.md ; no credential files
     hub_git.run_git(work, "add", "--", target_rel, check=False)
     staged = hub_git.run_git(work, "diff", "--cached", "--name-only", check=False).stdout.decode("utf-8", errors="replace").split()
     egress = egress_violations(lesson, staged)

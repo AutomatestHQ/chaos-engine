@@ -12,7 +12,6 @@ from runtime.org_lessons_parts.schema import (
     split_frontmatter,
     validate_lesson_dict,
 )
-# REQ-21 generality: repo/path-specific jargon.
 REPO_JARGON = (
     "this repo",
     "this repository",
@@ -53,20 +52,16 @@ def validate_hub(hub_dir: Path, *, fix_conflicts: bool = False) -> dict:
         file_errors = validate_lesson_dict(fields, body)
         for err in file_errors:
             errors.append(f"{rel}: {err}")
-        # REQ-4 redaction re-scan at hub side; never print values
         hits = scan_lesson(fields, body, text, project=hub_dir, allowed_hosts=[])
         for line in format_findings(hits):
             errors.append(f"{rel}: {line}")
-        # REQ-15 core-gate-disabling (inspect both frontmatter and body)
         for v in core_gate_violations(fields, body):
             errors.append(f"{rel}: {v}")
-        # filename matches id
         stem = path.stem
         if ID_RE_FULL.fullmatch(stem) and fields.get("id") != stem:
             errors.append(f"{rel}: id: filename does not match id field")
         lesson_id = str(fields.get("id") or path.stem)
         entries.append((lesson_id, fields))
-    # REQ-6 dedupe across hub
     n = len(entries)
     for i in range(n):
         id_a, a = entries[i]
@@ -74,13 +69,11 @@ def validate_hub(hub_dir: Path, *, fix_conflicts: bool = False) -> dict:
             id_b, b = entries[j]
             if id_a == id_b:
                 errors.append(f"dedupe: {id_a}: duplicate id across files")
-    # exact duplicate id files
     seen: set[str] = set()
     for lesson_id, _ in entries:
         if lesson_id in seen:
             errors.append(f"dedupe: {lesson_id}: duplicate id")
         seen.add(lesson_id)
-    # near-duplicate check
     for i in range(n):
         id_a, a = entries[i]
         for j in range(i + 1, n):
@@ -89,7 +82,6 @@ def validate_hub(hub_dir: Path, *, fix_conflicts: bool = False) -> dict:
                 continue
             if is_near_duplicate(a.get("trigger"), a.get("rule"), b.get("trigger"), b.get("rule")):
                 errors.append(f"dedupe: {id_a},{id_b}: near-duplicate (5-word shingling Jaccard >= 0.8)")
-    # REQ-15 contradiction
     conflicts = find_contradictions(entries)
     conflict_map: dict[str, set[str]] = {}
     for conflict in conflicts:
@@ -126,7 +118,6 @@ def _generality_issues(lesson: dict[str, Any]) -> list[str]:
     for marker in REPO_JARGON:
         if marker.casefold() in text:
             issues.append(f"generality: repo/path-specific jargon ({marker.strip('/')})")
-    # absolute paths are also generality + redaction issues
     for probe in fields:
         import re
         if re.search(r"(?:/Users/|/home/|[A-Za-z]:[\\/])", probe):
@@ -143,18 +134,13 @@ def review_proposal(hub_dir: Path, lesson_path: Path | str) -> dict:
     except OSError:
         return {"verdict": "reject", "reasons": ["schema: file unreadable"]}
     fields, body, _fm = split_frontmatter(text)
-    # schema
     schema_errors = validate_lesson_dict(fields, body)
     reasons.extend(schema_errors)
-    # generality
     reasons.extend(_generality_issues(fields))
-    # redaction re-scan (category+field only; never echo a value)
     hits = scan_lesson(fields, body, text, project=hub_dir, allowed_hosts=[])
     redaction_lines = format_findings(hits)
     reasons.extend(f"redaction: {line}" for line in redaction_lines)
-    # core-gate (frontmatter + body)
     reasons.extend(core_gate_violations(fields, body))
-    # contradiction + dedup against existing hub lessons
     existing: list[tuple[str, dict[str, Any]]] = []
     lessons_dir = hub_dir / "lessons"
     if lessons_dir.is_dir():
@@ -168,7 +154,6 @@ def review_proposal(hub_dir: Path, lesson_path: Path | str) -> dict:
             if isinstance(ef, dict) and ef.get("id"):
                 existing.append((str(ef["id"]), ef))
     lesson_id_value = str(fields.get("id") or lesson_path.stem)
-    # dedup
     dedup_issues: list[str] = []
     for other_id, other in existing:
         if other_id == lesson_id_value:
@@ -176,7 +161,6 @@ def review_proposal(hub_dir: Path, lesson_path: Path | str) -> dict:
         if is_near_duplicate(fields.get("trigger"), fields.get("rule"), other.get("trigger"), other.get("rule")):
             dedup_issues.append(f"dedupe: near-duplicate of {other_id}")
     reasons.extend(dedup_issues)
-    # contradiction
     with_self = [(lesson_id_value, fields), *existing]
     contradictions = find_contradictions(with_self)
     contradiction_issues = [c for c in contradictions if lesson_id_value in (c["a"], c["b"])]

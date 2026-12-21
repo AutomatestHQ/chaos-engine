@@ -1,5 +1,4 @@
 """Model routing - tiers, templates, overlays, data-use gate, prompts, CLI.
-
 Stdlib-only. No vendor SDKs or network calls.
 """
 from __future__ import annotations
@@ -46,7 +45,6 @@ def choose_writer_tier(
     multi_file: bool = False,
 ) -> dict[str, str]:
     """Lowest viable writer/fixer tier, with a receipt escalation reason (#634).
-
     Defaults to ``low`` for a bounded edit. One failed attempt or a multi-file
     coordination escalates to ``medium``; a complex multi-subsystem scope or a
     second failure goes to ``high``. ``xhigh`` is never a writer tier.
@@ -804,3 +802,6 @@ def main_prompt(arguments: list[str], installed_root: Path) -> int:
     else:
         parser.print_help()
         return 2
+def route_for(auth_kind, endpoint_host, model_id):
+    from runtime.cob_openbot import load_policy, route_for as _route
+    return _route(auth_kind, endpoint_host, model_id, load_policy())

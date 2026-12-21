@@ -58,7 +58,6 @@ LEDGER_CORRUPT = (
 )
 def corrupt_reason(project: Path | None = None) -> str | None:
     """Deny text when the ledger file exists but is not a JSON object.
-
     A missing file is an empty ledger. Invalid JSON or a non-object is not.
     """
     path = ledger_path(project)
@@ -145,14 +144,12 @@ def record_phase(
         "note": str(note)[:160],
     }
     phases.append(record)
-    # Keep bounded
     if len(phases) > 64:
         entry["phases"] = phases[-64:]
     normalized = normalize_triage(triage) if triage is not None else None
     if normalized is not None:
         entry["triage"] = normalized
     sessions[session_id] = entry
-    # Cap sessions map
     if len(sessions) > 128:
         for key in sorted(sessions, key=lambda k: sessions[k].get("phases", [{}])[-1].get("at", 0))[
             : len(sessions) - 128

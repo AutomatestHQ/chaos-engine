@@ -125,6 +125,19 @@ def _list_tools(project: Path, name: str, entry: dict) -> list[dict]:
         c = open_client(entry)
         try: raw = c.list_tools()
         finally: c.close()
+    from runtime.cob_crush import paginate
+    if isinstance(raw, dict) and raw.get("nextCursor"):
+        def _fetch(params, _raw=raw, _project=project, _name=name, _entry=entry):
+            if not params:
+                return _raw
+            if _entry.get("mode") == "stateful":
+                return call_via_lease(_project, _name, _entry, "tools/list", params)
+            client = open_client(_entry)
+            try:
+                return client.request("tools/list", params, _entry.get("callTimeoutSec") or 30)
+            finally:
+                client.close()
+        return paginate(_fetch, "tools")
     items = raw.get("tools") if isinstance(raw, dict) and isinstance(raw.get("tools"), list) else (raw if isinstance(raw, list) else [])
     return [t for t in items if isinstance(t, dict)]
 def _invoke_tool(project: Path, name: str, entry: dict, tool: str, args: dict, timeout: float | None = None):

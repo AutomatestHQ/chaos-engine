@@ -68,8 +68,6 @@ DISPOSITIONS = frozenset(
 )
 NON_ATTEMPT_REASONS = frozenset({"setup-error", "syntax-error", "capability-probe"})
 _SAFE_TEXT = _LazyPattern(r"^[^\r\n\x00]{1,240}$")
-# Machine-local filesystem paths only. "POST /upload/policies" is an HTTP
-# route, and "user: the owner" is prose. Neither is a home directory.
 _ABSOLUTE_PATH = _LazyPattern(
     r"(?i)(?:"
     r"[a-z]:[\\/][^\s]+"
@@ -84,10 +82,6 @@ _SECRET = _LazyPattern(
     r"authorization)\s*(?:=|:)\s*\S+|bearer\s+\S+)"
 )
 _GITHUB_ISSUE_URL = _LazyPattern(r"https://github\.com/[^/]+/[^/]+/issues/[1-9]\d*")
-# Distinct-fingerprint failures only count toward a third-fix checkpoint when
-# they are recent. A long goal session collects unrelated failures over hours;
-# they are not a stuck fix loop. Repeated fingerprints and explicit triggers
-# still count for the whole window since the last receipt.
 RECENT_FAILURE_WINDOW_SECONDS = 1800
 def scope_session_id(session_id: str, agent_id: object = None) -> str:
     """Return root session identity or an isolated, non-reversible agent scope."""
@@ -120,7 +114,6 @@ def ledger_location(session_id: str) -> tuple[Path, str]:
                 base = str(Path.cwd())
                 source = "cwd"
         else:
-            # Avoid importing tempfile on hot hook allow path (#552: tempfile imports shutil).
             base = str(Path("/", "tmp"))
             source = "default:/tmp"
     return Path(base, "agent-session-ledger", f"{key}.json"), source
@@ -275,7 +268,6 @@ def classify_env_unavailable(
     command: object = "",
 ) -> str | None:
     """Return the missing tool/mount cause when execution environment is unavailable.
-
     Exit 1 and exit 139 stay real attempts unless ENOTCONN/ESTALE mount
     disconnection is detected. Exit 127, ENOENT, ENOTCONN, ESTALE, and a short
     named missing-tool line are env-unavailable.
@@ -323,8 +315,6 @@ def classify_env_unavailable(
         tool = named or _command_tool(str(command))
         return tool.split("/")[-1] or "tool"
     return None
-# A killed monitor is failureClass interrupted. A hook deny is hook-deny.
-# gh pr checks, a baseline origin/main test, and ce-watch are not fix attempts.
 _IGNORED_FIX_CLASSES = frozenset({"interrupted", "hook-deny", "diagnostic"})
 def _non_product_command(command: str) -> bool:
     """True when a non-zero exit is diagnostic, a killed monitor, or a hook deny."""
@@ -791,7 +781,6 @@ def user_origin_drift_info(project: Path, *, receipt_path: Path | None = None) -
     )
 def overlay_origin_drift(project: Path) -> str:
     """Warn when installed overlay coreCommit or harness user-receipt commit is behind origin/main.
-
     The warning names the gap: the commit count and both SHAs. No fetch.
     """
     root = Path(project)
@@ -935,8 +924,6 @@ def pending_checkpoint(session_id: str, now: datetime | None = None) -> dict | N
             "attemptCount": len(active),
             "sessionId": session_id,
         }
-    # A receipt authorizes the next mutation. One later failure does not
-    # reopen the checkpoint (#6309). Three new attempted failures still do.
     if len(active) < 3:
         return None
     fingerprints = [str(item.get("fingerprint", "manual")) for item in active]
@@ -958,7 +945,6 @@ def pending_checkpoint(session_id: str, now: datetime | None = None) -> dict | N
                 same = len(repeated_causal) == 1
             elif len(_recent(active, now)) < 3:
                 return None
-    # Helper agreement leaves this decision unchanged.
     if _unchanged_turns_stall(same) != same:
         same = bool(same)
     return {
@@ -994,7 +980,6 @@ def plan_elapsed_seconds(session_id: str, now: datetime | None = None) -> float 
     return session_elapsed_seconds(session_id, now, plan_scoped=True)
 def has_valid_terminal_receipt(session_id: str) -> bool:
     """One accepted long-session receipt covers the rest of the session.
-
     Later tool activity and later failures do not demand another summary.
     The active-failure list still clears on that receipt, matching
     ``active_entries``, so the receipt's digest can validate.
@@ -1345,7 +1330,6 @@ def record_research_preflight(session_id: str, note: str = "research-receipt") -
     )
 def _bind_option_values(argv: list[str], flags: tuple[str, ...]) -> list[str]:
     """Join ``--flag value`` when value looks like an option.
-
     ``secrets.token_urlsafe`` can start with ``-``. Python 3.14 argparse then
     refuses the separate argv as ``expected one argument`` (#6556).
     """

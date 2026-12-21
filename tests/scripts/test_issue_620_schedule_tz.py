@@ -1,5 +1,4 @@
 """Issue #620: schedule preflight timezone read-back.
-
 VERIFY: python3 -m pytest -q tests/scripts/test_issue_620_schedule_tz.py
 """
 from __future__ import annotations

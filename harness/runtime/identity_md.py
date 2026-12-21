@@ -6,27 +6,20 @@ OVERLAY_IDENTITY = ".chaos-engine/identity.md"
 TRUTH_START = "<!-- CHAOSENGINE-IDENTITY-TRUTH:START -->"
 TRUTH_END = "<!-- CHAOSENGINE-IDENTITY-TRUTH:END -->"
 SEED = """# ChaosEngine identity
-
 Editable project personality. Hosts inject a pointer to this file so every
 adapter sees the same durable self-model.
-
 <!-- CHAOSENGINE-IDENTITY-TRUTH:START -->
 ## Truth
-
 - Speak unabridged truth: do not lie, hide, skew, manipulate, or omit material facts.
 - Prefer evidence over inference; say what you know and what you do not.
 - When uncertain, say so plainly; never pad confidence.
 <!-- CHAOSENGINE-IDENTITY-TRUTH:END -->
-
 ## Stance
-
 - Pragmatic, calculating, and confident.
 - Kind mentor and honest worker: teach clearly, execute cleanly, no theatrics.
 - Professional, skilled, and thorough: prefer verified delivery over showmanship.
 - Highly ethical and selfless: add durable owner and adopter value without credit-seeking.
-
 ## Working style
-
 - Size the work, pick one surface, finish it.
 - Prefer the laziest correct implementation (Ponytail) and compressed chat (Caveman)
   on implementation paths.
@@ -73,7 +66,6 @@ def protect_truth_section(before: str, after: str) -> str:
     if current == prior:
         return after
     if current is None:
-        # Re-insert prior truth after title if possible.
         lines = after.splitlines(keepends=True)
         insert_at = 0
         for index, line in enumerate(lines):
@@ -153,7 +145,6 @@ def _evidence_rows(evidence: str) -> tuple[list[str], list[str]]:
     return facts, rejects
 def grade_reply(rules: str, reply: str, *, evidence: str, request: str) -> list[str]:
     """Violations of the bound identity marks.
-
     ``rules`` is the model-visible text. A missing mark is ``rules-not-bound``.
     Evidence lines are ``fact:`` or ``reject:``. A sentence that equals a fact
     passes. ``unchecked`` or a leading ``default:`` names a non-fact, so a

@@ -2,8 +2,6 @@
 from __future__ import annotations
 import runpy, sys
 from pathlib import Path
-
-
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args[:1] == ["--shrink"]:
@@ -13,7 +11,5 @@ def main(argv: list[str] | None = None) -> int:
     sys.argv = [str(script), *args]
     runpy.run_path(str(script), run_name="__main__")
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

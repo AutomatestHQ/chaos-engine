@@ -14,13 +14,11 @@ from runtime.org_lessons_parts.schema import emit_lesson, split_frontmatter, val
 FaultInjection = Callable[[str], None] | None
 ONLY_LESSONS_PREFIX = "lessons/"
 PACK_NAME = "PACK.json"
-# REQ-13: only lessons/*.md and PACK.json are read. Everything else is skipped + counted.
 def _is_readable(path: str) -> bool:
     norm = path.replace("\\", "/").lstrip("./")
     if norm == PACK_NAME:
         return True
     if norm.startswith(ONLY_LESSONS_PREFIX) and norm.endswith(".md"):
-        # direct children of lessons/
         rest = norm[len(ONLY_LESSONS_PREFIX):]
         if rest and "/" not in rest and not rest.startswith("."):
             return True
@@ -146,7 +144,6 @@ def _atomic_swap(target: Path, build: Callable[[Path], None], *, fault_injection
         if backup.exists():
             shutil.rmtree(backup, ignore_errors=True)
     except Exception:
-        # rollback: previous pack intact + readable; no staging/backup left
         if renamed_in and target.exists():
             shutil.rmtree(target, ignore_errors=True)
             renamed_in = False
@@ -176,7 +173,6 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
         if cfg.requireSigned:
             hub_git.verify_signed(cache, ref)  # SignatureError keeps previous pack
         tree = hub_git.list_tree(cache, ref)
-        # REQ-13: read ONLY lessons/*.md + PACK.json; skip everything else + count.
         readable = [p for p in tree if _is_readable(p)]
         skipped = sorted(p for p in tree if not _is_readable(p))
         result["skippedFiles"] = len(skipped)
@@ -197,7 +193,6 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
             if isinstance(item, dict) and item.get("path") and item.get("sha256"):
                 active_sha[str(item["path"])] = str(item["sha256"]).lower()
         from runtime.org_lessons_parts.gates import core_gate_violations
-        # which lessons are active: verify schema, PACK.json digest, and core-gate safety
         retired_ids = set(retired)
         lessons: list[tuple[str, dict, str]] = []
         for rel in sorted(p for p in readable if _is_lesson_file(p)):
@@ -224,7 +219,6 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
                 result["skippedFiles"] = len(skipped)
                 continue
             lessons.append((rel, fields, body))
-        # determine active vs retired
         active_lessons: list[tuple[str, dict, str, str]] = []
         for rel, fields, body in lessons:
             lesson_id = str(fields.get("id"))
@@ -234,7 +228,6 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
                 continue
             active_lessons.append((rel, fields, body, status))
         retired_sorted = sorted(retired_ids)
-        # capture pre-swap local edits vs previous snapshot
         previous_tree = previous.get("tree") if isinstance(previous.get("tree"), dict) else {}
         local_edits = _detect_local_edits(target, previous_tree) if target.exists() else []
         kept_edits = _preserve_edits(target, local_edits, project, cfg.hubId)
@@ -253,7 +246,6 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
             lessons_dir.mkdir(parents=True, exist_ok=True)
             for name, text in staged_lessons:
                 (lessons_dir / name).write_text(text, encoding="utf-8")
-            # build synced PACK with sha256 of synced (restamped) bytes
             active_full: list[dict] = []
             for name, text in sorted(staged_lessons):
                 sha = _sha256_bytes(text.encode("utf-8"))
@@ -284,9 +276,7 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
             raise
         except Exception as error:  # noqa: BLE001 - mid-swap failure: previous pack intact
             raise hub_git.GitError(f"atomic swap failed: {type(error).__name__}") from error
-        # verify nothing outside org-lessons changed
         outside_after = snapshot_outside_org_lessons(project)
-        # org-hub.json inside overlay must remain byte-identical (not under org-lessons)
         if outside_after != outside_before:
             raise RuntimeError("sync modified overlay path outside org-lessons")
         tree_now = _tree_sha(target)
@@ -315,7 +305,6 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
         )
         return result
     except hub_git.SignatureError as error:
-        # keep previous pack; doctor error/signature
         state_path.parent.mkdir(parents=True, exist_ok=True)
         previous["stale"] = True
         previous["signatureError"] = True
@@ -323,7 +312,6 @@ def sync(project: Path, *, timeout: int = GIT_TIMEOUT, fault_injection: FaultInj
         result.update({"ok": False, "state": "error", "reason": "signature", "error": str(error)})
         return result
     except (hub_git.Offline, hub_git.NeedsAuth) as error:
-        # offline / network failure / 10s timeout: exit 0 semantics, keep last good pack, stale
         state_path.parent.mkdir(parents=True, exist_ok=True)
         previous["stale"] = True
         previous["lastError"] = "offline"

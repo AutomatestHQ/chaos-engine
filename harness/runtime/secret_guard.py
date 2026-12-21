@@ -1,29 +1,23 @@
 #!/usr/bin/env python3
 """
 Git pre-commit and pre-push guard against generated reports and secrets (#7177).
-
 It checks every blob that a commit stages. A push checks the tip of the
 cumulative diff, not an intermediate blob the tip has already removed:
-
 - paths of local secret files (secrets.properties, browserstack.yml) and of the
   generated reports the project names in ``.secret-guard-paths``,
 - literal values from the local secret files, raw and inside the base64 blobs of an
   single-file HTML report,
 - JWT-like tokens,
 - secret assignments such as ``accessKey = <value>``.
-
 It never prints a value, and it refuses a direct push to main or master unless the
 owner opts in via ``CHAOS_ALLOW_MAIN_PUSH=1`` (or ``true``, ``yes``, ``on``) or creates
 the marker file ``.secret-guard-allow-main`` at the repository root.
 A false positive is fixed here or in ``.secret-guard-allow``, never with ``--no-verify``.
-
 Usage::
-
     python3 secret_guard.py --staged                 # pre-commit
     python3 secret_guard.py --push < <pushed refs>    # pre-push (git passes the refs on stdin)
     python3 secret_guard.py --rev @{upstream}..HEAD   # audit a branch
     python3 secret_guard.py --exec-with-secret KEY=ENV_VAR -- <command...>  # inject secret without echo
-
 ``SECRET_GUARD_FILES`` lists the local secret files (comma separated, relative to the
 repository root). The default is
 ``src/main/resources/properties/secrets.properties,browserstack.yml``.
@@ -315,7 +309,6 @@ def pushed_revisions(refs: str) -> list[str]:
         args.append(local_sha)
         if not ZERO_SHA.match(remote_sha):
             args.append("^" + remote_sha)
-    # Blobs already on any remote are public; only new local commits need a scan (#7203).
     return [*args, "--not", "--remotes"] if args else args
 def _known(sha: str) -> bool:
     """True when the object exists locally."""
@@ -372,7 +365,6 @@ def _range_blobs(local_sha: str, remote_sha: str) -> list[tuple[str, str]]:
     return [(path, sha) for path, sha in listed if sha in blobs]
 def push_contents(refs: str) -> Iterator[tuple[str, bytes]]:
     """Blobs this push newly publishes. Blobs already on a remote are skipped.
-
     A secret commit that is not on any remote is part of the push, so it blocks
     even when a later commit removes the secret from the tip. A blob already
     reachable from a remote is not a new publication.
@@ -392,8 +384,6 @@ def revisions(args: list[str]) -> Iterator[tuple[str, bytes]]:
     """Blobs reachable from the given rev-list arguments, each once."""
     if not args:
         return
-    # A force-push target whose old tip was never fetched is an unknown revision;
-    # drop that exclusion (still bounded by --not --remotes) instead of crashing (#7298).
     args = [arg for arg in args if not arg.startswith("^") or _known(arg[1:])]
     objects = []
     for line in git("rev-list", "--objects", *args).decode().splitlines():

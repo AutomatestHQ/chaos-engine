@@ -1,5 +1,4 @@
 """Offline host-doc layout and docs-drift checks.
-
 Reads a fixture tree and pinned hashes. Does not start a vendor CLI and does
 not call a model API. A withheld network or HTTP 5xx is an error or a
 skip-with-warning, never a pass. Live multi-model runs stay future.
@@ -39,7 +38,6 @@ def check_instruction_catalog(
     marker_policy_files: tuple[str, ...] | list[str],
 ) -> list[str]:
     """Fail when host marker paths drift out of the instruction inventory.
-
     ``marker_policy_files`` is the host module's marker list. Both instruction
     JSON files must exist. A host path that is not a class I glob fails CI.
     """
@@ -141,7 +139,6 @@ def _load_config(path: Path) -> object:
     raise ValueError(f"unsupported config type {path.suffix}")
 def check_docs_drift(pins: list[dict], fetch: Fetch) -> list[dict]:
     """Compare each pin to fetch(url). Fetch failure is never a pass.
-
     status is pass, fail, error, or skip-with-warning.
     HTTP 5xx is skip-with-warning. A connection failure is error.
     A hash mismatch fails and names the pin.
@@ -154,7 +151,6 @@ def check_docs_drift(pins: list[dict], fetch: Fetch) -> list[dict]:
     return results
 def _drift_classification(status: str) -> str:
     """Map a pin result to unchanged, changed, or fetch-failed.
-
     A withheld network or an HTTP error is fetch-failed. It is never unchanged.
     """
     if status == "pass":
@@ -215,7 +211,6 @@ def _example_fields(body: str) -> dict[str, str]:
     return fields
 def published_example_findings(pages_dir: Path, fixture: dict | None = None) -> list[str]:
     """Fail or warn when a tool-page example disagrees with its pin.
-
     A wrong entry filename fails. A config key the pin does not allow warns.
     """
     spec = fixture if fixture is not None else load_fixture()
@@ -286,8 +281,6 @@ def run_golden_task(task: dict) -> dict:
     """Score one corpus task from its recorded checks. No model and no vendor CLI."""
     checks = task.get("checks") if isinstance(task, dict) else None
     return score_golden_ledger(list(checks or []))
-# Event tokens a live page may add. A hit that is not in the pin is
-# `drift: review` and is never written back into the fixture.
 _HOOKISH = re.compile(
     r"(?<![A-Za-z0-9_.])("
     r"tool\.execute\.before|tool\.execute\.after|execute\.before|execute\.after|"
@@ -357,7 +350,6 @@ NINE_HOST_LABELS = (
 )
 def _locate(root: Path, relative: str) -> Path:
     """Prefer harness/<relative> on a source checkout, then the flat root.
-
     A module that already lives under harness/ still finds repo-root docs.
     """
     preferred = root / "harness" / relative
@@ -376,7 +368,6 @@ def _locate(root: Path, relative: str) -> Path:
     return preferred if (root / "harness").is_dir() else legacy
 def host_parity_score(tree: Path | None = None) -> tuple[int, int]:
     """(ready, 10). Each host needs a guide and a matrix label.
-
     grok-bot and openbot stay out of production_hook_registry. CLAUDE.md and
     GEMINI.md, when present, must stay a single @AGENTS.md pointer.
     """
@@ -436,7 +427,6 @@ def check_host_guide_events(registry: dict[str, set[str]], guides: Path | None =
     return errors
 def check_hook_event_registry(registry: dict[str, set[str]], pins: list[dict]) -> list[str]:
     """Fail when a registered name or alias key is absent from that host's pin.
-
     The message names the host, the event, and the pin URL.
     """
     by_host = _hook_pin_map(pins)
@@ -454,7 +444,6 @@ def check_hook_event_registry(registry: dict[str, set[str]], pins: list[dict]) -
     return errors
 def check_saved_headings(pins: list[dict]) -> list[str]:
     """Fail when a saved heading is not registered and not an exception.
-
     ``headings`` may be a proper subset of ``native_events``. Every heading
     must be native. An exception reason must contain "cannot affect" and
     must not use "not implemented".
@@ -492,7 +481,6 @@ def check_saved_headings(pins: list[dict]) -> list[str]:
     return errors
 def check_hook_event_drift(pins: list[dict], fetch: Fetch) -> list[dict]:
     """Live refresh. A new upstream event is drift: review and is not adopted.
-
     A failed fetch is error or skip-with-warning, never a pass.
     """
     results: list[dict] = []
@@ -575,8 +563,6 @@ def _one_hook_pin(pin: dict, fetch: Fetch) -> dict:
             "detail": f"excerpt absent for {host}; not adopted",
             "adopted": False,
         }
-    # Headings are the current page. A native name that is not a heading
-    # may stay in the registry after the page drops it.
     page_names = [str(event) for event in (pin.get("headings") or native)]
     missing = [event for event in page_names if event not in text]
     if missing:
@@ -611,7 +597,6 @@ def _urlopen_fetch(url: str) -> tuple[int, bytes]:
 _CITED_TOKEN = re.compile(r"`([^`\n]+)`|\[[^\]]+\]\(([^)]+)\)")
 def check_stale_generated_paths(tree: Path, relatives: list[str]) -> list[str]:
     """Every concrete path cited by a generated file must exist in the tree.
-
     Globs and bare tools are not paths. A missing cited file is ``stale-path``.
     """
     root = Path(tree)

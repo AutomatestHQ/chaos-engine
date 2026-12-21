@@ -62,7 +62,6 @@ def build_pack(hub_dir: Path, *, pack_version: str | None = None, harness_min_ve
     active.sort(key=lambda item: item["id"])
     retired.sort()
     harness_min = harness_min_version or harness_version()
-    # deterministic packVersion: content digest of sorted active + retired
     digest_source = _canonical({"active": active, "retired": retired})
     resolved_pack_version = pack_version or hashlib.sha256(digest_source.encode("utf-8")).hexdigest()[:16]
     pack = {

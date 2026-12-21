@@ -24,10 +24,8 @@ def channel_pin_allows(
         return got == need
     if mode != "min":
         raise ValueError(f"unknown mode: {mode!r}")
-    # minimum within same major (first component)
     if got[0] != need[0]:
         return False
-    # pad to equal length
     width = max(len(got), len(need))
     got_p = got + (0,) * (width - len(got))
     need_p = need + (0,) * (width - len(need))

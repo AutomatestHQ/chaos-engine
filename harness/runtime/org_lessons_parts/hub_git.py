@@ -126,10 +126,8 @@ def ensure_cache(project: Path, cfg: HubConfig, *, timeout: int = GIT_TIMEOUT) -
     try:
         clone(cfg.url, cache, timeout=timeout)
     except Offline:
-        # remove partial clone
         shutil.rmtree(cache, ignore_errors=True)
         raise
-    # point origin at exactly the configured URL; never write a credential file
     run_git(cache, "remote", "set-url", "origin", cfg.url, check=False)
     check_remote_url(cache, cfg)
     fetch_origin(cache, cfg.branch, timeout=timeout)
@@ -153,7 +151,6 @@ def pack_ref(cache: Path, cfg: HubConfig) -> str:
     tags = [line.strip() for line in completed.stdout.decode("utf-8", errors="replace").splitlines() if line.strip()]
     if tags:
         return tags[0]
-    # no tags: use origin/<branch> then <branch>
     for candidate in (f"origin/{cfg.branch}", cfg.branch, "origin/main", "main"):
         check = run_git(cache, "rev-parse", "--verify", candidate, check=False)
         if check.returncode == 0:
@@ -227,7 +224,6 @@ def branch_exists(cache: Path, branch: str) -> bool:
     return remote.returncode == 0
 def open_pull_request(cache: Path, branch: str, title: str, body: str, *, runner=None) -> dict:
     """Open PR/MR via gh / glab / az repos pr create if present; else compare URL.
-
     ``runner`` is mockable in tests: runner(argv) -> CompletedProcess-like.
     """
     from runtime.org_lessons_parts.config import safe_url, strip_userinfo

@@ -162,6 +162,9 @@ def _inspected_commands(commands: tuple[str, ...], cwd: Path) -> tuple[str, ...]
     """Commands plus static inner commands. Nothing here is executed."""
     inspected, _found = _inspect_command_text(commands, cwd)
     return inspected
+def symmetric_argv(commands: tuple[str, ...], cwd: Path) -> tuple[str, ...]:
+    """Deny and auto-allow both see the same AST-expanded argv (#1145)."""
+    return _inspected_commands(commands, cwd)
 def _inspect_command_text(commands: tuple[str, ...], cwd: Path) -> tuple[tuple[str, ...], str]:
     extra: list[str] = []
     hidden = ""
@@ -579,7 +582,6 @@ _IGNORED_STOP_REASONS = frozenset({
 })
 def _stop_turn_closed(event: dict) -> bool:
     """True when a Stop must not emit decision continue.
-
     ``fullyIdle: false`` and a terminal ``terminationReason`` close the turn.
     The termination field is checked before free-text ``reason``.
     """
@@ -593,7 +595,6 @@ def _stop_turn_closed(event: dict) -> bool:
     return reason in _IGNORED_STOP_REASONS
 def _in_flight_background(event: dict) -> bool:
     """True when Grok still has a shell, monitor, or subagent in flight.
-
     ``backgroundTasks`` is empty when nothing is running. A missing field is
     not in-flight work. ``fullyIdle: false`` is in-flight. Scheduled
     ``sessionCrons`` are later wakeups, not a running monitor.
@@ -719,7 +720,6 @@ def _terminal_unpaid(event: dict, session_id: str) -> bool:
     )
 def _terminal_reflection_reason(event: dict, session_id: str) -> str:
     """Demand the learning retrospective once, on a live Stop after one hour.
-
     SessionEnd still files the notes. Grok does not show a SessionEnd
     systemMessage, so the note the user reads is this turn's reply.
     A Stop while a subagent or a background task is still in flight does
@@ -834,7 +834,6 @@ def _command_is_github_write_permission_mutation(command: str) -> bool:
         return True
     if _FORK_WORKFLOW_APPROVE.search(text):
         return True
-    # GraphQL EnablePullRequestAutoMerge
     if "EnablePullRequestAutoMerge" in text:
         return True
     return False
@@ -885,7 +884,6 @@ def github_permission_denied_reason(session_id: str, commands: tuple[str, ...]) 
     )
 def remember_open_pull_request(cwd: Path, number: int | None, *, repository: str | None = None) -> None:
     """Persist a numbered pull request opened by gh pr create for later sessions.
-
     #7443: refuse to write a numberless mark — Stop must not demand until-merged
     without a pull request identity.
     """
@@ -955,7 +953,6 @@ def _json_state_merged(stdout: str) -> bool:
     return isinstance(payload, dict) and str(payload.get("state") or "").casefold() == "merged"
 def _observed_merge(command: str, stdout: str) -> tuple[int | None] | None:
     """A verified MERGED from watch --until-merged or gh pr view, not gh pr merge --auto.
-
     The tuple is the PR number in the command, or None when the command names none.
     A missing return means this command did not observe a merge.
     """
@@ -994,14 +991,12 @@ def _record_observed_pull_request_merge(
     cwd = Path(str(event.get("cwd") or Path.cwd()))
     marked = _marked_pull_request_number(cwd)
     observed = seen[0]
-    # A numbered mark clears only when this command names that same pull request.
     if marked is not None and (observed is None or marked != observed):
         return
     reflection.record_activity(session_id, "pull-request-merged")
     clear_open_pull_request(cwd)
 def delivery_goal_open_pull_request(event: dict) -> bool:
     """True when this checkout still has a pull request opened by gh pr create.
-
     The session ledger is not required to contain ``pull-request-open``.
     A later push-only session still owes a babysit while that mark is open.
     """
@@ -1017,11 +1012,9 @@ def delivery_goal_open_pull_request(event: dict) -> bool:
         return False
     if str(payload.get("state") or "").casefold() != "open":
         return False
-    # #7443: a numberless open-PR mark is not an identity — do not demand until-merged.
     number = payload.get("pullRequest")
     if not (isinstance(number, int) and not isinstance(number, bool) and number > 0):
         return False
-    # #7443: owner out-of-scope allowlist — do not demand until-merged for that PR.
     repository = str(payload.get("repository") or "") or None
     return not out_of_scope_pull_request(Path(str(cwd)), number, repository=repository)
 _OPEN_PULL_REQUEST_NAME = ".chaos-engine-state/open-pull-request.json"
@@ -1043,7 +1036,6 @@ def _open_pull_request_corrupt_reason(cwd: Path) -> str:
     return ""
 def _open_pull_request_reason(session_id: str, event: dict) -> str:
     """An open delivery PR is unfinished until gh pr merge is recorded.
-
     ``delivery-status`` does not clear the block. An active delivery goal
     with an open pull request counts even when this session never ran
     ``gh pr create``. #7443: only a numbered open-PR mark is an identity —
@@ -1091,7 +1083,6 @@ def _tool_subcommand(arguments: list[str], script: str) -> str:
     return ""
 def _read_only_project_tool_command(command: str, cwd: Path) -> bool:
     """True for entry, ce-version, or retrieve of this project's tool.py.
-
     A compound that is already catastrophic stays false so a denied ``rm``
     does not clear the retrieve debt.
     """
@@ -1110,7 +1101,6 @@ def _read_only_project_tool_command(command: str, cwd: Path) -> bool:
     return _tool_subcommand(arguments, script) in _READ_ONLY_TOOL_SUBCOMMANDS
 def _retrieve_gap_reason(event: dict, session_id: str) -> str:
     """One retrieve demand. None after a demand, a blocked project retrieve, or no debt.
-
     ``retrieveOwed`` is set only by a broad search. A session that has not
     searched does not owe, so Stop stays quiet.
     """
@@ -1205,8 +1195,6 @@ def _stop_mount_unavailable(event: dict) -> bool:
 def _stop_block_reason(event: dict, session_id: str) -> str:
     if _stop_turn_closed(event) or _stop_mount_unavailable(event):
         return ""
-    # An open delivery PR outranks Learning Session and the host stop retry.
-    # Otherwise the turn ends when the PR is only opened.
     if event.get("hook_event_name") != "SubagentStop":
         nxt = _next_action_merge_reason(event)
         if nxt:
@@ -1214,8 +1202,6 @@ def _stop_block_reason(event: dict, session_id: str) -> str:
         open_reason = _open_pull_request_reason(session_id, event)
         if open_reason:
             return open_reason
-    # Learning Session outranks a retrieve citation. Otherwise a delivery-complete
-    # Stop ends on the retrieve command and the host retry never asks again.
     if event.get("hook_event_name") != "SubagentStop":
         loop_reason = learning_session_reason(session_id, event)
         terminal_unpaid = _terminal_unpaid(event, session_id)
@@ -1225,13 +1211,9 @@ def _stop_block_reason(event: dict, session_id: str) -> str:
         if loop_reason:
             _remember_retrospective_demanded(session_id)
             return loop_reason
-        # An unpaid one-hour retrospective survives the host retry. Open PR
-        # and Learning Session stay ahead of it. In-flight background work
-        # returns no reason, so a turn can finish while a monitor is running.
         terminal = _terminal_reflection_reason(event, session_id)
         if terminal:
             return terminal
-    # FR-002: a host retry skips the retrieve gap. It does not skip the checks above.
     hook_retry = bool(event.get("stop_hook_active") or event.get("stopHookActive"))
     if (
         justification is not None
@@ -1318,7 +1300,6 @@ def classify_result_failure(
     result: object, commands: tuple[str, ...], *, tool_name: str = ""
 ) -> tuple[str, str | None]:
     """Classify a failed command beside the failure_class write.
-
     Returns ``(env-unavailable, tool)``, ``(blocked, None)``,
     ``(edit-mismatch, None)``, or ``(tool-failure, None)``.
     A block is a safety or environment stop, not a product-check failure.
@@ -1458,7 +1439,6 @@ def _record_failed_result(
         commands and all(read_only_diagnostic_command(command) for command in commands)
     )
     event_cwd = Path(str(event.get("cwd") or Path.cwd()))
-    # A denied receipt adapter must not enlarge the fingerprint set the next receipt has to list.
     if commands and any(denied_reflection_retry(command, cwd=event_cwd) for command in commands):
         return False
     remember_github_permission_denied(session_id, event, commands)
@@ -1689,7 +1669,6 @@ def _visible_command(commands: tuple[str, ...]) -> str:
     return "uninspected-process"
 def _compound_installer_reason(command: str, project: Path) -> str | None:
     """Allow a compound whose only destructive statements are this project's installer.
-
     ``""`` allows. A denial string blocks. ``None`` means this is not that shape.
     """
     statements = [part.strip() for part in re.split(r"&&|\|\||;|\r?\n", command) if part.strip()]
@@ -1728,7 +1707,6 @@ def _destructive_scope_reason(
         return _scope_denial("destructive", candidate)
     if _UNINSPECTED_PROCESS in commands:
         visible = _visible_command(commands)
-        # Name the destructive text the inspection found. A command with none is not uninspected.
         if not str(found or "").strip():
             return ""
         return _scope_denial("uninspected", f"found={found} in {visible}")
@@ -1846,8 +1824,6 @@ def _record_denial_with_significance(event: dict, event_name: str, tool_name: st
     _soft_significance_capture(
         event, event_name, failed=False, denied=True, tool_name=tool_name
     )
-# Soft complexity reminder for hot-spot mutations. Profiles declare the
-# hot-spot markers in their profile.json `complexityHint`; the core ships none.
 def _complexity_hint_markers() -> tuple[tuple[str, ...], tuple[str, ...]]:
     paths: list[str] = []
     names: list[str] = []

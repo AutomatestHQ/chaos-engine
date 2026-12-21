@@ -39,11 +39,7 @@ def _repo_layout_module() -> Path:
     return _overlay_module("repo_layout.py")
 COMPANION_NAMES = ("caveman", "ponytail")
 ADVISORY_COMPANION_NAMES = ("icm-architect",)
-# Hard budget for SessionStart additionalContext (#5580).
-# Companions and skills stay locators. Identity inlines Truth and Principles.
 SESSION_START_MAX_BYTES = 4096
-# Parity smoke in test_builder_stays_under_byte_budget_and_omits_skill_bodies:
-# len(context) // 4 <= 512. Compact the identity body before crossing it.
 _SESSION_START_SOFT_TOKENS = 512
 _IDENTITY_RELATIVES = ("identity.md", "harness/identity.md", ".chaos-engine/identity.md")
 _IDENTITY_SECTIONS = frozenset({"truth", "principles"})
@@ -111,8 +107,6 @@ def token_budget_guidance(mode: str | None = None) -> str:
     if selected not in TOKEN_BUDGET_MODES:
         selected = TOKEN_BUDGET_DEFAULT
     return str(TOKEN_BUDGET_MODES[selected]["guidance"])
-# Triage (blast radius) → default token budget when env unset (#5621).
-# Env CHAOS_ENGINE_TOKEN_BUDGET remains the owner override.
 TRIAGE_TO_TOKEN_BUDGET = {
     "one-file": "ultra-lean",
     "one-module": "balanced",
@@ -205,9 +199,6 @@ def _workspace_locator(path: Path) -> str:
         Path("skills/chaos-engine/SKILL.md"),
         Path("harness/skills/chaos-engine/SKILL.md"),
     )
-    # Source checkouts keep the skill at skills/chaos-engine/SKILL.md. The same
-    # relative path also exists inside an installed .chaos-engine/ tree; that
-    # directory is not the project root the agent resolves from.
     source_anchor = Path("skills/chaos-engine/SKILL.md")
     for root in _search_roots():
         matched = [anchor for anchor in anchors if (root / anchor).is_file()]
@@ -505,7 +496,6 @@ def _identity_context_block(
             rendered = f"{rendered}\n{suffix}"
         if _identity_over_hard(rendered):
             continue
-        # Keep full/compact body only while total context fits the soft token budget.
         if _identity_over_soft(rendered):
             continue
         return block
@@ -537,7 +527,6 @@ def _note_session_start_update(
     project: Path | None = None,
 ) -> str:
     """SessionStart / first-prompt daily update check. Never block and never auto-apply (#161).
-
     Pytest sets PYTEST_CURRENT_TEST. Skip the network then. A pin or feed
     still reports, so one call site covers both the session and the tests.
     """
@@ -702,7 +691,6 @@ def session_start_context(
     hook_event: str | None = None,
 ) -> str:
     """Return SessionStart context within SESSION_START_MAX_BYTES.
-
     Companions and skills stay locators. Identity is the Truth and Principles
     bullets, or the path locator when the file is missing, unreadable, or the
     body would exceed the byte budget.
@@ -783,7 +771,6 @@ def session_start_context(
     if shaft_note:
         parts.append(shaft_note)
     if token:
-        # Nonce already lives in the session token file. Do not copy it into the transcript.
         parts.append("Nonce: read-receipt in session state.")
     stopped = read_stopped_companions(session_id)
     parts.append(_essential_pillars_block(stopped, project=project))
@@ -880,8 +867,6 @@ def session_start_context(
     locator = _tool_output_locator(project=project)
     if locator:
         candidate = f"{rendered}\n{locator}"
-        # Omit the locator rather than cross the hard cap, and do not let it
-        # push a fitting identity body over the parity smoke.
         within_hard = len(candidate.encode("utf-8")) <= SESSION_START_MAX_BYTES
         keeps_smoke = not _identity_over_soft(candidate) or _identity_over_soft(rendered)
         if within_hard and keeps_smoke:
@@ -914,7 +899,6 @@ def session_start_context(
         encoded = candidate.encode("utf-8")
         if len(encoded) <= SESSION_START_MAX_BYTES and len(encoded) // 4 <= _SESSION_START_SOFT_TOKENS:
             rendered = candidate
-    # P10: bounded <= 320 B cross-session behavioral guardrail digest + pending queue locator
     if retro_digest:
         cand = f"{rendered}\n{retro_digest}"
         within_hard = len(cand.encode("utf-8")) <= SESSION_START_MAX_BYTES
@@ -1041,7 +1025,6 @@ _BLOCKED_FALLBACK = "Blocked by ChaosEngine."
 def _pretool_stdin_event() -> str:
     return os.environ.get("CHAOS_ENGINE_HOOK_EVENT", "").strip()
 def _emit_hook_output(output: dict, result: int, host: str) -> None:
-    # Claude json.loads the whole stderr. Other exit-2 hosts need a plain reason.
     if result == 2 and host != "claude":
         print(_reason_text(output) or _BLOCKED_FALLBACK, file=sys.stderr)
     _write_json(output, sys.stderr if host == "claude" and result == 2 else sys.stdout)
@@ -1191,8 +1174,6 @@ def run_hook_protocol(
         except (Exception, KeyboardInterrupt, SystemExit) as fallback_error:
             print(f"Hook fallback error: {fallback_error}", file=sys.stderr)
             output = {}
-        # PreToolUse protocol errors fail closed on every host. Startup/observational
-        # events on an unrecoverable mount drop warn cleanly and exit 0.
         if mount_drop and event_name in {"Stop", "SubagentStop", "SessionStart", "PostToolUse", "PostToolUseFailure", "PreCompact", "PostCompact"}:
             result = 0
         elif event_name == "PreToolUse" or (host == "claude" and event_name in _CLAUDE_DENY_EXIT):

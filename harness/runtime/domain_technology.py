@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """ChaosBrain 3rd Arm: Technology Knowledge Discovery, Curriculum, Vault & Bidirectional Index (#897).
-
 Repo-agnostic deterministic discovery of subprojects and pinned dependencies
 (cleanly separated into `dev` vs `test-automation`), domain mastery curriculum
 synthesis, taint-isolated official-source Scout contract (with offline deterministic

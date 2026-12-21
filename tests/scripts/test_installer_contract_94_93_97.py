@@ -1,5 +1,4 @@
 """Installer contract: fail closed, one freshness stamp, managed npm, CI matrix.
-
 Issues 94, 93, and 97. These tests load their own module objects so they do not
 share the offline repair patch on chaos_engine_installer.
 """
@@ -716,11 +715,9 @@ class WorkflowContractTest(unittest.TestCase):
 import urllib.error
 import urllib.request
 import sitecustomize
-
 def fake(url, *args, **kwargs):
     print(url.get_header("Authorization") or "NONE")
     raise urllib.error.HTTPError(url.full_url, 403, "rate limit exceeded", None, None)
-
 sitecustomize._original = fake
 try:
     urllib.request.urlopen(
@@ -744,10 +741,8 @@ import json
 import urllib.error
 import urllib.request
 import sitecustomize
-
 def fake(url, *args, **kwargs):
     raise urllib.error.HTTPError(url.full_url, 403, "rate limit exceeded", None, None)
-
 sitecustomize._original = fake
 with urllib.request.urlopen(
     "https://api.github.com/repos/arvindand/maven-tools-mcp/releases/latest", timeout=1

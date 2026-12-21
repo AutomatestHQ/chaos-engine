@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Objective Web UI (#727) and 10-point Short-Form Video QC gates (#732).
-
 Stdlib-only module backing ``surface_qc.py`` (``mirrorgate``, ``directivescan``,
 ``axebarrier``) and ``short_pipeline.py --audit-storyboard``.
 """

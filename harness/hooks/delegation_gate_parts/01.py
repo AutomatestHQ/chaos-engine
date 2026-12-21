@@ -4,7 +4,6 @@ def review_subject(tool_input: object, cwd: Path) -> str:
     blob = _blob(tool_input)
     marker = _REVIEW_SUBJECT.search(blob)
     if marker:
-        # `.` is a legal subject character; a trailing sentence period is not the key.
         subject = marker.group(1).rstrip(".")
         if subject:
             return subject
@@ -80,7 +79,6 @@ def _read_review_log(path: Path) -> tuple[dict[str, int], dict[str, list[tuple[s
             active = active_calls.get(call_id)
             if not call_id or not active:
                 return _review_rounds_denial(f"{REVIEW_ROUNDS_LOG} has a foreign line")
-            # Pop the latest matching active commit so reused call_ids stay balanced.
             match_idx = next(
                 (
                     idx
@@ -213,7 +211,6 @@ def record_review_round(
             line = json.dumps(row, separators=(",", ":")) + "\n"
             path.parent.mkdir(parents=True, exist_ok=True)
             prev_json = path.read_bytes() if path.is_file() else None
-            # Write JSON counter first so a crash before JSONL append keeps recorded >= logged.
             _atomic_write_text(path, json.dumps({"subjects": subjects}, indent=2) + "\n")
             try:
                 with log_path.open("a", encoding="utf-8") as handle:
@@ -230,7 +227,6 @@ def record_review_round(
     return None
 def rollback_review_round(cwd: Path, *, tool_call_id: str, session_id: str = "") -> bool:
     """Idempotently roll back a recorded review round when a host rejects/fails the call.
-
     Empty ``tool_call_id`` is refused so unattributed failures cannot bypass the review cap.
     """
     call_id = str(tool_call_id or "").strip()
@@ -274,7 +270,6 @@ def rollback_review_round(cwd: Path, *, tool_call_id: str, session_id: str = "")
                 rb_payload["session_id"] = sid
             rollback_row = json.dumps(rb_payload, separators=(",", ":")) + "\n"
             path.parent.mkdir(parents=True, exist_ok=True)
-            # Append rollback line first so a crash before JSON write keeps recorded >= logged.
             with log_path.open("a", encoding="utf-8") as handle:
                 handle.write(rollback_row)
             _atomic_write_text(path, json.dumps({"subjects": subjects}, indent=2) + "\n")
@@ -508,7 +503,6 @@ def _iter_statements_with_cwd_dg(command: str, cwd: Path) -> list[tuple[str, Pat
     cleaned = _strip_quoted_heredocs_dg(command)
     for statement in _split_shell_statements_dg(cleaned):
         stripped = statement.strip()
-        # Handle simple single-level subshell wrappers like `(cd child && mkdir -p a/b) && mkdir -p c/d`.
         if stripped.startswith("(") and not stripped.endswith(")"):
             out.append((stripped.lstrip("(").strip(), cur))
             nxt = _statement_cd_target(stripped.lstrip("(").strip(), cur)
@@ -543,7 +537,6 @@ def _expr_is_safe_help_expr(node, pa, local_funcs: set[str]) -> bool:
     import ast
     if node is None:
         return True
-    # Reject any expression that mutates files, executes subprocesses, aliases builtins, or calls local helpers.
     for sub in ast.walk(node):
         if isinstance(sub, ast.Name) and sub.id in _DANGEROUS_HELP_NAMES_DG:
             return False
@@ -638,7 +631,6 @@ def _top_level_has_mutation(tree, pa) -> bool:
                     return False
                 continue
             if stop_on_parse_args and _is_parse_args_stmt(stmt):
-                # Ensure no dangerous/local call executes inside the parse_args expression itself before parse_args.
                 if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
                     for arg in list(stmt.value.args) + [kw.value for kw in stmt.value.keywords]:
                         if not _expr_is_safe_help_expr(arg, pa, local_funcs):
@@ -856,8 +848,6 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
         vals = env.setdefault(target_id, [])
         if val not in vals:
             vals.append(val)
-    # Walk in source order so top-level `p = '/tmp/'; p += '../...'` evaluates against current constant(s),
-    # while function args, loops, unpacking, and any dynamic RHS invalidate `p` (fail-closed to _QUOTED_PATH).
     def _scan_stmt(stmt) -> None:
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
             args_obj = stmt.args

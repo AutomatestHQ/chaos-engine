@@ -27,3 +27,6 @@ def scheduler_flag(command: str, *, enabled: bool, scheduler: str = "") -> dict:
   return {"flagged": not inside, "command": command, "scheduler": sched}
 def guard_enabled() -> bool:
   return os.environ.get("CHAOS_ENGINE_REQUIRE_SCHEDULER", "").strip() in {"1", "true", "yes"}
+def unattended_guard(initiator_kind, watched, **caps):
+  from runtime.cob_openbot import unattended_block
+  return unattended_block(initiator_kind, watched, **caps)

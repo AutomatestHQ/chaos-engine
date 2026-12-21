@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Copy the entrypoint and identity into the rules directory Grok reads.
-
 Grok puts `.grok/rules/*.md` in the model prompt, for the session and for a
 subagent. SessionStart stdout is not model context. SessionStart systemMessage
 is a hook annotation outside the prompt, and the session-start locator is
@@ -34,7 +33,6 @@ HOST_GAPS = {
 }
 COMPANIONS = """\
 # ChaosEngine load
-
 `.grok/rules/entrypoint.md` is the ChaosEngine core card and is already in this session. Follow it.
 `.grok/rules/identity.md` is the identity and is already in this session. Follow it.
 Skills are one source at `.chaos-engine/skills/<name>/SKILL.md`. The entrypoint routes them. Read that file when its description matches the task.
@@ -129,7 +127,6 @@ def publish(project: Path) -> list[str]:
     return written
 def injected_prompt_bytes(project: Path, audience: str, *, host: str = "grok") -> bytes | None:
     """Bytes Grok puts in the model prompt for this audience.
-
     Session and subagent both read `.grok/rules`. A hook systemMessage is not
     included. Other hosts are a named gap and return None.
     """

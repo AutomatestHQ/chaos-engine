@@ -56,7 +56,6 @@ def _cite(issues: list[int]) -> dict:
     return result
 def next_step(instructions: object, criteria: object = None, nudge: str = "") -> dict:
     """Return stop, a follow-up citation, or one implementation step.
-
     A completion nudge after a stop cites an open follow-up and still
     stops, with no branch. Negation applies only inside its own sentence.
     """

@@ -162,14 +162,11 @@ def _verify_executable(exec_tok: str, data_root: Path) -> tuple[bool, bool]:
     if managed_pys:
         for cand in managed_pys:
             try:
-                # Allow the installer-created managed symlink itself (e.g. bin/python3),
-                # while rejecting untrusted external symlinks pointing at it.
                 if resolved == cand.resolve() and (not p.is_symlink() or p == cand):
                     return True, False
             except OSError:
                 continue
         return False, False
-    # No managed python binary on disk (lightweight test sandbox): allow running or standard installed python only.
     name = p.name.casefold()
     if not (name.startswith("python") or name == "py.exe"):
         return False, False

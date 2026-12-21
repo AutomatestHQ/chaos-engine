@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Session-start token-economy receipt and doctor check (#7242). Stdlib only.
-
 One receipt line replaces the old entry retrieve hint. Doctor's `token-economy`
 row fails when any core always-on card or the lazy map is missing or stale.
 """
@@ -26,7 +25,6 @@ CORE_CARDS = {
 }
 PERSONA_MAX_BYTES = 2048
 MISSING = "missing-fresh-install"
-# Doctor fails when a shipped ethics or identity card does not match.
 ETHICS_TEXT_SHA256 = {
     "companions/ethics-card.md": "a84dc2ac02ad3a377b20fdca2cbb1943a24bbdacc58985d6c8036c25aa6ba397",
     "references/ethical-conduct.md": "6a23e2435d38abf3e4e3991daf6b713c5b522b63d00dd859ce839e8af52636d2",
@@ -75,7 +73,6 @@ def _drawer_count(palace: Path) -> int | None:
     return int(row[0]) if row else 0
 def store_states(project: Path) -> tuple[str, str]:
     """`ready` when a store exists on disk; fresh installs report it honestly.
-
     Entry uses the env override or the project-local path. It does not spawn git.
     """
     try:
@@ -200,8 +197,6 @@ def doctor_check(root: Path = HERE) -> tuple[str, str]:
         current = (root / harness_map.MAP).read_text(encoding="utf-8")
     except Exception:
         return "fail", "harness map missing"
-    # Installs ship a subset of the source tree, so the map may list absent files;
-    # every installed harness file must still be listed (completeness).
     if current.lstrip().startswith("# Harness map (dispositioned)"):
         import re as _re
         mapped = harness_map.mapped_files(root)

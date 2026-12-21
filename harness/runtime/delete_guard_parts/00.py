@@ -1,6 +1,5 @@
 """
 #7251: refuse deletes of work that exists nowhere else.
-
 Used by the PreToolUse hook (hooks/guard.py) and by hookless bots through
 ``tool.py delete-check <paths>`` or ``tool.py delete-check --command "<cmd>"``.
 Inside git a target must be tracked, clean, and pushed (an upstream exists and
@@ -55,9 +54,6 @@ import urllib.error
 import urllib.request
 STATE_DIR = ".chaos-engine-state"
 ALLOW_FILE = "delete-allow.txt"
-# Per-session created-paths manifest (scoped temp). Exact paths listed here may be
-# deleted without an owner code when the HMAC verifies and the path is contained;
-# never-touch still wins. Env overrides the path. HMAC key stays outside the tree.
 SESSION_CREATED_MANIFEST_ENV = "CHAOS_SESSION_CREATED_MANIFEST"
 SESSION_CREATED_MANIFEST_NAME = "created-paths.json"
 SESSION_MANIFEST_HMAC_ENV = "CHAOS_SESSION_MANIFEST_HMAC"
@@ -67,7 +63,6 @@ SESSION_MANIFEST_SCHEMA = 3
 SESSION_MANIFEST_SEAL_SUFFIX = ".seal"
 SESSION_SEAL_SCHEMA = 1
 SESSION_SEAL_TIME_TOLERANCE_S = 2.0
-# Git env vars that redirect discovery / index / objects — never inherit into _git.
 _GIT_ENV_BLOCKLIST = frozenset(
     {
         "GIT_DIR",
@@ -87,14 +82,11 @@ _GIT_ENV_BLOCKLIST = frozenset(
     }
 )
 _GIT_ENV_PREFIX_BLOCKLIST = ("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")
-# Relative roots treated as CE-managed for primary-SHA restore (checkout, never delete).
 CE_MANAGED_PREFIXES = (".chaos-engine/",)
 ACK_ENV = "CHAOS_DELETE_ACK"
 CODE_TTL = 1800
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-# No code unlocks these: a path segment matching a name, or a browser profile dir.
 NEVER_NAMES = ("ROG*", "yt", "designer-ws.git.retired", "signed-renders")
-# Old renders inside yt/ (not yt/meta/) such as clip.r3.mp4 go through the owner-code flow.
 YT_RENDER = re.compile(r".+\.r\d+\.mp4")
 NEVER_PATTERNS = (
     "**/.config/google-chrome*/**",
@@ -108,7 +100,6 @@ NEVER_PATTERNS = (
     "**/id_ed25519",
 )
 NEVER_FILE = Path("~/.config/chaos-engine/never-delete.txt")
-# #7525: exact-file allowlist of verified uploaded yt files (local/env only; not committed).
 YT_VERIFIED_ENV = "CHAOS_YT_VERIFIED_DELETE"
 YT_VERIFIED_FILE = Path("~/.config/chaos-engine/yt-verified-delete.txt")
 YT_VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
@@ -119,7 +110,6 @@ YT_OEMBED_SOFT_TTL = 60  # network/5xx: short negative cache so outages do not l
 YT_EXPECTED_AUTHORS_ENV = "CHAOS_YT_EXPECTED_AUTHORS"  # optional comma-separated oEmbed author_name values
 YT_OEMBED_UA = "Mozilla/5.0 (compatible; ChaosEngine-delete-guard/2)"
 _youtube_video_verifier: Callable[[str], bool] | None = None
-# Generic scratch: temp, caches, build output, video render output.
 DEFAULT_ALLOW = (
     str(Path(tempfile.gettempdir()).resolve() / "**"),
     "~/.cache/**",
@@ -145,13 +135,11 @@ DELETE_WORD = re.compile(
     r"-exec(?:dir)?\s+\S*rm\b"
 )
 UNSURE = re.compile(r"\$|`|<\(|>\(")
-# `{a,b}` and `{1..3}` are shell brace lists. A literal `{name}` is not.
 _BRACE_EXPANSION = re.compile(r"\{[^{}]*(?:,|\.\.)[^{}]*\}")
 _INDIRECT_PY_DELETES = frozenset({"remove", "unlink", "rmtree", "rmdir", "removedirs"})
 RMTREE = re.compile(
     r"(?:shutil\.rmtree|os\.remove|os\.unlink|os\.rmdir|os\.removedirs|\.unlink|\.rmtree|\.rmdir)\s*\(\s*(?P<arg>[^)]*)\)"
 )
-# Path('literal').unlink() / .rmdir() / .rmtree() — path is in the constructor, not the call.
 PATHLIB_DELETE = re.compile(
     r"""(?:pathlib\.)?Path\s*\(\s*(?:r|R)?(['"])(?P<path>[^'"]+)\1\s*\)\s*\.\s*(?:unlink|rmdir|rmtree)\b"""
 )
@@ -175,37 +163,24 @@ _TIME_SHORT_FLAGS = frozenset("pvaql")
 _TIME_SHORT_ARGS = frozenset("of")
 _STDBUF_LONG_VALUES = ("--input", "--output", "--error")
 _SCRIPT_DOT_COMMANDS = frozenset({"source", "."})
-# ``source`` / ``.`` read these paths from the attached heredoc, here-string, or pipe.
-# ``/proc/thread-self/fd/0`` is the same open file description as ``/proc/self/fd/0``.
 _STDIN_SCRIPT_PATHS = frozenset({
     "/dev/stdin",
     "/proc/self/fd/0",
     "/proc/thread-self/fd/0",
     "/dev/fd/0",
 })
-# A literal ``$(echo ...)`` / ``$(printf ...)`` head is rewritten only when the
-# printed token is absolute, or has no slash and no leading dot, and its
-# basename is one of these read-only commands. ``./ls``, ``../ls``, and
-# ``foo/ls`` stay computed heads. ``perl``, ``ruby``, ``node``, shells, and
-# delete tools stay computed heads.
 _SAFE_LITERAL_HEADS = frozenset({
     "ls", "echo", "printf", "pwd", "date", "true", "false",
     "uname", "whoami", "id", "cat", "head", "tail", "wc", "grep", "rg",
 })
-# Absolute POSIX heads are trusted only in these directories. Subdirectories,
-# ``/usr/local/bin``, ``/opt/homebrew/bin``, and ``/tmp`` stay computed heads.
 _POSIX_TRUSTED_BIN_DIRS = frozenset({"/bin", "/usr/bin"})
 _WIN_DRIVE_ABS = re.compile(r"^[A-Za-z]:[/\\]")
-# ``cat`` copies a piped script unchanged for these flags only. ``-s`` and
-# ``--squeeze-blank`` drop extra blank lines but do not hide a one-line script.
-# Any other flag can rewrite the bytes a downstream shell would execute.
 _CAT_STDIN_FLAGS = frozenset({"-", "--", "-u", "-s", "--squeeze-blank"})
 _ECHO_OPTION = re.compile(r"^-[neE]+$")
 _PRINTF_STRING_FORMATS = frozenset({"%s", "%s\n", r"%s\n"})
 _NOT_LITERAL = object()
 def _match_long_option(arg: str, flag_opts: tuple[str, ...], value_opts: tuple[str, ...]) -> str | None:
     """Resolve a GNU ``getopt_long`` unique prefix.
-
     ``flag`` is a no-arg long option, or any long option written as ``--opt=val``.
     ``value`` means the next argv element is the option's value. ``None`` means
     ``arg`` is not a unique prefix of exactly one known option.
@@ -238,7 +213,6 @@ def _time_short_cluster(token: str) -> str | None:
     return "flags"
 def _skip_time_options(arguments: list[str], index: int) -> int:
     """Skip POSIX ``-p`` and GNU ``time`` options so the timed command is visible.
-
     Covers short flags ``-p``/``-v``/``-a``/``-q``/``-l``, value shorts ``-o``/``-f``
     (clusters such as ``-pv`` and attached ``-oFILE``), GNU ``getopt_long`` unique
     prefixes of ``--verbose``/``--portability``/``--append``/``--quiet`` and
@@ -278,7 +252,6 @@ def _skip_time_options(arguments: list[str], index: int) -> int:
     return index
 def _skip_stdbuf_options(arguments: list[str], index: int) -> int:
     """Skip ``stdbuf`` ``-i``/``-o``/``-e`` and long-option prefixes, plus each mode.
-
     ``--opt=MODE`` keeps the mode on the option. ``--opt MODE`` and ``-o MODE``
     take the next argv element. ``-o0`` keeps the mode attached. ``--`` ends
     option parsing so the next word is the command.
@@ -317,8 +290,6 @@ def _head(arguments: list[str]) -> tuple[str, list[str]]:
         if _pure_command_sub_body(item) is not None:
             trusted = _trusted_command_sub_head(item)
             if trusted is None:
-                # Keep the raw `$(...)` text. Basename drops `$` when a slash
-                # sits inside the substitution (`$(echo /bin/rm)` -> `rm)`).
                 return item, arguments[index + 1 :]
             item = trusted
         head = os.path.basename(item)
@@ -335,8 +306,6 @@ def _head(arguments: list[str]) -> tuple[str, list[str]]:
             continue
         if head == "coproc":
             index += 1
-            # `coproc NAME { ... }` — the name is not the command. A simple
-            # command's first word is the command (`coproc rm ...`).
             if (
                 index + 1 < len(arguments)
                 and arguments[index] not in {"{", "("}
@@ -356,7 +325,6 @@ def _head(arguments: list[str]) -> tuple[str, list[str]]:
     return "", []
 def _computed_command_head(head: str) -> bool:
     """True when the basename `_head` returns still contains `$` or a backtick.
-
     `$VENV/bin/python` is basename `python` and stays a normal command.
     `$x` and `$(echo rm)` do not name a command this parser can see.
     A proven literal such as `$(echo ls)` is rewritten to `ls` before this check.
@@ -379,7 +347,6 @@ def _has_delete_stem(text: str) -> bool:
             if _DELETE_STEM_TOKEN.fullmatch(part):
                 return True
     return False
-# PowerShell delete verbs. Literal rmdir stays off this hint.
 _PS_DELETE_HINT = re.compile(r"(?:^|[^\w.-])(?:remove-item|ri|del)\b", re.IGNORECASE)
 _DELETE_STYLE_FLAG = re.compile(r"^-(?:[A-Za-z]*[rR]|[A-Za-z]*f[A-Za-z]*)$|^--(?:recursive|force)$|^-delete$")
 _INDIRECT_LAUNCHERS = frozenset({"sh", "bash", "zsh", "dash", "ash", "ksh", "mksh", "python", "python3", "perl", "ruby", "node", "eval"})
@@ -405,8 +372,6 @@ def _command_has_delete_hint(command: str) -> bool:
     is_gh = globals().get("_is_gh_body_command")
     texts = [command]
     if strip_gh and is_gh and is_gh(command):
-        # Only strip heredocs when command parses cleanly with zero pipes/shells/cmd_subs
-        # and every heredoc-bearing statement is a direct gh body command.
         try:
             events = _parse_shell(command)
         except ValueError:
@@ -473,7 +438,6 @@ def _literal_executable(value: str, mask: str) -> bool:
     return Path(value).name not in _INDIRECT_LAUNCHERS
 def _computed_head_assignment_safe(command: str, name: str) -> bool:
     """Only permit literal assignments to a computed command-head variable.
-
     The shell parser deliberately does not evaluate variables.  A local value is
     therefore safe only when every way it can populate ``name`` is a literal
     executable word; all builders, arrays, nested scripts, and appends fail closed.
@@ -693,7 +657,6 @@ def _refuse_computed_head(
     cwd_computed: bool = False,
 ) -> None:
     """Refuse a head this parser cannot see, except a plain ``$VAR`` with no delete hint.
-
     ``$(echo rm)``, ``$a$b``, and ``CMD=rm; $CMD file`` stay refused.
     ``"$MVN_BIN" test`` in a command that never names a delete verb does not.
     """
@@ -719,9 +682,6 @@ def _refuse_computed_head(
         and (_computed_head_assignment_safe(command, identifier) or _safe_var_py(command, identifier, words, cwd=cwd, cwd_computed=cwd_computed))
     ):
         return
-    # A substitution or property expansion is a delete only when the command
-    # names one. echo "$($lines.Count)" and $(echo ls) stay allowed.
-    # $(echo rm), $rm_bin -rf, and a head assembled into rm do not.
     if (
         identifier is None
         and not _command_has_delete_hint(command)
@@ -738,7 +698,6 @@ def _matched_clause(command: str) -> str:
     return f"matched `{span}`."
 def _collapse_leading_slashes(path: str) -> str:
     """``//dev/stdin`` and ``///dev/stdin`` are both ``/dev/stdin`` on Linux.
-
     ``os.path.normpath`` keeps a leading double slash, so collapse first.
     """
     if path.startswith("//"):
@@ -746,7 +705,6 @@ def _collapse_leading_slashes(path: str) -> str:
     return path
 def _is_stdin_script_path(path: str, cwd: Path | None = None) -> bool:
     """True when ``source`` / ``.`` would read the script from this process's stdin.
-
     Leading extra slashes collapse. A relative operand is resolved against
     ``cwd`` when that directory is known (``cd /dev && source stdin``).
     ``cd /dev/fd`` follows the symlink to ``/proc/<pid>/fd``, so ``source 0``
@@ -810,7 +768,6 @@ def _windows_system_root(system_root: str | None) -> str:
     return r"C:\Windows"
 def _windows_printed_head_is_safe(token: str, system_root: str | None) -> bool:
     """True when a drive path's parent is exactly ``System32`` and the base is safe.
-
     One trailing ``.exe`` is stripped. ``.cmd`` / ``.bat`` / ``.com``, ADS
     (``name:stream``), trailing dots or spaces, UNC, ``\\\\?\\``, drive-relative
     paths, and subdirectories are refused. Comparison is lexical ``ntpath`` only.
@@ -838,7 +795,6 @@ def _windows_printed_head_is_safe(token: str, system_root: str | None) -> bool:
     return base in _SAFE_LITERAL_HEADS
 def _printed_head_is_safe(token: str, *, system_root: str | None = None) -> bool:
     """True when ``token`` is a read-only command in a trusted location.
-
     A bare name such as ``ls`` is allowed. ``./ls``, ``../ls``, and ``foo/ls``
     are not. An absolute POSIX path must normalize, with
     ``_collapse_leading_slashes`` and ``posixpath.normpath``, so its parent is
@@ -848,7 +804,6 @@ def _printed_head_is_safe(token: str, *, system_root: str | None = None) -> bool
     resolves the filesystem and never uses a prefix check.
     """
     if _WIN_DRIVE_ABS.match(token):
-        # Drive letters are absolute only on Windows. POSIX treats them as relative.
         if os.name != "nt" and system_root is None:
             return False
         return _windows_printed_head_is_safe(token, system_root)
@@ -868,7 +823,6 @@ def _printed_head_is_safe(token: str, *, system_root: str | None = None) -> bool
     return base in _SAFE_LITERAL_HEADS
 def _literal_stdio_command(inner: str) -> str | None:
     """Word printed by one literal ``echo`` or ``printf``, with no other syntax.
-
     ``echo ls`` and ``printf echo`` qualify. A second command (``echo r; echo m``),
     a format (``printf '%s%s' r m``), a redirection, or any ``$`` / backtick does not.
     """
@@ -906,7 +860,6 @@ def _literal_stdio_command(inner: str) -> str | None:
     return token
 def _trusted_command_sub_head(word: str) -> str | None:
     """Read-only command name printed by ``$(echo ls)`` / ``$(printf echo)``, else None.
-
     The printed basename must be on ``_SAFE_LITERAL_HEADS``. ``$(echo perl)``,
     ``$(echo ruby)``, ``$(echo node)``, ``$(echo rm)``, and ``$(echo r; echo m)``
     return None so the raw substitution stays a computed head.
@@ -920,7 +873,6 @@ def _trusted_command_sub_head(word: str) -> str | None:
     return printed
 def _echo_escape_option(token: str) -> bool:
     """True when ``token`` is an ``echo`` cluster that includes ``-e`` or ``-E``.
-
     ``-ne`` and ``-en`` count. ``-n`` alone does not.
     """
     return bool(_ECHO_OPTION.fullmatch(token) and any(char in "eE" for char in token[1:]))
@@ -930,11 +882,9 @@ def _active_brace_operand(command: _SimpleCommand, arguments: list[str]) -> bool
     return any(_brace_expansion_is_active(item, mask) for item, mask in _zip_masks(arguments, masks))
 def _literal_echo_printf_text(command: _SimpleCommand) -> str | object | None:
     """Stdout of one ``echo`` or ``printf``, when a pipe feeds it to a shell.
-
     ``None`` means the command is not ``echo`` or ``printf``. ``_NOT_LITERAL``
     means it is, but the text is computed or not a proven literal. A string is
     the proven text (``echo 'rm -f only.txt'`` and ``printf '%s' 'rm -f only.txt'``).
-
     ``echo -e`` / ``-E`` (including ``-ne`` and ``-en``), a backslash in an
     ``echo`` operand, or an active unquoted brace expansion is not literal.
     Quoted braces stay the literal characters.
@@ -1033,7 +983,6 @@ def _git_worktree_remove_targets(
     arguments: list[tuple[str, str | None]],
 ) -> tuple[list[tuple[str, str | None]], bool]:
     """Return ``(worktree_paths, forced)`` for one ``git worktree remove`` argv (#489).
-
     A shell loop is already split into one argv per iteration, including
     ``git worktree remove --force "$path"``. Computed operands stay in the
     list. Expanding them raises ``Unsure``; the hook protocol names that
@@ -1128,7 +1077,6 @@ def _cd_target(arguments: list[str]) -> str:
     return "~"
 def _needs_computed_cwd(raw_paths: list[str]) -> bool:
     """True when a delete operand is resolved against the shell's current directory.
-
     Absolute paths (and ``~`` paths) do not use the cwd, so a prior ``cd "$T"``
     does not make them ambiguous. Relative operands and ``$``/command
     substitutions do.
@@ -1387,7 +1335,6 @@ def _is_getattr_call(func: ast.AST, getattr_names: set[str], builtin_mods: set[s
     return _is_getattr_value(func, getattr_names, builtin_mods)
 def _is_object_getattribute(node: ast.AST, builtin_mods: set[str]) -> bool:
     """``object.__getattribute__`` or ``builtins.object.__getattribute__``.
-
     The call is two arguments, the same shape as ``getattr(obj, name)``.
     """
     if not isinstance(node, ast.Attribute) or node.attr != "__getattribute__":
@@ -1420,7 +1367,6 @@ def _is_vars_value(
     getattr_names: set[str] | None = None,
 ) -> bool:
     """True when ``node`` evaluates to the ``vars`` builtin.
-
     Covers ``vars``, ``v = vars``, ``(v := vars)``, ``builtins.vars``,
     ``__builtins__['vars']`` / ``builtins['vars']`` (folded keys included),
     ``getattr(builtins, 'vars')``, ``vars.__call__``,
@@ -1486,7 +1432,6 @@ def _is_indirect_getattr_delete(
     builtin_mods: set[str],
 ) -> bool:
     """``getattr(obj, "remove"|"unlink"|"rmtree"|"rmdir"|"removedirs")``, folded strings too.
-
     ``builtins.getattr``, ``__builtins__.getattr``, ``import builtins as b``,
     ``from builtins import getattr as ga``, and a simple ``g = getattr``
     assignment match a bare ``getattr``.
@@ -1539,7 +1484,6 @@ def _vars_invocation_shape(
     vars_names: set[str],
 ) -> str:
     """``zero``, ``plain``, ``ambiguous``, or ``""`` when ``node`` is not ``vars(...)``.
-
     ``vars()`` is ``zero``. ``vars(os)`` / ``vars(shutil)`` with one plain name
     is ``plain``. A star, a keyword, or any other argument is ``ambiguous``.
     """
@@ -1591,7 +1535,6 @@ def _vars_or_getattr_module_dict(
     vars_names: set[str] | None = None,
 ) -> str | None:
     """``vars(os)`` and ``getattr(os, '__dict__')`` are that module's ``__dict__``.
-
     ``vars`` includes aliases (``v = vars``, ``from builtins import vars as v``)
     and ``builtins.vars`` / ``__builtins__.vars``. ``vars()`` with no argument is not.
     """

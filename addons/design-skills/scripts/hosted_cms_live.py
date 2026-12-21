@@ -1,6 +1,5 @@
 """
 Live header measure for L28/L36 (optional Selenium + Chrome).
-
 Fetches home + page URLs at HEADER_VIEWPORTS, reads logo/nav boxes and
 documentElement.clientWidth, and returns a header_measure viewports map
 suitable for check_cms_header_delta / check_livecms.

@@ -107,7 +107,6 @@ def _format_triage_lines(threads: object, bots: object) -> str:
     return ("\n" + "\n".join(lines)) if lines else ""
 def merge_readiness_reason(snapshot: Mapping) -> str:
     """Empty when merge is allowed. A denial when checks or review threads are not ready.
-
     A pending check is not success. An empty check list has not finished.
     A skipped required check is not success. When at least one check is
     required, only that set is decided: ``isRequired: false`` does not block.
@@ -315,8 +314,6 @@ def _is_newer_check(candidate: Mapping, current: Mapping) -> bool:
     cur_ep, cur_raw = _check_effective_ts(current)
     cand_done = _check_is_completed(candidate)
     cur_done = _check_is_completed(current)
-    # Fail closed: an untimestamped active check (e.g. freshly QUEUED/PENDING) without
-    # a distinguishing databaseId must never be overwritten by an older COMPLETED run.
     if not cand_raw and not cand_done and cur_done:
         return True
     if not cur_raw and not cur_done and cand_done:
@@ -349,7 +346,6 @@ def _collapse_superseded_checks(checks: list) -> list:
     return collapsed
 def checks_from_rollup_contexts(nodes: list) -> list:
     """Map GraphQL status-check nodes to the dicts ``merge_readiness_reason`` reads.
-
     ``isRequired`` is copied only when GitHub returned a boolean. A missing flag
     stays unmarked so the gate treats that check as required. Superseded runs
     for the same check name/workflow collapse to the latest run (#823).
@@ -426,7 +422,6 @@ def _marked_required_checks(
     owner: str, name: str, number: str, pr_id: str, *, cwd: Path | None = None
 ) -> tuple[list | None, str]:
     """Return checks with ``isRequired`` set, or ``(None, "")`` when the query cannot be read.
-
     A rollup that does not fit in one page is an error. A failed query falls
     back to the unmarked REST rollup instead of allowing every skip.
     """
@@ -833,11 +828,9 @@ def _merge_command_segments(command: str) -> list[tuple[str, str]]:
     return parts
 def _merge_command_statements(command: str) -> list[str]:
     """Split on ``&&``, ``||``, ``;``, ``|``, ``&``, and newlines outside quotes.
-
     A separator inside ``--body`` must stay one merge statement. A quote-blind
     split turns that statement into fragments ``shell_tokens`` cannot read, and
     the gate then allows the merge.
-
     An odd run of unquoted backslashes before a newline (or CRLF) is a continuation:
     drop that one backslash and do not split. An even run is a real separator.
     A newline inside quotes stays in that statement.
@@ -1386,7 +1379,6 @@ def _consume_runner_reclaim_waiver(snapshot: Mapping) -> None:
         pass
 def merge_before_ready_reason(command: str, probe=None, *, cwd: Path | None = None) -> str:
     """Refuse ``gh pr merge`` until the required checks are ready and review threads are resolved.
-
     A skipped or neutral check outside the required set does not block. A failed,
     cancelled, or pending check blocks when it is required and when no check is
     marked required. An unmarked skip blocks. An empty check list is not success.
@@ -1431,7 +1423,6 @@ def merge_before_ready_reason(command: str, probe=None, *, cwd: Path | None = No
                 kwargs["cwd"] = part_cwd
             snapshot = reader(target, **kwargs)
         except Exception:
-            # Any probe failure denies the merge. Allowing it would merge on unread checks.
             return "ChaosEngine refused gh pr merge: the pull request checks could not be read."
         if not isinstance(snapshot, Mapping):
             return "ChaosEngine refused gh pr merge: the pull request checks could not be read."
@@ -1533,7 +1524,6 @@ def _has_sub_outside_single_quotes(command: str) -> bool:
     while index < len(command):
         char = command[index]
         if char == "'":
-            # skip everything inside single quotes
             end = command.find("'", index + 1)
             index = end if end != -1 else len(command)
             continue
@@ -1943,7 +1933,6 @@ def denied_reflection_retry(command: str, *, cwd: Path | None = None) -> bool:
     return invocation is not None and reflection_recovery(command, cwd=cwd) is None
 def reflection_only_commands(commands: tuple[str, ...], *, cwd: Path | None = None) -> bool:
     """True when every inspected command is the installed reflection controller.
-
     Proof text may name an HTTP route or a push. That text is not a second
     command. A joined shell, or any hidden process, still fails closed.
     """
@@ -2065,7 +2054,6 @@ _INSTALL_DIR = "chaos-engine"
 _INSTALL_SCRIPT = "install.sh"
 def _installer_url(url: str) -> tuple[str, str] | None:
     """Owner and repo for a raw install.sh URL, else None.
-
     The longer ``/chaos-engine/install.sh`` marker wins so a nested script is
     not parsed as the repository-root ``install.sh`` one-liner.
     """
@@ -2142,8 +2130,6 @@ def _load_install_host_ids() -> frozenset[str]:
             except Exception:
                 continue
     return _FALLBACK_INSTALL_HOST_IDS
-# Derived from canonical runtime/install_options.py (closed set so a host token cannot
-# hide a substitution).
 _INSTALL_HOST_IDS = _load_install_host_ids()
 _STDOUT_REDIRECT_OPS = frozenset({">", ">>", "1>", "1>>", "2>", "2>>", "&>", "&>>"})
 _STDOUT_DUP = frozenset({"2>&1", "1>&2"})
@@ -2179,7 +2165,6 @@ def _installer_shell(shell: list[str], url: str) -> bool:
     return len(extra) == 2 and extra[0] == "--hosts" and extra[1] in _INSTALL_HOST_IDS
 def documented_installer_command(command: str) -> tuple[str, str] | None:
     """Owner and repo when one statement is ``curl -fsSL URL | bash -s -- URL``.
-
     The tail may be ``--hosts <install client id>`` and stdout redirects.
     Compounds are not one statement; the scope check walks those separately.
     """
@@ -2220,7 +2205,6 @@ def _origin_slug(project: Path) -> str:
         completed.stdout.strip(),
     )
     return match.group(1) if match else ""
-# Published consumer one-liners. Plaintext slugs; both URL shapes are allowed.
 _PUBLISHED_INSTALLERS = frozenset({
     "AutomatestHQ/shaft".casefold(),
     "AutomatestHQ/chaos-engine".casefold(),
@@ -2295,7 +2279,6 @@ def _unquoted_shell_spans(line: str) -> list[bool]:
                 stack.pop()
             i += 1
             continue
-        # Outside quotes (top == "" or top == "subst").
         if ch == "\\" and i + 1 < n:
             flags[i] = True
             flags[i + 1] = True
@@ -2970,7 +2953,6 @@ def _js_process_commands(source: str) -> tuple[tuple[str, ...], str]:
     return tuple(commands), hidden
 def _python_test_module(arguments: list[str]) -> bool:
     """pytest, unittest, and nose files are fixtures, not commands to mine.
-
     ``-m`` counts only before the script path. ``python3 evil.py -mpytest`` runs the file.
     """
     module = None
@@ -3125,11 +3107,9 @@ _INSTALL_SH_DELETE_LINES = frozenset({
 })
 def _is_verified_project_install_sh(script: str, cwd: Path) -> bool:
     """True for this tree's install.sh whose deletes are the temp dirs and the restore.
-
     The shell removes only the bootstrap work dir and the pre-install snapshot.
     ``path.unlink()`` is the restore helper dropping a file the snapshot does not
     contain. Any other delete line is not that script.
-
     A non-comment pipe into a shell (optional path prefix or ``.exe``), ``git clean``
     with global options before ``clean``, or ``find`` ``-delete``/``-exec``/``-execdir``
     is not that script.
@@ -3318,7 +3298,6 @@ def _code_bodies(command: str, cwd: Path) -> list[tuple[str, str, str]]:
     return bodies
 def mid_cycle_guard(orchestrator_snapshot: dict) -> str:
     """Mid-cycle guard: block merge if review1 or ci_analyst are active.
-
     Returns empty string when merge is allowed. A denial when review1 or
     ci_analyst are running and the mid-cycle barrier is active.
     """

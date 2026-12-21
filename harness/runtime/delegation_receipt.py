@@ -41,3 +41,6 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     sys.stdout.write(format_report(payload))
     return 0
+def attributed_receipt(initiator_kind, watched):
+    from runtime.cob_openbot import receipt_ok
+    return receipt_ok(initiator_kind, watched)

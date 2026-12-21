@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Keep ChaosEngine loaded in every checkout a host can start in (#6178).
-
 The overlay (`.chaos-engine/`) and generated host files are untracked, so a
 linked git worktree or a fresh clone starts without them. This module:
-
 * `verify_ce_loads(cwd)` reports, per supported host, whether a session that
   starts in `cwd` (or any subdirectory) would load ChaosEngine.
 * `materialize(primary, session)` copies the overlay and missing untracked
@@ -23,13 +21,11 @@ linked git worktree or a fresh clone starts without them. This module:
 * `recover_session(primary, session)` repairs half-applied upgrades.
 * `linked_worktree_reason(path)` returns a one-line refusal for installers
   run inside a linked worktree, naming the primary checkout.
-
 Timing budget: prefer `upgrade_session` / `materialize` over
 `CHAOS_ENGINE_ALLOW_LINKED_WORKTREE=1` + full `install.py install` (observed
 ~227s across 17 worktrees). Target: well under 5s per worktree when VERSION
 matches (hash skip); under ~15s when overlay files need upgrade without a
 plugin marketplace round-trip.
-
 Standard library only; runs on Windows, macOS, and Linux.
 """
 from __future__ import annotations
@@ -80,7 +76,6 @@ HOOK_HOSTS = (
     "antigravity",
 )
 INSTRUCTION_ONLY_HOSTS = tuple(h for h in getattr(_ce_load_module("ce_install_options_canonical", Path(__file__).resolve().with_name("install_options.py"), cache=True), "INSTRUCTION_ONLY_HOST_IDS", ("grok-bot", "openbot")) if h != "independent-bot") if Path(__file__).resolve().with_name("install_options.py").is_file() else ("grok-bot", "openbot")
-# Bots that auto-load nothing start from the bot entry; independent bots use the grok-bot path.
 BOT_ENTRY = "chaos-engine/references/bot-entry.md"
 BOT_HOSTS = ("grok-bot", "openbot")
 HOSTS = (*HOOK_HOSTS, *INSTRUCTION_ONLY_HOSTS)
@@ -97,7 +92,6 @@ HOST_FILES = {
     "antigravity": ("AGENTS.md", ".agents/hooks.json"),
 }
 SHARED_FILES = ("AGENTS.md", ".mcp.json", ".claude/agents", ".codex/agents")
-# Paths CE may write that consumers commonly edit — keep strict provenance.
 CONSUMER_EDITABLE = frozenset(
     {
         "AGENTS.md",
@@ -119,10 +113,8 @@ AGENT_GLOBS = (
 )
 UPGRADE_BACKUP_DIR = ".chaos-engine-state/upgrade-backup"
 SKIP_PARTS = {"__pycache__", ".pytest_cache"}
-# Timing budget note (seconds) for callers / docs.
 MATERIALIZE_BUDGET_S_PER_WORKTREE = 5.0
 UPGRADE_WITH_PLUGINS_BUDGET_S = 15.0
-# Designer 2026-10-31: designer-workspace 43s > 30s slow mark.
 SLOW_INSTALL_MARK_S = 30.0
 class OverlayLocalEditError(RuntimeError):
     """Session file diverges from source and from the last materialized hash."""
@@ -349,7 +341,6 @@ def unadopt(
     verify_against_primary: bool = True,
 ) -> list[str]:
     """Remove CE-adopted host files only if unmodified.
-
     Uses ``adopted-paths.json`` when present, or verifies files under
     ``ADOPTED_HOST_PREFIXES`` against ``primary`` by SHA-256 when the manifest
     is absent (unless ``verify_against_primary=False``). Refuses fail-closed on
@@ -395,13 +386,11 @@ def unadopt(
             if not matches:
                 raise OverlayLocalEditError(f"unadopt refused {rel}: modified after adoption")
             verified_targets.append((rel, target))
-        # Check for unrecorded untracked files inside any adopted directory tree.
         recorded_set = {_normalize_owned_rel(k) for k in entries}
         checked_roots: set[Path] = set()
         for rel in recorded_set:
             parts = rel.split("/")
             if len(parts) >= 2:
-                # Walk from the adopted top-level host subtree (e.g., .grok or .claude/skills)
                 top = session_r / parts[0]
                 if parts[0] in {".github"} and len(parts) >= 3:
                     top = session_r / parts[0] / parts[1]
@@ -436,7 +425,6 @@ def unadopt(
 def _rel_key(session: Path, target: Path) -> str:
     session_r = session.resolve()
     abs_target = target if target.is_absolute() else session_r / target
-    # Avoid resolve() on missing paths (which anchors at CWD); normpath under session.
     if abs_target.exists():
         return abs_target.resolve().relative_to(session_r).as_posix()
     normalized = Path(os.path.normpath(str(abs_target)))
@@ -463,7 +451,6 @@ def _diff_hint(source: Path, destination: Path, *, limit: int = 12) -> str:
 def _replace_with_copy(source: Path, destination: Path) -> None:
     """
     Write the new bytes beside the destination, then replace it.
-
     The old file stays on disk until the copy is complete (#7964).
     """
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -562,7 +549,6 @@ def _copy(source: Path, destination: Path, *, session: Path, manifest: dict[str,
         )
 def _clean_stale_leftovers(primary: Path, session: Path, manifest: dict[str, str], removed: list[str]) -> None:
     """Remove session overlay files we previously materialized that primary no longer has.
-
     Only touches paths recorded in the materialize manifest (self-created leftovers).
     Never deletes never-touch / protected content outside that set.
     """
@@ -585,11 +571,9 @@ def _materialize_relatives(primary: Path) -> list[str]:
     return list(dict.fromkeys(relatives))
 def materialize(primary: Path, session: Path, *, transactional: bool = True) -> list[str]:
     """Copy/upgrade the overlay and host files from `primary` into `session`.
-
     Returns paths newly written (copied or upgraded). Idempotent: a second call
     with the same primary leaves current files untouched. Raises
     ``OverlayLocalEditError`` when a session file has local edits.
-
     When ``transactional`` (default): preflight every path before writing;
     on refusal write nothing; on mid-write failure roll back from a session-dir
     backup; ``VERSION`` is written last.
@@ -625,11 +609,8 @@ def materialize(primary: Path, session: Path, *, transactional: bool = True) -> 
         _save_manifest(session, manifest)
         _record_adopted_from_manifest(session, manifest)
         return copied + upgraded
-    # --- transactional path ---
     preflight_deferred: list[tuple[Path, Path, str]] = []
     refusals: list[str] = []
-    # Preflight every relative (skip VERSION first pass semantics via skip_version
-    # on TREE walk); collect ALL refusals before writing anything.
     for relative in relatives:
         try:
             _copy(
@@ -646,7 +627,6 @@ def materialize(primary: Path, session: Path, *, transactional: bool = True) -> 
             )
         except OverlayLocalEditError as error:
             refusals.append(str(error))
-    # Deduplicate deferred entries by key (VERSION may appear once).
     seen_keys: set[str] = set()
     unique_deferred: list[tuple[Path, Path, str]] = []
     for item in preflight_deferred:
@@ -665,9 +645,7 @@ def materialize(primary: Path, session: Path, *, transactional: bool = True) -> 
         copied.clear()
         upgraded.clear()
         unchanged.clear()
-        # Write everything except VERSION first.
         _pass(dry_run=False, skip_version=True)
-        # VERSION last.
         version_src = primary / VERSION_REL
         if version_src.is_file():
             _sync_file(
@@ -679,8 +657,6 @@ def materialize(primary: Path, session: Path, *, transactional: bool = True) -> 
                 copied=copied,
                 unchanged=unchanged,
             )
-        # L92: fail closed when an intended VERSION is present but session differs.
-        # Fixtures without VERSION files skip (nothing to assert).
         intended = _read_version(primary)
         installed = _read_version(session)
         if intended and intended != installed:
@@ -699,7 +675,6 @@ def materialize(primary: Path, session: Path, *, transactional: bool = True) -> 
     return list(dict.fromkeys(copied + upgraded))
 def _is_exit0_stub(path: Path) -> bool:
     """True for a short file whose only job is to exit 0.
-
     The real guard and launcher are large programs that may mention
     ``SystemExit(0)`` on a filtered-tool path. Those are not stubs.
     """
@@ -721,8 +696,6 @@ def _is_exit0_stub(path: Path) -> bool:
     if len(folded) >= 800 or "hook_event_name" in folded or "catastrophic" in folded:
         return False
     return True
-# guard.py loads these siblings by filename. A copy that omits one crashes
-# the shipped guard with "lifecycle core is unavailable" or the kernel equivalent.
 _REQUIRED_DELEGATE_HOOKS = (
     "guard.py",
     "launch.py",
@@ -734,9 +707,6 @@ _REQUIRED_DELEGATE_HOOKS = (
     "reflection.py",
     "session_scratch.py",
 )
-# kernel.py loads this from the overlay root (parent of hooks/) on every
-# session-scoped PreToolUse. Omitting it raises FileNotFoundError, which the
-# lifecycle protocol reports as invalid JSON and blocks the tool.
 _REQUIRED_DELEGATE_ROOTS = ("session_token_usage.py",)
 def _reject_primary_hook(path: Path) -> None:
     if path.is_symlink():
@@ -763,7 +733,6 @@ def _module_file(module_dir: Path, name: str) -> Path:
     return module_dir / name
 def _delegate_layout(primary: Path) -> tuple[Path, Path]:
     """Return ``(hooks_dir, module_dir)`` for the primary's real hook files.
-
     Installed projects keep both under ``.chaos-engine/`` or ``chaos-engine/``.
     A root-layout primary keeps ``hooks/`` and a flat ``worktree_overlay.py``
     at the repository root when those nested paths are absent. This checkout
@@ -791,7 +760,6 @@ def _delegate_hook_names(hooks: Path) -> tuple[str, ...]:
                 continue
             names.append(path.name)
     return tuple(names)
-# Doctor host rows require these thin pointers. Same depth, one canonical link.
 _HOST_SKILL_POINTERS = (
     ".agents/skills/chaos-engine/SKILL.md",
     ".claude/skills/chaos-engine/SKILL.md",
@@ -835,12 +803,10 @@ def _host_skill_pointers(
             continue
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(_HOST_SKILL_POINTER)
-        # Same key and sha256 _sync_file records, so a later primary file can replace this.
         manifest[_rel_key(session, destination)] = _file_sha256(destination)
         copied.append(relative)
 def ensure_delegate_hooks(primary: Path, session: Path) -> list[str]:
     """Copy the primary launcher, guard, and sibling modules as regular files.
-
     Uses the materialize file copy. Raises when a required primary hook is
     missing, a symlink, or an exit-0 stub. Never writes a stub or a symlink.
     """
@@ -917,7 +883,6 @@ def ensure_delegate_hooks(primary: Path, session: Path) -> list[str]:
     return copied + upgraded
 def adopt_delegate_hooks(start: Path | None = None) -> int:
     """Locate the primary checkout with git and copy the real launcher and guard.
-
     Host locator commands run this before they exit 2. A linked worktree is not
     a child of the primary tree, so a parent walk never starts the launcher.
     Returns 0 when the required hook files are regular files. Never writes a symlink or stub.
@@ -991,7 +956,6 @@ def _read_version(root: Path) -> str:
         resolved = None
     path = root / VERSION_REL
     if not path.is_file():
-        # tracked tree may keep VERSION at chaos-engine/VERSION in repo root layout
         alt = root / "chaos-engine" / "VERSION"
         path = alt if alt.is_file() else path
     if not path.is_file():
@@ -1071,7 +1035,6 @@ def _collect_host_files_owned(
             _add_owned_tree_or_file(primary, owned, seen, rel)
 def _installer_owned_relatives(primary: Path) -> list[str]:
     """Every path CE writes for host adapters + overlay, from installer ownership.
-
     Derived from ``hosts.receipt_owned_paths()`` plus ``.chaos-engine/**`` and
     host-agent globs (any suffix). Not a hand-maintained file list. Consumer-
     editable docs stay off this set so they keep strict provenance.
@@ -1091,30 +1054,21 @@ def upgrade_session(
     primary: Path, session: Path, *, repair_plugins: bool | None = None, recover: bool = False
 ) -> dict:
     """One command: bring ``session`` to primary CE version (materialize + verify).
-
     Skips the slow plugin marketplace round-trip when VERSION already matches
     unless ``repair_plugins=True``. Always runs full auto-repair for every
     degraded doctor component, then a full doctor post-verify. Never reports
     success when doctor still shows drift (#2026.10.31.4).
-
     ``recover=True`` force-adopts CE-owned paths first (half-applied worktrees).
     """
     primary, session = Path(primary).resolve(), Path(session).resolve()
     started = time.perf_counter()
     primary_ver = _read_version(primary)
     session_ver_before = _read_version(session)
-    # Reconcile tracked host adapters the consumer never touched BEFORE
-    # materialize, so provenance refuses do not fire on stale worktree SHAs.
     _maybe_checkout_tracked_ce(primary, session)
-    # Gitignored overlay/agents (normal engine + consumer installs) are invisible
-    # to git checkout. Adopt their current hashes into the materialize manifest
-    # so stale CE-owned files upgrade instead of raising unknown provenance.
     _adopt_ce_owned(primary, session, force=recover)
     try:
         written = materialize(primary, session, transactional=True)
     except OverlayLocalEditError:
-        # Self-heal once after a partial / raced materialize: re-adopt CE-owned
-        # paths and retry. Consumer-edited non-CE files still refuse.
         _adopt_ce_owned(primary, session, force=True)
         written = materialize(primary, session, transactional=True)
     session_ver_after = _read_version(session)
@@ -1176,7 +1130,6 @@ def _managed_checkout_paths(primary: Path) -> list[str]:
     paths = [TREE, *SHARED_FILES]
     for files in HOST_FILES.values():
         paths.extend(files)
-    # Keep order stable and unique; only paths that exist on primary.
     ordered: list[str] = []
     seen: set[str] = set()
     for relative in paths:
@@ -1199,7 +1152,6 @@ def _path_has_local_edit(session: Path, relative: str) -> bool:
 def _maybe_checkout_tracked_ce(primary: Path, session: Path) -> list[str]:
     """
     Reset tracked CE/host adapters from primary HEAD when the consumer never edited them.
-
     Worktrees parked on an older SHA still carry tracked ``.chaos-engine/`` and
     host adapters (for example ``.claude/agents/``). ``materialize`` would refuse
     those as unknown provenance. Checking them out from primary HEAD first
@@ -1208,7 +1160,6 @@ def _maybe_checkout_tracked_ce(primary: Path, session: Path) -> list[str]:
     restored: list[str] = []
     if not (primary / TREE).is_dir():
         return restored
-    # Only when session is a linked worktree of the same primary.
     if primary_checkout(session) is None:
         return restored
     top = _git(session, "rev-parse", "--show-toplevel")
@@ -1221,9 +1172,6 @@ def _maybe_checkout_tracked_ce(primary: Path, session: Path) -> list[str]:
     if git is None:
         return restored
     for relative in _managed_checkout_paths(primary):
-        # Skip paths the consumer edited — except CE-owned overlay / agents,
-        # which upgrade-session always reconciles (including staged prior-CE
-        # overlays that would otherwise trip OverlayLocalEditError).
         if _path_has_local_edit(session, relative) and not _is_ce_owned_relative(relative):
             continue
         listed = _git(primary, "ls-files", relative)
@@ -1253,7 +1201,6 @@ def _is_ce_owned_relative(relative: str) -> bool:
         parent = Path(rel).parent.as_posix()
         if parent in {".claude/agents", ".codex/agents", ".cursor/agents"}:
             return True
-    # Skills / hooks / settings under host roots that CE owns.
     for prefix in (
         ".claude/skills/chaos-engine/",
         ".codex/",
@@ -1276,19 +1223,16 @@ def _is_ce_owned_relative(relative: str) -> bool:
     return False
 def _adopt_ce_owned(primary: Path, session: Path, *, force: bool = False) -> list[str]:
     """Seed the materialize manifest for stale CE-owned session files.
-
     Ownership comes from the installer (``receipt_owned_paths`` + overlay +
     host-agent globs), not a hand list. CE-owned paths that diverge from
     primary are treated as stale CE output and adopted so materialize can
     overwrite. Consumer-editable paths stay on strict provenance.
-
     ``force=True`` (recover path) adopts even when a prior manifest hash
     already matched a different value — used for half-applied worktrees.
     """
     adopted: list[str] = []
     if not (primary / TREE).is_dir():
         return adopted
-    # Allow adopt for linked worktrees; also allow recover on any session with overlay.
     if primary_checkout(session) is None and not force:
         return adopted
     manifest = _load_manifest(session)
@@ -1305,13 +1249,11 @@ def _adopt_ce_owned(primary: Path, session: Path, *, force: bool = False) -> lis
                 manifest[relative] = src_hash
                 dirty = True
             continue
-        # Diverge from primary: adopt current dest hash so stale-upgrade overwrites.
         if force or manifest.get(relative) != dest_hash:
             manifest[relative] = dest_hash
             dirty = True
             adopted.append(relative)
         elif relative not in adopted and manifest.get(relative) == dest_hash:
-            # already adopted; materialize will upgrade
             adopted.append(relative)
     if dirty:
         _save_manifest(session, manifest)
@@ -1431,7 +1373,6 @@ def _blocking_doctor_failures(after: dict) -> list[str]:
     return blocking
 def _post_upgrade_repair_and_verify(primary: Path, session: Path) -> dict:
     """Repair every degraded doctor component, then re-run doctor (fail closed).
-
     PERF (CE 2026.10.31.8): when the first doctor pass is already healthy, skip
     repair + second doctor (designer-workspace was 43s with a double pass).
     """
@@ -1525,7 +1466,6 @@ def _try_doctor_cli_ok(session: Path) -> bool:
     return str(payload.get("status") or "") == "healthy"
 def _try_repair_hosts_light(session: Path) -> bool:
     """Copy missing host pointer files only; no marketplace."""
-    # materialize already synced HOST_FILES; nothing more required for light path.
     return (session / ROUTER).is_file()
 def _try_repair_plugins(session: Path) -> bool:
     """Best-effort plugin repair via install.py --component plugins when available."""

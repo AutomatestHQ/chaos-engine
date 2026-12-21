@@ -16,7 +16,6 @@ def mega_pr_hits(plan: str) -> list[str]:
     if not ONE_PER_TICKET.search(text):
         return []
     if EPIC_OK.search(text):
-        # explicit mega-PR framing overrides a quoted anti-pattern
         return []
     return ["one-pr-per-ticket"]
 def evaluate(plan: str) -> dict:

@@ -6,7 +6,6 @@ import os
 import sys
 import time
 from pathlib import Path
-# Cold `entry` skips unused stdlib; importing this file still binds subprocess.
 _ENTRY_MAIN = __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "entry"
 if _ENTRY_MAIN:
     hashlib = json = re = runpy = shutil = subprocess = None
@@ -216,7 +215,6 @@ def entry_identity_line(installed_root: Path) -> str:
     """Repo-local ChaosEngine git identity outside allowed remotes → one warning line."""
     path = runtime_module(installed_root, "commit_identity.py")
     if not path.is_file():
-        # Source-tree layout during development.
         alt = runtime_module(installed_root.parent / "chaos-engine", "commit_identity.py")
         path = alt if alt.is_file() else path
     if not path.is_file():
@@ -423,7 +421,6 @@ def entry_output(
     role: str = "",
 ) -> str:
     """Installed re-runs print one line while the bundle is unchanged (token economy).
-
     A small fixture prints the compact tier bundle. This large repo stays on the normal bundle.
     """
     if role == "worker":
@@ -589,7 +586,6 @@ def maintain_sync(project: Path, *, runner=None) -> tuple[bool, str]:
     current = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     if current != branch:
         return True, f"sync: skipped (on {current or 'detached HEAD'}, not {branch})"
-    # Coordinator 2026-10-31: GnuTLS handshake / non-proper TLS termination on fetch.
     fetch_ok = False
     fetch_detail = ""
     for attempt in range(FETCH_RETRY_ATTEMPTS):
@@ -615,7 +611,6 @@ def maintain_sync(project: Path, *, runner=None) -> tuple[bool, str]:
             )
         )
         if not transient and attempt + 1 < FETCH_RETRY_ATTEMPTS:
-            # Unknown failure: still retry once more (network blips vary by lib).
             continue
         if not transient:
             break
@@ -672,7 +667,6 @@ def _recorded_install_source(project: Path) -> tuple[str, str]:
             branch if isinstance(branch, str) else "")
 def recorded_source(source: dict, project: Path) -> tuple[str, str]:
     """Plain `repository`/`branch` win; git-digest installs match candidates by sha256 (#6664).
-
     A consumer repository's origin is not the harness source, so the source the
     bootstrap recorded in local state is a candidate too; any candidate is used only when
     its digest matches the manifest.
@@ -913,14 +907,12 @@ def default_branch_name(root: Path) -> str:
             if probe.returncode == 0:
                 return name
     except (OSError, ValueError):
-        # No git or no probe: fall back to the first documented default below.
         pass
     return DEFAULT_BRANCH_FALLBACKS[0]
 def default_remote_ref(root: Path) -> str:
     return f"{DEFAULT_REMOTE}/{default_branch_name(root)}"
 def sync_fix_next(root: Path) -> str:
     branch = default_branch_name(root)
-    # Two lines: PowerShell 5.1 rejects ``&&``.
     return (
         f"git fetch {DEFAULT_REMOTE} {branch}\n"
         f"git merge --ff-only {DEFAULT_REMOTE}/{branch}"
@@ -962,7 +954,6 @@ def desync_notice_applies(repo: Path) -> bool:
         )
     except OSError:
         return True
-    # `symbolic-ref -q` exits 1 only for a detached HEAD; other failures keep the notice.
     return completed.returncode != 1
 def origin_main_desync_message(head: str, origin_main: str, root: Path | None = None) -> str:
     """Name HEAD != the default-branch tip and print the fast-forward fix-next (#5591)."""
@@ -1108,7 +1099,6 @@ def resolve_maven_tools_command(installed_root: Path) -> list[str]:
         )
     java, jar = runtime
     return [str(java), "-jar", str(jar), "--spring.profiles.active=no-context7"]
-# In-process stdlib scripts.
 PRODUCTION_RUNTIME = (
     "conformance.py",
     "context_rot.py",
@@ -1294,8 +1284,8 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
     if tool == "retrieve" and ("--store=skills" in arguments or any(arguments[i] == "--store" and i + 1 < len(arguments) and arguments[i + 1] == "skills" for i in range(len(arguments)))):
         from runtime.skill_brain_index import main_retrieve_skills
         return main_retrieve_skills(arguments)
-    if tool in {"verify-turn", "explore", "retrieve", "mcp", "perspectives", "skill-sync", "git-consolidate-plan", "signoff-verify", "freeze", "worktree", "pr-attest", "ideate", "bench", "wal-journal", "envelope", "eval", "heal-ci", "edit-session", "pair"}:
-        mod_name = {"verify-turn": "verify_turn.py", "explore": "explore.py", "retrieve": "retrieve.py", "mcp": "mcp_cli.py", "perspectives": "perspectives.py", "skill-sync": "skill_sync.py", "git-consolidate-plan": "git_consolidate.py", "signoff-verify": "signoff_verify.py", "freeze": "scope_freeze.py", "worktree": "worktree_lease.py", "pr-attest": "pr_attest.py", "ideate": "ideate.py", "bench": "bench_gate.py", "wal-journal": "wal_journal.py", "envelope": "envelope_contracts.py", "eval": "review_backtest.py", "heal-ci": "heal_ci.py", "edit-session": "edit_session_ledger.py", "pair": "mesh_onboard.py"}[tool]
+    if tool in {"verify-turn", "explore", "retrieve", "mcp", "perspectives", "skill-sync", "git-consolidate-plan", "signoff-verify", "freeze", "worktree", "pr-attest", "ideate", "bench", "wal-journal", "envelope", "eval", "heal-ci", "edit-session", "pair", "recall"}:
+        mod_name = {"verify-turn": "verify_turn.py", "explore": "explore.py", "retrieve": "retrieve.py", "mcp": "mcp_cli.py", "perspectives": "perspectives.py", "skill-sync": "skill_sync.py", "git-consolidate-plan": "git_consolidate.py", "signoff-verify": "signoff_verify.py", "freeze": "scope_freeze.py", "worktree": "worktree_lease.py", "pr-attest": "pr_attest.py", "ideate": "ideate.py", "bench": "bench_gate.py", "wal-journal": "wal_journal.py", "envelope": "envelope_contracts.py", "eval": "review_backtest.py", "heal-ci": "heal_ci.py", "edit-session": "edit_session_ledger.py", "pair": "mesh_onboard.py", "recall": "cob_crush.py"}[tool]
         path = runtime_module(installed_root, mod_name)
         if not path.is_file():
             print(f"{mod_name} missing from installed core", file=sys.stderr)
@@ -1356,7 +1346,6 @@ def _dispatch_process(installed_root: Path, tool: str, arguments: list[str]) -> 
             try:
                 _record_store_output(installed_root, tool, completed.stdout + "\n" + completed.stderr)
             except (OSError, RuntimeError, ValueError):
-                # The store text already printed. A ledger write must not hide it.
                 pass
         return completed.returncode
     return subprocess.call(invocation, env=environment, cwd=project)  # nosec B603

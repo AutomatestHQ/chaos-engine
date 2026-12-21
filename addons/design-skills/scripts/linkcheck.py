@@ -1,5 +1,4 @@
 """Check every markdown link in the research references answers HTTP 2xx/3xx.
-
 Usage: python3 linkcheck.py [folder]   (network; run locally, not in CI)
 """
 from __future__ import annotations

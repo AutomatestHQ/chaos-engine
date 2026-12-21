@@ -1,12 +1,10 @@
 """Pure corner-case functions for issue 448 SC-006.
-
 Every function here is data-in/data-out: no platform calls, no network, no
 file writes except the documented fallback probe. Testable on Linux.
 """
 from __future__ import annotations
 import os
 from pathlib import Path
-# Antivirus lock retry: 5 attempts, delays 0.1, 0.2, 0.4, 0.8, 1.6 seconds.
 ANTIVIRUS_RETRY_DELAYS = (0.1, 0.2, 0.4, 0.8, 1.6)
 def antivirus_retry_delays() -> tuple[float, ...]:
     """Backoff sequence for an antivirus file lock."""

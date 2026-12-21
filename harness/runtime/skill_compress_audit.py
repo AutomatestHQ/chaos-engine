@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
 SkillOpt-style SKILL.md compression audit — propose only, never apply (#5659 / #6).
-
 Offline/script CLI that scores skill bodies for filler/bloat and emits a bounded
 propose-only report (optional unified-diff stubs). Never writes SKILL.md.
 Apply path: draft_skill_pr.py opt-in (#5665/#8) — eval-parity + unit tests; default OFF.
@@ -15,7 +14,6 @@ from typing import Any
 SCHEMA_VERSION = 1
 L2_LINE_BUDGET = 500
 MAX_DIFF_LINES = 80
-# Deterministic filler / bloat heuristics (zero-LLM).
 FILLER = re.compile(
     r"(?i)^\s*(?:"
     r"note that|it is important(?: to)?|in order to|please (?:note|remember)|"
@@ -63,9 +61,6 @@ def _split_frontmatter(text: str) -> tuple[str | None, str]:
             return (norm[4 : end + 1] if end >= 4 else ""), body
         end = norm.find("\n---", after)
     return None, norm
-# Agent Skills name/description rules. permissions: is unused ChaosEngine-only
-# metadata (not read by the installer, the index, or this audit). Do not add
-# allowed-tools.
 _NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _NAME_MAX = 64
 _DESCRIPTION_MAX = 1024
@@ -208,7 +203,6 @@ def audit_skill(path: Path) -> dict[str, Any]:
             duplicate_pairs += 1
     body_line_count = len(body_lines)
     over_budget = body_line_count >= L2_LINE_BUDGET
-    # Bounded compress proposals (never applied).
     proposals: list[dict[str, Any]] = []
     if over_budget:
         proposals.append(
@@ -387,7 +381,6 @@ def main(argv: list[str] | None = None) -> int:
         help="exit 1 when any skill exceeds L2 budget (report still propose-only)",
     )
     args = parser.parse_args(argv)
-    # Snapshot bytes to prove no mutate even if caller asks for diffs.
     root = project_root(args.project)
     snapshots = {str(path): path.read_bytes() for path in discover_skills(root)}
     report = audit_tree(root, skill=args.skill, include_diff=args.diff)

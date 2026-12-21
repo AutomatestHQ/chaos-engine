@@ -1,5 +1,4 @@
 """Cross-OS process liveness and tree termination helpers (#696).
-
 Stdlib only. Avoids raw ``os.kill(pid, 0)`` / ``SIGTERM`` pitfalls on Windows
 (where ``os.kill(pid, 0)`` terminates or raises and ``install_parts`` leaked
 snapshots by hardcoding ``True``) and handles POSIX zombie states cleanly.
@@ -13,6 +12,9 @@ import subprocess  # nosec B404 - fixed argv taskkill/ps only.
 import sys
 import time
 from pathlib import Path
+def unattended_env(base=None):
+  from runtime.cob_crush import headless_env
+  return headless_env(base)
 _STILL_ACTIVE = 259
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _MAX_PID = 0x7FFFFFFF

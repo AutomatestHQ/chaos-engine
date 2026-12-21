@@ -199,7 +199,6 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
       for token in repo_specific_tokens:
         self.assertNotIn(token, lowered, f"{skill_file} must stay repo-agnostic (found {token!r})")
   def test_tech_covers_models_house_standards_docker_compose_and_tools(self) -> None:
-    # assert-justified: dict/set equality covers all keys and negatives cleanly
     with _TD() as tmp:
       p = Path(tmp) / "models" / "r"
       for d in (".github/workflows", "evals/synthetic", "evals/fixtures", "models", "other"):

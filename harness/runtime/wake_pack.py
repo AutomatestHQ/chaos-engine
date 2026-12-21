@@ -9,7 +9,6 @@ import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 WAKE_RELATIVE = Path(".chaos-engine-state") / "wake-pack.md"
-# ~120 tokens ≈ 480 chars soft budget for SessionStart-safe packs.
 MAX_CHARS = 480
 DRAFT_RELATIVE = Path(".chaos-engine-state") / "wake-pack.mempalace-draft.md"
 _GENERIC_SHELLS = frozenset({"bash", "sh", "dash", "ash", "ksh"})
@@ -81,7 +80,6 @@ def detect_env_tokens(
     tools: Iterable[str] | str = (),
 ) -> list[str]:
     """Extract current OS, non-generic shell, and requested tool keywords (#205).
-
     Bare generic shell names like ``bash`` or ``sh`` are intentionally omitted so
     standard Linux sessions never match Windows/Git Bash memory entries.
     """
@@ -187,8 +185,6 @@ def find_memory_index_files(
     candidates.append(root / ".claude" / "memory" / "MEMORY.md")
     raw_home = str(environ.get("HOME") or environ.get("USERPROFILE") or "").strip()
     if not raw_home and env is None:
-        # env is the process environment here. A passed mapping that omits
-        # HOME and USERPROFILE must not fall through to the real account.
         expanded = os.path.expanduser("~")
         if expanded and not expanded.startswith("~"):
             raw_home = expanded

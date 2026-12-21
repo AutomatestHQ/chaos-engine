@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """
 Content-scan preflight helpers (G-META pattern).
-
 Path/filename denylists alone are not enough. Callers supply tokens and roots;
 this module word-boundary scans file contents and exposes a planted --self-test
 that exits 0 only when the plant is detected (scan works) and exits 2 when the
 plant is missed (vacuous / name-only / broken scan).
-
 Stdlib only. No project-specific banned stacks live here — pass them in.
 """
 from __future__ import annotations
@@ -76,7 +74,6 @@ def scan_roots(
 def planted_self_test(token: str | None = None) -> int:
     """
     Plant a banned marker under a temp tree; require the content scan to see it.
-
     Exit 0 when the plant is detected (scan works). Exit 2 when the plant is
     missed (vacuous / name-only / disabled scan).
     """
@@ -86,7 +83,6 @@ def planted_self_test(token: str | None = None) -> int:
         planted = root / "src" / "planted_probe.py"
         planted.parent.mkdir(parents=True, exist_ok=True)
         planted.write_text(f"import {needle}\n", encoding="utf-8")
-        # Name-only would miss if it only checked basename denylist without content.
         findings = scan_roots([root], [needle])
         if findings:
             print("content-scan --self-test: PASS (plant detected)")

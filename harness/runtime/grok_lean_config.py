@@ -1,5 +1,4 @@
 """Installer-owned lean Grok user config.
-
 Merges ChaosEngine-owned spans into ``~/.grok/config.toml`` (or ``$GROK_HOME``)
 without clobbering foreign keys. Uninstall removes only the CE marker span.
 """
@@ -36,7 +35,6 @@ COMPAT_FALSE_KEYS = (
     "skills",
     "sessions",
 )
-# First-pass lean skill disable set (#5805). Office/resume-* deferred.
 LEAN_GROK_SKILL_DISABLE = (
     "game-animation-frames",
     "game-asset-core",
@@ -84,9 +82,6 @@ def lean_skills_block(disabled: tuple[str, ...] = LEAN_GROK_SKILL_DISABLE) -> st
         f"{SKILLS_END}\n"
     )
 _ARRAY_HEADER = re.compile(r"^\[\[([^\]]+)\]\]\s*(?:#.*)?$")
-# What each marker span owns. Anything else found between the markers (for
-# example tables the Grok CLI appended before our END line) belongs to the user
-# and survives every strip (#8070).
 _SPAN_OWNERSHIP: dict[str, tuple[frozenset[str], frozenset[str]]] = {}
 def _register_ownership() -> None:
     _SPAN_OWNERSHIP[LEAN_START] = (
@@ -98,7 +93,6 @@ def _register_ownership() -> None:
     )
 def _foreign_lines(interior: list[str], start: str) -> list[str]:
     """Return the lines inside a span that ChaosEngine does not own, in order.
-
     A comment in an owned region is kept when the next header is foreign.
     """
     tables, keys = _SPAN_OWNERSHIP.get(start, (frozenset(), frozenset()))
@@ -151,7 +145,6 @@ def _foreign_lines(interior: list[str], start: str) -> list[str]:
     return kept
 def _strip_marker_span(text: str, start: str, end: str) -> str:
     """Remove ChaosEngine-owned lines between paired markers; keep everything else.
-
     Only complete START/END pairs are touched. Foreign lines inside a span are
     kept in place, and a blank separator line the merge added before the span
     is dropped so repeated installs do not pile up blank lines.
@@ -294,7 +287,6 @@ def _ui_table_span(lines: list[str]) -> tuple[int, int] | None:
         if _ANY_HEADER.match(stripped) is None:
             continue
         match = _TABLE_HEADER.match(stripped)
-        # ``[[array]]`` headers end the [ui] table too (#8070 review).
         name = match.group(1).strip().strip('"') if match and not stripped.startswith("[[") else None
         if start is None:
             if name == "ui":
@@ -350,7 +342,6 @@ def grok_ui_applied(text: str) -> bool:
     return True
 class GrokConfigWriteRefused(OSError):
     """Raised when a write would corrupt ``config.toml`` or touch a protected home.
-
     An ``OSError`` subtype so callers that already handle I/O failures (doctor
     heal paths catch ``OSError``) report a refused write instead of crashing.
     """
@@ -439,7 +430,6 @@ def _write_temp(path: Path, data: bytes) -> str:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        # New files get the usual 0o644 rather than mkstemp's 0o600.
         os.chmod(tmp_name, mode if mode is not None else 0o644)
     except BaseException:
         with contextlib.suppress(FileNotFoundError):
@@ -468,21 +458,17 @@ def update_config_file(
     validate=None,
 ) -> tuple[str, str]:
     """Read-transform-write ``path`` safely (#8070); return ``(before, after)``.
-
     Under an exclusive lock: read, transform, refuse if the result does not parse
     as TOML, write to a temp file in the same directory and fsync it, then
     re-read the destination and replace it only if no other writer (for example
     the Grok CLI, which does not take our lock) changed it meanwhile; otherwise
     discard the temp file and retry. Without the other writer's cooperation a
     tiny window between that re-read and the rename remains.
-
     ``validate(text) -> str | None`` returns a problem description to refuse the
     write; it defaults to the TOML check. Other host configs (JSON) pass their own.
     """
     check = _toml_problem if validate is None else validate
     _guard_protected_home(path)
-    # A symlinked config.toml (dotfile managers) is edited at its target so the
-    # link survives; os.replace on the link itself would swap it for a file.
     path = Path(os.path.realpath(path))
     if dry_run:
         raw = _read_snapshot(path)
@@ -878,7 +864,6 @@ def duplicate_chaos_engine_skills_from_inspect(
             ):
                 continue
             paths.append(target or name)
-    # Alternate shapes: skills.entries / bundledSkills
     if not paths:
         for key in ("bundledSkills", "projectSkills", "skillEntries"):
             entries = payload.get(key)
@@ -897,7 +882,6 @@ def duplicate_chaos_engine_skills_from_inspect(
                             or "chaos-engine"
                         )
                     )
-    # Deduplicate while preserving order; report only when 2+ distinct.
     seen: list[str] = []
     for path in paths:
         normalized = path.replace("\\", "/")
@@ -906,7 +890,6 @@ def duplicate_chaos_engine_skills_from_inspect(
     return seen if len(seen) >= 2 else []
 def expected_chaos_engine_pointer_pair(paths: list[str]) -> bool:
     """True when grok lists only the plugin stub plus one router pointer.
-
     Grok discovers ``.grok/skills/chaos-engine`` and does not discover
     ``.agents/skills``. Other hosts use the ``.agents`` pointer. A skill whose
     name is not chaos-engine is not part of this pair.
@@ -931,7 +914,6 @@ def doctor_grok_skill_dedupe(
     if not command:
         return {"status": "skipped", "detail": "grok-not-detected"}
     if not project_has_grok_hooks(project) and executable is None:
-        # Still probe when CLI exists; cheap advisory.
         pass
     run = subprocess.run if runner is None else runner
     try:

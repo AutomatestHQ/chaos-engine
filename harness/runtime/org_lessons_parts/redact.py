@@ -1,5 +1,4 @@
 """Mandatory local redaction gate + egress allowlist (REQ-4 / REQ-5).
-
 Never echoes a matched secret, token, email, IP, client name, or value.
 Output is (category, field) only.
 """
@@ -32,7 +31,6 @@ MONEY_RES = (
     re.compile(r"\d[\d,.]*\s?(?:EGP|SAR|USD|EUR|AED|LE|\u062c\u0646\u064a\u0647|\u0631\u064a\u0627\u0644)\b", re.IGNORECASE),
     re.compile(r"[$\u20ac\u00a3]\s?\d[\d,.]*"),
 )
-# absolute filesystem paths. Not URL path components.
 ABS_PATH_RES = (
     re.compile(r"(?<![:\w])/(?:Users|home|root|tmp|var|opt|mnt|media|etc|usr|workspace|workspaces)/[^\s'\"<>|]+", re.IGNORECASE),
     re.compile(r"(?<![:\w])/(?:Users|home|root)/[A-Za-z0-9._-]+"),
@@ -102,7 +100,6 @@ def scan_string(text: str, field: str, *, allowed_hosts: set[str], project_root:
     if not isinstance(text, str) or not text:
         return findings
     data = text.encode("utf-8", errors="replace")
-    # secret_guard + state_bundle._secret_hit reuse
     for found in secret_guard.findings(field, data, known_secrets, secret_allow, blocked=re.compile(r"(?!x)x")):
         category = {
             "JWT-like token": "jwt",
@@ -138,7 +135,6 @@ def scan_string(text: str, field: str, *, allowed_hosts: set[str], project_root:
             break
     if EMAIL_RE.search(text):
         findings.append(Finding("email", field))
-    # internal hostnames
     for match in URL_RE.finditer(text):
         host = _url_host(match.group(0))
         if host and not _host_allowed(host, allowed_hosts):
@@ -149,16 +145,13 @@ def scan_string(text: str, field: str, *, allowed_hosts: set[str], project_root:
         if not _host_allowed(host, allowed_hosts):
             findings.append(Finding("internal-host", field))
             break
-    # denylisted client tokens
     if client_name_scrub.findings_in_text(text, denylist, surface=field):
         findings.append(Finding("client-name", field))
-    # privacy-terms.txt + email/money patterns from mempalace_privacy
     for name, pattern in privacy_patterns.items():
         if pattern.search(text):
             category = "privacy-term" if name == "terms" else name
             findings.append(Finding(category, field))
             break
-    # de-dup preserving order
     seen: set[tuple[str, str]] = set()
     unique: list[Finding] = []
     for finding in findings:
@@ -232,7 +225,6 @@ def scan_text(text: str, *, field: str, project: Path, allowed_hosts: list[str])
         privacy_patterns=privacy_patterns,
         secret_allow=secret_guard.allowed_globs(project),
     )
-# REQ-5 egress allowlist: proposed commit touches ONLY lessons/<id>.md with schema fields only.
 def egress_violations(lesson: dict[str, Any], touched_paths: list[str]) -> list[str]:
     violations: list[str] = []
     for path in touched_paths:

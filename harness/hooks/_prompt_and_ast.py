@@ -315,7 +315,6 @@ def antigravity_parent_session_id(session_id: str = "", event: dict | None = Non
         if ev_conv and isinstance(event.get("tool"), dict):
             return ""
     raw_meta_env = os.environ.get("ANTIGRAVITY_SOURCE_METADATA")
-    # Explicit "" acts as an unset override in callers/tests; whitespace-only fails closed.
     if raw_meta_env is not None and raw_meta_env != "":
         raw_meta = raw_meta_env.strip()
         if not raw_meta:
@@ -376,7 +375,6 @@ def is_readonly_ci_script_call(resolved_script: Path, trailing_args: list[str], 
     for arg in args:
         flag = arg.split("=", 1)[0]
         if flag.startswith("-") and flag not in _SAFE_READONLY_FLAGS:
-            # Reject argparse prefix abbreviations such as --wr/--wri/--writ and unknown flags.
             return False
     arg_set = set(args)
     if rel in _READONLY_CI_SCRIPTS or rel in _NO_WRITE_CI_SCRIPTS:

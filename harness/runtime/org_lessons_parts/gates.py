@@ -22,7 +22,6 @@ def _contains_disable(text: str) -> bool:
     for word in CORE_GATE_DISABLE_WORDS:
         if word in folded:
             return True
-    # patterns like "turn secret_guard off" / "secret_guard = off"
     if re.search(r"\boff\b", folded):
         return True
     return False
@@ -36,7 +35,6 @@ def core_gate_violations(lesson: dict[str, Any], body: str = "") -> list[str]:
     ]
     if body:
         fields.append(str(body))
-    # evidence summaries too
     evidence = lesson.get("evidence")
     if isinstance(evidence, list):
         for item in evidence:
@@ -46,7 +44,6 @@ def core_gate_violations(lesson: dict[str, Any], body: str = "") -> list[str]:
     gates = _contains_gate(combined)
     if not gates:
         return []
-    # Need a disable intent. Split into sentences to pair gate+disable.
     sentences = re.split(r"[.!?\n;]", combined)
     violations: list[str] = []
     for sentence in sentences:
@@ -57,7 +54,6 @@ def core_gate_violations(lesson: dict[str, Any], body: str = "") -> list[str]:
     if not violations and _contains_disable(combined):
         for gate in gates:
             violations.append(f"core-gate: refuses rule disabling {gate}")
-    # de-dup
     seen: set[str] = set()
     unique = []
     for v in violations:

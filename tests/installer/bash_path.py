@@ -1,5 +1,4 @@
 """Resolve a real Bash executable.
-
 Windows CreateProcess searches System32 before PATH. System32\\bash.exe is the
 WSL stub: it prints a UTF-16 message and exits 1 when no distribution is installed.
 """

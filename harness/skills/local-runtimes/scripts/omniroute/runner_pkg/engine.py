@@ -89,7 +89,6 @@ def _platform_preflight() -> None:
     if sys.platform != "linux" or os.name != "posix" or not Path(os.sep, "proc", "self", "stat").is_file():
         raise OmniRouteError("durable process identity and tree termination are unsupported; use native fallback")
 def _open(request: Request, *, timeout: int):
-    # Fixed loopback health must never inherit ambient proxies or redirects.
     return build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=timeout)
 def _utc_now() -> datetime:
     return datetime.now(UTC)
@@ -356,7 +355,6 @@ def _bounded_local_cli_output(argv: list[str], *, cwd: str, environment: dict[st
         try:
             process.wait(timeout=1)
         except (OSError, subprocess.TimeoutExpired):
-            # Best-effort 1s reap after SIGTERM/SIGKILL; the process may already be dead.
             pass
         complete.wait(1)
         process.stdout.close()
@@ -410,7 +408,6 @@ def _same_executable(argv: list[str], identity: tuple[int, int, int, int, int, i
     return qualified is not None and qualified[0][0] == argv[0] and qualified[1] == identity
 def _seal_launcher(argv: list[str], identity: tuple[int, int, int, int, int, int, str], state_dir: Path) -> tuple[list[str], tuple[int, int, int, int, int, int, str]]:
     """Seal a verified launcher as a private exec wrapper before dispatch.
-
     Node/npm CLIs resolve ESM siblings from their real install layout. Copying
     only the entrypoint into private state breaks that layout, so sealing writes
     a mode-0500 wrapper that execs the original absolute path instead.
@@ -971,7 +968,6 @@ def next_run_target_after_exit(
     return ordered[index] if index < len(ordered) else None
 def codex_model_overlay(provider: str, model: str) -> list[str]:
     """Set Codex top-level model to the native OmniRoute id.
-
     `omniroute run` injects `model_provider=omniroute` but leaves Codex's default
     model name in place, which the gateway then routes to the `codex` provider.
     """
@@ -1037,7 +1033,6 @@ def preflight_smoke(
     mode: str = "test",
 ) -> dict[str, Any]:
     """Cheap completion proof before a long `omniroute run` implementer launch.
-
     Stubbable via `run`. Failure means skip the identity; do not start the implementer.
     """
     runner = run or subprocess.run
@@ -1575,7 +1570,6 @@ def _live_catalog_rows(
     which: Callable[[str], str | None] | None = None,
 ) -> tuple[list[object], dict[str, set[str]]]:
     """Join per remaining-quota provider live lists (avoids the global 50-row CLI cap).
-
     Returns (catalog_rows, provider_live_id_index). Gateway `/api/models` may enrich
     the catalog, but a composed id must still exist in that provider's live list when
     the per-provider query succeeded.
@@ -2389,8 +2383,6 @@ def dispatch(  # noqa: MC0001 - fail-closed dispatch keeps invariant checks in o
     candidate_rows = catalog.get("candidates") or []
     if not isinstance(candidate_rows, list) or not candidate_rows:
         raise OmniRouteError("OmniRoute is not ready: RUNTIME_EXHAUSTED")
-    # Fail-closed target matrix + optional smoke for known OmniRoute run targets.
-    # Sealed/host launchers (unknown targets) keep the legacy first-candidate path.
     plan = choose_productive_launch(
         candidate_rows,
         preferred_target=target,
@@ -2408,8 +2400,6 @@ def dispatch(  # noqa: MC0001 - fail-closed dispatch keeps invariant checks in o
     if invocation_mode == "direct":
         argv = [*launcher_argv, *delegate_args]
     elif invocation_mode == "gateway":
-        # Sealed launchers are content-hash basenames. OmniRoute CLI configs keep
-        # `run` as argv[1]; other gateway launchers keep their profile argv.
         argv = list(launcher_argv)
         if len(argv) >= 2 and argv[1] == "run":
             run_model = pick["model"]
@@ -2865,7 +2855,6 @@ def main(argv: list[str] | None = None) -> int:
                 task=None if args.task == "general" else args.task,
             ))
         if args.command == "proof":
-            # Sibling module keeps proof logic out of this large runner file.
             scripts_dir = str(Path(__file__).resolve().parent)
             if scripts_dir not in sys.path:
                 sys.path.insert(0, scripts_dir)

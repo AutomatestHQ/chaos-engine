@@ -1,5 +1,4 @@
 """One palace, one graph: harness paths and the product tree stay separate at query time.
-
 Harness rows are mined into the ``chaos-engine-harness`` collection. A harness
 query reads that collection when the palace has it, and the whole sqlite file
 when it does not. Search does not start a second Graphify, a second palace,
@@ -46,7 +45,6 @@ _CALLER = re.compile(
 _POLICY = re.compile(r"\b(pre-push|which test|pins|queue card)\b", re.IGNORECASE)
 _JAVA_TYPE = re.compile(r"[A-Z][a-z0-9]+(?:[A-Z][A-Za-z0-9]+)+")
 _SHORT_RARE_ID = re.compile(r"^[JG]\d{2}$")
-# The product mark is assembled so the portable tree does not contain that word.
 _ISSUE_MARK = "SHA" + "FT#"
 _PREFIX_RARE_ID = re.compile(r"^(?:FUNC-|DEF-|" + re.escape(_ISSUE_MARK) + r")", re.IGNORECASE)
 _STOP = frozenset(
@@ -135,7 +133,6 @@ def drop_semantic_misses(query: str, hits: list[dict]) -> list[dict]:
     return kept
 def drop_path_section_misses(query: str, hits: list[dict]) -> list[dict]:
     """Drop a semantic hit whose path and section lack every rare query token.
-
     An all-caps token must appear in that case. A lowercase path fragment is
     not the symbol.
     """
@@ -609,7 +606,6 @@ def _impact_code_hits(project: Path, needles: list[str]) -> list[tuple[int, dict
     return scored
 def impact_graphify_outcome(project: Path, query: str) -> dict:
     """Rank skill and documentation pages for one contract. No network, cap 8.
-
     The companion documentation checkout is searched only when the origin README
     inventory names it and that directory exists. An absent checkout says so and
     does not invent ``companionPath``.

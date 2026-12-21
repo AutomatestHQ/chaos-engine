@@ -177,7 +177,6 @@ def _css_skip_simple_ident(s: str, i: int, n: int) -> int:
     return i
 def _css_consume_pseudo(s: str, i: int, n: int) -> tuple[int, int]:
     """s[i] == ':'. Return (new_index, root_hits from :root / selector-arg pseudos).
-
     Whitespace after the pseudo name is left for the main loop unless it is the
     optional space before '(', so descendant combinators like `:hover body` stay
     visible as combinator boundaries.
@@ -198,7 +197,6 @@ def _css_consume_pseudo(s: str, i: int, n: int) -> tuple[int, int]:
     return i, hits
 def _css_consume_star(s: str, i: int, n: int) -> tuple[int, bool]:
     """s[i] == '*'. Return (new_index, at_type_pos after * or *|).
-
     Peek for optional whitespace before namespace '|'; leave other whitespace for
     the main loop so `* body` remains a descendant combinator. After bare `*`,
     keep at_type_pos True so compound `*body` / `*\62 ody` still score.
@@ -212,7 +210,6 @@ def _css_consume_type_or_ns(
     s: str, i: int, n: int, at_type_pos: bool,
 ) -> tuple[int, int, bool]:
     """Read ident; handle ns| / func( / type root. Return (i, hits, at_type_pos).
-
     Whitespace after the ident is left for the main loop unless it precedes
     namespace '|' or function '(', so `div body` keeps its descendant combinator.
     """
@@ -227,7 +224,6 @@ def _css_consume_type_or_ns(
     return i, hits, False
 def _count_type_roots_in_selector(sel: str) -> int:
     """Count html/body/:root TYPE selectors in a selector list.
-
     Compound-start only (after start, combinator, or namespace '|'). Class/id/attr
     and non-selector pseudo args (:lang, ::part) never count. :is/:where/:not/
     :has and ::slotted recurse into their args as selector lists.
@@ -288,7 +284,6 @@ def _css_scan_rule_chunk(
     s: str, j: int, n: int, hits: list[int],
 ) -> tuple[int, bool]:
     """Scan one ruleset or declaration from j.
-
     Returns (new_index, closed_block). Selector text before `{` is scored;
     declarations ending in `;` are skipped; `}` closes the enclosing block.
     """
@@ -369,7 +364,6 @@ def _css_scan_block(s: str, j: int, n: int, hits: list[int]) -> int:
     return j
 def _count_root_selectors(css: str) -> int:
     """Count html/body/:root type selectors in selector lists only.
-
     Skips at-rule names (@keyframes body, @layer body) and declaration values
     (url(body.svg), image-set(body)). Still counts selectors inside at-rule
     blocks (@media all{html{}}), functional pseudos (:is(html)), namespace
@@ -913,7 +907,6 @@ def _apply_header_measure(rows: dict[str, Any], report: dict[str, Any]) -> dict[
     return None
 def check_livecms(report: dict[str, Any]) -> dict[str, Any]:
     """Fail-closed live matrix for L28/L31/L36.
-
     Header delta rows are never trusted from the operator. Any
     ``header_*_delta_ok_*`` keys in the receipt are stripped; flags are
     recomputed from ``header_measure`` / ``viewports`` (raw boxes + content
@@ -1067,12 +1060,10 @@ def check_cms_header_delta(
     **legacy: Any,
 ) -> dict[str, Any]:
     """L36: per-viewport header logo/nav delta vs '/' ≤ max_delta_px.
-
     Preferred receipt::
         {"viewports": {"360": {"home_logo": {"x", "y"}, "page_logo": {...},
          "home_nav": {...}, "page_nav": {...},
          "home_content_width": 1425, "page_content_width": 1440}, ...}}
-
     X deltas use min(left-anchored, right-anchored) so classic scrollbar
     gutter (home clientWidth 1425 vs page 1440) does not false-fail a clean
     site. Legacy scalar kwargs are rejected.

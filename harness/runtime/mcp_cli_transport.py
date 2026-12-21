@@ -85,9 +85,18 @@ class _McpClientBase:
     def request(self, method: str, params: dict | None, timeout: float) -> Any:
         raise NotImplementedError
     def list_tools(self) -> Any:
-        return _apply_list_tools_policy(self.entry, self.request("tools/list", {}, self.entry.get("callTimeoutSec") or 30))
+        from runtime.cob_crush import paginate
+        timeout = self.entry.get("callTimeoutSec") or 30
+        tools = paginate(lambda params: self.request("tools/list", params, timeout), "tools")
+        return _apply_list_tools_policy(self.entry, {"tools": tools})
     def list_resources(self) -> Any:
-        return self.request("resources/list", {}, self.entry.get("callTimeoutSec") or 30)
+        from runtime.cob_crush import paginate
+        timeout = self.entry.get("callTimeoutSec") or 30
+        return {"resources": paginate(lambda params: self.request("resources/list", params, timeout), "resources")}
+    def list_prompts(self) -> Any:
+        from runtime.cob_crush import paginate
+        timeout = self.entry.get("callTimeoutSec") or 30
+        return {"prompts": paginate(lambda params: self.request("prompts/list", params, timeout), "prompts")}
     def call_tool(self, name: str, arguments: dict, timeout_sec: float) -> Any:
         return _apply_entry_policy(self.entry, self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec))
     def read_resource(self, uri: str, timeout_sec: float) -> Any:

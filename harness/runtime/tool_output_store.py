@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
 """Manual SQLite store for tool output.
-
 The database is
 ``.chaos-engine-state/tool-output/output.db`` under the project directory,
 never a home-directory path. Nothing here replaces host tool output and
 nothing here registers a hook.
-
 FTS5 indexes the stored body when ``CREATE VIRTUAL TABLE ... USING fts5``
 succeeds. When this Python cannot create that table, search uses a SQL LIKE
 query against the same stored body. The optional index helper stores a body
 only when it is over 32768 bytes, or over 8192 bytes for names ending in
 ``.xml``, ``.html``, ``.log``, or ``.har``.
-
 Previews keep whole sentences, fenced blocks, and stack frames. A unit that
 does not fit the budget is omitted, and the preview then keeps one pointer.
 ``output-purge`` asks delete-check before it unlinks the database. A refusal
@@ -434,5 +431,8 @@ def main(arguments: list[str] | None = None, tool: str | None = None) -> int:
         file=sys.stderr,
     )
     return 2
+def evict_aged_tools(steps, cumulative_tokens):
+    from runtime.cob_openbot import evict_aged
+    return evict_aged(steps, cumulative_tokens)
 if __name__ == "__main__":
     raise SystemExit(main())

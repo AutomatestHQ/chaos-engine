@@ -349,5 +349,11 @@ def main(argv: list[str] | None = None) -> int:
     for ev in (compact_events(evs) if a.compact else evs):
         print(serialize_event(ev))
     return 0
+def carry_reasoning_blocks(blocks, from_family, to_family):
+    from runtime.cob_openbot import carry_reasoning
+    return carry_reasoning(blocks, from_family, to_family)
+def parts_not_loaded_event(parts):
+    from runtime.cob_openbot import parts_not_loaded
+    return parts_not_loaded(parts)
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

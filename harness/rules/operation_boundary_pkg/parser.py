@@ -16,10 +16,6 @@ class _LazyPattern:
         return compiled
     def __getattr__(self, name):
         return getattr(self._get(), name)
-# `set +e` is a separate shell statement, so it is not part of the git push
-# statement. Any plus argument on the push statement is a force refspec.
-# A short option cluster that contains f counts only on that statement (#7901).
-# The cluster may end at a substitution closer or a redirect, not only at whitespace.
 _FORCE = _LazyPattern(
     r"""(--force(?=$|[\s;|&)<>\\"'`])|--force-with-lease(?=$|[\s;|&)<>\\"'`=])|--force-if-includes(?=$|[\s;|&)<>\\"'`])"""
     r"|(?:^|\s|\\_)-[A-Za-z]*f[A-Za-z]*(?=[\s)|`<>]|$|\\_)"
@@ -28,9 +24,6 @@ _FORCE = _LazyPattern(
 _REMOTE_ADD = _LazyPattern(r"\bgit\s+remote\s+add\b")
 _DELETE = _LazyPattern(r"\b(?:delete|cleanup)\b", re.I)
 _DELETE_CODE = _LazyPattern(r"(?:--delete-code|--code)\s+\S+|DELETE_CODE=\S+", re.I)
-# Documented owner-paste consumption is the check tool, not a relay (#7991).
-# Basename is exactly tool.py (not mytool.py). Subcommand is delete-check
-# plus space or end (not delete-check-extra). _UNSAFE_ARG still fails closed.
 _DELETE_CHECK_INVOCATION = _LazyPattern(
     r"^(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:(?:python3?|py(?:\s+-3)?)\s+)?"
     r"(?:[^\s=]+/)*tool\.py\s+delete-check(?:\s|$)"
@@ -57,7 +50,6 @@ def _normalized(command: str) -> str:
     return " ".join((command or "").split())
 def _shell_statements(command: str) -> list[str]:
     """Split on unquoted newlines and on ``&&``, ``||``, ``;``, ``|``, and ``&``.
-
     A quoted ref, ``$(...)``, ``${...}``, a backtick command, a here-document
     body, or a backslash-newline continuation keeps its separators.
     """
@@ -205,16 +197,9 @@ _WRAPPER_COMMANDS = frozenset(
     }
 )
 _SHELL_COMMANDS = frozenset({"bash", "sh", "dash", "ksh", "zsh"})
-# ``-i`` and ``-S`` take no following word (``env -i``, ``sudo -i``, ``sudo -S``).
-# ``-g`` and ``--group`` do. Attached values (``-oL``, ``-c2``, ``--user=name``)
-# are not members, so they do not consume the command.
 _WRAPPER_VALUE_FLAGS = frozenset(
     {"-u", "--user", "-g", "--group", "-C", "--chdir"}
 )
-# Flags whose next word is the value, only for that wrapper. A form with the
-# value attached (``-oL``, ``-c2``, ``-n5``) is not a member, so it does not
-# consume ``git``.
-# The operand is itself a command string. Scan it. Do not skip it.
 _COMMAND_STRING_FLAGS = {
     "flock": frozenset({"-c", "--command"}),
     "env": frozenset({"-S", "--split-string"}),
@@ -294,7 +279,6 @@ def _skip_redirection(text: str, index: int) -> int:
     return index
 def _command_words(text: str, heredocs: list[str] | None = None) -> list[str]:
     """Dequoted words of one statement.
-
     A here-document body is not a word. When ``heredocs`` is given, each body
     is appended without its closing delimiter. Redirections are not words.
     ``$'...'`` and ``$"..."`` contribute their quoted text.
@@ -691,7 +675,6 @@ def _unquoted_code(text: str) -> str:
     return "".join(out)
 def _strip_unquoted_comment(part: str) -> str:
     """Drop a bash comment through the end of its line.
-
     A later line stays visible. ``_is_approve_invocation`` therefore still
     sees it, and a newline there is not an approval. A single quote ends at
     the next ``'``. A double quote ends only when ``_escaped`` is false.
@@ -799,7 +782,6 @@ def _heredoc_delimiter(text: str, index: int) -> tuple[str, int] | None:
     """Return the delimiter and the index after ``<<word`` when one starts here."""
     if not text.startswith("<<", index) or text.startswith("<<<", index):
         return None
-    # Skip arithmetic shift operators inside $((...)) (e.g., echo $((1<<EOF))).
     prefix = text[:index]
     if "$(( " in prefix or "$((" in prefix:
         open_pos = prefix.rfind("$((")
@@ -941,7 +923,6 @@ def _scan_braces(text: str, open_brace: int) -> int:
     return cursor
 def _continued_dollar(text: str, index: int) -> tuple[str, int, int] | None:
     """Join a backslash-newline between ``$`` and ``{`` or ``(``.
-
     Returns the text to append, the next index, and how much nesting opened.
     """
     if index >= len(text) or text[index] != "$":

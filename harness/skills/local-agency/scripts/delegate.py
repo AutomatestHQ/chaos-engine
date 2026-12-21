@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """ChaosEngine delegate runner – worktree handoff, agent execution, scope check, acceptance tests, review gate, fallback ladder.
-
 Stdlib only. Never installs OpenCode/runtimes, never starts servers, never writes
 durable OpenCode or Grok configs, and never persists model/provider IDs in reports.
 """
@@ -16,7 +15,6 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Callable
-# Stable exit constants
 EXIT_PASS = 0
 EXIT_RUNTIME_DOWN = 10
 EXIT_TEST_FAIL = 11
@@ -76,9 +74,6 @@ def _run_configured_shell_check(command: str, *, cwd: Path, timeout: int) -> sub
         text=True,
         timeout=timeout,
     )
-# ---------------------------------------------------------------------------
-# REQ-4 Worktree handoff
-# ---------------------------------------------------------------------------
 def prepare_worktree(
     repo_root: Path,
     *,
@@ -125,9 +120,6 @@ def stage_brief(
     path = Path(worktree_dir) / filename
     path.write_text(brief_text, encoding="utf-8")
     return path
-# ---------------------------------------------------------------------------
-# REQ-9 Error classification
-# ---------------------------------------------------------------------------
 _SECRET_PATTERNS = [
     r"(?:sk-[a-zA-Z0-9]{20,})",
     r"(?:ghp_[a-zA-Z0-9]{36})",
@@ -145,7 +137,6 @@ def classify_cloud_error(
     retry_after: float | None = None,
 ) -> dict[str, object]:
     """Classify a cloud API error and return action metadata (REQ-9).
-
     Scrubs any secret patterns from the body before returning.
     """
     body = _scrub_secrets(body)
@@ -165,9 +156,6 @@ def classify_cloud_error(
     if status_code in (401, 403):
         return {"error_class": "auth", "retry": False, "status_code": status_code, "message": body}
     return {"error_class": "unknown", "retry": True, "status_code": status_code, "message": body}
-# ---------------------------------------------------------------------------
-# REQ-8 Fallback ladder
-# ---------------------------------------------------------------------------
 def next_fallback_action(
     *,
     writer_mode: str,
@@ -186,15 +174,11 @@ def next_fallback_action(
         if cloud_authorized:
             return {"action": "escalate_cloud", "skip_local_retry": True}
         return {"action": "orchestrator_takeover", "retry": False}
-    # cloud mode
     if error_class in ("spend-cap", "quota-daily", "auth") or cloud_attempts >= 1:
         return {"action": "orchestrator_takeover", "retry": False}
     if error_class in ("rate-limit", "capacity") and cloud_attempts < 1:
         return {"action": "retry_cloud", "retry": True}
     return {"action": "orchestrator_takeover", "retry": False}
-# ---------------------------------------------------------------------------
-# REQ-6 Review gate
-# ---------------------------------------------------------------------------
 def record_review_receipt(
     report_dir: Path,
     *,
@@ -238,9 +222,6 @@ def apply_reviewed_diff(repo_root: Path, report_dir: Path) -> dict[str, object]:
     if result.returncode != 0:
         return {"applied": False, "error": result.stderr.strip()}
     return {"applied": True}
-# ---------------------------------------------------------------------------
-# REQ-5 & REQ-7 run_delegate + CLI
-# ---------------------------------------------------------------------------
 def _loopback_ready(url: str) -> bool:
     """Check if a loopback runtime is ready via /v1/models or /health."""
     from urllib.request import urlopen
@@ -289,7 +270,6 @@ def run_delegate(
     variant: str | None = "high",
 ) -> dict[str, object]:
     """Run a delegate agent in an isolated worktree and produce report.json (REQ-5 & REQ-7).
-
     Returns a dict with result, exit_code, changed_files, scope_violations, etc.
     """
     repo_root = Path(repo_root).resolve()
@@ -315,7 +295,6 @@ def run_delegate(
     retries = 0
     fallbacks = 0
     try:
-        # Check target path readiness
         if writer_mode == "local":
             if loopback_url and not _loopback_ready(loopback_url):
                 result_name = "RUNTIME_DOWN"
@@ -340,9 +319,7 @@ def run_delegate(
                 cleanup_worktree(repo_root, worktree_dir)
                 return _strip_sensitive(report)
         start_time = time.time()
-        # Run the agent
         if agent_runner is not None:
-            # Wrap agent_runner in a subprocess so timeout works properly.
             import threading
             _agent_result: list[int] = []
             _agent_err: list[Exception] = []
@@ -355,7 +332,6 @@ def run_delegate(
             _t.start()
             _t.join(timeout=float(agent_timeout))
             if _t.is_alive():
-                # Thread is still running – treat as timeout.
                 raise subprocess.TimeoutExpired(cmd="agent_runner", timeout=int(agent_timeout))
             if _agent_err:
                 raise _agent_err[0]
@@ -390,7 +366,6 @@ def run_delegate(
             agent_exit = proc.returncode
         elapsed_seconds = time.time() - start_time
     except subprocess.TimeoutExpired:
-        # Kill process group (proc may not exist for agent_runner paths)
         elapsed_seconds = time.time() - start_time
         try:
             if 'proc' in locals():
@@ -408,7 +383,6 @@ def run_delegate(
         )
         cleanup_worktree(repo_root, worktree_dir)
         return _strip_sensitive(_read_report(report_dir))
-    # Collect changed files
     _INFRA_FILES = {".ce-brief.md"}
     try:
         diff_result = subprocess.run(
@@ -426,11 +400,7 @@ def run_delegate(
                 changed_files.append(uf)
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
         pass
-    # Generate diff.patch
     _generate_diff(worktree_dir, repo_root, base_ref, report_dir)
-    # Scope check – allowed_files are relative paths inside the repo tree.
-    # In a worktree, changed_files are already relative to the worktree root,
-    # so we just check whether each path starts with one of the allowed prefixes.
     if allowed_files and changed_files:
         for cf in changed_files:
             cf_path = Path(cf)  # relative path inside worktree/repo
@@ -449,7 +419,6 @@ def run_delegate(
     else:
         result_name = "PASS"
         exit_code = EXIT_PASS
-    # Acceptance check
     if acceptance_cmd and exit_code == EXIT_PASS:
         try:
             acc_proc = _run_configured_shell_check(
@@ -518,7 +487,6 @@ def _generate_diff(worktree_dir: Path, repo_root: Path, base_ref: str, report_di
             ["git", "-C", str(worktree_dir), "diff", "HEAD"],
             capture_output=True, text=True, timeout=10,
         )
-        # Also include untracked files
         untracked = subprocess.run(
             ["git", "-C", str(worktree_dir), "ls-files", "--others", "--exclude-standard"],
             capture_output=True, text=True, timeout=10,
@@ -536,9 +504,6 @@ def _generate_diff(worktree_dir: Path, repo_root: Path, base_ref: str, report_di
         diff_path.write_text(diff_content, encoding="utf-8")
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError):
         diff_path.write_text("", encoding="utf-8")
-# ---------------------------------------------------------------------------
-# REQ-10 Sibling Gemini CLI helper
-# ---------------------------------------------------------------------------
 def build_gemini_headless_invocation(
     prompt: str,
     *,
@@ -546,7 +511,6 @@ def build_gemini_headless_invocation(
     workdir: str | Path,
 ) -> tuple[list[str], dict[str, str]]:
     """Build a Gemini CLI headless invocation argv + env updates (REQ-10).
-
     Raises ValueError if model is blank or 'auto' or 'default'.
     """
     if not model or model.lower() in ("", "auto", "default"):
@@ -555,9 +519,6 @@ def build_gemini_headless_invocation(
     argv = ["gemini", "--model", model, "--yolo", "-p", prompt]
     env_updates: dict[str, str] = {"GEMINI_CLI_TRUST_WORKSPACE": "1"}
     return argv, env_updates
-# ---------------------------------------------------------------------------
-# CLI entry point
-# ---------------------------------------------------------------------------
 def main(argv: list[str] | None = None) -> int:
     import argparse as _argparse
     parser = _argparse.ArgumentParser(description="ChaosEngine delegate runner")

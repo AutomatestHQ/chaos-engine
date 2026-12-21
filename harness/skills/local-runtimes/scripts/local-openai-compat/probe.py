@@ -21,7 +21,6 @@ from _probe_common import (  # noqa: E402
     parse_model_ids,
 )
 BACKEND_IDS = ("ollama", "lmstudio", "llamacpp")
-# Discovery defaults per product. CE never starts these servers.
 BACKENDS: dict[str, dict[str, object]] = {
     "ollama": {
         "default_url": "http://127.0.0.1:11434/v1/models",
@@ -153,7 +152,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    # Ambient OPENAI_BASE_URL / OLLAMA_HOST / LMS_* are intentionally unread.
     command = args.command or "probe"
     if command == "probe":
         return cmd_probe(args)

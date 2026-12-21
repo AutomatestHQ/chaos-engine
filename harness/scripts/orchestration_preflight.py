@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Portable multi-agent orchestration & manifest preflight validators (#860).
-
 Pure Python 3 stdlib only (zero external dependencies, zero L1 token growth):
 1. Subagent taint-lattice firewall (Scout vs. pure-compute builder).
 2. Pre-dispatch workspace disk-quota circuit breaker.

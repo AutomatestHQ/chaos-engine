@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Two-strike hotfix streak tracker and Architect escalation gate (#652).
-
 Tracks consecutive failed verification attempts across edit -> verify cycles
 for a session. After two consecutive failures, trips an active Architect
 escalation in ``architect_intake`` that blocks further blind code edits or

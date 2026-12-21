@@ -1,5 +1,4 @@
 """Craft checks for design_qc.py: motion grammar, copy, layout and edit rhythm.
-
 Sources: references/research/motionmaxxing-map.md (Apache-2.0 ideas, re-expressed)
 and the craft cards in references/craft/. Each check is red-then-green tested.
 """
@@ -37,7 +36,6 @@ BIDI_CONTROLS = re.compile("[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]")
 ARABIC = re.compile("[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]")
 def files_of(root: str, suffixes: set[str]) -> list[Path]:
     """Return files under ``root`` whose suffix is in ``suffixes``.
-
     A single-file path is included only when its suffix matches; a direct
     image (or other non-text) path therefore yields an empty list so
     text-only gates such as ``nonviewertext`` fail closed instead of
@@ -477,7 +475,6 @@ def listen_verify_hits(
     seeds: set[str],
 ) -> list[str]:
     """L38: seed list + loan-shape heuristic → human listen-verify.
-
     Matches: exact seed on tok/bare; seed substring on the *raw* token (so a
     single-letter bound prefix cannot hide بانك inside بانكانا); loan-shape
     heuristic on the article-stripped form (ال-/وال-/…).
@@ -675,7 +672,6 @@ def cmd_deadair(qc, args) -> int:
     return qc.report("deadair", qc.FAIL if hits else qc.PASS, duration=round(duration, 2), hits=hits, warnings=warnings)
 def cmd_silencegap(qc, args) -> int:
     """RMS mid-answer silence gaps on the final render (post-denoise/loudnorm).
-
     silencedetect alone understated a ~1.25 s gap as 0.69 s. Gate: FAIL if any
     mid-answer gap (after hook_end, before content_end) exceeds --max (0.6 s).
     Pass --content-end (before end-card); default duration-0.3 is not safe for
@@ -855,7 +851,6 @@ OPEN_DOUBT = re.compile(
 )
 def _answer_beat_problems(text: str, min_chars: int = 40) -> list[str]:
     """Return FAIL reasons when post-question text has no real answer beat.
-
     Length-after-strip alone is too weak (U9 row9: dodge + gov/OpenAI pivot +
     «السؤال اللي بعديه» still looked long). Fail when:
     - a dodge appears and the post-dodge tail is a topic/next-question pivot, or
@@ -944,7 +939,6 @@ META_LINE2_RE = re.compile(
 )
 def cmd_metadatadesc(qc, args) -> int:
     """G16: METADATA description is exactly 4 lines matching the Shorts template.
-
     Project site URL and hashtag line are passed in (--site / --tags); never
     hard-coded here (generic placeholders only). --type qa|viral selects the
     line-1 prefix (L22 ear-lock templates).
@@ -991,7 +985,6 @@ def cmd_metadatadesc(qc, args) -> int:
     )
 def cmd_hookmodality(qc, args) -> int:
     """Hook card must keep the speaker's modality (question ≠ claim) for every hook type.
-
     U9 G14: with --type qa (or auto when spoken is a question) and --after, also require
     a real answer beat in the post-question transcript before render.
     """
@@ -1583,7 +1576,6 @@ def _privacynames_require_words_fail(qc, args) -> int | None:
     return None
 def cmd_privacynames(qc, args) -> int:
     """L09: caption + ASR personal-name / hard-amount scan; mute notes alone never PASS.
-
     Project denylist via --name (repeatable). --vocative-only marks tokens that
     only count after يا/ياا. Synthetic examples in tests use فلان / Alice.
     """
@@ -1736,7 +1728,6 @@ def cmd_titlepunct(qc, args) -> int:
     )
 def _band_ink_frac(rgb, y0: int, y1: int) -> float:
     """Fraction of bright (near-white) pixels in band rows — proxy for text ink.
-
     Returns NaN when the band is empty so callers fail closed (never 0.0 PASS).
     """
     if y0 >= y1 or y0 < 0 or y1 > rgb.shape[0]:
@@ -2024,7 +2015,6 @@ def check_mute_spans(
     max_frac: float = 0.10,
 ) -> dict:
     """L15: reject mute spans > max_span or total mute frac > max_frac.
-
     Fail-closed: content_dur NaN/<=0 or any NaN mute end → FAIL.
     """
     mutes = list(mutes or [])
@@ -2114,7 +2104,6 @@ def check_viral_pacing(
     threshold: float = 0.65,
 ) -> dict:
     """L21: late punchline on type=viral → FLAG (advisory), never FAIL.
-
     punchline_rel = punchline_at / content_dur. FLAG when type=viral and
     punchline_rel > threshold. Non-viral types PASS (N/A). Bad inputs → error.
     """
@@ -3142,7 +3131,6 @@ def cmd_bidisolate(qc, args) -> int:
     return qc.report("bidisolate", qc.FAIL if hits else qc.PASS, files=len(files), hits=hits)
 def cmd_captionlayers(qc, args) -> int:
     """L39: fail overlapping ASS Dialogue times, >1 subtitle stream, or burn+soft both on.
-
     Does not read the ASS Layer column or detect time-disjoint dual burned systems.
     """
     path = Path(args.file)
@@ -3239,7 +3227,6 @@ def cmd_asscapfit(qc, args) -> int:
     )
 def cmd_nonviewertext(qc, args) -> int:
     """L39: fail production/debug/placeholder tokens in on-screen chrome or captions.
-
     Scans text/ASS/SRT/JSON/HTML only (no OCR). A path that yields zero scannable
     text files (empty dir, image-only frames dir, or a direct non-text file such
     as a PNG) fails closed.
@@ -3265,7 +3252,6 @@ def _cue_duration(cue: dict) -> float:
     return float(cue["end"]) - float(cue["start"])
 def cmd_mincuedur(qc, args) -> int:
     """Fail cues shorter than min duration unless already merged away.
-
     A cue under ``--min`` (default 0.8s) that still exists as its own block
     fails. The fix is to merge it into a neighbour (keep the neighbour's
     start; absorb text) so the short cue no longer appears. Passing a still-
@@ -3287,7 +3273,6 @@ def cmd_mincuedur(qc, args) -> int:
     )
 def _load_independent_onsets(path: Path) -> list[dict]:
     """Load word onsets from ASR or forced-alignment JSON (independent of cues).
-
     Walks the raw JSON so builder/injected/source metadata survives (words_of
     strips those keys).
     """
@@ -3556,7 +3541,6 @@ def _capsync_match_hits(
     return hits, matched, worst_ms
 def cmd_capsync(qc, args) -> int:
     """Caption sync against independent ASR / forced-alignment onsets.
-
     Never derive onsets from the cue file or from the snapper that produced
     those cues — that is a tautology and always measures ~0 ms. Require an
     external ``--onsets`` JSON (Whisper/word-level ASR or forced alignment)
@@ -3690,7 +3674,6 @@ def _adjudic_cue_hits(row: dict, cue_id, snap_tol: float, center_max: float) -> 
     return hits
 def cmd_adjudic(qc, args) -> int:
     """L39c: per-cue sync adjudication.json is the gate source of truth.
-
     Rules (fail-closed on disputed cues):
     - Local MMS_FA on a +-1.5s clip that snaps near clip start with
       |local - clip_center| > 1.0s must be discarded (``discard: true``).

@@ -192,3 +192,6 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **SteelmanLabs/Dexter-1-0.8B** — `Apache-2.0`, https://huggingface.co/SteelmanLabs/Dexter-1-0.8B
 - **storytold/filmcraft** — `v0.21.1` study pin; **openfilm/openfilm** `v0.5.8@8c509d6`; **heygen-com/hyperframes** `v0.10.52`; **AcademySoftwareFoundation/OpenTimelineIO** `v0.18.1@94e1ad6`; 0 lines copied
 - **UnderSpecBench** — `arXiv:2607.02294v1`, https://arxiv.org/abs/2607.02294v1
+- **charmbracelet/crush** — `FSL-1.1-MIT`, `7ff8bf3f17ba`, 0 lines copied, not vendored
+- **charm.land/catwalk** — `MIT`, `v3.14.0`, 0 lines copied
+- **CopilotKit/OpenBot** — `MIT`, `32234bbf7dee`, 0 lines copied; CopilotKit Intelligence rejected

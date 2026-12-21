@@ -272,7 +272,6 @@ def _run_once(argv: Sequence[str], *, cwd: Path | None = None, timeout_s: float 
                 rss = normalize_ru_maxrss_mib(_res.getrusage(_res.RUSAGE_CHILDREN).ru_maxrss)
     else:
         handle = int(getattr(proc, "_handle", 0))
-        # Tiny race between Popen() returning and job assignment; Popen does not expose a suspended thread handle.
         job = _win_attach_job(handle)
         try:
             try:

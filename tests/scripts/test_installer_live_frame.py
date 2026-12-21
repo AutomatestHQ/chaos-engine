@@ -1,5 +1,4 @@
 """Live installer frame: one header, no ghost row, hidden cursor, stable badges (#154).
-
 Also the Python 3.14 ``return``-in-``finally`` ban and the certificate fix-next (#143).
 """
 from __future__ import annotations

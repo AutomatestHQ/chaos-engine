@@ -1,5 +1,4 @@
 """S1 automatic proposals from Learning Session retros (REQ-20).
-
 One-time per-machine consent; default deny. Routed through REQ-4 redaction +
 REQ-7 dedup into outbox; never auto-pushed.
 """
@@ -119,7 +118,6 @@ def draft_from_learning_session(
     max_drafts: int = DEFAULT_MAX_DRAFTS,
 ) -> list[dict[str, Any]]:
     """Wire project-track notes + verified heuristics into redacted, deduped outbox drafts.
-
     Under deny / unset consent -> 0 drafts. Under allow -> at most ``max_drafts``
     (default 3) per session. Never auto-pushed. Returns list of created drafts.
     """
@@ -140,7 +138,6 @@ def draft_from_learning_session(
             if trust == "quarantined" or str(prov.get("trust") or "").lower() == "quarantined":
                 continue
             track = str(item.get("track") or "project").lower()
-            # REQ-20: project-track notes (_upstream_plan `project` items) + verified heuristics/insights
             if track not in {"project", "", "verified", "heuristic", "insight"}:
                 continue
             if track not in {"project", ""} and not _note_is_verified(item):
@@ -168,13 +165,11 @@ def draft_from_learning_session(
         rid = draft["id"]
         if rid in seen_ids or rid in existing_ids:
             continue
-        # REQ-7 dedup (near-dup) against outbox + synced + hub
         if _near_dup_existing(project, draft):
             continue
         if validate_lesson_dict(draft, ""):
             continue
         canonical = emit_lesson(draft)
-        # REQ-4 redaction gate; on hit -> quarantine, NOT outbox
         hits = scan_lesson(draft, "", canonical, project=project, allowed_hosts=allowed_hosts)
         if hits:
             _quarantine(project, canonical, [f"{h.category}: {h.field}" for h in hits], name=rid)

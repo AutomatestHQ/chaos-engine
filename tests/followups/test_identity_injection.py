@@ -13,7 +13,6 @@ from runtime.repo_layout import execution_workflows_corpus, harness_root, hooks_
 HOOK = hooks_root(ROOT) / "guard.py"
 TRUTH = """<!-- CHAOSENGINE-IDENTITY-TRUTH:START -->
 ## Truth
-
 - Speak unabridged truth: do not lie, hide, skew, manipulate, or omit material facts, and no invented numbers.
 - Prefer evidence over inference; say what you know and what you do not.
 - When uncertain, say so plainly; never pad confidence.
@@ -170,7 +169,6 @@ def _rule_bytes(project: Path) -> bytes:
     return b"\n".join((rules / name).read_bytes() for name in grok_model_load.INJECTED_RULES)
 def test_grok_session_and_subagent_read_injected_rules_not_the_source(tmp_path):
     """Grok session and subagent prompts are the `.grok/rules` bytes.
-
     Cursor, Claude, and Codex are named gaps. This test does not read their
     injected text, and a SessionStart systemMessage is not the prompt.
     """

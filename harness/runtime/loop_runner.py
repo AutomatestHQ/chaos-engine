@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Hookless outer continuation runner (#495 REQ-5 Adapter 3).
-
 Drives any headless CLI worker in a bounded loop governed by
 ``hooks/continuation_gate.py:evaluate_continuation`` and enforces
 ``rules/operation_boundary.py`` on every iteration and child git call (#493).
@@ -47,7 +46,6 @@ import os
 import shlex
 import sys
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -57,10 +55,8 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
 _REAL_GIT = {real_git!r}
 _BOUNDARY = Path({str(boundary_path)!r})
-
 def _blocked(args: list[str]) -> str:
     if not _BOUNDARY.is_file():
         return ""
@@ -70,7 +66,6 @@ def _blocked(args: list[str]) -> str:
     if blocks:
         return "\\n".join(str(b) for b in blocks)
     return ""
-
 def main() -> int:
     msg = _blocked(sys.argv[1:])
     if msg:
@@ -78,7 +73,6 @@ def main() -> int:
         return 126
     os.execv(_REAL_GIT, [_REAL_GIT, *sys.argv[1:]])
     return 126
-
 if __name__ == "__main__":
     raise SystemExit(main())
 """
@@ -308,7 +302,6 @@ def run_loop(
             if session_id:
                 child_env["CHAOS_ENGINE_SESSION_ID"] = session_id
             child_env["PATH"] = f"{bin_dir}{os.pathsep}{child_env.get('PATH', '')}"
-            # Drain echoed queued-prompt lines out of stdout so they cannot trip heartbeat or sentinel checks.
             echoed_lines: list[str] = []
             try:
                 rc, stdout_txt, stderr_txt = _run_with_heartbeat(

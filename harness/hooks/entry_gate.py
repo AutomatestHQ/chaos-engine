@@ -462,7 +462,6 @@ def check_pretool(
     now: float | None = None,
 ) -> str | None:
     """Return a denial reason for a mutating tool call before injection and entrypoint ack.
-
     A blank session id is not denied. Ack cannot be stored without one.
     """
     canonical = _canonical(tool_name)

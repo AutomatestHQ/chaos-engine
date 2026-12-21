@@ -1,5 +1,4 @@
 """One canonical sentence for host entry files.
-
 Policy prose stays in hosts.instruction_block(). This module checks that the
 generated files still share that sentence. It does not write host files.
 """
@@ -78,11 +77,9 @@ def checkout_root() -> Path:
     return here.parents[1]
 def policy_drift(files: dict[str, str] | None = None) -> list[str]:
     """Differences from the one live policy sentence.
-
     Import pointers must stay `@AGENTS.md`. Marker files must match
     hosts.normalize_marker_policy(instruction_block()). Mechanical Codex and
     Grok files must not carry a second copy of that sentence.
-
     With no file map, read the checkout root. AGENTS.md is required. Other
     entry files count only when that path exists on disk.
     """

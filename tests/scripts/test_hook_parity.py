@@ -275,7 +275,6 @@ class HookParityTests(unittest.TestCase):
             driver = textwrap.dedent(
                 """\
                 import plugin from "./plugin.js";
-
                 function domain() {
                   const hooks = {};
                   return {
@@ -285,7 +284,6 @@ class HookParityTests(unittest.TestCase):
                     },
                   };
                 }
-
                 const session = domain();
                 const tool = domain();
                 const permission = domain();
@@ -483,7 +481,6 @@ class HookParityTests(unittest.TestCase):
             self.assertIn("invalid JSON", missing_launch.stdout)
             self.assertNotIn("allowed", missing_launch.stdout)
     def test_multi_source_hook_documents_and_user_layer_deferral_trace(self):
-        # 1. Verify every generated project hook document registers at most one
         cursor_doc = self.surfaces.cursor_hooks_document()
         for event, entries in cursor_doc["hooks"].items():
             launch_entries = [
@@ -1423,7 +1420,6 @@ class HookPathIssueTests(unittest.TestCase):
         with _TD() as temporary:
             root = Path(temporary)
             (root / ".chaos-engine").mkdir()
-            # assert-justified: existing test_chaos_engine_hook.py:277,391 pin exit 2 on Grok and Gemini Stop
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "grok"}, clear=False):
                 self.assertEqual(
                     2,

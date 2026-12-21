@@ -26,9 +26,6 @@ SOURCE_HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 CREATED_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SHINGLE_SIZE = 5
 SHINGLE_THRESHOLD = 0.8
-# ---------------------------------------------------------------------------
-# Normalization + deterministic id
-# ---------------------------------------------------------------------------
 def normalize_text(value: object) -> str:
     """LF-normalized, stripped, lowercased, whitespace-collapsed. Cross-platform."""
     text = str(value or "")
@@ -66,9 +63,6 @@ def is_near_duplicate(left_trigger: object, left_rule: object, right_trigger: ob
     left = shingles(dedup_text(left_trigger, left_rule))
     right = shingles(dedup_text(right_trigger, right_rule))
     return jaccard(left, right) >= threshold
-# ---------------------------------------------------------------------------
-# Minimal stdlib YAML (subset sufficient for frontmatter; PyYAML used if present)
-# ---------------------------------------------------------------------------
 def _stdlib_scalar(text: str) -> Any:
     text = text.strip()
     if not text:
@@ -146,7 +140,6 @@ def _stdlib_yaml(text: str) -> Any:
     pos = 0
     def parse_block(indent: int) -> Any:
         nonlocal pos
-        # Determine list vs map vs scalar at this indent.
         items: list[Any] = []
         mapping: dict[Any, Any] = {}
         mode = None
@@ -168,7 +161,6 @@ def _stdlib_yaml(text: str) -> Any:
                 if not content:
                     items.append(parse_block(cur_indent + 1))
                 elif _is_key_value(content):
-                    # inline map start in list item
                     key, _, value = content.partition(":")
                     entry: dict[Any, Any] = {}
                     value = value.strip()
@@ -177,7 +169,6 @@ def _stdlib_yaml(text: str) -> Any:
                         entry[key] = _stdlib_scalar(value)
                     else:
                         entry[key] = parse_block(cur_indent + 2) if _has_child(cur_indent + 2, lines, pos) else None
-                    # gather following indented keys for this list item
                     while pos < len(lines):
                         nxt = lines[pos]
                         ns = nxt.strip()
@@ -232,7 +223,6 @@ def _stdlib_yaml(text: str) -> Any:
                     else:
                         mapping[key] = None
             else:
-                # bare scalar line
                 if mode is None and cur_indent >= indent:
                     return _stdlib_scalar(stripped)
                 break
@@ -256,7 +246,6 @@ def _is_key_value(text: str) -> bool:
     key = text.split(":", 1)[0].strip()
     if not key:
         return False
-    # avoid matching "a: b" inside quotes at start
     if key[0] in ("'", '"'):
         return True
     return not key.startswith(("http", "https"))
@@ -273,9 +262,6 @@ def parse_yaml(text: str) -> Any:
             return _stdlib_yaml(text)
         except Exception:
             raise error
-# ---------------------------------------------------------------------------
-# Frontmatter
-# ---------------------------------------------------------------------------
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str, str]:
     """Return (fields, body, raw_frontmatter_text)."""
     raw = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
@@ -313,9 +299,6 @@ def emit_lesson(lesson: dict[str, Any], body: str = "") -> str:
     lines.append("---")
     body_text = (body or "").replace("\r\n", "\n").replace("\r", "\n").strip("\n")
     return "\n".join(lines) + "\n" + (body_text + "\n" if body_text else "")
-# ---------------------------------------------------------------------------
-# Validation
-# ---------------------------------------------------------------------------
 def _err(errors: list[str], category: str, field: str, message: str) -> None:
     errors.append(f"{category}: {field}: {message}")
 def _check_fenced_blocks(body: str, errors: list[str]) -> None:
@@ -358,7 +341,6 @@ def validate_lesson_dict(lesson: object, body: str = "", *, check_id: bool = Tru
             _err(errors, "schema", required, "missing required field")
     if lesson.get("schema") != SCHEMA_VERSION:
         _err(errors, "schema", "schema", "must be 1")
-    # id
     lesson_id_value = lesson.get("id")
     if isinstance(lesson_id_value, str) and ID_RE_FULL.fullmatch(lesson_id_value):
         if check_id and isinstance(lesson.get("rule"), str) and isinstance(lesson.get("trigger"), str):
@@ -367,11 +349,9 @@ def validate_lesson_dict(lesson: object, body: str = "", *, check_id: bool = Tru
                 _err(errors, "id", "id", "does not match deterministic sha256 of normalized rule + trigger")
     else:
         _err(errors, "id", "id", "invalid id format; expected ol- + 8 lowercase hex")
-    # strings
     for field in ("title", "trigger", "rule", "rationale", "harnessVersion"):
         if field in lesson and (not isinstance(lesson[field], str) or not lesson[field].strip()):
             _err(errors, "schema", field, "must be a non-empty string")
-    # scope
     scope = lesson.get("scope")
     if isinstance(scope, dict):
         for key in scope:
@@ -385,7 +365,6 @@ def validate_lesson_dict(lesson: object, body: str = "", *, check_id: bool = Tru
                 _err(errors, "schema", f"scope.{key}", "must be a non-empty string")
     else:
         _err(errors, "schema", "scope", "must be a mapping")
-    # evidence
     evidence = lesson.get("evidence")
     if not isinstance(evidence, list) or not evidence:
         _err(errors, "schema", "evidence", "must be a non-empty list")
@@ -401,7 +380,6 @@ def validate_lesson_dict(lesson: object, body: str = "", *, check_id: bool = Tru
                 _err(errors, "schema", f"evidence[{index}].kind", "invalid evidence kind; must be tests|ci|doctor|review")
             if not isinstance(item.get("summary"), str) or not item.get("summary", "").strip():
                 _err(errors, "schema", f"evidence[{index}].summary", "must be a non-empty string")
-    # enums
     if lesson.get("confidence") not in CONFIDENCE_LEVELS:
         _err(errors, "schema", "confidence", "must be low|medium|high")
     if lesson.get("status") not in LESSON_STATUSES:
@@ -413,11 +391,9 @@ def validate_lesson_dict(lesson: object, body: str = "", *, check_id: bool = Tru
         _err(errors, "schema", "confirmations", "must be an integer >= 1")
     _validate_string_list(lesson.get("supersedes"), "supersedes", errors)
     _validate_string_list(lesson.get("conflictsWith"), "conflictsWith", errors)
-    # sourceHash
     source_hash_value = lesson.get("sourceHash")
     if not isinstance(source_hash_value, str) or not SOURCE_HASH_RE.fullmatch(source_hash_value):
         _err(errors, "schema", "sourceHash", "must match sha256:<64 hex>")
-    # created
     created = lesson.get("created")
     if not isinstance(created, str) or not CREATED_RE.fullmatch(created):
         _err(errors, "schema", "created", "must be YYYY-MM-DD")
@@ -426,7 +402,6 @@ def validate_lesson_dict(lesson: object, body: str = "", *, check_id: bool = Tru
             date.fromisoformat(created)
         except ValueError:
             _err(errors, "schema", "created", "invalid calendar date")
-    # provenance
     provenance = lesson.get("provenance")
     if isinstance(provenance, dict):
         for key in provenance:
@@ -445,7 +420,6 @@ def validate_lesson_dict(lesson: object, body: str = "", *, check_id: bool = Tru
             _err(errors, "schema", "provenance.verifiedAt", "must be non-empty")
     else:
         _err(errors, "schema", "provenance", "must be a mapping")
-    # body
     if len(body) > MAX_BODY_CHARS:
         _err(errors, "schema", "body", f"exceeds {MAX_BODY_CHARS} chars")
     _check_fenced_blocks(body, errors)
@@ -462,7 +436,6 @@ def validate_lesson_file(path: str | Path, *, check_id: bool = True) -> list[str
     except (OSError, UnicodeError):
         return ["schema: file: unreadable"]
     errors, _fields, _body = validate_lesson_text(text, check_id=check_id)
-    # file name must match id
     if p.name.endswith(".md"):
         stem = p.stem
         if ID_RE_FULL.fullmatch(stem):

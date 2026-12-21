@@ -1,5 +1,4 @@
 """Pre-classifier guards for indirect secret reads and sandbox downgrades (#1019 Slice 4).
-
 Pure stdlib (re, json, pathlib) — safe for PreToolUse hook hot path.
 """
 from __future__ import annotations
@@ -188,3 +187,6 @@ def sandbox_downgrade_reason(payload_path: str, tool_input: object) -> str:
         if not has_deny:
             return "Blocked .claude/settings.json wildcard Bash(git push *) without explicit --force/-f deny precedence."
     return ""
+def confined_path(root, candidate):
+    from runtime.cob_crush import confine
+    return confine(root, candidate)

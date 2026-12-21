@@ -1,5 +1,4 @@
 """Issue 552: network and rare imports stay off the PreToolUse allow path.
-
 A safe Read and a Bash allow do not import the network stack, inspect, or shutil.
 A delete command still imports urllib.request. Delete-group patterns stay uncompiled
 on a harmless Read and on a command that is not a delete.

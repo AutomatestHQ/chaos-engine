@@ -103,7 +103,6 @@ def record_session_created_paths(
 ) -> Path:
     """
     Append contained absolute paths to the HMAC-bound session manifest.
-
     Tool-only writer. Rejects symlinks, traversal, absolute paths outside
     the session scoped dir / worktree containment roots, and any path that
     existed before the session started (inventory / inode / birth-or-ctime).
@@ -146,7 +145,6 @@ def record_session_created_paths(
 def session_created_allows(path: Path, *, manifest: Path | None = None) -> bool:
     """
     True when ``path`` is an exact HMAC-verified, contained, session-proven entry.
-
     Re-checks live floor containment, never-touch, and create-proof at delete
     time, not only at record time. Unproven allowlist entries do not skip
     ``_git_reason``.
@@ -171,7 +169,6 @@ def session_created_allows(path: Path, *, manifest: Path | None = None) -> bool:
         return False
     if never_touch(real_path):
         return False
-    # Proof must still match live inode/ctime (load already checked; re-check).
     try:
         st = real_path.stat()
     except OSError:
@@ -196,7 +193,6 @@ def restore_ce_managed_to_primary(
 ) -> tuple[str, list[str]]:
     """
     Restore CE-managed paths via ``git checkout <primary-sha> -- <paths>``.
-
     Only paths under ``session/.chaos-engine/``. Never deletes. Never touches
     other worktrees. Returns ``(refusal_or_empty, restored_relpaths)``.
     """
@@ -225,7 +221,6 @@ def restore_ce_managed_to_primary(
             return f"`{abs_path}` is outside session worktree `{session}`", []
         if not str(rel).replace("\\", "/").startswith(".chaos-engine/"):
             return f"`{abs_path}` is not under session .chaos-engine/", []
-        # Refuse if the same relative path would be applied against another worktree root.
         if abs_path.resolve().parts[: len(session.parts)] != session.parts:
             return f"`{abs_path}` escapes session worktree", []
         hit = never_touch(abs_path)
@@ -242,7 +237,6 @@ def restore_ce_managed_to_primary(
 def ce_managed_revert_allows(path: Path, *, primary: Path | None = None) -> bool:
     """
     Deprecated delete allowlist — always False.
-
     CE-managed dirt must be restored via ``restore_ce_managed_to_primary``
     (git checkout), never deleted through delete-check.
     """
@@ -250,7 +244,6 @@ def ce_managed_revert_allows(path: Path, *, primary: Path | None = None) -> bool
 def path_reason(path: Path, project: Path | None = None, rev: str | None = None) -> str:
     """
     Empty string when deleting ``path`` loses nothing; else the refusal reason.
-
     Never-touch and protected checks run first so callers of ``path_reason``
     alone cannot bypass them via a forged session manifest.
     """
@@ -266,9 +259,6 @@ def path_reason(path: Path, project: Path | None = None, rev: str | None = None)
     except OSError:
         return ""
     link = stat.S_ISLNK(mode)
-    # lstat the leaf. stat/exists would follow the link and miss an untracked
-    # symlink whose target is gone or is another directory. Git then sees the
-    # link inode. A link outside any repository stays a link-only delete.
     probe = path.parent if link else _existing(path)
     top = _git(probe, "rev-parse", "--show-toplevel")
     if top.returncode != 0:
@@ -344,7 +334,6 @@ def _parse_oembed_proof(body: bytes) -> tuple[bool, str]:
     return _oembed_author_ok(author), author
 def _oembed_cache_hit_result(entry: object, now: float) -> bool | None:
     """Return cached bool on a valid hit; None = miss. Never raises on poison/malformation.
-
     Positive hits re-validate stored author (non-empty str) against the current
     CHAOS_YT_EXPECTED_AUTHORS bind. Bare ok:true is never trusted alone.
     """
@@ -369,7 +358,6 @@ def _oembed_cache_hit_result(entry: object, now: float) -> bool | None:
     return _oembed_author_ok(author)
 def _default_youtube_video_exists(video_id: str) -> bool:
     """True only on oEmbed HTTP 200 + JSON author_name proof (optional expected-authors bind).
-
     HTTP 403/401 from oEmbed means private/unlisted-private (not a box IP block): stay locked.
     Network/5xx use a short negative cache so a brief outage does not lock for a day.
     Warm positive cache hits re-apply author proof and the current expected-authors bind;
@@ -402,7 +390,6 @@ def _default_youtube_video_exists(video_id: str) -> bool:
     except urllib.error.HTTPError as error:
         status = int(error.code)
         ok = False
-        # 4xx (incl. 403 private) is definitive; 5xx is soft.
         ttl = YT_OEMBED_SOFT_TTL if status >= 500 else YT_OEMBED_TTL
     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
         ok = False
@@ -657,7 +644,6 @@ def consume_code(code: str, paths: list[Path]) -> str:
     return verify_code(code, paths, consume=True)
 def _checkout_rev(command: str) -> str | None:
     """Rev named by ``git switch`` or ``git checkout``.
-
     ``switch -c <name> <start>`` and ``checkout -b <name> <start>`` keep the
     start point. A new branch name does not hold the bytes being recreated.
     """
@@ -708,7 +694,6 @@ def _only_delete_segments(command: str, cwd: Path) -> bool:
             has_delete = True
             continue
         if _is_python(head):
-            # Owner-code runs the string with shell=True; another call is not a pure delete.
             sources: list[str] = []
             c_code = _python_code_from_args(rest)
             if c_code is not None:
@@ -727,7 +712,6 @@ def _only_delete_segments(command: str, cwd: Path) -> bool:
                     return False
             has_delete = True
             continue
-        # find -exec/-ok runs an extra command even when -delete is also present.
         if head == "find" and any(item in {"-exec", "-execdir", "-ok", "-okdir"} for item in arguments):
             return False
         try:
@@ -800,7 +784,6 @@ def _is_gh_body_command(command: str) -> bool:
                     i += 1
                     continue
                 if c == "#" and (not cur or cur[-1] in " \t\r\f\v"):
-                    # skip shell comment to newline
                     while i < n and text[i] != "\n":
                         i += 1
                     continue
@@ -827,7 +810,6 @@ def _is_gh_body_command(command: str) -> bool:
         i = 0
         n = len(seg)
         while i < n:
-            # skip whitespace
             while i < n and seg[i] in " \t\r\f\v":
                 i += 1
             if i >= n:
@@ -858,7 +840,6 @@ def _is_gh_body_command(command: str) -> bool:
                     if c == quote:
                         quote = None
                     i += 1
-            # if unclosed quote, finalize token and stop scanning this segment
             if quote is not None:
                 tokens.append("".join(buf))
                 break
@@ -875,7 +856,6 @@ def _is_gh_body_command(command: str) -> bool:
         if _basename(tokens[idx]) != "gh":
             continue
         idx += 1
-        # skip flags until first positional
         first_pos = None
         end_flags = False
         while idx < len(tokens):
@@ -954,7 +934,6 @@ def _is_ce_store_snapshot_worktree(wt_path: Path) -> bool:
         expected = (Path(proc.stdout.strip()).resolve() / "chaos-engine" / "store-snapshot").resolve()
         if resolved != expected or not _is_linked_worktree(wt_path):
             return False
-        # Must be detached HEAD (not a user branch checked out inside store-snapshot).
         return _git(wt_path, "symbolic-ref", "--quiet", "HEAD").returncode != 0
     except OSError:
         return False
@@ -1229,9 +1208,6 @@ def check(
         if not command:
             return ("Delete guard (#7251): refused: no delete targets.", []) if code is not None else ("", [])
         command = _rm([str(item) for item in command])
-    # Parse before the visible-delete regex. Quote-split and ANSI-C command
-    # names (r'm', $'r\x6d') never contain the raw word. The regex still fails
-    # closed inside command_targets when an unparsable command shows a delete word.
     resolved_cwd = (cwd or Path.cwd()).resolve()
     command_token = _COMMAND.set(command)
     cwd_token = _CWD.set(resolved_cwd)
@@ -1409,8 +1385,6 @@ def _is_linked_worktree(path: Path) -> bool:
 def backup_remote_issue(path: Path) -> str:
     if _git(path, "rev-parse", "--show-toplevel").returncode != 0:
         return "not in git"
-    # Consumer mode (#6237) and CE-only dirt are silent: the harness hides its
-    # own state on purpose. Warn only for real unpushed work or non-CE dirt.
     consumer = (path / CONSUMER_MARKER).is_file()
     if not consumer:
         state_cfg = path / ".chaos-engine-state" / "config.json"
@@ -1433,7 +1407,6 @@ def backup_remote_issue(path: Path) -> str:
         if _only_chaos_engine_dirt(porcelain):
             return ""
         if consumer:
-            # Consumer exclude hides .chaos-engine / .memory; non-CE dirt still warns.
             return "uncommitted files"
         return "uncommitted files"
     return ""

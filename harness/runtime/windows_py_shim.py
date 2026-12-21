@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Windows ``py -3`` shim.
-
 Generated hooks call ``py -3 <script>``. The cmd launcher must not pass that
 ``-3`` through to CPython: it is a launcher flag, and ``python.exe`` rejects it.
 ``shift`` does not rewrite ``%*``, so the cmd file delegates to this script and
 this script drops a leading ``-3`` before exec.
-
 ``render_py_cmd`` is the text ``install.ps1`` writes. Tests execute that text.
 """
 from __future__ import annotations
@@ -18,7 +16,6 @@ def strip_launcher_flag(args: list[str]) -> list[str]:
     return list(args)
 def render_py_cmd(interpreter: str, shim: str) -> str:
     """Cmd text. The interpreter sees this script, then the interpreter path, then user args.
-
     ``%*`` is the user argv (including a leading ``-3``). It is an argument to
     this script, not a CPython option.
     """
@@ -30,7 +27,6 @@ def render_py_cmd(interpreter: str, shim: str) -> str:
     )
 LAUNCHER_SOURCE = """import os
 import sys
-
 args = sys.argv[1:]
 if not args:
     sys.stderr.write("py shim missing interpreter\\n")

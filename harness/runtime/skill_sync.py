@@ -435,7 +435,6 @@ def _export_tree_for_host(
             if stale.is_file():
                 stale.unlink()
         return exported
-    # CE-SKILL-02 (`gemini-consolidated`): fold nested addons/*/skills/* & cap <= 22 packs.
     packages: dict[str, list[tuple[str, Path, bool]]] = {}
     for slug, sdir, is_addon in candidates:
         key = f"addon-{slug}" if is_addon else slug
@@ -445,7 +444,6 @@ def _export_tree_for_host(
         for slug, sdir, is_addon in candidates:
             pack_key = f"addon-{slug}" if is_addon else f"chaos-{_cluster_for_skill(repo, slug)}"
             grouped.setdefault(pack_key, []).append((slug, sdir, is_addon))
-        # Merge smallest packs if still > 22
         while len(grouped) > _GEMINI_MAX_PACKAGES:
             smallest = sorted(grouped.items(), key=lambda kv: len(kv[1]))
             k1, items1 = smallest[0]
@@ -461,7 +459,6 @@ def _export_tree_for_host(
         pack_dir = export_to / "skills" / pack_slug
         primary_slug, primary_dir, _ = items[0]
         _export_skill_dir(repo, primary_dir, pack_dir, slug=pack_slug, host=host)
-        # Fold any nested `addons/*/skills/*` under primary_dir into `references/`
         nested_skills = pack_dir / "skills"
         if nested_skills.is_dir():
             for sub_md in sorted(nested_skills.glob("*/SKILL.md")):
@@ -470,7 +467,6 @@ def _export_tree_for_host(
                 ref_dest.parent.mkdir(parents=True, exist_ok=True)
                 ref_dest.write_text(sub_md.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
             shutil.rmtree(nested_skills, ignore_errors=True)
-        # Fold remaining secondary skills in the domain pack into `references/`
         for sec_slug, sec_dir, _ in items[1:]:
             sec_md = sec_dir / "SKILL.md"
             if sec_md.is_file():
@@ -563,7 +559,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--prune-orphans", nargs="*", default=None)
     p.add_argument("--manifests-ok", action=argparse.BooleanOptionalAction, default=True)
     p.add_argument("--apply", action="store_true")
+    p.add_argument("--export-copilotkit-openbot", type=Path, default=None)
     a = p.parse_args(argv)
+    if a.export_copilotkit_openbot is not None:
+        from runtime.cob_openbot import export_tenant
+        print(json.dumps(export_tenant(a.export_copilotkit_openbot, [])))
+        return 0
     if a.materialize is not None:
         from runtime.skill_federation import materialize
         src_p = Path(a.materialize[0])

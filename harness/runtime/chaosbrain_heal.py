@@ -483,7 +483,6 @@ def probe_and_heal_pillars(
         except Exception as exc:  # noqa: BLE001 - extension callback must never wedge SessionStart
             report["postPillarHealError"] = str(exc)
     if status == "healthy" or healed:
-        # Re-resolve stamp dir because healing may initialize `<root>/.chaos-engine-state/`.
         final_stamp = _stamp_dir(root) / CHAOSBRAIN_STAMP_FILE
         _write_stamp(final_stamp, report)
         if final_stamp != stamp_path:
@@ -771,7 +770,6 @@ def chaosbrain_writeback(
             "episode_id": norm["episode_id"],
             "pillars": recorded[fp],
         }
-    # Ensure baseline pillars exist (skipping heavy layer bootstrap under lightweight hook budgets).
     if not lightweight:
         probe_and_heal_pillars(root, auto_heal=True)
     else:
@@ -792,7 +790,6 @@ def chaosbrain_writeback(
         idx_path,
     ])
     try:
-        # 1. Memory: deduplicated event persistence in .memory/events.jsonl
         events_path = root / ".memory" / "events.jsonl"
         existing_fps: set[str] = set()
         if events_path.is_file():
@@ -822,7 +819,6 @@ def chaosbrain_writeback(
             with open(events_path, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps(ev_obj, sort_keys=True) + "\n")
             mem_written = 1
-        # 2. MemPalace: KG triples + tunnel links + incremental doc index
         bb = _sibling_module("brain_bridge")
         kg_triples = 0
         tunnels = 0
@@ -869,7 +865,6 @@ def chaosbrain_writeback(
                 )
                 if tres.get("ok"):
                     tunnels += 1
-        # 4. Domain Wiki & DSL (before store bridge sync so newly filed notes fold into MemPalace & Graphify)
         dv = _sibling_module("domain_vault")
         dt = _sibling_module("domain_technology")
         dd = _sibling_module("domain_dsl")
@@ -912,7 +907,6 @@ def chaosbrain_writeback(
             dt.rebuild_technology_index(root, sync=False)
         if dv is not None:
             dv.rebuild_index(root, sync=not lightweight, wiki_dir=wiki_dir)
-        # 3. Graphify: refresh staleness & diff-scoped metadata for referenced modules
         stores = _sibling_module("stores")
         graph_meta: dict[str, Any] = {}
         if stores is not None and hasattr(stores, "refresh_graph_staleness_metadata"):

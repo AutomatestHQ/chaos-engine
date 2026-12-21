@@ -1,5 +1,4 @@
 """Project MemPalace config aligned to the palace that is already on disk.
-
 The installer writes ``chaos-engine/mempalace-config/config.json`` next to the
 shared git dir. ``tool.py retrieve`` points ``MEMPALACE_CONFIG_DIR`` there.
 The embedder in that file is the palace identity (MiniLM unless the drawers
@@ -61,7 +60,6 @@ def _read_config(path: Path) -> dict[str, object]:
     return loaded if isinstance(loaded, dict) else {}
 def ensure_mempalace_project_config(cwd: Path) -> dict[str, object]:
     """Write backend and embedder so they match the palace. Palace identity wins.
-
     A missing palace keeps MiniLM, which is the model MemPalace uses until a
     palace records another identity. An existing ``embedding_model`` that names
     a different model is replaced. Other keys are left in place.
@@ -85,7 +83,6 @@ def ensure_mempalace_project_config(cwd: Path) -> dict[str, object]:
     return {"status": "aligned", "embeddingModel": identity, "wrote": True}
 def mempalace_config_gap(cwd: Path) -> str | None:
     """``missing`` or ``disagree`` when the project config does not match the palace.
-
     No palace identity yet is not a gap: install has not recorded an embedder.
     """
     identity = palace_embedder_identity(resolve_palace(cwd))
@@ -378,7 +375,6 @@ def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
         safe_kept.append(rel)
         target = root / rel
         if not target.is_file() or target.is_symlink():
-            # Deleted/absent files still stay in `files` so load_graph_json prunes stale base nodes.
             continue
         fid = f"file:{rel}"
         nodes.append({"id": fid, "label": target.name, "source_file": rel, "kind": "file"})
@@ -803,7 +799,6 @@ def ensure_kmw_bootstrap(
     init_memory: bool = True,
 ) -> dict[str, object]:
     """Idempotent, zero-network ``[KMW]`` + ``info/exclude`` bootstrap inside a git worktree.
-
     Heavy ``G`` (Graphify) and ``P`` (MemPalace) extraction stay on ``stores refresh --if-stale``.
     Never mutates tracked ``.gitignore`` and always fails open.
     """

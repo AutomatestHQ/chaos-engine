@@ -248,7 +248,6 @@ def detect(project: Path) -> dict[str, object]:
     props: dict[str, str] = {}
     for path, text in iter_poms(project):
         props.update(_properties(text))
-        # Parent files on disk contribute properties too.
         props.update(_parent_properties(path, text))
         for group, artifact, version in _dependencies(text):
             if group not in {str(item) for item in rules.get("groupIds", [])}:
@@ -417,8 +416,6 @@ def apply_identity(
 ) -> tuple[set[str], set[str], set[str]]:
     names = set(found)
     requested, removed = _canon(requested), _canon(removed)
-    # Keeping the core add-on while removing the user add-on it requires is refused
-    # by the catalog. Do not rewrite that into a silent drop, and do not remember it.
     if USER in removed and CORE in requested:
         return set(select), set(drop), removed
     record_flags(project, requested, removed)
@@ -429,8 +426,6 @@ def apply_identity(
                 "ChaosEngine: --without-shaft-engine-users also drops shaft-core-developers",
                 flush=True,
             )
-        # The drop is already applied. Leaving the names in `removed` makes
-        # resolve fail closed when this checkout has not materialized them.
         return set(select) - set(NAMES), set(drop) | (set(NAMES) & names), set(removed) - set(NAMES)
     extra_select, extra_drop = shaft_auto(project, names)
     return set(select) | extra_select, set(drop) | extra_drop, removed
@@ -444,7 +439,6 @@ def names_to_drop(project: Path) -> set[str]:
     return set(NAMES) - set(detect(project)["addons"])
 def doctor_note(project: Path) -> dict[str, str] | None:
     """Warn on a user-project version mismatch, or when skills were never installed.
-
     Kind ``none`` and ``core`` stay quiet. A denied user project stays quiet
     when the receipt tag is missing. A known version that differs from the
     receipt tag still warns. ``install.py`` loads this function.

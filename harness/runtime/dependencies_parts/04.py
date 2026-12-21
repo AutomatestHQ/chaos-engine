@@ -209,7 +209,6 @@ def prepare_candidate(
                 try:
                     os.mkdir(path.name, dir_fd=project_descriptor)
                 except FileExistsError:
-                    # Re-entry authenticates the existing directory immediately below.
                     pass
                 expected = os.stat(
                     path.name, dir_fd=project_descriptor, follow_symlinks=False
@@ -864,8 +863,6 @@ def install_plan(runtime: Path, specification: dict[str, object]) -> dict[str, l
     mempalace = tools["mempalace"]
     if not isinstance(graphify, dict) or not isinstance(mempalace, dict):
         raise ValueError("tool dependency specification is invalid")
-    # Pin the interpreter series. An unpinned install follows the newest CPython
-    # ABI, and chromadb/onnxruntime have no wheel for that ABI (#6782).
     python_pin = _project_runtime_python_pin(specification)
     return {
         "uv": [
@@ -1063,7 +1060,6 @@ def relative_command(runtime: Path, command: list[str]) -> list[str]:
         try:
             result[index] = Path(item).relative_to(runtime).as_posix()
         except ValueError:
-            # External system executables remain absolute; only runtime-owned paths relocate.
             pass
     return result
 def runtime_ownership_state(
@@ -1237,7 +1233,6 @@ def repair(  # noqa: MC0001 - one locked transaction keeps recovery and publicat
                 try:
                     remove(runtime, specification, removal_path=removing, already_locked=True)
                 except OSError:
-                    # The verified tombstone is durable recovery state for the next call.
                     pass
             return receipt
 def read_receipt(runtime: Path) -> dict[str, object]:

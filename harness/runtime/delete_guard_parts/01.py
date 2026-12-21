@@ -95,7 +95,6 @@ def _module_dict_delete_label(
     vars_names: set[str] | None = None,
 ) -> str | None:
     """``os.__dict__['remove']()``, ``vars``, ``getattr(..., '__dict__')``, and ``.get``.
-
     Folded keys count, including ``key=``. A non-literal key is refused.
     ``getcwd`` is not a delete. The same rule covers ``shutil`` and aliases,
     including a bound ``vars`` name.
@@ -163,7 +162,6 @@ def _safe_temp_cleanup_ids(
             and func.attr == attr
         )
         return matched and (not require_delete_false or _has_bool_kw(node, "delete", False))
-    # Disqualify shadowed/rebound tempfile factories anywhere in the AST (including args, imports, attr writes).
     bound_factories = mk_names | ntf_names | tf_mods
     def _drop_factory(fname: str) -> None:
         mk_names.discard(fname)
@@ -622,7 +620,6 @@ def _mv_preserves_in_repo(
     sources: list[tuple[str, str | None]], dest_operand: tuple[str, str | None], cwd: Path
 ) -> bool:
     """True when ``mv`` only renames inside this repo and overwrites nothing.
-
     A computed or glob destination is refused. A destination outside the repo,
     ``/dev/null``, or an existing file (or an existing ``dst/src.name``) is not
     benign: the caller keeps the source-as-delete rule.
@@ -675,7 +672,6 @@ def _segment_targets(
         if cwd_computed and _needs_computed_cwd([item for item, _mask in targets]):
             raise Unsure("cd to a computed path before a delete")
         recursive = _rm_recursive(rest)
-        # Trailing slash + recursive: GNU rm follows the symlink and deletes contents.
         return _expand_entries(
             [
                 (item, recursive and item.endswith(("/", os.sep)), mask)
@@ -702,7 +698,6 @@ def _segment_targets(
         raw = _find_targets(rest, rest_masks)
         if raw and cwd_computed and _needs_computed_cwd([item for item, _mask in raw]):
             raise Unsure("cd to a computed path before a delete")
-        # find follows a symlink start point when searching/deleting under it.
         return _expand_entries([(item, True, mask) for item, mask in raw], cwd)
     if head == "git":
         raw = _git_clean_targets(_drop_git_options(rest, rest_masks)) or []
@@ -804,7 +799,6 @@ def _decode_ansi_c_escape(text: str, index: int) -> tuple[str, int]:
     return ch, index + 1
 def _scan_ansi_c_quote(text: str, pos: int) -> tuple[str, int]:
     """Scan $'...' starting at '$'; raises ValueError if unclosed.
-
     Decodes ``\\xHH`` (1-2 hex), octal ``\\0``..``\\377`` (1-3 digits),
     ``\\uHHHH``, ``\\UHHHHHHHH``, and the standard single-character escapes.
     """
@@ -873,7 +867,6 @@ def _scan_balanced_paren(text: str, pos: int) -> int:
         after_coproc = False
     def word_end(at: int) -> int | None:
         """End of one word at at, including quotes and backslash escapes.
-
         An unquoted reserved control word stays for the main scan to handle.
         """
         scan = at
@@ -1280,7 +1273,6 @@ def _scan_double_quote(text: str, pos: int, cmd_subs: list[str] | None) -> tuple
     raise ValueError("No closing quotation")
 def _is_arithmetic_expansion(text: str, dollar_at: int, end: int) -> bool:
     """True only for a genuine ``$(( ... ))`` arithmetic expansion.
-
     The inner ``(`` at ``dollar_at + 2`` must close at the second-to-last
     ``)``. If it closes earlier, the construct is ``$( (cmd); more )`` -- a
     command substitution holding a subshell -- and its whole body is a command.
@@ -1302,7 +1294,6 @@ def _note_arith_cmd_subs(text: str, dollar_at: int, end: int, cmd_subs: list[str
     cmd_subs.extend(_scan_heredoc_cmd_subs(text[body_start:body_end]))
 def _scan_heredoc_cmd_subs(body: str) -> list[str]:
     """Extract unescaped $(...) and `...` substitutions from an unquoted heredoc body.
-
     Process substitutions are not expanded inside heredocs, so ``<(...)`` and
     ``>(...)`` are data here.
     """
@@ -1337,7 +1328,6 @@ def _scan_heredoc_cmd_subs(body: str) -> list[str]:
     return subs
 def _scan_array_cmd_subs(body: str) -> list[str]:
     """Extract command substitutions from an array literal's ``(...)`` body.
-
     Single quotes, ANSI-C quotes, and comments hide substitutions. Double
     quotes allow ``$(...)``, ``$((...))``, and backticks. Unquoted text also
     allows ``<(...)`` and ``>(...)`` process substitutions.
@@ -1408,7 +1398,6 @@ def _read_shell_word(
     cmd_subs: list[str] | None,
 ) -> tuple[str, int, bool, str]:
     """Read one shell word. Returns (value, next_pos, had_quotes, quote_mask).
-
     ``quote_mask`` aligns with ``value``. ``1`` means that character was
     single-quoted, double-quoted, ANSI-C quoted, or backslash-escaped.
     """
@@ -1423,7 +1412,6 @@ def _read_shell_word(
     while index < n:
         ch = text[index]
         if ch in " \t\n;&|()<>":
-            # Process substitution <(...) or >(...) is part of a word.
             if ch in "<>" and index + 1 < n and text[index + 1] == "(":
                 end = _scan_balanced_paren(text, index + 1)
                 if cmd_subs is not None:
@@ -1431,7 +1419,6 @@ def _read_shell_word(
                 push(text[index:end], False)
                 index = end
                 continue
-            # Array assignment foo=(...) stays attached to the assignment word.
             if ch == "(" and out and "".join(out).endswith("="):
                 end = _scan_balanced_paren(text, index)
                 if cmd_subs is not None:
@@ -1646,7 +1633,6 @@ def _peek_fd_redir(text: str, pos: int) -> int | None:
     while idx < n and text[idx].isdigit():
         idx += 1
     if idx < n and text[idx] in "<>":
-        # Do not mistake <(...) / >(...) process substitution for redirection.
         if idx == pos and idx + 1 < n and text[idx + 1] == "(":
             return None
         return idx

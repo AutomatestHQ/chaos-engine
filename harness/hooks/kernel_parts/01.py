@@ -265,7 +265,6 @@ def mirror_todo_tool(
                 else:
                     _os.environ["CHAOS_ENGINE_TASKS_DIR"] = prev_tasks_dir
     except Exception:
-        # Observer only. A plan write must not fail the host tool.
         return False
 def _load_runtime_mod(module_name: str):
     import importlib.util
@@ -378,8 +377,6 @@ def evaluate(
             remedy=None,
             terminal_reason="blocked",
         )
-    # PreSkillShellCommand and UserPromptExpansion share PreToolUse denies.
-    # The host-facing name stays. Allow rules do not come along.
     shares_pretool_deny = event.name in {"PreSkillShellCommand", "UserPromptExpansion"}
     applicable = sorted(
         (

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Opt-in local session trace. Default off. Fail-open.
-
 Set CHAOS_ENGINE_TRACE=1 to append one JSONL file per session under
 .chaos-engine-state/traces/. Secrets and client-name tokens are not stored.
 """

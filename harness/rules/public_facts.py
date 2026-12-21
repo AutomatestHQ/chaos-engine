@@ -1,5 +1,4 @@
 """Portable public facts enforced in CE fixtures (no PII).
-
 owner 2026-10-31: trainee count is ``600+ trainees`` / ``أكتر من 600 متدرب``.
 Supersedes 484 everywhere in CE facts/fixtures.
 """
@@ -9,7 +8,6 @@ from typing import Any
 TRAINEE_COUNT_PUBLIC = "600+ trainees"
 TRAINEE_COUNT_AR = "أكتر من 600 متدرب"
 SUPERSEDED_TRAINEE_COUNTS = frozenset({"484", "484 trainees", "٤٨٤"})
-# Public founding year (portable). Wrong years in asserted copy FAIL; superseded denylist.
 FOUNDED_YEAR_PUBLIC = 2016
 SUPERSEDED_FOUNDED_YEARS = frozenset({"2015", "2014", "2017", "2018"})
 _LEGACY_FOUNDED = re.compile(
@@ -23,13 +21,11 @@ def founded_year_hits(text: str) -> list[str]:
     lowered = text.casefold()
     for m in _LEGACY_FOUNDED.finditer(text):
         year = m.group(1)
-        # allow historical notes
         window = text[max(0, m.start() - 40) : m.end() + 40].casefold()
         if "supersed" in window or "historical" in window or "was " + year in window:
             continue
         if "found" in window or "establish" in window or "since" in window:
             hits.append(f"copy-claims-superseded-founded-year:{year}")
-    # explicit wrong constant when asserting founded year in prose as FOUNDED_YEAR_PUBLIC peer
     if str(FOUNDED_YEAR_PUBLIC) not in text and "founded" in lowered and any(
         y in text for y in SUPERSEDED_FOUNDED_YEARS
     ):

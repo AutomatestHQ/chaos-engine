@@ -97,5 +97,8 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps(res)); return 0 if args[0] == "catch-up" or res.get("committed") else 1
   print("usage: tool.py edit-session {begin PATH STATE | catch-up|commit PATH STATE DRAFT}")
   return 0 if args[:1] in (["-h"], ["--help"]) else 2
+def stale_guard(state, session_id, path):
+  from runtime.cob_crush import stale_write
+  return stale_write(state, session_id, path)
 if __name__ == "__main__":
   raise SystemExit(main())

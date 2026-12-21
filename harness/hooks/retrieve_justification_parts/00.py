@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Session ledger for MemPalace and Graphify checks.
-
 Reads and searches run. A broad search records `retrieveOwed` for the hook
 session until that session has one `used`, `skipped`, or `degraded` retrieve.
 Cheap one-file reads do not owe a retrieve. A command that only touches paths
@@ -122,7 +121,6 @@ _INSTRUCTION_MARKERS = (
     "/ce-pack/",
 )
 _STORE_HEADS = frozenset({"mempalace", "graphify"})
-# Bounded graph reads that pay retrieveOwed. diagnose and cluster-only do not.
 _GRAPH_CLEAR_COMMANDS = frozenset({"query", "explain", "affected", "path", "god-nodes"})
 _PY = frozenset({"py", "python", "python3"})
 _SHELL_PATH = _LazyPattern(r"(?<![\w@])(/?\.?[\w.-]+(?:/[\w.-]+)+\.[\w.]+)")
@@ -314,7 +312,6 @@ def _command_target_paths(commands: tuple[str, ...]) -> list[str]:
     import shlex
     found: list[str] = []
     for cmd in commands:
-        # Split into shell statements so `cd` is only recognized at statement head (never in commit messages).
         for segment in re.split(r"(?:&&|\|\||[;\n\r])", str(cmd or "")):
             seg = segment.strip().lstrip("(").rstrip(")").strip()
             if not seg:
@@ -391,7 +388,6 @@ _OVERLAY_EXCUSE = _LazyPattern(
 )
 def retrieve_receipt_field(text: str) -> str | None:
     """Instruction-only hosts record `retrieve: used|skipped(reason)|exempt(harness)`.
-
     A missing-overlay skip is not a receipt. ``exempt(harness)`` is not one either
     when the same text excuses a missing overlay.
     """
@@ -544,7 +540,6 @@ RETRIEVE_LEDGER_CORRUPT = (
 )
 def _payload_is_corrupt(project: Path) -> bool:
     """True when the ledger file exists and is not a JSON object.
-
     A missing file is an empty ledger, not a corrupt one.
     """
     path = receipt_path(project)
@@ -570,7 +565,6 @@ def _load_payload(project: Path) -> dict:
     return payload if isinstance(payload, dict) else {}
 def _write_payload(project: Path, payload: dict) -> None:
     """Atomically replace the ledger. A crash must not leave a partial JSON file.
-
     A corrupt file stays in place until it is removed. Replacing it here would
     drop the failure the gate just named.
     """
@@ -829,7 +823,6 @@ def _mark_session(
     _write_payload(project, payload)
 def note_retrieve_demanded(project: Path, session_id: str | None) -> None:
     """Remember that Stop already asked this project session for a retrieve.
-
     The mark lives on the project ledger. A shared temp session id from
     another checkout must not hide this project's debt.
     """
@@ -845,7 +838,6 @@ def note_retrieve_demanded(project: Path, session_id: str | None) -> None:
     _write_payload(project, payload)
 def note_retrieve_blocked(project: Path, session_id: str | None) -> None:
     """Remember that this guard denied the project retrieve command.
-
     A later Stop does not ask for that command again. ``retrieved`` stays false.
     """
     payload = _load_payload(project)
@@ -902,7 +894,6 @@ def _single_project_retrieve_gap(project: Path, session_id: str) -> str | None:
     return _rewrite_cli_rj(RETRIEVE_COMMAND, project)
 def session_retrieve_gap(project: Path, session_id: str) -> str | None:
     """Retrieve command while this session owes one, else None.
-
     No broad search means ``retrieveOwed`` is absent, so Stop does not ask.
     A denied project retrieve clears the ask until a later successful retrieve.
     Invalid JSON or a non-object denies Stop. A missing file does not.
@@ -1204,7 +1195,6 @@ def _segments_with_separators(command: str) -> list[tuple[str, str]]:
     return parts
 def _segments(command: str) -> list[str]:
     """Split on &&, ||, ;, and newlines outside quotes. A quoted separator stays put.
-
     A backslash-newline is a shell continuation, not a split. ``_shell_block``
     removes a python heredoc body before this split, so that program stays one
     program and the shell around it is still scanned.
@@ -1229,7 +1219,6 @@ def _unquote(raw: str) -> str:
     return text
 def _read_operand(token: str) -> str | None:
     """Path this token opens, or None when it is not a file-read operand.
-
     Output redirects (``>/dev/null``, ``2>&1``, ``2>/dev/null``) and fd copies
     are not checkout paths. ``<file`` opens file. A bare ``<`` is only the
     operator; the next token stays the path.
@@ -1271,7 +1260,6 @@ def _resolved_absolute(text: str) -> Path | None:
         return candidate
 def exploratory_project_path(project: Path, raw: str) -> bool:
     """True when a shell or tool path is a read of this checkout or another one.
-
     Relative paths stay project reads. Absolute paths outside every checkout
     (scratch log archives, http URLs) do not. ``file://`` is a local path.
     An absolute ancestor of the project, such as ``find /``, still counts.
@@ -1290,8 +1278,6 @@ def exploratory_project_path(project: Path, raw: str) -> bool:
         root = Path(project).resolve()
     except OSError:
         return True
-    # Another checkout, scratch dir, or docs worktree is outside this workspace
-    # (#6309). An ancestor of the project, such as ``find /``, still counts.
     if resolved == root or root in resolved.parents or resolved in root.parents:
         return True
     return False
@@ -1362,7 +1348,6 @@ def _ledger_path(project: Path, raw: str) -> str:
         return _norm(str(resolved))
 def _cheap_named_files(project: Path, paths: list[str]) -> bool:
     """One named file is a cheap read. A directory, glob, or oversized heal log is not.
-
     A store query costs more tokens than opening the file the task already named.
     Broad search stays gated. This matches the Read tool and ``rg`` on one file.
     """
@@ -1402,7 +1387,6 @@ def _is_store_segment(segment: str) -> bool:
     if head not in _PY:
         return False
     if "-c" in arguments or "-" in arguments:
-        # #6219: an inline/stdin program runs before any trailing store script.
         return False
     scripts = [item.replace("\\", "/").casefold() for item in arguments]
     joined = " ".join(scripts)
@@ -1608,8 +1592,6 @@ def _read_segment_block(project: Path, segment: str, cwd: Path | None = None) ->
             return False
         return not _no_project_index(project)
     return False
-# Path-qualified interpreters (`venv/bin/python - <<`) are the same program.
-# A newline in the body is not a shell split; `tail = ...` is not `tail`.
 _PY_HEREDOC = _LazyPattern(
     r"(?:^|[\s;&|(/\\])(?:py3?|python\d*(?:\.\d+)*)(?:\.exe)?\s+-\s*<<"
 )

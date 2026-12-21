@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Stop two consecutive unchanged implement or fix turns.
-
 Check-only and conversation turns do not count. This module does not add a cap.
 """
 from __future__ import annotations
@@ -53,7 +52,6 @@ def check_turn(
         )
 def same_brief_retry(ranks: list[str]) -> str | None:
     """Report a retry that does not improve verdict rank.
-
     Rank order is broken < miss < close < match. Three retries with no rank
     improvement return escalate.
     """

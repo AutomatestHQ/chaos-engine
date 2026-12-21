@@ -58,7 +58,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-# Sibling rule modules live next to the facade, one directory above this package.
 _FACADE = (Path(__file__).resolve().parents[1] / "operation_boundary.py").resolve()
 def _load(path: Path, name: str) -> Any:
     resolved = path.resolve()
@@ -89,7 +88,6 @@ def _approval_root(root: Path) -> Path:
     return current
 def _collapsed_force(command: str) -> bool:
     """True when one statement still contains a force push.
-
     An unquoted newline separates statements, but a continuation, quote,
     here-document, or substitution keeps the flag on the same push. A hash
     ends its own line. Only a one-line approval command is left out.
@@ -396,7 +394,6 @@ def _dynamic_path(text: str) -> bool:
     return (not text) or any(char in text for char in "$`*?~()<>")
 def _directory_operand(statement: str) -> str | None:
     """Literal path, or empty when a directory change is not one literal path.
-
     None means the statement is not a cd, Set-Location, or Push-Location.
     """
     tokens = _shell_tokens(_strip_unquoted_comment(statement).strip())
@@ -407,7 +404,6 @@ def _directory_operand(statement: str) -> str | None:
     return tokens[1]
 def _leading_directory(pieces: list[str], root: Path) -> Path | None:
     """Directory selected before the first HEAD push.
-
     None means no directory statement precedes that push, so the caller keeps
     the process-cwd fallback. One literal cd, Set-Location, or Push-Location
     returns that path. A second or dynamic change returns the hook root.
@@ -431,7 +427,6 @@ def _leading_directory(pieces: list[str], root: Path) -> Path | None:
 def _head_push_pairs(statement: str, root: Path) -> tuple[str | None, list[str | None]]:
     """
     Return the directory flag path and destinations whose source is HEAD.
-
     None in the destination list means a push of HEAD with no colon.
     A source that is not the token HEAD is ignored. A later relative
     directory flag is relative to the earlier one. An empty one keeps it.
@@ -482,7 +477,6 @@ def _head_push_pairs(statement: str, root: Path) -> tuple[str | None, list[str |
 def head_destination_block(root: Path, command: str) -> str | None:
     """
     Refuse a HEAD push whose destination branch is not the checked-out branch.
-
     An explicit commit or branch name is not the token HEAD, so it stays
     allowed. HEAD with no destination names the checked-out branch.
     Options between git and push, including a directory flag, still count.
@@ -515,10 +509,6 @@ def head_destination_block(root: Path, command: str) -> str | None:
                 base = linked
         branch = _checked_out_branch(base)
         for destination in destinations:
-            # ``git push origin HEAD`` names the checked-out branch. A colon
-            # destination is a different ref, and an unknown checkout cannot
-            # prove that ref is the one checked out. Detached HEAD pushes to
-            # feature branches are allowed when fast-forward.
             if destination is None:
                 continue
             name = destination.removeprefix("refs/heads/")
@@ -539,7 +529,6 @@ def _strip_safe_fd_dups(span: str) -> str:
     return _SAFE_FD_DUP.sub(" ", span)
 def _exemption_is_unsafe(text: str) -> bool:
     """True when a delete-check exemption still carries shell syntax.
-
     Single-quoted spans are payload, and ``'`` always ends one. Double-quoted
     spans end only when ``_escaped`` is false, and are unsafe only when they
     contain ``$`` or a backtick. After the quote ends, unquoted text uses
@@ -705,7 +694,6 @@ def _effective_heredoc_head(tokens: list[str], start: int, _depth: int = 0) -> s
                     idx += 1
                     continue
                 if base == "flock":
-                    # First positional operand on flock is lockfile/fd, not the command.
                     idx += 1
                     break
                 if base == "timeout" and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", opt, re.IGNORECASE):
@@ -838,9 +826,7 @@ def strip_non_shell_heredocs(statement: str, *, keep_unquoted_substitutions: boo
     return c if _is_shell_heredoc(c) else strip_heredoc_bodies(c, keep_unquoted_substitutions=keep_unquoted_substitutions)
 def relayed_delete_block(command: str) -> str | None:
     """A delete code inside the agent command was relayed, not typed by the human.
-
     A command with neither delete nor cleanup skips this group's patterns.
-
     ``tool.py delete-check`` after an owner paste is the check tool, not a
     relay. ``cleanup --delete-code`` and other non-check statements stay
     refused. A check prefix with substitutions, process-subs, or a
@@ -938,8 +924,6 @@ def secret_failures(text: str, *, kind: str = "output") -> list[str]:
 _STAGE = _LazyPattern(r"\b(?:pytest|unittest)\b|\bmvn\b[^\n]*\btest\b|\bnpm\b[^\n]*\btest\b")
 _STAGE_FLAG = _LazyPattern(r"--stage(?:=|\s+)([A-Za-z0-9_.-]+)")
 _EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-# #6216: origin/HEAD is the configured default. These names are only a fallback
-# when that symref was never written, which a fetch-only checkout often skips.
 _REMOTE_BRANCH_FALLBACKS = ("main", "master")
 def stage_of_command(command: str) -> str | None:
     flagged = _STAGE_FLAG.search(command or "")
@@ -986,12 +970,9 @@ def observe_commands(root: Path, commands: list[str] | tuple[str, ...], *, faile
         if problem:
             return problem
     return None
-# Base64 alphabet plus wrapping whitespace. A character outside this class ends
-# the run, so punctuation keeps unrelated prose tokens from being joined.
 _B64_WS_RUN = _LazyPattern(r"[A-Za-z0-9+/=_-]+(?:[ \t\r\n\f\v]+[A-Za-z0-9+/=_-]+)*")
 def _base64_whitespace_blobs(text: str) -> list[bytes]:
     """Collapse whitespace inside each base64 run of at least 16 alphabet chars.
-
     Contiguous runs are skipped; the direct form check already covers them.
     Whitespace is stripped only inside the matched run.
     """
@@ -1006,7 +987,6 @@ def _base64_whitespace_blobs(text: str) -> list[bytes]:
     return blobs
 def _output_has_guarded_secret(guard: Any, encoded: bytes, values: set[bytes]) -> bool:
     """True when output holds a guarded value or a base64 / percent-encoded form.
-
     Forms come from ``secret_guard`` (raw, standard and URL-safe base64 with and
     without ``=``, ``quote`` and ``quote_plus``). ``%HH`` hex digits match in
     any case. ``unquote`` and ``unquote_plus`` each run up to two passes,
@@ -1141,7 +1121,6 @@ def _outgoing_base(root: Path) -> str | None:
     return _EMPTY_TREE
 def _added_diff_text(patch: str) -> str:
     """Additions in one surviving patch. ``+++`` headers are not additions.
-
     A line a later commit removed is absent from the tip diff, so it is not kept.
     """
     added: list[str] = []

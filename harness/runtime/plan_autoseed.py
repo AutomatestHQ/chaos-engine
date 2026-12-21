@@ -538,7 +538,6 @@ def record_milestone_evidence(
     return plan_model.normalize(plan_model.project_status(name, raw_after if raw_after is not None else plan))
 def merge_todo_steps(existing: list[dict], folded: list[dict]) -> list[dict]:
     """Merge folded todo steps into existing plan steps.
-
     Preserves completed/terminal delegation steps that the folded payload
     doesn't know about. Updates matching steps from folded payload.
     """

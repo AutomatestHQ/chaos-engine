@@ -1,5 +1,4 @@
 """Interactive first-install wizard: exactly three questions.
-
 --yes, a non-TTY, and CI=true skip all questions.
 """
 from __future__ import annotations
@@ -7,7 +6,6 @@ import os
 import shutil
 import sys
 from pathlib import Path
-# Question 2: exactly one of these roles.
 ROLES = (
     "Developer",
     "Tester",
@@ -15,9 +13,7 @@ ROLES = (
     "Scrum Master",
     "Full-SDLC Team",
 )
-# Hookless bots that can be added in Question 1 (never pre-checked).
 HOOKLESS_BOTS = ("Grok Bot", "OpenBot")
-# Question 1 host ids detected on PATH.
 DETECTABLE_HOSTS = ("claude", "codex", "grok", "gemini")
 HOST_LABELS = {
     "claude": "Claude Code",
@@ -58,7 +54,6 @@ def next_60_card(
     )
 class WizardResult:
     """Outcome of the three-question wizard.
-
     ``skipped`` is True when --yes / non-TTY / CI=true means no questions were asked.
     ``answers`` holds the three answers when not skipped.
     """
@@ -106,7 +101,6 @@ def hosts_question(
     which=shutil.which,
 ) -> dict[str, object]:
     """Question 1: detected hosts pre-checked; hookless bots can be added.
-
     Detected hosts are pre-checked (selected). Hookless bots are offered but
     not selected by default.
     """
@@ -218,7 +212,6 @@ def run_wizard(
     output=None,
 ) -> WizardResult:
     """Run the three-question wizard.
-
     Returns a WizardResult with question_count == 3 when not skipped, else 0.
     """
     env = _environ(environ)
@@ -233,8 +226,6 @@ def run_wizard(
     hosts_answer = hosts_question(detected=detected)
     role_answer = role_question(role=role)
     packs_answer = packs_question(project=project, suggested=packs)
-    # Exactly three reads: hosts, role, packs. Empty answers keep the offered
-    # defaults, so a TTY operator can accept every question with Enter.
     hosts_answer["selected"] = _chosen_hosts(
         _answer_line(input_stream),
         [*hosts_answer["prechecked"], *hosts_answer["available"]],

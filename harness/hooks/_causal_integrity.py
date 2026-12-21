@@ -198,7 +198,6 @@ def _is_trivial_assert(body: str) -> bool:
     return not any(_is_nontrivial_assert_stmt(stmt) for stmt in tree.body)
 def derive_clause_verdict(assessments: object) -> bool | None:
     """Fold clause assessments into a tri-state verdict (True / False / None).
-
     ``contradicted`` dominates to ``False``; otherwise ``unknown`` yields ``None``;
     all ``supported`` yields ``True``; empty returns ``None``.
     """
@@ -555,7 +554,6 @@ def check_self_patch_integrity(
             stripped = body.lstrip()
             hunk_added_lines += 1
             if current_file != "harness/hooks/_causal_integrity.py":
-                # Track multiline triple-quotes and exact backslash parity so markers in strings cannot approve.
                 in_q: str | None = hunk_triple_q
                 idx = 0
                 n_body = len(body)

@@ -33,8 +33,6 @@ def fail_hits(*groups: list[str]) -> list[str]:
     for group in groups:
         out.extend(group)
     return out
-# Must-hold rules are PreToolUse deny (references/hook-trigger-map.md).
-# Cursor failClosed and the OpenCode bridge timeout follow this set only.
 _HOOK_FAIL_CLOSED = frozenset({
     "PreToolUse",
     "preToolUse",

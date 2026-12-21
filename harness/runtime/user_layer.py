@@ -228,7 +228,6 @@ def _stable_command(launch: Path, host: str, event: str, *, data_root: Path | No
             has_py = False
         if has_py:
             return f'"{py}" "{launch}" {host} {event} --layer user'
-        # Starts with bare `py` (only 2 quotes total) so both cmd /c and PowerShell parse it.
         return f'py -3 "{launch}" {host} {event} --layer user'
     py = resolve_managed_python(root, is_windows=False, fallback=sys.executable)
     return f"{shlex.quote(py)} {shlex.quote(str(launch))} {host} {event} --layer user"
@@ -1015,7 +1014,6 @@ def _stop_user_hook_daemon(state_root: Path) -> None:
                 with contextlib.suppress(OSError):
                     pid_file.unlink()
         else:
-            # Fail closed without proc_utils: never signal an unverified PID, and avoid self/ppid.
             continue
 def _selected_hook_hosts(
     *,
@@ -1148,7 +1146,6 @@ def install_user_layer(
         hooks=hooks,
     )
     hook_set = set(hook_hosts)
-    # Stage payload and run hook probe against the staged payload before mutating live pointers/receipts.
     stage_payload = payload_root / f".stage-{commit}-{os.getpid()}"
     _copy_payload(source, stage_payload)
     probe_result: dict[str, object] = {"passed": True, "skipped": True}
@@ -1255,7 +1252,6 @@ def install_user_layer(
         opencode = _host_dir(home, "opencode")
         _put(opencode / "skills" / CANONICAL_SKILL_NAME / "SKILL.md", skill_bytes, records, prior)
         if os.name == "nt" or os.environ.get("CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR") == "1":
-            # Upstream OpenCode bug #17007 on Windows reads ~/.opencode/skills/ directly.
             _put(home / ".opencode" / "skills" / CANONICAL_SKILL_NAME / "SKILL.md", skill_bytes, records, prior)
         _put(opencode / "commands" / f"{CANONICAL_SKILL_NAME}.md", cmd_md_bytes, records, prior)
         agents = opencode / "AGENTS.md"

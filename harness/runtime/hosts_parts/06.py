@@ -22,7 +22,6 @@ def known_legacy_guard(project: Path, current: bytes) -> bool:
     )
 def role_adapter_desired(relative: str, *, legacy: bool = False, pre_ccbp: bool = False) -> bytes | None:
     """Return the candidate fully-owned role adapter bytes for one managed path.
-
     Role adapters load the ~2 KB delegate card, not the full router (#6176).
     ``legacy=True`` renders the pre-#6176 router-loading image for upgrades.
     ``pre_ccbp=True`` renders the pre-#1043 image without Claude hardening keys.
@@ -67,8 +66,6 @@ def role_adapter_desired(relative: str, *, legacy: bool = False, pre_ccbp: bool 
     if named is None:
         return None
     title, responsibility = named
-    # #7434: prefer source-tree references so unbootstrapped worktrees resolve
-    # policy; overlay paths remain the post-bootstrap fallback for consumers.
     process_owner = (
         " In orchestrated mode also load `chaos-engine/references/process-owner-scrum-master.md` "
         "(fallback: `.chaos-engine/references/process-owner-scrum-master.md`)."
@@ -138,7 +135,6 @@ def created_file_residue(original: bytes | None, residue: bytes | None) -> bytes
     return None if isinstance(document, dict) and not any(document.values()) else residue
 def _recognized_marker_residue(observed: bytes) -> bytes | None:
     """User bytes outside one owned marker, or None when the file is not that shape.
-
     A current or legacy ChaosEngine interior is owned. Text outside the markers
     is the residue an upgrade merges back. A foreign interior is not residue.
     """
@@ -160,7 +156,6 @@ def _recognized_marker_residue(observed: bytes) -> bytes | None:
     return (existing[:begin] + existing[finish:]).encode()
 def _obsolete_skill_shim(relative: str, observed: bytes | None) -> bool:
     """True for a short managed shim that still points at the source tree.
-
     A pasted router body is not a shim. Foreign text that never names the
     source-tree skill stays drift.
     """
@@ -292,7 +287,6 @@ def preflight(project: Path, *, keep_edits: bool = False) -> dict[str, object]:
     restored = upgrade_before_images(
         project, before, after, current, keep_edits=keep_edits, kept_edited=kept_edited
     )
-    # A retired path may still be in an older receipt. The snapshot is the live inventory.
     restored = {relative: restored[relative] for relative in managed_paths()}
     return {
         "receipt": receipt,
@@ -303,7 +297,6 @@ def preflight(project: Path, *, keep_edits: bool = False) -> dict[str, object]:
     }
 def retired_receipt_paths(previous_after: dict[str, bytes | None]) -> tuple[str, ...]:
     """Receipt paths this install no longer ships.
-
     Live memory files stay. A path still in ``managed_paths`` is reconciled,
     not deleted here. Only bytes are removable; a recorded absence is not.
     """
@@ -425,7 +418,6 @@ def _stamp_exact_rollback_fields(
     rollback_mempalace_state: dict[str, object] | None,
 ) -> None:
     """Keep an exact prior host receipt when a drifted receipt is rebound.
-
     Quarantine removes the live receipt before rebind (#6126). The snapshot
     captured before unlink is the only authenticated rollback image.
     """
@@ -917,7 +909,6 @@ def grok_user_launch_path(project: Path) -> Path | None:
     return None
 def grok_user_hook_command(launch: Path, *, windows: bool) -> str:
     """One interpreter, or none when this workspace already has a project launcher.
-
     A parent ``.chaos-engine/hooks/launch.py`` means the project hook will run.
     The user layer then exits in the shell and does not start Python (#546).
     No ``-c`` wrapper and no encoded path. A missing pinned launcher exits 0
@@ -927,7 +918,6 @@ def grok_user_hook_command(launch: Path, *, windows: bool) -> str:
     if any(char in text for char in ("\n", "\r", '"', "'", "$")):
         raise ValueError("grok user hook path must stay quote-safe")
     if windows:
-        # cmd builtin `if` is not a CreateProcess target. One `py -3` starts launch.py.
         return f'py -3 "{text}" grok PreToolUse --layer user'
     quoted = shlex.quote(text)
     command = (
@@ -989,7 +979,6 @@ def sync_grok_user_plugin(
     runner=None,
 ) -> dict[str, object]:
     """Install the user plugin only when agent-plugins publishes plugin.json (#276)."""
-    # plugins/chaos-engine is absent. agent-plugins/chaos-engine has no plugin.json.
     plugin = project / "agent-plugins" / GROK_USER_PLUGIN_NAME
     manifest = plugin / "plugin.json"
     if not manifest.is_file():
@@ -1206,7 +1195,6 @@ def codex_hook_status(
     project: Path, *, config_texts: tuple[str, ...] | list[str] | None = None
 ) -> dict[str, object]:
     """Distinguish a generated Codex hook file from an enabled, trusted hook.
-
     Codex runs ``.codex/hooks.json`` only after the operator trusts that exact
     definition in ``/hooks``. ``[features] hooks = false`` disables every hook.
     This does not execute a hook and does not bypass that review.

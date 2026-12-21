@@ -1,5 +1,4 @@
 """Shared human-cue attestation helpers (L63 + L64).
-
 L63 (ASS karaoke-human-frag) accepts Style/Name containing ``human`` or
 inline ``human=true`` in ASS text. L64 (uncaptioned speech coverage) counts
 only JSON cues with ``human: true`` (bool). Callers pick the predicate that
@@ -20,7 +19,6 @@ def is_human_ass_dialogue(
     text: str = "",
 ) -> bool:
     """True when an ASS Dialogue line is human-attested (L63).
-
     Matches Style/Name containing ``human`` (case-insensitive) or inline
     ``human=true`` in the override text. Does **not** accept JSON-only cues —
     use :func:`is_human_json_cue` for those.

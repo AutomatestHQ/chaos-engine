@@ -2,7 +2,6 @@ from __future__ import annotations
 _UNIX_HOOK_ARG = re.compile(r"[A-Za-z0-9_-]+")
 def _unix_hook_arg_words(args: str) -> str:
     """Validate host/event tokens and render each as a literal shell word.
-
     Word splitting on an unquoted variable is a bash/sh extension: zsh keeps
     ``$a`` as one argument, so ``codex Stop`` reached ``launch.py`` as a single
     invalid host name (#256). Literal validated words behave the same everywhere.
@@ -76,7 +75,6 @@ def chaos_guard_locator_command(
     *, windows: bool, host: str, managed_python: Path | None = None, event: str | None = None,
 ) -> str:
     """Short hook command pointing at ``hooks/launch.py`` (#7667).
-
     Hosts echo the hook command on every block. The previous inline polyglot was
     ~11KB / 241 lines. Locate/guard logic lives in ``launch.py``; this command
     stays under ``HOOK_COMMAND_MAX_CHARS``. Bash and Windows Grok walk parent
@@ -107,8 +105,6 @@ def chaos_guard_locator_command(
     probe = _powershell_interpreter_probe(host, event, block)
     windows_probe = _powershell_interpreter_probe(host, event, block, walk=True)
     if windows and host in {"grok", "antigravity"}:
-        # Grok rejects unresolved `$NAME` (#7667); Antigravity runs Windows hooks
-        # through `cmd /c` (not PowerShell), so both use the cmd-safe Python walker.
         if host == "antigravity":
             missing = _antigravity_fail_json(event, f"missing {HOOK_LAUNCH_PY}")
             rendered = _py_text_expr(missing)
@@ -149,8 +145,6 @@ def chaos_guard_locator_command(
     elif host == "antigravity":
         command = _unix_antigravity_command(args, event)
     else:
-        # Copilot CLI runs the unix `command` through PowerShell (#7831). The
-        # same string is bash on Linux (#7830). `>` must not name a file.
         command = _unix_powershell_polyglot(
             target,
             block,
@@ -180,7 +174,6 @@ _PS_BLOCK_COMMENT = re.compile(r"<#.*?#>", re.DOTALL)
 _PS_FILE_REDIRECT = re.compile(r"(?<![0-9&])>(?!&)\s*([^\s;|&]+)")
 def powershell_out_file_targets(command: str, drive: str = "D") -> list[str]:
     """File paths a PowerShell ``>`` redirect would hand to Out-File.
-
     Block comments are ignored. ``>&`` and a redirect to ``$null`` or ``NUL``
     are not files. A ``/...`` path is the drive-qualified path PowerShell
     builds. A leading slash is qualified with the caller drive (#7831).
@@ -200,7 +193,6 @@ def powershell_out_file_targets(command: str, drive: str = "D") -> list[str]:
     return found
 def _powershell_interpreter_probe(host: str, event: str | None, block: str, *, walk: bool = False) -> str:
     """Probe python3, py, then python. Fail closed only when none of them start.
-
     ``walk`` searches parent directories for ``launch.py``. The unix polyglot
     keeps ``walk`` off so the combined command stays within the char cap.
     """
@@ -253,7 +245,6 @@ def _unix_powershell_polyglot(
     project_env: str = "CLAUDE_PROJECT_DIR",
 ) -> str:
     """One command: bash exec-chain, PowerShell foreach. No file Out-File target.
-
     ``<#`` is a bash syntax error, so the comment starts after ``echo``.
     The opener's newline goes to stderr (``>&2``), so a failed launch leaves
     stdout empty. Consumer Stop sends that opener to ``/dev/null`` so the
@@ -283,7 +274,6 @@ def _unix_powershell_polyglot(
     suffix = f" {words}" if words else ""
     opener = "echo `# <#`>/dev/null\n"
     if consumer_stop:
-        # stderr is the receipt. A new file would mutate a consumer checkout.
         miss = (
             '[ -f "$d/$h" ]||{ [ -d "$d/.chaos-engine" ]||'
             '{ echo no-harness-runtime>&2;exit 0;};'
@@ -313,7 +303,6 @@ def _unix_powershell_polyglot(
     )
 def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) -> str | None:
     """Return why a hook command would fail under Copilot CLI's PowerShell, or None.
-
     Copilot CLI runs cross-tool `.claude/settings.json` hook commands through
     PowerShell. A parse error, a quoted native argument PowerShell 5.1
     re-quotes, a ``>`` file path, or a hard-coded `python3`
@@ -327,12 +316,8 @@ def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) 
     targets = powershell_out_file_targets(command)
     if targets:
         return f"PowerShell Out-File target {targets[0]}"
-    # The unix field is a polyglot. PowerShell takes the foreach tail (#7831).
     if command.startswith("echo `# <#`") and HOOK_LAUNCH_PY in command:
         return None
-    # #7667: short launcher file. Windows hosts use `commandWindows` / the
-    # powershell field (`py -3 ...`). A `python3 ...launch.py` string is the
-    # Unix `command`/`bash` field, not executed by PowerShell.
     if HOOK_LAUNCH_PY in command and (
         command.startswith("py -3 ")
         or command.startswith("python3 ")
@@ -341,7 +326,6 @@ def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) 
         or command.startswith("$c=Get-Command ")
     ):
         return None
-    # #511: cursor pipeline wrapper `&{ $z=@($input); ... }` is safe — `$z` captures stdin
     if command.lstrip().startswith("&{") and "$a=" in command and HOOK_LAUNCH_PY in command:
         return None
     if command.startswith("py -3 ") or command.startswith("$a=") or command.startswith("$c=Get-Command "):
@@ -353,7 +337,6 @@ def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) 
     decoded = _decoded_powershell_branch(powershell)
     if decoded is not None:
         powershell = decoded
-    # #7667 short launcher: PowerShell branch is `py -3 .chaos-engine/hooks/launch.py ...`
     if any(HOOK_LAUNCH_PY in line and line.strip().startswith("py -3 ") for line in powershell):
         return None
     invocation = next((line for line in powershell if line.startswith(LAUNCH_INVOCATION_PREFIXES)), None)
@@ -364,8 +347,6 @@ def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) 
             re.fullmatch(r"exec\(bytes\(\([0-9,]+\)\)\)", argument) is None for argument in arguments):
         return "PowerShell branch passes a quoted argument; PowerShell 5.1 strips its double quotes"
     return None
-# Current form hands the payload over in a temporary file; `$d|&` is the
-# earlier pipe-only generation, still parse-safe.
 LAUNCH_INVOCATION_PREFIXES = ("if($p){& $c[0]", "$d|& $c[0]")
 HOOK_CONTROLLER_NAMES = (
     "guard.py",
@@ -383,7 +364,6 @@ HOOK_CONTROLLER_NAMES = (
 )
 def installed_hook_drift(project: Path) -> list[dict[str, str]]:
     """Installed hook copies that differ from ``chaos-engine/hooks``.
-
     ``launch.js`` runs ``.chaos-engine/hooks/guard.py`` before the source file.
     A stale ``lifecycle.py`` there drops the session id and skips companion
     opt-out. Absent install trees are not drift.
@@ -430,7 +410,6 @@ def installed_hook_drift(project: Path) -> list[dict[str, str]]:
                         ),
                     }
                 )
-            # #511: legacy `$a=...` assignment command triggers ParserError in Cursor pipeline
             hooks = cursor_document.get("hooks") if isinstance(cursor_document.get("hooks"), dict) else None
             if isinstance(hooks, dict):
                 for hook_entry in hooks.values():
@@ -566,8 +545,6 @@ def lifecycle_hooks_document(host: str, events: dict[str, str] | None = None, ma
     for native in selected:
         command = dict(handler)
         if native.casefold() == "stop":
-            # One shared command cannot tell Stop from PreToolUse. Stop alone
-            # records a consumer receipt instead of failing closed (#118).
             command["command"] = chaos_guard_locator_command(
                 windows=False, host=host, managed_python=managed_python, event="Stop",
             )
@@ -575,9 +552,6 @@ def lifecycle_hooks_document(host: str, events: dict[str, str] | None = None, ma
                 windows=True, host=host, managed_python=managed_python, event="Stop",
             )
         elif native == "SessionStart" and host == "grok":
-            # The user hook defers only after SessionStart records the session
-            # layer file. A command with no event never records it, so a
-            # trusted repo runs PreToolUse twice.
             command["command"] = chaos_guard_locator_command(
                 windows=False, host=host, managed_python=managed_python, event="SessionStart",
             )
@@ -587,7 +561,6 @@ def lifecycle_hooks_document(host: str, events: dict[str, str] | None = None, ma
         if (native == "SessionEnd" and host in {"codex", "grok"}) or (
             native == "Interrupt" and host in {"codex", "claude"}
         ):
-            # SessionEnd and Interrupt accept at most 3 seconds.
             command["timeout"] = 3
         if host == "grok" and native == "PreToolUse":
             command["failClosed"] = True
@@ -607,7 +580,6 @@ def lifecycle_hooks_document(host: str, events: dict[str, str] | None = None, ma
     return (json.dumps({"hooks": hooks}, indent=2, sort_keys=True) + "\n").encode()
 def copilot_launcher_command(event: str) -> str:
     """Copilot `.github/hooks` command: the shared Python launcher plus the event.
-
     Copilot's camelCase payload omits the event name, so the launcher carries
     it. No Node runtime (#6632): the native Windows Copilot CLI ships without
     `node` on PATH, and a missing launcher is a fail-closed "hook errored".
@@ -616,9 +588,6 @@ def copilot_launcher_command(event: str) -> str:
         raise ValueError(f"unsupported copilot hook event: {event}")
     return chaos_guard_locator_command(windows=False, host="copilot", event=event)
 def copilot_hooks_document(managed_node: Path | None = None) -> bytes:
-    # #6632: the shared Python launcher (no Node), run from the repository
-    # root (`cwd` is relative to it) and reading the untracked hook-python
-    # pointer for the guard runtime.
     del managed_node
     hooks = {}
     for event in (
@@ -1043,7 +1012,6 @@ def owned_claude_plugin_version_bytes(
     plugin_version: str,
 ) -> bytes | None:
     """Return catalog bytes when merging must stop, otherwise None to continue.
-
     A consumer install writes ``plugin_version`` into a version-only chaos-engine
     record. A source checkout keeps the tracked catalog: that version is a
     function of the core SHA, so committing it goes stale, and rewriting it
@@ -1076,7 +1044,6 @@ def owned_claude_plugin_version_bytes(
     return None
 def _chaos_plugin_source_path(source: object) -> str | None:
     """``plugins/<name>`` when ``source`` is already a ChaosEngine plugin path.
-
     Accepts ``./plugins/<name>`` and ``plugins/<name>`` for the shipped plugin
     names. Any other source, including a foreign path, stays unrecognized.
     """

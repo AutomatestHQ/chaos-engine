@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Deterministic architect intake. No LLM and no network.
-
 A vague build or refactor prompt is scored from the prompt alone. A score at
 or above BIG_OR_VAGUE marks the session. A later process denies Write, Edit,
 and MultiEdit until a ce-plan/v1 plan for that session is approved.
@@ -528,7 +527,6 @@ def _strip_quoted_literals(text: str, *, strip_safe_double: bool) -> str:
         idx += 1
     return "".join(out)
 def _single_quoted_stripped(text: str) -> str:
-    # Single quotes suppress all escaping and expansion in POSIX sh; unquoted \' is literal '.
     return _strip_quoted_literals(text, strip_safe_double=False)
 def _has_unescaped_dquote_expansion(body: str) -> bool:
     idx = 0

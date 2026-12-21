@@ -1,7 +1,5 @@
 """Detect and provision host prerequisites after a successful install (#7220).
-
 Design decisions (settled in #7220's batch-3 PR):
-
 * Elevation and consent: ``install`` mode runs only on an interactive, non-CI
   terminal. CI, no TTY, or ``CHAOS_ENGINE_PREREQUISITES=report`` only reports
   what is missing, with the official command, and never fails the install.
@@ -56,7 +54,6 @@ ce_ui = _load_ce_ui()
 CACHE_SECONDS = 24 * 3600
 PROMPT_SECONDS = 10
 RELEASES = "https://api.github.com/repos/{}/releases/latest"
-# tool -> executable, GitHub repo for "latest" (None: no cheap lookup), per-OS install argv.
 TOOLS: dict[str, dict[str, object]] = {
     "git": {"exe": "git", "repo": "git-for-windows/git",
             "winget": "Git.Git", "brew": "git", "linux": "sudo apt-get install -y git  # or dnf install git"},
@@ -303,8 +300,6 @@ def provision(project: Path, *, env: dict[str, str] | None = None, runner=subpro
     current = mode(env)
     if current == "off":
         return {"mode": "off", "tools": []}
-    # --offline keeps the flag until this offer returns. Report the argv.
-    # Do not run winget, Homebrew, or the Chocolatey bootstrap.
     offline = os.environ.get("CHAOS_ENGINE_OFFLINE") == "1"
     windows = os.name == "nt" if windows is None else windows
     cache = project / ".chaos-engine-state" / "prerequisites-latest.json"
@@ -328,7 +323,6 @@ def provision(project: Path, *, env: dict[str, str] | None = None, runner=subpro
         if row["tool"] == "winget" and row["status"] == "installed":
             have_winget = True
     if windows and not have_winget:
-        # Chocolatey is the fallback package manager only when winget stayed unavailable.
         choco = {"tool": "choco", "installed": "", "latest": "", "action": "install"}
         if _safe_which("choco"):
             choco.update(action="skip", installed="present")
@@ -360,7 +354,6 @@ def framework_hooks(project: Path) -> list[dict[str, object]]:
     return hooks
 def framework_version(project: Path, group_id: str, manifest: str) -> str | None:
     """Version of the first dependency or parent with ``group_id`` in the hook's manifest file.
-
     A Maven property such as ``${shaft.version}`` resolves from ``<properties>``
     in that same file. An unresolved property is skipped.
     """
@@ -368,7 +361,6 @@ def framework_version(project: Path, group_id: str, manifest: str) -> str | None
         pom = (project / manifest).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
-    # A commented dependency or property is not the project's version.
     pom = re.sub(r"<!--.*?-->", "", pom, flags=re.S)
     properties: dict[str, str] = {}
     for block in re.findall(r"<properties\b[^>]*>(.*?)</properties>", pom, re.S):
@@ -434,7 +426,6 @@ def _discard_link_or_file(path: Path) -> None:
         path.unlink()
 def _restore_addons(project: Path, snapshot: dict[str, bytes]) -> None:
     """Put the skills add-on tree back if the agentic offer wrote over it.
-
     A symlink at the add-on root, or on the way to a snapshot file, is
     unlinked. Bytes are written only under a real ``.chaos-engine/addons``
     directory. Extra-file cleanup does not follow directory links.
@@ -536,7 +527,6 @@ def framework_steps(project: Path, hook: dict[str, object], *, install_ok: bool,
         result["upgrade"] = "latest-unknown"
         return result
     if agentic and current == "install":
-        # Offer, default No. The skills add-on is already installed; this must not replace it.
         if ask(f"Run the {name} agentic installer?", env=env):
             snapshot = _snapshot_addons(project)
             if shell == "nt":

@@ -444,3 +444,10 @@ def resolve_command(entry: dict) -> list[str]:
     if not command:
         raise ValueError("stdio server requires command")
     return [command, *args]
+def tool_selector_aliases(entry: dict) -> dict:
+    out = dict(entry)
+    if "enabled_tools" in out and "enableTools" not in out:
+        out["enableTools"] = out["enabled_tools"]
+    if "disabled_tools" in out and "disableTools" not in out:
+        out["disableTools"] = out["disabled_tools"]
+    return out

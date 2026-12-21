@@ -1,5 +1,4 @@
 """On-demand intent inventory for a work item against the current tree.
-
 A checked task is not evidence. This module prints a report and does not
 write files, delete unrequested paths, or add an empty convergence section.
 """

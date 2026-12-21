@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Session token usage ledger for local dispatch (#5981).
-
 Stdlib only. Records coarse local vs cloud token counts and a ballpark USD
 estimate. Never stores model ids, provider names, routes, prompts, or paths.
 """
@@ -24,7 +23,6 @@ INPUT_IS_TOTAL_HOSTS = frozenset({"codex", "openai", "gemini", "opencode", "copi
 INPUT_IS_UNCACHED_HOSTS = frozenset({"claude", "anthropic"})
 TIER_RATES_USD_PER_M: dict[str, tuple[float, float]] = {"frontier": (15.0, 75.0), "strong": (3.0, 15.0), "balanced": (1.5, 7.5), "fast": (0.8, 4.0), "local": (0.0, 0.0)}
 CHANNELS = frozenset({"local", "cloud"})
-# Coarse enums only — never persist vendor/model identifiers.
 RUNTIME_CLASSES = frozenset(
     {
         "freetoken",
@@ -36,8 +34,6 @@ RUNTIME_CLASSES = frozenset(
         "unknown",
     }
 )
-# Ballpark composite cloud rates (USD per 1M tokens). Not a quote; for
-# retrospective comparison only. Local API cost is treated as $0.
 DEFAULT_CLOUD_INPUT_USD_PER_M = 3.0
 DEFAULT_CLOUD_OUTPUT_USD_PER_M = 15.0
 DEFAULT_LOCAL_USD_PER_M = 0.0
@@ -59,7 +55,6 @@ def _safe_session_id(session_id: str) -> str:
     return session_id.strip()
 def _ledger_path(session_id: str, project: Path | None = None) -> Path:
     safe = _safe_session_id(session_id)
-    # Avoid path separators; session ids are already constrained.
     return _state_dir(project) / f"{safe}.json"
 def record_model_id_enabled() -> bool: return os.environ.get(RECORD_MODEL_ID_ENV) == "1"
 def classify_model_tier(model_id: str | None = None, explicit_tier: str | None = None) -> str:
@@ -348,7 +343,6 @@ def _tokens_and_cost(session_id: str, project: Path | None) -> tuple[dict[str, o
     return tokens, cost
 def _tree_root(module_file: Path) -> Path:
     """Harness tree that contains hooks/.
-
     A runtime/ module sits one level under that tree. A flat copy sits in it,
     which is where delegate adopt places this file.
     """
@@ -884,7 +878,6 @@ def read_fresh_host_telemetry(wd,*,max_age_seconds=300.,now=None):
  except(OSError,ValueError):return None
  return r if isinstance(r,dict)and(ts:=_f(r.get("updated_at")))is not None and 0<=(now or time.time())-ts<max_age_seconds else None
 def statusline_cli(wd,*,raw_stdin="",as_json=False):
- # statusLine: exit 0 on bad JSON
  r=None
  try:
   if raw_stdin.strip():r=parse_statusline_payload(json.loads(raw_stdin));write_host_telemetry(wd,r)
@@ -956,5 +949,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"unknown command: {args.command}", file=sys.stderr)
     return 2
+def normalized_usage(raw, route):
+    from runtime.cob_openbot import normalize_usage
+    return normalize_usage(raw, route)
 if __name__ == "__main__":
     raise SystemExit(main())

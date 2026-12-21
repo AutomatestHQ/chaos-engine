@@ -1,5 +1,4 @@
 """Classify an unbound review example.
-
 A skipped refusal is text the old path refused and the new path allows.
 That case is a regression fail even when the brief does not name the text.
 Any other unnamed example is a residual and not a fail.

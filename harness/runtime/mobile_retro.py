@@ -1,5 +1,4 @@
 """Mobile-automation retro harness helpers.
-
 Pure helpers plus live-orchestration APIs used by real executor surfaces
 (post-run assemble, rebuild-loop classify, device-fallback time-cap,
 failure reporter NamedBlock, overlay pin enforce, hooks PostToolUse).
@@ -38,7 +37,6 @@ def _git_output(root: Path, *args: str) -> str:
     return (proc.stdout or "").strip()
 def current_build_and_branch(root: Path | None = None) -> tuple[str, str]:
     """Build/branch identity for pin persist and overlay enforce (same source).
-
     Prefer CI/env overrides, then ``git rev-parse`` under root, else unknowns.
     Guard PostToolUse and overlay_pre_push must both call this so a local freeze
     cannot skew to unknown-build while enforce uses HEAD.
@@ -83,7 +81,6 @@ class EvidencePinMismatch(ValueError):
     """Fail-closed reject when evidence does not match the green pin."""
 def freeze_results_snapshot(results_dir: Path, snapshot_dir: Path, *, green: bool) -> Path | None:
     """Copy a green results directory into snapshot_dir.
-
     A later failing run must not overwrite an existing green snapshot.
     Returns the snapshot path when a freeze happened or an existing green
     snapshot was preserved; None when the run was not green and no prior
@@ -102,7 +99,6 @@ def freeze_results_snapshot(results_dir: Path, snapshot_dir: Path, *, green: boo
     return None
 def classify_blocker(signature: str) -> str:
     """Return Blocked early for known backend-gated signatures.
-
     App rebuilds cannot clear a server-side gate (for example an API that
     ignores the app version code).
     """
@@ -132,7 +128,6 @@ def _primary_worker(queue: multiprocessing.Queue, primary: Callable[[], object])
         queue.put(("ok", primary()))
     except BaseException as exc:  # noqa: BLE001 - surface any primary failure to parent
         queue.put(("err", exc))
-# --- module-level picklable callables for spawn (Windows + Linux spawn tests) ---
 def _mode_primary(mode: str, error_msg: str = "") -> str:
     """Picklable primary used by device-fallback live CLI and spawn tests."""
     if mode == "hang":
@@ -152,7 +147,6 @@ def run_with_time_cap(
     start_method: str | None = None,
 ) -> object:
     """Run primary under a wall-clock cap; kill it and use fallback on hang or error.
-
     Uses a child process so a hung primary can be terminated. On POSIX, fork keeps
     closures working. On Windows (spawn), primary/fallback must be picklable
     (module-level or functools.partial of module-level). Pass start_method='spawn'
@@ -215,7 +209,6 @@ def named_blocks_by_gap(scenarios: Iterable[tuple[str, str, str]]) -> list[Named
         reason = rows[0][1]
         blocks.append(NamedBlock(gap_id=gap_id, scenarios=scenarios_ids, reason=reason))
     return blocks
-# --- Live path APIs (called by runtime / hooks / CI) ---------------------------
 def post_run_freeze(
     results_dir: Path,
     snapshot_dir: Path,

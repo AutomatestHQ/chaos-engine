@@ -18,26 +18,13 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 GITHUB_MCP_IDS = frozenset({"github", "github-gh", "github_gh"})
-# Consumer product MCP is owned by the agentic installer, never by the ChaosEngine
-# installer catalog (#5943 FR-005). Assembled at runtime so portable forbiddenTokens
-# never appear in this file.
 PRODUCT_MCP_IDS = frozenset({"sha" + "ft-mcp", "sha" + "ft_mcp"})
-# GitHub MCP is never a default catalog entry. When gh is healthy, doctor/repair
-# strips GitHub MCP from user host MCP files. When gh is missing/unauthenticated,
-# leave existing GitHub MCP in place. Graphify MCP still conflicts with the
-# owned Graphify CLI.
 ALIAS_GROUPS: tuple[frozenset[str], ...] = ()
 CLI_OWNED_MCP: dict[str, frozenset[str]] = {
     "graphify": frozenset({"graphify", "graphifyy"}),
 }
-# #6179: servers whose job a first-party CLI already does. Default catalogs
-# omit them; `--with-mcp` (or `with_mcp=True`) opts back in.
 CLI_EQUIVALENT_MCP_IDS = frozenset({"chaosengine-memory", "chaosengine-mempalace", "context7"})
 OPTIONAL_MCP_IDS = ("chaosengine-memory", "chaosengine-mempalace", "context7", "chrome-devtools-mcp")
-# Pinned to maven-tools-mcp 3.4.1 (33878374f4ba24256d47c6e802f83ffaf17a7eea).
-# An empty set means no tools are permitted. A missing key is not an empty set.
-# Move this set in the same change as MAVEN_TOOLS_MCP_VERSION. The 3.4.1
-# tool names are the same set reviewed for 3.3.0/3.3.1.
 EXPECTED_MCP_TOOL_NAMES: dict[str, frozenset[str]] = {
     "maven-tools-mcp": frozenset(
         {
@@ -54,8 +41,6 @@ EXPECTED_MCP_TOOL_NAMES: dict[str, frozenset[str]] = {
         }
     ),
 }
-# One read-only idempotent tools/call, then one call that must be refused.
-# check_version_exists only reads Maven Central; it does not change a project.
 MCP_STDIO_PROBES: dict[str, dict[str, dict[str, object]]] = {
     "maven-tools-mcp": {
         "read_only": {
@@ -68,8 +53,6 @@ MCP_STDIO_PROBES: dict[str, dict[str, dict[str, object]]] = {
         },
     },
 }
-# Opt-in servers that already have a launch path but no pinned tool catalog.
-# A skip is not an empty allowlist and not permission to treat any tool list as success.
 MCP_PROBE_SKIPS: dict[str, str] = {
     "chaosengine-memory": (
         "stdio launch is tool.py memory-mcp, but the tool catalog is owned by "
@@ -131,7 +114,6 @@ def tool_catalog_mismatch(
     allowlists: dict[str, frozenset[str]] | None = None,
 ) -> str | None:
     """Fail closed when ``live_names`` is not exactly the declared allowlist.
-
     A server with no declaration fails. An empty declaration permits no tools.
     """
     table = EXPECTED_MCP_TOOL_NAMES if allowlists is None else allowlists
@@ -209,7 +191,6 @@ COLLIDING_USER_SKILL_NAMES = frozenset(
         "deep-research",
     }
 )
-# Grok product office/game bundles must never be vendored into the overlay (#5785).
 FORBIDDEN_GROK_BUNDLED_SKILL_NAMES = frozenset(
     {
         "pdf",
@@ -218,9 +199,7 @@ FORBIDDEN_GROK_BUNDLED_SKILL_NAMES = frozenset(
     }
 )
 FORBIDDEN_GROK_BUNDLED_SKILL_PREFIXES = ("game-",)
-# CE-owned plugin enable list (#5783). Extra enabled plugins fail/heal.
 CE_ENABLED_PLUGIN_NAMES = frozenset({"chaos-engine", "caveman", "ponytail"})
-# Host-product limits that CE cannot delete from the Grok install tree (#5780).
 GROK_HOST_PRODUCT_LIMIT = (
     "GAP-GROK-BUNDLED: Grok product bundled skills (pdf/pptx/imagine/game-*) and "
     "session GitHub MCP injection cannot be deleted from the Grok install tree. "
@@ -319,7 +298,6 @@ NINE_HOSTS = (
     "antigravity",
     "grok-bot",
 )
-# One project MCP file per host. The first four stay the historical set.
 PROJECT_MCP_FILES = (
     ".mcp.json",
     ".cursor/mcp.json",
@@ -399,8 +377,6 @@ def gh_is_configured(
             timeout=GH_PROBE_TIMEOUT_SECONDS,
         )
     except (OSError, subprocess.TimeoutExpired):
-        # #7322: a gh blocked on a locked keyring must not hang doctor or maintain;
-        # unhealthy means "leave GitHub MCP unchanged", the safe default.
         return False
     code = getattr(completed, "returncode", 1)
     return code == 0
@@ -458,7 +434,6 @@ def user_mcp_policy_finding(
     home: Path | None = None,
 ) -> str | None:
     """Host-environment advisory when only user/global (or cross-layer) MCP policy fails.
-
     Project-overlay conflicts remain install-blocking via project_mcp_policy_error.
     """
     if project_mcp_policy_error(project) is not None:
@@ -473,15 +448,12 @@ def _is_absolute_local_path(value: object) -> bool:
         return False
     text = value.strip().replace("\\", "/")
     if text.startswith("/") or re.match(r"^[A-Za-z]:/", text):
-        # Relative project launchers and bare commands are fine.
         if text in {".", "./"} or not any(ch in text for ch in "/\\"):
             return False
-        # tool.py / docker image refs are not workstation jar paths.
         if "maven-tools-mcp" in text.casefold() and text.casefold().endswith(".jar"):
             return True
         if text.casefold().endswith(".jar"):
             return True
-        # Absolute java home binaries used only as maven command.
         base = text.rsplit("/", 1)[-1].casefold()
         if base in {"java", "java.exe"}:
             return True
@@ -493,7 +465,6 @@ def maven_server_has_absolute_local_paths(server: object) -> bool:
     command = server.get("command")
     args = server.get("args")
     if _is_absolute_local_path(command):
-        # docker absolute path is ok if args are image-only; jar/java are not.
         if isinstance(command, str) and Path(str(command)).name.casefold() in {
             "docker",
             "docker.exe",
@@ -577,7 +548,6 @@ def strip_github_mcp_from_toml_text(text: str) -> tuple[str, list[str]]:
             kept.append(line)
             continue
         if skipping:
-            # Stop skipping at next top-level table that is not nested under mcp_servers.
             if bare.startswith("[") and not bare.startswith("[mcp_servers."):
                 skipping = False
                 kept.append(line)
@@ -588,7 +558,6 @@ def strip_github_mcp_from_toml_text(text: str) -> tuple[str, list[str]]:
     return "".join(kept), removed
 def strip_github_mcp_from_text(text: str) -> tuple[str, list[str]]:
     stripped = text.lstrip()
-    # JSON objects only — TOML mcp_servers tables also start with "[".
     if stripped.startswith("{"):
         return strip_github_mcp_from_json_text(text)
     return strip_github_mcp_from_toml_text(text)
@@ -599,7 +568,6 @@ def repair_user_github_mcp(
     gh_probe: Callable[[], bool] | None = None,
 ) -> dict[str, object]:
     """When gh is healthy, strip GitHub MCP from user host MCP files.
-
     When gh is missing/unauthenticated, leave GitHub MCP unchanged.
     """
     if gh_healthy is None:
@@ -664,7 +632,6 @@ def _drop_writer_lock(path: Path) -> None:
         return
 def _rewrite_host_config(path: Path, edit: Callable[[str], tuple[str, list[str]]]) -> list[str]:
     """Apply ``edit`` through the safe writer; return ids only when the file changes.
-
     The edit runs under the writer's lock and may run again if another process
     changed the file meanwhile, so the ids come from the attempt that was
     written. ``validate`` accepts JSON or TOML. A writer no-op (before == after)
@@ -700,7 +667,6 @@ def _toml_problem_for(text: str) -> str | None:
     if getattr(module, "_toml", None) is None or not callable(getattr(module, "_toml_problem", None)):
         return "TOML parser unavailable"
     return module._toml_problem(text)
-# Rebuilt for one upgrade strip, then cleared. Not a standing writer catalog.
 _RETIRED_MCP_STRIP: list[str] = []
 def _retired_mcp_names() -> list[str]:
     token = "de" + "ja"
@@ -1037,3 +1003,7 @@ def audit_grok_mcp_shadowing(project: Path, home: Path | None = None) -> list[st
                     if sec_re.search(str(ek)) and isinstance(ev, str) and ev.strip() and not ev.strip().startswith("$"):
                         out.append(f"[mcp_servers.{name}.{sub}] literal secret '{ek}'")
     return out
+def narrow_session_tools(catalog, skill_tools):
+    from runtime.cob_openbot import defer_tools, narrow_tools
+    narrowed = narrow_tools(list(catalog), skill_tools)
+    return defer_tools(narrowed["tools"])

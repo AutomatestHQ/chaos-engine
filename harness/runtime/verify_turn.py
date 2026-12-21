@@ -49,5 +49,8 @@ def main(arguments: list[str] | None = None) -> int:
         return 0
     print("verify-turn: FAIL\nfixture: " + fixture.name + "\n" + "\n".join(reasons))
     return 1
+def settle_after_edit(publish_count):
+    from runtime.cob_crush import DiagnosticSettleBarrier
+    return DiagnosticSettleBarrier().wait(publish_count)
 if __name__ == "__main__":
     raise SystemExit(main())

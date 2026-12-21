@@ -23,7 +23,6 @@ def decide_owner_gate(
     already_recorded: str = "",
 ) -> dict[str, object]:
     """Record `blocking: unverifiable` once. The same later continue is not new work.
-
     The result never asks the owner to sign, approve, or visually accept.
     """
     if session_can_create or not only_remaining or not _owner_only(blocker):

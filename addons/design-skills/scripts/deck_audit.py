@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Audit a PPTX with stdlib zip and XML. Solid fills only.
-
 Gradients and pictures behind text are unknown, not a guessed contrast.
 TEXT_OVERFLOW_EST is an estimate and does not fail a run by itself.
 """

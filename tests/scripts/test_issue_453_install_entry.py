@@ -1,12 +1,9 @@
 """Issue 453: corner cases must run from install.py, install.sh, or install.ps1.
-
 Already executing an entry point on this tree (left in place):
-
 - dirty git warn, no stash or clean: test_issue_448_installer.py::test_install_dirty_git_tree_warning
 - linked worktree refusal: test_issue_448_installer.py::test_install_entry_point_refuses_a_linked_worktree
 - symlink escape refusal: test_issue_448_installer.py::test_install_entry_point_refuses_a_symlink_escaping_project
 - nonce stub named python3: test_issue_448_installer.py::test_install_python_probe_skips_windows_store_python3
-
 The WindowsApps\\python3.exe path skip is asserted here. Helper-only checks are not.
 """
 from __future__ import annotations
@@ -421,7 +418,6 @@ def _interrupt_bundle_payload() -> bytes:
         import pathlib, sys, threading
         sys.path.insert(0, {str(ROOT / "harness")!r})
         from runtime import install_backup
-
         args = sys.argv[1:]
         project = pathlib.Path.cwd()
         if "--project" in args:

@@ -72,7 +72,6 @@ def verify_session_start_budget(project: Path | None = None) -> int:
             False,
             failure_message=f"SessionStart budget exceeded: {len(encoded)}>{budget}",
         )
-    # Record bytes for metrics (#5653) when project root is available.
     import contextlib
     with contextlib.suppress(Exception):
         counters = _load("learning_counters.py")
@@ -134,7 +133,6 @@ def main(argv: list[str] | None = None) -> int:
         return verify_learning_session_finalize(args.session_id, disposition=args.disposition)
     if args.command == "eval-parity":
         return verify_eval_parity(args.fixtures)
-    # run: expect leading --
     command = list(args.argv)
     if command and command[0] == "--":
         command = command[1:]

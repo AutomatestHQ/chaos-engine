@@ -1,5 +1,4 @@
 """Dry-run preview of installer mutations: create, merge with backup path, skip.
-
 Prints the diff before any file is written. Marker-only merge is supported.
 """
 from __future__ import annotations

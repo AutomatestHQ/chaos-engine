@@ -308,7 +308,6 @@ def test_issue_653_ci_hygiene_workflows_and_red_head_analyst_gate(tmp_path: Path
     assert pp._json_syntax_failures(repo) == []
     assert pp._markdown_link_failures(repo) == []
     assert (time.monotonic() - t0) < 1.0
-    # Wave 2 & 4: _census_paths excludes __pycache__/*.pyc; size_cap_comment_failures; quarantine_audit
     nongit = tmp_path / "nongit"
     (nongit / "__pycache__").mkdir(parents=True)
     (nongit / "__pycache__" / "a.pyc").write_bytes(b"\x00")
@@ -364,7 +363,6 @@ def test_issue_673_efficiency_gates_duplicate_stems_and_size_cap_discipline(tmp_
     stems = hygiene.duplicate_test_stem_findings(ROOT)
     assert stems["consolidated_reintroduced"] == []
     assert hygiene.size_cap_bump_failures(ROOT) == []
-    # Reintroducing a consolidated test file or omitting pruning justification fails size_cap_bump_failures
     fake = tmp_path / "repo"
     (fake / "tests" / "scripts").mkdir(parents=True)
     (fake / "scripts" / "ci").mkdir(parents=True)
@@ -547,7 +545,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     assert "harness/runtime/orphan_mod.py" in dead
     assert "harness/rules/orphan_rule.py" in dead
     assert "harness/runtime/used_mod.py" not in dead
-    # line_ceiling flags new >1700-line file under runtime/hooks, skips GENERATED-BUNDLE-OK, ratchets legacy, dedupes symlink aliases
     (hr / "new_big.py").write_text("\n".join(["x"] * 1701) + "\n", encoding="utf-8")
     (hh / "big_hook.py").write_text("\n".join(["x"] * 1701) + "\n", encoding="utf-8")
     (hh / "gen_hook.py").write_text("\n".join(["# GENERATED-BUNDLE-OK"] + ["x"] * 1701) + "\n", encoding="utf-8")
@@ -587,7 +584,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     assert any(item.startswith("harness/hooks/bad_hook.py:2:") for item in env_hits)
     assert any(item.startswith("harness/hooks/user_paths.py:2:") for item in env_hits)
     assert not any(item.startswith("harness/runtime/user_paths.py:") for item in env_hits)
-    # size_cap_bump_failures scopes regex check to latest dated entry block
     (tmp_path / "scripts" / "ci").mkdir(parents=True)
     (tmp_path / "scripts" / "ci" / "check_repo_hygiene.py").write_text(
         "# 2026-12-18 (old): Measured census 100 after pruning\n# 2026-12-19 (new): unreasoned bump\nSIZE_CAP = 999\n",
