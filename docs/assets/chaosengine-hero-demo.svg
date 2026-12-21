@@ -3,7 +3,7 @@
   <rect class="bg" width="920" height="340" rx="14"/>
   <g transform="translate(22 14) scale(0.030)" data-geometry="quantum-mandate-v4"><path d="M332 116H600V260H410L282 388V636L410 764H600V908H332L126 702V322Z" fill="#F2F7FF"/><path d="M690 160L812 184 900 272V362H770L690 288ZM690 420H838V500H690ZM690 548H838V628H690ZM690 686H900V778L810 868H690V754H760L800 714H690Z" fill="#F2F7FF"/><path d="M478 456 518 416H578L618 456V516L578 556H518L478 516Z" fill="#FF3B4D"/><path d="M612 82 662 32V344L716 398V610L662 664V944L612 994V640L666 586V422L612 368Z" fill="#F2F7FF"/></g>
   <text class="title" x="62" y="35">ChaosEngine · Live Plan TUI &amp; Mechanical Safety Gates</text>
-  <text class="sub" x="700" y="35">8 Hosts · Python Stdlib</text>
+  <text class="sub" x="646" y="35">10 Hosts (8 Hook + 2 Bot) · Stdlib</text>
   <rect class="panel" x="24" y="54" width="468" height="260" rx="10"/>
   <text class="sub" x="42" y="80">ChaosEngine Plan · single-mode · feat/auth-guard</text>
   <rect class="bar-bg" x="42" y="92" width="420" height="10" rx="4"/><rect class="bar-fill" x="42" y="92" width="80" height="10" rx="4"/>
@@ -19,5 +19,5 @@
   <text class="ok" x="530" y="186">PASS</text><text class="txt" x="582" y="186">secret_guard · zero leaked credentials</text>
   <text class="ok" x="530" y="220">PASS</text><text class="txt" x="582" y="220">budget_gate · always-loaded &lt;= 9500 B</text>
   <text class="ok" x="530" y="254">PASS</text><text class="txt" x="582" y="254">review_gate · isolated diff verified</text>
-  <text class="muted" x="530" y="294">Claude·Codex·Grok·Cursor·Agy·Copilot·OpenCode·Gemini</text>
+  <text class="muted" x="530" y="294">8 Hook Hosts + GrokBot·OpenBot (10 Targets)</text>
 </svg>

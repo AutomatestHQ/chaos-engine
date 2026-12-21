@@ -9,8 +9,8 @@
 <h1 align="center">ChaosEngine</h1>
 
 <p align="center">
-  <strong>Turn Any AI Coding Agent Into a Disciplined Software Architect.</strong><br>
-  By <a href="https://www.automatest.org/"><strong>Automatest</strong></a> — a portable, provider-neutral working contract, hook pipeline, and memory engine across 8 hook-integrated hosts + 2 instruction-only bots = 10 supported host targets on Python 3.14+ stdlib.
+  <strong>Prompts Are Wishes. Hooks Are Laws.</strong><br>
+  By <a href="https://www.automatest.org/"><strong>Automatest</strong></a> — mechanical pre-tool safety gates, a <code>&lt;= 9.5 KiB</code> always-loaded context budget, and persistent AST + session memory across 8 hook-integrated hosts + 2 instruction-only bots = 10 supported host targets on Python 3.14+ stdlib.
 </p>
 
 <p align="center">
@@ -22,17 +22,35 @@
   <a href="https://www.automatest.org/"><img src="https://img.shields.io/badge/by-Automatest-10141C.svg" alt="By Automatest"></a>
 </p>
 
+Most AI coding setups rely on copy-pasted `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules` files that dump **40–50 KB** into every turn, drift across teammates' tools, and silently lose authority when context fills up.
+
 ChaosEngine gives **Claude Code**, **Codex**, **Grok CLI / Grok Build**, **GitHub Copilot CLI**, **OpenCode**, **Antigravity**, **Cursor**, and **Gemini CLI** (plus instruction-only bots **Grok Bot** and **OpenBot**) one deterministic lifecycle: **Research -> Plan -> Implement -> Verify -> Adversarial Review -> Learn**.
+
+<p align="center">
+  <img src="docs/assets/chaos-safety-and-portability.svg" alt="ChaosEngine PreToolUse Exit-2 Safety Gate, 9.5 KiB Context Cap, and 10-Host Portability" width="920">
+</p>
 
 <p align="center">
   <img src="docs/assets/chaosengine-hero-demo.svg" alt="ChaosEngine Live Plan TUI and Mechanical Safety Gates" width="920">
 </p>
 
-ChaosEngine sends no usage data. Zero telemetry. Works offline after install.
+ChaosEngine sends no usage data. **Zero telemetry.** Works offline after install.
 
-## One-command install
+## Why Not Just `CLAUDE.md` or `AGENTS.md`?
 
-### Default — User-Level Install (Recommended, works across all repos with zero git noise)
+| What breaks in raw agent setups | Uncontracted AI agent | With ChaosEngine |
+| --- | --- | --- |
+| **9-second destructive ops** | Runs `rm -rf`, force-pushes, or leaks `.env` tokens when prompt context saturates | **5-layer hook pipeline (`guard.py` `exit 2`)** enforces **66 preventive** and **73 observational** matchers pre-tool |
+| **50 KB prompt bloat** | Dumps monolithic instructions into every turn, burning quota and dropping rules | **L0/L1/L2 progressive disclosure** caps always-loaded context at **`<= 9.5 KiB`** (`7,086 B` measured; L2 cards `<= 4.5 KiB`) + `caveman=ultra` |
+| **"All tests pass!" hallucinations** | Claims completion or weakens assertions without running real verification gates | **`ponytail=ultra`** minimal diffs + **`test_run_recorder.py` & `pre-done`** fresh receipts + isolated **fresh-context adversarial review** (PDCA cap = 3) |
+| **Goldfish repo amnesia** | Re-greps 500k LOC from scratch every session and repeats failed fixes | **`retrieve_justification.py`** queries **Graphify** (AST call graph), **MemPalace** (session decisions), and **Domain Vault** (`[[wikilinks]]`) pre-grep |
+| **Multi-host config drift** | Rewrites separate rules per IDE or CLI and pollutes team repos | **Single contract & `tool.py`** portable across all **10 supported host targets** with zero git noise in user scope |
+
+## 60-Second Quickstart
+
+### Option A — Zero-Git-Noise User-Level Install (Recommended for solo evaluation)
+
+Works across every repository on your machine without adding a single untracked file to `git status`.
 
 macOS or Linux:
 
@@ -46,7 +64,9 @@ Windows PowerShell:
 irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex
 ```
 
-### Project-Level Install (Teams / CI / committed repo hooks & packs)
+> **Supply-Chain Pinning & Rollback:** Pin an immutable 40-hex commit with `.sha256` verification, scoped pre-install backup, and automatic rollback via `--version <40-hex>` (mutable `HEAD` or mismatched checksums are refused; see [docs/install.md](docs/install.md)).
+
+### Option B — Project-Level Install (Teams / CI / committed repo hooks & packs)
 
 macOS or Linux:
 
@@ -62,19 +82,15 @@ Windows PowerShell:
 
 A project-scope install also adds a daily per-user store-refresh timer; `--no-store-schedule` (`-NoStoreSchedule`) turns it off, and `uninstall` removes it.
 
-**Ask Your AI Agent to Install ChaosEngine:** hand the agent this repository URL and [llms.txt](llms.txt). That page is the self-contained install guide. Reproducible terminal recording: [install-doctor-demo.tape](docs/assets/install-doctor-demo.tape).
+### Option C — Ask Your AI Agent to Install ChaosEngine
+
+Hand your coding agent this repository URL and [llms.txt](llms.txt) (the self-contained install guide):
+
+> `Read https://github.com/AutomatestHQ/chaos-engine and https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/llms.txt, install ChaosEngine in user scope, and run doctor.`
+
+Reproducible terminal recordings: [chaos-safety-and-portability.tape](docs/assets/chaos-safety-and-portability.tape) · [install-doctor-demo.tape](docs/assets/install-doctor-demo.tape).
 
 Defaults on: `caveman=ultra`, `ponytail=ultra`, radio silence, **MemPalace**, **Graphify**, and the **sticky tracker** (`plan.pane_mode=auto`). A user install and a project install coexist; **project wins automatically**.
-
-## Without vs. With ChaosEngine
-
-| Failure mode | Uncontracted AI agent | With ChaosEngine |
-| --- | --- | --- |
-| Context amnesia | Re-discovers the repo from scratch every turn | **MemPalace + Graphify + Domain Vault** recall verified symbols, decisions, and `[[wikilinks]]` |
-| Silent destructive ops | Runs `rm -rf`, force-pushes, or edits secrets | **5-layer hook pipeline** blocks unsafe deletes, leaked credentials, and unapproved plans pre-tool |
-| Prompt bloat | Dumps 50 KB of instructions into every turn | **L0/L1/L2 progressive disclosure** keeps always-loaded context <= 9.5 KiB and L2 domain cards <= 4.5 KiB |
-| Unverified "done" | Claims tests pass without running gates | **Pre-done & reflection gates** enforce fresh evidence, PDCA cap, and isolated adversarial review |
-| Host lock-in | Rewrites rules per IDE or CLI | **Single contract & `tool.py`** portable across all 10 supported host targets plus CI parity matrix |
 
 ## 8 hook-integrated hosts + 2 instruction-only bots = 10 supported host targets
 

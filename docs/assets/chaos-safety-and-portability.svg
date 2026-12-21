@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 380" width="920" height="380" role="img" aria-label="ChaosEngine PreToolUse Exit-2 Safety Gate, 9.5 KiB Context Cap, and 10-Host Portability">
+  <defs>
+    <style>
+      .bg{fill:#06080D}
+      .term{fill:#10141C;stroke:#2F7DFF;stroke-width:1.2;rx:12}
+      .hdr{fill:#151B26}
+      .title{fill:#F2F7FF;font:700 14px ui-monospace,SFMono-Regular,Menlo,monospace}
+      .badge{fill:#61D4FF;font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace}
+      .cmd{fill:#F2F7FF;font:600 12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
+      .out{fill:#9FB0C7;font:400 12px ui-monospace,SFMono-Regular,Menlo,monospace}
+      .ok{fill:#38E596;font:700 12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
+      .blk{fill:#FF3B4D;font:700 12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
+      .pill{fill:#1E1419;stroke:#FF3B4D;stroke-width:1;rx:6}
+      .b1{opacity:0;animation:f1 8s infinite}
+      .b2{opacity:0;animation:f2 8s infinite}
+      .b3{opacity:0;animation:f3 8s infinite}
+      @keyframes f1{0%,100%{opacity:1}}
+      @keyframes f2{0%,22%{opacity:.15}32%,100%{opacity:1}}
+      @keyframes f3{0%,52%{opacity:.15}62%,100%{opacity:1}}
+    </style>
+  </defs>
+  <rect class="bg" width="920" height="380" rx="14"/>
+  <rect class="term" x="18" y="16" width="884" height="348" rx="12"/>
+  <circle cx="42" cy="38" r="5.5" fill="#FF5F56"/>
+  <circle cx="60" cy="38" r="5.5" fill="#FFBD2E"/>
+  <circle cx="78" cy="38" r="5.5" fill="#27C93F"/>
+  <text class="title" x="102" y="43">chaos-safety-and-portability.tape &#xB7; Python 3.14+ Stdlib &#xB7; Zero Telemetry</text>
+  <text class="badge" x="670" y="43">66 Preventive / 73 Observational</text>
+  <line x1="18" y1="58" x2="902" y2="58" stroke="#1F293D" stroke-width="1"/>
+
+  <g class="b1">
+    <text class="cmd" x="38" y="86">$ python3 .chaos-engine/install.py doctor --project .</text>
+    <text class="ok" x="38" y="108">[OK]</text>
+    <text class="out" x="78" y="108">10 host targets healthy: Claude Code &#xB7; Codex &#xB7; Grok &#xB7; Cursor &#xB7; Antigravity &#xB7; Copilot &#xB7; OpenCode &#xB7; Gemini (+2 bots)</text>
+  </g>
+
+  <g class="b2">
+    <text class="cmd" x="38" y="146">$ cat harness/manifests/always-loaded-budget.json</text>
+    <text class="ok" x="38" y="168">[OK]</text>
+    <text class="out" x="78" y="168">always-loaded L0/L1 = 7,086 B / 9,500 B cap (&lt;= 9.5 KiB vs ~50 KB raw markdown dumps; L2 cards &lt;= 4.5 KiB)</text>
+  </g>
+
+  <g class="b3">
+    <text class="cmd" x="38" y="206">$ PreToolUse(Bash: &quot;git push --force origin main&quot;) -&gt; python3 harness/hooks/guard.py</text>
+    <rect class="pill" x="38" y="220" width="844" height="74" rx="6"/>
+    <text class="blk" x="54" y="245">[EXIT 2 &#xB7; BLOCKED PRE-EXECUTION] decision=&quot;block&quot;</text>
+    <text class="out" x="54" y="268">reason: &quot;operation boundary: force-push-without-approval: bare --force.&quot;</text>
+    <text class="out" x="54" y="285">remedy: Ask owner to run `python3 .chaos-engine/tool.py force-push-approve -- git push --force origin main`</text>
+  </g>
+
+  <text class="out" x="38" y="334">Lifecycle: Research -&gt; Plan -&gt; Implement -&gt; Verify (test_run_recorder + pre-done) -&gt; Fresh Adversarial Review -&gt; Learn</text>
+</svg>
