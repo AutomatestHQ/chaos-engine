@@ -1,19 +1,13 @@
 """Offline hook-event pins and installer fresh-install / upgrade assertions.
-
 Windows CI, the macOS installer leg, and ubuntu pytest all run this module.
 """
-
 from __future__ import annotations
-
 import json
 import sys
 from pathlib import Path
-
 import pytest
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-
 from runtime.repo_layout import installer_entry  # noqa: E402
 from runtime.conformance import (  # noqa: E402
     check_hook_event_registry,
@@ -25,15 +19,12 @@ from runtime.hosts import (  # noqa: E402
     lifecycle_hooks_document,
     without_chaos_hooks,
 )
-
 def _install():
     import importlib.util
-
     spec = importlib.util.spec_from_file_location("ce_install_hook_parity", installer_entry(ROOT, "install.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def test_offline_pin_covers_registered_events_and_codex_decision():
     fixture = load_fixture(ROOT / "evals" / "host-doc-conformance.json")
     pins = fixture["hook_events"]
@@ -44,7 +35,6 @@ def test_offline_pin_covers_registered_events_and_codex_decision():
     assert "PostToolUse" in codex
     assert "PostToolUseFailure" in json.loads(lifecycle_hooks_document("claude"))["hooks"]
     assert "PostToolUseFailure" in json.loads(lifecycle_hooks_document("grok"))["hooks"]
-
 def test_fresh_install_and_upgrade_write_guard_surfaces(tmp_path: Path):
     project = tmp_path / "consumer"
     project.mkdir()
@@ -78,13 +68,11 @@ def test_fresh_install_and_upgrade_write_guard_surfaces(tmp_path: Path):
     assert "chaos-engine" in antigravity
     assert "matcher" in antigravity["chaos-engine"]["PreToolUse"][0]
     assert "matcher" not in antigravity["chaos-engine"]["Stop"][0]
-
     second = install.wire_receipt_shims(project, which=lambda _name: None)
     assert second == first
     upgraded = json.loads(hooks.read_text(encoding="utf-8"))
     assert upgraded["hooks"]["afterFileEdit"][0] == foreign
     assert upgraded["hooks"]["preToolUse"][0]["command"] == cursor["hooks"]["preToolUse"][0]["command"]
-
     previous = {
         "hooks": {
             "PostToolUseFailure": [
@@ -100,7 +88,6 @@ def test_fresh_install_and_upgrade_write_guard_surfaces(tmp_path: Path):
     assert "PostToolUseFailure" not in json.loads(lifecycle_hooks_document("codex"))["hooks"]
     session = merged["hooks"]["SessionStart"]
     assert any(group.get("hooks") == [{"type": "command", "command": "echo user-start"}] for group in session)
-
     install.unwire_receipt_shims(project)
     remaining = json.loads(hooks.read_text(encoding="utf-8"))
     assert remaining["hooks"] == {"afterFileEdit": [foreign]}

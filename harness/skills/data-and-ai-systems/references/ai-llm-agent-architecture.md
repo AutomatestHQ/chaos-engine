@@ -11,6 +11,7 @@ Production AI systems.
 - Guardrails: PII, injection, cost caps.
 - Browser-direct user-quota OAuth clients: when a static or client-side web app calls an LLM API directly with a visitor's OAuth 2.0 Bearer token so usage bills the visitor's own quota, discover and attach the visitor's active quota-project header (e.g., `x-goog-user-project` from active cloud projects or provider user-quota equivalent; omitting it silently bills the OAuth client owner's project), keep tokens session-scoped (`sessionStorage`/memory, never `localStorage`), populate selectable models live from the provider's model-list endpoint filtered strictly to text/chat generation capabilities, adapt `systemInstruction` and thinking/reasoning fields per model family, and retry `HTTP 400` capability rejections once without unsupported parameters.
 - Eval harness with golden set.
+- Local VLM opt-in: `FlatActionSchema` and `[0..1000]` coordinates for `<= 4,740 MiB` models; `PlanStep` keeps required fields only so optional schema keys cannot burn `invalid_plan` retries.
 
 ## Failure modes
 

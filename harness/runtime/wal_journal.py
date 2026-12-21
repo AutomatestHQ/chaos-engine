@@ -1,5 +1,6 @@
 """SQLite WAL single-TX journal, CAS fence, CQRS views & effect receipts (#1058)."""
 from __future__ import annotations
+from runtime.edit_session_ledger import begin as _edit_begin  # noqa: F401
 import contextlib, hashlib, json, random, sqlite3, time, uuid
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone

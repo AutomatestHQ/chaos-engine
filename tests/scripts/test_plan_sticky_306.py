@@ -1,32 +1,25 @@
 """Issue 306: opt-in sticky plan comment. Fake gh, no network."""
-
 from __future__ import annotations
-
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
-
 import plan_sticky  # noqa: E402
-
 class Result:
     def __init__(self, code: int, out: str = "", err: str = "") -> None:
         self.returncode = code
         self.stdout = out
         self.stderr = err
-
 class FakeGh:
     def __init__(self, *, authed: bool = True) -> None:
         self.authed = authed
         self.calls: list[list[str]] = []
         self.comments: list[dict] = []
         self.next_id = 7
-
     def __call__(self, argv: list[str], cwd: Path) -> Result:
         self.calls.append(list(argv))
         if not self.authed:
@@ -44,10 +37,8 @@ class FakeGh:
             self.comments[0]["body"] = body
             return Result(0, json.dumps({"id": self.comments[0]["id"]}))
         return Result(1, "", "unexpected")
-
 def _plan(goal: str = "Open the gate") -> dict:
     return {"schema": "ce-plan/v1", "task": "demo", "goal": goal, "revision": 1, "steps": [{"id": "s1", "title": "Open the gate", "status": "pending", "evidence": [{"kind": "pr", "ref": "#12"}], }], }
-
 class PlanStickyTests(unittest.TestCase):
     def test_default_is_off_and_posts_nothing(self) -> None:
         fake = FakeGh()
@@ -57,7 +48,6 @@ class PlanStickyTests(unittest.TestCase):
             result = plan_sticky.publish(_plan(), root=root, runner=fake, now=1, enabled=False)
         self.assertEqual("disabled", result["status"])
         self.assertEqual([], fake.calls)
-
     def test_one_comment_is_edited_in_place(self) -> None:
         fake = FakeGh()
         with tempfile.TemporaryDirectory() as temporary:
@@ -74,7 +64,6 @@ class PlanStickyTests(unittest.TestCase):
         self.assertIn("- [ ] Open the gate", body)
         self.assertTrue(any("PATCH" in call for call in fake.calls))
         self.assertEqual(1, sum("POST" in call for call in fake.calls))
-
     def test_rate_limit_skips_gh(self) -> None:
         fake = FakeGh()
         with tempfile.TemporaryDirectory() as temporary:
@@ -85,7 +74,6 @@ class PlanStickyTests(unittest.TestCase):
         self.assertEqual("rate-limited", limited["status"])
         self.assertEqual(calls, len(fake.calls))
         self.assertNotIn("later", fake.comments[0]["body"])
-
     def test_scrub_removes_secret_client_and_price(self) -> None:
         fake = FakeGh()
         goal = "use " + "api_" + "key = " + "Abcdefgh" + "12345678" + " for AcmeCorp at $42.00"
@@ -97,7 +85,6 @@ class PlanStickyTests(unittest.TestCase):
         self.assertNotIn("AcmeCorp", body)
         self.assertNotIn("$42.00", body)
         self.assertIn("[redacted]", body)
-
     def test_unauthenticated_gh_warns_once(self) -> None:
         fake = FakeGh(authed=False)
         with tempfile.TemporaryDirectory() as temporary:
@@ -105,6 +92,5 @@ class PlanStickyTests(unittest.TestCase):
         self.assertEqual("skipped", result["status"])
         self.assertIn("not authenticated", result["warning"])
         self.assertEqual([], fake.comments)
-
 if __name__ == "__main__":
     unittest.main()

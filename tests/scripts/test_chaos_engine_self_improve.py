@@ -92,7 +92,6 @@ class SelfImproveSkillTests(unittest.TestCase):
         context = self.lifecycle.session_start_context(None, "activation")
         self.assertNotIn("self-improve", context.casefold())
         self.assertLessEqual(len(context.encode("utf-8")), self.lifecycle.SESSION_START_MAX_BYTES, )
-        # Always-on must not dump observation taxonomy bodies.
         self.assertNotIn("siblings_checked", context)
 
     def test_learning_queue_harness_and_product_candidates(self):

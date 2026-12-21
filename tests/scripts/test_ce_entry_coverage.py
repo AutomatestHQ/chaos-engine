@@ -36,7 +36,6 @@ class EntryCoverageTest(unittest.TestCase):
         bot = (references_root(ROOT) / "bot-entry.md").read_bytes()
         agents = (ROOT / "AGENTS.md").read_bytes()
         budget = json.loads((manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8"))
-        # The budget field is UTF-8 bytes. Character len() is short where the bundle is not ASCII.
         measured = len(stdout) + len(bot) + len(agents)
         self.assertEqual(budget["bytes"], measured)
 

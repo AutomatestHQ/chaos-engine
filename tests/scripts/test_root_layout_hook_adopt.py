@@ -33,8 +33,6 @@ class RootLayoutHookAdoptTest(unittest.TestCase):
     def test_root_layout_adopt_copies_regular_hooks_and_locator_sees_root(self):
         for windows, host in ((False, "codex"), (True, "copilot"), (True, "grok")):
             command = hosts.chaos_guard_locator_command(windows=windows, host=host, event="SessionStart")
-            # Nested paths also contain this filename. A root candidate remains
-            # after those two strings are removed; the two-path locator does not.
             self.assertIn("worktree_overlay.py", _root_overlay_candidate(command))
             if windows:
                 self.assertIn("'worktree_overlay.py'", command)

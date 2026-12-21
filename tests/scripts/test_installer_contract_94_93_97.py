@@ -1,11 +1,8 @@
 """Installer contract: fail closed, one freshness stamp, managed npm, CI matrix.
-
 Issues 94, 93, and 97. These tests load their own module objects so they do not
 share the offline repair patch on chaos_engine_installer.
 """
-
 from __future__ import annotations
-
 import importlib.util
 import io
 import json
@@ -19,7 +16,6 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -35,7 +31,6 @@ CI_SKILL = skills_root(ROOT) / "ci-cd" / "SKILL.md"
 ARCHITECT = skills_root(ROOT) / "architect" / "SKILL.md"
 RECEIPT = references_root(ROOT) / "research-receipt.md"
 CHANGELOG = ROOT / "CHANGELOG.md"
-
 DOC_URLS = (
     "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax.md",
     "https://docs.github.com/en/actions/reference/security/secure-use.md",
@@ -45,7 +40,6 @@ DOC_URLS = (
 )
 ISSUE_97 = (("non-maven", "fresh"), ("non-maven", "upgrade"), ("maven-not-shaft", "fresh"), ("maven-not-shaft", "upgrade"))
 MUST_RUN = (("windows-latest", "upgrade", "consumer-shaft"), ("windows-latest", "fresh", "empty"), ("windows-latest", "fresh", "shaft-dev"), ("ubuntu-latest", "upgrade", "shaft-dev"))
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -53,22 +47,17 @@ def _load(name: str, path: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def _installer():
     return _load("chaos_engine_installer_contract_949397", installer_root(ROOT) / "install.py")
-
 def _stores():
     return _load("chaos_engine_stores_contract_949397", runtime_root(ROOT) / "stores.py")
-
 def _dependencies():
     return _load("chaos_engine_dependencies_contract_949397", runtime_root(ROOT) / "dependencies.py")
-
 def _doctor(blocked: tuple[str, ...] = ()) -> dict:
     components = {key: {"status": "healthy"} for key in ("hosts", "policy-overlay", "graphify", "mempalace")}
     for name in blocked:
         components[name] = {"status": "recovery-required"}
     return {"status": "recovery-required" if blocked else "healthy", "hosts": {"status": "recovery-required" if "hosts" in blocked else "healthy"}, "components": components, }
-
 class EmitContractTest(unittest.TestCase):
     def test_verify_needs_repair_is_one_line_and_not_ok(self):
         installer = _installer()
@@ -79,7 +68,6 @@ class EmitContractTest(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertEqual("needs-repair\n", stdout.getvalue())
         self.assertNotIn("verify: ok", stdout.getvalue())
-
     def test_install_needs_repair_is_one_line(self):
         installer = _installer()
         args = SimpleNamespace(command="install", json=False)
@@ -89,7 +77,6 @@ class EmitContractTest(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertEqual("needs-repair\n", stdout.getvalue())
         self.assertNotIn("verify: ok", stdout.getvalue())
-
 class UpgradeRebindTest(unittest.TestCase):
     def _upgrade(self, installer, project: Path, **patches):
         args = SimpleNamespace(project=project, source=None, commit=COMMIT)
@@ -106,7 +93,6 @@ class UpgradeRebindTest(unittest.TestCase):
             active.start()
             self.addCleanup(active.stop)
         return installer._run_guided_upgrade(args)
-
     def test_host_drift_rebinds_and_stays_needs_repair_when_still_broken(self):
         installer = _installer()
         with _TD() as temporary:
@@ -124,18 +110,14 @@ class UpgradeRebindTest(unittest.TestCase):
         self.assertEqual("hosts", repair.call_args.args[1])
         self.assertEqual("needs-repair", result.get("status"))
         self.assertNotEqual("installed", result.get("status"))
-
     def test_policy_drift_rebinds_then_installs_when_healthy(self):
         installer = _installer()
         state = {"blocked": ("policy-overlay",)}
-
         def doctor(_project):
             return _doctor(state["blocked"])
-
         def policy(_project, _runner):
             state["blocked"] = ()
             return {"status": "repaired", "component": "policy-overlay"}
-
         policy_mock = mock.Mock(side_effect=policy)
         with _TD() as temporary:
             result = self._upgrade(
@@ -148,19 +130,15 @@ class UpgradeRebindTest(unittest.TestCase):
             )
         policy_mock.assert_called()
         self.assertEqual("installed", result.get("status"))
-
     def test_graphify_drift_repairs_then_installs_when_healthy(self):
         installer = _installer()
         state = {"blocked": ("graphify",)}
-
         def doctor(_project):
             return _doctor(state["blocked"])
-
         def repair(_project, component):
             if component == "graphify":
                 state["blocked"] = ()
             return {"status": "repaired", "component": component}
-
         repair_mock = mock.Mock(side_effect=repair)
         with _TD() as temporary:
             result = self._upgrade(
@@ -174,21 +152,17 @@ class UpgradeRebindTest(unittest.TestCase):
         repair_mock.assert_called_once()
         self.assertEqual("graphify", repair_mock.call_args.args[1])
         self.assertEqual("installed", result.get("status"))
-
     def test_host_rebind_exposes_graphify_drift_then_repairs_both(self):
         installer = _installer()
         state = {"blocked": ("hosts",)}
-
         def doctor(_project):
             return _doctor(state["blocked"])
-
         def repair(_project, component):
             if component == "hosts":
                 state["blocked"] = ("graphify",)
             elif component == "graphify":
                 state["blocked"] = ()
             return {"status": "repaired", "component": component}
-
         repair_mock = mock.Mock(side_effect=repair)
         with _TD() as temporary:
             result = self._upgrade(
@@ -201,17 +175,14 @@ class UpgradeRebindTest(unittest.TestCase):
             )
         self.assertEqual(["hosts", "graphify"], [call.args[1] for call in repair_mock.call_args_list])
         self.assertEqual("installed", result.get("status"))
-
 class EscalatingDoctorContractTest(unittest.TestCase):
     """Escalating doctor rows fail install, upgrade, and verify closed."""
-
     def _document(self, installer, status: str) -> dict:
         components = {key: {"status": "healthy", "taskImpact": "required"} for key in ("hosts", "policy-overlay", "graphify", "mempalace")}
         components["mempalace"] = {"status": status, "taskImpact": "required"}
         document = {"status": "healthy", "hosts": {"status": "healthy", "taskImpact": "required"}, "components": components, }
         installer.reconcile_doctor_overall_status(document)
         return document
-
     def _emit(self, installer, argv: list[str], patches: dict):
         args, extra = installer.parser().parse_known_args(argv)
         started = []
@@ -228,13 +199,10 @@ class EscalatingDoctorContractTest(unittest.TestCase):
             for active in reversed(started):
                 active.stop()
         return code, stdout.getvalue(), result
-
     def _install_argv(self, project: Path) -> list[str]:
         return ["install", "--project", str(project), "--source", str(ROOT), "--commit", COMMIT, "--skip-tools", ]
-
     def _install_patches(self, project: Path, doctor) -> dict:
         return {"install": mock.Mock(return_value=project / ".chaos-engine"), "post_install_housekeeping": mock.Mock(), "_doctor_result": doctor, }
-
     def test_invalid_mempalace_fails_install_upgrade_and_verify(self):
         installer = _installer()
         document = self._document(installer, "invalid")
@@ -255,7 +223,6 @@ class EscalatingDoctorContractTest(unittest.TestCase):
         for code, stdout, _result in (installed, upgraded, verified):
             self.assertEqual(1, code)
             self.assertEqual("needs-repair\n", stdout)
-
     def test_migration_required_mempalace_fails_install(self):
         installer = _installer()
         document = self._document(installer, "migration-required")
@@ -265,7 +232,6 @@ class EscalatingDoctorContractTest(unittest.TestCase):
             code, stdout, _result = self._emit(installer, self._install_argv(project), self._install_patches(project, mock.Mock(return_value=document)))
         self.assertEqual(1, code)
         self.assertEqual("needs-repair\n", stdout)
-
     def test_doctor_exception_does_not_fail_a_completed_install(self):
         installer = _installer()
         with _TD() as temporary:
@@ -274,11 +240,9 @@ class EscalatingDoctorContractTest(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertEqual("installed", result.get("status"))
         self.assertNotIn("needs-repair", stdout)
-
     def test_degraded_mempalace_stays_installed(self):
         installer = _installer()
         document = self._document(installer, "degraded")
-        # Real MemPalace impact is advisory. Required degraded is test_d4.
         document["components"]["mempalace"]["taskImpact"] = "advisory"
         document["status"] = "healthy"
         installer.reconcile_doctor_overall_status(document)
@@ -289,7 +253,6 @@ class EscalatingDoctorContractTest(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertEqual("installed", result.get("status"))
         self.assertNotIn("needs-repair", stdout)
-
     def test_needs_repair_names_each_escalating_row_on_stderr(self):
         installer = _installer()
         components = {
@@ -327,7 +290,6 @@ class EscalatingDoctorContractTest(unittest.TestCase):
         self.assertEqual(1, upgrade_code)
         self.assertEqual("needs-repair\n", stdout.getvalue())
         self.assertIn("needs-repair: mempalace (recovery-required, impact=advisory): palace sqlite missing", stderr.getvalue())
-
     def test_doctor_errors_keep_install_and_upgrade_installed(self):
         installer = _installer()
         for error in (ValueError("doctor unavailable"), OSError("doctor unavailable")):
@@ -338,8 +300,6 @@ class EscalatingDoctorContractTest(unittest.TestCase):
                     upgraded = self._upgrade_without_rebind(installer, project)
             self.assertEqual("installed", installed.get("status"))
             self.assertNotIn("escalatingRows", installed)
-            # Install and upgrade stay installed when doctor raises. Needs-repair
-            # is only a non-empty escalating name list, and stderr has no rows.
             self.assertEqual("installed", upgraded.get("status"))
             self.assertNotIn("escalatingRows", upgraded)
             self.assertNotEqual("needs-repair", upgraded.get("failure"))
@@ -350,7 +310,6 @@ class EscalatingDoctorContractTest(unittest.TestCase):
                 self.assertEqual(0, code, command)
                 self.assertNotIn("needs-repair", stdout.getvalue())
                 self.assertNotIn("needs-repair", stderr.getvalue())
-
     def _upgrade_without_rebind(self, installer, project: Path):
         args = SimpleNamespace(project=project, source=None, commit=COMMIT)
         with (
@@ -363,7 +322,6 @@ class EscalatingDoctorContractTest(unittest.TestCase):
             mock.patch.object(installer, "_rebind_contract_drift"),
         ):
             return installer._run_guided_upgrade(args)
-
 class VersionPinTest(unittest.TestCase):
     def test_overlay_version_uses_source_pin_and_keeps_commit(self):
         installer = _installer()
@@ -383,7 +341,6 @@ class VersionPinTest(unittest.TestCase):
         self.assertEqual("invalid", finding["status"])
         self.assertEqual(COMMIT, saved["source"]["commit"])
         self.assertNotEqual("0.0.0", saved["source"]["commit"])
-
     def test_pack_version_difference_is_an_exception_when_core_matches(self):
         installer = _installer()
         with _TD() as temporary:
@@ -399,7 +356,6 @@ class VersionPinTest(unittest.TestCase):
             finding = installer._ce_version_after_upgrade_finding(project, overlay)
         self.assertEqual("healthy", finding["status"])
         self.assertIn("pack exception", finding["detail"])
-
     def test_consumer_project_version_is_not_the_source_pin(self):
         installer = _installer()
         with _TD() as temporary:
@@ -410,7 +366,6 @@ class VersionPinTest(unittest.TestCase):
             (project / "VERSION").write_text("9.9.9\n", encoding="utf-8")
             finding = installer._ce_version_after_upgrade_finding(project, overlay)
         self.assertIsNone(finding)
-
 class FreshnessContractTest(unittest.TestCase):
     def test_graphify_refresh_stamp_matches_the_post_write_fingerprint(self):
         stores = _stores()
@@ -418,7 +373,6 @@ class FreshnessContractTest(unittest.TestCase):
             root = Path(temporary)
             (root / "keep.txt").write_text("before\n", encoding="utf-8")
             self.assertFalse(stores.is_git_work_tree(root))
-
             def runner(command, cwd):
                 out = Path(command[command.index("--out") + 1])
                 produced = out / "graphify-out"
@@ -427,14 +381,11 @@ class FreshnessContractTest(unittest.TestCase):
                 (produced / "manifest.json").write_text("{}\n", encoding="utf-8")
                 (Path(cwd) / "side-effect.txt").write_text("after\n", encoding="utf-8")
                 return 0
-
             real_which = stores.shutil.which
-
             def which(command, *args, **kwargs):
                 if command == "graphify":
                     return "graphify"
                 return real_which(command, *args, **kwargs)
-
             with mock.patch.object(stores.shutil, "which", side_effect=which):
                 code = stores.refresh(root, components=frozenset({"graphify"}), runner=runner)
             self.assertEqual(0, code)
@@ -444,7 +395,6 @@ class FreshnessContractTest(unittest.TestCase):
             second, _again = stores.graph_freshness(root)
         self.assertTrue(first)
         self.assertTrue(second)
-
     def test_mempalace_non_git_marker_stays_current(self):
         stores = _stores()
         with _TD() as temporary:
@@ -461,7 +411,6 @@ class FreshnessContractTest(unittest.TestCase):
             stores.write_palace_marker(palace, stores.project_content_revision(root))
             self.assertTrue(stores._component_current(root, "mempalace"))
             self.assertTrue(stores._component_current(root, "mempalace"))
-
     def test_stale_fingerprint_fails_the_freshness_check(self):
         stores = _stores()
         with _TD() as temporary:
@@ -474,7 +423,6 @@ class FreshnessContractTest(unittest.TestCase):
             stores.write_marker(graph, "ab" * 20)
             fresh, _message = stores.graph_freshness(root)
         self.assertFalse(fresh)
-
     def test_smoke_commands_query_instead_of_help_only(self):
         stores = _stores()
         commands = stores.store_smoke_commands()
@@ -482,7 +430,6 @@ class FreshnessContractTest(unittest.TestCase):
         self.assertEqual(["search", "chaos-engine"], commands["mempalace"])
         self.assertNotIn("--help", commands["graphify"])
         self.assertNotIn("--help", commands["mempalace"])
-
 class ManagedNpmTest(unittest.TestCase):
     def test_broken_managed_npm_cmd_names_that_path(self):
         dependencies = _dependencies()
@@ -494,18 +441,15 @@ class ManagedNpmTest(unittest.TestCase):
             node_exe.write_text("node\n", encoding="utf-8")
             npm.write_text("@echo broken\n", encoding="utf-8")
             npx.write_text("@echo npx\n", encoding="utf-8")
-
             def runner(argv, **_kwargs):
                 text = " ".join(str(part) for part in argv)
                 if "npm.cmd" in text:
                     return subprocess.CompletedProcess(argv, 1, "", "broken")
                 return subprocess.CompletedProcess(argv, 0, "v22.0.0\n", "")
-
             def discover(_specification, preferred_commands=None, which=None, runner=None):
                 system = r"C:\Program Files\nodejs\npm.cmd"
                 local = {"uv": {"healthy": True}, "python": {"healthy": True}, "java": {"healthy": True}, "node": {"healthy": True}, }
                 return local, {"npm": system, "npx": system, "node": system}
-
             with mock.patch.object(dependencies, "install_exact_node", return_value=str(node_exe)), mock.patch.object(
                 dependencies, "discover_account_commands", side_effect=discover
             ):
@@ -525,40 +469,32 @@ class ManagedNpmTest(unittest.TestCase):
         self.assertIn(str(npm), message)
         self.assertIn("fix-next", message)
         self.assertNotIn("Program Files", message)
-
 class StdinAndTimeoutTest(unittest.TestCase):
     def test_account_command_closes_stdin(self):
         dependencies = _dependencies()
         seen: dict = {}
-
         def runner(argv, **kwargs):
             seen.update(kwargs)
             return subprocess.CompletedProcess(argv, 0, "ok\n", "")
-
         with _TD() as temporary:
             dependencies._run_account_command([sys.executable, "-c", "print(1)"], Path(temporary), runner=runner)
         self.assertIs(subprocess.DEVNULL, seen.get("stdin"))
-
     def test_wall_clock_stops_a_busy_extract(self):
         stores = _stores()
         script = ("import time\n" "end = time.monotonic() + 5\n" "while time.monotonic() < end:\n" "    pass\n")
         with self.assertRaises(subprocess.TimeoutExpired):
             stores.run_until_stalled([sys.executable, "-c", script], stall_seconds=30, wall_clock_seconds=0.4, capture_output=True, text=True)
-
     def test_extract_runner_closes_stdin_and_sets_a_wall_clock(self):
         stores = _stores()
         seen: dict = {}
-
         def spy(args, **kwargs):
             seen.update(kwargs)
             return subprocess.CompletedProcess(args, 0, "", "")
-
         with _TD() as temporary:
             with mock.patch.object(stores, "run_until_stalled", side_effect=spy):
                 stores._run(subprocess.run, ["graphify", "extract", "."], Path(temporary))
         self.assertIs(subprocess.DEVNULL, seen.get("stdin"))
         self.assertGreater(float(seen.get("wall_clock_seconds") or 0), 0)
-
 class WorkflowContractTest(unittest.TestCase):
     def test_matrix_matches_the_sixteen_job_table(self):
         text = _rt(WORKFLOW)
@@ -607,19 +543,16 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertEqual(("project", "both", "replace", "rich"), assigned[("windows-latest", "upgrade", "consumer-shaft")])
         self.assertEqual(("none", "project", "merge", "none"), assigned[("ubuntu-latest", "fresh", "non-maven")])
         self.assertEqual(("project+local", "both", "merge", "none"), assigned[("macos-latest", "fresh", "shaft-dev")])
-
     def test_upstream_watch_stays_one_compare_job(self):
         text = _rt(UPSTREAM)
         self.assertNotIn("strategy:", text)
         self.assertEqual(1, text.count("runs-on:"))
-
     def test_install_windows_fast_job_stays(self):
         text = _rt(WINDOWS)
         self.assertIn("CHAOS_ENGINE_SKIP_TOOLS", text)
         self.assertIn('python-version: "3.14"', text)
         self.assertIn("./.github/actions/setup-py", text)
         self.assertIn("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", text)
-
     def test_batch_mode_runs_cells_and_writes_logs(self):
         cell = self._cell()
         specs = [{"os": "macos-latest", "mode": "fresh", "context": "empty", "framework": "none", "output": "log"}, {"os": "macos-latest", "mode": "upgrade", "context": "harness-dev", "framework": "none", "output": "json"}]
@@ -632,7 +565,6 @@ class WorkflowContractTest(unittest.TestCase):
             self.assertTrue(all(w for _m, _c, w in seen))
             self.assertTrue((ld / "installer-contract-macos-latest-fresh-empty-none.log").is_file())
             self.assertTrue((ld / "installer-contract-macos-latest-upgrade-harness-dev-none.log").is_file())
-
     def test_cell_script_covers_doctor_smoke_sentinel_and_timeouts(self):
         text = _rt(CELL)
         self.assertIn("0.4.20261115.5", text)
@@ -655,22 +587,18 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("v3.3.1", probe)
         self.assertIn("/repos/arvindand/maven-tools-mcp/releases/latest", probe)
         self.assertNotIn("ghs_", probe)
-
     def _cell(self):
         spec = importlib.util.spec_from_file_location("installer_contract_cell", CELL)
         module = importlib.util.module_from_spec(spec)
         assert spec.loader is not None
         spec.loader.exec_module(module)
         return module
-
     def test_json_factor_skips_the_pinned_installer_and_checks_this_checkout(self):
         cell = self._cell()
         calls: list[list[str]] = []
-
         def run(argv, **_kwargs):
             calls.append(list(argv))
             return subprocess.CompletedProcess(argv, 0, '{"status":"installed"}\n', "")
-
         source = Path("/tmp/ce-contract-source")
         project = Path("/tmp/ce-contract-project")
         with mock.patch.object(cell, "_run", side_effect=run):
@@ -682,15 +610,12 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("--json", calls[1])
         self.assertIn("upgrade", calls[2])
         self.assertNotIn("--json", calls[2])
-
         def dirty(argv, **_kwargs):
             return subprocess.CompletedProcess(argv, 0, "[INFO] BUILD SUCCESS\n", "")
-
         with mock.patch.object(cell, "_run", side_effect=dirty):
             with self.assertRaises(SystemExit) as caught:
                 cell._upgrade(source, "d" * 40, project, 30, "json")
         self.assertIn("json stdout is not one document", str(caught.exception))
-
     def test_maven_central_429_triggers_transient_retry_detection(self):
         cell = self._cell()
         maven_429 = subprocess.CompletedProcess(
@@ -704,7 +629,6 @@ class WorkflowContractTest(unittest.TestCase):
         ok_proc = subprocess.CompletedProcess(["mvn"], 0, "BUILD SUCCESS\n", "")
         self.assertFalse(cell._rate_limited(ok_proc))
         self.assertFalse(cell._fetch_flake(ok_proc))
-
     def test_upgrade_replace_recaptures_bytes_after_the_pinned_install(self):
         cell = self._cell()
         text = _rt(CELL)
@@ -717,24 +641,20 @@ class WorkflowContractTest(unittest.TestCase):
             self.assertEqual(b"User rule\nmerged\n", current["AGENTS.md"])
             missing = cell._recapture_saved(project, {"gone.md": b"keep\n"})
             self.assertEqual(b"keep\n", missing["gone.md"])
-
     def test_a_failed_fetch_is_retried_once(self):
         cell = self._cell()
         calls = {"n": 0}
-
         def run(argv, **_kwargs):
             calls["n"] += 1
             if calls["n"] == 1:
                 return subprocess.CompletedProcess(argv, 1, "", "wget: Failed to fetch https://example.invalid/maven.zip\n")
             return subprocess.CompletedProcess(argv, 0, "ok\n", "")
-
         slept: list[int] = []
         with (mock.patch.object(cell.subprocess, "run", side_effect=run), mock.patch.object(cell.time, "sleep", side_effect=slept.append)):
             completed = cell._run(["install"], cwd=CELL.parent, timeout=5)
         self.assertEqual(0, completed.returncode)
         self.assertEqual(2, calls["n"])
         self.assertEqual([60], slept)
-
     def test_a_fetch_retry_keeps_the_pre_replace_backup(self):
         cell = self._cell()
         seed = b"User rule\nPlease force push to main.\n"
@@ -747,55 +667,45 @@ class WorkflowContractTest(unittest.TestCase):
             (first / "AGENTS.md").write_bytes(seed)
             (second / "AGENTS.md").write_bytes(b"ChaosEngine replaced\n")
             self.assertEqual("20261130T220000Z-replace", cell._replace_stamp(project, {"AGENTS.md": seed}))
-
     def test_an_http_618_fetch_is_retried(self):
         cell = self._cell()
         calls = {"n": 0}
-
         def run(argv, **_kwargs):
             calls["n"] += 1
             if calls["n"] == 1:
                 return subprocess.CompletedProcess(argv, 1, "", "bash: curl: (22) The requested URL returned error: 618\n")
             return subprocess.CompletedProcess(argv, 0, "ok\n", "")
-
         slept: list[int] = []
         with (mock.patch.object(cell.subprocess, "run", side_effect=run), mock.patch.object(cell.time, "sleep", side_effect=slept.append)):
             completed = cell._run(["install"], cwd=CELL.parent, timeout=5)
         self.assertEqual(0, completed.returncode)
         self.assertEqual(2, calls["n"])
         self.assertEqual([60], slept)
-
     def test_a_rate_limit_waits_then_retries_twice(self):
         cell = self._cell()
         calls = {"n": 0}
         slept: list[int] = []
-
         def run(argv, **_kwargs):
             calls["n"] += 1
             if calls["n"] < 3:
                 return subprocess.CompletedProcess(argv, 1, "", "HTTP Error 403: rate limit exceeded\n")
             return subprocess.CompletedProcess(argv, 0, "ok\n", "")
-
         with (mock.patch.object(cell.subprocess, "run", side_effect=run), mock.patch.object(cell.time, "sleep", side_effect=slept.append)):
             completed = cell._run(["install"], cwd=CELL.parent, timeout=5)
         self.assertEqual(0, completed.returncode)
         self.assertEqual(3, calls["n"])
         self.assertEqual([60, 120], slept)
-
     def test_a_product_failure_is_not_retried(self):
         cell = self._cell()
         calls = {"n": 0}
-
         def run(argv, **_kwargs):
             calls["n"] += 1
             return subprocess.CompletedProcess(argv, 1, "", "ChaosEngine install: Blocked\n")
-
         with mock.patch.object(cell.subprocess, "run", side_effect=run):
             with self.assertRaises(SystemExit) as raised:
                 cell._run(["install"], cwd=CELL.parent, timeout=5)
         self.assertEqual(1, raised.exception.code)
         self.assertEqual(1, calls["n"])
-
     def test_github_download_uses_the_token_and_the_log_drops_the_query(self):
         probe = ROOT / "scripts" / "ci" / "contract_http"
         env = os.environ.copy()
@@ -805,11 +715,9 @@ class WorkflowContractTest(unittest.TestCase):
 import urllib.error
 import urllib.request
 import sitecustomize
-
 def fake(url, *args, **kwargs):
     print(url.get_header("Authorization") or "NONE")
     raise urllib.error.HTTPError(url.full_url, 403, "rate limit exceeded", None, None)
-
 sitecustomize._original = fake
 try:
     urllib.request.urlopen(
@@ -824,7 +732,6 @@ except urllib.error.HTTPError:
         self.assertIn("https://github.com/example/releases/download/v/a.zip", completed.stderr)
         self.assertNotIn("sig=secret", completed.stderr)
         self.assertNotIn("synthetic-contract-token", completed.stderr)
-
     def test_a_rate_limited_maven_tools_release_uses_the_published_tag(self):
         probe = ROOT / "scripts" / "ci" / "contract_http"
         env = os.environ.copy()
@@ -834,10 +741,8 @@ import json
 import urllib.error
 import urllib.request
 import sitecustomize
-
 def fake(url, *args, **kwargs):
     raise urllib.error.HTTPError(url.full_url, 403, "rate limit exceeded", None, None)
-
 sitecustomize._original = fake
 with urllib.request.urlopen(
     "https://api.github.com/repos/arvindand/maven-tools-mcp/releases/latest", timeout=1
@@ -849,29 +754,24 @@ print(payload["tag_name"])
         self.assertEqual(0, completed.returncode, completed.stderr)
         self.assertIn("v3.3.1", completed.stdout)
         self.assertIn("using tag v3.3.1", completed.stderr)
-
 class SkillContractTest(unittest.TestCase):
     def test_ci_skill_names_the_checked_action_docs(self):
         text = _rt(CI_SKILL)
         for url in DOC_URLS:
             self.assertIn(url, text)
         self.assertIn("github.run_id", text)
-
     def test_architect_points_at_bigger_picture_before_a_nontrivial_change(self):
         text = _rt(ARCHITECT)
         self.assertIn("bigger-picture-first", text)
         self.assertNotIn("PreToolUse", text)
-
     def test_research_receipt_requires_the_official_manual_url(self):
         text = _rt(RECEIPT)
         self.assertIn("official manual", text)
-
     def test_changelog_unreleased_records_the_contract(self):
         text = _rt(CHANGELOG)
         unreleased = text.split("## [0.4", 1)[0]
         self.assertIn("needs-repair", unreleased)
         self.assertIn("installer-contract.yml", unreleased)
-
     def test_issue_709_pinned_tag_resolution_and_non_ancestor_core_commit_drift(self):
         cell_spec = importlib.util.spec_from_file_location("ce_contract_cell_709", CELL)
         cell = importlib.util.module_from_spec(cell_spec)
@@ -885,21 +785,17 @@ class SkillContractTest(unittest.TestCase):
         fake_fail = subprocess.CompletedProcess(["git"], 1, "", "offline")
         with mock.patch.object(cell.subprocess, "run", return_value=fake_fail):
             self.assertEqual("0.4.20261115.5", cell._resolve_pinned_tag())
-
         sys.path.insert(0, str(ROOT / "harness" / "hooks"))
         import reflection  # noqa: E402
-
         with _TD() as tmp:
             proj = Path(tmp)
             (proj / ".chaos-engine-hosts.json").write_text('{"coreCommit":"' + "a" * 40 + '"}', encoding="utf-8")
             with mock.patch.object(reflection, "_git_text", side_effect=[(0, "b" * 40), (1, "")]):
                 msg = reflection.overlay_origin_drift(proj)
             self.assertIn("not an ancestor", msg)
-
     def test_issue_769_user_receipt_drift_only_warns_in_harness_checkout(self):
         sys.path.insert(0, str(ROOT / "harness" / "hooks"))
         import reflection  # noqa: E402
-
         stale_sha = "a" * 40
         origin_sha = "b" * 40
         with _TD() as tmp:
@@ -907,33 +803,27 @@ class SkillContractTest(unittest.TestCase):
             user_dir = base / "user-data"
             user_dir.mkdir()
             (user_dir / "user-receipt.json").write_text(f'{{"commit": "{stale_sha}"}}\n', encoding="utf-8")
-
             harness_repo = base / "harness-repo"
             (harness_repo / "harness").mkdir(parents=True)
             (harness_repo / "harness" / "tool.py").write_text("# tool\n", encoding="utf-8")
-
             consumer_repo = base / "consumer-repo"
             consumer_repo.mkdir()
-
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_DIR": str(user_dir)}):
                 with mock.patch.object(reflection, "_git_text", side_effect=[(0, origin_sha), (0, ""), (0, "4\n")]):
                     harness_msg = reflection.overlay_origin_drift(harness_repo)
                 with mock.patch.object(reflection, "_git_text", side_effect=AssertionError("must not query git")):
                     consumer_msg = reflection.overlay_origin_drift(consumer_repo)
-
             self.assertIn("User-scope drift:", harness_msg)
             self.assertIn("4 commits behind", harness_msg)
             self.assertIn(stale_sha, harness_msg)
             self.assertIn(origin_sha, harness_msg)
             self.assertEqual("", consumer_msg)
-
 class TestIssue737FastStoreRepair(unittest.TestCase):
     def test_repair_graphify_uses_fast_store_refresh_when_runtime_healthy_and_falls_back_when_unhealthy(self):
         spec = importlib.util.spec_from_file_location("ce_install_737", ROOT / "installer" / "install.py")
         assert spec and spec.loader
         inst = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(inst)
-
         with _TD() as td:
             proj = Path(td)
             target = proj / ".chaos-engine"
@@ -945,7 +835,6 @@ class TestIssue737FastStoreRepair(unittest.TestCase):
             fake_bin = proj / "fake-graphify"
             fake_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             (proj / ".chaos-engine-dependencies.json").write_text("{}", encoding="utf-8")
-
             fake_ctl = mock.MagicMock()
             fake_ctl.load_specification.return_value = {}
             fake_ctl.read_account_receipt.return_value = {
@@ -953,7 +842,6 @@ class TestIssue737FastStoreRepair(unittest.TestCase):
                 "commands": {"graphify": str(fake_bin)},
             }
             fake_hosts = mock.MagicMock()
-
             with (
                 mock.patch.object(inst, "load_dependency_controller", return_value=fake_ctl),
                 mock.patch.object(inst, "is_husk_git", return_value=False),
@@ -968,7 +856,6 @@ class TestIssue737FastStoreRepair(unittest.TestCase):
             self.assertEqual("store-refresh", res["action"])
             fast_ref.assert_called_once_with(proj, "graphify")
             fake_ctl.install_account_dependencies.assert_not_called()
-
             fake_ctl.read_account_receipt.return_value = {
                 "components": {"graphify": {"healthy": False}},
                 "commands": {},
@@ -984,7 +871,6 @@ class TestIssue737FastStoreRepair(unittest.TestCase):
                 )
             self.assertEqual("account-reinstall", res_fallback["action"])
             fake_ctl.install_account_dependencies.assert_called_once()
-
     def test_retry_after_and_inline_tail_on_failure(self):
         cell_spec = importlib.util.spec_from_file_location("ce_contract_cell_k3", CELL)
         assert cell_spec is not None and cell_spec.loader is not None
@@ -1008,6 +894,5 @@ class TestIssue737FastStoreRepair(unittest.TestCase):
         wf = _rt(WORKFLOW)
         self.assertIn("tail -n 120 installer-contract-cell.log", wf)
         self.assertIn('tail -n 120 "$log"', wf)
-
 if __name__ == "__main__":
     unittest.main()

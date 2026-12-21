@@ -1,7 +1,5 @@
 """Issue 32 per-file sync, kept edits, and a truncated curl|bash guard."""
-
 from __future__ import annotations
-
 import hashlib
 import importlib.util
 import json
@@ -10,14 +8,12 @@ import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
-
 def _bootstrap():
     root = Path(__file__).resolve().parents[2]
     spec = importlib.util.spec_from_file_location("ce_bootstrap_sync", root / "bootstrap.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 class PlanSyncTest(unittest.TestCase):
     def test_truncated_curl_bash_and_foreign_edit_are_preserved_or_refused(self):
         boot = _bootstrap()
@@ -36,7 +32,6 @@ class PlanSyncTest(unittest.TestCase):
         import os
         import subprocess
         import tempfile
-
         with _TD() as temporary:
             path = Path(temporary) / "install.sh"
             path.write_text(truncated, encoding="utf-8")
@@ -52,14 +47,12 @@ class PlanSyncTest(unittest.TestCase):
         self.assertEqual(0, completed.returncode)
         self.assertEqual("", completed.stdout)
         self.assertEqual("", completed.stderr)
-
 def _install():
     root = Path(__file__).resolve().parents[2]
     spec = importlib.util.spec_from_file_location("ce_install_receipt_stage", root / "install.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 class AddonReceiptStageTest(unittest.TestCase):
     def test_candidate_stage_does_not_seal_addon_receipts(self):
         install = _install()
@@ -78,7 +71,6 @@ class AddonReceiptStageTest(unittest.TestCase):
             self.assertEqual(["skills/chaos-engine/SKILL.md"], sorted(ownership))
             self.assertTrue((stage / "addons" / "shaft-engine-users" / "receipt.json").is_file())
             self.assertEqual(ownership, install.installed_payload(stage))
-
     def test_legacy_sealed_receipt_backup_rotates_on_reinstall(self):
         install = _install()
         source = Path(__file__).resolve().parents[2]
@@ -108,7 +100,6 @@ class AddonReceiptStageTest(unittest.TestCase):
             self.assertNotIn("retro/ledger.jsonl", install.installed_payload(target))
             install.verify_install(target)
             self.assertEqual([], install.verify_payload_report(project)["drifted"])
-            # Also verify legacy manifests that sealed retro/* before #895 pass cleanly.
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             manifest["files"]["retro/rules.json"] = "0" * 64
             manifest["files"]["retro/ledger.jsonl"] = "1" * 64
@@ -129,7 +120,6 @@ class AddonReceiptStageTest(unittest.TestCase):
             install.verify_install(project / ".chaos-engine")
             self.assertFalse((project / ".chaos-engine.backup.next").exists())
             self.assertTrue((backup / relative).is_file())
-
     def test_archive_ignores_a_rewritten_legacy_receipt(self):
         install = _install()
         source = Path(__file__).resolve().parents[2]
@@ -150,7 +140,6 @@ class AddonReceiptStageTest(unittest.TestCase):
             archive = project / "recovery.zip"
             install.archive_install(target, archive)
             self.assertTrue(archive.is_file())
-
     def test_uninstall_refuses_a_drifted_pack_neighbor(self):
         install = _install()
         source = Path(__file__).resolve().parents[2]
@@ -163,7 +152,6 @@ class AddonReceiptStageTest(unittest.TestCase):
             with self.assertRaises(ValueError) as raised:
                 install.content_edits_allow_uninstall(project)
             self.assertIn("ownership drift", str(raised.exception))
-
 class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
     def test_keep_edits_ignores_receipts_and_matching_cr_bytes(self):
         boot = _bootstrap()
@@ -181,7 +169,6 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
             self.assertEqual([], boot.verify_named_paths(overlay))
             (overlay / "install.py").write_bytes(b"edited\n")
             self.assertEqual(["install.py"], boot.verify_named_paths(overlay))
-
     def test_absolute_pack_script_and_bad_ref_do_not_run(self):
         boot = _bootstrap()
         with _TD() as temporary:
@@ -189,11 +176,9 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
             profile.write_text(json.dumps({"postInstall": {"script": "/tmp/evil.py", "args": ["--install-shaft-cli"]}}) + "\n", encoding="utf-8")
             self.assertIsNone(boot._post_install_entry(profile))
             calls: list[str] = []
-
             def opener(request, timeout=30):
                 calls.append(getattr(request, "full_url", ""))
                 raise OSError("network")
-
             with self.assertRaises(ValueError):
                 boot.run_pack_post_install(Path(temporary), "ShaftHQ/SHAFT_ENGINE", "main", {"script": "scripts/mcp/install_shaft_agentic_tools.py", "args": [], "ref": "../main"}, opener=opener)
             self.assertEqual([], calls)
@@ -206,10 +191,8 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
                 self.assertEqual([], calls)
             finally:
                 os.environ.pop("CHAOS_ENGINE_OFFLINE", None)
-
     def test_fallback_reuses_installed_bytes_and_the_blob_cache(self):
         import os
-
         boot = _bootstrap()
         skill = b"skill\n"
         cached = b"cached\n"
@@ -227,25 +210,19 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
                 boot.store_cached_blob(digest, cached)
                 (project / ".chaos-engine" / "manifest.json").write_text(json.dumps({"files": {"cached.txt": digest}}), encoding="utf-8")
                 calls: list[str] = []
-
                 class Response:
                     def __init__(self, payload: bytes):
                         self.payload = payload
-
                     def __enter__(self):
                         return self
-
                     def __exit__(self, *args):
                         return False
-
                     def read(self, count=-1):
                         payload, self.payload = self.payload, b""
                         return payload if count < 0 else payload[:count]
-
                 def opener(request, timeout=30):
                     calls.append(request.full_url)
                     return Response(fresh)
-
                 selected = [
                     (boot.PurePosixPath("chaos-engine/skills/chaos-engine/SKILL.md"), len(skill), boot.git_blob_sha1(skill)),
                     (boot.PurePosixPath("chaos-engine/cached.txt"), len(cached), cached_sha),
@@ -272,7 +249,6 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
                 self.assertEqual(fresh, (destination / "chaos-engine/fresh.txt").read_bytes())
             finally:
                 os.environ.pop("CHAOS_ENGINE_CACHE_DIR", None)
-
     def test_tools_optional_only_when_skip_was_recorded(self):
         install = _install()
         source = Path(__file__).resolve().parents[2]
@@ -280,17 +256,13 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
             project = Path(temporary) / "consumer"
             project.mkdir()
             target = install.install(project, source, "1" * 40)
-
             class Host:
                 def retrieval_configs_healthy(self, _project):
                     return True
-
                 def maven_tools_cache_status(self):
                     return {"status": "absent"}
-
                 def mempalace_runtime_status(self, _project):
                     return {"status": "healthy"}
-
             result = {"distribution": "portable", "status": "healthy"}
             install.attach_component_status(result, project, target, "absent", Host(), inspect_retrieval_state=False)
             self.assertNotEqual("optional", result["components"]["tools"].get("taskImpact"))
@@ -306,13 +278,11 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
             self.assertFalse(install.tools_were_skipped(target))
             install.mark_tools_skipped(target)
             self.assertTrue(install.tools_were_skipped(target))
-
     def test_home_profile_does_not_download_and_sealed_pins_commit(self):
         import io
         import os
         import types
         from contextlib import redirect_stderr
-
         boot = _bootstrap()
         commit = "ab" * 20
         script = "scripts/mcp/install_shaft_agentic_tools.py"
@@ -326,11 +296,9 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
             entries = boot.pack_post_installs(project)
             self.assertEqual([True], [entry["home"] for entry in entries])
             calls: list[str] = []
-
             def opener(request, timeout=30):
                 calls.append(getattr(request, "full_url", str(request)))
                 raise OSError("network")
-
             with self.assertRaises(ValueError) as raised:
                 boot.run_pack_post_install(project, "ShaftHQ/chaos-engine", commit, entries[0], opener=opener)
             self.assertIn("no local script", str(raised.exception))
@@ -339,11 +307,9 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
             local.parent.mkdir(parents=True)
             local.write_text("print('local')\n", encoding="utf-8")
             ran: list[list[str]] = []
-
             def runner(argv, cwd=None, check=False):
                 ran.append(list(argv))
                 return types.SimpleNamespace(returncode=0)
-
             code = boot.run_pack_post_install(project, "ShaftHQ/chaos-engine", commit, entries[0], opener=opener, runner=runner)
             self.assertEqual(0, code)
             self.assertEqual([], calls)
@@ -357,11 +323,9 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
             self.assertEqual([False], [entry["home"] for entry in sealed_entries])
             urls: list[str] = []
             original = boot.read_response
-
             def read_response(_opener, url, **_kwargs):
                 urls.append(url)
                 return b"raise SystemExit(0)\n"
-
             boot.read_response = read_response
             try:
                 code = boot.run_pack_post_install(project, "ShaftHQ/chaos-engine", commit, sealed_entries[0], opener=opener, runner=runner)
@@ -373,10 +337,8 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
             self.assertNotIn("evil", urls[0])
             self.assertNotIn("/main/", urls[0])
             self.assertEqual([], calls)
-
             def explode(_opener, url, **_kwargs):
                 raise boot.UpstreamReadError("unable to download", url_path="/shaft", http_status=500)
-
             boot.read_response = explode
             args = types.SimpleNamespace(project=str(project), repository="ShaftHQ/chaos-engine", branch=commit, skip_pack_post_install=False)
             stderr = io.StringIO()

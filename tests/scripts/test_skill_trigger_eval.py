@@ -61,7 +61,6 @@ def test_colliding_fixture_catches_rank2_and_collisions(tmp_path: Path) -> None:
             f"---\nname: {slug}\ndescription: Shared audit review deploy helper for tasks.\n---\n",
             encoding="utf-8",
         )
-    # Symlinked dir escaping skills/ must be ignored during staging and indexing.
     outside = tmp_path / "outside-evil"
     outside.mkdir()
     (outside / "SKILL.md").write_text("---\nname: evil-escape\ndescription: shared audit review deploy helper\n---\n", encoding="utf-8")

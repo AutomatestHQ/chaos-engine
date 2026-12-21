@@ -75,7 +75,6 @@ class RetroLaneBTest(unittest.TestCase):
             self.assertEqual([], errors)
             self.assertEqual(40, json.loads(target.read_text(encoding="utf-8"))["n"])
 
-            # Timeout when held by another thread
             entered = threading.Event()
             release = threading.Event()
 
@@ -115,7 +114,6 @@ class RetroLaneBTest(unittest.TestCase):
                 w_after = {m["id"]: m["weight"] for m in self.ledger.list_memories(proj, scope="workspace")}
                 self.assertEqual(w_before, w_after)
 
-                # capture_message should NOT ingest into retro-ledger directly
                 proj2 = base / "repo2"
                 (proj2 / ".chaos-engine").mkdir(parents=True)
                 self.scratch.capture_message(proj2, "sess-cap", "main", {"last_assistant_message": SAMPLE_RETRO})
@@ -159,21 +157,17 @@ class RetroLaneBTest(unittest.TestCase):
                 self.ledger.ingest_retrospective(proj_a, note_a, session_id="sa-1", stage_only=False)
                 self.ledger.ingest_retrospective(proj_b, note_b, session_id="sb-1", stage_only=False)
 
-                # User-global store namespaces both without collision
                 upend = json.loads((state / "retro" / "pending-approvals.json").read_text(encoding="utf-8"))
                 u_ids = {item["id"] for item in upend["items"]}
                 self.assertTrue(any(uid.startswith("projA:APR-") for uid in u_ids), u_ids)
                 self.assertTrue(any(uid.startswith("projB:APR-") for uid in u_ids), u_ids)
 
-                # Two-way sync: projA can see and approve projB's namespaced pending item
                 pend_from_a = self.ledger.list_pending(proj_a)
                 b_item = next(p for p in pend_from_a if p["title"] == "projB unique approval")
                 self.assertTrue(b_item["id"].startswith("projB:APR-"))
                 self.ledger.update_pending_status(proj_a, b_item["id"], "approve", target="user")
-                # projB's list_pending now honors the user-global approval
                 self.assertFalse(any(p["title"] == "projB unique approval" for p in self.ledger.list_pending(proj_b)))
 
-                # Reject persists reason into meta-archive/rejected.json
                 a_item = next(p for p in self.ledger.list_pending(proj_a) if p["title"] == "projA unique approval")
                 res = self.ledger.update_pending_status(proj_a, a_item["id"], "reject", reason="out of scope for v1")
                 self.assertEqual("out of scope for v1", res["reject_reason"])
@@ -184,7 +178,6 @@ class RetroLaneBTest(unittest.TestCase):
                     any(r.get("reason") == "out of scope for v1" and r.get("title") == "projA unique approval" for r in rej_doc["reasons"])
                 )
 
-                # record_memory_feedback works on user-global namespaced IDs from another project
                 umems = json.loads((state / "retro" / "behavioral-memories.json").read_text(encoding="utf-8"))["items"]
                 b_mem_id = next(m["id"] for m in umems if m["id"].startswith("projB:RET-"))
                 fb = self.ledger.record_memory_feedback(proj_a, b_mem_id, outcome="helpful", note="helped in projA")
@@ -244,14 +237,12 @@ class RetroLaneBTest(unittest.TestCase):
                 self.assertTrue(rules_file.is_file())
                 self.assertTrue(ledger_file.is_file())
 
-                # Simulate fresh clone/worktree: wipe local workspace state
                 ws_retro = self.ledger._workspace_retro_dir(proj)
                 for p in ws_retro.glob("*.json"):
                     p.unlink()
                 hydrated = self.ledger.list_memories(proj, scope="workspace")
                 self.assertGreaterEqual(len(hydrated), 3)
 
-                # Surface-scoped matching
                 hook_matches = self.ledger.match_memories_for_surfaces(proj, ["hooks"], scope="workspace", include_workflow=False)
                 self.assertTrue(hook_matches)
                 self.assertTrue(all("hooks" in m.get("surfaces", []) for m in hook_matches))
@@ -292,7 +283,6 @@ class RetroLaneBTest(unittest.TestCase):
                 self.assertEqual(0, rc)
                 self.assertEqual("", buf.getvalue())
 
-                # Explicit --json still emits JSON even when quiet is set
                 buf_json = io.StringIO()
                 with contextlib.redirect_stdout(buf_json):
                     rc_json = self.cli.main(["memories", "--json"])
@@ -319,7 +309,6 @@ class RetroLaneBTest(unittest.TestCase):
             sid = "s-bridge-laneb"
             env = {**os.environ, "CHAOS_ENGINE_STATE_DIR": str(base / "user-state")}
             with mock.patch.dict(os.environ, env, clear=True):
-                # Trigger a pending reflection checkpoint
                 self.reflection.record_trigger(sid, "repeated-fingerprint", "fp-bridge-1")
                 token = self.reflection._ensure_session_token(sid)
                 self.assertTrue(token)
@@ -339,7 +328,6 @@ class RetroLaneBTest(unittest.TestCase):
                 recorded = self.reflection.record_receipt(sid, receipt, token, project=proj)
                 self.assertEqual("reflection-receipt", recorded["kind"])
 
-                # Verify persistent retro-ledger.json and behavioral-memories.json received it
                 ep = self.ledger.show_episode(proj)["episode"]
                 self.assertEqual(sid, ep["session_id"])
                 mems = self.ledger.list_memories(proj, scope="workspace")
@@ -358,7 +346,6 @@ class RetroLaneBTest(unittest.TestCase):
                 self.assertTrue(res["stage_only"])
                 self.assertEqual([], res["memories"])
                 self.assertEqual(3, len(res["staged_memories"]))
-                # Zero silent mutation of durable ChaosBrain stores
                 self.assertEqual([], self.ledger.list_memories(proj, scope="workspace"))
                 self.assertFalse((proj / ".memory" / "events.jsonl").exists())
                 self.assertFalse((proj / ".chaos-engine" / "retro" / "rules.json").exists())
@@ -378,7 +365,6 @@ class RetroLaneBTest(unittest.TestCase):
                     else:
                         self.assertTrue(out.strip())
 
-                # Apply with per-item override & drop (offline GH preserves pending-approvals until tracked & skips re-weight)
                 ids = [it["id"] for it in batch["items"] if it["status"] == "pending"]
                 applied = triage.apply_triage_decisions(proj, approve_ids=[ids[0]], overrides={ids[1]: "brain"}, drop_ids=ids[2:], offline=True)
                 self.assertGreaterEqual(applied["brain_commits"], 1)
@@ -410,7 +396,6 @@ class AdversarialRetroLockTests(unittest.TestCase):
                 with aio.file_lock(p, timeout=2.0):
                     p.write_text("ok", encoding="utf-8")
             self.assertEqual("ok", p.read_text(encoding="utf-8"))
-            # Duplicate ingestion must not deadlock on wake_up_digest()
             msg = SAMPLE_RETRO
             r1 = rl.ingest_retrospective(Path(td), msg, session_id="s-dup")
             r2 = rl.ingest_retrospective(Path(td), msg, session_id="s-dup")

@@ -57,7 +57,6 @@ class WaveBRouterCatalogTests(unittest.TestCase):
         payload = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))
         catalog = hi.render_brain_catalog(payload)
         self.assertIn("heal-route.md", catalog)
-        # No workflow dumps in description cells — keep descriptions short.
         for line in catalog.splitlines():
             if line.startswith("|") and "When" not in line and "---" not in line:
                 cells = [c.strip() for c in line.strip("|").split("|")]
@@ -88,7 +87,6 @@ class WaveBRouterCatalogTests(unittest.TestCase):
         context = self.lifecycle.session_start_context("tok", "activation")
         encoded = context.encode("utf-8")
         self.assertLessEqual(len(encoded), self.lifecycle.SESSION_START_MAX_BYTES)
-        # Epic #6342 + #917: locators live in harness-index.json / ChaosBrain, not SessionStart.
         import json
         from runtime import harness_index as hi
         payload = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))
@@ -96,7 +94,6 @@ class WaveBRouterCatalogTests(unittest.TestCase):
         for locator in ("zero-llm-catalog.md", "level-1-catalog.md", "heal-route.md"):
             self.assertNotIn(locator, context.casefold())
             self.assertIn(locator, catalog)
-        # Still locator-only: no catalog body dump.
         self.assertNotIn(LEVEL1.read_text(encoding="utf-8")[:80], context)
 
 if __name__ == "__main__":

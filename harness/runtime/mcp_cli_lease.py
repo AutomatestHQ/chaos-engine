@@ -668,6 +668,12 @@ class McpBroker:
             expected = self.token.encode("utf-8")
             if time.monotonic() >= self.expires_at or not hmac.compare_digest(supplied, expected):
                 self._send(conn, {"ok": False, "code": 403, "error": "invalid or expired broker token"}); return
+            if conn.family == socket.AF_UNIX:
+                from runtime.lease_peer import authorize_peer
+                try:
+                    authorize_peer(conn)
+                except PermissionError:
+                    self._send(conn, {"ok": False, "code": 403, "error": "peer credentials rejected"}); return
             if req.get("method") == "shutdown":
                 self._send(conn, {"ok": True, "result": {"stopped": True}}); self._stop.set(); return
             server, tool = str(req.get("server") or "").strip(), str(req.get("tool") or "").strip()

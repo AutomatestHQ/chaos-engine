@@ -1,11 +1,8 @@
 """One retrospective, one retrieve demand, and a named destructive denial.
-
 The older hook module is quarantined because it imports SHAFT-only
 ``scripts.agents``. These checks load the portable hooks directly.
 """
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -15,20 +12,17 @@ import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
 REFLECTION = hooks_root(ROOT) / "reflection.py"
 JUSTIFICATION = hooks_root(ROOT) / "retrieve_justification.py"
 HIDDEN = "import subprocess\ncmd = ['echo', 'hi']\nsubprocess.run(cmd)\nnote = 'rm -rf /'\n"
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def _env(temporary: str) -> dict[str, str]:
     return {
         **os.environ,
@@ -42,11 +36,9 @@ def _env(temporary: str) -> dict[str, str]:
         "CHAOS_ENGINE_STORE_REFRESH": "0",
         "PYTHONDONTWRITEBYTECODE": "1",
     }
-
 def _env_isolation_keys(temporary: str) -> dict[str, str]:
     e = _env(temporary)
     return {k: e[k] for k in ("CHAOS_ENGINE_TASKS_DIR", "HOME", "XDG_STATE_HOME")}
-
 class _EnvIsolationTest(unittest.TestCase):
     def test_env_isolates_tasks_dir_home_and_xdg_state_home(self):
         with _TD() as temporary:
@@ -54,7 +46,6 @@ class _EnvIsolationTest(unittest.TestCase):
             self.assertEqual(keys["CHAOS_ENGINE_TASKS_DIR"], str(Path(temporary) / "tasks"))
             self.assertEqual(keys["HOME"], temporary)
             self.assertEqual(keys["XDG_STATE_HOME"], str(Path(temporary) / "xdg-state"))
-
 def _run(event: dict, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # nosec B603 - fixed interpreter and portable hook.
         [sys.executable, str(HOOK)],
@@ -64,7 +55,6 @@ def _run(event: dict, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
         check=False,
         env=env,
     )
-
 class StopOnceTest(unittest.TestCase):
     def test_terminal_reflection_is_demanded_once(self):
         with _TD() as temporary:
@@ -86,7 +76,6 @@ class StopOnceTest(unittest.TestCase):
         self.assertIn("Terminal reflection required", first.stdout)
         self.assertNotIn("Terminal reflection required", second.stdout)
         self.assertNotEqual("block", json.loads(second.stdout or "{}").get("decision"))
-
     def test_short_retrospective_headings_are_accepted(self):
         note = (
             "## Learning retrospective\n"
@@ -121,7 +110,6 @@ class StopOnceTest(unittest.TestCase):
         self.assertNotEqual("block", json.loads(paid.stdout or "{}").get("decision"), paid.stdout)
         self.assertNotIn("Terminal reflection required", paid.stdout)
         self.assertNotIn("Terminal reflection required", later.stdout)
-
     def test_retrieve_stop_is_asked_once_and_skipped_after_a_blocked_retrieve(self):
         with _TD() as temporary:
             environment = _env(temporary)
@@ -147,7 +135,6 @@ class StopOnceTest(unittest.TestCase):
         self.assertEqual(0, allowed.returncode, allowed.stdout + allowed.stderr)
         self.assertNotIn("destructive broad scope", allowed.stdout)
         self.assertNotIn("tool.py retrieve", after_deny.stdout)
-
     def test_retrieve_demand_follows_the_project_when_session_ids_collide(self):
         with _TD() as temporary:
             environment = _env(temporary)
@@ -177,7 +164,6 @@ class StopOnceTest(unittest.TestCase):
         self.assertIn("tool.py retrieve --store graphify", stops[0].stdout)
         self.assertIn("tool.py retrieve --store graphify", stops[1].stdout)
         self.assertNotIn("tool.py retrieve", again.stdout)
-
     def test_project_tool_py_reads_are_allowed_and_a_nested_copy_is_named(self):
         with _TD() as temporary:
             environment = _env(temporary)
@@ -224,7 +210,6 @@ class StopOnceTest(unittest.TestCase):
         self.assertEqual("block", json.loads(removed.stdout).get("decision"), removed.stdout)
         self.assertIn("Delete guard", removed.stdout)
         self.assertIn("`/`", removed.stdout)
-
     def test_edit_hook_graphify_retrieve_is_not_broad_scope_and_skipped_receipt_counts(self):
         command = 'python3 .chaos-engine/tool.py retrieve --store graphify "impact of this edit"'
         missing = "Impact receipt missing for this task area."
@@ -254,10 +239,8 @@ class StopOnceTest(unittest.TestCase):
         self.assertIn("ChaosEngine rejected destructive broad scope.", broader.stdout)
         self.assertIn(missing, before or "")
         self.assertIsNone(after)
-
     def test_issue_767_shell_block_tracks_effective_cwd_across_cd(self):
         from unittest import mock
-
         with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
@@ -267,9 +250,7 @@ class StopOnceTest(unittest.TestCase):
             (external / "src").mkdir(parents=True)
             (external / "src" / "ext.py").write_text("y = 2\n", encoding="utf-8")
             justify = _load("ce_justify_767", JUSTIFICATION)
-
             with mock.patch.object(justify, "project_index_state", return_value="ok"):
-                # Searching inside external directory after cd is outside project.
                 for idx, cmd in enumerate((
                     f"cd {external} && rg foo src/",
                     f"cd {external} && rg -g '*.py' foo src/",
@@ -280,8 +261,6 @@ class StopOnceTest(unittest.TestCase):
                 )):
                     with self.subTest(cmd=cmd):
                         self.assertIsNone(justify._shell_block(project, (cmd,), f"s767-allow-{idx}"))
-
-                # Explicit project path, grouping/subshell reset, tilde, or root search still blocks.
                 for idx, cmd in enumerate((
                     f"cd {external} && rg foo {project}",
                     f"cd {external} && rg foo ../project/src",
@@ -300,6 +279,5 @@ class StopOnceTest(unittest.TestCase):
                     self.assertIsNotNone(
                         justify._shell_block(project, (f"cd {external} && rg foo ~/project",), "s767-tilde"),
                     )
-
 if __name__ == "__main__":
     unittest.main()

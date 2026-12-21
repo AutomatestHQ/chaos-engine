@@ -31,8 +31,6 @@ from tests.scripts.overlay_in_temp import lazy_session_overlay  # noqa: E402
 
 OVERLAY = lazy_session_overlay(ROOT)
 CANONICAL = skills_root(ROOT) / "chaos-engine/SKILL.md"
-# #6217: the lean router (#6176/#6177) moved the catalog and companion rules out
-# of SKILL.md into the generated catalog and the router contract.
 CATALOG = references_root(ROOT) / "catalog.md"
 ROUTER_CONTRACT = references_root(ROOT) / "router-contract.md"
 HOOK_MAP = references_root(ROOT) / "hook-trigger-map.md"
@@ -40,7 +38,6 @@ ROLES = references_root(ROOT) / "roles.md"
 SKILLS_ROOT = skills_root(ROOT)
 VENDOR_SKILLS = (vendor_root(ROOT) / "caveman/skills/caveman", vendor_root(ROOT) / "ponytail/skills/ponytail", )
 
-# Contract markers that must not be copied into thin adapters.
 CONTRACT_MARKERS = ("## Iron laws", "### Ethical conduct", "EC1: Tell the truth", "## Operating contract", )
 
 def load(path: Path, name: str):
@@ -105,11 +102,8 @@ class HostParity5698Tests(unittest.TestCase):
         self.assertIn("caveman", rows)
         self.assertIn("ponytail", rows)
 
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_host_adapters_and_roles_have_no_second_contract_copy.
 
     def test_role_adapters_load_canonical_router_not_agents_pointer(self):
-        # #6217: role adapters load the canonical delegate card (#6176), which
-        # links the router contract, never the `.agents` pointer.
         for path in sorted((OVERLAY / ".claude/agents").glob("*.md")):
             text = path.read_text(encoding="utf-8")
             self.assertIn("chaos-engine/references/delegate-card.md", text)
@@ -124,7 +118,6 @@ class HostParity5698Tests(unittest.TestCase):
         pointer = (OVERLAY / ".agents/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("chaos-engine/skills/chaos-engine/SKILL.md", pointer)
         self.assertNotIn("## Iron laws", pointer)
-        # desired_content must regenerate the same class of pointer, never preserve foreign bodies
         source = _module_text(runtime_root(ROOT) / "hosts.py")
         self.assertNotIn('before.get(".agents/skills/chaos-engine/SKILL.md")', source, )
 
@@ -163,12 +156,10 @@ class HostParity5698Tests(unittest.TestCase):
         self.assertNotIn("github-gh", self.hosts.owned_servers())
 
     def test_default_owned_servers_never_include_shaft_product_mcp(self):
-        # #5943 FR-005: ChaosEngine installer remains separate from shaft-mcp.
         servers = self.hosts.owned_servers()
         self.assertNotIn("shaft-mcp", servers)
         self.assertNotIn("shaft_mcp", servers)
         self.assertEqual({"keep": {}}, self.policy.omit_product_mcp_from_defaults({"shaft-mcp": {}, "keep": {}}), )
-        # Consumer agentic install may already publish shaft-mcp; CE must leave it.
         before = json.dumps({"mcpServers": {"shaft-mcp": {"command": "java", "args": ["-jar", "shaft-mcp.jar"]}, "keep-me": {"command": "echo"}, }}).encode()
         after = json.loads(self.hosts.json_content(before).decode("utf-8"))
         self.assertEqual({"command": "java", "args": ["-jar", "shaft-mcp.jar"]}, after["mcpServers"]["shaft-mcp"], )
@@ -176,14 +167,12 @@ class HostParity5698Tests(unittest.TestCase):
 
     def test_instruction_block_matches_heal_prompt(self):
         block = self.hosts.instruction_block("chaos-engine")
-        # Instruction block stays token-cheap; doctor HEAL_PROMPT is the long form.
         self.assertIn("Prefer gh for GitHub when gh exists and is configured", block)
         self.assertIn("CLI over MCP when both exist", block)
         self.assertIn("Default MCP catalog never includes GitHub MCP", block)
         self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", block)
         self.assertIn("Use `harness/tool.py` here, or `.chaos-engine/tool.py` when installed, " "for the project-local Memory, MemPalace, and Graphify tools.", block, )
 
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_copilot_cloud_ide_share_cli_policy_pointer.
 
     def test_hook_trigger_map_names_event_hosts_and_mode(self):
         text = HOOK_MAP.read_text(encoding="utf-8")
@@ -191,12 +180,10 @@ class HostParity5698Tests(unittest.TestCase):
         for event in required:
             self.assertIn(event, text)
         self.assertIn("| enforce |", text.casefold().replace("enforce", "enforce"))
-        # Normalize: require mode column values
         self.assertRegex(text, r"(?i)\benforce\b")
         self.assertRegex(text, r"(?i)\bguide\b")
         self.assertIn("Grok", text)
         self.assertIn("SessionStart stdout", text)
-        # PostToolUse must stay silent unless next decision changes
         self.assertRegex(text, r"(?i)PostToolUse.*silent|silent.*PostToolUse")
 
     def test_caveman_project_mode_skips_user_config_fallthrough(self):
@@ -205,7 +192,6 @@ class HostParity5698Tests(unittest.TestCase):
         for text in (activate, config):
             self.assertIn("ChaosEngine project mode", text)
             self.assertIn("isChaosEngineProject", text)
-            # Project mode must not call user-config path when project detected
             self.assertIn("project mode only", text.casefold())
 
     def test_user_instruction_conflict_detected_in_temp_home(self):

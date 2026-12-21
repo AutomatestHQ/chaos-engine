@@ -1,36 +1,27 @@
 """#625 docs/doctor, #629 budget-safe pillars, #634 one lowest-tier sentence."""
-
 from __future__ import annotations
-
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-
 import pytest
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, manifest_path, references_root, skills_root, tool_entry  # noqa: E402
-
 HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "grok-bot", "openbot", "antigravity", )
-
 def _skill() -> str:
     return (skills_root(ROOT) / "chaos-engine" / "SKILL.md").read_text(encoding="utf-8")
-
 def _load_install():
     path = installer_entry(ROOT, "install.py")
     import importlib.util
-
     spec = importlib.util.spec_from_file_location("ce_mega_docs_install", path)
     if spec is None or spec.loader is None:
         raise RuntimeError(path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def test_pillars_and_one_lowest_tier_sentence() -> None:
     skill = _skill()
     folded = skill.casefold()
@@ -62,7 +53,6 @@ def test_pillars_and_one_lowest_tier_sentence() -> None:
     by_id = {row["id"]: row for row in parity["capabilities"]}
     for cap in ("user_project_hook_dedupe", "entrypoint_hook_enforcement"):
         assert set(HOSTS) <= set(by_id[cap])
-
 def test_doctor_rows_call_user_layer_helper(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     install = _load_install()
     project = tmp_path / "proj"
@@ -88,7 +78,6 @@ def test_doctor_rows_call_user_layer_helper(tmp_path: Path, monkeypatch: pytest.
     source = (ROOT / "installer" / "install_parts" / "06.py").read_text(encoding="utf-8")
     assert "project_skill_wins" in source
     assert "user_layer.py" in source
-
 def test_always_loaded_sum_within_8000(tmp_path: Path) -> None:
     env = os.environ.copy()
     for key, name in (("CHAOS_ENGINE_MEMPALACE", "palace"), ("CHAOS_ENGINE_GRAPHIFY_OUT", "graph"), ("CHAOS_ENGINE_STORE_REGISTRY", "registry"), ("CHAOS_ENGINE_TASKS_DIR", "tasks"), ):

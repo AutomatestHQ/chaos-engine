@@ -61,7 +61,7 @@ Merge:
 
 A commit that acts on review N is the input to review N+1 only while that subject has a review left. It does not restart finished reviews in parallel. The second review is the last. Do not review an unchanged head a third time, and do not open a third review to hunt the next example of a class the edit should already close.
 
-Two adversarial reviews are the chain for one subject. The gate refuses a third. Name that subject in the review prompt as `review-subject: <branch>`, or name the worktree path. A second failed review ends the chain: the next edit closes that class and the named test proves the class. A further example of that class is a follow-up. It does not start a reviewer.
+Two adversarial reviews are the chain for one subject. The gate refuses a third. The default `REVIEW_CHAIN_CAP` stays 2. A third gate is allowed only when a receipt `review_cap` or `CHAOS_ENGINE_REVIEW_CAP_LIFT` raises the cap, and the owner ceiling remains at most 3. After the final review gate, merge once CI and tests are clean, and open or link a follow-up issue for remaining findings. Name that subject in the review prompt as `review-subject: <branch>`, or name the worktree path. A second failed review ends the chain: the next edit closes that class and the named test proves the class. A further example of that class is a follow-up. It does not start a reviewer.
 
 Each reviewer gets a diff-scoped packet (artifact, SHA, acceptance, proof, checklist). A packet that contains a `## Plan` heading or author reasoning fails the packet lint. LGTM alone is not a pass. A timeout counts as the round already used and falls back to self-review with no retry.
 

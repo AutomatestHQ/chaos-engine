@@ -1,12 +1,9 @@
 """Installer scenarios through the shipped install.sh entry point.
-
 Each case starts from a clean project and runs ``install.sh`` (or the
 installed ``install.py`` for doctor, addons, verify, and uninstall).
 """
-
 from __future__ import annotations
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 import json
 import os
 import shutil
@@ -14,9 +11,7 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
-
 import pytest
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bash_path import posix_bash  # noqa: E402
 from test_issue33_shaft import (  # noqa: E402
@@ -28,7 +23,6 @@ from test_issue33_shaft import (  # noqa: E402
     _modules,
     _pom,
 )
-
 OFFER = {
     "schemaVersion": 1,
     "framework": "SHAFT_ENGINE",
@@ -50,10 +44,8 @@ PROFILE = {
         "args": ["--install-shaft-skills", "--install-shaft-cli"],
     },
 }
-
 def _path_without_agent_clis() -> str:
     """Hide host Claude/Codex so doctor does not demand client activation.
-
     Scenario installs skip tool provisioning and do not activate plugins.
     A detected CLI with no marketplace for this temp project is recovery-required.
     """
@@ -66,7 +58,6 @@ def _path_without_agent_clis() -> str:
             continue
         kept.append(entry)
     return os.pathsep.join(kept) or "/usr/bin:/bin"
-
 @pytest.fixture(autouse=True)
 def _isolate_home_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     real_home = Path.home()
@@ -90,7 +81,6 @@ def _isolate_home_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LOCALAPPDATA", str(fake_home / "AppData" / "Local"))
     for var in ("CODEX_HOME", "COPILOT_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_HOME"):
         monkeypatch.setenv(var, str(fake_home / f".{var.lower()}"))
-
 def _env(tmp_path: Path, origin: str) -> dict[str, str]:
     env = os.environ.copy()
     for key in (
@@ -119,14 +109,9 @@ def _env(tmp_path: Path, origin: str) -> dict[str, str]:
         }
     )
     return env
-
 def _run(project: Path, args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    # A cp1252 console decodes the child's UTF-8 arrow unless the child is forced to UTF-8.
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
-    # Catalog default install.scope is user (#595). Scenario fixtures assert a
-    # project overlay (.chaos-engine/install.py, manifest), so pin project
-    # unless the case already passes --scope.
     scoped = list(args)
     if "--scope" not in scoped:
         scoped.extend(["--scope", "project"])
@@ -139,7 +124,6 @@ def _run(project: Path, args: list[str], env: dict[str, str]) -> subprocess.Comp
         timeout=300,
         check=False,
     )
-
 def _cli(project: Path, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     if env is None:
         env = os.environ.copy()
@@ -154,7 +138,6 @@ def _cli(project: Path, *args: str, env: dict[str, str] | None = None) -> subpro
         timeout=180,
         check=False,
     )
-
 def _seed_host_skills(project: Path) -> tuple[Path, Path]:
     agents = project / ".agents" / "skills" / "local.md"
     claude = project / ".claude" / "skills" / "shaft-cli" / "SKILL.md"
@@ -163,15 +146,12 @@ def _seed_host_skills(project: Path) -> tuple[Path, Path]:
     agents.write_bytes(b"agents\n")
     claude.write_bytes(b"claude-shaft\n")
     return agents, claude
-
 def _assert_host_skills(agents: Path, claude: Path) -> None:
     assert agents.read_bytes() == b"agents\n"
     assert claude.read_bytes() == b"claude-shaft\n"
-
 def _distribution(project: Path) -> str:
     manifest = json.loads((project / ".chaos-engine" / "manifest.json").read_text(encoding="utf-8"))
     return str(manifest["distribution"]["id"])
-
 def _doctor(project: Path) -> dict:
     completed = _cli(project, "doctor", "--json")
     assert completed.returncode == 0, completed.stdout[-2500:] + completed.stderr[-2500:]
@@ -184,17 +164,14 @@ def _doctor(project: Path) -> dict:
         }
         pytest.fail(f"doctor {document.get('status')}: {rows}")
     return document
-
 def _runtime_provision_argv(argv: object) -> bool:
     """True when a doctor child is `python -m venv` or ensurepip (#77)."""
     parts = [str(part) for part in argv] if isinstance(argv, (list, tuple)) else [str(argv)]
     if "ensurepip" in parts:
         return True
     return "-m" in parts and "venv" in parts
-
 def _load_installed_install(project: Path):
     import importlib.util
-
     spec = importlib.util.spec_from_file_location(
         "ce_installed_doctor_venv", project / ".chaos-engine" / "install.py"
     )
@@ -202,12 +179,10 @@ def _load_installed_install(project: Path):
     assert spec.loader is not None
     spec.loader.exec_module(module)
     return module
-
 def _addons(project: Path) -> dict:
     completed = _cli(project, "addons", "--json")
     assert completed.returncode == 0, completed.stderr[-2000:]
     return json.loads(completed.stdout)
-
 def _core_tree(project: Path, *, exit_code: int = 0) -> None:
     pack = project / "shaft-skills" / "ce-pack"
     pack.mkdir(parents=True)
@@ -232,18 +207,14 @@ def _core_tree(project: Path, *, exit_code: int = 0) -> None:
         "<project><artifactId>shaft-parent</artifactId></project>\n",
         encoding="utf-8",
     )
-
 def _assert_ran(completed: subprocess.CompletedProcess[str], code: int = 0) -> None:
     assert completed.returncode == code, completed.stderr[-2500:] + completed.stdout[-1500:]
-
 def _offer_module():
     import importlib.util
-
     spec = importlib.util.spec_from_file_location("ce_offer_review2", runtime_root(ROOT) / "prerequisites.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def _skill_project(tmp_path: Path, name: str) -> tuple[Path, Path]:
     project = tmp_path / name
     project.mkdir()
@@ -252,4 +223,3 @@ def _skill_project(tmp_path: Path, name: str) -> tuple[Path, Path]:
     (addon / "SKILL.md").write_bytes(b"skill\n")
     (project / "pom.xml").write_text(_pom(OLD), encoding="utf-8")
     return project, addon
-

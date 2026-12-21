@@ -1,13 +1,10 @@
 """Issue 448: operation_boundary.py stays a facade over a real package."""
-
 from __future__ import annotations
-
 import importlib.util
 import sys
 import tempfile
 import shutil
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import rules_root  # noqa: E402
 RULES = rules_root(ROOT)
@@ -31,12 +28,10 @@ PUBLIC = (
     "_shell_statements",
     "_output_has_guarded_secret",
 )
-
 def _modules() -> list[Path]:
     if not PACKAGE.is_dir():
         return []
     return sorted(path for path in PACKAGE.glob("*.py") if path.is_file() and path.name != "__init__.py")
-
 def test_operation_boundary_is_split_across_package_modules() -> None:
     modules = _modules()
     py_files = [path for path in RULES.glob("*.py") if path.is_file()]
@@ -58,7 +53,6 @@ def test_operation_boundary_is_split_across_package_modules() -> None:
     spec.loader.exec_module(module)
     for name in PUBLIC:
         assert callable(getattr(module, name)), name
-
 def test_operation_boundary_isolates_package_and_sibling_modules_across_checkouts() -> None:
     with tempfile.TemporaryDirectory() as temporary:
         tmp = Path(temporary)
@@ -82,15 +76,12 @@ def test_operation_boundary_isolates_package_and_sibling_modules_across_checkout
                 spec.loader.exec_module(mod)
                 repos.append(repo_rules)
                 mods.append(mod)
-
             assert sys.modules.get("operation_boundary_pkg") is sentinel
             rules_a = Path(mods[0]._rules().__file__).resolve()
             rules_b = Path(mods[1]._rules().__file__).resolve()
             assert rules_a == (repos[0] / "delegation_cycle.py").resolve()
             assert rules_b == (repos[1] / "delegation_cycle.py").resolve()
             assert rules_a != rules_b
-
-            # _watcher_loop_failures ignores test_watch_pr_checks.py and path traversal, checks watch_pr_checks.py
             target_repo = tmp / "repo_a"
             (target_repo / "scripts" / "agents").mkdir(parents=True)
             (target_repo / "scripts" / "agents" / "watch_pr_checks.py").write_text(
@@ -104,16 +95,13 @@ def test_operation_boundary_isolates_package_and_sibling_modules_across_checkout
             assert mods[0]._watcher_loop_failures(target_repo, ["tests/scripts/test_watch_pr_checks.py"]) == []
             assert mods[0]._watcher_loop_failures(target_repo, ["../outside/watch_pr_checks.py"]) == []
             assert mods[0]._watcher_loop_failures(target_repo, ["scripts/agents/watch_pr_checks.py"]) == []
-
             (target_repo / "scripts" / "ci").mkdir(parents=True)
             (target_repo / "scripts" / "ci" / "watch_pr_checks.py").write_text("while True:\n    pass\n", encoding="utf-8")
             assert mods[0]._watcher_loop_failures(target_repo, ["scripts/ci/watch_pr_checks.py"]) == ["watcher:bad-loop"]
-
             broken_repo = tmp / "broken_repo"
             (broken_repo / "scripts" / "agents").mkdir(parents=True)
             (broken_repo / "scripts" / "agents" / "watch_pr_checks.py").write_text("def broken(:\n", encoding="utf-8")
             assert mods[0]._watcher_loop_failures(broken_repo, ["scripts/agents/watch_pr_checks.py"]) == ["watcher:checker-error:SyntaxError"]
-
             import pytest
             bad_mod_path = repo_rules / "broken_sub.py"
             bad_mod_path.write_text("def x(:\n", encoding="utf-8")
@@ -128,7 +116,6 @@ def test_operation_boundary_isolates_package_and_sibling_modules_across_checkout
             for key in list(sys.modules):
                 if key not in before:
                     sys.modules.pop(key, None)
-
 def test_overlay_one_push_cleans_up_hashed_operation_boundary_pkg_from_sys_modules() -> None:
     guard_spec = importlib.util.spec_from_file_location("ce_guard_448_test", ROOT / "harness" / "hooks" / "guard.py")
     assert guard_spec is not None and guard_spec.loader is not None
@@ -164,7 +151,6 @@ def test_overlay_one_push_cleans_up_hashed_operation_boundary_pkg_from_sys_modul
         for key in list(sys.modules):
             if key not in before_sys:
                 sys.modules.pop(key, None)
-
 def test_972_quoted_gh_heredocs_and_shell_negatives(tmp_path: Path) -> None:
     import pytest
     from rules import operation_boundary as ob

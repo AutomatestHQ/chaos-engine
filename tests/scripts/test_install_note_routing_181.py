@@ -1,7 +1,5 @@
 """Issue 181: internal notes stay off the TTY header and in the console log."""
-
 from __future__ import annotations
-
 import importlib.util
 import io
 import os
@@ -13,7 +11,6 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 NOTE = "chaos-engine: merged missing MemPalace owned exclude_patterns into mempalace.yaml"
@@ -26,7 +23,6 @@ INDEX_SKIPS = "chaos-engine: MemPalace skips 1 nested repositories: nested-repo"
 MINE = "stores: mempalace mine (full tree) at " + ("a" * 12)
 GRAPHIFY_CONTINUED = "chaos-engine: graphify setup continued: graph is empty"
 INDEX_NOTES = (INDEX_MODE, PRUNE_SKIPPED, PRUNED, INDEX_SKIPS, MINE)
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -34,7 +30,6 @@ def load(name: str, path: Path):
         raise RuntimeError(f"no loader for {path}")
     spec.loader.exec_module(module)
     return module
-
 def _populate_palace(palace: Path, drawers: int = 1) -> None:
     palace.mkdir(parents=True, exist_ok=True)
     database = palace / "sqlite_exact.sqlite3"
@@ -47,33 +42,26 @@ def _populate_palace(palace: Path, drawers: int = 1) -> None:
         connection.commit()
     finally:
         connection.close()
-
 class _Reporter:
     def __init__(self) -> None:
         self.detail = None
         self.traces: list[str] = []
-
     def trace(self, message: str) -> None:
         self.traces.append(message)
-
 class _Proxy:
     def __init__(self) -> None:
         self._reporter = _Reporter()
         self.written = ""
-
     def write(self, data) -> int:
         self.written += data
         return len(data)
-
     def flush(self) -> None:
         return None
-
 class InstallNoteRouting181Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dependencies = load("ce_dependencies_note_181", runtime_root(ROOT) / "dependencies.py")
         cls.stores = load("ce_stores_note_181", runtime_root(ROOT) / "stores.py")
-
     def test_exclude_note_uses_step_detail_when_a_reporter_is_active(self):
         proxy = _Proxy()
         with _TD() as temporary:
@@ -86,7 +74,6 @@ class InstallNoteRouting181Tests(unittest.TestCase):
         self.assertEqual(NOTE, proxy._reporter.detail)
         self.assertIn(NOTE, proxy._reporter.traces)
         self.assertNotIn(NOTE, proxy.written)
-
     def test_exclude_note_stays_on_stderr_without_a_reporter(self):
         with _TD() as temporary:
             project = Path(temporary)
@@ -97,7 +84,6 @@ class InstallNoteRouting181Tests(unittest.TestCase):
             ), mock.patch.object(self.dependencies, "_run_transient_mempalace_mine"), mock.patch.object(sys, "stderr", captured):
                 self.dependencies._run_account_mempalace_setup(project, {"mempalace": "/tools/mempalace"}, runner=lambda *_args, **_kwargs: None, local={}, background_mine=False, mine_spawner=None)
         self.assertIn(NOTE, captured.getvalue())
-
     def test_nested_exclude_lack_uses_step_detail_when_a_reporter_is_active(self):
         proxy = _Proxy()
         with _TD() as temporary:
@@ -110,7 +96,6 @@ class InstallNoteRouting181Tests(unittest.TestCase):
         self.assertIn(LACKS, str(proxy._reporter.detail))
         self.assertTrue(any(LACKS in line for line in proxy._reporter.traces))
         self.assertNotIn(LACKS, proxy.written)
-
     def test_graphify_extract_uses_step_detail_when_a_reporter_is_active(self):
         proxy = _Proxy()
         with _TD() as temporary:
@@ -124,7 +109,6 @@ class InstallNoteRouting181Tests(unittest.TestCase):
         self.assertEqual(GRAPHIFY, proxy._reporter.detail)
         self.assertIn(GRAPHIFY, proxy._reporter.traces)
         self.assertNotIn(GRAPHIFY, proxy.written)
-
     def test_graphify_extract_stays_on_stderr_without_a_reporter(self):
         captured = io.StringIO()
         with _TD() as temporary:
@@ -136,7 +120,6 @@ class InstallNoteRouting181Tests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     self.stores._refresh_graphify(root, snapshot=root, scratch=root, revision="a" * 40, invoke=lambda *_args, **_kwargs: None)
         self.assertIn(GRAPHIFY, captured.getvalue())
-
     def _emit_mempalace_index_notes(self, stderr) -> tuple[str, ...]:
         """Call the real note sites. Patch mine, prune, decision, the home palace path, and the tool lookup."""
         with _TD() as temporary:
@@ -166,7 +149,6 @@ class InstallNoteRouting181Tests(unittest.TestCase):
                     background = ("chaos-engine: MemPalace index running in the background; progress: " f"{log_path}")
                     self.dependencies._run_project_setup_command([str(project / "graphify"), "extract"], project, runner=lambda argv, **_kwargs: subprocess.CompletedProcess(argv, 1, "", "graph is empty\n"))
         return (reused, *INDEX_NOTES, background, GRAPHIFY_CONTINUED)
-
     def test_adopt_relocated_palace_emits_no_note_when_empty_or_target_populated(self):
         with _TD() as temporary:
             project = Path(temporary)
@@ -181,7 +163,6 @@ class InstallNoteRouting181Tests(unittest.TestCase):
                 with mock.patch.object(sys, "stderr", captured):
                     self.assertIsNone(self.dependencies.adopt_relocated_mempalace_palace(project))
                 self.assertEqual("", captured.getvalue())
-
                 _populate_palace(relocated, drawers=2)
                 _populate_palace(target, drawers=1)
                 captured = io.StringIO()
@@ -189,24 +170,20 @@ class InstallNoteRouting181Tests(unittest.TestCase):
                     self.assertIsNone(self.dependencies.adopt_relocated_mempalace_palace(project))
                 self.assertEqual("", captured.getvalue())
                 self.assertEqual(1, self.stores.palace_drawer_count(target))
-
                 flush_out = io.StringIO()
                 with mock.patch.object(sys, "stderr", flush_out):
                     self.dependencies._stderr_note("flushed note", flush=True)
                 self.assertEqual("flushed note\n", flush_out.getvalue())
-
     def test_mempalace_index_notes_use_step_detail_when_a_reporter_is_active(self):
         proxy = _Proxy()
         notes = self._emit_mempalace_index_notes(proxy)
         for note in notes:
             self.assertIn(note, proxy._reporter.traces)
             self.assertNotIn(note, proxy.written)
-
     def test_mempalace_index_notes_stay_on_stderr_without_a_reporter(self):
         captured = io.StringIO()
         notes = self._emit_mempalace_index_notes(captured)
         for note in notes:
             self.assertIn(note, captured.getvalue())
-
 if __name__ == "__main__":
     unittest.main()

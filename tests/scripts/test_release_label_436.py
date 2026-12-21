@@ -1,9 +1,6 @@
 """Doctor, receipt, banner, and payload VERSION share one release string (#436)."""
-
 from __future__ import annotations
-
 import sys
-
 import importlib.util
 import json
 import os
@@ -11,7 +8,6 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -19,7 +15,6 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -27,14 +22,12 @@ def _load(name: str, path: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 class ReleaseLabel436Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.install = _load("ce_release_436_install", installer_entry(ROOT, "install.py"))
         cls.bootstrap = _load("ce_release_436_bootstrap", installer_entry(ROOT, "bootstrap.py"))
         cls.payload = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-
     def test_labels_follow_the_derived_version_not_a_stale_payload_pin(self) -> None:
         """#475 supersedes #436: one derived release string; a stale VERSION never wins."""
         if (ROOT / ".git" / "shallow").is_file():
@@ -68,11 +61,9 @@ class ReleaseLabel436Test(unittest.TestCase):
             self.assertEqual("invalid", row["status"], row)
         self.assertEqual(remote, receipt_version)
         self.assertIn(remote, banner)
-
     def test_stale_untracked_pin_still_derives(self) -> None:
         """A VERSION that history did not write still loses to derive(HEAD)."""
         import subprocess
-
         with tempfile.TemporaryDirectory() as temporary:
             repo = Path(temporary) / "harness"
             repo.mkdir()
@@ -94,11 +85,9 @@ class ReleaseLabel436Test(unittest.TestCase):
                 os.environ.pop("CHAOS_ENGINE_DERIVED_VERSION", None)
                 self.assertEqual("1.20261126.0", self.install.source_version(repo))
                 self.assertEqual("1.20261126.0", self.install.resolved_source_version(repo))
-
     def test_stale_committed_pin_loses_on_the_release_line(self) -> None:
         """A committed commit-date pin that does not match its writer loses to derive."""
         import subprocess
-
         with tempfile.TemporaryDirectory() as temporary:
             repo = Path(temporary) / "harness"
             repo.mkdir()
@@ -125,6 +114,5 @@ class ReleaseLabel436Test(unittest.TestCase):
                 report = self.install.format_health_report({"kind": "doctor", "status": "healthy", "commit": "ab" * 20}, release_root=repo, )
             self.assertIn("release: 1.20261126.0", report)
             self.assertNotIn("1.20261120.0", report)
-
 if __name__ == "__main__":
     unittest.main()

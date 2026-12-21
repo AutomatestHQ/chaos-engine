@@ -1,7 +1,5 @@
 """Lightweight, sub-second, idempotent [KMW] + .git/info/exclude auto-bootstrap."""
-
 from __future__ import annotations
-
 import json
 import os
 import sqlite3
@@ -10,26 +8,21 @@ import sys
 import time
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "harness"))
 from runtime.repo_layout import ensure_import_path, manifest_path, references_root, tool_entry  # noqa: E402
-
 ensure_import_path(ROOT)
 import runtime.hosts as hosts  # noqa: E402
 import runtime.stores as stores  # noqa: E402
-
 REQUIRED_EXCLUDES = ("/.chaos-engine-user/", "/.chaos-engine-state/", "/.memory/", "/.mempalace/", "/graphify-out/", "/.agents/")
 _CLEAR = (
     "CHAOS_ENGINE_MEMPALACE", "SHAFT_MEMPALACE", "CHAOS_ENGINE_GRAPHIFY_OUT", "CHAOS_ENGINE_USER_OVERLAY",
     "CHAOS_ENGINE_SCOPE", "CHAOS_ENGINE_HOOK_LAYER", "CHAOS_ENGINE_USER_PAYLOAD",
     "CHAOS_ENGINE_PROTECTED_CHECKOUTS", "GIT_DIR", "GIT_WORK_TREE",
 )
-
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout  # nosec B603 B607
-
 def _init_repo(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     _git(path, "init", "-q", "-b", "main")
@@ -43,16 +36,13 @@ def _init_repo(path: Path) -> Path:
     excl.parent.mkdir(parents=True, exist_ok=True)
     excl.write_text("# user rule\n*.local\n", encoding="utf-8")
     return path
-
 def _clear_env(monkeypatch) -> None:
     for k in _CLEAR:
         monkeypatch.delenv(k, raising=False)
-
 def _clean_env(home: Path) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k not in _CLEAR}
     env.update({"HOME": str(home), "USERPROFILE": str(home), "CHAOS_ENGINE_STORE_REFRESH": "0"})
     return env
-
 def test_first_run_creates_kmw_and_excludes_under_one_second(tmp_path: Path, monkeypatch) -> None:
     repo = _init_repo(tmp_path / "repo")
     _clear_env(monkeypatch)
@@ -95,7 +85,6 @@ def test_first_run_creates_kmw_and_excludes_under_one_second(tmp_path: Path, mon
         hosts.initialize_mempalace_runtime(repo)
         assert hosts.mempalace_directory_status(kg.parent)["status"] == "healthy"
     assert kg.is_file()
-
 def test_idempotent_preserves_existing_data_and_dedupes_exclude(tmp_path: Path, monkeypatch) -> None:
     repo = _init_repo(tmp_path / "repo")
     _clear_env(monkeypatch)
@@ -128,7 +117,6 @@ def test_idempotent_preserves_existing_data_and_dedupes_exclude(tmp_path: Path, 
     assert stores.remove_kmw_exclude(repo) is True
     assert excl.read_text(encoding="utf-8") == "# user rule\n*.local\n"
     assert stores.remove_kmw_exclude(repo) is False
-    # Orphan/nested START, prefix collision, CRLF, negation, non-UTF-8.
     excl.write_text("# CHAOSENGINE-KMW:START\n.memory/\n# keep\n*.secret\n", encoding="utf-8")
     assert stores.ensure_kmw_exclude(repo)["reason"] == "malformed-block" and stores.remove_kmw_exclude(repo) is False
     assert "*.secret" in excl.read_text(encoding="utf-8")
@@ -142,7 +130,6 @@ def test_idempotent_preserves_existing_data_and_dedupes_exclude(tmp_path: Path, 
     assert excl.read_bytes() == b"# note: # CHAOSENGINE-KMW:START\r\n!.memory/\r\n# CHAOSENGINE-KMW:END_OLD\r\n"
     excl.write_bytes(b"\xff\xfe")
     assert stores.ensure_kmw_exclude(repo)["reason"] == "encoding" and stores.remove_kmw_exclude(repo) is False
-
 def test_linked_worktree_uses_git_common_dir(tmp_path: Path, monkeypatch) -> None:
     _clear_env(monkeypatch)
     primary = _init_repo(tmp_path / "primary")
@@ -169,7 +156,6 @@ def test_linked_worktree_uses_git_common_dir(tmp_path: Path, monkeypatch) -> Non
     fake_kg = spoof / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3"
     fake_kg.mkdir(parents=True)
     assert hosts._status_palace(spoof) == fake_kg.parent
-
 def test_fail_open_nongit_protected_and_readonly(tmp_path: Path, monkeypatch) -> None:
     _clear_env(monkeypatch)
     non_git = tmp_path / "plain"
@@ -211,7 +197,6 @@ def test_fail_open_nongit_protected_and_readonly(tmp_path: Path, monkeypatch) ->
     r2 = stores.ensure_kmw_bootstrap(ro)
     assert r2["knowledgeGraph"]["reason"] == "protected" and r2["wiki"]["reason"] == "protected"
     assert list(ext_p.iterdir()) == [] and list(ext_o.iterdir()) == []
-
 def test_entry_bootstraps_kmw_and_preserves_byte_caps(tmp_path: Path) -> None:
     repo = _init_repo(tmp_path / "entry-repo")
     env = _clean_env(tmp_path / "home")
@@ -228,13 +213,10 @@ def test_entry_bootstraps_kmw_and_preserves_byte_caps(tmp_path: Path) -> None:
     assert (repo / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3").is_file()
     assert (repo / ".memory" / "config.json").is_file() and (repo / ".chaos-engine-user" / "wiki" / "index.md").is_file()
     assert _git(repo, "status", "--porcelain", "--untracked-files=all") == ""
-
 def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) -> None:
     import runtime.brain_cli as brain_cli
     import runtime.common as common
-
     _clear_env(monkeypatch)
-    # Canonical KG companion check ignores empty, missing, symlink, and mixed dirs.
     empty_dir = tmp_path / "empty"
     empty_dir.mkdir()
     assert common.is_kg_only_palace(empty_dir) is False
@@ -248,14 +230,10 @@ def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) 
     sym_dir = tmp_path / "sym-kg"
     sym_dir.symlink_to(kg_dir)
     assert common.is_kg_only_palace(sym_dir) is False
-
-    # Orphan WAL without DB is not a KG-only palace.
     wal_only = tmp_path / "wal-only"
     wal_only.mkdir()
     (wal_only / "knowledge_graph.sqlite3-wal").write_bytes(b"wal")
     assert common.is_kg_only_palace(wal_only) is False
-
-    # ensure_kmw_exclude / remove_kmw_exclude reject bare repos, empty GIT_DIR, and symlinked .git/ancestors/exclude.
     bare = tmp_path / "bare2.git"
     _git(tmp_path, "init", "--bare", "-q", str(bare))
     assert stores.ensure_kmw_exclude(bare)["reason"] == "bare"
@@ -290,8 +268,6 @@ def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) 
     (sym_git_repo / ".git").symlink_to(git_target)
     assert stores.ensure_kmw_exclude(sym_git_repo)["reason"] == "symlink"
     assert stores.remove_kmw_exclude(sym_git_repo) is False
-
-    # Existing POSIX mode (0o600) is preserved across atomic info/exclude rewrite.
     if os.name == "posix":
         excl = real_repo / ".git" / "info" / "exclude"
         excl.chmod(0o600)
@@ -300,8 +276,6 @@ def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) 
         assert (excl.stat().st_mode & 0o777) == 0o600
         assert stores.remove_kmw_exclude(real_repo) is True
         assert (excl.stat().st_mode & 0o777) == 0o600
-
-    # entry_command honors persisted kmw-prefs.json opt-outs (including from subdirs).
     opt_repo = _init_repo(tmp_path / "opt-out-repo")
     prefs = opt_repo / ".chaos-engine-state" / "kmw-prefs.json"
     prefs.parent.mkdir(parents=True)
@@ -315,8 +289,6 @@ def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) 
     assert not (opt_repo / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3").exists()
     assert not (opt_repo / ".memory" / "config.json").exists()
     assert (opt_repo / ".chaos-engine-user" / "wiki" / "index.md").is_file()
-
-    # Non-bool, non-dict, corrupt JSON, and symlink prefs warn on stderr and default to True.
     import io
     from contextlib import redirect_stderr
     bad_repo = _init_repo(tmp_path / "bad-prefs-repo")
@@ -340,14 +312,12 @@ def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) 
     with redirect_stderr(err):
         assert brain_cli._read_kmw_prefs(bad_repo) == (True, True)
     assert "warning: kmw prefs" in err.getvalue()
-    # Oversized (> 4096 bytes) prefs file warns and defaults to (True, True).
     bad_prefs.unlink()
     bad_prefs.write_text(json.dumps({"mempalace": False, "memory": False, "pad": "x" * 4100}), encoding="utf-8")
     err = io.StringIO()
     with redirect_stderr(err):
         assert brain_cli._read_kmw_prefs(bad_repo) == (True, True)
     assert "warning: kmw prefs" in err.getvalue()
-    # FIFO at kmw-prefs.json is rejected non-blockingly without hanging.
     if hasattr(os, "mkfifo"):
         bad_prefs.unlink()
         os.mkfifo(bad_prefs)
@@ -357,7 +327,6 @@ def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) 
         assert "warning: kmw prefs" in err.getvalue()
         pf_fifo = subprocess.run([sys.executable, tool, "entry", "--project", str(bad_repo), "--worker"], cwd=bad_repo, env=env, capture_output=True, text=True, timeout=5, check=False)  # nosec B603
         assert pf_fifo.returncode == 0 and "warning: kmw prefs" in pf_fifo.stderr
-    # entry_command warns on stderr when load_stores fails.
     err = io.StringIO()
     with redirect_stderr(err):
         rc = brain_cli.entry_command(
@@ -370,8 +339,6 @@ def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) 
             lambda *_a, **_k: "ok\n",
         )
     assert rc == 0 and "warning: stores load skipped: boom-stores" in err.getvalue()
-
-    # _write_kmw_prefs preserves 0o600 (POSIX) and uninstall_with_dependencies removes kmw-prefs.json.
     import installer.install as inst
     pref_repo = _init_repo(tmp_path / "pref-mode-repo")
     pref_file = pref_repo / ".chaos-engine-state" / "kmw-prefs.json"
@@ -385,7 +352,5 @@ def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) 
     assert json.loads(pref_file.read_text(encoding="utf-8")) == {"mempalace": False, "memory": True}
     inst.uninstall_with_dependencies(pref_repo)
     assert not pref_file.exists()
-
-    # search_local_tools default root=None resolves repo root cleanly (not harness/).
     assert isinstance(brain_cli.search_local_tools("brain", limit=2), list)
     assert brain_cli.search_local_tools("brain", limit=2)

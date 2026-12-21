@@ -1,18 +1,14 @@
 """Per-tool-result byte counts and the code-mode step 0 share."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, evals_experiments_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
-
 def _load():
     path = runtime_root(ROOT) / "learn_traces.py"
     spec = importlib.util.spec_from_file_location("ce_learn_traces_bytes", path)
@@ -22,18 +18,15 @@ def _load():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 class LearnTracesToolBytesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.learn = _load()
-
     def test_stamp_records_utf8_bytes_on_the_tool_result(self):
         rows = [{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "abcdé"}], }, }]
         sizes = self.learn.stamp_tool_result_bytes(rows)
         self.assertEqual([6], sizes)
         self.assertEqual(6, rows[0]["message"]["content"][0]["resultBytes"])
-
     def test_collect_keeps_the_byte_counts(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
@@ -56,7 +49,6 @@ class LearnTracesToolBytesTest(unittest.TestCase):
             self.assertEqual([2], saved["toolResultBytes"])
             block = saved["messages"][1]["message"]["content"][0]
             self.assertEqual(2, block["resultBytes"])
-
     def test_share_uses_uncached_tokens_and_pipe_turns(self):
         rows = [
             {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "hi"}]}, },
@@ -74,14 +66,12 @@ class LearnTracesToolBytesTest(unittest.TestCase):
         self.assertEqual(0.2, report["intermediate_share"])
         self.assertEqual(0.5, report["pipe_share"])
         self.assertEqual("drop", report["decision"])
-
     def test_missing_sizes_and_usage_do_not_invent_a_share(self):
         report = self.learn._pressure_report(self.learn._empty_pressure(), grok_tool_result_bytes=0, grok_tool_results=0)
         self.assertIsNone(report["intermediate_share"])
         self.assertIsNone(report["pipe_share"])
         self.assertEqual("incomplete", report["decision"])
         self.assertIsNone(report["grok_token_share"])
-
     def test_markdown_transcript_shares_are_exact(self):
         text = ("## User\n\ngo\n\n## Assistant\n\nlook\n\n## Tools\n\n- Read: alpha\n\n" "## Assistant\n\nnext\n\n## Tools\n\n- Read: beta\n")
         scored = self.learn.score_markdown_transcript(text)
@@ -92,7 +82,6 @@ class LearnTracesToolBytesTest(unittest.TestCase):
         beta = len("- Read: beta".encode("utf-8"))
         self.assertEqual(alpha / (alpha + beta), scored["intermediate_tool_result_share"])
         self.assertEqual(0, scored["llm_calls"])
-
     def test_harness_ab_step0_is_zero_llm_over_fifteen_transcripts(self):
         with tempfile.TemporaryDirectory() as temporary:
             raw = Path(temporary)
@@ -120,6 +109,5 @@ class LearnTracesToolBytesTest(unittest.TestCase):
         self.assertNotIn("GHSA", summary)
         self.assertNotIn("TheMohie", summary)
         self.assertNotIn("mohab@", summary.casefold())
-
 if __name__ == "__main__":
     unittest.main()

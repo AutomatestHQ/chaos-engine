@@ -1,7 +1,5 @@
 """Windows launcher spelling and two-line git text. No shell=True."""
-
 from __future__ import annotations
-
 import importlib.util
 import os
 import subprocess
@@ -9,10 +7,8 @@ import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, tool_entry  # noqa: E402
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -20,18 +16,15 @@ def load(path: Path, name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def _executable(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("", encoding="utf-8")
     path.chmod(0o755)
-
 class PortableOperatorCommandTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.hosts = load(runtime_root(ROOT) / "hosts.py", "ce_portable_hosts")
         cls.tool = load(tool_entry(ROOT), "ce_portable_tool")
-
     def test_windows_mcp_command_is_not_bare_python3(self):
         windows = self.hosts.owned_servers("nt", with_mcp=True)
         posix = self.hosts.owned_servers("posix", with_mcp=True)
@@ -41,9 +34,7 @@ class PortableOperatorCommandTest(unittest.TestCase):
             self.assertEqual("-3", windows[name]["args"][0])
             self.assertEqual("python3", posix[name]["command"])
             self.assertNotEqual("-3", posix[name]["args"][0])
-
     def test_operator_python_and_pack_commands_follow_windows(self):
-        # os.name == "nt" makes pathlib build WindowsPath, which Linux cannot.
         with mock.patch.object(self.hosts.os, "name", "nt"):
             self.assertEqual("py -3", self.hosts._operator_python())
         with mock.patch.object(self.hosts, "_operator_python", return_value="py -3"):
@@ -69,7 +60,6 @@ class PortableOperatorCommandTest(unittest.TestCase):
         with mock.patch.object(self.tool.os, "name", "posix"):
             self.assertEqual("python3", self.tool.python_cli())
             self.assertIn("python3 .chaos-engine/tool.py retrieve", self.tool.retrieve_refusal())
-
     def test_git_fix_next_is_two_lines_without_ampersand_or_upstream_splat(self):
         with mock.patch.object(self.tool, "default_branch_name", return_value="trunk"):
             text = self.tool.sync_fix_next(Path("."))
@@ -88,7 +78,6 @@ class PortableOperatorCommandTest(unittest.TestCase):
             named = self.hosts._desync_fix_next("no fix-next here", "", Path(temporary))
         self.assertEqual("git fetch origin main\ngit merge --ff-only origin/main", named, )
         self.assertNotIn("&&", named)
-
     def test_powershell_adopt_uses_the_interpreter_probe(self):
         command = self.hosts.chaos_guard_locator_command(windows=True, host="copilot", event="userPromptSubmitted")
         self.assertNotIn("python3 $s adopt", command)
@@ -100,19 +89,16 @@ class PortableOperatorCommandTest(unittest.TestCase):
         unix = self.hosts.chaos_guard_locator_command(windows=False, host="copilot", event="Stop")
         self.assertNotIn("function u(", unix)
         self.assertLessEqual(len(unix), self.hosts.HOOK_COMMAND_MAX_CHARS)
-
     def test_install_sh_jdk_lookup_keeps_linux_and_accepts_macos_layout(self):
         text = (ROOT / "install.sh").read_text(encoding="utf-8")
         start = text.index("_chaos_engine_jdk_home_under()")
         end = text.index("\nassert_maven_tools_jdk_preflight()")
         script = ("uname() { printf '%s\\n' \"$FAKE_UNAME\"; }\n" + text[start:end] + "\nfind_chaos_engine_managed_jdk_home\n")
-
         def lookup(home: Path, uname_s: str, xdg: Path | None = None):
             env = {"HOME": str(home), "PATH": os.environ.get("PATH", "/usr/bin"), "FAKE_UNAME": uname_s, }
             if xdg is not None:
                 env["XDG_DATA_HOME"] = str(xdg)
             return subprocess.run(["sh", "-c", script], capture_output=True, text=True, env=env, check=False, )
-
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home"
             linux = home / ".local/share/chaos-engine/java/25/bin"
@@ -121,13 +107,11 @@ class PortableOperatorCommandTest(unittest.TestCase):
             found = lookup(home, "Linux")
             self.assertEqual(0, found.returncode, found.stderr)
             self.assertEqual(str(linux.parent), found.stdout.strip())
-
             mac = home / "Library/Application Support/chaos-engine/java/25/Contents/Home/bin"
             _executable(mac / "java")
             _executable(mac / "javac")
             both = lookup(home, "Darwin")
             self.assertEqual(str(linux.parent), both.stdout.strip())
-
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home"
             mac = home / "Library/Application Support/chaos-engine/java/25/Contents/Home/bin"
@@ -136,7 +120,6 @@ class PortableOperatorCommandTest(unittest.TestCase):
             found = lookup(home, "Darwin")
             self.assertEqual(0, found.returncode, found.stderr)
             self.assertEqual(str(mac.parent), found.stdout.strip())
-
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home"
             xdg = Path(temporary) / "xdg"
@@ -146,7 +129,6 @@ class PortableOperatorCommandTest(unittest.TestCase):
             found = lookup(home, "Linux", xdg)
             self.assertEqual(0, found.returncode, found.stderr)
             self.assertEqual(str(data.parent), found.stdout.strip())
-
     def test_install_ps1_also_reads_localappdata_java_root(self):
         powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
         start = powershell.index("function Get-ChaosEngineManagedJdkHome")
@@ -154,6 +136,5 @@ class PortableOperatorCommandTest(unittest.TestCase):
         body = powershell[start:end]
         self.assertIn('Join-Path $env:USERPROFILE ".local\\share\\chaos-engine\\java"', body, )
         self.assertIn('Join-Path $env:LOCALAPPDATA "chaos-engine\\java"', body)
-
 if __name__ == "__main__":
     unittest.main()

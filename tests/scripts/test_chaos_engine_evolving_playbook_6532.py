@@ -1,17 +1,13 @@
 """#6532: evolving playbook helpful/harmful counters, deltas, entry-stamp verify."""
-
 from __future__ import annotations
-
 import importlib.util
 import pathlib
 import tempfile
 _TD = tempfile.TemporaryDirectory
 import time
 import unittest
-
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from runtime.repo_layout import installer_entry, references_root, runtime_root  # noqa: E402
-
 def load(path: pathlib.Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -19,19 +15,16 @@ def load(path: pathlib.Path, name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 class EvolvingPlaybookTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.heuristics = load(runtime_root(ROOT) / "heuristics.py", "ce_playbook_6532")
         cls.install = load(installer_entry(ROOT, "install.py"), "ce_install_6532")
-
     def _project(self, tmp: str) -> pathlib.Path:
         project = pathlib.Path(tmp)
         (project / ".chaos-engine").mkdir()
         (project / ".chaos-engine" / "install.py").write_text("# probe\n", encoding="utf-8")
         return project
-
     def test_reference_and_permanent_rule(self):
         refs = references_root(ROOT)
         text = (refs / "harness-learn.md").read_text(encoding="utf-8")
@@ -40,14 +33,12 @@ class EvolvingPlaybookTest(unittest.TestCase):
         self.assertIn("delta", text)
         permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
         self.assertIn("harness-learn.md#evolving-playbook-helpful--harmful--deltas", permanent)
-
     def test_new_items_start_at_zero_counters(self):
         with _TD() as tmp:
             project = self._project(tmp)
             item = self.heuristics.add_heuristic("Prefer event wake over CI poll", project=project)
             self.assertEqual(item["helpful"], 0)
             self.assertEqual(item["harmful"], 0)
-
     def test_feedback_increments_and_ranks(self):
         with _TD() as tmp:
             project = self._project(tmp)
@@ -62,7 +53,6 @@ class EvolvingPlaybookTest(unittest.TestCase):
             self.assertEqual(top[0]["helpful"], 2)
             self.assertEqual(top[1]["id"], low["id"])
             self.assertEqual(top[1]["harmful"], 1)
-
     def test_delta_keeps_id_and_counters(self):
         with _TD() as tmp:
             project = self._project(tmp)
@@ -74,7 +64,6 @@ class EvolvingPlaybookTest(unittest.TestCase):
             self.assertEqual(updated["helpful"], 1)
             self.assertEqual(updated["harmful"], 0)
             self.assertEqual(updated.get("trust"), item.get("trust"))
-
     def test_legacy_missing_counters_rank_as_zero(self):
         with _TD() as tmp:
             project = self._project(tmp)
@@ -82,14 +71,12 @@ class EvolvingPlaybookTest(unittest.TestCase):
             store.mkdir(parents=True)
             legacy = {"schemaVersion": 1, "updatedAt": 1, "items": [{"id": "legacy1", "text": "Legacy tip without counters", "source": "learning-session", "at": 10, "origin": "learning-session", "trust": "trusted", }], }
             import json
-
             (store / "index.json").write_text(json.dumps(legacy), encoding="utf-8")
             top = self.heuristics.retrieve_top(1, project)
             self.assertEqual(top[0]["id"], "legacy1")
             bumped = self.heuristics.record_feedback("legacy1", "helpful", project=project)
             self.assertEqual(bumped["helpful"], 1)
             self.assertEqual(bumped["harmful"], 0)
-
     def test_quarantined_skipped_despite_helpful(self):
         with _TD() as tmp:
             project = self._project(tmp)
@@ -101,7 +88,6 @@ class EvolvingPlaybookTest(unittest.TestCase):
             ids = {item["id"] for item in top}
             self.assertIn(trusted["id"], ids)
             self.assertNotIn(quarantined["id"], ids)
-
     def test_unknown_id_and_bad_outcome_fail_closed(self):
         with _TD() as tmp:
             project = self._project(tmp)
@@ -110,7 +96,6 @@ class EvolvingPlaybookTest(unittest.TestCase):
             item = self.heuristics.add_heuristic("Valid tip", project=project)
             with self.assertRaises(ValueError):
                 self.heuristics.record_feedback(item["id"], "maybe", project=project)
-
     def test_entry_stamp_excluded_from_verify_payload(self):
         with _TD() as tmp:
             overlay = pathlib.Path(tmp) / ".chaos-engine"
@@ -119,18 +104,14 @@ class EvolvingPlaybookTest(unittest.TestCase):
             runtime = overlay / "runtime"
             runtime.mkdir()
             (runtime / "entry-stamp").write_text("deadbeefcafe\n", encoding="utf-8")
-            # Minimal fake manifest matching only install.py
             import hashlib
             import json
-
             digest = hashlib.sha256(b"# core\n").hexdigest()
             (overlay / "manifest.json").write_text(json.dumps({"schemaVersion": 1, "commit": "0" * 40, "distribution": "default", "files": {"install.py": digest}, "capabilities": {}, "source": "local", }), encoding="utf-8")
             payload = self.install.installed_payload(overlay)
             self.assertNotIn("runtime/entry-stamp", payload)
             self.assertIn("install.py", payload)
-            # verify_install may still fail on capability policy; only assert payload skip
             self.assertTrue(self.install.is_generated_runtime_file(pathlib.Path("runtime/entry-stamp")))
-
     def test_packaged_runtime_modules_remain_owned(self):
         self.assertFalse(self.install.is_generated_runtime_file(pathlib.Path("runtime/hosts.py")))
         with _TD() as tmp:
@@ -147,6 +128,5 @@ class EvolvingPlaybookTest(unittest.TestCase):
             _base, local = bootstrap.read_installed_file_index(project)
             self.assertIn("runtime/hosts.py", local)
             self.assertNotIn("runtime/entry-stamp", local)
-
 if __name__ == "__main__":
     unittest.main()

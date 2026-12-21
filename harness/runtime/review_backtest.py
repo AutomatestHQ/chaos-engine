@@ -1,7 +1,7 @@
 """Wave stagger and offline historical review backtest (#1057)."""
 from __future__ import annotations
 
-import argparse, json, subprocess, sys, threading
+import argparse, json, re, subprocess, sys, threading
 from pathlib import Path
 
 DEFAULT_PREFIX_STAGGER_MS = 5000
@@ -41,6 +41,14 @@ def _review_rules(repo: Path) -> str:
     return "important findings need a concrete failure_scenario"
 
 
+def _rules_cover(rules: str, bug: str) -> bool:
+    text = rules.casefold()
+    if "flag removed defects" in text or "removed defect" in text:
+        return True
+    tokens = re.findall(r"[a-z0-9_./-]{4,}", bug.casefold())
+    return any(tok in text for tok in tokens)
+
+
 def review_backtest(repo: Path, commits: list[str]) -> dict:
     harness = Path(__file__).resolve().parents[1]
     if str(harness) not in sys.path:
@@ -59,7 +67,7 @@ def review_backtest(repo: Path, commits: list[str]) -> dict:
         parent_blob = "\n".join(_git(repo, "show", f"{parent}:{name}").stdout for name in names if parent)
         findings = []
         for bug in bugs[:8]:
-            if bug and bug in parent_blob:
+            if bug and bug in parent_blob and _rules_cover(rules, bug):
                 findings.append({"tier": "important", "message": bug[:80], "failure_scenario": f"parent still contains removed defect: {bug[:48]}"})
         findings.append({"tier": "important", "message": "style", "failure_scenario": "style"})
         capped = filter_and_cap_findings(findings)

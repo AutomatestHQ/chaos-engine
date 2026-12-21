@@ -1,7 +1,5 @@
 """#493: Host-agnostic git pre-push force-push guard + parser/OpenCode alignment."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -11,7 +9,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import rules_root, runtime_root  # noqa: E402
 SECRET_GUARD = runtime_root(ROOT) / "secret_guard.py"
@@ -19,7 +16,6 @@ GIT_HOOKS = runtime_root(ROOT) / "git_hooks.py"
 BOUNDARY = rules_root(ROOT) / "operation_boundary.py"
 SURFACES = runtime_root(ROOT) / "hook_surfaces.py"
 APPROVE = runtime_root(ROOT) / "force_push_approve.py"
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -28,7 +24,6 @@ def _load(path: Path, name: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 def _git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     merged_env = dict(os.environ if env is None else env)
     merged_env.setdefault("GIT_AUTHOR_NAME", "Tester")
@@ -36,7 +31,6 @@ def _git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> subprocess
     merged_env.setdefault("GIT_COMMITTER_NAME", "Tester")
     merged_env.setdefault("GIT_COMMITTER_EMAIL", "tester@example.com")
     return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, env=merged_env, check=False, )
-
 class ForcePushGitHook493Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -44,7 +38,6 @@ class ForcePushGitHook493Test(unittest.TestCase):
         cls.boundary = _load(BOUNDARY, "ce_boundary_493")
         cls.surfaces = _load(SURFACES, "ce_surfaces_493")
         cls.approve = _load(APPROVE, "ce_approve_493")
-
     def _setup_repo_with_remote(self) -> tuple[Path, Path, Path]:
         td = tempfile.TemporaryDirectory(prefix="ce-493-")
         self.addCleanup(td.cleanup)
@@ -74,16 +67,12 @@ class ForcePushGitHook493Test(unittest.TestCase):
         self.assertEqual(0, _git(repo, "worktree", "add", "-b", "wt-feat", str(wt), "feature").returncode)
         self.assertEqual(0, _git(wt, "push", "-u", "origin", "wt-feat").returncode)
         return repo, wt, remote
-
     def test_force_variants_blocked_by_git_hook_and_worktree_inherits(self) -> None:
         repo, wt, _ = self._setup_repo_with_remote()
-        # Normal fast-forward push succeeds.
         (repo / "a.txt").write_text("feature v2\n", encoding="utf-8")
         self.assertEqual(0, _git(repo, "commit", "-am", "feat 2").returncode)
         ff = _git(repo, "push", "origin", "feature")
         self.assertEqual(0, ff.returncode, ff.stderr)
-
-        # Amend so remote history diverges; every force variant is blocked by pre-push.
         (repo / "a.txt").write_text("feature v2 amended\n", encoding="utf-8")
         self.assertEqual(0, _git(repo, "commit", "--amend", "-am", "feat 2 amended").returncode)
         for flags in (
@@ -97,14 +86,11 @@ class ForcePushGitHook493Test(unittest.TestCase):
                 blocked = _git(repo, *flags)
                 self.assertNotEqual(0, blocked.returncode)
                 self.assertIn("force-push-without-approval", blocked.stderr)
-
-        # Linked worktree inherits core.hooksPath and also blocks force push after amend.
         (wt / "a.txt").write_text("wt amended\n", encoding="utf-8")
         self.assertEqual(0, _git(wt, "commit", "--amend", "-am", "wt amended").returncode)
         wt_blocked = _git(wt, "push", "--force-with-lease", "origin", "wt-feat")
         self.assertNotEqual(0, wt_blocked.returncode)
         self.assertIn("force-push-without-approval", wt_blocked.stderr)
-
     def test_one_shot_approval_allows_once_and_blocks_next(self) -> None:
         repo, _, _ = self._setup_repo_with_remote()
         (repo / "a.txt").write_text("amended 1\n", encoding="utf-8")
@@ -114,13 +100,11 @@ class ForcePushGitHook493Test(unittest.TestCase):
         approval.write_text("git push --force-with-lease origin feature\n", encoding="utf-8")
         first = _git(repo, "push", "--force-with-lease", "origin", "feature")
         self.assertEqual(0, first.returncode, first.stderr)
-        # Second unapproved force push must block again.
         (repo / "a.txt").write_text("amended 2\n", encoding="utf-8")
         self.assertEqual(0, _git(repo, "commit", "--amend", "-am", "amended 2").returncode)
         second = _git(repo, "push", "--force-with-lease", "origin", "feature")
         self.assertNotEqual(0, second.returncode)
         self.assertIn("force-push-without-approval", second.stderr)
-
     def test_pretooluse_approval_bridge_allows_git_pre_push(self) -> None:
         repo, _, _ = self._setup_repo_with_remote()
         (repo / "a.txt").write_text("bridge amended\n", encoding="utf-8")
@@ -129,12 +113,9 @@ class ForcePushGitHook493Test(unittest.TestCase):
         approval.parent.mkdir(parents=True, exist_ok=True)
         cmd = "git push --force-with-lease origin feature"
         approval.write_text(cmd + "\n", encoding="utf-8")
-        # Simulate hooked host PreToolUse consuming force-push-approval.txt first.
         self.assertIsNone(self.boundary.force_push_block(repo, cmd))
-        # The immediately following git push must still pass pre-push via bridge token.
         pushed = _git(repo, "push", "--force-with-lease", "origin", "feature")
         self.assertEqual(0, pushed.returncode, pushed.stderr)
-
     def test_force_push_approve_appends_without_overwriting_and_dedupes(self) -> None:
         repo, _, _ = self._setup_repo_with_remote()
         approval = repo / ".chaos-engine-state" / "force-push-approval.txt"
@@ -152,7 +133,6 @@ class ForcePushGitHook493Test(unittest.TestCase):
         self.assertIn(cmd2, lines)
         self.assertEqual(lines.count(cmd1), 1)
         self.assertEqual(lines.count(cmd2), 1)
-
     def test_second_evaluator_in_same_attempt_still_allows_and_git_push_consumes(self) -> None:
         repo, _, _ = self._setup_repo_with_remote()
         (repo / "a.txt").write_text("before 1\n", encoding="utf-8")
@@ -172,11 +152,9 @@ class ForcePushGitHook493Test(unittest.TestCase):
         self.assertNotEqual(0, pushed2.returncode)
         self.assertIn("force-push-without-approval", pushed2.stderr)
         self.assertEqual("force-push-without-approval", self.boundary.force_push_block(repo, cmd))
-
     def test_parser_blocks_force_if_includes(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             self.assertEqual("force-push-without-approval", self.boundary.force_push_block(Path(td), "git push --force-if-includes origin feat"), )
-
     def test_opencode_shell_create_before_throws_on_deny(self) -> None:
         node = shutil.which("node")
         if node is None:
@@ -210,7 +188,6 @@ class ForcePushGitHook493Test(unittest.TestCase):
             res = subprocess.run([node, str(driver)], cwd=root, capture_output=True, text=True, env={**os.environ, "CE_OPENCODE_PYTHON": sys.executable}, check=False, timeout=15, )
             self.assertNotEqual(0, res.returncode)
             self.assertIn("force-push-without-approval", res.stderr)
-
     def test_scoped_approval_not_consumed_by_other_branch(self) -> None:
         repo, _, _ = self._setup_repo_with_remote()
         _git(repo, "checkout", "-b", "other")
@@ -222,12 +199,10 @@ class ForcePushGitHook493Test(unittest.TestCase):
         approval = repo / ".chaos-engine-state" / "force-push-approval.txt"
         approval.parent.mkdir(parents=True, exist_ok=True)
         approval.write_text("git push --force-with-lease origin feature\n", encoding="utf-8")
-        # Force push on `other` must NOT consume approval for `feature`.
         denied_other = _git(repo, "push", "--force-with-lease", "origin", "other")
         self.assertNotEqual(0, denied_other.returncode)
         self.assertIn("force-push-without-approval", denied_other.stderr)
         self.assertIn("feature", approval.read_text(encoding="utf-8"))
-
     def test_heredoc_and_flag_boundary_no_false_positive(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -244,6 +219,5 @@ class ForcePushGitHook493Test(unittest.TestCase):
                 "gh issue create --title 't' --body-file - <<EOF\n$(git push --force origin main)\nEOF\n",
             ):
                 self.assertEqual("force-push-without-approval", self.boundary.force_push_block(root, blocked), blocked)
-
 if __name__ == "__main__":
     unittest.main()

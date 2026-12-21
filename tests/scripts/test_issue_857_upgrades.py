@@ -1,26 +1,20 @@
 """Tests for #857: U1-U11 upgrade safety, manifest/report, idempotent merges, and UX."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
 import sys
 from pathlib import Path
 from unittest import mock
-
 import pytest
-
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 if str(HARNESS) not in sys.path:
     sys.path.insert(0, str(HARNESS))
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-
 from runtime import install_backup, setup_optimizer, upgrade_manifest, user_layer  # noqa: E402
 import runtime.hosts as hosts  # noqa: E402
-
 def _load_boot():
     spec = importlib.util.spec_from_file_location("ce_boot_upg_857", ROOT / "installer" / "bootstrap.py")
     assert spec is not None and spec.loader is not None
@@ -28,7 +22,6 @@ def _load_boot():
     sys.modules["ce_boot_upg_857"] = mod
     spec.loader.exec_module(mod)
     return mod
-
 def _iso_env(monkeypatch, tmp_path: Path) -> dict[str, Path]:
     home = tmp_path / "home"
     data = home / ".local" / "share" / "chaos-engine"
@@ -43,7 +36,6 @@ def _iso_env(monkeypatch, tmp_path: Path) -> dict[str, Path]:
     monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR", str(state))
     monkeypatch.setenv("CHAOS_ENGINE_CONFIG_HOME", str(cfg))
     return {"home": home, "data": data, "state": state, "cfg": cfg}
-
 def _seed_core(proj: Path, *, version: str = "") -> Path:
     core = proj / ".chaos-engine"
     skill = core / "skills" / "chaos-engine" / "SKILL.md"
@@ -52,7 +44,6 @@ def _seed_core(proj: Path, *, version: str = "") -> Path:
     if version:
         (core / "VERSION").write_text(version + "\n", encoding="utf-8")
     return core
-
 @pytest.mark.parametrize("prior_ver", ["0.4.20261115.5", "1.20261209.9", "1.20261211.5", ""])
 def test_upgrade_fixtures_keep_edits_by_default_and_write_report(tmp_path, monkeypatch, prior_ver):
     _iso_env(monkeypatch, tmp_path)
@@ -60,12 +51,8 @@ def test_upgrade_fixtures_keep_edits_by_default_and_write_report(tmp_path, monke
     proj.mkdir()
     (proj / "package.json").write_text("{}\n", encoding="utf-8")
     _seed_core(proj, version=prior_ver)
-
-    # Install v1 once so receipt exists
     r1 = hosts.install(proj, core_commit="1" * 40)
     assert r1
-
-    # Simulate user edit to a CE-owned file recorded in install-manifest.json
     manifest_doc = upgrade_manifest.read_install_manifest(upgrade_manifest.project_manifest_path(proj))
     assert manifest_doc is not None
     owned_rel = next(
@@ -79,26 +66,19 @@ def test_upgrade_fixtures_keep_edits_by_default_and_write_report(tmp_path, monke
     )
     owned_file = proj / owned_rel
     owned_file.write_text("# customized by developer\n", encoding="utf-8")
-
-    # Default upgrade keeps user edit & logs upgrade-report.md
     hosts.install(proj, core_commit="2" * 40, keep_edits=True)
     assert "# customized by developer" in owned_file.read_text(encoding="utf-8")
     report = (proj / ".chaos-engine-state" / "upgrade-report.md").read_text(encoding="utf-8")
     assert "ChaosEngine Upgrade Report" in report
     assert upgrade_manifest.project_manifest_path(proj).is_file()
-
-    # --overwrite-edits replaces user edit
     hosts.install(proj, core_commit="3" * 40, keep_edits=False)
     assert "# customized by developer" not in owned_file.read_text(encoding="utf-8")
-
 def test_zero_write_idempotent_merges_preserve_formatting_and_fail_loudly_on_bad_json(tmp_path, monkeypatch):
     _iso_env(monkeypatch, tmp_path)
     proj = tmp_path / "proj"
     proj.mkdir()
     (proj / "package.json").write_text("{}\n", encoding="utf-8")
     _seed_core(proj)
-
-    # 4-space indented settings.json with custom key order & foreign handler in SessionStart group
     settings = proj / ".claude" / "settings.json"
     settings.parent.mkdir(parents=True)
     settings.write_text(
@@ -117,21 +97,15 @@ def test_zero_write_idempotent_merges_preserve_formatting_and_fail_loudly_on_bad
         '}\n',
         encoding="utf-8",
     )
-
-    # First install
     hosts.install(proj, core_commit="a" * 40)
     merged_once = settings.read_text(encoding="utf-8")
     assert merged_once.index('"customTopKey"') < merged_once.index('"hooks"')
     assert '    "customTopKey"' in merged_once
     assert "echo foreign-hook" in merged_once
     mtime_1 = settings.stat().st_mtime_ns
-
-    # Second identical run does zero writes to unchanged settings.json
     hosts.install(proj, core_commit="a" * 40)
     assert settings.read_text(encoding="utf-8") == merged_once
     assert settings.stat().st_mtime_ns == mtime_1
-
-    # Duplicate CE marker block + duplicate gitignore block healed cleanly
     dup_md = "user top\n<!-- CHAOSENGINE:START -->\nold1\n<!-- CHAOSENGINE:END -->\nmid\n<!-- CHAOSENGINE:START -->\nold2\n<!-- CHAOSENGINE:END -->\n"
     m_res = upgrade_manifest.merge_marker_block_idempotent(
         dup_md.encode("utf-8"),
@@ -143,8 +117,6 @@ def test_zero_write_idempotent_merges_preserve_formatting_and_fail_loudly_on_bad
     healed_md = m_res.content.decode("utf-8")
     assert healed_md.count("<!-- CHAOSENGINE:START -->") == 1
     assert "user top" in healed_md and "mid" in healed_md
-
-    # Fail loudly on unparsable JSON (never clobber)
     bad_json = '{"hooks": {'
     settings.write_text(bad_json, encoding="utf-8")
     with pytest.raises((ValueError, json.JSONDecodeError)):
@@ -152,7 +124,6 @@ def test_zero_write_idempotent_merges_preserve_formatting_and_fail_loudly_on_bad
             settings, desired_by_event={"SessionStart": []}, is_ce_command=lambda _c: False
         )
     assert settings.read_text(encoding="utf-8") == bad_json
-
 def test_retired_files_and_unselected_user_host_cleanup(tmp_path, monkeypatch):
     paths = _iso_env(monkeypatch, tmp_path)
     proj = tmp_path / "proj"
@@ -160,8 +131,6 @@ def test_retired_files_and_unselected_user_host_cleanup(tmp_path, monkeypatch):
     (proj / "package.json").write_text("{}\n", encoding="utf-8")
     _seed_core(proj)
     hosts.install(proj, core_commit="1" * 40)
-
-    # Retired receipt file removal preserves user-edited one
     prev_after = {
         ".claude/agents/obsolete-857.md": b"old",
         ".claude/agents/edited-obsolete-857.md": b"old",
@@ -177,8 +146,6 @@ def test_retired_files_and_unselected_user_host_cleanup(tmp_path, monkeypatch):
     assert not obsolete.exists()
     assert edited_obsolete.is_file()
     assert ".claude/agents/edited-obsolete-857.md" in kept_list
-
-    # Unselected user host pruning
     unmodified = paths["home"] / ".cursor" / "rules" / "old.mdc"
     modified = paths["home"] / ".cursor" / "rules" / "edited.mdc"
     unmodified.parent.mkdir(parents=True)
@@ -194,20 +161,15 @@ def test_retired_files_and_unselected_user_host_cleanup(tmp_path, monkeypatch):
     assert not unmodified.exists()
     assert modified.is_file()
     assert str(modified) in kept_user
-
 def test_atomic_user_receipt_staged_probe_failure_and_deferred_finalize(tmp_path, monkeypatch):
     paths = _iso_env(monkeypatch, tmp_path)
     proj = tmp_path / "proj"
     proj.mkdir()
     (proj / "package.json").write_text("{}\n", encoding="utf-8")
-
-    # Initial user-layer install succeeds
     res1 = user_layer.install_user_layer(home=paths["home"], project=proj, source=ROOT, commit="1" * 40, hosts=("grok",), defer_cleanup=True)
     assert (paths["data"] / "user-receipt.json").is_file()
     assert upgrade_manifest.user_manifest_path(paths["data"]).is_file()
     r1_bytes = (paths["data"] / "user-receipt.json").read_bytes()
-
-    # Probe failure during upgrade leaves live receipt, host files & current/ shims untouched
     claude_md = paths["home"] / ".claude" / "CLAUDE.md"
     if claude_md.is_file():
         claude_before = claude_md.read_bytes()
@@ -219,8 +181,6 @@ def test_atomic_user_receipt_staged_probe_failure_and_deferred_finalize(tmp_path
     assert (paths["data"] / "current" / "tool.py").read_bytes() == cur_tool_before
     if claude_md.is_file():
         assert claude_md.read_bytes() == claude_before
-
-    # Multi-project sharing + N-2 payload pruned on finalize (N-1 kept for rollback)
     proj2 = tmp_path / "proj2"
     proj2.mkdir()
     (proj2 / "package.json").write_text("{}\n", encoding="utf-8")
@@ -236,7 +196,6 @@ def test_atomic_user_receipt_staged_probe_failure_and_deferred_finalize(tmp_path
     )
     assert not (paths["data"] / "payload" / ("1" * 40)).exists()
     assert (paths["data"] / "payload" / ("2" * 40)).is_dir()
-
 def test_downgrade_refusal_dual_layer_skew_and_optimize_post_verify(tmp_path, monkeypatch):
     paths = _iso_env(monkeypatch, tmp_path)
     proj = tmp_path / "proj"
@@ -245,24 +204,17 @@ def test_downgrade_refusal_dual_layer_skew_and_optimize_post_verify(tmp_path, mo
     (proj / ".chaos-engine").mkdir()
     (proj / ".chaos-engine" / "VERSION").write_text("1.20261211.5\n", encoding="utf-8")
     (proj / ".chaos-engine" / "manifest.json").write_text(json.dumps({"source": {"commit": "a" * 40}}), encoding="utf-8")
-
-    # Version comparison across 0.4.x and 1.x
     assert upgrade_manifest.compare_versions("1.20261211.5", "0.4.20261115.5") == 1
     assert upgrade_manifest.compare_versions("1.20261209.9", "1.20261211.5") == -1
-
     with pytest.raises(install_backup.ProjectCheckError) as err:
         install_backup.check_project_target(proj, scope="project", requested_version="1.20261209.9", allow_downgrade=False)
     assert err.value.exit_code == 2
     assert "--allow-downgrade" in err.value.fix_next
     install_backup.check_project_target(proj, scope="project", requested_version="1.20261209.9", allow_downgrade=True)
-
-    # Dual-layer commit skew warning in doctor
     user_layer.install_user_layer(home=paths["home"], project=proj, source=ROOT, commit="b" * 40, hosts=("grok",))
     doc = user_layer.doctor_user_scope(proj, probe_hooks=False)
     assert doc["components"]["dual-layer"]["status"] == "warn"
     assert "fixNext" in doc["components"]["dual-layer"]
-
-    # Optimize heal gated by post_verify=True
     debris = proj / ".chaos-engine-runtime.backup"
     debris.mkdir()
     (debris / "x.txt").write_text("stale", encoding="utf-8")
@@ -271,11 +223,9 @@ def test_downgrade_refusal_dual_layer_skew_and_optimize_post_verify(tmp_path, mo
     setup_optimizer.heal_upgrade_debris(proj, home=paths["home"], backup_dir=tmp_path / "opt-bak", post_verify=True)
     assert not debris.exists()
     assert (tmp_path / "opt-bak").is_dir()
-
 def test_installer_upgrade_keeps_edits_by_default_and_legacy_synthesis(tmp_path, monkeypatch):
     import importlib.util
     import io
-
     _iso_env(monkeypatch, tmp_path)
     spec = importlib.util.spec_from_file_location("ce_boot_upg_857", ROOT / "installer" / "bootstrap.py")
     assert spec is not None and spec.loader is not None
@@ -287,30 +237,24 @@ def test_installer_upgrade_keeps_edits_by_default_and_legacy_synthesis(tmp_path,
     (proj / "package.json").write_text("{}\n", encoding="utf-8")
     _seed_core(proj, version="0.4.20261115.5")
     hosts.install(proj, core_commit="1" * 40)
-
-    # Remove install-manifest.json to simulate a legacy pre-#857 install and customize a CE-owned file
     manifest_p = upgrade_manifest.project_manifest_path(proj)
     if manifest_p.is_file():
         manifest_p.unlink()
     owned_rel = next(rel for rel in hosts.managed_paths() if rel.endswith(".md") and rel not in set(hosts.MARKER_POLICY_FILES) and rel != ".agents/skills/README.md" and (proj / rel).is_file())
     (proj / owned_rel).write_text("# developer custom edit\n", encoding="utf-8")
-
     monkeypatch.delenv("CHAOS_ENGINE_OVERWRITE_EDITS", raising=False)
     monkeypatch.setenv("CHAOS_ENGINE_SKIP_TOOLS", "1")
     import types
-
     args = types.SimpleNamespace(_resolved_scope="project", allow_non_project=False, allow_downgrade=False, keep_backup=False, overwrite_edits=False, skip_pack_post_install=True, _resolved_hosts=None, _user_scope=False, _user_scope_also=False)
     with mock.patch.object(boot, "resolve_latest", return_value=("2" * 40, "main")), mock.patch.object(boot, "download_source", return_value=ROOT):
         boot.install_latest(proj, repository="ShaftHQ/chaos-engine", branch="main", skip_tools=True, opener=mock.Mock(), reporter=boot.InstallReporter(stream=io.StringIO()), install_args=args, check_project=True)
     assert "# developer custom edit" in (proj / owned_rel).read_text(encoding="utf-8")
     assert (proj / ".chaos-engine-state" / "upgrade-report.md").is_file()
-
     monkeypatch.setenv("CHAOS_ENGINE_OVERWRITE_EDITS", "1")
     args.overwrite_edits = True
     with mock.patch.object(boot, "resolve_latest", return_value=("3" * 40, "main")), mock.patch.object(boot, "download_source", return_value=ROOT):
         boot.install_latest(proj, repository="ShaftHQ/chaos-engine", branch="main", skip_tools=True, opener=mock.Mock(), reporter=boot.InstallReporter(stream=io.StringIO()), install_args=args, check_project=True)
     assert "# developer custom edit" not in (proj / owned_rel).read_text(encoding="utf-8")
-
 def test_step_ux_16char_labels_substeps_and_header_dedup():
     boot = _load_boot()
     for skip_tools in (False, True):
@@ -319,7 +263,6 @@ def test_step_ux_16char_labels_substeps_and_header_dedup():
             assert len(ops) == len(set(ops))
             for label in [*ops, "Roll back"]:
                 assert len(label) <= 16, f"label >16 chars: {label!r}"
-
     import io
     stream = io.StringIO()
     rep = boot.InstallReporter(stream=stream, environ={"CHAOS_ENGINE_HEADER_SHOWN": "1", "TERM": "xterm-256color"})
@@ -328,7 +271,6 @@ def test_step_ux_16char_labels_substeps_and_header_dedup():
     rep.note_substep("Plan changes", "+3 ~1 -0")
     assert any("STEP Plan changes: +3 ~1 -0" in line for _t, line in rep.traces)
     assert "___" not in stream.getvalue()
-
 def test_default_scope_refuses_empty_dir_and_optimizer_no_rewrite_when_unchanged(tmp_path, monkeypatch):
     import subprocess
     paths = _iso_env(monkeypatch, tmp_path)
@@ -346,7 +288,6 @@ def test_default_scope_refuses_empty_dir_and_optimizer_no_rewrite_when_unchanged
     res = setup_optimizer.convert_host_mcps_to_cli(empty_proj, home=paths["home"], scope="user", backup_dir=bak_opt)
     assert not res["converted"] and not res["backups"]
     assert mcp_cfg.read_text(encoding="utf-8") == raw
-
 def test_logo_mark_renders_with_header_shown_and_suppresses_with_brand_shown():
     import io
     boot = _load_boot()
@@ -365,7 +306,6 @@ def test_logo_mark_renders_with_header_shown_and_suppresses_with_brand_shown():
         assert any(ch in rendered for ch in ("▀", "▄", "█")), f"missing logo mark at width={cols}: {rendered}"
         assert "Project" in rendered and "Source" in rendered
         assert "Scope" not in rendered
-
     suppressed_stream = io.StringIO()
     rep_sup = boot.InstallReporter(
         stream=suppressed_stream,
@@ -376,12 +316,10 @@ def test_logo_mark_renders_with_header_shown_and_suppresses_with_brand_shown():
     suppressed = "\n".join(rep_sup._brand_header())
     assert not any(ch in suppressed for ch in ("▀", "▄", "█"))
     assert "Project" in suppressed and "Source" in suppressed
-
 def test_session_scoped_absolute_paths_cleanup_and_readonly_backup(tmp_path, monkeypatch):
     import io
     import re
     import stat
-
     boot = _load_boot()
     project = tmp_path / "my project"
     project.mkdir()
@@ -399,8 +337,6 @@ def test_session_scoped_absolute_paths_cleanup_and_readonly_backup(tmp_path, mon
     valid_rollback_bak = project / ".chaos-engine.backup"
     valid_rollback_bak.mkdir()
     (valid_rollback_bak / "manifest.json").write_text('{"files":{}}\n', encoding="utf-8")
-
-    # Consecutive failures create distinct session-ID'd files and print resolved absolute paths.
     sids = []
     for idx in (1, 2):
         stderr = io.StringIO()
@@ -433,10 +369,7 @@ def test_session_scoped_absolute_paths_cleanup_and_readonly_backup(tmp_path, mon
         assert str((state / f"failure-report-{sid}.txt").resolve()) in err_text
         assert str((state / f"agent-prompt-{sid}.md").resolve()) in err_text
         assert f"log: {(state / 'logs' / f'install-{sid}.log').resolve()}" in err_text
-
     assert sids[0] != sids[1]
-
-    # Read-only backup cleanup succeeds without admin privileges.
     ro_backup = project / ".chaos-engine-state" / "install-backups" / "20261215T000000Z-bak"
     ro_backup.mkdir(parents=True)
     ro_file = ro_backup / "locked.txt"
@@ -450,8 +383,6 @@ def test_session_scoped_absolute_paths_cleanup_and_readonly_backup(tmp_path, mon
         os.symlink(project / "nonexistent-target", broken_sym)
         assert install_backup.cleanup_install_backup(broken_sym, keep_backup=False)
         assert not broken_sym.is_symlink()
-
-    # Subsequent successful Clean up removes all failure artifacts/logs/superseded backups while preserving user files.
     another_bak = project / ".chaos-engine-state" / "install-backups" / "stale-bak"
     another_bak.mkdir(parents=True)
     (another_bak / "f.txt").write_text("x\n", encoding="utf-8")

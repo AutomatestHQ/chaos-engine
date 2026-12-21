@@ -1,13 +1,10 @@
 """ICM Architect companion integration (#6001)."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 import sys
 if str(ROOT / 'harness') not in sys.path:
@@ -17,7 +14,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root, installer_entry, references_root, runtime_root, skills_root  # noqa: E402
 VENDOR = vendor_root(ROOT) / "icm-architect"
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -25,7 +21,6 @@ def load(path: Path, name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 class IcmArchitectVendorTests(unittest.TestCase):
     def test_pin_and_skill_layout(self):
         pin = json.loads((VENDOR / "PIN.json").read_text(encoding="utf-8"))
@@ -43,17 +38,14 @@ class IcmArchitectVendorTests(unittest.TestCase):
             self.assertTrue(path.is_file(), rel)
             digest = __import__("hashlib").sha256(path.read_bytes()).hexdigest()
             self.assertEqual(digest, pin["files"][rel], rel)
-
 class IcmArchitectHostsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.hosts = load(runtime_root(ROOT) / "hosts.py", "hosts_icm_6001")
-
     def test_companion_constants(self):
         self.assertIn(self.hosts.ICM_ARCHITECT_PLUGIN_NAME, self.hosts.COMPANION_PLUGIN_NAMES)
         self.assertIn(self.hosts.ICM_ARCHITECT_PLUGIN_NAME, self.hosts.ADVISORY_COMPANION_PLUGIN_NAMES, )
         self.assertNotIn(self.hosts.ICM_ARCHITECT_PLUGIN_NAME, self.hosts.INTENSITY_COMPANION_PLUGIN_NAMES, )
-
     def test_rematerialize_icm_architect(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
@@ -63,12 +55,10 @@ class IcmArchitectHostsTests(unittest.TestCase):
             self.assertTrue(skill.is_file())
             self.assertTrue((project / "plugins/icm-architect/UPSTREAM.md").is_file())
             self.assertTrue((project / "plugins/icm-architect/.claude-plugin/plugin.json").is_file())
-
 class IcmArchitectInstallTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.install = load(installer_entry(ROOT, "install.py"), "install_icm_6001")
-
     def test_bundle_default_and_without_flag(self):
         self.assertIn("icm-architect", self.install.DEFAULT_BUNDLE_COMPONENTS)
         options = self.install.normalize_bundle_options({"icm-architect": False})
@@ -77,12 +67,10 @@ class IcmArchitectInstallTests(unittest.TestCase):
         install = next(action.choices["install"] for action in parser._actions if getattr(action, "choices", None) and "install" in action.choices)
         flags = {opt for action in install._actions for opt in action.option_strings}
         self.assertIn("--without-icm-architect", flags)
-
 class IcmArchitectLifecycleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.life = load(hooks_root(ROOT) / "lifecycle.py", "life_icm_6001")
-
     def test_advisory_not_required_intensity(self):
         self.assertEqual(self.life.COMPANION_NAMES, ("caveman", "ponytail"))
         self.assertEqual(self.life.ADVISORY_COMPANION_NAMES, ("icm-architect",))
@@ -91,14 +79,11 @@ class IcmArchitectLifecycleTests(unittest.TestCase):
             skill = root / "plugins/icm-architect/skills/icm-architect/SKILL.md"
             skill.parent.mkdir(parents=True)
             skill.write_text("---\nname: icm-architect\n---\n", encoding="utf-8")
-            # Also plant intensity companions so required lines stay stable.
             for name in ("caveman", "ponytail"):
                 path = root / f"plugins/{name}/skills/{name}/SKILL.md"
                 path.parent.mkdir(parents=True)
                 path.write_text(f"---\nname: {name}\n---\n", encoding="utf-8")
-            # Force search from tmp by chdir
             import os
-
             previous = os.getcwd()
             try:
                 os.chdir(root)
@@ -108,7 +93,6 @@ class IcmArchitectLifecycleTests(unittest.TestCase):
         self.assertIn("Advisory companion (design/structure): load", context)
         self.assertIn("icm-architect", context)
         self.assertNotIn("Required companion: read and follow `plugins/icm-architect", context)
-
 class IcmArchitectPhraseGates(unittest.TestCase):
     def test_readme_and_notices_phrases(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -124,6 +108,5 @@ class IcmArchitectPhraseGates(unittest.TestCase):
         self.assertIn("references/design-loop.md", index_text)
         design = (references_root(ROOT) / "design-loop.md").read_text(encoding="utf-8")
         self.assertIn("ICM Architect", design)
-
 if __name__ == "__main__":
     unittest.main()

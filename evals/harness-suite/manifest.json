@@ -337,6 +337,23 @@
     {"id":"fa_abc_cba_thermal_drift","set":"regression","area":"hooks","source_issue":1071,"module":"tests.scripts.test_bench_gate_wave1","k":1,"runner":"unittest"},
     {"id":"fa_inconclusive_rss_gate","set":"regression","area":"hooks","source_issue":1071,"module":"tests.scripts.test_bench_gate_wave1","k":1,"runner":"unittest"},
     {"id":"fa_oracle_insensitive_mutants","set":"regression","area":"hooks","source_issue":1071,"module":"tests.scripts.test_bench_gate_wave1","k":1,"runner":"unittest"},
-    {"id":"fa_hygiene_binary_split","set":"regression","area":"hooks","source_issue":1071,"module":"tests.scripts.test_review_backtest","k":1,"runner":"unittest"}
+    {"id":"fa_hygiene_binary_split","set":"regression","area":"hooks","source_issue":1071,"module":"tests.scripts.test_review_backtest","k":1,"runner":"unittest"},
+    {"id":"repixel_layer_dag_and_adr_index_guard","set":"regression","area":"hooks","source_issue":1116,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"artcraft_models_folder_mount_guard","set":"regression","area":"hooks","source_issue":1116,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"noca_assessor_ineligible_and_stale_digest_reject","set":"regression","area":"hooks","source_issue":1121,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"noca_short_dummy_key_redaction_safety","set":"regression","area":"hooks","source_issue":1121,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"noca_loopback_broker_unauth_reject","set":"regression","area":"hooks","source_issue":1121,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"noca_uncertain_mutation_no_blind_replay","set":"regression","area":"hooks","source_issue":1121,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"scg_scip_bracket_descriptor_parse","set":"regression","area":"hooks","source_issue":1129,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"scg_dirty_worktree_overlay_precedence","set":"regression","area":"hooks","source_issue":1129,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"scg_explore_24k_budget_no_spill","set":"regression","area":"hooks","source_issue":1129,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"scg_scip_downgrade_guard_refusal","set":"regression","area":"hooks","source_issue":1129,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"nvs_sc10_closed_fence_registry_redirect","set":"regression","area":"hooks","source_issue":1133,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"nvs_mcp_json_lptp_homoglyph_block","set":"regression","area":"hooks","source_issue":1133,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"nvs_skill_eval_negative_uplift_ratchet","set":"regression","area":"hooks","source_issue":1133,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"nvs_codex_copy_and_prune_cap_guard","set":"regression","area":"hooks","source_issue":1133,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"nle_filmcraft_confinement_and_arena_cap","set":"regression","area":"hooks","source_issue":1139,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"nle_catchup_locked_track_merge_guard","set":"regression","area":"hooks","source_issue":1139,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
+    {"id":"nle_sc11_unpinned_git_reset_block","set":"regression","area":"hooks","source_issue":1139,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"}
   ]
 }

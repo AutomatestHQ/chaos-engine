@@ -1414,9 +1414,15 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
         parser.add_argument("--triage", default="", help="triage mode e.g. multi-file (#495 REQ-2)")
         parser.add_argument("--session-id", default="", help="optional session scope (#495 REQ-5)")
         parser.add_argument("--ticket", default="", help="canonical ticket key (#1085)")
+        parser.add_argument("--defect", default="", help="record a defect fix attempt (#1123)")
         parser.add_argument("--dismiss", action="store_true", help="retire a stale checkpoint (#864)")
         parser.add_argument("--archive", action="store_true", help="archive a stale checkpoint (#864)")
         ns = parser.parse_args(args)
+        if ns.defect:
+            from runtime.run_discipline import record_attempt
+            report = record_attempt(Path(ns.workdir or "."), ns.defect)
+            print(report["message"] or f"{ns.defect}: attempt {report['attempts']}")
+            return 0
         if ns.dismiss or ns.archive:
             state_step = "archived" if ns.archive else "dismissed"
             record(ns.task, state_step, next_action=ns.next_action or state_step, workdir=ns.workdir, session_id=ns.session_id)
@@ -1479,6 +1485,8 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
                 return 0
             verdict = STOP_NOW if spent else "ok"
             print(f"{ns.task}: {elapsed:.0f}/{ns.minutes:.0f} min; {verdict}")
+            from runtime.run_discipline import budget_report
+            print(budget_report(time.time() - elapsed * 60.0, float(ns.minutes) * 60.0))
             if spent:
                 planned_stop(ns.task, "budget")
                 _save_handoff(ns.task)

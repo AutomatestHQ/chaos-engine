@@ -1,7 +1,5 @@
 """Offline SHAFT detection and version-pinned skills (issue 33)."""
-
 from __future__ import annotations
-
 import io
 import json
 import os
@@ -16,16 +14,12 @@ from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
-
-# unittest discovery imports this module. pytest is not required for that path.
 try:
     import pytest
 except ModuleNotFoundError:
     pytest = None
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bash_path import posix_bash  # noqa: E402
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -33,23 +27,19 @@ from runtime.repo_layout import installer_entry, packs_root  # noqa: E402
 OLD = "10.4.20261108"
 NEW = "10.4.20261112"
 REPO = "AutomatestHQ/shaft"
-
 def _modules():
     import importlib.util
-
     def load(name, path):
         spec = importlib.util.spec_from_file_location(name, path)
         module = importlib.util.module_from_spec(spec)
         sys.modules[name] = module
         spec.loader.exec_module(module)
         return module
-
     boot = load("ce_boot_shaft", installer_entry(ROOT, "bootstrap.py"))
     detect = load("ce_detect_shaft", packs_root(ROOT) / "shaft" / "detect.py")
     sync = load("ce_sync_shaft", packs_root(ROOT) / "shaft" / "sync.py")
     install = load("ce_install_shaft", installer_entry(ROOT, "install.py"))
     return boot, detect, sync, install
-
 def _files(tag: str) -> dict[str, bytes]:
     files = {f"shaft-guide/f{index}.md": b"same\n" for index in range(100)}
     files.update({f"references/r{index}.md": b"same-ref\n" for index in range(16)})
@@ -65,11 +55,9 @@ def _files(tag: str) -> dict[str, bytes]:
     files["post-install.json"] = b"{}\n"
     assert sum(1 for path in files if (path.startswith("shaft-") or path.startswith("references/")) and not path.startswith("shaft-upgrader/")) == 119
     return files
-
 def _index_trees(boot, files: dict[str, bytes]) -> tuple[str, dict[str, dict], dict[str, bytes]]:
     trees: dict[str, dict] = {}
     blobs: dict[str, bytes] = {}
-
     def directory(paths: dict[str, bytes]) -> str:
         grouped: dict[str, dict[str, bytes]] = {}
         entries = []
@@ -88,12 +76,10 @@ def _index_trees(boot, files: dict[str, bytes]) -> tuple[str, dict[str, dict], d
         tree_sha = boot.git_tree_sha1(body)
         trees[tree_sha] = {"sha": tree_sha, "truncated": False, "tree": [{"path": name, "mode": "100644" if kind == "blob" else "040000", "type": kind, "sha": sha} for _mode, name, sha, kind in entries], }
         return tree_sha
-
     skills = directory(files)
     root_sha = boot.git_tree_sha1([("40000", "shaft-skills", skills)])
     trees[root_sha] = {"sha": root_sha, "truncated": False, "tree": [{"path": "shaft-skills", "mode": "040000", "type": "tree", "sha": skills}], }
     return root_sha, trees, blobs
-
 class _ShaftServer:
     def __init__(self, boot, extra: dict[str, bytes] | None = None):
         self.hits: list[str] = []
@@ -110,10 +96,8 @@ class _ShaftServer:
             self.blobs.update(blobs)
             self.by_commit[commit] = payload
         self.latest = NEW
-
     def start(self):
         server = self
-
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 parsed = urlparse(self.path)
@@ -160,19 +144,15 @@ class _ShaftServer:
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
-
             def log_message(self, *_args):
                 return
-
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
         return f"http://127.0.0.1:{self.port}"
-
     def close(self):
         self.httpd.shutdown()
-
 def _pom(version: str, artifact: str = "SHAFT_ENGINE") -> str:
     return f"""<project>
       <dependencies>
@@ -184,7 +164,6 @@ def _pom(version: str, artifact: str = "SHAFT_ENGINE") -> str:
       </dependencies>
     </project>
     """
-
 def _prepare(project: Path, source: Path, origin: str, sync, monkeypatch, removed=None, requested=None):
     monkeypatch.setenv("CHAOS_ENGINE_CACHE_DIR", str(project / ".cache"))
     monkeypatch.setenv("CHAOS_ENGINE_USER_DIR", str(project / ".ce-user"))
@@ -194,7 +173,6 @@ def _prepare(project: Path, source: Path, origin: str, sync, monkeypatch, remove
     monkeypatch.delenv("CHAOS_ENGINE_NO_AUTO_ADDONS", raising=False)
     monkeypatch.delenv("CHAOS_ENGINE_SHAFT_SKILLS_VERSION", raising=False)
     return sync.prepare(project, source, __import__("urllib.request", fromlist=["urlopen"]).urlopen, requested=requested, removed=removed)
-
 def test_maven_gradle_parent_and_caps(tmp_path, monkeypatch):
     _boot, detect, sync, install = _modules()
     server = _ShaftServer(_boot)
@@ -293,7 +271,6 @@ def test_maven_gradle_parent_and_caps(tmp_path, monkeypatch):
         assert len(server.hits) == calls
     finally:
         server.close()
-
 def test_unknown_version_then_reuse_and_upgrade_downloads(tmp_path, monkeypatch, capsys):
     boot, _detect, sync, _install = _modules()
     server = _ShaftServer(boot)
@@ -352,7 +329,6 @@ def test_unknown_version_then_reuse_and_upgrade_downloads(tmp_path, monkeypatch,
         assert sync.prepare.downloads == 0
     finally:
         server.close()
-
 def test_dry_run_line_opt_out_doctor_and_failures(tmp_path, monkeypatch, capsys):
     boot, detect, sync, install = _modules()
     server = _ShaftServer(boot)
@@ -465,7 +441,6 @@ def test_dry_run_line_opt_out_doctor_and_failures(tmp_path, monkeypatch, capsys)
         server.corrupt = False
     finally:
         server.close()
-
 def test_install_sh_pins_skills_and_leaves_host_skill_dirs(tmp_path, monkeypatch):
     boot, _detect, _sync, _install = _modules()
     server = _ShaftServer(boot)
@@ -504,17 +479,14 @@ def test_install_sh_pins_skills_and_leaves_host_skill_dirs(tmp_path, monkeypatch
         assert "SHAFT_ENGINE" not in completed.stderr or "chaos-engine/bootstrap.py" not in completed.stderr
     finally:
         server.close()
-
 def test_harness_fixture_origin_does_not_capture_shaft_downloads(monkeypatch):
     _boot, _detect, sync, _install = _modules()
     seen: list[str] = []
     headers: list[str | None] = []
-
     def opener(request, timeout=60):
         seen.append(request.full_url)
         headers.append(request.get_header("Authorization"))
         raise urllib.error.URLError("stop")
-
     monkeypatch.setenv("CHAOS_ENGINE_FIXTURE_ORIGIN", "http://127.0.0.1:1")
     monkeypatch.delenv("CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN", raising=False)
     token_fn = lambda: ("shaft-test-token", "test")
@@ -525,17 +497,14 @@ def test_harness_fixture_origin_does_not_capture_shaft_downloads(monkeypatch):
         sync._read(opener, url)
     assert seen == [url]
     assert headers == ["Bearer shaft-test-token"]
-
 _ABSENT = object()
 _MISSING_SKILLS = {"warning": ("SHAFT skills are not installed. " "Run the installer or pass --with-shaft-engine-users."), "fixNext": "fix-next: rerun the installer or pass --with-shaft-engine-users", }
-
 class DoctorNoteTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if str(ROOT) not in sys.path:
             sys.path.insert(0, str(ROOT))
         cls.sync = _modules()[2]
-
     def _project(self, *, version=None, tag=_ABSENT, denied=False, kind="user"):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -557,12 +526,10 @@ class DoctorNoteTests(unittest.TestCase):
             state.mkdir(parents=True)
             (state / "addon-denials.json").write_text(json.dumps({"denied": ["shaft-engine-users"]}) + "\n", encoding="utf-8", )
         return project
-
     def test_missing_skills_warn_to_install(self):
         self.assertEqual(_MISSING_SKILLS, self.sync.doctor_note(self._project()))
         self.assertEqual(_MISSING_SKILLS, self.sync.doctor_note(self._project(tag="")))
         self.assertEqual(_MISSING_SKILLS, self.sync.doctor_note(self._project(version="1.0-SNAPSHOT")), )
-
     def test_denied_and_kind_none_stay_silent(self):
         self.assertIsNone(self.sync.doctor_note(self._project(denied=True)))
         self.assertIsNone(self.sync.doctor_note(self._project(tag="", denied=True)))
@@ -570,7 +537,6 @@ class DoctorNoteTests(unittest.TestCase):
         self.assertIsNone(self.sync.doctor_note(self._project(kind="empty")))
         self.assertIsNone(self.sync.doctor_note(self._project(kind="core")))
         self.assertIsNone(self.sync.doctor_note(self._project(kind="plain", denied=True)))
-
     def test_version_mismatch_matches_detect_including_when_denied(self):
         project = self._project(version=NEW, tag=OLD)
         note = self.sync.doctor_note(project)
@@ -582,13 +548,11 @@ class DoctorNoteTests(unittest.TestCase):
         self.assertEqual(self.sync.detect.doctor_note(denied), denied_note)
         self.assertEqual(note["warning"], denied_note["warning"])
         self.assertEqual(note["fixNext"], denied_note["fixNext"])
-
     def test_matching_tag_and_unknown_version_do_not_warn_of_mismatch(self):
         self.assertIsNone(self.sync.doctor_note(self._project(version=NEW, tag=NEW)))
         unknown = self._project(version="1.0-SNAPSHOT", tag=OLD)
         self.assertIsNone(self.sync.doctor_note(unknown))
         self.assertIsNone(self.sync.detect.doctor_note(unknown))
-
     def test_provision_agentic_tools_idempotent_and_non_shaft_zero_touch(self):
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
@@ -597,18 +561,13 @@ class DoctorNoteTests(unittest.TestCase):
             plain = base / "plain"
             plain.mkdir()
             calls: list[list[str]] = []
-
             def fake_runner(argv, **kwargs):
                 calls.append([str(x) for x in argv])
                 return subprocess.CompletedProcess(argv, 0, "{}", "")
-
             env = {"CHAOS_ENGINE_USER_HOME": str(home), "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1"}
-            # Non-SHAFT project stays strictly zero-touch.
             self.assertEqual("absent", self.sync.provision_agentic_tools(plain, lambda *a, **k: None, runner=fake_runner, environ=env)["status"], )
             self.assertIsNone(self.sync.detect.doctor_readiness(plain, environ=env))
             self.assertEqual([], calls)
-
-            # SHAFT project triggers provisioning once, then skips idempotently once receipt + jars exist.
             shaft_proj = base / "shaft-app"
             shaft_proj.mkdir()
             (shaft_proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
@@ -621,7 +580,6 @@ class DoctorNoteTests(unittest.TestCase):
             script_blob = self.sync.bootstrap.git_blob_sha1(script_bytes)
             scripts_sha = "b" * 40
             mcp_sha = "c" * 40
-
             def fake_opener(req, timeout=60):
                 url = req.full_url if hasattr(req, "full_url") else str(req)
                 seen_urls.append(url)
@@ -632,7 +590,6 @@ class DoctorNoteTests(unittest.TestCase):
                 if url.endswith(f"/git/trees/{mcp_sha}"):
                     return io.BytesIO(json.dumps({"tree": [{"path": "install_shaft_agentic_tools.py", "type": "blob", "sha": script_blob, }]}).encode())
                 return io.BytesIO(script_bytes)
-
             res1 = self.sync.provision_agentic_tools(shaft_proj, fake_opener, runner=fake_runner, environ=env)
             self.assertEqual("installed", res1["status"])
             self.assertEqual(1, len(calls))
@@ -642,13 +599,10 @@ class DoctorNoteTests(unittest.TestCase):
             self.assertIn("claude", calls[0])
             self.assertIn(NEW, calls[0])
             self.assertTrue(any("install_shaft_agentic_tools.py" in u for u in seen_urls))
-
-            # Explicit clients override .claude presence; mismatching blob fails closed; unpinned ref never floats main.
             res_codex = self.sync.provision_agentic_tools(shaft_proj, fake_opener, runner=fake_runner, environ=env, clients=("codex",))
             self.assertEqual("installed", res_codex["status"])
             self.assertEqual("codex", res_codex["client"])
             self.assertIn("codex", calls[1])
-
             def bad_blob_opener(req, timeout=60):
                 url = req.full_url if hasattr(req, "full_url") else str(req)
                 if url.endswith(f"/git/trees/{mcp_sha}"):
@@ -656,12 +610,10 @@ class DoctorNoteTests(unittest.TestCase):
                 if "raw.githubusercontent.com" in url:
                     return io.BytesIO(b"print('tampered')\n")
                 return fake_opener(req, timeout=timeout)
-
             res_bad = self.sync.provision_agentic_tools(shaft_proj, bad_blob_opener, runner=fake_runner, environ=env)
             self.assertEqual("failed", res_bad["status"])
             self.assertEqual("blob-hash-mismatch", res_bad["error"])
             self.assertEqual(2, len(calls))
-
             unpinned_proj = base / "unpinned-shaft"
             unpinned_proj.mkdir()
             (unpinned_proj / "pom.xml").write_text(_pom("1.0-SNAPSHOT"), encoding="utf-8")
@@ -671,8 +623,6 @@ class DoctorNoteTests(unittest.TestCase):
             self.assertEqual("unpinned", res_unpinned["reason"])
             self.assertEqual([], unpinned_urls)
             self.assertEqual(2, len(calls))
-
-            # Tag-only receipt resolves commit via _commit_for; missing tree entry fails closed.
             tag_only_proj = base / "tag-only-shaft"
             tag_only_proj.mkdir()
             (tag_only_proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
@@ -680,50 +630,39 @@ class DoctorNoteTests(unittest.TestCase):
             tag_receipt = tag_only_proj / ".chaos-engine" / "addons" / "shaft-engine-users"
             tag_receipt.mkdir(parents=True)
             (tag_receipt / "receipt.json").write_text(json.dumps({"tag": NEW}) + "\n", encoding="utf-8")
-
             def tag_opener(req, timeout=60):
                 url = req.full_url if hasattr(req, "full_url") else str(req)
                 if url.endswith(f"/git/ref/tags/{NEW}"):
                     return io.BytesIO(json.dumps({"object": {"type": "commit", "sha": "a" * 40}}).encode())
                 return fake_opener(req, timeout=timeout)
-
             res_tag = self.sync.provision_agentic_tools(tag_only_proj, tag_opener, runner=fake_runner, environ=env)
             self.assertEqual("installed", res_tag["status"])
             self.assertEqual(3, len(calls))
-
             def missing_blob_opener(req, timeout=60):
                 url = req.full_url if hasattr(req, "full_url") else str(req)
                 if url.endswith(f"/git/trees/{mcp_sha}"):
                     return io.BytesIO(json.dumps({"tree": []}).encode())
                 return fake_opener(req, timeout=timeout)
-
             res_missing_blob = self.sync.provision_agentic_tools(shaft_proj, missing_blob_opener, runner=fake_runner, environ=env)
             self.assertEqual("failed", res_missing_blob["status"])
             self.assertEqual("missing-blob-sha", res_missing_blob["error"])
             self.assertEqual(3, len(calls))
-
-            # CI skips without CHAOS_ENGINE_SHAFT_AUTO_TOOLS=1; non-TTY local stdin auto-provisions.
             ci_env = {"CHAOS_ENGINE_USER_HOME": str(home), "CI": "true"}
             res_ci = self.sync.provision_agentic_tools(shaft_proj, fake_opener, runner=fake_runner, environ=ci_env)
             self.assertEqual("skipped", res_ci["status"])
             self.assertEqual("ci", res_ci["reason"])
             self.assertEqual(3, len(calls))
-
             non_tty_env = {"CHAOS_ENGINE_USER_HOME": str(home), "CHAOS_ENGINE_NO_INPUT": "1"}
             with mock.patch.object(self.sync.sys, "stdin", io.StringIO("")):
                 res_non_tty = self.sync.provision_agentic_tools(shaft_proj, fake_opener, runner=fake_runner, environ=non_tty_env)
             self.assertEqual("installed", res_non_tty["status"])
             self.assertEqual(4, len(calls))
             calls.pop()
-
-            # Opt-outs & offline honor skips (including CHAOS_ENGINE_SHAFT_AUTO_TOOLS=0).
             for flag_env in ({**env, "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "0"}, {**env, "CHAOS_ENGINE_NO_AUTO_ADDONS": "1"}, {**env, "CHAOS_ENGINE_SKIP_TOOLS": "1"}, {**env, "CHAOS_ENGINE_OFFLINE": "1"}, ):
                 with self.subTest(env=flag_env):
                     out = self.sync.provision_agentic_tools(shaft_proj, fake_opener, runner=fake_runner, environ=flag_env)
                     self.assertIn(out["status"], {"opt-out", "skipped"})
             self.assertEqual(3, len(calls))
-
-            # Populate agentic receipt + jars -> second run is unchanged for claude, but codex still triggers install.
             data_root = self.sync.detect.shaft_agentic_data_root(env)
             data_root.mkdir(parents=True, exist_ok=True)
             mcp_jar = data_root / "shaft-mcp.jar"
@@ -745,8 +684,6 @@ class DoctorNoteTests(unittest.TestCase):
             self.assertEqual("healthy", ready["shaft-skills"]["status"])
             self.assertEqual("healthy", ready["shaft-cli"]["status"])
             self.assertEqual("healthy", ready["shaft-mcp"]["status"])
-
-            # Denied project reports opt-out across absent components; _engine_doctor_lines avoids duplicate status.
             denied_proj = base / "denied-shaft"
             denied_proj.mkdir()
             (denied_proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
@@ -761,7 +698,6 @@ class DoctorNoteTests(unittest.TestCase):
             lines = install_mod._engine_doctor_lines({"shaftReadiness": denied_ready})
             self.assertIn("shaft-cli: opt-out", lines)
             self.assertNotIn("shaft-cli: opt-out (opt-out)", lines)
-
     def test_validate_synced_skills_catches_bad_frontmatter_size_links_and_contradictions(self):
         with tempfile.TemporaryDirectory() as td:
             addons = Path(td) / "addons"
@@ -772,7 +708,6 @@ class DoctorNoteTests(unittest.TestCase):
             (refs / "ok.md").write_text("# OK\n", encoding="utf-8")
             clean = self.sync.validate_synced_skills(addons)
             self.assertTrue(clean["ok"], clean)
-
             bad = addons / "shaft-engine-users" / "shaft-bad"
             bad.mkdir(parents=True)
             (bad / "SKILL.md").write_text("# Missing frontmatter\nSee [broken](references/missing.md)\n", encoding="utf-8")

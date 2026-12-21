@@ -437,10 +437,90 @@ def read_skill(sid: str, dest: Path, ref: str = UPSTREAM_SKILLS_REF, source_dir:
       return cand.read_text(encoding="utf-8"), str(cand)
   return _read_upstream_file(rel, ref, None)
 
+def craft_ai_dir() -> Path:
+  raw = os.environ.get("CRAFT_AI_DIR", "").strip()
+  if raw:
+    return Path(raw)
+  if os.name == "nt":
+    return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "ArtCraft"
+  if sys.platform == "darwin":
+    return Path.home() / "Library/Application Support/ArtCraft"
+  return Path.home() / ".config/ArtCraft"
+
+def _mounted(prefix: str) -> bool:
+  pref = str(Path(prefix))
+  try:
+    text = Path("/proc/mounts").read_text(encoding="utf-8")
+  except OSError:
+    return Path(pref).exists()
+  mounts = {line.split()[1] for line in text.splitlines() if len(line.split()) > 1}
+  return pref in mounts or any(pref.startswith(m.rstrip("/") + "/") for m in mounts if m not in {"/", "/media", "/mnt"})
+
+def models_folder(action: str = "status", dest: str = "", require_mount: str = "") -> tuple[int, dict]:
+  root = craft_ai_dir()
+  cfg = root / "connections.json"
+  doc = json.loads(cfg.read_text(encoding="utf-8")) if cfg.is_file() else {}
+  models = doc.get("models") if isinstance(doc.get("models"), dict) else {}
+  if require_mount and (require_mount.startswith("/media/") or require_mount.startswith("/mnt/")) and not _mounted(require_mount):
+    return 2, {"ok": False, "error": "large-data partition unmounted", "prefix": require_mount}
+  if action == "set":
+    target = Path(dest).expanduser()
+    usage = shutil.disk_usage(target if target.exists() else target.parent)
+    if usage.free < 512 * 1024 * 1024:
+      return 2, {"ok": False, "error": "staging_peak_bytes + 512 MiB free space required"}
+    models = {**models, "folder": str(target)}
+    doc["models"] = models
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = cfg.with_suffix(".tmp")
+    tmp.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, cfg)
+  return 0, {"ok": True, "dir": str(root), "models": models, "inline_ipc_max": 32 * 1024 * 1024}
+
+def confine_path(path: str, root: str) -> Path:
+  base = Path(root).resolve()
+  flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+  resolved = Path(path).resolve()
+  if not resolved.is_relative_to(base):
+    raise PermissionError(f"path escapes root: {path}")
+  if resolved.exists():
+    fd = os.open(resolved, flags)
+    os.close(fd)
+  return resolved
+
+def filmcraft_env(write_root: str) -> dict:
+  env = os.environ.copy()
+  scratch = Path(write_root) / ".xdg"
+  scratch.mkdir(parents=True, exist_ok=True)
+  env["XDG_CONFIG_HOME"] = str(scratch)
+  if sys.platform.startswith("linux"):
+    env["MALLOC_ARENA_MAX"] = "2"
+    env["RAYON_NUM_THREADS"] = "7"
+    env["CHAOS_NICE"] = "10"
+  return env
+
+def confine_args(args: list[str], read_root: str, write_root: str) -> list[str]:
+  out = []
+  suffixes = (".fcproj", ".ecproj", ".otio", ".mp4", ".mov", ".wav", ".png", ".jpg")
+  for arg in args:
+    raw = str(arg)
+    if raw.startswith("-") or not (("/" in raw) or raw.endswith(suffixes) or Path(raw).exists()):
+      out.append(raw)
+      continue
+    root = write_root if raw.endswith((".mp4", ".mov", ".wav", ".png", ".jpg")) else read_root
+    try:
+      out.append(str(confine_path(raw, root)))
+    except PermissionError:
+      if root != write_root:
+        out.append(str(confine_path(raw, write_root)))
+      else:
+        raise
+  return out
+
 def main(argv: list[str] | None = None) -> int:
   ap = argparse.ArgumentParser()
   sub = ap.add_subparsers(dest="cmd", required=True)
-  ps = {k: sub.add_parser(k) for k in ("inventory", "doctor", "install", "mcp-setup", "services", "exec", "sync-skills", "skill")}
+  ps = {k: sub.add_parser(k) for k in ("inventory", "doctor", "install", "mcp-setup", "services", "exec", "sync-skills", "skill", "models-folder")}
   for p in ps.values():
     p.add_argument("--json", action="store_true")
     p.add_argument("--dry-run", action="store_true")
@@ -471,6 +551,9 @@ def main(argv: list[str] | None = None) -> int:
     px.add_argument("--source-dir", type=Path, default=None)
   pk.add_argument("--verify", action="store_true")
   pl_.add_argument("app", choices=(*TOOL_REGISTRY, *LOCAL_WORKFLOW_SKILL_IDS))
+  ps["models-folder"].add_argument("--status", action="store_true")
+  ps["models-folder"].add_argument("--set", dest="models_set", default="")
+  ps["models-folder"].add_argument("--require-mount", default="")
 
   a, lb = ap.parse_args(argv), Path.home() / ".local/bin"
   rr, wr = str(a.read_root.expanduser().resolve()), str(a.write_root.expanduser().resolve())
@@ -480,9 +563,13 @@ def main(argv: list[str] | None = None) -> int:
     return 0
   if a.cmd == "doctor":
     md, ts = mcp_dir(), {k: {"gui": find_binary(k, str(s["gui_bin"])), "cli": find_binary(k, str(s["cli_bin"]))} for k, s in TOOL_REGISTRY.items()}
-    d = {"mcp_dir": str(md), "apps_json_present": (md / "apps.json").is_file(), "skills_cache_dir": str(skills_cache_dir()), "installed_cli_count": sum(1 for v in ts.values() if v["cli"]), "launcher": ts["craft-launcher"]["cli"], "gateway": ts["craft-ai-mcp"]["cli"], "tools": ts, "services": {s: _probe(s) for s in SERVICES}}
+    d = {"mcp_dir": str(md), "apps_json_present": (md / "apps.json").is_file(), "skills_cache_dir": str(skills_cache_dir()), "installed_cli_count": sum(1 for v in ts.values() if v["cli"]), "launcher": ts["craft-launcher"]["cli"], "gateway": ts["craft-ai-mcp"]["cli"], "tools": ts, "services": {s: _probe(s) for s in SERVICES}, "models_folder": models_folder()[1]}
     print(json.dumps(d, indent=2) if a.json else f"installed_cli={d['installed_cli_count']}/{len(TOOL_REGISTRY)}")
     return 0
+  if a.cmd == "models-folder":
+    code, doc = models_folder("set" if a.models_set else "status", a.models_set, a.require_mount)
+    print(json.dumps(doc, indent=2) if a.json else doc)
+    return code
   if a.cmd == "sync-skills":
     res = sync_skills(a.dest, a.ref, a.source_dir, a.dry_run, a.verify)
     print(json.dumps(res, indent=2) if a.json or a.dry_run else f"synced {res['count']} files to {res['dest']}")
@@ -555,16 +642,23 @@ def main(argv: list[str] | None = None) -> int:
     return 0
   ex = find_binary(a.app, str(TOOL_REGISTRY[a.app]["cli_bin"])) or str(TOOL_REGISTRY[a.app]["cli_bin"])
   ca = a.cli_args[1:] if a.cli_args and a.cli_args[0] == "--" else list(a.cli_args)
+  try:
+    ca = confine_args(ca, rr, wr)
+  except PermissionError as exc:
+    print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
+    return 2
+  env = filmcraft_env(wr) if a.app in {"filmcraft", "effectcraft"} else None
+  prefix = ["nice", "-n", "10"] if env and sys.platform.startswith("linux") else []
   if not a.mcp_tool:
     if a.dry_run:
-      print(json.dumps({"mode": "cli", "argv": [ex, *ca]}))
+      print(json.dumps({"mode": "cli", "argv": [*prefix, ex, *ca], "env": {k: env[k] for k in ("MALLOC_ARENA_MAX", "RAYON_NUM_THREADS", "XDG_CONFIG_HOME") if env and k in env}}))
       return 0
-    return subprocess.run([ex, *ca], check=False).returncode
-  mc = [ex, *mcp_args(a.app, rr, wr, True, binary=ex)]
+    return subprocess.run([*prefix, ex, *ca], check=False, env=env).returncode
+  mc = [*prefix, ex, *mcp_args(a.app, rr, wr, True, binary=ex)]
   if a.dry_run:
     print(json.dumps({"mode": "mcp-headless", "argv": mc, "tool": a.mcp_tool}))
     return 0
-  p = subprocess.run(mc, input=_rpc("tools/call", {"name": a.mcp_tool, "arguments": json.loads(a.mcp_args)}), text=True, capture_output=True, check=False)
+  p = subprocess.run(mc, input=_rpc("tools/call", {"name": a.mcp_tool, "arguments": json.loads(a.mcp_args)}), text=True, capture_output=True, check=False, env=env)
   sys.stdout.write(p.stdout)
   return p.returncode
 

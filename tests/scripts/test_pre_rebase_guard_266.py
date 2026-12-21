@@ -155,7 +155,6 @@ class PreRebaseTreeGuardTest(unittest.TestCase):
         self.assertEqual("", _git(self.repo, "status", "--porcelain").stdout.strip())
 
     def test_edge_cases_existing_secret_rename_binaries_and_login_json(self) -> None:
-        # Existing secrets.properties on both trees is NOT flagged as a new add.
         (self.repo / "secrets.properties").write_text("k=old\n", encoding="utf-8")
         _git(self.repo, "add", "-f", "secrets.properties")
         _git(self.repo, "commit", "-q", "-m", "shared secret")
@@ -168,7 +167,6 @@ class PreRebaseTreeGuardTest(unittest.TestCase):
         _git(self.repo, "checkout", "-q", "feature")
         self.assertEqual(0, self._run_cli("--pre-rebase", "target-mod").returncode)
 
-        # Rename of .gitignore counts as deletion.
         _git(self.repo, "checkout", "-q", "-b", "target-rename-gi", "main")
         _git(self.repo, "mv", ".gitignore", ".gitignore.bak")
         _git(self.repo, "commit", "-q", "-m", "rename gitignore")
@@ -177,7 +175,6 @@ class PreRebaseTreeGuardTest(unittest.TestCase):
         self.assertEqual(2, res.returncode)
         self.assertIn(".gitignore", res.stderr)
 
-        # New binaries and login.json while .gitignore is unchanged exit 2.
         for idx, name in enumerate(("app.apk", "app.ipa", "app.aab", "config/login.json")):
             branch = f"target-bad-{idx}"
             _git(self.repo, "checkout", "-q", "-b", branch, "main")
@@ -235,9 +232,7 @@ class PreRebaseTreeGuardTest(unittest.TestCase):
         _git(self.repo, "worktree", "add", "-q", "-b", "wt-branch", str(wt))
         self.assertTrue(self.guard.shares_git_directory(wt))
 
-        # Quoted pipe mention inside rg must NOT trigger R8 stash block.
         self.assertEqual("", self.guard.linked_worktree_stash_reason(('rg -n "foo|git stash|bar" hooks/guard.py',), wt), )
-        # Real piped / newline / chained git stash MUST still be blocked.
         for cmd in ("echo ok | git stash", "echo ok\ngit stash push -m wip", "true && git stash", ):
             with self.subTest(cmd=cmd):
                 reason = self.guard.linked_worktree_stash_reason((cmd,), wt)

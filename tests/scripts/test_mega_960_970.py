@@ -159,11 +159,9 @@ class TestRetroDistill968(unittest.TestCase):
             updated = json.loads(manifest.read_text(encoding="utf-8"))
             self.assertEqual(updated["repos"][0]["head"], head)
             self.assertEqual(updated["repos"][0]["version"], "2.0.0")
-            # Invalid JSON returns status=invalid cleanly instead of crashing.
             bad = Path(tmp) / "bad.json"
             bad.write_text("{not-json", encoding="utf-8")
             self.assertEqual(rd.detect_manifest_staleness(bad)["status"], "invalid")
-            # Missing recorded head/version + unsafe ../ entrypoint are flagged.
             m2 = Path(tmp) / "m2.json"
             m2.write_text(
                 json.dumps({"repos": [{"name": "d2", "path": str(repo), "entrypoints": ["../escape.py", "/etc/passwd"]}]}),
@@ -174,7 +172,6 @@ class TestRetroDistill968(unittest.TestCase):
             self.assertIn(("head", "missing-recorded-head"), issues)
             self.assertIn(("version", "missing-recorded-version"), issues)
             self.assertIn(("entrypoints", "unsafe-entrypoint"), issues)
-            # Empty path & string entrypoints must NOT audit cwd or iterate characters.
             m3 = Path(tmp) / "m3.json"
             m3.write_text(json.dumps({"repos": [{"name": "empty-path", "path": "", "entrypoints": "abc"}]}), encoding="utf-8")
             r3 = rd.detect_manifest_staleness(m3, apply=False)
@@ -185,12 +182,10 @@ class TestRetroDistill968(unittest.TestCase):
             self.assertIn(("entrypoints", "invalid-entrypoints"), {(d["field"], d.get("issue")) for d in r4["drift"]})
 
     def test_scrub_no_false_positives_and_retro_cli_distill(self) -> None:
-        # Ordinary identifiers must never be corrupted.
         self.assertEqual(
             rd.scrub_distill_text("Check skill_name skip_tests skeleton_key pkill_worker"),
             "Check skill_name skip_tests skeleton_key pkill_worker",
         )
-        # Newly covered secrets/paths (incl. quoted multi-word secrets, Basic auth, URL userinfo) must be redacted cleanly.
         leak = (
             'Leak ghr_1234567890abcdef glpat-1234567890abcdef auth=dummyval1234 '
             'secret="my super secret phrase" Authorization: Basic dXNlcjpwYXNzMTIz '
@@ -212,7 +207,6 @@ class TestRetroDistill968(unittest.TestCase):
             self.assertNotIn(bad, scrubbed)
         self.assertEqual(rd.route_pillar("Monthly budget review with sponsor"), "business")
         self.assertEqual(rd.route_pillar("Monthly pricing cap for customer SLA"), "business")
-        # Symlink target & symlink parent refused atomically.
         with _TD() as tmp:
             victim = Path(tmp) / "victim.txt"
             victim.write_text("SAFE", encoding="utf-8")
@@ -227,7 +221,6 @@ class TestRetroDistill968(unittest.TestCase):
             sym_dir.symlink_to(target_dir)
             with self.assertRaises(ValueError):
                 rd._atomic_write_text(sym_dir / "note.md", "X")
-        # End-to-end CLI smoke preserving **bold** markdown and honoring manifest excludedPaths.
         with _TD() as tmp:
             notes = Path(tmp) / "notes.md"
             notes.write_text("- **Bold rule:** Never leak /custom/private/file.txt\n", encoding="utf-8")
@@ -256,7 +249,6 @@ class TestRetroDistill968(unittest.TestCase):
             out = json.loads(proc.stdout)
             self.assertTrue(out["routed"][0]["text"].startswith("**Bold rule:**"))
             self.assertNotIn("/custom/private", out["routed"][0]["text"])
-            # Corrupt --manifest with --apply must fail closed (exit 2) without writing unscrubbed files.
             bad_m = Path(tmp) / "bad_manifest.json"
             bad_m.write_text("{corrupt", encoding="utf-8")
             kdir2 = Path(tmp) / "knowledge2"
@@ -281,7 +273,6 @@ class TestRetroDistill968(unittest.TestCase):
             )
             self.assertEqual(fail_proc.returncode, 2)
             self.assertFalse(kdir2.exists())
-            # Symlink --manifest with --apply must fail closed (exit 2).
             sym_m = Path(tmp) / "sym_manifest.json"
             sym_m.symlink_to(manifest)
             sym_proc = subprocess.run(
@@ -324,8 +315,6 @@ class TestHooksAndStores969(unittest.TestCase):
             self.assertEqual(dg._script_targets([cmd], parent), [])
             self.assertIsNone(dg._product_edit_path(r"(?:Bearer\s+abc/def)", parent))
             self.assertIsNone(dg._product_edit_path("# Title\n\nknowledge/a.md", parent))
-            # Negative: forged argparse comment, print('--help'), top-level write, extra args,
-            # AND all 7 R2 AST bypass shapes must NOT skip.
             bypass_cases = (
                 "# argparse\nPath('src/app.py').write_text('x')\n",
                 "print('--help')\nPath('x.py').write_text('1')\n",
@@ -341,7 +330,6 @@ class TestHooksAndStores969(unittest.TestCase):
             for snippet in bypass_cases:
                 self.assertFalse(dg._script_invoked_for_help_dg(snippet, ["--help"]), f"bypassed: {snippet!r}")
             self.assertFalse(dg._script_invoked_for_help_dg("import argparse\nargparse.ArgumentParser().parse_args()\n", ["write", "--help"]))
-            # Dynamic routes, Windows backslash paths with \n prefix, extensionless & >6-word spaced paths stay detected.
             self.assertIsNotNone(dg._product_edit_path("app/users/[id]/page.tsx", parent / "child"))
             self.assertIsNotNone(dg._product_edit_path("src/routes/[...rest]/+page.svelte", parent / "child"))
             self.assertIsNotNone(dg._product_edit_path("a b c d e f g/app.py", parent / "child"))
@@ -355,20 +343,16 @@ class TestHooksAndStores969(unittest.TestCase):
             cmd = "cd child && mkdir -p build/out"
             targets = dg._script_targets([cmd], parent)
             self.assertEqual(targets, [(child / "build" / "out").resolve().as_posix()])
-            # cd flags (-P, -L, -Pe, --) resolve to target dir, not flag token.
             self.assertEqual(dg._statement_cd_target("cd -P child", parent), child.resolve())
             self.assertEqual(dg._statement_cd_target("cd -Pe child", parent), child.resolve())
             self.assertEqual(dg._statement_cd_target("cd -L -- child", parent), child.resolve())
             self.assertEqual(rj._command_target_paths(("cd -P sibling",)), ["sibling"])
             self.assertEqual(rj._command_target_paths(("cd -Pe sibling",)), ["sibling"])
             self.assertEqual(rj._command_target_paths(("cd -- sibling",)), ["sibling"])
-            # Non-head `cd` inside commit messages must NOT be treated as a target path.
             self.assertEqual(rj._command_target_paths(('git commit -m "fix cd src/app.py"',)), [])
-            # Subshell cd wrapper stays scoped to the subshell.
             sub_targets = dg._script_targets(["(cd child && mkdir -p a/b) && mkdir -p c/d"], parent)
             self.assertIn((child / "a" / "b").resolve().as_posix(), sub_targets)
             self.assertIn((parent / "c" / "d").resolve().as_posix(), sub_targets)
-            # Heredoc after cd resolves relative paths against the cd target.
             hd_cmd = f"cd {child} && python3 - <<EOF\nopen('src/rel.py', 'w').write('x')\nEOF"
             self.assertEqual(dg._script_targets([hd_cmd], parent), [(child / "src" / "rel.py").resolve().as_posix()])
 
@@ -403,12 +387,10 @@ class TestHooksAndStores969(unittest.TestCase):
             venv_file.parent.mkdir(parents=True)
             venv_file.write_text("#!/bin/sh\n", encoding="utf-8")
             self.assertEqual(del_guard.path_reason(repo / ".venv", repo), "")
-            # Negative: ordinary untracked file is still refused by _git_reason (even outside /tmp allowlist).
             untracked = repo / "notes.txt"
             untracked.write_text("keep me\n", encoding="utf-8")
             self.assertEqual(del_guard._git_reason(repo / ".venv", repo), "")
             self.assertTrue(del_guard._git_reason(untracked, repo))
-            # Negative: force-tracked clean file inside ignored .venv must NOT be exempted.
             keep_tracked = repo / ".venv" / "KEEP_TRACKED.txt"
             keep_tracked.write_text("tracked\n", encoding="utf-8")
             _git(repo, "add", "-f", ".venv/KEEP_TRACKED.txt")
@@ -417,17 +399,14 @@ class TestHooksAndStores969(unittest.TestCase):
             _git(repo, "rm", "--cached", ".venv/KEEP_TRACKED.txt")
             _git(repo, "commit", "-m", "untrack inside venv")
             keep_tracked.unlink()
-            # Negative: symlink inside ignored .venv must NOT be exempted.
             sym_in_venv = repo / ".venv" / "dangling"
             sym_in_venv.symlink_to(repo / "missing-target")
             self.assertTrue(del_guard._git_reason(repo / ".venv", repo))
             sym_in_venv.unlink()
-            # Negative: nested .git inside ignored .venv must NOT be exempted.
             nested_repo = repo / ".venv" / "src" / "editable-pkg"
             nested_repo.mkdir(parents=True)
             (nested_repo / ".git").mkdir()
             self.assertTrue(del_guard._git_reason(repo / ".venv", repo))
-            # Store snapshot detached worktree is removable cleanly; named branch is NOT exempted; rc!=0 fails closed.
             head = _git(repo, "rev-parse", "HEAD").stdout.strip()
             snap = repo / ".git" / "chaos-engine" / "store-snapshot"
             snap.parent.mkdir(parents=True, exist_ok=True)
@@ -462,7 +441,6 @@ class TestHooksAndStores969(unittest.TestCase):
             self.assertEqual(st.store_if_stale_wall_seconds(), 300.0)
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS": "45"}):
                 self.assertEqual(st.store_if_stale_wall_seconds(), 45.0)
-            # Refresh timeout cleans up detached store-snapshot worktree.
             def _boom(_argv, _cwd):
                 raise subprocess.TimeoutExpired(_argv, 1)
 
@@ -508,7 +486,6 @@ class TestHooksAndStores969(unittest.TestCase):
 
         with _TD() as tmp:
             base = Path(tmp)
-            # 1. Multi-repo workspace parent is skipped by stores.refresh without hashing siblings.
             ws = base / "workspace"
             for name in ("repo-a", "repo-b"):
                 (ws / name / ".git").mkdir(parents=True)
@@ -520,7 +497,6 @@ class TestHooksAndStores969(unittest.TestCase):
                 self.assertEqual(st.refresh(ws, if_stale=True, sync_origin=False), 0)
             rev_mock.assert_not_called()
             self.assertIn("multi-repo parent", stderr_buf.getvalue())
-            # 2. Non-git single dir applies and resets _ACTIVE_WALL_CAP under if_stale=True.
             ng = base / "solo-nongit"
             ng.mkdir()
             (ng / "a.py").write_text("x = 1\n", encoding="utf-8")
@@ -537,7 +513,6 @@ class TestHooksAndStores969(unittest.TestCase):
             self.assertIsNotNone(seen_caps[0])
             self.assertEqual(seen_caps[0][0], 45.0)
             self.assertIsNone(st._ACTIVE_WALL_CAP.get())
-            # 3. Chained `gh pr merge ... && git worktree remove <clean-unlocked-wt>` vs strict denials.
             repo = _init_repo(base / "merge-repo")
             remote = base / "merge-remote.git"
             _git(base, "init", "--bare", str(remote))
@@ -607,7 +582,6 @@ class TestHooksAndStores969(unittest.TestCase):
             (wt / "dirty.tmp").unlink()
             self.assertEqual("", del_guard.check('bash scripts/mvn_retry.sh "$log_file"')[0])
             self.assertIn("Delete guard", del_guard.check('rm -f "$log_file"')[0])
-            # 4. rewrite_cli_paths rewrites env_doctor.py; _copy_payload & doctor reject symlinks/parents; atomic_io O_NOFOLLOW==0 + samestat.
             u_data = base / "u-data"
             payload = u_data / "payload" / "abc"
             (payload / "scripts" / "ci").mkdir(parents=True)
@@ -657,7 +631,6 @@ class TestHooksAndStores969(unittest.TestCase):
                     with self.assertRaises(OSError) as ctx2:
                         atomic_io.read_regular_file(real_f)
                     self.assertEqual(ctx2.exception.errno, errno.ELOOP)
-            # 5. tool.py entry --contract / --worker / --role delegate and pre-pr --project . --help + MAVEN_OPTS safety.
             tool_py = ROOT / "harness" / "tool.py"
             ec = subprocess.run([sys.executable, str(tool_py), "entry", "--contract"], cwd=ROOT, capture_output=True, text=True, check=False)
             self.assertEqual(ec.returncode, 0, ec.stderr)

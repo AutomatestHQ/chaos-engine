@@ -44,6 +44,7 @@ Code-verified CLI commands, MCP tools, supporting AI/media engines, and file for
   - `filmcraft-cli mcp [--headless] [--when-closed launch|headless|error] [--project <p.fcproj>]`
 - **MCP Tools (18):** `command_list`, `command_run`, `command_batch`, `doc_inspect`, `project_inspect`, `sequence_inspect`, `media_import`, `render_preview`, `render_frame`, `agent_folders`, plus 8 live-window UI tools.
 - **Formats & Engines:** `.fcproj`, `.fcpxml`, `.otio`, `.edl`, `.aaf`, `.omf`, `.mp4`/`.mov`/`.mkv`/`.webm`/`.mxf` (H.264, HEVC, AV1, ProRes, DNxHR, APV), 3D LUTs & scopes, parametric EQ/compressor/loudness DSP, local Whisper ASR captions (`.srt`/`.vtt`/`.scc`), and local Kokoro-82M neural CPU TTS (`filmcraft-tts`).
+- **Confinement & store:** `artcraft_ctl.py` validates `.fcproj`/`.otio` paths with `realpath` + `O_NOFOLLOW` inside `--read-root`/`--write-root`, sets isolated `XDG_CONFIG_HOME`, and on Linux injects `MALLOC_ARENA_MAX=2` and `RAYON_NUM_THREADS=7`. `craft-anything` stays a reverse-engineering workbench (`--restricted --project`) and is not an NLE. Shared models use `artcraft_ctl.py models-folder` and `connections.json` under `CRAFT_AI_DIR`. `craft-ai-core` `DEFAULT_MAX_INLINE_BYTES = 32 MiB`. `lightcraft#3493` keeps `lightcraft-cli` on pure-Rust `realesr-general-x4v3`. Batch: `repixel-cli --json --ai-store`.
 
 ## 4. EffectCraft (`storytold/effectcraft`, `v0.26.0`, `ai.storyteller.effectcraft`)
 

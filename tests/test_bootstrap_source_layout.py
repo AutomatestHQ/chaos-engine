@@ -1,14 +1,10 @@
 """Root-or-nested source prefix for the bootstrap (ShaftHQ/SHAFT_ENGINE#8057 R1).
-
 Offline fixtures only: a fake opener serves GitHub tree listings, raw blobs and
 tarballs. A bootstrap that only understands the nested ``chaos-engine/`` prefix
 fails the root-tree fixture.
 """
-
 from __future__ import annotations
-
 import sys
-
 import gzip
 import importlib.util
 import inspect
@@ -24,7 +20,6 @@ import unittest
 import urllib.error
 import unittest.mock as mock
 from pathlib import Path, PurePosixPath
-
 ROOT = Path(__file__).resolve().parents[1]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -34,16 +29,13 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import installer_entry  # noqa: E402
 COMMIT = "1" * 40
 REPOSITORY = "AutomatestHQ/chaos-engine"
-
 def load(name: str):
     spec = importlib.util.spec_from_file_location(f"ce_layout_{name}", ROOT / f"{name}.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 BOOT = load("bootstrap")
-
 SOURCE = {
     "skills/chaos-engine/SKILL.md": b"skill\n",
     "install.py": b"# installer\n",
@@ -60,17 +52,13 @@ SOURCE = {
     "references/CHANGELOG.md": b"kept: not at the root\n",
 }
 ORIGIN_ONLY = {"CONTRIBUTING.md", "CHANGELOG.md", ".github/workflows/ci.yml", "docs/research.md", "SECURITY.md", "CODE_OF_CONDUCT.md", "ROADMAP.md", "tests/test_x.py", }
-
 class Response(io.BytesIO):
     def __enter__(self):
         return self
-
     def __exit__(self, *_args):
         self.close()
-
 def blob(path: str, content: bytes) -> dict:
     return {"path": path, "mode": "100644", "type": "blob", "size": len(content), "sha": BOOT.git_blob_sha1(content), }
-
 def tree_entries(files: dict[str, bytes]) -> list[dict]:
     rows = [blob(path, content) for path, content in files.items()]
     dirs = sorted({str(PurePosixPath(p).parent) for p in files if "/" in p})
@@ -81,7 +69,6 @@ def tree_entries(files: dict[str, bytes]) -> list[dict]:
             expanded.add("/".join(parts[:i]))
     rows += [{"path": d, "mode": "040000", "type": "tree", "sha": "f" * 40} for d in sorted(expanded)]
     return rows
-
 def one_level(files: dict[str, bytes], tree_sha) -> list[dict]:
     rows = []
     for name in sorted({PurePosixPath(p).parts[0] for p in files}):
@@ -90,10 +77,8 @@ def one_level(files: dict[str, bytes], tree_sha) -> list[dict]:
         else:
             rows.append({"path": name, "mode": "040000", "type": "tree", "sha": tree_sha(name)})
     return rows
-
 def tree_sha_of(files: dict[str, bytes]) -> str:
     return BOOT.source_directory_tree_sha({k: (v, False) for k, v in files.items()})
-
 def tarball(files: dict[str, bytes], top: str = "AutomatestHQ-chaos-engine-1111111") -> bytes:
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode="w") as archive:
@@ -103,10 +88,8 @@ def tarball(files: dict[str, bytes], top: str = "AutomatestHQ-chaos-engine-11111
             info.mode = 0o644
             archive.addfile(info, io.BytesIO(content))
     return gzip.compress(raw.getvalue())
-
 class FakeGitHub:
     """Serves one commit whose repository is either root-layout or nested."""
-
     def __init__(self, repo_files: dict[str, bytes], *, fail_recursive=False, fail_raw=False):
         self.files = repo_files
         self.fail_recursive = fail_recursive
@@ -118,7 +101,6 @@ class FakeGitHub:
             sub = {p[len(top) + 1 :]: c for p, c in repo_files.items() if p.startswith(top + "/")}
             self.subtrees[tree_sha_of(sub)] = sub
             self.subtrees.setdefault(top, tree_sha_of(sub))
-
     def __call__(self, request, timeout=0):
         del timeout
         url = request.full_url if hasattr(request, "full_url") else str(request)
@@ -147,17 +129,14 @@ class FakeGitHub:
         if "codeload.github.com" in url or "/tarball/" in url:
             return Response(tarball(self.files))
         raise urllib.error.HTTPError(url, 404, "unexpected", {}, None)
-
 def download(fake: FakeGitHub, destination: Path) -> Path:
     # URL assertions require a cold blob cache. A warm git-oid cache skips the GET.
     cache = destination / "blob-cache"
     cache.mkdir(parents=True, exist_ok=True)
     with mock.patch.object(BOOT.time, "sleep"), mock.patch.dict(os.environ, {"CHAOS_ENGINE_CACHE_DIR": str(cache)}):
         return BOOT.download_source_remote(REPOSITORY, COMMIT, destination, opener=fake)
-
 def installed(source: Path) -> set[str]:
     return {p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file()}
-
 class RootLayoutTest(unittest.TestCase):
     def test_root_tree_fixture_installs_root_source(self):
         fake = FakeGitHub(dict(SOURCE))
@@ -168,20 +147,17 @@ class RootLayoutTest(unittest.TestCase):
         raw = [u for u in fake.urls if "raw.githubusercontent.com" in u]
         self.assertTrue(raw)
         self.assertFalse([u for u in raw if f"/{COMMIT}/chaos-engine/" in u], raw)
-
     def test_root_tree_tarball_fallback_verifies_root_identity(self):
         fake = FakeGitHub(dict(SOURCE), fail_raw=True)
         with _TD() as temporary:
             source = download(fake, Path(temporary))
             self.assertEqual(set(SOURCE) - ORIGIN_ONLY, installed(source))
         self.assertTrue(any("codeload.github.com" in u for u in fake.urls))
-
     def test_root_tree_tarball_when_listing_fails_is_bound_to_root_tree_sha(self):
         fake = FakeGitHub(dict(SOURCE), fail_recursive=True)
         with _TD() as temporary:
             source = download(fake, Path(temporary))
             self.assertEqual(set(SOURCE) - ORIGIN_ONLY, installed(source))
-
     def test_root_tree_tarball_with_tampered_bytes_fails_closed(self):
         fake = FakeGitHub(dict(SOURCE), fail_recursive=True)
         tampered = dict(SOURCE, **{"install.py": b"# evil\n"})
@@ -190,18 +166,15 @@ class RootLayoutTest(unittest.TestCase):
             cache = Path(temporary) / "blob-cache"
             cache.mkdir(parents=True, exist_ok=True)
             original = FakeGitHub.__call__
-
             def opener(request, timeout=0):
                 url = request.full_url
                 if "codeload.github.com" in url or "/tarball/" in url:
                     return Response(tarball(tampered))
                 return original(fake, request, timeout)
-
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_CACHE_DIR": str(cache)}):
                 with self.assertRaises(ValueError):
                     BOOT.download_source_remote(REPOSITORY, COMMIT, Path(temporary), opener=opener)
             self.assertFalse((Path(temporary) / "chaos-engine").exists())
-
 HARNESS_SOURCE = {
     "harness/skills/chaos-engine/SKILL.md": b"skill\n",
     "installer/install.py": b"# installer\n",
@@ -217,7 +190,6 @@ HARNESS_SOURCE = {
     "tests/test_x.py": b"# repo test\n",
     "harness/references/CHANGELOG.md": b"kept: not at the root\n",
 }
-
 class HarnessLayoutTest(unittest.TestCase):
     def test_harness_tree_fixture_installs_harness_source(self):
         self.assertNotIn("chaos-engine", {PurePosixPath(path).parts[0] for path in HARNESS_SOURCE})
@@ -232,7 +204,6 @@ class HarnessLayoutTest(unittest.TestCase):
         raw = [u for u in fake.urls if "raw.githubusercontent.com" in u]
         self.assertTrue(raw)
         self.assertFalse([u for u in raw if f"/{COMMIT}/chaos-engine/" in u], raw)
-
 class NestedLayoutTest(unittest.TestCase):
     def test_nested_fixture_keeps_legacy_prefix(self):
         nested = {f"chaos-engine/{k}": v for k, v in SOURCE.items()}
@@ -245,7 +216,6 @@ class NestedLayoutTest(unittest.TestCase):
         self.assertTrue(raw)
         self.assertTrue(all(f"/{COMMIT}/chaos-engine/" in u for u in raw), raw)
         self.assertFalse(any("Main.java" in u for u in fake.urls))
-
 class FailClosedTest(unittest.TestCase):
     def test_neither_layout_fails_closed(self):
         fake = FakeGitHub({"README.md": b"x\n", "src/Main.java": b"class Main {}\n"})
@@ -253,21 +223,18 @@ class FailClosedTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 download(fake, Path(temporary))
             self.assertFalse((Path(temporary) / "chaos-engine").exists())
-
     def test_root_hint_without_skill_fails_closed(self):
         files = {k: v for k, v in SOURCE.items() if k != "skills/chaos-engine/SKILL.md"}
         files["skills/other/SKILL.md"] = b"other\n"
         with _TD() as temporary:
             with self.assertRaises(ValueError):
                 download(FakeGitHub(files), Path(temporary))
-
     def test_harness_hint_without_skill_fails_closed(self):
         files = {"harness/README.md": b"not a skill\n", "installer/install.py": b"# installer\n", "VERSION": b"0.4.20261114.1\n", "README.md": b"x\n", "src/Main.java": b"class Main {}\n", }
         with _TD() as temporary:
             with self.assertRaises(ValueError):
                 download(FakeGitHub(files), Path(temporary))
             self.assertFalse((Path(temporary) / "chaos-engine").exists())
-
 class LocalCloneTest(unittest.TestCase):
     def test_root_layout_local_clone_copies_root_without_origin_files(self):
         with _TD() as temporary:
@@ -282,7 +249,6 @@ class LocalCloneTest(unittest.TestCase):
             source = BOOT.copy_source_from_local_clone(clone, out)
             self.assertEqual(set(SOURCE) - ORIGIN_ONLY, installed(source))
             self.assertEqual(clone.resolve(), BOOT.resolve_local_clone(clone))
-
     def test_root_skill_wins_over_a_nested_folder_in_the_same_clone(self):
         with _TD() as temporary:
             clone = Path(temporary) / "clone"
@@ -299,7 +265,6 @@ class LocalCloneTest(unittest.TestCase):
             out.mkdir()
             source = BOOT.copy_source_from_local_clone(clone, out)
             self.assertEqual(b"skill\n", (source / "skills/chaos-engine/SKILL.md").read_bytes())
-
     def test_running_checkout_is_tried_before_its_parent(self):
         with _TD() as temporary:
             parent = Path(temporary)
@@ -319,7 +284,6 @@ class LocalCloneTest(unittest.TestCase):
             module_spec.loader.exec_module(module)
             with mock.patch.dict(os.environ, {module.LOCAL_CLONE_ENV: ""}):
                 self.assertEqual(clone.resolve(), module.resolve_local_clone())
-
 class InstallerOmitTest(unittest.TestCase):
     def test_origin_only_repo_files_stay_out_of_adopter_payload(self):
         install = load("install")
@@ -328,7 +292,6 @@ class InstallerOmitTest(unittest.TestCase):
         self.assertFalse(install.is_origin_only(Path("skills/chaos-engine/SKILL.md")))
         self.assertTrue(BOOT.omitted_source_relative(PurePosixPath("experiments/harness-ab/REPORT.md")))
         self.assertFalse(BOOT.omitted_source_relative(PurePosixPath("skills/chaos-engine/SKILL.md")))
-
     def test_oversize_omitted_blob_is_dropped_and_skill_still_raises(self):
         over = BOOT.MAX_FILE_BYTES + 1
         experiments = {"path": "chaos-engine/experiments/huge.bin", "mode": "100644", "type": "blob", "size": over, "sha": "a" * 40, }
@@ -337,41 +300,31 @@ class InstallerOmitTest(unittest.TestCase):
         self.assertEqual([], selected)
         with self.assertRaisesRegex(ValueError, "download limit"):
             BOOT._select_source_blobs([skill])
-
         class Member:
             def __init__(self, name: str, size: int):
                 self.name = name
                 self.size = size
                 self.mode = 0o644
-
             def isfile(self):
                 return True
-
             def issym(self):
                 return False
-
             def islnk(self):
                 return False
-
         class Archive:
             def __init__(self, member: "Member"):
                 self._member = member
-
             def __iter__(self):
                 yield self._member
-
             def extractfile(self, _member):
                 raise AssertionError("size gate must not read the member")
-
         core, packs = BOOT._collect_tarball_files(Archive(Member("top/chaos-engine/experiments/huge.bin", over)), expected=None, expected_by_repo=None, identities={})
         self.assertEqual({}, core)
         self.assertEqual({}, packs)
         with self.assertRaisesRegex(ValueError, "download limit"):
             BOOT._collect_tarball_files(Archive(Member("top/chaos-engine/skills/chaos-engine/SKILL.md", over)), expected=None, expected_by_repo=None, identities={})
-
 class KnownSizeDownloadProgressTest(unittest.TestCase):
     """A pipe gets one progress line for a known-size download and none otherwise (#67)."""
-
     def test_pipe_prints_one_line_only_when_the_size_is_known(self):
         stream = io.StringIO()
         with mock.patch.object(BOOT.threading.Thread, "start", lambda self: None):
@@ -391,7 +344,6 @@ class KnownSizeDownloadProgressTest(unittest.TestCase):
             finally:
                 reporter._stop.set()
                 reporter._thread = None
-
     def test_quiet_and_tty_omit_the_download_byte_line(self):
         stream = io.StringIO()
         with mock.patch.object(BOOT.threading.Thread, "start", lambda self: None), mock.patch.dict(os.environ, {"CHAOS_ENGINE_QUIET": "1"}):
@@ -404,11 +356,9 @@ class KnownSizeDownloadProgressTest(unittest.TestCase):
             finally:
                 reporter._stop.set()
                 reporter._thread = None
-
         class Tty(io.StringIO):
             def isatty(self):
                 return True
-
         tty = Tty()
         with mock.patch.object(BOOT.threading.Thread, "start", lambda self: None), mock.patch.dict(os.environ, {"TERM": "xterm"}, clear=True):
             reporter = BOOT.InstallReporter(stream=tty)
@@ -420,7 +370,6 @@ class KnownSizeDownloadProgressTest(unittest.TestCase):
             finally:
                 reporter._stop.set()
                 reporter._thread = None
-
 class WrapperDefaultTest(unittest.TestCase):
     def resolve_sh(self, *args: str, **env: str) -> list[str]:
         clean = {k: v for k, v in os.environ.items() if not k.startswith("CHAOS_ENGINE_")}
@@ -435,18 +384,14 @@ class WrapperDefaultTest(unittest.TestCase):
             )
         self.assertEqual(0, completed.returncode, completed.stderr)
         return completed.stdout.strip().split("|")
-
     def test_sh_defaults_to_standalone_main_root(self):
         self.assertEqual([REPOSITORY, "main", "", f"https://raw.githubusercontent.com/{REPOSITORY}/main/bootstrap.py"], self.resolve_sh())
-
     def test_sh_explicit_url_still_wins(self):
         url = "https://raw.githubusercontent.com/acme/fork/dev/chaos-engine/install.sh"
         self.assertEqual(["acme/fork", "dev", "chaos-engine", "https://raw.githubusercontent.com/acme/fork/dev/chaos-engine/bootstrap.py"], self.resolve_sh(url))
-
     def test_sh_root_url_parses_root_prefix(self):
         url = f"https://raw.githubusercontent.com/{REPOSITORY}/main/install.sh"
         self.assertEqual("", self.resolve_sh(url)[2])
-
     @unittest.skipUnless(shutil.which("pwsh"), "pwsh not installed")
     def test_ps1_defaults_to_standalone_main_root(self):
         script = (f". '{ROOT / 'install.ps1'}' -ParseOnly; " "$s = Resolve-ChaosEngineSource -Texts @('no url here'); " "Write-Output ($s.Repository + '|' + $s.Ref + '|' + $s.Prefix + '|' + $s.BootstrapUrl)")
@@ -455,27 +400,22 @@ class WrapperDefaultTest(unittest.TestCase):
             ["pwsh", "-NoProfile", "-Command", script], env=clean, capture_output=True, text=True, check=True
         ).stdout.strip().splitlines()[-1]
         self.assertEqual(f"{REPOSITORY}|main||https://raw.githubusercontent.com/{REPOSITORY}/main/bootstrap.py", out)
-
 class Utf8TextStreamTest(unittest.TestCase):
     def test_reconfigure_lets_arrow_write_and_main_calls_it(self):
         class Stream:
             encoding = "cp1252"
-
             def __init__(self):
                 self.calls: list[dict] = []
                 self.written = ""
-
             def reconfigure(self, **kwargs):
                 self.calls.append(kwargs)
                 if "encoding" in kwargs:
                     self.encoding = kwargs["encoding"]
-
             def write(self, text: str) -> int:
                 if self.encoding != "utf-8" and "\u2192" in text:
                     raise UnicodeEncodeError("cp1252", text, 0, 1, "character maps to <undefined>")
                 self.written += text
                 return len(text)
-
         stream = Stream()
         with self.assertRaises(UnicodeEncodeError):
             stream.write("→")
@@ -487,6 +427,5 @@ class Utf8TextStreamTest(unittest.TestCase):
         self.assertEqual("→", stream.written)
         bootstrap = BOOT
         self.assertIn("utf8_text_stream(sys.stdout)", inspect.getsource(bootstrap.main))
-
 if __name__ == "__main__":
     unittest.main()

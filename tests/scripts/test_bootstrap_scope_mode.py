@@ -1,7 +1,5 @@
 """One-liner scope and mode go through bootstrap.main, not only install.py."""
-
 from __future__ import annotations
-
 import io
 import json
 import os
@@ -12,9 +10,7 @@ import unittest
 import unittest.mock as mock
 from contextlib import contextmanager
 from pathlib import Path
-
 from tests.scripts.test_chaos_engine_bootstrap import ROOT, load
-
 COMMIT = "a" * 40
 _DROP = (
     "CI",
@@ -31,11 +27,7 @@ _DROP = (
     "CHAOS_ENGINE_JSON",
     "CHAOS_ENGINE_QUIET",
 )
-# bootstrap.IMPLICIT_CLIENT_SIGNALS. Pop before the overlay so a parent
-# CURSOR_AGENT cannot combine with the fixture's CODEX_HOME.
-# Set after the snapshot so the pop is observed and an absent parent stays absent.
 _CLIENT_SIGNAL_NAMES = tuple(name for name, _host in load().IMPLICIT_CLIENT_SIGNALS)
-
 @contextmanager
 def _isolated(home: Path, data: Path):
     overlay = {
@@ -61,21 +53,16 @@ def _isolated(home: Path, data: Path):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
-
 def _git(project: Path, *args: str) -> None:
     subprocess.run(["git", "-c", "user.email=Mohab.MohieElDeen@outlook.com", "-c", "user.name=Mohab Mohie", "-C", str(project), *args, ], check=True, capture_output=True, text=True)
-
 def _fake_download(*_args, **_kwargs):
     _fake_download.last_root_layout = False
     _fake_download.last_actions = []
     return ROOT
-
 def _clean_source(dest: Path) -> Path:
     """Tracked files only. A worktree ``entities.json`` is not portable source."""
     from tests.scripts.test_chaos_engine_bootstrap import copy_tracked_source
-
     return copy_tracked_source(ROOT, dest)
-
 class BootstrapScopeModeTests(unittest.TestCase):
     def _run(self, module, project: Path, argv: list[str], *, download):
         stderr = io.StringIO()
@@ -90,7 +77,6 @@ class BootstrapScopeModeTests(unittest.TestCase):
         ):
             code = module.main()
         return code, stdout.getvalue(), stderr.getvalue()
-
     def test_user_scope_writes_no_project_files(self):
         module = load()
         with _TD() as temporary:
@@ -108,7 +94,6 @@ class BootstrapScopeModeTests(unittest.TestCase):
             receipt = data / "user-receipt.json"
             self.assertTrue(receipt.is_file(), stderr)
             self.assertEqual("user", json.loads(receipt.read_text(encoding="utf-8"))["scope"])
-
     def test_replace_without_yes_writes_nothing(self):
         module = load()
         with _TD() as temporary:
@@ -128,11 +113,9 @@ class BootstrapScopeModeTests(unittest.TestCase):
             self.assertEqual("User rule\n", (project / "AGENTS.md").read_text(encoding="utf-8"))
             self.assertFalse(download.called)
             self.assertFalse((project / ".chaos-engine-state").exists())
-
     def test_replace_on_a_tty_reaches_the_confirmation_prompt(self):
         module = load()
         import runtime.instruction_mode as instruction_mode
-
         with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
@@ -168,7 +151,6 @@ class BootstrapScopeModeTests(unittest.TestCase):
             self.assertTrue(download.called)
             self.assertEqual("User rule\n", (project / "AGENTS.md").read_text(encoding="utf-8"))
             self.assertFalse((project / ".chaos-engine-state").exists())
-
     def test_env_replace_is_honored(self):
         module = load()
         with _TD() as temporary:
@@ -188,7 +170,6 @@ class BootstrapScopeModeTests(unittest.TestCase):
             self.assertIn("CE_MODE_REPLACE_NEEDS_YES", stderr)
             self.assertEqual("User rule\n", (project / "AGENTS.md").read_text(encoding="utf-8"))
             self.assertFalse(download.called)
-
     def test_user_scope_replace_conflicts(self):
         module = load()
         with _TD() as temporary:
@@ -207,7 +188,6 @@ class BootstrapScopeModeTests(unittest.TestCase):
             self.assertEqual([], list(project.iterdir()))
             self.assertFalse(download.called)
             self.assertFalse((data / "user-receipt.json").exists())
-
     def test_replace_yes_backs_up_and_deletes_class_i(self):
         module = load()
         with _TD() as temporary:
@@ -225,12 +205,10 @@ class BootstrapScopeModeTests(unittest.TestCase):
             home.mkdir()
             data.mkdir()
             source = _clean_source(root / "source")
-
             def download(*_args, **_kwargs):
                 download.last_root_layout = False
                 download.last_actions = []
                 return source
-
             with _isolated(home, data):
                 code, _stdout, stderr = self._run(module, project, ["--project", str(project), "--repository", "Example/Project", "--mode", "replace", "--yes", "--skip-tools", ], download=download)
             self.assertEqual(0, code, stderr)
@@ -242,7 +220,6 @@ class BootstrapScopeModeTests(unittest.TestCase):
             self.assertEqual("old cursor\n", (backups[0] / "files" / ".cursorrules").read_text(encoding="utf-8"))
             live = (project / "AGENTS.md").read_text(encoding="utf-8") if (project / "AGENTS.md").is_file() else ""
             self.assertNotIn("User rule", live)
-
     def test_isolated_does_not_leak_cursor_agent(self):
         os.environ.pop("CURSOR_AGENT", None)
         with _TD() as temporary:

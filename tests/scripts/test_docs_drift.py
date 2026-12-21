@@ -1,31 +1,23 @@
 """Docs drift fails a new CHAOS_ENGINE_* read and passes the committed tree."""
-
 from __future__ import annotations
-
 import importlib.util
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
-
 def load(name: str, relative: str):
     spec = importlib.util.spec_from_file_location(name, ROOT / relative)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 class DocsDriftTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.drift = load("docs_drift_under_test", "scripts/ci/docs_drift.py")
         cls.gen = load("gen_reference_under_test", "scripts/docs/gen_reference.py")
-
     def test_clean_tree_has_no_docs_drift(self):
         self.assertEqual([], self.drift.gate_findings(ROOT, None))
-
     def test_new_env_read_fails_with_one_line_fix_next(self):
         import tempfile
-
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             runtime = root / "runtime"
@@ -34,13 +26,10 @@ class DocsDriftTest(unittest.TestCase):
             (runtime / "x.py").write_text('import os\nos.environ.get("CHAOS_ENGINE_NEW_THING")\n', encoding="utf-8", )
             found = self.drift.gate_findings(root, ["runtime/x.py"])
         self.assertEqual(["CHAOS_ENGINE_NEW_THING read at runtime/x.py:2 has no entry in " "runtime/env_registry.json; add it and run scripts/docs/gen_reference.py"], found, )
-
     def test_unrelated_diff_skips_the_scan(self):
         self.assertEqual([], self.drift.gate_findings(ROOT, ["README.md"]))
-
     def test_new_catalog_row_names_the_key(self):
         import tempfile
-
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             runtime = root / "runtime"
@@ -48,10 +37,8 @@ class DocsDriftTest(unittest.TestCase):
             (runtime / "install_options.py").write_text("_opt(key='new.key', default=False, kind='bool', levels='U', help='New.')\n", encoding="utf-8", )
             found = self.drift.gate_findings(root, ["runtime/install_options.py"])
         self.assertEqual(["new.key is missing optin or effect; set both on the InstallOption in runtime/install_options.py"], [item for item in found if item.startswith("new.key")], )
-
     def test_new_addon_id_names_the_flag(self):
         import tempfile
-
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             runtime = root / "runtime"
@@ -60,10 +47,8 @@ class DocsDriftTest(unittest.TestCase):
             (runtime / "env_registry.json").write_text('{"schema": "ce-env/v1", "addon_flags": [], "entries": []}\n', encoding="utf-8", )
             found = self.drift.gate_findings(root, ["runtime/install_options.py"])
         self.assertEqual(["addon id brand-new has no --with-brand-new flag row in " "runtime/env_registry.json; add it and run scripts/docs/gen_reference.py"], found, )
-
     def test_new_stop_phrase_names_the_phrase(self):
         import tempfile
-
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             hooks = root / "hooks"
@@ -73,13 +58,10 @@ class DocsDriftTest(unittest.TestCase):
             (root / "references" / "keywords.json").write_text('{"schema": "ce-keywords/v1", "keywords": []}\n', encoding="utf-8", )
             found = self.drift.gate_findings(root, ["hooks/lifecycle.py"])
         self.assertEqual(["stop phrase stop newthing at hooks/lifecycle.py:2 has no entry in " "references/keywords.json; add it and run scripts/docs/gen_reference.py"], found, )
-
     def test_generator_check_matches_committed_pages(self):
         self.assertEqual([], self.gen.check(ROOT))
-
     def test_generator_check_fails_on_out_of_range_line_ref(self):
         import tempfile
-
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "docs" / "reference").mkdir(parents=True)
@@ -91,12 +73,10 @@ class DocsDriftTest(unittest.TestCase):
         self.assertEqual(1, len(findings))
         self.assertIn("out-of-range", findings[0])
         self.assertIn("sample.py#L999", findings[0])
-
     def test_host_parity_doc_findings_passes_tree_and_catches_dropped_host(self):
         import json
         import re
         import tempfile
-
         self.assertEqual([], self.drift.host_parity_doc_findings(ROOT))
         parity = json.loads((ROOT / "scripts" / "ci" / "agent_harness_parity.json").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as temporary:
@@ -124,12 +104,10 @@ class DocsDriftTest(unittest.TestCase):
         self.assertTrue(any("docs/guides/architecture.md: missing antigravity alias agy" in f for f in findings), findings)
         self.assertTrue(any("README.md: missing host openbot" in f for f in findings), findings)
         self.assertTrue(any("llms.txt: missing host openbot" in f for f in findings), findings)
-
     def test_host_parity_doc_findings_fails_closed_and_uses_word_boundaries(self):
         import json
         import re
         import tempfile
-
         parity = json.loads((ROOT / "scripts" / "ci" / "agent_harness_parity.json").read_text(encoding="utf-8"))
         budget = json.loads((ROOT / "scripts" / "ci" / "agent_guidance_budget.json").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as temporary:
@@ -168,7 +146,6 @@ class DocsDriftTest(unittest.TestCase):
             budget_findings = self.drift.host_parity_doc_findings(root)
             self.assertIn("scripts/ci/agent_guidance_budget.json: host_skill_metadata_globs missing openbot", budget_findings)
             self.assertIn("scripts/ci/agent_guidance_budget.json: mandated_chain.hosts missing antigravity", budget_findings)
-
     def test_commands_components_and_normalized_env_rows(self):
         cmds = self.gen._commands(ROOT)
         names = {name for _rel, name, _line in cmds}
@@ -189,24 +166,20 @@ class DocsDriftTest(unittest.TestCase):
             self.assertIn(row["optin"], {"opt-in", "opt-out", "value"}, name)
             self.assertTrue(row["read_at"], name)
         self.assertEqual([], self.gen._line_ref_failures(ROOT, "docs/agents/reference.md", "[ext](https://example.com/a#L999)\n"))
-
     def test_human_tree_has_nine_mermaid_diagrams(self):
         text = []
         for path in (ROOT / "docs").rglob("*.md"):
             text.append(path.read_text(encoding="utf-8"))
         self.assertGreaterEqual("".join(text).count("```mermaid"), 9)
         self.assertEqual([], self.drift.mermaid_findings(ROOT))
-
     def test_agent_reference_is_dense_and_small(self):
         text = (ROOT / "docs/agents/reference.md").read_text(encoding="utf-8")
         self.assertLessEqual(len(text.encode("utf-8")), 32 * 1024)
         self.assertNotIn("```mermaid", text)
         self.assertNotIn("![", text)
         self.assertIn("[owner](", text)
-
     def test_ghost_findings_scans_inline_and_fenced_blocks(self):
         import tempfile
-
         guidance = load("validate_agent_guidance_under_test", "scripts/ci/validate_agent_guidance.py")
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -252,11 +225,9 @@ class DocsDriftTest(unittest.TestCase):
             ],
             found,
         )
-
     def test_scan_env_reads_skips_venv_and_external_symlinks(self):
         import os
         import tempfile
-
         with tempfile.TemporaryDirectory() as temporary, tempfile.TemporaryDirectory() as ext:
             root = Path(temporary)
             (root / ".venv" / "bin").mkdir(parents=True)
@@ -270,10 +241,8 @@ class DocsDriftTest(unittest.TestCase):
             (root / ".venv" / "lib.py").write_text('import os\nos.environ.get("CHAOS_ENGINE_VENV_ONLY")\n', encoding="utf-8")
             found = self.drift.scan_env_reads(root)
         self.assertEqual({}, found)
-
     def test_1028_nested_subparsers_fence_and_parity_type_guards(self):
         import tempfile
-
         cmds = [name for _rel, name, _line in self.gen._commands(ROOT)]
         self.assertEqual(len(cmds), len(set(cmds)), f"duplicate command names: {cmds}")
         self.assertIn("cache status", cmds)
@@ -281,17 +250,14 @@ class DocsDriftTest(unittest.TestCase):
         slugs = self.drift._heading_slugs("# Real\n```md\n# Inside\n```\n# !\n")
         self.assertEqual({"real"}, slugs)
         hygiene = load("check_repo_hygiene_1028", "scripts/ci/check_repo_hygiene.py")
-        # Inline triple-backtick or triple-tilde spans must not open a fence
         self.assertEqual((False, None), hygiene._step_fence("Use ```code``` inline.", None))
         self.assertEqual((False, None), hygiene._step_fence("Use ~~~code~~~ inline.", None))
         self.assertEqual((True, ("`", 3)), hygiene._step_fence("```python", None))
         self.assertEqual((True, None), hygiene._step_fence("```", ("`", 3)))
-        # Non-comment preference + line is None in _resolve_split_site
         with tempfile.TemporaryDirectory() as td:
             r = Path(td)
             (r / "mod.py").write_text("# SYM comment\nSYM = 1\n", encoding="utf-8")
             self.assertEqual(("mod.py", 2), self.gen._resolve_split_site("mod.py", None, "SYM", root=r))
-            # Invalid JSON and non-list/non-str hosts in parity & budget files
             ci = r / "scripts" / "ci"
             ci.mkdir(parents=True)
             (ci / "agent_harness_parity.json").write_text("{bad", encoding="utf-8")
@@ -309,11 +275,9 @@ class DocsDriftTest(unittest.TestCase):
             bf = self.drift.host_parity_doc_findings(r)
             self.assertTrue(any("must be an object" in x for x in bf), bf)
             self.assertTrue(any("must be a list of strings" in x for x in bf), bf)
-            # include_untracked=False default skips untracked files
             import subprocess
             subprocess.run(["git", "init", "-q"], cwd=r, check=True)
             (r / "untracked.py").write_text("x = 1\n", encoding="utf-8")
             self.assertNotIn("untracked.py", hygiene._census_paths(r))
-
 if __name__ == "__main__":
     unittest.main()

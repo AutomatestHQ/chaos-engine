@@ -105,7 +105,6 @@ def test_atomic_io_nofollow_fifo_and_dir_fsync_976(tmp_path: Path, monkeypatch):
     import pytest
     import atomic_io
 
-    # Symlink target refused by O_NOFOLLOW; FIFO refused by S_ISREG.
     real = tmp_path / "real.txt"
     real.write_text("secret", encoding="utf-8")
     if hasattr(os, "symlink") and os.name == "posix":
@@ -156,7 +155,6 @@ def test_handoff_delivery_and_placeholder_evidence_976():
     assert handoff_receipt.verify_delivery({"eventIds": [True]}, seen_event_ids=[1])["uncertain_delivery"] is True
     assert handoff_receipt.verify_delivery({})["uncertain_delivery"] is True
     assert handoff_receipt.verify_delivery({"deliveryId": did.upper()}, expected_delivery_id=did)["ok"] is True
-    # verification_status rejects placeholder and non-string evidence when supplied.
     assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": "TBD"}]}) == "unknown"
     assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": 123}]}) == "unknown"
     assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": "pytest 9 passed"}]}) == "passed"

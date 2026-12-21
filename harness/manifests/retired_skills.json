@@ -1,0 +1,12 @@
+{
+  "retired": [
+    "api-integration-testing",
+    "database-testing",
+    "e2e-scenario-orchestration",
+    "non-functional-testing",
+    "unit-and-component-testing",
+    "web-e2e-automation",
+    "codebase-onboarding",
+    "requirements-intake"
+  ]
+}

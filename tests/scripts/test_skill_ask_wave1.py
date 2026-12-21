@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Table-driven unit tests for WS-CE-W1-ASK (#1063, #1065)."""
 from __future__ import annotations
-
 import importlib.util
 import io
 import json
@@ -12,12 +11,10 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
-
 REPO = Path(__file__).resolve().parents[2]
 for _p in (str(REPO), str(REPO / "harness")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
-
 def _load(name: str, rel: str):
     spec = importlib.util.spec_from_file_location(name, REPO / rel)
     assert spec and spec.loader
@@ -25,11 +22,9 @@ def _load(name: str, rel: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 VS = _load("_ce_vs_w1", "scripts/ci/validate_skills.py")
 AQ = _load("_ce_aq_w1", "scripts/ci/artifact_qa.py")
 from runtime import skill_eval  # noqa: E402
-
 def _make_zip(path: Path, files: dict[str, bytes], symlinks: tuple[str, ...] = ()) -> Path:
     with zipfile.ZipFile(path, "w") as zf:
         for name, data in files.items():
@@ -39,7 +34,6 @@ def _make_zip(path: Path, files: dict[str, bytes], symlinks: tuple[str, ...] = (
             zi.external_attr = 0o120777 << 16
             zf.writestr(zi, b"../etc/passwd")
     return path
-
 class TestSkillAskWave1(unittest.TestCase):
     def test_frontload_and_combined_cap(self) -> None:
         cases = [
@@ -54,7 +48,6 @@ class TestSkillAskWave1(unittest.TestCase):
             with self.subTest(label):
                 got = VS.check_skill_description_frontload(desc, wtu, "demo")
                 self.assertEqual(len(got), want, got)
-
     def test_bom_smuggling_and_comments(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -83,7 +76,6 @@ class TestSkillAskWave1(unittest.TestCase):
             for ch, code in (("\ufeff", "U+FEFF"), ("\u202e", "U+202E"), ("\U000e0041", "U+E0041")):
                 (sdir / "SKILL.md").write_text(f"---\nname: demo\ndescription: Use when testing.\n---\nx{ch}y\n", encoding="utf-8")
                 self.assertTrue(any(code in h for h in VS.check_skill_content_smuggling(root)), code)
-
     def test_compute_skill_tree_sha256_crlf_and_symlink(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             t1, t2 = Path(td) / "lf", Path(td) / "crlf"
@@ -100,7 +92,6 @@ class TestSkillAskWave1(unittest.TestCase):
             (t1 / "escape.md").symlink_to(Path(td) / "crlf/SKILL.md")
             with self.assertRaises(ValueError):
                 VS.compute_skill_tree_sha256(t1)
-
     def test_skill_eval_zero_pollution_and_gates(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -132,7 +123,6 @@ class TestSkillAskWave1(unittest.TestCase):
             fake = io.BytesIO(json.dumps({"choices": [{"message": {"content": '["ci-cd"]'}}]}).encode("utf-8"))
             with mock.patch("urllib.request.urlopen", return_value=mock.MagicMock(__enter__=lambda s: fake, __exit__=lambda *a: None)):
                 self.assertEqual(skill_eval._score_tier2("audit ci", suite["catalog"], 1, "http://127.0.0.1:18080/v1", "m"), ["ci-cd"])
-
     def test_artifact_qa_isolated_exit_strict(self) -> None:
         script = REPO / "scripts/ci/artifact_qa.py"
         with tempfile.TemporaryDirectory() as td:
@@ -203,6 +193,5 @@ class TestSkillAskWave1(unittest.TestCase):
             qs = ["Where is artifact_qa.py?", "Which xlsx errors?", "How about pptx math?", "Does docx zoom pass?", "What exit code?"]
             self.assertTrue(AQ.audit_blind_reader_spec(good_spec, qs)["ok"])
             self.assertFalse(AQ.audit_blind_reader_spec("TBD later", ["q1"])["ok"])
-
 if __name__ == "__main__":
     unittest.main()

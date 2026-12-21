@@ -1,7 +1,5 @@
 """#495 REQ-4: Atomic Step-Boundary Scratchpad, Kill-Resume, OpenCode Compaction & Output Store."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -11,14 +9,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, runtime_root, tool_entry  # noqa: E402
 TOOL = tool_entry(ROOT)
 GUARD = hooks_root(ROOT) / "guard.py"
 SURFACES = runtime_root(ROOT) / "hook_surfaces.py"
 OUTPUT_STORE = runtime_root(ROOT) / "tool_output_store.py"
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -27,13 +23,11 @@ def _load(path: Path, name: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 class ScratchpadCompaction495Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.surfaces = _load(SURFACES, "ce_surfaces_req4")
         cls.store = _load(OUTPUT_STORE, "ce_output_store_req4")
-
     def _env(self, root: Path) -> dict[str, str]:
         tasks = root / "tasks"
         tasks.mkdir(exist_ok=True)
@@ -44,7 +38,6 @@ class ScratchpadCompaction495Test(unittest.TestCase):
         env["HOME"] = str(home)
         env.pop("CHAOS_ENGINE_CONTEXT_WINDOW", None)
         return env
-
     def test_req4_ac1_and_ac2_scratchpad_location_cap_and_kill_resume(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -53,7 +46,6 @@ class ScratchpadCompaction495Test(unittest.TestCase):
             spec = root / "spec.md"
             spec.write_text("# spec\n", encoding="utf-8")
             env = self._env(root)
-            # Create 4-item fixture, finish I1 & I2, simulate kill after item 2.
             subprocess.run(
                 [sys.executable, str(TOOL), "checkpoint", "t-kill", "start", "--start", "--workdir", str(work), "--allow-volatile", "--spec", str(spec), "--next", "complete I1"],
                 cwd=work, env=env, check=True, capture_output=True, text=True,
@@ -72,8 +64,6 @@ class ScratchpadCompaction495Test(unittest.TestCase):
             self.assertTrue(scratch.is_file())
             self.assertLessEqual(len(scratch.read_text(encoding="utf-8").splitlines()), 60)
             self.assertFalse((work / "t-kill.scratch.md").exists())
-
-            # Fresh process with zero chat history resumes from `resume t-kill` alone at I3 and finishes.
             resumed = subprocess.run([sys.executable, str(TOOL), "resume", "t-kill"], cwd=work, env=env, check=True, capture_output=True, text=True, )
             self.assertIn("Resume at: implement I3", resumed.stdout)
             for idx in (3, 4):
@@ -82,7 +72,6 @@ class ScratchpadCompaction495Test(unittest.TestCase):
                 subprocess.run([sys.executable, str(TOOL), "checkpoint", "t-kill", "--item", f"I{idx}", "--status", "done", "--workdir", str(work)], cwd=work, env=env, check=True, capture_output=True, text=True, )
             done = subprocess.run([sys.executable, str(TOOL), "checkpoint", "t-kill", "done", "--workdir", str(work), "--allow-volatile", "--check", "true", "--run-check"], cwd=work, env=env, check=True, capture_output=True, text=True, )
             self.assertEqual(0, done.returncode)
-
     def test_req4_ac3_opencode_compaction_returns_resume_without_llm_call(self) -> None:
         node = shutil.which("node")
         if node is None:
@@ -98,12 +87,9 @@ class ScratchpadCompaction495Test(unittest.TestCase):
                 [sys.executable, str(TOOL), "checkpoint", "t-cmp", "s1", "--start", "--workdir", str(work), "--allow-volatile", "--spec", str(spec), "--next", "run I2 tests"],
                 cwd=work, env=env, check=True, capture_output=True, text=True,
             )
-            # Verify guard PreCompact emits compactionResult from active ledger.
             guard_res = subprocess.run([sys.executable, str(GUARD)], input=json.dumps({"hook_event_name": "PreCompact", "session_id": "s-cmp", "cwd": str(work)}), cwd=work, env=env, capture_output=True, text=True, check=True, )
             parsed = json.loads(guard_res.stdout)
             self.assertIn("Resume at: run I2 tests", parsed.get("compactionResult", ""))
-
-            # Also verify OpenCode JS plugin sets event.result on compaction.
             (work / "package.json").write_text('{"type":"module"}\n', encoding="utf-8")
             (work / "plugin.js").write_text(self.surfaces.opencode_plugin_source(), encoding="utf-8")
             stub = work / "node_modules" / "@opencode" / "plugin"
@@ -113,7 +99,6 @@ class ScratchpadCompaction495Test(unittest.TestCase):
             hooks_dir = work / ".chaos-engine" / "hooks"
             hooks_dir.mkdir(parents=True)
             shutil.copy2(GUARD, hooks_dir / "launch.py")
-            # Minimal wrapper calling real guard.py.
             (hooks_dir / "launch.py").write_text(f"import runpy, sys; sys.exit(runpy.run_path({str(GUARD)!r}, run_name='__main__'))\n", encoding="utf-8", )
             driver = work / "driver.mjs"
             driver.write_text(
@@ -136,7 +121,6 @@ class ScratchpadCompaction495Test(unittest.TestCase):
             self.assertEqual(0, res.returncode, res.stderr)
             evt_out = json.loads(res.stdout.strip().splitlines()[-1])
             self.assertIn("Resume at: run I2 tests", str(evt_out.get("result") or ""))
-
     def test_req4_ac4_large_tool_output_head_and_retrievable(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             project = Path(td)
@@ -148,6 +132,5 @@ class ScratchpadCompaction495Test(unittest.TestCase):
             row_id = preview.split("[tool-output id=", 1)[1].split(" ", 1)[0]
             resumed = subprocess.run([sys.executable, str(TOOL), "output-resume", row_id, "--project", str(project)], cwd=project, capture_output=True, text=True, check=True, )
             self.assertIn("line-39:", resumed.stdout)
-
 if __name__ == "__main__":
     unittest.main()

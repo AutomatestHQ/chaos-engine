@@ -1,11 +1,9 @@
 """Issue 541 slice 1: overlay pre-push sees git -C and --git-dir/--work-tree.
-
 A stub checker that always fails must deny plain ``git push`` and
 ``git -C <wt> push`` through PreToolUse. The project passed to the checker
 is the repository being pushed.
 """
 from __future__ import annotations
-
 import importlib.util
 import os
 import shutil
@@ -14,10 +12,8 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
-
 GUARD = hooks_root(ROOT) / "guard.py"
 DENIAL = "overlay pre-push contract failed"
 STUB = """
@@ -26,30 +22,24 @@ def overlay_pre_push_failures(root, paths=None):
     Path({sentinel!r}).write_text(str(Path(root).resolve()))
     return ["stub denied"]
 """
-
 def load_guard():
     spec = importlib.util.spec_from_file_location("ce_guard_shift_left_541", GUARD)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def init_repo(path: Path) -> None:
     subprocess.run(["git", "init"], cwd=path, check=True, capture_output=True)
-
 class ShiftLeftPush541Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.guard = load_guard()
-
     def reason(self, command: str, cwd: Path | None = None) -> str:
         _receipt, _mutation, reason = self.guard._command_guard_state({"cwd": str(cwd or ROOT), "hook_event_name": "PreToolUse"}, "PreToolUse", (command,), "Bash", {"command": command}, "", "", "s541", )
         return reason
-
     def test_delivery_command_sees_directory_flag(self) -> None:
         self.assertTrue(self.guard.delivery_command("git push"))
         self.assertTrue(self.guard.delivery_command("git -C /tmp/wt541 push"))
         self.assertFalse(self.guard.delivery_command("git -C /tmp/wt541 status"))
-
     def test_stub_denies_plain_and_dash_c_through_pre_tool_use(self) -> None:
         previous = Path.cwd()
         with tempfile.TemporaryDirectory(prefix="ce541-") as raw:
@@ -74,7 +64,6 @@ class ShiftLeftPush541Test(unittest.TestCase):
                 os.chdir(previous)
             self.assertIn(DENIAL, dashed)
             self.assertEqual(Path(sentinel.read_text(encoding="utf-8")), work.resolve())
-
     def test_git_dir_and_work_tree_resolve_the_pushed_repository(self) -> None:
         previous = Path.cwd()
         with tempfile.TemporaryDirectory(prefix="ce541b-") as raw:
@@ -94,11 +83,9 @@ class ShiftLeftPush541Test(unittest.TestCase):
             recorded = Path(sentinel.read_text(encoding="utf-8"))
             self.assertEqual(recorded, work.resolve())
             self.assertNotEqual(recorded, ROOT.resolve())
-
     def test_push_denies_bootstrap_only_when_bytes_differ(self) -> None:
         def git(repo: Path, *args: str) -> None:
             subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, )
-
         with tempfile.TemporaryDirectory(prefix="ce541c-") as raw:
             work = Path(raw)
             init_repo(work)
@@ -128,11 +115,9 @@ class ShiftLeftPush541Test(unittest.TestCase):
             allowed = self.guard._overlay_one_push(prefix, work_tree, ["origin", "HEAD"])
             self.assertNotIn("bootstrap_parts", allowed)
             self.assertNotIn(DENIAL, allowed)
-
     def test_harness_paths_without_version_do_not_version_bump(self) -> None:
         def git(repo: Path, *args: str) -> None:
             subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, )
-
         with tempfile.TemporaryDirectory(prefix="ce541d-") as raw:
             work = Path(raw)
             init_repo(work)
@@ -152,7 +137,6 @@ class ShiftLeftPush541Test(unittest.TestCase):
             prefix, work_tree = found
             reason = self.guard._overlay_one_push(prefix, work_tree, ["origin", "HEAD"])
             self.assertNotIn("ce-version-bump", reason)
-
 def _offline_run_steps(workflow: str) -> list[str]:
     """``run:`` step names in job offline-checks before Harness eval suite."""
     lines = workflow.splitlines()
@@ -180,18 +164,15 @@ def _offline_run_steps(workflow: str) -> list[str]:
     if current and saw_run:
         names.append(current)
     return names
-
 def load_overlay():
     spec = importlib.util.spec_from_file_location("ce_overlay_shift_left_541", ROOT / "scripts" / "ci" / "overlay_pre_push.py", )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 class ShiftLeftOffline541Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.overlay = load_overlay()
-
     def test_file_cap_arguments_and_empty_path_list(self) -> None:
         over = self.overlay.overlay_pre_push_failures(ROOT, file_count=1402, file_cap=1400)
         self.assertIn("file cap 1402 > 1400", over)
@@ -206,18 +187,15 @@ class ShiftLeftOffline541Test(unittest.TestCase):
         self.assertIn("tracked_file_delta", hygiene)
         calls: list[tuple[int | None, int | None]] = []
         original = self.overlay._file_cap_failures
-
         def wrapped(root, count=None, cap=None):
             calls.append((count, cap))
             return original(root, count, cap)
-
         self.overlay._file_cap_failures = wrapped
         try:
             self.overlay.overlay_pre_push_failures(ROOT)
         finally:
             self.overlay._file_cap_failures = original
         self.assertEqual(calls, [(None, None)])
-
     def test_offline_registry_matches_workflow_and_caches_hygiene(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         names = _offline_run_steps(workflow)
@@ -228,11 +206,9 @@ class ShiftLeftOffline541Test(unittest.TestCase):
             self.assertTrue(callable(check), name)
         self.overlay._OFFLINE_CACHE.clear()
         calls: list[Path] = []
-
         def fake_hygiene(root):
             calls.append(root)
             return ["hygiene broke"]
-
         original = self.overlay._hygiene_failures
         self.overlay._hygiene_failures = fake_hygiene
         self.overlay.OFFLINE_RUN_REGISTRY["Repo hygiene"] = fake_hygiene
@@ -252,7 +228,6 @@ class ShiftLeftOffline541Test(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(first[0], "hygiene broke")
         self.assertEqual(second[0], "hygiene broke")
-
     def test_fixture_without_hygiene_script_does_not_raise(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
@@ -267,20 +242,16 @@ class ShiftLeftOffline541Test(unittest.TestCase):
         self.assertIn("Root layout", self.overlay.OFFLINE_RUN_REGISTRY)
         self.assertIn("Python syntax", self.overlay.OFFLINE_RUN_REGISTRY)
         self.assertIn("Generated reference check", self.overlay.OFFLINE_RUN_REGISTRY)
-
 class TestIssue739CdWorktreeOverlayPush(unittest.TestCase):
     def test_cd_worktree_before_git_push_targets_worktree_while_git_dash_c_still_wins(self):
         spec = importlib.util.spec_from_file_location("ce_guard_739", ROOT / "harness" / "hooks" / "guard.py")
         assert spec and spec.loader
         guard = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(guard)
-
         observed: list[tuple[list[str], str | None, Path | None]] = []
-
         def fake_one_push(prefix, work_tree, push_args, cwd=None):
             observed.append((list(prefix), work_tree, Path(cwd) if cwd is not None else None))
             return ""
-
         with tempfile.TemporaryDirectory() as td:
             primary = Path(td) / "primary"
             wt = Path(td) / "wt-clean"
@@ -292,10 +263,8 @@ class TestIssue739CdWorktreeOverlayPush(unittest.TestCase):
             with _mock.patch.object(guard, "_overlay_one_push", side_effect=fake_one_push):
                 guard._overlay_push_block((f"cd {wt} && git status && git push origin HEAD",), cwd=primary)
                 self.assertEqual(wt, observed[-1][2])
-
                 guard._overlay_push_block(("cd sub-wt; git push origin main",), cwd=primary)
                 self.assertEqual(rel_wt, observed[-1][2])
-
                 guard._overlay_push_block((f"cd {primary} && git -C {wt} push origin main",), cwd=primary)
                 self.assertEqual(["-C", str(wt)], observed[-1][0])
                 self.assertEqual(primary, observed[-1][2])

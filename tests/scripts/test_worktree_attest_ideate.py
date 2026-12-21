@@ -1,7 +1,5 @@
 """Tests for worktree_lease, pr_attest, and ideate (#1081, #1082)."""
-
 from __future__ import annotations
-
 import json
 import re
 import subprocess
@@ -9,23 +7,18 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "harness" / "runtime"))
-
 import ideate  # noqa: E402
 import pr_attest  # noqa: E402
 import worktree_lease as wl  # noqa: E402
-
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
-
 def _git(cwd: Path, *args: str) -> str:
     res = subprocess.run(
         ["git", "-C", str(cwd), *args],
         check=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     return res.stdout.strip()
-
 def _init_repo(root: Path) -> None:
     _git(root, "init", "-b", "main")
     _git(root, "config", "user.email", "t@example.test")
@@ -35,7 +28,6 @@ def _init_repo(root: Path) -> None:
     (root / "app.py").write_text("def alpha():\n    return 1\n\ndef beta():\n    return 2\n", encoding="utf-8")
     _git(root, "add", ".")
     _git(root, "commit", "-m", "init")
-
 class WorktreeAttestIdeateTests(unittest.TestCase):
     def test_inv03_symbol_extraction_and_hash_only_payload(self) -> None:
         cases = [
@@ -60,12 +52,10 @@ class WorktreeAttestIdeateTests(unittest.TestCase):
                 self.assertNotIn(token, raw)
             for h in payload["file_hashes"] + payload["symbol_hashes"]:
                 self.assertRegex(h, _HEX64)
-
     def test_preflight_merge_tree_and_symbol_collision(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
             _init_repo(repo)
-            # Disjoint edits pass cleanly without mutating main.
             _git(repo, "checkout", "-b", "ok")
             (repo / "other.py").write_text("def gamma():\n    return 3\n", encoding="utf-8")
             _git(repo, "add", "."); _git(repo, "commit", "-m", "ok")
@@ -77,8 +67,6 @@ class WorktreeAttestIdeateTests(unittest.TestCase):
             self.assertTrue(clean["merge_tree_ok"])
             self.assertEqual(clean["symbol_collision_count"], 0)
             self.assertEqual(len(clean["stages"]), 6)
-
-            # Same-symbol collision detected and escalates with clean target tree.
             base_parent = _git(repo, "rev-parse", "main~1")
             _git(repo, "checkout", "-b", "collide", base_parent)
             (repo / "app.py").write_text("def alpha():\n    return 99\n\ndef beta():\n    return 2\n", encoding="utf-8")
@@ -88,7 +76,6 @@ class WorktreeAttestIdeateTests(unittest.TestCase):
             self.assertGreaterEqual(bad["symbol_collision_count"], 1)
             self.assertTrue(bad["escalate_resolver"])
             self.assertEqual(_git(repo, "status", "--porcelain"), "")
-
     def test_cleanup_ancestry_lock_and_gotcha_harvest(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -102,7 +89,6 @@ class WorktreeAttestIdeateTests(unittest.TestCase):
             self.assertFalse(denied["ok"])
             self.assertEqual(denied["reason"], "unmerged-head")
             self.assertTrue(wt_unmerged.exists())
-
             _git(repo, "merge", "--no-ff", "unm", "-m", "merge unm")
             (wt_unmerged / ".cache").mkdir()
             (wt_unmerged / ".cache" / "tmp.bin").write_text("ignored", encoding="utf-8")
@@ -112,14 +98,12 @@ class WorktreeAttestIdeateTests(unittest.TestCase):
             ok = wl.cleanup_worktree(repo, wt_unmerged, "main", remote_authorized=True)
             self.assertTrue(ok["ok"])
             self.assertFalse(wt_unmerged.exists())
-
             out = root / "gotchas.jsonl"
             cap = wl.harvest_gotcha("merge conflict on alpha", symbols=["alpha"], conflict_files=["app.py"], repo_salt="k", out_path=out)
             self.assertEqual(cap["kind"], "merge_hazard")
             self.assertNotIn("alpha", json.dumps(cap["symbol_hashes"]))
             self.assertRegex(cap["fingerprint_sha256"], _HEX64)
             self.assertEqual(len(out.read_text(encoding="utf-8").splitlines()), 1)
-
     def test_pr_attest_anchors_corroboration_and_ephemeral_cleanup(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
@@ -143,14 +127,11 @@ class WorktreeAttestIdeateTests(unittest.TestCase):
             self.assertNotEqual(att["attestation_key"], pr_attest.attestation_key(7, att["head_sha"], "v2"))
             self.assertNotEqual(att["attestation_key"], pr_attest.attestation_key(7, "0" * 40, "v1"))
             self.assertEqual(len([ln for ln in _git(repo, "worktree", "list").splitlines() if ln.strip()]), 1)
-
             def _boom(**_: object) -> list[dict]:
                 raise RuntimeError("lens crash")
-
             with self.assertRaises(RuntimeError):
                 pr_attest.attest_pr(repo, pr_number=7, base_ref="main", head_ref="pr1", runner=_boom)
             self.assertEqual(len([ln for ln in _git(repo, "worktree", "list").splitlines() if ln.strip()]), 1)
-
     def test_ideate_quota_dedup_and_markdown(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
@@ -168,6 +149,5 @@ class WorktreeAttestIdeateTests(unittest.TestCase):
             self.assertIn("## code_quality (5)", ideate.render_markdown(sweep))
             scanned = ideate.run_sweep(repo)
             self.assertTrue(any(c["category"] == "security_hardening" for c in scanned["candidates"]))
-
 if __name__ == "__main__":
     unittest.main()

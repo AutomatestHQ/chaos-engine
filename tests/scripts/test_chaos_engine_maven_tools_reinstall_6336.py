@@ -1,14 +1,11 @@
 """#6336/#6337/#6338/#6339: Maven Tools doctor, repair, and rollback truth after a reinstall.
-
 After a reinstall on a SHAFT_ENGINE checkout the installer reused the newest
 healthy cached Maven Tools JAR (3.2.2) while doctor only looked at a hardcoded
 3.2.0 tree. Verification then failed, the bootstrap rolled the core back to the
 previous commit without saying so, and a corrupt cached JAR pointed operators
 at the merge handoff because `repair` could not target Maven Tools.
 """
-
 from __future__ import annotations
-
 import contextlib
 import hashlib
 import importlib.util
@@ -21,7 +18,6 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-
 import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -29,13 +25,11 @@ sys.path.insert(0, str(ROOT / 'harness'))
 from runtime.repo_layout import packs_root  # noqa: E402
 from runtime.repo_layout import install_doc, installer_entry, references_root, runtime_root  # noqa: E402
 from tests.scripts.test_chaos_engine_installer import (MODULE, REAL_REPAIR_COMPONENT, SOURCE, TEST_COMMIT)
-
 ROOT = Path(__file__).resolve().parents[2]
 OLD_COMMIT = "1" * 40
 NEW_COMMIT = "2" * 40
 UPSTREAM_COMMIT = "a" * 40
 REPAIR = "install.py repair --project . --component maven-tools-mcp"
-
 def module_source(path: Path) -> str:
     """Loader text plus ordered part files when the module is split."""
     parts = path.parent / f"{path.stem}_parts"
@@ -43,7 +37,6 @@ def module_source(path: Path) -> str:
     if parts.is_dir():
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -51,7 +44,6 @@ def _load(name: str, path: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def publish(root: Path, version: str, *, corrupt: bool = False) -> Path:
     """Write one receipt-owned cache tree; ``corrupt`` flips JAR bytes after the receipt."""
     tree = root / version
@@ -63,10 +55,8 @@ def publish(root: Path, version: str, *, corrupt: bool = False) -> Path:
     if corrupt:
         jar.write_bytes(b"bit-rot: invalid CRC")
     return jar
-
 class SelectedMavenToolsStatus6336Test(unittest.TestCase):
     """Doctor must judge the version the installer selects, not a pinned 3.2.0."""
-
     def setUp(self):
         self.hosts = _load("ce_hosts_6336", runtime_root(SOURCE) / "hosts.py")
         temporary = tempfile.TemporaryDirectory()
@@ -76,37 +66,31 @@ class SelectedMavenToolsStatus6336Test(unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
         os.environ.pop("CHAOSENGINE_MAVEN_TOOLS_MCP_JAR", None)
-
     def test_newest_healthy_cached_version_is_healthy_without_3_2_0(self):
         publish(self.root, "3.2.1")
         publish(self.root, "3.2.2")
         status = self.hosts.selected_maven_tools_cache_status(root=self.root)
         self.assertEqual("healthy", status["status"], status)
         self.assertEqual("3.2.2", status["version"])
-
     def test_corrupt_newer_tree_is_skipped_like_runtime_discovery(self):
         publish(self.root, "3.2.1")
         publish(self.root, "3.2.3", corrupt=True)
         status = self.hosts.selected_maven_tools_cache_status(root=self.root)
         self.assertEqual("healthy", status["status"], status)
         self.assertEqual("3.2.1", status["version"])
-
     def test_selection_order_is_shared_with_runtime_discovery(self):
         publish(self.root, "3.2.10")
         publish(self.root, "3.2.9")
         self.assertEqual(["3.2.10", "3.2.9"], self.hosts.maven_tools_cached_versions(root=self.root))
-
     def test_only_a_corrupt_tree_reports_invalid_with_the_receipt_reason(self):
         publish(self.root, "3.2.0", corrupt=True)
         status = self.hosts.selected_maven_tools_cache_status(root=self.root)
         self.assertEqual("invalid", status["status"], status)
         self.assertEqual("3.2.0", status["version"])
         self.assertIn("receipt validation failed", status["reason"])
-
     def test_empty_cache_is_absent(self):
         status = self.hosts.selected_maven_tools_cache_status(root=self.root)
         self.assertEqual("absent", status["status"], status)
-
     def test_configured_verified_jar_wins_like_runtime_discovery(self):
         elsewhere = Path(self.root.parent) / "elsewhere"
         jar = publish(elsewhere, "3.3.0")
@@ -114,12 +98,10 @@ class SelectedMavenToolsStatus6336Test(unittest.TestCase):
             status = self.hosts.selected_maven_tools_cache_status(root=self.root)
         self.assertEqual("healthy", status["status"], status)
         self.assertEqual("3.3.0", status["version"])
-
     def test_doctor_row_has_no_hardcoded_version(self):
         source = module_source(installer_entry(SOURCE, "install.py"))
         self.assertIn("selected_maven_tools_cache_status", source)
         self.assertNotIn("cache_state = host_controller.maven_tools_cache_status()", source)
-
 class DoctorRowUsesSelectedVersion6336Test(unittest.TestCase):
     def test_install_doctor_row_is_healthy_for_a_reused_newer_cache(self):
         with _TD() as temporary:
@@ -131,10 +113,8 @@ class DoctorRowUsesSelectedVersion6336Test(unittest.TestCase):
             variable = "LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"
             dependency_module = _load("ce_dependencies_6336", runtime_root(SOURCE) / "dependencies.py")
             from tests.scripts.test_chaos_engine_installer import (ChaosEngineDependenciesRunner)
-
             def provision(runtime, specification):
                 return dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
-
             with mock.patch.dict(os.environ, {variable: str(data)}, clear=False):
                 os.environ.pop("CHAOSENGINE_MAVEN_TOOLS_MCP_JAR", None)
                 MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision)
@@ -142,7 +122,6 @@ class DoctorRowUsesSelectedVersion6336Test(unittest.TestCase):
             row = result["components"]["maven-tools-mcp"]
             self.assertEqual("healthy", row["status"], row)
             self.assertEqual("3.2.2", row["version"])
-
 class MavenToolsRepair6337Test(unittest.TestCase):
     def setUp(self):
         self.hosts = _load("ce_hosts_6337", runtime_root(SOURCE) / "hosts.py")
@@ -158,12 +137,10 @@ class MavenToolsRepair6337Test(unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
         os.environ.pop("CHAOSENGINE_MAVEN_TOOLS_MCP_JAR", None)
-
     def test_repair_component_is_offered_by_the_cli(self):
         self.assertIn("maven-tools-mcp", MODULE.REPAIRABLE_COMPONENTS)
         arguments = MODULE.parser().parse_args(["repair", "--project", ".", "--component", "maven-tools-mcp"])
         self.assertEqual("maven-tools-mcp", arguments.component)
-
     def test_repair_discards_the_corrupt_tree_and_reuses_a_healthy_version(self):
         publish(self.root, "3.2.0", corrupt=True)
         publish(self.root, "3.2.2")
@@ -176,14 +153,11 @@ class MavenToolsRepair6337Test(unittest.TestCase):
         self.assertEqual("3.2.2", result["version"])
         self.assertFalse((self.root / "3.2.0").exists())
         rebind.assert_called_once_with()
-
     def test_repair_reinstalls_when_no_healthy_version_remains(self):
         publish(self.root, "3.2.0", corrupt=True)
-
         def ensure(target, specification, **_kwargs):
             publish(self.root, "3.2.2")
             return (Path("java"), self.root / "3.2.2/maven-tools-mcp-3.2.2.jar")
-
         controller = mock.Mock()
         controller.load_specification.return_value = {"dependencies": {}}
         with mock.patch.object(MODULE, "ensure_maven_tools", side_effect=ensure), mock.patch.object(MODULE, "load_dependency_controller", return_value=controller):
@@ -192,7 +166,6 @@ class MavenToolsRepair6337Test(unittest.TestCase):
         self.assertEqual("reinstalled", result["action"])
         self.assertEqual(["3.2.0"], result["discarded"])
         self.assertEqual("3.2.2", result["version"])
-
     def test_repair_component_dispatches_to_the_maven_tools_repair(self):
         with _TD() as temporary:
             project = Path(temporary) / "consumer"
@@ -203,7 +176,6 @@ class MavenToolsRepair6337Test(unittest.TestCase):
                 result = REAL_REPAIR_COMPONENT(project, "maven-tools-mcp")
         self.assertEqual(observed, result)
         repair.assert_called_once()
-
     def test_corrupt_cache_row_names_the_repair_even_under_a_heal_handoff(self):
         with _TD() as temporary:
             project = Path(temporary)
@@ -219,18 +191,15 @@ class MavenToolsRepair6337Test(unittest.TestCase):
                 self.assertIn(REPAIR, components["maven-tools-mcp"]["fixNext"])
                 self.assertIn(name, components["hooks"]["fixNext"])
                 (state / name).unlink()
-
     def test_doctor_row_for_a_corrupt_cache_carries_the_repair_fix_next(self):
         source = module_source(installer_entry(SOURCE, "install.py"))
         self.assertIn("maven_tools_repair_fix_next()", source)
         self.assertIn(REPAIR, MODULE.maven_tools_repair_fix_next())
-
     def test_install_failure_checksum_hint_names_the_repair(self):
         bootstrap = _load("ce_bootstrap_6337", installer_entry(SOURCE, "bootstrap.py"))
         for cause in ("Maven Tools MCP JAR checksum mismatch", "Maven Tools MCP probe failed: invalid CRC in maven-tools-mcp-3.2.0.jar"):
             hint = bootstrap.next_fix_hint("CE-INSTALL-FAILED", ValueError(cause), "python3 .chaos-engine/install.py")
             self.assertIn(REPAIR, hint, cause)
-
     def test_docs_list_every_repairable_component(self):
         expected = set(MODULE.REPAIRABLE_COMPONENTS)
         for doc_path in (install_doc(ROOT), references_root(ROOT) / "heal-route.md"):
@@ -240,16 +209,13 @@ class MavenToolsRepair6337Test(unittest.TestCase):
             self.assertIsNotNone(match, relative)
             listed = set(re.findall(r"`([a-z0-9-]+)`", match.group(1)))
             self.assertEqual(expected, listed, relative)
-
 class RollbackTruth6338Test(unittest.TestCase):
     def setUp(self):
         self.bootstrap = _load("ce_bootstrap_6338", installer_entry(SOURCE, "bootstrap.py"))
-
     @staticmethod
     def manifest(tree: Path, commit: str) -> None:
         tree.mkdir(parents=True, exist_ok=True)
         (tree / "manifest.json").write_text(json.dumps({"source": {"commit": commit, "kind": "local"}}), encoding="utf-8")
-
     def test_failed_verify_reports_the_rollback_and_the_restored_commit(self):
         module = self.bootstrap
         with _TD() as temporary:
@@ -266,14 +232,11 @@ class RollbackTruth6338Test(unittest.TestCase):
                 "hosts": {"status": "healthy"},
                 "dependencies": {"status": "healthy"},
             }
-
             def rollback(_project):
                 self.manifest(project / ".chaos-engine", OLD_COMMIT)
                 self.manifest(project / ".chaos-engine.backup", NEW_COMMIT)
-
             installer.rollback.side_effect = rollback
             from tests.scripts.test_chaos_engine_bootstrap import ChaosEngineBootstrapTest
-
             opener, _ = ChaosEngineBootstrapTest.opener(self, [(NEW_COMMIT, "full")])
             with mock.patch.object(module, "load_installer", return_value=installer):
                 with self.assertRaises(module.InstallHealthError) as raised:
@@ -289,11 +252,9 @@ class RollbackTruth6338Test(unittest.TestCase):
             text = stderr.getvalue()
             report = (project / ".chaos-engine-state" / "failure-report.txt").read_text(encoding="utf-8")
             self.assertIn("Installation failed", text)
-            # Rollback detail lives in the prefilled issue URL stored on the report.
             self.assertIn("Rolled+back", report)
             self.assertIn(NEW_COMMIT[:12], report)
             self.assertIn(OLD_COMMIT[:12], report)
-
     def test_status_and_doctor_name_the_installed_commit_and_the_rollback(self):
         with _TD() as temporary:
             project = Path(temporary) / "consumer"
@@ -308,7 +269,6 @@ class RollbackTruth6338Test(unittest.TestCase):
             status = MODULE.status(project)
             self.assertEqual(TEST_COMMIT, status["commit"])
             self.assertEqual(observed, status["lastInstall"])
-            # A marker for a different installed core is stale and ignored.
             self.assertIsNone(MODULE.read_install_rollback(project, NEW_COMMIT))
             report = MODULE.format_health_report({"status": "healthy", "commit": TEST_COMMIT, "lastInstall": observed, "components": {}}, kind="doctor")
             self.assertIn("rolled back", report)
@@ -316,7 +276,6 @@ class RollbackTruth6338Test(unittest.TestCase):
             self.assertIn("lastInstall", MODULE._DIAGNOSTIC_FIELDS["doctor"])
             self.assertIn("lastInstall", MODULE._DIAGNOSTIC_FIELDS["status"])
             self.assertIn("lastInstall", MODULE._DIAGNOSTIC_OPTIONAL_FIELDS["doctor"])
-
     def test_a_healthy_install_clears_the_rollback_marker(self):
         with _TD() as temporary:
             project = Path(temporary)
@@ -325,18 +284,15 @@ class RollbackTruth6338Test(unittest.TestCase):
             (state / "install-rollback.json").write_text("{}", encoding="utf-8")
             self.bootstrap.clear_stale_install_failure_artifacts(project)
             self.assertFalse((state / "install-rollback.json").exists())
-
 class UpstreamSourceBuild6339Test(unittest.TestCase):
     def test_source_build_skips_upstream_tests(self):
         source = (packs_root(SOURCE) / "java" / "installer.py").read_text(encoding="utf-8")
         self.assertIn('"-B", "clean", "package", "-Pci", "-DskipTests"', source)
         guide = install_doc(SOURCE).read_text(encoding="utf-8")
         self.assertIn("./mvnw -B clean package -Pci -DskipTests", guide)
-
     def test_cached_maven_tools_completes_progress_step_818(self):
         from packs.java import installer as java_installer
         from tests.scripts.test_chaos_engine_bootstrap import load as load_bootstrap
-
         boot = load_bootstrap()
         stream = io.StringIO()
         reporter = boot.InstallReporter(stream=stream, environ={"CHAOS_ENGINE_QUIET": "1"})
@@ -359,8 +315,6 @@ class UpstreamSourceBuild6339Test(unittest.TestCase):
         self.assertIn("Install Maven Tools", reporter.completed_operations)
         self.assertNotIn("Install Maven Tools", reporter.remaining_operations)
         self.assertEqual(("Activate clients", "Verify installation"), reporter.remaining_operations)
-
-        # Fallback completion in bootstrap _complete_dependency_steps keeps order and removes Install Maven Tools from remaining.
         rep2 = boot.InstallReporter(stream=io.StringIO(), environ={"CHAOS_ENGINE_QUIET": "1"})
         order = ("Provision dependencies", "Install Maven Tools", "Activate clients")
         remaining = lambda op: order[order.index(op) + 1 :]
@@ -374,6 +328,5 @@ class UpstreamSourceBuild6339Test(unittest.TestCase):
         boot._complete_dependency_steps(rep2, remaining, with_maven_tools=True)
         self.assertEqual(["Provision dependencies", "Install Maven Tools"], rep2.completed_operations)
         self.assertEqual(("Activate clients",), rep2.remaining_operations)
-
 if __name__ == "__main__":
     unittest.main()

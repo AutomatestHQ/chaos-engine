@@ -141,7 +141,35 @@ def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
         return main_brain_skill(rest)
     if cmd == "skill-eval":
         from runtime.skill_eval import main_skill_eval
+        from runtime.skill_eval_5d import score_pair
+        if rest[:1] == ["--5d"]:
+            import json
+            from pathlib import Path
+            print(json.dumps(score_pair(json.loads(Path(rest[1]).read_text(encoding="utf-8")))))
+            return 0
         return main_skill_eval(rest)
+    if cmd == "skill-impact":
+        import json
+        from runtime.skill_federation import skill_impact
+        anchor = rest[0] if rest else ""
+        print(json.dumps({"anchor": anchor, "skills": skill_impact(anchor, rest[1:])}))
+        return 0
+    if cmd == "skill-card":
+        import json
+        from pathlib import Path
+        from runtime.skill_eval_5d import write_card
+        meta = json.loads(Path(rest[0]).read_text(encoding="utf-8"))
+        write_card(Path(rest[1] if len(rest) > 1 else "skill-card.json"), meta)
+        return 0
+    if cmd == "explore" and rest and rest[0] not in {"--graph", "add", "lint", "sync", "export", "promote", "crawl", "inventory", "eval", "census"}:
+        from runtime.codegraph_wal import graph_slice
+        print(graph_slice(" ".join(rest), __import__("pathlib").Path(os.getcwd())))
+        return 0
+    if cmd == "explore" and rest[:1] == ["--graph"]:
+        from runtime.codegraph_wal import open_graph, outward_callers
+        con = open_graph(Path(rest[1]))
+        print(json.dumps({"callers": outward_callers(con, int(rest[2]))}))
+        return 0
     if cmd=="ecr-merge":
         import json;from runtime.atomic_io import read_regular_file;from runtime.ecr_witness import merge_persona_findings;c=4<<20
         try:
@@ -535,6 +563,11 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
     import subprocess
     raw_project, rem = resolve_proj(installed_root, arguments)
     proj = shared_root(raw_project)
+    if "--mesh" in rem:
+        from runtime.mesh_onboard import doctor_mesh
+        report = doctor_mesh(live=True)
+        print(json.dumps(report))
+        return 0 if report.get("status") == "HEALTHY" else 1
     if "--prompt-audit" in rem:
         crot_path = runtime_module(installed_root, "context_rot.py")
         crot = load_mod("_chaos_engine_context_rot_audit", crot_path)

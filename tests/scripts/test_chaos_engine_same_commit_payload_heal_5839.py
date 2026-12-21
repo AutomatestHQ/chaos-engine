@@ -44,7 +44,6 @@ def copy_source(destination: Path) -> Path:
         if not rows or any(not (isinstance(row, tuple) and len(row) >= 3 and Path(str(row[0])).name.startswith("tmp") and "No such file or directory" in str(row[2])) for row in rows):
             raise
         copied = Path(destination)
-    # CE-10: the project pack ships beside the core tree when present.
     ce_pack = SOURCE.parent / "shaft-skills/ce-pack"
     if ce_pack.is_dir():
         shutil.copytree(ce_pack, copied.parent / "shaft-skills/ce-pack", ignore=ignored, dirs_exist_ok=True, )
@@ -63,7 +62,6 @@ class SameCommitPayloadHeal5839Test(unittest.TestCase):
             manifest = json.loads((installed / "manifest.json").read_text(encoding="utf-8"))
             host_token = manifest["hostToken"]
 
-            # Simulate overlay_match rewriting owned digests while keeping commit.
             identity = installed / "identity.md"
             identity.chmod(identity.stat().st_mode | 0o200)
             identity.write_text(identity.read_text(encoding="utf-8") + "\n# overlay-drift\n", encoding="utf-8")
@@ -72,7 +70,6 @@ class SameCommitPayloadHeal5839Test(unittest.TestCase):
             (installed / "manifest.json").write_text(json.dumps(rewritten, indent=2, sort_keys=True) + "\n", encoding="utf-8", )
             MODULE.verify_install(installed)
 
-            # Distinct bytes at the same SOURCE commit (network vs overlay).
             drifted = (source_b / "harness" if (source_b / "harness").is_dir() else source_b) / "identity.md"
             drifted.write_text(drifted.read_text(encoding="utf-8") + "\n# resolved-source\n", encoding="utf-8")
 

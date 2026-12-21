@@ -1,10 +1,7 @@
 """Issue 435 hygiene checker fixtures.
-
 Loads scripts/ci/check_repo_hygiene.py. Does not reimplement the checks.
 """
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -12,11 +9,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import tool_entry  # noqa: E402
 HYGIENE_PATH = ROOT / "scripts" / "ci" / "check_repo_hygiene.py"
-
 def _load():
     spec = importlib.util.spec_from_file_location("issue_435_hygiene", HYGIENE_PATH)
     if spec is None or spec.loader is None:
@@ -25,9 +20,7 @@ def _load():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 hygiene = _load()
-
 def test_dead_module_without_caller(tmp_path: Path) -> None:
     runtime = tmp_path / "runtime"
     runtime.mkdir()
@@ -37,14 +30,12 @@ def test_dead_module_without_caller(tmp_path: Path) -> None:
     found = hygiene.dead_modules(tmp_path)
     assert "runtime/orphan.py" in found
     assert "runtime/used.py" not in found
-
 def test_banned_pyc_in_gitless_tree(tmp_path: Path) -> None:
     (tmp_path / "widget.pyc").write_bytes(b"\x00")
     (tmp_path / "ok.py").write_text("x = 1\n", encoding="utf-8")
     found = hygiene.banned_tracked(tmp_path)
     assert "widget.pyc" in found
     assert "ok.py" not in found
-
 def test_line_ceiling_reports_1501_and_skips_generated_marker(tmp_path: Path) -> None:
     runtime = tmp_path / "runtime"
     runtime.mkdir()
@@ -54,12 +45,10 @@ def test_line_ceiling_reports_1501_and_skips_generated_marker(tmp_path: Path) ->
     found = hygiene.line_ceiling(tmp_path)
     assert "runtime/big.py" in found
     assert "runtime/generated.py" not in found
-
     harness_dir = tmp_path / "harness"
     harness_dir.mkdir()
     (harness_dir / "tool.py").write_text("\n".join(["x"] * 1701) + "\n", encoding="utf-8")
     assert "harness/tool.py" in hygiene.line_ceiling(tmp_path)
-
 def test_purity_reports_dated_lessons_rule(tmp_path: Path) -> None:
     rules = tmp_path / "rules"
     rules.mkdir()
@@ -68,12 +57,10 @@ def test_purity_reports_dated_lessons_rule(tmp_path: Path) -> None:
     found = hygiene.purity_failures(tmp_path)
     assert "rules/lessons_2026_11_01.py" in found
     assert "rules/keep.py" not in found
-
 def test_folded_purpose_joins_folded_scalar() -> None:
     assert hygiene.folded_purpose("description: >-\n  hello\n  world\n") == "hello world"
     body = "---\nname: sample\ndescription: >-\n  hello\n  world\nlicense: MIT\n---\n"
     assert hygiene.folded_purpose(body) == "hello world"
-
 def test_prose_pin_flags_markdown_only_and_skips_harness(tmp_path: Path) -> None:
     tests = tmp_path / "tests"
     tests.mkdir()
@@ -91,13 +78,11 @@ def test_prose_pin_flags_markdown_only_and_skips_harness(tmp_path: Path) -> None
     found = hygiene.prose_pin_files(tmp_path)
     assert "tests/test_pin.py" in found
     assert "tests/test_runs.py" not in found
-
 def test_tree_has_no_prose_pins_and_share_is_under_ten_percent() -> None:
     assert hygiene.prose_pin_files(ROOT) == []
     prose, total = hygiene.markdown_prose_counts(ROOT)
     assert total > 0
     assert prose * 10 < total
-
 _NAMED_PROSE = (
     "test_chaos_engine_learn_contracts.py",
     "test_ce_entry_coverage.py",
@@ -127,7 +112,6 @@ _NAMED_PROSE = (
     "test_chaos_engine_install_golden_path.py",
     "test_host_writer_always_approve.py",
 )
-
 def test_named_prose_files_are_absent_or_execute_harness() -> None:
     for name in _NAMED_PROSE:
         hits = list((ROOT / "tests").rglob(name))
@@ -135,17 +119,14 @@ def test_named_prose_files_are_absent_or_execute_harness() -> None:
             continue
         text = hits[0].read_text(encoding="utf-8")
         assert hygiene.executes_harness(text), name
-
 def test_size_failures_report_a_tiny_cap(tmp_path: Path) -> None:
     (tmp_path / "one.py").write_text("x = 1\n", encoding="utf-8")
     (tmp_path / "two.py").write_text("y = 2\n", encoding="utf-8")
     found = hygiene.size_failures(tmp_path, file_cap=1, byte_cap=4)
     assert any(item.startswith("files:") for item in found)
     assert any(item.startswith("bytes:") for item in found)
-
 def test_size_failures_default_omits_untracked_includes_flag(tmp_path: Path) -> None:
     """One committed file plus one untracked extra.py.
-
     Default census omits extra.py; --include-untracked includes it.
     Ignored files stay out in both modes.
     """
@@ -164,7 +145,6 @@ def test_size_failures_default_omits_untracked_includes_flag(tmp_path: Path) -> 
     # Create a .gitignore that ignores ignore_me.py
     (repo / ".gitignore").write_text("ignore_me.py\n", encoding="utf-8")
     (repo / "ignore_me.py").write_text("ignored = True\n", encoding="utf-8")
-
     # Default: only tracked files
     found_default = hygiene.size_failures(repo, file_cap=10, byte_cap=1024 * 1024)
     assert found_default == []
@@ -172,7 +152,6 @@ def test_size_failures_default_omits_untracked_includes_flag(tmp_path: Path) -> 
     assert "committed.py" in census_default
     assert "extra.py" not in census_default
     assert "ignore_me.py" not in census_default
-
     # With include_untracked: untracked included, ignored still excluded
     found_untracked = hygiene.size_failures(repo, file_cap=10, byte_cap=1024 * 1024, include_untracked=True)
     assert found_untracked == []
@@ -180,7 +159,6 @@ def test_size_failures_default_omits_untracked_includes_flag(tmp_path: Path) -> 
     assert "committed.py" in census_untracked
     assert "extra.py" in census_untracked
     assert "ignore_me.py" not in census_untracked
-
 def test_one_added_file_passes_and_delta_is_not_a_failure(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -214,21 +192,16 @@ def test_one_added_file_passes_and_delta_is_not_a_failure(tmp_path: Path) -> Non
     assert hygiene.schedule_heavy_jobs(skill_only) is False
     assert hygiene.schedule_heavy_jobs(skill_only + ["scripts/ci/check_repo_hygiene.py"]) is True
     assert "FILE_CAP" not in HYGIENE_PATH.read_text(encoding="utf-8")
-
 def _valid_timeout(timeout: object) -> bool:
     return (isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0) or (
         isinstance(timeout, str) and bool(re.fullmatch(r"\$\{\{\s*[^}]+\s*\}\}", timeout.strip()))
     )
-
 def _valid_permissions(perms: object) -> bool:
     return isinstance(perms, dict) or perms in ("read-all", "write-all")
-
 def _valid_skip(raw: object, expected_skip: set[str]) -> bool:
     return isinstance(raw, list) and len(raw) == len(expected_skip) and set(raw) == expected_skip
-
 def test_skill_only_diff_skips_installer_and_keeps_offline_job() -> None:
     import yaml
-
     assert all(not _valid_timeout(bad) for bad in ("abc", "0", "-5", True, False, 0, -5))
     assert _valid_timeout(15) and _valid_timeout("${{ matrix.timeout }}")
     assert _valid_permissions({}) and _valid_permissions("read-all") and not _valid_permissions(123)
@@ -269,7 +242,6 @@ def test_skill_only_diff_skips_installer_and_keeps_offline_job() -> None:
     assert "needs: offline-checks" in ci
     assert "needs.offline-checks.outputs.core == 'true'" in ci
     assert "run_test_shard.py" in ci
-
 def test_tree_size_dead_modules_and_production_loader() -> None:
     assert hygiene.size_failures(ROOT) == []
     assert hygiene.dead_modules(ROOT) == []
@@ -282,7 +254,6 @@ def test_tree_size_dead_modules_and_production_loader() -> None:
     assert loaded == module.PRODUCTION_RUNTIME
     assert "conformance.py" in loaded
     assert "sdlc_flows.py" in loaded
-
 def _clean_invariants(root: Path) -> None:
     (root / "identity.md").write_text("do not lie\nInvented Numbers\nevidence over inference\nnever weaken\n" "measure thrice\nBigger Picture\ntwo failed\n", encoding="utf-8", )
     skill = root / "skills" / "chaos-engine"
@@ -296,7 +267,6 @@ def _clean_invariants(root: Path) -> None:
     refs.mkdir(exist_ok=True)
     (refs / "bot-entry.md").write_text("tool.py delete-check\n", encoding="utf-8")
     (root / "AGENTS.md").write_text("3.14.0\n", encoding="utf-8")
-
 def test_invariant_problems_reject_a_dropped_or_reworded_decision(tmp_path: Path) -> None:
     _clean_invariants(tmp_path)
     assert hygiene.invariant_problems(tmp_path) == []
@@ -314,7 +284,6 @@ def test_invariant_problems_reject_a_dropped_or_reworded_decision(tmp_path: Path
     assert any("bot-entry.md" in item and "bigger[- ]picture" in item for item in reworded)
     assert any("name the goal before a patch" in item for item in reworded)
     assert hygiene.invariant_problems(ROOT) == []
-
 def test_installer_output_goldens_stay_within_cap() -> None:
     output = ROOT / "tests" / "scripts" / "golden" / "installer-output"
     frames = ROOT / "tests" / "scripts" / "golden" / "installer-frame"
@@ -322,10 +291,8 @@ def test_installer_output_goldens_stay_within_cap() -> None:
     assert len(list(output.iterdir())) <= 33
     if frames.is_dir():
         assert len([path for path in frames.iterdir() if path.is_file()]) <= 4
-
 def test_issue_653_ci_hygiene_workflows_and_red_head_analyst_gate(tmp_path: Path) -> None:
     import time
-
     # Wave 1: tracked-only overlay_pre_push skips .opencode/node_modules (2000+ JSONs) & untracked entities.json
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -346,7 +313,6 @@ def test_issue_653_ci_hygiene_workflows_and_red_head_analyst_gate(tmp_path: Path
     assert pp._json_syntax_failures(repo) == []
     assert pp._markdown_link_failures(repo) == []
     assert (time.monotonic() - t0) < 1.0
-
     # Wave 2 & 4: _census_paths excludes __pycache__/*.pyc; size_cap_comment_failures; quarantine_audit
     nongit = tmp_path / "nongit"
     (nongit / "__pycache__").mkdir(parents=True)
@@ -372,7 +338,6 @@ def test_issue_653_ci_hygiene_workflows_and_red_head_analyst_gate(tmp_path: Path
     (nongit / "tests" / "scripts" / "quarantine.txt").write_text("tests/scripts/test_a.py  # issue-123\n", encoding="utf-8")
     q_count2, q_fail2 = hygiene.quarantine_audit(nongit)
     assert q_count2 == 1 and q_fail2 == []
-
     # Wave 3 / #708: Windows & macOS workflow deduplication and 6->2 macOS VM budget
     win_yml = (ROOT / ".github" / "workflows" / "install-windows.yml").read_text(encoding="utf-8")
     assert "ChaosEngine/installer-revamp" not in win_yml
@@ -386,7 +351,6 @@ def test_issue_653_ci_hygiene_workflows_and_red_head_analyst_gate(tmp_path: Path
     assert "--verify-no-stranded-tests" in ci_yml
     assert "shard: [1, 2, 3, 4, 5, 6]" in ci_yml
     assert "macOS offline installer tests" in ci_yml
-
     # Wave 4: Red-head CI analyst mechanical edit gate (#665)
     sys.path.insert(0, str(ROOT / "harness"))
     from runtime import orchestrator_state, pr_watch  # noqa: E402
@@ -403,12 +367,10 @@ def test_issue_653_ci_hygiene_workflows_and_red_head_analyst_gate(tmp_path: Path
     assert pr_watch.red_head_edit_block(proj, tool_name="Write", tool_input={"file_path": info["analyst_report"]}) == ""
     (proj / str(info["analyst_report"])).write_text("# RCA\n", encoding="utf-8")
     assert pr_watch.red_head_edit_block(proj, tool_name="Edit", tool_input={"file_path": "harness/a.py"}) == ""
-
 def test_issue_673_efficiency_gates_duplicate_stems_and_size_cap_discipline(tmp_path: Path) -> None:
     stems = hygiene.duplicate_test_stem_findings(ROOT)
     assert stems["consolidated_reintroduced"] == []
     assert hygiene.size_cap_bump_failures(ROOT) == []
-
     # Reintroducing a consolidated test file or omitting pruning justification fails size_cap_bump_failures
     fake = tmp_path / "repo"
     (fake / "tests" / "scripts").mkdir(parents=True)
@@ -418,11 +380,9 @@ def test_issue_673_efficiency_gates_duplicate_stems_and_size_cap_discipline(tmp_
     bad = hygiene.size_cap_bump_failures(fake, byte_cap=99999999, base_cap=100)
     assert any("Measured census" in f for f in bad)
     assert any("consolidated redundant tests" in f for f in bad)
-
     # Pre-done diff efficiency + sibling checklist on real root
     sys.path.insert(0, str(ROOT / "harness"))
     from runtime import pre_done_review  # noqa: E402
-
     eff = pre_done_review.diff_efficiency_summary(ROOT)
     assert isinstance(eff["net_tracked_bytes"], int)
     assert "add_delete_ratio" in eff and eff["bundle_cap"] == 9500
@@ -433,7 +393,6 @@ def test_issue_673_efficiency_gates_duplicate_stems_and_size_cap_discipline(tmp_
     lat = pre_done_review.hook_latency_summary(ROOT, samples=1, measure_fn=lambda _n: {"pre_read": {"p50": 42.1, "p95": 55.2}, "stop": {"p50": 120.4, "p95": 150.0}}, )
     assert lat == ["pre-done: hook-latency p50/p95: pre_read=42.1/55.2ms, stop=120.4/150.0ms"]
     assert pre_done_review.hook_latency_summary(Path("/nonexistent/root")) == []
-
 def test_issue_705_bundle_bytes_invariant_to_task_checkpoints(tmp_path: Path, monkeypatch) -> None:
     """#705: active task checkpoints in ambient state dirs must not inflate bundle_bytes()."""
     baseline = hygiene.bundle_bytes(ROOT)
@@ -445,12 +404,10 @@ def test_issue_705_bundle_bytes_invariant_to_task_checkpoints(tmp_path: Path, mo
     monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR", str(tmp_path / "ce-state"))
     assert hygiene.bundle_bytes(ROOT) == baseline
     assert baseline <= 9500
-
 def test_issue_709_credits_release_and_history_prune_contracts(tmp_path: Path) -> None:
     """#709: issue/commenter credits, conditional daily release, and non-destructive prune audit."""
     sys.path.insert(0, str(ROOT / "harness"))
     from runtime import credits, pre_done_review  # noqa: E402
-
     doc = credits.collect_issue_credits("ShaftHQ/chaos-engine", [697], root=ROOT, offline_only=True)
     trailers = credits.render_coauthor_trailers(doc)
     assert any("115443056+OmarElsheikh1@users.noreply.github.com" in t for t in trailers)
@@ -462,14 +419,12 @@ def test_issue_709_credits_release_and_history_prune_contracts(tmp_path: Path) -
     assert 'derive_commit_version(Path("."), ref="HEAD")' in rel_yml
     assert "should_release" in rel_yml
     assert "CONTRIBUTORS.md" in (ROOT / "scripts" / "maint" / "sync_issue_contributors.py").read_text(encoding="utf-8")
-
     # Parent-repo prune tool defaults safely to dry-run and refuses dirty tree on --execute
     proc = subprocess.run([sys.executable, str(ROOT / "scripts" / "maint" / "prune_parent_repo_history.py"), "--repo", str(ROOT), "--json"], cwd=ROOT, capture_output=True, text=True, check=False, timeout=30, )
     assert proc.returncode == 0, proc.stderr
     audit = json.loads(proc.stdout)
     assert audit["totalCommits"] >= audit["retainedCommits"] >= 1
     assert isinstance(audit["legacyTags"], list)
-
     # #718 + #719 + #720: pre-#528 RETAIN_PATHS, -m flag, empty LAST_TAG guard, bulk credits & user daemon stop
     import inspect
     from unittest import mock as _mock
@@ -508,13 +463,11 @@ def test_issue_709_credits_release_and_history_prune_contracts(tmp_path: Path) -
         user_layer._stop_user_hook_daemon(user_state)
     if os.name != "nt":
         assert killed and killed[0][0] == 424242
-
 def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_path: Path) -> None:
     """#721: accountMerges, .mailmap, bot exclusion, 4-tier DAG attribution, and non-ancestor coreCommit."""
     sys.path.insert(0, str(ROOT / "harness"))
     from runtime import credits  # noqa: E402
     import scripts.maint.prune_parent_repo_history as prune_mod  # noqa: E402
-
     aliases = credits.load_contributor_aliases(ROOT)
     assert credits.resolve_account_merge("OmarElsheikh-QA", aliases) == "OmarElsheikh1"
     assert ".mailmap" in prune_mod.RETAIN_PATHS
@@ -528,7 +481,6 @@ def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_
         {"login": "janedoe-qa", "name": "Jane Doe"},
     ])
     assert suspects and suspects[0][2] == "handle-stem-match"
-
     merged_doc = credits.collect_issue_credits(
         "ShaftHQ/chaos-engine",
         [697],
@@ -544,7 +496,6 @@ def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_
     )
     assert [c["login"] for c in merged_doc["contributors"]] == ["OmarElsheikh1"]
     assert merged_doc["contributors"][0]["id"] == 115443056
-
     # Synthetic git repo for 4-tier DAG attribution + non-ancestor rewrite verification
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -564,7 +515,6 @@ def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_
     ], check=True)
     old_head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
     old_tree = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD^{tree}"], text=True).strip()
-
     plan = prune_mod.plan_retroactive_attribution(
         repo,
         issues_data=[
@@ -582,7 +532,6 @@ def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_
     assert "OmarElsheikh-QA" not in log_body and "cursoragent" not in log_body
     assert "115443056+OmarElsheikh1@users.noreply.github.com" in log_body
     assert "11061082+AfnanElnomrosy@users.noreply.github.com" in log_body
-
     # _stale_checkout_version_drift allows rewritten non-ancestor coreCommit when upgrading
     sys.path.insert(0, str(ROOT / "installer"))
     import importlib
@@ -595,7 +544,6 @@ def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_
     intended = repo / "VERSION"
     drift = install_mod._stale_checkout_version_drift(overlay, intended, "1.20261209.9", "1.20261209.8")
     assert isinstance(drift, dict) and drift.get("checkoutDrift") is True
-
 def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkeypatch, capsys) -> None:
     hr = tmp_path / "harness" / "runtime"
     hh = tmp_path / "harness" / "hooks"
@@ -603,7 +551,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     hr.mkdir(parents=True)
     hh.mkdir(parents=True)
     hru.mkdir(parents=True)
-
     # dead_modules scans harness/runtime and harness/rules even without identity.md
     (hr / "orphan_mod.py").write_text("VALUE = 1\n", encoding="utf-8")
     (hru / "orphan_rule.py").write_text("VALUE = 2\n", encoding="utf-8")
@@ -613,7 +560,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     assert "harness/runtime/orphan_mod.py" in dead
     assert "harness/rules/orphan_rule.py" in dead
     assert "harness/runtime/used_mod.py" not in dead
-
     # line_ceiling flags new >1700-line file under runtime/hooks, skips GENERATED-BUNDLE-OK, ratchets legacy, dedupes symlink aliases
     (hr / "new_big.py").write_text("\n".join(["x"] * 1701) + "\n", encoding="utf-8")
     (hh / "big_hook.py").write_text("\n".join(["x"] * 1701) + "\n", encoding="utf-8")
@@ -638,7 +584,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
         assert "plan_pane.py" not in lc_sym and "runtime/plan_pane.py" not in lc_sym and "harness/runtime/plan_pane.py" not in lc_sym
         (hr / "plan_pane.py").write_text("\n".join(["x"] * 1750) + "\n", encoding="utf-8")
         assert sum(p.endswith("plan_pane.py") for p in hygiene.line_ceiling(tmp_path)) == 1
-
     # purity_failures covers harness/rules (including FORBIDDEN_RULE_FILES/FORBIDDEN_EXACT_PATHS) and harness/skills without identity.md
     (hru / "lessons_2026_12_01.py").write_text("x = 1\n", encoding="utf-8")
     (hru / "test_quality_gate.py").write_text("x = 1\n", encoding="utf-8")
@@ -649,7 +594,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     assert "harness/rules/test_quality_gate.py" in purity
     assert "harness/rules/web_ui_gate.py" in purity
     assert "skills/colibri" in purity
-
     # direct_session_env_reads uses path-scoped exemptions and detects os.getenv
     (hh / "bad_hook.py").write_text('import os\nSID = os.environ.get("CHAOS_ENGINE_SESSION_ID", "")\n', encoding="utf-8")
     (hh / "user_paths.py").write_text('import os\nSID = os.getenv("CHAOS_ENGINE_SESSION_ID", "")\n', encoding="utf-8")
@@ -658,7 +602,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     assert any(item.startswith("harness/hooks/bad_hook.py:2:") for item in env_hits)
     assert any(item.startswith("harness/hooks/user_paths.py:2:") for item in env_hits)
     assert not any(item.startswith("harness/runtime/user_paths.py:") for item in env_hits)
-
     # size_cap_bump_failures scopes regex check to latest dated entry block
     (tmp_path / "scripts" / "ci").mkdir(parents=True)
     (tmp_path / "scripts" / "ci" / "check_repo_hygiene.py").write_text(
@@ -666,7 +609,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
         encoding="utf-8",
     )
     assert any("Measured census" in f for f in hygiene.size_cap_bump_failures(tmp_path, byte_cap=999, base_cap=100))
-
     # check_repo_hygiene.main() prints non-fatal headroom warnings
     mini = tmp_path / "mini"
     mini.mkdir()
@@ -680,7 +622,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     assert hygiene.main(["--root", str(mini)]) == 0
     out = capsys.readouterr().out
     assert "warning: size_slack < 32768" in out and "warning: tool_py_lines >= 1680" in out
-
     # Standalone tool.py load without harness/ on sys.path and with a shadowing runtime package
     import types
     fake_runtime = types.ModuleType("runtime")
@@ -711,7 +652,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
             sys.modules["runtime.brain_cli"] = orig_brain
         if orig_layout is not None:
             sys.modules["runtime.repo_layout"] = orig_layout
-
     # Live repo invariants: clean direct_session_env_reads, tool.py <= 1600, allowlist entries exist
     assert hygiene.direct_session_env_reads(ROOT) == []
     assert len((ROOT / "harness" / "tool.py").read_text(encoding="utf-8").splitlines()) <= 1600
@@ -723,7 +663,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     assert allow_lines
     missing = [entry for entry in allow_lines if not (ROOT / entry).exists()]
     assert missing == []
-
 def test_bare_exec_module_scans_addons_and_installer_incl_bootstrap(tmp_path: Path) -> None:
     bare_src = (
         "import importlib.util\n"
@@ -770,7 +709,6 @@ def test_bare_exec_module_scans_addons_and_installer_incl_bootstrap(tmp_path: Pa
     assert "installer/bootstrap.py:5:exec_module" in hits
     assert "installer/bootstrap_parts/00.py:5:exec_module" in hits
     assert hygiene.bare_exec_module(ROOT) == []
-
 def test_bare_exec_module_flags_post_control_flow_bare_second_call(tmp_path: Path) -> None:
     cases = {
         "addons/sample/after_with.py": (

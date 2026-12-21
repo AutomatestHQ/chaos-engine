@@ -1,24 +1,17 @@
 """Golden renders and inert plan text."""
-
 from __future__ import annotations
-
 import html.parser
 import json
 import sys
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
-
 import plan_model  # noqa: E402
 import plan_render  # noqa: E402
-
 FIXTURE = ROOT / "tests" / "fixtures" / "plan"
-
 def _golden_plan() -> dict:
     return plan_model.normalize(json.loads((FIXTURE / "all-status.plan.json").read_text(encoding="utf-8")))
-
 def test_golden_formats_match_bytes():
     plan = _golden_plan()
     caps = plan_render.fixed_caps(unicode=True, width=80, tty=True)
@@ -27,7 +20,6 @@ def test_golden_formats_match_bytes():
     assert plan_render.render_mermaid(plan) == (FIXTURE / "all-status.mermaid").read_text(encoding="utf-8")
     assert plan_render.render_html(plan) == (FIXTURE / "all-status.html").read_text(encoding="utf-8")
     assert plan_render.render_walkthrough_md(plan, FIXTURE) == (FIXTURE / "all-status.walkthrough.md").read_text(encoding="utf-8")
-
 def test_seven_step_header_and_ascii():
     steps = [
         plan_model.blank_step("s1", "One", "done"),
@@ -48,13 +40,11 @@ def test_seven_step_header_and_ascii():
     assert "[>]" in ascii_text
     assert "✓" not in ascii_text
     assert "\x1b" not in ascii_text
-
 def test_term_truncates_to_width():
     plan = plan_model.fresh_plan("wide", [plan_model.blank_step("s1", "x" * 80)], explanation="Title", now=0)
     text = plan_render.render_term(plan, plan_render.fixed_caps(unicode=True, width=20, tty=True))
     assert all(len(line) <= 20 for line in text.splitlines())
     assert text.splitlines()[1].endswith("…")
-
 def test_script_title_is_inert_in_html_and_mermaid():
     step = plan_model.blank_step("s1", 'before <script>alert(1)</script> "]')
     plan = plan_model.fresh_plan("inject", [step], explanation="Inject", now=0)
@@ -65,26 +55,21 @@ def test_script_title_is_inert_in_html_and_mermaid():
     assert "<script" not in chart.casefold()
     assert "#quot;#rbrack;" in chart
     assert "#lt;script#gt;" in chart
-
 def test_html_has_no_http_src():
     plan = _golden_plan()
     page = plan_render.render_html(plan)
-
     class SrcParser(html.parser.HTMLParser):
         def __init__(self) -> None:
             super().__init__()
             self.srcs: list[str] = []
-
         def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
             for key, value in attrs:
                 if key == "src":
                     self.srcs.append(value or "")
-
     parser = SrcParser()
     parser.feed(page)
     assert parser.srcs
     assert all(not src.startswith(("http://", "https://")) for src in parser.srcs)
-
 def test_mermaid_uses_depends_on_edges():
     steps = [plan_model.blank_step("s1", "One"), plan_model.blank_step("s2", "Two"), plan_model.blank_step("s3", "Three")]
     steps[1]["dependsOn"] = ["s1"]
@@ -92,7 +77,6 @@ def test_mermaid_uses_depends_on_edges():
     chart = plan_render.render_mermaid(plan)
     assert "s1 --> s2" in chart
     assert "s2 --> s3" not in chart
-
 def test_changed_and_missing_evidence(tmp_path):
     log = tmp_path / "log.txt"
     log.write_text("ok\nexit: 0\n", encoding="utf-8")
@@ -104,7 +88,6 @@ def test_changed_and_missing_evidence(tmp_path):
     assert "changed (sha mismatch)" in plan_render.render_walkthrough_md(plan, tmp_path)
     log.unlink()
     assert "missing" in plan_render.render_walkthrough_md(plan, tmp_path)
-
 def test_plan_tui_v2_multiline_wrap_folding_and_hhmmss_timer():
     plan = {
         "task": "tui-v2",
@@ -127,14 +110,12 @@ def test_plan_tui_v2_multiline_wrap_folding_and_hhmmss_timer():
     assert "materialize full checklist without ellipsis clipping" in collapsed
     assert "Reopen: ce-plan" in plain
     assert "…" not in plain
-    # Tight vertical budget folds earlier done steps into rollup while keeping active/pending steps intact.
     folded = plan_render.render_tui(plan, plan_render.fixed_caps(unicode=True, width=80, tty=True, color=""), elapsed_seconds=65, max_rows=11)
     assert len(folded.splitlines()) <= 11
     assert "earlier steps completed" in folded
     cols, rows = plan_render.estimate_geometry(plan)
     assert cols == 96
     assert 20 <= rows <= 42
-
 def test_scrollable_unfolded_tui_and_scrollbar():
     steps = [plan_model.blank_step(f"s{i}", f"Step {i} dock item", "done" if i < 6 else ("in_progress" if i == 6 else "pending")) for i in range(1, 15)]
     plan, caps = {"task": "sc14", "steps": steps}, plan_render.fixed_caps(unicode=True, width=92, tty=True, color="")
@@ -144,10 +125,8 @@ def test_scrollable_unfolded_tui_and_scrollbar():
     assert "[1]" in plan_render.render_tui(plan, caps, elapsed_seconds=5, max_rows=10, scroll_offset=0, auto_follow=False)
     assert "[14]" in plan_render.render_tui(plan, caps, elapsed_seconds=5, max_rows=10, scroll_offset=99, auto_follow=False)
     assert plan_render.compute_scroll_window(20, 6, 0, active_row=10, auto_follow=True) == (5, 11)
-
 def test_render_tui_empty_width_parity_and_wide_unicode_alignment(monkeypatch):
     import os
-
     steps = [
         {"id": "s1", "title": "🚀 Launch cluster & verify 日本語テスト configuration", "status": "done"},
         {
@@ -160,7 +139,6 @@ def test_render_tui_empty_width_parity_and_wide_unicode_alignment(monkeypatch):
         {"id": "s4", "title": "Final verification", "status": "pending"},
     ]
     plan = {"task": "wide-🚀-task", "explanation": "Unicode 日本語 & Emoji box", "steps": steps}
-
     for width in (68, 160, 220):
         for color in ("truecolor", ""):
             caps = plan_render.fixed_caps(unicode=True, width=width, tty=True, color=color)
@@ -174,7 +152,6 @@ def test_render_tui_empty_width_parity_and_wide_unicode_alignment(monkeypatch):
                 assert ln.startswith("│") and ln.endswith("│")
             for ln in empty_plain[1:-1]:
                 assert ln.startswith("│") and ln.endswith("│")
-
     if os.name == "nt":
         return
     try:
@@ -199,19 +176,16 @@ def test_render_tui_empty_width_parity_and_wide_unicode_alignment(monkeypatch):
     finally:
         os.close(master_fd)
         os.close(slave_fd)
-
 def test_adversarial_osc_csi_control_escape_injection_and_zwj_grapheme_width():
     import shutil
     import subprocess
     import time
-
     evil_steps = [
         {"id": "s1", "title": "OSC52 \x1b]52;c;YWJj\x07 and OSC8 \x1b]8;;https://evil\x1b\\click\x1b]8;;\x1b\\ ok", "status": "in_progress", "activeText": "Tab\there\rand\nline\x1b(0qqq"},
         {"id": "s2", "title": "CSI \x1b[200~paste\x1b[201~ \x08bs \x7fdel", "status": "blocked", "note": "note\x1b]0;TITLE\x07\r\n2"},
         {"id": "s3", "title": "ZWJ 👨‍💻 family 👨‍👩‍👧‍👦 VS16 ⚠️ ❤️ 🛠️ CJK 日本語 Cafe\u0301", "status": "done"},
     ]
     evil_plan = {"task": "evil\x1b]0;X\x07task", "explanation": "Head\t\r\n\x1b]52;c;Z\x07line", "steps": evil_steps}
-
     for width in (45, 80, 120, 160):
         for color in ("truecolor", ""):
             for uni in (True, False):
@@ -225,9 +199,7 @@ def test_adversarial_osc_csi_control_escape_injection_and_zwj_grapheme_width():
                         plain = plan_render._strip_ansi(ln)
                         assert "\x1b" not in plain and "\x07" not in plain and "\r" not in plain and "\t" not in plain and "\x08" not in plain
                         assert plan_render.display_width(ln) == width
-
     import plan_cli
-
     assert plan_render.display_width("👨‍💻") == 2
     assert plan_render.display_width("👨‍👩‍👧‍👦") == 2
     assert plan_render.display_width("⚠️") == 2
@@ -236,7 +208,6 @@ def test_adversarial_osc_csi_control_escape_injection_and_zwj_grapheme_width():
     assert plan_render._slice_to_width("⚠️", 1) == ""
     clipped = plan_render._clip_visible("👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦", 5, unicode=True)
     assert not clipped.rstrip("…").endswith("\u200d")
-
     if shutil.which("tmux"):
         srv = f"ce_zwj_verify_{__import__('os').getpid()}"
         subprocess.run(["tmux", "-L", srv, "new-session", "-d", "-s", "z", "-x", "100", "-y", "10", "cat"], check=True, timeout=5)
@@ -258,7 +229,6 @@ def test_adversarial_osc_csi_control_escape_injection_and_zwj_grapheme_width():
             assert cx == 60
         finally:
             subprocess.run(["tmux", "-L", srv, "kill-server"], check=False, timeout=3)
-
 def test_rc06_inner_horizontal_padding_and_bright_cyan_border_contrast():
     plan = {
         "task": "pad-check",
@@ -270,26 +240,20 @@ def test_rc06_inner_horizontal_padding_and_bright_cyan_border_contrast():
     caps_color = plan_render.fixed_caps(unicode=True, width=72, tty=True, color="truecolor")
     tui_color = plan_render.render_tui(plan, caps_color, elapsed_seconds=12)
     empty_color = plan_render.render_empty_tui(caps_color, session_id="b361f645-286", elapsed_seconds=4)
-
-    # High-contrast bright cyan (\x1b[96m) active borders on both active and Ready boxes.
     assert "\x1b[96m╭─\x1b[0m" in tui_color
     assert "\x1b[96m│\x1b[0m " in tui_color
     assert "\x1b[96m╭─\x1b[0m" in empty_color
     assert "\x1b[96m│\x1b[0m " in empty_color
-
     for frame in (tui_color, empty_color):
         plain_lines = [plan_render._strip_ansi(ln) for ln in frame.splitlines()]
         assert all(plan_render.display_width(ln) == 72 for ln in plain_lines)
         for body_ln in plain_lines[1:-1]:
-            # Every interior row at width >= 44 has 1-cell left and right breathing padding inside │ ... │.
             assert body_ln.startswith("│ ") and body_ln.endswith(" │"), f"missing inner padding: {body_ln!r}"
-
 def test_838_large_plan_binary_search_leading_done_within_budget():
     steps = [plan_model.blank_step(f"s{i}", f"Completed task {i}", "done") for i in range(1, 89)]
     steps.append(plan_model.blank_step("s89", "Active work item", "in_progress"))
     steps.append(plan_model.blank_step("s90", "Next check", "pending"))
     plan = plan_model.fresh_plan("big-plan", steps, goal="Large multi-step rollout", now=1.0)
-
     caps = plan_render.fixed_caps(unicode=True, width=76, tty=True, color="ansi16")
     out = plan_render.render_tui(plan, caps, max_rows=10, elapsed_seconds=30)
     lines = out.splitlines()

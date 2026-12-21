@@ -57,7 +57,6 @@ class TestReflectionCausalAttribution(unittest.TestCase):
         self.assertEqual(ckpt["depth"], "deep")
         self.assertEqual(len(ckpt["causalSignatures"]), 1)
 
-        # Older than window still counts for causalSignatures (matching fingerprints).
         from datetime import UTC, datetime, timedelta
         future = datetime.now(UTC) + timedelta(hours=2)
         ckpt_old = reflection.pending_checkpoint(sid, now=future)
@@ -192,7 +191,6 @@ class TestReflectionCausalAttribution(unittest.TestCase):
         res_assert = reflection.check_self_patch_integrity(assert_diff, ["tests/scripts/test_old.py"])
         self.assertEqual(res_assert["findings"][0]["code"], "assertion-deleted")
 
-        # Non-test assert replaced by raise ValueError must not false-positive.
         runtime_assert = (
             "diff --git a/harness/runtime/foo.py b/harness/runtime/foo.py\n"
             "--- a/harness/runtime/foo.py\n+++ b/harness/runtime/foo.py\n"
@@ -200,7 +198,6 @@ class TestReflectionCausalAttribution(unittest.TestCase):
         )
         self.assertTrue(reflection.check_self_patch_integrity(runtime_assert)["ok"])
 
-        # Tightening SIZE_CAP must not false-positive; zero census must fail.
         tighten_diff = (
             "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
             "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"
@@ -235,7 +232,6 @@ class TestReflectionCausalAttribution(unittest.TestCase):
         budget_ok = budget_diff.replace("+SIZE_CAP = 999", "+# Measured census 90\n+SIZE_CAP = 999")
         self.assertTrue(reflection.check_self_patch_integrity(budget_ok)["ok"])
 
-        # R2: trivial compound/commented asserts, == false positive, multi-add overwrite, cross-hunk census, deep expr.
         taut_diff = (
             "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
             "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
@@ -268,7 +264,6 @@ class TestReflectionCausalAttribution(unittest.TestCase):
         )
         self.assertFalse(reflection.check_self_patch_integrity(deep_diff)["ok"])
 
-        # Leading-dot paths must not be corrupted by path cleanup.
         dot_diff = (
             "diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n"
             "--- a/.github/workflows/ci.yml\n+++ b/.github/workflows/ci.yml\n"
@@ -276,7 +271,6 @@ class TestReflectionCausalAttribution(unittest.TestCase):
         )
         self.assertTrue(reflection.check_self_patch_integrity(dot_diff)["ok"])
 
-        # R2 (#1013): AST trivial asserts, fail/assertRaises, hunk ---/+++ lines, ' b/' paths, forged/decreasing census.
         for triv in (
             "assert " + "not (False)",
             "assert " + "True is not False",
@@ -336,7 +330,6 @@ class TestReflectionCausalAttribution(unittest.TestCase):
         )
         self.assertFalse(reflection.check_self_patch_integrity(decr_census)["ok"])
 
-        # R2 Adv fixes: multi-stmt trivial assert, multiline trivial assert, deleted ' b/' path, forged sub-10k and 100M census.
         semi_triv = (
             "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
             "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
@@ -381,7 +374,6 @@ class TestReflectionCausalAttribution(unittest.TestCase):
         )
         self.assertFalse(reflection.check_self_patch_integrity(huge_forged)["ok"])
 
-        # Continuous ref // 2 floor across 10k boundary, old=None, pending assert reset, and header guard.
         cont_pass = (
             "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
             "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"

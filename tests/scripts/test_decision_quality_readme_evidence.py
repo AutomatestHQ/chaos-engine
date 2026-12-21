@@ -1,29 +1,22 @@
 """README evidence block must be generated from the committed #5522 aggregate."""
-
 from __future__ import annotations
-
 import json
 import tempfile
 import unittest
 from pathlib import Path
-
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
 from scripts.ci import validate_chaos_engine_readme as readme_owner
 from tests.scripts.test_validate_chaos_engine_readme import _copy_repo
-
 ROOT = Path(__file__).resolve().parents[2]
 AGGREGATE = ROOT / "docs/evidence/decision-quality-calibration.aggregate.json"
-
 class DecisionQualityReadmeEvidenceTest(unittest.TestCase):
     def test_renderer_uses_aggregate_values_without_zero_filling_unavailable(self):
         evidence = json.loads(AGGREGATE.read_text(encoding="utf-8"))
         render = getattr(readme_owner, "render_omniroute_evidence", None)
         self.assertTrue(callable(render))
-
         block = render(ROOT)
         metrics = evidence["metrics"]
         gate = evidence["comparison"]["gateVerdict"]
-
         self.assertIn("directional walking skeleton", block.casefold())
         self.assertIn(str(evidence["trialAccounting"]["observed"]), block)
         self.assertIn(str(gate["verdict"]), block)
@@ -34,15 +27,12 @@ class DecisionQualityReadmeEvidenceTest(unittest.TestCase):
         self.assertIn("UNAVAILABLE", block)
         self.assertIn("decision-quality-calibration.aggregate.json", block)
         self.assertIn("decision-quality-report.md", block)
-        # Missing cost/external-run-minutes stay literal UNAVAILABLE, never coerced to 0.
         self.assertRegex(block, r"\|\s*`cost_usd`\s*\|\s*UNAVAILABLE\s*\|\s*UNAVAILABLE\s*\|")
         self.assertRegex(block, r"\|\s*`external_run_minutes`\s*\|\s*UNAVAILABLE\s*\|\s*UNAVAILABLE\s*\|", )
-
     def test_repository_readme_evidence_matches_renderer_and_write_is_idempotent(self):
         write_generated = getattr(readme_owner, "write_generated", None)
         self.assertTrue(callable(write_generated))
         self.assertEqual([], readme_owner.validate(ROOT))
-
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             _copy_repo(root)
@@ -52,13 +42,11 @@ class DecisionQualityReadmeEvidenceTest(unittest.TestCase):
             end = "<!-- evidence:omniroute-calibration:end -->"
             self.assertEqual(1, original.count(start))
             self.assertEqual(1, original.count(end))
-
             before, rest = original.split(start, 1)
             _, after = rest.split(end, 1)
             readme.write_text(f"{before}{start}\n| Metric | control | chaos-engine |\n| --- | --- | --- |\n| `tokens` | 1 | 2 |\n{end}{after}", encoding="utf-8", )
             errors = readme_owner.validate(root)
             self.assertTrue(any("omniroute-calibration" in error for error in errors), errors, )
-
             write_generated(root)
             self.assertEqual([], readme_owner.validate(root))
             after_first = readme.read_text(encoding="utf-8")
@@ -67,7 +55,6 @@ class DecisionQualityReadmeEvidenceTest(unittest.TestCase):
             expected = readme_owner.render_omniroute_evidence(root)
             actual = after_first.split(start, 1)[1].split(end, 1)[0].strip()
             self.assertEqual(expected, actual)
-
     def test_root_temp_directory_is_left_out_of_the_readme_copy(self):
         """A live repo-root tmp directory must not be copied. Nested tmp names stay."""
         with tempfile.TemporaryDirectory(dir=ROOT) as root_tmp, tempfile.TemporaryDirectory(dir=ROOT / "tests", prefix="tmp") as nested_tmp:
@@ -80,6 +67,5 @@ class DecisionQualityReadmeEvidenceTest(unittest.TestCase):
                 _copy_repo(root)
                 self.assertTrue((root / "tests" / nested_name).is_dir(), nested_name)
                 self.assertFalse((root / root_name).exists(), root_name)
-
 if __name__ == "__main__":
     unittest.main()

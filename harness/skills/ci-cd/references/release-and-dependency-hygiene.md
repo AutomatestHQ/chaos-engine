@@ -24,6 +24,7 @@ Load when bumping dependencies, configuring lockfiles, auditing CVEs/SBOMs, cura
 - **SemVer contract:** `MAJOR` = breaking public API/schema/CLI removal, `MINOR` = backwards-compatible capability, `PATCH` = bug/security fix.
 - **Changelog curation:** group entries cleanly (`Breaking`, `Added`, `Fixed`, `Security`, `Deprecated`) citing PR/issue numbers; exclude internal noise commits.
 - **Reproducible artifacts:** verify version tags match package manifests, publish checksums (`.sha256`) + build attestation, and test clean install/upgrade from the built artifact.
+- **ELF floor:** native Linux binaries pass `readelf -d` `DT_NEEDED` against the base-OS allowlist and `objdump -T` `GLIBC_*` symbols `<= 2.35`, then a container install/smoke/remove gate. `python3 scripts/ci/elf_floor.py` is the offline check.
 
 ## 4. Bundled Tarball Advisories & Advisory Floor Tests
 

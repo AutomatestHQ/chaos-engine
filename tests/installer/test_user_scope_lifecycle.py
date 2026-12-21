@@ -284,21 +284,17 @@ def test_issue_655_user_only_skills_doctor_gates_and_stores_cwd(bootstrap,instal
   assert dj["status"]=="healthy"and dj["scope"]=="user"and dj["skillsCount"]==len(expected_skills)
   auto_doc=subprocess.run([sys.executable,str(pay/"install.py"),"doctor","--project",str(repo),"--json"],cwd=repo,env=env,capture_output=True,text=True,check=False)
   assert auto_doc.returncode==0 and _json_result(auto_doc.stdout)["scope"]=="user"
-  # Non-symlink user-link pointer + safety gate enforcement (entry_gate blocks Edit before ack)
   link=repo/".chaos-engine-state/user-link.json";link.parent.mkdir(parents=True,exist_ok=True)
   link.write_text(json.dumps({"scope":"user"})+"\n",encoding=U)
   deny_res=life.proc([sys.executable,str(c.d/"current/launch.py"),"claude","PreToolUse"],repo,env,json.dumps({"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":"app.py"},"session_id":"u655","cwd":str(repo)}))
   assert deny_res.returncode==2 and any(k in deny_res.stderr for k in("rung=direct","ChaosEngine","Impact receipt missing","entry gate"))
-  # tool.py stores status from user payload resolves consumer repo, not <data>/payload
   st=life.proc([sys.executable,str(pay/"tool.py"),"stores","status"],repo,env)
   assert"payload"not in st.stdout.lower()or str(repo)in st.stdout
   st_flag=life.proc([sys.executable,str(pay/"tool.py"),"stores","status","--project",str(repo)],c.d,env)
   assert st_flag.returncode in(0,1)
-  # Project overlay wins precedence once .chaos-engine is added
   (repo/".chaos-engine/skills/explore").mkdir(parents=True)
   (repo/".chaos-engine/skills/explore/SKILL.md").write_text("# local\n",encoding=U)
   assert user_layer.resolve_user_skill("explore",project=repo,data=c.d)==repo/".chaos-engine/skills/explore/SKILL.md"
- # Cross-OS user data dir resolution (outside life.isolated so monkeypatch does not leak env)
  monkeypatch.delenv("CHAOS_ENGINE_USER_DIR",raising=False)
  launch_mod=_load("ce_launch_655",ROOT/"harness/hooks/launch.py")
  monkeypatch.setattr(sys,"platform","win32");monkeypatch.setenv("LOCALAPPDATA",str(tmp_path/"local"))

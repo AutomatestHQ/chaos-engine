@@ -130,7 +130,6 @@ class UiDeliveryLessonTests(unittest.TestCase):
         self.assertIn("Time pressure is not a skip reason", review)
         self.assertIn("delivery-cycle", review)
         self.assertNotIn("one reviewer, one round", review)
-        # Qualifying the rule is a mutation too: no escape hatch may be appended.
         for hedge in ("unless", "optional", "if time", "when possible"):
             self.assertNotIn(hedge, review.casefold())
         delegation = re.sub(r"\s+", " ", execution_workflows_corpus(SOURCE))
@@ -155,7 +154,6 @@ class UiDeliveryLessonTests(unittest.TestCase):
         self.assertIn("`git status --porcelain` lists only task files", isolation)
 
     def test_wide_tables_scroll_in_a_named_focusable_region_not_the_page(self):
-        # #6246: WCAG 2.2 1.4.10 exempts only the table; 2.1.1 needs the tab stop.
         tables = section(self.raw, "Wide tables")
         for token in ('role="region"', 'tabindex="0"', "aria-labelledby", "caption", "focus-visible"):
             self.assertIn(token, tables)
@@ -186,9 +184,6 @@ class UiDeliveryLessonTests(unittest.TestCase):
         self.assertIn("rate limit", heal)
         self.assertIn('GITHUB_TOKEN="$(gh auth token)"', heal)
 
-# #6331: pinned agnix (XML-001) reads a bare `<word ...>` outside a one-line
-# code span as an unclosed XML tag. A code span that wraps across lines does
-# not protect it, which is how `<caption or heading id>` slipped through.
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _INLINE_CODE = re.compile(r"`[^`\n]*`")
 _OPEN_TAG = re.compile(r"<([A-Za-z][\w-]*)(?:\s[^<>]*)?(/?)>")
@@ -241,7 +236,6 @@ class AgnixBarePlaceholderTest(unittest.TestCase):
         clean = ("Use `<surface>` and `<div role=\"region\">`.\n" "```\n<raw placeholder>\n```\n" "<details><summary>x</summary></details>\n")
         self.assertEqual([], bare_unclosed_tags(clean))
 
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_agnix_staged_markdown_has_no_bare_placeholders.
 
 class GuideVideoFlowTests(unittest.TestCase):
     def test_guide_video_e2e_local_server_redaction_script_only_and_fail_fast(self):
@@ -288,14 +282,12 @@ class GuideVideoFlowTests(unittest.TestCase):
                 old_secret = sys.modules["os"].environ.get("DEMO_API_SECRET")
                 sys.modules["os"].environ["DEMO_API_SECRET"] = "SuperSecretToken_998877"
                 try:
-                    # 1. --script-only mode
                     out_script = root / "out-script"
                     script_res = guide_video.run_flow(flow_file, out_dir=out_script, script_only=True)
                     self.assertEqual("script-only", script_res["status"])
                     self.assertTrue(Path(script_res["script_path"]).is_file())
                     self.assertIn('data-geometry="quantum-mandate-v4"', Path(script_res["intro_slate"]).read_text(encoding="utf-8"))
 
-                    # 2. Full run with mock fallback driver + script override + redaction check
                     out_full = root / "out-full"
                     edited_script = out_script / "narration-script.json"
                     res = guide_video.run_flow(flow_file, out_dir=out_full, script_path=edited_script, driver=guide_video._http_fallback_driver(f"http://127.0.0.1:{port}"), )
@@ -314,7 +306,6 @@ class GuideVideoFlowTests(unittest.TestCase):
                     self.assertIn("-->", srt_text)
                     self.assertIn("![Open portal home](frames/01-open-home.png)", guide_text)
 
-                    # 3. Fail-fast at step 3 stops before step 4
                     bad_flow = root / "fail-step3.yaml"
                     bad_flow.write_text(
                         "schemaVersion: ce-web-flow/v1\n"
@@ -342,7 +333,6 @@ class GuideVideoFlowTests(unittest.TestCase):
                     self.assertTrue(Path(fail_res["failure_report"]).is_file())
                     self.assertFalse((out_fail / "frames" / "04-s4.png").exists())
 
-                    # 4. Paid TTS guard + tool.py CLI wiring
                     with self.assertRaises(PermissionError):
                         guide_video.run_flow(flow_file, out_dir=root / "paid-deny", tts_provider="elevenlabs", driver=guide_video._http_fallback_driver(f"http://127.0.0.1:{port}"))
                     cli = subprocess.run(

@@ -289,7 +289,6 @@ class PrecedenceTests(unittest.TestCase):
             home.mkdir()
             (project / ".chaos-engine.toml").write_text('schema = 1\n[install]\nscope = "user"\n', encoding="utf-8")
             blocked = CONFIG.resolve_config(project, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)})
-            # Project files cannot set install.scope; the catalog default stays.
             self.assertEqual("user", blocked.values["install.scope"])
             self.assertEqual("default", blocked.sources["install.scope"])
             self.assertTrue(any("install.scope" in item and " in project;" in item for item in blocked.warnings))
@@ -386,7 +385,6 @@ class PathAllowlistTests(unittest.TestCase):
                     self.assertTrue(str(launch._user_data_dir()))
                     err_path = BOOTSTRAP.write_last_install_failure(Path(tmp), RuntimeError("boom"))
                     self.assertTrue(err_path.is_file())
-                # Missing binaries on empty PATH degrade cleanly instead of raising FileNotFoundError.
                 self.assertEqual("", client_name_scrub.current_branch(Path(tmp)))
                 self.assertFalse(instruction_mode._tracked(Path(tmp), "README.md"))
                 porcelain = clean_evidence.accept_pass(Path(tmp))

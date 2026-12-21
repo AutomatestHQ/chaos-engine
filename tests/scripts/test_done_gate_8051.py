@@ -111,7 +111,6 @@ def test_issue_712_git_consolidate_bloat_and_signoff_verify(tmp_path: Path) -> N
     import json, subprocess
     from runtime import git_consolidate, signoff_verify
 
-    # 1. Binary bloat > 1 MiB + secret rejection
     src = tmp_path / "src_repo"
     src.mkdir()
     subprocess.run(["git", "-C", str(src), "init", "-q"], check=True)
@@ -132,7 +131,6 @@ def test_issue_712_git_consolidate_bloat_and_signoff_verify(tmp_path: Path) -> N
     rc_ok, clean_plan = git_consolidate.plan_consolidation([src], target=tmp_path / "mono", max_blob_bytes=2048, retire_sources=True, confirm_token="HUMAN-YES", remote_verified=True)
     assert rc_ok == 0, clean_plan
 
-    # 2. signoff-verify SHA-256 tamper & self-review gates
     art = tmp_path / "deck.md"
     art.write_text("# Deck v1\n", encoding="utf-8")
     rec = tmp_path / "signoff.json"
@@ -140,13 +138,11 @@ def test_issue_712_git_consolidate_bloat_and_signoff_verify(tmp_path: Path) -> N
     rc_pass, rep_pass = signoff_verify.verify_signoff([art], rec)
     assert rc_pass == 0, rep_pass
 
-    # 1-byte post-review edit invalidates signoff
     art.write_text("# Deck v2\n", encoding="utf-8")
     rc_tamper, rep_tamper = signoff_verify.verify_signoff([art], rec)
     assert rc_tamper == 2
     assert any("tampered" in e for e in rep_tamper["errors"])
 
-    # Self-review fails even on matching digest
     art.write_text("# Deck v1\n", encoding="utf-8")
     rec_doc = json.loads(rec.read_text(encoding="utf-8"))
     rec_doc["reviewers"] = [{"reviewer": "writer", "status": "PASS"}]
@@ -155,7 +151,6 @@ def test_issue_712_git_consolidate_bloat_and_signoff_verify(tmp_path: Path) -> N
     assert rc_self == 2
     assert any("self-review" in e for e in rep_self["errors"])
 
-    # Corrupt receipt JSON returns clean failure instead of unhandled exception
     rec.write_text("{bad json", encoding="utf-8")
     rc_bad, rep_bad = signoff_verify.verify_signoff([art], rec)
     assert rc_bad == 2 and "invalid signoff receipt" in str(rep_bad.get("error", ""))

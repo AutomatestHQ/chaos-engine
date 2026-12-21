@@ -1,7 +1,5 @@
 """Comprehensive tests for once-per-project, delta-optimized SHAFT provisioning."""
-
 from __future__ import annotations
-
 import hashlib
 import importlib.util
 import io
@@ -18,13 +16,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import SimpleNamespace
 from unittest import mock
-
 import pytest
-
 ROOT = Path(__file__).resolve().parents[2]
 OLD = "10.4.20261108"
 NEW = "10.4.20261112"
-
 def _load(name: str, relative: str):
     path = ROOT / relative
     spec = importlib.util.spec_from_file_location(name, path)
@@ -34,14 +29,12 @@ def _load(name: str, relative: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 def _modules():
     boot = _load("bootstrap", "installer/bootstrap.py")
     detect = _load("ce_shaft_detect", "harness/packs/shaft/detect.py")
     sync = _load("ce_shaft_sync", "harness/packs/shaft/sync.py")
     prov = _load("ce_shaft_provision", "harness/packs/shaft/provision.py")
     return boot, detect, sync, prov
-
 def _pom(version: str, artifact: str = "SHAFT_ENGINE", group: str = "io.github.shafthq") -> str:
     return "\n".join(
         [
@@ -57,13 +50,10 @@ def _pom(version: str, artifact: str = "SHAFT_ENGINE", group: str = "io.github.s
             "",
         ]
     )
-
 def _skill_bytes(name: str, version: str = "1") -> bytes:
     return f"---\nname: {name}\ndescription: test skill v{version}\n---\n# {name} v{version}\n".encode("utf-8")
-
 class _DeltaFixtureServer:
     """HTTP fixture server supporting ETag / 304 Not Modified and commit-pinned trees."""
-
     def __init__(self, boot_mod, *, tags_to_commits: dict[str, str], trees: dict[str, dict[str, bytes]]):
         self.boot = boot_mod
         self.tags_to_commits = dict(tags_to_commits)
@@ -71,17 +61,13 @@ class _DeltaFixtureServer:
         self.requests: list[tuple[str, int, str]] = []
         self.httpd: ThreadingHTTPServer | None = None
         self.thread: threading.Thread | None = None
-
     def start(self) -> str:
         srv = self
-
         def _tree_sha(tag_name: str, commit: str) -> str:
             return hashlib.sha1(f"{commit}:{tag_name}".encode("utf-8")).hexdigest()
-
         def _blobs_for(commit: str) -> dict[str, tuple[str, bytes]]:
             raw_files = srv.trees[commit]
             return {rel: (srv.boot.git_blob_sha1(data), data) for rel, data in raw_files.items()}
-
         def _tree_payload(sha: str) -> list[dict[str, str]] | None:
             for commit in srv.trees:
                 by_sha: dict[str, list[dict[str, str]]] = {}
@@ -110,7 +96,6 @@ class _DeltaFixtureServer:
                 if sha in by_sha:
                     return by_sha[sha]
             return None
-
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):  # noqa: N802
                 path = self.path.split("?", 1)[0]
@@ -118,11 +103,9 @@ class _DeltaFixtureServer:
                 parts = path.strip("/").split("/")
                 body: bytes | None = None
                 etag = ""
-
                 repo_prefixes = ("/repos/AutomatestHQ/shaft", "/repos/ShaftHQ/shaft", "/repos/ShaftHQ/SHAFT_ENGINE")
                 matched_repo = next((rp for rp in repo_prefixes if path.startswith(rp + "/")), "")
                 subpath = path[len(matched_repo):] if matched_repo else ""
-
                 if subpath.startswith("/git/ref/tags/"):
                     tag = path.rsplit("/", 1)[-1]
                     commit = srv.tags_to_commits.get(tag)
@@ -172,7 +155,6 @@ class _DeltaFixtureServer:
                 else:
                     self.send_error(404, f"fixture-404-route: {path}")
                     return
-
                 srv.requests.append((path, 200, inm))
                 self.send_response(200)
                 self.send_header("Content-Type", "application/octet-stream")
@@ -181,23 +163,18 @@ class _DeltaFixtureServer:
                     self.send_header("ETag", etag)
                 self.end_headers()
                 self.wfile.write(body)
-
             def log_message(self, *_args):
                 return
-
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
         return f"http://127.0.0.1:{self.httpd.server_address[1]}"
-
     def close(self):
         if self.httpd is not None:
             self.httpd.shutdown()
             self.httpd.server_close()
-
 def _healthy_fake_runner_factory(env: dict[str, str], detect_mod):
     calls: list[list[str]] = []
-
     def runner(argv, **_kwargs):
         calls.append([str(x) for x in argv])
         data_root = detect_mod.shaft_agentic_data_root(env)
@@ -227,12 +204,9 @@ def _healthy_fake_runner_factory(env: dict[str, str], detect_mod):
         }
         (data_root / "install-receipt.json").write_text(json.dumps(receipt) + "\n", encoding="utf-8")
         return subprocess.CompletedProcess(argv, 0, json.dumps({"status": "ok"}), "")
-
     return calls, runner
-
 def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(tmp_path):
     _boot, detect, _sync, _prov = _modules()
-
     parent_pom_proj = tmp_path / "mvn-parent"
     parent_pom_proj.mkdir()
     (parent_pom_proj / "pom.xml").write_text(
@@ -253,7 +227,6 @@ def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(t
     info_mvn = detect.detect(parent_pom_proj)
     assert info_mvn["kind"] == "user"
     assert info_mvn["version"] == NEW
-
     gradle_multi = tmp_path / "gradle-multi"
     (gradle_multi / "e2e-suite").mkdir(parents=True)
     (gradle_multi / "settings.gradle.kts").write_text('include(":e2e-suite")\n', encoding="utf-8")
@@ -265,7 +238,6 @@ def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(t
     info_gradle = detect.detect(gradle_multi)
     assert info_gradle["kind"] == "user"
     assert info_gradle["version"] == OLD
-
     toml_proj = tmp_path / "gradle-toml"
     (toml_proj / "gradle").mkdir(parents=True)
     (toml_proj / "gradle" / "libs.versions.toml").write_text(
@@ -276,7 +248,6 @@ def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(t
     info_toml = detect.detect(toml_proj)
     assert info_toml["kind"] == "user"
     assert info_toml["version"] == NEW
-
     plain_java = tmp_path / "plain-junit"
     plain_java.mkdir()
     (plain_java / "pom.xml").write_text(
@@ -284,7 +255,6 @@ def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(t
         encoding="utf-8",
     )
     assert detect.detect(plain_java)["kind"] == "none"
-
     unrelated_toml = tmp_path / "unrelated-toml"
     (unrelated_toml / "gradle").mkdir(parents=True)
     (unrelated_toml / "gradle" / "libs.versions.toml").write_text(
@@ -293,12 +263,10 @@ def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(t
         encoding="utf-8",
     )
     assert detect.detect(unrelated_toml)["kind"] == "none"
-
     fp_a = detect.project_fingerprint(toml_proj, info=info_toml, environ={})
     fp_b = detect.project_fingerprint(toml_proj, info=info_toml, environ={"CHAOS_ENGINE_SHAFT_SKILLS_VERSION": OLD})
     assert fp_a["digest"] != fp_b["digest"]
     assert detect.is_auto_tools_disabled({"CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "false"}) is True
-
 def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
     boot, detect, _sync, prov = _modules()
     commit_old = "1" * 40
@@ -327,7 +295,6 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
         proj = tmp_path / "shaft-consumer"
         proj.mkdir()
         (proj / "pom.xml").write_text(_pom(OLD), encoding="utf-8")
-
         env = {
             "CHAOS_ENGINE_USER_HOME": str(home),
             "CHAOS_ENGINE_USER_DIR": str(user_data),
@@ -340,7 +307,6 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
             "PATH": os.environ.get("PATH", ""),
         }
         calls, fake_runner = _healthy_fake_runner_factory(env, detect)
-
         res1 = prov.ensure_shaft_provisioned(
             proj,
             trigger="cli-first-run",
@@ -355,7 +321,6 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
         assert (user_data / "cache" / "shaft" / "skills" / OLD / "shaft-developer" / "SKILL.md").is_file()
         assert (home / ".claude" / "skills" / "shaft-developer" / "SKILL.md").is_file()
         assert len(calls) == 1
-
         req_count_after_first = len(server.requests)
         prov._SESSION_PROVISIONED.clear()
         res2 = prov.ensure_shaft_provisioned(
@@ -371,7 +336,6 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
         assert res2["cached"] is True
         assert len(server.requests) == req_count_after_first
         assert len(calls) == 1
-
         (proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
         (detect.shaft_agentic_data_root(env) / "install-receipt.json").unlink()
         before_bump_reqs = len(server.requests)
@@ -391,7 +355,6 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
         assert not any("install_shaft_agentic_tools.py" in p for p in bump_reqs)
     finally:
         server.close()
-
 def test_shared_cache_cross_project_reuse_and_etag_304(tmp_path):
     boot, detect, sync, prov = _modules()
     commit = "3" * 40
@@ -423,22 +386,18 @@ def test_shared_cache_cross_project_reuse_and_etag_304(tmp_path):
         proj_b.mkdir()
         (proj_a / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
         (proj_b / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
-
         calls, fake_runner = _healthy_fake_runner_factory(env, detect)
         res_a = prov.ensure_shaft_provisioned(
             proj_a, trigger="installer", scope="user", opener=urllib.request.urlopen, runner=fake_runner, quiet_stdout=True, environ=env
         )
         assert res_a["status"] == "provisioned", json.dumps(res_a, sort_keys=True)
         assert res_a["skills"]["downloads"] >= 1
-
         res_b = prov.ensure_shaft_provisioned(
             proj_b, trigger="cli-first-run", scope="user", opener=urllib.request.urlopen, runner=fake_runner, quiet_stdout=True, environ=env
         )
         assert res_b["status"] == "provisioned"
         assert res_b["skills"]["downloads"] == 0
         assert len(calls) == 1
-
-        # Conditional HTTP ETag revalidation: already cached ref returns 304 Not Modified; fresh /tags fetches 200 then 304!
         raw1, fetched1 = sync._read_conditional(urllib.request.urlopen, f"{origin}/repos/{sync.REPOSITORY}/tags", environ=env)
         assert fetched1 is True
         raw2, fetched2 = sync._read_conditional(urllib.request.urlopen, f"{origin}/repos/{sync.REPOSITORY}/tags", environ=env)
@@ -447,7 +406,6 @@ def test_shared_cache_cross_project_reuse_and_etag_304(tmp_path):
         assert any(status == 304 for _p, status, _inm in server.requests)
     finally:
         server.close()
-
 def test_offline_degradation_and_recovery(tmp_path):
     boot, detect, _sync, prov = _modules()
     home = tmp_path / "home"
@@ -465,18 +423,14 @@ def test_offline_degradation_and_recovery(tmp_path):
     proj = tmp_path / "offline-proj"
     proj.mkdir()
     (proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
-
     def offline_opener(*_args, **_kwargs):
         raise urllib.error.URLError("offline simulation")
-
     with mock.patch.object(prov.urllib.request, "urlopen", side_effect=offline_opener):
         res = prov.maybe_auto_provision_for_command(proj, trigger="cli-first-run", environ=env)
     assert res["status"] == "deferred-offline"
-
     prov._SESSION_PROVISIONED.clear()
     res_cd = prov.check_provisioned_o1(proj, scope="user", environ=env)
     assert res_cd is not None and res_cd["status"] == "deferred-offline"
-
     commit = "4" * 40
     trees = {
         commit: {
@@ -496,7 +450,6 @@ def test_offline_degradation_and_recovery(tmp_path):
         assert len(calls) == 1
     finally:
         server.close()
-
 def test_concurrency_lock_double_checked_once(tmp_path):
     boot, detect, _sync, prov = _modules()
     commit = "5" * 40
@@ -528,15 +481,12 @@ def test_concurrency_lock_double_checked_once(tmp_path):
         calls, base_runner = _healthy_fake_runner_factory(env, detect)
         runner_entered = threading.Event()
         release_runner = threading.Event()
-
         def coordinated_runner(argv, **kwargs):
             runner_entered.set()
             release_runner.wait(timeout=5)
             return base_runner(argv, **kwargs)
-
         results: list[dict[str, object]] = []
         errors: list[BaseException] = []
-
         def worker(block_in_runner: bool):
             try:
                 results.append(
@@ -552,7 +502,6 @@ def test_concurrency_lock_double_checked_once(tmp_path):
                 )
             except BaseException as exc:  # noqa: BLE001
                 errors.append(exc)
-
         t1 = threading.Thread(target=worker, args=(True,))
         t1.start()
         assert runner_entered.wait(timeout=5)
@@ -567,10 +516,8 @@ def test_concurrency_lock_double_checked_once(tmp_path):
         assert len(calls) == 1
     finally:
         server.close()
-
 def test_6239_protected_checkouts_and_uninstall_and_mcp_merge(tmp_path):
     _boot, detect, sync, prov = _modules()
-
     protected = tmp_path / "protected-shaft"
     protected.mkdir()
     (protected / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
@@ -587,7 +534,6 @@ def test_6239_protected_checkouts_and_uninstall_and_mcp_merge(tmp_path):
     assert not (protected / ".chaos-engine").exists()
     assert not (protected / ".chaos-engine-state").exists()
     assert not user_state.exists()
-
     mcp_cfg = tmp_path / ".mcp.json"
     mcp_cfg.write_text(json.dumps({"mcpServers": {"custom-tool": {"command": "node"}}}), encoding="utf-8")
     changed = sync.merge_mcp_server_config(mcp_cfg, "mcpServers", "shaft-mcp", {"command": "java", "args": ["@args"]})
@@ -597,12 +543,10 @@ def test_6239_protected_checkouts_and_uninstall_and_mcp_merge(tmp_path):
     parsed = json.loads(mcp_cfg.read_text(encoding="utf-8"))
     assert "custom-tool" in parsed["mcpServers"]
     assert "shaft-mcp" in parsed["mcpServers"]
-
     with pytest.raises(ValueError):
         sync._enforce_allowed_url("http://evil.example.com/payload", environ={})
     with pytest.raises(ValueError):
         sync._safe_cache_child(tmp_path, "../escape")
-
     with mock.patch.object(detect.os, "name", "nt"), mock.patch.object(detect, "Path", PureWindowsPath):
         win_root = detect._ce_user_data_root(
             {"CHAOS_ENGINE_USER_HOME": "C:/Users/dev", "LOCALAPPDATA": "C:/Users/dev/AppData/Local"}
@@ -611,13 +555,11 @@ def test_6239_protected_checkouts_and_uninstall_and_mcp_merge(tmp_path):
     with mock.patch.object(detect.os, "name", "posix"), mock.patch.object(detect.sys, "platform", "darwin"), mock.patch.object(detect, "Path", PurePosixPath):
         mac_root = detect._ce_user_data_root({"CHAOS_ENGINE_USER_HOME": "/Users/dev"})
         assert mac_root == PurePosixPath("/Users/dev/Library/Application Support/chaos-engine")
-
     spath = prov.sentinel_path(protected, scope="project", environ={})
     spath.parent.mkdir(parents=True, exist_ok=True)
     spath.write_text('{"status": "provisioned"}\n', encoding="utf-8")
     assert prov.clear_project_sentinel(protected, scope="project") is True
     assert not spath.exists()
-
 def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
     boot, detect, _sync, _prov = _modules()
     commit = "6" * 40
@@ -640,11 +582,9 @@ def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
         shutil.copy2(ROOT / "installer" / "bootstrap.py", payload / "bootstrap.py")
         (udata / "user-receipt.json").write_text(json.dumps({"commit": "7" * 40, "hosts": ["claude"]}), encoding="utf-8")
         (home / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
-
         proj = tmp_path / "consumer-sha"
         proj.mkdir()
         (proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
-
         env = {
             "CHAOS_ENGINE_USER_HOME": str(home),
             "CHAOS_ENGINE_USER_DIR": str(udata),
@@ -664,25 +604,21 @@ def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
             "ce_engine_provision_ss", payload / "packs" / "shaft" / "provision.py", cache=True
         )
         prov_in_payload._SESSION_PROVISIONED.clear()
-
         calls, fake_runner = _healthy_fake_runner_factory(env, detect)
         with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(
             prov_in_payload, "subprocess", SimpleNamespace(run=fake_runner, DEVNULL=subprocess.DEVNULL, PIPE=subprocess.PIPE)
         ), mock.patch.object(prov_in_payload, "_SESSION_PROVISIONED", set()):
             orig_ensure = prov_in_payload.ensure_shaft_provisioned
-
             def wrapped_ensure(*args, **kwargs):
                 kwargs.setdefault("runner", fake_runner)
                 kwargs.setdefault("opener", urllib.request.urlopen)
                 return orig_ensure(*args, **kwargs)
-
             with mock.patch.object(prov_in_payload, "ensure_shaft_provisioned", side_effect=wrapped_ensure) as spy:
                 ctx = lifecycle.session_start_context(None, "hook", session_id="s1", project=proj, hook_event="SessionStart")
                 assert "ChaosEngine:" in ctx
                 assert spy.call_count == 1
                 assert len(calls) == 1
                 assert prov_in_payload.check_provisioned_o1(proj, scope="user", environ=env)["status"] == "already-provisioned"
-
                 brain_cli = _load("ce_brain_cli_e2e", "harness/runtime/brain_cli.py")
                 out = io.StringIO()
                 with redirect_stdout(out):
@@ -693,7 +629,6 @@ def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
                 assert len(calls) == 1
     finally:
         server.close()
-
 def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
     boot, detect, _sync, _prov = _modules()
     commit = "8" * 40
@@ -706,7 +641,6 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
     server = _DeltaFixtureServer(boot, tags_to_commits={NEW: commit}, trees=trees)
     origin = server.start()
     try:
-        # Build clean tracked source tree so local untracked files do not leak.
         tracked = tmp_path / "src-tracked"
         tracked.mkdir()
         res = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True)
@@ -719,7 +653,6 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
                 dst_f = tracked / rel
                 dst_f.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src_f, dst_f)
-
         install_mod = _load("ce_install_trigger_a", "installer/install.py")
         home = tmp_path / "home"
         (home / ".claude").mkdir(parents=True)
@@ -729,7 +662,6 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
         proj.mkdir()
         (proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
         (proj / ".claude").mkdir()
-
         env = {
             "CHAOS_ENGINE_USER_HOME": str(home),
             "CHAOS_ENGINE_USER_DIR": str(udata),
@@ -740,15 +672,11 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
             "CHAOS_ENGINE_QUIET": "1",
         }
         calls, fake_runner = _healthy_fake_runner_factory(env, detect)
-
-        # User-scope install invokes _provision_engine_on_install without writing project overlay.
         real_run = subprocess.run
-
         def selective_runner(argv, **kwargs):
             if any("install_shaft_agentic_tools.py" in str(x) for x in argv):
                 return fake_runner(argv, **kwargs)
             return real_run(argv, **kwargs)
-
         for clear_key in (
             "CHAOS_ENGINE_JSON",
             "CHAOS_ENGINE_QUIET",
@@ -793,8 +721,6 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
         assert (user_skills := udata / "cache" / "shaft" / "skills" / NEW / "shaft-developer" / "SKILL.md").is_file()
         assert len(calls) == 1
         assert user_skills.read_bytes().startswith(b"---")
-
-        # Also verify `--scope both` installs both project overlay addons AND user-scope cache + both sentinels.
         both_proj = tmp_path / "sha-both-proj"
         both_proj.mkdir()
         (both_proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
@@ -843,8 +769,6 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
         assert (both_proj / ".chaos-engine" / "addons" / "shaft-engine-users" / "receipt.json").is_file()
         assert (both_proj / ".chaos-engine-state" / "shaft-provision.json").is_file()
         assert detect.user_workspace_sentinel_path(both_proj, environ=env).is_file()
-
-        # Verify `.git`-backed source repo is never dirtied by addon staging.
         git_proj = tmp_path / "sha-git-src-proj"
         git_proj.mkdir()
         (git_proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
@@ -898,7 +822,6 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
         assert (git_proj / ".chaos-engine-state" / "shaft-provision.json").is_file()
     finally:
         server.close()
-
 def test_shaft_dev_git_source_seals_core_addon_and_passes_verify_install(tmp_path):
     """Regression: git-backed source on SHAFT_ENGINE checkout must seal shaft-core-developers with zero drift."""
     install_mod = _load("ce_install_shaft_dev", "installer/install.py")
@@ -915,7 +838,6 @@ def test_shaft_dev_git_source_seals_core_addon_and_passes_verify_install(tmp_pat
             dst_f.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src_f, dst_f)
     (tracked / ".git").mkdir()
-
     proj = tmp_path / "shaft-dev"
     proj.mkdir()
     (proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
@@ -936,7 +858,6 @@ def test_shaft_dev_git_source_seals_core_addon_and_passes_verify_install(tmp_pat
     (ce_pack / "references" / "graphify.md").write_text("# Graphify\r\n", encoding="utf-8")
     (ce_pack / "references" / "self-improve-master-plan.md").write_text("**Owner:** Mohab Mohie\r\n", encoding="utf-8")
     (proj / ".claude").mkdir()
-
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
     env = {
@@ -980,13 +901,11 @@ def test_shaft_dev_git_source_seals_core_addon_and_passes_verify_install(tmp_pat
             install_mod.main()
         assert "ownership drift" not in doc_out.getvalue()
         assert "CHAOS_ENGINE_JSON" not in os.environ or os.environ["CHAOS_ENGINE_JSON"] == ""
-
 def test_shaft_gradle_three_arg_psmodulepath_scrub_and_prompt_line(tmp_path: Path, monkeypatch) -> None:
     """Detect 3-arg Gradle SHAFT dep, scrub PSModulePath on Windows runner, and emit clean session line."""
     prov_mod = _load("ce_shaft_prov_test_ex", ROOT / "harness" / "packs" / "shaft" / "provision.py")
     detect_mod = prov_mod._detect()
     sync_mod = prov_mod._sync()
-
     proj = tmp_path / "gradle-three-arg"
     proj.mkdir()
     (proj / "build.gradle.kts").write_text(
@@ -999,23 +918,17 @@ def test_shaft_gradle_three_arg_psmodulepath_scrub_and_prompt_line(tmp_path: Pat
     info = detect_mod.detect(proj)
     assert info["kind"] == "user"
     assert info["version"] == "9.1.20260101"
-
     assert prov_mod.format_shaft_session_line({"status": "absent"}) == ""
     line = prov_mod.format_shaft_session_line({"status": "provisioned", "tag": "9.1.20260101"})
     assert "9.1.20260101" in line and "shaft-developer" in line
-
     (proj / "scripts" / "mcp").mkdir(parents=True)
     (proj / "scripts" / "mcp" / "install_shaft_agentic_tools.py").write_text("# stub\n", encoding="utf-8")
     seen_envs = []
-
     def fake_runner(argv, **kwargs):
         seen_envs.append(dict(kwargs.get("env") or {}))
         return mock.MagicMock(returncode=0, stdout="", stderr="")
-
-    # SHAFT PR #8449 parity: CHAOS_ENGINE_HOST=all + --quiet + rc=4 -> deferred-offline
     all_hosts = sync_mod._detect_host_clients(proj, {"CHAOS_ENGINE_HOST": "all"})
     assert "antigravity" in all_hosts and "claude" in all_hosts
-
     monkeypatch.setattr(sync_mod, "_is_windows", lambda: True)
     monkeypatch.setattr(sync_mod, "_detect_host_clients", lambda *_a, **_kw: ["claude"])
     monkeypatch.setattr(detect_mod, "doctor_readiness", lambda *_a, **_kw: {})
@@ -1027,13 +940,10 @@ def test_shaft_gradle_three_arg_psmodulepath_scrub_and_prompt_line(tmp_path: Pat
     )
     assert res["status"] == "installed"
     assert seen_envs and all(k.casefold() != "psmodulepath" for k in seen_envs[0])
-
     quiet_calls = []
-
     def offline_rc4_runner(argv, **kwargs):
         quiet_calls.append(list(argv))
         return mock.MagicMock(returncode=4, stdout="", stderr="offline")
-
     sentinel_tmp = tmp_path / "rc4-proj"
     sentinel_tmp.mkdir()
     (sentinel_tmp / "pom.xml").write_text(_pom(NEW), encoding="utf-8")

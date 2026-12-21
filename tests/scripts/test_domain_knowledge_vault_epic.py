@@ -42,7 +42,6 @@ def test_vault_skeleton_external_path_and_non_destructive_lifecycle(tmp_path: Pa
     assert "wiki/index.md" not in user_overlay.ensure_skeleton(overlay)
     assert (overlay / "wiki" / "index.md").read_text(encoding="utf-8") == "# Custom Index\n"
 
-    # External Obsidian vault path (~ / abs) in .chaos-engine.toml
     ext_vault = tmp_path / "ext-obsidian-vault"
     monkeypatch.setenv("HOME", str(tmp_path))
     (proj / ".chaos-engine.toml").write_text('[overlay]\npath = "~/ext-obsidian-vault"\nvault_mode = true\n', encoding="utf-8")
@@ -71,7 +70,6 @@ def test_raw_immutability_guard_blocks_edits_and_allows_reads_and_new_ingest(tmp
         reason = guard.raw_vault_immutable_reason(tool_name, tool_input, cmds, root=proj)
         assert "raw/ sources are immutable" in reason
 
-    # Reads and brand-new target writes are allowed; second overwrite is refused by ingest
     assert guard.raw_vault_immutable_reason("Read", {"file_path": str(raw_doc)}, (), root=proj) == ""
     new_clip = overlay / "raw" / "new-clip.md"
     assert guard.raw_vault_immutable_reason("Write", {"file_path": str(new_clip)}, (), root=proj) == ""
@@ -87,7 +85,6 @@ def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_pa
     user_overlay.ensure_skeleton(overlay)
     (overlay / "raw" / "pricing.md").write_text("# Raw Pricing PRD\n", encoding="utf-8")
 
-    # scan-raw detects unprocessed drop; file-back compiles domain note + updates log.md + index.md
     assert domain_vault.scan_raw(proj)["unprocessed"] == ["raw/pricing.md"]
     fb = domain_vault.file_back(
         proj,
@@ -104,7 +101,6 @@ def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_pa
     assert "[[domain/checkout-pricing-rules]]" in index_text
     assert "file-back" in (overlay / "wiki" / "log.md").read_text(encoding="utf-8")
 
-    # MemPalace kb_domain room mapping, auto-synced KG triples, retrieve_overlay, brain explain, SessionStart 1-liner
     assert explore.ROOMS["wiki/domain"] == "kb_domain" and explore.ROOMS["wiki/decisions"] == "kb_app"
     assert (proj / ".chaos-engine-state" / "overlay-index.json").is_file()
     kg_page = brain_bridge.kg_query(proj, "checkout-pricing-rules")
@@ -119,7 +115,6 @@ def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_pa
     entry = user_overlay.entry_lines(proj)
     assert "Domain vault: 1 wiki pages (0 unprocessed in raw/)" in entry
 
-    # Lint catches all 6 fault classes
     fake_tok = "eyJ" + ("a" * 12) + ".eyJ" + ("b" * 12)
     (overlay / "wiki" / "concepts" / "pricing-glossary.md").write_text(
         "---\ntitle: Pricing Glossary\ntype: concept\ntags: [\"pricing\"]\nsources: [\"raw/pricing.md\"]\nupdated_at: 2020-01-01\nverified_by: tester\nstatus: active\n---\n\nSee [[checkout-pricing-rules]] and [[missing-note]]. Token: "
@@ -139,7 +134,6 @@ def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_pa
     codes = {f["code"] for f in domain_vault.lint(proj)}
     assert {"broken-wikilink", "orphan", "missing-frontmatter", "stale", "near-duplicate", "secret-leak"} <= codes
 
-    # CLI wiring via tool.py vault status
     cli = subprocess.run([sys.executable, str(tool_entry(ROOT)), "vault", "status", "--project", str(proj)], cwd=str(ROOT), capture_output=True, text=True, check=False)
     assert cli.returncode == 0 and json.loads(cli.stdout)["wiki_pages"] >= 4
 
@@ -165,7 +159,6 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
     )
     (proj / "tests" / "test_pricing.py").write_text("def test_quote_total():\n    assert True\n", encoding="utf-8")
 
-    # 1. Ref parsing + needs-auth fail-safe without tokens
     assert intake.parse_work_item_ref("https://acme.atlassian.net/browse/PAY-42")["provider"] == "jira"
     assert intake.parse_work_item_ref("AB#99")["provider"] == "azure-boards"
     assert intake.parse_work_item_ref("ShaftHQ/chaos-engine#698")["provider"] == "github"
@@ -175,7 +168,6 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
     blocked = intake.hydrate_work_item(proj, "PAY-42", transport=lambda p: intake._default_transport({"provider": "jira", "id": "PAY-42", "url": "PAY-42"}))
     assert blocked["status"] == "needs-auth"
 
-    # 2. Jira ADF + Azure HTML + GitHub --seed-plan hydration with secret scrubbing
     fake_tok = "ghp_" + ("A" * 24)
     jira_res = intake.hydrate_work_item(
         proj,
@@ -227,7 +219,6 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
     )
     assert ado_res["id"] == "AB#77" and any("Reject total < 50" in ac["text"] for ac in ado_res["acceptance_criteria"])
 
-    # 3. build_kb + kb_impact + new lint codes
     kb = domain_vault.build_kb(proj)
     assert kb["counts"]["routes"] >= 1 and any("capabilities/" in p for p in kb["written"])
     assert any("rules/" in p for p in kb["written"])
@@ -246,7 +237,6 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
     codes = {f["code"] for f in domain_vault.lint(proj)}
     assert {"broken-code-citation", "orphan-rule"} <= codes
 
-    # 4. Pre-done mechanical gate + CLI wiring
     problems = pre_done_review.mechanical_problems({"project_root": str(proj), "product_domain_changed": True, "kb_synced": False, "kb_lint_clean": False})
     assert any("business-kb:" in p for p in problems) and any("vault lint" in p for p in problems)
     cli_kb = subprocess.run([sys.executable, str(tool_entry(ROOT)), "kb", "impact", "/api/pricing/quote", "--project", str(proj)], cwd=str(ROOT), capture_output=True, text=True, check=False)

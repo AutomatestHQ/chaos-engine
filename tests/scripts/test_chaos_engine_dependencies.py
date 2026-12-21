@@ -1,7 +1,5 @@
 """Standalone ChaosEngine dependency provisioning tests (#4794)."""
-
 from __future__ import annotations
-
 import copy
 import hashlib
 import io
@@ -21,7 +19,6 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -36,7 +33,6 @@ _UV_NPM = {"uv": "/user/bin/uv", "npm": "/user/bin/npm"}
 _TOOLS_UV_NPM = {"uv": "/tools/uv", "npm": "/tools/npm"}
 _PY3142 = {"python": "3.14.2"}
 _PALACE_REL = ".chaos-engine-state/mempalace"
-
 def module_source(path: Path) -> str:
     """Loader text plus ordered part files when the module is split."""
     parts = path.parent / f"{path.stem}_parts"
@@ -44,17 +40,13 @@ def module_source(path: Path) -> str:
     if parts.is_dir():
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
-
 def load_controller():
     return load_unregistered("chaos_engine_dependencies", CONTROLLER)
-
 def _spec():
     return json.loads(SPECIFICATION.read_text(encoding="utf-8"))
-
 def _ls(): return _load_spec()
 def _load_spec():
     return load_controller(), _spec()
-
 def _wt_tool(p): _wt(p, "tool\n")
 def _gtp(m, l): return m._graphify_tool_python(str(l))
 def _ns(rc=0, out="", err=""): return SimpleNamespace(returncode=rc, stdout=out, stderr=err)
@@ -113,22 +105,17 @@ def _anyio_runner(seen, imports):
 def _cert_err(*_a, **_kw): raise urllib.error.URLError(ssl.SSLCertVerificationError(1, "CERTIFICATE_VERIFY_FAILED"))
 def _patch_origin(m, head="a" * 40, origin="b" * 40):
     return mock.patch.multiple(m, shared_project_root=mock.Mock(return_value=Path("/repo")), origin_main_revisions=mock.Mock(return_value=(head, origin)))
-
 class _JsonResp:
     def __init__(self, body): self.payload = json.dumps(body).encode()
     def __enter__(self): return self
     def __exit__(self, *_a): return None
     def read(self, _size): return self.payload
-
 def _rt(tmp: str) -> Path:
     return Path(tmp) / ".chaos-engine-runtime"
-
 def load_tool():
     return load_unregistered("chaos_engine_tool", TOOL)
-
 class ChaosEngineDependenciesTest(unittest.TestCase):
     def _r(self, m, rt, spec): return m.repair(rt, spec, runner=self.fake_runner(rt))
-
     @contextmanager
     def _rt_ctx(self, seed: bool = True):
         m, s = _ls()
@@ -137,7 +124,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             if seed:
                 self._r(m, rt, s)
             yield m, s, rt
-
     def _seed_cache(self, rt: Path, payload: bytes = b"generated", keep: str | None = None) -> Path:
         cache = rt / "bin/__pycache__"
         cache.mkdir()
@@ -145,7 +131,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         if keep is not None:
             _wt(cache / "keep.txt", keep)
         return cache
-
     def test_windows_graphify_extract_empty_failure_keeps_a_healthy_launcher(self):
         """#6127: a silent graphify.exe extract must not abort reupgrade."""
         module = load_controller()
@@ -156,7 +141,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             self.assertFalse((project / "graphify-out").exists())
         self.assertEqual(result.returncode, 0)
         self.assertEqual([item[1] for item in calls], ["extract", "extract", "--version"])
-
     def test_windows_graphify_extract_clears_shared_out_partial_before_retry(self):
         """Silent extract with --out must clear the shared partial, not project/graphify-out."""
         module = load_controller()
@@ -171,7 +155,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             self.assertTrue((project / "graphify-out").is_dir())
         self.assertEqual(result.returncode, 0)
         self.assertEqual([item[1] for item in calls], ["extract", "extract", "--version"])
-
     def symlink_or_skip(self, target: Path | str, link: Path) -> None:
         try:
             link.symlink_to(target)
@@ -179,7 +162,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             if os.name == "nt" and getattr(error, "winerror", None) == 1314:
                 self.skipTest("Windows symlink privilege is unavailable")
             raise
-
     @staticmethod
     def write_legacy_receipt_with_cache(module, runtime: Path) -> None:
         receipt_path = runtime / module.RECEIPT_NAME
@@ -197,7 +179,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         ownership["sha256"] = digest.hexdigest()
         _resign(module, receipt, meta=False)
         _wt(receipt_path, json.dumps(receipt, indent=2, sort_keys=True) + "\n")
-
     def test_runtime_lock_closes_descriptor_when_stream_creation_fails(self):
         module = load_controller()
         with _TD() as temporary:
@@ -208,7 +189,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                         with module.runtime_lock(runtime):
                             self.fail("lock unexpectedly acquired")
             close.assert_called_once()
-
     def test_tool_launcher_resolves_one_shared_mempalace_before_native_launch(self):
         module = load_tool()
         self.assertTrue(hasattr(module, "mempalace_mcp_arguments"))
@@ -225,19 +205,15 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                 controller["mempalace_directory_status"] = lambda _palace: {"status": "recovery-required", "detail": "fixture state"}
                 with self.assertRaisesRegex(ValueError, "recovery-required"):
                     module.mempalace_mcp_arguments(core, [])
-
     def test_tool_launcher_uses_primary_checkout_without_sync_gate(self):
         module = load_tool()
         with _TD() as temporary:
             worktree = Path(temporary)
             resolver = _seed_resolver(worktree)
             with mock.patch.object(module.subprocess, "run", return_value=SimpleNamespace(stdout="/repo/.git\n")):
-                # Windows resolves "/repo" onto the worktree's drive (#6205).
                 self.assertEqual((worktree / "/repo").resolve(), module.shared_project_root(worktree))
-
             resolver.unlink()
             self.assertEqual(worktree.resolve(), module.shared_project_root(worktree))
-
     def test_tool_origin_main_policy_hard_fails_memory_with_fix_next(self):
         module = load_tool()
         head, origin = "a" * 40, "b" * 40
@@ -249,7 +225,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                     module.enforce_tool_origin_main_policy(worktree, "memory")
                 with self.assertRaisesRegex(ValueError, "fix-next: git fetch origin main"):
                     module.enforce_tool_origin_main_policy(worktree, "memory-mcp")
-
     def test_tool_origin_main_policy_soft_warns_advisory_tools(self):
         module = load_tool()
         head, origin = "a" * 40, "b" * 40
@@ -264,23 +239,18 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                         self.assertIn("warning:", warning)
                         self.assertIn(f"HEAD ({head}) != origin/main ({origin})", warning)
                         self.assertIn("fix-next: git fetch origin main\ngit merge --ff-only origin/main", warning)
-                # uv is neither Memory nor advisory: stay silent and proceed
                 with mock.patch.object(module.sys, "stderr", new_callable=io.StringIO) as stderr:
                     module.enforce_tool_origin_main_policy(worktree, "uv")
                     self.assertEqual("", stderr.getvalue())
-
     def test_tool_origin_main_policy_skips_non_shaft_projects(self):
         module = load_tool()
         with _TDP() as project:
             with mock.patch.object(module, "origin_main_revisions") as revisions:
                 module.enforce_tool_origin_main_policy(project, "memory")
                 revisions.assert_not_called()
-
     def test_resolve_command_applies_origin_main_policy_before_dispatch(self):
         module = load_tool()
         with _TD() as temporary:
-            # macOS temp dirs are /var -> /private/var symlinks; the code
-            # resolves the project, so compare against the resolved path (#6205).
             project = Path(temporary).resolve()
             core = project / ".chaos-engine"
             core.mkdir()
@@ -292,7 +262,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                 command = module.resolve_command(core, "graphify", ["status"])
             self.assertEqual(["graphify", "status"], command)
             enforce.assert_called_once_with(project, "graphify")
-
     def test_tool_launcher_rejects_relative_resolver_output_before_resolve(self):
         module = load_tool()
         with _TDP() as project:
@@ -301,7 +270,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": "relative/palace"}):
                 with self.assertRaisesRegex(ValueError, "must be absolute"):
                     module.mempalace_mcp_arguments(core, [])
-
     @staticmethod
     def fake_runner(root: Path):
         def runner(command, environment):
@@ -311,32 +279,26 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                 _mk(executable.parent)
                 _wt_tool(executable)
             return SimpleNamespace(stdout="tool 1.0\n", stderr="")
-
         return runner
-
     def test_plan_uses_user_account_commands_for_every_required_tool(self):
         module, specification = _ls()
         with _TDP() as project:
             plan = _acct_plan(module, specification, {"mempalace": "installed", "graphify": "upgraded", "memory": "installed", "context7": "reused"}, root=project)
-
         self.assertTrue(module.version_at_least(specification["schemaVersion"], 3))
         mempalace, graphify, memory = (specification["tools"][k] for k in ("mempalace", "graphify", "memory"))
         self.assertEqual([["/user/bin/uv", "tool", "install", "--force", "--python", "3.14.2", *_with_flags(mempalace), mempalace["package"]]], plan["mempalace"])
         self.assertEqual([["/user/bin/uv", "tool", "install", "--force", "--python", "3.14.2", *_with_flags(graphify), graphify["package"]]], plan["graphify"])
         self.assertEqual([["/user/bin/npm", "install", "-g", memory["package"]]], plan["memory"])
         self.assertEqual([], plan["context7"])
-
     def test_mempalace_account_plan_reinstalls_every_nonreused_action_with_pins(self):
         module, specification = _ls()
         mempalace = specification["tools"]["mempalace"]
         forced = ["/user/bin/uv", "tool", "install", "--force", "--python", "3.14.2", *_with_flags(mempalace), mempalace["package"]]
-        # #7557: installed also passes --force so leftover ~/.local/bin shims do not Block.
         for action in ("installed", "upgraded", "repaired"):
             with self.subTest(action=action):
                 plan = _acct_plan(module, specification, {"mempalace": action})
                 self.assertEqual([forced], plan["mempalace"])
                 self.assertNotIn("upgrade", forced)
-
     def test_mempalace_install_plans_pin_chromadb_model_loader(self):
         module, specification = _ls()
         package = specification["tools"]["mempalace"]["package"]
@@ -351,7 +313,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             self.assertIn("--with", command)
             self.assertEqual(extras[0], command[command.index("--with") + 1])
             self.assertEqual(package, command[-1])
-
     def test_graphify_install_commands_pass_every_with_entry(self):
         module, specification = _ls()
         extras = specification["tools"]["graphify"]["with"]
@@ -372,7 +333,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                 self.assertEqual(mempalace_extra, _plan_flags(plan["mempalace"][0]))
                 self.assertNotIn("|", graphify)
                 self.assertIsInstance(graphify, list)
-
     def test_one_graphify_extra_stays_a_single_with_flag(self):
         module = load_controller()
         specification = {
@@ -391,7 +351,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             legacy = module.install_plan(root, specification)["graphify"][0]
         for command in (generated, legacy):
             self.assertEqual(["tree-sitter-sql==0.3.11"], _plan_flags(command))
-
     def test_graphify_version_match_repairs_when_anyio_import_probe_fails(self):
         module = load_controller()
         self.assertEqual("repaired", module.graphify_import_action("reused", installed_version="0.9.118", resolved_version="0.9.118", extra_import_ok=False), )
@@ -415,25 +374,21 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         self.assertEqual("repaired", selected["graphify"]["action"])
         self.assertEqual("extra-import-failed", selected["graphify"]["probe"])
         self.assertIs(False, selected["graphify"]["extraImport"])
-
     def test_graphify_probe_records_a_failed_anyio_import_without_network(self):
         module, specification = _ls()
         contract = specification["dependencies"]["graphify"]
         with _TD() as temporary:
             script = Path(temporary) / "graphify"
             _wt(script, "#!/tmp/graphifyy/bin/python\n")
-
             def runner(command, **_kwargs):
                 if command[1:3] == ["-c", "import anyio"]:
                     return _ns(1, "", "ModuleNotFoundError: No module named 'anyio'")
                 return _ns(0, "graphify 0.9.118\n")
-
             result = module.probe_account_dependency("graphify", str(script), contract, runner=runner)
         self.assertTrue(result["healthy"])
         self.assertEqual("0.9.118", result["version"])
         self.assertIs(False, result["extraImport"])
         self.assertEqual("extra-import-failed", result["detail"])
-
     def test_runtime_specification_rejects_any_schema3_tool_contract_drift(self):
         module = load_controller()
         source = _rj(SPECIFICATION)
@@ -467,22 +422,18 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                     ):
                         with self.assertRaisesRegex(ValueError, err):
                             fn()
-
     def test_planner_follows_the_contract_and_a_mutated_pin_copy(self):
         module, specification = _ls()
         install_actions = {"mempalace": "installed", "graphify": "installed"}
         planned = lambda spec: _acct_plan(module, spec, install_actions)
-
         canonical = planned(specification)
         for name in ("mempalace", "graphify"):
             self.assertEqual(specification["tools"][name]["package"], canonical[name][0][-1])
-
         def bumped(package: str) -> str:
             sep = "==" if "==" in package else "@"
             name, version = package.split("==", 1) if sep == "==" else package.rsplit("@", 1)
             head, tail = version.rsplit(".", 1)
             return f"{name}{sep}{head}.{int(tail) + 1}"
-
         mutated = copy.deepcopy(specification)
         for name in ("mempalace", "graphify"):
             mutated["tools"][name]["package"] = bumped(specification["tools"][name]["package"])
@@ -506,7 +457,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             for extra in specification["tools"][name]["with"]:
                 self.assertIn(extra, command)
             self.assertTrue(command.startswith("uv tool install "))
-
     def test_mempalace_action_resolution_uses_the_declared_pin_not_the_latest_channel(self):
         module, specification = _ls()
         local = _healthy_local(specification["dependencies"], "99.0.0")
@@ -516,7 +466,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         self.assertEqual(_pin_ver(specification), actions["mempalace"]["resolvedVersion"])
         self.assertNotEqual("99.0.0", actions["mempalace"]["resolvedVersion"])
         self.assertEqual("upgraded", actions["mempalace"]["action"])
-
     def test_transient_network_failure_is_retried_then_succeeds(self):
         module = load_controller()
         response = mock.MagicMock()
@@ -526,14 +475,12 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             self.assertIs(response, module._open_with_retry(opener, "https://x", timeout=5))
         self.assertEqual(2, opener.call_count)
         sleep.assert_called_once()
-
     def test_persistent_network_failure_raises_after_bounded_attempts(self):
         module = load_controller()
         opener = mock.Mock(side_effect=OSError("timed out"))
         with mock.patch.object(module.time, "sleep"), self.assertRaises(OSError):
             module._open_with_retry(opener, "https://x", timeout=5)
         self.assertEqual(module.NETWORK_ATTEMPTS, opener.call_count)
-
     def test_client_http_error_is_not_retried(self):
         module = load_controller()
         error = urllib.error.HTTPError("https://x", 404, "missing", {}, None)
@@ -541,11 +488,9 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         with mock.patch.object(module.time, "sleep"), self.assertRaises(urllib.error.HTTPError):
             module._open_with_retry(opener, "https://x", timeout=5)
         self.assertEqual(1, opener.call_count)
-
     def test_every_installer_network_call_uses_the_retrying_opener(self):
         source = module_source(runtime_root(ROOT) / "dependencies.py")
         self.assertEqual([], re.findall(r"with opener\(", source))
-
     def test_unreachable_registry_reuses_a_healthy_tool_unverified(self):
         module, specification = _ls()
         local = _acct_local(specification)
@@ -555,7 +500,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         self.assertFalse(actions["graphify"]["latestVersionVerified"])
         self.assertEqual("OSError: down", actions["graphify"]["lookupError"])
         self.assertEqual("", module.describe_blocked_dependencies(actions))
-
     def test_unverified_graphify_extra_failure_stays_reused_until_install_forces_repair(self):
         module, specification = _ls()
         local = _acct_local(specification)
@@ -568,7 +512,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         module.apply_graphify_extra_repair(forced)
         self.assertEqual("repaired", forced["graphify"]["action"])
         self.assertEqual("reused", actions["graphify"]["action"])
-
     def test_unreachable_registry_still_blocks_a_missing_tool_with_its_cause(self):
         module, specification = _ls()
         local = _acct_local(specification)
@@ -577,17 +520,14 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             actions = module.resolve_account_actions(specification, local)
         self.assertEqual("blocked", actions["graphify"]["action"])
         self.assertEqual("graphify (stable-channel lookup failed: OSError: down)", module.describe_blocked_dependencies(actions))
-
     def test_account_tool_plan_uses_resolved_stable_versions_then_matching_rerun_reuses(self):
         module, specification = _ls()
         versions = {"graphify": "0.9.53", "memory": "0.2.2", "context7": "0.4.0", "python": "3.14.2"}
         first_plan = _acct_plan(module, specification, {n: "installed" for n in versions if n != "python"}, versions)
         graphify = specification["tools"]["graphify"]
-        # #7557: installed always passes --force (same contract as upgraded/repaired).
         self.assertEqual([["/user/bin/uv", "tool", "install", "--force", "--python", "3.14.2", *_with_flags(graphify), "graphifyy==0.9.53"]], first_plan["graphify"])
         self.assertEqual([["/user/bin/npm", "install", "-g", "@aictx/memory@0.2.2"]], first_plan["memory"])
         self.assertEqual([["/user/bin/npm", "install", "-g", "ctx7@0.4.0"]], first_plan["context7"])
-
         local = _acct_local(specification, "99.0.0")
         local.update({name: {"healthy": True, "version": version} for name, version in versions.items()})
         with mock.patch.object(module, "resolve_stable_version", side_effect=lambda name, *_a, **_kw: versions.get(name, "99.0.0")):
@@ -598,7 +538,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             {n: [] for n in tools},
             _acct_plan(module, specification, {n: str(actions[n]["action"]) for n in tools}, {n: actions[n]["resolvedVersion"] for n in tools}),
         )
-
     def test_account_install_passes_resolved_tool_versions_to_the_account_plan(self):
         module, specification = _ls()
         commands = dict(_TOOLS_UV_NPM)
@@ -615,9 +554,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                 module, "account_tool_plan", return_value={"mempalace": [], "graphify": [], "memory": [], "context7": []}
             ) as plan:
                 module.install_account_dependencies(project, specification, allow_root=True)
-
         self.assertEqual({"mempalace": "3.10.0", "graphify": "0.9.53", "memory": "0.2.2", "context7": "0.4.0", "python": "1.0"}, plan.call_args.kwargs["resolved_versions"])
-
     def test_mempalace_probe_accepts_a_running_version_the_pin_does_not_name(self):
         module, specification = _ls()
         with _TD() as temporary:
@@ -640,7 +577,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         self.assertTrue(local["mempalace"]["healthy"])
         self.assertEqual("passed", local["mempalace"]["detail"])
         self.assertEqual("3.8.1", local["mempalace"]["version"])
-
     def test_greenlit_path_beats_an_older_executable_on_path(self):
         module, specification = _ls()
         with _TDP() as root:
@@ -657,7 +593,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             user.mkdir()
             _wt(user / "user.properties", f"java={portable}\njava.version=25.0.5+8\n")
             seen: list[str] = []
-
             def runner(command, **_kwargs):
                 seen.append(command[0])
                 name = Path(command[-1] if command[0] == "cmd" else command[0]).name
@@ -665,7 +600,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                 if name.lower().startswith("java"):
                     text = "openjdk version \"25.0.5+8\"" if "portable" in "".join(command) else text
                 return SimpleNamespace(returncode=0, stdout=text, stderr="")
-
             with mock.patch.dict(module.os.environ, {"CHAOS_ENGINE_USER_DIR": str(user)}):
                 self.assertEqual(str(portable), module.resolve_greenlit_command("java"))
                 self.assertEqual("25.0.5+8", module.greenlit_version("java"))
@@ -674,7 +608,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             self.assertNotEqual(str(older.resolve()), commands["java"])
             self.assertTrue(local["java"]["healthy"])
             self.assertNotEqual("version-mismatch", local["java"].get("detail"))
-
     def test_missing_greenlit_file_falls_through_without_a_version_failure(self):
         module = load_controller()
         with _TDP() as root:
@@ -687,7 +620,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                 parsed = module.load_greenlit_commands()
             self.assertNotIn("mempalace.version", parsed)
             self.assertIn("mempalace", parsed)
-
     def test_tool_argv_wraps_windows_cmd_and_leaves_posix_bare(self):
         module = load_controller()
         with mock.patch.object(module.os, "name", "nt"):
@@ -696,7 +628,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         with mock.patch.object(module.os, "name", "posix"):
             bare = module.tool_argv("/home/a/.local/bin/mempalace", ["search", "x"])
         self.assertEqual(["/home/a/.local/bin/mempalace", "search", "x"], bare)
-
     def test_properties_keep_a_windows_path_that_contains_spaces(self):
         module = load_controller()
         with _TD() as temporary:
@@ -709,44 +640,33 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             _wt(user / "user.properties", f"java={binary}\n")
             with mock.patch.dict(module.os.environ, {"CHAOS_ENGINE_USER_DIR": str(user)}):
                 self.assertEqual(str(binary), module.resolve_greenlit_command("java"))
-
     def test_mempalace_probe_invokes_cmd_c_for_dot_cmd_stubs_on_windows(self):
-        # On Windows, uv tool install creates .cmd stubs that subprocess.run
-        # cannot execute directly (requires cmd.exe). Without the fix, .cmd
-        # paths raise OSError → healthy=False → action="repaired" on rerun.
         module, specification = _ls()
         contract = specification["dependencies"]["mempalace"]
         pinned = specification["tools"]["mempalace"]["package"].split("==", 1)[1]
         with _TD() as temporary:
             stub = str(Path(temporary) / "mempalace.cmd")
             _wt(Path(stub), "@echo off\r\n")
-
             received_commands: list[list[str]] = []
-
             def tracking_runner(command, **_kwargs):
                 received_commands.append(list(command))
                 return SimpleNamespace(returncode=0, stdout=f"mempalace {pinned}", stderr="")
-
             with mock.patch.object(module.os, "name", "nt"), \
                  mock.patch.object(module, "_account_search_path", return_value=""):
                 result = module.probe_account_dependency("mempalace", stub, contract, runner=tracking_runner)
-
         self.assertEqual(1, len(received_commands))
         invoked = received_commands[0]
-        # The first element must be "cmd", and the stub must appear after "/c"
         self.assertEqual("cmd", invoked[0], "expected cmd.exe wrapper for .cmd stub")
         self.assertEqual("/c", invoked[1])
         self.assertEqual(stub, invoked[2])
         self.assertTrue(result["healthy"])
         self.assertEqual(pinned, result["version"])
-
     def test_stable_versions_reject_prerelease_and_yanked_candidates(self):
         module = load_controller()
         candidates = [{"version": "3.8.0rc1", "yanked": False}, {"version": "3.7.9", "yanked": True}, {"version": "3.7.8", "yanked": False}, {"version": "3.7.10", "yanked": False}, ]
         self.assertEqual("3.7.10", module.latest_compatible_stable(candidates, minimum="3.7.0"))
         with self.assertRaisesRegex(ValueError, "compatible stable"):
             module.latest_compatible_stable([{"version": "4.0.0-beta.1", "yanked": False}], minimum="3.7.0")
-
     def test_version_at_least_enforces_minimum_floor_only(self):
         module = load_controller()
         self.assertTrue(module.version_at_least(3, 3))
@@ -756,7 +676,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         self.assertTrue(module.version_at_least("25.0.4+7", "25.0.0"))
         self.assertTrue(module.version_at_least("3.9.0", "3.9.0"))
         self.assertFalse(module.version_at_least("3.8.9", "3.9.0"))
-
     def test_dependency_action_uses_health_version_and_lookup_state(self):
         module = load_controller()
         cases = (
@@ -773,12 +692,10 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         for installed, latest, healthy, verified, expected in cases:
             with self.subTest(expected=expected):
                 self.assertEqual(expected, module.dependency_action(installed_version=installed, resolved_version=latest, healthy=healthy, latest_version_verified=verified), )
-
     def test_uv_probe_avoids_annotations_without_weakening_stable_parser(self):
         module, specification = _ls()
         self.assertEqual(["uv", "self", "version", "--short"], specification["dependencies"]["uv"]["probe"])
         self.assertIsNone(module._version_from_output("Python 3.15.0 (development build)"))
-
     def test_account_discovery_requires_every_sibling_and_sanitizes_receipt(self):
         module = load_controller()
         paths = {"node": "/opt/node/bin/node", "npm": "/opt/node/bin/npm", "java": "/opt/java/bin/java", }
@@ -788,7 +705,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         self.assertNotIn("token", receipt)
         self.assertNotIn("authorization", receipt["probe"])
         self.assertEqual("<home>/.local/bin/node", receipt["executable"])
-
     def test_receipt_sanitization_redacts_lexical_and_canonical_home_aliases(self):
         module = load_controller()
         with _TDP() as root:
@@ -797,13 +713,9 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             lexical_parent = root / "var"
             self.symlink_or_skip(root / "private", lexical_parent)
             lexical_home = lexical_parent / "person"
-
             executable = str(lexical_home / ".local/bin/node")
             receipt = module.sanitize_receipt({"executable": executable}, home=lexical_home)
-
-        # Only the home prefix is replaced; the remainder keeps the OS separator (#6205).
         self.assertEqual("<home>" + executable[len(str(lexical_home)):], receipt["executable"])
-
     def test_account_discovery_rejects_project_local_generation_executables(self):
         module = load_controller()
         with _TD() as temporary:
@@ -813,7 +725,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             executable.chmod(0o755)
             discovered = module.discover_executables(["node"], which=lambda _name: str(executable))
         self.assertEqual("invalid", discovered["node"]["status"])
-
     def test_prerequisite_plans_scope_elevation_to_package_manager_commands(self):
         module = load_controller()
         linux = module.prerequisite_command_plan("linux", "apt", {"uv": "installed", "node": "installed", "java": "installed"})
@@ -823,7 +734,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             if "sudo" in command:
                 self.assertEqual("-n", command[command.index("sudo") + 1])
                 self.assertIn(command[command.index("sudo") + 2], {"apt-get", "dnf"})
-
     def test_uv_upgrade_uses_self_update_and_platform_plans_are_provider_native(self):
         module = load_controller()
         upgraded = module.prerequisite_command_plan("linux", "apt", {"uv": "upgraded", "python": "installed", "node": "reused", "java": "reused"}, python_version="3.14.7")
@@ -840,7 +750,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         self.assertIn("UV_INSTALL_DIR", windows["uv"][0][-1])
         self.assertEqual([], windows["node"])
         self.assertEqual([], windows["java"])
-
     def test_exact_node_restores_safe_account_npm_launchers(self):
         module = load_controller()
         with _TDP() as root:
@@ -850,18 +759,14 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             scripts.mkdir(parents=True)
             for name in ("npm", "npx"):
                 _wt(scripts.joinpath(f"{name}-cli.js"), "script\n")
-
             module._ensure_node_siblings(root, "linux")
-
             for name in ("npm", "npx"):
                 launcher = root / "bin" / name
                 self.assertTrue(launcher.is_file())
                 self.assertTrue(os.access(launcher, os.X_OK))
                 self.assertIn(f"{name}-cli.js", launcher.read_text(encoding="utf-8"))
-
             with self.assertRaisesRegex(ValueError, "incomplete"):
                 module._ensure_node_siblings(root, "windows")
-
     def test_account_search_path_prefers_newest_managed_node(self):
         module = load_controller()
         with _TD() as temporary, mock.patch.object(module.Path, "home", return_value=Path(temporary)), mock.patch.dict(
@@ -871,12 +776,9 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             for version in ("24.9.0", "24.19.0"):
                 bin_dir = (Path(temporary) / "ce-user" / "node" / version if os.name == "nt" else Path(temporary) / "ce-user" / "node" / version / "bin")
                 bin_dir.mkdir(parents=True)
-
             search = module._account_search_path().split(os.pathsep)
-
             expected = "24.19.0" if os.name == "nt" else "24.19.0/bin"
             self.assertTrue(search[0].endswith(expected))
-
     def test_account_search_path_includes_configured_uv_and_npm_executable_bins(self):
         module = load_controller()
         with _TD() as temporary, mock.patch.object(module.Path, "home", return_value=Path(temporary)), mock.patch.dict(
@@ -885,7 +787,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             clear=True,
         ):
             search = module._account_search_path().split(os.pathsep)
-
         self.assertIn(str(Path(temporary) / "uv-tool-bin"), search)
         self.assertIn(str(Path(temporary) / "npm-prefix" / ("Scripts" if os.name == "nt" else "bin")), search)
         if os.name == "nt":
@@ -894,22 +795,17 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             split_search = module._account_search_path().split(os.pathsep)
             self.assertIn(str(Path(split_root) / "real-home" / ".local/bin"), split_search)
             self.assertIn(str(Path(split_root) / "ce-home" / ".local/bin"), split_search)
-
     def test_npm_uses_standard_account_prefix_when_system_prefix_is_not_writable(self):
         module = load_controller()
         calls = []
-
         def runner(command, **_kwargs):
             calls.append(command)
             return SimpleNamespace(returncode=0, stdout="/usr/local\n", stderr="")
-
         with _TD() as raw, mock.patch.object(module.Path, "home", return_value=Path(raw).resolve()), mock.patch.object(module.os, "access", return_value=False):
-            # Resolve the macOS /var -> /private/var temp symlink first (#6205).
             temporary = str(Path(raw).resolve())
             prefix = module.require_user_writable_npm_prefix("/usr/bin/npm", Path(temporary), runner=runner)
         self.assertEqual(Path(temporary) / ".local", prefix)
         self.assertEqual(["/usr/bin/npm", "config", "set", "prefix", str(prefix)], calls[-1])
-
     def test_stable_channel_parsers_cover_node_pypi_npm_and_github(self):
         module = load_controller()
         payloads = {
@@ -928,7 +824,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             with self.subTest(name=name):
                 contract = {"minimumVersion": "25.0.0" if name == "java" else "0.1.0" if name not in {"node", "python"} else ("22.0.0" if name == "node" else "3.14.0"), "stableChannel": f"https://example.invalid/{name}"}
                 self.assertEqual(expected, module.resolve_stable_version(name, contract, opener=lambda *_a, **_kw: _JsonResp(payloads[name])))
-
     def test_python_maximum_series_rejects_the_next_cpython_abi(self):
         module = load_controller()
         payload = [{"name": "Python 3.15.0", "is_published": True, "pre_release": False}, {"name": "Python 3.14.2", "is_published": True, "pre_release": False}]
@@ -942,7 +837,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         for name in ("mempalace", "graphify"):
             self.assertIn("--python", plan[name][0])
             self.assertEqual("3.14.2", plan[name][0][plan[name][0].index("--python") + 1])
-
     def test_project_runtime_install_plan_pins_python_inside_maximum_series(self):
         module, specification = _ls()
         series = specification["dependencies"]["python"]["maximumSeries"]
@@ -969,7 +863,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                             self.assertTrue(rendered.endswith("/Scripts/uv.exe"), rendered)
                         else:
                             self.assertTrue(rendered.endswith("/bin/uv"), rendered)
-
     def test_project_runtime_install_plan_rejects_a_blank_python_series(self):
         module, specification = _ls()
         mutations = {
@@ -984,7 +877,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                 with _TD() as temporary:
                     with self.assertRaisesRegex(ValueError, "Python maximum series"):
                         module.install_plan(Path(temporary), mutated)
-
     def test_account_receipt_dispatches_absolute_commands_and_redacts_home(self):
         module = load_controller()
         with _TDP() as project:
@@ -997,20 +889,16 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             self.assertEqual([str(executable.resolve()), "--stdio"], module.active_dispatch(project, "memory-mcp", ["--stdio"]))
             with self.assertRaisesRegex(ValueError, "dispatch is missing"):
                 module.active_dispatch(project, "mempalace", [])
-
     def test_account_receipt_v1_migrates_deterministically_in_memory(self):
         module = load_controller()
         with _TDP() as project:
             path = project / module.ACCOUNT_RECEIPT_NAME
             _wt(path, json.dumps({"schemaVersion": 1, "components": {"node": {"status": "healthy"}}, "commands": {"node": "/usr/bin/node"}, }))
-
             migrated = module.read_account_receipt(project)
-
             self.assertEqual(2, migrated["schemaVersion"])
             self.assertEqual("user", migrated["scope"])
             self.assertEqual("migrated-v1", migrated["migration"])
             self.assertEqual(1, json.loads(path.read_text())["schemaVersion"])
-
     def test_project_setup_plan_initializes_one_exact_noninteractive_palace(self):
         module = load_controller()
         with _TDP() as project:
@@ -1031,13 +919,11 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             self.assertNotIn(["/tools/graphify", "install", "--platform", "agents", "--project"], fresh)
             self.assertIn(["/tools/graphify", "extract", ".", "--code-only"], fresh)
             self.assertIn(["/tools/memory", "init", "--no-view"], fresh)
-
             state = project / ".chaos-engine-state/mempalace"
             state.mkdir(parents=True)
             _wt(state.joinpath(".mined"), "current\n")
             self.assertNotIn(init_command, module.project_setup_plan(project, commands))
             self.assertIn(mine_command, module.project_setup_plan(project, commands))
-            # #6377: an empty palace file is not indexed; it needs a document row.
             connection = sqlite3.connect(state / "sqlite_exact.sqlite3")
             connection.execute("create table documents (id integer primary key, body text)")
             connection.execute("insert into documents (body) values ('x')")
@@ -1057,28 +943,22 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             memory.parent.mkdir()
             _wt(memory, "{}\n")
             self.assertEqual([], module.project_setup_plan(project, commands))
-
     def test_project_setup_rejects_nonregular_mempalace_configuration(self):
         module = load_controller()
         with _TDP() as project:
             project.joinpath("mempalace.yaml").mkdir()
-
             with self.assertRaisesRegex(ValueError, "configuration"):
                 module.project_setup_plan(project, {"mempalace": "/tools/mempalace"})
-
     def test_mempalace_setup_marks_only_a_successful_exact_target(self):
         module = load_controller()
         with _TDP() as project:
             marker = project / ".chaos-engine-state/mempalace/.mined"
-
             module.mark_mempalace_project_setup(project)
             self.assertTrue((marker.parent / "sqlite_exact.sqlite3").is_file())
             self.assertEqual(b"current\n", marker.read_bytes())
-
             marker.unlink()
             module.mark_mempalace_project_setup(project)
             self.assertEqual(b"current\n", marker.read_bytes())
-
     def test_mempalace_setup_adopts_home_palace_when_project_target_missing(self):
         module = load_controller()
         with _TDP() as root:
@@ -1090,16 +970,13 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             payload = b"SQLite format 3\x00home-exact"
             default.joinpath("sqlite_exact.sqlite3").write_bytes(payload)
             default.joinpath("sqlite_exact.sqlite3-wal").write_bytes(b"wal")
-
             with mock.patch.object(module.Path, "home", return_value=home):
                 module.mark_mempalace_project_setup(project)
-
             palace = project / ".chaos-engine-state/mempalace"
             self.assertEqual(payload, palace.joinpath("sqlite_exact.sqlite3").read_bytes())
             self.assertEqual(b"wal", palace.joinpath("sqlite_exact.sqlite3-wal").read_bytes())
             self.assertEqual(b"current\n", palace.joinpath(".mined").read_bytes())
             self.assertEqual(payload, default.joinpath("sqlite_exact.sqlite3").read_bytes())
-
     def test_mempalace_setup_does_not_mix_home_exact_into_chroma_project_palace(self):
         module = load_controller()
         with _TDP() as root:
@@ -1112,27 +989,22 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             default = home / ".mempalace/palace"
             default.mkdir(parents=True)
             default.joinpath("sqlite_exact.sqlite3").write_bytes(b"SQLite format 3\x00")
-
             with mock.patch.object(module.Path, "home", return_value=home):
                 with self.assertRaisesRegex(RuntimeError, "exact target"):
                     module.mark_mempalace_project_setup(project)
             self.assertFalse(palace.joinpath("sqlite_exact.sqlite3").exists())
-
     def test_invoke_tool_runner_accepts_subprocess_run(self):
         module = load_controller()
         result = module.invoke_tool_runner(__import__("subprocess").run, [__import__("sys").executable, "-c", "print('ok')"], {})
         self.assertEqual(0, result.returncode)
         self.assertIn("ok", result.stdout)
-
     def test_empty_project_mempalace_init_pins_exact_palace_without_auto_mine(self):
-
         module = load_controller()
         with _TDP() as project:
             planned = module.project_setup_plan(project, {"mempalace": "/tools/mempalace"})
             palace = str(project.resolve() / ".chaos-engine-state/mempalace")
             self.assertEqual(["/tools/mempalace", "--palace", palace, "--backend", "sqlite_exact", "init", ".", "--yes", "--no-llm", ], planned[0])
             self.assertNotIn("--auto-mine", planned[0])
-
     def test_empty_project_mempalace_init_heals_exact_sqlite_when_cli_skips_db(self):
         module, specification = _ls()
         local, actions, commands = _acct_env({"mempalace": "/tools/mempalace"})
@@ -1150,7 +1022,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             self.assertEqual("sqlite_exact", env["MEMPALACE_BACKEND_EXPLICIT"])
             self.assertIs(module.subprocess.DEVNULL, runner.call_args.kwargs["stdin"])
             self.assertEqual(["/tools/mempalace", "--palace", str(palace.resolve()), "--backend", "sqlite_exact", "init", ".", "--yes", "--no-llm"], runner.call_args.args[0])
-
     def test_memory_init_in_a_repository_without_commits_hides_git_6496(self):
         """#6496: memory init failed with MemoryGitOperationFailed on an unborn HEAD."""
         git = shutil.which("git")
@@ -1158,12 +1029,10 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             self.skipTest("git is not on PATH")
         module, specification = _ls()
         local, actions, commands = _acct_env({"memory": "/tools/memory"})
-
         def git_run(project: Path, *arguments: str) -> None:
             module.subprocess.run(  # nosec B603 - resolved git, fixed fixture argv.
                 [git, *arguments], cwd=project, check=True, capture_output=True, text=True
             )
-
         with _TD() as temporary:
             plain = Path(temporary) / "plain"
             plain.mkdir()
@@ -1175,157 +1044,122 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             runner = mock.Mock(return_value=_ok_ns())
             with _patch_acct(module, local, commands, actions, [init]):
                 module.install_account_dependencies(project, specification, runner=runner, allow_root=True)
-
             self.assertEqual(init, runner.call_args.args[0])
             self.assertEqual(os.devnull, runner.call_args.kwargs["env"]["GIT_DIR"])
             git_run(project, "-c", "user.email=a@example.invalid", "-c", "user.name=A", "commit", "--allow-empty", "-m", "first")
             self.assertEqual({}, module.memory_init_environment(project))
-
     def test_account_setup_retries_two_transient_mempalace_tls_eofs(self):
         module, specification = _ls()
         local, actions, commands = _acct_env({"mempalace": "/tools/mempalace"})
-
         with _TDP() as project:
             mine = [commands["mempalace"], "mine", "."]
             calls = []
-
             def runner(command, **kwargs):
                 calls.append((command, kwargs["env"], kwargs["timeout"]))
                 palace = project / _PALACE_REL
                 _mk(palace)
                 palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"SQLite format 3\x00")
                 return _ns(1, "", "[SSL: UNEXPECTED_EOF_WHILE_READING]") if len(calls) < 3 else _ok_ns()
-
             with _patch_acct(module, local, commands, actions, [mine]), mock.patch.object(module.time, "monotonic", side_effect=(0, 0, 1, 2, 3, 4)), mock.patch.object(module.time, "sleep") as sleep:
                 module.install_account_dependencies(project, specification, runner=runner, allow_root=True)
-
             self.assertEqual([mine, mine, mine], [command for command, _environment, _timeout in calls])
             self.assertEqual(calls[0][1], calls[1][1])
             self.assertEqual(calls[1][1], calls[2][1])
-            # #6377: no wall-clock cap; the stall watchdog stops a stuck mine.
             self.assertEqual([None] * 3, [timeout for _command, _environment, timeout in calls])
             sleep.assert_has_calls((mock.call(1), mock.call(2)))
             self.assertEqual(b"current\n", (project / _PALACE_REL / ".mined").read_bytes())
-
     def test_account_setup_stops_after_three_transient_mempalace_tls_eofs(self):
         module, specification = _ls()
         local, actions, commands = _acct_env({"mempalace": "/tools/mempalace"})
-
         with _TDP() as project:
             mine = [commands["mempalace"], "mine", "."]
             calls = []
-
             def transient_failure(command, **kwargs):
                 calls.append(command)
                 palace = project / _PALACE_REL
                 _mk(palace)
                 palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"SQLite format 3\x00")
                 return _ns(1, "", "[SSL: UNEXPECTED_EOF_WHILE_READING]")
-
             with _patch_acct(module, local, commands, actions, [mine]), mock.patch.object(module.time, "monotonic", return_value=0), mock.patch.object(module.time, "sleep") as sleep:
                 with self.assertRaisesRegex(RuntimeError, "UNEXPECTED_EOF_WHILE_READING"):
                     module.install_account_dependencies(project, specification, runner=transient_failure, allow_root=True)
-
             self.assertEqual([mine, mine, mine], calls)
             sleep.assert_has_calls((mock.call(1), mock.call(2)))
             self.assertFalse((project / _PALACE_REL / ".mined").exists())
             self.assertFalse((project / ".chaos-engine-dependencies.json").exists())
-
     def test_account_setup_does_not_retry_permanent_mempalace_failure(self):
         module, specification = _ls()
         local, actions, commands = _acct_env({"mempalace": "/tools/mempalace"})
-
         with _TDP() as project:
             mine = [commands["mempalace"], "mine", "."]
             calls = []
-
             def permanent_failure(command, **kwargs):
                 calls.append(command)
                 return _ns(1, "", "invalid project configuration")
-
             with _patch_acct(module, local, commands, actions, [mine]):
                 with self.assertRaisesRegex(RuntimeError, "invalid project configuration"):
                     module.install_account_dependencies(project, specification, runner=permanent_failure, allow_root=True)
-
             self.assertEqual([mine], calls)
-
     def test_mempalace_retry_rejects_near_miss_and_other_ssl_errors(self):
         module = load_controller()
         for detail in ("UNEXPECTED_EOF_WHILE_READING", "[SSL: CERTIFICATE_VERIFY_FAILED]"):
             with self.subTest(detail=detail), tempfile.TemporaryDirectory() as temporary:
                 calls = []
-
                 def runner(command, **_kwargs):
                     calls.append(command)
                     return SimpleNamespace(returncode=1, stdout="", stderr=detail)
-
                 with mock.patch.object(module.time, "sleep") as sleep:
                     with self.assertRaisesRegex(RuntimeError, detail):
                         module._run_transient_mempalace_mine(["/tools/mempalace", "mine", "."], Path(temporary), runner=runner)
-
                 self.assertEqual([["/tools/mempalace", "mine", "."]], calls)
                 sleep.assert_not_called()
-
     def test_mempalace_retry_classifies_full_captured_output(self):
         module = load_controller()
         signature = "[SSL: UNEXPECTED_EOF_WHILE_READING]"
         for stderr, stdout in (("x" * 501 + signature, ""), ("unrelated stderr", signature)):
             with self.subTest(stderr=stderr[:20], stdout=stdout), tempfile.TemporaryDirectory() as temporary:
                 calls = []
-
                 def runner(command, **_kwargs):
                     calls.append(command)
                     if len(calls) < 3:
                         return SimpleNamespace(returncode=1, stdout=stdout, stderr=stderr)
                     return _ok_ns()
-
                 with mock.patch.object(module.time, "monotonic", return_value=0), mock.patch.object(module.time, "sleep") as sleep:
                     module._run_transient_mempalace_mine(["/tools/mempalace", "mine", "."], Path(temporary), runner=runner, budget=900)
-
                 self.assertEqual(3, len(calls))
                 sleep.assert_has_calls((mock.call(1), mock.call(2)))
-
     def test_account_command_error_keeps_public_output_bounded(self):
         module = load_controller()
         signature = "[SSL: UNEXPECTED_EOF_WHILE_READING]"
         with _TD() as temporary:
             with self.assertRaisesRegex(RuntimeError, "dependency command failed") as error:
                 module._run_account_command(["/tools/mempalace", "mine", "."], Path(temporary), runner=lambda *_args, **_kwargs: SimpleNamespace(returncode=1, stdout="", stderr="x" * 501 + signature))
-
         message = str(error.exception)
         self.assertIn(signature, message)
         self.assertLessEqual(len(message), len("dependency command failed: mempalace: ") + 500)
         self.assertEqual(501 + len(signature), len(error.exception.stderr))
-
     def test_mempalace_retry_preserves_the_shared_deadline(self):
         module = load_controller()
         with _TD() as temporary:
             calls = []
-
             def runner(command, **_kwargs):
                 calls.append(command)
                 return SimpleNamespace(returncode=1, stdout="", stderr="[SSL: UNEXPECTED_EOF_WHILE_READING]")
-
             with mock.patch.object(module.time, "monotonic", side_effect=(0, 0, 899)), mock.patch.object(module.time, "sleep") as sleep:
                 with self.assertRaisesRegex(RuntimeError, "UNEXPECTED_EOF_WHILE_READING"):
                     module._run_transient_mempalace_mine(["/tools/mempalace", "mine", "."], Path(temporary), runner=runner, budget=900)
-
             self.assertEqual([["/tools/mempalace", "mine", "."]], calls)
             sleep.assert_not_called()
-
     def test_project_setup_plans_a_palace_when_a_resolver_file_exists(self):
         module = load_controller()
         with _TDP() as project:
             _seed_resolver(project, "# repository resolver\n")
-
             planned = module.project_setup_plan(project, {"mempalace": "/tools/mempalace"})
-
             self.assertTrue(planned)
             self.assertIn("--palace", planned[0])
             self.assertIn("--backend", planned[0])
             self.assertLess(planned[0].index("--palace"), planned[0].index("init"))
             self.assertEqual("sqlite_exact", planned[0][planned[0].index("--backend") + 1])
-
     def test_account_discovery_prefers_receipt_command_over_path(self):
         module = load_controller()
         with _TD() as temporary:
@@ -1333,19 +1167,15 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             _wt(preferred, "fixture\n")
             specification = {"schemaVersion": 3, "dependencies": {"python": {"executables": ["python3"], "probe": ["python3", "--version"]}}, }
             runner = mock.Mock(return_value=SimpleNamespace(returncode=0, stdout="Python 3.14.7\n", stderr=""))
-
             local, commands = module.discover_account_commands(specification, preferred_commands={"python3": str(preferred)}, which=lambda *_args, **_kwargs: "/wrong/python3", runner=runner)
-
             self.assertEqual(str(preferred.resolve()), commands["python3"])
             self.assertEqual("3.14.7", local["python"]["version"])
-
     def test_account_install_blocks_missing_tool_when_stable_lookup_is_offline(self):
         module, specification = _ls()
         local = {name: {"status": "missing", "healthy": False, "version": None} for name in ("uv", "node", "java", "mempalace", "graphify", "memory", "context7")}
         with mock.patch.object(module, "discover_account_commands", return_value=(local, {})):
             with self.assertRaisesRegex(RuntimeError, "blocked"):
                 module.install_account_dependencies(Path("."), specification, opener=lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("offline")), allow_root=True)
-
     def test_freshness_is_read_only_and_stale_after_24_hours(self):
         module = load_controller()
         now = datetime(2026, 8, 12, tzinfo=timezone.utc)
@@ -1353,11 +1183,9 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         stale = {"checkedAt": (now - timedelta(hours=25)).isoformat()}
         self.assertEqual("fresh", module.freshness(fresh, now))
         self.assertEqual("stale", module.freshness(stale, now))
-
     def test_repair_runs_install_and_entrypoint_probes_then_writes_a_typed_receipt(self):
         module, specification = _ls()
         calls = []
-
         def runner(command, environment):
             calls.append((command, environment.copy()))
             executable = Path(command[0])
@@ -1365,13 +1193,11 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                 _mk(executable.parent)
                 _wt_tool(executable)
             return SimpleNamespace(stdout="tool 1.0\n", stderr="")
-
         with _TD() as temporary:
             runtime = _rt(temporary)
             now = datetime(2026, 8, 12, tzinfo=timezone.utc)
             receipt = module.repair(runtime, specification, runner=runner, now=now)
             persisted = json.loads((runtime / "receipt.json").read_text(encoding="utf-8"))
-
         self.assertEqual(1, receipt["schemaVersion"])
         self.assertEqual(module.RUNTIME_CONTRACT_VERSION, receipt["runtimeContractVersion"])
         self.assertNotIn("links", receipt["ownership"])
@@ -1385,7 +1211,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         self.assertIn("dist/mcp/server.js", joined)
         self.assertNotIn("node_modules/.bin/memory", joined)
         self.assertTrue(all("UV_TOOL_DIR" in environment for _, environment in calls))
-
     def test_linkless_receipt_preserves_legacy_controller_ownership_shape(self):
         module, specification = _ls()
         with _TD() as temporary:
@@ -1395,17 +1220,13 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             legacy_ownership.pop("links")
             metadata = {key: value for key, value in receipt.items() if key not in {"ownership", "receiptIntegritySha256"}}
             legacy_ownership["metadataSha256"] = module.hashlib.sha256(json.dumps(metadata, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-
             self.assertNotIn("links", receipt["ownership"])
             self.assertEqual(legacy_ownership, receipt["ownership"])
-
     def test_internal_tool_link_is_canonicalized_recorded_and_relocatable(self):
         module, specification = _ls()
-
         with _TD() as temporary:
             first = Path(temporary) / "first/.chaos-engine-runtime"
             second = Path(temporary) / "second/.chaos-engine-runtime"
-
             def runner(command, environment):
                 executable = Path(command[0])
                 if command[1:3] == ["tool", "install"] or "install" in command[1:3]:
@@ -1423,14 +1244,12 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                     _mk(executable.parent)
                     _wt_tool(executable)
                 return SimpleNamespace(stdout="tool 1.0\n", stderr="")
-
             receipt = module.repair(first, specification, runner=runner)
             links = {item["path"]: item["target"] for item in receipt["ownership"]["links"]}
             self.assertIn("bin/graphify", links)
             self.assertFalse(Path(links["bin/graphify"]).is_absolute())
             second.parent.mkdir()
             first.replace(second)
-
             module.verify_receipt(second, module.read_receipt(second), specification)
             self.assertEqual("tool\n", (second / "bin/graphify").read_text(encoding="utf-8"))
             graphify = second / "bin/graphify"
@@ -1438,7 +1257,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             self.symlink_or_skip(Path("../uv-tools/mempalace/bin/mempalace"), graphify)
             with self.assertRaisesRegex(ValueError, "ownership drift"):
                 module.verify_receipt(second, module.read_receipt(second), specification)
-
     def test_tool_venv_and_npm_link_shapes_are_portable_owned_links(self):
         module = load_controller()
         with _TD() as temporary:
@@ -1458,14 +1276,11 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                 link = runtime / relative
                 _mk(link.parent)
                 self.symlink_or_skip(target, link)
-
             module.canonicalize_runtime_links(runtime)
             ownership = module.ownership_record(runtime)
             recorded = {item["path"]: item["target"] for item in ownership["links"]}
-
             self.assertEqual(set(links), set(recorded))
             self.assertTrue(all(not Path(target).is_absolute() for target in recorded.values()))
-
     def test_runtime_links_reject_external_dangling_and_cycles(self):
         module = load_controller()
         with _TDP() as root:
@@ -1480,7 +1295,6 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                 with self.subTest(name=name):
                     with self.assertRaisesRegex(ValueError, "link"):
                         module.canonicalize_runtime_links(runtime)
-
     def test_missing_managed_tools_rebuild_but_foreign_content_fails_closed(self):
         module, specification = _ls()
         for missing in (("graphify",), ("mempalace",), ("graphify", "mempalace")):
@@ -1495,18 +1309,15 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                 self.assertNotEqual(first["checkedAt"], repaired["checkedAt"])
                 for name in missing:
                     self.assertTrue(Path(module.executable(runtime / "bin", name)).is_file())
-
                 unknown = runtime / "foreign.txt"
                 _wt(unknown, "mine\n")
                 with self.assertRaisesRegex(ValueError, "foreign|drift"):
                     module.repair(runtime, specification, runner=runner)
                 self.assertEqual("mine\n", unknown.read_text(encoding="utf-8"))
-
     def test_missing_owned_target_behind_unchanged_shim_rebuilds(self):
         module, specification = _ls()
         with _TD() as temporary:
             runtime = _rt(temporary)
-
             def runner(command, environment):
                 del environment
                 executable = Path(command[0])
@@ -1522,18 +1333,14 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                     _mk(executable.parent)
                     _wt_tool(executable)
                 return SimpleNamespace(stdout="tool 1.0\n", stderr="")
-
             module.repair(runtime, specification, runner=runner)
             shim = runtime / "bin/graphify"
             target = runtime / "uv-tools/graphifyy/bin/graphify"
             target.unlink()
             self.assertTrue(shim.is_symlink())
-
             module.repair(runtime, specification, runner=runner)
-
             self.assertTrue(target.is_file())
             self.assertEqual("tool\n", shim.read_text(encoding="utf-8"))
-
     def test_specification_change_rebuilds_without_force(self):
         module, specification = _ls()
         with _TD() as temporary:
@@ -1542,20 +1349,15 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             changed = json.loads(json.dumps(specification))
             changed["runtimes"]["python"]["version"] = "3.12"
             upgraded = module.repair(runtime, changed, runner=self.fake_runner(runtime))
-
             self.assertNotEqual(first["specificationSha256"], upgraded["specificationSha256"])
             self.assertEqual(module.specification_digest(changed), upgraded["specificationSha256"])
-
     def test_runtime_contract_version_preserves_specification_digest_semantics(self):
         module, specification = _ls()
         current = module.specification_digest(specification)
         current_version = getattr(module, "RUNTIME_CONTRACT_VERSION", 0)
-
         with mock.patch.object(module, "RUNTIME_CONTRACT_VERSION", current_version + 1, create=True):
             changed = module.specification_digest(specification)
-
         self.assertEqual(current, changed)
-
     def test_previous_runtime_contract_receipt_rebuilds_on_normal_repair(self):
         with self._rt_ctx() as (module, specification, runtime):
             receipt_path = runtime / module.RECEIPT_NAME
@@ -1564,31 +1366,24 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             _wj(receipt_path, _resign(module, receipt))
             calls = []
             runner = self.fake_runner(runtime)
-
             def counting_runner(command, environment):
                 calls.append(command)
                 return runner(command, environment)
-
             upgraded = module.repair(runtime, specification, runner=counting_runner)
-
             self.assertTrue(calls)
             self.assertEqual(module.specification_digest(specification), upgraded["specificationSha256"])
-
     def test_malformed_authenticated_link_records_fail_closed(self):
         with self._rt_ctx() as (module, specification, runtime):
             receipt_path = runtime / module.RECEIPT_NAME
             receipt = _rj(receipt_path)
             receipt["ownership"]["links"] = ["invalid"]
             _wj(receipt_path, _resign(module, receipt, meta=False))
-
             with self.assertRaisesRegex(ValueError, "ownership record"):
                 self._r(module, runtime, specification)
-
             removing = runtime.with_name(f"{runtime.name}.removing")
             runtime.replace(removing)
             with self.assertRaisesRegex(ValueError, "ownership record"):
                 module.remove(runtime, specification, removal_path=removing, already_locked=True)
-
     def test_remove_never_follows_a_retargeted_link(self):
         module, specification = _ls()
         with _TDP() as root:
@@ -1599,197 +1394,149 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             entrypoint = Path(module.executable(runtime / "bin", "graphify"))
             entrypoint.unlink()
             self.symlink_or_skip(outside, entrypoint)
-
             with self.assertRaisesRegex(ValueError, "link|ownership drift"):
                 module.remove(runtime, specification)
-
             self.assertEqual("mine\n", outside.read_text(encoding="utf-8"))
-
     def test_legacy_schema_v1_receipt_without_capability_digest_remains_readable(self):
         with self._rt_ctx() as (module, specification, runtime):
             receipt = module.read_receipt(runtime)
             receipt.pop("capabilityPolicySha256")
             _resign(module, receipt)
             _wt(runtime / module.RECEIPT_NAME, json.dumps(receipt, indent=2, sort_keys=True) + "\n")
-
             loaded = module.read_receipt(runtime)
             module.verify_receipt(runtime, loaded, specification)
-
             self.assertNotIn("capabilityPolicySha256", loaded)
             upgraded = self._r(module, runtime, specification)
             self.assertRegex(upgraded["capabilityPolicySha256"], r"^[0-9a-f]{64}$")
-
     def test_failed_repair_preserves_last_known_good_runtime(self):
         def failing_runner(command, environment):
             del command, environment
             raise OSError("offline")
-
         with self._rt_ctx() as (module, specification, runtime):
-            # An unknown addition is drift, so use an owned entrypoint as the marker.
             marker = Path(module.probe_plan(runtime)["graphify"][0][0])
             before = marker.read_text(encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "uv install"):
                 module.repair(runtime, specification, runner=failing_runner, force=True)
             self.assertEqual(before, marker.read_text(encoding="utf-8"))
-
     def test_failed_missing_only_repair_restores_state_and_retry_succeeds(self):
         with self._rt_ctx(seed=False) as (module, specification, runtime):
             runner = self.fake_runner(runtime)
             module.repair(runtime, specification, runner=runner)
             graphify = Path(module.executable(runtime / "bin", "graphify"))
             graphify.unlink()
-
             def fail(command, environment):
                 del command, environment
                 raise OSError("offline")
-
             with self.assertRaisesRegex(RuntimeError, "uv install"):
                 module.repair(runtime, specification, runner=fail)
             self.assertTrue(runtime.is_dir())
             self.assertFalse(graphify.exists())
-
             module.repair(runtime, specification, runner=runner)
             self.assertTrue(graphify.is_file())
-
     def test_repair_rejects_an_unknown_runtime_without_claiming_it(self):
         with self._rt_ctx(seed=False) as (module, specification, runtime):
             runtime.mkdir()
             marker = runtime / "user-owned.txt"
             _wt(marker, "mine\n")
-
             with self.assertRaisesRegex(ValueError, "receipt"):
                 self._r(module, runtime, specification)
-
             self.assertEqual("mine\n", marker.read_text(encoding="utf-8"))
             self.assertFalse(runtime.with_name(f"{runtime.name}.backup").exists())
-
     def test_same_specification_repair_is_an_idempotent_health_check(self):
         with self._rt_ctx() as (module, specification, runtime):
             calls = []
-
             def runner(command, environment):
                 calls.append(command)
                 return SimpleNamespace(stdout="ok\n", stderr="")
-
             module.repair(runtime, specification, runner=runner)
-
         self.assertEqual(6, len(calls))
         self.assertTrue(all("install" not in command for command in calls))
-
     def test_repair_restores_owned_runtime_when_replacement_creation_fails(self):
         with self._rt_ctx() as (module, specification, runtime):
             before = (runtime / "receipt.json").read_bytes()
             original_mkdir = Path.mkdir
-
             def fail_replacement(path, *args, **kwargs):
                 if path == runtime and not path.exists():
                     raise OSError("disk full")
                 return original_mkdir(path, *args, **kwargs)
-
             with mock.patch.object(module.Path, "mkdir", fail_replacement):
                 with self.assertRaisesRegex(OSError, "disk full"):
                     module.repair(runtime, specification, runner=self.fake_runner(runtime), force=True)
-
             self.assertEqual(before, (runtime / "receipt.json").read_bytes())
             self.assertFalse(runtime.with_name(f"{runtime.name}.backup").exists())
-
     def test_doctor_rejects_a_fabricated_or_drifted_receipt(self):
         with self._rt_ctx(seed=False) as (module, specification, runtime):
             runtime.mkdir()
             _wj(runtime / "receipt.json", {"schemaVersion": 1, "checkedAt": "2026-08-12T00:00:00+00:00"})
             with self.assertRaisesRegex(ValueError, "schema"):
                 module.doctor(runtime, runner=self.fake_runner(runtime), specification=specification)
-
     def test_remove_requires_exact_owned_runtime(self):
         with self._rt_ctx() as (module, specification, runtime):
             module.remove(runtime, specification)
             self.assertFalse(runtime.exists())
-
     def test_status_ignores_direct_generated_python_cache_files(self):
         with self._rt_ctx() as (module, specification, runtime):
             self._seed_cache(runtime)
-
             try:
                 result = module.status(runtime, specification)
             except ValueError as error:
                 self.fail(f"generated cache rejected by status: {error}")
-
         self.assertEqual("healthy", result["status"])
-
     def test_new_receipt_excludes_direct_generated_python_cache_files(self):
         with self._rt_ctx(seed=False) as (module, specification, runtime):
             runner = self.fake_runner(runtime)
-
             def cache_creating_runner(command, environment):
                 result = runner(command, environment)
                 cache = runtime / "bin/__pycache__"
                 _mk(cache)
                 (cache / "graphify.cpython-314.pyc").write_bytes(b"generated")
                 return result
-
             receipt = module.repair(runtime, specification, runner=cache_creating_runner)
-
         self.assertNotIn("bin/__pycache__", receipt["ownership"]["directories"])
         self.assertNotIn("bin/__pycache__/graphify.cpython-314.pyc", receipt["ownership"]["files"])
-
     def test_legacy_receipt_cache_entries_are_normalized_during_verification(self):
         with self._rt_ctx() as (module, specification, runtime):
             cache = self._seed_cache(runtime, b"legacy")
             self.write_legacy_receipt_with_cache(module, runtime)
             (cache / "graphify.cpython-314.pyc").write_bytes(b"regenerated")
-
             try:
                 result = module.status(runtime, specification)
             except ValueError as error:
                 self.fail(f"legacy generated cache rejected by status: {error}")
-
         self.assertEqual("healthy", result["status"])
-
     def test_unknown_file_inside_python_cache_directory_still_fails_closed(self):
         with self._rt_ctx() as (module, specification, runtime):
             cache = self._seed_cache(runtime, keep="mine\n")
-
             with self.assertRaisesRegex(ValueError, "ownership drift"):
                 module.status(runtime, specification)
             self.assertEqual("mine\n", (cache / "keep.txt").read_text(encoding="utf-8"))
-
     def test_changed_owned_file_still_fails_closed(self):
         with self._rt_ctx() as (module, specification, runtime):
             entrypoint = Path(module.probe_plan(runtime)["graphify"][0][0])
             _wt(entrypoint, "changed\n")
-
             with self.assertRaisesRegex(ValueError, "ownership drift"):
                 module.status(runtime, specification)
-
     def test_remove_deletes_direct_generated_python_cache_files(self):
         with self._rt_ctx() as (module, specification, runtime):
             self._seed_cache(runtime)
-
             try:
                 module.remove(runtime, specification)
             except ValueError as error:
                 self.fail(f"generated cache rejected by remove: {error}")
-
             self.assertFalse(runtime.exists())
-
     def test_remove_rejects_unknown_file_inside_python_cache_directory(self):
         with self._rt_ctx() as (module, specification, runtime):
             cache = self._seed_cache(runtime, keep="mine\n")
-
             with self.assertRaisesRegex(ValueError, "ownership drift"):
                 module.remove(runtime, specification)
-
             self.assertEqual("mine\n", (cache / "keep.txt").read_text(encoding="utf-8"))
-
     def test_upgrade_accepts_a_new_specification_and_receipts_uv(self):
         with self._rt_ctx() as (module, specification, runtime):
             changed = copy.deepcopy(specification)
             changed["runtimes"]["python"]["version"] = "3.12"
             receipt = module.repair(runtime, changed, runner=self.fake_runner(runtime), force=True)
-
             self.assertEqual(module.specification_digest(changed), receipt["specificationSha256"])
             self.assertEqual({"uv", "mempalace", "graphify", "memory"}, set(receipt["tools"]))
-
     def test_receipt_survives_relocation_and_doctor_binds_selected_specification(self):
         module, specification = _ls()
         with _TD() as temporary:
@@ -1799,11 +1546,8 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             module.repair(first, specification, runner=self.fake_runner(first))
             second.parent.mkdir()
             first.replace(second)
-
             result = module.doctor(second, runner=self.fake_runner(second), specification=specification)
-
         self.assertEqual("healthy", result["status"])
-
     def test_receipt_metadata_tampering_and_future_timestamps_are_rejected(self):
         with self._rt_ctx() as (module, specification, runtime):
             receipt_path = runtime / "receipt.json"
@@ -1812,24 +1556,18 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             _wj(receipt_path, receipt)
             with self.assertRaisesRegex(ValueError, "integrity drift"):
                 module.status(runtime, specification)
-
     def test_post_publish_backup_is_recovered_on_retry(self):
         with self._rt_ctx() as (module, specification, runtime):
             backup = runtime.with_name(f"{runtime.name}.backup")
             shutil.copytree(runtime, backup)
-
             receipt = self._r(module, runtime, specification)
-
             self.assertFalse(backup.exists())
             self.assertEqual(module.specification_digest(specification), receipt["specificationSha256"])
-
     def test_unknown_empty_directory_is_ownership_drift(self):
         with self._rt_ctx() as (module, specification, runtime):
             (runtime / "user-empty").mkdir()
-
             with self.assertRaisesRegex(ValueError, "ownership drift"):
                 module.status(runtime, specification)
-
     def test_mid_build_crash_restores_the_verified_backup(self):
         with self._rt_ctx() as (module, specification, runtime):
             before = (runtime / "receipt.json").read_bytes()
@@ -1839,25 +1577,19 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             runtime.mkdir()
             _wt(runtime / "partial.txt", "partial")
             _wt(building, module.BUILD_MARKER_MAGIC)
-
             self._r(module, runtime, specification)
-
             self.assertEqual(before, (runtime / "receipt.json").read_bytes())
             self.assertFalse(backup.exists())
             self.assertFalse(building.exists())
-
     def test_initial_build_crash_removes_only_marker_authorized_partial_runtime(self):
         with self._rt_ctx(seed=False) as (module, specification, runtime):
             building = runtime.with_name(f"{runtime.name}.building")
             runtime.mkdir()
             _wt(runtime / "partial.txt", "partial")
             _wt(building, module.BUILD_MARKER_MAGIC)
-
             self._r(module, runtime, specification)
-
             self.assertTrue((runtime / "receipt.json").exists())
             self.assertFalse(building.exists())
-
     def test_cli_doctor_rejects_specification_drift(self):
         module, specification = _ls()
         with _TDP() as root:
@@ -1870,71 +1602,56 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             with mock.patch.object(module, "run_command", self.fake_runner(runtime)):
                 with mock.patch("sys.argv", ["dependencies.py", "doctor", "--runtime", str(runtime), "--specification", str(selected)]):
                     self.assertEqual(1, module.main())
-
     def test_cli_doctor_respects_the_runtime_lock(self):
         with self._rt_ctx() as (module, _specification, runtime):
             with module.runtime_lock(runtime):
                 with mock.patch("sys.argv", ["dependencies.py", "doctor", "--runtime", str(runtime), "--specification", str(SPECIFICATION)]):
                     self.assertEqual(1, module.main())
-
     def test_owned_marker_scratch_is_recovered_on_retry(self):
         with self._rt_ctx() as (module, specification, runtime):
             building = runtime.with_name(f"{runtime.name}.building")
             owned = building.with_name(f"{building.name}{module.BUILD_MARKER_OWNED_SUFFIX}")
             _wt(building, module.BUILD_MARKER_MAGIC)
             building.replace(owned)
-
             self._r(module, runtime, specification)
-
             self.assertTrue(runtime.exists())
             self.assertFalse(building.exists())
             self.assertFalse(owned.exists())
-
     def test_unowned_marker_scratch_collision_is_untouched(self):
         with self._rt_ctx() as (module, specification, runtime):
             building = runtime.with_name(f"{runtime.name}.building")
             owned = building.with_name(f"{building.name}{module.BUILD_MARKER_OWNED_SUFFIX}")
             _wt(owned, "mine\n")
-
             with self.assertRaisesRegex(ValueError, "scratch collision"):
                 self._r(module, runtime, specification)
-
             self.assertEqual("mine\n", owned.read_text(encoding="utf-8"))
             self.assertFalse(building.exists())
-
     def test_interrupted_remove_is_retryable_from_the_owned_removal_tree(self):
         with self._rt_ctx() as (module, specification, runtime):
             original_unlink = Path.unlink
             failed = False
-
             def fail_once(path, *args, **kwargs):
                 nonlocal failed
                 if path.name != "receipt.json" and not failed:
                     failed = True
                     raise OSError("busy")
                 return original_unlink(path, *args, **kwargs)
-
             with mock.patch.object(module.Path, "unlink", fail_once):
                 with self.assertRaisesRegex(OSError, "busy"):
                     module.remove(runtime, specification)
             module.remove(runtime, specification)
-
             self.assertFalse(runtime.exists())
             self.assertFalse(runtime.with_name(f"{runtime.name}.removing").exists())
-
     def test_stable_lookup_keeps_the_error_reason(self):
         module = load_controller()
         contract = {"stableChannel": "https://example.invalid/x", "minimumVersion": "1.0.0"}
-
         def opener(*_args, **_kwargs):
             raise urllib.error.URLError("timed out")
-
         with mock.patch.object(module.time, "sleep"):
             version, error = module._resolve_stable_version_or_error("context7", contract, opener=opener)
         self.assertIsNone(version)
         self.assertIn("timed out", error)
         self.assertNotEqual(type(urllib.error.URLError("x")).__name__, error)
-
     def test_certificate_lookup_names_the_macos_install_command(self):
         module, specification = _ls()
         local = {name: {"healthy": False, "version": None, "status": "absent"} for name in specification["dependencies"]}
@@ -1953,19 +1670,15 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         darwin = module.describe_blocked_dependencies(darwin_actions)
         self.assertIn("CERTIFICATE_VERIFY_FAILED", darwin)
         self.assertIn("Install Certificates.command", darwin)
-
     def test_probe_health_detail_keeps_the_error_reason(self):
         module, specification = _ls()
         contract = specification["dependencies"]["graphify"]
-
         def boom(*_args, **_kwargs):
             raise OSError("probe boom")
-
         result = module.probe_account_dependency("graphify", "/bin/true", contract, runner=boom)
         self.assertFalse(result["healthy"])
         self.assertIn("probe boom", result["detail"])
         self.assertNotEqual("OSError", result["detail"])
-
         with mock.patch.object(module.sys, "platform", "linux"):
             certified = module.probe_account_dependency("graphify", "/bin/true", contract, runner=_cert_err)
         self.assertIn("CERTIFICATE_VERIFY_FAILED", certified["detail"])
@@ -1975,17 +1688,10 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             darwin = module.probe_account_dependency("graphify", "/bin/true", contract, runner=_cert_err)
         self.assertIn("Install Certificates.command", darwin["detail"])
         self.assertIn("CERTIFICATE_VERIFY_FAILED", darwin["detail"])
-
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_dependency_tests_are_reached_by_pull_request_gate.
-
-# assert-justified: #684 remove dead #8065 runner importing deleted test_mcp_opt_in_6199.
-
 class DefaultBranchResolution6216Test(unittest.TestCase):
     """#6216: the Memory sync gate resolves the default branch, never hard-codes it."""
-
     def test_desync_message_names_the_resolved_default_branch(self):
         import subprocess  # nosec B404 - fixed git fixture commands.
-
         module = load_tool()
         git = shutil.which("git")
         if git is None:
@@ -2004,17 +1710,14 @@ class DefaultBranchResolution6216Test(unittest.TestCase):
             self.assertIn("git fetch origin trunk\ngit merge --ff-only origin/trunk", message)
             self.assertNotIn("&&", message)
             self.assertNotIn("origin/main", message)
-
 UV_LIST_PAYLOAD = json.dumps([
     {"key": "cpython-3.14.7-linux-x86_64-gnu", "version": "3.14.7", "implementation": "cpython", "variant": "default"},
     {"key": "cpython-3.14.7+freethreaded-linux-x86_64-gnu", "version": "3.14.7", "implementation": "cpython", "variant": "freethreaded"},
     {"key": "cpython-3.14.6-linux-x86_64-gnu", "version": "3.14.6", "implementation": "cpython", "variant": "default"},
     {"key": "pypy-3.14.9-linux-x86_64-gnu", "version": "3.14.9", "implementation": "pypy", "variant": "default"},
 ])
-
 class PythonDownloadLag6325Test(unittest.TestCase):
     """#6325: python.org can publish a CPython patch before uv can download it."""
-
     def _runner(self, calls, payload=UV_LIST_PAYLOAD, returncode=0):
         def runner(command, **_kwargs):
             calls.append(list(command))
@@ -2022,7 +1725,6 @@ class PythonDownloadLag6325Test(unittest.TestCase):
                 return SimpleNamespace(returncode=returncode, stdout=payload, stderr="")
             return _ok_ns()
         return runner
-
     def test_newest_downloadable_python_never_exceeds_the_stable_channel(self):
         module = load_controller()
         calls = []
@@ -2031,18 +1733,15 @@ class PythonDownloadLag6325Test(unittest.TestCase):
             self.assertEqual("3.14.7", found)
             self.assertEqual(["python", "list", "--only-downloads", "--all-versions", "--output-format", "json", "3.14"], calls[0][1:])
             self.assertIsNone(module.uv_downloadable_python("/tools/uv", "3.14.8", "3.14.7.1", Path(temporary), runner=self._runner([], payload="[]")))
-
     def test_a_new_minor_that_uv_only_has_as_a_release_candidate_falls_back_to_the_installed_minor(self):
         module = load_controller()
         candidate = {"key": "cpython-3.15.0rc3-linux-x86_64-gnu", "version": "3.15.0rc3", "implementation": "cpython", "variant": "default"}
         stable = {"key": "cpython-3.14.8-linux-x86_64-gnu", "version": "3.14.8", "implementation": "cpython", "variant": "default"}
         calls = []
-
         def runner(command, **_kwargs):
             calls.append(list(command))
             narrowed = command[-1] == "3.15"
             return SimpleNamespace(returncode=0, stdout=json.dumps([candidate] if narrowed else [candidate, stable]), stderr="")
-
         record = {"action": "upgraded", "healthy": True, "installedVersion": "3.14.8", "resolvedVersion": "3.15.0"}
         with _TD() as temporary:
             action = module.clamp_python_to_uv_downloads(record, "/tools/uv", Path(temporary), minimum="3.14.0", runner=runner)
@@ -2050,7 +1749,6 @@ class PythonDownloadLag6325Test(unittest.TestCase):
         self.assertEqual("3.14.8", record["resolvedVersion"])
         self.assertEqual("3.15.0", record["upstreamResolvedVersion"])
         self.assertEqual(2, len(calls))
-
     def test_lagging_uv_reuses_the_installed_python_instead_of_failing(self):
         module = load_controller()
         record = {"action": "upgraded", "healthy": True, "installedVersion": "3.14.7", "resolvedVersion": "3.14.8", "minimumVersion": "3.14.0", }
@@ -2059,7 +1757,6 @@ class PythonDownloadLag6325Test(unittest.TestCase):
         self.assertEqual("reused", action)
         self.assertEqual("3.14.7", record["resolvedVersion"])
         self.assertEqual("3.14.8", record["upstreamResolvedVersion"])
-
     def test_uv_listing_failure_keeps_the_original_request(self):
         module = load_controller()
         record = {"action": "installed", "resolvedVersion": "3.14.8"}
@@ -2069,7 +1766,6 @@ class PythonDownloadLag6325Test(unittest.TestCase):
             self.assertEqual("3.14.8", record["resolvedVersion"])
             failing = module.clamp_python_to_uv_downloads(dict(record), "/tools/uv", Path(temporary), minimum="3.14.0", runner=self._runner([], returncode=2))
             self.assertEqual("installed", failing)
-
     def test_account_install_requests_only_a_python_uv_can_download(self):
         module, specification = _ls()
         local, actions, commands = _acct_env({"mempalace": "/tools/mempalace"})
@@ -2078,7 +1774,6 @@ class PythonDownloadLag6325Test(unittest.TestCase):
         with _TDP() as project:
             interpreter = project / "python3.14"
             _wt(interpreter, "")
-
             def runner(command, **_kwargs):
                 calls.append(list(command))
                 if command[1:3] == ["python", "list"]:
@@ -2088,7 +1783,6 @@ class PythonDownloadLag6325Test(unittest.TestCase):
                 if command[1:3] == ["python", "find"]:
                     return _ns(0, str(interpreter))
                 return _ns(0, "Python 3.14.7")
-
             with mock.patch.object(module, "discover_account_commands", side_effect=lambda *_a, **_k: (local, dict(commands))), \
                     mock.patch.object(module, "resolve_account_actions", return_value=actions), \
                     mock.patch.object(module, "resolve_account_launcher", side_effect=lambda name, **_kw: name), \
@@ -2101,21 +1795,16 @@ class PythonDownloadLag6325Test(unittest.TestCase):
         installs = [command for command in calls if command[1:3] == ["python", "install"]]
         self.assertEqual([["/tools/uv", "python", "install", "3.14.7", "--no-progress"]], installs)
         self.assertIn(["/tools/uv", "python", "find", "3.14.7"], calls)
-
 class GraphifyExtractProvision6934Test(unittest.TestCase):
     """
     A false graphify extract failure is shared across host probes.
-
     A Windows Store alias and a POSIX missing binary are the same unusable
     probe. An empty corpus does not abort provision. A real extract diagnostic
     still fails, and the install trace carries that child text.
     """
-
     CORPUS_EMPTY = ("[graphify extract] graph is empty — extraction produced no nodes. " "Possible causes: all files skipped, binary-only corpus, or LLM returned no edges.")
-
     def specification(self):
         return {"schemaVersion": 3, "dependencies": {"python": {"executables": ["python3"], "probe": ["python3", "--version"], }}, }
-
     def test_xdist_worker_does_not_publish_unless_the_test_opts_in(self):
         module = load_controller()
         with _TDP() as root:
@@ -2133,7 +1822,6 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
                 written = module.publish_user_tool_paths({"graphify": str(binary)})
             self.assertIsNotNone(written)
             self.assertIn(f"graphify={binary}", written.read_text(encoding="utf-8"))
-
     def test_install_publishes_when_pytest_is_not_running(self):
         module = load_controller()
         with _TDP() as root:
@@ -2146,23 +1834,17 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
                 written = module.publish_user_tool_paths({"graphify": str(binary)})
             self.assertEqual(user / "user.properties", written)
             self.assertIn(f"graphify={binary}", written.read_text(encoding="utf-8"))
-
     def test_store_stub_and_missing_binary_are_the_same_unusable_probe(self):
         module = load_controller()
         specification = self.specification()
         probed = []
-
         def runner(*_args, **_kwargs):
             probed.append(True)
             return SimpleNamespace(returncode=0, stdout="Python 3.14.0", stderr="")
-
         def which_windows(name, path=None):
             if name == "python3":
                 return r"C:\Users\PC\AppData\Local\Microsoft\WindowsApps\python3.exe"
             return None
-
-        # A developer machine records python3 in user.properties. That record
-        # is not the WindowsApps alias this test injects through which.
         with mock.patch.object(module, "load_greenlit_commands", return_value={}):
             windows_local, windows_commands = module.discover_account_commands(specification, which=which_windows, runner=runner)
             posix_local, posix_commands = module.discover_account_commands(specification, which=lambda *_args, **_kwargs: None, runner=runner)
@@ -2181,7 +1863,6 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
         self.assertEqual(["missing"], [item["kind"] for item in posix_probes])
         self.assertEqual("missing", module.executable_probe_kind(None))
         self.assertEqual("missing", module.executable_probe_kind(""))
-
     def test_python_command_is_recorded_as_python3_without_replacing_a_real_python3(self):
         module = load_controller()
         specification = self.specification()
@@ -2191,16 +1872,13 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
             real = root / "python3"
             _wt(real, "python3")
             calls = []
-
             def runner(command, **_kwargs):
                 calls.append(list(command))
                 return SimpleNamespace(returncode=0, stdout="Python 3.14.2", stderr="")
-
             def which_python_only(name, path=None):
                 if name == "python":
                     return str(python)
                 return None
-
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_PATHS": "1", "CHAOS_ENGINE_USER_DIR": str(root / "user"), }):
                 _local, commands = module.discover_account_commands(specification, which=which_python_only, runner=runner)
                 properties = (root / "user" / "user.properties").read_text(encoding="utf-8")
@@ -2209,18 +1887,14 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
                 self.assertNotIn("python", commands)
                 recorded = root / "user" / "bin" / ("python3.cmd" if os.name == "nt" else "python3")
                 self.assertIn(f"python3={recorded}", properties)
-                # Windows CI temp paths are often 8.3 short names. The shim and
-                # the version probe both use the resolved interpreter.
                 self.assertIn(commands["python3"], shim.read_text(encoding="utf-8"))
                 self.assertIn([commands["python3"], "--version"], calls)
-
                 kept = {"python3": str(real), "uv": str(root / "uv")}
                 written = module.publish_user_tool_paths(dict(kept))
                 text = written.read_text(encoding="utf-8")
                 self.assertIn(f"python3={real}", text)
                 self.assertIn(f"uv={root / 'uv'}", text)
                 self.assertEqual(str(real), kept["python3"])
-
     def test_py_launcher_is_recorded_as_python3_with_the_version_switch(self):
         module = load_controller()
         specification = self.specification()
@@ -2228,16 +1902,13 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
             launcher = root / "py.exe"
             _wt(launcher, "py")
             calls = []
-
             def runner(command, **_kwargs):
                 calls.append(list(command))
                 return SimpleNamespace(returncode=0, stdout="Python 3.14.2", stderr="")
-
             def which_py_only(name, path=None):
                 if name == "py":
                     return str(launcher)
                 return None
-
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_PATHS": "1", "CHAOS_ENGINE_USER_DIR": str(root / "user"), }):
                 _local, commands = module.discover_account_commands(specification, which=which_py_only, runner=runner)
             properties = (root / "user" / "user.properties").read_text(encoding="utf-8")
@@ -2252,33 +1923,25 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
             self.assertIn([str(launcher), "-3", "--version"], calls)
             if wrapper.exists():
                 self.assertIn("-3", wrapper.read_text(encoding="utf-8"))
-
     def test_download_cache_hit_is_not_fetched_again(self):
         module = load_controller()
         payload = b"runtime-bytes"
         expected = hashlib.sha256(payload).hexdigest()
         calls = []
-
         class Response(io.BytesIO):
             headers: dict = {}
-
             def __enter__(self):
                 return self
-
             def __exit__(self, *_args):
                 self.close()
-
         def opener(url, timeout=None):
             calls.append(url)
             return Response(payload)
-
         class Reporter:
             def __init__(self):
                 self.traces = []
-
             def trace(self, message):
                 self.traces.append(message)
-
         with _TD() as temporary:
             cache = Path(temporary) / "cache"
             destination = Path(temporary) / "runtime.zip"
@@ -2290,36 +1953,28 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
             self.assertEqual(payload, second.read_bytes())
             self.assertEqual(1, len(calls))
             self.assertTrue(any(trace.startswith("cache hit ") for trace in reporter.traces))
-
     def host_probes_from_which(self, module, which):
         """Probes produced by discover, not a hand-built kind list."""
         specification = {"schemaVersion": 3, "dependencies": {"python": {"executables": ["python3"], "probe": ["python3", "--version"], }, "graphify": {"executables": ["graphify"], "probe": ["graphify", "--version"], }, }, }
-
         def version_runner(*_args, **_kwargs):
             return SimpleNamespace(returncode=0, stdout="graphify 0.9.88", stderr="")
-
         with mock.patch.object(module, "load_greenlit_commands", return_value={}):
             local, _commands = module.discover_account_commands(specification, which=which, runner=version_runner)
         return module.account_host_probes(local)
-
     def test_false_extract_continues_and_genuine_extract_keeps_the_child_reason(self):
         module = load_controller()
         child = self.CORPUS_EMPTY
-
         def runner(outcome):
             def run(command, **_kwargs):
                 return SimpleNamespace(returncode=1, stdout="", stderr=outcome)
             return run
-
         with _TDP() as project:
             graphify_bin = project / "graphify"
             python_bin = project / "python3"
             _wt(graphify_bin, "")
             _wt(python_bin, "")
-
             def which_map(**paths):
                 return lambda name, path=None: paths.get(name)
-
             stub_py = r"C:\Users\PC\AppData\Local\Microsoft\WindowsApps\python3.exe"
             stub_gr = r"C:\Users\PC\AppData\Local\Microsoft\WindowsApps\graphify.exe"
             windows_probes = self.host_probes_from_which(module, which_map(python3=stub_py, graphify=str(graphify_bin)))
@@ -2352,7 +2007,6 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
             self.assertTrue(any(command[1:2] == ["--version"] for command in calls))
             self.assertNotIn("executable probe is unusable", stderr_buffer.getvalue())
             self.assertEqual(0, empty.returncode)
-
             graphify_stub_probes = self.host_probes_from_which(module, which_map(graphify=stub_gr, python3=str(python_bin)))
             graphify_missing_probes = self.host_probes_from_which(module, which_map(python3=str(python_bin)))
             self.assertEqual("store-stub", next(item["kind"] for item in graphify_stub_probes if item["name"] == "graphify"))
@@ -2376,7 +2030,6 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
         self.assertIn("path not found: /no/such", str(stubbed_genuine.exception))
         self.assertNotEqual("CE-INSTALL-FAILED", message)
         self.assertNotIn("bootstrap failed with exit 1", message)
-
     def test_install_trace_and_shell_wrapper_include_the_child_reason(self):
         bootstrap = load_unregistered("chaos_engine_bootstrap_6934", installer_entry(ROOT, "bootstrap.py"))
         error = RuntimeError("dependency command failed: graphify.exe: error: path not found: /no/such")
@@ -2395,11 +2048,7 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
             self.assertIn("path not found: /no/such", result["cause"])
             self.assertNotEqual("CE-INSTALL-FAILED", result["cause"])
             if os.name == "nt":
-                # install.sh is the POSIX installer (Windows uses install.ps1).
-                # Git Bash cannot exec the fake shebang python3, so the script
-                # falls through to uv bootstrap and rejects MINGW (#6970).
                 return
-
             fake_bin = project / "bin"
             fake_bin.mkdir()
             real_python = sys.executable
@@ -2442,7 +2091,6 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
         self.assertIn("path not found: /no/such", completed.stderr)
         self.assertIn("ChaosEngine bootstrap failed with exit", completed.stderr)
         self.assertNotEqual("ChaosEngine bootstrap failed with exit 1", completed.stderr.strip().splitlines()[-1])
-
 class DanglingCeUvToolShimsTest(unittest.TestCase):
     def test_dangling_ce_uv_tool_shims_detects_broken_symlinks_only(self):
         module = load_controller()
@@ -2451,19 +2099,15 @@ class DanglingCeUvToolShimsTest(unittest.TestCase):
             tools = root / "tools"
             bin_dir.mkdir()
             tools.mkdir()
-            # CE dangling shim
             (bin_dir / "mempalace").symlink_to(tools / "mempalace" / "bin" / "mempalace")
             (bin_dir / "mempalace-mcp").symlink_to(tools / "mempalace" / "bin" / "mempalace-mcp")
-            # Healthy graphifyy tree + shim
             target = tools / "graphifyy" / "bin" / "graphify"
             target.parent.mkdir(parents=True)
             _wt(target, "#!/bin/sh\n")
             (bin_dir / "graphify").symlink_to(target)
-            # Foreign binary must never be reported
             _wt(bin_dir / "foreign-tool", "#!/bin/sh\n")
             found = module.dangling_ce_uv_tool_shims(bin_dir=bin_dir, tools_root=tools)
             self.assertEqual(["mempalace", "mempalace-mcp"], found)
-
     def test_account_tool_plan_installed_passes_force_for_stale_shim_recovery(self):
         module, specification = _ls()
         plan = _acct_plan(module, specification, {"mempalace": "installed", "graphify": "installed"})
@@ -2472,16 +2116,13 @@ class DanglingCeUvToolShimsTest(unittest.TestCase):
             self.assertIn("--force", command)
             self.assertEqual("tool", command[1])
             self.assertEqual("install", command[2])
-
 class GraphifyToolPythonTest(unittest.TestCase):
     def _find(self, module, home: Path, launcher: Path, **env: str):
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(module.Path, "home", return_value=home):
             return _gtp(module, launcher)
-
     def _touch(self, path: Path, payload: bytes = b"py") -> None:
         _mk(path.parent)
         path.write_bytes(payload)
-
     def test_shebang_wins_over_uv_tool_roots(self):
         module = load_controller()
         with _TDP() as root:
@@ -2491,7 +2132,6 @@ class GraphifyToolPythonTest(unittest.TestCase):
             self._touch(root / "uv-tools" / "graphifyy" / "bin" / "python")
             found = self._find(module, home, launcher, UV_TOOL_DIR=str(root / "uv-tools"))
         self.assertEqual("/opt/graphifyy/bin/python", found)
-
     def test_windows_appdata_beats_unrelated_sibling_python(self):
         module = load_controller()
         with _TDP() as root:
@@ -2505,7 +2145,6 @@ class GraphifyToolPythonTest(unittest.TestCase):
             self._touch(expected)
             found = self._find(module, home, launcher, APPDATA=str(appdata))
         self.assertEqual(str(expected), found)
-
     def test_uv_tool_dir_beats_appdata(self):
         module = load_controller()
         with _TDP() as root:
@@ -2518,7 +2157,6 @@ class GraphifyToolPythonTest(unittest.TestCase):
             self._touch(expected, b"custom")
             found = self._find(module, home, launcher, UV_TOOL_DIR=str(root / "custom"), APPDATA=str(appdata))
         self.assertEqual(str(expected), found)
-
     def test_localappdata_and_home_roaming_and_posix_share(self):
         module = load_controller()
         with _TDP() as root:
@@ -2537,7 +2175,6 @@ class GraphifyToolPythonTest(unittest.TestCase):
             roaming.unlink()
             self._touch(posix)
             self.assertEqual(str(posix), self._find(module, home, launcher))
-
     def test_launcher_inside_graphifyy_uses_that_venv(self):
         module = load_controller()
         with _TDP() as root:
@@ -2553,7 +2190,6 @@ class GraphifyToolPythonTest(unittest.TestCase):
             self._touch(posix_python)
             self._touch(posix_launcher, b"not-a-shebang")
             self.assertEqual(str(posix_python), self._find(module, home, posix_launcher))
-
     def test_unrelated_sibling_python_is_not_the_tool_interpreter(self):
         module = load_controller()
         with _TDP() as root:
@@ -2563,7 +2199,6 @@ class GraphifyToolPythonTest(unittest.TestCase):
             self._touch(launcher.parent / "python.exe", b"decoy")
             found = self._find(module, home, launcher)
         self.assertIsNone(found)
-
 class GraphifyExtraRepairTest(unittest.TestCase):
     def test_present_graphify_without_anyio_reinstalls_the_pinned_extras(self):
         module, specification = _ls()
@@ -2585,13 +2220,10 @@ class GraphifyExtraRepairTest(unittest.TestCase):
         self.assertIn("anyio==4.16.0", command)
         self.assertIn("tree-sitter-sql==0.3.13", command)
         self.assertEqual(specification["tools"]["graphify"]["package"], command[-1])
-
     def test_missing_graphify_and_healthy_anyio_do_not_reinstall(self):
         module, specification = _ls()
-
         def runner(command, **_kwargs):
             return _ok_ns() if len(command) >= 3 and command[1] == "-c" and "anyio" in command[2] else _ns(0, "graphify 0.9.118\n")
-
         with _TDP() as root:
             absent = module.repair_graphify_extra_if_present(root, specification, runner=runner, which=lambda _name: None)
             launcher = root / "graphify"
@@ -2601,7 +2233,6 @@ class GraphifyExtraRepairTest(unittest.TestCase):
         self.assertEqual("absent", absent)
         self.assertEqual("current", current)
         locked.assert_not_called()
-
     def test_upgrade_repair_finds_graphify_and_uv_off_default_path_via_account_search_and_receipt(self):
         module, specification = _ls()
         seen: list[list[str]] = []
@@ -2618,7 +2249,6 @@ class GraphifyExtraRepairTest(unittest.TestCase):
             _wt(uv, "#!/bin/sh\n")
             uv.chmod(0o755)
             _wj(project / ".chaos-engine-dependencies.json", {"schemaVersion": 2, "scope": "user", "components": {}, "commands": {"graphify": str(graphify), "uv": str(uv)}})
-            # Simulate CI runner where ~/.local/bin is NOT on PATH.
             with mock.patch.dict(os.environ, {"HOME": str(root / "account-home"), "USERPROFILE": str(root / "account-home"), "PATH": "/nonexistent", "UV_TOOL_DIR": str(root / "uv-tools")}, clear=True):
                 status = module.repair_graphify_extra_if_present(project, specification, runner=_anyio_runner(seen, imports), which=shutil.which)
         self.assertEqual("repaired", status)
@@ -2626,7 +2256,6 @@ class GraphifyExtraRepairTest(unittest.TestCase):
         self.assertEqual(1, len(install))
         self.assertEqual(str(uv), install[0][0])
         self.assertIn("anyio==4.16.0", install[0])
-
     def test_windows_graphify_probe_handles_appdata_path_with_spaces(self):
         module = load_controller()
         with _TDP() as root:
@@ -2640,7 +2269,6 @@ class GraphifyExtraRepairTest(unittest.TestCase):
             with mock.patch.dict(os.environ, {"APPDATA": str(appdata), "HOME": str(root / "empty-home")}, clear=True):
                 resolved = module._graphify_tool_python(str(shim))
         self.assertEqual(str(venv_python), resolved)
-
 class WindowsUvToolPathTest(unittest.TestCase):
     def test_windows_tools_dir_and_scripts_launcher(self):
         module = load_controller()
@@ -2650,17 +2278,14 @@ class WindowsUvToolPathTest(unittest.TestCase):
         launcher = module.uv_tool_executable(tools, "mempalace", "mempalace", system="nt")
         self.assertEqual(tools / "mempalace" / "Scripts" / "mempalace.exe", launcher)
         self.assertEqual(home / ".local/share/uv/tools", module.uv_tools_dir_for("posix", {}, home))
-
 class MempalaceTokenizersConstraintTest(unittest.TestCase):
     def test_broken_tokenizers_extra_marks_mempalace_repaired_and_sets_uv_constraint(self):
         module, specification = _ls()
         pinned = specification["tools"]["mempalace"]["package"].split("==", 1)[1]
-
         def runner(command, **_kwargs):
             if len(command) >= 3 and command[1] == "-c" and "enable_truncation" in command[2]:
                 return SimpleNamespace(returncode=1, stdout="", stderr="")
             return SimpleNamespace(returncode=0, stdout=f"mempalace {pinned}\n", stderr="")
-
         with _TDP() as root:
             py = root / "mempalace-venv" / "bin" / "python"
             py.parent.mkdir(parents=True)
@@ -2672,19 +2297,15 @@ class MempalaceTokenizersConstraintTest(unittest.TestCase):
             actions = module.resolve_account_actions(specification, {"mempalace": probed})
             self.assertEqual("repaired", actions["mempalace"]["action"])
             self.assertEqual("extra-import-failed", actions["mempalace"]["probe"])
-
             observed_constraint: list[str] = []
-
             def fake_run_command(command, project, runner=None):
                 cpath = os.environ.get("UV_CONSTRAINT", "")
                 observed_constraint.append(Path(cpath).read_text(encoding="utf-8") if cpath else "")
                 return _ok_ns()
-
             with mock.patch.dict(os.environ, {}, clear=True):
                 module.run_uv_tool_install_with_lock(["uv", "tool", "install", specification["tools"]["mempalace"]["package"]], root, run_command=fake_run_command)
                 self.assertNotIn("UV_CONSTRAINT", os.environ)
             self.assertEqual(["tokenizers<1.0\n"], observed_constraint)
-
     def test_repair_mempalace_extra_if_present_reinstalls_broken_tokenizers(self):
         module, specification = _ls()
         pinned = specification["tools"]["mempalace"]["package"].split("==", 1)[1]
@@ -2698,7 +2319,6 @@ class MempalaceTokenizersConstraintTest(unittest.TestCase):
             _wt(uv, "#!/bin/sh\n")
             repaired = {"done": False}
             seen_commands: list[list[str]] = []
-
             def runner(command, **_kwargs):
                 seen_commands.append(list(command))
                 if len(command) >= 3 and command[1] == "-c" and "enable_truncation" in command[2]:
@@ -2711,15 +2331,12 @@ class MempalaceTokenizersConstraintTest(unittest.TestCase):
                 if len(command) >= 3 and command[1] == "-c" and "sys.version_info" in command[2]:
                     return SimpleNamespace(returncode=0, stdout="3.14.2\n", stderr="")
                 return _ok_ns()
-
             def which(name: str):
                 return {"mempalace": str(launcher), "uv": str(uv)}.get(name)
-
             status = module.repair_mempalace_extra_if_present(root, specification, runner=runner, which=which)
         self.assertEqual("repaired", status)
         install_cmds = [cmd for cmd in seen_commands if cmd[:3] == [str(uv), "tool", "install"]]
         self.assertEqual(1, len(install_cmds))
         self.assertIn("tokenizers==0.23.3", install_cmds[0])
-
 if __name__ == "__main__":
     unittest.main()

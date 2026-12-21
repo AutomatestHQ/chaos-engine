@@ -1435,6 +1435,10 @@ def cached_plugin_matches(installed_path: object, source: Path) -> bool:
         cached = installed / relative
         expected = source / relative
         try:
+            if not expected.is_file():
+                if cached.is_file():
+                    return False
+                continue
             if not cached.is_file() or cached.read_bytes() != expected.read_bytes():
                 return False
         except OSError:

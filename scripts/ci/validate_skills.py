@@ -15,6 +15,9 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
     sys.path.insert(0, str(_HARNESS))
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+_CI = Path(__file__).resolve().parent
+if str(_CI) not in sys.path:
+    sys.path.insert(0, str(_CI))
 from runtime.repo_layout import harness_root, skills_root  # noqa: E402
 
 SKILLS_ROOTS = ("skills", "vendor/*/skills", "harness/skills", "harness/vendor/*/skills")
@@ -738,6 +741,7 @@ def main(argv: list[str] | None = None) -> int:
         *check_prompt_hobbles(ROOT),
         *validate_host_agents_and_hooks(ROOT),
         *validate_scoped_rules(ROOT),
+        *__import__("skill_security").scan_tree(ROOT),
     ]
     for item in findings:
         print(item, file=sys.stderr)

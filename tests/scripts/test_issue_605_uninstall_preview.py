@@ -1,28 +1,20 @@
 """Issue 605: project uninstall preview matches the removal plan."""
-
 from __future__ import annotations
-
 import hashlib
 import json
 from pathlib import Path
-
 import pytest
-
 import importlib.util
-
 from runtime.installer_ux.preview import (STALE_UNINSTALL_PLAN, project_uninstall_plan, refuse_stale_plan, release_uninstalled_blobs, render_uninstall_preview, )
-
 def _blob(body: bytes) -> tuple[str, dict[str, str]]:
     digest = hashlib.sha256(body).hexdigest()
     return digest, {"sha256": digest, "blob": f".chaos-engine-state/backups/{digest}"}
-
 def _write_blob(project: Path, body: bytes) -> dict[str, str]:
     digest, ref = _blob(body)
     path = project / ".chaos-engine-state" / "backups" / digest
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(body)
     return ref
-
 def test_dry_run_lists_deletes_restores_and_outside_writes(tmp_path: Path) -> None:
     stale = b'{"hooks":["chaos-engine"]}\n'
     ref = _write_blob(tmp_path, stale)
@@ -41,7 +33,6 @@ def test_dry_run_lists_deletes_restores_and_outside_writes(tmp_path: Path) -> No
     assert "LEAVES_CHAOSENGINE_ACTIVE" in text
     assert "Writes outside the project:" in text
     assert "delete .chaos-engine" in text
-
 def test_rebound_receipt_flags_stale_hooks_and_stale_plan_stops(tmp_path: Path) -> None:
     quiet = b"{}\n"
     live = b'{"command":"chaosengine-harness"}\n'
@@ -60,7 +51,6 @@ def test_rebound_receipt_flags_stale_hooks_and_stale_plan_stops(tmp_path: Path) 
         refuse_stale_plan(tmp_path, str(reviewed["fingerprint"]))
     fresh = refuse_stale_plan(tmp_path, str(rebound["fingerprint"]))
     assert fresh["fingerprint"] == rebound["fingerprint"]
-
 def test_shared_backup_blob_survives_when_a_receipt_is_retained(tmp_path: Path) -> None:
     body = b"shared-hook-bytes"
     ref = _write_blob(tmp_path, body)
@@ -83,7 +73,6 @@ def test_shared_backup_blob_survives_when_a_receipt_is_retained(tmp_path: Path) 
     text = source.read_text(encoding="utf-8")
     assert "restore_retained_blobs" in text
     assert "release_uninstalled_blobs" in text
-
 def test_uninstall_cli_dry_run_and_stale_plan(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[2]
     spec = importlib.util.spec_from_file_location("ce_issue_605_install", root / "install.py")

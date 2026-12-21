@@ -56,7 +56,6 @@ class S0S1SelfImproveTests(unittest.TestCase):
             }
             queued = self.learning.queue_learning(state, candidate, "example/chaos-engine", track="product")
             self.assertEqual("queued", queued["status"])
-            # Mark one submitted without network by writing queue
             document = self.learning.queue_document(state)
             document["items"][0]["status"] = "submitted"
             document["items"][0]["issueUrl"] = "https://github.com/example/chaos-engine/issues/42"
@@ -64,7 +63,6 @@ class S0S1SelfImproveTests(unittest.TestCase):
             self.counters.record_session_start_bytes(1200, project=project)
             self.counters.record_denial(project=project)
             self.counters.record_delivery_digest("deadbeef", project=project)
-            # Learning session completion
             sess = project / ".chaos-engine-state" / "learning-session"
             sess.mkdir(parents=True, exist_ok=True)
             (sess / "s1.completion.json").write_text(json.dumps({"schemaVersion": 1, "kind": "learning-session-portable-finalize", "disposition": "issues-first", }) + "\n", encoding="utf-8", )
@@ -122,7 +120,6 @@ class S0S1SelfImproveTests(unittest.TestCase):
                     code = self.silent.verify_learning_session_finalize("s0s1-silent")
                 self.assertEqual(0, code, msg=stderr.getvalue())
                 self.assertEqual("", stdout.getvalue())
-                # CLI --silent finalize
                 completed = subprocess.run(  # nosec B603
                     [sys.executable, str(runtime_root(ROOT) / "learning_session.py"), "finalize", "--session-id", "s0s1-cli-silent", "--silent", "--no-heuristics", ],
                     cwd=project,
@@ -165,15 +162,12 @@ class S0S1SelfImproveTests(unittest.TestCase):
             self.assertEqual("heuristics-retrieve", receipt["kind"])
             self.assertEqual("once-per-task", receipt["policy"])
             self.assertEqual("used", receipt["status"])
-            # Privacy reject
             with self.assertRaises(ValueError):
                 self.heuristics.add_heuristic("token=sk-abcdefghijklmnopqrstuvwxyz", project=project)
-            # SessionStart injects compact locators plus the identity body, and stays under the byte budget
             context = self.lifecycle.session_start_context("tok", "activation")
             self.assertNotIn("Heuristics:", context)  # epic #6342: lean SessionStart
             self.assertNotIn("Prefer silent verify", context)
             self.assertLessEqual(len(context.encode("utf-8")), self.lifecycle.SESSION_START_MAX_BYTES)
-            # Learning session extract
             state = project / ".chaos-engine-state" / "learning"
             self.learning.queue_learning(
                 state,

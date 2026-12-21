@@ -1,0 +1,37 @@
+"""Cross-run defect attempts, budget elapsed reports, opt-in scheduler guard (#1123)."""
+from __future__ import annotations
+import json, os, time
+from pathlib import Path
+
+WARN_AT = 3
+
+
+def _ledger(root: Path) -> Path:
+    return Path(root) / ".chaos-engine-run" / "defect-attempts.json"
+
+
+def record_attempt(root: Path, defect: str) -> dict:
+    path = _ledger(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    n = int(data.get(defect, 0)) + 1
+    data[defect] = n
+    path.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
+    warn = n >= WARN_AT
+    return {"defect": defect, "attempts": n, "warn": warn, "message": f"warn: defect {defect} attempt {n}" if warn else ""}
+
+
+def budget_report(started: float, budget_s: float, now: float | None = None) -> dict:
+    elapsed = (time.time() if now is None else now) - started
+    return {"elapsed_s": round(elapsed, 3), "budget_s": budget_s, "remaining_s": round(budget_s - elapsed, 3)}
+
+
+def scheduler_flag(command: str, *, enabled: bool, scheduler: str = "") -> dict:
+    if not enabled:
+        return {"flagged": False, "unchanged": True}
+    inside = bool(scheduler) and scheduler in command
+    return {"flagged": not inside, "command": command, "scheduler": scheduler}
+
+
+def guard_enabled() -> bool:
+    return os.environ.get("CHAOS_ENGINE_REQUIRE_SCHEDULER", "").strip() in {"1", "true", "yes"}

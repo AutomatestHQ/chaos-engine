@@ -1,23 +1,18 @@
 """Unit tests for addons/artcraft-suite, artcraft_ctl.py, upstream skill sync, confinement, and trademarks."""
 from __future__ import annotations
-
 import importlib.util, json, os, stat, subprocess, sys, tempfile, tomllib, unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
 from runtime import addon_catalog, harness_index  # noqa: E402
-
 AD = ROOT / "addons" / "artcraft-suite"
 CTL = AD / "scripts" / "artcraft_ctl.py"
-
 def _ctl():
   s = importlib.util.spec_from_file_location("artcraft_ctl", CTL)
   assert s and s.loader
   m = importlib.util.module_from_spec(s)
   s.loader.exec_module(m)
   return m
-
 class ArtCraftSuiteAddonTests(unittest.TestCase):
   def test_manifest_router_zero_duplication_trademarks_and_upstream_pointers(self) -> None:
     self.assertIn("artcraft-suite", addon_catalog.discover(ROOT))
@@ -28,7 +23,6 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
     self.assertEqual(len(ctl.UPSTREAM_SKILL_IDS), 26)
     self.assertEqual(set(ctl.LOCAL_SKILL_IDS) | set(ctl.UPSTREAM_SKILL_IDS), set(ctl.TOOL_REGISTRY))
     self.assertTrue(set(ctl.LOCAL_SKILL_IDS).isdisjoint(set(ctl.UPSTREAM_SKILL_IDS)))
-
     local_dirs = sorted(p for p in (AD / "skills").iterdir() if p.is_dir())
     self.assertEqual([p.name for p in local_dirs], sorted((*ctl.LOCAL_SKILL_IDS, *ctl.LOCAL_WORKFLOW_SKILL_IDS)))
     for sd in local_dirs:
@@ -36,18 +30,15 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
       self.assertLess(len(raw), 2000, sd.name)
       self.assertIn(f"name: {sd.name}\n", raw.decode("utf-8"))
       self.assertIn(f"](skills/{sd.name}/SKILL.md)", rt)
-
     base = f"https://github.com/{ctl.UPSTREAM_SKILLS_REPO}/blob/{ctl.UPSTREAM_SKILLS_REF}/{ctl.UPSTREAM_SKILLS_PATH}"
     for uid in ctl.UPSTREAM_SKILL_IDS:
       self.assertIn(f"]({base}/{uid}/SKILL.md)", rt)
       self.assertFalse((AD / "skills" / uid).exists(), f"upstream skill duplicated locally: {uid}")
-
     for md in AD.rglob("*.md"):
       self.assertEqual(ctl.find_banned_trademarks(md.read_text(encoding="utf-8")), [], str(md))
     self.assertEqual(len(ctl.find_banned_trademarks(f"Import {ctl.BANNED_TRADEMARKS[0]} or {ctl.BANNED_TRADEMARKS[10]}")), 2)
     self.assertEqual(ctl.find_banned_trademarks("Create a sketch from a vector path with realistic material substance."), [])
     self.assertEqual(harness_index.verify_skill_entrypoints_and_links(ROOT), [])
-
   def test_confinement_validator_checks_inline_fenced_and_negative_cases(self) -> None:
     ctl = _ctl()
     self.assertTrue(ctl.mcp_confinement_errors("photocraft", "- `photocraft-cli mcp --headless`\n"))
@@ -60,7 +51,6 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
     self.assertEqual(ctl.mcp_confinement_errors("photocraft", "```sh\nphotocraft-cli mcp --headless \\\n  --automation-read-root <D> --automation-write-root <D>\n```\n"), [])
     self.assertTrue(ctl.mcp_confinement_errors("photocraft", "```sh\nphotocraft-cli mcp --headless \\\n\n--automation-read-root <D> --automation-write-root <D>\n```\n"))
     self.assertTrue(ctl.mcp_confinement_errors("photocraft", "```sh\nphotocraft-cli mcp --headless \\\n# roots follow\n--automation-read-root <D> --automation-write-root <D>\n```\n"))
-
   def test_ctl_commands_headless_confinement_autocraft_shims_and_verified_sync(self) -> None:
     ctl = _ctl()
     self.assertEqual(ctl.SERVICES["autocraft"][3], ("autocraft-server", "dash", "serve"))
@@ -72,7 +62,6 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
     self.assertEqual([i["id"] for i in pl["items"]], ["craft-launcher", "craft-ai-mcp", "photocraft", "lightcraft", "filmcraft", "effectcraft", "anicraft", "deckcraft", "artcraft-studio"])
     ac_plan = run("install", "autocraft", "--dry-run", "--json")["items"][0]
     self.assertEqual([Path(p).name for p in ac_plan["symlinks"]], ["autocraft-server", "craft-auto"])
-
     with tempfile.TemporaryDirectory() as td:
       tp = Path(td)
       md, rd, wd, cfg = tp / "mcp", tp / "in", tp / "out", tp / "config.toml"
@@ -94,7 +83,6 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
         self.assertEqual(by["craft-anything"], ["mcp", "--restricted", "--project", wr])
         self.assertTrue(any("weaker than file-root confinement" in w for w in out.get("confinement_warnings", [])), out)
       self.assertEqual(tomllib.loads(cfg.read_text(encoding="utf-8"))["mcp_servers"]["ArtCraft"]["args"], ["--stdio"])
-
       udir, bdir = tp / "opt", tp / "bin"
       (udir / "autocraft" / "src").mkdir(parents=True)
       (udir / "autocraft" / ".git").mkdir()
@@ -104,7 +92,6 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
         shim = bdir / sname
         self.assertTrue(shim.is_file() and os.access(shim, os.X_OK), sname)
         self.assertIn("src/cli.ts", shim.read_text(encoding="utf-8"))
-
       src, cache = tp / "upstream-skills", tp / "cache"
       src.mkdir()
       (src / "README.md").write_text("# Skills\n", encoding="utf-8")
@@ -121,7 +108,6 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
       self.assertIn("# materialcraft", run("skill", "materialcraft", "--dest", str(cache), "--json")["content"])
       self.assertIn("# tokencraft", run("skill", "tokencraft", "--dest", str(cache), "--json")["content"])
     self.assertEqual(len(run("services", "status", "--json")["services"]), 7)
-
   def test_verify_skill_entrypoints_catches_nested_orphan_and_broken_link(self) -> None:
     with tempfile.TemporaryDirectory() as td:
       fx = Path(td)
@@ -131,11 +117,9 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
       (ad / "skills/ok/SKILL.md").write_text("[x](nope.md)\n", encoding="utf-8")
       pr = harness_index.verify_skill_entrypoints_and_links(fx)
       self.assertTrue(any("orphan-nested-skill-dir" in p for p in pr) and any("skills/no/SKILL.md" in p for p in pr) and any("nope.md" in p for p in pr), pr)
-
   def test_github_release_fallback_parses_sha256sums_txt(self) -> None:
     import hashlib, io, tarfile
     from unittest import mock
-
     ctl = _ctl()
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
@@ -152,7 +136,6 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
             {"name": "SHA256SUMS.txt", "browser_download_url": "https://example.test/SHA256SUMS.txt"},
         ]
     }).encode()
-
     def _fake_req(url: str):
       if "launcher-catalog.toml" in url:
         raise RuntimeError("offline")
@@ -165,17 +148,14 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
       if url.endswith("asset.tar.gz"):
         return payload, url
       raise AssertionError(f"unexpected url: {url}")
-
     with tempfile.TemporaryDirectory() as td, mock.patch.object(ctl, "_req", side_effect=_fake_req), mock.patch.object(ctl.platform, "system", return_value="Linux"), mock.patch.object(ctl.platform, "machine", return_value="x86_64"):
       tp = Path(td)
       res = ctl._inst("lightcraft", "stable", tp / "opt", tp / "bin", False, False)
       self.assertEqual(res["status"], "installed")
-
       bad_sums = f"{'f' * 64}  lightcraft-linux-x86_64.tar.gz\n".encode()
       with mock.patch.object(ctl, "_req", side_effect=lambda u: (bad_sums, u) if u.endswith("SHA256SUMS.txt") else _fake_req(u)):
         with self.assertRaisesRegex(RuntimeError, "sha256 mismatch"):
           ctl._inst("lightcraft", "stable", tp / "opt2", tp / "bin2", False, False)
-
   def test_craft_anything_capability_probe_v070_fallback_and_future_roots(self) -> None:
     ctl = _ctl()
     v070_help = (
@@ -191,14 +171,12 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
     assert warn_v070 is not None
     self.assertIn("weaker than file-root confinement", warn_v070)
     self.assertIn("not file confinement", warn_v070)
-
     args_cap, warn_cap = ctl.craft_anything_mcp_args(
       "/in", "/out", headless=True, help_text=v070_help, project_dir="/tmp/proj", allow_capture=True
     )
     self.assertEqual(args_cap, ["mcp", "--restricted", "--project", "/tmp/proj", "--allow-capture"])
     self.assertNotIn("--allow-run", args_cap)
     self.assertIsNotNone(warn_cap)
-
     future_help = v070_help + " --headless --automation-read-root --automation-write-root"
     args_future, warn_future = ctl.craft_anything_mcp_args("/in", "/out", headless=True, help_text=future_help)
     self.assertEqual(
@@ -206,7 +184,6 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
       ["mcp", "--headless", "--restricted", "--automation-read-root", "/in", "--automation-write-root", "/out"],
     )
     self.assertIsNone(warn_future)
-
     with tempfile.TemporaryDirectory() as td:
       stub = Path(td) / "craft-anything-cli"
       stub.write_text(
@@ -230,7 +207,6 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
       self.assertIsNotNone(warn_stub)
       res = subprocess.run([str(stub), *built], capture_output=True, text=True, check=False)
       self.assertEqual(res.returncode, 0, res.stderr)
-
     live_ca = ctl.find_binary("craft-anything", "craft-anything-cli")
     if live_ca:
       live_flags = ctl.probe_craft_anything_mcp_flags(binary=live_ca)
@@ -239,6 +215,5 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
         for tok in live_args:
           if tok.startswith("--"):
             self.assertIn(tok, live_flags)
-
 if __name__ == "__main__":
   unittest.main()

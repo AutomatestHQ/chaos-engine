@@ -76,6 +76,11 @@ class ReviewBacktestTests(unittest.TestCase):
             self.assertIn("recall_per_1k", report)
             self.assertGreaterEqual(report["auto_demoted"], 1)
             self.assertEqual(0, main(["--review-backtest", "--dry-run", "--repo", str(repo), "--commits", sha]))
+            (repo / "REVIEW.md").write_text("prefer tabs over spaces\n", encoding="utf-8")
+            missed = review_backtest(repo, [sha])
+            self.assertEqual(0.0, missed["recall"])
+            (repo / "REVIEW.md").write_text("flag removed defects\n", encoding="utf-8")
+            self.assertEqual("", subprocess.run(["git", "status", "--porcelain"], cwd=repo, check=True, capture_output=True, text=True).stdout)
 
     def test_step_behavior_anchors(self):
         guards = (ROOT / "tests/scripts/test_w2_guards.py").read_text(encoding="utf-8")

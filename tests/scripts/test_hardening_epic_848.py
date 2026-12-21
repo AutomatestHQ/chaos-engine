@@ -1,7 +1,5 @@
 """Regression suite for hardening and ergonomics epic #848 (slices 1-7)."""
-
 from __future__ import annotations
-
 import importlib.util
 import io
 import json
@@ -13,9 +11,7 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
-
 def _load(name: str, path: Path):
     if str(ROOT / "harness") not in sys.path:
         sys.path.insert(0, str(ROOT / "harness"))
@@ -25,38 +21,30 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 class HardeningEpic848Tests(unittest.TestCase):
     def test_slice1_hook_lazy_and_standalone_pre_push_gate(self) -> None:
         pp = _load("ce_848_pre_push", ROOT / "scripts/ci/overlay_pre_push.py")
         self.assertEqual([], pp._hook_lazy_and_standalone_failures(ROOT, []))
         self.assertEqual([], pp._hook_lazy_and_standalone_failures(ROOT, ["docs/guide.md"]))
-
         with _TD() as td:
             root = Path(td)
-            # Sparse fixture without guard.py skips cleanly.
             self.assertEqual([], pp._hook_lazy_and_standalone_failures(root, []))
-
             (root / "harness/hooks/guard_parts").mkdir(parents=True)
             guard_py = root / "harness/hooks/guard.py"
             guard_py.write_text("import dataclasses, sys\nif __name__ == '__main__':\n    sys.exit(0)\n", encoding="utf-8")
             lazy_fail = pp._hook_lazy_and_standalone_failures(root, [])
             self.assertTrue(lazy_fail and lazy_fail[0].startswith("hook-lazy-import:"), lazy_fail)
-
-            # Fix lazy allow path, break standalone guard_parts/01.py import.
             guard_py.write_text("import sys\nif __name__ == '__main__':\n    sys.exit(0)\n", encoding="utf-8")
             (root / "harness/hooks/__init__.py").write_text("", encoding="utf-8")
             (root / "harness/hooks/guard_parts/__init__.py").write_text("", encoding="utf-8")
             (root / "harness/hooks/guard_parts/01.py").write_text("X = MISSING_NAME\n", encoding="utf-8")
             stand_fail = pp._hook_lazy_and_standalone_failures(root, ["harness/hooks/guard_parts/01.py"])
             self.assertTrue(stand_fail and stand_fail[0].startswith("hook-standalone-import:"), stand_fail)
-
     def test_slice2_dirty_generated_artifacts_uncached(self) -> None:
         pp = _load("ce_848_pre_push_s2", ROOT / "scripts/ci/overlay_pre_push.py")
         with _TD() as td:
             root = Path(td)
             self.assertEqual([], pp._dirty_generated_artifact_failures(root))
-
             (root / "docs").mkdir(parents=True)
             (root / "installer").mkdir(parents=True)
             inv = root / "docs/source-inventory.md"
@@ -68,21 +56,16 @@ class HardeningEpic848Tests(unittest.TestCase):
             subprocess.run(["git", "-C", str(root), "config", "user.email", "t@example.com"], check=True)
             subprocess.run(["git", "-C", str(root), "add", "."], check=True)
             subprocess.run(["git", "-C", str(root), "commit", "-q", "-m", "init"], check=True)
-
             self.assertEqual([], pp._dirty_generated_artifact_failures(root))
-            # Populate HEAD^{tree} cache, then dirty working tree on same HEAD.
             with mock.patch.object(pp, "_offline_cached", return_value=[]):
                 self.assertEqual([], pp.overlay_pre_push_failures(root, None))
                 inv.write_text("# dirty inventory\n", encoding="utf-8")
                 failures = pp.overlay_pre_push_failures(root, None)
             self.assertTrue(any("dirty-generated:" in f and "docs/source-inventory.md" in f for f in failures), failures)
-
-            # Staged uncommitted artifact also caught.
             boot.write_text("# modified bootstrap\n", encoding="utf-8")
             subprocess.run(["git", "-C", str(root), "add", "installer/bootstrap.py"], check=True)
             dirty = pp._dirty_generated_artifact_failures(root)
             self.assertTrue(dirty and "installer/bootstrap.py" in dirty[0], dirty)
-
     def test_slice3_ast_inline_python_antibypass(self) -> None:
         guard = _load("ce_848_guard", ROOT / "harness/hooks/guard.py")
         with _TD() as td:
@@ -97,7 +80,6 @@ class HardeningEpic848Tests(unittest.TestCase):
             )
             for cmd in allowed:
                 self.assertEqual("", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)
-
             blocked = (
                 "python3 -c \"import io; io.open('.cursor/hooks.json', 'w').write('x')\"",
                 "python3 -c \"import codecs; codecs.open('.cursor/hooks.json', 'w')\"",
@@ -142,8 +124,6 @@ class HardeningEpic848Tests(unittest.TestCase):
             for cmd in blocked:
                 reason = guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root)
                 self.assertIn("Refusing shell modification", reason, cmd)
-
-            # Non-POSIX (Windows cmd.exe) shlex unwrapping prevents outer-quote Expr(Constant) bypass.
             win_bad = 'python -c "open(\'.cursor/hooks.json\', \'w\')"'
             win_ok = 'python -c "from pathlib import Path; print(Path(\'harness/hooks/guard.py\').read_text())"'
             win_multi = 'python -c "open(\'f\', \'w\')" extra'
@@ -156,13 +136,10 @@ class HardeningEpic848Tests(unittest.TestCase):
             self.assertIsNone(guard._extract_inline_python_code('python -c "unclosed', posix=False))
             self.assertFalse(guard._inline_python_is_readonly(guard._extract_inline_python_code('python -c ""open(1)', posix=False) or ""))
             self.assertFalse(guard._inline_python_is_readonly(guard._extract_inline_python_code(win_multi, posix=False) or ""))
-
     def test_slice4_quoted_cli_prompts_brain_scratch_and_review_cap_ux(self) -> None:
         dg = _load("ce_848_dg", ROOT / "harness/hooks/delegation_gate.py")
         intake = _load("ce_848_intake", ROOT / "harness/runtime/architect_intake.py")
         justify = _load("ce_848_rj", ROOT / "harness/hooks/retrieve_justification.py")
-
-        # 4a: Reviewer without "adversarial review" in text + quoted CLI commands stay read-only.
         rev_payload = {
             "TypeName": "research",
             "Role": "Read-Only PR Reviewer",
@@ -173,8 +150,6 @@ class HardeningEpic848Tests(unittest.TestCase):
         }
         self.assertEqual("review", dg.classify("invoke_subagent", rev_payload, ()))
         self.assertFalse(intake._is_writer_subagent_dispatch(rev_payload, ()))
-
-        # Unquoted imperative still classifies as writer.
         writer_payload = {
             "TypeName": "research",
             "Role": "Worker",
@@ -182,8 +157,6 @@ class HardeningEpic848Tests(unittest.TestCase):
         }
         self.assertEqual("host-writer", dg.classify("invoke_subagent", writer_payload, ()))
         self.assertTrue(intake._is_writer_subagent_dispatch(writer_payload, ()))
-
-        # 4b: Out-of-repo Antigravity brain/scratch edit exempt even when simulated HOME has .chaos-engine-state/.
         with _TD() as td:
             td_root = Path(td)
             fake_home = td_root / "home"
@@ -213,8 +186,6 @@ class HardeningEpic848Tests(unittest.TestCase):
                         tool_input={"file_path": "~/.gemini/antigravity-cli/brain/conv-1/scratch/pr.md", "content": "ok"},
                     )
                 )
-
-            # In-repo edit block & stale block include target path.
             deny = justify.impact_edit_block_reason(
                 project=proj,
                 event_name="PreToolUse",
@@ -224,8 +195,6 @@ class HardeningEpic848Tests(unittest.TestCase):
             )
             self.assertIsNotNone(deny)
             self.assertIn("src/app.py", deny)
-
-            # 4c: Review-round cap UX shows exact review-subject syntax, path, count, and lift options.
             for idx in range(2):
                 dg.record_review_round({"TypeName": "research", "Prompt": "review-subject: epic-848"}, proj, tool_call_id=f"c{idx}")
             cap_msg = dg.check_review_chain({"TypeName": "research", "Prompt": "review-subject: epic-848"}, proj)
@@ -235,17 +204,12 @@ class HardeningEpic848Tests(unittest.TestCase):
             self.assertIn("(2/2)", cap_msg)
             self.assertIn("--review-cap", cap_msg)
             self.assertIn("CHAOS_ENGINE_REVIEW_CAP_LIFT", cap_msg)
-
     def test_slice6_watch_pr_checks_registration_lag_and_shards(self) -> None:
         wpc = _load("ce_848_wpc", ROOT / "scripts/agents/watch_pr_checks.py")
         shard = _load("ce_848_shard", ROOT / "scripts/ci/run_test_shard.py")
-
         self.assertEqual(("PENDING",), wpc.classify_checks([]))
-
-        # Initial 2 FETCH_FAIL then SUCCESS recovers via backoff.
         slept: list[int] = []
         calls = [0]
-
         def fake_fetch_lag(cmd, **_kwargs):
             if cmd[:3] == ["gh", "pr", "view"]:
                 return unittest.mock.MagicMock(returncode=0, stdout='{"headRefOid": "sha848"}', stderr="")
@@ -257,7 +221,6 @@ class HardeningEpic848Tests(unittest.TestCase):
             if cmd[:3] == ["gh", "run", "list"]:
                 return unittest.mock.MagicMock(returncode=0, stdout="[]", stderr="")
             return unittest.mock.MagicMock(returncode=1, stdout="", stderr="err")
-
         with mock.patch.object(wpc.subprocess, "run", side_effect=fake_fetch_lag), mock.patch.object(
             sys, "stderr", new_callable=io.StringIO
         ) as err_buf:
@@ -265,11 +228,8 @@ class HardeningEpic848Tests(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertEqual([3, 5], slept)
         self.assertIn("FETCH_RETRY", err_buf.getvalue())
-
-        # Empty checks -> never false-GREEN; recovers when real check runs appear, else exits 1.
         empty_slept: list[int] = []
         empty_calls = [0]
-
         def fake_empty_then_pass(cmd, **_kwargs):
             if cmd[:3] == ["gh", "pr", "view"]:
                 return unittest.mock.MagicMock(returncode=0, stdout='{"headRefOid": "sha848"}', stderr="")
@@ -281,51 +241,40 @@ class HardeningEpic848Tests(unittest.TestCase):
             if cmd[:3] == ["gh", "run", "list"]:
                 return unittest.mock.MagicMock(returncode=0, stdout="[]", stderr="")
             return unittest.mock.MagicMock(returncode=1, stdout="", stderr="err")
-
         with mock.patch.object(wpc.subprocess, "run", side_effect=fake_empty_then_pass), mock.patch.object(
             sys, "stderr", new_callable=io.StringIO
         ):
             code = wpc.main(["--pr", "848", "--fetch-grace-seconds", "15"], _sleep=empty_slept.append, _max_polls=5)
         self.assertEqual(0, code)
         self.assertEqual([3, 5], empty_slept)
-
         def fake_always_empty(cmd, **_kwargs):
             if cmd[:3] == ["gh", "pr", "view"]:
                 return unittest.mock.MagicMock(returncode=0, stdout='{"headRefOid": "sha848"}', stderr="")
             if cmd[:3] == ["gh", "pr", "checks"]:
                 return unittest.mock.MagicMock(returncode=0, stdout="[]", stderr="")
             return unittest.mock.MagicMock(returncode=1, stdout="", stderr="err")
-
         with mock.patch.object(wpc.subprocess, "run", side_effect=fake_always_empty), mock.patch.object(
             sys, "stderr", new_callable=io.StringIO
         ):
             self.assertEqual(1, wpc.main(["--pr", "848", "--fetch-grace-seconds", "3"], _sleep=lambda _s: None, _max_polls=2))
-
-        # TimeoutExpired is handled without crashing and respects --fetch-grace-seconds 0.
         with mock.patch.object(wpc.subprocess, "run", side_effect=subprocess.TimeoutExpired(["gh"], 30)), mock.patch.object(
             sys, "stderr", new_callable=io.StringIO
         ):
             self.assertEqual(1, wpc.main(["--pr", "848", "--fetch-grace-seconds", "0"], _sleep=lambda _s: None, _max_polls=3))
-
         with self.assertRaises(ValueError):
             wpc.main(["--pr", "848", "--fetch-grace-seconds", "-1"])
-
-        # run_test_shard affected_shards picks up scripts/agents and retrieve_justification_parts.
         affected = shard.affected_shards(ROOT, ["scripts/agents/watch_pr_checks.py", "harness/hooks/retrieve_justification_parts/01.py"])
         all_names = {p.name for paths in affected.values() for p in paths}
         self.assertIn("test_merge_gate.py", all_names)
         self.assertIn("test_hook_parity.py", all_names)
-
     def test_slice7_python_314_conftest_ergonomics(self) -> None:
         import tests.conftest as ce_conf
-
         with _TD() as td:
             root = Path(td)
             rel_exe = "Scripts/python.exe" if os.name == "nt" else "bin/python"
             venv_py = root / ".venv314" / rel_exe
             venv_py.parent.mkdir(parents=True)
             venv_py.write_text("", encoding="utf-8")
-
             with mock.patch.object(ce_conf, "_python_version_is_314_plus", return_value=True):
                 detected = ce_conf._detect_python_314_executable(root)
                 self.assertEqual(str(venv_py), detected)
@@ -334,14 +283,12 @@ class HardeningEpic848Tests(unittest.TestCase):
                 self.assertIn("uv run", msg)
                 self.assertIn(str(venv_py), msg)
                 self.assertIn("--offline", msg)
-
             with mock.patch.object(ce_conf, "_python_version_is_314_plus", return_value=False):
                 self.assertIsNone(ce_conf._detect_python_314_executable(root))
                 msg_none = ce_conf._python_314_warning_message("3.12.3", root)
                 self.assertIn("Python 3.14+", msg_none)
                 self.assertIn("uv run", msg_none)
                 self.assertIn(ce_conf.PYTHON_314_UV_ONLINE_HINT, msg_none)
-
     def test_ws1_prompt_and_ast_lazy_and_mutation_helper(self) -> None:
         helper_path = ROOT / "harness" / "hooks" / "_prompt_and_ast.py"
         probe = subprocess.run(
@@ -365,7 +312,6 @@ class HardeningEpic848Tests(unittest.TestCase):
         self.assertFalse(pa.python_source_mutates_files("open('x', 'r').read()\n"))
         self.assertTrue(pa.python_source_mutates_files("from pathlib import Path\nPath('x').write_text('y')\n"))
         self.assertTrue(pa.python_source_mutates_files("open('x', 'w')\n"))
-
     def test_ws2_hook_hot_path_hygiene_and_safe_home(self) -> None:
         hygiene = _load("ce_855_hygiene", ROOT / "scripts/ci/check_repo_hygiene.py")
         self.assertEqual([], hygiene.hook_hot_path_hygiene(ROOT))
@@ -385,13 +331,11 @@ class HardeningEpic848Tests(unittest.TestCase):
             self.assertTrue(any("module_import:tempfile" in h for h in hits), hits)
             self.assertTrue(any("allow_path_import:shutil" in h for h in hits), hits)
             self.assertTrue(any("bare_Path_home" in h for h in hits), hits)
-
     def test_ws6_jeveval_prototype_scorer(self) -> None:
         spec_path = ROOT / "evals/experiments/jeveval-prototype/spec.json"
         scorer_path = ROOT / "evals/experiments/jeveval-prototype/scorer.py"
         spec = json.loads(spec_path.read_text(encoding="utf-8"))
         scorer = _load("ce_855_jeveval_scorer", scorer_path)
-
         all_good = {
             q["id"]: {"answer": True, "evidence": "verified-ref"}
             for q in spec["questions"]
@@ -400,19 +344,14 @@ class HardeningEpic848Tests(unittest.TestCase):
         self.assertTrue(res_ok["passed"])
         self.assertEqual(1.0, res_ok["score"])
         self.assertEqual([], res_ok["critical_failures"])
-
-        # Missing required evidence counts as fail and trips critical gate.
         no_ev = dict(all_good)
         no_ev["sb_sha_bound"] = {"answer": True, "evidence": ""}
         res_ev = scorer.score_answers(spec, no_ev)
         self.assertFalse(res_ev["passed"])
         self.assertEqual(["sb_sha_bound"], res_ev["critical_failures"])
-
-        # Invalid weight rejected.
         bad_spec = {"pass_threshold": 0.75, "questions": [{"id": "q1", "weight": 0}]}
         with self.assertRaises(ValueError):
             scorer.score_answers(bad_spec, {"q1": True})
-
     def test_948_quoted_heredocs_and_inline_python_string_literals_in_anti_bypass(self) -> None:
         guard = _load("ce_948_guard", ROOT / "harness/hooks/guard.py")
         with _TD() as td:
@@ -426,7 +365,6 @@ class HardeningEpic848Tests(unittest.TestCase):
             )
             for cmd in allowed:
                 self.assertEqual("", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)
-
             blocked = (
                 "cat <<'EOF' > .chaos-engine/hooks/guard.py\nhacked\nEOF\n",
                 "bash <<'EOF'\necho x > .chaos-engine/hooks/guard.py\nEOF\n",
@@ -445,15 +383,12 @@ class HardeningEpic848Tests(unittest.TestCase):
             )
             for cmd in blocked:
                 self.assertIn("Refusing shell modification", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)
-
-            # Destructive guard must also catch chained/grouped heredocs.
             for dcmd in (
                 "true && bash <<'EOF'\nrm -rf /\nEOF\n",
                 "echo $(bash <<'EOF'\nrm -rf /\nEOF\n)",
                 "(bash <<'EOF'\nrm -rf /\nEOF\n)",
             ):
                 self.assertTrue(guard.catastrophic_posix(dcmd), dcmd)
-
     def test_954_null_sink_redirections_continued_gh_heredocs_and_inline_python(self) -> None:
         guard = _load("ce_954_guard", ROOT / "harness/hooks/guard.py")
         for ro_cmd in (
@@ -471,7 +406,6 @@ class HardeningEpic848Tests(unittest.TestCase):
         ):
             self.assertFalse(guard.read_only_diagnostic_command(non_ro), non_ro)
             self.assertFalse(guard._is_safe_readonly_shell_command(non_ro), non_ro)
-
         with _TD() as td:
             root = Path(td)
             (root / ".git").mkdir()
@@ -495,12 +429,10 @@ class HardeningEpic848Tests(unittest.TestCase):
             )
             for cmd in blocked:
                 self.assertIn("Refusing shell modification", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)
-
 class HardeningEpic846Tests(unittest.TestCase):
     def test_slice1_cli_citation_validator_positive_and_negative(self) -> None:
         val = _load("ce_846_cli_cit", ROOT / "scripts/ci/validate_skill_cli_citations.py")
         self.assertEqual([], val.citation_findings(ROOT))
-
         with _TD() as td:
             root = Path(td)
             (root / "harness/runtime/stores_parts").mkdir(parents=True)
@@ -525,7 +457,6 @@ class HardeningEpic846Tests(unittest.TestCase):
                 src = ROOT / rel
                 if src.is_file():
                     (root / rel).write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
-
             bad_skill = root / "harness/skills/demo/SKILL.md"
             bad_skill.write_text(
                 "Compare `a.py` with tool.py in `harness/`.\n"
@@ -539,7 +470,6 @@ class HardeningEpic846Tests(unittest.TestCase):
             joined = "\n".join(findings)
             self.assertIn("tool.py brain affected", joined)
             self.assertIn("unknown tool.py command 'bogus'", joined)
-
     def test_slice2_overlay_pre_push_bom_and_neutrality_gates(self) -> None:
         pp = _load("ce_846_pre_push", ROOT / "scripts/ci/overlay_pre_push.py")
         with _TD() as td:
@@ -548,28 +478,22 @@ class HardeningEpic846Tests(unittest.TestCase):
             (root / "install.ps1").write_bytes(b"\xef\xbb\xbfWrite-Host ok\n")
             part = root / "installer/install_parts/07.py"
             part.write_text('REPO = "ShaftHQ/chaosengine-harness"\n', encoding="utf-8")
-
             bom = pp._powershell_bom_failures(root, ["install.ps1"])
             self.assertTrue(bom and "powershell-bom:" in bom[0], bom)
-
             neut = pp._portable_installer_neutrality_failures(root, ["installer/install_parts/07.py"])
             self.assertTrue(neut and "installer-neutrality:" in neut[0], neut)
-
             (root / "install.ps1").write_bytes(b"Write-Host ok\n")
             part.write_text('REPO = "S" + "haftHQ/chaosengine-harness"\n', encoding="utf-8")
             self.assertEqual([], pp._powershell_bom_failures(root, ["install.ps1"]))
             self.assertEqual([], pp._portable_installer_neutrality_failures(root, ["installer/install_parts/07.py"]))
-
     def test_slice3_canonical_host_derivation(self) -> None:
         opts = _load("ce_846_opts", ROOT / "harness/runtime/install_options.py")
         guard = _load("ce_846_guard", ROOT / "harness/hooks/guard.py")
         shim = _load("ce_846_shim", ROOT / "harness/hooks/receipt_shim.py")
-
         expected_install = frozenset(opts.HOST_IDS) | frozenset(opts.HOST_ALIASES.keys())
         self.assertEqual(expected_install, guard._INSTALL_HOST_IDS)
         expected_inst_only = tuple(h for h in opts.INSTRUCTION_ONLY_HOST_IDS if h != "independent-bot")
         self.assertEqual(expected_inst_only, shim.INSTRUCTION_ONLY)
-
         with _TD() as td:
             root = Path(td)
             (root / "runtime").mkdir()
@@ -583,7 +507,6 @@ class HardeningEpic846Tests(unittest.TestCase):
                 fallback_hosts = guard._load_install_host_ids()
             self.assertEqual(guard._FALLBACK_INSTALL_HOST_IDS, fallback_hosts)
             self.assertIn("antigravity", fallback_hosts)
-
     def test_slice4_antibypass_allows_gh_and_readonly_but_blocks_mutators(self) -> None:
         guard = _load("ce_846_guard_ab", ROOT / "harness/hooks/guard.py")
         with _TD() as td:
@@ -600,7 +523,6 @@ class HardeningEpic846Tests(unittest.TestCase):
             )
             for cmd in allowed:
                 self.assertEqual("", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)
-
             blocked = (
                 "echo hacked > .chaos-engine/hooks/launch.js",
                 "echo x>.cursor/hooks.json",
@@ -630,20 +552,16 @@ class HardeningEpic846Tests(unittest.TestCase):
                 self.assertIn("Refusing shell modification", reason, cmd)
                 self.assertIn("matched:", reason, cmd)
                 self.assertIn("op:", reason, cmd)
-
             write_reason = guard._anti_bypass_target_reason(
                 "Write", {"file_path": ".claude/settings.json", "content": "{}"}, (), root
             )
             self.assertIn("Refusing agent write", write_reason)
             self.assertIn(".claude/settings.json", write_reason)
-
     def test_slice4_compound_nouns_not_classified_as_writers_and_deny_actionable(self) -> None:
         intake = _load("ce_846_intake", ROOT / "harness/runtime/architect_intake.py")
         dg = _load("ce_846_dg", ROOT / "harness/hooks/delegation_gate.py")
-
         self.assertIn("tool.py plan new", intake.DENY)
         self.assertIn("skip plan", intake.DENY)
-
         readonly_payload = {
             "TypeName": "research",
             "Role": "Read-Only Reviewer",
@@ -651,7 +569,6 @@ class HardeningEpic846Tests(unittest.TestCase):
         }
         self.assertFalse(intake._is_writer_subagent_dispatch(readonly_payload, ()))
         self.assertNotIn(dg.classify("invoke_subagent", readonly_payload, ()), {"host-writer", "free-writer"})
-
         writer_payload = {
             "TypeName": "research",
             "Role": "Worker",
@@ -659,7 +576,6 @@ class HardeningEpic846Tests(unittest.TestCase):
         }
         self.assertTrue(intake._is_writer_subagent_dispatch(writer_payload, ()))
         self.assertEqual("host-writer", dg.classify("invoke_subagent", writer_payload, ()))
-
     def test_slice5_ce_brief_prefers_source_identity_in_source_checkout(self) -> None:
         cb = _load("ce_846_cb", ROOT / "harness/runtime/ce_brief.py")
         with _TD() as td:
@@ -669,16 +585,13 @@ class HardeningEpic846Tests(unittest.TestCase):
             (src_repo / "harness/identity.md").write_text("# src\n", encoding="utf-8")
             (src_repo / "harness/tool.py").write_text("# tool\n", encoding="utf-8")
             (src_repo / ".chaos-engine/identity.md").write_text("# installed\n", encoding="utf-8")
-
             src_brief = cb.build_brief(src_repo)
             self.assertIn("harness/identity.md", src_brief["used"])
             self.assertNotIn(".chaos-engine/identity.md", src_brief["used"])
-
             adopter = Path(td) / "adopter"
             (adopter / ".chaos-engine").mkdir(parents=True)
             (adopter / ".chaos-engine/identity.md").write_text("# adopter\n", encoding="utf-8")
             adopter_brief = cb.build_brief(adopter)
             self.assertIn(".chaos-engine/identity.md", adopter_brief["used"])
-
 if __name__ == "__main__":
     unittest.main()

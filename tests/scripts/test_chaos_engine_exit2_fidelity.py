@@ -1,7 +1,5 @@
 """Hook exit-2 / hard-block fidelity across five hosts (#5579)."""
-
 from __future__ import annotations
-
 import importlib.util
 import io
 import json
@@ -12,14 +10,12 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, hooks_root, installer_entry, references_root  # noqa: E402
 ensure_import_path(ROOT)
 MATRIX = references_root(ROOT) / "host-parity-matrix.md"
 CONTRACT_HOSTS = ("claude", "codex", "gemini", "grok", "copilot", "cursor")
 _PRETOOL_STDIN = frozenset({"PreToolUse", "preToolUse", "BeforeTool"})
-
 def _json_object(text: str) -> dict:
     stripped = text.strip()
     if not stripped:
@@ -35,7 +31,6 @@ def _json_object(text: str) -> dict:
         if isinstance(value, dict):
             return value
     return {}
-
 def effective_block(host: str, exit_code: int, stdout: str, stderr: str) -> bool:
     """Host PreToolUse parser. Codex exit 2 blocks only when stderr has text."""
     stdout_payload = _json_object(stdout)
@@ -65,7 +60,6 @@ def effective_block(host: str, exit_code: int, stdout: str, stderr: str) -> bool
             return True
         return stdout_payload.get("permission") == "deny"
     return False
-
 def load_module(name: str, relative: str):
     if relative.startswith("hooks/"):
         path = hooks_root(ROOT) / relative.split("/", 1)[1]
@@ -80,13 +74,11 @@ def load_module(name: str, relative: str):
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 class Exit2FidelityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.kernel = load_module("ce_kernel_exit2", "hooks/kernel.py")
         cls.lifecycle = load_module("ce_lifecycle_exit2", "hooks/lifecycle.py")
-
     def test_host_capability_declares_blocking_contract(self):
         expected_honored = {"claude": True, "codex": True, "gemini": True, "grok": True, "copilot": False, "cursor": False, "opencode": False, "antigravity": False, }
         expected_mechanism = {
@@ -109,7 +101,6 @@ class Exit2FidelityTests(unittest.TestCase):
                     self.assertEqual("", capability.blocking_gap)
                 else:
                     self.assertIn("GAP-EXIT2", capability.blocking_gap)
-
     def test_protocol_deny_returns_exit_two_with_native_payload(self):
         expected_deny = {
             "codex": {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "fixture-deny", }},
@@ -121,11 +112,9 @@ class Exit2FidelityTests(unittest.TestCase):
             "opencode": {"decision": "block", "reason": "fixture-deny"},
             "antigravity": {"decision": "deny", "reason": "fixture-deny"},
         }
-
         def deny_callback(_event, _host):
             print(json.dumps({"decision": "block", "reason": "fixture-deny"}))
             return 2
-
         for host in self.kernel.HOST_CAPABILITIES:
             with self.subTest(host=host):
                 stdout = io.StringIO()
@@ -138,14 +127,11 @@ class Exit2FidelityTests(unittest.TestCase):
                         host_for_input=lambda _raw, selected=host: selected,
                         adapt_output=self.kernel.adapt_hook_output,
                     )
-                # The protocol returns the callback code. Antigravity's process
-                # exit 0 is applied in guard.main so the host reads the JSON.
                 self.assertEqual(2, code)
                 rendered = stderr.getvalue() if host == "claude" else stdout.getvalue()
                 self.assertTrue(rendered.strip(), msg=f"empty payload host={host}")
                 payload = json.loads(rendered.strip().splitlines()[-1])
                 self.assertEqual(expected_deny[host], payload)
-
     def test_matrix_documents_gap_exit2_for_thin_hosts(self):
         text = MATRIX.read_text(encoding="utf-8")
         self.assertIn("GAP-EXIT2", text)
@@ -155,7 +141,6 @@ class Exit2FidelityTests(unittest.TestCase):
         sentence = next(line[len(marker):].strip() for line in text.splitlines() if line.startswith(marker))
         self.assertEqual(sentence, self.kernel._GAP_EXIT2_FALLBACK)
         self.assertEqual(sentence, self.kernel.gap_exit2_sentence())
-
     def test_doctor_surfaces_blocking_gap_warnings(self):
         install = load_module("ce_install_exit2", "install.py")
         document = {
@@ -169,7 +154,6 @@ class Exit2FidelityTests(unittest.TestCase):
         self.assertIn("GAP-EXIT2", rendered)
         self.assertNotIn("host/grok", rendered)
         self.assertIn("host/copilot", rendered)
-
     def test_exit2_capability_has_three_states_and_only_unsupported_warns(self):
         install = load_module("ce_install_exit2_probe", "install.py")
         caps = self.kernel.HOST_CAPABILITIES
@@ -186,19 +170,16 @@ class Exit2FidelityTests(unittest.TestCase):
         self.assertEqual(2, len(lines))
         self.assertTrue(lines[0].startswith("[info] host/copilot"))
         self.assertTrue(lines[1].startswith("[warning] host/cursor"))
-
     def test_codex_exit2_without_stderr_is_not_a_block(self):
         stdout = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "fixture-deny", }})
         self.assertFalse(effective_block("codex", 2, stdout, ""))
         self.assertFalse(effective_block("codex", 2, stdout, " \n"))
         self.assertTrue(effective_block("codex", 2, stdout, "fixture-deny"))
         self.assertTrue(effective_block("codex", 0, stdout, ""))
-
     def test_protocol_exit2_writes_a_stderr_reason(self):
         def deny_callback(_event, _host):
             print(json.dumps({"decision": "block", "reason": "fixture-deny"}))
             return 2
-
         for host in CONTRACT_HOSTS:
             with self.subTest(host=host):
                 stdout = io.StringIO()
@@ -221,7 +202,6 @@ class Exit2FidelityTests(unittest.TestCase):
                     self.assertIn("fixture-deny", stderr.getvalue())
                     payload = json.loads(stdout.getvalue())
                     self.assertTrue(payload)
-
     def test_pretool_bad_stdin_fails_closed_and_other_events_allow(self):
         previous_host = os.environ.get("CHAOS_ENGINE_HOST")
         previous_event = os.environ.get("CHAOS_ENGINE_HOOK_EVENT")
@@ -259,11 +239,9 @@ class Exit2FidelityTests(unittest.TestCase):
                 os.environ.pop("CHAOS_ENGINE_HOOK_EVENT", None)
             else:
                 os.environ["CHAOS_ENGINE_HOOK_EVENT"] = previous_event
-
     def test_pretool_protocol_error_fails_closed_on_codex(self):
         def boom(_event, _host):
             raise RuntimeError("boom")
-
         stdout = io.StringIO()
         stderr = io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
@@ -273,13 +251,10 @@ class Exit2FidelityTests(unittest.TestCase):
         specific = json.loads(stdout.getvalue())["hookSpecificOutput"]
         self.assertEqual("deny", specific["permissionDecision"])
         self.assertIn(self.lifecycle.HOOK_PROTOCOL_ERROR, specific["permissionDecisionReason"])
-
     def _launch(self, host: str, event: str, payload: str, cwd: str, *, find_guard: bool) -> subprocess.CompletedProcess[str]:
         env = os.environ.copy()
         env.pop("CHAOS_ENGINE_HOOK_PAYLOAD", None)
         env.pop("CE_HOOK_TRACE", None)
-        # The repo overlay at .chaos-engine/hooks is not this edit. Point locate
-        # at a tree whose only guard is the source harness/hooks copy.
         if find_guard:
             link_parent = Path(cwd) / "harness"
             link_parent.mkdir(parents=True, exist_ok=True)
@@ -290,7 +265,6 @@ class Exit2FidelityTests(unittest.TestCase):
         else:
             env.pop("CLAUDE_PROJECT_DIR", None)
         return subprocess.run([sys.executable, str(hooks_root(ROOT) / "launch.py"), host, event], input=payload, capture_output=True, text=True, cwd=cwd, env=env, check=False, timeout=90, )
-
     def test_launch_missing_guard_deny_writes_stderr(self):
         launch = (hooks_root(ROOT) / "launch.py").read_text(encoding="utf-8")
         deny = launch.split("def deny(", 1)[1].split("\ndef ", 1)[0]
@@ -301,7 +275,6 @@ class Exit2FidelityTests(unittest.TestCase):
         self.assertEqual(2, completed.returncode)
         self.assertTrue(completed.stderr.strip())
         self.assertEqual("block", json.loads(completed.stdout)["decision"])
-
     def test_launch_pretool_deny_blocks_every_contract_host(self):
         with tempfile.TemporaryDirectory() as temporary:
             payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "git reset --hard"}, "cwd": temporary, "session_id": "exit2-contract", "tool_use_id": "call-exit2", })
@@ -317,7 +290,6 @@ class Exit2FidelityTests(unittest.TestCase):
                         self.assertEqual("deny", specific.get("permissionDecision"))
                     if host == "claude":
                         self.assertEqual("block", json.loads(completed.stderr)["decision"])
-
     def test_post_tool_use_warns_when_that_call_was_denied(self):
         with tempfile.TemporaryDirectory() as temporary:
             denied = self._launch(
@@ -339,6 +311,5 @@ class Exit2FidelityTests(unittest.TestCase):
         visible = followed.stderr + followed.stdout
         self.assertIn("deny not enforced", visible)
         self.assertNotEqual("deny", _json_object(followed.stdout).get("permissionDecision"))
-
 if __name__ == "__main__":
     unittest.main()

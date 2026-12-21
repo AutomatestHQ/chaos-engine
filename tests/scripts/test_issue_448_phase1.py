@@ -1,7 +1,5 @@
 """Issue 448 phase 1: prompt bytes, style card, delegate entry, architect intake."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -10,7 +8,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -36,7 +33,6 @@ ROUTES = (
     "../../references/design-loop.md",
     "../../references/docs-follow-change.md",
 )
-
 def _load(name: str, relative: str):
     path = ROOT / relative
     if relative.startswith("runtime/"):
@@ -45,7 +41,6 @@ def _load(name: str, relative: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def _isolated_env(tmp: Path) -> dict[str, str]:
     env = os.environ.copy()
     for name in ("mempalace", "graphify", "registry", "tasks"):
@@ -60,12 +55,10 @@ def _isolated_env(tmp: Path) -> dict[str, str]:
     env.pop("CHAOS_ENGINE_HOST_CONFIG", None)
     env["TMPDIR"] = str(tmp)
     return env
-
 def _entry(*args: str, env: dict[str, str]) -> str:
     completed = subprocess.run([sys.executable, str(tool_entry(ROOT)), "entry", *args], cwd=ROOT, env=env, capture_output=True, text=True, check=False, )
     assert completed.returncode == 0, completed.stderr
     return completed.stdout
-
 def _seed(project: Path) -> None:
     (project / ".chaos-engine").mkdir()
     (project / ".chaos-engine" / "install.py").write_text("# marker\n", encoding="utf-8")
@@ -87,14 +80,11 @@ def _seed(project: Path) -> None:
         "recorded_at": time.time(),
     }
     (state / "delegation-receipt.json").write_text(json.dumps(payload) + "\n", encoding="utf-8")
-
 def _hook(env: dict[str, str], project: Path, event: dict) -> subprocess.CompletedProcess[str]:
     payload = {"cwd": str(project), **event}
     return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, cwd=project, env=env, check=False, )
-
 def _prompt(env: dict[str, str], project: Path, prompt: str, session: str) -> subprocess.CompletedProcess[str]:
     return _hook(env, project, {"hook_event_name": "UserPromptSubmit", "prompt": prompt, "session_id": session}, )
-
 def _rendered(completed: subprocess.CompletedProcess[str]) -> str:
     chunks: list[str] = []
     for blob in (completed.stdout, completed.stderr):
@@ -108,7 +98,6 @@ def _rendered(completed: subprocess.CompletedProcess[str]) -> str:
             continue
         chunks.append(json.dumps(payload, ensure_ascii=False))
     return "\n".join(chunks)
-
 def _entry_gate():
     module = getattr(_entry_gate, "mod", None)
     if module is None:
@@ -117,14 +106,11 @@ def _entry_gate():
         spec.loader.exec_module(module)
         _entry_gate.mod = module
     return module
-
 def _stamp_entry(project: Path, session: str) -> None:
     _entry_gate().mark_entrypoint_acked(session, root=project)
-
 def _tool(env: dict[str, str], project: Path, tool: str, session: str) -> subprocess.CompletedProcess[str]:
     _stamp_entry(project, session)
     return _hook(env, project, {"hook_event_name": "PreToolUse", "tool_name": tool, "session_id": session, "tool_input": {"file_path": "billing.py", "content": "x = 1\n"}, }, )
-
 def _approve(env: dict[str, str], session: str) -> None:
     os.environ["CHAOS_ENGINE_TASKS_DIR"] = env["CHAOS_ENGINE_TASKS_DIR"]
     model = _load("ce_plan_448", "runtime/plan_model.py")
@@ -138,7 +124,6 @@ def _approve(env: dict[str, str], session: str) -> None:
     assert stored["approval"]["state"] == "approved"
     assert stored["approval"]["ref"] == session
     assert model.blocks(stored) is False
-
 def test_always_loaded_sum_routes_and_self_accept(tmp_path: Path) -> None:
     env = _isolated_env(tmp_path)
     entry = _entry("--full", env=env).encode("utf-8")
@@ -146,8 +131,6 @@ def test_always_loaded_sum_routes_and_self_accept(tmp_path: Path) -> None:
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     measured = len(entry) + len(bot) + len(agents.encode("utf-8"))
     budget = json.loads((manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8"))
-    # 9500 matches BUNDLE_CAP. It holds the hookless bot-entry rules and the
-    # issue 570 reply marks that did not fit in the previous 8000 ceiling.
     assert measured <= 7200
     assert budget["bytes"] == measured
     assert "not a target" in budget["note"]
@@ -173,7 +156,6 @@ def test_always_loaded_sum_routes_and_self_accept(tmp_path: Path) -> None:
     assert ".chaos-engine/skills/chaos-engine/SKILL.md" in agents
     assert "or `harness/skills/chaos-engine/SKILL.md`" in agents
     assert "companions/ethics-card.md" in bot.decode("utf-8")
-
 def test_style_card_stop_phrases_precedence_and_delegate(tmp_path: Path) -> None:
     card = (harness_root(ROOT) / "companions/style-card.md").read_bytes()
     assert len(card) <= 450
@@ -209,7 +191,6 @@ def test_style_card_stop_phrases_precedence_and_delegate(tmp_path: Path) -> None
     assert "### Delegation ladder" not in text
     assert "## Triage" not in text
     assert "Learning Session" not in text
-
 def test_job_search_checkers_are_not_copies_and_channels_stay_split() -> None:
     addon = ROOT / "addons/job-search"
     checkers = sorted(addon.rglob("check_abstraction.py")) + sorted(addon.rglob("check_abstraction.sh"))
@@ -231,7 +212,6 @@ def test_job_search_checkers_are_not_copies_and_channels_stay_split() -> None:
     assert not (addon / "job-apply" / "SKILL.md").exists()
     assert not (addon / "job-applications" / "SKILL.md").exists()
     assert not (addon / "job-search" / "SKILL.md").exists()
-
 def test_intake_boundary_is_a_pure_function_of_the_prompt() -> None:
     intake = _load("ce_intake_448", "runtime/architect_intake.py")
     broad = "build a billing system"
@@ -243,7 +223,6 @@ def test_intake_boundary_is_a_pure_function_of_the_prompt() -> None:
     assert intake.intake_required("fix typo in skills/chaos-engine/SKILL.md") is False
     assert intake.intake_required(broad + " just patch") is False
     assert intake.intake_required(broad + " --fast-track") is False
-
 BLOCKING_PROMPTS = (
     "build a billing system",
     "refactor auth",
@@ -268,19 +247,16 @@ NON_BLOCKING_PROMPTS = (
     "just patch the title in docs/readme.md:2",
     "skip plan and fix typo in a.py:1",
 )
-
 def test_weighted_score_blocks_the_ten_vague_prompts() -> None:
     intake = _load("ce_weighted_448", "runtime/architect_intake.py")
     for prompt in BLOCKING_PROMPTS:
         assert intake.score(prompt) >= 5, prompt
         assert intake.intake_required(prompt) is True, prompt
-
 def test_weighted_score_allows_the_ten_scoped_prompts() -> None:
     intake = _load("ce_weighted_448", "runtime/architect_intake.py")
     for prompt in NON_BLOCKING_PROMPTS:
         assert intake.score(prompt) <= 4, prompt
         assert intake.intake_required(prompt) is False, prompt
-
 def test_weighted_score_exact_boundary_prompts() -> None:
     intake = _load("ce_weighted_448", "runtime/architect_intake.py")
     four = "auth keeps timing out"
@@ -289,7 +265,6 @@ def test_weighted_score_exact_boundary_prompts() -> None:
     assert intake.intake_required(four) is False
     assert intake.score(five) == 5
     assert intake.intake_required(five) is True
-
 def test_tier1_scoped_prompt_is_logged_and_does_not_block(tmp_path: Path) -> None:
     env = _isolated_env(tmp_path)
     project = tmp_path / "project"
@@ -309,7 +284,6 @@ def test_tier1_scoped_prompt_is_logged_and_does_not_block(tmp_path: Path) -> Non
     tree = project / ".chaos-engine-state" / "architect-intake"
     lines = [line for path in tree.rglob("*") if path.is_file() for line in path.read_text(encoding="utf-8").splitlines() if "tier1" in line]
     assert len(lines) == 1
-
 def test_hook_denies_a_vague_write_until_the_stored_plan_is_approved(tmp_path: Path) -> None:
     env = _isolated_env(tmp_path)
     project = tmp_path / "project"
@@ -338,7 +312,6 @@ def test_hook_denies_a_vague_write_until_the_stored_plan_is_approved(tmp_path: P
     assert "Architect intake" not in allowed.stderr
     multi = _tool(env, project, "MultiEdit", session)
     assert multi.returncode == 0, multi.stderr
-
 def test_typo_and_bypass_do_not_deny_the_write(tmp_path: Path) -> None:
     env = _isolated_env(tmp_path)
     project = tmp_path / "project"
@@ -365,7 +338,6 @@ def test_typo_and_bypass_do_not_deny_the_write(tmp_path: Path) -> None:
         allowed = _tool(env, project, "Write", session)
         assert allowed.returncode == 0, phrase + allowed.stdout + allowed.stderr
         assert "Architect intake" not in allowed.stderr
-
 def test_refactor_prompt_is_intake_required(tmp_path: Path) -> None:
     env = _isolated_env(tmp_path)
     project = tmp_path / "project"

@@ -140,7 +140,6 @@ class SurefireRootCauseStop664Tests(unittest.TestCase):
             self.assertEqual("DEF-004", token)
             self.assertEqual([424242], stopped)
 
-            # CLI integration via subprocess exits 5 with Resume at: + --keep-results guidance
             import subprocess, sys
             from runtime.repo_layout import tool_entry
 
@@ -162,13 +161,11 @@ class SurefireRootCauseStop664Tests(unittest.TestCase):
             )
             code, tok = HOSTS.watch_surefire_log(log)
             self.assertEqual((0, None), (code, tok))
-            # --within-suite catches non-consecutive repeats of DEF-004
             code_ws, tok_ws = HOSTS.watch_surefire_log(log, within_suite=True)
             self.assertEqual((5, "DEF-004"), (code_ws, tok_ws))
             with mock.patch.dict(os.environ, {"CE_SAME_ROOT_LIMIT": "3"}, clear=False):
                 self.assertEqual((0, None), HOSTS.watch_surefire_log(log, within_suite=True))
 
-            # Cross-OS Windows taskkill branch
             with mock.patch("os.name", "nt"), mock.patch("shutil.which", return_value="taskkill"), mock.patch("subprocess.run") as mock_run:
                 HOSTS.terminate_process_tree(9876)
                 mock_run.assert_called_once()

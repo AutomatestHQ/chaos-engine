@@ -1,5 +1,4 @@
 """Weighted LPT shard runner: exact partition, deterministic, balanced."""
-
 import importlib.util
 import subprocess
 import sys
@@ -7,22 +6,18 @@ import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "scripts/ci/run_test_shard.py"
-
 def load_runner():
     spec = importlib.util.spec_from_file_location("ce_run_test_shard", RUNNER)
     module = importlib.util.module_from_spec(spec)
     assert spec is not None and spec.loader is not None
     spec.loader.exec_module(module)
     return module
-
 class CiShardRunnerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.runner = load_runner()
-
     def test_partition_is_complete_and_disjoint(self):
         files = self.runner.discover_files(ROOT)
         self.assertTrue(files)
@@ -30,30 +25,25 @@ class CiShardRunnerTest(unittest.TestCase):
         flat = [path for shard in shards for path in shard]
         self.assertEqual(sorted(files), sorted(flat))
         self.assertEqual(len(flat), len(set(flat)))
-
     def test_partition_is_deterministic(self):
         files = self.runner.discover_files(ROOT)
         self.assertEqual(self.runner.partition(files, 4), self.runner.partition(list(reversed(files)), 4), )
-
     def test_heaviest_files_spread_across_shards(self):
         files = self.runner.discover_files(ROOT)
         heaviest = sorted(files, key=lambda p: -self.runner.file_weight(p))[:4]
         shards = self.runner.partition(files, 4)
         homes = {next(i for i, shard in enumerate(shards) if path in shard) for path in heaviest}
         self.assertEqual({0, 1, 2, 3}, homes)
-
     def test_shard_files_are_one_based_and_disjoint(self):
         picked = [set(self.runner.shard_files(ROOT, i, 4)) for i in (1, 2, 3, 4)]
         self.assertEqual(set().union(*picked), set(self.runner.discover_files(ROOT)))
         for left in range(4):
             for right in range(left + 1, 4):
                 self.assertFalse(picked[left] & picked[right])
-
     def test_verify_partition_cli_exits_zero(self):
         done = subprocess.run([sys.executable, str(RUNNER), "--verify-partition", "--total", "6"], cwd=ROOT, capture_output=True, text=True, check=False, )
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         self.assertIn("shard 6/6:", done.stdout)
-
     def test_verify_no_stranded_tests_cli_exits_zero(self):
         done = subprocess.run([sys.executable, str(RUNNER), "--verify-no-stranded-tests", "--total", "6"], cwd=ROOT, capture_output=True, text=True, check=False, )
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
@@ -63,7 +53,6 @@ class CiShardRunnerTest(unittest.TestCase):
             (root / "tests").mkdir()
             (root / "tests" / "test_alpha.py").write_text("def test_a(): pass\n", encoding="utf-8")
             self.assertEqual([], self.runner.verify_no_stranded_tests(root, 6))
-
     def test_synthetic_root_discovery_and_weights(self):
         runner = self.runner
         with tempfile.TemporaryDirectory() as tmp:
@@ -79,7 +68,6 @@ class CiShardRunnerTest(unittest.TestCase):
             self.assertGreater(runner.file_weight(heavy), runner.file_weight(light))
             shards = runner.partition(files, 2)
             self.assertIn(heavy, shards[0])  # heaviest first onto shard 1
-
     def test_affected_shards_maps_hook_and_test_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -91,7 +79,6 @@ class CiShardRunnerTest(unittest.TestCase):
             mapped = self.runner.affected_shards(root, ["harness/hooks/entry_gate.py"], total=2)
             all_hits = {p for paths in mapped.values() for p in paths}
             self.assertEqual({hook_test}, all_hits)
-
     def test_fast_harness_helpers_and_core_shared_changed(self):
         from tests.support.fast_harness import (
             LazyOverlayProxy,
@@ -99,31 +86,24 @@ class CiShardRunnerTest(unittest.TestCase):
             parse_junit_durations,
             select_fast_temp_and_pycache,
         )
-
         fast_env = select_fast_temp_and_pycache(min_free_bytes=1)
         self.assertTrue(Path(fast_env["TMPDIR"]).is_dir())
         self.assertTrue(Path(fast_env["PYTHONPYCACHEPREFIX"]).is_dir())
-
         built_calls = 0
-
         def builder():
             nonlocal built_calls
             built_calls += 1
             return Path(fast_env["TMPDIR"])
-
         proxy = LazyOverlayProxy(builder)
         sub = proxy / "nested" / "file.txt"
         self.assertEqual(0, built_calls)
         _ = str(sub)
         self.assertEqual(1, built_calls)
-
         def fake_main(argv):
             print("ok:" + ",".join(argv))
             return 0
-
         rc, out, err = invoke_cli_inproc(fake_main, ["a", "b"])
         self.assertEqual((0, "ok:a,b\n", ""), (rc, out, err))
-
         with tempfile.TemporaryDirectory() as tmp:
             xml = Path(tmp) / "junit.xml"
             xml.write_text(
@@ -131,7 +111,6 @@ class CiShardRunnerTest(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual({"tests/scripts/test_alpha.py": 1.25}, parse_junit_durations([xml]))
-            # Classname without file attr rolls up to the owning .py file on disk.
             fake_root = Path(tmp) / "repo"
             (fake_root / "tests" / "scripts").mkdir(parents=True)
             (fake_root / "tests" / "scripts" / "test_big.py").write_text("pass\n", encoding="utf-8")
@@ -144,7 +123,6 @@ class CiShardRunnerTest(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual({"tests/scripts/test_big.py": 5.5}, parse_junit_durations([xml_cls], root=fake_root))
-            # _load_shard_timings rolls up legacy <file>/<Class>.py keys too.
             timings_file = fake_root / "scripts" / "ci" / "shard_timings.json"
             timings_file.parent.mkdir(parents=True)
             timings_file.write_text(
@@ -152,7 +130,6 @@ class CiShardRunnerTest(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual({"tests/scripts/test_big.py": 5.5}, self.runner._load_shard_timings(fake_root))
-
         self.assertTrue(self.runner.core_shared_changed(["installer/install_parts/00.py"]))
         self.assertFalse(self.runner.core_shared_changed(["harness/hooks/entry_gate.py"]))
         import os
@@ -162,7 +139,6 @@ class CiShardRunnerTest(unittest.TestCase):
         self.assertNotIn("CHAOS_ENGINE_GRAPHIFY_OUT", child_env)
         self.assertNotIn("TMUX_PANE", child_env)
         self.assertNotIn("ANTIGRAVITY_CONVERSATION_ID", child_env)
-
     def test_check_generator_drift_table(self):
         import json;from scripts.ci import check_generator_drift as g;from tests.support.fast_harness import invoke_cli_inproc as run
         rs,oj="raise SystemExit('x')",["--offline","--json"]
@@ -174,7 +150,6 @@ class CiShardRunnerTest(unittest.TestCase):
                 if w:self.assertIn(w,out)
                 if e:self.assertEqual(e[1],{r["name"]:r["status"]for r in json.loads(out)["results"]}[e[0]])
         self.assertEqual(2,run(g.main,["--root",str(ROOT/"no-dir")])[0])
-
     def test_concurrent_two_worktree_isolation(self):
         import os,shutil,site;py=sys.executable if importlib.util.find_spec("pytest") else shutil.which("python3");self.assertIsNotNone(py)
         ks=("CHAOS_ENGINE_STATE_DIR","XDG_STATE_HOME","HOME","TMPDIR");ub=site.getuserbase()
@@ -188,6 +163,5 @@ class CiShardRunnerTest(unittest.TestCase):
             self.assertEqual(["k"],[p.name for p in src.iterdir()])
             for a,b in("ab","ba"):
                 for i in range(1,5):ns={p.name for p in(top/a/str(i)).iterdir()};self.assertIn(a,ns);self.assertNotIn(b,ns)
-
 if __name__ == "__main__":
     unittest.main()
