@@ -515,7 +515,7 @@ def _load_schema3_tools() -> dict[str, dict[str, object]]:
         raise ValueError(
             "ChaosEngine dependency specification is missing "
             "(wiped or incomplete `.chaos-engine` runtime). fix-next: run the "
-            "ChaosEngine install one-liner from INSTALL.md, then "
+            "ChaosEngine install one-liner from self-install.md, then "
             f"`{cli} .chaos-engine/install.py doctor --project .`"
         ) from error
     document = json.loads(raw)
