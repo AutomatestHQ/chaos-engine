@@ -396,6 +396,7 @@ The harness sets these itself. They are not owner switches.
 | `CHAOS_ENGINE_USER_PAYLOAD` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.js#L553) |
 | `CHAOS_ENGINE_USER_RECEIPT` | Override the user-receipt.json path inspected by update_check.payload_freshness_notice(). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/update_check.py#L299) |
 | `CHAOS_ENGINE_WATCHED` | When 0, false, or no, treat the run as unattended for the run-discipline guard. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/run_discipline.py#L16) |
+| `CHAOS_GATE_DISABLED_TOOLS` | Tool names the chaos gate hides from both tools/list and tools/call. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_entry_gate_server.py#L76) |
 | `CHAOS_MCP_BROKER_SOCK` | Socket endpoint for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L601) |
 | `CHAOS_MCP_BROKER_TOKEN` | Bearer token for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L601) |
 | `CHAOS_NICE` | Nice level exported by filmcraft_env on Linux. | Set by the harness, not an owner switch. | [owner](../../addons/artcraft-suite/scripts/artcraft_ctl.py#L503) |
