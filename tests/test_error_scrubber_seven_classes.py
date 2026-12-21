@@ -24,6 +24,21 @@ class ErrorScrubberTests(unittest.TestCase):
         self.assertNotIn("xxxx", out)
         self.assertEqual(len(scrub("y" * 900, max_chars=100)), 100)
         self.assertEqual(scrub(None), "")
+    def test_header_form_secrets_on_gate_path(self):
+        from runtime.mcp_entry_gate_server import _scrub
+        raw = (
+            "fail Cookie: sid=COOKIESECRET\n"
+            "X-API-Key: APIKEYSECRET\n"
+            "X-Auth-Token: AUTHTOKSECRET\n"
+            "X-CE-MCP-Token: MCPTOKSECRET\n"
+            "Set-Cookie: id=SETCOOKIESECRET; HttpOnly\n"
+            "Proxy-Authorization: Basic PROXYSECRET"
+        )
+        out = _scrub(raw, 2000)
+        for leak in ("COOKIESECRET", "APIKEYSECRET", "AUTHTOKSECRET", "MCPTOKSECRET", "SETCOOKIESECRET", "PROXYSECRET"):
+            self.assertNotIn(leak, out)
+        self.assertIn("Cookie: <redacted>", out)
+        self.assertIn("X-API-Key: <redacted>", out)
     def test_mcp_cli_wiring(self):
         from runtime import mcp_cli
         msg = mcp_cli._format_error(Path("/nonexistent-proj"), "s", "t", RuntimeError("boom ya29.zzz ?token=abc"))

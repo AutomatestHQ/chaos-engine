@@ -1,10 +1,11 @@
-"""7-class error scrubber for subprocess, MCP and HTTP error text (#1170). Stdlib only."""
+"""7-class error scrubber plus header-form secrets for subprocess, MCP and HTTP error text (#1170). Stdlib only."""
 from __future__ import annotations
 import re
 _HTML_RE = re.compile(r"(?is)<!doctype\s+html|<html[\s>]")
 _TITLE_RE = re.compile(r"(?is)<title[^>]*>(.*?)</title>")
 _STATUS_RE = re.compile(r"\b([1-5]\d\d)\b")
 RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?im)\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-ce-mcp-token)\s*:\s*.+?(?=\s+(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s|\s+https?://|\s+at\s|$)"), r"\1: <redacted>"),
     (re.compile(r"AIza[0-9A-Za-z_-]{35}"), "<redacted:api-key>"),
     (re.compile(r"\bAQ\.[0-9A-Za-z._-]+"), "<redacted:session-token>"),
     (re.compile(r"\bya29\.[0-9A-Za-z._-]+"), "<redacted:oauth-token>"),
