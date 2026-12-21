@@ -513,9 +513,22 @@ def _resolved_identity_state(event: dict, host: str):
     return (effective_sid, res.tier, res.degraded, raw_fields)
 def _is_exempt_shell(tool_name: str, tool_input: object) -> bool:
     exempt_mod = _identity_runtime_mod("exempt_commands")
-    if exempt_mod is None:
+    if exempt_mod is None or not isinstance(tool_input, dict):
         return False
-    return bool(exempt_mod.is_exempt_tool_call(tool_name, tool_input))
+    if not exempt_mod.is_exempt_tool_call(tool_name, tool_input):
+        return False
+    cmd = ""
+    for key in ("command", "cmd", "CommandLine"):
+        val = tool_input.get(key)
+        if isinstance(val, str) and val.strip():
+            cmd = val.strip()
+            break
+    if not cmd:
+        return False
+    expanded = symmetric_argv((cmd,), Path.cwd())
+    if any(item == _UNINSPECTED_PROCESS for item in expanded):
+        return False
+    return all(exempt_mod.is_exempt_command(item)[0] for item in expanded if item)
 def _harness_user_data_dir() -> Path:
     override = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
     if override:

@@ -567,7 +567,13 @@ def main(argv: list[str] | None = None) -> int:
         skills_dir = root / "harness" / "skills"
         if not skills_dir.is_dir():
             skills_dir = root / "skills"
-        skills = [{"id": skill_md.parent.name, "skill_tools": []} for skill_md in sorted(skills_dir.glob("*/SKILL.md"))]
+        skills = []
+        for skill_md in sorted(skills_dir.glob("*/SKILL.md")):
+            front, _body = _extract_frontmatter(skill_md.read_text(encoding="utf-8"))
+            tools = front.get("skill_tools") or front.get("allowed-tools") or front.get("permissions") or []
+            if isinstance(tools, str):
+                tools = [part.strip() for part in tools.replace(",", " ").split() if part.strip()]
+            skills.append({"id": skill_md.parent.name, "skill_tools": [str(t) for t in tools]})
         print(json.dumps(export_tenant(a.export_copilotkit_openbot, skills)))
         return 0
     if a.materialize is not None:

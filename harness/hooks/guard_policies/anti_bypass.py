@@ -139,6 +139,13 @@ def anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: 
         return "Secret/sandbox guard failed to load (fail-closed); repair _secret_sandbox_guard.py."
     if _ssg is not None and (sr := _ssg.indirect_secret_read_reason(tool_name, tool_input, raw_commands)):
         return sr
+    try:
+        from runtime.cob_crush import file_access_guard
+        access = file_access_guard(tool_name, tool_input, cwd)
+        if access:
+            return access
+    except Exception:
+        return "File access guard failed closed."
     if isinstance(tool_input, dict):
         try:
             payload = _G["_kernel"].extract_file_payload(tool_name, tool_input)

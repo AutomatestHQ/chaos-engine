@@ -117,6 +117,7 @@ def store_text(text: str, *, name: str, project: Path | None = None, redacted: b
         if _engine(conn) == "fts5":
             conn.execute("INSERT INTO outputs_fts(rowid, body) VALUES (?, ?)", (row_id, text))
         conn.commit()
+        evict_aged_tools([{"kind": "tool", "digest": str(row_id)}, {"kind": "tool", "digest": name}, {"kind": "user"}], max(0, len(text.encode("utf-8")) // 4))
         return row_id, text
     except Exception:
         conn.rollback()

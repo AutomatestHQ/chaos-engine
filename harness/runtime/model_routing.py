@@ -615,7 +615,9 @@ def select_candidate(
         cost = c.get("cost_class", "")
         if cost in ("cheap", "strong") and not paid_receipt:
             continue
-        return dict(c)
+        picked = dict(c)
+        picked["call_route"] = route_for(str(c.get("auth_kind") or c.get("sign_in") or ""), str(c.get("endpoint_host") or c.get("host") or ""), str(c.get("model_id") or c.get("alias") or ""))
+        return picked
     return None
 def qualify_candidate(
     alias: str, trials: int | list[bool] | tuple[bool, ...], min_k: int = 3, ledger_path: Path | None = None,

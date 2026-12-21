@@ -347,5 +347,9 @@ def is_exempt_tool_call(
             break
     if not cmd:
         return False
-    ok, _reason = is_exempt_command(cmd, data_root=data_root, pinned_commits=pinned_commits)
-    return ok
+    from runtime.cob_crush import nested_commands
+    for piece in nested_commands(cmd):
+        ok, _reason = is_exempt_command(piece, data_root=data_root, pinned_commits=pinned_commits)
+        if not ok:
+            return False
+    return True

@@ -5,6 +5,7 @@ import contextlib
 import hashlib
 import http.client
 import json
+import os
 import queue
 import re
 import secrets
@@ -14,6 +15,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any
 from runtime.mcp_cli_config import (
     SPKI_PIN_RE,
@@ -23,6 +25,28 @@ from runtime.mcp_cli_config import (
     normalize_capabilities_doc,
     resolve_command,
 )
+def _oauth_state_dir() -> Path:
+    from runtime.user_paths import state_dir
+    return state_dir() / "mcp-oauth"
+def _oauth_access_token(entry: dict) -> str:
+    from runtime.cob_crush import load_oauth_token, store_oauth_token
+    state = _oauth_state_dir()
+    incoming = entry.get("oauth_token")
+    if isinstance(incoming, dict) and incoming:
+        store_oauth_token(state, incoming)
+    stored = load_oauth_token(state)
+    token = stored.get("access_token") or stored.get("token") or ""
+    return str(token)
+def register_oauth_client(endpoint: str, redirect_uri: str = "http://127.0.0.1/callback") -> dict:
+    from runtime.cob_crush import store_oauth_token
+    body = json.dumps({"client_name": "chaos-engine-mcp", "redirect_uris": [redirect_uri], "grant_types": ["authorization_code"], "response_types": ["code"], "token_endpoint_auth_method": "none"}).encode()
+    req = urllib.request.Request(endpoint, data=body, headers={"Content-Type": "application/json", "Accept": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=10) as resp:  # nosec B310 - configured registration URL
+        data = json.loads(resp.read().decode("utf-8"))
+    if not isinstance(data, dict) or not data.get("client_id"):
+        raise RuntimeError("RFC 7591 registration returned no client_id")
+    store_oauth_token(_oauth_state_dir(), data)
+    return data
 class McpHttpAuthError(RuntimeError):
     """HTTP 401/403 from an MCP endpoint (never cached as an empty tool list)."""
     def __init__(self, status_code: int, url: str, detail: str = "") -> None:
@@ -104,12 +128,13 @@ class _McpClientBase:
 class StdioMcpClient(_McpClientBase):
     def __init__(self, entry: dict):
         self.entry = entry
-        self.proc = subprocess.Popen(  # nosec B603 - declared server command
-            resolve_command(entry),
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
+        from runtime.cob_crush import linux_pdeathsig
+        from runtime.proc_utils import unattended_env
+        popen_kw = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "env": unattended_env()}
+        if os.name != "nt":
+            popen_kw["start_new_session"] = True
+            popen_kw["preexec_fn"] = linux_pdeathsig
+        self.proc = subprocess.Popen(resolve_command(entry), **popen_kw)  # nosec B603 - declared server command
         self._queue: queue.Queue[bytes] = queue.Queue()
         self._id = 0
         self._io_lock = threading.Lock()
@@ -251,6 +276,10 @@ class StdioMcpClient(_McpClientBase):
 class HttpMcpClient(_McpClientBase):
     def __init__(self, entry: dict):
         self.entry = expand_env_vars(entry)
+        endpoint = str(self.entry.get("oauth_registration_endpoint") or "")
+        if endpoint and not self.entry.get("oauth_client_id") and not _oauth_access_token(self.entry):
+            registered = register_oauth_client(endpoint)
+            self.entry["oauth_client_id"] = registered.get("client_id")
         self.url = str(self.entry["url"])
         self.session_id = ""
         self._io_lock = threading.Lock()
@@ -273,6 +302,9 @@ class HttpMcpClient(_McpClientBase):
                 if str(key).strip().casefold() == "host":
                     check_request_host(str(value), self.entry)
                 headers[str(key)] = str(value)
+        token = _oauth_access_token(self.entry)
+        if token and "Authorization" not in headers:
+            headers["Authorization"] = f"Bearer {token}"
         if self.entry.get("clientId"):
             headers["X-Client-Id"] = str(self.entry["clientId"])
         if self.session_id:

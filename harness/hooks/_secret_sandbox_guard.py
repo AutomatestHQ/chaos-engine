@@ -96,12 +96,12 @@ def indirect_secret_read_reason(tool_name: str, tool_input: object, raw_commands
     """Block direct/indirect reads of secrets (.env*, *credentials*.json, SSH keys, .npmrc/.pypirc)."""
     if isinstance(tool_input, dict) and tool_name.casefold() in _READ_TOOL_NAMES:
         for val in _iter_path_values(tool_input):
-            candidate = Path(val)
-            if not candidate.is_absolute():
-                try:
-                    confined_path(Path.cwd(), Path.cwd() / candidate)
-                except (ValueError, OSError):
-                    return "Blocked path escape outside the project root."
+            candidate = Path(val).expanduser()
+            try:
+                from runtime.cob_crush import confine_claimed, project_root
+                confine_claimed(project_root(Path.cwd()), candidate if candidate.is_absolute() else Path.cwd() / candidate)
+            except (ValueError, OSError):
+                return "Blocked path escape outside the project root."
             hit = _has_disallowed_secret_token(val)
             if hit:
                 return f"Blocked secret file read ({hit}); ask owner for redacted values instead of reading credentials."

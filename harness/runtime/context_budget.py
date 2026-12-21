@@ -223,6 +223,7 @@ def effective_token_budget(
         if normalized in {"ultra-lean", "balanced", "deep"}:
             return normalized, True
     if budget_info.get("enabled"):
+        compaction_reserve(int(budget_info.get("thinking_tokens") or 0))
         return "ultra-lean", False
     return "balanced", False
 def protected_truth_block(identity_text: str) -> str:

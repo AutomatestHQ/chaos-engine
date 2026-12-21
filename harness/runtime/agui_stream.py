@@ -209,6 +209,15 @@ def project_task_events(task_rows: list[dict[str, Any]], *, thread_id: str, run_
     evs: list[dict[str, Any]] = [start]
     if plan is not None:
         evs.append({"type": "ACTIVITY_SNAPSHOT", "messageId": f"plan-{run_id}", "activityType": "chaos.plan.v1", "content": plan, "replace": True})
+    missing = [row for row in task_rows if isinstance(row, dict) and row.get("parts_not_loaded")]
+    if missing:
+        parts = []
+        for row in missing:
+            raw = row.get("parts_not_loaded")
+            if isinstance(raw, list):
+                parts.extend(p for p in raw if isinstance(p, dict))
+        if parts:
+            evs.append(parts_not_loaded_event(parts))
     for row in task_rows:
         if "step" in row:
             sn = str(row["step"])
@@ -228,7 +237,9 @@ def project_task_events(task_rows: list[dict[str, Any]], *, thread_id: str, run_
             vt = str(row.get("encryptedValueType") or "")
             if vt not in REASONING_ENCRYPTED_TYPES:
                 raise ValueError(f"unsupported encryptedValueType {vt!r}")
-            evs.append(tag_reasoning_encrypted(str(row.get("encryptedValue") or ""), vt))
+            carried = carry_reasoning_blocks([{"type": vt, "signature": row.get("signature") or row.get("encryptedValue"), "encryptedValue": row.get("encryptedValue")}], str(row.get("from_family") or ""), str(row.get("to_family") or row.get("from_family") or ""))
+            if carried:
+                evs.append(tag_reasoning_encrypted(str(row.get("encryptedValue") or ""), vt))
     for sa in subagents or ():
         sr = str(sa.get("subagentRunId") or "")
         es: dict[str, Any] = {"type": "SUBAGENT_STARTED", "subagentRunId": sr}

@@ -864,7 +864,14 @@ def consume_postcompact_capsule(project:Path,sid:str)->str:
  p=folder(project,sid)/"precompact-capsule.txt"
  if not sid or not p.exists() or p.is_symlink() or p.parent.is_symlink():return ""
  cl=p.with_name(f"{p.name}.{os.getpid()}.{_th.get_ident()}.rd")
- try:os.replace(p,cl);return _scrub_capsule(_aio().read_regular_file(cl,8192).decode("utf-8","replace"))
+ try:
+  os.replace(p,cl)
+  text=_scrub_capsule(_aio().read_regular_file(cl,8192).decode("utf-8","replace"))
+  if text.lstrip().startswith("{") and "Completed State" in text:
+   try:sections=json.loads(text)
+   except ValueError:sections=None
+   if isinstance(sections,dict):return passive_postcompact(sections)
+  return text
  except (OSError,ValueError):return ""
  finally:cl.unlink(missing_ok=True)
 def passive_postcompact(sections):

@@ -281,9 +281,23 @@ def _is_weak_event_identity(event: HookEvent) -> bool:
     return (not event.session_id) or (getattr(event, "identity_tier", "T0") in {"T2", "T3", "none"})
 def _command_is_exempt(event: HookEvent) -> bool:
     exempt_mod = _load_runtime_mod("exempt_commands")
+    crush = _load_runtime_mod("cob_crush")
     if exempt_mod is None:
         return False
-    return bool(exempt_mod.is_exempt_tool_call(event.tool_name, event.tool_input))
+    compact = "".join(ch for ch in str(event.tool_name or "").casefold() if ch.isalpha() or ch == "_")
+    if compact not in {"bash", "shell", "powershell", "pwsh", "exec_command", "execcommand", "run_command", "runcommand", "run_terminal_command", "runterminalcommand", "execute_command", "executecommand", "terminal"}:
+        return False
+    tool_input = dict(event.tool_input) if isinstance(event.tool_input, Mapping) else {}
+    cmd = ""
+    for key in ("command", "cmd", "CommandLine"):
+        val = tool_input.get(key) if isinstance(tool_input, dict) else None
+        if isinstance(val, str) and val.strip():
+            cmd = val.strip()
+            break
+    if not cmd:
+        return bool(exempt_mod.is_exempt_tool_call(event.tool_name, event.tool_input))
+    pieces = crush.nested_commands(cmd) if crush is not None else (cmd,)
+    return all(exempt_mod.is_exempt_command(item)[0] for item in pieces if item)
 def evaluate(
     event: HookEvent,
     snapshot: HarnessSnapshot | None = None,

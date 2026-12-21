@@ -59,6 +59,9 @@ def overlay_dirty(worktree: Path, base_db: Path, overlay_db: Path, *, indexed_sh
   after = base_db.read_bytes() if base_db.is_file() else b""
   if before != after:
     raise RuntimeError("base graph mutated")
+  from runtime.cob_crush import checker_active
+  if dirty and any(checker_active(worktree, worktree / rel) for rel in dirty) and __import__("os").environ.get("CHAOS_ENGINE_DIAGWAIT") == "1":
+    settle_dirty(lambda: len(dirty))
   return {"identity": ident, "dirty": dirty, "shadowed": shadowed, "dirty_tree_sha256": digest, "base_unchanged": True}
 def code_answer(payload: dict | None, *, indexed: bool) -> dict:
   if not indexed:

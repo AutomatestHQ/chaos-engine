@@ -210,6 +210,90 @@ def store_oauth_token(state_dir: Path, token: dict) -> Path:
     path.write_text(json.dumps(token), encoding="utf-8")
     os.chmod(path, 0o600)
     return path
+def load_oauth_token(state_dir: Path) -> dict:
+    path = Path(state_dir) / "mcp-oauth.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+def nested_commands(command: str) -> tuple[str, ...]:
+    text = str(command or "")
+    found = [text] if text else []
+    for match in re.finditer(r"\$\(([^()]*)\)|`([^`]*)`", text):
+        inner = (match.group(1) or match.group(2) or "").strip()
+        if inner:
+            found.append(inner)
+    for match in re.finditer(r"(?:^|[\s;|&])(?:[\w./-]*/)?(?:ba|z|da)?sh\s+-c\s+(['\"])(.*?)\1", text):
+        if match.group(2).strip():
+            found.append(match.group(2).strip())
+    for match in re.finditer(r"(?:python3?(?:\.\d+)?\s+-c|node\s+-e)\s+(['\"])(.*?)\1", text):
+        if match.group(2).strip():
+            found.append(match.group(2).strip())
+    return tuple(dict.fromkeys(found))
+def linux_pdeathsig() -> None:
+    if os.name != "posix" or not hasattr(os, "uname") or os.uname().sysname != "Linux":
+        return
+    try:
+        import ctypes, signal
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGTERM)
+    except Exception:
+        pass
+def project_root(start: Path) -> Path:
+    cur = Path(start).resolve(strict=False)
+    for cand in (cur, *cur.parents):
+        if (cand / ".git").exists() or (cand / ".chaos-engine").exists():
+            return cand
+    return cur
+def claimed_inside(root: Path, candidate: Path) -> bool:
+    raw = Path(candidate)
+    root_real = Path(root).resolve(strict=False)
+    if not raw.is_absolute():
+        return True
+    if ".." in raw.parts:
+        return True
+    text, base = str(raw), str(root_real)
+    return text == base or text.startswith(base + os.sep)
+def confine_claimed(root: Path, candidate: Path) -> Path:
+    raw = Path(candidate)
+    target = raw if raw.is_absolute() else Path(root) / raw
+    if claimed_inside(root, raw):
+        return confine(root, target)
+    return target.resolve(strict=False)
+def read_state_path(root: Path) -> Path:
+    return Path(root) / ".chaos-engine-state" / "read-files.json"
+def file_access_guard(tool_name: str, tool_input: object, cwd: Path, session_id: str = "") -> str:
+    if not isinstance(tool_input, dict):
+        return ""
+    root = project_root(cwd)
+    kind = str(tool_name or "").casefold().replace("_", "")
+    paths = []
+    for key in ("file_path", "path", "Path", "AbsolutePath", "target"):
+        val = tool_input.get(key)
+        if isinstance(val, str) and val.strip():
+            paths.append(val.strip())
+    sid = session_id or "hook"
+    state = read_state_path(root)
+    reads = kind in {"read", "readfile", "viewfile", "view", "grep", "grepsearch"}
+    writes = kind in {"write", "edit", "multiedit", "applypatch", "patch", "writefile", "strreplace"}
+    for raw in paths:
+        try:
+            resolved = confine_claimed(root, Path(raw).expanduser())
+        except (ValueError, OSError):
+            return "Blocked path escape outside the project root."
+        if writes:
+            stale = stale_write(state, sid, resolved)
+            if stale:
+                return stale
+        if reads and resolved.is_file():
+            try:
+                if resolved.stat().st_size <= 8 * 1024 * 1024:
+                    record_read(state, sid, resolved)
+            except OSError:
+                pass
+    return ""
 def main(argv: list[str] | None = None) -> int:
     import argparse, sys
     p = argparse.ArgumentParser(prog="tool.py recall")

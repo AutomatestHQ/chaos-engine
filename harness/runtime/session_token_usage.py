@@ -227,6 +227,7 @@ def summarize(session_id: str, project: Path | None = None) -> dict[str, object]
             "storesPrompts": False,
             "storesPaths": False,
         },
+        "normalized_usage": normalized_usage({"input": totals.get("prompt_tokens") or totals.get("promptTokens"), "cache_read": totals.get("cache_read_tokens")}, {"verified": False, "absent_cache_read": "unknown"}),
     }
 def format_retrospective(summary: dict[str, object]) -> str:
     """Short retrospective paragraph for the Learning Session user summary."""
