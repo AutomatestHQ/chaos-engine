@@ -130,7 +130,6 @@ class FakeGitHub:
             return Response(tarball(self.files))
         raise urllib.error.HTTPError(url, 404, "unexpected", {}, None)
 def download(fake: FakeGitHub, destination: Path) -> Path:
-    # URL assertions require a cold blob cache. A warm git-oid cache skips the GET.
     cache = destination / "blob-cache"
     cache.mkdir(parents=True, exist_ok=True)
     with mock.patch.object(BOOT.time, "sleep"), mock.patch.dict(os.environ, {"CHAOS_ENGINE_CACHE_DIR": str(cache)}):
@@ -162,7 +161,6 @@ class RootLayoutTest(unittest.TestCase):
         fake = FakeGitHub(dict(SOURCE), fail_recursive=True)
         tampered = dict(SOURCE, **{"install.py": b"# evil\n"})
         with _TD() as temporary, mock.patch.object(fake, "__call__", wraps=fake.__call__), mock.patch.object(BOOT.time, "sleep"):
-            # Cold cache: a warm git-oid hit skips the tarball integrity check.
             cache = Path(temporary) / "blob-cache"
             cache.mkdir(parents=True, exist_ok=True)
             original = FakeGitHub.__call__
@@ -373,8 +371,6 @@ class KnownSizeDownloadProgressTest(unittest.TestCase):
 class WrapperDefaultTest(unittest.TestCase):
     def resolve_sh(self, *args: str, **env: str) -> list[str]:
         clean = {k: v for k, v in os.environ.items() if not k.startswith("CHAOS_ENGINE_")}
-        # Another test in the same worker can leave JAVA_HOME at a temp dir; the
-        # installer's JDK preflight then fails before resolve-only prints.
         clean.pop("JAVA_HOME", None)
         clean.update(env, CHAOS_ENGINE_RESOLVE_ONLY="1")
         with _TD() as temporary:

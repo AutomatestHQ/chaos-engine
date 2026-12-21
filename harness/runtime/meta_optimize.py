@@ -272,12 +272,22 @@ def review(project: Path | None = None) -> dict[str, Any]:
 
 
 def _skill_lifecycle(root: Path) -> dict[str, Any]:
+    import re
     from runtime.learning import owner_repo, reject_duplicate, stale_skill_anchors
+    citations: dict[str, list[str]] = {}
+    skills_dir = root / "harness" / "skills"
+    if skills_dir.is_dir():
+        for sm in sorted(skills_dir.glob("*/SKILL.md"))[:40]:
+            txt = sm.read_text(encoding="utf-8", errors="ignore")
+            refs = sorted(set(re.findall(r"(?:harness/)?runtime/[A-Za-z0-9_./-]+\.py", txt)))
+            if refs:
+                citations[sm.parent.name] = refs
     return {
         "owner": owner_repo("chaos-engine"),
         "duplicateFloor": 0.75,
         "sampleDuplicate": reject_duplicate("review packet findings", "review packet findings"),
-        "stale": stale_skill_anchors([], {}, []),
+        "stale": stale_skill_anchors([], citations, []),
+        "anchorCount": sum(len(v) for v in citations.values()),
         "project": str(root),
     }
 def write_review(document: dict[str, Any], project: Path | None = None) -> Path:

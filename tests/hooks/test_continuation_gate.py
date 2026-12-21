@@ -1,19 +1,15 @@
 """Unit tests for hooks/continuation_gate.py (Issue #495 REQ-2..REQ-5)."""
-
 from __future__ import annotations
-
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 _ROOT = Path(__file__).resolve().parents[2]
 _HOOKS = _ROOT / "harness" / "hooks"
 if not _HOOKS.is_dir():
     _HOOKS = _ROOT / "hooks"
 sys.path.insert(0, str(_HOOKS))
 import continuation_gate as cg  # noqa: E402
-
 class ContinuationGateTest(unittest.TestCase):
     def test_decision_function_covers_all_req5_ac1_cases(self) -> None:
         self.assertFalse(cg.evaluate_continuation(ledger_active=False)["continue_loop"])
@@ -43,11 +39,9 @@ class ContinuationGateTest(unittest.TestCase):
         r_cmp = cg.evaluate_continuation(ledger_active=True, open_items=[{"id": "I2"}], compaction_pending=True)
         self.assertFalse(r_cmp["continue_loop"])
         self.assertEqual("compaction_pending", r_cmp["reason"])
-
     def test_split_depth_cap_prevents_infinite_splitting(self) -> None:
         self.assertEqual("split I1", cg.next_action_after_failures("I1", failed_checks=2, split_depth=0))
         self.assertIn("blocked: needs-orchestrator", cg.next_action_after_failures("I1.1", failed_checks=2, split_depth=1))
-
     def test_working_tree_fingerprint_invalidates_on_uncommitted_edit(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -57,7 +51,6 @@ class ContinuationGateTest(unittest.TestCase):
             f.write_text("x = 2\n", encoding="utf-8")
             fp2 = cg.working_tree_fingerprint(root, ["mod.py"])
             self.assertNotEqual(fp1, fp2)
-
     def test_scratchpad_stays_within_60_lines_and_overflows_decisions(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tasks_dir = Path(td)
@@ -76,11 +69,9 @@ class ContinuationGateTest(unittest.TestCase):
             self.assertLessEqual(len(scratch_lines), cg.SCRATCHPAD_MAX_LINES)
             self.assertTrue(decisions.is_file())
             self.assertIn("Decision 0", decisions.read_text(encoding="utf-8"))
-
     def test_run_check_command_handles_missing_binary_and_timeout(self) -> None:
         import subprocess
         from unittest import mock
-
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             res = cg.run_check_command(root, "definitely-missing-ce-binary-xyz --version", [])
@@ -91,6 +82,5 @@ class ContinuationGateTest(unittest.TestCase):
                 timed = cg.run_check_command(root, "sleep 10", [], timeout=1)
             self.assertEqual(124, timed["returncode"])
             self.assertTrue(any("timed out" in line for line in timed["tail"]))
-
 if __name__ == "__main__":
     unittest.main()

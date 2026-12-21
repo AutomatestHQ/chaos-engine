@@ -6,18 +6,14 @@ ASR word timestamps (seconds) merge into speech spans; any span >= MIN_SPEECH_S
 → FAIL. Missing cues/asr → FAIL.
 """
 from __future__ import annotations
-
 import json
 import re
 import sys
 from pathlib import Path
 from typing import Any
-
 MIN_SPEECH_S = 0.30  # 300 ms
 MIN_COVERED_RATIO = 0.50
 DEFAULT_MERGE_GAP_S = 0.35
-
-# Generic non-speech / hall filter tokens (project-neutral; no client names).
 _HALL_EXACT = frozenset({
     "[music]", "(music)", "[applause]", "(applause)",
     "[laughter]", "(laughter)", "[silence]", "(silence)",
@@ -30,7 +26,6 @@ _HALL_RE = re.compile(
     r"copyright|all rights reserved"
     r")\b"
 )
-
 def is_hall_text(text: str) -> bool:
     """True when cue/ASR text looks like a non-speech / hall filler."""
     raw = (text or "").strip()
@@ -43,14 +38,12 @@ def is_hall_text(text: str) -> bool:
     if re.fullmatch(r"[\[\(][^\]\)]+[\]\)]", raw):
         return True
     return False
-
 def _seconds(value: Any) -> float | None:
     """Coerce a timestamp to seconds. Accepts s / start / start_ms."""
     if value is None:
         return None
     if isinstance(value, (int, float)):
         number = float(value)
-        # Heuristic: large integers are milliseconds.
         if number >= 1000 and abs(number - round(number)) < 1e-9:
             return number / 1000.0
         return number
@@ -76,11 +69,9 @@ def _seconds(value: Any) -> float | None:
         return float(text)
     except ValueError:
         return None
-
 def _span_seconds(item: dict) -> tuple[float, float] | None:
     start = item.get("s", item.get("start", item.get("start_ms", item.get("begin"))))
     end = item.get("e", item.get("end", item.get("end_ms", item.get("finish"))))
-    # Prefer explicit *_ms keys when both present without s/e.
     if "start_ms" in item and "s" not in item and "start" not in item:
         start = item.get("start_ms")
         if isinstance(start, (int, float)):
@@ -98,10 +89,8 @@ def _span_seconds(item: dict) -> tuple[float, float] | None:
     if b < a:
         a, b = b, a
     return a, b
-
 def _overlap(a0: float, a1: float, b0: float, b1: float) -> float:
     return max(0.0, min(a1, b1) - max(a0, b0))
-
 def load_asr_words(items: list[dict]) -> list[dict]:
     """Normalize ASR word dicts to {s,e,t} in seconds; drop halls."""
     out: list[dict] = []
@@ -119,7 +108,6 @@ def load_asr_words(items: list[dict]) -> list[dict]:
         out.append({"s": span[0], "e": span[1], "t": text})
     out.sort(key=lambda row: row["s"])
     return out
-
 def merge_asr_spans(
     words: list[dict], *, merge_gap: float = DEFAULT_MERGE_GAP_S,
 ) -> list[dict]:
@@ -146,14 +134,12 @@ def merge_asr_spans(
     if not is_hall_text(span_text):
         spans.append({"s": cur_s, "e": cur_e, "dur": cur_e - cur_s, "text": span_text})
     return spans
-
 def human_cues(cues: list[dict]) -> list[dict]:
     """Return speech cues that count toward coverage.
 
     Coverage requires JSON ``human: true`` (see ``human_cue.is_human_json_cue``).
     ASS Style/Name ``Human`` is L63-only and does **not** count here.
     """
-    # Local import keeps the helper optional for consumers that only ship this file.
     try:
         from human_cue import is_human_json_cue  # type: ignore
     except ImportError:  # pragma: no cover - same-dir load via craft_qc
@@ -174,7 +160,6 @@ def human_cues(cues: list[dict]) -> list[dict]:
                 sys.modules[spec.name] = prev
             raise
         is_human_json_cue = mod.is_human_json_cue
-
     out: list[dict] = []
     for cue in cues:
         if not isinstance(cue, dict):
@@ -182,7 +167,6 @@ def human_cues(cues: list[dict]) -> list[dict]:
         text = str(cue.get("t") or cue.get("text") or cue.get("content") or "")
         if is_hall_text(text):
             continue
-        # L64: JSON human: true only (non-hall text without the flag does not count).
         if not is_human_json_cue(cue):
             continue
         span = _span_seconds(cue)
@@ -190,7 +174,6 @@ def human_cues(cues: list[dict]) -> list[dict]:
             continue
         out.append({"s": span[0], "e": span[1], "t": text[:80]})
     return out
-
 def evaluate(
     cues: list[dict] | None,
     asr: list[dict] | None,
@@ -251,7 +234,6 @@ def evaluate(
         "min_speech_s": min_speech_s,
         "min_covered_ratio": min_covered_ratio,
     }
-
 def load_json_list(path: Path) -> list[dict] | None:
     if not path.is_file():
         return None
@@ -267,6 +249,4 @@ def load_json_list(path: Path) -> list[dict] | None:
     if isinstance(data, list):
         return data
     return None
-
-# Back-compat aliases used by craft_qc / tests.
 MIN_SPEECH_MS = int(MIN_SPEECH_S * 1000)

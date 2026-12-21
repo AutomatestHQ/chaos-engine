@@ -1,7 +1,5 @@
 """Ceremony tier, compact small entry, guards, memory template, and the small reviewer."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -11,16 +9,13 @@ import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, rules_root, runtime_root, skills_root, tool_entry  # noqa: E402
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 TIER = _load("ce_ceremony_tier_437", runtime_root(ROOT) / "ceremony_tier.py")
 TOOL = _load("ce_tool_437", tool_entry(ROOT))
 GATE = _load("ce_delegation_gate_437", hooks_root(ROOT) / "delegation_gate.py")
@@ -29,14 +24,12 @@ DELETE = _load("ce_delete_guard_437", runtime_root(ROOT) / "delete_guard.py")
 SECRET = _load("ce_secret_guard_437", runtime_root(ROOT) / "secret_guard.py")
 ETHICS = _load("ce_ethics_437", rules_root(ROOT) / "ethics_check.py")
 MEMORY = _load("ce_memory_save_437", runtime_root(ROOT) / "memory_save.py")
-
 def _quiet_env() -> dict[str, str]:
     env = os.environ.copy()
     env["CHAOS_ENGINE_STORE_REFRESH"] = "0"
     env["CHAOS_ENGINE_TEST_REPO_GUARD"] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     return env
-
 class CeremonyTierTest(unittest.TestCase):
     def test_three_fixtures_per_tier_and_high_risk_wins_over_size(self) -> None:
         with _TD() as temporary:
@@ -80,7 +73,6 @@ class CeremonyTierTest(unittest.TestCase):
             recorded = TIER.record_tier(empty, small[0])
             self.assertEqual(small[0], TIER.load_tier(empty))
             self.assertEqual(recorded, TIER.tier_path(empty))
-
     def test_small_entry_is_at_most_4000_and_this_repo_stays_normal(self) -> None:
         with _TD() as temporary:
             empty = Path(temporary) / "empty"
@@ -104,7 +96,6 @@ class CeremonyTierTest(unittest.TestCase):
             self.assertGreater(len(bundled), 4000)
             saved = json.loads((large / ".chaos-engine-state" / "tier.json").read_text(encoding="utf-8"))
             self.assertEqual("normal", saved["tier"])
-
     def test_tool_entry_on_the_small_fixture_prints_small(self) -> None:
         with _TD() as temporary:
             empty = Path(temporary) / "empty"
@@ -120,7 +111,6 @@ class CeremonyTierTest(unittest.TestCase):
             self.assertEqual(0, completed.returncode, completed.stderr)
             self.assertIn("ChaosEngine tier: small", completed.stdout)
             self.assertLessEqual(len(completed.stdout), 4000)
-
     def test_guards_still_deny_under_small(self) -> None:
         with _TD() as temporary:
             repo = Path(temporary)
@@ -141,7 +131,6 @@ class CeremonyTierTest(unittest.TestCase):
             after_ethics = ETHICS.assessment_block_reason(("https://example.test/exam/submit",), None, repo)
             self.assertEqual(ETHICS.DENY_REASON, before_ethics)
             self.assertEqual(before_ethics, after_ethics)
-
     def test_small_product_change_denial_names_the_command_and_fields(self) -> None:
         with _TD() as temporary:
             root = Path(temporary)
@@ -154,7 +143,6 @@ class CeremonyTierTest(unittest.TestCase):
             self.assertIn("python3 .chaos-engine/tool.py delegation record", denied)
             self.assertIn("Fields: rung, free, effort, brief, why", denied)
             self.assertIn("--rung paid", denied)
-
     def test_small_readonly_reviewer_does_not_allow_a_free_writer_command(self) -> None:
         with _TD() as temporary:
             root = Path(temporary)
@@ -163,7 +151,6 @@ class CeremonyTierTest(unittest.TestCase):
             denied = GATE.writer_block("run_terminal_command", tool_input, ("opencode run --variant low",), root, now=1_000.0) or ""
             self.assertIn("receipt", denied)
             self.assertNotIn("does not need a paid-rung receipt", denied)
-
     def test_historical_writer_denial_is_unchanged_without_a_small_tier(self) -> None:
         with _TD() as temporary:
             root = Path(temporary)
@@ -171,7 +158,6 @@ class CeremonyTierTest(unittest.TestCase):
             denied = GATE.writer_block("spawn_subagent", editing, (), root, now=1_000.0) or ""
             self.assertIn("record a receipt", denied)
             self.assertNotIn("Fields: rung, free, effort, brief, why", denied)
-
     def test_memory_template_dry_run_is_unchanged_and_writes_nothing(self) -> None:
         with _TD() as temporary:
             work = Path(temporary)
@@ -198,7 +184,6 @@ class CeremonyTierTest(unittest.TestCase):
             direct = MEMORY.intercept(["save", "--dry-run", "--stdin"], stdin=MEMORY.template_text())
             self.assertEqual((0, MEMORY.template_text(), ""), direct)
             self.assertEqual([], list(work.iterdir()))
-
     def test_ceremony_fields_warn_over_budget_and_do_not_block(self) -> None:
         obs = {"proof_required": False, "ceremony": {"tier": "small", "harnessCalls": 9, "harnessChars": 25000, "references": ["delivery-cycle.md", "ui-delivery.md", "bot-entry.md"], }, }
         receipt = PRE_DONE.ceremony_receipt(obs)
@@ -213,7 +198,6 @@ class CeremonyTierTest(unittest.TestCase):
         self.assertFalse(any("ceremony warning" in item or "over" in item for item in findings))
         uncapped = {"ceremony": {"tier": "high-risk", "harnessCalls": 100, "harnessChars": 10**7, "references": ["a", "b", "c"], }}
         self.assertEqual([], PRE_DONE.ceremony_warnings(uncapped))
-
     def test_skill_says_not_to_read_gate_source(self) -> None:
         text = (skills_root(ROOT) / "chaos-engine" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("# ChaosEngine", text)
@@ -221,6 +205,5 @@ class CeremonyTierTest(unittest.TestCase):
         self.assertIn("# ChaosEngine", text)
         self.assertIn("chaos-engine tool pre-done", text)
         self.assertNotIn("Do not read `.chaos-engine/hooks/*.py`", text)
-
 if __name__ == "__main__":
     unittest.main()

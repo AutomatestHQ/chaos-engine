@@ -1,7 +1,5 @@
 """Doctor names each instruction-merge conflict (#167)."""
-
 from __future__ import annotations
-
 import importlib.util
 import io
 import json
@@ -11,12 +9,10 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -25,7 +21,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 class InstructionDoctorTests(unittest.TestCase):
     def test_doctor_text_and_json_name_each_conflict(self):
         install = _load("chaos_engine_installer_instruction_167", installer_entry(ROOT, "install.py"))
@@ -50,21 +45,18 @@ class InstructionDoctorTests(unittest.TestCase):
                 self.assertTrue(item["path"])
                 self.assertTrue(item["rule"])
                 self.assertTrue(item["fix"])
-
             args = install.parser().parse_args(["doctor", "--project", str(project)])
             with (mock.patch.dict("os.environ", {"CHAOS_ENGINE_USER_DIR": str(project / ".ce-user")}, ), mock.patch.object(install, "_doctor_result", return_value={"status": "healthy", "commit": "a" * 40, "components": {}}, ), ):
                 result = install._command_result(args, [])
             merge = result["instructions_merge"]
             self.assertEqual(row["items"], merge["items"])
             self.assertEqual(row["conflicts"], merge["conflicts"])
-
             stdout = io.StringIO()
             with redirect_stdout(stdout):
                 install._emit_result(args, result)
             text = stdout.getvalue()
             for item in merge["items"]:
                 self.assertIn(f"{item['id']} {item['path']}: {item['rule']} -> {item['fix']}", text, )
-
             json_args = install.parser().parse_args(["doctor", "--json", "--project", str(project)])
             stdout = io.StringIO()
             with redirect_stdout(stdout):
@@ -77,6 +69,5 @@ class InstructionDoctorTests(unittest.TestCase):
             self.assertIn("path", item)
             self.assertIn("rule", item)
             self.assertIn("fix", item)
-
 if __name__ == "__main__":
     unittest.main()

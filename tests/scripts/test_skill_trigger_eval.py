@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
 """Tests for zero-LLM skill trigger, near-miss & collision evaluator (#975)."""
-
 from __future__ import annotations
-
 import json
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "evals" / "skill_trigger_eval.py"
-
 def _snap_dir(path: Path) -> dict[str, tuple[int, int]]:
     if not path.is_dir():
         return {}
@@ -20,7 +16,6 @@ def _snap_dir(path: Path) -> dict[str, tuple[int, int]]:
         for p in sorted(path.rglob("*"))
         if p.is_file()
     }
-
 def test_repo_skill_trigger_eval_passes_without_mutating_mirror_state(tmp_path: Path) -> None:
     mirror = tmp_path / "mirror"
     shutil.copytree(REPO / "harness" / "skills", mirror / "harness" / "skills")
@@ -51,7 +46,6 @@ def test_repo_skill_trigger_eval_passes_without_mutating_mirror_state(tmp_path: 
     assert _snap_dir(mirror / ".chaos-engine-user") == {}
     assert _snap_dir(mirror / "harness" / "skills") == skills_before
     assert _snap_dir(mirror / "harness" / "manifests") == manifests_before
-
 def test_colliding_fixture_catches_rank2_and_collisions(tmp_path: Path) -> None:
     skills = tmp_path / "skills"
     for slug in ("alpha-tool", "beta-tool", "gamma-tool"):

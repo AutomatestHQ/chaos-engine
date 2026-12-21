@@ -1,27 +1,21 @@
 """P0 ce_brief locator-only builder (#6067)."""
-
 from __future__ import annotations
-
 import importlib.util
 import sys
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 class CeBriefTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.mod = load(runtime_root(ROOT) / "ce_brief.py", "ce_brief_p0")
-
     def test_under_budget_includes_skill_locator(self):
         brief = self.mod.build_brief(project=ROOT, max_bytes=4096)
         self.assertEqual(brief["schemaVersion"], 1)
@@ -32,17 +26,14 @@ class CeBriefTests(unittest.TestCase):
         self.assertIn(".chaos-engine-state/wake-pack.md", brief["text"])
         self.assertGreaterEqual(len(brief["used"]), 3)
         self.assertEqual(brief["bytes"], len(brief["text"].encode("utf-8")))
-
     def test_truncate_utf8_bytes(self):
         brief = self.mod.build_brief(project=ROOT, max_bytes=32)
         self.assertTrue(brief["truncated"])
         self.assertLessEqual(brief["bytes"], 32)
         self.assertLessEqual(len(brief["text"].encode("utf-8")), 32)
-
     def test_max_bytes_clamped(self):
         brief = self.mod.build_brief(project=ROOT, max_bytes=99999)
         self.assertLessEqual(brief["bytes"], 6144)
-
     def test_brief_text_is_locator_only_paths(self):
         """#6072: brief text is path locators, not skill-body prose."""
         brief = self.mod.build_brief(project=ROOT, max_bytes=4096)
@@ -55,7 +46,6 @@ class CeBriefTests(unittest.TestCase):
         blob = brief["text"].lower()
         for banned in ("never regress", "hard rails", "api_key", "bearer ", "ghp_", "sk-"):
             self.assertNotIn(banned, blob)
-
     def test_brief_contains_no_secret_material(self):
         """#6072: no-secret — brief must not embed tokens/credentials."""
         brief = self.mod.build_brief(project=ROOT, max_bytes=6144)
@@ -65,10 +55,8 @@ class CeBriefTests(unittest.TestCase):
         for item in brief["used"] + brief["skipped"]:
             self.assertIsInstance(item, str)
             self.assertNotRegex(item, r"(?i)(token|secret|password|api[_-]?key)\s*=")
-
     def test_doctor_ce_brief_healthy_and_catalogs_documented(self):
         from runtime.repo_layout import references_root
-
         payload = self.mod.doctor_ce_brief(ROOT)
         self.assertEqual(payload["schemaVersion"], 1)
         self.assertEqual(payload["status"], "healthy")
@@ -87,6 +75,5 @@ class CeBriefTests(unittest.TestCase):
         for cat in ("level-1-catalog.md", "zero-llm-catalog.md"):
             text = (references_root(ROOT) / cat).read_text(encoding="utf-8")  # router-index
             self.assertIn("tool.py catalog", text)
-
 if __name__ == "__main__":
     unittest.main()

@@ -4,19 +4,15 @@ A safe Read and a Bash allow do not import the network stack, inspect, or shutil
 A delete command still imports urllib.request. Delete-group patterns stay uncompiled
 on a harmless Read and on a command that is not a delete.
 """
-
 from __future__ import annotations
-
 import json
 import os
 import subprocess
 import sys
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 BANNED = ("urllib.request", "ssl", "http.client", "email", "inspect", "shutil", )
-
 _CHILD = r"""
 import io, json, os, re, sys
 root = os.environ["CE_ROOT"]
@@ -46,7 +42,6 @@ sys.stderr.write(json.dumps({
     "delete_group": delete_group,
 }) + "\n")
 """ % (json.dumps(BANNED),)
-
 def _hook(payload: dict) -> dict:
     env = os.environ.copy()
     env["CE_ROOT"] = str(ROOT)
@@ -58,23 +53,19 @@ def _hook(payload: dict) -> dict:
     report["process_stdout"] = completed.stdout
     report["process_stderr"] = completed.stderr
     return report
-
 class LazyHookImportsTest(unittest.TestCase):
     def test_safe_read_skips_network_and_delete_patterns(self) -> None:
         report = _hook({"hook_event_name": "PreToolUse", "tool_name": "Read", "session_id": "s552-read", "cwd": str(ROOT), "tool_input": {"file_path": "harness/hooks/fast_path.py"}, })
         self.assertEqual(report["present"], [], report["process_stderr"][-500:])
         self.assertFalse(report["delete_group"])
         self.assertEqual(report["code"], 0)
-
     def test_bash_allow_skips_network_stack(self) -> None:
         report = _hook({"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": "s552-bash", "cwd": str(ROOT), "tool_input": {"command": "git status"}, })
         self.assertEqual(report["present"], [], report["process_stderr"][-800:])
         self.assertFalse(report["delete_group"])
         self.assertEqual(report["code"], 0)
-
     def test_delete_command_imports_urllib(self) -> None:
         report = _hook({"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": "s552-rm", "cwd": str(ROOT), "tool_input": {"command": "rm -f harness/hooks/fast_path.py"}, })
         self.assertIn("urllib.request", report["present"])
-
 if __name__ == "__main__":
     unittest.main()

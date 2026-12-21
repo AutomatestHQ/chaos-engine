@@ -82,20 +82,12 @@ def git_blob_sha1_bytes(content: bytes) -> str:
 def blob_tree_entry(path: str, content: bytes, *, mode: str = "100644") -> dict:
     """GitHub-style tree blob with oid so download_source can verify content."""
     return {"path": path, "mode": mode, "type": "blob", "size": len(content), "sha": git_blob_sha1_bytes(content), }
-# Fixture cache: CI run 41452086871 showed each Download source at 80–139s
-# because the acceptance opener rebuilt this tree on every blob URL (~666
-# files × ~666 opens). Materialize once per marker; bytes stay identical.
 _SOURCE_PAYLOAD_CACHE: dict[str, dict[str, bytes]] = {}
-# Single-key dict (same shape as _SOURCE_PAYLOAD_CACHE) so we mutate in place
-# and never rebind the name — avoids the "unused global" false positive on assign.
 _PACK_PAYLOAD_CACHE: dict[str, dict[str, bytes]] = {}
 def clear_fixture_caches() -> None:
     """Test helper: drop cached source/pack payloads between isolation cases."""
     _SOURCE_PAYLOAD_CACHE.clear()
     _PACK_PAYLOAD_CACHE.clear()
-# Local install trees and host overlays are not the published source. Including
-# them pushes the fixture past MAX_SOURCE_BYTES on a dirty worktree.
-# Root entities.json is an untracked local store; portable policy rejects it.
 _SOURCE_PAYLOAD_SKIP_ROOTS = frozenset(
     {
         ".git",
@@ -196,7 +188,6 @@ class Response(io.BytesIO):
         self.close()
 class ChaosEngineBootstrapTest(unittest.TestCase):
     def test_python_below_floor_exits_with_clear_message(self):
-        # #6410 / #707: entry points and wrappers share the 3.14 floor.
         installer = load_unregistered("chaos_engine_install_floor", installer_root(ROOT) / "install.py")
         for module in (load(), installer):
             stderr = io.StringIO()
@@ -440,7 +431,6 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             self.assertIn("Installation failed", text)
             self.assertIn("Fix locally with your agent", text)
             self.assertIn("issues/new?", text)
-            # Filesystem diagnostics stay in the prefilled issue URL, not stderr noise.
             self.assertIn("hosts_receipt=present", report.split("issues/new?", 1)[1])
             self.assertNotIn("Filesystem:", text)
     def test_upgrade_health_failure_issue_query_includes_sha_and_safe_components(self):
@@ -466,7 +456,6 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
                     opener, _ = self._op1()
                     installer = _mock_inst(project, doctor_side_effect=interrupt)
                     stdout, stderr = io.StringIO(), io.StringIO()
-                    # Project scope so Install core runs; user default exits after Download (#595/#606).
                     argv = ["bootstrap.py", "--project", str(project), "--repository", _EX_REPO, "--branch", "main", "--scope", "project"]
                     with _patch_li(module, installer):
                         code = _run_main_with_opener(module, argv, opener, stdout=stdout, stderr=stderr)
@@ -498,9 +487,6 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
     def _op1(self): return self.opener([(COMMIT_ONE, "full")])
     def opener(self, commits: list[tuple[str, str]]):
         calls: list[str] = []
-        # Materialize once per opener: Download source issues 1 tree + N blob
-        # opens; rebuilding the full chaos-engine fixture each time dominated
-        # protected-installer-acceptance wall time (PDCA 2026-11-02).
         commit, marker = commits[0]
         payload = source_payload(marker)
         packs = pack_payload()
@@ -847,7 +833,6 @@ def test_stop_hook_daemon_skips_protected_and_reused_pids_818(tmp_path: Path) ->
     import signal
     from hooks import hook_daemon
     from runtime import proc_utils, user_layer
-    # Synthetic /proc verification for ancestor, pgrp, reused-PID cmdline mismatch, and startToken (including empty token).
     proc_root = tmp_path / "proc"
     fake_pid = 999991
     _mk(proc_root / str(fake_pid))
@@ -865,14 +850,12 @@ def test_stop_hook_daemon_skips_protected_and_reused_pids_818(tmp_path: Path) ->
         assert not proc_utils.process_matches_daemon(good_pid, expected_start_token="tok-stale", proc_root=proc_root)
     with mock.patch.object(proc_utils, "pid_start_token", return_value=""):
         assert not proc_utils.process_matches_daemon(good_pid, expected_start_token="tok-expected", proc_root=proc_root)
-    # _write_endpoint records startToken alongside pid on POSIX.
     ep_file = tmp_path / "ep.json"
     hook_daemon._write_endpoint(ep_file, port=12345, token="secret", pid=os.getpid())
     ep_doc = json.loads(_rt(ep_file))
     assert ep_doc["pid"] == os.getpid()
     if (Path("/proc") / str(os.getpid()) / "stat").is_file():
         assert ep_doc.get("startToken", "").startswith("proc:")
-    # _stop_user_hook_daemon unlinks stale/protected PID files without signaling protected/unrelated PIDs.
     user_state = tmp_path / "user-state"
     user_state.mkdir()
     _wt(user_state / "hook-daemon.pid", str(os.getpid()))
@@ -882,7 +865,6 @@ def test_stop_hook_daemon_skips_protected_and_reused_pids_818(tmp_path: Path) ->
     term_mock.assert_not_called()
     assert not (user_state / "hook-daemon.pid").exists()
     assert not (user_state / "hook-daemon-1.json").exists()
-    # Installer _stop_hook_daemon reaps stale/self PID files safely and fails closed when proc_utils is unavailable.
     install_mod = load_module("ce_install_818_stop", ROOT / "installer" / "install.py")
     project = tmp_path / "proj"
     proj_state = project / ".chaos-engine-state"
@@ -920,7 +902,6 @@ def test_sigterm_live_reporter_writes_trace_and_cleans_snapshots_818(tmp_path: P
             + body
             + "\nos.kill(os.getpid(), signal.SIGTERM)\n"
         )
-    # Non-TTY reporter + runpy-loaded install.py (matches bootstrap_parts/04.py boundary) without manual wiring.
     project, snap_dir = tmp_path / "proj", tmp_path / "snap-tmp"
     project.mkdir()
     snap_dir.mkdir()
@@ -941,7 +922,6 @@ def test_sigterm_live_reporter_writes_trace_and_cleans_snapshots_818(tmp_path: P
     assert result["status"] == "interrupted" and result["signal"] == "SIGTERM" and result["exitCode"] == 143
     assert result["activePhase"] == "Download source" and result["activeSubstep"] == "downloading tarball"
     assert "SIGTERM" in result["cause"] and "Download source" in result["cause"]
-    # User-scope trace must write to CHAOS_ENGINE_STATE_DIR instead of project/.chaos-engine-state.
     user_proj, user_state = tmp_path / "user-proj", tmp_path / "user-state-dir"
     user_proj.mkdir()
     user_code = _boot_script(
@@ -953,7 +933,6 @@ def test_sigterm_live_reporter_writes_trace_and_cleans_snapshots_818(tmp_path: P
     assert ures.returncode == -signal.SIGTERM
     assert not (user_proj / ".chaos-engine-state" / "install-trace.json").exists()
     assert (user_state / "install-trace.json").is_file()
-    # Verify install.sh distinguishes 143/137/130 and refuses stale failure trace masking SIGTERM.
     sh_text = _rt(ROOT / "install.sh")
     assert '"$status" -eq 143' in sh_text and '"$status" -eq 137' in sh_text and '"$status" -eq 130' in sh_text
     assert 'result.get("status") != "interrupted"' in sh_text

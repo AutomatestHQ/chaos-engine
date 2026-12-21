@@ -1,7 +1,5 @@
 """Layered installer config: one flag table, precedence, and no default change."""
-
 from __future__ import annotations
-
 import argparse
 import importlib.util
 import io
@@ -14,12 +12,10 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, installer_root, runtime_root  # noqa: E402
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -28,17 +24,14 @@ def load(path: Path, name: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 INSTALL = load(installer_entry(ROOT, "install.py"), "install_config_install")
 BOOTSTRAP = load(installer_entry(ROOT, "bootstrap.py"), "install_config_bootstrap")
 CONFIG = load(runtime_root(ROOT) / "install_config.py", "install_config_runtime")
-
 def _flags(parser) -> set[str]:
     found: set[str] = set()
     for action in parser._actions:
         found.update(action.option_strings)
     return found
-
 class FlagParityTests(unittest.TestCase):
     def test_parsers_differ_only_by_repository(self):
         bootstrap = _flags(BOOTSTRAP.parser())
@@ -50,7 +43,6 @@ class FlagParityTests(unittest.TestCase):
         self.assertIn("--without-icm-architect", bootstrap)
         self.assertIn("--scope", bootstrap)
         self.assertIn("--mode", bootstrap)
-
     def test_unset_choice_is_not_a_cli_value(self):
         args = BOOTSTRAP.parser().parse_args(["--repository", "ShaftHQ/chaos-engine"])
         self.assertIsNone(args.maven_tools_mode)
@@ -62,14 +54,12 @@ class FlagParityTests(unittest.TestCase):
         self.assertEqual(resolved.sources["source.channel"], "default")
         self.assertEqual(resolved.sources["install.scope"], "default")
         self.assertEqual(resolved.sources["mcp.maven_tools.mode"], "default")
-
     def test_without_icm_architect_reaches_the_bundle(self):
         install_parser = INSTALL.parser()
         install = next(action.choices["install"] for action in install_parser._actions if getattr(action, "choices", None) and "install" in action.choices)
         args = install.parse_args(["--without-icm-architect"])
         bundle = INSTALL.bundle_from_install_args(args)
         self.assertFalse(bundle["icm-architect"])
-
     def test_copied_bootstrap_parses_without_icm_architect(self):
         with _TD() as temporary:
             target = Path(temporary) / "bootstrap.py"
@@ -77,7 +67,6 @@ class FlagParityTests(unittest.TestCase):
             copied = load(target, "copied_bootstrap_config")
             args = copied.parser().parse_args(["--repository", "ShaftHQ/chaos-engine", "--without-icm-architect"])
         self.assertTrue(args.without_icm_architect)
-
     def test_upgrade_persists_a_configured_component_opt_out(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -114,7 +103,6 @@ class FlagParityTests(unittest.TestCase):
             self.assertEqual("installed", result["status"])
             document = json.loads((project / ".chaos-engine-state" / "bundle-options.json").read_text(encoding="utf-8"))
             self.assertIs(False, document["enabled"]["mempalace"])
-
 class PrecedenceTests(unittest.TestCase):
     def test_flag_beats_env_beats_local_beats_project_beats_user(self):
         with _TD() as temporary:
@@ -138,7 +126,6 @@ class PrecedenceTests(unittest.TestCase):
             both = CONFIG.resolve_config(project, args=args, environ=environ)
             self.assertEqual(both.values["hosts.enabled"], ("cursor",))
             self.assertEqual(both.sources["hosts.enabled"], "cli")
-
     def test_copied_bootstrap_flag_beats_env(self):
         module_keys = ("ce_user_paths", "ce_install_options", "ce_install_config", "runtime.user_paths", "runtime.install_options")
         saved_modules = {k: sys.modules[k] for k in module_keys if k in sys.modules}
@@ -165,7 +152,6 @@ class PrecedenceTests(unittest.TestCase):
                     sys.modules[name] = saved_modules[name]
                 else:
                     sys.modules.pop(name, None)
-
     def test_replace_from_a_file_is_refused(self):
         with _TD() as temporary:
             project = Path(temporary)
@@ -174,7 +160,6 @@ class PrecedenceTests(unittest.TestCase):
             with self.assertRaises(CONFIG.ConfigError) as raised:
                 CONFIG.resolve_config(project, environ={})
         self.assertEqual(raised.exception.code, "CE_CONFIG_REPLACE_FROM_FILE")
-
     def test_secret_key_is_refused_and_known_token_key_stays(self):
         with _TD() as temporary:
             project = Path(temporary)
@@ -190,7 +175,6 @@ class PrecedenceTests(unittest.TestCase):
             resolved = CONFIG.resolve_config(project, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)})
             self.assertFalse(resolved.values["network.use_gh_token"])
             self.assertEqual("user", resolved.sources["network.use_gh_token"])
-
     def test_config_set_keeps_crlf_and_bom(self):
         with _TD() as temporary:
             path = Path(temporary) / "config.toml"
@@ -200,7 +184,6 @@ class PrecedenceTests(unittest.TestCase):
         self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
         self.assertIn(b"\r\n", raw)
         self.assertIn(b"mempalace = false", raw)
-
     def test_show_json_names_sources_and_validate_rejects_a_bad_file(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -222,7 +205,6 @@ class PrecedenceTests(unittest.TestCase):
             with redirect_stderr(stderr):
                 self.assertEqual(1, CONFIG.run_config_command(validate))
             self.assertIn("CE_CONFIG_INVALID", stderr.getvalue())
-
     def test_cli_only_key_in_a_file_warns_and_is_ignored(self):
         with _TD() as temporary:
             project = Path(temporary)
@@ -231,7 +213,6 @@ class PrecedenceTests(unittest.TestCase):
         self.assertEqual("default", resolved.sources["dry_run"])
         self.assertFalse(resolved.values["dry_run"])
         self.assertTrue(any("dry_run" in warning for warning in resolved.warnings))
-
     def test_every_catalog_key_is_documented_and_layered(self):
         text = (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
         settings = (ROOT / "docs" / "reference" / "settings.md").read_text(encoding="utf-8")
@@ -252,12 +233,10 @@ class PrecedenceTests(unittest.TestCase):
                 for name in row.env:
                     self.assertIn(name, line)
                 self._assert_layers(row)
-
     def _env_raw(self, row) -> str:
         if row.env_kind in {"bool", "bool-default-true", "bool-invert", "consumer", "keep-edits"}:
             return "1"
         return self._raw(row, 0)
-
     def _raw(self, row, index: int) -> str:
         if row.kind == "bool":
             return "false" if index == 0 else "true"
@@ -279,7 +258,6 @@ class PrecedenceTests(unittest.TestCase):
         if row.kind == "path":
             return f"/tmp/ce-config-{index}"
         return f"configured-{index}"
-
     def test_project_file_cannot_set_install_scope(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -296,7 +274,6 @@ class PrecedenceTests(unittest.TestCase):
             allowed = CONFIG.resolve_config(project, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)})
             self.assertEqual("project", allowed.values["install.scope"])
             self.assertEqual("user", allowed.sources["install.scope"])
-
     def _assert_layers(self, row):
         letters = set(row.levels)
         with _TD() as temporary:
@@ -335,7 +312,6 @@ class PrecedenceTests(unittest.TestCase):
             args = BOOTSTRAP.parser().parse_args(argv)
             flagged = CONFIG.resolve_config(project, args=args, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)})
             self.assertEqual("cli", flagged.sources[row.key])
-
 class PathAllowlistTests(unittest.TestCase):
     def test_no_new_path_home_outside_user_paths(self):
         allow: set[str] = set()
@@ -361,7 +337,6 @@ class PathAllowlistTests(unittest.TestCase):
                 if "Path.home()" in line:
                     hits.add(f"{key}:{line.strip()}")
         self.assertLessEqual(hits, allow)
-
     def test_minimal_env_windows_parity_path_home_and_missing_path(self):
         from unittest import mock
         import tempfile
@@ -370,7 +345,6 @@ class PathAllowlistTests(unittest.TestCase):
         import runtime.client_name_scrub as client_name_scrub
         import runtime.instruction_mode as instruction_mode
         import runtime.mcp_policy as mcp_policy
-
         with _TD() as tmp:
             clean_env = {"PATH": "", "TEMP": tmp}
             with mock.patch.dict(os.environ, clean_env, clear=True):
@@ -389,14 +363,12 @@ class PathAllowlistTests(unittest.TestCase):
                 self.assertFalse(instruction_mode._tracked(Path(tmp), "README.md"))
                 porcelain = clean_evidence.accept_pass(Path(tmp))
                 self.assertFalse(porcelain["ok"])
-
     def test_module_from_temp_handles_orphaned_namespace_path(self):
         import sys
         import tempfile
         import types
         import scripts.ci.run_test_shard as _mod  # noqa: F401
         import tests.conftest as conftest_mod
-
         scripts_ci = sys.modules["scripts.ci"]
         saved_scripts = sys.modules.get("scripts")
         try:
@@ -408,6 +380,5 @@ class PathAllowlistTests(unittest.TestCase):
         fake_temp = types.ModuleType("ce_fake_temp_mod")
         fake_temp.__file__ = str(Path(tempfile.gettempdir()) / "consumer" / "mod.py")
         self.assertTrue(conftest_mod._module_from_temp(fake_temp, conftest_mod._temp_prefixes()))
-
 if __name__ == "__main__":
     unittest.main()

@@ -2,18 +2,14 @@
 
 # assert-justified: issue 435 removes the markdown prose pins; this test calls dispatch.
 """
-
 from __future__ import annotations
-
 import importlib.util
 import sys
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, skills_root  # noqa: E402
 ensure_import_path(ROOT)
-
 def _load():
     path = skills_root(ROOT) / "local-agency" / "scripts" / "dispatch.py"
     name = "ce_dispatch_free_first_252"
@@ -24,7 +20,6 @@ def _load():
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 class FreeFirstDelegation252Test(unittest.TestCase):
     def test_opencode_variant_defaults_to_high(self) -> None:
         dispatch = _load()
@@ -34,6 +29,5 @@ class FreeFirstDelegation252Test(unittest.TestCase):
         parsed = dispatch.parse_args(["argv", "--prompt", "do the task"])
         self.assertEqual("high", parsed.variant)
         self.assertNotEqual("medium", parsed.variant)
-
 if __name__ == "__main__":
     unittest.main()

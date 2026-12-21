@@ -1,7 +1,5 @@
 """Lane C tests: fast_path security, dedupe correctness/perf, daemon caching, launch parity, lifecycle/guard/kernel."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -13,12 +11,10 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 HOOKS = HARNESS / "hooks"
 RUNTIME = HARNESS / "runtime"
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -26,12 +22,10 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 class TestFastPathLaneC(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.fp = _load("ce_lane_c_fast_path", HOOKS / "fast_path.py")
-
     def test_symlink_escape_and_secret_target_rejected(self) -> None:
         with _TD() as outer, tempfile.TemporaryDirectory() as repo_s:
             repo = Path(repo_s)
@@ -39,17 +33,14 @@ class TestFastPathLaneC(unittest.TestCase):
             outside.write_text("secret outside\n", encoding="utf-8")
             escape_link = repo / "safe.txt"
             escape_link.symlink_to(outside)
-
             secret = repo / ".env"
             secret.write_text("TOKEN=abc\n", encoding="utf-8")
             secret_link = repo / "readme_alias.txt"
             secret_link.symlink_to(secret)
-
             normal = repo / "notes.txt"
             normal.write_text("hello\n", encoding="utf-8")
             normal_link = repo / "notes_alias.txt"
             normal_link.symlink_to(normal)
-
             self.assertFalse(
                 self.fp.safe_read(
                     {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "safe.txt"}},
@@ -68,7 +59,6 @@ class TestFastPathLaneC(unittest.TestCase):
                     cwd=repo,
                 )
             )
-
     def test_in_repo_absolute_path_allowed_and_out_of_repo_rejected(self) -> None:
         with _TD() as outer, tempfile.TemporaryDirectory() as repo_s:
             repo = Path(repo_s)
@@ -77,7 +67,6 @@ class TestFastPathLaneC(unittest.TestCase):
             inside.write_text("x = 1\n", encoding="utf-8")
             outside = Path(outer) / "other.py"
             outside.write_text("y = 2\n", encoding="utf-8")
-
             self.assertTrue(
                 self.fp.safe_read(
                     {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": str(inside)}},
@@ -90,7 +79,6 @@ class TestFastPathLaneC(unittest.TestCase):
                     cwd=repo,
                 )
             )
-
     def test_event_casefold_includes_beforetool(self) -> None:
         with _TD() as repo_s:
             repo = Path(repo_s)
@@ -109,19 +97,16 @@ class TestFastPathLaneC(unittest.TestCase):
                     cwd=repo,
                 )
             )
-
     def test_bounded_range_bypass_requires_positive_bounded_limit_or_end(self) -> None:
         with _TD() as repo_s:
             repo = Path(repo_s)
             big = repo / "big.txt"
             big.write_bytes(b"a" * (300 * 1024))
-
             def check(ti: dict) -> bool:
                 return self.fp.safe_read(
                     {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "big.txt", **ti}},
                     cwd=repo,
                 )
-
             self.assertFalse(check({}))
             self.assertFalse(check({"offset": 1}))
             self.assertFalse(check({"limit": 0}))
@@ -131,13 +116,11 @@ class TestFastPathLaneC(unittest.TestCase):
             self.assertTrue(check({"limit": 100}))
             self.assertTrue(check({"offset": 50, "limit": 200}))
             self.assertTrue(check({"start_line": 10, "end_line": 120}))
-
 class TestDedupeLaneC(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.rd = _load("ce_lane_c_read_dedupe", HOOKS / "read_dedupe.py")
         cls.hd = _load("ce_lane_c_hook_dedupe", HOOKS / "hook_dedupe.py")
-
     def test_read_dedupe_open_ended_range_uses_maxsize(self) -> None:
         self.assertTrue(self.rd._overlaps({"start": 10, "end": None}, {"start": 50, "end": 100}))
         self.assertFalse(self.rd._overlaps({"start": 10, "end": None}, {"start": 1, "end": 9}))
@@ -147,29 +130,23 @@ class TestDedupeLaneC(unittest.TestCase):
             self.assertEqual("", self.rd.observe(root, agent="a1", kind="read", path="f.py", turn=2, start=50, end=80))
             hint = self.rd.observe(root, agent="a1", kind="read", path="f.py", turn=3, start=60, end=70)
             self.assertIn("repeat read", hint)
-
     def test_dedupe_writes_use_fsync_false_and_lock_hook(self) -> None:
         calls: list[dict] = []
         locked: list[Path] = []
-
         class FakeAtomic:
             @staticmethod
             def atomic_write_text(path, text, *, encoding="utf-8", fsync=True):
                 calls.append({"path": path, "fsync": fsync})
                 Path(path).parent.mkdir(parents=True, exist_ok=True)
                 Path(path).write_text(text, encoding=encoding)
-
             @staticmethod
             def file_lock(path):
                 from contextlib import contextmanager
-
                 @contextmanager
                 def _cm():
                     locked.append(Path(path))
                     yield
-
                 return _cm()
-
         with _TD() as tmp:
             root = Path(tmp)
             with mock.patch.object(self.rd, "_atomic_io", return_value=FakeAtomic):
@@ -186,13 +163,11 @@ class TestDedupeLaneC(unittest.TestCase):
         self.assertEqual(2, len(calls))
         self.assertTrue(all(c["fsync"] is False for c in calls))
         self.assertEqual(2, len(locked))
-
 class TestDaemonAndPartLoaderLaneC(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.pl = _load("ce_lane_c_part_loader", HOOKS / "_part_loader.py")
         cls.hd = _load("ce_lane_c_hook_daemon", HOOKS / "hook_daemon.py")
-
     def test_part_loader_defaults_to_cached_with_mtime_invalidation(self) -> None:
         with _TD() as tmp:
             mod_file = Path(tmp) / "sample_mod.py"
@@ -203,7 +178,6 @@ class TestDaemonAndPartLoaderLaneC(unittest.TestCase):
                 m2 = self.pl.load_module(mod_name, mod_file)
                 self.assertIs(m1, m2)
                 self.assertEqual(1, m1.X)
-
                 mod_file.write_text("X = 22\n", encoding="utf-8")
                 st = mod_file.stat()
                 os.utime(mod_file, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000))
@@ -212,7 +186,6 @@ class TestDaemonAndPartLoaderLaneC(unittest.TestCase):
                 self.assertEqual(22, m3.X)
             finally:
                 sys.modules.pop(mod_name, None)
-
     def test_daemon_caches_modules_and_survives_deleted_cwd(self) -> None:
         with _TD() as tmp:
             root = Path(tmp)
@@ -227,7 +200,6 @@ class TestDaemonAndPartLoaderLaneC(unittest.TestCase):
                 encoding="utf-8",
             )
             shutil.copy2(HOOKS / "fast_path.py", hooks_dir / "fast_path.py")
-
             disp = self.hd._GuardDispatcher(hooks_dir)
             payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "echo hi"}})
             code1, out1, err1 = disp.run(payload, cwd=str(root))
@@ -237,17 +209,14 @@ class TestDaemonAndPartLoaderLaneC(unittest.TestCase):
             first_fast = disp._fast_mod
             self.assertIsNotNone(first_guard)
             self.assertIsNotNone(first_fast)
-
             code2, out2, _ = disp.run(payload, cwd=str(root))
             self.assertEqual(0, code2)
             self.assertIs(first_guard, disp._guard_mod)
             self.assertIs(first_fast, disp._fast_mod)
-
             st = (hooks_dir / "guard.py").stat()
             os.utime(hooks_dir / "guard.py", ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000))
             disp.run(payload, cwd=str(root))
             self.assertIsNot(first_guard, disp._guard_mod)
-
             saved_cwd = os.getcwd()
             try:
                 with mock.patch("os.getcwd", side_effect=FileNotFoundError("deleted worktree")):
@@ -256,7 +225,6 @@ class TestDaemonAndPartLoaderLaneC(unittest.TestCase):
                 os.chdir(saved_cwd)
             self.assertEqual(0, code3, err3)
             self.assertTrue(json.loads(out3)["ok"])
-
 class TestLaunchParityLaneC(unittest.TestCase):
     def test_launch_py_bounded_depth2_glob_no_rglob(self) -> None:
         src = (HOOKS / "launch.py").read_text(encoding="utf-8")
@@ -276,7 +244,6 @@ class TestLaunchParityLaneC(unittest.TestCase):
                 cands = lp._candidate_pythons(Path(tmp))
             self.assertIn(str(f_depth2), cands)
             self.assertNotIn(str(f_depth3), cands)
-
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_launch_js_kill_switch_opencode_dir_and_agy_deny(self) -> None:
         launch_js = HOOKS / "launch.js"
@@ -290,7 +257,6 @@ class TestLaunchParityLaneC(unittest.TestCase):
                 "CHAOS_ENGINE_USER_DIR": str(user_dir),
                 "CHAOS_ENGINE_USER_HOME": str(tmp),
             }
-
             res = subprocess.run(
                 ["node", str(launch_js), "claude", "PreToolUse"],
                 input=json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash"}),
@@ -301,7 +267,6 @@ class TestLaunchParityLaneC(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(0, res.returncode, res.stderr)
-
             sentinel = user_dir / "hooks.disabled"
             sentinel.write_text("1\n", encoding="utf-8")
             res2 = subprocess.run(
@@ -315,7 +280,6 @@ class TestLaunchParityLaneC(unittest.TestCase):
             )
             self.assertEqual(0, res2.returncode, res2.stderr)
             sentinel.unlink()
-
             (ws / ".chaos-engine" / "hooks").mkdir(parents=True)
             (ws / ".chaos-engine" / "hooks" / "launch.py").write_text("# stub\n", encoding="utf-8")
             (ws / ".opencode" / "plugins").mkdir(parents=True)
@@ -330,7 +294,6 @@ class TestLaunchParityLaneC(unittest.TestCase):
             )
             self.assertEqual(0, res3.returncode, res3.stderr)
             self.assertEqual("{}", res3.stdout.strip())
-
             empty_ws = Path(tmp) / "empty"
             empty_ws.mkdir()
             res4 = subprocess.run(
@@ -346,7 +309,6 @@ class TestLaunchParityLaneC(unittest.TestCase):
             self.assertEqual(0, res4.returncode, res4.stderr)
             doc = json.loads(res4.stdout)
             self.assertEqual("deny", doc.get("decision"))
-
 class TestLifecycleGuardKernelLaneC(unittest.TestCase):
     def test_load_stamp_avoids_importing_tool_py(self) -> None:
         lc = _load("ce_lane_c_lifecycle", HOOKS / "lifecycle.py")
@@ -354,7 +316,6 @@ class TestLifecycleGuardKernelLaneC(unittest.TestCase):
         self.assertNotIn("_chaos_engine_tool_stamp", src)
         self.assertNotIn("Details: chaos-engine/references/token-budget-modes.md", src)
         self.assertNotIn('"chaos-engine/identity.md"', src)
-
         ls = _load("ce_lane_c_load_stamp", RUNTIME / "load_stamp.py")
         with _TD() as tmp:
             overlay = Path(tmp) / ".chaos-engine"
@@ -368,7 +329,6 @@ class TestLifecycleGuardKernelLaneC(unittest.TestCase):
             self.assertEqual(12, len(digest))
             self.assertGreater(ts, 0)
             self.assertEqual("stop caveman", opt_out)
-
     def test_ultra_lean_session_start_smaller_than_deep(self) -> None:
         lc = _load("ce_lane_c_lifecycle_budget", HOOKS / "lifecycle.py")
         with _TD() as iso:
@@ -389,7 +349,6 @@ class TestLifecycleGuardKernelLaneC(unittest.TestCase):
         self.assertLess(len(lean_ctx.encode("utf-8")), len(deep_ctx.encode("utf-8")))
         self.assertIn("Speak unabridged truth", lean_ctx)
         self.assertNotIn("Lean engineer: measure thrice", lean_ctx)
-
     def test_guard_anti_bypass_protects_host_hook_configs_and_hoisted_regexes(self) -> None:
         guard = _load("ce_lane_c_guard", HOOKS / "guard.py")
         self.assertTrue(hasattr(guard, "_RE_NON_ALPHA"))
@@ -416,16 +375,13 @@ class TestLifecycleGuardKernelLaneC(unittest.TestCase):
                 root,
             )
             self.assertTrue(shell_reason)
-
     def test_kernel_removes_legacy_gemini_host_route(self) -> None:
         kernel = _load("ce_lane_c_kernel", HOOKS / "kernel.py")
         gemini_cap = kernel.HOST_CAPABILITIES["gemini"]
         self.assertNotIn(".gemini/skills/chaos-engine/SKILL.md", gemini_cap.instruction_paths)
         self.assertIn(".agents/skills/chaos-engine/SKILL.md", gemini_cap.instruction_paths)
-
 if __name__ == "__main__":
     unittest.main()
-
 class AdversarialHooksReviewTests(unittest.TestCase):
     def test_adv_patch_antibypass_and_part_loader_invalidation(self):
         import os, tempfile, time

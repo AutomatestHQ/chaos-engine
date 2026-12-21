@@ -1,5 +1,4 @@
 """Hostile CMS CSS fixture string for L26 rehearsal (stdlib)."""
-
 HOSTILE_CMS_CSS = """
   h1,h2,h3,h4 { color:#1a6fc0 !important; font-family:'Roboto Slab',serif !important; }
   a.skip, .skip { position:static !important; display:block !important; width:auto !important;

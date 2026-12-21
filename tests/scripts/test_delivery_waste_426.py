@@ -5,9 +5,7 @@ env-unavailable tests pass, and the launch paragraph has one home). D2's token-e
 reds and D3's injected task_start gap are gone on this base. This file covers the
 behaviors that still wasted a turn.
 """
-
 from __future__ import annotations
-
 import importlib.util
 import io
 import json
@@ -16,19 +14,16 @@ import shutil
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, skills_root  # noqa: E402
 GUARD_PATH = hooks_root(ROOT) / "guard.py"
 REFLECTION_PATH = hooks_root(ROOT) / "reflection.py"
 SKILL = skills_root(ROOT) / "chaos-engine" / "SKILL.md"
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 class DeliveryWaste426(unittest.TestCase):
     def setUp(self) -> None:
         self.ledger_root = Path("/tmp") / "ce-426-ledger" / self.id().replace(".", "_")
@@ -39,7 +34,6 @@ class DeliveryWaste426(unittest.TestCase):
         self.reflection = _load("reflection_426", REFLECTION_PATH)
         self.guard.reflection = self.reflection
         self.session = "session-426"
-
     def _record(self, command: str, stderr: str, observation: str) -> str:
         event = {
             "hook_event_name": "PostToolUseFailure",
@@ -53,7 +47,6 @@ class DeliveryWaste426(unittest.TestCase):
         with redirect_stdout(buffer):
             self.guard._record_failed_result(event, "PostToolUseFailure", (command,), "Bash", self.session)
         return buffer.getvalue()
-
     def test_block_is_not_a_product_failure(self) -> None:
         network = ("fatal: unable to access 'https://github.com/ShaftHQ/chaos-engine.git/': " "Failed to connect to github.com port 443 after 132755 ms")
         upstream = "fatal: branch 'ChaosEngine/413-j-state' has no upstream information"
@@ -77,7 +70,6 @@ class DeliveryWaste426(unittest.TestCase):
         self.assertEqual(1, self.reflection.attempted_failure_count(self.session))
         self.assertNotIn("third-fix", product)
         self.assertIsNone(self.reflection.pending_checkpoint(self.session))
-
     def test_uninspected_refusal_names_the_destructive_text(self) -> None:
         folder = Path("/tmp/ce426-launch")
         shutil.rmtree(folder, ignore_errors=True)
@@ -95,7 +87,6 @@ class DeliveryWaste426(unittest.TestCase):
         safe_command = f"python3 {safe}"
         safe_inspected, safe_found = self.guard._inspect_command_text((safe_command,), folder)
         self.assertEqual("", self.guard._destructive_scope_reason(safe_inspected, folder, False, found=safe_found), )
-
     def test_read_only_review_is_not_a_stall(self) -> None:
         skill = SKILL.read_text(encoding="utf-8")
         self.assertEqual(1, skill.count("no product-file change"))
@@ -105,6 +96,5 @@ class DeliveryWaste426(unittest.TestCase):
         self.assertIn("Reading, when reading is the work, is progress", decisions)
         self.assertIn("An exited process with no report is a stall", decisions)
         self.assertIn("Do not set --max-turns", decisions)
-
 if __name__ == "__main__":
     unittest.main()

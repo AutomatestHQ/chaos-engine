@@ -1,17 +1,13 @@
 """#6544: insight extraction from success/failure pairs (ExpeL + ReasoningBank)."""
-
 from __future__ import annotations
-
 import importlib.util
 import pathlib
 import tempfile
 _TD = tempfile.TemporaryDirectory
 import time
 import unittest
-
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, runtime_root  # noqa: E402
-
 def load(path: pathlib.Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -19,19 +15,16 @@ def load(path: pathlib.Path, name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 class InsightExtractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.insights = load(runtime_root(ROOT) / "insight_extract.py", "ce_insight_6544")
         cls.heuristics = load(runtime_root(ROOT) / "heuristics.py", "ce_heuristics_6544")
-
     def _project(self, tmp: str) -> pathlib.Path:
         project = pathlib.Path(tmp)
         (project / ".chaos-engine").mkdir()
         (project / ".chaos-engine" / "install.py").write_text("# probe\n", encoding="utf-8")
         return project
-
     def test_reference_and_permanent_rule(self):
         refs = references_root(ROOT)
         text = (refs / "harness-learn.md").read_text(encoding="utf-8")
@@ -40,7 +33,6 @@ class InsightExtractTest(unittest.TestCase):
         self.assertIn("importance", text)
         permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
         self.assertIn("harness-learn.md#insight-extraction-success--failure-pairs", permanent)
-
     def test_pair_requires_both_outcomes(self):
         with _TD() as tmp:
             project = self._project(tmp)
@@ -51,7 +43,6 @@ class InsightExtractTest(unittest.TestCase):
             item = self.insights.record_pair_insight("gate-reg", "Register new harness tests with the PR gate", project=project)
             self.assertEqual(item["importance"], 2)
             self.assertEqual(item["kind"], "pair")
-
     def test_operators_lifecycle(self):
         with _TD() as tmp:
             project = self._project(tmp)
@@ -69,7 +60,6 @@ class InsightExtractTest(unittest.TestCase):
             self.assertIsNone(gone)
             with self.assertRaises(ValueError):
                 self.insights.apply_operator("UPVOTE", insight_id=added["id"], project=project)
-
     def test_failure_distill_and_retrieve_rank(self):
         with _TD() as tmp:
             project = self._project(tmp)
@@ -82,7 +72,6 @@ class InsightExtractTest(unittest.TestCase):
             top = self.insights.retrieve_top(2, project)
             self.assertEqual(top[0]["id"], high["id"])
             self.assertGreaterEqual(top[0]["importance"], low["importance"])
-
     def test_promote_to_playbook(self):
         with _TD() as tmp:
             project = self._project(tmp)
@@ -92,19 +81,16 @@ class InsightExtractTest(unittest.TestCase):
             self.assertEqual(heuristic["source"], "insight-extract")
             stored = self.heuristics.retrieve_top(1, project)
             self.assertEqual(stored[0]["id"], heuristic["id"])
-
     def test_privacy_gate(self):
         with _TD() as tmp:
             project = self._project(tmp)
             with self.assertRaises(ValueError):
                 self.insights.apply_operator("ADD", text="Never paste token ghp_abcdefghijklmnopqrstuvwxyz01", project=project)
-
     def test_empty_store_summary(self):
         with _TD() as tmp:
             project = self._project(tmp)
             summary = self.insights.doctor_insights_summary(project)
             self.assertEqual(summary["status"], "absent")
             self.assertEqual(summary["insightCount"], 0)
-
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,5 @@
 """#24: Claude PostCompact re-injects PreCompact locators and does not decide permissions."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -9,11 +7,9 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
-
 def _kernel():
     name = "hook_kernel_followups"
     spec = importlib.util.spec_from_file_location(name, hooks_root(ROOT) / "kernel.py")
@@ -21,13 +17,11 @@ def _kernel():
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 def _hook(event_name: str) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as temporary:
         event = {"hook_event_name": event_name, "session_id": "followups-post-compact", "cwd": temporary, }
         env = {**os.environ, "CHAOS_ENGINE_STORE_REFRESH": "0", "CHAOS_ENGINE_PROTECTED_CHECKOUTS": str(ROOT), }
         return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(event), capture_output=True, text=True, check=False, env=env, cwd=temporary, )
-
 def _context(result: subprocess.CompletedProcess[str]) -> str:
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
@@ -37,20 +31,17 @@ def _context(result: subprocess.CompletedProcess[str]) -> str:
     if isinstance(specific, dict) and "additionalContext" in specific:
         return str(specific["additionalContext"])
     return ""
-
 def test_post_compact_reinjects_the_same_locators_as_pre_compact():
     before = _context(_hook("PreCompact"))
     after = _context(_hook("PostCompact"))
     assert "ChaosEngine:" in before and "Companions" in before
     assert after == before
-
 def test_instructions_loaded_does_not_append_companion_bodies():
     result = _hook("InstructionsLoaded")
     assert result.returncode == 0, result.stderr
     text = result.stdout + result.stderr
     assert "Caveman" not in text
     assert "Ponytail" not in text
-
 def test_permission_request_keeps_a_deny_and_drops_an_allow():
     kernel = _kernel()
     denied = kernel.adapt_hook_output({"decision": "deny", "reason": "blocked"}, "PermissionRequest", "claude", )
@@ -58,7 +49,6 @@ def test_permission_request_keeps_a_deny_and_drops_an_allow():
     allowed = kernel.adapt_hook_output({"permissionDecision": "allow", "decision": "allow"}, "PermissionRequest", "claude", )
     rendered = json.dumps(allowed)
     assert "allow" not in rendered
-
 def test_permission_request_strips_nested_and_paired_allows():
     kernel = _kernel()
     allow_forms = (
@@ -86,7 +76,6 @@ def test_permission_request_strips_nested_and_paired_allows():
         rendered = json.dumps(adapted)
         assert "allow" not in rendered, payload
         assert "approve" not in rendered, payload
-
 def test_permission_request_does_not_return_an_allow_decision():
     kernel = _kernel()
     adapted = kernel.adapt_hook_output({"permissionDecision": "allow", "decision": "allow"}, "PermissionRequest", "claude", )

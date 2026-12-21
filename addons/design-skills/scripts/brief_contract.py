@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Compare a design brief to an artifact dump. NFC only. Stdlib only."""
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -10,7 +8,6 @@ import re
 import sys
 import unicodedata
 from pathlib import Path
-
 _HB_RE = re.compile(r"^HB[A-Za-z0-9_-]+$")
 _DOWN = frozenset({"p2", "p3", "minor", "nit", "low", "info", "waived", "accepted"})
 def enforce_hard_ban_non_downgrade(findings: list[dict], active_hard_bans: set[str] | None = None) -> dict:
@@ -27,7 +24,6 @@ def enforce_hard_ban_non_downgrade(findings: list[dict], active_hard_bans: set[s
  return {"findings": out, "blocked_downgrades": blk, "open_hard_bans": opn, "ok": not blk and not opn}
 def format_delta_rereview_context(changed_files_or_frames: list[str], fixed_issue_ids: list[str]) -> dict:
  return {"changed_files_or_frames": list(changed_files_or_frames), "fixed_issue_ids": list(fixed_issue_ids), "rule": "inspect changed regions hardest; do not re-report verified-fixed items"}
-
 def payload_hash(texts: list[str], colours: list[str]) -> str:
     raw = json.dumps(
         {"required_hex": colours, "required_texts": texts},
@@ -36,16 +32,13 @@ def payload_hash(texts: list[str], colours: list[str]) -> str:
         separators=(",", ":"),
     ).encode()
     return hashlib.sha256(raw).hexdigest()
-
 def _nfc(text: str) -> str:
     return unicodedata.normalize("NFC", text)
-
 def _norm_hex(value: str) -> str:
     text = value.strip().lower()
     if not text.startswith("#"):
         text = "#" + text
     return text
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("brief")
@@ -100,6 +93,5 @@ def main(argv: list[str] | None = None) -> int:
         **extra,
     }, ensure_ascii=False, sort_keys=True))
     return 1 if problems else 0
-
 if __name__ == "__main__":
     sys.exit(main())

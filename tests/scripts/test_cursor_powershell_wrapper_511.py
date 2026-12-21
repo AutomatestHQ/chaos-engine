@@ -1,6 +1,5 @@
 """#511 — Cursor Windows preToolUse PowerShell wrapper pipeline safety."""
 from __future__ import annotations
-
 import importlib.util
 import os
 import shutil
@@ -8,10 +7,8 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 def _load():
     spec = importlib.util.spec_from_file_location("hosts", runtime_root(ROOT) / "hosts.py")
     if spec is None or spec.loader is None:
@@ -19,7 +16,6 @@ def _load():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 class CursorPowerShellWrapperTest(unittest.TestCase):
     def test_cursor_windows_pretooluse_is_pipeline_safe_and_under_char_cap(self):
         hosts = _load()
@@ -28,7 +24,6 @@ class CursorPowerShellWrapperTest(unittest.TestCase):
         self.assertLessEqual(len(cmd), hosts.HOOK_COMMAND_MAX_CHARS)
         err = hosts.powershell_hook_parse_error(cmd, cursor_pipeline=True)
         self.assertIsNone(err, f"unexpected parse error: {err}")
-
     def test_legacy_dollar_assignment_triggers_distinct_cursor_parser_error(self):
         hosts = _load()
         cmd = "$a='.chaos-engine/hooks/launch.py','cursor','preToolUse';"
@@ -36,7 +31,6 @@ class CursorPowerShellWrapperTest(unittest.TestCase):
         self.assertIsNotNone(err)
         self.assertIn("ParserError", err)
         self.assertNotIn("no Python 3.14+", err)
-
     def test_installed_hook_drift_flags_legacy_cursor_assignment_command(self):
         hosts = _load()
         with tempfile.TemporaryDirectory() as td:
@@ -46,13 +40,11 @@ class CursorPowerShellWrapperTest(unittest.TestCase):
             findings = hosts.installed_hook_drift(Path(td))
         kinds = [f.get("kind") for f in findings]
         self.assertIn("cursor-powershell-parse", kinds)
-
     def test_pwsh_cursor_pipeline_executes_launch_py_and_missing_python_reports_no_python(self):
         if shutil.which("pwsh") is None:
             self.skipTest("pwsh not available")
         hosts = _load()
         cmd = hosts.chaos_guard_locator_command(windows=True, host="cursor", event="preToolUse")
-
         with tempfile.TemporaryDirectory() as td:
             td_path = Path(td)
             hooks_dir = td_path / ".chaos-engine" / "hooks"
@@ -77,7 +69,6 @@ class CursorPowerShellWrapperTest(unittest.TestCase):
             self.assertIn("cursor", marker)
             self.assertIn("preToolUse", marker)
             self.assertIn("Read", marker)
-
         empty_dir = Path(tempfile.mkdtemp())
         try:
             pwsh_path = shutil.which("pwsh")

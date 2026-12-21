@@ -924,7 +924,14 @@ def main(argv: list[str] | None = None) -> int:
     project = Path(args.project)
     if args.command == "census":
         from runtime.scip_ingestor import census
-        print(json.dumps(census(project), sort_keys=True))
+        report = census(project)
+        try:
+            ov = user_overlay.project_overlay(project)
+            ov.mkdir(parents=True, exist_ok=True)
+            (ov / "codegraph.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+        print(json.dumps(report, sort_keys=True))
         return 0
     user_overlay.ensure_skeleton(user_overlay.project_overlay(project))
     if args.command == "add":

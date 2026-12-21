@@ -22,6 +22,9 @@ CREATE TABLE IF NOT EXISTS unresolved_refs(
 CREATE TABLE IF NOT EXISTS symbol_defs(
  symbol_hash TEXT PRIMARY KEY, symbol_norm TEXT, symbol_full TEXT, repo TEXT);
 CREATE TABLE IF NOT EXISTS protocol_bridges(link_key TEXT, symbol_hash TEXT);
+CREATE TABLE IF NOT EXISTS repos(repo TEXT PRIMARY KEY, root_path TEXT, head_sha TEXT, updated_at REAL);
+CREATE TABLE IF NOT EXISTS registry_files(repo TEXT, path TEXT, content_hash TEXT, PRIMARY KEY(repo, path));
+CREATE TABLE IF NOT EXISTS symbol_refs(repo TEXT, symbol_hash TEXT, file_path TEXT, line INTEGER, kind TEXT);
 CREATE INDEX IF NOT EXISTS idx_nodes_name ON nodes(name);
 CREATE INDEX IF NOT EXISTS idx_nodes_qualified_name ON nodes(qualified_name);
 CREATE INDEX IF NOT EXISTS idx_nodes_file_line ON nodes(file_path, start_line);
@@ -32,21 +35,46 @@ CREATE INDEX IF NOT EXISTS idx_unresolved_file_path ON unresolved_refs(file_path
 _PEP = re.compile(r"[-_.]+")
 def pep503(name: str) -> str:
   return _PEP.sub("-", str(name)).lower()
+def _split_scip_header(raw: str) -> tuple[list[str], str]:
+  parts, buf, i = [], "", 0
+  while i < len(raw):
+    if raw[i] == " ":
+      if i + 1 < len(raw) and raw[i + 1] == " ":
+        buf += "  "; i += 2; continue
+      parts.append(buf); buf = ""; i += 1
+      if len(parts) == 4:
+        return parts, raw[i:]
+      continue
+    buf += raw[i]; i += 1
+  if buf:
+    parts.append(buf)
+  return parts, ""
 def symbol_norm(symbol_full: str) -> str | None:
   raw = str(symbol_full or "").strip()
   if not raw or raw.startswith("local "):
     return None
-  parts = raw.split(" ")
-  if len(parts) < 5:
+  parts, rest = _split_scip_header(raw)
+  if len(parts) < 4:
     return raw
-  scheme, manager, pkg, _ver, *desc = parts
+  scheme, manager, pkg, _ver = parts
   pkg_n = pep503(pkg) if manager == "python" or scheme == "scip-python" else pkg
-  return " ".join((scheme, manager, pkg_n, " ".join(desc))).strip()
+  return " ".join((scheme, manager, pkg_n, rest.strip())).strip()
 def symbol_hash(symbol_full: str) -> str | None:
   norm = symbol_norm(symbol_full)
   if not norm:
     return None
-  return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:32]
+  return hashlib.sha256(norm.encode("utf-8")).hexdigest()
+def register_symbol(con: sqlite3.Connection, *, repo: str, symbol_full: str, file_path: str = "", line: int = 0, kind: str = "def") -> str | None:
+  norm = symbol_norm(symbol_full)
+  sh = symbol_hash(symbol_full)
+  if not norm or not sh:
+    return None
+  con.execute("INSERT OR REPLACE INTO repos(repo, root_path, head_sha, updated_at) VALUES (?,?,?,?)", (repo, "", "", time.time()))
+  con.execute("INSERT OR REPLACE INTO symbol_defs(symbol_hash, symbol_norm, symbol_full, repo) VALUES (?,?,?,?)", (sh, norm, symbol_full, repo))
+  if file_path:
+    con.execute("INSERT OR REPLACE INTO registry_files(repo, path, content_hash) VALUES (?,?,?)", (repo, file_path, hashlib.sha256(file_path.encode()).hexdigest()[:16]))
+  con.execute("INSERT INTO symbol_refs(repo, symbol_hash, file_path, line, kind) VALUES (?,?,?,?,?)", (repo, sh, file_path, int(line), kind))
+  return sh
 def bridge_key(kind: str, name: str) -> str:
   return f"{kind}:{name}"
 def open_graph(path: Path) -> sqlite3.Connection:
@@ -82,8 +110,34 @@ def seed_hub(con: sqlite3.Connection, edges: int = 50000) -> int:
   con.executemany("INSERT INTO edges(source,target,kind,line_key,col_key,provenance,source_file_path) VALUES (?,?,?,?,?,?,?)", rows_e)
   con.commit()
   return 1
-def graph_slice(query: str, root: Path) -> str:
+def graph_slice(query: str, root: Path, *, db_path: Path | None = None, spill_dir: Path | None = None) -> str:
   root = Path(root)
+  candidates = [Path(db_path)] if db_path else [root / ".chaos-engine-user" / "codegraph.sqlite", root / ".chaos-engine-state" / "codegraph.sqlite"]
+  db = next((c for c in candidates if c.is_file()), None)
+  if db is not None:
+    con = open_graph(db)
+    try:
+      q = str(query or "").strip()
+      rows = con.execute("SELECT id, name, file_path, start_line, kind FROM nodes WHERE lower_name LIKE ? OR qualified_name LIKE ? LIMIT 12", (f"%{q.lower()}%", f"%{q}%")).fetchall()
+      if rows:
+        lines = []
+        for nid, name, fp, sl, kind in rows:
+          callers = outward_callers(con, int(nid), max_hops=2, cap=12)
+          c_info = []
+          if callers:
+            ph = ",".join("?" * len(callers))
+            for cname, cfp, csl in con.execute(f"SELECT name, file_path, start_line FROM nodes WHERE id IN ({ph})", callers):
+              c_info.append(f"{cname}@{cfp}:{csl}")
+          lines.append(f"{kind} {name} {fp}:{sl} blast={len(callers)}" + (f" callers=[{', '.join(c_info[:6])}]" if c_info else ""))
+        packet = "\n".join(lines)
+        if len(packet.encode("utf-8")) > 24576 and spill_dir is not None:
+          sd = Path(spill_dir); sd.mkdir(parents=True, exist_ok=True)
+          sp = sd / f"explore-{hashlib.sha256(q.encode()).hexdigest()[:12]}.txt"
+          sp.write_text(packet, encoding="utf-8")
+          return packet[:3800] + f"\n[spilled:{sp}]"
+        return packet[:3950]
+    finally:
+      con.close()
   files = [p for p in root.rglob("*") if p.is_file() and ".git" not in p.parts]
   n = len(files)
   if n < 150:
@@ -108,6 +162,11 @@ def graph_slice(query: str, root: Path) -> str:
         hits.append(f"{path.relative_to(root).as_posix()}:{i}\t{line}")
         break
   text = "\n".join(hits) or f"no graph hit for {query}"
+  if len(text.encode("utf-8")) > 24576 and spill_dir is not None:
+    sd = Path(spill_dir); sd.mkdir(parents=True, exist_ok=True)
+    sp = sd / f"explore-{hashlib.sha256(str(query).encode()).hexdigest()[:12]}.txt"
+    sp.write_text(text, encoding="utf-8")
+    return text[:3800] + f"\n[spilled:{sp}]"
   return text[:cap]
 def hub_p95_ms(con: sqlite3.Connection, root_id: int, draws: int = 20) -> float:
   samples = []

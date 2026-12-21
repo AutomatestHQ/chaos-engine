@@ -1,7 +1,5 @@
 """#5847: portable /learn UX — map-reduce-verify file contract, no host TUI."""
-
 from __future__ import annotations
-
 import contextlib
 import importlib.util
 import json
@@ -10,12 +8,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, runtime_root  # noqa: E402
-
 _CLEAR_ENV = ("CLAUDE_CONFIG", "CODEX_HOME", "GROK_HOME", "GEMINI_HOME", "COPILOT_HOME", "XDG_CONFIG_HOME", )
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -24,7 +19,6 @@ def load(path: Path, name: str):
         raise ImportError(f"unable to load {path}")
     spec.loader.exec_module(module)
     return module
-
 @contextlib.contextmanager
 def _cleared_host_homes():
     saved = {key: os.environ.pop(key) for key in _CLEAR_ENV if key in os.environ}
@@ -32,16 +26,13 @@ def _cleared_host_homes():
         yield
     finally:
         os.environ.update(saved)
-
 def _write_human_session(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": content}, }) + "\n" + json.dumps({"type": "assistant", "message": {"role": "assistant", "content": "ack"}, }) + "\n", encoding="utf-8", )
-
 class PortableLearn5847Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.learn = load(runtime_root(ROOT) / "learn_traces.py", "ce_learn_traces_5847")
-
     def test_learn_offline_writes_report_and_git_tracked_actions(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
@@ -77,7 +68,6 @@ class PortableLearn5847Tests(unittest.TestCase):
                 self.assertTrue(self.learn.is_git_tracked_overlay_target(target), msg=target)
                 self.assertFalse(self.learn.is_forbidden_target(target))
                 self.assertTrue(item.get("evidenceSessions"))
-
     def test_finalize_rejects_home_skill_targets(self):
         with tempfile.TemporaryDirectory() as temporary:
             run = Path(temporary) / "run"
@@ -107,7 +97,6 @@ class PortableLearn5847Tests(unittest.TestCase):
             self.assertEqual(["chaos-engine/references/learn-traces.md"], targets)
             self.assertEqual(1, len(actions["rejected"]))
             self.assertIn("non_git_tracked_or_home", actions["rejected"][0]["rejectReason"])
-
     def test_host_agents_mode_awaits_without_grok_bundled_skill(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
@@ -121,7 +110,6 @@ class PortableLearn5847Tests(unittest.TestCase):
             prompts = (out / "prompts" / "map.md").read_text(encoding="utf-8")
             self.assertNotIn("learn-traces.rhai", prompts)
             self.assertNotIn("~/.grok/bundled/skills/learn", prompts)
-
     def test_collect_contract_still_works(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
@@ -130,7 +118,6 @@ class PortableLearn5847Tests(unittest.TestCase):
                 manifest = self.learn.collect(home, out)
             self.assertEqual(1, manifest["schemaVersion"])
             self.assertTrue((out / "manifest.json").is_file())
-
     def test_docs_forbid_rhai_and_document_portable_learn(self):
         traces = (references_root(ROOT) / "learn-traces.md").read_text(encoding="utf-8")
         harness = (references_root(ROOT) / "harness-learn.md").read_text(encoding="utf-8")
@@ -152,6 +139,5 @@ class PortableLearn5847Tests(unittest.TestCase):
                 continue
             if path.suffix.casefold() in {".rhai", ".lua"} and "learn" in path.name.casefold():
                 self.fail(f"unexpected host TUI workflow artifact: {path}")
-
 if __name__ == "__main__":
     unittest.main()

@@ -1,18 +1,13 @@
 """One handoff object (#8054, #8032 R2, #8048 R5). Resume reads the receipt."""
-
 from __future__ import annotations
-
 import json
 import sys
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
-
 import handoff_receipt  # noqa: E402
 import task_ledger  # noqa: E402
-
 def test_resume_from_receipt_alone(tmp_path: Path):
     receipt = handoff_receipt.build(
         task="gate",
@@ -39,7 +34,6 @@ def test_resume_from_receipt_alone(tmp_path: Path):
     assert stored["usageRef"] == "sess-1"
     assert "totals" not in stored
     assert "promptTokens" not in path.read_text(encoding="utf-8")
-
 def test_partial_coverage_and_unknowns_stay_unknown(tmp_path: Path):
     receipt = handoff_receipt.build(
         task="gate",
@@ -54,7 +48,6 @@ def test_partial_coverage_and_unknowns_stay_unknown(tmp_path: Path):
     text = handoff_receipt.resume_from_receipt(handoff_receipt.read(tmp_path, "gate"))
     assert "verification: unknown" in text
     assert handoff_receipt.read(tmp_path, "gate")["unknowns"][0]["label"] == "e2e"
-
 def test_planted_secret_in_command_argument_is_not_stored(tmp_path: Path):
     receipt = handoff_receipt.build(
         task="gate",
@@ -69,7 +62,6 @@ def test_planted_secret_in_command_argument_is_not_stored(tmp_path: Path):
     text = path.read_text(encoding="utf-8")
     assert "sk-plantedsecret99" not in text
     assert "arguments" not in text
-
 def test_resume_cli_prints_receipt_without_ledger(tmp_path: Path, monkeypatch, capsys):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
     handoff_receipt.write(tmp_path, "t1", handoff_receipt.from_step(task="t1", head="cafebabe1234", next_step="ship the gate"), )
@@ -79,7 +71,6 @@ def test_resume_cli_prints_receipt_without_ledger(tmp_path: Path, monkeypatch, c
     assert "ship the gate" in out
     assert "verification: unknown" in out
     assert out.count("outcome:") == 1
-
 def test_checkpoint_resume_prints_recorded_sha(tmp_path: Path, monkeypatch, capsys):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "tasks"))
     monkeypatch.setenv("CHAOS_ENGINE_SPEC_DIR", str(tmp_path / "specs"))
@@ -99,12 +90,10 @@ def test_checkpoint_resume_prints_recorded_sha(tmp_path: Path, monkeypatch, caps
     stored = json.loads((tmp_path / "tasks" / "t1.handoff.json").read_text(encoding="utf-8"))
     assert stored["usageRef"] == ""
     assert "localPromptTokens" not in stored
-
 def test_atomic_io_nofollow_fifo_and_dir_fsync_976(tmp_path: Path, monkeypatch):
     import os
     import pytest
     import atomic_io
-
     real = tmp_path / "real.txt"
     real.write_text("secret", encoding="utf-8")
     if hasattr(os, "symlink") and os.name == "posix":
@@ -120,7 +109,6 @@ def test_atomic_io_nofollow_fifo_and_dir_fsync_976(tmp_path: Path, monkeypatch):
     assert atomic_io.read_regular_file(real, limit=16) == b"secret"
     with pytest.raises(ValueError, match="limit"):
         atomic_io.read_regular_file(real, limit=3)
-
     fsynced: list[Path] = []
     if os.name == "posix":
         monkeypatch.setattr(atomic_io, "_fsync_dir", lambda d: fsynced.append(Path(d)))
@@ -129,10 +117,8 @@ def test_atomic_io_nofollow_fifo_and_dir_fsync_976(tmp_path: Path, monkeypatch):
     assert json.loads(out.read_text(encoding="utf-8")) == {"ok": True}
     if os.name == "posix":
         assert out.parent in fsynced and tmp_path in fsynced
-
 def test_handoff_delivery_and_placeholder_evidence_976():
     import pytest
-
     did = "12345678-1234-5678-1234-567812345678"
     rec = handoff_receipt.build(task="t", head_sha="a" * 40, delivery_id=did, event_ids=[5, 2, 5, 1])
     assert rec["deliveryId"] == did
@@ -144,7 +130,6 @@ def test_handoff_delivery_and_placeholder_evidence_976():
     assert handoff_receipt.verify_delivery(unc)["uncertain_delivery"] is True
     with pytest.raises(ValueError):
         handoff_receipt.build(task="t", head_sha="a" * 40, event_ids=[0])
-
     for bad in ("", "   ", "TBD", "[TBD]", "tbd...", "\ufeffpending", "Pending: rerun", "not verified yet", "unverified", "should work!", "looks right", "seems to work", "to be verified", "will verify", "n/a"):
         assert handoff_receipt.is_placeholder_evidence(bad) is True, bad
     for good in ("pending_orders.py exit 0", "docs/pending/spec.md checked", "pending.py fixed", "pytest 42 passed", "verified build output"):
@@ -158,10 +143,8 @@ def test_handoff_delivery_and_placeholder_evidence_976():
     assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": "TBD"}]}) == "unknown"
     assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": 123}]}) == "unknown"
     assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": "pytest 9 passed"}]}) == "passed"
-
 def test_atomic_io_seal_dirs_errno_and_honesty_nofollow_984(tmp_path: Path, monkeypatch):
     import errno, os, threading, pytest, atomic_io, honesty
-
     if os.name == "posix":
         monkeypatch.setattr(atomic_io, "_fsync_dir", lambda _d: (_ for _ in ()).throw(OSError(errno.EINVAL, "unsupported")))
         atomic_io._seal_dirs(tmp_path, seal_ancestors=True)

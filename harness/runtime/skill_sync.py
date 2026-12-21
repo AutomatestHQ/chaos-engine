@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 from runtime import client_name_scrub
-from runtime.skill_federation import RETIRED as _RETIRED_SKILLS  # noqa: F401
+from runtime.skill_federation import RETIRED as _RETIRED_SKILLS
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _MACHINE_PATH_RE = re.compile(r"(?:/workspace/(?!research/generalized-)(?=[A-Za-z0-9_-])|/home/(?=[A-Za-z0-9_-])|/Users/(?=[A-Za-z0-9_-])|[A-Za-z]:\\Users\\(?=[A-Za-z0-9_-]))")
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@(?!example\.(?:com|invalid|org)\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
@@ -534,6 +534,7 @@ def run_skill_sync(
             dry_run=dry_run,
             blocked=bool(violations),
         )
+    retired_present = sorted(n for n in _RETIRED_SKILLS if (repo / "harness" / "skills" / n).is_dir())
     code = 2 if violations else 0
     payload = {
         "status": "blocked" if violations else ("dry-run" if dry_run else "ok"),
@@ -543,6 +544,7 @@ def run_skill_sync(
         "already_covered": skipped_duplicates,
         "imported": imported,
         "exported": exported,
+        "retired_present": retired_present,
     }
     return code, payload
 def main(argv: list[str] | None = None) -> int:
@@ -555,12 +557,36 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true")
     p.add_argument("--export-profile", default="")
     p.add_argument("--prune-retired", action="store_true")
+    p.add_argument("--materialize", nargs=2, metavar=("SRC", "DEST"), default=None)
+    p.add_argument("--verify-hub-pack", type=Path, default=None)
+    p.add_argument("--root", type=Path, default=None)
+    p.add_argument("--prune-orphans", nargs="*", default=None)
+    p.add_argument("--manifests-ok", action="store_true", default=True)
     a = p.parse_args(argv)
+    if a.materialize is not None:
+        from runtime.skill_federation import materialize
+        mode = materialize(Path(a.materialize[0]), Path(a.materialize[1]), a.host)
+        print(json.dumps({"mode": mode, "host": a.host, "dest": a.materialize[1]}))
+        return 0
+    if a.verify_hub_pack is not None:
+        from runtime.skill_federation import verify_hub_pack
+        doc = json.loads(a.verify_hub_pack.read_text(encoding="utf-8"))
+        bad = verify_hub_pack(doc, a.root or a.verify_hub_pack.parent)
+        print(json.dumps({"ok": not bad, "bad": bad}))
+        return 0 if not bad else 1
+    if a.prune_orphans is not None:
+        from runtime.skill_federation import prune_orphans
+        res = prune_orphans(list(a.prune_orphans), manifests_ok=bool(a.manifests_ok))
+        print(json.dumps(res))
+        return 1 if res.get("aborted") else 0
     if a.export_profile == "gemini-portable":
         from runtime.skill_federation import export_gemini_portable
         if a.verify_privacy:
             code, payload = run_skill_sync(verify_privacy=True, dry_run=a.dry_run, host=a.host)
-            if code != 0: return code
+            if code != 0:
+                for v in payload.get("violations") or ():
+                    print(f"PRIVACY/POLICY BLOCK: {v}", file=sys.stderr)
+                return code
         dest = a.export_to or Path("gemini-portable")
         if a.dry_run:
             print(json.dumps({"dry_run": True, "dest": str(dest), "profile": "gemini-portable"})); return 0
@@ -570,7 +596,7 @@ def main(argv: list[str] | None = None) -> int:
         from runtime.skill_federation import prune_retired
         root = Path(__file__).resolve().parents[2]
         skills = root / "harness" / "skills"
-        print(json.dumps(prune_retired(skills, dry_run=True)))
+        print(json.dumps(prune_retired(skills, dry_run=a.dry_run)))
         return 0
     if a.import_from is None and a.export_to is None and not a.verify_privacy:
         print("usage: tool.py skill-sync [--import-from DIR] [--export-to DIR] [--host HOST] [--verify-privacy] [--dry-run]", file=sys.stderr)

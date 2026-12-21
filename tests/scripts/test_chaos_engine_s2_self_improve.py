@@ -1,7 +1,5 @@
 """Wave S2 (#5658/#5659): significance-filtered capture + SkillOpt compress audit."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -10,20 +8,17 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, references_root, runtime_root  # noqa: E402
 CATALOG = references_root(ROOT) / "zero-llm-catalog.md"
 SIG_DOC = references_root(ROOT) / "harness-learn.md"
 COMPRESS_DOC = references_root(ROOT) / "harness-learn.md"
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 class S2SelfImproveTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -32,14 +27,12 @@ class S2SelfImproveTests(unittest.TestCase):
         cls.lifecycle = load(hooks_root(ROOT) / "lifecycle.py", "ce_lifecycle_s2")
         cls.learn_session = load(runtime_root(ROOT) / "learning_session.py", "ce_learn_session_s2")
         cls.guard = load(hooks_root(ROOT) / "guard.py", "ce_guard_s2")
-
     def test_filter_rejects_happy_path_accepts_fail_deny(self):
         self.assertFalse(self.significance.is_significant(failed=False, denied=False))
         self.assertTrue(self.significance.is_significant(failed=True))
         self.assertTrue(self.significance.is_significant(denied=True))
         self.assertTrue(self.significance.is_significant(kind="correction", explicit=True))
         self.assertFalse(self.significance.is_significant(kind="noise", explicit=True))
-
     def test_soft_capture_writes_marks_not_every_edit(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -59,12 +52,10 @@ class S2SelfImproveTests(unittest.TestCase):
             drained = self.significance.drain_marks(project)
             self.assertGreaterEqual(len(drained), 2)
             self.assertEqual(0, len(self.significance.list_marks(project)))
-
     def test_session_start_locator_includes_significance_under_budget(self):
         context = self.lifecycle.session_start_context("tok", "activation")
         self.assertNotIn("Significance:", context)  # epic #6342: lean SessionStart
         self.assertLessEqual(len(context.encode("utf-8")), self.lifecycle.SESSION_START_MAX_BYTES)
-
     def test_learning_session_drains_significance_marks(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -80,12 +71,10 @@ class S2SelfImproveTests(unittest.TestCase):
                 os.chdir(cwd)
             self.assertGreaterEqual(result.get("significanceDrained", 0), 1)
             self.assertIn("doctor-recovery", result.get("significanceKinds", []))
-
     def test_guard_soft_helpers_exist_without_observer(self):
         self.assertTrue(callable(self.guard._soft_significance_capture))
         self.assertTrue(callable(self.guard._record_denial_with_significance))
         self.guard._soft_significance_capture({}, "PostToolUse", failed=False)
-
     def test_skill_compress_audit_propose_only_no_mutate(self):
         skills = self.compress.discover_skills(ROOT)
         self.assertGreaterEqual(len(skills), 1)
@@ -136,7 +125,6 @@ class S2SelfImproveTests(unittest.TestCase):
             demo_md.write_text("---\nname: demo\ndescription: ok\n---\n" + ("x\n" * 500), encoding="utf-8")
             self.assertTrue(self.compress.audit_tree(project, skill="demo")["skills"][0]["score"]["overBudget"])
             self.assertTrue(self.compress.audit_tree(project)["frontmatterErrors"])
-
     def test_validate_skills_structural_addon_and_portable_router_982(self):
         spec = importlib.util.spec_from_file_location("vs_982", ROOT / "scripts/ci/validate_skills.py")
         vs = importlib.util.module_from_spec(spec)
@@ -220,7 +208,6 @@ class S2SelfImproveTests(unittest.TestCase):
                     self.assertIn("refusing symlinked or escaped harness root", h_l2)
                     self.assertIn("refusing symlinked or escaped harness root", h_ag)
                     self.assertNotIn("skills/ext/SKILL.md", h_ag)
-
     def test_skill_compress_cli_and_docs(self):
         self.assertTrue(SIG_DOC.is_file())
         self.assertTrue(COMPRESS_DOC.is_file())
@@ -253,6 +240,5 @@ class S2SelfImproveTests(unittest.TestCase):
             self.assertEqual(0, completed.returncode, msg=completed.stderr)
             item = json.loads(completed.stdout)
             self.assertEqual("correction", item["kind"])
-
 if __name__ == "__main__":
     unittest.main()

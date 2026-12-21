@@ -1,16 +1,12 @@
 """Tests for #879 + #893 cross-OS shell and PowerShell portability lint."""
-
 from __future__ import annotations
-
 import importlib.util
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "validate_skill_os_portability.py"
-
 def _load():
     spec = importlib.util.spec_from_file_location("ce_os_portability", SCRIPT)
     assert spec is not None and spec.loader is not None
@@ -18,7 +14,6 @@ def _load():
     sys.modules["ce_os_portability"] = mod
     spec.loader.exec_module(mod)
     return mod
-
 class SkillOsPortabilityTests(unittest.TestCase):
     def test_flags_unguarded_gnu_ps7_and_hardcoded_tmp(self) -> None:
         mod = _load()
@@ -63,7 +58,6 @@ class SkillOsPortabilityTests(unittest.TestCase):
             self.assertIn(expected, codes)
         ps_hits = [f for f in findings if f["code"] == "OS-GNU-PS"]
         self.assertEqual(3, len(ps_hits), ps_hits)
-
     def test_allows_guarded_os_checks_exempt_fences_and_portable_alternatives(self) -> None:
         mod = _load()
         good_md = "\n".join([
@@ -82,7 +76,6 @@ class SkillOsPortabilityTests(unittest.TestCase):
             "```",
         ])
         self.assertEqual([], mod.scan_text("harness/skills/demo/SKILL.md", good_md))
-
     def test_strict_python3_mode_and_cli_exit_codes(self) -> None:
         mod = _load()
         hits = mod.scan_text("harness/skills/demo/SKILL.md", "```bash\npython3 tool.py status\n```", strict_python3=True)
@@ -94,12 +87,10 @@ class SkillOsPortabilityTests(unittest.TestCase):
             skill.write_text("```bash\nreadlink -f foo\n```\n", encoding="utf-8")
             self.assertEqual(1, mod.main(["--check", "--root", str(root)]))
             self.assertEqual(2, mod.main(["--root", str(root)]))
-
     def test_live_repository_passes_portability_check(self) -> None:
         mod = _load()
         self.assertEqual([], mod.scan_repo(ROOT))
         self.assertEqual(0, mod.main(["--check"]))
-
     def test_inline_backticks_ignored_and_bash_suffix_scanned(self) -> None:
         mod = _load()
         inline_only = "Use ```` ```bash ```` notation carefully.\nsed -i 's/a/b/' file.txt\n"
@@ -111,7 +102,6 @@ class SkillOsPortabilityTests(unittest.TestCase):
             sh.write_text("#!/usr/bin/env bash\nsed -i.bak 's/a/b/' file.txt\n", encoding="utf-8")
             hits = mod.scan_repo(root, paths=["harness/skills/demo"])
             self.assertEqual(["OS-GNU-SED-INPLACE"], [h["code"] for h in hits])
-
     def test_portable_skill_90_file_budget_gate_and_live_design_skills(self) -> None:
         mod = _load()
         live_hits = mod.check_skill_file_budget(ROOT)
@@ -136,7 +126,6 @@ class SkillOsPortabilityTests(unittest.TestCase):
                 (over / "refs" / f"f{idx}.md").write_text("ok\n", encoding="utf-8")
             hits = mod.check_skill_file_budget(root)
             self.assertEqual(["OS-SKILL-FILE-BUDGET"], [h["code"] for h in hits])
-
     def test_945_and_946_portable_skill_contracts(self) -> None:
         mobile = (ROOT / "harness" / "skills" / "test-engineering" / "references" / "mobile-testing.md").read_text(encoding="utf-8")
         bg_ctl = (ROOT / "harness" / "skills" / "test-engineering" / "references" / "android-background-control.md").read_text(encoding="utf-8")
@@ -159,6 +148,5 @@ class SkillOsPortabilityTests(unittest.TestCase):
         self.assertIn("CLS = 0.000", web_pat)
         gha_ref = (ROOT / "harness" / "skills" / "ci-cd" / "references" / "github-actions-workflows.md").read_text(encoding="utf-8")
         self.assertIn("a11y-nightly.yml", gha_ref)
-
 if __name__ == "__main__":
     unittest.main()

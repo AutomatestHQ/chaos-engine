@@ -1,12 +1,9 @@
 """Wave B (#5621/#5622): triage→budget, zero-LLM/Heal/Level-1, GAP-EXIT2 UX."""
-
 from __future__ import annotations
-
 import importlib.util
 import sys
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, references_root, skills_root  # noqa: E402
 LIFECYCLE = hooks_root(ROOT) / "lifecycle.py"
@@ -16,19 +13,16 @@ LEVEL1 = references_root(ROOT) / "level-1-catalog.md"
 HEAL = references_root(ROOT) / "heal-route.md"
 SKILL = skills_root(ROOT) / "chaos-engine/SKILL.md"
 MATRIX = references_root(ROOT) / "host-parity-matrix.md"
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 class WaveBRouterCatalogTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.lifecycle = load(LIFECYCLE, "ce_lifecycle_wave_b")
-
     def test_triage_maps_to_token_budget_defaults(self):
         self.assertEqual("ultra-lean", self.lifecycle.triage_token_budget("one-file"))
         self.assertEqual("balanced", self.lifecycle.triage_token_budget("module"))
@@ -40,13 +34,11 @@ class WaveBRouterCatalogTests(unittest.TestCase):
         self.assertIn("Triage", text)
         self.assertIn("ultra-lean", text)
         self.assertIn("public contract", text.casefold())
-
     def test_zero_llm_catalog_lists_repair_and_heal(self):
         text = ZERO.read_text(encoding="utf-8")
         self.assertIn("repair --project . --component", text)
         self.assertIn("heal-route.md", text)
         self.assertIn("tool.py catalog", text)
-
     def test_level1_catalog_is_sorted_and_lean(self):
         import json
         from runtime import harness_index as hi
@@ -62,7 +54,6 @@ class WaveBRouterCatalogTests(unittest.TestCase):
                 cells = [c.strip() for c in line.strip("|").split("|")]
                 if len(cells) >= 4 and cells[0] not in {"Name", ""}:
                     self.assertLessEqual(len(cells[3]), 180, msg=cells[0])
-
     def test_heal_route_is_file_path_reachable(self):
         import json
         from runtime import harness_index as hi
@@ -76,13 +67,11 @@ class WaveBRouterCatalogTests(unittest.TestCase):
         catalog = hi.render_brain_catalog(payload)
         self.assertIn("heal-route.md", catalog)
         self.assertIn("brain catalog", SKILL.read_text(encoding="utf-8"))
-
     def test_gap_exit2_checklist_present(self):
         text = MATRIX.read_text(encoding="utf-8")
         self.assertIn("GAP-EXIT2 compensating UX checklist", text)
         self.assertIn("Do **not** pretend", text)
         self.assertIn("test_chaos_engine_exit2_fidelity", text)
-
     def test_session_start_includes_locators_under_budget(self):
         context = self.lifecycle.session_start_context("tok", "activation")
         encoded = context.encode("utf-8")
@@ -95,6 +84,5 @@ class WaveBRouterCatalogTests(unittest.TestCase):
             self.assertNotIn(locator, context.casefold())
             self.assertIn(locator, catalog)
         self.assertNotIn(LEVEL1.read_text(encoding="utf-8")[:80], context)
-
 if __name__ == "__main__":
     unittest.main()

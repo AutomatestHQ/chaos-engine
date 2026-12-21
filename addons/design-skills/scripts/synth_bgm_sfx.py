@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Zero-license oscillator-synthesized BGM loops & SFX ducked to -22 LUFS (#711)."""
 from __future__ import annotations
-
 import argparse
 import json
 import math
@@ -9,9 +8,7 @@ import struct
 import wave
 from pathlib import Path
 from typing import Any
-
 TARGET_DUCK_LUFS = -22.0
-
 def synthesize_bgm_wav(
     out_path: Path,
     *,
@@ -22,7 +19,6 @@ def synthesize_bgm_wav(
 ) -> dict[str, Any]:
     """Generate a seamless zero-crossing oscillator chord loop scaled to ducked LUFS."""
     n = max(1, int(round(duration_s * rate)))
-    # Approximate target RMS scaling (0 dBFS sine RMS ~= -3.01 dBFS)
     amp = min(0.25, 10 ** (target_lufs / 20.0) * 1.414)
     chord = (1.0, 1.25, 1.5)
     fade_samples = min(n // 10, int(0.05 * rate))
@@ -44,7 +40,6 @@ def synthesize_bgm_wav(
         wf.setframerate(rate)
         wf.writeframes(bytes(buf))
     return {"path": str(out_path), "duration_s": round(n / rate, 3), "target_lufs": target_lufs, "license": "procedural-zero-license"}
-
 def synthesize_sfx_wav(out_path: Path, *, kind: str = "chime", rate: int = 44100) -> dict[str, Any]:
     """Generate short procedural UI transition SFX."""
     dur = 0.25 if kind == "pop" else 0.45
@@ -64,7 +59,6 @@ def synthesize_sfx_wav(out_path: Path, *, kind: str = "chime", rate: int = 44100
         wf.setframerate(rate)
         wf.writeframes(bytes(buf))
     return {"path": str(out_path), "kind": kind, "duration_s": dur, "license": "procedural-zero-license"}
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mode", choices=("bgm", "sfx"), default="bgm")
@@ -75,6 +69,5 @@ def main(argv: list[str] | None = None) -> int:
     res = synthesize_bgm_wav(a.out, duration_s=a.duration) if a.mode == "bgm" else synthesize_sfx_wav(a.out, kind=a.kind)
     print(json.dumps(res, indent=2))
     return 0
-
 if __name__ == "__main__":
     raise SystemExit(main())

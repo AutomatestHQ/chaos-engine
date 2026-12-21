@@ -4,7 +4,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "harness"))
 from runtime.codegraph_wal import INDEXES, hub_p95_ms, index_names, open_graph, outward_callers, seed_hub
-
 class CodegraphWalTests(unittest.TestCase):
     def test_schema_indexes_and_hub_latency(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -17,6 +16,5 @@ class CodegraphWalTests(unittest.TestCase):
             root = seed_hub(con, edges=50000)
             self.assertLess(hub_p95_ms(con, root, draws=8), 65.0)
             con.close()
-
 if __name__ == "__main__":
     unittest.main()

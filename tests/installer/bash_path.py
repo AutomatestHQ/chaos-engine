@@ -3,13 +3,10 @@
 Windows CreateProcess searches System32 before PATH. System32\\bash.exe is the
 WSL stub: it prints a UTF-16 message and exits 1 when no distribution is installed.
 """
-
 from __future__ import annotations
-
 import os
 import shutil
 from pathlib import Path
-
 def posix_bash() -> str:
     override = os.environ.get("CHAOS_ENGINE_BASH")
     if override:

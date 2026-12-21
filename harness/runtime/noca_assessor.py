@@ -9,7 +9,7 @@ def assess(doc: dict, *, receipts: dict, artifacts: dict[str, Path], semantic_ok
     return {"ok": False, "code": "assessment_evidence_invalid", "retries": 0}
   reqs = doc.get("requirements") or []
   cites = doc.get("citations") or []
-  if not reqs or not cites or any(not isinstance(r, dict) or r.get("status") not in STATUSES for r in reqs):
+  if not isinstance(reqs, list) or not isinstance(cites, list) or not reqs or not cites or any(not isinstance(r, dict) or r.get("status") not in STATUSES for r in reqs):
     return {"ok": False, "code": "assessment_evidence_invalid"}
   for cite in cites:
     if not isinstance(cite, dict) or (cite.get("step_id"), cite.get("observation_id")) not in receipts:
@@ -31,6 +31,25 @@ def assess(doc: dict, *, receipts: dict, artifacts: dict[str, Path], semantic_ok
   if recorded != live.hexdigest():
     return {"ok": False, "code": "handoff_sha256_drift"}
   return {"ok": True, "code": "satisfied", "digest": live.hexdigest()}
+def assess_with_retries(
+  attempts: list[dict], *, receipts: dict, artifacts: dict[str, Path],
+  max_retries: int = 2, wal_conn=None, act_id: str = "", semantic_ok: bool = True,
+) -> dict:
+  limit = max(1, 1 + int(max_retries))
+  last: dict = {"ok": False, "code": "assessment_evidence_invalid"}
+  for idx, doc in enumerate(attempts[:limit], 1):
+    if wal_conn is not None:
+      from runtime.wal_journal import begin_mutating_effect, complete_mutating_effect, tool_call_digest
+      sha = tool_call_digest("noca_assess", {"attempt": idx, "doc": doc if isinstance(doc, dict) else str(doc)})
+      begin_mutating_effect(wal_conn, act_id or "noca-assess", idx, sha)
+      last = assess(doc, receipts=receipts, artifacts=artifacts, semantic_ok=semantic_ok)
+      complete_mutating_effect(wal_conn, act_id or "noca-assess", idx, sha, hashlib.sha256(str(last.get("code") or "").encode()).hexdigest())
+    else:
+      last = assess(doc, receipts=receipts, artifacts=artifacts, semantic_ok=semantic_ok)
+    if last.get("ok") or not replay_decision(str(last.get("status") or ""))["replay"]:
+      return {**last, "attempts": idx, "retries": idx - 1}
+  count = min(len(attempts), limit)
+  return {**last, "attempts": count, "retries": max(0, count - 1)}
 def step_ledger(steps: list[dict], *, dependencies: set[str]) -> dict:
   cited, brief = [], []
   for step in steps:

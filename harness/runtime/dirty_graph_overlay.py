@@ -15,7 +15,7 @@ def _defs(path: Path) -> set[str]:
   except (OSError, SyntaxError, UnicodeError):
     return set()
   return {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
-def overlay_dirty(worktree: Path, base_db: Path, overlay_db: Path) -> dict:
+def overlay_dirty(worktree: Path, base_db: Path, overlay_db: Path, *, indexed_sha: str = "") -> dict:
   worktree, base_db, overlay_db = Path(worktree), Path(base_db), Path(overlay_db)
   before = base_db.read_bytes() if base_db.is_file() else b""
   ident = worktree_identity(worktree)
@@ -26,6 +26,12 @@ def overlay_dirty(worktree: Path, base_db: Path, overlay_db: Path) -> dict:
     rel = line[3:].strip() if len(line) > 3 else ""
     if rel:
       dirty.append(rel)
+  if indexed_sha and indexed_sha != ident["head"]:
+    diff_out = _git(worktree, "diff", "--name-only", indexed_sha, "HEAD")
+    for rel in diff_out.splitlines():
+      r = rel.strip()
+      if r and r not in dirty:
+        dirty.append(r)
   digest = hashlib.sha256(porcelain.encode("utf-8")).hexdigest()
   overlay_db.parent.mkdir(parents=True, exist_ok=True)
   con = sqlite3.connect(overlay_db)
@@ -47,7 +53,4 @@ def code_answer(payload: dict | None, *, indexed: bool) -> dict:
   if not indexed:
     return {"ok": True, "fallback": "cold repo: read the file or run rg", "completeness_signal": {"verified_scip_pct": 0, "dirty_overlay_files": 0, "indexed_head_sha": ""}}
   from runtime.envelope_contracts import require_answer
-  ans = require_answer(payload, code_answers=True)
-  if not isinstance(ans, dict) or "completeness_signal" not in ans:
-    raise ValueError("code_answers drift: completeness_signal required")
-  return ans
+  return require_answer(payload, code_answers=True, require_code_completeness=True)

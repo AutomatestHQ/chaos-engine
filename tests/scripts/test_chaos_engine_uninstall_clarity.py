@@ -1,13 +1,10 @@
 """Uninstall/rollback clarity for first-time users (#5576)."""
-
 from __future__ import annotations
-
 import importlib.util
 import tempfile
 import unittest
 import sys
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -18,7 +15,6 @@ SOURCE = ROOT
 sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import install_doc, installer_entry  # noqa: E402, installer_entry
 INSTALLER = installer_entry(SOURCE, "install.py")
-
 def load_install():
     spec = importlib.util.spec_from_file_location("ce_uninstall_clarity", INSTALLER)
     if spec is None or spec.loader is None:
@@ -26,7 +22,6 @@ def load_install():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 class UninstallClarityTests(unittest.TestCase):
     def test_install_docs_name_removed_vs_retained(self):
         text = install_doc(SOURCE).read_text(encoding="utf-8")
@@ -42,7 +37,6 @@ class UninstallClarityTests(unittest.TestCase):
         self.assertIn("Maven Tools MCP cache", text)
         self.assertIn("uninstall --project .", text)
         self.assertIn("rollback --project .", text)
-
     def test_fixture_uninstall_removes_core_keeps_knowledge_data(self):
         module = load_install()
         with tempfile.TemporaryDirectory() as temporary:
@@ -60,7 +54,5 @@ class UninstallClarityTests(unittest.TestCase):
             self.assertFalse((project / ".chaos-engine").exists())
             self.assertEqual("knowledge", memory.joinpath("keep.txt").read_text(encoding="utf-8"))
             self.assertEqual("index", graphify.joinpath("keep.txt").read_text(encoding="utf-8"))
-
 if __name__ == "__main__":
     unittest.main()
-

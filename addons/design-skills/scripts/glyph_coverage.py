@@ -5,17 +5,13 @@ fontTools is optional. When it is missing, or the font file is missing, the
 process exits 2 and prints unverified. A file that merely exists is not
 covered. Cmap coverage does not prove shaping or bidi order.
 """
-
 from __future__ import annotations
-
 import argparse
 import json
 import sys
 import unicodedata
 from pathlib import Path
-
 NOTE = "cmap coverage does not prove shaping or bidi order"
-
 def _non_latin(text: str) -> bool:
     for char in text:
         code = ord(char)
@@ -26,10 +22,8 @@ def _non_latin(text: str) -> bool:
             continue
         return True
     return False
-
 def _emit(status: str, **details: object) -> None:
     print(json.dumps({"status": status, "note": NOTE, **details}, sort_keys=True))
-
 def cmap_of(font: Path) -> set[int] | None:
     """Return cmap codepoints, or None when the check cannot run."""
     if not font.is_file():
@@ -52,7 +46,6 @@ def cmap_of(font: Path) -> set[int] | None:
         _emit("unverified", reason=str(error).splitlines()[0][:200])
         return None
     return {int(code) for code in table}
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--font", required=True)
@@ -70,6 +63,5 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     _emit("pass", reason="cmap covers the string")
     return 0
-
 if __name__ == "__main__":
     sys.exit(main())

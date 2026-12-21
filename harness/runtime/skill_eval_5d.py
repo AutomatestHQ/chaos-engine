@@ -18,14 +18,30 @@ def score_pair(cases: list[dict]) -> dict:
   if "uplift_pct" in (cases[0] if cases else {}):
     uplift = sum(float(c.get("uplift_pct") or 0) for c in cases) / len(cases)
   bd = cases[0].get("baseline_decoy")
+  hooks_ok = all(c.get("hook_ran", True) for c in cases)
+  mcp_ok = all(c.get("mcp_ran", True) for c in cases)
   ok = uplift >= 0.0 and decoy_false <= (1.0 if bd is None else float(bd))
   return {
     "security": security, "correctness": correctness, "discoverability": discover,
     "effectiveness": effect, "efficiency": effic, "decoy_false_trigger": decoy_false,
-    "average_uplift_pct": uplift, "ok": ok and security == 1.0,
-    "hooks_executed": all(c.get("hook_ran", True) for c in cases),
-    "mcp_executed": all(c.get("mcp_ran", True) for c in cases),
+    "average_uplift_pct": uplift, "ok": ok and security == 1.0 and hooks_ok and mcp_ok,
+    "hooks_executed": hooks_ok,
+    "mcp_executed": mcp_ok,
   }
+def run_paired_eval(cases: list[dict], *, baseline_fn=None, treatment_fn=None, hook_fn=None, mcp_fn=None) -> dict:
+  paired = []
+  for c in cases:
+    row = dict(c)
+    if baseline_fn is not None and treatment_fn is not None:
+      b = float(baseline_fn(c))
+      t = float(treatment_fn(c))
+      row["uplift_pct"] = (t - b) * 100.0
+    if hook_fn is not None:
+      row["hook_ran"] = bool(hook_fn(c))
+    if mcp_fn is not None:
+      row["mcp_ran"] = bool(mcp_fn(c))
+    paired.append(row)
+  return score_pair(paired)
 def skill_card(meta: dict) -> dict:
   keys = ("owner", "spdx_license", "use_case", "dependencies", "known_risks", "output_contract", "dataset_digest", "5d_uplift_summary")
   return {k: meta.get(k) for k in keys}

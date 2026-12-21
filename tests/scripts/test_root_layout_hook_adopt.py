@@ -1,7 +1,5 @@
 """A root-layout primary adopts delegate hooks into the linked worktree."""
-
 from __future__ import annotations
-
 import importlib.util
 import os
 import shutil
@@ -10,12 +8,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import hosts  # noqa: E402
-
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
     if specification is None or specification.loader is None:
@@ -24,11 +20,9 @@ def load(path: Path, name: str):
     sys.modules[name] = module
     specification.loader.exec_module(module)
     return module
-
 def _root_overlay_candidate(command: str) -> str:
     """Locator text with the two nested overlay paths removed."""
     return command.replace(".chaos-engine/worktree_overlay.py", "").replace("chaos-engine/worktree_overlay.py", "")
-
 class RootLayoutHookAdoptTest(unittest.TestCase):
     def test_root_layout_adopt_copies_regular_hooks_and_locator_sees_root(self):
         for windows, host in ((False, "codex"), (True, "copilot"), (True, "grok")):
@@ -83,7 +77,6 @@ class RootLayoutHookAdoptTest(unittest.TestCase):
                 path = session / ".chaos-engine" / "hooks" / name
                 self.assertFalse(path.is_symlink(), name)
                 self.assertEqual((primary / "hooks" / name).read_bytes(), path.read_bytes(), name)
-
     def test_root_layout_adopt_rejects_a_symlink_primary_hook(self):
         overlay = load(runtime_root(ROOT) / "worktree_overlay.py", "ce_root_layout_symlink")
         with tempfile.TemporaryDirectory() as temporary:
@@ -106,7 +99,6 @@ class RootLayoutHookAdoptTest(unittest.TestCase):
                 overlay.ensure_delegate_hooks(primary, session)
             self.assertIn("symlink", str(raised.exception))
             self.assertFalse((session / ".chaos-engine" / "hooks" / "launch.py").exists())
-
     def _git(self, cwd: Path, *args: str) -> None:
         subprocess.run(  # nosec B603 - fixed git argv in a temp repo.
             ["git", "-c", "user.name=Root Layout", "-c", "user.email=root-layout@example.com", *args],
@@ -116,10 +108,8 @@ class RootLayoutHookAdoptTest(unittest.TestCase):
             text=True,
             env={**os.environ, "GIT_CONFIG_COUNT": "0"},
         )
-
 def stat_regular(path: Path) -> bool:
     import stat
     return stat.S_ISREG(path.lstat().st_mode)
-
 if __name__ == "__main__":
     unittest.main()

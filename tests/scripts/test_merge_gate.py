@@ -490,8 +490,6 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         finally:
             self.guard._marked_required_checks = original_marked
     def test_superseded_check_failure_allows_merge_when_latest_passes_823(self):
-        # Issue #823: earlier FAILURE followed by newer SUCCESS on the same check name allows merge,
-        # even when the stale FAILURE appears later in the array than the newer SUCCESS.
         rng = "Release-note governance"
         checks = [
             _cr(rng, required=True, wf=rng, databaseId=200, startedAt="2026-12-12T06:17:40Z", completedAt="2026-12-12T06:17:56Z"),
@@ -502,35 +500,26 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         self.assertEqual("SUCCESS", collapsed[0]["conclusion"])
         self.assertEqual("", self._mrr(ready(checks=collapsed)))
         t0, t1 = "2026-12-12T06:13:29Z", "2026-12-12T06:17:56Z"
-        # Direct merge_readiness_reason call on uncollapsed checks also collapses superseded failures.
         self.assertEqual("", self._mrr(ready(checks=[_chk(rng, conclusion="FAILURE", completedAt=t0), _chk(rng, completedAt=t1)])))
-        # Latest FAILURE after an earlier SUCCESS must remain blocked.
         self.assertIn("is not successful", self._mrr(ready(checks=[_chk(rng, completedAt=t0), _chk(rng, conclusion="FAILURE", completedAt=t1)])))
-        # Latest IN_PROGRESS (with Go zero completedAt) after an earlier FAILURE must remain blocked.
         self.assertIn("has not finished", self._mrr(ready(checks=[_chk(rng, conclusion="FAILURE", completedAt=t0), _chk(rng, status="IN_PROGRESS", conclusion="", startedAt="2026-12-12T06:17:00Z", completedAt="0001-01-01T00:00:00Z")])))
-        # Untimestamped QUEUED rerun without databaseId must not be overwritten by older timestamped SUCCESS.
         self.assertIn("has not finished", self._mrr(ready(checks=[_chk(rng, status="QUEUED", conclusion=""), _chk(rng, completedAt=t0)])))
-        # Overlapping active higher databaseId must beat older COMPLETED run even with earlier startedAt.
         self.assertIn("has not finished", self._mrr(ready(checks=[_chk("CI", databaseId=100, completedAt="2026-12-12T06:15:00Z"), _chk("CI", status="IN_PROGRESS", conclusion="", databaseId=200, startedAt="2026-12-12T06:11:00Z")])))
-        # StatusContext collapsing across createdAt order (including dicts carrying empty "name").
         collapsed_ctx = self.guard._collapse_superseded_checks([
             {"context": "ci/external", "name": "", "state": "SUCCESS", "createdAt": "2026-12-12T06:20:00+02:00"},
             {"context": "ci/external", "name": None, "state": "FAILURE", "createdAt": "2026-12-12T04:10:00Z"},
         ])
         self.assertEqual(1, len(collapsed_ctx))
         self.assertEqual("SUCCESS", collapsed_ctx[0]["state"])
-        # Same check name in distinct workflows stays separate.
         distinct_wf = self.guard._collapse_superseded_checks([
             _chk("lint", conclusion="FAILURE", workflowName="WF-A", completedAt="2026-12-12T06:00:00Z"),
             _chk("lint", workflowName="WF-B", completedAt="2026-12-12T06:01:00Z"),
         ])
         self.assertEqual(2, len(distinct_wf))
-        # Fail-closed isRequired: never copy False onto unmarked newer run, preserve True when omitted.
         req_kept = self.guard._collapse_superseded_checks([_chk("Req", conclusion="FAILURE", isRequired=True, completedAt="2026-12-12T06:00:00Z"), _chk("Req", completedAt="2026-12-12T06:05:00Z")])
         self.assertIs(True, req_kept[0].get("isRequired"))
         nonreq_not_copied = self.guard._collapse_superseded_checks([_chk("Unmarked", conclusion="FAILURE", isRequired=False, completedAt="2026-12-12T06:00:00Z"), _chk("Unmarked", completedAt="2026-12-12T06:05:00Z")])
         self.assertNotIn("isRequired", nonreq_not_copied[0])
-        # Superseded reclaim CANCELLED + newer SUCCESS must NOT trigger _snapshot_has_confirmed_reclaim.
         reclaim_snap = ready(checks=[_chk("CI", conclusion="CANCELLED", completedAt="2026-12-12T06:00:00Z", steps=[]), _chk("CI", completedAt="2026-12-12T06:05:00Z")])
         self.assertFalse(self.guard._snapshot_has_confirmed_reclaim(reclaim_snap))
         import inspect
@@ -573,19 +562,14 @@ class WatchPrChecksTests(unittest.TestCase):
     def test_red_exits_non_zero(self):
         self.assertEqual(1, self._run_main(checks=[{"name": "ci", "state": "FAILURE", "bucket": ""}]))
     def test_sha_change_skips_classification(self):
-        # Two polls return two different SHAs; the second poll's checks decide the exit code.
-        # First poll (abc123) is FAILURE, second poll (def456) is SUCCESS -> exit 0.
         with mock.patch("watch_pr_checks.subprocess.run", side_effect=self._fake_gh(shas=("abc123", "def456"), states=("FAILURE", "SUCCESS"))):
             self.assertEqual(0, self.wpc.main(["--pr", "42"], _sleep=lambda n: None, _max_polls=2))
     def test_gh_error_does_not_exit_zero(self):
-        # subprocess.run returns non-zero for the gh pr checks call.
         with mock.patch("watch_pr_checks.subprocess.run", side_effect=self._fake_gh(check_rc=1, check_stderr="rate limit exceeded")):
             self.assertEqual(1, self.wpc.main(["--pr", "42"], _sleep=lambda n: None, _max_polls=1))
     def test_closed_pr_not_merged_exits_non_zero(self):
-        # PR is closed but not merged -- _is_merged returns False.
         self.assertEqual(1, self._run_main(checks=[{"name": "ci", "state": "PENDING", "bucket": ""}], is_merged=False))
     def test_until_merged_exits_zero_after_merge(self):
-        # First poll: not merged. Second poll: merged -> exit 0.
         with mock.patch("watch_pr_checks.subprocess.run", side_effect=self._fake_gh(states=("SUCCESS",), merged=(True, False))):
             self.assertEqual(0, self.wpc.main(["--pr", "42", "--until-merged"], _sleep=lambda n: None, _max_polls=3))
     def test_until_merged_exits_non_zero_when_timeout(self):

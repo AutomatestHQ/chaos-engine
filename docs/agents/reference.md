@@ -128,13 +128,13 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_BUILD_DSL`|user|opt-in|`0`|Initialize and buil…|[owner](../../installer/bootstrap_parts/06.py#L560)|
 |`CHAOS_ENGINE_CLIENT_NAME_DENYLIST`|user|value|`unset`|Comma-separated cli…|[owner](../../installer/bootstrap_parts/00.py#L1169)|
 |`CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT`|user|value|`30`|Timeout in seconds…|[owner](../../harness/runtime/hosts_parts/01.py#L431)|
-|`CHAOS_ENGINE_COMMIT_GATE_MODE`|user|value|`enforce`|Commit gate mode fo…|[owner](../../harness/runtime/pre_done_review.py#L1345)|
+|`CHAOS_ENGINE_COMMIT_GATE_MODE`|user|value|`enforce`|Commit gate mode fo…|[owner](../../harness/runtime/pre_done_review.py#L1364)|
 |`CHAOS_ENGINE_COMPACT_REACK`|user|opt-in|`0`|Set to 1 to reset e…|[owner](../../harness/hooks/lifecycle.py#L759)|
 |`CHAOS_ENGINE_CONTEXT_WINDOW`|user|value|`unset`|Explicit context-wi…|[owner](../../harness/runtime/context_budget.py#L5)|
 |`CHAOS_ENGINE_DEBUG`|user|value|`unset`|Set to 1 to enable…|[owner](../../installer/bootstrap_parts/06.py#L21)|
 |`CHAOS_ENGINE_DRAFT_SKILL_PRS`|user|opt-in|`unset`|Set to 1, with the…|[owner](../../harness/runtime/draft_skill_pr.py#L9)|
 |`CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL`|user|opt-in|`0`|When 1, true, yes,…|[owner](../../harness/runtime/plan_gate.py#L20)|
-|`CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT`|user|opt-in|`unset`|Set to a truthy val…|[owner](../../harness/hooks/guard_parts/02.py#L1791)|
+|`CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT`|user|opt-in|`unset`|Set to a truthy val…|[owner](../../harness/hooks/guard_parts/02.py#L1801)|
 |`CHAOS_ENGINE_EXECUTION_MODE`|user|opt-in|`single`|Override delivery e…|[owner](../../harness/hooks/delegation_gate_parts/01.py#L395)|
 |`CHAOS_ENGINE_EXTERNAL_BRAIN`|user|value|``|Root directory of a…|[owner](../../harness/runtime/chaosbrain_heal.py#L689)|
 |`CHAOS_ENGINE_FILE_ISSUE`|user|value|`unset`|Set to 1 to enable…|[owner](../../installer/bootstrap_parts/00.py#L1293)|
@@ -266,7 +266,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_INVALID_RULESET`|Invalid hook ruleset.|[owner](../../harness/hooks/kernel_parts/01.py#L338)|
 |`CE_INVALID_TRANSITION`|Invalid lifecycle trans…|[owner](../../harness/hooks/kernel_parts/01.py#L454)|
 |`CE_LIFECYCLE_STATE`|Lifecycle state error.|[owner](../../harness/hooks/kernel_parts/01.py#L689)|
-|`CE_LIVESEO_WRITEOUT`|LiveSEO writeout marker.|[owner](../../addons/design-skills/scripts/liveseo_gates.py#L52)|
+|`CE_LIVESEO_WRITEOUT`|LiveSEO writeout marker.|[owner](../../addons/design-skills/scripts/liveseo_gates.py#L47)|
 |`CE_MANAGED_PYTHON_MISSING`|Managed Python missing.|[owner](../../installer/install_parts/04.py#L1565)|
 |`CE_MEMORY_ORIGIN_MAIN_DESYNC`|Primary HEAD != origin/…|[owner](../../harness/runtime/hosts_parts/01.py#L397)|
 |`CE_MEMPALACE_UNINITIALIZED`|MemPalace uninitialized.|[owner](../../harness/runtime/hosts_parts/01.py#L296)|

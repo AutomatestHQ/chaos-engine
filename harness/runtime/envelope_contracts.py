@@ -1,6 +1,5 @@
 """Tolerant-in/strict-out envelopes, code_answers gate & KeyedLanes (#1059)."""
 from __future__ import annotations
-from runtime.dirty_graph_overlay import code_answer as _code_graph_answer  # noqa: F401
 import dataclasses, json, math, os, re, stat, sys, threading, types
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
@@ -100,8 +99,12 @@ def validate_strict_outbound(obj: T) -> T:
         if (v is None and not _allows_none(h)) or not _matches(v, h):
             raise EnvelopeContractError(f"{cls.__name__}.{f.name}: invalid outbound value for {h}")
     return obj
-def require_answer(value: Any, *, code_answers: bool, label: str = "handler", required_keys: Sequence[str] = ()) -> Any:
+def require_answer(value: Any, *, code_answers: bool, label: str = "handler", required_keys: Sequence[str] = (), require_code_completeness: bool = False) -> Any:
     if code_answers:
+        if require_code_completeness or (isinstance(value, Mapping) and "completeness_signal" in value):
+            sig = value.get("completeness_signal") if isinstance(value, Mapping) else None
+            if not isinstance(sig, Mapping) or not sig:
+                raise NoAnswerError(f"{label}: code_answers completeness_signal required")
         return value
     if value is None or (isinstance(value, str) and not value.strip()) or (isinstance(value, (Mapping, list, tuple, set)) and not value):
         raise NoAnswerError(f"{label}: empty answer")

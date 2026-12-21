@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Sealed-key blind voice A/B muxer, MCD/F0/WPM metrics & 5-emotion prompt kit (#711)."""
 from __future__ import annotations
-
 import argparse
 import hashlib
 import hmac
@@ -10,7 +9,6 @@ import math
 import random
 from pathlib import Path
 from typing import Any
-
 EMOTIONS = ("neutral", "curious", "urgent", "warm", "confident")
 JUDGE_DIMENSIONS = ("idea", "motion", "type_layout", "color_brand", "product_truth", "sound", "finish", "brief_fit")
 def judge1_expectation_grade(m: dict[str, Any], s: dict[str, Any]) -> dict[str, Any]:
@@ -37,7 +35,6 @@ def pairwise_order_swapped_gate(ab_winner: str, ba_winner: str, *, hb_hits_candi
  ab, ba = ab_winner.strip().upper(), ba_winner.strip().upper()
  r = "hard_ban_hit" if hb_hits_candidate>0 else ("unanimous_win" if (ab=="A" and ba=="B") else ("position_bias_split" if (ab==ba and ab in ("A","B")) else ("tie_within_margin" if (margin_tie and ab in ("A","TIE") and ba in ("B","TIE")) else "no_order_invariant_win")))
  return {"passed":r in ("unanimous_win","tie_within_margin"),"reason":r,"ab":ab,"ba":ba}
-
 def generate_expressive_script(topic: str) -> list[dict[str, str]]:
     """Emit a 5-emotion expressive recording script for voice actor / TTS A/B evaluation."""
     clean = topic.strip() or "our product release"
@@ -48,7 +45,6 @@ def generate_expressive_script(topic: str) -> list[dict[str, str]]:
         {"emotion": "warm", "line": f"Thanks for walking through {clean} with us step by step."},
         {"emotion": "confident", "line": f"Every benchmark on {clean} cleared strict verification cleanly."},
     ]
-
 def compute_voice_metrics(words: list[dict[str, Any]], *, f0_samples: list[float] | None = None, mcd_ref_diff: list[float] | None = None) -> dict[str, float]:
     """Compute WPM, fundamental frequency F0 mean/range, and Mel Cepstral Distortion summary."""
     if not words:
@@ -64,7 +60,6 @@ def compute_voice_metrics(words: list[dict[str, Any]], *, f0_samples: list[float
         "f0_range_hz": round(max(f0) - min(f0), 1),
         "mcd_db": mcd,
     }
-
 def create_blind_ab_pair(
     sample_a: Path,
     sample_b: Path,
@@ -90,7 +85,6 @@ def create_blind_ab_pair(
     key_file = out_dir / ".key"
     key_file.write_text(json.dumps({"mapping": mapping, "loudness_lufs": loudness_lufs, "hmac_sha256": sig}, indent=2) + "\n", encoding="utf-8")
     return {"P": str(p_path), "Q": str(q_path), "key_file": str(key_file), "hmac_sha256": sig}
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -114,6 +108,5 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if res["passed"] else 1
     print(json.dumps(create_blind_ab_pair(a.a, a.b, out_dir=a.out, seed=a.seed), indent=2))
     return 0
-
 if __name__ == "__main__":
     raise SystemExit(main())

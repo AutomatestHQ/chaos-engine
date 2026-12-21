@@ -1,17 +1,13 @@
 """CE-Brief unit/eval fixtures (#6072) — case_pass_rate must stay 1.0."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import sys
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 FIXTURES = ROOT / "evals/ce-brief-unit-fixtures.json"
-
 def load_ce_brief():
     path = runtime_root(ROOT) / "ce_brief.py"
     spec = importlib.util.spec_from_file_location("ce_brief_eval", path)
@@ -19,19 +15,16 @@ def load_ce_brief():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 class CeBriefEvalFixturesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.mod = load_ce_brief()
         cls.document = json.loads(FIXTURES.read_text(encoding="utf-8"))
-
     def test_fixture_document_thresholds_not_weakened(self):
         self.assertEqual(self.document.get("schema_version"), 1)
         self.assertEqual(self.document.get("package"), "chaos-engine")
         self.assertEqual(self.document["thresholds"]["case_pass_rate"], 1.0)
         self.assertGreaterEqual(len(self.document["fixtures"]), 3)
-
     def test_all_ce_brief_fixtures_pass(self):
         failures: list[str] = []
         for fixture in self.document["fixtures"]:
@@ -63,6 +56,5 @@ class CeBriefEvalFixturesTest(unittest.TestCase):
             else:
                 failures.append(f"unknown fixture id {fid}")
         self.assertEqual(failures, [], msg="; ".join(failures))
-
 if __name__ == "__main__":
     unittest.main()

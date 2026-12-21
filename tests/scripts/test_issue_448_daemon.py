@@ -1,7 +1,5 @@
 """Issue 448: opt-in hook daemon, idle cutoff, and the safe Read fast path."""
-
 from __future__ import annotations
-
 import os
 import statistics
 import subprocess
@@ -9,14 +7,11 @@ import sys
 import threading
 import time
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root  # noqa: E402
-
 from hooks.fast_path import safe_read  # noqa: E402
 from hooks.hook_daemon import Worker, ask, idle_expired, serve  # noqa: E402
-
 def test_idle_cutoff_uses_the_clock() -> None:
     now = [0.0]
     worker = Worker(lambda: now[0])
@@ -28,7 +23,6 @@ def test_idle_cutoff_uses_the_clock() -> None:
     assert idle_expired(0.0, now[0]) is True
     assert worker.poll() is False
     assert worker.alive is False
-
 def test_missing_worker_falls_back_to_cold_start(tmp_path: Path) -> None:
     env = os.environ.copy()
     env["CE_HOOK_DAEMON"] = "1"
@@ -36,7 +30,6 @@ def test_missing_worker_falls_back_to_cold_start(tmp_path: Path) -> None:
     payload = '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"missing.txt"}}'
     completed = subprocess.run([sys.executable, str(hooks_root(ROOT) / "kernel.py")], input=payload, capture_output=True, text=True, cwd=tmp_path, env=env, check=False, )
     assert completed.returncode == 0, completed.stderr
-
 def test_worker_round_trip_median_is_under_3ms(tmp_path: Path) -> None:
     path = tmp_path / "hook.sock"
     ready = threading.Event()
@@ -52,7 +45,6 @@ def test_worker_round_trip_median_is_under_3ms(tmp_path: Path) -> None:
         samples.append((time.perf_counter() - started) * 1000)
         assert answer == f"ping-{index}"
     assert statistics.median(samples) < 3
-
 def test_safe_read_skips_the_heavy_stacks(tmp_path: Path) -> None:
     target = tmp_path / "notes.txt"
     target.write_text("hello\n", encoding="utf-8")
@@ -64,18 +56,15 @@ def test_safe_read_skips_the_heavy_stacks(tmp_path: Path) -> None:
     trace = completed.stderr
     for banned in ("runtime/stores.py", "runtime/hosts.py", "hooks/guard_parts", "retrieve_justification"):
         assert banned not in trace, banned
-
 def test_daemon_dispatches_hooks_invalidates_mtime_and_auth_loopback(tmp_path: Path, monkeypatch) -> None:
     import json
     import shutil
     from hooks import hook_daemon
-
     hooks_dir = tmp_path / "hooks"
     hooks_dir.mkdir()
     (hooks_dir / "guard.py").write_text('import json, sys\n' 'ev = json.loads(sys.stdin.read() or "{}")\n' 'print(json.dumps({"decision": "allow", "tool": ev.get("tool_name")}))\n', encoding="utf-8", )
     (tmp_path / "note.txt").write_text("hi\n", encoding="utf-8")
     shutil.copy2(hooks_root(ROOT) / "fast_path.py", hooks_dir / "fast_path.py")
-
     ep = tmp_path / "hook-daemon.json"
     ready = threading.Event()
     thread = threading.Thread(target=hook_daemon.serve, args=(ep,), kwargs={"token": "secret-tok", "use_tcp": True, "hooks_dir": hooks_dir, "ready_event": ready}, daemon=True, )
@@ -83,11 +72,9 @@ def test_daemon_dispatches_hooks_invalidates_mtime_and_auth_loopback(tmp_path: P
     assert ready.wait(timeout=2.0)
     assert ep.is_file()
     assert hook_daemon.worker_up(ep)
-
     bad = json.loads(hook_daemon.ask(ep, json.dumps({"__ce_daemon_v1__": True, "token": "wrong", "payload": "{}"})) or "{}")
     assert bad["exit_code"] == 2
     assert "unauthorized" in bad["stderr"]
-
     monkeypatch.setenv("CE_HOOK_DAEMON", "1")
     monkeypatch.setenv("CE_HOOK_DAEMON_SOCK", str(ep))
     samples = []
@@ -98,18 +85,15 @@ def test_daemon_dispatches_hooks_invalidates_mtime_and_auth_loopback(tmp_path: P
         assert res is not None and res[0] == 0
         assert json.loads(res[1])["decision"] == "allow"
     assert statistics.median(samples) < 15.0
-
     w = hook_daemon.Worker(time.monotonic, hooks_dir=hooks_dir)
     w.dispatcher._ensure_loaded(tmp_path)
     assert not w.dispatcher.is_stale(tmp_path)
     stat_ns = (hooks_dir / "guard.py").stat().st_mtime_ns + 1_000_000_000
     os.utime(hooks_dir / "guard.py", ns=(stat_ns, stat_ns))
     assert w.dispatcher.is_stale(tmp_path)
-
 def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path, monkeypatch) -> None:
     import json
     from hooks import delegation_gate, hook_daemon
-
     lineage = {
         "ANTIGRAVITY_SOURCE_METADATA": json.dumps({"conversationId": "agy-child-1031", "rootConversationId": "agy-parent-1031"}),
         "ANTIGRAVITY_CONVERSATION_ID": "agy-child-1031",
@@ -118,7 +102,6 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
     }
     captured = hook_daemon._caller_terminal_env({**lineage, "UNRELATED_SECRET": "nope"})
     assert captured == lineage
-
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
     (repo / ".chaos-engine").mkdir()
@@ -132,7 +115,6 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
         json.dumps({"rung": "paid", "effort": "low", "free": "unreachable-declined", "why": "test", "tier": "cheapest", "brief_ok": True, "root": repo.as_posix(), "recorded_at": time.time()}),
         encoding="utf-8",
     )
-
     hooks_dir = tmp_path / "hooks"
     hooks_dir.mkdir()
     (hooks_dir / "guard.py").write_text(
@@ -179,7 +161,6 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
             proc.stdin.flush()
             proc.stdin.close()
         proc.wait(timeout=5)
-
     worker = hook_daemon.Worker(time.monotonic, hooks_dir=hooks_dir)
     for key, val in lineage.items():
         monkeypatch.setenv(key, val)
@@ -221,4 +202,3 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
     assert code_p == 0, stderr_p
     parent_ok = json.loads(stdout_p)
     assert parent_ok["has_meta"] is False and parent_ok["has_parent"] is True and parent_ok["denial"] is None
-

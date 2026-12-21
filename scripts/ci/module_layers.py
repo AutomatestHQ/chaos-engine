@@ -12,7 +12,8 @@ def _mod_path(root: Path, module: str, importer: Path | None = None, level: int 
     for _ in range(level - 1):
       base = base.parent
     parts = module.split(".") if module else []
-    for cand in (base.joinpath(*parts).with_suffix(".py"), base.joinpath(*parts, "__init__.py")):
+    cands = (base.joinpath(*parts).with_suffix(".py"), base.joinpath(*parts, "__init__.py")) if parts else (base / "__init__.py",)
+    for cand in cands:
       if cand.is_file() and cand.resolve().is_relative_to(root.resolve()):
         return cand.relative_to(root).as_posix()
     return None

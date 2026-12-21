@@ -2,9 +2,7 @@
 
 Also the Python 3.14 ``return``-in-``finally`` ban and the certificate fix-next (#143).
 """
-
 from __future__ import annotations
-
 import ast
 import importlib.util
 import io
@@ -19,11 +17,8 @@ import textwrap
 import time
 import unittest.mock as mock
 from pathlib import Path
-
 import pytest
-
 from vt_screen import Screen
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -37,7 +32,6 @@ NOTE = "injected-provision-note"
 CURSOR_MODE = re.compile(r"\x1b\[\?25([lh])")
 COLOR_SGR = re.compile(r"\x1b\[([0-9;]*)m")
 WIDTHS = (60, 80, 120, 200)
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -45,46 +39,36 @@ def load(name: str, path: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 BOOTSTRAP = load("ce_bootstrap_live_frame", installer_entry(ROOT, "bootstrap.py"))
 UI = load("ce_ui_live_frame", runtime_root(ROOT) / "ce_ui.py")
 MARK = load("ce_brand_mark_live_frame", ROOT / "scripts" / "ci" / "render_brand_mark.py")
-
 class _Tty(io.StringIO):
     encoding = "utf-8"
-
     def isatty(self) -> bool:
         return True
-
 class _EncodedTty(_Tty):
     def __init__(self, encoding: str) -> None:
         super().__init__()
         self.encoding = encoding
-
 def _env(width: int, **extra: str) -> dict[str, str]:
     env = {"PATH": "/tmp/ce-frame-empty", "HOME": "/tmp/ce-frame-home", "TERM": "xterm-256color", "COLUMNS": str(width), "LINES": "48", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", }
     env.update(extra)
     return env
-
 def _remaining(current: str) -> tuple[str, ...]:
     index = OPS.index(current)
     return OPS[index + 1 :]
-
 def _screen(stream: io.StringIO, columns: int) -> str:
     screen = Screen(columns)
     screen.feed(stream.getvalue())
     return screen.text()
-
 def _frame_version() -> str:
     """Version the frame shows under its git-less test PATH (#475: no derive without git)."""
     with mock.patch.dict(os.environ, {"PATH": "/tmp/ce-frame-empty"}, clear=True):
         return BOOTSTRAP.product_version()
-
 def _header_lines(screen: str) -> list[str]:
     version = _frame_version()
     needle = f"ChaosEngine {version}"
     return [line for line in screen.splitlines() if needle in line]
-
 def _assert_frame(screen: str, columns: int) -> None:
     assert len(_header_lines(screen)) == 1, screen
     for name in OPS:
@@ -95,23 +79,19 @@ def _assert_frame(screen: str, columns: int) -> None:
     for line in screen.splitlines():
         if "Elapsed" in line:
             assert line.startswith("      └─") or line.startswith("      +-"), line
-
 def _label_column(screen: str, name: str) -> int:
     for line in screen.splitlines():
         index = line.find(name)
         if index >= 0:
             return index
     raise AssertionError(f"{name} missing\n{screen}")
-
 def _play(width: int, *, environ: dict[str, str] | None = None, stream=None):
     """Drive the six-step sequence. Returns shots taken before close."""
     env = environ or _env(width)
     tty = stream or _Tty()
     shots: list[tuple[str, str]] = []
-
     def shot(name: str) -> None:
         shots.append((name, _screen(tty, int(env["COLUMNS"]))))
-
     with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None), mock.patch("sys.stderr", tty):
         reporter = BOOTSTRAP.InstallReporter(stream=tty, clock=lambda: 1_700_000_000.0, environ=env)
         try:
@@ -119,7 +99,6 @@ def _play(width: int, *, environ: dict[str, str] | None = None, stream=None):
         finally:
             reporter.close()
         return shots, tty.getvalue()
-
 def _drive(reporter, tty, shots, shot, width):
     reporter.announce(Path("/tmp/ce-frame-project"), "AutomatestHQ/chaos-engine", "main")
     reporter.start("Resolve source", remaining=_remaining("Resolve source"))
@@ -161,10 +140,8 @@ def _drive(reporter, tty, shots, shot, width):
     failed_column = _label_column(_screen(tty, width), "Verify installation")
     assert failed_column == columns[0]
     return shots
-
 def _blob(shots: list[tuple[str, str]]) -> str:
     return "\n".join(f"===== {name}\n{screen}" for name, screen in shots)
-
 @pytest.mark.parametrize("width", WIDTHS)
 def test_live_frame_screen_after_each_transition(width: int) -> None:
     shots, text = _play(width)
@@ -215,7 +192,6 @@ def test_live_frame_screen_after_each_transition(width: int) -> None:
             assert token and any(line.startswith("  " + token) for line in expected.splitlines())
     else:
         assert any(line.strip().startswith("ChaosEngine ") for line in expected.splitlines())
-
 def test_narrow_lang_c_and_ascii_use_one_line_identity() -> None:
     wide = UI.BRAND_MARK_WIDE[0][0]
     for extra, width in (({}, 28), ({"LANG": "C", "LC_ALL": "C"}, 120), ({"CHAOS_ENGINE_ASCII": "1"}, 120)):
@@ -234,7 +210,6 @@ def test_narrow_lang_c_and_ascii_use_one_line_identity() -> None:
             assert "[ChaosEngine " in screen
             assert wide not in screen
     assert BOOTSTRAP.brand_lines(width=31, unicode=True, color=False)[0].startswith("[ChaosEngine ")
-
 @pytest.mark.parametrize("kind", ["log", "pipe", "dumb", "json"])
 def test_log_pipe_dumb_and_json_have_no_cursor_moves(kind: str) -> None:
     env = _env(80)
@@ -258,14 +233,12 @@ def test_log_pipe_dumb_and_json_have_no_cursor_moves(kind: str) -> None:
     assert text.count("DONE  Resolve source") == 1
     header = f"ChaosEngine {_frame_version()}"
     assert text.count(header) <= 1
-
 def test_no_color_has_no_sgr_colour() -> None:
     _shots, text = _play(80, environ=_env(80, NO_COLOR="1"))
     assert "\x1b[?25l" in text
     assert "38;2;" not in text
     for code in COLOR_SGR.findall(text):
         assert code in {"0", "1", "2", "22"}, code
-
 def test_non_tty_stray_stderr_does_not_reprint_the_header(capsys: pytest.CaptureFixture[str]) -> None:
     env = _env(80)
     stream = io.StringIO()
@@ -282,17 +255,13 @@ def test_non_tty_stray_stderr_does_not_reprint_the_header(capsys: pytest.Capture
     assert text.count("DONE  Provision dependencies") == 1
     assert "\x1b[?25" not in text
     assert captured.count("provision-stray-once") == 1
-
 def test_windows_vt_on_and_vt_off(monkeypatch: pytest.MonkeyPatch) -> None:
     env = _env(80)
     real_detect = BOOTSTRAP.detect_capabilities
-
     def detect_nt(stream=None, environ=None, *, vt=None):
         with mock.patch.object(BOOTSTRAP.os, "name", "nt"):
             return real_detect(stream, environ, vt=vt)
-
     monkeypatch.setattr(BOOTSTRAP, "detect_capabilities", detect_nt)
-
     def drive(vt: bool) -> tuple[str, str]:
         stream = _Tty()
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None), mock.patch.object(
@@ -304,19 +273,16 @@ def test_windows_vt_on_and_vt_off(monkeypatch: pytest.MonkeyPatch) -> None:
             screen = _screen(stream, 80)
             reporter.close()
         return stream.getvalue(), screen
-
     enabled, screen = drive(True)
     assert enabled.count("\x1b[?25l") == 1
     assert "\x1b[?25h" in enabled
     assert "\x1b[J" in enabled
     assert len(_header_lines(screen)) == 1
-
     disabled, _screen_off = drive(False)
     assert "\x1b" not in disabled
     header = f"ChaosEngine {_frame_version()}"
     assert disabled.count(header) == 1
     assert disabled.count("DONE  Resolve source") == 1
-
 @pytest.mark.parametrize("encoding", ["cp437", "cp1252"])
 def test_legacy_code_pages_use_ascii(encoding: str) -> None:
     stream = _EncodedTty(encoding)
@@ -331,7 +297,6 @@ def test_legacy_code_pages_use_ascii(encoding: str) -> None:
     assert "⠋" not in text
     assert "▗" not in text
     assert "✓" not in text
-
 def test_mark_aspect_is_within_ten_percent_of_the_symbol() -> None:
     layers = MARK.load_layers((brand_root(ROOT) / "symbol-primary.svg").read_text(encoding="utf-8"))
     left, top, right, bottom = MARK.ink_box(layers)
@@ -346,7 +311,6 @@ def test_mark_aspect_is_within_ten_percent_of_the_symbol() -> None:
     assert len(UI.BRAND_MARK_STACK[0][0]) == MARK.STACK[1] == 15
     assert len(BOOTSTRAP.BRAND_MARK_WIDE) == 9
     assert len(BOOTSTRAP.BRAND_MARK_STACK) == 9
-
 def test_bootstrap_has_no_return_break_or_continue_in_finally() -> None:
     tree = ast.parse((installer_entry(ROOT, "bootstrap.py")).read_text(encoding="utf-8"))
     offenders: list[int] = []
@@ -358,7 +322,6 @@ def test_bootstrap_has_no_return_break_or_continue_in_finally() -> None:
                 if isinstance(sub, (ast.Return, ast.Break, ast.Continue)):
                     offenders.append(sub.lineno)
     assert offenders == []
-
 def test_certificate_fix_next_names_the_macos_command() -> None:
     error = RuntimeError("dependency setup blocked: context7 (stable-channel lookup failed: " "SSL certificate verification failed)")
     hint = BOOTSTRAP.next_fix_hint("CE-INSTALL-FAILED", error, "python3 .chaos-engine/install.py")
@@ -372,7 +335,6 @@ def test_certificate_fix_next_names_the_macos_command() -> None:
         darwin = BOOTSTRAP.next_fix_hint("CE-INSTALL-FAILED", error, "python3 .chaos-engine/install.py")
     assert "Install Certificates.command" in darwin
     assert "SSL certificate verification failed" in darwin
-
 def _cursor_script(body: str) -> str:
     return textwrap.dedent(
         f"""
@@ -392,7 +354,6 @@ def _cursor_script(body: str) -> str:
         {body}
         """
     )
-
 def _run_cursor_child(tmp_path: Path, body: str, sig: signal.Signals | None) -> bytes:
     script = tmp_path / "cursor_child.py"
     script.write_text(_cursor_script(body), encoding="utf-8")
@@ -439,19 +400,16 @@ def _run_cursor_child(tmp_path: Path, body: str, sig: signal.Signals | None) -> 
             proc.kill()
             proc.wait(timeout=5)
         os.close(master)
-
 def test_keyboard_interrupt_restores_the_cursor(tmp_path: Path) -> None:
     output = _run_cursor_child(tmp_path, "raise KeyboardInterrupt", None)
     assert b"\x1b[?25l" in output
     assert b"\x1b[?25h" in output
     assert output.rfind(b"\x1b[?25h") > output.rfind(b"\x1b[?25l")
-
 def test_sigterm_restores_the_cursor(tmp_path: Path) -> None:
     output = _run_cursor_child(tmp_path, "import time; time.sleep(30)", signal.SIGTERM)
     assert b"\x1b[?25l" in output
     assert b"\x1b[?25h" in output
     assert output.rfind(b"\x1b[?25h") > output.rfind(b"\x1b[?25l")
-
 def test_resize_keeps_one_header_and_the_step_count() -> None:
     env = _env(120)
     stream = _Tty()

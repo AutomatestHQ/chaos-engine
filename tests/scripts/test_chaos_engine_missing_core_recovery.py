@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 from runtime.repo_layout import hooks_root, runtime_root, installer_entry, tool_entry  # noqa: E402
 import json
 import shutil
@@ -9,32 +8,27 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-
 SOURCE = Path(__file__).resolve().parents[2]
 INSTALL = installer_entry(SOURCE, "install.py")
 DEPENDENCIES = runtime_root(SOURCE) / "dependencies.py"
 TEST_COMMIT = "1" * 40
 OTHER_COMMIT = "2" * 40
-
 class MissingCoreRecoveryTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         import importlib.util
-
         spec = importlib.util.spec_from_file_location("chaos_engine_install", INSTALL)
         if spec is None or spec.loader is None:
             raise AssertionError("failed to load chaos-engine install module")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         cls.install = module
-
         dep_spec = importlib.util.spec_from_file_location("chaos_engine_dependencies", DEPENDENCIES)
         if dep_spec is None or dep_spec.loader is None:
             raise AssertionError("failed to load chaos-engine dependencies module")
         dep_module = importlib.util.module_from_spec(dep_spec)
         dep_spec.loader.exec_module(dep_module)
         cls.dependencies = dep_module
-
     def test_detects_installed_receipt_without_core(self) -> None:
         with _TD() as temporary:
             project = Path(temporary)
@@ -46,12 +40,10 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             detail = status["components"]["core"]["detail"]
             self.assertIn("rerun", detail.casefold())
             self.assertIn("restore", detail.casefold())
-
     def test_absent_receipt_is_not_missing_core(self) -> None:
         with _TD() as temporary:
             project = Path(temporary)
             self.assertFalse(self.install.missing_core_with_installed_hosts(project))
-
     def test_missing_core_quarantine_also_moves_stale_anchors(self) -> None:
         with _TD() as temporary:
             project = Path(temporary)
@@ -63,7 +55,6 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertFalse((project / ".chaos-engine-hosts.json").exists())
             self.assertFalse((project / f".chaos-engine-hosts.active-{stale}").exists())
             self.assertTrue(list((project / ".chaos-engine-state").glob("orphaned-.chaos-engine-hosts.active-*")))
-
     def test_quarantine_moves_orphaned_receipt(self) -> None:
         with _TD() as temporary:
             project = Path(temporary)
@@ -75,7 +66,6 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertTrue(moved.is_file())
             self.assertFalse(receipt.exists())
             self.assertFalse(self.install.missing_core_with_installed_hosts(project))
-
     def test_install_rematerializes_core_under_orphaned_receipt(self) -> None:
         with _TD() as temporary:
             project = Path(temporary) / "proj"
@@ -87,7 +77,6 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertTrue((project / ".chaos-engine" / "install.py").is_file())
             self.assertFalse(self.install.missing_core_with_installed_hosts(project))
             self.assertFalse((project / ".chaos-engine-hosts.json").exists())
-
     def test_install_with_dependencies_quarantines_before_provision(self) -> None:
         with _TD() as temporary:
             project = Path(temporary) / "proj"
@@ -102,7 +91,6 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertEqual(1, len(quarantined))
             mocked_install.assert_called_once()
             reporter.trace.assert_called()
-
     def test_stale_host_receipt_after_rematerialized_core(self) -> None:
         with _TD() as temporary:
             project = Path(temporary) / "proj"
@@ -129,7 +117,6 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertNotEqual(stale_token, host_token)
             reporter.trace.assert_called()
             self.assertFalse(self.install.wiped_runtime_recovery_needed(project))
-
     def test_healthy_hosts_with_deps_receipt_are_not_quarantined(self) -> None:
         with _TD() as temporary:
             project = Path(temporary) / "proj"
@@ -142,7 +129,6 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertFalse(self.install.stale_host_state_after_wiped_runtime(project))
             self.assertIsNone(self.install.quarantine_orphaned_host_receipt(project))
             self.assertTrue((project / ".chaos-engine-hosts.json").exists())
-
     def test_active_dispatch_missing_pointer_prints_fix_next(self) -> None:
         with _TD() as temporary:
             project = Path(temporary)
@@ -153,12 +139,10 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertIn("fix-next:", message.casefold())
             self.assertIn("install", message.casefold())
             self.assertIn("doctor", message.casefold())
-
     def test_tool_py_exits_nonzero_with_heal_path(self) -> None:
         import importlib.util
         import io
         from contextlib import redirect_stderr
-
         with _TD() as temporary:
             project = Path(temporary) / "proj"
             project.mkdir()
@@ -195,7 +179,6 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             combined = stderr.getvalue().casefold()
             self.assertIn("fix-next:", combined)
             self.assertTrue("dependency pointer is missing" in combined or "install" in combined)
-
     def test_component_fix_next_for_wiped_runtime(self) -> None:
         fix = self.install.component_fix_next("hosts", {"status": "recovery-required", "code": "CE_WIPED_RUNTIME", "taskImpact": "required", })
         self.assertIsNotNone(fix)
@@ -205,6 +188,5 @@ class MissingCoreRecoveryTest(unittest.TestCase):
         self.assertIn("install", lowered)
         self.assertIn("quarantine", lowered)
         self.assertIn("dependencies.json", lowered)
-
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,5 @@
 """Calls the measure-stream functions. No network and no model."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -11,39 +9,31 @@ import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
-
 import sys as _sys
 from pathlib import Path as _Path
-
 _ROOT = _Path(__file__).resolve().parents[2]
 if str(_ROOT / "harness") not in _sys.path:
     _sys.path.insert(0, str(_ROOT / "harness"))
 from runtime.repo_layout import execution_workflows_corpus, ensure_import_path  # noqa: E402
 ensure_import_path(_ROOT)
 _sys.path.insert(0, str(_ROOT / "evals"))  # noqa: E402
-
 import code_evaluators  # noqa: E402
 import error_analysis  # noqa: E402
 import guard_replay  # noqa: E402
 from runtime import delegate_return, live_task, state_bundle, trace_recorder  # noqa: E402
 from runtime.conformance import ledger_check_status  # noqa: E402
 from runtime.state_bundle import SecretHit  # noqa: E402
-
 def _planted_secret() -> str:
     return "api_" + "key = " + "Abcdefgh" + "12345678"
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import evals_experiments_root, hooks_root, references_root, runtime_root  # noqa: E402
-
 def _module_text(path: Path) -> str:
     parts = path.parent / f"{path.stem}_parts"
     chunks = [path.read_text(encoding="utf-8")]
     if parts.is_dir():
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
-
 TASKS = ROOT / "evals" / "live-tasks"
-
 def _source_bundle():
     path = evals_experiments_root(ROOT) / "harness-uplift-55" / "bundle.py"
     spec = importlib.util.spec_from_file_location("uplift55_bundle", path)
@@ -54,7 +44,6 @@ def _source_bundle():
     return module.source_bundle
 MATRIX = ROOT / "evals" / "conformance-matrix.json"
 PARITY = ROOT / "scripts" / "ci" / "agent_harness_parity.json"
-
 class LiveTaskTests(unittest.TestCase):
     def test_three_tasks_validate_and_prove(self):
         names = sorted(path.name for path in TASKS.iterdir() if path.is_dir())
@@ -91,7 +80,6 @@ class LiveTaskTests(unittest.TestCase):
                 live_task.agent_workspace(task, work)
                 self.assertFalse((work / "tests").exists())
                 self.assertFalse((work / "solution").exists())
-
     def test_hidden_verifier_ignores_mutated_tests(self):
         task = TASKS / "001-refusal-offline"
         with _TD() as tmp:
@@ -104,7 +92,6 @@ class LiveTaskTests(unittest.TestCase):
         self.assertEqual("scored", graded["status"])
         self.assertEqual(0.0, graded["reward"])
         self.assertTrue(graded["copied_after_clone"])
-
     def test_verifier_error_is_not_zero(self):
         with _TD() as tmp:
             task = Path(tmp) / "bad"
@@ -115,7 +102,6 @@ class LiveTaskTests(unittest.TestCase):
             graded = live_task.grade(task, work)
         self.assertEqual("verifier-error", graded["status"])
         self.assertIsNone(graded["reward"])
-
     def test_seeded_nop_pass_fails_the_proof(self):
         with _TD() as tmp:
             task = Path(tmp) / "bad"
@@ -125,7 +111,6 @@ class LiveTaskTests(unittest.TestCase):
             proved = live_task.prove(task)
         self.assertFalse(proved["ok"])
         self.assertEqual(1.0, proved["nop"]["reward"])
-
     def test_unknown_key_missing_canary_and_ceiling(self):
         with _TD() as tmp:
             task = Path(tmp) / "bad"
@@ -139,7 +124,6 @@ class LiveTaskTests(unittest.TestCase):
             instruction.write_text(instruction.read_text(encoding="utf-8").replace("canary:", "note:"), encoding="utf-8")
             (task / "task.toml").write_text(toml, encoding="utf-8")
             self.assertTrue(any("canary" in item for item in live_task.validate_task(task)))
-
     def test_measured_bound_and_clean_trial(self):
         with _TD() as tmp:
             repo = Path(tmp) / "repo"
@@ -173,7 +157,6 @@ class LiveTaskTests(unittest.TestCase):
             self.assertTrue(live_task.scan_secrets(planted))
         finally:
             shutil.rmtree(planted)
-
 class MatrixTests(unittest.TestCase):
     def test_dated_row_for_every_parity_host_and_skipped_is_not_pass(self):
         document = json.loads(MATRIX.read_text(encoding="utf-8"))
@@ -192,13 +175,11 @@ class MatrixTests(unittest.TestCase):
         fake = json.loads(json.dumps(document))
         fake["hosts"][0]["results"][0]["status"] = "pass"
         self.assertTrue(live_task.validate_conformance_matrix(fake, hosts))
-
 class StateBundleTests(unittest.TestCase):
     def _index(self, project: Path, items: list[dict]) -> None:
         path = project / ".chaos-engine-state" / "heuristics" / "index.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"schemaVersion": 1, "updatedAt": 1, "items": items}, indent=2) + "\n", encoding="utf-8")
-
     def test_round_trip_hits_provenance_and_quarantine(self):
         with _TD() as tmp:
             source = Path(tmp) / "source"
@@ -242,7 +223,6 @@ class StateBundleTests(unittest.TestCase):
             self.assertEqual("verified", by_id["v1"]["trust"])
             note = json.loads((clean / ".chaos-engine-state" / "repeat-failure-pdca" / "check.json").read_text(encoding="utf-8"))
             self.assertEqual("check", note["stage"])
-
     def test_scrub_client_name_and_refuse_secret(self):
         with _TD() as tmp:
             project = Path(tmp) / "project"
@@ -259,7 +239,6 @@ class StateBundleTests(unittest.TestCase):
                 state_bundle.export_bundle(project, secret_out)
             self.assertFalse(secret_out.exists())
             self.assertEqual(1, state_bundle.main(["export", "--out", str(secret_out), "--project", str(project)]))
-
 class TraceAndEvaluatorTests(unittest.TestCase):
     def test_trace_default_off_redacts_and_fails_open(self):
         trace_recorder.reset_advisory()
@@ -290,7 +269,6 @@ class TraceAndEvaluatorTests(unittest.TestCase):
         self.assertEqual("trace recorder failed open", first["advisory"])
         self.assertIsNone(second["advisory"])
         self.assertFalse(first["recorded"])
-
     def test_evaluators_return_only_three_results(self):
         trace = [{"operation": "execute_tool", "tool": "bash", "decision": "deny"}, {"operation": "invoke_agent"}, ]
         rows = [
@@ -313,7 +291,6 @@ class TraceAndEvaluatorTests(unittest.TestCase):
         self.assertEqual("unmeasured", summary["status"])
         with self.assertRaises(ValueError):
             code_evaluators.tool_called({"not": "a list"}, "bash")
-
 class DelegateErrorReplayTests(unittest.TestCase):
     def test_report_and_width(self):
         self.assertEqual("unusable", delegate_return.check_report("")["status"])
@@ -331,7 +308,6 @@ class DelegateErrorReplayTests(unittest.TestCase):
         self.assertFalse(wide["ok"])
         self.assertIn("6", str(wide["correction"]))
         self.assertTrue(delegate_return.check_width(6)["ok"])
-
     def test_sample_rank_and_pin(self):
         sessions = [{"id": f"s{i:02d}", "error": i % 2 == 0, "tool_calls": 10 if i < 5 else 1, "denied": i % 3 == 0} for i in range(30)]
         first = error_analysis.sample(sessions, n=30, seed=7, preset="random")
@@ -356,16 +332,13 @@ class DelegateErrorReplayTests(unittest.TestCase):
         self.assertEqual("cohort:alpha", pinned["source"])
         with self.assertRaises(ValueError):
             error_analysis.pin("alpha", "tool_called", {"text": _planted_secret()}, "pr-0")
-
     def test_replay_does_not_run_commands(self):
         with _TD() as tmp:
             touched = Path(tmp) / "should-not-exist"
-
             def protocol(event, revision):
                 self.assertFalse(touched.exists())
                 decision = "deny" if revision == "bad" and event["id"] == "e2" else "allow"
                 return {"decision": decision, "rule_id": "rule", "exit_code": 0}
-
             events = [{"id": "e1", "command": f"touch {touched}", "state_snapshot": {"ok": True}}, {"id": "e2", "command": f"touch {touched}", "state_snapshot": {"ok": True}}, ]
             same = guard_replay.replay(events, baseline="good", candidate="good", run_protocol=protocol)
             self.assertEqual([], same["diff"])
@@ -377,7 +350,6 @@ class DelegateErrorReplayTests(unittest.TestCase):
             self.assertEqual(1, missing["unreplayable"])
             self.assertFalse(missing["ok"])
             self.assertFalse(touched.exists())
-
 class UpliftAndLspTests(unittest.TestCase):
     def test_install_trees_do_not_consume_the_cap(self):
         with _TD() as tmp:
@@ -396,7 +368,6 @@ class UpliftAndLspTests(unittest.TestCase):
         protocol = (evals_experiments_root(ROOT) / "harness-uplift-55" / "PROTOCOL.md").read_text(encoding="utf-8")
         self.assertIn("blocked", protocol.casefold())
         self.assertIn("null", protocol)
-
     def test_lsp_lite_stays_off(self):
         proof = execution_workflows_corpus(ROOT)
         self.assertIn("no host proved", proof.casefold())
@@ -407,6 +378,5 @@ class UpliftAndLspTests(unittest.TestCase):
         self.assertIn("CHAOS_ENGINE_TRACE", registry)
         self.assertNotIn("CHAOS_ENGINE_LSP", registry)
         self.assertFalse(trace_recorder.enabled({}))
-
 if __name__ == "__main__":
     unittest.main()

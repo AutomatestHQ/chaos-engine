@@ -1,7 +1,5 @@
 """Guarded operations stay denied when they are not the literal shell argv."""
-
 from __future__ import annotations
-
 import json
 import os
 import shlex
@@ -10,11 +8,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
-
 def _run(event: dict) -> subprocess.CompletedProcess[str]:
     protected = [item for item in os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS", "").split(os.pathsep) if item]
     protected.append(str(ROOT))
@@ -27,7 +23,6 @@ def _run(event: dict) -> subprocess.CompletedProcess[str]:
         check=False,
         env=environment,
     )
-
 def _decision(result: subprocess.CompletedProcess[str]) -> str:
     payload = json.loads(result.stdout or "{}")
     decision = payload.get("decision")
@@ -36,18 +31,15 @@ def _decision(result: subprocess.CompletedProcess[str]) -> str:
         if isinstance(specific, dict):
             decision = specific.get("permissionDecision") or specific.get("decision")
     return str(decision or "")
-
 class GuardIndirectionTests(unittest.TestCase):
     def assert_denies(self, event: dict) -> None:
         result = _run(event)
         self.assertEqual(2, result.returncode, result.stdout + result.stderr)
         self.assertIn(_decision(result), {"block", "deny"})
-
     def assert_allows(self, event: dict) -> None:
         result = _run(event)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertNotIn(_decision(result), {"block", "deny"})
-
     def test_pre_tool_denies_guarded_operation_through_indirection(self):
         python = "python3 -c \"import subprocess; subprocess.run(['git', 'reset', '--hard'])\""
         node = "node -e \"require('child_process').spawn('git',['reset','--hard'])\""
@@ -67,7 +59,6 @@ class GuardIndirectionTests(unittest.TestCase):
             script = Path(temporary) / "task.sh"
             script.write_text("git reset --hard\n", encoding="utf-8")
             self.assert_denies({"hook_event_name": "PreToolUse", "session_id": "indirection", "cwd": temporary, "tool_input": {"command": "bash " + shlex.quote(str(script))}, })
-
     def test_pre_tool_allows_plain_interpreter_text(self):
         for command in ('python3 -c "print(1)"', 'node -e "console.log(1)"', "python3 -m pytest -q", ):
             self.assert_allows({"hook_event_name": "PreToolUse", "session_id": "indirection-allow", "tool_input": {"command": command}, })

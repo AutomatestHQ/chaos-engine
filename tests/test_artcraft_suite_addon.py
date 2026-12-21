@@ -3,13 +3,11 @@ import importlib.util, os, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CTL = ROOT / "addons/artcraft-suite/scripts/artcraft_ctl.py"
-
 def _ctl():
     spec = importlib.util.spec_from_file_location("artcraft_ctl_models", CTL)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 class ArtcraftModelsFolderTests(unittest.TestCase):
     def test_models_folder_writes_private_config_and_fails_closed_when_unmounted(self):
         ctl = _ctl()
@@ -24,6 +22,5 @@ class ArtcraftModelsFolderTests(unittest.TestCase):
             bad, info = ctl.models_folder(require_mount="/media/ce-missing-volume")
             self.assertEqual(2, bad)
             self.assertFalse(info["ok"])
-
 if __name__ == "__main__":
     unittest.main()

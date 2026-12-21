@@ -118,6 +118,11 @@ Set `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME`, and `GIT_COMMIT
 
 GitHub closes an issue when a default-branch commit message or a merge message contains one of these words immediately before an issue number: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves`, or `resolved`. A negation does not protect the issue. The match still fires when the sentence denies the action, because the word still sits immediately before the number.
 
+## Run discipline and batching
+
+- Track cross-run retries per defect with `tool.py checkpoint <TASK> --defect <ID>` (warns at `WARN_AT = 3`); pair with `--budget` so each task carries a deliver-or-ask wall-clock deadline (`budget_report`).
+- Enable opt-in scheduler gating with `CHAOS_ENGINE_REQUIRE_SCHEDULER=1` (`CE-SCHEDULER-001`), and batch small reads, status checks, and script writes into fewer scheduler submissions to avoid cold-start overhead.
+
 Name the issue without those words beside the number. The safe example is: issue #160 stays open.
 
 An unsafe example puts one of those words immediately before the number, including inside a denial. Keep that example as this prose. Do not write the word next to the number.

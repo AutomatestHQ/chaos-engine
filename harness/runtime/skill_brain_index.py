@@ -331,7 +331,22 @@ def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dic
                 if yp.is_file() and not yp.is_symlink():
                     st = yp.stat()
                     stat_parts.append(f"override:{yp.name}:{st.st_size}:{st.st_mtime_ns}")
-    cache_key = hashlib.sha256("\n".join(stat_parts).encode("utf-8")).hexdigest()
+    sf = _sibling("skill_federation")
+    blob = "\n".join(stat_parts).encode("utf-8")
+    cache_key = sf.cache_key(commit, blob) if (sf is not None and hasattr(sf, "cache_key")) else hashlib.sha256(blob).hexdigest()
+    if sf is not None and hasattr(sf, "discover"):
+        shared_manifest = project / "harness" / "manifests" / "shared-skills.json"
+        fed_slugs = sf.discover(project / "skills", shared_manifest if shared_manifest.is_file() else None)
+        known = {e["slug"] for e in entries}
+        for slug in fed_slugs:
+            if slug in known:
+                continue
+            entries.append({
+                "slug": slug, "cluster": "federated", "source_kind": "federated",
+                "skill_path": f"skills/{slug}/SKILL.md", "description": "", "sha256": "",
+                "intents": [slug], "tools": [], "references": [],
+                "federation_edges": sf.skill_graph_edges(project.name, slug), "supersedes": [],
+            })
     return commit, addon_digests, entries, cache_key
 def _fast_stat_signature(project: Path) -> str:
     """Sub-millisecond stat signature for warm cache validation."""

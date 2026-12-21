@@ -1,17 +1,13 @@
 """Historical Memory object rewrite (#5845)."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import harness_root, runtime_root  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
-
 def load():
     spec = importlib.util.spec_from_file_location("hosts_memory_migrate_5845", HOSTS)
     if spec is None or spec.loader is None:
@@ -19,7 +15,6 @@ def load():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def _write_minimal_store(project: Path, obj: dict) -> Path:
     memory = project / ".memory"
     (memory / "schema").mkdir(parents=True)
@@ -34,7 +29,6 @@ def _write_minimal_store(project: Path, obj: dict) -> Path:
     path.write_text(json.dumps(obj, indent=2) + "\n", encoding="utf-8")
     (memory / "memory" / "architecture.md").write_text("# architecture\n", encoding="utf-8")
     return path
-
 class MemoryMigrateTests(unittest.TestCase):
     def test_rewrites_extra_fields_and_types_with_backup(self):
         hosts = load()
@@ -76,7 +70,6 @@ class MemoryMigrateTests(unittest.TestCase):
             self.assertFalse(hosts.legacy_memory_v5_objects_compatible(project))
             self.assertIn('"id":"feature.current"', events.read_text(encoding="utf-8"))
             self.assertNotIn('"id":"architecture.current"', events.read_text(encoding="utf-8"))
-
     def test_transform_error_restores_originals(self):
         hosts = load()
         with tempfile.TemporaryDirectory() as temporary:
@@ -97,15 +90,12 @@ class MemoryMigrateTests(unittest.TestCase):
             }
             path = _write_minimal_store(project, original)
             before = path.read_bytes()
-
             def boom(_value):
                 raise ValueError("forced")
-
             hosts._migrate_one_memory_object = boom
             result = hosts.migrate_legacy_memory_store(project)
             self.assertEqual("failed", result["status"])
             self.assertEqual(before, path.read_bytes())
-
     def test_id_collision_fails_closed(self):
         hosts = load()
         with tempfile.TemporaryDirectory() as temporary:
@@ -136,7 +126,6 @@ class MemoryMigrateTests(unittest.TestCase):
             self.assertEqual("failed", result["status"])
             self.assertIn("collision", str(result.get("reason", "")).lower())
             self.assertEqual(before, path.read_bytes())
-
     def test_doctor_probe_does_not_migrate(self):
         hosts = load()
         with tempfile.TemporaryDirectory() as temporary:

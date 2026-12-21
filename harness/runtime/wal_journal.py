@@ -1,6 +1,5 @@
 """SQLite WAL single-TX journal, CAS fence, CQRS views & effect receipts (#1058)."""
 from __future__ import annotations
-from runtime.edit_session_ledger import begin as _edit_begin  # noqa: F401
 import contextlib, hashlib, json, random, sqlite3, time, uuid
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
@@ -63,9 +62,13 @@ def commit_activation_atomic(
     new_state: Mapping[str, Any], request_event_id: str | None = None,
     expected_version: int | None = None, outbox: Sequence[Mapping[str, Any]] = (),
     schema_version: int = 1, source: str = "chaos-engine", correlation_id: str | None = None,
+    secrets: Sequence[str] = (),
 ) -> dict[str, Any]:
     ns, now = handled_label(namespace), _now()
     body = json.dumps(dict(new_state), sort_keys=True, separators=(",", ":"))
+    if secrets:
+        from runtime.lease_peer import scrub_journal
+        body = scrub_journal(body, list(secrets))
     conn.execute("BEGIN IMMEDIATE")
     try:
         if conn.execute(
@@ -101,6 +104,9 @@ def commit_activation_atomic(
             et = str(item["event_type"])
             oid = derived_event_id(source, event_id, et, i)
             pl = json.dumps(dict(item.get("payload") or {}), sort_keys=True, separators=(",", ":"))
+            if secrets:
+                from runtime.lease_peer import scrub_journal
+                pl = scrub_journal(pl, list(secrets))
             conn.execute(
                 "INSERT INTO outbox_events(event_id,event_type,source,aggregate_key,correlation_id,causation_id,payload_json,created_at) "
                 "VALUES(?,?,?,?,?,?,?,?)",

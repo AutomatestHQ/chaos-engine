@@ -4,9 +4,7 @@
 Gradients and pictures behind text are unknown, not a guessed contrast.
 TEXT_OVERFLOW_EST is an estimate and does not fail a run by itself.
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -14,23 +12,18 @@ import sys
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
-
 P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 FAILING = {"OFF_SLIDE", "OVERLAP", "LOW_CONTRAST", "ASSET_MISSING"}
-
 def _channel(value: float) -> float:
     value = value / 255
     return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
-
 def _luminance(hex6: str) -> float:
     red, green, blue = (_channel(int(hex6[i:i + 2], 16)) for i in (0, 2, 4))
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-
 def _contrast(foreground: str, background: str) -> float:
     lighter, darker = sorted((_luminance(foreground), _luminance(background)), reverse=True)
     return (lighter + 0.05) / (darker + 0.05)
-
 def _boxes_overlap(left: dict, right: dict) -> bool:
     return (
         left["x"] < right["x"] + right["cx"]
@@ -38,7 +31,6 @@ def _boxes_overlap(left: dict, right: dict) -> bool:
         and left["y"] < right["y"] + right["cy"]
         and right["y"] < left["y"] + left["cy"]
     )
-
 def _shapes(slide_xml: bytes) -> list[dict]:
     root = ET.fromstring(slide_xml)
     found = []
@@ -86,11 +78,9 @@ def _shapes(slide_xml: bytes) -> list[dict]:
             "foreground": foreground,
         })
     return found
-
 def _allowed(pairs: list[list[str]], left: str, right: str) -> bool:
     key = {left, right}
     return any(set(pair) == key for pair in pairs)
-
 def audit(path: Path, allow_pairs: list[list[str]], manifest: list[dict]) -> tuple[list[dict], int, int]:
     findings: list[dict] = []
     with zipfile.ZipFile(path) as archive:
@@ -163,7 +153,6 @@ def audit(path: Path, allow_pairs: list[list[str]], manifest: list[dict]) -> tup
                 })
     failing = sum(1 for item in findings if item["code"] in FAILING)
     return findings, len(names), failing
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("pptx")
@@ -176,6 +165,5 @@ def main(argv: list[str] | None = None) -> int:
     status = "fail" if failing else "pass"
     print(json.dumps({"check": "deck-audit", "findings": findings, "slides": slides, "status": status}, sort_keys=True))
     return 1 if failing else 0
-
 if __name__ == "__main__":
     sys.exit(main())

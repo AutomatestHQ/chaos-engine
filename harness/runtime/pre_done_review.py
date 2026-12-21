@@ -746,6 +746,16 @@ def mechanical_problems(obs: dict) -> list[str]:
         found.append("subtract-before-add missing")
     if obs.get("claim_done") and obs.get("done_gate") != "pass":
         found.append("done gate skipped")
+    if isinstance(obs.get("assessment"), dict):
+        try:
+            from runtime.noca_assessor import assess as _noca_assess
+            art = {k: Path(str(v)) for k, v in (obs.get("artifacts") or {}).items()} if isinstance(obs.get("artifacts"), dict) else {}
+            rcp = {tuple(x): {} for x in (obs.get("receipts") or []) if isinstance(x, (list, tuple)) and len(x) == 2}
+            rep = _noca_assess(obs["assessment"], receipts=rcp, artifacts=art, semantic_ok=bool(obs.get("semantic_ok", True)))
+            if not rep.get("ok"):
+                found.append(f"noca-assess:{rep.get('code')}")
+        except Exception:  # noqa: BLE001
+            found.append("noca-assess:assessment_evidence_invalid")
     sg_keys = ("workflow", "stage_gates", "stage_gates_spec", "stage_gates_result")
     if obs.get("claim_done") and any(k in obs for k in sg_keys):
         root_val = obs.get("project_root") or obs.get("root")
@@ -1236,11 +1246,20 @@ def main(argv: list[str]) -> int:
             print("usage: pre_done_review.py --assess ASSESS.json", file=sys.stderr)
             return 2
         from runtime.noca_assessor import assess as _noca_assess
-        doc = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+        try:
+            doc = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return 2
         if not isinstance(doc, dict):
             return 2
-        artifacts = {name: Path(path) for name, path in (doc.pop("artifacts", {}) or {}).items()}
-        receipts = {tuple(item): {} for item in doc.pop("receipts", [])}
+        raw_art = doc.pop("artifacts", {})
+        raw_rcp = doc.pop("receipts", [])
+        if raw_art is None:
+            raw_art = {}
+        if not isinstance(raw_art, dict) or not isinstance(raw_rcp, list) or any(not isinstance(item, (list, tuple)) or len(item) != 2 for item in raw_rcp):
+            return 2
+        artifacts = {str(name): Path(str(path)) for name, path in raw_art.items()}
+        receipts = {tuple(item): {} for item in raw_rcp}
         report = _noca_assess(doc, receipts=receipts, artifacts=artifacts, semantic_ok=bool(doc.pop("semantic_ok", True)))
         print(json.dumps(report, sort_keys=True))
         return 0 if report.get("ok") else 1

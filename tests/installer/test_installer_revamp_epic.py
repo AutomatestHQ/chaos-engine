@@ -1,15 +1,11 @@
 """#627 W8 installer revamp epic scope checks."""
-
 from __future__ import annotations
-
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 BOOT = (ROOT / "installer" / "bootstrap_parts" / "05.py").read_text(encoding="utf-8")
 BOOT6 = (ROOT / "installer" / "bootstrap_parts" / "06.py").read_text(encoding="utf-8")
 INST = (ROOT / "installer" / "install_parts" / "03.py").read_text(encoding="utf-8")
-
 class InstallerRevampEpicTests(unittest.TestCase):
     def test_project_scope_does_not_mutate_user_claude_home(self):
         self.assertIn('if scope_source == "default" and overlay and not migrate:', BOOT6)
@@ -18,12 +14,10 @@ class InstallerRevampEpicTests(unittest.TestCase):
         self.assertNotIn('Path.home() / ".claude"', INST)
         self.assertNotIn("~/.claude", INST)
         self.assertIn("args._user_scope = scope == \"user\"", BOOT6)
-
     def test_hosts_receipt_records_scope(self):
         self.assertIn('host_bind["install_scope"] = install_scope', INST)
         self.assertIn('receipt["installScope"] = install_scope', INST)
         self.assertIn('CHAOS_ENGINE_INSTALL_SCOPE', INST)
-
     def test_auto_repair_allowlist_expanded_and_visible_only_when_unhealthy(self):
         for name in ("hooks", "core", "mcps", "skills", "roles", "tools", "maven-tools-mcp", "memory", "graphify", "mempalace", "retrieval-config", "mcp-bindings", "secret-guard", ):
             self.assertIn(f'"{name}"', BOOT)
@@ -36,13 +30,11 @@ class InstallerRevampEpicTests(unittest.TestCase):
         block = verify[start:start + 1200]
         self.assertIn("Self-heal failed checks", block)
         self.assertNotIn("Self-heal failed checks", verify[:start])
-
     def test_activate_before_verify_then_conditional_self_heal(self):
         verify = BOOT[BOOT.index("def _verify_and_activate"):]
         self.assertLess(verify.index('confirm("Activate clients")'), verify.index('"Verify"'))
         self.assertLess(verify.index('"Verify"'), verify.index("Self-heal failed checks"))
         self.assertIn('phase="heal"', BOOT)
-
     def test_rollback_only_prior_install_with_backup(self):
         rb = BOOT[BOOT.index("def _rollback_replaced_core"):]
         self.assertIn("prior_install", rb)

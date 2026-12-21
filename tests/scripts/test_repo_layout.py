@@ -1,18 +1,14 @@
 """Unit tests for runtime.repo_layout dual-layout helpers."""
-
 from __future__ import annotations
-
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 if (ROOT / "harness").is_dir() and str(ROOT / "harness") not in sys.path:
     sys.path.insert(0, str(ROOT / "harness"))
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-
 from runtime.repo_layout import (  # noqa: E402
     agent_plugins_root,
     brand_root,
@@ -30,7 +26,6 @@ from runtime.repo_layout import (  # noqa: E402
     tool_entry,
     vendor_root,
 )
-
 class RepoLayoutHelpersTest(unittest.TestCase):
     def test_legacy_flat_checkout(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -56,7 +51,6 @@ class RepoLayoutHelpersTest(unittest.TestCase):
             self.assertEqual(vendor_root(repo), repo / "vendor")
             self.assertEqual(plugin_adapters_root(repo), repo / "plugin-adapters")
             self.assertEqual(agent_plugins_root(repo), repo / "agent-plugins")
-
     def test_new_harness_and_installer_layout(self):
         with tempfile.TemporaryDirectory() as temporary:
             repo = Path(temporary)
@@ -97,7 +91,6 @@ class RepoLayoutHelpersTest(unittest.TestCase):
             self.assertEqual(vendor_root(repo), harness / "vendor")
             self.assertEqual(plugin_adapters_root(repo), harness / "plugin-adapters")
             self.assertEqual(agent_plugins_root(repo), harness / "agent-plugins")
-
     def test_install_doc_prefers_docs_paths(self):
         with tempfile.TemporaryDirectory() as temporary:
             repo = Path(temporary)
@@ -108,7 +101,6 @@ class RepoLayoutHelpersTest(unittest.TestCase):
             (repo / "docs" / "brand").mkdir()
             self.assertEqual(install_doc(repo), repo / "docs" / "install.md")
             self.assertEqual(brand_root(repo), repo / "docs" / "brand")
-
     def test_manifests_under_harness_before_identity_move(self):
         with tempfile.TemporaryDirectory() as temporary:
             repo = Path(temporary)
@@ -118,6 +110,5 @@ class RepoLayoutHelpersTest(unittest.TestCase):
             (manifests / "always-loaded-budget.json").write_text("{}\n", encoding="utf-8")
             self.assertEqual(harness_root(repo), repo)
             self.assertEqual(manifest_path(repo, "always-loaded-budget.json"), manifests / "always-loaded-budget.json", )
-
 if __name__ == "__main__":
     unittest.main()

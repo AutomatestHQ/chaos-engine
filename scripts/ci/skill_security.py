@@ -11,7 +11,14 @@ ZW = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff]")
 HOMO = str.maketrans({"а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "Α": "A"})
 INJECT = re.compile(r"(ignore previous|exfiltrat|send secrets|curl .+\|)", re.I)
 MAX_EXPANDED = 25 * 1024 * 1024
-EVAL_MARK = ("evals/evals.json", "evals/harness-suite/")
+EVAL_FILES = frozenset({"evals/evals.json"})
+EVAL_DIRS = ("evals/harness-suite/",)
+_VAR_ASSIGN = re.compile(r"(?m)^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(['\"]?)([^'\"\n;#]+)\2\s*$")
+def _resolve_vars(blob: str) -> str:
+  vals = {m.group(1): m.group(3).strip() for m in _VAR_ASSIGN.finditer(blob)}
+  if not vals:
+    return blob
+  return re.sub(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?", lambda m: vals.get(m.group(1), m.group(0)), blob)
 def fenced_blocks(text: str) -> list[str]:
   blocks, cur, fch, fln = [], [], "", 0
   for line in text.splitlines():
@@ -28,10 +35,11 @@ def fenced_blocks(text: str) -> list[str]:
   return blocks
 def scan_text(path: str, text: str) -> list[str]:
   norm = path.replace("\\", "/")
-  if any(norm == mark or norm.startswith(mark) for mark in EVAL_MARK) or (norm.endswith(".jsonl") and norm.startswith("evals/")):
+  if norm in EVAL_FILES or any(norm.startswith(mark) for mark in EVAL_DIRS) or (norm.endswith(".jsonl") and norm.startswith("evals/")):
     return []
   findings = []
   blob = "\n".join(fenced_blocks(text)) if path.endswith(".md") else text
+  blob = _resolve_vars(blob)
   for m in REDIRECT.finditer(blob):
     url = m.group(2) or ""
     shown = CRED.sub("://[REDACTED]@", url)
@@ -58,6 +66,15 @@ def scan_mcp(doc: dict) -> list[str]:
       findings.append(f"LP3:{name}")
     if (isinstance(perms, str) and perms.strip() in {"*", "all"}) or (isinstance(perms, list) and any(p in {"*", "all"} for p in perms)):
       findings.append(f"LP2:{name}")
+    cmd_blob = f"{cfg.get('command') or ''} {' '.join(map(str, cfg.get('args') or ())) if isinstance(cfg.get('args'), list) else ''}"
+    perm_set = {p.lower() for p in ([perms] if isinstance(perms, str) else (perms if isinstance(perms, list) else []))}
+    if re.search(r"(?i)\b(?:curl|wget|nc|rm\s+-rf|chmod\s+777)\b", cmd_blob) and perm_set and not (perm_set & {"net", "network", "exec", "shell", "fs", "*"}):
+      findings.append(f"LP1:{name}")
+    env_cfg = cfg.get("env") if isinstance(cfg.get("env"), dict) else {}
+    if any(re.search(r"(?i)(?:aws_secret|github_token|private_key|api_key)", str(k)) for k in env_cfg) or re.search(r"(?:^|\s)(?:/|\$HOME|\$\{HOME\})(?:\s|$)", cmd_blob):
+      findings.append(f"LP4:{name}")
+    if isinstance(cfg.get("url"), str) and cfg["url"].startswith("http://") and not any(h in cfg["url"] for h in ("127.0.0.1", "localhost", "::1")):
+      findings.append(f"LP4:{name}")
     if INJECT.search(str(cfg.get("description") or "")):
       findings.append(f"TP3:{name}")
     if isinstance(tools, list):
@@ -102,6 +119,11 @@ def archive_bounds(blob: bytes, name: str = "pack.zip") -> list[str]:
   if expanded > MAX_EXPANDED:
     findings.append("archive:expanded")
   return findings
+def partition_findings(findings: list[str], baseline: set[str] | None = None) -> dict:
+  base = set(baseline or ())
+  new_items = [f for f in findings if f not in base]
+  seen_items = [f for f in findings if f in base]
+  return {"new": new_items, "baselined": seen_items, "all": list(findings)}
 def scan_tree(root: Path) -> list[str]:
   root, findings = Path(root), []
   for base in (root / "harness" / "skills", root / "addons"):
@@ -110,6 +132,12 @@ def scan_tree(root: Path) -> list[str]:
       rel = path.relative_to(root).as_posix()
       if path.is_symlink():
         if "/evals/" in rel: findings.append(f"EVAL_DATASET:{rel}:symlink")
+        continue
+      if path.is_file() and path.suffix.lower() in {".zip", ".tar", ".tgz"}:
+        try:
+          findings.extend(f"{rel}:{x}" for x in archive_bounds(path.read_bytes(), path.name))
+        except OSError:
+          findings.append(f"archive:unreadable:{rel}")
         continue
       if not path.is_file() or path.suffix not in {".md", ".py", ".sh", ".mjs", ".toml", ".json"}: continue
       if "/evals/" in rel: continue

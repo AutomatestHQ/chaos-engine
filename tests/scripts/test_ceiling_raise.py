@@ -4,19 +4,15 @@ The #8032 assertions live in ``test_ceiling_raise_8032.py``; this module keeps
 the stable ``test_ceiling_raise`` entry point used by the gate command and
 proves the added ``--failed-log`` flag left ``--base`` unchanged.
 """
-
 from __future__ import annotations
-
 import importlib.util
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "ceiling_raise.py"
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -24,12 +20,9 @@ def _load(name: str, path: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 _MOD = _load("ceiling_raise_8032_suite", ROOT / "scripts" / "ci" / "ceiling_raise.py")
-
 class TestCeilingRaise(unittest.TestCase):
     """#8032 R3 + #469 CLI regression on the stable test_ceiling_raise entry point."""
-
     def test_always_loaded_and_decision_scores(self):
         base_b = '{"bytes": 100, "tolerance_pct": 5, "shrink_ratchet_pct": 10}'
         self.assertEqual([], _MOD.findings("always-loaded-budget.json", base_b, '{"bytes": 120, "tolerance_pct": 5, "shrink_ratchet_pct": 10}'))
@@ -40,7 +33,6 @@ class TestCeilingRaise(unittest.TestCase):
             self.assertIn(f"docs/evidence/decision-quality-score.baseline.json: {msg}", lines)
         self.assertEqual([], _MOD.findings("docs/evidence/decision-quality-score.baseline.json", base_s, '{"scores": {"correctness": 5.0, "protective_fixtures": 4.0}, "tolerance": 0}'))
         self.assertEqual([], _MOD.findings("README.md", "1", "2"))
-
     def test_base_cli_still_passes_an_unchanged_ceiling(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -54,6 +46,5 @@ class TestCeilingRaise(unittest.TestCase):
             completed = subprocess.run([sys.executable, str(SCRIPT), "--root", str(root), "--base", "HEAD"], capture_output=True, text=True, check=False, )
         self.assertEqual(0, completed.returncode, completed.stderr)
         self.assertIn("ceiling ratchet: pass", completed.stdout)
-
 if __name__ == "__main__":
     unittest.main()
