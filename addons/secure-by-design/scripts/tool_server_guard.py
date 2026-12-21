@@ -244,12 +244,6 @@ def _vars_validated_by(
                     validated |= _collect_names(arg)
     return validated
 
-def _has_keyword_true(node: ast.Call, name: str) -> bool:
-    for kw in node.keywords:
-        if kw.arg == name:
-            if isinstance(kw.value, ast.Constant) and bool(kw.value.value) is True:
-                return True
-    return False
 
 def _collect_names(node: ast.AST) -> set[str]:
     return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}

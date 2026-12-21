@@ -1,6 +1,5 @@
 """Parse one test command and append a JSONL row outside the worktree. Stdlib only."""
 from __future__ import annotations
-import importlib.util
 import json
 import re
 import time

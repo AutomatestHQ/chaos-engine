@@ -540,6 +540,19 @@
       "antigravity": [
         "harness/hooks/entry_gate.py"
       ]
+    },
+    {
+      "id": "live_session_mcp_presets",
+      "claude": ["harness/runtime/mcp_cli_config.py"],
+      "codex": ["harness/runtime/mcp_cli_config.py"],
+      "copilot": ["harness/runtime/mcp_cli_config.py"],
+      "gemini": ["harness/runtime/mcp_cli_config.py"],
+      "grok": ["harness/runtime/mcp_cli_config.py"],
+      "opencode": ["harness/runtime/mcp_cli_config.py"],
+      "cursor": ["harness/runtime/mcp_cli_config.py"],
+      "grok-bot": ["control:references/bot-entry.md: chaos-control and shaft-mcp use mcp_cli presets"],
+      "openbot": ["control:references/bot-entry.md: chaos-control and shaft-mcp use mcp_cli presets"],
+      "antigravity": ["harness/runtime/mcp_cli_config.py"]
     }
   ]
 }

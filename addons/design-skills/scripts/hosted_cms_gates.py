@@ -516,19 +516,8 @@ def _scan_paste_markup(html: str) -> _PasteMarkupScanner:
     scanner.close()
     return scanner
 
-def _doc_shell_samples(html: str) -> list[str]:
-    return list(_scan_paste_markup(html).shell)
 
-def _global_css_root_hits(html: str) -> int:
-    scanner = _scan_paste_markup(html)
-    total = 0
-    for body in scanner.style_bodies:
-        cleaned = _strip_css_comments_and_strings(body)
-        total += _count_root_selectors(cleaned)
-    return total
 
-def _html_comment_hits(html: str) -> int:
-    return int(_scan_paste_markup(html).comments)
 
 def _robots_directive_hits(html: str) -> list[str]:
     """Return paste snippets that block indexing/following (L34)."""

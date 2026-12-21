@@ -10,5 +10,6 @@
   "artifactIds": ["SHAFT_ENGINE", "shaft-engine", "shaft-bom"],
   "artifactPrefixes": ["shaft-"],
   "coreArtifactIds": ["shaft-parent"],
-  "coreRepository": "AutomatestHQ/shaft"
+  "coreRepository": "AutomatestHQ/shaft",
+  "commit": "d629c38574105db0145977d30bc5dc3beea63c51"
 }

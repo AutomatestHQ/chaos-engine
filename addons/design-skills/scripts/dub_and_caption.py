@@ -8,7 +8,6 @@ import math
 import random
 import re
 import statistics
-import sys
 from pathlib import Path
 from typing import Any
 

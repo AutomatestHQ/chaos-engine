@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 from typing import Any
 
 def choose_matting_mode(*, static_bg: bool, bg_uniformity: float, onnx_available: bool = False) -> dict[str, Any]:

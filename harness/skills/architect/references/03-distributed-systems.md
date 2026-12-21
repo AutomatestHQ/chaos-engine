@@ -30,3 +30,7 @@ Assume partial failure. Design for it.
 - [ ] Idempotency key documented
 - [ ] Saga compensation tested
 - [ ] Load shed tested at 2x
+
+## Event lanes
+
+Swappable broker ports stay behind one interface. Per-key `Lanes` keep FIFO order with bounded global concurrency. `PoisonPill` is a bounded quarantine; `PortFailure` is retryable infrastructure. Stateful Kafka or Postgres daemons stay in ChaosHub.

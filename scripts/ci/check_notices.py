@@ -26,6 +26,7 @@ HEADER = ("upstream", "commit", "licence", "use", "cards")
 USE_MARK = re.compile(r"\b(?:adapted|re-expressed)\b", re.IGNORECASE)
 LICENCE_MARK = re.compile(r"apache-2\.0|cc-by|cc\s+by", re.IGNORECASE)
 LINK = re.compile(r"\[([^\]]+)\]\((https://github\.com/[^)\s]+)\)")
+GH_REPO_URL = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)")
 COPYRIGHT_LINE = re.compile(
     r"^\s*[-*]*\s*Copyright(?:\s*/\s*credit)?\b(?:\s*\(c\))?(?:\s+\d{4}(?:\s*-\s*\d{4})?)?\s*[:\s]\s*\S+",
     re.IGNORECASE,
@@ -135,6 +136,15 @@ def notice_gaps(root: Path) -> list[str]:
         gaps.append(
             f"{row.name} has no notice row carrying {row.url} and a copyright holder"
         )
+    notices = root / "THIRD_PARTY_NOTICES.md"
+    if notices.is_file():
+        seen: set[str] = set()
+        for match in GH_REPO_URL.finditer(notices.read_text(encoding="utf-8")):
+            slug = f"{match.group(1)}/{match.group(2).removesuffix('.git')}".lower()
+            if slug in seen:
+                gaps.append(f"dup: https://github.com/{slug}")
+            else:
+                seen.add(slug)
     return gaps
 
 def main(argv: list[str] | None = None) -> int:

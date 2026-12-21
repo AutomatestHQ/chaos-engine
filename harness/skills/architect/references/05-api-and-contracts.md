@@ -29,3 +29,7 @@ Additive by default. Hyrum's law applies.
 - [ ] Deprecation policy stated
 - [ ] Backward compat verified
 - [ ] Idempotency tested
+
+## Tolerant in, strict out
+
+Inbound events use `read_tolerantly`. Outbound `@event` contracts stay strict. Derive stable ids with UUIDv5 `derived_id`. Scrub `identitytoken` at the boundary.

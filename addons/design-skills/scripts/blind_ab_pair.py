@@ -8,7 +8,6 @@ import hmac
 import json
 import math
 import random
-import re
 from pathlib import Path
 from typing import Any
 
