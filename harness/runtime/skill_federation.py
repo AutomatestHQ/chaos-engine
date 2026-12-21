@@ -128,7 +128,7 @@ def discover(repo_skills: Path, shared_manifest: Path | None) -> list[str]:
   if shared_manifest and Path(shared_manifest).is_file():
     try:
       data = json.loads(Path(shared_manifest).read_text(encoding="utf-8"))
-      if isinstance(data, dict):
+      if isinstance(data, dict) and isinstance(data.get("skills"), list):
         found.extend(str(x) for x in data.get("skills") or [])
     except (OSError, ValueError):
       pass

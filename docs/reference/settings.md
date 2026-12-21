@@ -390,8 +390,8 @@ The harness sets these itself. They are not owner switches.
 | `CHAOS_ENGINE_USER_PATHS` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/packs/java/installer.py#L398) |
 | `CHAOS_ENGINE_USER_PAYLOAD` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.js#L553) |
 | `CHAOS_ENGINE_USER_RECEIPT` | Override the user-receipt.json path inspected by update_check.payload_freshness_notice(). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/update_check.py#L301) |
-| `CHAOS_MCP_BROKER_SOCK` | Socket endpoint for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L599) |
-| `CHAOS_MCP_BROKER_TOKEN` | Bearer token for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L599) |
+| `CHAOS_MCP_BROKER_SOCK` | Socket endpoint for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L598) |
+| `CHAOS_MCP_BROKER_TOKEN` | Bearer token for authenticated MCP CLI broker calls. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli_lease.py#L598) |
 | `CHAOS_NICE` | Nice level exported by filmcraft_env on Linux. | Set by the harness, not an owner switch. | [owner](../../addons/artcraft-suite/scripts/artcraft_ctl.py#L503) |
 | `CHAOS_SESSION_CONTAINMENT_ROOTS` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/delete_guard_parts/00.py#L64) |
 | `CHAOS_SESSION_CREATED_MANIFEST` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/delete_guard_parts/00.py#L61) |

@@ -156,7 +156,11 @@ class OpenIssueGateTests(unittest.TestCase):
         self.assertTrue(ret["ok"] and ret["attempts"] == 2 and ret["retries"] == 1)
         ret2 = noca_assessor.assess_with_retries([good_doc], receipts={("s", "o"): {}}, artifacts={"a": art}, wal_conn=wcon, act_id="rp1")
         ret3 = noca_assessor.assess_with_retries([good_doc], receipts={("s", "o"): {}}, artifacts={"a": art}, wal_conn=wcon, act_id="rp1")
-        self.assertTrue(ret2["ok"] and ret3.get("replay") is True)
+        self.assertTrue(ret2["ok"] and ret3.get("replay") is True and ret3["ok"])
+        bad_doc = {"requirements": [{"status": "unmet"}], "citations": [{"step_id": "s", "observation_id": "o"}]}
+        rb1 = noca_assessor.assess_with_retries([bad_doc], receipts={("s", "o"): {}}, artifacts={"a": art}, wal_conn=wcon, act_id="rp_bad")
+        rb2 = noca_assessor.assess_with_retries([bad_doc], receipts={("s", "o"): {}}, artifacts={"a": art}, wal_conn=wcon, act_id="rp_bad")
+        self.assertTrue(not rb1["ok"] and rb2.get("replay") is True and not rb2["ok"])
         unc = noca_assessor.assess_with_retries([{"status": "uncertain", "requirements": [{"status": "unmet"}], "citations": [{"step_id": "s", "observation_id": "o"}]}, good_doc], receipts={("s", "o"): {}}, artifacts={"a": art})
         self.assertTrue(not unc["ok"] and unc["attempts"] == 1)
         self.assertTrue(any("noca-assess:" in f for f in pre_done_review.mechanical_problems({"proof_required": False, "assessment": "bad"})))
@@ -184,6 +188,15 @@ class OpenIssueGateTests(unittest.TestCase):
       self.assertIn("blast=1", sl); self.assertIn("caller@c.py:5", sl)
       with self.assertRaises(PermissionError):
         mcp_cli_lease._deferred_brain_explore(td, {"query": "target", "db_path": "/etc/passwd"})
+      dd = {("brain_explore", mcp_cli_lease.canonical_args_sha256({"query": "target"}))}
+      brk = mcp_cli_lease.McpBroker(td, denied_digests=dd)
+      try:
+        with self.assertRaisesRegex(PermissionError, "denied by broker policy"):
+          mcp_cli_lease.broker_call("chaos-brain", "brain_explore", {"query": "target"}, sock=brk.endpoint, token=brk.token)
+        with self.assertRaisesRegex(RuntimeError, "unsafe route"):
+          mcp_cli_lease.broker_call("", "", {}, sock=brk.endpoint, token=brk.token)
+      finally:
+        brk.close()
       pb = scip_ingestor.write_phonebook(td / "pb.bin", {"k1": b"v1"})
       self.assertEqual(b"v1", scip_ingestor.lookup_phonebook(pb, "k1"))
       (td / "pb_bad.bin").write_bytes(b"\x01\x00\x00\x00\x10\x00\x00\x00\x10\x00\x00\x00hi")

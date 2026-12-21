@@ -130,7 +130,7 @@ def catalog_command(argv: list[str] | None = None) -> int:
     rendered = render_brain_catalog(index, kind=kind, family=family, query=query)
     if eff_limit and rendered:
         rlines = rendered.splitlines(keepends=True)
-        print("".join(rlines[:eff_limit + 2]), end="")
+        print("".join(rlines[:eff_limit + 4]), end="")
     else:
         print(rendered, end="")
     return 0

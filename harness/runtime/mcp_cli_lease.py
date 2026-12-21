@@ -591,7 +591,6 @@ class McpBroker:
             self._srv.bind(("127.0.0.1", 0))
             self.endpoint = f"tcp://127.0.0.1:{self._srv.getsockname()[1]}"
         self._srv.listen(16); self._srv.settimeout(0.2)
-        proc_utils.apply_task_write_guard(self.project)
         self._thread = threading.Thread(target=self._serve, daemon=True); self._thread.start()
         _write_lease(_broker_state_path(self.project), {"pid": os.getpid(), "pid_start_token": proc_utils.pid_start_token(os.getpid()), "endpoint": self.endpoint, "token": self.token, "expires_wall": time.time() + self.ttl})
     def child_env(self, base_env: dict[str, str] | None = None) -> dict[str, str]:
@@ -680,11 +679,11 @@ class McpBroker:
             server, tool = str(req.get("server") or "").strip(), str(req.get("tool") or "").strip()
             arguments = req.get("arguments") if isinstance(req.get("arguments"), dict) else {}
             from runtime.lease_peer import route_ok as _route_ok, scrub_journal as _scrub_j
-            if not _route_ok(server) or not _route_ok(tool) or ("route" in req and not _route_ok(str(req.get("route") or ""))):
+            if not server or not tool or not _route_ok(server) or not _route_ok(tool) or ("route" in req and (not req.get("route") or not _route_ok(str(req.get("route"))))):
                 self._send(conn, {"ok": False, "code": 400, "error": "unsafe route"}); return
             if server == "chaos-brain" and tool in DEFERRED_TOOLS:
-                sig = hashlib.sha256(json.dumps({"server": server, "tool": tool, "args": arguments}, sort_keys=True, default=str).encode()).hexdigest()
-                if sig in self.denied_digests:
+                digest = canonical_args_sha256(arguments)
+                if self.denied_digests and (tool, digest) in self.denied_digests:
                     self._send(conn, {"ok": False, "code": 403, "error": "denied by broker policy"}); return
                 try:
                     res = DEFERRED_TOOLS[tool](self.project, arguments)

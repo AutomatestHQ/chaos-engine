@@ -39,7 +39,7 @@ def overlay_dirty(worktree: Path, base_db: Path, overlay_db: Path, *, indexed_sh
     if not _HEX_SHA.fullmatch(indexed_sha):
       raise ValueError(f"invalid indexed_sha: {indexed_sha!r}")
     if indexed_sha != ident["head"]:
-      diff_out = _git(worktree, "diff", "--name-only", "-z", indexed_sha, "HEAD", "--")
+      diff_out = _git(worktree, "diff", "--name-only", "-z", "--no-renames", indexed_sha, "HEAD", "--")
       for rel in diff_out.split("\0"):
         if rel and rel not in dirty:
           dirty.append(rel)

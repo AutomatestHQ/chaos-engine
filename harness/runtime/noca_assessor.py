@@ -43,7 +43,8 @@ def assess_with_retries(
       sha = tool_call_digest("noca_assess", {"attempt": idx, "doc": doc if isinstance(doc, dict) else str(doc)})
       st = begin_mutating_effect(wal_conn, act_id or "noca-assess", idx, sha)
       if st.get("replay"):
-        return {**last, "ok": st.get("status") == "COMMITTED", "code": "replayed", "replay": True, "attempts": idx, "retries": idx - 1}
+        ok = st.get("result_digest") == hashlib.sha256(b"satisfied").hexdigest()
+        return {**last, "ok": ok, "code": "replayed", "replay": True, "attempts": idx, "retries": idx - 1}
       last = assess(doc, receipts=receipts, artifacts=artifacts, semantic_ok=semantic_ok)
       complete_mutating_effect(wal_conn, act_id or "noca-assess", idx, sha, hashlib.sha256(str(last.get("code") or "").encode()).hexdigest())
     else:

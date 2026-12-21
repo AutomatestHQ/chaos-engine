@@ -344,13 +344,14 @@ def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dic
     blob = "\n".join(stat_parts).encode("utf-8")
     cache_key = sf.cache_key(commit, blob) if (sf is not None and hasattr(sf, "cache_key")) else hashlib.sha256(blob).hexdigest()
     if sf is not None and hasattr(sf, "discover"):
-        fed_slugs = sf.discover(project / "skills", shared_manifest if shared_manifest.is_file() else None)
+        fed_slugs = sf.discover(project / "skills", shared_manifest if (shared_manifest.is_file() and not shared_manifest.is_symlink()) else None)
         known = {e["slug"] for e in entries}
+        skills_base = (project / "skills").resolve()
         for slug in fed_slugs:
             if slug in known:
                 continue
             cand = project / "skills" / slug / "SKILL.md"
-            if cand.is_file() and not cand.is_symlink():
+            if cand.is_file() and not cand.is_symlink() and cand.resolve().is_relative_to(skills_base):
                 raw_b = cand.read_bytes()
                 fmeta, _ = _parse_frontmatter(raw_b.decode("utf-8", errors="ignore"))
                 fdesc = " ".join(str(fmeta.get("description") or "").split())
