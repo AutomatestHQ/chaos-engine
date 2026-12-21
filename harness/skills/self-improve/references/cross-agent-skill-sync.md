@@ -19,3 +19,8 @@ chaos-engine tool skill-sync --export-to /path/to/pack --verify-privacy
 - PII, email addresses, secret tokens (`sk-`, `ghp_`, `AKIA`, PEM keys), or `runtime.client_name_scrub` denylist hits.
 - Non-slug `SKILL.md` names (must be lowercase `a-z0-9-`, `<= 64` chars, matching parent folder).
 - Non-commercial licenses (`non-commercial`, `noncommercial`, `-nc`, `proprietary`, `all rights reserved`).
+
+## Single-Source Scope & Archive Hygiene
+
+- **One repo per scope:** keep generic harness/orchestration/`design-skills` here and domain media/hardware pipelines in their owning repo (no mirror-brain repos).
+- **Archives as evidence:** separate private handoffs from public specs, use neutral placeholders (`the owner`, `<brand>`), and mark archived counts/routes historical on import.

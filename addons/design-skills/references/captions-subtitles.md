@@ -61,6 +61,8 @@ Rail carries most text; embed is earned (≤1 per beat, never two co-visible).
 - Burned-in vertical captions use brand tokens and the D06 scrim rule, stay
   inside the D20 safe zone, and never cover the terminal line being
   discussed.
+- **Stationary constant-slot & co-planar pills:** compute line wraps and `(x, baseline)` once per cue (`0 px` shift across active words); centre active background pills on the line's `HE` cap-height band, not descender boxes.
+- **TTS-only extension phonetics:** expand `.py` -> `dot pie`, `.json` -> `dot jay-son`, etc. in TTS input only; keep canonical tokens (`guard.py`) in captions and SRT/WebVTT.
 - Web embeds add `<track kind="captions" srclang="en" label="English">`
   pointing at the WebVTT file.
 

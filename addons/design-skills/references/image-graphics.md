@@ -34,8 +34,7 @@ post, a poster, an icon, or an architecture diagram.
 - Diagrams: source committed (SVG, D2, or Mermaid), consistent stroke width,
   token colors, a `<title>` and `<desc>` in SVG, alt text where embedded.
   Layout rules: [W05](web-craft/web-patterns.md#w05-diagram-design).
-- Third-party logos only with permission or under their published usage
-  rules.
+- Brand/tool logos use verified official SVG/PNG marks under published rules (no geometric stand-ins). In userns-restricted daemon cgroups (headless Chromium `SIGTRAP`), rasterize SVGs via `pycairo`/`cairosvg`, `rsvg-convert`, or `resvg` and verify dual symbol+wordmark ink recall.
 - Long titles fail closed: rewrite the copy instead of shrinking below the
   D05 minimum glyph height.
 

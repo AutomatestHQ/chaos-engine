@@ -209,6 +209,8 @@ on every host is `tool.py delete-check` before the delete (`Remove-Item -Recurse
 on Windows is the same check). Doctor + delete-check in the **same** tree is the only safe
 path.
 
+- **Remote backup check & archival first:** exit-`0` syncs can skip excluded paths; verify destination files remotely before cleanup and prefer reversible repo archival over deletion.
+
 ### Check
 
 - Doctor row `delete-guard: pass`.

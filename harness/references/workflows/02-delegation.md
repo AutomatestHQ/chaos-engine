@@ -114,6 +114,8 @@ rather than dropping them. Enhance Details with blocker notes, HEAD SHA, and
 root-learning handoff (`findings` / `nothing durable`) when needed. Do not put
 secrets in the report.
 
+- **Helper worktrees, merge hotspots & 2-way A/B:** run helpers in isolated worktrees (reclaim after 2 misses; helpers never merge), avoid parallel-PR hotspots via `changelog.d/<slug>.md` fragments + glob test discovery, and run 2-option head-to-head A/B rounds before swapping verified dependencies.
+
 ### Independent adversarial review
 
 Follow [delivery cycle](../delivery-cycle.md) for review 1 with the self-accept push, the reconcile push that starts review 2, the required-check merge rule, and `gh pr merge --merge` in this repository. Do not start both reviewers in one step. One subject gets at most two adversarial reviews in sequence, and an unchanged head is never reviewed a third time. Never review individual implementation steps. A pull request that changes an existing test contract, or whose CI does not run the changed surface ([UI delivery](../ui-delivery.md)), does not skip that pair. Time pressure never skips this pair.
@@ -146,3 +148,5 @@ Independence:
   reviewers uses correctness, reproduction, and blast-radius lenses.
 - Escalate to the most intelligent model for a new subsystem, a migration, a
   dependency swap, or any decision that is expensive to unwind.
+- **Head-SHA / HTTP 422 review & merge re-review:** verdicts bind to exact head SHA; on shared GitHub accounts (HTTP `422`), post `COMMENT` starting `APPROVE` or `REQUEST_CHANGES` + head SHA. After base merge, verify 2 parents (approved SHA + base tip), identical feature files, and no dropped tests/notes.
+- **Prove gates red & `INPUT-LIMITED` boundary:** verify new gates fail on known-bad fixtures (no constant-`True` or silent bypasses); emit `INPUT-LIMITED` warnings only for unfixable raw-source limits, never processing defects.
