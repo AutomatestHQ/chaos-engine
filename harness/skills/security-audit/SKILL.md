@@ -26,7 +26,8 @@ Call `scan_posture(repo_owned, target_named, active_requested, authorized_target
 
 ## Findings
 
-Unconfirmed until a second pass by another reviewer verifies it; the writer cannot confirm their own finding.
+Unconfirmed until another reviewer's second pass verifies it; writers never self-confirm.
+Flag `.pkl` caches, `pickle.load` on repo files, MIT->GPL imports, unhashed downloaders.
 Classifier: `classify(repo_owned, verifier_is_writer, second_pass_verified)` in [verify.py](verify.py).
 
 ## Cards

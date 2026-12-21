@@ -9,7 +9,10 @@ Production AI systems.
 - Tool calls sandboxed; least privilege.
 - Output validation (schema) before use.
 - Guardrails: PII, injection, cost caps.
-- Browser-direct user-quota OAuth clients: when a static or client-side web app calls an LLM API directly with a visitor's OAuth 2.0 Bearer token so usage bills the visitor's own quota, discover and attach the visitor's active quota-project header (e.g., `x-goog-user-project` from active cloud projects or provider user-quota equivalent; omitting it silently bills the OAuth client owner's project), keep tokens session-scoped (`sessionStorage`/memory, never `localStorage`), populate selectable models live from the provider's model-list endpoint filtered strictly to text/chat generation capabilities, adapt `systemInstruction` and thinking/reasoning fields per model family, and retry `HTTP 400` capability rejections once without unsupported parameters.
+- Browser-direct user-quota OAuth: attach the visitor's quota-project header (e.g. `x-goog-user-project`; omitted, the client owner pays), keep tokens in `sessionStorage`/memory (never `localStorage`), list models live filtered to text/chat, adapt `systemInstruction`/thinking fields per family, retry `HTTP 400` once without unsupported params.
+- Paid realtime/duplex sessions: call explicit `complete()`/stop and stop media tracks on teardown; `detach()`, leaving `async with`, or `track.enabled = false` can keep billing.
+- Embeddings: check one vector per input vs one pooled vector per list; re-L2-normalize truncated (MRL) dimensions.
+- Server state: audit default retention (`store=True`) against tenant ZDR (`store=False`); ZDR drops session-resumption handles.
 - Eval harness with golden set.
 - Local VLM opt-in: `FlatActionSchema` and `[0..1000]` coordinates for `<= 4,740 MiB` models; `PlanStep` keeps required fields only so optional schema keys cannot burn `invalid_plan` retries.
 

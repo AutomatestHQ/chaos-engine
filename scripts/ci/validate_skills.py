@@ -740,6 +740,56 @@ def check_hub_packs(root: Path = ROOT) -> list[str]:
             except (OSError, ValueError, TypeError) as exc:
                 out.append(f"hub-pack:{pack.relative_to(root).as_posix()}:invalid:{exc}")
     return out
+_FENCE_RE = re.compile(r"^([ \t]*)```[ \t]*([A-Za-z0-9_+-]*)[^\n`]*\n(.*?)^\1```[ \t]*$", re.M | re.S)
+_DUP_TERM_RE = re.compile(r"\);[ \t]*\r?\n[ \t]*\);")
+_JS_SKIP_RE = re.compile(r"//[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\"|`(?:\\.|[^`\\])*`", re.S)
+def snippet_findings(text: str, rel: str) -> list[str]:
+    """Zero-dep fenced-code gate: python ast, json, ts/js delimiters + duplicated `);`."""
+    import ast
+    import textwrap
+    out: list[str] = []
+    for m in _FENCE_RE.finditer(text):
+        lang, body = m.group(2).lower(), textwrap.dedent(m.group(3))
+        line = text.count("\n", 0, m.start()) + 1
+        if lang in {"python", "py"}:
+            try:
+                ast.parse(body)
+            except SyntaxError as exc:
+                if "..." not in body and "# ellipsis" not in body:
+                    out.append(f"snippet:{rel}:{line}:python:{exc.msg}")
+        elif lang == "json":
+            try:
+                json.loads(body)
+            except ValueError as exc:
+                if "..." not in body and "//" not in body:
+                    out.append(f"snippet:{rel}:{line}:json:{exc.msg}")
+        elif lang in {"ts", "typescript", "js", "javascript", "tsx", "jsx"}:
+            code, stack, bad = _JS_SKIP_RE.sub("", body), [], False
+            for ch in code:
+                if ch in "([{":
+                    stack.append(")]}"["([{".index(ch)])
+                elif ch in ")]}" and (not stack or stack.pop() != ch):
+                    bad = True
+                    break
+            if bad or stack:
+                out.append(f"snippet:{rel}:{line}:{lang}:unbalanced delimiters")
+            if _DUP_TERM_RE.search(code):
+                out.append(f"snippet:{rel}:{line}:{lang}:duplicated ');' terminator")
+    return out
+def license_placeholder_findings(text: str, rel: str) -> list[str]:
+    head = text.split("APPENDIX: How to apply", 1)[0]
+    return [f"license:{rel}:placeholder {ph}" for ph in ("[yyyy]", "[name of copyright owner]") if ph in head]
+def check_fenced_snippets(root: Path = ROOT) -> list[str]:
+    out: list[str] = []
+    for pat in ("harness/skills/**/SKILL.md", "harness/references/**/*.md", "addons/**/SKILL.md"):
+        for p in sorted(root.glob(pat)):
+            if p.is_file() and not p.is_symlink():
+                out += snippet_findings(p.read_text("utf-8", "replace"), p.relative_to(root).as_posix())
+    for pat in ("LICENSE*", "harness/skills/**/LICENSE*", "addons/**/LICENSE*"):
+        for p in sorted(root.glob(pat)):
+            if p.is_file() and not p.is_symlink():
+                out += license_placeholder_findings(p.read_text("utf-8", "replace"), p.relative_to(root).as_posix())
+    return out
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args not in (["--check"], ["--check", "--single-agent"]):
@@ -758,6 +808,7 @@ def main(argv: list[str] | None = None) -> int:
         *validate_host_agents_and_hooks(ROOT),
         *validate_scoped_rules(ROOT),
         *check_hub_packs(ROOT),
+        *check_fenced_snippets(ROOT),
         *__import__("skill_security").scan_tree(ROOT),
     ]
     for item in findings:

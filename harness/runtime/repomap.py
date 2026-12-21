@@ -1,5 +1,6 @@
 """Stdlib Personalized PageRank RepoMap. JSON SQLite cache. No pickle."""
 from __future__ import annotations
+import hashlib
 import json
 import math
 import os
@@ -48,13 +49,38 @@ def _tags(path: Path) -> dict:
     defs = [m.group(1) for line in text.splitlines() if (m := DEF_RE.match(line))]
     refs = REF_RE.findall(text)
     return {"defs": defs, "refs": refs}
+def _git_head(root: Path) -> str:
+    g = root / ".git"
+    try:
+        if g.is_file():
+            g = (root / g.read_text(encoding="utf-8").split(":", 1)[1].strip()).resolve()
+        head = (g / "HEAD").read_text(encoding="utf-8").strip()
+        if not head.startswith("ref:"):
+            return head
+        ref = head[4:].strip()
+        common = (g / (g / "commondir").read_text(encoding="utf-8").strip()).resolve() if (g / "commondir").is_file() else g
+        for base in (g, common):
+            if (base / ref).is_file():
+                return (base / ref).read_text(encoding="utf-8").strip()
+        packed = common / "packed-refs"
+        lines = packed.read_text(encoding="utf-8").splitlines() if packed.is_file() else []
+        return next((ln.split()[0] for ln in lines if ln.endswith(" " + ref)), ref)
+    except (OSError, IndexError):
+        return ""
 def _cache(root: Path) -> sqlite3.Connection:
     db = root / ".chaos-engine-state" / "repomap-tags.sqlite"
     db.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db)
-    conn.execute("CREATE TABLE IF NOT EXISTS tags (rel TEXT PRIMARY KEY, mtime_ns INTEGER, size INTEGER, tags_json TEXT)")
+    conn.execute("CREATE TABLE IF NOT EXISTS tags_v2 (rel TEXT PRIMARY KEY, mtime_ns INTEGER, size INTEGER, sha256 TEXT, tags_json TEXT)")
+    conn.execute("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)")
+    head = _git_head(root)
+    row = conn.execute("SELECT v FROM meta WHERE k='head'").fetchone()
+    if row is None or row[0] != head:
+        conn.execute("DELETE FROM tags_v2")
+        conn.execute("INSERT OR REPLACE INTO meta(k, v) VALUES ('head', ?)", (head,))
     return conn
 def collect_tags(root: Path) -> dict[str, dict]:
+    """Cache hit needs equal st_mtime_ns, size and sha256; git HEAD change drops all rows."""
     root = Path(root)
     conn = _cache(root)
     found: dict[str, dict] = {}
@@ -62,12 +88,13 @@ def collect_tags(root: Path) -> dict[str, dict]:
         for path in _walk(root):
             rel = str(path.relative_to(root)).replace("\\", "/")
             st = path.stat()
-            row = conn.execute("SELECT mtime_ns, size, tags_json FROM tags WHERE rel=?", (rel,)).fetchone()
-            if row and int(row[0]) == int(st.st_mtime_ns) and int(row[1]) == int(st.st_size):
-                found[rel] = json.loads(row[2])
+            sha = hashlib.sha256(path.read_bytes()).hexdigest()
+            row = conn.execute("SELECT mtime_ns, size, sha256, tags_json FROM tags_v2 WHERE rel=?", (rel,)).fetchone()
+            if row and (int(row[0]), int(row[1]), row[2]) == (int(st.st_mtime_ns), int(st.st_size), sha):
+                found[rel] = json.loads(row[3])
                 continue
             tags = _tags(path)
-            conn.execute("INSERT OR REPLACE INTO tags(rel, mtime_ns, size, tags_json) VALUES (?,?,?,?)", (rel, int(st.st_mtime_ns), int(st.st_size), json.dumps(tags)))
+            conn.execute("INSERT OR REPLACE INTO tags_v2(rel, mtime_ns, size, sha256, tags_json) VALUES (?,?,?,?,?)", (rel, int(st.st_mtime_ns), int(st.st_size), sha, json.dumps(tags)))
             found[rel] = tags
         conn.commit()
     finally:

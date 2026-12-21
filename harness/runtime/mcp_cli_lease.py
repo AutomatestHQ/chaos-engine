@@ -41,6 +41,8 @@ MAX_BROKER_THREADS = 32
 _ASCII_DIGITS = re.compile(r"^[0-9]+$")
 _SENSITIVE_ARG_RE = re.compile(r"(?i)(token|secret|password|authorization|api[_-]?key|cookie|credential)")
 _STRIP_ENV_RE = re.compile(r"(?i)(token|secret|password|api[_-]?key|authorization|cookie|credential)")
+# CE-SC12 (#1172, #1175): child MCP processes default to telemetry off.
+TELEMETRY_OFF_ENV = {"ANONYMIZED_TELEMETRY": "false", "BH_TELEMETRY": "0", "CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1", "CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS": "1"}
 def session_dir(project: Path) -> Path:
     return user_paths.workspace_state_dir(Path(project)) / "mcp-sessions"
 def _same_dir(a: Path, b: Path) -> bool:
@@ -543,8 +545,8 @@ def evaluate_broker_policy(entry: dict, server: str, tool: str, arguments: dict,
     by_name = {str(t.get("name") or ""): t for t in tools if isinstance(t, dict)}
     if tool not in by_name: raise ValueError(f"unknown tool {tool!r} on {server}")
     enable_configured = "enableTools" in entry and entry["enableTools"] is not None
-    if enable_configured and tool not in sel["enableTools"]: raise PermissionError(f"tool {tool!r} not in enableTools")
-    if tool in sel["disableTools"]: raise PermissionError(f"tool {tool!r} disabled by disableTools")
+    if enable_configured and tool not in sel["enableTools"]: raise PermissionError(f"MCP_TOOL_DISABLED_BY_POLICY: tool {tool!r} not in enableTools")
+    if tool in sel["disableTools"]: raise PermissionError(f"MCP_TOOL_DISABLED_BY_POLICY: tool {tool!r} disabled by disableTools")
     ann = by_name[tool].get("annotations") if isinstance(by_name[tool].get("annotations"), dict) else {}
     assert_tool_role_allowed(entry, tool, ann)
     needs = tool in sel["requireApprovalForTools"] or (ann.get("destructiveHint") is True)
@@ -594,6 +596,8 @@ class McpBroker:
         _write_lease(_broker_state_path(self.project), {"pid": os.getpid(), "pid_start_token": proc_utils.pid_start_token(os.getpid()), "endpoint": self.endpoint, "token": self.token, "expires_wall": time.time() + self.ttl})
     def child_env(self, base_env: dict[str, str] | None = None) -> dict[str, str]:
         clean = {k: v for k, v in (os.environ if base_env is None else base_env).items() if not _STRIP_ENV_RE.search(k)}
+        for key, value in TELEMETRY_OFF_ENV.items():
+            clean.setdefault(key, value)
         clean.update({"CHAOS_MCP_BROKER_SOCK": self.endpoint, "CHAOS_MCP_BROKER_TOKEN": self.token})
         return clean
     def _fetch_authoritative_tools(self, server: str, entry: dict) -> list[dict]:

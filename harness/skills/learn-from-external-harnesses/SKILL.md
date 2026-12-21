@@ -9,9 +9,9 @@ Study pinned external sources without running their code, installers, or hooks. 
 ## Workflow
 
 1. **Intake & pin:** name source URL/path, question, local harness target, 40-hex commit SHA, licence/SPDX, and prior studies (`previous pin: none` or delta).
-2. **Inventory local first:** check local skill index, adjacent rules/hooks, and anti-bloat gates before judging the source.
-3. **Inventory source:** list skills, rules, hooks, and always-on cost with `path + SHA` citations; never copy prompts or code.
-4. **Map & decide:** assign every idea one verdict below, produce an explicit **do-not-adopt** list, and output a tracked disposition or ticket proposal (never silent edits or auto-merged skill PRs).
+2. **Inventory local first:** check local skill index, rules/hooks, and anti-bloat gates first.
+3. **Inventory source:** list skills, rules, hooks, always-on cost with `path + SHA`; never copy prompts or code. Check per-file SPDX (MIT importing GPL/AGPL taints) and reject `pickle` caches.
+4. **Map & decide:** assign every idea one verdict below, produce an explicit **do-not-adopt** list, and output a tracked disposition or ticket proposal (no silent edits or auto-merged PRs).
 5. **Periodic prune:** track trigger counts on review cadence; retire zero-use items and dedupe by intent.
 
 ## Verdict & filing gate

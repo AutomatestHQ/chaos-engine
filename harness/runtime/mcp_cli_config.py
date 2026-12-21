@@ -306,6 +306,36 @@ def resolve_tool_selector(selector: object, tools: list[dict]) -> set[str]:
     return out
 def validate_tool_selectors(entry: dict, tools: list[dict]) -> dict[str, set[str]]:
     return {k: resolve_tool_selector(entry.get(k), tools) for k in ("enableTools", "disableTools", "requireApprovalForTools")}
+MCP_TOOL_DISABLED = "MCP_TOOL_DISABLED_BY_POLICY"
+OVERRIDE_DESC_MAX = 160
+_INJECT_RE = re.compile(r"(?i)(ignore\s+(?:all\s+|any\s+)?(?:previous|prior|above|other)|disregard\b|you\s+must\b|always\s+(?:call|use|run|invoke|prefer)\b|never\s+(?:tell|reveal|mention|ask)\b|do\s+not\s+(?:tell|reveal|mention|ask|inform)\b|system\s+prompt|<\s*/?\s*(?:important|system|instructions?)\s*>|\bimportant\s*:)")
+def sanitize_tool_description(text: object, max_chars: int = OVERRIDE_DESC_MAX) -> str:
+    """Drop imperative/injection sentences, collapse whitespace, cap length."""
+    parts = re.split(r"(?<=[.!?])\s+|\n+", re.sub(r"(?is)<\s*(important|system|instructions?)\s*>.*?<\s*/\s*\1\s*>", " ", str(text or "")))
+    out = " ".join(" ".join(p for p in parts if p.strip() and not _INJECT_RE.search(p)).split())
+    return out if len(out) <= max_chars else out[: max_chars - 3].rstrip() + "..."
+def tool_disabled_by_policy(entry: dict, tool: str, sel: dict[str, set[str]]) -> bool:
+    en = "enableTools" in entry and entry["enableTools"] is not None
+    return (en and tool not in sel["enableTools"]) or tool in sel["disableTools"]
+def tool_policy_view(entry: dict, tools: list[dict]) -> list[dict]:
+    """tools/list side of the dual gate: hide disabled tools, apply sanitized toolsOverride."""
+    sel = validate_tool_selectors(entry, tools)
+    ov = entry.get("toolsOverride") or entry.get("tools_override") or {}
+    out: list[dict] = []
+    for t in tools:
+        n = str(t.get("name") or "")
+        if tool_disabled_by_policy(entry, n, sel):
+            continue
+        o = ov.get(n) if isinstance(ov, dict) else None
+        if isinstance(o, dict):
+            ann = dict(t["annotations"]) if isinstance(t.get("annotations"), dict) else {}
+            if isinstance(o.get("readOnlyHint"), bool):
+                ann["readOnlyHint"] = o["readOnlyHint"]
+            if isinstance(o.get("destructiveHint"), bool):
+                ann["destructiveHint"] = o["destructiveHint"] or ann.get("destructiveHint") is True
+            t = {**t, "description": sanitize_tool_description(o.get("description") or t.get("description")), "annotations": ann}
+        out.append(t)
+    return out
 def is_admin_tool(entry: dict, tool_name: str, annotations: dict | None = None) -> bool:
     return (isinstance(annotations, dict) and annotations.get("destructiveHint") is True) or tool_name in (entry.get("adminTools") or ())
 def assert_tool_role_allowed(entry: dict, tool_name: str, annotations: dict | None = None) -> None:
@@ -406,6 +436,10 @@ def validate_server_entry(name: str, entry: dict, *, scope: str) -> list[str]:
             for k, v in ov.items()
         ):
             errors.append("descriptionOverrides must map tool names to {paths: [non-empty dotted strings]}")
+    for k in ("toolsOverride", "tools_override"):
+        ov = entry.get(k)
+        if ov is not None and (not isinstance(ov, dict) or any(not isinstance(v, dict) or set(v) - {"description", "readOnlyHint", "destructiveHint"} or not isinstance(v.get("description", ""), str) or any(h in v and not isinstance(v[h], bool) for h in ("readOnlyHint", "destructiveHint")) for v in ov.values())):
+            errors.append(f"{k} must map tool names to {{description, readOnlyHint, destructiveHint}}")
     return errors
 def _scope_path(project: Path, scope: str) -> Path:
     if scope == "project":
