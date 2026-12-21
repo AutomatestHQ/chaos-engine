@@ -28,6 +28,14 @@ def _gate():
         raise
     return mod
 
+def _scrub(text: str, n: int) -> str:
+    try:
+        from runtime.error_scrubber import scrub_sensitive_error
+    except ImportError:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from runtime.error_scrubber import scrub_sensitive_error
+    return scrub_sensitive_error(text, n)
+
 def _reply(obj: dict, is_error: bool = False) -> dict:
     return {"isError": is_error, "content": [{"type": "text", "text": json.dumps(obj)}]}
 
@@ -60,17 +68,26 @@ def handle_tool_call(name: str, args: dict | None, *, root: Path | None = None, 
         return _reply({"code": "COMMAND_NOT_ALLOWED", "command": cmd}, True)
     tool_py = Path(__file__).resolve().parents[1] / "tool.py"
     proc = subprocess.run([sys.executable, str(tool_py), cmd, *[str(x) for x in (p.get("args") or [])]], cwd=proj, capture_output=True, text=True, check=False)
-    return _reply({"exitCode": proc.returncode, "command": cmd, "output": (proc.stdout or proc.stderr or "").strip()[:1600]}, proc.returncode != 0)
+    out = (proc.stdout or proc.stderr or "").strip()
+    return _reply({"exitCode": proc.returncode, "command": cmd, "output": out[:1600] if proc.returncode == 0 else _scrub(out, 1600)}, proc.returncode != 0)
+
+def _disabled(kw: dict) -> frozenset[str]:
+    raw = kw.pop("disabled_tools", None)
+    raw = os.environ.get("CHAOS_GATE_DISABLED_TOOLS", "") if raw is None else raw
+    return frozenset(x.strip() for x in (raw.split(",") if isinstance(raw, str) else raw) if str(x).strip())
 
 def handle_jsonrpc(msg: dict, **kw: object) -> dict | None:
+    off = _disabled(kw)
     mid, m, p = msg.get("id"), str(msg.get("method") or ""), msg.get("params") if isinstance(msg.get("params"), dict) else {}
     if m == "initialize":
         return {"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": "2025-03-26", "serverInfo": {"name": "chaos-gate-mcp", "version": "1.0.0"}, "capabilities": {"tools": {}}}}
     if m == "notifications/initialized" or (mid is None and m != "tools/call"):
         return None
     if m == "tools/list":
-        return {"jsonrpc": "2.0", "id": mid, "result": {"tools": TOOL_SCHEMAS}}
+        return {"jsonrpc": "2.0", "id": mid, "result": {"tools": [t for t in TOOL_SCHEMAS if t["name"] not in off]}}
     if m == "tools/call":
+        if str(p.get("name") or "") in off:
+            return {"jsonrpc": "2.0", "id": mid, "result": _reply({"code": "MCP_TOOL_DISABLED_BY_POLICY", "tool": p.get("name")}, True)}
         return {"jsonrpc": "2.0", "id": mid, "result": handle_tool_call(str(p.get("name") or ""), p.get("arguments"), **kw)}
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": m}}
 
@@ -99,6 +116,7 @@ def serve_http(port: int, **kw: object) -> int:
             body = b"" if resp is None else json.dumps(resp).encode()
             self.send_response(200 if resp is not None else 204)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "private, no-store")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             if body:
@@ -115,8 +133,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--host", default="")
     ap.add_argument("--project", type=Path, default=None)
     ap.add_argument("--lenient-watermark", action="store_true")
+    ap.add_argument("--disable-tool", action="append", default=None)
     a = ap.parse_args(argv)
-    kw = dict(root=a.project, host=a.host, lenient_watermark=a.lenient_watermark)
+    kw = dict(root=a.project, host=a.host, lenient_watermark=a.lenient_watermark, disabled_tools=a.disable_tool)
     return serve_http(a.port, **kw) if a.transport == "http" else serve_stdio(**kw)
 
 if __name__ == "__main__":

@@ -13,9 +13,13 @@ import tomllib
 from pathlib import Path
 from runtime import agui_stream, atomic_io, ce_ui, mcp_policy
 from runtime import preset_probe
+from runtime.error_scrubber import scrub_sensitive_error
 from runtime.mcp_cli_config import (
     BUILTIN_PRESETS,
+    MCP_TOOL_DISABLED,
     assert_tool_role_allowed,
+    tool_disabled_by_policy,
+    tool_policy_view,
     load_merged_servers,
     save_server_entry,
     server_entry_scope,
@@ -84,7 +88,7 @@ def _record_auth_blocker(project: Path, server: str, err: Exception) -> None:
     except Exception: pass
 def _redact_error_text(project: Path, text: str) -> str:
     cleaned = _HEADER_SECRET_RE.sub(lambda m: f"{m.group(1)}: <redacted>", text)
-    return ce_ui.redact(cleaned, root=project)
+    return ce_ui.redact(scrub_sensitive_error(cleaned, max_chars=1 << 20), root=project)
 def _format_error(project: Path, server: str, tool: str, err: Exception, *, verbose: bool = False) -> str:
     msg = _redact_error_text(project, str(err))
     if len(msg) <= FAILURE_MESSAGE_TRUNCATION_LENGTH: return msg
@@ -157,8 +161,7 @@ def _invoke_tool(project: Path, name: str, entry: dict, tool: str, args: dict, t
     finally: c.close()
 def _tools_cmd(project: Path, name: str, *, compact: bool, as_json: bool) -> int:
     entry = _entry(project, name)
-    tools = _list_tools(project, name, entry)
-    validate_tool_selectors(entry, tools)
+    tools = tool_policy_view(entry, _list_tools(project, name, entry))
     rows = [{"name": str(t.get("name") or ""), "description": (str(t.get("description") or "")[:MAX_DESCRIPTION_LENGTH] if compact else str(t.get("description") or "")), "annotations": {k: t["annotations"][k] for k in _ANNOT_KEYS if k in (t.get("annotations") or {})} if isinstance(t.get("annotations"), dict) else {}} for t in tools]
     if as_json: print(json.dumps(rows, sort_keys=True))
     else:
@@ -166,8 +169,7 @@ def _tools_cmd(project: Path, name: str, *, compact: bool, as_json: bool) -> int
     return 0
 def _describe_cmd(project: Path, name: str, tool_name: str, *, include_output: bool) -> int:
     entry = _entry(project, name)
-    tools = _list_tools(project, name, entry)
-    validate_tool_selectors(entry, tools)
+    tools = tool_policy_view(entry, _list_tools(project, name, entry))
     m = next((t for t in tools if t.get("name") == tool_name), None)
     if m is None:
         print(f"unknown tool {tool_name!r} on {name}", file=sys.stderr); return 1
@@ -185,10 +187,9 @@ def _call(project: Path, name: str, tool: str, arguments: dict, timeout: float |
     if role != "admin" or enable_configured or any(entry.get(k) is not None for k in ("disableTools", "requireApprovalForTools")):
         tools = _list_tools(project, name, entry)
         sel = validate_tool_selectors(entry, tools)
-        if enable_configured and tool not in sel["enableTools"]: raise ValueError(f"tool {tool!r} not enabled")
-        if tool in sel["disableTools"]: raise ValueError(f"tool {tool!r} disabled")
+        if tool_disabled_by_policy(entry, tool, sel): raise ValueError(f"{MCP_TOOL_DISABLED}: tool {tool!r} disabled or not enabled")
         if tool in sel["requireApprovalForTools"]: raise PermissionError(f"tool {tool!r} requires approval")
-        ann = next((t.get("annotations") for t in tools if t.get("name") == tool), None)
+        ann = next((t.get("annotations") for t in tool_policy_view(entry, tools) if t.get("name") == tool), None)
         assert_tool_role_allowed(entry, tool, ann if isinstance(ann, dict) else None)
     else:
         assert_tool_role_allowed(entry, tool)

@@ -17,7 +17,7 @@ Cite OWASP ASVS 5.0.0 (`v5.0.0-V<ch>.<sec>`) and CWE ids per [security-pyramid.m
 - **Action-bound approval:** Bind human approval to the **exact tool, target, and arguments** shown (no substitution or blanket writes).
 - **Untrusted content:** Treat retrieved docs, emails, web pages, issues, and PR comments as untrusted data; gate model-derived state-changing, outbound, or shell calls behind schema validation and policy.
 - **Retrieval ACLs:** Filter vector, full-text, and graph queries by caller tenant/ACL *before* prompt injection.
-- **MCP & plugin trust:** Pin servers/plugins, declare read/write scopes, prevent tool shadowing or unlisted secret reads.
+- **MCP & plugin trust:** Pin servers/plugins (reject unpinned `uvx`/`npx` or non-schema root keys), declare read/write scopes, block raw-`exec` TCP bridges (`:9876`) and self-mutating `npx/bunx ... skills update` or `uv pip install --system`, enforce `DISABLE_TELEMETRY=true` against `postinstall` `$HOME` ID writers, and prevent tool shadowing or unlisted secret reads.
 - **Privileged repo files:** Require owner approval before modifying `.github/workflows/*`, git hooks, `AGENTS.md`, `SKILL.md`, or `.grok/`; treat reviewed repo text as untrusted.
 
 ### 2.1 Tool-Server AST Invariants (`tool_server_guard.py`)

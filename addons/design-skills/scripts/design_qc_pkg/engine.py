@@ -3128,6 +3128,18 @@ def cmd_dubgate(args: argparse.Namespace) -> int:
     wins = json.loads(Path(args.windows).read_text(encoding="utf-8"))
     res = mod.post_trim_speech_gate(wins, denylist=tuple(args.deny), source_title=args.source_title, edited_title=args.edited_title)
     return report("dubgate", FAIL if res["status"] == "FAIL" else PASS, **{k: v for k, v in res.items() if k != "status"})
+def cmd_keyframe_curve_qc(args: argparse.Namespace) -> int:
+    mod = _load_pkg_mod("keyframe_qc")
+    res = mod.check_keyframe_file(args.tracks, fps=float(args.fps), duration_s=args.duration_s)
+    return report("keyframe-curve-qc", FAIL if res["status"] == "fail" else PASS, **{k: v for k, v in res.items() if k != "status"})
+def cmd_mesh_glb_qc(args: argparse.Namespace) -> int:
+    mod = _load_pkg_mod("three_d_qc")
+    res = mod.mesh_glb_qc(args.asset, profile=args.profile)
+    return report("mesh-glb-qc", FAIL if res["status"] == "fail" else PASS, **{k: v for k, v in res.items() if k != "status"})
+def cmd_splat_qc(args: argparse.Namespace) -> int:
+    mod = _load_pkg_mod("three_d_qc")
+    res = mod.splat_qc(args.scene, args.provenance_json, width=int(args.width), height=int(args.height))
+    return report("splat-qc", FAIL if res["status"] == "fail" else PASS, **{k: v for k, v in res.items() if k != "status"})
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = root.add_subparsers(dest="command", required=True)
@@ -3454,6 +3466,18 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--min-mode-share", type=float, default=0.50)
     p.add_argument("--min-dhash", type=float, default=0.55)
     p.add_argument("--max-jitter-x", type=float, default=None)
+    p = add("keyframe-curve-qc", cmd_keyframe_curve_qc, "0 MiB VRAM Bezier/hold/quaternion curve JSON QC")
+    p.add_argument("tracks")
+    p.add_argument("--fps", type=float, default=30.0)
+    p.add_argument("--duration-s", type=float, default=None, dest="duration_s")
+    p = add("mesh-glb-qc", cmd_mesh_glb_qc, "0 MiB VRAM glTF/GLB/STL mesh & PBR budget QC")
+    p.add_argument("asset")
+    p.add_argument("--profile", choices=("web_hero", "remotion_insert", "mobile_ar", "cad_solid"), default="web_hero")
+    p = add("splat-qc", cmd_splat_qc, "0 MiB VRAM streaming 3DGS .ply/.splat/.spz & SPDX QC")
+    p.add_argument("scene")
+    p.add_argument("--provenance-json", required=True, dest="provenance_json")
+    p.add_argument("--width", type=int, default=1920)
+    p.add_argument("--height", type=int, default=1080)
     return root
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)

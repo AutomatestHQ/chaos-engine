@@ -129,6 +129,11 @@ shows it.
   - `design_qc.py --check-motion-html scene.html` (`MS-01..MS-09` seek-safety).
   - `design_qc.py --check-sprite sheet.png` (YCbCr residue `<= 0.025`,
     pitch `mode_share >= 0.50`, centroid jitter `sigma_x`, `9x8` `dHash >= 0.55`).
+  - `design_qc.py keyframe-curve-qc tracks.json --fps 30` (Bezier X `[0,1]`,
+    bounded-prop overshoot, hold cuts, unit quaternions, zero `@theatre/studio` leaks).
+  - `design_qc.py mesh-glb-qc asset.glb --profile web_hero` and
+    `design_qc.py splat-qc scene.ply --provenance-json prov.json` (`0 MiB` VRAM,
+    permissive SPDX only, `<= 4,740 MiB` runtime splat VRAM budget).
   - Anti-slop rubric: see [Anti-Slop Video & UI Tells](#anti-slop-video--ui-tells) below.
 
 ## Anti-Slop Video & UI Tells

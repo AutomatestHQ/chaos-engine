@@ -293,6 +293,7 @@
     "harness/runtime/edit_session_ledger.py": 3,
     "harness/runtime/enhancement_disposition.py": 2,
     "harness/runtime/envelope_contracts.py": 2,
+    "harness/runtime/error_scrubber.py": 2,
     "harness/runtime/exempt_commands.py": 2,
     "harness/runtime/explore.py": 3,
     "harness/runtime/external_reflection.py": 2,

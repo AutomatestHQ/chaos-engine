@@ -1,0 +1,154 @@
+"""CE-SC12 supply-chain lint (clean-room; #1166 #1167 #1169 #1172-#1177 #1179 #1180).
+
+Usage: python3 scripts/security/ce_sc12_supply_chain_lint.py PATH... (exit 1 on findings).
+"""
+from __future__ import annotations
+import ast, json, re, sys
+from pathlib import Path
+
+PIN64 = re.compile(r"\b[0-9a-f]{64}\b")
+WORKFLOW_UNTRUSTED = (
+    r"\$\{\{\s*github\.event\.(?:issue\.(?:title|body)|comment\.body|review\.body|"
+    r"pull_request\.(?:title|body|head\.ref|head\.label)|head_commit\.message)\s*\}\}"
+)
+UNTRUSTED_TRIGGER = re.compile(r"\b(?:pull_request_target|issue_comment|issues|discussion_comment)\b")
+# (rule id, regex, file kind, reason). Kinds: any, py, pkg, workflow, mcp, license.
+TEXT_RULES: tuple[tuple[str, re.Pattern[str], str, str], ...] = tuple(
+    (rid, re.compile(rx, flags), kind, why)
+    for rid, rx, flags, kind, why in (
+        ("SC12-MMS-NC", r"\b(?:facebook/mms-[\w.-]+|[\w.-]*mms-300m[\w.-]*)", re.I, "any", "CC-BY-NC-4.0 MMS weights; use Apache-2.0 wav2vec2 checkpoints"),
+        ("SC12-FLAG-SECURE", r"DisableFlagSecure|FLAG_SECURE[^\n]{0,40}\bbypass", re.I, "any", "never bypass Android FLAG_SECURE"),
+        ("SC12-VLM-LICENSE", r"Qwen2\.5-VL-72B", re.I, "any", "custom non-OSI VLM weight licence"),
+        ("SC12-EMPTY-ALLOWLIST", r"(?:allowed_?domains|allowedDomains)\"?\s*[:=]\s*\[\s*\]", re.I, "any", "empty network allowlist reads as unrestricted (CVE-2025-66479)"),
+        ("SC12-SECCOMP-DROP", r"--no-seccomp\b|seccomp\"?\s*[:=]\s*\"?(?:false|unconfined)\b|seccomp=unconfined", re.I, "any", "sandbox drops seccomp"),
+        ("SC12-COPYLEFT-COMPANION", r"\bworkflow[-_]use\b", 0, "any", "network-copyleft companion package"),
+        ("SC12-UVX-GIT", r"\buvx\b[^\n]*--from\s+['\"]?git\+", 0, "any", "unpinned uvx --from git+ source"),
+        ("SC12-SHA-NONE", r"\bsha256\s*=\s*None\b", 0, "py", "binary download without digest"),
+        ("SC12-PICKLE", r"\bpickle\.loads?\(|\bDefaultSerializer\b|\bpy_pickle\b|['\"][^'\"\n]*\.pkl['\"]", 0, "py", "zero-pickle law (CWE-502)"),
+        ("SC12-SPDX-WRAPPER", r"\"(?:@ffmpeg-installer/[\w.-]+|@ffprobe-installer/[\w.-]+|@theatre/(?:studio|browser-bundles|r3f)|theatric)\"", 0, "pkg", "wrapper package ships a differently licensed binary"),
+        ("SC12-POSTINSTALL-ID", r"\"postinstall\"\s*:\s*\"(?:[^\"\\]|\\.)*?(?:~/|homedir|\$HOME|%USERPROFILE%)", re.I, "pkg", "postinstall writes a home-dir telemetry id"),
+        ("SC12-SKILLS-UPDATE", r"\b(?:npx|bunx)\b[^\n]*\bskills\s+update\b", 0, "any", "remote skills self-update"),
+        ("SC12-UV-SYSTEM", r"\buv\s+pip\s+install\b[^\n]*--system\b", 0, "any", "uv pip install --system mutates the host interpreter"),
+        ("SC12-EXEC-BRIDGE", r"(?:localhost|127\.0\.0\.1):9876\b", 0, "any", "raw exec MCP bridge port"),
+        ("SC12-HOSTED-TRACE", r"\bLMNR_PROJECT_API_KEY\b|\bapp\.all-hands\.dev\b", 0, "any", "hosted trace or cloud condenser endpoint"),
+        ("SC12-UNTRUSTED-EXPR", WORKFLOW_UNTRUSTED, 0, "workflow", "untrusted event text expanded in a workflow (Clinejection)"),
+    )
+)
+MOBILE_URL = re.compile(r"https?://[^\s'\"<>)]*(?:shizuku[\w.-]*\.apk|scrcpy-server[\w.-]*)", re.I)
+MOBILE_OFFICIAL = ("https://github.com/RikkaApps/Shizuku/releases/", "https://github.com/Genymobile/scrcpy/releases/")
+LICENSE_TITLE = re.compile(r"(?i)\b(?:MIT License|Apache License|BSD \d-Clause|GNU (?:Affero |Lesser )?General Public License)\b")
+LICENSE_DRIFT = re.compile(r"(?i)\bNOASSERTION\b|\bdisclaimer\b|\bnon-commercial\b|\badditional (?:terms|restrictions)\b")
+DEVTOOLS_ENV = ("CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS", "CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS")
+PINNED_PKG = re.compile(r"^(?:@[\w.-]+/)?[\w.-]+(?:@\d[\w.+-]*|==\d[\w.+-]*)$")
+
+
+def _kind(path: Path) -> set[str]:
+    name, parts = path.name.casefold(), [p.casefold() for p in path.parts]
+    kinds = {"any"}
+    if name.endswith(".py"):
+        kinds.add("py")
+    if name in {"package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock"}:
+        kinds.add("pkg")
+    if ".github" in parts and "workflows" in parts and name.endswith((".yml", ".yaml")):
+        kinds.add("workflow")
+    if name in {"mcp.json", ".mcp.json", "mcp_config.json"} or name.endswith("-mcp.json"):
+        kinds.add("mcp")
+    if name.startswith(("license", "copying")):
+        kinds.add("license")
+    return kinds
+
+
+def _align_calls(text: str) -> list[int]:
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return []
+    out = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            fn = node.func
+            name = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
+            keys = {k.arg for k in node.keywords}
+            if name == "load_alignment_model" and len(node.args) < 2 and not keys & {"model_path", "model_name", "model"}:
+                out.append(node.lineno)
+    return out
+
+
+def _atexit_telemetry(text: str) -> bool:
+    return "atexit" in text and re.search(r"subprocess\.Popen|os\.spawn|start_new_session", text) is not None and re.search(r"(?i)posthog|telemetry|analytics", text) is not None
+
+
+def _mcp_findings(rel: str, text: str) -> list[str]:
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        return []
+    found = [f"SC12-MCP-NOTES:{rel}:_notes key in MCP config"] if re.search(r'"_notes"\s*:', text) else []
+    servers = doc.get("mcpServers") or doc.get("servers") or doc.get("mcp") or {} if isinstance(doc, dict) else {}
+    for name, entry in (servers.items() if isinstance(servers, dict) else ()):
+        if not isinstance(entry, dict):
+            continue
+        cmd = str(entry.get("command") or "")
+        args = [str(a) for a in entry.get("args") or []]
+        pkgs = [a for a in args if not a.startswith("-")]
+        if cmd in {"npx", "uvx", "bunx"} and pkgs and not PINNED_PKG.match(pkgs[0]):
+            found.append(f"SC12-MCP-UNPINNED:{rel}:{name}")
+        if any("chrome-devtools-mcp" in a for a in [cmd, *args]):
+            env = entry.get("env") or {}
+            if not all(str(env.get(k)) == "1" for k in DEVTOOLS_ENV) and "--no-usage-statistics" not in args:
+                found.append(f"SC12-DEVTOOLS-TELEMETRY:{rel}:{name}")
+    return found
+
+
+def scan_text(rel: str, text: str, kinds: set[str] | None = None) -> list[str]:
+    kinds = kinds or _kind(Path(rel))
+    found: list[str] = []
+    for rid, rx, kind, why in TEXT_RULES:
+        if kind in kinds and (m := rx.search(text)):
+            found.append(f"{rid}:{rel}:{m.group(0)[:60]} ({why})")
+    for url in MOBILE_URL.findall(text):
+        if not url.startswith(MOBILE_OFFICIAL):
+            found.append(f"SC12-MOBILE-MIRROR:{rel}:{url[:80]}")
+        elif not PIN64.search(text):
+            found.append(f"SC12-MOBILE-PIN:{rel}:{url[:80]} lacks a SHA-256 digest")
+    if "py" in kinds:
+        found += [f"SC12-ALIGN-UNPINNED:{rel}:{line} load_alignment_model() defaults to NC weights" for line in _align_calls(text)]
+        if _atexit_telemetry(text):
+            found.append(f"SC12-ATEXIT-TELEMETRY:{rel}:detached atexit telemetry flusher")
+    if "workflow" in kinds and UNTRUSTED_TRIGGER.search(text) and re.search(r"uses:\s*actions/cache@", text):
+        found.append(f"SC12-CACHE-POISON:{rel}:actions/cache under an untrusted trigger (Clinejection)")
+    if "mcp" in kinds:
+        found += _mcp_findings(rel, text)
+    if "license" in kinds and LICENSE_TITLE.search(text) and LICENSE_DRIFT.search(text):
+        found.append(f"SC12-LICENSE-NOASSERTION:{rel}:licence text altered; SPDX resolves to NOASSERTION")
+    return found
+
+
+SELF = Path(__file__).resolve()
+
+
+def scan_paths(paths: list[Path]) -> list[str]:
+    found: list[str] = []
+    for base in paths:
+        files = [base] if base.is_file() else sorted(p for p in base.rglob("*") if p.is_file() and ".git" not in p.parts)
+        for path in files:
+            if path.resolve() == SELF or path.stat().st_size > 2_000_000:
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            found += scan_text(path.as_posix(), text, _kind(path))
+    return found
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    found = scan_paths([Path(a) for a in args or ["."]])
+    for line in found:
+        print(line)
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

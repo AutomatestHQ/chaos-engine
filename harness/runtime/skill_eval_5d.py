@@ -1,8 +1,13 @@
 """NV-ACES 5-dimension paired uplift rubric and skill-card generator (#1132)."""
 from __future__ import annotations
 import json
+import re
 from pathlib import Path
-def score_pair(cases: list[dict]) -> dict:
+LEGACY_TAG = "adversarial_legacy_mention"
+def _legacy_hits(cases: list[dict], banned: tuple[str, ...]) -> list[int]:
+  rx = [re.compile(p) for p in banned]
+  return [i for i, c in enumerate(cases) if any(r.search(str(c.get("generated_code") or "")) for r in rx)]
+def score_pair(cases: list[dict], banned_legacy_patterns: tuple[str, ...] = ()) -> dict:
   if not any(c.get("expected_skill") is None for c in cases):
     raise ValueError("decoy cases required")
   def rate(key):
@@ -20,15 +25,21 @@ def score_pair(cases: list[dict]) -> dict:
   decoy_cap = min(bd_vals) if bd_vals else 1.0
   hooks_ok = all(c.get("hook_ran", True) for c in cases)
   mcp_ok = all(c.get("mcp_ran", True) for c in cases)
-  ok = uplift >= 0.0 and decoy_false <= decoy_cap
+  hits = _legacy_hits(cases, tuple(banned_legacy_patterns))
+  if hits:
+    correctness = 0.0
+  adv = [i for i, c in enumerate(cases) if LEGACY_TAG in (c.get("tags") or ())]
+  ok = uplift >= 0.0 and decoy_false <= decoy_cap and not hits
   return {
     "security": security, "correctness": correctness, "discoverability": discover,
     "effectiveness": effect, "efficiency": effic, "decoy_false_trigger": decoy_false,
     "average_uplift_pct": uplift, "ok": ok and security == 1.0 and hooks_ok and mcp_ok,
     "hooks_executed": hooks_ok,
     "mcp_executed": mcp_ok,
+    "legacy_violations": hits,
+    "adversarial_legacy": {"cases": len(adv), "tripped": len(set(adv) & set(hits))},
   }
-def run_paired_eval(cases: list[dict], *, baseline_fn=None, treatment_fn=None, hook_fn=None, mcp_fn=None) -> dict:
+def run_paired_eval(cases: list[dict], *, baseline_fn=None, treatment_fn=None, hook_fn=None, mcp_fn=None, code_fn=None, banned_legacy_patterns: tuple[str, ...] = ()) -> dict:
   paired = []
   for c in cases:
     row = dict(c)
@@ -40,8 +51,10 @@ def run_paired_eval(cases: list[dict], *, baseline_fn=None, treatment_fn=None, h
       row["hook_ran"] = bool(hook_fn(c))
     if mcp_fn is not None:
       row["mcp_ran"] = bool(mcp_fn(c))
+    if code_fn is not None:
+      row["generated_code"] = str(code_fn(c) or "")
     paired.append(row)
-  return score_pair(paired)
+  return score_pair(paired, banned_legacy_patterns)
 def skill_card(meta: dict) -> dict:
   keys = ("owner", "spdx_license", "use_case", "dependencies", "known_risks", "output_contract", "dataset_digest", "5d_uplift_summary")
   return {k: meta.get(k) for k in keys}

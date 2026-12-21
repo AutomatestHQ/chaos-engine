@@ -32,9 +32,12 @@ on screen (use `Text`, not `Tex`).
   the file path shown.
 - Glyph cap height at least 24 px at 1080p.
 - Motion continuity: use critically damped zero-overshoot `settle`,
-  Fritsch-Carlson monotone C1 spline interpolation, and cut-velocity `carry`
-  between diagram states. Keep Arabic RTL labels in per-word `bidiRuns`
-  (never split glyphs).
+  Fritsch-Carlson monotone C1 spline interpolation, `QuaternionSlerpTrack`
+  (native shortest-arc quaternion slerp, avoiding Euler gimbal lock), and
+  cut-velocity `carry` between diagram states. Keep Arabic RTL labels in
+  per-word `bidiRuns` (never split glyphs); expose `window.__renderAtFrame(frame, fps)`
+  for deterministic WebGL/Three.js frame-locked capture and build watertight
+  CAD meshes via `CadQuery -> manifold3d -> trimesh` `.glb`.
 
 ## Workflow
 

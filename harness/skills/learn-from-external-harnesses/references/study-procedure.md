@@ -12,7 +12,7 @@ Detailed checklist for [learn-from-external-harnesses](../SKILL.md).
 
 ## 2. Licence, provenance, and mapping
 
-Record licence + SPDX (`NOASSERTION`/missing blocks vendoring and source copying), copyright holder, and provenance (`source URL + commit SHA + date studied`). Never copy prompts, templates, adapters, or constants.
+Record licence + SPDX (`NOASSERTION`/missing blocks vendoring and source copying; keep verbatim SPDX in `LICENSE` and isolate disclaimers in `THIRD_PARTY_NOTICES.md`), copyright holder, and provenance (`source URL + commit SHA + date studied`). Audit transitive/optional platform binaries (`@ffmpeg-installer/*`, `theatric -> @theatre/studio`) and recursive `.gitmodules` / `CUDAExtension` / `CMakeLists.txt` subtrees (`diffoctreerast`, `FlexiCubes`) for copyleft/NC escalation. Never copy prompts, templates, adapters, or constants.
 
 Map ideas: `| Idea | Verdict | Evidence | Proposed local change | Effort / priority |`. A learning request (#417/#418) does not promise a lessons spec; `already-have` and `reject` never become tickets/REQs. If none survive as `improve-existing` or `new`, output a short disposition (safety findings may still file under #417 near-miss). Include a **do-not-adopt** list.
 

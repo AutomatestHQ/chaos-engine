@@ -2355,6 +2355,19 @@
       "since": "1.20261220"
     },
     {
+      "name": "CHAOS_GATE_DISABLED_TOOLS",
+      "class": "internal",
+      "type": "str",
+      "default": "unset",
+      "values": "comma-separated tool names",
+      "optin": "value",
+      "effect": "Tool names the chaos gate hides from both tools/list and tools/call.",
+      "read_at": [
+        "harness/runtime/mcp_entry_gate_server.py:76"
+      ],
+      "since": "1.20261221"
+    },
+    {
       "name": "CHAOS_MCP_BROKER_SOCK",
       "class": "internal",
       "type": "str",
