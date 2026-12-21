@@ -93,7 +93,7 @@ _MANIFEST_FILENAMES = frozenset({
     "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts",
     "libs.versions.toml", "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock",
     "pyproject.toml", "uv.lock", "poetry.lock", "Cargo.toml", "Cargo.lock", "go.mod", "go.work",
-    "Gemfile", "composer.json",
+    "Gemfile", "composer.json", "house-standards.json",
 })
 def _slug(val: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(val or "").casefold()).strip("-") or "dep"
@@ -146,21 +146,40 @@ def _official_urls(name: str, ecosystem: str, version: str) -> list[str]:
     elif ecosystem == "github-actions":
         urls.append(f"https://github.com/{name}")
     return list(dict.fromkeys(urls)) or ["https://devdocs.io/"]
-def _is_manifest_file(path: Path) -> bool:
-    name = path.name
-    if name in _MANIFEST_FILENAMES:
-        return True
-    if name.startswith("requirements") and name.endswith(".txt"):
-        return True
-    if name.startswith("Dockerfile"):
-        return True
-    if path.suffix.casefold() == ".csproj":
-        return True
-    parts = path.parts
-    if len(parts) >= 3 and parts[-3] == ".github" and parts[-2] == "workflows" and path.suffix.casefold() in {".yml", ".yaml"}:
-        return True
-    return False
-_SYNTHETIC_FIXTURE_PREFIXES = ("tests/fixtures", "test/fixtures", "evals/live-tasks")
+def _parse_docker_image(raw: str) -> tuple[str, str] | None:
+    img = raw.strip().strip("\"'")
+    if not img or "${" in img:
+        return None
+    if img.casefold() == "scratch":
+        return ("scratch", "n/a")
+    img, _, dig = img.partition("@")
+    tail = img.rsplit("/", 1)[-1]
+    if ":" in tail:
+        nm, ver = img.rsplit(":", 1)
+        return (nm.rsplit("/", 1)[-1], ver or dig or "latest")
+    return (tail, dig or "latest")
+def _scalar(v: Any) -> bool:
+    return isinstance(v, (str, int, float)) and not isinstance(v, bool)
+def _jload(text: str) -> Any:
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+def _is_manifest_file(path: Path, project: Path | None = None) -> bool:
+    name, low, parts = path.name, path.name.lower(), path.parts
+    rparts = path.relative_to(project).parts[:-1] if project is not None else parts[:-1]
+    return (
+        name in _MANIFEST_FILENAMES
+        or (name.startswith("requirements") and name.endswith(".txt"))
+        or name.startswith("Dockerfile") or low.endswith(".dockerfile")
+        or low in {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}
+        or path.suffix.casefold() == ".csproj"
+        or (len(parts) >= 3 and parts[-3] == ".github" and parts[-2] == "workflows" and path.suffix.casefold() in {".yml", ".yaml"})
+        or low in {"models.lock.json", "model.lock.json", "models.json", "tool-versions.txt", "versions.json"}
+        or (low.endswith(".lock.json") and "model" in low)
+        or ("model" in low and low.endswith(".json") and any(p in rparts for p in ("models", "setup", "scripts")))
+    )
+_SYNTHETIC_FIXTURE_PREFIXES = ("tests/fixtures", "test/fixtures", "evals/live-tasks", "evals/synthetic", "evals/fixtures")
 def _scan_manifest_paths(project: Path) -> list[Path]:
     found: list[Path] = []
     project = Path(project).resolve()
@@ -187,7 +206,7 @@ def _scan_manifest_paths(project: Path) -> list[Path]:
             p = root_p / fname
             if p.is_symlink():
                 continue
-            if _is_manifest_file(p):
+            if _is_manifest_file(p, project):
                 found.append(p)
     return sorted(found)
 def _manifest_fingerprint(project: Path, manifest_paths: list[Path]) -> str:
@@ -212,7 +231,8 @@ def _discover_all_subprojects(project: Path, manifests: list[Path]) -> list[dict
         by_rel[rel] = {"id": cid, "path": rel, "ecosystem": eco, "dir": cdir.resolve()}
     for mf in manifests:
         rel_mf = mf.relative_to(project).as_posix()
-        if rel_mf.startswith(".github/") or mf.name in {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "uv.lock", "poetry.lock", "go.work", "settings.gradle", "settings.gradle.kts"}:
+        low_n = mf.name.lower()
+        if rel_mf.startswith(".github/") or mf.name in {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "uv.lock", "poetry.lock", "go.work", "settings.gradle", "settings.gradle.kts", "house-standards.json", "models.lock.json", "model.lock.json", "models.json", "tool-versions.txt", "versions.json"} or ("model" in low_n and low_n.endswith(".json")):
             continue
         parent_rel = "." if mf.parent.resolve() == project.resolve() else mf.parent.resolve().relative_to(project.resolve()).as_posix()
         if parent_rel not in by_rel:
@@ -331,8 +351,14 @@ def _extract_manifest_deps(mf: Path, rel_mf: str, lock_versions: dict[tuple[str,
             return out
         if isinstance(doc, dict):
             eng = doc.get("engines")
-            if isinstance(eng, dict) and eng.get("node"):
-                _add("node", str(eng["node"]), "node", scope="runtime")
+            if isinstance(eng, dict):
+                for k, v in eng.items():
+                    if isinstance(v, str):
+                        _add(str(k), v, "node", scope="runtime")
+            pm = doc.get("packageManager")
+            if isinstance(pm, str) and "@" in pm:
+                n, v = pm.split("@", 1)
+                _add(n, v, "node", scope="tooling")
             for sec, sc in (("dependencies", "compile"), ("devDependencies", "dev"), ("peerDependencies", "compile"), ("optionalDependencies", "compile")):
                 block = doc.get(sec)
                 if isinstance(block, dict):
@@ -346,6 +372,10 @@ def _extract_manifest_deps(mf: Path, rel_mf: str, lock_versions: dict[tuple[str,
         proj = doc.get("project") if isinstance(doc.get("project"), dict) else {}
         if proj.get("requires-python"):
             _add("python", str(proj["requires-python"]), "python", scope="runtime")
+        bs = doc.get("build-system") if isinstance(doc.get("build-system"), dict) else {}
+        for req in bs.get("requires") or []:
+            if isinstance(req, str) and (parsed := _parse_req_line(req)):
+                _add(parsed[0], parsed[1], "python", scope="build")
         for req in proj.get("dependencies") or []:
             if isinstance(req, str) and (parsed := _parse_req_line(req)):
                 _add(parsed[0], parsed[1], "python", scope="compile")
@@ -472,12 +502,43 @@ def _extract_manifest_deps(mf: Path, rel_mf: str, lock_versions: dict[tuple[str,
                 if isinstance(blk, dict):
                     for pkg, ver in sorted(blk.items()):
                         _add(str(pkg), str(ver), "php", scope=sc)
-    elif name.startswith("Dockerfile"):
-        for m in re.finditer(r"(?im)^\s*FROM\s+([^\s:]+):([^\s@]+)", text):
-            _add(m.group(1), m.group(2), "docker", scope="container")
+    elif name.startswith("Dockerfile") or name.lower().endswith(".dockerfile") or name.lower() in {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}:
+        pat = r"(?im)^[ \t]*FROM[ \t]+(?:--\S+[ \t]+)*([^\s#]+)" if (name.startswith("Dockerfile") or name.lower().endswith(".dockerfile")) else r"(?im)^[ \t]*image:[ \t]*([^\s#]+)"
+        [_add(p[0], p[1], "docker", scope="container") for m in re.finditer(pat, text) if (p := _parse_docker_image(m.group(1)))]
     elif len(mf.parts) >= 3 and mf.parts[-3] == ".github" and mf.parts[-2] == "workflows":
-        for m in re.finditer(r"(?m)^\s*-?\s*uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([^\s#]+)", text):
-            _add(m.group(1), m.group(2), "github-actions", scope="ci")
+        [_add(m.group(1), m.group(2), "github-actions", scope="ci") for m in re.finditer(r"(?m)^[ \t]*-?[ \t]*uses:[ \t]*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([^\s#]+)", text)]
+        [_add(rt, m.group(1), "tool", scope="runtime") for rt in ("python", "node", "go", "java") for m in re.finditer(rf"(?m)^[ \t]*(?:-[ \t]*)?{rt}-version:[ \t]*['\"]?([0-9.x]+)", text)]
+    elif name.lower() == "tool-versions.txt":
+        [_add(ps[0], ps[1], "tool", scope="declared") for ln in text.splitlines() if len(ps := ln.split("#", 1)[0].split()) >= 2]
+    elif name.lower() == "versions.json" and isinstance(obj := _jload(text), dict):
+        for k, v in obj.items():
+            if _scalar(v): _add(str(k), str(v), "tool", scope="declared")
+            elif str(k).lower() in ("tools", "tool_versions", "versions", "engines") and isinstance(v, dict): [_add(str(tn), str(tv), "tool", scope="declared") for tn, tv in v.items() if _scalar(tv)]
+    elif name.lower() == "house-standards.json" and (obj := _jload(text)) is not None:
+        _tools = {"engine", "model", "ffmpeg", "remotion", "fframes", "rhubarb", "whisper", "chatterbox", "deepfilternet", "yunet_model", "faster_whisper"}
+        def _wh(o: Any, pfx: str = "") -> None:
+            if isinstance(o, dict):
+                for k, v in o.items():
+                    lk = str(k).lower()
+                    if lk in _tools and _scalar(v): _add(pfx or "engine", str(v), "tool", scope="engine") if lk == "engine" else (_add(str(v), "declared", "model", scope="declared") if lk in {"model", "yunet_model"} else _add(str(k), str(v), "tool", scope="declared"))
+                    if lk.endswith("_version") and lk != "schema_version" and _scalar(v): _add(lk[:-8], str(v), "tool", scope="version")
+                    elif lk in {"version", "revision"} and _scalar(v) and pfx: _add(pfx, str(v), "tool", scope="version")
+                    if lk == "models_lock" and isinstance(v, str): _add("models.lock", v, "model", scope="lock-ref")
+                    _wh(v, str(k))
+            elif isinstance(o, list): [_wh(it, pfx) for it in o]
+        _wh(obj)
+    elif (name.lower() in {"models.lock.json", "model.lock.json", "models.json"} or (name.lower().endswith(".lock.json") and "model" in name.lower()) or ("model" in name.lower() and name.lower().endswith(".json"))) and (obj := _jload(text)) is not None:
+        _ks = ("revision", "sha256", "url", "filename", "repo", "model", "source")
+        _mv = lambda d: str(next((x for x in (d.get("version"), d.get("revision")) if _scalar(x)), None) or (str(d["sha256"])[:12] if _scalar(d.get("sha256")) else "") or "unpinned")
+        def _sm(o: Any) -> None:
+            if isinstance(o, dict):
+                if ("name" in o or "id" in o) and any(x in o for x in ("version", *_ks)): _add(str(o.get("name") or o.get("id")), _mv(o), "model", scope="artifact")
+                for k, v in o.items():
+                    if isinstance(v, dict) and isinstance(k, str) and "name" not in v and "id" not in v and any(x in v for x in (*_ks, "artifact")): _add(k, _mv(v), "model", scope="artifact")
+                    if str(k).lower() in ("tools", "tool_versions", "versions", "engines") and isinstance(v, dict): [_add(str(tn), str(tv), "tool", scope="declared") for tn, tv in v.items() if _scalar(tv)]
+                    _sm(v)
+            elif isinstance(o, list): [_sm(it) for it in o]
+        _sm(obj)
     return out
 def discover_technology(project: Path) -> dict[str, Any]:
     """Deterministically discover subprojects, manifests, and dev vs test-automation dependencies."""
