@@ -234,5 +234,27 @@ class TestHooklessEnforcement(unittest.TestCase):
             denied = self._launch(missing, "crush", {"hook_event_name": "PreToolUse", "cwd": str(missing), "tool_name": "Write", "tool_input": {"path": "a.py"}})
             self.assertEqual(denied.returncode, 2, denied.stderr + denied.stdout)
 
+    def test_copied_hook_session_id_uses_identity_file(self) -> None:
+        import builtins
+        real_import = builtins.__import__
+
+        def blocked(name, globals=None, locals=None, fromlist=(), level=0):
+            if name == "runtime" or name.startswith("runtime."):
+                raise ImportError(name)
+            return real_import(name, globals, locals, fromlist, level)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "harness").symlink_to(REPO / "harness", target_is_directory=True)
+            copied = root / "chaos-engine-hooks"
+            copied.mkdir()
+            (copied / "git_hooks.py").write_bytes((REPO / "harness" / "runtime" / "git_hooks.py").read_bytes())
+            spec = __import__("importlib.util", fromlist=["util"]).spec_from_file_location("ce_copied_sid_hooks", copied / "git_hooks.py")
+            copied_mod = __import__("importlib.util", fromlist=["util"]).module_from_spec(spec)
+            spec.loader.exec_module(copied_mod)
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_SESSION_ID": "copied-sid"}):
+                with mock.patch("builtins.__import__", side_effect=blocked):
+                    self.assertEqual(copied_mod._strong_hookless_session_id(root), "copied-sid")
+
 if __name__ == "__main__":
     unittest.main()

@@ -775,6 +775,48 @@ def _infer_hookless_host(project: Path) -> str:
         if "chaos-engine" in folded or "bot-entry.md" in folded:
             return "zed"
     return ""
+def _load_session_identity_file(path: Path):
+    """Load session_identity.py with the required sys.modules rollback."""
+    import importlib.util
+    mod_name = "ce_session_identity_git_hooks"
+    spec = importlib.util.spec_from_file_location(mod_name, path)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(mod_name, None)
+        raise
+    return module
+def _strong_hookless_session_id(project: Path) -> str:
+    """Resolve a strong session id without reading the session env in this module."""
+    try:
+        from runtime import session_identity
+        return str(session_identity.resolve_strong_session_id() or "")
+    except Exception:  # noqa: BLE001 - copied hook; load the stdlib module by path
+        pass
+    candidates = (
+        Path(__file__).resolve().parent / "session_identity.py",
+        Path(project) / "harness" / "runtime" / "session_identity.py",
+        Path(project) / ".chaos-engine" / "runtime" / "session_identity.py",
+    )
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            module = _load_session_identity_file(path)
+        except Exception:  # noqa: BLE001 - try the next install layout
+            continue
+        resolver = getattr(module, "resolve_strong_session_id", None)
+        if not callable(resolver):
+            continue
+        try:
+            return str(resolver() or "")
+        except Exception:  # noqa: BLE001 - try the next install layout
+            continue
+    return ""
 def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
     """Verify .entry.json acked receipt when CHAOS_ENGINE_HOST is a hookless host."""
     host = os.environ.get("CHAOS_ENGINE_HOST", "").strip().casefold()
@@ -804,11 +846,7 @@ def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
         text = str(extra)
         if extra.is_dir() and text not in sys.path:
             sys.path.insert(0, text)
-    try:
-        from runtime import session_identity
-        strong = session_identity.resolve_strong_session_id()
-    except Exception:  # noqa: BLE001 - copied hook without runtime/; env id still counts
-        strong = os.environ.get("CHAOS_ENGINE_SESSION_ID", "").strip()
+    strong = _strong_hookless_session_id(project)
     candidates = [
         strong,
         entry_gate.derive_fallback_session_id(host=host, cwd=project),
