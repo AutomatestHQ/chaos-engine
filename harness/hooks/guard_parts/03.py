@@ -2015,7 +2015,7 @@ def _guarded_event(event: dict, host: str) -> int:
         raw_commands = _event_commands(tool_name, tool_input)
         commands = tuple(
             command
-            for command in _inspected_commands(raw_commands, cwd)
+            for command in symmetric_argv(raw_commands, cwd)
             if command != _UNINSPECTED_PROCESS
         )
         reason = _evaluate_pretool_policies(event, tool_name, tool_input, raw_commands, commands, cwd)

@@ -1112,8 +1112,7 @@ def _retrieve_gap_reason(event: dict, session_id: str) -> str:
     gap = justification.session_retrieve_gap(root, session_id)
     return gap or ""
 _ONE_CLOSE = (
-    "Learning Session: delivery is complete, and a Learning Session after "
-    "every final delivery is owed. Terminal reflection required. "
+    "Learning Session: delivery is complete, and a Learning Session after every final delivery is owed. Terminal reflection required. "
     "This session exceeded one hour and background work has exited. "
     "what can we learn from what happened so far for our harness or memory "
     "modules to avoid such failures in the future? "

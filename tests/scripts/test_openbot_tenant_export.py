@@ -8,7 +8,9 @@ class T(unittest.TestCase):
             self.assertEqual("copilotkit-openbot", out["host"])
             text = (Path(td) / "skills.yaml").read_text(encoding="utf-8")
             self.assertIn("pure_narrowing", text)
+            self.assertNotIn("{", text)
             agents = (Path(td) / "agents.yaml").read_text(encoding="utf-8")
             self.assertIn("channels.allowed_groups", agents)
+            self.assertNotIn("{", agents)
 if __name__ == "__main__":
     unittest.main()

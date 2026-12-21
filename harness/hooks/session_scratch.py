@@ -852,7 +852,13 @@ def write_precompact_capsule(project:Path,sid:str,text):
  if not sid or not (b:=_scrub_capsule(text)):return None
  p=folder(project,sid)/"precompact-capsule.txt"
  if p.is_symlink() or p.parent.is_symlink():return None
- _aio().atomic_write_text(p,b,fsync=False);return p
+ _aio().atomic_write_text(p,b,fsync=False)
+ try:
+  from runtime.cob_crush import append_entry
+  append_entry(Path(project), sid, "decision", b, cut_turn_seq=0)
+ except Exception:
+  pass
+ return p
 def consume_postcompact_capsule(project:Path,sid:str)->str:
  import threading as _th
  p=folder(project,sid)/"precompact-capsule.txt"

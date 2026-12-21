@@ -563,7 +563,12 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     if a.export_copilotkit_openbot is not None:
         from runtime.cob_openbot import export_tenant
-        print(json.dumps(export_tenant(a.export_copilotkit_openbot, [])))
+        root = Path(a.root) if a.root else _repo_root()
+        skills_dir = root / "harness" / "skills"
+        if not skills_dir.is_dir():
+            skills_dir = root / "skills"
+        skills = [{"id": skill_md.parent.name, "skill_tools": []} for skill_md in sorted(skills_dir.glob("*/SKILL.md"))]
+        print(json.dumps(export_tenant(a.export_copilotkit_openbot, skills)))
         return 0
     if a.materialize is not None:
         from runtime.skill_federation import materialize

@@ -83,7 +83,7 @@ _LEGACY_LINE_CEILINGS = {
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
-# 2026-12-21 (COB mega PR #1145/#1146): Measured census 20663790, 74258 slack after pruning pure comments and blank lines.
+# 2026-12-21 (COB mega PR #1145/#1146): Measured census 20668705, 69343 slack after pruning pure comments and blank lines.
 SIZE_CAP = 15 * 1024 * 1024 + 4892 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -655,7 +655,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     root = arguments.root if arguments.root is not None else Path.cwd()
     crush_hits = []
-    for path in root.rglob("*.py"):
+    crush_suffixes = {".py", ".go", ".json", ".yml", ".yaml", ".toml"}
+    for path in root.rglob("*"):
+        if path.suffix.lower() not in crush_suffixes:
+            continue
         if "tests" in path.parts or ".git" in path.parts or path.name == "check_repo_hygiene.py":
             continue
         try:

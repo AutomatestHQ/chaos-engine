@@ -176,7 +176,10 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **anthropics/claude-agent-sdk-python** — `MIT`, ©2025 Anthropic, PBC, https://github.com/anthropics/claude-agent-sdk-python
 - **anthropics/claude-code-action** — `MIT`, ©2025 Anthropic, PBC, https://github.com/anthropics/claude-code-action
 - **anthropics/sandbox-runtime** — `Apache-2.0`, https://github.com/anthropics/sandbox-runtime
+- **charm.land/catwalk** — `MIT`, `v3.14.0`, 0 lines copied
+- **charmbracelet/crush** — `FSL-1.1-MIT`, `7ff8bf3f17ba`, 0 lines copied, not vendored
 - **cloudspannerecosystem/spannercg** — `MIT`, `b4f30132ff1c`, Google LLC and Colby Mchenry, 0 lines copied
+- **CopilotKit/OpenBot** — `MIT`, `32234bbf7dee`, 0 lines copied; CopilotKit Intelligence rejected
 - **EL4CTEO/fast-anything** — `MIT OR Apache-2.0`, ©2026 EL4CTEO, `v3.1.1@54f0e8df12e40df5ce621f507cb07c34edaab89a`, https://github.com/EL4CTEO/fast-anything
 - **EL4CTEO/shrink-anything** — `MIT`, ©2026 EL4CTEO, `v0.5.5@49383f36ca29eb0661ff811a4fc7fb868b9d9c9d`, https://github.com/EL4CTEO/shrink-anything
 - **juansebsol/re-pixel** — `MIT OR Apache-2.0`, `v0.4.0@a4ff16ad4267f2ca7a805530013e8f25a57077f8`, `main@f17d565da3aff6335e4f3974cc9883424659a4e5`, 0 lines copied, https://github.com/juansebsol/re-pixel
@@ -192,6 +195,3 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **SteelmanLabs/Dexter-1-0.8B** — `Apache-2.0`, https://huggingface.co/SteelmanLabs/Dexter-1-0.8B
 - **storytold/filmcraft** — `v0.21.1` study pin; **openfilm/openfilm** `v0.5.8@8c509d6`; **heygen-com/hyperframes** `v0.10.52`; **AcademySoftwareFoundation/OpenTimelineIO** `v0.18.1@94e1ad6`; 0 lines copied
 - **UnderSpecBench** — `arXiv:2607.02294v1`, https://arxiv.org/abs/2607.02294v1
-- **charmbracelet/crush** — `FSL-1.1-MIT`, `7ff8bf3f17ba`, 0 lines copied, not vendored
-- **charm.land/catwalk** — `MIT`, `v3.14.0`, 0 lines copied
-- **CopilotKit/OpenBot** — `MIT`, `32234bbf7dee`, 0 lines copied; CopilotKit Intelligence rejected

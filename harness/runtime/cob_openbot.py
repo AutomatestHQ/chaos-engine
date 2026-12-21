@@ -86,7 +86,7 @@ def receipt_ok(initiator_kind: str, watched: bool) -> dict:
 def unattended_block(initiator_kind: str, watched: bool, *, hour_runs: int, day_runs: int, steps: int, handoff_depth: int, handoffs: int) -> str:
     if initiator_kind == "person" and watched:
         return ""
-    if hour_runs > RUNS_PER_HOUR or day_runs > RUNS_PER_DAY:
+    if hour_runs >= RUNS_PER_HOUR or day_runs >= RUNS_PER_DAY:
         return "CE_UNATTENDED_RATE_CAP"
     if steps > UNATTENDED_STEP_CAP:
         return "CE_UNATTENDED_STEP_CAP"
@@ -110,8 +110,18 @@ def export_tenant(out_dir: Path, skills: list[dict]) -> dict:
     for skill in skills:
         tools = [str(t) for t in (skill.get("skill_tools") or skill.get("allowed-tools") or [])]
         rows.append({"id": skill.get("id"), "skill_tools": tools, "narrows": True})
-    (out / "skills.yaml").write_text(json.dumps({"skills": rows, "pure_narrowing": True}), encoding="utf-8")
-    (out / "agents.yaml").write_text(json.dumps({"protocol": "1.0", "endpoint": "agui_stream", "reject": ["channels.allowed_groups"]}), encoding="utf-8")
+    skill_lines = ["pure_narrowing: true", "skills:"]
+    for row in rows:
+        skill_lines.append(f"- id: {row['id']}")
+        skill_lines.append("  narrows: true")
+        if row["skill_tools"]:
+            skill_lines.append("  skill_tools:")
+            for tool in row["skill_tools"]:
+                skill_lines.append(f"  - {tool}")
+        else:
+            skill_lines.append("  skill_tools: []")
+    (out / "skills.yaml").write_text("\n".join(skill_lines) + "\n", encoding="utf-8")
+    (out / "agents.yaml").write_text("protocol: \"1.0\"\nendpoint: agui_stream\nreject:\n- channels.allowed_groups\n", encoding="utf-8")
     return {"skills": len(rows), "host": "copilotkit-openbot"}
 def load_policy(path: Path | None = None) -> dict:
     target = Path(path) if path else Path(__file__).with_name("model_call_policy.json")

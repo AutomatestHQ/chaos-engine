@@ -355,13 +355,13 @@
     {"id":"nle_filmcraft_confinement_and_arena_cap","set":"regression","area":"hooks","source_issue":1139,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
     {"id":"nle_catchup_locked_track_merge_guard","set":"regression","area":"hooks","source_issue":1139,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
     {"id":"nle_sc11_unpinned_git_reset_block","set":"regression","area":"hooks","source_issue":1139,"module":"tests.scripts.test_open_issue_gates","k":1,"runner":"unittest"},
-    {"id":"cob_crush_passive_compaction_and_recall","set":"regression","area":"hooks","source_issue":1145,"module":"tests.test_compaction_ledger_and_recall","k":1,"runner":"unittest"},
-    {"id":"cob_crush_ast_symmetric_allow_and_realpath","set":"regression","area":"hooks","source_issue":1145,"module":"tests.test_guard_ast_realpath_and_read_files","k":1,"runner":"unittest"},
-    {"id":"cob_crush_diagwait_reverse_caller_settle","set":"regression","area":"hooks","source_issue":1145,"module":"tests.test_diagwait_and_mcp_pagination","k":1,"runner":"unittest"},
-    {"id":"cob_crush_mcp_nextcursor_pagination","set":"regression","area":"hooks","source_issue":1145,"module":"tests.test_diagwait_and_mcp_pagination","k":1,"runner":"unittest"},
-    {"id":"cob_openbot_model_call_policy_router_cache","set":"regression","area":"hooks","source_issue":1146,"module":"tests.test_model_call_policy_and_reasoning_carry","k":1,"runner":"unittest"},
-    {"id":"cob_openbot_two_stage_tool_narrowing","set":"regression","area":"hooks","source_issue":1146,"module":"tests.test_two_stage_tool_narrowing_and_150k_evict","k":1,"runner":"unittest"},
-    {"id":"cob_openbot_initiator_kind_unattended_caps","set":"regression","area":"hooks","source_issue":1146,"module":"tests.test_agui_parts_not_loaded_and_initiator_caps","k":1,"runner":"unittest"},
-    {"id":"cob_openbot_agui_parts_not_loaded","set":"regression","area":"hooks","source_issue":1146,"module":"tests.test_agui_parts_not_loaded_and_initiator_caps","k":1,"runner":"unittest"}
+    {"id":"cob_crush_passive_compaction_and_recall","set":"regression","area":"hooks","source_issue":1145,"module":"tests.scripts.test_compaction_ledger_and_recall","k":1,"runner":"unittest"},
+    {"id":"cob_crush_ast_symmetric_allow_and_realpath","set":"regression","area":"hooks","source_issue":1145,"module":"tests.scripts.test_guard_ast_realpath_and_read_files","k":1,"runner":"unittest"},
+    {"id":"cob_crush_diagwait_reverse_caller_settle","set":"regression","area":"hooks","source_issue":1145,"module":"tests.scripts.test_diagwait_and_mcp_pagination","k":1,"runner":"unittest"},
+    {"id":"cob_crush_mcp_nextcursor_pagination","set":"regression","area":"hooks","source_issue":1145,"module":"tests.scripts.test_diagwait_and_mcp_pagination","k":1,"runner":"unittest"},
+    {"id":"cob_openbot_model_call_policy_router_cache","set":"regression","area":"hooks","source_issue":1146,"module":"tests.scripts.test_model_call_policy_and_reasoning_carry","k":1,"runner":"unittest"},
+    {"id":"cob_openbot_two_stage_tool_narrowing","set":"regression","area":"hooks","source_issue":1146,"module":"tests.scripts.test_two_stage_tool_narrowing_and_150k_evict","k":1,"runner":"unittest"},
+    {"id":"cob_openbot_initiator_kind_unattended_caps","set":"regression","area":"hooks","source_issue":1146,"module":"tests.scripts.test_agui_parts_not_loaded_and_initiator_caps","k":1,"runner":"unittest"},
+    {"id":"cob_openbot_agui_parts_not_loaded","set":"regression","area":"hooks","source_issue":1146,"module":"tests.scripts.test_agui_parts_not_loaded_and_initiator_caps","k":1,"runner":"unittest"}
   ]
 }

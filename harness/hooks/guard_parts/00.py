@@ -386,8 +386,7 @@ def learning_session_reason(session_id: str, event: dict) -> str | None:
         else "what can we learn from what happened so far for our harness or memory modules to avoid such failures in the future?"
     )
     return (
-        "Learning Session: delivery is complete, and a Learning Session after "
-        "every final delivery is owed. "
+        "Learning Session: delivery is complete, and a Learning Session after every final delivery is owed. "
         "Diff the session lessons against the skills and references; a lesson "
         "already shipped in this pull request or already in a skill is not new. "
         "Do not write them to a local queue or into chat. Product lessons may queue. "

@@ -581,6 +581,7 @@ def desired_content(
     after["plugins/caveman/.codex-plugin/plugin.json"] = (
         json.dumps(caveman_manifest, indent=2, sort_keys=True) + "\n"
     ).encode()
+    # Companion "UserPromptSubmit" and SubagentStart tracking live in lifecycle.py (#650).
     after["plugins/caveman/.claude-plugin/plugin.json"] = (
         json.dumps(
             {

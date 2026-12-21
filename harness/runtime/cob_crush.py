@@ -10,7 +10,24 @@ MAX_MCP_ITEMS = 2500
 _SECRET = re.compile(r"(?i)(api[_-]?key|token|secret|password)\s*[:=]\s*\S+")
 _IMPERATIVE = re.compile(r"(?im)^(goal|instructions)\s*:")
 def scrub(text: str) -> str:
-    return _SECRET.sub(r"\1=[redacted]", str(text or ""))
+    raw = str(text or "")
+    redacted = _SECRET.sub(r"\1=[redacted]", raw)
+    secrets = []
+    for match in _SECRET.finditer(raw):
+        value = match.group(0)
+        for sep in ("=", ":"):
+            if sep in value:
+                token = value.split(sep, 1)[1].strip()
+                if token:
+                    secrets.append(token.encode("utf-8"))
+                break
+    if secrets:
+        try:
+            from runtime.secret_guard import _scrub_bytes
+            redacted = _scrub_bytes(redacted.encode("utf-8"), secrets).decode("utf-8", "replace")
+        except Exception:
+            pass
+    return redacted
 def ledger_path(root: Path) -> Path:
     return Path(root) / ".chaos-engine-state" / "compaction-ledger.sqlite3"
 def open_ledger(root: Path) -> sqlite3.Connection:
@@ -24,6 +41,9 @@ def open_ledger(root: Path) -> sqlite3.Connection:
         cut_turn_seq INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('decision','constraint','file_state','tool_evidence','open_gap')),
         summary_text TEXT NOT NULL, relevance INTEGER NOT NULL DEFAULT 1, source_refs_json TEXT NOT NULL DEFAULT '[]',
         retires_entry_id TEXT, created_at_ms INTEGER NOT NULL, UNIQUE(session_id, seq))""")
+    cols = {row[1] for row in con.execute("PRAGMA table_info(compaction_ledger)")}
+    if "summary_cut" not in cols:
+        con.execute("ALTER TABLE compaction_ledger ADD COLUMN summary_cut INTEGER NOT NULL DEFAULT 0")
     con.execute("CREATE INDEX IF NOT EXISTS idx_compaction_session_seq ON compaction_ledger(session_id, seq ASC)")
     con.commit()
     os.chmod(path, 0o600)
@@ -37,8 +57,8 @@ def append_entry(root: Path, session_id: str, kind: str, summary: str, *, cut_tu
     try:
         seq = int(con.execute("SELECT COALESCE(MAX(seq),0)+1 FROM compaction_ledger WHERE session_id=?", (session_id,)).fetchone()[0])
         entry_id = hashlib.sha256(f"{session_id}:{seq}:{text}".encode()).hexdigest()[:32]
-        con.execute("INSERT INTO compaction_ledger(entry_id,session_id,seq,cut_turn_seq,kind,summary_text,source_refs_json,created_at_ms) VALUES (?,?,?,?,?,?,?,?)",
-                    (entry_id, session_id, seq, int(cut_turn_seq), kind, text, refs, int(time.time() * 1000)))
+        con.execute("INSERT INTO compaction_ledger(entry_id,session_id,seq,cut_turn_seq,kind,summary_text,source_refs_json,created_at_ms,summary_cut) VALUES (?,?,?,?,?,?,?,?,?)",
+                    (entry_id, session_id, seq, int(cut_turn_seq), kind, text, refs, int(time.time() * 1000), int(cut_turn_seq)))
         con.commit()
         return {"entry_id": entry_id, "seq": seq, "kind": kind}
     finally:
@@ -46,7 +66,7 @@ def append_entry(root: Path, session_id: str, kind: str, summary: str, *, cut_tu
 def recall(root: Path, session_id: str, *, kind: str = "", query: str = "", limit: int = 8) -> list[dict]:
     con = open_ledger(root)
     try:
-        sql = "SELECT entry_id, seq, kind, summary_text FROM compaction_ledger WHERE session_id=?"
+        sql = "SELECT entry_id, seq, kind, summary_text, cut_turn_seq, summary_cut FROM compaction_ledger WHERE session_id=?"
         args: list = [session_id]
         if kind:
             sql += " AND kind=?"
@@ -55,10 +75,27 @@ def recall(root: Path, session_id: str, *, kind: str = "", query: str = "", limi
             sql += " AND summary_text LIKE ?"
             args.append(f"%{query}%")
         sql += " ORDER BY seq ASC LIMIT ?"
-        args.append(max(1, min(int(limit), 32)))
-        return [{"entry_id": r[0], "seq": r[1], "kind": r[2], "summary_text": r[3]} for r in con.execute(sql, args)]
+        cap = max(1, min(int(limit), 32))
+        args.append(cap)
+        rows = [{"entry_id": r[0], "seq": r[1], "kind": r[2], "summary_text": r[3], "cut_turn_seq": r[4], "summary_cut": r[5]} for r in con.execute(sql, args)]
+        if query and len(rows) < cap:
+            rows.extend(_recall_spilled(Path(root), query, cap - len(rows)))
+        return rows
     finally:
         con.close()
+def _recall_spilled(root: Path, query: str, limit: int) -> list[dict]:
+    try:
+        path = Path(root) / ".chaos-engine-state" / "tool-output" / "output.db"
+        if not path.is_file() or not query:
+            return []
+        con = sqlite3.connect(path)
+        try:
+            found = con.execute("SELECT id, body FROM outputs WHERE body LIKE ? LIMIT ?", (f"%{query}%", int(limit))).fetchall()
+        finally:
+            con.close()
+        return [{"entry_id": f"spill-{row[0]}", "seq": 0, "kind": "tool_evidence", "summary_text": scrub(str(row[1])[:400]), "cut_turn_seq": 0, "summary_cut": 0} for row in found]
+    except Exception:
+        return []
 def passive_capsule(sections: dict) -> str:
     order = ("Completed State", "Verified File Hashes", "Active Constraints", "Remaining Checklist Items")
     lines = []

@@ -4,6 +4,7 @@ class T(unittest.TestCase):
     def test_caps_and_agui_frames(self):
         self.assertEqual("person", receipt_ok("person", True)["initiator_kind"])
         self.assertEqual("CE_UNATTENDED_STEP_CAP", unattended_block("routine", False, hour_runs=1, day_runs=1, steps=101, handoff_depth=1, handoffs=1))
+        self.assertEqual("CE_UNATTENDED_RATE_CAP", unattended_block("routine", False, hour_runs=30, day_runs=1, steps=1, handoff_depth=1, handoffs=1))
         self.assertEqual("", unattended_block("person", True, hour_runs=99, day_runs=99, steps=999, handoff_depth=9, handoffs=9))
         ev = parts_not_loaded([{"part": "memory", "reason": "failed", "name": "palace"}])
         self.assertEqual("chaos.parts-not-loaded", ev["name"])
