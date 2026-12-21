@@ -100,6 +100,8 @@ def indirect_secret_read_reason(tool_name: str, tool_input: object, raw_commands
             try:
                 from runtime.cob_crush import confine_claimed, project_root
                 confine_claimed(project_root(Path.cwd()), candidate if candidate.is_absolute() else Path.cwd() / candidate)
+            except ImportError:
+                return "File access guard failed closed."
             except (ValueError, OSError):
                 return "Blocked path escape outside the project root."
             hit = _has_disallowed_secret_token(val)

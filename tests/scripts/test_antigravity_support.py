@@ -176,7 +176,7 @@ class AntigravitySupportTests(unittest.TestCase):
                         copied.mkdir(exist_ok=True)
                         for child in (src.parent / "guard_policies").glob("*.py"):
                             (copied / child.name).write_bytes(child.read_bytes())
-            for name in ("stores.py", "user_paths.py", "delete_guard.py", "gate_fail_closed.py", "session_token_usage.py", "significance.py", "tool_output_store.py"):
+            for name in ("stores.py", "user_paths.py", "delete_guard.py", "gate_fail_closed.py", "session_token_usage.py", "significance.py", "tool_output_store.py", "cob_crush.py"):
                 src = runtime_root(ROOT) / name
                 if src.is_file():
                     dest = overlay / "runtime" / name
@@ -457,7 +457,7 @@ class AntigravitySupportTests(unittest.TestCase):
         shutil.copytree(hooks_root(ROOT), overlay / "hooks")
         shutil.copytree(rules_root(ROOT), overlay / "rules")
         (overlay / "runtime").mkdir()
-        for name in ("stores.py", "user_paths.py", "delete_guard.py", "gate_fail_closed.py", "session_token_usage.py", "significance.py", "tool_output_store.py", "retrieve.py"):
+        for name in ("stores.py", "user_paths.py", "delete_guard.py", "gate_fail_closed.py", "session_token_usage.py", "significance.py", "tool_output_store.py", "retrieve.py", "cob_crush.py"):
             source = runtime_root(ROOT) / name
             if source.is_file():
                 dest = overlay / "runtime" / name
