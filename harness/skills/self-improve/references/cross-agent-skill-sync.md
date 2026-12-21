@@ -20,7 +20,7 @@ chaos-engine tool skill-sync --export-to /path/to/pack --verify-privacy
 - Non-slug `SKILL.md` names (must be lowercase `a-z0-9-`, `<= 64` chars, matching parent folder).
 - Non-commercial licenses (`non-commercial`, `noncommercial`, `-nc`, `proprietary`, `all rights reserved`).
 
-## Canonical Single-Source Routing & Archive Hygiene
+## Single-Source Scope & Archive Hygiene
 
-- **One canonical repository per scope (no mirror-brain repos):** keep generic harness, orchestration, security, and portable `design-skills` lessons in `AutomatestHQ/chaos-engine`; route product- or studio-specific domain pipelines (such as media rendering, voice/lexicon models, or hardware fan/VRAM governors) directly to their owning domain repository. Never maintain parallel mirror copies across a secondary "brain" repository.
-- **Archives are evidence, not active charters:** keep private operational handoffs (deadlines, trackers, account contacts) separate from public role specs, use neutral placeholders (`the owner`, `<brand>`, `<channel>`) in portable skills, and mark historical counts, titles, and retired routes as historical before importing from archived snapshots.
+- **One repo per scope:** keep generic harness/orchestration/`design-skills` here and domain media/hardware pipelines in their owning repo (no mirror-brain repos).
+- **Archives as evidence:** separate private handoffs from public specs, use neutral placeholders (`the owner`, `<brand>`), and mark archived counts/routes historical on import.
