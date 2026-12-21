@@ -67,6 +67,22 @@ class WaveBRouterCatalogTests(unittest.TestCase):
         catalog = hi.render_brain_catalog(payload)
         self.assertIn("heal-route.md", catalog)
         self.assertIn("brain catalog", SKILL.read_text(encoding="utf-8"))
+    def test_self_install_card_has_os_one_liners(self):
+        import json
+        from runtime import harness_index as hi
+        card = references_root(ROOT) / "self-install.md"
+        self.assertTrue(card.is_file())
+        text = card.read_text(encoding="utf-8")
+        self.assertIn('curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash', text)
+        self.assertIn('irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex', text)
+        self.assertIn("--scope project", text)
+        self.assertIn("-Scope project", text)
+        self.assertNotIn("INSTALL.md", text)
+        heal = HEAL.read_text(encoding="utf-8")
+        self.assertIn("self-install.md", heal)
+        payload = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))
+        catalog = hi.render_brain_catalog(payload)
+        self.assertIn("self-install.md", catalog)
     def test_gap_exit2_checklist_present(self):
         text = MATRIX.read_text(encoding="utf-8")
         self.assertIn("GAP-EXIT2 compensating UX checklist", text)
