@@ -135,7 +135,6 @@ def test_chaoshub_sync_worker_e2e_mock_server(tmp_path: Path, monkeypatch: pytes
 
 def test_r1_chaoshub_sync_security_and_lease_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     hdrs = cs.sign_request_v3("sec", method="POST", path=cs.SYNC_PATH, body=b"{}", timestamp="1000", nonce="n1")
-    # Non-finite timestamp, CRLF smuggling, non-ASCII signature, nonce replay
     for bad_ts in ("nan", "inf", "-inf"):
         h = {**hdrs, "X-ChaosHub-Timestamp": bad_ts}
         assert not cs.verify_request_v3("sec", h, method="POST", path=cs.SYNC_PATH, body=b"{}", now=1000)
@@ -149,7 +148,6 @@ def test_r1_chaoshub_sync_security_and_lease_token(tmp_path: Path, monkeypatch: 
     ncache: dict[str, float] = {}
     assert cs.verify_request_v3("sec", hdrs, method="POST", path=cs.SYNC_PATH, body=b"{}", now=1000, nonce_cache=ncache)
     assert not cs.verify_request_v3("sec", hdrs, method="POST", path=cs.SYNC_PATH, body=b"{}", now=1000, nonce_cache=ncache)
-    # Stale worker must NOT delete fresh active lease with a different owner token
     assert cs.acquire_lease(tmp_path, now=100.0, owner_token="tok-a")
     assert cs.acquire_lease(tmp_path, now=250.0, owner_token="tok-b")
     cs._release_lease(tmp_path, owner_token="tok-a")
@@ -157,7 +155,6 @@ def test_r1_chaoshub_sync_security_and_lease_token(tmp_path: Path, monkeypatch: 
     cs._release_lease(tmp_path, owner_token="tok-b")
     assert cs.acquire_lease(tmp_path, now=260.0, owner_token="tok-c")
     cs._release_lease(tmp_path, owner_token="tok-c")
-    # Redirects disabled and oversized response rejected
     tok = tmp_path / "t"; tok.write_text("k\n", encoding="utf-8"); os.chmod(tok, 0o600)
     stu.record("sr", channel="cloud", prompt_tokens=10, completion_tokens=5, project=tmp_path)
     mode = {"kind": "redirect"}
@@ -183,12 +180,10 @@ def test_r1_chaoshub_sync_security_and_lease_token(tmp_path: Path, monkeypatch: 
 def test_r1_stu_dedupe_task_ledger_and_learn_traces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "tasks"))
     monkeypatch.delenv("CHAOS_ENGINE_TICKET", raising=False)
-    # Dedupe must preserve prev model_tier & subscription
     ev1 = stu.record("sd", channel="cloud", prompt_tokens=100, completion_tokens=50, model_id="claude-sonnet-4-5", subscription=True, dedupe_key="d1", project=tmp_path)["events"][0]
     assert ev1["model_tier"] == "strong" and ev1["subscription"] is True and ev1["cost_usd"] == 0.0
     ev2 = stu.record("sd", channel="cloud", prompt_tokens=200, completion_tokens=100, model_id="claude-opus-4", subscription=False, dedupe_key="d1", project=tmp_path)["events"][0]
     assert ev2["model_tier"] == "strong" and ev2["subscription"] is True and ev2["cost_usd"] == 0.0 and ev2["promptTokens"] == 200
-    # task_ledger: bare "1" must not become repo#1, ticket.json found walking up to repo root
     repo = tmp_path / "repo"; sub = repo / "a" / "b"; sub.mkdir(parents=True)
     (repo / ".git").mkdir()
     (repo / ".git" / "config").write_text(f'[remote "origin"]\n\turl = git@github.com:{R}.git\n', encoding="utf-8")
@@ -198,7 +193,6 @@ def test_r1_stu_dedupe_task_ledger_and_learn_traces(tmp_path: Path, monkeypatch:
     (repo / ".chaos-engine-state").mkdir()
     (repo / ".chaos-engine-state" / "ticket.json").write_text(json.dumps({"ticket_key": f"{R}#777"}), encoding="utf-8")
     assert tl.resolve_ticket_key(workdir=sub) == f"{R}#777"
-    # learn_traces: COPILOT_HOME default aligned to .copilot, subagent offsets, Gemini .json skip when unchanged
     monkeypatch.delenv("COPILOT_HOME", raising=False)
     assert dict(lt.host_roots(tmp_path))["copilot"] == tmp_path / ".copilot" / "sessions"
     cm, sd = tmp_path / "cs.jsonl", tmp_path / "cs/subagents"; sd.mkdir(parents=True)

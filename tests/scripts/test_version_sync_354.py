@@ -23,8 +23,6 @@ class VersionSync354Test(unittest.TestCase):
         cls.mod = _load()
 
     def test_version_and_embedded_match_derived_head(self) -> None:
-        # A pull-request checkout is a merge commit. First-parent history is the
-        # base branch. The version belongs to the commit that wrote VERSION.
         commit = subprocess.run(["git", "-C", str(ROOT), "rev-list", "-n", "1", "HEAD", "--", "VERSION"], check=True, capture_output=True, text=True, ).stdout.strip()
         derived = self.mod.derive_commit_version(ROOT, ref=commit)
         version = self.mod.read_version(ROOT / "VERSION")

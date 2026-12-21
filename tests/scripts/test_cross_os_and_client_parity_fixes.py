@@ -1,7 +1,5 @@
 """Regression tests for the seven cross-OS and cross-client parity bugs (#583)."""
-
 from __future__ import annotations
-
 import importlib.util
 import subprocess
 import sys
@@ -9,13 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
-
 HOSTS = ("grok", "cursor", "codex", "claude", "antigravity", "copilot")
 BLOCK_EVENTS = ("PreToolUse", "Stop")
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -24,10 +19,8 @@ def load(path: Path, name: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 def _strings(node: object) -> str:
     found: list[str] = []
-
     def walk(value: object) -> None:
         if isinstance(value, str):
             found.append(value)
@@ -37,10 +30,8 @@ def _strings(node: object) -> str:
         elif isinstance(value, list):
             for item in value:
                 walk(item)
-
     walk(node)
     return "\n".join(found)
-
 class CrossOsAndClientParityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -51,7 +42,6 @@ class CrossOsAndClientParityTests(unittest.TestCase):
         cls.stores = load(runtime_root(ROOT) / "stores.py", "ce_parity_583_stores")
         cls.live = load(runtime_root(ROOT) / "live_task.py", "ce_parity_583_live")
         cls.grok_config = load(runtime_root(ROOT) / "grok_lean_config.py", "ce_parity_583_grok_config")
-
     def test_each_host_receives_pretool_and_stop_block_reason(self):
         for host in HOSTS:
             for event in BLOCK_EVENTS:
@@ -63,7 +53,6 @@ class CrossOsAndClientParityTests(unittest.TestCase):
         self.assertEqual("pre-nudge", pre.get("systemMessage"))
         self.assertIn("stop-block", str(stop.get("systemMessage")))
         self.assertTrue(str(stop.get("systemMessage")).startswith("already\n"))
-
     def test_windows_launch_propagates_child_exit_without_execv(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -83,7 +72,6 @@ class CrossOsAndClientParityTests(unittest.TestCase):
             self.assertEqual(2, caught.exception.code)
             self.assertFalse(execv.called)
             self.assertEqual((["/managed/python", str(guard)], b'{"hook": true}'), run.call_args.args, )
-
     def test_windows_terminate_tree_uses_taskkill(self):
         with (
             mock.patch.object(self.jobs.os, "name", "nt"),
@@ -95,7 +83,6 @@ class CrossOsAndClientParityTests(unittest.TestCase):
         self.assertFalse(killpg.called)
         self.assertEqual(["taskkill", "/PID", "42", "/T", "/F"], run.call_args.args[0])
         self.assertNotIn("SIGKILL", " ".join(run.call_args.args[0]))
-
     def test_windows_shells_and_downloaders_match_case_and_exe(self):
         shells = self.guard.SHELLS
         downloaders = self.guard.DOWNLOADERS
@@ -109,24 +96,19 @@ class CrossOsAndClientParityTests(unittest.TestCase):
         self.assertIn(irm, downloaders)
         self.assertIn("cmd.exe", shells)
         self.assertIn("powershell.exe", shells)
-
     def test_windows_config_lock_times_out(self):
         class FakeMsvcrt:
             LK_NBLCK = 1
             LK_UNLCK = 0
-
             def locking(self, *_args):
                 raise OSError("lock held")
-
         real_import = __import__
-
         def hooked(name, globals=None, locals=None, fromlist=(), level=0):
             if name == "fcntl":
                 raise ImportError("posix only")
             if name == "msvcrt":
                 return FakeMsvcrt()
             return real_import(name, globals, locals, fromlist, level)
-
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "config.toml"
             target.write_text("x\n", encoding="utf-8")
@@ -134,15 +116,12 @@ class CrossOsAndClientParityTests(unittest.TestCase):
                 with self.assertRaises(TimeoutError):
                     with self.grok_config._config_lock(target):
                         self.fail("lock wait returned")
-
     def test_git_metadata_reads_pass_utf8(self):
         seen: list[object] = []
         real = Path.read_text
-
         def spy(path, *args, **kwargs):
             seen.append(kwargs.get("encoding"))
             return real(path, *args, **kwargs)
-
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             common = root / "common"
@@ -163,7 +142,6 @@ class CrossOsAndClientParityTests(unittest.TestCase):
                 self.assertEqual("a" * 40, self.stores.default_branch_commit(root))
         self.assertTrue(seen)
         self.assertTrue(all(item == "utf-8" for item in seen))
-
     def test_live_task_bash_missing_on_windows_is_runtime_error(self):
         with (mock.patch.object(self.live.shutil, "which", return_value=None), mock.patch.object(self.live.os, "name", "nt"), mock.patch.object(self.live.Path, "is_file", return_value=False), ):
             with self.assertRaises(RuntimeError) as caught:
@@ -171,7 +149,6 @@ class CrossOsAndClientParityTests(unittest.TestCase):
         self.assertIn("Git for Windows", str(caught.exception))
         with mock.patch.object(self.live.shutil, "which", return_value="/usr/bin/bash"):
             self.assertEqual("/usr/bin/bash", self.live._resolve_bash())
-
     def test_windows_server_uses_py_launcher_and_posix_uses_python3(self) -> None:
         hosts = load(runtime_root(ROOT) / "hosts.py", "ce_hosts_cross_os")
         script = [".chaos-engine/tool.py", "mempalace-mcp"]

@@ -1,7 +1,5 @@
 """#6237: consumer-repository install keeps the overlay out of `git status`."""
-
 from __future__ import annotations
-
 import importlib.util
 import os
 import subprocess  # nosec B404 - tests drive local git on temp fixtures.
@@ -10,26 +8,21 @@ import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, installer_entry, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 sys.path.insert(0, str(ROOT))  # noqa: E402 - self-locating under python3 -I (#7197)
 from tests.scripts.test_chaos_engine_installer import MODULE, SOURCE, AccountDependencyController
-
 CONSUMER = runtime_root(SOURCE) / "consumer_mode.py"
-
 def git(cwd: Path, *arguments: str) -> str:
     return subprocess.run(  # nosec B603 B607 - fixed git argv on a temp fixture.
         ["git", *arguments], cwd=cwd, capture_output=True, text=True, check=False
     ).stdout
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 class ConsumerFixture(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -53,24 +46,19 @@ class ConsumerFixture(unittest.TestCase):
         patcher = mock.patch.object(MODULE, "load_dependency_controller", side_effect=lambda root: AccountDependencyController(load_controller(root)), )
         patcher.start()
         self.addCleanup(patcher.stop)
-        # #6330: host detection must not read the developer's PATH (a real
-        # Cursor or OpenCode install would wire receipt shims into the fixture).
         self.host_commands: set[str] = set()
         detect = MODULE.receipt_shim_hosts
         hermetic = mock.patch.object(MODULE, "receipt_shim_hosts", side_effect=lambda project, which=None: detect(project, which=which or (lambda command: f"/opt/{command}" if command in self.host_commands else None), ), )
         hermetic.start()
         self.addCleanup(hermetic.stop)
-
     def install(self, consumer: bool = True):
         value = {"CHAOS_ENGINE_CONSUMER": "1"} if consumer else {}
         with mock.patch.dict(os.environ, value):
             if not consumer:
                 os.environ.pop("CHAOS_ENGINE_CONSUMER", None)
             MODULE.install_with_dependencies(self.project, SOURCE, "1" * 40)
-
     def status(self) -> str:
         return git(self.project, "status", "--porcelain", "--untracked-files=all")
-
 class ConsumerModeInstallTest(ConsumerFixture):
     def test_consumer_install_leaves_git_status_empty_and_tracked_files_untouched(self):
         self.install()
@@ -83,19 +71,16 @@ class ConsumerModeInstallTest(ConsumerFixture):
         self.assertEqual(1, exclude.count("# CHAOSENGINE-CONSUMER:START"))
         self.assertIn("/.chaos-engine/", exclude)
         self.assertIn("/.mcp.json", exclude)
-
     def test_consumer_install_reports_untouched_tracked_files_and_stays_verifiable(self):
         self.install()
         self.assertEqual(["AGENTS.md"], [item for item in MODULE.consumer_untouched_files(self.project) if item != ".gitignore"])
         hosts = load(self.project / ".chaos-engine/runtime/hosts.py", "ce_hosts_consumer_verify")
         self.assertEqual("healthy", hosts.verify(self.project)["status"])
         self.assertEqual([], hosts.competing_policy_errors(self.project))
-
     def test_fixture_host_detection_ignores_the_developer_path(self):
         """#6330: Cursor/OpenCode on the real PATH must not leak into the fixture."""
         with mock.patch.object(MODULE.shutil, "which", return_value="/usr/bin/cursor"):
             self.assertEqual((), MODULE.receipt_shim_hosts(self.project))
-
     def test_consumer_install_with_cursor_and_opencode_keeps_git_status_clean(self):
         """#6330: a consumer with Cursor/OpenCode gets shims that stay out of git status."""
         self.host_commands = {"cursor", "opencode"}
@@ -103,7 +88,6 @@ class ConsumerModeInstallTest(ConsumerFixture):
         self.assertTrue((self.project / ".cursor/hooks.json").is_file())
         self.assertTrue((self.project / ".opencode/plugins/chaos-engine/index.js").is_file())
         self.assertEqual("", self.status())
-
     def test_consumer_install_never_rewrites_a_tracked_cursor_hooks_file(self):
         """#6330: consumer mode never edits a tracked file, receipt shims included."""
         hooks = self.project / ".cursor/hooks.json"
@@ -116,10 +100,8 @@ class ConsumerModeInstallTest(ConsumerFixture):
         self.install()
         self.assertEqual(original, hooks.read_bytes())
         self.assertEqual("", self.status())
-
     def test_consumer_upgrade_keeps_committed_harness_files_it_first_created(self):
         """#7312: an adopter that committed the overlay, then switches to consumer mode.
-
         The host receipt baseline is "absent" for files ChaosEngine created, so the
         consumer filter must keep the live tracked bytes, not delete them.
         """
@@ -146,43 +128,35 @@ class ConsumerModeInstallTest(ConsumerFixture):
         self.assertFalse((self.project / "plugins/chaos-engine/hooks/hook_dedupe.py").exists())
         non_manifest = [line for line in self.status().splitlines() if not line.endswith(".chaos-engine/manifest.json")]
         self.assertEqual([], non_manifest)
-
     def test_mode_persists_so_reinstall_keeps_one_block_and_a_clean_status(self):
         self.install()
         self.install(consumer=False)
         self.assertEqual("", self.status())
         self.assertEqual(1, self.exclude.read_text(encoding="utf-8").count("# CHAOSENGINE-CONSUMER:START"))
-
     def test_uninstall_removes_only_the_consumer_block(self):
         self.install()
         MODULE.uninstall_with_dependencies(self.project)
         self.assertEqual("# user rule\n*.local\n", self.exclude.read_text(encoding="utf-8"))
         self.assertEqual(self.agents, (self.project / "AGENTS.md").read_bytes())
         self.assertEqual(self.gitignore, (self.project / ".gitignore").read_bytes())
-
     def test_default_adopter_install_keeps_the_tracked_overlay_behavior(self):
         self.install(consumer=False)
         self.assertIn("CHAOSENGINE-RUNTIME:START", (self.project / ".gitignore").read_text(encoding="utf-8"))
         self.assertNotIn("CHAOSENGINE-CONSUMER", self.exclude.read_text(encoding="utf-8"))
-
     def test_linked_worktrees_share_the_common_exclude_file(self):
         consumer = load(CONSUMER, "ce_consumer_worktree")
         linked = self.project.parent / "linked"
         git(self.project, "worktree", "add", "-q", "--detach", str(linked), "HEAD")
         self.assertEqual(self.exclude.resolve(), consumer.exclude_file(linked).resolve())
-
     def test_cli_and_bootstrap_expose_the_consumer_flag(self):
         args = MODULE.parser().parse_args(["install", "--project", ".", "--source", ".", "--commit", "1" * 40, "--consumer"])
         self.assertTrue(args.consumer)
         bootstrap = load(installer_entry(SOURCE, "bootstrap.py"), "ce_bootstrap_consumer")
         self.assertTrue(bootstrap.parser().parse_args(["--repository", "a/b", "--consumer"]).consumer)
-
 if __name__ == "__main__":
     unittest.main()
-
 class ConsumerModeCliTest(ConsumerFixture):
     """The documented CLI path (`install --consumer`) end to end, core only."""
-
     def test_cli_consumer_install_is_invisible_to_git_status(self):
         environment = {key: value for key, value in os.environ.items() if key not in ("CHAOS_ENGINE_CONSUMER", "CHAOS_ENGINE_GRAPHIFY_OUT", "CHAOS_ENGINE_MEMPALACE")}
         completed = subprocess.run(  # nosec B603 - fixed interpreter and installer.

@@ -914,7 +914,7 @@ def write_promotion(project: Path, report: dict) -> Path:
     return path
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tool.py explore")
-    parser.add_argument("command", choices=("add", "lint", "sync", "export", "promote", "crawl", "inventory", "eval"))
+    parser.add_argument("command", choices=("add", "lint", "sync", "export", "promote", "crawl", "inventory", "eval", "census"))
     parser.add_argument("rest", nargs="*")
     parser.add_argument("--project", default=".")
     parser.add_argument("--public", action="store_true")
@@ -922,6 +922,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--private", action="store_true")
     args = parser.parse_args(argv)
     project = Path(args.project)
+    if args.command == "census":
+        from runtime.scip_ingestor import census
+        print(json.dumps(census(project), sort_keys=True))
+        return 0
     user_overlay.ensure_skeleton(user_overlay.project_overlay(project))
     if args.command == "add":
         items = [{"url": item, "private": args.private} for item in args.rest]

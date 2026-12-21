@@ -45,17 +45,13 @@ class S2SelfImproveTests(unittest.TestCase):
             project = Path(temporary)
             (project / "chaos-engine").mkdir()
             (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
-            # Happy path → nothing
             self.assertIsNone(self.significance.soft_post_tool_capture({"session_id": "s2", "tool_name": "Edit"}, event_name="PostToolUse", failed=False, denied=False, tool_name="Edit", project=project, ))
             self.assertEqual(0, len(self.significance.list_marks(project)))
-            # Fail → mark
             marked = self.significance.soft_post_tool_capture({"session_id": "s2", "tool_name": "Bash"}, event_name="PostToolUseFailure", failed=True, tool_name="Bash", project=project, )
             self.assertIsNotNone(marked)
             self.assertEqual("repeated-failure", marked["kind"])
-            # Explicit correction
             corr = self.significance.record_mark("correction", "Prefer silent verify on Check", session_id="s2", project=project, source="cli", )
             self.assertEqual("correction", corr["kind"])
-            # Privacy reject
             self.assertIsNone(self.significance.record_mark("missing-skill", "token=sk-abcdefghijklmnopqrstuvwxyz", project=project, ))
             locator = self.significance.session_start_locator(project)
             self.assertIn("significance", locator)
@@ -78,7 +74,6 @@ class S2SelfImproveTests(unittest.TestCase):
             cwd = Path.cwd()
             try:
                 os.chdir(project)
-                # Re-record in cwd project root discovery
                 self.significance.record_mark("doctor-recovery", "Used repair --component core", session_id="s2-drain", project=Path.cwd(), )
                 result = self.learn_session.finalize("s2-drain", disposition="issues-first", extract_heuristics=False)
             finally:
@@ -89,7 +84,6 @@ class S2SelfImproveTests(unittest.TestCase):
     def test_guard_soft_helpers_exist_without_observer(self):
         self.assertTrue(callable(self.guard._soft_significance_capture))
         self.assertTrue(callable(self.guard._record_denial_with_significance))
-        # Soft helper must not raise / must not inject when given empty fail=False
         self.guard._soft_significance_capture({}, "PostToolUse", failed=False)
 
     def test_skill_compress_audit_propose_only_no_mutate(self):
@@ -104,11 +98,9 @@ class S2SelfImproveTests(unittest.TestCase):
         self.assertIn("propose-only", report["policy"])
         self.assertIn("#5665/#8", report["applyGate"])
         self.assertEqual(self.compress.L2_LINE_BUDGET, 500)
-        # self-improve should be under budget
         by_name = {item["name"]: item for item in report["skills"]}
         self.assertIn("self-improve", by_name)
         self.assertFalse(by_name["self-improve"]["score"]["overBudget"])
-        # Filler detection on synthetic body
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
             skill = project / "chaos-engine" / "skills" / "demo"
@@ -118,7 +110,6 @@ class S2SelfImproveTests(unittest.TestCase):
             body += "Note that this is important.\n\n\n\n"
             body += "It is important to remember filler.\n"
             body += "```\n" + ("x\n" * 30) + "```\n"
-            # pad toward budget
             body += "\n".join(f"line {i}" for i in range(20)) + "\n"
             target = skill / "SKILL.md"
             target.write_text(body, encoding="utf-8")
@@ -130,7 +121,6 @@ class S2SelfImproveTests(unittest.TestCase):
             stub = self.compress.propose_diff_stub(audited)
             self.assertIn("PROPOSE ONLY", stub)
             self.assertEqual(snap, target.read_bytes())
-            # --skill scopes frontmatter linting to discovered paths; body=499/total=504 keeps overBudget False.
             bad = project / "skills" / "other-bad"
             bad.mkdir(parents=True)
             (bad / "SKILL.md").write_text("---\nname: wrong\n---\nbody\n", encoding="utf-8")
@@ -172,26 +162,22 @@ class S2SelfImproveTests(unittest.TestCase):
             ok_findings = "\n".join(vs.check_agentskills_frontmatter_and_body(root))
             self.assertNotIn("valid addon.json", ok_findings)
             self.assertNotIn("unregistered", ok_findings)
-            # Non-standard directory cannot register by bare slug even with valid addon.json.
             alt_sub = ad / "alt-skills" / "other"
             alt_sub.mkdir(parents=True)
             (alt_sub / "SKILL.md").write_text("---\nname: other\ndescription: ok\n---\n# other\n", encoding="utf-8")
             (ad / "addon.json").write_text(json.dumps({"kind": "addon", "name": "demo", "router": "SKILL.md", "skills": ["test", "other"]}), encoding="utf-8")
             alt_findings = "\n".join(vs.check_agentskills_frontmatter_and_body(root))
             self.assertIn("addons/demo/alt-skills/other/SKILL.md: unregistered", alt_findings)
-            # ./skills/<slug>/SKILL.md link in parent SKILL.md registers cleanly.
             linked = ad / "skills" / "linked"
             linked.mkdir(parents=True)
             (linked / "SKILL.md").write_text("---\nname: linked\ndescription: ok\n---\n# linked\n", encoding="utf-8")
             (ad / "SKILL.md").write_text("---\nname: demo\ndescription: ok\n---\n[linked](./skills/linked/SKILL.md)\n", encoding="utf-8")
             link_findings = "\n".join(vs.check_agentskills_frontmatter_and_body(root))
             self.assertNotIn("addons/demo/skills/linked/SKILL.md: unregistered", link_findings)
-            # Stray addons/SKILL.md reports cleanly without IndexError.
             stray = root / "addons" / "SKILL.md"
             stray.write_text("---\nname: addons\ndescription: ok\n---\n# stray\n", encoding="utf-8")
             self.assertIn("stray SKILL.md", "\n".join(vs.check_agentskills_frontmatter_and_body(root)))
             stray.unlink()
-            # Non-dict harness-index.json fails cleanly without AttributeError or cascading unindexed findings.
             m_dir = root / "manifests"
             m_dir.mkdir()
             ref_md = pr / "references" / "card.md"
@@ -210,7 +196,6 @@ class S2SelfImproveTests(unittest.TestCase):
                 (root / "scripts" / "ci" / "agent_guidance_budget.json").unlink()
                 (root / "scripts" / "ci" / "agent_guidance_budget.json").symlink_to(tgt)
                 self.assertIn("symlinked skill listing budget", "\n".join(vs.check_listing_budget(root)))
-                # Symlinked harness-index.json refuses without cascading unregistered/unindexed spam.
                 idx_file = m_dir / "harness-index.json"
                 idx_file.unlink()
                 idx_file.symlink_to(tgt)
@@ -218,7 +203,6 @@ class S2SelfImproveTests(unittest.TestCase):
                 ag_sym = "\n".join(vs.check_agentskills_frontmatter_and_body(root))
                 self.assertIn("symlinked harness-index.json", ag_sym)
                 self.assertNotIn("skills/chaos-engine/SKILL.md: unregistered", ag_sym)
-                # Symlinked manifests/ and harness/ pointing outside root are refused cleanly.
                 with tempfile.TemporaryDirectory() as ext_td:
                     ext = Path(ext_td)
                     (ext / "harness-index.json").write_text(json.dumps({"entries": [], "references": []}), encoding="utf-8")
@@ -255,7 +239,6 @@ class S2SelfImproveTests(unittest.TestCase):
         payload = json.loads(completed.stdout)
         self.assertEqual(1, payload["skillCount"])
         self.assertFalse(payload["mutate"])
-        # significance CLI
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
             (project / "chaos-engine").mkdir()

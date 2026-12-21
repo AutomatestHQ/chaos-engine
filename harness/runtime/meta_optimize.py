@@ -267,6 +267,18 @@ def review(project: Path | None = None) -> dict[str, Any]:
         ),
         "mutate": False,
         "autoMerge": False,
+        "skillLifecycle": _skill_lifecycle(root),
+    }
+
+
+def _skill_lifecycle(root: Path) -> dict[str, Any]:
+    from runtime.learning import owner_repo, reject_duplicate, stale_skill_anchors
+    return {
+        "owner": owner_repo("chaos-engine"),
+        "duplicateFloor": 0.75,
+        "sampleDuplicate": reject_duplicate("review packet findings", "review packet findings"),
+        "stale": stale_skill_anchors([], {}, []),
+        "project": str(root),
     }
 def write_review(document: dict[str, Any], project: Path | None = None) -> Path:
     root = project_root(project)

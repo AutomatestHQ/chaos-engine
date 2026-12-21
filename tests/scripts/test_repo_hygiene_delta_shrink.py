@@ -1,26 +1,21 @@
 """Unit tests for scripts/ci/hygiene_shrink.py (#1070)."""
 from __future__ import annotations
-
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 _REPO = Path(__file__).resolve().parents[2]
 _CI = _REPO / "scripts" / "ci"
 if str(_CI) not in sys.path:
     sys.path.insert(0, str(_CI))
-
 import hygiene_shrink as hs  # noqa: E402
-
 def _write(root: Path, rel: str, text: str) -> Path:
     p = root / rel
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(text, encoding="utf-8")
     return p
-
 def _init_git(root: Path) -> None:
     for args in (
         ["init", "-q"],
@@ -30,7 +25,6 @@ def _init_git(root: Path) -> None:
         ["commit", "-q", "--no-gpg-sign", "-m", "init"],
     ):
         subprocess.run(["git", "-C", str(root), *args], check=True)
-
 class TestHygieneShrink(unittest.TestCase):
     def test_delta_shrink_table(self) -> None:
         cases = [
@@ -51,7 +45,6 @@ class TestHygieneShrink(unittest.TestCase):
                     self.assertEqual(rej[0]["reason"], "check_failed")
                 if name == "budget_cap":
                     self.assertTrue(any(r["reason"] == "budget_exhausted" for r in rej))
-
     def test_harvest_and_safety_guards(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -101,7 +94,6 @@ class TestHygieneShrink(unittest.TestCase):
             self.assertTrue(any(c.path == "pkg/sample.py" and c.kind == "trailing_comment" for c in cands))
             self.assertTrue(any(c.path == "tests/scripts/test_heavy.py" and c.kind == "dup_test_helper" and "_dup_b" in c.reason for c in cands))
             self.assertFalse(any("_has_assert" in c.reason for c in cands))
-
     def test_validate_edits_protects_tests_and_assertions(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -112,7 +104,6 @@ class TestHygieneShrink(unittest.TestCase):
             valid, rej = hs.validate_edits(root, [bad_del, bad_cut])
             self.assertEqual(valid, [])
             self.assertEqual({r["reason"] for r in rej}, {"refuse_delete_test", "test_invariant_violation"})
-
     def _seed_repo(self, root: Path) -> tuple[Path, Path]:
         _write(root, "harness/runtime/dead_ok.py", "X = 1\n")
         _write(root, "harness/runtime/dead_req.py", "Y = 2\n")
@@ -120,7 +111,6 @@ class TestHygieneShrink(unittest.TestCase):
         _write(root, "tests/test_smoke.py", "import unittest\nclass S(unittest.TestCase):\n    def test_ok(self):\n        self.assertEqual(1 + 1, 2)\n")
         _init_git(root)
         return root.parent / "out.json", root.parent / "out.patch"
-
     def test_run_shrink_baseline_fail_and_dry_run(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td) / "repo"
@@ -140,7 +130,6 @@ class TestHygieneShrink(unittest.TestCase):
             self.assertTrue((root / "app.py").is_file())
             self.assertIn("+++ b/app.py", pat.read_text(encoding="utf-8"))
             self.assertNotIn("--- a/app.py\n+++ /dev/null", pat.read_text(encoding="utf-8"))
-
     def test_run_shrink_verify_and_apply(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td) / "repo"
@@ -159,7 +148,6 @@ class TestHygieneShrink(unittest.TestCase):
             self.assertFalse((root / "harness/runtime/dead_ok.py").exists())
             self.assertTrue((root / "harness/runtime/dead_req.py").exists())
             self.assertIn("new_size_cap_slack", json.loads(rep.read_text(encoding="utf-8")))
-
     def test_r1_safety_guards_dirty_symlink_semicolon_crlf(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td) / "repo"
@@ -195,6 +183,5 @@ class TestHygieneShrink(unittest.TestCase):
                 hs._safe_target(root, "C:rel.py")
             with self.assertRaises(ValueError):
                 hs._safe_target(root, "")
-
 if __name__ == "__main__":
     unittest.main()

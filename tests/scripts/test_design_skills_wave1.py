@@ -1,6 +1,5 @@
 """Compact Wave 1/2 tests for #1096 #1097 #1098 #1099 #1100 #1102 #1103 #1104."""
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -9,13 +8,10 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
-
 import pytest
-
 ROOT = Path(__file__).resolve().parents[2]
 DS = ROOT / "addons/design-skills/scripts"
 PKG = DS / "design_qc_pkg"
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
@@ -23,11 +19,9 @@ def _load(path: Path, name: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 def _cli(*args: str) -> tuple[int, dict]:
     p = subprocess.run([sys.executable, str(DS / "design_qc.py"), *args], capture_output=True, text=True, check=False)
     return p.returncode, json.loads(p.stdout)
-
 def test_1096_video_gates_and_bisquare() -> None:
     eng = _load(PKG / "engine.py", "w1_eng")
     okl = _load(PKG / "oklab_palette.py", "w1_okl")
@@ -51,7 +45,6 @@ def test_1096_video_gates_and_bisquare() -> None:
     assert not anom["ok"] and anom["pops"] and anom["dead_spans"]
     assert eng.check_pts_av_skew([i / 30.0 for i in range(10)], 0.0, 0.0, 30.0)["ok"]
     assert not eng.check_pts_av_skew([0.0, 0.05, 0.08], 0.03, 0.0, 30.0)["ok"]
-
 def test_1097_hard_ban_non_downgrade_and_delta_rereview(tmp_path: Path) -> None:
     bc = _load(DS / "brief_contract.py", "w1_bc")
     res = bc.enforce_hard_ban_non_downgrade(
@@ -72,7 +65,6 @@ def test_1097_hard_ban_non_downgrade_and_delta_rereview(tmp_path: Path) -> None:
     p = subprocess.run([sys.executable, str(DS / "brief_contract.py"), str(bp), str(ap)], capture_output=True, text=True, check=False)
     data = json.loads(p.stdout)
     assert p.returncode == 1 and data["hard_ban_gate"]["blocked_downgrades"] == ["HB1"] and "delta_rereview" in data
-
 def test_1098_verify_skill_pack_atomic_and_rejections(tmp_path: Path) -> None:
     vp = _load(ROOT / "scripts/ci/verify_skill_pack.py", "w1_vp")
     src = tmp_path / "src"
@@ -84,7 +76,6 @@ def test_1098_verify_skill_pack_atomic_and_rejections(tmp_path: Path) -> None:
     r1 = vp.build_verified_pack(src, ["a.md", "b.md", "ok.py"], out1)
     r2 = vp.build_verified_pack(src, ["ok.py", "b.md", "a.md"], out2)
     assert r1["sha256"] == r2["sha256"] and out1.is_file()
-
     bad_out = tmp_path / "tampered.zip"
     def tamper(zp: Path) -> None:
         with zipfile.ZipFile(zp, "w") as zf:
@@ -92,7 +83,6 @@ def test_1098_verify_skill_pack_atomic_and_rejections(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         vp.build_verified_pack(src, ["a.md", "b.md"], bad_out, tamper_hook=tamper)
     assert not bad_out.exists()
-
     cases = [
         ("anchor", lambda d: (d / "a.md").write_text("# Top\n[x](b.md#missing)\n", encoding="utf-8"), ["a.md", "b.md"]),
         ("crlf", lambda d: (d / "c.md").write_bytes(b"hi\r\n"), ["c.md"]),
@@ -109,7 +99,6 @@ def test_1098_verify_skill_pack_atomic_and_rejections(tmp_path: Path) -> None:
         with pytest.raises((ValueError, SyntaxError)):
             vp.build_verified_pack(case_dir, allow, target)
         assert not target.exists()
-
     sym_dir = tmp_path / "c_sym"
     sym_dir.mkdir()
     os.symlink(src / "ok.py", sym_dir / "link.py")
@@ -117,7 +106,6 @@ def test_1098_verify_skill_pack_atomic_and_rejections(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="symlink"):
         vp.build_verified_pack(sym_dir, ["link.py"], sym_out)
     assert not sym_out.exists()
-
 def test_1099_component_doc_props_graceful_and_syntax(tmp_path: Path) -> None:
     script = ROOT / "scripts/ci/check_component_doc_props.mjs"
     if not shutil.which("node"):
@@ -134,7 +122,6 @@ def test_1099_component_doc_props_graceful_and_syntax(tmp_path: Path) -> None:
         assert out["status"] == "skipped" and "typescript" in out["reason"]
     else:
         assert p.returncode == 1 and any(e.get("prop") == "bogusProp" for e in out["errors"])
-
 def test_1100_four_judge_and_position_swap() -> None:
     ab = _load(DS / "blind_ab_pair.py", "w1_ab")
     assert not ab.pairwise_order_swapped_gate("A", "A")["passed"]
@@ -147,7 +134,6 @@ def test_1100_four_judge_and_position_swap() -> None:
     ok_j = {"scores": scores, "saw_source_or_notes": False}
     assert ab.evaluate_4judge_contract(j1, ok_j, {**ok_j, "hard_ban_hits": []}, ok_j)["passed"]
     assert not ab.evaluate_4judge_contract(j1, {**ok_j, "saw_source_or_notes": True}, ok_j, ok_j)["passed"]
-
 def test_1102_critic_median_calibration_and_revert() -> None:
     dr = _load(DS / "design_round.py", "w1_dr")
     agg = dr.aggregate_critics(
@@ -172,7 +158,6 @@ def test_1102_critic_median_calibration_and_revert() -> None:
     best = dr.select_best_round(rounds)
     assert best["best_round_commit"] == "aaa111" and best["revert_required"] is True
     assert len(dr.compact_resume_state("BRIEF.md", rounds)["last_rounds"]) == 2
-
 @pytest.mark.parametrize(
     ("rule", "html"),
     [
@@ -192,7 +177,6 @@ def test_1103_motion_seek_lint_rules(tmp_path: Path, rule: str, html: str) -> No
     fp.write_text(html, encoding="utf-8")
     code, data = _cli("--check-motion-html", str(fp))
     assert code == 1 and rule in data["rules"], data
-
 def test_1103_clean_rtl_fromto_passes(tmp_path: Path) -> None:
     fp = tmp_path / "rtl.html"
     fp.write_text(
@@ -204,7 +188,6 @@ def test_1103_clean_rtl_fromto_passes(tmp_path: Path) -> None:
     )
     code, data = _cli("--check-motion-html", str(fp))
     assert code == 0 and data["hits"] == [], data
-
 def test_1104_palette_delta_e2000_and_sprite_qc(tmp_path: Path) -> None:
     okl = _load(PKG / "oklab_palette.py", "w1_okl2")
     assert abs(okl.delta_e_2000((50.0, 2.6772, -79.7751), (50.0, 0.0, -82.7485)) - 2.0425) < 0.01
@@ -216,10 +199,8 @@ def test_1104_palette_delta_e2000_and_sprite_qc(tmp_path: Path) -> None:
     p_bad.write_text(json.dumps({"pairs": [{"name": "brand", "expected": "#2563EB", "actual": "#1D4ED8"}]}), encoding="utf-8")
     code, data = _cli("--check-palette", str(p_bad))
     assert code == 1 and data["results"][0]["delta_e00"] > 2.0
-
     np = pytest.importorskip("numpy")
     Image = pytest.importorskip("PIL.Image")
-
     def make_sprite(block: int, fringe_frac: float = 0.0, invert: bool = False) -> Path:
         arr = np.zeros((32, 32, 4), dtype=np.uint8)
         for y in range(4, 28):
@@ -236,16 +217,13 @@ def test_1104_palette_delta_e2000_and_sprite_qc(tmp_path: Path) -> None:
         out = tmp_path / f"sp_{block}_{fringe_frac}_{invert}.png"
         Image.fromarray(arr, mode="RGBA").save(out)
         return out
-
     clean1 = make_sprite(4)
     clean2 = make_sprite(4)
     code, data = _cli("--check-sprite", str(clean1), str(clean2))
     assert code == 0, data
-
     fringed = make_sprite(4, fringe_frac=0.04)
     code, data = _cli("--check-sprite", str(fringed))
     assert code == 1 and any("residue" in s for s in data["problems"]), data
-
     dbl = make_sprite(8)
     code, data = _cli("--check-sprite", str(clean1), str(dbl))
     assert code == 1 and any("pitch wobble" in s for s in data["problems"]), data

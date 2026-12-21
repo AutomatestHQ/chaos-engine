@@ -1,14 +1,11 @@
 """Wave A (#5619/#5620): status ⊆ doctor, activationProof, repair, default bundle."""
-
 from __future__ import annotations
-
 import importlib.util
 import sys
 import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -18,19 +15,16 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import install_doc, installer_entry  # noqa: E402, installer_entry
 INSTALL_PATH = installer_entry(ROOT, "install.py")
 INSTALL_MD = install_doc(ROOT)
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 class WaveAHealthTruthTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.install = load(INSTALL_PATH, "ce_install_wave_a")
-
     def test_install_docs_cover_status_subset_and_bundle_flags(self):
         text = INSTALL_MD.read_text(encoding="utf-8")
         self.assertIn("status` ⊆ `doctor", text)
@@ -38,7 +32,6 @@ class WaveAHealthTruthTests(unittest.TestCase):
         self.assertIn("--without-ponytail", text)
         self.assertIn("repair --project . --component plugins", text)
         self.assertIn("Default-on all-in-one bundle", text)
-
     def test_bundle_options_default_on_and_disable_flags(self):
         options = self.install.default_bundle_options()
         for name in self.install.DEFAULT_BUNDLE_COMPONENTS:
@@ -47,7 +40,6 @@ class WaveAHealthTruthTests(unittest.TestCase):
         self.assertFalse(disabled["memory"])
         self.assertFalse(disabled["ponytail"])
         self.assertTrue(disabled["caveman"])
-
     def test_bundle_options_round_trip(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -56,14 +48,12 @@ class WaveAHealthTruthTests(unittest.TestCase):
             loaded = self.install.read_bundle_options(project)
             self.assertFalse(loaded["ponytail"])
             self.assertTrue(loaded["memory"])
-
     def test_status_subset_helper_detects_plugins_false_healthy(self):
         status_doc = {"components": {"plugins": {"status": "healthy", "taskImpact": "required"}, "hooks": {"status": "healthy", "taskImpact": "required"}, }}
         doctor_doc = {"components": {"plugins": {"status": "recovery-required", "taskImpact": "required"}, "hooks": {"status": "healthy", "taskImpact": "required"}, }}
         self.assertEqual(["plugins"], self.install.status_subset_of_doctor(status_doc, doctor_doc), )
         repaired = {"components": {"plugins": {"status": "recovery-required", "taskImpact": "required"}, "hooks": {"status": "healthy", "taskImpact": "required"}, }}
         self.assertEqual([], self.install.status_subset_of_doctor(repaired, doctor_doc))
-
     def test_apply_plugin_client_health_closes_false_healthy(self):
         result = {"status": "healthy", "components": {"plugins": {"status": "healthy", "taskImpact": "required"}, }, }
         host = mock.Mock()
@@ -74,14 +64,12 @@ class WaveAHealthTruthTests(unittest.TestCase):
         self.assertIn("codex", result["clients"])
         self.assertIn("codex", result["activationProof"])
         self.assertEqual("absent", result["activationProof"]["codex"]["status"])
-
     def test_activation_proof_is_sorted_and_bounded(self):
         proof = self.install.activation_proof_from_clients(
             {"claude": {"status": "healthy", "marketplace": "healthy", "plugin": "healthy", "plugins": {"ponytail": "healthy", "chaos-engine": "healthy"}, }, "codex": {"status": "absent", "marketplace": "absent", "plugin": "absent"}, }
         )
         self.assertEqual(["claude", "codex"], list(proof))
         self.assertEqual(["chaos-engine", "ponytail"], list(proof["claude"]["plugins"]), )
-
     def test_repair_parser_exposes_components_and_without_flags(self):
         parser = self.install.parser()
         args = parser.parse_args(["repair", "--project", ".", "--component", "plugins", ])
@@ -91,11 +79,9 @@ class WaveAHealthTruthTests(unittest.TestCase):
         self.assertTrue(install_args.without_memory)
         self.assertTrue(install_args.without_caveman)
         self.assertFalse(install_args.without_ponytail)
-
     def test_plugins_fix_next_prefers_repair_command(self):
         fix = self.install.component_fix_next("plugins", {"status": "recovery-required", "taskImpact": "required"}, )
         self.assertIsNotNone(fix)
         self.assertIn("repair --project . --component plugins", fix)
-
 if __name__ == "__main__":
     unittest.main()

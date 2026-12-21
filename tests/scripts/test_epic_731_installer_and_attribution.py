@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Regression tests for Epic #731: installer self-heal, migration UX, #730 bulk credits, #729 DAG attribution, and pins."""
 from __future__ import annotations
-
 import importlib.util
 import io
 import json
@@ -15,10 +14,8 @@ import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -26,7 +23,6 @@ def _load(path: Path, name: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 class TestEpic731InstallerSelfHeal(unittest.TestCase):
     def test_memory_timeout_lock_sweep_and_inprocess_fallback(self):
         hosts = _load(ROOT / "harness" / "runtime" / "hosts.py", "ce_hosts_731")
@@ -41,7 +37,6 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
             os.utime(stale_lock, (old, old))
             (project / ".chaos-engine").mkdir()
             (project / ".chaos-engine" / "tool.py").write_text("# stub\n", encoding="utf-8")
-
             hosts._MEMORY_PROBE_CACHE.clear()
             with mock.patch.object(
                 hosts.subprocess,
@@ -53,12 +48,8 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
             self.assertFalse(stale_lock.exists())
             self.assertEqual("degraded", res["status"])
             self.assertEqual("memory-check-timeout-self-healed", res["code"])
-
-            # Dynamic timeout scales 45..120
             self.assertEqual(45, hosts._dynamic_memory_timeout(0))
             self.assertEqual(120, hosts._dynamic_memory_timeout(2000))
-
-            # Cache hit on healthy probe with identical store fingerprint
             hosts._MEMORY_PROBE_CACHE.clear()
             ok_pair = [
                 mock.Mock(returncode=0, stdout=json.dumps({"ok": True}), stderr=""),
@@ -70,20 +61,16 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
             self.assertEqual("healthy", first["status"])
             self.assertEqual("healthy", second["status"])
             self.assertEqual(2, run_mock.call_count)
-
     def test_final_install_doctor_catches_subprocess_error_and_headline_styling(self):
         boot = _load(ROOT / "installer" / "bootstrap.py", "ce_boot_731")
         with _TD() as td:
             project = Path(td)
             fallback = {"status": "healthy", "components": {"core": {"status": "healthy"}}}
-
             def raise_timeout(_project, **_kw):
                 raise subprocess.TimeoutExpired(cmd=["memory", "check"], timeout=30)
-
             with mock.patch.object(boot, "installed_core_doctor", return_value=raise_timeout):
                 res = boot.final_install_doctor(project / ".chaos-engine", project, fallback)
             self.assertEqual(fallback, res)
-
         panel = boot.format_install_failure_panel(
             step_index=1,
             step_total=2,
@@ -103,7 +90,6 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
         self.assertIn("\x1b[1;91m", panel)
         self.assertIn("--copy-prompt", panel)
         self.assertIn("CHAOS_ENGINE_COPY_PROMPT=1", panel)
-
     def test_setup_optimizer_aligns_git_mempalace_via_resolve_palace(self):
         opt = _load(ROOT / "harness" / "runtime" / "setup_optimizer.py", "ce_opt_731")
         with _TD() as td:
@@ -115,7 +101,6 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
                 out = opt.optimize_setup(repo, dry_run=False)
             ensure_cfg.assert_called_once_with(repo)
             self.assertIn("mempalace-config", out["heal"]["fixed"])
-
     def test_quiet_pack_post_install_and_migrate_to_user_pipe_ux(self):
         boot = _load(ROOT / "installer" / "bootstrap.py", "ce_boot_731_ux")
         with mock.patch.object(boot.shutil, "which", return_value=None):
@@ -124,7 +109,6 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
             self.assertIn("$env:CHAOS_ENGINE_MIGRATE_TO_USER=1", hint)
         else:
             self.assertIn("bash -s -- --migrate-to-user", hint)
-
         with _TD() as td:
             project = Path(td)
             script = project / "scripts" / "mcp" / "install_shaft_agentic_tools.py"
@@ -156,10 +140,7 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
             log_file = project / ".chaos-engine-state" / "logs" / "pack-post-install-shaft.log"
             self.assertTrue(log_file.is_file())
             self.assertIn("noop", log_file.read_text(encoding="utf-8"))
-
-        # install_options + install.sh + install.ps1 honor CHAOS_ENGINE_MIGRATE_TO_USER
         from runtime import install_config, install_options
-
         opt = install_options.BY_KEY["install.migrate_to_user"]
         self.assertEqual(("CHAOS_ENGINE_MIGRATE_TO_USER",), opt.env)
         self.assertFalse(opt.cli_only)
@@ -168,14 +149,11 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
             self.assertTrue(resolved.values["install.migrate_to_user"])
         self.assertIn("CHAOS_ENGINE_MIGRATE_TO_USER", (ROOT / "install.sh").read_text(encoding="utf-8"))
         self.assertIn("CHAOS_ENGINE_MIGRATE_TO_USER", (ROOT / "install.ps1").read_text(encoding="utf-8"))
-
 class TestEpic731CreditsAndAttribution(unittest.TestCase):
     def test_bulk_issue_pagination_early_stop_and_pr_exclusion_730(self):
         from runtime import credits
-
         self.assertEqual(12, credits.BULK_ISSUE_THRESHOLD)
         calls: list[str] = []
-
         def fake_gh(argv, **_kw):
             ep = argv[-1]
             calls.append(ep)
@@ -186,7 +164,6 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
                 ]
                 return subprocess.CompletedProcess(argv, 0, json.dumps(rows), "")
             if "issues?state=all" in ep and "page=2" in ep:
-                # min(page_numbers) = 50 < min_target(180) -> early stop without page 3
                 rows = [{"number": 99 - i, "user": {"login": "old", "id": 99, "type": "User"}} for i in range(50)]
                 return subprocess.CompletedProcess(argv, 0, json.dumps(rows), "")
             if "issues/comments" in ep:
@@ -199,20 +176,16 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
             if ep.startswith("users/"):
                 return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 77, "name": "Commenter One"}), "")
             return subprocess.CompletedProcess(argv, 1, "", "err")
-
         targets = list(range(180, 195))  # 15 >= BULK_ISSUE_THRESHOLD
         doc = credits.collect_issue_credits("ShaftHQ/chaos-engine", targets, root=ROOT, runner=fake_gh)
         logins = {c["login"] for c in doc["contributors"]}
         self.assertIn("u6", logins)  # issue 194
         self.assertNotIn("u7", logins)  # PR 193 excluded
         self.assertFalse(any("page=3" in c for c in calls))
-
     def test_collect_issue_credits_uses_chunked_graphql_and_caches_rest_pages(self):
         import unittest.mock
         from runtime import credits
-
         gql_calls: list[str] = []
-
         def fake_subproc(argv, **_kw):
             if "graphql" in argv:
                 q = argv[-1]
@@ -232,15 +205,12 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
                 }
                 return subprocess.CompletedProcess(argv, 0, json.dumps({"data": {"repository": repo_node}}), "")
             raise AssertionError(f"unexpected REST fallback call: {argv}")
-
         targets = list(range(800, 830))  # 30 >= BULK_ISSUE_THRESHOLD -> 2 GraphQL chunks
         with unittest.mock.patch("subprocess.run", side_effect=fake_subproc):
             doc = credits.collect_issue_credits("ShaftHQ/chaos-engine", targets, root=ROOT)
         self.assertEqual(2, len(gql_calls))
         self.assertEqual(["MohabMohie"], [c["login"] for c in doc["contributors"]])
-
         rest_calls: list[str] = []
-
         def fake_rest(argv, **_kw):
             ep = argv[-1]
             rest_calls.append(ep)
@@ -257,12 +227,10 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
             if "issues/comments" in ep:
                 return subprocess.CompletedProcess(argv, 0, "[]", "")
             return subprocess.CompletedProcess(argv, 1, "", "err")
-
         doc2 = credits.collect_issue_credits("ShaftHQ/chaos-engine", [644], root=ROOT, runner=fake_rest)
         self.assertEqual({"MohabMohie", "Abdelrahman984"}, {c["login"] for c in doc2["contributors"]})
         self.assertEqual(1, sum("issues?state=all" in c for c in rest_calls))
         self.assertEqual(1, sum("issues/comments" in c for c in rest_calls))
-
     def test_rewrite_attribution_dag_preserves_trees_timezones_and_github_committer_729(self):
         prune = _load(ROOT / "scripts" / "maint" / "prune_parent_repo_history.py", "ce_prune_731")
         mm = prune.parse_mailmap(
@@ -278,7 +246,6 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
             ("GitHub", "noreply@github.com"),
             prune.normalize_git_identity("GitHub", "noreply@github.com", mailmap=mm, aliases=aliases, is_committer=True),
         )
-
         with _TD() as td:
             repo = Path(td)
             subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
@@ -301,7 +268,6 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
             }
             subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "feat: legacy commit"], cwd=repo, env=env1, check=True)
             old_tree = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD^{tree}"], text=True).strip()
-
             rc = prune.main(["--repo", str(repo), "--rewrite-attribution", "--offline", "--apply", "--json"])
             self.assertEqual(0, rc)
             self.assertEqual(old_tree, subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD^{tree}"], text=True).strip())
@@ -310,13 +276,9 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
                 "Mohab Mohie|19201898+MohabMohie@users.noreply.github.com|1700000000 +0200|GitHub|noreply@github.com|1700000100 -0500",
                 fmt,
             )
-
     def test_transitive_epic_consolidation_tier0_and_strict_4key_uniqueness(self):
         from runtime import credits
-
         prune = _load(ROOT / "scripts" / "maint" / "prune_parent_repo_history.py", "ce_prune_731_t0")
-
-        # Strict 4-key deduplication & primary-author exclusion
         raw_recs = [
             {"login": "OmarElsheikh1", "id": 115443056, "name": "Omar Elsheikh", "email": "115443056+OmarElsheikh1@users.noreply.github.com", "issues": [697], "roles": ["opener"], "trailer": "Co-authored-by: Omar Elsheikh <115443056+OmarElsheikh1@users.noreply.github.com>"},
             {"login": "OmarElsheikh1", "id": 115443056, "name": "Omar Elsheikh", "email": "115443056+OmarElsheikh1@users.noreply.github.com", "issues": [703], "roles": ["commenter"], "trailer": "Co-authored-by: Omar Elsheikh <115443056+OmarElsheikh1@users.noreply.github.com>"},
@@ -325,8 +287,6 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
         deduped = credits.deduplicate_contributors(raw_recs, exclude_logins={"MohabMohie"})
         self.assertEqual(1, len(deduped))
         self.assertEqual([697, 703], deduped[0]["issues"])
-
-        # Transitive expansion in collect_issue_credits (Epic #644 -> #636, #639)
         def fake_gh(argv, **_kw):
             ep = argv[-1]
             if "issues?state=all" in ep:
@@ -341,14 +301,11 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
                     "",
                 )
             return subprocess.CompletedProcess(argv, 0, "[]", "")
-
         doc = credits.collect_issue_credits("ShaftHQ/chaos-engine", [644], root=ROOT, runner=fake_gh)
         logins = {c["login"] for c in doc["contributors"]}
         self.assertEqual({"Abdelrahman984", "AfnanElnomrosy", "MohabMohie"}, logins)
         trailers = credits.render_coauthor_trailers(doc, exclude_logins={"MohabMohie"})
         self.assertEqual(2, len(trailers))
-
-        # Tier 0 Epic-to-child propagation including state_reason="not_planned" consolidated children
         with _TD() as td:
             repo = Path(td)
             subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
@@ -380,7 +337,6 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
             self.assertEqual(1, msg.count("136010526+Abdelrahman984@users.noreply.github.com"))
             self.assertEqual(1, msg.count("11061082+AfnanElnomrosy@users.noreply.github.com"))
             self.assertNotIn("19201898+MohabMohie@users.noreply.github.com", msg)
-
 class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
     def test_migrate_to_user_routing_across_cli_user_layer_install_and_hint(self):
         cli = _load(ROOT / "installer" / "cli.py", "ce_cli_mig_fix")
@@ -391,7 +347,6 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
         self.assertNotIn("install", b_args)
         self.assertIn("--migrate-to-user", b_args)
         self.assertIn("--project", b_args)
-
         ul = _load(ROOT / "harness" / "runtime" / "user_layer.py", "ce_ul_mig_fix")
         self.assertIn("bootstrap.py", ul._PAYLOAD_PATHS)
         win_shim = ul._windows_shim_py()
@@ -402,7 +357,6 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
             shim_txt = shim_path.read_text(encoding="utf-8")
             self.assertIn("--migrate-to-user", shim_txt)
             self.assertIn("bootstrap.py", shim_txt)
-
         boot = _load(ROOT / "installer" / "bootstrap.py", "ce_boot_mig_hint_fix")
         with mock.patch.object(boot.shutil, "which", return_value="/usr/local/bin/chaosengine-harness"):
             both_hint = boot._format_migrate_to_user_hint("ShaftHQ/chaos-engine")
@@ -410,7 +364,6 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
         self.assertNotIn("chaosengine-harness install --migrate-to-user", both_hint)
         if os.name != "nt":
             self.assertIn("bash -s -- --migrate-to-user", both_hint)
-
         inst = _load(ROOT / "installer" / "install.py", "ce_inst_mig_delegate")
         with mock.patch.object(inst.subprocess, "run") as fake_run:
             fake_run.return_value = subprocess.CompletedProcess(["python"], 0)
@@ -420,7 +373,6 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
         self.assertTrue(str(called_argv[1]).endswith("bootstrap.py"))
         self.assertNotIn("install", called_argv[2:])
         self.assertIn("--migrate-to-user", called_argv)
-
     def test_consumer_mode_marker_migrates_to_state_config_json_silently(self):
         opt = _load(ROOT / "harness" / "runtime" / "setup_optimizer.py", "ce_opt_consumer_mig")
         cfg = _load(ROOT / "harness" / "runtime" / "install_config.py", "ce_cfg_consumer_mig")
@@ -444,7 +396,6 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
                 self.assertEqual("project-state", resolved.sources["install.git_visibility"])
                 self.assertEqual("", buf.getvalue())
                 self.assertTrue(cm.enabled(proj))
-
     def test_stale_graphify_auto_refreshes_in_optimizer_and_worktree_advisory_counts_healthy(self):
         opt = _load(ROOT / "harness" / "runtime" / "setup_optimizer.py", "ce_opt_graphify_fix")
         boot = _load(ROOT / "installer" / "bootstrap.py", "ce_boot_counts_fix")
@@ -459,7 +410,6 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
                 res = opt.heal_upgrade_debris(proj, home=proj / "home", dry_run=False)
             fake_refresh.assert_called_once()
             self.assertIn("graphify-refresh", res["fixed"])
-
         healthy, total, attention = boot.doctor_component_counts(
             {
                 "core": {"status": "healthy", "taskImpact": "required"},
@@ -471,7 +421,6 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
             }
         )
         self.assertEqual((2, 2, ()), (healthy, total, attention))
-
         h2, t2, att2 = boot.doctor_component_counts(
             {
                 "core": {"status": "healthy", "taskImpact": "required"},
@@ -483,7 +432,6 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
             }
         )
         self.assertEqual((1, 2, ("graphify sync-advisory",)), (h2, t2, att2))
-
     def test_keyboard_interrupt_returns_130_without_traceback_in_install_and_bootstrap(self):
         inst = _load(ROOT / "installer" / "install.py", "ce_inst_sigint_130")
         stderr = io.StringIO()
@@ -496,7 +444,6 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
         self.assertEqual(130, rc)
         self.assertIn("ChaosEngine: interrupted (exit 130).", stderr.getvalue())
         self.assertNotIn("Traceback", stderr.getvalue())
-
 class TestIssues742To744SelectiveHostsDryRunAndWindowsStoreStub(unittest.TestCase):
     def test_issues_742_to_744(self):
         boot = _load(ROOT / "installer/bootstrap.py", "ce_boot_742")
@@ -523,6 +470,5 @@ class TestIssues742To744SelectiveHostsDryRunAndWindowsStoreStub(unittest.TestCas
             self.assertLessEqual(len(cmd), hosts.HOOK_COMMAND_MAX_CHARS)
             self.assertIn("9009", cmd)
             self.assertIsNone(hosts.powershell_hook_parse_error(cmd))
-
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,5 @@
 """Issue 608: doctor banner, optimize load, one-shot repair, self-host drift, failure UX."""
-
 from __future__ import annotations
-
 import importlib.util
 import io
 import json
@@ -10,12 +8,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
-
 def _load(name: str, filename: str):
     spec = importlib.util.spec_from_file_location(name, installer_entry(ROOT, filename))
     module = importlib.util.module_from_spec(spec)
@@ -23,10 +19,8 @@ def _load(name: str, filename: str):
         raise RuntimeError(filename)
     spec.loader.exec_module(module)
     return module
-
 BOOT = _load("ce_boot_608", "bootstrap.py")
 INSTALL = _load("ce_install_608", "install.py")
-
 class SolidificationTests(unittest.TestCase):
     def test_recovery_banner_names_blocker_not_full_health(self):
         report = BOOT.format_install_report(
@@ -46,7 +40,6 @@ class SolidificationTests(unittest.TestCase):
         self.assertIn("config drift", report)
         self.assertIn("Fix:", report)
         self.assertIn("1 blocking", report)
-
     def test_optimize_loads_from_overlay_without_runtime_path(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -60,25 +53,19 @@ class SolidificationTests(unittest.TestCase):
                 encoding="utf-8",
             )
             seen = {}
-
             class Reporter:
                 detail = ""
-
                 def start(self, name, remaining=()):
                     seen["start"] = name
-
                 def complete(self, name, remaining=()):
                     seen["complete"] = name
-
             reporter = Reporter()
             BOOT._run_optimize_existing(project, reporter=reporter, remaining=lambda _name: (), scope="project", phase="mcp")
             self.assertEqual("Optimize", seen["start"])
             self.assertEqual("Optimize", seen["complete"])
             self.assertIn("converted 1 MCP", reporter.detail)
-
     def test_one_shot_repair_skips_handoff(self):
         calls = {"n": 0}
-
         def doctor(_project, verify_clients=False):
             calls["n"] += 1
             if calls["n"] == 1:
@@ -89,7 +76,6 @@ class SolidificationTests(unittest.TestCase):
                     "escalatingChecks": [{"name": "mempalace-config", "status": "recovery-required", "reason": "drift", "fixNext": "repair", }],
                 }
             return {"status": "healthy", "commit": "b" * 40, "components": {"core": {"status": "healthy"}}, }
-
         installer = mock.Mock()
         installer.doctor_with_dependencies.side_effect = doctor
         installer.repair_component.return_value = {"status": "repaired"}
@@ -113,7 +99,6 @@ class SolidificationTests(unittest.TestCase):
             )
         self.assertEqual("installed", result["status"])
         installer.repair_component.assert_called()
-
     def test_self_host_commit_drift_is_sync_advisory(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -133,7 +118,6 @@ class SolidificationTests(unittest.TestCase):
             components = {"core": {"status": "healthy"}}
             INSTALL._attach_l84_l92_doctor_findings(project, overlay, components)
             self.assertEqual("sync-advisory", components["core"]["status"])
-
     def test_failure_panel_hides_prompt_unless_copy(self):
         prompt = "Continue ChaosEngine install in this folder.\n" + ("line\n" * 11)
         with mock.patch.dict("os.environ", {"CHAOS_ENGINE_VERBOSE": "", "CHAOS_ENGINE_COPY_PROMPT": ""}, clear=False):
@@ -157,10 +141,8 @@ class SolidificationTests(unittest.TestCase):
                 unicode=True, color=False, intensity=False, hyperlinks=False, copied=False,
             )
         self.assertIn("Continue ChaosEngine install", shown)
-
     def test_deps_fingerprint_skips_uv(self):
         from runtime import dependencies as deps
-
         with tempfile.TemporaryDirectory() as temporary:
             generation = Path(temporary)
             scripts = generation / "bootstrap" / "bin"
@@ -170,10 +152,8 @@ class SolidificationTests(unittest.TestCase):
             mark = deps.deps_fingerprint(spec)
             (generation / ".deps-fingerprint").write_text(mark + "\n", encoding="utf-8")
             called = {"n": 0}
-
             def inner(*_a, **_k):
                 called["n"] += 1
-
             with mock.patch.object(deps, "_provision_generation_runtimes", inner):
                 deps.provision_generation_runtimes(generation, generation / "tx", spec)
             self.assertEqual(0, called["n"])

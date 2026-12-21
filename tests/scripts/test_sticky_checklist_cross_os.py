@@ -1,26 +1,19 @@
 """Default-on sticky checklist: session plan, tool names, live projection, pane."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import sys
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
-
 sys.path.insert(0, str(runtime_root(ROOT)))
-
 import install_options  # noqa: E402
 import plan_model  # noqa: E402
 import plan_pane  # noqa: E402
-
 KERNEL = hooks_root(ROOT) / "kernel.py"
 MATCHERS = hooks_root(ROOT) / "matchers.json"
-
 def _kernel():
     specification = importlib.util.spec_from_file_location("chaos_engine_kernel_sticky", KERNEL)
     if specification is None or specification.loader is None:
@@ -29,10 +22,8 @@ def _kernel():
     sys.modules[specification.name] = module
     specification.loader.exec_module(module)
     return module
-
 def _todos(title: str = "Ship") -> dict:
     return {"todos": [{"id": "s1", "content": title, "status": "pending"}, {"id": "s2", "content": "Next", "status": "pending"}]}
-
 def test_catalog_checklist_defaults_on_with_opt_out():
     checklist = install_options.BY_KEY["plan.sticky_checklist"]
     pane = install_options.BY_KEY["plan.auto_pane"]
@@ -42,12 +33,10 @@ def test_catalog_checklist_defaults_on_with_opt_out():
     assert comment.default is False
     assert checklist.env == ("CHAOS_ENGINE_STICKY_CHECKLIST",)
     assert pane.env == ("CHAOS_ENGINE_PLAN_AUTO_PANE",)
-
 def test_matchers_include_extra_todo_tools():
     observational = json.loads(MATCHERS.read_text(encoding="utf-8"))["observational"]
     for name in ("manage_todo_list", "update_todos", "plan", "session/update", "TodoWrite"):
         assert name in observational
-
 def test_auto_materialize_writes_checklist(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "tasks"))
     monkeypatch.chdir(tmp_path)
@@ -69,7 +58,6 @@ def test_auto_materialize_writes_checklist(tmp_path, monkeypatch):
         assert checklist.startswith("[Plan:")
         assert len(checklist) <= 160
         assert "[COMPLETE]" not in checklist
-
 def test_opt_out_skips_projection(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "tasks"))
     monkeypatch.setenv("CHAOS_ENGINE_STICKY_CHECKLIST", "0")
@@ -77,7 +65,6 @@ def test_opt_out_skips_projection(tmp_path, monkeypatch):
     plan = plan_model.fresh_plan("session-opt", [plan_model.blank_step("s1", "Hold", "pending")], goal="Active session checklist", )
     plan_model.save(plan)
     assert not (tmp_path / ".chaos-engine-state" / "active-checklist.md").exists()
-
 def test_complete_projection_marks_header(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("CHAOS_ENGINE_STICKY_CHECKLIST", raising=False)
@@ -86,7 +73,6 @@ def test_complete_projection_marks_header(tmp_path, monkeypatch):
     text = (tmp_path / ".chaos-engine-state" / "active-checklist.txt").read_text(encoding="utf-8")
     assert "[COMPLETE]" in text
     assert len(text.strip()) <= 160
-
 def test_pane_tmux_once_then_already_running(tmp_path, monkeypatch):
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("CHAOS_ENGINE_TEST_REPO_GUARD", raising=False)
@@ -103,7 +89,6 @@ def test_pane_tmux_once_then_already_running(tmp_path, monkeypatch):
         run.assert_called_once()
     sentinel = json.loads((tmp_path / ".chaos-engine-state" / "plan-pane.json").read_text(encoding="utf-8"))
     assert sentinel["key"] == "tmux:%1"
-
 def test_pane_zellij_and_windows(tmp_path, monkeypatch):
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("CHAOS_ENGINE_TEST_REPO_GUARD", raising=False)
@@ -119,7 +104,6 @@ def test_pane_zellij_and_windows(tmp_path, monkeypatch):
         argv = popen.call_args.args[0]
         assert argv[:3] == ["wt", "-w", "0"]
         assert sys.executable in argv
-
 def test_pane_noop_without_multiplexer_or_when_disabled(tmp_path, monkeypatch):
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("CHAOS_ENGINE_TEST_REPO_GUARD", raising=False)

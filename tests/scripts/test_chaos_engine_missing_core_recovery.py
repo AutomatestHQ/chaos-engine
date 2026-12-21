@@ -86,7 +86,6 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertEqual(project / ".chaos-engine", target)
             self.assertTrue((project / ".chaos-engine" / "install.py").is_file())
             self.assertFalse(self.install.missing_core_with_installed_hosts(project))
-            # install() quarantines before rematerialize so stale hosts do not linger
             self.assertFalse((project / ".chaos-engine-hosts.json").exists())
 
     def test_install_with_dependencies_quarantines_before_provision(self) -> None:
@@ -95,9 +94,6 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             project.mkdir()
             (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1}), encoding="utf-8")
             reporter = mock.Mock()
-            # Source validates first; quarantine runs under the project lock,
-            # then install() rematerializes core. Stop at install() to prove
-            # the receipt was already moved aside.
             with mock.patch.object(self.install, "install", side_effect=RuntimeError("stop-after-quarantine")) as mocked_install:
                 with self.assertRaisesRegex(RuntimeError, "stop-after-quarantine"):
                     self.install.install_with_dependencies(project, SOURCE, TEST_COMMIT, reporter=reporter)
@@ -115,9 +111,6 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             manifest = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
             host_token = manifest["hostToken"]
             stale_token = "a" * 64
-            # Authenticated-looking receipt is not required: anchor token mismatch
-            # against the rematerialized core hostToken is the wipe-class signal.
-            # coreCommit mismatch alone must NOT quarantine (upgrade path).
             (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1, "coreCommit": OTHER_COMMIT, }), encoding="utf-8")
             self.assertFalse(self.install.stale_host_state_after_wiped_runtime(project))
             (project / f".chaos-engine-hosts.active-{stale_token}").write_bytes(b"")
@@ -146,7 +139,6 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             commit = manifest["source"]["commit"]
             (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}, "checkedAt": "2026-01-01T00:00:00+00:00", "scope": "project", }), encoding="utf-8")
             (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1, "coreCommit": commit, }), encoding="utf-8")
-            # deps present → never auto-quarantine even if verify would fail
             self.assertFalse(self.install.stale_host_state_after_wiped_runtime(project))
             self.assertIsNone(self.install.quarantine_orphaned_host_receipt(project))
             self.assertTrue((project / ".chaos-engine-hosts.json").exists())

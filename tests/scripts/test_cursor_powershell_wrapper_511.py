@@ -53,7 +53,6 @@ class CursorPowerShellWrapperTest(unittest.TestCase):
         hosts = _load()
         cmd = hosts.chaos_guard_locator_command(windows=True, host="cursor", event="preToolUse")
 
-        # (a) launch.py receives stdin JSON and writes marker file
         with tempfile.TemporaryDirectory() as td:
             td_path = Path(td)
             hooks_dir = td_path / ".chaos-engine" / "hooks"
@@ -79,7 +78,6 @@ class CursorPowerShellWrapperTest(unittest.TestCase):
             self.assertIn("preToolUse", marker)
             self.assertIn("Read", marker)
 
-        # (b) missing python3 → exit 2 with no Python message
         empty_dir = Path(tempfile.mkdtemp())
         try:
             pwsh_path = shutil.which("pwsh")

@@ -1,21 +1,16 @@
 """Issue 545: read budget, memory card, consultant decision, dead references."""
-
 from __future__ import annotations
-
 import importlib.util
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 CONTEXT_BUDGET = runtime_root(ROOT) / "context_budget.py"
 DEAD_REFERENCE = ROOT / "scripts" / "ci" / "dead_reference.py"
 CI = ROOT / ".github" / "workflows" / "ci.yml"
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -24,12 +19,10 @@ def _load(path: Path, name: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 class Issue545OrchestratorBudgetTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.budget = _load(CONTEXT_BUDGET, "ce_issue_545_budget")
-
     def test_product_read_warns_at_25_denies_at_50_and_exempts_retrieve(self) -> None:
         session = "issue-545-budget"
         self.budget.product_read_state_path(session).unlink(missing_ok=True)
@@ -52,7 +45,6 @@ class Issue545OrchestratorBudgetTest(unittest.TestCase):
         self.assertEqual("", self.budget.product_read_post_note(session, "Shell", retrieve, execution_mode="orchestrated"), )
         self.budget.product_read_post_note(session, "Task", {"prompt": "writer"}, execution_mode="orchestrated")
         self.assertIsNone(self.budget.product_read_block_reason(session, "Read", read, execution_mode="orchestrated"))
-
     def test_session_memory_card_lists_at_most_five_titles(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             topics = Path(temporary) / ".memory" / "topics"
@@ -66,7 +58,6 @@ class Issue545OrchestratorBudgetTest(unittest.TestCase):
         self.assertIn("Topic 5", card["text"])
         self.assertNotIn("Topic 6", card["text"])
         self.assertNotIn("body that must stay off the card", card["text"])
-
     def test_consultant_decision_rejects_a_decision_that_omits_covering_tests(self) -> None:
         omitted = self.budget.consultant_decision_rejection("treat a prior install as core_install_py only")
         self.assertIsNotNone(omitted)
@@ -83,7 +74,6 @@ class Issue545OrchestratorBudgetTest(unittest.TestCase):
             rejected = self.budget.consultant_decision_rejection(missing, root)
         self.assertIsNotNone(rejected)
         self.assertIn("missing covering test", rejected or "")
-
     def test_dead_reference_check_fails_until_the_path_exists(self) -> None:
         workflow = CI.read_text(encoding="utf-8")
         self.assertIn("scripts/ci/dead_reference.py", workflow)
@@ -101,6 +91,5 @@ class Issue545OrchestratorBudgetTest(unittest.TestCase):
             target.write_text("# Consult first\n", encoding="utf-8")
             passed = subprocess.run([sys.executable, str(DEAD_REFERENCE), str(root)], capture_output=True, text=True, check=False, )
         self.assertEqual(0, passed.returncode, passed.stderr)
-
 if __name__ == "__main__":
     unittest.main()

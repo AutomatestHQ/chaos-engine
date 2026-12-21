@@ -28,8 +28,6 @@ def load(path: Path, name: str):
     spec.loader.exec_module(module)
     return module
 
-# These suites pin the opted-in MCP rendering; the default (CLI-only)
-# catalog is covered by test_mcp_opt_in_6199 (#6199).
 _WITH_MCP = None
 
 def setUpModule():
@@ -53,7 +51,6 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
         self.assertIn('[mcp_servers.context7]\nurl = "https://mcp.context7.com/mcp"', rendered)
         self.assertIn("[mcp_servers.my-custom]", rendered)
         self.assertIn('command = "keep-me"', rendered)
-        # Exactly one managed context7 stanza inside markers.
         self.assertEqual(1, rendered.count("# CHAOSENGINE:START"))
         self.assertIn("my-custom", rendered)
 
@@ -80,7 +77,6 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
             self.assertFalse((project / f".chaos-engine-hosts.active-{token}").exists())
             quarantined = list((project / ".chaos-engine-state").glob("orphaned-.chaos-engine-hosts.active-*"))
             self.assertTrue(quarantined)
-            # No receipt case may return None, but anchors must move.
             self.assertTrue(quarantined or moved is not None)
 
     def test_healthy_deps_receipt_matching_token_not_quarantined(self):
@@ -89,13 +85,10 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
             project = Path(temporary)
             core = project / ".chaos-engine"
             core.mkdir()
-            # Minimal fake core that try_verify_install cannot validate → stale path
-            # uses account_dependency_receipt_missing gate. Present deps receipt blocks.
             (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}}), encoding="utf-8")
             (project / f".chaos-engine-hosts.active-{'b' * 64}").write_bytes(b"")
             self.assertFalse(install.account_dependency_receipt_missing(project))
             self.assertFalse(install.stale_host_state_after_wiped_runtime(project))
-            # Core exists so orphan-without-core is false.
             self.assertFalse(install.orphan_host_anchors_without_core(project))
             self.assertFalse(install.wiped_runtime_recovery_needed(project))
             self.assertIsNone(install.quarantine_orphaned_host_receipt(project))
@@ -107,7 +100,6 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
             project = Path(temporary)
             palace = project / ".chaos-engine-state" / "mempalace"
             palace.mkdir(parents=True)
-            # Minimal healthy sqlite_exact fixture via status mock.
             tool = project / ".chaos-engine" / "tool.py"
             tool.parent.mkdir(parents=True)
             tool.write_text("# tool\n", encoding="utf-8")
@@ -218,7 +210,6 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
             palace = Path(temporary)
             bak = palace / "sqlite_exact.sqlite3.bak"
             bak.write_bytes(b"operator-backup")
-            # No exact db → initialization after quarantine of bak alone still init.
             moved = hosts.quarantine_mempalace_operator_backups(palace, [bak])
             self.assertTrue(moved)
             self.assertFalse(bak.exists())

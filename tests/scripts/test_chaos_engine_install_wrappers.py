@@ -1,7 +1,5 @@
 """ChaosEngine one-liner wrappers derive source from the invocation URL (#5224)."""
-
 from __future__ import annotations
-
 import ast
 import hashlib
 import importlib.util
@@ -17,9 +15,7 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 from urllib.parse import unquote, urlparse
-
 import sys
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import install_doc, installer_entry  # noqa: E402
@@ -32,7 +28,6 @@ POSIX_ONE_LINER = ('curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/SHAFT_
 USER_WINDOWS_COMMAND = ('irm "https://raw.githubusercontent.com/ShaftHQ/SHAFT_ENGINE/main/chaos-engine/install.ps1" | iex')
 FORK_WINDOWS_COMMAND = ('irm "https://raw.githubusercontent.com/Other/SHAFT_ENGINE/main/chaos-engine/install.ps1" | iex')
 ROOT_WINDOWS_COMMAND = ('irm "https://raw.githubusercontent.com/Example/chaos-engine/main/install.ps1" | iex')
-
 def parse_raw_url(text: str) -> dict[str, str] | None:
     match = RAW_URL.search(text)
     if match is None:
@@ -55,7 +50,6 @@ def parse_raw_url(text: str) -> dict[str, str] | None:
         prefix = ""
         bootstrap_path = "bootstrap.py"
     return {"repository": repository, "ref": ref, "prefix": prefix, "script": f"install.{script}", "bootstrap_url": (f"https://raw.githubusercontent.com/{repository}/{ref}/{bootstrap_path}"), }
-
 SLASH_REF_CASES = (
     ("https://raw.githubusercontent.com/Example/project/refs/heads/feature/x/chaos-engine/install.ps1", "refs/heads/feature/x", "chaos-engine", ),
     ("https://raw.githubusercontent.com/Example/project/feature/x/chaos-engine/install.sh", "feature/x", "chaos-engine", ),
@@ -63,12 +57,10 @@ SLASH_REF_CASES = (
     ("https://raw.githubusercontent.com/Example/chaos-engine/refs/heads/team/a/b/install.sh", "refs/heads/team/a/b", "", ),
     ("https://raw.githubusercontent.com/Example/chaos-engine/refs/tags/v1.2/install.ps1", "refs/tags/v1.2", "", ),
 )
-
 def _expected_resolution(url: str, ref: str, prefix: str) -> str:
     repository = "/".join(url.split("/")[3:5])
     bootstrap = f"{prefix}/bootstrap.py" if prefix else "bootstrap.py"
     return (f"{repository}|{ref}|{prefix}|" f"https://raw.githubusercontent.com/{repository}/{ref}/{bootstrap}")
-
 class ChaosEngineInstallWrapperTest(unittest.TestCase):
     def test_python_grammar_extracts_nested_fork_and_root_urls(self):
         nested = parse_raw_url(USER_WINDOWS_COMMAND)
@@ -82,9 +74,7 @@ class ChaosEngineInstallWrapperTest(unittest.TestCase):
         self.assertEqual("", root["prefix"])
         self.assertEqual("https://raw.githubusercontent.com/Example/chaos-engine/main/bootstrap.py", root["bootstrap_url"], )
         self.assertIsNone(parse_raw_url('irm "https://raw.githubusercontent.com/owner/repository/main/' 'chaos-engine/install.ps1" | iex'))
-
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_wrappers_contain_the_raw_url_grammar_and_reject_the_placeholder.
-
     def test_wrappers_prefer_invocation_url_over_placeholder_env(self):
         powershell = POWERSHELL.read_text(encoding="utf-8")
         shell = SHELL.read_text(encoding="utf-8")
@@ -93,13 +83,9 @@ class ChaosEngineInstallWrapperTest(unittest.TestCase):
         self.assertRegex(powershell, r"ConvertFrom-ChaosEngineRawUrl")
         self.assertNotRegex(powershell, r"if \(\[string\]::IsNullOrWhiteSpace\(\$repository\)\) \{\s*" r'throw "Set CHAOS_ENGINE_REPOSITORY', )
         self.assertNotIn('fail "Set CHAOS_ENGINE_REPOSITORY to the upstream owner/repository', shell, )
-
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_documented_one_liners_put_owner_repository_in_the_url.
-
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_wrapper_errors_name_exact_next_fix_without_embedding_source_identity.
-
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_shaft_profile_keeps_the_real_url_without_an_env_preamble.
-
     def test_powershell_parser_matches_the_python_grammar_when_pwsh_exists(self):
         powershell = POWERSHELL.read_text(encoding="utf-8")
         self.assertIn("ConvertFrom-ChaosEngineRawUrl", powershell)
@@ -151,7 +137,6 @@ foreach ($sample in $samples) {
             ],
             lines,
         )
-
     def test_powershell_resolver_prefers_invocation_url_over_placeholder_env(self):
         powershell = POWERSHELL.read_text(encoding="utf-8")
         self.assertIn("Resolve-ChaosEngineSource", powershell)
@@ -177,7 +162,6 @@ Write-Output ($parsed.Repository + '|' + $parsed.Ref + '|' + $parsed.Prefix)
             Path(driver).unlink(missing_ok=True)
         self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
         self.assertEqual(["AutomatestHQ/chaos-engine|main|"], [line.strip() for line in completed.stdout.splitlines() if line.strip()], )
-
     def test_powershell_irm_pipeline_uses_url_not_leftover_env(self):
         pwsh = shutil.which("pwsh") or shutil.which("powershell")
         if pwsh is None:
@@ -193,7 +177,6 @@ Write-Output ($parsed.Repository + '|' + $parsed.Ref + '|' + $parsed.Prefix)
         self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
         self.assertIn("AutomatestHQ/chaos-engine|main|remote|" "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/bootstrap.py", completed.stdout, )
         self.assertNotIn("Evil/Repo", completed.stdout)
-
     def test_legacy_shaft_chaosengine_harness_repo_env_maps_to_root_bootstrap(self):
         sh = shutil.which("bash")
         if sh is not None:
@@ -216,7 +199,6 @@ Write-Output ($parsed.Repository + '|' + $parsed.Ref + '|' + $parsed.Prefix)
             )
             self.assertEqual(0, res_ps.returncode, res_ps.stderr + res_ps.stdout)
             self.assertIn("ShaftHQ/chaosengine-harness|main|remote|https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/bootstrap.py", res_ps.stdout)
-
     def test_powershell_iex_python_probe_past_psscriptroot(self):
         pwsh = shutil.which("pwsh") or shutil.which("powershell")
         if pwsh is None:
@@ -227,7 +209,6 @@ Write-Output ($parsed.Repository + '|' + $parsed.Ref + '|' + $parsed.Prefix)
             self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
             self.assertNotIn("Join-Path", completed.stdout + completed.stderr)
             self.assertTrue("python" in completed.stdout or "py.exe" in completed.stdout, completed.stdout, )
-
     def test_powershell_header_helper_reads_http_response_headers(self):
         pwsh = shutil.which("pwsh") or shutil.which("powershell")
         if pwsh is None:
@@ -250,7 +231,6 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
             Path(driver).unlink(missing_ok=True)
         self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
         self.assertEqual(["5"], [line.strip() for line in completed.stdout.splitlines() if line.strip()])
-
     def test_powershell_resolve_only_uses_sibling_bootstrap(self):
         pwsh = shutil.which("pwsh") or shutil.which("powershell")
         if pwsh is None:
@@ -265,7 +245,6 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
             completed = subprocess.run([pwsh, "-NoProfile", "-File", str(wrapper), ], check=False, capture_output=True, text=True, env={**os.environ, "CHAOS_ENGINE_RESOLVE_ONLY": "1", "CHAOS_ENGINE_REPOSITORY": "Example/Project", }, )
         self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
         self.assertIn("Example/Project|main|local|", completed.stdout)
-
     def test_powershell_scratch_directory_with_stale_sibling_bootstrap_is_rejected(self):
         pwsh = shutil.which("pwsh") or shutil.which("powershell")
         if pwsh is None:
@@ -278,7 +257,6 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
         self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
         self.assertIn("Example/Project|main|remote|", completed.stdout)
         self.assertNotIn("|local|", completed.stdout)
-
     def test_shell_wrapper_uses_positional_url_over_env(self):
         shell = shutil.which("bash") or shutil.which("sh")
         if shell is None:
@@ -301,13 +279,11 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
             completed = subprocess.run([shell, "-c", "CHAOS_ENGINE_RESOLVE_ONLY=1 CHAOS_ENGINE_REPOSITORY=Evil/Repo " + f"'{script}' '{url}'", ], check=False, capture_output=True, text=True, cwd=temporary, )
         self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
         self.assertEqual("AutomatestHQ/chaos-engine|main||" + "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/bootstrap.py", completed.stdout.strip().splitlines()[-1], )
-
     def test_python_grammar_keeps_refs_that_contain_slashes(self):
         """#6495: refs/heads/feature/x must not truncate to refs/heads/feature."""
         for url, ref, prefix in SLASH_REF_CASES:
             parsed = parse_raw_url(f'irm "{url}" | iex')
             self.assertEqual((ref, prefix), (parsed["ref"], parsed["prefix"]), url)
-
     def test_shell_wrapper_resolves_refs_that_contain_slashes(self):
         """#6495: a slash in the branch name failed later with CE-INSTALL-FAILED 422."""
         shell = shutil.which("sh") or shutil.which("bash")
@@ -327,7 +303,6 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
                 )
             self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
             self.assertEqual(_expected_resolution(url, ref, prefix), completed.stdout.strip().splitlines()[-1], url, )
-
     def test_powershell_parser_resolves_refs_that_contain_slashes(self):
         """#6495: the ps1 wrapper keeps the whole ref, like the sh wrapper."""
         pwsh = shutil.which("pwsh") or shutil.which("powershell")
@@ -359,7 +334,6 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
             Path(driver).unlink(missing_ok=True)
         self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
         self.assertEqual([_expected_resolution(url, ref, prefix) for url, ref, prefix in SLASH_REF_CASES], [line.strip() for line in completed.stdout.splitlines() if line.strip()], )
-
     def test_remaining_wrapper_strings_use_explicit_concatenation(self):
         """#5233: adjacent literals in POSIX_ONE_LINER or the positional-url test go red."""
         source = Path(__file__).read_text(encoding="utf-8")
@@ -370,21 +344,17 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
         positional = source_segment_for_function(source, "test_shell_wrapper_uses_positional_url_over_env")
         self.assertFalse(has_implicit_string_concat(posix), "POSIX_ONE_LINER must use explicit + or one line", )
         self.assertFalse(has_implicit_string_concat(positional), "test_shell_wrapper_uses_positional_url_over_env must use explicit + or one line", )
-
     def test_install_md_joins_the_installer_lf_attributes_sentence(self):
         """#5234: do not leave a one-word `The` paragraph."""
         document = install_doc(ROOT).read_text(encoding="utf-8")
         self.assertIn("into the adopter payload. The installer also merges receipt-bound LF attributes", document, )
         self.assertNotRegex(document, r"The\s*\n\s*\n\s*installer also merges")
-
     def test_posix_leftover_bootstrap_is_not_copied_without_source_tree_skill(self):
         """#5232: leftover bootstrap.py without SKILL.md must take the fetch path."""
         self._run_posix_bootstrap_copy_gate(source_tree=False)
-
     def test_posix_source_tree_bootstrap_is_copied_when_skill_exists(self):
         """#5232: a source-tree fixture with SKILL.md does copy sibling bootstrap.py."""
         self._run_posix_bootstrap_copy_gate(source_tree=True)
-
     def _run_posix_bootstrap_copy_gate(self, *, source_tree: bool) -> None:
         shell = shutil.which("bash") or shutil.which("sh")
         if shell is None:
@@ -443,7 +413,6 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
         else:
             self.assertIn("FETCHED_BOOTSTRAP", output)
             self.assertNotIn("LEFTOVER_BOOTSTRAP", output)
-
     def test_remote_shim_materializes_installer_bootstrap(self):
         """A downloaded root shim also fetches installer/bootstrap.py beside it."""
         shell = shutil.which("bash") or shutil.which("sh")
@@ -500,11 +469,9 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
         self.assertTrue(requested[0].endswith("/bootstrap.py"), requested)
         self.assertFalse(requested[0].endswith("/installer/bootstrap.py"), requested)
         self.assertTrue(any(item.endswith("/installer/bootstrap.py") for item in requested), requested)
-
 _STRINGY = {tokenize.STRING}
 if hasattr(tokenize, "FSTRING_START"):
     _STRINGY.add(tokenize.FSTRING_START)
-
 def has_implicit_string_concat(source: str) -> bool:
     pending = False
     for tok in tokenize.generate_tokens(io.StringIO(source).readline):
@@ -519,7 +486,6 @@ def has_implicit_string_concat(source: str) -> bool:
         else:
             pending = False
     return False
-
 def source_segment_for_assignment(source: str, name: str) -> str:
     tree = ast.parse(source)
     for node in tree.body:
@@ -532,7 +498,6 @@ def source_segment_for_assignment(source: str, name: str) -> str:
                     raise AssertionError(f"could not read assignment {name}")
                 return segment
     raise AssertionError(f"assignment {name} is missing")
-
 def source_segment_for_function(source: str, name: str) -> str:
     tree = ast.parse(source)
     for node in ast.walk(tree):
@@ -542,12 +507,10 @@ def source_segment_for_function(source: str, name: str) -> str:
                 raise AssertionError(f"could not read function {name}")
             return segment
     raise AssertionError(f"function {name} is missing")
-
 def write_posix_stub(path: Path, body: str) -> None:
     text = body.replace("\r\n", "\n").replace("\r", "\n").rstrip() + "\n"
     path.write_bytes(text.encode("utf-8"))
     path.chmod(0o755)
-
 def shell_visible_path(shell: str, path: Path) -> str:
     script = path.resolve().as_posix()
     if os.name != "nt" or script[1:3] != ":/":
@@ -567,10 +530,8 @@ def shell_visible_path(shell: str, path: Path) -> str:
     if "win" in probe.stdout:
         return script
     raise unittest.SkipTest(f"{shell} cannot see {path}")
-
 COMMIT_ONE = "1" * 40
 OPENER_COMMITS = [(COMMIT_ONE, "one")]
-
 def _load_bootstrap():
     specification = importlib.util.spec_from_file_location("issue_527_bootstrap", installer_entry(ROOT, "bootstrap.py"))
     if specification is None or specification.loader is None:
@@ -578,17 +539,14 @@ def _load_bootstrap():
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 def _make_opener(commits):
     from tests.scripts.test_chaos_engine_bootstrap import (Response, blob_tree_entry, pack_payload, source_payload, )
-
     calls = []
     commit, marker = commits[0]
     payload = source_payload(marker)
     packs = pack_payload()
     tree_body = json.dumps({"tree": [blob_tree_entry(f"chaos-engine/{relative}", content) for relative, content in payload.items()] + [blob_tree_entry(path, content) for path, content in packs.items()], "truncated": False, }).encode()
     commit_body = json.dumps({"sha": commit}).encode()
-
     def open_url(request, timeout=0):
         del timeout
         url = request.full_url if hasattr(request, "full_url") else str(request)
@@ -602,30 +560,22 @@ def _make_opener(commits):
         if not encoded_path.startswith("chaos-engine/"):
             return Response(packs[encoded_path])
         return Response(payload[encoded_path.removeprefix("chaos-engine/")])
-
     return open_url, calls
-
 class BOMStripTest(unittest.TestCase):
     """Verify install.ps1 no longer starts with UTF-8 BOM."""
-
     def test_no_bom_prefix(self):
         ps1 = ROOT / "install.ps1"
         raw = ps1.read_bytes()
         self.assertNotEqual(raw[:3], bytes((239, 187, 191)), "install.ps1 must not start with EF BB BF")
-
     def test_first_line_starts_with_hash(self):
         ps1 = ROOT / "install.ps1"
         first_bytes = ps1.read_bytes()[:4]
         self.assertEqual(first_bytes, b"# In")
-
 class EmptyDirectoryResolveTest(unittest.TestCase):
     """Empty .chaos-engine directory + OSError opener must raise, not defer."""
-
     def setUp(self):
         from tests.scripts.test_chaos_engine_bootstrap import clear_fixture_caches
-
         clear_fixture_caches()
-
     def test_empty_chaos_engine_dir_raises_on_resolve_failure(self):
         module = _load_bootstrap()
         with tempfile.TemporaryDirectory() as temporary:
@@ -636,7 +586,6 @@ class EmptyDirectoryResolveTest(unittest.TestCase):
             open_offline = mock.Mock(side_effect=OSError("offline"))
             with self.assertRaises(RuntimeError):
                 module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=open_offline, )
-
     def test_existing_install_py_defers_on_resolve_failure(self):
         module = _load_bootstrap()
         with tempfile.TemporaryDirectory() as temporary:
@@ -651,7 +600,6 @@ class EmptyDirectoryResolveTest(unittest.TestCase):
             open_offline = mock.Mock(side_effect=OSError("offline"))
             deferred = module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=open_offline, )
             self.assertEqual("upgrade-skipped", deferred["status"])
-
     def test_backup_dir_defers_on_resolve_failure(self):
         module = _load_bootstrap()
         with tempfile.TemporaryDirectory() as temporary:
@@ -662,15 +610,12 @@ class EmptyDirectoryResolveTest(unittest.TestCase):
             open_offline = mock.Mock(side_effect=OSError("offline"))
             deferred = module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=open_offline, )
             self.assertEqual("upgrade-skipped", deferred["status"])
-
 class IexBomTest(unittest.TestCase):
     """If pwsh is available, verify BOM causes iex to fail."""
-
     def test_byte_assertions(self):
         ps1 = ROOT / "install.ps1"
         raw = ps1.read_bytes()
         self.assertNotEqual(raw[:3], bytes((239, 187, 191)))
-
     def test_iex_bom_prefix_fails(self):
         pwsh = None
         for candidate in ("pwsh", "powershell"):
@@ -694,10 +639,8 @@ class IexBomTest(unittest.TestCase):
         self.assertNotEqual(result_bom.returncode, 0)
         stderr = result_bom.stderr.decode(errors="replace")
         self.assertIn("Unexpected attribute", stderr)
-
 class CliAndNodeParity1012Tests(unittest.TestCase):
     """#1012 partial: Python CLI and Node shim parity, JSON receipt parsing, and traversal guards."""
-
     def _load_cli(self):
         spec = importlib.util.spec_from_file_location("ce_cli_1012", ROOT / "installer" / "cli.py")
         if spec is None or spec.loader is None:
@@ -714,7 +657,6 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
                 sys.modules[spec.name] = _prev
             raise
         return mod
-
     def test_install_commands_match_js_and_include_heal(self):
         cli = self._load_cli()
         js_text = (ROOT / "installer" / "bin" / "chaosengine-harness.js").read_text(encoding="utf-8")
@@ -723,7 +665,6 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
         js_cmds = frozenset(re.findall(r'"([^"]+)"', match.group(1)))
         self.assertIn("heal", cli.INSTALL_COMMANDS)
         self.assertEqual(cli.INSTALL_COMMANDS, js_cmds)
-
     def test_cli_json_receipt_traversal_guard_and_user_home_isolation(self):
         cli = self._load_cli()
         with tempfile.TemporaryDirectory() as td:
@@ -743,7 +684,6 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
             os.utime(older, (1000, 1000))
             os.utime(udata / "payload" / "abc123", (1500, 1500))
             os.utime(newer, (2000, 2000))
-
             env = {
                 "CHAOS_ENGINE_USER_DIR": str(udata),
                 "CHAOS_ENGINE_TOOL_PY": "",
@@ -756,7 +696,6 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
                     encoding="utf-8",
                 )
                 self.assertEqual(udata / "payload" / "abc123" / "tool.py", cli.resolve_tool_py(proj))
-
                 # Malformed JSON, non-dict, non-string/empty/invalid commit, and path traversal fall back to newest payload dir
                 bad_receipts = [
                     "{bad json",
@@ -783,7 +722,6 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
                 if sym_commit is not None:
                     (udata / "user-receipt.json").write_text('{"commit": "symcommit"}', encoding="utf-8")
                     self.assertEqual(newer / "tool.py", cli.resolve_tool_py(proj))
-
             # CHAOS_ENGINE_USER_HOME isolates _managed_python_candidates()
             fake_home = base / "fake_home"
             fake_bin = fake_home / ".local" / "share" / "chaos-engine" / "bin"
@@ -793,7 +731,6 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_HOME": str(fake_home), "XDG_DATA_HOME": "", "XDG_STATE_HOME": "", "LOCALAPPDATA": "", "UV_PYTHON_INSTALL_DIR": "", "CHAOS_ENGINE_STATE_DIR": ""}, clear=False):
                 cands = cli._managed_python_candidates()
                 self.assertIn([str(fake_py)], cands)
-
     def test_node_shim_uv_ce_bin_traversal_and_payload_mtime_fallback(self):
         node = shutil.which("node")
         if node is None:
@@ -845,7 +782,6 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
                 pass
             proj = base / "proj"
             proj.mkdir()
-
             bad_receipts = [
                 "[]",
                 '{"commit": ""}',
@@ -858,7 +794,6 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
             ]
             if has_sym_commit:
                 bad_receipts.append('{"commit": "symcommit"}')
-
             probe_js = (
                 'const fs=require("fs"),vm=require("vm"),path=require("path"),os=require("os");'
                 'const src=fs.readFileSync(process.argv[1],"utf8").replace(/^#!.*\\r?\\n/,"").split("\\nconst argv = ")[0];'
@@ -893,7 +828,6 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
             self.assertIn(str(ce_py_exe), data["pys"])
             for raw, got in zip(bad_receipts, data["tools"]):
                 self.assertEqual(str(newer / "tool.py"), got, raw)
-
     def test_cli_symlinked_tool_py_rejected_in_receipt_and_mtime_fallback(self):
         cli = self._load_cli()
         with tempfile.TemporaryDirectory() as td:
@@ -927,7 +861,6 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
                 # Mtime fallback rejects newer real dir containing symlinked tool.py
                 receipt.unlink()
                 self.assertEqual(older / "tool.py", cli.resolve_tool_py(proj))
-
     def test_node_symlinked_tool_py_rejected_in_receipt_and_mtime_fallback(self):
         node = shutil.which("node")
         if node is None:
@@ -979,7 +912,6 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
             data = json.loads(res.stdout)
             self.assertEqual(str(older / "tool.py"), data["viaReceipt"])
             self.assertEqual(str(older / "tool.py"), data["viaMtime"])
-
     def test_cli_resolve_tool_py_permission_error_fallback(self):
         cli = self._load_cli()
         with tempfile.TemporaryDirectory() as td:
@@ -995,22 +927,18 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
             orig_is_file = Path.is_file
             orig_resolve = Path.resolve
             orig_is_dir = Path.is_dir
-
             def denied_is_file(self_path: Path):
                 if self_path == blocked:
                     raise PermissionError("denied")
                 return orig_is_file(self_path)
-
             def denied_resolve(self_path: Path, *args, **kwargs):
                 if self_path == proj:
                     raise PermissionError("denied")
                 return orig_resolve(self_path, *args, **kwargs)
-
             def denied_is_dir(self_path: Path):
                 if self_path == proj:
                     raise PermissionError("denied")
                 return orig_is_dir(self_path)
-
             env = {
                 "CHAOS_ENGINE_USER_DIR": str(udata),
                 "CHAOS_ENGINE_TOOL_PY": "",
@@ -1027,6 +955,5 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
                     self.assertIsNone(cli._project_from_tool_args([]))
                 with mock.patch.object(cli.subprocess, "run", side_effect=PermissionError("denied")):
                     self.assertIsNone(cli._git_main_root(proj))
-
 if __name__ == "__main__":
     unittest.main()

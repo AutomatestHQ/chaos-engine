@@ -1,7 +1,5 @@
 """#562: pre-commit and pre-push must not exec a command named colon."""
-
 from __future__ import annotations
-
 import importlib.util
 import os
 import shutil
@@ -10,16 +8,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 GIT_HOOKS = runtime_root(ROOT) / "git_hooks.py"
 GIT = shutil.which("git") or "git"
 SH = shutil.which("sh") or "sh"
 MISSING = "ChaosEngine hook: python3 or python not found"
 _TOOLS = ("git", "sed", "tr", "dirname", "cat", "rm", "mktemp")
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -28,12 +23,10 @@ def _load(path: Path, name: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 class GitHooksWindows562Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.git_hooks = _load(GIT_HOOKS, "ce_git_hooks_562")
-
     def _repo(self) -> Path:
         td = tempfile.TemporaryDirectory(prefix="ce-562-")
         self.addCleanup(td.cleanup)
@@ -51,7 +44,6 @@ class GitHooksWindows562Test(unittest.TestCase):
             text=True,
         )
         return repo
-
     def _env(self, repo: Path, *, windir: str | None, path: str | None = None) -> dict[str, str]:
         env = dict(os.environ)
         for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
@@ -63,7 +55,6 @@ class GitHooksWindows562Test(unittest.TestCase):
             env["WINDIR"] = windir
         env["HOME"] = str(repo)
         return env
-
     def _path_without_python(self, repo: Path) -> str:
         bindir = repo.parent / "bin"
         bindir.mkdir()
@@ -72,13 +63,11 @@ class GitHooksWindows562Test(unittest.TestCase):
             self.assertIsNotNone(found, name)
             os.symlink(found, bindir / name)
         return str(bindir)
-
     def _write(self, repo: Path, name: str, text: str) -> Path:
         path = repo / name
         path.write_text(text, encoding="utf-8", newline="\n")
         path.chmod(0o755)
         return path
-
     def _run(self, repo: Path, hook: Path, env: dict[str, str], stdin: str = "") -> subprocess.CompletedProcess[str]:
         return subprocess.run(  # nosec B603
             [SH, str(hook)],
@@ -89,7 +78,6 @@ class GitHooksWindows562Test(unittest.TestCase):
             text=True,
             check=False,
         )
-
     def test_rendered_hooks_keep_lf_and_drop_colon_pattern(self) -> None:
         expected = {"pre-commit": '"$PY" "$(dirname "$0")/secret_guard.py" --staged || exit 1', "pre-push": '"$PY" "$(dirname "$0")/secret_guard.py" --push || exit 1', }
         for name, invocation in expected.items():
@@ -103,7 +91,6 @@ class GitHooksWindows562Test(unittest.TestCase):
                 [SH, "-n", str(path)], capture_output=True, text=True, check=False
             )
             self.assertEqual(0, syntax.returncode, msg=syntax.stderr)
-
     def test_absent_python_is_a_message_not_a_colon_command(self) -> None:
         repo = self._repo()
         path = self._path_without_python(repo)
@@ -117,7 +104,6 @@ class GitHooksWindows562Test(unittest.TestCase):
                     self.assertIn(MISSING, result.stderr)
                     self.assertNotIn("command not found", output)
                     self.assertNotIn(": Permission denied", output)
-
     def test_present_python_keeps_secret_guard_arguments(self) -> None:
         repo = self._repo()
         guard = repo / "secret_guard.py"

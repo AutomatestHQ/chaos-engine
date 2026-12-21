@@ -76,13 +76,10 @@ class SessionStartLocatorParityTests(unittest.TestCase):
         context = self.lifecycle.session_start_context("token-fixture", "activation")
         encoded = context.encode("utf-8")
         self.assertLessEqual(len(encoded), self.lifecycle.SESSION_START_MAX_BYTES)
-        # Soft token smoke (~4 chars/token): keep well under a 1k-token dump.
         self.assertLessEqual(len(encoded) // 4, 512)
         self.assertNotIn(self.caveman, context)
         self.assertNotIn(self.ponytail, context)
         for name in ("style-card",):
-            # Monorepo checkouts prefix the harness directory. A standalone
-            # checkout locates the same card from the repository root.
             self.assertTrue(f"chaos-engine/companions/{name}.md" in context or f"`companions/{name}.md`" in context, context, )
         self.assertIn("caveman=ultra; ponytail=ultra", context)
 
@@ -135,7 +132,6 @@ class SessionStartLocatorParityTests(unittest.TestCase):
             self.assertNotIn(self.ponytail, context)
             contexts[host] = context
 
-        # Progressive disclosure contract: every host gets the same locators.
         unique = set(contexts.values())
         self.assertEqual(1, len(unique), msg=contexts)
 

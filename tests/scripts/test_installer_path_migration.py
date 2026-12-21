@@ -1,9 +1,6 @@
 """Installer legacy-path migration and consumer payload lean-out."""
-
 from __future__ import annotations
-
 import sys
-
 import importlib.util
 import json
 import os
@@ -12,7 +9,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -20,7 +16,6 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
-
 def load_installer():
     spec = importlib.util.spec_from_file_location("chaos_engine_installer_path_migration", installer_entry(ROOT, "install.py"))
     if spec is None or spec.loader is None:
@@ -28,7 +23,6 @@ def load_installer():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 INSTALL = load_installer()
 EXCLUDED_CI = (
     "scripts/ci/watch_upstream_pins.py",
@@ -52,13 +46,11 @@ KEPT_CI = (
 )
 EXCLUDED_DETAILS = ()
 KEPT_DETAILS = ("harness/references/installer-program.md", "harness/references/design-review-video-checklist.md", "harness/references/work-github-playbook.md", )
-
 def _healthy_overlay(project: Path) -> None:
     target = project / ".chaos-engine"
     target.mkdir()
     manifest = {"schemaVersion": INSTALL.SCHEMA_VERSION, "distribution": {"id": "portable", "policySha256": "0" * 64}, "source": {"commit": "a" * 40, "kind": "local"}, "files": {}, "hostToken": "b" * 64, }
     (target / INSTALL.MANIFEST_NAME).write_text(json.dumps(manifest), encoding="utf-8")
-
 class LegacyPathMigrationTest(unittest.TestCase):
     def test_upgrade_cleans_pointers_orphans_and_a_verified_backup(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -106,10 +98,8 @@ class LegacyPathMigrationTest(unittest.TestCase):
             parent_sidecar = state / "mempalace-source-revision.json"
             parent_sidecar.write_bytes(b"already\n")
             (palace / ".chaos-engine-source-revision.json").write_bytes(b"legacy\n")
-
             summary = INSTALL.migrate_legacy_paths(project)
             again = INSTALL.migrate_legacy_paths(project)
-
             text = agents.read_bytes()
             self.assertTrue(text.startswith(before))
             self.assertTrue(text.endswith(after))
@@ -139,7 +129,6 @@ class LegacyPathMigrationTest(unittest.TestCase):
             self.assertEqual([], again["orphans"]["receiptsRemoved"])
             self.assertIn("AGENTS.md", summary["pointersRewritten"])
             self.assertEqual(4, len(summary["orphans"]["receiptsRemoved"]))
-
     def test_unverified_install_keeps_the_backup(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -149,7 +138,6 @@ class LegacyPathMigrationTest(unittest.TestCase):
             summary = INSTALL.migrate_legacy_paths(project)
             self.assertEqual([], summary["backupsRemoved"])
             self.assertEqual("mine\n", (backup / "mine.txt").read_text(encoding="utf-8"))
-
     def test_guided_upgrade_requests_graphify_extra_repair(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -182,7 +170,6 @@ class LegacyPathMigrationTest(unittest.TestCase):
         self.assertEqual("installed", result["status"])
         repair.assert_called_once()
         migrate.assert_called()
-
     def test_pytest_skips_the_live_graphify_reinstall(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -192,7 +179,6 @@ class LegacyPathMigrationTest(unittest.TestCase):
             with mock.patch.object(INSTALL, "load_dependency_controller") as loader:
                 INSTALL._repair_graphify_extra_after_upgrade(project)
         loader.assert_not_called()
-
 class ConsumerPayloadLeanTest(unittest.TestCase):
     def test_origin_only_ci_and_historical_retros_stay_out_of_the_payload(self):
         for relative in EXCLUDED_CI + EXCLUDED_DETAILS:
@@ -206,11 +192,9 @@ class ConsumerPayloadLeanTest(unittest.TestCase):
             self.assertNotIn(relative, payload)
         for relative in KEPT_CI + KEPT_DETAILS:
             self.assertIn(relative, payload)
-
     def test_no_shipped_markdown_links_to_excluded_payload_files(self):
         import posixpath
         import re
-
         link_re = re.compile(r"(?<!!)\[[^]]*\]\(([^)\s#]+)(?:#[^)]*)?\)")
         uri_re = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
         payload = {path.relative_to(ROOT).as_posix() for path in INSTALL.source_files(ROOT)}
@@ -240,6 +224,5 @@ class ConsumerPayloadLeanTest(unittest.TestCase):
                 if disk_path.is_file() and resolved not in payload:
                     broken.append(f"{relative} -> {target} ({resolved})")
         self.assertEqual([], broken)
-
 if __name__ == "__main__":
     unittest.main()

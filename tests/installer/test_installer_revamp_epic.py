@@ -12,14 +12,11 @@ INST = (ROOT / "installer" / "install_parts" / "03.py").read_text(encoding="utf-
 
 class InstallerRevampEpicTests(unittest.TestCase):
     def test_project_scope_does_not_mutate_user_claude_home(self):
-        # project scope resolution keeps project scope when overlay exists
         self.assertIn('if scope_source == "default" and overlay and not migrate:', BOOT6)
         self.assertIn('scope = "project"', BOOT6)
         self.assertIn("keeping project scope", BOOT6.lower())
-        # project-scoped install path must not touch user-home Claude files
         self.assertNotIn('Path.home() / ".claude"', INST)
         self.assertNotIn("~/.claude", INST)
-        # user-scope wiring is only selected by explicit user-scope flags
         self.assertIn("args._user_scope = scope == \"user\"", BOOT6)
 
     def test_hosts_receipt_records_scope(self):
@@ -38,7 +35,6 @@ class InstallerRevampEpicTests(unittest.TestCase):
         start = verify.index("if _required_install_unhealthy(doctor):")
         block = verify[start:start + 1200]
         self.assertIn("Self-heal failed checks", block)
-        # no self-heal line before unhealthy gate in verify flow
         self.assertNotIn("Self-heal failed checks", verify[:start])
 
     def test_activate_before_verify_then_conditional_self_heal(self):

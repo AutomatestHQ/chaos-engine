@@ -1,7 +1,5 @@
 """Wave S4 (#5664/#5665): periodic meta-optimize + opt-in eval-gated draft skill PRs."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -10,7 +8,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, runtime_root, skills_root  # noqa: E402
 CATALOG = references_root(ROOT) / "zero-llm-catalog.md"
@@ -21,14 +18,12 @@ COMPRESS_DOC = references_root(ROOT) / "harness-learn.md"
 AGENTS = ROOT / "AGENTS.md"
 CE_SKILL = skills_root(ROOT) / "chaos-engine/SKILL.md"
 SI_SKILL = skills_root(ROOT) / "self-improve/SKILL.md"
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 class S4SelfImproveTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -36,21 +31,18 @@ class S4SelfImproveTests(unittest.TestCase):
         cls.draft = load(runtime_root(ROOT) / "draft_skill_pr.py", "ce_draft_skill_pr_s4")
         cls.significance = load(runtime_root(ROOT) / "significance.py", "ce_significance_s4")
         cls.compress = load(runtime_root(ROOT) / "skill_compress_audit.py", "ce_skill_compress_s4")
-
     def test_meta_optimize_review_aggregates_and_stays_offline(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
             (project / "chaos-engine").mkdir()
             (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
             self.significance.record_mark("correction", "Prefer meta-optimize periodic cadence", session_id="s4", project=project, source="cli", )
-            # Seed a compressible skill for proposals
             skill = project / "chaos-engine" / "skills" / "demo"
             skill.mkdir(parents=True)
             body = "---\nname: demo\ndescription: demo\n---\n\n"
             body += "Note that this is important.\nIt is important to remember filler.\n"
             body += "\n".join(f"line {i}" for i in range(10)) + "\n"
             (skill / "SKILL.md").write_text(body, encoding="utf-8")
-
             document = self.meta.review(project)
             self.assertEqual("meta-optimize-review", document["kind"])
             self.assertFalse(document["continuous"])
@@ -69,7 +61,6 @@ class S4SelfImproveTests(unittest.TestCase):
             self.assertIn("never", cadence)
             self.assertIn("sessionstart", cadence)
             self.assertIn("task observer", cadence)
-
     def test_meta_optimize_cli(self):
         completed = subprocess.run(  # nosec B603
             [sys.executable, str(runtime_root(ROOT) / "meta_optimize.py"), "cadence", ],
@@ -91,7 +82,6 @@ class S4SelfImproveTests(unittest.TestCase):
         payload = json.loads(completed.stdout)
         self.assertEqual("meta-optimize-review", payload["kind"])
         self.assertFalse(payload["continuous"])
-
     def test_draft_skill_pr_default_off(self):
         status = self.draft.gate_status(flag=False)
         self.assertFalse(status["enabled"])
@@ -101,7 +91,6 @@ class S4SelfImproveTests(unittest.TestCase):
         self.assertFalse(self.draft.opt_in_enabled(flag=True, environ={}))
         self.assertFalse(self.draft.opt_in_enabled(flag=False, environ={self.draft.OPT_IN_ENV: "1"}))
         self.assertTrue(self.draft.opt_in_enabled(flag=True, environ={self.draft.OPT_IN_ENV: "1"}))
-
     def test_draft_open_blocked_without_opt_in(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -118,7 +107,6 @@ class S4SelfImproveTests(unittest.TestCase):
             self.assertFalse(result["autoMerge"])
             self.assertFalse(result["applied"])
             self.assertEqual(before, (skill / "SKILL.md").read_bytes())
-
     def test_draft_open_dry_run_with_opt_in_no_mutate_no_gh(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -130,11 +118,9 @@ class S4SelfImproveTests(unittest.TestCase):
             target.write_text("---\nname: demo\ndescription: d\n---\n\n" "Note that this is important.\nIt is important to remember.\n", encoding="utf-8", )
             before = target.read_bytes()
             calls: list[dict] = []
-
             def fake_gh(root, *, title, body):
                 calls.append({"title": title, "body": body})
                 return {"ok": True, "stdout": "https://example.test/pr/1", "autoMerge": False}
-
             result = self.draft.open_draft_pr(project, flag=True, dry_run=True, environ={self.draft.OPT_IN_ENV: "1"}, skip_tests=True, gh_runner=fake_gh, )
             self.assertTrue(result["ok"])
             self.assertTrue(result["dryRun"])
@@ -147,15 +133,12 @@ class S4SelfImproveTests(unittest.TestCase):
             self.assertIn("wouldCreate", result)
             self.assertTrue(result["wouldCreate"]["draft"])
             self.assertFalse(result["wouldCreate"]["autoMerge"])
-
-            # execute path uses gh_runner but still never mutates skills
             result2 = self.draft.open_draft_pr(project, flag=True, dry_run=False, environ={self.draft.OPT_IN_ENV: "1"}, skip_tests=True, gh_runner=fake_gh, )
             self.assertTrue(result2["ok"])
             self.assertTrue(result2["created"])
             self.assertEqual(1, len(calls))
             self.assertFalse(result2["autoMerge"])
             self.assertEqual(before, target.read_bytes())
-
     def test_prepare_artifact_no_mutate(self):
         skills = self.compress.discover_skills(ROOT)
         before = {str(path): path.read_bytes() for path in skills}
@@ -168,7 +151,6 @@ class S4SelfImproveTests(unittest.TestCase):
         self.assertFalse(document["pr"]["autoMerge"])
         self.assertTrue(document["pr"]["draft"])
         self.assertTrue(Path(document["artifact"]).is_file())
-
     def test_docs_and_overlay_wiring(self):
         for path in (META_DOC, DRAFT_DOC, COMPRESS_DOC, CATALOG, LEVEL1, AGENTS, CE_SKILL, SI_SKILL):
             self.assertTrue(path.is_file(), msg=str(path))
@@ -177,45 +159,36 @@ class S4SelfImproveTests(unittest.TestCase):
             self.assertIn(needle, meta)
         self.assertIn("never", meta.lower())
         self.assertIn("sessionstart", meta.lower())
-
         draft = DRAFT_DOC.read_text(encoding="utf-8")
         for needle in ("CHAOS_ENGINE_DRAFT_SKILL_PRS", "Default OFF", "eval-parity", "all hosts", ):
             self.assertIn(needle, draft)
         self.assertIn("auto-merge", draft.lower())
         self.assertIn("never", draft.lower())
-
         from runtime import harness_index
         from runtime.repo_layout import manifest_path
         proc_doc = (ROOT / "harness/skills/self-improve/references/session-procedure.md").read_text(encoding="utf-8")
         self.assertIn("meta_optimize.py", proc_doc)
         self.assertIn("draft_skill_pr.py", proc_doc)
-
         brain_catalog = harness_index.render_brain_catalog(json.loads(manifest_path(ROOT, "harness-index.json").read_text(encoding="utf-8")))
         self.assertIn("meta-optimize.md", brain_catalog)
         self.assertIn("draft-skill-pr.md", brain_catalog)
-
         level1 = LEVEL1.read_text(encoding="utf-8")  # router-index
         self.assertIn("harness-index.json", level1)
         self.assertIn("tool.py catalog", level1)
-
         agents = (references_root(ROOT) / "catalog.md").read_text(encoding="utf-8")  # router-index
         self.assertIn("harness-index.json", agents)
         self.assertIn("tool.py catalog", agents)
-
         ce = CE_SKILL.read_text(encoding="utf-8")
         self.assertIn("chaos-engine tool brain catalog", ce)
         self.assertIn("skills/self-improve/SKILL.md", brain_catalog)
-
         si = SI_SKILL.read_text(encoding="utf-8")
         self.assertIn("meta-optimize.md", si)
         self.assertIn("draft-skill-pr.md", si)
         self.assertIn("meta_optimize.py", si)
         self.assertIn("draft_skill_pr.py", si)
-
         compress = COMPRESS_DOC.read_text(encoding="utf-8")
         self.assertIn("draft_skill_pr.py", compress)
         self.assertIn("CHAOS_ENGINE_DRAFT_SKILL_PRS", compress)
-
     def test_cli_status_default_off(self):
         completed = subprocess.run(  # nosec B603
             [sys.executable, str(runtime_root(ROOT) / "draft_skill_pr.py"), "status"],
@@ -230,6 +203,5 @@ class S4SelfImproveTests(unittest.TestCase):
         self.assertFalse(payload["enabled"])
         self.assertEqual("OFF", payload["default"])
         self.assertFalse(payload["autoMerge"])
-
 if __name__ == "__main__":
     unittest.main()

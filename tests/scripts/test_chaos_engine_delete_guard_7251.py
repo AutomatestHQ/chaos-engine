@@ -1,11 +1,9 @@
 """#7251: the delete guard refuses deletes of work that exists nowhere else."""
 from __future__ import annotations
-
 import contextlib, hashlib, importlib.util, io, json, os, re, shutil, sys, tempfile, textwrap, time, unittest
 import subprocess  # nosec B404 - fixed git argv in temp fixtures.
 from pathlib import Path
 from unittest import mock
-
 GIT = shutil.which("git") or "git"
 ROOT = Path(__file__).resolve().parents[2]
 for _p in (ROOT / "harness", ROOT):
@@ -15,33 +13,26 @@ from runtime.repo_layout import execution_workflows_corpus, hooks_root, installe
 CORE = ROOT
 _U, _P, _PO, _PD = "utf-8", mock.patch, mock.patch.object, mock.patch.dict
 _VID, _EXP, _VER = "AbCdEfGhIjK", "CHAOS_YT_EXPECTED_AUTHORS", "CHAOS_YT_VERIFIED_DELETE"
-
 def _w(p: Path, s: str) -> None: p.write_text(s, encoding=_U)
 def _r(p: Path) -> str: return p.read_text(encoding=_U)
 def _run_git(*argv: str) -> None: subprocess.run([GIT, *argv], check=True, capture_output=True)  # nosec B603 - fixed git argv.
-
 def _module_text(path: Path) -> str:
     parts = path.parent / f"{path.stem}_parts"
     extra = sorted((path.parent / "guard_policies").glob("*.py")) if path.stem == "guard" and (path.parent / "guard_policies").is_dir() else []
     return "".join([_r(path), *(_r(item) for item in (sorted(parts.glob("*.py")) if parts.is_dir() else ())), *(_r(item) for item in extra)])
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 GUARD = G = load("chaos_engine_delete_guard_7251", runtime_root(CORE) / "delete_guard.py")
-
 def git(cwd: Path, *argv: str) -> None:
     _run_git("-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", *argv)
-
 def _bare_push(base: Path, repo: Path, name: str = "remote.git") -> None:
     remote = base / name
     _run_git("init", "-q", "--bare", str(remote))
     git(repo, "remote", "add", "origin", str(remote))
     git(repo, "push", "-q", "-u", "origin", "main")
-
 def _origin_repo(base: Path, repo_name: str, files: dict[str, str], sym_head: bool = False) -> Path:
     origin, repo = base / "origin.git", base / repo_name
     _run_git("init", "--bare", "-q", "-b", "main", str(origin))
@@ -53,27 +44,22 @@ def _origin_repo(base: Path, repo_name: str, files: dict[str, str], sym_head: bo
     if sym_head: git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
     else: git(repo, "remote", "set-head", "origin", "main")
     return repo
-
 def _wt_add(repo: Path, branch: str, wt: Path, start: str = "origin/main") -> None:
     git(repo, "worktree", "add", "-q", "-b", branch, str(wt), start)
-
 def _setup_guard(tc: unittest.TestCase, repo: bool = False) -> None:
     tc.temp = tempfile.TemporaryDirectory(); tc.base = Path(tc.temp.name).resolve()
     home = tc.base / "home"; home.mkdir()
     tc.addCleanup(tc.temp.cleanup)
-    # Fixture lives under /tmp (allow-listed); drop defaults so git rules run.
     for p in (_PO(G, "DEFAULT_ALLOW", ()), _PD(os.environ, {"HOME": str(home), "XDG_STATE_HOME": str(home / "state")})):
         p.start(); tc.addCleanup(p.stop)
     if repo:
         tc.repo = tc.base / "work"; tc.repo.mkdir()
         git(tc.repo, "init", "-q", "-b", "main"); _w(tc.repo / "keep.txt", "x")
         git(tc.repo, "add", "."); git(tc.repo, "commit", "-qm", "init")
-
 class DeleteGuardTest(unittest.TestCase):
     def setUp(self): _setup_guard(self, repo=True)
     def reason(self, command: str, cwd: Path | None = None) -> str: return G.block_reason(command, cwd or self.base, self.repo)
     def push(self) -> None: _bare_push(self.base, self.repo)
-
     def test_delete_guard_blocks_untracked_dir_allows_pushed_clean(self):
         data = self.repo / "data"; data.mkdir(); _w(data / "only-copy.txt", "precious")
         self.assertIn("untracked", self.reason(f"rm -rf {data}"))
@@ -84,18 +70,15 @@ class DeleteGuardTest(unittest.TestCase):
         self.assertEqual("", self.reason(f"rm -rf {self.repo}"))
         _w(self.repo / "keep.txt", "edited")
         self.assertIn("modified", self.reason(f"rm -rf {self.repo}"))
-
     def test_ahead_of_upstream_is_refused(self):
         self.push(); _w(self.repo / "new.txt", "n")
         git(self.repo, "add", "."); git(self.repo, "commit", "-qm", "local only")
         self.assertIn("ahead", self.reason(f"rm -rf {self.repo}"))
-
     def test_find_delete_and_exec_rm_are_refused(self):
         _w(self.repo / "u.txt", "u")
         self.assertIn("refused", self.reason(f"find {self.repo} -name '*.txt' -delete"))
         self.assertIn("refused", self.reason(f"find {self.repo} -type f -exec rm -f {{}} +"))
         self.assertEqual("", self.reason(f"find {self.repo} -name '*.txt' -print"))
-
     def test_glob_cd_and_xargs_cases(self):
         _w(self.repo / "a.log", "a")
         self.assertIn("a.log", self.reason(f"rm -f {self.repo}/*.log"))
@@ -106,7 +89,6 @@ class DeleteGuardTest(unittest.TestCase):
         self.assertIn("computed", self.reason('rm -rf "$TARGET"'))
         self.assertIn("a.log", self.reason(f"git -C {self.repo} clean -fdx"))
         self.assertEqual("", self.reason(f"git -C {self.repo} clean -n"))
-
     def test_outside_git_needs_allow_list_and_tmp_default(self):
         loose = self.base / "loose"; loose.mkdir()
         self.assertIn("outside git", self.reason(f"rm -rf {loose}"))
@@ -114,14 +96,12 @@ class DeleteGuardTest(unittest.TestCase):
         _w(state / "delete-allow.txt", f"{loose}/**\n")
         self.assertEqual("", self.reason(f"rm -rf {loose}"))
         self.assertEqual("", self.reason("rm -rf /nonexistent-7251/x"))
-
     def test_default_allow_list_covers_tmp_caches_and_video_renders(self):
         allowed = (str(Path(tempfile.gettempdir()).resolve() / "x"), str(Path.home() / ".cache/pip"), "/w/app/node_modules/.cache/babel", "/w/app/target/classes", "/w/pkg/__pycache__/m.pyc", "/w/pkg/.pytest_cache", "/w/bot/video/clips/a.mp4", "/w/bot/video/renders", "/w/bot/videos/ep1/out/final.mp4")
         refused = ("/w/bot/video/src/a.mp4", "/w/bot/website", "/w/bot/video", "/w/app/src/target.py")
         with _PO(G, "DEFAULT_ALLOW", load("fresh_7251", runtime_root(CORE) / "delete_guard.py").DEFAULT_ALLOW):
             for path in allowed: self.assertTrue(G.allow_listed(Path(path)), path)
             for path in refused: self.assertFalse(G.allow_listed(Path(path)), path)
-
     def test_windows_backslash_path_matches_forward_slash_allow_patterns(self):
         literal = "D:\\Code\\proj\\src\\Scratch.java"
         self.assertNotIn("/", literal); self.assertIn("\\", literal)
@@ -132,7 +112,6 @@ class DeleteGuardTest(unittest.TestCase):
         docs = execution_workflows_corpus(CORE)
         self.assertIn("forward slashes on every OS", docs)
         self.assertIn("`**/filename` is the portable form", docs)
-
     def test_windows_backslash_path_matches_never_touch_patterns(self):
         self.assertEqual("never-touch `**/.ssh/**`", G.never_touch(Path("D:\\Code\\proj\\.ssh\\id_rsa")))
         self.assertEqual("never-touch `**/.env`", G.never_touch(Path("D:\\Code\\proj\\.env")))
@@ -142,15 +121,12 @@ class DeleteGuardTest(unittest.TestCase):
             _w(nf, pattern + "\n")
             self.assertIn("never-touch", G.never_touch(Path("D:\\Code\\proj\\secrets\\key.pem")), pattern)
             self.assertIn("never-touch", G.never_touch(Path("/w/proj/secrets/key.pem")), pattern)
-
     def test_python_rmtree_literal_checked_and_computed_refused(self):
         (self.repo / "d").mkdir(); _w(self.repo / "d" / "f", "f")
         self.assertIn("refused", self.reason(f"python3 -c \"import shutil; shutil.rmtree('{self.repo / 'd'}')\""))
         self.assertIn("non-literal", self.reason("python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1])' x"))
-
     def _loose(self, name="loose"):
         p = self.base / name; p.mkdir(); return p
-
     def test_code_match_allows_once_with_warning_and_logs(self):
         """#7343: owner pastes the chat code back; it unlocks exactly once."""
         loose = self._loose()
@@ -163,7 +139,6 @@ class DeleteGuardTest(unittest.TestCase):
         self.assertIn("used", _r(G._ack_store().with_name("delete-overrides.jsonl")))
         again, _ = G.check(f"rm -rf {loose}", self.base, self.base, code)
         self.assertIn("already used", again)
-
     def test_code_mismatch_expiry_and_path_change_refuse(self):
         loose, other = self._loose(), self._loose("other"); code = G.request_code([loose])
         self.assertIn("unknown", G.check(f"rm -rf {loose}", self.base, self.base, "ZZZZZZ")[0])
@@ -174,7 +149,6 @@ class DeleteGuardTest(unittest.TestCase):
         stale = G.request_code([loose], ttl=-1)
         self.assertIn("expired", G.check(f"rm -rf {loose}", self.base, self.base, stale)[0])
         self.assertFalse(hasattr(G, "issue_ack"))
-
     def test_never_touch_list_no_code_unlocks(self):
         for name in ("yt", "designer-ws.git.retired", "ROG-x"):
             target = self._loose(name)
@@ -185,7 +159,6 @@ class DeleteGuardTest(unittest.TestCase):
         self.assertIn("never-touch", self.reason(f"rm -rf {profile}/Default"))
         self.assertIn("browser profile", self.reason(f"rm -rf {self.base / 'h'}"))
         self.assertEqual(2, G.main(["--request-code", str(profile)]))
-
     def test_unlocked_names_need_a_code(self):
         for name in ("wt-relblock", "wt-ls", "ce-src-abc"):
             target = self._loose(name)
@@ -193,12 +166,9 @@ class DeleteGuardTest(unittest.TestCase):
             self.assertIn("outside git", self.reason(f"rm -rf {target}"))
             code = G.request_code([target])
             self.assertEqual("", G.check(f"rm -rf {target}", self.base, self.base, code)[0])
-
     def _sha(self, path: Path) -> str: return hashlib.sha256(path.read_bytes()).hexdigest()
-
     def _write_allow(self, allow: Path, lines: list[str]) -> None:
         allow.parent.mkdir(parents=True, exist_ok=True); _w(allow, "\n".join(lines) + "\n"); allow.chmod(0o600)
-
     def test_yt_verified_d1_d2_d3_proof_containment_and_env(self):
         """#7525: sha256+oEmbed verification, containment, owner-only env; injected verifier."""
         yt = self.base / "yt"; (yt / "meta").mkdir(parents=True); (yt / "src").mkdir(parents=True)
@@ -251,7 +221,6 @@ class DeleteGuardTest(unittest.TestCase):
             self.assertIn("never-touch", G.never_touch(listed))
             allow.chmod(0o600)
         G.set_youtube_video_verifier(None)
-
     def test_yt_verified_default_oembed_network_fail_closed(self):
         """Injected absence uses default path; patched urlopen failure stays locked."""
         yt = self.base / "yt" / "src"; yt.mkdir(parents=True)
@@ -265,7 +234,6 @@ class DeleteGuardTest(unittest.TestCase):
             entry = G._load_oembed_cache().get(_VID)
             self.assertIsInstance(entry, dict); self.assertFalse(entry.get("ok"))
             self.assertEqual(G.YT_OEMBED_SOFT_TTL, entry.get("ttl"))
-
     def _fake_oembed(self, status: int, body: bytes):
         class _Resp:
             def __init__(self): self.status = status
@@ -273,7 +241,6 @@ class DeleteGuardTest(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *args): return False
         return _Resp()
-
     def test_yt_oembed_requires_author_json_and_optional_channel_bind(self):
         """HTTP 200 alone is not enough; author_name proof + optional expected authors."""
         G.set_youtube_video_verifier(None)
@@ -290,7 +257,6 @@ class DeleteGuardTest(unittest.TestCase):
             G._save_oembed_cache({})
             with _PD(os.environ, {_EXP: "Channel One,Other"}), _PO(G.urllib.request, "urlopen", return_value=self._fake_oembed(200, good)):
                 self.assertTrue(G.youtube_video_exists(_VID))
-
     def test_yt_oembed_403_private_long_ttl_fail_closed(self):
         """oEmbed 403 (private) stays locked and uses the long definitive TTL."""
         G.set_youtube_video_verifier(None); G._save_oembed_cache({})
@@ -298,7 +264,6 @@ class DeleteGuardTest(unittest.TestCase):
         with _PO(G.urllib.request, "urlopen", side_effect=err): self.assertFalse(G.youtube_video_exists(_VID))
         entry = G._load_oembed_cache()[_VID]
         self.assertFalse(entry["ok"]); self.assertEqual(403, entry.get("status")); self.assertEqual(G.YT_OEMBED_TTL, entry.get("ttl"))
-
     def test_yt_oembed_5xx_soft_ttl_fail_closed(self):
         """HTTP 5xx stays locked and uses the short soft TTL (not the day-long definitive TTL)."""
         G.set_youtube_video_verifier(None); G._save_oembed_cache({})
@@ -306,7 +271,6 @@ class DeleteGuardTest(unittest.TestCase):
         with _PO(G.urllib.request, "urlopen", side_effect=err): self.assertFalse(G.youtube_video_exists(_VID))
         entry = G._load_oembed_cache()[_VID]
         self.assertFalse(entry["ok"]); self.assertEqual(503, entry.get("status")); self.assertEqual(G.YT_OEMBED_SOFT_TTL, entry.get("ttl"))
-
     def test_yt_oembed_cache_hit_revalidates_author_bind(self):
         """Warm positive cache must re-apply CHAOS_YT_EXPECTED_AUTHORS; bare ok:true is not enough."""
         G.set_youtube_video_verifier(None); now = time.time()
@@ -317,7 +281,6 @@ class DeleteGuardTest(unittest.TestCase):
             self.assertFalse(G.youtube_video_exists(_VID)); urlopen.assert_not_called()
         with _PD(os.environ, {_EXP: "Channel One"}, clear=False):
             self.assertTrue(G.youtube_video_exists(_VID))
-
     def test_yt_oembed_poisoned_or_malformed_cache_fail_closed(self):
         """Poisoned ok:true / empty author / non-bool ok / bad expires never unlock or raise."""
         G.set_youtube_video_verifier(None); now = time.time()
@@ -334,7 +297,6 @@ class DeleteGuardTest(unittest.TestCase):
             self.assertFalse(G.youtube_video_exists(_VID))
             self.assertIn("never-touch", G.never_touch(listed))
             self.assertIn("never-touch", G.block_reason(f"rm -f {listed}", self.base, self.repo))
-
     def test_yt_old_renders_need_a_code_rest_refused(self):
         yt = self.base / "yt"; (yt / "meta").mkdir(parents=True)
         for name in ("ep1.r3.mp4", "ep1.mp4", "meta/ep1.r3.mp4", "meta/notes.json"): _w(yt / name, "x")
@@ -346,7 +308,6 @@ class DeleteGuardTest(unittest.TestCase):
         for kept in (yt, yt / "meta", yt / "ep1.mp4", yt / "meta" / "ep1.r3.mp4", yt / "meta" / "notes.json"):
             self.assertIn("never-touch", self.reason(f"rm -rf {kept}"))
             with self.assertRaises(PermissionError): G.request_code([kept])
-
     def test_cli_request_and_verify(self):
         loose, out = self._loose(), io.StringIO()
         with _P("sys.stdout", out), _PO(G.Path, "cwd", return_value=self.base):
@@ -355,7 +316,6 @@ class DeleteGuardTest(unittest.TestCase):
             self.assertEqual(1, G.main([str(loose)]))
             self.assertEqual(0, G.main(["--code", code, str(loose)]))
             self.assertEqual(1, G.main(["--code", code, str(loose)]))
-
     def test_issue_186_one_step_delete_ttl_and_code_diagnostics(self):
         self.assertEqual(1800, G.CODE_TTL)
         loose = self._loose("one-step"); _w(loose / "f.txt", "data")
@@ -398,7 +358,6 @@ class DeleteGuardTest(unittest.TestCase):
             self.assertTrue(find_dir.exists())
             self.assertEqual(0, run(["--code", find_code, "--command", f"rm -rf -- {find_dir}"]))
             self.assertFalse(find_dir.exists())
-
     def test_hook_blocks_and_doctor_row_passes(self):
         guard = load("chaos_engine_guard_hook_7251", hooks_root(CORE) / "guard.py")
         _w(self.repo / "u.txt", "u")
@@ -429,7 +388,6 @@ class DeleteGuardTest(unittest.TestCase):
         self.assertEqual("warn", status[0]); self.assertIn("no remote", status[1])
         self.push(); (self.repo / "u.txt").unlink()
         self.assertEqual(("pass",), install.backup_remote_advisory(self.repo, CORE))
-
     def test_backup_remote_silent_in_consumer_mode(self):
         """#7263 superseded 2026.10.30.2: consumer mode is silent (Client/Coordinator)."""
         self.push()
@@ -439,15 +397,11 @@ class DeleteGuardTest(unittest.TestCase):
         (self.repo / ".memory").mkdir(); _w(self.repo / ".memory" / "m.md", "only copy")
         status, reason = G.backup_remote_status(self.repo)
         self.assertEqual("pass", status); self.assertEqual("", reason)
-
 class RawFilesystemDeleteGuardTest(unittest.TestCase):
     """Red-without-fix coverage for mv / rsync --delete / Path().rmdir|unlink."""
-
     def setUp(self):
         _setup_guard(self); self.loose = self.base / "precious"; self.loose.mkdir(); _w(self.loose / "only.txt", "only-copy")
-
     def reason(self, command: str) -> str: return G.block_reason(command, self.base, None)
-
     def test_mv_protected_source_refused_rename_of_pushed_allowed(self):
         self.assertIn("outside git", self.reason(f"mv {self.loose} {self.base / 'elsewhere'}"))
         self.assertIn("outside git", self.reason(f"mv {self.loose} {self.base / 'Trash' / 'precious'}"))
@@ -455,7 +409,6 @@ class RawFilesystemDeleteGuardTest(unittest.TestCase):
         repo = self.base / "repo"; repo.mkdir(); git(repo, "init", "-q", "-b", "main")
         _w(repo / "a.txt", "a"); git(repo, "add", "."); git(repo, "commit", "-qm", "init"); _bare_push(self.base, repo)
         self.assertEqual("", self.reason(f"mv {repo / 'a.txt'} {repo / 'b.txt'}"))
-
     def test_rsync_delete_dest_refused_plain_rsync_allowed(self):
         e, c = self.base / "empty", self.base / "copy"
         self.assertIn("outside git", self.reason(f"rsync -a --delete {e}/ {self.loose}/"))
@@ -463,12 +416,10 @@ class RawFilesystemDeleteGuardTest(unittest.TestCase):
         self.assertIn("outside git", self.reason(f"rsync -a --remove-source-files {self.loose}/ {c}/"))
         self.assertEqual("", self.reason(f"rsync -a {self.loose}/ {c}/"))
         self.assertIn("cannot tell", self.reason("rsync -a --delete $SRC/ $DEST/"))
-
     def test_pathlib_constructor_unlink_and_rmdir_refused(self):
         self.assertIn("outside git", self.reason(f"python3 -c \"from pathlib import Path; Path('{self.loose / 'only.txt'}').unlink()\""))
         self.assertIn("outside git", self.reason(f"python3 -c \"from pathlib import Path; Path('{self.loose}').rmdir()\""))
         self.assertIn("outside git", self.reason(f"python3 <<'PY'\nfrom pathlib import Path\nPath('{self.loose}').rmtree()\nPY"))
-
     def test_backups_watch_self_test_and_doctor_tip_no_daemon(self):
         watch = load("chaos_engine_backups_watch", runtime_root(CORE) / "backups_watch.py")
         with _PD(os.environ, {"XDG_STATE_HOME": str(self.base / "home" / "state")}):
@@ -492,50 +443,38 @@ class RawFilesystemDeleteGuardTest(unittest.TestCase):
         docs = execution_workflows_corpus(CORE)
         self.assertIn("Backup dir = push to remote before parking", docs); self.assertIn("backups-watch", docs)
         self.assertIn("backup dir = push", _r(references_root(CORE) / "bot-entry.md").casefold())
-
 class SymlinkFollowDeleteGuardTest(unittest.TestCase):
     """D1: tree ops resolve symlink operands; plain rm of a link stays link-only."""
-
     def setUp(self):
         _setup_guard(self)
         self.precious = self.base / "precious"; self.precious.mkdir(); _w(self.precious / "KEEP.txt", "keep")
         self.alias = self.base / "alias"; self.alias.symlink_to(self.precious)
         self.empty = self.base / "empty"; self.empty.mkdir()
-
     def reason(self, command: str) -> str: return G.block_reason(command, self.base, None)
-
     def test_find_delete_through_symlink_refuses_target(self):
         self.assertIn("outside git", self.reason(f"find {self.alias} -type f -delete"))
         self.assertIn("outside git", self.reason(f"find {self.alias} -type f -exec rm -f {{}} +"))
-
     def test_rsync_delete_through_symlink_refuses_target(self):
         self.assertIn("outside git", self.reason(f"rsync -a --delete {self.empty}/ {self.alias}/"))
         self.assertIn("outside git", self.reason(f"rsync -a --remove-source-files {self.alias}/ {self.base / 'copy'}/"))
-
     def test_rm_recursive_trailing_slash_follows_plain_rm_link_allowed(self):
         self.assertIn("outside git", self.reason(f"rm -rf {self.alias}/"))
         self.assertEqual("", self.reason(f"rm -rf {self.alias}"))
-
     def test_shutil_rmtree_through_symlink_refuses_target(self):
         self.assertIn("outside git", self.reason(f"python3 -c \"import shutil; shutil.rmtree('{self.alias}')\""))
-
     def test_mv_trailing_slash_follows_plain_mv_link_allowed(self):
         self.assertIn("outside git", self.reason(f"mv {self.alias}/ {self.base / 'elsewhere'}"))
         self.assertEqual("", self.reason(f"mv {self.alias} {self.base / 'elsewhere'}"))
-
     def test_broken_symlink_follow_fails_closed(self):
         broken = self.base / "broken"; broken.symlink_to(self.base / "missing-target")
         self.assertIn("cannot resolve", self.reason(f"find {broken} -delete"))
         self.assertIn("cannot resolve", self.reason(f"rsync -a --delete {self.empty}/ {broken}/"))
-
 class SessionCloseWorktreeCleanupTests(unittest.TestCase):
     """#489: verified-merged temporary worktrees & branches remove cleanly; unmerged/dirty refuse."""
-
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name); self.origin = self.base / "origin.git"
         self.repo = _origin_repo(self.base, "repo", {"a.txt": "base\n"})
-
     def test_merged_clean_worktree_remove_allowed_and_unmerged_or_dirty_refused(self):
         r, merged_wt = self.repo, self.base / "wt-merged"
         _wt_add(r, "feat-merged", merged_wt)
@@ -559,7 +498,6 @@ class SessionCloseWorktreeCleanupTests(unittest.TestCase):
         self.assertIn("not merged", G.block_reason(f"git worktree remove {unmerged_wt}", r, r))
         self.assertIn("unmerged", G.block_reason("git branch -D feat-unmerged", r, r))
         self.assertIn("primary checkout", G.block_reason(f"git worktree remove {r}", r, r))
-
     def test_pre_done_flags_leftover_session_worktrees_after_merged_pr(self):
         pre_done = load("ce_pre_done_489", runtime_root(ROOT) / "pre_done_review.py")
         wt = self.base / "wt-leftover"; _wt_add(self.repo, "feat-leftover", wt)
@@ -569,28 +507,22 @@ class SessionCloseWorktreeCleanupTests(unittest.TestCase):
         self.assertTrue(any("leftover merged branch" in item for item in findings))
         git(self.repo, "worktree", "remove", str(wt)); git(self.repo, "branch", "-d", "feat-leftover")
         self.assertEqual([], pre_done.mechanical_problems(obs))
-
 class _RepoGuardBase(unittest.TestCase):
     def setUp(self):
         _setup_guard(self, repo=True); self.precious = self.repo / "precious.txt"; _w(self.precious, "only copy")
-
     def reason(self, command: str, cwd: Path | None = None) -> str: return G.block_reason(command, cwd or self.repo, self.repo)
     def _py(self, source: str) -> str: return "python3 - <<'PY'\n" + source + "\nPY"
     def _write_only(self) -> None: _w(self.repo / "only.txt", "only copy")
-
     def _ok(self, cmds) -> None:
         for cmd in cmds:
             with self.subTest(cmd=cmd): self.assertEqual("", self.reason(cmd))
-
     def _hit(self, cmds, *needles: str) -> None:
         for cmd in cmds:
             with self.subTest(cmd=cmd):
                 r = self.reason(cmd)
                 for n in needles: self.assertIn(n, r, cmd)
-
 class ConsolidatedDeleteGuard208Test(_RepoGuardBase):
     """Consolidated #208/#213/#217/#229/#230/#233/#496 delete guard parser suite."""
-
     def test_208_heredocs_quotes_and_computed_cd_allowed(self):
         for tail in ('T=$(mktemp -d); (cd "$T" && bash ./script.sh)', 'T=$(mktemp -d); ( cd "$T" && bash ./script.sh )', 'T=$(mktemp -d); cd "$T" && bash ./script.sh'):
             self.assertEqual("", self.reason("python3 - <<'PY'\nopen('script.sh','w').write(\"trap 'rm -f lock' EXIT\\n\")\nPY\n" + tail))
@@ -612,7 +544,6 @@ class ConsolidatedDeleteGuard208Test(_RepoGuardBase):
         self.assertEqual("", self.reason('T=$(mktemp -d); (cd "$T" && bash ./script.sh); rm -f keep.txt'))
         r = self.reason('T=$(mktemp -d); (cd "$T" && bash ./script.sh); rm -f precious.txt')
         self.assertIn("untracked", r); self.assertNotIn("cd to a computed path", r)
-
     def test_208_computed_cd_and_heredoc_real_deletes_refused(self):
         p = self.precious
         self._hit((
@@ -633,7 +564,6 @@ class ConsolidatedDeleteGuard208Test(_RepoGuardBase):
         self.assertIn("non-literal", self.reason(self._py("import shutil, sys\nshutil.rmtree(sys.argv[1])")))
         self._ok((f"cat <<'EOF'\n$(rm -rf {p})\nEOF", f"echo '$(rm -rf {p})'"))
         self.assertIn("unparsable delete", self.reason('rm -rf "unclosed'))
-
     def test_208_heredoc_pipes_cd_quotes_and_wrappers_refused(self):
         self._write_only(); P, O = "precious.txt", "only.txt"
         self._hit((
@@ -648,7 +578,6 @@ class ConsolidatedDeleteGuard208Test(_RepoGuardBase):
             f"coproc worker {{ rm -f {O}; }}", f"eval 'rm -f {O}'", f'eval "rm -f {O}"',
         ), "untracked", O)
         self._ok(("time echo ok", "eval 'echo ok'", '"$VENV/bin/python" -c "print(1)"', '"$MVN_BIN" test', 'MVN=/usr/bin/mvn; "$MVN" test'))
-
     def test_208_computed_heads_mv_split_vars_and_proc_sub(self):
         self._write_only()
         self._hit((
@@ -668,7 +597,6 @@ class ConsolidatedDeleteGuard208Test(_RepoGuardBase):
         self.assertEqual("", self.reason(f"mv -t target/backup {src}"))
         self._hit((*(f"{sh} <(printf 'rm -f only.txt\\n')" for sh in ("sh", "bash", "zsh", "dash", "source", ".")),), "shell process substitution")
         self._ok(("bash -c 'echo hi'", "source ./env.sh", ". ./env.sh"))
-
     def test_208_arith_fn_brace_getattr_and_time_stdbuf_busybox(self):
         self._write_only(); T, R = "/usr/bin/time", "rm -f only.txt"
         self._hit((
@@ -695,7 +623,6 @@ class ConsolidatedDeleteGuard208Test(_RepoGuardBase):
         self.assertIsNone(match("--o", ("--output", "--outfile"), ()))
         for opt, exp in (("--out=0", "flag"), ("--err=0", "flag"), ("--in=0", "flag"), ("--out", "value"), ("--error", "value")):
             self.assertEqual(exp, match(opt, (), ("--input", "--output", "--error")))
-
     def test_213_source_stdin_and_quoted_braces_and_cmd_sub_heads(self):
         self._write_only(); R, P = "rm -f only.txt", f"rm -f {self.precious}"
         for cmd in (
@@ -743,7 +670,6 @@ class ConsolidatedDeleteGuard208Test(_RepoGuardBase):
             "$(echo python3) -c \"import os; os.remove('only.txt')\"", f"$(echo env) {R}", "$(echo unlink) only.txt",
             "$(echo mv) only.txt /tmp/ce-delete-guard-213-dest", "$(echo perl) -e 'unlink(\"only.txt\")'", "$(echo /usr/bin/perl) -e 'unlink(\"only.txt\")'",
         ), "computed command head")
-
     def test_213_217_230_233_indirect_python_deletes(self):
         O, S, P = "import os\n", "import shutil\n", "from pathlib import Path\n"
         T, G, OB, B = "('only.txt')", "getattr(", "obj = object()\n", "from builtins import getattr as ga\n" + O
@@ -784,7 +710,6 @@ class ConsolidatedDeleteGuard208Test(_RepoGuardBase):
             "__builtins__['vars'](os)['getcwd']()", "builtins['vars'](os)['getcwd']()", f"{G}builtins, 'vars')(os)['getcwd']()", f"{G}__builtins__, 'vars')(os)['getcwd']()", "vars.__call__(os)['getcwd']()", "v = vars\nv.__call__(os)['getcwd']()",
         )
         self._ok(self._py(s) for s in allowed_py)
-
     def test_213_229_pipes_cat_eval_and_windows_heads(self):
         self._write_only(); R, ER, PR = "rm -f only.txt", "echo 'rm -f only.txt' | ", "printf "
         PY = "echo 'import os; os.remove(\"only.txt\")' | "
@@ -827,10 +752,8 @@ class ConsolidatedDeleteGuard208Test(_RepoGuardBase):
         for tok in (f"{W}..\\Temp\\ls.exe", r"C:\Temp\ls.exe", r"%SystemRoot%\System32\ls.exe", f"{W}ls.exe:evil", f"{W}ls.cmd", f"{W}ls.bat", f"{W}ls.com", f"{W}ls.exe.", f"{W}ls.exe ", f"{W}WindowsPowerShell\\v1.0\\ls.exe", f"\\\\?\\{W}ls.exe", r"\\Windows\System32\ls.exe", r"C:Windows\System32\ls.exe"):
             self.assertFalse(G._printed_head_is_safe(tok, system_root=WR), tok)
         if os.name != "nt": self.assertEqual("", G.block_reason("$(echo C:/Windows/System32/ls.exe) only.txt", self.repo))
-
 class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
     """Consolidated #237/#235/#240/#251/#262 delete guard & parser tests."""
-
     def test_237_mv_computed_heads_and_235_stop_job_and_docs(self):
         tree = self.repo / "allure-results"; tree.mkdir()
         for i in range(44): _w(tree / f"file-{i}.txt", "x")
@@ -860,7 +783,6 @@ class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
         self.assertIn("windows-mobile-start.md", _r(references_root(ROOT) / "execution-workflows.md"))
         durable = _r(references_root(ROOT) / "durable-jobs.md")
         self.assertIn("bounded timeout", durable); self.assertIn("windows-mobile-start.md", durable)
-
     def test_237_self_cleanup_and_fd_redirection_boundary(self):
         from runtime import worktree_overlay as wo
         from rules.operation_boundary_pkg import parser, policy
@@ -889,7 +811,6 @@ class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
             self.assertIsNone(policy.relayed_delete_block(benign))
         for blocked in ("cleanup --delete-code ABCD12", f"{dc}; cleanup --delete-code ABCD12", 'gh issue create --title "$(cleanup --delete-code ABCD12)"'):
             self.assertEqual("relayed-delete-code", policy.relayed_delete_block(blocked))
-
     def test_240_gh_heredoc_body_file_and_adversarial_bypasses(self):
         p, GH = self.precious, 'gh issue create --title "t" --body '
         self._ok((
@@ -924,7 +845,6 @@ class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
         self.assertRegex(_r(references_root(ROOT) / "preserved-decisions.md"), r"3[–-]5\s*min")
         for forbidden in (r"\bopenai\b", r"\banthropic\b", r"\bclaude[-_0-9]", r"\bgpt[-_0-9]", r"\bgemini[-_0-9]", r"\bdeepseek\b", r"\bqwen\b", r"\bgrok\b", r"\bopenrouter\b"):
             self.assertIsNone(re.search(forbidden, del_sec))
-
     def test_251_parser_case_continuations_and_arrays(self):
         R = "rm -rf precious.txt"
         self._hit((
@@ -956,7 +876,6 @@ class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
         t0 = time.monotonic(); big = "(" + ">/dev/null " * 4000 + "case x in x) echo ok;; esac)"
         self.assertEqual(len(big), G._scan_balanced_paren(big, 0)); self.assertLess(time.monotonic() - t0, 5.0)
         self.assertEqual(["rm -rf run.txt", "rm -rf sub.txt"], G._scan_array_cmd_subs("# $(rm -rf comment.txt)\n'$(rm -rf single.txt)' '<(rm -rf single2.txt)' '`rm -rf single3.txt`' $'$(rm -rf ansi.txt)' <(rm -rf run.txt) $(rm -rf sub.txt)"))
-
     def test_262_force_push_wrappers_and_251_marker_alignment(self):
         boundary = load("chaos_engine_operation_boundary_262", rules_root(ROOT) / "operation_boundary.py")
         gate = load("chaos_engine_test_quality_gate_251", rules_root(ROOT) / "quality_gate_tests.py")
@@ -1010,13 +929,11 @@ class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
         lines = {i: f"line {i}" for i in range(1, 3001)}; t0 = time.monotonic()
         self.assertFalse(gate._change_has_token(lines, list(lines.items()), tuple(f"missing-{i}:" for i in range(120))))
         self.assertLess(time.monotonic() - t0, 5.0)
-
     def test_854_gh_heredoc_prose_and_unquoted_sub_boundaries(self):
         p = self.precious
         self._ok(("gh issue create --title 't' --body-file - <<'EOF'\nDon't delete `rm -rf precious.txt` or use 'unmatched.\nEOF\n", "gh issue create --title 't' --body-file - <<EOF\nSee `don't delete` in prose\nEOF\n", "gh issue close 123 --body-file - <<'EOF'\ndon't delete\nEOF\n"))
         self._hit((f"gh issue create --title 't' --body-file - <<EOF\n$(rm -rf {p})\nEOF\n", f"gh issue create --title 't' --body-file - <<EOF\n`rm -rf {p}`\nEOF\n", f"gh issue create --title 't' --body-file - <<EOF\n$(rm -rf {p}\nEOF\n"), "untracked", "precious.txt")
         self._hit((f"gh issue create --title 't' --body-file - <<EOF\n`rm -rf {p}; echo 'unclosed`\nEOF\n", f"gh issue create --title 'unclosed --body-file - <<EOF\n`rm -rf {p}`\nEOF\n", f"gh issue create --title 'unclosed --body-file - <<EOF\n$(rm -rf {p}\nEOF\n"), "unparsable delete")
-
 class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     def test_merged_worktree_with_gitignored_caches_allows_force_remove_while_dirty_or_unmerged_blocks(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1030,7 +947,6 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
             self.assertIn("dirty/untracked", G._worktree_remove_reason(wt, forced=True)); untracked.unlink()
             _w(wt / "README.md", "unmerged\n"); git(wt, "add", "README.md"); git(wt, "commit", "-qm", "wip")
             self.assertIn("not merged", G._worktree_remove_reason(wt, forced=True))
-
     def test_814_non_shell_heredoc_bodies_stripped_for_relayed_delete_and_bootstrap(self):
         from rules.operation_boundary_pkg import policy
         gm = load("chaos_engine_guard_814", hooks_root(ROOT) / "guard.py")
@@ -1044,12 +960,10 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
             self.assertEqual("relayed-delete-code", policy.relayed_delete_block(c), c)
         for c in ("bash <<'EOF'\ncat > installer/bootstrap.py\nEOF\n", "bash<<'EOF'\ncat > installer/bootstrap.py\nEOF\n", f"env -u X sh <<'EOF'{BT}", f"timeout 5 bash <<'EOF'{BT}", "cat <<EOF > /tmp/ok.txt\n$(cp x installer/bootstrap.py > installer/bootstrap.py)\nEOF\n", "cat <<EOF > /tmp/ok.txt\n$(python3 -c \"print(1)\" > installer/bootstrap.py)\nEOF\n"):
             self.assertTrue(gm._command_writes_generated_bootstrap(c), c)
-
     def test_934_squash_merged_branch_force_delete_allowed(self):
         """#934 W2: git branch -D allowed when commit patch-id is already squash-merged into main."""
         with _PO(G, "_remote_default_branch_ref", return_value="origin/main"), _PO(G, "_git", side_effect=lambda _r, *a: mock.MagicMock(returncode=(0 if a and a[0] == "rev-parse" else 1), stdout="", stderr="")), _PO(G, "_branch_squash_merged_ok", return_value=True):
             self.assertEqual("", G._branch_force_delete_reason(Path("."), "feature/done"))
-
     def test_bash_conditional_runner_flags_and_conform_only_allowed(self):
         """#7251: bash [[ ... && "$CONFORM_ONLY" ... ]] conditionals do not trigger computed head false positives."""
         with _PO(G, "DEFAULT_ALLOW", ()), tempfile.TemporaryDirectory() as td:
@@ -1061,7 +975,6 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
             self.assertEqual("", G.block_reason('CONFORM_ONLY=echo; "$CONFORM_ONLY" hi', repo, repo))
             self.assertIn("precious.txt", G.block_reason('if [[ -f $(rm -f precious.txt) ]]; then echo ok; fi', repo, repo))
             self.assertNotEqual("", G.block_reason('if [[ (-f precious.txt)]]; then git branch -D main; fi', repo, repo))
-
     def test_972_override_catch22_temp_unlink_and_var_python(self):
         with _PO(G, "DEFAULT_ALLOW", ()), tempfile.TemporaryDirectory() as td:
             d = Path(td).resolve(); h = d / "h"; h.mkdir(); (d / "loose").mkdir()
@@ -1122,7 +1035,6 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
             "def f(d):\n t=d.with_name(f\"{'a/b'}.tmp\")" + EI + "t.unlink(missing_ok=True)",
         ):
             with self.assertRaises(G.Unsure, msg=bad): G._python_entries(P + bad)
-
     def test_1006_flag_gated_fresh_branch_bash_and_direct_parity(self):
         """#1006: unreached --fresh mv branch is skipped when flag absent; reachable/bypass cases still fail closed."""
         with _PO(G, "DEFAULT_ALLOW", ()), tempfile.TemporaryDirectory() as td:
@@ -1144,18 +1056,14 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
                 'fi\n',
             )
             os.chmod(narration, 0o755)
-            # Without --fresh: both bash <script> and direct <script> allow.
             self.assertEqual("", G.block_reason(f"bash {narration} --script s.md --mp3", repo, repo))
             self.assertEqual("", G.block_reason(f"{narration} --script s.md --mp3", repo, repo))
-            # With --fresh: both bash <script> and direct <script> refuse computed mv destination.
             for cmd in (
                 f"bash {narration} --script s.md --fresh",
                 f"{narration} --script s.md --fresh",
                 f"bash {narration} --script s.md --fresh=1",
             ):
                 self.assertIn("computed mv destination", G.block_reason(cmd, repo, repo), cmd)
-
-            # Fail-closed negative cases: bypass attempts must still refuse.
             adv_cases = [
                 ("reassigned.sh", 'FRESH=0\ncase "$1" in --fresh) FRESH=1;; esac\nFRESH=1\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
                 ("wildcard_case.sh", 'FRESH=0\ncase "$1" in --f*) FRESH=1;; esac\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
@@ -1198,6 +1106,5 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
                 p = repo / fname
                 _w(p, "#!/usr/bin/env bash\n" + body)
                 self.assertNotEqual("", G.block_reason(f"bash {p} {args}", repo, repo), fname)
-
 if __name__ == "__main__":
     unittest.main()

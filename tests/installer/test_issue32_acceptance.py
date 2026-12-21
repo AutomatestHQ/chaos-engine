@@ -1,7 +1,5 @@
 """Offline acceptance coverage for issue 32."""
-
 from __future__ import annotations
-
 import hashlib
 import io
 import json
@@ -13,14 +11,10 @@ import tempfile
 import zipfile
 from contextlib import contextmanager
 from pathlib import Path
-
 import unittest
-
 import pytest
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bash_path import posix_bash  # noqa: E402
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -34,43 +28,33 @@ from runtime.repo_layout import (  # noqa: E402
     installer_entry,
     installer_root,
 )
-
 def _boot():
     import importlib.util
-
     spec = importlib.util.spec_from_file_location("ce_boot_issue32", installer_entry(ROOT, "bootstrap.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def _file(text: str) -> tuple[str, str, bytes]:
     boot = _boot()
     raw = text.encode()
     return boot.payload_sha256(raw), boot.git_blob_sha1(raw), raw
-
 def _manifest(files: dict[str, bytes], commit: str) -> dict:
     boot = _boot()
     listed = {}
     for path, raw in files.items():
         listed[path] = {"sha256": boot.payload_sha256(raw), "gitBlobSha1": boot.git_blob_sha1(raw), "size": len(raw), "mode": "100644", }
     return {"commit": commit, "rootLayout": True, "files": listed}
-
 def _opener(payloads: dict[str, bytes]):
     calls = []
-
     class Response:
         def __init__(self, body: bytes):
             self._body = body
-
         def read(self, _limit=None):
             return self._body
-
         def __enter__(self):
             return self
-
         def __exit__(self, *_args):
             return False
-
     def open_url(request, timeout=60):
         url = request.full_url if hasattr(request, "full_url") else str(request)
         calls.append(url)
@@ -78,10 +62,8 @@ def _opener(payloads: dict[str, bytes]):
             if url.endswith(suffix):
                 return Response(body)
         raise OSError(f"missing {url}")
-
     open_url.calls = calls
     return open_url
-
 def test_noop_rerun_prints_779_unchanged_and_keeps_mtimes(tmp_path, capfd):
     boot = _boot()
     commit = "a" * 40
@@ -104,7 +86,6 @@ def test_noop_rerun_prints_779_unchanged_and_keeps_mtimes(tmp_path, capfd):
     assert (installed / "skills/chaos-engine/SKILL.md").stat().st_mtime_ns == before
     captured = capfd.readouterr()
     assert "0 updated, 0 added, 779 unchanged" in captured.err
-
 def test_one_file_change_downloads_one_blob(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_CACHE_DIR", str(tmp_path / "cache"))
     boot = _boot()
@@ -125,7 +106,6 @@ def test_one_file_change_downloads_one_blob(tmp_path, monkeypatch):
     kinds = {row["path"]: row["action"] for row in actions}
     assert kinds["payload/only.txt"] == "update"
     assert kinds["skills/chaos-engine/SKILL.md"] == "unchanged"
-
 def test_edited_keep_edits_crlf_and_stray(tmp_path):
     boot = _boot()
     commit = "c" * 40
@@ -159,7 +139,6 @@ def test_edited_keep_edits_crlf_and_stray(tmp_path):
     stray = list((project / ".chaos-engine-state" / "kept-edits").rglob("stray.txt"))
     assert stray and stray[0].read_bytes() == b"stray\n"
     assert not (source / "stray.txt").exists()
-
 def test_missing_file_restores_with_one_download(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_CACHE_DIR", str(tmp_path / "cache"))
     boot = _boot()
@@ -176,7 +155,6 @@ def test_missing_file_restores_with_one_download(tmp_path, monkeypatch):
     _source, actions = boot.materialize_manifest_sync(project, tmp_path / "dest", _manifest(files, commit), opener=opener, repository="acme/harness")
     assert boot.materialize_manifest_sync.downloads == 1
     assert {row["path"]: row["action"] for row in actions}["missing.txt"] == "restore"
-
 def test_staged_blob_is_not_downloaded_again(tmp_path):
     boot = _boot()
     commit = "e" * 40
@@ -192,7 +170,6 @@ def test_staged_blob_is_not_downloaded_again(tmp_path):
     boot.materialize_manifest_sync(project, tmp_path / "dest", _manifest(files, commit), opener=opener, repository="acme/harness")
     assert not any(call.endswith("/payload/one.txt") for call in opener.calls)
     assert (project / ".chaos-engine" / "payload").exists() is False
-
 def test_bad_hash_dotdot_and_link_leave_the_tree(tmp_path):
     boot = _boot()
     commit = "f" * 40
@@ -214,7 +191,6 @@ def test_bad_hash_dotdot_and_link_leave_the_tree(tmp_path):
     link.symlink_to(installed / "skills/chaos-engine/SKILL.md")
     with pytest.raises(ValueError, match="CE-INSTALL-FAILED"):
         boot.read_installed_file_index(project)
-
 def test_dry_run_verify_and_offline_cache(tmp_path, monkeypatch):
     boot = _boot()
     commit = "9" * 40
@@ -234,26 +210,20 @@ def test_dry_run_verify_and_offline_cache(tmp_path, monkeypatch):
     assert not (tmp_path / "dry").exists() or not any((tmp_path / "dry").rglob("*"))
     with pytest.raises(ValueError, match="offline cache miss"):
         boot.materialize_manifest_sync(project, tmp_path / "cold", _manifest({"skills/chaos-engine/SKILL.md": b"other\n"}, commit), opener=_opener({}), repository="acme/harness", offline=True, )
-
 def test_release_sha256_is_checked_before_blobs():
     boot = _boot()
     manifest = json.dumps({"commit": "a" * 40, "files": {"skills/chaos-engine/SKILL.md": {"sha256": "b" * 64}}}).encode()
     digest = hashlib.sha256(manifest).hexdigest()
     calls = []
-
     class Response:
         def __init__(self, body: bytes):
             self._body = body
-
         def read(self, _limit=None):
             return self._body
-
         def __enter__(self):
             return self
-
         def __exit__(self, *_args):
             return False
-
     def opener(request, timeout=60):
         url = request.full_url
         calls.append(url)
@@ -264,21 +234,16 @@ def test_release_sha256_is_checked_before_blobs():
         if url.endswith("chaosengine-manifest.json"):
             return Response(manifest)
         raise AssertionError(url)
-
     with pytest.raises(ValueError, match="CE-INSTALL-FAILED: release manifest sha256"):
         boot.verify_release_manifest("AutomatestHQ/chaos-engine", "0.4.20261115.5", opener)
     assert not any("/payload/" in call or call.endswith(".py") for call in calls)
     assert digest != "0" * 64
-
 def test_version_pin_hex_does_not_use_the_network():
     boot = _boot()
     pin = "ab" * 20
-
     def opener(*_args, **_kwargs):
         raise AssertionError("network")
-
     assert boot.resolve_version_pin("AutomatestHQ/chaos-engine", pin, opener) == pin
-
 def test_banner_source_link_and_no_color_spinner(monkeypatch):
     boot = _boot()
     marks = "\n".join(glyphs for glyphs, _mask in boot.BRAND_MARK_WIDE + boot.BRAND_MARK_STACK)
@@ -314,31 +279,24 @@ def test_banner_source_link_and_no_color_spinner(monkeypatch):
     quiet = boot.InstallReporter(stream=dumb)
     assert quiet._tty is False
     assert "ChaosEngine" not in dumb.getvalue() or "chaosengine-harness" not in dumb.getvalue()
-
 def test_ci_does_not_read_a_prompt(monkeypatch):
     boot = _boot()
     monkeypatch.setenv("CI", "1")
-
     class Boom:
         def readline(self):
             raise AssertionError("prompt")
-
     boot.confirm_operation("Download", input_stream=Boom(), output=io.StringIO())
-
 def test_from_bundle_does_not_open_a_url(tmp_path, monkeypatch):
     boot = _boot()
     bundle = tmp_path / "bundle.zip"
     script = "import sys\nprint('BUNDLE-OK')\nraise SystemExit(0)\n"
     with zipfile.ZipFile(bundle, "w") as archive:
         archive.writestr("install.py", script)
-
     def opener(*_args, **_kwargs):
         raise AssertionError("network")
-
     monkeypatch.setattr(boot.urllib.request, "urlopen", opener)
     monkeypatch.setattr("sys.argv", ["bootstrap.py", "--from-bundle", str(bundle), "--project", str(tmp_path / "project"), "--repository", "AutomatestHQ/chaos-engine", ], )
     assert boot.main() == 0
-
 def test_shell_and_wrappers_forward_flags_and_shaft_shims():
     sha = "cd" * 20
     flags = ["--dry-run", "--json", "--version", sha, "--hosts", "grok", "--without-caveman"]
@@ -388,10 +346,8 @@ def test_shell_and_wrappers_forward_flags_and_shaft_shims():
     assert _powershell_rewrite(invocation) == ("AutomatestHQ/chaos-engine", "main", "", "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/bootstrap.py", )
     assert _powershell_switch("-WithDesignSkills") == "--with-designskills"
     assert _powershell_switch("-WithoutShaftEngineUsers") == "--without-shaftengineusers"
-
 def _powershell_rewrite(text: str):
     import re
-
     match = re.search(r"https://raw\.githubusercontent\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/(.+?)/install\.(ps1|sh)\b", text, re.I, )
     repository = f"{match.group(1)}/{match.group(2)}"
     rest = match.group(3)
@@ -408,17 +364,13 @@ def _powershell_rewrite(text: str):
         prefix = ""
     bootstrap = "bootstrap.py" if not prefix else f"{prefix}/bootstrap.py"
     return repository, ref, prefix, f"https://raw.githubusercontent.com/{repository}/{ref}/{bootstrap}"
-
 def _powershell_switch(token: str) -> str:
     import re
-
     match = re.fullmatch(r"-(Without|With)([A-Za-z0-9]+)", token, re.I)
     return "--" + match.group(1).lower() + "-" + match.group(2).lower()
-
 def test_shell_argv_and_probe_ignore_a_store_python3_alias(tmp_path):
     """A python3 alias that writes UTF-16 must not fail flag checks or be selected."""
     import shutil
-
     system_python = shutil.which("python3")
     assert system_python
     alias = tmp_path / "python3"
@@ -454,14 +406,11 @@ def test_shell_argv_and_probe_ignore_a_store_python3_alias(tmp_path):
     probe_env.pop("JAVA_HOME", None)
     probe = subprocess.run([posix_bash(), str(ROOT / "install.sh")], cwd=ROOT, env=probe_env, capture_output=True, check=False, )
     assert probe.returncode == 0, probe.stderr
-    # Linux selects the real `python` after the alias. Windows selects `py -3` first.
     assert probe.stdout.strip() in {b"python", b"py"}
     assert b"\x00" not in probe.stdout
-
 def test_windows_py_launcher_keeps_dash_three_for_verify(tmp_path):
     """A Windows `py -3` selection must still pass `-3` into verify."""
     import shutil
-
     system_python = shutil.which("python3")
     assert system_python
     log = tmp_path / "py.log"
@@ -514,17 +463,14 @@ def test_windows_py_launcher_keeps_dash_three_for_verify(tmp_path):
     assert any("install.py" in line and line.startswith("-3 ") and line.endswith("verify") for line in recorded)
     assert "no-launcher" not in recorded
     assert b"VERIFY-RAN" in completed.stdout
-
 def test_docs_pin_block_and_flag_table():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     install = install_doc(ROOT).read_text(encoding="utf-8")
     assert "## Pin, verify, uninstall" in readme
-    # Default user-scope + project-scope one-liners (#595).
     assert readme.count("curl -fsSL") == 2
     assert "| `--dry-run`" in install
     assert "| `-DryRun`" in install
     assert "--version" in install and "-NoModifyPath" in install
-
 def _path_without_agent_clis() -> str:
     kept: list[str] = []
     for entry in os.environ.get("PATH", "").split(os.pathsep):
@@ -535,20 +481,16 @@ def _path_without_agent_clis() -> str:
             continue
         kept.append(entry)
     return os.pathsep.join(kept) or "/usr/bin:/bin"
-
 _INSTALL_MOD = None
-
 def _install():
     global _INSTALL_MOD
     if _INSTALL_MOD is None:
         import importlib.util
-
         spec = importlib.util.spec_from_file_location("ce_install_issue32_w61", installer_entry(ROOT, "install.py"))
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         _INSTALL_MOD = module
     return _INSTALL_MOD
-
 def _drop_overlay_imports(owner: unittest.TestCase | None = None) -> None:
     saved: dict[str, object] = {}
     for name in list(sys.modules):
@@ -561,7 +503,6 @@ def _drop_overlay_imports(owner: unittest.TestCase | None = None) -> None:
                     sys.modules.pop(name, None)
             sys.modules.update(saved)
         owner.addCleanup(_restore)
-
 @contextmanager
 def _install_env(env: dict[str, str]):
     saved = os.environ.copy()
@@ -571,7 +512,6 @@ def _install_env(env: dict[str, str]):
     finally:
         os.environ.clear()
         os.environ.update(saved)
-
 def _flatten_legacy_source(destination: Path) -> Path:
     """Pre-refactor checkout: overlay payload at repo root, no harness/ tree."""
     destination.mkdir(parents=True)
@@ -599,7 +539,6 @@ def _flatten_legacy_source(destination: Path) -> Path:
         elif child.is_file():
             shutil.copy2(child, target)
     return destination
-
 def _project_bytes(project: Path) -> dict[str, bytes]:
     snapshot: dict[str, bytes] = {}
     for path in sorted(project.rglob("*")):
@@ -607,7 +546,6 @@ def _project_bytes(project: Path) -> dict[str, bytes]:
             continue
         snapshot[path.relative_to(project).as_posix()] = path.read_bytes()
     return snapshot
-
 class LegacyToNewUpgradeTests(unittest.TestCase):
     def test_inplace_upgrade_from_flat_legacy_then_rollback(self):
         """#528 W6.2: flat-layout consumer survives harness/ upgrade and lossless rollback."""
@@ -684,7 +622,6 @@ class LegacyToNewUpgradeTests(unittest.TestCase):
                 for rel in ownership["files"]:
                     key = f".chaos-engine/{rel}"
                     self.assertEqual(prior.get(key), restored.get(key), key)
-
 class NewLayoutInstallTests(unittest.TestCase):
     def test_fresh_install_from_harness_installer_layout(self):
         """#528 W6.1: harness/ + installer/ source still installs a flat consumer overlay."""

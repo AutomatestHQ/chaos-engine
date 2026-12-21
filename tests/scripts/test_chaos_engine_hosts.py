@@ -1,9 +1,6 @@
 """Portable ChaosEngine host adapter tests (#4795)."""
-
 from __future__ import annotations
-
 import sys
-
 import errno
 import hashlib
 import json
@@ -19,7 +16,6 @@ import time
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -31,7 +27,6 @@ from runtime.repo_layout import harness_root, hooks_root, manifest_path, plugin_
 from tests.scripts.ce_installed_fixture import load_unregistered  # noqa: E402
 from tests.scripts.overlay_in_temp import lazy_session_overlay  # noqa: E402
 from tests.support.io_helpers import _TD, _TDP, _mk, _rt, _wt  # noqa: E402
-
 OVERLAY = lazy_session_overlay(ROOT)
 HOSTS = runtime_root(ROOT) / "hosts.py"
 TOOL = tool_entry(ROOT)
@@ -51,27 +46,19 @@ _COPILOT_HOOK_EVENTS = {
     "errorOccurred",
     "notification",
 }
-
 _GROK_EVENTS = ("session_start", "subagent_start", "user_prompt_submit", "pre_tool_use", "post_tool_use", "post_tool_use_failure", "stop", "subagent_stop", "session_end")
 _MAVEN_COMMIT = "4475ff6c61f23ea9a93cb6d5665a63235ef2ef36"
-
 def _mt_st(m, r): return m.maven_tools_cache_status(root=r)["status"]
-
 def _ms(m, p): return m.mempalace_runtime_status(p)["status"]
-
 def _ce(t): return _consumer(t, "# ChaosEngine\n", "utf-8")
 def _out(c): return c.stdout + c.stderr
 def _imp(m, p): return m.initialize_mempalace_runtime(p)
 def _inst1(m, p): return m.install(p, core_commit="1" * 40)
-
 def _none_map(m): return {k: None for k in m.managed_paths()}
-
 def _hosts():
     return load_unregistered("chaos_engine_hosts", HOSTS)
-
 def _tool():
     return load_unregistered("chaos_engine_tool", TOOL)
-
 def _rj(p: Path): return json.loads(_rt(p))
 def _wj(p: Path, obj, **kw): return _wt(p, json.dumps(obj, **kw))
 def _mk_wt(p: Path, text: str) -> Path:
@@ -121,14 +108,12 @@ def _fake_codex_runner(m, project: Path, root: Path, mkt: str, state: dict, call
             raise AssertionError(command)
         return _mock_json(value)
     return runner
-
 def _consumer(tmp: str, text: str = '# C\n', enc: str = 'utf-8') -> Path:
     p = Path(tmp) / 'consumer'
     s = p / '.chaos-engine' / 'skills' / 'chaos-engine' / 'SKILL.md'
     s.parent.mkdir(parents=True)
     s.write_text(text, encoding=enc)
     return p
-
 class _TmpConsumer:
     def __init__(self, text: str = '# C\n', enc: str = 'utf-8'):
         self._t, self._text, self._enc = _TD(), text, enc
@@ -141,7 +126,6 @@ class _TmpConsumer:
             raise
     def __exit__(self, *exc):
         return self._t.__exit__(*exc)
-
 def create_sqlite_exact_state(path: Path) -> None:
     database = sqlite3.connect(path)
     try:
@@ -175,7 +159,6 @@ def create_sqlite_exact_state(path: Path) -> None:
         database.commit()
     finally:
         database.close()
-
 def create_chroma_state(path: Path) -> None:
     database = sqlite3.connect(path)
     try:
@@ -199,29 +182,21 @@ def create_chroma_state(path: Path) -> None:
         database.commit()
     finally:
         database.close()
-
-# These suites pin the opted-in MCP rendering; the default (CLI-only)
-# catalog is covered by test_mcp_opt_in_6199 (#6199).
 _WITH_MCP = None
-
 def setUpModule():
     global _WITH_MCP
     import os as _os
     from unittest import mock as _mock
-
     _WITH_MCP = _mock.patch.dict(_os.environ, {"CHAOS_ENGINE_WITH_MCP": "1"})
     _WITH_MCP.start()
-
 def tearDownModule():
     if _WITH_MCP is not None:
         _WITH_MCP.stop()
-
 class ChaosEngineHostsTest(unittest.TestCase):
     def test_hook_receipt_reports_exact_hash_trust_and_restart_only_on_change(self):
         module = _hosts()
         with _TD() as temporary:
             project = _ce(temporary)
-
             first = _inst1(module, project)
             self.assertTrue(first["restartRequired"])
             self.assertEqual("review-required", first["hookTrust"])
@@ -229,7 +204,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertEqual(set(first["hookHashes"]), set(first["changedHooks"]))
             for digest in first["hookHashes"].values():
                 self.assertRegex(digest, r"^[0-9a-f]{64}$")
-
             second = _inst1(module, project)
             self.assertFalse(second["restartRequired"])
             self.assertEqual([], second["changedHooks"])
@@ -238,7 +212,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertEqual("review-required", status["hookTrust"])
             self.assertFalse(status["restartRequired"])
             self.assertEqual(second["hookHashes"], status["hookHashes"])
-
     def test_grok_runtime_requires_trust_and_complete_loaded_lifecycle(self):
         module = _hosts()
         healthy = {"projectTrusted": True, "hooks": [{"event": event, "target": "python3 .chaos-engine/hooks/guard.py"} for event in _GROK_EVENTS]}
@@ -258,7 +231,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertEqual("CE_GROK_INSPECT_FAILED", failed["code"])
             self.assertIs(False, failed["hooksLoaded"])
             self.assertNotIn("/hooks-trust", failed["detail"])
-
     def test_grok_runtime_treats_launch_py_hooks_as_loaded_when_trusted(self):
         """#8102: current hook commands call launch.py, not guard.py."""
         module = _hosts()
@@ -276,11 +248,9 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 self.assertEqual("sync-advisory", incomplete["status"], dropped)
                 self.assertIn(dropped, incomplete["detail"])
                 self.assertNotIn("/hooks-trust", incomplete["detail"])
-
     def test_grok_unbound_root_reports_pretool_hook_and_missing_rules(self):
         module = _hosts()
         command = "python3 .chaos-engine/hooks/launch.py grok"
-
         with _TDP() as project:
             loaded = {"projectRoot": None, "projectTrusted": False, "hooks": [{"event": "PreToolUse", "target": command}], "rules": [".grok/rules/other.md"], }
             state = module.grok_runtime_status(project, executable="grok", runner=lambda *_a, **_k: _cp_json(loaded))
@@ -293,7 +263,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertIs(True, listed["hooksLoaded"])
             self.assertNotIn("rules were not loaded", listed["detail"])
             self.assertNotIn("/hooks-trust", listed["detail"])
-
     def test_grok_user_hook_merges_pretooluse_under_temp_home(self):
         module = _hosts()
         with _TD() as temporary:
@@ -351,7 +320,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             )
             ran = subprocess.run(["bash", "-c", command], cwd=bound, input=b"{}", capture_output=True, env=env, check=False)
             self.assertEqual(0, ran.returncode, ran.stderr.decode(errors="replace"))
-            # Project launcher is on disk, so the user layer defers without Python (#546).
             self.assertFalse(log.is_file())
             project_doc = json.loads(module.lifecycle_hooks_document("grok").decode())
             start_command = project_doc["hooks"]["SessionStart"][0]["hooks"][0]["command"]
@@ -387,7 +355,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertEqual(str(grok_home / "hooks" / "chaos-engine.json"), env_state["path"])
             env_doc = _rj(grok_home / "hooks" / "chaos-engine.json")
             self.assertEqual({"PreToolUse"}, set(env_doc["hooks"]))
-
     def test_grok_user_plugin_skips_when_manifest_missing(self):
         module = _hosts()
         with _TDP() as project:
@@ -395,15 +362,12 @@ class ChaosEngineHostsTest(unittest.TestCase):
             decoy.mkdir(parents=True)
             _wt(decoy / "plugin.json", "{}\n")
             calls = []
-
             def runner(command, **kwargs):
                 calls.append(command)
                 return subprocess.CompletedProcess(command, 0, "", "")
-
             state = module.sync_grok_user_plugin(project, home=project / "home", executable="/usr/bin/grok", runner=runner)
             self.assertEqual({"status": "skipped", "detail": "plugin-missing", "path": str(project / "agent-plugins" / "chaos-engine")}, state)
             self.assertEqual([], calls)
-
     def test_codex_hook_file_is_configured_not_active(self):
         """#8103: a generated hooks.json is not evidence the hook ran."""
         module = _hosts()
@@ -428,7 +392,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertIn("not valid JSON", unsupported["detail"])
             absent = module.codex_hook_status(Path(temporary) / "empty")
             self.assertEqual("absent", absent["status"])
-
     def test_codex_registers_permission_model_and_interrupt(self):
         """#275: one Codex hook file gains the four official events."""
         module = _hosts()
@@ -455,7 +418,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertNotIn("matcher", hooks["PermissionRequest"][0])
         self.assertNotIn("matcher", hooks["Interrupt"][0])
         self.assertEqual("https://learn.chatgpt.com/docs/hooks", module._CODEX_HOOKS_DOC)
-
     def test_detected_client_plugins_are_registered_installed_and_verified(self):
         module = _hosts()
         with _TD() as temporary:
@@ -464,7 +426,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             activation_root, marketplace_name, plugin_id, version = module.activation_contract(project)
             state = {"codex_marketplace": False, "codex_plugins": set(), "claude_marketplace": False, "claude_plugins": set(), }
             calls = []
-
             def runner(command, **options):
                 calls.append((command, options.get("cwd")))
                 client = Path(command[0]).stem
@@ -504,20 +465,16 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 else:
                     raise AssertionError(command)
                 return _mock_json(value)
-
             receipt = module.activate_detected_plugins(project, runner=runner, which=lambda name: name)
             status = module.detected_plugin_status(project, runner=runner, which=lambda name: name)
-
             self.assertEqual({"codex:chaos-engine", "codex:caveman", "codex:ponytail", "codex:icm-architect", "claude:chaos-engine", "claude:caveman", "claude:ponytail", "claude:icm-architect", }, set(receipt["createdPlugins"]))
             self.assertNotIn("cavemanProxy", receipt)
             self.assertFalse(any(command and command[0] in {"npm", "caveman"} for command, _ in calls))
             self.assertTrue(all(item["status"] == "healthy" for item in status.values()))
             self.assertTrue(all(cwd == project for _, cwd in calls))
-
             module.uninstall(project, runner=runner, which=lambda name: name)
             self.assertFalse(any(state.values()))
             self.assertFalse(activation_root.exists())
-
     def test_restore_client_activation_uses_snapshot_plugin_set(self):
         module = _hosts()
         with _TD() as temporary:
@@ -527,23 +484,18 @@ class ChaosEngineHostsTest(unittest.TestCase):
             shutil.rmtree(root / "plugins/caveman")
             shutil.rmtree(root / "plugins/ponytail")
             shutil.rmtree(root / "plugins/icm-architect")
-
             activation = {"marketplaceName": marketplace_name, "bundleRoot": str(root), "ownedClients": ["codex"], "pluginVersion": "1.0.0", "claudeLocalBefore": None, }
             calls = []
-
             def runner(command, **_options):
                 calls.append(command)
                 return _mock_json({})
-
             module.restore_client_activation(project, activation, runner=runner, which=lambda name: name if name == "codex" else None)
-
             self.assertIn(["plugin", "marketplace", "add", str(root), "--json"], [command[1:] for command in calls if command[0] == "codex"])
             self.assertIn(["plugin", "add", f"{module.PLUGIN_NAME}@{marketplace_name}", "--json"], [command[1:] for command in calls if command[0] == "codex"])
             joined = " ".join(" ".join(command) for command in calls if command[0] == "codex")
             self.assertNotIn("caveman", joined)
             self.assertNotIn("ponytail", joined)
             self.assertNotIn("icm-architect", joined)
-
     def test_activation_marketplace_identity_is_collision_safe_across_projects(self):
         module = _hosts()
         with _TD() as temporary:
@@ -551,9 +503,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
             second = Path(temporary) / "second"
             for project in (first, second):
                 _plugin_manifest(project)
-
             self.assertNotEqual(module.activation_contract(first)[1], module.activation_contract(second)[1])
-
     def test_activation_bundle_uses_durable_user_data_root(self):
         module = _hosts()
         with _TD() as temporary:
@@ -562,10 +512,8 @@ class ChaosEngineHostsTest(unittest.TestCase):
             data_root = Path(temporary) / "user-data"
             with mock.patch.dict(module.os.environ, {"XDG_DATA_HOME": str(data_root)}):
                 root, marketplace_name, _, _ = module.activation_contract(project)
-
             self.assertEqual(data_root / "ChaosEngine/client-marketplaces" / marketplace_name, root)
             self.assertNotIn(".chaos-engine-state", str(root))
-
     def test_activation_removes_only_proven_stale_owned_marketplace(self):
         module = _hosts()
         with _TD() as temporary:
@@ -575,16 +523,12 @@ class ChaosEngineHostsTest(unittest.TestCase):
             stale_root = project / ".chaos-engine-state/client-marketplace"
             state = {"stale": True, "marketplace": False, "plugins": set()}
             calls = []
-
             def _err():
                 return mock.Mock(returncode=1, stdout="", stderr=f"Error: failed to load marketplace(s): - `{marketplace_name}` at {stale_root} marketplace root does not contain a supported manifest") if state["stale"] else None
             runner = _fake_codex_runner(module, project, root, marketplace_name, state, calls, remove_check=lambda _c: state.__setitem__("stale", False), list_err=_err)
-
             receipt = module.activate_detected_plugins(project, runner=runner, which=lambda name: name if name == "codex" else None)
-
             self.assertEqual("healthy", receipt["clients"]["codex"]["status"])
             self.assertEqual(1, sum(command[1:] == ["plugin", "marketplace", "remove", marketplace_name] for command in calls))
-
     def test_stale_owned_marketplaces_extracts_all_ce_owned_from_multi_error(self):
         module = _hosts()
         with _TD() as temporary:
@@ -606,7 +550,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             )
             self.assertEqual([first, second], module.stale_owned_marketplaces(error))
             self.assertEqual(first, module.stale_owned_marketplace(error))
-
     def test_activation_prunes_all_stale_owned_marketplaces_from_multi_error(self):
         module = _hosts()
         with _TD() as temporary:
@@ -615,12 +558,9 @@ class ChaosEngineHostsTest(unittest.TestCase):
             with mock.patch.dict(module.os.environ, {"XDG_DATA_HOME": str(data_root)}):
                 _inst1(module, project)
                 root, marketplace_name, _, _ = module.activation_contract(project)
-            # Synthetic CE-owned digests (not this project's live bundle) with missing
-            # roots after ~/.local/share/ChaosEngine cleanup — still CE-owned stales.
             stale_names = {"chaos-engine-" + ("a" * 12), "chaos-engine-" + ("b" * 12), }
             state = {"stale": set(stale_names), "marketplace": False, "plugins": set(), }
             calls = []
-
             def _err():
                 if not state["stale"]:
                     return None
@@ -632,16 +572,13 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 self.assertNotEqual(removed, "foreign-marketplace")
                 state["stale"].discard(removed)
             runner = _fake_codex_runner(module, project, root, marketplace_name, state, calls, remove_check=_rm, list_err=_err)
-
             with mock.patch.dict(module.os.environ, {"XDG_DATA_HOME": str(data_root)}):
                 receipt = module.activate_detected_plugins(project, runner=runner, which=lambda name: name if name == "codex" else None)
-
             self.assertEqual("healthy", receipt["clients"]["codex"]["status"])
             removed = [command[command.index("remove") + 1] for command in calls if "marketplace remove" in " ".join(command[1:])]
             self.assertEqual(stale_names, set(removed))
             self.assertEqual(2, len(removed))
             self.assertFalse(state["stale"])
-
     def test_multi_stale_error_never_removes_foreign_marketplace(self):
         module = _hosts()
         with _TD() as temporary:
@@ -654,7 +591,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             foreign_root = Path(temporary) / "foreign-marketplace"
             state = {"owned": True}
             calls = []
-
             def runner(command, **_options):
                 calls.append(list(command))
                 joined = " ".join(command[1:])
@@ -669,21 +605,17 @@ class ChaosEngineHostsTest(unittest.TestCase):
                     state["owned"] = False
                     return mock.Mock(returncode=0, stdout="{}", stderr="")
                 raise AssertionError(command)
-
             with mock.patch.dict(module.os.environ, {"XDG_DATA_HOME": str(data_root)}), self.assertRaisesRegex(RuntimeError, "marketplace root does not contain a supported manifest"):
                 module.activate_detected_plugins(project, runner=runner, which=lambda name: name if name == "codex" else None)
             removed = [command[command.index("remove") + 1] for command in calls if "marketplace remove" in " ".join(command[1:])]
             self.assertEqual([owned_name], removed)
-
     def test_detected_plugin_status_prunes_stale_marketplaces_before_list(self):
         """#7559: doctor plugin status must prune CE-owned stales before marketplace list."""
         module = _hosts()
         calls: list[str] = []
-
         def fake_remove(client, executable, project, *, runner=None):
             del executable, project, runner
             calls.append(f"prune:{client}")
-
         def fake_client_json(executable, arguments, project, runner=None, timeout=None):
             del executable, project, runner, timeout
             calls.append(" ".join(arguments))
@@ -692,7 +624,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             if arguments[:2] == ["plugin", "list"]:
                 return {"installed": []}
             raise AssertionError(arguments)
-
         with _TD() as temporary:
             project = Path(temporary)
             for name in ("chaos-engine", "caveman", "ponytail", "icm-architect"):
@@ -715,7 +646,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertIn("claude", status)
         self.assertEqual("prune:claude", calls[0])
         self.assertIn("plugin marketplace list --json", calls)
-
     def test_activation_preserves_unclassified_broken_marketplace(self):
         module = _hosts()
         with _TD() as temporary:
@@ -740,21 +670,17 @@ class ChaosEngineHostsTest(unittest.TestCase):
                     manifest.parent.mkdir(parents=True)
                     _wt(manifest, "{}\n")
                 cases.append((label, project, reported_name, reported_root))
-
             for label, project, reported_name, reported_root in cases:
                 calls = []
-
                 def runner(command, **_options):
                     calls.append(command)
                     return mock.Mock(returncode=1, stdout="", stderr=("Error: failed to load marketplace(s): " f"- `{reported_name}` at {reported_root} " "marketplace root does not contain a supported manifest"))
-
                 real_link_check = module.is_link_or_reparse
                 with self.subTest(case=label), mock.patch.object(module, "is_link_or_reparse", side_effect=lambda path: (label == "linked" and Path(path) == reported_root) or real_link_check(path)), self.assertRaisesRegex(
                     RuntimeError, "marketplace root does not contain a supported manifest"
                 ):
                     module.activate_detected_plugins(project, runner=runner, which=lambda name: name if name == "codex" else None)
                 self.assertFalse(any("marketplace remove" in " ".join(command[1:]) for command in calls))
-
     def test_failed_plugin_upgrade_restores_prior_bundle_and_activation_receipt(self):
         module = _hosts()
         with _TD() as temporary:
@@ -766,7 +692,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             old_manifest = root.joinpath("plugins/chaos-engine/.codex-plugin/plugin.json").read_bytes()
             module.install(project, core_commit="0" * 40)
             state = {"marketplace": True, "plugin": True}
-
             def runner(command, **_options):
                 joined = " ".join(command[1:])
                 if "marketplace list" in joined:
@@ -784,14 +709,11 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 else:
                     raise AssertionError(command)
                 return _mock_json(value)
-
             with self.assertRaisesRegex(RuntimeError, "injected plugin upgrade failure"):
                 module.activate_detected_plugins(project, runner=runner, which=lambda name: name if name == "codex" else None)
-
             receipt, _ = module.read_receipt(project)
             self.assertEqual(old_version, receipt["clientActivation"]["pluginVersion"])
             self.assertEqual(old_manifest, root.joinpath("plugins/chaos-engine/.codex-plugin/plugin.json").read_bytes())
-
     def test_failed_host_upgrade_restores_runtime_modules_and_preserves_foreign_files(self):
         module = _hosts()
         with _TD() as temporary:
@@ -804,29 +726,24 @@ class ChaosEngineHostsTest(unittest.TestCase):
             foreign.write_bytes(b"foreign-owned\n")
             real_desired_content = module.desired_content
             real_atomic_write = module.atomic_write
-
             def changed_content(*args, **kwargs):
                 desired = real_desired_content(*args, **kwargs)
                 desired["plugins/chaos-engine/hooks/kernel.py"] = b"new kernel\n"
                 desired["plugins/chaos-engine/hooks/lifecycle.py"] = b"new lifecycle\n"
                 desired["plugins/chaos-engine/skills/chaos-engine/SKILL.md"] = b"trigger\n"
                 return desired
-
             def fail_after_runtime_modules(root, path, content, before):
                 relative = path.relative_to(root).as_posix()
                 if relative == "plugins/chaos-engine/skills/chaos-engine/SKILL.md":
                     raise OSError("injected host upgrade failure")
                 return real_atomic_write(root, path, content, before)
-
             with mock.patch.object(module, "desired_content", side_effect=changed_content):
                 with mock.patch.object(module, "atomic_write", side_effect=fail_after_runtime_modules):
                     with self.assertRaisesRegex(OSError, "injected host upgrade failure"):
                         module.install(project, core_commit="2" * 40)
-
             for path, expected in prior.items():
                 self.assertEqual(expected, path.read_bytes(), path.name)
             self.assertEqual(b"foreign-owned\n", foreign.read_bytes())
-
     def test_cached_chaos_plugin_requires_both_runtime_modules(self):
         module = _hosts()
         with _TDP() as root:
@@ -852,14 +769,12 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 _mk(installed_path.parent)
                 _wt(source_path, relative)
                 _wt(installed_path, relative)
-
             self.assertTrue(module.cached_plugin_matches(str(installed), source))
             for relative in ("hooks/kernel.py", "hooks/launch.js", "hooks/launch.py", "hooks/lifecycle.py", "hooks/matchers.json"):
                 missing = installed / relative
                 missing.unlink()
                 self.assertFalse(module.cached_plugin_matches(str(installed), source), relative)
                 _wt(missing, relative)
-
     def setUp(self):
         self.runtime_state = tempfile.TemporaryDirectory()
         self.runtime_environment = mock.patch.dict(
@@ -868,17 +783,13 @@ class ChaosEngineHostsTest(unittest.TestCase):
             clear=False,
         )
         self.runtime_environment.start()
-
     def tearDown(self):
         self.runtime_environment.stop()
         self.runtime_state.cleanup()
-
     def _assert_ms(self, m, p, exp="recovery-required"):
         self.assertEqual(exp, _ms(m, p))
-
     def _assert_mt(self, m, r, exp="invalid"):
         self.assertEqual(exp, _mt_st(m, r))
-
     def _assert_blocked(self, completed, token, absent=None, *, check_rc=True, stderr=True):
         rendered = _out(completed) if stderr else completed.stdout
         if check_rc:
@@ -889,18 +800,15 @@ class ChaosEngineHostsTest(unittest.TestCase):
         if absent is not None:
             self.assertNotIn(absent, rendered)
         return payload
-
     def _symlink_or_skip(self, link: Path, target: Path, *, is_dir: bool = True):
         try:
             link.symlink_to(target, target_is_directory=is_dir)
         except OSError as error:
             self.skipTest(f"directory links unavailable: {error}" if is_dir else f"symlinks unavailable: {error}")
-
     def _shaft_resolver(self, temporary: str, body: str) -> Path:
         shaft = Path(temporary) / "shaft"
         _mk_wt(shaft / "tools/repository-map/resolve_mempalace.py", body)
         return shaft
-
     def _assert_hook_merge_preserves(self, relative: str):
         module = _hosts()
         with _TmpConsumer() as project:
@@ -914,7 +822,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertIn("Stop", merged["hooks"])
             module.uninstall(project)
             self.assertEqual(original, _rj(hook_path))
-
     def test_validate_path_rejects_a_path_outside_the_project(self):
         module = _hosts()
         with _TDP() as root:
@@ -922,7 +829,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             project.mkdir()
             with self.assertRaisesRegex(ValueError, "escapes the project"):
                 module.validate_path(project, root / "outside.txt")
-
     def test_five_host_adapters_route_to_one_installed_skill(self):
         module = _hosts()
         with _TD() as temporary:
@@ -930,9 +836,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
             core = project / ".chaos-engine"
             core.joinpath("skills/chaos-engine").mkdir(parents=True)
             core.joinpath("skills/chaos-engine/SKILL.md").write_text("# ChaosEngine\n")
-
             receipt = module.install(project)
-
             expected = {
                 "codex": project / ".agents/skills/chaos-engine/SKILL.md",
                 "claude": project / ".claude/skills/chaos-engine/SKILL.md",
@@ -946,12 +850,10 @@ class ChaosEngineHostsTest(unittest.TestCase):
             for path in expected.values():
                 self.assertIn(".chaos-engine", _rt(path))
             self.assertFalse((project / ".gemini/skills/chaos-engine/SKILL.md").is_file())
-
     def test_gemini_settings_omit_windows_mcp_keys_and_skill_is_not_duplicated(self):
         module = _hosts()
         with _TmpConsumer() as project:
             _inst1(module, project)
-
             text = project.joinpath(".gemini/settings.json").read_text(encoding="utf-8")
             settings = json.loads(text)
             self.assertNotIn("commandWindows", text)
@@ -966,7 +868,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertIn("commandWindows", project.joinpath(".mcp.json").read_text(encoding="utf-8"))
             codex = _rt(project.joinpath(".codex/config.toml"))
             self.assertIn('commandWindows = "py"', codex)
-
             planted = b"---\nname: chaos-engine\n---\n\nOld gemini skill.\n"
             skill = project / ".gemini/skills/chaos-engine/SKILL.md"
             _mk(skill.parent)
@@ -982,24 +883,19 @@ class ChaosEngineHostsTest(unittest.TestCase):
             hosts["gemini"] = ".gemini/skills/chaos-engine/SKILL.md"
             receipt["hosts"] = hosts
             _write_receipt(module, project, receipt)
-
             upgraded = module.install(project, core_commit="2" * 40)
-
             self.assertFalse(skill.is_file())
             self.assertEqual(".agents/skills/chaos-engine/SKILL.md", upgraded["hosts"]["gemini"])
             upgraded_text = project.joinpath(".gemini/settings.json").read_text(encoding="utf-8")
             self.assertNotIn("commandWindows", upgraded_text)
             self.assertNotIn("argsWindows", upgraded_text)
-
     def test_host_configs_use_project_relative_local_runtime_launchers(self):
         module = _hosts()
         with _TmpConsumer() as project:
             module.install(project)
-
             claude = _rj(project.joinpath(".mcp.json"))
             gemini = _rj(project.joinpath(".gemini/settings.json"))
             codex = _rt(project.joinpath(".codex/config.toml"))
-
             for config in (claude, gemini):
                 servers = config["mcpServers"]
                 self.assertEqual({"chaosengine-memory", "chaosengine-mempalace", "context7", "chrome-devtools-mcp", }, set(servers))
@@ -1034,9 +930,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertNotIn('"--palace"', codex)
             self.assertIn("MEMPALACE_BACKEND = \"sqlite_exact\"", codex)
             self.assertIn("MEMPALACE_EMBEDDING_MODEL = \"minilm\"", codex)
-
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_checked_in_mcp_configs_have_one_mempalace_registration.
-
     def test_claude_fresh_install_registers_post_compact(self):
         module = _hosts()
         self.assertIn("PreCompact", module.CLAUDE_HOOK_EVENTS)
@@ -1056,15 +949,11 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertLessEqual(len(command), module.HOOK_COMMAND_MAX_CHARS, field)
             self.assertNotIn("PermissionRequest", command)
             self.assertNotIn("Elicitation", command)
-
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_complete_host_harness_installs_inventory_roles_hooks_and_plugin.
-
     def test_lifecycle_hook_denies_outside_an_installed_project(self):
         module = _hosts()
         document = json.loads(module.lifecycle_hooks_document("codex"))
         handler = document["hooks"]["PreToolUse"][0]["hooks"][0]
         command = handler["commandWindows"] if os.name == "nt" else handler["command"]
-
         with _TD() as temporary:
             self._seed_launch(temporary)
             completed = subprocess.run(  # nosec B602 - generated fixed hook command.
@@ -1076,21 +965,17 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 text=True,
                 check=False,
             )
-
         self.assertNotEqual(0, completed.returncode, completed.stdout)
         payload = self._assert_blocked(completed, module.LAUNCH_GUARD_UNAVAILABLE, check_rc=False)
         self.assertNotEqual({}, payload)
-
     def _glc(self, m): return self._guard_locator_command(m)
     def _guard_locator_command(self, module):
         return module.chaos_guard_locator_command(windows=os.name == "nt", host="codex")
-
     def _plant_guard_later(self, root, delay_s=0.35):
         del delay_s
         destination = Path(root) / ".chaos-engine" / "hooks"
         _mk(destination)
         _wt(destination / "guard.py", "print('{}')\n")
-
     def _seed_launch(self, root):
         """#7667: short commands need launch.py under cwd."""
         dest = Path(root) / ".chaos-engine" / "hooks"
@@ -1099,7 +984,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         source = hooks_root(ROOT) / "launch.py"
         if not target.exists():
             target.write_bytes(source.read_bytes())
-
     def _run_locator(self, command, cwd, env, timeout=15):
         self._seed_launch(cwd)
         return subprocess.run(  # nosec B602 - generated fixed hook command.
@@ -1113,7 +997,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             env=env,
             timeout=timeout,
         )
-
     def test_lifecycle_hook_waits_then_runs_when_guard_reappears_during_install(self):
         """#7425: journal present → wait for guard.py instead of permanent deny."""
         module = _hosts()
@@ -1130,7 +1013,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertNotIn(module.LAUNCH_GUARD_TEMPORARILY_UNAVAILABLE, rendered, rendered)
             self.assertEqual(0, completed.returncode, rendered)
             self.assertTrue(guard.is_file())
-
     def test_lifecycle_hook_temp_denies_after_wait_when_install_marker_stays(self):
         """#7425: timeout with journal still present → temporary retryable deny."""
         module = _hosts()
@@ -1141,7 +1023,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             env = {**os.environ, "CHAOS_ENGINE_GUARD_WAIT_MS": "400"}
             completed = self._run_locator(command, temporary, env)
         self._assert_blocked(completed, module.LAUNCH_GUARD_TEMPORARILY_UNAVAILABLE, "repair the original installation")
-
     def test_lifecycle_hook_backup_next_marker_temp_and_success(self):
         """#7492: .chaos-engine.backup.next drives wait (timeout TEMP + success)."""
         module = _hosts()
@@ -1156,7 +1037,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self._plant_guard_later(root)
             ok = self._run_locator(command, temporary, env_ok)
             self.assertEqual(0, ok.returncode, ok.stdout + ok.stderr)
-
     def test_lifecycle_hook_stage_marker_temp_and_success(self):
         """#7492: .chaos-engine-stage-* drives wait (timeout TEMP + success)."""
         module = _hosts()
@@ -1171,7 +1051,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self._plant_guard_later(root)
             ok = self._run_locator(command, temporary, env_ok)
             self.assertEqual(0, ok.returncode, ok.stdout + ok.stderr)
-
     def test_lifecycle_hook_markers_cleared_mid_wait_permanent_deny(self):
         """#7492: markers gone after deadline → permanent deny (re-sample)."""
         module = _hosts()
@@ -1184,7 +1063,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             env = {**os.environ, "CHAOS_ENGINE_GUARD_WAIT_MS": "400"}
             completed = self._run_locator(command, temporary, env)
         self._assert_blocked(completed, module.LAUNCH_GUARD_UNAVAILABLE, module.LAUNCH_GUARD_TEMPORARILY_UNAVAILABLE)
-
     def test_lifecycle_hook_invalid_wait_ms_still_emits_deny_json(self):
         """#7492: CHAOS_ENGINE_GUARD_WAIT_MS garbage → JSON deny; parse defaults to 60s."""
         module = _hosts()
@@ -1201,7 +1079,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         script = module._locator_script("codex")
         self.assertIn("wait_budget_s", script)
         self.assertIn("except (TypeError,ValueError)", script)
-
     def test_lifecycle_hook_invalid_wait_ms_with_markers_waits(self):
         """#7492/#7434: markers + invalid WAIT_MS must not NaN-instant; default 60s (JS parity)."""
         module = _hosts()
@@ -1210,8 +1087,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self._seed_launch(temporary)
             _wt(Path(temporary, ".chaos-engine.transaction.json"), '{"operation":"install"}\n')
             env = {**os.environ, "CHAOS_ENGINE_GUARD_WAIT_MS": "not-a-number"}
-            # Invalid env defaults to 60s; with markers the locator must still be
-            # waiting after 1.5s (NaN would exit TEMP instantly).
             planter = subprocess.Popen(  # nosec B602 - generated fixed hook command.
                 command,
                 shell=True,
@@ -1228,7 +1103,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 try:
                     planter.wait(timeout=0.35)
                 except subprocess.TimeoutExpired:
-                    # Expected: default 60s wait still running after a short probe.
                     pass
                 self.assertIsNone(planter.poll(), "invalid WAIT_MS with markers must wait (default 60s), not NaN-instant exit")
             finally:
@@ -1245,7 +1119,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                     with contextlib.suppress(Exception):
                         planter.wait(timeout=5)
         self.assertEqual(60.0, module.guard_wait_budget_seconds("not-a-number"))
-
     def test_lifecycle_hook_negative_wait_ms_with_markers_temps_immediately(self):
         """#7434: negative WAIT_MS → 0s budget; markers still present → TEMP deny."""
         module = _hosts()
@@ -1256,13 +1129,10 @@ class ChaosEngineHostsTest(unittest.TestCase):
             completed = self._run_locator(command, temporary, env)
         self._assert_blocked(completed, module.LAUNCH_GUARD_TEMPORARILY_UNAVAILABLE, module.LAUNCH_GUARD_UNAVAILABLE)
         self.assertEqual(0.0, module.guard_wait_budget_seconds("-5"))
-
     def test_inline_launch_reports_missing_cwd_without_private_paths(self):
-
         module = _hosts()
         launch = str((hooks_root(ROOT) / "launch.py").resolve())
         event = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash"})
-
         with _TD() as temporary:
             gone = Path(temporary) / "missing-cwd"
             gone.mkdir()
@@ -1287,7 +1157,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 text=True,
                 check=False,
             )
-
         self.assertEqual(0, completed.returncode, completed.stderr)
         lines = completed.stdout.splitlines()
         self.assertGreaterEqual(len(lines), 2, completed.stdout)
@@ -1299,7 +1168,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertIn("repository working directory unavailable", rendered)
         self.assertNotIn(private, rendered)
         self.assertNotRegex(rendered, r"(?i)\b(git clone|remount|worktree add|os\.chdir\()\b")
-
     def test_is_unusable_launch_cwd_detects_missing_path(self):
         """#7515: ghost-cwd helper treats a deleted path as unusable."""
         module = _hosts()
@@ -1311,7 +1179,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             shutil.rmtree(private)
             self.assertTrue(module.is_unusable_launch_cwd(private))
             self.assertNotIn(str(private), module.LAUNCH_CWD_UNAVAILABLE)
-
     def test_inline_launch_denies_ghost_cwd_without_parent_walk(self):
         """#7515: getcwd returning a deleted path must deny CWD, not walk to a repo guard."""
         module = _hosts()
@@ -1319,7 +1186,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertIn("def usable_cwd():", script)
         self.assertIn("missing=not start.exists()", script)
         event = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash"})
-        # Temp under the repo so a parent walk would find .chaos-engine/hooks/guard.py.
         with tempfile.TemporaryDirectory(dir=str(ROOT)) as temporary:
             gone = Path(temporary) / "missing-cwd"
             gone.mkdir()
@@ -1341,24 +1207,20 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertIn(module.LAUNCH_CWD_UNAVAILABLE, rendered)
         self.assertNotIn(module.LAUNCH_GUARD_UNAVAILABLE, rendered)
         self.assertNotIn(private, rendered)
-
     def test_launch_preflight_maps_stale_and_disconnected_errnos(self):
         module = _hosts()
         for code in (errno.ENOENT, getattr(errno, "ESTALE", 116), getattr(errno, "ENOTCONN", 107)):
             self.assertTrue(module.is_cwd_unavailable_errno(code), code)
-        # #7667: errno mapping lives in hooks/launch.py (short command is a pointer).
         launch = _rt(hooks_root(ROOT) / "launch.py")
         for token in ("ESTALE", "ENOTCONN", "ENOENT"):
             self.assertIn(token, launch)
         self.assertIn("repository working directory unavailable", launch)
         for forbidden in ("git clone", "worktree add", "os.chdir(", "subprocess"):
             self.assertNotIn(forbidden, launch)
-
     def test_generated_host_hooks_share_preventive_and_observational_matchers(self):
         module = _hosts()
         preventive = module.PRE_TOOL_MATCHER
         observational = module.POST_TOOL_MATCHER
-
         for tool in ("Read", "read_file", "Grep", "Glob", "list_dir"):
             self.assertIsNotNone(re.fullmatch(preventive, tool), tool)
         for tool in ("WebSearch", "WebFetch", "web__run"):
@@ -1369,7 +1231,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertIsNotNone(re.fullmatch(observational, tool), tool)
         for tool in ("Bash", "PowerShell", "apply_patch", "Write", "spawn_agent"):
             self.assertIsNotNone(re.fullmatch(preventive, tool), tool)
-
         for host in ("codex", "claude", "grok"):
             hooks = json.loads(module.lifecycle_hooks_document(host))["hooks"]
             self.assertEqual(preventive, hooks["PreToolUse"][0]["matcher"])
@@ -1378,7 +1239,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 self.assertNotIn("PostToolUseFailure", hooks)
             else:
                 self.assertEqual(observational, hooks["PostToolUseFailure"][0]["matcher"])
-
         claude_hooks = _rj(OVERLAY / ".claude/settings.json")["hooks"]
         codex_hooks = _rj(OVERLAY / ".codex/hooks.json")["hooks"]
         for hooks in (claude_hooks, codex_hooks):
@@ -1386,15 +1246,12 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertEqual(observational, hooks["PostToolUse"][0]["matcher"])
         self.assertEqual(observational, claude_hooks["PostToolUseFailure"][0]["matcher"])
         self.assertNotIn("PostToolUseFailure", codex_hooks)
-
         gemini = json.loads(module.gemini_hooks_document())["hooks"]
         self.assertEqual(preventive, gemini["BeforeTool"][0]["matcher"])
         self.assertEqual(observational, gemini["AfterTool"][0]["matcher"])
-
         launcher = _rt(hooks_root(ROOT) / "launch.js")
         self.assertLess(launcher.index("matchesHook()"), launcher.index("guardPath();"))
         self.assertIn("matchers.json", launcher)
-
     def test_plugin_marketplace_preserves_unrelated_entries(self):
         module = _hosts()
         with _TmpConsumer() as project:
@@ -1406,7 +1263,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 "plugins": [{"name": "unrelated", "source": {"source": "local", "path": "vendor/unrelated"}, "policy": {"installation": "AVAILABLE", "authentication": "ON_USE"}, "category": "Developer Tools", }],
             }
             _wj(marketplace_path, original)
-
             module.install(project)
             merged = _rj(marketplace_path)
             self.assertEqual(["unrelated", "chaos-engine", "caveman", "ponytail", "icm-architect"], [item["name"] for item in merged["plugins"]])
@@ -1418,7 +1274,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                     self.assertNotIn(".", path.split("/"))
             module.uninstall(project)
             self.assertEqual(original, _rj(marketplace_path))
-
     def test_added_host_route_upgrades_without_rewriting_shared_routes(self):
         module = _hosts()
         with _TmpConsumer() as project:
@@ -1429,16 +1284,13 @@ class ChaosEngineHostsTest(unittest.TestCase):
             previous["gemini"] = ".gemini/skills/chaos-engine/SKILL.md"
             receipt["hosts"] = previous
             _write_receipt(module, project, receipt)
-
             upgraded = module.install(project, core_commit="2" * 40)
-
             self.assertEqual(module.host_routes()["antigravity"], "AGENTS.md")
             self.assertEqual(".agents/skills/chaos-engine/SKILL.md", module.host_routes()["gemini"])
             self.assertFalse((project / ".gemini/skills/chaos-engine/SKILL.md").is_file())
             self.assertEqual(module.host_routes(), upgraded["hosts"])
             self.assertEqual(module.host_routes(), module.read_receipt(project)[0]["hosts"])
             self.assertEqual("healthy", module.verify(project, core_commit="2" * 40)["status"])
-
     def test_legacy_host_receipt_updates_to_complete_harness(self):
         module = _hosts()
         legacy_paths = (
@@ -1466,9 +1318,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
                     path.unlink()
             _wt(project.joinpath(".gitignore"), "user-owned-rule/\n")
             _write_receipt(module, project, receipt)
-
             receipt = module.install(project, core_commit="2" * 40)
-
             self.assertEqual(set(module.managed_paths()), set(receipt["after"]))
             installed_hook = project / "plugins/chaos-engine/hooks/session_scratch.py"
             self.assertTrue(installed_hook.is_file())
@@ -1479,20 +1329,16 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 self.assertEqual((hooks_root(ROOT) / name).read_bytes(), installed_hook.read_bytes(), name)
             self.assertEqual("healthy", module.verify(project, core_commit="2" * 40)["status"])
             self.assertTrue(project.joinpath(".gitignore").read_text().startswith("user-owned-rule/"))
-
     def test_codex_hooks_preserve_unrelated_events(self):
         self._assert_hook_merge_preserves(".codex/hooks.json")
-
     def test_source_repository_registers_copilot_hooks_through_kernel_launcher(self):
         def module_hosts():
             return _hosts()
-
         document = _rj(OVERLAY / ".github/hooks/chaos-engine.json")
         self.assertEqual(1, document["version"])
         self.assertEqual(_COPILOT_HOOK_EVENTS, set(document["hooks"]))
         for event, handlers in document["hooks"].items():
             self.assertEqual(1, len(handlers))
-            # #6632: shared Python launcher with the event, run from the repo root.
             self.assertEqual(module_hosts().copilot_launcher_command(event), handlers[0]["bash"])
             self.assertEqual(module_hosts().chaos_guard_locator_command(windows=True, host="copilot", event=event), handlers[0]["powershell"])
             self.assertEqual(".", handlers[0]["cwd"])
@@ -1501,10 +1347,8 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertNotIn("matcher", handlers[0])
             self.assertNotIn("http", str(handlers[0].get("type")))
             self.assertNotIn("node ", handlers[0]["bash"])
-
     def test_grok_hooks_preserve_unrelated_events(self):
         self._assert_hook_merge_preserves(".grok/hooks/lifecycle.json")
-
     def test_copilot_cli_hooks_preserve_foreign_handlers_and_metadata(self):
         module = _hosts()
         with _TmpConsumer() as project:
@@ -1512,7 +1356,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             hook_path.parent.mkdir(parents=True)
             original = {"version": 1, "ownerMetadata": {"preserve": True}, "hooks": {"SessionStart": [{"type": "command", "bash": "python tools/user-hook.py"}]}, }
             _wj(hook_path, original)
-
             module.install(project)
             merged = _rj(hook_path)
             self.assertEqual({"preserve": True}, merged["ownerMetadata"])
@@ -1522,7 +1365,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertIn("preToolUse", merged["hooks"])
             module.uninstall(project)
             self.assertEqual(original, _rj(hook_path))
-
     def test_hook_cleanup_removes_only_owned_handlers_from_mixed_group(self):
         module = _hosts()
         source = {
@@ -1534,7 +1376,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         cleaned = json.loads(module.without_chaos_hooks(json.dumps(source).encode(), "test"))
         self.assertEqual("python tools/my-guard.py", cleaned["hooks"]["PreToolUse"][0]["hooks"][0]["command"])
         self.assertIn("Custom", cleaned["hooks"])
-
     def test_hook_content_strips_owned_commands_before_append(self):
         module = _hosts()
         before = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python3 .chaos-engine/hooks/guard.py"}, {"type": "command", "command": "python3 tools/keep.py"}, ], }], }, }
@@ -1544,7 +1385,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertIn("python3 tools/keep.py", commands)
         self.assertIn("python3 .chaos-engine/hooks/launch.py", commands)
         self.assertNotIn("python3 .chaos-engine/hooks/guard.py", commands)
-
     def test_old_chaosengine_instruction_block_is_replaced(self):
         module = _hosts()
         module.consume_merge_handoffs()
@@ -1559,10 +1399,8 @@ class ChaosEngineHostsTest(unittest.TestCase):
         kept = module.merge_instruction(foreign.encode(), block, relative="AGENTS.md")
         self.assertEqual(foreign.encode(), kept)
         self.assertTrue(module.consume_merge_handoffs())
-
     def test_upgrade_removes_matching_retired_receipt_files_and_keeps_edits(self):
         import base64
-
         module = _hosts()
         with _TmpConsumer() as project:
             _inst1(module, project)
@@ -1581,7 +1419,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertFalse((project / retired).exists())
             self.assertEqual(changed, (project / edited).read_bytes())
             self.assertTrue((project / "plugins/chaos-engine/hooks/guard.py").is_file())
-
     def test_unrelated_claude_marketplace_coexists_and_uninstall_restores_exact_bytes(self):
         module = _hosts()
         with _TmpConsumer() as project:
@@ -1589,7 +1426,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             path.parent.mkdir(parents=True)
             original = b'{\n  "name": "user-marketplace",\n  "owner": {"name": "User"},\n  "custom": true,\n  "plugins": [{"name": "user-plugin", "source": "./user"}]\n}\n'
             path.write_bytes(original)
-
             module.install(project)
             installed = json.loads(_rt(path))
             self.assertEqual("user-marketplace", installed["name"])
@@ -1599,7 +1435,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertEqual(["chaos-engine", module.CAVEMAN_PLUGIN_NAME, module.PONYTAIL_PLUGIN_NAME, module.ICM_ARCHITECT_PLUGIN_NAME, ], [item["name"] for item in installed["plugins"][1:]])
             module.uninstall(project)
             self.assertEqual(original, path.read_bytes())
-
     def test_known_claude_plugin_version_is_normalized_without_losing_foreign_plugins(self):
         module = _hosts()
         module.consume_merge_handoffs()
@@ -1613,9 +1448,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 ],
             }
         ).encode()
-
         rendered = json.loads(module.desired_content(before, plugin_version="2.0.0")[".claude-plugin/marketplace.json"])
-
         self.assertEqual({"name": "user-plugin", "source": "./user", "permissions": ["keep"]}, rendered["plugins"][0])
         self.assertEqual("2.0.0", rendered["plugins"][1]["version"])
         self.assertEqual("./plugins/chaos-engine", rendered["plugins"][1]["source"])
@@ -1624,7 +1457,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         for item in rendered["plugins"]:
             if item["name"] in {"chaos-engine", "caveman", "ponytail", "icm-architect"}:
                 self.assertTrue(str(item["source"]).startswith("./"), item["name"])
-
     def test_claude_marketplace_source_keeps_dot_slash_prefix(self):
         module = _hosts()
         documents = module.marketplace_documents("chaos-engine-abc", "1.2.3")
@@ -1637,7 +1469,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertEqual(expected, [item["source"]["path"] for item in agents])
         for path in (item["source"]["path"] for item in codex):
             self.assertTrue(path.startswith("./"))
-
     def test_dotted_plugin_source_is_adopted_on_upgrade(self):
         module = _hosts()
         before = _none_map(module)
@@ -1655,9 +1486,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertEqual("vendor/unrelated", rows["unrelated"]["source"]["path"])
         self.assertEqual("plugins/chaos-engine", rows["chaos-engine"]["source"]["path"])
         self.assertNotIn(".", rows["chaos-engine"]["source"]["path"].split("/"))
-
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_source_checkout_keeps_tracked_marketplace_and_omits_maven.
-
     def test_conflicting_claude_plugin_fails_closed_without_mutation(self):
         module = _hosts()
         with _TmpConsumer() as project:
@@ -1670,20 +1498,16 @@ class ChaosEngineHostsTest(unittest.TestCase):
             handoff = project / ".chaos-engine-state/merge-handoff.md"
             self.assertTrue(handoff.is_file())
             self.assertIn(".claude-plugin/marketplace.json", _rt(handoff))
-
     def test_gitignore_tracks_durable_memory_and_ignores_runtime_only(self):
         module = _hosts()
         before = _none_map(module)
         before[".gitignore"] = b".memory/\n"
-
         rendered = module.desired_content(before)[".gitignore"].decode()
-
         self.assertIn(".memory/index/", rendered)
         self.assertIn(".memory/private/", rendered)
         self.assertIn("Durable native Memory is tracked", rendered)
         self.assertNotIn(".memory/memory/*", rendered)
         self.assertNotIn("!.memory/config.json", rendered)
-
     def test_gitignore_keeps_install_overlay_ignored_and_reincludes_other_roots(self):
         """Install `.chaos-engine/` stays ignored; other harness roots reincluded (#5839)."""
         module = _hosts()
@@ -1697,7 +1521,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 _mk(path.parent)
                 _wt(path, "tracked\n")
             subprocess.run(["git", "init", "-q", str(project)], check=True)  # nosec B603 B607 - fixed git argv on a temp fixture.
-
             ignored = subprocess.run(
                 ["git", "-C", str(project), "check-ignore", "-v", overlay],  # nosec B603 B607 - fixed git argv on a temp fixture.
                 capture_output=True,
@@ -1706,7 +1529,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             )
             self.assertEqual(0, ignored.returncode, ignored.stdout + ignored.stderr)
             self.assertNotIn("!.chaos-engine", ignored.stdout)
-
             result = subprocess.run(
                 ["git", "-C", str(project), "check-ignore", *reincluded],  # nosec B603 B607 - fixed git argv on a temp fixture.
                 capture_output=True,
@@ -1714,7 +1536,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(1, result.returncode, result.stdout)
-
     def test_gitignore_keeps_generated_python_bytecode_untracked(self):
         module = _hosts()
         with _TDP() as project:
@@ -1724,34 +1545,26 @@ class ChaosEngineHostsTest(unittest.TestCase):
             _mk(path.parent)
             path.write_bytes(b"generated")
             subprocess.run(["git", "init", "-q", str(project)], check=True)  # nosec B603 B607 - fixed git argv on a temp fixture.
-
             result = subprocess.run(
                 ["git", "-C", str(project), "check-ignore", generated],  # nosec B603 B607 - fixed git argv on a temp fixture.
                 capture_output=True,
                 text=True,
                 check=False,
             )
-
             self.assertEqual(0, result.returncode, result.stdout)
-
     def test_gitattributes_pins_canonical_harness_text_to_lf(self):
         module = _hosts()
         before = _none_map(module)
-
         rendered = module.desired_content(before)
-
         self.assertIn(".gitattributes", rendered)
         attributes = rendered[".gitattributes"].decode()
         for pattern in ("/.chaos-engine/** text eol=lf", "/.agents/** text eol=lf", "/.memory/** text eol=lf", "/plugins/chaos-engine/** text eol=lf", "/.gitattributes text eol=lf"):
             self.assertIn(pattern, attributes)
-
     def test_gitattributes_preserves_unrelated_rules_and_rejects_marker_drift(self):
         module = _hosts()
         before = _none_map(module)
         before[".gitattributes"] = b"*.png binary\n"
-
         rendered = module.desired_content(before)[".gitattributes"]
-
         self.assertTrue(rendered.startswith(b"*.png binary\n"))
         self.assertEqual(rendered, module.gitattributes_content(rendered))
         original = b"# CHAOSENGINE-EOL:START\nchanged\n"
@@ -1759,7 +1572,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         notes = module.consume_merge_handoffs()
         self.assertTrue(notes)
         self.assertIn("marker count", notes[0]["reason"])
-
     def test_gitattributes_preserves_core_bytes_in_autocrlf_clone(self):
         module = _hosts()
         with _TD() as temporary:
@@ -1781,15 +1593,12 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 ["git", "-C", str(source), "-c", "user.name=ChaosEngine test", "-c", "user.email=chaos-engine@example.invalid", "commit", "-qm", "fixture", ],
                 check=True,
             )
-
             subprocess.run(  # nosec B603 B607
                 ["git", "-c", "core.autocrlf=true", "clone", "-q", str(source), str(clone)],
                 check=True,
             )
-
             self.assertEqual(core.read_bytes(), clone.joinpath(".chaos-engine/install.py").read_bytes())
             self.assertNotIn(b"\r\n", clone.joinpath(".chaos-engine/install.py").read_bytes())
-
     def test_invalid_retrieval_configs_fail_before_mutation(self):
         module = _hosts()
         for relative, content, message in (
@@ -1805,29 +1614,21 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 path = project / relative
                 _mk(path.parent)
                 _wt(path, content)
-
                 with self.assertRaisesRegex(ValueError, message):
                     module.install(project)
                 self.assertFalse(project.joinpath(module.RECEIPT_NAME).exists())
-
     def test_native_mempalace_init_config_without_exclusions_is_valid(self):
         module = _hosts()
-
         module.validate_mempalace_config(b"wing: native-project\n" b"rooms:\n" b"- name: general\n" b"  description: Files that do not fit another room\n" b"  keywords: []\n")
-
     def test_native_mempalace_init_accepts_quoted_unicode_wing(self):
         module = _hosts()
-
         module.validate_mempalace_config(b'wing: "blank_consumer_with_spaces_\\u03C9"\n' b"rooms:\n" b"- name: general\n" b"  description: All project files\n" b"  keywords: []\n")
-
     def test_mempalace_config_rejects_malformed_or_non_string_wings(self):
         module = _hosts()
         suffix = (b"rooms:\n" b"- name: general\n" b"  description: All project files\n" b"  keywords: []\n")
-
         for wing in (b'"native\\z"', b"42", b"[native]"):
             with self.subTest(wing=wing), self.assertRaisesRegex(ValueError, "invalid MemPalace configuration"):
                 module.validate_mempalace_config(b"wing: " + wing + b"\n" + suffix)
-
     def test_healthy_adopter_v4_memory_and_unindented_mempalace_installs(self):
         module = _hosts()
         v4_config = {"version": 4, "project": {"id": "project.itestflow-agent", "name": "iTestFlow Agent"}, "memory": {"autoIndex": True, "defaultTokenBudget": 600, "saveContextPacks": False, }, "git": {"trackContextPacks": False}, }
@@ -1847,10 +1648,8 @@ class ChaosEngineHostsTest(unittest.TestCase):
             before_config = project.joinpath(".memory/config.json").read_bytes()
             before_schemas = {name: project.joinpath(".memory/schema", name).read_bytes() for name in module.MEMORY_SCHEMA_FILES}
             before_yaml = project.joinpath("mempalace.yaml").read_bytes()
-
             receipt = module.install(project)
             second = module.install(project)
-
             self.assertTrue(project.joinpath(module.RECEIPT_NAME).exists())
             self.assertEqual("installed", receipt["phase"])
             self.assertEqual("installed", second["phase"])
@@ -1869,7 +1668,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertEqual(before_yaml, project.joinpath("mempalace.yaml").read_bytes())
             self.assertTrue(before_yaml.startswith(b"wing: itestflow_agent\nexclude_patterns:\n"))
             self.assertEqual(4, json.loads(before_config)["version"])
-
     def test_repository_remote_defines_identity_in_a_named_worktree(self):
         module = _hosts()
         with _TD() as temporary:
@@ -1890,14 +1688,11 @@ class ChaosEngineHostsTest(unittest.TestCase):
             )
             project.joinpath(".chaos-engine/skills/chaos-engine").mkdir(parents=True)
             project.joinpath(".chaos-engine/skills/chaos-engine/SKILL.md").write_text("# C\n")
-
             module.install(project)
-
             memory = json.loads(project.joinpath(".memory/config.json").read_text())
             self.assertEqual("actual-project", memory["project"]["name"])
             self.assertEqual("actual_project_main", module.default_mempalace_wing("actual-project"))
             self.assertIn("wing: actual_project_main", project.joinpath("mempalace.yaml").read_text())
-
     def test_retrieval_runtime_executes_memory_status_and_check(self):
         module = _hosts()
         with _TDP() as project:
@@ -1906,23 +1701,18 @@ class ChaosEngineHostsTest(unittest.TestCase):
             responses = [_mock_json({"ok": True}), _mock_json({"ok": True, "data": {"valid": True}}), ]
             with mock.patch.object(module.subprocess, "run", side_effect=responses) as run:
                 self.assertTrue(module.retrieval_runtime_healthy(project))
-
             self.assertEqual(2, run.call_count)
             self.assertEqual(project, run.call_args_list[0].kwargs["cwd"])
-
             invalid = _mock_json({"ok": True, "data": {"valid": False}})
             with mock.patch.object(module.subprocess, "run", side_effect=[responses[0], invalid]):
                 self.assertFalse(module.retrieval_runtime_healthy(project))
-
             failed = mock.Mock(returncode=17, stdout="secret /tmp/account output", stderr="")
             with mock.patch.object(module.subprocess, "run", return_value=failed):
                 status = module.retrieval_runtime_status(project)
-
             self.assertEqual("recovery-required", status["status"])
             self.assertEqual("memory-status-exit", status["code"])
             self.assertNotIn("secret", status["code"])
             self.assertNotIn("/tmp", status["code"])
-
     def test_account_retrieval_probe_exposes_receipt_managed_node_parent(self):
         module = _hosts()
         response = _mock_json({"ok": True, "data": {"valid": True}})
@@ -1936,10 +1726,8 @@ class ChaosEngineHostsTest(unittest.TestCase):
             node.write_bytes(b"node")
             with mock.patch.object(module.subprocess, "run", side_effect=[response, response]) as run:
                 self.assertEqual("healthy", module.retrieval_runtime_status(project, {"node": str(node)})["status"])
-
             for call in run.call_args_list:
                 self.assertEqual(str(node.parent.resolve()), call.kwargs["env"]["PATH"].split(os.pathsep)[0])
-
     def test_retrieval_runtime_accepts_only_known_legacy_memory_objects_read_only(self):
         module = _hosts()
         with _TD() as temporary:
@@ -1993,34 +1781,27 @@ class ChaosEngineHostsTest(unittest.TestCase):
             _wt(project.joinpath(".chaos-engine/tool.py"), "# owned\n")
             before = architecture.read_bytes()
             incompatible = _mock_json({"ok": False, "error": {"code": "MemorySchemaValidationFailed"}}, 1)
-
             with mock.patch.object(module.subprocess, "run", return_value=incompatible) as run:
                 status = module.retrieval_runtime_status(project)
                 healthy = module.retrieval_runtime_healthy(project)
-
             self.assertEqual("compatible-legacy", status["status"])
             self.assertEqual("legacy-v5-read-only", status["compatibility"])
             self.assertFalse(healthy)
             self.assertEqual(before, architecture.read_bytes())
             self.assertEqual(2, run.call_count)
-
             malformed = json.loads(before)
             malformed["unrecognized"] = True
             _wj(architecture, malformed)
             with mock.patch.object(module.subprocess, "run", return_value=incompatible):
                 rejected = module.retrieval_runtime_status(project)
-
             self.assertEqual("recovery-required", rejected["status"])
-
             architecture.write_bytes(before)
             malformed_relation = json.loads(relation.read_bytes())
             malformed_relation["predicate"] = "unknown"
             _wj(relation, malformed_relation)
             with mock.patch.object(module.subprocess, "run", return_value=incompatible):
                 rejected_relation = module.retrieval_runtime_status(project)
-
             self.assertEqual("recovery-required", rejected_relation["status"])
-
     def test_mcp_runtime_executes_both_initialize_handshakes(self):
         module = _hosts()
         memory_response = _rpc_ok()
@@ -2031,7 +1812,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             _imp(module, project)
             with mock.patch.object(module.subprocess, "run", side_effect=[memory_response, mempalace_response]) as run:
                 self.assertTrue(module.mcp_runtime_healthy(project))
-
             self.assertEqual(2, run.call_count)
             self.assertEqual([str(project / ".chaos-engine/tool.py"), "mempalace-mcp"], run.call_args_list[1].args[0][-2:])
             for call in run.call_args_list:
@@ -2042,7 +1822,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             mempalace_requests = run.call_args_list[1].kwargs["input"].splitlines()
             self.assertEqual(3, len(mempalace_requests))
             self.assertEqual("tools/list", json.loads(mempalace_requests[2])["method"])
-
             backend_error = mock.Mock(
                 returncode=0,
                 stdout="\n".join(
@@ -2054,25 +1833,20 @@ class ChaosEngineHostsTest(unittest.TestCase):
             )
             with mock.patch.object(module.subprocess, "run", side_effect=[memory_response, backend_error]):
                 self.assertFalse(module.mcp_runtime_healthy(project))
-
             invalid = mock.Mock(returncode=0, stdout="not-json\n")
             with mock.patch.object(module.subprocess, "run", return_value=invalid):
                 self.assertFalse(module.mcp_runtime_healthy(project))
-
             noisy = mock.Mock(returncode=0, stdout="debug startup output\n" + memory_response.stdout)
             with mock.patch.object(module.subprocess, "run", return_value=noisy):
                 status = module.mcp_runtime_status(project)
             self.assertEqual({"status": "recovery-required", "detail": "memory-mcp-invalid-json"}, status)
-
             failed = mock.Mock(returncode=17, stdout="secret /tmp/account output")
             with mock.patch.object(module.subprocess, "run", return_value=failed):
                 status = module.mcp_runtime_status(project)
-
             self.assertEqual("recovery-required", status["status"])
             self.assertEqual("memory-mcp-exit", status["detail"])
             self.assertNotIn("secret", status["detail"])
             self.assertNotIn("/tmp", status["detail"])
-
     def test_doctor_mcp_probe_uses_configured_cwd_and_managed_python(self):
         module = _hosts()
         response = _rpc_ok()
@@ -2090,13 +1864,11 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 side_effect=[response, mock.Mock(returncode=0, stdout="\n".join((response.stdout.strip(), json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"tools": []}}))) + "\n")],
             ) as run:
                 self.assertTrue(module.mcp_runtime_healthy(project, managed_python))
-
             self.assertEqual(2, run.call_count)
             for call in run.call_args_list:
                 self.assertEqual(managed_python, Path(call.args[0][0]))
                 self.assertEqual(project, call.kwargs["cwd"])
             self.assertEqual(str(tool), run.call_args_list[0].args[0][1])
-
     def test_account_mcp_probe_exposes_receipt_managed_node_parent(self):
         module = _hosts()
         response = _rpc_ok()
@@ -2116,11 +1888,9 @@ class ChaosEngineHostsTest(unittest.TestCase):
             commands = {"memory-mcp": str(root / "npm-prefix/bin/memory-mcp"), "mempalace-mcp": str(root / "uv-tool-bin/mempalace-mcp"), "node": str(node), }
             with mock.patch.object(module.subprocess, "run", side_effect=[response, response]) as run:
                 self.assertTrue(module.mcp_runtime_healthy(project, managed_python, commands))
-
             self.assertEqual([str(managed_python), str(tool), "memory-mcp"], run.call_args_list[0].args[0])
             for call in run.call_args_list:
                 self.assertEqual(str(node.parent.resolve()), call.kwargs["env"]["PATH"].split(os.pathsep)[0])
-
     def test_hook_runtime_probe_executes_prompt_pre_and_post_with_managed_python(self):
         module = _hosts()
         with _TDP() as project:
@@ -2133,7 +1903,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             result = mock.Mock(returncode=0, stdout="{}\n")
             with mock.patch.object(module.subprocess, "run", return_value=result) as run:
                 self.assertTrue(module.hook_runtime_healthy(project, managed_python))
-
             self.assertEqual(3, run.call_count)
             payloads = [json.loads(call.kwargs["input"]) for call in run.call_args_list]
             self.assertEqual(["UserPromptSubmit", "PreToolUse", "PostToolUse"], [payload["hook_event_name"] for payload in payloads])
@@ -2143,15 +1912,12 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 self.assertEqual(project, call.kwargs["cwd"])
                 if payload["hook_event_name"] != "UserPromptSubmit":
                     self.assertEqual("Bash", payload["tool_name"])
-
     def test_mempalace_runtime_state_is_fail_closed_before_native_launch(self):
         module = _hosts()
         self.assertTrue(hasattr(module, "mempalace_runtime_status"))
         with _TDP() as project:
             palace = project / ".chaos-engine-state/mempalace"
-
             self.assertEqual("initialization-required", module.mempalace_runtime_status(project)["status"])
-
             palace.mkdir(parents=True)
             exact = palace / "sqlite_exact.sqlite3"
             wal = Path(f"{exact}-wal")
@@ -2161,14 +1927,12 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self._assert_ms(module, project)
             wal.unlink()
             shared_memory.unlink()
-
             database = sqlite3.connect(exact)
             database.execute("CREATE TABLE unrelated (secret TEXT)")
             database.commit()
             database.close()
             self._assert_ms(module, project)
             exact.unlink()
-
             database = sqlite3.connect(exact)
             database.executescript(
                 """
@@ -2191,14 +1955,12 @@ class ChaosEngineHostsTest(unittest.TestCase):
             database.close()
             self._assert_ms(module, project)
             exact.unlink()
-
             create_sqlite_exact_state(exact)
             self.assertFalse(wal.exists())
             self.assertFalse(shared_memory.exists())
             self._assert_ms(module, project, "healthy")
             self.assertFalse(wal.exists())
             self.assertFalse(shared_memory.exists())
-
             for suffix in ("", "-wal", "-shm"):
                 palace.joinpath(f"logstream.sqlite3{suffix}").write_bytes(b"preserved")
             _wt(palace.joinpath("replica.json"), "{}\n")
@@ -2206,7 +1968,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             for suffix in ("", "-wal", "-shm"):
                 palace.joinpath(f"logstream.sqlite3{suffix}").unlink()
             palace.joinpath("replica.json").unlink()
-
             mined = palace / ".mined"
             _wt(mined, "current\n")
             self._assert_ms(module, project, "healthy")
@@ -2215,7 +1976,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             _wt(mined, "unexpected\n")
             self._assert_ms(module, project)
             mined.unlink()
-
             database = sqlite3.connect(exact)
             database.execute("DROP INDEX idx_documents_collection")
             database.commit()
@@ -2223,12 +1983,10 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self._assert_ms(module, project)
             exact.unlink()
             create_sqlite_exact_state(exact)
-
             wal.write_bytes(b"partial sidecar")
             self._assert_ms(module, project)
             self.assertFalse(shared_memory.exists())
             wal.unlink()
-
             writer = sqlite3.connect(exact)
             try:
                 writer.execute("INSERT INTO meta(key, value) VALUES ('live-wal', '1')")
@@ -2238,37 +1996,29 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 self._assert_ms(module, project, "healthy")
             finally:
                 writer.close()
-
             exact.write_bytes(b"SQLite format 3\x00" + b"truncated")
             self._assert_ms(module, project)
-            # #7118: a torn image is quarantined instead of left as a partial store.
             self.assertFalse(exact.exists())
             self.assertTrue(any((palace / ".chaos-engine-quarantine").glob("corrupt-*")))
-
             exact.unlink(missing_ok=True)
             chroma = palace / "chroma.sqlite3"
             chroma.write_bytes(b"SQLite format 3\x00")
             self._assert_ms(module, project)
             chroma.unlink()
-
             create_chroma_state(chroma)
             (palace / "00000000-0000-0000-0000-000000000001").mkdir()
             state = module.mempalace_runtime_status(project)
             self.assertEqual("migration-required", state["status"])
             self.assertIn("Chroma", state["detail"])
-
             with mock.patch.object(module.subprocess, "run") as run:
                 self.assertFalse(module.mcp_runtime_healthy(project))
             run.assert_not_called()
-
             unknown = palace / "unknown.sqlite3"
             unknown.write_bytes(b"preserve")
             self._assert_ms(module, project)
             unknown.unlink()
-
             create_sqlite_exact_state(exact)
             self._assert_ms(module, project)
-
     def test_mempalace_runtime_accepts_sqlite_exact_origin_sidecar(self):
         module = _hosts()
         with _TDP() as project:
@@ -2278,15 +2028,12 @@ class ChaosEngineHostsTest(unittest.TestCase):
             sidecar = palace / ".mempalace"
             sidecar.mkdir()
             _wt(sidecar / "origin.json", "{}")
-
             self._assert_ms(module, project, "healthy")
-
             (sidecar / "unknown.sqlite3").write_bytes(b"nope")
             self._assert_ms(module, project)
             (sidecar / "unknown.sqlite3").unlink()
             (palace / "unknown.sqlite3").write_bytes(b"nope")
             self._assert_ms(module, project)
-
     def test_mempalace_runtime_rejects_reparse_state_before_native_launch(self):
         module = _hosts()
         self.assertTrue(hasattr(module, "mempalace_runtime_status"))
@@ -2295,20 +2042,16 @@ class ChaosEngineHostsTest(unittest.TestCase):
             palace.mkdir(parents=True)
             exact = palace / "sqlite_exact.sqlite3"
             exact.write_bytes(b"SQLite format 3\x00")
-
             with mock.patch.object(module, "is_link_or_reparse", side_effect=lambda path: path == exact):
                 state = module.mempalace_runtime_status(project)
-
             self.assertEqual("recovery-required", state["status"])
             self.assertIn("link or reparse", state["detail"])
-
     def test_mempalace_runtime_rejects_unrecognized_state_before_native_launch(self):
         module = _hosts()
         self.assertTrue(hasattr(module, "mempalace_runtime_status"))
         with _TDP() as project:
             palace = project / ".chaos-engine-state/mempalace"
             palace.mkdir(parents=True)
-
             for relative, content in (("legacy-segment-uuid", None), ("chroma.sqlite3-wal", b"recoverable legacy WAL"), ("unknown.sqlite3", b"recoverable unknown database")):
                 path = palace / relative
                 if content is None:
@@ -2327,13 +2070,11 @@ class ChaosEngineHostsTest(unittest.TestCase):
                         path.rmdir()
                     else:
                         path.unlink()
-
     def test_fresh_mempalace_state_initializes_once_without_claiming_user_data(self):
         module = _hosts()
         self.assertTrue(hasattr(module, "initialize_mempalace_runtime"))
         with _TDP() as project:
             self.assertEqual("initialization-required", module.mempalace_runtime_status(project)["status"])
-
             _imp(module, project)
             database = project / ".chaos-engine-state/mempalace/sqlite_exact.sqlite3"
             self.assertTrue(database.is_file())
@@ -2341,12 +2082,10 @@ class ChaosEngineHostsTest(unittest.TestCase):
             before = database.read_bytes()
             _imp(module, project)
             self.assertEqual(before, database.read_bytes())
-
             database.unlink()
             (database.parent / "user-owned.bin").write_bytes(b"preserve")
             _imp(module, project)
             self.assertEqual(b"preserve", (database.parent / "user-owned.bin").read_bytes())
-
     def test_fresh_mempalace_initializer_revalidates_paths_after_creation(self):
         module = _hosts()
         self.assertTrue(hasattr(module, "initialize_mempalace_runtime"))
@@ -2354,20 +2093,16 @@ class ChaosEngineHostsTest(unittest.TestCase):
             palace = project / ".chaos-engine-state/mempalace"
             real_validate = module.validate_path
             calls = 0
-
             def reject_post_creation(root, path):
                 nonlocal calls
                 calls += 1
                 real_validate(root, path)
                 if calls == 2:
                     raise ValueError("simulated link or reparse point swap")
-
             with mock.patch.object(module, "validate_path", side_effect=reject_post_creation):
                 with self.assertRaisesRegex(ValueError, "link or reparse"):
                     _imp(module, project)
-
             self.assertFalse((palace / "sqlite_exact.sqlite3").exists())
-
     def test_shaft_resolver_with_healthy_central_palace_probes_the_wrapper(self):
         module = _hosts()
         with _TD() as temporary:
@@ -2376,81 +2111,66 @@ class ChaosEngineHostsTest(unittest.TestCase):
             create_sqlite_exact_state(palace / "sqlite_exact.sqlite3")
             _mk_wt(palace / ".mempalace" / "origin.json", "{}")
             shaft = self._shaft_resolver(temporary, "from pathlib import Path\nprint(Path(r'%s').resolve())\n" % str(palace).replace("\\", "\\\\"))
-
             state = module.mempalace_runtime_status(shaft)
             self.assertEqual("healthy", state["status"])
             self.assertEqual("sqlite_exact", state["backend"])
-
             module.initialize_mempalace_runtime(shaft)
             self.assertFalse((shaft / ".chaos-engine-state/mempalace").exists())
             shaft.joinpath(".chaos-engine").mkdir()
             shaft.joinpath(".chaos-engine/tool.py").write_text("# owned\n")
             memory_ok = _rpc_ok()
             real_run = module.subprocess.run
-
             def runner(command, **kwargs):
                 if len(command) >= 2 and str(command[1]).endswith("resolve_mempalace.py"):
                     return real_run(command, **kwargs)
                 return memory_ok
-
             with mock.patch.object(module.subprocess, "run", side_effect=runner) as run:
                 self.assertTrue(module.mcp_runtime_healthy(shaft))
             launched = [call.args[0] for call in run.call_args_list if call.args and str(shaft / ".chaos-engine/tool.py") in call.args[0]]
             self.assertEqual(2, len(launched))
             self.assertEqual([module.sys.executable, str(shaft / ".chaos-engine/tool.py"), "mempalace-mcp"], launched[1])
-
     def test_shaft_resolver_with_empty_central_palace_is_degraded_and_does_not_initialize(self):
         module = _hosts()
         with _TD() as temporary:
             palace = Path(temporary) / "shared-palace"
             palace.mkdir(parents=True)
             shaft = self._shaft_resolver(temporary, "from pathlib import Path\nprint(Path(r'%s').resolve())\n" % str(palace).replace("\\", "\\\\"))
-
             state = module.mempalace_runtime_status(shaft)
             self.assertEqual("degraded", state["status"])
             module.initialize_mempalace_runtime(shaft)
             self.assertFalse((shaft / ".chaos-engine-state/mempalace").exists())
             self.assertEqual([], list(palace.iterdir()))
-
     def test_shaft_resolver_without_checkout_palace_is_degraded_and_does_not_initialize(self):
         module = _hosts()
         with _TD() as temporary:
             shaft = self._shaft_resolver(temporary, "from pathlib import Path\ndef find_shared_mempalace(cwd): return Path(cwd) / 'shared-palace'\n")
-
             state = module.mempalace_runtime_status(shaft)
             self.assertEqual("degraded", state["status"])
             self.assertIn("scripts/agents/knowledge_stores.py status", state["detail"])
             self.assertIn("centralized", state["detail"].lower())
             self.assertNotIn(".git", state["detail"])
-
             module.initialize_mempalace_runtime(shaft)
             self.assertFalse((shaft / ".chaos-engine-state/mempalace").exists())
-
             portable = Path(temporary) / "portable"
             portable.mkdir()
             self.assertEqual("initialization-required", module.mempalace_runtime_status(portable)["status"])
-
     def test_shaft_resolver_with_empty_checkout_palace_is_degraded_and_does_not_initialize(self):
         module = _hosts()
         with _TD() as temporary:
             shaft = self._shaft_resolver(temporary, "# fixture SHAFT resolver\n")
             palace = shaft / ".chaos-engine-state/mempalace"
             palace.mkdir(parents=True)
-
             state = module.mempalace_runtime_status(shaft)
             self.assertEqual("degraded", state["status"])
             self.assertIn("scripts/agents/knowledge_stores.py status", state["detail"])
             self.assertIn("centralized", state["detail"].lower())
             self.assertNotIn(".git", state["detail"])
-
             module.initialize_mempalace_runtime(shaft)
             self.assertFalse((palace / "sqlite_exact.sqlite3").exists())
             self.assertEqual([], list(palace.iterdir()))
-
             portable = Path(temporary) / "portable"
             (portable / ".chaos-engine-state/mempalace").mkdir(parents=True)
             self.assertEqual("initialization-required", module.mempalace_runtime_status(portable)["status"])
-
     def test_tool_guard_refuses_shaft_degraded_mempalace_and_names_knowledge_stores(self):
         hosts = _hosts()
         tool = _tool()
@@ -2461,7 +2181,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             with mock.patch.object(tool, "load_host_controller", return_value={"mempalace_directory_status": lambda _palace: {"status": "recovery-required", "detail": "Run scripts/agents/knowledge_stores.py status.", }}):
                 with self.assertRaisesRegex(ValueError, r"knowledge_stores\.py"):
                     tool.guard_mempalace_mcp(project / ".chaos-engine", [])
-
     def test_hosts_module_source_has_no_portable_forbidden_tokens(self):
         catalog = _rj(manifest_path(ROOT, "distributions.json"))
         tokens = catalog["distributions"]["portable"]["forbiddenTokens"]
@@ -2469,13 +2188,10 @@ class ChaosEngineHostsTest(unittest.TestCase):
         for token in tokens:
             with self.subTest(token=token):
                 self.assertNotIn(str(token).casefold(), text)
-
     def test_launcher_rendering_is_explicit_for_windows_and_posix(self):
         module = _hosts()
-
         windows = module.owned_servers("nt", with_mcp=True)
         posix = module.owned_servers("posix", with_mcp=True)
-
         self.assertNotEqual(windows, posix)
         for name in ("chaosengine-memory", "chaosengine-mempalace"):
             server = windows[name]
@@ -2489,7 +2205,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertNotEqual("-3", posix_server["args"][0])
             self.assertEqual("py", posix_server["commandWindows"])
             self.assertEqual("-3", posix_server["argsWindows"][0])
-
     def test_windows_install_writes_portable_mcp_launchers(self):
         module = _hosts()
         with mock.patch.object(module.os, "name", "nt"):
@@ -2498,7 +2213,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         with mock.patch.object(module.os, "name", "posix"):
             posix_json = json.loads(module.json_content(None))["mcpServers"]
             posix_codex = module.codex_content(None).decode("utf-8")
-
         self.assertNotEqual(windows_json, posix_json)
         self.assertEqual(windows_codex, posix_codex)
         self.assertEqual({"url": "https://mcp.context7.com/mcp"}, windows_json["context7"])
@@ -2518,7 +2232,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertIn('"-3", ".chaos-engine/tool.py"', windows_codex)
         self.assertIn('cwd = "."', windows_codex)
         self.assertNotIn('cwd = ".."', windows_codex)
-
     def test_legacy_os_baked_mcp_servers_are_replaced_not_collided(self):
         module = _hosts()
         desired = json.loads(module.json_content(None))
@@ -2530,14 +2243,10 @@ class ChaosEngineHostsTest(unittest.TestCase):
             legacy_codex = module.legacy_codex_python_block(platform).encode()
             self.assertEqual(desired_codex, module.codex_content(legacy_codex))
             self.assertEqual(desired_codex, module.codex_content(legacy_codex.replace(b"\n", b"\r\n")))
-
     def test_exact_legacy_native_maven_server_is_replaced_not_collided(self):
         module = _hosts()
         legacy = {"command": "/usr/lib/jvm/java-25-openjdk-amd64/bin/java", "args": ["-jar", "/home/user/.local/share/ChaosEngine/tools/maven-tools-mcp/3.2.0/" "maven-tools-mcp-3.2.0.jar", "--spring.profiles.active=docker,no-context7", ], }
         desired = module.portable_python_server([".chaos-engine/tool.py", "maven-tools-mcp"])
-
-        # Exact ChaosEngine jar shape and any prior absolute java/jar shape are
-        # replaceable by the portable tool.py launcher (#5782).
         self.assertTrue(module.replaceable_owned_server("maven-tools-mcp", legacy, desired))
         for mutation in (
             {**legacy, "command": "/usr/bin/custom-java"},
@@ -2546,10 +2255,8 @@ class ChaosEngineHostsTest(unittest.TestCase):
             {"command": "/usr/bin/java", "args": ["-jar", "/elsewhere/server.jar"]},
         ):
             self.assertTrue(module.replaceable_owned_server("maven-tools-mcp", mutation, desired))
-        # Non-java / non-jar shapes stay collisions (user-owned or docker).
         for foreign in ({"command": "docker", "args": ["run", "-i", "--rm", "arvindand/maven-tools-mcp:3.2.0"]}, {"command": "custom-mcp", "args": ["--serve"]}):
             self.assertFalse(module.replaceable_owned_server("maven-tools-mcp", foreign, desired))
-
     def test_exact_legacy_mcp_aliases_migrate_and_unknown_servers_survive(self):
         module = _hosts()
         legacy = {
@@ -2560,18 +2267,14 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 "user-owned": {"command": "keep-me", "args": ["--exact"]},
             }
         }
-
         rendered = json.loads(module.json_content(json.dumps(legacy).encode()))
-
         self.assertNotIn("shaft-memory", rendered["mcpServers"])
         self.assertNotIn("mempalace", rendered["mcpServers"])
         self.assertEqual({"command": "keep-me", "args": ["--exact"]}, rendered["mcpServers"]["user-owned"])
         self.assertEqual({"url": "https://mcp.context7.com/mcp"}, rendered["mcpServers"]["context7"])
-
         legacy["mcpServers"]["shaft-memory"]["args"][2] = "@aictx/memory@0.2.1"
         rendered = json.loads(module.json_content(json.dumps(legacy).encode()))
         self.assertNotIn("shaft-memory", rendered["mcpServers"])
-
     def test_legacy_mcp_aliases_preserve_foreign_lookalikes_exactly(self):
         module = _hosts()
         canonical = {"command": "mempalace-mcp", "args": [], "cwd": ".", }
@@ -2583,21 +2286,16 @@ class ChaosEngineHostsTest(unittest.TestCase):
             {"command": "mempalace-mcp", "args": []},
             {"command": "/opt/custom/mempalace-mcp", "args": [], "cwd": "."},
         )
-
         for server in variants:
             with self.subTest(server=server):
                 rendered = json.loads(module.json_content(json.dumps({"mcpServers": {"mempalace": server}}).encode()))
                 self.assertEqual(server, rendered["mcpServers"]["mempalace"])
-
     def test_exact_legacy_wrapped_mempalace_alias_migrates(self):
         module = _hosts()
         legacy = {"mcpServers": {"mempalace": {"command": "python3", "args": [".chaos-engine/tool.py", "mempalace-mcp", "--palace", ".chaos-engine-state/mempalace", "--backend", "sqlite_exact", ], "cwd": ".", }}}
-
         rendered = json.loads(module.json_content(json.dumps(legacy).encode()))
-
         self.assertNotIn("mempalace", rendered["mcpServers"])
         self.assertEqual([".chaos-engine/tool.py", "mempalace-mcp"], rendered["mcpServers"]["chaosengine-mempalace"]["args"])
-
     def test_frozen_base_store_aliases_migrate_but_mutations_survive(self):
         module = _hosts()
         server = {
@@ -2613,7 +2311,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         mutated = {**server, "required": False}
         rendered = json.loads(module.json_content(json.dumps({"mcpServers": {"mempalace": mutated}}).encode()))
         self.assertEqual(mutated, rendered["mcpServers"]["mempalace"])
-
         block = (
             '[mcp_servers.shaft-memory]\ncommand = "npx"\n'
             'args = ["--yes", "--package", "@aictx/memory@0.2.1", "--", "memory-mcp"]\n'
@@ -2623,20 +2320,16 @@ class ChaosEngineHostsTest(unittest.TestCase):
         )
         self.assertNotIn("shaft-memory", module.codex_content(block.encode()).decode())
         self.assertIn("shaft-memory", module.codex_content(block.replace('cwd = ".."', 'cwd = "/custom"').encode()).decode())
-
     def test_mcp_frame_parser_rejects_schema_invalid_messages(self):
         module = _hosts()
         invalid = ('{"jsonrpc":"2.0","id":true,"method":"x"}', '{"jsonrpc":"2.0","method":"x","params":1}', '{"jsonrpc":"2.0","id":1,"error":"bad"}')
         for frame in invalid:
             with self.subTest(frame=frame), self.assertRaisesRegex(ValueError, "invalid MCP"):
                 module.parse_mcp_stdout_frames(frame + "\n")
-
     def test_account_mcp_servers_share_the_project_wrappers(self):
         module = _hosts()
         commands = {"memory-mcp": "/home/user tools/bin/memory-mcp", "mempalace-mcp": "/home/user tools/bin/mempalace-mcp", }
-
         servers = module.owned_servers(account_commands=commands, with_mcp=True)
-
         command, prefix = module.interpreter()
         self.assertEqual(command, servers["chaosengine-memory"]["command"])
         self.assertEqual([*prefix, ".chaos-engine/tool.py", "memory-mcp"], servers["chaosengine-memory"]["args"])
@@ -2654,36 +2347,28 @@ class ChaosEngineHostsTest(unittest.TestCase):
             "env": dict(module.MEMPALACE_MCP_ENV),
         }
         self.assertTrue(module.replaceable_owned_server("chaosengine-mempalace", legacy, servers["chaosengine-mempalace"]))
-
     def test_native_maven_tools_runtime_uses_resolved_host_paths(self):
         module = _hosts()
         java = Path(r"C:\runtime\jdk-25\bin\java.exe")
         jar = Path(r"C:\runtime\maven-tools-mcp\3.2.0\server.jar")
-
         servers = module.owned_servers("nt", maven_runtime=(java, jar))
         maven = servers["maven-tools-mcp"]
-
-        # Portable launcher — no workstation-absolute java/jar in overlay (#5782).
         self.assertIn("tool.py", " ".join(str(item) for item in maven["args"]))
         self.assertIn("maven-tools-mcp", maven["args"])
         self.assertNotIn(str(jar), str(maven))
         self.assertNotEqual("docker", Path(str(maven["command"])).name.casefold())
-
     def test_explicit_maven_tools_docker_mode_pins_resolved_image(self):
         module = _hosts()
         servers = module.owned_servers(maven_docker=("/usr/bin/docker", "arvindand/maven-tools-mcp:3.2.1"))
         self.assertEqual({"command": "docker", "args": ["run", "-i", "--rm", "arvindand/maven-tools-mcp:3.2.1"], }, servers["maven-tools-mcp"])
-
     def test_native_maven_tools_runtime_is_rendered_for_both_host_configs(self):
         module = _hosts()
         java = Path(r"C:\runtime\jdk-25\bin\java.exe")
         jar = Path(r"C:\runtime\maven-tools-mcp\3.2.0\server.jar")
         before = _none_map(module)
-
         after = module.desired_content(before, maven_runtime=(java, jar))
         claude = json.loads(after[".mcp.json"])
         codex = after[".codex/config.toml"].decode("utf-8")
-
         maven = claude["mcpServers"]["maven-tools-mcp"]
         self.assertIn("maven-tools-mcp", maven["args"])
         self.assertIn("tool.py", " ".join(str(item) for item in maven["args"]))
@@ -2692,7 +2377,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertIn("tool.py", codex)
         self.assertNotIn(str(jar).replace("\\", "\\\\"), codex)
         self.assertNotIn("spring.profiles.active", codex)
-
     def test_native_maven_tools_runtime_discovers_user_paths(self):
         module = _hosts()
         with _TDP() as root:
@@ -2701,43 +2385,36 @@ class ChaosEngineHostsTest(unittest.TestCase):
             jar = _jar_receipt(root / "data/ChaosEngine/tools/maven-tools-mcp/3.2.0/maven-tools-mcp-3.2.0.jar")
             with mock.patch.dict(module.discover_maven_tools_runtime.__globals__, {"java_major": lambda c: 25 if c == java.resolve() else None}), mock.patch.dict(os.environ, {"CHAOSENGINE_JAVA": str(java), "CHAOSENGINE_MAVEN_TOOLS_MCP_JAR": ""}, clear=False), mock.patch.object(module, "maven_tools_data_root", return_value=root / "data"):
                 self.assertEqual((java.resolve(), jar.resolve()), module.discover_maven_tools_runtime())
-
     def test_posix_runtime_ignores_localappdata_when_xdg_is_set(self):
         module = _hosts()
         with _TDP() as root:
             java = root / "jdk-25/bin/java"
             _mk(java.parent); java.write_bytes(b"java")
             jar = _jar_receipt(root / "xdg-data/ChaosEngine/tools/maven-tools-mcp/3.2.0/maven-tools-mcp-3.2.0.jar")
-
             with mock.patch.dict(
                 os.environ,
                 {"LOCALAPPDATA": str(root / "windows-data"), "XDG_DATA_HOME": str(root / "xdg-data"), "CHAOSENGINE_JAVA": str(java), "CHAOSENGINE_MAVEN_TOOLS_MCP_JAR": "", "JAVA_HOME": "", },
                 clear=False,
             ), mock.patch.object(module.os, "name", "posix"), mock.patch.object(module, "Path", type(root)), mock.patch.object(module, "java_major", return_value=25):
                 self.assertEqual((java.resolve(), jar.resolve()), module.discover_maven_tools_runtime())
-
     def test_native_maven_tools_runtime_rejects_unreceipted_or_changed_jar(self):
         module = _hosts()
         with _TD() as temporary:
             jar = Path(temporary) / "maven-tools-mcp-3.2.0.jar"
             jar.write_bytes(b"not-a-jar")
             self.assertIsNone(module.verified_maven_tools_jar(jar))
-
             _jar_receipt(jar, data=b"not-a-jar")
             self.assertEqual(jar.resolve(), module.verified_maven_tools_jar(jar))
             jar.write_bytes(b"changed")
             self.assertIsNone(module.verified_maven_tools_jar(jar))
-
     def test_maven_tools_cache_status_and_purge_are_receipt_bounded(self):
         module = _hosts()
         with _TD() as temporary:
             root = Path(temporary) / "cache"
             version = root / module.MAVEN_TOOLS_MCP_VERSION
             jar = version / f"maven-tools-mcp-{module.MAVEN_TOOLS_MCP_VERSION}.jar"
-
             self._assert_mt(module, root, "absent")
             _maven_cache(module, root)
-
             self._assert_mt(module, root, "healthy")
             _wt(version / "unknown.txt", "unknown")
             self._assert_mt(module, root)
@@ -2746,7 +2423,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             (version / "unknown.txt").unlink()
             self.assertEqual("purged", module.purge_maven_tools_cache(module.MAVEN_TOOLS_MCP_VERSION, root=root)["status"])
             self.assertEqual("absent", module.purge_maven_tools_cache(module.MAVEN_TOOLS_MCP_VERSION, root=root)["status"])
-
     def test_discard_invalid_maven_tools_cache_removes_bad_receipt_tree(self):
         module = _hosts()
         with _TD() as temporary:
@@ -2760,7 +2436,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self._assert_mt(module, root, "healthy")
             with self.assertRaisesRegex(ValueError, "healthy cache requires purge"):
                 module.discard_invalid_maven_tools_cache(module.MAVEN_TOOLS_MCP_VERSION, root=root)
-
     def test_discard_invalid_maven_tools_cache_unlinks_version_without_following(self):
         module = _hosts()
         with _TD() as temporary:
@@ -2777,7 +2452,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertFalse(version.exists())
             self.assertTrue(marker.exists())
             self.assertTrue(outside.exists())
-
     def test_maven_tools_cache_reports_nonwaiting_lock_contention(self):
         module = _hosts()
         with _TD() as temporary:
@@ -2789,7 +2463,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                     module.purge_maven_tools_cache(module.MAVEN_TOOLS_MCP_VERSION, root=root)
                 with self.assertRaisesRegex(RuntimeError, "already running"):
                     module.discard_invalid_maven_tools_cache(module.MAVEN_TOOLS_MCP_VERSION, root=root)
-
     def test_maven_tools_cache_lock_waits_out_a_creator_still_writing_the_magic(self):
         """#6333: a reader racing the creator's write must not report a lock collision."""
         module = _hosts()
@@ -2807,10 +2480,8 @@ class ChaosEngineHostsTest(unittest.TestCase):
                         acquired = True
                 finally:
                     finished.cancel()
-                # Read after release: Windows byte-range locks are mandatory (#6205).
                 self.assertTrue(acquired)
                 self.assertEqual(module.MAVEN_TOOLS_CACHE_LOCK_MAGIC, lock.read_bytes())
-
     def test_maven_tools_cache_lock_still_rejects_foreign_contents_at_once(self):
         """#6333: only an empty or partial magic is waited out; foreign bytes fail fast."""
         module = _hosts()
@@ -2823,7 +2494,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 with module.maven_tools_cache_lock(root):
                     pass
             self.assertLess(time.monotonic() - started, 0.5)
-
     def test_maven_tools_cache_lock_reports_an_abandoned_partial_lock_after_the_grace(self):
         """#6333: a partial magic that never completes is still a collision, after a bounded wait."""
         module = _hosts()
@@ -2837,7 +2507,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                     with module.maven_tools_cache_lock(root):
                         pass
             self.assertLess(time.monotonic() - started, 2.0)
-
     def test_maven_tools_cache_status_maps_inaccessible_lock_to_invalid(self):
         module = _hosts()
         with _TD() as temporary:
@@ -2847,7 +2516,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 observed = module.maven_tools_cache_status(root=root)
             self.assertEqual("invalid", observed["status"])
             self.assertNotIn("denied", json.dumps(observed))
-
     def test_maven_tools_cache_status_maps_accessibility_race_to_invalid(self):
         module = _hosts()
         with _TD() as temporary:
@@ -2856,7 +2524,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 observed = module.maven_tools_cache_status(root=root)
             self.assertEqual("invalid", observed["status"])
             self.assertNotIn("denied", json.dumps(observed))
-
     def test_maven_tools_cache_rejects_linked_version_directory(self):
         module = _hosts()
         with _TD() as temporary:
@@ -2866,12 +2533,10 @@ class ChaosEngineHostsTest(unittest.TestCase):
             outside.mkdir()
             version = root / module.MAVEN_TOOLS_MCP_VERSION
             self._symlink_or_skip(version, outside)
-
             self._assert_mt(module, root)
             with self.assertRaisesRegex(ValueError, "linked|invalid"):
                 module.purge_maven_tools_cache(module.MAVEN_TOOLS_MCP_VERSION, root=root)
             self.assertTrue(outside.exists())
-
     def test_maven_tools_cache_status_reports_linked_root_as_invalid(self):
         module = _hosts()
         with _TD() as temporary:
@@ -2879,18 +2544,14 @@ class ChaosEngineHostsTest(unittest.TestCase):
             root = Path(temporary) / "cache-link"
             outside.mkdir()
             self._symlink_or_skip(root, outside)
-
             self._assert_mt(module, root)
-
     def test_maven_tools_cache_status_reports_foreign_lock_as_invalid(self):
         module = _hosts()
         with _TD() as temporary:
             root = Path(temporary) / "cache"
             root.mkdir()
             _wt(root / module.MAVEN_TOOLS_CACHE_LOCK, "foreign")
-
             self._assert_mt(module, root)
-
     def test_maven_tools_cache_rejects_linked_ancestor_and_hard_linked_pair(self):
         module = _hosts()
         with _TD() as temporary:
@@ -2901,12 +2562,10 @@ class ChaosEngineHostsTest(unittest.TestCase):
             data.mkdir()
             self._symlink_or_skip(data / "ChaosEngine", outside_component)
             apparent_root = data / "ChaosEngine/tools/maven-tools-mcp"
-
             self._assert_mt(module, apparent_root)
             with self.assertRaises(ValueError):
                 module.purge_maven_tools_cache(module.MAVEN_TOOLS_MCP_VERSION, root=apparent_root)
             self.assertTrue(jar.exists())
-
             (data / "ChaosEngine").unlink()
             real_root = data / "ChaosEngine/tools/maven-tools-mcp"
             shutil.copytree(outside_component / "tools/maven-tools-mcp", real_root)
@@ -2919,7 +2578,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 module.purge_maven_tools_cache(module.MAVEN_TOOLS_MCP_VERSION, root=real_root)
             self.assertTrue(hard_link.exists())
-
     def test_default_maven_cache_rejects_link_above_configured_data_root(self):
         module = _hosts()
         with _TD() as temporary:
@@ -2934,61 +2592,49 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     module.purge_maven_tools_cache(module.MAVEN_TOOLS_MCP_VERSION)
             self.assertTrue(jar.exists())
-
     def test_manual_maven_cache_publication_is_atomic_and_reuses_healthy(self):
         module = _hosts()
         with _TD() as temporary:
             root = Path(temporary) / "cache"
             staging = Path(temporary) / "staging-unique"
             jar = _jar_receipt(staging / f"maven-tools-mcp-{module.MAVEN_TOOLS_MCP_VERSION}.jar", module.MAVEN_TOOLS_MCP_VERSION, module.MAVEN_TOOLS_MCP_COMMIT, name=module.MAVEN_TOOLS_MCP_RECEIPT)
-
             target = module.publish_maven_tools_cache(staging, root=root)
             self.assertEqual(root / module.MAVEN_TOOLS_MCP_VERSION, target)
             self.assertFalse(staging.exists())
             replacement = Path(temporary) / "staging-replacement"
             shutil.copytree(target, replacement)
-            # #6019: healthy cache version is reused (not CE-INSTALL-FAILED).
             reused = module.publish_maven_tools_cache(replacement, root=root)
             self.assertEqual(target, reused)
             self._assert_mt(module, root, "healthy")
             self.assertTrue(replacement.exists())
-
     def test_manual_maven_cache_publication_refuses_last_moment_invalid_target(self):
         module = _hosts()
         with _TD() as temporary:
             root = Path(temporary) / "cache"
             staging = Path(temporary) / "staging-unique"
             jar = _jar_receipt(staging / f"maven-tools-mcp-{module.MAVEN_TOOLS_MCP_VERSION}.jar", module.MAVEN_TOOLS_MCP_VERSION, module.MAVEN_TOOLS_MCP_COMMIT, name=module.MAVEN_TOOLS_MCP_RECEIPT)
-
             def collide(_source, target):
-                # Empty dir is invalid — must still fail closed.
                 target.mkdir()
                 raise FileExistsError(target)
-
             with mock.patch.object(module, "_rename_no_replace", side_effect=collide):
                 with self.assertRaisesRegex(ValueError, "already exists"):
                     module.publish_maven_tools_cache(staging, root=root)
             self.assertTrue(staging.exists())
             self.assertTrue((root / module.MAVEN_TOOLS_MCP_VERSION).exists())
-
     def test_manual_maven_cache_publication_reuses_last_moment_healthy_target(self):
         module = _hosts()
         with _TD() as temporary:
             root = Path(temporary) / "cache"
             staging = Path(temporary) / "staging-unique"
             jar = _jar_receipt(staging / f"maven-tools-mcp-{module.MAVEN_TOOLS_MCP_VERSION}.jar", module.MAVEN_TOOLS_MCP_VERSION, module.MAVEN_TOOLS_MCP_COMMIT, name=module.MAVEN_TOOLS_MCP_RECEIPT)
-
             def collide(source, target):
-                # Peer published a healthy tree first — reuse (#6019).
                 shutil.copytree(source, target)
                 raise FileExistsError(target)
-
             with mock.patch.object(module, "_rename_no_replace", side_effect=collide):
                 reused = module.publish_maven_tools_cache(staging, root=root)
             self.assertEqual(root / module.MAVEN_TOOLS_MCP_VERSION, reused)
             self._assert_mt(module, root, "healthy")
             self.assertTrue(staging.exists())
-
     def test_native_no_replace_rename_preserves_both_directories(self):
         module = _hosts()
         with _TD() as temporary:
@@ -2996,13 +2642,10 @@ class ChaosEngineHostsTest(unittest.TestCase):
             target = Path(temporary) / "target"
             source.mkdir()
             target.mkdir()
-
             with self.assertRaises(OSError):
                 module._rename_no_replace(source, target)
-
             self.assertTrue(source.is_dir())
             self.assertTrue(target.is_dir())
-
     def test_maven_cache_purge_does_not_remove_replacement_directory(self):
         module = _hosts()
         with _TD() as temporary:
@@ -3010,19 +2653,16 @@ class ChaosEngineHostsTest(unittest.TestCase):
             _, version, jar = _maven_cache(module, root)
             owned_empty = Path(temporary) / "owned-empty"
             original = module._rmdir_stable_cache_directory
-
             def replace_before_remove(path, expected):
                 path.rename(owned_empty)
                 path.mkdir()
                 return original(path, expected)
-
             with mock.patch.object(module, "_rmdir_stable_cache_directory", side_effect=replace_before_remove):
                 with self.assertRaisesRegex(ValueError, "changed before purge"):
                     module.purge_maven_tools_cache(module.MAVEN_TOOLS_MCP_VERSION, root=root)
             self.assertTrue(owned_empty.is_dir())
             self.assertTrue(any(path.is_dir() for path in root.iterdir() if path.name.startswith(".purged-")))
             self._assert_mt(module, root)
-
     def test_two_projects_reuse_one_immutable_maven_cache_pair(self):
         module = _hosts()
         with _TDP() as root:
@@ -3038,13 +2678,11 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 _wt(skill, "skill")
             data_variable = "LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"
             before = hashlib.sha256(jar.read_bytes()).hexdigest()
-
             with mock.patch.dict(os.environ, {data_variable: str(data), "CHAOSENGINE_JAVA": str(java), "CHAOSENGINE_MAVEN_TOOLS_MCP_JAR": ""}, clear=False), mock.patch.object(module, "java_major", return_value=25), mock.patch.object(
                 module, "project_identity_name", side_effect=("one", "two")
             ):
                 for project in projects:
                     _inst1(module, project)
-
             for project in projects:
                 configured = _rj(project / ".mcp.json")
                 maven = configured["mcpServers"]["maven-tools-mcp"]
@@ -3052,7 +2690,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 self.assertIn("tool.py", " ".join(str(item) for item in maven["args"]))
                 self.assertNotIn(str(jar.resolve()), json.dumps(configured))
             self.assertEqual(before, hashlib.sha256(jar.read_bytes()).hexdigest())
-
     def test_native_maven_tools_runtime_resolves_path_java_symlink(self):
         module = _hosts()
         with _TDP() as root:
@@ -3066,10 +2703,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
             _jar_receipt(jar)
             with mock.patch.dict(module.discover_maven_tools_runtime.__globals__, {"java_major": lambda c: 25 if c == real_java.resolve() else None}), mock.patch.dict(os.environ, {"LOCALAPPDATA": str(root / "data"), "CHAOSENGINE_MAVEN_TOOLS_MCP_JAR": str(jar)}, clear=True), mock.patch.object(module.shutil, "which", return_value=str(linked_java)):
                 self.assertEqual((real_java.resolve(), jar.resolve()), module.discover_maven_tools_runtime())
-
     def test_native_maven_tools_runtime_accepts_a_reparse_java_file(self):
-        # #7300: Windows marks the JDK that just built Maven Tools as a reparse
-        # point. Discovery must still return that file so the publication probe runs.
         module = _hosts()
         with _TDP() as root:
             java = root / "jdk-25/bin/java.exe"
@@ -3080,9 +2714,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
             resolved_java = java.resolve()
             with mock.patch.dict(module.discover_maven_tools_runtime.__globals__, {"java_major": lambda c: 25 if c == resolved_java else None, "is_link_or_reparse": lambda p: Path(p) == resolved_java}), mock.patch.dict(os.environ, {"CHAOSENGINE_JAVA": str(java), "CHAOSENGINE_MAVEN_TOOLS_MCP_JAR": str(jar)}, clear=True):
                 self.assertEqual((resolved_java, jar.resolve()), module.discover_maven_tools_runtime())
-
     def test_native_maven_tools_runtime_skips_an_older_java_home(self):
-        # #7300: the Windows image keeps Java 17 in JAVA_HOME while PATH java is 25.
         module = _hosts()
         with _TDP() as root:
             binary = "java.exe" if os.name == "nt" else "java"
@@ -3097,27 +2729,21 @@ class ChaosEngineHostsTest(unittest.TestCase):
             resolved17, resolved25 = java17.resolve(), java25.resolve()
             with mock.patch.dict(module.discover_maven_tools_runtime.__globals__, {"java_major": lambda c: 17 if c == resolved17 else 25 if c == resolved25 else None}), mock.patch.dict(os.environ, {"JAVA_HOME": str(java17.parent.parent), "CHAOSENGINE_MAVEN_TOOLS_MCP_JAR": str(jar)}, clear=True), mock.patch.object(module.shutil, "which", return_value=str(java25)):
                 self.assertEqual((resolved25, jar.resolve()), module.discover_maven_tools_runtime())
-
     def test_legacy_docker_maven_server_is_removed_during_host_rendering(self):
         module = _hosts()
         legacy_json = json.dumps({"mcpServers": {"maven-tools-mcp": module.LEGACY_MAVEN_TOOLS_SERVER}}).encode()
         legacy_toml = ('[mcp_servers.maven-tools-mcp]\ncommand = "docker"\n' 'args = ["run", "-i", "--rm", "arvindand/maven-tools-mcp:3.2.0"]\n' "required = false\n").encode()
-
         rendered_json = json.loads(module.json_content(legacy_json))
         rendered_toml = module.codex_content(legacy_toml).decode()
-
         self.assertNotIn("maven-tools-mcp", rendered_json["mcpServers"])
         self.assertNotIn("docker", rendered_toml.casefold())
-
         rendered_crlf = module.codex_content(legacy_toml.replace(b"\n", b"\r\n")).decode()
         self.assertNotIn("docker", rendered_crlf.casefold())
-
         managed = module.codex_content(None)
         for legacy in (legacy_toml, legacy_toml.replace(b"\n", b"\r\n")):
             rerendered = module.codex_content(managed + b"\n" + legacy).decode()
             self.assertIn("# CHAOSENGINE:START", rerendered)
             self.assertNotIn("docker", rerendered.casefold())
-
     def test_exact_legacy_native_maven_codex_block_is_replaced(self):
         module = _hosts()
         java = Path("/usr/lib/jvm/java-25/bin/java")
@@ -3131,9 +2757,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
             '"--spring.profiles.active=docker,no-context7"]\n'
             "# CHAOSENGINE:END\n",
         ).encode()
-
         rendered = module.codex_content(old, maven_runtime=(java, new_jar)).decode()
-
         self.assertIn("tool.py", rendered)
         self.assertIn("maven-tools-mcp", rendered)
         self.assertNotIn(str(new_jar), rendered)
@@ -3144,21 +2768,15 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertNotIn(str(new_jar), healed)
         self.assertNotIn("docker,no-context7,custom", healed)
         self.assertIn("# CHAOSENGINE:START", healed)
-
     def test_legacy_context7_server_removal_does_not_leave_orphaned_fields(self):
         module = _hosts()
         legacy = ('[mcp_servers.context7]\ncommand = "npx"\n' 'args = ["-y", "@upstash/context7-mcp"]\nrequired = false\n').encode()
-
         rendered = module.codex_content(legacy).decode()
-
-        # Legacy Context7 npx packaging must be gone; optional CDP may still use npx.
         self.assertNotIn("@upstash/context7-mcp", rendered)
         self.assertNotIn("required = false", rendered)
         self.assertIn('url = "https://mcp.context7.com/mcp"', rendered)
-
         rerendered = module.codex_content(("\n\nrequired = false\n" + rendered).encode()).decode()
         self.assertNotIn("required = false", rerendered)
-
     def test_existing_unrelated_config_is_preserved_and_owned_collision_fails_closed(self):
         module = _hosts()
         with _TmpConsumer() as project:
@@ -3166,7 +2784,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             module.install(project)
             merged = json.loads(project.joinpath(".mcp.json").read_text(encoding="utf-8"))
             self.assertEqual("other", merged["mcpServers"]["other"]["command"])
-
             before = project.joinpath(".mcp.json").read_bytes()
             merged["mcpServers"]["chaosengine-memory"] = {"command": "user-owned"}
             _wj(project.joinpath(".mcp.json"), merged)
@@ -3175,41 +2792,33 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 module.install(project)
             self.assertEqual(collision, project.joinpath(".mcp.json").read_bytes())
             self.assertNotEqual(before, collision)
-
     def test_late_orphan_owned_codex_section_self_heals_and_keeps_foreign(self):
         module = _hosts()
         with _TmpConsumer() as project:
             project.joinpath(".codex").mkdir()
             _wt(project.joinpath(".codex/config.toml"), '[mcp_servers."chaosengine-memory"]\ncommand = "mine"\n' '[mcp_servers.foreign-keep]\ncommand = "keep-me"\n')
-
             module.install(project)
-
             codex = _rt(project.joinpath(".codex/config.toml"))
             self.assertIn("# CHAOSENGINE:START", codex)
             self.assertIn("foreign-keep", codex)
             self.assertIn("keep-me", codex)
             self.assertNotIn('command = "mine"', codex)
-
     def test_failed_install_never_deletes_a_concurrent_adapter_replacement(self):
         module = _hosts()
         with _TmpConsumer() as project:
             first = project / ".agents/skills/chaos-engine/SKILL.md"
             second = project / ".claude/skills/chaos-engine/SKILL.md"
             original = module.atomic_write
-
             def interleave(root, path, content, expected):
                 if path == second:
                     raise RuntimeError("later write failed")
                 original(root, path, content, expected)
                 if path == first:
                     _wt(path, "concurrent user content\n")
-
             with mock.patch.object(module, "atomic_write", side_effect=interleave):
                 with self.assertRaises(Exception):
                     module.install(project)
-
             self.assertEqual("concurrent user content\n", _rt(first))
-
     def test_atomic_write_does_not_overwrite_a_last_moment_replacement(self):
         module = _hosts()
         with _TD() as temporary:
@@ -3219,48 +2828,37 @@ class ChaosEngineHostsTest(unittest.TestCase):
             target = project / "AGENTS.md"
             target.write_bytes(b"before\n")
             original = os.link
-
             def interleave(source, destination, *args, **kwargs):
                 if Path(destination) == target:
                     target.write_bytes(b"concurrent\n")
                 return original(source, destination, *args, **kwargs)
-
             with mock.patch.object(os, "link", interleave):
                 with self.assertRaises(Exception):
                     module.atomic_write(project, target, b"owned\n", b"before\n")
-
             self.assertEqual(b"concurrent\n", target.read_bytes())
-
     def test_prepare_uninstall_does_not_delete_a_last_moment_replacement(self):
         module = _hosts()
         with _TmpConsumer() as project:
             module.install(project)
             target = project / ".agents/skills/chaos-engine/SKILL.md"
             original = Path.replace
-
             def interleave(path, destination, *args, **kwargs):
                 if path == target:
                     target.write_bytes(b"concurrent\n")
                 return original(path, destination, *args, **kwargs)
-
             with mock.patch.object(Path, "replace", interleave):
                 with self.assertRaises(Exception):
                     module.prepare_uninstall(project)
-
             self.assertEqual(b"concurrent\n", target.read_bytes())
-
     def test_unsupported_hard_links_fail_before_user_files_move(self):
         module = _hosts()
         with _TmpConsumer() as project:
             target = project / "AGENTS.md"
             target.write_bytes(b"user\n")
-
             with mock.patch.object(os, "link", side_effect=OSError(errno.ENOTSUP, "unsupported")):
                 with self.assertRaisesRegex(ValueError, "hard links"):
                     module.install(project)
-
             self.assertEqual(b"user\n", target.read_bytes())
-
     def test_write_and_remove_scratch_states_are_recovered_on_retry(self):
         module = _hosts()
         with _TD() as temporary:
@@ -3275,11 +2873,9 @@ class ChaosEngineHostsTest(unittest.TestCase):
             self.assertEqual(b"", write_claim.read_bytes())
             self.assertFalse(target.with_name(f".{target.name}.chaos-engine-write-claim").exists())
             target.replace(old)
-
             module.atomic_write(project, target, b"after\n", b"before\n")
             self.assertEqual(b"after\n", target.read_bytes())
             self.assertFalse(old.exists())
-
             removed = target.with_name(f".{target.name}.chaos-engine-removed")
             remove_payload = (b"AGENTS.md\0" + module.sha256_bytes(b"after\n").encode())
             remove_claim = module.ensure_claim(project, target.with_name(f".{target.name}.chaos-engine-remove-claim"), "host-remove", remove_payload)
@@ -3289,7 +2885,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             module.atomic_remove(project, target, b"after\n")
             self.assertFalse(target.exists())
             self.assertFalse(removed.exists())
-
     def test_completed_write_recovery_clears_claim_for_the_next_generation(self):
         module = _hosts()
         with _TD() as temporary:
@@ -3302,14 +2897,11 @@ class ChaosEngineHostsTest(unittest.TestCase):
             old.write_bytes(b"old\n")
             payload = (b"AGENTS.md\0" + module.sha256_bytes(b"old\n").encode() + b"\0" + module.sha256_bytes(b"new\n").encode())
             claim = module.ensure_claim(project, target.with_name(f".{target.name}.chaos-engine-write-claim"), "host-write", payload)
-
             module.atomic_write(project, target, b"new\n", b"old\n")
             self.assertFalse(old.exists())
             self.assertFalse(claim.exists())
-
             module.atomic_write(project, target, b"later\n", b"new\n")
             self.assertEqual(b"later\n", target.read_bytes())
-
     def test_foreign_prefix_publication_scratch_is_never_claimed_or_deleted(self):
         module = _hosts()
         with _TD() as temporary:
@@ -3320,14 +2912,11 @@ class ChaosEngineHostsTest(unittest.TestCase):
             target.write_bytes(b"before\n")
             scratch = target.with_name(f".{target.name}.chaos-engine-new")
             scratch.write_bytes(b"a")
-
             with self.assertRaisesRegex(ValueError, "publication scratch collision"):
                 module.atomic_write(project, target, b"after\n", b"before\n")
-
             self.assertEqual(b"before\n", target.read_bytes())
             self.assertEqual(b"a", scratch.read_bytes())
             self.assertFalse(target.with_name(f".{target.name}.chaos-engine-write-claim").exists())
-
     def _ms(self,b,h):
      e=_hosts()
      c=Path(b)/'consumer'
@@ -3355,70 +2944,55 @@ class ChaosEngineHostsTest(unittest.TestCase):
             _wj(project.joinpath(".chaos-engine/manifest.json"), {"hostToken": "b" * 64})
             partial = project / f".{module.RECEIPT_NAME}.chaos-engine-write-claim"
             partial.write_bytes(b"partial")
-
             with self.assertRaisesRegex(ValueError, "claim collision"):
                 module.install(project)
             self.assertEqual(b"partial", partial.read_bytes())
-
             partial.unlink()
             module.install(project)
             self.assertEqual("healthy", module.verify(project)["status"])
-
     def test_preexisting_legacy_anchor_is_preserved_and_rejected(self):
         module = _hosts()
         with _TmpConsumer() as project:
             anchor = project / module.ANCHOR_NAME
             anchor.write_bytes(b"u" * 32)
-
             with self.assertRaisesRegex(ValueError, "anchor collision"):
                 module.install(project)
-
             self.assertEqual(b"u" * 32, anchor.read_bytes())
             self.assertFalse(project.joinpath(module.RECEIPT_NAME).exists())
-
     def test_preexisting_patterned_anchor_is_preserved_and_rejected(self):
         module = _hosts()
         with _TmpConsumer() as project:
             anchor = project / f"{module.ACTIVE_ANCHOR_PREFIX}{'a' * 64}"
             anchor.write_bytes(b"")
-
             with self.assertRaisesRegex(ValueError, "anchor collision"):
                 module.install(project)
-
             self.assertTrue(anchor.exists())
             self.assertFalse(project.joinpath(module.RECEIPT_NAME).exists())
-
     def test_anchor_creation_is_complete_and_recoverable_from_its_name(self):
         module = _hosts()
         with _TmpConsumer() as project:
             _wj(project.joinpath(".chaos-engine/manifest.json"), {"hostToken": "b" * 64})
             anchor = module.host_anchor_path(project, create=True)
-
             self.assertEqual(b"", anchor.read_bytes())
             self.assertEqual(32, len(module.host_anchor(project)))
             module.install(project)
             self.assertEqual("healthy", module.verify(project)["status"])
-
     def test_uninstall_retries_after_receipt_was_deleted_before_anchor_cleanup(self):
         module = _hosts()
         with _TmpConsumer() as project:
             module.install(project)
             module.prepare_uninstall(project)
             original = Path.unlink
-
             def interrupt(path, *args, **kwargs):
                 if path.name.startswith((module.REMOVING_ANCHOR_PREFIX, module.STATE_REMOVING_ANCHOR_PREFIX)):
                     raise OSError("anchor cleanup failed")
                 return original(path, *args, **kwargs)
-
             with mock.patch.object(Path, "unlink", interrupt):
                 with self.assertRaisesRegex(OSError, "anchor cleanup failed"):
                     module.finalize_uninstall(project)
-
             self.assertFalse(project.joinpath(module.RECEIPT_NAME).exists())
             module.finalize_uninstall(project)
             self.assertFalse(module.host_anchor_paths(project))
-
     def test_receipt_cannot_claim_an_unrelated_empty_directory(self):
         module = _hosts()
         with _TmpConsumer() as project:
@@ -3430,49 +3004,37 @@ class ChaosEngineHostsTest(unittest.TestCase):
             receipt["createdDirectories"].append("valuable-empty")
             receipt.pop("integritySha256")
             receipt_path.write_bytes(module.receipt_bytes(receipt))
-
             with self.assertRaisesRegex(ValueError, "integrity drift"):
                 module.prepare_uninstall(project)
-
             self.assertTrue(victim.is_dir())
-
     def test_installing_receipt_retry_finishes_every_directory_marker(self):
         module = _hosts()
         with _TmpConsumer() as project:
             original = module.prepare_created_directories
-
             def interrupt(root, receipt):
                 first = receipt["createdDirectories"][0]
                 partial = dict(receipt)
                 partial["createdDirectories"] = [first]
                 original(root, partial)
                 raise SystemExit("crash")
-
             with mock.patch.object(module, "prepare_created_directories", side_effect=interrupt):
                 with self.assertRaises(SystemExit):
                     module.install(project)
-
             module.install(project)
-
             self.assertEqual("healthy", module.verify(project)["status"])
-
     def test_concurrent_empty_directory_is_never_claimed(self):
         module = _hosts()
         with _TmpConsumer() as project:
             original = Path.mkdir
             raced = project / ".agents"
-
             def interleave(path, *args, **kwargs):
                 if path == raced and not path.exists():
                     original(path)
                 return original(path, *args, **kwargs)
-
             with mock.patch.object(Path, "mkdir", interleave):
                 with self.assertRaisesRegex(ValueError, "directory claim collision"):
                     module.install(project)
-
             self.assertTrue(raced.is_dir())
-
     def test_directory_removal_retries_after_marker_was_deleted(self):
         module = _hosts()
         with _TmpConsumer() as project:
@@ -3482,11 +3044,8 @@ class ChaosEngineHostsTest(unittest.TestCase):
             marker = owned / module.DIRECTORY_MARKER
             module.write_directory_claim(project, receipt, receipt["createdDirectories"][-1])
             marker.unlink()
-
             module.finalize_uninstall(project)
-
             self.assertFalse(owned.exists())
-
     def test_linked_host_config_is_rejected_without_touching_external_content(self):
         module = _hosts()
         with _TDP() as root:
@@ -3496,12 +3055,9 @@ class ChaosEngineHostsTest(unittest.TestCase):
             external = root / "external.json"
             _wt(external, '{"outside": true}\n')
             self._symlink_or_skip(project.joinpath(".mcp.json"), external, is_dir=False)
-
             with self.assertRaisesRegex(ValueError, "link or reparse"):
                 module.install(project)
-
             self.assertEqual('{"outside": true}\n', _rt(external))
-
     def test_uninstall_restores_exact_before_images(self):
         module = _hosts()
         with _TmpConsumer() as project:
@@ -3510,29 +3066,23 @@ class ChaosEngineHostsTest(unittest.TestCase):
             before_agents = project.joinpath("AGENTS.md").read_bytes()
             before_mcp = project.joinpath(".mcp.json").read_bytes()
             before_directories = {path.relative_to(project).as_posix() for path in project.rglob("*") if path.is_dir()}
-
             module.install(project)
             module.uninstall(project)
-
             self.assertEqual(before_agents, project.joinpath("AGENTS.md").read_bytes())
             self.assertEqual(before_mcp, project.joinpath(".mcp.json").read_bytes())
             self.assertFalse(project.joinpath(module.RECEIPT_NAME).exists())
             self.assertFalse(project.joinpath(".agents/skills/chaos-engine/SKILL.md").exists())
             self.assertEqual(before_directories, {path.relative_to(project).as_posix() for path in project.rglob("*") if path.is_dir()})
-
     def test_upgrade_uninstall_removes_previous_receipt_blobs(self):
         module = _hosts()
         with _TmpConsumer() as project:
             project.joinpath("AGENTS.md").write_bytes(b"user instructions\r\n")
             _wt(project.joinpath(".mcp.json"), json.dumps({"mcpServers": {"other": {"command": "other"}}}) + "\n")
             before_directories = {path.relative_to(project).as_posix() for path in project.rglob("*") if path.is_dir()}
-
             _inst1(module, project)
             module.install(project, core_commit="2" * 40)
             module.uninstall(project)
-
             self.assertEqual(before_directories, {path.relative_to(project).as_posix() for path in project.rglob("*") if path.is_dir()})
-
     def test_live_memory_events_and_mempalace_config_survive_verify_and_uninstall(self):
         module = _hosts()
         with _TD() as temporary:
@@ -3543,13 +3093,10 @@ class ChaosEngineHostsTest(unittest.TestCase):
             yaml = project.joinpath("mempalace.yaml")
             live_yaml = yaml.read_bytes() + b"# live state\n"
             yaml.write_bytes(live_yaml)
-
             self.assertEqual("healthy", module.verify(project)["status"])
             module.uninstall(project)
-
             self.assertEqual(events, project.joinpath(".memory/events.jsonl").read_bytes())
             self.assertEqual(live_yaml, yaml.read_bytes())
-
     def test_late_failure_restores_actual_preflight_images_and_keeps_concurrent_events(self):
         module = _hosts()
         with _TD() as temporary:
@@ -3558,16 +3105,13 @@ class ChaosEngineHostsTest(unittest.TestCase):
             _wt(project.joinpath(".agents/skills/README.md"), "foreign README\n")
             before_receipt = project.joinpath(module.RECEIPT_NAME).read_bytes()
             snapshot = module.preflight(project)
-
             module.install(project, core_commit="2" * 40, upgrade_snapshot=snapshot)
             events = project / ".memory/events.jsonl"
             events.write_bytes(b'{"event":"concurrent"}\n')
             module.restore_snapshot(project, snapshot)
-
             self.assertEqual("foreign README\n", _rt(project.joinpath(".agents/skills/README.md")))
             self.assertEqual(b'{"event":"concurrent"}\n', events.read_bytes())
             self.assertEqual(before_receipt, project.joinpath(module.RECEIPT_NAME).read_bytes())
-
     def test_authenticated_preflight_reconciles_known_legacy_images_losslessly(self):
         module = _hosts()
         with _TD() as temporary:
@@ -3612,9 +3156,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 path = project / relative
                 _mk(path.parent)
                 path.write_bytes(content)
-
             snapshot = module.preflight(project)
-
             self.assertEqual(current, snapshot["images"])
             module.install(project, core_commit="2" * 40, upgrade_snapshot=snapshot)
             upgraded_receipt, _ = module.read_receipt(project)
@@ -3631,7 +3173,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
             codex = _rt(project.joinpath(".codex/config.toml"))
             self.assertNotIn("[mcp_servers.shaft-memory]", codex)
             self.assertNotIn("[mcp_servers.mempalace]", codex)
-
     def test_preflight_rejects_an_unknown_reserved_mcp_alias(self):
         module = _hosts()
         with _TD() as temporary:
@@ -3647,7 +3188,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
                     _wt(path, json.dumps(document, indent=2) + "\n")
                     with self.assertRaisesRegex(ValueError, "MCP server collision"):
                         module.preflight(project)
-
     def test_preflight_inverts_exact_receipt_mcp_servers_and_legacy_aliases(self):
         module = _hosts()
         memory_args = [".chaos-engine/tool.py", "memory-mcp"]
@@ -3667,14 +3207,12 @@ class ChaosEngineHostsTest(unittest.TestCase):
                 after = dict(before)
                 snapshot = _up(module, before, after, dict(after))
                 self.assertEqual({"user-server": user_server}, json.loads(snapshot[relative])["mcpServers"])
-
                 current = dict(after)
                 document = json.loads(current[relative])
                 document["mcpServers"].update(aliases)
                 current[relative] = (json.dumps(document, sort_keys=True) + "\n").encode()
                 snapshot = _up(module, before, after, current)
                 self.assertEqual({"user-server": user_server}, json.loads(snapshot[relative])["mcpServers"])
-
     def test_preflight_rejects_one_field_mcp_mutations_after_receipt_reconciliation(self):
         module = _hosts()
         servers = {
@@ -3696,21 +3234,17 @@ class ChaosEngineHostsTest(unittest.TestCase):
                     current[relative] = json.dumps({"mcpServers": {name: mutated}}).encode()
                     with self.assertRaisesRegex(ValueError, f"MCP server collision: {name}"):
                         _up(module, before, after, current)
-
     def test_preflight_inverts_exact_receipt_codex_block_and_rejects_mutation(self):
         module = _hosts()
         before = _none_map(module)
         before[".codex/config.toml"] = module.codex_content(None)
         after = dict(before)
-
         snapshot = _up(module, before, after, dict(after))
         self.assertEqual(b"", snapshot[".codex/config.toml"])
-
         current = dict(after)
         current[".codex/config.toml"] = current[".codex/config.toml"].replace(b'"memory-mcp"', b'"memory-mcp-foreign"', 1)
         with self.assertRaisesRegex(ValueError, "Codex configuration collision"):
             _up(module, before, after, current)
-
     def test_preflight_preserves_foreign_gitignore_changes_outside_owned_block(self):
         module = _hosts()
         before = _none_map(module)
@@ -3719,11 +3253,8 @@ class ChaosEngineHostsTest(unittest.TestCase):
         after[".gitignore"] = module.gitignore_content(before[".gitignore"])
         current = dict(after)
         current[".gitignore"] = b"new-foreign/\n" + current[".gitignore"]
-
         snapshot = _up(module, before, after, current)
-
         self.assertEqual(b"new-foreign/\nexisting/\n", snapshot[".gitignore"])
-
     def test_preflight_accepts_stale_receipt_when_plugin_hooks_match_package(self):
         module = _hosts()
         before = _none_map(module)
@@ -3736,7 +3267,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         snapshot = _up(module, before, after, current)
         self.assertIsNone(snapshot["plugins/chaos-engine/hooks/guard.py"])
         self.assertIsNone(snapshot["plugins/chaos-engine/hooks/launch.js"])
-
     def test_preflight_rejects_foreign_plugin_hook_bytes(self):
         module = _hosts()
         before = _none_map(module)
@@ -3745,7 +3275,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         current["plugins/chaos-engine/hooks/guard.py"] = b"foreign-guard-bytes\n"
         with self.assertRaisesRegex(ValueError, "host adapter drift detected"):
             _up(module, before, after, current)
-
     def test_preflight_accepts_orchestrator_adapters_matching_candidate_desired(self):
         module = _hosts()
         before = _none_map(module)
@@ -3761,39 +3290,32 @@ class ChaosEngineHostsTest(unittest.TestCase):
         snapshot = _up(module, before, after, current)
         self.assertIsNone(snapshot[".claude/agents/chaos-engine-orchestrator.md"])
         self.assertIsNone(snapshot[".codex/agents/chaos-engine-orchestrator.toml"])
-
     def test_preflight_codex_interpreter_spelling_equivalence(self):
         module = _hosts()
         before = _none_map(module)
         managed = Path("/home/user/.local/share/chaos-engine-runtime/uv-tools/mempalace/bin/python")
         after = dict(before)
         after[".codex/config.toml"] = module.codex_content(None)
-
         def legacy_spelling(interpreter: Path) -> bytes:
-            # #6199: renders stay portable; rebuild the pre-#6199 absolute spelling.
             return (
                 after[".codex/config.toml"]
                 .replace(b'command = "python3"', f'command = "{interpreter}"'.encode())
                 .replace(b'commandWindows = "py"', f'commandWindows = "{interpreter}"'.encode())
                 .replace(b'argsWindows = ["-3", ', b"argsWindows = [")
             )
-
         self.assertNotIn(str(managed).encode(), module.codex_content(None, managed_python=managed))
         current = dict(after)
         current[".codex/config.toml"] = legacy_spelling(managed)
         snapshot = _up(module, before, after, current)
         self.assertIsNone(snapshot[".codex/config.toml"])  # #6407: CE-created file stays absent
-
         mutated = dict(current)
         mutated[".codex/config.toml"] = mutated[".codex/config.toml"].replace(b'"memory-mcp"', b'"memory-mcp-foreign"', 1)
         with self.assertRaisesRegex(ValueError, "Codex configuration collision"):
             _up(module, before, after, mutated)
-
         foreign = dict(after)
         foreign[".codex/config.toml"] = legacy_spelling(Path("/tmp/evil-python"))
         with self.assertRaisesRegex(ValueError, "Codex configuration collision"):
             _up(module, before, after, foreign)
-
     def test_preflight_rejects_foreign_role_adapter_bytes(self):
         module = _hosts()
         before = _none_map(module)
@@ -3803,7 +3325,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         current[".claude/agents/chaos-engine-implementer.md"] = b"foreign-role-adapter\n"
         with self.assertRaisesRegex(ValueError, "host adapter drift detected"):
             _up(module, before, after, current)
-
     def test_tool_launcher_rejects_legacy_flat_runtime_without_active_pointer(self):
         module = _tool()
         with _TD() as temporary:
@@ -3814,10 +3335,8 @@ class ChaosEngineHostsTest(unittest.TestCase):
             runtime.joinpath("bin").mkdir(parents=True)
             command = runtime / "bin" / ("graphify.exe" if os.name == "nt" else "graphify")
             _wt(command, "tool\n")
-
             with self.assertRaisesRegex(ValueError, "dependency controller"):
                 module.resolve_command(core, "graphify")
-
     def test_tool_launcher_suppresses_runtime_bytecode_caches(self):
         module = _tool()
         with _TDP() as project:
@@ -3832,11 +3351,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
                     completed = mock.Mock(returncode=0, stdout="", stderr="")
                     with mock.patch.object(module.subprocess, "run", return_value=completed) as run:
                         self.assertEqual(0, module.main())
-
             self.assertEqual("1", run.call_args.kwargs["env"]["PYTHONDONTWRITEBYTECODE"])
-
-    # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_host_tests_are_reached_by_pull_request_gate.
-
 class HostReceiptImageTest(unittest.TestCase):
     def test_decode_images_keeps_receipt_keys_when_live_inventory_shrinks(self) -> None:
         hosts = _hosts()
@@ -3850,14 +3365,12 @@ class HostReceiptImageTest(unittest.TestCase):
             except ValueError as error:
                 self.fail(f"receipt-owned keys were rejected after inventory shrink: {error}")
         self.assertEqual(decoded, recorded)
-
     def test_decode_images_rejects_an_escaped_receipt_path(self) -> None:
         hosts = _hosts()
         payload = hosts.encode_images({path: None for path in hosts.LEGACY_MANAGED_PATHS})
         payload["../secret"] = None
         with self.assertRaisesRegex(ValueError, "unsafe receipt path"):
             hosts.decode_images(payload, nullable=True)
-
 class CompanionPinTest(unittest.TestCase):
     def test_checked_in_blobs_match_pin_digests(self) -> None:
         pins = (vendor_root(ROOT) / "caveman/PIN.json", vendor_root(ROOT) / "ponytail/PIN.json", vendor_root(ROOT) / "icm-architect/PIN.json")
@@ -3873,7 +3386,6 @@ class CompanionPinTest(unittest.TestCase):
                 for relative, expected in files.items():
                     digest = hashlib.sha256((root / relative).read_bytes()).hexdigest()
                     self.assertEqual(digest, expected, relative)
-
     def test_entrypoint_does_not_restate_vendor_skill_bodies(self) -> None:
         entrypoint = _rt(skills_root(ROOT) / "chaos-engine/SKILL.md")
         caveman = _rt(vendor_root(ROOT) / "caveman/skills/caveman/SKILL.md")
@@ -3883,29 +3395,22 @@ class CompanionPinTest(unittest.TestCase):
         self.assertNotIn("Respond terse like smart caveman", entrypoint)
         self.assertNotIn("You are a lazy senior developer", entrypoint)
         self.assertNotIn("@caveman-ai/cli", entrypoint)
-
 class ClientCommandNoneOutputTest(unittest.TestCase):
     """#6975: Windows returned stdout None and json.loads(None) failed activation."""
-
     def test_none_stdout_is_text_and_invalid_json_names_the_command(self):
         hosts = _hosts()
-
         def runner(*_args, **kwargs):
             self.assertEqual("utf-8", kwargs.get("encoding"))
             return subprocess.CompletedProcess(_args[0], 0, stdout=None, stderr=None)
-
         result = hosts.client_command("claude", ["plugin", "list"], Path("."), runner=runner)
         self.assertEqual("", result.stdout)
         with self.assertRaisesRegex(RuntimeError, r"`claude plugin list --json` returned invalid JSON"):
             hosts.client_json("claude", ["plugin", "list", "--json"], Path("."), runner=runner)
-
 class TokenEconomyWave2HostsParityTest(unittest.TestCase):
     """#6178 / #6179 parity rows."""
-
     @classmethod
     def setUpClass(cls):
         cls.hosts = _hosts()
-
     def test_ce_pointer_loads_once_on_every_host(self):
         self.assertEqual(b"@AGENTS.md\n", self.hosts.claude_pointer_bytes())
         self.assertEqual({"grok-bot", "independent-bot", "openbot"}, set(self.hosts.INSTRUCTION_ONLY_HOSTS))
@@ -3913,7 +3418,6 @@ class TokenEconomyWave2HostsParityTest(unittest.TestCase):
         self.assertIn("Read one, never both.", agents)
         self.assertNotIn("Read one of those", agents)
         self.assertIn("or `harness/skills/chaos-engine/SKILL.md`", agents)
-
     def test_hook_documents_use_portable_interpreters(self):
         managed = Path("/opt/example/python3")
         for host in ("claude", "codex", "grok", "copilot"):
@@ -3921,7 +3425,6 @@ class TokenEconomyWave2HostsParityTest(unittest.TestCase):
                 document = self.hosts.lifecycle_hooks_document(host, managed_python=managed).decode("utf-8")
                 self.assertNotIn(str(managed), document)
                 self.assertIn("python3", document)
-
 class Ws3HostSliceTest(unittest.TestCase):
     def test_posix_centralized_wording_and_light_preference(self):
         module = _hosts()
@@ -3938,7 +3441,6 @@ class Ws3HostSliceTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("CHAOS_ENGINE_WITH_MCP", None)
             self.assertEqual((), module.mempalace_mcp_light_preference(None))
-
     def test_legacy_sidecars_and_external_palace_do_not_create_a_local_dir(self):
         module = _hosts()
         with _TD() as temporary:
@@ -3953,7 +3455,6 @@ class Ws3HostSliceTest(unittest.TestCase):
             pages, revision = module.mempalace_sidecar_paths(palace)
             self.assertEqual(palace.parent / "mempalace-documentation-pages.json", pages)
             self.assertEqual(palace.parent / "mempalace-source-revision.json", revision)
-
             outside = Path(temporary) / "shared"
             outside.mkdir()
             create_sqlite_exact_state(outside / "sqlite_exact.sqlite3")
@@ -3965,7 +3466,6 @@ class Ws3HostSliceTest(unittest.TestCase):
                 self.assertEqual("healthy", state["status"])
                 module.initialize_mempalace_runtime(fresh)
             self.assertFalse((fresh / ".chaos-engine-state" / "mempalace").exists())
-
     def test_windows_mcp_python_warning_is_advisory(self):
         module = _hosts()
         with mock.patch.dict(os.environ, {"CHAOS_ENGINE_WITH_MCP": "1"}):
@@ -3979,7 +3479,6 @@ class Ws3HostSliceTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("CHAOS_ENGINE_WITH_MCP", None)
             self.assertIsNone(module.windows_mcp_python_warning(platform_name="nt", finder=lambda _name: None))
-
     def test_testing_rules_use_plan_scopes(self):
         module = _hosts()
         copilot = module.testing_rule_text(".github/instructions/testing.instructions.md")
@@ -3992,6 +3491,5 @@ class Ws3HostSliceTest(unittest.TestCase):
         self.assertIn('globs: "tests/**,src/test/**,*test*.*"', cursor)
         self.assertIn("invalid partition", copilot)
         self.assertIn(".chaos-engine/references/test-design.md", claude)
-
 if __name__ == "__main__":
     unittest.main()

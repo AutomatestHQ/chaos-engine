@@ -1,7 +1,5 @@
 """Issue #209: wrapper fetch fallback, nested-link backup guard, non-UTF-8 pointer report, doc alignment."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -12,14 +10,12 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 import sys
 if str(ROOT / 'harness') not in sys.path:
     sys.path.insert(0, str(ROOT / 'harness'))
 from runtime.repo_layout import execution_workflows_corpus, ensure_import_path, packs_root, references_root  # noqa: E402
 ensure_import_path(ROOT)
-
 def _load_module(name: str, relative: str):
     candidate = Path(relative)
     path = candidate if candidate.is_absolute() else ROOT / relative
@@ -29,16 +25,13 @@ def _load_module(name: str, relative: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 INSTALL = _load_module("chaos_engine_install_209", "install.py")
 JAVA_INSTALLER = _load_module("chaos_engine_java_installer_209", str(packs_root(ROOT) / "java/installer.py"))
-
 def _healthy_overlay(project: Path) -> None:
     target = project / ".chaos-engine"
     target.mkdir()
     manifest = {"schemaVersion": INSTALL.SCHEMA_VERSION, "distribution": {"id": "portable", "policySha256": "0" * 64}, "source": {"commit": "a" * 40, "kind": "local"}, "files": {}, "hostToken": "b" * 64, }
     (target / INSTALL.MANIFEST_NAME).write_text(json.dumps(manifest), encoding="utf-8")
-
 class MavenWrapperFetchFallback209Test(unittest.TestCase):
     def _make_jdk(self, root: Path) -> Path:
         java_home = root / "jdk"
@@ -53,14 +46,12 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
         java.chmod(0o755)
         javac.chmod(0o755)
         return java
-
     def _make_managed_mvn(self, root: Path) -> Path:
         mvn = root / "managed-maven" / "bin" / ("mvn.cmd" if os.name == "nt" else "mvn")
         mvn.parent.mkdir(parents=True, exist_ok=True)
         mvn.write_text("#!/bin/sh\n", encoding="utf-8")
         mvn.chmod(0o755)
         return mvn
-
     def _run_build(
         self,
         root: Path,
@@ -85,11 +76,9 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
             trace["managed_calls"] = managed_calls
             trace["published"] = published
         wrapper_name = "mvnw.cmd" if os.name == "nt" else "mvnw"
-
         def ensure_managed_maven(spec, *, opener=None, reporter=None, confirmer=None):
             managed_calls.append({"spec": spec, "opener": opener, "reporter": reporter, "confirmer": confirmer})
             return managed_return
-
         hosts = SimpleNamespace(
             maven_tools_cache_root=lambda: cache,
             MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
@@ -99,7 +88,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
             ensure_managed_temurin_jdk=lambda *_a, **_k: None,
             ensure_managed_maven=ensure_managed_maven,
         )
-
         def runner(command, **kwargs):
             if "clone" in command:
                 source = Path(command[-1])
@@ -123,16 +111,13 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
                 built.write_bytes(b"jar-bytes")
                 return SimpleNamespace(returncode=0, stdout="BUILD SUCCESS\n", stderr="")
             return SimpleNamespace(returncode=0, stdout="", stderr="")
-
         spec = {"dependencies": {"java": {"minimumVersion": "25.0.0"}}}
         opener = object()
         reporter = SimpleNamespace(start=lambda *_a, **_k: None, detail=lambda *_a, **_k: None)
         confirmer = lambda *_a, **_k: None
-
         with mock.patch.dict(os.environ, {}, clear=False), mock.patch.object(module.shutil, "which", side_effect=lambda name: str(git) if name == "git" else None):
             module._build_and_publish_maven_tools(hosts, runner, java, "3.2.0", "v3.2.0", confirmer=confirmer, reporter=reporter, specification=spec, opener=opener)
         return build_clis, managed_calls, published, spec, opener, reporter, confirmer
-
     def test_wrapper_fetch_failure_falls_back_to_managed_maven_and_publishes(self):
         unscoped = (("failed_to_fetch", "Failed to fetch https://repo.maven.apache.org/maven2/...\n", ""), ("wget_error", "wget: unable to resolve host address 'repo.maven.apache.org'\n", ""))
         for label, stderr, stdout in unscoped:
@@ -167,7 +152,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
                 self.assertIs(reporter, managed_calls[0]["reporter"])
                 self.assertIs(confirmer, managed_calls[0]["confirmer"])
                 self.assertEqual(1, len(published))
-
     def test_non_fetch_compile_failure_still_raises_without_fallback(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -178,7 +162,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
                 self._run_build(root, wrapper_error=error, managed_return=managed_mvn, module=INSTALL, trace=trace)
             self.assertEqual([], trace["managed_calls"])
             self.assertEqual(1, len(trace["build_clis"]))
-
     def test_java_home_failure_still_raises_value_error_without_fallback(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -189,7 +172,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
                 self._run_build(root, wrapper_error=error, managed_return=managed_mvn, module=INSTALL, trace=trace)
             self.assertEqual([], trace["managed_calls"])
             self.assertEqual(1, len(trace["build_clis"]))
-
     def test_fallback_runs_only_once_when_managed_maven_also_fails(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -203,13 +185,11 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
             expected_mvn = "mvn.cmd" if os.name == "nt" else "mvn"
             self.assertEqual([expected_wrapper, expected_mvn], trace["build_clis"])
             self.assertEqual(1, len(trace["managed_calls"]))
-
     def test_mvnw_cmd_wrapper_is_recognized_for_fetch_fallback(self):
         self.assertTrue(JAVA_INSTALLER._is_maven_wrapper_cli(Path("/src/mvnw")))
         self.assertTrue(JAVA_INSTALLER._is_maven_wrapper_cli(Path("/src/mvnw.cmd")))
         self.assertFalse(JAVA_INSTALLER._is_maven_wrapper_cli(Path("/managed/bin/mvn")))
         self.assertFalse(JAVA_INSTALLER._is_maven_wrapper_cli(Path("/managed/bin/mvn.cmd")))
-
     def test_wrapper_fetch_failure_with_unavailable_managed_maven_reraises(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -219,7 +199,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
                 self._run_build(root, wrapper_error=wrapper_error, managed_return=None, module=INSTALL, trace=trace)
             self.assertEqual(1, len(trace["managed_calls"]))
             self.assertEqual(1, len(trace["build_clis"]))
-
     def test_maven_wrapper_main_class_not_found_falls_back(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -231,7 +210,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
             self.assertEqual([expected_wrapper, expected_mvn], build_clis)
             self.assertEqual(1, len(managed_calls))
             self.assertEqual(1, len(published))
-
     def test_missing_maven_wrapper_jar_falls_back(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -243,7 +221,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
             self.assertEqual([expected_wrapper, expected_mvn], build_clis)
             self.assertEqual(1, len(managed_calls))
             self.assertEqual(1, len(published))
-
     def test_compile_error_mentioning_maven_wrapper_does_not_fall_back(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -254,7 +231,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
                 self._run_build(root, wrapper_error=error, managed_return=managed_mvn, module=INSTALL, trace=trace)
             self.assertEqual([], trace["managed_calls"])
             self.assertEqual(1, len(trace["build_clis"]))
-
     def test_review3_cross_line_maven_wrapper_jar_does_not_fall_back(self):
         cases = (
             (
@@ -277,7 +253,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
                     self._run_build(root, wrapper_error=error, managed_return=managed_mvn, module=INSTALL, trace=trace)
                 self.assertEqual([], trace["managed_calls"])
                 self.assertEqual(1, len(trace["build_clis"]))
-
     def test_review3_real_wrapper_fetch_failures_still_fall_back(self):
         cases = (("same_line_missing_jar", "Can't find .mvn/wrapper/maven-wrapper.jar\n", ""), ("maven_wrapper_main", "", "Error: Could not find or load main class org.apache.maven.wrapper.MavenWrapperMain\n"), )
         unscoped = (("failed_to_fetch", "", "Failed to fetch https://repo.maven.apache.org/maven2/...\n"), ("wget", "wget: unable to resolve host address 'repo.maven.apache.org'\n", ""))
@@ -307,7 +282,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
                 self.assertEqual([expected_wrapper, expected_mvn], build_clis)
                 self.assertEqual(1, len(managed_calls))
                 self.assertEqual(1, len(published))
-
     def test_issue_213_wrapper_fetch_markers_are_line_scoped(self):
         """#213: bootstrap lines only, and ``error`` does not match ``error-prone``."""
         negatives = (
@@ -341,7 +315,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
             with self.subTest(case=label):
                 self.assertTrue(JAVA_INSTALLER._is_maven_wrapper_fetch_failure(output))
                 self.assertTrue(INSTALL._is_maven_wrapper_fetch_failure(output))
-
         with _TD() as temporary:
             root = Path(temporary)
             managed_mvn = self._make_managed_mvn(root)
@@ -366,7 +339,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
                 self._run_build(root, wrapper_error=ordinary, managed_return=managed_mvn, module=INSTALL, trace=trace)
             self.assertEqual([], trace["managed_calls"])
             self.assertEqual(1, len(trace["build_clis"]))
-
         with _TD() as temporary:
             root = Path(temporary)
             managed_mvn = self._make_managed_mvn(root)
@@ -382,10 +354,8 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
             self.assertEqual([expected_wrapper, expected_mvn], build_clis)
             self.assertEqual(1, len(managed_calls))
             self.assertEqual(1, len(published))
-
     def test_review1_could_not_download_is_wrapper_scoped(self):
         """``could not download`` is a bootstrap-line marker, not a global one.
-
         An ordinary artifact line does not fall back. ``mvnw:`` on the same
         line still does.
         """
@@ -408,10 +378,8 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
                 self._run_build(root, wrapper_error=error, managed_return=managed_mvn, module=INSTALL, trace=trace)
             self.assertEqual([], trace["managed_calls"])
             self.assertEqual(1, len(trace["build_clis"]))
-
     def test_review2_maven_central_hosts_are_not_wrapper_bootstrap(self):
         """Maven Central and archive.apache.org are ordinary dependency hosts.
-
         A failed Guava or other artifact download must not fall back. Wrapper
         tokens and ``MavenWrapperMain`` still do. Bare ``wget:`` does not.
         ``Failed to fetch`` does only on a wrapper-bootstrap line.
@@ -454,10 +422,8 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
                 self._run_build(root, wrapper_error=ordinary, managed_return=managed_mvn, module=INSTALL, trace=trace)
             self.assertEqual([], trace["managed_calls"])
             self.assertEqual(1, len(trace["build_clis"]))
-
     def test_issue_217_context_fetch_markers_need_wrapper_lookback(self):
         """``wget:``, ``failed to fetch``, and ``cannot download`` are not global.
-
         They match when the same line, or one of the previous three lines,
         names the wrapper bootstrap. ``unable to download`` stays global.
         The ``error`` comment cites the ``\\berror\\b(?!-)`` lookahead.
@@ -497,7 +463,6 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
             with self.subTest(output=output):
                 self.assertTrue(JAVA_INSTALLER._is_maven_wrapper_fetch_failure(output))
                 self.assertTrue(INSTALL._is_maven_wrapper_fetch_failure(output))
-
 class LegacyMigrationSafety209Test(unittest.TestCase):
     def test_nested_symlink_blocks_backup_rmtree_and_records_summary(self):
         with _TD() as temporary:
@@ -506,21 +471,17 @@ class LegacyMigrationSafety209Test(unittest.TestCase):
             outside = project / "outside-keep"
             outside.mkdir()
             (outside / "important.txt").write_text("do-not-delete\n", encoding="utf-8")
-
             backup = project / ".chaos-engine.backup.old"
             nested = backup / "sub"
             nested.mkdir(parents=True)
             (backup / "keep-in-backup.txt").write_text("untouched\n", encoding="utf-8")
             (nested / "escape").symlink_to(outside, target_is_directory=True)
-
             summary = INSTALL.migrate_legacy_paths(project)
-
             self.assertTrue(backup.is_dir())
             self.assertEqual("untouched\n", (backup / "keep-in-backup.txt").read_text(encoding="utf-8"))
             self.assertEqual("do-not-delete\n", (outside / "important.txt").read_text(encoding="utf-8"))
             self.assertNotIn(".chaos-engine.backup.old", summary["backupsRemoved"])
             self.assertIn(".chaos-engine.backup.old", summary["backupsSkippedNestedLink"])
-
     def test_nested_reparse_junction_blocks_uninstall_backup_rmtree(self):
         with _TD() as temporary:
             project = Path(temporary)
@@ -529,24 +490,19 @@ class LegacyMigrationSafety209Test(unittest.TestCase):
             junction = backup / "nested-junction"
             junction.mkdir(parents=True)
             (junction / "inside.txt").write_text("keep\n", encoding="utf-8")
-
             real_check = INSTALL.is_link_or_reparse
-
             def fake_reparse(path: Path) -> bool:
                 if Path(path) == junction:
                     return True
                 return real_check(path)
-
             with mock.patch.object(INSTALL, "is_link_or_reparse", side_effect=fake_reparse), \
                     mock.patch.object(INSTALL.shutil, "rmtree") as rmtree:
                 summary = INSTALL.migrate_legacy_paths(project)
-
             rmtree.assert_not_called()
             self.assertTrue(backup.is_dir())
             self.assertEqual("keep\n", (junction / "inside.txt").read_text(encoding="utf-8"))
             self.assertEqual([], summary["backupsRemoved"])
             self.assertEqual([".chaos-engine-uninstall-old-backup"], summary["backupsSkippedNestedLink"])
-
     def test_utf16_pointer_file_is_recorded_in_summary_and_left_untouched(self):
         with _TD() as temporary:
             project = Path(temporary)
@@ -554,16 +510,12 @@ class LegacyMigrationSafety209Test(unittest.TestCase):
             utf16_bytes = ("<!-- CHAOSENGINE:START -->\n" "Load chaos-engine/tool.py\n" "<!-- CHAOSENGINE:END -->\n").encode("utf-16")
             agents = project / "AGENTS.md"
             agents.write_bytes(utf16_bytes)
-
             utf16le_no_bom = ("<!-- CHAOSENGINE:START -->\n" "Load chaos-engine/tool.py\n" "<!-- CHAOSENGINE:END -->\n").encode("utf-16-le")
             claude = project / "CLAUDE.md"
             claude.write_bytes(utf16le_no_bom)
-
             gemini = project / "GEMINI.md"
             gemini.write_text("<!-- CHAOSENGINE:START -->\n" "Load chaos-engine/tool.py\n" "<!-- CHAOSENGINE:END -->\n", encoding="utf-8")
-
             summary = INSTALL.migrate_legacy_paths(project)
-
             self.assertEqual(utf16_bytes, agents.read_bytes())
             self.assertEqual(utf16le_no_bom, claude.read_bytes())
             self.assertIn(".chaos-engine/tool.py", gemini.read_text(encoding="utf-8"))
@@ -571,7 +523,6 @@ class LegacyMigrationSafety209Test(unittest.TestCase):
             self.assertEqual(["AGENTS.md", "CLAUDE.md"], summary["pointersSkippedNonUtf8"])
             for key in ("orphans", "palaceSidecars", "pointersRewritten", "backupsRemoved"):
                 self.assertIn(key, summary)
-
 class Followup209DocAlignmentTest(unittest.TestCase):
     def test_static_analysis_gate_never_arms_auto_merge(self):
         full = execution_workflows_corpus(ROOT)
@@ -580,11 +531,9 @@ class Followup209DocAlignmentTest(unittest.TestCase):
         self.assertNotIn("already armed", text)
         self.assertIn("Never arm auto-merge", text)
         self.assertIn("gh pr merge --auto", text)
-
     def test_delivery_cycle_notes_truncated_pr_file_list_fails_closed(self):
         text = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")
         sentence = next(line for line in text.splitlines() if "installer-contract" in line and "truncated" in line.casefold() and "fails closed" in line.casefold())
         self.assertIn("installer-contract", sentence)
-
 if __name__ == "__main__":
     unittest.main()

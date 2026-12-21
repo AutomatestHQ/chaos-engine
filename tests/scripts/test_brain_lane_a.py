@@ -4,10 +4,8 @@ import importlib.util, json, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 from runtime.repo_layout import ensure_import_path, runtime_root
-
 ROOT = Path(__file__).resolve().parents[2]
 ensure_import_path(ROOT)
-
 def _load(name: str, rel: str):
     path = (ROOT / "harness" / rel) if rel.startswith("hooks/") else (runtime_root(ROOT) / rel)
     spec = importlib.util.spec_from_file_location(name, path)
@@ -15,7 +13,6 @@ def _load(name: str, rel: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 class BrainLaneATest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -23,7 +20,6 @@ class BrainLaneATest(unittest.TestCase):
         cls.stores = _load("ce_la_stores", "stores.py")
         cls.corpus = _load("ce_la_corpus", "corpus_split.py")
         cls.retrieve = _load("ce_la_retrieve", "retrieve.py")
-
     def test_graphify_explain_and_compaction_packet(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
@@ -57,7 +53,6 @@ class BrainLaneATest(unittest.TestCase):
             self.assertEqual(["harness/runtime/brain_bridge.py"], pkt["top_cited_paths"])
             self.assertEqual(".chaos-engine-state/wake-pack.md", pkt["wake_pack_pointer"])
             self.assertIn("wake_pack=", pkt["summary"])
-
     def test_kg_wal_indexes_limit_tunnels_and_envelope_preservation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
@@ -92,7 +87,6 @@ class BrainLaneATest(unittest.TestCase):
             bmap = self.stores._write_brain_map(project, gout, project / "palace").read_text(encoding="utf-8")
             self.assertIn("god: n2", bmap)
             self.assertIn("rooms: core", bmap)
-
     def test_fts_312_fallback_sanitized_bm25_and_backend_rrf_fallback(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
@@ -114,7 +108,6 @@ class BrainLaneATest(unittest.TestCase):
             self.assertEqual(["harness/runtime/stores.py"], [h["path"] for h in ranked])
             self.assertTrue(ranked[0].get("section"))
             self.assertEqual(1, len(self.retrieve.fts_source_hits(db, "foo-bar", project, limit=1)))
-
             subprocess.run(["git", "init", "-q"], cwd=project, check=True)
             palace = project / ".git" / "chaos-engine" / "mempalace"
             palace.mkdir(parents=True)
@@ -127,7 +120,6 @@ class BrainLaneATest(unittest.TestCase):
             self.stores.ensure_mempalace_project_config(project)
             self.assertEqual("hybrid", json.loads((self.stores.mempalace_project_config_dir(project) / "config.json").read_text())["backend"])
             self.assertIsNone(self.stores.mempalace_config_gap(project))
-
             (project / "src").mkdir()
             (project / "src" / "alpha.py").write_text("def alpha_fn():\n    return 1\n", encoding="utf-8")
             subprocess.run(["git", "add", "src/alpha.py"], cwd=project, check=True)
@@ -142,7 +134,6 @@ class BrainLaneATest(unittest.TestCase):
             with mock.patch.object(self.retrieve, "_execute_step", side_effect=fake_exec), mock.patch.object(self.retrieve, "_store_pointer_configured", return_value=True), mock.patch.object(self.retrieve, "_commit_retrieve_receipt"):
                 rec = self.retrieve.retrieve("who calls alpha_fn and why did we decide it", project=project, wing="w1", room="r1", account=False)
             self.assertEqual(("used", ["graphify", "mempalace"], "w1", "r1"), (rec["status"], [s["store"] for s in seen], seen[1]["wing"], seen[1]["room"]))
-
             wdir = project / ".chaos-engine-user" / "wiki"
             wdir.mkdir(parents=True)
             (wdir / "alpha.md").write_text("# alpha_fn\nalpha_fn lexical fallback.\n", encoding="utf-8")
@@ -153,7 +144,6 @@ class BrainLaneATest(unittest.TestCase):
             fs.graph_freshness.return_value = (True, "fresh")
             with mock.patch.object(self.retrieve, "_load_stores", return_value=fs), mock.patch.object(self.retrieve.runpy, "run_path", side_effect=AssertionError("no runpy")):
                 self.assertEqual("fresh", self.retrieve.graph_freshness_field(project)["status"])
-
     def test_duplicate_basenames_refresh_log_and_worktree_delta(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
@@ -178,10 +168,8 @@ class BrainLaneATest(unittest.TestCase):
             delta = json.loads((project / ".chaos-engine-state" / "graph-delta.json").read_text(encoding="utf-8"))
             self.assertIn("src/mod.py::compute_delta", {n["id"] for n in delta["nodes"]})
             self.assertTrue(any(e["target"] == "json" and e["relation"] == "imports" for e in delta["edges"]))
-
 if __name__ == "__main__":
     unittest.main()
-
 class AdversarialBrainReviewTests(unittest.TestCase):
     def test_adv_graph_delta_and_tunnel_guard(self):
         import json, sqlite3, tempfile, time
@@ -216,14 +204,11 @@ class AdversarialBrainReviewTests(unittest.TestCase):
             ids = {n["id"] for n in g["nodes"]}
             self.assertIn("stale.py::fresh", ids)
             self.assertNotIn("stale.py::old", ids)
-            # P2-1: duplicate-label inter-file edge preserved
             ex = bb._graphify_explain(root, "dup")
             self.assertTrue(any(c["id"] == "b.py::dup" for c in ex["callees"]))
-            # P1-1: compaction packet reads retrieve-justification.json -> citations
             (sdir / "retrieve-justification.json").write_text(json.dumps({"citations": ["src/app.py"]}), encoding="utf-8")
             pkt = bb.build_compaction_survival_packet(root)
             self.assertIn("src/app.py", pkt["top_cited_paths"])
-            # P1-3: unmatched symbol does not leak unrelated tunnels
             db = sdir / "knowledge-graph.sqlite3"
             con = sqlite3.connect(db)
             con.execute("CREATE TABLE nodes (id TEXT PRIMARY KEY, label TEXT)")

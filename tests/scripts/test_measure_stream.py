@@ -30,7 +30,6 @@ from runtime.conformance import ledger_check_status  # noqa: E402
 from runtime.state_bundle import SecretHit  # noqa: E402
 
 def _planted_secret() -> str:
-    # Split so the source file is not itself a secret-assignment hit.
     return "api_" + "key = " + "Abcdefgh" + "12345678"
 
 ROOT = Path(__file__).resolve().parents[2]

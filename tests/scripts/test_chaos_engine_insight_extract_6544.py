@@ -62,7 +62,6 @@ class InsightExtractTest(unittest.TestCase):
             edited = self.insights.apply_operator("EDIT", insight_id=added["id"], text="Prefer event wake; never LLM-poll CI", project=project)
             self.assertEqual(edited["importance"], 4)
             self.assertIn("never LLM-poll", edited["text"])
-            # Downvote down to removal.
             for expected in (3, 2, 1):
                 left = self.insights.apply_operator("DOWNVOTE", insight_id=added["id"], project=project)
                 self.assertEqual(left["importance"], expected)

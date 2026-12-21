@@ -1,7 +1,5 @@
 """Opt-in user scope (#115)."""
-
 from __future__ import annotations
-
 import json
 import os
 import stat
@@ -12,23 +10,18 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 def _load(name: str, path: Path):
     import importlib.util
     import sys
-
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 LAYER = _load("user_layer_runtime", runtime_root(ROOT) / "user_layer.py")
 STORES = _load("user_layer_stores", runtime_root(ROOT) / "stores.py")
-
 class UserLayerTests(unittest.TestCase):
     def _env(self, root: Path) -> dict[str, str]:
         env = os.environ.copy()
@@ -41,7 +34,6 @@ class UserLayerTests(unittest.TestCase):
         env["CHAOS_ENGINE_STATE_DIR"] = str(root / "state")
         env["CHAOS_ENGINE_CACHE_DIR"] = str(root / "cache")
         return env
-
     def test_user_scope_writes_home_files_and_leaves_the_project_empty(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -85,7 +77,6 @@ class UserLayerTests(unittest.TestCase):
             self.assertEqual("project\n", marker.read_text(encoding="utf-8"))
             self.assertFalse((root / "data" / "user-receipt.json").exists())
             self.assertEqual("installed", second["status"])
-
     def test_opencode_and_grok_rules_follow_the_claude_pointer(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -97,7 +88,6 @@ class UserLayerTests(unittest.TestCase):
                 LAYER.install_user_layer(home=home, project=root / "empty", source=ROOT, commit="c" * 40, hosts=("claude", "grok", "opencode"), hooks=True)
             self.assertTrue((home / ".grok" / "rules" / "chaos-engine-user.md").is_file())
             self.assertFalse((home / ".config" / "opencode" / "AGENTS.md").exists())
-
     def test_shim_uses_the_project_install(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -123,7 +113,6 @@ class UserLayerTests(unittest.TestCase):
             completed = subprocess.run(argv, cwd=project, capture_output=True, text=True, check=False)
             self.assertEqual(0, completed.returncode, completed.stderr)
             self.assertIn("SENTINEL", completed.stdout)
-
     def test_windows_shim_script_prefers_the_project_install(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -138,7 +127,6 @@ class UserLayerTests(unittest.TestCase):
             completed = subprocess.run([sys.executable, str(script), "doctor"], cwd=project, capture_output=True, text=True, check=False)
             self.assertEqual(0, completed.returncode, completed.stderr)
             self.assertIn("SENTINEL", completed.stdout)
-
     def test_user_guard_blocks_without_a_project_and_defers_with_one(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -173,7 +161,6 @@ class UserLayerTests(unittest.TestCase):
             self.assertEqual("", deferred.stdout)
             foreign = subprocess.run(["python3", str(launch), "claude", "PreToolUse", "--layer", "user"], input=payload, capture_output=True, text=True, cwd=project, env={**env, "GROK_HOOK_EVENT": "1"}, check=False)
             self.assertEqual(0, foreign.returncode)
-
     def _wj(self,v,p):
      v.parent.mkdir(parents=True,exist_ok=True)
      v.write_text(json.dumps(p),encoding='utf-8')
@@ -223,10 +210,8 @@ class UserLayerTests(unittest.TestCase):
             self.assertNotIn(str(first), text_b)
             self.assertNotIn(str(second), text_b)
             self.assertNotIn("WorkingDirectory=", text_b)
-
     def test_unified_chaos_engine_all_eight_hosts_and_externalized_workspace_state(self):
         from runtime import mcp_policy, plan_pane
-
         with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
@@ -266,15 +251,12 @@ class UserLayerTests(unittest.TestCase):
                 self.assertFalse(stale.exists())
                 self.assertTrue((root / "data" / "current" / "tool.py").is_file())
                 self.assertEqual([], mcp_policy.colliding_user_skills(home))
-                # Foreign unmanaged skill is still caught.
                 foreign = home / ".claude" / "skills" / "foreign-skill"
                 foreign.mkdir(parents=True)
                 (foreign / "SKILL.md").write_text("---\nname: foreign\n---\n", encoding="utf-8")
-                # Unknown non-chaos-engine skills aren't colliding, only unmanaged chaos-engine is:
                 foreign_ce = home / ".cursor" / "skills" / "chaos-engine" / "SKILL.md"
                 foreign_ce.write_text("---\nname: chaos-engine\n---\nforeign\n", encoding="utf-8")
                 self.assertIn(str(foreign_ce.parent), mcp_policy.colliding_user_skills(home))
-                # Plan pane resolves current/tool.py and keeps workspace state externalized.
                 self.assertEqual(root / "data" / "current" / "tool.py", plan_pane._tool_entry_for_project(project))
                 sp = plan_pane.sentinel_path(project)
                 self.assertTrue(str(sp).startswith(str(root / "state" / "workspaces")), sp)
@@ -300,6 +282,5 @@ class UserLayerTests(unittest.TestCase):
                 spec.loader.exec_module(guard_mod)
                 self.assertTrue(guard_mod._is_project_tool_py(str(root / "data" / "current" / "tool.py"), project))
                 self.assertTrue(guard_mod._is_project_tool_py(str(root / "data" / "payload" / ("a" * 40) / "tool.py"), project))
-
 if __name__ == "__main__":
     unittest.main()

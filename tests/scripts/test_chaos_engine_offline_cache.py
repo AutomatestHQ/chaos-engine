@@ -1,9 +1,6 @@
 """Offline install from a checksum-verified bundle (#6415) and the shared download cache (#6416)."""
-
 from __future__ import annotations
-
 import sys
-
 import hashlib
 import importlib.util
 import io
@@ -14,7 +11,6 @@ import unittest
 import unittest.mock as mock
 import zipfile
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -24,19 +20,15 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
 SOURCE = ROOT
 COMMIT = "1" * 40
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 INSTALL = load(installer_entry(SOURCE, "install.py"), "ce_install_offline_6415")
 DEPENDENCIES = load(runtime_root(SOURCE) / "dependencies.py", "ce_dependencies_cache_6416")
-
 def _no_network(*_args, **_kwargs):
     raise OSError("network blocked by test guard")
-
 class OfflineBundleTest(unittest.TestCase):
     def test_bundle_installs_with_network_blocked(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -50,7 +42,6 @@ class OfflineBundleTest(unittest.TestCase):
                 manifest = INSTALL.verify_install(target)
             self.assertEqual(COMMIT, commit)
             self.assertEqual(COMMIT, manifest["source"]["commit"])
-
     def test_tampered_file_aborts(self):
         with tempfile.TemporaryDirectory() as temporary:
             bundle = INSTALL.build_bundle(SOURCE, COMMIT, Path(temporary) / "ce.zip")
@@ -64,7 +55,6 @@ class OfflineBundleTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "checksum"):
                 INSTALL.extract_bundle(tampered, Path(temporary) / "unpacked")
             self.assertFalse((Path(temporary) / "unpacked").exists())
-
     def test_unlisted_member_aborts(self):
         with tempfile.TemporaryDirectory() as temporary:
             bundle = INSTALL.build_bundle(SOURCE, COMMIT, Path(temporary) / "ce.zip")
@@ -72,17 +62,14 @@ class OfflineBundleTest(unittest.TestCase):
                 archive.writestr("../escape.py", "x")
             with self.assertRaises(ValueError):
                 INSTALL.extract_bundle(bundle, Path(temporary) / "unpacked")
-
     def test_cli_accepts_from_bundle_without_source(self):
         args = INSTALL.parser().parse_args(["install", "--project", ".", "--from-bundle", "ce.zip"])
         self.assertEqual(Path("ce.zip"), args.from_bundle)
         self.assertIsNone(args.source)
         bundle_args = INSTALL.parser().parse_args(["bundle", "--source", "s", "--commit", COMMIT, "--output", "o.zip"])
         self.assertEqual("bundle", bundle_args.command)
-
     def test_bundle_inside_source_dist_avoids_self_inclusion(self):
         import json, shutil
-
         with tempfile.TemporaryDirectory() as temporary:
             src_copy = Path(temporary) / "src"
             src_copy.mkdir()
@@ -109,26 +96,20 @@ class OfflineBundleTest(unittest.TestCase):
             self.assertFalse(any(k.startswith("dist/") for k in manifest["files"]))
             _, commit = INSTALL.extract_bundle(bundle, Path(temporary) / "unpacked")
             self.assertEqual(COMMIT, commit)
-
 class _Response(io.BytesIO):
     headers: dict = {}
-
     def __enter__(self):
         return self
-
     def __exit__(self, *_):
         self.close()
-
 class DownloadCacheTest(unittest.TestCase):
     def test_second_project_downloads_nothing_and_purge_empties(self):
         payload = b"runtime-archive"
         expected = hashlib.sha256(payload).hexdigest()
         calls = []
-
         def opener(url, timeout=None):
             calls.append(url)
             return _Response(payload)
-
         with tempfile.TemporaryDirectory() as temporary, \
                 mock.patch.dict(os.environ, {"CHAOS_ENGINE_CACHE_DIR": str(Path(temporary) / "cache")}):
             for project in ("one", "two"):
@@ -140,7 +121,6 @@ class DownloadCacheTest(unittest.TestCase):
             self.assertEqual(1, DEPENDENCIES.download_cache_status()["artifacts"])
             self.assertEqual(1, DEPENDENCIES.purge_download_cache()["removed"])
             self.assertEqual(0, DEPENDENCIES.download_cache_status()["artifacts"])
-
     def test_corrupt_cache_entry_is_redownloaded(self):
         payload = b"runtime-archive"
         expected = hashlib.sha256(payload).hexdigest()
@@ -153,11 +133,9 @@ class DownloadCacheTest(unittest.TestCase):
             DEPENDENCIES._download_artifact("u", destination, expected, lambda url, timeout=None: _Response(payload))
             self.assertEqual(payload, destination.read_bytes())
             self.assertEqual(payload, entry.read_bytes())
-
     def test_cache_root_defaults_to_user_cache(self):
         with mock.patch.dict(os.environ, {}, clear=True):
             root = DEPENDENCIES.download_cache_root()
         self.assertEqual("chaos-engine", root.parent.name)
-
 if __name__ == "__main__":
     unittest.main()

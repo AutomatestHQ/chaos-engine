@@ -1,7 +1,5 @@
 """GitHub CLI account install: official release asset, no package manager."""
-
 from __future__ import annotations
-
 import importlib.util
 import io
 import stat
@@ -11,12 +9,10 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 PIN = "2.106.0"
-
 def load_controller():
     spec = importlib.util.spec_from_file_location("chaos_engine_dependencies_gh", CONTROLLER)
     if spec is None or spec.loader is None:
@@ -24,7 +20,6 @@ def load_controller():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def _archive_bytes(system: str, version: str, payload: bytes) -> bytes:
     if system == "linux":
         top = f"gh_{version}_linux_amd64"
@@ -46,7 +41,6 @@ def _archive_bytes(system: str, version: str, payload: bytes) -> bytes:
     with zipfile.ZipFile(stream, "w") as archive:
         archive.writestr(member, payload)
     return stream.getvalue()
-
 class GitHubCliAccountInstallTest(unittest.TestCase):
     def test_platform_assets_are_argv_lists_and_present_gh_skips_download(self):
         module = load_controller()
@@ -84,43 +78,34 @@ class GitHubCliAccountInstallTest(unittest.TestCase):
         self.assertEqual("reused", present["action"])
         self.assertEqual([], present["commands"])
         self.assertEqual(["gh", "--version"], present["probe"])
-
     def test_missing_gh_downloads_the_pinned_asset_into_the_account_bin(self):
         module = load_controller()
         payload = b"#!/bin/sh\necho gh version 2.106.0\n"
         digest = "ab" * 32
-
         class Body:
             def __init__(self, data: bytes):
                 self.data = data
-
             def read(self, _size):
                 data, self.data = self.data, b""
                 return data
-
             def __enter__(self):
                 return self
-
             def __exit__(self, *_args):
                 return False
-
         def opener(url, timeout=30):
             del timeout
             self.assertTrue(str(url).endswith(f"gh_{PIN}_checksums.txt"))
             text = f"{digest}  gh_{PIN}_linux_amd64.tar.gz\n".encode()
             return Body(text)
-
         with tempfile.TemporaryDirectory() as temporary:
             bin_dir = Path(temporary) / "bin"
             seen = {}
-
             def fake_download(url, destination, expected, opener=None, reporter=None):
                 del opener, reporter
                 seen["url"] = url
                 seen["destination"] = Path(destination)
                 seen["expected"] = expected
                 Path(destination).write_bytes(_archive_bytes("linux", PIN, payload))
-
             with mock.patch.object(module, "_download_artifact", fake_download):
                 installed = module.install_gh_release(bin_dir, version=PIN, system="linux", machine="x86_64", opener=opener, )
             self.assertEqual(f"https://github.com/cli/cli/releases/download/v{PIN}/gh_{PIN}_linux_amd64.tar.gz", seen["url"], )
@@ -129,11 +114,9 @@ class GitHubCliAccountInstallTest(unittest.TestCase):
             self.assertEqual(bin_dir / "gh", installed)
             self.assertEqual(payload, installed.read_bytes())
             self.assertTrue(installed.stat().st_mode & stat.S_IXUSR)
-
             def present(name):
                 self.assertEqual("gh", name)
                 return "/usr/bin/gh"
-
             with mock.patch.object(module, "install_gh_release") as installer:
                 reused = module.provision_gh(bin_dir, version=PIN, system="win32", machine="amd64", which=present, opener=opener, )
             installer.assert_not_called()

@@ -1,7 +1,5 @@
 """Issue 595: hook repair, marketplace sweep, mcp-cli conversion, user scope."""
-
 from __future__ import annotations
-
 import json
 import os
 import subprocess
@@ -9,21 +7,17 @@ import sys
 import unittest
 import unittest.mock
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 if str(HARNESS) not in sys.path:
     sys.path.insert(0, str(HARNESS))
-
 from runtime.install_options import CATALOG  # noqa: E402
 from runtime.setup_optimizer import convert_host_mcps_to_cli, heal_upgrade_debris  # noqa: E402
 from runtime.stores import resolve_graph_out, user_scoped_project_state  # noqa: E402
 from runtime.task_ledger import tasks_root  # noqa: E402
 from runtime.user_layer import install_user_layer  # noqa: E402
-
 def _git(path: Path) -> None:
     subprocess.run(["git", "init"], cwd=path, check=True, capture_output=True)
-
 class SetupOptimizerTests(unittest.TestCase):
     def test_broken_plugin_hooks_lose_status_message(self) -> None:
         with self._tmp() as (project, home):
@@ -36,7 +30,6 @@ class SetupOptimizerTests(unittest.TestCase):
                 text = (project / "plugins" / name / "plugin.json").read_text(encoding="utf-8")
                 self.assertNotIn("statusMessage", text)
                 json.loads(text)
-
     def test_legacy_marketplace_and_skill_dedupe(self) -> None:
         with self._tmp() as (project, home):
             market = home / ".claude" / "plugins" / "marketplaces"
@@ -53,7 +46,6 @@ class SetupOptimizerTests(unittest.TestCase):
             self.assertTrue((market / "chaos-engine-project").is_dir())
             self.assertFalse(skill.exists())
             self.assertTrue((plugin / "SKILL.md").is_file())
-
     def test_plugin_cache_survives_hashed_marketplace_sweep(self):
         with self._tmp() as (project, home):
             hashed = "chaos-engine-5c3cbffcf7ef"
@@ -105,7 +97,6 @@ class SetupOptimizerTests(unittest.TestCase):
             self.assertNotIn(f"caveman@{hashed}", installed_after["plugins"])
             self.assertIn("chaos-engine@chaos-engine-project", installed_after["plugins"])
             self.assertIn("other@claude-plugins-official", installed_after["plugins"])
-
     def test_legacy_global_hooks_pruned_and_symlinks_and_dry_run_respected(self) -> None:
         with self._tmp() as (project, home):
             legacy_files = (home / ".grok" / "hooks" / "chaos-engine.json", home / ".copilot" / "hooks" / "chaos-engine.json", home / ".config" / "opencode" / "plugins" / "chaos-engine-user.js", )
@@ -118,20 +109,17 @@ class SetupOptimizerTests(unittest.TestCase):
             symlink_cache = home / ".claude" / "plugins" / "cache" / "chaos-engine-abcdef123456"
             symlink_cache.parent.mkdir(parents=True, exist_ok=True)
             symlink_cache.symlink_to(target_dir, target_is_directory=True)
-
             dry = heal_upgrade_debris(project, home=home, dry_run=True)
             for path in legacy_files:
                 self.assertTrue(path.is_file())
                 self.assertIn(f"legacy-hook:{path.relative_to(home).as_posix()}", dry["fixed"])
             self.assertTrue(symlink_cache.is_symlink())
-
             real = heal_upgrade_debris(project, home=home, dry_run=False)
             for path in legacy_files:
                 self.assertFalse(path.exists())
                 self.assertIn(f"legacy-hook:{path.relative_to(home).as_posix()}", real["fixed"])
             self.assertTrue(symlink_cache.is_symlink())
             self.assertTrue((target_dir / "keep.txt").is_file())
-
     def test_install_user_layer_prunes_legacy_global_hook_files(self) -> None:
         with self._tmp() as (project, home):
             data = project.parent / "data"
@@ -218,14 +206,12 @@ class SetupOptimizerTests(unittest.TestCase):
             self.assertEqual(cursor_left, {})
             self.assertNotIn("codex-one", codex.read_text(encoding="utf-8"))
             self.assertTrue(list((project / ".chaos-engine-state" / "backups").glob("*/*")))
-
     def test_receipt_owned_mcp(self):
      with self._tmp()as(d,r):
       b=b'{"mcpServers":{"maven-tools-mcp":{"command":"npx"}}}\n';(p:=d/'.mcp.json').write_bytes(b)
       (d/'.chaos-engine-hosts.json').write_text('{"after":{".mcp.json":"1"}}')
       (r/'.cursor').mkdir();c=r/'.cursor/mcp.json';c.write_text('{"mcpServers":{"x":{}}}')
       convert_host_mcps_to_cli(d,home=r);assert b==p.read_bytes()and{}==json.loads(c.read_text())['mcpServers']
-
     def test_default_user_scope_preserves_existing_project(self) -> None:
         scope = next(row for row in CATALOG if row.key == "install.scope")
         self.assertEqual(scope.default, "user")
@@ -243,13 +229,10 @@ class SetupOptimizerTests(unittest.TestCase):
                 self.assertFalse(str(state).startswith(str(project.resolve())))
                 (project / ".chaos-engine").mkdir()
                 self.assertIsNone(user_scoped_project_state(project))
-            # Sibling xdist tests may leave CHAOS_ENGINE_TASKS_DIR set; pin the
-            # default XDG layout so this assert is about scope, not env leaks.
             with unittest.mock.patch.dict(os.environ):
                 os.environ.pop("CHAOS_ENGINE_TASKS_DIR", None)
                 root = tasks_root(project)
                 self.assertTrue(str(root).endswith("chaos-engine/tasks") or "chaos-engine" in str(root))
-
     def test_restamp_user_hooks_and_drop_duplicate_user_skill(self) -> None:
         with self._tmp() as (project, home):
             hook = home / ".grok" / "hooks" / "chaos-engine-user.json"
@@ -270,29 +253,24 @@ class SetupOptimizerTests(unittest.TestCase):
             self.assertIn("--layer user", command)
             self.assertFalse(user_skill.exists())
             self.assertTrue((unified / "SKILL.md").is_file())
-
     def test_active_and_live_multirepo_hashed_marketplaces_survive_heal(self) -> None:
         from runtime.hosts import activation_contract
-
         with self._tmp() as (project, home):
             manifest = project / "plugins" / "chaos-engine" / ".codex-plugin" / "plugin.json"
             manifest.parent.mkdir(parents=True)
             manifest.write_text(json.dumps({"name": "chaos-engine", "version": "1.2.3"}) + "\n", encoding="utf-8")
             _bundle, active_name, _plugin_id, _ver = activation_contract(project)
-
             repo_b = project.parent / "repo-b"
             manifest_b = repo_b / "plugins" / "chaos-engine" / ".codex-plugin" / "plugin.json"
             manifest_b.parent.mkdir(parents=True)
             manifest_b.write_text(json.dumps({"name": "chaos-engine", "version": "1.2.3"}) + "\n", encoding="utf-8")
             _bundle_b, repo_b_name, _pid_b, _ver_b = activation_contract(repo_b)
-
             orphan_name = "chaos-engine-deadbeef1234"
             cache_root = home / ".claude" / "plugins" / "cache"
             for mkt in (active_name, repo_b_name, orphan_name):
                 d = cache_root / mkt / "chaos-engine" / "1.2.3"
                 d.mkdir(parents=True)
                 (d / "plugin.json").write_text("{}\n", encoding="utf-8")
-
             known = home / ".claude" / "plugins" / "known_marketplaces.json"
             known.parent.mkdir(parents=True, exist_ok=True)
             known.write_text(json.dumps({active_name: {"installLocation": str(project)}, repo_b_name: {"installLocation": str(repo_b)}, orphan_name: {"installLocation": str(project.parent / "deleted-repo")}, }) + "\n", encoding="utf-8", )
@@ -311,27 +289,22 @@ class SetupOptimizerTests(unittest.TestCase):
                 + "\n",
                 encoding="utf-8",
             )
-
             healed = heal_upgrade_debris(project, home=home)
             self.assertTrue((cache_root / active_name / "chaos-engine" / "1.2.3" / "plugin.json").is_file())
             self.assertTrue((cache_root / repo_b_name / "chaos-engine" / "1.2.3" / "plugin.json").is_file())
             self.assertFalse((cache_root / orphan_name).exists())
             self.assertIn(f"plugin-cache:{orphan_name}", healed["fixed"])
-
             known_after = json.loads(known.read_text(encoding="utf-8"))
             self.assertIn(active_name, known_after)
             self.assertIn(repo_b_name, known_after)
             self.assertNotIn(orphan_name, known_after)
-
             installed_after = json.loads(installed.read_text(encoding="utf-8"))
             self.assertIn(f"chaos-engine@{active_name}", installed_after["plugins"])
             self.assertIn(f"chaos-engine@{repo_b_name}", installed_after["plugins"])
             self.assertNotIn(f"chaos-engine@{orphan_name}", installed_after["plugins"])
-
     def test_issue_748_user_scope_cli_paths_in_hooks_and_refresh_prompts(self) -> None:
         import importlib.util
         from runtime import user_paths
-
         def _load_mod(name: str, rel: str):
             target = ROOT / rel
             spec = importlib.util.spec_from_file_location(name, target)
@@ -339,14 +312,12 @@ class SetupOptimizerTests(unittest.TestCase):
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             return mod
-
         rj = _load_mod("ce_rj_748", "harness/hooks/retrieve_justification.py")
         lc = _load_mod("ce_lc_748", "harness/hooks/lifecycle.py")
         dg = _load_mod("ce_dg_748", "harness/hooks/delegation_gate.py")
         g03 = _load_mod("ce_guard_748", "harness/hooks/guard.py")
         rt = _load_mod("ce_rt_748", "harness/runtime/retrieve.py")
         st = _load_mod("ce_st_748", "harness/runtime/stores.py")
-
         with self._tmp() as (project, home):
             _git(project)
             data_root = home / "user-data"
@@ -360,7 +331,6 @@ class SetupOptimizerTests(unittest.TestCase):
             current_tool = current / "tool.py"
             current_tool.write_text("# user current forwarder\n", encoding="utf-8")
             (data_root / "user-receipt.json").write_text(json.dumps({"commit": commit}), encoding="utf-8")
-
             state_dir = home / "user-state"
             user_env = {
                 "CHAOS_ENGINE_USER_HOME": str(home),
@@ -372,31 +342,24 @@ class SetupOptimizerTests(unittest.TestCase):
             }
             expected_tool = current_tool.as_posix()
             expected_install = (payload / "install.py").as_posix()
-
             with unittest.mock.patch.dict(os.environ, user_env, clear=False):
                 os.environ.pop("CHAOS_ENGINE_TOOL_PY", None)
                 self.assertEqual(expected_tool, user_paths.tool_cli_for_root(project=project))
                 self.assertEqual(expected_install, user_paths.install_cli_for_root(project=project))
-
-                # retrieve_justification PreToolUse & Stop prompts
                 with unittest.mock.patch.object(rj, "project_index_state", return_value="ok"):
                     redir = rj.broad_grep_redirect(project, "s748", "ChaosDock")
                 self.assertIsNotNone(redir)
                 self.assertIn(expected_tool, redir)
                 self.assertNotIn(".chaos-engine/tool.py", redir)
-
                 gap = rj.session_retrieve_gap(project, "s748")
                 self.assertIsNotNone(gap)
                 self.assertIn(expected_tool, gap)
                 self.assertNotIn(".chaos-engine/tool.py", gap)
-
                 rewritten_block = rj._rewrite_cli_rj(rj.BLOCK_REASON, project)
                 self.assertIn(expected_tool, rewritten_block)
                 self.assertIn(expected_install, rewritten_block)
                 self.assertNotIn(".chaos-engine/tool.py", rewritten_block)
                 self.assertNotIn(".chaos-engine/install.py", rewritten_block)
-
-                # lifecycle & guard entry reminder (even if legacy .chaos-engine-state exists)
                 (project / ".chaos-engine-state").mkdir(exist_ok=True)
                 pillars = lc._essential_pillars_block(frozenset(), project=project)
                 self.assertIn(expected_tool, pillars)
@@ -407,8 +370,6 @@ class SetupOptimizerTests(unittest.TestCase):
                 reminder = g03._opencode_entry_order_reminder(project)
                 self.assertIn(expected_tool, reminder)
                 self.assertNotIn(".chaos-engine/tool.py", reminder)
-
-                # delegation_gate stamping, stripping & micro-worker denial
                 stamped = dg.stamp_companion_inheritance("Read-only audit brief.", cwd=project)
                 self.assertIn(expected_tool, stamped)
                 self.assertNotIn(".chaos-engine/tool.py", stamped)
@@ -421,25 +382,19 @@ class SetupOptimizerTests(unittest.TestCase):
                 self.assertIsNotNone(denial)
                 self.assertIn(expected_tool, denial)
                 self.assertNotIn(".chaos-engine/tool.py", denial)
-
-                # retrieve.graph_freshness_field & stores refresh hints
                 fresh_info = rt.graph_freshness_field(project)
                 if "refresh" in fresh_info:
                     self.assertIn(expected_tool, fresh_info["refresh"])
                     self.assertNotIn(".chaos-engine/tool.py", fresh_info["refresh"])
                 self.assertEqual(expected_tool, st._tool_cli_st(project))
                 self.assertEqual(expected_install, st._install_cli_st(project))
-
-                # Project-local .chaos-engine/tool.py still wins when present
                 local_tool = project / ".chaos-engine" / "tool.py"
                 local_tool.parent.mkdir(parents=True, exist_ok=True)
                 local_tool.write_text("# project tool\n", encoding="utf-8")
                 self.assertEqual(".chaos-engine/tool.py", user_paths.tool_cli_for_root(project=project))
-
     def _tmp(self):
         import tempfile
         from contextlib import contextmanager
-
         @contextmanager
         def _inner():
             with tempfile.TemporaryDirectory() as raw:
@@ -449,8 +404,6 @@ class SetupOptimizerTests(unittest.TestCase):
                 project.mkdir()
                 home.mkdir()
                 yield project, home
-
         return _inner()
-
 if __name__ == "__main__":
     unittest.main()

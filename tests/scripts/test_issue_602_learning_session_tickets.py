@@ -1,13 +1,9 @@
 """#602: stop/start drafts and evidence packs on harness issue bodies."""
-
 from __future__ import annotations
-
 import importlib.util
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
-
 def _load_fixtures():
     path = Path(__file__).with_name("stop_close_fixtures.py")
     spec = importlib.util.spec_from_file_location("stop_close_fixtures_602", path)
@@ -16,7 +12,6 @@ def _load_fixtures():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def _load(name: str):
     path = ROOT / "harness" / "runtime" / f"{name}.py"
     spec = importlib.util.spec_from_file_location(f"ce_{name}_602", path)
@@ -25,7 +20,6 @@ def _load(name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 FIELDS = {
     "Date": "2026-12-06",
     "Tip SHA": "8e99a3ca1b198c27c39d920600987aea5c541658",
@@ -34,17 +28,14 @@ FIELDS = {
     "Representative log excerpt": "Harness job failed on the required check",
     "Checkpoint": "checkpoints/mega-open-progress.md",
 }
-
 class Issue602TicketsTest(unittest.TestCase):
     def setUp(self):
         self.pack = _load("ticket_evidence")
-
     def test_missing_pack_fails_closed(self):
         errors = self.pack.pack_errors("## Summary\n\nno pack\n")
         self.assertTrue(errors)
         with self.assertRaises(ValueError):
             self.pack.harness_issue_body("bug", {"Date": "2026-12-06"})
-
     def test_waiver_and_complete_pack(self):
         waived = self.pack.harness_issue_body("bug", {}, waiver=True)
         self.assertEqual([], self.pack.pack_errors(waived))
@@ -53,7 +44,6 @@ class Issue602TicketsTest(unittest.TestCase):
         self.assertEqual([], self.pack.pack_errors(body))
         for name in ("Tip SHA", "PR/issue URLs", "CI run/job URLs", "Representative log excerpt", ):
             self.assertIn(name, body)
-
     def test_stop_start_become_awaiting_approval_drafts(self):
         note = (
             "what happened: the note was chat only\n"
@@ -72,7 +62,6 @@ class Issue602TicketsTest(unittest.TestCase):
         self.assertFalse(fixtures.paid_disposition(fixtures.NOTHING_ACTIONABLE))
         self.assertTrue(all("## Evidence pack" in row["body"] for row in drafts))
         self.assertTrue(all("## Skill embed" in row["body"] for row in drafts))
-
     def test_procedure_names_the_default(self):
         text = (ROOT / "harness/skills/self-improve/references/session-procedure.md").read_text(encoding="utf-8")
         self.assertIn("awaiting approval:", text)
@@ -81,7 +70,6 @@ class Issue602TicketsTest(unittest.TestCase):
         self.assertIn("Evidence pack", skill)
         work = (ROOT / "harness/skills/work-item/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("Evidence pack", work)
-
     def test_474_org_hub_consent_matrix_for_learning_session(self):
         import json
         import os
@@ -89,7 +77,6 @@ class Issue602TicketsTest(unittest.TestCase):
         from unittest import mock
         import runtime.org_lessons as org_lessons
         from runtime import learning_session
-
         with tempfile.TemporaryDirectory() as td:
             tmp_path = Path(td)
             (tmp_path / ".chaos-engine-user").mkdir()
@@ -111,13 +98,11 @@ class Issue602TicketsTest(unittest.TestCase):
                 finally:
                     os.chdir(prev)
             self.assertIs(False, receipt["draftPrs"])
-
     def test_finalize_stage_only_never_mutates_brain_or_creates_gh_issue(self):
         import os
         import tempfile
         from unittest import mock
         from runtime import learning_session, retro_triage
-
         with tempfile.TemporaryDirectory() as td:
             proj = Path(td)
             (proj / ".chaos-engine").mkdir()

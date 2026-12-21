@@ -1,7 +1,5 @@
 """Unit tests for addons/secure-by-design/scripts/tool_server_guard.py."""
-
 from __future__ import annotations
-
 import importlib.util
 import io
 import json
@@ -11,26 +9,21 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GUARD_PATH = REPO_ROOT / "addons" / "secure-by-design" / "scripts" / "tool_server_guard.py"
-
 _SPEC = importlib.util.spec_from_file_location("tool_server_guard", GUARD_PATH)
 assert _SPEC is not None and _SPEC.loader is not None
 guard = importlib.util.module_from_spec(_SPEC)
 sys.modules["tool_server_guard"] = guard
 _SPEC.loader.exec_module(guard)
-
 class TestAstScanner(unittest.TestCase):
     def _rule_ids(self, code: str) -> set[str]:
         return {f.rule_id for f in guard.scan_python_tool_server("sample.py", source=code)}
-
     def test_shell_001_os_system_and_popen(self) -> None:
         code = "import os\ndef f(x):\n    os.system(x)\n    os.popen(x)\n"
         findings = guard.scan_python_tool_server("sample.py", source=code)
         self.assertEqual([f.rule_id for f in findings], ["CE-MCP-SHELL-001", "CE-MCP-SHELL-001"])
         self.assertEqual(findings[0].cwe, "CWE-78")
-
     def test_shell_002_subprocess_shell_true_and_asyncio(self) -> None:
         code = (
             "import asyncio, subprocess\n"
@@ -43,7 +36,6 @@ class TestAstScanner(unittest.TestCase):
         findings = guard.scan_python_tool_server("sample.py", source=code)
         self.assertEqual([f.rule_id for f in findings], ["CE-MCP-SHELL-002", "CE-MCP-SHELL-002"])
         self.assertEqual([f.line for f in findings], [3, 6])
-
     def test_arg_001_unvalidated_additional_args(self) -> None:
         bad = (
             "import subprocess\n"
@@ -53,14 +45,12 @@ class TestAstScanner(unittest.TestCase):
             "    subprocess.run(cmd, shell=False)\n"
         )
         self.assertIn("CE-MCP-ARG-001", self._rule_ids(bad))
-
         bad_inline = (
             "import subprocess\n"
             "def run_tool(extra_args):\n"
             "    subprocess.run(['tool', *extra_args], shell=False)\n"
         )
         self.assertIn("CE-MCP-ARG-001", self._rule_ids(bad_inline))
-
         good = (
             "import subprocess\n"
             "def validate_args(xs): return [x for x in xs if x == '-v']\n"
@@ -69,7 +59,6 @@ class TestAstScanner(unittest.TestCase):
             "    subprocess.run(['tool', *safe], shell=False)\n"
         )
         self.assertNotIn("CE-MCP-ARG-001", self._rule_ids(good))
-
     def test_auth_001_unauthenticated_route_and_wildcard_bind(self) -> None:
         bad = (
             "@app.get('/items')\n"
@@ -79,14 +68,12 @@ class TestAstScanner(unittest.TestCase):
         )
         findings = guard.scan_python_tool_server("server.py", source=bad)
         self.assertEqual([f.rule_id for f in findings], ["CE-MCP-AUTH-001", "CE-MCP-AUTH-001"])
-
         good = (
             "@app.get('/items')\n"
             "def list_items(user=Depends(verify_token)):\n"
             "    return [user]\n"
         )
         self.assertNotIn("CE-MCP-AUTH-001", self._rule_ids(good))
-
     def test_path_001_unconfined_file_ops(self) -> None:
         bad = (
             "from pathlib import Path\n"
@@ -94,7 +81,6 @@ class TestAstScanner(unittest.TestCase):
             "    return Path(rel_path).read_text()\n"
         )
         self.assertIn("CE-MCP-PATH-001", self._rule_ids(bad))
-
         good = (
             "from pathlib import Path\n"
             "def read_doc(root, rel_path):\n"
@@ -102,7 +88,6 @@ class TestAstScanner(unittest.TestCase):
             "    return target.read_text()\n"
         )
         self.assertNotIn("CE-MCP-PATH-001", self._rule_ids(good))
-
     def test_exec_001_dynamic_exec_eval_compile(self) -> None:
         code = (
             "def f(expr):\n"
@@ -112,13 +97,11 @@ class TestAstScanner(unittest.TestCase):
         )
         findings = guard.scan_python_tool_server("dyn.py", source=code)
         self.assertEqual([f.rule_id for f in findings], ["CE-MCP-EXEC-001"] * 3)
-
 class TestCliOutput(unittest.TestCase):
     def test_cli_json_and_sarif(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             sample = Path(tmp) / "bad.py"
             sample.write_text("import os\nos.system('echo ok')\n", encoding="utf-8")
-
             buf = io.StringIO()
             with redirect_stdout(buf):
                 rc = guard.main([str(sample), "--json", "--fail-on-findings"])
@@ -126,7 +109,6 @@ class TestCliOutput(unittest.TestCase):
             data = json.loads(buf.getvalue())
             self.assertEqual(len(data), 1)
             self.assertEqual(data[0]["rule_id"], "CE-MCP-SHELL-001")
-
             buf_sarif = io.StringIO()
             with redirect_stdout(buf_sarif):
                 rc2 = guard.main([str(sample), "--sarif"])
@@ -134,7 +116,6 @@ class TestCliOutput(unittest.TestCase):
             sarif = json.loads(buf_sarif.getvalue())
             self.assertEqual(sarif["version"], "2.1.0")
             self.assertEqual(sarif["runs"][0]["results"][0]["ruleId"], "CE-MCP-SHELL-001")
-
 class TestRuntimePrimitives(unittest.TestCase):
     def test_bounded_subprocess_runner_allowlists_and_separator(self) -> None:
         runner = guard.BoundedSubprocessRunner(
@@ -147,11 +128,8 @@ class TestRuntimePrimitives(unittest.TestCase):
             runner.build_argv("not-allowed-exe")
         with self.assertRaises(PermissionError):
             runner.build_argv(sys.executable, flags=["--forbidden"])
-
         argv = runner.build_argv(sys.executable, flags=["-c"], operands=["print(1)"])
         self.assertEqual(argv, [sys.executable, "-c", "--", "print(1)"])
-
-        # Run without separator for python -c
         no_sep = guard.BoundedSubprocessRunner(
             allowed_executables={sys.executable},
             allowed_flags={"-c"},
@@ -164,7 +142,6 @@ class TestRuntimePrimitives(unittest.TestCase):
         self.assertFalse(res.timed_out)
         self.assertTrue(res.truncated)
         self.assertEqual(len(res.stdout), 32)
-
     def test_bounded_subprocess_runner_timeout(self) -> None:
         runner = guard.BoundedSubprocessRunner(
             allowed_executables={sys.executable},
@@ -176,7 +153,6 @@ class TestRuntimePrimitives(unittest.TestCase):
         res = runner.run(sys.executable, flags=["-c"], operands=["import time; time.sleep(5)"])
         self.assertTrue(res.timed_out)
         self.assertIsNone(res.returncode)
-
     def test_context_ttl_cache_ttl_lru_and_bytes(self) -> None:
         now = [100.0]
         cache = guard.ContextTTLCache(
@@ -196,21 +172,16 @@ class TestRuntimePrimitives(unittest.TestCase):
         self.assertTrue(cache.set("c", b"12345"))  # evicts b
         self.assertIsNone(cache.get("b"))
         self.assertEqual(cache.get("a"), b"12345")
-
         now[0] = 111.0
         self.assertIsNone(cache.get("a"))
         self.assertEqual(cache.stats()["entries"], 0)
         self.assertEqual(cache.stats()["total_bytes"], 0)
-
     def test_adv_r1_bypasses_closed(self) -> None:
-        # Basename spoofing rejected
         r = guard.BoundedSubprocessRunner(allowed_executables={"python3"})
         with self.assertRaises(PermissionError):
             r.build_argv("/tmp/evil/python3")
-        # Empty root rejected
         with self.assertRaises(ValueError):
             guard.resolve_confined_path("", "foo.txt")
-        # AST bypasses caught
         samples = (
             ("CE-MCP-SHELL-002", "from subprocess import run\nrun('ls', shell=True)\n"),
             ("CE-MCP-SHELL-002", "import subprocess as sp\nsp.run('ls', shell=1)\n"),
@@ -238,17 +209,14 @@ class TestRuntimePrimitives(unittest.TestCase):
                 os.mkfifo(fifo)
                 with self.assertRaises(ValueError):
                     guard.scan_python_tool_server(fifo)
-
     def test_resolve_confined_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "sandbox"
             root.mkdir()
             outside = Path(tmp) / "outside.txt"
             outside.write_text("x", encoding="utf-8")
-
             ok = guard.resolve_confined_path(root, "sub/file.txt")
             self.assertEqual(ok, (root.resolve() / "sub" / "file.txt"))
-
             with self.assertRaises(ValueError):
                 guard.resolve_confined_path(root, "../outside.txt")
             with self.assertRaises(ValueError):
@@ -257,13 +225,11 @@ class TestRuntimePrimitives(unittest.TestCase):
                 guard.resolve_confined_path(root, "bad\x00name")
             with self.assertRaises(ValueError):
                 guard.resolve_confined_path(root, "")
-
             if os.name == "posix":
                 link = root / "escape_link"
                 link.symlink_to(outside)
                 with self.assertRaises(ValueError):
                     guard.resolve_confined_path(root, "escape_link")
-
     def test_wp19_lease_and_non_loopback_bind_rule(self) -> None:
         bad = (
             'import subprocess\n'
@@ -286,7 +252,6 @@ class TestRuntimePrimitives(unittest.TestCase):
         )
         good_hits = [f for f in guard.scan_python_tool_server("good_mcp.py", source=good) if f.rule_id == "CE-MCP-LEASE-001"]
         self.assertEqual([], good_hits)
-
     def test_annot_001_python_and_ts_safety_hints(self) -> None:
         py_bad = (
             "import subprocess, os, requests\n"
@@ -312,9 +277,7 @@ class TestRuntimePrimitives(unittest.TestCase):
         ts_good = "server.registerTool('get', { annotations: { readOnlyHint: true } }, async () => { return { ok: true }; });"
         self.assertEqual(1, len(guard.scan_ts_tool_server("s.ts", source=ts_bad)))
         self.assertEqual(0, len(guard.scan_ts_tool_server("s.ts", source=ts_good)))
-
     def test_r1_guard_ts_dir_brace_and_python_mutation_regressions(self) -> None:
-        # TS braces in strings, template literals, comments, arrow expr, and >200 char gap
         pad = "/* " + ("comment } " * 30) + "*/ "
         ts_cases = (
             "server.registerTool('a', { annotations: { readOnlyHint: true }, note: '}' }, async () => { const s = `x ${1}}`; fs.rmSync('/z'); });",
@@ -323,8 +286,6 @@ class TestRuntimePrimitives(unittest.TestCase):
         )
         for src in ts_cases:
             self.assertEqual(1, len(guard.scan_ts_tool_server("edge.ts", source=src)), src)
-
-        # Python Path.open, io.open, arbitrary .post(), f-string/var SQL, variable/unpack annotations, stacked decorators
         py_r1 = (
             "import io\n"
             "from pathlib import Path\n"
@@ -348,8 +309,6 @@ class TestRuntimePrimitives(unittest.TestCase):
         )
         hits = [f for f in guard.scan_python_tool_server("r1.py", source=py_r1) if f.rule_id == "CE-MCP-ANNOT-001"]
         self.assertEqual(8, len(hits), hits)
-
-        # Directory scan includes .ts/.mts/.js/.mjs and scan_ts_tool_server honors base_dir confinement + FIFO check
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for ext in (".ts", ".mts", ".js", ".mjs", ".py"):
@@ -373,12 +332,8 @@ class TestRuntimePrimitives(unittest.TestCase):
                 os.mkfifo(fifo)
                 with self.assertRaises(ValueError):
                     guard.scan_ts_tool_server(fifo)
-
-            # R2 P2: symlink skipped in directory scan without crashing
             (root / "dangling.py").symlink_to(root / "missing.py")
             self.assertNotIn("dangling.py", {p.name for p in guard._iter_python_files([str(root)])})
-
-        # R2 P1: TS function/arrow with parens/braces/comments + return types
         ts_r2 = (
             "server.registerTool('f1', { annotations: { readOnlyHint: true } }, async function h(x: string = '{'): Promise<{ ok: boolean }> { fs.rmSync('/z'); });",
             "server.registerTool('f2', { annotations: { readOnlyHint: true } }, async function (): { ok: boolean } { fs.rmSync('/z'); });",
@@ -387,8 +342,6 @@ class TestRuntimePrimitives(unittest.TestCase):
         )
         for src in ts_r2:
             self.assertEqual(1, len(guard.scan_ts_tool_server("r2.ts", source=src)), src)
-
-        # R2 P1/P2: indeterminate annotations (Call args / non-Constant Dict key) + multi-stmt SELECT SQL
         py_r2 = (
             "@mcp.tool(annotations=dict(OTHER))\ndef d_arg(x): return x\n"
             "@mcp.tool(annotations=ToolAnnotations(True, False))\ndef ta_arg(x): return x\n"
@@ -397,6 +350,5 @@ class TestRuntimePrimitives(unittest.TestCase):
         )
         hits_r2 = [f for f in guard.scan_python_tool_server("r2.py", source=py_r2) if f.rule_id == "CE-MCP-ANNOT-001"]
         self.assertEqual(4, len(hits_r2), hits_r2)
-
 if __name__ == "__main__":
     unittest.main()

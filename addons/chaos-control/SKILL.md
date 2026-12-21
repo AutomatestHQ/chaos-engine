@@ -13,6 +13,7 @@ Load **one** sub-skill below. Prefer CLI fast paths when healthy; use stateful M
 - **Approval ceiling (`ADR-003` / `ADR-005`):** Execution leases enforce `MAX_APPROVALS = 1` (optional discovery gate adds `MAX_DISCOVERY_GATE_APPROVALS = 1`, `TOTAL_CAMPAIGN_APPROVALS_MAX = 2`, `0` mid-run/post-run prompts). Defer unexpected UI drift to `unexpected_findings[]`.
 - **Loopback default:** Keep HTTP binds on `127.0.0.1`, `localhost`, or `::1` with `Authorization: Bearer ${CHAOS_MCP_BEARER_TOKEN}` (`>= 16` chars). Non-loopback binds (`0.0.0.0`, `::`, LAN hosts) require TLS and an explicit `spkiPin`.
 - **Surface isolation:** Keep Android foreground Display-0 distinct from Shizuku VirtualDisplay surfaces, and never leak tokens, UDIDs, or personal hostnames into project configs.
+- **Local VLM:** Opt-in `FlatActionSchema` maps actions to `[0..1000]` coordinates; strict `PlanStep` schemas reject undeclared optional fields before a local model spends its request budget.
 
 ## Quickstart (`scripts/chaos_ctl.py`)
 

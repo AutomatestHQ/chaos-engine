@@ -550,7 +550,6 @@ class HookInstallTest(SecretGuardTestCase):
             (root / ".gitleaks.toml").write_text("not = [valid toml\n", encoding="utf-8")
             self.assertEqual({"paths": [], "regexes": []}, self.guard._load_gitleaks_allowlist(root))
 
-# assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_shaft_template_ships_the_same_guard_and_hooks.
 
 if __name__ == "__main__":
     unittest.main()

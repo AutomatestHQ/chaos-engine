@@ -1,22 +1,17 @@
 """Always-loaded size, one-hop skill links, and merge-policy contradictions."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import re
 import sys
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts" / "ci"))
 from runtime.repo_layout import ensure_import_path, harness_root, manifest_path, references_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
-
 import harness_reachability as reach  # noqa: E402
-
 CORE = "skills/chaos-engine/SKILL.md"
 INSTALLER_SENTENCE = (
     "If the pull-request diff touches `install.py`, `bootstrap.py`, "
@@ -24,7 +19,6 @@ INSTALLER_SENTENCE = (
     "cancelled, or pending `installer-contract` check blocks squash-merge "
     "even when another required check is green."
 )
-
 def _text(relative: str) -> str:
     top, _, rest = relative.partition("/")
     if top == "references":
@@ -34,7 +28,6 @@ def _text(relative: str) -> str:
     else:
         path = ROOT / relative
     return path.read_text(encoding="utf-8")
-
 def test_every_skill_is_linked_from_the_entry_point_and_the_walk_is_clean() -> None:
     core = skills_root(ROOT) / "chaos-engine" / "SKILL.md"
     index = json.loads((manifest_path(ROOT, "harness-index.json")).read_text(encoding="utf-8"))
@@ -68,14 +61,12 @@ def test_every_skill_is_linked_from_the_entry_point_and_the_walk_is_clean() -> N
     reached, broken = reach.link_walk(ROOT, entry)
     assert broken == []
     assert reached >= {f"{harness_root(ROOT).relative_to(ROOT).as_posix()}/{CORE}"}
-
 def test_core_card_is_trimmed_without_a_fixed_byte_cap() -> None:
     card = _text(CORE)
     assert card.count("### Delegation ladder") == 1
     budget = json.loads((manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8"))
     assert "not a target" in budget["note"]
     assert "keep every decision" in budget["note"]
-
 def test_merge_queue_enqueues_without_a_strategy_flag() -> None:
     text = _text("references/delivery-cycle.md")
     assert "merge_queue" in text
@@ -83,24 +74,20 @@ def test_merge_queue_enqueues_without_a_strategy_flag() -> None:
     assert "gh pr merge --merge" in text
     assert "gh pr merge --" + "squash" not in text
     assert "Never arm `gh pr merge --auto`" in text
-
 def test_installer_contract_blocks_squash_merge_for_installer_paths() -> None:
     text = _text("references/delivery-cycle.md")
     assert INSTALLER_SENTENCE in text
-
 def test_permanent_rules_have_no_merge_contradiction_or_stale_headroom_footnote() -> None:
     text = _text("references/permanent-rules.md")
     for line in text.splitlines():
         if "MERGE method" in line:
             assert "--squash" not in line
     assert "Headroom installs by default" not in text
-
 def test_default_reviewer_is_not_hardcoded_to_grok() -> None:
     text = _text("references/delivery-cycle.md")
     assert "The default reviewer is the same local Grok path" not in text
     assert "grok" not in text.casefold()
     assert "any AI client" in text
-
 def test_work_github_playbook_matches_merge_policy() -> None:
     playbook = _text("references/work-github-playbook.md")
     planning = _text("references/work-github-playbook.md")
@@ -117,7 +104,6 @@ def test_work_github_playbook_matches_merge_policy() -> None:
         assert "pr-merger-workflow-arm-watch-fix-confirm" not in text
         assert "pr-merger-workflow-watch-fix-confirm" in text
     assert "delivery-cycle.md" in router
-
 def test_opencode_delegate_example_brief_passes_dispatch_validators() -> None:
     skill = _text("skills/local-agency/references/opencode-delegate.md")
     fenced = re.findall(r"```[^\n]*\n(.*?)```", skill, re.DOTALL)

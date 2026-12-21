@@ -243,13 +243,11 @@ class TestDaemonAndPartLoaderLaneC(unittest.TestCase):
             self.assertIs(first_guard, disp._guard_mod)
             self.assertIs(first_fast, disp._fast_mod)
 
-            # Mutate mtime -> reloads cached modules
             st = (hooks_dir / "guard.py").stat()
             os.utime(hooks_dir / "guard.py", ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000))
             disp.run(payload, cwd=str(root))
             self.assertIsNot(first_guard, disp._guard_mod)
 
-            # Deleted worktree getcwd() raises FileNotFoundError -> handled cleanly
             saved_cwd = os.getcwd()
             try:
                 with mock.patch("os.getcwd", side_effect=FileNotFoundError("deleted worktree")):
@@ -293,7 +291,6 @@ class TestLaunchParityLaneC(unittest.TestCase):
                 "CHAOS_ENGINE_USER_HOME": str(tmp),
             }
 
-            # 1. CE_HOOKS_DISABLED=1 exits 0 without running guard
             res = subprocess.run(
                 ["node", str(launch_js), "claude", "PreToolUse"],
                 input=json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash"}),
@@ -305,7 +302,6 @@ class TestLaunchParityLaneC(unittest.TestCase):
             )
             self.assertEqual(0, res.returncode, res.stderr)
 
-            # 2. hooks.disabled sentinel exits 0
             sentinel = user_dir / "hooks.disabled"
             sentinel.write_text("1\n", encoding="utf-8")
             res2 = subprocess.run(
@@ -320,7 +316,6 @@ class TestLaunchParityLaneC(unittest.TestCase):
             self.assertEqual(0, res2.returncode, res2.stderr)
             sentinel.unlink()
 
-            # 3. opencode directory ownership (.opencode/plugins) defers user layer
             (ws / ".chaos-engine" / "hooks").mkdir(parents=True)
             (ws / ".chaos-engine" / "hooks" / "launch.py").write_text("# stub\n", encoding="utf-8")
             (ws / ".opencode" / "plugins").mkdir(parents=True)
@@ -336,7 +331,6 @@ class TestLaunchParityLaneC(unittest.TestCase):
             self.assertEqual(0, res3.returncode, res3.stderr)
             self.assertEqual("{}", res3.stdout.strip())
 
-            # 4. HOST_ALIASES (agy -> antigravity) inside deny() + no TDZ ReferenceError
             empty_ws = Path(tmp) / "empty"
             empty_ws.mkdir()
             res4 = subprocess.run(
@@ -447,14 +441,11 @@ class AdversarialHooksReviewTests(unittest.TestCase):
         pl = _load_mod("ce_adv_pl", ROOT / "harness/hooks/_part_loader.py")
         with _TD() as td:
             root = Path(td)
-            # P0-2: apply_patch targeting .claude/settings.json is blocked
             patch = "*** Begin Patch\n*** Update File: .claude/settings.json\n@@\n-a\n+b\n*** End Patch\n"
             reason = g._anti_bypass_target_reason("apply_patch", {"patch": patch}, (), root)
             self.assertIn("Refusing", reason)
-            # P1-2: relative .opencode/plugins + node mutator blocked
             reason2 = g._anti_bypass_target_reason("Bash", {"command": "node -e 1 .opencode/plugins/x.js"}, ("node -e 1 .opencode/plugins/x.js",), root)
             self.assertIn("Refusing", reason2)
-            # P1-1: CE_HOOKS_DISABLED in launch.py
             prev = os.environ.get("CE_HOOKS_DISABLED")
             try:
                 os.environ["CE_HOOKS_DISABLED"] = "1"
@@ -462,7 +453,6 @@ class AdversarialHooksReviewTests(unittest.TestCase):
             finally:
                 if prev is None: os.environ.pop("CE_HOOKS_DISABLED", None)
                 else: os.environ["CE_HOOKS_DISABLED"] = prev
-            # P1-4: _part_loader invalidates when sibling *_parts/*.py changes (via real load_parts)
             main_f = root / "demo.py"
             pdir = root / "demo_parts"
             pdir.mkdir()

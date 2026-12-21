@@ -1,7 +1,5 @@
 """Scope router: Graphify exit 3/4, miss fallback, cap, and reciprocal rank fusion."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -11,13 +9,10 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-
 from runtime.repo_layout import evals_experiments_root, harness_root, references_root, runtime_root  # noqa: E402
-
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENTS_ROOT = evals_experiments_root(ROOT)
 QUESTIONS = EXPERIMENTS_ROOT / "retrieve-router" / "questions.json"
-
 def _load(name: str, relative: str):
     if relative.startswith("runtime/"):
         path = runtime_root(ROOT) / relative.split("/", 1)[1]
@@ -30,7 +25,6 @@ def _load(name: str, relative: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 def _project() -> Path:
     root = Path(tempfile.mkdtemp())
     package = root / "chaos-engine"
@@ -40,13 +34,11 @@ def _project() -> Path:
     runtime.mkdir()
     (runtime / "keep.py").write_text("def keep():\n    return 1\n", encoding="utf-8")
     return root
-
 class RetrieveRouterTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.retrieve = _load("ce_retrieve_router", "runtime/retrieve.py")
         cls.split = _load("ce_corpus_split_router", "runtime/corpus_split.py")
-
     def _run(self, project: Path, query: str, responder):
         with (
             mock.patch.object(self.retrieve.subprocess, "run", side_effect=responder),
@@ -54,7 +46,6 @@ class RetrieveRouterTest(unittest.TestCase):
             mock.patch.object(self.retrieve, "_record_store_outcome"),
         ):
             return self.retrieve.retrieve(query, project=project)
-
     def test_classifier_matches_the_frozen_routes(self):
         payload = json.loads(QUESTIONS.read_text(encoding="utf-8"))
         questions = payload["questions"]
@@ -90,17 +81,14 @@ class RetrieveRouterTest(unittest.TestCase):
             else:
                 self.assertFalse(item["implicit"], item["id"])
         self.assertGreaterEqual(implicit, 10)
-
     def test_graphify_exit_3_requeries_once_with_the_top_candidate(self):
         project = _project()
         calls: list[list[str]] = []
-
         def responder(args, **kwargs):
             calls.append(list(args))
             if len(calls) == 1:
                 return mock.Mock(returncode=3, stdout="", stderr=("Ambiguous: 'pick_store' matches 2 nodes in different files.\n" "  runtime/keep.py\n" "    id: node-alpha\n" "  runtime/other.py\n" "    id: node-beta\n"))
             return mock.Mock(returncode=0, stdout="NODE pick_store [src=runtime/keep.py loc=L1\n", stderr="")
-
         receipt = self._run(project, "who calls pick_store", responder)
         store_calls = _store_calls(calls)
         self.assertEqual(2, len(store_calls))
@@ -109,55 +97,43 @@ class RetrieveRouterTest(unittest.TestCase):
         self.assertEqual("used", receipt["status"])
         self.assertEqual("symbol-impact", receipt["route"]["reason"])
         self.assertLessEqual(len(receipt["hits"]), 8)
-
     def test_graphify_exit_4_is_a_miss_and_falls_back_once(self):
         project = _project()
         calls: list[list[str]] = []
-
         def responder(args, **kwargs):
             calls.append(list(args))
             return mock.Mock(returncode=4, stdout="", stderr="No unique node match for pick_store")
-
         receipt = self._run(project, "who calls pick_store", responder)
         self.assertEqual(2, len(_store_calls(calls)))
         self.assertNotEqual("degraded", receipt["status"])
         self.assertIn(receipt["reason"], {"no-node", "no-relevant-hits", "ambiguous", "ambiguous-unparsed"})
-
     def test_error_does_not_fall_back(self):
         project = _project()
         calls: list[list[str]] = []
-
         def responder(args, **kwargs):
             calls.append(list(args))
             return mock.Mock(returncode=2, stdout="", stderr="graphify exploded")
-
         receipt = self._run(project, "who calls pick_store", responder)
         self.assertEqual(1, len(_store_calls(calls)))
         self.assertEqual("degraded", receipt["status"])
-
     def test_backend_mismatch_does_not_fall_back(self):
         project = _project()
         calls: list[list[str]] = []
-
         def responder(args, **kwargs):
             calls.append(list(args))
             return mock.Mock(returncode=1, stdout="", stderr="backend mismatch")
-
         receipt = self._run(project, "why did we decide the palace layout", responder)
         self.assertEqual(1, len(_store_calls(calls)))
         self.assertEqual("degraded", receipt["status"])
         self.assertEqual("backend-mismatch", receipt["reason"])
-
     def test_empty_memory_falls_back_to_mempalace(self):
         project = _project()
         calls: list[list[str]] = []
-
         def responder(args, **kwargs):
             calls.append(list(args))
             if "memory" in args:
                 return mock.Mock(returncode=0, stdout="No results found\n", stderr="")
             return mock.Mock(returncode=0, stdout="runtime/keep.py:1:def keep\n", stderr="")
-
         receipt = self._run(project, "has this constraint bitten us", responder)
         self.assertEqual(["memory", "mempalace"], [_store_name(call) for call in _store_calls(calls)])
         self.assertEqual("used", receipt["status"])
@@ -165,16 +141,12 @@ class RetrieveRouterTest(unittest.TestCase):
         self.assertEqual("gotcha", receipt["hits"][0]["route"])
         self.assertEqual(1, receipt["hits"][0]["line"])
         self.assertIn("score", receipt["hits"][0])
-
     def test_absent_path_is_dropped(self):
         project = _project()
-
         def responder(args, **kwargs):
             return mock.Mock(returncode=0, stdout="missing/nope.py:3:x\nruntime/keep.py:1:def keep\n", stderr="")
-
         receipt = self._run(project, "has this constraint bitten us", responder)
         self.assertEqual(["runtime/keep.py"], [hit["path"] for hit in receipt["hits"]])
-
     def test_cap_is_eight_hits_and_800_bytes(self):
         project = _project()
         lines = []
@@ -183,10 +155,8 @@ class RetrieveRouterTest(unittest.TestCase):
             (project / relative).write_text("def item():\n    return 1\n", encoding="utf-8")
             lines.append(f"{relative}:1:def item\n")
         body = "".join(lines) + ("x" * 5000)
-
         def responder(args, **kwargs):
             return mock.Mock(returncode=0, stdout=body, stderr="")
-
         groups = [[{"path": f"runtime/f{index}.py", "line": 1, "store": "memory", "route": "gotcha"} for index in range(20)]]
         fused = self.retrieve.reciprocal_rank_fusion(groups)
         self.assertEqual(8, len(fused))
@@ -194,7 +164,6 @@ class RetrieveRouterTest(unittest.TestCase):
         self.assertLessEqual(len(receipt["hits"]), 8)
         self.assertLessEqual(receipt["bytes"], 800)
         self.assertLessEqual(len(receipt["excerpt"].encode("utf-8")), 800)
-
     def test_rrf_ranks_the_shared_hit_first(self):
         fused = self.retrieve.reciprocal_rank_fusion(
             [
@@ -205,28 +174,22 @@ class RetrieveRouterTest(unittest.TestCase):
         self.assertEqual("b.py", fused[0]["path"])
         self.assertGreater(fused[0]["score"], fused[1]["score"])
         self.assertEqual("mempalace", fused[0]["store"])
-
     def test_depth_budget_wing_and_results_are_passed(self):
         project = _project()
         (project / "mempalace.yaml").write_text("wing: harness\n", encoding="utf-8")
         calls: list[list[str]] = []
-
         def responder(args, **kwargs):
             calls.append(list(args))
             return mock.Mock(returncode=4, stdout="", stderr="No unique node match")
-
         self._run(project, "who calls pick_store", responder)
         affected = calls[0]
         self.assertIn("affected", affected)
         self.assertIn("--depth", affected)
         self.assertEqual("2", affected[affected.index("--depth") + 1])
-
         calls.clear()
-
         def history(args, **kwargs):
             calls.append(list(args))
             return mock.Mock(returncode=0, stdout="No results found\n", stderr="")
-
         self._run(project, "why did we decide the palace layout", history)
         search = calls[0]
         self.assertIn("mempalace", search)
@@ -234,19 +197,15 @@ class RetrieveRouterTest(unittest.TestCase):
         self.assertEqual("harness", search[search.index("--wing") + 1])
         self.assertIn("--results", search)
         self.assertEqual("8", search[search.index("--results") + 1])
-
         calls.clear()
-
         def explain(args, **kwargs):
             calls.append(list(args))
             return mock.Mock(returncode=0, stdout="No results found\n", stderr="")
-
         self._run(project, "explain the module", explain)
         query = calls[0]
         self.assertIn("query", query)
         self.assertIn("--budget", query)
         self.assertEqual("1500", query[query.index("--budget") + 1])
-
     def test_budget_modes_scale_graphify_and_mempalace(self):
         cases = {"ultra-lean": (800, 4), "balanced": (1500, 8), "deep": (2500, 12), }
         for mode, (budget, results) in cases.items():
@@ -255,11 +214,9 @@ class RetrieveRouterTest(unittest.TestCase):
                 history = self.retrieve.classify_scope("why did we decide the palace layout")
             self.assertEqual(budget, explain.get("budget"), mode)
             self.assertEqual(results, history.get("results"), mode)
-
     def test_fts_returns_duplicate_basenames_without_the_cli(self):
         import sqlite3
         import tempfile
-
         with _TD() as temporary:
             root = Path(temporary)
             database = root / "sqlite_exact.sqlite3"
@@ -274,11 +231,9 @@ class RetrieveRouterTest(unittest.TestCase):
             with mock.patch.object(self.retrieve.subprocess, "run", side_effect=AssertionError("cli")):
                 hits = self.retrieve.fts_source_hits(database, "skill", root)
             self.assertEqual(["a/SKILL.md", "b/SKILL.md"], hits)
-
     def test_fts_drops_paths_outside_the_repository(self):
         import sqlite3
         import tempfile
-
         with _TD() as temporary:
             root = Path(temporary)
             database = root / "sqlite_exact.sqlite3"
@@ -294,10 +249,8 @@ class RetrieveRouterTest(unittest.TestCase):
             connection.close()
             hits = self.retrieve.fts_source_hits(database, "stores", root)
         self.assertEqual(["runtime/stores.py"], hits)
-
     def test_natural_language_uses_docs_instead_of_no_rare_token(self):
         import tempfile
-
         with _TD() as temporary:
             project = Path(temporary)
             (project / "chaos-engine").mkdir()
@@ -314,10 +267,8 @@ class RetrieveRouterTest(unittest.TestCase):
         self.assertEqual("used", receipt["status"])
         self.assertEqual("docs", receipt["reason"])
         self.assertTrue(receipt["hits"])
-
     def test_docs_hits_follow_the_token_budget_and_live_files(self):
         import tempfile
-
         with _TD() as temporary:
             project = Path(temporary)
             (project / "chaos-engine").mkdir()
@@ -344,10 +295,8 @@ class RetrieveRouterTest(unittest.TestCase):
             self.assertEqual(12, len(deep["hits"]))
             self.assertTrue(all((project / hit["path"]).is_file() for hit in deep["hits"]))
             self.assertNotIn("guides/missing.md", [hit["path"] for hit in deep["hits"]])
-
     def test_punctuated_symbol_is_not_answered_from_every_doc_page(self):
         import tempfile
-
         with _TD() as temporary:
             project = Path(temporary)
             (project / "chaos-engine").mkdir()
@@ -368,10 +317,8 @@ class RetrieveRouterTest(unittest.TestCase):
         self.assertNotEqual("docs", receipt.get("reason"))
         self.assertLessEqual(len(receipt.get("hits") or []), self.retrieve._token_budget()[1])
         self.assertNotEqual(6, len(receipt.get("hits") or []))
-
     def test_hit_receipt_drops_duplicate_paths(self):
         import tempfile
-
         with _TD() as temporary:
             project = Path(temporary)
             (project / "runtime").mkdir()
@@ -384,11 +331,9 @@ class RetrieveRouterTest(unittest.TestCase):
             receipt = self.retrieve._store_hit_receipt(project, "memory", "def item", completed, False)
         self.assertTrue(receipt["hits"])
         self.assertLessEqual(receipt["bytes"] * 2, len(duplicate.encode("utf-8")))
-
     def test_live_store_reports_freshness_and_delta(self):
         import subprocess
         import tempfile
-
         with _TD() as temporary:
             project = Path(temporary)
             (project / "chaos-engine").mkdir()
@@ -411,15 +356,12 @@ class RetrieveRouterTest(unittest.TestCase):
         self.assertIn("baseLag", freshness)
         self.assertIn("café.py", freshness["branchDelta"])
         self.assertTrue(any(hit.get("branchModified") for hit in receipt["hits"]))
-
     def test_retrieve_sets_mempalace_config_and_disables_graphify_log(self):
         project = _project()
         seen = {}
-
         def responder(args, **kwargs):
             seen.update(kwargs.get("env") or {})
             return mock.Mock(returncode=0, stdout="No results found\n", stderr="")
-
         with (
             mock.patch.object(self.retrieve.subprocess, "run", side_effect=responder),
             mock.patch.object(self.retrieve, "_tool_py", return_value=project / "chaos-engine" / "tool.py"),
@@ -428,18 +370,14 @@ class RetrieveRouterTest(unittest.TestCase):
             self.retrieve.retrieve("why did we decide the palace layout", project=project, store="mempalace")
         self.assertEqual("1", seen.get("GRAPHIFY_QUERY_LOG_DISABLE"))
         self.assertTrue(str(seen.get("MEMPALACE_CONFIG_DIR", "")).endswith("chaos-engine/mempalace-config"))
-
     def test_stores_module_is_cached(self):
         first = self.retrieve._load_stores()
         second = self.retrieve._load_stores()
         self.assertIs(first, second)
-
     def test_comment_shift_still_finds_occurrence(self):
         import shutil
-
         source = runtime_root(ROOT) / "stores_parts" / "00.py"
         expect_text = "def inject_graphify_arguments"
-
         with _TD() as temporary:
             tmp_path = Path(temporary) / "00.py"
             shutil.copy2(source, tmp_path)
@@ -467,16 +405,13 @@ class RetrieveRouterTest(unittest.TestCase):
                         break
             self.assertIn(expect_text, resolved_line)
             self.assertNotEqual(original, modified)
-
     def test_dry_run_records_route_reason(self):
         receipt = self.retrieve.retrieve("has this constraint bitten us", dry_run=True)
         self.assertEqual("memory", receipt["store"])
         self.assertEqual("gotcha", receipt["route"]["reason"])
         self.assertEqual("two-store-on-miss", receipt["policy"])
-
     def test_offline_local_lexical_bm25_fallback_for_l2_and_wiki(self):
         import time
-
         with _TD() as td:
             project = Path(td)
             wiki_rule = project / ".chaos-engine-user" / "wiki" / "rules" / "pricing.md"
@@ -500,22 +435,17 @@ class RetrieveRouterTest(unittest.TestCase):
                     top3 = [str(h.get("path") or "") for h in (receipt.get("hits") or [])[:3]]
                     self.assertTrue(any(expected_substr in p for p in top3), (query, top3))
                     self.assertLess(elapsed_ms, 150.0, query)
-
 def _store_calls(calls: list[list[str]]) -> list[list[str]]:
     return [call for call in calls if _store_name(call)]
-
 def _store_name(argv: list[str]) -> str:
     for name in ("memory", "mempalace", "graphify"):
         if name in argv:
             return name
     return ""
-
 class FrozenRetrieveP0Test(unittest.TestCase):
     """Consolidated P0 retrieve eval: 60 frozen path:line questions and K1/K2/K3 arms."""
-
     def test_sixty_real_questions_and_k_arms(self):
         import hashlib
-
         score = _load("ce_retrieve_router_p0_score", str((EXPERIMENTS_ROOT / "retrieve-router" / "score.py").relative_to(ROOT)))
         retrieve = score.RETRIEVE
         payload = json.loads(QUESTIONS.read_text(encoding="utf-8"))
@@ -575,6 +505,5 @@ class FrozenRetrieveP0Test(unittest.TestCase):
                 self.assertGreaterEqual(sizes[0], sizes[1])
                 self.assertGreaterEqual(sizes[1], sizes[2])
                 self.assertTrue(all(scale[f]["within_budget"] for f in ("N", "4N", "16N")))
-
 if __name__ == "__main__":
     unittest.main()

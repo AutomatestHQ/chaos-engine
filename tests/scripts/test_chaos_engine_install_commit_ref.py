@@ -30,7 +30,6 @@ class InstallCommitRefTest(unittest.TestCase):
         self.assertNotIn("source record is invalid", output)
 
     def test_unresolvable_short_sha_fails_closed(self):
-        # Valid hex shape but no matching object → clear refusal, not a cryptic source error.
         result = self.run_install("deadbeef")
         self.assertNotEqual(0, result.returncode)
         output = result.stdout + result.stderr

@@ -1,7 +1,5 @@
 """Issue 576: local health, writer budget, duplicate tasks, read hints, store yield."""
-
 from __future__ import annotations
-
 import importlib.util
 import io
 import json
@@ -12,14 +10,11 @@ import time
 import types
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 DISPATCH_PATH = ROOT / "harness/skills/local-agency/scripts/dispatch.py"
 RUNTIME = ROOT / "harness/runtime"
 HOOKS = ROOT / "harness/hooks"
-
 PHRASES = ("Fix offline pytest path", "Fix shims and eval paths", "Fix Windows installer binding", )
-
 LAUNCH_BRIEF = """Goal
 ship the slice
 File scope
@@ -35,7 +30,6 @@ when the check fails
 FILES notes.txt
 VERIFY true
 """
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -44,26 +38,21 @@ def _load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 dispatch = _load("ce_dispatch_576", DISPATCH_PATH)
 pr_watch = _load("ce_pr_watch_576", RUNTIME / "pr_watch.py")
 delegation_receipt = _load("ce_delegation_receipt_576", RUNTIME / "delegation_receipt.py")
 orchestrator_state = _load("ce_orchestrator_state_576", RUNTIME / "orchestrator_state.py")
 read_dedupe = _load("ce_read_dedupe_576", HOOKS / "read_dedupe.py")
 stores = _load("ce_stores_576", RUNTIME / "stores.py")
-
 def _brief(root: Path, text: str) -> Path:
     path = root / "brief.md"
     path.write_text(text, encoding="utf-8")
     return path
-
 def _git(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True)
-
 def test_throttled_or_swap_selects_paid_and_healthy_stays_local(monkeypatch) -> None:
     def blocked(*_args, **_kwargs):
         raise AssertionError("network")
-
     monkeypatch.setattr(socket, "create_connection", blocked)
     started = time.monotonic()
     throttled = dispatch.select_writer_rung({"generation_tok_s": 4, "benchmark_tok_s": 26, "swap_free": 0.8})
@@ -78,11 +67,9 @@ def test_throttled_or_swap_selects_paid_and_healthy_stays_local(monkeypatch) -> 
     assert "0.09" in low_swap["log"]
     assert healthy["rung"] == "local"
     assert "local-degraded" not in healthy["log"]
-
 def test_degraded_launch_logs_and_does_not_probe_local(tmp_path, monkeypatch, capsys) -> None:
     def boom(*_args, **_kwargs):
         raise AssertionError("local probe")
-
     monkeypatch.setattr(dispatch, "resolve_local", boom)
     monkeypatch.setenv("CHAOS_ENGINE_WRITER_HEALTH", json.dumps({"generation_tok_s": 4, "benchmark_tok_s": 26, "swap_free": 0.8}), )
     brief = _brief(tmp_path, LAUNCH_BRIEF)
@@ -92,14 +79,12 @@ def test_degraded_launch_logs_and_does_not_probe_local(tmp_path, monkeypatch, ca
     assert "local-degraded" in captured.out
     assert "4" in captured.out
     assert not (tmp_path / ".chaos-engine-state" / "writers").exists()
-
 def test_budget_stop_keeps_partial_diff_and_is_not_failed(tmp_path) -> None:
     assert dispatch.NO_DIFF_SECONDS == 8 * 60
     assert dispatch.writer_outcome(no_diff_for=8 * 60, elapsed=1) == "budget-stop"
     assert dispatch.writer_outcome(no_diff_for=0, elapsed=10 * 60) == "budget-stop"
     assert dispatch.writer_outcome(no_diff_for=1, elapsed=1) == ""
     assert dispatch.writer_outcome(no_diff_for=8 * 60, elapsed=1) != "failed"
-
     _git(tmp_path, "init", "-b", "main")
     _git(tmp_path, "config", "user.email", "t@example.com")
     _git(tmp_path, "config", "user.name", "t")
@@ -125,7 +110,6 @@ def test_budget_stop_keeps_partial_diff_and_is_not_failed(tmp_path) -> None:
     assert "notes.txt" in verdict["files_changed"]
     assert target.read_text(encoding="utf-8") == "base\npartial\n"
     assert "notes.txt" in verdict["diffstat"]
-
 def test_duplicate_launch_names_the_first_id(tmp_path, capsys) -> None:
     for phrase in PHRASES:
         assert dispatch.claim_task_launch(tmp_path, "576", "installer", phrase, phrase) is None
@@ -136,7 +120,6 @@ def test_duplicate_launch_names_the_first_id(tmp_path, capsys) -> None:
     assert folded is not None
     assert "Fix offline pytest path" in folded
     assert dispatch.claim_task_launch(tmp_path, "576", "other-slice", PHRASES[0], "slice-b") is None
-
     brief = _brief(tmp_path, LAUNCH_BRIEF)
     first = dispatch.main(["launch", "--brief", str(brief), "--worktree", str(tmp_path), "--writer", "/bin/true", "--issue", "576", "--slice", "cli", "--description", PHRASES[0], ])
     first_out = capsys.readouterr()
@@ -146,7 +129,6 @@ def test_duplicate_launch_names_the_first_id(tmp_path, capsys) -> None:
     second_out = capsys.readouterr()
     assert second == 2
     assert first_id in second_out.err
-
 def test_poll_every_n_seconds_is_rejected(tmp_path, capsys) -> None:
     assert dispatch.delegate_prompt_error("poll every 30 seconds") == "rejected: poll every N seconds"
     assert dispatch.delegate_prompt_error("poll every N seconds") == "rejected: poll every N seconds"
@@ -155,7 +137,6 @@ def test_poll_every_n_seconds_is_rejected(tmp_path, capsys) -> None:
     captured = capsys.readouterr()
     assert code == 2
     assert "poll every N seconds" in captured.err
-
 def test_launch_brief_states_remaining_new_files(tmp_path, monkeypatch, capsys) -> None:
     fake = types.ModuleType("file_budget")
     fake.remaining_new_files = lambda root: 2
@@ -167,16 +148,13 @@ def test_launch_brief_states_remaining_new_files(tmp_path, monkeypatch, capsys) 
     stored = list((tmp_path / ".chaos-engine-state" / "writers").glob("*/brief.md"))
     assert stored
     assert "new files allowed: 2" in stored[0].read_text(encoding="utf-8").splitlines()
-
 def test_launch_works_when_file_budget_is_absent(tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.delitem(sys.modules, "file_budget", raising=False)
     real_import = __import__
-
     def blocked(name, globals=None, locals=None, fromlist=(), level=0):
         if name == "file_budget":
             raise ImportError("file_budget is owned by another stream")
         return real_import(name, globals, locals, fromlist, level)
-
     monkeypatch.setattr("builtins.__import__", blocked)
     brief = _brief(tmp_path, LAUNCH_BRIEF)
     code = dispatch.main(["launch", "--brief", str(brief), "--worktree", str(tmp_path), "--writer", "/bin/true", "--issue", "577"])
@@ -185,7 +163,6 @@ def test_launch_works_when_file_budget_is_absent(tmp_path, monkeypatch, capsys) 
     stored = list((tmp_path / ".chaos-engine-state" / "writers").glob("*/brief.md"))
     assert stored
     assert not any(line.startswith("new files allowed:") for line in stored[0].read_text(encoding="utf-8").splitlines())
-
 def test_third_overlapping_read_hints_and_write_clears(tmp_path) -> None:
     path = "pkg/notes.py"
     assert read_dedupe.observe(tmp_path, agent="orch", kind="read", path=path, turn=7, start=1, end=10) == ""
@@ -194,18 +171,15 @@ def test_third_overlapping_read_hints_and_write_clears(tmp_path) -> None:
     assert "earlier turn 7" in hint
     assert read_dedupe.observe(tmp_path, agent="orch", kind="write", path=path, turn=10) == ""
     assert read_dedupe.observe(tmp_path, agent="orch", kind="read", path=path, turn=11, start=1, end=10) == ""
-
 def test_guard_hint_names_the_earlier_turn(tmp_path) -> None:
     guard = _load("ce_guard_576", HOOKS / "guard.py")
     assert "_post_tool_activity" in guard.__dict__
-
     def run(turn: int, tool: str = "Read") -> str:
         event = {"hook_event_name": "PostToolUse", "tool_name": tool, "tool_input": {"file_path": "pkg/notes.py", "offset": 1, "limit": 10}, "cwd": str(tmp_path), "turn": turn, }
         buffer = io.StringIO()
         with redirect_stdout(buffer):
             guard._post_tool_activity(event, "PostToolUse", (), "sess", False, False)
         return buffer.getvalue()
-
     assert "earlier turn" not in run(7)
     assert "earlier turn" not in run(8)
     hinted = run(9)
@@ -213,12 +187,10 @@ def test_guard_hint_names_the_earlier_turn(tmp_path) -> None:
     assert "additionalContext" in hinted
     run(10, "Edit")
     assert "earlier turn" not in run(11)
-
 def test_third_read_protocol_stdout_is_one_object_with_the_overlap_hint(tmp_path, monkeypatch) -> None:
     for name in ("CHAOS_ENGINE_HOST", "GROK_HOOK_EVENT", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_PLUGIN_ROOT", "CODEX_HOME", ):
         monkeypatch.delenv(name, raising=False)
     guard = _load("ce_guard_576_protocol", HOOKS / "guard.py")
-
     def run(turn: int, tool: str = "Read") -> dict:
         raw = json.dumps({"hook_event_name": "PostToolUse", "tool_name": tool, "tool_input": {"file_path": "pkg/notes.py", "offset": 1, "limit": 10}, "cwd": str(tmp_path), "turn": turn, "session_id": "read-hint", })
         stdout = io.StringIO()
@@ -237,18 +209,15 @@ def test_third_read_protocol_stdout_is_one_object_with_the_overlap_hint(tmp_path
         assert code == 0
         assert "Hook protocol error" not in stderr.getvalue()
         return value
-
     assert "earlier turn" not in json.dumps(run(7))
     assert "earlier turn" not in json.dumps(run(8))
     third = json.dumps(run(9))
     assert "earlier turn 7" in third
     assert "Repeat reminder" in third
     assert "earlier turn" not in json.dumps(run(10, "Bash"))
-
 def test_pr_watch_blocks_with_backoff_and_no_network(monkeypatch, capsys) -> None:
     def explode(*_args, **_kwargs):
         raise AssertionError("network")
-
     monkeypatch.setattr(pr_watch, "_gh_fetch", explode)
     states = iter(("pending", "green"))
     slept: list[float] = []
@@ -258,7 +227,6 @@ def test_pr_watch_blocks_with_backoff_and_no_network(monkeypatch, capsys) -> Non
     assert slept
     assert min(slept) >= 60
     assert "pr 12 green" in capsys.readouterr().out
-
 def test_delegation_receipt_main_prints_the_run(tmp_path, capsys) -> None:
     record = tmp_path / "run.json"
     record.write_text(json.dumps({"wall_time": 1998, "requests": 113, "prompt_tokens": 174260, "generated_tokens": 12772, "generation_tok_s": [14, 15, 16], "max_context": 52000, "outcome": "budget-stop", }), encoding="utf-8", )
@@ -271,11 +239,9 @@ def test_delegation_receipt_main_prints_the_run(tmp_path, capsys) -> None:
     assert "generated tokens: 12772" in text
     assert "max context: 52000" in text
     assert "outcome: budget-stop" in text
-
 def test_orchestrator_state_round_trip(tmp_path) -> None:
     saved = orchestrator_state.save(tmp_path, pull_requests=[519, 576], shas=["a" * 40, "b" * 40], open_slices=["ws-c", "installer"], )
     assert orchestrator_state.load(tmp_path) == saved
-
 def test_refresh_yields_and_timer_doctor_flags_a_missing_path(tmp_path, monkeypatch) -> None:
     argv = stores.refresh_priority_argv(["python3", "tool.py", "stores", "refresh"])
     assert "19" in argv
@@ -291,7 +257,6 @@ def test_refresh_yields_and_timer_doctor_flags_a_missing_path(tmp_path, monkeypa
     failure = stores.timer_path_doctor(broken)
     assert failure
     assert "chaos-engine-tool.py" in failure
-
     slots = tmp_path / "slots.json"
     slots.write_text(json.dumps({"slots": [{"is_processing": True}]}), encoding="utf-8")
     monkeypatch.setenv("CHAOS_ENGINE_MODEL_SLOTS", str(slots))
@@ -300,7 +265,6 @@ def test_refresh_yields_and_timer_doctor_flags_a_missing_path(tmp_path, monkeypa
     assert stores.refresh(tmp_path, runner=lambda *args, **kwargs: called.append(args)) == 0
     assert called == []
     assert stores.local_model_generating({"slots": [{"is_processing": False}]}) is False
-
 def test_spawn_prefix_is_on_the_refresh_command(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("CHAOS_ENGINE_STORE_REFRESH", "1")
     monkeypatch.delenv("CHAOS_ENGINE_MODEL_SLOTS", raising=False)
@@ -310,17 +274,14 @@ def test_spawn_prefix_is_on_the_refresh_command(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(stores, "resolve_primary_root", lambda cwd: cwd)
     monkeypatch.setattr(stores, "_refresh_already_running", lambda _common: False)
     seen: list[list[str]] = []
-
     def popen(command, **_kwargs):
         seen.append(list(command))
         return object()
-
     assert stores.maybe_spawn_refresh(tmp_path, popen=popen) == "spawned"
     assert seen
     assert "19" in seen[0]
     assert "ionice" in seen[0]
     assert "--if-stale" in seen[0]
-
 def test_delegate_context_caps_at_budget_and_warns_on_oversized_n_ctx() -> None:
     context_budget = _load("ce_context_budget_576", RUNTIME / "context_budget.py")
     assert context_budget.delegate_context_limit(131072, 60000) == 60000

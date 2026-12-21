@@ -103,12 +103,10 @@ class SessionScratchTest(unittest.TestCase):
             project = Path(temporary)
             scratch.append_note(project, "retry", agent="root", kind="enhancement", text=text)
             notes = scratch.load_notes(project, "retry")
-            # Unconfirmed file_enhancements refuses gh issue create
             f0, s0, _ = scratch.file_enhancements(project, "retry", notes, run, confirmed=False)
             self.assertEqual([], f0)
             self.assertEqual([text], s0)
             self.assertEqual(0, len(creates))
-            # Confirmed retry handles failure then succeeds once
             f1, s1, _ = scratch.file_enhancements(project, "retry", notes, run, confirmed=True)
             self.assertEqual([], f1)
             self.assertEqual([text], s1)
@@ -117,7 +115,6 @@ class SessionScratchTest(unittest.TestCase):
             f2, s2, _ = scratch.file_enhancements(project, "retry", notes, run, confirmed=True)
             self.assertEqual([url], f2)
             self.assertEqual([], s2)
-            # Distinct long prefixes yield distinct titles when confirmed
             prefix = "p" * 72
             scratch.append_note(project, "pfx", agent="root", kind="enhancement", text=prefix + " alpha")
             scratch.append_note(project, "pfx", agent="root", kind="enhancement", text=prefix + " beta")

@@ -1,7 +1,5 @@
 """Issue #923: recover cleanly when Windows uv.exe is locked in use during upgrade."""
-
 from __future__ import annotations
-
 import contextlib
 import importlib.util
 import io
@@ -14,15 +12,12 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 SPECIFICATION = ROOT / "harness" / "manifests" / "dependencies.json"
-
 def load_controller():
     spec = importlib.util.spec_from_file_location("ce_issue_923_dependencies", CONTROLLER)
     if spec is None or spec.loader is None:
@@ -30,7 +25,6 @@ def load_controller():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def _base_actions(uv_action: str = "upgraded") -> dict[str, dict[str, object]]:
     return {
         "uv": {"action": uv_action, "resolvedVersion": "0.13.16"},
@@ -38,7 +32,6 @@ def _base_actions(uv_action: str = "upgraded") -> dict[str, dict[str, object]]:
         "node": {"action": "reused", "resolvedVersion": "24.19.0"},
         "java": {"action": "reused", "resolvedVersion": "25.0.5+8"},
     }
-
 def _minimal_spec() -> dict[str, object]:
     return {
         "schemaVersion": 3,
@@ -50,11 +43,9 @@ def _minimal_spec() -> dict[str, object]:
             "java": {"minimumVersion": "25.0.0"},
         },
     }
-
 class WindowsUvLockRecoveryTest(unittest.TestCase):
     def setUp(self):
         self.module = load_controller()
-
     def _run_prereqs(
         self,
         *,
@@ -101,7 +92,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
                 opener=None,
                 provider=None,
             )
-
     def test_rename_aside_and_retry_succeeds_even_if_stale_unlink_is_locked(self):
         with _TD() as tmp:
             home = Path(tmp)
@@ -115,9 +105,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             stale_leftover.write_text("old-stale", encoding="utf-8")
             unrelated = install_dir / "other-tool.exe"
             unrelated.write_text("keep-me", encoding="utf-8")
-
             attempts = {"count": 0}
-
             def runner(command, **_kwargs):
                 attempts["count"] += 1
                 if attempts["count"] == 1:
@@ -134,14 +122,11 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
                 uv_exe.write_text("new-uv-0.13.16", encoding="utf-8")
                 uvx_exe.write_text("new-uvx-0.13.16", encoding="utf-8")
                 return SimpleNamespace(returncode=0, stdout="ok", stderr="")
-
             real_unlink = Path.unlink
-
             def unlink_with_locked_backup(path_self: Path, missing_ok: bool = False):
                 if ".ce-stale-" in path_self.name and path_self != stale_leftover:
                     raise PermissionError(32, "still mapped")
                 return real_unlink(path_self, missing_ok=missing_ok)
-
             actions = _base_actions("upgraded")
             commands = {"uv": str(uv_exe)}
             local = {"uv": {"healthy": True, "version": "0.13.15"}}
@@ -158,7 +143,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertEqual("new-uv-0.13.16", uv_exe.read_text(encoding="utf-8"))
             self.assertEqual("keep-me", unrelated.read_text(encoding="utf-8"))
             self.assertFalse(stale_leftover.exists())
-
     def test_partial_rename_aside_rolls_back_all_moved_binaries(self):
         with _TD() as tmp:
             home = Path(tmp)
@@ -168,21 +152,17 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             uvx_exe = install_dir / "uvx.exe"
             uv_exe.write_text("old-uv", encoding="utf-8")
             uvx_exe.write_text("old-uvx", encoding="utf-8")
-
             real_replace = Path.replace
-
             def replace_fail_on_uvx(path_self: Path, target: Path):
                 if path_self == uvx_exe:
                     raise PermissionError(32, "uvx locked")
                 return real_replace(path_self, target)
-
             with mock.patch.object(Path, "replace", replace_fail_on_uvx):
                 renamed = self.module._rename_aside_windows_uv_binaries(install_dir)
             self.assertEqual([], renamed)
             self.assertEqual("old-uv", uv_exe.read_text(encoding="utf-8"))
             self.assertEqual("old-uvx", uvx_exe.read_text(encoding="utf-8"))
             self.assertEqual([], list(install_dir.glob("*.ce-stale-*")))
-
     def test_symlinks_are_untouched_by_rename_aside_and_stale_cleanup(self):
         with _TD() as tmp:
             install_dir = Path(tmp)
@@ -199,7 +179,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertTrue(stale_link.is_symlink())
             self.assertEqual([], self.module._rename_aside_windows_uv_binaries(install_dir))
             self.assertTrue(uv_link.is_symlink())
-
     def test_rename_aside_restores_original_binaries_if_retry_fails_with_non_lock_error(self):
         with _TD() as tmp:
             home = Path(tmp)
@@ -209,9 +188,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             uvx_exe = install_dir / "uvx.exe"
             uv_exe.write_text("old-uv", encoding="utf-8")
             uvx_exe.write_text("old-uvx", encoding="utf-8")
-
             attempts = {"count": 0}
-
             def runner(command, **_kwargs):
                 attempts["count"] += 1
                 if attempts["count"] == 1:
@@ -221,7 +198,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
                         stderr=f"The process cannot access the file '{uv_exe}' because it is being used by another process.",
                     )
                 return SimpleNamespace(returncode=1, stdout="", stderr="404 Not Found")
-
             actions = _base_actions("upgraded")
             commands = {"uv": str(uv_exe)}
             local = {"uv": {"healthy": True, "version": "0.13.15"}}
@@ -229,7 +205,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
                 self._run_prereqs(home=home, runner=runner, local=local, actions=actions, commands=commands)
             self.assertEqual("old-uv", uv_exe.read_text(encoding="utf-8"))
             self.assertEqual("old-uvx", uvx_exe.read_text(encoding="utf-8"))
-
     def test_rename_aside_restores_original_binaries_if_retry_times_out(self):
         with _TD() as tmp:
             home = Path(tmp)
@@ -237,9 +212,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             install_dir.mkdir(parents=True)
             uv_exe = install_dir / "uv.exe"
             uv_exe.write_text("old-uv", encoding="utf-8")
-
             attempts = {"count": 0}
-
             def runner(command, **_kwargs):
                 attempts["count"] += 1
                 if attempts["count"] == 1:
@@ -249,14 +222,12 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
                         stderr=f"The process cannot access the file '{uv_exe}' because it is being used by another process.",
                     )
                 raise subprocess.TimeoutExpired(command, 900)
-
             actions = _base_actions("upgraded")
             commands = {"uv": str(uv_exe)}
             local = {"uv": {"healthy": True, "version": "0.13.15"}}
             with self.assertRaises(subprocess.TimeoutExpired):
                 self._run_prereqs(home=home, runner=runner, local=local, actions=actions, commands=commands)
             self.assertEqual("old-uv", uv_exe.read_text(encoding="utf-8"))
-
     def test_retry_hits_second_lock_then_falls_back_to_reusing_healthy_uv(self):
         with _TD() as tmp:
             home = Path(tmp)
@@ -264,9 +235,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             install_dir.mkdir(parents=True)
             uv_exe = install_dir / "uv.exe"
             uv_exe.write_text("old-uv", encoding="utf-8")
-
             attempts = {"count": 0}
-
             def runner(command, **_kwargs):
                 attempts["count"] += 1
                 return SimpleNamespace(
@@ -274,7 +243,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
                     stdout="",
                     stderr=f"The process cannot access the file '{uv_exe}' because it is being used by another process.",
                 )
-
             actions = _base_actions("upgraded")
             commands = {"uv": str(uv_exe)}
             local = {"uv": {"healthy": True, "version": "0.13.15"}}
@@ -289,7 +257,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertEqual(str(uv_exe), bound_commands["uv"])
             self.assertEqual("old-uv", uv_exe.read_text(encoding="utf-8"))
             self.assertIn("reusing healthy uv 0.13.15", stderr_buf.getvalue())
-
     def test_raw_winerror_32_oserror_triggers_healthy_reuse_fallback(self):
         with _TD() as tmp:
             home = Path(tmp)
@@ -297,12 +264,10 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             install_dir.mkdir(parents=True)
             uv_exe = install_dir / "uv.exe"
             uv_exe.write_text("old-uv", encoding="utf-8")
-
             def runner(command, **_kwargs):
                 err = OSError(32, "sharing violation")
                 err.winerror = 32  # type: ignore[attr-defined]
                 raise err
-
             actions = _base_actions("upgraded")
             commands = {"uv": str(uv_exe)}
             local = {"uv": {"healthy": True, "version": "0.13.15"}}
@@ -311,7 +276,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             )
             self.assertEqual("reused", actions["uv"]["action"])
             self.assertEqual(str(uv_exe), bound_commands["uv"])
-
     def test_fails_with_actionable_redacted_fix_next_when_unhealthy_uv_is_locked(self):
         with _TD() as tmp:
             home = Path(tmp)
@@ -319,14 +283,12 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             install_dir.mkdir(parents=True)
             uv_exe = install_dir / "uv.exe"
             uv_exe.write_text("broken-uv", encoding="utf-8")
-
             def runner(command, **_kwargs):
                 return SimpleNamespace(
                     returncode=1,
                     stdout="",
                     stderr=f"The process cannot access the file '{uv_exe}' because it is being used by another process.",
                 )
-
             actions = _base_actions("repaired")
             commands = {"uv": str(uv_exe)}
             local = {"uv": {"healthy": False, "version": None}}
@@ -337,7 +299,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertIn("<home>/.local/bin/uv.exe", message)
             self.assertNotIn(str(home), message)
             self.assertNotIn(str(home), ctx.exception.stderr)
-
     def test_non_lock_error_on_first_attempt_raises_without_rename(self):
         with _TD() as tmp:
             home = Path(tmp)
@@ -345,13 +306,10 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             install_dir.mkdir(parents=True)
             uv_exe = install_dir / "uv.exe"
             uv_exe.write_text("old-uv", encoding="utf-8")
-
             attempts = {"count": 0}
-
             def runner(command, **_kwargs):
                 attempts["count"] += 1
                 return SimpleNamespace(returncode=1, stdout="", stderr="DNS resolution failed")
-
             actions = _base_actions("upgraded")
             commands = {"uv": str(uv_exe)}
             local = {"uv": {"healthy": True, "version": "0.13.15"}}
@@ -359,18 +317,15 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
                 self._run_prereqs(home=home, runner=runner, local=local, actions=actions, commands=commands)
             self.assertEqual(1, attempts["count"])
             self.assertEqual("upgraded", actions["uv"]["action"])
-
     def test_posix_error_does_not_trigger_windows_recovery(self):
         with _TD() as tmp:
             home = Path(tmp)
-
             def runner(command, **_kwargs):
                 return SimpleNamespace(
                     returncode=1,
                     stdout="",
                     stderr="The process cannot access the file because it is being used by another process.",
                 )
-
             actions = _base_actions("upgraded")
             commands = {"uv": str(home / ".local" / "bin" / "uv")}
             local = {"uv": {"healthy": True, "version": "0.13.15"}}
@@ -383,7 +338,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
                     commands=commands,
                     selected_system="linux",
                 )
-
     def test_install_account_dependencies_succeeds_when_windows_uv_locked_and_healthy(self):
         with _TD() as tmp:
             home = Path(tmp)
@@ -393,7 +347,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             install_dir.mkdir(parents=True)
             uv_exe = install_dir / "uv.exe"
             uv_exe.write_text("old-uv", encoding="utf-8")
-
             specification = json.loads(SPECIFICATION.read_text(encoding="utf-8"))
             healthy_local = {
                 name: {
@@ -432,7 +385,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
                 for name in specification["dependencies"]
                 if name not in {"maven-tools-mcp", "chrome-devtools-mcp"}
             }
-
             def runner(command, **_kwargs):
                 if any("uv-installer.ps1" in str(part) for part in command):
                     return SimpleNamespace(
@@ -441,7 +393,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
                         stderr=f"The process cannot access the file '{uv_exe}' because it is being used by another process.",
                     )
                 return SimpleNamespace(returncode=0, stdout="", stderr="")
-
             with contextlib.ExitStack() as stack:
                 stack.enter_context(mock.patch.object(self.module, "_user_home", return_value=home))
                 stack.enter_context(mock.patch.object(self.module, "resolve_account_launcher", side_effect=lambda cmd, **_k: cmd))
@@ -460,6 +411,5 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertEqual("reused", receipt["components"]["uv"]["action"])
             self.assertEqual("executable-in-use", receipt["components"]["uv"]["upgradeDeferredReason"])
             self.assertEqual(str(uv_exe.resolve()), receipt["commands"]["uv"])
-
 if __name__ == "__main__":
     unittest.main()

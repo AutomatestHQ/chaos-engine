@@ -17,7 +17,6 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 LOADER_PATHS = (hooks_root(REPO_ROOT) / "kernel.py", hooks_root(REPO_ROOT) / "guard.py", hooks_root(REPO_ROOT) / "retrieve_justification.py", )
-# exec_module is allowed: the call tokens are compile( and exec(.
 _FORBIDDEN_PART_LOADER_CALL = re.compile(r"\b(?:compile|exec)\s*\(")
 _PARTS_DIR_NAME = re.compile(r"[A-Za-z0-9_.-]*_parts\b")
 _HOOK_MODULES = ("hooks.kernel", "hooks.guard", "hooks.retrieve_justification", )

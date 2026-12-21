@@ -1,7 +1,5 @@
 """Installer immediate UX, scope display, user-scope self-heal parity, and once-per-session updates (#858)."""
-
 from __future__ import annotations
-
 import contextlib
 import importlib.util
 import io
@@ -15,14 +13,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 if str(HARNESS) not in sys.path:
     sys.path.insert(0, str(HARNESS))
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -30,7 +26,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 class InstallerUxAndUserParityTests(unittest.TestCase):
     def _clean_repo(self, td: str) -> Path:
         repo = Path(td) / "repo"
@@ -42,7 +37,6 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
         subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True)
         subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"], check=True)
         return repo
-
     def _run_pty_stderr(self, args: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:
         master, slave = pty.openpty()
         try:
@@ -76,7 +70,6 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
         finally:
             with contextlib.suppress(OSError):
                 os.close(master)
-
     @unittest.skipIf(os.name == "nt", "POSIX shell & PTY test")
     def test_install_sh_emits_scope_and_download_status_before_fetch(self):
         with tempfile.TemporaryDirectory() as td:
@@ -115,11 +108,9 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
             self.assertLess(err.index("ChaosEngine: starting user-scoped installation"), err.index("CURL_DOWNLOAD_CALLED"))
             self.assertLess(err.index("ChaosEngine: downloading installer bootstrap..."), err.index("CURL_DOWNLOAD_CALLED"))
             self.assertFalse(snap_log.exists(), "user-scope must skip project snapshot")
-
             rc_q, err_q = self._run_pty_stderr(["sh", str(script), "--quiet"], proj, env)
             self.assertEqual(0, rc_q, err_q)
             self.assertNotIn("ChaosEngine: starting", err_q)
-
     def test_install_ps1_has_utf8_no_bom_and_scope_immediate_status(self):
         raw = (ROOT / "install.ps1").read_bytes()
         self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
@@ -128,21 +119,17 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
         self.assertIn("$effectiveScope", text)
         self.assertIn('if ($effectiveScope -ne "user")', text)
         self.assertNotIn("$skipProjectSnapshot", text)
-
     def test_bootstrap_announces_logo_and_scope_before_version_resolution(self):
         boot = _load("ce_boot_ux_858", ROOT / "installer" / "bootstrap.py")
         events: list[str] = []
         stream = io.StringIO()
         reporter = boot.InstallReporter(stream=stream, clock=lambda: 1.0, environ={"TERM": "xterm-256color"})
         orig_announce = reporter.announce
-
         def spy_announce(*args, **kwargs):
             events.append(f"announce:{reporter.scope}:{reporter.user_scope}")
             return orig_announce(*args, **kwargs)
-
         def spy_resolve(*_args, **_kwargs):
             events.append("resolve_announced_version")
-
         reporter.announce = spy_announce  # type: ignore[method-assign]
         with tempfile.TemporaryDirectory() as td:
             proj = Path(td)
@@ -166,7 +153,6 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
         self.assertIn("Scope", header)
         self.assertIn("user-scoped (global)", header)
         self.assertIn("ChaosEngine", stream.getvalue())
-
         proj_report = boot.format_install_report(
             project=Path("/tmp/p"),
             doctor_status="healthy",
@@ -193,7 +179,6 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
         )
         self.assertIn("Project-scoped (.chaos-engine in this workspace)", proj_report)
         self.assertIn("Project + user-scoped (overlay + global)", both_report)
-
     def test_tool_self_heal_wires_git_hooks_cleanly_and_is_idempotent(self):
         with tempfile.TemporaryDirectory() as td:
             repo = self._clean_repo(td)
@@ -220,7 +205,6 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
                 self.assertTrue((hooks_dir / name).is_file(), name)
             self.assertIn('$(dirname "$0")/commit_identity.py', (hooks_dir / "pre-commit").read_text(encoding="utf-8"))
             self.assertEqual("", subprocess.check_output(["git", "-C", str(repo), "status", "--porcelain"], text=True).strip())
-
             check = subprocess.run(
                 [sys.executable, str(HARNESS / "tool.py"), "self-heal", "--check", "--project", str(repo), "--json"],
                 capture_output=True,
@@ -229,7 +213,6 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
             )
             self.assertEqual(0, check.returncode, check.stderr)
             self.assertEqual("pass", json.loads(check.stdout)["status"])
-
             nongit = Path(td) / "plain"
             nongit.mkdir()
             sk = subprocess.run(
@@ -240,7 +223,6 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
             )
             self.assertEqual(0, sk.returncode, sk.stderr)
             self.assertEqual("skipped", json.loads(sk.stdout)["status"])
-
     def test_skills_and_user_layer_reference_self_heal_and_update_check(self):
         user_layer = _load("ce_user_layer_858", HARNESS / "runtime" / "user_layer.py")
         data = Path("/tmp/ce-ul-data")
@@ -253,17 +235,14 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
         ):
             self.assertIn("self-heal", text)
             self.assertIn("update-check --once", text)
-
     def test_update_check_once_per_session_and_user_parity_session_start(self):
         uc = _load("ce_uc_858", HARNESS / "runtime" / "update_check.py")
         lc = _load("ce_lc_858", HARNESS / "hooks" / "lifecycle.py")
         calls = 0
-
         def fake_fetch():
             nonlocal calls
             calls += 1
             return "9.9.9"
-
         with tempfile.TemporaryDirectory() as td:
             repo = self._clean_repo(td)
             state_dir = repo / ".chaos-engine-state"
@@ -275,7 +254,6 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
             self.assertEqual("update available: 9.9.9", third)
             self.assertEqual(2, calls)
             self.assertIn("tool.py upgrade", uc.format_update_offer(first))
-
             env = {
                 **os.environ,
                 "CHAOS_ENGINE_STATE_DIR": str(state_dir),
@@ -300,11 +278,9 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
                 self.assertNotIn("9.9.9", muted)
             for non_session_start in (ctx_sub, ctx_empty, ctx_compact):
                 self.assertNotIn("User-scope parity:", non_session_start)
-
             upaths = _load("ce_up_858", HARNESS / "runtime" / "user_paths.py")
             base_cli_env = {k: v for k, v in os.environ.items() if k not in (*upaths.SESSION_ID_ENV_KEYS, "CHAOS_ENGINE_RESOLVED_IDENTITY")}
             base_cli_env["CHAOS_ENGINE_RELEASE_VERSION"] = "9.9.9"
-
             cli1 = subprocess.run(
                 [sys.executable, str(HARNESS / "tool.py"), "update-check", "--once", "--session", "cli-1", "--project", str(repo), "--json"],
                 env=base_cli_env,
@@ -324,7 +300,6 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
             self.assertEqual("update available: 9.9.9", json.loads(cli1.stdout)["status"])
             self.assertIn("tool.py upgrade", json.loads(cli1.stdout)["offer"])
             self.assertEqual("skipped", json.loads(cli2.stdout)["status"])
-
             codex_env = {**base_cli_env, "CODEX_THREAD_ID": "thread-858"}
             codex1 = subprocess.run(
                 [sys.executable, str(HARNESS / "tool.py"), "update-check", "--once", "--project", str(repo), "--json"],
@@ -344,7 +319,6 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
             self.assertEqual(0, codex2.returncode, codex2.stderr)
             self.assertEqual("update available: 9.9.9", json.loads(codex1.stdout)["status"])
             self.assertEqual("skipped", json.loads(codex2.stdout)["status"])
-
             with tempfile.TemporaryDirectory() as td2:
                 repo2 = self._clean_repo(td2)
                 plain1 = subprocess.run(
@@ -365,6 +339,5 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
                 self.assertEqual(0, plain2.returncode, plain2.stderr)
                 self.assertEqual("update available: 9.9.9", json.loads(plain1.stdout)["status"])
                 self.assertEqual("skipped", json.loads(plain2.stdout)["status"])
-
 if __name__ == "__main__":
     unittest.main()

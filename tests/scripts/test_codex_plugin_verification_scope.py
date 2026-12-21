@@ -30,7 +30,6 @@ class CodexPluginVerificationScopeTest(unittest.TestCase):
                 if command[1:4] == ["plugin", "marketplace", "list"]:
                     document = {"marketplaces": [{"name": name, "root": str(root)}]}
                 elif command[1:3] == ["plugin", "list"]:
-                    # An unrelated remote marketplace stalls the global catalog.
                     if "--marketplace" not in command:
                         raise subprocess.TimeoutExpired(command, options["timeout"])
                     self.assertEqual(name, command[command.index("--marketplace") + 1])

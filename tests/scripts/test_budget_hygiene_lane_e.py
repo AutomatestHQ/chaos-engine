@@ -1,7 +1,5 @@
 """Lane E regression tests: skill metadata budget, always-loaded slimming, path hygiene, and probe dedup."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import re
@@ -10,9 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -20,7 +16,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 class LaneEBudgetAndHygieneTests(unittest.TestCase):
     def test_all_28_skill_descriptions_within_65_chars(self) -> None:
         contract_pinned = {
@@ -45,7 +40,6 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
             self.assertGreater(len(desc), 10, f"{sp.parent.name} description too short")
             total_chars += len(desc)
         self.assertLessEqual(total_chars, 4000, f"Total skill descriptions {total_chars} > 4000")
-
     def test_agent_guidance_budget_has_no_dead_globs(self) -> None:
         agb = json.loads((ROOT / "scripts/ci/agent_guidance_budget.json").read_text(encoding="utf-8"))
         for host, globs in agb["host_skill_metadata_globs"].items():
@@ -53,7 +47,6 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
             self.assertIn("harness/skills/*/SKILL.md", globs)
         self.assertEqual(len(agb["host_skill_metadata_globs"]), 10)
         self.assertEqual(set(agb["host_skill_metadata_globs"]), set(agb["mandated_chain"]["hosts"]))
-
     def test_agent_harness_parity_paths_resolve_and_opencode_uses_launch_py(self) -> None:
         par = json.loads((ROOT / "scripts/ci/agent_harness_parity.json").read_text(encoding="utf-8"))
         for cap in par["capabilities"]:
@@ -63,7 +56,6 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
                 for entry in cap.get(host, []):
                     if isinstance(entry, str) and not entry.startswith(("control:", "http", ".")) and "/" in entry:
                         self.assertTrue((ROOT / entry).exists() or (ROOT / "harness" / entry).exists(), f"Unresolved parity path: {entry}")
-
     def test_centralized_project_root_resolves_modern_source_checkout(self) -> None:
         up = _load("test_lane_e_user_paths", ROOT / "harness/runtime/user_paths.py")
         sub = ROOT / "harness" / "runtime"
@@ -75,7 +67,6 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
             nested = t / "a" / "b"
             nested.mkdir(parents=True)
             self.assertEqual(up.project_root(nested), t.resolve())
-
     def test_stale_17_runtime_files_resolve_modern_layout(self) -> None:
         stale_17 = [
             "context_rot.py", "draft_skill_pr.py", "external_reflection.py", "genai_spans.py",
@@ -88,17 +79,14 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
             txt = (ROOT / "harness/runtime" / fname).read_text(encoding="utf-8")
             self.assertNotIn('"chaos-engine" / "install.py"', txt, f"Stale root check left in {fname}")
             self.assertIn('"harness" / "tool.py"', txt, f"Modern root check missing in {fname}")
-
     def test_ce_brief_and_worker_budget_use_harness_paths(self) -> None:
         cb = _load("test_lane_e_ce_brief", ROOT / "harness/runtime/ce_brief.py")
         brief = cb.build_brief(ROOT)
         self.assertIn("harness/identity.md", brief["used"])
         self.assertNotIn("identity.md", brief["skipped"])
-
         wb = _load("test_lane_e_worker_budget", ROOT / "harness/rules/worker_budget.py")
         res = wb.evaluate_installer_path_filter("chaos_installer:\n  - 'harness/packs/**'\n")
         self.assertTrue(res["ok"], res)
-
     def test_tool_py_allows_mcp_light_and_rejects_storage_args(self) -> None:
         tool = _load("test_lane_e_tool", ROOT / "harness/tool.py")
         with tempfile.TemporaryDirectory() as tmp:
@@ -113,7 +101,6 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
                 self.assertEqual(args, ["--palace", str(palace.resolve()), "--backend", "sqlite_exact", "--mcp", "light"])
                 with self.assertRaises(ValueError):
                     tool.mempalace_mcp_arguments(ROOT / "harness", ["--palace", "/tmp/evil"])
-
     def test_probe_common_and_three_probes_share_loopback_logic(self) -> None:
         scripts = ROOT / "harness/skills/local-runtimes/scripts"
         common = _load("_probe_common", scripts / "_probe_common.py")
@@ -128,13 +115,11 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
             mod = _load(f"test_probe_{sub.replace('-', '_')}", scripts / sub / "probe.py")
             self.assertIs(mod.loopback_models_url, common.loopback_models_url)
             self.assertIs(mod.fetch_models, common.fetch_models)
-
     def test_docs_links_and_maintainers_cutover(self) -> None:
         rd = (ROOT / "docs/README.md").read_text(encoding="utf-8")
         self.assertIn("guides/tools/grok-bot.md", rd)
         self.assertIn("guides/tools/openbot.md", rd)
         self.assertFalse((ROOT / "docs/maint/contributor-history-cutover.md").exists())
         self.assertTrue((ROOT / "docs/maintainers/contributor-history-cutover.md").is_file())
-
 if __name__ == "__main__":
     unittest.main()

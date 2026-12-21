@@ -1,14 +1,10 @@
 """A forwarding shim named chaos-engine/ is not policy SOURCE."""
-
 from __future__ import annotations
-
 import importlib.util
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 def load(name: str):
     path = ROOT / name
     if not path.is_file() and "/" not in name:
@@ -21,7 +17,6 @@ def load(name: str):
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 def plant_overlay(project: Path, skill: str) -> None:
     overlay = project / ".chaos-engine"
     (overlay / "skills/chaos-engine").mkdir(parents=True)
@@ -29,7 +24,6 @@ def plant_overlay(project: Path, skill: str) -> None:
     (overlay / "hooks").mkdir()
     (overlay / "hooks/guard.py").write_text("hook\n", encoding="utf-8")
     (overlay / "identity.md").write_text("identity\n", encoding="utf-8")
-
 def plant_shim(project: Path) -> None:
     shim = project / "chaos-engine"
     shim.mkdir()
@@ -38,16 +32,13 @@ def plant_shim(project: Path) -> None:
     cache = shim / "skills/local-runtimes/scripts/colibri/__pycache__"
     cache.mkdir(parents=True)
     (cache / "probe.cpython-312.pyc").write_bytes(b"pyc")
-
 class PolicyOverlayForwardingShimTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.overlay = load("overlay_match.py")
         cls.install = load("install.py")
-
     def test_shim_policy_files_do_not_fail_doctor(self):
         import tempfile
-
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
             plant_shim(project)
@@ -60,10 +51,8 @@ class PolicyOverlayForwardingShimTest(unittest.TestCase):
             row = result["components"]["policy-overlay"]
             self.assertEqual("healthy", row["status"])
             self.assertEqual("not-a-repository-checkout", row["reason"])
-
     def test_repository_checkout_still_reports_policy_drift(self):
         import tempfile
-
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
             plant_shim(project)
@@ -76,10 +65,8 @@ class PolicyOverlayForwardingShimTest(unittest.TestCase):
             self.assertEqual("recovery-required", result["status"])
             self.assertEqual("recovery-required", result["components"]["policy-overlay"]["status"])
             self.assertEqual("policy hash drift", result["components"]["policy-overlay"]["reason"])
-
     def test_shim_repair_does_not_ask_for_the_one_liner(self):
         import tempfile
-
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
             plant_shim(project)
@@ -87,10 +74,8 @@ class PolicyOverlayForwardingShimTest(unittest.TestCase):
             repaired = self.install.repair_component(project, "policy-overlay")
             self.assertEqual("repaired", repaired["status"])
             self.assertEqual("not-a-repository-checkout", repaired["action"])
-
     def test_shim_nested_overlay_still_repairs(self):
         import tempfile
-
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
             plant_shim(project)
@@ -107,6 +92,5 @@ class PolicyOverlayForwardingShimTest(unittest.TestCase):
             repaired = self.install.repair_component(project, "policy-overlay")
             self.assertEqual("removed-nested-overlay", repaired["action"])
             self.assertFalse((project / ".chaos-engine/.chaos-engine").exists())
-
 if __name__ == "__main__":
     unittest.main()

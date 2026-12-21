@@ -1,5 +1,6 @@
 """Tolerant-in/strict-out envelopes, code_answers gate & KeyedLanes (#1059)."""
 from __future__ import annotations
+from runtime.dirty_graph_overlay import code_answer as _code_graph_answer  # noqa: F401
 import dataclasses, json, math, os, re, stat, sys, threading, types
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone

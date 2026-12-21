@@ -1,7 +1,5 @@
 """Renderer, inline drift, VT fallback, URL layout, JSON, and exit codes (#131)."""
-
 from __future__ import annotations
-
 import contextlib
 import hashlib
 import importlib.util
@@ -15,12 +13,10 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, installer_root, packs_root, runtime_root  # noqa: E402
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -28,16 +24,13 @@ def load(name: str, path: Path):
         raise ImportError(path)
     spec.loader.exec_module(module)
     return module
-
 BOOTSTRAP = load("ce_bootstrap_ui_131", installer_entry(ROOT, "bootstrap.py"))
 INSTALL = load("ce_install_ui_131", installer_entry(ROOT, "install.py"))
 SYNC = load("ce_sync_ui_131", ROOT / "scripts" / "ci" / "sync_ce_ui.py")
 UI = load("ce_ui_direct_131", runtime_root(ROOT) / "ce_ui.py")
-
 class _Tty(io.StringIO):
     def isatty(self) -> bool:
         return True
-
 class CeUiTests(unittest.TestCase):
     def test_sync_check_fails_on_drift_and_passes_when_matched(self):
         self.assertTrue(SYNC.matches())
@@ -50,7 +43,6 @@ class CeUiTests(unittest.TestCase):
             self.assertFalse(SYNC.matches(target))
         self.assertTrue(SYNC.matches())
         self.assertFalse(SYNC.rewrite())
-
     def test_legacy_conhost_setconsolemode_failure_is_plain(self):
         kernel = mock.Mock()
         kernel.GetStdHandle.return_value = 1
@@ -59,7 +51,6 @@ class CeUiTests(unittest.TestCase):
         windll = mock.Mock()
         windll.kernel32 = kernel
         import ctypes
-
         stream = _Tty()
         with mock.patch.object(UI.os, "name", "nt"), mock.patch.object(ctypes, "windll", windll, create=True):
             caps = UI.detect_capabilities(stream, environ={"TERM": "xterm"})
@@ -68,11 +59,9 @@ class CeUiTests(unittest.TestCase):
         self.assertEqual("none", caps.color)
         self.assertFalse(caps.hyperlinks)
         real_detect = BOOTSTRAP.detect_capabilities
-
         def detect_nt(stream=None, environ=None, *, vt=None):
             with mock.patch.object(BOOTSTRAP.os, "name", "nt"):
                 return real_detect(stream, environ, vt=vt)
-
         with mock.patch.dict(os.environ, {"TERM": "xterm"}, clear=True), mock.patch.object(
             BOOTSTRAP, "detect_capabilities", detect_nt
         ), mock.patch.object(ctypes, "windll", windll, create=True), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
@@ -81,7 +70,6 @@ class CeUiTests(unittest.TestCase):
             reporter.start("Resolve source")
             reporter.close()
         self.assertNotIn("\x1b", plain.getvalue())
-
     def test_urls_are_not_split_mid_scheme_at_50_80_and_120(self):
         url = "https://example.com/" + ("a" * 180)
         prose = "Read the notes then open " + url + " before you continue with the rest of the sentence."
@@ -95,7 +83,6 @@ class CeUiTests(unittest.TestCase):
             linked = UI.layout_lines(prose, width, hyperlinks=True)
             self.assertTrue(any(line.startswith("\x1b]8;;" + url) for line in linked))
             self.assertNotIn("https:\n", "\n".join(linked))
-
     def _main(self, argv, *, stdout, result, env=None):
         stderr = io.StringIO()
         patches = [
@@ -115,7 +102,6 @@ class CeUiTests(unittest.TestCase):
                 stack.enter_context(patch)
             code = BOOTSTRAP.main()
         return code, stdout.getvalue(), stderr.getvalue()
-
     def test_json_stdout_is_one_document_and_beats_quiet(self):
         with _TD() as temporary:
             result = {"status": "installed", "root": temporary, "commit": "a" * 40}
@@ -129,7 +115,6 @@ class CeUiTests(unittest.TestCase):
             self.assertEqual(0, code)
             self.assertEqual(result, json.loads(stdout))
             self.assertNotIn("Next:", stderr)
-
     def test_exit_codes_keep_their_meanings(self):
         stderr = io.StringIO()
         with mock.patch.object(BOOTSTRAP.sys, "version_info", (3, 10, 0)), mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
@@ -154,7 +139,6 @@ class CeUiTests(unittest.TestCase):
                 mock.patch.object(BOOTSTRAP.sys, "stdout", _Tty()), \
                 mock.patch.object(BOOTSTRAP.sys, "stderr", io.StringIO()):
             self.assertEqual(0, BOOTSTRAP.main())
-
     def test_log_and_ci_have_one_line_per_completed_step_and_no_cursor(self):
         for extra in ({}, {"CI": "true"}):
             stream = _Tty()
@@ -173,7 +157,6 @@ class CeUiTests(unittest.TestCase):
                 self.assertNotIn("START ", text)
             else:
                 self.assertIn("\x1b[", text)
-
     def test_cursor_is_independent_of_colour(self):
         tty = _Tty()
         with mock.patch.dict(os.environ, {"TERM": "xterm", "NO_COLOR": "1"}, clear=True):
@@ -187,7 +170,6 @@ class CeUiTests(unittest.TestCase):
         self.assertFalse(UI.terminal_color_enabled(tty=True, environ={"TERM": "xterm", "CHAOS_ENGINE_COLOR": "never"}))
         self.assertTrue(UI.terminal_color_enabled(tty=False, environ={"TERM": "xterm", "CHAOS_ENGINE_COLOR": "always"}))
         self.assertFalse(UI.detect_capabilities(pipe, environ={"TERM": "xterm", "FORCE_COLOR": "1"}).cursor)
-
     def test_hyperlinks_follow_the_allowlist_and_stay_out_of_log(self):
         self.assertFalse(UI.hyperlinks_allowed({"VTE_VERSION": "4999"}))
         self.assertTrue(UI.hyperlinks_allowed({"VTE_VERSION": "5000"}))
@@ -204,7 +186,6 @@ class CeUiTests(unittest.TestCase):
             reporter.success(root, {"status": "healthy", "commit": "c" * 40, "components": {}}, {}, repository="owner/repo")
         self.assertNotIn("\x1b]8;;", stream.getvalue())
         self.assertNotIn("\x1b[", stream.getvalue())
-
     def test_install_py_imports_ce_ui_and_redacts_visible_failure_text(self):
         parts = (installer_root(ROOT) / "install_parts").glob("*.py")
         source = (installer_entry(ROOT, "install.py")).read_text(encoding="utf-8") + "".join(item.read_text(encoding="utf-8") for item in sorted(parts))
@@ -228,7 +209,6 @@ class CeUiTests(unittest.TestCase):
             self.assertEqual(glyphs, plain)
             if "c" in mask:
                 self.assertIn(UI.CYBERNETIC_RED, painted)
-
     def test_no_color_tty_frame_has_cursor_and_no_sgr(self):
         stream = _Tty()
         with mock.patch.dict(os.environ, {"TERM": "xterm", "NO_COLOR": "1", "COLUMNS": "80"}, clear=True), \
@@ -240,7 +220,6 @@ class CeUiTests(unittest.TestCase):
         text = stream.getvalue()
         self.assertRegex(text, r"\x1b\[\d+F")
         self.assertNotRegex(text, r"\x1b\[(?!0m|1m|2m|22m)[0-9;]*m")
-
     def test_palette_uses_terminal_colours_and_keeps_dim_under_no_color(self):
         """#132 / AC-02: no fixed-RGB text, no blue, dim survives NO_COLOR."""
         sources = {"ce_ui": (runtime_root(ROOT) / "ce_ui.py").read_text(encoding="utf-8"), "bootstrap": (installer_entry(ROOT, "bootstrap.py")).read_text(encoding="utf-8"), }
@@ -275,7 +254,6 @@ class CeUiTests(unittest.TestCase):
         core = "\n".join(BOOTSTRAP.brand_lines(width=120, color=True, unicode=True, truecolor=True))
         self.assertIn(BOOTSTRAP.CYBERNETIC_RED, core)
         self.assertGreaterEqual(core.count("38;2;"), 1)
-
     def test_color_log_and_wizard_dim_labels(self):
         stream = io.StringIO()
         env = {"TERM": "xterm-256color", "COLUMNS": "80", "FORCE_COLOR": "1", "PATH": "/usr/bin", "HOME": "/tmp", }
@@ -292,7 +270,6 @@ class CeUiTests(unittest.TestCase):
         self.assertRegex(text, r"\x1b\[2mCommit\s+\x1b\[0m aaaaaaaaaaaa")
         self.assertIn("\x1b[32mDONE\x1b[0m", text)
         self.assertNotIn("38;2;", text)
-
         wizard = _Tty()
         wizard_env = {"TERM": "xterm", "NO_COLOR": "1", "CI": "1", "COLUMNS": "80"}
         with mock.patch.dict(os.environ, wizard_env, clear=True):
@@ -302,7 +279,6 @@ class CeUiTests(unittest.TestCase):
         self.assertIn("\x1b[2mnot on PATH\x1b[0m", shown)
         self.assertNotRegex(shown, r"\x1b\[(?!0m|1m|2m|22m)[0-9;]*m")
         self.assertNotIn("\x1b[32m", shown)
-
     def test_forced_color_paints_a_pipe_and_skips_the_cursor(self):
         cases = ({"CHAOS_ENGINE_COLOR": "always"}, {"FORCE_COLOR": "1"}, {"FORCE_COLOR": "1", "CHAOS_ENGINE_COLOR": "always"})
         for extra in cases:
@@ -320,7 +296,6 @@ class CeUiTests(unittest.TestCase):
                 self.assertRegex(text, r"\x1b\[[0-9;]*m")
                 self.assertNotRegex(text, r"\x1b\[\d+F")
                 self.assertNotIn("\x1b]8;;", text)
-
     def test_json_and_no_color_stay_plain_on_a_pipe(self):
         cases = ({"CHAOS_ENGINE_JSON": "1", "CHAOS_ENGINE_COLOR": "always", "FORCE_COLOR": "1"}, {"NO_COLOR": "1", "FORCE_COLOR": "1", "CHAOS_ENGINE_COLOR": "always"}, {"CHAOS_ENGINE_COLOR": "never", "FORCE_COLOR": "1"})
         for extra in cases:
@@ -337,14 +312,12 @@ class CeUiTests(unittest.TestCase):
                 self.assertFalse(reporter.cursor)
                 self.assertNotRegex(text, r"\x1b\[[0-9;]*m")
                 self.assertNotRegex(text, r"\x1b\[\d+F")
-
 class Stage0ShellTests(unittest.TestCase):
     def _script(self, directory: Path) -> Path:
         target = directory / "install.sh"
         target.write_text((ROOT / "install.sh").read_text(encoding="utf-8"), encoding="utf-8")
         target.chmod(0o755)
         return target
-
     def _curl(self, directory: Path, body: str) -> dict[str, str]:
         binary = directory / "bin"
         binary.mkdir()
@@ -352,11 +325,9 @@ class Stage0ShellTests(unittest.TestCase):
         curl.write_text(body, encoding="utf-8")
         curl.chmod(0o755)
         env = os.environ.copy()
-        # A sibling test can leave JAVA_HOME pointed at a deleted temp JDK.
         env.pop("JAVA_HOME", None)
         env["PATH"] = str(binary) + os.pathsep + env.get("PATH", "")
         return env
-
     def test_failed_download_prints_installing_and_download_once(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -367,7 +338,6 @@ class Stage0ShellTests(unittest.TestCase):
         self.assertEqual(1, completed.stderr.count("Installing ChaosEngine into"))
         self.assertEqual(1, completed.stderr.count("Download:"))
         self.assertIn("bootstrap.py", completed.stderr)
-
     def test_verbose_download_failure_does_not_print_the_preamble_twice(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -377,7 +347,6 @@ class Stage0ShellTests(unittest.TestCase):
         self.assertEqual(7, completed.returncode)
         self.assertEqual(1, completed.stderr.count("Installing ChaosEngine into"))
         self.assertEqual(1, completed.stderr.count("Download:"))
-
     def test_quiet_success_omits_the_stage0_preamble(self):
         with _TD() as temporary:
             root = Path(temporary)
@@ -387,7 +356,6 @@ class Stage0ShellTests(unittest.TestCase):
         self.assertEqual(0, completed.returncode, completed.stderr)
         self.assertNotIn("Installing ChaosEngine into", completed.stderr)
         self.assertNotIn("Download:", completed.stderr)
-
     def test_uv_python_find_failure_prints_stage0_once(self):
         targets = {
             ("Linux", "x86_64"): "x86_64-unknown-linux-gnu",
@@ -440,7 +408,6 @@ class Stage0ShellTests(unittest.TestCase):
         self.assertEqual(4, completed.returncode, completed.stderr)
         self.assertEqual(1, completed.stderr.count("Installing ChaosEngine into"))
         self.assertEqual(1, completed.stderr.count("Download:"))
-
     def test_no_python_tool_failure_prints_stage0_once(self):
         """tar, mkdir, and ln must not die under set -e before the stage-0 lines."""
         targets = {
@@ -501,7 +468,6 @@ class Stage0ShellTests(unittest.TestCase):
                 self.assertEqual(status, completed.returncode, completed.stderr)
                 self.assertEqual(1, completed.stderr.count("Installing ChaosEngine into"))
                 self.assertEqual(1, completed.stderr.count("Download:"))
-
 class MavenCaptureTests(unittest.TestCase):
     def test_package_stdout_stays_off_the_parent_stdout(self):
         pack = load("ce_java_pack_131", packs_root(ROOT) / "java" / "installer.py")
@@ -512,13 +478,11 @@ class MavenCaptureTests(unittest.TestCase):
         self.assertEqual("", stdout.getvalue())
         self.assertIn("[INFO] BUILD SUCCESS", stderr.getvalue())
         self.assertIn("mvn-err", stderr.getvalue())
-
     def test_package_failure_keeps_stdout_on_the_exception(self):
         pack = load("ce_java_pack_131", packs_root(ROOT) / "java" / "installer.py")
         with self.assertRaises(subprocess.CalledProcessError) as caught:
             pack._run_captured_build(subprocess.run, [sys.executable, "-c", "import sys; sys.stdout.write('[INFO] FAIL\\n'); sys.exit(3)", ], check=True, timeout=30)
         self.assertIn("[INFO] FAIL", caught.exception.stdout or "")
-
 class SubprocessHelperTests(unittest.TestCase):
     def test_run_captured_does_not_inherit_stderr(self):
         leaked = io.StringIO()
@@ -527,6 +491,5 @@ class SubprocessHelperTests(unittest.TestCase):
         self.assertEqual("", leaked.getvalue())
         self.assertIn("tool-name", done.trace[0]["stderr"])
         self.assertEqual(0, done.returncode)
-
 if __name__ == "__main__":
     unittest.main()

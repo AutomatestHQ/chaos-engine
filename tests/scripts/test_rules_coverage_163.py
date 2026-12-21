@@ -17,7 +17,6 @@ import pre_done_review  # noqa: E402
 
 BRIDGE = rules_root(ROOT) / "pre_done_bridge.py"
 
-# Known-bad inputs for the shipped function. Needles are hit substrings, not copies of the rule.
 CASES = (
     ("consent_stops", "chrome --remote-debugging-port=9222", "personal-profile"),
     ("ethics_check", None, "blocks-submit"),

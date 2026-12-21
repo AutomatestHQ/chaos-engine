@@ -1,19 +1,15 @@
 """Word-cue gate: missing evidence fails closed. No ASR model is run."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import sys
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 _SPEC = importlib.util.spec_from_file_location("design_qc_wordcue", ROOT / "addons/design-skills/scripts/design_qc.py")
 design_qc = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = design_qc
 assert _SPEC.loader is not None
 _SPEC.loader.exec_module(design_qc)
-
 def _line(**overrides: object) -> dict:
     line = {
         "text": "Fluent waits.",
@@ -25,19 +21,15 @@ def _line(**overrides: object) -> dict:
     }
     line.update(overrides)
     return line
-
 def _data(*lines: dict, draft: bool = False) -> dict:
     payload: dict = {"lines": list(lines) or [_line()]}
     if draft:
         payload["draft"] = True
     return payload
-
 def _reasons(data: dict, whisper: Path | None) -> list[str]:
     return design_qc.word_cue_reasons(data, whisper)
-
 def test_addon_whisper_binary_is_absent() -> None:
     assert design_qc.addon_whisper_bin() is None
-
 def test_overflow_text_fails(tmp_path: Path) -> None:
     whisper = tmp_path / "whisper-cli"
     whisper.write_bytes(b"")
@@ -46,7 +38,6 @@ def test_overflow_text_fails(tmp_path: Path) -> None:
     assert _reasons(missing, whisper) == ["overflow-text"]
     assert _reasons(_data(_line(overflow=True)), whisper) == ["overflow-text"]
     assert _reasons(_data(_line(overflow="title clipped")), whisper) == ["overflow-text"]
-
 def test_missing_take_fails(tmp_path: Path) -> None:
     whisper = tmp_path / "whisper-cli"
     whisper.write_bytes(b"")
@@ -54,14 +45,12 @@ def test_missing_take_fails(tmp_path: Path) -> None:
     del gone["lines"][0]["take"]
     assert _reasons(gone, whisper) == ["missing-take"]
     assert _reasons(_data(_line(take="  ")), whisper) == ["missing-take"]
-
 def test_scratch_take_fails_when_shipped(tmp_path: Path) -> None:
     whisper = tmp_path / "whisper-cli"
     whisper.write_bytes(b"")
     scratch = _data(_line(take="vo/line.scratch.wav"))
     assert _reasons(scratch, whisper) == ["scratch-take"]
     assert _reasons(_data(_line(take="vo/scratch.wav")), whisper) == []
-
 def test_cue_without_word_fails(tmp_path: Path) -> None:
     whisper = tmp_path / "whisper-cli"
     whisper.write_bytes(b"")
@@ -70,7 +59,6 @@ def test_cue_without_word_fails(tmp_path: Path) -> None:
     assert _reasons(unnamed, whisper) == ["cue-without-word"]
     assert _reasons(_data(_line(word="")), whisper) == ["cue-without-word"]
     assert _reasons(_data(_line(word="Sleep")), whisper) == ["cue-without-word"]
-
 def test_shipped_missing_whisper_fails(tmp_path: Path, capsys) -> None:
     path = tmp_path / "timings.json"
     path.write_text(json.dumps(_data()), encoding="utf-8")
@@ -78,7 +66,6 @@ def test_shipped_missing_whisper_fails(tmp_path: Path, capsys) -> None:
     out = capsys.readouterr().out
     assert code != 0
     assert "missing-whisper" in out
-
 def test_draft_allows_missing_whisper_and_scratch_take(tmp_path: Path, capsys) -> None:
     path = tmp_path / "timings.json"
     path.write_text(json.dumps(_data(_line(take="vo/line.scratch.wav"), draft=True)), encoding="utf-8", )
@@ -86,7 +73,6 @@ def test_draft_allows_missing_whisper_and_scratch_take(tmp_path: Path, capsys) -
     out = capsys.readouterr().out
     assert code == 0
     assert '"status": "pass"' in out
-
 def test_shipped_fake_timing_passes_without_running_whisper(tmp_path: Path) -> None:
     marker = tmp_path / "whisper-ran"
     whisper = tmp_path / "whisper-cli"
@@ -94,7 +80,6 @@ def test_shipped_fake_timing_passes_without_running_whisper(tmp_path: Path) -> N
     whisper.chmod(0o755)
     assert _reasons(_data(), whisper) == []
     assert not marker.exists()
-
 def _review_line(**overrides: object) -> dict:
     line = {
         "text": "Fluent waits.",
@@ -107,12 +92,10 @@ def _review_line(**overrides: object) -> dict:
     }
     line.update(overrides)
     return line
-
 def _aspect(**overrides: object) -> dict:
     block = {"laid_out": True, "cropped": False, "overflow": False, "overlap": False}
     block.update(overrides)
     return block
-
 def _good_review(**overrides: object) -> dict:
     payload = {
         "fps": 30,
@@ -123,10 +106,8 @@ def _good_review(**overrides: object) -> dict:
     }
     payload.update(overrides)
     return payload
-
 def _sync(fps: float, cue_at: float, start: float = 1.0) -> dict:
     return {"fps": fps, "lines": [_review_line(word="Fluent", cue_at=cue_at, words=[{"text": "Fluent", "start": start, "end": start + 0.4}], )], }
-
 def test_cue_sync_tolerance_is_three_frames_or_150ms() -> None:
     assert design_qc.cue_sync_reasons(_sync(60, 1.150)) == []
     assert design_qc.cue_sync_reasons(_sync(60, 1.151)) == ["cue-sync"]
@@ -139,7 +120,6 @@ def test_cue_sync_tolerance_is_three_frames_or_150ms() -> None:
     no_cue = _good_review()
     del no_cue["lines"][0]["cue_at"]
     assert design_qc.cue_sync_reasons(no_cue) == ["missing-cue-sync"]
-
 def test_retake_retimes_only_the_replaced_line() -> None:
     other = _review_line(word="Sleep", cues=["Sleep"], take="vo/02-sleep.wav", cue_at=1.0, words=[{"text": "Sleep", "start": 1.0, "end": 1.4}])
     before = [_review_line(), other]
@@ -154,7 +134,6 @@ def test_retake_retimes_only_the_replaced_line() -> None:
     payload = _good_review(lines=[stale, other], fps=30)
     payload["retake"] = {"index": 0, "before": before}
     assert "retake-stale-cue" in design_qc.word_review_reasons(payload)["reasons"]
-
 def test_orphaned_cue_fails() -> None:
     assert design_qc.orphaned_cue_reasons(_good_review()) == []
     renamed = _good_review()
@@ -163,7 +142,6 @@ def test_orphaned_cue_fails() -> None:
     gone = _good_review()
     del gone["lines"][0]["cues"]
     assert design_qc.orphaned_cue_reasons(gone) == ["orphaned-cue"]
-
 def test_narration_pace_cap_and_wpm_report() -> None:
     ok = design_qc.narration_pace_report(_good_review())
     assert ok["reasons"] == []
@@ -171,7 +149,6 @@ def test_narration_pace_cap_and_wpm_report() -> None:
     assert ok["wpm"] == [150.0]
     assert ok["wpm_band"] == [140, 160]
     assert ok["wps_max"] == 3.5
-
     def paced(count: int, end: float) -> dict:
         words = []
         for index in range(count):
@@ -179,7 +156,6 @@ def test_narration_pace_cap_and_wpm_report() -> None:
             stop = end if index == count - 1 else start + (end / count) * 0.5
             words.append({"text": f"w{index}", "start": start, "end": stop})
         return _good_review(lines=[_review_line(words=words, word="w0", cues=["w0"], cue_at=0.0)])
-
     cap = design_qc.narration_pace_report(paced(7, 2.0))
     assert "pace-fast" not in cap["reasons"]
     assert "pace-band" in cap["reasons"]
@@ -192,7 +168,6 @@ def test_narration_pace_cap_and_wpm_report() -> None:
     assert slow["reasons"] == ["pace-band"]
     assert slow["wpm"] == [120.0]
     assert design_qc.narration_pace_report({"lines": []})["reasons"] == ["missing-pace"]
-
 def test_format_overflow_requires_both_layouts() -> None:
     assert design_qc.format_layout_reasons(_good_review()) == []
     wide = _good_review()
@@ -210,7 +185,6 @@ def test_format_overflow_requires_both_layouts() -> None:
     missing = _good_review()
     del missing["formats"]["9:16"]
     assert design_qc.format_layout_reasons(missing) == ["missing-format-9:16"]
-
 def test_hero_anchor_inside_both_frames() -> None:
     assert design_qc.hero_anchor_reasons(_good_review()) == []
     off = _good_review()
@@ -221,7 +195,6 @@ def test_hero_anchor_inside_both_frames() -> None:
     assert design_qc.hero_anchor_reasons(gone) == ["missing-hero"]
     waived = _good_review(hero=None, hero_waiver="no hero in this piece")
     assert design_qc.hero_anchor_reasons(waived) == []
-
 def test_score_stem_payoff_window() -> None:
     ok = design_qc.score_payoff_report(_good_review())
     assert ok["reasons"] == []
@@ -238,7 +211,6 @@ def test_score_stem_payoff_window() -> None:
     assert design_qc.score_payoff_report(gone)["reasons"] == ["score-payoff"]
     waived = _good_review(score_payoff=None, score_waiver="no score stem")
     assert design_qc.score_payoff_report(waived)["reasons"] == []
-
 def test_wordreview_logs_wpm_and_fails_closed(tmp_path: Path, capsys) -> None:
     path = tmp_path / "timings.json"
     path.write_text(json.dumps(_good_review()), encoding="utf-8")
@@ -259,10 +231,8 @@ def test_wordreview_logs_wpm_and_fails_closed(tmp_path: Path, capsys) -> None:
     failed = capsys.readouterr().out
     for reason in ("missing-pace", "missing-cue-sync", "orphaned-cue", "missing-format", "missing-hero", "score-payoff"):
         assert reason in failed
-
 def test_d24_card_example_and_wordtiming_gates(tmp_path: Path, capsys) -> None:
     import re
-
     card = ROOT / "addons" / "design-skills" / "references" / "word-timed-explainer.md"
     blocks = re.findall(r"^ *```json\n(.*?)^ *```", card.read_text(encoding="utf-8"), re.S | re.M)
     assert len(blocks) == 1
@@ -274,7 +244,6 @@ def test_d24_card_example_and_wordtiming_gates(tmp_path: Path, capsys) -> None:
     del bad_ex["hero"]
     ex_path.write_text(json.dumps(bad_ex), encoding="utf-8")
     assert design_qc.main(["wordreview", str(ex_path)]) != 0
-
     wt_path = tmp_path / "wt.json"
     for raw, reason in (
         ("", "empty-file"), ("{}", "missing-lines"), (json.dumps({"lines": []}), "missing-lines"),
@@ -287,7 +256,6 @@ def test_d24_card_example_and_wordtiming_gates(tmp_path: Path, capsys) -> None:
         assert design_qc.main(["wordtiming", str(wt_path)]) != 0 and reason in capsys.readouterr().out
     wt_path.write_text(json.dumps({"lines": [{"text": "Fluent waits.", "words": [{"text": "Fluent", "start": 0.0, "end": 0.42}, {"text": "waits", "start": 0.42, "end": 0.9}], "picture": "queue holds one job"}, {"text": "Sleep guesses.", "words": [{"text": "Sleep", "start": 1.0, "end": 1.4}], "picture": "clock drifts off the cue"}]}), encoding="utf-8")
     assert design_qc.main(["wordtiming", str(wt_path)]) == 0 and '"status": "pass"' in capsys.readouterr().out
-
 def _load_design_script(stem: str):
     import importlib.util
     p = ROOT / "addons" / "design-skills" / "scripts" / f"{stem}.py"
@@ -295,11 +263,8 @@ def _load_design_script(stem: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Path) -> None:
     import math, pytest, zipfile
-
-    # 1. Portrait rig: adaptive matte, clean-lip infill, 60 fps springs & strict QA
     rig = _load_design_script("portrait_rig")
     px = [[(10, 10, 10) for _ in range(8)] for _ in range(8)]
     px[3][3] = px[3][4] = px[4][3] = px[4][4] = (200, 150, 120)
@@ -311,8 +276,6 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
     dbs = [-12.0 if 2 <= i <= 23 else -50.0 for i in range(len(frames))]
     qa_pass = rig.qa_sync_and_closure(dbs, frames, strict=True)
     assert qa_pass["status"] == "PASS" and qa_pass["pause_closure_ratio"] >= 0.98, qa_pass
-
-    # 2. Short pipeline: Remotion TSX templates, V07 scrim autotune, 0.8/1.5/1.7 hook continuity & B-roll cap
     for tpl in ("Short.tsx", "PhraseCaption.tsx", "AvatarSlot.tsx", "EndCard.tsx", "theme.ts", "fonts.ts"):
         assert (ROOT / "addons" / "design-skills" / "templates" / "remotion-short" / tpl).is_file()
     sp = _load_design_script("short_pipeline")
@@ -324,8 +287,6 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
     assert "-g" in res_short["ffmpeg_args"]
     res_bad_broll = sp.prevalidate_short_plan(brand_kit=bk, cues=cues_ok, broll_manifest={"clips": [{"duration_s": 3.5, "transform": "", "license": ""}]})
     assert res_bad_broll["status"] == "FAIL" and len(res_bad_broll["errors"]) == 3
-
-    # 3. Dub & caption: atempo == 1.0 hard invariant, onset snapper, pink-noise bed, post-trim gate
     dub = _load_design_script("dub_and_caption")
     with pytest.raises(ValueError):
         dub.solve_dub_slots_dp([{"max_duration_s": 2.0, "candidates": [{"duration_s": 1.0, "rank": 1}]}], atempo=1.15)
@@ -337,11 +298,8 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
     assert "\u2067" in dub.wrap_bidi_isolates("مرحبا?") and "؟" in dub.wrap_bidi_isolates("مرحبا?")
     gate_fail = dub.post_trim_speech_gate([{"text": "AcmeCorp costs $500", "mid_word_splice": True}], denylist=("AcmeCorp",), source_title="Don't skip tests", edited_title="Skip tests")
     assert gate_fail["status"] == "FAIL" and len(gate_fail["findings"]) == 4
-    # Word-boundary negation prevents false positives on words containing 'no' (Python, Node, know)
     gate_ok = dub.post_trim_speech_gate([{"text": "Clean Python and Node tutorial"}], source_title="Python guide", edited_title="Node overview")
     assert gate_ok["status"] == "PASS" and not gate_ok["findings"]
-
-    # 4. synth_bgm_sfx, blind_ab_pair, presenter_matte, c2pa_provenance + design_qc integration
     bgm = _load_design_script("synth_bgm_sfx")
     wav_p = tmp_path / "bgm.wav"
     assert bgm.synthesize_bgm_wav(wav_p, duration_s=0.3)["target_lufs"] == -22.0 and wav_p.is_file()
@@ -359,8 +317,6 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
     assert c2pa.inspect_c2pa_and_tos(asset, manifest={"license": "CC-BY-4.0"})["status"] == "PASS"
     assert c2pa.inspect_c2pa_and_tos(asset, manifest={"license": "non-commercial"})["status"] == "FAIL"
     assert design_qc.main(["c2pa", str(asset)]) == 0
-
-    # 5. Optional addons/course-studio (--with-course-studio) & repo builder + preflight
     import importlib.util
     cs_dir = ROOT / "addons" / "course-studio"
     assert (cs_dir / "addon.json").is_file()
@@ -373,15 +329,11 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
     assert cp.check_course_preflight({"ai_disclosure_present": True, "pricing": {"amount": 49, "coupon_expires": "2099-01-01"}, "chapters": [{"id": "01", "caption_path": "01.srt", "lufs": -16.0, "deck": {"width": 1920, "height": 1080, "fg": "#FFFFFF", "bg": "#0D1117"}}]}, today="2026-12-09")["status"] == "PASS"
     assert cp.check_course_preflight({"ai_disclosure_present": False, "pricing": {"amount": -5, "coupon_expires": "2020-01-01"}, "chapters": [{"id": "01", "caption_path": "", "lufs": -30.0, "deck": {"width": 1280, "height": 720, "fg": "#777777", "bg": "#666666"}}]}, today="2026-12-09")["status"] == "FAIL"
     assert "course-studio" in (ROOT / "harness" / "runtime" / "install_options.py").read_text(encoding="utf-8")
-
-    # 6. Studio Master v7.3: DriveFolderClient (mock HTTP + /favicon.ico OAuth resilience + .superseded skip + (Done) rename) & violet-safe chroma key
     import http.server, threading, urllib.parse, urllib.request, zipfile
     assert sp.parse_drive_id("https://drive.google.com/drive/folders/1IX7VL4j0M1-AJmmV5lJAmg9RvqvVi4sJ") == "1IX7VL4j0M1-AJmmV5lJAmg9RvqvVi4sJ"
     diag = sp.oauth_preflight_diagnostics("proj-123")
     assert "auth/audience?project=proj-123" in diag and "drive.googleapis.com?project=proj-123" in diag
     assert "-vn" in sp.build_audio_only_stem_args(tmp_path / "in.mp4", tmp_path / "out.m4a", 45.0)
-
-    # Violet interior pixel survives strict #FF00FF chroma key while pure #FF00FF corners become transparent
     grid = [[(255, 0, 255, 255) for _ in range(7)] for _ in range(7)]
     for yy in range(2, 5):
         for xx in range(2, 5):
@@ -390,8 +342,6 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
     assert keyed[0][0][3] == 0 and keyed[3][3][3] == 255 and keyed[3][3][2] == 222
     decontam = matte_mod.decontaminate_foreground_halo_rgb((0.75, 0.75, 0.75), (0.9, 0.9, 0.9), 0.5)
     assert decontam[0] < 0.75 and "cas=0.45" in matte_mod.hd_portrait_restore_filterchain("lut.png")
-
-    # Exclusive-console unmentioned logo guard, callout dwell floor, and 2-frame ping-pong loop rejection
     v7_errs = sp.audit_studio_master_v7_guards(
         spoken_script="FromSoftware crafted Gothic environmental mysteries.",
         visible_logos=["PlayStation 4", "FromSoftware"],
@@ -399,13 +349,10 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
         sprite_sequences=[{"frames": ["a.png", "b.png"], "loop": True}, {"frames": ["1.png", "2.png", "3.png"], "loop": False}],
     )
     assert len(v7_errs) == 3 and any("PlayStation 4" in e for e in v7_errs)
-
-    # Mock OAuth + Drive v3 server test (/favicon.ico before ?code=, Doc export, .superseded skip, resumable upload, idempotent (Done) rename)
     ep_zip_buf = tmp_path / "bundle_v7.zip"
     with zipfile.ZipFile(ep_zip_buf, "w") as zf:
         zf.writestr("SKILL.md", "# studio kit\n")
     state = {"folder_name": "Gothic Mystery Episode", "uploaded": []}
-
     class _MockDriveHandler(http.server.BaseHTTPRequestHandler):
         def do_POST(self):  # noqa: N802
             if self.path == "/token":
@@ -416,19 +363,16 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
                 self.end_headers()
             else:
                 self._json(404, {})
-
         def do_PUT(self):  # noqa: N802
             n = int(self.headers.get("Content-Length", "0"))
             _ = self.rfile.read(n)
             state["uploaded"].append(n)
             self._json(200, {"id": "up_1", "name": "final.mp4"})
-
         def do_PATCH(self):  # noqa: N802
             n = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(n).decode("utf-8"))
             state["folder_name"] = body["name"]
             self._json(200, {"id": "fold_1234567890", "name": state["folder_name"]})
-
         def do_GET(self):  # noqa: N802
             if "/export?" in self.path:
                 self.send_response(200); self.end_headers(); self.wfile.write(b"script text")
@@ -444,14 +388,11 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
                 ]})
             else:
                 self._json(404, {})
-
         def _json(self, code, payload):
             raw = json.dumps(payload).encode("utf-8")
             self.send_response(code); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(raw)
-
         def log_message(self, *args):
             pass
-
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockDriveHandler)
     t_srv = threading.Thread(target=srv.serve_forever, daemon=True)
     t_srv.start()
@@ -474,7 +415,6 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
         finally:
             sp.webbrowser.open = orig_wb
         assert ores["access_token"] == "tok_ok" and tok_out.is_file()
-
         dc = sp.DriveFolderClient("tok_ok", api_base=base_url)
         wdir = tmp_path / "work"
         pulled = dc.pull_workspace("fold_1234567890", wdir)

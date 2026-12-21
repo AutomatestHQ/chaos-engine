@@ -1,9 +1,6 @@
 """Immutable ChaosEngine dependency-generation tests (#5299)."""
-
 from __future__ import annotations
-
 import sys
-
 import base64
 import json
 import os
@@ -15,7 +12,6 @@ import unittest.mock as mock
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -34,33 +30,26 @@ _PROBES = {"uv": ["--version"], "mempalace": ["--version"], "mempalace-mcp": ["-
 _PTR_NAME = ".chaos-engine-runtime-current.json"
 _GENS_NAME = ".chaos-engine-runtime-generations"
 _CORE_JSON = '{"owned":true}\n'
-
 def _core_deps(c):
     return dict(load_specification=c.load_specification, specification_digest=c.specification_digest, active_generation=c.active_generation)
-
 def _bin_layout():
     return ("Scripts", "python.exe", "uv.exe") if os.name == "nt" else ("bin", "python", "uv")
-
 def _init_core(project: Path) -> Path:
     core = project / ".chaos-engine/manifest.json"
     _mk(core.parent)
     if not core.exists():
         _wt(core, _CORE_JSON)
     return core
-
 def _spec():
     return json.loads(_rt(manifest_path(ROOT, "dependencies.json")))
-
 def _ok_runner(*_args):
     return SimpleNamespace(stdout="ok\n", stderr="")
-
 def _consumer_root(root: Path) -> tuple[Path, Path]:
     source = root / "source"
     _copy_source(source)
     project = root / "consumer"
     project.mkdir()
     return source, project
-
 def _reseal_receipt(module, generation: Path, mutate) -> tuple[Path, str]:
     receipt_path = generation / "receipt.json"
     receipt = json.loads(_rt(receipt_path))
@@ -68,40 +57,31 @@ def _reseal_receipt(module, generation: Path, mutate) -> tuple[Path, str]:
     receipt["receiptIntegritySha256"] = module.json_integrity(receipt)
     _wt(receipt_path, json.dumps(receipt))
     return receipt_path, module.sha256(receipt_path)
-
 def _copy_source(destination: Path) -> None:
     """Copy the checkout. Skip root ``tmp*`` dirs that parallel tests delete mid-walk."""
-
     def ignore(directory, contents):
         if Path(directory).resolve() != ROOT.resolve():
             return set()
         return {name for name in contents if name.startswith("tmp") or name == ".chaos-engine-state"}
-
     try:
         shutil.copytree(SOURCE, destination, ignore=ignore)
     except shutil.Error as error:
         rows = error.args[0] if error.args else []
         if not rows or any(not (isinstance(row, tuple) and len(row) >= 3 and (Path(str(row[0])).name.startswith("tmp") or ".chaos-engine-state" in str(row[0])) and "No such file or directory" in str(row[2])) for row in rows):
             raise
-
 def load_controller():
     return load_unregistered("chaos_engine_generation_dependencies", CONTROLLER)
-
 def load_tool():
     return load_unregistered("chaos_engine_generation_tool", TOOL)
-
 def load_installer():
     return load_unregistered("chaos_engine_generation_installer", INSTALLER)
-
 class GenerationRuntimeTests(unittest.TestCase):
     @staticmethod
     def publish(module, project: Path, active: dict[str, str]):
         return module.publish_pointer(project, active, transaction_id="d" * 32, expected_specification_sha256=active["specificationSha256"], expected_core_sha256=active["coreSha256"])
-
     @staticmethod
     def select(module, project: Path, active: dict[str, str]):
         return module.active_generation(project, expected_specification_sha256=active["specificationSha256"], expected_core_sha256=active["coreSha256"])
-
     @staticmethod
     def generation_fixture(module, project: Path, *, generation_id: str = "a" * 32, specification_sha256: str = "b" * 64) -> tuple[Path, dict[str, str]]:
         core = _init_core(project)
@@ -140,10 +120,8 @@ class GenerationRuntimeTests(unittest.TestCase):
         receipt = generation / "receipt.json"
         _wt(receipt, json.dumps(receipt_value) + "\n")
         return generation, {"generationId": generation_id, "specificationSha256": specification_sha256, "coreSha256": module.sha256(core), "receiptSha256": module.sha256(receipt)}
-
     def _seq_prepare(self, controller, ids, *, records=None, seen=None, on_prepare=None, assert_core=True):
         it = iter(ids)
-
         def prepare(project, specification, core_sha256):
             if on_prepare is not None:
                 on_prepare()
@@ -156,20 +134,16 @@ class GenerationRuntimeTests(unittest.TestCase):
             if records is not None:
                 records.append(record)
             return record
-
         return prepare
-
     @staticmethod
     def _fake_deps(controller, prepare, **overrides):
         kw = {"publish_pointer": controller.publish_pointer, "pointer_records": controller.pointer_records}
         kw.update(overrides)
         return SimpleNamespace(**_core_deps(controller), prepare_candidate=prepare, **kw)
-
     @staticmethod
     def _build_runner(project: Path, gen_id: str = "a" * 32, *, on_other=None):
         scripts, python_name, uv_name = _bin_layout()
         generation = project / _GENS_NAME / gen_id
-
         def runner(command, environment):
             del environment
             if command[1:3] == ["-m", "venv"]:
@@ -193,22 +167,17 @@ class GenerationRuntimeTests(unittest.TestCase):
             elif on_other is not None:
                 on_other(generation, scripts, python_name)
             return _ok_runner()
-
         return runner
-
     def test_pointer_selects_only_a_strict_generation_identifier(self):
         module = load_controller()
         self.assertTrue(hasattr(module, "publish_pointer"), "generation pointer publication is not implemented")
         with _TDP() as project:
             generation, active = self.generation_fixture(module, project)
             self.publish(module, project, active)
-
             selected, pointer = self.select(module, project, active)
-
             self.assertEqual(generation, selected)
             self.assertEqual(active, pointer["active"])
             self.assertFalse((project / ".chaos-engine-runtime-current.json.tmp").exists())
-
             pointer_path = project / ".chaos-engine-runtime-current.json"
             value = json.loads(_rt(pointer_path))
             value["active"]["generationId"] = "../outside"
@@ -216,7 +185,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             _wt(pointer_path, json.dumps(value))
             with self.assertRaisesRegex(ValueError, "generation identifier"):
                 self.select(module, project, active)
-
     def test_generation_removal_is_recoverable_and_preserves_foreign_content(self):
         module = load_controller()
         with _TDP() as project:
@@ -226,24 +194,19 @@ class GenerationRuntimeTests(unittest.TestCase):
             transactions.mkdir()
             foreign = project / module.GENERATIONS_NAME / "operator-note.txt"
             _wt(foreign, "mine\n")
-
             module.prepare_generation_remove(project, expected_specification_sha256=active["specificationSha256"], expected_core_sha256=active["coreSha256"])
             self.assertFalse((project / module.POINTER_NAME).exists())
             self.assertTrue((project / module.POINTER_REMOVING_NAME).exists())
-
             module.cancel_generation_remove(project)
             self.assertTrue((project / module.POINTER_NAME).exists())
             self.assertFalse((project / module.POINTER_REMOVING_NAME).exists())
-
             module.prepare_generation_remove(project, expected_specification_sha256=active["specificationSha256"], expected_core_sha256=active["coreSha256"])
             module.finalize_generation_remove(project)
-
             self.assertFalse(generation.exists())
             self.assertFalse((project / module.POINTER_NAME).exists())
             self.assertFalse((project / module.POINTER_REMOVING_NAME).exists())
             self.assertFalse(transactions.exists())
             self.assertEqual("mine\n", foreign.read_text(encoding="utf-8"))
-
     def test_normal_generation_install_uninstall_removes_runtime_control_plane(self):
         installer = load_installer()
         controller = load_controller()
@@ -256,29 +219,22 @@ class GenerationRuntimeTests(unittest.TestCase):
             self.publish(controller, project, active)
             host_controller = SimpleNamespace(prepare_uninstall=lambda _project: None, cancel_uninstall=lambda _project: None, finalize_uninstall=lambda _project: None)
             original = installer.load_installed_controller
-
             def installed(installed_root, name):
                 return host_controller if name == "hosts" else original(installed_root, name)
-
             with mock.patch.object(installer, "load_installed_controller", side_effect=installed):
                 installer.uninstall_with_dependencies(project)
-
             self.assertFalse((project / ".chaos-engine").exists())
             self.assertFalse((project / controller.POINTER_NAME).exists())
             self.assertFalse((project / controller.POINTER_REMOVING_NAME).exists())
             self.assertFalse((project / controller.GENERATIONS_NAME).exists())
-
     def test_generation_selection_supports_unicode_and_spaces_in_project_path(self):
         module = load_controller()
         with _TD() as temporary:
             project = Path(temporary) / "consumer with spaces Ω"
             project.mkdir()
             generation, active = self.generation_fixture(module, project)
-
             self.publish(module, project, active)
-
             self.assertEqual(generation, self.select(module, project, active)[0])
-
     def test_stable_launcher_dispatches_all_tools_from_active_generation(self):
         controller = load_controller()
         launcher = load_tool()
@@ -296,25 +252,20 @@ class GenerationRuntimeTests(unittest.TestCase):
             shutil.copy2(manifest_path(SOURCE, "dependencies.json"), project / ".chaos-engine/dependencies.json")
             self.publish(controller, project, active)
             receipt = json.loads(_rt(generation / controller.RECEIPT_NAME))
-
             for name in controller.REQUIRED_DISPATCHES:
                 with self.subTest(tool=name):
                     expected = controller.dispatch_command(generation, receipt, name, ["--version"])
                     self.assertEqual(expected, launcher.resolve_command(project / ".chaos-engine", name, ["--version"]))
-
     def test_fresh_install_builds_candidate_then_publishes_pointer_last(self):
         installer, controller = load_installer(), load_controller()
         events: list[str] = []
         legacy_repairs: list[Path] = []
         original_load_installed = installer.load_installed_controller
         prepare = self._seq_prepare(controller, ("a" * 32,), on_prepare=lambda: events.append("candidate"))
-
         def publish(project, active, **kwargs):
             events.append("publish")
             return controller.publish_pointer(project, active, **kwargs)
-
         fake_dependencies = self._fake_deps(controller, prepare, publish_pointer=publish, remove_generation=controller.remove_generation, repair=lambda runtime, _s: legacy_repairs.append(runtime))
-
         def load_installed(installed_root, name):
             loaded = original_load_installed(installed_root, name)
             if name != "hosts":
@@ -323,7 +274,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             loaded.install = lambda *a, **k: (events.append("hosts"), real_install(*a, **k))[1]
             loaded.initialize_mempalace_runtime = lambda project: (events.append("mempalace"), real_initialize(project))[1]
             return loaded
-
         with _TDP() as root:
             source, project = _consumer_root(root)
             with mock.patch.object(installer, "load_dependency_controller", return_value=fake_dependencies), mock.patch.object(installer, "load_installed_controller", side_effect=load_installed):
@@ -335,7 +285,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             self.assertEqual("healthy", installed_status["dependencies"]["status"])
             self.assertEqual([], legacy_repairs)
             self.assertFalse((project / ".chaos-engine-runtime").exists())
-
     def test_healthy_same_spec_install_makes_no_candidate_network_calls(self):
         installer, controller = load_installer(), load_controller()
         builds: list[str] = []
@@ -348,7 +297,6 @@ class GenerationRuntimeTests(unittest.TestCase):
                 installer.install_with_dependencies(project, source, TEST_COMMIT)
             self.assertEqual(["a" * 32], builds)
             self.assertEqual(pointer_before, (project / controller.POINTER_NAME).read_bytes())
-
     def test_remove_generation_validates_full_content_before_deleting(self):
         controller = load_controller()
         self.assertTrue(hasattr(controller, "remove_generation"), "safe generation removal is not implemented")
@@ -358,43 +306,34 @@ class GenerationRuntimeTests(unittest.TestCase):
             original = uv.stat()
             uv.write_bytes(b"xx")
             os.utime(uv, ns=(original.st_atime_ns, original.st_mtime_ns))
-
             with self.assertRaisesRegex(ValueError, "content drift"):
                 controller.remove_generation(project, record)
-
             self.assertTrue(generation.is_dir())
-
     def test_generation_removal_retains_foreign_file_arriving_after_validation(self):
         controller = load_controller()
         with _TDP() as project:
             generation, record = self.generation_fixture(controller, project)
             original = controller.verify_sealed_ownership
             injected = False
-
             def verify(runtime, ownership, *, full=False):
                 nonlocal injected
                 original(runtime, ownership, full=full)
                 if full and not injected:
                     injected = True
                     _wt(runtime / "late-operator-note.txt", "preserve\n")
-
             with mock.patch.object(controller, "verify_sealed_ownership", side_effect=verify):
                 controller.remove_generation(project, record)
-
             self.assertEqual("preserve\n", (generation / "late-operator-note.txt").read_text(encoding="utf-8"))
             self.assertEqual(["late-operator-note.txt"], [path.name for path in generation.iterdir()])
-
     def test_failure_before_pointer_restores_core_hosts_and_removes_candidate(self):
         installer, controller = load_installer(), load_controller()
         original_load_installed = installer.load_installed_controller
         fake_dependencies = self._fake_deps(controller, self._seq_prepare(controller, ("a" * 32, "b" * 32)), remove_generation=controller.remove_generation)
-
         def load_installed(installed_root, name):
             loaded = original_load_installed(installed_root, name)
             if name == "hosts" and installer.verify_install(installed_root)["source"]["commit"] == "2" * 40:
                 loaded.initialize_mempalace_runtime = mock.Mock(side_effect=RuntimeError("initialization failed"))
             return loaded
-
         with _TDP() as root:
             source, project = _consumer_root(root)
             with mock.patch.object(installer, "load_dependency_controller", return_value=fake_dependencies), mock.patch.object(installer, "load_installed_controller", side_effect=load_installed):
@@ -408,11 +347,9 @@ class GenerationRuntimeTests(unittest.TestCase):
             self.assertEqual(core_before, (project / ".chaos-engine/manifest.json").read_bytes())
             self.assertEqual(hosts_before, (project / ".chaos-engine-hosts.json").read_bytes())
             self.assertFalse((project / controller.GENERATIONS_NAME / ("b" * 32)).exists())
-
     def test_failure_after_pointer_restores_only_validated_previous_generation(self):
         installer, controller = load_installer(), load_controller()
         publications = 0
-
         def publish(project, active, **kwargs):
             nonlocal publications
             publications += 1
@@ -420,13 +357,11 @@ class GenerationRuntimeTests(unittest.TestCase):
             if publications == 2:
                 raise RuntimeError("failure after pointer")
             return result
-
         def validated_previous(project, expected_specification_sha256, expected_core_sha256):
             pointer = controller._read_pointer(project)
             previous = controller._validate_generation_record(pointer["previous"])
             controller._validate_selected_generation(project, previous, expected_specification_sha256, expected_core_sha256, verify_installed_core=False)
             return previous
-
         fake_dependencies = self._fake_deps(controller, self._seq_prepare(controller, ("a" * 32, "b" * 32)), publish_pointer=publish, remove_generation=controller.remove_generation, pointer_records=controller._read_pointer, validated_previous=validated_previous)
         with _TDP() as root:
             source, project = _consumer_root(root)
@@ -439,7 +374,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             self.assertEqual("a" * 32, pointer["active"]["generationId"])
             self.assertEqual("b" * 32, pointer["previous"]["generationId"])
             self.assertEqual(old_core, (project / ".chaos-engine/manifest.json").read_bytes())
-
     def test_previous_generation_is_probed_with_exact_launcher_dispatch(self):
         controller = load_controller()
         self.assertTrue(hasattr(controller, "validated_previous"), "validated previous-generation probe is not implemented")
@@ -455,7 +389,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             expected = {tuple(controller.dispatch_command(generation, receipt, name, args)) for name, args in _PROBES.items()}
             self.assertEqual(previous, selected)
             self.assertEqual(expected, {tuple(command) for command in commands})
-
     def test_active_doctor_probes_exact_launcher_dispatch(self):
         controller = load_controller()
         self.assertTrue(hasattr(controller, "probe_active"), "active generation probe is not implemented")
@@ -466,7 +399,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             commands: list[list[str]] = []
             controller.probe_active(project, active["specificationSha256"], active["coreSha256"], runner=lambda cmd, _env: (commands.append(cmd), _ok_runner())[1])
             self.assertEqual({tuple(controller.dispatch_command(generation, receipt, name, args)) for name, args in _PROBES.items()}, {tuple(command) for command in commands})
-
     def test_successful_activation_retains_exactly_one_previous_generation(self):
         installer, controller = load_installer(), load_controller()
         fake_dependencies = self._fake_deps(controller, self._seq_prepare(controller, ("a" * 32, "b" * 32, "c" * 32)), remove_generation=controller.remove_generation, validated_previous=lambda *_a, **_k: self.fail("rollback was not expected"))
@@ -479,7 +411,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             self.assertEqual("c" * 32, pointer["active"]["generationId"])
             self.assertEqual("b" * 32, pointer["previous"]["generationId"])
             self.assertEqual({"b" * 32, "c" * 32}, {path.name for path in (project / controller.GENERATIONS_NAME).iterdir()})
-
     def test_repair_after_upgrade_retains_last_valid_previous_generation(self):
         installer, controller = load_installer(), load_controller()
         records: list[dict[str, str]] = []
@@ -500,7 +431,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             self.assertNotIn(records[1], (pointer["active"], pointer["previous"]))
             self.assertTrue(damaged.is_dir(), "unsafe damaged generation was deleted")
             controller.validated_previous(project, records[0]["specificationSha256"], records[0]["coreSha256"], runner=_ok_runner)
-
     def test_missing_managed_tool_builds_complete_candidate_without_invalid_previous(self):
         installer, controller = load_installer(), load_controller()
         fake_dependencies = self._fake_deps(controller, self._seq_prepare(controller, ("a" * 32, "b" * 32)), remove_generation=controller.remove_generation)
@@ -515,17 +445,14 @@ class GenerationRuntimeTests(unittest.TestCase):
             pointer = controller.pointer_records(project)
             self.assertEqual("b" * 32, pointer["active"]["generationId"])
             self.assertIsNone(pointer["previous"])
-
     def test_offline_rollback_validates_previous_before_core_swap(self):
         installer, controller = load_installer(), load_controller()
         validations: list[str] = []
-
         def validated_previous(project, expected_specification_sha256, expected_core_sha256):
             manifest = installer.verify_install(project / installer.INSTALL_DIRECTORY)
             self.assertEqual(("2" if not validations else "1") * 40, manifest["source"]["commit"])
             validations.append("before-core-swap")
             return controller.validated_previous(project, expected_specification_sha256, expected_core_sha256, runner=_ok_runner)
-
         fake_dependencies = self._fake_deps(controller, self._seq_prepare(controller, ("a" * 32, "b" * 32)), remove_generation=controller.remove_generation, validated_previous=validated_previous, repair=lambda *_a, **_k: self.fail("legacy flat-runtime repair was called"))
         with _TDP() as root:
             source, project = _consumer_root(root)
@@ -546,7 +473,6 @@ class GenerationRuntimeTests(unittest.TestCase):
                     installer.rollback(project)
             self.assertEqual("1" * 40, installer.status(project)["commit"])
             self.assertIsNotNone(installer.read_cross_rollback_journal(project))
-
     def test_generation_rollback_resumes_after_core_swap_before_pointer(self):
         installer, controller = load_installer(), load_controller()
         fake_dependencies = self._fake_deps(controller, self._seq_prepare(controller, ("a" * 32, "b" * 32), assert_core=False), remove_generation=controller.remove_generation, validated_previous=lambda p, s, c: controller.validated_previous(p, s, c, runner=_ok_runner))
@@ -563,11 +489,9 @@ class GenerationRuntimeTests(unittest.TestCase):
             pointer = controller.pointer_records(project)
             self.assertEqual("1" * 40, installer.status(project)["commit"])
             self.assertEqual("a" * 32, pointer["active"]["generationId"])
-
     def test_generation_rollback_resumes_after_pointer_publish_before_cleanup(self):
         installer, controller = load_installer(), load_controller()
         publications = 0
-
         def publish(project, active, **kwargs):
             nonlocal publications
             publications += 1
@@ -575,7 +499,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             if publications == 3:
                 raise RuntimeError("crash after pointer publication")
             return result
-
         fake_dependencies = self._fake_deps(controller, self._seq_prepare(controller, ("a" * 32, "b" * 32), assert_core=False), publish_pointer=publish, remove_generation=controller.remove_generation, validated_previous=lambda p, s, c: controller.validated_previous(p, s, c, runner=_ok_runner))
         with _TDP() as root:
             source, project = _consumer_root(root)
@@ -606,7 +529,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             self.assertEqual(crash_pointer, pointer_path.read_bytes())
             self.assertIsNone(installer.read_cross_rollback_journal(project))
             self.assertFalse((project / installer.CROSS_ROLLBACK_JOURNAL_NAME).exists())
-
     def test_generation_ancestor_and_interpreter_links_fail_closed(self):
         module = load_controller()
         if not hasattr(os, "symlink"):
@@ -622,7 +544,6 @@ class GenerationRuntimeTests(unittest.TestCase):
                 self.skipTest(f"symlinks unavailable: {error}")
             with self.assertRaisesRegex(ValueError, "ancestor|link|reparse"):
                 self.generation_fixture(module, project)
-
         with _TD() as temporary:
             generation = Path(temporary) / "generation"
             generation.mkdir()
@@ -643,22 +564,18 @@ class GenerationRuntimeTests(unittest.TestCase):
             }
             with self.assertRaisesRegex(ValueError, "interpreter.*link|reparse|unsafe"):
                 module.dispatch_command(generation, receipt, "mempalace", [])
-
     def test_controls_are_bounded_and_stale_temporary_never_blocks_publish(self):
         module = load_controller()
         with _TDP() as project:
             _, active = self.generation_fixture(module, project)
             stale = project / ".chaos-engine-runtime-current.json.tmp"
             _wt(stale, "interrupted\n")
-
             self.publish(module, project, active)
-
             pointer = project / ".chaos-engine-runtime-current.json"
             pointer.write_bytes(b"{" + b" " * module.MAX_CONTROL_BYTES + b"}")
             with mock.patch.object(module.Path, "read_text", side_effect=AssertionError("bounded reader must not call read_text")):
                 with self.assertRaisesRegex(ValueError, "too large"):
                     self.select(module, project, active)
-
     def test_pointer_digests_bind_receipt_and_installed_core(self):
         module = load_controller()
         with _TDP() as project:
@@ -671,7 +588,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             _wt(project / _PTR_NAME, json.dumps(pointer))
             with self.assertRaisesRegex(ValueError, "specification digest"):
                 self.select(module, project, active)
-
     def test_publish_derives_previous_and_rejects_untracked_candidate(self):
         module = load_controller()
         with _TDP() as project:
@@ -688,7 +604,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             self.assertEqual("durable", result["publicationStatus"])
             with self.assertRaisesRegex(ValueError, "requested specification"):
                 module.publish_pointer(project, replacement, expected_specification_sha256="f" * 64, expected_core_sha256=replacement["coreSha256"])
-
     def test_structurally_incomplete_receipt_is_never_active(self):
         module = load_controller()
         with _TDP() as project:
@@ -696,7 +611,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             _, active["receiptSha256"] = _reseal_receipt(module, generation, lambda r: r.__setitem__("tools", {}))
             with self.assertRaisesRegex(ValueError, "receipt schema|tool metadata"):
                 self.publish(module, project, active)
-
     def test_generation_receipt_uses_a_dedicated_bounded_capacity(self):
         module = load_controller()
         with _TD() as temporary:
@@ -709,7 +623,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             receipt["receiptIntegritySha256"] = module.json_integrity(receipt)
             _wt(receipt_path, json.dumps(receipt, sort_keys=True, separators=(",", ":")))
             active["receiptSha256"] = module.sha256(receipt_path)
-
             self.publish(module, project, active)
             self.assertEqual(generation, self.select(module, project, active)[0])
             self.assertLess(receipt_path.stat().st_size, module.MAX_RECEIPT_BYTES)
@@ -717,7 +630,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             self.assertEqual(receipt, round_trip)
             self.assertEqual(json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode(), encoded)
             self.assertEqual(module.json_integrity(round_trip), round_trip["receiptIntegritySha256"])
-
     def test_generation_receipt_cap_accepts_exact_limit_and_rejects_one_more_byte(self):
         module = load_controller()
         with _TDP() as root:
@@ -726,15 +638,12 @@ class GenerationRuntimeTests(unittest.TestCase):
             payload = prefix + b"x" * (module.MAX_RECEIPT_BYTES - len(prefix) - len(suffix)) + suffix
             receipt = root / "receipt.json"
             receipt.write_bytes(payload)
-
             value, encoded = module._bounded_json(root, "receipt.json", "generation receipt", module.MAX_RECEIPT_BYTES)
             self.assertEqual(module.MAX_RECEIPT_BYTES, len(encoded))
             self.assertEqual(module.MAX_RECEIPT_BYTES - len(prefix) - len(suffix), len(value["padding"]))
-
             receipt.write_bytes(payload + b" ")
             with self.assertRaisesRegex(ValueError, "generation receipt is too large"):
                 module._bounded_json(root, "receipt.json", "generation receipt", module.MAX_RECEIPT_BYTES)
-
     def test_active_generation_denies_added_or_changed_sealed_content(self):
         module = load_controller()
         self.assertTrue(hasattr(module, "sealed_ownership_record"), "sealed generation ownership is not implemented")
@@ -754,7 +663,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             os.utime(interpreter, ns=(original.st_atime_ns, original.st_mtime_ns))
             with self.assertRaisesRegex(ValueError, "sealed generation|ownership"):
                 self.select(module, project, active)
-
     def test_sealed_capture_detects_mutation_after_hash_before_identity_check(self):
         module = load_controller()
         with _TD() as temporary:
@@ -763,7 +671,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             owned.write_bytes(b"original")
             real_read = module.os.read
             mutated = False
-
             def mutate_after_hash(descriptor, size):
                 nonlocal mutated
                 chunk = real_read(descriptor, size)
@@ -771,22 +678,17 @@ class GenerationRuntimeTests(unittest.TestCase):
                     mutated = True
                     owned.write_bytes(b"changed-after-hash")
                 return chunk
-
             with mock.patch.object(module.os, "read", side_effect=mutate_after_hash):
                 with self.assertRaisesRegex(ValueError, "changed while hashing"):
                     module.sealed_ownership_record(runtime)
-
     def test_sealed_ownership_accepts_legitimate_zero_byte_regular_file(self):
         module = load_controller()
         with _TD() as temporary:
             runtime = Path(temporary)
             (runtime / "REQUESTED").write_bytes(b"")
             ownership = module.sealed_ownership_record(runtime)
-
             module.verify_sealed_ownership(runtime, ownership, full=True)
-
             self.assertEqual(module.sha256(runtime / "REQUESTED"), ownership["files"]["REQUESTED"])
-
     def test_linked_pointer_is_rejected_before_read(self):
         module = load_controller()
         if not hasattr(os, "symlink"):
@@ -799,10 +701,8 @@ class GenerationRuntimeTests(unittest.TestCase):
                 pointer.symlink_to(outside)
             except OSError as error:
                 self.skipTest(f"symlinks unavailable: {error}")
-
             with self.assertRaisesRegex(ValueError, "pointer.*link|reparse"):
                 module.active_generation(project, expected_specification_sha256="b" * 64, expected_core_sha256="c" * 64)
-
     def test_linked_project_or_generation_root_is_rejected(self):
         module = load_controller()
         if not hasattr(os, "symlink"):
@@ -819,13 +719,11 @@ class GenerationRuntimeTests(unittest.TestCase):
                 self.skipTest(f"symlinks unavailable: {error}")
             with self.assertRaisesRegex(ValueError, "root.*unsafe|ancestor|link"):
                 self.select(module, linked, active)
-
             generation_link = root / "generation-link"
             generation_link.symlink_to(generation, target_is_directory=True)
             receipt = json.loads((generation / "receipt.json").read_text(encoding="utf-8"))
             with self.assertRaisesRegex(ValueError, "root.*unsafe|ancestor|link"):
                 module.dispatch_command(generation_link, receipt, "mempalace", [])
-
     @unittest.skipIf(os.name == "nt", "directory fsync is POSIX-only")
     def test_post_replace_directory_fsync_failure_reports_committed_pointer(self):
         module = load_controller()
@@ -833,21 +731,17 @@ class GenerationRuntimeTests(unittest.TestCase):
             generation, active = self.generation_fixture(module, project)
             real_fsync = module.os.fsync
             calls = 0
-
             def fail_directory_fsync(descriptor):
                 nonlocal calls
                 calls += 1
                 if calls == 2:
                     raise OSError("directory fsync unavailable")
                 return real_fsync(descriptor)
-
             with mock.patch.object(module.os, "fsync", side_effect=fail_directory_fsync):
                 pointer = self.publish(module, project, active)
-
             self.assertEqual("d" * 32, pointer["transactionId"])
             self.assertEqual("committed-not-durable", pointer["publicationStatus"])
             self.assertEqual(generation, self.select(module, project, active)[0])
-
     def test_dispatch_uses_recorded_environment_python_not_a_uv_shim(self):
         module = load_controller()
         with _TD() as temporary:
@@ -872,24 +766,19 @@ class GenerationRuntimeTests(unittest.TestCase):
                     }
                 }
             }
-
             command = module.dispatch_command(generation, receipt, "mempalace", ["--version"])
-
             self.assertEqual(str(interpreter), command[0])
             self.assertEqual("-c", command[1])
             self.assertIn("importlib.metadata", command[2])
             self.assertEqual(["mempalace", "mempalace", "--version"], command[3:])
             self.assertNotIn(str(generation / "bin/mempalace"), command)
-
             receipt["tools"]["mempalace"]["dispatch"]["distribution"] = "foreign"
             with self.assertRaisesRegex(ValueError, "metadata.*invalid"):
                 module.dispatch_command(generation, receipt, "mempalace", [])
-
             receipt["tools"]["mempalace"]["dispatch"]["distribution"] = "mempalace"
             receipt["tools"]["mempalace"]["dispatch"]["interpreterSize"] = (module.MAX_EXECUTABLE_BYTES + 1)
             with self.assertRaisesRegex(ValueError, "metadata.*invalid"):
                 module.dispatch_command(generation, receipt, "mempalace", [])
-
     @unittest.skipIf(os.name == "nt", "POSIX uv interpreter-link topology")
     def test_posix_uv_interpreter_link_is_canonicalized_bound_and_dispatched(self):
         module = load_controller()
@@ -911,24 +800,20 @@ class GenerationRuntimeTests(unittest.TestCase):
                 script = generation / f"npm/node_modules/@aictx/memory/{suffix}"
                 _mk(script.parent)
                 script.write_bytes(b"memory")
-
             module.canonicalize_runtime_links(generation)
             records = module._generation_dispatches(generation)
             dispatch = records["mempalace"]["dispatch"]
             ownership = module.sealed_ownership_record(generation)
             module._crosscheck_dispatch_ownership(ownership, records)
-
             self.assertEqual("../../../uv-python/cpython-3.11.0-linux-x86_64-gnu/bin/python3.11", dispatch["interpreterLinkTarget"])
             self.assertEqual("uv-python/cpython-3.11.0-linux-x86_64-gnu/bin/python3.11", dispatch["interpreterTarget"])
             self.assertEqual(str(interpreter), module.dispatch_command(generation, {"tools": records}, "mempalace", [])[0])
-
             outside = generation.parent / "outside-python"
             outside.write_bytes(b"outside")
             interpreter.unlink()
             interpreter.symlink_to(outside)
             with self.assertRaisesRegex(ValueError, "escape|drift|unsafe"):
                 module.dispatch_command(generation, {"tools": records}, "mempalace", [])
-
     @unittest.skipUnless(os.name == "nt", "Windows uv junction topology")
     def test_windows_uv_python_alias_junction_is_owned_and_cleanup_unlinks_node(self):
         module = load_controller()
@@ -949,22 +834,17 @@ class GenerationRuntimeTests(unittest.TestCase):
             if result.returncode:
                 self.skipTest(f"junction unavailable: {result.stderr.strip()}")
             self.assertEqual(0xA0000003, os.lstat(alias).st_reparse_tag)
-
             ownership = module.sealed_ownership_record(generation)
             self.assertIn({"path": "uv-python/cpython-3.11-windows-x86_64-none", "target": "uv-python/cpython-3.11.0-windows-x86_64-none", "type": "junction", "tag": "0xa0000003", }, ownership["links"])
             module.verify_sealed_ownership(generation, ownership, full=True)
             module._delete_windows_tree(generation, (generation.stat().st_dev, generation.stat().st_ino))
             self.assertFalse(generation.exists())
             self.assertFalse(exact.exists())
-
     def test_windows_uv_python_alias_accepts_configured_minor_version(self):
         module = load_controller()
-
         match = module.WINDOWS_UV_ALIAS.fullmatch("uv-python/cpython-3.11-windows-x86_64-none")
-
         self.assertIsNotNone(match)
         self.assertEqual("3.11", match.group("version"))
-
     def test_candidate_cleanup_preserves_primary_install_error(self):
         module, specification = load_controller(), _spec()
         with _TDP() as project:
@@ -975,7 +855,6 @@ class GenerationRuntimeTests(unittest.TestCase):
                     module.prepare_candidate(project, specification, module.sha256(core), runner=lambda *_args: (_ for _ in ()).throw(OSError("primary offline")), generation_id="a" * 32, transaction_id="d" * 32)
             self.assertIsInstance(raised.exception.__cause__, OSError)
             self.assertEqual("primary offline", str(raised.exception.__cause__))
-
     @unittest.skipUnless(os.name == "nt", "Windows rooted-path rule")
     def test_windows_rooted_interpreter_path_cannot_escape_generation(self):
         module = load_controller()
@@ -988,7 +867,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             receipt = {"tools": {"graphify": {"dispatch": {"kind": "python", "interpreter": rooted, "interpreterSha256": module.sha256(outside), "interpreterSize": outside.stat().st_size, "distribution": "graphifyy", "entrypoint": "graphify"}}}}
             with self.assertRaisesRegex(ValueError, "path.*unsafe|interpreter.*unsafe|metadata.*invalid"):
                 module.dispatch_command(generation, receipt, "graphify", [])
-
     def test_candidate_builds_once_at_final_path_with_transaction_local_caches(self):
         module, specification = load_controller(), _spec()
         self.assertTrue(hasattr(module, "prepare_candidate"), "immutable generation preparation is not implemented")
@@ -996,12 +874,10 @@ class GenerationRuntimeTests(unittest.TestCase):
             core = _init_core(project)
             commands, environments = [], []
             base_runner = self._build_runner(project)
-
             def runner(command, environment):
                 commands.append(command)
                 environments.append(dict(environment))
                 return base_runner(command, environment)
-
             record = module.prepare_candidate(project, specification, module.sha256(core), runner=runner, generation_id="a" * 32, transaction_id="d" * 32)
             generation = project / _GENS_NAME / ("a" * 32)
             self.assertEqual("a" * 32, record["generationId"])
@@ -1013,7 +889,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             self.assertTrue(any("--no-cache" in command for command in commands))
             self.assertTrue(any("--python" in command and specification["runtimes"]["python"]["version"] in command for command in commands))
             self.assertTrue(all(not value.startswith(str(generation)) for environment in environments for key, value in environment.items() if key in {"UV_CACHE_DIR", "UV_TOOL_BIN_DIR", "NPM_CONFIG_CACHE"}))
-
     def test_candidate_cleanup_covers_transaction_creation_failure(self):
         module, specification = load_controller(), _spec()
         with _TDP() as project:
@@ -1021,49 +896,40 @@ class GenerationRuntimeTests(unittest.TestCase):
             transaction_id = "d" * 32
             target_obj, attr = (module.Path, "mkdir") if os.name == "nt" else (module.os, "mkdir")
             original = getattr(target_obj, attr)
-
             def fail_transaction(path, *args, **kwargs):
                 if (path.name if os.name == "nt" else str(path)) == transaction_id:
                     raise OSError("transaction mkdir failed")
                 return original(path, *args, **kwargs)
-
             with mock.patch.object(target_obj, attr, fail_transaction), self.assertRaisesRegex(OSError, "transaction mkdir failed"):
                 module.prepare_candidate(project, specification, module.sha256(core), runner=lambda *_args: self.fail("runner must not execute"), generation_id="a" * 32, transaction_id=transaction_id)
             self.assertFalse((project / _GENS_NAME / ("a" * 32)).exists())
             self.assertFalse((project / ".chaos-engine-runtime-transactions" / transaction_id).exists())
-
     def test_final_probe_mutation_cannot_be_sealed(self):
         module, specification = load_controller(), _spec()
         with _TDP() as project:
             core = _init_core(project)
             probe_count = 0
-
             def mutate(generation, scripts, python_name):
                 nonlocal probe_count
                 probe_count += 1
                 if probe_count == 6:
                     target = generation / f"uv-tools/mempalace/{scripts}/{python_name}"
                     target.write_bytes(b"X" * target.stat().st_size)
-
             with self.assertRaisesRegex(ValueError, "drift|identity|digest"):
                 module.prepare_candidate(project, specification, module.sha256(core), runner=self._build_runner(project, on_other=mutate), generation_id="a" * 32, transaction_id="d" * 32)
             self.assertFalse((project / _GENS_NAME / ("a" * 32)).exists())
-
     def test_failed_candidate_cleanup_never_uses_pathname_rmtree(self):
         module, specification = load_controller(), _spec()
         with _TDP() as project:
             core = _init_core(project)
-
             def fail(_command, _environment):
                 marker = project / _GENS_NAME / ("a" * 32) / "partial/file.txt"
                 _mk(marker.parent)
                 _wt(marker, "partial\n")
                 raise OSError("offline")
-
             with mock.patch.object(module.shutil, "rmtree", side_effect=AssertionError("pathname rmtree is forbidden")), self.assertRaisesRegex(RuntimeError, "install command failed"):
                 module.prepare_candidate(project, specification, module.sha256(core), runner=fail, generation_id="a" * 32, transaction_id="d" * 32)
             self.assertFalse((project / _GENS_NAME / ("a" * 32)).exists())
-
     def test_candidate_trust_boundary_is_explicit(self):
         module = load_controller()
         self.assertTrue(hasattr(module, "CANDIDATE_TRUST_BOUNDARY"), "candidate trust boundary is not encoded")
@@ -1071,7 +937,6 @@ class GenerationRuntimeTests(unittest.TestCase):
         self.assertIn("same-user", boundary)
         self.assertIn("trusted subprocess", boundary)
         self.assertIn("cannot sandbox", boundary)
-
     @unittest.skipIf(os.name == "nt", "POSIX ancestor substitution regression")
     def test_candidate_ancestor_swap_fails_before_outside_canary_is_touched(self):
         module, specification = load_controller(), _spec()
@@ -1087,15 +952,12 @@ class GenerationRuntimeTests(unittest.TestCase):
             _mk(foreign.parent)
             foreign.write_bytes(b"foreign-owned")
             swapped = threading.Event()
-
             def actor():
                 generations = project / _GENS_NAME
                 generations.rename(project / ".generations-displaced")
                 generations.symlink_to(outside, target_is_directory=True)
                 swapped.set()
-
             started = False
-
             def runner(_command, _environment):
                 nonlocal started
                 if not started:
@@ -1105,14 +967,12 @@ class GenerationRuntimeTests(unittest.TestCase):
                     thread.join(timeout=5)
                     self.assertTrue(swapped.is_set())
                 return _ok_runner()
-
             with self.assertRaisesRegex(ValueError, "unsafe|identity changed"):
                 module.prepare_candidate(project, specification, module.sha256(core), runner=runner, generation_id="a" * 32, transaction_id="d" * 32)
             self.assertEqual("keep\n", _rt(canary))
             self.assertEqual(b"foreign-owned", foreign.read_bytes())
             self.assertEqual({"canary.txt", "foreign"}, {path.name for path in outside.iterdir()})
             self.assertFalse((project / ".generations-displaced" / ("a" * 32)).exists())
-
     def test_windows_npm_bin_shim_is_not_dispatched_as_a_node_script(self):
         module = load_controller()
         with _TDP() as project:
@@ -1131,7 +991,6 @@ class GenerationRuntimeTests(unittest.TestCase):
             _wt(bindir / "memory", '#!/bin/sh\nexec node "$basedir/../@aictx/memory/dist/cli/main.js" "$@"\n')
             _wt(bindir / "memory.cmd", "@ECHO off\n")
             _wt(bindir / "memory.ps1", "")
-
             records = module._generation_dispatches(generation)
             for name, suffix in (("memory", "dist/cli/main.js"), ("memory-mcp", "dist/mcp/server.js")):
                 command = module.dispatch_command(generation, {"tools": records}, name, ["--help"])
@@ -1141,32 +1000,27 @@ class GenerationRuntimeTests(unittest.TestCase):
                     posix = Path(part).as_posix()
                     self.assertNotIn("/node_modules/.bin/", posix)
                     self.assertNotRegex(Path(part).name, r"^memory(-mcp)?(\.cmd|\.ps1)?$")
-
             probes = module.probe_plan(generation)
             self.assertEqual(2, len(probes["memory"]))
             for command, suffix in zip(probes["memory"], ("dist/cli/main.js", "dist/mcp/server.js")):
                 self.assertEqual(str(node), command[0], command)
                 self.assertTrue(command[1].replace("\\", "/").endswith(suffix), command)
                 self.assertNotIn(".bin/", " ".join(command).replace("\\", "/"))
-
             mutated = json.loads(json.dumps(records))
             mutated["memory-mcp"]["dispatch"]["script"] = ("npm/node_modules/.bin/memory-mcp")
             mutated["memory-mcp"]["dispatch"]["scriptSha256"] = module.sha256(shim)
             mutated["memory-mcp"]["dispatch"]["scriptSize"] = shim.stat().st_size
             with self.assertRaisesRegex(ValueError, "shim|invalid|javascript|launcher"):
                 module.dispatch_command(generation, {"tools": mutated}, "memory-mcp", ["--help"])
-
     def test_memory_install_failure_keeps_command_and_names_timeout(self):
         module = load_controller()
         specification = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
         self.assertGreater(module.tool_install_timeout(), 300)
-
         def runner(command, environment):
             del environment
             if any("npm" in Path(part).name for part in command[:2]):
                 raise subprocess.TimeoutExpired(command, module.tool_install_timeout())
             return SimpleNamespace(stdout="ok\n", stderr="")
-
         with _TD() as temporary:
             with self.assertRaisesRegex(RuntimeError, "install command failed") as raised:
                 module.execute_plan(Path(temporary), specification, runner=runner)
@@ -1174,6 +1028,5 @@ class GenerationRuntimeTests(unittest.TestCase):
         self.assertIn("memory install command failed", message)
         self.assertIn("timed out after", message)
         self.assertIn(str(module.tool_install_timeout()), message)
-
 if __name__ == "__main__":
     unittest.main()

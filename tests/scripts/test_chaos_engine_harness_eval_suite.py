@@ -1,7 +1,5 @@
 """Harness eval suite: schema, pass@k report, and PR-gate wiring (#6519)."""
-
 from __future__ import annotations
-
 import io
 import json
 import sys
@@ -10,16 +8,13 @@ import unittest
 import unittest.mock
 from contextlib import redirect_stdout
 from pathlib import Path
-
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
 from scripts.ci.chaos_engine_harness_eval_suite import (evaluate_suite, evaluate_task, flakiness, load_manifest, pass_at_k, pass_pow_k, summarize_usage, validate_manifest, _run_command, _run_pytest, main, )
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root  # noqa: E402
 DOC = references_root(ROOT) / "harness-learn.md"
 MANIFEST = ROOT / "evals/harness-suite/manifest.json"
 CATALOG = references_root(ROOT) / "zero-llm-catalog.md"
-
 class HarnessEvalSuiteTests(unittest.TestCase):
     def test_manifest_schema_and_coverage(self):
         document = load_manifest(MANIFEST)
@@ -33,13 +28,11 @@ class HarnessEvalSuiteTests(unittest.TestCase):
         self.assertLessEqual({"installer", "doctor", "entry", "hooks", "retrieve"}, areas)
         regression_issues = {row["source_issue"] for row in document["tasks"] if row["set"] == "regression"}
         self.assertGreaterEqual(len(regression_issues), 12)
-
     def test_pass_at_k_helper(self):
         self.assertEqual(1.0, pass_at_k([True]))
         self.assertEqual(0.0, pass_at_k([False]))
         self.assertEqual(1.0, pass_at_k([False, True]))
         self.assertEqual(0.0, pass_at_k([]))
-
     def test_pass_pow_k_and_flakiness(self):
         self.assertEqual(1.0, pass_pow_k([True]))
         self.assertEqual(0.0, pass_pow_k([False]))
@@ -51,14 +44,12 @@ class HarnessEvalSuiteTests(unittest.TestCase):
         self.assertEqual(0.0, flakiness([False, False, False]))
         self.assertEqual(1.0, flakiness([True, False, True]))
         self.assertEqual(1.0, pass_at_k([True, False, True]))
-
     def test_null_cost_is_unknown_and_not_summed(self):
         mixed = summarize_usage([{"cost_usd": None}, {"cost_usd": 2.5}])
         self.assertEqual("cost: unknown (1 of 2 trials unmeasured)", mixed)
         self.assertNotIn("2.5", mixed)
         self.assertEqual("cost: 3.500000", summarize_usage([{"cost_usd": 1.5}, {"cost_usd": 2}]), )
         self.assertEqual("cost: unknown (2 of 2 trials unmeasured)", summarize_usage([{"cost_usd": None}, {"cost_usd": None}]), )
-
     def test_k3_mixed_reports_pass_pow_and_flakiness(self):
         document = load_manifest(MANIFEST)
         tiny = {
@@ -85,7 +76,6 @@ class HarnessEvalSuiteTests(unittest.TestCase):
         self.assertIn("unknown", report["cost"])
         self.assertIsNone(row["attempts"][0]["usage"]["cost_usd"])
         self.assertIsInstance(row["attempts"][0]["usage"]["wall_s"], float)
-
     def test_k3_all_pass_and_all_fail(self):
         self.assertEqual((1.0, 1.0, 0.0), (pass_at_k([True, True, True]), pass_pow_k([True, True, True]), flakiness([True, True, True])))
         task = {"id": "reg-all-fail", "set": "regression", "area": "doctor", "source_issue": 1, "k": 3, "runner": "unittest", "module": "tests.scripts.does_not_run", }
@@ -95,7 +85,6 @@ class HarnessEvalSuiteTests(unittest.TestCase):
         self.assertEqual(0.0, row["pass_pow_k"])
         self.assertEqual(0.0, row["flakiness"])
         self.assertFalse(row["passed"])
-
     def test_timeout_is_a_failed_attempt_and_json_still_prints(self):
         document = {
             "schema_version": 1,
@@ -109,10 +98,8 @@ class HarnessEvalSuiteTests(unittest.TestCase):
             },
             "tasks": [{"id": "reg-timeout", "set": "regression", "area": "doctor", "source_issue": 1, "k": 1, "runner": "unittest", "module": "tests.scripts.does_not_run", }],
         }
-
         def hang(module, *, root, timeout):
             return _run_command([sys.executable, "-c", "import time; time.sleep(30)"], root=root, timeout=1, )
-
         with tempfile.TemporaryDirectory() as tmp:
             manifest = Path(tmp) / "manifest.json"
             manifest.write_text(json.dumps(document), encoding="utf-8")
@@ -137,7 +124,6 @@ class HarnessEvalSuiteTests(unittest.TestCase):
         self.assertEqual(1, len(report["results"][0]["attempts"]))
         self.assertIsNone(attempt["usage"]["cost_usd"])
         self.assertGreaterEqual(attempt["usage"]["wall_s"], 0.5)
-
     def test_documented_runner_and_gate(self):
         text = DOC.read_text(encoding="utf-8")
         self.assertIn("scripts/ci/chaos_engine_harness_eval_suite.py", text)
@@ -153,7 +139,6 @@ class HarnessEvalSuiteTests(unittest.TestCase):
         self.assertIn("chaos_engine_harness_eval_suite.py --json", step)
         self.assertNotIn("set +e", step)
         self.assertNotIn("-gt 1", step)
-
     def test_runner_executes_a_live_module(self):
         document = load_manifest(MANIFEST)
         task = next(row for row in document["tasks"] if row["id"] == "cap-ce-brief-fixtures")
@@ -181,11 +166,9 @@ class HarnessEvalSuiteTests(unittest.TestCase):
         self.assertIsNone(usage["cost_usd"])
         self.assertGreaterEqual(usage["wall_s"], 0.0)
         self.assertIn("unknown", report["cost"])
-
     def test_pytest_runner_executes_a_live_module(self):
         ok, output = _run_pytest("tests.scripts.test_chaos_engine_ce_brief_eval_fixtures", root=ROOT, timeout=90, )
         self.assertTrue(ok, msg=output[-2000:])
-
     def test_validate_rejects_empty_corpus(self):
         document = {
             "schema_version": 1,
@@ -201,7 +184,6 @@ class HarnessEvalSuiteTests(unittest.TestCase):
         }
         defects = validate_manifest(document)
         self.assertTrue(any("tasks" in item for item in defects))
-
     def test_evaluate_suite_reports_failure(self):
         document = load_manifest(MANIFEST)
         tiny = {
@@ -219,10 +201,8 @@ class HarnessEvalSuiteTests(unittest.TestCase):
             report = evaluate_suite(tiny, root=ROOT)
         self.assertFalse(report["passed"])
         self.assertEqual(0.0, report["pass_at_k"])
-
     def test_worker_env_strips_ambient_vars_and_isolates_tmpdir(self):
         import os
-
         probe_code = (
             "import json, os, tempfile; "
             "print(json.dumps({"
@@ -265,13 +245,11 @@ class HarnessEvalSuiteTests(unittest.TestCase):
             self.assertNotEqual("/tmp", data["tmpdir"])
             self.assertEqual(data["tmpdir"], data["tempdir"])
         self.assertNotEqual(data1["tmpdir"], data2["tmpdir"])
-
     def test_fast_temp_noexec_fallback_and_forced_worker_env_isolation(self):
         import os
         import tempfile
         import types
         from tests.support.fast_harness import fast_temp_base, isolated_worker_env, select_fast_temp_and_pycache
-
         noexec_flag = getattr(os, "ST_NOEXEC", 8)
         fake_stat = types.SimpleNamespace(f_flag=noexec_flag)
         with tempfile.TemporaryDirectory() as td:
@@ -291,7 +269,6 @@ class HarnessEvalSuiteTests(unittest.TestCase):
             self.assertEqual(str(temp_root / "grok-home.tripwire.log"), worker_env["CHAOS_ENGINE_PROTECTED_GROK_HOME_LOG"])
             for stripped in ("CHAOS_ENGINE_CONFIG_HOME", "CHAOS_ENGINE_STATE_DIR", "XDG_STATE_HOME"):
                 self.assertNotIn(stripped, worker_env)
-
             with (
                 unittest.mock.patch.object(os, "ST_NOEXEC", noexec_flag, create=True),
                 unittest.mock.patch("os.statvfs", return_value=fake_stat),
@@ -306,11 +283,9 @@ class HarnessEvalSuiteTests(unittest.TestCase):
                     tempfile.tempdir = prev
                 self.assertFalse(env_sel["TMPDIR"].startswith("/dev/shm"))
                 self.assertFalse(base_sel.startswith("/dev/shm"))
-
     def test_worker_env_isolates_home_xdg_and_localappdata_and_cleans_up(self):
         import os
         from scripts.ci.chaos_engine_harness_eval_suite import _stdlib_isolated_worker_env
-
         keys = (
             "HOME",
             "USERPROFILE",
@@ -349,7 +324,6 @@ class HarnessEvalSuiteTests(unittest.TestCase):
             self.assertNotEqual(d1[key], d2[key])
             self.assertFalse(Path(d1[key]).exists(), f"leaked worker dir for {key}: {d1[key]}")
             self.assertFalse(Path(d2[key]).exists(), f"leaked worker dir for {key}: {d2[key]}")
-
         with tempfile.TemporaryDirectory() as td:
             tr = Path(td)
             stdlib_env = _stdlib_isolated_worker_env(dirty, temp_root=tr, grok_home=tr / "gh")
@@ -358,6 +332,5 @@ class HarnessEvalSuiteTests(unittest.TestCase):
                 self.assertTrue(Path(stdlib_env[key]).is_dir())
             self.assertEqual(str(tr / "home"), stdlib_env["HOME"])
             self.assertEqual(str(tr / "home"), stdlib_env["USERPROFILE"])
-
 if __name__ == "__main__":
     unittest.main()

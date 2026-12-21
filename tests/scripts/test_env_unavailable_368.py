@@ -130,7 +130,6 @@ class EnvUnavailable368(unittest.TestCase):
         lifecycle = _load("ce_lifecycle_791", hooks_root(ROOT) / "lifecycle.py")
         cont_gate = _load("ce_cont_791", hooks_root(ROOT) / "continuation_gate.py")
 
-        # 1. ENOTCONN / Transport endpoint is not connected classifies as env-unavailable even with exit_code=1
         self.assertEqual(
             "stat",
             self.reflection.classify_env_unavailable(
@@ -147,14 +146,12 @@ class EnvUnavailable368(unittest.TestCase):
         self.assertEqual("env-unavailable", failure_class)
         self.assertEqual("git", tool)
 
-        # 2. shares_git_directory handles ENOTCONN without raising OSError
         with tempfile.TemporaryDirectory() as td:
             p = Path(td)
             (p / ".git").mkdir()
             with mock.patch.object(Path, "is_file", side_effect=OSError(errno.ENOTCONN, "Transport endpoint is not connected")):
                 self.assertFalse(self.guard.shares_git_directory(p))
 
-        # 3. lifecycle.run_hook_protocol maps ENOTCONN on Stop to exit 0 (not HOOK_PROTOCOL_ERROR / continue)
         def raise_enotconn(_event, _host):
             raise OSError(errno.ENOTCONN, "Transport endpoint is not connected")
 
@@ -179,7 +176,6 @@ class EnvUnavailable368(unittest.TestCase):
         self.assertEqual(2, rc_pre)
         self.assertIn("unavailable", (buf_pre.getvalue() + buf_err.getvalue()).casefold())
 
-        # 4. continuation_gate halts cleanly on env_unavailable
         res = cont_gate.evaluate_continuation(
             ledger_active=True,
             open_items=[{"id": "1", "status": "in-progress"}],
@@ -189,7 +185,6 @@ class EnvUnavailable368(unittest.TestCase):
         self.assertEqual(0, res["exit_code"])
         self.assertEqual("blocked: env_unavailable", res["reason"])
 
-        # 5. launch.py & launch.js Stop/SubagentStop on CWD_UNAVAILABLE exit 0 with {} (Finding #3)
         import subprocess
 
         launch_py = ROOT / "harness" / "hooks" / "launch.py"

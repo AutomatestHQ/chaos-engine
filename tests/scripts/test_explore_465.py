@@ -1,7 +1,5 @@
 """Issue 465 explore overlay checks. Each test fails if that behavior is removed."""
-
 from __future__ import annotations
-
 import fnmatch
 import hashlib
 import http.server
@@ -9,27 +7,21 @@ import json
 import os
 import threading
 from pathlib import Path
-
 import pytest
-
 from runtime.repo_layout import ensure_import_path  # noqa: E402
 ensure_import_path(Path(__file__).resolve().parents[2])
 import runtime.explore as explore
 import runtime.user_overlay as user_overlay
 from runtime.hosts import remove_retired_receipt_files
 from runtime.repo_layout import ensure_import_path, install_doc, installer_entry, references_root, runtime_root, skills_root, tool_entry  # noqa: E402
-
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests" / "fixtures" / "explore"
-
 def _install_module():
     import importlib.util
-
     spec = importlib.util.spec_from_file_location("ce_explore_install", installer_entry(ROOT, "install.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def test_user_scope_honours_home_and_skeleton_is_create_only(tmp_path, monkeypatch):
     home = tmp_path / "home"
     monkeypatch.setenv("CHAOS_ENGINE_USER_HOME", str(home))
@@ -41,7 +33,6 @@ def test_user_scope_honours_home_and_skeleton_is_create_only(tmp_path, monkeypat
     assert "README.md" not in again
     assert readme.read_text(encoding="utf-8") == "keep\n"
     assert user_overlay.user_scope_overlay() == home / ".config" / "chaos-engine" / "user-overlay"
-
 def test_ignore_follows_overlay_commit(tmp_path):
     project = tmp_path / "proj"
     project.mkdir()
@@ -50,7 +41,6 @@ def test_ignore_follows_overlay_commit(tmp_path):
     assert user_overlay.ignore_present(project)
     user_overlay.apply_ignore(project, commit=True)
     assert not user_overlay.ignore_present(project)
-
 def test_receipt_skip_keeps_an_overlay_path_named_by_an_old_receipt(tmp_path):
     project = tmp_path / "proj"
     overlay = project / ".chaos-engine-user"
@@ -60,13 +50,11 @@ def test_receipt_skip_keeps_an_overlay_path_named_by_an_old_receipt(tmp_path):
     relative = ".chaos-engine-user/README.md"
     remove_retired_receipt_files(project, {relative: b"keep\n"}, [])
     assert target.read_bytes() == b"keep\n"
-
 def test_url_classification_is_12_of_12():
     rows = json.loads((FIXTURE / "urls.json").read_text(encoding="utf-8"))
     assert len(rows) == 12
     for row in rows:
         assert explore.classify_url(row["url"]) == row["type"]
-
 def test_private_source_needs_auth_and_schema_words_are_not_secrets(tmp_path):
     project = tmp_path / "proj"
     project.mkdir()
@@ -78,7 +66,6 @@ def test_private_source_needs_auth_and_schema_words_are_not_secrets(tmp_path):
     manifest = (user_overlay.project_overlay(project) / "sources" / "manifest.yaml").read_text(encoding="utf-8")
     assert explore.secret_hits(openapi) == []
     assert explore.secret_hits(manifest) == []
-
 def test_inventory_recall_and_precision_and_sample_rule():
     scores = []
     for name in ("java-shaft", "ts-playwright", "rn-appium", "python-pytest", "monorepo"):
@@ -93,7 +80,6 @@ def test_inventory_recall_and_precision_and_sample_rule():
     labelled = json.loads((FIXTURE / "repos" / "monorepo" / "expected.json").read_text(encoding="utf-8"))
     sampled = explore.inventory(FIXTURE / "repos" / "monorepo", file_cap=2)
     assert explore.score_inventory(sampled, labelled)["recall"] >= 0.95
-
 def test_practice_draft_citations_frontmatter_and_promote_route(tmp_path):
     project = tmp_path / "proj"
     project.mkdir()
@@ -110,7 +96,6 @@ def test_practice_draft_citations_frontmatter_and_promote_route(tmp_path):
     assert "verifiedAt: 2026-12-01T00:00:00Z" in promoted
     assert "python-practices" in explore.route_names(project)
     assert "_drafts" not in "\n".join(explore.route_names(project))
-
 def test_industry_glossary_and_consult_rubric():
     glossary = (FIXTURE / "industry" / "glossary.md").read_text(encoding="utf-8")
     assert explore.glossary_missing_sources(glossary) == []
@@ -122,7 +107,6 @@ def test_industry_glossary_and_consult_rubric():
         assert len(rows) == 10
         assert explore.rubric_score(rows) >= 8
     assert explore.infer_industry("unrelated", override="banking") == {"industry": "banking", "confidence": 1.0, "override": True, }
-
 def test_lint_fails_closed_and_openapi_yields_one_entry_per_operation(tmp_path):
     project = tmp_path / "proj"
     project.mkdir()
@@ -136,7 +120,6 @@ def test_lint_fails_closed_and_openapi_yields_one_entry_per_operation(tmp_path):
     assert explore.verify_endpoints(project, document) == "quarantined"
     assert all("trust: quarantined" in path.read_text(encoding="utf-8") for path in written)
     assert explore.lint(project)
-
 def test_missing_receipt_file_is_not_a_content_edit(tmp_path):
     project = tmp_path / "proj"
     core = project / ".chaos-engine"
@@ -151,7 +134,6 @@ def test_missing_receipt_file_is_not_a_content_edit(tmp_path):
     assert user_overlay.core_edited(project) == ["skills/a.md"]
     target.unlink()
     assert user_overlay.core_edited(project) == []
-
 def test_doctor_warns_only_when_drift_is_content_edits(tmp_path):
     install = _install_module()
     project = tmp_path / "proj"
@@ -167,7 +149,6 @@ def test_doctor_warns_only_when_drift_is_content_edits(tmp_path):
     assert install.content_edit_only(project) is True
     second.unlink()
     assert install.content_edit_only(project) is False
-
 def test_injection_is_quarantined_and_entry_omits_it(tmp_path):
     project = tmp_path / "proj"
     project.mkdir()
@@ -188,7 +169,6 @@ def test_injection_is_quarantined_and_entry_omits_it(tmp_path):
     assert "os.system" not in source
     assert "subprocess" not in source
     assert explore.shell_executes_fetched() is False
-
 def test_second_sync_writes_zero_bytes_and_one_change_updates_one_document(tmp_path):
     project = tmp_path / "proj"
     project.mkdir()
@@ -206,7 +186,6 @@ def test_second_sync_writes_zero_bytes_and_one_change_updates_one_document(tmp_p
     assert third["bytes_written"] > 0
     kb = explore.load_kb(FIXTURE / "kb" / "knowledge")
     assert explore.near_duplicates(kb) == []
-
 def test_overlay_retrieve_hits_and_miss_classes(tmp_path):
     project = tmp_path / "proj"
     project.mkdir()
@@ -245,7 +224,6 @@ def test_overlay_retrieve_hits_and_miss_classes(tmp_path):
     assert user_overlay.index_state(project) == "stale"
     assert "stale-index" == explore.retrieve_overlay(project, "zzzzqqqq", index_stale=True)["miss"]
     assert set(explore.ROOMS.values()) == {"kb_domain", "kb_app", "kb_technical", "kb_skills"}
-
 def test_export_refuses_a_private_term_and_hides_internal_docs(tmp_path, monkeypatch):
     project = tmp_path / "proj"
     project.mkdir()
@@ -262,11 +240,9 @@ def test_export_refuses_a_private_term_and_hides_internal_docs(tmp_path, monkeyp
     assert code == 0
     assert "public fact" in text
     assert "internal-only-marker" not in text
-
 def test_crawl_sends_no_post_and_no_robots_disallowed_fetch(tmp_path):
     site = FIXTURE / "site"
     seen = []
-
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
             seen.append(("GET", self.path))
@@ -281,15 +257,12 @@ def test_crawl_sends_no_post_and_no_robots_disallowed_fetch(tmp_path):
             self.send_header("Content-Type", "text/html")
             self.end_headers()
             self.wfile.write(payload)
-
         def do_POST(self):  # noqa: N802
             seen.append(("POST", self.path))
             self.send_response(204)
             self.end_headers()
-
         def log_message(self, fmt, *args):
             return
-
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -304,10 +277,8 @@ def test_crawl_sends_no_post_and_no_robots_disallowed_fetch(tmp_path):
     assert all(item[0] != "POST" for item in seen)
     assert not any(row["method"] == "GET" and "/private" in row["url"] for row in report["log"])
     assert any(row["method"] == "SKIP" and "/private" in row["url"] for row in report["log"])
-
 def test_crawl_does_not_follow_a_redirect_off_origin(tmp_path):
     seen = []
-
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
             seen.append(self.path.split("?", 1)[0])
@@ -325,10 +296,8 @@ def test_crawl_does_not_follow_a_redirect_off_origin(tmp_path):
             self.send_header("Content-Type", "text/plain")
             self.end_headers()
             self.wfile.write(payload)
-
         def log_message(self, fmt, *args):
             return
-
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -339,10 +308,8 @@ def test_crawl_does_not_follow_a_redirect_off_origin(tmp_path):
         server.shutdown()
     assert "/secret" not in seen
     assert seen.count("/start") == 1
-
 def test_connector_round_trip_and_non_english_summary():
     calls = []
-
     def transport(kind, url):
         calls.append((kind, url))
         if kind == "jira":
@@ -350,7 +317,6 @@ def test_connector_round_trip_and_non_english_summary():
         if kind == "confluence":
             return {"status": "ok", "text": "wiki fact"}
         return {"status": "needs-auth"}
-
     assert transport("jira", "https://jira.example.com/browse/APP-1")["key"] == "APP-1"
     assert transport("confluence", "https://confluence.example.com/wiki/1")["text"] == "wiki fact"
     assert calls[0][0] == "jira"
@@ -361,7 +327,6 @@ def test_connector_round_trip_and_non_english_summary():
     assert summary["text"] == "نص أصلي"
     assert summary["summary"] == "نص أصلي"
     assert summary["summary_lang"] == "ar"
-
 def test_eval_report_and_promotion_gate(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     tasks = json.loads((ROOT / "evals" / "explore" / "tasks.json").read_text(encoding="utf-8"))
@@ -381,18 +346,15 @@ def test_eval_report_and_promotion_gate(tmp_path, monkeypatch):
     refused = explore.evaluate(worse)
     assert refused["promote"] is False
     assert "tokens" in refused["worse"]
-
 def test_resume_does_not_refetch_a_completed_source(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "tasks"))
     project = tmp_path / "proj"
     project.mkdir()
     sources = [{"id": "one", "body": "alpha"}, {"id": "two", "body": "beta"}]
     fetched = []
-
     def fetch(source):
         fetched.append(source["id"])
         return source["body"] + "\nretrieved_at: 2026-12-01T00:00:00Z"
-
     first = explore.run_sources(project, sources, fetch=fetch, stop_after=1)
     assert fetched == ["one"]
     second = explore.run_sources(project, sources, fetch=fetch)
@@ -402,17 +364,14 @@ def test_resume_does_not_refetch_a_completed_source(tmp_path, monkeypatch):
     again = explore.run_sources(project, sources, fetch=fetch)
     assert again["log"] == []
     assert fetched == ["one", "two"]
-
 def test_mining_and_graphify_do_not_exclude_the_overlay():
     import runtime.dependencies as dependencies
-
     install = _install_module()
     patterns = list(install.GRAPHIFY_IGNORE_DEFAULTS) + list(dependencies.MEMPALACE_OWNED_EXCLUDES)
     target = ".chaos-engine-user/knowledge/INDEX.md"
     for pattern in patterns:
         assert not fnmatch.fnmatch(target, pattern), pattern
         assert not fnmatch.fnmatch(".chaos-engine-user/", pattern), pattern
-
 def test_host_table_and_docs_name_the_overlay():
     hosts = (ROOT / "docs" / "guides" / "explore-hosts.md").read_text(encoding="utf-8")
     for host in ("claude", "codex", "grok", "gemini", "copilot", "opencode", "cursor", "antigravity", "grok-bot", "openbot"):
@@ -425,22 +384,17 @@ def test_host_table_and_docs_name_the_overlay():
     assert "tool.py explore" in skill
     provenance = (references_root(ROOT) / "harness-learn.md").read_text(encoding="utf-8")
     assert "[quarantined]" in provenance
-
 def test_tool_py_explore_and_retrieve_scope(tmp_path, monkeypatch):
     import importlib.util
-
     tool_path = tool_entry(ROOT)
     spec = importlib.util.spec_from_file_location("ce_tool_explore_465", tool_path)
     tool_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool_mod)
-
     project = tmp_path / "proj"
     project.mkdir()
     code = tool_mod._dispatch_core(ROOT, "explore", ["lint", "--project", str(project)])
     assert code == 0
     assert (project / ".chaos-engine-user" / "README.md").is_file()
     monkeypatch.setattr(tool_mod, "runtime_module", lambda root, name: runtime_root(ROOT) / name)
-    # retrieve --scope overlay on an empty project is empty-scope
     from runtime.retrieve import main as retrieve_main
-
     assert retrieve_main(["--scope", "overlay", "--project", str(project), "alphaoverlay"]) == 0

@@ -1,23 +1,17 @@
 """Waste digests, WIP caps, and the repeated-defect ratchet (#79)."""
-
 from __future__ import annotations
-
 import json
 import sys
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, references_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 sys.path.insert(0, str(runtime_root(ROOT)))
-
 import dod  # noqa: E402
 import handoff_receipt  # noqa: E402
 import session_token_usage  # noqa: E402
 import task_ledger  # noqa: E402
-
 WAIVER = "owner-2026-11-22-all-open-issues-one-pr"
-
 def test_usage_rows_carry_waste_digests_not_transcripts(tmp_path: Path):
     ledger = {
         "schemaVersion": 1,
@@ -41,7 +35,6 @@ def test_usage_rows_carry_waste_digests_not_transcripts(tmp_path: Path):
     assert card["source"] == "fixture"
     assert card["label"].startswith("fixture")
     assert card["tokenWaste"] == 120
-
 def test_handoff_receipt_stores_digests_only():
     receipt = handoff_receipt.build(
         task="gate",
@@ -59,7 +52,6 @@ def test_handoff_receipt_stores_digests_only():
     empty = handoff_receipt.build(task="gate", head_sha="abc")
     assert empty["waste"]["tokenWaste"] == "unmeasured"
     assert empty["cycleTimeSeconds"] == "unmeasured"
-
 def test_wip_caps_fail_closed_and_no_string_lifts_them():
     over = task_ledger.wip_gate(doing=2, branches=2, open_prs=2)
     assert over["ok"] is False
@@ -71,7 +63,6 @@ def test_wip_caps_fail_closed_and_no_string_lifts_them():
     assert waived["waiverAccepted"] is False
     other = task_ledger.wip_gate(doing=2, branches=1, open_prs=1, waiver="not-the-waiver")
     assert other["ok"] is False
-
 def test_ledger_view_reports_wip_and_blocks_a_repeated_defect():
     ledger = {
         "items": [
@@ -97,7 +88,6 @@ def test_ledger_view_reports_wip_and_blocks_a_repeated_defect():
     assert "fixture" in text
     assert "n≥5" in text or "n>=5" in text
     assert "Agile Manifesto" in text or "agilemanifesto.org" in text
-
 def test_seven_wastes_cycle_time_and_feedback_receipt(tmp_path: Path):
     assert len(session_token_usage.SOFTWARE_WASTES) == 7
     ledger = {
@@ -120,7 +110,6 @@ def test_seven_wastes_cycle_time_and_feedback_receipt(tmp_path: Path):
     assert receipt["feedbackReceipt"]["id"] == "fb-2"
     assert receipt["cycleTimeSeconds"] == 9
     assert "prompt" not in receipt["waste"]
-
 def test_lead_blocked_and_queue_time_and_pull_block():
     item = {"createdAt": 0, "startedAt": 10, "finishedAt": 40, "blockedTimeSeconds": 5}
     times = task_ledger.flow_times(item)

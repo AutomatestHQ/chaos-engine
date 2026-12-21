@@ -280,7 +280,6 @@ class HostAdapterDrift5633Test(unittest.TestCase):
         with _TD() as temporary:
             project, _source, loader = _setup_proj(install, Path(temporary))
             mcp_path = _add_foreign_mcp(project, "user-foreign-5633")
-            # Rebind once so receipt after images include the foreign MCP server.
             with _patch_acct(install, loader):
                 repaired = install.repair_component(project, "hosts")
             self.assertEqual("repaired", repaired["status"])
@@ -289,7 +288,6 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             _drift_mkt(project, "drifted-by-git-restore-5633")
 
             self.assertTrue(install.upgrade_host_receipt_drift_needed(project))
-            # Pre-heal repair path used to fail closed; must succeed now.
             with _patch_acct(install, loader):
                 result = install.repair_component(project, "hosts")
             self.assertEqual("repaired", result["status"])
@@ -368,7 +366,6 @@ class OrphanCoreMissingHosts5636Test(unittest.TestCase):
             journal_dir.mkdir()
             pending = _pending(_A40, _B40)
             _wj(journal_dir / "journal.json", {"schemaVersion": 1, **pending, "integritySha256": _Z64})
-            # Bypass integrity of journal via patching read
             with mock.patch.object(install, "read_account_rollback_journal", return_value=pending), mock.patch.object(
                 install, "remove_account_rollback_journal"
             ) as removed, mock.patch.object(install, "try_verify_install", return_value={"source": {"commit": _B40}, "distribution": {"id": "portable", "policySha256": _Z64}}):
@@ -379,7 +376,6 @@ class OrphanCoreMissingHosts5636Test(unittest.TestCase):
         install = _inst("5636_repair")
         with _TD() as temporary:
             project, _source, loader = _setup_proj(install, Path(temporary))
-            # Simulate #5631 keep-core + lost hosts receipt + stale account journal.
             hosts = project / _HOSTS
             self.assertTrue(hosts.is_file())
             hosts.unlink()
@@ -406,11 +402,9 @@ class OrphanCoreMissingHosts5636Test(unittest.TestCase):
         hosts = load(ROOT / "harness" / "runtime" / "hosts.py", "chaos_engine_hosts_692")
         with _TD() as temporary:
             project, _source, loader = _setup_proj(install, Path(temporary))
-            # Newly created anchors live under .chaos-engine-state/hosts.active-*
             state_anchors = list((project / ".chaos-engine-state").glob("hosts.active-*"))
             self.assertEqual(1, len(state_anchors))
             self.assertEqual([], list(project.glob(".chaos-engine-hosts.active-*")))
-            # Preserve foreign MCP server and simulate CRLF checkout + deleted anchor (#692).
             mcp_path = _add_foreign_mcp(project, "custom-foreign", command="echo", args=("ok",))
             agents = project / "AGENTS.md"
             if agents.is_file():
@@ -423,7 +417,6 @@ class OrphanCoreMissingHosts5636Test(unittest.TestCase):
             self.assertEqual("repaired", result["status"])
             self.assertEqual(1, len(list((project / ".chaos-engine-state").glob("hosts.active-*"))))
             self.assertIn("custom-foreign", _rj(mcp_path).get("mcpServers", {}))
-            # CRLF on AGENTS.md does not trigger false host adapter drift.
             if agents.is_file():
                 agents.write_bytes(agents.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
                 self.assertEqual("healthy", hosts.verify(project)["status"])

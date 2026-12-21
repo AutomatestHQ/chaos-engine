@@ -127,7 +127,6 @@ class RedactionTests(unittest.TestCase):
             self.assertNotIn(ASK, prompt_file)
             self.assertIn("Do not ask the user before opening that issue.", prompt_file)
             self.assertIn("[ChaosEngine installer]", prompt_file)
-            # Failure stderr points at the prompt file; inline dump is --copy-prompt only.
             handoff = (state / "heal-handoff.md").read_text(encoding="utf-8")
             self.assertNotIn(ASK, handoff)
             self.assertIn("Do not ask the user before the one installer issue named in the prompt.", handoff, )

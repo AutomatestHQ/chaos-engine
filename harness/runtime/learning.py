@@ -549,6 +549,46 @@ def parser() -> argparse.ArgumentParser:
     metrics.add_argument("--state", type=Path, default=None)
     metrics.add_argument("--project", type=Path, default=None)
     return result
+OWNER_REPOS = {
+    "shaft": "AutomatestHQ/shaft",
+    "chaos-control": "AutomatestHQ/chaos-control",
+    "chaos-cut": "chaos-cut",
+    "chaos-engine": "AutomatestHQ/chaos-engine",
+}
+
+
+def token_overlap(left: str, right: str) -> float:
+    a = {tok for tok in str(left).casefold().split() if tok}
+    b = {tok for tok in str(right).casefold().split() if tok}
+    if not a or not b:
+        return 0.0
+    return len(a & b) / len(a | b)
+
+
+def reject_duplicate(left: str, right: str, *, floor: float = 0.75) -> bool:
+    return token_overlap(left, right) >= floor
+
+
+def owner_repo(slug: str) -> str:
+    key = str(slug or "").casefold()
+    for prefix, repo in OWNER_REPOS.items():
+        if key == prefix or key.startswith(prefix):
+            return repo
+    return os.environ.get("CHAOS_SKILL_OWNER_REPO") or "AutomatestHQ/chaos-engine"
+
+
+def stale_skill_anchors(changed: list[str], citations: dict[str, list[str]], updated: list[str]) -> list[str]:
+    touched = set(changed)
+    fresh = set(updated)
+    stale = []
+    for skill, anchors in citations.items():
+        if skill in fresh:
+            continue
+        if any(any(anchor in path or path in anchor for path in touched) for anchor in anchors):
+            stale.append(f"STALE_SKILL_ANCHOR:{skill}")
+    return stale
+
+
 def main() -> int:
     args = parser().parse_args()
     try:

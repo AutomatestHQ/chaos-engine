@@ -1,10 +1,8 @@
 """Arm the repository guard for every tests.scripts run (#6239, #6249).
-
 Some tests drive SessionStart, whose session-worktree setup checks out the
 default branch, hard-resets it, and cleans it. Against the real checkout that
 destroys uncommitted work. Importing this package (unittest and pytest both do)
 does two things:
-
 1. Sets CHAOS_ENGINE_TEST_REPO_GUARD to this repository's git common dir, so
    scripts/agents/session_worktree.py refuses checkout/reset/clean/worktree
    changes anywhere except temp fixtures. Child processes inherit it. Store
@@ -12,20 +10,15 @@ does two things:
 2. Records branch, HEAD, porcelain status, and registered worktrees, and at
    exit fails the run (exit 70) if any of them changed.
 """
-
 from __future__ import annotations
-
 import atexit
 import os
 import subprocess  # nosec B404 - fixed read-only git queries.
 import sys
 from pathlib import Path
-
 from . import repo_state_guard
-
 GUARD_ENV = "CHAOS_ENGINE_TEST_REPO_GUARD"
 REPOSITORY = Path(__file__).resolve().parents[2]
-
 def _git(*arguments: str) -> str | None:
     try:
         completed = subprocess.run(  # nosec B603 B607 - fixed read-only git argv.
@@ -39,7 +32,6 @@ def _git(*arguments: str) -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     return completed.stdout if completed.returncode == 0 else None
-
 def repository_state() -> dict | None:
     head, branch, status = (
         _git("rev-parse", "HEAD"),
@@ -53,7 +45,6 @@ def repository_state() -> dict | None:
         "branch": branch.strip(),
         "dirty": frozenset(line for line in status.splitlines() if line.strip()),
     }
-
 def destroyed_work(before: dict, after: dict) -> list[str]:
     """Name what the run destroyed. New files are fine; lost edits are not."""
     reasons = []
@@ -65,7 +56,6 @@ def destroyed_work(before: dict, after: dict) -> list[str]:
     if lost:
         reasons.append("local edits discarded: " + ", ".join(lost[:10]))
     return reasons
-
 def _arm() -> None:
     common = _git("rev-parse", "--git-common-dir")
     if common is None:
@@ -87,7 +77,6 @@ def _arm() -> None:
     if not before:
         return
     owner = os.getpid()
-
     def verify() -> None:
         if os.getpid() != owner:
             return
@@ -105,7 +94,5 @@ def _arm() -> None:
             )
             sys.stderr.flush()
             os._exit(70)
-
     atexit.register(verify)
-
 _arm()

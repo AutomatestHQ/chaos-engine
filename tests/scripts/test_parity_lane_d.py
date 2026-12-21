@@ -1,6 +1,5 @@
 """Lane D regression tests: host parity, backstop git hooks, env registry, and installer."""
 from __future__ import annotations
-
 import ast
 import importlib.util
 import json
@@ -9,12 +8,10 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 RUNTIME = HARNESS / "runtime"
 HOOKS = HARNESS / "hooks"
-
 def _load(name: str, path: Path):
     for extra in (str(HARNESS), str(RUNTIME), str(ROOT)):
         if extra not in sys.path:
@@ -25,28 +22,23 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 def test_install_options_hosts_and_addons_parity() -> None:
     opts = _load("ce_lane_d_install_options", RUNTIME / "install_options.py")
     assert "openbot" in opts.HOST_IDS
     assert len(opts.HOST_IDS) >= 10
     for addon in ("job-search", "owned-channel-comms", "secure-by-design"):
         assert addon in opts.ADDON_IDS
-
 def test_canonical_instruction_only_hosts_and_hosts_part02() -> None:
     hosts = _load("ce_lane_d_hosts", RUNTIME / "hosts.py")
     overlay = _load("ce_lane_d_overlay", RUNTIME / "worktree_overlay.py")
     just = _load("ce_lane_d_just", HOOKS / "retrieve_justification.py")
     learn = _load("ce_lane_d_learn", RUNTIME / "learning_session.py")
-
     assert {"grok-bot", "independent-bot", "openbot"} <= set(hosts.INSTRUCTION_ONLY_HOST_IDS)
     assert {"grok-bot", "openbot"} <= set(overlay.INSTRUCTION_ONLY_HOSTS)
     assert {"grok-bot", "independent-bot", "openbot"} <= set(just.INSTRUCTION_ONLY_HOSTS)
     assert {"grok-bot", "independent-bot", "openbot"} <= set(learn.INSTRUCTION_ONLY_HOSTS)
-
     assert ".grok/rules/testing.md" in hosts.TESTING_RULE_PATHS
     assert "paths:" in hosts.testing_rule_text(".grok/rules/testing.md")
-
     assert hosts.mempalace_mcp_arguments(None) == [".chaos-engine/tool.py", "mempalace-mcp"]
     assert hosts.mempalace_mcp_arguments(None, light=True) == [
         ".chaos-engine/tool.py",
@@ -54,30 +46,25 @@ def test_canonical_instruction_only_hosts_and_hosts_part02() -> None:
         "--mcp",
         "light",
     ]
-
 def test_host_adapter_schema_and_grok_conformance() -> None:
     schema = json.loads((HARNESS / "schemas" / "host-adapter.v1.json").read_text(encoding="utf-8"))
     by_id = {row["id"]: row for row in schema["hosts"]}
     assert by_id["opencode"]["entry_point"] == "hooks/launch.py"
     for host_id in ("gemini", "copilot", "cursor", "opencode"):
         assert "UserPromptSubmit" in by_id[host_id]["hooks"]
-
     eval_doc = json.loads((ROOT / "evals" / "host-doc-conformance.json").read_text(encoding="utf-8"))
     grok = next(row for row in eval_doc["hook_events"] if row.get("host") == "grok")
     assert "stays false" not in grok["blocks"].lower()
     assert "true" in grok["blocks"].lower()
-
 def test_git_hooks_identity_paths_and_backstop_behavior(tmp_path: Path) -> None:
     gh = _load("ce_lane_d_git_hooks", RUNTIME / "git_hooks.py")
     pre_commit = gh.hook_text("pre-commit")
     assert "$ROOT/.chaos-engine/runtime/commit_identity.py" in pre_commit
     assert "$ROOT/harness/runtime/commit_identity.py" in pre_commit
-
     push_script = gh.hook_text("pre-push", backstop=True)
     assert "obs.json" not in push_script
     assert "$ROOT/tool.py" not in push_script
     assert "pre-done --gate" in push_script
-
     repo = tmp_path / "repo"
     repo.mkdir()
     git = lambda *args: subprocess.run(
@@ -94,15 +81,12 @@ def test_git_hooks_identity_paths_and_backstop_behavior(tmp_path: Path) -> None:
     git("add", "app.txt")
     git("commit", "-q", "-m", "c2")
     sha2 = git("rev-parse", "HEAD").stdout.strip()
-
     installed = gh.install_secret_guard(repo, RUNTIME / "secret_guard.py")
     assert installed["status"] == "installed"
     bs = gh.install_backstop(repo, ["cursor"])
     assert bs["status"] == "installed"
     hooks_dir = Path(bs["hooksPath"])
-
     push_env = {**os.environ, "CHAOS_ALLOW_MAIN_PUSH": "1"}
-    # Fast-forward push to main is allowed by _BACKSTOP_PUSH.
     ff = subprocess.run(
         [str(hooks_dir / "pre-push"), "origin", "https://example.invalid/repo.git"],
         cwd=repo,
@@ -113,8 +97,6 @@ def test_git_hooks_identity_paths_and_backstop_behavior(tmp_path: Path) -> None:
         check=False,
     )
     assert ff.returncode == 0, ff.stdout + ff.stderr
-
-    # Non-fast-forward force-push to main is blocked by _BACKSTOP_PUSH.
     nff = subprocess.run(
         [str(hooks_dir / "pre-push"), "origin", "https://example.invalid/repo.git"],
         cwd=repo,
@@ -126,8 +108,6 @@ def test_git_hooks_identity_paths_and_backstop_behavior(tmp_path: Path) -> None:
     )
     assert nff.returncode == 1
     assert "force-push-without-approval" in (nff.stdout + nff.stderr)
-
-    # Non-Python test-weakening markers are blocked in pre-commit backstop.
     for fname, snippet in (
         ("a.test.js", "it.skip('flaky', () => {});\n"),
         ("ATest.java", "@Disabled\nvoid t() {}\n"),
@@ -143,21 +123,17 @@ def test_git_hooks_identity_paths_and_backstop_behavior(tmp_path: Path) -> None:
         assert "test-weakening" in res.stdout
         git("reset", "-q", "HEAD", fname)
         (repo / fname).unlink()
-
 def test_env_registry_addons_and_docs_drift() -> None:
     reg = json.loads((RUNTIME / "env_registry.json").read_text(encoding="utf-8"))
     for addon in ("job-search", "owned-channel-comms", "secure-by-design"):
         assert addon in reg["addon_flags"]
     drift = _load("ce_lane_d_docs_drift", ROOT / "scripts" / "ci" / "docs_drift.py")
     assert drift.gate_findings(ROOT, None) == []
-
 def test_install_sh_quoting_nonce_cleanup_and_zero_byte_shim(tmp_path: Path) -> None:
     sh = shutil.which("sh")
     assert sh
     syntax = subprocess.run([sh, "-n", str(ROOT / "install.sh")], capture_output=True, text=True, check=False)
     assert syntax.returncode == 0, syntax.stderr
-
-    # Forwarded flag with spaces survives without word-splitting.
     env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
     env["CHAOS_ENGINE_ARGV_ONLY"] = "1"
     env.pop("CHAOS_ENGINE_RESOLVE_ONLY", None)
@@ -173,8 +149,6 @@ def test_install_sh_quoting_nonce_cleanup_and_zero_byte_shim(tmp_path: Path) -> 
     assert res.returncode == 0, res.stderr
     forwarded = res.stdout.splitlines()[-1]
     assert f"'{ca_path}'" in forwarded
-
-    # Zero-byte python3 shim is rejected and ce-py-nonce.* is cleaned up.
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     zero_shim = fake_bin / "python3"
@@ -198,7 +172,6 @@ def test_install_sh_quoting_nonce_cleanup_and_zero_byte_shim(tmp_path: Path) -> 
     assert probe.returncode == 0, probe.stderr
     assert probe.stdout.strip() == "python"
     assert not list(tmp_dir.glob("ce-py-nonce.*"))
-
 def test_bootstrap_deduplicated_detect_install_hosts() -> None:
     part_defs = []
     for part in sorted((ROOT / "installer" / "bootstrap_parts").glob("*.py")):
@@ -207,13 +180,11 @@ def test_bootstrap_deduplicated_detect_install_hosts() -> None:
             if isinstance(node, ast.FunctionDef) and node.name == "detect_install_hosts":
                 part_defs.append(part.name)
     assert part_defs == ["03.py"]
-
     boot_tree = ast.parse((ROOT / "installer" / "bootstrap.py").read_text(encoding="utf-8"))
     boot_defs = [
         n for n in boot_tree.body if isinstance(n, ast.FunctionDef) and n.name == "detect_install_hosts"
     ]
     assert len(boot_defs) == 1
-
     check = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "ci" / "build_bootstrap.py"), "--check"],
         cwd=ROOT,
@@ -222,7 +193,6 @@ def test_bootstrap_deduplicated_detect_install_hosts() -> None:
         check=False,
     )
     assert check.returncode == 0, check.stderr
-
 def test_adv_install_sh_quote_arg_no_injection(tmp_path: Path) -> None:
     import subprocess
     script = (

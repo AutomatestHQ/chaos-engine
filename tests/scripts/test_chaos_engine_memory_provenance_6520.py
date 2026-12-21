@@ -1,15 +1,11 @@
 """#6520: learned items carry origin + trust; quarantine blocks retrieve/promotion."""
-
 from __future__ import annotations
-
 import importlib.util
 import pathlib
 import tempfile
 import unittest
-
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, runtime_root  # noqa: E402
-
 def load(path: pathlib.Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -17,13 +13,11 @@ def load(path: pathlib.Path, name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 class MemoryProvenanceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.prov = load(runtime_root(ROOT) / "memory_provenance.py", "ce_mem_prov_6520")
         cls.heuristics = load(runtime_root(ROOT) / "heuristics.py", "ce_heuristics_6520")
-
     def test_reference_and_permanent_rule(self):
         refs = references_root(ROOT)
         text = (refs / "harness-learn.md").read_text(encoding="utf-8")
@@ -31,18 +25,15 @@ class MemoryProvenanceTest(unittest.TestCase):
         self.assertIn("AgentPoison", text)
         permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
         self.assertIn("harness-learn.md#memory-provenance-trust-and-quarantine", permanent)
-
     def test_untrusted_origin_stamps_quarantined(self):
         fields = self.prov.stamp_fields(origin="web")
         self.assertEqual(fields["origin"], "web")
         self.assertEqual(fields["trust"], "quarantined")
         with self.assertRaises(ValueError):
             self.prov.stamp_fields(origin="web", trust="trusted")
-
     def test_trusted_origin_stamps_trusted(self):
         fields = self.prov.stamp_fields(origin="learning-session")
         self.assertEqual(fields["trust"], "trusted")
-
     def test_retrieve_skips_quarantined(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = pathlib.Path(tmp)
@@ -56,7 +47,6 @@ class MemoryProvenanceTest(unittest.TestCase):
             ids = {item["id"] for item in top}
             self.assertIn(trusted["id"], ids)
             self.assertNotIn(quarantined["id"], ids)
-
     def test_verify_makes_retrievable_and_promotable(self):
         item = {"id": "x", "text": "from web", "origin": "web", "trust": "quarantined"}
         self.assertFalse(self.prov.is_retrievable(item))
@@ -65,12 +55,10 @@ class MemoryProvenanceTest(unittest.TestCase):
         self.assertEqual(verified["trust"], "verified")
         self.assertTrue(self.prov.is_retrievable(verified))
         self.assertTrue(self.prov.is_promotable(verified))
-
     def test_legacy_items_without_provenance_remain_retrievable(self):
         legacy = {"id": "legacy1", "text": "old heuristic", "source": "learning-session", "at": 1}
         self.assertTrue(self.prov.is_retrievable(legacy))
         self.assertTrue(self.prov.is_promotable(legacy))
-
     def test_doctor_summary_counts_quarantine(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = pathlib.Path(tmp)
@@ -85,7 +73,6 @@ class MemoryProvenanceTest(unittest.TestCase):
             doctor = self.heuristics.doctor_heuristics_summary(project)
             self.assertIn("provenance", doctor)
             self.assertEqual(doctor["provenance"]["quarantined"], 1)
-
     def test_474_org_hub_provenance_verified_retrievable_not_promotable(self):
         self.assertIn("org-hub", self.prov.ORIGINS)
         self.assertNotIn("org-hub", self.prov.TRUSTED_ORIGINS)
@@ -99,6 +86,5 @@ class MemoryProvenanceTest(unittest.TestCase):
         self.assertTrue(self.prov.is_promotable(self.prov.promote_local(item, by="owner")))
         nested = {"origin": None, "trust": None, "provenance": {"origin": "org-hub", "trust": "verified", "verifiedBy": "ci", "verifiedAt": 1}}
         self.assertEqual("org-hub", self.prov.read_provenance(nested)["origin"])
-
 if __name__ == "__main__":
     unittest.main()

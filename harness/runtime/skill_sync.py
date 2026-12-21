@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 from runtime import client_name_scrub
+from runtime.skill_federation import RETIRED as _RETIRED_SKILLS  # noqa: F401
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _MACHINE_PATH_RE = re.compile(r"(?:/workspace/(?!research/generalized-)(?=[A-Za-z0-9_-])|/home/(?=[A-Za-z0-9_-])|/Users/(?=[A-Za-z0-9_-])|[A-Za-z]:\\Users\\(?=[A-Za-z0-9_-]))")
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@(?!example\.(?:com|invalid|org)\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
@@ -552,7 +553,25 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--verify-privacy", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--export-profile", default="")
+    p.add_argument("--prune-retired", action="store_true")
     a = p.parse_args(argv)
+    if a.export_profile == "gemini-portable":
+        from runtime.skill_federation import export_gemini_portable
+        if a.verify_privacy:
+            code, payload = run_skill_sync(verify_privacy=True, dry_run=a.dry_run, host=a.host)
+            if code != 0: return code
+        dest = a.export_to or Path("gemini-portable")
+        if a.dry_run:
+            print(json.dumps({"dry_run": True, "dest": str(dest), "profile": "gemini-portable"})); return 0
+        print(json.dumps(export_gemini_portable(dest)))
+        return 0
+    if a.prune_retired:
+        from runtime.skill_federation import prune_retired
+        root = Path(__file__).resolve().parents[2]
+        skills = root / "harness" / "skills"
+        print(json.dumps(prune_retired(skills, dry_run=True)))
+        return 0
     if a.import_from is None and a.export_to is None and not a.verify_privacy:
         print("usage: tool.py skill-sync [--import-from DIR] [--export-to DIR] [--host HOST] [--verify-privacy] [--dry-run]", file=sys.stderr)
         return 2

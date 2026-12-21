@@ -673,6 +673,15 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
         is_git = (project / ".git").exists()
         status = "pass" if (health_status == "pass" and reason != "not installed") else ("skipped" if not is_git else "needs-heal")
         payload = {"status": status, "scope": scope, "project": str(project), "reason": reason}
+        try:
+            import importlib
+            fed = importlib.import_module("runtime.skill_federation")
+            skills = Path(project) / "harness" / "skills"
+            if not skills.is_dir():
+                skills = Path(__file__).resolve().parents[1] / "skills"
+            payload["retired"] = fed.prune_retired(skills, dry_run=True)
+        except Exception as exc:
+            payload["retired"] = {"error": str(exc)}
         if json_out:
             print(json.dumps(payload, sort_keys=True))
         else:

@@ -1,7 +1,5 @@
 """Issue 621: activate before verify, conditional self-heal, named blockers."""
-
 from __future__ import annotations
-
 import importlib.util
 import inspect
 import io
@@ -10,12 +8,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
-
 def _load():
     spec = importlib.util.spec_from_file_location("ce_boot_621", installer_entry(ROOT, "bootstrap.py"))
     module = importlib.util.module_from_spec(spec)
@@ -23,9 +19,7 @@ def _load():
         raise RuntimeError("bootstrap.py")
     spec.loader.exec_module(module)
     return module
-
 BOOT = _load()
-
 def _doctor(status, name=None, reason="drift"):
     if status == "healthy":
         return {"status": "healthy", "commit": "b" * 40, "components": {"core": {"status": "healthy"}}, }
@@ -35,7 +29,6 @@ def _doctor(status, name=None, reason="drift"):
         "components": {name: {"status": "recovery-required", "taskImpact": "required", "detail": reason, }},
         "escalatingChecks": [{"name": name, "status": "recovery-required", "reason": reason, "fixNext": "repair", }],
     }
-
 class Issue621SelfHealTests(unittest.TestCase):
     def test_step_order_activates_before_verify(self):
         ops = BOOT._install_operations(False, False)
@@ -43,7 +36,6 @@ class Issue621SelfHealTests(unittest.TestCase):
         self.assertLess(ops.index("Activate clients"), ops.index("Verify"))
         self.assertLess(ops.index("Verify"), ops.index("Optimize"))
         self.assertNotIn("Self-heal failed checks", ops)
-
     def test_healthy_verify_hides_self_heal(self):
         installer = mock.Mock()
         installer.doctor_with_dependencies.return_value = _doctor("healthy")
@@ -71,16 +63,13 @@ class Issue621SelfHealTests(unittest.TestCase):
         done = reporter.completed_operations
         self.assertLess(done.index("Activate clients"), done.index("Verify"))
         self.assertLess(done.index("Verify"), done.index("Optimize"))
-
     def test_self_heal_prints_names_and_maps_repair(self):
         calls = {"n": 0}
-
         def doctor(_project, verify_clients=False):
             calls["n"] += 1
             if calls["n"] == 1:
                 return _doctor("recovery-required", "mempalace-config", "config drift")
             return _doctor("healthy")
-
         installer = mock.Mock()
         installer.doctor_with_dependencies.side_effect = doctor
         installer.repair_component.return_value = {"status": "repaired"}
@@ -118,7 +107,6 @@ class Issue621SelfHealTests(unittest.TestCase):
         self.assertIn("phase=\"heal\"", source)
         self.assertIn("ensure_mempalace_project_config", source)
         self.assertIn("REPAIRABLE_COMPONENTS", inspect.getsource(BOOT._mapped_repair_name))
-
     def test_failure_names_blockers(self):
         doctor = _doctor("recovery-required", "hosts", "receipt missing")
         error = BOOT.InstallHealthError("Verify", doctor)
@@ -126,7 +114,6 @@ class Issue621SelfHealTests(unittest.TestCase):
         self.assertIn("hosts", text)
         self.assertIn("receipt missing", text)
         self.assertIn("CE-INSTALL-FAILED", BOOT.install_failure_code(error) if hasattr(BOOT, "install_failure_code") else "CE-INSTALL-FAILED")
-
     def test_722_final_doctor_unhealthy_clears_verify_checkmark_and_self_heals_graphify(self):
         """#722: degraded graphify triggers self-heal; persistent final unhealthy clears [✓] Verify installation."""
         installer = mock.Mock()
@@ -145,7 +132,6 @@ class Issue621SelfHealTests(unittest.TestCase):
             ],
         }
         self.assertTrue(BOOT._required_install_unhealthy(degraded_graphify))
-
         stream = io.StringIO()
         reporter = BOOT.InstallReporter(stream=stream)
         with tempfile.TemporaryDirectory() as tmp:
@@ -170,7 +156,6 @@ class Issue621SelfHealTests(unittest.TestCase):
                 )
         self.assertEqual("installed", result["status"])
         installer.repair_component.assert_called_with(project, "graphify")
-
         stream2 = io.StringIO()
         reporter2 = BOOT.InstallReporter(stream=stream2)
         with tempfile.TemporaryDirectory() as tmp:
@@ -192,7 +177,6 @@ class Issue621SelfHealTests(unittest.TestCase):
                     )
         self.assertNotIn("Verify", reporter2.completed_operations)
         self.assertEqual("Verify", reporter2.failed_operation)
-
     def test_722_fit_visible_preserves_ansi_and_failure_panel_aligns_tree(self):
         row = "\x1b[2mProject   \x1b[0m /very/long/path/to/some/nested/workspace"
         for width in (32, 48, 52):

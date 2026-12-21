@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Wave 2 Lane 2A (#893) tests: ChaosBrain Skill Index, Immutability Guard, DSL Overrides, CE-SKILL-01..07 & 8-Provider Compilers."""
-
 from __future__ import annotations
-
 import json
 import os
 import shutil
@@ -11,19 +9,15 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
-
 import pytest
-
 REPO = Path(__file__).resolve().parents[2]
 HARNESS = REPO / "harness"
 if str(HARNESS) not in sys.path:
     sys.path.insert(0, str(HARNESS))
-
 from hooks import entry_gate  # noqa: E402
 from rules import self_modify  # noqa: E402
 from rules.operation_boundary_pkg import policy  # noqa: E402
 from runtime import chaosbrain_heal, hook_surfaces, hosts, skill_brain_index, skill_overrides, skill_sync, user_layer  # noqa: E402
-
 def _init_project(root: Path) -> Path:
     """Create a realistic minimal ChaosEngine project tree with 4 brain pillars + skills."""
     ce = root / ".chaos-engine"
@@ -71,20 +65,16 @@ def _init_project(root: Path) -> Path:
     conn.commit()
     conn.close()
     return root
-
 def test_skill_brain_index_mempalace_graphify_and_sub50ms_warm_cache(tmp_path: Path) -> None:
     proj = _init_project(tmp_path)
     cold = skill_brain_index.ensure_skills_indexed(proj)
     assert cold["ok"] is True
     assert cold["cached"] is False
     assert cold["skill_count"] >= 3
-
-    # Verify MemPalace chaos_skills triples & tunnels in knowledge_graph.sqlite3 AND non-pollution of chroma.sqlite3
     chroma = sqlite3.connect(proj / ".chaos-engine-state" / "mempalace" / "chroma.sqlite3")
     chroma_triples = chroma.execute("SELECT subject, predicate, object FROM kg_triples").fetchall()
     chroma.close()
     assert chroma_triples == [("src:app.py", "uses", "python")]
-
     kg_conn = sqlite3.connect(proj / ".chaos-engine-state" / "mempalace" / "knowledge_graph.sqlite3")
     triples = kg_conn.execute("SELECT subject, predicate, object, wing, room FROM triples").fetchall()
     tunnels = kg_conn.execute("SELECT source_room, target_room, label, wing FROM tunnels").fetchall()
@@ -93,23 +83,17 @@ def test_skill_brain_index_mempalace_graphify_and_sub50ms_warm_cache(tmp_path: P
     assert any(s == "skill:testing-probe" and p == "has_ref" and o.endswith("references/partitions.md") and w == "chaos_skills" for s, p, o, w, _ in triples)
     assert any(s == "skill:sample-addon" and p == "triggers_on" and w == "chaos_skills" for s, p, _, w, _ in triples)
     assert any(t[1].startswith("kb_dsl:") and t[3] == "chaos_skills" for t in tunnels)
-
-    # Verify Graphify skill: / skill-ref: nodes & preserved code nodes
     gdoc = json.loads((proj / "graphify-out" / "graph.json").read_text(encoding="utf-8"))
     node_ids = {n["id"] for n in gdoc["nodes"]}
     assert "src:app.py" in node_ids
     assert "skill:testing-probe" in node_ids
     assert "skill-ref:testing-probe/partitions.md" in node_ids
     assert any(e["source"] == "skill:testing-probe" and e["relation"] == "has_reference" for e in gdoc["edges"])
-
-    # Warm query must hit cache under 50 ms
     warm = skill_brain_index.query_skills(proj, "pytest playwright boundary", top_k=2)
     assert warm["cached"] is True
     assert warm["elapsed_ms"] < 50.0
     assert warm["results"][0]["slug"] == "testing-probe"
     assert any(ref.endswith("references/partitions.md") for ref in warm["results"][0]["references"])
-
-    # CLI checks: tool.py brain skill & tool.py retrieve --store skills
     proc_brain = subprocess.run(
         [sys.executable, str(HARNESS / "tool.py"), "brain", "skill", "selenium migration", "--project", str(proj), "--json"],
         cwd=REPO,
@@ -121,7 +105,6 @@ def test_skill_brain_index_mempalace_graphify_and_sub50ms_warm_cache(tmp_path: P
     assert brain_out["cached"] is True
     assert brain_out["elapsed_ms"] < 50.0
     assert brain_out["results"][0]["slug"] == "sample-addon"
-
     proc_ret = subprocess.run(
         [sys.executable, str(HARNESS / "tool.py"), "retrieve", "--store", "skills", "pytest boundary", "--project", str(proj)],
         cwd=REPO,
@@ -133,8 +116,6 @@ def test_skill_brain_index_mempalace_graphify_and_sub50ms_warm_cache(tmp_path: P
     assert ret_out["store"] == "skills"
     assert ret_out["status"] == "used"
     assert ret_out["hits"][0]["slug"] == "testing-probe"
-
-    # Mutating an active addon invalidates cache key & re-indexes cleanly
     (proj / "addons" / "sample-addon" / "SKILL.md").write_text(
         "---\nname: sample-addon\ndescription: Updated addon with graphql contract testing.\n---\n",
         encoding="utf-8",
@@ -142,7 +123,6 @@ def test_skill_brain_index_mempalace_graphify_and_sub50ms_warm_cache(tmp_path: P
     reindexed = skill_brain_index.ensure_skills_indexed(proj)
     assert reindexed["cached"] is False
     assert reindexed["cache_key"] != cold["cache_key"]
-
 def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     proj = tmp_path / "repo"
     proj.mkdir()
@@ -155,12 +135,10 @@ def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path, 
     for top_name in ("VERSION", "LICENSE"):
         if (REPO / top_name).is_file():
             shutil.copy2(REPO / top_name, src / top_name)
-    # Import installer from clean staged source
     inst_ns = __import__("importlib.util").util.spec_from_file_location("ce_test_inst_893", src / "installer" / "install.py")
     assert inst_ns is not None and inst_ns.loader is not None
     inst = __import__("importlib.util").util.module_from_spec(inst_ns)
     inst_ns.loader.exec_module(inst)
-
     target = inst.install(proj, src, commit, distribution="portable")
     integrity = target / "manifests" / "skills-integrity.sha256"
     assert integrity.is_file()
@@ -168,19 +146,13 @@ def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path, 
     assert any(line.endswith("  identity.md") for line in lines)
     assert any("  skills/" in line for line in lines)
     assert any("  companions/" in line for line in lines)
-
-    # Sealed files must be read-only (no write bits on file mode)
     id_mode = stat.S_IMODE((target / "identity.md").stat().st_mode)
     assert (id_mode & 0o222) == 0
     assert inst.verify_payload_report(proj)["status"] == "ok"
-
-    # Upgrade to commit b must unlock, replace, re-emit integrity & re-seal cleanly
     commit_b = "b" * 40
     inst.install(proj, src, commit_b, distribution="portable")
     assert (stat.S_IMODE((target / "identity.md").stat().st_mode) & 0o222) == 0
     assert inst.verify_payload_report(proj)["status"] == "ok"
-
-    # Direct write guards across self_modify, operation_boundary_pkg.policy, and entry_gate
     for blocked_path in (
         str(proj / ".chaos-engine" / "skills" / "explore" / "SKILL.md"),
         ".chaos-engine/companions/ethics-card.md",
@@ -188,15 +160,12 @@ def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path, 
     ):
         msg = self_modify.chaosskills_write_guard("Write", {"file_path": blocked_path}, root=proj)
         assert msg is not None and "tool.py dsl override-skill" in msg
-
         blocks = policy.write_blocks(proj, "Edit", {"file_path": blocked_path})
         assert any("ChaosSkills immutable" in b and "tool.py dsl override-skill" in b for b in blocks)
-
         gate = entry_gate.check_pretool("Write", {"file_path": blocked_path}, root=proj)
         assert isinstance(gate, str)
         assert "ChaosSkills immutable" in gate
         assert "tool.py dsl override-skill" in gate
-
     bash_blocks = policy.command_blocks(proj, "echo hack >> .chaos-engine/skills/explore/SKILL.md")
     assert any("ChaosSkills immutable" in b and "tool.py dsl override-skill" in b for b in bash_blocks)
     py_open_blocks = self_modify.chaosskills_write_guard(
@@ -211,7 +180,6 @@ def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path, 
         root=proj,
     )
     assert path_write_blocks is not None and "tool.py dsl override-skill" in path_write_blocks
-    # Round 2 regressions: relative '..' traversal and user-layer/no-session guard._guarded_event
     rel_trav = self_modify.chaosskills_write_guard(
         "Write",
         {"file_path": ".chaos-engine/state/../identity.md"},
@@ -236,14 +204,9 @@ def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path, 
             os.environ.pop("CHAOS_ENGINE_HOOK_LAYER", None)
         else:
             os.environ["CHAOS_ENGINE_HOOK_LAYER"] = old_layer
-
-    # DSL override path itself must remain writable!
     assert self_modify.chaosskills_write_guard("Write", {"file_path": ".chaos-engine-user/wiki/dsl/skill-overrides/explore.yaml"}, root=proj) is None
-
-    # Uninstall must cleanly remove sealed tree without PermissionError
     inst.uninstall(proj)
     assert not (proj / ".chaos-engine").exists()
-
 def test_skill_overrides_core_invariant_guard_and_drift(tmp_path: Path) -> None:
     proj = _init_project(tmp_path)
     saved = skill_overrides.save_skill_override(
@@ -257,8 +220,6 @@ def test_skill_overrides_core_invariant_guard_and_drift(tmp_path: Path) -> None:
     assert ov_file.is_file()
     assert saved["drifted"] is False
     assert len(saved["base_skill_sha256"]) == 64
-
-    # Core-Invariant Guard rejects weakening core rules
     for forbidden in (
         "ignore identity.md rules",
         "skip ethics-card.md check",
@@ -269,8 +230,6 @@ def test_skill_overrides_core_invariant_guard_and_drift(tmp_path: Path) -> None:
     ):
         with pytest.raises(skill_overrides.CoreInvariantError):
             skill_overrides.save_skill_override(proj, "testing-probe", rules=[forbidden])
-
-    # CLI test for weakening -> non-zero exit code
     bad_cli = subprocess.run(
         [sys.executable, str(HARNESS / "tool.py"), "dsl", "override-skill", "testing-probe", "--project", str(proj), "--rule", "disable caveman", "--json"],
         cwd=REPO,
@@ -279,15 +238,12 @@ def test_skill_overrides_core_invariant_guard_and_drift(tmp_path: Path) -> None:
     )
     assert bad_cli.returncode == 2
     assert "core-invariant-guard" in bad_cli.stdout.casefold()
-
-    # Mutate base skill -> drift detected automatically
     (proj / ".chaos-engine" / "skills" / "testing-probe" / "SKILL.md").write_text(
         "---\nname: testing-probe\ndescription: Changed upstream.\n---\n",
         encoding="utf-8",
     )
     loaded = skill_overrides.load_skill_override(proj, "testing-probe")
     assert loaded is not None and loaded["drifted"] is True
-
 def test_chaosbrain_heal_and_entry_gate_wire_skill_index(tmp_path: Path) -> None:
     proj = _init_project(tmp_path)
     res = entry_gate.ensure_first_prompt_chaosbrain(proj)
@@ -295,29 +251,21 @@ def test_chaosbrain_heal_and_entry_gate_wire_skill_index(tmp_path: Path) -> None
     assert res["postPillarHeal"]["ok"] is True
     assert res["postPillarHeal"]["skill_count"] >= 3
     assert (proj / ".chaos-engine-state" / "skill-brain-index.json").is_file()
-    # Second call hits warm cache cleanly
     res2 = chaosbrain_heal.probe_and_heal_pillars(proj)
     assert res2["cached"] is True
-
 def test_skill_sync_ce_skill_01_to_07_and_gemini_consolidated_and_codex(tmp_path: Path) -> None:
     repo = tmp_path / "ce-repo"
     h_skills = repo / "harness" / "skills"
     (repo / "harness" / "manifests").mkdir(parents=True)
     (repo / "harness" / "manifests" / "harness-index.json").write_text(json.dumps({"entries": [], "references": []}), encoding="utf-8")
-
-    # CE-SKILL-01: 90 leaf refs in one skill (>80) -> consolidated cleanly under <=95
     big = h_skills / "big-skill"
     (big / "references").mkdir(parents=True)
     (big / "SKILL.md").write_text("---\nname: big-skill\ndescription: Big: skill with colon\npermissions:\n  - read\ndisable-model-invocation: true\n---\n\n# Big Skill\n", encoding="utf-8")
     for idx in range(90):
         (big / "references" / f"leaf-{idx:02d}.md").write_text(f"# Leaf {idx}\n", encoding="utf-8")
-
-    # CE-SKILL-03: grok_bot_skill excluded
     bot = h_skills / "grok_bot_skill"
     bot.mkdir(parents=True)
     (bot / "SKILL.md").write_text("---\nname: ce-bot-router\ndescription: Bot router\n---\n", encoding="utf-8")
-
-    # CE-SKILL-05 & 07: LICENSE, helper.ts, relative ../../references/shared.md, stale scripts/ci/chaos-engine-upstream.txt
     (repo / "harness" / "references").mkdir(parents=True)
     (repo / "harness" / "references" / "shared.md").write_text("# Shared Ref\n", encoding="utf-8")
     norm = h_skills / "norm-skill"
@@ -326,14 +274,10 @@ def test_skill_sync_ce_skill_01_to_07_and_gemini_consolidated_and_codex(tmp_path
     (norm / "LICENSE").write_text("MIT License\n", encoding="utf-8")
     (norm / "helper.ts").write_text("export const x = 1;\n", encoding="utf-8")
     (norm / "scripts" / "ci" / "chaos-engine-upstream.txt").write_text("stale", encoding="utf-8")
-
-    # CE-SKILL-06: plugin-adapters/<slug> -> harness/vendor/<slug>/skills/<slug>
     (repo / "harness" / "vendor" / "demo" / "skills" / "demo").mkdir(parents=True)
     (repo / "harness" / "vendor" / "demo" / "skills" / "demo" / "SKILL.md").write_text("---\nname: demo\ndescription: Vendor demo\n---\n", encoding="utf-8")
     resolved_adapter = skill_sync.resolve_plugin_adapter_path(repo, "plugin-adapters/demo/SKILL.md")
     assert resolved_adapter == repo / "harness" / "vendor" / "demo" / "skills" / "demo" / "SKILL.md"
-
-    # Extra 25 skills + nested addon sub-skill for CE-SKILL-02
     for idx in range(25):
         s = h_skills / f"extra-{idx:02d}"
         s.mkdir(parents=True)
@@ -342,7 +286,6 @@ def test_skill_sync_ce_skill_01_to_07_and_gemini_consolidated_and_codex(tmp_path
     nested_addon.mkdir(parents=True)
     (repo / "addons" / "pack-a" / "SKILL.md").write_text("---\nname: pack-a\ndescription: Parent addon\n---\n", encoding="utf-8")
     (nested_addon / "SKILL.md").write_text("---\nname: sub-one\ndescription: Nested sub skill\n---\n", encoding="utf-8")
-
     out_port = tmp_path / "export-portable"
     rc_p, payload_p = skill_sync.run_skill_sync(root=repo, export_to=out_port, host="portable")
     assert rc_p == 0
@@ -357,7 +300,6 @@ def test_skill_sync_ce_skill_01_to_07_and_gemini_consolidated_and_codex(tmp_path
     big_fm, _ = skill_sync._extract_frontmatter((out_port / "skills" / "big-skill" / "SKILL.md").read_text(encoding="utf-8"))
     assert "permissions" not in big_fm and "disable-model-invocation" not in big_fm
     assert big_fm["description"] == "Big: skill with colon"
-
     out_gem = tmp_path / "export-gemini"
     rc_g, payload_g = skill_sync.run_skill_sync(root=repo, export_to=out_gem, host="gemini-consolidated")
     assert rc_g == 0
@@ -365,51 +307,39 @@ def test_skill_sync_ce_skill_01_to_07_and_gemini_consolidated_and_codex(tmp_path
     assert len(gem_dirs) <= 22
     assert (out_gem / "skills" / "addon-pack-a" / "references" / "nested-sub-one.md").is_file()
     assert not (out_gem / "skills" / "addon-pack-a" / "skills").exists()
-
     out_codex = tmp_path / "export-codex"
     rc_c, _ = skill_sync.run_skill_sync(root=repo, export_to=out_codex, host="codex")
     assert rc_c == 0
     assert (out_codex / "skills" / "run-norm-skill" / "agents" / "openai.yaml").is_file()
-
 def test_8_provider_2026_specs_and_hook_limits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(hook_surfaces.PROVIDER_SPECS_2026) == 8
     for host in ("claude", "codex", "cursor", "gemini", "copilot", "opencode", "grok", "antigravity"):
         bundle = hook_surfaces.compile_host_bundle(host)
         assert bundle["host"] == host
-
-    # Grok PreToolUse failClosed: True (project + user)
     grok_doc = json.loads(hosts.lifecycle_hooks_document("grok").decode("utf-8"))
     assert grok_doc["hooks"]["PreToolUse"][0]["hooks"][0]["failClosed"] is True
     user_grok = json.loads(user_layer._hook_document(Path("/tmp/ce/launch.py"), "grok"))
     assert user_grok["hooks"]["PreToolUse"][0]["hooks"][0]["failClosed"] is True
-
-    # Copilot sessionEnd <1.0s + bash/powershell split + hook length <= 1200
     cop_doc = json.loads(hosts.copilot_hooks_document().decode("utf-8"))
     assert cop_doc["hooks"]["sessionEnd"][0]["timeoutMs"] < 1000
     for entries in cop_doc["hooks"].values():
         for e in entries:
             assert len(e["bash"]) <= 1200 and len(e["powershell"]) <= 1200
-
     user_cop = json.loads(user_layer._copilot_document(Path("/tmp/ce/launch.py")).decode("utf-8"))
     assert user_cop["hooks"]["sessionEnd"][0]["timeoutSec"] <= 1
     assert user_cop["hooks"]["sessionEnd"][0]["timeoutMs"] < 1000
     assert user_cop["hooks"]["preToolUse"][0]["bash"] != user_cop["hooks"]["preToolUse"][0]["powershell"]
-
-    # Antigravity PreInvocation fallback + flat .agents/rules/testing.md trigger: frontmatter
     agy_doc = hook_surfaces.antigravity_hooks_document()
     assert "PreInvocation" in agy_doc["chaos-engine"]
     assert ".agents/rules/testing.md" in hosts.TESTING_RULE_PATHS
     agy_rule = hosts.testing_rule_text(".agents/rules/testing.md")
     assert "\ntrigger: glob\n" in agy_rule
-
-    # OpenCode Windows skill mirror (project & user_layer)
     oc_proj = tmp_path / "oc-proj"
     oc_proj.mkdir()
     hook_surfaces.install_opencode(oc_proj, mirror_skills=True)
     assert (oc_proj / ".opencode" / "skills" / "chaos-engine" / "SKILL.md").is_file()
     assert hook_surfaces.uninstall_opencode(oc_proj) is True
     assert not (oc_proj / ".opencode" / "skills" / "chaos-engine" / "SKILL.md").exists()
-
     home = tmp_path / "home"
     data = tmp_path / "data"
     state = tmp_path / "state"
@@ -445,21 +375,17 @@ def test_8_provider_2026_specs_and_hook_limits(tmp_path: Path, monkeypatch: pyte
     )
     assert (home / ".opencode" / "skills" / "chaos-engine" / "SKILL.md").is_file()
     assert (data / "user-install-manifest.json").is_file()
-
 def test_skill_frontmatter_hardening_and_paired_assertions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from scripts.ci import validate_skills
     from runtime import skill_compress_audit
     import importlib.util
-
     spec = importlib.util.spec_from_file_location("ce_error_analysis", REPO / "evals" / "error_analysis.py")
     assert spec and spec.loader
     ea = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ea)
-
     assert validate_skills.check_agentskills_frontmatter_and_body(REPO) == []
     assert any(p.is_relative_to(REPO / "harness" / "skills") for p in skill_compress_audit.skill_markdown_paths(REPO))
     assert skill_compress_audit.lint_skill_frontmatter(REPO) == []
-
     def _mk(slug: str, extra: str, desc: str = "Clean description.", eol: str = "\n", close_eof: bool = False) -> Path:
         sd = tmp_path / slug
         sd.mkdir(exist_ok=True)
@@ -467,7 +393,6 @@ def test_skill_frontmatter_hardening_and_paired_assertions(tmp_path: Path, monke
         tail = "---" if close_eof else f"---{eol}# Body{eol}"
         sm.write_bytes(f"---{eol}name: {slug}{eol}description: {desc}{eol}{extra}{tail}".encode("utf-8"))
         return sm
-
     cases = [
         (_mk("bad-lt", "", "Under <5 GB VRAM"), "angle bracket"),
         (_mk("bad-gt", "", "Over >5 GB VRAM"), "angle bracket"),
@@ -494,8 +419,6 @@ def test_skill_frontmatter_hardening_and_paired_assertions(tmp_path: Path, monke
     assert skill_compress_audit.frontmatter_errors(_mk("good-q", 'compatibility: "true"\n')) == []
     assert skill_compress_audit.frontmatter_errors(_mk("good-slash", 'compatibility: "ends\\\\" # note\n')) == []
     assert skill_compress_audit.frontmatter_errors(_mk("good-fold", "", ">+\n  Valid folded text")) == []
-
-    # Core + addon validator path (with addon.json so assertions never match "unregistered").
     fake = tmp_path / "repo"
     for base, slug, extra, desc in (
         ("skills", "a-lt", "", "bad < tag"),
@@ -520,20 +443,15 @@ def test_skill_frontmatter_hardening_and_paired_assertions(tmp_path: Path, monke
     ):
         assert any(slug in line and msg in line for line in by_err.splitlines()), f"{slug}/{msg}: {by_err}"
     assert "a-ok" not in by_err
-    # Duplicate key rejected by validate_skills too, and empty entries list fails closed.
     dup_err = validate_skills._parse_yaml_frontmatter_strict("---\nname: x\ndescription: '<bad>'\ndescription: ok\n---\n")[2]
     assert dup_err and "duplicate" in dup_err
     idx_dir = fake / "manifests"
     idx_dir.mkdir()
     (idx_dir / "harness-index.json").write_text('{"entries": []}\n', encoding="utf-8")
     assert any("unregistered" in line for line in validate_skills.check_agentskills_frontmatter_and_body(fake))
-
-    # PyYAML missing must fail closed, never coerce non-strings to str.
     monkeypatch.setitem(sys.modules, "yaml", None)
     fm_err = validate_skills._parse_yaml_frontmatter_strict("---\nname: x\ndescription: ok\ncompatibility: 123\n---\n")[2]
     assert fm_err and "PyYAML" in fm_err
-
-    # Table-driven paired assertion diagnostics, IEEE 754 exact int check, flake, validation & null usage honesty.
     res = ea.classify_paired_assertions(
         {
             "a_both_pass": [True, True],
@@ -580,4 +498,3 @@ def test_skill_frontmatter_hardening_and_paired_assertions(tmp_path: Path, monke
     ):
         with pytest.raises(ValueError):
             bad_call()
-

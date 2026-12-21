@@ -51,9 +51,7 @@ class CeBriefTests(unittest.TestCase):
         for line in lines:
             self.assertFalse(line.startswith("#"), f"markdown heading leaked: {line!r}")
             self.assertNotIn("```", line)
-            # locator paths use / or end with .md/.py
             self.assertTrue("/" in line or line.endswith(".md") or line.endswith(".py"), f"non-locator line: {line!r}", )
-        # must not dump skill body markers
         blob = brief["text"].lower()
         for banned in ("never regress", "hard rails", "api_key", "bearer ", "ghp_", "sk-"):
             self.assertNotIn(banned, blob)
@@ -64,7 +62,6 @@ class CeBriefTests(unittest.TestCase):
         blob = brief["text"]
         for needle in ("BEGIN PRIVATE", "AKIA", "xoxb-", "password=", "Authorization:"):
             self.assertNotIn(needle, blob)
-        # used/skipped are path strings only
         for item in brief["used"] + brief["skipped"]:
             self.assertIsInstance(item, str)
             self.assertNotRegex(item, r"(?i)(token|secret|password|api[_-]?key)\s*=")

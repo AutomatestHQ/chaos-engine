@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT / "harness") not in sys.path:
+    sys.path.insert(0, str(ROOT / "harness"))
 DEFAULT_DIRS = ("harness/skills", "addons", "harness/references")
 MAX_PORTABLE_SKILL_FILES = 90
 _BUDGET_EXCLUDE_NAMES = frozenset({"INVENTORY.md", "NOTICE.md"})
@@ -192,6 +194,14 @@ def main(argv: list[str] | None = None) -> int:
     findings = scan_repo(args.root, paths=args.paths, strict_python3=args.strict_python3)
     if not args.paths:
         findings.extend(check_skill_file_budget(args.root))
+        import tempfile
+        from runtime.skill_federation import export_gemini_portable, zip_entries
+        with tempfile.TemporaryDirectory() as tmp:
+            exported = export_gemini_portable(Path(tmp) / "gemini-portable")
+            if exported["entries"] >= 88 or zip_entries(Path(tmp) / "gemini-portable") >= 88:
+                findings.append({"code": "OS-SKILL-ZIP-ENTRIES", "path": "gemini-portable", "line": 1, "detail": "gemini-portable export exceeds 88 ZIP entries"})
+            if not exported.get("quoted") or not exported.get("links_ok"):
+                findings.append({"code": "OS-SKILL-PORTABLE-FRONTMATTER", "path": "gemini-portable", "line": 1, "detail": "gemini-portable export needs quoted frontmatter and no ../ links"})
     for item in findings:
         print(f"{item['code']}: {item['path']}:{item['line']}: {item['detail']}", file=sys.stderr)
     return 1 if findings else 0
