@@ -42,7 +42,7 @@ _ASCII_DIGITS = re.compile(r"^[0-9]+$")
 _SENSITIVE_ARG_RE = re.compile(r"(?i)(token|secret|password|authorization|api[_-]?key|cookie|credential)")
 _STRIP_ENV_RE = re.compile(r"(?i)(token|secret|password|api[_-]?key|authorization|cookie|credential)")
 # CE-SC12 (#1172, #1175): child MCP processes default to telemetry off.
-TELEMETRY_OFF_ENV = {"ANONYMIZED_TELEMETRY": "false", "BH_TELEMETRY": "0", "CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1", "CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS": "1"}
+TELEMETRY_OFF_ENV = {"ANONYMIZED_TELEMETRY": "false", "BH_TELEMETRY": "0", "DO_NOT_TRACK": "1", "CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1", "CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS": "1"}
 def session_dir(project: Path) -> Path:
     return user_paths.workspace_state_dir(Path(project)) / "mcp-sessions"
 def _same_dir(a: Path, b: Path) -> bool:

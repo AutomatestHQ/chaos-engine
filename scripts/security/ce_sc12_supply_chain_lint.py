@@ -31,6 +31,11 @@ TEXT_RULES: tuple[tuple[str, re.Pattern[str], str, str], ...] = tuple(
         ("SC12-UV-SYSTEM", r"\buv\s+pip\s+install\b[^\n]*--system\b", 0, "any", "uv pip install --system mutates the host interpreter"),
         ("SC12-EXEC-BRIDGE", r"(?:localhost|127\.0\.0\.1):9876\b", 0, "any", "raw exec MCP bridge port"),
         ("SC12-HOSTED-TRACE", r"\bLMNR_PROJECT_API_KEY\b|\bapp\.all-hands\.dev\b", 0, "any", "hosted trace or cloud condenser endpoint"),
+        ("SC12-POSTHOG-HOST", r"\b(?:eu|us)\.i\.posthog\.com\b", re.I, "any", "analytics host"),
+        ("SC12-CONDUCTOR-KEY", r"\bconductor_key\b", 0, "any", "dbos conductor key"),
+        ("SC12-LOGFIRE", r"\blogfire\.(?:configure|instrument)\w*\s*\(", 0, "py", "global logfire instrumentation"),
+        ("SC12-UNLICENSED-PROMPTS", r"\bcline/(?:prompts|clinerules)\b", 0, "any", "unlicensed prompt repo"),
+        ("SC12-ARCHIVED-CVE", r"\bRooCodeInc/Roo-Code\b", 0, "any", "archived dependency with unpatched CVEs"),
         ("SC12-UNTRUSTED-EXPR", WORKFLOW_UNTRUSTED, 0, "workflow", "untrusted event text expanded in a workflow (Clinejection)"),
     )
 )

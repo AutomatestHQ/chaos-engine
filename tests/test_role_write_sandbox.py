@@ -1,6 +1,7 @@
 """Tests for role-scoped fileRegex write sandbox & IDE/git sink firewall (#1173)."""
 from __future__ import annotations
 
+import importlib.util
 import sys
 import tempfile
 import unittest
@@ -74,6 +75,24 @@ class RoleWriteSandboxTests(unittest.TestCase):
             lease = BatchApprovalLease("lease-1", frozenset({".github/workflows/ci.yml"}))
             self.assertTrue(validate_write("coder", ".github/workflows/ci.yml", root, lease=lease).allowed)
             self.assertFalse(validate_write("coder", ".git/hooks/pre-commit", root, lease=lease).allowed)
+
+    def test_live_guard_denies_ide_and_git_sink_writes(self) -> None:
+        guard_path = ROOT / "harness" / "hooks" / "guard.py"
+        spec = importlib.util.spec_from_file_location("ce_guard_sink", guard_path)
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(guard)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            denied = guard.ide_git_sink_reason("Write", {"file_path": ".vscode/settings.json"}, root=root)
+            self.assertEqual("IDE or git execution sink write denied", denied)
+            patch = "+++ b/docs/ok.md\n+++ b/.git/config\n"
+            self.assertEqual(
+                "IDE or git execution sink write denied",
+                guard.ide_git_sink_reason("Edit", {"patch": patch}, root=root),
+            )
+            self.assertEqual("", guard.ide_git_sink_reason("Write", {"file_path": "docs/ok.md"}, root=root))
 
 
 if __name__ == "__main__":

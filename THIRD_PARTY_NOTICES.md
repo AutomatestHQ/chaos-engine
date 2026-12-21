@@ -199,3 +199,14 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **SteelmanLabs/Dexter-1-0.8B** — `Apache-2.0`, https://huggingface.co/SteelmanLabs/Dexter-1-0.8B
 - **storytold/filmcraft** — `v0.21.1` study pin; **openfilm/openfilm** `v0.5.8@8c509d6`; **heygen-com/hyperframes** `v0.10.52`; **AcademySoftwareFoundation/OpenTimelineIO** `v0.18.1@94e1ad6`; 0 lines copied
 - **UnderSpecBench** — `arXiv:2607.02294v1`, https://arxiv.org/abs/2607.02294v1
+
+## Google Gemini skills and API CLI (ideas only, Apache-2.0)
+
+- **google-gemini/gemini-skills** `v2.16.0` at `f4f25e3c8b55af599231b0a00f97dfd56d031cb2` — `Apache-2.0`, https://github.com/google-gemini/gemini-skills. Ideas only. 0 lines copied.
+- **google-gemini/gemini-api-cli** `v0.8.0` at `fe2a5f41a460cb5a04792f4b923435d5ad554fdd` — `Apache-2.0`, https://github.com/google-gemini/gemini-api-cli. Ideas only. 0 lines copied.
+
+## Shizuku and scrcpy (attribution only)
+
+- **RikkaApps/Shizuku** — `Apache-2.0`, https://github.com/RikkaApps/Shizuku. No APK is bundled. A referenced release must use that official URL and a SHA-256 pin.
+- **Shizuku-API** — `MIT`, https://github.com/RikkaApps/Shizuku-API. No library is bundled.
+- **Genymobile/scrcpy** — `Apache-2.0`, https://github.com/Genymobile/scrcpy. No server binary is bundled. A referenced release must use that official URL and a SHA-256 pin.

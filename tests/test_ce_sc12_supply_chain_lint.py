@@ -28,6 +28,11 @@ class TestCeSc12(unittest.TestCase):
             "SC12-UV-SYSTEM": ("g.sh", "uv pip install --system rich"),
             "SC12-EXEC-BRIDGE": ("h.md", "connect to localhost:9876 bridge"),
             "SC12-HOSTED-TRACE": ("i.env", "LMNR_PROJECT_API_KEY=x"),
+            "SC12-POSTHOG-HOST": ("p.py", "url = 'https://eu.i.posthog.com/capture'"),
+            "SC12-CONDUCTOR-KEY": ("c.env", "conductor_key=x"),
+            "SC12-LOGFIRE": ("l.py", "logfire.configure()\n"),
+            "SC12-UNLICENSED-PROMPTS": ("u.md", "clone cline/prompts"),
+            "SC12-ARCHIVED-CVE": ("r.md", "depend on RooCodeInc/Roo-Code"),
         }
         for rid, (rel, text) in cases.items():
             self.assertIn(rid, ids(rel, text), rid)
@@ -88,6 +93,8 @@ class TestCeSc12(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
         from runtime import mcp_cli_lease
         self.assertEqual(mcp_cli_lease.TELEMETRY_OFF_ENV["ANONYMIZED_TELEMETRY"], "false")
+        self.assertEqual(mcp_cli_lease.TELEMETRY_OFF_ENV["BH_TELEMETRY"], "0")
+        self.assertEqual(mcp_cli_lease.TELEMETRY_OFF_ENV["DO_NOT_TRACK"], "1")
         self.assertEqual(mcp_cli_lease.TELEMETRY_OFF_ENV["CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS"], "1")
 
 
