@@ -1,6 +1,6 @@
 # Harness map (dispositioned)
 
-By [harness_map.py](../runtime/harness_map.py) (326 tracked harness files).
+By [harness_map.py](../runtime/harness_map.py) (327 tracked harness files).
 
 Consolidated into [`harness-index.json`](../manifests/harness-index.json):
 
