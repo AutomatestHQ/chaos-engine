@@ -1666,12 +1666,11 @@ def generated_bundle_edit_reason(
     return ""
 _SINK_DENIAL = "IDE or git execution sink write denied"
 def ide_git_sink_reason(tool_name: str, tool_input: object, root: Path | None = None) -> str:
-    """Deny edit-tool writes to IDE and git execution sinks unless a lease names the path."""
+    """Deny edit-tool writes to IDE and git execution sinks."""
     kind = re.sub(r"[^a-z]", "", tool_name.casefold())
     if kind not in _EDIT_TOOL_KINDS or not isinstance(tool_input, dict):
         return ""
     proj = (Path(root) if root is not None else Path.cwd()).resolve()
-    leased = {item.strip() for item in os.environ.get("CHAOS_WRITE_SINK_LEASE", "").split(",") if item.strip()}
     paths = [str(tool_input.get(key)) for key in _PATH_KEYS if isinstance(tool_input.get(key), str)]
     for key in ("patch", "diff", "input"):
         blob = tool_input.get(key)
@@ -1698,7 +1697,7 @@ def ide_git_sink_reason(tool_name: str, tool_input: object, root: Path | None = 
             or rel == ".grok" or rel.startswith(".grok/")
             or rel.startswith(".github/workflows/")
         )
-        if sink and rel not in leased:
+        if sink:
             return _SINK_DENIAL
     return ""
 _RAW_IMMUTABLE_DENIAL = (
