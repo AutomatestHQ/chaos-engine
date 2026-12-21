@@ -507,9 +507,11 @@ def confine_args(args: list[str], read_root: str, write_root: str) -> list[str]:
   out = []
   sufs = (".fcproj", ".ecproj", ".otio", ".mp4", ".mov", ".wav", ".png", ".jpg", ".srt", ".mkv", ".webm", ".json")
   w_sufs = (".mp4", ".mov", ".wav", ".png", ".jpg", ".mkv", ".webm")
+  _mime = r"(?:application|audio|font|image|message|model|multipart|text|video)/[a-z0-9.+-]+"
   def _chk(val: str) -> str:
     norm = val.replace("\\", "/")
-    if "://" in norm or re.fullmatch(r"[a-z]+/[a-z0-9.+-]+", norm) or not (("/" in norm) or norm.lower().endswith(sufs) or Path(val).exists()):
+    p = Path(val)
+    if "://" in norm or (re.fullmatch(_mime, norm) and not norm.lower().endswith(sufs) and not (p.exists() or p.is_symlink())) or not (("/" in norm) or norm.lower().endswith(sufs) or p.exists() or p.is_symlink()):
       return val
     rt = write_root if norm.lower().endswith(w_sufs) else read_root
     try:

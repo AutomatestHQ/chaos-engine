@@ -22,7 +22,7 @@ def scheduler_flag(command: str, *, enabled: bool, scheduler: str = "") -> dict:
     return {"flagged": False, "unchanged": True}
   import re
   sched = str(scheduler or "").strip() or "gpusched"
-  segs = [s.strip() for s in re.split(r"(?:&&|\|\||[;\n|])", str(command or "")) if s.strip() and not s.lstrip().startswith("#")]
+  segs = [s.strip() for s in re.split(r"(?:&&|\|\||[;\n|&])", str(command or "")) if s.strip() and not s.lstrip().startswith("#")]
   inside = bool(segs) and all((t := s.split()[0]) == sched or t.endswith("/" + sched) for s in segs)
   return {"flagged": not inside, "command": command, "scheduler": sched}
 def guard_enabled() -> bool:

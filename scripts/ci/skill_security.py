@@ -19,7 +19,7 @@ def fenced_blocks(text: str) -> list[str]:
     if m and not fch:
       fch, fln, cur = m.group(1)[0], len(m.group(1)), []
       continue
-    if m and fch and m.group(1)[0] == fch and len(m.group(1)) >= fln:
+    if m and fch and m.group(1)[0] == fch and len(m.group(1)) >= fln and not line[m.end():].strip():
       blocks.append("\n".join(cur)); fch = ""; continue
     if fch:
       cur.append(line)
