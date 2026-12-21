@@ -152,11 +152,14 @@ def session_hash(session_id: str) -> str:
     digest = hashlib.sha256(str(session_id or "").strip().encode("utf-8")).hexdigest()
     return digest[:24]
 def derive_fallback_session_id(host: str = "", cwd: str | Path | None = None, ppid: int | None = None) -> str:
-    """Deterministic fallback session key when host omits session_id."""
+    """Deterministic fallback session key when host omits session_id.
+
+    Parent pid is ignored so ack, guard, and git commit share one receipt.
+    """
+    del ppid
     h = str(host or os.environ.get("CHAOS_ENGINE_HOST") or "unknown").strip().casefold() or "unknown"
-    p = os.getppid() if ppid is None else int(ppid)
     base = os.path.realpath(str(cwd if cwd is not None else Path.cwd()))
-    return hashlib.sha256(f"{h}:{p}:{base}".encode("utf-8")).hexdigest()[:24]
+    return hashlib.sha256(f"{h}:{base}".encode("utf-8")).hexdigest()[:24]
 def mint_epoch_nonce() -> str:
     """Mint a 12-byte CE-EPOCH-<8hex> compaction watermark nonce."""
     return f"{EPOCH_NONCE_PREFIX}{secrets.token_hex(4)}"
@@ -344,6 +347,7 @@ def mark_entrypoint_acked(session_id: str, *, root: Path | None = None, now: flo
     state["epochNonce"] = str(epoch_nonce or state.get("epochNonce") or mint_epoch_nonce()).strip()
     state["updatedAt"] = float(time.time() if now is None else now)
     _write_entry_state(entry_state_path(root, session_id), state)
+    persist_latest_session(session_id, root=root)
     return state
 def verify_or_rotate_epoch_nonce(
     session_id: str,
@@ -534,14 +538,21 @@ def check_pretool(
     if immutable:
         return immutable
     sid = str(session_id or "").strip()
+    host_env = os.environ.get("CHAOS_ENGINE_HOST", "").strip().casefold()
+    require_entry = os.environ.get("CHAOS_ENGINE_REQUIRE_TOOL_ENTRY", "").strip() == "1"
+    hookless = host_env in HOOKLESS_HOSTS or require_entry
     if not sid:
-        host_env = os.environ.get("CHAOS_ENGINE_HOST", "").strip().casefold()
-        require_entry = os.environ.get("CHAOS_ENGINE_REQUIRE_TOOL_ENTRY", "").strip() == "1"
-        if host_env in HOOKLESS_HOSTS or require_entry:
+        if hookless:
             sid = derive_fallback_session_id(host=host_env, cwd=root)
         else:
             return None
     state = load_entry_state(root, sid, now=now)
     if state.get("injected") and state.get("acked"):
         return None
+    if hookless:
+        for alt in (derive_fallback_session_id(host=host_env, cwd=root), read_latest_session(root)):
+            if alt and alt != sid:
+                alt_state = load_entry_state(root, alt, now=now)
+                if alt_state.get("injected") and alt_state.get("acked"):
+                    return None
     return f"{DENY_REASON} (tool {canonical})"

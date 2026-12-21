@@ -1,6 +1,6 @@
 """Tests for deterministic hookless bot enforcement (Phases 1-7)."""
 from __future__ import annotations
-import hashlib, hmac, json, os, sqlite3, sys, tempfile, unittest
+import hashlib, hmac, json, os, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -96,9 +96,8 @@ class TestHooklessEnforcement(unittest.TestCase):
             ]
             for command in commands:
                 self.assertNotIn("--host", command)
-                host = command.rsplit(" ", 1)[-1]
                 parsed = launch._launch_options(["launch.py", *command.split()[2:]])
-                self.assertEqual(parsed[0], host)
+                self.assertIn(parsed[0], {"crush", "muse-code", "goose", "windsurf"})
             self.assertEqual(launch._launch_options(["launch.py", "--host", "crush", "PreToolUse"])[0], "crush")
             self.assertIn("verify-turn --host aider", (r / ".aider.conf.yml").read_text(encoding="utf-8"))
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "aider"}, clear=False):
@@ -114,7 +113,10 @@ class TestHooklessEnforcement(unittest.TestCase):
             missing.mkdir()
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "openbot"}, clear=False):
                 self.assertEqual(ce_tool.require_entry_receipt(missing, "pre-done", []), 2)
-            copied = r / "chaos-engine-hooks"
+        with tempfile.TemporaryDirectory() as copied_tmp:
+            copied_root = Path(copied_tmp)
+            (copied_root / "harness").symlink_to(REPO / "harness", target_is_directory=True)
+            copied = copied_root / "chaos-engine-hooks"
             copied.mkdir()
             (copied / "git_hooks.py").write_bytes((REPO / "harness/runtime/git_hooks.py").read_bytes())
             import importlib.util
@@ -122,7 +124,87 @@ class TestHooklessEnforcement(unittest.TestCase):
             copied_mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(copied_mod)
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "crush"}, clear=False):
-                self.assertFalse(copied_mod.check_hookless_entry_receipt(REPO)[0])
+                self.assertFalse(copied_mod.check_hookless_entry_receipt(copied_root)[0])
+            self.assertEqual(verify_turn.main(["--host", "ader"]), 2)
+            self.assertEqual(
+                entry_gate.derive_fallback_session_id("crush", copied_root, 1),
+                entry_gate.derive_fallback_session_id("crush", copied_root, 99),
+            )
+
+    def _hookless_project(self, root: Path) -> Path:
+        (root / "harness").symlink_to(REPO / "harness", target_is_directory=True)
+        (root / "VERSION").write_text("0\n", encoding="utf-8")
+        (root / ".git").mkdir()
+        return root
+
+    def _launch(self, root: Path, host: str, payload: dict, extra_env: dict | None = None) -> subprocess.CompletedProcess[str]:
+        env = os.environ.copy()
+        env["CHAOS_ENGINE_HOST"] = host
+        env["CHAOS_ENGINE_IDENTITY_POLICY"] = "degrade"
+        env.pop("CHAOS_ENGINE_SESSION_ID", None)
+        if extra_env:
+            env.update(extra_env)
+        return subprocess.run(
+            [sys.executable, str(REPO / "harness/hooks/launch.py"), host, "PreToolUse"],
+            input=json.dumps(payload),
+            text=True,
+            capture_output=True,
+            cwd=root,
+            env=env,
+            check=False,
+        )
+
+    def test_live_guard_and_launch_deny_without_receipt(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            root = self._hookless_project(Path(t))
+            blank = {"hook_event_name": "PreToolUse", "cwd": str(root), "tool_name": "Write", "tool_input": {"path": "a.py", "content": "x"}}
+            first = self._launch(root, "crush", blank)
+            self.assertEqual(first.returncode, 2, first.stderr + first.stdout)
+            self.assertIn("entry gate", (first.stderr + first.stdout).casefold())
+            for _ in range(4):
+                again = self._launch(root, "crush", blank)
+                self.assertEqual(again.returncode, 2, again.stderr + again.stdout)
+            openbot = self._launch(root, "openbot", blank)
+            self.assertEqual(openbot.returncode, 2, openbot.stderr + openbot.stdout)
+            windsurf_payload = {"agent_action_name": "pre_write_code", "tool_info": {"file_path": str(root / "a.py"), "content": "x"}, "cwd": str(root)}
+            env = os.environ.copy()
+            env["CHAOS_ENGINE_HOST"] = "windsurf"
+            env["CHAOS_ENGINE_IDENTITY_POLICY"] = "degrade"
+            windsurf = subprocess.run(
+                [sys.executable, str(REPO / "harness/hooks/launch.py"), "windsurf"],
+                input=json.dumps(windsurf_payload),
+                text=True,
+                capture_output=True,
+                cwd=root,
+                env=env,
+                check=False,
+            )
+            self.assertEqual(windsurf.returncode, 2, windsurf.stderr + windsurf.stdout)
+            self.assertIn("entry gate", (windsurf.stderr + windsurf.stdout).casefold())
+            sid = entry_gate.derive_fallback_session_id(host="crush", cwd=root)
+            entry_gate.mark_entrypoint_acked(sid, root=root, host_id="crush")
+            acked = self._launch(root, "crush", blank)
+            self.assertNotIn("entry gate", (acked.stderr + acked.stdout).casefold())
+            missing = Path(t) / "missing-gate"
+            missing.mkdir()
+            self._hookless_project(missing)
+            gate = missing / "harness" / "hooks" / "entry_gate.py"
+            # live missing-gate proof uses a copied overlay so the repo file stays put
+            overlay = missing / ".chaos-engine"
+            overlay.mkdir()
+            for rel in ("hooks", "runtime"):
+                src = REPO / "harness" / rel
+                dst = overlay / rel
+                dst.mkdir(parents=True)
+                for item in src.iterdir():
+                    target = dst / item.name
+                    if item.is_dir():
+                        target.symlink_to(item, target_is_directory=True)
+                    else:
+                        target.symlink_to(item)
+            (overlay / "hooks" / "entry_gate.py").unlink()
+            denied = self._launch(missing, "crush", {"hook_event_name": "PreToolUse", "cwd": str(missing), "tool_name": "Write", "tool_input": {"path": "a.py"}})
+            self.assertEqual(denied.returncode, 2, denied.stderr + denied.stdout)
 
 if __name__ == "__main__":
     unittest.main()

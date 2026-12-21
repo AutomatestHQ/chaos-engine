@@ -1257,13 +1257,22 @@ def note_entrypoint_ack(event: dict, event_name: str, commands: tuple[str, ...] 
     raw_root = Path(str(event.get("cwd") or Path.cwd()))
     root = gate.resolve_entry_root(raw_root) if hasattr(gate, "resolve_entry_root") else raw_root
     gate.mark_entrypoint_acked(session_id, root=root)
-def entry_gate_pretool_reason(event: dict, event_name: str) -> str:
+_HOOKLESS_GUARD_HOSTS = frozenset({
+    "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
+})
+def _hookless_host_active(host: str = "") -> bool:
+    names = {
+        str(host or "").strip().casefold(),
+        os.environ.get("CHAOS_ENGINE_HOST", "").strip().casefold(),
+    }
+    return bool(names & _HOOKLESS_GUARD_HOSTS) or os.environ.get("CHAOS_ENGINE_REQUIRE_TOOL_ENTRY", "").strip() == "1"
+def entry_gate_pretool_reason(event: dict, event_name: str, host: str = "") -> str:
     """PreToolUse denial from entry_gate. Empty when the call may proceed."""
     if event_name != "PreToolUse":
         return ""
     gate = _entry_gate_module()
     if gate is None:
-        return ""
+        return "entry_gate unavailable" if _hookless_host_active(host) else ""
     raw_root = Path(str(event.get("cwd") or Path.cwd()))
     root = gate.resolve_entry_root(raw_root) if hasattr(gate, "resolve_entry_root") else raw_root
     reason = gate.check_pretool(
@@ -1470,14 +1479,14 @@ def _safety_pretool_reason(
             return problem
     return ""
 def _open_pr_pretool(
-    event: dict, event_name: str, commands: tuple[str, ...], *, skip_session_gates: bool = False,
+    event: dict, event_name: str, commands: tuple[str, ...], *, skip_session_gates: bool = False, host: str = "",
 ) -> tuple[str, str | None]:
     """Return ``(deny reason, advisory)``. The advisory does not deny the command."""
     safety = _safety_pretool_reason(event, event_name, commands, skip_session_gates=skip_session_gates)
     if safety:
         return safety, None
-    if not skip_session_gates:
-        gated = entry_gate_pretool_reason(event, event_name)
+    if (not skip_session_gates) or _hookless_host_active(host):
+        gated = entry_gate_pretool_reason(event, event_name, host=host)
         if gated:
             return gated, None
         note_entrypoint_ack(event, event_name, commands)

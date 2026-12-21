@@ -58,6 +58,10 @@ def main(arguments: list[str] | None = None) -> int:
         print(f"verify-turn: unexpected argument {arguments[index]}", file=sys.stderr)
         return 2
     if fixture is None and host:
+        from runtime.git_hooks import _HOOKLESS_GIT_HOSTS
+        if host not in _HOOKLESS_GIT_HOSTS:
+            print(f"verify-turn: FAIL\nunknown host {host}", file=sys.stderr)
+            return 2
         ok, reason = _host_entry_ok(host)
         if not ok:
             print(f"verify-turn: FAIL\n{reason}", file=sys.stderr)

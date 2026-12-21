@@ -1,6 +1,7 @@
 """Status surface for the brain node. A later argv wire calls this main."""
 from __future__ import annotations
 import importlib.util
+import json
 import os
 import stat
 import sys
@@ -419,7 +420,8 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
     if ack_nonce:
         gate_mod = _load_hook_mod(Path(installed_root), "entry_gate.py", "ce_entry_gate_ack")
         from runtime import session_identity
-        sid = flag_sid.strip() or session_identity.resolve_strong_session_id() or gate_mod.derive_fallback_session_id(cwd=overlay_project)
+        host = os.environ.get("CHAOS_ENGINE_HOST", "").strip()
+        sid = flag_sid.strip() or session_identity.resolve_strong_session_id() or gate_mod.derive_fallback_session_id(host=host, cwd=overlay_project)
         state = gate_mod.load_entry_state(overlay_project, sid)
         expected = str(state.get("epochNonce") or "").strip()
         if expected and ack_nonce != expected:

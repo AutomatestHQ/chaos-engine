@@ -121,12 +121,27 @@ if [ -n "$ROOT" ]; then
       break
     fi
   done
+  _ce_gh_found=
   for _ce_gh in "$ROOT/.chaos-engine/runtime/git_hooks.py" "$ROOT/harness/runtime/git_hooks.py" "$ROOT/.chaos-engine/git_hooks.py" "$(dirname "$0")/git_hooks.py"; do
     if [ -f "$_ce_gh" ]; then
       "$PY" "$_ce_gh" --check-hookless-receipt "$ROOT" || exit 1
+      _ce_gh_found=1
       break
     fi
   done
+  if [ -z "$_ce_gh_found" ]; then
+    _ce_host=$(printf '%s' "${CHAOS_ENGINE_HOST:-}" | tr '[:upper:]' '[:lower:]')
+    case "$_ce_host" in
+      openbot|aider|grok-bot|muse-cloud|muse-code|crush|goose|junie|windsurf|zed|cline|roo)
+        printf '%s\\n' 'ChaosEngine hook: git_hooks.py missing for hookless host' >&2
+        exit 1
+        ;;
+    esac
+    if [ -f "$ROOT/.crush.json" ] || [ -f "$ROOT/.aider.conf.yml" ] || [ -f "$ROOT/.windsurf/hooks.json" ] || [ -f "$ROOT/.muse/hooks.json" ] || [ -f "$ROOT/.openbot/chaos-engine.json" ] || [ -f "$ROOT/.goosehints" ] || [ -f "$ROOT/.clinerules" ] || [ -f "$ROOT/.roo/rules/chaos-engine.md" ] || [ -f "$ROOT/.junie/AGENTS.md" ] || [ -f "$ROOT/.grok-bot/mcp-server.json" ]; then
+      printf '%s\\n' 'ChaosEngine hook: git_hooks.py missing for hookless adapter' >&2
+      exit 1
+    fi
+  fi
 fi
 if [ -n "$chained" ]; then
   run_chained "$chained/pre-commit" "$@"
@@ -715,9 +730,30 @@ def _hookless_entry_gate_file(project: Path) -> Path | None:
         if candidate.is_file():
             return candidate
     return None
+def _infer_hookless_host(project: Path) -> str:
+    root = Path(project)
+    markers = (
+        (root / ".openbot" / "chaos-engine.json", "openbot"),
+        (root / ".aider.conf.yml", "aider"),
+        (root / ".grok-bot" / "mcp-server.json", "grok-bot"),
+        (root / ".muse" / "hooks.json", "muse-code"),
+        (root / ".chaos-engine" / "manifests" / "muse-cloud-mcp.json", "muse-cloud"),
+        (root / ".crush.json", "crush"),
+        (root / ".goosehints", "goose"),
+        (root / ".junie" / "AGENTS.md", "junie"),
+        (root / ".windsurf" / "hooks.json", "windsurf"),
+        (root / ".clinerules", "cline"),
+        (root / ".roo" / "rules" / "chaos-engine.md", "roo"),
+    )
+    for path, host in markers:
+        if path.is_file():
+            return host
+    return ""
 def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
     """Verify .entry.json acked receipt when CHAOS_ENGINE_HOST is a hookless host."""
     host = os.environ.get("CHAOS_ENGINE_HOST", "").strip().casefold()
+    if host not in _HOOKLESS_GIT_HOSTS:
+        host = _infer_hookless_host(project) if not host else ""
     if host not in _HOOKLESS_GIT_HOSTS:
         return True, "not-hookless-host"
     import importlib.util
@@ -743,10 +779,15 @@ def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
         if extra.is_dir() and text not in sys.path:
             sys.path.insert(0, text)
     from runtime import session_identity
-    sid = session_identity.resolve_strong_session_id() or entry_gate.derive_fallback_session_id(host=host, cwd=project)
-    state = entry_gate.load_entry_state(project, sid)
-    if state.get("injected") and state.get("acked"):
-        return True, "acked"
+    candidates = [
+        session_identity.resolve_strong_session_id(),
+        entry_gate.derive_fallback_session_id(host=host, cwd=project),
+        entry_gate.read_latest_session(project) if hasattr(entry_gate, "read_latest_session") else "",
+    ]
+    for sid in dict.fromkeys(item for item in candidates if item):
+        state = entry_gate.load_entry_state(project, sid)
+        if state.get("injected") and state.get("acked"):
+            return True, "acked"
     return False, f"missing entry receipt for hookless host {host}"
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ChaosEngine git hooks & adopter pre-push helper")

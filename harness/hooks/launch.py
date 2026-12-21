@@ -122,7 +122,7 @@ def _payload_event_name(data: str | None) -> str:
         return ""
     if not isinstance(parsed, dict):
         return ""
-    for key in ("hook_event_name", "hookEventName", "event_name", "event"):
+    for key in ("hook_event_name", "hookEventName", "event_name", "event", "agent_action_name"):
         val = parsed.get(key)
         if isinstance(val, str) and val.strip():
             return val.strip()
