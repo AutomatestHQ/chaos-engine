@@ -1038,7 +1038,7 @@ def dependency_heal_fix_next() -> str:
     """Actionable restore path when the dependency receipt/pointer is missing (#5586)."""
     cli = python_cli()
     return (
-        f"run the ChaosEngine install one-liner from INSTALL.md "
+        f"run the ChaosEngine install one-liner from self-install.md "
         f"(or `{cli} chaos-engine/bootstrap.py` / `{cli} .chaos-engine/install.py install` "
         f"from a source checkout), then `{cli} .chaos-engine/install.py doctor --project .`"
     )
