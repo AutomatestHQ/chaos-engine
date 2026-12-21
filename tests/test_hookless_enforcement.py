@@ -256,5 +256,33 @@ class TestHooklessEnforcement(unittest.TestCase):
                 with mock.patch("builtins.__import__", side_effect=blocked):
                     self.assertEqual(copied_mod._strong_hookless_session_id(root), "copied-sid")
 
+    def test_copied_hook_session_id_uses_user_payload(self) -> None:
+        import builtins
+        real_import = builtins.__import__
+
+        def blocked(name, globals=None, locals=None, fromlist=(), level=0):
+            if name == "runtime" or name.startswith("runtime."):
+                raise ImportError(name)
+            return real_import(name, globals, locals, fromlist, level)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            user = root / "user"
+            payload = user / "payload" / "abc" / "runtime"
+            payload.mkdir(parents=True)
+            (payload / "session_identity.py").symlink_to(REPO / "harness" / "runtime" / "session_identity.py")
+            (user / "user-receipt.json").write_text('{"commit":"abc"}\n', encoding="utf-8")
+            copied = root / "hooks"
+            copied.mkdir()
+            (copied / "git_hooks.py").write_bytes((REPO / "harness" / "runtime" / "git_hooks.py").read_bytes())
+            util = __import__("importlib.util", fromlist=["util"])
+            spec = util.spec_from_file_location("ce_copied_user_payload_hooks", copied / "git_hooks.py")
+            copied_mod = util.module_from_spec(spec)
+            spec.loader.exec_module(copied_mod)
+            env = {"CHAOS_ENGINE_USER_DIR": str(user), "CHAOS_ENGINE_SESSION_ID": "payload-sid"}
+            with mock.patch.dict(os.environ, env):
+                with mock.patch("builtins.__import__", side_effect=blocked):
+                    self.assertEqual(copied_mod._strong_hookless_session_id(root / "project"), "payload-sid")
+
 if __name__ == "__main__":
     unittest.main()

@@ -718,9 +718,27 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
 _HOOKLESS_GIT_HOSTS = frozenset({
     "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
 })
+def _user_data_dir() -> Path | None:
+    """User data dir via the exempt path helper."""
+    try:
+        from runtime import user_paths
+        return user_paths.data_dir()
+    except Exception:  # noqa: BLE001 - copied hook; honor explicit dirs only
+        pass
+    override = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
+    if override:
+        return Path(override)
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    if xdg:
+        return Path(xdg) / "chaos-engine"
+    home = os.environ.get("HOME", "").strip() or os.environ.get("USERPROFILE", "").strip()
+    if home:
+        return Path(home) / ".local" / "share" / "chaos-engine"
+    return None
 def _user_payload_dir() -> Path | None:
-    base = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
-    data = Path(base) if base else Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "chaos-engine"
+    data = _user_data_dir()
+    if data is None:
+        return None
     try:
         commit = str(json.loads((data / "user-receipt.json").read_text(encoding="utf-8")).get("commit") or "").strip()
     except (OSError, ValueError, AttributeError):
@@ -797,11 +815,14 @@ def _strong_hookless_session_id(project: Path) -> str:
         return str(session_identity.resolve_strong_session_id() or "")
     except Exception:  # noqa: BLE001 - copied hook; load the stdlib module by path
         pass
-    candidates = (
+    candidates = [
         Path(__file__).resolve().parent / "session_identity.py",
         Path(project) / "harness" / "runtime" / "session_identity.py",
         Path(project) / ".chaos-engine" / "runtime" / "session_identity.py",
-    )
+    ]
+    user_payload = _user_payload_dir()
+    if user_payload is not None:
+        candidates.append(user_payload / "runtime" / "session_identity.py")
     for path in candidates:
         if not path.is_file():
             continue
