@@ -1081,7 +1081,7 @@ def resolve_command(installed_root: Path, tool: str, arguments: list[str] | None
         cli = python_cli()
         raise ValueError(
             "ChaosEngine dependency controller could not be loaded "
-            f"(wiped or incomplete `.chaos-engine` runtime). fix-next: run the ChaosEngine install one-liner from INSTALL.md, then `{cli} .chaos-engine/install.py doctor --project .`"
+            f"(wiped or incomplete `.chaos-engine` runtime). fix-next: run the ChaosEngine install one-liner from self-install.md, then `{cli} .chaos-engine/install.py doctor --project .`"
         )
     controller = _runpy(path, "_chaos_engine_runtime_dependencies")
     return controller["active_dispatch"](project, tool, arguments or [])

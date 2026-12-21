@@ -83,7 +83,7 @@ _LEGACY_LINE_CEILINGS = {
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
-# 2026-12-21 (COB mega PR #1145/#1146): Measured census 20692545, 45503 slack after pruning pure comments and blank lines.
+# 2026-12-21 (self-install card): Measured census 20697020, 41028 slack after adding the OS self-install harness card; SIZE_CAP unchanged, no pruning this change.
 SIZE_CAP = 15 * 1024 * 1024 + 4892 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(

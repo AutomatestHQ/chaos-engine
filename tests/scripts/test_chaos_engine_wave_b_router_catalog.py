@@ -83,6 +83,16 @@ class WaveBRouterCatalogTests(unittest.TestCase):
         payload = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))
         catalog = hi.render_brain_catalog(payload)
         self.assertIn("self-install.md", catalog)
+        for rel in (
+            "harness/tool.py",
+            "harness/runtime/dependencies_parts/00.py",
+            "harness/runtime/dependencies_parts/03.py",
+            "harness/runtime/installer_ux/errors.py",
+            "installer/install_parts/05.py",
+        ):
+            runtime = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("INSTALL.md", runtime, rel)
+            self.assertIn("self-install.md", runtime, rel)
     def test_gap_exit2_checklist_present(self):
         text = MATRIX.read_text(encoding="utf-8")
         self.assertIn("GAP-EXIT2 compensating UX checklist", text)

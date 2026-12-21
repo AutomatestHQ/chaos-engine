@@ -91,6 +91,7 @@ Loaded from `runtime/harness_index.py`. This table does not copy the router rule
 | --- | --- | --- |
 | Zero-LLM first | Use when install, doctor, or repair can run as a script before any host chat. Prefer these deterministic paths. | [owner](../../harness/references/zero-llm-catalog.md#L1) |
 | Heal | Use when a drifted install, wiped runtime, or unhealthy doctor must be repaired by file path. | [owner](../../harness/references/heal-route.md#L1) |
+| Self-install | Use when a user asks to install or upgrade ChaosEngine and the official one-liner must match this operating system. | [owner](../../harness/references/self-install.md#L1) |
 | Level-1 catalog | Use when a task needs a secondary skill or tool beyond the core router. The list stays short and sorted. | [owner](../../harness/references/level-1-catalog.md#L1) |
 | Context firewall | Use when research or a multi-file explore should run in an isolated subagent so the parent stays small. | [owner](../../harness/references/context-firewall.md#L1) |
 | harness-learn | Use when repeated session traces show the git-tracked overlay should change; tune the harness in the repo, never under a user-home skill directory (`~/.grok/skills` is one host example). | [owner](../../harness/references/harness-learn.md#L1) |
