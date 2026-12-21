@@ -1,13 +1,9 @@
 """Snapshot the invoking checkout so the suite can prove it never mutated it (#6239)."""
-
 from __future__ import annotations
-
 import os
 import subprocess  # nosec B404 - fixed git argv, never a shell.
 from pathlib import Path
-
 PROTECTED_CHECKOUTS_ENV = "CHAOS_ENGINE_PROTECTED_CHECKOUTS"
-
 def _git(root: Path, *arguments: str) -> str | None:
     try:
         completed = subprocess.run(  # nosec B603 B607 - fixed git argv.
@@ -21,7 +17,6 @@ def _git(root: Path, *arguments: str) -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     return completed.stdout if completed.returncode == 0 else None
-
 def checkout_roots(start: Path) -> list[Path]:
     """Return the invoking worktree and its primary checkout, deduplicated."""
     top = _git(start, "rev-parse", "--show-toplevel")
@@ -34,13 +29,11 @@ def checkout_roots(start: Path) -> list[Path]:
         if primary not in roots and (primary / ".git").exists():
             roots.append(primary)
     return roots
-
 def protect(roots: list[Path]) -> None:
     """Tell ChaosEngine session-worktree code never to mutate these checkouts."""
     existing = [item for item in os.environ.get(PROTECTED_CHECKOUTS_ENV, "").split(os.pathsep) if item]
     merged = list(dict.fromkeys([*existing, *(str(root) for root in roots)]))
     os.environ[PROTECTED_CHECKOUTS_ENV] = os.pathsep.join(merged)
-
 def snapshot(root: Path) -> dict[str, str | None]:
     """Branch, HEAD, porcelain status, and registered worktrees of one checkout."""
     branch = _git(root, "symbolic-ref", "-q", "--short", "HEAD")
@@ -53,7 +46,6 @@ def snapshot(root: Path) -> dict[str, str | None]:
             line for line in (worktrees or "").splitlines() if line.startswith("worktree ")
         ),
     }
-
 def differences(before: dict[str, str | None], after: dict[str, str | None]) -> list[str]:
     """Human-readable list of every snapshot field the run changed."""
     changed = []

@@ -3,9 +3,7 @@ Cheap public-site SEO + AI-answer-engine gates (curl/HTML; no browser).
 
 Opposite of cmsmeta: check the *published* page/headers, never paste ownership.
 """
-
 from __future__ import annotations
-
 import json
 import re
 import shutil
@@ -14,7 +12,6 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlparse
-
 AI_BOTS = (
     "GPTBot",
     "OAI-SearchBot",
@@ -25,7 +22,6 @@ AI_BOTS = (
     "anthropic-ai",
     "Applebot-Extended",
 )
-
 REQUIRED_ROWS = (
     "https_final",
     "sitemap_200",
@@ -45,22 +41,18 @@ REQUIRED_ROWS = (
     "true_404",
     "jsonld_ok",
 )
-
 AGENT = (
     "Mozilla/5.0 (compatible; ChaosEngine-liveseo/1.0)"
 )
 WRITEOUT_MARK = "---CE_LIVESEO_WRITEOUT---"
-
 TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 SLUG_BAD = re.compile(r"[A-Z_\s]|%20")
 LD_JSON_SCRIPT = re.compile(
     r"""<script\b[^>]*\btype\s*=\s*["']application/ld\+json["'][^>]*>(.*?)</script>""",
     re.IGNORECASE | re.DOTALL,
 )
-
 class _Outline(HTMLParser):
     """Lenient html.parser extract of outline + head SEO attrs (quoted or not)."""
-
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.h1 = 0
@@ -74,7 +66,6 @@ class _Outline(HTMLParser):
         self.meta_desc = ""
         self.og_images: list[str] = []
         self.robots_vals: list[str] = []
-
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         ad = {k.lower(): (v or "") for k, v in attrs}
         if tag == "html" and ad.get("lang") and not self.html_lang:
@@ -103,21 +94,16 @@ class _Outline(HTMLParser):
                 self.meta_desc = content
             elif name == "robots" and content:
                 self.robots_vals.append(content.lower())
-            # Exact og:image only — not og:image:width / :height / :secure_url.
             elif prop == "og:image" and content:
                 self.og_images.append(content)
-
     def handle_endtag(self, tag: str) -> None:
         if tag == "title":
             self._in_title = False
-
     def handle_data(self, data: str) -> None:
         if self._in_title:
             self.title += data
-
 def _ok(val: Any) -> bool:
     return val is True or val in {"pass", "ok", "unfixable", "n/a"}
-
 def _robots_groups(body: str) -> tuple[list[str], list[tuple[list[str], list[tuple[str, str]]]]]:
     """Split robots.txt into sitemap URLs and (agents, rules) groups."""
     sitemaps = re.findall(r"(?im)^\s*Sitemap:\s*(\S+)", body)
@@ -143,7 +129,6 @@ def _robots_groups(body: str) -> tuple[list[str], list[tuple[list[str], list[tup
     if agents:
         groups.append((agents, rules))
     return sitemaps, groups
-
 def _rules_for_agent(
     groups: list[tuple[list[str], list[tuple[str, str]]]],
     agent_name: str,
@@ -161,7 +146,6 @@ def _rules_for_agent(
     if matched is not None:
         return matched
     return star
-
 def _home_disallowed(rules: list[tuple[str, str]] | None) -> bool:
     """True when Disallow:/ wins over Allow for the site root."""
     if not rules:
@@ -177,16 +161,13 @@ def _home_disallowed(rules: list[tuple[str, str]] | None) -> bool:
         elif best_all is None or len(path) >= len(best_all):
             best_all = path
     return best_dis == "/" and (best_all is None or len(best_all) <= 1)
-
 def parse_robots(text: str) -> dict[str, Any]:
     """
     Parse robots.txt for home disallow and AI-bot blocks.
     """
     sitemaps, groups = _robots_groups(text or "")
-
     def path_blocked(agent_name: str) -> bool:
         return _home_disallowed(_rules_for_agent(groups, agent_name))
-
     home_blocked = path_blocked("*")
     blocked_bots = [b for b in AI_BOTS if path_blocked(b)]
     return {
@@ -196,7 +177,6 @@ def parse_robots(text: str) -> dict[str, Any]:
         "ai_ok": not blocked_bots,
         "allows_home": not home_blocked,
     }
-
 def heading_skips(levels: list[int]) -> list[tuple[int, int]]:
     skips: list[tuple[int, int]] = []
     prev = 0
@@ -205,7 +185,6 @@ def heading_skips(levels: list[int]) -> list[tuple[int, int]]:
             skips.append((prev, level))
         prev = level
     return skips
-
 def _jsonld_node_has_type(node: Any) -> bool:
     """True when a JSON-LD node (dict/list/@graph) exposes @type."""
     if isinstance(node, list):
@@ -217,7 +196,6 @@ def _jsonld_node_has_type(node: Any) -> bool:
     if "@graph" in node:
         return _jsonld_node_has_type(node.get("@graph"))
     return False
-
 def check_jsonld(html: str) -> dict[str, Any]:
     """
     Validate every application/ld+json script: parseable JSON with @type.
@@ -242,7 +220,6 @@ def check_jsonld(html: str) -> dict[str, Any]:
             "json-ld ok" if ok else "json-ld invalid or missing @type: " + ",".join(fails)
         ),
     }
-
 def check_page_html(html: str) -> dict[str, Any]:
     """
     On-page SEO rows from published HTML (not paste).
@@ -251,7 +228,6 @@ def check_page_html(html: str) -> dict[str, Any]:
     html.parser so quoted and unquoted markup both work (Docusaurus).
     """
     outline = _Outline()
-    # html.parser is lenient; feed never raises on typical malformed markup.
     outline.feed(html or "")
     title_m = TITLE.search(html or "")
     title = (outline.title or (title_m.group(1) if title_m else "")).strip()
@@ -285,7 +261,6 @@ def check_page_html(html: str) -> dict[str, Any]:
         "imgs_missing_alt": outline.imgs_missing_alt,
         "anchors": outline.anchors,
     }
-
 def evaluate_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
     """
     Fail-closed evaluation of a fetched or fixture bundle.
@@ -298,19 +273,15 @@ def evaluate_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
     rows: dict[str, Any] = {}
     flags: list[str] = []
     notes: list[str] = []
-
     final_url = str(bundle.get("final_url") or "")
     parsed = urlparse(final_url)
     rows["https_final"] = parsed.scheme.lower() == "https"
-
     path = parsed.path or "/"
     if path not in {"", "/"} and SLUG_BAD.search(path):
         flags.append("slug_charset")
-
     robots_status = int(bundle.get("robots_status") or 0)
     robots_text = str(bundle.get("robots_text") or "")
     rows["robots_200"] = robots_status == 200 and bool(robots_text.strip())
-    # Missing robots.txt fails robots_200 only; default crawl allow applies.
     robots = parse_robots(robots_text) if rows["robots_200"] else {
         "sitemaps": [], "home_blocked": False, "blocked_ai_bots": [],
         "ai_ok": True, "allows_home": True,
@@ -319,11 +290,9 @@ def evaluate_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
     rows["ai_crawlers_allowed"] = bool(robots.get("ai_ok"))
     if robots.get("blocked_ai_bots"):
         notes.append("blocked_ai:" + ",".join(robots["blocked_ai_bots"]))
-
     sm_status = int(bundle.get("sitemap_status") or 0)
     sm_text = str(bundle.get("sitemap_text") or "")
     rows["sitemap_200"] = sm_status == 200 and ("<urlset" in sm_text.lower() or "<sitemapindex" in sm_text.lower())
-
     headers = {str(k).lower(): str(v) for k, v in (bundle.get("page_headers") or {}).items()}
     xrobots = headers.get("x-robots-tag", "").lower()
     page = check_page_html(str(bundle.get("page_html") or ""))
@@ -335,24 +304,20 @@ def evaluate_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
     rows["h1_one"] = bool(page["h1_one"])
     rows["heading_order"] = bool(page["heading_order"])
     rows["html_lang"] = bool(page["html_lang_ok"])
-
     jsonld = check_jsonld(str(bundle.get("page_html") or ""))
     rows["jsonld_ok"] = bool(jsonld["jsonld_ok"])
     if jsonld.get("fails"):
         notes.append("jsonld:" + ",".join(jsonld["fails"][:5]))
-
     if page["title_ok"] and not (30 <= page["title_len"] <= 60):
         flags.append("title_length")
     if page["meta_desc_ok"] and not (70 <= page["meta_desc_len"] <= 160):
         flags.append("meta_desc_length")
     if page["imgs_missing_alt"]:
         flags.append("img_alt_missing")
-
     allow_unfix = bool(bundle.get("allow_og_unfixable"))
     if page["og_image_https"]:
         rows["og_image_https"] = True
     elif page["og_images"]:
-        # http (plan-locked) social images: UNFIXABLE / WARN, not hard FAIL (card §14).
         rows["og_image_https"] = "unfixable"
         notes.append("og_image_unfixable")
         flags.append("og_image_http")
@@ -361,25 +326,20 @@ def evaluate_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
         notes.append("og_image_absent_unfixable")
     else:
         rows["og_image_https"] = False
-
     llms_status = int(bundle.get("llms_status") or 0)
     llms_text = str(bundle.get("llms_text") or "")
     rows["llms_txt"] = llms_status == 200 and bool(llms_text.strip())
-
     link_statuses = bundle.get("link_statuses") or {}
     sample_fail = [
         f"{p}:{c}" for p, c in link_statuses.items()
         if int(c) < 200 or int(c) >= 400
     ]
-    # Empty sample (no same-origin links found) is ok.
     rows["links_sample_ok"] = not sample_fail
-
     missing_status = bundle.get("missing_status")
     if missing_status is None:
         rows["true_404"] = "n/a"
     else:
         rows["true_404"] = int(missing_status) == 404
-
     failed = [k for k in REQUIRED_ROWS if not _ok(rows.get(k))]
     missing = [k for k in REQUIRED_ROWS if k not in rows]
     status = "fail" if failed or missing else ("flag" if flags else "pass")
@@ -407,7 +367,6 @@ def evaluate_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
             else ("liveseo advisory flags: " + ",".join(flags) if flags else "liveseo green")
         ),
     }
-
 def _split_curl_writeout(out: str, fallback_url: str) -> tuple[int, str, str]:
     """
     Split curl stdout into (status, body, final_url) using WRITEOUT_MARK.
@@ -429,7 +388,6 @@ def _split_curl_writeout(out: str, fallback_url: str) -> tuple[int, str, str]:
     except ValueError:
         code = 0
     return code, body, final or fallback_url
-
 def _curl(url: str, *, head: bool = False, timeout: int = 20) -> tuple[int, str, str, dict[str, str]]:
     """
     Return status, body, final_url, headers via curl.
@@ -466,9 +424,7 @@ def _curl(url: str, *, head: bool = False, timeout: int = 20) -> tuple[int, str,
             try:
                 Path(hdr_file.name).unlink(missing_ok=True)
             except OSError:
-                # Temp header dump is best-effort cleanup after curl.
                 pass
-
 def fetch_bundle(url: str, *, link_sample: int = 5, missing_path: str = "/chaosengine-liveseo-missing-probe-404") -> dict[str, Any]:
     """Fetch a public URL into an evaluate_bundle input."""
     code, html, final, headers = _curl(url)
@@ -508,7 +464,6 @@ def fetch_bundle(url: str, *, link_sample: int = 5, missing_path: str = "/chaose
         "link_statuses": link_statuses,
         "missing_status": m_code,
     }
-
 def load_fixture(folder: str | Path) -> dict[str, Any]:
     """Load an offline fixture directory for CI."""
     root = Path(folder)

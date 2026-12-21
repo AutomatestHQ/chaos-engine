@@ -724,6 +724,22 @@ def validate_scoped_rules(root: Path = ROOT) -> list[str]:
   o+=[f"rule:{rel}:{e or'no fm'}"]if e or fm is None else[f"rule:{rel}:unknown {k!r}"for k in fm if k!="paths"]
  return o
 
+def check_hub_packs(root: Path = ROOT) -> list[str]:
+    from runtime.skill_federation import verify_hub_pack
+    out: list[str] = []
+    for base in (root / "harness" / "manifests", root / "addons"):
+        if not base.is_dir():
+            continue
+        for pack in sorted(base.rglob("hub-pack.json")):
+            try:
+                doc = json.loads(pack.read_text(encoding="utf-8"))
+                if not isinstance(doc, dict) or not isinstance(doc.get("resources", []), list) or any(not isinstance(r, dict) for r in doc.get("resources", [])):
+                    raise ValueError("invalid hub-pack schema")
+                bad = verify_hub_pack(doc, pack.parent)
+                out.extend(f"hub-pack:{pack.relative_to(root).as_posix()}:{p}" for p in bad)
+            except (OSError, ValueError, TypeError) as exc:
+                out.append(f"hub-pack:{pack.relative_to(root).as_posix()}:invalid:{exc}")
+    return out
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args not in (["--check"], ["--check", "--single-agent"]):
@@ -741,6 +757,7 @@ def main(argv: list[str] | None = None) -> int:
         *check_prompt_hobbles(ROOT),
         *validate_host_agents_and_hooks(ROOT),
         *validate_scoped_rules(ROOT),
+        *check_hub_packs(ROOT),
         *__import__("skill_security").scan_tree(ROOT),
     ]
     for item in findings:

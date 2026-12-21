@@ -1,16 +1,12 @@
 """Project .agents marketplace ownership collision rewrites our plugin paths (#421)."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
-
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
     if specification is None or specification.loader is None:
@@ -18,7 +14,6 @@ def load(path: Path, name: str):
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 class AgentsCollision421Tests(unittest.TestCase):
     def test_agents_collision_rewrites_chaos_plugin_sources(self):
         module = load(HOSTS, "chaos_engine_agents_collision_421")
@@ -45,6 +40,5 @@ class AgentsCollision421Tests(unittest.TestCase):
         notes = module.consume_merge_handoffs()
         self.assertIn(".agents/plugins/marketplace.json", [note["path"] for note in notes], )
         self.assertTrue(any("unknown ownership" in note["reason"] for note in notes))
-
 if __name__ == "__main__":
     unittest.main()

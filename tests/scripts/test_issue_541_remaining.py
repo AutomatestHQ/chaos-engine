@@ -1,6 +1,5 @@
 """Issue 541 remainder: git -C push predicate, generated bundle, budget, known-red, pointers."""
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -11,28 +10,23 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
 from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
-
 GUARD = hooks_root(ROOT) / "guard.py"
 NODE = ("tests/scripts/test_chaos_engine_bootstrap.py::ChaosEngineBootstrapTest::" "test_public_default_path_installs_healthy_hosts_and_local_tools")
 TEST_NAME = "test_public_default_path_installs_healthy_hosts_and_local_tools"
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def _stamp_entry(root: Path, session_id: str) -> None:
     gate = getattr(_stamp_entry, "mod", None)
     if gate is None:
         gate = load(hooks_root(ROOT) / "entry_gate.py", "ce_entry_stamp_541")
         _stamp_entry.mod = gate
     gate.mark_entrypoint_acked(session_id, root=root)
-
 class Remaining541Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -41,7 +35,6 @@ class Remaining541Test(unittest.TestCase):
         cls.budget = load(ROOT / "scripts" / "ci" / "file_budget.py", "ce_file_budget_541")
         cls.known = load(ROOT / "scripts" / "ci" / "known_red.py", "ce_known_red_541")
         cls.worktree = load(runtime_root(ROOT) / "worktree_overlay.py", "ce_worktree_541_remaining")
-
     def test_git_dash_c_push_keeps_the_destination_branch(self) -> None:
         command = "git -C /tmp/wt541 push -u origin HEAD:ChaosEngine/x"
         self.assertTrue(self.guard.git_push_command(command))
@@ -50,7 +43,6 @@ class Remaining541Test(unittest.TestCase):
         self.assertEqual(self.guard.push_target_branch(command, "local-branch"), "local-branch")
         self.assertEqual(self.guard.push_target_branch("git -C /tmp/wt541 push origin feature", "local-branch"), "feature")
         self.assertEqual(self.guard.push_target_branch("git push origin feature", "local-branch"), "feature")
-
     def test_direct_bootstrap_edit_names_bootstrap_parts(self) -> None:
         with _TD() as raw:
             root = Path(raw)
@@ -72,7 +64,6 @@ class Remaining541Test(unittest.TestCase):
         self.assertNotIn("bootstrap_parts", forwarder_shell)
         _receipt, _mutation, read = self.guard._command_guard_state({"cwd": str(ROOT), "hook_event_name": "PreToolUse"}, "PreToolUse", ("git diff bootstrap.py",), "Bash", {"command": "git diff bootstrap.py"}, "", "", "s541c")
         self.assertNotIn("bootstrap_parts", read)
-
     def test_generator_matching_bootstrap_is_not_a_bundle_failure(self) -> None:
         with _TD() as raw:
             root = Path(raw)
@@ -90,17 +81,14 @@ class Remaining541Test(unittest.TestCase):
             self.assertTrue(any("bootstrap_parts" in item for item in drifted))
             forwarder = self.overlay.overlay_pre_push_failures(root, ["bootstrap.py"])
             self.assertFalse(any("bootstrap_parts" in item for item in forwarder))
-
     def test_real_root_forwarder_is_not_a_bundle_denial(self) -> None:
         self.assertEqual(self.overlay._GENERATED_BUNDLE, frozenset({"installer/bootstrap.py"}))
         self.assertEqual(self.guard._GENERATED_BOOTSTRAP, frozenset({"installer/bootstrap.py"}))
         failures = self.overlay.overlay_pre_push_failures(ROOT, ["bootstrap.py"])
         self.assertFalse(any("bootstrap_parts" in item for item in failures))
-
     def test_merged_pr_push_reads_the_named_repository(self) -> None:
         def git(repo: Path, *args: str) -> None:
             subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
-
         with _TD() as raw:
             base = Path(raw)
             hook = base / "hook"
@@ -111,13 +99,11 @@ class Remaining541Test(unittest.TestCase):
                 git(repo, "init", "-b", branch)
                 git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "init")
             seen: list[str] = []
-
             def inject(branch: str) -> str | None:
                 seen.append(branch)
                 if branch == "merged-head":
                     return "MERGED"
                 return None
-
             prior = getattr(self.guard.read_pull_request_state, "inject", None)
             self.guard.read_pull_request_state.inject = inject
             previous = Path.cwd()
@@ -134,7 +120,6 @@ class Remaining541Test(unittest.TestCase):
             finally:
                 os.chdir(previous)
                 self.guard.read_pull_request_state.inject = prior
-
     def test_remaining_new_files_at_1399_is_one(self) -> None:
         self.assertEqual(self.budget.FILE_BUDGET, 1400)
         with _TD() as raw:
@@ -147,24 +132,20 @@ class Remaining541Test(unittest.TestCase):
             remaining = self.budget.remaining_new_files(repo)
         self.assertIsInstance(remaining, int)
         self.assertEqual(remaining, 1)
-
     def test_known_red_uses_the_recorded_origin_main_row_only(self) -> None:
         with _TD() as raw:
             root = Path(raw)
             state = root / ".chaos-engine-state"
             state.mkdir()
             (state / "known-red.json").write_text(json.dumps({"origin/main": {"commit": "f92100c", "tests": [NODE], }}), encoding="utf-8")
-
             def refuse(*_args, **_kwargs):
                 raise AssertionError("classify must not run pytest or git")
-
             with mock.patch("subprocess.run", refuse), mock.patch("subprocess.Popen", refuse):
                 kind = self.known.classify(root, TEST_NAME)
                 other = self.known.classify(root, "test_not_recorded")
             self.assertEqual(kind, "known-red")
             self.assertEqual(other, "unclassified")
             self.assertEqual(list(root.rglob("*worktree*")), [])
-
     def test_ensure_delegate_hooks_writes_host_skill_pointers(self) -> None:
         with _TD() as raw:
             base = Path(raw)
@@ -184,7 +165,6 @@ class Remaining541Test(unittest.TestCase):
                 self.assertFalse(pointer.is_symlink(), relative)
                 text = pointer.read_text(encoding="utf-8")
                 self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", text)
-
     def test_fallback_pointer_hash_lets_materialize_replace_it(self) -> None:
         with _TD() as raw:
             base = Path(raw)
@@ -215,6 +195,5 @@ class Remaining541Test(unittest.TestCase):
             written = self.worktree.materialize(primary, session)
             self.assertEqual((session / relative).read_bytes(), payload)
             self.assertTrue(written)
-
 if __name__ == "__main__":
     unittest.main()

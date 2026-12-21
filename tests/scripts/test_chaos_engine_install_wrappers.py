@@ -36,14 +36,12 @@ def parse_raw_url(text: str) -> dict[str, str] | None:
     repository = f"{owner}/{repo}"
     if repository.casefold() == PLACEHOLDER:
         return None
-    # Refs may contain '/'; the installer folder is chaos-engine/ or the root (#6495).
     if rest.endswith("/chaos-engine"):
         ref, prefix = rest.removesuffix("/chaos-engine"), "chaos-engine"
     else:
         ref, prefix = rest, ""
     bootstrap_path = ("bootstrap.py" if not prefix else f"{prefix}/bootstrap.py")
     folded = repository.casefold().encode()
-    # Same digest install.sh / install.ps1 use for the nested forwarder.
     if (hashlib.sha256(folded).hexdigest() == "784908b613872582bc8185e13b6132a40ace924b406c1b60fa86c1d45eebd135" and prefix == "chaos-engine"):
         repository = "AutomatestHQ/chaos-engine"
         ref = "main"
@@ -628,8 +626,6 @@ class IexBomTest(unittest.TestCase):
         ps1 = ROOT / "install.ps1"
         clean_content = ps1.read_text(encoding="utf-8")
         lines = clean_content.splitlines()
-        # Include the full param() block (Lifecycle/Component grew past the
-        # old lines[:51] cut and left a trailing comma → false ParserError).
         close = next((i for i, line in enumerate(lines) if line.strip() == ")" and i > 0), 51, )
         snippet = "\n".join(lines[: close + 1]) + "\nreturn\n"
         bom_snippet = "\ufeff" + snippet
@@ -690,13 +686,11 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
                 "CHAOS_ENGINE_USER_PAYLOAD": "",
             }
             with mock.patch.dict(os.environ, env, clear=False):
-                # Nested / escaped valid JSON receipt selects abc123
                 (udata / "user-receipt.json").write_text(
                     json.dumps({"nested": {"commit": "wrong"}, "commit": "abc123", "note": "a\"b"}),
                     encoding="utf-8",
                 )
                 self.assertEqual(udata / "payload" / "abc123" / "tool.py", cli.resolve_tool_py(proj))
-                # Malformed JSON, non-dict, non-string/empty/invalid commit, and path traversal fall back to newest payload dir
                 bad_receipts = [
                     "{bad json",
                     "[]",
@@ -722,7 +716,6 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
                 if sym_commit is not None:
                     (udata / "user-receipt.json").write_text('{"commit": "symcommit"}', encoding="utf-8")
                     self.assertEqual(newer / "tool.py", cli.resolve_tool_py(proj))
-            # CHAOS_ENGINE_USER_HOME isolates _managed_python_candidates()
             fake_home = base / "fake_home"
             fake_bin = fake_home / ".local" / "share" / "chaos-engine" / "bin"
             fake_bin.mkdir(parents=True)
@@ -854,11 +847,9 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
                 "CHAOS_ENGINE_USER_PAYLOAD": "",
             }
             with mock.patch.dict(os.environ, env, clear=False):
-                # Receipt branch rejects real dir containing symlinked tool.py
                 receipt = udata / "user-receipt.json"
                 receipt.write_text('{"commit": "symtool"}', encoding="utf-8")
                 self.assertEqual(older / "tool.py", cli.resolve_tool_py(proj))
-                # Mtime fallback rejects newer real dir containing symlinked tool.py
                 receipt.unlink()
                 self.assertEqual(older / "tool.py", cli.resolve_tool_py(proj))
     def test_node_symlinked_tool_py_rejected_in_receipt_and_mtime_fallback(self):

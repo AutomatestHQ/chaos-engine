@@ -1,18 +1,13 @@
 """Offline epic verification suite for #635: Obsidian-compatible raw/ + wiki/ domain vault."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import subprocess
 import sys
 from pathlib import Path
-
 import pytest
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, hooks_root, runtime_root, tool_entry  # noqa: E402
-
 ensure_import_path(ROOT)
 import runtime.brain_bridge as brain_bridge  # noqa: E402
 import runtime.domain_vault as domain_vault  # noqa: E402
@@ -21,7 +16,6 @@ import runtime.intake as intake  # noqa: E402
 import runtime.plan_model as plan_model  # noqa: E402
 import runtime.pre_done_review as pre_done_review  # noqa: E402
 import runtime.user_overlay as user_overlay  # noqa: E402
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -30,7 +24,6 @@ def _load(path: Path, name: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 def test_vault_skeleton_external_path_and_non_destructive_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     proj = tmp_path / "proj"
     proj.mkdir()
@@ -41,7 +34,6 @@ def test_vault_skeleton_external_path_and_non_destructive_lifecycle(tmp_path: Pa
     (overlay / "wiki" / "index.md").write_text("# Custom Index\n", encoding="utf-8")
     assert "wiki/index.md" not in user_overlay.ensure_skeleton(overlay)
     assert (overlay / "wiki" / "index.md").read_text(encoding="utf-8") == "# Custom Index\n"
-
     ext_vault = tmp_path / "ext-obsidian-vault"
     monkeypatch.setenv("HOME", str(tmp_path))
     (proj / ".chaos-engine.toml").write_text('[overlay]\npath = "~/ext-obsidian-vault"\nvault_mode = true\n', encoding="utf-8")
@@ -49,7 +41,6 @@ def test_vault_skeleton_external_path_and_non_destructive_lifecycle(tmp_path: Pa
     assert user_overlay.vault_mode(proj) is True
     user_overlay.ensure_skeleton(ext_vault)
     assert (ext_vault / "raw" / "assets").is_dir() and (ext_vault / "wiki" / "domain").is_dir()
-
 def test_raw_immutability_guard_blocks_edits_and_allows_reads_and_new_ingest(tmp_path: Path) -> None:
     proj = tmp_path / "proj"
     proj.mkdir()
@@ -57,7 +48,6 @@ def test_raw_immutability_guard_blocks_edits_and_allows_reads_and_new_ingest(tmp
     user_overlay.ensure_skeleton(overlay)
     raw_doc = overlay / "raw" / "prd.md"
     raw_doc.write_text("# Immutable PRD\n", encoding="utf-8")
-
     guard = _load(hooks_root(ROOT) / "guard.py", "ce_guard_635")
     for tool_name, tool_input, cmds in (
         ("Edit", {"file_path": str(raw_doc)}, ()),
@@ -69,7 +59,6 @@ def test_raw_immutability_guard_blocks_edits_and_allows_reads_and_new_ingest(tmp
     ):
         reason = guard.raw_vault_immutable_reason(tool_name, tool_input, cmds, root=proj)
         assert "raw/ sources are immutable" in reason
-
     assert guard.raw_vault_immutable_reason("Read", {"file_path": str(raw_doc)}, (), root=proj) == ""
     new_clip = overlay / "raw" / "new-clip.md"
     assert guard.raw_vault_immutable_reason("Write", {"file_path": str(new_clip)}, (), root=proj) == ""
@@ -77,14 +66,12 @@ def test_raw_immutability_guard_blocks_edits_and_allows_reads_and_new_ingest(tmp
     assert Path(res["path"]).is_file()
     with pytest.raises(FileExistsError):
         domain_vault.ingest(proj, name="clip.md", content="# Overwrite attempt\n")
-
 def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_path: Path) -> None:
     proj = tmp_path / "proj"
     proj.mkdir()
     overlay = user_overlay.project_overlay(proj)
     user_overlay.ensure_skeleton(overlay)
     (overlay / "raw" / "pricing.md").write_text("# Raw Pricing PRD\n", encoding="utf-8")
-
     assert domain_vault.scan_raw(proj)["unprocessed"] == ["raw/pricing.md"]
     fb = domain_vault.file_back(
         proj,
@@ -100,7 +87,6 @@ def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_pa
     index_text = (overlay / "wiki" / "index.md").read_text(encoding="utf-8")
     assert "[[domain/checkout-pricing-rules]]" in index_text
     assert "file-back" in (overlay / "wiki" / "log.md").read_text(encoding="utf-8")
-
     assert explore.ROOMS["wiki/domain"] == "kb_domain" and explore.ROOMS["wiki/decisions"] == "kb_app"
     assert (proj / ".chaos-engine-state" / "overlay-index.json").is_file()
     kg_page = brain_bridge.kg_query(proj, "checkout-pricing-rules")
@@ -114,7 +100,6 @@ def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_pa
     assert any(t["predicate"] == "anchors" for t in explained["decisions"]["triples"])
     entry = user_overlay.entry_lines(proj)
     assert "Domain vault: 1 wiki pages (0 unprocessed in raw/)" in entry
-
     fake_tok = "eyJ" + ("a" * 12) + ".eyJ" + ("b" * 12)
     (overlay / "wiki" / "concepts" / "pricing-glossary.md").write_text(
         "---\ntitle: Pricing Glossary\ntype: concept\ntags: [\"pricing\"]\nsources: [\"raw/pricing.md\"]\nupdated_at: 2020-01-01\nverified_by: tester\nstatus: active\n---\n\nSee [[checkout-pricing-rules]] and [[missing-note]]. Token: "
@@ -133,10 +118,8 @@ def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_pa
     )
     codes = {f["code"] for f in domain_vault.lint(proj)}
     assert {"broken-wikilink", "orphan", "missing-frontmatter", "stale", "near-duplicate", "secret-leak"} <= codes
-
     cli = subprocess.run([sys.executable, str(tool_entry(ROOT)), "vault", "status", "--project", str(proj)], cwd=str(ROOT), capture_output=True, text=True, check=False)
     assert cli.returncode == 0 and json.loads(cli.stdout)["wiki_pages"] >= 4
-
 def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     proj = tmp_path / "app"
     (proj / "src").mkdir(parents=True)
@@ -146,7 +129,6 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("CHAOS_ENGINE_STATE_ROOT", str(tmp_path / "ce-state"))
     monkeypatch.chdir(proj)
-
     (proj / "src" / "pricing.py").write_text(
         "@app.get('/api/pricing/quote')\n"
         "class OrderQuote:\n"
@@ -158,7 +140,6 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
         encoding="utf-8",
     )
     (proj / "tests" / "test_pricing.py").write_text("def test_quote_total():\n    assert True\n", encoding="utf-8")
-
     assert intake.parse_work_item_ref("https://acme.atlassian.net/browse/PAY-42")["provider"] == "jira"
     assert intake.parse_work_item_ref("AB#99")["provider"] == "azure-boards"
     assert intake.parse_work_item_ref("ShaftHQ/chaos-engine#698")["provider"] == "github"
@@ -167,7 +148,6 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
         monkeypatch.delenv(var, raising=False)
     blocked = intake.hydrate_work_item(proj, "PAY-42", transport=lambda p: intake._default_transport({"provider": "jira", "id": "PAY-42", "url": "PAY-42"}))
     assert blocked["status"] == "needs-auth"
-
     fake_tok = "ghp_" + ("A" * 24)
     jira_res = intake.hydrate_work_item(
         proj,
@@ -199,7 +179,6 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
     assert any("AC-1" == ac["id"] for ac in jira_res["acceptance_criteria"])
     assert any("ambiguous" in q.casefold() or "clean" in q.casefold() for q in jira_res["open_questions"])
     assert (proj / ".chaos-engine-state" / "plans" / "pay-42.json").is_file() or plan_model.load("pay-42") is not None
-
     ado_res = intake.hydrate_work_item(
         proj,
         "AB#77",
@@ -218,13 +197,11 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
         },
     )
     assert ado_res["id"] == "AB#77" and any("Reject total < 50" in ac["text"] for ac in ado_res["acceptance_criteria"])
-
     kb = domain_vault.build_kb(proj)
     assert kb["counts"]["routes"] >= 1 and any("capabilities/" in p for p in kb["written"])
     assert any("rules/" in p for p in kb["written"])
     impact = domain_vault.kb_impact(proj, "/api/pricing/quote")
     assert impact["query"] == "/api/pricing/quote" and impact["touched_capabilities"] and impact["code_entrypoints"]
-
     overlay = user_overlay.project_overlay(proj)
     (overlay / "wiki" / "rules" / "bad-rule.md").write_text(
         "---\ntitle: Bad Rule\ntype: rule\ntags: []\nsources: []\nupdated_at: 2026-12-08\nverified_by: x\nstatus: active\n---\nMissing file `src/missing.py:99`.\n[[index]] [[traceability-matrix]]\n",
@@ -236,16 +213,13 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
     )
     codes = {f["code"] for f in domain_vault.lint(proj)}
     assert {"broken-code-citation", "orphan-rule"} <= codes
-
     problems = pre_done_review.mechanical_problems({"project_root": str(proj), "product_domain_changed": True, "kb_synced": False, "kb_lint_clean": False})
     assert any("business-kb:" in p for p in problems) and any("vault lint" in p for p in problems)
     cli_kb = subprocess.run([sys.executable, str(tool_entry(ROOT)), "kb", "impact", "/api/pricing/quote", "--project", str(proj)], cwd=str(ROOT), capture_output=True, text=True, check=False)
     assert cli_kb.returncode == 0 and "src/pricing.py" in cli_kb.stdout
-
 def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Path) -> None:
     """Verify 7-story built-in DSL, Product/Business L0-L2, 6-state Reconciler, Scout Syllabus, Store Folding & BAU loop."""
     import runtime.domain_layers as domain_layers
-
     mono = tmp_path / "acme-monorepo"
     mono.mkdir()
     subprocess.run(["git", "init"], cwd=mono, check=True, capture_output=True)
@@ -256,7 +230,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
         json.dumps({"name": "acme-monorepo", "workspaces": ["packages/*"]}),
         encoding="utf-8",
     )
-
     billing = mono / "packages" / "billing"
     billing.mkdir(parents=True)
     (billing / "package.json").write_text(
@@ -279,7 +252,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
         "def test_settle_invoice_positive_amount():\n    assert True\n",
         encoding="utf-8",
     )
-
     fulfill = mono / "packages" / "fulfillment"
     fulfill.mkdir(parents=True)
     (fulfill / "package.json").write_text(
@@ -300,7 +272,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
         "def test_dispatch_parcel_consignee():\n    assert True\n",
         encoding="utf-8",
     )
-
     subprocess.run(["git", "add", "."], cwd=mono, check=True)
     subprocess.run(
         ["git", "commit", "-m", "feat(billing): implement #101 Invoice settlement and supersede #99"],
@@ -309,7 +280,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
         capture_output=True,
     )
     tracked_gitignore_before = (mono / ".gitignore").read_bytes()
-
     bundle = tmp_path / "backlog.json"
     bundle.write_text(
         json.dumps([
@@ -348,7 +318,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
     )
     crawl_res = intake.crawl_backlog(mono, str(bundle))
     assert crawl_res["status"] == "ok" and crawl_res["count"] == 3
-
     boot = domain_layers.bootstrap_layers(mono, seed_scouts=True)
     assert boot["ok"] is True
     assert (mono / ".gitignore").read_bytes() == tracked_gitignore_before
@@ -356,7 +325,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
     assert boot["reconciliation"]["implemented"] >= 1
     assert boot["reconciliation"]["superseded-by-code"] >= 1
     assert boot["reconciliation"]["planned-unimplemented"] >= 1
-
     overlay = user_overlay.project_overlay(mono)
     syl_path = overlay / "wiki" / "business" / "learning-syllabus.json"
     syl_doc = json.loads(syl_path.read_text(encoding="utf-8"))
@@ -365,7 +333,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
     first_track = syl_doc["domains"][0]["tracks"][0]["track_id"]
     scout_prompt = overlay / "raw" / "research-runs" / first_track / "scout-prompt.md"
     assert scout_prompt.is_file() and "Scout taint firewall" in scout_prompt.read_text(encoding="utf-8")
-
     try:
         domain_layers.ingest_scout_report(
             mono,
@@ -376,7 +343,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
         raise AssertionError("Expected verify gate ValueError")
     except ValueError as exc:
         assert "verify gate" in str(exc)
-
     ing = domain_layers.ingest_scout_report(
         mono,
         track_id=first_track,
@@ -384,7 +350,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
         content="Verified double-entry CreditNote reversal invariants per ISO-20022.",
     )
     assert ing["status"] == "verified"
-
     spec_path = overlay / "wiki" / "dsl" / "spec.json"
     spec_doc = json.loads(spec_path.read_text(encoding="utf-8"))
     for ctx_entry in spec_doc["contexts"]:
@@ -393,7 +358,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
             ctx_entry["forbid_patterns"] = ["raw_sql_execute"]
     spec_path.write_text(json.dumps(spec_doc, indent=2) + "\n", encoding="utf-8")
     domain_layers.build_dsl(mono)
-
     bad_test = fulfill / "test_bad_bypass.py"
     bad_test.write_text(
         "def test_fulfillment_Invoice_leak():\n    raw_sql_execute('SELECT 1')\n",
@@ -405,7 +369,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
     assert "vocabulary-drift" in kinds and "dsl-layer-bypass" in kinds
     bad_test.unlink()
     assert domain_layers.lint_dsl(mono)["ok"] is True
-
     graph_json = Path(boot["store_bridges"]["stores"]["graph_json"])
     g_doc = json.loads(graph_json.read_text(encoding="utf-8"))
     doc_ids = {n.get("id") for n in g_doc.get("nodes", []) if isinstance(n, dict)}
@@ -413,7 +376,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
     assert any("business/l0-domain-landscape.md" in str(did) for did in doc_ids)
     kg_hits = brain_bridge.kg_query(mono, "Invoice")
     assert kg_hits["triples"]
-
     delta = domain_layers.bau_delta(
         mono,
         title="Partial CreditNote multi-currency refund",
@@ -433,7 +395,6 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
     )
     assert archived["lifecycle"] == "archived"
     assert domain_layers.eval_comprehension(mono)["ok"] is True
-
 def test_scout_web_only_runtime_profile_and_pretooluse_firewall(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     hosts = _load(runtime_root(ROOT) / "hosts.py", "ce_scout_hosts_857")
     for rel in (".grok/agents/chaos-engine-scout.md", ".claude/agents/chaos-engine-scout.md"):
@@ -447,7 +408,6 @@ def test_scout_web_only_runtime_profile_and_pretooluse_firewall(tmp_path: Path, 
             assert "mcpInheritance: none" in txt
     assert ".codex/agents/chaos-engine-scout.toml" in hosts.ROLE_ADAPTER_PATHS
     assert 'sandbox_mode = "read-only"' in hosts.role_adapter_desired(".codex/agents/chaos-engine-scout.toml").decode("utf-8")
-
     deep_research = _load(runtime_root(ROOT) / "deep_research.py", "ce_scout_dr")
     syl = tmp_path / "syl.json"
     syl.write_text(json.dumps({"domains": [{"tracks": [{"track_id": "t1", "topic": "ISO", "queries": ["ISO 20022"], "brief": {"constraints": ["Scout taint firewall: web search/browse ONLY"]}}]}]}), encoding="utf-8")
@@ -456,16 +416,13 @@ def test_scout_web_only_runtime_profile_and_pretooluse_firewall(tmp_path: Path, 
     run_doc = json.loads((out_dir / "t1" / "run.json").read_text(encoding="utf-8"))
     assert run_doc["taintIsolation"] == "scout-web-only" and run_doc["subagent_type"] == "chaos-engine-scout"
     assert "chaos-engine-scout" in (out_dir / "t1" / "scout-prompt.md").read_text(encoding="utf-8")
-
     monkeypatch.setenv("CHAOS_ENGINE_HOOK_ENFORCE", "1")
     guard = _load(hooks_root(ROOT) / "guard.py", "ce_scout_guard")
     kernel = _load(hooks_root(ROOT) / "kernel.py", "ce_scout_kernel")
     assert kernel.FIELD_ALIASES.get("subagentType") == "subagent_type"
-
     for bad_input in ({"prompt": "Read scout-prompt.md (taintIsolation: scout-web-only)"}, {"subagent_type": "general-purpose", "prompt": "Scout taint firewall"}):
         assert guard._guarded_event({"hook_event_name": "PreToolUse", "tool_name": "spawn_subagent", "tool_input": bad_input, "cwd": str(tmp_path)}, "grok") != 0
     assert "unrestricted subagents are blocked" not in guard._scout_taint_guard_reason({}, "spawn_subagent", {"subagent_type": "chaos-engine-scout", "prompt": "Scout taint firewall"})
-
     for blocked in ("run_terminal_command", "read_file", "write", "use_tool", "spawn_subagent"):
         raw = {"hook_event_name": "PreToolUse", "session_id": "sess-scout", "subagentType": "chaos-engine-scout", "toolName": blocked, "toolInput": {"command": "id"}, "cwd": str(tmp_path)}
         assert guard._guarded_event(kernel.normalize_hook_input(raw), "grok") != 0

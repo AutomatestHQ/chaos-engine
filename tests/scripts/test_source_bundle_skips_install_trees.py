@@ -1,17 +1,13 @@
 """source_bundle skips install trees, including .chaos-engine."""
-
 from __future__ import annotations
-
 import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, evals_experiments_root  # noqa: E402
 ensure_import_path(ROOT)
 SCORE = evals_experiments_root(ROOT) / "harness-ab" / "score.py"
-
 def _score():
     specification = importlib.util.spec_from_file_location("harness_ab_score", SCORE)
     if specification is None or specification.loader is None:
@@ -19,7 +15,6 @@ def _score():
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 class SourceBundleSkipTest(unittest.TestCase):
     def test_bundle_skips_install_trees_and_existing_strip_dirs(self):
         score = _score()
@@ -45,6 +40,5 @@ class SourceBundleSkipTest(unittest.TestCase):
         self.assertNotIn(str(Path(".memory") / "b.md"), bundle)
         self.assertNotIn("git-should-stay-skipped", bundle)
         self.assertNotIn(str(Path(".git") / "note.md"), bundle)
-
 if __name__ == "__main__":
     unittest.main()

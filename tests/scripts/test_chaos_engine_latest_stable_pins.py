@@ -1,7 +1,5 @@
 """Companion intensity and vendored pin commits follow the canonical sources."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -10,11 +8,9 @@ import subprocess  # nosec B404 - fixed node argv for the shipped resolver, neve
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, vendor_root  # noqa: E402
 SOURCE = ROOT
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -22,7 +18,6 @@ def _load(name: str, path: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 class VendorPinCommitTest(unittest.TestCase):
     def test_published_upstream_commit_is_the_pin_file(self):
         hosts = _load("hosts_latest_stable_pins", runtime_root(SOURCE) / "hosts.py")
@@ -33,7 +28,6 @@ class VendorPinCommitTest(unittest.TestCase):
                 self.assertEqual(pin["commit"], getattr(hosts, attribute))
                 upstream = images[f"plugins/{name}/UPSTREAM.md"].decode("utf-8")
                 self.assertIn(f"`{pin['commit']}`", upstream)
-
     def test_pin_loader_follows_a_mutated_copy(self):
         hosts = _load("hosts_latest_stable_pins_copy", runtime_root(SOURCE) / "hosts.py")
         original = json.loads((vendor_root(SOURCE) / "caveman/PIN.json").read_text(encoding="utf-8"))
@@ -46,7 +40,6 @@ class VendorPinCommitTest(unittest.TestCase):
             vendor.mkdir(parents=True)
             (vendor / "PIN.json").write_text(json.dumps(mutated), encoding="utf-8")
             self.assertEqual(mutated["commit"], hosts._vendor_pin_commit("caveman", root=Path(temporary)))
-
 @unittest.skipIf(shutil.which("node") is None, "node is required for companion mode resolvers")
 class CompanionProjectModeTest(unittest.TestCase):
     def test_project_mode_beats_user_default_and_stop_turns_off(self):
@@ -158,6 +151,5 @@ process.stdout.write(lines.join('\n') + '\n');
             lines,
         )
         self.assertEqual(lines[0].split(" ", 1)[1], lines[1].split(" ", 1)[1])
-
 if __name__ == "__main__":
     unittest.main()

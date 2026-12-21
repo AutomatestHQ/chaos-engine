@@ -1,17 +1,13 @@
 """Stdlib gates for hosted-CMS embed lessons L23–L31 + L34/L36/L37 paste (no browser)."""
-
 from __future__ import annotations
-
 import math
 import re
 from html.parser import HTMLParser
 from typing import Any
-
 OG_TWITTER_META = re.compile(
     r"""<meta\s+[^>]*(?:property|name)\s*=\s*["'](?:og|twitter):""",
     re.IGNORECASE,
 )
-# L34: paste must not carry crawl-block robots (meta or X-Robots-Tag-style).
 ROBOTS_META = re.compile(
     r"""<meta\s+(?=[^>]*\b(?:name|http-equiv)\s*=\s*["'](?:robots|googlebot|bingbot|x-robots-tag)["'])"""
     r"""[^>]*\bcontent\s*=\s*["']([^"']*)["']"""
@@ -34,15 +30,7 @@ TOPBAR_IN_PASTE = re.compile(
     r"""|<(?:header|nav)\b[^>]*class=["'][^"']*\btopbar\b""",
     re.IGNORECASE,
 )
-
-# L36: Code-block paste must be a fragment — no document shell tags.
 DOC_SHELL_TAGS = frozenset({"html", "head", "body"})
-# L36: paste CSS must not target host document roots (selectors, not literals).
-# Small CSS selector tokenizer: unescape idents, then match html/body/:root only
-# as TYPE selectors (compound start; optional ns | / svg| / *|). Never class/id/
-# attr names or values, non-selector pseudo args (:lang, ::part), at-rule names,
-# or declaration/function args. :is/:where/:not/:has and ::slotted args count;
-# @supports selector(...) prelude args count (N3).
 _ROOT_TYPE_NAMES = frozenset({"html", "body"})
 _SELECTOR_ARG_PSEUDOS = frozenset({"is", "where", "not", "has", "slotted"})
 _CSS_HEX = frozenset("0123456789abcdefABCDEF")
@@ -52,11 +40,6 @@ _CSS_STRING = re.compile(
     r'("(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')',
     re.S,
 )
-# HTML5 RCDATA + obsolete rawtext: <!--...--> is character data, not a comment.
-# script/style also raw. noscript/template keep real Comment nodes → L37 fail.
-# iframe: paste hygiene still L37-fails on <!-- --> even when the stdlib parser
-# treats iframe as CDATA (CPython ≥3.13.17 CDATA_CONTENT_ELEMENTS includes it)
-# and emits handle_data instead of handle_comment.
 _RAW_OR_RCDATA = frozenset({
     "script",
     "style",
@@ -68,24 +51,19 @@ _RAW_OR_RCDATA = frozenset({
     "noframes",
     "plaintext",
 })
-# Elements that may be CDATA to the parser but still count <!-- for L37.
 _RAW_STILL_L37 = frozenset({"iframe"})
-# Livecms / cmsheader viewports (L28 + L36): phone + desktop matrix.
 HEADER_VIEWPORTS = (360, 390, 430, 1440)
 HEADER_DELTA_OK_PREFIXES = ("header_logo_delta_ok_", "header_nav_delta_ok_")
-
 def _strip_css_comments_and_strings(src: str) -> str:
     """Drop /* */ and // comments plus quoted strings before selector scans."""
     no_block = _CSS_BLOCK_COMMENT.sub("", src or "")
     no_line = _CSS_LINE_COMMENT.sub("", no_block)
     return _CSS_STRING.sub('""', no_line)
-
 def _css_skip_ws(s: str, j: int, n: int) -> int:
     """Advance past ASCII whitespace."""
     while j < n and s[j].isspace():
         j += 1
     return j
-
 def _css_skip_string(s: str, j: int, n: int) -> int:
     """s[j] is a quote; return index after the closing quote (or n)."""
     quote = s[j]
@@ -99,7 +77,6 @@ def _css_skip_string(s: str, j: int, n: int) -> int:
             return j + 1
         j += 1
     return j
-
 def _css_read_escape(s: str, i: int) -> tuple[str, int]:
     """s[i] == '\\\\'. Return (decoded char, new index) per CSS Syntax escapes."""
     n = len(s)
@@ -125,18 +102,15 @@ def _css_read_escape(s: str, i: int) -> tuple[str, int]:
         except (ValueError, OverflowError):
             return "\ufffd", i
     return ch, i + 1
-
 def _css_ident_start(ch: str) -> bool:
     """True if ch can start a CSS ident (letter, _, non-ASCII, or backslash)."""
     return bool(ch) and (
         ch == "\\" or ch == "_" or ch.isalpha() or ord(ch) > 0x7F
     )
-
 def _css_read_ident(s: str, i: int) -> tuple[str, int]:
     """Read a CSS ident with escapes; return (decoded lowercase, new index)."""
     n = len(s)
     out: list[str] = []
-    # Optional leading '-' (custom props '--' or '-ident')
     if i < n and s[i] == "-":
         out.append("-")
         i += 1
@@ -155,7 +129,6 @@ def _css_read_ident(s: str, i: int) -> tuple[str, int]:
             continue
         break
     return "".join(out).lower(), i
-
 def _css_read_balanced_inner(s: str, i: int) -> tuple[str, int]:
     """s[i] is '(' or '['. Return (inner text, index after matching closer)."""
     open_ch = s[i]
@@ -181,12 +154,10 @@ def _css_read_balanced_inner(s: str, i: int) -> tuple[str, int]:
             continue
         i += 1
     return s[start:i], i
-
 def _css_looking_at_selector_func(s: str, j: int, n: int) -> int | None:
     """If s[j:] starts with selector(, return index of '('; else None."""
     if j >= n or (s[j] != "s" and s[j] != "S"):
         return None
-    # Word-boundary: prior char must not be ident-continue.
     if j > 0:
         prev = s[j - 1]
         if prev.isalnum() or prev in "-_\\" or ord(prev) > 0x7F:
@@ -198,14 +169,12 @@ def _css_looking_at_selector_func(s: str, j: int, n: int) -> int | None:
     if k < n and s[k] == "(":
         return k
     return None
-
 def _css_skip_simple_ident(s: str, i: int, n: int) -> int:
     """After '.' or '#', skip an optional ident; return new index."""
     i += 1
     if i < n and (_css_ident_start(s[i]) or s[i] == "-"):
         _, i = _css_read_ident(s, i)
     return i
-
 def _css_consume_pseudo(s: str, i: int, n: int) -> tuple[int, int]:
     """s[i] == ':'. Return (new_index, root_hits from :root / selector-arg pseudos).
 
@@ -227,7 +196,6 @@ def _css_consume_pseudo(s: str, i: int, n: int) -> tuple[int, int]:
             hits += _count_type_roots_in_selector(args)
         return j, hits
     return i, hits
-
 def _css_consume_star(s: str, i: int, n: int) -> tuple[int, bool]:
     """s[i] == '*'. Return (new_index, at_type_pos after * or *|).
 
@@ -240,7 +208,6 @@ def _css_consume_star(s: str, i: int, n: int) -> tuple[int, bool]:
     if j < n and s[j] == "|":
         return j + 1, True
     return i, True
-
 def _css_consume_type_or_ns(
     s: str, i: int, n: int, at_type_pos: bool,
 ) -> tuple[int, int, bool]:
@@ -258,7 +225,6 @@ def _css_consume_type_or_ns(
         return j, 0, False
     hits = 1 if at_type_pos and name in _ROOT_TYPE_NAMES else 0
     return i, hits, False
-
 def _count_type_roots_in_selector(sel: str) -> int:
     """Count html/body/:root TYPE selectors in a selector list.
 
@@ -318,7 +284,6 @@ def _count_type_roots_in_selector(sel: str) -> int:
         i += 1
         at_type_pos = False
     return hits
-
 def _css_scan_rule_chunk(
     s: str, j: int, n: int, hits: list[int],
 ) -> tuple[int, bool]:
@@ -351,10 +316,8 @@ def _css_scan_rule_chunk(
             return j + 1, True
         j += 1
     return j, False
-
 def _css_scan_at_rule(s: str, j: int, n: int, hits: list[int]) -> int:
     """Skip at-rule prelude (names ≠ selectors); score selector() args; scan block."""
-    # s[j] == '@'
     j += 1
     while j < n and (s[j].isalnum() or s[j] in "_-"):
         j += 1
@@ -389,7 +352,6 @@ def _css_scan_at_rule(s: str, j: int, n: int, hits: list[int]) -> int:
             return j + 1
         j += 1
     return j
-
 def _css_scan_block(s: str, j: int, n: int, hits: list[int]) -> int:
     """Scan a `{...}` body of rulesets, declarations, and nested at-rules."""
     while j < n:
@@ -405,7 +367,6 @@ def _css_scan_block(s: str, j: int, n: int, hits: list[int]) -> int:
         if closed:
             return j
     return j
-
 def _count_root_selectors(css: str) -> int:
     """Count html/body/:root type selectors in selector lists only.
 
@@ -431,10 +392,8 @@ def _count_root_selectors(css: str) -> int:
             continue
         i, _closed = _css_scan_rule_chunk(s, i, n, hits)
     return hits[0]
-
 class _PasteMarkupScanner(HTMLParser):
     """Tokenize paste; judge only real markup. Skip raw/RCDATA text."""
-
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.shell: list[str] = []
@@ -443,10 +402,8 @@ class _PasteMarkupScanner(HTMLParser):
         self.style_bodies: list[str] = []
         self._raw_stack: list[str] = []
         self._style_chunks: list[str] = []
-
     def _in_raw(self) -> bool:
         return bool(self._raw_stack)
-
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         name = (tag or "").lower()
         if self._in_raw():
@@ -463,16 +420,13 @@ class _PasteMarkupScanner(HTMLParser):
                     if (key or "").lower() == "lang":
                         self.html_lang += 1
                         break
-
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        # Void/self-closing — still a shell hit if html/head/body (rare).
         self.handle_starttag(tag, attrs)
         name = (tag or "").lower()
         if (
             name in _RAW_OR_RCDATA or name in _RAW_STILL_L37
         ) and self._raw_stack and self._raw_stack[-1] == name:
             self.handle_endtag(tag)
-
     def handle_endtag(self, tag: str) -> None:
         name = (tag or "").lower()
         if (
@@ -483,7 +437,6 @@ class _PasteMarkupScanner(HTMLParser):
                 self.style_bodies.append("".join(self._style_chunks))
                 self._style_chunks = []
             self._raw_stack.pop()
-
     def handle_data(self, data: str) -> None:
         if not self._raw_stack:
             return
@@ -491,34 +444,22 @@ class _PasteMarkupScanner(HTMLParser):
         if top == "style":
             self._style_chunks.append(data or "")
             return
-        # CDATA iframe (CPython ≥3.13.17): <!-- arrives as text, still L37.
         if top in _RAW_STILL_L37 and data and "<!--" in data:
             self.comments += data.count("<!--")
-
     def handle_comment(self, data: str) -> None:
-        # Real HTML comments, including conditional <!--[if ...] ... <![endif]-->.
-        # Ignore parser false comments inside true RCDATA/rawtext only.
-        # iframe may be on _raw_stack (_RAW_STILL_L37) but still counts here when
-        # older CPython emits handle_comment instead of CDATA handle_data.
         if self._raw_stack and self._raw_stack[-1] in _RAW_OR_RCDATA:
             return
         self.comments += 1
-
     def handle_decl(self, decl: str) -> None:
         if self._in_raw():
             return
         if (decl or "").lower().lstrip().startswith("doctype"):
             self.shell.append("<!doctype")
-
 def _scan_paste_markup(html: str) -> _PasteMarkupScanner:
     scanner = _PasteMarkupScanner()
     scanner.feed(html or "")
     scanner.close()
     return scanner
-
-
-
-
 def _robots_directive_hits(html: str) -> list[str]:
     """Return paste snippets that block indexing/following (L34)."""
     body = html or ""
@@ -532,7 +473,6 @@ def _robots_directive_hits(html: str) -> list[str]:
         if "noindex" in content or "nofollow" in content or "none" in content.split(","):
             hits.append(m.group(0)[:120])
     return hits
-
 def check_cms_meta(html: str) -> dict[str, Any]:
     """L25/L34/L36/L37: no og/twitter, robots, shell, root CSS, or comments."""
     body = html or ""
@@ -584,7 +524,6 @@ def check_cms_meta(html: str) -> dict[str, Any]:
         "status": "pass",
         "note": "paste clean of meta/robots/shell/comments (L25/L34/L36/L37)",
     }
-
 def check_cms_assets(html: str) -> dict[str, Any]:
     """L24: fail relative local asset paths in paste."""
     found = [m.group(1) for m in RELATIVE_ASSET_SRC.finditer(html or "")]
@@ -601,7 +540,6 @@ def check_cms_assets(html: str) -> dict[str, Any]:
         "count": 0,
         "note": "no relative local assets in paste (L24)",
     }
-
 def check_cms_sticky(
     text: str,
     *,
@@ -651,7 +589,6 @@ def check_cms_sticky(
         "status": "pass",
         "note": "sticky header offset tokens present (L23)",
     }
-
 def check_cms_chrome(html: str) -> dict[str, Any]:
     """L23: paste body must not include in-page topbar/nav chrome."""
     hits = list(TOPBAR_IN_PASTE.finditer(html or ""))
@@ -666,21 +603,17 @@ def check_cms_chrome(html: str) -> dict[str, Any]:
         "topbar_hits": 0,
         "note": "no in-page topbar/nav in paste (L23)",
     }
-
 def _parse_rgb(css: str) -> tuple[int, int, int] | None:
     m = re.match(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)", str(css or ""), re.I)
     if not m:
         return None
     return int(m.group(1)), int(m.group(2)), int(m.group(3))
-
 def _rel_lum(rgb: tuple[int, int, int]) -> float:
     def f(c: int) -> float:
         x = c / 255.0
         return x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4
-
     r, g, b = rgb
     return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
-
 def near_white(css_color: str, *, min_lum: float = 0.85) -> bool:
     rgb = _parse_rgb(css_color)
     if not rgb:
@@ -688,7 +621,6 @@ def near_white(css_color: str, *, min_lum: float = 0.85) -> bool:
     if rgb[0] >= 230 and rgb[1] >= 230 and rgb[2] >= 230:
         return True
     return _rel_lum(rgb) >= min_lum
-
 def check_hostile_heading(color: str, *, min_lum: float = 0.85) -> dict[str, Any]:
     """L26: heading on dark must be near-white under hostile CSS."""
     ok = near_white(color, min_lum=min_lum)
@@ -709,7 +641,6 @@ def check_hostile_heading(color: str, *, min_lum: float = 0.85) -> dict[str, Any
         "min_lum": min_lum,
         "note": "heading near-white (L26)",
     }
-
 def check_hostile_tile(
     tile_w: float,
     tile_h: float,
@@ -754,7 +685,6 @@ def check_hostile_tile(
             "note": "squircle tile must be square with mark inset (L26)",
         }
     return {**base, "status": "pass", "note": "identity tile geometry ok (L26)"}
-
 def _finite_num(name: str, val: float | None) -> float | None:
     if val is None:
         return None
@@ -765,7 +695,6 @@ def _finite_num(name: str, val: float | None) -> float | None:
     if not math.isfinite(out):
         raise ValueError(name)
     return out
-
 def _gutter_parity_fails(
     hero_gutter: float | None,
     embed_gutter: float | None,
@@ -789,7 +718,6 @@ def _gutter_parity_fails(
             f"diff={diff:.1f} (tol ±{gutter_tol})"
         ]
     return []
-
 def _double_pad_fails(
     outer_pad: float | None,
     inner_pad: float | None,
@@ -823,7 +751,6 @@ def _double_pad_fails(
                 f"[{double_pad_lo}, {double_pad_hi}] at phone (L27)"
             )
     return fails
-
 def check_cms_width(
     code_w: float,
     column_w: float,
@@ -878,7 +805,6 @@ def check_cms_width(
     if fails:
         return {**base, "status": "fail", "note": "; ".join(fails), "fails": fails}
     return {**base, "status": "pass", "note": "full-width + gutter parity ok (L27)"}
-
 def check_cms_duration(
     dur: float,
     *,
@@ -922,7 +848,6 @@ def check_cms_duration(
         note += f"; advisory: {dur}s above preferred ~60–100s (still ≤{max_s})"
         base["advisory"] = "above_preferred_100s"
     return {**base, "status": "pass", "note": note}
-
 REQUIRED_LIVECMS_ROWS = (
     "http_200",
     "no_dup_chrome",
@@ -930,24 +855,19 @@ REQUIRED_LIVECMS_ROWS = (
     "heading_colour",
     "identity_tile",
     "og_title_once",
-    # L28 (+ L36 align): phone + desktop matrix
     "viewport_360",
     "viewport_390",
     "viewport_430",
     "viewport_1440",
-    # L28: media playable + duration ±tol (sentinel "n/a" when no video)
     "media_ok",
     "duration_ok",
-    # L31: nested code-container count must be 0
     "nested_containers_0",
-    # L36: sticky header logo/nav vs '/' ≤1px at each viewport
     *(
         key
         for width in HEADER_VIEWPORTS
         for key in (f"header_logo_delta_ok_{width}", f"header_nav_delta_ok_{width}")
     ),
 )
-
 def _livecms_rows_without_forged_header(report: dict[str, Any]) -> dict[str, Any]:
     rows_src = report.get("rows") if isinstance(report.get("rows"), dict) else report
     if not isinstance(rows_src, dict):
@@ -957,7 +877,6 @@ def _livecms_rows_without_forged_header(report: dict[str, Any]) -> dict[str, Any
         for key, value in rows_src.items()
         if not (isinstance(key, str) and key.startswith(HEADER_DELTA_OK_PREFIXES))
     }
-
 def _header_measure_payload(report: dict[str, Any], measure: dict[str, Any]) -> dict[str, Any]:
     if "viewports" in measure and isinstance(measure["viewports"], dict):
         return {
@@ -968,7 +887,6 @@ def _header_measure_payload(report: dict[str, Any], measure: dict[str, Any]) -> 
     if "max_delta_px" in report:
         payload["max_delta_px"] = report["max_delta_px"]
     return payload
-
 def _apply_header_measure(rows: dict[str, Any], report: dict[str, Any]) -> dict[str, Any] | None:
     """Recompute header_* flags into rows. Return an error result dict or None."""
     measure = report.get("header_measure")
@@ -993,7 +911,6 @@ def _apply_header_measure(rows: dict[str, Any], report: dict[str, Any]) -> dict[
         rows[f"header_nav_delta_ok_{width}"] = bool(hdr.get(f"header_nav_delta_ok_{width}"))
     rows["__header_measure_trusted__"] = True
     return None
-
 def check_livecms(report: dict[str, Any]) -> dict[str, Any]:
     """Fail-closed live matrix for L28/L31/L36.
 
@@ -1038,7 +955,6 @@ def check_livecms(report: dict[str, Any]) -> dict[str, Any]:
             "note": "livecms matrix incomplete or red (L28/L31/L36)",
         }
     return {**base, "status": "pass", "note": "livecms matrix green (L28/L31/L36)"}
-
 def _xy_pair(node: Any, label: str) -> tuple[float, float] | str:
     if not isinstance(node, dict):
         return f"{label} must be an object with x,y"
@@ -1049,7 +965,6 @@ def _xy_pair(node: Any, label: str) -> tuple[float, float] | str:
     if not math.isfinite(x) or not math.isfinite(y):
         return f"{label} x,y must be finite"
     return x, y
-
 def _content_width(node: dict[str, Any], key: str, label: str) -> float | str:
     raw = node.get(key)
     if raw is None:
@@ -1061,13 +976,11 @@ def _content_width(node: dict[str, Any], key: str, label: str) -> float | str:
     if not math.isfinite(width) or width <= 0:
         return f"{label} {key} must be finite > 0"
     return width
-
 def _axis_delta(a: float, b: float, wa: float, wb: float) -> float:
     """Scrollbar-gutter stable axis delta: min(left-anchored, right-anchored)."""
     left = abs(b - a)
     right = abs((wb - b) - (wa - a))
     return min(left, right)
-
 def _viewport_delta(
     home_logo: tuple[float, float],
     page_logo: tuple[float, float],
@@ -1093,7 +1006,6 @@ def _viewport_delta(
         logo_delta <= tol + 1e-9,
         nav_delta <= tol + 1e-9,
     )
-
 def _parse_max_delta(report: dict[str, Any], default: float) -> float | str:
     try:
         tol = float(report.get("max_delta_px", default))
@@ -1102,7 +1014,6 @@ def _parse_max_delta(report: dict[str, Any], default: float) -> float | str:
     if not math.isfinite(tol) or tol < 0:
         return "max_delta_px must be finite ≥ 0"
     return tol
-
 def _score_viewport(
     width: int,
     node: dict[str, Any],
@@ -1149,7 +1060,6 @@ def _score_viewport(
             f"viewport {width}: header nav delta {nav_d:.2f}px > {tol}px vs / (L36)"
         )
     return row, fails
-
 def check_cms_header_delta(
     report: dict[str, Any] | None = None,
     *,

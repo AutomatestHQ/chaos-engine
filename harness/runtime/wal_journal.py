@@ -1,6 +1,5 @@
 """SQLite WAL single-TX journal, CAS fence, CQRS views & effect receipts (#1058)."""
 from __future__ import annotations
-from runtime.edit_session_ledger import begin as _edit_begin  # noqa: F401
 import contextlib, hashlib, json, random, sqlite3, time, uuid
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
@@ -58,14 +57,27 @@ def reserve_aggregate(conn: sqlite3.Connection, key: str, req_id: str, state: Ma
         (key, req_id, json.dumps(dict(state or {}), sort_keys=True), _now()),
     )
     return cur.rowcount == 1
+def _scrub_val(val: Any, secrets: list[str]) -> Any:
+    if isinstance(val, Mapping):
+        return {k: _scrub_val(v, secrets) for k, v in val.items()}
+    if isinstance(val, list):
+        return [_scrub_val(v, secrets) for v in val]
+    if isinstance(val, tuple):
+        return tuple(_scrub_val(v, secrets) for v in val)
+    if isinstance(val, str):
+        from runtime.lease_peer import scrub_journal
+        return scrub_journal(val, secrets)
+    return val
 def commit_activation_atomic(
     conn: sqlite3.Connection, *, namespace: str, aggregate_key: str, event_id: str,
     new_state: Mapping[str, Any], request_event_id: str | None = None,
     expected_version: int | None = None, outbox: Sequence[Mapping[str, Any]] = (),
     schema_version: int = 1, source: str = "chaos-engine", correlation_id: str | None = None,
+    secrets: Sequence[str] = (),
 ) -> dict[str, Any]:
     ns, now = handled_label(namespace), _now()
-    body = json.dumps(dict(new_state), sort_keys=True, separators=(",", ":"))
+    sec_list = list(secrets)
+    body = json.dumps(_scrub_val(dict(new_state), sec_list), sort_keys=True, separators=(",", ":"))
     conn.execute("BEGIN IMMEDIATE")
     try:
         if conn.execute(
@@ -100,7 +112,7 @@ def commit_activation_atomic(
         for i, item in enumerate(outbox):
             et = str(item["event_type"])
             oid = derived_event_id(source, event_id, et, i)
-            pl = json.dumps(dict(item.get("payload") or {}), sort_keys=True, separators=(",", ":"))
+            pl = json.dumps(_scrub_val(dict(item.get("payload") or {}), sec_list), sort_keys=True, separators=(",", ":"))
             conn.execute(
                 "INSERT INTO outbox_events(event_id,event_type,source,aggregate_key,correlation_id,causation_id,payload_json,created_at) "
                 "VALUES(?,?,?,?,?,?,?,?)",

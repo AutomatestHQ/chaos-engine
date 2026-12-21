@@ -1,8 +1,6 @@
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 NOTE = ROOT / "docs" / "decisions" / "brain-vendors.md"
-
 def test_brain_vendors_are_not_required():
     text = NOTE.read_text(encoding="utf-8")
     folded = text.casefold()

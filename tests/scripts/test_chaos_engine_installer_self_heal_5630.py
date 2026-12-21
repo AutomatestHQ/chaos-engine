@@ -1,7 +1,5 @@
 """Installer self-heal coverage for #5630 and Windows provision diagnostics #5629."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import sys
@@ -10,7 +8,6 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -19,7 +16,6 @@ HOSTS = runtime_root(ROOT) / "hosts.py"
 INSTALL = installer_entry(ROOT, "install.py")
 DEPENDENCIES = runtime_root(ROOT) / "dependencies.py"
 TOOL = tool_entry(ROOT)
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -27,21 +23,16 @@ def load(path: Path, name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 _WITH_MCP = None
-
 def setUpModule():
     global _WITH_MCP
     import os as _os
     from unittest import mock as _mock
-
     _WITH_MCP = _mock.patch.dict(_os.environ, {"CHAOS_ENGINE_WITH_MCP": "1"})
     _WITH_MCP.start()
-
 def tearDownModule():
     if _WITH_MCP is not None:
         _WITH_MCP.stop()
-
 class InstallerSelfHeal5630Test(unittest.TestCase):
     def test_codex_orphan_context7_heals_and_keeps_foreign_mcp(self):
         module = load(HOSTS, "chaos_engine_hosts_5630_codex")
@@ -53,7 +44,6 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
         self.assertIn('command = "keep-me"', rendered)
         self.assertEqual(1, rendered.count("# CHAOSENGINE:START"))
         self.assertIn("my-custom", rendered)
-
     def test_codex_drifted_managed_block_is_replaced_preserving_foreign(self):
         module = load(HOSTS, "chaos_engine_hosts_5630_codex_drift")
         drifted = ("# CHAOSENGINE:START\n" '[mcp_servers."chaosengine-memory"]\ncommand = "stale"\n' '[mcp_servers.user-wrapped]\ncommand = "preserve"\n' "# CHAOSENGINE:END\n" '[mcp_servers.outside]\ncommand = "also-keep"\n')
@@ -64,7 +54,6 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
         self.assertIn('command = "preserve"', healed)
         self.assertIn("[mcp_servers.outside]", healed)
         self.assertNotIn('command = "stale"', healed)
-
     def test_orphan_active_anchor_missing_core_quarantines(self):
         install = load(INSTALL, "chaos_engine_install_5630_orphan")
         with _TD() as temporary:
@@ -78,7 +67,6 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
             quarantined = list((project / ".chaos-engine-state").glob("orphaned-.chaos-engine-hosts.active-*"))
             self.assertTrue(quarantined)
             self.assertTrue(quarantined or moved is not None)
-
     def test_healthy_deps_receipt_matching_token_not_quarantined(self):
         install = load(INSTALL, "chaos_engine_install_5630_live")
         with _TD() as temporary:
@@ -93,7 +81,6 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
             self.assertFalse(install.wiped_runtime_recovery_needed(project))
             self.assertIsNone(install.quarantine_orphaned_host_receipt(project))
             self.assertTrue((project / f".chaos-engine-hosts.active-{'b' * 64}").exists())
-
     def test_mcp_runtime_desync_is_compatible_legacy_not_recovery(self):
         hosts = load(HOSTS, "chaos_engine_hosts_5630_desync")
         with _TD() as temporary:
@@ -103,21 +90,17 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
             tool = project / ".chaos-engine" / "tool.py"
             tool.parent.mkdir(parents=True)
             tool.write_text("# tool\n", encoding="utf-8")
-
             desync = mock.Mock(returncode=1, stdout="", stderr=("primary checkout HEAD (aaa) != origin/main (bbb) " "(not synchronized with origin/main). " "fix-next: git fetch origin main && git merge --ff-only origin/main\n"))
             healthy = mock.Mock(returncode=0, stdout="\n".join((json.dumps({"jsonrpc": "2.0", "id": 1, "result": {}}), json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"tools": []}}))) + "\n")
-
             with mock.patch.object(hosts, "mempalace_directory_status", return_value={"status": "healthy"}), mock.patch.object(
                 hosts, "resolved_central_palace", return_value=palace
             ), mock.patch.object(hosts, "repository_map_resolver_present", return_value=False), mock.patch.object(
                 hosts.subprocess, "run", side_effect=[desync, healthy]
             ):
                 status = hosts.mcp_runtime_status(project, managed_python=Path(sys.executable))
-
             self.assertEqual("compatible-legacy", status["status"])
             self.assertEqual("memory-origin-main-desync", status["detail"])
             self.assertIn("git fetch origin main", status["fixNext"])
-
     def test_mcp_runtime_real_memory_crash_still_recovery_required(self):
         hosts = load(HOSTS, "chaos_engine_hosts_5630_crash")
         with _TD() as temporary:
@@ -134,7 +117,6 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
                 status = hosts.mcp_runtime_status(project, managed_python=Path(sys.executable))
             self.assertEqual("recovery-required", status["status"])
             self.assertEqual("memory-mcp-exit", status["detail"])
-
     def test_tool_memory_still_hard_fails_on_desync(self):
         tool = load(TOOL, "chaos_engine_tool_5630")
         with _TD() as temporary:
@@ -146,7 +128,6 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(ValueError, "not synchronized with origin/main"):
                     tool.enforce_tool_origin_main_policy(project, "memory-mcp")
-
     def test_jre_without_javac_provisions_managed_jdk(self):
         hosts = load(HOSTS, "chaos_engine_hosts_5630_jdk")
         with _TD() as temporary:
@@ -155,7 +136,6 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
             jre_java.parent.mkdir(parents=True)
             jre_java.write_bytes(b"java")
             self.assertFalse(hosts.java_compiler_present(jre_java))
-
             jdk_root = root / "temurin" / "25.0.5.1+2" / "linux-x64"
             jdk_java = jdk_root / "bin" / "java"
             jdk_javac = jdk_root / "bin" / "javac"
@@ -184,26 +164,21 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
             with mock.patch.object(hosts, "managed_temurin_root", return_value=jdk_root), mock.patch.object(hosts, "java_major", return_value=25):
                 ensured = hosts.ensure_managed_temurin_jdk(None)
             self.assertEqual(jdk_java.resolve(), ensured)
-
     def test_windows_missing_launcher_emits_named_diagnostic(self):
         deps = load(DEPENDENCIES, "chaos_engine_deps_5629")
         with _TD() as temporary:
             project = Path(temporary)
-
             def boom(*_args, **_kwargs):
                 raise FileNotFoundError(2, "The system cannot find the file specified", "pwsh")
-
             with mock.patch.object(deps, "resolve_account_launcher", side_effect=FileNotFoundError("pwsh")):
                 with self.assertRaisesRegex(RuntimeError, r"dependency launcher not found: pwsh"):
                     deps._run_account_command(["pwsh", "-c", "1"], project, runner=boom)
-
     def test_resolve_account_launcher_prefers_powershell_when_pwsh_missing(self):
         deps = load(DEPENDENCIES, "chaos_engine_deps_5629_which")
         which = lambda name, path=None: ("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" if name in {"powershell", "powershell.exe"} else None)
         with mock.patch.object(deps.os, "name", "nt"):
             resolved = deps.resolve_account_launcher("pwsh", which=which)
         self.assertTrue(resolved.lower().endswith("powershell.exe"))
-
     def test_mempalace_operator_bak_quarantined(self):
         hosts = load(HOSTS, "chaos_engine_hosts_5630_bak")
         with _TD() as temporary:
@@ -214,6 +189,5 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
             self.assertTrue(moved)
             self.assertFalse(bak.exists())
             self.assertTrue((palace / ".chaos-engine-quarantine" / "sqlite_exact.sqlite3.bak").exists())
-
 if __name__ == "__main__":
     unittest.main()

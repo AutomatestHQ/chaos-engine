@@ -1,16 +1,12 @@
 """Same-commit payload drift rematerializes instead of fail-closing (#5839)."""
-
 from __future__ import annotations
-
 import sys
-
 import importlib.util
 import json
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -21,22 +17,18 @@ from runtime.repo_layout import installer_entry  # noqa: E402
 INSTALLER = installer_entry(ROOT, "install.py")
 SOURCE = ROOT
 TEST_COMMIT = "a" * 40
-
 SPEC = importlib.util.spec_from_file_location("chaos_engine_installer_5839", INSTALLER)
 if SPEC is None or SPEC.loader is None:
     raise RuntimeError("installer test module could not be loaded")
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
-
 def copy_source(destination: Path) -> Path:
     patterns = shutil.ignore_patterns("__pycache__", "*.pyc")
-
     def ignored(directory, names):
         skipped = set(patterns(directory, names))
         if Path(directory).resolve() == SOURCE.resolve():
             skipped.update(name for name in names if name.startswith("tmp"))
         return skipped
-
     try:
         copied = Path(shutil.copytree(SOURCE, destination, ignore=ignored))
     except shutil.Error as error:
@@ -48,7 +40,6 @@ def copy_source(destination: Path) -> Path:
     if ce_pack.is_dir():
         shutil.copytree(ce_pack, copied.parent / "shaft-skills/ce-pack", ignore=ignored, dirs_exist_ok=True, )
     return copied
-
 class SameCommitPayloadHeal5839Test(unittest.TestCase):
     def test_same_commit_payload_drift_rematerializes_preserving_host_token(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -61,7 +52,6 @@ class SameCommitPayloadHeal5839Test(unittest.TestCase):
             installed = MODULE.install(project, source_a, TEST_COMMIT, source_record=record, distribution="repository", )
             manifest = json.loads((installed / "manifest.json").read_text(encoding="utf-8"))
             host_token = manifest["hostToken"]
-
             identity = installed / "identity.md"
             identity.chmod(identity.stat().st_mode | 0o200)
             identity.write_text(identity.read_text(encoding="utf-8") + "\n# overlay-drift\n", encoding="utf-8")
@@ -69,10 +59,8 @@ class SameCommitPayloadHeal5839Test(unittest.TestCase):
             rewritten["files"] = MODULE.installed_payload(installed)
             (installed / "manifest.json").write_text(json.dumps(rewritten, indent=2, sort_keys=True) + "\n", encoding="utf-8", )
             MODULE.verify_install(installed)
-
             drifted = (source_b / "harness" if (source_b / "harness").is_dir() else source_b) / "identity.md"
             drifted.write_text(drifted.read_text(encoding="utf-8") + "\n# resolved-source\n", encoding="utf-8")
-
             healed = MODULE.install(project, source_b, TEST_COMMIT, source_record=record, distribution="repository", )
             MODULE.verify_install(healed)
             after = json.loads((healed / "manifest.json").read_text(encoding="utf-8"))
@@ -80,7 +68,6 @@ class SameCommitPayloadHeal5839Test(unittest.TestCase):
             self.assertEqual(TEST_COMMIT, after["source"]["commit"])
             self.assertEqual(MODULE.file_sha256(drifted), after["files"]["identity.md"], )
             self.assertIn("# resolved-source", (healed / "identity.md").read_text(encoding="utf-8"))
-
     def test_identical_same_commit_install_remains_noop(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary) / "consumer"
@@ -90,6 +77,5 @@ class SameCommitPayloadHeal5839Test(unittest.TestCase):
             again = MODULE.install(project, SOURCE, TEST_COMMIT)
             self.assertEqual(installed, again)
             self.assertEqual(before, (again / "manifest.json").read_bytes())
-
 if __name__ == "__main__":
     unittest.main()

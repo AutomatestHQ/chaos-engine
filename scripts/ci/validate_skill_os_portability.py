@@ -181,6 +181,18 @@ def check_skill_file_budget(
                 )
     return findings
 
+def check_skill_zip_entries(root: Path = ROOT, *, max_entries: int = 88) -> list[dict[str, object]]:
+    from runtime.skill_federation import zip_entries
+    root = Path(root).resolve()
+    skills_dir = root / "harness" / "skills"
+    findings: list[dict[str, object]] = []
+    if not skills_dir.is_dir():
+        return findings
+    for pkg in sorted(p for p in skills_dir.iterdir() if p.is_dir() and not p.is_symlink() and (p / "SKILL.md").is_file()):
+        total = zip_entries(pkg)
+        if total > max_entries:
+            findings.append({"code": "OS-SKILL-ZIP-ENTRIES", "path": pkg.relative_to(root).as_posix(), "line": 1, "detail": f"{total} total ZIP entries (> {max_entries})"})
+    return findings
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Cross-OS portability lint for skills, addons, and references.")
     parser.add_argument("--check", action="store_true", help="Exit non-zero if portability findings exist.")
@@ -194,6 +206,7 @@ def main(argv: list[str] | None = None) -> int:
     findings = scan_repo(args.root, paths=args.paths, strict_python3=args.strict_python3)
     if not args.paths:
         findings.extend(check_skill_file_budget(args.root))
+        findings.extend(check_skill_zip_entries(args.root))
         import tempfile
         from runtime.skill_federation import export_gemini_portable, zip_entries
         with tempfile.TemporaryDirectory() as tmp:

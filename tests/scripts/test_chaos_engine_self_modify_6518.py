@@ -1,7 +1,5 @@
 """#6518: self-modify only behind the eval suite, and archive the previous body."""
-
 from __future__ import annotations
-
 import contextlib
 import importlib.util
 import io
@@ -9,10 +7,8 @@ import json
 import pathlib
 import tempfile
 import unittest
-
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, runtime_root  # noqa: E402
-
 def load(path: pathlib.Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -20,7 +16,6 @@ def load(path: pathlib.Path, name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 def suite_report(*, task_passed: bool, suite_passed: bool, required: float) -> dict:
     missed = required - required
     held = required if suite_passed and task_passed else missed
@@ -31,27 +26,23 @@ def suite_report(*, task_passed: bool, suite_passed: bool, required: float) -> d
         "threshold_pass_at_k": required,
         "results": [{"id": "reg-self-modify-6518", "module": "tests.scripts.test_chaos_engine_self_modify_6518", "passed": task_passed, "pass_at_k": task_score, }],
     }
-
 class SelfModifyTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.mod = load(runtime_root(ROOT) / "self_modify.py", "ce_self_6518")
         suite = load(ROOT / "scripts/ci/chaos_engine_harness_eval_suite.py", "ce_suite_self_6518")
         cls.required = float(suite.load_manifest()["thresholds"]["pass_at_k"])
-
     def _project(self, tmp: str) -> pathlib.Path:
         project = pathlib.Path(tmp)
         (project / ".chaos-engine").mkdir()
         (project / ".chaos-engine" / "install.py").write_text("# probe\n", encoding="utf-8")
         return project
-
     def _cli(self, argv: list[str]):
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
             code = self.mod.main(argv)
         self.assertEqual(code, 0)
         return json.loads(buffer.getvalue())
-
     def test_reference_and_permanent_rule(self):
         refs = references_root(ROOT)
         text = (refs / "harness-learn.md").read_text(encoding="utf-8")
@@ -59,7 +50,6 @@ class SelfModifyTest(unittest.TestCase):
         self.assertIn("2504.15228", text)
         permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
         self.assertIn("harness-learn.md#harness-self-modification-with-an-archive", permanent)
-
     def test_apply_archives_the_previous_body_and_rollback_restores_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = self._project(tmp)
@@ -85,7 +75,6 @@ class SelfModifyTest(unittest.TestCase):
             self.assertGreaterEqual(restored["archiveCount"], 2)
             shipped = runtime_root(ROOT) / "self_modify.py"
             self.assertNotIn("Keep the new body", shipped.read_text(encoding="utf-8"))
-
     def test_closed_gate_bad_label_and_private_text_are_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = self._project(tmp)

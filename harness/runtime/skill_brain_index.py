@@ -331,14 +331,47 @@ def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dic
                 if yp.is_file() and not yp.is_symlink():
                     st = yp.stat()
                     stat_parts.append(f"override:{yp.name}:{st.st_size}:{st.st_mtime_ns}")
-    cache_key = hashlib.sha256("\n".join(stat_parts).encode("utf-8")).hexdigest()
+    sf = _sibling("skill_federation")
+    shared_manifest = project / "harness" / "manifests" / "shared-skills.json"
+    if (project / "skills").is_dir():
+        for fp in sorted((project / "skills").glob("*/SKILL.md")):
+            if fp.is_file() and not fp.is_symlink():
+                st = fp.stat()
+                stat_parts.append(f"fed:{fp.parent.name}:{st.st_size}:{st.st_mtime_ns}")
+    if shared_manifest.is_file() and not shared_manifest.is_symlink():
+        st = shared_manifest.stat()
+        stat_parts.append(f"fed_manifest:{st.st_size}:{st.st_mtime_ns}")
+    blob = "\n".join(stat_parts).encode("utf-8")
+    cache_key = sf.cache_key(commit, blob) if (sf is not None and hasattr(sf, "cache_key")) else hashlib.sha256(blob).hexdigest()
+    if sf is not None and hasattr(sf, "discover"):
+        fed_slugs = sf.discover(project / "skills", shared_manifest if (shared_manifest.is_file() and not shared_manifest.is_symlink()) else None)
+        known = {e["slug"] for e in entries}
+        skills_base = (project / "skills").resolve()
+        for slug in fed_slugs:
+            if slug in known:
+                continue
+            cand = project / "skills" / slug / "SKILL.md"
+            if cand.is_file() and not cand.is_symlink() and cand.resolve().is_relative_to(skills_base):
+                raw_b = cand.read_bytes()
+                fmeta, _ = _parse_frontmatter(raw_b.decode("utf-8", errors="ignore"))
+                fdesc = " ".join(str(fmeta.get("description") or "").split())
+                fsha = hashlib.sha256(raw_b).hexdigest()
+                fpath = f"skills/{slug}/SKILL.md"
+            else:
+                fdesc, fsha, fpath = "", "", ""
+            entries.append({
+                "slug": slug, "cluster": "federated", "source_kind": "federated",
+                "skill_path": fpath, "description": fdesc, "sha256": fsha,
+                "intents": [slug], "tools": [], "references": [],
+                "federation_edges": sf.skill_graph_edges(project.name, slug), "supersedes": [],
+            })
     return commit, addon_digests, entries, cache_key
 def _fast_stat_signature(project: Path) -> str:
     """Sub-millisecond stat signature for warm cache validation."""
     core_root, source_root = _harness_roots(project)
     commit = _core_commit(project, core_root)
     parts: list[str] = [commit]
-    scan_roots = [core_root / "skills", core_root / "vendor", core_root / "addons", project / "addons"]
+    scan_roots = [core_root / "skills", core_root / "vendor", core_root / "addons", project / "addons", project / "skills"]
     if source_root is not None:
         scan_roots.append(source_root / "addons")
     seen_dirs: set[Path] = set()
@@ -355,6 +388,13 @@ def _fast_stat_signature(project: Path) -> str:
                 parts.append(f"{p.as_posix()}:{st.st_size}:{st.st_mtime_ns}")
             except OSError:
                 continue
+    shared_manifest = project / "harness" / "manifests" / "shared-skills.json"
+    if shared_manifest.is_file() and not shared_manifest.is_symlink():
+        try:
+            st = shared_manifest.stat()
+            parts.append(f"fed_manifest:{st.st_size}:{st.st_mtime_ns}")
+        except OSError:
+            pass
     so = _sibling("skill_overrides")
     if so is not None:
         odir = so.overrides_dir(project)

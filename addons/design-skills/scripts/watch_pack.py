@@ -15,9 +15,7 @@ Deepgram.
 A review report that inlines 30 or more full-resolution frames fails.
 The sheet is the viewable evidence; pasting every frame is not.
 """
-
 from __future__ import annotations
-
 import argparse
 import json
 import re
@@ -25,15 +23,12 @@ import shutil
 import sys
 from pathlib import Path
 from typing import Any
-
 EXTRACT_BINARIES = ("ffmpeg", "ffprobe", "whisper")
-# A review that pastes this many full-resolution frames fails.
 FULL_FRAME_LIMIT = 30
 SHEET_NAME = "contact-sheet.md"
 TRANSCRIPT_NAME = "transcript.json"
 MAP_NAME = "ARTIFACTS.md"
 INDEX_NAME = "tiles.json"
-
 _TS = re.compile(
     r"(?<!\d)(?:(\d+):)?(\d+):(\d{2})(?:\.(\d+))?(?!\d)"
 )
@@ -51,7 +46,6 @@ _MD_IMAGE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)")
 _HTML_IMAGE = re.compile(
     r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", re.IGNORECASE
 )
-
 def parse_timestamp(value: Any) -> int | None:
     """Return milliseconds. Accepts seconds, ``0:04``, ``1:02:03``, or ``4s``."""
     if value is None or isinstance(value, bool):
@@ -83,7 +77,6 @@ def parse_timestamp(value: Any) -> int | None:
         return int(round(float(text) * 1000))
     except ValueError:
         return None
-
 def format_timestamp(millis: int) -> str:
     """Clock form used in sheets and citations (``0:04``, ``1:02:03``)."""
     if millis < 0:
@@ -99,10 +92,8 @@ def format_timestamp(millis: int) -> str:
     if hours:
         return f"{hours}:{minutes:02d}:{body}"
     return f"{minutes}:{body}"
-
 def missing_extract_binaries() -> list[str]:
     return [name for name in EXTRACT_BINARIES if shutil.which(name) is None]
-
 def timestamps_in_text(text: str) -> list[int]:
     found: list[int] = []
     for match in _TS.finditer(text or ""):
@@ -114,26 +105,21 @@ def timestamps_in_text(text: str) -> list[int]:
         if parsed is not None:
             found.append(parsed)
     return found
-
 def _sentences(text: str) -> list[str]:
     parts = re.split(r"(?<=[.!?])\s+|\n+", text or "")
     return [part.strip() for part in parts if part.strip()]
-
 def _load_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
-
 def _cue_millis(item: dict[str, Any]) -> int | None:
     for key in ("t", "time", "at", "start", "s"):
         if key in item:
             return parse_timestamp(item.get(key))
     return None
-
 def _frame_millis(item: dict[str, Any]) -> int | None:
     for key in ("t", "time", "at", "start", "s"):
         if key in item:
             return parse_timestamp(item.get(key))
     return None
-
 def load_pack_times(pack: Path) -> set[int]:
     """Tile times plus transcript cue times. An empty transcript adds none."""
     times: set[int] = set()
@@ -154,7 +140,6 @@ def load_pack_times(pack: Path) -> set[int]:
                     if parsed is not None:
                         times.add(parsed)
     return times
-
 def cite(pack: Path, text: str) -> list[str]:
     """Fail claims whose timestamps are not a tile or a transcript cue.
 
@@ -175,7 +160,6 @@ def cite(pack: Path, text: str) -> list[str]:
                 label = format_timestamp(millis)
                 problems.append(f"timestamp-not-in-pack: {label}")
     return problems
-
 def inline_full_frames(text: str) -> int:
     """Count inlined full-resolution frames (data URIs and ``full`` image refs)."""
     count = len(_DATA_URI.findall(text or ""))
@@ -191,14 +175,12 @@ def inline_full_frames(text: str) -> int:
             if path.startswith("tiles/") or "/tiles/" in path or "full" in name or name.startswith("frame-full"):
                 count += 1
     return count
-
 def lint_report(text: str) -> list[str]:
     """Reject a report that inlines 30 or more full-resolution frames."""
     count = inline_full_frames(text)
     if count >= FULL_FRAME_LIMIT:
         return [f"pasted-frames: {count}"]
     return []
-
 def _read_frames(path: Path) -> list[dict[str, Any]]:
     payload = _load_json(path)
     if isinstance(payload, dict):
@@ -221,7 +203,6 @@ def _read_frames(path: Path) -> list[dict[str, Any]]:
         frames.append({"ms": millis, "path": source, "label": format_timestamp(millis)})
     frames.sort(key=lambda item: int(item["ms"]))
     return frames
-
 def _read_cues(path: Path | None) -> list[dict[str, Any]]:
     if path is None:
         return []
@@ -244,7 +225,6 @@ def _read_cues(path: Path | None) -> list[dict[str, Any]]:
         cues.append({"ms": millis, "t": format_timestamp(millis), "text": text})
     cues.sort(key=lambda item: int(item["ms"]))
     return cues
-
 def _write_sheet(pack: Path, frames: list[dict[str, Any]]) -> None:
     lines = [
         "# Contact sheet",
@@ -269,13 +249,11 @@ def _write_sheet(pack: Path, frames: list[dict[str, Any]]) -> None:
     (pack / INDEX_NAME).write_text(
         json.dumps({"tiles": index}, indent=2) + "\n", encoding="utf-8"
     )
-
 def _write_transcript(pack: Path, cues: list[dict[str, Any]]) -> None:
     body = {"cues": [{"t": cue["t"], "ms": cue["ms"], "text": cue["text"]} for cue in cues]}
     (pack / TRANSCRIPT_NAME).write_text(
         json.dumps(body, indent=2) + "\n", encoding="utf-8"
     )
-
 def _write_map(pack: Path, missing: list[str]) -> None:
     extract = "env-unavailable" if missing else "binaries-present"
     missing_line = ", ".join(missing) if missing else "none"
@@ -294,7 +272,6 @@ def _write_map(pack: Path, missing: list[str]) -> None:
         ]
     )
     (pack / MAP_NAME).write_text(text, encoding="utf-8")
-
 def build_pack(
     out: Path,
     frames_manifest: Path,
@@ -319,7 +296,6 @@ def build_pack(
         "tiles": len(frames),
         "cues": len(cues),
     }
-
 def extract_unavailable(video: Path | None) -> dict[str, Any]:
     """Report the binary extract path without crashing when tools are absent."""
     missing = missing_extract_binaries()
@@ -329,7 +305,6 @@ def extract_unavailable(video: Path | None) -> dict[str, Any]:
         "missing": missing,
         "video": str(video) if video else "",
     }
-
 def _cmd_build(args: argparse.Namespace) -> int:
     if not args.frames:
         payload = extract_unavailable(Path(args.video) if args.video else None)
@@ -344,7 +319,6 @@ def _cmd_build(args: argparse.Namespace) -> int:
     json.dump(payload, sys.stdout)
     sys.stdout.write("\n")
     return 0
-
 def _cmd_cite(args: argparse.Namespace) -> int:
     text = args.text
     if args.text_file:
@@ -354,7 +328,6 @@ def _cmd_cite(args: argparse.Namespace) -> int:
     json.dump(payload, sys.stdout)
     sys.stdout.write("\n")
     return 1 if problems else 0
-
 def _cmd_lint_report(args: argparse.Namespace) -> int:
     text = Path(args.report).read_text(encoding="utf-8")
     problems = lint_report(text)
@@ -364,30 +337,25 @@ def _cmd_lint_report(args: argparse.Namespace) -> int:
     json.dump(payload, sys.stdout)
     sys.stdout.write("\n")
     return 1 if problems else 0
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Build a one-video watch pack and lint citations.")
     sub = parser.add_subparsers(dest="cmd", required=True)
-
     build = sub.add_parser("build", help="write a pack from injected frames and cues")
     build.add_argument("--out", required=True)
     build.add_argument("--frames", help="JSON list of {t, path}")
     build.add_argument("--cues", help="JSON list of {t, text}; omit for an empty transcript")
     build.add_argument("--video", help="unused extract input; missing binaries → env-unavailable")
     build.set_defaults(func=_cmd_build)
-
     cite_cmd = sub.add_parser("cite", help="lint claims against pack timestamps")
     cite_cmd.add_argument("--pack", required=True)
     cite_cmd.add_argument("--text", default="")
     cite_cmd.add_argument("--text-file")
     cite_cmd.set_defaults(func=_cmd_cite)
-
     report = sub.add_parser("lint-report", help="reject inlined full-resolution frames")
     report.add_argument("--report", required=True)
     report.add_argument("--pack", help="also run the citation lint")
     report.set_defaults(func=_cmd_lint_report)
     return parser
-
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -397,6 +365,5 @@ def main(argv: list[str] | None = None) -> int:
         json.dump({"status": "error", "error": str(exc)}, sys.stdout)
         sys.stdout.write("\n")
         return 1
-
 if __name__ == "__main__":
     sys.exit(main())

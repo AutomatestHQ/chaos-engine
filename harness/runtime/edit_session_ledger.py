@@ -1,6 +1,6 @@
 """Transactional edit sessions, catch-up diffs, and live-editor locks (#1138)."""
 from __future__ import annotations
-import hashlib, json, os, subprocess
+import hashlib, json, os, subprocess, sys
 from pathlib import Path
 LOCK_SUFFIXES = (".fcproj.lock", ".kdenlive.lock")
 def digest(path: Path) -> str:
@@ -15,11 +15,19 @@ def live_lock(path: Path) -> str | None:
       return str(path.with_name(path.name + suf))
   journal = path.with_name(path.name + ".autosave")
   return str(journal) if journal.is_file() else None
+def _wal_save(state_dir: Path, path: Path, event_id: str, state: dict) -> None:
+  from runtime.wal_journal import commit_activation_atomic, open_journal
+  con = open_journal(state_dir / "edit-sessions.sqlite")
+  try:
+    commit_activation_atomic(con, namespace="edit-session", aggregate_key=str(path), event_id=event_id, new_state=state)
+  finally:
+    con.close()
 def begin(path: Path, state_dir: Path) -> dict:
   path, state_dir = Path(path), Path(state_dir)
   state_dir.mkdir(parents=True, exist_ok=True)
   rec = {"path": str(path), "expected_version": digest(path) if path.is_file() else "", "mtime": path.stat().st_mtime if path.is_file() else 0}
   (state_dir / "session.json").write_text(json.dumps(rec), encoding="utf-8")
+  _wal_save(state_dir, path, f"begin:{rec['expected_version'] or 'new'}:{int(rec['mtime'])}", rec)
   return rec
 def catch_up(path: Path, session: dict, draft: dict) -> dict:
   path = Path(path)
@@ -56,7 +64,11 @@ def commit(path: Path, session: dict, draft: dict, state_dir: Path) -> dict:
       fh.write(json.dumps(draft, indent=2).encode("utf-8")); fh.flush(); os.fsync(fh.fileno())
     if live_lock(path) or (digest(path) if path.is_file() else "") != session.get("expected_version"):
       tmp.unlink(missing_ok=True)
-      return catch_up(path, session, draft)
+      race_plan = catch_up(path, session, draft)
+      shadow = state_dir / "shadow.json"
+      shadow.write_text(json.dumps(draft), encoding="utf-8")
+      race_plan["shadow_path"] = str(shadow)
+      return race_plan
     os.replace(tmp, path)
   except Exception:
     tmp.unlink(missing_ok=True)
@@ -67,6 +79,23 @@ def commit(path: Path, session: dict, draft: dict, state_dir: Path) -> dict:
   if (repo / ".git").exists():
     old = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", ref], capture_output=True, text=True, check=False)
     blob = subprocess.check_output(["git", "-C", str(repo), "hash-object", "-w", str(path)], text=True).strip()
-    cmd = ["git", "-C", str(repo), "update-ref", ref, blob, *([old.stdout.strip()] if old.returncode == 0 else [])]
-    subprocess.check_call(cmd)
+    expected_old = old.stdout.strip() if old.returncode == 0 else "0" * 40
+    subprocess.check_call(["git", "-C", str(repo), "update-ref", ref, blob, expected_old])
+  _wal_save(state_dir, path, f"commit:{sha}", {"expected_version": sha, "ref": ref})
   return {"mode": "committed", "committed": True, "sha256": sha, "ref": ref}
+def main(argv: list[str] | None = None) -> int:
+  args = list(sys.argv[1:] if argv is None else argv)
+  if len(args) >= 3 and args[0] == "begin":
+    print(json.dumps(begin(Path(args[1]), Path(args[2])))); return 0
+  if len(args) >= 4 and args[0] in ("catch-up", "commit"):
+    sdir = Path(args[2])
+    sess = json.loads((sdir / "session.json").read_text(encoding="utf-8"))
+    if Path(args[1]).resolve() != Path(str(sess.get("path") or "")).resolve():
+      print("session path mismatch", file=sys.stderr); return 2
+    draft = json.loads(Path(args[3]).read_text(encoding="utf-8"))
+    res = catch_up(Path(args[1]), sess, draft) if args[0] == "catch-up" else commit(Path(args[1]), sess, draft, sdir)
+    print(json.dumps(res)); return 0 if args[0] == "catch-up" or res.get("committed") else 1
+  print("usage: tool.py edit-session {begin PATH STATE | catch-up|commit PATH STATE DRAFT}")
+  return 0 if args[:1] in (["-h"], ["--help"]) else 2
+if __name__ == "__main__":
+  raise SystemExit(main())

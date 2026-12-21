@@ -4,7 +4,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "harness"))
 from runtime.edit_session_ledger import begin, commit
-
 class EditSessionTests(unittest.TestCase):
     def test_human_edit_and_lock_preserve_tracks(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -27,6 +26,5 @@ class EditSessionTests(unittest.TestCase):
             done = commit(path, session, {"tracks": [{"id": "agent"}]}, Path(tmp) / "state3")
             self.assertEqual("committed", done["mode"])
             self.assertEqual("refs/chaos/merges", done["ref"])
-
 if __name__ == "__main__":
     unittest.main()

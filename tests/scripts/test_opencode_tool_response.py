@@ -3,9 +3,7 @@
 PostToolUse stdout secret scan reads ``tool_response``. The bridge must put the
 after-hook output on that field.
 """
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -16,10 +14,8 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -28,12 +24,10 @@ def load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 class OpenCodeToolResponseTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.surfaces = load("ce_opencode_tool_response_surfaces", runtime_root(ROOT) / "hook_surfaces.py")
-
     def test_after_hook_forwards_tool_response_stdout(self):
         node = shutil.which("node")
         if node is None:
@@ -99,6 +93,5 @@ class OpenCodeToolResponseTests(unittest.TestCase):
         response = recorded["tool_response"]
         self.assertIsInstance(response, dict)
         self.assertIn("AKIAIOSFODNN7EXAMPLE", str(response.get("stdout") or response.get("output") or ""))
-
 if __name__ == "__main__":
     unittest.main()

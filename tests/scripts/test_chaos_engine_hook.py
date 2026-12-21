@@ -443,8 +443,6 @@ if (guardWaitMs("9999999") !== 600000) process.exit(4);
             (root / ".chaos-engine.transaction.json").write_text('{"operation":"install"}\n', encoding="utf-8")
             event = json.dumps({"hook_event_name": "BeforeTool", "tool_name": "write_file"})
             env = {**os.environ, "CHAOS_ENGINE_GUARD_WAIT_MS": "not-a-number"}
-            # Invalid env defaults to 60s; with markers the launcher must still be
-            # waiting after 1.5s (NaN would exit TEMP instantly).
             planter = subprocess.Popen(  # nosec B603
                 [node, str(launcher), "gemini"],
                 stdin=subprocess.PIPE,
@@ -460,17 +458,14 @@ if (guardWaitMs("9999999") !== 600000) process.exit(4);
                 try:
                     planter.wait(timeout=1.5)
                 except subprocess.TimeoutExpired:
-                    # Expected: default 60s wait still running after 1.5s probe.
                     pass
                 self.assertIsNone(planter.poll(), "invalid WAIT_MS with markers must wait (default 60s), not NaN-instant exit")
             finally:
                 if planter.poll() is None:
                     planter.kill()
-                # Drain pipes so TextIOWrappers close without ResourceWarning.
                 try:
                     planter.communicate(timeout=5)
                 except Exception:
-                    # Process already dead or pipes closed; force-close handles.
                     with contextlib.suppress(Exception):
                         if planter.stdout:
                             planter.stdout.close()

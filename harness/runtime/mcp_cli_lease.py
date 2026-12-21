@@ -678,6 +678,21 @@ class McpBroker:
                 self._send(conn, {"ok": True, "result": {"stopped": True}}); self._stop.set(); return
             server, tool = str(req.get("server") or "").strip(), str(req.get("tool") or "").strip()
             arguments = req.get("arguments") if isinstance(req.get("arguments"), dict) else {}
+            from runtime.lease_peer import route_ok as _route_ok, scrub_journal as _scrub_j
+            if not server or not tool or not _route_ok(server) or not _route_ok(tool) or ("route" in req and (not req.get("route") or not _route_ok(str(req.get("route"))))):
+                self._send(conn, {"ok": False, "code": 400, "error": "unsafe route"}); return
+            if server == "chaos-brain" and tool in DEFERRED_TOOLS:
+                digest = canonical_args_sha256(arguments)
+                if self.denied_digests and (tool, digest) in self.denied_digests:
+                    self._send(conn, {"ok": False, "code": 403, "error": "denied by broker policy"}); return
+                try:
+                    res = DEFERRED_TOOLS[tool](self.project, arguments)
+                    self._send(conn, {"ok": True, "result": res})
+                except PermissionError as exc:
+                    self._send(conn, {"ok": False, "code": 403, "error": _scrub_j(str(exc), [self.token])})
+                except Exception as exc:  # noqa: BLE001
+                    self._send(conn, {"ok": False, "code": 500, "error": _scrub_j(str(exc), [self.token])})
+                return
             try:
                 entry = load_merged_servers(self.project).get(server)  # fresh headers (trueforge#1823)
                 if entry is None: raise ValueError(f"missing server {server}")
@@ -696,9 +711,9 @@ class McpBroker:
                     try: res = c.call_tool(tool, arguments, float(entry.get("callTimeoutSec") or 30))
                     finally: c.close()
                 self._send(conn, {"ok": True, "result": res})
-            except PermissionError as exc: self._send(conn, {"ok": False, "code": 403, "error": str(exc)})
-            except McpHttpAuthError as exc: self._send(conn, {"ok": False, "code": exc.status_code, "error": str(exc)})
-            except Exception as exc: self._send(conn, {"ok": False, "code": 500, "error": str(exc)})  # noqa: BLE001
+            except PermissionError as exc: self._send(conn, {"ok": False, "code": 403, "error": _scrub_j(str(exc), [self.token])})
+            except McpHttpAuthError as exc: self._send(conn, {"ok": False, "code": exc.status_code, "error": _scrub_j(str(exc), [self.token])})
+            except Exception as exc: self._send(conn, {"ok": False, "code": 500, "error": _scrub_j(str(exc), [self.token])})  # noqa: BLE001
     def _cleanup_files(self) -> None:
         if self._sock_file:
             with contextlib.suppress(OSError): Path(self._sock_file).unlink(missing_ok=True)
@@ -710,6 +725,23 @@ class McpBroker:
         self._closed = True; self._stop.set()
         with contextlib.suppress(OSError): self._srv.close()
         self._thread.join(timeout=2.0); self._cleanup_files()
+def _deferred_brain_explore(project: Path, arguments: dict) -> dict:
+    from runtime.codegraph_wal import graph_slice
+    base = Path(project).resolve()
+    def _confine(raw: object, label: str) -> Path | None:
+        if not raw: return None
+        p = Path(str(raw))
+        cand = p if p.is_absolute() else (base / p)
+        if cand.is_symlink() or not cand.resolve().is_relative_to(base):
+            raise PermissionError(f"{label} escapes project root")
+        return cand.resolve()
+    db_p = _confine(arguments.get("db_path"), "db_path")
+    spill_p = _confine(arguments.get("spill_dir"), "spill_dir")
+    out = graph_slice(str(arguments.get("query") or ""), base, db_path=db_p, spill_dir=spill_p)
+    return {"slice": out, "bytes": len(out.encode("utf-8"))}
+DEFERRED_TOOLS: dict[str, object] = {"brain_explore": _deferred_brain_explore}
+def register_deferred_tool(name: str, handler: object) -> None:
+    DEFERRED_TOOLS[str(name)] = handler
 def broker_call(server: str, tool: str, arguments: dict | None = None, *, sock: str | None = None, token: str | None = None, timeout: float = 30.0, method: str = "tools/call"):
     ep = sock if sock is not None else os.environ.get("CHAOS_MCP_BROKER_SOCK", "")
     tok = token if token is not None else os.environ.get("CHAOS_MCP_BROKER_TOKEN", "")

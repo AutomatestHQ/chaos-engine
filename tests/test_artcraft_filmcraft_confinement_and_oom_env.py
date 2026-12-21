@@ -3,13 +3,11 @@ import importlib.util, os, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CTL = ROOT / "addons/artcraft-suite/scripts/artcraft_ctl.py"
-
 def _ctl():
     spec = importlib.util.spec_from_file_location("artcraft_ctl", CTL)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 class ArtcraftGuardTests(unittest.TestCase):
     def test_models_folder_mount_and_confinement(self):
         ctl = _ctl()
@@ -33,6 +31,5 @@ class ArtcraftGuardTests(unittest.TestCase):
                 self.assertEqual("10", env.get("CHAOS_NICE"))
             with self.assertRaises(PermissionError):
                 ctl.confine_args(["/etc/passwd"], tmp, tmp)
-
 if __name__ == "__main__":
     unittest.main()

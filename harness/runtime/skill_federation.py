@@ -8,7 +8,7 @@ RETIRED = (
   "codebase-onboarding", "requirements-intake",
 )
 PRUNE_CAP = 5
-COPY_HOSTS = frozenset({"codex", "gemini", "antigravity"})
+COPY_HOSTS = frozenset({"codex", "cursor", "gemini", "antigravity"})
 def file_sha(path: Path) -> str:
   return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 def zip_entries(pkg: Path) -> int:
@@ -38,7 +38,19 @@ def prune_retired(skills_dir: Path, *, dry_run: bool = True) -> dict:
       kept.append(name)
   hubs = [p.name for p in skills_dir.iterdir() if p.is_dir() and p.name not in RETIRED] if skills_dir.is_dir() else []
   return {"removed": removed, "absent": kept, "hubs_untouched": hubs, "dry_run": dry_run}
-def materialize(src: Path, dest: Path, host: str) -> str:
+def emit_host_manifest(dest: Path, host: str, meta: dict | None = None) -> Path | None:
+  dest = Path(dest)
+  info = {"name": str((meta or {}).get("name") or dest.name), "version": str((meta or {}).get("version") or "1.0.0"), "description": str((meta or {}).get("description") or "ChaosEngine plugin")}
+  if host == "codex":
+    out = dest / "plugin.json"
+  elif host == "cursor":
+    out = dest / ".cursor-plugin" / "plugin.json"
+  else:
+    return None
+  out.parent.mkdir(parents=True, exist_ok=True)
+  out.write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+  return out
+def materialize(src: Path, dest: Path, host: str, *, meta: dict | None = None) -> str:
   dest = Path(dest)
   if dest.is_symlink() or dest.is_file():
     dest.unlink()
@@ -49,6 +61,8 @@ def materialize(src: Path, dest: Path, host: str) -> str:
     shutil.copytree(src, dest, symlinks=True)
   else:
     dest.symlink_to(Path(src).resolve(), target_is_directory=True)
+  if meta is not None and mode == "copy":
+    emit_host_manifest(dest, host, meta)
   return mode
 def verify_hub_pack(pack: dict, root: Path) -> list[str]:
   bad, base = [], Path(root).resolve()
@@ -112,8 +126,12 @@ def skill_impact(anchor: str, citations: list[str]) -> list[str]:
 def discover(repo_skills: Path, shared_manifest: Path | None) -> list[str]:
   found = [p.name for p in Path(repo_skills).iterdir() if (p / "SKILL.md").is_file()] if Path(repo_skills).is_dir() else []
   if shared_manifest and Path(shared_manifest).is_file():
-    data = json.loads(Path(shared_manifest).read_text(encoding="utf-8"))
-    found.extend(str(x) for x in data.get("skills") or [])
+    try:
+      data = json.loads(Path(shared_manifest).read_text(encoding="utf-8"))
+      if isinstance(data, dict) and isinstance(data.get("skills"), list):
+        found.extend(str(x) for x in data.get("skills") or [])
+    except (OSError, ValueError):
+      pass
   return sorted(set(found))
 def cache_key(head: str, blob: bytes) -> str:
   return hashlib.sha256(head.encode() + blob).hexdigest()

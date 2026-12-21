@@ -1,6 +1,6 @@
 """Stdlib SCIP v0.10 TLV decoder, EBNF tokenizer, and ingest guards (#1127)."""
 from __future__ import annotations
-import ast, re
+import ast, json, mmap, re, shutil, struct, subprocess
 from pathlib import Path
 SUFFIX = {"/": "namespace", "#": "type", ".": "term", ":": "meta", "!": "macro"}
 _DESC = re.compile(r"(`(?:[^`]|``)+`|[^/#.:!`\[\]()]+)(/|#|\.|:|!|\([^)]*\)\.|\[[^\]]+\]|\([^)]*\))")
@@ -36,7 +36,33 @@ def decode_fields(buf: bytes) -> list[tuple[int, int, object]]:
       raise ValueError(f"bad wire {wire}")
     out.append((field, wire, val))
   return out
+def _range_from_ints(nums: list[int]) -> dict | None:
+  if len(nums) == 3:
+    return {"start_line": nums[0], "start_character": nums[1], "end_line": nums[0], "end_character": nums[2]}
+  if len(nums) >= 4:
+    return {"start_line": nums[0], "start_character": nums[1], "end_line": nums[2], "end_character": nums[3]}
+  return None
 def typed_range(fields: list[tuple[int, int, object]]) -> dict | None:
+  for f, w, v in fields:
+    if w == 2 and f in (8, 9, 10, 11) and isinstance(v, (bytes, bytearray)):
+      sub = decode_fields(bytes(v))
+      got = {sf: int(sv) for sf, sw, sv in sub if sw == 0 and sf in (1, 2, 3, 4)}
+      if {1, 2, 3, 4} <= set(got):
+        return {"start_line": got[1], "start_character": got[2], "end_line": got[3], "end_character": got[4]}
+      if {1, 2, 3} <= set(got):
+        return {"start_line": got[1], "start_character": got[2], "end_line": got[1], "end_character": got[3]}
+  legacy_packed = [v for f, w, v in fields if w == 2 and f in (1, 7) and isinstance(v, (bytes, bytearray))]
+  for blob in legacy_packed:
+    nums, pos = [], 0
+    while pos < len(blob):
+      val, pos = _varint(bytes(blob), pos)
+      nums.append(val)
+    if (rng := _range_from_ints(nums)) is not None:
+      return rng
+  for lf in (1, 7):
+    nums = [int(v) for f, w, v in fields if w == 0 and f == lf]
+    if (rng := _range_from_ints(nums)) is not None:
+      return rng
   nums = [int(v) for f, w, v in fields if w == 0 and f in (8, 9, 10, 11)]
   if len(nums) == 4:
     return {"start_line": nums[0], "start_character": nums[1], "end_line": nums[2], "end_character": nums[3]}
@@ -125,3 +151,45 @@ def census(root: Path) -> dict:
 def refuse_downgrade(policy: str, *, scip: bool, allow_ast_downgrade: bool) -> None:
   if policy == "required" and not scip and not allow_ast_downgrade:
     raise SystemExit(1)
+def write_phonebook(path: Path, entries: dict[str, bytes]) -> Path:
+  path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
+  items = sorted((k.encode("utf-8"), bytes(v)) for k, v in entries.items())
+  out = bytearray(struct.pack("<I", len(items)))
+  for kb, vb in items:
+    out.extend(struct.pack("<II", len(kb), len(vb))); out.extend(kb); out.extend(vb)
+  path.write_bytes(bytes(out))
+  return path
+def lookup_phonebook(path: Path, key: str) -> bytes | None:
+  path = Path(path)
+  if not path.is_file() or path.stat().st_size < 4:
+    return None
+  target = key.encode("utf-8")
+  with path.open("rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+    count = struct.unpack_from("<I", mm, 0)[0]
+    pos = 4
+    for _ in range(count):
+      if pos + 8 > len(mm):
+        break
+      kl, vl = struct.unpack_from("<II", mm, pos); pos += 8
+      if pos + kl + vl > len(mm):
+        break
+      kb = mm[pos:pos + kl]; pos += kl
+      vb = mm[pos:pos + vl]; pos += vl
+      if kb == target:
+        return bytes(vb)
+  return None
+def run_pyrefly_scip(root: Path, out_scip: Path, *, policy: str = "optional", allow_ast_downgrade: bool = True, project_name: str = "", project_version: str = "", timeout_s: float = 120.0) -> dict:
+  exe = shutil.which("pyrefly")
+  out_p = Path(out_scip)
+  if not exe:
+    refuse_downgrade(policy, scip=False, allow_ast_downgrade=allow_ast_downgrade)
+    return {"ok": False, "emitter": "ast", "reason": "pyrefly unavailable", "scip": str(out_p)}
+  if out_p.exists(): out_p.unlink()
+  cmd = [exe, "check", "--report-scip", str(out_p)]
+  if project_name: cmd.extend(["--report-scip-project-name", project_name])
+  if project_version: cmd.extend(["--report-scip-project-version", project_version])
+  proc = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True, check=False, timeout=timeout_s)
+  ok = out_p.is_file() and out_p.stat().st_size > 0
+  if not ok:
+    refuse_downgrade(policy, scip=False, allow_ast_downgrade=allow_ast_downgrade)
+  return {"ok": ok, "emitter": "pyrefly", "returncode": proc.returncode, "scip": str(out_p)}

@@ -16,7 +16,6 @@ def _require_overlay_tool(result: dict, project: Path) -> None:
         "detail": ".chaos-engine/tool.py missing",
         "fixNext": f"{_doctor_python_cli()} .chaos-engine/install.py repair --project .",
     }
-
 def _restore_missing_overlay_tool(project: Path) -> dict[str, object]:
     """Copy `chaos-engine/tool.py` into the overlay without removing the old path first.
 
@@ -43,7 +42,6 @@ def _restore_missing_overlay_tool(project: Path) -> dict[str, object]:
         if temporary.exists():
             temporary.unlink()
     return {"status": "repaired", "component": "tool.py", "action": "restored-tool.py"}
-
 def repair_component(project: Path, component: str | None = None, *, runner=None) -> dict[str, object]:
     """Zero-LLM targeted repair for one component; policy-overlay and secret-guard reinstall outside the lock."""
     if component is None or not str(component).strip():
@@ -52,7 +50,6 @@ def repair_component(project: Path, component: str | None = None, *, runner=None
         name = str(component).strip().casefold()
         if name == "policy-overlay":
             import subprocess
-
             result = _repair_policy_overlay(Path(project).resolve(), runner or subprocess.run)
         elif name == "secret-guard":
             result = _repair_secret_guard(Path(project).resolve())
@@ -61,7 +58,6 @@ def repair_component(project: Path, component: str | None = None, *, runner=None
     migrate_legacy_paths(Path(project))
     _settle_user_overlay(Path(project))
     return result
-
 def linked_worktree_refusal(project: Path) -> str | None:
     """#6178: install into the primary checkout; worktrees get the overlay materialized."""
     if os.environ.get("CHAOS_ENGINE_ALLOW_LINKED_WORKTREE") == "1":
@@ -84,7 +80,6 @@ def linked_worktree_refusal(project: Path) -> str | None:
             sys.modules[spec.name] = _prev
         raise
     return module.linked_worktree_reason(Path(project))
-
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     commands = result.add_subparsers(dest="command", required=True)
@@ -101,7 +96,6 @@ def parser() -> argparse.ArgumentParser:
     install_command.add_argument("--project", type=Path, default=Path("."), help="Project root (default: current working directory)")
     install_command.add_argument("--preflight", action="store_true", help="Run stage-0 checks and exit.")
     import runtime.install_options as install_options
-
     install_options.add_install_flags(install_command, entry="install")
     repair_command = commands.add_parser(
         "repair",
@@ -272,20 +266,16 @@ def parser() -> argparse.ArgumentParser:
     )
     instructions_command.add_argument("--project", type=Path, default=Path("."), help="Project root (default: current working directory)")
     return result
-
 GUIDED_ROLES = ("tester", "frontend", "backend", "product-owner", "scrum-master")
 GUIDED_TOOLS = ("grok", "claude", "codex", "gemini", "cursor")
 GUIDED_STATE = ".chaos-engine-state/guided-init.json"
-
 def _guided_failure(name: str) -> dict[str, str]:
     return {"failure": name, "status": name}
-
 def _prompt_guided_choice(label: str, allowed: tuple[str, ...], current: str | None) -> str:
     selected = (current or "").strip()
     while selected not in allowed:
         selected = input(f"{label} ({', '.join(allowed)}): ").strip()
     return selected
-
 def _validate_guided_choice(args: argparse.Namespace) -> dict[str, str] | None:
     """Non-interactive init needs --role, --tool, and --yes. A TTY may prompt."""
     if not getattr(args, "yes", False):
@@ -301,7 +291,6 @@ def _validate_guided_choice(args: argparse.Namespace) -> dict[str, str] | None:
     if tool not in GUIDED_TOOLS:
         return _guided_failure("tool-invalid")
     return None
-
 def _guided_pin(args: argparse.Namespace) -> tuple[Path, str]:
     """Resolve a 40-hex pin. The string HEAD is refused."""
     raw_source = getattr(args, "source", None)
@@ -322,7 +311,6 @@ def _guided_pin(args: argparse.Namespace) -> tuple[Path, str]:
     if COMMIT_PATTERN.fullmatch(lowered):
         return source, lowered
     return source, resolve_commit_sha(lowered, cwd=source)
-
 def _write_guided_selection(project: Path, role: str, tool: str) -> None:
     path = project / GUIDED_STATE
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -330,7 +318,6 @@ def _write_guided_selection(project: Path, role: str, tool: str) -> None:
         json.dumps({"role": role, "tool": tool}, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-
 def _read_guided_tool(project: Path) -> str | None:
     path = project / GUIDED_STATE
     try:
@@ -341,7 +328,6 @@ def _read_guided_tool(project: Path) -> str | None:
     if tool in GUIDED_TOOLS:
         return str(tool)
     return None
-
 def _merge_entry(project: Path, relative: str, merge) -> None:
     path = project / relative
     before = path.read_bytes() if path.is_file() and not path.is_symlink() else None
@@ -350,7 +336,6 @@ def _merge_entry(project: Path, relative: str, merge) -> None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(merged)
-
 def _write_thin_entries(project: Path, hosts) -> None:
     """Write thin host pointers through hosts.py and keep text outside the markers."""
     block = hosts.instruction_block()
@@ -375,7 +360,6 @@ def _write_thin_entries(project: Path, hosts) -> None:
             before, copilot, relative=".github/copilot-instructions.md"
         ),
     )
-
 def _publish_guided_overlay(
     project: Path,
     source: Path,
@@ -397,7 +381,6 @@ def _publish_guided_overlay(
     if tool is not None:
         apply_install_host_completion(project, (tool,))
     return target
-
 def _run_guided_init(args: argparse.Namespace) -> dict[str, object]:
     refused = _validate_guided_choice(args)
     if refused is not None:
@@ -421,18 +404,13 @@ def _run_guided_init(args: argparse.Namespace) -> dict[str, object]:
         "role": role,
         "tool": tool,
     }
-
 _CONTRACT_RECOVERY = ("hosts", "policy-overlay", "graphify", "mempalace")
-
 class _EscalatingNames(list):
     """Backward-compatible component names plus the rows those names came from."""
-
     escalating_rows: list[dict[str, object]]
-
     def __init__(self, rows: list[dict[str, object]]) -> None:
         super().__init__(str(row["name"]) for row in rows)
         self.escalating_rows = rows
-
 def _escalating_contract_rows(document: dict) -> list[dict[str, object]]:
     """Escalating contract component dicts, each carrying its component name."""
     if not isinstance(document, dict):
@@ -455,11 +433,9 @@ def _escalating_contract_rows(document: dict) -> list[dict[str, object]]:
         if isinstance(row, dict) and component_escalates_overall(row):
             rows.append({**row, "name": key})
     return rows
-
 def _contract_recovery_names(document: dict) -> list[str]:
     """Contract rows that escalate overall doctor, not only status recovery-required."""
     return [str(row["name"]) for row in _escalating_contract_rows(document)]
-
 def _needs_repair_payload(base: dict[str, object], names: list[str]) -> dict[str, object]:
     merged = dict(base)
     merged["status"] = "needs-repair"
@@ -469,7 +445,6 @@ def _needs_repair_payload(base: dict[str, object], names: list[str]) -> dict[str
     if isinstance(rows, list):
         merged["escalatingRows"] = rows
     return merged
-
 def _contract_blockers(project: Path) -> list[str] | None:
     """Escalating contract names. None when doctor itself cannot run."""
     try:
@@ -477,7 +452,6 @@ def _contract_blockers(project: Path) -> list[str] | None:
     except (OSError, RuntimeError, ValueError):
         return None
     return _EscalatingNames(_escalating_contract_rows(document))
-
 def _rebind_contract_drift(project: Path) -> None:
     """Rebind host, policy, and stale Graphify receipts when upgrade drift is the cause."""
     repaired_hosts = False
@@ -505,7 +479,6 @@ def _rebind_contract_drift(project: Path) -> None:
             repair_component(project, "graphify")
         except (OSError, RuntimeError, ValueError) as error:
             print(f"upgrade graphify repair warning: {error}", file=sys.stderr)
-
 def _annotate_install_contract(project: Path, result: object) -> object:
     """Fail a CLI install closed when a contract component escalates.
 
@@ -520,7 +493,6 @@ def _annotate_install_contract(project: Path, result: object) -> object:
     if not names:
         return result
     return _needs_repair_payload(result, names)
-
 def _repair_graphify_extra_after_upgrade(project: Path) -> None:
     """Put anyio back on an already-installed graphify. File copy does not.
 
@@ -549,7 +521,6 @@ def _repair_graphify_extra_after_upgrade(project: Path) -> None:
             if spec_obj is None:
                 spec_obj = load_spec(spec_path)
             repair(Path(project), spec_obj)
-
 def _run_guided_upgrade(
     args: argparse.Namespace,
     *,
@@ -588,23 +559,18 @@ def _run_guided_upgrade(
         user = _install_user_scope(args)
         payload["userLayer"] = user.get("status")
     names = _contract_blockers(project)
-    # ValueError/OSError from doctor is None: the upgrade stays installed and
-    # prints no needs-repair rows. Needs-repair is only a non-empty name list.
     if names:
         return _needs_repair_payload(payload, names)
     return payload
-
 def _doctor_python_cli() -> str:
     """Return the platform-local interpreter token used in fix-next commands."""
     return "py -3" if os.name == "nt" else "python3"
-
 def _self_host_checkout(project: Path) -> bool:
     """True for this harness tree (skill + VERSION + install.py), not a consumer repo."""
     skill = project / "harness" / "skills" / "chaos-engine" / "SKILL.md"
     if not skill.is_file():
         skill = project / "skills" / "chaos-engine" / "SKILL.md"
     return skill.is_file() and (project / "VERSION").is_file() and (project / "install.py").is_file()
-
 def _seal_escalating_checks(result: dict) -> None:
     """Every recovery-required doctor names its blockers. Healthy counts exclude them."""
     if str(result.get("status") or "") != "recovery-required":
@@ -615,7 +581,6 @@ def _seal_escalating_checks(result: dict) -> None:
         result["components"] = components
     rows: list[dict[str, object]] = []
     seen: set[str] = set()
-
     def add(name: str, item: dict) -> None:
         if name in seen:
             return
@@ -631,7 +596,6 @@ def _seal_escalating_checks(result: dict) -> None:
                 "detail": reason,
                 "fixNext": fix,
             }
-
     for name, item in list(components.items()):
         if isinstance(item, dict) and component_escalates_overall(item):
             add(str(name), item)
@@ -641,14 +605,11 @@ def _seal_escalating_checks(result: dict) -> None:
     if not rows:
         add("contract", {"detail": "doctor status recovery-required"})
     result["escalatingChecks"] = rows
-
 _reconcile_doctor_overall_status = reconcile_doctor_overall_status
-
 def reconcile_doctor_overall_status(result: dict[str, object]) -> None:
     _reconcile_doctor_overall_status(result)
     if isinstance(result, dict):
         _seal_escalating_checks(result)
-
 def _component_severity(item: dict[str, object]) -> str:
     """Map one component record to a scannable severity for human doctor output."""
     status = str(item.get("status") or "unknown")
@@ -672,11 +633,9 @@ def _component_severity(item: dict[str, object]) -> str:
     if impact == "optional":
         return "info"
     return "error"
-
 def _is_soft_doctor_status(item: dict[str, object]) -> bool:
     """True for soft/non-escalating component statuses (#5831)."""
     return str(item.get("status") or "") in DOCTOR_SOFT_STATUSES
-
 def _is_install_failure_heal_handoff_fix_next(value: object) -> bool:
     """Detect leftover install-failure / heal-handoff operator prompts (#5831)."""
     if not isinstance(value, str):
@@ -688,7 +647,6 @@ def _is_install_failure_heal_handoff_fix_next(value: object) -> bool:
         or "do not invent an alternate companion installer" in lowered
         or "official-self-heal-handoff.md" in lowered
     )
-
 def clear_soft_status_install_failure_fix_next(components: object) -> None:
     """Drop leftover install-failure heal-handoff fixNext from soft components (#5831).
 
@@ -705,12 +663,10 @@ def clear_soft_status_install_failure_fix_next(components: object) -> None:
             continue
         if _is_install_failure_heal_handoff_fix_next(item.get("fixNext")):
             item.pop("fixNext", None)
-
 def _has_targeted_repair_fix_next(item: dict[str, object]) -> bool:
     """Keep a component's own one-command repair over a generic handoff (#6337)."""
     fix_next = item.get("fixNext")
     return isinstance(fix_next, str) and "--component maven-tools-mcp" in fix_next
-
 def apply_merge_handoff_fix_next(project: Path, components: object) -> None:
     """Point doctor fix-next at the merge handoff instead of a blind reinstall."""
     if not isinstance(components, dict):
@@ -792,7 +748,6 @@ def apply_merge_handoff_fix_next(project: Path, components: object) -> None:
             continue
         item["fixNext"] = message
     clear_soft_status_install_failure_fix_next(components)
-
 def _looks_like_fix_next(detail: object) -> bool:
     if not isinstance(detail, str):
         return False
@@ -801,20 +756,16 @@ def _looks_like_fix_next(detail: object) -> bool:
         token in lowered
         for token in ("run ", "rerun ", "restore ", "reinstall", "install ", "`", "python")
     ) and len(detail) <= 320
-
 def _has_installed_core(project: Path | None) -> bool:
     if project is None:
         return False
     return (Path(project) / ".chaos-engine" / "install.py").is_file()
-
 def _has_user_install() -> bool:
     try:
         import runtime.user_layer as user_layer
-
         return (user_layer.data_dir() / "user-receipt.json").is_file()
     except Exception:
         return False
-
 def component_fix_next(
     name: str,
     item: dict[str, object],
@@ -826,13 +777,9 @@ def component_fix_next(
     impact = str(item.get("taskImpact") or "required")
     if status == "healthy" or (status == "absent" and impact == "optional"):
         return None
-    # Skip-tools left these stores unprovisioned. invalid, broken, and
-    # recovery-required still return their repair text when the flag remains.
     if status == "absent" and item.get("intentionalSkip") is True:
         return None
     fix_next = item.get("fixNext")
-    # Plugins and tools errors need a repair command. A heal-handoff path,
-    # including one that is not on disk, is not that command.
     if (
         name in {"plugins", "tools"}
         and _is_install_failure_heal_handoff_fix_next(fix_next)
@@ -1013,7 +960,6 @@ def component_fix_next(
     return (
         f"Inspect `{name}` (`status={status}`). {repair_suffix}"
     )
-
 def resolve_git_common_dir(project: Path) -> Path | None:
     """Return the git common directory for ``project``, or None when absent."""
     marker = Path(project) / ".git"
@@ -1028,13 +974,11 @@ def resolve_git_common_dir(project: Path) -> Path | None:
             if line.startswith("gitdir:"):
                 target = Path(line.split(":", 1)[1].strip())
                 target = (marker.parent / target).resolve() if not target.is_absolute() else target.resolve()
-                # Only …/worktrees/<name> climbs; a modules/ gitdir stays on its own gitdir.
                 if target.parent.name == "worktrees" and (target.parent.parent / "objects").is_dir():
                     return target.parent.parent
                 return target
         return None
     return marker.resolve()
-
 def _git_head_text(common: Path) -> str:
     head = common / "HEAD"
     if not head.is_file():
@@ -1043,7 +987,6 @@ def _git_head_text(common: Path) -> str:
         return head.read_text(encoding="utf-8", errors="replace").strip()
     except OSError:
         return ""
-
 def _packed_ref_sha(common: Path, ref: str) -> str | None:
     packed = common / "packed-refs"
     if not packed.is_file():
@@ -1059,7 +1002,6 @@ def _packed_ref_sha(common: Path, ref: str) -> str | None:
         if len(parts) >= 2 and parts[-1] == ref:
             return parts[0]
     return None
-
 def git_head_is_unborn_dir(common: Path) -> bool:
     """True when HEAD is a symbolic ref whose target does not exist yet (valid empty repo)."""
     text = _git_head_text(common)
@@ -1071,7 +1013,6 @@ def git_head_is_unborn_dir(common: Path) -> bool:
     if (common / ref).is_file():
         return False
     return _packed_ref_sha(common, ref) is None
-
 def _git_head_target_sha(common: Path) -> str | None:
     """Resolve HEAD to an object id when the repo is born; None when unborn/unreadable."""
     text = _git_head_text(common)
@@ -1086,9 +1027,7 @@ def _git_head_target_sha(common: Path) -> str | None:
             except OSError:
                 return None
         return _packed_ref_sha(common, ref)
-    # detached HEAD
     return text if len(text) >= 7 else None
-
 def _git_object_exists(common: Path, sha: str) -> bool:
     sha = (sha or "").strip()
     if len(sha) < 4:
@@ -1099,11 +1038,8 @@ def _git_object_exists(common: Path, sha: str) -> bool:
     pack_dir = common / "objects" / "pack"
     if not pack_dir.is_dir():
         return False
-    # Presence of pack files is enough for doctor; detailed pack lookup needs git.
     return any(pack_dir.glob("*.pack"))
-
 _REMOTE_CONFIG_LINE = re.compile(r"^\s*\[remote\s+\"", re.MULTILINE)
-
 def _git_config_declares_remote(project: Path) -> bool:
     """True when git config text names a remote. Used when ``git remote`` cannot run."""
     candidates: list[Path] = []
@@ -1127,7 +1063,6 @@ def _git_config_declares_remote(project: Path) -> bool:
         if _REMOTE_CONFIG_LINE.search(text):
             return True
     return False
-
 def _git_has_remote(project: Path) -> bool:
     git = shutil.which("git")
     if git is not None:
@@ -1142,7 +1077,6 @@ def _git_has_remote(project: Path) -> bool:
             if result.returncode == 0:
                 return bool(result.stdout.strip())
     return _git_config_declares_remote(project)
-
 def _secret_guard_blocked_by_git(project: Path) -> bool:
     """True when secret-guard install would fail because git metadata is broken."""
     common = resolve_git_common_dir(project)
@@ -1151,7 +1085,6 @@ def _secret_guard_blocked_by_git(project: Path) -> bool:
     objects = common / "objects"
     refs = common / "refs"
     return not objects.is_dir() or not refs.is_dir()
-
 def is_husk_git(project: Path) -> bool:
     """True for a real husk ``.git``, not a valid empty (unborn HEAD) repository.
 
@@ -1170,7 +1103,6 @@ def is_husk_git(project: Path) -> bool:
         return False
     sha = _git_head_target_sha(common)
     if sha is None:
-        # Born-looking but unreadable HEAD with no objects → husk.
         has_object = any(
             path.is_file()
             for path in objects.rglob("*")
@@ -1178,7 +1110,6 @@ def is_husk_git(project: Path) -> bool:
         )
         return not has_object
     return not _git_object_exists(common, sha)
-
 def _husk_recovery_advice(project: Path) -> str:
     if _git_has_remote(project):
         return (
@@ -1191,7 +1122,6 @@ def _husk_recovery_advice(project: Path) -> str:
         "one baseline commit of explicit tracked-safe paths. "
         "See references/box-durability.md."
     )
-
 def git_husk_status(project: Path | None = None) -> tuple[str, ...]:
     """Doctor tip: detect a husk ``.git`` and explain recovery (warn, not hard fail)."""
     root = Path(project) if project is not None else installed_project()
@@ -1207,7 +1137,6 @@ def git_husk_status(project: Path | None = None) -> tuple[str, ...]:
         return ("pass",)
     level = "fail" if _secret_guard_blocked_by_git(root) else "warn"
     return (level, f"husk .git. {_husk_recovery_advice(root)}")
-
 def _runtime_piece(name: str):
     module_path = runtime_module(checkout_root(), name)
     if not module_path.is_file():
@@ -1227,7 +1156,6 @@ def _runtime_piece(name: str):
             sys.modules[spec.name] = _prev
         raise
     return module
-
 def _plan_terminal(env: dict) -> str:
     if env.get("CHAOS_ENGINE_PLAN_MUX"):
         return "frozen-pty"
@@ -1247,7 +1175,6 @@ def _plan_terminal(env: dict) -> str:
     if env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"):
         return "gnome-terminal"
     return "none"
-
 def attach_plan_tracker_doctor(result: dict, project: Path) -> None:
     """Informational sticky-tracker row. Never changes the doctor verdict."""
     if not isinstance(result, dict):
@@ -1280,7 +1207,6 @@ def attach_plan_tracker_doctor(result: dict, project: Path) -> None:
         "detail": "enabled=%s; pane_mode=%s; pane_position=%s; detected_terminal=%s; %s"
         % (str(enabled).lower(), mode, pos, _plan_terminal(env), watcher),
     }
-
 def attach_dual_layer_doctor(result: dict, project: Path) -> None:
     """Informational coexistence row. Calls user_layer.project_skill_wins and flags commit skew."""
     if not isinstance(result, dict):
@@ -1328,7 +1254,6 @@ def attach_dual_layer_doctor(result: dict, project: Path) -> None:
     if fix_next:
         row["fixNext"] = fix_next
     components["dual-layer"] = row
-
 def apply_git_husk_doctor(result: dict[str, object], project: Path) -> None:
     """Attach a git-husk row. WARN by default; recovery-required only if secret guard cannot run."""
     attach_plan_tracker_doctor(result, project)
@@ -1361,7 +1286,6 @@ def apply_git_husk_doctor(result: dict[str, object], project: Path) -> None:
             row["status"] = "degraded"
             row["blockedBy"] = "git-husk"
             row["fixNext"] = advice
-
 def format_doctor_host_onboarding(
     clients: dict[str, object] | None = None,
     *,
@@ -1392,7 +1316,6 @@ def format_doctor_host_onboarding(
         targets=targets,
         probes=probes,
     )
-
 def reflection_controller_drift(project: Path) -> str:
     """Doctor view of installed-vs-source hooks/reflection.py.
 
@@ -1415,7 +1338,6 @@ def reflection_controller_drift(project: Path) -> str:
         "`chaos-engine/hooks/reflection.py` differ. Receipts must use the "
         "controller the gate executes."
     )
-
 def _attach_l84_l92_doctor_findings(
     project: Path, target: Path, components: dict[str, object]
 ) -> None:
@@ -1436,7 +1358,6 @@ def _attach_l84_l92_doctor_findings(
         if status in {"healthy", "initialization-required", "degraded", "empty", "invalid", "absent"}:
             previous_empty = _mempalace_empty_previous_finding(project)
             if previous_empty is not None and isinstance(mempalace, dict):
-                # Keep a stronger invalid sqlite miss over a degraded previous-* note.
                 if str(mempalace.get("status") or "") != "invalid":
                     components["mempalace"] = {**mempalace, **previous_empty}
                 else:
@@ -1484,7 +1405,6 @@ def _attach_l84_l92_doctor_findings(
                 "installedVersion": version_row.get("installedVersion"),
                 "intendedVersion": version_row.get("intendedVersion"),
             }
-
 def _mempalace_sqlite_missing_finding(project: Path) -> dict[str, object] | None:
     """L84: palace directory present without sqlite_exact.sqlite3 is a doctor FAIL."""
     palace = _external_resolved_palace(project)
@@ -1501,7 +1421,6 @@ def _mempalace_sqlite_missing_finding(project: Path) -> dict[str, object] | None
         "detail": "MemPalace palace is missing sqlite_exact.sqlite3 (L84)",
         "fixNext": f"{_doctor_python_cli()} .chaos-engine/install.py repair --project . --component mempalace",
     }
-
 def _mempalace_empty_previous_finding(project: Path) -> dict[str, object] | None:
     """L84: empty mempalace.previous-* dirs left by repair are a doctor FAIL."""
     parent = project / ".chaos-engine-state"
@@ -1523,7 +1442,6 @@ def _mempalace_empty_previous_finding(project: Path) -> dict[str, object] | None
         "detail": "Empty mempalace.previous-* left behind: " + ", ".join(empties),
         "fixNext": f"{_doctor_python_cli()} .chaos-engine/install.py repair --project . --component mempalace",
     }
-
 def _source_pin_version(project: Path) -> Path | None:
     """Source VERSION for the overlay pin. A consumer ``project/VERSION`` is not it."""
     repo = project / "chaos-engine" / "VERSION"
@@ -1535,7 +1453,6 @@ def _source_pin_version(project: Path) -> Path | None:
     if harness.is_file() and (skill.is_file() or harness_skill.is_file()) and (project / "install.py").is_file():
         return harness
     return None
-
 def source_intended_version(project: Path) -> str:
     """L92 intended version.
 
@@ -1550,7 +1467,6 @@ def source_intended_version(project: Path) -> str:
     except OSError:
         return ""
     return source_version(pin.parent) or static
-
 def _pack_version_exception(project: Path, core: str) -> str:
     diffs: list[str] = []
     for root in (project / "chaos-engine" / "packs", project / ".chaos-engine" / "packs"):
@@ -1566,7 +1482,6 @@ def _pack_version_exception(project: Path, core: str) -> str:
             if text != core:
                 diffs.append(path.relative_to(project).as_posix())
     return ", ".join(diffs)
-
 def _core_commit_drift_detail(project: Path, overlay: Path) -> str:
     """Name manifest vs receipt commit drift when the source pin VERSION matches.
 
@@ -1595,14 +1510,12 @@ def _core_commit_drift_detail(project: Path, overlay: Path) -> str:
         f"coreCommit drift while VERSION matches: manifest source.commit {pinned} "
         f"receipt coreCommit {recorded}"
     )
-
 def _parse_numeric_version_tuple(version: str) -> tuple[int, ...] | None:
     """Parse dot-separated non-negative integer versions like 1.20261126.0."""
     parts = version.strip().split(".")
     if not parts or any(not (part.isascii() and part.isdigit()) for part in parts):
         return None
     return tuple(int(part) for part in parts)
-
 def _version_is_strictly_newer(installed: str, checkout: str) -> bool:
     """True when ``installed`` is strictly greater than ``checkout`` as numeric tuples."""
     left = _parse_numeric_version_tuple(installed)
@@ -1611,7 +1524,6 @@ def _version_is_strictly_newer(installed: str, checkout: str) -> bool:
         return False
     width = max(len(left), len(right))
     return (left + (0,) * (width - len(left))) > (right + (0,) * (width - len(right)))
-
 def _git_checkout_head_if_root(repo: Path) -> str | None:
     """Return 40-hex HEAD sha iff ``repo`` is itself the top-level git work tree."""
     git = shutil.which("git")
@@ -1640,7 +1552,6 @@ def _git_checkout_head_if_root(repo: Path) -> str | None:
     except OSError:
         return None
     return head_sha if COMMIT_PATTERN.fullmatch(head_sha) else None
-
 def _stale_checkout_version_drift(
     overlay: Path, intended: Path, installed_version: str, checkout_version: str
 ) -> dict[str, object] | None:
@@ -1691,8 +1602,6 @@ def _stale_checkout_version_drift(
             if installed_version not in {shown_text, expected}:
                 return None
     else:
-        # Distinguish an unfetched or rewritten non-ancestor commit (allowed)
-        # from a local ancestor commit whose VERSION file is missing or unreadable (fail closed).
         try:
             exists = subprocess.run(  # nosec B603
                 [git, "-C", str(resolved), "cat-file", "-e", f"{manifest_commit}^{{commit}}"],

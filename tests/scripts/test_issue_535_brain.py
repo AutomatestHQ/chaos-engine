@@ -1,24 +1,17 @@
 """Issue 535: brain status, one fact bank, project scope, per-repo Graphify."""
-
 from __future__ import annotations
-
 import socket
 import subprocess
 import urllib.request
 from pathlib import Path
-
 import pytest
-
 from runtime.brain_cli import main
 from runtime import stores
-
 def test_brain_cli_main_prints_off_without_a_socket(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     calls: list[str] = []
-
     def refuse(*_args: object, **_kwargs: object) -> None:
         calls.append("network")
         raise AssertionError("network")
-
     monkeypatch.setattr(socket, "socket", refuse)
     monkeypatch.setattr(socket, "create_connection", refuse)
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
@@ -33,7 +26,6 @@ def test_brain_cli_main_prints_off_without_a_socket(tmp_path: Path, monkeypatch:
     assert captured.out == ""
     assert captured.err == "usage: brain map|kg-query|kg-add|tunnel|explain\n"
     assert calls == []
-
 def test_two_projects_share_one_bank_and_project_scope_stays_put(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="localhost"):
         stores.serve_fact_bank(host="0.0.0.0")
@@ -53,7 +45,6 @@ def test_two_projects_share_one_bank_and_project_scope_stays_put(tmp_path: Path)
         assert stores.fact_retrieve(bank, alpha, "beta-only", scope="project") == []
     finally:
         bank.close()
-
 def test_graphify_edge_from_project_a_is_invisible_in_project_b(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("GIT_DIR", "GIT_WORK_TREE", "CHAOS_ENGINE_GRAPHIFY_OUT", "SHAFT_GRAPHIFY_OUT"):
         monkeypatch.delenv(name, raising=False)

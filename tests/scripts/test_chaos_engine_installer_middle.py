@@ -247,7 +247,6 @@ class ChaosEngineInstallerMiddleTest(ChaosEngineInstallerBase):
         self._ni("ElementTree", installer)
         self._ni("Write-Host", _rt(SOURCE / "install.ps1"))
     def test_one_liner_keeps_uv_managed_python_after_bootstrap_exits(self):
-        # Wrappers exec the interpreter that installed them, so it must outlive the temp work dir.
         shell = _rt(SOURCE / "install.sh")
         powershell = _rt(SOURCE / "install.ps1")
         self._ni('UV_PYTHON_INSTALL_DIR="$work', shell)

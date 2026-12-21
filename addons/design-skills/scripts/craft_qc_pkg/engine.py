@@ -3,9 +3,7 @@
 Sources: references/research/motionmaxxing-map.md (Apache-2.0 ideas, re-expressed)
 and the craft cards in references/craft/. Each check is red-then-green tested.
 """
-
 from __future__ import annotations
-
 import json
 import math
 import re
@@ -14,7 +12,6 @@ import sys
 from pathlib import Path
 import os
 import unicodedata
-
 TEXT_SUFFIXES = {".css", ".scss", ".html", ".htm", ".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".mdx",
                  ".md", ".txt", ".json", ".srt", ".vtt", ".ass"}
 CHROME = {
@@ -34,15 +31,10 @@ COPYSLOP = {
 }
 OVERSHOOT = r"back\.(?:in|out|inout)|elastic|bounce|cubic-bezier\(\s*[\d.]+\s*,\s*(?:-|1\.\d*[1-9])[\d.]*|cubic-bezier\([^)]*,\s*(?:-[\d.]+|1\.\d*[1-9]\d*)\s*,\s*[\d.]+\s*\)"
 DURATION = re.compile(r"(?:transition|animation)[^;{}]*?(\d*\.?\d+)(ms|s)\b|duration\s*:\s*(\d*\.?\d+)", re.I)
-# Meta Reels ads guide: keep text out of the top 14%, bottom 35% and 6% each side.
-# story: 1080x1920 feed story, top ~250 px profile bar, bottom ~340 px link sticker.
 SAFE = {"9x16": (0.06, 0.14, 0.06, 0.35), "story": (0.06, 0.13, 0.06, 0.18), "1x1": (0.05, 0.05, 0.05, 0.05), "16x9": (0.05, 0.05, 0.05, 0.10)}
-
-# 1080x1920 app UI map (px): words only inside the band; below it decoration only.
 PX_MAP = {"9x16": (168, 1330, 1080)}
 BIDI_CONTROLS = re.compile("[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]")
 ARABIC = re.compile("[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]")
-
 def files_of(root: str, suffixes: set[str]) -> list[Path]:
     """Return files under ``root`` whose suffix is in ``suffixes``.
 
@@ -55,7 +47,6 @@ def files_of(root: str, suffixes: set[str]) -> list[Path]:
     if base.is_file():
         return [base] if base.suffix in suffixes else []
     return sorted(p for p in base.rglob("*") if p.suffix in suffixes and p.is_file())
-
 def scan(qc, check: str, root: str, rules: dict[str, str], allow: list[str], case: bool = False) -> int:
     hits, files = [], files_of(root, TEXT_SUFFIXES)
     flags = 0 if case else re.IGNORECASE
@@ -65,25 +56,20 @@ def scan(qc, check: str, root: str, rules: dict[str, str], allow: list[str], cas
                 continue
             hits += [f"{file}:{number} {rule}" for rule, pat in rules.items() if rule not in allow and re.search(pat, line, flags)]
     return qc.report(check, qc.FAIL if hits else qc.PASS, files=len(files), hits=hits)
-
 def text_of(root: str) -> str:
     return "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in files_of(root, TEXT_SUFFIXES))
-
 def cmd_fadeonly(qc, args) -> int:
     hits = []
     for name, body in re.findall(r"@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}", text_of(args.path)):
         if "opacity" in body and not re.search(r"transform|translate|scale|rotate|filter|clip-path|inset", body):
             hits.append(name)
     return qc.report("fadeonly", qc.FAIL if hits else qc.PASS, hits=hits)
-
 def cmd_springs(qc, args) -> int:
     found = re.findall(OVERSHOOT, text_of(args.path), re.I)
     soft = [f for f in found if re.fullmatch(r"back\.\w+", f, re.I)]
-    # a gentle back ease (amount <= 1.7, a late lean) is not a visible spring
     gentle = len(re.findall(r"back\.\w+\(\s*(?:0?\.\d+|1(?:\.[0-7]\d*)?)\s*\)", text_of(args.path), re.I))
     count = len(found) - min(gentle, len(soft))
     return qc.report("springs", qc.FAIL if count > args.max else qc.PASS, springs=count, max=args.max)
-
 def cmd_motiondur(qc, args) -> int:
     values = []
     for match in DURATION.finditer(text_of(args.path)):
@@ -96,12 +82,10 @@ def cmd_motiondur(qc, args) -> int:
         raise qc.Skip("no durations found")
     median = statistics.median(values)
     return qc.report("motiondur", qc.FAIL if median > args.max else qc.PASS, median_s=round(median, 3), n=len(values))
-
 def cmd_measure(qc, args) -> int:
     hits = [f"{v}ch" for v in re.findall(r"max-width\s*:\s*(\d+(?:\.\d+)?)ch", text_of(args.path))
             if not args.min <= float(v) <= args.max]
     return qc.report("measure", qc.FAIL if hits else qc.PASS, hits=hits, band=[args.min, args.max])
-
 def cmd_typescale(qc, args) -> int:
     sizes = sorted({float(v) for v in re.findall(r"font-size\s*:\s*(\d+(?:\.\d+)?)px", text_of(args.path))}, reverse=True)
     if not sizes:
@@ -109,7 +93,6 @@ def cmd_typescale(qc, args) -> int:
     tight = [f"{a:g}/{b:g}" for a, b in zip(sizes, sizes[1:]) if a / b < args.min_ratio]
     failed = tight or len(sizes) > args.max_sizes
     return qc.report("typescale", qc.FAIL if failed else qc.PASS, sizes=sizes, tight=tight)
-
 def cmd_safezones(qc, args) -> int:
     boxes = json.loads(Path(args.file).read_text(encoding="utf-8"))["boxes"]
     if args.px_map:
@@ -122,7 +105,6 @@ def cmd_safezones(qc, args) -> int:
     hits = [b.get("id", "?") for b in boxes
             if b["x"] < left or b["y"] < top or b["x"] + b["w"] > 1 - right or b["y"] + b["h"] > 1 - bottom]
     return qc.report("safezones", qc.FAIL if hits else qc.PASS, hits=hits, format=args.format)
-
 def lumas(qc, path: str) -> tuple[list[bytes], float]:
     fps = qc.video_rate(path)
     raw = qc.decode_raw(path, ["-an", "-vf", "scale=64:36:flags=area,format=gray", "-f", "rawvideo"])
@@ -130,10 +112,8 @@ def lumas(qc, path: str) -> tuple[list[bytes], float]:
     if len(frames) < 2:
         raise ValueError("too few frames")
     return frames, fps
-
 def diff(a: bytes, b: bytes) -> float:
     return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
-
 def cmd_endhold(qc, args) -> int:
     frames, fps = lumas(qc, args.file)
     last, run = frames[-1], 0
@@ -144,13 +124,11 @@ def cmd_endhold(qc, args) -> int:
     hold = run / fps
     failed = hold > args.max or hold < args.min
     return qc.report("endhold", qc.FAIL if failed else qc.PASS, hold_s=round(hold, 2), band=[args.min, args.max])
-
 def cmd_motionband(qc, args) -> int:
     frames, _ = lumas(qc, args.file)
     mean = statistics.mean(diff(a, b) for a, b in zip(frames, frames[1:]))
     failed = not args.low <= mean <= args.high
     return qc.report("motionband", qc.FAIL if failed else qc.PASS, mean=round(mean, 2), band=[args.low, args.high])
-
 def cmd_hook(qc, args) -> int:
     frames, fps = lumas(qc, args.file)
     poster = qc.frame_std(frames[0])
@@ -158,7 +136,6 @@ def cmd_hook(qc, args) -> int:
     change = max(diff(window[0], f) for f in window[1:])
     failed = poster < args.min_std or change < args.min_change
     return qc.report("hook", qc.FAIL if failed else qc.PASS, poster_std=round(poster, 1), change=round(change, 1))
-
 def cmd_cutrhythm(qc, args) -> int:
     frames, fps = lumas(qc, args.file)
     diffs = [diff(a, b) for a, b in zip(frames, frames[1:])]
@@ -171,8 +148,6 @@ def cmd_cutrhythm(qc, args) -> int:
     shots = [round((b - a) / fps, 2) for a, b in zip(edges, edges[1:]) if b > a]
     longest = max(shots)
     return qc.report("cutrhythm", qc.FAIL if longest > args.max_shot else qc.PASS, shots=shots, max_shot=args.max_shot)
-
-# W02/W04/W05/W01 card rules (#7347). Re-expressed from the cards' own Sources.
 LAYOUT_PROPS = r"(?:(?:min-|max-)?(?:width|height)|top|left|right|bottom|margin[\w-]*|padding[\w-]*|inset[\w-]*)"
 UIMOTION = {
     "scale-zero": r"scale(?:3d|X|Y)?\(\s*0(?:\.0+)?\s*(?:[,)])|\bscale\s*:\s*0(?:\.0+)?\s*(?:[,;}]|$)",
@@ -180,7 +155,6 @@ UIMOTION = {
 }
 REVEAL = re.compile(r"\b(?:opacity\s*:\s*1\b|visibility\s*:\s*visible|display\s*:\s*(?!none)\w)", re.I)
 GATED = re.compile(r":hover[^,{]*(?:\s|>)(?:a|button|p|span|h[1-6]|\.[\w-]*(?:cta|link|text|label)[\w-]*)\b", re.I)
-
 def css_rules(text: str):
     """Yield (selector, body, inside_hover_media, line) for each flat rule; nested @media tracked."""
     stack, sel_start = [], 0
@@ -194,7 +168,6 @@ def css_rules(text: str):
                 media = any(re.search(r"\(\s*hover\s*:\s*hover\s*\)", h) for h, _ in stack if h.startswith("@media"))
                 yield head, text[start:m.start()], media, text.count("\n", 0, start) + 1
         sel_start = m.end()
-
 def cmd_maskprefix(qc, args) -> int:
     hits, files = [], files_of(args.path, {".css", ".scss", ".html", ".htm", ".vue", ".svelte"})
     for file in files:
@@ -210,7 +183,6 @@ def cmd_maskprefix(qc, args) -> int:
                 elif webkit and not plain:
                     hits.append(f"{file}:{line} missing {prop}")
     return qc.report("maskprefix", qc.FAIL if hits else qc.PASS, files=len(files), hits=hits)
-
 def cmd_hovergate(qc, args) -> int:
     hits, files = [], files_of(args.path, {".css", ".scss", ".html", ".htm", ".vue", ".svelte"})
     for file in files:
@@ -223,7 +195,6 @@ def cmd_hovergate(qc, args) -> int:
             elif not media:
                 hits.append(f"{file}:{line} ungated-hover")
     return qc.report("hovergate", qc.FAIL if hits else qc.PASS, files=len(files), hits=hits)
-
 def cmd_uimotion(qc, args) -> int:
     hits, files = [], files_of(args.path, TEXT_SUFFIXES)
     for file in files:
@@ -235,7 +206,6 @@ def cmd_uimotion(qc, args) -> int:
             if re.search(r"(?:^|[;{\s])" + LAYOUT_PROPS + r"\s*:", m.group(2)) and "design-qc: allow" not in m.group(0):
                 hits.append(f"{file}:{text.count(chr(10), 0, m.start()) + 1} layout-keyframe {m.group(1)}")
     return qc.report("uimotion", qc.FAIL if hits else qc.PASS, files=len(files), hits=hits)
-
 def cmd_svga11y(qc, args) -> int:
     hits, files = [], files_of(args.path, {".svg", ".html", ".htm", ".vue", ".svelte", ".jsx", ".tsx", ".mdx"})
     for file in files:
@@ -250,9 +220,7 @@ def cmd_svga11y(qc, args) -> int:
             if missing:
                 hits.append(f"{file}:{text.count(chr(10), 0, m.start()) + 1} missing {'+'.join(missing)}")
     return qc.report("svga11y", qc.FAIL if hits else qc.PASS, files=len(files), hits=hits)
-
 CLOSED = re.compile(r"\b(?:fixed|closed|done|resolved|pass(?:ed)?)\b", re.I)
-
 def cmd_floor(qc, args) -> int:
     hits = []
     for number, line in enumerate(Path(args.file).read_text(encoding="utf-8", errors="replace").splitlines(), 1):
@@ -261,8 +229,6 @@ def cmd_floor(qc, args) -> int:
         if re.search(r"\bReflex\b", line) and re.search(r"overrul", line, re.I) and not re.search(r"reason\s*:\s*\S", line, re.I):
             hits.append(f"{number} reflex-overrule-without-reason")
     return qc.report("floor", qc.FAIL if hits else qc.PASS, hits=hits)
-
-# Caption and video lessons, batch b (#7351): L02 bidi, L06 caption/video QC.
 RTL = re.compile(r"[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]")
 ISOLATE = re.compile(r"[\u2066\u2067\u2068].*?\u2069", re.S)
 EDGE = r"(?=$|[\s\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF.,،؛؟!?])"
@@ -277,16 +243,12 @@ PERCENT = re.compile(r"\d\s?[%\u066A]|[%\u066A]\s?\d")
 HALLUCINATIONS = ("اشتركوا في القناة", "شكرا للمشاهدة", "شكرا على المشاهدة", "thanks for watching",
                   "thank you for watching", "please subscribe", "bye")
 BOUND = re.compile(r"(?:^|\s)(?:[وبلكف]|[\u0600-\u06FF]{1,2}\u0640)\s*$")
-
 WORD_KEYS, START_KEYS, END_KEYS = ("word", "w", "text"), ("start", "s"), ("end", "e")
-
 def _key(item: dict, keys: tuple[str, ...]):
     return next((item[k] for k in keys if k in item), None)
-
 def words_of(data) -> list[dict]:
     """Word-level ASR entries in any common shape: {word|w, start|s, end|e}, top-level or under words/segments."""
     found: list[dict] = []
-
     def walk(node):
         if isinstance(node, list):
             for value in node:
@@ -302,7 +264,6 @@ def words_of(data) -> list[dict]:
                 walk(value)
     walk(data)
     return found
-
 def strings_of(file: Path) -> list[tuple[str, str]]:
     """(location, text) pairs: JSON string values (hook/label specs), else real file lines; SRT adds the cue number."""
     text = file.read_text(encoding="utf-8", errors="replace")
@@ -322,7 +283,6 @@ def strings_of(file: Path) -> list[tuple[str, str]]:
         return out
     if file.suffix == ".json":
         out: list[tuple[str, str]] = []
-
         def walk(node, path):
             if isinstance(node, str):
                 out.extend((f"{path or '$'}", line) for line in node.splitlines())
@@ -348,7 +308,6 @@ def strings_of(file: Path) -> list[tuple[str, str]]:
         where = f"{number}" + (f" (cue {cue})" if file.suffix in {".srt", ".vtt"} and cue else "")
         out.append((where, line))
     return out
-
 def cmd_bidi(qc, args) -> int:
     hits, warnings = [], []
     files = files_of(args.path, {".srt", ".vtt", ".txt", ".json", ".html", ".htm", ".md", ".ass"})
@@ -358,13 +317,11 @@ def cmd_bidi(qc, args) -> int:
                 continue
             bare = ISOLATE.sub(" ", line)
             hits += [f"{file}:{where} {rule}" for rule, pat in BIDI.items() if re.search(pat, bare)]
-            # G8: trailing Latin .!? must sit inside LRI…PDI (outside paints as leading under dir=rtl).
             if re.search(r"\u2069[.!?]", line) or re.search(r"[A-Za-z0-9][.!?]", ISOLATE.sub("", line)):
                 hits.append(f"{file}:{where} trailing-latin-punct-outside-isolate")
             if PERCENT.search(line):
                 warnings.append(f"{file}:{where} percent-in-rtl (normal RTL order, warn only)")
     return qc.report("bidi", qc.FAIL if hits else qc.PASS, files=len(files), hits=hits, warnings=warnings)
-
 def cmd_cuegaps(qc, args) -> int:
     cues = qc.parse_cues(Path(args.file).read_text(encoding="utf-8"))
     eps = 1e-3
@@ -373,7 +330,6 @@ def cmd_cuegaps(qc, args) -> int:
     hits = [f"join {join:.3f}s has no caption" for join in args.join
             if not all(covered(at) for at in (join - args.frame, join, join + args.frame))]
     return qc.report("cuegaps", qc.FAIL if hits else qc.PASS, joins=len(args.join), hits=hits)
-
 def cmd_asrhall(qc, args) -> int:
     file = Path(args.file)
     phrases = [p.lower() for p in (*HALLUCINATIONS, *args.phrase)]
@@ -391,31 +347,22 @@ def cmd_asrhall(qc, args) -> int:
         anchor = "^" if where.startswith("word ") else r"(?<!\w)"  # word runs: phrase starts at this word
         hits += [f"{where} {p}" for p in phrases if re.search(anchor + re.escape(p) + r"(?!\w)", low)]
     return qc.report("asrhall", qc.FAIL if hits else qc.PASS, hits=hits)
-
 def cmd_boundprefix(qc, args) -> int:
     cues = qc.parse_cues(Path(args.file).read_text(encoding="utf-8"))
     hits = [f"cue {i}: line ends on a bound prefix" for i, cue in enumerate(cues, 1)
             for line in cue["lines"] if BOUND.search(ISOLATE.sub("", line).rstrip())]
     return qc.report("boundprefix", qc.FAIL if hits else qc.PASS, cues=len(cues), hits=hits)
-
-# U2 G7: ASR paints English tech terms as Arabic-script transliterations.
-# Prefer Latin with the bound article outside the isolate (L02). Placeholder lexicon
-# only — project terms arrive via --term AR=LATIN, never shipped here.
 TERM_WORDS = {
     "داتايز": "database", "داتابيز": "database", "داتابيس": "database", "داتابايز": "database",
     "تست": "test", "تستنج": "testing", "فريمورك": "framework", "باكند": "backend", "فرونتند": "frontend",
-    # Common English loanwords (U9 G15) — generic placeholders only, never brand names.
     "فري": "free", "سولو": "solo", "فاوندر": "founder",
 }
 TERM_PHRASES = (("فريم ورك", "framework"), ("تست كيس", "test case"), ("تست كيسز", "test cases"))
 TERM_PREF = ("وال", "فال", "بال", "لل", "ال", "و", "ف", "ب", "ك")
-
-# L38: Egyptian dialect loanwords that stay Arabic (not forced to Latin).
 EGYPTIAN_ALLOW = frozenset({
     "موبايل", "لابتوب", "تليفون", "اوكيه", "أوكيه", "إنترنت", "انترنت",
     "فلوس", "أوكي", "اوكي",
 })
-# Common Arabic/Egyptian function words — never listen-verify FP.
 ARABIC_COMMON = frozenset({
     "أنا", "احنا", "إحنا", "انت", "أنت", "انتي", "أنتي", "هو", "هي", "هما", "هم",
     "مش", "ما", "لا", "نعم", "ايوه", "أيوه", "طيب", "يعني", "كده", "كدا", "ده", "دي",
@@ -424,14 +371,12 @@ ARABIC_COMMON = frozenset({
     "حاجة", "حاجه", "حاجات", "ناس", "واحد", "واحدة", "كمان", "برضو", "برضه",
     "اه", "آه", "يا", "والله", "خلاص", "بس", "او", "أو", "ثم", "اذا", "إذا",
 })
-# L38 FN phonetic dumps (Arabic-script English) — extend via --seed.
 PHONETIC_SEEDS = frozenset({
     "سيكتت", "بانك", "ايس",  # سيكتت ايس بانك (missed listen-verify FN)
     "سيرفر", "ستاك", "كلاود", "ديپلوي", "ديبلوي",
 })
 _AR_LETTER = re.compile(r"[؀-ۿ]")
 _LATIN = re.compile(r"[A-Za-z]")
-
 def _term_lexicon_maps(extra: list[str]) -> tuple[dict[str, str], list[tuple[str, str]]]:
     words, phrases = dict(TERM_WORDS), list(TERM_PHRASES)
     for item in extra:
@@ -447,7 +392,6 @@ def _term_lexicon_maps(extra: list[str]) -> tuple[dict[str, str], list[tuple[str
             words[ar] = lat
     phrases.sort(key=lambda p: len(p[0]), reverse=True)
     return words, phrases
-
 def _allow_set(extra: list[str] | None = None) -> set[str]:
     allow = set(EGYPTIAN_ALLOW)
     for item in extra or []:
@@ -455,7 +399,6 @@ def _allow_set(extra: list[str] | None = None) -> set[str]:
         if tok:
             allow.add(tok)
     return allow
-
 def term_lexicon_hits(
     text: str,
     words: dict[str, str],
@@ -490,7 +433,6 @@ def term_lexicon_hits(
                     )
                     break
     return hits
-
 def _strip_bound_prefix(core: str, *, min_pref_len: int = 1) -> str:
     """Strip one leading bound article/prefix. min_pref_len=2 keeps ب/و/ف/ك."""
     for pref in TERM_PREF:
@@ -502,16 +444,10 @@ def _strip_bound_prefix(core: str, *, min_pref_len: int = 1) -> str:
                 rest = rest[1:]
             return rest
     return core
-
-# Arabic-script English loan endings (L38 listen-verify heuristic).
-# Min length 6 avoids short native FP (e.g. مسافر/ياقوت). Shorter FN dumps
-# stay covered by PHONETIC_SEEDS (سيكتت/سيرفر/كلاود).
 _LOAN_SHAPE = re.compile(
     r"(?:وت|ايس|ايز|تت|اود|بلوي|پلوي|ينغ|ينج|منت|شين|كشن)$"
 )
-# Native-Arabic markers almost never used in English phonetic dumps.
 _AR_NATIVE = re.compile(r"[عغحخصضظطءةئؤإ]")
-
 def _looks_like_english_phonetic(token: str) -> bool:
     """True when an Arabic-script token has an English-loan shape (low FP)."""
     if len(token) < 6:
@@ -523,7 +459,6 @@ def _looks_like_english_phonetic(token: str) -> bool:
     if not _AR_LETTER.search(token):
         return False
     return bool(_LOAN_SHAPE.search(token))
-
 def _arabic_tokens(text: str) -> list[str]:
     out: list[str] = []
     for tok in text.replace(" ", " ").split():
@@ -534,7 +469,6 @@ def _arabic_tokens(text: str) -> list[str]:
             continue
         out.append(core)
     return out
-
 def listen_verify_hits(
     text: str,
     *,
@@ -562,16 +496,13 @@ def listen_verify_hits(
         if tok in seeds or bare in seeds or article_bare in seeds:
             hits.append(msg.format(tok=tok))
             continue
-        # B2: substring against RAW tok so ب/و/ف/ك prefix cannot drop the hit.
         if any(len(seed) >= 3 and seed in tok for seed in seeds):
             hits.append(msg.format(tok=tok))
             continue
-        # B1: loan-shape heuristic (not seed-only).
         if _looks_like_english_phonetic(article_bare) or _looks_like_english_phonetic(tok):
             hits.append(msg.format(tok=tok))
             continue
     return hits
-
 def cmd_termlexicon(qc, args) -> int:
     words, phrases = _term_lexicon_maps(args.term)
     allow = _allow_set(getattr(args, "allow", None))
@@ -579,7 +510,6 @@ def cmd_termlexicon(qc, args) -> int:
     hits = [f"cue {i}: {hit}" for i, cue in enumerate(cues, 1)
             for hit in term_lexicon_hits(" ".join(cue["lines"]), words, phrases, allow)]
     return qc.report("termlexicon", qc.FAIL if hits else qc.PASS, cues=len(cues), hits=hits)
-
 def cmd_listenverify(qc, args) -> int:
     """L38: phonetic seeds + loan-shape heuristic → listen-verify."""
     words, _phrases = _term_lexicon_maps(getattr(args, "term", []) or [])
@@ -594,7 +524,6 @@ def cmd_listenverify(qc, args) -> int:
             for hit in listen_verify_hits(
                 " ".join(cue["lines"]), words=words, allow=allow, seeds=seeds)]
     return qc.report("listenverify", qc.FAIL if hits else qc.PASS, cues=len(cues), hits=hits)
-
 def _parse_mute_ranges(args) -> list[tuple[float, float]]:
     mutes: list[tuple[float, float]] = []
     if getattr(args, "mute", None):
@@ -611,7 +540,6 @@ def _parse_mute_ranges(args) -> list[tuple[float, float]]:
             elif isinstance(m, dict) and "start" in m:
                 mutes.append((float(m["start"]), float(m["end"])))
     return mutes
-
 def cmd_mutesilent(qc, args) -> int:
     """L38: declared mute ranges must measure silent on the mix."""
     mutes = _parse_mute_ranges(args)
@@ -640,9 +568,7 @@ def cmd_mutesilent(qc, args) -> int:
         hits=hits,
         note="mute ranges must be silent on the mix (L38)",
     )
-
 _MUTED_PLACEHOLDER = re.compile(r"\[\s*muted\s*\]", re.IGNORECASE)
-
 def cmd_mutedburn(qc, args) -> int:
     """L38: fail [muted] placeholders in cue text (SRT/VTT; no OCR/frames)."""
     cues = qc.parse_cues(Path(args.file).read_text(encoding="utf-8"))
@@ -656,7 +582,6 @@ def cmd_mutedburn(qc, args) -> int:
                 "(mute audio + redact text; cue-text only)"
             )
     return qc.report("mutedburn", qc.FAIL if hits else qc.PASS, cues=len(cues), hits=hits)
-
 def cmd_fadetail(qc, args) -> int:
     data = json.loads(Path(args.words).read_text(encoding="utf-8"))
     ends = [w["end"] for w in words_of(data) if w["end"] is not None]
@@ -671,7 +596,6 @@ def cmd_fadetail(qc, args) -> int:
     if args.end - args.fade < last - 1e-6:
         hits.append("fade starts before the last word ends")
     return qc.report("fadetail", qc.FAIL if hits else qc.PASS, last_word=last, hits=hits)
-
 def cmd_cuemids(qc, args) -> int:
     cues = qc.parse_cues(Path(args.file).read_text(encoding="utf-8"))
     mids = [round((c["start"] + c["end"]) / 2, 3) for c in cues]
@@ -685,17 +609,14 @@ def cmd_cuemids(qc, args) -> int:
         else:
             snapped.append(round(min(max(probe, lo), hi), 3))
     return qc.report("cuemids", qc.PASS if cues else qc.FAIL, midpoints=mids, probes=snapped, notes=problems)
-
 def cue_list(qc, path: str) -> list[dict]:
     return qc.parse_cues(Path(path).read_text(encoding="utf-8"))
-
 def gray_at(qc, path: str, at: float, crop: str | None = None) -> bytes:
     """One grayscale frame at `at` seconds (optionally cropped), scaled to 64 px wide."""
     chain = [f"select=gte(t\\,{at:.3f})"] if at > 0 else []
     chain += [f"crop={crop}"] if crop else []
     chain.append("scale=64:-2:flags=area,format=gray")
     return qc.decode_raw(path, ["-an", "-vf", ",".join(chain), "-frames:v", "1", "-f", "rawvideo"])
-
 def cmd_capluma(qc, args) -> int:
     """Brightness behind each cue's text box picks the blend; plain subtitles over 60 need a text-sized scrim."""
     x, y, w, h = (int(v) for v in args.box.split(","))
@@ -710,7 +631,6 @@ def cmd_capluma(qc, args) -> int:
     hits = [f"cue {r['cue']}: luma {r['luma']} behind plain subtitles needs a 30-40% text-sized scrim"
             for r in rows if args.plain and r["luma"] > 60]
     return qc.report("capluma", qc.FAIL if hits else qc.PASS, cues=rows, hits=hits)
-
 def cmd_firstframe(qc, args) -> int:
     """Frame 0 is the thumbnail: not black, not flat; captions start 0.1-0.3 s in."""
     frame = gray_at(qc, args.file, 0)
@@ -724,7 +644,6 @@ def cmd_firstframe(qc, args) -> int:
         if cues and cues[0]["start"] < 0.1:
             hits.append(f"first cue at {cues[0]['start']:.2f}s looks pre-existing; start 0.1-0.3 s in")
     return qc.report("firstframe", qc.FAIL if hits else qc.PASS, mean=round(mean, 1), spread=round(spread, 1), hits=hits)
-
 def cmd_deadair(qc, args) -> int:
     """Over max seconds with a static picture and silent audio; a film over 15 s with no sound."""
     probe = qc.ffprobe(args.file)
@@ -749,13 +668,11 @@ def cmd_deadair(qc, args) -> int:
         overlap = max((min(span["end"], b) - max(span["start"], a) for a, b in quiet), default=0.0)
         if overlap > args.max:
             text = f"{span['start']:.2f}-{span['end']:.2f}s: static picture and silent audio"
-            # A held end card (list or CTA card, V07 rule 14) is the last span after real content: warn only.
             if span["start"] > 0 and span["end"] >= duration - 2 / args.fps:
                 warnings.append(f"final_hold {text}")
             else:
                 hits.append(f"dead_stretch {text}")
     return qc.report("deadair", qc.FAIL if hits else qc.PASS, duration=round(duration, 2), hits=hits, warnings=warnings)
-
 def cmd_silencegap(qc, args) -> int:
     """RMS mid-answer silence gaps on the final render (post-denoise/loudnorm).
 
@@ -770,7 +687,6 @@ def cmd_silencegap(qc, args) -> int:
     import subprocess
     import tempfile
     import wave
-
     src = Path(args.file)
     with tempfile.TemporaryDirectory() as folder:
         wav = Path(folder) / "mono.wav"
@@ -834,21 +750,16 @@ def cmd_silencegap(qc, args) -> int:
         content_end=round(content_end, 3),
         duration=round(duration, 3), max_mid_answer_gap=round(max_mid, 3),
         mid_answer_gaps=mid, fail_gaps=fail, soft_gaps=soft, warnings=warnings)
-
 TXDIFF_PUNCT = re.compile(r"[.,!?;:؟،؛\"'()\[\]{}…—–-]+")
-
 def _txdiff_tokens(text: str) -> list[str]:
     cleaned = TXDIFF_PUNCT.sub(" ", text.replace("\u00a0", " ").replace("\u0640", ""))
     return [w for w in cleaned.split() if w and not w.endswith("ـ")]
-
 def _txdiff_fold(word: str) -> str:
     """Exact-raw fold: Latin .lower(); Arabic unchanged. No alias, no fuzzy."""
     return word.lower() if re.search(r"[A-Za-z]", word) else word
-
 def _txdiff_misses(cues, words, tokens_out=None):
     """Return (tokens, miss_exact, miss_fuzzy) for SRT cues vs a words list."""
     import difflib
-
     tokens, miss_exact, miss_fuzzy = [], [], []
     for cue in cues:
         pool = [TXDIFF_PUNCT.sub("", w["word"]) for w in words
@@ -865,7 +776,6 @@ def _txdiff_misses(cues, words, tokens_out=None):
     if tokens_out is not None:
         tokens_out.extend(tokens)
     return tokens, miss_exact, miss_fuzzy
-
 def cmd_txdiff(qc, args) -> int:
     """SRT ↔ words.json exact-raw + fuzzy (G9). G20: always report normalized + RAW ASR."""
     cues = qc.parse_cues(Path(args.srt).read_text(encoding="utf-8"))
@@ -877,7 +787,6 @@ def cmd_txdiff(qc, args) -> int:
     problems = []
     if diff_exact > args.max:
         problems.append(f"exact-raw normalized {diff_exact:.2%} above {args.max:.0%}")
-
     diff_asr = None
     miss_asr: list[str] = []
     if getattr(args, "words_raw", None):
@@ -895,7 +804,6 @@ def cmd_txdiff(qc, args) -> int:
             "gate on exact-raw (no alias, no fuzzy); fuzzy is companion only; "
             "G20: pass --words-raw to report ASR exact-raw too"
         )
-
     return qc.report(
         "txdiff", qc.FAIL if problems else qc.PASS,
         mode="exact-raw+fuzzy",
@@ -915,24 +823,18 @@ def cmd_txdiff(qc, args) -> int:
         problems=problems,
         note=note,
     )
-
 QUESTION_MARK = re.compile(r"[?؟]")
-# Leading/near-start interrogatives (Arabic + Latin); keep neutral / short.
 QUESTION_LEAD = re.compile(
     r"(?i)(?:^|[\s\u0600-\u06FF]{0,3})(?:هل|وهل|إزاي|ازاي|ليه|مين|فين|متى|what|why|how|who|when|is|are|do|does|did)\b"
 )
-
 def _is_question(text: str) -> bool:
     return bool(QUESTION_MARK.search(text) or QUESTION_LEAD.search(text.strip()))
-
-# Dodge / next-question / topic-pivot tails are not an answer beat (U9 G14).
 ANSWER_DODGE = re.compile(
     r"(?i)مش\s*عارف|معرفش|ما\s*عرفش|مانيش\s*عارف|مش\s*متأكد|مش\s*فاهم|"
     r"الله\s*أعلم|مفيش\s*فكرة|ما\s*عنديش\s*(?:إجابة|اجابه|فكرة)|"
     r"I\s*don'?t\s*know|I\s*have\s*no\s*idea|no\s*idea|dunno|not\s*sure|"
     r"beats\s*me|can'?t\s*say|no\s*comment"
 )
-# Next-question / move-on + soft topic-pivot leads (after a dodge these kill the beat).
 ANSWER_PIVOT = re.compile(
     r"(?i)السؤال\s+اللي\s+بعدي[هة]?|السؤال\s+التالي|السؤال\s+الجاي|"
     r"خلينا\s+(?:نعدي|ننتقل|نروح|نتكلم\s+عن)|طب\s+(?:نروح|نعدي|ننتقل)|"
@@ -941,7 +843,6 @@ ANSWER_PIVOT = re.compile(
     r"بس\s+بالنسب[ةه]\b|بالنسبة\s+(?:ل|لل)|speaking\s+of\b|anyway\b|"
     r"by\s+the\s+way\b|على\s+فكرة\b"
 )
-
 OPEN_DOUBT = re.compile(
     r"(?i)(?:\bopen\s+doubts?\b(?!\s*[:：]?\s*(?:none|n/?a|—|-)\b))"
     r"|(?:\bself-?flag(?:ged)?\s+doubt\b)"
@@ -952,7 +853,6 @@ OPEN_DOUBT = re.compile(
     r"|(?:\bunresolved\s+doubt\b)"
     r"|(?:محتاج\s*(?:رأي|الكوتش|orchestrator))"
 )
-
 def _answer_beat_problems(text: str, min_chars: int = 40) -> list[str]:
     """Return FAIL reasons when post-question text has no real answer beat.
 
@@ -980,7 +880,6 @@ def _answer_beat_problems(text: str, min_chars: int = 40) -> list[str]:
             "drop/skip the row; do not render"
         )
     return problems
-
 def cmd_qaanswer(qc, args) -> int:
     """Pre-render G14: type=qa must show a real answer beat in the transcript; else drop."""
     problems: list[str] = []
@@ -1003,20 +902,17 @@ def cmd_qaanswer(qc, args) -> int:
         problems=problems,
         note="G14 pre-flight: confirm answer beat in transcript before render; else drop",
     )
-
 def cmd_opendoubt(qc, args) -> int:
     """G15: self-flagged doubts in SELF-REVIEW must be fixed before Orchestrator handoff."""
     text = Path(args.file).read_text(encoding="utf-8")
     hits = []
     for m in OPEN_DOUBT.finditer(text):
-        # Allow explicit cleared lines like "Open doubts: none"
         line = text[max(0, m.start() - 40): m.end() + 40]
         if re.search(r"(?i)open\s+doubts?\s*[:：]?\s*(?:none|n/?a|—|-)\b", line):
             continue
         if re.search(r"(?i)no\s+(?:open\s+)?doubts?\b", line):
             continue
         hits.append(f"self-flagged doubt still open near: {m.group(0)!r} — fix before handoff")
-    # ## Open doubts section with real content
     sec = re.search(
         r"(?im)^##\s+open\s+doubts?\s*\n(.*?)(?=^##\s|\Z)", text, re.S
     )
@@ -1030,7 +926,6 @@ def cmd_opendoubt(qc, args) -> int:
         hits=hits,
         note="G15: do not hand a self-flagged script/lexicon doubt to Orchestrator to decide",
     )
-
 META_TITLE_RE = re.compile(
     r"^## Title[^\n]*\n\n(?P<title>.+)\n",
     re.MULTILINE,
@@ -1039,7 +934,6 @@ META_DESC_RE = re.compile(
     r"^## Description[^\n]*\n\n(?P<body>(?:.+\n){3}.+)\n?\Z",
     re.MULTILINE,
 )
-# G16 line-1 prefixes by Shorts type (L22). Default remains qa for back-compat.
 META_LINE1_PREFIXES = {
     "qa": "مقطع من الـ Q&A: ",
     "viral": "مقطع: ",
@@ -1048,7 +942,6 @@ META_LINE1_PREFIX = META_LINE1_PREFIXES["qa"]
 META_LINE2_RE = re.compile(
     r"^الإجابة كاملة: https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]+&t=\d+(?:\.\d+)?s$"
 )
-
 def cmd_metadatadesc(qc, args) -> int:
     """G16: METADATA description is exactly 4 lines matching the Shorts template.
 
@@ -1096,7 +989,6 @@ def cmd_metadatadesc(qc, args) -> int:
         prefix=prefix,
         note="4-line desc template; --type qa|viral; pass --site/--tags for project fill-ins",
     )
-
 def cmd_hookmodality(qc, args) -> int:
     """Hook card must keep the speaker's modality (question ≠ claim) for every hook type.
 
@@ -1127,14 +1019,12 @@ def cmd_hookmodality(qc, args) -> int:
         note="modality match is never N/A — viral claim↔claim and qa question↔؟; "
              "type=qa also gates answer beat via --after",
     )
-
 def cmd_hookbleed(qc, args) -> int:
     """OUT SRT must not keep under-hook speech past hook_end (split cues at the card edge)."""
     cues = qc.parse_cues(Path(args.srt).read_text(encoding="utf-8"))
     hits = []
     pad = args.pad
     for i, cue in enumerate(cues, 1):
-        # Cue that still holds under-hook words while extending well past the card.
         if cue["start"] < args.hook_end and cue["end"] > args.hook_end + pad:
             hits.append(
                 f"cue {i}: {cue['start']:.2f}-{cue['end']:.2f}s straddles hook_end "
@@ -1144,7 +1034,6 @@ def cmd_hookbleed(qc, args) -> int:
         "hookbleed", qc.FAIL if hits else qc.PASS,
         hook_end=args.hook_end, pad=pad, hits=hits,
     )
-
 def cmd_softjump(qc, args) -> int:
     """Big content jumps (long removed bridges) need a soft transition flag in the edit plan."""
     plan = json.loads(Path(args.file).read_text(encoding="utf-8"))
@@ -1164,21 +1053,14 @@ def cmd_softjump(qc, args) -> int:
         min_removed=args.min_removed, hits=hits,
         note="prefer keeping 1–2 bridge sentences; if you must jump, soft-mask",
     )
-
-# Arabic binder pronouns / demonstratives that open a land cue weakly (G17).
-# Opener class must match binder class: هو/هم → --noun-ho; هي/دي/ده/… → --noun.
-# Project nouns stay on flags (project-specific lists live outside the overlay).
 WEAK_OPEN = frozenset({"هو", "هي", "هم", "هن", "ده", "دي", "دا", "دول", "هذا", "هذه"})
 HO_OPEN = frozenset({"هو", "هم", "هذا"})  # masculine / "he" class
-
 def _norm_tok(word: str) -> str:
     word = re.sub("[\u064b-\u0652\u0640]", "", word)
     word = word.translate(str.maketrans("أإآىة", "ااايه"))
     return word.strip(".,!?;:\"'()[]")
-
 def _toks(text: str) -> list[str]:
     return [t for t in (_norm_tok(x) for x in text.split()) if t]
-
 def _parse_splices(spec: str) -> list[tuple[float, float]]:
     cuts = []
     for part in spec.split(","):
@@ -1188,13 +1070,11 @@ def _parse_splices(spec: str) -> list[tuple[float, float]]:
         a, _, b = part.partition("-")
         cuts.append((float(a), float(b)))
     return sorted(cuts)
-
 def cmd_antecedent(qc, args) -> int:
     """G13 kept-span epithets, or G17 per-splice land openers that need a class-matched prior binder."""
     nouns = [n.strip() for n in (args.noun or []) if n.strip()]
     nouns_ho = [n.strip() for n in (getattr(args, "noun_ho", None) or []) if n.strip()]
     if getattr(args, "splice", None):
-        # G17: pre-cut SRT + splice list; land opener binds only to matching class in kept-prior.
         if not nouns and not nouns_ho:
             raise qc.Skip("pass --noun and/or --noun-ho (class-matched binders for splice lands)")
         cues = cue_list(qc, args.file)
@@ -1233,7 +1113,6 @@ def cmd_antecedent(qc, args) -> int:
             note="per-splice land opener; --noun = she-class, --noun-ho = هو-class "
                  "(prior cues only; same-cue Latin does not bind)",
         )
-    # G13: whole kept span
     text = Path(args.file).read_text(encoding="utf-8")
     epithets = [e.strip() for e in (args.epithet or []) if e.strip()]
     if not epithets:
@@ -1251,10 +1130,7 @@ def cmd_antecedent(qc, args) -> int:
         "antecedent", qc.FAIL if hits else qc.PASS,
         epithets=epithets, nouns=nouns, hits=hits,
     )
-
-# Generic Arabic / Latin fillers skipped by overlay verbatim (G18).
 OVERLAY_FILLER = frozenset("يعني طيب تمام اه آه ايوه أيوه يا فندم بقى و ف ب ل".split())
-
 def _overlay_norm(word: str) -> str:
     word = re.sub("[\u064b-\u0652\u0640\u2066-\u2069]", "", word)
     word = word.translate(str.maketrans("أإآىة", "ااايه"))
@@ -1263,7 +1139,6 @@ def _overlay_norm(word: str) -> str:
     if len(word) > 3:
         word = re.sub(r"^(و|ف|ب|ك)?(ال|لل)", "", word)
     return word
-
 def _overlay_tokens(text: str) -> list[tuple[str, str]]:
     out = []
     for raw in text.replace("|", " ").split():
@@ -1274,7 +1149,6 @@ def _overlay_tokens(text: str) -> list[tuple[str, str]]:
         if n and n not in OVERLAY_FILLER:
             out.append((raw, n))
     return out
-
 def _spoken_bag(payload) -> list[str]:
     """Normalize words.json (list / {words:[{w|word}]} / words_of shapes) to overlay norms."""
     bag: list[str] = []
@@ -1298,11 +1172,9 @@ def _spoken_bag(payload) -> list[str]:
             if n:
                 bag.append(n)
     return bag
-
 def cmd_overlayverbatim(qc, args) -> int:
     """G18: every on-screen overlay string must be verbatim-spoken (words.json bag)."""
     import difflib
-
     payload = json.loads(Path(args.words).read_text(encoding="utf-8"))
     bag = _spoken_bag(payload)
     surfaces: list[tuple[str, str]] = []
@@ -1312,7 +1184,6 @@ def cmd_overlayverbatim(qc, args) -> int:
         surfaces.append((f"hook[{i}]", part))
     for i, cue in enumerate(cue_list(qc, args.srt), 1):
         surfaces.append((f"srt[{i}]", " ".join(cue["lines"])))
-
     need = float(args.threshold)
     errors, checked = [], []
     for label, text in surfaces:
@@ -1331,8 +1202,6 @@ def cmd_overlayverbatim(qc, args) -> int:
         gate="G18", errors=errors, checked=checked, spoken_n=len(bag),
         note="hook/short/SRT tokens must match spoken words (exact or fuzzy ≥ threshold)",
     )
-
-# Baseline ASR ه-for-ة / listed noun forms (G19). Extend via --fix AR=CORRECT.
 ASR_ORTHO_FIX = {
     "حاجه": "حاجة",
     "وضعيه": "وضعية",
@@ -1362,9 +1231,7 @@ ASR_ORTHO_FIX = {
     "اولويه": "أولوية",
     "اولوية": "أولوية",
 }
-
 ORTHO_TOK = re.compile(r"[A-Za-z0-9_+'#-]+|[\u0600-\u06FF\u064B-\u065F]+")
-
 def _ortho_map(extra: list[str] | None = None) -> dict[str, str]:
     mapping = dict(ASR_ORTHO_FIX)
     for item in extra or []:
@@ -1375,7 +1242,6 @@ def _ortho_map(extra: list[str] | None = None) -> dict[str, str]:
         if bad and good:
             mapping[bad] = good
     return mapping
-
 def cmd_orthography(qc, args) -> int:
     """G19: ASR orthography audit on title + short + hook + every SRT cue (ه→ة etc.)."""
     mapping = _ortho_map(getattr(args, "fix", None))
@@ -1388,7 +1254,6 @@ def cmd_orthography(qc, args) -> int:
         surfaces.append((f"hook[{i}]", part))
     for i, cue in enumerate(cue_list(qc, args.srt), 1):
         surfaces.append((f"srt[{i}]", " ".join(cue["lines"])))
-
     errors, checked = [], []
     for name, text_s in surfaces:
         hits = []
@@ -1403,8 +1268,6 @@ def cmd_orthography(qc, args) -> int:
         gate="G19", errors=errors, checked=checked,
         note="fix taa marbuta / listed ASR nouns only; keep spoken colloquial form",
     )
-
-# G21 title polarity / negation lemmas (Orchestrator U13 REJECT).
 TITLE_NEG_LEMMAS = {"مافيش", "مفيش", "مش", "ما", "لسه", "not", "no"}
 TITLE_REL_AFTER = {
     "قالوا", "قال", "كانت", "كان", "كنت", "يكون", "تكون", "فى", "في",
@@ -1413,7 +1276,6 @@ TITLE_REL_AFTER = {
 TITLE_SEG_SPLIT = re.compile(r"\s*[—–\-]\s*")
 TITLE_META_RE = re.compile(r"^## Title[^\n]*\n\n(?P<title>.+)\n", re.MULTILINE)
 TITLE_PUNCT = re.compile(r"[.,!?;:؟،؛\"\'()\[\]{}…]+")
-
 def _title_fold_tok(word: str) -> str:
     word = TITLE_PUNCT.sub("", word.replace("\u00a0", " ").replace("\u0640", "")).strip()
     word = word.translate(str.maketrans("أإآىة", "ااايه"))
@@ -1422,10 +1284,8 @@ def _title_fold_tok(word: str) -> str:
     if word.startswith("و") and len(word) > 2 and word[1:] in TITLE_NEG_LEMMAS:
         word = word[1:]
     return word
-
 def _title_tokenize(text: str) -> list[str]:
     return [t for t in (_title_fold_tok(x) for x in text.replace("|", " ").split()) if t]
-
 def _title_neg_in_tokens(toks: list[str]) -> set[str]:
     out: set[str] = set()
     for i, tok in enumerate(toks):
@@ -1438,18 +1298,15 @@ def _title_neg_in_tokens(toks: list[str]) -> set[str]:
                 continue
         out.add(lem)
     return out
-
 def _title_content_tokens(toks: list[str]) -> set[str]:
     neg = _title_neg_in_tokens(toks)
     return {t for t in toks if t not in neg and t not in TITLE_NEG_LEMMAS and len(t) > 1}
-
 def _title_from_metadata(path: Path) -> str:
     text = path.read_text(encoding="utf-8")
     match = TITLE_META_RE.search(text)
     if not match:
         raise ValueError(f"no ## Title in {path}")
     return match.group("title").strip()
-
 def _title_kept_covers(span: tuple[float, float], cuts: list[tuple[float, float]]) -> bool:
     """True iff [s,e] lies in kept speech (no overlap with any cut)."""
     start, end = span
@@ -1459,7 +1316,6 @@ def _title_kept_covers(span: tuple[float, float], cuts: list[tuple[float, float]
         if min(end, b) - max(start, a) > 1e-6:
             return False
     return True
-
 def _title_ordered_match_span(seg_toks: list[str], words: list[dict]) -> tuple[float, float] | None:
     """Minimal [start,end] covering an ordered match of content tokens in words."""
     need = [t for t in seg_toks if t not in TITLE_NEG_LEMMAS and len(t) > 1]
@@ -1480,7 +1336,6 @@ def _title_ordered_match_span(seg_toks: list[str], words: list[dict]) -> tuple[f
             if wi == len(need):
                 return (first_s, last_e)
     return None
-
 def cmd_titlepolarity(qc, args) -> int:
     """G21/G22: title polarity + claim binds to kept-speech clause (not cut span)."""
     title = (args.title or "").strip()
@@ -1503,7 +1358,6 @@ def cmd_titlepolarity(qc, args) -> int:
     title_negs = _title_neg_in_tokens(title_toks)
     segments = [s.strip() for s in TITLE_SEG_SPLIT.split(title) if s.strip()] or [title]
     g22 = words is not None
-
     for si, seg in enumerate(segments, 1):
         seg_toks = _title_tokenize(seg)
         seg_negs = _title_neg_in_tokens(seg_toks)
@@ -1532,7 +1386,6 @@ def cmd_titlepolarity(qc, args) -> int:
             "source_cues": hit_cues, "missing": missing, "ok": ok,
         }
         if g22:
-            # words_of entries use word/start/end
             span = _title_ordered_match_span(seg_toks, [
                 {"word": w["word"], "w": w["word"], "start": w["start"], "s": w["start"],
                  "end": w["end"], "e": w["end"]}
@@ -1571,7 +1424,6 @@ def cmd_titlepolarity(qc, args) -> int:
         gate="G21+G22" if g22 else "G21", title=title, title_negs=sorted(title_negs),
         errors=errors, checked=checked, note=note,
     )
-
 def cmd_textfloor(qc, args) -> int:
     """Text under 2.6% of the frame's short side; nothing read under 28 px on portrait."""
     spec = json.loads(Path(args.file).read_text(encoding="utf-8"))
@@ -1580,7 +1432,6 @@ def cmd_textfloor(qc, args) -> int:
     hits = [f"{b.get('id', '?')}: {b['size']}px under {floor:.1f}px" for b in spec["boxes"]
             if b.get("kind", "text") != "decoration" and float(b["size"]) < floor - 1e-6]
     return qc.report("textfloor", qc.FAIL if hits else qc.PASS, floor_px=round(floor, 1), hits=hits)
-
 def cmd_mediaclamp(qc, args) -> int:
     """Last cue or card ends after the media: the render ends in black."""
     duration = float(qc.ffprobe(args.media).get("format", {}).get("duration", 0) or 0)
@@ -1588,7 +1439,6 @@ def cmd_mediaclamp(qc, args) -> int:
     hits = [f"cue {i} ends {c['end']:.3f}s after media {duration:.3f}s" for i, c in enumerate(cues, 1)
             if c["end"] > duration + args.tolerance]
     return qc.report("mediaclamp", qc.FAIL if hits else qc.PASS, media_s=round(duration, 3), hits=hits)
-
 def cmd_artrack(qc, args) -> int:
     """Letter-spacing on Arabic text breaks the joins: it stays normal."""
     hits = []
@@ -1607,7 +1457,6 @@ def cmd_artrack(qc, args) -> int:
                 if ARABIC.search(block) and re.search(r"\"(letter_?spacing|letterSpacing|tracking)\"\s*:\s*(-?[1-9]|-?0?\.\d*[1-9])", block):
                     hits.append(f"{file}:{text.count(chr(10), 0, node.start()) + 1} tracking on Arabic text")
     return qc.report("artrack", qc.FAIL if hits else qc.PASS, hits=hits)
-
 def cmd_pptxbidi(qc, args) -> int:
     """PPTX Arabic: native rtl="1" per paragraph, no Unicode bidi controls in text."""
     import zipfile
@@ -1629,10 +1478,8 @@ def cmd_pptxbidi(qc, args) -> int:
                 if 'lang="ar' not in para:
                     warnings.append(f"{name} p{number}: Arabic runs without lang ar-*")
     return qc.report("pptxbidi", qc.FAIL if hits else qc.PASS, slides=len(names), hits=hits, warnings=warnings)
-
 def _tok_alnum(s: str) -> str:
     return re.sub(r"[^\w\u0600-\u06FF]", "", s or "")
-
 def _srt_cue_lines(text: str) -> list[tuple[int, str]]:
     """Return (lineno, cue-text) pairs, skipping index and timing rows."""
     out: list[tuple[int, str]] = []
@@ -1642,7 +1489,6 @@ def _srt_cue_lines(text: str) -> list[tuple[int, str]]:
             continue
         out.append((i, line))
     return out
-
 def _name_hits_in_line(line: str, names: set[str], vocative_only: set[str]) -> list[str]:
     hits: list[str] = []
     for match in re.finditer(r"(?<![\w\u0600-\u06FF])(?:ياا?)\s+([\w\u0600-\u06FF]+)", line):
@@ -1654,7 +1500,6 @@ def _name_hits_in_line(line: str, names: set[str], vocative_only: set[str]) -> l
             if name not in hits:
                 hits.append(name)
     return hits
-
 def _load_asr_words(path: Path) -> list[dict]:
     data = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(data, list):
@@ -1668,12 +1513,10 @@ def _load_asr_words(path: Path) -> list[dict]:
             words.extend(seg.get("words") or [])
         return words
     return []
-
 DEFAULT_AMOUNT_RE = re.compile(
     r"(\d[\d,]*\s*(?:USD|EUR|EGP|\$)|(?:USD|EUR|EGP)\s*\d)",
     re.I,
 )
-
 def _asr_words_payload_ok(data) -> bool:
     """True when words payload is a non-empty list (or dict with non-empty words list)."""
     if data is None:
@@ -1684,7 +1527,6 @@ def _asr_words_payload_ok(data) -> bool:
         words = data.get("words")
         if isinstance(words, list):
             return len(words) > 0
-        # segments-only with nested words still counts if any word present
         segs = data.get("segments")
         if isinstance(segs, list):
             for seg in segs:
@@ -1692,7 +1534,6 @@ def _asr_words_payload_ok(data) -> bool:
                     return True
         return False
     return False
-
 def _privacynames_require_words_fail(qc, args) -> int | None:
     """L18: check --require-words BEFORE load; missing/empty/null/{} / non-list = FAIL."""
     if not getattr(args, "require_words", False):
@@ -1740,7 +1581,6 @@ def _privacynames_require_words_fail(qc, args) -> int | None:
             note=note,
         )
     return None
-
 def cmd_privacynames(qc, args) -> int:
     """L09: caption + ASR personal-name / hard-amount scan; mute notes alone never PASS.
 
@@ -1805,13 +1645,11 @@ def cmd_privacynames(qc, args) -> int:
         notes_ok=notes_ok,
         note="fail-closed on residual name/amount hits; mute notes alone never PASS (L09)",
     )
-
 def _script_direction(text: str) -> str:
     """rtl if any Arabic letter, else ltr (strong Latin/digit)."""
     if ARABIC.search(text):
         return "rtl"
     return "ltr"
-
 def _titlepunct_blocks(metadata_path: str) -> dict[str, str]:
     text = Path(metadata_path).read_text(encoding="utf-8")
     section, buf = None, []
@@ -1832,7 +1670,6 @@ def _titlepunct_blocks(metadata_path: str) -> dict[str, str]:
         if section:
             buf.append(line)
     return blocks
-
 def _titlepunct_mark_errors(label: str, raw: str, url_re, ar_q: str, lat_q: str) -> list[str]:
     if not raw or not raw.strip():
         return []
@@ -1850,7 +1687,6 @@ def _titlepunct_mark_errors(label: str, raw: str, url_re, ar_q: str, lat_q: str)
     if expected == ar_q and has_lat:
         out.append(f"{label}: Arabic/RTL uses ASCII '?'; use Arabic '؟'")
     return out
-
 def _titlepunct_desc_errors(
     desc: str, title_bare: str, title_exp: str | None, url_re, ar_q: str, lat_q: str,
 ) -> list[str]:
@@ -1869,7 +1705,6 @@ def _titlepunct_desc_errors(
         else:
             errors.extend(_titlepunct_mark_errors(f"desc:L{i}", cleaned, url_re, ar_q, lat_q))
     return errors
-
 def cmd_titlepunct(qc, args) -> int:
     """L11: title/desc question mark matches script (Latin ? vs Arabic ؟)."""
     ar_q, lat_q = "؟", "?"
@@ -1899,7 +1734,6 @@ def cmd_titlepunct(qc, args) -> int:
         expected_title_q=(ar_q if title_dir == "rtl" else lat_q) if title_dir else None,
         note="Latin ASCII '?'; Arabic '؟'; URLs ignored (L11)",
     )
-
 def _band_ink_frac(rgb, y0: int, y1: int) -> float:
     """Fraction of bright (near-white) pixels in band rows — proxy for text ink.
 
@@ -1912,14 +1746,12 @@ def _band_ink_frac(rgb, y0: int, y1: int) -> float:
         return float("nan")
     r, g, b = region[:, :, 0], region[:, :, 1], region[:, :, 2]
     bright = (r > 200) & (g > 200) & (b > 200)
-    # Exclude near-navy ground and warm gold accents
     navy = (r < 40) & (g < 80) & (b < 100)
     gold = (r > 180) & (g > 140) & (b < 180) & (r > b + 40)
     ink = bright & ~navy & ~gold
     if ink.size == 0:
         return float("nan")
     return float(ink.mean())
-
 def cmd_endcardlive(qc, args) -> int:
     """L10: live end-card frame band-row ink vs clean endcard plate."""
     try:
@@ -1927,13 +1759,11 @@ def cmd_endcardlive(qc, args) -> int:
         import numpy as np
     except ImportError as exc:  # pragma: no cover - optional dep
         raise qc.Skip(f"Pillow/numpy required for endcardlive: {exc}") from exc
-
     clean = Path(args.clean)
     live_path = Path(args.live) if args.live else None
     if live_path is None:
         if not args.file:
             return qc.report("endcardlive", qc.USAGE, error="pass final.mp4 or --live frame")
-        # Grab a frame near end of end-card hold (L16: video-stream duration + pix_fmt)
         import tempfile, subprocess
         probe = qc.ffprobe(args.file)
         vdur = None
@@ -1961,13 +1791,11 @@ def cmd_endcardlive(qc, args) -> int:
                 error=f"ffmpeg failed or empty frame at ss={ss}: {(result.stderr or '')[-400:]}",
             )
         live_path = tmp
-
     live_im = np.array(Image.open(live_path).convert("RGB"))
     clean_im = np.array(Image.open(clean).convert("RGB"))
     y0 = int(args.band_y)
     y1 = y0 + int(args.band_h)
     live_h, clean_h = int(live_im.shape[0]), int(clean_im.shape[0])
-    # Both frames must fully cover a non-empty band; never clamp into empty slice.
     if y0 < 0 or y1 <= y0 or live_h < y1 or clean_h < y1:
         return qc.report(
             "endcardlive", qc.FAIL,
@@ -2004,7 +1832,6 @@ def cmd_endcardlive(qc, args) -> int:
         clean_png=str(clean),
         note="burn bands on content only; gate live end card vs clean plate (L10)",
     )
-
 def _line_components(mask) -> list[tuple[int, int, int, int]]:
     import numpy as np
     cols = np.where(mask.any(axis=0))[0]
@@ -2024,7 +1851,6 @@ def _line_components(mask) -> list[tuple[int, int, int, int]]:
             continue
         out.append((x0, x1, int(ys.min()), int(ys.max())))
     return out
-
 def cmd_qmarkbaseline(qc, args) -> int:
     """L12: trailing ?/؟ ink bottom vs body baseline; fail if offset/line_h > 6%."""
     try:
@@ -2032,12 +1858,10 @@ def cmd_qmarkbaseline(qc, args) -> int:
         import numpy as np
     except ImportError as exc:  # pragma: no cover
         raise qc.Skip(f"Pillow/numpy required for qmarkbaseline: {exc}") from exc
-
     path = Path(args.file)
     threshold = float(args.max_frac)
     im = np.array(Image.open(path).convert("RGBA"))
     mask = (im[:, :, 0] > 200) & (im[:, :, 1] > 200) & (im[:, :, 2] > 200)
-    # Ignore bottom chrome (gold rule / footer) — keep upper band text
     cut = int(args.ignore_below) if args.ignore_below is not None else max(0, im.shape[0] - 40)
     if cut < im.shape[0]:
         mask[cut:, :] = False
@@ -2067,7 +1891,6 @@ def cmd_qmarkbaseline(qc, args) -> int:
     med_w = float(np.median(widths))
     max_mark_w = max(22.0, 0.7 * med_w)
     direction = (args.direction or "").lower() or None
-
     def eval_side(side: str):
         q = comps[0] if side == "left" else comps[-1]
         body = comps[1:] if side == "left" else comps[:-1]
@@ -2093,7 +1916,6 @@ def cmd_qmarkbaseline(qc, args) -> int:
             "bottom_offset_frac": None if not math.isfinite(frac) else round(frac, 4),
             "fail": fail,
         }
-
     sides = ["right"] if direction == "ltr" else ["left"] if direction == "rtl" else ["left", "right"]
     checked = [c for s in sides if (c := eval_side(s)) is not None]
     if not checked:
@@ -2101,7 +1923,6 @@ def cmd_qmarkbaseline(qc, args) -> int:
             "qmarkbaseline", qc.PASS, reason="no_trailing_qmark",
             path=str(path), direction=direction, components=len(comps),
         )
-    # Prefer finite fractions for worst-of ranking; non-finite always fail.
     def _rank(c):
         v = c["bottom_offset_frac"]
         return float("inf") if v is None else v
@@ -2115,7 +1936,6 @@ def cmd_qmarkbaseline(qc, args) -> int:
         baseline=worst["baseline"], line_h=worst["line_h"],
         note="mixed-font trailing ?/؟ share body baseline; fail >6% line_h (L12)",
     )
-
 def _leak_ink_below_band(rgb, band_y: int, band_h: int) -> dict:
     """Detect text-like near-white ink below the overlay band (L14)."""
     import numpy as np
@@ -2135,7 +1955,6 @@ def _leak_ink_below_band(rgb, band_y: int, band_h: int) -> dict:
         bbox = [int(xs.min()), int(ys.min()) + y0, int(xs.max()), int(ys.max()) + y0]
     status = "fail" if text_rows >= 3 and ink >= 200 else "pass"
     return {"status": status, "ink": ink, "text_rows": text_rows, "bbox": bbox, "band_bottom": y0}
-
 def cmd_bandcoverage(qc, args) -> int:
     """L14: text-like ink outside burned band on sampled content frames."""
     try:
@@ -2143,7 +1962,6 @@ def cmd_bandcoverage(qc, args) -> int:
         import numpy as np
     except ImportError as exc:  # pragma: no cover
         raise qc.Skip(f"Pillow/numpy required for bandcoverage: {exc}") from exc
-
     if int(args.band_h) <= 0:
         return qc.report(
             "bandcoverage", qc.FAIL,
@@ -2151,7 +1969,6 @@ def cmd_bandcoverage(qc, args) -> int:
             band=[int(args.band_y), int(args.band_h)],
             note="invalid band never PASS (L14)",
         )
-
     frames: list[Path] = []
     if args.frame:
         frames = [Path(p) for p in args.frame]
@@ -2176,10 +1993,8 @@ def cmd_bandcoverage(qc, args) -> int:
                 frames.append(out)
     else:
         return qc.report("bandcoverage", qc.USAGE, error="pass --frame and/or --mp4")
-
     if not frames:
         return qc.report("bandcoverage", qc.FAIL, error="no frames to check", frames_checked=0)
-
     samples = []
     worst = None
     for frame in frames:
@@ -2201,7 +2016,6 @@ def cmd_bandcoverage(qc, args) -> int:
         samples=[{"status": s["status"], "ink": s["ink"], "text_rows": s["text_rows"]} for s in samples],
         note="multi-sample ink outside band = FAIL (L14)",
     )
-
 def check_mute_spans(
     mutes: list[tuple[float, float]] | None,
     content_dur: float,
@@ -2264,7 +2078,6 @@ def check_mute_spans(
         "mutes": spans,
         "reasons": reasons,
     }
-
 def cmd_mutespan(qc, args) -> int:
     """L15: mute ≤2s/span and ≤10% of content duration."""
     mutes: list[tuple[float, float]] = []
@@ -2293,7 +2106,6 @@ def cmd_mutespan(qc, args) -> int:
         **{k: v for k, v in report.items() if k != "status"},
         note="mute ≤2s/span and ≤10% content; else recut (L15)",
     )
-
 def check_viral_pacing(
     content_dur: float,
     punchline_at: float,
@@ -2348,7 +2160,6 @@ def check_viral_pacing(
             "note": "advisory FLAG: late punchline; do not REJECT on pacing alone",
         }
     return {**base, "status": "pass", "note": "punchline within threshold"}
-
 def cmd_viralpacing(qc, args) -> int:
     """L21: viral punchline timing FLAG (late → flag exit 0, never fail)."""
     if args.content_dur is None:
@@ -2368,7 +2179,6 @@ def cmd_viralpacing(qc, args) -> int:
     if status == "flag":
         return qc.report("viralpacing", qc.FLAG, **payload)
     return qc.report("viralpacing", qc.PASS, **payload)
-
 def snap_cue_micro_gaps(cues: list[dict], *, max_gap: float = 0.08) -> tuple[list[dict], list[str]]:
     """Snap sub-max_gap gaps; close micro-overlaps at midpoint (L17)."""
     if not cues:
@@ -2386,7 +2196,6 @@ def snap_cue_micro_gaps(cues: list[dict], *, max_gap: float = 0.08) -> tuple[lis
             out[i - 1]["end"] = mid
             out[i]["start"] = mid
     return out, notes
-
 def _format_srt(cues: list[dict]) -> str:
     def stamp(s: float) -> str:
         ms = int(round(max(0.0, s) * 1000))
@@ -2394,7 +2203,6 @@ def _format_srt(cues: list[dict]) -> str:
         m, rem = divmod(rem, 60_000)
         sec, milli = divmod(rem, 1000)
         return f"{h:02d}:{m:02d}:{sec:02d},{milli:03d}"
-
     nl = "\n"
     blocks = []
     for i, c in enumerate(cues, 1):
@@ -2406,7 +2214,6 @@ def _format_srt(cues: list[dict]) -> str:
         body = nl.join(lines)
         blocks.append(f"{i}{nl}{stamp(c['start'])} --> {stamp(c['end'])}{nl}{body}")
     return (nl * 2).join(blocks) + nl
-
 def cmd_cuegapsnap(qc, args) -> int:
     """L17: snap cue gaps under ~80ms; --check fails while micro-gaps remain."""
     raw = Path(args.file).read_text(encoding="utf-8")
@@ -2418,7 +2225,6 @@ def cmd_cuegapsnap(qc, args) -> int:
         if 1e-6 < gap < max_gap - 1e-9:
             pending.append(round(gap, 4))
         elif gap < -1e-6:
-            # micro-overlaps also fail --check (snap closes them; S1)
             pending.append(round(gap, 4))
     snapped, notes = snap_cue_micro_gaps(cues, max_gap=max_gap)
     if args.check:
@@ -2449,14 +2255,9 @@ def cmd_cuegapsnap(qc, args) -> int:
         out=args.out,
         note="micro-gaps < max_gap snapped to abut (L17)",
     )
-
-# --- Arabic tech copy / bidi-wao (L32) ----------------------------------------
-# Fail Arabic conjunction و adjacent to <bdi> Latin in headings / card titles.
-# Ported from field site gate; default scope is h1–h6 only (card titles are h3).
 WAO_BEFORE = re.compile(r"(?<![ء-يأإآؤئ])و(?:\s|&nbsp;|\u00a0)*<bdi\b", re.I)
 WAO_BETWEEN = re.compile(r"</bdi>(?:\s|&nbsp;|\u00a0)*و(?:\s|&nbsp;|\u00a0)*<bdi\b", re.I)
 HEADING_BLOCKS = re.compile(r"<h([1-6])\b[^>]*>(.*?)</h\1>", re.I | re.S)
-
 def _heading_snippets(html: str) -> list[tuple[str, str]]:
     """Return (label, inner_html) for each h1–h6 (card titles included)."""
     out = []
@@ -2464,7 +2265,6 @@ def _heading_snippets(html: str) -> list[tuple[str, str]]:
         level, body = match.group(1), match.group(2)
         out.append((f"h{level}", body))
     return out
-
 def cmd_bidiwao(qc, args) -> int:
     """L32: flag و adjacent to <bdi> Latin in headings/card titles (use ،)."""
     files = files_of(args.path, {".html", ".htm"})
@@ -2490,20 +2290,13 @@ def cmd_bidiwao(qc, args) -> int:
         hits=hits,
         note="L32: no و next to <bdi> in headings/card titles",
     )
-
-# --- LESS Custom CSS grid/calc (L33) ------------------------------------------
-# Fail slash grid-column/row shorthand and bare (unescaped) calc() under LESS
-# 1.3.3. Ported from Squarespace Custom CSS field lesson.
-# Strip /* */ and // comments before matching so commented examples are ignored.
 _LESS_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 _LESS_LINE_COMMENT = re.compile(r"(?<!:)//.*?$", re.M)
-# grid-column: 1 / -1  or grid-row: 2 / span 3  (slash in the value)
 _GRID_SLASH = re.compile(
     r"(?i)(?:grid-column|grid-row)\s*:\s*[^;{}\n]*?/"
 )
 def _strip_css_comments(src: str) -> str:
     return _LESS_LINE_COMMENT.sub("", _LESS_BLOCK_COMMENT.sub("", src))
-
 def _bare_calc_snippets(body: str) -> list[str]:
     """Snippets of bare calc( not escaped as ~\"calc(...)\" / ~'calc(...)'."""
     out = []
@@ -2514,7 +2307,6 @@ def _bare_calc_snippets(body: str) -> list[str]:
             continue
         out.append(body[start:start + 40].split("\n", 1)[0][:60])
     return out
-
 def cmd_lessgrid(qc, args) -> int:
     """L33: flag slash grid shorthand and bare calc() in LESS Custom CSS."""
     files = files_of(args.path, {".css", ".less", ".scss"})
@@ -2538,8 +2330,6 @@ def cmd_lessgrid(qc, args) -> int:
         hits=hits,
         note="L33: no slash grid shorthand / bare calc under LESS 1.3.3; re-check gutters live after CSS paste",
     )
-
-# --- Hosted-CMS embed gates (L23–L31, L34/L36/L37 paste) ---------------------
 def _hosted_cms():
     import importlib.util
     spec = importlib.util.spec_from_file_location(
@@ -2559,7 +2349,6 @@ def _hosted_cms():
             sys.modules[spec.name] = _prev
         raise
     return mod
-
 def _hosted_cms_live():
     import importlib.util
     spec = importlib.util.spec_from_file_location(
@@ -2579,7 +2368,6 @@ def _hosted_cms_live():
             sys.modules[spec.name] = _prev
         raise
     return mod
-
 def cmd_cmsmeta(qc, args) -> int:
     """L25/L34/L36/L37: no og/twitter, robots, shell, root CSS, or comments."""
     html = Path(args.file).read_text(encoding="utf-8")
@@ -2587,7 +2375,6 @@ def cmd_cmsmeta(qc, args) -> int:
     status = report.pop("status")
     code = qc.PASS if status == "pass" else qc.FAIL
     return qc.report("cmsmeta", code, **report)
-
 def cmd_cmsassets(qc, args) -> int:
     """L24: fail relative local assets in paste HTML."""
     html = Path(args.file).read_text(encoding="utf-8")
@@ -2595,7 +2382,6 @@ def cmd_cmsassets(qc, args) -> int:
     status = report.pop("status")
     code = qc.PASS if status == "pass" else qc.FAIL
     return qc.report("cmsassets", code, **report)
-
 def cmd_cmssticky(qc, args) -> int:
     """L23: require --header-height and scroll-margin-top for sticky offset."""
     body = Path(args.file).read_text(encoding="utf-8")
@@ -2609,7 +2395,6 @@ def cmd_cmssticky(qc, args) -> int:
         return qc.report("cmssticky", qc.USAGE, **report)
     code = qc.PASS if status == "pass" else qc.FAIL
     return qc.report("cmssticky", code, **report)
-
 def cmd_cmschrome(qc, args) -> int:
     """L23: paste must not include in-page topbar/nav."""
     html = Path(args.file).read_text(encoding="utf-8")
@@ -2617,7 +2402,6 @@ def cmd_cmschrome(qc, args) -> int:
     status = report.pop("status")
     code = qc.PASS if status == "pass" else qc.FAIL
     return qc.report("cmschrome", code, **report)
-
 def cmd_hostilecms(qc, args) -> int:
     """L26: heading luminance and/or squircle tile geometry under hostile CSS."""
     hcg = _hosted_cms()
@@ -2649,7 +2433,6 @@ def cmd_hostilecms(qc, args) -> int:
     failed = [p for p in parts if p.get("status") == "fail"]
     code = qc.FAIL if failed else qc.PASS
     return qc.report("hostilecms", code, parts=parts, note="hostile heading/tile gates (L26)")
-
 def cmd_cmswidth(qc, args) -> int:
     """L27: full-width ratio + phone gutter parity / no-double-pad."""
     report = _hosted_cms().check_cms_width(
@@ -2670,7 +2453,6 @@ def cmd_cmswidth(qc, args) -> int:
         return qc.report("cmswidth", qc.USAGE, **report)
     code = qc.PASS if status == "pass" else qc.FAIL
     return qc.report("cmswidth", code, **report)
-
 def cmd_cmsduration(qc, args) -> int:
     """L30: explainer duration band + optional sibling parity."""
     report = _hosted_cms().check_cms_duration(
@@ -2681,11 +2463,9 @@ def cmd_cmsduration(qc, args) -> int:
         return qc.report("cmsduration", qc.USAGE, **report)
     code = qc.PASS if status == "pass" else qc.FAIL
     return qc.report("cmsduration", code, **report)
-
 def cmd_livecms(qc, args) -> int:
     """L28/L31/L36: measure live URLs or validate a header_measure receipt."""
     live = _hosted_cms_live()
-
     target = args.file
     if live.looks_like_url(target) or getattr(args, "page_url", None):
         page_url = args.page_url or target
@@ -2711,8 +2491,6 @@ def cmd_livecms(qc, args) -> int:
             "page_url": page_url,
             "home_url": measured.get("home_url"),
         }
-        # URL mode only asserts the measured header matrix unless a base receipt
-        # is also supplied via --receipt.
         if getattr(args, "receipt", None):
             base = json.loads(Path(args.receipt).read_text(encoding="utf-8"))
             base["header_measure"] = measured
@@ -2727,7 +2505,6 @@ def cmd_livecms(qc, args) -> int:
     if "header_measure" in report_obj:
         report["header_measure"] = report_obj["header_measure"]
     return qc.report("livecms", code, **report)
-
 def cmd_cmsheader(qc, args) -> int:
     """L36: per-viewport header logo/nav delta vs '/' ≤1px (360/390/430/1440)."""
     report_obj = json.loads(Path(args.file).read_text(encoding="utf-8"))
@@ -2737,7 +2514,6 @@ def cmd_cmsheader(qc, args) -> int:
         return qc.report("cmsheader", qc.USAGE, **report)
     code = qc.PASS if status == "pass" else qc.FAIL
     return qc.report("cmsheader", code, **report)
-
 def _liveseo():
     import importlib.util
     spec = importlib.util.spec_from_file_location(
@@ -2757,7 +2533,6 @@ def _liveseo():
             sys.modules[spec.name] = _prev
         raise
     return mod
-
 def cmd_liveseo(qc, args) -> int:
     """W16: cheap public SEO + AI crawler / llms.txt gate (published HTML)."""
     ls = _liveseo()
@@ -2781,16 +2556,11 @@ def cmd_liveseo(qc, args) -> int:
         return qc.report("liveseo", qc.FLAG, **report)
     code = qc.PASS if status == "pass" else qc.FAIL
     return qc.report("liveseo", code, **report)
-
-# ---------------------------------------------------------------- L35 video caption handoff
-
 TOKEN_SPLIT = re.compile(r"\s+")
-# Letter tokens for VFX spell: Latin words or Arabic-script runs.
 VFX_TOKEN = re.compile(
     r"[A-Za-z][A-Za-z0-9'-]*|"
     r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+"
 )
-# Alias → canonical script id used by scriptfilter allowlist.
 _SCRIPT_ALIAS = {
     "ar": "ar", "arab": "ar", "arabic": "ar",
     "latn": "latn", "latin": "latn", "en": "latn", "eng": "latn",
@@ -2801,7 +2571,6 @@ _SCRIPT_ALIAS = {
     "symbol": "symbol", "emoji": "symbol",
     "other": "other",
 }
-# Major script blocks (BMP + common supplements). Unknown letters → "other".
 _SCRIPT_BLOCKS: tuple[tuple[str, tuple[tuple[int, int], ...]], ...] = (
     ("latn", ((0x0041, 0x005A), (0x0061, 0x007A), (0x00C0, 0x024F), (0x1E00, 0x1EFF))),
     ("ar", ((0x0600, 0x06FF), (0x0750, 0x077F), (0x08A0, 0x08FF),
@@ -2812,16 +2581,13 @@ _SCRIPT_BLOCKS: tuple[tuple[str, tuple[tuple[int, int], ...]], ...] = (
     ("thai", ((0x0E00, 0x0E7F),)),
     ("deva", ((0x0900, 0x097F),)),
 )
-
 def _cue_tokens(cue: dict) -> list[str]:
     text = " ".join(cue.get("lines") or [])
     return [t for t in TOKEN_SPLIT.split(text.strip()) if t]
-
 def _char_script(ch: str) -> str | None:
     """Return canonical script id for a letter/symbol, or None if ignorable."""
     o = ord(ch)
     cat = unicodedata.category(ch)
-    # Emoji / pictographs / other symbols that are not punctuation.
     if (
         cat.startswith("So")
         or cat.startswith("Sk")
@@ -2830,7 +2596,6 @@ def _char_script(ch: str) -> str | None:
         or 0x1F000 <= o <= 0x1F02F
     ):
         return "symbol"
-    # Ignore marks, numbers, punctuation, separators, controls.
     if cat[0] in "MNPCZ" or cat in ("Cf", "Cs", "Co"):
         return None
     if cat[0] != "L":
@@ -2840,10 +2605,8 @@ def _char_script(ch: str) -> str | None:
             if start <= o <= end:
                 return name
     return "other"
-
 def _text_scripts(text: str) -> set[str]:
     return {s for ch in text if (s := _char_script(ch)) is not None}
-
 def _normalize_expect(raw: str) -> set[str]:
     out: set[str] = set()
     for part in (raw or "").split(","):
@@ -2852,7 +2615,6 @@ def _normalize_expect(raw: str) -> set[str]:
             continue
         out.add(_SCRIPT_ALIAS.get(key, key))
     return out
-
 def _human_corrected_attestation(path: str | None) -> bool:
     """True when attestation file affirms human-corrected captions."""
     if not path:
@@ -2862,7 +2624,6 @@ def _human_corrected_attestation(path: str | None) -> bool:
         return False
     body = file_path.read_text(encoding="utf-8").casefold()
     return "human-corrected" in body or "human_corrected" in body
-
 def _hole_speech_overlap(hs: float, he: float,
                          speech: list[tuple[float, float]]) -> float:
     """Union duration of speech intervals overlapping [hs, he], clamped ≥ 0."""
@@ -2883,7 +2644,6 @@ def _hole_speech_overlap(hs: float, he: float,
         else:
             merged.append((start, end))
     return sum(max(0.0, b - a) for a, b in merged)
-
 def _levenshtein(a: str, b: str) -> int:
     if a == b:
         return 0
@@ -2899,7 +2659,6 @@ def _levenshtein(a: str, b: str) -> int:
             cur.append(min(ins, delete, sub))
         prev = cur
     return prev[-1]
-
 def _speech_spans_rms(qc, media: str, thr: float = -40.0, hop: float = 0.05,
                       min_speech: float = 0.15) -> list[tuple[float, float]]:
     """Return (start, end) spans where mono RMS exceeds thr dBFS."""
@@ -2907,7 +2666,6 @@ def _speech_spans_rms(qc, media: str, thr: float = -40.0, hop: float = 0.05,
     import subprocess
     import tempfile
     import wave
-
     src = Path(media)
     with tempfile.TemporaryDirectory() as folder:
         wav = Path(folder) / "mono.wav"
@@ -2949,17 +2707,14 @@ def _speech_spans_rms(qc, media: str, thr: float = -40.0, hop: float = 0.05,
             spans.append((start, end))
         i = j
     return spans
-
 def _audio_onset(qc, media: str, thr: float = -35.0, hop: float = 0.01) -> float | None:
     spans = _speech_spans_rms(qc, media, thr=thr, hop=hop, min_speech=0.05)
     return None if not spans else spans[0][0]
-
 def _fps_of(qc, media: str) -> float:
     probe = qc.ffprobe(media)
     video = qc.video_stream(probe)
     rate = video.get("avg_frame_rate") or video.get("r_frame_rate") or "0/1"
     return qc.ratio(rate)
-
 def cmd_askaraoke(qc, args) -> int:
     """Fail raw ASR karaoke / unattested captions (need human-corrected attestation)."""
     cues = qc.parse_cues(Path(args.file).read_text(encoding="utf-8"))
@@ -2975,7 +2730,6 @@ def cmd_askaraoke(qc, args) -> int:
     hits = []
     if not _human_corrected_attestation(getattr(args, "attestation", None)):
         hits.append("missing human-corrected attestation")
-    # No high min_cues floor: small karaoke dumps (e.g. 7 cues) must still fail.
     if len(cues) >= args.min_cues and ratio >= args.max_ratio - 1e-12:
         hits.append(
             f"karaoke_ratio {ratio:.2f} ({short}/{len(cues)} cues "
@@ -2985,11 +2739,9 @@ def cmd_askaraoke(qc, args) -> int:
         "askaraoke", qc.FAIL if hits else qc.PASS,
         cues=len(cues), short_cues=short, karaoke_ratio=round(ratio, 3), hits=hits,
     )
-
 def cmd_uncaptionedspeech(qc, args) -> int:
     """L64: ASR speech spans >=300ms need >=50% human-cue coverage."""
     import importlib.util
-
     helper = Path(__file__).resolve().parent / "uncaptioned_speech.py"
     if not helper.is_file():
         return qc.report(
@@ -3037,11 +2789,9 @@ def cmd_uncaptionedspeech(qc, args) -> int:
         note="ASR speech >=min_ms needs >=ratio human-cue cover",
         error=result.get("error"),
     )
-
 def cmd_karaokehumanfrag(qc, args) -> int:
     """L63: fail short karaoke fragments inside human-marked cues."""
     import re as _re
-
     target = Path(args.file)
     if not target.is_file():
         return qc.report(
@@ -3112,11 +2862,9 @@ def cmd_karaokehumanfrag(qc, args) -> int:
         hits=hits, min_s=min_s,
         note="no karaoke fragments < min inside human cues",
     )
-
 def cmd_web_ui(qc, args) -> int:
     """L66: web UI gate — layout overflow + 390/1440 render artifacts."""
     import importlib.util
-
     helper = Path(__file__).resolve().parents[1] / "rules" / "web_ui_gate.py"
     if not helper.is_file():
         return qc.report(
@@ -3164,11 +2912,9 @@ def cmd_web_ui(qc, args) -> int:
         error=None if result.get("ok") else "web-ui gate failed",
         note="L66: bidi/WCAG/390+1440 hashed artifacts, layout overflow/clip",
     )
-
 def cmd_mggate(qc, args) -> int:
     """L65: motion-graphics observations gate (OCR/bidi, static, onset, caption lines)."""
     import importlib.util
-
     helper = Path(__file__).resolve().parent / "motion_graphics_gate.py"
     if not helper.is_file():
         return qc.report(
@@ -3204,7 +2950,6 @@ def cmd_mggate(qc, args) -> int:
         error=result.get("error"),
         note="L65 MG: OCR/bidi, static caps, ASR-measured onset<=150ms, caption<=32/1-2 lines, draw-on, approved-share-only",
     )
-
 def cmd_scriptfilter(qc, args) -> int:
     """Fail unexpected-script / emoji-only garbage and filler token loops."""
     cues = qc.parse_cues(Path(args.file).read_text(encoding="utf-8"))
@@ -3220,7 +2965,6 @@ def cmd_scriptfilter(qc, args) -> int:
             label = ",".join(unexpected)
             hits.append(f"cue {index}: unexpected script ({label})")
         elif text.strip() and not scripts:
-            # Digits/punct-only with no letters still OK; pure whitespace already empty.
             pass
         tokens = _cue_tokens(cue)
         run, prev = 1, None
@@ -3244,12 +2988,10 @@ def cmd_scriptfilter(qc, args) -> int:
         "scriptfilter", qc.FAIL if uniq else qc.PASS,
         cues=len(cues), expect=sorted(expect), hits=uniq[:40],
     )
-
 def _wav_duration(path: Path) -> float:
     import wave
     with wave.open(str(path), "rb") as handle:
         return handle.getnframes() / float(handle.getframerate() or 1)
-
 def cmd_speechcuegap(qc, args) -> int:
     """Fail caption holes longer than max seconds that overlap speech."""
     cues = qc.parse_cues(Path(args.cues).read_text(encoding="utf-8"))
@@ -3259,7 +3001,6 @@ def cmd_speechcuegap(qc, args) -> int:
     else:
         probe = qc.ffprobe(args.file)
         duration = float(probe.get("format", {}).get("duration", 0) or 0)
-    # Short talk bursts (e.g. 80–200 ms) must still count as speech in a hole.
     speech = _speech_spans_rms(
         qc, args.file, thr=args.thr, hop=args.hop, min_speech=args.min_speech,
     )
@@ -3293,7 +3034,6 @@ def cmd_speechcuegap(qc, args) -> int:
         speech_spans=[{"s": round(a, 3), "e": round(b, 3)} for a, b in speech[:40]],
         hits=hits[:40],
     )
-
 def cmd_fpsmatch(qc, args) -> int:
     """Fail when output fps differs from source fps beyond tolerance."""
     out_fps = _fps_of(qc, args.file)
@@ -3306,7 +3046,6 @@ def cmd_fpsmatch(qc, args) -> int:
         output_fps=round(out_fps, 5), source_fps=round(src_fps, 5),
         tol=args.tol, hits=hits,
     )
-
 def cmd_vfxspell(qc, args) -> int:
     """Spell-check on-screen VFX labels against a lexicon (near typos + unknowns fail)."""
     raw = Path(args.file).read_text(encoding="utf-8")
@@ -3343,7 +3082,6 @@ def cmd_vfxspell(qc, args) -> int:
         "vfxspell", qc.FAIL if hits else qc.PASS,
         labels=len(lines), hits=hits[:40],
     )
-
 def cmd_onsetclip(qc, args) -> int:
     """Fail when the open is a clipped short fragment on early audio onset."""
     cues = qc.parse_cues(Path(args.cues).read_text(encoding="utf-8"))
@@ -3355,7 +3093,6 @@ def cmd_onsetclip(qc, args) -> int:
     dur = first["end"] - first["start"]
     hits = []
     early = onset is not None and onset <= args.early_onset + 1e-9
-    # Short first cue inside the early window (multi-token clips included).
     fragment = (
         first["start"] <= args.early_onset + 1e-9
         and dur < args.max_dur + 1e-9
@@ -3373,10 +3110,7 @@ def cmd_onsetclip(qc, args) -> int:
         first_end=round(first["end"], 3),
         first_tokens=tokens, hits=hits,
     )
-
 LATIN_OUTSIDE = re.compile(
-    # Alnum / light punctuation runs that contain ≥1 Latin letter (bare digits
-    # in RTL captions, e.g. "فيه 5 خطوات", must not false-positive).
     r"[A-Za-z0-9](?:[A-Za-z0-9 ._+/#-]{0,80}[A-Za-z0-9])?"
 )
 _LATIN_LETTER = re.compile(r"[A-Za-z]")
@@ -3389,12 +3123,10 @@ NONVIEWER = {
     "fixme": r"\bFIXME\b",
     "internal-prompt": r"\b(PROMPT|INSTRUCTION|EDITOR\s+NOTE)s?\b",
 }
-
 def _ass_time_to_s(stamp: str) -> float:
     h, m, rest = stamp.split(":")
     sec, cs = rest.split(".")
     return int(h) * 3600 + int(m) * 60 + int(sec) + int(cs) / 100.0
-
 def cmd_bidisolate(qc, args) -> int:
     """L39: every Latin run inside an RTL line must sit in LRI/RLI/FSI…PDI."""
     hits, files = [], files_of(args.path, {".srt", ".vtt", ".txt", ".json", ".html", ".htm", ".md", ".ass"})
@@ -3408,7 +3140,6 @@ def cmd_bidisolate(qc, args) -> int:
                 if token and _LATIN_LETTER.search(token):
                     hits.append(f"{file}:{where} latin-outside-isolate {token!r}")
     return qc.report("bidisolate", qc.FAIL if hits else qc.PASS, files=len(files), hits=hits)
-
 def cmd_captionlayers(qc, args) -> int:
     """L39: fail overlapping ASS Dialogue times, >1 subtitle stream, or burn+soft both on.
 
@@ -3454,7 +3185,6 @@ def cmd_captionlayers(qc, args) -> int:
         "captionlayers", qc.FAIL if hits else qc.PASS,
         hits=hits, subtitle_streams=subtitle_streams,
     )
-
 def cmd_asscapfit(qc, args) -> int:
     """L39: ASS multi-line cues must fit the band using each Dialogue's Style Fontsize."""
     path = Path(args.file)
@@ -3464,7 +3194,6 @@ def cmd_asscapfit(qc, args) -> int:
         if not line.startswith("Style:"):
             continue
         parts = [p.strip() for p in line.split(",")]
-        # Style: Name, Fontname, Fontsize, ...
         if len(parts) < 3:
             continue
         name = parts[0].split(":", 1)[1].strip()
@@ -3489,7 +3218,6 @@ def cmd_asscapfit(qc, args) -> int:
         if style_name in styles:
             fontsize = styles[style_name]
         else:
-            # Unknown Style name: fail closed with the largest declared Fontsize.
             fontsize = max(styles.values())
         body = parts[9] if len(parts) > 9 else ""
         body = re.sub(r"\{[^}]*\}", "", body)
@@ -3509,7 +3237,6 @@ def cmd_asscapfit(qc, args) -> int:
         styles=styles, fontsize=worst_fs, max_lines=max_lines, band_h=band_h,
         need_px=round(worst_need, 1), hits=hits,
     )
-
 def cmd_nonviewertext(qc, args) -> int:
     """L39: fail production/debug/placeholder tokens in on-screen chrome or captions.
 
@@ -3534,10 +3261,8 @@ def cmd_nonviewertext(qc, args) -> int:
                 if re.search(pat, line, re.I):
                     hits.append(f"{file}:{where} {rule}")
     return qc.report("nonviewertext", qc.FAIL if hits else qc.PASS, files=len(files), hits=hits)
-
 def _cue_duration(cue: dict) -> float:
     return float(cue["end"]) - float(cue["start"])
-
 def cmd_mincuedur(qc, args) -> int:
     """Fail cues shorter than min duration unless already merged away.
 
@@ -3560,7 +3285,6 @@ def cmd_mincuedur(qc, args) -> int:
         cues=len(cues), min_s=float(args.min), hits=hits,
         note="merge short cues into a neighbour; do not leave sub-min blocks",
     )
-
 def _load_independent_onsets(path: Path) -> list[dict]:
     """Load word onsets from ASR or forced-alignment JSON (independent of cues).
 
@@ -3572,7 +3296,6 @@ def _load_independent_onsets(path: Path) -> list[dict]:
     if isinstance(data, dict):
         file_source = str(data.get("source") or data.get("origin") or "").strip().lower()
     out: list[dict] = []
-
     def walk(node):
         if isinstance(node, list):
             for value in node:
@@ -3603,29 +3326,23 @@ def _load_independent_onsets(path: Path) -> list[dict]:
             return
         for value in node.values():
             walk(value)
-
     walk(data)
     return out
-
 _LATIN_WORD = re.compile(r"^[A-Za-z][A-Za-z0-9'./+-]*$")
-
 def _is_codeswitch_en(word: str) -> bool:
     """True when the onset token looks like a code-switched English/Latin word."""
     return bool(_LATIN_WORD.match(word.strip()))
-
 def _paths_share_inode(left: Path, right: Path) -> bool:
     """True when paths resolve equal or are hardlinks (samefile), not resolve-only."""
     try:
         if left.resolve() == right.resolve():
             return True
     except OSError:
-        # Unresolvable path: fall through to samefile / False.
         pass
     try:
         return left.is_file() and right.is_file() and os.path.samefile(left, right)
     except OSError:
         return False
-
 def _capsync_reject_shared_sources(qc, cue_path: Path, onset_path: Path, args) -> int | None:
     """Fail when onsets share the cue file or snapper words source."""
     if _paths_share_inode(onset_path, cue_path):
@@ -3642,7 +3359,6 @@ def _capsync_reject_shared_sources(qc, cue_path: Path, onset_path: Path, args) -
                 error="verifier ASR must be a separate run from the snapper word source",
             )
     return None
-
 def _capsync_load_onsets(qc, onset_path: Path) -> tuple[list[dict] | None, int | None]:
     """Load onsets or return a FAIL report for empty/injected/echo cases."""
     onsets = _load_independent_onsets(onset_path)
@@ -3659,7 +3375,6 @@ def _capsync_load_onsets(qc, onset_path: Path) -> tuple[list[dict] | None, int |
             injected=len(injected),
         )
     return onsets, None
-
 def _capsync_echo_cue_starts(qc, onsets: list[dict], cues: list[dict]) -> int | None:
     """Fail when onsets are a 1:1 clone of cue starts."""
     if len(onsets) != len(cues):
@@ -3672,7 +3387,6 @@ def _capsync_echo_cue_starts(qc, onsets: list[dict], cues: list[dict]) -> int | 
             max_drift_ms=0.0,
         )
     return None
-
 def _capsync_load_consensus(qc, args, onset_path: Path, cue_path: Path) -> tuple[list[dict], bool, int | None]:
     """L49: require second onset file unless --single-model (L44)."""
     if getattr(args, "single_model", False):
@@ -3701,10 +3415,8 @@ def _capsync_load_consensus(qc, args, onset_path: Path, cue_path: Path) -> tuple
             error="--onsets-b contains builder-injected rows",
         )
     return onsets_b, True, None
-
 def _capsync_norm_tok(token: str) -> str:
     return token.casefold().rstrip(".,:;!?")
-
 def _capsync_token_overlap(cue_tokens: list[str], window_words: list[str]) -> float:
     """Fraction of cue tokens present in the onset window (fail-closed coverage)."""
     cue_set = {_capsync_norm_tok(t) for t in cue_tokens if _capsync_norm_tok(t)}
@@ -3712,7 +3424,6 @@ def _capsync_token_overlap(cue_tokens: list[str], window_words: list[str]) -> fl
         return 1.0
     win_set = {_capsync_norm_tok(w) for w in window_words if _capsync_norm_tok(w)}
     return len(cue_set & win_set) / len(cue_set)
-
 def _capsync_window_words(
     onsets: list[dict], cue: dict, *, pad: float,
 ) -> list[str]:
@@ -3722,7 +3433,6 @@ def _capsync_window_words(
         o["word"] for o in onsets
         if start - 1e-9 <= float(o["start"]) <= end + 1e-9
     ]
-
 def _capsync_overlap_hit(
     index: int, cue: dict, onsets: list[dict], *, tol: float, min_overlap: float,
 ) -> str | None:
@@ -3735,7 +3445,6 @@ def _capsync_overlap_hit(
             f"(cue tokens vs onset window)"
         )
     return None
-
 def _capsync_load_rms_spans(qc, args) -> tuple[list[tuple[float, float]] | None, int | None]:
     """L49 RMS speech spans from --rms-spans JSON or --media decode."""
     spans_path = getattr(args, "rms_spans", None)
@@ -3764,7 +3473,6 @@ def _capsync_load_rms_spans(qc, args) -> tuple[list[tuple[float, float]] | None,
             "capsync", qc.FAIL, hits=["rms-media-unreadable"],
             error=str(exc),
         )
-
 def _capsync_rms_hits(
     cues: list[dict], spans: list[tuple[float, float]], *, min_overlap: float = 0.05,
 ) -> list[str]:
@@ -3781,7 +3489,6 @@ def _capsync_rms_hits(
                 f"(overlap {overlap:.3f}s < {min_overlap:g}s)"
             )
     return hits
-
 def _capsync_match_hits(
     cues: list[dict],
     onsets: list[dict],
@@ -3847,7 +3554,6 @@ def _capsync_match_hits(
                     f"(need --onsets-b within tol)"
                 )
     return hits, matched, worst_ms
-
 def cmd_capsync(qc, args) -> int:
     """Caption sync against independent ASR / forced-alignment onsets.
 
@@ -3917,7 +3623,6 @@ def cmd_capsync(qc, args) -> int:
         min_overlap=min_overlap,
         hits=hits,
     )
-
 def _adjudic_load_rows(qc, path: Path):
     """Load adjudication.json cues list or return a FAIL report code."""
     if not path.is_file():
@@ -3939,7 +3644,6 @@ def _adjudic_load_rows(qc, path: Path):
             error="adjudication.json needs a non-empty cues list",
         )
     return rows, None
-
 def _adjudic_snap_hits(row: dict, cue_id, snap_tol: float, center_max: float) -> list[str]:
     """Return snap-to-clip-start hits for one disputed cue."""
     hits: list[str] = []
@@ -3965,7 +3669,6 @@ def _adjudic_snap_hits(row: dict, cue_id, snap_tol: float, center_max: float) ->
             f"near clip_start={cs:.3f} (must discard)"
         )
     return hits
-
 def _adjudic_cue_hits(row: dict, cue_id, snap_tol: float, center_max: float) -> list[str]:
     """Validate one disputed cue; return hit strings."""
     hits: list[str] = []
@@ -3985,7 +3688,6 @@ def _adjudic_cue_hits(row: dict, cue_id, snap_tol: float, center_max: float) -> 
                 f"(need post_silence_rms_rise, got {method!r})"
             )
     return hits
-
 def cmd_adjudic(qc, args) -> int:
     """L39c: per-cue sync adjudication.json is the gate source of truth.
 
@@ -4019,12 +3721,10 @@ def cmd_adjudic(qc, args) -> int:
         "adjudic", qc.FAIL if hits else qc.PASS,
         cues=len(rows), disputed=disputed_n, hits=hits,
     )
-
 def register(add, qc) -> None:
     """Add the craft subcommands to design_qc's parser."""
     def bind(func):
         return lambda args: func(qc, args)
-
     for name, rules, text, case in (("chrome", CHROME, "page chrome / HUD in a frame", False),
                                     ("copyslop", COPYSLOP, "slogan copy", False)):
         p = add(name, (lambda r, n, c: lambda args: scan(qc, n, args.path, r, args.allow, c))(rules, name, case), text)
@@ -4113,7 +3813,6 @@ def register(add, qc) -> None:
     p.add_argument("--thresh", type=float, default=1.0)
     p = add("motionband", bind(cmd_motionband), "mean frame-to-frame motion band")
     p.add_argument("file")
-    # 64x36 luma metric; motionmaxxing's own pro comparison films measure 0.7-3.1 here
     p.add_argument("--low", type=float, default=0.5)
     p.add_argument("--high", type=float, default=6.0)
     p = add("hook", bind(cmd_hook), "poster-worthy first frame and early change")
@@ -4286,7 +3985,6 @@ def register(add, qc) -> None:
     p.add_argument("--max-frac", type=float, default=0.06, dest="max_frac")
     p.add_argument("--ignore-below", type=int, default=None, dest="ignore_below",
                    help="clear mask rows at/after this y (drop footer chrome)")
-
     p = add("bandcoverage", bind(cmd_bandcoverage),
             "L14: text-like ink outside burned band on content frames")
     p.add_argument("--frame", action="append", default=[], help="PNG/JPG frame to check (repeatable)")
@@ -4328,7 +4026,6 @@ def register(add, qc) -> None:
     p.add_argument("--scroll-margin-px", type=float, default=None,
                    dest="scroll_margin_px",
                    help="optional measured scroll-margin-top px")
-
     p = add("cmschrome", bind(cmd_cmschrome),
             "L23: paste must not include in-page topbar/nav")
     p.add_argument("file", help="paste HTML file")
@@ -4392,7 +4089,6 @@ def register(add, qc) -> None:
     p.add_argument("path", help="HTML file or directory")
     p.add_argument("--all", action="store_true",
                    help="scan whole document, not only h1–h6")
-
     p = add("lessgrid", bind(cmd_lessgrid),
             "L33: slash grid-column/row + bare calc under LESS 1.3.3 Custom CSS")
     p.add_argument("path", help="CSS/LESS/SCSS file or directory")
@@ -4406,14 +4102,12 @@ def register(add, qc) -> None:
     p.add_argument("--allow-og-unfixable", action="store_true",
                    dest="allow_og_unfixable",
                    help="treat missing/http og:image as UNFIXABLE (plan-locked)")
-
     p = add("cuegapsnap", bind(cmd_cuegapsnap),
             "L17: snap cue micro-gaps under ~80ms; --check fails while pending")
     p.add_argument("file", help="caption SRT")
     p.add_argument("--max-gap", type=float, default=0.08, dest="max_gap")
     p.add_argument("--check", action="store_true", help="FAIL while micro-gaps remain")
     p.add_argument("--out", default=None, help="write snapped SRT")
-
     p = add("uncaptionedspeech", bind(cmd_uncaptionedspeech),
             "L64: ASR speech spans need human-cue coverage (fail-closed)")
     p.add_argument("--cues", required=True, help="human cues JSON list")
@@ -4432,7 +4126,6 @@ def register(add, qc) -> None:
     p = add("web_ui", bind(cmd_web_ui),
             "L66 web UI: layout overflow/clip + 390/1440 hashed render artifacts")
     p.add_argument("file", help="observations JSON (fail-closed when missing)")
-
     p = add("askaraoke", bind(cmd_askaraoke),
             "L35: fail raw ASR karaoke / unattested captions")
     p.add_argument("file", help="caption SRT")
@@ -4445,7 +4138,6 @@ def register(add, qc) -> None:
     p.add_argument("--attestation", default=None,
                    help="file affirming human-corrected captions (must contain "
                         "'human-corrected'); required for PASS")
-
     p = add("scriptfilter", bind(cmd_scriptfilter),
             "L35: unexpected-script / emoji garbage + filler loops")
     p.add_argument("file", help="caption SRT")
@@ -4454,7 +4146,6 @@ def register(add, qc) -> None:
                         "(default ar,latn)")
     p.add_argument("--filler-repeat", type=int, default=3, dest="filler_repeat",
                    help="fail when same token repeats this many times in a cue")
-
     p = add("speechcuegap", bind(cmd_speechcuegap),
             "L35: caption hole >max s overlapping speech (RMS union)")
     p.add_argument("file", help="media with audio (mp4/wav)")
@@ -4467,13 +4158,11 @@ def register(add, qc) -> None:
     p.add_argument("--min-speech-overlap", type=float, default=0.0,
                    dest="min_speech_overlap",
                    help="fail hole when union speech overlap exceeds this (default 0)")
-
     p = add("fpsmatch", bind(cmd_fpsmatch),
             "L35: output fps must equal source fps")
     p.add_argument("file", help="output media")
     p.add_argument("--source", required=True, help="source media")
     p.add_argument("--tol", type=float, default=0.01, help="absolute fps tolerance")
-
     p = add("vfxspell", bind(cmd_vfxspell),
             "L35: spell-check on-screen VFX labels (near typos + unknowns fail)")
     p.add_argument("file", help="labels txt or json")
@@ -4484,7 +4173,6 @@ def register(add, qc) -> None:
                    help="Levenshtein distance treated as typo (default 2)")
     p.add_argument("--unknown", choices=("ignore", "fail", "flag"), default="fail",
                    help="unknown tokens not near lexicon: fail (default), flag, or ignore")
-
     p = add("onsetclip", bind(cmd_onsetclip),
             "L35: fail clipped first spoken word / open fragment")
     p.add_argument("file", help="media with audio")
@@ -4494,12 +4182,10 @@ def register(add, qc) -> None:
                    help="onset/cue start window that counts as clipped open (default 0.15s)")
     p.add_argument("--max-tokens", type=int, default=4, dest="max_tokens")
     p.add_argument("--max-dur", type=float, default=0.45, dest="max_dur")
-
     p = add("mincuedur", bind(cmd_mincuedur),
             "L44: fail cues shorter than min duration (default 0.8s); merge into neighbour")
     p.add_argument("file", help="caption SRT")
     p.add_argument("--min", type=float, default=0.8, help="minimum cue duration seconds (default 0.8)")
-
     p = add("capsync", bind(cmd_capsync),
             "L44/L49: cue starts vs independent ASR/FA onsets (never snapper echo)")
     p.add_argument("file", help="caption SRT")
@@ -4525,16 +4211,13 @@ def register(add, qc) -> None:
                    help="max |cue.start - onset| seconds (default 0.15)")
     p.add_argument("--codeswitch-tol", type=float, default=0.30, dest="codeswitch_tol",
                    help="wider tol for code-switched English/Latin tokens (default 0.30)")
-
     p = add("bidisolate", bind(cmd_bidisolate),
             "L39: Latin runs inside RTL lines must use LRI/RLI/FSI…PDI")
     p.add_argument("path")
-
     p = add("captionlayers", bind(cmd_captionlayers),
             "L39: ASS Dialogue time overlap, >1 subtitle stream, or burn+soft both on")
     p.add_argument("file", help="ASS, mp4, or manifest JSON")
     p.add_argument("--ass", help="optional ASS path when file is an mp4")
-
     p = add("asscapfit", bind(cmd_asscapfit),
             "L39: ASS multi-line cues must fit the lower-third band height")
     p.add_argument("file", help="ASS file")
@@ -4544,13 +4227,11 @@ def register(add, qc) -> None:
                    help="line-height multiplier (default 1.35)")
     p.add_argument("--pad", type=float, default=16.0,
                    help="vertical padding reserved inside the band (default 16)")
-
     p = add("nonviewertext", bind(cmd_nonviewertext),
             "L39: fail production/debug/placeholder tokens in on-screen text")
     p.add_argument("path")
     p.add_argument("--allow", action="append", default=[],
                    help="rule names to skip (heavy-vfx-meta, todo, …)")
-
     p = add("adjudic", bind(cmd_adjudic),
             "L39c: per-cue sync adjudication.json SoT (discard snap FA, false-lead, silence bridge)")
     p.add_argument("file", help="adjudication.json")

@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 """Install the portable ChaosEngine tree into a consumer project."""
-
 from __future__ import annotations
-
 import importlib.util
 import inspect
-
 import argparse
 import atexit
 import base64
@@ -28,25 +25,20 @@ import types
 import urllib.error
 import zipfile
 from pathlib import Path, PurePosixPath
-
 def checkout_root() -> Path:
     """Repo root when this file lives in installer/; overlay root otherwise."""
     here = Path(__file__).resolve().parent
     if here.name == "installer":
         return here.parent
     return here
-
 def source_hooks(root: Path | None = None) -> Path:
     root = root or checkout_root()
     preferred = root / "harness" / "hooks"
     return preferred if preferred.is_dir() else root / "hooks"
-
 def source_rules(root: Path | None = None) -> Path:
     root = root or checkout_root()
     preferred = root / "harness" / "rules"
     return preferred if preferred.is_dir() else root / "rules"
-
-# runpy.run_path executes this file without putting its folder on sys.path.
 _INSTALL_ROOT = str(checkout_root())
 _HARNESS = str(checkout_root() / "harness")
 if Path(_HARNESS).is_dir() and _HARNESS not in sys.path:
@@ -63,7 +55,6 @@ from runtime.common import (  # noqa: E402
     runtime_module,
     valid_branch,
 )
-
 def _bind_java_pack() -> dict[str, object]:
     """Bind the java pack (installer.py) into this controller's namespace."""
     root = checkout_root()
@@ -88,27 +79,21 @@ def _bind_java_pack() -> dict[str, object]:
     finally:
         sys.dont_write_bytecode = previous
     return binding.bind_pack(globals(), packs_root(root) / "java" / "installer.py")
-
 _JAVA_PACK = _bind_java_pack()
 repair_maven_tools = _JAVA_PACK["repair_maven_tools"]
 project_maven_ids = _JAVA_PACK["project_maven_ids"]
 maven_tools_repair_fix_next = _JAVA_PACK["maven_tools_repair_fix_next"]
 ensure_maven_tools = _JAVA_PACK["ensure_maven_tools"]
 java_pack_enabled = _JAVA_PACK["java_pack_enabled"]
-
 INSTALL_DIRECTORY = ".chaos-engine"
 MANIFEST_NAME = "manifest.json"
 SCHEMA_VERSION = 1
 DIAGNOSTIC_SCHEMA_VERSION = 2
 CANONICAL_IDENTITY = "chaos-engine"
 DEFAULT_DISTRIBUTION = "portable"
-# Pack directory name is assembled so this portable source does not spell it.
 _ENGINE_PACK = "s" + "haft"
-# Pre-CE-10 ids that rematerialize as portable without uninstall (#7564).
 RETIRED_DISTRIBUTIONS = frozenset({"legacy", "repository"})
 DISTRIBUTIONS_NAME = "distributions.json"
-# Project packs live next to the core tree (`<repo>/<dir>/ce-pack/profile.json`)
-# and install under `.chaos-engine/packs/<name>/`.
 PROJECT_PACK_GLOB = "*/ce-pack/profile.json"
 PACKS_DIRECTORY = "packs"
 _PACK_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -125,8 +110,6 @@ OLD_BACKUP_NAME = ".chaos-engine.backup.old"
 UNINSTALL_ARCHIVE_NAME = ".chaos-engine-uninstall-recovery.zip"
 UNINSTALL_CURRENT_NAME = ".chaos-engine-uninstall-current"
 UNINSTALL_OLD_BACKUP_NAME = ".chaos-engine-uninstall-old-backup"
-# Quarantine leftovers under .chaos-engine-state. The newest receipt and the
-# newest active anchor are the pair an upgrade keeps.
 LEGACY_STATE_CLEANUP_PREFIXES = (
     "orphaned-hosts-receipt-",
     "orphaned-.chaos-engine-hosts-",
@@ -166,15 +149,11 @@ _LEGACY_POINTER_REPLACEMENTS = (
     ),
 )
 DEPENDENCY_LOCK_MAGIC = b"chaos-engine-dependencies-lock-v1\n"
-# Bounded wait when another install/doctor/repair holds `.chaos-engine.lock` (#6019).
 PROJECT_LOCK_WAIT_SECONDS = 30.0
 PROJECT_LOCK_POLL_SECONDS = 0.1
-
 def lock_retry_delay(attempt: int) -> float:
     """Backoff for a contended msvcrt byte-range lock. ``attempt`` is 0-based."""
     return min(0.5, 0.01 * (2 ** min(max(attempt, 0), 8)))
-# #6328: a creator writes the lock magic right after its O_EXCL create. A reader
-# in that window sees an empty or partial magic: initialization, not a collision.
 LOCK_INIT_GRACE_SECONDS = 1.0
 LOCK_INIT_POLL_SECONDS = 0.02
 CROSS_ROLLBACK_JOURNAL_NAME = ".chaos-engine-cross-rollback"
@@ -186,8 +165,6 @@ CAPABILITY_ENUMS = {
     "lifecycle": {"receipt-owned", "persistent-data", "derived-single-writer", "user-managed-cache"},
     "taskImpact": {"required", "required-when-indexed", "advisory", "optional"},
 }
-# #6179: components the retrieve gate depends on. Graphify is required once the
-# project has an index (the guard enforces it) and advisory before that.
 RETRIEVE_GATE_COMPONENTS = frozenset({"graphify"})
 GRAPHIFY_IGNORE_DEFAULTS = (
     ".chaos-engine/", ".chaos-engine-runtime/", ".chaos-engine-state/", "plugins/",
@@ -213,7 +190,6 @@ DEFAULT_BUNDLE_COMPONENTS = (
     "caveman",
     "icm-architect",
 )
-# Opt-in bundle components stay off until an operator flag turns them on. None remain.
 OPT_IN_BUNDLE_COMPONENTS: tuple[str, ...] = ()
 REPAIRABLE_COMPONENTS = frozenset({
     "plugins",
@@ -231,7 +207,6 @@ REPAIRABLE_COMPONENTS = frozenset({
     "maven-tools-mcp",
     "secret-guard",
 })
-# Doctor component keys that are not argparse repair choices (#2026.10.31.4).
 DOCTOR_CHECK_REPAIR_MAP = {
     "mempalace-owned-excludes": "mempalace",
     "mempalace-backend": "hosts",
@@ -239,7 +214,6 @@ DOCTOR_CHECK_REPAIR_MAP = {
     "retrieve-graphify": "graphify",
     "retrieval-config": "mempalace",
 }
-
 def doctor_check_repair_component(name: str, item: dict[str, object] | None = None) -> str | None:
     """Map a doctor component key (or its fixNext) to a valid repair --component."""
     key = str(name or "").strip().casefold()
@@ -258,22 +232,16 @@ def doctor_check_repair_component(name: str, item: dict[str, object] | None = No
                 if choice in REPAIRABLE_COMPONENTS:
                     return choice
     return None
-
 def extract_repair_components_from_text(text: str) -> list[str]:
     """Return every `--component X` token found in doctor fix-next text."""
     return [match.group(1).casefold() for match in re.finditer(
         r"--component\s+([A-Za-z0-9_-]+)", str(text or "")
     )]
-# #6338: the bootstrap records a verify-failure rollback here; status/doctor surface it.
 INSTALL_ROLLBACK_RELATIVE = ".chaos-engine-state/install-rollback.json"
-
-# #6216: doctor fallback when a status carries no fix-next.
-# PowerShell 5.1 rejects && and @{upstream}. Two lines, origin/main.
 DESYNC_FIX_NEXT_FALLBACK = (
     "git fetch origin main\n"
     "git merge --ff-only origin/main"
 )
-
 def legacy_capability_policy() -> dict[str, dict[str, str]]:
     """Return the immutable schema-v1 compatibility view; new installs use tracked contracts."""
     result = {
@@ -298,7 +266,6 @@ def legacy_capability_policy() -> dict[str, dict[str, str]]:
         owner="installer", scope="user", lifecycle="receipt-owned", taskImpact="optional"
     )
     return _validated_capabilities(result)
-
 def overlay_unchanged(
     source: Path,
     installed: Path,
@@ -316,7 +283,6 @@ def overlay_unchanged(
         except OSError:
             return False
     return True
-
 def seed_graphify_ignore(project: Path) -> Path:
     """#6179: keep harness and generated trees out of the project graph; merge, never drop."""
     path = project / ".graphifyignore"
@@ -328,7 +294,6 @@ def seed_graphify_ignore(project: Path) -> Path:
         nested = []
     nested_missing = [f"{entry}/" for entry in nested if f"{entry}/" not in existing]
     if nested_missing:
-        # #7314: the count names every skipped repository, not just the new ones.
         print(f"chaos-engine: graphify skips {len(nested)} nested repositories "
               f"({len(nested_missing)} newly ignored): " + ", ".join(nested), file=sys.stderr)
     if missing or nested_missing or not path.is_file():
@@ -337,7 +302,6 @@ def seed_graphify_ignore(project: Path) -> Path:
                  *nested_missing]
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
-
 def mark_tools_skipped(target: Path) -> None:
     """Remember that this install did not provision a runtime.
 
@@ -353,7 +317,6 @@ def mark_tools_skipped(target: Path) -> None:
         return
     document["provisioning"] = {"tools": "skipped"}
     path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
 def tools_were_skipped(target: Path) -> bool:
     path = Path(target) / MANIFEST_NAME
     try:
@@ -362,7 +325,6 @@ def tools_were_skipped(target: Path) -> bool:
         return False
     provisioning = document.get("provisioning") if isinstance(document, dict) else None
     return isinstance(provisioning, dict) and provisioning.get("tools") == "skipped"
-
 def normalize_source_record(source: object) -> dict[str, str]:
     if not isinstance(source, dict) or not all(
         isinstance(key, str) and isinstance(value, str) for key, value in source.items()
@@ -401,7 +363,6 @@ def normalize_source_record(source: object) -> dict[str, str]:
     result = dict(source)
     result["repository"] = repository.casefold()
     return result
-
 def dependency_tombstone_entries(root: Path) -> list[Path]:
     entries: list[Path] = []
     pending = [root]
@@ -414,15 +375,12 @@ def dependency_tombstone_entries(root: Path) -> list[Path]:
             if not is_link_or_reparse(path) and path.is_dir():
                 pending.append(path)
     return sorted(entries)
-
 def reject_link_or_reparse(path: Path) -> None:
     if is_link_or_reparse(path):
         raise ValueError(f"path is a link or reparse point: {path}")
-
 def require_absent(path: Path, label: str) -> None:
     if path.exists() or is_link_or_reparse(path):
         raise ValueError(f"{label} collision: {path}")
-
 def profile_install_predicate(profile: dict[str, object]) -> set[str]:
     when = profile.get("installWhen")
     if when is None:
@@ -435,7 +393,6 @@ def profile_install_predicate(profile: dict[str, object]) -> set[str]:
     if not isinstance(raw, list) or not all(isinstance(item, str) and item.strip() for item in raw):
         raise ValueError("profile installWhen.mavenArtifactIds must be a list of ids")
     return {item.strip() for item in raw}
-
 def project_packs(source: Path) -> dict[str, Path]:
     """Project packs shipped beside the core tree, keyed by their profile name."""
     packs: dict[str, Path] = {}
@@ -453,7 +410,6 @@ def project_packs(source: Path) -> dict[str, Path]:
             raise ValueError(f"duplicate ChaosEngine pack name: {name}")
         packs[name] = root
     return packs
-
 def profile_root(source: Path, profile: str) -> Path:
     """Core profiles live in `profiles/`; project packs are discovered beside the core."""
     core = source / "profiles" / profile
@@ -465,7 +421,6 @@ def profile_root(source: Path, profile: str) -> Path:
     if pack is None:
         raise ValueError(f"ChaosEngine distribution profile is incomplete: {profile}")
     return pack
-
 def payload_relative(source: Path, path: Path) -> Path:
     """Installed relative path: core files keep theirs, pack files land in packs/<name>/."""
     if path.is_relative_to(source):
@@ -486,7 +441,6 @@ def payload_relative(source: Path, path: Path) -> Path:
     if relative is not None:
         return relative
     raise ValueError(f"path is outside the ChaosEngine payload: {path}")
-
 def distribution_catalog(source: Path) -> dict[str, dict[str, object]]:
     """Core distributions plus the one each project pack declares in profile.json."""
     try:
@@ -517,17 +471,12 @@ def distribution_catalog(source: Path) -> dict[str, dict[str, object]]:
         merged[identifier] = policy
     default = merged.get(DEFAULT_DISTRIBUTION)
     if portable_forbidden and isinstance(default, dict) and isinstance(default.get("forbiddenTokens"), list):
-        # Each pack keeps its own identity out of the portable payload.
         tokens = [*default["forbiddenTokens"], *portable_forbidden]
         merged[DEFAULT_DISTRIBUTION] = {**default, "forbiddenTokens": list(dict.fromkeys(tokens))}
-    # Packs and add-on manifests still request id "repository" after the
-    # duplicate distributions.json document was removed. Alias the final
-    # portable policy. Do not copy a second document or a personal token.
     portable = merged.get("portable")
     if isinstance(portable, dict):
         merged.setdefault("repository", dict(portable))
     return merged
-
 def migrates_to_default_distribution(
     installed_id: object, requested: str, source: Path | None = None
 ) -> bool:
@@ -549,7 +498,6 @@ def migrates_to_default_distribution(
         return installed_id not in distribution_catalog(source)
     except ValueError:
         return True
-
 def resolve_rematerialize_distribution(
     installed_id: object, source: Path, project: Path | None = None
 ) -> str:
@@ -573,10 +521,8 @@ def resolve_rematerialize_distribution(
             if installed_id in distribution_catalog(source):
                 return installed_id
         except ValueError:
-            # Invalid catalog → treat as retired and fall through to portable.
             pass
     return DEFAULT_DISTRIBUTION
-
 def legacy_profile_layout(target: Path) -> list[str]:
     """Pack names still installed under the pre-pack `profiles/<name>` layout."""
     profiles = target / "profiles"
@@ -587,7 +533,6 @@ def legacy_profile_layout(target: Path) -> list[str]:
         for path in profiles.iterdir()
         if path.is_dir() and path.name != DEFAULT_DISTRIBUTION
     )
-
 def hard_cut_message(names: list[str], *, replaced: bool = False) -> str:
     """Migration notice for the profiles/<name> -> packs/<name> hard cut."""
     listed = ", ".join(names)
@@ -600,7 +545,6 @@ def hard_cut_message(names: list[str], *, replaced: bool = False) -> str:
         f"The old profiles layout ({listed}) is no longer read and no shim is kept; "
         + ("this install replaced it." if replaced else "rerun the installer to replace it.")
     )
-
 def addon_catalog():
     """The add-on catalog module that ships beside this installer."""
     cached = globals().get("_ADDON_CATALOG")
@@ -623,17 +567,14 @@ def addon_catalog():
         raise
     globals()["_ADDON_CATALOG"] = module
     return module
-
 def is_unselected_addon(relative: Path, addons: tuple[str, ...]) -> bool:
     """Core-tree add-ons (`addons/<name>/`) ship only when the user selected them."""
     parts = relative.parts
     return len(parts) >= 2 and parts[0] == addon_catalog().DIRECTORY and parts[1] not in addons
-
 def selected_addon_payload(relative: Path, addons: tuple[str, ...]) -> bool:
     """True for a file under a selected ``addons/<name>/`` tree."""
     parts = relative.parts
     return len(parts) >= 2 and parts[0] == addon_catalog().DIRECTORY and parts[1] in addons
-
 def addon_source_files(source: Path, distribution: str, addons: tuple[str, ...]) -> list[Path]:
     """Files of selected repository-shipped add-ons; their own content is explicitly opted in."""
     if not addons:
@@ -645,8 +586,6 @@ def addon_source_files(source: Path, distribution: str, addons: tuple[str, ...])
     for root in project_packs(source).values():
         profile = json.loads((root / "profile.json").read_text(encoding="utf-8"))
         pack_tokens.update(str(token).casefold() for token in profile.get("portableForbiddenTokens", []))
-    # Selecting an add-on is the explicit opt-in the pack token guard exists for;
-    # the distribution's own tokens (personal identity) still apply.
     tokens = tuple(
         token for token in (str(item).casefold() for item in policy["forbiddenTokens"])
         if token not in pack_tokens
@@ -660,7 +599,6 @@ def addon_source_files(source: Path, distribution: str, addons: tuple[str, ...])
                     raise ValueError(f"distribution policy rejected forbidden content: {relative.as_posix()}")
             files.append(path)
     return files
-
 def external_addon_relative(source: Path, path: Path) -> Path | None:
     catalog = addon_catalog()
     found = catalog.discover(source)
@@ -671,7 +609,6 @@ def external_addon_relative(source: Path, path: Path) -> Path | None:
         if relative is not None:
             return relative
     return None
-
 def installed_record(project: Path) -> tuple[dict[str, object], str | None]:
     """(owned files, distribution id) of an existing install, or empty when absent."""
     try:
@@ -684,7 +621,6 @@ def installed_record(project: Path) -> tuple[dict[str, object], str | None]:
     distribution = manifest.get("distribution")
     identifier = distribution.get("id") if isinstance(distribution, dict) else None
     return files, identifier if isinstance(identifier, str) else None
-
 def addons_changed_only(
     project: Path, source: Path, bundle: dict[str, bool], addons: tuple[str, ...]
 ) -> bool:
@@ -700,7 +636,6 @@ def addons_changed_only(
     except (OSError, ValueError):
         return False
     return recorded != set(addons)
-
 def reusable_account_receipt(controller, project: Path, reporter=None) -> dict[str, object] | None:
     """The account receipt when every recorded tool is healthy, else None (#6494)."""
     try:
@@ -715,7 +650,6 @@ def reusable_account_receipt(controller, project: Path, reporter=None) -> dict[s
     if reporter is not None:
         reporter.trace("add-on change only: reuse account dependencies")
     return receipt
-
 def background_mine_allowed_for(
     project: Path, controller, old_manifest, old_commit, commit
 ) -> bool:
@@ -737,7 +671,6 @@ def background_mine_allowed_for(
     except Exception:  # noqa: BLE001 - unknown palace: keep the safe synchronous mine
         return False
     return palace != (project.resolve() / MEMPALACE_STATE_OUTPUT)
-
 def provision_account_dependencies(
     project: Path,
     controller,
@@ -757,10 +690,8 @@ def provision_account_dependencies(
         parameters = inspect.signature(install_account).parameters
     except (TypeError, ValueError):
         parameters = {}
-    # Require an explicit runner parameter (not bare **kwargs mocks).
     if "runner" in parameters:
         kwargs["runner"] = account_runner
-    # A detached mine would race the upgrade's MemPalace rollback image.
     if "background_mine_allowed" in parameters:
         kwargs["background_mine_allowed"] = (
             not upgrade if background_mine is None else background_mine
@@ -772,10 +703,8 @@ def provision_account_dependencies(
         kwargs["disabled_components"] = disabled
     account_receipt = install_account(project, specification, **kwargs)
     if bundle.get("mempalace", True):
-        # #6236: inside the rollback capture window below.
         initialize_account_project_palace(project, controller, host_controller)
     return account_receipt
-
 def keep_installed_addons(project: Path, source: Path) -> list[str]:
     """Stage installed copies of recorded external add-ons the source lacks (#7248).
 
@@ -814,7 +743,6 @@ def keep_installed_addons(project: Path, source: Path) -> list[str]:
             destination = target / path.relative_to(root)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, destination)
-        # Includes were already materialized into the installed copy.
         manifest.pop("include", None)
         (target / catalog.MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         kept.append(name)
@@ -826,9 +754,7 @@ def keep_installed_addons(project: Path, source: Path) -> list[str]:
         current_paths = os.environ.get(catalog.PATHS_ENVIRONMENT, "")
         os.environ[catalog.PATHS_ENVIRONMENT] = os.pathsep.join(filter(None, (current_paths, str(staging))))
     return kept
-
 KEPT_ADDONS_FILE = ".chaos-engine-state/addons-kept.txt"
-
 def record_kept_addons(project: Path, kept: list[str]) -> None:
     """#7250: remember add-ons kept from an installed copy so doctor can flag them."""
     path = Path(project) / KEPT_ADDONS_FILE
@@ -836,7 +762,6 @@ def record_kept_addons(project: Path, kept: list[str]) -> None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(f"{name}\n" for name in kept), encoding="utf-8")
-
 def kept_addons_line(project: Path | None) -> str:
     """Advisory doctor row; empty when no add-on is frozen at an installed copy."""
     path = Path(project) / KEPT_ADDONS_FILE if project is not None else None
@@ -848,14 +773,12 @@ def kept_addons_line(project: Path | None) -> str:
         return ""
     return (f"addon {', '.join(names)}: stale-source (installed copy kept; "
             "reinstall with its source or CHAOS_ENGINE_ADDON_PATHS)")
-
 def _pack_distribution_id(profile: dict[str, object]) -> str | None:
     declared = profile.get("distribution")
     identifier = declared.get("id") if isinstance(declared, dict) else None
     if not isinstance(identifier, str) or not identifier:
         return None
     return identifier
-
 def _project_pack_profiles(project: Path) -> list[dict[str, object]]:
     """Pack profiles in `project` that also ship an entrypoint, same gate as host skills."""
     profiles: list[dict[str, object]] = []
@@ -874,7 +797,6 @@ def _project_pack_profiles(project: Path) -> list[dict[str, object]]:
         if isinstance(document, dict):
             profiles.append(document)
     return profiles
-
 def _source_pack_profiles(source: Path) -> list[dict[str, object]]:
     profiles: list[dict[str, object]] = []
     for root in project_packs(source).values():
@@ -888,7 +810,6 @@ def _source_pack_profiles(source: Path) -> list[dict[str, object]]:
         if isinstance(document, dict):
             profiles.append(document)
     return profiles
-
 def reidentify_pack_addons(
     project: Path,
     source: Path,
@@ -949,14 +870,12 @@ def reidentify_pack_addons(
         elif distribution_id in user_ids:
             select |= users
     return select, drop
-
 def entry_requires(found: dict[str, dict[str, object]], name: str) -> list[str]:
     manifest = found[name]["manifest"]
     requires = manifest.get("requires", []) if isinstance(manifest, dict) else []
     if not isinstance(requires, list):
         return []
     return [item for item in requires if isinstance(item, str)]
-
 def _load_engine_detect(source: Path):
     """Optional engine detector beside this installer, or in the materialized source."""
     pack = packs_root(checkout_root())
@@ -989,7 +908,6 @@ def _load_engine_detect(source: Path):
             sys.modules[spec.name] = _prev
         raise
     return module
-
 def plan_install(
     project: Path,
     source: Path,
@@ -1025,11 +943,9 @@ def plan_install(
     wanted = set(requested or ()) | catalog.environment_names(environ)
     selected = catalog.resolve(found, wanted, removed_set, persisted)
     return catalog.distribution(found, selected, DEFAULT_DISTRIBUTION), tuple(selected)
-
 def detect_distribution(project: Path, source: Path) -> str:
     """Distribution this project reidentifies to. Portable when it is neither pack home nor user."""
     return plan_install(project, source)[0]
-
 def suggest_addons(project: Path, source: Path, selected: tuple[str, ...] = ()) -> list[str]:
     """Add-ons whose project pack predicate matches; printed as a tip, never installed."""
     declared = project_maven_ids(project)
@@ -1047,11 +963,9 @@ def suggest_addons(project: Path, source: Path, selected: tuple[str, ...] = ()) 
         if wanted and wanted & declared:
             suggestions.append(name)
     return sorted(suggestions)
-
 def addon_tip(names: list[str]) -> str:
     flags = " ".join(f"--with-{name}" for name in names)
     return f"ChaosEngine tip: this project matches optional add-ons; add {flags} to install them."
-
 def load_distribution(source: Path, distribution: str) -> tuple[dict[str, object], str]:
     try:
         policy = distribution_catalog(source)[distribution]
@@ -1084,7 +998,6 @@ def load_distribution(source: Path, distribution: str) -> tuple[dict[str, object
         raise ValueError(f"ChaosEngine distribution profile is incomplete: {profile}")
     encoded = json.dumps(policy, sort_keys=True, separators=(",", ":")).encode()
     return policy, hashlib.sha256(encoded).hexdigest()
-
 def _validated_capabilities(value: object) -> dict[str, dict[str, str]]:
     if not isinstance(value, dict):
         raise ValueError("ChaosEngine capability policy is invalid")
@@ -1099,7 +1012,6 @@ def _validated_capabilities(value: object) -> dict[str, dict[str, str]]:
             raise ValueError("ChaosEngine capability policy is invalid")
         result[name] = {field: str(descriptor[field]) for field in sorted(CAPABILITY_FIELDS)}
     return result
-
 def load_capability_policy(source: Path, distribution: str) -> tuple[dict[str, dict[str, str]], str]:
     policy, _ = load_distribution(source, distribution)
     profile_name = str(policy["profile"])
@@ -1120,9 +1032,6 @@ def load_capability_policy(source: Path, distribution: str) -> tuple[dict[str, d
         raise ValueError("ChaosEngine capability policy does not cover every component")
     encoded = json.dumps(merged, sort_keys=True, separators=(",", ":")).encode()
     return merged, hashlib.sha256(encoded).hexdigest()
-
-# Source-repo CI and historical retros. Consumer runtime and portable tests
-# still need the validators, the version helper, and the linked detail notes.
 _ORIGIN_ONLY_CI = frozenset({
     "scripts/ci/watch_upstream_pins.py",
     "scripts/ci/installer_contract_cell.py",
@@ -1137,14 +1046,11 @@ _ORIGIN_ONLY_DETAIL_FILES = frozenset({
     "references/details/likeness_record_train.py",
     "references/details/showcase-film-slate.md",
 })
-
 def is_origin_only(relative: Path) -> bool:
     return (
         relative.parts[:1] == ("guides",)
         or relative.parts[:1] == ("docs",)
         or relative.parts[:2] == ("assets", "brand")
-        # Lesson transcripts, dated rule retros, and studies cite this repo.
-        # They stay in git and out of the portable adopter payload.
         or (
             len(relative.parts) >= 3
             and relative.parts[0] == "references"
@@ -1152,12 +1058,9 @@ def is_origin_only(relative: Path) -> bool:
             and relative.parts[2] in _ORIGIN_ONLY_DETAIL_DIRS
         )
         or relative.as_posix() in _ORIGIN_ONLY_DETAIL_FILES
-        # Installer-contract, maintenance, and pin-watch scripts run in this repo's CI/maint only.
         or relative.as_posix() in _ORIGIN_ONLY_CI
         or relative.parts[:3] == ("scripts", "ci", "contract_http")
         or relative.parts[:2] == ("scripts", "maint")
-        # Repository CI, tests, experiment evidence, and community files belong to
-        # the source repo, not adopters. Experiment transcripts name the host.
         or relative.parts[:1] in {(".github",), ("tests",), ("experiments",), ("graphify-out",)}
         or relative.as_posix() in {
             "README.md",
@@ -1171,7 +1074,6 @@ def is_origin_only(relative: Path) -> bool:
             "references/harness-files.md",
         }
     )
-
 def is_nested_install_artifact(relative: Path) -> bool:
     """Project-level residue an install run inside the portable tree leaves (#6225).
 
@@ -1179,7 +1081,6 @@ def is_nested_install_artifact(relative: Path) -> bool:
     install residue (a nested overlay, host wiring, state receipts), never payload.
     """
     return bool(relative.parts) and relative.parts[0].startswith(".")
-
 def require_disjoint_trees(source: Path, project: Path) -> None:
     """Reject a source that contains the project or sits inside it (#6868)."""
     path = runtime_module(checkout_root(), "harness_mindset.py")
@@ -1198,7 +1099,6 @@ def require_disjoint_trees(source: Path, project: Path) -> None:
             sys.modules[spec.name] = _prev
         raise
     module.require_disjoint_trees(source, project)
-
 def reject_nested_project(project: Path) -> None:
     """Refuse a path that is already inside the overlay directory.
 
@@ -1208,11 +1108,9 @@ def reject_nested_project(project: Path) -> None:
     """
     if INSTALL_DIRECTORY in Path(project).parts:
         raise ValueError(f"refusing to install inside {INSTALL_DIRECTORY}")
-
 def lift_consumer_project(project: Path) -> Path:
     """Return the given project directory. The installer does not climb to a parent."""
     return Path(project).resolve()
-
 def remove_nested_install_artifacts(target: Path) -> list[str]:
     """Delete overlay top-level dot entries and drop them from the manifest (#6225).
 
@@ -1247,7 +1145,6 @@ def remove_nested_install_artifacts(target: Path) -> list[str]:
             if temporary.exists():
                 temporary.unlink()
     return removed
-
 _PRUNED_TOP_DIRS = frozenset({
     "guides",
     "docs",
@@ -1259,7 +1156,6 @@ _PRUNED_TOP_DIRS = frozenset({
 })
 _SHA256_STAT_CACHE: dict[tuple[str, int, int, int, int], str] = {}
 _FORBIDDEN_STAT_CACHE: dict[tuple[str, int, int, int, int, tuple[str, ...]], bool] = {}
-
 def fast_scandir_candidates(
     root: Path,
     *,
@@ -1292,8 +1188,6 @@ def fast_scandir_candidates(
                 continue
             p = Path(entry.path)
             if is_symlink:
-                # Preserve exact rglob("*").is_file() parity: symlinks to files raise in source_files;
-                # broken symlinks or symlinks to dirs are only raised if path.is_file() / link check applies.
                 if p.is_file() or not is_dir:
                     results.append(p)
             elif is_file:
@@ -1302,7 +1196,6 @@ def fast_scandir_candidates(
                 stack.append((p, False))
     results.sort()
     return results
-
 def cached_file_sha256(path: Path) -> str:
     """Stat-keyed SHA-256 cache to avoid re-hashing unchanged payload files across test installs."""
     st = path.stat()
@@ -1312,7 +1205,6 @@ def cached_file_sha256(path: Path) -> str:
         hit = file_sha256(path)
         _SHA256_STAT_CACHE[key] = hit
     return hit
-
 def _cached_has_forbidden_content(path: Path, forbidden_tokens: tuple[str, ...]) -> bool:
     if not forbidden_tokens:
         return False
@@ -1324,7 +1216,6 @@ def _cached_has_forbidden_content(path: Path, forbidden_tokens: tuple[str, ...])
         hit = any(token in content for token in forbidden_tokens)
         _FORBIDDEN_STAT_CACHE[key] = hit
     return hit
-
 def source_files(
     source: Path, distribution: str = DEFAULT_DISTRIBUTION, addons: tuple[str, ...] = ()
 ) -> tuple[Path, ...]:
@@ -1382,10 +1273,6 @@ def source_files(
             raise ValueError(f"source contains a link or reparse point: {relative}")
         if path.is_file():
             relative_text = relative.as_posix().casefold()
-            # Portable keeps personal-identity tokens out of every file. A
-            # non-portable distribution is the project install: a selected
-            # add-on is the explicit opt-in and may name the project owner.
-            # Core files of that distribution stay under the same token guard.
             project_addon = distribution != DEFAULT_DISTRIBUTION and selected_addon_payload(
                 relative, addons
             )
@@ -1403,7 +1290,6 @@ def source_files(
     if not runtime_files <= packaged:
         raise ValueError("ChaosEngine distribution runtime inventory is incomplete")
     return tuple(files)
-
 def verify_staged_payload(stage: Path, ownership: dict[str, str]) -> None:
     staged = {
         path.relative_to(stage).as_posix(): cached_file_sha256(path)
@@ -1412,7 +1298,6 @@ def verify_staged_payload(stage: Path, ownership: dict[str, str]) -> None:
     }
     if staged != ownership:
         raise ValueError("staged payload does not match the immutable ownership plan")
-
 def load_manifest(target: Path) -> dict[str, object]:
     try:
         manifest = json.loads((target / MANIFEST_NAME).read_text(encoding="utf-8"))
@@ -1449,9 +1334,6 @@ def load_manifest(target: Path) -> dict[str, object]:
         encoded = json.dumps(validated, sort_keys=True, separators=(",", ":")).encode()
         known = set(validated)
         extras = known - CAPABILITY_COMPONENTS
-        # Older receipts may name optional companions this contract no longer
-        # ships. Verify the stored digest, then drop those extras so doctor
-        # does not probe or require them. Unknown required names still fail.
         if extras and any(validated[name].get("taskImpact") != "optional" for name in extras):
             raise ValueError("ChaosEngine manifest has an invalid capability policy")
         if capability_digest != hashlib.sha256(encoded).hexdigest():
@@ -1459,9 +1341,6 @@ def load_manifest(target: Path) -> dict[str, object]:
         for name in extras:
             validated.pop(name, None)
         known = set(validated)
-        # Forward-compatible read: older trees may omit newly added optional
-        # components. Required components must still be present so
-        # upgrade can keep a verifiable backup for rollback (#5613).
         missing = CAPABILITY_COMPONENTS - known
         if missing:
             defaults = legacy_capability_policy()
@@ -1472,17 +1351,14 @@ def load_manifest(target: Path) -> dict[str, object]:
         manifest["capabilities"] = validated
     manifest["source"] = normalized_source
     return manifest
-
 def is_generated_python_cache(relative: Path) -> bool:
     return "__pycache__" in relative.parts or relative.suffix == ".pyc"
-
 def is_generated_runtime_file(relative: Path) -> bool:
     """Generated runtime files under .chaos-engine/ are not packaged ownership (#6532, #893).
 
     Packaged modules live in that directory too. Only generated runtime files/manifests are exempt.
     """
     return relative.as_posix() in {"runtime/entry-stamp", "manifests/skills-integrity.sha256"}
-
 def is_addon_receipt(relative: Path) -> bool:
     """Add-on receipts record the skills pin and are rewritten after publish.
 
@@ -1491,7 +1367,6 @@ def is_addon_receipt(relative: Path) -> bool:
     """
     parts = relative.parts
     return len(parts) == 3 and parts[0] == "addons" and parts[2] == "receipt.json"
-
 def payload_ownership(
     source: Path, files: tuple[Path, ...] | list[Path]
 ) -> tuple[dict[str, str], list[Path], list[Path]]:
@@ -1507,7 +1382,6 @@ def payload_ownership(
         payload_relative(source, path).as_posix(): cached_file_sha256(path) for path in payload_files
     }
     return ownership, payload_files, receipt_files
-
 def copy_owned_payload(
     stage: Path,
     source: Path,
@@ -1527,7 +1401,6 @@ def copy_owned_payload(
         destination = stage / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, destination)
-
 def is_worktree_materialize_bookkeeping(relative: Path) -> bool:
     """Linked-worktree materialize bookkeeping is not packaged ownership.
 
@@ -1536,11 +1409,9 @@ def is_worktree_materialize_bookkeeping(relative: Path) -> bool:
     on every linked worktree after upgrade-session.
     """
     return relative.as_posix() == ".overlay-materialize.json"
-
 def is_retro_export_file(relative: Path) -> bool:
     """Git-tracked retro exports under ``.chaos-engine/retro/`` are runtime data, not core drift (#895)."""
     return relative.as_posix() in {"retro/rules.json", "retro/ledger.jsonl"}
-
 def ownership_record(files: dict[str, str]) -> dict[str, str]:
     """Drop add-on receipts and runtime retro exports from a manifest file map.
 
@@ -1555,7 +1426,6 @@ def ownership_record(files: dict[str, str]) -> dict[str, str]:
             and (is_addon_receipt(PurePosixPath(path)) or is_retro_export_file(PurePosixPath(path)))
         )
     }
-
 def installed_payload(target: Path) -> dict[str, str]:
     reject_link_or_reparse(target)
     payload: dict[str, str] = {}

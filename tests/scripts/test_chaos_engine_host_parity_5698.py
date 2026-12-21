@@ -1,7 +1,5 @@
 """Host parity #5698: one router, catalog, CLI-over-MCP, project-mode, hooks."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import re
@@ -9,7 +7,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -18,17 +15,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import vendor_root, hooks_root, manifest_path, runtime_root, skills_root, references_root  # noqa: E402
 from runtime import harness_index  # noqa: E402
-
 def _module_text(path: Path) -> str:
     parts = path.parent / f"{path.stem}_parts"
     chunks = [path.read_text(encoding="utf-8")]
     if parts.is_dir():
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
-
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
 from tests.scripts.overlay_in_temp import lazy_session_overlay  # noqa: E402
-
 OVERLAY = lazy_session_overlay(ROOT)
 CANONICAL = skills_root(ROOT) / "chaos-engine/SKILL.md"
 CATALOG = references_root(ROOT) / "catalog.md"
@@ -37,9 +31,7 @@ HOOK_MAP = references_root(ROOT) / "hook-trigger-map.md"
 ROLES = references_root(ROOT) / "roles.md"
 SKILLS_ROOT = skills_root(ROOT)
 VENDOR_SKILLS = (vendor_root(ROOT) / "caveman/skills/caveman", vendor_root(ROOT) / "ponytail/skills/ponytail", )
-
 CONTRACT_MARKERS = ("## Iron laws", "### Ethical conduct", "EC1: Tell the truth", "## Operating contract", )
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -48,7 +40,6 @@ def load(path: Path, name: str):
         raise ImportError(f"unable to load {path}")
     spec.loader.exec_module(module)
     return module
-
 def catalog_rows(skill_text: str) -> dict[str, dict[str, str]]:
     """Parse `| name | kind | family | path | description |` rows from render_brain_catalog."""
     rows: dict[str, dict[str, str]] = {}
@@ -65,7 +56,6 @@ def catalog_rows(skill_text: str) -> dict[str, dict[str, str]]:
             continue
         rows[name] = {"description": description, "path": path}
     return rows
-
 class HostParity5698Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -76,7 +66,6 @@ class HostParity5698Tests(unittest.TestCase):
         cls.index = json.loads(manifest_path(ROOT, "harness-index.json").read_text(encoding="utf-8"))
         cls.catalog = harness_index.render_brain_catalog(cls.index)
         cls.hooks_doc = (references_root(ROOT) / "lifecycle-hooks.md").read_text(encoding="utf-8")
-
     def test_router_catalog_lists_every_skill_and_role(self):
         self.assertIn("chaos-engine tool brain catalog", self.skill)
         rows = catalog_rows(self.catalog)
@@ -93,7 +82,6 @@ class HostParity5698Tests(unittest.TestCase):
         for heading in role_headings:
             slug = re.sub(r"[^a-z0-9]+", "-", heading.strip().casefold()).strip("-")
             self.assertTrue(any(slug in key.casefold() or heading.casefold() in key.casefold() for key in rows), f"role missing from catalog: {heading}", )
-
     def test_companions_are_cataloged_not_body_loaded_by_default(self):
         lowered = (self.skill + "\n" + self.hooks_doc).casefold()
         self.assertNotIn("load both companion skills at the start of every task", lowered)
@@ -101,8 +89,6 @@ class HostParity5698Tests(unittest.TestCase):
         rows = catalog_rows(self.catalog)
         self.assertIn("caveman", rows)
         self.assertIn("ponytail", rows)
-
-
     def test_role_adapters_load_canonical_router_not_agents_pointer(self):
         for path in sorted((OVERLAY / ".claude/agents").glob("*.md")):
             text = path.read_text(encoding="utf-8")
@@ -113,14 +99,12 @@ class HostParity5698Tests(unittest.TestCase):
             self.assertIn("chaos-engine/references/delegate-card.md", text)
             self.assertNotIn(".agents/skills/chaos-engine/SKILL.md", text)
             self.assertNotIn(".agents/skills/chaos-engine/SKILL.md", text)
-
     def test_agents_skill_pointer_cannot_drift_from_canonical(self):
         pointer = (OVERLAY / ".agents/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("chaos-engine/skills/chaos-engine/SKILL.md", pointer)
         self.assertNotIn("## Iron laws", pointer)
         source = _module_text(runtime_root(ROOT) / "hosts.py")
         self.assertNotIn('before.get(".agents/skills/chaos-engine/SKILL.md")', source, )
-
     def test_cli_owned_graphify_mcp_is_refused_github_mcp_is_left_in_place(self):
         for server in ("github", "github-gh", "github_gh"):
             with self.subTest(server=server):
@@ -133,7 +117,6 @@ class HostParity5698Tests(unittest.TestCase):
         self.assertIn("leave existing GitHub MCP", self.policy.HEAL_PROMPT)
         self.assertIn("CLI over MCP when both exist", self.policy.HEAL_PROMPT)
         self.assertIn("Default MCP catalog never includes GitHub MCP", self.policy.HEAL_PROMPT)
-
     def test_existing_github_mcp_in_project_overlay_does_not_conflict(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -141,7 +124,6 @@ class HostParity5698Tests(unittest.TestCase):
             ids = self.policy.collect_server_ids(project, home=project / "home")
             self.assertIsNone(self.policy.cli_owned_conflict_error(ids))
             self.assertIsNone(self.policy.project_mcp_policy_error(project))
-
     def test_default_owned_servers_never_include_github_mcp(self):
         servers = self.hosts.owned_servers()
         for name in servers:
@@ -154,7 +136,6 @@ class HostParity5698Tests(unittest.TestCase):
         self.assertEqual({"command": "npx"}, default["mcpServers"]["github"])
         self.assertNotIn("chaosengine-memory", default["mcpServers"])  # #6199 opt-in
         self.assertNotIn("github-gh", self.hosts.owned_servers())
-
     def test_default_owned_servers_never_include_shaft_product_mcp(self):
         servers = self.hosts.owned_servers()
         self.assertNotIn("shaft-mcp", servers)
@@ -164,7 +145,6 @@ class HostParity5698Tests(unittest.TestCase):
         after = json.loads(self.hosts.json_content(before).decode("utf-8"))
         self.assertEqual({"command": "java", "args": ["-jar", "shaft-mcp.jar"]}, after["mcpServers"]["shaft-mcp"], )
         self.assertNotIn("shaft-mcp", self.hosts.owned_servers())
-
     def test_instruction_block_matches_heal_prompt(self):
         block = self.hosts.instruction_block("chaos-engine")
         self.assertIn("Prefer gh for GitHub when gh exists and is configured", block)
@@ -172,8 +152,6 @@ class HostParity5698Tests(unittest.TestCase):
         self.assertIn("Default MCP catalog never includes GitHub MCP", block)
         self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", block)
         self.assertIn("Use `harness/tool.py` here, or `.chaos-engine/tool.py` when installed, " "for the project-local Memory, MemPalace, and Graphify tools.", block, )
-
-
     def test_hook_trigger_map_names_event_hosts_and_mode(self):
         text = HOOK_MAP.read_text(encoding="utf-8")
         required = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "SubagentStop", "PreCompact", "SessionEnd", )
@@ -185,7 +163,6 @@ class HostParity5698Tests(unittest.TestCase):
         self.assertIn("Grok", text)
         self.assertIn("SessionStart stdout", text)
         self.assertRegex(text, r"(?i)PostToolUse.*silent|silent.*PostToolUse")
-
     def test_caveman_project_mode_skips_user_config_fallthrough(self):
         activate = (vendor_root(ROOT) / "caveman/src/hooks/caveman-activate.js").read_text(encoding="utf-8")
         config = (vendor_root(ROOT) / "caveman/src/hooks/caveman-config.js").read_text(encoding="utf-8")
@@ -193,7 +170,6 @@ class HostParity5698Tests(unittest.TestCase):
             self.assertIn("ChaosEngine project mode", text)
             self.assertIn("isChaosEngineProject", text)
             self.assertIn("project mode only", text.casefold())
-
     def test_user_instruction_conflict_detected_in_temp_home(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -207,27 +183,22 @@ class HostParity5698Tests(unittest.TestCase):
             error = self.policy.user_instruction_conflict_error(project, home=home)
             self.assertIsNotNone(error)
             self.assertIn("duplicates the project instruction block", error)
-
 class HostParity5780AndMatrixTests(unittest.TestCase):
     """Consolidated #5780-#5785 and conformance-matrix host parity checks."""
-
     def test_mcp_strip_portable_maven_plugins_traces_grok_and_matrix(self):
         import os
         from unittest import mock
-
         def _load(name: str, path: Path):
             spec = importlib.util.spec_from_file_location(name, path)
             mod = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = mod
             spec.loader.exec_module(mod)
             return mod
-
         policy = _load("ce_mcp_policy_5780", runtime_root(ROOT) / "mcp_policy.py")
         learn = _load("ce_learn_traces_5780", runtime_root(ROOT) / "learn_traces.py")
         hosts = _load("ce_hosts_5780", runtime_root(ROOT) / "hosts.py")
         clear_env = {"CLAUDE_CONFIG", "CODEX_HOME", "GROK_HOME", "GEMINI_HOME", "COPILOT_HOME", "XDG_CONFIG_HOME"}
         clean = {k: v for k, v in os.environ.items() if k not in clear_env}
-
         self.assertIn("when gh auth status succeeds", policy.HEAL_PROMPT)
         self.assertIn("leave existing GitHub MCP", policy.HEAL_PROMPT)
         self.assertNotIn("Leave an existing GitHub MCP config unchanged forever", policy.HEAL_PROMPT)
@@ -248,14 +219,12 @@ class HostParity5780AndMatrixTests(unittest.TestCase):
                 self.assertFalse(res2["ghHealthy"])
                 self.assertEqual([], res2["stripped"])
                 self.assertIn("github", json.loads(claude.read_text(encoding="utf-8"))["mcpServers"])
-
             proj = home / "proj"
             proj.mkdir()
             (proj / ".mcp.json").write_text(json.dumps({"mcpServers": {"maven-tools-mcp": {"command": "/usr/bin/java", "args": ["-jar", "/home/me/.local/share/ChaosEngine/tools/maven-tools-mcp/3.2.0/x.jar"]}}}) + "\n", encoding="utf-8")
             self.assertIn("workstation-absolute", policy.project_absolute_maven_error(proj) or "")
             (proj / ".mcp.json").write_text(json.dumps({"mcpServers": {"maven-tools-mcp": {"command": "python3", "args": [".chaos-engine/tool.py", "maven-tools-mcp"], "cwd": "."}}}) + "\n", encoding="utf-8")
             self.assertIsNone(policy.project_absolute_maven_error(proj))
-
             for bad_dir in ("pdf", "game-chess"):
                 d = proj / ".chaos-engine" / "skills" / bad_dir
                 d.mkdir(parents=True)
@@ -264,7 +233,6 @@ class HostParity5780AndMatrixTests(unittest.TestCase):
             self.assertIsNotNone(err)
             self.assertIn("pdf", err)
             self.assertIn("game-chess", err)
-
             lh = home / "learn_home"
             (lh / ".claude" / "projects" / "-tmp-demo").mkdir(parents=True)
             (lh / ".claude" / "projects" / "-tmp-demo" / "s.jsonl").write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "fix api_key=SECRET123"}}) + "\n" + json.dumps({"type": "assistant", "message": {"role": "assistant", "content": "ok"}}) + "\n", encoding="utf-8")
@@ -281,7 +249,6 @@ class HostParity5780AndMatrixTests(unittest.TestCase):
             all_text = "\n".join(p.read_text(encoding="utf-8") for p in (out / "sessions").glob("*.json"))
             self.assertNotIn("SECRET123", all_text)
             self.assertIn("<redacted>", all_text)
-
         self.assertNotIn("github", hosts.owned_servers())
         self.assertEqual({"keep": {}}, policy.omit_github_from_defaults({"github": {}, "keep": {}}))
         java, jar = Path("/usr/bin/java"), Path("/home/x/.local/share/ChaosEngine/tools/maven-tools-mcp/3.2.0/x.jar")
@@ -304,6 +271,5 @@ class HostParity5780AndMatrixTests(unittest.TestCase):
         enumerated = set(hosts.host_routes())
         self.assertTrue(enumerated and any(h in enumerated for h in matrix_ids))
         self.assertEqual([], sorted(h for h in enumerated if h not in matrix_ids))
-
 if __name__ == "__main__":
     unittest.main()

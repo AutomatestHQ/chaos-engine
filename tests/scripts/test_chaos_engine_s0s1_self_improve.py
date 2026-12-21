@@ -1,7 +1,5 @@
 """Wave S0+S1 (#5653/#5654/#5655/#5656): metrics, silent-verify, CLI-over-MCP, ERL heuristics."""
-
 from __future__ import annotations
-
 import importlib.util
 import io
 import json
@@ -12,7 +10,6 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -20,14 +17,12 @@ from runtime.repo_layout import ensure_import_path, hooks_root, installer_entry,
 ensure_import_path(ROOT)
 CATALOG = references_root(ROOT) / "zero-llm-catalog.md"
 SILENT_DOC = references_root(ROOT) / "execution-workflows.md"
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 class S0S1SelfImproveTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -39,7 +34,6 @@ class S0S1SelfImproveTests(unittest.TestCase):
         cls.learn_session = load(runtime_root(ROOT) / "learning_session.py", "ce_learn_session_s0s1")
         cls.retrieve = load(runtime_root(ROOT) / "retrieve.py", "ce_retrieve_s0s1")
         cls.install = load(installer_entry(ROOT, "install.py"), "ce_install_s0s1")
-
     def test_learning_metrics_aggregates_queue_and_counters(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -82,7 +76,6 @@ class S0S1SelfImproveTests(unittest.TestCase):
             doctor = self.learning.doctor_learning_metrics(project)
             self.assertEqual("healthy", doctor["status"])
             self.assertEqual(1, doctor["submitted"])
-
     def test_silent_verify_success_is_quiet_failure_one_line(self):
         stdout = io.StringIO()
         stderr = io.StringIO()
@@ -98,7 +91,6 @@ class S0S1SelfImproveTests(unittest.TestCase):
         self.assertEqual(2, code)
         self.assertEqual("", stdout.getvalue())
         self.assertEqual("fix: run doctor --fix-next-only\n", stderr.getvalue())
-
     def test_silent_session_start_budget_and_finalize(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -131,7 +123,6 @@ class S0S1SelfImproveTests(unittest.TestCase):
                 self.assertEqual("", completed.stdout)
             finally:
                 os.chdir(cwd)
-
     def test_cli_over_mcp_iron_law_in_catalog_and_session_start(self):
         learn_doc = (references_root(ROOT) / "harness-learn.md").read_text(encoding="utf-8")
         perm_doc = (references_root(ROOT) / "permanent-rules.md").read_text(encoding="utf-8")
@@ -144,7 +135,6 @@ class S0S1SelfImproveTests(unittest.TestCase):
         context = self.lifecycle.session_start_context("tok", "activation")
         self.assertNotIn("CLI-over-MCP", context)  # epic #6342: lean SessionStart
         self.assertLessEqual(len(context.encode("utf-8")), self.lifecycle.SESSION_START_MAX_BYTES)
-
     def test_erl_heuristics_locator_only_and_retrieve_once(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -191,13 +181,11 @@ class S0S1SelfImproveTests(unittest.TestCase):
             self.assertGreaterEqual(result.get("heuristicsExtracted", 0), 1)
             store = self.heuristics.load_index(project)
             self.assertGreaterEqual(len(store["items"]), 2)
-
     def test_doctor_diagnostic_fields_include_learning_metrics(self):
         fields = self.install._DIAGNOSTIC_FIELDS["doctor"]
         self.assertIn("learningMetrics", fields)
         self.assertIn("phaseLedger", fields)
         self.assertIn("ceBrief", fields)
-
     def test_learning_metrics_cli(self):
         completed = subprocess.run(  # nosec B603
             [sys.executable, str(runtime_root(ROOT) / "learning.py"), "metrics", "--project", str(ROOT)],
@@ -209,6 +197,5 @@ class S0S1SelfImproveTests(unittest.TestCase):
         self.assertEqual(0, completed.returncode, msg=completed.stderr)
         payload = json.loads(completed.stdout)
         self.assertEqual("learning-metrics", payload["kind"])
-
 if __name__ == "__main__":
     unittest.main()

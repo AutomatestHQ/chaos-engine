@@ -1,22 +1,17 @@
 """Wave 1 unit tests for AgentFinOps #1085, #1086, #1088."""
 from __future__ import annotations
-
 import hashlib, http.server, json, os, stat, subprocess, sys, threading, time
 from pathlib import Path
 import pytest
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
 ensure_import_path(ROOT); sys.path.insert(0, str(runtime_root(ROOT)))
 import chaoshub_sync as cs, learn_traces as lt, session_token_usage as stu, task_ledger as tl  # noqa: E402
-
 R = "AutomatestHQ/chaos-engine"
 _cmsg = lambda rid, mid, mod, **u: json.dumps({"requestId": rid, "message": {"id": mid, "model": mod, "usage": u}})
-
 @pytest.mark.parametrize("raw,repo,exp", [("12", R, f"{R}#12"), ("#12", f"https://github.com/{R}.git", f"{R}#12"), (f"{R}#1085", "", f"{R}#1085"), (f"https://github.com/{R}/issues/1085?t=1#c", "", f"{R}#1085"), ("https://github.com/AutomatestHQ/chaos-hub/pull/77", "", "AutomatestHQ/chaos-hub#77"), ("12", "", "UNTRACKED"), ("UNTRACKED", R, "UNTRACKED"), ("", R, "UNTRACKED"), ("bad", R, "UNTRACKED")])
 def test_normalize_ticket_key(raw: str, repo: str, exp: str) -> None:
     assert tl.normalize_ticket_key(raw, repo) == exp
-
 def test_resolve_ticket_from_linked_worktree_ledger_and_subagent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "t")); monkeypatch.delenv("CHAOS_ENGINE_TICKET", raising=False)
     bg, wg, wt = tmp_path / "r/.git", tmp_path / "r/.git/worktrees/w", tmp_path / "w"
@@ -32,7 +27,6 @@ def test_resolve_ticket_from_linked_worktree_ledger_and_subagent(tmp_path: Path,
     assert tl.inherit_subagent_ticket("p1", session_id="c1") == f"{R}#1085"
     assert tl.inherit_subagent_ticket("c1", session_id="g1") == f"{R}#1085"
     assert tl.inherit_subagent_ticket("none", workdir=tmp_path / "u") == "UNTRACKED"
-
 def test_session_token_usage_v2_costs_privacy_and_rev(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert stu.SCHEMA_VERSION == 2; monkeypatch.delenv(stu.RECORD_MODEL_ID_ENV, raising=False)
     e0 = stu.record("su", channel="cloud", prompt_tokens=100, completion_tokens=50, project=tmp_path)["events"][0]
@@ -52,11 +46,9 @@ def test_session_token_usage_v2_costs_privacy_and_rev(tmp_path: Path, monkeypatc
     vp = stu._ledger_path("v1", tmp_path); vp.parent.mkdir(parents=True, exist_ok=True)
     vp.write_text(json.dumps({"schemaVersion": 1, "sessionId": "v1", "events": [], "totals": {}}), encoding="utf-8")
     assert stu._load("v1", tmp_path)["schemaVersion"] == 2
-
 @pytest.mark.parametrize("h,ri,cr,cw5,cw1h,exp", [("claude", 100, 50, 20, 10, 100), ("codex", 100, 60, 0, 0, 40), ("gemini", 120, 30, 10, 0, 80), ("opencode", 50, 80, 0, 0, 0), ("cursor", 90, 20, 10, 5, 55)])
 def test_input_token_normalization(h: str, ri: int, cr: int, cw5: int, cw1h: int, exp: int) -> None:
     assert stu.normalize_input_tokens(ri, cache_read=cr, cache_write_5m=cw5, cache_write_1h=cw1h, host=h) == exp
-
 def test_learn_traces_8_hosts_and_parsers(tmp_path: Path) -> None:
     assert len(lt.SUPPORTED_HOSTS) == 8
     assert {h for h, _ in lt.host_roots(tmp_path)} == set(lt.SUPPORTED_HOSTS)
@@ -81,7 +73,6 @@ def test_learn_traces_8_hosts_and_parsers(tmp_path: Path) -> None:
         fp = tmp_path / f"{h}.jsonl"; fp.write_text(json.dumps(row) + "\n", encoding="utf-8")
         hv, _ = lt.read_host_token_events(fp, h, session_id=f"s-{h}")
         assert len(hv) == 1 and hv[0]["host"] == h and len(hv[0]["dedupe_key"]) == 64
-
 def test_chaoshub_sync_noop_token_security_hmac_and_lease(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(cs.URL_ENV, raising=False); t0 = time.perf_counter()
     res = cs.request_sync(tmp_path, spawn=lambda *a, **k: (_ for _ in ()).throw(AssertionError()))
@@ -108,7 +99,6 @@ def test_chaoshub_sync_noop_token_security_hmac_and_lease(tmp_path: Path, monkey
     assert r1["spawned"] is True and r1["pid"] == 42 and (tmp_path / ".chaos-engine-state/sync_dirty").is_file()
     assert seen[0][1]["stdin"] is subprocess.DEVNULL and seen[0][1]["stdout"] is subprocess.DEVNULL
     assert cs.request_sync(tmp_path, spawn=lambda *a, **k: D())["skipped"] == "lease_active"
-
 def test_chaoshub_sync_worker_e2e_mock_server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     tok = tmp_path / "t"; tok.write_text("k\n", encoding="utf-8"); os.chmod(tok, 0o600)
     stu.record("s1", channel="cloud", prompt_tokens=1000, completion_tokens=200, model_id="claude-sonnet-4", subscription=True, project=tmp_path)
@@ -132,7 +122,6 @@ def test_chaoshub_sync_worker_e2e_mock_server(tmp_path: Path, monkeypatch: pytes
     assert cs.load_cached_envelopes(tmp_path)["admin_budgets"]["daily_usd"] == 25.0
     assert cs.load_cached_envelopes(tmp_path)["envelopes"]["P90"] == 6.0
     assert os.name != "posix" or (stat.S_IMODE(cs._envelopes_path(tmp_path).stat().st_mode) & 0o077) == 0
-
 def test_r1_chaoshub_sync_security_and_lease_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     hdrs = cs.sign_request_v3("sec", method="POST", path=cs.SYNC_PATH, body=b"{}", timestamp="1000", nonce="n1")
     for bad_ts in ("nan", "inf", "-inf"):
@@ -176,7 +165,6 @@ def test_r1_chaoshub_sync_security_and_lease_token(tmp_path: Path, monkeypatch: 
     finally: srv.shutdown(); srv.server_close()
     assert r_redir["ok"] is False and "redirect" in str(r_redir.get("error", "")).lower()
     assert r_big == {"ok": False, "error": "response_too_large"}
-
 def test_r1_stu_dedupe_task_ledger_and_learn_traces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "tasks"))
     monkeypatch.delenv("CHAOS_ENGINE_TICKET", raising=False)

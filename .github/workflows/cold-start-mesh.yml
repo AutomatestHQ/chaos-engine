@@ -1,0 +1,26 @@
+name: Cold-start mesh smoke
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - harness/runtime/mesh_onboard.py
+      - harness/tool.py
+      - .github/workflows/cold-start-mesh.yml
+
+permissions:
+  contents: read
+
+jobs:
+  cold-start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.14"
+      - name: Zero-author cold-start mesh check
+        run: |
+          env -i PATH="$PATH" HOME="$(mktemp -d)" python3 harness/tool.py pair --mesh --out /tmp/mesh-pair.json
+          env -i PATH="$PATH" HOME="$(mktemp -d)" python3 harness/tool.py pair cold-start

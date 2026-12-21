@@ -1,7 +1,5 @@
 """Always-loaded entry bytes match the recorded budget."""
-
 from __future__ import annotations
-
 import json
 import os
 import subprocess
@@ -9,12 +7,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import manifest_path, references_root, tool_entry  # noqa: E402
-
 class EntryCoverageTest(unittest.TestCase):
     def test_entry_full_matches_always_loaded_budget(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -38,6 +34,5 @@ class EntryCoverageTest(unittest.TestCase):
         budget = json.loads((manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8"))
         measured = len(stdout) + len(bot) + len(agents)
         self.assertEqual(budget["bytes"], measured)
-
 if __name__ == "__main__":
     unittest.main()

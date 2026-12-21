@@ -139,20 +139,16 @@ def test_size_failures_default_omits_untracked_includes_flag(tmp_path: Path) -> 
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
         env.pop(key, None)
     subprocess.run(["git", "-C", str(repo), "init"], check=True, env=env, capture_output=True, )
-    # Remove the corrupt index so git add works properly
     (repo / ".git" / "index").unlink(missing_ok=True)
     subprocess.run(["git", "-C", str(repo), "add", "committed.py"], check=True, env=env, capture_output=True, )
-    # Create a .gitignore that ignores ignore_me.py
     (repo / ".gitignore").write_text("ignore_me.py\n", encoding="utf-8")
     (repo / "ignore_me.py").write_text("ignored = True\n", encoding="utf-8")
-    # Default: only tracked files
     found_default = hygiene.size_failures(repo, file_cap=10, byte_cap=1024 * 1024)
     assert found_default == []
     census_default = hygiene._census_paths(repo)
     assert "committed.py" in census_default
     assert "extra.py" not in census_default
     assert "ignore_me.py" not in census_default
-    # With include_untracked: untracked included, ignored still excluded
     found_untracked = hygiene.size_failures(repo, file_cap=10, byte_cap=1024 * 1024, include_untracked=True)
     assert found_untracked == []
     census_untracked = hygiene._census_paths(repo, include_untracked=True)
@@ -293,7 +289,6 @@ def test_installer_output_goldens_stay_within_cap() -> None:
         assert len([path for path in frames.iterdir() if path.is_file()]) <= 4
 def test_issue_653_ci_hygiene_workflows_and_red_head_analyst_gate(tmp_path: Path) -> None:
     import time
-    # Wave 1: tracked-only overlay_pre_push skips .opencode/node_modules (2000+ JSONs) & untracked entities.json
     repo = tmp_path / "repo"
     repo.mkdir()
     env = {k: v for k, v in os.environ.items() if k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}}
@@ -338,7 +333,6 @@ def test_issue_653_ci_hygiene_workflows_and_red_head_analyst_gate(tmp_path: Path
     (nongit / "tests" / "scripts" / "quarantine.txt").write_text("tests/scripts/test_a.py  # issue-123\n", encoding="utf-8")
     q_count2, q_fail2 = hygiene.quarantine_audit(nongit)
     assert q_count2 == 1 and q_fail2 == []
-    # Wave 3 / #708: Windows & macOS workflow deduplication and 6->2 macOS VM budget
     win_yml = (ROOT / ".github" / "workflows" / "install-windows.yml").read_text(encoding="utf-8")
     assert "ChaosEngine/installer-revamp" not in win_yml
     assert "./.github/actions/setup-py" in win_yml
@@ -351,7 +345,6 @@ def test_issue_653_ci_hygiene_workflows_and_red_head_analyst_gate(tmp_path: Path
     assert "--verify-no-stranded-tests" in ci_yml
     assert "shard: [1, 2, 3, 4, 5, 6]" in ci_yml
     assert "macOS offline installer tests" in ci_yml
-    # Wave 4: Red-head CI analyst mechanical edit gate (#665)
     sys.path.insert(0, str(ROOT / "harness"))
     from runtime import orchestrator_state, pr_watch  # noqa: E402
     assert pr_watch.classify_rollup({"state": "OPEN", "statusCheckRollup": [{"name": "ci", "state": "PENDING"}]}) == ("pending", [])
@@ -380,7 +373,6 @@ def test_issue_673_efficiency_gates_duplicate_stems_and_size_cap_discipline(tmp_
     bad = hygiene.size_cap_bump_failures(fake, byte_cap=99999999, base_cap=100)
     assert any("Measured census" in f for f in bad)
     assert any("consolidated redundant tests" in f for f in bad)
-    # Pre-done diff efficiency + sibling checklist on real root
     sys.path.insert(0, str(ROOT / "harness"))
     from runtime import pre_done_review  # noqa: E402
     eff = pre_done_review.diff_efficiency_summary(ROOT)
@@ -419,13 +411,11 @@ def test_issue_709_credits_release_and_history_prune_contracts(tmp_path: Path) -
     assert 'derive_commit_version(Path("."), ref="HEAD")' in rel_yml
     assert "should_release" in rel_yml
     assert "CONTRIBUTORS.md" in (ROOT / "scripts" / "maint" / "sync_issue_contributors.py").read_text(encoding="utf-8")
-    # Parent-repo prune tool defaults safely to dry-run and refuses dirty tree on --execute
     proc = subprocess.run([sys.executable, str(ROOT / "scripts" / "maint" / "prune_parent_repo_history.py"), "--repo", str(ROOT), "--json"], cwd=ROOT, capture_output=True, text=True, check=False, timeout=30, )
     assert proc.returncode == 0, proc.stderr
     audit = json.loads(proc.stdout)
     assert audit["totalCommits"] >= audit["retainedCommits"] >= 1
     assert isinstance(audit["legacyTags"], list)
-    # #718 + #719 + #720: pre-#528 RETAIN_PATHS, -m flag, empty LAST_TAG guard, bulk credits & user daemon stop
     import inspect
     from unittest import mock as _mock
     import scripts.maint.prune_parent_repo_history as prune_mod
@@ -496,7 +486,6 @@ def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_
     )
     assert [c["login"] for c in merged_doc["contributors"]] == ["OmarElsheikh1"]
     assert merged_doc["contributors"][0]["id"] == 115443056
-    # Synthetic git repo for 4-tier DAG attribution + non-ancestor rewrite verification
     repo = tmp_path / "repo"
     repo.mkdir()
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
@@ -532,7 +521,6 @@ def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_
     assert "OmarElsheikh-QA" not in log_body and "cursoragent" not in log_body
     assert "115443056+OmarElsheikh1@users.noreply.github.com" in log_body
     assert "11061082+AfnanElnomrosy@users.noreply.github.com" in log_body
-    # _stale_checkout_version_drift allows rewritten non-ancestor coreCommit when upgrading
     sys.path.insert(0, str(ROOT / "installer"))
     import importlib
     install_mod = importlib.import_module("install")
@@ -551,7 +539,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     hr.mkdir(parents=True)
     hh.mkdir(parents=True)
     hru.mkdir(parents=True)
-    # dead_modules scans harness/runtime and harness/rules even without identity.md
     (hr / "orphan_mod.py").write_text("VALUE = 1\n", encoding="utf-8")
     (hru / "orphan_rule.py").write_text("VALUE = 2\n", encoding="utf-8")
     (hr / "used_mod.py").write_text("VALUE = 3\n", encoding="utf-8")
@@ -584,7 +571,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
         assert "plan_pane.py" not in lc_sym and "runtime/plan_pane.py" not in lc_sym and "harness/runtime/plan_pane.py" not in lc_sym
         (hr / "plan_pane.py").write_text("\n".join(["x"] * 1750) + "\n", encoding="utf-8")
         assert sum(p.endswith("plan_pane.py") for p in hygiene.line_ceiling(tmp_path)) == 1
-    # purity_failures covers harness/rules (including FORBIDDEN_RULE_FILES/FORBIDDEN_EXACT_PATHS) and harness/skills without identity.md
     (hru / "lessons_2026_12_01.py").write_text("x = 1\n", encoding="utf-8")
     (hru / "test_quality_gate.py").write_text("x = 1\n", encoding="utf-8")
     (hru / "web_ui_gate.py").write_text("x = 1\n", encoding="utf-8")
@@ -594,7 +580,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     assert "harness/rules/test_quality_gate.py" in purity
     assert "harness/rules/web_ui_gate.py" in purity
     assert "skills/colibri" in purity
-    # direct_session_env_reads uses path-scoped exemptions and detects os.getenv
     (hh / "bad_hook.py").write_text('import os\nSID = os.environ.get("CHAOS_ENGINE_SESSION_ID", "")\n', encoding="utf-8")
     (hh / "user_paths.py").write_text('import os\nSID = os.getenv("CHAOS_ENGINE_SESSION_ID", "")\n', encoding="utf-8")
     (hr / "user_paths.py").write_text('import os\nSID = os.getenv("CHAOS_ENGINE_SESSION_ID", "")\n', encoding="utf-8")
@@ -609,7 +594,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
         encoding="utf-8",
     )
     assert any("Measured census" in f for f in hygiene.size_cap_bump_failures(tmp_path, byte_cap=999, base_cap=100))
-    # check_repo_hygiene.main() prints non-fatal headroom warnings
     mini = tmp_path / "mini"
     mini.mkdir()
     _clean_invariants(mini)
@@ -622,7 +606,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     assert hygiene.main(["--root", str(mini)]) == 0
     out = capsys.readouterr().out
     assert "warning: size_slack < 32768" in out and "warning: tool_py_lines >= 1680" in out
-    # Standalone tool.py load without harness/ on sys.path and with a shadowing runtime package
     import types
     fake_runtime = types.ModuleType("runtime")
     orig_path = list(sys.path)
@@ -652,7 +635,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
             sys.modules["runtime.brain_cli"] = orig_brain
         if orig_layout is not None:
             sys.modules["runtime.repo_layout"] = orig_layout
-    # Live repo invariants: clean direct_session_env_reads, tool.py <= 1600, allowlist entries exist
     assert hygiene.direct_session_env_reads(ROOT) == []
     assert len((ROOT / "harness" / "tool.py").read_text(encoding="utf-8").splitlines()) <= 1600
     allow_lines = [
@@ -791,7 +773,6 @@ def test_bare_exec_module_flags_post_control_flow_bare_second_call(tmp_path: Pat
     for rel, (_src, ok_line, bad_line) in cases.items():
         assert f"{rel}:{bad_line}:exec_module" in hits, hits
         assert f"{rel}:{ok_line}:exec_module" not in hits, hits
-    # #1024: registered exec_module without BaseException rollback must be flagged
     no_be = tmp_path / "harness" / "sample" / "no_be.py"
     no_be.parent.mkdir(parents=True, exist_ok=True)
     no_be.write_text(

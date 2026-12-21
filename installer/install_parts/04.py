@@ -20,7 +20,6 @@ def activation_proof_from_clients(clients: dict[str, object]) -> dict[str, objec
             }
         proof[host] = entry
     return proof
-
 def apply_plugin_client_health(
     result: dict[str, object],
     project: Path,
@@ -97,7 +96,6 @@ def apply_plugin_client_health(
                 f"Run `{_doctor_python_cli()} .chaos-engine/install.py repair "
                 "--component plugins`, restart the client, then rerun doctor."
             )
-
 def required_component_statuses(document: dict[str, object]) -> dict[str, str]:
     """Return required-component name→status map shared by verify/doctor/CE-INSTALL-FAILED."""
     components = document.get("components")
@@ -113,29 +111,23 @@ def required_component_statuses(document: dict[str, object]) -> dict[str, str]:
         if isinstance(status, str):
             result[name] = status
     return result
-
 DOCTOR_NON_ESCALATING_STATUSES = frozenset({
     "healthy",
     "compatible-legacy",
     "sync-advisory",
     "degraded",
 })
-
-# Soft/advisory statuses that must never retain install-failure heal-handoff fixNext (#5831).
 DOCTOR_SOFT_STATUSES = frozenset({
     "compatible-legacy",
     "sync-advisory",
     "degraded",
 })
-
 def _load_stores_module():
     import runpy
-
     return runpy.run_path(
         str(runtime_module(checkout_root(), "stores.py")),
         run_name="_chaos_engine_install_stores",
     )
-
 def _apply_shared_store_doctor(project: Path, components: object) -> None:
     """Attach shared-cache freshness. A missing cache stays the setup plan."""
     if not isinstance(components, dict):
@@ -166,13 +158,11 @@ def _apply_shared_store_doctor(project: Path, components: object) -> None:
             hint = None
         if hint:
             mempalace["migrationHint"] = hint
-
 def _running_under_tests() -> bool:
     if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("PYTEST_XDIST_WORKER") or "pytest" in sys.modules:
         return True
     argv = " ".join(sys.argv)
     return "unittest" in argv or "tests/scripts" in argv or "pytest" in argv
-
 def same_consumer_location(left: Path | str, right: Path | str) -> bool:
     """True when two consumer paths name the same directory.
 
@@ -181,13 +171,11 @@ def same_consumer_location(left: Path | str, right: Path | str) -> bool:
     private alias. Those aliases are the same location. A different directory
     component is not.
     """
-
     def parts(value: Path | str) -> list[str]:
         text = str(value).replace("\\", "/")
         if text.startswith("/private/"):
             text = text[len("/private") :]
         return [part for part in text.split("/") if part]
-
     left_parts = parts(left)
     right_parts = parts(right)
     if len(left_parts) != len(right_parts):
@@ -196,12 +184,10 @@ def same_consumer_location(left: Path | str, right: Path | str) -> bool:
         _path_component_equivalent(one, other)
         for one, other in zip(left_parts, right_parts)
     )
-
 def _path_component_equivalent(left: str, right: str) -> bool:
     if left.casefold() == right.casefold():
         return True
     return _windows_short_name_matches(left, right) or _windows_short_name_matches(right, left)
-
 def _windows_short_name_matches(short: str, long: str) -> bool:
     """8.3 stems keep the first six alphanumeric characters of the long name."""
     match = re.fullmatch(r"(.{1,6})~\d+", short)
@@ -212,7 +198,6 @@ def _windows_short_name_matches(short: str, long: str) -> bool:
     if len(cleaned) <= len(prefix):
         return False
     return cleaned.casefold().startswith(prefix.casefold())
-
 def refresh_stale_graph(project: Path, *, stores=None) -> str:
     """Rebuild an existing shared graph that no longer matches the default-branch tip.
 
@@ -247,7 +232,6 @@ def refresh_stale_graph(project: Path, *, stores=None) -> str:
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         return f"skipped: {error}"
     return "refreshed"
-
 def _auto_repair_graphify_after_upgrade(project: Path) -> None:
     """Best-effort account graphify reinstall used when refresh left it degraded."""
     target = Path(project) / INSTALL_DIRECTORY
@@ -265,7 +249,6 @@ def _auto_repair_graphify_after_upgrade(project: Path) -> None:
         controller.install_account_dependencies(project, specification)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         return
-
 def _refresh_shared_store(project: Path, component: str) -> str:
     """Refresh one shared store after CLI repair. Failure does not undo the CLI repair."""
     argv = " ".join(sys.argv)
@@ -277,7 +260,6 @@ def _refresh_shared_store(project: Path, component: str) -> str:
     except (OSError, RuntimeError, ValueError) as error:
         return f"skipped: {error}"
     return "current"
-
 def _install_secret_guard(project: Path, target: Path) -> dict[str, object] | None:
     """#7177: wire the secret guard into git pre-commit and pre-push. Tests do not touch real clones."""
     argv = " ".join(sys.argv)
@@ -310,7 +292,6 @@ def _install_secret_guard(project: Path, target: Path) -> dict[str, object] | No
         return {"status": "failed", "reason": type(error).__name__}
     finally:
         sys.dont_write_bytecode = previous
-
 def _repair_secret_guard(project: Path) -> dict[str, object]:
     """Point core.hooksPath at the generated directory, chaining the previous path."""
     hooks = runtime_module(checkout_root(), "git_hooks.py")
@@ -331,14 +312,11 @@ def _repair_secret_guard(project: Path) -> dict[str, object]:
         raise
     result = module.install_secret_guard(Path(project), guard)
     return {"status": "repaired", "component": "secret-guard", "action": "hooks-path", "guard": result}
-
 class _NoSecretGuard(argparse.Action):
     """``--no-secret-guard``: the same switch as ``CHAOS_ENGINE_SECRET_GUARD=0``."""
-
     def __call__(self, parser, namespace, values, option_string=None):
         setattr(namespace, self.dest, True)
         os.environ["CHAOS_ENGINE_SECRET_GUARD"] = "0"
-
 def _install_store_schedule(project: Path) -> None:
     """Real-install side effects that tests never touch: the secret guard hooks, then the daily timer.
 
@@ -363,7 +341,6 @@ def _install_store_schedule(project: Path) -> None:
         _load_stores_module()["install_schedule"](project)
     except (OSError, RuntimeError, ValueError):
         return
-
 def _uninstall_store_schedule(project: Path) -> None:
     """Remove the daily store-refresh timer when uninstalling the last scheduled project (#807)."""
     if os.environ.get("CHAOS_ENGINE_STORE_SCHEDULE", "1").strip().casefold() in {
@@ -379,7 +356,6 @@ def _uninstall_store_schedule(project: Path) -> None:
             fn(project)
     except (OSError, RuntimeError, ValueError):
         return
-
 def account_dependency_records_healthy(records: object) -> bool:
     """True when every required account tool is healthy.
 
@@ -388,16 +364,13 @@ def account_dependency_records_healthy(records: object) -> bool:
     """
     if not isinstance(records, dict):
         return False
-
     def _ok(item: object) -> bool:
         if not isinstance(item, dict):
             return False
         if item.get("taskImpact") == "optional" and item.get("status") in {"absent", "skipped"}:
             return item.get("action") != "blocked"
         return item.get("status") == "healthy" and item.get("action") != "blocked"
-
     return all(_ok(item) for item in records.values())
-
 def component_escalates_overall(item: dict[str, object]) -> bool:
     """Return True when one component should flip overall doctor to recovery-required.
 
@@ -418,11 +391,9 @@ def component_escalates_overall(item: dict[str, object]) -> bool:
         return False
     if status in DOCTOR_NON_ESCALATING_STATUSES:
         return False
-    # Advisory absences (e.g. gh CLI) are info-only; hard advisory fails still escalate.
     if status == "absent" and impact in {"advisory", "required-when-indexed"}:
         return False
     return True
-
 def reconcile_doctor_overall_status(result: dict[str, object]) -> None:
     """Recompute overall status from components; soft/advisory never force recovery."""
     components = result.get("components")
@@ -434,20 +405,16 @@ def reconcile_doctor_overall_status(result: dict[str, object]) -> None:
     ):
         result["status"] = "recovery-required"
         return
-    # Hosts top-level may still be hard-failed (receipt drift etc.).
     hosts = result.get("hosts")
     if isinstance(hosts, dict):
         host_status = str(hosts.get("status") or "healthy")
         if host_status not in DOCTOR_NON_ESCALATING_STATUSES and host_status != "not-detected":
-            # Keep existing recovery when hosts themselves are hard-failed.
             if host_status in {"recovery-required", "broken", "absent"}:
                 result["status"] = "recovery-required"
                 return
     current = str(result.get("status") or "healthy")
     if current == "recovery-required":
-        # Downgrade false escalations caused solely by soft/advisory component states.
         result["status"] = "healthy"
-
 def status_subset_of_doctor(
     status_doc: dict[str, object], doctor_doc: dict[str, object]
 ) -> list[str]:
@@ -469,7 +436,6 @@ def status_subset_of_doctor(
         if rank.get(status_value, 0) > rank.get(doctor_status, 0):
             violations.append(name)
     return sorted(violations)
-
 def _promote_hosts_into_components(result: dict[str, object], components: dict[str, dict[str, object]]) -> None:
     """Surface top-level hosts failures as a component row (#2026.10.31.4)."""
     hosts = result.get("hosts")
@@ -486,7 +452,6 @@ def _promote_hosts_into_components(result: dict[str, object], components: dict[s
         if key in hosts:
             row[key] = hosts[key]
     components["hosts"] = row
-
 def _finalize_doctor_component_rows(
     result: dict[str, object],
     project: Path,
@@ -501,9 +466,7 @@ def _finalize_doctor_component_rows(
     if any(component_escalates_overall(item) for item in components.values()):
         result["status"] = "recovery-required"
     elif result.get("status") == "recovery-required":
-        # Soft/advisory-only findings must not keep a prior false overall escalation.
         result["status"] = "healthy"
-
 def _apply_host_adapter_drift(
     result: dict[str, object],
     *,
@@ -522,7 +485,6 @@ def _apply_host_adapter_drift(
     hosts_row.setdefault("code", "CE_HOST_ADAPTER_DRIFT")
     if host_error is not None:
         hosts_row.setdefault("detail", str(host_error))
-
 def _verify_hosts_into_doctor_result(
     result: dict[str, object],
     project: Path,
@@ -565,7 +527,6 @@ def _verify_hosts_into_doctor_result(
         _apply_host_adapter_drift(result, host_adapter_drift=True)
     if result["hosts"]["status"] != "healthy":  # type: ignore[index]
         result["status"] = "recovery-required"
-
 _HOOK_SURFACES = None
 _KERNEL_CAPS = None
 _CORE_HOOK_SCRIPTS = (
@@ -595,7 +556,6 @@ _SELF_ENFORCED_COMMANDS = (
     "resume",
     "maintain",
 )
-
 def _grok_bot_user_skill_root(home: Path | None = None) -> Path:
     """Use the existing grok-bot user skill root. Do not add another home path."""
     path = runtime_module(checkout_root(), "mcp_policy.py")
@@ -617,7 +577,6 @@ def _grok_bot_user_skill_root(home: Path | None = None) -> Path:
         if host == "grok-bot":
             return root
     raise RuntimeError("grok-bot user skill root is missing")
-
 def write_grok_bot_private_skill(home: Path | None = None) -> str:
     """Write the private skill once. An existing file stays. Do not publish it."""
     destination = _grok_bot_user_skill_root(home) / GROK_BOT_PRIVATE_SKILL_NAME / "SKILL.md"
@@ -632,7 +591,6 @@ def write_grok_bot_private_skill(home: Path | None = None) -> str:
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(body, encoding="utf-8")
     return "written"
-
 def _hook_surfaces():
     """Load the canonical 8-host surface map without importing hosts.py."""
     global _HOOK_SURFACES
@@ -654,7 +612,6 @@ def _hook_surfaces():
             raise
         _HOOK_SURFACES = module
     return _HOOK_SURFACES
-
 def _kernel_capabilities():
     """Host Stop support from hooks/kernel.py. Read-only."""
     global _KERNEL_CAPS
@@ -676,7 +633,6 @@ def _kernel_capabilities():
             raise
         _KERNEL_CAPS = module.HOST_CAPABILITIES
     return _KERNEL_CAPS
-
 def _hook_host_supports_stop(host: str) -> bool:
     capability = _kernel_capabilities().get(host)
     if capability is None:
@@ -685,7 +641,6 @@ def _hook_host_supports_stop(host: str) -> bool:
         return True
     aliases = getattr(capability, "event_aliases", {}) or {}
     return any(value == "Stop" for value in aliases.values())
-
 def _instruction_only_rows(targets: tuple[str, ...]) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
     for host in targets:
@@ -705,7 +660,6 @@ def _instruction_only_rows(targets: tuple[str, ...]) -> list[dict[str, object]]:
             row["claimsRulesInstalled"] = False
         rows.append(row)
     return rows
-
 def _instruction_only_detail(rows: list[dict[str, object]]) -> str:
     named: list[str] = []
     for row in rows:
@@ -726,10 +680,8 @@ def _instruction_only_detail(rows: list[dict[str, object]]) -> str:
             "; does not report hook health"
         )
     return detail
-
 def _core_hook_scripts_present(target: Path) -> bool:
     return all((target / relative).is_file() for relative in _CORE_HOOK_SCRIPTS)
-
 def _set_learning_enforcement(hooks: dict[str, object], hosts: list[str]) -> None:
     """Stop only when an expected hook host can fire it. Otherwise the operator self-enforces."""
     session = hooks.get("learningSession")
@@ -742,7 +694,6 @@ def _set_learning_enforcement(hooks: dict[str, object], hosts: list[str]) -> Non
     session["status"] = "advisory"
     session["enforcedBy"] = "self"
     session["gateInstalled"] = False
-
 def _openbot_contract_check(project: Path, target: Path, host_controller: object | None = None) -> dict[str, object]:
     """Verify OpenBot's canonical router skill contract (#260)."""
     checker = getattr(host_controller, "openbot_skill_contract_status", None) if host_controller is not None else None
@@ -777,9 +728,7 @@ def _openbot_contract_check(project: Path, target: Path, host_controller: object
         "retrieveMode": "explicit-retrieve-receipt",
         "claimsHookEnforcement": False,
     }
-
 OPENBOT_INSTRUCTION_CAP = 32000
-
 def _grok_probe_denies_openbot_health(grok_probe: object) -> bool:
     """True when an OpenBot Grok inspect failed or returned hooks []."""
     if not isinstance(grok_probe, dict):
@@ -789,7 +738,6 @@ def _grok_probe_denies_openbot_health(grok_probe: object) -> bool:
     if grok_probe.get("hooksLoaded") is True:
         return False
     return grok_probe.get("status") == "failed" or grok_probe.get("code") == "CE_GROK_INSPECT_FAILED"
-
 def _openbot_instruction_cap_warning(project: Path) -> str | None:
     """Warn when OpenBot would cut the injected instruction file. Do not raise the cap."""
     agents = project / "AGENTS.md"
@@ -807,7 +755,6 @@ def _openbot_instruction_cap_warning(project: Path) -> str | None:
         f"{path.name} is {len(text)} characters. OpenBot injects at most "
         f"{OPENBOT_INSTRUCTION_CAP} characters and cuts the rest."
     )
-
 def _stamp_openbot_instruction_cap(
     project: Path, components: dict[str, dict[str, object]]
 ) -> None:
@@ -821,7 +768,6 @@ def _stamp_openbot_instruction_cap(
     detail = str(hooks.get("detail") or "")
     if warning not in detail:
         hooks["detail"] = (detail + " " + warning).strip()
-
 def _apply_openbot_grok_hook_denial(
     result: dict[str, object], components: dict[str, dict[str, object]]
 ) -> None:
@@ -849,7 +795,6 @@ def _apply_openbot_grok_hook_denial(
     if notice not in prior:
         hooks["detail"] = (notice + " " + prior).strip()
     result["status"] = "recovery-required"
-
 def hook_path_warnings(project: Path, target: Path | None = None) -> list[str]:
     """Warn-only hook path checks. Empty means the installed loader and bytecode look current."""
     project = Path(project)
@@ -912,7 +857,6 @@ def hook_path_warnings(project: Path, target: Path | None = None) -> list[str]:
                 if current_python and current_python != recorded_python:
                     warnings.append("hook bytecode python does not match hook-python")
     return warnings
-
 def precompile_hook_bytecode(project: Path) -> str:
     """Write checked-hash pyc for the hook tree. Install writes even when the env disables import caches."""
     project = Path(project)
@@ -950,7 +894,6 @@ def precompile_hook_bytecode(project: Path) -> str:
             continue
     if python == sys.executable:
         import py_compile
-
         wrote = True
         for path in files:
             try:
@@ -1019,7 +962,6 @@ def precompile_hook_bytecode(project: Path) -> str:
         encoding="utf-8",
     )
     return ""
-
 def _apply_completion_hook_health(
     project: Path,
     target: Path,
@@ -1086,8 +1028,6 @@ def _apply_completion_hook_health(
         hooks["hookHostsMissing"] = missing
         hooks["fixNext"] = "repair --project . --component hooks"
         hooks["hookHostsExpected"] = [paths[host] for host in expected if host in paths]
-        # No selected host: the row stays visible and must not fail the install.
-        # A completion target that is missing still keeps taskImpact required.
         if not targets:
             hooks["taskImpact"] = "advisory"
         if rows:
@@ -1111,7 +1051,6 @@ def _apply_completion_hook_health(
         hooks["completionTargets"] = list(targets)
         hooks["scope"] = "completion-target"
     _set_learning_enforcement(hooks, expected)
-
 def _attach_learning_session_gate(
     components: dict[str, dict[str, object]], target: Path
 ) -> None:
@@ -1146,13 +1085,11 @@ def _attach_learning_session_gate(
                 "(delivery-status or gh pr merge); chaos-engine untouched is not a skip"
             ),
         }
-
 _ROLE_HOST_PREFIXES = (
     (".claude/agents/", "claude", ".claude/agents"),
     (".codex/agents/", "codex", ".codex/agents"),
     (".grok/agents/", "grok", ".grok/agents"),
 )
-
 def _derive_role_expectations(
     project: Path,
     completion_targets: set[str],
@@ -1175,7 +1112,6 @@ def _derive_role_expectations(
                     role_paths.extend((project / agent_dir).glob("chaos-engine-*"))
             break
     return role_paths, expected_roles
-
 def attach_component_status(
     result: dict[str, object],
     project: Path,
@@ -1208,7 +1144,6 @@ def attach_component_status(
     if not adapter_paths:
         try:
             from runtime.hosts import ROLE_ADAPTER_PATHS as _default_role_paths
-
             adapter_paths = _default_role_paths
         except ImportError:
             adapter_paths = ()
@@ -1260,13 +1195,9 @@ def attach_component_status(
         if name == "retrieval-config" and healthy:
             healthy = bool(host_controller.retrieval_configs_healthy(project))
         components[name] = {"status": "healthy" if healthy else "absent", **capabilities[name]}
-    # Learning Session Stop-gate visibility (parity with companion doctor surfaces).
     _attach_learning_session_gate(components, target)
     for name in ("tools", "memory", "mempalace", "graphify"):
         row = {"status": dependency_health, **capabilities[name]}
-        # Skip-tools records provisioning.tools=skipped. A missing runtime without
-        # that marker is a wiped install, not an intentional skip. Store impact
-        # stays real so an invalid palace still escalates.
         if dependency_health == "absent" and tools_were_skipped(target):
             if name == "tools":
                 row["taskImpact"] = "optional"
@@ -1285,8 +1216,6 @@ def attach_component_status(
             components["mempalace"] = {**components["mempalace"], **empty}
     _attach_l84_l92_doctor_findings(project, target, components)
     _apply_shared_store_doctor(project, components)
-    # #6336: judge the version runtime discovery selects (configured JAR, then the
-    # newest verified cache), never a pinned release the installer did not pick.
     selected = getattr(host_controller, "selected_maven_tools_cache_status", None)
     cache_state = (
         selected() if callable(selected) else host_controller.maven_tools_cache_status()
@@ -1295,15 +1224,12 @@ def attach_component_status(
         **cache_state,
         **capabilities["maven-tools-mcp"],
     }
-    # A missing Maven Tools JAR is optional. A present but broken cache on a
-    # repository checkout is required, so doctor names the repair.
     if result.get("distribution") == "repository" and components["maven-tools-mcp"].get("status") != "absent":
         components["maven-tools-mcp"]["taskImpact"] = "required"
     maven_row = components["maven-tools-mcp"]
     if maven_row.get("status") == "invalid" or (
         maven_row.get("status") == "absent" and maven_row.get("taskImpact") == "required"
     ):
-        # #6337: a corrupt (checksum/CRC) or missing JAR has one targeted repair.
         maven_row["fixNext"] = maven_tools_repair_fix_next()
     bundle = read_bundle_options(project)
     for name in ("memory", "mempalace", "graphify"):
@@ -1314,14 +1240,11 @@ def attach_component_status(
                 "detail": f"Disabled via --without-{name} (default-on bundle opt-out).",
                 "taskImpact": "optional",
             }
-    # Surface top-level hosts failures as a component row so they cannot mask
-    # later checks (and later checks cannot hide hosts) (#2026.10.31.4).
     _promote_hosts_into_components(result, components)
     _apply_completion_hook_health(project, target, components, host_controller=host_controller)
     _stamp_openbot_instruction_cap(project, components)
     _apply_openbot_grok_hook_denial(result, components)
     _finalize_doctor_component_rows(result, project, components)
-
 def _record_grok_doctor_probe(
     result: dict[str, object],
     project: Path,
@@ -1348,7 +1271,6 @@ def _record_grok_doctor_probe(
                 grok_probe.get("detail") or "grok inspect failed or returned hooks []"
             ),
         }
-    # This OpenBot branch kept the rollup healthy. It must not when inspect failed or hooks are [].
     if (
         isinstance(grok_probe, dict)
         and grok_probe.get("status") in {"sync-advisory", "failed"}
@@ -1364,7 +1286,6 @@ def _record_grok_doctor_probe(
                 or "Trust and reload Grok project hooks, then rerun doctor."
             ),
         }
-
 def status_with_dependencies(project: Path, *, active_probes: bool = False) -> dict[str, object]:
     project = project.resolve()
     runtime = project / ".chaos-engine-runtime"
@@ -1375,8 +1296,6 @@ def status_with_dependencies(project: Path, *, active_probes: bool = False) -> d
                 return missing_core_recovery_status(project)
             if stale_host_state_after_wiped_runtime(project):
                 return wiped_runtime_recovery_status(project)
-            # Host-adapter drift must not short-circuit the rest of doctor: continue
-            # and mark hosts below so mempalace/other rows still appear (#2026.10.31.4).
             host_adapter_drift = upgrade_host_receipt_drift_needed(project)
             if orphan_core_without_hosts_receipt(project):
                 return missing_hosts_receipt_recovery_status(project)
@@ -1428,9 +1347,6 @@ def status_with_dependencies(project: Path, *, active_probes: bool = False) -> d
                 openbot_checker = getattr(host_controller, "openbot_skill_contract_status", None)
                 if "openbot" in completion_targets and callable(openbot_checker):
                     result["hosts"]["openbot"] = openbot_checker(project)  # type: ignore[index]
-                # Grok CLI trust/loaded-hooks probe is host-environment, not install-owned (#5699).
-                # Untrusted/incomplete hooks are sync-advisory only; never flip overall/hosts
-                # to recovery-required solely for Grok trust.
                 _record_grok_doctor_probe(result, project, host_controller, completion_targets)
                 codex_status = getattr(host_controller, "codex_hook_status", None)
                 if callable(codex_status):
@@ -1523,13 +1439,8 @@ def status_with_dependencies(project: Path, *, active_probes: bool = False) -> d
                 return result
             if not runtime.exists():
                 skipped = tools_were_skipped(target)
-                # The dependency record is absent in both cases. Only a wiped runtime
-                # (no skip marker) escalates overall health, and only that case still
-                # classifies the palace so a legacy Chroma store stays migration-required.
                 result["dependencies"] = {"status": "absent"}
                 if skipped:
-                    # No runtime was provisioned. Do not classify an empty palace as
-                    # initialization-required; that absence is not a broken install.
                     attach_component_status(
                         result,
                         project,
@@ -1560,12 +1471,10 @@ def status_with_dependencies(project: Path, *, active_probes: bool = False) -> d
                 result, project, target, dependency_health, host_controller
             )
             return result
-
 MANAGED_PYTHON_MISSING_DETAIL = "managed-python-missing"
 MANAGED_PYTHON_MISSING_CODE = "CE_MANAGED_PYTHON_MISSING"
 HOOKS_PROBE_FAILED_DETAIL = "hooks-probe-failed"
 HOOKS_PROBE_FAILED_CODE = "CE_HOOKS_PROBE_FAILED"
-
 def resolve_managed_python(
     generation_path: str | None,
     account_commands: dict[str, str] | None,
@@ -1618,7 +1527,6 @@ def resolve_managed_python(
     if installer_python is not None and installer_python.is_file():
         return installer_python
     return None
-
 def managed_python_missing_fix_next() -> str:
     """Operator fix-next when the managed probe interpreter is absent."""
     cli = _doctor_python_cli()
@@ -1628,7 +1536,6 @@ def managed_python_missing_fix_next() -> str:
         f"(or re-run the ChaosEngine install one-liner), then "
         f"`{cli} .chaos-engine/install.py doctor --project .`."
     )
-
 def apply_managed_python_missing(components: object) -> None:
     """Name both hooks and mcps when the shared interpreter is missing (#5667)."""
     if not isinstance(components, dict):
@@ -1642,7 +1549,6 @@ def apply_managed_python_missing(components: object) -> None:
         item["detail"] = MANAGED_PYTHON_MISSING_DETAIL
         item["code"] = MANAGED_PYTHON_MISSING_CODE
         item["fixNext"] = fix
-
 def heal_managed_python(
     project: Path,
     *,
@@ -1714,7 +1620,6 @@ def heal_managed_python(
             if candidate.is_dir():
                 generation_after = str(candidate)
     return resolve_managed_python(generation_after, refreshed_after)
-
 def _attach_probe_fields(item: dict[str, object], probe: dict[str, object]) -> None:
     """Copy bounded detail/code/fixNext from a probe result onto a component."""
     fix_next = probe.get("fixNext")

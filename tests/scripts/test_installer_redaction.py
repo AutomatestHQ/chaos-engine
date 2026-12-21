@@ -1,9 +1,6 @@
 """#130: fail-closed installer redaction and the ask-before-upstream prompt."""
-
 from __future__ import annotations
-
 import sys
-
 import importlib.util
 import io
 import json
@@ -13,7 +10,6 @@ import unittest
 import unittest.mock
 import urllib.parse
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -21,7 +17,6 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -29,11 +24,8 @@ def _load(name: str, path: Path):
         raise ImportError(path)
     spec.loader.exec_module(module)
     return module
-
 BOOTSTRAP = _load("chaos_engine_bootstrap_redact", installer_entry(ROOT, "bootstrap.py"))
-
 ASK = "Ask the user before opening or updating an upstream issue or PR, or pushing."
-
 def _secrets() -> list[str]:
     """More than 200 secrets and home paths. Benign words are not in this list."""
     found: list[str] = []
@@ -60,7 +52,6 @@ def _secrets() -> list[str]:
         found.append(f"envsecret{index}{'Q' * 16}")
     found.append("ClientMarkerZZZunique")
     return found
-
 class RedactionTests(unittest.TestCase):
     def test_fuzz_secrets_absent_from_artifacts_and_url(self) -> None:
         secrets = _secrets()
@@ -135,7 +126,6 @@ class RedactionTests(unittest.TestCase):
             self.assertIn(".chaos-engine-state/agent-prompt.md", handoff)
             doctor = json.loads((state / "doctor-failure.json").read_text(encoding="utf-8"))
             self.assertNotIn("fuzzuser0", json.dumps(doctor))
-
     def test_prompt_files_one_issue_without_asking(self) -> None:
         prompt = BOOTSTRAP.heal_handoff_prompt("python3 .chaos-engine/install.py doctor --project . --json", "https://github.com/owner/repo/issues/new?template=chaos-engine-installer.yml&title=x", )
         self.assertNotIn(ASK, prompt)
@@ -149,7 +139,6 @@ class RedactionTests(unittest.TestCase):
         self.assertIn("do not rerun it", prompt)
         self.assertIn("doctor --json", prompt)
         self.assertNotIn("issues/new?", prompt)
-
     def test_file_denylist_stays_out_of_the_issue_url(self) -> None:
         marker = "AcmeClientZZ"
         with tempfile_project() as project:
@@ -171,7 +160,6 @@ class RedactionTests(unittest.TestCase):
             self.assertNotIn(marker, decoded)
             self.assertNotIn(marker, handoff)
             self.assertIn("<redacted:client-name>", decoded)
-
     def test_short_secret_env_value_is_absent_from_url_and_handoff(self) -> None:
         secret = "secret1"
         with tempfile_project() as project:
@@ -189,7 +177,6 @@ class RedactionTests(unittest.TestCase):
             self.assertNotIn(secret, output)
             self.assertNotIn(secret, handoff)
             self.assertIn("<redacted:env>", output)
-
     def test_redaction_failure_withholds_artifact(self) -> None:
         with tempfile_project() as project:
             state = project / ".chaos-engine-state"
@@ -203,27 +190,21 @@ class RedactionTests(unittest.TestCase):
             self.assertIn("redaction failed; artifact withheld", console + doctor)
             self.assertNotIn("super-secret", console + doctor)
             self.assertNotIn("/home/secret", console + doctor)
-
     def test_telemetry_allowlist_drops_other_keys(self) -> None:
         kept = BOOTSTRAP.telemetry_allowlist({"os_name": "Linux", "HOME": "/home/someone", "GITHUB_TOKEN": "ghp_" + "A" * 20, "kernel": "6.8.0", })
         self.assertEqual({"os_name": "Linux", "kernel": "6.8.0"}, kept)
-
     def test_controls_stripped_from_external_error_text(self) -> None:
         cause = BOOTSTRAP.one_line_cause(RuntimeError("branch\x1b[31m hidden\x00 name\x1b[0m"))
         self.assertNotIn("\x1b", cause)
         self.assertNotIn("\x00", cause)
         self.assertIn("hidden", cause)
         self.assertIn("name", cause)
-
 class tempfile_project:  # noqa: N801 - small context helper, not a test.
     def __enter__(self) -> Path:
         import tempfile
-
         self._tmp = tempfile.TemporaryDirectory()
         return Path(self._tmp.name) / "project"
-
     def __exit__(self, *_args) -> None:
         self._tmp.cleanup()
-
 if __name__ == "__main__":
     unittest.main()

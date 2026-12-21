@@ -4,19 +4,15 @@ The hook process stays on a dirty primary. The event cwd is a clean linked
 worktree. A push with no ``-C`` must not report that primary's bundle_bytes.
 ``git -C`` the worktree still satisfies the head-destination check.
 """
-
 from __future__ import annotations
-
 import importlib.util
 import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, rules_root  # noqa: E402
-
 GUARD = hooks_root(ROOT) / "guard.py"
 BRANCH = "the-worktree-branch"
 STUB = """
@@ -26,7 +22,6 @@ def overlay_pre_push_failures(root, paths=None):
         return ["bundle_bytes: 999999 > 1"]
     return []
 """
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -34,10 +29,8 @@ def load(path: Path, name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def git(cwd: Path, *args: str) -> None:
     subprocess.run(["git", "-c", "user.email=t@example.com", "-c", "user.name=Tester", *args], cwd=cwd, check=True, capture_output=True, text=True, )
-
 class PushWorktreeCwdTest(unittest.TestCase):
     def test_event_cwd_is_the_measured_repository(self) -> None:
         guard = load(GUARD, "ce_guard_issue_585")

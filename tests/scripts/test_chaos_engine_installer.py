@@ -67,10 +67,7 @@ module.load_dependency_controller = lambda root: Controller(original(root))
 module.install_with_dependencies(project, source, commit)
 """
 MODULE = load_unregistered("chaos_engine_installer", INSTALLER)
-# setUpModule patches repair_component offline; #6225 tests need the real core branch.
 REAL_REPAIR_COMPONENT = MODULE.repair_component
-# Doctor self-heal reaches `repair_component`, which runs a live `uv tool
-# install` (network, minutes). Tests that need it opt in explicitly (#6202).
 LIVE_INSTALL_ENV = "CHAOS_ENGINE_LIVE_INSTALL_TESTS"
 _LIVE_INSTALL_PATCH = None
 def _offline_repair(project, component, **_kwargs):

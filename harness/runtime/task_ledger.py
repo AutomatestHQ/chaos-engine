@@ -305,7 +305,8 @@ def _resolve_env_session_id(explicit: str = "") -> str:
 def record(name: str, step: str, *, branch: str = "", pr: str = "", next_action: str = "",
            start: bool = False, now: float | None = None, spec: str = "", kind: str = "",
            workdir: str = "", head: str = "", prereqs: list[str] | None = None,
-           triage: str = "", full_check: dict | None = None, session_id: str = "", ticket: str = "") -> dict:
+           triage: str = "", full_check: dict | None = None, session_id: str = "", ticket: str = "",
+           budget: dict | None = None) -> dict:
     sid = _resolve_env_session_id(session_id)
     row: dict = {"t": round(now if now is not None else time.time()), "step": step}
     for key, value in (("branch", branch), ("pr", pr), ("next", next_action), ("spec", spec), ("kind", kind), ("workdir", workdir), ("head", head), ("triage", triage), ("session_id", sid)):
@@ -313,6 +314,7 @@ def record(name: str, step: str, *, branch: str = "", pr: str = "", next_action:
     if (tk := resolve_ticket_key(explicit=ticket, task=name, branch=branch, workdir=workdir)) != UNTRACKED_TICKET: row["ticket_key"] = tk
     if prereqs: row["prereq"] = list(prereqs)
     if full_check: row["full_check"] = dict(full_check)
+    if budget: row["budget"] = dict(budget)
     if start: row["start"] = True
     path = ledger(name); path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle: handle.write(json.dumps(row, separators=(",", ":")) + "\n")
@@ -1157,19 +1159,6 @@ def checkpoint_step(ns: argparse.Namespace) -> int:
                         file=sys.stderr,
                     )
                     return 2
-    head = getattr(ns, "head", "") or git_head(workdir or last_field(entries(ns.task), "workdir") or "")
-    record(ns.task, ns.step, branch=ns.branch, pr=ns.pr, next_action=ns.next_action, start=ns.start, spec=str(spec) if ns.spec and spec else "", kind=kind, workdir=workdir, head=head if ns.step != DONE else "", prereqs=getattr(ns, "prereq", None) or None, triage=getattr(ns, "triage", "") or "", full_check=full_check_result, session_id=getattr(ns, "session_id", "") or "", ticket=getattr(ns, "ticket", "") or "")
-    _save_handoff(ns.task)
-    _sync_plan_checkpoint(task=ns.task, step=ns.step, next_action=ns.next_action, workdir=str(wd_path), session_id=getattr(ns, "session_id", "") or "")
-    if ns.step != DONE and not ns.next_action:
-        print(
-            f"{ns.task}: no --next; 'Resume at' keeps the last one. "
-            'Pass --next "<exact next step>"',
-            file=sys.stderr,
-        )
-    if ns.step == DONE:
-        return 0
-    # L80: kind=test-run → 90 min unless --minutes/--budget set explicitly.
     explicit = False
     minutes_arg = float(ns.minutes)
     if ns.budget is not None and ns.budget > 0:
@@ -1182,6 +1171,23 @@ def checkpoint_step(ns: argparse.Namespace) -> int:
         minutes=minutes_arg,
         explicit=explicit,
     )
+    started_ts = session_start(entries(ns.task))
+    step_budget = None
+    if started_ts is not None:
+        from runtime.run_discipline import budget_report
+        step_budget = budget_report(started_ts, float(minutes) * 60.0)
+    head = getattr(ns, "head", "") or git_head(workdir or last_field(entries(ns.task), "workdir") or "")
+    record(ns.task, ns.step, branch=ns.branch, pr=ns.pr, next_action=ns.next_action, start=ns.start, spec=str(spec) if ns.spec and spec else "", kind=kind, workdir=workdir, head=head if ns.step != DONE else "", prereqs=getattr(ns, "prereq", None) or None, triage=getattr(ns, "triage", "") or "", full_check=full_check_result, session_id=getattr(ns, "session_id", "") or "", ticket=getattr(ns, "ticket", "") or "", budget=step_budget)
+    _save_handoff(ns.task)
+    _sync_plan_checkpoint(task=ns.task, step=ns.step, next_action=ns.next_action, workdir=str(wd_path), session_id=getattr(ns, "session_id", "") or "")
+    if ns.step != DONE and not ns.next_action:
+        print(
+            f"{ns.task}: no --next; 'Resume at' keeps the last one. "
+            'Pass --next "<exact next step>"',
+            file=sys.stderr,
+        )
+    if ns.step == DONE:
+        return 0
     code = session_gate(ns.task, minutes)
     if code == 3:
         planned_stop(ns.task, "budget")

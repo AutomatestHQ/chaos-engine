@@ -5,12 +5,10 @@ Stdlib-only module backing ``surface_qc.py`` (``mirrorgate``, ``directivescan``,
 ``axebarrier``) and ``short_pipeline.py --audit-storyboard``.
 """
 from __future__ import annotations
-
 import html.parser
 import re
 from pathlib import Path
 from typing import Any, Sequence
-
 UNPARSED_ADMONITION_RE = re.compile(
     r":::\s*(?:info|note|tip|warning|danger|caution|details)\b"
 )
@@ -41,7 +39,6 @@ _GENERIC_FALLBACK_FONTS = frozenset(
         "roboto",
     }
 )
-
 SETTLED_THEME_AXE_BARRIER_JS = """async function waitForSettledTheme(page, expectedTheme) {
   await page.evaluate(async (theme) => {
     await document.fonts.ready;
@@ -99,25 +96,20 @@ SETTLED_THEME_AXE_BARRIER_JS = """async function waitForSettledTheme(page, expec
   }, expectedTheme);
 }
 """
-
 class _VisibleBlockExtractor(html.parser.HTMLParser):
     """Extract visible prose text outside code/pre/script/style/textarea/template."""
-
     _IGNORED_TAGS = frozenset({"code", "pre", "script", "style", "textarea", "template"})
-
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self._ignore_depth = 0
         self.blocks: list[str] = []
         self._buf: list[str] = []
-
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         t = tag.lower()
         if t in self._IGNORED_TAGS:
             self._ignore_depth += 1
         elif self._ignore_depth == 0 and t in {"p", "li", "div", "section", "article", "blockquote", "h1", "h2", "h3", "h4"}:
             self._flush()
-
     def handle_endtag(self, tag: str) -> None:
         t = tag.lower()
         if t in self._IGNORED_TAGS:
@@ -125,28 +117,23 @@ class _VisibleBlockExtractor(html.parser.HTMLParser):
                 self._ignore_depth -= 1
         elif self._ignore_depth == 0 and t in {"p", "li", "div", "section", "article", "blockquote", "h1", "h2", "h3", "h4"}:
             self._flush()
-
     def handle_data(self, data: str) -> None:
         if self._ignore_depth == 0 and data:
             self._buf.append(data)
-
     def _flush(self) -> None:
         if self._buf:
             chunk = "".join(self._buf).strip()
             if chunk:
                 self.blocks.append(chunk)
             self._buf.clear()
-
     def finish(self) -> list[str]:
         self._flush()
         return self.blocks
-
 def _non_empty_file(path: Path) -> bool:
     try:
         return path.is_file() and path.stat().st_size > 0
     except OSError:
         return False
-
 def _route_backed(build_dir: Path, route: str) -> bool:
     clean = route.split("#", 1)[0].split("?", 1)[0].strip()
     if not clean or clean == "/":
@@ -163,7 +150,6 @@ def _route_backed(build_dir: Path, route: str) -> bool:
     if _non_empty_file(build_dir / stem / "index.html"):
         return True
     return False
-
 def _mirror_backed(build_dir: Path, rel_mirror: Path) -> bool:
     rel_no_ext = rel_mirror.with_suffix("")
     if rel_no_ext.as_posix() == "index":
@@ -171,15 +157,12 @@ def _mirror_backed(build_dir: Path, rel_mirror: Path) -> bool:
     return _non_empty_file(build_dir / f"{rel_no_ext.as_posix()}.html") or _non_empty_file(
         build_dir / rel_no_ext / "index.html"
     )
-
 def _normalize_origin(raw_url: str) -> tuple[str, str] | None:
     import urllib.parse
-
     parsed = urllib.parse.urlsplit(raw_url.strip())
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
         return None
     return (parsed.scheme.lower(), parsed.netloc.lower())
-
 def _detect_site_origins(build_dir: Path, site_url: str | None = None) -> set[tuple[str, str]]:
     origins: set[tuple[str, str]] = set()
     if site_url:
@@ -204,12 +187,10 @@ def _detect_site_origins(build_dir: Path, site_url: str | None = None) -> set[tu
                     if norm is not None:
                         origins.add(norm)
     return origins
-
 def _extract_llms_internal_routes(
     text: str, same_origins: set[tuple[str, str]] | None = None
 ) -> list[str]:
     import urllib.parse
-
     routes: list[str] = []
     allowed = same_origins or set()
     for m in re.finditer(r"\]\(([^)\s]+)\)", text):
@@ -222,7 +203,6 @@ def _extract_llms_internal_routes(
             if origin in allowed:
                 routes.append(parsed.path or "/")
     return routes
-
 def purge_and_verify_static_mirrors(
     build_dir: Path,
     mirror_subdir: str = "md",
@@ -244,7 +224,6 @@ def purge_and_verify_static_mirrors(
                     mirror_file.unlink()
                 except OSError as exc:
                     findings.append(f"failed to purge orphaned mirror {rel.as_posix()}: {exc}")
-
     for llms in sorted(root.glob("llms*.txt")):
         if not llms.is_file():
             continue
@@ -259,12 +238,10 @@ def purge_and_verify_static_mirrors(
         for internal_route in _extract_llms_internal_routes(text, same_origins=same_origins):
             if not _route_backed(root, internal_route):
                 findings.append(f"{llms.name}: unbacked internal route {internal_route}")
-
     for route in required_routes:
         if not _route_backed(root, route):
             findings.append(f"required route missing or empty: {route}")
     return findings
-
 def scan_built_html_directives(build_dir: Path) -> list[str]:
     """Scan built HTML prose blocks for unparsed admonitions or leaked MDX ESM."""
     root = Path(build_dir)
@@ -287,7 +264,6 @@ def scan_built_html_directives(build_dir: Path) -> list[str]:
             if LEAKED_ESM_EXPORT_RE.search(block):
                 findings.append(f"{rel}: leaked raw ESM export in visible prose")
     return findings
-
 def validate_axe_barrier_js(js_source: str) -> list[str]:
     """Verify JS barrier enforces fonts, double-rAF, data-theme, and contrast checks."""
     findings: list[str] = []
@@ -305,7 +281,6 @@ def validate_axe_barrier_js(js_source: str) -> list[str]:
     if "4.5" not in js_source:
         findings.append("missing >= 4.5 body/code contrast floor")
     return findings
-
 def validate_settled_theme_axe_test(test_source: str) -> list[str]:
     """Verify Playwright axe-core test runs the settled-theme barrier before analyze()."""
     findings = validate_axe_barrier_js(test_source)
@@ -319,7 +294,6 @@ def validate_settled_theme_axe_test(test_source: str) -> list[str]:
         if idx != -1 and idx > analyze_idx:
             findings.append(f"barrier check '{marker}' appears after .analyze()")
     return findings
-
 def _in_face_exclusion_zone(y0: float, y1: float) -> bool:
     """True when [y0, y1] violates the A-roll Face-Exclusion Zone (120..860) outside 190..310 / 920..1240."""
     if y1 < 120 or y0 > 860:
@@ -329,13 +303,10 @@ def _in_face_exclusion_zone(y0: float, y1: float) -> bool:
     if 920 <= y0 and y1 <= 1240:
         return False
     return True
-
 def audit_short_storyboard_spec(spec: dict[str, Any]) -> list[str]:
     """Run the 10-point 1080x1920 9:16 30fps objective storyboard QC gate."""
     findings: list[str] = []
     is_rtl = bool(spec.get("is_rtl", False))
-
-    # 1. Hook hold & transition flash
     min_hook = 1.6 if is_rtl else 2.0
     hook_hold = float(spec.get("hook_hold_sec", 0.0))
     if hook_hold < min_hook:
@@ -343,10 +314,7 @@ def audit_short_storyboard_spec(spec: dict[str, Any]) -> list[str]:
     flash_frames = int(spec.get("transition_flash_frames", 0))
     if flash_frames != 0:
         findings.append(f"1.transition-flash: transition_flash_frames={flash_frames} != 0")
-
     beats = list(spec.get("beats") or [])
-
-    # 2. A-roll overlays vs Face-Exclusion Zone (y: 120..860; allowed bands 190..310 or 920..1240)
     overlays: list[tuple[str, dict[str, Any]]] = [
         (str(ov.get("mode") or spec.get("mode") or "a-roll"), ov)
         for ov in (spec.get("overlays") or [])
@@ -368,8 +336,6 @@ def audit_short_storyboard_spec(spec: dict[str, Any]) -> list[str]:
             findings.append(
                 f"2.face-exclusion-zone: a-roll overlay y={y0}..{y1} overlaps y=120..860 outside 190..310 or 920..1240"
             )
-
-    # 3. Presenter top-of-head clearance >= 120 on A-roll and 60/40 split-screen
     head_modes = {"a-roll", "60/40", "split-60-40", "split_60_40"}
     if "head_top_y" in spec and str(spec.get("mode") or "a-roll") in head_modes:
         if float(spec["head_top_y"]) < 120:
@@ -379,8 +345,6 @@ def audit_short_storyboard_spec(spec: dict[str, Any]) -> list[str]:
             b_mode = str(b.get("mode") or spec.get("mode") or "a-roll")
             if b_mode in head_modes and float(b["head_top_y"]) < 120:
                 findings.append(f"3.head-clearance: beat {idx} head_top_y={b['head_top_y']} < 120")
-
-    # 4. Bundled display/pixel caption_font & RTL <span dir="ltr"> Latin wrappers
     font = str(spec.get("caption_font") or "").strip()
     if font.casefold() in _GENERIC_FALLBACK_FONTS:
         findings.append(f"4.caption-font: non-bundled fallback font {font!r}")
@@ -392,8 +356,6 @@ def audit_short_storyboard_spec(spec: dict[str, Any]) -> list[str]:
             stripped = re.sub(r"<[^>]+>", "", stripped)
             if _ARABIC_RE.search(text) and _LATIN_TOKEN_RE.search(stripped):
                 findings.append(f"4.rtl-ltr-wrapper: cue {idx} embeds Latin token without <span dir=\"ltr\">")
-
-    # 5. Zero duplicate card_id across beats/cards
     seen_cards: set[str] = set()
     card_sources = list(beats) + [c for c in (spec.get("cards") or []) if isinstance(c, dict)]
     for item in card_sources:
@@ -404,8 +366,6 @@ def audit_short_storyboard_spec(spec: dict[str, Any]) -> list[str]:
             if cid in seen_cards:
                 findings.append(f"5.duplicate-card: duplicate card_id={cid!r}")
             seen_cards.add(cid)
-
-    # 6. Gameplay/screen B-roll with has_bottom_hud == True requires scale >= 1.25 or bottom crop
     broll_rows = [b for b in beats if isinstance(b, dict)] + [
         b for b in (spec.get("broll") or []) if isinstance(b, dict)
     ]
@@ -417,8 +377,6 @@ def audit_short_storyboard_spec(spec: dict[str, Any]) -> list[str]:
                 findings.append(
                     f"6.broll-bottom-hud: item {idx} has_bottom_hud=True without scale>=1.25 or bottom crop"
                 )
-
-    # 7. Broadcast vocal-pocket mix
     audio = spec.get("audio") if isinstance(spec.get("audio"), dict) else spec
     voice_lufs = float(audio.get("voice_lufs", 0.0))
     voice_tp = float(audio.get("voice_tp_db", 0.0))
@@ -434,8 +392,6 @@ def audit_short_storyboard_spec(spec: dict[str, Any]) -> list[str]:
         findings.append(f"7.vocal-ducking: voice_lufs - bgm_lufs = {voice_lufs - bgm_lufs:.1f} < 10.0")
     if eq_db > -3.5:
         findings.append(f"7.vocal-pocket-eq: bgm_vocal_pocket_eq_db={eq_db} > -3.5")
-
-    # 8. Companion sprite discipline: <= 2 A-roll pop-ins, all outside y: 120..860
     sprites = [s for s in (spec.get("sprites") or spec.get("companion_sprites") or []) if isinstance(s, dict)]
     aroll_sprites = [s for s in sprites if str(s.get("mode") or "a-roll") == "a-roll"]
     if len(aroll_sprites) > 2:
@@ -445,8 +401,6 @@ def audit_short_storyboard_spec(spec: dict[str, Any]) -> list[str]:
         sy1 = float(s.get("y_end", sy0 + float(s.get("height", 0))))
         if not (sy1 < 120 or sy0 > 860):
             findings.append(f"8.sprite-zone: sprite {idx} y={sy0}..{sy1} inside y=120..860")
-
-    # 9. Pre-look-away cut & <OutroBumper />
     trim = float(spec.get("presenter_trim_sec", 0.0))
     gaze = float(spec.get("gaze_drop_sec", 0.0))
     if trim > gaze - 0.25:
@@ -457,8 +411,6 @@ def audit_short_storyboard_spec(spec: dict[str, Any]) -> list[str]:
         findings.append(f"9.outro-duration: outro_duration_sec={outro_dur} < 1.5")
     if outro_start < trim:
         findings.append(f"9.outro-start: outro_start_sec={outro_start} < presenter_trim_sec={trim}")
-
-    # 10. Delivery encode budget
     enc = spec.get("encode") if isinstance(spec.get("encode"), dict) else spec
     fps = int(enc.get("fps", 0))
     pix_fmt = str(enc.get("pix_fmt") or "")
@@ -472,11 +424,8 @@ def audit_short_storyboard_spec(spec: dict[str, Any]) -> list[str]:
         findings.append(f"10.encode-crf: crf={crf} outside [18, 21]")
     if mbps > 1.2:
         findings.append(f"10.encode-bitrate: estimated_mb_per_sec={mbps} > 1.2")
-
     return findings
-
 REQUIRED_UI_STATES: tuple[str, ...] = ("default", "loading", "empty", "error", "offline", "disabled", "partial", "permission-denied")
-
 def audit_ui_state_coverage(target: Path) -> list[str]:
     p = Path(target)
     if not p.exists():

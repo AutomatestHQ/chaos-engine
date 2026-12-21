@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Cross-OS CPU-only 2D talking-portrait rig & objective perceptual QA (#711)."""
 from __future__ import annotations
-
 import argparse
 import json
 import math
@@ -9,7 +8,6 @@ import struct
 import wave
 from pathlib import Path
 from typing import Any
-
 MIN_VOWEL_S = 0.095
 SILENCE_DB = -38.0
 SILENCE_MIN_S = 0.120
@@ -20,29 +18,23 @@ LAG_MIN_MS = -45.0
 LAG_MAX_MS = 15.0
 MIN_PAUSE_CLOSURE_RATIO = 0.98
 VISEMES = ("A", "B", "C", "D", "E", "F", "G", "H", "X")
-
 def _rgb_to_lab(r: int, g: int, b: int) -> tuple[float, float, float]:
     """Approximate sRGB -> CIE Lab for skin-tone & background-neutral matting."""
     def lin(c: float) -> float:
         c /= 255.0
         return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
     rl, gl, bl = lin(r), lin(g), lin(b)
     x = (0.4124564 * rl + 0.3575761 * gl + 0.1804375 * bl) / 0.95047
     y = 0.2126729 * rl + 0.7151522 * gl + 0.0721750 * bl
     z = (0.0193339 * rl + 0.1191920 * gl + 0.9503041 * bl) / 1.08883
-
     def f(t: float) -> float:
         return t ** (1 / 3) if t > 0.008856 else (7.787 * t) + 16 / 116
-
     fx, fy, fz = f(x), f(y), f(z)
     return (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz))
-
 def _lab_delta_e(c1: tuple[int, int, int], c2: tuple[int, int, int]) -> float:
     l1, a1, b1 = _rgb_to_lab(*c1)
     l2, a2, b2 = _rgb_to_lab(*c2)
     return math.sqrt((l1 - l2) ** 2 + (a1 - a2) ** 2 + (b1 - b2) ** 2)
-
 def estimate_border_bg(pixels: list[list[tuple[int, int, int]]]) -> tuple[int, int, int]:
     """Sample perimeter border pixels so dark/light/warm backgrounds adapt across all skin tones."""
     h = len(pixels)
@@ -62,7 +54,6 @@ def estimate_border_bg(pixels: list[list[tuple[int, int, int]]]) -> tuple[int, i
         sum(c[1] for c in border) // n,
         sum(c[2] for c in border) // n,
     )
-
 def compute_adaptive_matte(pixels: list[list[tuple[int, int, int]]], *, threshold: float = 18.0) -> list[list[float]]:
     """Compute border-adaptive Lab alpha matte (0.0 bg .. 1.0 fg) preserving dark hair & skin."""
     bg = estimate_border_bg(pixels)
@@ -75,7 +66,6 @@ def compute_adaptive_matte(pixels: list[list[tuple[int, int, int]]], *, threshol
             m_row.append(round(alpha, 3))
         matte.append(m_row)
     return matte
-
 def clean_lip_inpaint(pixels: list[list[tuple[int, int, int]]], roi: tuple[int, int, int, int]) -> list[list[tuple[int, int, int]]]:
     """Normalized-convolution clean-lip neutral infill across a mouth ROI (x, y, w, h)."""
     out = [list(row) for row in pixels]
@@ -97,7 +87,6 @@ def clean_lip_inpaint(pixels: list[list[tuple[int, int, int]]], roi: tuple[int, 
         for x in range(max(0, rx), min(w, rx + rw)):
             out[y][x] = avg
     return out
-
 def _read_wav_rms(audio_path: Path, frame_ms: float = 16.6667) -> tuple[int, list[float]]:
     with wave.open(str(audio_path), "rb") as wf:
         rate = wf.getframerate()
@@ -115,7 +104,6 @@ def _read_wav_rms(audio_path: Path, frame_ms: float = 16.6667) -> tuple[int, lis
         rms = math.sqrt(sum(s * s for s in chunk) / max(1, len(chunk)))
         dbs.append(20.0 * math.log10(max(1e-7, rms)))
     return rate, dbs
-
 def simulate_60fps_springs(
     viseme_cues: list[dict[str, Any]],
     *,
@@ -132,7 +120,6 @@ def simulate_60fps_springs(
     substeps = 4
     h = dt / substeps
     frames: list[dict[str, Any]] = []
-
     for fi in range(total_frames):
         t = fi / fps
         t_viseme = t - AUDIO_LEAD_S
@@ -161,7 +148,6 @@ def simulate_60fps_springs(
             "blink": (fi % 210) in (0, 1, 2),
         })
     return frames
-
 def qa_sync_and_closure(
     audio_dbs: list[float],
     frames: list[dict[str, Any]],
@@ -174,7 +160,6 @@ def qa_sync_and_closure(
     n = min(len(audio_dbs), len(frames))
     if n < 3:
         return {"status": "FAIL" if strict else "PASS", "lag_ms": 0.0, "pause_closure_ratio": 1.0, "max_halo_delta": 0.0, "problems": ["insufficient frames"]}
-
     env = [max(0.0, (db - SILENCE_DB) / 38.0) for db in audio_dbs[:n]]
     apt = [float(f["aperture"]) for f in frames[:n]]
     shift_frames = range(-4, 4)
@@ -189,9 +174,7 @@ def qa_sync_and_closure(
             best_corr = score
             best_lag_f = sh
     lag_ms = round(best_lag_f * (1000.0 / fps), 2)
-
     quiet_indices = [i for i in range(n) if audio_dbs[i] <= SILENCE_DB]
-    # Check runs >= 120 ms
     min_run = max(1, int(round(SILENCE_MIN_S * fps)))
     closed_ok = 0
     total_quiet = 0
@@ -207,7 +190,6 @@ def qa_sync_and_closure(
     if len(run) >= min_run:
         total_quiet += len(run)
         closed_ok += sum(1 for r in run if apt[r] <= 0.12)
-
     pause_ratio = round(closed_ok / total_quiet, 4) if total_quiet else 1.0
     max_halo = round(max(halo_deltas), 2) if halo_deltas else 0.0
     problems: list[str] = []
@@ -217,7 +199,6 @@ def qa_sync_and_closure(
         problems.append(f"pause-closure-low: {pause_ratio:.3f} < {MIN_PAUSE_CLOSURE_RATIO}")
     if max_halo > 20.0:
         problems.append(f"halo-delta-high: {max_halo}")
-
     status = "FAIL" if problems else "PASS"
     return {
         "status": status,
@@ -227,7 +208,6 @@ def qa_sync_and_closure(
         "loudness_target": {"lufs": MASTER_LUFS, "tp_db": MASTER_TP_DB},
         "problems": problems,
     }
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -252,6 +232,5 @@ def main(argv: list[str] | None = None) -> int:
     res = qa_sync_and_closure(doc.get("dbs", []), doc.get("frames", []), strict=a.strict)
     print(json.dumps(res, indent=2))
     return 2 if a.strict and res["status"] == "FAIL" else 0
-
 if __name__ == "__main__":
     raise SystemExit(main())

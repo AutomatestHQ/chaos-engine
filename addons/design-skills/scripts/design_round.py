@@ -1,20 +1,14 @@
 """Labels for one design-loop round. Pure. Does not change round caps."""
-
 from __future__ import annotations
-
 import statistics
 import sys
 from pathlib import Path
-
 _BASE = Path(__file__).resolve().parents[3]
 for _rt in (_BASE / "runtime", _BASE / "harness" / "runtime"):
     if _rt.is_dir() and str(_rt) not in sys.path:
         sys.path.insert(0, str(_rt))
-
 import honesty
-
 _FAIL = frozenset({"failed", "fail"})
-
 def _measured(checks: object) -> list[dict]:
     if not isinstance(checks, list):
         return []
@@ -25,7 +19,6 @@ def _measured(checks: object) -> list[dict]:
         if check.get("ran") is True and check.get("howObtained") in honesty.MEASURED:
             kept.append(check)
     return kept
-
 def _verdict_contradicts(row: dict) -> bool:
     """A review line that disagrees with a measured check stays unverified.
 
@@ -48,7 +41,6 @@ def _verdict_contradicts(row: dict) -> bool:
         if not verdict_pass and check_pass:
             return True
     return False
-
 def _numbers(row: dict) -> tuple[bool, bool]:
     before = row.get("actionable_before")
     after = row.get("actionable_after")
@@ -57,7 +49,6 @@ def _numbers(row: dict) -> tuple[bool, bool]:
     if not isinstance(before, (int, float)) or not isinstance(after, (int, float)):
         return False, False
     return after < before, before == after
-
 def label_round(row: dict, previous: dict | None = None) -> str:
     """rejected, unverified, improved, cycle, or unchecked."""
     if not isinstance(row, dict) or not str(row.get("tool") or "").strip():
@@ -82,7 +73,6 @@ def label_round(row: dict, previous: dict | None = None) -> str:
     if mechanical and down and viewed:
         return "improved"
     return "unverified"
-
 def compute_calibration_offset(owner_score: float, raw_critic_median: float) -> float:
  return round(float(owner_score) - float(raw_critic_median), 3)
 def aggregate_critics(critics: list[dict], *, audio_axes: tuple[str, ...] = ("sound",), spread_limit: float = 10.0, calibration_offset: float = 0.0, target_bar: float | None = None) -> dict:

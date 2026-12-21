@@ -4,7 +4,6 @@ import importlib.util as U,json,os,subprocess as sp,sys,time
 from pathlib import Path
 from unittest import mock
 import pytest
-
 R=Path(__file__).resolve().parents[2];H=R/"harness"/"hooks";sys.path.insert(0,str(H));sys.path.insert(0,str(R/"harness"))
 _ld=lambda n,p:(s:=U.spec_from_file_location(n,p),m:=U.module_from_spec(s),sys.modules.__setitem__(n,m),s.loader.exec_module(m),m)[4]
 G,K=_ld("_tg",H/"guard.py"),_ld("_tk",H/"kernel.py");W=G._policy("w2_barriers")

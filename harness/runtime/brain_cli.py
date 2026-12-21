@@ -73,6 +73,7 @@ def catalog_command(argv: list[str] | None = None) -> int:
     kind = ""
     family = ""
     filter_text = ""
+    limit = 0
     explicit: Path | None = None
     want_json = False
     positional: list[str] = []
@@ -81,6 +82,13 @@ def catalog_command(argv: list[str] | None = None) -> int:
         a = args[i]
         if a == "--json":
             want_json = True
+        elif a == "--limit" and i + 1 < len(args):
+            i += 1
+            try: limit = int(args[i])
+            except ValueError: return 2
+        elif a.startswith("--limit="):
+            try: limit = int(a.split("=", 1)[1])
+            except ValueError: return 2
         elif a == "--kind" and i + 1 < len(args):
             i += 1
             kind = args[i]
@@ -112,11 +120,19 @@ def catalog_command(argv: list[str] | None = None) -> int:
     tree = harness_root(_resolve_project_dir(explicit))
     index = load_index(tree)
     query = " ".join([filter_text, *positional]).strip()
+    eff_limit = limit if limit > 0 else (3 if query else 0)
     if want_json:
         entries = filter_catalog_entries(index, kind=kind, family=family, query=query)
+        if eff_limit:
+            entries = entries[:eff_limit]
         print(json.dumps({"schemaVersion": index.get("schemaVersion", 1), "entries": entries, "references_count": len(index.get("references") or [])}, sort_keys=True))
         return 0
-    print(render_brain_catalog(index, kind=kind, family=family, query=query), end="")
+    rendered = render_brain_catalog(index, kind=kind, family=family, query=query)
+    if eff_limit and rendered:
+        rlines = rendered.splitlines(keepends=True)
+        print("".join(rlines[:eff_limit + 4]), end="")
+    else:
+        print(rendered, end="")
     return 0
 def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
     """Unified ChaosBrain CLI: retrieve, explain, skill, catalog, build, impact, explore, status, map, kg-query, kg-add, tunnel."""
@@ -146,8 +162,9 @@ def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
         from runtime.skill_eval_5d import score_pair
         if rest[:1] == ["--5d"]:
             if len(rest) < 2: return 2
-            print(json.dumps(score_pair(json.loads(Path(rest[1]).read_text(encoding="utf-8")))))
-            return 0
+            report = score_pair(json.loads(Path(rest[1]).read_text(encoding="utf-8")))
+            print(json.dumps(report))
+            return 0 if report.get("ok") else 1
         return main_skill_eval(rest)
     if cmd == "skill-impact":
         import json
@@ -162,6 +179,28 @@ def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
         if not rest: return 2
         meta = json.loads(Path(rest[0]).read_text(encoding="utf-8"))
         write_card(Path(rest[1] if len(rest) > 1 else "skill-card.json"), meta)
+        return 0
+    if cmd == "explore" and rest[:1] == ["--benchmark"]:
+        import json
+        from pathlib import Path
+        from runtime.review_backtest import review_backtest
+        repo = Path(rest[1]) if len(rest) > 1 else Path(os.getcwd())
+        commits = rest[2:]
+        print(json.dumps(review_backtest(repo, commits)))
+        return 0
+    if cmd == "explore" and rest[:1] == ["--overlay"]:
+        import json
+        from pathlib import Path
+        from runtime.dirty_graph_overlay import overlay_dirty
+        if len(rest) < 4: return 2
+        idx_sha = rest[4] if len(rest) > 4 else ""
+        print(json.dumps(overlay_dirty(Path(rest[1]), Path(rest[2]), Path(rest[3]), indexed_sha=idx_sha)))
+        return 0
+    if cmd == "explore" and rest[:1] == ["--db"]:
+        from pathlib import Path
+        from runtime.codegraph_wal import graph_slice
+        if len(rest) < 3: return 2
+        print(graph_slice(" ".join(rest[2:]), Path(os.getcwd()), db_path=Path(rest[1])))
         return 0
     if cmd == "explore" and rest and not rest[0].startswith("-") and rest[0] not in {"add", "lint", "sync", "export", "promote", "crawl", "inventory", "eval", "census"}:
         from pathlib import Path

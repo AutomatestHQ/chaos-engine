@@ -124,7 +124,6 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
       (ev / "pyproject.toml").write_text("[project]\nname='eval'\ndependencies=['fastapi']\n", encoding="utf-8")
       manifests = [p.relative_to(proj).as_posix() for p in domain_technology._scan_manifest_paths(proj)]
       self.assertEqual(["pyproject.toml"], manifests)
-      # Additive context in dsl/spec.json (and traversal attempt rejected)
       (proj / "android-app").mkdir()
       (proj / "android-app" / "Main.java").write_text("public class Main {}", encoding="utf-8")
       spec_p = proj / ".chaos-engine-user" / "wiki" / "dsl" / "spec.json"
@@ -141,7 +140,6 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
       ctx_ids = [c["id"] for c in domain_layers.discover_contexts(proj)["bounded_contexts"]]
       self.assertIn("android-app", ctx_ids)
       self.assertNotIn("escape", ctx_ids)
-      # Vault lint does not flag boilerplate technology cards as near-duplicates
       tech_dir = proj / ".chaos-engine-user" / "wiki" / "technology" / "dev"
       tech_dir.mkdir(parents=True)
       (proj / ".chaos-engine-user" / "wiki" / "index.md").write_text("# Index\n", encoding="utf-8")

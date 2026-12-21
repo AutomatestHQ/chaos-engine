@@ -4,11 +4,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "ci"))
 from module_layers import layer_failures
-
 class RepoHygieneLayerTests(unittest.TestCase):
     def test_live_repo_has_zero_layer_violations(self):
         self.assertEqual([], layer_failures(ROOT))
-
     def test_unlisted_and_upward_fixtures_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -24,6 +22,5 @@ class RepoHygieneLayerTests(unittest.TestCase):
             bad = layer_failures(root)
             self.assertTrue(any(item.startswith("UNLISTED_MODULE_LAYER:") for item in bad))
             self.assertTrue(any(item.startswith("UPWARD_LAYER:") for item in bad))
-
 if __name__ == "__main__":
     unittest.main()

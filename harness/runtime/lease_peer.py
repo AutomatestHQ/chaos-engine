@@ -1,8 +1,19 @@
 """Peer-authenticated loopback lease, entropy-guarded scrub, optional Landlock (#1120)."""
 from __future__ import annotations
-import ctypes, os, socket, struct, sys
+import ctypes, math, os, re, socket, struct, sys
 PLACEHOLDERS = frozenset({"local", "none", "sk-1", "dummy", "changeme", "password"})
+_TOK_PREFIX = re.compile(r"^(?:sk-|ghp_|AKIA|Bearer\s)", re.I)
+_HDR_SECRET = re.compile(r"(?i)^((?:set-cookie|authorization|x-api-key):)\s*.+$")
+_URL_CRED = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s?#]+@")
 SO_PEERCRED = getattr(socket, "SO_PEERCRED", None)
+def _shannon_entropy(val: str) -> float:
+  if not val:
+    return 0.0
+  n = len(val)
+  freq: dict[str, int] = {}
+  for ch in val:
+    freq[ch] = freq.get(ch, 0) + 1
+  return -sum((c / n) * math.log2(c / n) for c in freq.values())
 def peer_ids(conn: socket.socket) -> tuple[int, int, int]:
   if conn.family != socket.AF_UNIX or SO_PEERCRED is None:
     raise PermissionError("peer credentials require AF_UNIX SO_PEERCRED")
@@ -22,15 +33,19 @@ def scrub_secret(text: str, secret: str) -> str:
   val = str(secret or "")
   if len(val) < 8 or val.casefold() in PLACEHOLDERS:
     return text
+  if _shannon_entropy(val) < 2.5 and not _TOK_PREFIX.match(val):
+    return text
   return text.replace(val, "[REDACTED]")
 def scrub_journal(text: str, secrets: list[str]) -> str:
   out = text
   for secret in secrets:
     out = scrub_secret(out, secret)
+  out = _URL_CRED.sub(r"\1[REDACTED]@", out)
   lines = []
   for line in out.splitlines():
-    if line.lower().startswith("set-cookie:"):
-      lines.append("Set-Cookie: [REDACTED]")
+    m = _HDR_SECRET.match(line)
+    if m:
+      lines.append(f"{m.group(1)} [REDACTED]")
     else:
       lines.append(line)
   return "\n".join(lines)

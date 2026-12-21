@@ -3,15 +3,12 @@ from __future__ import annotations
 import contextlib, dataclasses, io, json, random, sys, tempfile, threading, unittest
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "harness"))
 from runtime import context_rot, envelope_contracts as ec, wal_journal as wj  # noqa: E402
-
 class ScriptedModelDouble:
     """Zero-key turn matcher that fails loudly on prompt drift (#1061)."""
     def __init__(self, rules: Sequence[Mapping[str, Any]], *, sleep_fn: Callable[[float], None] | None = None) -> None:
         self._rules, self._used, self._turns, self._sleep = [dict(r) for r in rules], [0] * len(rules), 0, sleep_fn
-
     def respond(self, messages: Sequence[Mapping[str, str]], *, model: str = "") -> str:
         full = "\n".join(str(m.get("content", "")) for m in messages)
         last = str(messages[-1].get("content", "")) if messages else ""
@@ -23,19 +20,15 @@ class ScriptedModelDouble:
             if float(r.get("delay_seconds", 0.0)) > 0 and self._sleep is not None: self._sleep(float(r["delay_seconds"]))
             return str(r["reply"])
         raise AssertionError(f"unmatched prompt drift: model={model!r} last={last!r}")
-
 @dataclasses.dataclass
 class _In:
     task_id: str; attempt: int; note: str | None = None
-
 @dataclasses.dataclass
 class _Out:
     task_id: str; verdict: str; note: str | None = None
-
 @dataclasses.dataclass
 class _BadDef:
     task_id: str; verdict: str = "pass"
-
 class WalJournalTest(unittest.TestCase):
     def test_atomic_commit_cas_cqrs_effects_and_nothing_lost(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -66,7 +59,6 @@ class WalJournalTest(unittest.TestCase):
                 self.assertTrue(wj.mark_outbox_dispatched(conn, oid))
                 self.assertEqual(wj.assert_nothing_lost(conn, require_dispatched=True)["outbox_events"], 1)
             finally: conn.close()
-
     def test_atomic_rollback_and_cas_retry(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             conn = wj.open_journal(Path(tmp) / "l.sqlite3")
@@ -83,7 +75,6 @@ class WalJournalTest(unittest.TestCase):
         self.assertEqual(wj.run_with_cas_retry(flaky, sleep_fn=sleeps.append, rng=random.Random(0)), "ok")
         self.assertEqual(len(sleeps), 2)
         with self.assertRaises(wj.StaleVersionError): wj.run_with_cas_retry(lambda: (_ for _ in ()).throw(wj.StaleVersionError("x")), max_retries=2, sleep_fn=lambda _: None)
-
 class EnvelopeContractsTest(unittest.TestCase):
     def test_tolerant_in_strict_out_and_code_answers(self) -> None:
         p = ec.read_tolerantly(_In, {"task_id": "t1", "attempt": 2, "extra": 9})
@@ -96,7 +87,6 @@ class EnvelopeContractsTest(unittest.TestCase):
         for bad in (None, " ", {}, {"n": "x"}):
             with self.assertRaises(ec.NoAnswerError): ec.require_answer(bad, code_answers=False, required_keys=("verdict",))
         self.assertEqual(ec.require_answer({"verdict": "ok"}, code_answers=False, required_keys=("verdict",)), {"verdict": "ok"})
-
     def test_credential_strip_causation_quarantine_and_lanes(self) -> None:
         raw = {"event_id": "e1", "IdentityToken": "s", "Authorization": "B", "X-API-Key": "k", "n": [{"cookie": "c", "access_token": "a", "api_key": "b", "ok": 1}]}
         self.assertEqual(ec.strip_envelope_credentials(raw), {"event_id": "e1", "n": [{"ok": 1}]})
@@ -120,7 +110,6 @@ class EnvelopeContractsTest(unittest.TestCase):
             self.assertEqual(len(rows), 1)
             self.assertNotIn("Authorization", rows[0]["envelope"])
             with self.assertRaises(ec.EnvelopeContractError): ec.KeyedLanes(2, max_attempts=2, attempts_path=ap).submit("k2", "p", lambda: "x", quarantine_path=qp)
-
     def test_r1_security_and_lane_regressions(self) -> None:
         import math, os, stat
         dirty = {
@@ -164,7 +153,6 @@ class EnvelopeContractsTest(unittest.TestCase):
             self.assertEqual(lanes._locks, {})
             if os.name == "posix":
                 self.assertEqual(stat.S_IMODE(ap.stat().st_mode) & 0o077, 0)
-
 class ContextRotEdaTest(unittest.TestCase):
     def test_num_ctx_cliff_pareto_routing_and_cli(self) -> None:
         self.assertTrue(context_rot.preflight_context_budget(input_chars=34_649, model_context_window=32_768, reserved_output_tokens=16_000)["ok"])
@@ -184,7 +172,6 @@ class ContextRotEdaTest(unittest.TestCase):
         with contextlib.redirect_stdout(buf): rc = context_rot.main(["preflight", "--chars", "35732", "--window", "32768", "--reserve-output", "16000"])
         self.assertEqual(rc, 2)
         self.assertFalse(json.loads(buf.getvalue())["ok"])
-
     def test_r1_context_rot_and_wal_regressions(self) -> None:
         import math
         for bad in (True, False, -1, 1.5, math.nan, math.inf):
@@ -207,7 +194,6 @@ class ContextRotEdaTest(unittest.TestCase):
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf): self.assertEqual(wj.main(["verify", str(db)]), 0)
             self.assertEqual(json.loads(buf.getvalue())["committed_aggregates"], 0)
-
 class ScriptedDoubleE2ETest(unittest.TestCase):
     def test_zero_key_scripted_flow_and_drift_failure(self) -> None:
         delays: list[float] = []
@@ -222,6 +208,5 @@ class ScriptedDoubleE2ETest(unittest.TestCase):
             finally: conn.close()
         self.assertEqual(delays, [0.05])
         with self.assertRaises(AssertionError): dbl.respond([{"content": "drift"}], model="fr")
-
 if __name__ == "__main__":
     unittest.main()

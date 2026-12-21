@@ -141,12 +141,9 @@ Restore-ChaosEngineProjectBytes -Project $args[0] -Snap $args[1]
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertEqual("a", (proj / ".chaos-engine" / "harness" / "x.txt").read_text(encoding="utf-8"))
             self.assertFalse((proj / ".chaos-engine" / "extra.txt").exists())
-            # scoped CE surface: user file outside scope untouched
             self.assertEqual("changed", (proj / "AGENTS.md").read_text(encoding="utf-8").strip())
-            # .chaos-engine-state diagnostics preserved; new diagnostics not deleted
             self.assertEqual("trace", (proj / CE_STATE_DIR / "install-trace.json").read_text(encoding="utf-8"))
             self.assertEqual("diag", (proj / CE_STATE_DIR / "new-diag.txt").read_text(encoding="utf-8").strip())
-            # snapshot scope: nothing outside `.chaos-engine*`, no `.chaos-engine-state`
             snap_names = [p.name for p in snap.rglob("*")]
             self.assertIn("x.txt", snap_names)
             self.assertNotIn("AGENTS.md", snap_names)
@@ -166,7 +163,6 @@ class ShellStage0Test(unittest.TestCase):
         self.assertIn(".linuxbrew/bin", self.sh)
         self.assertIn("brew shellenv", self.sh)
         self.assertRegex(self.sh, r'PATH="\$_brew_bin:\$PATH"')
-        # called at startup
         self.assertIn("prepend_homebrew_path\n", self.sh)
     def test_command_line_tools_stub_guard(self):
         self.assertIn("command_line_tools_available", self.sh)
@@ -174,7 +170,6 @@ class ShellStage0Test(unittest.TestCase):
         self.assertIn("/Library/Developer/CommandLineTools", self.sh)
         self.assertIn("is_clt_stub", self.sh)
         self.assertIn("/usr/bin/*", self.sh)
-        # /usr/bin/python3 fallback requires CLT
         self.assertRegex(self.sh, r"/usr/bin/python3.*command_line_tools_available|command_line_tools_available.*usr/bin/python3")
     def test_xattr_quarantine_clear(self):
         self.assertIn("clear_quarantine", self.sh)
@@ -183,7 +178,6 @@ class ShellStage0Test(unittest.TestCase):
         self.assertIn("xattr -d com.apple.quarantine", self.sh)
         self.assertIn("command -v xattr", self.sh)
     def test_wsl_mnt_match_without_trailing_slash(self):
-        # /mnt/<drive> and /mnt/<drive>/... match; no trailing slash required.
         self.assertIn("/mnt/?*", self.sh)
         self.assertNotIn("/mnt/*/)", self.sh)
         self.assertNotIn("/mnt/*/\n", self.sh)

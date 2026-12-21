@@ -1,7 +1,5 @@
 """#6518: context over the module budget is rot; compaction must shrink it."""
-
 from __future__ import annotations
-
 import contextlib
 import importlib.util
 import io
@@ -9,10 +7,8 @@ import json
 import pathlib
 import tempfile
 import unittest
-
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, runtime_root  # noqa: E402
-
 def load(path: pathlib.Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -20,25 +16,21 @@ def load(path: pathlib.Path, name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 class ContextRotTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.mod = load(runtime_root(ROOT) / "context_rot.py", "ce_rot_6518")
-
     def _project(self, tmp: str) -> pathlib.Path:
         project = pathlib.Path(tmp)
         (project / ".chaos-engine").mkdir()
         (project / ".chaos-engine" / "install.py").write_text("# probe\n", encoding="utf-8")
         return project
-
     def _cli(self, argv: list[str]):
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
             code = self.mod.main(argv)
         self.assertEqual(code, 0)
         return json.loads(buffer.getvalue())
-
     def test_reference_and_permanent_rule(self):
         refs = references_root(ROOT)
         text = (refs / "harness-learn.md").read_text(encoding="utf-8")
@@ -46,7 +38,6 @@ class ContextRotTest(unittest.TestCase):
         self.assertIn("BUDGET_CHARS", text)
         permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
         self.assertIn("harness-learn.md#context-rot-budget-and-compaction", permanent)
-
     def test_check_and_compact_use_the_shipped_budget(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = self._project(tmp)
@@ -75,7 +66,6 @@ class ContextRotTest(unittest.TestCase):
             after = self._cli(["check", *base])
             self.assertEqual(after["status"], "within")
             self.assertFalse(after["compactionNeeded"])
-
     def test_private_text_and_noop_compaction_are_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = self._project(tmp)

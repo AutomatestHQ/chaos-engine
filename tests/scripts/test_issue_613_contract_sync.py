@@ -1,13 +1,9 @@
 """Tip-hygiene contract sync for #613: markers, budget, registry, publish pattern."""
-
 from __future__ import annotations
-
 import importlib.util
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
-
 def _overlay():
     path = ROOT / "scripts" / "ci" / "overlay_pre_push.py"
     spec = importlib.util.spec_from_file_location("overlay_pre_push_613", path)
@@ -15,7 +11,6 @@ def _overlay():
     assert spec.loader is not None
     spec.loader.exec_module(module)
     return module
-
 class Issue613ContractSyncTest(unittest.TestCase):
     def test_skill_doc_gate_registry_and_publish_pattern(self) -> None:
         overlay = _overlay()

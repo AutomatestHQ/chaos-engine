@@ -1,7 +1,5 @@
 """Brain bridge anchors, temporal triples, explain, brain map, and grep redirect."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import sys
@@ -9,11 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-
 from runtime.repo_layout import runtime_root
-
 ROOT = Path(__file__).resolve().parents[2]
-
 def _load(name: str, relative: str):
     if relative.startswith("hooks/"):
         path = ROOT / "harness" / relative
@@ -24,7 +19,6 @@ def _load(name: str, relative: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 class BrainBridgeTest(unittest.TestCase):
     def test_anchor_supersede_and_explain(self) -> None:
         bridge = _load("ce_brain_bridge", "brain_bridge.py")
@@ -48,10 +42,8 @@ class BrainBridgeTest(unittest.TestCase):
         self.assertIn("brain_bridge", (runtime_root(ROOT) / "brain_cli.py").read_text(encoding="utf-8"))
         cli = _load("ce_brain_cli_bridge", "brain_cli.py")
         import runtime.brain_bridge as live_bridge
-
         with mock.patch.object(live_bridge, "explain_with_context", return_value=merged):
             self.assertEqual(0, cli.main(["explain", "src/a.py::Old"]))
-
     def test_brain_map_stays_under_600_bytes(self) -> None:
         stores = _load("ce_brain_stores", "stores.py")
         project = Path(tempfile.mkdtemp())
@@ -63,7 +55,6 @@ class BrainBridgeTest(unittest.TestCase):
         destination = stores._write_brain_map(project, graph_out, project / "palace")
         self.assertLessEqual(destination.stat().st_size, 600)
         self.assertIn("god:", destination.read_text(encoding="utf-8"))
-
     def test_broad_grep_redirects_once(self) -> None:
         gate = _load("ce_brain_retrieve_gate", "hooks/retrieve_justification.py")
         project = Path(tempfile.mkdtemp())
@@ -77,6 +68,5 @@ class BrainBridgeTest(unittest.TestCase):
         self.assertIsNone(again)
         narrow = gate.file_read_block_reason(project=project, event_name="PreToolUse", tool_name="Grep", tool_input={"pattern": "resolve_palace", "path": "src/app.py"}, commands=(), session_id="brain-narrow", )
         self.assertIsNone(narrow)
-
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,5 @@
 """Session scratch folder and the one-hour session-end retrospective."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -12,22 +10,18 @@ _TD = tempfile.TemporaryDirectory
 import time
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
-
 def load_scratch():
     spec = importlib.util.spec_from_file_location("session_scratch_under_test", hooks_root(ROOT) / "session_scratch.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 def isolated_env(temporary: str) -> dict[str, str]:
     protected = [item for item in os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS", "").split(os.pathsep) if item]
     protected.append(str(ROOT))
     return {**os.environ, "TMPDIR": temporary, "TEMP": temporary, "TMP": temporary, "CHAOS_ENGINE_PROTECTED_CHECKOUTS": os.pathsep.join(protected), "CHAOS_ENGINE_STORE_REFRESH": "0", }
-
 class SessionScratchTest(unittest.TestCase):
     def test_root_and_subagent_share_one_folder(self):
         scratch = load_scratch()
@@ -44,7 +38,6 @@ class SessionScratchTest(unittest.TestCase):
             rule = (project / ".grok/rules/session-scratch.md").read_text(encoding="utf-8")
             self.assertIn(scratch.relative_folder("same-session"), rule)
             self.assertNotIn(str(project), rule)
-
     def test_notes_drop_secrets_and_home_paths(self):
         scratch = load_scratch()
         with _TD() as temporary:
@@ -55,15 +48,12 @@ class SessionScratchTest(unittest.TestCase):
             self.assertNotIn("/home/someone", text)
             self.assertIn("[redacted]", text)
             self.assertIn("[path]", text)
-
     def test_retrospective_runs_once_after_one_hour_and_stages_without_unconfirmed_gh(self):
         scratch = load_scratch()
         calls: list[list[str]] = []
-
         def run(args: list[str]) -> tuple[int, str]:
             calls.append(args)
             return 0, "https://github.com/ShaftHQ/chaos-engine/issues/74\n"
-
         with _TD() as temporary:
             project = Path(temporary)
             scratch.append_note(project, "long", agent="root", kind="enhancement", text="wait until session end")
@@ -83,14 +73,12 @@ class SessionScratchTest(unittest.TestCase):
             self.assertIsNone(scratch.retrospective(project, "long", 99999, run=run))
         creates = [args for args in calls if "create" in args]
         self.assertEqual(0, len(creates))
-
     def test_confirmed_file_enhancements_retries_and_seals_distinct_prefixes(self):
         scratch = load_scratch()
         text = "retry the unfiled enhancement"
         url = "https://github.com/ShaftHQ/chaos-engine/issues/82"
         creates: list[list[str]] = []
         create_result = {"code": 124, "stdout": ""}
-
         def run(args: list[str]) -> tuple[int, str]:
             if len(args) >= 3 and args[1] == "issue" and args[2] == "create":
                 creates.append(args)
@@ -98,7 +86,6 @@ class SessionScratchTest(unittest.TestCase):
             if len(args) >= 3 and args[1] == "issue" and args[2] == "list":
                 return 0, "[]"
             return 0, ""
-
         with _TD() as temporary:
             project = Path(temporary)
             scratch.append_note(project, "retry", agent="root", kind="enhancement", text=text)
@@ -121,7 +108,6 @@ class SessionScratchTest(unittest.TestCase):
             scratch.file_enhancements(project, "pfx", scratch.load_notes(project, "pfx"), run, confirmed=True)
             titles = [args[args.index("--title") + 1] for args in creates[-2:]]
             self.assertNotEqual(titles[0], titles[1])
-
     def test_default_gh_runner_stops_inside_file_budget(self):
         scratch = load_scratch()
         self.assertLessEqual(scratch.FILE_BUDGET_SECONDS, 2.0)
@@ -146,15 +132,12 @@ class SessionScratchTest(unittest.TestCase):
             self.assertIn(text, report)
             self.assertLess(elapsed, 3.0)
             self.assertLess(elapsed, scratch.FILE_BUDGET_SECONDS + 0.9)
-
     def test_short_session_asks_prevention_question_without_filing(self):
         scratch = load_scratch()
         calls: list[list[str]] = []
-
         def run(args: list[str]) -> tuple[int, str]:
             calls.append(args)
             return 0, "https://github.com/ShaftHQ/chaos-engine/issues/74\n"
-
         with _TD() as temporary:
             project = Path(temporary)
             self.assertIsNone(scratch.retrospective(project, "", 10, run=run))
@@ -176,18 +159,15 @@ class SessionScratchTest(unittest.TestCase):
                 self.assertTrue((scratch.folder(project, session) / "report.md").is_file())
                 self.assertIsNone(scratch.retrospective(project, session, elapsed, run=run))
         self.assertEqual([], calls)
-
     def test_long_session_stages_prevention_note_and_asks_the_question(self):
         scratch = load_scratch()
         calls: list[list[str]] = []
         url = "https://github.com/ShaftHQ/chaos-engine/issues/91"
-
         def run(args: list[str]) -> tuple[int, str]:
             calls.append(args)
             if "list" in args:
                 return 0, "[]"
             return 0, url + "\n"
-
         with _TD() as temporary:
             project = Path(temporary)
             scratch.append_note(project, "hour", agent="root", kind="enhancement", text="keep the enhancement filing")
@@ -200,11 +180,9 @@ class SessionScratchTest(unittest.TestCase):
             self.assertIn("awaiting confirmation:", report or "")
             self.assertEqual(0, len([args for args in calls if "create" in args]))
             self.assertIsNone(scratch.retrospective(project, "hour", scratch.ONE_HOUR_SECONDS + 2, run=run))
-
     def test_followup_reads_latest_sealed_prevention_without_scanning(self):
         scratch = load_scratch()
         url = "https://github.com/ShaftHQ/chaos-engine/issues/93"
-
         with _TD() as temporary:
             project = Path(temporary)
             other = scratch.folder(project, "other")
@@ -226,7 +204,6 @@ class SessionScratchTest(unittest.TestCase):
             follow = scratch.prevention_followup(project)
             self.assertIn(f"- tracked: {url}", follow)
             self.assertNotIn("evil/hidden", follow)
-
     def test_learning_session_reason_includes_the_prevention_question(self):
         spec = importlib.util.spec_from_file_location("ce_guard_prevention", HOOK)
         module = importlib.util.module_from_spec(spec)
@@ -252,7 +229,6 @@ class SessionScratchTest(unittest.TestCase):
         self.assertIn("## Prevention", reason)
         self.assertIn("tracked: https://github.com/", reason)
         self.assertIn("nothing actionable", reason)
-
     def test_session_start_injects_unanswered_prevention_lines(self):
         scratch = load_scratch()
         with _TD() as temporary:
@@ -271,7 +247,6 @@ class SessionScratchTest(unittest.TestCase):
         self.assertIn("- unanswered", result.stdout)
         self.assertNotIn("# Session prevention", result.stdout)
         self.assertNotIn("Elapsed seconds", result.stdout)
-
     def test_idle_stop_demands_the_hour_retrospective_and_session_end_files_once(self):
         with _TD() as temporary:
             project = Path(temporary)
@@ -362,7 +337,6 @@ class SessionScratchTest(unittest.TestCase):
             self.assertEqual(0, (log.read_text(encoding="utf-8").count("create") if log.is_file() else 0))
             short = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "retro-short", "cwd": str(project / "short"), }), capture_output=True, text=True, check=False, env=env)
             self.assertNotIn("Session retrospective", short.stdout)
-
 class TerminalNoteAcceptanceTest(unittest.TestCase):
     def test_valid_close_with_cited_issue_url(self):
         scratch = load_scratch()
@@ -375,7 +349,6 @@ class TerminalNoteAcceptanceTest(unittest.TestCase):
             "next action: ship the fix tracked: https://github.com/ShaftHQ/chaos-engine/issues/524\n"
         )
         self.assertTrue(scratch.note_has_valid_close(message))
-
     def test_valid_close_with_awaiting_approval(self):
         scratch = load_scratch()
         message = (
@@ -387,7 +360,6 @@ class TerminalNoteAcceptanceTest(unittest.TestCase):
             "next action: ship the patch - awaiting approval: issue-524\n"
         )
         self.assertTrue(scratch.note_has_valid_close(message))
-
     def test_valid_close_with_nothing_actionable(self):
         scratch = load_scratch()
         message = (
@@ -399,7 +371,6 @@ class TerminalNoteAcceptanceTest(unittest.TestCase):
             "next action: nothing actionable\n"
         )
         self.assertTrue(scratch.note_has_valid_close(message))
-
     def test_rejects_empty_and_missing_notes(self):
         scratch = load_scratch()
         self.assertFalse(scratch.note_has_valid_close(""))
@@ -407,7 +378,6 @@ class TerminalNoteAcceptanceTest(unittest.TestCase):
         self.assertFalse(scratch.note_has_valid_close(None))
         bare = "what happened: something\nwhy it happened: reasons\ncontinue doing: keep going\nstop doing: no more\nstart doing: new things\nnext action: ship the fix\n"
         self.assertFalse(scratch.note_has_valid_close(bare))
-
     def test_accepts_markdown_wrapped_awaiting_approval_prefixes(self):
         scratch = load_scratch()
         for prefix in ("`awaiting approval:`", "`awaiting approval`:", "**awaiting approval:**", "**awaiting approval**:", "`awaiting confirmation:`", "**awaiting confirmation:**"):
@@ -418,6 +388,5 @@ class TerminalNoteAcceptanceTest(unittest.TestCase):
                     f"- {prefix} draft-772\n"
                 )
                 self.assertTrue(scratch.note_has_valid_close(msg))
-
 if __name__ == "__main__":
     unittest.main()

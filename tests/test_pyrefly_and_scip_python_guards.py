@@ -4,7 +4,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "harness"))
 from runtime.scip_ingestor import census, ingest_guards, refuse_downgrade
-
 class ScipGuardTests(unittest.TestCase):
     def test_guards_census_and_downgrade(self):
         rep = ingest_guards([
@@ -22,6 +21,5 @@ class ScipGuardTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             refuse_downgrade("required", scip=False, allow_ast_downgrade=False)
         refuse_downgrade("required", scip=False, allow_ast_downgrade=True)
-
 if __name__ == "__main__":
     unittest.main()

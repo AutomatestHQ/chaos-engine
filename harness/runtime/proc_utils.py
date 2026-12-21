@@ -371,3 +371,7 @@ def terminate_process(
     while time.monotonic() < short_wait and pid_alive(number):
         time.sleep(0.02)
     return not pid_alive(number)
+def apply_task_write_guard(task_dir: Path | str, *, enabled: bool | None = None) -> dict:
+    from runtime.lease_peer import guard_task_writes
+    active = (os.environ.get("CHAOS_ENGINE_LANDLOCK_SELF", "").strip() == "1") if enabled is None else bool(enabled)
+    return guard_task_writes(str(task_dir), enabled=active)

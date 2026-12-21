@@ -1,17 +1,13 @@
 """#415 deep-research per-track budget, slow breadth, and report stub."""
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, references_root  # noqa: E402
-
 def load_init():
     path = runtime_root(ROOT) / "deep_research.py"
     spec = importlib.util.spec_from_file_location("ce_deep_research_415", path)
@@ -21,12 +17,10 @@ def load_init():
         raise ImportError(f"unable to load {path}")
     spec.loader.exec_module(module)
     return module
-
 class DeepResearchBudget415Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.mod = load_init()
-
     def test_reference_states_budget_stall_followup_and_single_fact(self):
         text = (references_root(ROOT) / "deep-research.md").read_text(encoding="utf-8")
         self.assertIn("Not for single-fact lookups", text)
@@ -40,7 +34,6 @@ class DeepResearchBudget415Test(unittest.TestCase):
         self.assertIn("serial tracks", text)
         self.assertIn("verify phase stays mandatory", text)
         self.assertNotIn("high-stakes", text)
-
     def test_init_writes_budget_breadth_and_report_stub(self):
         init = self.mod.init
         with tempfile.TemporaryDirectory() as temporary:
@@ -59,7 +52,6 @@ class DeepResearchBudget415Test(unittest.TestCase):
             sentences = [line for line in opening.splitlines() if line.endswith(".")]
             self.assertEqual(2, len(sentences))
             self.assertTrue(report.endswith("## Unresolved\n"))
-
     def test_breadth_outside_range_falls_back_and_slow_caps_at_three(self):
         init = self.mod.init
         with tempfile.TemporaryDirectory() as temporary:
@@ -74,7 +66,6 @@ class DeepResearchBudget415Test(unittest.TestCase):
             self.assertEqual(3, capped["plan"]["breadth"])
             self.assertEqual(2, kept["breadth"])
             self.assertTrue(capped["slow"])
-
     def test_current_positional_call_still_accepted(self):
         with tempfile.TemporaryDirectory() as temporary:
             out = Path(temporary) / "run"

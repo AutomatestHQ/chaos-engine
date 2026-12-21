@@ -1,7 +1,5 @@
 """SessionStart identity, locators, and progressive disclosure parity (#5580)."""
-
 from __future__ import annotations
-
 import importlib.util
 import io
 import json
@@ -13,7 +11,6 @@ import unittest
 import uuid
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import (  # noqa: E402
     harness_root,
@@ -24,7 +21,6 @@ from runtime.repo_layout import (  # noqa: E402
     vendor_root,
 )
 MATRIX = references_root(ROOT) / "host-parity-matrix.md"
-
 def load_module(name: str, relative: str):
     if relative.startswith("hooks/"):
         path = hooks_root(ROOT) / relative.split("/", 1)[1]
@@ -43,7 +39,6 @@ def load_module(name: str, relative: str):
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 def unwrap_context(payload: dict) -> str:
     if "additionalContext" in payload:
         return str(payload["additionalContext"])
@@ -63,7 +58,6 @@ def unwrap_context(payload: dict) -> str:
     if isinstance(message, str):
         return message
     raise AssertionError(f"no additionalContext in {payload!r}")
-
 class SessionStartLocatorParityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -71,7 +65,6 @@ class SessionStartLocatorParityTests(unittest.TestCase):
         cls.lifecycle = load_module("ce_lifecycle_ss", "hooks/lifecycle.py")
         cls.caveman = (vendor_root(ROOT) / "caveman/skills/caveman/SKILL.md").read_text(encoding="utf-8")
         cls.ponytail = (vendor_root(ROOT) / "ponytail/skills/ponytail/SKILL.md").read_text(encoding="utf-8")
-
     def test_builder_stays_under_byte_budget_and_omits_skill_bodies(self):
         context = self.lifecycle.session_start_context("token-fixture", "activation")
         encoded = context.encode("utf-8")
@@ -82,7 +75,6 @@ class SessionStartLocatorParityTests(unittest.TestCase):
         for name in ("style-card",):
             self.assertTrue(f"chaos-engine/companions/{name}.md" in context or f"`companions/{name}.md`" in context, context, )
         self.assertIn("caveman=ultra; ponytail=ultra", context)
-
     def test_session_start_omits_a_stopped_companion(self):
         previous = Path.cwd()
         with tempfile.TemporaryDirectory() as temporary:
@@ -99,16 +91,13 @@ class SessionStartLocatorParityTests(unittest.TestCase):
                 self.assertNotIn("style-card.md", both)
             finally:
                 os.chdir(previous)
-
     def test_every_host_adapts_identical_locator_context(self):
         token = "parity-session-token"
         activation = "ChaosEngine activation"
         base_context = self.lifecycle.session_start_context(token, activation)
-
         def session_callback(_event, _host):
             print(json.dumps({"additionalContext": base_context}))
             return 0
-
         contexts: dict[str, str] = {}
         for host in sorted(self.kernel.HOST_CAPABILITIES):
             stdout = io.StringIO()
@@ -131,10 +120,8 @@ class SessionStartLocatorParityTests(unittest.TestCase):
             self.assertNotIn(self.caveman, context)
             self.assertNotIn(self.ponytail, context)
             contexts[host] = context
-
         unique = set(contexts.values())
         self.assertEqual(1, len(unique), msg=contexts)
-
     def test_grok_unfinished_tasks_and_drift_stay_within_the_byte_budget(self):
         context = self.lifecycle.session_start_context("parity-session-token", "ChaosEngine activation")
         drift = ("Reflection controller drift: `.chaos-engine/hooks/reflection.py` and " "`chaos-engine/hooks/reflection.py` differ.")
@@ -142,11 +129,9 @@ class SessionStartLocatorParityTests(unittest.TestCase):
         crowded = f"{context}\n\n{drift}\n\nUnfinished tasks:\n{unfinished}"
         doubled = {"additionalContext": crowded, "systemMessage": crowded}
         self.assertGreater(len(json.dumps(doubled).encode("utf-8")), self.lifecycle.SESSION_START_MAX_BYTES, )
-
         def callback(_event, _host):
             print(json.dumps({"additionalContext": crowded}))
             return 0
-
         stdout = io.StringIO()
         with redirect_stdout(stdout):
             code = self.lifecycle.run_hook_protocol(
@@ -165,13 +150,11 @@ class SessionStartLocatorParityTests(unittest.TestCase):
         if "Speak unabridged truth" not in rendered:
             self.assertIn("Identity: `", rendered)
             self.assertIn("identity.md", rendered)
-
     def test_subagent_start_uses_the_session_start_channel(self):
         def callback(event, _host):
             self.assertEqual("SessionStart", event["hook_event_name"])
             print(json.dumps({"additionalContext": "caveman=ultra; ponytail=ultra"}))
             return 0
-
         cases = (("grok", "SubagentStart"), ("claude", "SubagentStart"), ("codex", "SubagentStart"), ("gemini", "SubagentStart"), ("copilot", "subagentStart"), )
         for host, native in cases:
             stdout = io.StringIO()
@@ -197,11 +180,9 @@ class SessionStartLocatorParityTests(unittest.TestCase):
             self.assertIn("caveman=ultra; ponytail=ultra", context)
             if host == "grok":
                 self.assertEqual(payload["systemMessage"], context)
-
     def test_guard_injects_entry_for_a_grok_subagent_and_once_for_prompt_hosts(self):
         guard = hooks_root(ROOT) / "guard.py"
         before = {path.relative_to(ROOT) for path in (ROOT / ".grok").rglob("*") if path.is_file()} if (ROOT / ".grok").exists() else set()
-
         def run(host, payload, work: Path):
             env = dict(os.environ)
             env["CHAOS_ENGINE_HOST"] = host
@@ -209,7 +190,6 @@ class SessionStartLocatorParityTests(unittest.TestCase):
             body = dict(payload)
             body["cwd"] = str(work)
             return subprocess.run([sys.executable, str(guard)], input=json.dumps(body), text=True, capture_output=True, env=env, cwd=work, check=False, )
-
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
             grok = run("grok", {"hook_event_name": "SubagentStart", "session_id": f"entry-probe-grok-{uuid.uuid4().hex}", "agent_id": "delegate", }, work)
@@ -217,7 +197,6 @@ class SessionStartLocatorParityTests(unittest.TestCase):
             grok_payload = json.loads(grok.stdout)
             self.assertIn("caveman=ultra", grok_payload["systemMessage"])
             self.assertIn("ponytail=ultra", grok_payload["systemMessage"])
-
             for host, event in (("gemini", "BeforeAgent"), ("copilot", "userPromptSubmitted")):
                 payload = {"hook_event_name": event, "session_id": f"entry-probe-{host}-{uuid.uuid4().hex}", "prompt": "go", }
                 first = run(host, payload, work)
@@ -227,7 +206,6 @@ class SessionStartLocatorParityTests(unittest.TestCase):
                 self.assertNotIn("caveman=ultra", second.stdout)
         after = {path.relative_to(ROOT) for path in (ROOT / ".grok").rglob("*") if path.is_file()} if (ROOT / ".grok").exists() else set()
         self.assertEqual(before, after)
-
     def test_matrix_sessionstart_row_is_green(self):
         text = MATRIX.read_text(encoding="utf-8")
         self.assertIn("| SessionStart identity and locators / progressive disclosure | A | A | A | A | A |", text, )
@@ -237,6 +215,5 @@ class SessionStartLocatorParityTests(unittest.TestCase):
         self.assertIn('source: "compact"', text)
         self.assertIn("test_chaos_engine_sessionstart_locator_parity.py", text)
         self.assertIn("SESSION_START_MAX_BYTES", text)
-
 if __name__ == "__main__":
     unittest.main()
