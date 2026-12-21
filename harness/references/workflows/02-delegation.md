@@ -114,6 +114,9 @@ rather than dropping them. Enhance Details with blocker notes, HEAD SHA, and
 root-learning handoff (`findings` / `nothing durable`) when needed. Do not put
 secrets in the report.
 
+- **Isolated helper worktrees & merge-hotspot hygiene:** stage each helper agent in its own git worktree with a narrow brief; helpers never merge, and the orchestrator reclaims the slice after two misses. Avoid single-file parallel-PR hotspots by preferring per-PR changelog fragments (`changelog.d/<slug>.md`) or release-time assembly and glob-based test discovery over hand-maintained single-file test lists.
+- **Two-option head-to-head A/B discipline:** present at most two options per A/B judgment round (run successive head-to-head rounds when evaluating three or more candidates), and swap a verified dependency only after a passing head-to-head A/B comparison.
+
 ### Independent adversarial review
 
 Follow [delivery cycle](../delivery-cycle.md) for review 1 with the self-accept push, the reconcile push that starts review 2, the required-check merge rule, and `gh pr merge --merge` in this repository. Do not start both reviewers in one step. One subject gets at most two adversarial reviews in sequence, and an unchanged head is never reviewed a third time. Never review individual implementation steps. A pull request that changes an existing test contract, or whose CI does not run the changed surface ([UI delivery](../ui-delivery.md)), does not skip that pair. Time pressure never skips this pair.
@@ -146,3 +149,5 @@ Independence:
   reviewers uses correctness, reproduction, and blast-radius lenses.
 - Escalate to the most intelligent model for a new subsystem, a migration, a
   dependency swap, or any decision that is expensive to unwind.
+- **Same-account GitHub HTTP 422 review fallback & merge-only re-review:** every verdict binds to the exact head SHA; any new commit invalidates prior sign-off. When multiple agents share one authenticated GitHub account so formal `APPROVE` / `REQUEST_CHANGES` reviews fail with HTTP `422`, post a `COMMENT` review whose first line starts with `APPROVE` or `REQUEST_CHANGES` and cites the exact head SHA. After syncing the base branch into an approved PR, verify (a) the merge commit has two parents (the approved SHA and current base tip), (b) every feature file matches the approved SHA byte-for-byte, and (c) zero tests or release notes were dropped during conflict resolution.
+- **Prove new gates red & separate `INPUT-LIMITED` warnings from processing blockers:** run every new gate on a known-bad negative fixture first to confirm it fails closed (never ship constant-`True` gates or silent per-item bypasses). When a defect is proven unfixable downstream due to raw source-input limits, emit an explicit `INPUT-LIMITED` warning with upstream remediation notes instead of loosening thresholds; defects introduced by processing always block.

@@ -209,6 +209,8 @@ on every host is `tool.py delete-check` before the delete (`Remove-Item -Recurse
 on Windows is the same check). Doctor + delete-check in the **same** tree is the only safe
 path.
 
+- **Reversible archival & remote key-file verification:** an exit-`0` sync can still skip excluded or special-character paths; verify key destination files or commits exist remotely before cleaning or retiring a source, and prefer reversible archival (for example archiving a consolidated repository read-only on GitHub) over destructive deletion.
+
 ### Check
 
 - Doctor row `delete-guard: pass`.
