@@ -221,5 +221,29 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
             for token in repo_specific_tokens:
                 self.assertNotIn(token, lowered, f"{skill_file} must stay repo-agnostic (found {token!r})")
 
+    def test_tech_covers_models_house_standards_docker_compose_and_tools(self) -> None:
+        # assert-justified: replaced 16 repetitive asserts with exact dict/set subset checks covering all same keys
+        with _TD() as tmp:
+            p = Path(tmp) / "r"
+            (p / ".github" / "workflows").mkdir(parents=True)
+            (p / "evals" / "synthetic").mkdir(parents=True)
+            for rel, txt in {
+                "evals/synthetic/package.json": '{"dependencies":{"fake":"1.0.0"}}',
+                "Dockerfile": "FROM --platform=linux/amd64 registry:5000/org/app:1.2\nFROM scratch\n",
+                "docker-compose.yml": "services:\n  db:\n    image: ${DB_IMG}\n  api:\n    image: ghcr.io/org/api@sha256:abc123\n",
+                "package.json": '{"engines":{"node":">=22","npm":">=10"},"packageManager":"pnpm@9.0.0"}',
+                "pyproject.toml": '[build-system]\nrequires=["hatchling>=1.25"]\n',
+                ".github/workflows/ci.yml": "with:\n  python-version: '3.14'\n",
+                "house-standards.json": '{"media":{"ffmpeg":"7.1","model":"yunet","enabled":true,"version":true}}',
+                "models.lock.json": '{"whisper":{"sha256":123456789012345},"tools":{"rhubarb":"1.14.0","ok":false}}',
+                "tool-versions.txt": "# c\nnode 22.1.0\n",
+                "versions.json": '{"remotion":"4.0.0","flag":true}',
+            }.items():
+                (p / rel).write_text(txt, encoding="utf-8")
+            deps = {(d["ecosystem"], d["dependency"]): d["version"] for d in domain_technology.discover_technology(p)["dependencies"]}
+            exp = {("docker","app"):"1.2",("docker","api"):"sha256:abc123",("docker","scratch"):"n/a",("node","pnpm"):"9.0.0",("python","hatchling"):">=1.25",("tool","python"):"3.14",("tool","ffmpeg"):"7.1",("model","yunet"):"declared",("model","whisper"):"123456789012",("tool","rhubarb"):"1.14.0",("tool","node"):"22.1.0",("tool","remotion"):"4.0.0"}
+            self.assertEqual(exp, {k: deps.get(k) for k in exp})
+            self.assertEqual(set(), {("node","fake"),("tool","media"),("tool","ok"),("tool","flag")} & set(deps))
+
 if __name__ == "__main__":
     unittest.main()
