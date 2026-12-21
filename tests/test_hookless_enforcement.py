@@ -69,6 +69,14 @@ class TestHooklessEnforcement(unittest.TestCase):
                 self.assertFalse(git_hooks.check_hookless_entry_receipt(r)[0])
                 entry_gate.mark_entrypoint_acked("g1", root=r, host_id="aider")
                 self.assertTrue(git_hooks.check_hookless_entry_receipt(r)[0])
+        with tempfile.TemporaryDirectory() as zed_tmp:
+            zed = Path(zed_tmp)
+            (zed / ".rules").write_text("@AGENTS.md\nRead `.chaos-engine/references/bot-entry.md`\n", encoding="utf-8")
+            cleared = {k: v for k, v in os.environ.items() if k != "CHAOS_ENGINE_HOST"}
+            with mock.patch.dict(os.environ, cleared, clear=True):
+                ok, reason = git_hooks.check_hookless_entry_receipt(zed)
+                self.assertFalse(ok)
+                self.assertIn("zed", reason)
         self.assertEqual(json.loads((REPO / "harness/manifests/always-loaded-budget.json").read_text())["bytes"], 7086)
         self.assertEqual(hosts.competing_policy_errors(REPO), [])
 

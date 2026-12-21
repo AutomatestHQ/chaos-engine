@@ -748,6 +748,15 @@ def _infer_hookless_host(project: Path) -> str:
     for path, host in markers:
         if path.is_file():
             return host
+    rules = root / ".rules"
+    if rules.is_file():
+        try:
+            text = rules.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        folded = text.casefold()
+        if "chaos-engine" in folded or "bot-entry.md" in folded:
+            return "zed"
     return ""
 def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
     """Verify .entry.json acked receipt when CHAOS_ENGINE_HOST is a hookless host."""
