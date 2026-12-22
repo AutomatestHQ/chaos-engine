@@ -47,5 +47,18 @@ class T(unittest.TestCase):
             outside = root.parent / "escape.txt"
             self.assertIn("escape", file_access_guard("Write", {"path": str(root / ".." / "escape.txt")}, root, "s"))
             self.assertTrue(str(outside))
+    def test_corrupt_and_concurrent_read_state(self):
+        import concurrent.futures as cf, json
+        with tempfile.TemporaryDirectory() as td:
+            r=Path(td);(r/".git").mkdir();st=r/".chaos-engine-state";st.mkdir();s=st/"read-files.json"
+            s.write_text('[{"session_id":"s","realpath":"/x"}]BAD',encoding="utf-8")
+            fs=[r/f"c{i}.txt" for i in range(8)]
+            for i,f in enumerate(fs):f.write_text(f"{i}",encoding="utf-8")
+            self.assertEqual("",stale_write(s,"s",fs[0]))
+            self.assertEqual("",file_access_guard("Read",{"path":str(fs[0])},r,"s"))
+            self.assertEqual(1,len(json.loads(s.read_text("utf-8"))))
+            with cf.ThreadPoolExecutor(8) as ex:list(ex.map(lambda p:record_read(s,"c",p),fs))
+            self.assertEqual(8,len([x for x in json.loads(s.read_text("utf-8")) if x["session_id"]=="c"]))
+            self.assertEqual("",file_access_guard("EditFile",{"path":str(fs[0])},r,"c"))
 if __name__ == "__main__":
     unittest.main()
