@@ -630,6 +630,17 @@ class GuardParityTests(unittest.TestCase):
             self.assertNotIn("Test quality gate", mystery_blob)
             direct = self._block("PreToolUse", "Edit", {"file_path": "tests/test_new.py", "mystery": "nope"})
             self.assertIsNone(direct[0])
+    def test_indented_edit_fragment_keeps_quality_gate_json(self):
+        sleep = "    " + sleep_for() + "\n    assertEqual(1, 1)"
+        completed = self._run("antigravity", "edit_file", {"Path": "tests/test_new.py", "Target": "    assertEqual(1, 1)", "Replacement": sleep})
+        blob = completed.stdout + completed.stderr
+        self.assertNotIn("Lifecycle hook produced invalid JSON output.", blob)
+        self.assertIn("Test quality gate", blob)
+        full = "def f():\n    with open('x') as handle:\n        eval(data)\n"
+        denied = self._run("antigravity", "write_to_file", {"TargetFile": "src/app.py", "CodeContent": full})
+        denied_blob = denied.stdout + denied.stderr
+        self.assertNotIn("Lifecycle hook produced invalid JSON output.", denied_blob)
+        self.assertIn("ast_rules: eval inside with", denied_blob)
     def test_f3_write_to_file_and_apply_patch(self):
         bad_write = {"TargetFile": "tests/test_bad.py", "CodeContent": fn_with(f"    {sleep_for()}", "    assertEqual(1, 1)"), }
         self._deny_payload("antigravity", "write_to_file", bad_write)
