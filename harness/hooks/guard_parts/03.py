@@ -815,15 +815,15 @@ _UNPUSHED_PROMPT_RE = _LazyPattern(
 )
 _LOCAL_KEEP_RE = _LazyPattern(r"\b(?:local only|local-only)\b", re.IGNORECASE)
 _KEEP_NEGATION_RE = _LazyPattern(
-    r"\b(?:do not|don't|don\u2019t|never|not|cannot|can't|can\u2019t|avoid)\b",
+    r"\b(?:do not|don't|don\u2019t|never|not|cannot|can't|can\u2019t|won't|won\u2019t|wouldn't|wouldn\u2019t|avoid)\b",
     re.IGNORECASE,
 )
 _KEEP_GOVERN_RE = _LazyPattern(
-    r"^[\s,]*?(?:ever\s+)?(?:leave|make|keep|stay|remain|be)\b",
+    r"^[\s,]*(?:(?:ever|please|just|under|any|all|no|circumstances?|conditions?|case|means)[\s,]*)*(?:leave|make|keep|stay|remain|be)\b",
     re.IGNORECASE,
 )
 _KEEP_TAIL_NEGATION_RE = _LazyPattern(
-    r"^\s*(?:is|are|was|were)?\s*not\s+(?:required|allowed|wanted|needed)\b|^\s*(?:is|are)\s+not\b",
+    r"^\s*(?:(?:is|are|was|were)\s+not|(?:isn't|aren't|wasn't|weren't|isn\u2019t|aren\u2019t))\s+(?:required|allowed|wanted|needed)\b|^\s*(?:is|are)\s+not\b",
     re.IGNORECASE,
 )
 _ALLOW_PUSH_PROMPT_RE = _LazyPattern(
