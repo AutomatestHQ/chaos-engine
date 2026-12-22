@@ -244,6 +244,8 @@ def _run_install_command(args, requested, removed) -> object:
     _apply_install_config(args)
     if getattr(args, "overwrite_edits", False):
         os.environ["CHAOS_ENGINE_OVERWRITE_EDITS"] = "1"
+    if getattr(args, "no_store_schedule", False):
+        os.environ["CHAOS_ENGINE_STORE_SCHEDULE"] = "0"
     scope_val = "user" if getattr(args, "_user_scope", False) else ("both" if getattr(args, "_user_scope_also", False) else "project")
     if not bool(getattr(args, "dry_run", False)):
         try:

@@ -836,6 +836,7 @@ def probe_user_hooks(
     current_tool: Path | None = None,
     home: Path | None = None,
     commit: str | None = None,
+    progress_cb=None,
 ) -> dict[str, object]:
     """Run the 4-case staged launcher probe (#809 Section 4.7 #2 / #5)."""
     import hashlib as _hashlib
@@ -922,6 +923,8 @@ def probe_user_hooks(
             ("d_delete_guard", {"hook_event_name": "PreToolUse", "tool_name": "Shell", "tool_input": {"command": "rm -rf /"}, "cwd": str(p_ws)}, True),
         )
         for host in hosts:
+            if callable(progress_cb):
+                progress_cb(f"probing hooks: {host}")
             host_ok = True
             fail_shape = ""
             fail_detail = ""
@@ -1099,6 +1102,7 @@ def install_user_layer(
     dry_run: bool = False,
     keep_edits: bool = True,
     defer_cleanup: bool = False,
+    progress_cb=None,
 ) -> dict[str, object]:
     """Write the user-layer home files atomically. The project directory is not touched."""
     selected = _selected_hosts(hosts)
@@ -1147,6 +1151,8 @@ def install_user_layer(
     )
     hook_set = set(hook_hosts)
     stage_payload = payload_root / f".stage-{commit}-{os.getpid()}"
+    if callable(progress_cb):
+        progress_cb("staging user payload")
     _copy_payload(source, stage_payload)
     probe_result: dict[str, object] = {"passed": True, "skipped": True}
     staged_launch = stage_payload / "hooks" / "launch.py"
@@ -1159,6 +1165,7 @@ def install_user_layer(
             current_tool=staged_tool if staged_tool.is_file() else (data / "current" / "tool.py"),
             home=home,
             commit=commit,
+            progress_cb=progress_cb,
         )
         if not probe_result.get("passed"):
             shutil.rmtree(stage_payload, ignore_errors=True)

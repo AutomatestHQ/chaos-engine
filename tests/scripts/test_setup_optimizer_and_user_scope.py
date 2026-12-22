@@ -392,6 +392,40 @@ class SetupOptimizerTests(unittest.TestCase):
                 local_tool.parent.mkdir(parents=True, exist_ok=True)
                 local_tool.write_text("# project tool\n", encoding="utf-8")
                 self.assertEqual(".chaos-engine/tool.py", user_paths.tool_cli_for_root(project=project))
+    def test_http_mcp_preserves_url_headers_and_mcp_cli_exempt_from_drift(self) -> None:
+        with self._tmp() as (project, home):
+            claude = home / ".claude.json"
+            claude.write_text(json.dumps({"mcpServers": {
+                "idea": {"url": "http://127.0.0.1:64342/sse", "headers": {"X-Test": "1"}},
+                "blank": {"url": "   "},
+                "secret": {"url": "http://127.0.0.1:9000", "headers": {"X-API-Key": "lit-key"}},
+            }}), encoding="utf-8")
+            res = convert_host_mcps_to_cli(project, home=home, scope="project")
+            self.assertEqual([i["server"] for i in res["converted"]], ["idea"])
+            self.assertEqual(set(res["kept_native"]), {"blank", "secret"})
+            saved = json.loads((project / ".chaos-engine" / "mcp-cli.json").read_text(encoding="utf-8"))["mcpServers"]["idea"]
+            self.assertEqual(saved["transport"], "http")
+            self.assertEqual(saved["url"], "http://127.0.0.1:64342/sse")
+            self.assertEqual(saved["headers"], {"X-Test": "1"})
+            self.assertNotIn("command", saved)
+        import importlib.util
+        from runtime.repo_layout import installer_entry
+        spec = importlib.util.spec_from_file_location("ce_inst_1211", installer_entry(ROOT, "install.py"))
+        inst = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inst)
+        self.assertTrue(inst.is_generated_runtime_file(Path("mcp-cli.json")))
+        self.assertNotIn("mcp-cli.json", inst.ownership_record({"tool.py": "aa", "mcp-cli.json": "bb"}))
+        ps1 = (ROOT / "install.ps1").read_text(encoding="utf-8")
+        sh = (ROOT / "install.sh").read_text(encoding="utf-8")
+        self.assertIn("[switch]$NoStoreSchedule", ps1)
+        self.assertIn("--no-store-schedule", sh)
+        bspec = importlib.util.spec_from_file_location("ce_boot_1211", installer_entry(ROOT, "bootstrap.py"))
+        boot = importlib.util.module_from_spec(bspec)
+        bspec.loader.exec_module(boot)
+        with unittest.mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CHAOS_ENGINE_STORE_SCHEDULE", None)
+            boot.apply_install_flags(type("A", (), {"no_store_schedule": True})())
+            self.assertEqual(os.environ.get("CHAOS_ENGINE_STORE_SCHEDULE"), "0")
     def _tmp(self):
         import tempfile
         from contextlib import contextmanager

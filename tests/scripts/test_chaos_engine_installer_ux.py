@@ -697,11 +697,24 @@ class InstallerUxTests(unittest.TestCase):
       project = Path(temporary)
       with mock.patch.object(BOOTSTRAP, "install_latest", side_effect=RuntimeError("install failed")), \
                  mock.patch.object(BOOTSTRAP.sys, "stderr", stderr), \
-                 mock.patch.object(BOOTSTRAP.sys, "argv", ["bootstrap.py", "--project", str(project), "--repository", "owner/repo"]), \
+                 mock.patch.object(BOOTSTRAP.sys, "argv", ["bootstrap.py", "--project", str(project), "--repository", "owner/repo", "--scope", "project", "--allow-non-project"]), \
                  mock.patch.dict(os.environ, self._clean_cli_env(), clear=True):
         self.assertEqual(1, BOOTSTRAP.main())
       trace = json.loads((project / ".chaos-engine-state/install-trace.json").read_text(encoding="utf-8"))
     self.assertEqual("failed", trace["result"]["status"])
+    # SC-2 (#1210): default flagless user-scope failure writes user state, not project CWD.
+    with _TD() as temporary:
+      proj2 = Path(temporary) / "proj"
+      proj2.mkdir()
+      st_dir = Path(temporary) / "ustate"
+      env2 = {**self._clean_cli_env(), "CHAOS_ENGINE_STATE_DIR": str(st_dir)}
+      with mock.patch.object(BOOTSTRAP, "install_latest", side_effect=RuntimeError("boom")), \
+                 mock.patch.object(BOOTSTRAP.sys, "stderr", io.StringIO()), \
+                 mock.patch.object(BOOTSTRAP.sys, "argv", ["bootstrap.py", "--project", str(proj2), "--repository", "owner/repo"]), \
+                 mock.patch.dict(os.environ, env2, clear=True):
+        self.assertEqual(1, BOOTSTRAP.main())
+      self.assertFalse((proj2 / ".chaos-engine-state").exists())
+      self.assertTrue((st_dir / "install-trace.json").is_file())
   def test_cli_tty_ignores_inherited_chaos_engine_json_env(self):
     class Tty(io.StringIO):
       def isatty(self):
@@ -814,7 +827,7 @@ class InstallerUxTests(unittest.TestCase):
           stderr = io.StringIO()
           with mock.patch.object(BOOTSTRAP, "install_latest", side_effect=error), mock.patch.object(
             BOOTSTRAP.sys, "stdout", stdout
-          ), mock.patch.object(BOOTSTRAP.sys, "stderr", stderr), mock.patch.object(BOOTSTRAP.sys, "argv", ["bootstrap.py", "--project", str(project), "--repository", "owner/repo", ]):
+          ), mock.patch.object(BOOTSTRAP.sys, "stderr", stderr), mock.patch.object(BOOTSTRAP.sys, "argv", ["bootstrap.py", "--project", str(project), "--repository", "owner/repo", "--scope", "project", "--allow-non-project"]):
             self.assertEqual(1, BOOTSTRAP.main())
           self.assertEqual("", stdout.getvalue())
           report_text = (project / ".chaos-engine-state" / "failure-report.txt").read_text(encoding="utf-8")
@@ -892,7 +905,7 @@ class InstallerUxTests(unittest.TestCase):
       project = Path(temporary)
       with mock.patch.object(BOOTSTRAP, "install_latest", side_effect=Exception("sealed walk exploded")), mock.patch.object(BOOTSTRAP.sys, "stdout", stdout), mock.patch.object(
         BOOTSTRAP.sys, "stderr", stderr
-      ), mock.patch.object(BOOTSTRAP.sys, "argv", ["bootstrap.py", "--project", str(project), "--repository", "owner/repo"]):
+      ), mock.patch.object(BOOTSTRAP.sys, "argv", ["bootstrap.py", "--project", str(project), "--repository", "owner/repo", "--scope", "project", "--allow-non-project"]):
         try:
           code = BOOTSTRAP.main()
         except Exception:
@@ -2219,3 +2232,51 @@ class InstallerUxPolish594Test(unittest.TestCase):
     self.assertEqual(130, boot.note_keyboard_interrupt("Download source", s_int))
     for tok in ("\x1b[?25h", "\x1b]9;4;0\x07", "Interrupted during Download source"):
       self.assertIn(tok, s_int.getvalue())
+
+  def test_user_scope_sentinel_guard_state_routing_and_rollback_denom(self):
+    # SC-1: unrelated file allowed; CE sentinel named & rejected; nonexistent dir not created.
+    with _TD() as td:
+      proj = Path(td) / "busy"
+      proj.mkdir()
+      missing = Path(td) / "absent"
+      args_ok = type("A", (), {"project": proj, "commit": "a" * 40, "source": ROOT})()
+      args_abs = type("A", (), {"project": missing, "commit": "a" * 40, "source": ROOT})()
+      def _write_unrelated(**_kw):
+        (proj / "output.parquet").write_bytes(b"1")
+        return {"status": "installed"}
+      def _write_sentinel(**_kw):
+        (proj / ".openbot").mkdir()
+        return {"status": "installed"}
+      with mock.patch("runtime.user_layer.install_user_layer", side_effect=_write_unrelated):
+        self.assertEqual("installed", INSTALL._install_user_scope(args_ok)["status"])
+      with mock.patch("runtime.user_layer.install_user_layer", return_value={"status": "installed"}):
+        self.assertEqual("installed", INSTALL._install_user_scope(args_abs)["status"])
+        self.assertFalse(missing.exists())
+      with mock.patch("runtime.user_layer.install_user_layer", side_effect=_write_sentinel):
+        with self.assertRaisesRegex(RuntimeError, r"CE_SCOPE_USER_WROTE_PROJECT: \.openbot"):
+          INSTALL._install_user_scope(args_ok)
+    # SC-2: default user-scope recognized; --scope both stays False.
+    a_def = type("A", (), {"_user_scope": False, "_resolved_scope": "user", "_user_scope_also": False})()
+    a_both = type("A", (), {"_user_scope": False, "_resolved_scope": "both", "_user_scope_also": True})()
+    self.assertTrue(BOOTSTRAP._install_args_user_scope(a_def))
+    self.assertFalse(BOOTSTRAP._install_args_user_scope(a_both))
+    # SC-3 & D4/D5: rollback keeps 6/11 denominator, hides Project on user scope, formats bytes.
+    buf = io.StringIO()
+    with mock.patch.dict(os.environ, {"TERM": "dumb", "LANG": "C", "CHAOS_ENGINE_HEADER_SHOWN": "0"}, clear=True):
+      rep = BOOTSTRAP.InstallReporter(stream=buf, clock=lambda: 1.0, environ={"TERM": "dumb", "LANG": "C"})
+      rep.scope = "user"
+      rep.project_root = "/tmp/busy"
+      rep.source_label = "o/r@main"
+      self.assertFalse(any("Project" in ln for ln in rep._header_lines()))
+      rem = tuple(f"s{i}" for i in range(1, 11))
+      rep.start("Check project", remaining=rem)
+      steps = ("Check project", "s1", "s2", "s3", "s4", "s5")
+      for idx in range(5):
+        rep.complete(steps[idx], remaining=rem[idx + 1 :])
+        rep.start(steps[idx + 1], remaining=rem[idx + 1 :])
+      rep.failed_operation = "s5"
+      rep.start("Roll back", remaining=())
+      self.assertEqual("[~] ", rep._step_label("Roll back"))
+      self.assertEqual((6, 11, "s5"), BOOTSTRAP._failure_step(rep))
+      self.assertEqual("13.0 MiB (13660008 bytes)", rep._byte_size(13660008))
+      rep.close()

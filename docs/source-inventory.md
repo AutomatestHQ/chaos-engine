@@ -107,7 +107,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | html | stdlib | 2,31,35,40,46,199,209,242,298 | required | all | python | runtime | fails closed |
 | http | stdlib | 39,257,258,259 | required | all | python | runtime | fails closed |
 | importlib | stdlib | 18,19,21,22,39,40,44,55,57,65,67,72,78,82,83,86,88,89,90,92,100,102,103,104,105,106,109,111,112,113,118,120,121,131,133,143,148,155,157,159,173,179,182,183,192,205,213,216,223,224,225,226,227,232,246,248,250,253,259,261,264,265,267,287,296,303,315,316,317,333,335,351,352,353,357,359,368,380,387,389,391,392,393,399,406,411,417,418,419,420,421,423,424,426,429,431 | required | all | python | runtime | fails closed |
-| inspect | stdlib | 90,106,264,424 | required | all | python | runtime | fails closed |
+| inspect | stdlib | 90,106,264,417,420,424 | required | all | python | runtime | fails closed |
 | io | stdlib | 85,89,100,102,105,106,287,389,417,418 | required | all | python | runtime | fails closed |
 | ipaddress | stdlib | 5,54,256 | required | all | python | runtime | fails closed |
 | itertools | stdlib | 149,151 | required | all | python | runtime | fails closed |

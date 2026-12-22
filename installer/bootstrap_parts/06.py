@@ -558,6 +558,8 @@ def apply_install_flags(args) -> dict[str, str | None]:
         assign("CHAOS_ENGINE_OVERWRITE_EDITS", "1")
     if getattr(args, "build_dsl", False):
         assign("CHAOS_ENGINE_BUILD_DSL", "1")
+    if getattr(args, "no_store_schedule", False):
+        assign("CHAOS_ENGINE_STORE_SCHEDULE", "0")
     skills = getattr(args, "shaft_skills_version", None)
     if isinstance(skills, str) and skills.strip():
         assign("CHAOS_ENGINE_SHAFT_SKILLS_VERSION", skills.strip())
@@ -944,7 +946,7 @@ def main() -> int:
             sys.stderr.write(msg)
             sys.stderr.flush()
             return int(code_sig)
-        user=bool(getattr(args,"_user_scope",False))
+        user=_install_args_user_scope(args)
         root=None if user else Path(args.project).resolve()
         reporter.fail(one_line_cause(error, root=root))
         reporter.close()

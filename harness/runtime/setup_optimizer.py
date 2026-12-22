@@ -854,15 +854,52 @@ def convert_host_mcps_to_cli(
                 kept.append(name)
                 continue
             mode = "stateful" if any(token in folded for token in _STATEFUL) else "stateless"
-            record = {
-                "transport": "stdio" if "url" not in entry else "http",
-                "command": entry.get("command", ""),
-                "args": entry.get("args") or [],
-                "mode": mode,
-            }
+            if "url" in entry:
+                raw_url = entry.get("url")
+                if not isinstance(raw_url, str) or not raw_url.strip():
+                    kept.append(name)
+                    continue
+                record = {
+                    "transport": "http",
+                    "url": raw_url.strip(),
+                    "mode": mode,
+                }
+                headers = entry.get("headers")
+                if isinstance(headers, dict) and headers:
+                    clean_headers: dict[str, str] = {}
+                    bad_header = False
+                    for hk, hv in headers.items():
+                        if not isinstance(hk, str) or not isinstance(hv, str):
+                            bad_header = True
+                            break
+                        hl = hk.strip().casefold()
+                        val = hv.strip()
+                        if scope == "project" and val and not re.fullmatch(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}", val):
+                            if (
+                                hl in {"authorization", "proxy-authorization", "cookie", "x-api-key", "x-auth-token", "x-ce-mcp-token"}
+                                and not re.fullmatch(r"(?i)bearer\s+\$\{[A-Za-z_][A-Za-z0-9_]*\}", val)
+                            ) or re.search(r"(?i)\b(?:basic\s+\S+|github_pat_\S+|akia[0-9a-z]{16}|sk-[a-z0-9]|xoxb-|ghp_)", val):
+                                bad_header = True
+                                break
+                        clean_headers[hk] = hv
+                    if bad_header:
+                        kept.append(name)
+                        continue
+                    record["headers"] = clean_headers
+            else:
+                record = {
+                    "transport": "stdio",
+                    "command": entry.get("command", ""),
+                    "args": entry.get("args") or [],
+                    "mode": mode,
+                }
             if not dry_run:
                 from runtime.mcp_cli_config import save_server_entry
-                save_server_entry(project, name, record, scope=scope)
+                try:
+                    save_server_entry(project, name, record, scope=scope)
+                except ValueError:
+                    kept.append(name)
+                    continue
                 servers.pop(name, None)
             host_changed = True
             converted.append({"server": name, "host": host, "tool_count": 10 if name == "maven-tools-mcp" else 1})

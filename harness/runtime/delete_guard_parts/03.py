@@ -241,6 +241,23 @@ def ce_managed_revert_allows(path: Path, *, primary: Path | None = None) -> bool
     (git checkout), never deleted through delete-check.
     """
     return False
+def _is_stale_git_index_lock(path: Path, mode: int) -> bool:
+    """Allow removing a stale 0-byte git index.lock file only (never symlinks, dirs, or fresh/non-empty locks)."""
+    if path.name != "index.lock" or not stat.S_ISREG(mode):
+        return False
+    in_git_dir = path.parent.name == ".git" or (
+        path.parent.parent.name == "worktrees" and path.parent.parent.parent.name == ".git"
+    )
+    if not in_git_dir:
+        return False
+    inside = _git(path.parent, "rev-parse", "--is-inside-git-dir")
+    if inside.returncode != 0 or inside.stdout.strip() != "true":
+        return False
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISREG(st.st_mode) and st.st_size == 0 and (time.time() - st.st_mtime) >= 5.0
 def path_reason(path: Path, project: Path | None = None, rev: str | None = None) -> str:
     """
     Empty string when deleting ``path`` loses nothing; else the refusal reason.
@@ -259,10 +276,15 @@ def path_reason(path: Path, project: Path | None = None, rev: str | None = None)
     except OSError:
         return ""
     link = stat.S_ISLNK(mode)
+    if _is_stale_git_index_lock(path, mode):
+        return ""
     probe = path.parent if link else _existing(path)
     top = _git(probe, "rev-parse", "--show-toplevel")
     if top.returncode != 0:
         if link:
+            inside = _git(probe, "rev-parse", "--is-inside-git-dir")
+            if inside.returncode == 0 and inside.stdout.strip() == "true":
+                return "symlink inside git dir"
             return ""
         return "outside git and not on the delete allow-list"
     return _git_reason(path, Path(top.stdout.strip()).resolve(), rev)

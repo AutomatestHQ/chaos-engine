@@ -1106,5 +1106,52 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
         p = repo / fname
         _w(p, "#!/usr/bin/env bash\n" + body)
         self.assertNotEqual("", G.block_reason(f"bash {p} {args}", repo, repo), fname)
+
+  def test_stale_git_index_lock_allow_and_refusals(self):
+    with _PO(G, "DEFAULT_ALLOW", ()), tempfile.TemporaryDirectory() as td:
+      base = Path(td).resolve()
+      repo = base / "repo"
+      repo.mkdir()
+      git(repo, "init", "-q", "-b", "main")
+      _w(repo / "keep.txt", "x")
+      git(repo, "add", ".")
+      git(repo, "commit", "-qm", "init")
+      wt = base / "wt"
+      _wt_add(repo, "feat", wt, start="main")
+      wt_gitdir = repo / ".git" / "worktrees" / wt.name
+      old = time.time() - 60.0
+      # ALLOWED: stale 0-byte .git/index.lock and .git/worktrees/<name>/index.lock
+      for allowed in (repo / ".git" / "index.lock", wt_gitdir / "index.lock"):
+        allowed.write_bytes(b"")
+        os.utime(allowed, (old, old))
+        self.assertEqual("", G.path_reason(allowed, repo), str(allowed))
+      # REFUSED: non-empty, fresh, symlink, .git/index, .git/locked, outside-git .git/index.lock
+      nonempty = repo / ".git" / "index.lock"
+      nonempty.write_bytes(b"busy")
+      os.utime(nonempty, (old, old))
+      self.assertNotEqual("", G.path_reason(nonempty, repo), "non-empty lock")
+      fresh = repo / ".git" / "index.lock"
+      fresh.write_bytes(b"")
+      self.assertNotEqual("", G.path_reason(fresh, repo), "fresh lock")
+      target = base / "target.lock"
+      target.write_bytes(b"")
+      os.utime(target, (old, old))
+      nonempty.unlink()
+      sym = repo / ".git" / "index.lock"
+      sym.symlink_to(target)
+      self.assertNotEqual("", G.path_reason(sym, repo), "symlink lock")
+      sym.unlink()
+      git_index = repo / ".git" / "index"
+      self.assertNotEqual("", G.path_reason(git_index, repo), ".git/index")
+      locked = repo / ".git" / "locked"
+      locked.write_bytes(b"")
+      os.utime(locked, (old, old))
+      self.assertNotEqual("", G.path_reason(locked, repo), ".git/locked")
+      fake_git = base / "outside" / ".git"
+      fake_git.mkdir(parents=True)
+      fake_lock = fake_git / "index.lock"
+      fake_lock.write_bytes(b"")
+      os.utime(fake_lock, (old, old))
+      self.assertNotEqual("", G.path_reason(fake_lock, repo), "outside-git fake .git/index.lock")
 if __name__ == "__main__":
   unittest.main()

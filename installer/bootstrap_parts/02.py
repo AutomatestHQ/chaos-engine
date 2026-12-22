@@ -18,6 +18,7 @@ class InstallReporter:
         self.started = clock()
         self.completed_operations: list[str] = []
         self.remaining_operations: tuple[str, ...] = ()
+        self._planned_total: int = 0
         self.current_operation: str | None = None
         self._in_flight: list[str] = []
         self._elapsed_as_current: dict[str, float] = {}
@@ -223,6 +224,8 @@ class InstallReporter:
             self.current_operation = operation
             if operation not in self._in_flight:
                 self._in_flight.append(operation)
+            if operation != "Roll back":
+                self._planned_total = max(self._planned_total, len(self._operations()))
             self._current_started = now
             self._last_progress_at = now
             self.detail = detail
@@ -334,7 +337,7 @@ class InstallReporter:
             ):
                 # A pipe has no live frame. One line, not a tick per chunk (#67).
                 self.stream.write(
-                    self._truncate(f"  ... download {self._download_total} bytes") + "\n"
+                    self._truncate(f"  ... download {self._byte_size(self._download_total)}") + "\n"
                 )
                 self.stream.flush()
             is_alive = getattr(self._thread, "is_alive", None)
@@ -423,10 +426,13 @@ class InstallReporter:
         )
 
     def _step_label(self, operation: str) -> str:
-        operations = self._operations()
+        if operation == "Roll back":
+            return "[↺] " if (self._unicode and self._encodable("↺")) else "[~] "
+        operations = [op for op in self._operations() if op != "Roll back"]
         if operation not in operations:
             return ""
-        return f"[{operations.index(operation) + 1}/{len(operations)}] "
+        denom = max(self._planned_total, len(operations))
+        return f"[{operations.index(operation) + 1}/{denom}] "
 
     def _transfer_stalled(self, now: float) -> bool:
         return bool(
@@ -445,6 +451,17 @@ class InstallReporter:
         if elapsed < 1.0 or transferred <= 0 or self.clock() - ended > STALL_SECONDS:
             return None
         return transferred / elapsed
+
+    @staticmethod
+    def _byte_size(total: int) -> str:
+        if total < 1024:
+            return f"{total} B"
+        val = float(total)
+        for unit in ("KiB", "MiB", "GiB"):
+            val /= 1024.0
+            if val < 1024.0 or unit == "GiB":
+                return f"{val:.1f} {unit} ({total} bytes)"
+        return f"{total} B"
 
     @staticmethod
     def _size(value: float) -> str:
@@ -488,7 +505,7 @@ class InstallReporter:
         lines: list[str] = []
         if self.scope and self._env.get("CHAOS_ENGINE_HEADER_SHOWN") != "1":
             lines.append(self._aligned_live_row("Scope", _format_scope_label(strip_controls(self.scope)), indent=""))
-        if self.project_root:
+        if self.project_root and getattr(self, "scope", None) != "user":
             lines.append(self._aligned_live_row("Project", strip_controls(self.project_root), indent=""))
         if self.source_label:
             lines.append(self._aligned_live_row("Source", strip_controls(self.source_label), indent=""))
@@ -564,9 +581,9 @@ class InstallReporter:
     def _rail_lines(self, now: float, elapsed: float) -> list[str]:
         """At most two detail lines under the running step. No Trace or Status row."""
         prefix = self._rail_prefix()
-        operations = self._operations()
+        operations = [op for op in self._operations() if op != "Roll back"]
         done = sum(1 for item in operations if item in self.completed_operations)
-        total = len(operations)
+        total = max(self._planned_total, len(operations))
         separator = " · " if self._unicode else " | "
         metrics = [f"{done}/{total}", f"Elapsed {self._duration(elapsed)}"]
         if self._transfer_stalled(now):

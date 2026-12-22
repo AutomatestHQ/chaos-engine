@@ -1544,18 +1544,63 @@ def _user_layer_commit(args) -> str:
         if installed:
             return installed
     raise ValueError("unable to determine 40-hex commit for user layer; pass --commit <40-hex>")
-def _install_user_scope(args, *, defer_cleanup: bool = False) -> dict[str, object]:
+_HOME_OWNED_HOST_SENTINELS = frozenset({
+    ".claude",
+    ".codex",
+    ".cursor",
+    ".gemini",
+    ".agents",
+    ".grok",
+    ".grok-bot",
+    ".openbot",
+    ".opencode",
+    ".github",
+    ".aider.conf.yml",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+})
+_USER_SCOPE_PROJECT_SENTINELS = _HOME_OWNED_HOST_SENTINELS | frozenset({
+    ".chaos-engine",
+    ".chaos-engine.backup",
+    ".chaos-engine-state",
+    "upgrade-report.md",
+})
+
+
+def _snapshot_ce_project_entries(project: Path, *, exclude_home_hosts: bool = False) -> dict[str, int]:
+    snap: dict[str, int] = {}
+    if not project.is_dir():
+        return snap
+    for entry in project.iterdir():
+        name = entry.name
+        if exclude_home_hosts and name in _HOME_OWNED_HOST_SENTINELS:
+            continue
+        if name in _USER_SCOPE_PROJECT_SENTINELS or name.startswith(".chaos-engine"):
+            try:
+                snap[name] = entry.lstat().st_mtime_ns
+            except OSError:
+                snap[name] = 0
+    return snap
+
+
+def _install_user_scope(args, *, defer_cleanup: bool = False, progress_cb=None) -> dict[str, object]:
     import runtime.user_layer as user_layer
     project = Path(args.project)
-    project.mkdir(parents=True, exist_ok=True)
-    before = {path.name for path in project.iterdir()}
+    home = user_layer.user_home()
+    try:
+        same_as_home = project.resolve() == home.resolve()
+    except OSError:
+        same_as_home = False
+    existed_before = os.path.lexists(project)
+    before = _snapshot_ce_project_entries(project, exclude_home_hosts=same_as_home)
     raw_uhooks = getattr(args, "user_hooks", None)
     env_uhooks = os.environ.get("CHAOS_ENGINE_USER_HOOKS", "").strip()
     user_hooks_arg = raw_uhooks if raw_uhooks else ([env_uhooks] if env_uhooks else user_layer._UNSET)
     keep_edits = not (bool(getattr(args, "overwrite_edits", False)) or os.environ.get("CHAOS_ENGINE_OVERWRITE_EDITS") == "1")
     try:
         result = user_layer.install_user_layer(
-            home=user_layer.user_home(),
+            home=home,
             project=project,
             source=Path(getattr(args, "source", None) or checkout_root()),
             commit=_user_layer_commit(args),
@@ -1566,13 +1611,20 @@ def _install_user_scope(args, *, defer_cleanup: bool = False) -> dict[str, objec
             dry_run=bool(getattr(args, "dry_run", False)),
             keep_edits=keep_edits,
             defer_cleanup=defer_cleanup,
+            progress_cb=progress_cb,
         )
     except user_layer.HookProbeError as error:
         print(str(error), file=sys.stderr)
         raise SystemExit(1) from error
-    after = {path.name for path in project.iterdir()}
-    if after - before:
-        raise RuntimeError("CE_SCOPE_USER_WROTE_PROJECT")
+    if not existed_before and os.path.lexists(project):
+        raise RuntimeError(f"CE_SCOPE_USER_WROTE_PROJECT: created {project}")
+    after = _snapshot_ce_project_entries(project, exclude_home_hosts=same_as_home)
+    touched = sorted(
+        name for name, mtime in after.items()
+        if name not in before or mtime != before[name]
+    )
+    if touched:
+        raise RuntimeError("CE_SCOPE_USER_WROTE_PROJECT: " + ", ".join(touched))
     return result
 def _instruction_replace(args) -> str | None:
     """Run confirmed replace. ``dry-run`` means the caller must not install."""

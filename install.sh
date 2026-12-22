@@ -381,7 +381,7 @@ for argument in "$@"; do
     --hosts=*|--version=*|--shaft-skills-version=*|--color=*|--config=*|--mode=*|--instructions-placement=*|--user-hosts=*)
       _ce_append_flag "$argument"
       ;;
-    -n|--dry-run|--yes|--no-input|-q|--quiet|--json|--no-color|--ascii|--no-hyperlinks|--copy-prompt|--no-modify-path|--keep-edits|--overwrite-edits|--offline|--force|--no-auto-addons|--skip-pack-post-install|--verbose|--interactive|--include-local|--allow-dirty|--allow-non-project|--allow-downgrade|--keep-backup|--force-replace-source-tree|--no-user-hooks|--no-optimize|--migrate-to-user|--build-dsl|--init-dsl)
+    -n|--dry-run|--yes|--no-input|-q|--quiet|--json|--no-color|--ascii|--no-hyperlinks|--copy-prompt|--no-modify-path|--keep-edits|--overwrite-edits|--offline|--force|--no-auto-addons|--skip-pack-post-install|--verbose|--interactive|--include-local|--allow-dirty|--allow-non-project|--allow-downgrade|--keep-backup|--force-replace-source-tree|--no-user-hooks|--no-optimize|--no-store-schedule|--migrate-to-user|--build-dsl|--init-dsl)
       _ce_append_flag "$argument"
       ;;
     --without-memory|--without-mempalace|--without-graphify|--without-ponytail|--without-caveman)
