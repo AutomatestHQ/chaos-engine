@@ -971,6 +971,47 @@ class SingleModeDelivery679Test(unittest.TestCase):
             )
             self.assertEqual("orchestrated", GATE.execution_mode(root, session_id="fresh-sid"))
             self.assertFalse(gate.is_unpushed("fresh-sid", root=root))
+
+            # Negated keep-local phrases must not arm; affirmative phrases still must.
+            guard._prompt_entry(
+                {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "neg-sid", "prompt": "Never leave requested changes local only"},
+                "UserPromptSubmit",
+                "neg-sid",
+                "claude",
+            )
+            self.assertFalse(gate.is_unpushed("neg-sid", root=root))
+            for cmd in ("git push origin HEAD", "gh pr create --draft --title x --body y"):
+                ev = {"hook_event_name": "PreToolUse", "cwd": str(root), "session_id": "neg-sid", "tool_name": "Bash", "tool_input": {"command": cmd}}
+                reason = guard._safety_pretool_reason(ev, "PreToolUse", (cmd,))
+                self.assertNotIn("unpushed mode", reason)
+            guard._prompt_entry(
+                {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "neg-hyphen", "prompt": "never local-only"},
+                "UserPromptSubmit",
+                "neg-hyphen",
+                "claude",
+            )
+            self.assertFalse(gate.is_unpushed("neg-hyphen", root=root))
+            guard._prompt_entry(
+                {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "aff-sid", "prompt": "keep changes local only"},
+                "UserPromptSubmit",
+                "aff-sid",
+                "claude",
+            )
+            self.assertTrue(gate.is_unpushed("aff-sid", root=root))
+            guard._prompt_entry(
+                {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "both-sid", "prompt": "Never leave requested changes local only; keep unpushed"},
+                "UserPromptSubmit",
+                "both-sid",
+                "claude",
+            )
+            self.assertTrue(gate.is_unpushed("both-sid", root=root))
+            guard._prompt_entry(
+                {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "deny-sid", "prompt": "do not push"},
+                "UserPromptSubmit",
+                "deny-sid",
+                "claude",
+            )
+            self.assertTrue(gate.is_unpushed("deny-sid", root=root))
             gate.arm_unpushed("default", root=root)
             self.assertTrue(gate.is_unpushed("other-session", root=root))
 
@@ -1477,10 +1518,10 @@ def test_980_reviewer_prompt_and_session_receipt_isolation(tmp_path: Path) -> No
     # Legacy shared delegation-receipt.json must not bleed into a session-scoped caller.
     _wt(GATE.receipt_path(repo), json.dumps({"rung": "free", "root": repo.resolve().as_posix(), "recorded_at": 1_000.0}))
     assert GATE.load_receipt(repo, now=1_001.0) is not None
-    assert GATE.load_receipt(repo, now=1_001.0, session_id="sess-isolated-980") is None
-    assert GATE.live_receipts(repo, now=1_001.0, session_id="sess-isolated-980") == []
+    assert GATE.load_receipt(repo, now=1_001.0, session_id="sess-iso-980") is None
+    assert GATE.live_receipts(repo, now=1_001.0, session_id="sess-iso-980") == []
     with mock.patch.dict(os.environ, {"CHAOS_ENGINE_ALLOW_LEGACY_RECEIPT": "1"}):
-        assert len(GATE.live_receipts(repo, now=1_001.0, session_id="sess-isolated-980")) == 1
+        assert len(GATE.live_receipts(repo, now=1_001.0, session_id="sess-iso-980")) == 1
     assert GATE.load_receipt(repo, now=1_001.0, session_id="   ") is None
     assert GATE.live_receipts(repo, now=1_001.0, session_id="   ") == []
     assert GATE._receipt_for_outcome(repo, session_id="   ") == (None, "no receipt")

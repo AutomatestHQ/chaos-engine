@@ -813,16 +813,36 @@ _UNPUSHED_PROMPT_RE = _LazyPattern(
     r"\b(?:keep unpushed|do not push|don't push|local only|local-only|never push this|never push commits)\b",
     re.IGNORECASE,
 )
+_LOCAL_KEEP_RE = _LazyPattern(r"\b(?:local only|local-only)\b", re.IGNORECASE)
+_KEEP_NEGATION_RE = _LazyPattern(
+    r"\b(?:do not|don't|don\u2019t|never|not|avoid)\b",
+    re.IGNORECASE,
+)
 _ALLOW_PUSH_PROMPT_RE = _LazyPattern(
     r"\b(?:ok to push|allow push|push now|create draft pr|open pr)\b",
     re.IGNORECASE,
 )
+def _unpushed_directive_present(prompt: str) -> bool:
+    """Arm on an affirmative keep-unpushed phrase. A negated keep-local phrase does not arm."""
+    if not isinstance(prompt, str) or not _UNPUSHED_PROMPT_RE.search(prompt):
+        return False
+    pieces: list[str] = []
+    cursor = 0
+    for match in _LOCAL_KEEP_RE.finditer(prompt):
+        start = match.start()
+        boundary = max(prompt.rfind(mark, 0, start) for mark in ".;!?\n")
+        if _KEEP_NEGATION_RE.search(prompt[boundary + 1 : start]):
+            pieces.append(prompt[cursor:start])
+            pieces.append(" ")
+            cursor = match.end()
+    pieces.append(prompt[cursor:])
+    return bool(_UNPUSHED_PROMPT_RE.search("".join(pieces)))
 def _apply_prompt_execution_directives(prompt: str, session_id: str, project: Path) -> None:
     gate = _entry_gate_module()
     if gate is not None and session_id and hasattr(gate, "persist_latest_session"):
         with contextlib.suppress(Exception):
             gate.persist_latest_session(session_id, root=project)
-    if _UNPUSHED_PROMPT_RE.search(prompt) and gate is not None and hasattr(gate, "arm_unpushed"):
+    if _unpushed_directive_present(prompt) and gate is not None and hasattr(gate, "arm_unpushed"):
         with contextlib.suppress(Exception):
             gate.arm_unpushed(session_id or "default", root=project)
     elif _ALLOW_PUSH_PROMPT_RE.search(prompt) and gate is not None and hasattr(gate, "clear_unpushed"):
