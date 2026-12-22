@@ -78,8 +78,34 @@ def evaluate(source: str, rule: dict) -> list[Match]:
             kids = list(ast.iter_child_nodes(node)) if stop == "neighbor" else list(ast.walk(node))[1:]
             if not any(_kind(k) == want for k in kids):
                 continue
+        follows = body.get("follows")
+        if isinstance(follows, dict) and not _rel_ok(node, follows, tree, parents, after=False):
+            continue
+        precedes = body.get("precedes")
+        if isinstance(precedes, dict) and not _rel_ok(node, precedes, tree, parents, after=True):
+            continue
         hits.append(Match(rule.get("id", ""), getattr(node, "lineno", 0), binds))
     return hits
+
+def _pos(node: ast.AST) -> tuple[int, int]:
+    return (getattr(node, "lineno", 0) or 0, getattr(node, "col_offset", 0) or 0)
+
+def _rel_ok(node: ast.AST, spec: dict, tree: ast.AST, parents: dict[ast.AST, ast.AST], *, after: bool) -> bool:
+    want = spec.get("kind")
+    stop = spec["stopBy"]
+    here = _pos(node)
+    candidates = [n for n in ast.walk(tree) if n is not node and (not want or _kind(n) == want)]
+    if stop == "neighbor":
+        parent = parents.get(node)
+        sibs = list(ast.iter_child_nodes(parent)) if parent is not None else []
+        if node not in sibs:
+            return False
+        idx = sibs.index(node)
+        neighbor = sibs[idx + 1] if after and idx + 1 < len(sibs) else (sibs[idx - 1] if not after and idx else None)
+        return neighbor is not None and (not want or _kind(neighbor) == want)
+    if after:
+        return any(_pos(n) > here for n in candidates)
+    return any(_pos(n) < here for n in candidates)
 
 def apply_fix(template: str, binds: dict[str, ast.AST]) -> str:
     out = template

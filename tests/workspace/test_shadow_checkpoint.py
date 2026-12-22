@@ -4,7 +4,7 @@ import sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from scripts.workspace.shadow_checkpoint import ShadowError, create, restore
+from scripts.workspace.shadow_checkpoint import ShadowError, create, prune, restore
 
 class ShadowTests(unittest.TestCase):
     def test_roundtrip_and_symlink_reject(self):
@@ -19,3 +19,10 @@ class ShadowTests(unittest.TestCase):
             (work / "link").symlink_to(work / "a.txt")
             with self.assertRaises(ShadowError):
                 create(work, state, "bad")
+            (work / "link").unlink()
+            first = create(work, state, "keep-old")
+            (work / "a.txt").write_text("three", encoding="utf-8")
+            create(work, state, "newer")
+            prune(work, state, max_snaps=1)
+            with self.assertRaises(ShadowError):
+                restore(work, state, first)

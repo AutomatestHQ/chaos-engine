@@ -2060,6 +2060,8 @@ def _guarded_event(event: dict, host: str) -> int:
             if command != _UNINSPECTED_PROCESS
         )
         reason = _evaluate_pretool_policies(event, tool_name, tool_input, raw_commands, commands, cwd)
+        if not reason:
+            reason = _live_epic_guard_reason(tool_name, tool_input, cwd)
         if reason:
             native = str(event.get("hook_event_name") or event.get("hookEventName") or "")
             return _deny(event, native, tool_name, reason)

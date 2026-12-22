@@ -20,3 +20,10 @@ class AstRuleTests(unittest.TestCase):
             ast_rules.load_rule({"rule": {"not": {"kind": "Call"}}})
         with self.assertRaises(ast_rules.RuleLoadError):
             ast_rules.load_rule({"rule": {"kind": "Call", "inside": {"kind": "With"}}})
+        seq = "a = 1\nb = 2\n"
+        follows = ast_rules.evaluate(seq, {"id": "f", "rule": {"kind": "Assign", "follows": {"kind": "Assign", "stopBy": "end"}}})
+        precedes = ast_rules.evaluate(seq, {"id": "p", "rule": {"kind": "Assign", "precedes": {"kind": "Assign", "stopBy": "end"}}})
+        self.assertTrue(follows)
+        self.assertTrue(precedes)
+        with self.assertRaises(ast_rules.RuleLoadError):
+            ast_rules.load_rule({"rule": {"kind": "Assign", "follows": {"kind": "Assign"}}})

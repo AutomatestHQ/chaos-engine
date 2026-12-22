@@ -48,6 +48,16 @@ class GraphStore:
         self.db.commit()
         return new_id
 
+    def expire_subject(self, subject: str) -> int:
+        now = _now()
+        cur = self.db.execute(
+            "UPDATE graphify_edges SET expired_at=?, invalid_at=COALESCE(invalid_at, ?) "
+            "WHERE subject=? AND expired_at IS NULL",
+            (now, now, subject),
+        )
+        self.db.commit()
+        return int(cur.rowcount or 0)
+
     def query_graph(self, as_of_valid: str | None = None, as_of_tx: str | None = None) -> list[tuple]:
         rows = self.db.execute("SELECT id,subject,predicate,object,valid_at,invalid_at,created_at,expired_at FROM graphify_edges").fetchall()
         out = []

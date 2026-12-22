@@ -16,5 +16,6 @@ class McpGatewayTests(unittest.TestCase):
             gw.reject_undeclared({"q": 1, "extra": 2}, {"q"})
         self.assertEqual(gw.host_origin_status("evil.example", "https://localhost"), 421)
         self.assertEqual(gw.host_origin_status("localhost", "http://localhost"), 200)
+        self.assertEqual(gw.host_origin_status("localhost", "https://localhost.evil.example"), 421)
         with self.assertRaises(ValueError):
             gw.reject_circular_mount(["a", "a"])

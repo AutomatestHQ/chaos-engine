@@ -17,3 +17,8 @@ class PackerTests(unittest.TestCase):
             self.assertTrue(all("link.py" not in item for item in full["items"]))
             tiny = pack(root, 1)
             self.assertEqual(tiny["tier"], "tree_only")
+            git = root / ".git"
+            git.mkdir()
+            (git / "config").write_text("[core]\n", encoding="utf-8")
+            packed = pack(root, 10_000)
+            self.assertTrue(all(".git/" not in item and item != ".git/config" for item in packed["items"]))

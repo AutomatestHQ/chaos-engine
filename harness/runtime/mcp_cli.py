@@ -195,6 +195,13 @@ def _call(project: Path, name: str, tool: str, arguments: dict, timeout: float |
         assert_tool_role_allowed(entry, tool, ann if isinstance(ann, dict) else None)
     else:
         assert_tool_role_allowed(entry, tool)
+    mcp_gateway.reject_path_slashes(tool, bool(entry.get("allowPathSlashes")))
+    schema = entry.get("declaredKeys")
+    if isinstance(schema, list):
+        mcp_gateway.reject_undeclared(arguments, {str(k) for k in schema})
+    mounts = entry.get("mounts")
+    if isinstance(mounts, list):
+        mcp_gateway.reject_circular_mount([str(m) for m in mounts])
     res = _invoke_tool(project, name, entry, tool, arguments, timeout)
     from runtime.tool_output_store import spill_aria_snapshot
     text = json.dumps(res, sort_keys=True) if not isinstance(res, str) else res

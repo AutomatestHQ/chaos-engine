@@ -54,9 +54,11 @@ class McpHttpAuthError(RuntimeError):
         self.status_code = int(status_code)
         self.url = url
         super().__init__(detail or f"HTTP {self.status_code} auth failure for {url}")
-def check_request_host(host_header: str, entry: dict) -> None:
-    if mcp_gateway.host_origin_status(host_header, "") == 421 and not host_allowed(host_header, entry):
+def check_request_host(host_header: str, entry: dict, origin: str = "") -> None:
+    if mcp_gateway.host_origin_status(host_header, origin) == 421 and not host_allowed(host_header, entry):
         raise ValueError(f"disallowed Host header {host_header!r}")
+    if origin and mcp_gateway.host_origin_status(host_header or "localhost", origin) == 421:
+        raise ValueError(f"disallowed Origin header {origin!r}")
     if not host_allowed(host_header, entry):
         raise ValueError(f"disallowed Host header {host_header!r}")
 PROTOCOL = "2024-11-05"
@@ -336,11 +338,20 @@ class HttpMcpClient(_McpClientBase):
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
         extra = self.entry.get("headers") or {}
+        origin = ""
+        host_header = ""
         if isinstance(extra, dict):
             for key, value in extra.items():
-                if str(key).strip().casefold() == "host":
-                    check_request_host(str(value), self.entry)
+                folded = str(key).strip().casefold()
+                if folded == "host":
+                    host_header = str(value)
+                if folded == "origin":
+                    origin = str(value)
                 headers[str(key)] = str(value)
+        if host_header or origin:
+            check_request_host(host_header or urllib.parse.urlparse(self.url).netloc, self.entry, origin)
+        if self.entry.get("proxyTerminates"):
+            headers = mcp_gateway.strip_authorization(headers, True)
         token = _oauth_access_token(self.entry)
         if token and "Authorization" not in headers:
             headers["Authorization"] = f"Bearer {token}"

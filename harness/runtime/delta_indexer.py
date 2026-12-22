@@ -22,12 +22,16 @@ def sync(root: Path, store: GraphStore, extractor_ver: str = "1") -> dict:
     skipped = updated = retired = 0
     for path in sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink()):
         rel = path.relative_to(root).as_posix()
+        if ".git" in Path(rel).parts:
+            continue
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         seen[rel] = digest
         row = store.db.execute("SELECT content_sha256, extractor_ver FROM source_lineage WHERE source_relpath=?", (rel,)).fetchone()
         if row and row[0] == digest and row[1] == extractor_ver:
             skipped += 1
             continue
+        if row:
+            store.expire_subject(rel)
         keys = [f"{rel}#0"]
         store.db.execute(
             "INSERT INTO source_lineage(source_relpath,content_sha256,extractor_ver,target_row_keys_json,updated_at) VALUES(?,?,?,?,?) "
@@ -35,10 +39,12 @@ def sync(root: Path, store: GraphStore, extractor_ver: str = "1") -> dict:
             "target_row_keys_json=excluded.target_row_keys_json, updated_at=excluded.updated_at",
             (rel, digest, extractor_ver, json.dumps(keys), _now()),
         )
+        store.add_edge(rel, "content", digest, _now())
         updated += 1
     existing = [r[0] for r in store.db.execute("SELECT source_relpath FROM source_lineage")]
     for rel in existing:
         if rel not in seen:
+            store.expire_subject(rel)
             store.db.execute("DELETE FROM source_lineage WHERE source_relpath=?", (rel,))
             retired += 1
     store.db.commit()

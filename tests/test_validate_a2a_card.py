@@ -1,6 +1,6 @@
 """A2A v1.0.1 card validation and JWS (#1193)."""
 from __future__ import annotations
-import hashlib, hmac, sys, unittest
+import sys, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -9,9 +9,8 @@ import validate_a2a_card as a2a
 KEY = b"test-key"
 
 def signed(card):
-    body = dict(card)
     card = dict(card)
-    card["signatures"] = [{"sig": hmac.new(KEY, a2a.jcs(body), hashlib.sha256).hexdigest()}]
+    card["signatures"] = [{"jws": a2a.sign_jws(card, KEY)}]
     return card
 
 class A2ATests(unittest.TestCase):
@@ -22,6 +21,7 @@ class A2ATests(unittest.TestCase):
             "securitySchemes": {"oauth": {"flows": {"authorizationCode": {"pkceRequired": True}}}},
         }
         self.assertEqual(a2a.validate(signed(card), KEY), [])
+        self.assertIn("signature key required", a2a.validate(signed(card)))
         bad = dict(card)
         bad["supportsAuthenticatedExtendedCard"] = True
         self.assertTrue(a2a.validate(bad))

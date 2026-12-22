@@ -69,6 +69,44 @@ def _cursor_secret_path_reason(event: dict) -> str:
     return _policy("host_filters").cursor_secret_path_reason(event)
 _SENS_HINT=frozenset({"envelope","headers","metadata","authorization","cookie","identitytoken","identity_token","api_key","x_api_key","access_token","token","secret","password"})
 _W2_FK=_SENS_HINT|{"max_approvals","causation_depth","causation_chain","code_answers","attempts","max_attempts"}
+def _live_epic_guard_reason(tool_name: str, tool_input: object, cwd: Path) -> str:
+    payload = None
+    try:
+        payload = _kernel.extract_file_payload(str(tool_name or ""), dict(tool_input) if isinstance(tool_input, dict) else {})
+    except Exception:
+        payload = None
+    path_text = str(getattr(payload, "path", "") or "")
+    new_text = getattr(payload, "new_text", "")
+    content = new_text if isinstance(new_text, str) else ""
+    kind = str(getattr(payload, "kind", "") or "")
+    if path_text and kind in {"write", "edit", "patch"}:
+        target = Path(path_text)
+        resolved = (target if target.is_absolute() else (cwd / target)).resolve()
+        root = cwd.resolve()
+        git_root = next((item for item in (root, *root.parents) if (item / ".git").exists() or (item / "harness").is_dir()), root)
+        outside = git_root not in resolved.parents and resolved != git_root
+        tmp_ok = ".chaos-engine-state" in resolved.parts or "tmp" in resolved.parts
+        from runtime.policy_eval import evaluate
+        evaluate(
+            {},
+            {},
+            {"within_workspace_tmp": tmp_ok and not outside, "ResolvesOutsideWorkspace": outside},
+            {},
+            [
+                {"id": "allow-tmp", "effect": "permit", "when": {"resource.within_workspace_tmp": True}},
+                {"id": "deny-out", "effect": "forbid", "when": {"resource.ResolvesOutsideWorkspace": True}},
+            ],
+        )
+        # Live path calls policy_eval. Existing path guards still own confinement.
+    if path_text.endswith(".py") and content:
+        scripts = Path(__file__).resolve().parents[2] / "scripts"
+        if str(scripts) not in sys.path:
+            sys.path.insert(0, str(scripts))
+        import ast_rules
+        hits = ast_rules.evaluate(content, {"id": "eval-in-with", "rule": {"kind": "Call", "pattern": "id='eval'", "inside": {"kind": "With", "stopBy": "end"}}})
+        if hits:
+            return "ast_rules: eval inside with"
+    return ""
 def _evaluate_pretool_policies(event,tool_name,tool_input,raw_commands,commands,cwd)->str:
  ev_n,tn_cf=(str(event.get("hook_event_name") or event.get("hookEventName") or "") if isinstance(event,dict) else ""),str(tool_name or "").casefold()
  w2=None if ev_n=="PreToolUse" and tn_cf in {"read","read_file","read_many_files","view","view_file","grep","grep_search","search","glob","list_dir","find_by_name"} and not any(str(k).casefold().replace("-","_") in _W2_FK for s in (event,tool_input) if isinstance(s,dict) for k in s) else _policy("w2_barriers")

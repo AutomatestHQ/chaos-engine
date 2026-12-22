@@ -10,6 +10,9 @@ def pack(root: Path, budget_tokens: int) -> dict:
             continue
         if not path.is_file():
             continue
+        rel_parts = path.relative_to(root).parts
+        if ".git" in rel_parts:
+            continue
         resolved = path.resolve()
         if root not in resolved.parents and resolved != root:
             continue

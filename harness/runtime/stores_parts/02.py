@@ -324,6 +324,22 @@ def _init_knowledge_graph_db(palace: Path) -> Path:
     connection = sqlite3.connect(path, timeout=5.0)
     try:
         bridge.ensure_kg_schema(connection)
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS graphify_edges(
+              id INTEGER PRIMARY KEY,
+              subject TEXT, predicate TEXT, object TEXT,
+              valid_at TEXT NOT NULL, invalid_at TEXT,
+              created_at TEXT NOT NULL, expired_at TEXT,
+              superseded_by_edge_id INTEGER
+            );
+            CREATE TABLE IF NOT EXISTS source_lineage(
+              source_relpath TEXT PRIMARY KEY,
+              content_sha256 TEXT, extractor_ver TEXT,
+              target_row_keys_json TEXT, updated_at TEXT
+            );
+            """
+        )
         connection.commit()
     finally:
         connection.close()

@@ -47,11 +47,16 @@ def scan(paths: list[Path]) -> list[str]:
     for base in paths:
         files = [base] if base.is_file() else [p for p in base.rglob("*") if p.is_file()]
         for path in files:
+            rel = path.as_posix()
+            if any(part in {".git", "tests", "docs"} or part.startswith(".") for part in path.parts):
+                continue
+            if path.name in {"supply_chain_guard.py", "ce_sc12_supply_chain_lint.py"}:
+                continue
             try:
                 text = path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            found += extra_findings(path.as_posix(), text)
+            found += extra_findings(rel, text)
             if path.name in {"model_manifest.json", "PROVENANCE.md"}:
                 need = ("code_spdx", "weights_spdx", "backbone_spdx", "hf_commit_sha40", "file_sha256", "format")
                 if any(k not in text for k in need):

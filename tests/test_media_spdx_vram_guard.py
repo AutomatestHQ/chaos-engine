@@ -11,6 +11,9 @@ class MediaTests(unittest.TestCase):
         allow = json.loads((ROOT / "harness/contracts/commercial_model_allowlist.json").read_text(encoding="utf-8"))
         ids = {m["id"] for m in allow["models"]}
         self.assertTrue({"BEN2", "silero-vad", "demucs"} <= ids)
+        for row in allow["models"]:
+            self.assertTrue({"weights_spdx", "backbone_spdx"} <= set(row))
+            self.assertNotIn("file_sha256", row)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "note.md"
             path.write_text("BiRefNet_HR-matting peak_vram_mib: 5110\n", encoding="utf-8")
