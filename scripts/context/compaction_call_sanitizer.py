@@ -92,6 +92,43 @@ def sanitize_compacted_history(
     return sanitized
 
 
+EARLY_COMPACTION_FILL = 0.75
+
+def should_trigger_early_compaction(used_tokens: int, window_tokens: int) -> bool:
+    return window_tokens > 0 and (float(used_tokens) / float(window_tokens)) >= EARLY_COMPACTION_FILL
+
+class RulesReleasesReceiptsLedger:
+    """Out-of-summarizer JSON ledger preventing role-collapse releases & duplicate side-effects."""
+    def __init__(self) -> None:
+        self.rules: list[str] = []
+        self.releases: list[dict[str, str]] = []
+        self.receipts: dict[str, dict[str, Any]] = {}
+        self.artifact_files_touched: list[str] = []
+
+    def add_rule(self, rule: str) -> None:
+        if rule and rule not in self.rules:
+            self.rules.append(rule)
+
+    def add_release(self, label: str, *, released_by_role: str) -> None:
+        if released_by_role != "user":
+            raise CompactionOrderViolationError(f"role-collapse release rejected: {released_by_role}")
+        self.releases.append({"label": label, "released_by_role": released_by_role})
+
+    def record_receipt(self, tool: str, args: dict[str, Any], result: Any = None) -> tuple[str, bool]:
+        import hashlib, json
+        digest = hashlib.sha256(f"{tool}:{json.dumps(args, sort_keys=True, separators=(',', ':'))}".encode("utf-8")).hexdigest()
+        is_dup = digest in self.receipts
+        if not is_dup:
+            self.receipts[digest] = {"tool": tool, "digest": digest, "result": result}
+        return digest, is_dup
+
+    def touch_artifact(self, path: str) -> None:
+        if path and path not in self.artifact_files_touched:
+            self.artifact_files_touched.append(path)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"rules": list(self.rules), "releases": list(self.releases), "receipts": list(self.receipts.values()), "artifact_files_touched": list(self.artifact_files_touched)}
+
 def verify_sanitized_history(
     messages: Sequence[dict[str, Any]],
     *,

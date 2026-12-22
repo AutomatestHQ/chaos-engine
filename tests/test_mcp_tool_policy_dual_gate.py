@@ -35,5 +35,7 @@ class DualGateTests(unittest.TestCase):
         self.assertEqual(json.loads(c["result"]["content"][0]["text"])["code"], "MCP_TOOL_DISABLED_BY_POLICY")
         with mock.patch.dict("os.environ", {"CHAOS_GATE_DISABLED_TOOLS": ""}):
             self.assertEqual(len(gate.handle_jsonrpc({"id": 3, "method": "tools/list"})["result"]["tools"]), len(gate.TOOL_SCHEMAS))
+        src = Path(gate.__file__).read_text(encoding="utf-8")
+        self.assertIn('"Cache-Control", "private, no-store"', src)
 if __name__ == "__main__":
     unittest.main()

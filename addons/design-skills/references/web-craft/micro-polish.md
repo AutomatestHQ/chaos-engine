@@ -50,6 +50,23 @@ A hero image that reveals a second state under the pointer.
 6. Other media: video and Shorts use a scripted cursor-path HTML motion
    hero; decks and stills use a before/after split or wipe.
 
+## Named Micro-Interaction Vocabulary (Clean-Room, Zero Copied Bytes)
+
+| Pattern | Physics / Trigger | RTL (`[dir="rtl"]`) Mirror | Hover / Reduced-Motion |
+| --- | --- | --- | --- |
+| `pen-underline` | `scaleX(0 -> 1)` stroke draw, `200ms` ease-out | Flip `transform-origin` `inline-start` | `@media (hover: hover) and (pointer: fine)`; `0.01ms` |
+| `arrow-relay` | Outgoing arrow exits, incoming enters `4px`, `180ms` | Negate X translate, flip glyph | Hover-gated; opacity swap under reduce |
+| `lift-and-tilt` | `translateY(-2px)` + soft shadow tier bump, `<= 180ms` | Symmetric (no tilt flip) | Hover-gated; static border highlight |
+| `closing-brackets` | 4-corner SVG/CSS reticle converges `8px -> 0px` | Symmetric | Triggered on focus/hover; instant opacity |
+| `plus-to-cross` | `rotate(0 -> 45deg)` disclosure toggle, `160ms` | Symmetric | Click/focus; `0.01ms` |
+| `self-drawing-check` | `stroke-dashoffset` draw-on completion, `220ms` | Symmetric (tick orientation intact) | State commit; instant check reveal |
+| `blur-state-swap` | Cross-fade `blur(4px) -> 0` + opacity `0 -> 1`, `180ms` | Symmetric | Reduced motion drops blur, keeps fade |
+| `selection-hop` | Shared-axis active indicator pill slide, `220ms` | Logical `inset-inline-start` | Reduced motion snaps pill via opacity |
+| `damped-error-shake` | 4-step decay `+-11 -> -+7 -> +-3.5 -> -+1.2 -> 0px` | Symmetric | `aria-invalid="true"` + live region; border pulse under reduce |
+| `tabular-number-roll` | `tabular-nums` digit cross-slide, `200ms` | Digits stay LTR inside isolate | Instant digit update under reduce |
+
+Do-Not-Adopt firewall (require explicit `design-qc: allow` waiver on utility/docs cards): `confetti-burst`, `gooey-metaball`, `3d-glare-tilt`, `iridescent-edge-shimmer`, `cursor-ring`.
+
 ## Verify
 
 - [ ] Hover-reveal: 50% overlay shows no drift; the page works with the

@@ -18,26 +18,57 @@ class GraphStore:
               subject TEXT, predicate TEXT, object TEXT,
               valid_at TEXT NOT NULL, invalid_at TEXT,
               created_at TEXT NOT NULL, expired_at TEXT,
-              superseded_by_edge_id INTEGER
+              superseded_by_edge_id INTEGER,
+              edge_kind TEXT NOT NULL DEFAULT 'EXTRACTED_AST',
+              derived_from_quarantined INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS source_lineage(
               source_relpath TEXT PRIMARY KEY,
               content_sha256 TEXT, extractor_ver TEXT,
               target_row_keys_json TEXT, updated_at TEXT
             );
+            CREATE TABLE IF NOT EXISTS index_manifest(
+              id INTEGER PRIMARY KEY CHECK (id = 1),
+              embedding_model_id TEXT NOT NULL,
+              dim INTEGER NOT NULL,
+              chunk_schema_ver TEXT NOT NULL
+            );
             """
+        )
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(graphify_edges)")}
+        if "edge_kind" not in cols:
+            self.db.execute("ALTER TABLE graphify_edges ADD COLUMN edge_kind TEXT NOT NULL DEFAULT 'EXTRACTED_AST'")
+        if "derived_from_quarantined" not in cols:
+            self.db.execute("ALTER TABLE graphify_edges ADD COLUMN derived_from_quarantined INTEGER NOT NULL DEFAULT 0")
+        self.db.commit()
+
+    def set_index_manifest(self, embedding_model_id: str, dim: int, chunk_schema_ver: str = "cAST-v1") -> None:
+        self.db.execute(
+            "INSERT INTO index_manifest(id, embedding_model_id, dim, chunk_schema_ver) VALUES(1,?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET embedding_model_id=excluded.embedding_model_id, dim=excluded.dim, chunk_schema_ver=excluded.chunk_schema_ver",
+            (embedding_model_id, int(dim), chunk_schema_ver),
         )
         self.db.commit()
 
-    def add_edge(self, subject: str, predicate: str, obj: str, valid_at: str) -> int:
+    def verify_index_manifest(self, embedding_model_id: str, dim: int, chunk_schema_ver: str = "cAST-v1") -> None:
+        row = self.db.execute("SELECT embedding_model_id, dim, chunk_schema_ver FROM index_manifest WHERE id=1").fetchone()
+        if row is None:
+            has_edges = self.db.execute("SELECT 1 FROM graphify_edges LIMIT 1").fetchone()
+            if has_edges:
+                raise ValueError("index_manifest missing on populated GraphStore")
+            return
+        if row != (embedding_model_id, int(dim), chunk_schema_ver):
+            raise ValueError(f"index_manifest drift: stored={row} requested={(embedding_model_id, int(dim), chunk_schema_ver)}")
+
+    def add_edge(self, subject: str, predicate: str, obj: str, valid_at: str, *, edge_kind: str = "EXTRACTED_AST", derived_from_quarantined: bool = False) -> int:
         now = _now()
         active = self.db.execute(
             "SELECT id, object FROM graphify_edges WHERE subject=? AND predicate=? AND invalid_at IS NULL AND expired_at IS NULL",
             (subject, predicate),
         ).fetchone()
         cur = self.db.execute(
-            "INSERT INTO graphify_edges(subject,predicate,object,valid_at,created_at) VALUES(?,?,?,?,?)",
-            (subject, predicate, obj, valid_at, now),
+            "INSERT INTO graphify_edges(subject,predicate,object,valid_at,created_at,edge_kind,derived_from_quarantined) VALUES(?,?,?,?,?,?,?)",
+            (subject, predicate, obj, valid_at, now, edge_kind, 1 if derived_from_quarantined else 0),
         )
         new_id = int(cur.lastrowid)
         if active and active[1] != obj:

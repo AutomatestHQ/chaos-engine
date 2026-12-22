@@ -61,6 +61,7 @@ def provenance_promotion_status(root: Path) -> dict[str, Any]:
     try:
         prov = _load_sibling("memory_provenance.py")
         heur = _load_sibling("heuristics.py")
+        san = _load_sibling("trace_sanitizer.py")
     except RuntimeError as error:
         return {"ok": False, "reason": str(error)}
     summary = prov.doctor_provenance_summary(root)
@@ -70,14 +71,15 @@ def provenance_promotion_status(root: Path) -> dict[str, Any]:
     promotable = prov.filter_promotable(items)
     eligible = [
         it for it in promotable
-        if "claimHash" not in it
-        or (not it.get("revalidationRequired") and _valid_fresh_confirmations(it) >= 1)
+        if ("claimHash" not in it or (not it.get("revalidationRequired") and _valid_fresh_confirmations(it) >= 1))
+        and not prov.read_provenance(it).get("derivedFromQuarantined")
     ]
     return {
         **summary,
         "ok": True,
         "promotable": len(eligible),
         "awaitingRevalidation": len(promotable) - len(eligible),
+        "sanitizerRules": len(san.WASH_QUARANTINE_CODES),
         "policy": "quarantined items skipped; stamped items require fresh confirmation and no pending revalidation",
     }
 def opt_in_enabled(*, flag: bool = False, environ: dict[str, str] | None = None) -> bool:
@@ -191,6 +193,12 @@ def prepare_artifact(
 ) -> dict[str, Any]:
     """Write propose-only artifact; never mutates SKILL.md."""
     proposals = collect_proposals(root, skill=skill)
+    san = _load_sibling("trace_sanitizer.py")
+    diff_violations = [
+        v for item in proposals["skills"] for v in san.scan_candidate_skill_diff(str(item.get("diffStub") or ""))
+    ]
+    if diff_violations:
+        raise ValueError(f"candidate skill diff blocked by trace_sanitizer: {diff_violations}")
     compress = _load_sibling("skill_compress_audit.py")
     before = {str(path): path.read_bytes() for path in compress.discover_skills(root)}
     state_dir = root / STATE_RELATIVE

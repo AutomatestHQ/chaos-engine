@@ -193,16 +193,59 @@ def cmd_hovergate(qc, args) -> int:
             elif not media:
                 hits.append(f"{file}:{line} ungated-hover")
     return qc.report("hovergate", qc.FAIL if hits else qc.PASS, files=len(files), hits=hits)
+def _strip_css_noise(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    return re.sub(r"(['\"])(?:\\.|(?!\1).)*\1", '""', text)
+def _balanced_blocks(text: str, start_pos: int) -> str:
+    clean = _strip_css_noise(text)
+    depth = 0
+    for idx in range(start_pos, min(len(clean), len(text))):
+        if clean[idx] == "{":
+            depth += 1
+        elif clean[idx] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start_pos:idx + 1]
+    return text[start_pos:]
+def _shake_undamped(body: str) -> bool:
+    amps = [abs(float(m.group(1))) for m in re.finditer(r"translateX?\(\s*([-+]?\d+(?:\.\d+)?)px", body, re.I)]
+    nz = [a for a in amps if a >= 2.0]
+    return len(nz) >= 3 and (max(nz) - min(nz)) < 0.5
 def cmd_uimotion(qc, args) -> int:
-    hits, files = [], files_of(args.path, TEXT_SUFFIXES)
+    hits, files = [], files_of(args.path, TEXT_SUFFIXES - {".md", ".txt", ".srt", ".vtt", ".ass"})
+    strict_hover = bool(getattr(args, "strict_hover", False))
     for file in files:
         text = file.read_text(encoding="utf-8", errors="replace")
+        rtl_sels = {
+            re.sub(r"\[dir\s*=\s*['\"]?rtl['\"]?\]", "", sel, flags=re.I).strip()
+            for sel, b, _m, _l in (css_rules(text) if file.suffix.casefold() in {".css", ".scss", ".html", ".htm", ".vue", ".svelte"} else ())
+            if re.search(r"\[dir\s*=\s*['\"]?rtl['\"]?\]", sel, re.I) and re.search(r"transform-origin\s*:", b, re.I)
+        }
         for number, line in enumerate(text.splitlines(), 1):
             if "design-qc: allow" not in line:
                 hits += [f"{file}:{number} {rule}" for rule, pat in UIMOTION.items() if re.search(pat, line)]
         for m in re.finditer(r"@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}", text):
-            if re.search(r"(?:^|[;{\s])" + LAYOUT_PROPS + r"\s*:", m.group(2)) and "design-qc: allow" not in m.group(0):
-                hits.append(f"{file}:{text.count(chr(10), 0, m.start()) + 1} layout-keyframe {m.group(1)}")
+            ln = text.count(chr(10), 0, m.start()) + 1
+            kf_body = m.group(2)
+            for lhit in re.finditer(r"(?:^|[;{\s])" + LAYOUT_PROPS + r"\s*:[^;\n}]*", kf_body):
+                if "design-qc: allow" not in lhit.group(0) and "design-qc: allow" not in kf_body.splitlines()[kf_body[:lhit.start()].count("\n")]:
+                    hits.append(f"{file}:{ln} layout-keyframe {m.group(1)}")
+                    break
+            if "shake" in m.group(1).casefold() and _shake_undamped(kf_body) and "design-qc: allow" not in m.group(0).splitlines()[0]:
+                hits.append(f"{file}:{ln} UI-UNDAMPED-SHAKE {m.group(1)}")
+        for m in re.finditer(r"@media[^{]*prefers-reduced-motion\s*:\s*reduce[^{]*\{", text, re.I):
+            blk = _balanced_blocks(text, m.end() - 1)
+            for b_ln in blk.splitlines():
+                if "design-qc: allow" not in b_ln and re.search(r"(?:animation|transition)(?:-duration)?\s*:[^;{}]*\b0+(?:\.0+)?(?:s|ms)\b", b_ln, re.I):
+                    hits.append(f"{file}:{text.count(chr(10), 0, m.start()) + 1} UI-REDUCED-ZERO-S")
+                    break
+        if file.suffix.casefold() in {".css", ".scss", ".html", ".htm", ".vue", ".svelte"}:
+            for selector, body, media, line in css_rules(text):
+                if re.search(r"scaleX\(", body, re.I) and re.search(r"transform-origin\s*:\s*(?:left|right)\b", body, re.I) and "design-qc: allow" not in body:
+                    if selector.strip() not in rtl_sels and not re.search(r"\[dir\s*=\s*['\"]?rtl['\"]?\]", selector, re.I):
+                        hits.append(f"{file}:{line} UI-BIDI-ORIGIN")
+                if strict_hover and ":hover" in selector and not media and "design-qc: allow" not in body:
+                    hits.append(f"{file}:{line} UI-UNGATED-HOVER")
     return qc.report("uimotion", qc.FAIL if hits else qc.PASS, files=len(files), hits=hits)
 def cmd_svga11y(qc, args) -> int:
     hits, files = [], files_of(args.path, {".svg", ".html", ".htm", ".vue", ".svelte", ".jsx", ".tsx", ".mdx"})
@@ -3715,6 +3758,7 @@ def register(add, qc) -> None:
         p.add_argument("--allow", action="append", default=[])
     p = add("uimotion", bind(cmd_uimotion), "scale(0) or layout-property animation")
     p.add_argument("path")
+    p.add_argument("--strict-hover", action="store_true")
     p = add("hovergate", bind(cmd_hovergate), ":hover outside (hover: hover) or hover-gated content")
     p.add_argument("path")
     p = add("maskprefix", bind(cmd_maskprefix), "mask-image without -webkit-mask-image in the same rule, or vice versa")

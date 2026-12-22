@@ -44,3 +44,4 @@ Assistant memory keeps only this pointer: "Follow the ChaosEngine core card
 | Short messages; no duplicate verification; one cheap call per status check | [CI status economy](execution-workflows.md#ci-status-economy) |
 | Retrieve and load companion cards at task start; store runs stop only on a stall, never a fixed timeout | [retrieve-first](retrieve-first.md) |
 | Non-TTY shells: always pass a path to `rg` (it otherwise waits on stdin) | [eliminate-waste](eliminate-waste.md) |
+| Nothing reusable stays only in one agent's memory: distill generic rules/skills upstream to public repos and private brand/owner rules to private overlays | [skill-overlays](skill-overlays.md) |

@@ -261,6 +261,11 @@ def _assumption_lines(receipt: dict) -> list[str]:
         if text:
             lines.append(f"assumption: {text}")
     return lines or ["assumptions: none"]
+def attach_ledger(receipt: dict, ledger_dict: dict) -> dict:
+    """Attach deterministic out-of-summarizer Rules-Releases-Receipts JSON ledger."""
+    out = dict(receipt)
+    out["rulesReleasesReceipts"] = dict(ledger_dict)
+    return out
 def resume_from_receipt(receipt: dict) -> str:
     """SHA, open step, verification, outcome, and assumption rows. No token meter."""
     if not isinstance(receipt, dict):

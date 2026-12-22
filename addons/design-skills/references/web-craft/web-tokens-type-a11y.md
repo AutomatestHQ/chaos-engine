@@ -120,6 +120,8 @@ UI motion or drag interaction is reviewed. Tokens live in [W02 motion tokens](mo
 5. **Reduced motion is gentler, not zero:** keep opacity and colour, drop movement. Hover effects sit inside `@media (hover: hover) and (pointer: fine)`.
 6. **Pointer feel:** highlight on pointer-down, commit on up; about 10 px hysteresis before a drag picks a direction; never lock input during a transition; an interrupted animation starts from the live on-screen value.
 7. **Fix order:** remove, then shorten, then re-ease, then re-origin.
+8. **Damped error shake:** Use 4-step decaying horizontal offsets (`+-11 -> -+7 -> +-3.5 -> -+1.2 -> 0 px`) paired with `aria-invalid="true"` and an `aria-live` status message; under `prefers-reduced-motion: reduce`, degrade to a semantic border pulse (use `0.01ms`, never `0s`/`0ms`).
+9. **Zero-CLS skeleton handoff:** Lock skeleton dimensions (`width`/`height`/`aspect-ratio`) to final content bounds so handoff produces `CLS = 0.000`, and cap any second-line reveal trail at `40-60ms`.
 
 ### Verify
 - [ ] `design_qc.py a11yscan src/` (transition: all, ease-in, over 300 ms)

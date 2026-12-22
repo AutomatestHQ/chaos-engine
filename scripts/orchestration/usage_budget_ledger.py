@@ -36,6 +36,10 @@ class ModelResponseRecord:
     tool_calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    cached_input_tokens: int = 0
+    cache_write_tokens: int = 0
+    verified_file_edits: int = 0
+    prefix_invalidation_events: int = 0
     total_tokens: int | None = None
     cost: float = 0.0
     unmeasured_requests: int = 0
@@ -134,3 +138,21 @@ class UsageBudgetLedger:
     def all_records(self) -> tuple[ModelResponseRecord, ...]:
         """Return committed records plus preserved partial records."""
         return tuple(self.committed_records) + tuple(self.partial_records)
+
+    def efficiency_metrics(self, *, waste_taxonomy: dict[str, int] | None = None) -> dict[str, Any]:
+        """Compute cache_hit_ratio, effective_cost_tokens & tokens_per_verified_edit."""
+        in_tok = sum(r.input_tokens for r in self.committed_records)
+        cached = sum(r.cached_input_tokens for r in self.committed_records)
+        writes = sum(r.cache_write_tokens for r in self.committed_records)
+        out_tok = sum(r.output_tokens for r in self.committed_records)
+        edits = sum(r.verified_file_edits for r in self.committed_records)
+        inv = sum(r.prefix_invalidation_events for r in self.committed_records)
+        uncached = max(0, in_tok - cached - writes)
+        eff = round(0.10 * cached + 1.25 * writes + 1.00 * uncached + 4.00 * out_tok, 2)
+        return {
+            "cache_hit_ratio": round(min(1.0, max(0.0, cached / max(in_tok, 1))), 4),
+            "effective_cost_tokens": eff,
+            "tokens_per_verified_edit": round(eff / max(edits, 1), 2),
+            "prefix_invalidation_events": inv,
+            "waste_taxonomy": dict(waste_taxonomy or {"duplicate_file_reads": 0, "unreferenced_rag_chunks": 0, "retry_loop_turns": 0, "post_compaction_refetches": 0}),
+        }

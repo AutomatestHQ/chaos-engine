@@ -61,7 +61,7 @@ class HarnessEvalSuiteTests(unittest.TestCase):
                 "min_capability": 0,
                 "min_regression": 1,
             },
-            "tasks": [{"id": "reg-mixed", "set": "regression", "area": "doctor", "source_issue": 1, "k": 3, "runner": "unittest", "module": "tests.scripts.test_chaos_engine_ce_brief_eval_fixtures", }],
+            "tasks": [{"id": "reg-mixed", "set": "regression", "area": "doctor", "source_issue": 1, "k": 3, "runner": "unittest", "module": "tests.scripts.test_chaos_engine_ce_brief", }],
         }
         outcomes = [(True, "ok"), (False, "no"), (True, "ok")]
         with unittest.mock.patch("scripts.ci.chaos_engine_harness_eval_suite._run_unittest", side_effect=outcomes, ):
@@ -167,7 +167,7 @@ class HarnessEvalSuiteTests(unittest.TestCase):
         self.assertGreaterEqual(usage["wall_s"], 0.0)
         self.assertIn("unknown", report["cost"])
     def test_pytest_runner_executes_a_live_module(self):
-        ok, output = _run_pytest("tests.scripts.test_chaos_engine_ce_brief_eval_fixtures", root=ROOT, timeout=90, )
+        ok, output = _run_pytest("tests.scripts.test_chaos_engine_ce_brief", root=ROOT, timeout=90, )
         self.assertTrue(ok, msg=output[-2000:])
     def test_validate_rejects_empty_corpus(self):
         document = {

@@ -642,6 +642,40 @@ def explain_with_context(project: Path, symbol: str, *, wing: str | None = None,
         "causal_blast_radius": causal,
         "degraded": degraded,
     }
+_PPR_WEIGHTS = {"EXTRACTED_AST": 1.0, "KG_TRIPLE": 0.85, "MEMPALACE_TUNNEL": 0.85, "INFERRED": 0.25}
+def ppr_propagate(edges: list[dict[str, Any]], seeds: dict[str, float], *, alpha: float = 0.55, max_iter: int = 20, tol: float = 1e-5) -> dict[str, float]:
+    """Pure-stdlib sparse-dict HippoRAG 2 Personalized PageRank isolating quarantined edges."""
+    adj: dict[str, list[tuple[str, float]]] = {}
+    nodes: set[str] = set()
+    for e in edges:
+        if e.get("derived_from_quarantined") or e.get("invalid_at") or e.get("expired_at"):
+            continue
+        w = _PPR_WEIGHTS.get(str(e.get("edge_kind", "EXTRACTED_AST")), 0.0)
+        if w <= 0.0:
+            continue
+        u, v = str(e["source"]), str(e["target"])
+        adj.setdefault(u, []).append((v, w))
+        nodes.update((u, v))
+    seed_sum = sum(max(0.0, float(v)) for v in seeds.values())
+    if seed_sum <= 0.0:
+        return {}
+    s = {str(k): max(0.0, float(v)) / seed_sum for k, v in seeds.items() if float(v) > 0.0}
+    nodes.update(s)
+    p = dict(s)
+    out_w = {u: sum(w for _, w in nbrs) for u, nbrs in adj.items()}
+    for _ in range(max_iter):
+        dangling = sum(p.get(u, 0.0) for u in nodes if out_w.get(u, 0.0) <= 0.0)
+        nxt = {u: (1.0 - alpha + alpha * dangling) * s.get(u, 0.0) for u in nodes}
+        for u, nbrs in adj.items():
+            pu = p.get(u, 0.0)
+            tot = out_w[u]
+            for v, w in nbrs:
+                nxt[v] = nxt.get(v, 0.0) + alpha * pu * (w / tot)
+        delta = sum(abs(nxt.get(u, 0.0) - p.get(u, 0.0)) for u in nodes)
+        p = nxt
+        if delta < tol:
+            break
+    return {k: v for k, v in sorted(p.items(), key=lambda kv: -kv[1]) if v > 0.0}
 def chaosbrain_writeback(project: Path, retro_summary: dict[str, Any] | str) -> dict[str, Any]:
     """Delegate transactional 4-pillar retrospective write-back to ``runtime.chaosbrain_heal``."""
     from runtime import chaosbrain_heal
