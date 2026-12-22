@@ -37,3 +37,12 @@ owner can execute, such as:
 - Approve or override automated responses.
 - Escalate issues outside bot scope.
 - Update voice profile or channel configuration.
+
+
+## Send Record And Duplicate Guard
+
+- Before replying, re-check that nobody already replied (including a teammate or an earlier run) and that you are in the right thread.
+- Record what was sent (thread id, time in the owner's zone, text) so a retry after an interruption never double-sends.
+- Payment proofs, payment questions, complaints, refunds, and unclear messages go to the owner.
+- A message that says the sender's employer forbids AI help gets no AI-written content; hand it to the owner.
+- A public post or public profile is not permission to message or email someone; follow the owner's standing rule for that channel.

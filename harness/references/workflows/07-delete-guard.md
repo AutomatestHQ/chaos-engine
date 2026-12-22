@@ -224,3 +224,12 @@ owned by the dedicated delete-guard PR stream. Do **not** edit
 `delete_guard.py`, `references/delete-guard.md`, or
 `tests/scripts/test_chaos_engine_delete_guard_7251.py` from a lessons PR.
 
+
+### Backup verification before a delete
+
+- Delete nothing on assumption. Confirm the exact path or repo name, that the owner approved this specific target, and that a verified copy exists where you will rely on it.
+- A backup is real only after it is listed or restored at the destination. A sync or push that exited 0 can still have skipped files; check that the key files exist remotely (for a git repo, compare refs or use `git bundle verify` and restore once into a scratch clone).
+- Connector ownership alone proves nothing. Use creation logs and exact IDs before proposing an artifact cleanup.
+- Prefer reversible steps first: archive, rename with a dated suffix, or move aside with a recorded rollback.
+- Batch deletes: list every target with the evidence that it is superseded, check the credential's delete scope in advance, prepare ONE script for the batch, and dry-run it. Leave unnamed targets alone and list them in the report. Record a rollback for each target (bundle or mirror clone).
+- After an interrupted run, inspect state before retrying; the deletion may already have happened.

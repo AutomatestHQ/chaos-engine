@@ -84,6 +84,7 @@ _LEGACY_LINE_CEILINGS = {
 BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
 # 2026-12-22 (remaining epics): Measured census 20972101, 28091 slack after pruning of tests and dead modules.
+# 2026-12-22 (distill coach knowledge): Measured census 20976443, 23749 slack; no pruning needed, additions only: upstream placement, backup verification, single-repo import, and inbox send-record rules.
 SIZE_CAP = 15 * 1024 * 1024 + 5148 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
