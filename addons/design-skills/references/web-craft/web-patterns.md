@@ -40,6 +40,7 @@ A diagram is drawn for any surface. It extends the diagram rule in [image-graphi
 9. SVG output has `role="img"` plus `<title>` and `<desc>`.
 10. **Zero-CLS dual-theme SVG pairs:** Avoid client-hydrated theme-swapping image components (e.g. `@theme/ThemedImage`, `CLS = 0.060`) on hero/architecture diagrams. Render paired static light/dark `<img>` elements with explicit `width`, `height`, and `aspect-ratio`, toggled purely via CSS (`html[data-theme='dark'] .onlyLight { display: none }`, `html:not([data-theme='dark']) .onlyDark { display: none }`, `CLS = 0.000`), backed by `< 3,072 B` pre-hydration `@media (prefers-color-scheme: dark)` `:root:not([data-theme='light'])` CSS token fallbacks.
 11. RTL: the flow direction mirrors (start at the inline-start side).
+12. **Static 2:1 exploded axonometric diagrams:** Prefer static layered 2:1 axonometric paired light/dark SVGs (`width`/`height`/`viewBox` explicit, `CLS = 0.000`, `prefers-reduced-motion` static) over heavy runtime WebGL canvases when depicting system stacks.
 
 ### Verify
 - [ ] The node list has no co-travelling pair; every edge has a label or a stated meaning.

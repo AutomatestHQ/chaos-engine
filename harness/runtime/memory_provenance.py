@@ -34,7 +34,7 @@ ORG_HUB_ORIGIN = "org-hub"
 ORIGINS = TRUSTED_ORIGINS | UNTRUSTED_ORIGINS | {ORG_HUB_ORIGIN}
 TRUST_LEVELS = frozenset({"trusted", "verified", "quarantined"})
 ORIGIN_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
-PROVENANCE_KEYS = frozenset({"origin", "trust", "verifiedBy", "verifiedAt"})
+PROVENANCE_KEYS = frozenset({"origin", "trust", "verifiedBy", "verifiedAt", "ingestedUntrustedOrigins", "derivedFromQuarantined"})
 _CAUSE = re.compile(r"\b(root cause|caused by|the cause is|because)\b", re.I)
 _HYPOTHESIS = re.compile(r"\bhypothesis\b", re.I)
 _VERIFIED_WORD = re.compile(r"\bverified\b", re.I)
@@ -83,29 +83,41 @@ def stamp_fields(
     trust: str | None = None,
     verified_by: str | None = None,
     verified_at: int | None = None,
+    ingested_untrusted_origins: list[str] | tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
     """Return provenance fields to merge into a learned item."""
     origin_name = normalize_origin(origin)
+    tainted = sorted({normalize_origin(o) for o in (ingested_untrusted_origins or ()) if normalize_origin(o) in UNTRUSTED_ORIGINS})
+    derived_q = bool(tainted)
     if trust is None:
-        level = default_trust(origin_name)
+        level = "quarantined" if derived_q else default_trust(origin_name)
     else:
         level = str(trust).strip().casefold()
         if level not in TRUST_LEVELS:
             raise ValueError(f"invalid trust level: {trust}")
-        if level == "trusted" and origin_name not in TRUSTED_ORIGINS:
+        if level == "trusted" and (origin_name not in TRUSTED_ORIGINS or derived_q):
             raise ValueError("untrusted origin cannot be stamped trusted; use verify()")
     fields: dict[str, Any] = {"origin": origin_name, "trust": level}
+    if derived_q:
+        fields["ingestedUntrustedOrigins"] = tainted
+        fields["derivedFromQuarantined"] = True
     if level == "verified":
         by = normalize_origin(verified_by or "verifier")
         fields["verifiedBy"] = by
         fields["verifiedAt"] = int(verified_at if verified_at is not None else time.time())
     return fields
-def stamp_item(item: dict[str, Any], *, origin: str = "unknown", trust: str | None = None) -> dict[str, Any]:
+def stamp_item(
+    item: dict[str, Any],
+    *,
+    origin: str = "unknown",
+    trust: str | None = None,
+    ingested_untrusted_origins: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, Any]:
     """Return a shallow copy of item with provenance fields applied."""
     if not isinstance(item, dict):
         raise ValueError("item must be a dict")
     stamped = dict(item)
-    stamped.update(stamp_fields(origin=origin, trust=trust))
+    stamped.update(stamp_fields(origin=origin, trust=trust, ingested_untrusted_origins=ingested_untrusted_origins))
     return stamped
 def read_provenance(item: dict[str, Any] | None) -> dict[str, Any]:
     """Normalize provenance on read. Legacy items without fields are trusted."""
@@ -126,10 +138,17 @@ def read_provenance(item: dict[str, Any] | None) -> dict[str, Any]:
                 inferred = "legacy" if source else "legacy"
             return stamp_fields(origin=inferred if inferred in TRUSTED_ORIGINS else "legacy", trust="trusted")
     origin_name = normalize_origin(origin or "unknown")
+    raw_tainted = item.get("ingestedUntrustedOrigins") if isinstance(item.get("ingestedUntrustedOrigins"), list) else []
+    derived_q = bool(item.get("derivedFromQuarantined")) or bool(raw_tainted)
     level = str(trust or default_trust(origin_name)).strip().casefold()
     if level not in TRUST_LEVELS:
         level = default_trust(origin_name)
+    if derived_q and level == "trusted":
+        level = "quarantined"
     fields: dict[str, Any] = {"origin": origin_name, "trust": level}
+    if derived_q:
+        fields["ingestedUntrustedOrigins"] = [normalize_origin(o) for o in raw_tainted]
+        fields["derivedFromQuarantined"] = True
     if level == "verified":
         fields["verifiedBy"] = normalize_origin(item.get("verifiedBy") or "verifier")
         try:

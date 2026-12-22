@@ -38,7 +38,7 @@ listed in the card.
 | [jimliu/baoyu-skills](https://github.com/jimliu/baoyu-skills) | `1567581c26ec29f4216c6e6835415bf30343b0e3` | MIT | regenerate-not-patch, inspiration | I01 |
 | [lewislulu/html-ppt-skill](https://github.com/lewislulu/html-ppt-skill) | `fd1629067909ff55b36b905476de4e5f26062a1f` | MIT | speaker-notes rule, inspiration; scripts not run | S04 |
 | [anthropics/knowledge-work-plugins](https://github.com/anthropics/knowledge-work-plugins) | `33d3dea41a341b341d4f5da2e8801ae0c89be2b8` | Apache-2.0 | data-visualization chart choice adapted | G01 |
-| [k-dense-ai/scientific-agent-skills](https://github.com/k-dense-ai/scientific-agent-skills) | `593377bb048752abb0152deab9fbb1083a6087df` | MIT | figure integrity and print export adapted | G01 |
+| [k-dense-ai/scientific-agent-skills](https://github.com/k-dense-ai/scientific-agent-skills) | `f6fcafeb1cc8c82eca0160a18bc41c38427b8e0f` (`v2.65.0`) | MIT | figure integrity and print export adapted | G01 |
 | [jamalmohafil/claude-skills](https://github.com/jamalmohafil/claude-skills) | `ca8c888abeffa8616b611032510c631d43a263ef` | MIT | arabic-design checklist adapted | L07 |
 | [itady74/ux-writing-arabic](https://github.com/itady74/ux-writing-arabic) | `412f6318084d33b4946f31f06849a34bbb49051a` | none | cite only, no text copied | L07 |
 | [greensock/gsap-skills](https://github.com/greensock/gsap-skills) | `aed9cfd3277740755f6bfc1155c7aa645403b760` | MIT | referenced by pin | W03 |

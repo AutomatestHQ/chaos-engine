@@ -2,8 +2,10 @@
 """Duplicate file-read deduplication & pre-dispatch token budget projector (#1173)."""
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -64,6 +66,70 @@ def _entries_tokens(entries: Sequence[dict[str, Any]]) -> int:
         else:
             total += estimate_tokens(json.dumps(item, ensure_ascii=False))
     return total
+
+
+def fold_recursive_stack_trace(text: str) -> str:
+    """Pre-cache reducer collapsing repeated stack-trace frames into <frame xK>."""
+    lines = str(text or "").splitlines()
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        j = i + 1
+        while j < len(lines) and lines[j] == lines[i]:
+            j += 1
+        if j - i >= 2 and lines[i].lstrip().startswith(("File ", "at ", "traceback")):
+            out.append(f"{lines[i]} <frame x{j - i}>")
+        else:
+            out.extend(lines[i:j])
+        i = j
+    return "\n".join(out)
+
+
+def fold_passing_test_stdout(text: str) -> str:
+    """Pre-cache reducer summarizing noisy passing test output."""
+    lines = str(text or "").splitlines()
+    if any(tok in str(text) for tok in ("FAILED", "ERROR", "AssertionError")):
+        return fold_recursive_stack_trace(text)
+    passed = [ln for ln in lines if re.search(r"\b(?:passed|ok)\b", ln, re.I)]
+    return f"[passing-test-summary lines={len(lines)}] {passed[-1]}" if len(lines) > 20 and passed else str(text)
+
+
+def ast_repo_map_skeletonize(source: str, budget_tokens: int, *, task_identifiers: Sequence[str] = ()) -> str:
+    """Pure-stdlib AstRepoMap skeletonizer + LongCodeZip 0/1 Knapsack block selector."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return source[: max(0, budget_tokens * 4)]
+    lines = source.splitlines()
+    goal = {str(t).casefold() for t in task_identifiers}
+    blocks: list[tuple[int, int, str, int, int]] = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            s, e = int(node.lineno), int(getattr(node, "end_lineno", node.lineno))
+            full = "\n".join(lines[s - 1:e])
+            sig = f"{lines[s - 1]}\n    \u22ee"
+            toks = set(re.findall(r"[a-z0-9_]+", full.casefold()))
+            val = 10 + 50 * len(toks & goal) + (5 if node.name.casefold() in goal else 0)
+            blocks.append((s, e, full, max(1, estimate_tokens(full) - estimate_tokens(sig)), val))
+    skel_cost = sum(estimate_tokens(f"{lines[s - 1]}\n    \u22ee") for s, _e, _f, _c, _v in blocks)
+    cap = max(0, int(budget_tokens) - skel_cost)
+    if cap <= 0 or not blocks:
+        return "\n".join(f"{lines[s - 1]}\n    \u22ee" for s, _e, _f, _c, _v in blocks) or source
+    dp = [0] * (cap + 1)
+    pick: list[list[bool]] = [[False] * (cap + 1) for _ in blocks]
+    for i, (_s, _e, _f, cost, val) in enumerate(blocks):
+        for w in range(cap, cost - 1, -1):
+            if dp[w - cost] + val > dp[w]:
+                dp[w] = dp[w - cost] + val
+                pick[i][w] = True
+    chosen: set[int] = set()
+    w = cap
+    for i in range(len(blocks) - 1, -1, -1):
+        if pick[i][w]:
+            chosen.add(i)
+            w -= blocks[i][3]
+    out = [blocks[i][2] if i in chosen else f"{lines[blocks[i][0] - 1]}\n    \u22ee" for i in range(len(blocks))]
+    return "\n\n".join(out)
 
 
 def dedupe_and_project(

@@ -33,905 +33,905 @@ def _proj(t): return Path(t) / "project"
 def _iwd_rv(i, p): i.install_with_dependencies.return_value = p / ".chaos-engine"
 def _patch_li(m, i): return mock.patch.object(m, "load_installer", return_value=i)
 def _http_err(code: int, reason: str, headers=None, body=None, url: str = _BS_URL):
-    return urllib.error.HTTPError(url, code, reason, headers or {}, body)
+  return urllib.error.HTTPError(url, code, reason, headers or {}, body)
 def _healthy_doc(**extra):
-    doc = {"status": "healthy", "components": {}, "kernel": _HEALTHY, "hosts": _HEALTHY, "dependencies": _HEALTHY}
-    doc.update(extra)
-    return doc
+  doc = {"status": "healthy", "components": {}, "kernel": _HEALTHY, "hosts": _HEALTHY, "dependencies": _HEALTHY}
+  doc.update(extra)
+  return doc
 def _mock_inst(project: Path, *, doctor=None, plugins=(), doctor_side_effect=None):
-    inst = mock.Mock()
-    _iwd_rv(inst, project)
-    inst.load_installed_controller.return_value.activate_detected_plugins.return_value = {"createdPlugins": list(plugins)}
-    if doctor_side_effect is not None:
-        inst.doctor_with_dependencies.side_effect = doctor_side_effect
-    elif doctor is not None:
-        inst.doctor_with_dependencies.return_value = doctor
-    return inst
+  inst = mock.Mock()
+  _iwd_rv(inst, project)
+  inst.load_installed_controller.return_value.activate_detected_plugins.return_value = {"createdPlugins": list(plugins)}
+  if doctor_side_effect is not None:
+    inst.doctor_with_dependencies.side_effect = doctor_side_effect
+  elif doctor is not None:
+    inst.doctor_with_dependencies.return_value = doctor
+  return inst
 def _tree_dir(path: str, sha: str) -> dict:
-    return {"path": path, "mode": "040000", "type": "tree", "sha": sha}
+  return {"path": path, "mode": "040000", "type": "tree", "sha": sha}
 def _tree_blob(path: str, sha: str, size: int) -> dict:
-    return {"path": path, "mode": "100644", "type": "blob", "sha": sha, "size": size}
+  return {"path": path, "mode": "100644", "type": "blob", "sha": sha, "size": size}
 def _fake_provisioner(dependency_module):
-    def provisioner(runtime, specification):
-        def runner(command, environment):
-            del environment
-            executable = Path(command[0])
-            if not executable.exists() and executable.is_relative_to(runtime.parent):
-                _mk(executable.parent)
-                _wt(executable, "tool\n")
-            return SimpleNamespace(stdout="tool 1.0\n", stderr="")
-        return dependency_module.repair(runtime, specification, runner=runner)
-    return provisioner
+  def provisioner(runtime, specification):
+    def runner(command, environment):
+      del environment
+      executable = Path(command[0])
+      if not executable.exists() and executable.is_relative_to(runtime.parent):
+        _mk(executable.parent)
+        _wt(executable, "tool\n")
+      return SimpleNamespace(stdout="tool 1.0\n", stderr="")
+    return dependency_module.repair(runtime, specification, runner=runner)
+  return provisioner
 def _run_main_with_opener(module, argv, opener, *, stdout, stderr):
-    real_install_latest = module.install_latest
-    def install_latest_with_opener(*args, **kwargs):
-        kwargs.setdefault("opener", opener)
-        return real_install_latest(*args, **kwargs)
-    with mock.patch.object(module, "install_latest", install_latest_with_opener), \
-            mock.patch.object(module.sys, "argv", argv), \
-            mock.patch.object(module.sys, "stdout", stdout), \
-            mock.patch.object(module.sys, "stderr", stderr):
-        return module.main()
+  real_install_latest = module.install_latest
+  def install_latest_with_opener(*args, **kwargs):
+    kwargs.setdefault("opener", opener)
+    return real_install_latest(*args, **kwargs)
+  with mock.patch.object(module, "install_latest", install_latest_with_opener), \
+      mock.patch.object(module.sys, "argv", argv), \
+      mock.patch.object(module.sys, "stdout", stdout), \
+      mock.patch.object(module.sys, "stderr", stderr):
+    return module.main()
 def load():
-    return load_unregistered("chaos_engine_bootstrap", BOOTSTRAP)
+  return load_unregistered("chaos_engine_bootstrap", BOOTSTRAP)
 def git_blob_sha1_bytes(content: bytes) -> str:
-    digest = hashlib.sha1()
-    digest.update(b"blob " + str(len(content)).encode("ascii") + bytes([0]))
-    digest.update(content)
-    return digest.hexdigest()
+  digest = hashlib.sha1()
+  digest.update(b"blob " + str(len(content)).encode("ascii") + bytes([0]))
+  digest.update(content)
+  return digest.hexdigest()
 def blob_tree_entry(path: str, content: bytes, *, mode: str = "100644") -> dict:
-    """GitHub-style tree blob with oid so download_source can verify content."""
-    return {"path": path, "mode": mode, "type": "blob", "size": len(content), "sha": git_blob_sha1_bytes(content), }
+  """GitHub-style tree blob with oid so download_source can verify content."""
+  return {"path": path, "mode": mode, "type": "blob", "size": len(content), "sha": git_blob_sha1_bytes(content), }
 _SOURCE_PAYLOAD_CACHE: dict[str, dict[str, bytes]] = {}
 _PACK_PAYLOAD_CACHE: dict[str, dict[str, bytes]] = {}
 def clear_fixture_caches() -> None:
-    """Test helper: drop cached source/pack payloads between isolation cases."""
-    _SOURCE_PAYLOAD_CACHE.clear()
-    _PACK_PAYLOAD_CACHE.clear()
+  """Test helper: drop cached source/pack payloads between isolation cases."""
+  _SOURCE_PAYLOAD_CACHE.clear()
+  _PACK_PAYLOAD_CACHE.clear()
 _SOURCE_PAYLOAD_SKIP_ROOTS = frozenset(
-    {
-        ".git",
-        "tests",
-        ".chaos-engine-state",
-        ".chaos-engine.backup",
-        ".chaos-engine",
-        ".agents",
-        ".claude",
-        ".claude-plugin",
-        ".codex",
-        ".cursor",
-        ".gemini",
-        ".grok",
-        ".memory",
-        ".opencode",
-        ".pytest_cache",
-        "entities.json",
-        "graphify-out",
-        "plugins",
-    }
+  {
+    ".git",
+    "tests",
+    ".chaos-engine-state",
+    ".chaos-engine.backup",
+    ".chaos-engine",
+    ".agents",
+    ".claude",
+    ".claude-plugin",
+    ".codex",
+    ".cursor",
+    ".gemini",
+    ".grok",
+    ".memory",
+    ".opencode",
+    ".pytest_cache",
+    "entities.json",
+    "graphify-out",
+    "plugins",
+  }
 )
 def _tracked_rel_paths(root: Path) -> list[str] | None:
-    env = {k: v for k, v in os.environ.items() if k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}}
-    try:
-        top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True, env=env)
-        if Path(top.stdout.strip()).resolve() != root.resolve():
-            return None
-        listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True, env=env)
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return [item.decode("utf-8", "surrogateescape").replace("\\", "/") for item in listed.stdout.split(b"\0") if item]
+  env = {k: v for k, v in os.environ.items() if k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}}
+  try:
+    top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True, env=env)
+    if Path(top.stdout.strip()).resolve() != root.resolve():
+      return None
+    listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True, env=env)
+  except (OSError, subprocess.CalledProcessError):
+    return None
+  return [item.decode("utf-8", "surrogateescape").replace("\\", "/") for item in listed.stdout.split(b"\0") if item]
 def copy_tracked_source(root: Path, dest: Path, *, skip: tuple[str, ...] = ("entities.json",)) -> Path:
-    """Copy only git-tracked source files into ``dest`` (avoids untracked state)."""
-    import shutil
-    rels = _tracked_rel_paths(root)
-    if rels is None:
-        rels = [
-            path.relative_to(root).as_posix()
-            for path in root.rglob("*")
-            if path.is_file()
-            and "__pycache__" not in path.parts
-            and path.suffix != ".pyc"
-            and path.relative_to(root).parts[0] not in (_SOURCE_PAYLOAD_SKIP_ROOTS - {"tests"})
-        ]
-    skip_set = set(skip)
-    for rel in rels:
-        if rel in skip_set or rel.rsplit("/", 1)[-1] in skip_set:
-            continue
-        src = root / rel
-        if not src.is_file():
-            continue
-        target = dest / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, target)
-    return dest
+  """Copy only git-tracked source files into ``dest`` (avoids untracked state)."""
+  import shutil
+  rels = _tracked_rel_paths(root)
+  if rels is None:
+    rels = [
+      path.relative_to(root).as_posix()
+      for path in root.rglob("*")
+      if path.is_file()
+      and "__pycache__" not in path.parts
+      and path.suffix != ".pyc"
+      and path.relative_to(root).parts[0] not in (_SOURCE_PAYLOAD_SKIP_ROOTS - {"tests"})
+    ]
+  skip_set = set(skip)
+  for rel in rels:
+    if rel in skip_set or rel.rsplit("/", 1)[-1] in skip_set:
+      continue
+    src = root / rel
+    if not src.is_file():
+      continue
+    target = dest / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, target)
+  return dest
 def source_payload(marker: str) -> dict[str, bytes]:
-    cached = _SOURCE_PAYLOAD_CACHE.get(marker)
-    if cached is not None:
-        return cached
-    tracked = _tracked_rel_paths(ROOT)
-    if tracked is not None:
-        payload = {
-            rel: (ROOT / rel).read_bytes()
-            for rel in tracked
-            if (ROOT / rel).is_file()
-            and "__pycache__" not in Path(rel).parts
-            and not rel.endswith(".pyc")
-            and rel.split("/", 1)[0] not in _SOURCE_PAYLOAD_SKIP_ROOTS
-            and not rel.split("/", 1)[0].startswith(".chaos-engine-hosts.active-")
-        }
-    else:
-        payload = {
-            path.relative_to(ROOT).as_posix(): path.read_bytes()
-            for path in (ROOT).rglob("*")
-            if path.is_file()
-            and "__pycache__" not in path.parts
-            and path.suffix != ".pyc"
-            and path.relative_to(ROOT).parts[0] not in _SOURCE_PAYLOAD_SKIP_ROOTS
-            and not path.relative_to(ROOT).parts[0].startswith(".chaos-engine-hosts.active-")
-        }
-    if marker:
-        payload["bootstrap-marker.txt"] = marker.encode()
-    _SOURCE_PAYLOAD_CACHE[marker] = payload
-    return payload
+  cached = _SOURCE_PAYLOAD_CACHE.get(marker)
+  if cached is not None:
+    return cached
+  tracked = _tracked_rel_paths(ROOT)
+  if tracked is not None:
+    payload = {
+      rel: (ROOT / rel).read_bytes()
+      for rel in tracked
+      if (ROOT / rel).is_file()
+      and "__pycache__" not in Path(rel).parts
+      and not rel.endswith(".pyc")
+      and rel.split("/", 1)[0] not in _SOURCE_PAYLOAD_SKIP_ROOTS
+      and not rel.split("/", 1)[0].startswith(".chaos-engine-hosts.active-")
+    }
+  else:
+    payload = {
+      path.relative_to(ROOT).as_posix(): path.read_bytes()
+      for path in (ROOT).rglob("*")
+      if path.is_file()
+      and "__pycache__" not in path.parts
+      and path.suffix != ".pyc"
+      and path.relative_to(ROOT).parts[0] not in _SOURCE_PAYLOAD_SKIP_ROOTS
+      and not path.relative_to(ROOT).parts[0].startswith(".chaos-engine-hosts.active-")
+    }
+  if marker:
+    payload["bootstrap-marker.txt"] = marker.encode()
+  _SOURCE_PAYLOAD_CACHE[marker] = payload
+  return payload
 def pack_payload() -> dict[str, bytes]:
-    """Project pack files the bootstrap downloads beside the core (CE-10)."""
-    cached = _PACK_PAYLOAD_CACHE.get("")
-    if cached is not None:
-        return cached
-    payload = {path.relative_to(ROOT).as_posix(): path.read_bytes() for path in ROOT.glob("*/ce-pack/**/*") if path.is_file() and "__pycache__" not in path.parts}
-    _PACK_PAYLOAD_CACHE[""] = payload
-    return payload
+  """Project pack files the bootstrap downloads beside the core (CE-10)."""
+  cached = _PACK_PAYLOAD_CACHE.get("")
+  if cached is not None:
+    return cached
+  payload = {path.relative_to(ROOT).as_posix(): path.read_bytes() for path in ROOT.glob("*/ce-pack/**/*") if path.is_file() and "__pycache__" not in path.parts}
+  _PACK_PAYLOAD_CACHE[""] = payload
+  return payload
 class Response(io.BytesIO):
-    def __enter__(self):
-        return self
-    def __exit__(self, *_args):
-        self.close()
+  def __enter__(self):
+    return self
+  def __exit__(self, *_args):
+    self.close()
 class ChaosEngineBootstrapTest(unittest.TestCase):
-    def test_python_below_floor_exits_with_clear_message(self):
-        installer = load_unregistered("chaos_engine_install_floor", installer_root(ROOT) / "install.py")
-        for module in (load(), installer):
-            stderr = io.StringIO()
-            with mock.patch.object(module.sys, "version_info", (3, 13, 5)), mock.patch.object(module.sys, "stderr", stderr):
-                self.assertEqual(2, module.main())
-            self.assertIn("requires Python 3.14 or newer; found 3.13.5", stderr.getvalue())
-        for wrapper in ("install.sh", "install.ps1"):
-            self.assertIn("sys.version_info < (3, 14)", _rt(ROOT / wrapper))
-    def test_exact_commit_source_does_not_require_revision_lookup(self):
-        bootstrap = load()
+  def test_python_below_floor_exits_with_clear_message(self):
+    installer = load_unregistered("chaos_engine_install_floor", installer_root(ROOT) / "install.py")
+    for module in (load(), installer):
+      stderr = io.StringIO()
+      with mock.patch.object(module.sys, "version_info", (3, 13, 5)), mock.patch.object(module.sys, "stderr", stderr):
+        self.assertEqual(2, module.main())
+      self.assertIn("requires Python 3.14 or newer; found 3.13.5", stderr.getvalue())
+    for wrapper in ("install.sh", "install.ps1"):
+      self.assertIn("sys.version_info < (3, 14)", _rt(ROOT / wrapper))
+  def test_exact_commit_source_does_not_require_revision_lookup(self):
+    bootstrap = load()
+    opener = mock.Mock(side_effect=AssertionError("network lookup was attempted"))
+    self.assertEqual((COMMIT_ONE, COMMIT_ONE), bootstrap.resolve_latest("ShaftHQ/SHAFT_ENGINE", COMMIT_ONE, opener))
+  def test_documented_posix_one_liner_uses_explicit_concatenation(self):
+    """#5253: adjacent literals in the documented POSIX one-liner go red."""
+    source = Path(__file__).read_text(encoding="utf-8")
+    snippet = source_segment_for_function(source, "test_documented_posix_one_liner_uses_explicit_concatenation")
+    posix_command = ('curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh"' + " | bash")
+    windows_command = ('irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex')
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    install = install_doc(ROOT).read_text(encoding="utf-8")
+    self.assertIn(posix_command, readme)
+    self.assertIn(posix_command, install)
+    self.assertIn(windows_command, readme)
+    self.assertIn(windows_command, install)
+    powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
+    shell = (ROOT / "install.sh").read_text(encoding="utf-8")
+    self.assertIn("CHAOS_ENGINE_REPOSITORY", powershell)
+    self.assertIn("CHAOS_ENGINE_REPOSITORY", shell)
+    self.assertIn("bootstrap.py", powershell)
+    self.assertIn("bootstrap.py", shell)
+    self.assertIn("--project", powershell)
+    self.assertIn("--project", shell)
+    self.assertIn("for ($attempt = 0; $attempt -lt 4; $attempt++)", powershell)
+    self.assertIn("curl -fsSL --retry 3", shell)
+    self.assertTrue(has_implicit_string_concat("X = (\n    'a'\n    'b'\n)\n"), "detector must catch adjacent literals")
+    self.assertFalse(has_implicit_string_concat("X = (\n    'a'\n    + 'b'\n)\n"))
+    self.assertFalse(has_implicit_string_concat(snippet), "documented POSIX one-liner must use explicit + or one line")
+  def test_posix_copy_gate_calls_source_tree_helper_after_resolve_only(self):
+    """#5232: a helper definition alone must not keep leftover-copy CI green."""
+    shell = (ROOT / "install.sh").read_text(encoding="utf-8")
+    self.assertIn("CHAOS_ENGINE_RESOLVE_ONLY", shell)
+    after_resolve = shell.split("CHAOS_ENGINE_RESOLVE_ONLY", 1)[1]
+    self.assertIn("is_chaos_engine_source_tree", after_resolve)
+    self.assertIn('cp "$script_dir/installer/bootstrap.py"', after_resolve)
+  def test_install_md_joins_the_installer_lf_attributes_sentence(self):
+    """#5234: origin omit-list and LF-attributes stay one paragraph."""
+    document = install_doc(ROOT).read_text(encoding="utf-8")
+    self.assertIn("into the adopter payload. The installer also merges receipt-bound LF attributes", document)
+    self.assertNotRegex(document, r"The\s*\n\s*\n\s*installer also merges")
+  def _read_retry(self, module, first_err, *, sleeper=None, url=_BS_URL):
+    opener = mock.Mock(side_effect=(first_err, Response(b"ready")))
+    sleeper = mock.Mock() if sleeper is None else sleeper
+    try:
+      value = module.read_response(opener, url, sleeper=sleeper)
+    except RuntimeError:
+      value = b""
+    return value, opener, sleeper
+  def test_read_response_retries_a_transient_http_failure(self):
+    module = load()
+    value, opener, sleeper = self._read_retry(module, _http_err(503, "Service Unavailable"))
+    self.assertEqual(b"ready", value)
+    self.assertEqual(2, opener.call_count)
+    sleeper.assert_called_once_with(module.RETRY_BASE_SECONDS)
+  def test_read_response_closes_a_transient_http_error(self):
+    module, body = load(), io.BytesIO(b"temporary response")
+    opener = mock.Mock(side_effect=(_http_err(503, "Service Unavailable", body=body), Response(b"ready")))
+    module.read_response(opener, _BS_URL, sleeper=mock.Mock())
+    self.assertTrue(body.closed)
+  def test_read_response_retries_a_connection_reset(self):
+    module = load()
+    value, opener, sleeper = self._read_retry(module, ConnectionResetError("reset"))
+    self.assertEqual(b"ready", value)
+    self.assertEqual(2, opener.call_count)
+    sleeper.assert_called_once_with(module.RETRY_BASE_SECONDS)
+  def test_read_response_exhausts_bounded_transient_retries(self):
+    module = load()
+    opener = mock.Mock(side_effect=tuple(_http_err(503, "Service Unavailable") for _ in range(module.MAX_READ_ATTEMPTS)))
+    sleeper = mock.Mock()
+    with self.assertRaisesRegex(RuntimeError, "resolve latest ChaosEngine"):
+      module.read_response(opener, _BS_URL, sleeper=sleeper)
+    self.assertEqual(module.MAX_READ_ATTEMPTS, opener.call_count)
+    self.assertEqual([mock.call(module.RETRY_BASE_SECONDS), mock.call(module.RETRY_BASE_SECONDS * 2), mock.call(module.RETRY_BASE_SECONDS * 4)], sleeper.call_args_list)
+  def test_read_response_does_not_retry_a_permanent_http_failure(self):
+    module = load()
+    opener = mock.Mock(side_effect=_http_err(404, "Not Found", url="https://example.invalid/missing.py"))
+    sleeper = mock.Mock()
+    with self.assertRaisesRegex(RuntimeError, "resolve latest ChaosEngine"):
+      module.read_response(opener, "https://example.invalid/missing.py", sleeper=sleeper)
+    opener.assert_called_once()
+    sleeper.assert_not_called()
+  def test_read_response_honors_bounded_retry_after(self):
+    module = load()
+    value, _opener, sleeper = self._read_retry(module, _http_err(429, "Too Many Requests", {"Retry-After": "7"}))
+    self.assertEqual(b"ready", value)
+    sleeper.assert_called_once_with(7.0)
+  def test_read_response_honors_http_date_retry_after(self):
+    module = load()
+    with mock.patch.object(module.time, "time", return_value=0):
+      value, _opener, sleeper = self._read_retry(module, _http_err(429, "Too Many Requests", {"Retry-After": "Thu, 01 Jan 1970 00:00:05 GMT"}))
+    self.assertEqual(b"ready", value)
+    sleeper.assert_called_once_with(5.0)
+  def test_read_response_retries_a_rate_limit_signaled_403(self):
+    module = load()
+    value, _opener, sleeper = self._read_retry(module, _http_err(403, "Forbidden", {"Retry-After": "5"}))
+    self.assertEqual(b"ready", value)
+    sleeper.assert_called_once_with(5.0)
+  def test_public_full_flow_activates_clients_and_runs_doctor(self):
+    module = load()
+    with _TD() as temporary:
+      project = _proj(temporary)
+      project.mkdir()
+      opener, _ = self._op1()
+      installer = _mock_inst(project, doctor=_healthy_doc(), plugins=("codex",))
+      with _patch_li(module, installer):
+        result = module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
+      installer.load_installed_controller.assert_called_once_with(project / ".chaos-engine", "hosts")
+      installer.load_installed_controller.return_value.activate_detected_plugins.assert_called_once_with(project.resolve())
+      installer.doctor_with_dependencies.assert_called_once_with(project.resolve(), verify_clients=False)
+      self.assertEqual("healthy", result["doctor"]["status"])
+  def test_healthy_install_completes_activate_before_verify(self):
+    module = load()
+    with _TD() as temporary:
+      project = _proj(temporary)
+      project.mkdir()
+      opener, _ = self._op1()
+      installer = _mock_inst(project, doctor=_healthy_doc(components={"core": _HEALTHY}), plugins=("codex",))
+      reporter = module.InstallReporter(stream=io.StringIO())
+      with _patch_li(module, installer):
+        module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener, reporter=reporter)
+      self.assertIn("Verify", reporter.completed_operations)
+      self.assertNotIn("Verify", reporter._in_flight)
+      self.assertLess(reporter.completed_operations.index("Activate clients"), reporter.completed_operations.index("Verify"))
+      self.assertTrue(any("PASS Verify" in line for _t, line in reporter.traces))
+  def test_root_pom_xml_enables_maven_tools_without_flag(self):
+    module = load()
+    with _TD() as temporary:
+      project = _proj(temporary)
+      project.mkdir()
+      _wt(project / "pom.xml", "<project/>\n")
+      opener, _ = self._op1()
+      installer = _mock_inst(project, doctor=_healthy_doc())
+      with _patch_li(module, installer):
+        module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
+      self.assertTrue(installer.install_with_dependencies.call_args.kwargs["with_maven_tools"])
+      self.assertEqual("native", installer.install_with_dependencies.call_args.kwargs["maven_tools_mode"])
+  def test_advisory_memory_probe_does_not_fail_verify(self):
+    module = load()
+    with _TD() as temporary:
+      project = _proj(temporary)
+      project.mkdir()
+      opener, _ = self._op1()
+      doc = _healthy_doc(status="recovery-required", components={"memory": {"status": "recovery-required", "taskImpact": "advisory"}, "retrieval-config": {"status": "healthy", "taskImpact": "required"}})
+      installer = _mock_inst(project, doctor=doc)
+      with _patch_li(module, installer):
+        result = module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
+      self.assertEqual("recovery-required", result["doctor"]["status"])
+      installer.uninstall_with_dependencies.assert_not_called()
+  def test_failed_post_install_doctor_keeps_new_install_for_doctor_commands(self):
+    module = load()
+    with _TD() as temporary:
+      project = _proj(temporary)
+      project.mkdir()
+      opener, _ = self._op1()
+      installer = _mock_inst(project, plugins=("codex",), doctor_side_effect=RuntimeError("probe failed"))
+      host = installer.load_installed_controller.return_value
+      quiet_clients = {k: "" for k in ("CHAOS_ENGINE_HOST", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_PLUGIN_ROOT", "CODEX_HOME", "GROK_HOOK_EVENT", "CURSOR_AGENT", "CURSOR_CONVERSATION_ID")}
+      with mock.patch.dict(os.environ, quiet_clients, clear=False), _patch_li(module, installer):
+        with self.assertRaisesRegex(RuntimeError, "probe failed"):
+          module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
+      host.activate_detected_plugins.assert_called_once_with(project)
+      installer.uninstall_with_dependencies.assert_not_called()
+      installer.rollback.assert_not_called()
+  def test_failed_doctor_after_unverified_prior_tree_keeps_current_generation(self):
+    module = load()
+    with _TD() as temporary:
+      project = _proj(temporary)
+      _mk(project / ".chaos-engine")
+      opener, _ = self._op1()
+      installer = _mock_inst(project, doctor_side_effect=RuntimeError("probe failed"))
+      with _patch_li(module, installer):
+        with self.assertRaisesRegex(RuntimeError, "probe failed"):
+          module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
+      installer.uninstall_with_dependencies.assert_not_called()
+      installer.rollback.assert_not_called()
+  def test_failed_doctor_after_prior_install_with_backup_rolls_back(self):
+    module = load()
+    with _TD() as temporary:
+      project = _proj(temporary)
+      _mk(project / ".chaos-engine")
+      _mk(project / ".chaos-engine.backup")
+      opener, _ = self._op1()
+      installer = _mock_inst(project, doctor_side_effect=RuntimeError("probe failed"))
+      with _patch_li(module, installer):
+        with self.assertRaisesRegex(RuntimeError, "probe failed"):
+          module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
+      installer.rollback.assert_called_once_with(project.resolve())
+      installer.uninstall_with_dependencies.assert_not_called()
+  def test_failed_upgrade_doctor_retains_only_the_observed_candidate_commit(self):
+    module = load()
+    with _TD() as temporary:
+      project = _proj(temporary)
+      _mk(project / ".chaos-engine")
+      _mk(project / ".chaos-engine.backup")
+      opener, _ = self.opener([(COMMIT_TWO, "full")])
+      doc = {"commit": COMMIT_TWO, "components": {"hooks": {"status": "recovery-required", "taskImpact": "required"}}, "kernel": _HEALTHY, "hosts": _HEALTHY, "dependencies": _HEALTHY}
+      installer = _mock_inst(project, doctor=doc)
+      with _patch_li(module, installer):
+        with self.assertRaises(module.InstallHealthError) as raised:
+          module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
+      self.assertEqual(COMMIT_TWO, raised.exception.observed_upgrade_commit)
+      self.assertEqual((("hooks", "recovery-required"),), raised.exception.observed_upgrade_components)
+      installer.rollback.assert_called_once_with(project.resolve())
+  def test_failed_doctor_without_exact_prior_keeps_health_error(self):
+    """#6126: missing prior host receipt must not replace InstallHealthError."""
+    module = load()
+    with _TD() as temporary:
+      project = _proj(temporary)
+      _mk(project / ".chaos-engine")
+      _mk(project / ".chaos-engine.backup")
+      opener, _ = self.opener([(COMMIT_TWO, "full")])
+      doc = {"commit": COMMIT_TWO, "components": {"hooks": {"status": "recovery-required", "taskImpact": "required"}}, "kernel": _HEALTHY, "hosts": _HEALTHY, "dependencies": _HEALTHY}
+      installer = _mock_inst(project, doctor=doc)
+      installer.account_rollback_has_exact_prior_host_receipt.return_value = False
+      with _patch_li(module, installer):
+        with self.assertRaises(module.InstallHealthError) as raised:
+          module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
+      self.assertIn("hooks", str(raised.exception))
+      self.assertNotIn("no exact prior host receipt", str(raised.exception))
+      installer.rollback.assert_not_called()
+  def test_install_failure_issue_query_includes_filesystem_diagnostics(self):
+    module = load()
+    with _TDP() as project:
+      (project / ".chaos-engine-hosts.json").write_text("{}", encoding="utf-8")
+      stderr = io.StringIO()
+      with mock.patch.object(module.sys, "stderr", stderr):
+        module.emit_install_failure("CE-INSTALL-FAILED", ValueError("ChaosEngine host receipt is installed but .chaos-engine core is missing"), "Example/Project", project=project)
+      text = stderr.getvalue()
+      report = (project / ".chaos-engine-state" / "failure-report.txt").read_text(encoding="utf-8")
+      self.assertIn("Installation failed", text)
+      self.assertIn("Fix locally with your agent", text)
+      self.assertIn("issues/new?", text)
+      self.assertIn("hosts_receipt=present", report.split("issues/new?", 1)[1])
+      self.assertNotIn("Filesystem:", text)
+  def test_upgrade_health_failure_issue_query_includes_sha_and_safe_components(self):
+    module = load()
+    error = module.InstallHealthError("Verify installation", {"commit": COMMIT_TWO, "components": {"hooks": {"status": "recovery-required", "taskImpact": "required", "detail": "hook-runtime-exit", }}, })
+    error.observed_upgrade_commit = COMMIT_TWO
+    error.observed_upgrade_components = (("hooks", "recovery-required"),)
+    error.observed_upgrade_component_details = (("hooks", "hook-runtime-exit"),)
+    stderr = io.StringIO()
+    with mock.patch.object(module.sys, "stderr", stderr):
+      module.emit_install_failure("CE-INSTALL-FAILED", error, "Example/Project")
+    self.assertIn(f"observed_commit={COMMIT_TWO}", stderr.getvalue())
+    self.assertIn("candidate_components=hooks%3Arecovery-required", stderr.getvalue())
+    self.assertIn("candidate_component_details=hooks%3Ahook-runtime-exit", stderr.getvalue())
+  def test_cancel_after_successful_core_install_keeps_last_verified_generation(self):
+    module = load()
+    for interrupt in (KeyboardInterrupt(), module.InstallCancelled("ChaosEngine installation cancelled before Activate clients")):
+      with self.subTest(error=type(interrupt).__name__):
+        with _TD() as temporary:
+          project = _proj(temporary)
+          project.mkdir()
+          _wt(project / "package.json", "{}\n")
+          opener, _ = self._op1()
+          installer = _mock_inst(project, doctor_side_effect=interrupt)
+          stdout, stderr = io.StringIO(), io.StringIO()
+          argv = ["bootstrap.py", "--project", str(project), "--repository", _EX_REPO, "--branch", "main", "--scope", "project"]
+          with _patch_li(module, installer):
+            code = _run_main_with_opener(module, argv, opener, stdout=stdout, stderr=stderr)
+          self.assertEqual(130 if isinstance(interrupt, KeyboardInterrupt) else 1, code)
+          installer.install_with_dependencies.assert_called_once()
+          installer.uninstall_with_dependencies.assert_not_called()
+          installer.rollback.assert_not_called()
+          err = stderr.getvalue()
+          if isinstance(interrupt, KeyboardInterrupt):
+            self.assertIn("interrupted (exit 130)", err)
+            self.assertIn("Last verified generation was kept.", err)
+          else:
+            self.assertIn("Installation interrupted", err)
+            self.assertIn("Last verified generation was kept.", err)
+            self.assertIn("Rerun the same install command", err)
+          self.assertNotIn("Traceback", err)
+  def test_main_records_install_source_in_local_state_for_maintain(self):
+    """A digest manifest names no repository; maintain reads this local record instead."""
+    module = load()
+    with _TDP() as project:
+      result = {"status": "installed", "root": str(project / ".chaos-engine"), "commit": COMMIT_ONE}
+      argv = ["bootstrap.py", "--project", str(project), "--repository", "Harness/Source", "--branch", "main"]
+      with mock.patch.object(module, "install_latest", return_value=result), \
+          mock.patch.object(module, "post_install_packs", return_value=0), \
+          mock.patch.object(module.sys, "argv", argv), \
+          mock.patch.object(module.sys, "stdout", io.StringIO()):
+        self.assertEqual(0, module.main())
+      self.assertEqual({"repository": "Harness/Source", "branch": "main"}, json.loads((project / module.INSTALL_SOURCE_RECORD).read_text(encoding="utf-8")))
+  def _op1(self): return self.opener([(COMMIT_ONE, "full")])
+  def opener(self, commits: list[tuple[str, str]]):
+    calls: list[str] = []
+    commit, marker = commits[0]
+    payload = source_payload(marker)
+    packs = pack_payload()
+    tree_body = json.dumps({"tree": [blob_tree_entry(f"chaos-engine/{relative}", content) for relative, content in payload.items()] + [blob_tree_entry(path, content) for path, content in packs.items()], "truncated": False, }).encode()
+    commit_body = json.dumps({"sha": commit}).encode()
+    def open_url(request, timeout=0):
+      del timeout
+      url = request.full_url if hasattr(request, "full_url") else str(request)
+      calls.append(url)
+      if "/commits/" in url:
+        return Response(commit_body)
+      if "/git/trees/" in url:
+        return Response(tree_body)
+      self.assertEqual("raw.githubusercontent.com", urlparse(url).netloc)
+      encoded_path = unquote(urlparse(url).path.split(f"/{commit}/", 1)[1])
+      if not encoded_path.startswith("chaos-engine/"):
+        return Response(packs[encoded_path])
+      return Response(payload[encoded_path.removeprefix("chaos-engine/")])
+    return open_url, calls
+  def test_opener_materializes_source_payload_once_per_download(self):
+    """Acceptance opener must not re-walk chaos-engine on every blob URL."""
+    clear_fixture_caches()
+    builds: list[str] = []
+    real = source_payload
+    def counting(marker: str):
+      builds.append(marker)
+      return real(marker)
+    with mock.patch("tests.scripts.test_chaos_engine_bootstrap.source_payload", side_effect=counting):
+      open_url, _calls = self.opener([(COMMIT_ONE, "full")])
+      tree_req = SimpleNamespace(full_url=(f"https://api.github.com/repos/ShaftHQ/SHAFT_ENGINE/git/trees/" f"{COMMIT_ONE}?recursive=1"))
+      open_url(tree_req)
+      for _ in range(20):
+        blob_req = SimpleNamespace(full_url=(f"https://raw.githubusercontent.com/ShaftHQ/SHAFT_ENGINE/" f"{COMMIT_ONE}/chaos-engine/bootstrap-marker.txt"))
+        body = open_url(blob_req)
+        self.assertEqual(b"full", body.getvalue())
+    self.assertEqual(["full"], builds)
+  def test_clean_install_update_and_offline_failure_preserve_last_known_good(self):
+    module = load()
+    with _TD() as temporary:
+      project = _proj(temporary)
+      project.mkdir()
+      open_one, calls = self.opener([(COMMIT_ONE, "one")])
+      first = module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=open_one)
+      self.assertEqual(COMMIT_ONE, first["commit"])
+      manifest = json.loads((project / ".chaos-engine/manifest.json").read_text(encoding="utf-8"))
+      payload = (Path(__file__).resolve().parents[2] / "VERSION").read_text(encoding="utf-8").strip()
+      self.assertEqual({"kind": "git-digest", "repositorySha256": mock.ANY, "branchSha256": mock.ANY, "commit": COMMIT_ONE, "version": payload, }, manifest["source"])
+      self.assertEqual("portable", manifest["distribution"]["id"])
+      self.assertNotIn("shaft", (project / ".chaos-engine/manifest.json").read_text().casefold())
+      self.assertTrue(any("api.github.com/repos/ShaftHQ/SHAFT_ENGINE/commits/main" in call for call in calls))
+      open_two, _ = self.opener([(COMMIT_TWO, "two")])
+      updated = module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=open_two)
+      self.assertEqual(COMMIT_TWO, updated["commit"])
+      before = (project / ".chaos-engine/manifest.json").read_bytes()
+      with mock.patch.object(module.time, "sleep"):
+        deferred = module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=mock.Mock(side_effect=OSError("offline")))
+      self.assertEqual("upgrade-skipped", deferred["status"])
+      self.assertEqual("CE-UPGRADE-DEFERRED", deferred["error"])
+      self.assertEqual(COMMIT_TWO, deferred["commit"])
+      self.assertNotEqual("CE-INSTALL-FAILED", deferred["error"])
+      self.assertEqual(before, (project / ".chaos-engine/manifest.json").read_bytes())
+  def test_public_default_path_installs_healthy_hosts_and_local_tools(self):
+    module = load()
+    dependency_module = load_unregistered("bootstrap_dependency", runtime_root(ROOT) / "dependencies.py")
+    with _TD() as temporary:
+      project = _proj(temporary)
+      project.mkdir()
+      opener, _ = self._op1()
+      data_root = Path(temporary).resolve() / "user-data"
+      data_variable = "LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"
+      provisioner = _fake_provisioner(dependency_module)
+      with mock.patch.dict(os.environ, {data_variable: str(data_root)}, clear=False):
+        result = module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener, provisioner=provisioner)
+        installed = module.load_installer(project / ".chaos-engine")
+        status = installed.status_with_dependencies(project)
+      self.assertEqual(COMMIT_ONE, result["commit"])
+      self.assertEqual("healthy", status["status"])
+      self.assertEqual("healthy", status["hosts"]["status"])
+      self.assertEqual("healthy", status["dependencies"]["status"])
+      self.assertEqual({"core", "skills", "playbooks", "hooks", "plugins", "roles", "mcps", "tools", "memory", "mempalace", "graphify", "maven-tools-mcp", "retrieval-config", "projection-policy"}, set(status["components"]))
+      self.assertNotIn("de" + "ja", status["components"])
+      self.assertEqual("absent", status["components"]["maven-tools-mcp"]["status"])
+      self.assertEqual("optional", status["components"]["maven-tools-mcp"]["taskImpact"])
+      self.assertEqual("empty", status["components"]["mempalace"]["status"])
+      self.assertTrue(all(component["status"] == "healthy" for name, component in status["components"].items() if name not in {"maven-tools-mcp", "mempalace"}))
+      self.assertTrue(project.joinpath(".agents/skills/chaos-engine/SKILL.md").is_file())
+      self.assertTrue(project.joinpath(".mcp.json").is_file())
+      same, _ = self.opener([(COMMIT_ONE, "full")])
+      with mock.patch.dict(os.environ, {data_variable: str(data_root)}, clear=False):
+        repeated = module.install_latest(project, repository="example/project", branch="main", opener=same, provisioner=provisioner)
+      self.assertEqual(COMMIT_ONE, repeated["commit"])
+  def test_public_bootstrap_upgrade_repairs_missing_mempalace(self):
+    module = load()
+    dependency_module = load_unregistered("bootstrap_dependency_upgrade", runtime_root(ROOT) / "dependencies.py")
+    with _TD() as temporary:
+      project = _proj(temporary)
+      project.mkdir()
+      provisioner = _fake_provisioner(dependency_module)
+      initial, _ = self.opener([(COMMIT_ONE, "fresh")])
+      module.install_latest(project, repository=_EX_REPO, branch="main", opener=initial, provisioner=provisioner, distribution="repository")
+      mempalace = Path(dependency_module.executable(project / ".chaos-engine-runtime/bin", "mempalace"))
+      mempalace.unlink()
+      upgrade, _ = self.opener([(COMMIT_TWO, "upgrade")])
+      result = module.install_latest(project, repository="Example/Project", branch="main", opener=upgrade, provisioner=provisioner, distribution="repository")
+      self.assertEqual(COMMIT_TWO, result["commit"])
+      self.assertTrue(mempalace.is_file())
+      installed = module.load_installer(project / ".chaos-engine")
+      self.assertEqual("healthy", installed.status_with_dependencies(project)["dependencies"]["status"])
+  def test_existing_local_install_adopts_git_provenance_through_staged_update(self):
+    module = load()
+    with _TD() as temporary:
+      project = _proj(temporary)
+      project.mkdir()
+      installer = module.load_installer(ROOT)
+      installer.install(project, ROOT, COMMIT_ONE)
+      before = json.loads((project / ".chaos-engine/manifest.json").read_text(encoding="utf-8"))
+      self.assertEqual("local", before["source"]["kind"])
+      opener, _ = self.opener([(COMMIT_ONE, "")])
+      result = module.install_latest(project, repository="Example/Project", branch="main", skip_tools=True, opener=opener)
+      self.assertEqual(COMMIT_ONE, result["commit"])
+      current = json.loads((project / ".chaos-engine/manifest.json").read_text(encoding="utf-8"))
+      backup = json.loads((project / ".chaos-engine.backup/manifest.json").read_text(encoding="utf-8"))
+      self.assertEqual("git-digest", current["source"]["kind"])
+      self.assertNotIn("repository", current["source"])
+      self.assertEqual(before, backup)
+  def test_failed_full_migration_restores_the_prior_local_manifest(self):
+    module = load()
+    with _TD() as temporary:
+      project = _proj(temporary)
+      project.mkdir()
+      installer = module.load_installer(ROOT)
+      installer.install(project, ROOT, COMMIT_ONE)
+      manifest_path = project / ".chaos-engine/manifest.json"
+      before = manifest_path.read_bytes()
+      opener, _ = self.opener([(COMMIT_ONE, "")])
+      with self.assertRaisesRegex(RuntimeError, "offline"):
+        module.install_latest(project, repository="Example/Project", branch="main", opener=opener, provisioner=lambda *_args: (_ for _ in ()).throw(RuntimeError("offline")))
+      self.assertEqual(before, manifest_path.read_bytes())
+  def test_github_other_git_and_non_git_project_roots_use_the_same_flow(self):
+    module = load()
+    for kind in ("github", "other-git", "non-git"):
+      with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temporary:
+        project = _proj(temporary)
+        project.mkdir()
+        if kind != "non-git":
+          subprocess.run(  # nosec B603 B607 - fixed local Git fixture command.
+            ["git", "init", "--quiet"], cwd=project, check=True
+          )
+          remote = ("https://github.com/example/project.git" if kind == "github" else "https://git.example/project.git")
+          subprocess.run(  # nosec B603 B607 - fixed local Git fixture command.
+            ["git", "remote", "add", "origin", remote], cwd=project, check=True
+          )
+        opener, _ = self.opener([(COMMIT_ONE, kind)])
+        result = module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=opener)
+        self.assertEqual(COMMIT_ONE, result["commit"])
+        self.assertTrue((project / ".chaos-engine/skills/chaos-engine/SKILL.md").is_file())
+  def test_omitted_branch_uses_the_configured_upstream_default(self):
+    module = load()
+    responses = iter((Response(json.dumps({"default_branch": "trunk"}).encode()), Response(json.dumps({"sha": COMMIT_ONE}).encode())))
+    calls: list[str] = []
+    def opener(request, **_kwargs):
+      calls.append(request.full_url)
+      return next(responses)
+    commit, branch = module.resolve_latest("example/project", None, opener=opener)
+    self.assertEqual((COMMIT_ONE, "trunk"), (commit, branch))
+    self.assertEqual("https://api.github.com/repos/example/project", calls[0])
+    self.assertTrue(calls[1].endswith("/commits/trunk"))
+  def test_repository_dot_segments_are_rejected_before_network(self):
+    module = load()
+    for repository in ("../repo", "owner/..", "./repo", "owner/."):
+      with self.subTest(repository=repository):
+        opener = mock.Mock()
+        with self.assertRaisesRegex(ValueError, "owner/repository"):
+          module.resolve_latest(repository, "main", opener=opener)
+        opener.assert_not_called()
+  def test_issue_links_use_the_normalized_repository(self):
+    """#6234: a URL-form repository must not yield github.com/https://github.com/..."""
+    module = load()
+    fields = {"error_code": "CE-INSTALL-FAILED", "cause": "x"}
+    for value in ("https://github.com/o/n", "https://github.com/o/n.git", "o/n"):
+      with self.subTest(value=value):
+        url = module.encode_issue_form_url(value, "t", fields)
+        self.assertTrue(url.startswith("https://github.com/o/n/issues/new?"), url)
+        with mock.patch.object(module, "resolve_issue_token", return_value=None):
+          published = module.publish_installer_issue(value, "CE-INSTALL-FAILED", fields)
+        self.assertTrue(published.startswith("https://github.com/o/n/issues/new?"), published)
+  def test_repository_accepts_the_full_github_url_form(self):
+    """#6230 (Refs): the documented URL form resolves to owner/name before any request."""
+    module = load()
+    for value in ("ShaftHQ/SHAFT_ENGINE", "https://github.com/ShaftHQ/SHAFT_ENGINE", "https://github.com/ShaftHQ/SHAFT_ENGINE.git", "https://github.com/ShaftHQ/SHAFT_ENGINE/"):
+      with self.subTest(value=value):
+        self.assertEqual("ShaftHQ/SHAFT_ENGINE", module.normalize_repository(value))
+        arguments = module.parser().parse_args(["--project", ".", "--repository", value, "--branch", "main"])
+        self.assertEqual("ShaftHQ/SHAFT_ENGINE", arguments.repository)
         opener = mock.Mock(side_effect=AssertionError("network lookup was attempted"))
-        self.assertEqual((COMMIT_ONE, COMMIT_ONE), bootstrap.resolve_latest("ShaftHQ/SHAFT_ENGINE", COMMIT_ONE, opener))
-    def test_documented_posix_one_liner_uses_explicit_concatenation(self):
-        """#5253: adjacent literals in the documented POSIX one-liner go red."""
-        source = Path(__file__).read_text(encoding="utf-8")
-        snippet = source_segment_for_function(source, "test_documented_posix_one_liner_uses_explicit_concatenation")
-        posix_command = ('curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh"' + " | bash")
-        windows_command = ('irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex')
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        install = install_doc(ROOT).read_text(encoding="utf-8")
-        self.assertIn(posix_command, readme)
-        self.assertIn(posix_command, install)
-        self.assertIn(windows_command, readme)
-        self.assertIn(windows_command, install)
-        powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
-        shell = (ROOT / "install.sh").read_text(encoding="utf-8")
-        self.assertIn("CHAOS_ENGINE_REPOSITORY", powershell)
-        self.assertIn("CHAOS_ENGINE_REPOSITORY", shell)
-        self.assertIn("bootstrap.py", powershell)
-        self.assertIn("bootstrap.py", shell)
-        self.assertIn("--project", powershell)
-        self.assertIn("--project", shell)
-        self.assertIn("for ($attempt = 0; $attempt -lt 4; $attempt++)", powershell)
-        self.assertIn("curl -fsSL --retry 3", shell)
-        self.assertTrue(has_implicit_string_concat("X = (\n    'a'\n    'b'\n)\n"), "detector must catch adjacent literals")
-        self.assertFalse(has_implicit_string_concat("X = (\n    'a'\n    + 'b'\n)\n"))
-        self.assertFalse(has_implicit_string_concat(snippet), "documented POSIX one-liner must use explicit + or one line")
-    def test_posix_copy_gate_calls_source_tree_helper_after_resolve_only(self):
-        """#5232: a helper definition alone must not keep leftover-copy CI green."""
-        shell = (ROOT / "install.sh").read_text(encoding="utf-8")
-        self.assertIn("CHAOS_ENGINE_RESOLVE_ONLY", shell)
-        after_resolve = shell.split("CHAOS_ENGINE_RESOLVE_ONLY", 1)[1]
-        self.assertIn("is_chaos_engine_source_tree", after_resolve)
-        self.assertIn('cp "$script_dir/installer/bootstrap.py"', after_resolve)
-    def test_install_md_joins_the_installer_lf_attributes_sentence(self):
-        """#5234: origin omit-list and LF-attributes stay one paragraph."""
-        document = install_doc(ROOT).read_text(encoding="utf-8")
-        self.assertIn("into the adopter payload. The installer also merges receipt-bound LF attributes", document)
-        self.assertNotRegex(document, r"The\s*\n\s*\n\s*installer also merges")
-    def _read_retry(self, module, first_err, *, sleeper=None, url=_BS_URL):
-        opener = mock.Mock(side_effect=(first_err, Response(b"ready")))
-        sleeper = mock.Mock() if sleeper is None else sleeper
-        try:
-            value = module.read_response(opener, url, sleeper=sleeper)
-        except RuntimeError:
-            value = b""
-        return value, opener, sleeper
-    def test_read_response_retries_a_transient_http_failure(self):
-        module = load()
-        value, opener, sleeper = self._read_retry(module, _http_err(503, "Service Unavailable"))
-        self.assertEqual(b"ready", value)
-        self.assertEqual(2, opener.call_count)
-        sleeper.assert_called_once_with(module.RETRY_BASE_SECONDS)
-    def test_read_response_closes_a_transient_http_error(self):
-        module, body = load(), io.BytesIO(b"temporary response")
-        opener = mock.Mock(side_effect=(_http_err(503, "Service Unavailable", body=body), Response(b"ready")))
-        module.read_response(opener, _BS_URL, sleeper=mock.Mock())
-        self.assertTrue(body.closed)
-    def test_read_response_retries_a_connection_reset(self):
-        module = load()
-        value, opener, sleeper = self._read_retry(module, ConnectionResetError("reset"))
-        self.assertEqual(b"ready", value)
-        self.assertEqual(2, opener.call_count)
-        sleeper.assert_called_once_with(module.RETRY_BASE_SECONDS)
-    def test_read_response_exhausts_bounded_transient_retries(self):
-        module = load()
-        opener = mock.Mock(side_effect=tuple(_http_err(503, "Service Unavailable") for _ in range(module.MAX_READ_ATTEMPTS)))
-        sleeper = mock.Mock()
-        with self.assertRaisesRegex(RuntimeError, "resolve latest ChaosEngine"):
-            module.read_response(opener, _BS_URL, sleeper=sleeper)
-        self.assertEqual(module.MAX_READ_ATTEMPTS, opener.call_count)
-        self.assertEqual([mock.call(module.RETRY_BASE_SECONDS), mock.call(module.RETRY_BASE_SECONDS * 2), mock.call(module.RETRY_BASE_SECONDS * 4)], sleeper.call_args_list)
-    def test_read_response_does_not_retry_a_permanent_http_failure(self):
-        module = load()
-        opener = mock.Mock(side_effect=_http_err(404, "Not Found", url="https://example.invalid/missing.py"))
-        sleeper = mock.Mock()
-        with self.assertRaisesRegex(RuntimeError, "resolve latest ChaosEngine"):
-            module.read_response(opener, "https://example.invalid/missing.py", sleeper=sleeper)
-        opener.assert_called_once()
-        sleeper.assert_not_called()
-    def test_read_response_honors_bounded_retry_after(self):
-        module = load()
-        value, _opener, sleeper = self._read_retry(module, _http_err(429, "Too Many Requests", {"Retry-After": "7"}))
-        self.assertEqual(b"ready", value)
-        sleeper.assert_called_once_with(7.0)
-    def test_read_response_honors_http_date_retry_after(self):
-        module = load()
-        with mock.patch.object(module.time, "time", return_value=0):
-            value, _opener, sleeper = self._read_retry(module, _http_err(429, "Too Many Requests", {"Retry-After": "Thu, 01 Jan 1970 00:00:05 GMT"}))
-        self.assertEqual(b"ready", value)
-        sleeper.assert_called_once_with(5.0)
-    def test_read_response_retries_a_rate_limit_signaled_403(self):
-        module = load()
-        value, _opener, sleeper = self._read_retry(module, _http_err(403, "Forbidden", {"Retry-After": "5"}))
-        self.assertEqual(b"ready", value)
-        sleeper.assert_called_once_with(5.0)
-    def test_public_full_flow_activates_clients_and_runs_doctor(self):
-        module = load()
-        with _TD() as temporary:
-            project = _proj(temporary)
-            project.mkdir()
-            opener, _ = self._op1()
-            installer = _mock_inst(project, doctor=_healthy_doc(), plugins=("codex",))
-            with _patch_li(module, installer):
-                result = module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
-            installer.load_installed_controller.assert_called_once_with(project / ".chaos-engine", "hosts")
-            installer.load_installed_controller.return_value.activate_detected_plugins.assert_called_once_with(project.resolve())
-            installer.doctor_with_dependencies.assert_called_once_with(project.resolve(), verify_clients=False)
-            self.assertEqual("healthy", result["doctor"]["status"])
-    def test_healthy_install_completes_activate_before_verify(self):
-        module = load()
-        with _TD() as temporary:
-            project = _proj(temporary)
-            project.mkdir()
-            opener, _ = self._op1()
-            installer = _mock_inst(project, doctor=_healthy_doc(components={"core": _HEALTHY}), plugins=("codex",))
-            reporter = module.InstallReporter(stream=io.StringIO())
-            with _patch_li(module, installer):
-                module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener, reporter=reporter)
-            self.assertIn("Verify", reporter.completed_operations)
-            self.assertNotIn("Verify", reporter._in_flight)
-            self.assertLess(reporter.completed_operations.index("Activate clients"), reporter.completed_operations.index("Verify"))
-            self.assertTrue(any("PASS Verify" in line for _t, line in reporter.traces))
-    def test_root_pom_xml_enables_maven_tools_without_flag(self):
-        module = load()
-        with _TD() as temporary:
-            project = _proj(temporary)
-            project.mkdir()
-            _wt(project / "pom.xml", "<project/>\n")
-            opener, _ = self._op1()
-            installer = _mock_inst(project, doctor=_healthy_doc())
-            with _patch_li(module, installer):
-                module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
-            self.assertTrue(installer.install_with_dependencies.call_args.kwargs["with_maven_tools"])
-            self.assertEqual("native", installer.install_with_dependencies.call_args.kwargs["maven_tools_mode"])
-    def test_advisory_memory_probe_does_not_fail_verify(self):
-        module = load()
-        with _TD() as temporary:
-            project = _proj(temporary)
-            project.mkdir()
-            opener, _ = self._op1()
-            doc = _healthy_doc(status="recovery-required", components={"memory": {"status": "recovery-required", "taskImpact": "advisory"}, "retrieval-config": {"status": "healthy", "taskImpact": "required"}})
-            installer = _mock_inst(project, doctor=doc)
-            with _patch_li(module, installer):
-                result = module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
-            self.assertEqual("recovery-required", result["doctor"]["status"])
-            installer.uninstall_with_dependencies.assert_not_called()
-    def test_failed_post_install_doctor_keeps_new_install_for_doctor_commands(self):
-        module = load()
-        with _TD() as temporary:
-            project = _proj(temporary)
-            project.mkdir()
-            opener, _ = self._op1()
-            installer = _mock_inst(project, plugins=("codex",), doctor_side_effect=RuntimeError("probe failed"))
-            host = installer.load_installed_controller.return_value
-            quiet_clients = {k: "" for k in ("CHAOS_ENGINE_HOST", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_PLUGIN_ROOT", "CODEX_HOME", "GROK_HOOK_EVENT", "CURSOR_AGENT", "CURSOR_CONVERSATION_ID")}
-            with mock.patch.dict(os.environ, quiet_clients, clear=False), _patch_li(module, installer):
-                with self.assertRaisesRegex(RuntimeError, "probe failed"):
-                    module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
-            host.activate_detected_plugins.assert_called_once_with(project)
-            installer.uninstall_with_dependencies.assert_not_called()
-            installer.rollback.assert_not_called()
-    def test_failed_doctor_after_unverified_prior_tree_keeps_current_generation(self):
-        module = load()
-        with _TD() as temporary:
-            project = _proj(temporary)
-            _mk(project / ".chaos-engine")
-            opener, _ = self._op1()
-            installer = _mock_inst(project, doctor_side_effect=RuntimeError("probe failed"))
-            with _patch_li(module, installer):
-                with self.assertRaisesRegex(RuntimeError, "probe failed"):
-                    module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
-            installer.uninstall_with_dependencies.assert_not_called()
-            installer.rollback.assert_not_called()
-    def test_failed_doctor_after_prior_install_with_backup_rolls_back(self):
-        module = load()
-        with _TD() as temporary:
-            project = _proj(temporary)
-            _mk(project / ".chaos-engine")
-            _mk(project / ".chaos-engine.backup")
-            opener, _ = self._op1()
-            installer = _mock_inst(project, doctor_side_effect=RuntimeError("probe failed"))
-            with _patch_li(module, installer):
-                with self.assertRaisesRegex(RuntimeError, "probe failed"):
-                    module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
-            installer.rollback.assert_called_once_with(project.resolve())
-            installer.uninstall_with_dependencies.assert_not_called()
-    def test_failed_upgrade_doctor_retains_only_the_observed_candidate_commit(self):
-        module = load()
-        with _TD() as temporary:
-            project = _proj(temporary)
-            _mk(project / ".chaos-engine")
-            _mk(project / ".chaos-engine.backup")
-            opener, _ = self.opener([(COMMIT_TWO, "full")])
-            doc = {"commit": COMMIT_TWO, "components": {"hooks": {"status": "recovery-required", "taskImpact": "required"}}, "kernel": _HEALTHY, "hosts": _HEALTHY, "dependencies": _HEALTHY}
-            installer = _mock_inst(project, doctor=doc)
-            with _patch_li(module, installer):
-                with self.assertRaises(module.InstallHealthError) as raised:
-                    module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
-            self.assertEqual(COMMIT_TWO, raised.exception.observed_upgrade_commit)
-            self.assertEqual((("hooks", "recovery-required"),), raised.exception.observed_upgrade_components)
-            installer.rollback.assert_called_once_with(project.resolve())
-    def test_failed_doctor_without_exact_prior_keeps_health_error(self):
-        """#6126: missing prior host receipt must not replace InstallHealthError."""
-        module = load()
-        with _TD() as temporary:
-            project = _proj(temporary)
-            _mk(project / ".chaos-engine")
-            _mk(project / ".chaos-engine.backup")
-            opener, _ = self.opener([(COMMIT_TWO, "full")])
-            doc = {"commit": COMMIT_TWO, "components": {"hooks": {"status": "recovery-required", "taskImpact": "required"}}, "kernel": _HEALTHY, "hosts": _HEALTHY, "dependencies": _HEALTHY}
-            installer = _mock_inst(project, doctor=doc)
-            installer.account_rollback_has_exact_prior_host_receipt.return_value = False
-            with _patch_li(module, installer):
-                with self.assertRaises(module.InstallHealthError) as raised:
-                    module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener)
-            self.assertIn("hooks", str(raised.exception))
-            self.assertNotIn("no exact prior host receipt", str(raised.exception))
-            installer.rollback.assert_not_called()
-    def test_install_failure_issue_query_includes_filesystem_diagnostics(self):
-        module = load()
-        with _TDP() as project:
-            (project / ".chaos-engine-hosts.json").write_text("{}", encoding="utf-8")
-            stderr = io.StringIO()
-            with mock.patch.object(module.sys, "stderr", stderr):
-                module.emit_install_failure("CE-INSTALL-FAILED", ValueError("ChaosEngine host receipt is installed but .chaos-engine core is missing"), "Example/Project", project=project)
-            text = stderr.getvalue()
-            report = (project / ".chaos-engine-state" / "failure-report.txt").read_text(encoding="utf-8")
-            self.assertIn("Installation failed", text)
-            self.assertIn("Fix locally with your agent", text)
-            self.assertIn("issues/new?", text)
-            self.assertIn("hosts_receipt=present", report.split("issues/new?", 1)[1])
-            self.assertNotIn("Filesystem:", text)
-    def test_upgrade_health_failure_issue_query_includes_sha_and_safe_components(self):
-        module = load()
-        error = module.InstallHealthError("Verify installation", {"commit": COMMIT_TWO, "components": {"hooks": {"status": "recovery-required", "taskImpact": "required", "detail": "hook-runtime-exit", }}, })
-        error.observed_upgrade_commit = COMMIT_TWO
-        error.observed_upgrade_components = (("hooks", "recovery-required"),)
-        error.observed_upgrade_component_details = (("hooks", "hook-runtime-exit"),)
-        stderr = io.StringIO()
-        with mock.patch.object(module.sys, "stderr", stderr):
-            module.emit_install_failure("CE-INSTALL-FAILED", error, "Example/Project")
-        self.assertIn(f"observed_commit={COMMIT_TWO}", stderr.getvalue())
-        self.assertIn("candidate_components=hooks%3Arecovery-required", stderr.getvalue())
-        self.assertIn("candidate_component_details=hooks%3Ahook-runtime-exit", stderr.getvalue())
-    def test_cancel_after_successful_core_install_keeps_last_verified_generation(self):
-        module = load()
-        for interrupt in (KeyboardInterrupt(), module.InstallCancelled("ChaosEngine installation cancelled before Activate clients")):
-            with self.subTest(error=type(interrupt).__name__):
-                with _TD() as temporary:
-                    project = _proj(temporary)
-                    project.mkdir()
-                    _wt(project / "package.json", "{}\n")
-                    opener, _ = self._op1()
-                    installer = _mock_inst(project, doctor_side_effect=interrupt)
-                    stdout, stderr = io.StringIO(), io.StringIO()
-                    argv = ["bootstrap.py", "--project", str(project), "--repository", _EX_REPO, "--branch", "main", "--scope", "project"]
-                    with _patch_li(module, installer):
-                        code = _run_main_with_opener(module, argv, opener, stdout=stdout, stderr=stderr)
-                    self.assertEqual(130 if isinstance(interrupt, KeyboardInterrupt) else 1, code)
-                    installer.install_with_dependencies.assert_called_once()
-                    installer.uninstall_with_dependencies.assert_not_called()
-                    installer.rollback.assert_not_called()
-                    err = stderr.getvalue()
-                    if isinstance(interrupt, KeyboardInterrupt):
-                        self.assertIn("interrupted (exit 130)", err)
-                        self.assertIn("Last verified generation was kept.", err)
-                    else:
-                        self.assertIn("Installation interrupted", err)
-                        self.assertIn("Last verified generation was kept.", err)
-                        self.assertIn("Rerun the same install command", err)
-                    self.assertNotIn("Traceback", err)
-    def test_main_records_install_source_in_local_state_for_maintain(self):
-        """A digest manifest names no repository; maintain reads this local record instead."""
-        module = load()
-        with _TDP() as project:
-            result = {"status": "installed", "root": str(project / ".chaos-engine"), "commit": COMMIT_ONE}
-            argv = ["bootstrap.py", "--project", str(project), "--repository", "Harness/Source", "--branch", "main"]
-            with mock.patch.object(module, "install_latest", return_value=result), \
-                    mock.patch.object(module, "post_install_packs", return_value=0), \
-                    mock.patch.object(module.sys, "argv", argv), \
-                    mock.patch.object(module.sys, "stdout", io.StringIO()):
-                self.assertEqual(0, module.main())
-            self.assertEqual({"repository": "Harness/Source", "branch": "main"}, json.loads((project / module.INSTALL_SOURCE_RECORD).read_text(encoding="utf-8")))
-    def _op1(self): return self.opener([(COMMIT_ONE, "full")])
-    def opener(self, commits: list[tuple[str, str]]):
-        calls: list[str] = []
-        commit, marker = commits[0]
-        payload = source_payload(marker)
-        packs = pack_payload()
-        tree_body = json.dumps({"tree": [blob_tree_entry(f"chaos-engine/{relative}", content) for relative, content in payload.items()] + [blob_tree_entry(path, content) for path, content in packs.items()], "truncated": False, }).encode()
-        commit_body = json.dumps({"sha": commit}).encode()
-        def open_url(request, timeout=0):
-            del timeout
-            url = request.full_url if hasattr(request, "full_url") else str(request)
-            calls.append(url)
-            if "/commits/" in url:
-                return Response(commit_body)
-            if "/git/trees/" in url:
-                return Response(tree_body)
-            self.assertEqual("raw.githubusercontent.com", urlparse(url).netloc)
-            encoded_path = unquote(urlparse(url).path.split(f"/{commit}/", 1)[1])
-            if not encoded_path.startswith("chaos-engine/"):
-                return Response(packs[encoded_path])
-            return Response(payload[encoded_path.removeprefix("chaos-engine/")])
-        return open_url, calls
-    def test_opener_materializes_source_payload_once_per_download(self):
-        """Acceptance opener must not re-walk chaos-engine on every blob URL."""
-        clear_fixture_caches()
-        builds: list[str] = []
-        real = source_payload
-        def counting(marker: str):
-            builds.append(marker)
-            return real(marker)
-        with mock.patch("tests.scripts.test_chaos_engine_bootstrap.source_payload", side_effect=counting):
-            open_url, _calls = self.opener([(COMMIT_ONE, "full")])
-            tree_req = SimpleNamespace(full_url=(f"https://api.github.com/repos/ShaftHQ/SHAFT_ENGINE/git/trees/" f"{COMMIT_ONE}?recursive=1"))
-            open_url(tree_req)
-            for _ in range(20):
-                blob_req = SimpleNamespace(full_url=(f"https://raw.githubusercontent.com/ShaftHQ/SHAFT_ENGINE/" f"{COMMIT_ONE}/chaos-engine/bootstrap-marker.txt"))
-                body = open_url(blob_req)
-                self.assertEqual(b"full", body.getvalue())
-        self.assertEqual(["full"], builds)
-    def test_clean_install_update_and_offline_failure_preserve_last_known_good(self):
-        module = load()
-        with _TD() as temporary:
-            project = _proj(temporary)
-            project.mkdir()
-            open_one, calls = self.opener([(COMMIT_ONE, "one")])
-            first = module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=open_one)
-            self.assertEqual(COMMIT_ONE, first["commit"])
-            manifest = json.loads((project / ".chaos-engine/manifest.json").read_text(encoding="utf-8"))
-            payload = (Path(__file__).resolve().parents[2] / "VERSION").read_text(encoding="utf-8").strip()
-            self.assertEqual({"kind": "git-digest", "repositorySha256": mock.ANY, "branchSha256": mock.ANY, "commit": COMMIT_ONE, "version": payload, }, manifest["source"])
-            self.assertEqual("portable", manifest["distribution"]["id"])
-            self.assertNotIn("shaft", (project / ".chaos-engine/manifest.json").read_text().casefold())
-            self.assertTrue(any("api.github.com/repos/ShaftHQ/SHAFT_ENGINE/commits/main" in call for call in calls))
-            open_two, _ = self.opener([(COMMIT_TWO, "two")])
-            updated = module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=open_two)
-            self.assertEqual(COMMIT_TWO, updated["commit"])
-            before = (project / ".chaos-engine/manifest.json").read_bytes()
-            with mock.patch.object(module.time, "sleep"):
-                deferred = module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=mock.Mock(side_effect=OSError("offline")))
-            self.assertEqual("upgrade-skipped", deferred["status"])
-            self.assertEqual("CE-UPGRADE-DEFERRED", deferred["error"])
-            self.assertEqual(COMMIT_TWO, deferred["commit"])
-            self.assertNotEqual("CE-INSTALL-FAILED", deferred["error"])
-            self.assertEqual(before, (project / ".chaos-engine/manifest.json").read_bytes())
-    def test_public_default_path_installs_healthy_hosts_and_local_tools(self):
-        module = load()
-        dependency_module = load_unregistered("bootstrap_dependency", runtime_root(ROOT) / "dependencies.py")
-        with _TD() as temporary:
-            project = _proj(temporary)
-            project.mkdir()
-            opener, _ = self._op1()
-            data_root = Path(temporary).resolve() / "user-data"
-            data_variable = "LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"
-            provisioner = _fake_provisioner(dependency_module)
-            with mock.patch.dict(os.environ, {data_variable: str(data_root)}, clear=False):
-                result = module.install_latest(project, repository=_EX_REPO, branch="main", opener=opener, provisioner=provisioner)
-                installed = module.load_installer(project / ".chaos-engine")
-                status = installed.status_with_dependencies(project)
-            self.assertEqual(COMMIT_ONE, result["commit"])
-            self.assertEqual("healthy", status["status"])
-            self.assertEqual("healthy", status["hosts"]["status"])
-            self.assertEqual("healthy", status["dependencies"]["status"])
-            self.assertEqual({"core", "skills", "playbooks", "hooks", "plugins", "roles", "mcps", "tools", "memory", "mempalace", "graphify", "maven-tools-mcp", "retrieval-config", "projection-policy"}, set(status["components"]))
-            self.assertNotIn("de" + "ja", status["components"])
-            self.assertEqual("absent", status["components"]["maven-tools-mcp"]["status"])
-            self.assertEqual("optional", status["components"]["maven-tools-mcp"]["taskImpact"])
-            self.assertEqual("empty", status["components"]["mempalace"]["status"])
-            self.assertTrue(all(component["status"] == "healthy" for name, component in status["components"].items() if name not in {"maven-tools-mcp", "mempalace"}))
-            self.assertTrue(project.joinpath(".agents/skills/chaos-engine/SKILL.md").is_file())
-            self.assertTrue(project.joinpath(".mcp.json").is_file())
-            same, _ = self.opener([(COMMIT_ONE, "full")])
-            with mock.patch.dict(os.environ, {data_variable: str(data_root)}, clear=False):
-                repeated = module.install_latest(project, repository="example/project", branch="main", opener=same, provisioner=provisioner)
-            self.assertEqual(COMMIT_ONE, repeated["commit"])
-    def test_public_bootstrap_upgrade_repairs_missing_mempalace(self):
-        module = load()
-        dependency_module = load_unregistered("bootstrap_dependency_upgrade", runtime_root(ROOT) / "dependencies.py")
-        with _TD() as temporary:
-            project = _proj(temporary)
-            project.mkdir()
-            provisioner = _fake_provisioner(dependency_module)
-            initial, _ = self.opener([(COMMIT_ONE, "fresh")])
-            module.install_latest(project, repository=_EX_REPO, branch="main", opener=initial, provisioner=provisioner, distribution="repository")
-            mempalace = Path(dependency_module.executable(project / ".chaos-engine-runtime/bin", "mempalace"))
-            mempalace.unlink()
-            upgrade, _ = self.opener([(COMMIT_TWO, "upgrade")])
-            result = module.install_latest(project, repository="Example/Project", branch="main", opener=upgrade, provisioner=provisioner, distribution="repository")
-            self.assertEqual(COMMIT_TWO, result["commit"])
-            self.assertTrue(mempalace.is_file())
-            installed = module.load_installer(project / ".chaos-engine")
-            self.assertEqual("healthy", installed.status_with_dependencies(project)["dependencies"]["status"])
-    def test_existing_local_install_adopts_git_provenance_through_staged_update(self):
-        module = load()
-        with _TD() as temporary:
-            project = _proj(temporary)
-            project.mkdir()
-            installer = module.load_installer(ROOT)
-            installer.install(project, ROOT, COMMIT_ONE)
-            before = json.loads((project / ".chaos-engine/manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual("local", before["source"]["kind"])
-            opener, _ = self.opener([(COMMIT_ONE, "")])
-            result = module.install_latest(project, repository="Example/Project", branch="main", skip_tools=True, opener=opener)
-            self.assertEqual(COMMIT_ONE, result["commit"])
-            current = json.loads((project / ".chaos-engine/manifest.json").read_text(encoding="utf-8"))
-            backup = json.loads((project / ".chaos-engine.backup/manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual("git-digest", current["source"]["kind"])
-            self.assertNotIn("repository", current["source"])
-            self.assertEqual(before, backup)
-    def test_failed_full_migration_restores_the_prior_local_manifest(self):
-        module = load()
-        with _TD() as temporary:
-            project = _proj(temporary)
-            project.mkdir()
-            installer = module.load_installer(ROOT)
-            installer.install(project, ROOT, COMMIT_ONE)
-            manifest_path = project / ".chaos-engine/manifest.json"
-            before = manifest_path.read_bytes()
-            opener, _ = self.opener([(COMMIT_ONE, "")])
-            with self.assertRaisesRegex(RuntimeError, "offline"):
-                module.install_latest(project, repository="Example/Project", branch="main", opener=opener, provisioner=lambda *_args: (_ for _ in ()).throw(RuntimeError("offline")))
-            self.assertEqual(before, manifest_path.read_bytes())
-    def test_github_other_git_and_non_git_project_roots_use_the_same_flow(self):
-        module = load()
-        for kind in ("github", "other-git", "non-git"):
-            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temporary:
-                project = _proj(temporary)
-                project.mkdir()
-                if kind != "non-git":
-                    subprocess.run(  # nosec B603 B607 - fixed local Git fixture command.
-                        ["git", "init", "--quiet"], cwd=project, check=True
-                    )
-                    remote = ("https://github.com/example/project.git" if kind == "github" else "https://git.example/project.git")
-                    subprocess.run(  # nosec B603 B607 - fixed local Git fixture command.
-                        ["git", "remote", "add", "origin", remote], cwd=project, check=True
-                    )
-                opener, _ = self.opener([(COMMIT_ONE, kind)])
-                result = module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=opener)
-                self.assertEqual(COMMIT_ONE, result["commit"])
-                self.assertTrue((project / ".chaos-engine/skills/chaos-engine/SKILL.md").is_file())
-    def test_omitted_branch_uses_the_configured_upstream_default(self):
-        module = load()
-        responses = iter((Response(json.dumps({"default_branch": "trunk"}).encode()), Response(json.dumps({"sha": COMMIT_ONE}).encode())))
-        calls: list[str] = []
-        def opener(request, **_kwargs):
-            calls.append(request.full_url)
-            return next(responses)
-        commit, branch = module.resolve_latest("example/project", None, opener=opener)
-        self.assertEqual((COMMIT_ONE, "trunk"), (commit, branch))
-        self.assertEqual("https://api.github.com/repos/example/project", calls[0])
-        self.assertTrue(calls[1].endswith("/commits/trunk"))
-    def test_repository_dot_segments_are_rejected_before_network(self):
-        module = load()
-        for repository in ("../repo", "owner/..", "./repo", "owner/."):
-            with self.subTest(repository=repository):
-                opener = mock.Mock()
-                with self.assertRaisesRegex(ValueError, "owner/repository"):
-                    module.resolve_latest(repository, "main", opener=opener)
-                opener.assert_not_called()
-    def test_issue_links_use_the_normalized_repository(self):
-        """#6234: a URL-form repository must not yield github.com/https://github.com/..."""
-        module = load()
-        fields = {"error_code": "CE-INSTALL-FAILED", "cause": "x"}
-        for value in ("https://github.com/o/n", "https://github.com/o/n.git", "o/n"):
-            with self.subTest(value=value):
-                url = module.encode_issue_form_url(value, "t", fields)
-                self.assertTrue(url.startswith("https://github.com/o/n/issues/new?"), url)
-                with mock.patch.object(module, "resolve_issue_token", return_value=None):
-                    published = module.publish_installer_issue(value, "CE-INSTALL-FAILED", fields)
-                self.assertTrue(published.startswith("https://github.com/o/n/issues/new?"), published)
-    def test_repository_accepts_the_full_github_url_form(self):
-        """#6230 (Refs): the documented URL form resolves to owner/name before any request."""
-        module = load()
-        for value in ("ShaftHQ/SHAFT_ENGINE", "https://github.com/ShaftHQ/SHAFT_ENGINE", "https://github.com/ShaftHQ/SHAFT_ENGINE.git", "https://github.com/ShaftHQ/SHAFT_ENGINE/"):
-            with self.subTest(value=value):
-                self.assertEqual("ShaftHQ/SHAFT_ENGINE", module.normalize_repository(value))
-                arguments = module.parser().parse_args(["--project", ".", "--repository", value, "--branch", "main"])
-                self.assertEqual("ShaftHQ/SHAFT_ENGINE", arguments.repository)
-                opener = mock.Mock(side_effect=AssertionError("network lookup was attempted"))
-                self.assertEqual((COMMIT_ONE, COMMIT_ONE), module.resolve_latest(value, COMMIT_ONE, opener))
-        for value in ("http://github.com/ShaftHQ/SHAFT_ENGINE", "https://gitlab.com/ShaftHQ/SHAFT_ENGINE", "https://github.com/ShaftHQ", "https://github.com/ShaftHQ/SHAFT_ENGINE/tree/main", "https://github.com/../SHAFT_ENGINE"):
-            with self.subTest(rejected=value):
-                with self.assertRaisesRegex(ValueError, "owner/repository"):
-                    module.resolve_latest(value, "main", opener=mock.Mock())
-    def test_manifest_owner_rejects_unresolvable_git_provenance(self):
-        module = load()
-        installer = module.load_installer(ROOT)
-        invalid = ({"kind": "git", "repository": "owner/..", "branch": "main", "commit": COMMIT_ONE}, {"kind": "git", "repository": "not a repo", "branch": "../main", "commit": COMMIT_ONE})
-        for source_record in invalid:
-            with self.subTest(source_record=source_record), tempfile.TemporaryDirectory() as temporary:
-                project = Path(temporary)
-                with self.assertRaisesRegex(ValueError, "source record"):
-                    installer.install(project, ROOT, COMMIT_ONE, source_record=source_record)
-                self.assertFalse((project / ".chaos-engine").exists())
-    def test_git_invalid_branches_are_rejected_by_bootstrap_and_manifest_owner(self):
-        module = load()
-        installer = module.load_installer(ROOT)
-        for branch in ("/main", "main/", "main//child", "main.", "main.lock", "HEAD", "main\x7fhidden"):
-            with self.subTest(branch=branch), tempfile.TemporaryDirectory() as temporary:
-                opener = mock.Mock()
-                with self.assertRaisesRegex(ValueError, "branch is invalid"):
-                    module.resolve_latest("example/project", branch, opener=opener)
-                opener.assert_not_called()
-                with self.assertRaisesRegex(ValueError, "source record"):
-                    installer.install(Path(temporary), ROOT, COMMIT_ONE, source_record={"kind": "git", "repository": "example/project", "branch": branch, "commit": COMMIT_ONE, })
-        opener = mock.Mock(return_value=Response(json.dumps({"sha": COMMIT_ONE}).encode()))
-        self.assertEqual((COMMIT_ONE, "@"), module.resolve_latest("example/project", "@", opener=opener))
-    def test_source_tree_escape_truncation_and_unexpected_layout_are_rejected(self):
-        module = load()
-        cases = (({"tree": [{"path": "chaos-engine/../escape.txt"}], "truncated": False}, "unsafe"), ({"tree": [{"path": "unexpected/file.txt"}], "truncated": False}, "layout"), ({"tree": [], "truncated": True}, "incomplete"))
-        for tree, message in cases:
-            with self.subTest(message=message), tempfile.TemporaryDirectory() as temporary:
-                responses = iter((Response(json.dumps({"sha": COMMIT_ONE}).encode()), Response(json.dumps(tree).encode())))
-                with self.assertRaisesRegex(ValueError, message):
-                    module.install_latest(Path(temporary), repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=lambda *_args, **_kwargs: next(responses))
-                self.assertFalse((Path(temporary) / ".chaos-engine").exists())
-    def test_download_source_omits_origin_brand_masters(self):
-        module = load()
-        tree = {
-            "truncated": False,
-            "tree": [
-                blob_tree_entry("chaos-engine/skills/chaos-engine/SKILL.md", b"skill"),
-                blob_tree_entry("chaos-engine/assets/brand/symbol-light.svg", b"brand"),
-                blob_tree_entry("chaos-engine/docs/research.md", b"research"),
-                blob_tree_entry("chaos-engine/docs/standalone.md", b"standalone"),
-                blob_tree_entry("chaos-engine/assets/memory-v5/config.schema.json", b"schema"),
-            ],
-        }
-        requested: list[str] = []
-        def opener(request, timeout=0):
-            del timeout
-            url = request.full_url if hasattr(request, "full_url") else request
-            requested.append(str(url))
-            if "git/trees" in str(url):
-                return Response(json.dumps(tree).encode())
-            if str(url).endswith("SKILL.md"):
-                return Response(b"skill")
-            if str(url).endswith("symbol-light.svg"):
-                return Response(b"brand")
-            if str(url).endswith("docs/research.md"):
-                return Response(b"research")
-            if str(url).endswith("docs/standalone.md"):
-                return Response(b"standalone")
-            if str(url).endswith("config.schema.json"):
-                return Response(b"schema")
-            raise AssertionError(url)
-        with _TD() as temporary:
-            source = module.download_source("owner/repo", COMMIT_ONE, Path(temporary), opener=opener)
-            self.assertTrue((source / "skills/chaos-engine/SKILL.md").is_file())
-            self.assertTrue((source / "assets/memory-v5/config.schema.json").is_file())
-            self.assertFalse((source / "assets/brand/symbol-light.svg").exists())
-            self.assertFalse((source / "docs/research.md").exists())
-            self.assertFalse((source / "docs/standalone.md").exists())
-            self.assertFalse(any("symbol-light.svg" in url or url.endswith("docs/research.md") or url.endswith("docs/standalone.md") for url in requested if "git/trees" not in url))
-    @unittest.skipIf(os.name == "nt", "POSIX file modes")
-    def test_download_source_keeps_git_executable_bit(self):
-        """A portable install must keep 100755 harness scripts runnable."""
-        module = load()
-        tree = {"truncated": False, "tree": [blob_tree_entry("chaos-engine/skills/chaos-engine/SKILL.md", b"skill"), blob_tree_entry("chaos-engine/install.sh", b"#!", mode="100755"), ], }
-        def opener(request, timeout=0):
-            del timeout
-            url = str(request.full_url if hasattr(request, "full_url") else request)
-            if "git/trees" in url:
-                return Response(json.dumps(tree).encode())
-            if url.endswith("SKILL.md"):
-                return Response(b"skill")
-            if url.endswith("install.sh"):
-                return Response(b"#!")
-            raise AssertionError(url)
-        with _TD() as temporary:
-            source = module.download_source("owner/repo", COMMIT_ONE, Path(temporary), opener=opener)
-            self.assertTrue(os.access(source / "install.sh", os.X_OK))
-            self.assertFalse((source / "skills/chaos-engine/SKILL.md").stat().st_mode & 0o111)
-    def test_download_source_fetches_selected_blobs_in_parallel(self):
-        module = load()
-        tree = {"truncated": False, "tree": [blob_tree_entry(f"chaos-engine/file-{index}.txt", b"data") for index in range(6)] + [blob_tree_entry("chaos-engine/skills/chaos-engine/SKILL.md", b"skill")], }
-        lock = threading.Lock()
-        in_flight = 0
-        peak = 0
-        def opener(request, timeout=0):
-            del timeout
-            url = str(request.full_url if hasattr(request, "full_url") else request)
-            if "git/trees" in url:
-                return Response(json.dumps(tree).encode())
-            nonlocal in_flight, peak
-            with lock:
-                in_flight += 1
-                peak = max(peak, in_flight)
-            time.sleep(0.05)
-            with lock:
-                in_flight -= 1
-            if url.endswith("SKILL.md"):
-                return Response(b"skill")
-            return Response(b"data")
-        with _TD() as temporary:
-            cache = Path(temporary) / "blob-cache"
-            cache.mkdir()
-            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_CACHE_DIR": str(cache)}):
-                source = module.download_source("owner/repo", COMMIT_ONE, Path(temporary), opener=opener)
-            self.assertTrue((source / "skills/chaos-engine/SKILL.md").is_file())
-            self.assertTrue((source / "file-0.txt").is_file())
-            self.assertGreater(peak, 1)
-            self.assertGreaterEqual(module.DOWNLOAD_WORKERS, 2)
+        self.assertEqual((COMMIT_ONE, COMMIT_ONE), module.resolve_latest(value, COMMIT_ONE, opener))
+    for value in ("http://github.com/ShaftHQ/SHAFT_ENGINE", "https://gitlab.com/ShaftHQ/SHAFT_ENGINE", "https://github.com/ShaftHQ", "https://github.com/ShaftHQ/SHAFT_ENGINE/tree/main", "https://github.com/../SHAFT_ENGINE"):
+      with self.subTest(rejected=value):
+        with self.assertRaisesRegex(ValueError, "owner/repository"):
+          module.resolve_latest(value, "main", opener=mock.Mock())
+  def test_manifest_owner_rejects_unresolvable_git_provenance(self):
+    module = load()
+    installer = module.load_installer(ROOT)
+    invalid = ({"kind": "git", "repository": "owner/..", "branch": "main", "commit": COMMIT_ONE}, {"kind": "git", "repository": "not a repo", "branch": "../main", "commit": COMMIT_ONE})
+    for source_record in invalid:
+      with self.subTest(source_record=source_record), tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary)
+        with self.assertRaisesRegex(ValueError, "source record"):
+          installer.install(project, ROOT, COMMIT_ONE, source_record=source_record)
+        self.assertFalse((project / ".chaos-engine").exists())
+  def test_git_invalid_branches_are_rejected_by_bootstrap_and_manifest_owner(self):
+    module = load()
+    installer = module.load_installer(ROOT)
+    for branch in ("/main", "main/", "main//child", "main.", "main.lock", "HEAD", "main\x7fhidden"):
+      with self.subTest(branch=branch), tempfile.TemporaryDirectory() as temporary:
+        opener = mock.Mock()
+        with self.assertRaisesRegex(ValueError, "branch is invalid"):
+          module.resolve_latest("example/project", branch, opener=opener)
+        opener.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "source record"):
+          installer.install(Path(temporary), ROOT, COMMIT_ONE, source_record={"kind": "git", "repository": "example/project", "branch": branch, "commit": COMMIT_ONE, })
+    opener = mock.Mock(return_value=Response(json.dumps({"sha": COMMIT_ONE}).encode()))
+    self.assertEqual((COMMIT_ONE, "@"), module.resolve_latest("example/project", "@", opener=opener))
+  def test_source_tree_escape_truncation_and_unexpected_layout_are_rejected(self):
+    module = load()
+    cases = (({"tree": [{"path": "chaos-engine/../escape.txt"}], "truncated": False}, "unsafe"), ({"tree": [{"path": "unexpected/file.txt"}], "truncated": False}, "layout"), ({"tree": [], "truncated": True}, "incomplete"))
+    for tree, message in cases:
+      with self.subTest(message=message), tempfile.TemporaryDirectory() as temporary:
+        responses = iter((Response(json.dumps({"sha": COMMIT_ONE}).encode()), Response(json.dumps(tree).encode())))
+        with self.assertRaisesRegex(ValueError, message):
+          module.install_latest(Path(temporary), repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=lambda *_args, **_kwargs: next(responses))
+        self.assertFalse((Path(temporary) / ".chaos-engine").exists())
+  def test_download_source_omits_origin_brand_masters(self):
+    module = load()
+    tree = {
+      "truncated": False,
+      "tree": [
+        blob_tree_entry("chaos-engine/skills/chaos-engine/SKILL.md", b"skill"),
+        blob_tree_entry("chaos-engine/assets/brand/symbol-light.svg", b"brand"),
+        blob_tree_entry("chaos-engine/docs/research.md", b"research"),
+        blob_tree_entry("chaos-engine/docs/standalone.md", b"standalone"),
+        blob_tree_entry("chaos-engine/assets/memory-v5/config.schema.json", b"schema"),
+      ],
+    }
+    requested: list[str] = []
+    def opener(request, timeout=0):
+      del timeout
+      url = request.full_url if hasattr(request, "full_url") else request
+      requested.append(str(url))
+      if "git/trees" in str(url):
+        return Response(json.dumps(tree).encode())
+      if str(url).endswith("SKILL.md"):
+        return Response(b"skill")
+      if str(url).endswith("symbol-light.svg"):
+        return Response(b"brand")
+      if str(url).endswith("docs/research.md"):
+        return Response(b"research")
+      if str(url).endswith("docs/standalone.md"):
+        return Response(b"standalone")
+      if str(url).endswith("config.schema.json"):
+        return Response(b"schema")
+      raise AssertionError(url)
+    with _TD() as temporary:
+      source = module.download_source("owner/repo", COMMIT_ONE, Path(temporary), opener=opener)
+      self.assertTrue((source / "skills/chaos-engine/SKILL.md").is_file())
+      self.assertTrue((source / "assets/memory-v5/config.schema.json").is_file())
+      self.assertFalse((source / "assets/brand/symbol-light.svg").exists())
+      self.assertFalse((source / "docs/research.md").exists())
+      self.assertFalse((source / "docs/standalone.md").exists())
+      self.assertFalse(any("symbol-light.svg" in url or url.endswith("docs/research.md") or url.endswith("docs/standalone.md") for url in requested if "git/trees" not in url))
+  @unittest.skipIf(os.name == "nt", "POSIX file modes")
+  def test_download_source_keeps_git_executable_bit(self):
+    """A portable install must keep 100755 harness scripts runnable."""
+    module = load()
+    tree = {"truncated": False, "tree": [blob_tree_entry("chaos-engine/skills/chaos-engine/SKILL.md", b"skill"), blob_tree_entry("chaos-engine/install.sh", b"#!", mode="100755"), ], }
+    def opener(request, timeout=0):
+      del timeout
+      url = str(request.full_url if hasattr(request, "full_url") else request)
+      if "git/trees" in url:
+        return Response(json.dumps(tree).encode())
+      if url.endswith("SKILL.md"):
+        return Response(b"skill")
+      if url.endswith("install.sh"):
+        return Response(b"#!")
+      raise AssertionError(url)
+    with _TD() as temporary:
+      source = module.download_source("owner/repo", COMMIT_ONE, Path(temporary), opener=opener)
+      self.assertTrue(os.access(source / "install.sh", os.X_OK))
+      self.assertFalse((source / "skills/chaos-engine/SKILL.md").stat().st_mode & 0o111)
+  def test_download_source_fetches_selected_blobs_in_parallel(self):
+    module = load()
+    tree = {"truncated": False, "tree": [blob_tree_entry(f"chaos-engine/file-{index}.txt", b"data") for index in range(6)] + [blob_tree_entry("chaos-engine/skills/chaos-engine/SKILL.md", b"skill")], }
+    lock = threading.Lock()
+    in_flight = 0
+    peak = 0
+    def opener(request, timeout=0):
+      del timeout
+      url = str(request.full_url if hasattr(request, "full_url") else request)
+      if "git/trees" in url:
+        return Response(json.dumps(tree).encode())
+      nonlocal in_flight, peak
+      with lock:
+        in_flight += 1
+        peak = max(peak, in_flight)
+      time.sleep(0.05)
+      with lock:
+        in_flight -= 1
+      if url.endswith("SKILL.md"):
+        return Response(b"skill")
+      return Response(b"data")
+    with _TD() as temporary:
+      cache = Path(temporary) / "blob-cache"
+      cache.mkdir()
+      with mock.patch.dict(os.environ, {"CHAOS_ENGINE_CACHE_DIR": str(cache)}):
+        source = module.download_source("owner/repo", COMMIT_ONE, Path(temporary), opener=opener)
+      self.assertTrue((source / "skills/chaos-engine/SKILL.md").is_file())
+      self.assertTrue((source / "file-0.txt").is_file())
+      self.assertGreater(peak, 1)
+      self.assertGreaterEqual(module.DOWNLOAD_WORKERS, 2)
 def test_committed_bootstrap_matches_part_bytes_448() -> None:
-    from runtime.repo_layout import installer_entry
-    builder = load_unregistered("issue_448_build_bootstrap", ROOT / "scripts" / "ci" / "build_bootstrap.py")
-    before = (installer_entry(ROOT, "bootstrap.py")).read_bytes()
-    completed = subprocess.run([sys.executable, "-B", str(ROOT / "scripts" / "ci" / "build_bootstrap.py"), "--check"], cwd=ROOT, capture_output=True, text=True, check=False)
-    assert completed.returncode == 0, completed.stderr
-    assert (installer_entry(ROOT, "bootstrap.py")).read_bytes() == before and before == builder.bundle_bytes()
-    assert builder.MARKER.encode("utf-8") in before
-    assert subprocess.check_output(["git", "ls-files", "*.pyc"], cwd=ROOT, text=True) == ""
+  from runtime.repo_layout import installer_entry
+  builder = load_unregistered("issue_448_build_bootstrap", ROOT / "scripts" / "ci" / "build_bootstrap.py")
+  before = (installer_entry(ROOT, "bootstrap.py")).read_bytes()
+  completed = subprocess.run([sys.executable, "-B", str(ROOT / "scripts" / "ci" / "build_bootstrap.py"), "--check"], cwd=ROOT, capture_output=True, text=True, check=False)
+  assert completed.returncode == 0, completed.stderr
+  assert (installer_entry(ROOT, "bootstrap.py")).read_bytes() == before and before == builder.bundle_bytes()
+  assert builder.MARKER.encode("utf-8") in before
+  assert subprocess.check_output(["git", "ls-files", "*.pyc"], cwd=ROOT, text=True) == ""
 def test_generator_rejects_a_hand_edit_448(tmp_path: Path, monkeypatch) -> None:
-    builder = load_unregistered("issue_448_build_bootstrap_edit", ROOT / "scripts" / "ci" / "build_bootstrap.py")
-    parts = tmp_path / "bootstrap_parts"
-    parts.mkdir()
-    _wt(parts / "00.py", "#!/usr/bin/env python3\nprint(1)\n")
-    target = tmp_path / "bootstrap.py"
-    monkeypatch.setattr(builder, "PARTS", parts)
-    monkeypatch.setattr(builder, "TARGET", target)
-    assert builder.main([]) == 0
-    written = target.read_bytes()
-    assert written == builder.bundle_bytes() and b"print(1)\n" in written and builder.MARKER.encode("utf-8") in written
-    target.write_bytes(written + b"# edited\n")
-    assert builder.main(["--check"]) == 1 and target.read_bytes() == written + b"# edited\n"
+  builder = load_unregistered("issue_448_build_bootstrap_edit", ROOT / "scripts" / "ci" / "build_bootstrap.py")
+  parts = tmp_path / "bootstrap_parts"
+  parts.mkdir()
+  _wt(parts / "00.py", "#!/usr/bin/env python3\nprint(1)\n")
+  target = tmp_path / "bootstrap.py"
+  monkeypatch.setattr(builder, "PARTS", parts)
+  monkeypatch.setattr(builder, "TARGET", target)
+  assert builder.main([]) == 0
+  written = target.read_bytes()
+  assert written == builder.bundle_bytes() and b"print(1)\n" in written and builder.MARKER.encode("utf-8") in written
+  target.write_bytes(written + b"# edited\n")
+  assert builder.main(["--check"]) == 1 and target.read_bytes() == written + b"# edited\n"
 def test_stop_hook_daemon_skips_protected_and_reused_pids_818(tmp_path: Path) -> None:
-    import signal
-    from hooks import hook_daemon
-    from runtime import proc_utils, user_layer
-    proc_root = tmp_path / "proc"
-    fake_pid = 999991
-    _mk(proc_root / str(fake_pid))
-    (proc_root / str(fake_pid) / "cmdline").write_bytes(b"python3\x00-m\x00some_other_service\x00")
-    assert proc_utils.is_protected_pid(os.getpid()) is True
-    assert proc_utils.is_protected_pid(os.getppid()) is True
-    if os.name != "nt":
-        assert proc_utils.is_protected_pid(fake_pid, pgid=os.getpgrp()) is True
-    assert not proc_utils.process_matches_daemon(fake_pid, proc_root=proc_root)
-    good_pid = 999992
-    _mk(proc_root / str(good_pid))
-    (proc_root / str(good_pid) / "cmdline").write_bytes(b"python3\x00-m\x00runtime.hook_daemon\x00")
-    with mock.patch.object(proc_utils, "pid_start_token", return_value="tok-actual"):
-        assert proc_utils.process_matches_daemon(good_pid, expected_start_token="tok-actual", proc_root=proc_root)
-        assert not proc_utils.process_matches_daemon(good_pid, expected_start_token="tok-stale", proc_root=proc_root)
-    with mock.patch.object(proc_utils, "pid_start_token", return_value=""):
-        assert not proc_utils.process_matches_daemon(good_pid, expected_start_token="tok-expected", proc_root=proc_root)
-    ep_file = tmp_path / "ep.json"
-    hook_daemon._write_endpoint(ep_file, port=12345, token="secret", pid=os.getpid())
-    ep_doc = json.loads(_rt(ep_file))
-    assert ep_doc["pid"] == os.getpid()
-    if (Path("/proc") / str(os.getpid()) / "stat").is_file():
-        assert ep_doc.get("startToken", "").startswith("proc:")
-    user_state = tmp_path / "user-state"
-    user_state.mkdir()
-    _wt(user_state / "hook-daemon.pid", str(os.getpid()))
-    _wt(user_state / "hook-daemon-1.json", json.dumps({"pid": 99999999, "startToken": "dead"}))
-    with mock.patch.object(proc_utils, "terminate_process") as term_mock:
-        user_layer._stop_user_hook_daemon(user_state)
-    term_mock.assert_not_called()
-    assert not (user_state / "hook-daemon.pid").exists()
-    assert not (user_state / "hook-daemon-1.json").exists()
-    install_mod = load_module("ce_install_818_stop", ROOT / "installer" / "install.py")
-    project = tmp_path / "proj"
-    proj_state = project / ".chaos-engine-state"
-    _mk(proj_state)
-    _wt(proj_state / "hook-daemon.pid", str(os.getpid()))
-    _wt(proj_state / "hook-daemon-99.json", json.dumps({"pid": 99999998}))
-    with mock.patch.object(os, "kill", wraps=os.kill) as kill_spy:
-        install_mod._stop_hook_daemon(project, include_user=False)
-    for call_args in kill_spy.call_args_list:
-        assert call_args.args[0] not in {os.getpid(), os.getppid()} or call_args.args[1] != signal.SIGTERM
-    assert not (proj_state / "hook-daemon.pid").exists()
-    assert not (proj_state / "hook-daemon-99.json").exists()
-    _wt(proj_state / "hook-daemon-fallback.json", json.dumps({"pid": good_pid}))
-    with mock.patch.object(install_mod, "runtime_module", return_value=tmp_path / "missing-proc-utils.py"), mock.patch.object(os, "kill", wraps=os.kill) as fallback_kill_spy:
-        original_file = getattr(install_mod, "__file__", None)
-        try:
-            install_mod.__dict__["__file__"] = str(tmp_path / "isolated" / "install.py")
-            install_mod._stop_hook_daemon(project, include_user=False)
-        finally:
-            if original_file is not None:
-                install_mod.__dict__["__file__"] = original_file
-    for call_args in fallback_kill_spy.call_args_list:
-        assert call_args.args[0] != good_pid
+  import signal
+  from hooks import hook_daemon
+  from runtime import proc_utils, user_layer
+  proc_root = tmp_path / "proc"
+  fake_pid = 999991
+  _mk(proc_root / str(fake_pid))
+  (proc_root / str(fake_pid) / "cmdline").write_bytes(b"python3\x00-m\x00some_other_service\x00")
+  assert proc_utils.is_protected_pid(os.getpid()) is True
+  assert proc_utils.is_protected_pid(os.getppid()) is True
+  if os.name != "nt":
+    assert proc_utils.is_protected_pid(fake_pid, pgid=os.getpgrp()) is True
+  assert not proc_utils.process_matches_daemon(fake_pid, proc_root=proc_root)
+  good_pid = 999992
+  _mk(proc_root / str(good_pid))
+  (proc_root / str(good_pid) / "cmdline").write_bytes(b"python3\x00-m\x00runtime.hook_daemon\x00")
+  with mock.patch.object(proc_utils, "pid_start_token", return_value="tok-actual"):
+    assert proc_utils.process_matches_daemon(good_pid, expected_start_token="tok-actual", proc_root=proc_root)
+    assert not proc_utils.process_matches_daemon(good_pid, expected_start_token="tok-stale", proc_root=proc_root)
+  with mock.patch.object(proc_utils, "pid_start_token", return_value=""):
+    assert not proc_utils.process_matches_daemon(good_pid, expected_start_token="tok-expected", proc_root=proc_root)
+  ep_file = tmp_path / "ep.json"
+  hook_daemon._write_endpoint(ep_file, port=12345, token="secret", pid=os.getpid())
+  ep_doc = json.loads(_rt(ep_file))
+  assert ep_doc["pid"] == os.getpid()
+  if (Path("/proc") / str(os.getpid()) / "stat").is_file():
+    assert ep_doc.get("startToken", "").startswith("proc:")
+  user_state = tmp_path / "user-state"
+  user_state.mkdir()
+  _wt(user_state / "hook-daemon.pid", str(os.getpid()))
+  _wt(user_state / "hook-daemon-1.json", json.dumps({"pid": 99999999, "startToken": "dead"}))
+  with mock.patch.object(proc_utils, "terminate_process") as term_mock:
+    user_layer._stop_user_hook_daemon(user_state)
+  term_mock.assert_not_called()
+  assert not (user_state / "hook-daemon.pid").exists()
+  assert not (user_state / "hook-daemon-1.json").exists()
+  install_mod = load_module("ce_install_818_stop", ROOT / "installer" / "install.py")
+  project = tmp_path / "proj"
+  proj_state = project / ".chaos-engine-state"
+  _mk(proj_state)
+  _wt(proj_state / "hook-daemon.pid", str(os.getpid()))
+  _wt(proj_state / "hook-daemon-99.json", json.dumps({"pid": 99999998}))
+  with mock.patch.object(os, "kill", wraps=os.kill) as kill_spy:
+    install_mod._stop_hook_daemon(project, include_user=False)
+  for call_args in kill_spy.call_args_list:
+    assert call_args.args[0] not in {os.getpid(), os.getppid()} or call_args.args[1] != signal.SIGTERM
+  assert not (proj_state / "hook-daemon.pid").exists()
+  assert not (proj_state / "hook-daemon-99.json").exists()
+  _wt(proj_state / "hook-daemon-fallback.json", json.dumps({"pid": good_pid}))
+  with mock.patch.object(install_mod, "runtime_module", return_value=tmp_path / "missing-proc-utils.py"), mock.patch.object(os, "kill", wraps=os.kill) as fallback_kill_spy:
+    original_file = getattr(install_mod, "__file__", None)
+    try:
+      install_mod.__dict__["__file__"] = str(tmp_path / "isolated" / "install.py")
+      install_mod._stop_hook_daemon(project, include_user=False)
+    finally:
+      if original_file is not None:
+        install_mod.__dict__["__file__"] = original_file
+  for call_args in fallback_kill_spy.call_args_list:
+    assert call_args.args[0] != good_pid
 def test_sigterm_live_reporter_writes_trace_and_cleans_snapshots_818(tmp_path: Path) -> None:
-    if os.name == "nt":
-        return
-    import signal
-    def _boot_script(name: str, env_expr: str, body: str) -> str:
-        return (
-            "import importlib.util, io, os, runpy, signal, sys\nfrom pathlib import Path\n"
-            f"root = Path({str(ROOT)!r})\n"
-            f"spec = importlib.util.spec_from_file_location({name!r}, root / 'installer' / 'bootstrap.py')\n"
-            f"boot = importlib.util.module_from_spec(spec); sys.modules[{name!r}] = boot; spec.loader.exec_module(boot)\n"
-            f"rep = boot.InstallReporter(stream=io.StringIO(), environ={env_expr})\n"
-            + body
-            + "\nos.kill(os.getpid(), signal.SIGTERM)\n"
-        )
-    project, snap_dir = tmp_path / "proj", tmp_path / "snap-tmp"
-    project.mkdir()
-    snap_dir.mkdir()
-    child_code = _boot_script(
-        "boot818",
-        '{"TERM": "dumb"}',
-        f"inst = runpy.run_path(str(root / 'installer' / 'install.py'))\nassert rep.cursor is False\n"
-        f"rep.announce(Path({str(project)!r}), 'AutomatestHQ/chaos-engine', 'main')\n"
-        "rep.start('Download source', remaining=('Install core',), detail='downloading tarball')\n"
-        f"inst['_LIVE_SNAPSHOTS'].add(Path({str(snap_dir)!r})); inst['install_snapshot_trap']()",
+  if os.name == "nt":
+    return
+  import signal
+  def _boot_script(name: str, env_expr: str, body: str) -> str:
+    return (
+      "import importlib.util, io, os, runpy, signal, sys\nfrom pathlib import Path\n"
+      f"root = Path({str(ROOT)!r})\n"
+      f"spec = importlib.util.spec_from_file_location({name!r}, root / 'installer' / 'bootstrap.py')\n"
+      f"boot = importlib.util.module_from_spec(spec); sys.modules[{name!r}] = boot; spec.loader.exec_module(boot)\n"
+      f"rep = boot.InstallReporter(stream=io.StringIO(), environ={env_expr})\n"
+      + body
+      + "\nos.kill(os.getpid(), signal.SIGTERM)\n"
     )
-    res = subprocess.run([sys.executable, "-c", child_code], capture_output=True, text=True, check=False)
-    assert res.returncode == -signal.SIGTERM
-    assert not snap_dir.exists()
-    trace_file = project / ".chaos-engine-state" / "install-trace.json"
-    assert trace_file.is_file()
-    result = json.loads(_rt(trace_file))["result"]
-    assert result["status"] == "interrupted" and result["signal"] == "SIGTERM" and result["exitCode"] == 143
-    assert result["activePhase"] == "Download source" and result["activeSubstep"] == "downloading tarball"
-    assert "SIGTERM" in result["cause"] and "Download source" in result["cause"]
-    user_proj, user_state = tmp_path / "user-proj", tmp_path / "user-state-dir"
-    user_proj.mkdir()
-    user_code = _boot_script(
-        "boot818u",
-        '{"CHAOS_ENGINE_QUIET": "1"}',
-        f"rep.user_scope = True\nrep.announce(Path({str(user_proj)!r}), 'AutomatestHQ/chaos-engine', 'main')\nrep.start('Install core')",
-    )
-    ures = subprocess.run([sys.executable, "-c", user_code], env={**os.environ, "CHAOS_ENGINE_STATE_DIR": str(user_state)}, capture_output=True, text=True, check=False)
-    assert ures.returncode == -signal.SIGTERM
-    assert not (user_proj / ".chaos-engine-state" / "install-trace.json").exists()
-    assert (user_state / "install-trace.json").is_file()
-    sh_text = _rt(ROOT / "install.sh")
-    assert '"$status" -eq 143' in sh_text and '"$status" -eq 137' in sh_text and '"$status" -eq 130' in sh_text
-    assert 'result.get("status") != "interrupted"' in sh_text
+  project, snap_dir = tmp_path / "proj", tmp_path / "snap-tmp"
+  project.mkdir()
+  snap_dir.mkdir()
+  child_code = _boot_script(
+    "boot818",
+    '{"TERM": "dumb"}',
+    f"inst = runpy.run_path(str(root / 'installer' / 'install.py'))\nassert rep.cursor is False\n"
+    f"rep.announce(Path({str(project)!r}), 'AutomatestHQ/chaos-engine', 'main')\n"
+    "rep.start('Download source', remaining=('Install core',), detail='downloading tarball')\n"
+    f"inst['_LIVE_SNAPSHOTS'].add(Path({str(snap_dir)!r})); inst['install_snapshot_trap']()",
+  )
+  res = subprocess.run([sys.executable, "-c", child_code], capture_output=True, text=True, check=False)
+  assert res.returncode == -signal.SIGTERM
+  assert not snap_dir.exists()
+  trace_file = project / ".chaos-engine-state" / "install-trace.json"
+  assert trace_file.is_file()
+  result = json.loads(_rt(trace_file))["result"]
+  assert result["status"] == "interrupted" and result["signal"] == "SIGTERM" and result["exitCode"] == 143
+  assert result["activePhase"] == "Download source" and result["activeSubstep"] == "downloading tarball"
+  assert "SIGTERM" in result["cause"] and "Download source" in result["cause"]
+  user_proj, user_state = tmp_path / "user-proj", tmp_path / "user-state-dir"
+  user_proj.mkdir()
+  user_code = _boot_script(
+    "boot818u",
+    '{"CHAOS_ENGINE_QUIET": "1"}',
+    f"rep.user_scope = True\nrep.announce(Path({str(user_proj)!r}), 'AutomatestHQ/chaos-engine', 'main')\nrep.start('Install core')",
+  )
+  ures = subprocess.run([sys.executable, "-c", user_code], env={**os.environ, "CHAOS_ENGINE_STATE_DIR": str(user_state)}, capture_output=True, text=True, check=False)
+  assert ures.returncode == -signal.SIGTERM
+  assert not (user_proj / ".chaos-engine-state" / "install-trace.json").exists()
+  assert (user_state / "install-trace.json").is_file()
+  sh_text = _rt(ROOT / "install.sh")
+  assert '"$status" -eq 143' in sh_text and '"$status" -eq 137' in sh_text and '"$status" -eq 130' in sh_text
+  assert 'result.get("status") != "interrupted"' in sh_text
 if __name__ == "__main__":
-    unittest.main()
+  unittest.main()

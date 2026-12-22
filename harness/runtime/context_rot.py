@@ -291,6 +291,18 @@ def route_capability_tier(
     else:
         tier, allowed, reason = "frontier-free-first", False, "unclassified-shape"
     return {"tier": tier, "allowedLocal": allowed, "reason": reason, "localVramLimitMib": DEFAULT_LOCAL_VRAM_MIB, "outputHeadroomOk": headroom_ok}
+def branch_focus(stack: list[dict[str, Any]], subtask: str, *, edit_test_oscillating: bool = False) -> dict[str, Any]:
+    """FoldAgent branch(subtask) call-stack context folding; auto-suspended on edit-test loops."""
+    if edit_test_oscillating:
+        return {"active": False, "suspended": "edit-test-oscillation", "depth": len(stack)}
+    entry = {"subtask": str(subtask), "status": "open"}
+    stack.append(entry)
+    return {"active": True, "suspended": None, "depth": len(stack), "entry": entry}
+def complete_focus(stack: list[dict[str, Any]], summary_text: str) -> dict[str, Any]:
+    if not stack:
+        return {"popped": False, "summary": str(summary_text), "depth": 0}
+    popped = stack.pop()
+    return {"popped": True, "subtask": popped["subtask"], "summary": str(summary_text), "depth": len(stack)}
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)

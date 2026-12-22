@@ -322,6 +322,23 @@ def doctor_heuristics_summary(project: Path | None = None) -> dict[str, Any]:
         "helpfulTotal": sum(_counter(item, "helpful") for item in item_list if isinstance(item, dict)),
         "harmfulTotal": sum(_counter(item, "harmful") for item in item_list if isinstance(item, dict)),
     }
+def attribute_execution_fault(trace: dict[str, Any]) -> str:
+    """TextGrad/Trace 5-stage DAG fault attribution."""
+    if not trace.get("expected_skill_loaded", True):
+        return "router"
+    if trace.get("retrieval_stale") or trace.get("retrieval_empty"):
+        return "retriever"
+    if trace.get("tool_schema_error") or trace.get("cli_flag_error"):
+        return "tool_adapter"
+    if trace.get("validator_false_positive"):
+        return "validator"
+    return "skill_body"
+def classify_promotion_target(rule_text: str) -> str:
+    """Deterministic-tool-first promotion (+0 B L1, +0 prompt tokens when AST/regex/JSON checkable)."""
+    low = str(rule_text or "").casefold()
+    if any(tok in low for tok in ("regex", "ast", "json schema", "cli flag", "exit code", "header", "checksum", "spdx")):
+        return "deterministic_script"
+    return "skill_body_diff"
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)

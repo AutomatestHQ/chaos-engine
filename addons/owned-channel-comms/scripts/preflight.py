@@ -159,6 +159,51 @@ def validate_voice_profile(
 
     return findings
 
+
+def normalize_message_fingerprint(text: str) -> str:
+    import hashlib
+    cleaned = re.sub(r"[\u200b-\u200f\ufeff]", "", text or "")
+    return hashlib.sha256(" ".join(cleaned.split()).casefold().encode("utf-8")).hexdigest()
+
+
+def detect_double_send(
+    text: str,
+    *,
+    channel: str,
+    thread_id: str | None = None,
+    recent_sends: Iterable[dict] = (),
+    window_seconds: int = 86400,
+    allow_followup_in_thread: bool = False,
+    now_utc: datetime | None = None,
+) -> list[str]:
+    fp = normalize_message_fingerprint(text)
+    ref_now = now_utc or datetime.now(timezone.utc)
+    n_chan = channel.strip().casefold()
+    n_thr = (thread_id or "").strip()
+    for entry in recent_sends or ():
+        if not isinstance(entry, dict):
+            continue
+        e_chan = str(entry.get("channel", "")).strip().casefold()
+        if e_chan and e_chan != n_chan:
+            continue
+        raw_ts = entry.get("sent_at")
+        if isinstance(raw_ts, str) and raw_ts.strip():
+            try:
+                dt = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+                dt = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+                if abs((ref_now - dt).total_seconds()) > window_seconds:
+                    continue
+            except ValueError:
+                pass
+        e_thr = str(entry.get("thread_id", "")).strip()
+        e_fp = str(entry.get("fingerprint", "")).strip() or normalize_message_fingerprint(str(entry.get("text", "")))
+        if n_thr and e_thr == n_thr and not allow_followup_in_thread:
+            return [f"double-send-thread: thread '{n_thr}' already has a recent outbound reply"]
+        if e_fp == fp and (not n_thr or not e_thr or e_thr == n_thr):
+            return ["double-send-duplicate: identical normalized message already sent inside guard window"]
+    return []
+
+
 def preflight_post(
     text: str,
     *,
@@ -168,6 +213,10 @@ def preflight_post(
     denylist: Iterable[str] = (),
     allow_prices: bool = False,
     project_root: Path | None = None,
+    thread_id: str | None = None,
+    recent_sends: Iterable[dict] = (),
+    double_send_window_seconds: int = 86400,
+    allow_followup_in_thread: bool = False,
 ) -> dict:
     """Run the full preflight on *text* for the given platform/profile/channel.
 
@@ -228,6 +277,9 @@ def preflight_post(
         for f in dir_findings:
             if "rtl-ltr-direction" in f:
                 findings.append({"code": "rtl-ltr-direction", "detail": f})
+
+    for f in detect_double_send(text, channel=channel, thread_id=thread_id, recent_sends=recent_sends, window_seconds=double_send_window_seconds, allow_followup_in_thread=allow_followup_in_thread):
+        findings.append({"code": "double-send", "detail": f})
 
     status = "PASS" if not findings else "FAIL"
     return {"status": status, "findings": findings, "hold": "awaiting-owner"}
@@ -329,6 +381,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--platform", required=True, help="Platform name (e.g. x, linkedin)")
     parser.add_argument("--channel", required=True, help="Channel identifier")
     parser.add_argument("--profile-json", type=Path, help="Voice profile JSON file")
+    parser.add_argument("--thread-id", type=str, default=None)
+    parser.add_argument("--recent-sends-json", type=Path, default=None)
     parser.add_argument("--json", action="store_true", help="Output JSON")
 
     # Schedule preflight flags
@@ -378,12 +432,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.profile_json:
         profile = json.loads(args.profile_json.read_text(encoding="utf-8"))
 
-    result = preflight_post(
-        text,
-        platform=args.platform,
-        voice_profile=profile,
-        channel=args.channel,
-    )
+    recent_sends = json.loads(args.recent_sends_json.read_text(encoding="utf-8")) if args.recent_sends_json else ()
+    result = preflight_post(text, platform=args.platform, voice_profile=profile, channel=args.channel, thread_id=args.thread_id, recent_sends=recent_sends)
 
     if args.json:
         print(json.dumps(result, indent=2))

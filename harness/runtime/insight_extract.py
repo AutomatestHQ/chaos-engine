@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import time
 from pathlib import Path
@@ -371,6 +372,115 @@ def promote_to_playbook(
         origin=origin,
         project=project,
     )
+ISSUES_RELATIVE = Path(".chaos-engine-state") / "insights" / "issues.json"
+def _tokenize_bm25(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9_]+", str(text or "").casefold())
+def _bm25_and_cosine(a_text: str, b_text: str, *, k1: float = 1.5, b: float = 0.75) -> tuple[float, float]:
+    ta, tb = _tokenize_bm25(a_text), _tokenize_bm25(b_text)
+    if not ta or not tb:
+        return 0.0, 0.0
+    ca: dict[str, int] = {}
+    cb: dict[str, int] = {}
+    for t in ta:
+        ca[t] = ca.get(t, 0) + 1
+    for t in tb:
+        cb[t] = cb.get(t, 0) + 1
+    avgdl = (len(ta) + len(tb)) / 2.0
+    bm25 = 0.0
+    for term, tf in ca.items():
+        if term in cb:
+            denom = tf + k1 * (1.0 - b + b * len(ta) / max(avgdl, 1.0))
+            bm25 += (tf * (k1 + 1.0)) / max(denom, 1e-9)
+    dot = sum(ca[t] * cb[t] for t in ca if t in cb)
+    na = math.sqrt(sum(v * v for v in ca.values()))
+    nb = math.sqrt(sum(v * v for v in cb.values()))
+    return bm25, (dot / max(na * nb, 1e-9))
+def build_tbm_clusters(receipts: list[dict[str, Any]], *, max_fan_in: int = 10, max_chars: int = 120_000) -> dict[str, Any]:
+    """EnvOpt Traceable Behavioral Map (<=10 fan-in, 120 KB cap, immutable source_trace_ids, 10% audit pass)."""
+    groups: dict[tuple[str, str, str, str], list[dict[str, Any]]] = {}
+    for rec in receipts:
+        key = (str(rec.get("domain", "general")), str(rec.get("environment_surface", "cli")), str(rec.get("task_behavior", "unknown")), str(rec.get("failure_behavior", "none")))
+        groups.setdefault(key, []).append(rec)
+    clusters: list[dict[str, Any]] = []
+    for key, rows in groups.items():
+        for i in range(0, len(rows), max(1, max_fan_in)):
+            chunk, ids, used = [], [], 0
+            for r in rows[i:i + max(1, max_fan_in)]:
+                sz = len(json.dumps(r))
+                if chunk and used + sz > max_chars:
+                    break
+                chunk.append(r)
+                ids.append(str(r.get("trace_id") or r.get("session_id") or f"idx:{i + len(chunk)}"))
+                used += sz
+            clusters.append({"domain": key[0], "environment_surface": key[1], "task_behavior": key[2], "failure_behavior": key[3], "source_trace_ids": ids, "count": len(chunk)})
+    audit_count = max(1, math.ceil(len(clusters) * 0.10)) if clusters else 0
+    return {"clusters": clusters, "audit_sample": clusters[:audit_count]}
+def deduplicate_candidates(candidates: list[dict[str, Any]], *, dup_cosine: float = 0.97, merge_cosine: float = 0.85) -> dict[str, list[dict[str, Any]]]:
+    """Resource2Skill (source_hash, symbol_set) pre-grouping + BM25/cosine dup/sibling merge."""
+    kept: list[dict[str, Any]] = []
+    duplicates: list[dict[str, Any]] = []
+    merged: list[dict[str, Any]] = []
+    seen_exact: set[tuple[str, tuple[str, ...]]] = set()
+    for cand in candidates:
+        sig = (str(cand.get("source_hash", "")), tuple(sorted(str(s) for s in (cand.get("referenced_symbols") or ()))))
+        if sig[0] and sig in seen_exact:
+            duplicates.append(cand)
+            continue
+        txt = str(cand.get("text") or "")
+        dup, sib = False, False
+        for prev in kept:
+            _, cos = _bm25_and_cosine(txt, str(prev.get("text") or ""))
+            if cos >= dup_cosine:
+                dup = True
+                break
+            if cos >= merge_cosine:
+                sib = True
+                break
+        if dup:
+            duplicates.append(cand)
+        elif sib:
+            merged.append(cand)
+        else:
+            if sig[0]:
+                seen_exact.add(sig)
+            kept.append(cand)
+    return {"kept": kept, "merged": merged, "duplicates": duplicates}
+def update_adias_issue(
+    issue_id: str,
+    signature_sha256: str,
+    *,
+    status: str = "open",
+    taint_level: str = "clean_local",
+    session_id: str = "",
+    prompt_hash: str = "",
+    raw_trace_slice_ptr: dict[str, Any] | None = None,
+    candidate_id: str | None = None,
+    project: Path | None = None,
+) -> dict[str, Any]:
+    """ADIAS persistent failure ledger + BadEvolve >=2 clean-session corroboration firewall."""
+    if status not in {"open", "mitigated", "regressed"}:
+        raise ValueError(f"invalid ADIAS status: {status}")
+    path = project_root(project) / ISSUES_RELATIVE
+    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"issues": {}}
+    rec = data["issues"].get(issue_id) or {"issue_id": issue_id, "signature_sha256": signature_sha256, "status": status, "attempted_candidate_ids": [], "raw_trace_slice_ptrs": [], "clean_sessions": [], "clean_prompts": [], "quarantined": False}
+    rec["status"] = status
+    if taint_level != "clean_local":
+        rec["quarantined"] = True
+    else:
+        if session_id and session_id not in rec["clean_sessions"]:
+            rec["clean_sessions"].append(session_id)
+        if prompt_hash and prompt_hash not in rec["clean_prompts"]:
+            rec["clean_prompts"].append(prompt_hash)
+    if candidate_id and candidate_id not in rec["attempted_candidate_ids"]:
+        rec["attempted_candidate_ids"].append(candidate_id)
+    if raw_trace_slice_ptr:
+        rec["raw_trace_slice_ptrs"].append(raw_trace_slice_ptr)
+    rec["corroboration_count"] = len(rec["clean_sessions"])
+    rec["promotion_allowed"] = (not rec["quarantined"]) and rec["corroboration_count"] >= 2 and len(rec["clean_prompts"]) >= 2
+    data["issues"][issue_id] = rec
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return rec
 def doctor_insights_summary(project: Path | None = None) -> dict[str, Any]:
     document = load_index(project)
     insights = document.get("insights") or []

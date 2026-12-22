@@ -10,7 +10,11 @@ def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(spec.name, None)
+        raise
     return module
 class CeBriefTests(unittest.TestCase):
     @classmethod
@@ -75,5 +79,40 @@ class CeBriefTests(unittest.TestCase):
         for cat in ("level-1-catalog.md", "zero-llm-catalog.md"):
             text = (references_root(ROOT) / cat).read_text(encoding="utf-8")  # router-index
             self.assertIn("tool.py catalog", text)
+
+class CeBriefEvalFixturesTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import json as _json
+        cls.mod = load(runtime_root(ROOT) / "ce_brief.py", "ce_brief_eval")
+        cls.document = _json.loads((ROOT / "evals/ce-brief-unit-fixtures.json").read_text(encoding="utf-8"))
+    def test_fixture_document_thresholds_not_weakened(self):
+        self.assertEqual(self.document.get("schema_version"), 1)
+        self.assertEqual(self.document.get("package"), "chaos-engine")
+        self.assertEqual(self.document["thresholds"]["case_pass_rate"], 1.0)
+        self.assertGreaterEqual(len(self.document["fixtures"]), 3)
+    def test_all_ce_brief_fixtures_pass(self):
+        failures: list[str] = []
+        for fixture in self.document["fixtures"]:
+            expect, fid = fixture["expect"], fixture["id"]
+            if fid == "ce-brief-under-budget-locators":
+                brief = self.mod.build_brief(project=ROOT, max_bytes=expect["max_bytes"])
+                if brief["truncated"] != expect["truncated"]:
+                    failures.append(f"{fid}: truncated={brief['truncated']}")
+                failures += [f"{fid}: missing {n}" for n in expect["must_include"] if n not in brief["text"]]
+                blob = brief["text"].lower()
+                failures += [f"{fid}: banned {b!r}" for b in expect["must_not_include"] if b.lower() in blob]
+                if brief["bytes"] > expect["max_bytes"]:
+                    failures.append(f"{fid}: bytes {brief['bytes']} > {expect['max_bytes']}")
+            elif fid == "ce-brief-utf8-truncate":
+                brief = self.mod.build_brief(project=ROOT, max_bytes=expect["max_bytes"])
+                if not brief["truncated"] or brief["bytes"] > expect["max_bytes"]:
+                    failures.append(f"{fid}: truncate check failed")
+            elif fid == "ce-brief-clamp-absolute-max":
+                if self.mod.build_brief(project=ROOT, max_bytes=99999)["bytes"] > expect["max_bytes_cap"]:
+                    failures.append(f"{fid}: clamp failed")
+            else:
+                failures.append(f"unknown fixture id {fid}")
+        self.assertEqual(failures, [], msg="; ".join(failures))
 if __name__ == "__main__":
     unittest.main()

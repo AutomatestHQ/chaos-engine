@@ -1,6 +1,6 @@
-"""Incremental file-delta indexer with orphan retirement and 4xx circuit break."""
+"""Incremental file-delta indexer with Contextual cAST chunking, orphan retirement & 4xx circuit break."""
 from __future__ import annotations
-import hashlib, json
+import ast, hashlib, json, re
 from datetime import datetime, timezone
 from pathlib import Path
 from runtime.bitemporal_graph import GraphStore
@@ -16,23 +16,81 @@ def should_retry(status: int) -> bool:
         return False
     return status in RETRYABLE
 
-def sync(root: Path, store: GraphStore, extractor_ver: str = "1") -> dict:
+def _pack_spans(relpath: str, wing: str, room: str, lines: list[str], spans: list[tuple[str, int, int]], max_chars: int) -> list[dict]:
+    chunks: list[dict] = []
+    cur_start = cur_end = 0
+    cur_scopes: list[str] = []
+    cur_body: list[str] = []
+    def flush() -> None:
+        if not cur_body:
+            return
+        body = "\n".join(cur_body)
+        hdr = f"[{relpath}::{wing}/{room}::{'+'.join(cur_scopes[:3])}] [status:active]"
+        chunks.append({"repo_relpath": relpath, "start_line": cur_start, "end_line": cur_end, "header": hdr, "text": f"{hdr}\n{body}", "chunk_sha256": hashlib.sha256(body.encode("utf-8")).hexdigest()})
+    for scope, s, e in spans:
+        piece = "\n".join(lines[s - 1:e])
+        if cur_body and sum(len(x) + 1 for x in cur_body) + len(piece) > max_chars:
+            flush()
+            cur_body, cur_scopes = [], []
+        if not cur_body:
+            cur_start = s
+        cur_end = e
+        cur_scopes.append(scope)
+        cur_body.append(piece)
+    flush()
+    return chunks
+
+def cast_chunk_file(relpath: str, text: str, *, wing: str = "repo", room: str = "core", max_chunk_chars: int = 1800) -> list[dict]:
+    """Zero-LLM deterministic Contextual cAST split-then-merge chunker (0 overlap)."""
+    lines = text.splitlines()
+    if not lines:
+        return []
+    spans: list[tuple[str, int, int]] = []
+    ext = Path(relpath).suffix.casefold()
+    if ext == ".py":
+        try:
+            tree = ast.parse(text)
+            for node in tree.body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    spans.append((node.name, int(node.lineno), int(getattr(node, "end_lineno", node.lineno))))
+        except SyntaxError:
+            spans = []
+    elif ext in {".md", ".mdx"}:
+        heads = [(i + 1, re.sub(r"^#+\s*", "", ln).strip()[:40]) for i, ln in enumerate(lines) if re.match(r"^#{1,3}\s+\S", ln)]
+        for idx, (s, title) in enumerate(heads):
+            e = heads[idx + 1][0] - 1 if idx + 1 < len(heads) else len(lines)
+            spans.append((title, s, max(s, e)))
+    elif ext in {".java", ".ts", ".tsx", ".js", ".go", ".rs"}:
+        decls = [(i + 1, m.group(1)) for i, ln in enumerate(lines) if (m := re.search(r"\b(?:class|interface|enum|record|function|func|fn|def)\s+([A-Za-z_]\w*)", ln))]
+        for idx, (s, name) in enumerate(decls):
+            e = decls[idx + 1][0] - 1 if idx + 1 < len(decls) else len(lines)
+            spans.append((name, s, max(s, e)))
+    if not spans:
+        spans = [("module", 1, len(lines))]
+    return _pack_spans(relpath, wing, room, lines, spans, max_chunk_chars)
+
+def sync_paths(root: Path, store: GraphStore, relpaths: list[str], extractor_ver: str = "1") -> dict:
+    """Fast single-path/subset incremental delta sync with cAST chunk lineage."""
     root = Path(root)
-    seen = {}
     skipped = updated = retired = 0
-    for path in sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink()):
-        rel = path.relative_to(root).as_posix()
-        if ".git" in Path(rel).parts:
+    for rel in relpaths:
+        path = root / rel
+        if not path.is_file() or path.is_symlink():
+            if store.db.execute("SELECT 1 FROM source_lineage WHERE source_relpath=?", (rel,)).fetchone():
+                store.expire_subject(rel)
+                store.db.execute("DELETE FROM source_lineage WHERE source_relpath=?", (rel,))
+                retired += 1
             continue
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        seen[rel] = digest
+        raw = path.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
         row = store.db.execute("SELECT content_sha256, extractor_ver FROM source_lineage WHERE source_relpath=?", (rel,)).fetchone()
         if row and row[0] == digest and row[1] == extractor_ver:
             skipped += 1
             continue
         if row:
             store.expire_subject(rel)
-        keys = [f"{rel}#0"]
+        chunks = cast_chunk_file(rel, raw.decode("utf-8", errors="replace"))
+        keys = [f"{rel}#{i}" for i in range(len(chunks) or 1)]
         store.db.execute(
             "INSERT INTO source_lineage(source_relpath,content_sha256,extractor_ver,target_row_keys_json,updated_at) VALUES(?,?,?,?,?) "
             "ON CONFLICT(source_relpath) DO UPDATE SET content_sha256=excluded.content_sha256, extractor_ver=excluded.extractor_ver, "
@@ -41,11 +99,20 @@ def sync(root: Path, store: GraphStore, extractor_ver: str = "1") -> dict:
         )
         store.add_edge(rel, "content", digest, _now())
         updated += 1
-    existing = [r[0] for r in store.db.execute("SELECT source_relpath FROM source_lineage")]
-    for rel in existing:
+    store.db.commit()
+    return {"skipped": skipped, "updated": updated, "retired": retired}
+
+def sync(root: Path, store: GraphStore, extractor_ver: str = "1") -> dict:
+    root = Path(root)
+    rels = [p.relative_to(root).as_posix() for p in sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink()) if ".git" not in p.relative_to(root).parts]
+    res = sync_paths(root, store, rels, extractor_ver=extractor_ver)
+    seen = set(rels)
+    retired = res["retired"]
+    for (rel,) in store.db.execute("SELECT source_relpath FROM source_lineage").fetchall():
         if rel not in seen:
             store.expire_subject(rel)
             store.db.execute("DELETE FROM source_lineage WHERE source_relpath=?", (rel,))
             retired += 1
     store.db.commit()
-    return {"skipped": skipped, "updated": updated, "retired": retired}
+    res["retired"] = retired
+    return res
