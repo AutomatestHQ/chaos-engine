@@ -1034,6 +1034,20 @@ class SingleModeDelivery679Test(unittest.TestCase):
             )
             self.assertFalse(gate.is_unpushed("neg-fill", root=root))
             guard._prompt_entry(
+                {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "neg-should", "prompt": "shouldn't leave requested changes local only"},
+                "UserPromptSubmit",
+                "neg-should",
+                "claude",
+            )
+            self.assertFalse(gate.is_unpushed("neg-should", root=root))
+            guard._prompt_entry(
+                {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "neg-was", "prompt": "local only wasn't required"},
+                "UserPromptSubmit",
+                "neg-was",
+                "claude",
+            )
+            self.assertFalse(gate.is_unpushed("neg-was", root=root))
+            guard._prompt_entry(
                 {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "aff-sid", "prompt": "keep changes local only"},
                 "UserPromptSubmit",
                 "aff-sid",

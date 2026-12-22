@@ -815,15 +815,13 @@ _UNPUSHED_PROMPT_RE = _LazyPattern(
 )
 _LOCAL_KEEP_RE = _LazyPattern(r"\b(?:local only|local-only)\b", re.IGNORECASE)
 _KEEP_NEGATION_RE = _LazyPattern(
-    r"\b(?:do not|don't|don\u2019t|never|not|cannot|can't|can\u2019t|won't|won\u2019t|wouldn't|wouldn\u2019t|avoid)\b",
+    r"\b(?:do not|don't|never|not|cannot|can't|won't|wouldn't|shouldn't|mustn't|needn't|avoid)\b",
     re.IGNORECASE,
 )
-_KEEP_GOVERN_RE = _LazyPattern(
-    r"^[\s,]*(?:(?:ever|please|just|under|any|all|no|circumstances?|conditions?|case|means)[\s,]*)*(?:leave|make|keep|stay|remain|be)\b",
-    re.IGNORECASE,
-)
+_KEEP_WORD_RE = _LazyPattern(r"\bkeep\b", re.IGNORECASE)
+_KEEP_FIRST_WORD_RE = _LazyPattern(r"[A-Za-z']+", re.IGNORECASE)
 _KEEP_TAIL_NEGATION_RE = _LazyPattern(
-    r"^\s*(?:(?:is|are|was|were)\s+not|(?:isn't|aren't|wasn't|weren't|isn\u2019t|aren\u2019t))\s+(?:required|allowed|wanted|needed)\b|^\s*(?:is|are)\s+not\b",
+    r"^\s*(?:(?:is|are|was|were)\s+not|(?:isn't|aren't|wasn't|weren't))\s+(?:required|allowed|wanted|needed)\b|^\s*(?:is|are)\s+not\b",
     re.IGNORECASE,
 )
 _ALLOW_PUSH_PROMPT_RE = _LazyPattern(
@@ -837,7 +835,10 @@ def _keep_phrase_negated(prompt: str, start: int, end: int) -> bool:
     cues = list(_KEEP_NEGATION_RE.finditer(before))
     if cues:
         between = before[cues[-1].end() :]
-        if not between.strip(" \t,") or _KEEP_GOVERN_RE.search(between):
+        if _KEEP_WORD_RE.search(between) is None:
+            return True
+        first = _KEEP_FIRST_WORD_RE.search(between)
+        if first is not None and first.group(0).casefold() == "keep":
             return True
     tail_end = len(prompt)
     for mark in ".;!?\n":
@@ -849,6 +850,7 @@ def _unpushed_directive_present(prompt: str) -> bool:
     """Arm on an affirmative keep-unpushed phrase. A negated keep-local phrase does not arm."""
     if not isinstance(prompt, str) or not _UNPUSHED_PROMPT_RE.search(prompt):
         return False
+    prompt = prompt.replace("\u2019", "'").replace("\u2018", "'")
     pieces: list[str] = []
     cursor = 0
     for match in _LOCAL_KEEP_RE.finditer(prompt):
