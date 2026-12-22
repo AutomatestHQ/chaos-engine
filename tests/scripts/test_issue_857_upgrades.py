@@ -349,7 +349,7 @@ def test_session_scoped_absolute_paths_cleanup_and_readonly_backup(tmp_path, mon
             mock.patch.object(
                 boot.sys,
                 "argv",
-                ["bootstrap.py", "--project", str(project), "--repository", "owner/repo"],
+                ["bootstrap.py", "--project", str(project), "--repository", "owner/repo", "--scope", "project", "--allow-non-project"],
             ),
         ):
             assert boot.main() == 1
