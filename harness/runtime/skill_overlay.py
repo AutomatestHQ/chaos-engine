@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-repo skill-overlay resolver, backup verifier, and import-manifest validator."""
+"""Cross-repo skill-overlay resolver, portable hub exporter, and backup/import validator."""
 
 from __future__ import annotations
 
@@ -9,12 +9,13 @@ import json
 import os
 import re
 import sys
+import zipfile
 from pathlib import Path
 
 SKILL_REPOS: tuple[dict[str, object], ...] = (
     {"id": "chaos-engine", "repo": "AutomatestHQ/chaos-engine", "kind": "public", "siblings": ("chaos-engine",), "skill_dirs": ("harness/skills", "addons")},
     {"id": "shaft-skills", "repo": "AutomatestHQ/shaft", "kind": "public", "siblings": ("shaft", "SHAFT_ENGINE"), "skill_dirs": ("shaft-skills",)},
-    {"id": "chaos-cut", "repo": "AutomatestHQ/chaos-cut", "kind": "public", "siblings": ("chaos-cut",), "skill_dirs": ("skills",)},
+    {"id": "chaos-cut", "repo": "AutomatestHQ/chaos-cut", "kind": "public", "siblings": ("chaos-cut",), "skill_dirs": (".", "skills")},
     {"id": "chaos-control", "repo": "AutomatestHQ/chaos-control", "kind": "public", "siblings": ("chaos-control",), "skill_dirs": ("skills",)},
     {"id": "chaos-terminal", "repo": "AutomatestHQ/chaos-terminal", "kind": "public", "siblings": ("chaos-terminal",), "skill_dirs": ("skills",)},
     {"id": "automatest-brain", "repo": "AutomatestHQ/automatest-brain", "kind": "private-overlay", "env": "AUTOMATEST_BRAIN_DIR", "siblings": ("automatest-brain",), "skill_dirs": ("skills", "brand/automatest/skills", "brand/automatest/from-chaos-cut/skills")},
@@ -22,11 +23,24 @@ SKILL_REPOS: tuple[dict[str, object], ...] = (
 )
 _HEX_RE = re.compile(r"^[0-9a-f]{7,40}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,79}$")
 _DISPOSITIONS = frozenset({"public-portable", "private-overlay", "brand-neutral-template"})
+_JS_REMAP = frozenset({".mjs", ".tsx", ".ts", ".jsx", ".cjs"})
+_TXT_REMAP = frozenset({".toml", ".rs", ".lock", ".patch", ".service", ".conf", ".sudoers", ".ini", ""})
+_SKIP_NAMES = frozenset({".git", "__pycache__", ".DS_Store", ".pytest_cache"})
 
 
 def skill_repo_registry() -> list[dict[str, object]]:
     return [dict(item) for item in SKILL_REPOS]
+
+
+def filter_active_source_repos(repos: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Keep only active, non-archived, non-disabled, non-fork repository records."""
+    return [
+        dict(r)
+        for r in repos
+        if isinstance(r, dict) and not r.get("archived") and not r.get("disabled") and not r.get("fork")
+    ]
 
 
 def _env_dirs(var: str) -> list[Path]:
@@ -35,9 +49,43 @@ def _env_dirs(var: str) -> list[Path]:
         tok = raw.strip()
         if tok:
             p = Path(tok).expanduser()
-            if p.is_dir() and p.resolve() not in out:
+            if p.is_dir() and not p.is_symlink() and p.resolve() not in out:
                 out.append(p.resolve())
     return out
+
+
+def _expand_nested_skill_dirs(base: Path, subs: tuple[str, ...]) -> list[Path]:
+    """Collect explicit skill_dirs plus generic brand/*/skills and from-chaos-cut subtrees."""
+    dirs: list[Path] = []
+
+    def _push(d: Path) -> None:
+        if d.is_dir() and not d.is_symlink() and d not in dirs:
+            dirs.append(d)
+
+    for s in subs:
+        _push(base if s == "." else base / s)
+
+    brand_roots: list[Path] = []
+    bdir = base / "brand"
+    if bdir.is_dir() and not bdir.is_symlink():
+        for sub in sorted(bdir.iterdir()):
+            if sub.is_dir() and not sub.is_symlink() and sub.name not in _SKIP_NAMES:
+                brand_roots.append(sub)
+    if (base / "from-chaos-cut").is_dir() and not (base / "from-chaos-cut").is_symlink():
+        brand_roots.append(base)
+    if base.parent.name == "brand" and not base.parent.is_symlink():
+        _push(base.parent.parent / "skills")
+        _push(base.parent.parent)
+
+    for br in brand_roots:
+        _push(br / "skills")
+        fcc = br / "from-chaos-cut"
+        if fcc.is_dir() and not fcc.is_symlink():
+            _push(fcc)
+            for lvl1 in sorted(fcc.iterdir()):
+                if lvl1.is_dir() and not lvl1.is_symlink() and lvl1.name not in _SKIP_NAMES:
+                    _push(lvl1)
+    return dirs
 
 
 def configured_overlay_roots(repo_root: Path | None = None, *, include_siblings: bool = True) -> list[dict[str, object]]:
@@ -45,11 +93,13 @@ def configured_overlay_roots(repo_root: Path | None = None, *, include_siblings:
     seen: set[Path] = set()
 
     def _add(src: str, kind: str, base: Path, subs: tuple[str, ...]) -> None:
+        if not base.is_dir() or base.is_symlink():
+            return
         res = base.resolve()
-        if res in seen or not res.is_dir():
+        if res in seen:
             return
         seen.add(res)
-        dirs = [res if s == "." else res / s for s in subs if (res if s == "." else res / s).is_dir()]
+        dirs = _expand_nested_skill_dirs(res, subs)
         if dirs:
             roots.append({"source_id": src, "kind": kind, "root": res, "skill_dirs": dirs})
 
@@ -58,7 +108,7 @@ def configured_overlay_roots(repo_root: Path | None = None, *, include_siblings:
     for p in _env_dirs("CHAOSCUT_BRAND_OVERLAY"):
         _add("brand-overlay", "private-overlay", p, (".", "skills", "from-chaos-cut/skills"))
     for p in _env_dirs("AUTOMATEST_BRAIN_DIR"):
-        _add("automatest-brain", "private-overlay", p, ("skills", "brand/automatest/skills", "brand/automatest/from-chaos-cut/skills"))
+        _add("automatest-brain", "private-overlay", p, (".", "skills", "brand/automatest/skills", "brand/automatest/from-chaos-cut/skills"))
     for p in _env_dirs("CHAOSCUT_BRAND_OVERLAY_PATH"):
         _add(f"brand-overlay:{p.name}", "private-overlay", p, (".", "skills", "from-chaos-cut/skills"))
 
@@ -67,18 +117,58 @@ def configured_overlay_roots(repo_root: Path | None = None, *, include_siblings:
         for entry in SKILL_REPOS[1:]:
             for sib in entry.get("siblings", ()):  # type: ignore[union-attr]
                 cand = base_res.parent / str(sib)
-                if cand.is_dir() and cand.resolve() != base_res:
+                if cand.is_dir() and not cand.is_symlink() and cand.resolve() != base_res:
                     _add(str(entry["id"]), str(entry["kind"]), cand, tuple(entry["skill_dirs"]))  # type: ignore[arg-type]
+        if base_res.parent.is_dir():
+            for sib in sorted(base_res.parent.iterdir()):
+                if not sib.is_dir() or sib.is_symlink() or sib.resolve() == base_res or sib.resolve() in seen:
+                    continue
+                if (sib / "brand").is_dir() and not (sib / "brand").is_symlink():
+                    _add(f"sibling-overlay:{sib.name}", "private-overlay", sib, (".", "skills"))
     return roots
+
+
+def _frontmatter_name(skill_md: Path) -> str | None:
+    try:
+        head = skill_md.read_text(encoding="utf-8", errors="replace")[:2048]
+    except OSError:
+        return None
+    m = re.match(r"\A---\r?\n(.*?)\r?\n---\r?\n", head, re.S)
+    if not m:
+        return None
+    for line in m.group(1).splitlines():
+        if line.startswith("name:"):
+            val = line.split(":", 1)[1].strip().strip("\"'")
+            if _SLUG_RE.fullmatch(val):
+                return val
+    return None
 
 
 def discover_external_skills(repo_root: Path | None = None, *, include_siblings: bool = True) -> dict[str, dict[str, object]]:
     catalog: dict[str, dict[str, object]] = {}
+
+    def _record(name: str, item: dict[str, object], md_path: Path) -> None:
+        if name and name not in catalog:
+            catalog[name] = {
+                "name": name,
+                "source_id": str(item["source_id"]),
+                "kind": str(item["kind"]),
+                "path": str(md_path),
+            }
+
     for item in configured_overlay_roots(repo_root, include_siblings=include_siblings):
+        root_dir = Path(str(item["root"]))
         for sdir in item["skill_dirs"]:  # type: ignore[union-attr]
-            for child in sorted(Path(sdir).iterdir()):
-                if child.is_dir() and not child.is_symlink() and (child / "SKILL.md").is_file() and child.name not in catalog:
-                    catalog[child.name] = {"name": child.name, "source_id": str(item["source_id"]), "kind": str(item["kind"]), "path": str(child / "SKILL.md")}
+            sp = Path(sdir)
+            if sp == root_dir and (sp / "SKILL.md").is_file():
+                fm_name = _frontmatter_name(sp / "SKILL.md") or sp.name
+                _record(fm_name, item, sp / "SKILL.md")
+            for child in sorted(sp.iterdir()):
+                if child.name in _SKIP_NAMES or child.is_symlink() or not child.is_dir():
+                    continue
+                md = child / "SKILL.md"
+                if md.is_file() and not md.is_symlink():
+                    _record(child.name, item, md)
     return catalog
 
 
@@ -97,6 +187,122 @@ def resolve_skill_path(skill_name: str, repo_root: Path | None = None, *, includ
                     return nested
     hit = discover_external_skills(repo_root, include_siblings=include_siblings).get(clean)
     return Path(str(hit["path"])) if hit else None
+
+
+def normalize_portable_frontmatter(text: str, fallback_name: str) -> tuple[str, str]:
+    """Normalize SKILL.md YAML frontmatter to portable single-line quoted name & description."""
+    m = re.match(r"\A---\r?\n(.*?)\r?\n---\r?\n?(.*)\Z", text, re.S)
+    body = text
+    name = fallback_name
+    desc = f"Portable skill package for {fallback_name}."
+    if m:
+        raw_fm, body = m.group(1), m.group(2)
+        lines = raw_fm.splitlines()
+        idx = 0
+        while idx < len(lines):
+            line = lines[idx]
+            km = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", line)
+            if not km:
+                idx += 1
+                continue
+            key, rest = km.group(1), km.group(2).strip()
+            idx += 1
+            if rest in {">", ">-", "|", "|-"} or not rest:
+                parts: list[str] = []
+                while idx < len(lines) and (lines[idx].startswith("  ") or lines[idx].startswith("\t") or not lines[idx].strip()):
+                    if lines[idx].strip():
+                        parts.append(lines[idx].strip())
+                    idx += 1
+                val = " ".join(parts) if parts else rest
+            else:
+                val = rest.strip("\"'")
+            if key == "name" and val:
+                name = re.sub(r"[^a-z0-9._-]+", "-", val.lower()).strip("-") or fallback_name
+            elif key == "description" and val:
+                desc = re.sub(r"\s+", " ", val).strip()
+    esc_desc = desc.replace("\\", "\\\\").replace('"', '\\"')
+    clean_fm = f'---\nname: "{name}"\ndescription: "{esc_desc}"\n---\n\n'
+    return name, clean_fm + body.lstrip("\r\n")
+
+
+def _remap_rel_path(rel_posix: str) -> str:
+    if rel_posix == "SKILL.md":
+        return rel_posix
+    p = Path(rel_posix)
+    suf = p.suffix.lower()
+    if suf in _JS_REMAP:
+        return p.with_suffix(".js").as_posix() if suf else f"{rel_posix}.js"
+    if suf in _TXT_REMAP:
+        return (p.with_suffix(".txt") if suf else Path(f"{rel_posix}.txt")).as_posix()
+    return rel_posix
+
+
+def export_portable_skill(
+    skill_dir: Path,
+    out_dir: Path,
+    *,
+    max_zip_entries: int = 88,
+    repo_meta: dict[str, object] | None = None,
+) -> dict[str, object]:
+    """Export a single skill directory into a portable <=max_zip_entries ZIP package."""
+    if repo_meta is not None and not filter_active_source_repos([repo_meta]):
+        raise ValueError("refusing export from archived, disabled, or forked source repository")
+    src = Path(skill_dir).resolve()
+    skill_md = src / "SKILL.md"
+    if not src.is_dir() or not skill_md.is_file() or skill_md.is_symlink():
+        raise ValueError(f"missing SKILL.md in {src}")
+
+    remapped: dict[str, str] = {}
+    files_to_pack: list[tuple[str, bytes]] = []
+    subdirs: set[str] = set()
+    for root, dnames, fnames in os.walk(src, followlinks=False):
+        dnames[:] = sorted(d for d in dnames if d not in _SKIP_NAMES and not (Path(root) / d).is_symlink())
+        for fn in sorted(fnames):
+            if fn in _SKIP_NAMES or fn.endswith(".pyc"):
+                continue
+            fp = Path(root) / fn
+            if fp.is_symlink() or not fp.is_file():
+                continue
+            rel = fp.relative_to(src).as_posix()
+            if rel == "SKILL.md":
+                continue
+            mapped = _remap_rel_path(rel)
+            if mapped != rel:
+                remapped[rel] = mapped
+            parent = Path(mapped).parent.as_posix()
+            if parent != ".":
+                parts = parent.split("/")
+                for i in range(1, len(parts) + 1):
+                    subdirs.add("/".join(parts[:i]) + "/")
+            files_to_pack.append((mapped, fp.read_bytes()))
+
+    skill_name, norm_md = normalize_portable_frontmatter(skill_md.read_text(encoding="utf-8"), src.name)
+    for old_rel, new_rel in sorted(remapped.items(), key=lambda kv: -len(kv[0])):
+        norm_md = norm_md.replace(old_rel, new_rel)
+    files_to_pack.insert(0, ("SKILL.md", norm_md.encode("utf-8")))
+
+    total_entries = len(files_to_pack) + len(subdirs)
+    if total_entries > max_zip_entries:
+        raise ValueError(f"archive entry count {total_entries} exceeds max_zip_entries {max_zip_entries}")
+
+    out_root = Path(out_dir).resolve()
+    out_root.mkdir(parents=True, exist_ok=True)
+    zip_path = out_root / f"{skill_name}.zip"
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for d_entry in sorted(subdirs):
+            zf.writestr(d_entry, b"")
+        for arc_rel, payload in files_to_pack:
+            zf.writestr(arc_rel, payload)
+    return {
+        "ok": True,
+        "skill_name": skill_name,
+        "zip_path": str(zip_path),
+        "file_count": len(files_to_pack),
+        "dir_count": len(subdirs),
+        "total_entries": total_entries,
+        "max_zip_entries": max_zip_entries,
+        "remapped": remapped,
+    }
 
 
 def _sha256(path: Path) -> str:
@@ -174,6 +380,23 @@ def validate_repo_import_manifest(manifest: dict[str, object], *, dest_root: Pat
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+    if raw_args and raw_args[0] == "export-portable":
+        ep = argparse.ArgumentParser(prog="skill_overlay_ctl.py export-portable")
+        ep.add_argument("--skill-dir", type=Path, required=True)
+        ep.add_argument("--out-dir", type=Path, required=True)
+        ep.add_argument("--max-zip-entries", type=int, default=88)
+        ep.add_argument("--repo-meta-json", type=str, default=None)
+        ns = ep.parse_args(raw_args[1:])
+        meta = json.loads(ns.repo_meta_json) if ns.repo_meta_json else None
+        try:
+            rep = export_portable_skill(ns.skill_dir, ns.out_dir, max_zip_entries=ns.max_zip_entries, repo_meta=meta)
+        except ValueError as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, indent=2))
+            return 1
+        print(json.dumps(rep, indent=2))
+        return 0
+
     ap = argparse.ArgumentParser(description="Cross-repo skill overlay & audit helper")
     ap.add_argument("--root", type=Path, default=None)
     ap.add_argument("--list-registry", action="store_true")
@@ -183,7 +406,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--backup-root", action="append", default=[])
     ap.add_argument("--validate-import-manifest", type=Path, default=None)
     ap.add_argument("--dest-root", type=Path, default=None)
-    args = ap.parse_args(argv)
+    args = ap.parse_args(raw_args)
     if args.list_registry:
         print(json.dumps(skill_repo_registry(), indent=2))
         return 0
