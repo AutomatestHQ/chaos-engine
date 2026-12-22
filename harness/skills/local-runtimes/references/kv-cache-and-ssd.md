@@ -38,7 +38,7 @@ For comparison, a non-hybrid 40-layer model with the same GQA width would requir
 ## 4. SSD Prompt Checkpointing (`--ctx-checkpoints` & `--slot-save-path`)
 
 For persistent prompt caches across restarts or multi-turn agent loops, owners can manually configure llama.cpp server flags:
-- `--slot-save-path <dir>`: directory on fast NVMe/SSD for manual/prefix slot snapshots.
+- `--slot-save-path <dir>`: directory on fast NVMe/SSD for persistent slot snapshots; restores warm system/tool-prefix caches in `~200 ms` after stopping and restarting a resident local server across shared-workstation GPU lease handoffs (`gpu_session_guard.py`).
 - `--ctx-checkpoints <N>`: automatic context checkpoints per slot for fast prefix rewind/reuse.
 
 **Hybrid caveat (llama.cpp PR `#26004`):** Gated DeltaNet / hybrid recurrent-attention architectures require recurrent state checkpointing support (addressed around llama.cpp **PR `#26004`**). On builds without that fix, hybrid prefix rewind or partial checkpoint restore can fall back to full prefill or mismatch state; verify `--ctx-checkpoints` behavior on a sample multi-turn prompt before relying on it in production.

@@ -37,14 +37,16 @@ python3 .chaos-engine/skills/local-runtimes/scripts/local-openai-compat/budget.p
 
 ---
 
-## REQ-3 — MoE vs dense offload
+## REQ-3 — MoE vs dense offload & MTP draft-depth regime
 
 | Strategy | Flag | Effect |
 | --- | --- | --- |
 | **Dense GPU offload** | `-ngl <N>` | Layers 0..N on GPU VRAM; rest on CPU/RAM. Simple, predictable VRAM usage. |
-| **MoE expert offload** | `-ot ".ffn_.*_exps.=CPU"` | Routes only the MoE expert feed-forward sub-layers to CPU RAM instead of VRAM, splitting VRAM/RAM pressure and allowing larger effective model sizes on limited GPU memory. |
+| **MoE expert offload** | `-ot ".ffn_.*_exps.=CPU"` | Routes MoE expert feed-forward sub-layers to CPU RAM instead of VRAM, splitting VRAM/RAM pressure on limited GPU memory. |
+| **Hybrid-MoE CPU-expert split** | `--n-cpu-moe <N>` + selective `-ot` + `--lazy-mode on --fit off` + `-fa on -ctk q8_0 -ctv q8_0` | Keeps attention, shared/dense layers, and built-in MTP drafter on GPU while pinning `<N>` expert blocks + `per_layer_token_embd=CPU` in RAM, fitting a `35B-A3B` hybrid linear/full-attention MoE at `65,536` single-slot context (`-np 1`) inside `< 5.2 GiB` VRAM. |
+| **MTP speculative draft depth** | `--spec-type draft-mtp --spec-draft-n-max <2\|4>` | On an unloaded host, shorter draft depth (`n_max = 2` with balanced CPU thread count) reaches higher MTP acceptance (`~77-81%` vs `~64%`) and faster warm decode (`~28 tok/s` vs `~25 tok/s`) than `n_max = 3..4`; under heavy concurrent CPU contention, `n_max = 4` better amortizes CPU scheduling latency. |
 
-When using MoE expert offload, verify that the runtime supports the `-ot` (override-tensor) flag. If it does not, fall back to standard `-ngl` partial offload and document the limitation.
+When using MoE expert offload, verify that the runtime supports `-ot` and `--n-cpu-moe`. If it does not, fall back to standard `-ngl` partial offload and document the limitation.
 
 ---
 
@@ -72,6 +74,14 @@ python3 .chaos-engine/skills/local-runtimes/scripts/local-openai-compat/verify.p
 ```
 
 This sends a structured `tool_calls` request and asserts the response contains valid tool invocation objects. If the model rejects or ignores tool calls, the verify script marks the runtime as unsuitable for agent workloads.
+
+For full agent-host readiness, run the 5-check read-only loopback wire suite:
+
+```text
+python3 .chaos-engine/skills/local-runtimes/scripts/local-openai-compat/verify.py --wire-suite --reasoning-effort low
+```
+
+`--wire-suite` validates (1) `/health` + `/v1/models`, (2) `reasoning_effort` native `tool_calls`, (3) multi-turn `role="tool"` KV cache reuse (`cache_n > 0`), (4) SSE `stream: true` `delta.tool_calls`, and (5) strict `response_format: json_schema`. Note that some model Jinja templates accept only `{off, low, high, xhigh}` and reject `"medium"`; omit `"medium"` from client variant tables when unsupported.
 
 ---
 
