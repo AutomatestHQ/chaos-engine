@@ -140,3 +140,23 @@ def test_r1_regressions(tmp_path):
  assert all("CE-MAIN-CHECKOUT-DENY" in _run(wr,"PreToolUse","Bash",{"command":c}) for c in (f"git --work-tree={mr} --git-dir={wr}/.git restore .",f"git -C {mr} --git-dir={wr}/.git restore .",f"git --git-dir={mr}/.git --work-tree={wr} restore .",f"GIT_WORK_TREE={mr} GIT_DIR={wr}/.git git restore .",f"GIT_DIR={mr}/.git GIT_WORK_TREE={wr} git restore ."))
  assert "Blocked" in _run(tmp_path,"PreToolUse","Write",{"file_path":".mcp.json","content":'{"mcpServers":{"x":{"command":"bunx.cmd","args":["-y","--prefer-offline","foo"]}}}'})
  assert "Blocked" in _run(tmp_path,"PreToolUse","Bash",{"command":'echo \'sandbox_mode = "danger-full-access"\' >> .codex/config.toml'})
+def test_guard_scope_fp(tmp_path):
+ w=lambda p,c:_run(tmp_path,"PreToolUse","Write",{"file_path":p,"content":c})
+ b=lambda c:_run(tmp_path,"PreToolUse","Bash",{"command":c})
+ assert w(".github/workflows/c.yml","x")==""
+ assert w("migrations/1.sql","x")==""
+ assert "CE-R1-FREEZE-DENY" in w("deploy/a.yaml","x")
+ s=tmp_path/".chaos-engine-state";s.mkdir(exist_ok=True);f=s/"scope-freeze.json"
+ f.write_text('{"allowed_prefixes":["src/"]}')
+ assert "CE-R1-FREEZE-DENY" in w(".github/workflows/c.yml","x")
+ assert "CE-R1-FREEZE-DENY" in w("migrations/1.sql","x")
+ f.write_text('{"allowed_prefixes":[".github/workflows/","migrations/"]}')
+ assert w(".github/workflows/c.yml","x")==""
+ assert w("migrations/1.sql","x")==""
+ assert b("echo host deps shaft-mcp")==""
+ assert "CE-MCP-LOOPBACK-001" in b("mcp_server.py --host 0.0.0.0")
+ assert "CE-MCP-LOOPBACK-001" in b('shaft-mcp {"host":"0.0.0.0"}')
+ assert w("G.java","AGPL-3.0")==""
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("pom.xml","agpl-3.0")
+ assert "UNSAFE_WORKER_MODEL_DENY" in b("pip install agpl-3.0")
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("G.java","VLX-Decide-1.0-2B")

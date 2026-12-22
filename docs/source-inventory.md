@@ -96,7 +96,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | email | stdlib | 417,418 | required | all | python | runtime | fails closed |
 | enum | stdlib | 300 | required | all | python | runtime | fails closed |
 | errno | stdlib | 54,55,81,89,91,92,105,106,109,118,149,160,183,224,257,304,429 | required | all | python | runtime | fails closed |
-| fcntl | stdlib | 85,104,118,149,183,185,207,248,297,298,352,425 | required | all | python | runtime | fails closed |
+| fcntl | stdlib | 85,104,118,149,163,183,185,207,248,297,298,352,425 | required | all | python | runtime | fails closed |
 | fnmatch | stdlib | 22,180,332,366,417,418 | required | all | python | runtime | fails closed |
 | functools | stdlib | 268,290 | required | all | python | runtime | fails closed |
 | glob | stdlib | 22,151,180 | required | all | python | runtime | fails closed |

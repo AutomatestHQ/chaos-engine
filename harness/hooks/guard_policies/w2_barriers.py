@@ -10,7 +10,7 @@ _TF=r"(?:^|/)(?:test_[^/]+\.py|[^/]+_test\.py|[^/]+\.(?:spec|test)\.[jt]sx?|[^/]
 _RS={
 "pat":(r"^(?:\*\*\* (?:Update|Add|Delete) File:|\*\*\* Move to:|\+\+\+ b/|--- a/)\s*(.+)$",8),"hcf":(r"(?:^|/)(?:hooks|settings(?:\.local)?|chaos-engine)\.json$",2),
 "wrp":(r"\b(?:powershell|pwsh)(?:\.exe)?\s+(?:-\w+\s+)*-(?:file|command)\b|\b(?:/usr/bin/|/bin/)?(?:ba|z|da)?sh\s+(?:-\w+\s+)*-[a-z]*c\b|\bcmd(?:\.exe)?\s+/c\b",2),
-"svc":(r"mcp_server\.py|chaos[-_ ]control|shaft[-_ ]mcp",2),"bnd":(r"(?:--host|--http|bind|host[\"']?)[= :\"]+([^\s:\"'&,;]+)",2),
+"svc":(r"mcp_server\.py|chaos[-_ ]control|shaft[-_ ]mcp",2),"bnd":(r"(?:--(?:host|http|bind)[= :\"]+|(?:[\"']?(?:host|bind)[\"']?\s*[:=]\s*[\"']?))([^\s:\"'&,;]+)",2),
 "tls":(r"--tls\b|--spki\b|CHAOS_MCP_SPKI|ssl_certfile",2),"ber":(r"(?:CHAOS_MCP_BEARER_TOKEN|--bearer-token)[= ]+[\"']?([^\s\"';&|]+)",0),
 "mut":(r"mcp__(?:chaos[-_]control|shaft)__(?!list_|find_|describe_|get_|read_|doctor|devices|investigate|plan_dry_run|status)([\w.-]+)|\b(shaft\.call_tool|campaign\.execute_approved|execute-leased)\b",2),
 "lse":(r"--(?:lease(?:[-_](?:token|id))?|approval[-_]token)\b",2),"cfg":(r"(?:^|/)"+_CS+"$",2),"shc":(r"(?:>>?|tee\b|sed\s+-i|cp\b|mv\b|install\b)[^\n;&|]{0,200}"+_CS,2),
@@ -21,7 +21,8 @@ _RS={
 "cfr":(r'"(?:allowUnsandboxedCommands|autoAllowBashIfSandboxed|enableAllProjectMcpServers)"\s*:\s*true\b|"failIfUnavailable"\s*:\s*false\b',0),
 "htp":(r'"type"\s*:\s*"http"',2),"spf":(r"\b(?:xdotool|ydotool|osascript|sendinput|overlay\.annotate|mouse_event|keybd_event)\b",2),
 "act":(r"(?:^|__)(?:desktop[._]act|mcp__[^|]*desktop[^|]*act)$",2),
-"bad":(r"vlx-decide|omai-1\.0|qwen2\.5-vl|qwen-research|liquidai/d1-2b|lfm1\.0|agpl-3\.0|agplv3|--trust-remote-code\b|trust_remote_code\s*[:=]\s*true|(?:vllm|llama|worker|uvicorn|gunicorn|dexter|qwen|omniparser)[^\n;&|]{0,200}0\.0\.0\.0|0\.0\.0\.0[^\n;&|]{0,200}(?:--model|worker|vllm)",2),
+"bad":(r"vlx-decide|omai-1\.0|qwen2\.5-vl|qwen-research|liquidai/d1-2b|lfm1\.0|--trust-remote-code\b|trust_remote_code\s*[:=]\s*true|(?:vllm|llama|worker|uvicorn|gunicorn|dexter|qwen|omniparser)[^\n;&|]{0,200}0\.0\.0\.0|0\.0\.0\.0[^\n;&|]{0,200}(?:--model|worker|vllm)",2),
+"agpl":(r"agpl-?3\.0|agplv3",2),"dep":(r"(?:^|/)(?:pom\.xml|package\.json|pyproject\.toml|requirements[^/]*\.txt|Cargo\.toml|go\.mod|build\.gradle(?:\.kts)?)$",2),"code":(r"\.(?:java|py|[jt]sx?|go|rs|md|rst|txt)$",2),
 "vrm":(r"(?:--vram(?:[-_]mib)?|vram_mib|peak_vram_mib)\s*[:= ]+(\d+)",2),"url":(r"https?://[^\s\"'<>;&|]+",2),"car":(r"--(?:secret|account)(?:[= ]+|$)",2),
 "lit":(r"--(?:password|api-key|secret)[= ]+[\"']?(?!\$|vault://|file:)([^\"'\s;&|]+)|\$\{?TEST_ACCOUNT_\w*|%TEST_ACCOUNT_\w*%|\bprintenv\s+TEST_ACCOUNT_|\bos\.environ[^\n]{0,200}TEST_ACCOUNT_|\benv\s*\|\s*grep[^\n]{0,200}TEST_ACCOUNT_",2),
 "pay":(r"\b(?:place[-_]order|payment\.submit|submit[-_]payment)\b|/payments/charges|stripe\.com/v1/charges|\bcheckout\b[^\n]{0,200}(?:submit|pay|confirm)",2),
@@ -34,7 +35,7 @@ _RS={
 "dgt":(r"\bgit\s+((?:(?:--no-pager|--literal-pathspecs|-c\s+"+_QP+r"|(?:--(?:work-tree|git-dir)(?:=|\s+)|-C\s+)"+_QP+r")\s+)*)(clean\s+(?:(?:-[a-zA-Z]+\s+)*(?:-[a-zA-Z]*f|--force))|reset\s+--hard|checkout(?:\s+\S+)?\s+(?:--\s+)?\.|restore\s+(?!(?![^\n;&|]*--worktree)[^\n;&|]*--staged(?:\s|$))(?:\S+\s+)*\.)",2),
 "gfl":(r'(-C|(?i:--work-tree|--git-dir|core\.worktree|GIT_DIR|GIT_WORK_TREE))(?:=|\s+)("[^"]+"|\'[^\']+\'|\S+)',0),"cd":(r"""^(?:(?:command|builtin)\s+)?(?:(?:cd|pushd)\s+|(?:(?:os|process|Dir)\.)?chdir\s*\(?\s*)("[^"]+"|'[^']+'|\S+)""",2),
 "gev":(r"^(?:export\s+)?(GIT_WORK_TREE|GIT_DIR)=(\S+)",0),
-"hb":(r"(?:^|/)(?:deploy|helm|migrations|\.github/workflows)/",2),"sp":(r"&&|\|\||[;&|\r\n]",0),
+"hb":(r"(?:^|/)(?:deploy|helm)/",2),"hbf":(r"(?:^|/)(?:migrations|\.github/workflows)/",2),"sp":(r"&&|\|\||[;&|\r\n]",0),
 }
 class _RM:
  def __getitem__(self,k):return _RC.setdefault(k,re.compile(*_RS[k]))
@@ -221,7 +222,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
   except (ec.EnvelopeContractError,ValueError,TypeError) as e:return f"CE-ENVELOPE-001: {e}"
  if (_R["spf"].search(tn) or _R["spf"].search(cmds)) and (any(str(s.get("phase") or s.get("session_state") or "").upper()=="REVIEWING" for s in (d,ev)) or any((st:=_st(r,"session-state.json")) and str(st.get("state") or st.get("phase") or "").upper()=="REVIEWING" for r in rs)):return "REVIEW_CONFIRM_BYPASS_DENY"
  if _R["act"].search(tn) and (("x" in d and "y" in d) or d.get("coordinates") or d.get("point")) and not str((d.get("observation_envelope") if isinstance(d.get("observation_envelope"),dict) else {}).get("scene_revision") or d.get("scene_revision") or "").strip():return "UNFENCED_COORDINATE_ACT_DENY"
- if nb and (_R["bad"].search(nb) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(nb))):return "UNSAFE_WORKER_MODEL_DENY"
+ if (cmds and _R["agpl"].search(cmds)) or (wr and add and _R["agpl"].search(add) and (any(_R["dep"].search(_sl(p)) for p in ps) or not all(_R["code"].search(_sl(p)) for p in ps))) or (nb and (_R["bad"].search(nb) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(nb)))):return "UNSAFE_WORKER_MODEL_DENY"
  if cmds and (_R["lit"].search(cmds) or ((_R["car"].search(cmds) or "secret" in d or "account" in d) and (pin:=_orig(str(d.get("sut_origin") or d.get("base_origin") or ev.get("sut_origin") or ev.get("base_origin") or (om.group(1) if (om:=_R["ofl"].search(cmds)) else "")))) and any((o:=_orig(u)) and o!=pin for u in _R["url"].findall(cmds+" "+str(d.get("url") or d.get("target_url") or ""))))):return "SUT_CROSS_ORIGIN_SECRET_DENY"
  md,cl=str(d.get("mode") or ev.get("mode") or ev.get("phase") or "").casefold(),cmds.casefold()
  if cmds and (_R["pay"].search(cmds) or ("explor" in md+cl and ("card" in cl or "pan" in cl) and any((g:=re.sub(r"[ -]","",m.group(1))) not in _TPAN and _luhn(g) for m in _R["pan"].finditer(cmds)))):return "EXPLORATORY_PAYMENT_SUBMIT_DENY"
@@ -259,15 +260,16 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
       ts.append(q)
       if fl.lower() not in {"--git-dir","git_dir"}:t=q
      if any(not (gt:=_git(tc.resolve()))[1] and gt[0]==gw[0] for tc in (*ts,t)):return "CE-MAIN-CHECKOUT-DENY"
- if wr and any(_R["hb"].search(_sl(rp)) for rp in ps):
+ if wr:
   for rp in ps:
-   if _R["hb"].search(nm:=_sl(rp)):
+   nm=_sl(rp);hb=_R["hb"].search(nm)
+   if hb or _R["hbf"].search(nm):
     try:rel=(Path(rp) if Path(rp).is_absolute() else cp/rp).resolve().relative_to(rt).as_posix()
     except (OSError,ValueError):rel=nm.lstrip("./")
-    ok=False
+    ok=not hb
     for base in rs:
      if (fr:=_st(base,"scope-freeze.json")) is not None:ok=isinstance(fp:=fr.get("allowed_prefixes"),list) and any(rel==str(x).strip("/") or rel.startswith(str(x).strip("/")+"/") for x in fp if str(x).strip());break
-     if (ls:=_st(base,"mobile-gate-lease.json")) is not None:nw=time.time();ia,ex=ls.get("issued_at"),ls.get("expires_at");ok=_on(ia) and _on(ex) and ia<=nw+5 and ex>nw and 0<(ex-ia)<=300.5;break
+     if hb and (ls:=_st(base,"mobile-gate-lease.json")) is not None:nw=time.time();ia,ex=ls.get("issued_at"),ls.get("expires_at");ok=_on(ia) and _on(ex) and ia<=nw+5 and ex>nw and 0<(ex-ia)<=300.5;break
     if not ok:return "CE-R1-FREEZE-DENY"
  pol,err=_hpol(cp)
  if err:return err

@@ -2,6 +2,10 @@
 from __future__ import annotations
 import hashlib, json, os, re, sqlite3, time
 from pathlib import Path
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 KINDS = frozenset({"decision", "constraint", "file_state", "tool_evidence", "open_gap"})
 MAX_COMPACTION_RETRIES_PER_TURN = 1
 CHECKPOINT_OUTPUT_TOKENS = 8192
@@ -115,30 +119,39 @@ def confine(root: Path, candidate: Path) -> Path:
     target = Path(candidate).resolve(strict=False)
     target.relative_to(root_real)
     return target
+def _load_read_rows(state: Path) -> list[dict]:
+    try: data = json.loads(state.read_text(encoding="utf-8")) if state.is_file() else []
+    except (OSError, ValueError, TypeError): return []
+    return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
 def record_read(state: Path, session_id: str, path: Path) -> dict:
-    path = Path(path)
+    path, state = Path(path), Path(state)
     st = path.stat()
     rec = {"session_id": session_id, "realpath": str(path.resolve()), "read_at_ms": int(time.time() * 1000), "mtime_ns": st.st_mtime_ns, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
-    state = Path(state)
     state.parent.mkdir(parents=True, exist_ok=True)
-    rows = json.loads(state.read_text(encoding="utf-8")) if state.is_file() else []
-    rows = [r for r in rows if not (r.get("session_id") == session_id and r.get("realpath") == rec["realpath"])]
-    rows.append(rec)
-    state.write_text(json.dumps(rows), encoding="utf-8")
-    os.chmod(state, 0o600)
+    lk = open(state.parent / ".rf.lock", "a+", encoding="utf-8") if fcntl else None
+    tmp = ""
+    try:
+        if lk: fcntl.flock(lk.fileno(), fcntl.LOCK_EX)
+        rows = [r for r in _load_read_rows(state) if not (r.get("session_id") == session_id and r.get("realpath") == rec["realpath"])] + [rec]
+        tmp = str(state.parent / f".rf-{os.getpid()}-{os.urandom(6).hex()}.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as tf: json.dump(rows, tf)
+        os.chmod(tmp, 0o600); os.replace(tmp, state); tmp = ""
+    finally:
+        if tmp:
+            try: os.unlink(tmp)
+            except OSError: pass
+        if lk:
+            try: fcntl.flock(lk.fileno(), fcntl.LOCK_UN)
+            finally: lk.close()
     return rec
 def stale_write(state: Path, session_id: str, path: Path) -> str:
-    path = Path(path)
-    if not path.is_file() or not Path(state).is_file():
-        return ""
+    path, state = Path(path), Path(state)
+    if not path.is_file() or not state.is_file(): return ""
     real = str(path.resolve())
-    rows = json.loads(Path(state).read_text(encoding="utf-8"))
-    prev = next((r for r in rows if r.get("session_id") == session_id and r.get("realpath") == real), None)
-    if not prev:
-        return ""
-    st = path.stat()
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    if st.st_mtime_ns != prev.get("mtime_ns") or digest != prev.get("sha256"):
+    prev = next((r for r in _load_read_rows(state) if r.get("session_id") == session_id and r.get("realpath") == real), None)
+    if not prev: return ""
+    if path.stat().st_mtime_ns != prev.get("mtime_ns") or hashlib.sha256(path.read_bytes()).hexdigest() != prev.get("sha256"):
         return f"CE_STALE_FILE_WRITE: {path} modified since last read"
     return ""
 def headless_env(base: dict | None = None) -> dict:
@@ -277,7 +290,7 @@ def file_access_guard(tool_name: str, tool_input: object, cwd: Path, session_id:
     sid = session_id or "hook"
     state = read_state_path(root)
     reads = kind in {"read", "readfile", "viewfile", "view", "grep", "grepsearch"}
-    writes = kind in {"write", "edit", "multiedit", "applypatch", "patch", "writefile", "strreplace"}
+    writes = kind in {"write", "edit", "editfile", "multiedit", "applypatch", "patch", "writefile", "strreplace"}
     for raw in paths:
         try:
             resolved = confine_claimed(root, Path(raw).expanduser())
