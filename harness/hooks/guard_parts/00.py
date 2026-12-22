@@ -1443,6 +1443,9 @@ def _safety_pretool_reason(
     bundle = generated_bundle_edit_reason(tool_name, tool_input, commands, root=cwd)
     if bundle:
         return bundle
+    sink = ide_git_sink_reason(tool_name, tool_input, root=cwd)
+    if sink:
+        return sink
     raw_vault = raw_vault_immutable_reason(tool_name, tool_input, commands, root=cwd)
     if raw_vault:
         return raw_vault
@@ -1660,6 +1663,42 @@ def generated_bundle_edit_reason(
     for command in commands:
         if isinstance(command, str) and _command_writes_generated_bootstrap(command, root):
             return _BUNDLE_EDIT_DENIAL
+    return ""
+_SINK_DENIAL = "IDE or git execution sink write denied"
+def ide_git_sink_reason(tool_name: str, tool_input: object, root: Path | None = None) -> str:
+    """Deny edit-tool writes to IDE and git execution sinks."""
+    kind = re.sub(r"[^a-z]", "", tool_name.casefold())
+    if kind not in _EDIT_TOOL_KINDS or not isinstance(tool_input, dict):
+        return ""
+    proj = (Path(root) if root is not None else Path.cwd()).resolve()
+    paths = [str(tool_input.get(key)) for key in _PATH_KEYS if isinstance(tool_input.get(key), str)]
+    for key in ("patch", "diff", "input"):
+        blob = tool_input.get(key)
+        if isinstance(blob, str):
+            paths.extend(line.split(None, 1)[-1].split("\t", 1)[0] for line in blob.splitlines() if line.startswith(("+++ ", "--- ")))
+            break
+    for raw in paths:
+        text_path = raw.replace("\\", "/").strip().strip("\"'")
+        if text_path.startswith(("a/", "b/")):
+            text_path = text_path[2:]
+        if not text_path:
+            continue
+        candidate = Path(text_path)
+        resolved = (candidate if candidate.is_absolute() else proj / candidate).resolve()
+        try:
+            rel = resolved.relative_to(proj).as_posix()
+        except ValueError:
+            continue
+        sink = (
+            rel == ".vscode" or rel.startswith(".vscode/")
+            or rel.endswith(".code-workspace")
+            or rel == ".idea" or rel.startswith(".idea/")
+            or rel == ".git" or rel.startswith(".git/")
+            or rel == ".grok" or rel.startswith(".grok/")
+            or rel.startswith(".github/workflows/")
+        )
+        if sink:
+            return _SINK_DENIAL
     return ""
 _RAW_IMMUTABLE_DENIAL = (
     "Overlay raw/ sources are immutable. Write compiled notes or corrections into <overlay>/wiki/ instead."

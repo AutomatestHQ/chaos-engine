@@ -14,3 +14,5 @@ Prefer a healthy first-party CLI; no graphify MCP, no GitHub MCP while `gh` is h
 5. Stop a heavy lease with `chaos-engine tool mcp session stop <server>`.
 
 `disableTools`/`enableTools` hide tools and fail `call` with `MCP_TOOL_DISABLED_BY_POLICY`; `toolsOverride` sets sanitized descriptions/hints. Errors are scrubbed. Host `.mcp.json` only for interactive OAuth; no proxy or host-invoke wrapper.
+
+No docs MCP lease, or it returns 429/5xx/refused: follow [prefer-cli-over-mcp](../../references/prefer-cli-over-mcp.md) (`Accept: text/markdown`, `/llms.txt`, never `llms-full.txt`).

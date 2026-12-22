@@ -1,0 +1,28 @@
+title = "chaos-engine"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic secret-scanner fixtures used only by tests"
+regexTarget = "secret"
+regexes = [
+  '''^sk\-abc1234567890XYZ$''',
+  '''^sk\-plantedsecret99$''',
+  '''^AbCdEfGhIjKlMnOpQrStUvWx123456$''',
+  '''^ghp_1234567890abcdef$''',
+  '''^ghp_1234567890abcdef\.$''',
+  '''^ghp_1234567890abcd$''',
+  '''^sk\-ant\-oa123$''',
+  '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0$''',
+  '''^c2VjcmV0MTIzNA=$''',
+  '''^ghp_1234567890abcdefghijKLMNOPQR$''',
+  '''^abcd1234efgh5678ijkl$''',
+  '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkw\.sig$''',
+  '''^eyJhbGciOiJSUzI1NiJ9\.eyJpc3MiOiJ0ZXN0In0\.sig$''',
+  '''^x9KmP2qR7vL4nW8zB3cF6yT1$''',
+  '''^e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855$''',
+  '''^MyS3cr3tPassw0rd99$''',
+  '''^topSecretVal211$''',
+  '''^no\.such\.key=NO_SUCH_VAR$''',
+]
