@@ -814,51 +814,35 @@ _UNPUSHED_PROMPT_RE = _LazyPattern(
     re.IGNORECASE,
 )
 _LOCAL_KEEP_RE = _LazyPattern(r"\b(?:local only|local-only)\b", re.IGNORECASE)
-_KEEP_NEGATION_RE = _LazyPattern(
-    r"\b(?:do not|don't|never|not|cannot|can't|won't|wouldn't|shouldn't|mustn't|needn't|isn't|aren't|wasn't|weren't|avoid)\b",
-    re.IGNORECASE,
-)
+_KEEP_NEGATION_RE = _LazyPattern(r"\b(?:do not|don't|never|not|no|none|nothing|neither|nor|cannot|can't|won't|wouldn't|shouldn't|mustn't|needn't|isn't|aren't|wasn't|weren't|avoid|without|stop|skip)\b", re.IGNORECASE)
 _KEEP_WORD_RE = _LazyPattern(r"\bkeep\b", re.IGNORECASE)
-_KEEP_FILLER_RE = _LazyPattern(
-    r"^(?:[\s,]|in|any|case|under|circumstances?|by|means|absolutely|ever|please|just|the|a|an)*$",
-    re.IGNORECASE,
-)
-_KEEP_TAIL_NEGATION_RE = _LazyPattern(
-    r"^\s*(?:(?:is|are|was|were)\s+not|(?:isn't|aren't|wasn't|weren't))\s+(?:required|allowed|wanted|needed)\b|^\s*(?:is|are)\s+not\b",
-    re.IGNORECASE,
-)
-_ALLOW_PUSH_PROMPT_RE = _LazyPattern(
-    r"\b(?:ok to push|allow push|push now|create draft pr|open pr)\b",
-    re.IGNORECASE,
-)
+_KEEP_FILLER_RE = _LazyPattern(r"^(?:[\s,]|in|any|case|under|circumstances?|by|means|absolutely|ever|please|just|the|a|an)*$", re.IGNORECASE)
+_KEEP_TAIL_NEGATION_RE = _LazyPattern(r"^\s*(?:(?:is|are|was|were|should|must|can|could|will|would)\s+not|(?:isn't|aren't|wasn't|weren't|shouldn't|mustn't|can't|couldn't|won't|wouldn't))\b|^\s*(?:is|are)\s+not\b", re.IGNORECASE)
+_ALLOW_PUSH_PROMPT_RE = _LazyPattern(r"\b(?:ok to push|allow push|push now|create draft pr|open pr)\b", re.IGNORECASE)
 def _keep_phrase_negated(prompt: str, start: int, end: int) -> bool:
-    """True when a negation governs this keep-local phrase, not a nearby unrelated clause."""
-    boundary = max(prompt.rfind(mark, 0, start) for mark in ".;!?\n")
-    before = prompt[boundary + 1 : start]
+    before = prompt[max(prompt.rfind(m, 0, start) for m in ".;!?\n") + 1 : start]
     cues = list(_KEEP_NEGATION_RE.finditer(before))
     if cues:
         between = before[cues[-1].end() :]
         keep = _KEEP_WORD_RE.search(between)
-        if keep is None or _KEEP_FILLER_RE.search(between[: keep.start()]):
+        gap = between[: keep.start()] if keep else between
+        if (keep is None or _KEEP_FILLER_RE.search(gap)) and not (keep and cues[-1].group(0).casefold().replace("\u2019", "'") == "no" and _KEEP_FILLER_RE.search(gap)):
             return True
-    tail_end = len(prompt)
-    for mark in ".;!?\n":
-        found = prompt.find(mark, end)
-        if found != -1:
-            tail_end = min(tail_end, found)
-    return bool(_KEEP_TAIL_NEGATION_RE.search(prompt[end:tail_end]))
+    hi = len(prompt)
+    for m in ".;!?\n":
+        i = prompt.find(m, end)
+        if i != -1 and not (m in "?!" and re.match(r"\s*(?:no|nope|nah)\b", prompt[i + 1 :], re.IGNORECASE)):
+            hi = min(hi, i)
+    tail = prompt[end:hi]
+    return bool(_KEEP_TAIL_NEGATION_RE.search(tail) or re.search(r"^\s*[?!. ,:-]*\s*(?:no|nope|nah)\b", tail, re.IGNORECASE))
 def _unpushed_directive_present(prompt: str) -> bool:
-    """Arm on an affirmative keep-unpushed phrase. A negated keep-local phrase does not arm."""
     if not isinstance(prompt, str) or not _UNPUSHED_PROMPT_RE.search(prompt):
         return False
     prompt = prompt.replace("\u2019", "'").replace("\u2018", "'")
-    pieces: list[str] = []
-    cursor = 0
-    for match in _LOCAL_KEEP_RE.finditer(prompt):
-        if _keep_phrase_negated(prompt, match.start(), match.end()):
-            pieces.append(prompt[cursor:match.start()])
-            pieces.append(" ")
-            cursor = match.end()
+    pieces, cursor = [], 0
+    for m in _LOCAL_KEEP_RE.finditer(prompt):
+        if _keep_phrase_negated(prompt, m.start(), m.end()):
+            pieces += [prompt[cursor:m.start()], " "]; cursor = m.end()
     pieces.append(prompt[cursor:])
     return bool(_UNPUSHED_PROMPT_RE.search("".join(pieces)))
 def _apply_prompt_execution_directives(prompt: str, session_id: str, project: Path) -> None:
