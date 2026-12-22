@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Pin owner-accepted `design_qc.py --help` count 174 and live `SIZE_CAP` 21,000,192 B (`#1196`, `#1197`).
 - Review binding, quality gates, changelog fragments, and env-file export (`#970`).
 - Distilled specs and references (`#960`–`#967`).
 - Retrospective distillation and stale store refresh (`#968`).

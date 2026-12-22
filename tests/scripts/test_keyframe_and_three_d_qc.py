@@ -1,6 +1,6 @@
 """Unit tests for keyframe_qc.py (#1167) and three_d_qc.py (#1166)."""
 from __future__ import annotations
-import gzip, importlib.util, json, struct, subprocess, sys, tempfile, unittest
+import gzip, importlib.util, json, re, struct, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -139,7 +139,11 @@ class ThreeDMeshAndSplatQCTests(unittest.TestCase):
  def test_help_exposes_new_commands(self) -> None:
   hp = subprocess.run([sys.executable, str(DS / "design_qc.py"), "--help"], capture_output=True, text=True, check=False)
   self.assertEqual(hp.returncode, 0)
-  for c in ("keyframe-curve-qc", "mesh-glb-qc", "splat-qc"): self.assertIn(c, hp.stdout)
+  for c in ("keyframe-curve-qc", "mesh-glb-qc", "splat-qc", "harakat"): self.assertIn(c, hp.stdout)
+  listed = re.search(r"\{([^}]+)\}", hp.stdout)
+  self.assertIsNotNone(listed)
+  cmds = [c.strip() for c in listed.group(1).split(",") if c.strip()]
+  self.assertEqual(len(cmds), 174)
 
 if __name__ == "__main__":
  unittest.main()
