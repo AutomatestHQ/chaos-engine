@@ -330,7 +330,7 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
     assert cp.check_course_preflight({"ai_disclosure_present": False, "pricing": {"amount": -5, "coupon_expires": "2020-01-01"}, "chapters": [{"id": "01", "caption_path": "", "lufs": -30.0, "deck": {"width": 1280, "height": 720, "fg": "#777777", "bg": "#666666"}}]}, today="2026-12-09")["status"] == "FAIL"
     assert "course-studio" in (ROOT / "harness" / "runtime" / "install_options.py").read_text(encoding="utf-8")
     import http.server, threading, urllib.parse, urllib.request, zipfile
-    assert sp.parse_drive_id("https://drive.google.com/drive/folders/1IX7VL4j0M1-AJmmV5lJAmg9RvqvVi4sJ") == "1IX7VL4j0M1-AJmmV5lJAmg9RvqvVi4sJ"
+    assert sp.parse_drive_id("https://drive.google.com/drive/folders/1EXAMPLE_DRIVE_FOLDER_ID_000000000") == "1EXAMPLE_DRIVE_FOLDER_ID_000000000"
     diag = sp.oauth_preflight_diagnostics("proj-123")
     assert "auth/audience?project=proj-123" in diag and "drive.googleapis.com?project=proj-123" in diag
     assert "-vn" in sp.build_audio_only_stem_args(tmp_path / "in.mp4", tmp_path / "out.m4a", 45.0)

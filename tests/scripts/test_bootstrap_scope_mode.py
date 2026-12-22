@@ -54,7 +54,7 @@ def _isolated(home: Path, data: Path):
             else:
                 os.environ[key] = value
 def _git(project: Path, *args: str) -> None:
-    subprocess.run(["git", "-c", "user.email=Mohab.MohieElDeen@outlook.com", "-c", "user.name=Mohab Mohie", "-C", str(project), *args, ], check=True, capture_output=True, text=True)
+    subprocess.run(["git", "-c", "user.email=dev@example.com", "-c", "user.name=Example Dev", "-C", str(project), *args, ], check=True, capture_output=True, text=True)
 def _fake_download(*_args, **_kwargs):
     _fake_download.last_root_layout = False
     _fake_download.last_actions = []
