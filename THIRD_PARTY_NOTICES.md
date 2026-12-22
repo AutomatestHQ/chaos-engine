@@ -186,6 +186,9 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **CopilotKit/OpenBot** — `MIT`, `32234bbf7dee`, 0 lines copied; CopilotKit Intelligence rejected
 - **EL4CTEO/fast-anything** — `MIT OR Apache-2.0`, ©2026 EL4CTEO, `v3.1.1@54f0e8df12e40df5ce621f507cb07c34edaab89a`, https://github.com/EL4CTEO/fast-anything
 - **EL4CTEO/shrink-anything** — `MIT`, ©2026 EL4CTEO, `v0.5.5@49383f36ca29eb0661ff811a4fc7fb868b9d9c9d`, https://github.com/EL4CTEO/shrink-anything
+- **Genymobile/scrcpy** — `Apache-2.0`, https://github.com/Genymobile/scrcpy. No server binary is bundled. A referenced release must use that official URL and a SHA-256 pin.
+- **google-gemini/gemini-api-cli** `v0.8.0` at `fe2a5f41a460cb5a04792f4b923435d5ad554fdd` — `Apache-2.0`, https://github.com/google-gemini/gemini-api-cli. Ideas only. 0 lines copied.
+- **google-gemini/gemini-skills** `v2.16.0` at `f4f25e3c8b55af599231b0a00f97dfd56d031cb2` — `Apache-2.0`, https://github.com/google-gemini/gemini-skills. Ideas only. 0 lines copied.
 - **juansebsol/re-pixel** — `MIT OR Apache-2.0`, `v0.4.0@a4ff16ad4267f2ca7a805530013e8f25a57077f8`, `main@f17d565da3aff6335e4f3974cc9883424659a4e5`, 0 lines copied, https://github.com/juansebsol/re-pixel
 - **lymvista/DeskDive** — `MIT OR Apache-2.0`, ©2026 DeskDive contributors, `v0.4.1@b1b87d6e89bda2c56e8cc65ac1897bc49fd29f28`, https://github.com/lymvista/DeskDive
 - **milenvk/agentic-eda** — `Apache-2.0`, `main@7ab1e8e7877e8693f2bb3c4730bed5e19e24a33e`, https://github.com/milenvk/agentic-eda
@@ -195,18 +198,9 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **pierridotite/explore-compile-replay** — `Apache-2.0`, ©2026 Pierre Raffalli, `v0.1.0@f7a7799f29745d7f44a4ba32f8430c12dd7b7d77`, Zenodo `10.5281/zenodo.24565285` / `10.5281/zenodo.24565053`, https://github.com/pierridotite/explore-compile-replay
 - **pierridotite/mobile-agent-testers** — `MIT`, ©2026 Pierre Raffalli, `v0.2+@5d074950fee0af87d59f8dab672f743bbe536191`, https://github.com/pierridotite/mobile-agent-testers
 - **pierridotite/web-agent-testers** — `MIT`, ©2026 Pierre Raffalli, `v0.2.0@af8259752a2d8677729275ee9f6a389a05f626a5`, https://github.com/pierridotite/web-agent-testers
+- **RikkaApps/Shizuku** — `Apache-2.0`, https://github.com/RikkaApps/Shizuku. No APK is bundled. A referenced release must use that official URL and a SHA-256 pin.
 - **scip-code/scip** — `Apache-2.0`, https://github.com/scip-code/scip
+- **Shizuku-API** — `MIT`, https://github.com/RikkaApps/Shizuku-API. No library is bundled.
 - **SteelmanLabs/Dexter-1-0.8B** — `Apache-2.0`, https://huggingface.co/SteelmanLabs/Dexter-1-0.8B
 - **storytold/filmcraft** — `v0.21.1` study pin; **openfilm/openfilm** `v0.5.8@8c509d6`; **heygen-com/hyperframes** `v0.10.52`; **AcademySoftwareFoundation/OpenTimelineIO** `v0.18.1@94e1ad6`; 0 lines copied
 - **UnderSpecBench** — `arXiv:2607.02294v1`, https://arxiv.org/abs/2607.02294v1
-
-## Google Gemini skills and API CLI (ideas only, Apache-2.0)
-
-- **google-gemini/gemini-skills** `v2.16.0` at `f4f25e3c8b55af599231b0a00f97dfd56d031cb2` — `Apache-2.0`, https://github.com/google-gemini/gemini-skills. Ideas only. 0 lines copied.
-- **google-gemini/gemini-api-cli** `v0.8.0` at `fe2a5f41a460cb5a04792f4b923435d5ad554fdd` — `Apache-2.0`, https://github.com/google-gemini/gemini-api-cli. Ideas only. 0 lines copied.
-
-## Shizuku and scrcpy (attribution only)
-
-- **RikkaApps/Shizuku** — `Apache-2.0`, https://github.com/RikkaApps/Shizuku. No APK is bundled. A referenced release must use that official URL and a SHA-256 pin.
-- **Shizuku-API** — `MIT`, https://github.com/RikkaApps/Shizuku-API. No library is bundled.
-- **Genymobile/scrcpy** — `Apache-2.0`, https://github.com/Genymobile/scrcpy. No server binary is bundled. A referenced release must use that official URL and a SHA-256 pin.
