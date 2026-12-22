@@ -37,7 +37,7 @@ class InventoryDriftTests(unittest.TestCase):
         for required in ("IC-01", "IC-02", "IC-03", "IC-04", "IC-05", "IC-06", "IC-07", "IC-10"):
             self.assertIn(required, ids)
 def _git(project: Path, *args: str) -> None:
-    subprocess.run(["git", "-c", "user.email=Mohab.MohieElDeen@outlook.com", "-c", "user.name=Mohab Mohie", "-C", str(project), *args, ], check=True, capture_output=True, text=True, )
+    subprocess.run(["git", "-c", "user.email=dev@example.com", "-c", "user.name=Example Dev", "-C", str(project), *args, ], check=True, capture_output=True, text=True, )
 class PlacementTests(unittest.TestCase):
     def test_block_is_first_and_a_second_merge_is_identical(self):
         block = HOSTS.instruction_block()
