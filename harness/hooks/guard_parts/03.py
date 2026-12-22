@@ -815,11 +815,14 @@ _UNPUSHED_PROMPT_RE = _LazyPattern(
 )
 _LOCAL_KEEP_RE = _LazyPattern(r"\b(?:local only|local-only)\b", re.IGNORECASE)
 _KEEP_NEGATION_RE = _LazyPattern(
-    r"\b(?:do not|don't|never|not|cannot|can't|won't|wouldn't|shouldn't|mustn't|needn't|avoid)\b",
+    r"\b(?:do not|don't|never|not|cannot|can't|won't|wouldn't|shouldn't|mustn't|needn't|isn't|aren't|wasn't|weren't|avoid)\b",
     re.IGNORECASE,
 )
 _KEEP_WORD_RE = _LazyPattern(r"\bkeep\b", re.IGNORECASE)
-_KEEP_FIRST_WORD_RE = _LazyPattern(r"[A-Za-z']+", re.IGNORECASE)
+_KEEP_FILLER_RE = _LazyPattern(
+    r"^(?:[\s,]|in|any|case|under|circumstances?|by|means|absolutely|ever|please|just|the|a|an)*$",
+    re.IGNORECASE,
+)
 _KEEP_TAIL_NEGATION_RE = _LazyPattern(
     r"^\s*(?:(?:is|are|was|were)\s+not|(?:isn't|aren't|wasn't|weren't))\s+(?:required|allowed|wanted|needed)\b|^\s*(?:is|are)\s+not\b",
     re.IGNORECASE,
@@ -835,10 +838,8 @@ def _keep_phrase_negated(prompt: str, start: int, end: int) -> bool:
     cues = list(_KEEP_NEGATION_RE.finditer(before))
     if cues:
         between = before[cues[-1].end() :]
-        if _KEEP_WORD_RE.search(between) is None:
-            return True
-        first = _KEEP_FIRST_WORD_RE.search(between)
-        if first is not None and first.group(0).casefold() == "keep":
+        keep = _KEEP_WORD_RE.search(between)
+        if keep is None or _KEEP_FILLER_RE.search(between[: keep.start()]):
             return True
     tail_end = len(prompt)
     for mark in ".;!?\n":
