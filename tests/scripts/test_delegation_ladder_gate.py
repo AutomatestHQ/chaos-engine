@@ -971,6 +971,44 @@ class SingleModeDelivery679Test(unittest.TestCase):
             )
             self.assertEqual("orchestrated", GATE.execution_mode(root, session_id="fresh-sid"))
             self.assertFalse(gate.is_unpushed("fresh-sid", root=root))
+
+            # Negated keep-local phrases must not arm; affirmative phrases still must.
+            for sid, prompt, armed in (
+                ("neg-sid", "Never leave requested changes local only", False),
+                ("neg-hyphen", "never local-only", False),
+                ("neg-make", "NEVER make requested changes local only", False),
+                ("neg-cannot", "cannot leave requested changes local only", False),
+                ("neg-tail", "local only is not required", False),
+                ("neg-contr", "local only isn't required", False),
+                ("neg-wont", "won't leave requested changes local only", False),
+                ("neg-fill", "Do not, under any circumstances, leave requested changes local only", False),
+                ("neg-should", "shouldn't leave requested changes local only", False),
+                ("neg-was", "local only wasn't required", False),
+                ("neg-keep", "Do not in any case keep changes local only", False),
+                ("neg-isn't", "this isn't local only", False),
+                ("neg-no", "no local only changes", False),
+                ("neg-not", "not local only", False),
+                ("neg-nothing", "nothing local only", False),
+                ("neg-without", "without local only", False),
+                ("neg-dont-leave", "don't leave this local only", False),
+                ("neg-avoid", "avoid local only", False),
+                ("neg-stop", "stop making it local only", False),
+                ("neg-none", "none of this is local only", False),
+                ("neg-nohyphen", "no local-only", False),
+                ("neg-tail-no", "local only? no", False),
+                ("neg-cant-keep", "can't keep this local only", False),
+                ("aff-sid", "keep changes local only", True),
+                ("aff-forget", "Do not forget to keep changes local only", True),
+                ("aff-never-push", "never push this", True),
+                ("both-sid", "Never leave requested changes local only; keep unpushed", True),
+                ("deny-sid", "do not push", True),
+            ):
+                guard._prompt_entry({"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": sid, "prompt": prompt}, "UserPromptSubmit", sid, "claude")
+                self.assertEqual(armed, gate.is_unpushed(sid, root=root), prompt)
+                if sid == "neg-sid":
+                    for cmd in ("git push origin HEAD", "gh pr create --draft --title x --body y"):
+                        ev = {"hook_event_name": "PreToolUse", "cwd": str(root), "session_id": "neg-sid", "tool_name": "Bash", "tool_input": {"command": cmd}}
+                        self.assertNotIn("unpushed mode", guard._safety_pretool_reason(ev, "PreToolUse", (cmd,)))
             gate.arm_unpushed("default", root=root)
             self.assertTrue(gate.is_unpushed("other-session", root=root))
 
@@ -1477,10 +1515,10 @@ def test_980_reviewer_prompt_and_session_receipt_isolation(tmp_path: Path) -> No
     # Legacy shared delegation-receipt.json must not bleed into a session-scoped caller.
     _wt(GATE.receipt_path(repo), json.dumps({"rung": "free", "root": repo.resolve().as_posix(), "recorded_at": 1_000.0}))
     assert GATE.load_receipt(repo, now=1_001.0) is not None
-    assert GATE.load_receipt(repo, now=1_001.0, session_id="sess-isolated-980") is None
-    assert GATE.live_receipts(repo, now=1_001.0, session_id="sess-isolated-980") == []
+    assert GATE.load_receipt(repo, now=1_001.0, session_id="sess-iso-980") is None
+    assert GATE.live_receipts(repo, now=1_001.0, session_id="sess-iso-980") == []
     with mock.patch.dict(os.environ, {"CHAOS_ENGINE_ALLOW_LEGACY_RECEIPT": "1"}):
-        assert len(GATE.live_receipts(repo, now=1_001.0, session_id="sess-isolated-980")) == 1
+        assert len(GATE.live_receipts(repo, now=1_001.0, session_id="sess-iso-980")) == 1
     assert GATE.load_receipt(repo, now=1_001.0, session_id="   ") is None
     assert GATE.live_receipts(repo, now=1_001.0, session_id="   ") == []
     assert GATE._receipt_for_outcome(repo, session_id="   ") == (None, "no receipt")
