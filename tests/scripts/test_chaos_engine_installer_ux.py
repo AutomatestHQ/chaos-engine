@@ -2097,7 +2097,7 @@ class InstallerPalaceAndIgnoreTests(unittest.TestCase):
         self.assertIsNone(finding)
     def test_research_note_scrubs_the_captured_hostname(self):
         text = (ROOT / "docs/research/2026-11-21-installer-revamp/research-full.md").read_text(encoding="utf-8")
-        self.assertNotIn("Owner-Workstation-Host", text)
+        self.assertNotRegex(text, r"(?i)rog-zephyrus|ga401qm")
         self.assertIn("<user>@<host>", text)
 if __name__ == "__main__":
     unittest.main()
