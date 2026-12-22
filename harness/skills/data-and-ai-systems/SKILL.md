@@ -17,6 +17,7 @@ Data pipelines and production AI. Load ONE card.
 | --- | --- |
 | Data pipelines and contracts | [data-pipelines-contracts.md](references/data-pipelines-contracts.md) |
 | AI/LLM/agent architecture | [ai-llm-agent-architecture.md](references/ai-llm-agent-architecture.md) |
+| Local voice/TTS fine-tuning & blind eval | [voice-cloning-and-blind-eval.md](references/voice-cloning-and-blind-eval.md) |
 
 ## Rules
 
