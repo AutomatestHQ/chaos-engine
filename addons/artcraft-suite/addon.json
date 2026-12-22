@@ -1,10 +1,1 @@
-{
-  "schemaVersion": 1,
-  "kind": "addon",
-  "name": "artcraft-suite",
-  "title": "ArtCraft suite",
-  "description": "Zero-LLM CLI/MCP provisioner, consent-gated craft-ai-mcp gateway setup, 4 ChaosEngine-only skills, and upstream pointers/sync to the 26 canonical MIT OR Apache-2.0 Craft skills in storytold/craft-ai-integrations.",
-  "useWhen": "installing or driving ArtCraft photo, RAW, video, motion, 2D animation, deck, vector, layout, UI, PDF, office, CAD, 3D, audio, or AI tools via CLI or MCP",
-  "requires": [],
-  "router": "SKILL.md"
-}
+{"schemaVersion":1,"kind":"addon","name":"artcraft-suite","title":"ArtCraft suite","description":"Zero-LLM CLI/MCP provisioner, consent-gated craft-ai-mcp gateway setup, 4 ChaosEngine-only skills, and upstream pointers/sync to the 26 canonical MIT OR Apache-2.0 Craft skills in storytold/craft-ai-integrations.","useWhen":"installing or driving ArtCraft photo, RAW, video, motion, 2D animation, deck, vector, layout, UI, PDF, office, CAD, 3D, audio, or AI tools via CLI or MCP","requires":[],"router":"SKILL.md"}

@@ -16,6 +16,9 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urljoin, urlparse
 import runtime.user_overlay as user_overlay
+from runtime.bitemporal_graph import GraphStore
+from runtime.delta_indexer import sync as sync_delta
+from runtime.repo_packer import pack as pack_repo
 SHINGLE_SIZE = 5
 SHINGLE_THRESHOLD = 0.8
 PAGE_CAP = 20
@@ -906,7 +909,8 @@ def write_promotion(project: Path, report: dict) -> Path:
     return path
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tool.py explore")
-    parser.add_argument("command", choices=("add", "lint", "sync", "export", "promote", "crawl", "inventory", "eval", "census", "repomap"))
+    parser.add_argument("command", choices=("add", "lint", "sync", "export", "promote", "crawl", "inventory", "eval", "census", "repomap", "pack", "sync-delta"))
+    parser.add_argument("--budget-tokens", type=int, default=8000)
     parser.add_argument("rest", nargs="*")
     parser.add_argument("--project", default=".")
     parser.add_argument("--public", action="store_true")
@@ -971,6 +975,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "repomap":
         from runtime.repomap import render_map
         print(render_map(project))
+        return 0
+    if args.command == "pack":
+        print(json.dumps(pack_repo(project, args.budget_tokens), sort_keys=True))
+        return 0
+    if args.command == "sync-delta":
+        store = GraphStore(user_overlay.project_overlay(project) / "delta-graph.db")
+        print(json.dumps(sync_delta(project, store), sort_keys=True))
         return 0
     if args.command == "eval":
         task_path = project / "evals" / "explore" / "tasks.json"

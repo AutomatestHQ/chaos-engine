@@ -1,4 +1,1 @@
-[
-  {"name": "monorepo-core", "version": "1.2.3", "evidence": "pom.xml"},
-  {"name": "left-pad", "version": "1.3.0", "evidence": "package.json"}
-]
+[{"name":"monorepo-core","version":"1.2.3","evidence":"pom.xml"},{"name":"left-pad","version":"1.3.0","evidence":"package.json"}]

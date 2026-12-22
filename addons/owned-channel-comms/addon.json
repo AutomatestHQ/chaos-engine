@@ -1,10 +1,1 @@
-{
-  "schemaVersion": 1,
-  "kind": "addon",
-  "name": "owned-channel-comms",
-  "title": "Owned-channel communications",
-  "description": "Use when writing or triaging posts, replies, or inbox threads on owned channels.",
-  "useWhen": "writing or triaging posts, replies, or inbox threads on owned channels",
-  "requires": [],
-  "router": "SKILL.md"
-}
+{"schemaVersion":1,"kind":"addon","name":"owned-channel-comms","title":"Owned-channel communications","description":"Use when writing or triaging posts, replies, or inbox threads on owned channels.","useWhen":"writing or triaging posts, replies, or inbox threads on owned channels","requires":[],"router":"SKILL.md"}

@@ -204,6 +204,22 @@ def cmd_pptxlint(qc, args) -> int:
         for name, pattern in checks.items():
             hits += [f"{path}:{line_of(text, m.start())} {name}" for m in re.finditer(pattern, text)]
     return qc.report("pptxlint", qc.FAIL if hits else qc.PASS, hits=hits)
+def cmd_harakat(qc, args) -> int:
+    import sys
+    lint_dir = Path(__file__).resolve().parents[3] / "scripts" / "design_qc_pkg"
+    if str(lint_dir) not in sys.path:
+        sys.path.insert(0, str(lint_dir))
+    import arabic_harakat_lint as lint
+    hits = []
+    root = Path(args.path)
+    files = [root] if root.is_file() else [p for p in root.rglob("*") if p.is_file()]
+    for file in files:
+        try:
+            found = lint.lint_path(file)
+        except (OSError, UnicodeDecodeError):
+            continue
+        hits.extend(f"{file}: {item}" for item in found)
+    return qc.report("harakat", qc.FAIL if hits else qc.PASS, hits=hits)
 def cmd_arabiccss(qc, args) -> int:
     hits = []
     for file in files_of(args.path, CSS_LIKE):
@@ -565,6 +581,8 @@ def register(add, qc) -> None:
     p.add_argument("file")
     p = add("pptxlint", bind(cmd_pptxlint), "pptxgenjs source or .pptx: hex, bullets, shadow offset, off-canvas")
     p.add_argument("file")
+    p = add("harakat", bind(cmd_harakat), "Arabic harakat split from the base letter by markup")
+    p.add_argument("path")
     p = add("arabiccss", bind(cmd_arabiccss), "Arabic CSS: no italic, line-height floor, no ltr block")
     p.add_argument("path")
     p.add_argument("--min-line-height", type=float, default=1.3)

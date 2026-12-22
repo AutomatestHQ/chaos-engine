@@ -1,10 +1,1 @@
-{
-  "schemaVersion": 1,
-  "kind": "addon",
-  "name": "course-studio",
-  "title": "Course studio",
-  "description": "Branch-tested technical course repo compiler, commercial preflight, and cross-chapter slide-deck coherence check.",
-  "useWhen": "building a branch-tested course repository, lesson starter/solution extracts, or cross-chapter training decks",
-  "requires": [],
-  "router": "SKILL.md"
-}
+{"schemaVersion":1,"kind":"addon","name":"course-studio","title":"Course studio","description":"Branch-tested technical course repo compiler, commercial preflight, and cross-chapter slide-deck coherence check.","useWhen":"building a branch-tested course repository, lesson starter/solution extracts, or cross-chapter training decks","requires":[],"router":"SKILL.md"}

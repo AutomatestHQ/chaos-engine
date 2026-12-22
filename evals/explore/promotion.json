@@ -1,5 +1,1 @@
-{
-  "promote": true,
-  "better": ["rubric_score", "tokens"],
-  "worse": []
-}
+{"promote":true,"better":["rubric_score","tokens"],"worse":[]}

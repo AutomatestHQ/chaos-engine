@@ -35,6 +35,8 @@ from runtime.mcp_cli_lease import (
     stop_lease,
 )
 from runtime.mcp_cli_transport import McpHttpAuthError, discover_capabilities, open_client
+from runtime import mcp_gateway
+from runtime.policy_eval import Decision, evaluate
 MAX_DESCRIPTION_LENGTH = 200
 DESCRIBE_MAX_CHARS = 50_000
 INDIVIDUAL_TOOL_TOKEN_THRESHOLD = 6_000
@@ -193,6 +195,13 @@ def _call(project: Path, name: str, tool: str, arguments: dict, timeout: float |
         assert_tool_role_allowed(entry, tool, ann if isinstance(ann, dict) else None)
     else:
         assert_tool_role_allowed(entry, tool)
+    mcp_gateway.reject_path_slashes(tool, bool(entry.get("allowPathSlashes")))
+    schema = entry.get("declaredKeys")
+    if isinstance(schema, list):
+        mcp_gateway.reject_undeclared(arguments, {str(k) for k in schema})
+    mounts = entry.get("mounts")
+    if isinstance(mounts, list):
+        mcp_gateway.reject_circular_mount([str(m) for m in mounts])
     res = _invoke_tool(project, name, entry, tool, arguments, timeout)
     from runtime.tool_output_store import spill_aria_snapshot
     text = json.dumps(res, sort_keys=True) if not isinstance(res, str) else res
@@ -376,7 +385,12 @@ def _add(args: argparse.Namespace) -> int:
             return 1
         entry = factory()
     elif args.url:
-        entry = {"transport": "http", "url": args.url, "mode": args.mode}
+        url = mcp_gateway.normalize_uri(args.url)
+        decision = evaluate({}, {"mcp_add": True}, {"url": url}, {}, [{"id": "allow-mcp-add", "effect": "permit", "when": {"action.mcp_add": True}}])
+        if decision.decision is not Decision.ALLOW:
+            print("mcp add denied by policy", file=sys.stderr)
+            return 1
+        entry = {"transport": "http", "url": url, "mode": args.mode}
     elif args.command:
         entry = {"transport": "stdio", "command": args.command, "args": args.arg or [], "mode": args.mode}
     else:

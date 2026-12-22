@@ -1,3 +1,1 @@
-[
-  {"name": "pytest", "version": "8.3.3", "evidence": "requirements.txt"}
-]
+[{"name":"pytest","version":"8.3.3","evidence":"requirements.txt"}]
