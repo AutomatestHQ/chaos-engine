@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
+from runtime import mcp_gateway
 from runtime.mcp_cli_config import (
     SPKI_PIN_RE,
     WELL_KNOWN_PATHS,
@@ -54,6 +55,8 @@ class McpHttpAuthError(RuntimeError):
         self.url = url
         super().__init__(detail or f"HTTP {self.status_code} auth failure for {url}")
 def check_request_host(host_header: str, entry: dict) -> None:
+    if mcp_gateway.host_origin_status(host_header, "") == 421 and not host_allowed(host_header, entry):
+        raise ValueError(f"disallowed Host header {host_header!r}")
     if not host_allowed(host_header, entry):
         raise ValueError(f"disallowed Host header {host_header!r}")
 PROTOCOL = "2024-11-05"

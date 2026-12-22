@@ -1,5 +1,1 @@
-{
-  "schemaVersion": 1,
-  "name": "shaft",
-  "mcpServers": ["maven-tools-mcp"]
-}
+{"schemaVersion":1,"name":"shaft","mcpServers":["maven-tools-mcp"]}

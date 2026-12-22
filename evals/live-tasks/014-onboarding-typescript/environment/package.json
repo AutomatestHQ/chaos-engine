@@ -1,5 +1,1 @@
-{
-  "_canary": "canary: c0ffee00-0014-4000-8000-000000000014",
-  "name": "ts-app",
-  "scripts": { "test": "vitest run", "dev": "vite" }
-}
+{"_canary":"canary: c0ffee00-0014-4000-8000-000000000014","name":"ts-app","scripts":{"test":"vitest run","dev":"vite"}}

@@ -35,6 +35,8 @@ from runtime.mcp_cli_lease import (
     stop_lease,
 )
 from runtime.mcp_cli_transport import McpHttpAuthError, discover_capabilities, open_client
+from runtime import mcp_gateway
+from runtime.policy_eval import Decision, evaluate
 MAX_DESCRIPTION_LENGTH = 200
 DESCRIBE_MAX_CHARS = 50_000
 INDIVIDUAL_TOOL_TOKEN_THRESHOLD = 6_000
@@ -376,7 +378,12 @@ def _add(args: argparse.Namespace) -> int:
             return 1
         entry = factory()
     elif args.url:
-        entry = {"transport": "http", "url": args.url, "mode": args.mode}
+        url = mcp_gateway.normalize_uri(args.url)
+        decision = evaluate({}, {"mcp_add": True}, {"url": url}, {}, [{"id": "allow-mcp-add", "effect": "permit", "when": {"action.mcp_add": True}}])
+        if decision.decision is not Decision.ALLOW:
+            print("mcp add denied by policy", file=sys.stderr)
+            return 1
+        entry = {"transport": "http", "url": url, "mode": args.mode}
     elif args.command:
         entry = {"transport": "stdio", "command": args.command, "args": args.arg or [], "mode": args.mode}
     else:

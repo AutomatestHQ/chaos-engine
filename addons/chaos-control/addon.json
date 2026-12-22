@@ -1,10 +1,1 @@
-{
-  "schemaVersion": 1,
-  "kind": "addon",
-  "name": "chaos-control",
-  "title": "ChaosControl live-session automation",
-  "description": "Opt-in live-session desktop, mobile, browser, visual (OculiX 4.0), and full-stack API/DB/CLI workflows integrating AutomatestHQ/chaos-control v4.1 and AutomatestHQ/shaft gateway presets under single-approval (MAX_APPROVALS = 1) loopback-default leases.",
-  "useWhen": "driving live desktop windows, Android/iOS devices, attached browsers, OculiX visual assertions, or full-stack API/DB/CLI verification via chaos-control or shaft-mcp",
-  "requires": [],
-  "router": "SKILL.md"
-}
+{"schemaVersion":1,"kind":"addon","name":"chaos-control","title":"ChaosControl live-session automation","description":"Opt-in live-session desktop, mobile, browser, visual (OculiX 4.0), and full-stack API/DB/CLI workflows integrating AutomatestHQ/chaos-control v4.1 and AutomatestHQ/shaft gateway presets under single-approval (MAX_APPROVALS = 1) loopback-default leases.","useWhen":"driving live desktop windows, Android/iOS devices, attached browsers, OculiX visual assertions, or full-stack API/DB/CLI verification via chaos-control or shaft-mcp","requires":[],"router":"SKILL.md"}

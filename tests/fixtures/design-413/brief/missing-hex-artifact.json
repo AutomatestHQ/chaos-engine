@@ -1,4 +1,1 @@
-{
-  "boxes": ["Hello"],
-  "fills": [{"hex": "#000000", "height": 24}]
-}
+{"boxes":["Hello"],"fills":[{"hex":"#000000","height":24}]}

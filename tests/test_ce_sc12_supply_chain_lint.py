@@ -33,6 +33,7 @@ class TestCeSc12(unittest.TestCase):
             "SC12-LOGFIRE": ("l.py", "logfire.configure()\n"),
             "SC12-UNLICENSED-PROMPTS": ("u.md", "clone cline/prompts"),
             "SC12-ARCHIVED-CVE": ("r.md", "depend on RooCodeInc/Roo-Code"),
+            "SC12-VLM-LICENSE": ("v.md", "load Qwen2.5-VL-72B weights"),
         }
         for rid, (rel, text) in cases.items():
             self.assertIn(rid, ids(rel, text), rid)
@@ -74,6 +75,14 @@ class TestCeSc12(unittest.TestCase):
         env = {k: "1" for k in sc12.DEVTOOLS_ENV}
         good = {"mcpServers": {"dev": {"command": "npx", "args": ["-y", "chrome-devtools-mcp@1.17.0"], "env": env}}}
         self.assertEqual(ids("mcp.json", json.dumps(good)), set())
+
+    def test_mit_gpl_cross_import(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "gpl_mod.py").write_text("# SPDX-License-Identifier: GPL-3.0\nVALUE = 1\n", encoding="utf-8")
+            (root / "mit_mod.py").write_text("# SPDX-License-Identifier: MIT\nimport gpl_mod\n", encoding="utf-8")
+            found = sc12.scan_paths([root])
+            self.assertTrue(any(x.startswith("SC12-MIT-GPL") for x in found), found)
 
     def test_license_noassertion(self) -> None:
         self.assertIn("SC12-LICENSE-NOASSERTION", ids("LICENSE", "MIT License\n\nPermission is hereby granted...\n\nDisclaimer: non-commercial use only.\n"))

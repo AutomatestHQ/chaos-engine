@@ -1,14 +1,1 @@
-[
-  {"url": "https://example.com/app", "type": "web"},
-  {"url": "https://staging.example.com/login", "type": "test-env"},
-  {"url": "https://github.com/example/app", "type": "git"},
-  {"url": "https://dev.azure.com/example/app/_git/app", "type": "azure-devops-repo"},
-  {"url": "specs/openapi.json", "type": "openapi"},
-  {"url": "specs/schema.graphql", "type": "graphql"},
-  {"url": "https://jira.example.com/browse/APP-1", "type": "jira"},
-  {"url": "https://dev.azure.com/example/app/_workitems/edit/1", "type": "azure-boards"},
-  {"url": "https://confluence.example.com/wiki/spaces/APP/pages/1", "type": "confluence"},
-  {"url": "https://www.figma.com/file/abc123/App", "type": "figma"},
-  {"url": "docs/guide.md", "type": "document"},
-  {"url": "note:untyped", "type": "other"}
-]
+[{"url":"https://example.com/app","type":"web"},{"url":"https://staging.example.com/login","type":"test-env"},{"url":"https://github.com/example/app","type":"git"},{"url":"https://dev.azure.com/example/app/_git/app","type":"azure-devops-repo"},{"url":"specs/openapi.json","type":"openapi"},{"url":"specs/schema.graphql","type":"graphql"},{"url":"https://jira.example.com/browse/APP-1","type":"jira"},{"url":"https://dev.azure.com/example/app/_workitems/edit/1","type":"azure-boards"},{"url":"https://confluence.example.com/wiki/spaces/APP/pages/1","type":"confluence"},{"url":"https://www.figma.com/file/abc123/App","type":"figma"},{"url":"docs/guide.md","type":"document"},{"url":"note:untyped","type":"other"}]

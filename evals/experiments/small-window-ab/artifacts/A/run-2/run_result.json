@@ -1,16 +1,1 @@
-{
-  "arm": "A",
-  "cached_tokens": 100901,
-  "completion_tokens": 4486,
-  "final_reason": "single_episode",
-  "full_pass": 1,
-  "iterations_used": 1,
-  "prompt_tokens": 109709,
-  "run": 2,
-  "seed": 102,
-  "tests_passed": 8,
-  "tests_total": 8,
-  "tool_calls_count": 17,
-  "total_tokens": 114195,
-  "wall_seconds": 164.28
-}
+{"arm":"A","cached_tokens":100901,"completion_tokens":4486,"final_reason":"single_episode","full_pass":1,"iterations_used":1,"prompt_tokens":109709,"run":2,"seed":102,"tests_passed":8,"tests_total":8,"tool_calls_count":17,"total_tokens":114195,"wall_seconds":164.28}

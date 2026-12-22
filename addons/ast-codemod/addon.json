@@ -1,0 +1,1 @@
+{"schemaVersion":1,"kind":"addon","name":"ast-codemod","title":"AST codemod","description":"Opt-in structural scan and dry-run rewrite.","useWhen":"scanning or rewriting code with structural AST rules","requires":[],"router":"SKILL.md"}

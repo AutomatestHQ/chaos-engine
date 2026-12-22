@@ -1,8 +1,1 @@
-{
-  "declared": "replacement",
-  "reason": "The #410 hidden suite was not on the machine doing the re-run. This hash freezes the replacement suite.",
-  "files": {
-    "hidden/acceptance_cases.json": "fa14732015956440b0f6e447669dcabbc55185bc9b97e161569bdd58b821f91e",
-    "hidden/adapter_rules.md": "b9b966b3a70ebd1fd3896061333e618304a6d87975c1d95ddef9aa73c5c9621f"
-  }
-}
+{"declared":"replacement","reason":"The #410 hidden suite was not on the machine doing the re-run. This hash freezes the replacement suite.","files":{"hidden/acceptance_cases.json":"fa14732015956440b0f6e447669dcabbc55185bc9b97e161569bdd58b821f91e","hidden/adapter_rules.md":"b9b966b3a70ebd1fd3896061333e618304a6d87975c1d95ddef9aa73c5c9621f"}}

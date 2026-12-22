@@ -1,4 +1,1 @@
-[
-  {"name": "react-native", "version": "0.76.0", "evidence": "package.json"},
-  {"name": "webdriverio", "version": "9.2.0", "evidence": "package.json"}
-]
+[{"name":"react-native","version":"0.76.0","evidence":"package.json"},{"name":"webdriverio","version":"9.2.0","evidence":"package.json"}]

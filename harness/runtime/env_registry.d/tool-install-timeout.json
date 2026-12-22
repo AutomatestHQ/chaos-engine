@@ -1,18 +1,1 @@
-{
-  "schema": "ce-env/v1",
-  "entries": [
-    {
-      "name": "CHAOS_ENGINE_TOOL_INSTALL_TIMEOUT",
-      "class": "user",
-      "type": "int",
-      "default": "900",
-      "values": "positive seconds",
-      "optin": "value",
-      "effect": "Seconds allowed for an npm or tool install. Default is 900. A positive integer overrides it.",
-      "read_at": [
-        "harness/runtime/dependencies_parts/04.py:1014"
-      ],
-      "since": "1.20261129.26"
-    }
-  ]
-}
+{"schema":"ce-env/v1","entries":[{"name":"CHAOS_ENGINE_TOOL_INSTALL_TIMEOUT","class":"user","type":"int","default":"900","values":"positive seconds","optin":"value","effect":"Seconds allowed for an npm or tool install. Default is 900. A positive integer overrides it.","read_at":["harness/runtime/dependencies_parts/04.py:1014"],"since":"1.20261129.26"}]}

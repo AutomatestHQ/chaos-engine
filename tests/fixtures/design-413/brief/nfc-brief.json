@@ -1,5 +1,1 @@
-{
-  "round": 1,
-  "required_texts": ["\u00e1"],
-  "required_hex": ["#112233"]
-}
+{"round":1,"required_texts":["á"],"required_hex":["#112233"]}

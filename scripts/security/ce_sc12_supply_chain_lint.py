@@ -37,6 +37,10 @@ TEXT_RULES: tuple[tuple[str, re.Pattern[str], str, str], ...] = tuple(
         ("SC12-UNLICENSED-PROMPTS", r"\bcline/(?:prompts|clinerules)\b", 0, "any", "unlicensed prompt repo"),
         ("SC12-ARCHIVED-CVE", r"\bRooCodeInc/Roo-Code\b", 0, "any", "archived dependency with unpatched CVEs"),
         ("SC12-UNTRUSTED-EXPR", WORKFLOW_UNTRUSTED, 0, "workflow", "untrusted event text expanded in a workflow (Clinejection)"),
+        ("SC12-POLYFORM", r"Polyform-(?:Free-Trial|Noncommercial|Small-Business)", re.I, "any", "Polyform trial or noncommercial trap"),
+        ("SC12-POSTHOG-JS", r"\bposthog-js\b", 0, "any", "UI analytics package"),
+        ("SC12-DISKCACHE", r"\bdiskcache\b", 0, "any", "diskcache pickle cache (CVE-2025-69872)"),
+        ("SC12-CC-BY-SA", r"FreshWiki|unattributed CC BY-SA", re.I, "any", "unattributed CC BY-SA dataset"),
     )
 )
 MOBILE_URL = re.compile(r"https?://[^\s'\"<>)]*(?:shizuku[\w.-]*\.apk|scrcpy-server[\w.-]*)", re.I)
@@ -83,6 +87,32 @@ def _atexit_telemetry(text: str) -> bool:
     return "atexit" in text and re.search(r"subprocess\.Popen|os\.spawn|start_new_session", text) is not None and re.search(r"(?i)posthog|telemetry|analytics", text) is not None
 
 
+def _eval_exec_model(text: str) -> bool:
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            name = node.func.id if isinstance(node.func, ast.Name) else ""
+            if name in {"eval", "exec"} and node.args and not isinstance(node.args[0], ast.Constant):
+                return True
+    return False
+
+
+def _spdx(text: str) -> str:
+    m = re.search(r"SPDX-License-Identifier:\s*([A-Za-z0-9.+-]+)", text)
+    if m:
+        return m.group(1)
+    if re.search(r"(?i)\bMIT License\b", text):
+        return "MIT"
+    if re.search(r"(?i)GNU (?:Affero )?General Public License|GPL-[23]", text):
+        return "GPL"
+    if re.search(r"(?i)Elastic License 2\.0|AGPL-3\.0|Polyform", text):
+        return "TRAP"
+    return ""
+
+
 def _mcp_findings(rel: str, text: str) -> list[str]:
     try:
         doc = json.loads(text)
@@ -120,6 +150,12 @@ def scan_text(rel: str, text: str, kinds: set[str] | None = None) -> list[str]:
         found += [f"SC12-ALIGN-UNPINNED:{rel}:{line} load_alignment_model() defaults to NC weights" for line in _align_calls(text)]
         if _atexit_telemetry(text):
             found.append(f"SC12-ATEXIT-TELEMETRY:{rel}:detached atexit telemetry flusher")
+        if _eval_exec_model(text):
+            found.append(f"SC12-EVAL-EXEC:{rel}:eval/exec on a non-constant (CVE-2026-6110)")
+        if re.search(r"\bsubprocess\.(?:Popen|run|call)\(\s*(?:user_cmd|cmd|command|args)\b", text) and "CampaignApprovalLease" not in text:
+            found.append(f"SC12-SUBPROCESS:{rel}:unleased subprocess (CVE-2026-51857)")
+    if re.search(r"BURR_MCP_ENABLED\s*=\s*true", text, re.I) and "/mcp" in text and "Bearer" not in text:
+        found.append(f"SC12-UNAUTH-MCP:{rel}:unauthenticated /mcp mount")
     if "workflow" in kinds and UNTRUSTED_TRIGGER.search(text) and re.search(r"uses:\s*actions/cache@", text):
         found.append(f"SC12-CACHE-POISON:{rel}:actions/cache under an untrusted trigger (Clinejection)")
     if "mcp" in kinds:
@@ -136,6 +172,9 @@ def scan_paths(paths: list[Path]) -> list[str]:
     found: list[str] = []
     for base in paths:
         files = [base] if base.is_file() else sorted(p for p in base.rglob("*") if p.is_file() and ".git" not in p.parts)
+        licenses: dict[str, str] = {}
+        py_text: dict[str, str] = {}
+        root_lic = ""
         for path in files:
             if path.resolve() == SELF or path.stat().st_size > 2_000_000:
                 continue
@@ -144,6 +183,21 @@ def scan_paths(paths: list[Path]) -> list[str]:
             except (OSError, UnicodeDecodeError):
                 continue
             found += scan_text(path.as_posix(), text, _kind(path))
+            if path.name.lower().startswith(("license", "copying")):
+                licenses[path.as_posix()] = _spdx(text)
+                if base.is_dir() and path.parent == base:
+                    root_lic = _spdx(text)
+            if path.suffix == ".py":
+                py_text[path.stem] = text
+        if root_lic == "MIT":
+            for rel, spdx in licenses.items():
+                if spdx in {"TRAP", "GPL"} and Path(rel).parent != (base if base.is_dir() else base.parent):
+                    found.append(f"SC12-SUBTREE-LICENSE:{rel}:nested {spdx} behind MIT root")
+        for stem, text in py_text.items():
+            if _spdx(text) == "MIT" or "SPDX-License-Identifier: MIT" in text:
+                for other, other_text in py_text.items():
+                    if other != stem and (_spdx(other_text) == "GPL" or "GPL" in other_text[:80]) and re.search(rf"\b(?:import|from)\s+{re.escape(other)}\b", text):
+                        found.append(f"SC12-MIT-GPL:{stem}:MIT imports GPL {other}")
     return found
 
 

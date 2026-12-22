@@ -1,0 +1,1 @@
+{"hide_inputs":true,"hide_outputs":true,"base64_image_max_length":0,"binary_stream_non_consumption":true,"keys":["gen_ai.operation.name","gen_ai.request.model","gen_ai.usage.input_tokens","gen_ai.usage.output_tokens","gen_ai.tool.name","gen_ai.tool.call.id"]}

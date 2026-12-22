@@ -1,4 +1,1 @@
-{
-  "note": "Linux uses the budgets in hook_latency.py. Add windows or macos after the first green run; p95 may not exceed that baseline by more than 20%.",
-  "linux": null
-}
+{"note":"Linux uses the budgets in hook_latency.py. Add windows or macos after the first green run; p95 may not exceed that baseline by more than 20%.","linux":null}

@@ -1,6 +1,1 @@
-{
-  "frames": [
-    {"t": "0:00", "path": "frame-000.png"},
-    {"t": "0:04", "path": "frame-004.png"}
-  ]
-}
+{"frames":[{"t":"0:00","path":"frame-000.png"},{"t":"0:04","path":"frame-004.png"}]}

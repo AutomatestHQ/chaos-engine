@@ -1,4 +1,1 @@
-[
-  {"name": "@playwright/test", "version": "1.48.0", "evidence": "package.json"},
-  {"name": "typescript", "version": "5.6.2", "evidence": "package.json"}
-]
+[{"name":"@playwright/test","version":"1.48.0","evidence":"package.json"},{"name":"typescript","version":"5.6.2","evidence":"package.json"}]
