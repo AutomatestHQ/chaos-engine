@@ -119,6 +119,124 @@ def run_tool_call_smoke(
         "reason": "tool_call_present" if tool_ok else "no_tool_call",
         "has_content_only": len(content_choices) > 0 and not tool_ok,
     }
+
+def probe_health(base_url: str, timeout: float = 2.0) -> bool:
+    """Check GET ``/health`` on loopback (proxies disabled)."""
+    if not is_loopback_http_url(base_url):
+        return False
+    url = base_url.rstrip("/")
+    if url.endswith("/v1"):
+        url = url[:-3]
+    req = urllib.request.Request(url + "/health", method="GET", headers={"Accept": "application/json"})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            raw = resp.read(16384).decode("utf-8", errors="replace").strip()
+            if not raw:
+                return resp.status == 200
+            data = json.loads(raw)
+            return isinstance(data, dict) and data.get("status", "ok") in ("ok", "healthy", "ready")
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
+        return False
+
+
+def _post_json_loopback(url: str, payload: dict[str, Any], timeout: float) -> tuple[bool, Any]:
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            return True, resp.read(262144).decode("utf-8", errors="replace")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        return False, str(exc)
+
+
+def run_wire_suite(
+    base_url: str,
+    model: str,
+    *,
+    reasoning_effort: str = "low",
+    timeout: float = 15.0,
+) -> dict[str, Any]:
+    """Run 5 read-only loopback OpenAI-compat wire checks (probe, tool_calls, KV reuse, SSE delta, json_schema)."""
+    if not is_loopback_http_url(base_url):
+        return {"ok": False, "reason": "non-loopback URL refused", "checks": {}}
+    chat_url = _chat_completions_url(base_url)
+    checks: dict[str, bool] = {}
+
+    checks["health_and_models"] = probe_health(base_url, timeout=timeout) and probe_models(base_url, timeout=timeout)
+
+    p_tool = {**TOOL_CALL_PAYLOAD, "model": model, "reasoning_effort": reasoning_effort}
+    ok2, raw2 = _post_json_loopback(chat_url, p_tool, timeout)
+    body2 = json.loads(raw2) if ok2 and raw2.strip().startswith("{") else {}
+    checks["reasoning_tool_call"] = isinstance(body2, dict) and has_valid_tool_call(body2)
+
+    p_rt = {
+        "model": model,
+        "messages": [
+            {"role": "user", "content": "echo ok"},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "smoke_echo", "arguments": "{\"ok\":true}"}}]},
+            {"role": "tool", "tool_call_id": "call_1", "content": "{\"ok\":true}"},
+        ],
+        "temperature": 0,
+        "max_tokens": 32,
+    }
+    ok3, raw3 = _post_json_loopback(chat_url, p_rt, timeout)
+    body3 = json.loads(raw3) if ok3 and raw3.strip().startswith("{") else {}
+    cache_n = (body3.get("timings") or {}).get("cache_n", 0) if isinstance(body3, dict) else 0
+    cached_tok = ((body3.get("usage") or {}).get("prompt_tokens_details") or {}).get("cached_tokens", 0) if isinstance(body3, dict) else 0
+    checks["tool_roundtrip_kv_reuse"] = bool(isinstance(body3, dict) and body3.get("choices") and (cache_n > 0 or cached_tok > 0))
+
+    p_sse = {**TOOL_CALL_PAYLOAD, "model": model, "stream": True}
+    ok4, raw4 = _post_json_loopback(chat_url, p_sse, timeout)
+    sse_hit = False
+    if ok4:
+        for line in raw4.splitlines():
+            s = line.strip()
+            if s.startswith("data:") and s[5:].strip() not in ("", "[DONE]"):
+                try:
+                    chunk = json.loads(s[5:].strip())
+                except ValueError:
+                    continue
+                if isinstance(chunk, dict) and has_valid_tool_call(chunk):
+                    sse_hit = True
+                    break
+    checks["sse_stream_tool_calls"] = sse_hit
+
+    p_schema = {
+        "model": model,
+        "messages": [{"role": "user", "content": "Return status ok as JSON."}],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "wire_ping",
+                "strict": True,
+                "schema": {"type": "object", "properties": {"status": {"type": "string"}}, "required": ["status"], "additionalProperties": False},
+            },
+        },
+        "temperature": 0,
+        "max_tokens": 32,
+    }
+    ok5, raw5 = _post_json_loopback(chat_url, p_schema, timeout)
+    schema_ok = False
+    if ok5 and raw5.strip().startswith("{"):
+        body5 = json.loads(raw5)
+        for ch in body5.get("choices") or []:
+            cnt = ((ch.get("message") or {}).get("content") or "").strip()
+            if cnt.startswith("{"):
+                try:
+                    parsed = json.loads(cnt)
+                    schema_ok = isinstance(parsed, dict) and isinstance(parsed.get("status"), str)
+                except ValueError:
+                    pass
+    checks["json_schema_output"] = schema_ok
+    all_ok = all(checks.values())
+    return {"ok": all_ok, "checks": checks, "reasoning_effort": reasoning_effort}
+
 def evaluate_benchmark(
     prompt_tps: float,
     gen_tps: float,
@@ -304,9 +422,17 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Minimum generation tokens per second (default: 10.0)")
     parser.add_argument("--context", type=int, default=32768,
                         help="Context length (default: 32768)")
+    parser.add_argument("--wire-suite", action="store_true",
+                        help="Run 5-check OpenAI-compat wire verification suite")
+    parser.add_argument("--reasoning-effort", default="low",
+                        help="reasoning_effort value for --wire-suite (default: low)")
     return parser.parse_args(argv)
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
+    if args.wire_suite:
+        rep = run_wire_suite(args.base_url, args.model, reasoning_effort=args.reasoning_effort)
+        print(json.dumps(rep, indent=2))
+        return 0 if rep["ok"] else 1
     receipt = run_verify(
         args.base_url,
         args.model,

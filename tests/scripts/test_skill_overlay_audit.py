@@ -136,3 +136,160 @@ class SkillOverlayAuditTests(unittest.TestCase):
         if not os.environ.get("CHAOSCUT_BRAND_OVERLAY", "").strip():
             raise unittest.SkipTest("CHAOSCUT_BRAND_OVERLAY unset")
         self.assertTrue(any(r["source_id"] == "brand-overlay" for r in skill_overlay.configured_overlay_roots(ROOT, include_siblings=False)))
+
+    def test_nested_brand_skills_and_from_chaos_cut_discovery(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            brain = ws / "sample-brain"
+            s_top = brain / "skills" / "01-formula" / "SKILL.md"
+            s_brand = brain / "brand" / "alpha" / "skills" / "alpha-shorts" / "SKILL.md"
+            s_fcc = brain / "brand" / "alpha" / "from-chaos-cut" / "fan-control" / "hw-fan-ctl" / "SKILL.md"
+            for sf in (s_top, s_brand, s_fcc):
+                sf.parent.mkdir(parents=True, exist_ok=True)
+                sf.write_text(f"---\nname: {sf.parent.name}\ndescription: ok\n---\n", encoding="utf-8")
+
+            old = os.environ.get("CHAOSCUT_BRAND_OVERLAY_PATH")
+            try:
+                # Mounted at brain root:
+                os.environ["CHAOSCUT_BRAND_OVERLAY_PATH"] = str(brain)
+                self.assertEqual(skill_overlay.resolve_skill_path("01-formula", ROOT, include_siblings=False), s_top.resolve())
+                self.assertEqual(skill_overlay.resolve_skill_path("alpha-shorts", ROOT, include_siblings=False), s_brand.resolve())
+                self.assertEqual(skill_overlay.resolve_skill_path("hw-fan-ctl", ROOT, include_siblings=False), s_fcc.resolve())
+                # Mounted at brand/<slug> subdirectory:
+                os.environ["CHAOSCUT_BRAND_OVERLAY_PATH"] = str(brain / "brand" / "alpha")
+                self.assertEqual(skill_overlay.resolve_skill_path("01-formula", ROOT, include_siblings=False), s_top.resolve())
+                self.assertEqual(skill_overlay.resolve_skill_path("alpha-shorts", ROOT, include_siblings=False), s_brand.resolve())
+                self.assertEqual(skill_overlay.resolve_skill_path("hw-fan-ctl", ROOT, include_siblings=False), s_fcc.resolve())
+            finally:
+                if old is None:
+                    os.environ.pop("CHAOSCUT_BRAND_OVERLAY_PATH", None)
+                else:
+                    os.environ["CHAOSCUT_BRAND_OVERLAY_PATH"] = old
+
+    def test_sibling_generic_brain_and_root_skill_discovery(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            ce_dir = ws / "chaos-engine"
+            ce_dir.mkdir()
+            cc_md = ws / "chaos-cut" / "SKILL.md"
+            cc_md.parent.mkdir()
+            cc_md.write_text("---\nname: video-producer\ndescription: entry\n---\n", encoding="utf-8")
+            ext_md = ws / "custom-brain" / "brand" / "retro" / "skills" / "retro-pack" / "SKILL.md"
+            ext_md.parent.mkdir(parents=True)
+            ext_md.write_text("---\nname: retro-pack\ndescription: overlay\n---\n", encoding="utf-8")
+            self.assertEqual(skill_overlay.resolve_skill_path("video-producer", ce_dir, include_siblings=True), cc_md.resolve())
+            self.assertEqual(skill_overlay.resolve_skill_path("retro-pack", ce_dir, include_siblings=True), ext_md.resolve())
+
+    def test_filter_active_source_repos_and_portable_exporter(self) -> None:
+        import zipfile
+
+        repos = [
+            {"full_name": "Org/active-repo", "archived": False, "fork": False, "disabled": False},
+            {"full_name": "Org/old-archived", "archived": True, "fork": False},
+            {"full_name": "User/third-party-fork", "archived": False, "fork": True},
+            {"full_name": "Org/disabled-repo", "disabled": True},
+        ]
+        kept = skill_overlay.filter_active_source_repos(repos)
+        self.assertEqual([r["full_name"] for r in kept], ["Org/active-repo"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            sk = base / "my-skill"
+            (sk / "scripts").mkdir(parents=True)
+            (sk / "SKILL.md").write_text(
+                "---\nname: My Skill\ndescription: >-\n  Multi-line: colon description\n  second line\nhost_only: true\n---\nUse scripts/helper.ts and scripts/cfg.toml and scripts/bin_tool.\n",
+                encoding="utf-8",
+            )
+            (sk / "scripts" / "helper.ts").write_text("export const x = 1;\n", encoding="utf-8")
+            (sk / "scripts" / "cfg.toml").write_text("k = 'v'\n", encoding="utf-8")
+            (sk / "scripts" / "bin_tool").write_text("#!/bin/sh\n", encoding="utf-8")
+
+            out = base / "dist"
+            rep = skill_overlay.export_portable_skill(sk, out, max_zip_entries=88, repo_meta=repos[0])
+            self.assertTrue(rep["ok"])
+            self.assertEqual(rep["total_entries"], 5)
+            with zipfile.ZipFile(rep["zip_path"]) as zf:
+                names = set(zf.namelist())
+                self.assertIn("SKILL.md", names)
+                self.assertIn("scripts/", names)
+                self.assertIn("scripts/helper.js", names)
+                self.assertIn("scripts/cfg.txt", names)
+                self.assertIn("scripts/bin_tool.txt", names)
+                md_out = zf.read("SKILL.md").decode("utf-8")
+                self.assertIn('description: "Multi-line: colon description second line"', md_out)
+                self.assertNotIn("host_only", md_out)
+                self.assertIn("scripts/helper.js", md_out)
+
+            with self.assertRaises(ValueError):
+                skill_overlay.export_portable_skill(sk, out, max_zip_entries=3)
+            with self.assertRaises(ValueError):
+                skill_overlay.export_portable_skill(sk, out, repo_meta=repos[1])
+            with self.assertRaises(ValueError):
+                skill_overlay.export_portable_skill(sk, out, repo_meta=repos[2])
+
+    def test_local_runtime_verify_wire_suite(self) -> None:
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import threading
+
+        v_path = ROOT / "harness/skills/local-runtimes/scripts/local-openai-compat/verify.py"
+        spec = importlib.util.spec_from_file_location("ce_lr_verify_1214", v_path)
+        assert spec and spec.loader
+        vmod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = vmod
+        spec.loader.exec_module(vmod)
+
+        class _WireHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_GET(self) -> None:  # noqa: N802
+                if self.path == "/health":
+                    body = b'{"status":"ok"}'
+                elif self.path == "/v1/models":
+                    body = b'{"data":[{"id":"mock-moe"}]}'
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self) -> None:  # noqa: N802
+                ln = int(self.headers.get("Content-Length", "0"))
+                req = json.loads(self.rfile.read(ln).decode("utf-8"))
+                if req.get("stream"):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.end_headers()
+                    chunk = {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"name": "smoke_echo", "arguments": "{}"}}]}}]}
+                    self.wfile.write(f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n".encode("utf-8"))
+                    return
+                if req.get("response_format"):
+                    resp = {"choices": [{"message": {"role": "assistant", "content": '{"status":"ok"}'}}]}
+                elif any(m.get("role") == "tool" for m in req.get("messages", [])):
+                    resp = {"choices": [{"message": {"role": "assistant", "content": "done"}}], "timings": {"cache_n": 64}}
+                else:
+                    resp = {"choices": [{"message": {"role": "assistant", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "smoke_echo", "arguments": "{}"}}]}}]}
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(resp).encode("utf-8"))
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), _WireHandler)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}"
+            res = vmod.run_wire_suite(url, "mock-moe", reasoning_effort="low")
+            self.assertTrue(res["ok"], res)
+            self.assertTrue(all(res["checks"].values()), res)
+            self.assertFalse(vmod.run_wire_suite("https://example.com", "mock-moe")["ok"])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()
