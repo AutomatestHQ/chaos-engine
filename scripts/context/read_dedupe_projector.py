@@ -77,7 +77,7 @@ def fold_recursive_stack_trace(text: str) -> str:
         j = i + 1
         while j < len(lines) and lines[j] == lines[i]:
             j += 1
-        if j - i >= 2 and lines[i].lstrip().startswith(("File ", "at ", "traceback")):
+        if j - i >= 2 and lines[i].lstrip().casefold().startswith(("file ", "at ", "traceback")):
             out.append(f"{lines[i]} <frame x{j - i}>")
         else:
             out.extend(lines[i:j])
@@ -88,7 +88,7 @@ def fold_recursive_stack_trace(text: str) -> str:
 def fold_passing_test_stdout(text: str) -> str:
     """Pre-cache reducer summarizing noisy passing test output."""
     lines = str(text or "").splitlines()
-    if any(tok in str(text) for tok in ("FAILED", "ERROR", "AssertionError")):
+    if any(tok in str(text).casefold() for tok in ("failed", "error:", "exception:", "assertionerror", "fail:")):
         return fold_recursive_stack_trace(text)
     passed = [ln for ln in lines if re.search(r"\b(?:passed|ok)\b", ln, re.I)]
     return f"[passing-test-summary lines={len(lines)}] {passed[-1]}" if len(lines) > 20 and passed else str(text)
@@ -115,19 +115,29 @@ def ast_repo_map_skeletonize(source: str, budget_tokens: int, *, task_identifier
     cap = max(0, int(budget_tokens) - skel_cost)
     if cap <= 0 or not blocks:
         return "\n".join(f"{lines[s - 1]}\n    \u22ee" for s, _e, _f, _c, _v in blocks) or source
-    dp = [0] * (cap + 1)
-    pick: list[list[bool]] = [[False] * (cap + 1) for _ in blocks]
-    for i, (_s, _e, _f, cost, val) in enumerate(blocks):
-        for w in range(cap, cost - 1, -1):
-            if dp[w - cost] + val > dp[w]:
-                dp[w] = dp[w - cost] + val
-                pick[i][w] = True
-    chosen: set[int] = set()
-    w = cap
-    for i in range(len(blocks) - 1, -1, -1):
-        if pick[i][w]:
-            chosen.add(i)
-            w -= blocks[i][3]
+    cap = min(cap, sum(b[3] for b in blocks))
+    if len(blocks) * cap > 200_000:
+        ranked = sorted(range(len(blocks)), key=lambda i: blocks[i][4] / max(blocks[i][3], 1), reverse=True)
+        chosen: set[int] = set()
+        used = 0
+        for i in ranked:
+            if used + blocks[i][3] <= cap:
+                chosen.add(i)
+                used += blocks[i][3]
+    else:
+        dp = [0] * (cap + 1)
+        pick: list[list[bool]] = [[False] * (cap + 1) for _ in blocks]
+        for i, (_s, _e, _f, cost, val) in enumerate(blocks):
+            for w in range(cap, cost - 1, -1):
+                if dp[w - cost] + val > dp[w]:
+                    dp[w] = dp[w - cost] + val
+                    pick[i][w] = True
+        chosen = set()
+        w = cap
+        for i in range(len(blocks) - 1, -1, -1):
+            if pick[i][w]:
+                chosen.add(i)
+                w -= blocks[i][3]
     out = [blocks[i][2] if i in chosen else f"{lines[blocks[i][0] - 1]}\n    \u22ee" for i in range(len(blocks))]
     return "\n\n".join(out)
 

@@ -87,7 +87,7 @@ def stamp_fields(
 ) -> dict[str, Any]:
     """Return provenance fields to merge into a learned item."""
     origin_name = normalize_origin(origin)
-    tainted = sorted({normalize_origin(o) for o in (ingested_untrusted_origins or ()) if normalize_origin(o) in UNTRUSTED_ORIGINS})
+    tainted = sorted({normalize_origin(o) for o in (ingested_untrusted_origins or ()) if normalize_origin(o) not in TRUSTED_ORIGINS})
     derived_q = bool(tainted)
     if trust is None:
         level = "quarantined" if derived_q else default_trust(origin_name)
@@ -95,7 +95,9 @@ def stamp_fields(
         level = str(trust).strip().casefold()
         if level not in TRUST_LEVELS:
             raise ValueError(f"invalid trust level: {trust}")
-        if level == "trusted" and (origin_name not in TRUSTED_ORIGINS or derived_q):
+        if level in {"trusted", "verified"} and derived_q and not verified_by:
+            raise ValueError("untrusted origin cannot be stamped trusted; use verify()")
+        if level == "trusted" and origin_name not in TRUSTED_ORIGINS:
             raise ValueError("untrusted origin cannot be stamped trusted; use verify()")
     fields: dict[str, Any] = {"origin": origin_name, "trust": level}
     if derived_q:
@@ -125,9 +127,17 @@ def read_provenance(item: dict[str, Any] | None) -> dict[str, Any]:
         return stamp_fields(origin="unknown", trust="quarantined")
     origin = item.get("origin")
     trust = item.get("trust")
+    nested = item.get("provenance") if isinstance(item.get("provenance"), dict) else {}
+    raw_tainted_src = item.get("ingestedUntrustedOrigins") if "ingestedUntrustedOrigins" in item else nested.get("ingestedUntrustedOrigins")
+    if raw_tainted_src is None:
+        raw_tainted: list[Any] = []
+    elif isinstance(raw_tainted_src, list):
+        raw_tainted = raw_tainted_src
+    else:
+        raw_tainted = [str(raw_tainted_src)]
+    derived_q = bool(item.get("derivedFromQuarantined")) or bool(nested.get("derivedFromQuarantined")) or bool(raw_tainted)
     if origin is None and trust is None:
-        nested = item.get("provenance")
-        if isinstance(nested, dict) and (nested.get("origin") is not None or nested.get("trust") is not None):
+        if nested and (nested.get("origin") is not None or nested.get("trust") is not None):
             origin = nested.get("origin")
             trust = nested.get("trust")
             item = {**item, **{k: nested.get(k) for k in ("verifiedBy", "verifiedAt") if nested.get(k) is not None}}
@@ -135,11 +145,11 @@ def read_provenance(item: dict[str, Any] | None) -> dict[str, Any]:
             source = item.get("source")
             inferred = normalize_origin(source) if source else "legacy"
             if inferred not in ORIGINS:
-                inferred = "legacy" if source else "legacy"
+                inferred = "legacy"
+            if derived_q:
+                return {"origin": inferred if inferred in TRUSTED_ORIGINS else "legacy", "trust": "quarantined", "ingestedUntrustedOrigins": [normalize_origin(o) for o in raw_tainted], "derivedFromQuarantined": True}
             return stamp_fields(origin=inferred if inferred in TRUSTED_ORIGINS else "legacy", trust="trusted")
     origin_name = normalize_origin(origin or "unknown")
-    raw_tainted = item.get("ingestedUntrustedOrigins") if isinstance(item.get("ingestedUntrustedOrigins"), list) else []
-    derived_q = bool(item.get("derivedFromQuarantined")) or bool(raw_tainted)
     level = str(trust or default_trust(origin_name)).strip().casefold()
     if level not in TRUST_LEVELS:
         level = default_trust(origin_name)
@@ -168,6 +178,8 @@ def is_promotable(item: dict[str, Any] | None) -> bool:
     trust = prov.get("trust")
     origin = prov.get("origin")
     if origin == ORG_HUB_ORIGIN:
+        if prov.get("derivedFromQuarantined"):
+            return False
         locally = isinstance(item, dict) and (
             item.get("promotedLocally") is True
             or (isinstance(item.get("provenance"), dict) and item["provenance"].get("promotedLocally") is True)

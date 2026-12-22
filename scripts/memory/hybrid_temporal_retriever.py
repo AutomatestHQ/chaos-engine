@@ -9,7 +9,25 @@ _WEIGHTS = {
     "BLAST_RADIUS": (0.25, 0.55, 0.20),
     "CONCEPTUAL_WHY": (0.20, 0.30, 0.50),
 }
-_BLOCKED_RERANKERS = re.compile(r"jina[-_]?reranker", re.I)
+_BLOCKED_RERANKERS = re.compile(r"jina[-_/\s]?reranker", re.I)
+
+def _safe_contained_file(root: Path, rel: str) -> Path | None:
+    raw = str(rel or "")
+    if not raw or "\\" in raw or raw.startswith("/") or "\x00" in raw:
+        return None
+    parts = Path(raw).parts
+    if any(p in ("", ".", "..") for p in parts):
+        return None
+    base = Path(root).resolve()
+    cur = base
+    for part in parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return None
+    resolved = cur.resolve()
+    if not resolved.is_relative_to(base) or not resolved.is_file():
+        return None
+    return resolved
 
 def rrf(rank_lists: list[list[str]], k: int = 60, weights: tuple[float, ...] | None = None) -> list[tuple[str, float]]:
     scores: dict[str, float] = {}
@@ -48,8 +66,8 @@ def crag_verify_chunks(root: Path, chunks: list[dict[str, Any]], *, min_confiden
     verified, stale = [], []
     for ch in chunks:
         rel = str(ch.get("repo_relpath") or "")
-        fp = Path(root) / rel
-        if not rel or not fp.is_file():
+        fp = _safe_contained_file(root, rel)
+        if fp is None:
             stale.append({**ch, "crag_status": "Incorrect"})
             continue
         lines = fp.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -59,7 +77,7 @@ def crag_verify_chunks(root: Path, chunks: list[dict[str, Any]], *, min_confiden
             continue
         digest = hashlib.sha256("\n".join(lines[s - 1:e]).encode("utf-8")).hexdigest()
         want = str(ch.get("chunk_sha256") or "")
-        if want and digest != want:
+        if not want or digest != want:
             stale.append({**ch, "crag_status": "Ambiguous", "disk_sha256": digest})
             continue
         if float(ch.get("score", 1.0)) >= min_confidence:
@@ -68,9 +86,9 @@ def crag_verify_chunks(root: Path, chunks: list[dict[str, Any]], *, min_confiden
         return {"status": "ABSTAIN_NO_VERIFIED_ANCHOR", "verified": [], "stale": stale}
     return {"status": "OK", "verified": verified, "stale": stale}
 
-def validate_reranker_backend(model_id: str) -> None:
-    if _BLOCKED_RERANKERS.search(str(model_id or "")):
-        raise ValueError(f"blocked non-commercial CC-BY-NC reranker: {model_id}")
+def validate_reranker_backend(model_id: str, *, spdx: str = "") -> None:
+    if _BLOCKED_RERANKERS.search(str(model_id or "")) or re.search(r"cc-by-nc|non-?commercial|agpl|gpl", str(spdx or ""), re.I):
+        raise ValueError(f"blocked non-commercial reranker: {model_id}")
 
 def log_brain_utility(path: Path, query_id: str, query_class: str, returned: list[str], edited: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)

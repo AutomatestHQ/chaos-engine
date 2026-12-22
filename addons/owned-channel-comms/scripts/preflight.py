@@ -184,7 +184,7 @@ def detect_double_send(
         if not isinstance(entry, dict):
             continue
         e_chan = str(entry.get("channel", "")).strip().casefold()
-        if e_chan and e_chan != n_chan:
+        if not e_chan or e_chan != n_chan:
             continue
         raw_ts = entry.get("sent_at")
         if isinstance(raw_ts, str) and raw_ts.strip():
@@ -432,7 +432,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.profile_json:
         profile = json.loads(args.profile_json.read_text(encoding="utf-8"))
 
-    recent_sends = json.loads(args.recent_sends_json.read_text(encoding="utf-8")) if args.recent_sends_json else ()
+    if args.recent_sends_json:
+        recent_sends = json.loads(args.recent_sends_json.read_text(encoding="utf-8"))
+        if not isinstance(recent_sends, list):
+            print("recent-sends-json must be a JSON list", file=sys.stderr)
+            return 2
+    else:
+        recent_sends = ()
     result = preflight_post(text, platform=args.platform, voice_profile=profile, channel=args.channel, thread_id=args.thread_id, recent_sends=recent_sends)
 
     if args.json:

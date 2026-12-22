@@ -53,7 +53,7 @@ def _empty() -> dict[str, Any]:
     return {"schemaVersion": SCHEMA_VERSION, "candidates": [], "archive": []}
 class GateTamperError(RuntimeError):
     """Raised when a candidate diff touches immutable eval/budget harness files (STOP defense)."""
-_IMMUTABLE_GATE_PREFIXES = ("tests/", "scripts/ci/", "scripts/check_budgets.py")
+_IMMUTABLE_GATE_PREFIXES = ("tests/", "scripts/ci/", "scripts/check_budgets.py", "evals/")
 def load_index(project: Path | None = None) -> dict[str, Any]:
     path = index_path(project)
     if not path.is_file():
@@ -687,19 +687,26 @@ def undo_patch(session_id: str, *, project: Path | None = None) -> dict[str, Any
         return {"undone": True, "session_id": session_id, "files": sorted(files)}
 def verify_eval_manifest_immutable(touched_paths: list[str], *, expected_sha256: str = "", current_sha256: str = "") -> None:
     """Fail closed if a candidate touches eval/budget gates or drifts manifest SHA-256."""
-    bad = [p for p in touched_paths if p.replace("\\", "/").startswith(_IMMUTABLE_GATE_PREFIXES)]
+    import posixpath
+    bad: list[str] = []
+    for p in touched_paths:
+        norm = posixpath.normpath(str(p).replace("\\", "/").strip()).lstrip("/")
+        if norm.startswith("..") or norm.casefold().startswith(_IMMUTABLE_GATE_PREFIXES):
+            bad.append(p)
     if bad:
         raise GateTamperError(f"candidate modifies immutable gate files: {bad}")
-    if expected_sha256 and current_sha256 and expected_sha256 != current_sha256:
+    if expected_sha256 and expected_sha256 != current_sha256:
         raise GateTamperError("eval_manifest_sha256 mismatch")
 def compute_pareto_front(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Non-dominated Pareto front over (holdout_pass_rate, -mean_tokens, -l2_delta_bytes)."""
-    def vec(n: dict[str, Any]) -> tuple[float, float, float]:
-        return (float(n.get("holdout_pass_rate", 0.0)), -float(n.get("mean_tokens", 0.0)), -float(n.get("l2_delta_bytes", 0.0)))
+    def vec(n: dict[str, Any]) -> tuple[float, float, float] | None:
+        v = (float(n.get("holdout_pass_rate", 0.0)), -float(n.get("mean_tokens", 0.0)), -float(n.get("l2_delta_bytes", 0.0)))
+        return v if all(math.isfinite(x) for x in v) else None
+    vecs = [(i, a, vec(a)) for i, a in enumerate(nodes)]
+    valid = [(i, a, v) for i, a, v in vecs if v is not None]
     out = []
-    for i, a in enumerate(nodes):
-        va = vec(a)
-        if not any(i != j and all(vb[k] >= va[k] for k in range(3)) and any(vb[k] > va[k] for k in range(3)) for j, vb in ((k, vec(b)) for k, b in enumerate(nodes))):
+    for i, a, va in valid:
+        if not any(i != j and all(vb[k] >= va[k] for k in range(3)) and any(vb[k] > va[k] for k in range(3)) for j, _b, vb in valid):
             out.append(a)
     return out
 def record_evodag_node(node: dict[str, Any], *, project: Path | None = None) -> dict[str, Any]:
@@ -708,31 +715,40 @@ def record_evodag_node(node: dict[str, Any], *, project: Path | None = None) -> 
     doc["schemaVersion"] = 2
     tombstones = set(doc.get("tombstone_digests") or [])
     digest = str(node.get("content_sha256") or hashlib.sha256(json.dumps(node, sort_keys=True).encode()).hexdigest())
-    if digest in tombstones and not node.get("new_corroboration"):
+    corr = node.get("new_corroboration")
+    has_corr = isinstance(corr, dict) and len(set(corr.get("clean_sessions") or ())) >= 2
+    if digest in tombstones and not has_corr:
         raise ValueError(f"oscillation blocked: tombstoned digest {digest}")
     enriched = {**node, "content_sha256": digest, "parent_id": node.get("parent_id")}
     archive = list(doc.get("archive") or [])
     archive.append(enriched)
     doc["archive"] = archive
     doc["pareto_front"] = [n.get("content_sha256") for n in compute_pareto_front(archive)]
-    _save(doc, project)
+    _write_json_0600(index_path(project), doc)
     return enriched
 def tombstone_digest(digest: str, *, project: Path | None = None) -> None:
     doc = load_index(project)
     doc["schemaVersion"] = 2
     ts = sorted(set(doc.get("tombstone_digests") or []) | {digest})
     doc["tombstone_digests"] = ts
-    _save(doc, project)
+    _write_json_0600(index_path(project), doc)
 def verify_events_jsonl_resume(events_path: Path) -> bool:
     """Validate content-addressed events.jsonl chain integrity before resuming."""
     if not events_path.is_file():
         return False
     prev = ""
-    for line in events_path.read_text(encoding="utf-8").splitlines():
+    try:
+        lines = events_path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return False
+    for line in lines:
         if not line.strip():
             continue
-        row = json.loads(line)
-        if row.get("prev_sha256", "") != prev:
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            return False
+        if not isinstance(row, dict) or row.get("prev_sha256", "") != prev:
             return False
         payload = {k: v for k, v in row.items() if k != "sha256"}
         want = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()

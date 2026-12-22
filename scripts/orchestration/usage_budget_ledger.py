@@ -150,7 +150,7 @@ class UsageBudgetLedger:
         uncached = max(0, in_tok - cached - writes)
         eff = round(0.10 * cached + 1.25 * writes + 1.00 * uncached + 4.00 * out_tok, 2)
         return {
-            "cache_hit_ratio": round(cached / max(in_tok, 1), 4),
+            "cache_hit_ratio": round(min(1.0, max(0.0, cached / max(in_tok, 1))), 4),
             "effective_cost_tokens": eff,
             "tokens_per_verified_edit": round(eff / max(edits, 1), 2),
             "prefix_invalidation_events": inv,

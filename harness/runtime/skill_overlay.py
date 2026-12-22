@@ -147,7 +147,7 @@ def validate_repo_import_manifest(manifest: dict[str, object], *, dest_root: Pat
             continue
         for k in ("source_path", "dest_path", "license"):
             v = row.get(k)
-            if not isinstance(v, str) or not v.strip() or ".." in Path(v).parts:
+            if not isinstance(v, str) or not v.strip() or "\\" in v or Path(v).is_absolute() or ".." in Path(v).parts or "\x00" in v:
                 errs.append(f"entries[{i}].{k}")
         sha = row.get("sha256")
         if not isinstance(sha, str) or not _SHA_RE.fullmatch(sha.strip()):
@@ -155,8 +155,20 @@ def validate_repo_import_manifest(manifest: dict[str, object], *, dest_root: Pat
         if row.get("disposition") not in _DISPOSITIONS:
             errs.append(f"entries[{i}].disposition")
         if verify_files and dest_root is not None and isinstance(row.get("dest_path"), str) and isinstance(sha, str):
-            dp = Path(dest_root).resolve() / row["dest_path"]
-            if not dp.is_file() or dp.is_symlink() or _sha256(dp) != sha.strip():
+            base_d = Path(dest_root).resolve()
+            raw_dp = row["dest_path"]
+            cur = base_d
+            bad_sym = False
+            for part in Path(raw_dp).parts:
+                if part in ("", ".", "..") or "\\" in part:
+                    bad_sym = True
+                    break
+                cur = cur / part
+                if cur.is_symlink():
+                    bad_sym = True
+                    break
+            dp = cur.resolve()
+            if bad_sym or Path(raw_dp).is_absolute() or not dp.is_relative_to(base_d) or not dp.is_file() or _sha256(dp) != sha.strip():
                 errs.append(f"entries[{i}].dest_verify")
     return errs
 

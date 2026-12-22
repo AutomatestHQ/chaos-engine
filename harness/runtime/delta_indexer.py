@@ -50,9 +50,11 @@ def cast_chunk_file(relpath: str, text: str, *, wing: str = "repo", room: str = 
     if ext == ".py":
         try:
             tree = ast.parse(text)
-            for node in tree.body:
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    spans.append((node.name, int(node.lineno), int(getattr(node, "end_lineno", node.lineno))))
+            defs = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+            if defs and int(defs[0].lineno) > 1:
+                spans.append(("preamble", 1, int(defs[0].lineno) - 1))
+            for node in defs:
+                spans.append((node.name, int(node.lineno), int(getattr(node, "end_lineno", node.lineno))))
         except SyntaxError:
             spans = []
     elif ext in {".md", ".mdx"}:
@@ -69,13 +71,28 @@ def cast_chunk_file(relpath: str, text: str, *, wing: str = "repo", room: str = 
         spans = [("module", 1, len(lines))]
     return _pack_spans(relpath, wing, room, lines, spans, max_chunk_chars)
 
+def _contained_file(root: Path, rel: str) -> Path | None:
+    if not rel or "\\" in rel or rel.startswith("/") or "\x00" in rel:
+        return None
+    parts = Path(rel).parts
+    if any(p in ("", ".", "..") for p in parts):
+        return None
+    base = root.resolve()
+    cur = base
+    for part in parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return None
+    res = cur.resolve()
+    return res if res.is_relative_to(base) and res.is_file() else None
+
 def sync_paths(root: Path, store: GraphStore, relpaths: list[str], extractor_ver: str = "1") -> dict:
-    """Fast single-path/subset incremental delta sync with cAST chunk lineage."""
+    """Fast single-path/subset incremental delta sync with cAST chunk lineage & containment."""
     root = Path(root)
     skipped = updated = retired = 0
     for rel in relpaths:
-        path = root / rel
-        if not path.is_file() or path.is_symlink():
+        path = _contained_file(root, rel)
+        if path is None:
             if store.db.execute("SELECT 1 FROM source_lineage WHERE source_relpath=?", (rel,)).fetchone():
                 store.expire_subject(rel)
                 store.db.execute("DELETE FROM source_lineage WHERE source_relpath=?", (rel,))

@@ -52,7 +52,12 @@ class GraphStore:
 
     def verify_index_manifest(self, embedding_model_id: str, dim: int, chunk_schema_ver: str = "cAST-v1") -> None:
         row = self.db.execute("SELECT embedding_model_id, dim, chunk_schema_ver FROM index_manifest WHERE id=1").fetchone()
-        if row and row != (embedding_model_id, int(dim), chunk_schema_ver):
+        if row is None:
+            has_edges = self.db.execute("SELECT 1 FROM graphify_edges LIMIT 1").fetchone()
+            if has_edges:
+                raise ValueError("index_manifest missing on populated GraphStore")
+            return
+        if row != (embedding_model_id, int(dim), chunk_schema_ver):
             raise ValueError(f"index_manifest drift: stored={row} requested={(embedding_model_id, int(dim), chunk_schema_ver)}")
 
     def add_edge(self, subject: str, predicate: str, obj: str, valid_at: str, *, edge_kind: str = "EXTRACTED_AST", derived_from_quarantined: bool = False) -> int:

@@ -193,12 +193,16 @@ def cmd_hovergate(qc, args) -> int:
             elif not media:
                 hits.append(f"{file}:{line} ungated-hover")
     return qc.report("hovergate", qc.FAIL if hits else qc.PASS, files=len(files), hits=hits)
+def _strip_css_noise(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    return re.sub(r"(['\"])(?:\\.|(?!\1).)*\1", '""', text)
 def _balanced_blocks(text: str, start_pos: int) -> str:
+    clean = _strip_css_noise(text)
     depth = 0
-    for idx in range(start_pos, len(text)):
-        if text[idx] == "{":
+    for idx in range(start_pos, min(len(clean), len(text))):
+        if clean[idx] == "{":
             depth += 1
-        elif text[idx] == "}":
+        elif clean[idx] == "}":
             depth -= 1
             if depth == 0:
                 return text[start_pos:idx + 1]
@@ -212,29 +216,35 @@ def cmd_uimotion(qc, args) -> int:
     strict_hover = bool(getattr(args, "strict_hover", False))
     for file in files:
         text = file.read_text(encoding="utf-8", errors="replace")
-        has_rtl_origin = bool(re.search(r'\[dir\s*=\s*["\']?rtl["\']?\][^{]*\{[^}]*transform-origin\s*:', text, re.I | re.S))
+        rtl_sels = {
+            re.sub(r"\[dir\s*=\s*['\"]?rtl['\"]?\]", "", sel, flags=re.I).strip()
+            for sel, b, _m, _l in (css_rules(text) if file.suffix.casefold() in {".css", ".scss", ".html", ".htm", ".vue", ".svelte"} else ())
+            if re.search(r"\[dir\s*=\s*['\"]?rtl['\"]?\]", sel, re.I) and re.search(r"transform-origin\s*:", b, re.I)
+        }
         for number, line in enumerate(text.splitlines(), 1):
             if "design-qc: allow" not in line:
                 hits += [f"{file}:{number} {rule}" for rule, pat in UIMOTION.items() if re.search(pat, line)]
         for m in re.finditer(r"@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}", text):
-            if "design-qc: allow" in m.group(0):
-                continue
             ln = text.count(chr(10), 0, m.start()) + 1
-            if re.search(r"(?:^|[;{\s])" + LAYOUT_PROPS + r"\s*:", m.group(2)):
-                hits.append(f"{file}:{ln} layout-keyframe {m.group(1)}")
-            if "shake" in m.group(1).casefold() and _shake_undamped(m.group(2)):
+            kf_body = m.group(2)
+            for lhit in re.finditer(r"(?:^|[;{\s])" + LAYOUT_PROPS + r"\s*:[^;\n}]*", kf_body):
+                if "design-qc: allow" not in lhit.group(0) and "design-qc: allow" not in kf_body.splitlines()[kf_body[:lhit.start()].count("\n")]:
+                    hits.append(f"{file}:{ln} layout-keyframe {m.group(1)}")
+                    break
+            if "shake" in m.group(1).casefold() and _shake_undamped(kf_body) and "design-qc: allow" not in m.group(0).splitlines()[0]:
                 hits.append(f"{file}:{ln} UI-UNDAMPED-SHAKE {m.group(1)}")
         for m in re.finditer(r"@media[^{]*prefers-reduced-motion\s*:\s*reduce[^{]*\{", text, re.I):
             blk = _balanced_blocks(text, m.end() - 1)
-            if "design-qc: allow" not in blk and re.search(r"(?:animation|transition)(?:-duration)?\s*:[^;{}]*\b0(?:s|ms)\b", blk, re.I):
-                hits.append(f"{file}:{text.count(chr(10), 0, m.start()) + 1} UI-REDUCED-ZERO-S")
+            for b_ln in blk.splitlines():
+                if "design-qc: allow" not in b_ln and re.search(r"(?:animation|transition)(?:-duration)?\s*:[^;{}]*\b0+(?:\.0+)?(?:s|ms)\b", b_ln, re.I):
+                    hits.append(f"{file}:{text.count(chr(10), 0, m.start()) + 1} UI-REDUCED-ZERO-S")
+                    break
         if file.suffix.casefold() in {".css", ".scss", ".html", ".htm", ".vue", ".svelte"}:
             for selector, body, media, line in css_rules(text):
-                if "design-qc: allow" in body:
-                    continue
-                if re.search(r"scaleX\(", body, re.I) and re.search(r"transform-origin\s*:\s*(?:left|right)\b", body, re.I) and not has_rtl_origin:
-                    hits.append(f"{file}:{line} UI-BIDI-ORIGIN")
-                if strict_hover and ":hover" in selector and not media:
+                if re.search(r"scaleX\(", body, re.I) and re.search(r"transform-origin\s*:\s*(?:left|right)\b", body, re.I) and "design-qc: allow" not in body:
+                    if selector.strip() not in rtl_sels and not re.search(r"\[dir\s*=\s*['\"]?rtl['\"]?\]", selector, re.I):
+                        hits.append(f"{file}:{line} UI-BIDI-ORIGIN")
+                if strict_hover and ":hover" in selector and not media and "design-qc: allow" not in body:
                     hits.append(f"{file}:{line} UI-UNGATED-HOVER")
     return qc.report("uimotion", qc.FAIL if hits else qc.PASS, files=len(files), hits=hits)
 def cmd_svga11y(qc, args) -> int:

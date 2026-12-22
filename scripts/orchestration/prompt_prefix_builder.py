@@ -6,8 +6,8 @@ from typing import Any
 
 _VOLATILE_RES = (
     ("iso_timestamp", re.compile(r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}")),
-    ("uuid_v4", re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b", re.I)),
-    ("tmp_path", re.compile(r"(?:/tmp/|/var/tmp/|C:\\Temp\\)")),
+    ("uuid", re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b", re.I)),
+    ("tmp_path", re.compile(r"(?i)(?:/tmp/|/var/tmp/|c:\\temp\\|%TEMP%)")),
     ("pid_counter", re.compile(r"\bpid\s*[:=]\s*\d+\b", re.I)),
 )
 _MODEL_CACHE_FLOORS = {"haiku": 4096, "sonnet": 1024, "opus": 1024, "gemini": 2048, "gpt": 1024, "small": 512}
@@ -50,6 +50,8 @@ def evaluate_warm_prefix_switch(p_warm: float, remaining_turns: int, *, cheap_ra
     c_write = 2.0 if ttl_mode == "1h" else 1.25
     cost_warm = 0.10 * k * p
     cost_switch = cheap_ratio * (c_write + 0.10 * max(0, k - 1)) * p + 4.0 * summary_output_ratio * p
+    if cheap_ratio >= 1.0:
+        return {"allow_switch": p == 0.0, "cost_warm": round(cost_warm, 3), "cost_switch": round(cost_switch, 3), "breakeven_turns": float("inf")}
     breakeven_k = (cheap_ratio * (c_write - 0.10) + 4.0 * summary_output_ratio) / max(0.10 * (1.0 - cheap_ratio), 1e-9)
     allow = (p == 0.0) or (k > breakeven_k)
     return {"allow_switch": allow, "cost_warm": round(cost_warm, 3), "cost_switch": round(cost_switch, 3), "breakeven_turns": round(breakeven_k, 2)}

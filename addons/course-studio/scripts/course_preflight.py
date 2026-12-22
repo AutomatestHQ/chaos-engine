@@ -43,15 +43,44 @@ def _aabb_overlap_ratio(a: tuple[float, float, float, float], b: tuple[float, fl
     return 0.0 if (ix2 <= ix1 or iy2 <= iy1) else ((ix2 - ix1) * (iy2 - iy1)) / min_area
 
 
+def _read_zip_bounded(zf: zipfile.ZipFile, name: str, remaining: int) -> tuple[bytes, int]:
+    cap = min(remaining, 16 * 1024 * 1024)
+    chunks: list[bytes] = []
+    got = 0
+    with zf.open(name, "r") as fh:
+        while True:
+            buf = fh.read(65536)
+            if not buf:
+                break
+            got += len(buf)
+            if got > cap:
+                raise ValueError(f"pptx archive exceeds safety bounds: {name}")
+            chunks.append(buf)
+    return b"".join(chunks), remaining - got
+
+
+def _parse_xml_safe(raw: bytes) -> ET.Element:
+    head = raw[:4096].lower()
+    if b"<!doctype" in head or b"<!entity" in head:
+        raise ValueError("unsafe XML DOCTYPE/ENTITY rejected")
+    return ET.fromstring(raw)  # nosec B314
+
+
 def _parse_motion_delta(path_attr: str, canvas_w: float = 1920.0, canvas_h: float = 1080.0) -> tuple[float, float]:
     nums = [float(t) for t in re.findall(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?", path_attr or "")]
     return ((nums[-2] - nums[0]) * canvas_w, (nums[-1] - nums[1]) * canvas_h) if len(nums) >= 4 else (0.0, 0.0)
 
 
-def _swept_bbox(box: tuple[float, float, float, float], dx: float, dy: float) -> tuple[float, float, float, float]:
+def _swept_bbox(box: tuple[float, float, float, float], path_attr: str, dx: float = 0.0, dy: float = 0.0) -> tuple[float, float, float, float]:
     x, y, w, h = box
-    mx, my = min(x, x + dx), min(y, y + dy)
-    return (mx, my, max(x + w, x + dx + w) - mx, max(y + h, y + dy + h) - my)
+    nums = [float(t) for t in re.findall(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?", path_attr or "")]
+    pts = [(x, y), (x + dx, y + dy)]
+    if len(nums) >= 4:
+        x0, y0 = nums[0], nums[1]
+        for i in range(0, len(nums) - 1, 2):
+            pts.append((x + (nums[i] - x0) * 1920.0, y + (nums[i + 1] - y0) * 1080.0))
+    mx, my = min(px for px, _ in pts), min(py for _, py in pts)
+    return (mx, my, max(px + w for px, _ in pts) - mx, max(py + h for _, py in pts) - my)
 
 
 def inspect_pptx_ooxml_gates(
@@ -68,29 +97,41 @@ def inspect_pptx_ooxml_gates(
         return [f"missing pptx file: {pptx_path}"]
     with zipfile.ZipFile(pptx_path, "r") as zf:
         infos = zf.infolist()
-        if len(infos) > _MAX_PPTX_ENTRIES or sum(i.file_size for i in infos) > _MAX_PPTX_UNCOMPRESSED_BYTES:
+        if len(infos) > _MAX_PPTX_ENTRIES:
             return [f"pptx archive exceeds safety bounds: {pptx_path.name}"]
+        remaining = _MAX_PPTX_UNCOMPRESSED_BYTES
         slide_cx, slide_cy = 18288000.0, 10287000.0
-        if "ppt/presentation.xml" in zf.namelist():
-            sld_sz = ET.fromstring(zf.read("ppt/presentation.xml")).find("p:sldSz", _OOXML_NS)  # nosec B314
-            if sld_sz is not None:
-                slide_cx = float(sld_sz.attrib.get("cx", slide_cx))
-                slide_cy = float(sld_sz.attrib.get("cy", slide_cy))
+        try:
+            if "ppt/presentation.xml" in zf.namelist():
+                raw_p, remaining = _read_zip_bounded(zf, "ppt/presentation.xml", remaining)
+                sld_sz = _parse_xml_safe(raw_p).find("p:sldSz", _OOXML_NS)
+                if sld_sz is not None:
+                    slide_cx = float(sld_sz.attrib.get("cx", slide_cx))
+                    slide_cy = float(sld_sz.attrib.get("cy", slide_cy))
+            if slide_cx <= 0 or slide_cy <= 0:
+                return [f"invalid slide dimensions: {slide_cx}x{slide_cy}"]
+        except ValueError as exc:
+            return [str(exc)]
         slide_names = sorted(
             [n for n in zf.namelist() if re.match(r"^ppt/slides/slide\d+\.xml$", n)],
             key=lambda s: int(re.findall(r"\d+", s)[-1]),
         )
         for sname in slide_names:
             sidx = int(re.findall(r"\d+", sname)[-1])
-            sroot = ET.fromstring(zf.read(sname))  # nosec B314
+            try:
+                raw_s, remaining = _read_zip_bounded(zf, sname, remaining)
+                sroot = _parse_xml_safe(raw_s)
+            except ValueError as exc:
+                return [str(exc)]
             shapes: dict[str, dict[str, Any]] = {}
+            by_spid: dict[str, dict[str, Any]] = {}
             sp_tree = sroot.find(".//p:cSld/p:spTree", _OOXML_NS)
             if sp_tree is not None:
-                for node in list(sp_tree):
+                for idx, node in enumerate(list(sp_tree)):
                     if node.tag.split("}")[-1] not in {"sp", "pic", "graphicFrame"}:
                         continue
                     cnv = node.find(".//p:cNvPr", _OOXML_NS)
-                    sid = cnv.attrib.get("id", f"idx_{len(shapes)}") if cnv is not None else f"idx_{len(shapes)}"
+                    sid = cnv.attrib.get("id", f"idx_{idx}") if cnv is not None else f"idx_{idx}"
                     name = (cnv.attrib.get("name", "") if cnv is not None else "").lower()
                     xfrm = node.find(".//p:spPr/a:xfrm", _OOXML_NS)
                     if xfrm is None:
@@ -110,7 +151,9 @@ def inspect_pptx_ooxml_gates(
                         cy_emu * 1080.0 / slide_cy,
                     )
                     full = "background" in name or name == "bg" or (box[2] >= 1900.0 and box[3] >= 1060.0)
-                    shapes[sid] = {"id": sid, "box": box, "full_bleed": full}
+                    rec = {"id": sid, "box": box, "full_bleed": full}
+                    shapes[f"{sid}#{idx}"] = rec
+                    by_spid.setdefault(sid, rec)
             fg = [v for v in shapes.values() if not v["full_bleed"]]
             for sh in fg:
                 x, y, w, h = sh["box"]
@@ -136,9 +179,10 @@ def inspect_pptx_ooxml_gates(
             for mn in motion_nodes:
                 spt = mn.find(".//p:spTgt", _OOXML_NS)
                 tid = spt.attrib.get("spid", "") if spt is not None else ""
-                if tid in shapes and not shapes[tid]["full_bleed"]:
-                    dx, dy = _parse_motion_delta(mn.attrib.get("path", ""))
-                    swept = _swept_bbox(shapes[tid]["box"], dx, dy)
+                if tid in by_spid and not by_spid[tid]["full_bleed"]:
+                    path_attr = mn.attrib.get("path", "")
+                    dx, dy = _parse_motion_delta(path_attr)
+                    swept = _swept_bbox(by_spid[tid]["box"], path_attr, dx, dy)
                     for other in fg:
                         if other["id"] != tid and _aabb_overlap_ratio(swept, other["box"]) > max_overlap_ratio:
                             errors.append(f"slide {sidx}: gate_motion_overlap swept path of shape {tid} collides with shape {other['id']}")
@@ -168,7 +212,7 @@ def _inspect_declarative_deck_gates(cid: Any, deck: dict[str, Any], *, safe_marg
     for an in anims:
         if an.get("kind") == "motion" and str(an.get("target_id", "")) in by_id:
             tid = str(an["target_id"])
-            swept = _swept_bbox(by_id[tid], float(an.get("dx", 0.0)), float(an.get("dy", 0.0)))
+            swept = _swept_bbox(by_id[tid], "", float(an.get("dx", 0.0)), float(an.get("dy", 0.0)))
             for other in fg:
                 if other["id"] != tid and _aabb_overlap_ratio(swept, other["box"]) > max_overlap_ratio:
                     errors.append(f"chapter {cid}: gate_motion_overlap swept path of {tid} collides with {other['id']}")
@@ -187,9 +231,13 @@ def _check_distill_budget_and_spdx(meta: dict[str, Any]) -> list[str]:
             errors.append("distill_budget: wall_minutes exceeds max_wall_minutes")
     for src in meta.get("source_resources") or []:
         sid = src.get("id") or src.get("url") or "?"
-        lic = str(src.get("spdx") or src.get("license") or "unknown").strip()
-        if _BLOCKED_LICENSE_RE.search(lic) or lic.lower() not in _ALLOWED_SPDX:
-            errors.append(f"source_resource {sid}: blocked or non-commercial/copyleft license {lic!r}")
+        vals = [str(src[k]).strip() for k in ("spdx", "license") if src.get(k)]
+        if not vals:
+            vals = ["unknown"]
+        for lic in vals:
+            if _BLOCKED_LICENSE_RE.search(lic) or lic.lower() not in _ALLOWED_SPDX:
+                errors.append(f"source_resource {sid}: blocked or non-commercial/copyleft license {lic!r}")
+                break
     return errors
 
 
@@ -226,8 +274,13 @@ def check_course_preflight(meta: dict[str, Any], *, today: str | None = None, ba
             errors.extend(_inspect_declarative_deck_gates(cid, deck, safe_margin_px=sm, max_overlap_ratio=mo, max_animations_per_slide=ma))
             if deck.get("pptx_path"):
                 pp = Path(str(deck["pptx_path"]))
-                if not pp.is_absolute() and base_dir is not None:
-                    pp = base_dir / pp
+                if base_dir is not None:
+                    base_res = base_dir.resolve()
+                    cand = (base_res / pp).resolve() if not pp.is_absolute() else pp.resolve()
+                    if not pp.is_absolute() and not cand.is_relative_to(base_res):
+                        errors.append(f"chapter {cid}: pptx_path escapes base_dir")
+                        continue
+                    pp = cand
                 for perr in inspect_pptx_ooxml_gates(pp, safe_margin_px=sm, max_overlap_ratio=mo, max_animations_per_slide=ma):
                     errors.append(f"chapter {cid}: {perr}")
     return {"status": "FAIL" if errors else "PASS", "errors": errors}

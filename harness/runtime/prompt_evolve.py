@@ -213,11 +213,16 @@ def _atomic_write_0600(path: Path, text: str) -> Path:
         raise
     return path
 def record_rejected_edit(entry: dict[str, Any], *, project: Path | None = None) -> Path:
-    """Append rejected edit metadata externally (+0 B inside SKILL.md)."""
+    """Append rejected edit metadata externally (+0 B inside SKILL.md) with O_APPEND."""
     path = project_root(project) / REJECTED_RELATIVE
-    prior = path.read_text(encoding="utf-8") if path.is_file() else ""
-    line = json.dumps(entry, sort_keys=True) + "\n"
-    return _atomic_write_0600(path, prior + line)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = (json.dumps(entry, sort_keys=True) + "\n").encode("utf-8")
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    try:
+        os.write(fd, data)
+    finally:
+        os.close(fd)
+    return path
 def save_epoch_slow_summary(summary_data: dict[str, Any], *, project: Path | None = None) -> Path:
     """Persist slow-update epoch summary atomically; preserves prior file on error."""
     if not isinstance(summary_data, dict):
@@ -232,7 +237,7 @@ def validate_balanced_minibatch(receipts: list[dict[str, Any]]) -> bool:
 def order_edit_budget(edits: list[dict[str, Any]], *, max_ops: int = MAX_OPS, near_cap: bool = False) -> list[dict[str, Any]]:
     """Enforce DELETE -> REWRITE -> MOVE_TO_REFERENCE -> ADD priority and LR cap."""
     rank = {k: i for i, k in enumerate(OP_PRIORITY)}
-    ordered = sorted(edits, key=lambda e: rank.get(str(e.get("op_kind", "ADD")).upper(), 99))[:max_ops]
+    ordered = sorted(edits, key=lambda e: rank.get(str(e.get("op_kind", "ADD")).upper(), 99))[:max(0, int(max_ops))]
     if near_cap and sum(int(e.get("byte_delta", 0)) for e in ordered) > 0:
         raise ValueError("net_byte_delta must be <= 0 when skill is near L2 budget")
     return ordered
@@ -266,15 +271,20 @@ def autosaddler_diff_matrix(baseline: dict[str, bool], candidate: dict[str, bool
     return {"fixed": fixed, "regressed": regressed, "still_failing": still_failing, "still_passing": still_passing, "tier0_regressed": t0_reg, "ok": (not t0_reg) and (len(fixed) > len(regressed))}
 def evaluate_hda_3way(baseline: dict[str, dict[str, float]], candidate: dict[str, dict[str, float]]) -> dict[str, Any]:
     """HDA 3-way compute-matched holdout gate defeating overfitting and compute inflation."""
+    import math as _m
     for sp in ("search", "selection", "holdout"):
         if sp not in baseline or sp not in candidate:
             return {"ok": False, "reason": f"missing_split:{sp}"}
+        for grp in (baseline[sp], candidate[sp]):
+            pr, mt = float(grp.get("pass_rate", float("nan"))), float(grp.get("mean_tokens", float("nan")))
+            if not (_m.isfinite(pr) and _m.isfinite(mt)) or not (0.0 <= pr <= 1.0) or mt < 0.0:
+                return {"ok": False, "reason": f"invalid_metric:{sp}"}
     bp, bt = float(baseline["holdout"]["pass_rate"]), max(float(baseline["holdout"]["mean_tokens"]), 1.0)
     cp, ct = float(candidate["holdout"]["pass_rate"]), float(candidate["holdout"]["mean_tokens"])
     uplift = cp - bp
     ratio = ct / bt
-    if uplift < 0.0:
-        return {"ok": False, "reason": "holdout_regression", "uplift": uplift, "token_ratio": ratio}
+    if uplift <= 0.0:
+        return {"ok": False, "reason": "no_holdout_uplift", "uplift": uplift, "token_ratio": ratio}
     if ratio > 1.05:
         extra_tens = (ratio - 1.0) / 0.10
         if uplift < 0.05 * extra_tens:

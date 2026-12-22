@@ -403,15 +403,17 @@ def build_tbm_clusters(receipts: list[dict[str, Any]], *, max_fan_in: int = 10, 
         groups.setdefault(key, []).append(rec)
     clusters: list[dict[str, Any]] = []
     for key, rows in groups.items():
-        for i in range(0, len(rows), max(1, max_fan_in)):
+        pos = 0
+        while pos < len(rows):
             chunk, ids, used = [], [], 0
-            for r in rows[i:i + max(1, max_fan_in)]:
+            for r in rows[pos:pos + max(1, max_fan_in)]:
                 sz = len(json.dumps(r))
                 if chunk and used + sz > max_chars:
                     break
                 chunk.append(r)
-                ids.append(str(r.get("trace_id") or r.get("session_id") or f"idx:{i + len(chunk)}"))
+                ids.append(str(r.get("trace_id") or r.get("session_id") or f"idx:{pos + len(chunk)}"))
                 used += sz
+            pos += max(1, len(chunk))
             clusters.append({"domain": key[0], "environment_surface": key[1], "task_behavior": key[2], "failure_behavior": key[3], "source_trace_ids": ids, "count": len(chunk)})
     audit_count = max(1, math.ceil(len(clusters) * 0.10)) if clusters else 0
     return {"clusters": clusters, "audit_sample": clusters[:audit_count]}
@@ -463,6 +465,8 @@ def update_adias_issue(
     path = project_root(project) / ISSUES_RELATIVE
     data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"issues": {}}
     rec = data["issues"].get(issue_id) or {"issue_id": issue_id, "signature_sha256": signature_sha256, "status": status, "attempted_candidate_ids": [], "raw_trace_slice_ptrs": [], "clean_sessions": [], "clean_prompts": [], "quarantined": False}
+    if rec.get("signature_sha256") != signature_sha256:
+        raise ValueError(f"signature_sha256 mismatch for ADIAS issue {issue_id}")
     rec["status"] = status
     if taint_level != "clean_local":
         rec["quarantined"] = True
@@ -478,8 +482,17 @@ def update_adias_issue(
     rec["corroboration_count"] = len(rec["clean_sessions"])
     rec["promotion_allowed"] = (not rec["quarantined"]) and rec["corroboration_count"] >= 2 and len(rec["clean_prompts"]) >= 2
     data["issues"][issue_id] = rec
+    import os as _os, tempfile as _tf
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    fd, tmp = _tf.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    try:
+        _os.chmod(tmp, 0o600)
+        with _os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(data, indent=2, sort_keys=True) + "\n")
+        _os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
     return rec
 def doctor_insights_summary(project: Path | None = None) -> dict[str, Any]:
     document = load_index(project)
