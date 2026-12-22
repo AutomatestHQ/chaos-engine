@@ -1,6 +1,6 @@
 """Clean-room Crush lessons: compaction ledger, guards, diagwait, MCP pages (#1145)."""
 from __future__ import annotations
-import hashlib, json, os, re, sqlite3, tempfile, time
+import hashlib, json, os, re, sqlite3, time
 from pathlib import Path
 try:
     import fcntl
@@ -133,7 +133,8 @@ def record_read(state: Path, session_id: str, path: Path) -> dict:
     try:
         if lk: fcntl.flock(lk.fileno(), fcntl.LOCK_EX)
         rows = [r for r in _load_read_rows(state) if not (r.get("session_id") == session_id and r.get("realpath") == rec["realpath"])] + [rec]
-        fd, tmp = tempfile.mkstemp(dir=state.parent, prefix=".rf-", suffix=".tmp")
+        tmp = str(state.parent / f".rf-{os.getpid()}-{os.urandom(6).hex()}.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as tf: json.dump(rows, tf)
         os.chmod(tmp, 0o600); os.replace(tmp, state); tmp = ""
     finally:
