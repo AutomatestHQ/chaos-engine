@@ -992,12 +992,47 @@ class SingleModeDelivery679Test(unittest.TestCase):
             )
             self.assertFalse(gate.is_unpushed("neg-hyphen", root=root))
             guard._prompt_entry(
+                {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "neg-make", "prompt": "NEVER make requested changes local only"},
+                "UserPromptSubmit",
+                "neg-make",
+                "claude",
+            )
+            self.assertFalse(gate.is_unpushed("neg-make", root=root))
+            guard._prompt_entry(
+                {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "neg-cannot", "prompt": "cannot leave requested changes local only"},
+                "UserPromptSubmit",
+                "neg-cannot",
+                "claude",
+            )
+            self.assertFalse(gate.is_unpushed("neg-cannot", root=root))
+            guard._prompt_entry(
+                {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "neg-tail", "prompt": "local only is not required"},
+                "UserPromptSubmit",
+                "neg-tail",
+                "claude",
+            )
+            self.assertFalse(gate.is_unpushed("neg-tail", root=root))
+            guard._prompt_entry(
                 {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "aff-sid", "prompt": "keep changes local only"},
                 "UserPromptSubmit",
                 "aff-sid",
                 "claude",
             )
             self.assertTrue(gate.is_unpushed("aff-sid", root=root))
+            guard._prompt_entry(
+                {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "aff-forget", "prompt": "Do not forget to keep changes local only"},
+                "UserPromptSubmit",
+                "aff-forget",
+                "claude",
+            )
+            self.assertTrue(gate.is_unpushed("aff-forget", root=root))
+            guard._prompt_entry(
+                {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "aff-never-push", "prompt": "never push this"},
+                "UserPromptSubmit",
+                "aff-never-push",
+                "claude",
+            )
+            self.assertTrue(gate.is_unpushed("aff-never-push", root=root))
             guard._prompt_entry(
                 {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "both-sid", "prompt": "Never leave requested changes local only; keep unpushed"},
                 "UserPromptSubmit",

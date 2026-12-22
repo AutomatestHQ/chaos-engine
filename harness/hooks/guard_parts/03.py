@@ -815,13 +815,36 @@ _UNPUSHED_PROMPT_RE = _LazyPattern(
 )
 _LOCAL_KEEP_RE = _LazyPattern(r"\b(?:local only|local-only)\b", re.IGNORECASE)
 _KEEP_NEGATION_RE = _LazyPattern(
-    r"\b(?:do not|don't|don\u2019t|never|not|avoid)\b",
+    r"\b(?:do not|don't|don\u2019t|never|not|cannot|can't|can\u2019t|avoid)\b",
+    re.IGNORECASE,
+)
+_KEEP_GOVERN_RE = _LazyPattern(
+    r"^[\s,]*?(?:ever\s+)?(?:leave|make|keep|stay|remain|be)\b",
+    re.IGNORECASE,
+)
+_KEEP_TAIL_NEGATION_RE = _LazyPattern(
+    r"^\s*(?:is|are|was|were)?\s*not\s+(?:required|allowed|wanted|needed)\b|^\s*(?:is|are)\s+not\b",
     re.IGNORECASE,
 )
 _ALLOW_PUSH_PROMPT_RE = _LazyPattern(
     r"\b(?:ok to push|allow push|push now|create draft pr|open pr)\b",
     re.IGNORECASE,
 )
+def _keep_phrase_negated(prompt: str, start: int, end: int) -> bool:
+    """True when a negation governs this keep-local phrase, not a nearby unrelated clause."""
+    boundary = max(prompt.rfind(mark, 0, start) for mark in ".;!?\n")
+    before = prompt[boundary + 1 : start]
+    cues = list(_KEEP_NEGATION_RE.finditer(before))
+    if cues:
+        between = before[cues[-1].end() :]
+        if not between.strip(" \t,") or _KEEP_GOVERN_RE.search(between):
+            return True
+    tail_end = len(prompt)
+    for mark in ".;!?\n":
+        found = prompt.find(mark, end)
+        if found != -1:
+            tail_end = min(tail_end, found)
+    return bool(_KEEP_TAIL_NEGATION_RE.search(prompt[end:tail_end]))
 def _unpushed_directive_present(prompt: str) -> bool:
     """Arm on an affirmative keep-unpushed phrase. A negated keep-local phrase does not arm."""
     if not isinstance(prompt, str) or not _UNPUSHED_PROMPT_RE.search(prompt):
@@ -829,10 +852,8 @@ def _unpushed_directive_present(prompt: str) -> bool:
     pieces: list[str] = []
     cursor = 0
     for match in _LOCAL_KEEP_RE.finditer(prompt):
-        start = match.start()
-        boundary = max(prompt.rfind(mark, 0, start) for mark in ".;!?\n")
-        if _KEEP_NEGATION_RE.search(prompt[boundary + 1 : start]):
-            pieces.append(prompt[cursor:start])
+        if _keep_phrase_negated(prompt, match.start(), match.end()):
+            pieces.append(prompt[cursor:match.start()])
             pieces.append(" ")
             cursor = match.end()
     pieces.append(prompt[cursor:])
