@@ -1,0 +1,133 @@
+"""Tests for cross-repo skill overlay linking and knowledge-audit safeguards (#1207)."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT / "harness") not in sys.path:
+    sys.path.insert(0, str(ROOT / "harness"))
+
+from runtime import skill_overlay  # noqa: E402
+
+
+def _preflight():
+    p = ROOT / "addons/owned-channel-comms/scripts/preflight.py"
+    spec = importlib.util.spec_from_file_location("ce_occ_pf", p)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class SkillOverlayAuditTests(unittest.TestCase):
+    def test_registry_entries_and_neutral_vars(self) -> None:
+        reg = skill_overlay.skill_repo_registry()
+        self.assertTrue({"chaos-engine", "shaft-skills", "chaos-cut", "chaos-control", "chaos-terminal", "automatest-brain", "brand-overlay"}.issubset({r["id"] for r in reg}))
+        blob = json.dumps(reg)
+        self.assertIn("CHAOSCUT_BRAND_OVERLAY_PATH", blob)
+        self.assertNotIn("OMG_" + "BRAIN_DIR", blob)
+
+    def test_resolve_local_skill(self) -> None:
+        p = skill_overlay.resolve_skill_path("chaos-engine", ROOT, include_siblings=False)
+        self.assertTrue(p is not None and p.is_file())
+
+    def _check_env_resolve(self, env_key: str, sub: str, sname: str, multi: bool = False) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "b" if multi else Path(tmp)
+            sf = base / sub / sname / "SKILL.md" if sub else base / sname / "SKILL.md"
+            sf.parent.mkdir(parents=True)
+            sf.write_text("---\nname: x\n---\n", encoding="utf-8")
+            val = f"{Path(tmp) / 'a'}{os.pathsep}{base}" if multi else str(base)
+            if multi:
+                (Path(tmp) / "a").mkdir()
+            old = os.environ.get(env_key)
+            os.environ[env_key] = val
+            try:
+                self.assertEqual(skill_overlay.resolve_skill_path(sname, ROOT, include_siblings=False), sf.resolve())
+            finally:
+                if old is None:
+                    os.environ.pop(env_key, None)
+                else:
+                    os.environ[env_key] = old
+
+    def test_resolve_brand_overlay_path_list(self) -> None:
+        self._check_env_resolve("CHAOSCUT_BRAND_OVERLAY_PATH", "skills", "demo-ov", multi=True)
+
+    def test_resolve_automatest_brain_dir(self) -> None:
+        self._check_env_resolve("AUTOMATEST_BRAIN_DIR", "skills", "14-owner-rules")
+
+    def test_resolve_skill_overlay_path(self) -> None:
+        self._check_env_resolve("SKILL_OVERLAY_PATH", "", "ext-pack")
+
+    def test_sibling_discovery(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ce = Path(tmp) / "chaos-engine"
+            ce.mkdir()
+            sf = Path(tmp) / "shaft/shaft-skills/shaft-developer/SKILL.md"
+            sf.parent.mkdir(parents=True)
+            sf.write_text("---\nname: shaft-developer\n---\n", encoding="utf-8")
+            self.assertEqual(skill_overlay.resolve_skill_path("shaft-developer", ce, include_siblings=True), sf.resolve())
+
+    def test_missing_or_traversal_returns_none(self) -> None:
+        self.assertIsNone(skill_overlay.resolve_skill_path("missing-xyz", ROOT, include_siblings=False))
+        self.assertIsNone(skill_overlay.resolve_skill_path("../bad", ROOT, include_siblings=False))
+
+    def test_verify_backup_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s, b = Path(tmp) / "s.txt", Path(tmp) / "ov/sub/s.txt"
+            b.parent.mkdir(parents=True)
+            s.write_text("ok", encoding="utf-8")
+            b.write_text("ok", encoding="utf-8")
+            self.assertTrue(skill_overlay.verify_backup_before_delete([s], [Path(tmp) / "ov"])["ok"])
+
+    def test_verify_backup_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s, b = Path(tmp) / "s.txt", Path(tmp) / "ov/s.txt"
+            b.parent.mkdir()
+            s.write_text("v1", encoding="utf-8")
+            b.write_text("v2", encoding="utf-8")
+            self.assertFalse(skill_overlay.verify_backup_before_delete([s], [Path(tmp) / "ov"])["ok"])
+
+    def test_import_manifest_valid(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dp = Path(tmp) / "skills/d/SKILL.md"
+            dp.parent.mkdir(parents=True)
+            raw = b"---\nname: d\n---\n"
+            dp.write_bytes(raw)
+            doc = {"schema_version": 1, "source_repo": "AutomatestHQ/chaos-cut", "source_commit": "3c908744ef69", "dest_repo": "AutomatestHQ/automatest-brain", "entries": [{"source_path": "skills/d/SKILL.md", "dest_path": "skills/d/SKILL.md", "sha256": hashlib.sha256(raw).hexdigest(), "license": "MIT", "disposition": "private-overlay"}]}
+            self.assertEqual(skill_overlay.validate_repo_import_manifest(doc, dest_root=Path(tmp), verify_files=True), [])
+
+    def test_import_manifest_rejects_invalid(self) -> None:
+        doc = {"schema_version": 1, "source_repo": "bad", "source_commit": "zz", "dest_repo": "a/b", "entries": [{"source_path": "a", "dest_path": "../b", "sha256": "0", "license": "", "disposition": "bad"}]}
+        self.assertGreaterEqual(len(skill_overlay.validate_repo_import_manifest(doc)), 4)
+
+    def test_inbox_double_send_guard(self) -> None:
+        pf = _preflight()
+        vp = {"kind": "org", "channels": ["org:page"]}
+        rec = [{"channel": "org:page", "thread_id": "t-1", "text": "Hello there!"}]
+        self.assertEqual(pf.preflight_post("Other", platform="linkedin", voice_profile=vp, channel="org:page", thread_id="t-1", recent_sends=rec)["status"], "FAIL")
+        self.assertEqual(pf.preflight_post("  hello   there! ", platform="linkedin", voice_profile=vp, channel="org:page", recent_sends=rec)["status"], "FAIL")
+        self.assertEqual(pf.preflight_post("Fresh reply", platform="linkedin", voice_profile=vp, channel="org:page", thread_id="t-2", recent_sends=rec)["status"], "PASS")
+
+    def test_live_automatest_brain_if_set(self) -> None:
+        if not os.environ.get("AUTOMATEST_BRAIN_DIR", "").strip():
+            raise unittest.SkipTest("AUTOMATEST_BRAIN_DIR unset")
+        self.assertTrue(any(r["source_id"] == "automatest-brain" for r in skill_overlay.configured_overlay_roots(ROOT, include_siblings=False)))
+
+    def test_live_brand_overlay_path_if_set(self) -> None:
+        if not os.environ.get("CHAOSCUT_BRAND_OVERLAY_PATH", "").strip():
+            raise unittest.SkipTest("CHAOSCUT_BRAND_OVERLAY_PATH unset")
+        self.assertTrue(any(str(r["source_id"]).startswith("brand-overlay") for r in skill_overlay.configured_overlay_roots(ROOT, include_siblings=False)))
+
+    def test_live_brand_overlay_if_set(self) -> None:
+        if not os.environ.get("CHAOSCUT_BRAND_OVERLAY", "").strip():
+            raise unittest.SkipTest("CHAOSCUT_BRAND_OVERLAY unset")
+        self.assertTrue(any(r["source_id"] == "brand-overlay" for r in skill_overlay.configured_overlay_roots(ROOT, include_siblings=False)))

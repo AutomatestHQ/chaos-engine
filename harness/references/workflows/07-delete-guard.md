@@ -224,3 +224,6 @@ owned by the dedicated delete-guard PR stream. Do **not** edit
 `delete_guard.py`, `references/delete-guard.md`, or
 `tests/scripts/test_chaos_engine_delete_guard_7251.py` from a lessons PR.
 
+### Cross-repo split backup check
+
+Before deleting decoupled files, run `.chaos-engine/runtime/skill_overlay.py --verify-backup <paths...> --backup-root <overlay>` and `--validate-import-manifest <manifest.json>` to confirm regular-file SHA-256 parity at the destination before requesting a delete code.

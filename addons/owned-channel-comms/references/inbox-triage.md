@@ -37,3 +37,7 @@ owner can execute, such as:
 - Approve or override automated responses.
 - Escalate issues outside bot scope.
 - Update voice profile or channel configuration.
+
+## Double-send guard
+
+Reload the thread right before send and pass `--thread-id` and `--recent-sends-json` to `scripts/preflight.py` so duplicate thread replies fail with `double-send`.
