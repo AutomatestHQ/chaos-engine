@@ -228,7 +228,7 @@ PR. Non-overlapping paths may merge in parallel once each is green and reviewed.
 5. **Watch** with `python3 scripts/agents/watch_pr_checks.py --pr <n> --until-merged --digest` (repo-only)
    until merged or a red fix is pushed. One line on GREEN, RED, or MERGED.
    No second poll. Reject a `gh run view` loop and a second watch while one task is pending.
-   Never pass `--admin`. Resume text: `scripts/agents/unattended_delivery.py`.
+   Never pass `--admin` (except `#1234` verified receipt: [pr-delivery-workflow.md](../skills/ci-cd/references/pr-delivery-workflow.md)). Resume text: `scripts/agents/unattended_delivery.py`.
 6. One status channel. It reports `DIRTY` and `BEHIND`.
    Do not add `gh pr view` beside it.
 7. **Fix** red checks, failed tests, review comments, and bot findings on the

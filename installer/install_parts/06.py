@@ -1714,7 +1714,7 @@ def _stale_checkout_version_drift(
         return None
     if shown.returncode == 0:
         shown_text = (shown.stdout or "").strip()
-        if shown_text and not valid_commit_version(shown_text):
+        if shown_text and not valid_commit_version(shown_text) and shown_text != "2.0.0":
             if installed_version != shown_text:
                 return None
         else:

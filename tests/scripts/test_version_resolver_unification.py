@@ -107,7 +107,7 @@ class RemoteWalkTest(unittest.TestCase):
         self.assertTrue(any("since=2026-12-04T00:00:00Z" in call for call in calls))
         self.assertGreaterEqual(len([call for call in calls if "/commits?" in call]), 2)
         self.assertIsNotNone(version)
-        self.assertTrue(str(version).startswith("1.20261205."))
+        self.assertTrue(str(version).startswith("2.20261205."))
     def test_no_token_means_no_authorization_header(self):
         bootstrap = _load("ce_bootstrap_579b", installer_entry(ROOT, "bootstrap.py"))
         sha = "d" * 40
@@ -119,7 +119,7 @@ class RemoteWalkTest(unittest.TestCase):
             return _Response(_commit(sha, "2026-12-05T01:00:00Z"))
         with mock.patch.dict(os.environ, {}, clear=True):
             version = bootstrap.derive_remote_commit_version("ShaftHQ/chaos-engine", sha, fetcher=fetcher)
-        self.assertEqual("1.20261205.0", version)
+        self.assertEqual("2.20261205.0", version)
 class CeVersionReadTest(unittest.TestCase):
     def test_read_prefers_manifest_over_stale_version_file(self):
         ce_version = _load("ce_version_579", ROOT / "scripts" / "ci" / "ce_version.py")

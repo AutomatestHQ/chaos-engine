@@ -366,6 +366,7 @@ def main(argv: list[str] | None = None) -> int:
   p = sub.add_parser("evolve"); p.add_argument("slug", nargs="?"); p.add_argument("--due", action="store_true"); p.add_argument("--endpoint", default=None); p.add_argument("--model", default="local"); p.set_defaults(func=cmd_evolve)
   p = sub.add_parser("promote"); p.add_argument("slug"); p.add_argument("--proposal", required=True); p.add_argument("--export-portable", default=None); p.set_defaults(func=cmd_promote)
   p = sub.add_parser("rollback"); p.add_argument("slug"); p.add_argument("--to", default=None); p.set_defaults(func=cmd_rollback)
-  return int(ap.parse_args(argv).func(ap.parse_args(argv)))
+  ns = ap.parse_args(argv)
+  return int(ns.func(ns))
 
 if __name__ == "__main__": raise SystemExit(main())

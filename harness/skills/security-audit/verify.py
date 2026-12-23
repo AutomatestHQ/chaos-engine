@@ -48,3 +48,11 @@ def rank_outliers_by_format(items:list[dict[str,object]])->dict[str,list[dict[st
  bk:dict[str,list[dict[str,object]]]={}
  for r in items:bk.setdefault(str(r["format"]),[]).append(r)
  return {f:([] if len(rs)<4 else sorted(({**r,"ratio":round(float(r["views"])/m,2) if m>0 else 0.0} for r in rs),key=lambda r:float(r["ratio"]),reverse=True)) for f,rs in bk.items() for m in[st.median(float(r["views"]) for r in rs) if len(rs)>=4 else 0.0]}
+def lint_ml_source(source:str,label:str="<string>")->list[str]:
+ """Delegate unsafe torch.load/trust_remote_code linting to runtime.ml_loader_lint."""
+ from runtime.ml_loader_lint import lint_python_source
+ return lint_python_source(source,label)
+def check_intel_url(url:str)->tuple[bool,str]:
+ """Delegate SSRF URL validation to runtime.intel_watch."""
+ from runtime.intel_watch import ssrf_guard
+ return ssrf_guard(url)

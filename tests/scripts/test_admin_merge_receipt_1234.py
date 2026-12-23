@@ -186,15 +186,15 @@ class AdminReceiptPolicy1234Test(unittest.TestCase):
             for rc, out, err in responses:
                 with self.subTest(rc=rc, out=out):
                     done = subprocess.CompletedProcess(["gh"], rc, out, err)
-                    with mock.patch.object(RECEIPT.shutil, "which", return_value="/usr/bin/gh"), mock.patch.object(RECEIPT.subprocess, "run", return_value=done):
+                    with mock.patch("shutil.which", return_value="/usr/bin/gh"), mock.patch.object(RECEIPT.subprocess, "run", return_value=done):
                         ok, _detail = RECEIPT._verify_issue_gh("AutomatestHQ", "chaos-engine", 1235, ISSUE_URL)
                         self.assertFalse(ok)
             ok_done = subprocess.CompletedProcess(["gh"], 0, json.dumps({"state": "open", "labels": [{"name": "ci-followup"}]}), "")
-            with mock.patch.object(RECEIPT.shutil, "which", return_value="/usr/bin/gh"), mock.patch.object(RECEIPT.subprocess, "run", return_value=ok_done):
+            with mock.patch("shutil.which", return_value="/usr/bin/gh"), mock.patch.object(RECEIPT.subprocess, "run", return_value=ok_done):
                 ok, detail = RECEIPT._verify_issue_gh("AutomatestHQ", "chaos-engine", 1235, ISSUE_URL)
                 self.assertTrue(ok)
                 self.assertEqual("", detail)
-            with mock.patch.object(RECEIPT.shutil, "which", return_value=None):
+            with mock.patch("shutil.which", return_value=None):
                 ok, _detail = RECEIPT._verify_issue_gh("AutomatestHQ", "chaos-engine", 1235, ISSUE_URL)
                 self.assertFalse(ok)
     def test_symlink_receipt_and_symlink_dir_fail_closed(self) -> None:
@@ -257,5 +257,29 @@ class AdminReceiptPolicy1234Test(unittest.TestCase):
             copied_guard = _load("ce_guard_missing_policy_1234", copy_dir / "guard.py")
             self.assertIn("missing", copied_guard._operation_boundary_block(("gh pr merge 1234 --admin",), root))
             self.assertEqual("", copied_guard._operation_boundary_block(("git status",), root))
+    def test_verified_admin_receipt_allows_blocked_and_non_p1_ci_but_keeps_threads_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_receipt(root, _valid_doc())
+            failing_blocked = {
+                "mergeStateStatus": "BLOCKED",
+                "unresolved": 0,
+                "checks": [{"name": "lint", "conclusion": "FAILURE", "isRequired": True}],
+            }
+            ok_done = subprocess.CompletedProcess(["gh"], 0, json.dumps({"state": "open", "labels": [{"name": "ci-followup"}]}), "")
+            with mock.patch("shutil.which", return_value="/usr/bin/gh"), mock.patch("subprocess.run", return_value=ok_done):
+                self.assertEqual("", GUARD.merge_before_ready_reason(f"gh pr merge 1234 -R {REPO} --merge --admin", probe=lambda *_a, **_k: failing_blocked, cwd=root))
+                self.assertIn("open", GUARD.merge_before_ready_reason(f"gh pr merge 1234 -R {REPO} --merge --admin", probe=lambda *_a, **_k: {**failing_blocked, "unresolved": 1}, cwd=root))
+                self.assertIn("DRAFT", GUARD.merge_before_ready_reason(f"gh pr merge 1234 -R {REPO} --merge --admin", probe=lambda *_a, **_k: {**failing_blocked, "mergeStateStatus": "DRAFT"}, cwd=root))
+                self.assertIn("DIRTY", GUARD.merge_before_ready_reason(f"gh pr merge 1234 -R {REPO} --merge --admin", probe=lambda *_a, **_k: {**failing_blocked, "mergeStateStatus": "DIRTY"}, cwd=root))
+                self.assertIn("bot", GUARD.merge_before_ready_reason(f"gh pr merge 1234 -R {REPO} --merge --admin", probe=lambda *_a, **_k: {**failing_blocked, "actionableBotComments": [{"author": "coderabbit", "body": "fix"}]}, cwd=root))
+                self.assertIn("delete-branch", GUARD.merge_before_ready_reason(f"gh pr merge 1234 -R {REPO} --merge --admin -d", probe=lambda *_a, **_k: {**failing_blocked, "baseHasMergeQueue": True}, cwd=root))
+                self.assertNotEqual("", GUARD.merge_before_ready_reason(f"gh pr merge 1234 -R {REPO} --squash --admin", probe=lambda *_a, **_k: failing_blocked, cwd=root))
+                self.assertNotEqual("", GUARD.merge_before_ready_reason(f"gh pr merge 1234 -R {REPO} --rebase --admin", probe=lambda *_a, **_k: failing_blocked, cwd=root))
+            self.assertEqual("", GUARD.merge_readiness_reason({"mergeStateStatus": "BLOCKED", "unresolved": 0, "checks": []}, admin_receipt_verified=True))
+            self.assertIn("boom", GUARD.merge_readiness_reason({"error": "boom"}, admin_receipt_verified=True))
+            self.assertIn("open", GUARD.merge_readiness_reason({"mergeStateStatus": "BLOCKED", "unresolved": 1, "checks": []}, admin_receipt_verified=True))
+            (root / ".chaos-engine-state" / RECEIPT.ADMIN_RECEIPT_FILENAME).unlink()
+            self.assertIn("BLOCKED", GUARD.merge_before_ready_reason(f"gh pr merge 1234 -R {REPO} --merge --admin", probe=lambda *_a, **_k: failing_blocked, cwd=root))
 if __name__ == "__main__":
     unittest.main()

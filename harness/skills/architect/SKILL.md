@@ -39,6 +39,7 @@ Principal Architect contract: [bigger-picture-first](../../references/work-githu
 | 14 | 4-part handoff, JTBD & kill criteria | [14](references/four-part-handoff-and-kill-criteria.md) |
 | 15 | Deep gap, conflict & wave reasoning | [15](references/deep-gap-conflict-wave-reasoning.md) |
 | 16 | Event-driven agent architecture | [16](../../references/event-driven-architecture.md) |
+| 17 | Grill & worktree resume | [17](references/grill-and-worktree-resume.md) |
 
 Load ONE card per turn.
 

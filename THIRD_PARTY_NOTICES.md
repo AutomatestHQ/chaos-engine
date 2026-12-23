@@ -204,3 +204,14 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **SteelmanLabs/Dexter-1-0.8B** — `Apache-2.0`, https://huggingface.co/SteelmanLabs/Dexter-1-0.8B
 - **storytold/filmcraft** — `v0.21.1` study pin; **openfilm/openfilm** `v0.5.8@8c509d6`; **heygen-com/hyperframes** `v0.10.52`; **AcademySoftwareFoundation/OpenTimelineIO** `v0.18.1@94e1ad6`; 0 lines copied
 - **UnderSpecBench** — `arXiv:2607.02294v1`, https://arxiv.org/abs/2607.02294v1
+
+## Clean-Room Wave 8–10 Study References (ideas only; 0 source lines copied)
+
+- **everyinfra/seo-skills** `v0.48.5@c8395223017149886d3af1f6855005745abe1882` — `Apache-2.0`, https://github.com/everyinfra/seo-skills (ideas only; 0 lines copied)
+- **Zen-Labs-Corp/hatamoto** `v1.5.9@fec6fdf0bc373d9ea3eef5359c4df920cadf7d6c` — `Apache-2.0`, https://github.com/Zen-Labs-Corp/hatamoto (ideas only; 0 lines copied)
+- **ComputerUseAgent/AutoCua** `v4.1.0@0e6e1b3260648177be4c4ac11a12bcbd281dc892` — `MIT`, https://github.com/ComputerUseAgent/AutoCua (ideas only; 0 lines copied)
+- **pbakaus/impeccable** `v4.13.20` (engine `0.1.55`) — `Apache-2.0`, https://github.com/pbakaus/impeccable (ideas only; 0 lines copied)
+- **nextlevelbuilder/ui-ux-pro-max-skill** `v2.6.0` — `MIT`, https://github.com/nextlevelbuilder/ui-ux-pro-max-skill (ideas only; 0 lines copied)
+- **obra/superpowers** — `MIT`, https://github.com/obra/superpowers (ideas only; no version-ping telemetry; 0 lines copied)
+- **Meta Muse Code** `v1.4.13+` — black-box docs only (proprietary; 0 lines copied)
+- Firewall entries (not bundled/adopted): `mcp-for-blender` (`GPL-3.0`, CVE-2026-10688, RED), `GSAP` `3.15.1` (Webflow Standard License, AMBER/RED), `remotion` `v4.0.551` (`<= 3` employees free tier, AMBER), `lottie-web` `v5.13.0` (`MIT`, require `runExpressions: false`).

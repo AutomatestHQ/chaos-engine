@@ -732,28 +732,25 @@ def scan_slop(target: str) -> list[dict]:
     return hits
 def build_sarif(hits: list[dict], design_ctx: dict | None = None) -> dict:
     """Build SARIF 2.1.0 payload containing all 63 distinct rule descriptors."""
-    driver_rules = [
+    from pathlib import Path as _P
+    _h = str(_P(__file__).resolve().parents[3] / "harness")
+    if _h not in sys.path:
+        sys.path.insert(0, _h)
+    from runtime.sarif_junit import emit_sarif
+    base = emit_sarif(
+        ({"rule_id": h["ruleId"], "level": h["level"], "message": f"{h['priority']}: {h['message']}", "path": h["file"], "line": h["line"]} for h in hits),
+        tool_name="chaos-engine-surface-qc",
+        version="1.0.0",
+    )
+    run = base["runs"][0]
+    run["tool"]["driver"]["rules"] = [
         {"id": rid, "shortDescription": {"text": desc}, "defaultConfiguration": {"level": _LVL[pri]}, "properties": {"priority": pri}}
         for rid, pri, desc, _ in SLOP_RULES
     ]
-    results = [
-        {
-            "ruleId": h["ruleId"],
-            "level": h["level"],
-            "message": {"text": f"{h['priority']}: {h['message']}"},
-            "locations": [{"physicalLocation": {"artifactLocation": {"uri": h["file"]}, "region": {"startLine": h["line"]}}}],
-            "properties": {"priority": h["priority"]},
-        }
-        for h in hits
-    ]
-    props: dict = {"ruleCount": len(driver_rules)}
-    if design_ctx is not None:
-        props["designContext"] = design_ctx
-    return {
-        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-        "version": "2.1.0",
-        "runs": [{"tool": {"driver": {"name": "chaos-engine-surface-qc", "version": "1.0.0", "rules": driver_rules}}, "results": results, "properties": props}],
-    }
+    for res, h in zip(run["results"], hits):
+        res["properties"] = {"priority": h["priority"]}
+    run["properties"] = {"ruleCount": len(SLOP_RULES), **({"designContext": design_ctx} if design_ctx is not None else {})}
+    return base
 def format_annotations(hits: list[dict]) -> str:
     cmd = {"error": "error", "warning": "warning", "note": "notice"}
     return "\n".join(f"::{cmd[h['level']]} file={h['file']},line={h['line']},title={h['ruleId']}::{h['priority']} {h['message']}" for h in hits)

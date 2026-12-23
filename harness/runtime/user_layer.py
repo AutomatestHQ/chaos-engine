@@ -1713,6 +1713,10 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
                     "detail": str(drift_info["detail"]),
                     "fixNext": "Rerun the ChaosEngine user-scope installer (`--scope user`).",
                 }
+    with contextlib.suppress(Exception):
+        from runtime.state_prune import doctor_state_size_warning as _state_warn
+        if _warn := _state_warn(project):
+            components["state-size"] = {"status": "warn", "taskImpact": "advisory", "detail": _warn, "fixNext": "Run `tool.py state prune`."}
     bad = [
         k
         for k, v in components.items()

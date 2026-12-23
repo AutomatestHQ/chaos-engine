@@ -1,6 +1,6 @@
 """Fail-closed policy for gh pr merge strategy flags and auditable --admin receipts (#1234)."""
 from __future__ import annotations
-import json, os, re, shlex, shutil, stat, subprocess, urllib.parse  # nosec B404 - fixed gh/git argv, no shell.
+import json, os, re, shlex, stat, subprocess, urllib.parse  # nosec B404 - fixed gh/git argv, no shell.
 from collections.abc import Callable, Mapping
 from pathlib import Path
 _G: dict = {}
@@ -246,6 +246,7 @@ def _parse_gh_merge(args: list[str]) -> dict[str, object] | None:
         j += 1
     return {"target": target, "repo": repo, "has_squash": has_sq, "has_rebase": has_rb, "has_admin": has_ad, "error": ""}
 def _origin_repo(cwd: Path) -> str:
+    import shutil
     git = shutil.which("git")
     if not git: return ""
     try:
@@ -254,6 +255,7 @@ def _origin_repo(cwd: Path) -> str:
     m = _ORIGIN_RE.fullmatch((done.stdout or "").strip()) if done.returncode == 0 else None
     return _valid_repo(m.group(1)) if m else ""
 def _verify_issue_gh(owner: str, name: str, number: int, url: str) -> tuple[bool, str]:
+    import shutil
     gh = shutil.which("gh")
     if not gh: return False, f"gh CLI unavailable to verify followup issue {url}."
     try:

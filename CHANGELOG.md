@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Retrospective distillation and stale store refresh (`#968`).
 - Guard, retrieve, and store isolation fixes (`#969`).
 
+## 2.20261223.16 - 2026-12-23
+
+- Consolidate backlog slices `#1212`, `#1218`, `#1221`, `#1222`, `#1226`, `#1229`, `#1231`, `#1232`, `#1233`, `#1234`, `#1235`, `#1236`: `skill-forge` + `skill_lint` + pack cleanup; parallel installer-contract CI; `2.YYYYMMDD.N` unpin (`major=2`); NTFS/timeout delete-guard hardening; `.chaos-engine-state/` retention & `doctor` size warning; fail-closed `--admin` receipt policy & PR delivery workflow; parallel user-layer hook probe; `video_restore_relight` dedupe to `chaos-cut` + test compaction; `surface_qc` 63-rule SARIF gate & license/CVE firewall; `intel_watch` & `sarif_junit`; Wave-8 media supply-chain guards; `ml_loader_lint` & cross-OS PyTorch/audio guards.
+
 ## 2.0.0 - 2026-12-21
 
 - Launch `2.0.0`; later dailies use `2.YYYYMMDD.N`. Deliver `#1149`, `#1158`, `#1151`.
