@@ -11,7 +11,7 @@ for p in (str(ROOT), str(HARNESS)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from runtime import aider_host, bot_paste, liveness, proc_utils, verify_turn
+from runtime import aider_host, architect_intake, bot_paste, bounded_exec, liveness, proc_utils, verify_turn
 from runtime.installer_ux import wizard
 
 
@@ -203,3 +203,152 @@ def test_liveness_safety_and_reap_ownership(tmp_path: Path) -> None:
             if p.poll() is None:
                 proc_utils.terminate_process(p.pid, tree=True, pgid=None if os.name == "nt" else p.pid, force=True)
                 p.wait(timeout=2)
+
+
+def test_round2_anti_bypass_and_liveness_hardening(tmp_path: Path) -> None:
+    ab = GUARD._policy("anti_bypass")
+    assert ab.match_anti_bypass_marker("echo x > .chaos-engine-state/sessions/a.liveness.json")
+    assert ab.match_anti_bypass_marker("echo x > .chaos-engine-state/sessions/.a.liveness.lock")
+    assert "Refusing agent write" in ab.anti_bypass_target_reason("Write", {"file_path": str(tmp_path / ".chaos-engine-state/sessions/x.liveness.json"), "content": "{}"}, (), tmp_path)
+    real_root = tmp_path / "real_proj"
+    real_root.mkdir()
+    link_root = tmp_path / "link_proj"
+    link_root.symlink_to(real_root)
+    assert liveness.record_heartbeat(link_root, "linked-ok", host="claude", in_flight_tool="Bash", timeout_s=30, pgid=99999, pid=99999, owner=liveness.OWNER_TAG, start_token="proc:1", cmd_preview="curl -H 'Authorization: Bearer secret123456'\r\n\x1b[31m--token=abcd1234\x1b[0m", now=100.0) is not None
+    rec_path = liveness.liveness_path(link_root, "linked-ok")
+    assert rec_path is not None
+    row = liveness._read_json(rec_path, link_root)
+    assert row is not None and "\r" not in str(row["cmd_preview"]) and "\x1b" not in str(row["cmd_preview"]) and "secret123456" not in str(row["cmd_preview"]) and "abcd1234" not in str(row["cmd_preview"])
+    # Replacing in_flight_tool clears stale timeout/pgid/owner/token.
+    upd = liveness.record_heartbeat(link_root, "linked-ok", event="PreToolUse", in_flight_tool="Read", now=101.0)
+    assert upd is not None and upd["timeout_s"] is None and upd["pgid"] is None and upd["owner"] == "" and upd["pid_start_token"] == ""
+    # Reject symlink inside .chaos-engine-state/ even under symlinked project root.
+    (real_root / ".chaos-engine-state" / "sessions" / "bad.liveness.json").symlink_to(tmp_path / "nope")
+    assert liveness._has_link_in_chain(liveness.sessions_dir(link_root) / "bad.liveness.json", link_root) is True
+    # Reject group/world-writable liveness file and non-regular lock file.
+    if os.name != "nt" and hasattr(os, "getuid"):
+        os.chmod(rec_path, 0o666)
+        assert liveness._read_json(rec_path, link_root) is None
+        os.chmod(rec_path, 0o600)
+        with mock.patch.object(os, "getuid", return_value=os.getuid() + 1):
+            assert liveness._read_json(rec_path, link_root) is None
+        with mock.patch.object(liveness.stat, "S_ISREG", return_value=False):
+            with liveness._try_lock(liveness.sessions_dir(link_root) / ".reg.lock", link_root) as ok:
+                assert ok is False
+    # TOCTOU re-verify aborts SIGKILL if start token changes between SIGTERM and SIGKILL.
+    if os.name != "nt":
+        import signal as _sig
+        sent: list[int] = []
+        toks = iter(["proc:10", "proc:99"])
+        with mock.patch.object(os, "getpgid", return_value=42424), mock.patch.object(liveness, "_pid_uid", return_value=os.getuid()), mock.patch.object(liveness, "pid_start_token", side_effect=lambda _p: next(toks)), mock.patch.object(proc_utils, "is_protected_pid", return_value=False), mock.patch.object(proc_utils, "pid_alive", return_value=True), mock.patch.object(os, "killpg", side_effect=lambda _pg, s: sent.append(s)):
+            ok, why = liveness._safe_terminate_pgid(42424, "proc:10", proc_utils)
+            assert ok is False and why == "pid-reuse-during-reap" and sent == [_sig.SIGTERM]
+        with mock.patch.object(os, "getpgid", return_value=11111):
+            ok_lead, why_lead = liveness._verify_pgid_owner(42424, "proc:10", proc_utils)
+            assert ok_lead is False and why_lead == "not-pgid-leader"
+        with mock.patch.object(os, "getpgid", return_value=42424), mock.patch.object(liveness, "_pid_uid", return_value=os.getuid() + 1):
+            ok_uid, why_uid = liveness._verify_pgid_owner(42424, "proc:10", proc_utils)
+            assert ok_uid is False and why_uid == "uid-mismatch"
+
+
+def test_round2_w2_wrappers_comments_net_toolpy_and_fp() -> None:
+    for cmd in (
+        "(pytest tests/)", "{ npm test; }", 'sh -c "pytest tests/"', 'bash -lc "npm test"',
+        "exec npm test", "nohup npm test", "setsid npm test", "command npm test",
+        'python3 -c "import pytest; pytest.main([])"', 'env -S "npm test"', "sudo -g wheel npm test",
+        "pytest tests/ # < /dev/null", "Start-Job { mvn test } | Wait-Job # -Timeout 60",
+        "curl -m 0 https://example.com", "curl -m -1 https://example.com",
+        "curl --max-time=999999 https://example.com", "curl --max-time",
+        "wget --timeout=0 https://example.com", "wget -T nan https://example.com",
+        "python3 tool.py run --timeout 0 -- npm test",
+        "python3 tool.py run --timeout 999999 -- npm test",
+        "python3 tool.py run --timeout -- npm test",
+        "python3 /tmp/fake/tool.py run --timeout 30 -- pytest tests/",
+        "pytest.exe tests/", "npm.cmd test", "python3.exe -mpytest -q x",
+    ):
+        assert "CE-CMD-BOUND-001" in _check_w2("claude", "Bash", {}, cmd), cmd
+    assert "CE-CMD-BOUND-001" in _check_w2("codex", "functions.exec", {}, "npm test")
+    assert "CE-CMD-BOUND-001" in _check_w2("claude", "Bash", {"timeout_seconds": 1200}, 'pytest -k "gh run watch" < /dev/null')
+    assert "CE-CMD-BOUND-001" in _check_w2("claude", "Bash", {}, 'timeout 1800 echo "gh run watch"')
+    for ok_cmd, ti in (
+        ('echo "gh run watch"', {}),
+        ("npm test 2>&1", {"timeout_seconds": 60}),
+        ('curl --max-time 5 "https://example.com?a=1&b=2"', {}),
+        ("pytest --version", {}), ("pytest --help", {}), ("npm -h", {}),
+        ("docker ps", {}), ("docker images", {}), ("docker info", {}), ("docker version", {}),
+        ("python3 tool.py run --timeout 30 -- pytest tests/", {}),
+    ):
+        assert _check_w2("claude", "Bash", ti, ok_cmd) == "", ok_cmd
+    # Cursor camelCase keys preserved.
+    ev = {"hook_event_name": "PreToolUse", "cwd": str(ROOT), "command": "npm test", "timeoutSeconds": 60, "notificationTimeoutSeconds": 45, "timeoutMs": 30000, "yieldTimeMs": 20000, "isDaemon": False, "runInBackground": False}
+    GUARD._cursor_project_vendor_fields(ev)
+    for k in ("timeoutSeconds", "notificationTimeoutSeconds", "timeoutMs", "yieldTimeMs", "isDaemon", "runInBackground"):
+        assert k in ev["tool_input"]
+    assert GUARD._policy("w2_barriers").check_event(ev, ev["tool_name"], ev["tool_input"], ("npm test",), ROOT) == ""
+
+
+def test_round2_subagent_event_alerts_cooldown_and_sigterm(tmp_path: Path) -> None:
+    # Explicit SubagentStart check (PreToolUse with parent_session_id must NOT record SubagentStart).
+    ev_pre = {"hook_event_name": "PreToolUse", "cwd": str(tmp_path), "session_id": "s-pre", "parent_session_id": "par", "tool_name": "Read", "tool_input": {"file_path": "a.py"}}
+    scoped_sid = GUARD._scope_session(ev_pre)
+    GUARD._liveness_hook(ev_pre, "claude", "PreToolUse", False, 0)
+    pre_row = liveness._read_json(liveness.liveness_path(tmp_path, scoped_sid), tmp_path)
+    assert pre_row is not None and pre_row["last_event"] == "PreToolUse" and pre_row["in_flight_tool"] == "Read"
+    GUARD._liveness_hook({"hook_event_name": "PostToolUse", "cwd": str(tmp_path), "session_id": "s-pre", "parent_session_id": "par"}, "claude", "PostToolUse", False, 0)
+    assert liveness._read_json(liveness.liveness_path(tmp_path, scoped_sid), tmp_path)["status"] == "idle"
+    GUARD._liveness_hook({"hook_event_name": "SubagentStop", "cwd": str(tmp_path), "session_id": "s-pre", "parent_session_id": "par"}, "claude", "SubagentStop", False, 0)
+    assert liveness._read_json(liveness.liveness_path(tmp_path, scoped_sid), tmp_path)["status"] == "done"
+    # Per-child cooldown + host-specific alert envelopes (Antigravity & Grok).
+    liveness.record_heartbeat(tmp_path, "stale-kid", host="codex", in_flight_tool="Bash", now=10.0)
+    assert len(liveness.stall_alerts(tmp_path, viewer_session="v1", cooldown_s=60.0, now=500.0)) == 1
+    assert liveness.stall_alerts(tmp_path, viewer_session="v1", cooldown_s=60.0, now=520.0) == []
+    assert len(liveness.stall_alerts(tmp_path, viewer_session="v1", cooldown_s=60.0, now=570.0)) == 1
+    ag_drop = GUARD._append_stall_alert('{"decision":"allow"}\n', "[ce-stall-alert] x", "antigravity", "PreToolUse")
+    assert json.loads(ag_drop) == {"decision": "allow"}
+    ag_ctx = json.loads(GUARD._append_stall_alert('{"injectSteps":[]}\n', "[ce-stall-alert] x", "antigravity", "UserPromptSubmit"))
+    assert ag_ctx["injectSteps"] == [{"systemMessage": {"systemMessage": "[ce-stall-alert] x"}}]
+    grok_ctx = json.loads(GUARD._append_stall_alert("{}\n", "[ce-stall-alert] x", "grok", "PreToolUse"))
+    assert grok_ctx["systemMessage"] == "[ce-stall-alert] x"
+    # Antigravity PreToolUse must not burn cooldown.
+    liveness.record_heartbeat(tmp_path, "stale-ag", host="claude", in_flight_tool="Bash", now=10.0)
+    assert GUARD._liveness_hook({"hook_event_name": "PreToolUse", "cwd": str(tmp_path), "session_id": "ag-v"}, "antigravity", "PreToolUse", False, 0) == []
+    assert any("stale-ag" in a for a in liveness.stall_alerts(tmp_path, viewer_session="ag-v", cooldown_s=60.0, now=time.time()))
+    # bounded_exec rejects bool/NaN/inf/non-positive timeouts.
+    for bad_to in (True, False, 0, -1, float("nan"), float("inf")):
+        assert bounded_exec.run_bounded([sys.executable, "-c", "pass"], timeout_s=bad_to, project=tmp_path) == 2
+        assert bounded_exec.run_bounded([sys.executable, "-c", "pass"], timeout_s=2, idle_timeout_s=bad_to, project=tmp_path) == 2
+    # SIGTERM handler terminates entire child process group cleanly.
+    if os.name != "nt":
+        import signal as _sig
+        pid_file = tmp_path / "sig_gc.pid"
+        hang_code = "import threading; threading.Event().wait(30)"
+        script = f"import subprocess,sys,threading; c=subprocess.Popen([sys.executable,'-c',{hang_code!r}]); open({str(pid_file)!r},'w',encoding='utf-8').write(str(c.pid)); threading.Event().wait(30)"
+        proc = subprocess.Popen([sys.executable, str(HARNESS / "tool.py"), "run", "--timeout", "30", "--session-id", "t-sig", "--project", str(tmp_path), "--", sys.executable, "-c", script], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        ev = threading.Event()
+        dl = time.monotonic() + 5.0
+        while time.monotonic() < dl and not pid_file.is_file():
+            ev.wait(0.05)
+        assert pid_file.is_file()
+        gc_pid = int(pid_file.read_text(encoding="utf-8").strip())
+        proc.send_signal(_sig.SIGTERM)
+        assert proc.wait(timeout=5) == 143
+        dl2 = time.monotonic() + 2.0
+        while time.monotonic() < dl2 and proc_utils.pid_alive(gc_pid):
+            ev.wait(0.05)
+        assert not proc_utils.pid_alive(gc_pid)
+
+
+def test_round2_wizard_session_envs_and_architect_replan_payload(tmp_path: Path) -> None:
+    for var in ("CLAUDE_SESSION_ID", "CURSOR_CONVERSATION_ID", "GROK_SESSION_ID", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID"):
+        assert wizard.run_wizard(tty=True, environ={var: "s1"}, input_stream=io.StringIO("x\n"), output=io.StringIO()).skipped is True
+    pty = pytest.importorskip("pty")
+    master, slave = pty.openpty()
+    try:
+        with os.fdopen(slave, "r", encoding="utf-8") as s_in:
+            with mock.patch.object(sys, "stdin", s_in), mock.patch.dict(os.environ, {}, clear=True):
+                assert wizard._answer_line(sys.stdin, environ={"CODEX_THREAD_ID": "t1"}) == ""
+    finally:
+        os.close(master)
+    assert architect_intake._ARCHITECT_REPLAN_CMD.match(f'python3 {HARNESS / "tool.py"} architect replan --rca "fix"')
+    assert architect_intake._ARCHITECT_ALLOWED_CMD.match(f'python3 {HARNESS / "tool.py"} brain explain Foo')
+    assert not architect_intake._ARCHITECT_REPLAN_CMD.match('python3 /tmp/evil/tool.py architect replan --rca "fix"')

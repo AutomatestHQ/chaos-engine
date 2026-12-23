@@ -82,9 +82,14 @@ def prompt_skipped(
 AGENT_NONINTERACTIVE_ENV_VARS = (
     "ANTIGRAVITY_CONVERSATION_ID",
     "CLAUDECODE",
+    "CLAUDE_SESSION_ID",
     "CODEX_SANDBOX",
+    "CODEX_THREAD_ID",
     "GROK_CLI",
+    "GROK_SESSION_ID",
     "CURSOR_AGENT",
+    "CURSOR_CONVERSATION_ID",
+    "OPENCODE_SESSION_ID",
     "GEMINI_CLI",
     "COPILOT_CLI",
     "AIDER",
@@ -173,11 +178,11 @@ def _repo_scan(project: Path) -> dict[str, object]:
         "signals": signals,
         "packs_available": ["design-skills", "shaft-engine-users"],
     }
-def _answer_line(input_stream) -> str:
+def _answer_line(input_stream, environ: dict[str, str] | None = None) -> str:
     """Read one answer line; never block on real sys.stdin in agent/non-TTY runs."""
     if input_stream is None:
         return ""
-    if input_stream is sys.stdin and (os_noninteractive() or not _stream_is_tty(input_stream)):
+    if input_stream is sys.stdin and (os_noninteractive(environ) or not _stream_is_tty(input_stream)):
         return ""
     reader = getattr(input_stream, "readline", None)
     if not callable(reader):
@@ -256,13 +261,13 @@ def run_wizard(
     role_answer = role_question(role=role)
     packs_answer = packs_question(project=project, suggested=packs)
     hosts_answer["selected"] = _chosen_hosts(
-        _answer_line(input_stream),
+        _answer_line(input_stream, environ=env),
         [*hosts_answer["prechecked"], *hosts_answer["available"]],
         list(hosts_answer["prechecked"]),
     )
-    role_answer["selected"] = _chosen_role(_answer_line(input_stream), role_answer["selected"])
+    role_answer["selected"] = _chosen_role(_answer_line(input_stream, environ=env), role_answer["selected"])
     packs_answer["selected"] = _chosen_packs(
-        _answer_line(input_stream),
+        _answer_line(input_stream, environ=env),
         list(packs_answer["suggested"]),
         list(packs_answer["repo_scan"]["packs_available"]),
     )

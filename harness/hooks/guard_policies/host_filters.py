@@ -95,7 +95,7 @@ def cursor_project_vendor_fields(event: dict) -> None:
     command = event.get("command")
     if isinstance(command, str) and command.strip():
         ti = {"command": command}
-        for key in ("NotificationTimeoutSeconds", "timeout", "timeout_ms", "timeout_seconds", "yield_time_ms", "IsDaemon", "run_in_background"):
+        for key in ("NotificationTimeoutSeconds", "notificationTimeoutSeconds", "timeout", "timeout_ms", "timeoutMs", "timeout_seconds", "timeoutSeconds", "yield_time_ms", "yieldTimeMs", "IsDaemon", "isDaemon", "run_in_background", "runInBackground"):
             if key in event:
                 ti[key] = event[key]
         event["tool_input"], event["tool_name"] = ti, "Shell"

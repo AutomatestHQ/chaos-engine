@@ -215,7 +215,12 @@ _ESCALATION_SUBAGENT_TOOLS = frozenset(
 )
 _PY_LAUNCHER = r"(?:(?:py(?:\.exe)?(?:\s+(?:-3|-u|-B))*|python(?:3(?:\.\d+)?)?(?:\.exe)?(?:\s+(?:-u|-B))*)\s+)?"
 _RECEIPT_PY = rf"(?:{re.escape(sys.executable)}(?:\s+(?:-u|-B))*\s+|{_PY_LAUNCHER})"
-_TOOL_SCRIPT = r"(?:\.[/\\])?(?:\.chaos-engine|harness)[/\\](?:tool\.py|runtime[/\\]architect_escalation\.py)\s+"
+_ACTIVE_TOOL_PATHS = [str(Path(__file__).resolve().parents[1] / "tool.py")]
+_CE_RT_PARENTS = Path(__file__).resolve().parents
+if len(_CE_RT_PARENTS) >= 4 and _CE_RT_PARENTS[2].name == "payload":
+    _ACTIVE_TOOL_PATHS.append(str(_CE_RT_PARENTS[3] / "current" / "tool.py"))
+_ACTIVE_TOOL_PAT = "|".join(re.escape(p) for p in dict.fromkeys(_ACTIVE_TOOL_PATHS))
+_TOOL_SCRIPT = rf"(?:(?:\.[/\\])?(?:\.chaos-engine|harness)[/\\](?:tool\.py|runtime[/\\]architect_escalation\.py)|{_ACTIVE_TOOL_PAT})\s+"
 _ARCHITECT_ALLOWED_CMD = _LazyPattern(
     rf"^{_PY_LAUNCHER}"
     rf"{_TOOL_SCRIPT}"

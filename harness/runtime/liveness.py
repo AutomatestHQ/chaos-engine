@@ -31,12 +31,21 @@ def _is_link(path: Path) -> bool:
 
 
 def _has_link_in_chain(path: Path, stop_at: Path) -> bool:
-    cur = path
-    limit = stop_at.resolve() if stop_at.exists() else stop_at
+    raw_stop = Path(os.path.abspath(str(stop_at)))
+    res_stop = stop_at.resolve() if stop_at.exists() else raw_stop
+    cur = Path(os.path.abspath(str(path)))
+    if cur == raw_stop or raw_stop in cur.parents:
+        limit = raw_stop
+    elif cur == res_stop or res_stop in cur.parents:
+        limit = res_stop
+    else:
+        limit = res_stop
     for _ in range(16):
+        if cur == limit or cur == raw_stop or cur == res_stop:
+            return False
         if _is_link(cur):
             return True
-        if cur == limit or cur.parent == cur:
+        if cur.parent == cur:
             break
         cur = cur.parent
     return False
@@ -70,6 +79,36 @@ def _finite_float(val: object) -> float | None:
     return f if math.isfinite(f) else None
 
 
+def _is_trusted_stat(st: os.stat_result) -> bool:
+    if os.name == "nt" or not hasattr(os, "getuid"):
+        return True
+    return st.st_uid == os.getuid() and (st.st_mode & 0o022) == 0
+
+
+_ANSI_RE = re.compile(r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.)")
+_EXTRA_SECRET_RE = re.compile(r"(?i)(--?(?:password|passwd|api[-_]?key|access[-_]?token|secret|token)[= ]+)\S+|(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{12,})")
+DEFAULT_ALERT_COOLDOWN_S = 60.0
+
+
+def _sanitize_preview(raw: object, max_chars: int = 120) -> str:
+    text = _ANSI_RE.sub("", str(raw or ""))
+    text = "".join(" " if (ch in "\r\n\t" or ord(ch) < 32 or 0x7F <= ord(ch) <= 0x9F) else ch for ch in text)
+    text = " ".join(text.split())
+    try:
+        try:
+            from runtime import error_scrubber as _es
+        except ImportError:
+            rt_dir = str(Path(__file__).resolve().parent)
+            if rt_dir not in sys.path:
+                sys.path.insert(0, rt_dir)
+            import error_scrubber as _es
+        text = _es.scrub_sensitive_error(text, max_chars=max_chars)
+    except Exception:
+        pass
+    text = _EXTRA_SECRET_RE.sub(lambda m: f"{m.group(1)}<redacted>" if m.group(1) else "<redacted>", text)
+    return text[:max_chars]
+
+
 def _read_json(path: Path, root: Path) -> dict | None:
     if _has_link_in_chain(path, root):
         return None
@@ -80,7 +119,7 @@ def _read_json(path: Path, root: Path) -> dict | None:
         return None
     try:
         st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or st.st_size > _MAX_BYTES:
+        if not stat.S_ISREG(st.st_mode) or st.st_size > _MAX_BYTES or not _is_trusted_stat(st):
             return None
         chunks: list[bytes] = []
         total = 0
@@ -114,6 +153,10 @@ def _try_lock(lock_path: Path, root: Path):
         return
     locked = False
     try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or not _is_trusted_stat(st):
+            yield False
+            return
         deadline = time.monotonic() + 0.1
         while True:
             try:
@@ -274,11 +317,17 @@ def record_heartbeat(
             rec["role"] = str(role)[:64]
         if host is not None and (host or not rec["host"]):
             rec["host"] = str(host)[:40]
+        tool_changed = in_flight_tool is not None and str(in_flight_tool)[:64] != str(ex.get("in_flight_tool") or "")
         if in_flight_tool is not None:
             rec["in_flight_tool"] = str(in_flight_tool)[:64]
             rec["in_flight_started_at"] = ts if in_flight_tool else None
+            if tool_changed and pgid is None and pid is None and owner is None and start_token is None and not clear_pgid:
+                rec["pgid"] = rec["pid"] = None
+                rec["owner"] = rec["pid_start_token"] = ""
+            if tool_changed and timeout_s is None and not clear_timeout:
+                rec["timeout_s"] = None
         if cmd_preview is not None:
-            rec["cmd_preview"] = str(cmd_preview)[:120]
+            rec["cmd_preview"] = _sanitize_preview(cmd_preview, 120)
         if clear_timeout:
             rec["timeout_s"] = None
         elif timeout_s is not None:
@@ -338,13 +387,54 @@ def format_stall_alert(row: dict) -> str:
     pgid = row.get("pgid")
     if type(pgid) is int and pgid > 1:
         parts.append(f"pgid={pgid}")
-    cmd = str(row.get("cmd_preview") or "").replace("\n", " ")[:60]
+    cmd = _sanitize_preview(row.get("cmd_preview") or "", 60)
     if cmd:
         parts.append(f'cmd="{cmd}"')
     return " ".join(parts)
 
 
-def stall_alerts(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECONDS, exclude_session: str = "", now: float | None = None) -> list[str]:
+def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: float, ts: float) -> list[dict]:
+    if cooldown_s <= 0 or not rows:
+        return rows
+    vkey = safe_session_id(viewer) or "default"
+    cpath = sessions_dir(root) / ".stall-alerts.json"
+    with _try_lock(sessions_dir(root) / ".stall-alerts.lock", root) as got_lock:
+        if not got_lock:
+            return rows
+        state = _read_json(cpath, root) or {}
+        prune_before = ts - max(cooldown_s * 5.0, 3600.0)
+        cleaned: dict[str, dict[str, float]] = {}
+        for vk, mp in state.items():
+            if not isinstance(vk, str) or not isinstance(mp, dict):
+                continue
+            kept = {ck: val for ck, cv in mp.items() if isinstance(ck, str) and (val := _finite_float(cv)) is not None and val >= prune_before}
+            if kept:
+                cleaned[vk] = kept
+        bucket = cleaned.setdefault(vkey, {})
+        emit: list[dict] = []
+        changed = False
+        for r in rows:
+            csid = str(r.get("session_id") or "")
+            last = _finite_float(bucket.get(csid))
+            if last is not None and (ts - last) < cooldown_s:
+                continue
+            bucket[csid] = ts
+            emit.append(r)
+            changed = True
+        if changed:
+            _atomic_write_json(cpath, cleaned, root)
+        return emit
+
+
+def stall_alerts(
+    project: Path | str,
+    *,
+    stale_seconds: float = DEFAULT_STALE_SECONDS,
+    exclude_session: str = "",
+    viewer_session: str = "",
+    cooldown_s: float = 0.0,
+    now: float | None = None,
+) -> list[str]:
     root = Path(project)
     sdir = sessions_dir(root)
     try:
@@ -352,12 +442,95 @@ def stall_alerts(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SE
             return []
     except OSError:
         return []
+    ts = _finite_float(now)
+    ts = time.time() if ts is None else ts
     skip = safe_session_id(exclude_session)
-    return [format_stall_alert(r) for r in list_sessions(root, stale_seconds=stale_seconds, now=now) if r.get("stale") and (not skip or r.get("session_id") != skip)]
+    stale_rows = [r for r in list_sessions(root, stale_seconds=stale_seconds, now=ts) if r.get("stale") and (not skip or r.get("session_id") != skip)]
+    if cooldown_s > 0:
+        stale_rows = _filter_cooldown(root, viewer_session or exclude_session, stale_rows, cooldown_s=cooldown_s, ts=ts)
+    return [format_stall_alert(r) for r in stale_rows]
+
+
+def _pid_uid(pid: int) -> int | None:
+    if os.name == "nt":
+        return None
+    proc_dir = Path("/proc")
+    if proc_dir.is_dir():
+        try:
+            return os.stat(proc_dir / str(pid)).st_uid
+        except OSError:
+            return None
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired, ValueError):
+        res = subprocess.run(  # nosec B603 B607 - fixed ps argv.
+            ["ps", "-o", "uid=", "-p", str(pid)],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=1.0, check=False,
+        )
+        raw = (res.stdout or "").strip()
+        if res.returncode == 0 and raw.isdigit():
+            return int(raw)
+    return None
+
+
+def _verify_pgid_owner(pgid: int, exp_token: str, pu) -> tuple[bool, str]:
+    if pu.is_protected_pid(pgid, pgid=pgid):
+        return False, "protected-pid"
+    if os.name != "nt":
+        try:
+            if os.getpgid(pgid) != pgid:
+                return False, "not-pgid-leader"
+        except ProcessLookupError:
+            return False, "already-exited"
+        except OSError:
+            return False, "pgid-check-failed"
+        if hasattr(os, "getuid"):
+            uid = _pid_uid(pgid)
+            if uid is None or uid != os.getuid():
+                return False, "uid-mismatch"
+    live_tok = pid_start_token(pgid)
+    if not live_tok or live_tok != exp_token:
+        return False, "pid-reuse-mismatch"
+    return True, ""
+
+
+def _safe_terminate_pgid(pgid: int, exp_token: str, pu) -> tuple[bool, str]:
+    import signal
+    if os.name == "nt":
+        ok, why = _verify_pgid_owner(pgid, exp_token, pu)
+        if not ok:
+            return False, why
+        return bool(pu.terminate_process(pgid, tree=True, pgid=pgid, force=True, timeout=2.0)), ""
+    ok, why = _verify_pgid_owner(pgid, exp_token, pu)
+    if not ok:
+        return False, why
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+    except ProcessLookupError:
+        return True, "already-exited"
+    except OSError:
+        return False, "signal-failed"
+    deadline = time.monotonic() + 2.0
+    wait_ev = threading.Event()
+    while time.monotonic() < deadline and pu.pid_alive(pgid):
+        wait_ev.wait(0.05)
+    if not pu.pid_alive(pgid):
+        return True, ""
+    ok2, why2 = _verify_pgid_owner(pgid, exp_token, pu)
+    if not ok2:
+        return False, "pid-reuse-during-reap" if why2 == "pid-reuse-mismatch" else why2
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except ProcessLookupError:
+        return True, ""
+    except OSError:
+        return False, "kill-failed"
+    end2 = time.monotonic() + 0.5
+    while time.monotonic() < end2 and pu.pid_alive(pgid):
+        wait_ev.wait(0.02)
+    return (not pu.pid_alive(pgid)), ""
 
 
 def reap_stale(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECONDS, now: float | None = None) -> list[dict]:
-    """Kill ONLY confirmed stale PGIDs owned by `tool.py run` with matching start token."""
+    """Kill ONLY confirmed stale PGIDs owned by `tool.py run` with matching leader, UID, and start token."""
     root = Path(project)
     results: list[dict] = []
     pu = _proc_utils()
@@ -374,16 +547,19 @@ def reap_stale(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECO
         elif pu.is_protected_pid(pgid, pgid=pgid):
             results.append({"session_id": sid, "action": "skipped", "reason": "protected-pid"})
         elif not pu.pid_alive(pgid):
-            record_heartbeat(root, sid, event="reap", in_flight_tool="", clear_pgid=True, status="done", now=now)
+            record_heartbeat(root, sid, event="reap", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="done", now=now)
             results.append({"session_id": sid, "pgid": pgid, "action": "skipped", "reason": "already-exited"})
         else:
-            live_tok = pid_start_token(pgid)
-            if not live_tok or live_tok != exp:
-                results.append({"session_id": sid, "pgid": pgid, "action": "skipped", "reason": "pid-reuse-mismatch"})
+            ok, why = _verify_pgid_owner(pgid, exp, pu)
+            if not ok:
+                results.append({"session_id": sid, "pgid": pgid, "action": "skipped", "reason": why})
             else:
-                killed = pu.terminate_process(pgid, tree=True, pgid=pgid, timeout=2.0)
-                record_heartbeat(root, sid, event="reap", in_flight_tool="", clear_pgid=True, status="reaped", now=now)
-                results.append({"session_id": sid, "pgid": pgid, "action": "reaped", "killed": bool(killed)})
+                killed, err = _safe_terminate_pgid(pgid, exp, pu)
+                if err and err != "already-exited":
+                    results.append({"session_id": sid, "pgid": pgid, "action": "skipped", "reason": err})
+                else:
+                    record_heartbeat(root, sid, event="reap", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="reaped", now=now)
+                    results.append({"session_id": sid, "pgid": pgid, "action": "reaped", "killed": bool(killed)})
     return results
 
 
