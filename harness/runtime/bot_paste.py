@@ -9,6 +9,7 @@ Mechanical gates:
 - tool.py delete-check PATHS before any delete.
 - tool.py pre-done REPORT.md and tool.py pre-done --gate OBS.json.
 - tool.py ethics-check, tool.py dod, tool.py resume.
+- tool.py run --timeout 300 -- CMD wraps commands (no stdin, PGID kill, liveness); tool.py agents status checks stalls.
 - tool.py entry --bot-paste prints this block; tool.py verify-turn --fixture FILE reports PASS or FAIL.
 Working rules:
 - Small vertical slice. At most 3 local PDCA loops.

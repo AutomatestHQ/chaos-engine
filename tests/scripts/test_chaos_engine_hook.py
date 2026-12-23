@@ -772,7 +772,7 @@ process.stderr.write(result.stderr || '');
         "hook_event_name": "PostToolUse",
         "cwd": temporary,
         "tool_name": "PowerShell",
-        "tool_input": {"command": "py -3 -m unittest focused"},
+        "tool_input": {"command": "py -3 -m unittest focused < /dev/null", "timeout_seconds": 60},
         "tool_response": {"status": "failed", "exit_code": 1},
         "session_id": "portable-reflection",
       }
@@ -782,7 +782,7 @@ process.stderr.write(result.stderr || '');
       intake = load_module("ce_hook_intake_clear", runtime_root(ROOT) / "architect_intake.py")
       intake.clear_escalation(Path(temporary), "portable-reflection")
       unchanged = self.run_hook({**failure, "hook_event_name": "PreToolUse", "tool_response": {}}, environment)
-      changed = self.run_hook({**failure, "hook_event_name": "PreToolUse", "tool_response": {}, "tool_input": {"command": "py -3 -m unittest changed.probe"}, }, environment)
+      changed = self.run_hook({**failure, "hook_event_name": "PreToolUse", "tool_response": {}, "tool_input": {"command": "py -3 -m unittest changed.probe < /dev/null", "timeout_seconds": 60}, }, environment)
       ledger = Path(temporary) / ".chaos-engine-state"
       ledger.mkdir(exist_ok=True)
       (ledger / "retrieve-justification.json").write_text(json.dumps({"schemaVersion": 1, "citations": ["chaos-engine/hooks/guard.py"]}), encoding="utf-8")

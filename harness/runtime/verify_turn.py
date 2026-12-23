@@ -38,6 +38,14 @@ def _host_entry_ok(host: str) -> tuple[bool, str]:
             os.environ.pop("CHAOS_ENGINE_HOST", None)
         else:
             os.environ["CHAOS_ENGINE_HOST"] = previous
+def _emit_stall_alerts(project: Path | None = None) -> None:
+    try:
+        from runtime import liveness
+        root = Path(project) if project is not None else Path.cwd()
+        for line in liveness.stall_alerts(root):
+            print(line)
+    except Exception:
+        return
 def main(arguments: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if arguments is None else arguments)
     fixture: Path | None = None
@@ -67,6 +75,7 @@ def main(arguments: list[str] | None = None) -> int:
             print(f"verify-turn: FAIL\n{reason}", file=sys.stderr)
             return 2
         print("verify-turn: PASS\nhost: " + host)
+        _emit_stall_alerts()
         return 0
     if fixture is None:
         print("verify-turn: --fixture is required", file=sys.stderr)
@@ -79,8 +88,10 @@ def main(arguments: list[str] | None = None) -> int:
     passed, reasons = evaluate(document)
     if passed:
         print("verify-turn: PASS\nfixture: " + fixture.name + "\ngates: " + ", ".join(REQUIRED_GATES))
+        _emit_stall_alerts(Path(str(document.get("root") or ".")))
         return 0
     print("verify-turn: FAIL\nfixture: " + fixture.name + "\n" + "\n".join(reasons))
+    _emit_stall_alerts(Path(str(document.get("root") or ".")))
     return 1
 def settle_after_edit(publish_count):
     from runtime.cob_crush import DiagnosticSettleBarrier

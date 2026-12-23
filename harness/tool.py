@@ -827,7 +827,7 @@ def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
     return int(runner(cmd, cwd=project, check=False).returncode)
 def tool_help_text() -> str:
     """One usage text for every host. There is no per-host help."""
-    names = ", ".join(sorted(TOOLS | {"architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "doctor", "pre-push", "operation-boundary", "dsl", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "catalog", "state-path", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt", "eval"}))
+    names = ", ".join(sorted(TOOLS | {"run", "agents", "architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "doctor", "pre-push", "operation-boundary", "dsl", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "catalog", "state-path", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt", "eval"}))
     render_fn = _load_help_renderer()
     return render_fn(names)
 def _load_help_renderer():
@@ -1294,6 +1294,18 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
             print(f"{mod_name} missing from installed core", file=sys.stderr)
             return 1
         return int(_runpy(path, f"_chaos_engine_{mod_name[:-3]}")["main"](arguments))
+    if tool == "run":
+        path = runtime_module(installed_root, "bounded_exec.py")
+        if not path.is_file():
+            print("bounded_exec.py missing from installed core", file=sys.stderr)
+            return 1
+        return int(_runpy(path, "_chaos_engine_bounded_exec")["main"](arguments))
+    if tool == "agents":
+        path = runtime_module(installed_root, "liveness.py")
+        if not path.is_file():
+            print("liveness.py missing from installed core", file=sys.stderr)
+            return 1
+        return int(_runpy(path, "_chaos_engine_liveness")["main"](arguments))
     if tool == "hygiene":
         path = runtime_module(installed_root, "hygiene_cli.py")
         if not path.is_file():

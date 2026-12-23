@@ -39,7 +39,7 @@ class GuardInspectionFidelityTest(unittest.TestCase):
         self.temp.cleanup()
         self.hook_temp.cleanup()
     def _run(self, command: str) -> subprocess.CompletedProcess[str]:
-        event = {"hook_event_name": "PreToolUse", "tool_name": "Shell", "cwd": str(self.repo), "session_id": "g540", "tool_input": {"command": command}, }
+        event = {"hook_event_name": "PreToolUse", "tool_name": "Shell", "cwd": str(self.repo), "session_id": "g540", "tool_input": {"command": command, "timeout_seconds": 60}, }
         env = os.environ.copy()
         env["CLAUDE_PROJECT_DIR"] = str(ROOT)
         env["TMPDIR"] = env["TEMP"] = env["TMP"] = self.hook_temp.name
@@ -54,8 +54,8 @@ class GuardInspectionFidelityTest(unittest.TestCase):
             self.assertIn(needle, completed.stdout + completed.stderr)
     def test_reproduction_rows_are_allowed(self) -> None:
         self._allow('echo "$($lines.Count)"')
-        self._allow("python3 -m pytest -q tests/scripts/test_secret_guard_7177.py")
-        self._allow("python3 -m pytest -q tests/scripts/test_secret_guard_7177.py --maxfail=1")
+        self._allow("python3 -m pytest -q tests/scripts/test_secret_guard_7177.py < /dev/null")
+        self._allow("python3 -m pytest -q tests/scripts/test_secret_guard_7177.py --maxfail=1 < /dev/null")
         wrapper = self.repo / "pytest_only.py"
         wrapper.write_text("import pytest\npytest.main(['tests/scripts/test_secret_guard_7177.py'])\n", encoding="utf-8", )
         self._allow("python3 pytest_only.py")
@@ -113,8 +113,8 @@ class GuardInspectionFidelityTest(unittest.TestCase):
         hello = _utf16("Write-Output 'hello'")
         self._allow(f"pwsh -EncodedCommand {hello}")
         self._deny("$(echo Remove-Item) -Force only.txt")
-        self._allow("python3 -mpytest -q tests/scripts/test_secret_guard_7177.py")
-        self._allow("python3 -m pytest -q tests/scripts/test_secret_guard_7177.py")
+        self._allow("python3 -mpytest -q tests/scripts/test_secret_guard_7177.py < /dev/null")
+        self._allow("python3 -m pytest -q tests/scripts/test_secret_guard_7177.py < /dev/null")
     def test_review2_delete_shapes_are_denied(self) -> None:
         encoded = [
             "Remove-Item -LiteralPath:only.txt",

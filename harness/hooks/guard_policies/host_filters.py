@@ -94,7 +94,11 @@ def cursor_project_vendor_fields(event: dict) -> None:
         return
     command = event.get("command")
     if isinstance(command, str) and command.strip():
-        event["tool_input"], event["tool_name"] = {"command": command}, "Shell"
+        ti = {"command": command}
+        for key in ("NotificationTimeoutSeconds", "notificationTimeoutSeconds", "timeout", "timeout_ms", "timeoutMs", "timeout_seconds", "timeoutSeconds", "yield_time_ms", "yieldTimeMs", "IsDaemon", "isDaemon", "run_in_background", "runInBackground"):
+            if key in event:
+                ti[key] = event[key]
+        event["tool_input"], event["tool_name"] = ti, "Shell"
 def cursor_secret_path_reason(event: dict) -> str:
     """Deny a read path the secret guard already names. No new path list."""
     path = event.get("file_path")

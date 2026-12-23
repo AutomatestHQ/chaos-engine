@@ -207,13 +207,86 @@ def _guarded_event(event, host):
     if isinstance(event, dict) and host == "grok" and str(event.get("hook_event_name") or event.get("hookEventName") or "") == "StopFailure":
         _policy("w2_barriers").handle_observe(event, "StopFailure")
     return _guarded_event_previous(event, host)
+def _liveness_mod():
+    p = _HOOKS_DIR_G04.parent / "runtime" / "liveness.py"
+    try:
+        return _ce_load_module("_ce_liveness", p, cache=True) if p.is_file() else None
+    except Exception:
+        return None
+def _liveness_timeout_s(ev: dict) -> float | None:
+    ti = ev.get("tool_input") if isinstance(ev.get("tool_input"), dict) else {}
+    for s in (ti, ev):
+        if not isinstance(s, dict):
+            continue
+        for k in ("NotificationTimeoutSeconds", "notificationTimeoutSeconds", "timeout_seconds", "timeoutSeconds"):
+            v = s.get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+                return float(v)
+        for k in ("timeout_ms", "timeoutMs", "yield_time_ms", "yieldTimeMs"):
+            v = s.get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+                return float(v) / 1000.0
+        v = s.get("timeout")
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+            return float(v) / 1000.0 if v >= 1000 else float(v)
+    return None
+def _append_stall_alert(rendered: str, text: str, host: str, ev_n: str) -> str:
+    h = str(host or "").casefold()
+    if h == "antigravity":
+        ev_cf = ev_n.casefold().replace("_", "")
+        if ev_cf not in {"userpromptsubmit", "preinvocation", "postinvocation", "sessionstart"}:
+            return rendered
+        return _append_context(rendered, text)
+    if h == "grok":
+        found = _json_objects(rendered)
+        payload = dict(found[0]) if found and len(found) == 1 else {}
+        existing = payload.get("systemMessage")
+        payload["systemMessage"] = f"{existing.rstrip()}\n{text}" if isinstance(existing, str) and existing.strip() else text
+        return json.dumps(payload) + "\n"
+    return _append_context(rendered, text)
+def _liveness_hook(event: dict, host: str, ev_n: str, is_sub_start: bool, result: int, *, alert_ev: str = "") -> list[str]:
+    if result != 0 or not isinstance(event, dict):
+        return []
+    proj = _scratch_project(event)
+    if proj is None or _is_protected_scratch_project(proj):
+        return []
+    lv = _liveness_mod()
+    if lv is None:
+        return []
+    sid = _scope_session(event) or str(event.get("session_id") or event.get("sessionId") or "")
+    ev_cf = ev_n.casefold().replace("_", "")
+    a_cf = (alert_ev or ev_n).casefold().replace("_", "")
+    try:
+        if sid:
+            if is_sub_start:
+                lv.record_heartbeat(proj, sid, event="SubagentStart", parent_session_id=_event_parent_session_id(event), role=str(event.get("agent_type") or event.get("subagent_type") or ""), host=host, status="running")
+            elif ev_cf == "pretooluse":
+                tn = str(event.get("tool_name") or event.get("toolName") or "")
+                ti = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
+                cmd = str(ti.get("command") or ti.get("cmd") or ti.get("CommandLine") or "")[:120]
+                to_s = _liveness_timeout_s(event)
+                lv.record_heartbeat(proj, sid, event="PreToolUse", host=host, in_flight_tool=tn, cmd_preview=cmd, timeout_s=to_s, clear_timeout=(to_s is None), clear_pgid=True, status="running")
+            elif ev_cf in {"posttooluse", "posttoolusefailure"}:
+                lv.record_heartbeat(proj, sid, event=ev_n, host=host, in_flight_tool="", cmd_preview="", clear_timeout=True, clear_pgid=True, status="idle")
+            elif ev_cf == "subagentstop":
+                lv.record_heartbeat(proj, sid, event="SubagentStop", host=host, in_flight_tool="", cmd_preview="", clear_timeout=True, clear_pgid=True, status="done")
+        h = str(host or "").casefold()
+        emit_ok = a_cf in {"userpromptsubmit", "preinvocation", "postinvocation", "sessionstart"} if h == "antigravity" else ev_cf in {"pretooluse", "posttooluse", "userpromptsubmit"}
+        if emit_ok:
+            return lv.stall_alerts(proj, exclude_session=sid, viewer_session=sid, cooldown_s=60.0)[:3]
+    except Exception:
+        return []
+    return []
 def _run_event(event, host):
+    ev_n, canon_ev, sub_s, is_sub_start = "", "", False, False
     if isinstance(event, dict):
-        ev_n = str(event.get("hook_event_name") or event.get("hookEventName") or "")
+        ev_n = str(event.get("native_hook_event_name") or event.get("hook_event_name") or event.get("hookEventName") or "")
+        canon_ev = str(event.get("hook_event_name") or event.get("hookEventName") or ev_n)
         sens = any(str(k).casefold().replace("-", "_") in _SENS_HINT for k in event)
         sub_s = _subagent_start(event)
-        sub_stop = ev_n.casefold().replace("_", "") == "subagentstop" and any(isinstance(event.get(k), str) and event[k] for k in ("last_assistant_message","lastAssistantMessage","message","summary","output","result","handback"))
-        obs = ev_n in {"StopFailure", "PostModelSwitch"}
+        is_sub_start = ev_n.strip().casefold().replace("_", "") == "subagentstart"
+        sub_stop = canon_ev.casefold().replace("_", "") == "subagentstop" and any(isinstance(event.get(k), str) and event[k] for k in ("last_assistant_message","lastAssistantMessage","message","summary","output","result","handback"))
+        obs = canon_ev in {"StopFailure", "PostModelSwitch"}
         if sens or sub_s or sub_stop or obs:
             w2 = _policy("w2_barriers")
             if sens:
@@ -223,11 +296,15 @@ def _run_event(event, host):
             if sub_stop:
                 w2.sanitize_handback(event)
             if obs:
-                w2.handle_observe(event, ev_n)
+                w2.handle_observe(event, canon_ev)
     buffer = io.StringIO()
     with contextlib.redirect_stdout(buffer):
         result = _run_event_previous(event, host)
     rendered = _coalesce_stdout(buffer.getvalue())
+    alert_ev = ev_n if (str(host or "").casefold() == "antigravity" and ev_n.casefold().replace("_", "") in {"preinvocation", "postinvocation"}) else canon_ev
+    alerts = _liveness_hook(event, host, canon_ev, is_sub_start, result, alert_ev=alert_ev) if isinstance(event, dict) else []
+    if alerts:
+        rendered = _append_stall_alert(rendered, "\n".join(alerts), host, alert_ev)
     if rendered:
         sys.stdout.write(rendered)
     return result
