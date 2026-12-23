@@ -33,13 +33,12 @@ class ReleaseLabel436Test(unittest.TestCase):
         if (ROOT / ".git" / "shallow").is_file():
             self.skipTest("shallow checkout has no first-parent history")
         derived = self.install.derive_commit_version(ROOT)
-        expected = self.payload if self.payload == "2.0.0" else derived
         with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}):
             for label in (self.install.resolved_source_version(ROOT), self.install.source_intended_version(ROOT), self.install.overlay_release_version(ROOT), self.bootstrap.product_version(), ):
-                self.assertEqual(expected, label)
+                self.assertEqual(derived, label)
             self.assertEqual(derived, self.bootstrap.startup_commit_version())
             report = self.install.format_health_report({"kind": "doctor", "status": "healthy", "commit": "ab" * 20})
-            self.assertIn(f"release: {expected}", report)
+            self.assertIn(f"release: {derived}", report)
         stale = "1.20261129.26"
         remote = "1.20261201.1"
         with tempfile.TemporaryDirectory() as temporary, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": remote}):
@@ -62,7 +61,7 @@ class ReleaseLabel436Test(unittest.TestCase):
             row = self.install._ce_version_after_upgrade_finding(Path(temporary), overlay)
             self.assertEqual("invalid", row["status"], row)
         self.assertEqual(remote, receipt_version)
-        self.assertIn(expected if self.payload == "2.0.0" else remote, banner)
+        self.assertIn(remote, banner)
     def test_stale_untracked_pin_still_derives(self) -> None:
         """A VERSION that history did not write still loses to derive(HEAD)."""
         import subprocess
@@ -70,7 +69,7 @@ class ReleaseLabel436Test(unittest.TestCase):
             repo = Path(temporary) / "harness"
             repo.mkdir()
             subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True)
-            (repo / "VERSION").write_text("1.20261120.0\n", encoding="utf-8")
+            (repo / "VERSION").write_text("2.20261120.0\n", encoding="utf-8")
             (repo / "revision").write_text("1\n", encoding="utf-8")
             env = {
                 **os.environ,
@@ -85,8 +84,8 @@ class ReleaseLabel436Test(unittest.TestCase):
             subprocess.run(["git", "-C", str(repo), "commit", "-qm", "first"], check=True, env=env)
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}, clear=False):
                 os.environ.pop("CHAOS_ENGINE_DERIVED_VERSION", None)
-                self.assertEqual("1.20261126.0", self.install.source_version(repo))
-                self.assertEqual("1.20261126.0", self.install.resolved_source_version(repo))
+                self.assertEqual("2.20261126.0", self.install.source_version(repo))
+                self.assertEqual("2.20261126.0", self.install.resolved_source_version(repo))
     def test_stale_committed_pin_loses_on_the_release_line(self) -> None:
         """A committed commit-date pin that does not match its writer loses to derive."""
         import subprocess
@@ -94,7 +93,7 @@ class ReleaseLabel436Test(unittest.TestCase):
             repo = Path(temporary) / "harness"
             repo.mkdir()
             subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True)
-            (repo / "VERSION").write_text("1.20261120.0\n", encoding="utf-8")
+            (repo / "VERSION").write_text("2.20261120.0\n", encoding="utf-8")
             env = {
                 **os.environ,
                 "GIT_AUTHOR_NAME": "Test User",
@@ -108,13 +107,13 @@ class ReleaseLabel436Test(unittest.TestCase):
             subprocess.run(["git", "-C", str(repo), "commit", "-qm", "pin"], check=True, env=env)
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}, clear=False):
                 os.environ.pop("CHAOS_ENGINE_DERIVED_VERSION", None)
-                self.assertEqual("1.20261126.0", self.install.source_version(repo))
-                self.assertEqual("1.20261126.0", self.install.overlay_release_version(repo))
-                self.assertEqual("1.20261126.0", self.bootstrap.product_version(repo))
+                self.assertEqual("2.20261126.0", self.install.source_version(repo))
+                self.assertEqual("2.20261126.0", self.install.overlay_release_version(repo))
+                self.assertEqual("2.20261126.0", self.bootstrap.product_version(repo))
                 with mock.patch.object(self.bootstrap, "__file__", str(repo / "bootstrap.py")):
-                    self.assertEqual("1.20261126.0", self.bootstrap.product_version())
+                    self.assertEqual("2.20261126.0", self.bootstrap.product_version())
                 report = self.install.format_health_report({"kind": "doctor", "status": "healthy", "commit": "ab" * 20}, release_root=repo, )
-            self.assertIn("release: 1.20261126.0", report)
-            self.assertNotIn("1.20261120.0", report)
+            self.assertIn("release: 2.20261126.0", report)
+            self.assertNotIn("2.20261120.0", report)
 if __name__ == "__main__":
     unittest.main()

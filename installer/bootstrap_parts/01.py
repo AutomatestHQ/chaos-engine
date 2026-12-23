@@ -423,7 +423,7 @@ def source_tree_url(repository: str, commit: str, *, root_layout: bool) -> str:
 # download, so the sibling VERSION file is not there yet. Keep this equal to VERSION.
 _EMBEDDED_VERSION = "2.0.0"
 
-_MAJOR_VERSION = 1
+_MAJOR_VERSION = 2
 _LAUNCH_VERSION = "2.0.0"
 _DERIVED_VERSION_ENV = "CHAOS_ENGINE_DERIVED_VERSION"
 _COMMIT_VERSION_RE = re.compile(r"^[1-9]\d*\.\d{8}\.\d+$")
@@ -459,10 +459,6 @@ def derive_commit_version(root: Path, *, major: int = _MAJOR_VERSION, ref: str =
     Self-contained stdlib equivalent of scripts/ci/ce_version.py: install.sh
     downloads bootstrap.py on its own, with no sibling scripts or packages.
     """
-    if major == _MAJOR_VERSION:
-        pin = _version_file_text(root)
-        if pin == _LAUNCH_VERSION or pin.startswith("2."):
-            major = 2
     if major < 1:
         raise ValueError("major must be >= 1")
     git = shutil.which("git")
@@ -764,7 +760,7 @@ def product_version_info(source_root: Path | None = None) -> tuple[str, bool]:
     """``(version, is_fallback)``. Fallback is the static pin, surfaced separately."""
     root = Path(source_root) if source_root is not None else checkout_root()
     static = _version_file_text(root)
-    if static and not valid_commit_version(static):
+    if static and static != _LAUNCH_VERSION and not valid_commit_version(static):
         return static, False
     override = derived_version_override()
     if override:
@@ -781,7 +777,7 @@ def product_version_info(source_root: Path | None = None) -> tuple[str, bool]:
 def product_version(source_root: Path | None = None) -> str:
     """Version string shown by this bootstrap (#253 scheme, #475 precedence).
 
-    1. A non-empty legacy (non commit-date) VERSION stays authoritative.
+    1. A non-empty legacy (non commit-date, non 2.0.0 launch-pin) VERSION stays authoritative.
     2. The version derived for the commit being installed wins: the
        propagated override (GitHub metadata or the startup derivation), then
        ``derive(HEAD)`` when ``root`` is a full-history git root.
