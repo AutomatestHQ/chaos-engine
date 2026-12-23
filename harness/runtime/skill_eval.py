@@ -18,13 +18,34 @@ _FALLBACK_SMUGGLE = __import__("re").compile(r"[\u200b-\u200c\u200e\u202a-\u202e
 def _load_catalog(root: Path, suite: dict[str, Any]) -> list[dict[str, str]]:
     if isinstance(suite.get("catalog"), list) and suite["catalog"]:
         return [{"slug": str(x["slug"]).strip().casefold(), "description": str(x.get("description") or "")} for x in suite["catalog"]]
-    sdir = root / "harness/skills" if (root / "harness/skills").is_dir() else root / "skills"
+    seen: set[str] = set()
     out: list[dict[str, str]] = []
-    if sdir.is_dir():
-        for sm in sorted(sdir.glob("*/SKILL.md")):
-            if not sm.is_symlink() and not sm.parent.is_symlink() and sm.is_file():
-                meta, _ = sbi._parse_frontmatter(sm.read_text(encoding="utf-8", errors="replace"))
-                out.append({"slug": str(meta.get("name") or sm.parent.name).strip().casefold(), "description": " ".join(str(meta.get("description") or "").split())})
+
+    def _add_md(sm: Path) -> None:
+        if sm.is_symlink() or sm.parent.is_symlink() or not sm.is_file():
+            return
+        meta, _ = sbi._parse_frontmatter(sm.read_text(encoding="utf-8", errors="replace"))
+        slug = str(meta.get("name") or sm.parent.name).strip().casefold()
+        if not slug or slug in seen:
+            return
+        seen.add(slug)
+        out.append({"slug": slug, "description": " ".join(str(meta.get("description") or "").split())})
+
+    for rel in ("harness/skills", ".chaos-engine/skills", "skills"):
+        sdir = root / rel
+        if sdir.is_dir():
+            for sm in sorted(sdir.glob("*/SKILL.md")):
+                _add_md(sm)
+    try:
+        from runtime import skill_overlay
+        for _slug, info in sorted(skill_overlay.discover_external_skills(root).items()):
+            _add_md(Path(str(info["path"])))
+    except Exception:  # noqa: BLE001
+        pass
+    user_skills = root / ".chaos-engine-user/skills"
+    if user_skills.is_dir():
+        for sm in sorted(user_skills.glob("*/SKILL.md")):
+            _add_md(sm)
     return out
 def _score_tier1(q: str, cat: list[dict[str, str]], k: int) -> list[str]:
     qf, qts = q.strip().casefold(), sbi._tokens(q)

@@ -1520,22 +1520,61 @@ def main(arguments: list[str] | None = None) -> int:
     for warning in warnings:
         print(f"delete-check: warning: {warning}", file=sys.stderr)
     if code is not None and is_command_mode:
+        shell_timeout = _configured_shell_timeout_s()
         try:
-            completed = _run_configured_shell_check(cmd, cwd=Path.cwd(), timeout=60)
+            completed = _run_configured_shell_check(cmd, cwd=Path.cwd(), timeout=shell_timeout)
         except subprocess.TimeoutExpired:
-            print("delete-check: command timed out", file=sys.stderr)
+            print(f"delete-check: command timed out after {shell_timeout}s", file=sys.stderr)
             return 1
         if completed.returncode != 0:
             return completed.returncode
     print("delete-check: allowed")
     print("code required: no")
     return 0
-def _run_configured_shell_check(command: str, *, cwd: Path, timeout: int):
+SHELL_CHECK_TIMEOUT_ENV = "CHAOS_DELETE_SHELL_TIMEOUT_S"
+_DEFAULT_SHELL_CHECK_TIMEOUT_S = 60
+_MIN_SHELL_CHECK_TIMEOUT_S = 1
+_MAX_SHELL_CHECK_TIMEOUT_S = 3600
+def _configured_shell_timeout_s() -> int:
+    raw = os.environ.get(SHELL_CHECK_TIMEOUT_ENV, "").strip()
+    if not raw:
+        return _DEFAULT_SHELL_CHECK_TIMEOUT_S
+    try:
+        value = int(raw)
+    except ValueError:
+        print(
+            f"delete-check: warning: ignoring invalid {SHELL_CHECK_TIMEOUT_ENV}={raw!r}; "
+            f"using {_DEFAULT_SHELL_CHECK_TIMEOUT_S}s",
+            file=sys.stderr,
+        )
+        return _DEFAULT_SHELL_CHECK_TIMEOUT_S
+    if value < _MIN_SHELL_CHECK_TIMEOUT_S:
+        print(
+            f"delete-check: warning: ignoring non-positive {SHELL_CHECK_TIMEOUT_ENV}={value}; "
+            f"using {_DEFAULT_SHELL_CHECK_TIMEOUT_S}s",
+            file=sys.stderr,
+        )
+        return _DEFAULT_SHELL_CHECK_TIMEOUT_S
+    if value > _MAX_SHELL_CHECK_TIMEOUT_S:
+        print(
+            f"delete-check: warning: clamping {SHELL_CHECK_TIMEOUT_ENV}={value} "
+            f"to {_MAX_SHELL_CHECK_TIMEOUT_S}s",
+            file=sys.stderr,
+        )
+        return _MAX_SHELL_CHECK_TIMEOUT_S
+    return value
+def _run_configured_shell_check(command: str, *, cwd: Path, timeout: int | None = None):
     """User delete-check command. Shell syntax stays in this helper."""
+    if timeout is None:
+        effective_timeout = _configured_shell_timeout_s()
+    elif isinstance(timeout, bool) or not isinstance(timeout, int) or timeout < _MIN_SHELL_CHECK_TIMEOUT_S:
+        effective_timeout = _DEFAULT_SHELL_CHECK_TIMEOUT_S
+    else:
+        effective_timeout = min(_MAX_SHELL_CHECK_TIMEOUT_S, timeout)
     needs_shell = any(token in command for token in ("|", "&&", ";", ">", "<", "`"))
     if needs_shell:
-        return subprocess.run(command, shell=True, cwd=cwd, check=False, timeout=timeout)  # nosec B602
+        return subprocess.run(command, shell=True, cwd=cwd, check=False, timeout=effective_timeout)  # nosec B602
     argv = shlex.split(command, posix=(os.name != "nt"))
-    return subprocess.run(argv, shell=False, cwd=cwd, check=False, timeout=timeout)
+    return subprocess.run(argv, shell=False, cwd=cwd, check=False, timeout=effective_timeout)
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

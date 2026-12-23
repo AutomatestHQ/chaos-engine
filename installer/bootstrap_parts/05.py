@@ -2,1675 +2,1675 @@ _DEFERRED_HEALTHY_STATUSES = frozenset({"healthy", "compatible-legacy", "sync-ad
 
 
 def _unhealthy_deferred_components(
-    components: dict[str, object], cli_prefix: str
+ components: dict[str, object], cli_prefix: str
 ) -> list[tuple[str, str, str]]:
-    """Return [(name, status, fix_next)] for unhealthy components only (#477-B)."""
-    rows: list[tuple[str, str, str]] = []
-    for name in sorted(str(k) for k in components):
-        item = components[name]
-        if not isinstance(item, dict):
-            continue
-        status = str(item.get("status") or "unknown")
-        impact = str(item.get("taskImpact") or "required")
-        if status in _DEFERRED_HEALTHY_STATUSES:
-            continue
-        if status == "absent" and (impact == "optional" or item.get("intentionalSkip") is True):
-            continue
-        fix = item.get("fixNext")
-        fix_text = (
-            str(fix).strip()
-            if isinstance(fix, str) and fix.strip()
-            else f"Run `{cli_prefix} repair --project . --component {name}`, then `{cli_prefix} doctor --project .`."
-        )
-        rows.append((name, status, fix_text))
-    return rows
+ """Return [(name, status, fix_next)] for unhealthy components only (#477-B)."""
+ rows: list[tuple[str, str, str]] = []
+ for name in sorted(str(k) for k in components):
+  item = components[name]
+  if not isinstance(item, dict):
+   continue
+  status = str(item.get("status") or "unknown")
+  impact = str(item.get("taskImpact") or "required")
+  if status in _DEFERRED_HEALTHY_STATUSES:
+   continue
+  if status == "absent" and (impact == "optional" or item.get("intentionalSkip") is True):
+   continue
+  fix = item.get("fixNext")
+  fix_text = (
+  str(fix).strip()
+  if isinstance(fix, str) and fix.strip()
+  else f"Run `{cli_prefix} repair --project . --component {name}`, then `{cli_prefix} doctor --project .`."
+  )
+  rows.append((name, status, fix_text))
+ return rows
 
 
 def emit_upgrade_deferred(
-    reporter: InstallReporter,
-    report: dict[str, object],
-    error: BaseException,
-    *,
-    project: Path | None = None,
+ reporter: InstallReporter,
+ report: dict[str, object],
+ error: BaseException,
+ *,
+ project: Path | None = None,
 ) -> None:
-    commit = report.get("commit") if isinstance(report.get("commit"), str) else None
-    status = report.get("status") if isinstance(report.get("status"), str) else "unknown"
-    components = report.get("components") if isinstance(report.get("components"), dict) else {}
-    is_network = _is_network_download_error(error)
-    http_status = upstream_http_status(error)
-    cause = redact(one_line_cause(error), root=project)
-    header = "CE-UPGRADE-DEFERRED" if is_network else "CE-UPGRADE-FAILED"
-    if is_network:
-        reason = (
-            f"GitHub returned HTTP {http_status} ({cause})"
-            if http_status is not None
-            else f"the upgrade could not be downloaded: {cause}"
-        )
-        action_suffix = " Rerun the installer later."
-    else:
-        reason = f"the upgrade failed before install: {cause}"
-        action_suffix = ""
-    subject = f"ChaosEngine {commit}" if commit else "ChaosEngine"
-    if status == "healthy" and commit:
-        state = f"Your installed {subject} is unchanged and working."
-    else:
-        state = f"Your installed {subject} is unchanged."
-    cli_prefix = (
-        installer_cli_prefix(project)
-        if project is not None
-        else None
-    ) or ("py -3 .chaos-engine/install.py" if os.name == "nt" else "python3 .chaos-engine/install.py")
-    lines = [
-        header,
-        state,
-        f"{reason}.{action_suffix}" if not reason.endswith(".") else f"{reason}{action_suffix}",
-    ]
-    if status != "healthy":
-        unhealthy = _unhealthy_deferred_components(components, cli_prefix)
-        unhealthy_names = ", ".join(name for name, _st, _fx in unhealthy) or "unknown"
-        lines.append(
-            f"Doctor status {status}; commit {commit or 'unknown'}; unhealthy components: {unhealthy_names}."
-        )
-        for name, comp_status, fix_text in unhealthy:
-            lines.append(f"  - {name} ({comp_status}): fix-next: {fix_text}")
-        first_target = unhealthy[0][0] if unhealthy else "hosts"
-        lines.append("Next:")
-        lines.append(f"  1. {cli_prefix} repair --project . --component {first_target}")
-        lines.append(f"  2. {cli_prefix} doctor --project .")
-    else:
-        names = ", ".join(sorted(str(name) for name in components)) or "none"
-        lines.append(f"Doctor status {status}; commit {commit or 'unknown'}; components {names}.")
-    lines.append("")
-    reporter.stream.write("\n".join(lines))
-    reporter.stream.flush()
-    reporter.summary_printed = True
-    reporter.trace(f"upgrade deferred {header}: {cause}")
+ commit = report.get("commit") if isinstance(report.get("commit"), str) else None
+ status = report.get("status") if isinstance(report.get("status"), str) else "unknown"
+ components = report.get("components") if isinstance(report.get("components"), dict) else {}
+ is_network = _is_network_download_error(error)
+ http_status = upstream_http_status(error)
+ cause = redact(one_line_cause(error), root=project)
+ header = "CE-UPGRADE-DEFERRED" if is_network else "CE-UPGRADE-FAILED"
+ if is_network:
+  reason = (
+  f"GitHub returned HTTP {http_status} ({cause})"
+  if http_status is not None
+  else f"the upgrade could not be downloaded: {cause}"
+  )
+  action_suffix = " Rerun the installer later."
+ else:
+  reason = f"the upgrade failed before install: {cause}"
+  action_suffix = ""
+ subject = f"ChaosEngine {commit}" if commit else "ChaosEngine"
+ if status == "healthy" and commit:
+  state = f"Your installed {subject} is unchanged and working."
+ else:
+  state = f"Your installed {subject} is unchanged."
+ cli_prefix = (
+ installer_cli_prefix(project)
+ if project is not None
+ else None
+ ) or ("py -3 .chaos-engine/install.py" if os.name == "nt" else "python3 .chaos-engine/install.py")
+ lines = [
+ header,
+ state,
+ f"{reason}.{action_suffix}" if not reason.endswith(".") else f"{reason}{action_suffix}",
+ ]
+ if status != "healthy":
+  unhealthy = _unhealthy_deferred_components(components, cli_prefix)
+  unhealthy_names = ", ".join(name for name, _st, _fx in unhealthy) or "unknown"
+  lines.append(
+  f"Doctor status {status}; commit {commit or 'unknown'}; unhealthy components: {unhealthy_names}."
+  )
+  for name, comp_status, fix_text in unhealthy:
+   lines.append(f"  - {name} ({comp_status}): fix-next: {fix_text}")
+  first_target = unhealthy[0][0] if unhealthy else "hosts"
+  lines.append("Next:")
+  lines.append(f"  1. {cli_prefix} repair --project . --component {first_target}")
+  lines.append(f"  2. {cli_prefix} doctor --project .")
+ else:
+  names = ", ".join(sorted(str(name) for name in components)) or "none"
+  lines.append(f"Doctor status {status}; commit {commit or 'unknown'}; components {names}.")
+ lines.append("")
+ reporter.stream.write("\n".join(lines))
+ reporter.stream.flush()
+ reporter.summary_printed = True
+ reporter.trace(f"upgrade deferred {header}: {cause}")
 
 
 def installed_upgrade_deferred(
-    project: Path, reporter: InstallReporter, error: BaseException
+ project: Path, reporter: InstallReporter, error: BaseException
 ) -> dict[str, object]:
-    report = existing_core_doctor(project)
-    is_network = _is_network_download_error(error)
-    emit_upgrade_deferred(reporter, report, error, project=project)
-    commit = report.get("commit") if isinstance(report.get("commit"), str) else None
-    components = report.get("components") if isinstance(report.get("components"), dict) else {}
-    return {
-        "status": "upgrade-skipped" if is_network else "upgrade-failed",
-        "error": "CE-UPGRADE-DEFERRED" if is_network else "CE-UPGRADE-FAILED",
-        "cause": redact(one_line_cause(error), root=project),
-        "commit": commit,
-        "components": components,
-        "doctor": report,
-        "root": ".chaos-engine",
-    }
+ report = existing_core_doctor(project)
+ is_network = _is_network_download_error(error)
+ emit_upgrade_deferred(reporter, report, error, project=project)
+ commit = report.get("commit") if isinstance(report.get("commit"), str) else None
+ components = report.get("components") if isinstance(report.get("components"), dict) else {}
+ return {
+ "status": "upgrade-skipped" if is_network else "upgrade-failed",
+ "error": "CE-UPGRADE-DEFERRED" if is_network else "CE-UPGRADE-FAILED",
+ "cause": redact(one_line_cause(error), root=project),
+ "commit": commit,
+ "components": components,
+ "doctor": report,
+ "root": ".chaos-engine",
+ }
 
 
 def _open_install_terminal(interactive: bool, terminal_factory):
-    try:
-        terminal_context = terminal_factory() if interactive else None
-        if terminal_context is not None:
-            return terminal_context, terminal_context.__enter__()
-        return None, None
-    except OSError as error:
-        raise RuntimeError("interactive mode requires a usable controlling terminal") from error
+ try:
+  terminal_context = terminal_factory() if interactive else None
+  if terminal_context is not None:
+   return terminal_context, terminal_context.__enter__()
+  return None, None
+ except OSError as error:
+  raise RuntimeError("interactive mode requires a usable controlling terminal") from error
 
 
 def _install_operations(skip_tools: bool, with_maven_tools: bool, *, user_scope: bool = False) -> list[str]:
-    if user_scope:
-        operations = [
-            "Check project",
-            "Resolve source",
-            "Download source",
-            "Plan changes",
-            "Back up",
-            "Install core",
-        ]
-        if not skip_tools:
-            operations.append("Install tools")
-        operations.extend(["Activate clients", "Verify installation"])
-        if not skip_tools:
-            operations.append("Optimize")
-        operations.append("Clean up")
-        return operations
-    operations = [
-        "Check project",
-        "Resolve source",
-        "Download source",
-        "Plan changes",
-        "Back up",
-        "Install core",
-        "Git hooks",
-        "Configure agents",
-    ]
-    if not skip_tools:
-        operations = [
-            "Check project",
-            "Resolve source",
-            "Download source",
-            "Plan changes",
-            "Back up",
-            "Install core",
-            "Install tools",
-            "Git hooks",
-            "Configure agents",
-            "Activate clients",
-            "Verify",
-            "Optimize",
-            "Clean up",
-        ]
-    else:
-        operations.append("Clean up")
-    if with_maven_tools:
-        anchor = "Git hooks"
-        operations.insert(operations.index(anchor), "Maven tools")
-    return operations
+ if user_scope:
+  operations = [
+  "Check project",
+  "Resolve source",
+  "Download source",
+  "Plan changes",
+  "Back up",
+  "Install core",
+  ]
+  if not skip_tools:
+   operations.append("Install tools")
+  operations.extend(["Activate clients", "Verify installation"])
+  if not skip_tools:
+   operations.append("Optimize")
+  operations.append("Clean up")
+  return operations
+ operations = [
+ "Check project",
+ "Resolve source",
+ "Download source",
+ "Plan changes",
+ "Back up",
+ "Install core",
+ "Git hooks",
+ "Configure agents",
+ ]
+ if not skip_tools:
+  operations = [
+  "Check project",
+  "Resolve source",
+  "Download source",
+  "Plan changes",
+  "Back up",
+  "Install core",
+  "Install tools",
+  "Git hooks",
+  "Configure agents",
+  "Activate clients",
+  "Verify",
+  "Optimize",
+  "Clean up",
+  ]
+ else:
+  operations.append("Clean up")
+ if with_maven_tools:
+  anchor = "Git hooks"
+  operations.insert(operations.index(anchor), "Maven tools")
+ return operations
 
 
 def _optimizer_module(project: Path):
-    """Load setup_optimizer from the installed overlay. Ambient sys.path is not required."""
-    import importlib.util
+ """Load setup_optimizer from the installed overlay. Ambient sys.path is not required."""
+ import importlib.util
 
-    candidates = (
-        Path(project) / ".chaos-engine" / "runtime" / "setup_optimizer.py",
-        Path(project) / ".chaos-engine-user" / "runtime" / "setup_optimizer.py",
-    )
-    path = next((item for item in candidates if item.is_file()), None)
-    if path is None:
-        return None
-    spec = importlib.util.spec_from_file_location("ce_setup_optimizer_install", path)
-    if spec is None or spec.loader is None:
-        return None
-    module = importlib.util.module_from_spec(spec)
-    runtime = str(path.parent)
-    inserted = runtime not in sys.path
-    if inserted:
-        sys.path.insert(0, runtime)
-    _prev = sys.modules.get(spec.name)
-    sys.modules[spec.name] = module
-    try:
-        try:
-            spec.loader.exec_module(module)
-        except BaseException:
-            if _prev is None:
-                sys.modules.pop(spec.name, None)
-            else:
-                sys.modules[spec.name] = _prev
-            raise
-    finally:
-        if inserted:
-            try:
-                sys.path.remove(runtime)
-            except ValueError:
-                pass
-    return module
+ candidates = (
+ Path(project) / ".chaos-engine" / "runtime" / "setup_optimizer.py",
+ Path(project) / ".chaos-engine-user" / "runtime" / "setup_optimizer.py",
+ )
+ path = next((item for item in candidates if item.is_file()), None)
+ if path is None:
+  return None
+ spec = importlib.util.spec_from_file_location("ce_setup_optimizer_install", path)
+ if spec is None or spec.loader is None:
+  return None
+ module = importlib.util.module_from_spec(spec)
+ runtime = str(path.parent)
+ inserted = runtime not in sys.path
+ if inserted:
+  sys.path.insert(0, runtime)
+ _prev = sys.modules.get(spec.name)
+ sys.modules[spec.name] = module
+ try:
+  try:
+   spec.loader.exec_module(module)
+  except BaseException:
+   if _prev is None:
+    sys.modules.pop(spec.name, None)
+   else:
+    sys.modules[spec.name] = _prev
+   raise
+ finally:
+  if inserted:
+   try:
+    sys.path.remove(runtime)
+   except ValueError:
+    pass
+ return module
 
 
 def _run_optimize_existing(
-    project: Path,
-    *,
-    reporter=None,
-    remaining=None,
-    scope: str = "user",
-    phase: str = "mcp",
-    complete: bool = True,
-    backup_dir: Path | None = None,
-    post_verify: bool = True,
+ project: Path,
+ *,
+ reporter=None,
+ remaining=None,
+ scope: str = "user",
+ phase: str = "mcp",
+ complete: bool = True,
+ backup_dir: Path | None = None,
+ post_verify: bool = True,
 ) -> None:
-    """Post-verify debris healing and CLI MCP optimization. Never fails the install."""
-    label = "Optimize"
-    rem = remaining(label) if callable(remaining) else ()
-    skipped = os.environ.get("CHAOS_ENGINE_NO_OPTIMIZE", "").strip() in {"1", "true", "yes"}
-    if reporter is not None:
-        reporter.start(label, remaining=rem)
-        if skipped:
-            reporter.detail = "skipped (--no-optimize)"
-            if complete:
-                reporter.complete(label, remaining=rem)
-            return
-    if skipped:
-        return
-    try:
-        module = _optimizer_module(project)
-        if module is None:
-            from runtime.setup_optimizer import convert_host_mcps_to_cli, heal_upgrade_debris
-        else:
-            convert_host_mcps_to_cli = module.convert_host_mcps_to_cli
-            heal_upgrade_debris = module.heal_upgrade_debris
-        heal_upgrade_debris(Path(project), backup_dir=backup_dir, post_verify=post_verify)
-        if phase == "heal":
-            if reporter is not None and complete:
-                reporter.complete(label, remaining=rem)
-            return
-        converted = convert_host_mcps_to_cli(Path(project), scope=scope, backup_dir=backup_dir)
-        tools = sum(int(item.get("tool_count") or 0) for item in converted.get("converted") or [])
-        if reporter is not None:
-            reporter.detail = f"converted {len(converted.get('converted') or [])} MCP ({tools} tools) -> tool.py mcp"
-    except Exception as error:
-        if reporter is not None:
-            reporter.detail = f"skipped: {error}"
-    if reporter is not None and complete:
-        reporter.complete(label, remaining=rem)
+ """Post-verify debris healing and CLI MCP optimization. Never fails the install."""
+ label = "Optimize"
+ rem = remaining(label) if callable(remaining) else ()
+ skipped = os.environ.get("CHAOS_ENGINE_NO_OPTIMIZE", "").strip() in {"1", "true", "yes"}
+ if reporter is not None:
+  reporter.start(label, remaining=rem)
+  if skipped:
+   reporter.detail = "skipped (--no-optimize)"
+   if complete:
+    reporter.complete(label, remaining=rem)
+   return
+ if skipped:
+  return
+ try:
+  module = _optimizer_module(project)
+  if module is None:
+   from runtime.setup_optimizer import convert_host_mcps_to_cli, heal_upgrade_debris
+  else:
+   convert_host_mcps_to_cli = module.convert_host_mcps_to_cli
+   heal_upgrade_debris = module.heal_upgrade_debris
+  heal_upgrade_debris(Path(project), backup_dir=backup_dir, post_verify=post_verify)
+  if phase == "heal":
+   if reporter is not None and complete:
+    reporter.complete(label, remaining=rem)
+   return
+  converted = convert_host_mcps_to_cli(Path(project), scope=scope, backup_dir=backup_dir)
+  tools = sum(int(item.get("tool_count") or 0) for item in converted.get("converted") or [])
+  if reporter is not None:
+   reporter.detail = f"converted {len(converted.get('converted') or [])} MCP ({tools} tools) -> tool.py mcp"
+ except Exception as error:
+  if reporter is not None:
+   reporter.detail = f"skipped: {error}"
+ if reporter is not None and complete:
+  reporter.complete(label, remaining=rem)
 
 
 _AUTO_REPAIR = frozenset({
-    "hosts",
-    "plugins",
-    "policy-overlay",
-    "mempalace-config",
-    "companion-caveman",
-    "companion-ponytail",
-    "companion-icm-architect",
-    "git-hooks",
-    "hooks",
-    "core",
-    "mcps",
-    "skills",
-    "roles",
-    "tools",
-    "maven-tools-mcp",
-    "memory",
-    "graphify",
-    "mempalace",
-    "retrieval-config",
-    "mcp-bindings",
-    "secret-guard",
+ "hosts",
+ "plugins",
+ "policy-overlay",
+ "mempalace-config",
+ "companion-caveman",
+ "companion-ponytail",
+ "companion-icm-architect",
+ "git-hooks",
+ "hooks",
+ "core",
+ "mcps",
+ "skills",
+ "roles",
+ "tools",
+ "maven-tools-mcp",
+ "memory",
+ "graphify",
+ "mempalace",
+ "retrieval-config",
+ "mcp-bindings",
+ "secret-guard",
 })
 _AUTO_REPAIR_COMPONENT = {
-    "mempalace-config": "mempalace",
-    "companion-caveman": "caveman",
-    "companion-ponytail": "ponytail",
-    "companion-icm-architect": "icm-architect",
-    "git-hooks": "hooks",
-    "retrieval-config": "mempalace",
-    "retrieve-mempalace": "mempalace",
-    "retrieve-graphify": "graphify",
-    "mempalace-owned-excludes": "mempalace",
-    "mempalace-backend": "hosts",
-    "mcp-bindings": "mcps",
+ "mempalace-config": "mempalace",
+ "companion-caveman": "caveman",
+ "companion-ponytail": "ponytail",
+ "companion-icm-architect": "icm-architect",
+ "git-hooks": "hooks",
+ "retrieval-config": "mempalace",
+ "retrieve-mempalace": "mempalace",
+ "retrieve-graphify": "graphify",
+ "mempalace-owned-excludes": "mempalace",
+ "mempalace-backend": "hosts",
+ "mcp-bindings": "mcps",
 }
 
 
 def _blocker_names(doctor: dict) -> list[str]:
-    rows = doctor.get("escalatingChecks")
-    names: list[str] = []
-    if isinstance(rows, list):
-        for row in rows:
-            if isinstance(row, dict) and row.get("name"):
-                names.append(str(row["name"]))
-    if names:
-        return names
-    components = doctor.get("components")
-    if isinstance(components, dict):
-        for name, item in components.items():
-            if isinstance(item, dict) and str(item.get("status") or "") in {
-                "recovery-required", "broken", "failed", "invalid",
-            }:
-                names.append(str(name))
-    return names
+ rows = doctor.get("escalatingChecks")
+ names: list[str] = []
+ if isinstance(rows, list):
+  for row in rows:
+   if isinstance(row, dict) and row.get("name"):
+    names.append(str(row["name"]))
+ if names:
+  return names
+ components = doctor.get("components")
+ if isinstance(components, dict):
+  for name, item in components.items():
+   if isinstance(item, dict) and str(item.get("status") or "") in {
+   "recovery-required", "broken", "failed", "invalid",
+   }:
+    names.append(str(name))
+ return names
 
 
 def _mapped_repair_name(installer, name: str) -> str | None:
-    """Map a doctor blocker onto REPAIRABLE_COMPONENTS. None when it cannot be repaired."""
-    mapped = _AUTO_REPAIR_COMPONENT.get(name)
-    if mapped:
-        return mapped
-    mapper = getattr(installer, "doctor_check_repair_component", None)
-    if callable(mapper):
-        try:
-            choice = mapper(name)
-        except Exception:
-            choice = None
-        if isinstance(choice, str) and choice:
-            return choice
-    repairable = getattr(installer, "REPAIRABLE_COMPONENTS", None)
-    if isinstance(repairable, (set, frozenset)) and name in repairable:
-        return name
-    if name in _AUTO_REPAIR:
-        return name
-    return None
+ """Map a doctor blocker onto REPAIRABLE_COMPONENTS. None when it cannot be repaired."""
+ mapped = _AUTO_REPAIR_COMPONENT.get(name)
+ if mapped:
+  return mapped
+ mapper = getattr(installer, "doctor_check_repair_component", None)
+ if callable(mapper):
+  try:
+   choice = mapper(name)
+  except Exception:
+   choice = None
+  if isinstance(choice, str) and choice:
+   return choice
+ repairable = getattr(installer, "REPAIRABLE_COMPONENTS", None)
+ if isinstance(repairable, (set, frozenset)) and name in repairable:
+  return name
+ if name in _AUTO_REPAIR:
+  return name
+ return None
 
 
 def _one_shot_repair(project: Path, installer, names: list[str]) -> None:
-    """One pass: heal debris first, rebind drift, repair mapped components, align mempalace."""
-    _run_optimize_existing(project, phase="heal", post_verify=False)
-    rebind = getattr(installer, "_rebind_contract_drift", None)
-    if not callable(rebind):
-        rebind = globals().get("_rebind_contract_drift")
-    if callable(rebind):
-        try:
-            rebind(project)
-        except Exception:
-            pass
-    repair = getattr(installer, "repair_component", None)
-    if callable(repair):
-        seen: set[str] = set()
-        for name in names:
-            target = _mapped_repair_name(installer, name)
-            if not target or target in seen:
-                continue
-            seen.add(target)
-            try:
-                repair(project, target)
-            except Exception:
-                continue
-    try:
-        from runtime.stores import ensure_mempalace_project_config
-    except Exception:
-        ensure_mempalace_project_config = None
-    if callable(ensure_mempalace_project_config):
-        try:
-            ensure_mempalace_project_config(Path(project))
-        except Exception:
-            pass
+ """One pass: heal debris first, rebind drift, repair mapped components, align mempalace."""
+ _run_optimize_existing(project, phase="heal", post_verify=False)
+ rebind = getattr(installer, "_rebind_contract_drift", None)
+ if not callable(rebind):
+  rebind = globals().get("_rebind_contract_drift")
+ if callable(rebind):
+  try:
+   rebind(project)
+  except Exception:
+   pass
+ repair = getattr(installer, "repair_component", None)
+ if callable(repair):
+  seen: set[str] = set()
+  for name in names:
+   target = _mapped_repair_name(installer, name)
+   if not target or target in seen:
+    continue
+   seen.add(target)
+   try:
+    repair(project, target)
+   except Exception:
+    continue
+ try:
+  from runtime.stores import ensure_mempalace_project_config
+ except Exception:
+  ensure_mempalace_project_config = None
+ if callable(ensure_mempalace_project_config):
+  try:
+   ensure_mempalace_project_config(Path(project))
+  except Exception:
+   pass
 
 
 def _finish_host_completion(installer, project: Path, targets, *, already_wired: bool) -> None:
-    """Keep PATH shims from a locked install. A selected set replaces that wiring."""
-    if targets is None:
-        clear = getattr(installer, "clear_completion_targets", None)
-        if already_wired and callable(clear):
-            clear(project)
-        return
-    if already_wired:
-        unwire = getattr(installer, "unwire_receipt_shims", None)
-        if callable(unwire):
-            unwire(project)
-    apply = getattr(installer, "apply_install_host_completion", None)
-    if callable(apply):
-        apply(project, targets)
+ """Keep PATH shims from a locked install. A selected set replaces that wiring."""
+ if targets is None:
+  clear = getattr(installer, "clear_completion_targets", None)
+  if already_wired and callable(clear):
+   clear(project)
+  return
+ if already_wired:
+  unwire = getattr(installer, "unwire_receipt_shims", None)
+  if callable(unwire):
+   unwire(project)
+ apply = getattr(installer, "apply_install_host_completion", None)
+ if callable(apply):
+  apply(project, targets)
 
 
 def _load_shaft_pack_module(project: Path, source: Path, filename: str, mod_name: str):
-    import importlib.util
+ import importlib.util
 
-    try:
-        from runtime.repo_layout import packs_root
-    except ImportError:
-        packs_root = lambda repo: (repo / "harness" / "packs" if (repo / "harness" / "packs").is_dir() else repo / "packs")
-    pack_dir = "s" + "haft"
-    candidates = (
-        packs_root(Path(source)) / pack_dir / filename,
-        Path(source) / "packs" / pack_dir / filename,
-        packs_root(checkout_root()) / pack_dir / filename,
-        checkout_root() / "packs" / pack_dir / filename,
-        project / ".chaos-engine" / "packs" / pack_dir / filename,
-        project / ".chaos-engine" / "packs" / "engine_skills" / filename,
-    )
-    module_path = next((item for item in candidates if item.is_file()), None)
-    if module_path is None:
-        return None
-    spec = importlib.util.spec_from_file_location(mod_name, module_path)
-    if spec is None or spec.loader is None:
-        return None
-    module = importlib.util.module_from_spec(spec)
-    holder = sys.modules.get(__name__)
-    if holder is None:
-        holder = types.ModuleType("bootstrap")
-        holder.__dict__.update({key: value for key, value in globals().items() if key != "__builtins__"})
-    _prev_bs = sys.modules.get("bootstrap")
-    _prev = sys.modules.get(mod_name)
-    sys.modules["bootstrap"] = holder
-    sys.modules[mod_name] = module
-    try:
-        spec.loader.exec_module(module)
-    except BaseException:
-        if _prev is None:
-            sys.modules.pop(mod_name, None)
-        else:
-            sys.modules[mod_name] = _prev
-        if _prev_bs is None:
-            sys.modules.pop("bootstrap", None)
-        else:
-            sys.modules["bootstrap"] = _prev_bs
-        raise
-    return module
+ try:
+  from runtime.repo_layout import packs_root
+ except ImportError:
+  packs_root = lambda repo: (repo / "harness" / "packs" if (repo / "harness" / "packs").is_dir() else repo / "packs")
+ pack_dir = "s" + "haft"
+ candidates = (
+ packs_root(Path(source)) / pack_dir / filename,
+ Path(source) / "packs" / pack_dir / filename,
+ packs_root(checkout_root()) / pack_dir / filename,
+ checkout_root() / "packs" / pack_dir / filename,
+ project / ".chaos-engine" / "packs" / pack_dir / filename,
+ project / ".chaos-engine" / "packs" / "engine_skills" / filename,
+ )
+ module_path = next((item for item in candidates if item.is_file()), None)
+ if module_path is None:
+  return None
+ spec = importlib.util.spec_from_file_location(mod_name, module_path)
+ if spec is None or spec.loader is None:
+  return None
+ module = importlib.util.module_from_spec(spec)
+ holder = sys.modules.get(__name__)
+ if holder is None:
+  holder = types.ModuleType("bootstrap")
+  holder.__dict__.update({key: value for key, value in globals().items() if key != "__builtins__"})
+ _prev_bs = sys.modules.get("bootstrap")
+ _prev = sys.modules.get(mod_name)
+ sys.modules["bootstrap"] = holder
+ sys.modules[mod_name] = module
+ try:
+  spec.loader.exec_module(module)
+ except BaseException:
+  if _prev is None:
+   sys.modules.pop(mod_name, None)
+  else:
+   sys.modules[mod_name] = _prev
+  if _prev_bs is None:
+   sys.modules.pop("bootstrap", None)
+  else:
+   sys.modules["bootstrap"] = _prev_bs
+  raise
+ return module
 
 
 def _load_shaft_sync_module(project: Path, source: Path):
-    return _load_shaft_pack_module(project, source, "sync.py", "ce_shaft_sync")
+ return _load_shaft_pack_module(project, source, "sync.py", "ce_shaft_sync")
 
 
 def _load_shaft_provision_module(project: Path, source: Path):
-    return _load_shaft_pack_module(project, source, "provision.py", "ce_shaft_provision")
+ return _load_shaft_pack_module(project, source, "provision.py", "ce_shaft_provision")
 
 
 def _prepare_shaft_addons(
-    project: Path,
-    source: Path,
-    opener,
-    *,
-    requested: set[str] | None,
-    removed: set[str] | None,
+ project: Path,
+ source: Path,
+ opener,
+ *,
+ requested: set[str] | None,
+ removed: set[str] | None,
 ) -> None:
-    """Version-pinned SHAFT skills. Empty projects do not touch the network."""
-    module = _load_shaft_sync_module(project, source)
-    if module is None:
-        return
-    module.prepare(
-        project,
-        source,
-        opener,
-        requested=set(requested or ()),
-        removed=set(removed or ()),
-    )
+ """Version-pinned SHAFT skills. Empty projects do not touch the network."""
+ module = _load_shaft_sync_module(project, source)
+ if module is None:
+  return
+ module.prepare(
+ project,
+ source,
+ opener,
+ requested=set(requested or ()),
+ removed=set(removed or ()),
+ )
 
 
 def _provision_shaft_agentic_tools(
-    project: Path,
-    source: Path,
-    opener,
-    *,
-    skip_tools: bool,
-    skip_pack_post_install: bool,
-    clients: tuple[str, ...] | list[str] | None = None,
-    scope: str = "project",
-    requested: set[str] | None = None,
-    removed: set[str] | None = None,
+ project: Path,
+ source: Path,
+ opener,
+ *,
+ skip_tools: bool,
+ skip_pack_post_install: bool,
+ clients: tuple[str, ...] | list[str] | None = None,
+ scope: str = "project",
+ requested: set[str] | None = None,
+ removed: set[str] | None = None,
 ) -> dict | None:
-    """Idempotently install/update ``shaft-cli`` & ``shaft-mcp`` in SHAFT-detected projects."""
-    try:
-        prov = _load_shaft_provision_module(project, source)
-        if prov is not None and callable(getattr(prov, "ensure_shaft_provisioned", None)):
-            res = prov.ensure_shaft_provisioned(
-                project,
-                trigger="installer",
-                scope=scope,
-                source=source,
-                opener=opener,
-                skip_tools=skip_tools,
-                skip_pack_post_install=skip_pack_post_install,
-                clients=clients,
-                requested=requested,
-                removed=removed,
-                quiet_stdout=bool(os.environ.get("CHAOS_ENGINE_JSON") == "1"),
-            )
-            return res if isinstance(res, dict) else None
-        module = _load_shaft_sync_module(project, source)
-        fn = getattr(module, "provision_agentic_tools", None) if module is not None else None
-        if callable(fn):
-            fn(
-                project,
-                opener,
-                skip_tools=skip_tools,
-                skip_pack_post_install=skip_pack_post_install,
-                clients=clients,
-            )
-    except Exception as error:  # noqa: BLE001 - optional agentic tool provisioning must not fail core install.
-        print(f"warning: SHAFT agentic tools provisioning skipped ({error}).", file=sys.stderr)
+ """Idempotently install/update ``shaft-cli`` & ``shaft-mcp`` in SHAFT-detected projects."""
+ try:
+  prov = _load_shaft_provision_module(project, source)
+  if prov is not None and callable(getattr(prov, "ensure_shaft_provisioned", None)):
+   res = prov.ensure_shaft_provisioned(
+   project,
+   trigger="installer",
+   scope=scope,
+   source=source,
+   opener=opener,
+   skip_tools=skip_tools,
+   skip_pack_post_install=skip_pack_post_install,
+   clients=clients,
+   requested=requested,
+   removed=removed,
+   quiet_stdout=bool(os.environ.get("CHAOS_ENGINE_JSON") == "1"),
+   )
+   return res if isinstance(res, dict) else None
+  module = _load_shaft_sync_module(project, source)
+  fn = getattr(module, "provision_agentic_tools", None) if module is not None else None
+  if callable(fn):
+   fn(
+   project,
+   opener,
+   skip_tools=skip_tools,
+   skip_pack_post_install=skip_pack_post_install,
+   clients=clients,
+   )
+ except Exception as error:  # noqa: BLE001 - optional agentic tool provisioning must not fail core install.
+  print(f"warning: SHAFT agentic tools provisioning skipped ({error}).", file=sys.stderr)
 
 
 def _install_args_user_scope(install_args: object | None) -> bool:
-    if install_args is None:
-        return False
-    return bool(
-        getattr(install_args, "_user_scope", False)
-        or (
-            getattr(install_args, "_resolved_scope", None) == "user"
-            and not getattr(install_args, "_user_scope_also", False)
-        )
-    )
+ if install_args is None:
+  return False
+ return bool(
+ getattr(install_args, "_user_scope", False)
+ or (
+ getattr(install_args, "_resolved_scope", None) == "user"
+ and not getattr(install_args, "_user_scope_also", False)
+ )
+ )
 
 
 def _bootstrap_scope_mode(installer, install_args, project: Path, commit: str, *, source: Path | None = None, reporter: InstallReporter | None = None) -> str | None:
-    """Apply one-liner scope and mode. ``user`` means the project install is skipped."""
-    if install_args is None:
-        return None
-    install_args.project = project
-    install_args.commit = commit
-    if source is not None:
-        install_args.source = source
-    mode = getattr(install_args, "_resolved_mode", None) or "merge"
-    scope = getattr(install_args, "_resolved_scope", None) or "project"
-    if mode == "replace" and scope != "user":
-        replace = getattr(installer, "_instruction_replace", None)
-        if not callable(replace):
-            raise RuntimeError("CE_MODE_REPLACE_UNSUPPORTED")
-        outcome = replace(install_args)
-        if outcome == "dry-run":
-            raise DryRunDone([], commit)
-    if scope == "user" or getattr(install_args, "_user_scope", False):
-        user_install = getattr(installer, "_install_user_scope", None)
-        if not callable(user_install):
-            raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
-        progress_cb = (lambda msg: reporter.note_substep("Install core", msg)) if reporter is not None else None
-        import inspect
-        sig_params = inspect.signature(user_install).parameters
-        has_varkw = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in sig_params.values())
-        call_kwargs: dict[str, object] = {}
-        if has_varkw or "defer_cleanup" in sig_params:
-            call_kwargs["defer_cleanup"] = True
-        if has_varkw or "progress_cb" in sig_params:
-            call_kwargs["progress_cb"] = progress_cb
-        install_args._user_layer_result = user_install(install_args, **call_kwargs)
-        return "user"
-    return None
+ """Apply one-liner scope and mode. ``user`` means the project install is skipped."""
+ if install_args is None:
+  return None
+ install_args.project = project
+ install_args.commit = commit
+ if source is not None:
+  install_args.source = source
+ mode = getattr(install_args, "_resolved_mode", None) or "merge"
+ scope = getattr(install_args, "_resolved_scope", None) or "project"
+ if mode == "replace" and scope != "user":
+  replace = getattr(installer, "_instruction_replace", None)
+  if not callable(replace):
+   raise RuntimeError("CE_MODE_REPLACE_UNSUPPORTED")
+  outcome = replace(install_args)
+  if outcome == "dry-run":
+   raise DryRunDone([], commit)
+ if scope == "user" or getattr(install_args, "_user_scope", False):
+  user_install = getattr(installer, "_install_user_scope", None)
+  if not callable(user_install):
+   raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
+  progress_cb = (lambda msg: reporter.note_substep("Install core", msg)) if reporter is not None else None
+  import inspect
+  sig_params = inspect.signature(user_install).parameters
+  has_varkw = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in sig_params.values())
+  call_kwargs: dict[str, object] = {}
+  if has_varkw or "defer_cleanup" in sig_params:
+   call_kwargs["defer_cleanup"] = True
+  if has_varkw or "progress_cb" in sig_params:
+   call_kwargs["progress_cb"] = progress_cb
+  install_args._user_layer_result = user_install(install_args, **call_kwargs)
+  return "user"
+ return None
 
 
 def _resolve_announced_version(repository: str, branch: str | None, opener, install_args) -> None:
-    """F6: a standalone one-liner announces the remote branch version.
+ """F6: a standalone one-liner announces the remote branch version.
 
     A checkout knows its own version from local git, and an explicit override
     wins everywhere. Only a lone ``bootstrap.py`` (no git, no override, online)
     needs this bounded pre-header lookup; any failure falls back to the
     embedded version.
     """
-    if (
-        _EXTERNAL_DERIVED_VERSION is not None
-        or derived_version_override() is not None
-        or startup_commit_version() is not None
-        or os.environ.get("CHAOS_ENGINE_OFFLINE") == "1"
-        or opener is not urllib.request.urlopen
-        or getattr(install_args, "from_bundle", None) is not None
-    ):
-        return
-    version = derive_remote_commit_version(repository, branch or "main", fetcher=opener)
-    if version is not None:
-        os.environ[_DERIVED_VERSION_ENV] = version
+ if (
+ _EXTERNAL_DERIVED_VERSION is not None
+ or derived_version_override() is not None
+ or startup_commit_version() is not None
+ or os.environ.get("CHAOS_ENGINE_OFFLINE") == "1"
+ or opener is not urllib.request.urlopen
+ or getattr(install_args, "from_bundle", None) is not None
+ ):
+  return
+ version = derive_remote_commit_version(repository, branch or "main", fetcher=opener)
+ if version is not None:
+  os.environ[_DERIVED_VERSION_ENV] = version
 
 
 def _resolve_remote_install_version(repository: str, commit: str, opener) -> None:
-    """F5: the downloaded commit's version wins over a local startup version."""
-    if (
-        _EXTERNAL_DERIVED_VERSION is not None
-        or os.environ.get("CHAOS_ENGINE_OFFLINE") == "1"
-        or opener is not urllib.request.urlopen
-    ):
-        return
-    remote_version = derive_remote_commit_version(repository, commit, fetcher=opener)
-    if remote_version is not None:
-        os.environ[_DERIVED_VERSION_ENV] = remote_version
-    elif _DERIVED_VERSION_FROM_STARTUP:
-        os.environ.pop(_DERIVED_VERSION_ENV, None)
+ """F5: the downloaded commit's version wins over a local startup version."""
+ if (
+ _EXTERNAL_DERIVED_VERSION is not None
+ or os.environ.get("CHAOS_ENGINE_OFFLINE") == "1"
+ or opener is not urllib.request.urlopen
+ ):
+  return
+ remote_version = derive_remote_commit_version(repository, commit, fetcher=opener)
+ if remote_version is not None:
+  os.environ[_DERIVED_VERSION_ENV] = remote_version
+ elif _DERIVED_VERSION_FROM_STARTUP:
+  os.environ.pop(_DERIVED_VERSION_ENV, None)
 
 
 class _RefusedTargetError(ValueError):
-    def __init__(self, message: str, *, fix_next: str, exit_code: int = 2) -> None:
-        self.fix_next = fix_next
-        self.exit_code = exit_code
-        super().__init__(message)
+ def __init__(self, message: str, *, fix_next: str, exit_code: int = 2) -> None:
+  self.fix_next = fix_next
+  self.exit_code = exit_code
+  super().__init__(message)
 
 
 class _SigTermAbort(KeyboardInterrupt):
-    signal_exit_code = 143
+ signal_exit_code = 143
 
 
 def _load_install_backup_mod(source: Path | None = None):
-    cands = []
-    if source is not None:
-        cands.extend((source / "harness" / "runtime" / "install_backup.py", source / "runtime" / "install_backup.py"))
-    root = checkout_root()
-    cands.extend((root / "harness" / "runtime" / "install_backup.py", root / "runtime" / "install_backup.py"))
-    path = next((item for item in cands if item.is_file() and not item.is_symlink()), None)
-    if path is None:
-        return None
-    base = str(path.parents[1])
-    if base not in sys.path:
-        sys.path.insert(0, base)
-    spec = importlib.util.spec_from_file_location("ce_install_backup_bs", path)
-    if spec is None or spec.loader is None:
-        return None
-    mod = importlib.util.module_from_spec(spec)
-    _prev = sys.modules.get("ce_install_backup_bs")
-    sys.modules["ce_install_backup_bs"] = mod
-    try:
-        spec.loader.exec_module(mod)
-    except BaseException:
-        if _prev is None:
-            sys.modules.pop("ce_install_backup_bs", None)
-        else:
-            sys.modules["ce_install_backup_bs"] = _prev
-        raise
-    return mod
+ cands = []
+ if source is not None:
+  cands.extend((source / "harness" / "runtime" / "install_backup.py", source / "runtime" / "install_backup.py"))
+ root = checkout_root()
+ cands.extend((root / "harness" / "runtime" / "install_backup.py", root / "runtime" / "install_backup.py"))
+ path = next((item for item in cands if item.is_file() and not item.is_symlink()), None)
+ if path is None:
+  return None
+ base = str(path.parents[1])
+ if base not in sys.path:
+  sys.path.insert(0, base)
+ spec = importlib.util.spec_from_file_location("ce_install_backup_bs", path)
+ if spec is None or spec.loader is None:
+  return None
+ mod = importlib.util.module_from_spec(spec)
+ _prev = sys.modules.get("ce_install_backup_bs")
+ sys.modules["ce_install_backup_bs"] = mod
+ try:
+  spec.loader.exec_module(mod)
+ except BaseException:
+  if _prev is None:
+   sys.modules.pop("ce_install_backup_bs", None)
+  else:
+   sys.modules["ce_install_backup_bs"] = _prev
+  raise
+ return mod
 
 
 def _requested_source_version(source: Path) -> str:
-    for cand in (source / "VERSION", source / "harness" / "VERSION"):
-        if cand.is_file() and not cand.is_symlink():
-            try:
-                return cand.read_text(encoding="utf-8").strip()
-            except OSError:
-                pass
-    return ""
+ for cand in (source / "VERSION", source / "harness" / "VERSION"):
+  if cand.is_file() and not cand.is_symlink():
+   try:
+    return cand.read_text(encoding="utf-8").strip()
+   except OSError:
+    pass
+ return ""
 
 
 def _pre_download_check_project(project: Path, *, scope: str, allow_non_project: bool, enforce_markers: bool) -> str:
-    if scope == "user" or allow_non_project:
-        return ""
-    resolved = Path(project).expanduser().resolve()
-    home_ov = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
-    r_home = Path(home_ov).expanduser().resolve() if home_ov else Path.home().resolve()
-    sys_win = {"c:\\windows", "c:\\program files", "c:\\program files (x86)", "c:\\programdata"}
-    sys_posix = {"/", "/tmp", "/private/tmp", "/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/var", "/System", "/Library", "/Applications"}
-    is_sys = str(resolved).rstrip("\\/").casefold() in sys_win if os.name == "nt" else str(resolved) in sys_posix
-    if resolved == resolved.parent or os.path.ismount(resolved) or resolved == r_home or is_sys:
-        raise _RefusedTargetError(f"{resolved} is not a project (refused root/home/system directory)", fix_next="cd into your project folder and rerun, or pass --allow-non-project")
-    has_git = any((p / ".git").exists() for p in (resolved, *resolved.parents))
-    markers = (".git", ".chaos-engine", ".chaos-engine-user", ".chaos-engine.toml", ".chaos-engine.local.toml", "package.json", "pyproject.toml", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "go.mod", "Cargo.toml", "AGENTS.md")
-    if enforce_markers and not has_git and not any((resolved / m).exists() for m in markers) and not any(list(resolved.glob(g)) for g in ("build.gradle*", "settings.gradle*", "*.csproj", "*.sln")):
-        raise _RefusedTargetError(f"{resolved} is not a project (no git repo or project files)", fix_next="cd into your project folder and rerun, or pass --allow-non-project")
-    git = shutil.which("git")
-    if git and has_git:
-        try:
-            top = subprocess.run([git, "-C", str(resolved), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False, timeout=10)
-            if top.returncode == 0 and top.stdout.strip() and Path(top.stdout.strip()).resolve() != resolved:
-                return f'not at git top-level; consider cd "{Path(top.stdout.strip()).resolve()}"'
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-    return ""
+ if scope == "user" or allow_non_project:
+  return ""
+ resolved = Path(project).expanduser().resolve()
+ home_ov = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
+ r_home = Path(home_ov).expanduser().resolve() if home_ov else Path.home().resolve()
+ sys_win = {"c:\\windows", "c:\\program files", "c:\\program files (x86)", "c:\\programdata"}
+ sys_posix = {"/", "/tmp", "/private/tmp", "/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/var", "/System", "/Library", "/Applications"}
+ is_sys = str(resolved).rstrip("\\/").casefold() in sys_win if os.name == "nt" else str(resolved) in sys_posix
+ if resolved == resolved.parent or os.path.ismount(resolved) or resolved == r_home or is_sys:
+  raise _RefusedTargetError(f"{resolved} is not a project (refused root/home/system directory)", fix_next="cd into your project folder and rerun, or pass --allow-non-project")
+ has_git = any((p / ".git").exists() for p in (resolved, *resolved.parents))
+ markers = (".git", ".chaos-engine", ".chaos-engine-user", ".chaos-engine.toml", ".chaos-engine.local.toml", "package.json", "pyproject.toml", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "go.mod", "Cargo.toml", "AGENTS.md")
+ if enforce_markers and not has_git and not any((resolved / m).exists() for m in markers) and not any(list(resolved.glob(g)) for g in ("build.gradle*", "settings.gradle*", "*.csproj", "*.sln")):
+  raise _RefusedTargetError(f"{resolved} is not a project (no git repo or project files)", fix_next="cd into your project folder and rerun, or pass --allow-non-project")
+ git = shutil.which("git")
+ if git and has_git:
+  try:
+   top = subprocess.run([git, "-C", str(resolved), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False, timeout=10)
+   if top.returncode == 0 and top.stdout.strip() and Path(top.stdout.strip()).resolve() != resolved:
+    return f'not at git top-level; consider cd "{Path(top.stdout.strip()).resolve()}"'
+  except (OSError, subprocess.TimeoutExpired):
+   pass
+ return ""
 
 
 def _run_install_rollback(
-    project: Path,
-    scratch: dict,
-    error: BaseException,
-    *,
-    prior_install: bool = False,
-    installer=None,
-    commit: str = "",
-    reporter: InstallReporter | None = None,
+ project: Path,
+ scratch: dict,
+ error: BaseException,
+ *,
+ prior_install: bool = False,
+ installer=None,
+ commit: str = "",
+ reporter: InstallReporter | None = None,
 ) -> None:
-    if isinstance(error, InstallHealthError) and prior_install:
-        error.observed_upgrade_commit = error.observed_commit
-        error.observed_upgrade_components = error.observed_components
-        error.observed_upgrade_component_details = error.observed_component_details
-    if scratch.get("_rolled_back"):
-        return
-    backup = scratch.get("backup")
-    backup_mod = scratch.get("backup_mod")
-    has_core_backup = prior_install and (project / ".chaos-engine.backup").exists() and installer is not None
-    if backup is None and not has_core_backup:
-        return
-    scratch["_rolled_back"] = True
-    if reporter is not None:
-        try:
-            reporter.start("Roll back", remaining=())
-        except Exception:
-            pass
-    if has_core_backup:
-        _rollback_replaced_core(project, error, prior_install=prior_install, installer=installer, commit=commit)
-    rb_ok = True
-    if backup is not None and backup_mod is not None:
-        try:
-            rb = backup_mod.restore_install_backup(backup.backup_dir)
-            if reporter is not None and rb is not None:
-                reporter.note_substep("Roll back", f"{rb.restored} restored, {rb.removed} removed")
-        except Exception as rb_err:
-            rb_ok = False
-            sys.stderr.write(f"Rollback warning: {rb_err} (backup kept at {backup.backup_dir})\n")
-            if reporter is not None:
-                try:
-                    reporter.note_substep("Roll back", "incomplete (backup kept)")
-                except Exception:
-                    pass
-    if reporter is not None and rb_ok:
-        try:
-            reporter.complete("Roll back", remaining=())
-        except Exception:
-            pass
+ if isinstance(error, InstallHealthError) and prior_install:
+  error.observed_upgrade_commit = error.observed_commit
+  error.observed_upgrade_components = error.observed_components
+  error.observed_upgrade_component_details = error.observed_component_details
+ if scratch.get("_rolled_back"):
+  return
+ backup = scratch.get("backup")
+ backup_mod = scratch.get("backup_mod")
+ has_core_backup = prior_install and (project / ".chaos-engine.backup").exists() and installer is not None
+ if backup is None and not has_core_backup:
+  return
+ scratch["_rolled_back"] = True
+ if reporter is not None:
+  try:
+   reporter.start("Roll back", remaining=())
+  except Exception:
+   pass
+ if has_core_backup:
+  _rollback_replaced_core(project, error, prior_install=prior_install, installer=installer, commit=commit)
+ rb_ok = True
+ if backup is not None and backup_mod is not None:
+  try:
+   rb = backup_mod.restore_install_backup(backup.backup_dir)
+   if reporter is not None and rb is not None:
+    reporter.note_substep("Roll back", f"{rb.restored} restored, {rb.removed} removed")
+  except Exception as rb_err:
+   rb_ok = False
+   sys.stderr.write(f"Rollback warning: {rb_err} (backup kept at {backup.backup_dir})\n")
+   if reporter is not None:
+    try:
+     reporter.note_substep("Roll back", "incomplete (backup kept)")
+    except Exception:
+     pass
+ if reporter is not None and rb_ok:
+  try:
+   reporter.complete("Roll back", remaining=())
+  except Exception:
+   pass
 
 
 def _finish_cleanup(project: Path, scratch: dict, install_args: object | None, reporter: InstallReporter, remaining) -> None:
-    rem = remaining("Clean up") if callable(remaining) else ()
-    reporter.start("Clean up", remaining=rem)
-    backup = scratch.get("backup")
-    backup_mod = scratch.get("backup_mod")
-    keep_backup = bool(getattr(install_args, "keep_backup", False) or os.environ.get("CHAOS_ENGINE_KEEP_BACKUP") == "1")
-    if backup is not None and backup_mod is not None:
-        removed = backup_mod.cleanup_install_backup(backup.backup_dir, keep_backup=keep_backup)
-        if keep_backup:
-            reporter.note_substep("Clean up", f"kept {backup.backup_dir}")
-        elif removed:
-            reporter.note_substep("Clean up", "backup removed")
-    layer = getattr(install_args, "_user_layer_result", None) if install_args is not None else None
-    if isinstance(layer, dict) and layer.get("deferred_finalize"):
-        try:
-            import runtime.user_layer as _ul
-            from runtime.user_paths import home_dir as _home_dir
-            _ul.finalize_user_layer_upgrade(
-                home=_home_dir(),
-                data_root=Path(layer["dataRoot"]),
-                commit=str(layer["commit"]),
-                previous_commit=str(layer.get("previousCommit") or ""),
-            )
-        except Exception:
-            pass
-    if project is not None and not getattr(reporter, "user_scope", False):
-        clear_stale_install_failure_artifacts(project, keep_backup=keep_backup)
-    reporter.complete("Clean up", remaining=rem)
+ rem = remaining("Clean up") if callable(remaining) else ()
+ reporter.start("Clean up", remaining=rem)
+ backup = scratch.get("backup")
+ backup_mod = scratch.get("backup_mod")
+ keep_backup = bool(getattr(install_args, "keep_backup", False) or os.environ.get("CHAOS_ENGINE_KEEP_BACKUP") == "1")
+ if backup is not None and backup_mod is not None:
+  removed = backup_mod.cleanup_install_backup(backup.backup_dir, keep_backup=keep_backup)
+  if keep_backup:
+   reporter.note_substep("Clean up", f"kept {backup.backup_dir}")
+  elif removed:
+   reporter.note_substep("Clean up", "backup removed")
+ layer = getattr(install_args, "_user_layer_result", None) if install_args is not None else None
+ if isinstance(layer, dict) and layer.get("deferred_finalize"):
+  try:
+   import runtime.user_layer as _ul
+   from runtime.user_paths import home_dir as _home_dir
+   _ul.finalize_user_layer_upgrade(
+   home=_home_dir(),
+   data_root=Path(layer["dataRoot"]),
+   commit=str(layer["commit"]),
+   previous_commit=str(layer.get("previousCommit") or ""),
+   )
+  except Exception:
+   pass
+ if project is not None and not getattr(reporter, "user_scope", False):
+  clear_stale_install_failure_artifacts(project, keep_backup=keep_backup)
+ reporter.complete("Clean up", remaining=rem)
 
 
 def _run_core_install(
-    project: Path,
-    scratch: dict,
-    *,
-    repository: str,
-    branch: str | None,
-    skip_tools: bool,
-    with_maven_tools: bool,
-    maven_tools_mode: str,
-    distribution: str | None,
-    opener,
-    provisioner,
-    reporter: InstallReporter,
-    bundle_options: dict[str, bool] | None,
-    addons_requested: set[str] | None,
-    addons_removed: set[str] | None,
-    confirm,
-    remaining,
-    completion_targets: tuple[str, ...] | None = None,
-    install_args: object | None = None,
-    check_project: bool = False,
+ project: Path,
+ scratch: dict,
+ *,
+ repository: str,
+ branch: str | None,
+ skip_tools: bool,
+ with_maven_tools: bool,
+ maven_tools_mode: str,
+ distribution: str | None,
+ opener,
+ provisioner,
+ reporter: InstallReporter,
+ bundle_options: dict[str, bool] | None,
+ addons_requested: set[str] | None,
+ addons_removed: set[str] | None,
+ confirm,
+ remaining,
+ completion_targets: tuple[str, ...] | None = None,
+ install_args: object | None = None,
+ check_project: bool = False,
 ) -> tuple[Path, str, object]:
-    confirm("Resolve source")
-    reporter.start("Resolve source", remaining=remaining("Resolve source"))
-    commit, resolved_branch = resolve_latest(repository, branch, opener=opener)
-    _resolve_remote_install_version(repository, commit, opener)
-    note_commit = getattr(reporter, "note_commit", None)
-    if callable(note_commit):
-        note_commit(commit)
-    reporter.complete("Resolve source", remaining=remaining("Resolve source"))
-    scratch["temporary"] = tempfile.TemporaryDirectory(
-        prefix="chaos-engine-bootstrap-", dir=disjoint_download_parent(project)
-    )
-    temporary = scratch["temporary"]
-    confirm("Download source")
-    reporter.start("Download source", remaining=remaining("Download source"))
-    source = download_source(
-        repository,
-        commit,
-        Path(temporary.name),
-        opener=opener,
-        reporter=reporter,
-        project=project,
-    )
-    root_layout = bool(getattr(download_source, "last_root_layout", False))
-    user_scope = _install_args_user_scope(install_args)
-    effective_user = user_scope or (install_args is not None and getattr(install_args, "_resolved_scope", None) == "user")
-    resolved_scope = (
-        "user"
-        if effective_user
-        else ("both" if (install_args is not None and (getattr(install_args, "_user_scope_also", False) or getattr(install_args, "_resolved_scope", None) == "both")) else "project")
-    )
-    reporter.user_scope = bool(effective_user)
-    source_url = source_tree_url(repository, commit, root_layout=root_layout)
-    reporter.detail = source_url
-    backup_mod = _load_install_backup_mod(source)
-    scratch["backup_mod"] = backup_mod
-    allow_non_project = bool(getattr(install_args, "allow_non_project", False) or os.environ.get("CHAOS_ENGINE_ALLOW_NON_PROJECT") == "1")
-    allow_downgrade = bool(getattr(install_args, "allow_downgrade", False) or os.environ.get("CHAOS_ENGINE_ALLOW_DOWNGRADE") == "1")
-    keep_edits = not bool(getattr(install_args, "overwrite_edits", False) or os.environ.get("CHAOS_ENGINE_OVERWRITE_EDITS") == "1")
-    req_ver = _requested_source_version(source)
-    if backup_mod is not None and (req_ver or check_project):
-        backup_mod.check_project_target(project, scope=resolved_scope, allow_non_project=allow_non_project, requested_commit=commit, requested_version=req_ver or None, allow_downgrade=allow_downgrade, enforce_markers=check_project)
-    if not effective_user:
-        _prepare_shaft_addons(project, source, opener, requested=addons_requested, removed=addons_removed)
-    reporter.complete("Download source", remaining=remaining("Download source"))
-    confirm("Plan changes")
-    reporter.start("Plan changes", remaining=remaining("Plan changes"))
-    dry_run_mode = os.environ.get("CHAOS_ENGINE_DRY_RUN") == "1"
+ confirm("Resolve source")
+ reporter.start("Resolve source", remaining=remaining("Resolve source"))
+ commit, resolved_branch = resolve_latest(repository, branch, opener=opener)
+ _resolve_remote_install_version(repository, commit, opener)
+ note_commit = getattr(reporter, "note_commit", None)
+ if callable(note_commit):
+  note_commit(commit)
+ reporter.complete("Resolve source", remaining=remaining("Resolve source"))
+ scratch["temporary"] = tempfile.TemporaryDirectory(
+ prefix="chaos-engine-bootstrap-", dir=disjoint_download_parent(project)
+ )
+ temporary = scratch["temporary"]
+ confirm("Download source")
+ reporter.start("Download source", remaining=remaining("Download source"))
+ source = download_source(
+ repository,
+ commit,
+ Path(temporary.name),
+ opener=opener,
+ reporter=reporter,
+ project=project,
+ )
+ root_layout = bool(getattr(download_source, "last_root_layout", False))
+ user_scope = _install_args_user_scope(install_args)
+ effective_user = user_scope or (install_args is not None and getattr(install_args, "_resolved_scope", None) == "user")
+ resolved_scope = (
+ "user"
+ if effective_user
+ else ("both" if (install_args is not None and (getattr(install_args, "_user_scope_also", False) or getattr(install_args, "_resolved_scope", None) == "both")) else "project")
+ )
+ reporter.user_scope = bool(effective_user)
+ source_url = source_tree_url(repository, commit, root_layout=root_layout)
+ reporter.detail = source_url
+ backup_mod = _load_install_backup_mod(source)
+ scratch["backup_mod"] = backup_mod
+ allow_non_project = bool(getattr(install_args, "allow_non_project", False) or os.environ.get("CHAOS_ENGINE_ALLOW_NON_PROJECT") == "1")
+ allow_downgrade = bool(getattr(install_args, "allow_downgrade", False) or os.environ.get("CHAOS_ENGINE_ALLOW_DOWNGRADE") == "1")
+ keep_edits = not bool(getattr(install_args, "overwrite_edits", False) or os.environ.get("CHAOS_ENGINE_OVERWRITE_EDITS") == "1")
+ req_ver = _requested_source_version(source)
+ if backup_mod is not None and (req_ver or check_project):
+  backup_mod.check_project_target(project, scope=resolved_scope, allow_non_project=allow_non_project, requested_commit=commit, requested_version=req_ver or None, allow_downgrade=allow_downgrade, enforce_markers=check_project)
+ if not effective_user:
+  _prepare_shaft_addons(project, source, opener, requested=addons_requested, removed=addons_removed)
+ reporter.complete("Download source", remaining=remaining("Download source"))
+ confirm("Plan changes")
+ reporter.start("Plan changes", remaining=remaining("Plan changes"))
+ dry_run_mode = os.environ.get("CHAOS_ENGINE_DRY_RUN") == "1"
+ plan = None
+ if backup_mod is not None:
+  plan_opts = {"scope": resolved_scope, "commit": commit, "keep_edits": keep_edits, "hosts": completion_targets}
+  if dry_run_mode:
+   try:
+    plan = backup_mod.plan_install_changes(project, source, plan_opts)
+   except Exception:
     plan = None
-    if backup_mod is not None:
-        plan_opts = {"scope": resolved_scope, "commit": commit, "keep_edits": keep_edits, "hosts": completion_targets}
-        if dry_run_mode:
-            try:
-                plan = backup_mod.plan_install_changes(project, source, plan_opts)
-            except Exception:
-                plan = None
-        else:
-            plan = backup_mod.plan_install_changes(project, source, plan_opts)
-        if plan is not None:
-            scratch["plan"] = plan
-            counts = plan.summary_counts()
-            reporter.note_substep("Plan changes", f"+{counts['create']} ~{counts['modify']} -{counts['delete']}")
-    if dry_run_mode and effective_user:
-        user_actions = [
-            {"path": "user-receipt.json", "action": "create"},
-            {"path": "current/launch.py", "action": "create"},
-            {"path": "current/tool.py", "action": "create"},
-            {"path": "bin/chaosengine-harness", "action": "create"},
-        ]
-        reporter.complete("Plan changes", remaining=remaining("Plan changes"))
-        raise DryRunDone(user_actions, commit)
-    if dry_run_mode and not effective_user:
-        if getattr(download_source, "last_manifest_used", False):
-            actions, reason = list(getattr(download_source, "last_actions", []) or []), None
-        else:
-            actions, reason = plan_dry_run_file_actions(project, source)
-        if reason is not None:
-            reporter.complete("Plan changes", remaining=remaining("Plan changes"))
-            raise DryRunDone([], commit, missing_reason=reason)
-        planned = {str(r.get("path")) for r in actions}
-        for row in dry_run_host_surface_actions(project, source, completion_targets):
-            if str(row.get("path")) not in planned:
-                actions.append(row); planned.add(str(row.get("path")))
-        if plan is not None:
-            skip_surf = {rel for _h, rel, _u in _HOST_SURFACE_FILES} | {_OPENCODE_LEGACY_PLUGIN}
-            for row in plan.dry_run_rows():
-                rp = str(row.get("path") or "")
-                if rp and rp not in planned and rp not in skip_surf and rp != ".chaos-engine" and not rp.startswith(".chaos-engine/"):
-                    actions.append(row); planned.add(rp)
-        reporter.complete("Plan changes", remaining=remaining("Plan changes"))
-        raise DryRunDone(actions, commit)
-    reporter.complete("Plan changes", remaining=remaining("Plan changes"))
-    confirm("Back up")
-    reporter.start("Back up", remaining=remaining("Back up"))
-    if backup_mod is not None and plan is not None and os.environ.get("CHAOS_ENGINE_DRY_RUN") != "1":
-        backup = backup_mod.create_install_backup(plan)
-        scratch["backup"], scratch["backup_dir"] = backup, backup.backup_dir
-        if install_args is not None:
-            setattr(install_args, "_backup_dir", backup.backup_dir)
-        reporter.note_substep("Back up", f"{backup.file_count} files")
-    else:
-        reporter.note_substep("Back up", "skipped")
-    reporter.complete("Back up", remaining=remaining("Back up"))
-    if os.environ.get("CHAOS_ENGINE_KEEP_EDITS") == "1":
-        drifted = verify_named_paths(project / ".chaos-engine")
-        if drifted:
-            raise SyncKeepEdits(drifted)
-    installer = load_installer(source)
-    scratch["installer"] = installer
-    scratch["commit"] = commit
-    if effective_user:
-        label = "Install core"
-        confirm(label)
-        rem = remaining(label)
-        reporter.start(label, remaining=rem)
-        reporter.trace(f"install core commit={commit} scope=user")
-        if _bootstrap_scope_mode(installer, install_args, project, commit, source=source, reporter=reporter) != "user":
-            raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
-        _prepare_shaft_addons(
-            project,
-            source,
-            opener,
-            requested=addons_requested,
-            removed=addons_removed,
-        )
-        shaft_res = _provision_shaft_agentic_tools(
-            project,
-            source,
-            opener,
-            skip_tools=skip_tools,
-            skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)),
-            clients=completion_targets,
-            scope="user",
-            requested=addons_requested,
-            removed=addons_removed,
-        )
-        if isinstance(shaft_res, dict) and install_args is not None:
-            setattr(install_args, "_shaft_provision", shaft_res)
-        reporter.complete(label, remaining=rem)
-        scratch["_bootstrap_user_only"] = True
-        return source, commit, installer
-    if _bootstrap_scope_mode(installer, install_args, project, commit, source=source) == "user":
-        _provision_shaft_agentic_tools(
-            project,
-            source,
-            opener,
-            skip_tools=skip_tools,
-            skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)),
-            clients=completion_targets,
-            scope="user",
-            requested=addons_requested,
-            removed=addons_removed,
-        )
-        scratch["_bootstrap_user_only"] = True
-        return source, commit, installer
-    addons: tuple[str, ...] = ()
-    plan = getattr(installer, "plan_install", None)
-    planned = plan(project, source, addons_requested or set(), addons_removed or set()) if callable(plan) else None
-    if isinstance(planned, tuple) and len(planned) == 2 and isinstance(planned[0], str):
-        distribution = distribution or planned[0]
-        addons = tuple(planned[1])
-        if addons:
-            download_addon_files(
-                repository, commit, Path(temporary.name), source, addons, opener=opener, reporter=reporter
-            )
-    elif addons_requested or addons_removed:
-        raise ValueError("this ChaosEngine revision does not support optional add-ons")
-    distribution = resolve_distribution(installer, project, source, distribution)
-    addon_options = {"addons": addons} if addons else {}
-    if distribution == "portable":
-        provenance = {"kind": "git-digest", "repositorySha256": hashlib.sha256(repository.casefold().encode()).hexdigest(), "branchSha256": hashlib.sha256(resolved_branch.encode()).hexdigest(), "commit": commit}
-    else:
-        provenance = {"kind": "git", "repository": repository, "branch": resolved_branch, "commit": commit}
-    legacy_layout = getattr(installer, "legacy_profile_layout", None)
-    legacy_packs = legacy_layout(project / ".chaos-engine") if callable(legacy_layout) else []
-    pre_shaft_clients: tuple[str, ...] | None = completion_targets
-    if pre_shaft_clients is None:
-        sync_mod = _load_shaft_sync_module(project, source)
-        detect_fn = getattr(sync_mod, "_detect_host_clients", None) if sync_mod is not None else None
-        if callable(detect_fn):
-            pre_shaft_clients = tuple(detect_fn(project, os.environ))
-    fn = getattr(installer, "record_completion_targets" if completion_targets is not None else "clear_completion_targets", None)
-    if callable(fn):
-        fn(project, completion_targets) if completion_targets is not None else fn(project)
-    confirm("Install core")
-    reporter.start("Install core", remaining=remaining("Install core"))
-    reporter.trace(f"install core commit={commit} distribution={distribution}")
-    if skip_tools:
-        target = installer.install(
-            project, source, commit, source_record=provenance, distribution=distribution,
-            **addon_options,
-        )
-        reporter.complete("Install core", remaining=remaining("Install core"))
-        # Tool provisioning is skipped. Host adapters still bind so doctor can
-        # see a receipt for the core that just installed.
-        hosts_py = runtime_module(Path(target), "hosts.py")
-        if hosts_py.is_file() and not hosts_py.is_symlink():
-            host_controller = installer.load_installed_controller(Path(target), "hosts")
-            manifest = json.loads((Path(target) / "manifest.json").read_text(encoding="utf-8"))
-            digest = manifest.get("capabilityPolicySha256")
-            install_kw = {"core_commit": commit, "capability_policy_digest": digest if isinstance(digest, str) else None}
-            try:
-                host_controller.install(project, **install_kw, keep_edits=keep_edits)
-            except TypeError:
-                host_controller.install(project, **install_kw)
-        mark = getattr(installer, "mark_tools_skipped", None)
-        if callable(mark):
-            mark(target)
-    else:
-        confirm("Install tools")
-        if with_maven_tools:
-            confirm("Maven tools")
-        target = installer.install_with_dependencies(project, source, commit, provisioner=provisioner, source_record=provenance, distribution=distribution, with_maven_tools=with_maven_tools, maven_tools_mode=maven_tools_mode, reporter=reporter, confirmer=confirm, bundle_options=bundle_options, **addon_options)
-        _complete_dependency_steps(reporter, remaining, with_maven_tools=with_maven_tools)
-    reporter.start("Git hooks", remaining=remaining("Git hooks"))
-    _wire_post_install_side_effects(installer, project)
-    reporter.complete("Git hooks", remaining=remaining("Git hooks"))
-    reporter.start("Configure agents", remaining=remaining("Configure agents"))
-    _provision_shaft_agentic_tools(
-        project,
-        source,
-        opener,
-        skip_tools=skip_tools,
-        skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)),
-        clients=pre_shaft_clients,
-        scope=resolved_scope,
-        requested=addons_requested,
-        removed=addons_removed,
-    )
-    _finish_host_completion(installer, project, completion_targets, already_wired=not skip_tools)
-    reporter.complete("Configure agents", remaining=remaining("Configure agents"))
-    if scratch.get("backup") is not None and backup_mod is not None:
-        try:
-            backup_mod.record_created_hashes(scratch["backup"].backup_dir, project)
-        except OSError:
-            pass
-    suggest = getattr(installer, "suggest_addons", None)
-    tips = suggest(project, source, addons) if callable(suggest) else []
-    if tips:
-        print(installer.addon_tip(tips), file=sys.stderr)
-    if legacy_packs:
-        # CE-10 hard cut: name the replaced profiles/<name> layout once.
-        replaced = not legacy_layout(project / ".chaos-engine")
-        print(installer.hard_cut_message(legacy_packs, replaced=replaced), file=sys.stderr)
-    if install_args is not None and getattr(install_args, "_user_scope_also", False):
-        install_args.project = project
-        install_args.commit = commit
-        extra = getattr(installer, "_install_user_scope", None)
-        if not callable(extra):
-            raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
-        try:
-            install_args._user_layer_result = extra(install_args, defer_cleanup=True)
-        except TypeError:
-            install_args._user_layer_result = extra(install_args)
-    return target, commit, installer
+  else:
+   plan = backup_mod.plan_install_changes(project, source, plan_opts)
+  if plan is not None:
+   scratch["plan"] = plan
+   counts = plan.summary_counts()
+   reporter.note_substep("Plan changes", f"+{counts['create']} ~{counts['modify']} -{counts['delete']}")
+ if dry_run_mode and effective_user:
+  user_actions = [
+  {"path": "user-receipt.json", "action": "create"},
+  {"path": "current/launch.py", "action": "create"},
+  {"path": "current/tool.py", "action": "create"},
+  {"path": "bin/chaosengine-harness", "action": "create"},
+  ]
+  reporter.complete("Plan changes", remaining=remaining("Plan changes"))
+  raise DryRunDone(user_actions, commit)
+ if dry_run_mode and not effective_user:
+  if getattr(download_source, "last_manifest_used", False):
+   actions, reason = list(getattr(download_source, "last_actions", []) or []), None
+  else:
+   actions, reason = plan_dry_run_file_actions(project, source)
+  if reason is not None:
+   reporter.complete("Plan changes", remaining=remaining("Plan changes"))
+   raise DryRunDone([], commit, missing_reason=reason)
+  planned = {str(r.get("path")) for r in actions}
+  for row in dry_run_host_surface_actions(project, source, completion_targets):
+   if str(row.get("path")) not in planned:
+    actions.append(row); planned.add(str(row.get("path")))
+  if plan is not None:
+   skip_surf = {rel for _h, rel, _u in _HOST_SURFACE_FILES} | {_OPENCODE_LEGACY_PLUGIN}
+   for row in plan.dry_run_rows():
+    rp = str(row.get("path") or "")
+    if rp and rp not in planned and rp not in skip_surf and rp != ".chaos-engine" and not rp.startswith(".chaos-engine/"):
+     actions.append(row); planned.add(rp)
+  reporter.complete("Plan changes", remaining=remaining("Plan changes"))
+  raise DryRunDone(actions, commit)
+ reporter.complete("Plan changes", remaining=remaining("Plan changes"))
+ confirm("Back up")
+ reporter.start("Back up", remaining=remaining("Back up"))
+ if backup_mod is not None and plan is not None and os.environ.get("CHAOS_ENGINE_DRY_RUN") != "1":
+  backup = backup_mod.create_install_backup(plan)
+  scratch["backup"], scratch["backup_dir"] = backup, backup.backup_dir
+  if install_args is not None:
+   setattr(install_args, "_backup_dir", backup.backup_dir)
+  reporter.note_substep("Back up", f"{backup.file_count} files")
+ else:
+  reporter.note_substep("Back up", "skipped")
+ reporter.complete("Back up", remaining=remaining("Back up"))
+ if os.environ.get("CHAOS_ENGINE_KEEP_EDITS") == "1":
+  drifted = verify_named_paths(project / ".chaos-engine")
+  if drifted:
+   raise SyncKeepEdits(drifted)
+ installer = load_installer(source)
+ scratch["installer"] = installer
+ scratch["commit"] = commit
+ if effective_user:
+  label = "Install core"
+  confirm(label)
+  rem = remaining(label)
+  reporter.start(label, remaining=rem)
+  reporter.trace(f"install core commit={commit} scope=user")
+  if _bootstrap_scope_mode(installer, install_args, project, commit, source=source, reporter=reporter) != "user":
+   raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
+  _prepare_shaft_addons(
+  project,
+  source,
+  opener,
+  requested=addons_requested,
+  removed=addons_removed,
+  )
+  shaft_res = _provision_shaft_agentic_tools(
+  project,
+  source,
+  opener,
+  skip_tools=skip_tools,
+  skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)),
+  clients=completion_targets,
+  scope="user",
+  requested=addons_requested,
+  removed=addons_removed,
+  )
+  if isinstance(shaft_res, dict) and install_args is not None:
+   setattr(install_args, "_shaft_provision", shaft_res)
+  reporter.complete(label, remaining=rem)
+  scratch["_bootstrap_user_only"] = True
+  return source, commit, installer
+ if _bootstrap_scope_mode(installer, install_args, project, commit, source=source) == "user":
+  _provision_shaft_agentic_tools(
+  project,
+  source,
+  opener,
+  skip_tools=skip_tools,
+  skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)),
+  clients=completion_targets,
+  scope="user",
+  requested=addons_requested,
+  removed=addons_removed,
+  )
+  scratch["_bootstrap_user_only"] = True
+  return source, commit, installer
+ addons: tuple[str, ...] = ()
+ plan = getattr(installer, "plan_install", None)
+ planned = plan(project, source, addons_requested or set(), addons_removed or set()) if callable(plan) else None
+ if isinstance(planned, tuple) and len(planned) == 2 and isinstance(planned[0], str):
+  distribution = distribution or planned[0]
+  addons = tuple(planned[1])
+  if addons:
+   download_addon_files(
+   repository, commit, Path(temporary.name), source, addons, opener=opener, reporter=reporter
+   )
+ elif addons_requested or addons_removed:
+  raise ValueError("this ChaosEngine revision does not support optional add-ons")
+ distribution = resolve_distribution(installer, project, source, distribution)
+ addon_options = {"addons": addons} if addons else {}
+ if distribution == "portable":
+  provenance = {"kind": "git-digest", "repositorySha256": hashlib.sha256(repository.casefold().encode()).hexdigest(), "branchSha256": hashlib.sha256(resolved_branch.encode()).hexdigest(), "commit": commit}
+ else:
+  provenance = {"kind": "git", "repository": repository, "branch": resolved_branch, "commit": commit}
+ legacy_layout = getattr(installer, "legacy_profile_layout", None)
+ legacy_packs = legacy_layout(project / ".chaos-engine") if callable(legacy_layout) else []
+ pre_shaft_clients: tuple[str, ...] | None = completion_targets
+ if pre_shaft_clients is None:
+  sync_mod = _load_shaft_sync_module(project, source)
+  detect_fn = getattr(sync_mod, "_detect_host_clients", None) if sync_mod is not None else None
+  if callable(detect_fn):
+   pre_shaft_clients = tuple(detect_fn(project, os.environ))
+ fn = getattr(installer, "record_completion_targets" if completion_targets is not None else "clear_completion_targets", None)
+ if callable(fn):
+  fn(project, completion_targets) if completion_targets is not None else fn(project)
+ confirm("Install core")
+ reporter.start("Install core", remaining=remaining("Install core"))
+ reporter.trace(f"install core commit={commit} distribution={distribution}")
+ if skip_tools:
+  target = installer.install(
+  project, source, commit, source_record=provenance, distribution=distribution,
+  **addon_options,
+  )
+  reporter.complete("Install core", remaining=remaining("Install core"))
+  # Tool provisioning is skipped. Host adapters still bind so doctor can
+  # see a receipt for the core that just installed.
+  hosts_py = runtime_module(Path(target), "hosts.py")
+  if hosts_py.is_file() and not hosts_py.is_symlink():
+   host_controller = installer.load_installed_controller(Path(target), "hosts")
+   manifest = json.loads((Path(target) / "manifest.json").read_text(encoding="utf-8"))
+   digest = manifest.get("capabilityPolicySha256")
+   install_kw = {"core_commit": commit, "capability_policy_digest": digest if isinstance(digest, str) else None}
+   try:
+    host_controller.install(project, **install_kw, keep_edits=keep_edits)
+   except TypeError:
+    host_controller.install(project, **install_kw)
+  mark = getattr(installer, "mark_tools_skipped", None)
+  if callable(mark):
+   mark(target)
+ else:
+  confirm("Install tools")
+  if with_maven_tools:
+   confirm("Maven tools")
+  target = installer.install_with_dependencies(project, source, commit, provisioner=provisioner, source_record=provenance, distribution=distribution, with_maven_tools=with_maven_tools, maven_tools_mode=maven_tools_mode, reporter=reporter, confirmer=confirm, bundle_options=bundle_options, **addon_options)
+  _complete_dependency_steps(reporter, remaining, with_maven_tools=with_maven_tools)
+ reporter.start("Git hooks", remaining=remaining("Git hooks"))
+ _wire_post_install_side_effects(installer, project)
+ reporter.complete("Git hooks", remaining=remaining("Git hooks"))
+ reporter.start("Configure agents", remaining=remaining("Configure agents"))
+ _provision_shaft_agentic_tools(
+ project,
+ source,
+ opener,
+ skip_tools=skip_tools,
+ skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)),
+ clients=pre_shaft_clients,
+ scope=resolved_scope,
+ requested=addons_requested,
+ removed=addons_removed,
+ )
+ _finish_host_completion(installer, project, completion_targets, already_wired=not skip_tools)
+ reporter.complete("Configure agents", remaining=remaining("Configure agents"))
+ if scratch.get("backup") is not None and backup_mod is not None:
+  try:
+   backup_mod.record_created_hashes(scratch["backup"].backup_dir, project)
+  except OSError:
+   pass
+ suggest = getattr(installer, "suggest_addons", None)
+ tips = suggest(project, source, addons) if callable(suggest) else []
+ if tips:
+  print(installer.addon_tip(tips), file=sys.stderr)
+ if legacy_packs:
+ # CE-10 hard cut: name the replaced profiles/<name> layout once.
+  replaced = not legacy_layout(project / ".chaos-engine")
+  print(installer.hard_cut_message(legacy_packs, replaced=replaced), file=sys.stderr)
+ if install_args is not None and getattr(install_args, "_user_scope_also", False):
+  install_args.project = project
+  install_args.commit = commit
+  extra = getattr(installer, "_install_user_scope", None)
+  if not callable(extra):
+   raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
+  try:
+   install_args._user_layer_result = extra(install_args, defer_cleanup=True)
+  except TypeError:
+   install_args._user_layer_result = extra(install_args)
+ return target, commit, installer
 
 
 def _wire_post_install_side_effects(installer, project: Path) -> None:
-    """Re-wire the git secret guard and store timer, as ``install.py install`` does.
+ """Re-wire the git secret guard and store timer, as ``install.py install`` does.
 
     The one-liner upgrade path calls ``install_with_dependencies`` directly, so
     without this the hooks under ``.git/chaos-engine-hooks`` keep the previous
     release's ``secret_guard.py`` and doctor reports ``secret-guard: fail``.
     """
-    wire = getattr(installer, "_install_store_schedule", None)
-    if callable(wire):
-        wire(project)
+ wire = getattr(installer, "_install_store_schedule", None)
+ if callable(wire):
+  wire(project)
 
 
 def _complete_dependency_steps(reporter: InstallReporter, remaining, *, with_maven_tools: bool) -> None:
-    def _rem(name: str, alt: str | None = None) -> tuple[str, ...]:
-        for cand in (name, alt):
-            if not cand:
-                continue
-            try:
-                return tuple(remaining(cand))
-            except (ValueError, KeyError):
-                continue
-        return ()
+ def _rem(name: str, alt: str | None = None) -> tuple[str, ...]:
+  for cand in (name, alt):
+   if not cand:
+    continue
+   try:
+    return tuple(remaining(cand))
+   except (ValueError, KeyError):
+    continue
+  return ()
 
-    for prov_label in ("Install tools", "Provision dependencies"):
-        if prov_label in getattr(reporter, "_in_flight", ()) or reporter.current_operation == prov_label:
-            prov_rem = _rem(prov_label, "Provision dependencies" if prov_label == "Install tools" else "Install tools")
-            if with_maven_tools and (
-                "Maven tools" in getattr(reporter, "completed_operations", ())
-                or "Install Maven Tools" in getattr(reporter, "completed_operations", ())
-            ):
-                prov_rem = tuple(op for op in prov_rem if op not in {"Maven tools", "Install Maven Tools"})
-            reporter.complete(prov_label, remaining=prov_rem)
-    if with_maven_tools:
-        completed = set(getattr(reporter, "completed_operations", ()))
-        if "Install Maven Tools" in getattr(reporter, "_in_flight", ()) or "Install Maven Tools" in getattr(reporter, "remaining_operations", ()):
-            reporter.complete("Install Maven Tools", remaining=_rem("Install Maven Tools", "Maven tools"))
-        elif "Maven tools" in getattr(reporter, "_in_flight", ()) or ("Maven tools" not in completed and "Install Maven Tools" not in completed):
-            try:
-                remaining("Maven tools")
-                target_label = "Maven tools"
-            except (ValueError, KeyError):
-                target_label = "Install Maven Tools"
-            reporter.complete(target_label, remaining=_rem(target_label))
-    if "Install core" in getattr(reporter, "_in_flight", ()) or (
-        reporter.current_operation == "Install core"
-    ):
-        reporter.complete("Install core", remaining=_rem("Install core"))
+ for prov_label in ("Install tools", "Provision dependencies"):
+  if prov_label in getattr(reporter, "_in_flight", ()) or reporter.current_operation == prov_label:
+   prov_rem = _rem(prov_label, "Provision dependencies" if prov_label == "Install tools" else "Install tools")
+   if with_maven_tools and (
+   "Maven tools" in getattr(reporter, "completed_operations", ())
+   or "Install Maven Tools" in getattr(reporter, "completed_operations", ())
+   ):
+    prov_rem = tuple(op for op in prov_rem if op not in {"Maven tools", "Install Maven Tools"})
+   reporter.complete(prov_label, remaining=prov_rem)
+ if with_maven_tools:
+  completed = set(getattr(reporter, "completed_operations", ()))
+  if "Install Maven Tools" in getattr(reporter, "_in_flight", ()) or "Install Maven Tools" in getattr(reporter, "remaining_operations", ()):
+   reporter.complete("Install Maven Tools", remaining=_rem("Install Maven Tools", "Maven tools"))
+  elif "Maven tools" in getattr(reporter, "_in_flight", ()) or ("Maven tools" not in completed and "Install Maven Tools" not in completed):
+   try:
+    remaining("Maven tools")
+    target_label = "Maven tools"
+   except (ValueError, KeyError):
+    target_label = "Install Maven Tools"
+   reporter.complete(target_label, remaining=_rem(target_label))
+ if "Install core" in getattr(reporter, "_in_flight", ()) or (
+ reporter.current_operation == "Install core"
+ ):
+  reporter.complete("Install core", remaining=_rem("Install core"))
 
 
 def _publish_heal_handoff(
-    project: Path,
-    *,
-    repository: str,
-    commit: str,
-    target: Path,
-    installer,
-    host_controller,
-    reporter: InstallReporter,
-    remaining,
-    confirm,
-    interactive: bool,
-    terminal_context,
-    doctor: dict,
-    health_error: BaseException,
-    completion_targets: tuple[str, ...] | None = None,
-    clients: dict | None = None,
+ project: Path,
+ *,
+ repository: str,
+ commit: str,
+ target: Path,
+ installer,
+ host_controller,
+ reporter: InstallReporter,
+ remaining,
+ confirm,
+ interactive: bool,
+ terminal_context,
+ doctor: dict,
+ health_error: BaseException,
+ completion_targets: tuple[str, ...] | None = None,
+ clients: dict | None = None,
 ) -> dict[str, object]:
-    reporter.complete("Verify", remaining=remaining("Verify"))
-    if clients is None:
-        try:
-            confirm("Activate clients")
-            reporter.start("Activate clients", remaining=remaining("Activate clients"))
-            clients = _activate_resolved_clients(
-                installer, host_controller, project, completion_targets, confirm, interactive=interactive
-            )
-            reporter.complete("Activate clients", remaining=())
-        except Exception:
-            clients = {"clients": {}}
-    prefix = installer_cli_prefix(project) or _installer_cli_text()
-    fields = installer_issue_fields(
-        "CE-INSTALL-FAILED",
-        health_error,
-        reporter,
-        project,
-        f"{prefix} status --project . --json",
-        f"{prefix} doctor --project . --json",
-    )
-    issue_url = publish_installer_issue(repository, "CE-INSTALL-FAILED", fields, root=project)
-    write_heal_handoff(project, fields, issue_url)
-    doctor["clients"] = clients.get("clients", {})
-    if terminal_context is not None:
-        terminal_context.__exit__(None, None, None)
-    reporter.success(
-        project,
-        doctor,
-        doctor["clients"],
-        repository=repository,
-        include_heal_handoff=True,
-    )
-    reporter.close()
-    return attach_install_receipt(
-        {
-            "status": "heal-handoff",
-            "root": str(target),
-            "commit": commit,
-            "clients": clients,
-            "doctor": doctor,
-            "issueUrl": issue_url,
-        },
-        reporter,
-    )
+ reporter.complete("Verify", remaining=remaining("Verify"))
+ if clients is None:
+  try:
+   confirm("Activate clients")
+   reporter.start("Activate clients", remaining=remaining("Activate clients"))
+   clients = _activate_resolved_clients(
+   installer, host_controller, project, completion_targets, confirm, interactive=interactive
+   )
+   reporter.complete("Activate clients", remaining=())
+  except Exception:
+   clients = {"clients": {}}
+ prefix = installer_cli_prefix(project) or _installer_cli_text()
+ fields = installer_issue_fields(
+ "CE-INSTALL-FAILED",
+ health_error,
+ reporter,
+ project,
+ f"{prefix} status --project . --json",
+ f"{prefix} doctor --project . --json",
+ )
+ issue_url = publish_installer_issue(repository, "CE-INSTALL-FAILED", fields, root=project)
+ write_heal_handoff(project, fields, issue_url)
+ doctor["clients"] = clients.get("clients", {})
+ if terminal_context is not None:
+  terminal_context.__exit__(None, None, None)
+ reporter.success(
+ project,
+ doctor,
+ doctor["clients"],
+ repository=repository,
+ include_heal_handoff=True,
+ )
+ reporter.close()
+ return attach_install_receipt(
+ {
+ "status": "heal-handoff",
+ "root": str(target),
+ "commit": commit,
+ "clients": clients,
+ "doctor": doctor,
+ "issueUrl": issue_url,
+ },
+ reporter,
+ )
 
 
 def _rollback_failed_verify(
-    project: Path,
-    error: BaseException,
-    *,
-    prior_install: bool,
-    installer,
-    commit: str,
-    terminal_context,
+ project: Path,
+ error: BaseException,
+ *,
+ prior_install: bool,
+ installer,
+ commit: str,
+ terminal_context,
 ) -> None:
-    if isinstance(error, InstallHealthError) and prior_install:
-        error.observed_upgrade_commit = error.observed_commit
-        error.observed_upgrade_components = error.observed_components
-        error.observed_upgrade_component_details = error.observed_component_details
-    if not isinstance(error, (KeyboardInterrupt, InstallCancelled)):
-        _rollback_replaced_core(project, error, prior_install=prior_install, installer=installer, commit=commit)
-    if terminal_context is not None:
-        terminal_context.__exit__(*sys.exc_info())
-    raise
+ if isinstance(error, InstallHealthError) and prior_install:
+  error.observed_upgrade_commit = error.observed_commit
+  error.observed_upgrade_components = error.observed_components
+  error.observed_upgrade_component_details = error.observed_component_details
+ if not isinstance(error, (KeyboardInterrupt, InstallCancelled)):
+  _rollback_replaced_core(project, error, prior_install=prior_install, installer=installer, commit=commit)
+ if terminal_context is not None:
+  terminal_context.__exit__(*sys.exc_info())
+ raise
 
 
 def _rollback_replaced_core(
-    project: Path,
-    error: BaseException,
-    *,
-    prior_install: bool,
-    installer,
-    commit: str,
+ project: Path,
+ error: BaseException,
+ *,
+ prior_install: bool,
+ installer,
+ commit: str,
 ) -> None:
-    backup = project / ".chaos-engine.backup"
-    keep_core = False
-    if prior_install and backup.exists():
-        probe = getattr(installer, "account_rollback_has_exact_prior_host_receipt", None)
-        if callable(probe):
-            try:
-                keep_core = probe(project) is False
-            except (OSError, ValueError):
-                # A probe failure must not replace the verify error.
-                keep_core = True
-    if prior_install and backup.exists() and not keep_core:
-        _swap_back_previous_core(project, error, installer=installer, commit=commit)
+ backup = project / ".chaos-engine.backup"
+ keep_core = False
+ if prior_install and backup.exists():
+  probe = getattr(installer, "account_rollback_has_exact_prior_host_receipt", None)
+  if callable(probe):
+   try:
+    keep_core = probe(project) is False
+   except (OSError, ValueError):
+   # A probe failure must not replace the verify error.
+    keep_core = True
+ if prior_install and backup.exists() and not keep_core:
+  _swap_back_previous_core(project, error, installer=installer, commit=commit)
 
 
 def _swap_back_previous_core(project: Path, error: BaseException, *, installer, commit: str) -> None:
-    core_marker = project / ".chaos-engine" / "install.py"
-    core_before = _regular_file_bytes(core_marker)
-    try:
-        installer.rollback(project)
-    except ValueError as rollback_error:
-        # A missing receipt raised before any swap keeps the new core.
-        # A swap that already replaced the core must stay visible.
-        core_unchanged = core_before is not None and _regular_file_bytes(core_marker) == core_before
-        if not (_inexact_prior_rollback(rollback_error) and core_unchanged):
-            raise
-    else:
-        # #6338: say which core is installed after the rollback.
-        restored = installed_core_commit(project)
-        if restored is not None:
-            error.rolled_back_to = restored  # type: ignore[attr-defined]
-            error.rolled_back_from = commit  # type: ignore[attr-defined]
-            record_install_rollback(project, commit, restored)
+ core_marker = project / ".chaos-engine" / "install.py"
+ core_before = _regular_file_bytes(core_marker)
+ try:
+  installer.rollback(project)
+ except ValueError as rollback_error:
+ # A missing receipt raised before any swap keeps the new core.
+ # A swap that already replaced the core must stay visible.
+  core_unchanged = core_before is not None and _regular_file_bytes(core_marker) == core_before
+  if not (_inexact_prior_rollback(rollback_error) and core_unchanged):
+   raise
+ else:
+ # #6338: say which core is installed after the rollback.
+  restored = installed_core_commit(project)
+  if restored is not None:
+   error.rolled_back_to = restored  # type: ignore[attr-defined]
+   error.rolled_back_from = commit  # type: ignore[attr-defined]
+   record_install_rollback(project, commit, restored)
 
 
 def _activate_resolved_clients(installer, host_controller, project: Path, targets, confirm, *, interactive: bool):
-    """Today's activation when unattended; selected Claude/Codex only when targets are set."""
-    if targets is None:
-        if interactive:
-            return host_controller.activate_detected_plugins(project, confirmer=confirm)
-        return host_controller.activate_detected_plugins(project)
-    activate = getattr(installer, "activate_completion_targets", None)
-    if not callable(activate):
-        return {"clients": {}}
-    return activate(
-        project,
-        targets,
-        host_controller=host_controller,
-        confirmer=confirm if interactive else None,
-    )
+ """Today's activation when unattended; selected Claude/Codex only when targets are set."""
+ if targets is None:
+  if interactive:
+   return host_controller.activate_detected_plugins(project, confirmer=confirm)
+  return host_controller.activate_detected_plugins(project)
+ activate = getattr(installer, "activate_completion_targets", None)
+ if not callable(activate):
+  return {"clients": {}}
+ return activate(
+ project,
+ targets,
+ host_controller=host_controller,
+ confirmer=confirm if interactive else None,
+ )
 
 
 def _write_blocker_lines(reporter, rows: list[dict], names: list[str]) -> None:
-    """Print each failing component and its reason. Never a bare healthy/total count."""
-    stream = reporter.stream
-    if rows:
-        for row in rows:
-            reason = row.get("reason") or "unhealthy"
-            stream.write(f"{row['name']}: {reason}\n")
-    else:
-        for name in names:
-            stream.write(f"{name}: unhealthy\n")
-    stream.flush()
+ """Print each failing component and its reason. Never a bare healthy/total count."""
+ stream = reporter.stream
+ if rows:
+  for row in rows:
+   reason = row.get("reason") or "unhealthy"
+   stream.write(f"{row['name']}: {reason}\n")
+ else:
+  for name in names:
+   stream.write(f"{name}: unhealthy\n")
+ stream.flush()
 
 
 def _verify_and_activate(
-    project: Path,
-    *,
-    repository: str,
-    commit: str,
-    target: Path,
-    installer,
-    reporter: InstallReporter,
-    remaining,
-    confirm,
-    interactive: bool,
-    prior_install: bool,
-    terminal_context,
-    completion_targets: tuple[str, ...] | None = None,
-    scope: str = "user",
-    install_args: object | None = None,
-    scratch: dict | None = None,
+ project: Path,
+ *,
+ repository: str,
+ commit: str,
+ target: Path,
+ installer,
+ reporter: InstallReporter,
+ remaining,
+ confirm,
+ interactive: bool,
+ prior_install: bool,
+ terminal_context,
+ completion_targets: tuple[str, ...] | None = None,
+ scope: str = "user",
+ install_args: object | None = None,
+ scratch: dict | None = None,
 ) -> dict[str, object]:
-    host_controller = installer.load_installed_controller(target, "hosts")
-    try:
-        confirm("Activate clients")
-        reporter.start("Activate clients", remaining=remaining("Activate clients"))
-        clients = _activate_resolved_clients(
-            installer, host_controller, project, completion_targets, confirm, interactive=interactive
-        )
-        reporter.complete("Activate clients", remaining=remaining("Activate clients"))
-        reporter.start("Verify", remaining=remaining("Verify"))
-        migrate = getattr(host_controller, "migrate_legacy_memory_store", None)
-        if callable(migrate):
-            migrate(project)
-        doctor = verify_gate_doctor(installer, target, project)
-        if _required_install_unhealthy(doctor):
-            before = doctor_blocker_rows(doctor if isinstance(doctor, dict) else {})
-            names = [row["name"] for row in before] or _blocker_names(doctor if isinstance(doctor, dict) else {})
-            reporter.start("Self-heal failed checks", remaining=remaining("Verify"))
-            _write_blocker_lines(reporter, before, names)
-            _one_shot_repair(project, installer, names)
-            doctor = verify_gate_doctor(installer, target, project)
-            after = (
-                doctor_blocker_rows(doctor)
-                if _required_install_unhealthy(doctor)
-                else []
-            )
-            still = {row["name"] for row in after}
-            repaired = [name for name in names if name not in still]
-            left = [row["name"] for row in after]
-            reporter.stream.write(
-                "Self-heal repaired: "
-                + (", ".join(repaired) or "none")
-                + "; remaining: "
-                + (", ".join(left) or "none")
-                + "\n"
-            )
-            reporter.stream.flush()
-            reporter.complete("Self-heal failed checks", remaining=remaining("Verify"))
-        if _required_install_unhealthy(doctor):
-            health_error = InstallHealthError("Verify", doctor)
-            if not prior_install and core_install_py(project):
-                return _publish_heal_handoff(
-                    project,
-                    repository=repository,
-                    commit=commit,
-                    target=target,
-                    installer=installer,
-                    host_controller=host_controller,
-                    reporter=reporter,
-                    remaining=remaining,
-                    confirm=confirm,
-                    interactive=interactive,
-                    terminal_context=terminal_context,
-                    doctor=doctor,
-                    health_error=health_error,
-                    completion_targets=completion_targets,
-                    clients=clients,
-                )
-            raise health_error
-        reporter.detail = "verifying final doctor health"
-        doctor = final_install_doctor(target, project, doctor)
-        components = doctor.get("components") if isinstance(doctor, dict) else None
-        if (
-            isinstance(components, dict)
-            and isinstance(components.get("mempalace-config"), dict)
-            and components["mempalace-config"].get("status") == "degraded"
-        ):
-            reporter.detail = "repairing mempalace config"
-            _one_shot_repair(project, installer, ["mempalace"])
-            doctor = final_install_doctor(target, project, doctor)
-            components = doctor.get("components") if isinstance(doctor, dict) else None
-        if (
-            isinstance(components, dict)
-            and isinstance(components.get("graphify"), dict)
-            and components["graphify"].get("status") in {"sync-advisory", "degraded"}
-            and "not current for this worktree" not in str(components["graphify"].get("detail") or "")
-        ):
-            reporter.detail = "refreshing graphify index"
-            _one_shot_repair(project, installer, ["graphify"])
-            doctor = final_install_doctor(target, project, doctor)
-        if _required_install_unhealthy(doctor):
-            final_blockers = doctor_blocker_rows(doctor if isinstance(doctor, dict) else {})
-            final_names = [row["name"] for row in final_blockers] or _blocker_names(
-                doctor if isinstance(doctor, dict) else {}
-            )
-            if "graphify" in final_names:
-                reporter.detail = "repairing graphify"
-                _one_shot_repair(project, installer, ["graphify"])
-                doctor = final_install_doctor(target, project, doctor)
-            if "mempalace" in final_names or "mempalace-config" in final_names:
-                reporter.detail = "repairing mempalace"
-                _one_shot_repair(project, installer, ["mempalace"])
-                doctor = final_install_doctor(target, project, doctor)
-        if _required_install_unhealthy(doctor):
-            reporter.failed_operation = "Verify"
-            raise InstallHealthError("Verify", doctor)
-        comp_map = doctor.get("components") if isinstance(doctor, dict) else None
-        if isinstance(comp_map, dict) and comp_map:
-            ok_count = sum(1 for v in comp_map.values() if isinstance(v, dict) and v.get("status") == "healthy")
-            reporter.note_substep("Verify", f"doctor {ok_count}/{len(comp_map)}")
-        reporter.complete("Verify", remaining=remaining("Verify"))
-        _run_optimize_existing(project, reporter=reporter, remaining=remaining, scope=scope, phase="mcp", complete=True, backup_dir=(scratch or {}).get("backup_dir"), post_verify=True)
-        doctor["clients"] = clients.get("clients", {})
-    except BaseException as error:
-        if isinstance(error, KeyboardInterrupt):
-            note_keyboard_interrupt(reporter.current_operation or "install")
-        elif reporter is not None:
-            reporter.fail(one_line_cause(error, root=project))
-        reporter.close()
-        _run_install_rollback(
-            project,
-            scratch if scratch is not None else {},
-            error,
-            prior_install=prior_install,
-            installer=(scratch or {}).get("installer") or installer,
-            commit=str((scratch or {}).get("commit") or commit or ""),
-            reporter=reporter,
-        )
-        if terminal_context is not None:
-            terminal_context.__exit__(*sys.exc_info())
-        raise
-    pack_state: dict[str, object] = {"commit": commit}
-    post_install_fn = globals().get("post_install_packs")
-    pack_list_fn = globals().get("pack_post_installs")
-    if install_args is not None and callable(post_install_fn):
-        entries = pack_list_fn(project) if callable(pack_list_fn) else []
-        skip_pack = bool(getattr(install_args, "skip_pack_post_install", False))
-        if entries and not skip_pack:
-            reporter.start("Pack tools", remaining=())
-        pack_code = post_install_fn(install_args, pack_state)
-        if entries and not skip_pack:
-            reporter.complete("Pack tools", remaining=())
-        setattr(install_args, "_pack_post_install_done", True)
-        setattr(install_args, "_pack_post_install_code", pack_code)
-    _finish_cleanup(project, scratch if scratch is not None else {}, install_args, reporter, remaining)
-    if terminal_context is not None:
-        terminal_context.__exit__(None, None, None)
-    reporter.success(project, doctor, doctor["clients"], repository=repository)
-    reporter.close()
-    payload: dict[str, object] = {
-        "status": "installed",
-        "root": str(target),
-        "commit": commit,
-        "clients": clients,
-        "doctor": doctor,
-    }
-    if isinstance(pack_state.get("packPostInstall"), dict):
-        payload["packPostInstall"] = pack_state["packPostInstall"]
-    return attach_install_receipt(
-        payload,
-        reporter,
+ host_controller = installer.load_installed_controller(target, "hosts")
+ try:
+  confirm("Activate clients")
+  reporter.start("Activate clients", remaining=remaining("Activate clients"))
+  clients = _activate_resolved_clients(
+  installer, host_controller, project, completion_targets, confirm, interactive=interactive
+  )
+  reporter.complete("Activate clients", remaining=remaining("Activate clients"))
+  reporter.start("Verify", remaining=remaining("Verify"))
+  migrate = getattr(host_controller, "migrate_legacy_memory_store", None)
+  if callable(migrate):
+   migrate(project)
+  doctor = verify_gate_doctor(installer, target, project)
+  if _required_install_unhealthy(doctor):
+   before = doctor_blocker_rows(doctor if isinstance(doctor, dict) else {})
+   names = [row["name"] for row in before] or _blocker_names(doctor if isinstance(doctor, dict) else {})
+   reporter.start("Self-heal failed checks", remaining=remaining("Verify"))
+   _write_blocker_lines(reporter, before, names)
+   _one_shot_repair(project, installer, names)
+   doctor = verify_gate_doctor(installer, target, project)
+   after = (
+   doctor_blocker_rows(doctor)
+   if _required_install_unhealthy(doctor)
+   else []
+   )
+   still = {row["name"] for row in after}
+   repaired = [name for name in names if name not in still]
+   left = [row["name"] for row in after]
+   reporter.stream.write(
+   "Self-heal repaired: "
+   + (", ".join(repaired) or "none")
+   + "; remaining: "
+   + (", ".join(left) or "none")
+   + "\n"
+   )
+   reporter.stream.flush()
+   reporter.complete("Self-heal failed checks", remaining=remaining("Verify"))
+  if _required_install_unhealthy(doctor):
+   health_error = InstallHealthError("Verify", doctor)
+   if not prior_install and core_install_py(project):
+    return _publish_heal_handoff(
+    project,
+    repository=repository,
+    commit=commit,
+    target=target,
+    installer=installer,
+    host_controller=host_controller,
+    reporter=reporter,
+    remaining=remaining,
+    confirm=confirm,
+    interactive=interactive,
+    terminal_context=terminal_context,
+    doctor=doctor,
+    health_error=health_error,
+    completion_targets=completion_targets,
+    clients=clients,
     )
+   raise health_error
+  reporter.detail = "verifying final doctor health"
+  doctor = final_install_doctor(target, project, doctor)
+  components = doctor.get("components") if isinstance(doctor, dict) else None
+  if (
+  isinstance(components, dict)
+  and isinstance(components.get("mempalace-config"), dict)
+  and components["mempalace-config"].get("status") == "degraded"
+  ):
+   reporter.detail = "repairing mempalace config"
+   _one_shot_repair(project, installer, ["mempalace"])
+   doctor = final_install_doctor(target, project, doctor)
+   components = doctor.get("components") if isinstance(doctor, dict) else None
+  if (
+  isinstance(components, dict)
+  and isinstance(components.get("graphify"), dict)
+  and components["graphify"].get("status") in {"sync-advisory", "degraded"}
+  and "not current for this worktree" not in str(components["graphify"].get("detail") or "")
+  ):
+   reporter.detail = "refreshing graphify index"
+   _one_shot_repair(project, installer, ["graphify"])
+   doctor = final_install_doctor(target, project, doctor)
+  if _required_install_unhealthy(doctor):
+   final_blockers = doctor_blocker_rows(doctor if isinstance(doctor, dict) else {})
+   final_names = [row["name"] for row in final_blockers] or _blocker_names(
+   doctor if isinstance(doctor, dict) else {}
+   )
+   if "graphify" in final_names:
+    reporter.detail = "repairing graphify"
+    _one_shot_repair(project, installer, ["graphify"])
+    doctor = final_install_doctor(target, project, doctor)
+   if "mempalace" in final_names or "mempalace-config" in final_names:
+    reporter.detail = "repairing mempalace"
+    _one_shot_repair(project, installer, ["mempalace"])
+    doctor = final_install_doctor(target, project, doctor)
+  if _required_install_unhealthy(doctor):
+   reporter.failed_operation = "Verify"
+   raise InstallHealthError("Verify", doctor)
+  comp_map = doctor.get("components") if isinstance(doctor, dict) else None
+  if isinstance(comp_map, dict) and comp_map:
+   ok_count = sum(1 for v in comp_map.values() if isinstance(v, dict) and v.get("status") == "healthy")
+   reporter.note_substep("Verify", f"doctor {ok_count}/{len(comp_map)}")
+  reporter.complete("Verify", remaining=remaining("Verify"))
+  _run_optimize_existing(project, reporter=reporter, remaining=remaining, scope=scope, phase="mcp", complete=True, backup_dir=(scratch or {}).get("backup_dir"), post_verify=True)
+  doctor["clients"] = clients.get("clients", {})
+ except BaseException as error:
+  if isinstance(error, KeyboardInterrupt):
+   note_keyboard_interrupt(reporter.current_operation or "install")
+  elif reporter is not None:
+   reporter.fail(one_line_cause(error, root=project))
+  reporter.close()
+  _run_install_rollback(
+  project,
+  scratch if scratch is not None else {},
+  error,
+  prior_install=prior_install,
+  installer=(scratch or {}).get("installer") or installer,
+  commit=str((scratch or {}).get("commit") or commit or ""),
+  reporter=reporter,
+  )
+  if terminal_context is not None:
+   terminal_context.__exit__(*sys.exc_info())
+  raise
+ pack_state: dict[str, object] = {"commit": commit}
+ post_install_fn = globals().get("post_install_packs")
+ pack_list_fn = globals().get("pack_post_installs")
+ if install_args is not None and callable(post_install_fn):
+  entries = pack_list_fn(project) if callable(pack_list_fn) else []
+  skip_pack = bool(getattr(install_args, "skip_pack_post_install", False))
+  if entries and not skip_pack:
+   reporter.start("Pack tools", remaining=())
+  pack_code = post_install_fn(install_args, pack_state)
+  if entries and not skip_pack:
+   reporter.complete("Pack tools", remaining=())
+  setattr(install_args, "_pack_post_install_done", True)
+  setattr(install_args, "_pack_post_install_code", pack_code)
+ _finish_cleanup(project, scratch if scratch is not None else {}, install_args, reporter, remaining)
+ if terminal_context is not None:
+  terminal_context.__exit__(None, None, None)
+ reporter.success(project, doctor, doctor["clients"], repository=repository)
+ reporter.close()
+ payload: dict[str, object] = {
+ "status": "installed",
+ "root": str(target),
+ "commit": commit,
+ "clients": clients,
+ "doctor": doctor,
+ }
+ if isinstance(pack_state.get("packPostInstall"), dict):
+  payload["packPostInstall"] = pack_state["packPostInstall"]
+ return attach_install_receipt(
+ payload,
+ reporter,
+ )
 
 
 def lift_consumer_project(project: Path) -> Path:
-    """Return the given project directory. The installer does not climb to a parent.
+ """Return the given project directory. The installer does not climb to a parent.
 
     Standalone curl|bash file: same rule as install.py, without importing it.
     """
-    return Path(project).resolve()
+ return Path(project).resolve()
 
 
 def install_latest(
-    project: Path,
-    *,
-    repository: str,
-    branch: str | None = None,
-    skip_tools: bool = False,
-    with_maven_tools: bool = False,
-    maven_tools_mode: str = "native",
-    distribution: str | None = None,
-    opener=urllib.request.urlopen,
-    provisioner=None,
-    interactive: bool = False,
-    reporter: InstallReporter | None = None,
-    terminal_factory=interactive_terminal,
-    bundle_options: dict[str, bool] | None = None,
-    addons_requested: set[str] | None = None,
-    addons_removed: set[str] | None = None,
-    hosts: str | None = None,
-    install_args: object | None = None,
-    check_project: bool = False,
+ project: Path,
+ *,
+ repository: str,
+ branch: str | None = None,
+ skip_tools: bool = False,
+ with_maven_tools: bool = False,
+ maven_tools_mode: str = "native",
+ distribution: str | None = None,
+ opener=urllib.request.urlopen,
+ provisioner=None,
+ interactive: bool = False,
+ reporter: InstallReporter | None = None,
+ terminal_factory=interactive_terminal,
+ bundle_options: dict[str, bool] | None = None,
+ addons_requested: set[str] | None = None,
+ addons_removed: set[str] | None = None,
+ hosts: str | None = None,
+ install_args: object | None = None,
+ check_project: bool = False,
 ) -> dict[str, object]:
-    if skip_tools and with_maven_tools:
-        raise ValueError("--with-maven-tools cannot be combined with --skip-tools")
-    resolution = resolve_install_hosts(explicit=hosts)
-    project = lift_consumer_project(Path(project))
-    if not project.is_dir():
-        raise ValueError(f"project is not a directory: {project}")
-    with_maven_tools = wants_maven_tools(
-        project, skip_tools=skip_tools, requested=with_maven_tools
-    )
-    reporter = reporter or InstallReporter()
-    guard_scope = str(getattr(install_args, "_resolved_scope", None) or ("user" if _install_args_user_scope(install_args) else "project"))
-    resolved_scope = str(getattr(install_args, "_resolved_scope", None) or guard_scope)
-    reporter.scope = resolved_scope
-    reporter.user_scope = guard_scope == "user"
-    allow_non_project = bool((install_args is not None and getattr(install_args, "allow_non_project", False)) or os.environ.get("CHAOS_ENGINE_ALLOW_NON_PROJECT") == "1")
-    warn_msg = _pre_download_check_project(project, scope=guard_scope, allow_non_project=allow_non_project, enforce_markers=check_project)
-    reporter.announce(project, repository, branch or "default")
-    _resolve_announced_version(repository, branch, opener, install_args)
-    terminal_context, terminal_input = _open_install_terminal(interactive, terminal_factory)
-    if terminal_input is not None:
-        completion_targets = run_first_run_wizard(
-            project=project,
-            repository=repository,
-            with_maven_tools=with_maven_tools,
-            input_stream=terminal_input,
-            output=reporter.stream,
-            ask_clients=not resolution.hosts,
-            resolved_hosts=resolution.hosts,
-        )
-    else:
-        completion_targets = resolution.hosts or None
+ if skip_tools and with_maven_tools:
+  raise ValueError("--with-maven-tools cannot be combined with --skip-tools")
+ resolution = resolve_install_hosts(explicit=hosts)
+ project = lift_consumer_project(Path(project))
+ if not project.is_dir():
+  raise ValueError(f"project is not a directory: {project}")
+ with_maven_tools = wants_maven_tools(
+ project, skip_tools=skip_tools, requested=with_maven_tools
+ )
+ reporter = reporter or InstallReporter()
+ guard_scope = str(getattr(install_args, "_resolved_scope", None) or ("user" if _install_args_user_scope(install_args) else "project"))
+ resolved_scope = str(getattr(install_args, "_resolved_scope", None) or guard_scope)
+ reporter.scope = resolved_scope
+ reporter.user_scope = guard_scope == "user"
+ allow_non_project = bool((install_args is not None and getattr(install_args, "allow_non_project", False)) or os.environ.get("CHAOS_ENGINE_ALLOW_NON_PROJECT") == "1")
+ warn_msg = _pre_download_check_project(project, scope=guard_scope, allow_non_project=allow_non_project, enforce_markers=check_project)
+ reporter.announce(project, repository, branch or "default")
+ _resolve_announced_version(repository, branch, opener, install_args)
+ terminal_context, terminal_input = _open_install_terminal(interactive, terminal_factory)
+ if terminal_input is not None:
+  completion_targets = run_first_run_wizard(
+  project=project,
+  repository=repository,
+  with_maven_tools=with_maven_tools,
+  input_stream=terminal_input,
+  output=reporter.stream,
+  ask_clients=not resolution.hosts,
+  resolved_hosts=resolution.hosts,
+  )
+ else:
+  completion_targets = resolution.hosts or None
 
-    def confirm(name: str) -> None:
-        if terminal_input is not None:
-            confirm_operation(name, input_stream=terminal_input, output=reporter.stream)
+ def confirm(name: str) -> None:
+  if terminal_input is not None:
+   confirm_operation(name, input_stream=terminal_input, output=reporter.stream)
 
-    effective_user = (guard_scope == "user") and not bool(getattr(install_args, "_user_scope_also", False))
-    operations = _install_operations(skip_tools, with_maven_tools, user_scope=effective_user)
-    remaining = lambda name: tuple(operations[operations.index(name) + 1 :])
-    prior_install = core_install_py(project) or (project / ".chaos-engine.backup").is_dir()
-    scratch: dict = {"temporary": None}
-    prev_term_handler = None
-    on_main_thread = threading.current_thread() is threading.main_thread()
-    if on_main_thread and hasattr(signal, "SIGTERM"):
-        try:
-            prev_term_handler = signal.getsignal(signal.SIGTERM)
-            def _handle_sigterm(_signum, _frame):
-                raise _SigTermAbort("terminated by SIGTERM")
-            signal.signal(signal.SIGTERM, _handle_sigterm)
-        except (ValueError, OSError):
-            prev_term_handler = None
-    user_only = False
+ effective_user = (guard_scope == "user") and not bool(getattr(install_args, "_user_scope_also", False))
+ operations = _install_operations(skip_tools, with_maven_tools, user_scope=effective_user)
+ remaining = lambda name: tuple(operations[operations.index(name) + 1 :])
+ prior_install = core_install_py(project) or (project / ".chaos-engine.backup").is_dir()
+ scratch: dict = {"temporary": None}
+ prev_term_handler = None
+ on_main_thread = threading.current_thread() is threading.main_thread()
+ if on_main_thread and hasattr(signal, "SIGTERM"):
+  try:
+   prev_term_handler = signal.getsignal(signal.SIGTERM)
+   def _handle_sigterm(_signum, _frame):
+    raise _SigTermAbort("terminated by SIGTERM")
+   signal.signal(signal.SIGTERM, _handle_sigterm)
+  except (ValueError, OSError):
+   prev_term_handler = None
+ user_only = False
+ try:
+  reporter.start("Check project", remaining=remaining("Check project"))
+  if warn_msg:
+   reporter.note(f"Warning: {warn_msg}")
+   reporter.note_substep("Check project", warn_msg)
+  else:
+   reporter.note_substep("Check project", f"scope={guard_scope}")
+  reporter.complete("Check project", remaining=remaining("Check project"))
+  target, commit, installer = _run_core_install(
+  project,
+  scratch,
+  repository=repository,
+  branch=branch,
+  skip_tools=skip_tools,
+  with_maven_tools=with_maven_tools,
+  maven_tools_mode=maven_tools_mode,
+  distribution=distribution,
+  opener=opener,
+  provisioner=provisioner,
+  reporter=reporter,
+  bundle_options=bundle_options,
+  addons_requested=addons_requested,
+  addons_removed=addons_removed,
+  confirm=confirm,
+  remaining=remaining,
+  completion_targets=completion_targets,
+  install_args=install_args,
+  check_project=check_project,
+  )
+  user_only = bool(scratch.get("_bootstrap_user_only"))
+  if not user_only and scratch["temporary"] is not None:
+   scratch["temporary"].cleanup()
+   scratch["temporary"] = None
+ except DryRunDone as done:
+  if scratch["temporary"] is not None:
+   scratch["temporary"].cleanup()
+  if terminal_context is not None:
+   terminal_context.__exit__(None, None, None)
+  reporter.close()
+  if done.missing_reason is not None:
+   summary = f"File plan was not produced: {done.missing_reason}"
+   if os.environ.get("CHAOS_ENGINE_QUIET") != "1":
+    print(summary, file=sys.stderr)
+   return {
+   "status": "manifest-missing",
+   "commit": done.commit,
+   "root": str(project / ".chaos-engine"),
+   "summary": summary,
+   "message": summary,
+   }
+  summary = format_sync_counts(done.actions)
+  retired = [str(row["path"]) for row in done.actions if row.get("retired")]
+  if retired:
+   summary += "; retired receipts: " + ", ".join(retired)
+  updated_files = [str(row["path"]) for row in done.actions if row.get("action") in {"update", "edited"}]
+  if updated_files:
+   summary += "; updated files: " + ", ".join(updated_files)
+  host_files = [str(row["path"]) for row in done.actions if row.get("host_surface")]
+  detected_packs: list[str] = []
+  if any((project / m).is_file() for m in ("pom.xml", "build.gradle", "build.gradle.kts", "gradle/libs.versions.toml")):
+   for candidate in ("pom.xml", "build.gradle", "build.gradle.kts", "gradle/libs.versions.toml"):
+    cp = project / candidate
     try:
-        reporter.start("Check project", remaining=remaining("Check project"))
-        if warn_msg:
-            reporter.note(f"Warning: {warn_msg}")
-            reporter.note_substep("Check project", warn_msg)
-        else:
-            reporter.note_substep("Check project", f"scope={guard_scope}")
-        reporter.complete("Check project", remaining=remaining("Check project"))
-        target, commit, installer = _run_core_install(
-            project,
-            scratch,
-            repository=repository,
-            branch=branch,
-            skip_tools=skip_tools,
-            with_maven_tools=with_maven_tools,
-            maven_tools_mode=maven_tools_mode,
-            distribution=distribution,
-            opener=opener,
-            provisioner=provisioner,
-            reporter=reporter,
-            bundle_options=bundle_options,
-            addons_requested=addons_requested,
-            addons_removed=addons_removed,
-            confirm=confirm,
-            remaining=remaining,
-            completion_targets=completion_targets,
-            install_args=install_args,
-            check_project=check_project,
-        )
-        user_only = bool(scratch.get("_bootstrap_user_only"))
-        if not user_only and scratch["temporary"] is not None:
-            scratch["temporary"].cleanup()
-            scratch["temporary"] = None
-    except DryRunDone as done:
-        if scratch["temporary"] is not None:
-            scratch["temporary"].cleanup()
-        if terminal_context is not None:
-            terminal_context.__exit__(None, None, None)
-        reporter.close()
-        if done.missing_reason is not None:
-            summary = f"File plan was not produced: {done.missing_reason}"
-            if os.environ.get("CHAOS_ENGINE_QUIET") != "1":
-                print(summary, file=sys.stderr)
-            return {
-                "status": "manifest-missing",
-                "commit": done.commit,
-                "root": str(project / ".chaos-engine"),
-                "summary": summary,
-                "message": summary,
-            }
-        summary = format_sync_counts(done.actions)
-        retired = [str(row["path"]) for row in done.actions if row.get("retired")]
-        if retired:
-            summary += "; retired receipts: " + ", ".join(retired)
-        updated_files = [str(row["path"]) for row in done.actions if row.get("action") in {"update", "edited"}]
-        if updated_files:
-            summary += "; updated files: " + ", ".join(updated_files)
-        host_files = [str(row["path"]) for row in done.actions if row.get("host_surface")]
-        detected_packs: list[str] = []
-        if any((project / m).is_file() for m in ("pom.xml", "build.gradle", "build.gradle.kts", "gradle/libs.versions.toml")):
-            for candidate in ("pom.xml", "build.gradle", "build.gradle.kts", "gradle/libs.versions.toml"):
-                cp = project / candidate
-                try:
-                    if cp.is_file() and "shaft" in cp.read_text(encoding="utf-8", errors="ignore").casefold():
-                        detected_packs.append("shaft")
-                        break
-                except OSError:
-                    pass
-        detected_hosts = [label for _hid, label, found in detect_install_hosts() if found]
-        if host_files:
-            summary += "; host files: " + ", ".join(host_files)
-        summary += (
-            f"; os={sys.platform}, scope={guard_scope}"
-            + (f", hosts={','.join(detected_hosts)}" if detected_hosts else "")
-            + (f", packs={','.join(detected_packs)}" if detected_packs else "")
-            + ", update_check=daily-first-prompt"
-        )
-        if os.environ.get("CHAOS_ENGINE_QUIET") != "1":
-            print(summary, file=sys.stderr)
-        return {
-            "status": "dry-run",
-            "commit": done.commit,
-            "root": str(project / ".chaos-engine"),
-            "scope": guard_scope,
-            "os": sys.platform,
-            "hosts": detected_hosts,
-            "detectedPacks": detected_packs,
-            "updateCheck": "daily-first-prompt",
-            "summary": summary,
-            "sync": sync_counts(done.actions),
-            "plan": done.actions,
-        }
-    except BaseException as error:
-        if isinstance(error, SystemExit):
-            if scratch["temporary"] is not None:
-                scratch["temporary"].cleanup()
-            if terminal_context is not None:
-                terminal_context.__exit__(*sys.exc_info())
-            reporter.close()
-            if prev_term_handler is not None:
-                with_sig = getattr(signal, "SIGTERM", None)
-                if with_sig is not None:
-                    signal.signal(with_sig, prev_term_handler)
-            raise
-        if getattr(error, "exit_code", None) == 2 and hasattr(error, "fix_next"):
-            if scratch["temporary"] is not None:
-                scratch["temporary"].cleanup()
-            if terminal_context is not None:
-                terminal_context.__exit__(*sys.exc_info())
-            reporter.close()
-            if prev_term_handler is not None and hasattr(signal, "SIGTERM"):
-                signal.signal(signal.SIGTERM, prev_term_handler)
-            raise
-        if not isinstance(error, KeyboardInterrupt) and reporter is not None:
-            cause_root = None if _install_args_user_scope(install_args) else project
-            reporter.fail(one_line_cause(error, root=cause_root))
-        _run_install_rollback(project, scratch, error, prior_install=prior_install, installer=scratch.get("installer"), commit=str(scratch.get("commit") or ""), reporter=reporter)
-        if not _install_args_user_scope(install_args):
-            try:
-                write_last_install_failure(project, error, step=getattr(reporter, "current", "") or "install")
-            except Exception:
-                pass
-        trace_upstream_failure(reporter, error)
-        defer = _defer_installed_upgrade(prior_install, reporter, error)
-        reporter.close()
-        if scratch["temporary"] is not None:
-            scratch["temporary"].cleanup()
-        if terminal_context is not None:
-            terminal_context.__exit__(*sys.exc_info())
-        if prev_term_handler is not None and hasattr(signal, "SIGTERM"):
-            signal.signal(signal.SIGTERM, prev_term_handler)
-        if defer:
-            return installed_upgrade_deferred(project, reporter, error)
-        raise
-    if user_only:
-        try:
-            finish = getattr(installer, "complete_user_scope_install", None)
-            if not callable(finish):
-                _finish_cleanup(project, scratch, install_args, reporter, remaining)
-                reporter.close()
-                return {"status": "installed", "scope": "user", "root": str(project), "commit": commit}
-            res = finish(project, source=target, commit=commit, installer=installer, reporter=reporter, remaining=remaining, skip_tools=skip_tools, provisioner=provisioner, bundle_options=bundle_options, install_args=install_args, repository=repository)
-            backup = scratch.get("backup")
-            backup_mod = scratch.get("backup_mod")
-            if backup is not None and backup_mod is not None and not getattr(install_args, "_backup_cleaned", False):
-                keep_backup = bool(getattr(install_args, "keep_backup", False) or os.environ.get("CHAOS_ENGINE_KEEP_BACKUP") == "1")
-                backup_mod.cleanup_install_backup(backup.backup_dir, keep_backup=keep_backup)
-            return res
-        except BaseException as error:
-            if not isinstance(error, KeyboardInterrupt) and reporter is not None:
-                cause_root = None if _install_args_user_scope(install_args) else project
-                reporter.fail(one_line_cause(error, root=cause_root))
-            _run_install_rollback(project, scratch, error, prior_install=prior_install, installer=scratch.get("installer") or installer, commit=str(scratch.get("commit") or commit or ""), reporter=reporter)
-            raise
-        finally:
-            if prev_term_handler is not None and hasattr(signal, "SIGTERM"):
-                signal.signal(signal.SIGTERM, prev_term_handler)
-            if terminal_context is not None:
-                terminal_context.__exit__(None, None, None)
-            if scratch["temporary"] is not None:
-                scratch["temporary"].cleanup()
-    if skip_tools or provisioner is not None:
-        try:
-            _finish_cleanup(project, scratch, install_args, reporter, remaining)
-            if terminal_context is not None:
-                terminal_context.__exit__(None, None, None)
-            reporter.close()
-            return {"status": "installed", "root": str(target), "commit": commit}
-        finally:
-            if prev_term_handler is not None and hasattr(signal, "SIGTERM"):
-                signal.signal(signal.SIGTERM, prev_term_handler)
-    try:
-        return _verify_and_activate(
-            project,
-            repository=repository,
-            commit=commit,
-            target=target,
-            installer=installer,
-            reporter=reporter,
-            remaining=remaining,
-            confirm=confirm,
-            interactive=interactive,
-            prior_install=prior_install,
-            terminal_context=terminal_context,
-            completion_targets=completion_targets,
-            scope=(
-                getattr(install_args, "_resolved_scope", None) or "user"
-                if install_args is not None
-                else "user"
-            ),
-            install_args=install_args,
-            scratch=scratch,
-        )
-    finally:
-        if prev_term_handler is not None and hasattr(signal, "SIGTERM"):
-            signal.signal(signal.SIGTERM, prev_term_handler)
+     if cp.is_file() and "shaft" in cp.read_text(encoding="utf-8", errors="ignore").casefold():
+      detected_packs.append("shaft")
+      break
+    except OSError:
+     pass
+  detected_hosts = [label for _hid, label, found in detect_install_hosts() if found]
+  if host_files:
+   summary += "; host files: " + ", ".join(host_files)
+  summary += (
+  f"; os={sys.platform}, scope={guard_scope}"
+  + (f", hosts={','.join(detected_hosts)}" if detected_hosts else "")
+  + (f", packs={','.join(detected_packs)}" if detected_packs else "")
+  + ", update_check=daily-first-prompt"
+  )
+  if os.environ.get("CHAOS_ENGINE_QUIET") != "1":
+   print(summary, file=sys.stderr)
+  return {
+  "status": "dry-run",
+  "commit": done.commit,
+  "root": str(project / ".chaos-engine"),
+  "scope": guard_scope,
+  "os": sys.platform,
+  "hosts": detected_hosts,
+  "detectedPacks": detected_packs,
+  "updateCheck": "daily-first-prompt",
+  "summary": summary,
+  "sync": sync_counts(done.actions),
+  "plan": done.actions,
+  }
+ except BaseException as error:
+  if isinstance(error, SystemExit):
+   if scratch["temporary"] is not None:
+    scratch["temporary"].cleanup()
+   if terminal_context is not None:
+    terminal_context.__exit__(*sys.exc_info())
+   reporter.close()
+   if prev_term_handler is not None:
+    with_sig = getattr(signal, "SIGTERM", None)
+    if with_sig is not None:
+     signal.signal(with_sig, prev_term_handler)
+   raise
+  if getattr(error, "exit_code", None) == 2 and hasattr(error, "fix_next"):
+   if scratch["temporary"] is not None:
+    scratch["temporary"].cleanup()
+   if terminal_context is not None:
+    terminal_context.__exit__(*sys.exc_info())
+   reporter.close()
+   if prev_term_handler is not None and hasattr(signal, "SIGTERM"):
+    signal.signal(signal.SIGTERM, prev_term_handler)
+   raise
+  if not isinstance(error, KeyboardInterrupt) and reporter is not None:
+   cause_root = None if _install_args_user_scope(install_args) else project
+   reporter.fail(one_line_cause(error, root=cause_root))
+  _run_install_rollback(project, scratch, error, prior_install=prior_install, installer=scratch.get("installer"), commit=str(scratch.get("commit") or ""), reporter=reporter)
+  if not _install_args_user_scope(install_args):
+   try:
+    write_last_install_failure(project, error, step=getattr(reporter, "current", "") or "install")
+   except Exception:
+    pass
+  trace_upstream_failure(reporter, error)
+  defer = _defer_installed_upgrade(prior_install, reporter, error)
+  reporter.close()
+  if scratch["temporary"] is not None:
+   scratch["temporary"].cleanup()
+  if terminal_context is not None:
+   terminal_context.__exit__(*sys.exc_info())
+  if prev_term_handler is not None and hasattr(signal, "SIGTERM"):
+   signal.signal(signal.SIGTERM, prev_term_handler)
+  if defer:
+   return installed_upgrade_deferred(project, reporter, error)
+  raise
+ if user_only:
+  try:
+   finish = getattr(installer, "complete_user_scope_install", None)
+   if not callable(finish):
+    _finish_cleanup(project, scratch, install_args, reporter, remaining)
+    reporter.close()
+    return {"status": "installed", "scope": "user", "root": str(project), "commit": commit}
+   res = finish(project, source=target, commit=commit, installer=installer, reporter=reporter, remaining=remaining, skip_tools=skip_tools, provisioner=provisioner, bundle_options=bundle_options, install_args=install_args, repository=repository)
+   backup = scratch.get("backup")
+   backup_mod = scratch.get("backup_mod")
+   if backup is not None and backup_mod is not None and not getattr(install_args, "_backup_cleaned", False):
+    keep_backup = bool(getattr(install_args, "keep_backup", False) or os.environ.get("CHAOS_ENGINE_KEEP_BACKUP") == "1")
+    backup_mod.cleanup_install_backup(backup.backup_dir, keep_backup=keep_backup)
+   return res
+  except BaseException as error:
+   if not isinstance(error, KeyboardInterrupt) and reporter is not None:
+    cause_root = None if _install_args_user_scope(install_args) else project
+    reporter.fail(one_line_cause(error, root=cause_root))
+   _run_install_rollback(project, scratch, error, prior_install=prior_install, installer=scratch.get("installer") or installer, commit=str(scratch.get("commit") or commit or ""), reporter=reporter)
+   raise
+  finally:
+   if prev_term_handler is not None and hasattr(signal, "SIGTERM"):
+    signal.signal(signal.SIGTERM, prev_term_handler)
+   if terminal_context is not None:
+    terminal_context.__exit__(None, None, None)
+   if scratch["temporary"] is not None:
+    scratch["temporary"].cleanup()
+ if skip_tools or provisioner is not None:
+  try:
+   _finish_cleanup(project, scratch, install_args, reporter, remaining)
+   if terminal_context is not None:
+    terminal_context.__exit__(None, None, None)
+   reporter.close()
+   return {"status": "installed", "root": str(target), "commit": commit}
+  finally:
+   if prev_term_handler is not None and hasattr(signal, "SIGTERM"):
+    signal.signal(signal.SIGTERM, prev_term_handler)
+ try:
+  return _verify_and_activate(
+  project,
+  repository=repository,
+  commit=commit,
+  target=target,
+  installer=installer,
+  reporter=reporter,
+  remaining=remaining,
+  confirm=confirm,
+  interactive=interactive,
+  prior_install=prior_install,
+  terminal_context=terminal_context,
+  completion_targets=completion_targets,
+  scope=(
+  getattr(install_args, "_resolved_scope", None) or "user"
+  if install_args is not None
+  else "user"
+  ),
+  install_args=install_args,
+  scratch=scratch,
+  )
+ finally:
+  if prev_term_handler is not None and hasattr(signal, "SIGTERM"):
+   signal.signal(signal.SIGTERM, prev_term_handler)
 
 
 # >>> generated: install_catalog
@@ -1678,486 +1678,486 @@ _INSTALL_CATALOG_EMBED = {'ce_user_paths': 'z:c-rM$ZFAek5&q6!am7q#K$V0NXWD6%FddG
 # <<< generated: install_catalog
 
 def _catalog_source(module_name: str) -> str:
-    """Sibling runtime file when this checkout is executed in place."""
-    filename = {
-        "ce_user_paths": "user_paths.py",
-        "ce_install_options": "install_options.py",
-        "ce_install_config": "install_config.py",
-    }[module_name]
-    root = checkout_root()
-    sibling = root / "harness" / "runtime" / filename
-    if not sibling.is_file():
-        sibling = root / "runtime" / filename
-    if sibling.is_file():
-        return sibling.read_text(encoding="utf-8")
-    embedded = globals().get("_INSTALL_CATALOG_EMBED", {})
-    if module_name not in embedded:
-        raise RuntimeError(f"missing install catalog module {filename}")
-    raw = embedded[module_name]
-    if isinstance(raw, str) and raw.startswith("z:"):
-        import base64
-        import zlib
+ """Sibling runtime file when this checkout is executed in place."""
+ filename = {
+ "ce_user_paths": "user_paths.py",
+ "ce_install_options": "install_options.py",
+ "ce_install_config": "install_config.py",
+ }[module_name]
+ root = checkout_root()
+ sibling = root / "harness" / "runtime" / filename
+ if not sibling.is_file():
+  sibling = root / "runtime" / filename
+ if sibling.is_file():
+  return sibling.read_text(encoding="utf-8")
+ embedded = globals().get("_INSTALL_CATALOG_EMBED", {})
+ if module_name not in embedded:
+  raise RuntimeError(f"missing install catalog module {filename}")
+ raw = embedded[module_name]
+ if isinstance(raw, str) and raw.startswith("z:"):
+  import base64
+  import zlib
 
-        return zlib.decompress(base64.b85decode(raw[2:].encode("ascii"))).decode("utf-8")
-    return raw
+  return zlib.decompress(base64.b85decode(raw[2:].encode("ascii"))).decode("utf-8")
+ return raw
 
 
 def _load_install_catalog():
-    """Exec the shared catalog. This file must not import the runtime package."""
-    if "ce_install_options" in sys.modules and "ce_install_config" in sys.modules:
-        return sys.modules["ce_install_options"], sys.modules["ce_install_config"]
+ """Exec the shared catalog. This file must not import the runtime package."""
+ if "ce_install_options" in sys.modules and "ce_install_config" in sys.modules:
+  return sys.modules["ce_install_options"], sys.modules["ce_install_config"]
 
-    def load(module_name: str) -> types.ModuleType:
-        filename = module_name.removeprefix("ce_") + ".py"
-        if module_name == "ce_user_paths":
-            filename = "user_paths.py"
-        elif module_name == "ce_install_options":
-            filename = "install_options.py"
-        elif module_name == "ce_install_config":
-            filename = "install_config.py"
-        module = types.ModuleType(module_name)
-        module.__file__ = filename
-        sys.modules[module_name] = module
-        exec(compile(_catalog_source(module_name), filename, "exec"), module.__dict__)
-        return module
+ def load(module_name: str) -> types.ModuleType:
+  filename = module_name.removeprefix("ce_") + ".py"
+  if module_name == "ce_user_paths":
+   filename = "user_paths.py"
+  elif module_name == "ce_install_options":
+   filename = "install_options.py"
+  elif module_name == "ce_install_config":
+   filename = "install_config.py"
+  module = types.ModuleType(module_name)
+  module.__file__ = filename
+  sys.modules[module_name] = module
+  exec(compile(_catalog_source(module_name), filename, "exec"), module.__dict__)
+  return module
 
-    user = load("ce_user_paths")
-    sys.modules["runtime.user_paths"] = user
-    options = load("ce_install_options")
-    sys.modules["runtime.install_options"] = options
-    return options, load("ce_install_config")
+ user = load("ce_user_paths")
+ sys.modules["runtime.user_paths"] = user
+ options = load("ce_install_options")
+ sys.modules["runtime.install_options"] = options
+ return options, load("ce_install_config")
 
 
 def run_preflight(project: Path) -> dict[str, object]:
-    """Stage-0 checks. Silent callers ignore the dict. Nothing here raises."""
-    root = Path(project)
-    writable = True
-    try:
-        probe = root / ".chaos-engine-state" / ".preflight-write"
-        probe.parent.mkdir(parents=True, exist_ok=True)
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink()
-    except OSError:
-        writable = False
-    version, fallback = product_version_info(root)
-    onedrive = bool(re.search(r"(?i)[\\/]OneDrive(\s*-|[\\/])", str(root)))
-    return {
-        "writable": writable,
-        "git": shutil.which("git") is not None,
-        "python": sys.version_info >= (3, 14),
-        "version": version,
-        "source": "offline-fallback" if fallback else "derived",
-        "long_paths": os.name != "nt",
-        "onedrive": onedrive,
-        "sac": False,
-    }
+ """Stage-0 checks. Silent callers ignore the dict. Nothing here raises."""
+ root = Path(project)
+ writable = True
+ try:
+  probe = root / ".chaos-engine-state" / ".preflight-write"
+  probe.parent.mkdir(parents=True, exist_ok=True)
+  probe.write_text("ok", encoding="utf-8")
+  probe.unlink()
+ except OSError:
+  writable = False
+ version, fallback = product_version_info(root)
+ onedrive = bool(re.search(r"(?i)[\\/]OneDrive(\s*-|[\\/])", str(root)))
+ return {
+ "writable": writable,
+ "git": shutil.which("git") is not None,
+ "python": sys.version_info >= (3, 14),
+ "version": version,
+ "source": "offline-fallback" if fallback else "derived",
+ "long_paths": os.name != "nt",
+ "onedrive": onedrive,
+ "sac": False,
+ }
 
 
 def write_last_install_failure(project: Path, error: BaseException, *, step: str = "install") -> Path:
-    """Sanitized diagnostic. Tokens and the user profile path are redacted."""
-    text = " ".join(str(error).split()) or error.__class__.__name__
-    for name in ("GITHUB_TOKEN", "GH_TOKEN"):
-        secret = (os.environ.get(name) or "").strip()
-        if secret:
-            text = text.replace(secret, "<redacted>")
-    home = str(_bootstrap_home_dir())
-    if home:
-        text = text.replace(home, "<USER>")
-    version, fallback = product_version_info()
-    try:
-        version, fallback = product_version_info(project)
-    except Exception:
-        pass
-    winerror = getattr(error, "winerror", "")
-    body = "\n".join(
-        [
-            f"os={os.name}/{os.uname().machine if hasattr(os, 'uname') else ''}",
-            f"python={sys.version.split()[0]}",
-            f"version={version}",
-            f"source={'offline-fallback' if fallback else 'derived'}",
-            f"step={step or 'install'}",
-            f"winerror={winerror}",
-            "fix-next=python3 .chaos-engine/install.py doctor --project .",
-            text,
-        ]
-    )
-    path = Path(project) / ".chaos-engine-state" / "last-install-failure.txt"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body + "\n", encoding="utf-8")
-    return path
+ """Sanitized diagnostic. Tokens and the user profile path are redacted."""
+ text = " ".join(str(error).split()) or error.__class__.__name__
+ for name in ("GITHUB_TOKEN", "GH_TOKEN"):
+  secret = (os.environ.get(name) or "").strip()
+  if secret:
+   text = text.replace(secret, "<redacted>")
+ home = str(_bootstrap_home_dir())
+ if home:
+  text = text.replace(home, "<USER>")
+ version, fallback = product_version_info()
+ try:
+  version, fallback = product_version_info(project)
+ except Exception:
+  pass
+ winerror = getattr(error, "winerror", "")
+ body = "\n".join(
+ [
+ f"os={os.name}/{os.uname().machine if hasattr(os, 'uname') else ''}",
+ f"python={sys.version.split()[0]}",
+ f"version={version}",
+ f"source={'offline-fallback' if fallback else 'derived'}",
+ f"step={step or 'install'}",
+ f"winerror={winerror}",
+ "fix-next=python3 .chaos-engine/install.py doctor --project .",
+ text,
+ ]
+ )
+ path = Path(project) / ".chaos-engine-state" / "last-install-failure.txt"
+ path.parent.mkdir(parents=True, exist_ok=True)
+ path.write_text(body + "\n", encoding="utf-8")
+ return path
 
 
 def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("--project", type=Path, default=Path.cwd())
-    result.add_argument("--preflight", action="store_true", help="Run stage-0 checks and exit.")
-    result.add_argument("--repository", required=True, type=normalize_repository)
-    options, _config = _load_install_catalog()
-    options.add_install_flags(result, entry="bootstrap")
-    result.epilog = (
-        "Optional add-ons stay opt-in (--with-<addon> / --without-<addon>, or "
-        "CHAOS_ENGINE_ADDONS=a,b). The one-liner reidentifies a project pack: "
-        "the pack home gets that distribution, a matching project gets its user "
-        "skills, and every other project stays portable. "
-        "Uninstall remains: " + _installer_cli_text() + " uninstall --project ."
-    )
-    return result
+ result = argparse.ArgumentParser(description=__doc__)
+ result.add_argument("--project", type=Path, default=Path.cwd())
+ result.add_argument("--preflight", action="store_true", help="Run stage-0 checks and exit.")
+ result.add_argument("--repository", required=True, type=normalize_repository)
+ options, _config = _load_install_catalog()
+ options.add_install_flags(result, entry="bootstrap")
+ result.epilog = (
+ "Optional add-ons stay opt-in (--with-<addon> / --without-<addon>, or "
+ "CHAOS_ENGINE_ADDONS=a,b). The one-liner reidentifies a project pack: "
+ "the pack home gets that distribution, a matching project gets its user "
+ "skills, and every other project stays portable. "
+ "Uninstall remains: " + _installer_cli_text() + " uninstall --project ."
+ )
+ return result
 
 
 def installer_help_url(repository: str) -> str:
-    del repository
-    return "https://docs.automatest.org/chaos/#installer-errors"
+ del repository
+ return "https://docs.automatest.org/chaos/#installer-errors"
 
 
 def installer_user_guide_url(repository: str) -> str:
-    del repository
-    return "https://docs.automatest.org/chaos/"
+ del repository
+ return "https://docs.automatest.org/chaos/"
 
 
 def _installer_cli_text() -> str:
-    """User-visible install.py command. Windows spells the launcher py -3."""
-    command = "py -3" if os.name == "nt" else "python3"
-    return f"{command} .chaos-engine/install.py"
+ """User-visible install.py command. Windows spells the launcher py -3."""
+ command = "py -3" if os.name == "nt" else "python3"
+ return f"{command} .chaos-engine/install.py"
 
 
 def installer_cli_prefix(project: Path | None = None) -> str | None:
-    root = Path(project) if project is not None else Path.cwd()
-    cli = root / ".chaos-engine" / "install.py"
-    if not cli.is_file():
-        return None
-    return _installer_cli_text()
+ root = Path(project) if project is not None else Path.cwd()
+ cli = root / ".chaos-engine" / "install.py"
+ if not cli.is_file():
+  return None
+ return _installer_cli_text()
 
 
 def failed_install_result(error: BaseException) -> dict[str, object]:
-    """Failure payload. ``cause`` is the child reason, not only the error code."""
-    result: dict[str, object] = {
-        "status": "failed",
-        "error": classify_install_error(error),
-        "cause": one_line_cause(error),
-    }
-    components = getattr(error, "components", None)
-    if isinstance(components, dict) and components:
-        result["components"] = {
-            str(name): dict(item)
-            for name, item in components.items()
-            if isinstance(item, dict)
-        }
-    unhealthy = getattr(error, "unhealthy", None)
-    if isinstance(unhealthy, (list, tuple)):
-        result["unhealthy"] = [str(item) for item in unhealthy]
-    code = getattr(error, "code", None)
-    if isinstance(code, str) and code:
-        result["code"] = code
-    return result
+ """Failure payload. ``cause`` is the child reason, not only the error code."""
+ result: dict[str, object] = {
+ "status": "failed",
+ "error": classify_install_error(error),
+ "cause": one_line_cause(error),
+ }
+ components = getattr(error, "components", None)
+ if isinstance(components, dict) and components:
+  result["components"] = {
+  str(name): dict(item)
+  for name, item in components.items()
+  if isinstance(item, dict)
+  }
+ unhealthy = getattr(error, "unhealthy", None)
+ if isinstance(unhealthy, (list, tuple)):
+  result["unhealthy"] = [str(item) for item in unhealthy]
+ code = getattr(error, "code", None)
+ if isinstance(code, str) and code:
+  result["code"] = code
+ return result
 
 
 def app_control_blocked(error: BaseException, code: str | None = None) -> bool:
-    """True when the failure is an OS code-integrity block, not a tool bug."""
-    if code == "CE-OS-APP-CONTROL-BLOCKED":
-        return True
-    if getattr(error, "code", None) == "CE-OS-APP-CONTROL-BLOCKED":
-        return True
-    components = getattr(error, "components", None)
-    if isinstance(components, dict):
-        for item in components.values():
-            if isinstance(item, dict) and item.get("classification") == "code-integrity-blocked":
-                return True
-    detail = str(error).casefold()
-    return any(
-        marker in detail
-        for marker in (
-            "application control policy has blocked",
-            "os error 4551",
-            "os error 1260",
-            "error_system_integrity_policy_violation",
-            "error_access_disabled_by_policy",
-            "failed to spawn python child process",
-        )
-    )
+ """True when the failure is an OS code-integrity block, not a tool bug."""
+ if code == "CE-OS-APP-CONTROL-BLOCKED":
+  return True
+ if getattr(error, "code", None) == "CE-OS-APP-CONTROL-BLOCKED":
+  return True
+ components = getattr(error, "components", None)
+ if isinstance(components, dict):
+  for item in components.values():
+   if isinstance(item, dict) and item.get("classification") == "code-integrity-blocked":
+    return True
+ detail = str(error).casefold()
+ return any(
+ marker in detail
+ for marker in (
+ "application control policy has blocked",
+ "os error 4551",
+ "os error 1260",
+ "error_system_integrity_policy_violation",
+ "error_access_disabled_by_policy",
+ "failed to spawn python child process",
+ )
+ )
 
 
 def _plugin_list_timeout(error: BaseException) -> bool:
-    """True when ``plugin list --available --json`` is still running past its wait."""
-    if not isinstance(error, subprocess.TimeoutExpired):
-        return False
-    command = error.cmd if isinstance(error.cmd, (list, tuple)) else str(error.cmd).split()
-    return {"plugin", "list", "--available", "--json"} <= {str(part) for part in command}
+ """True when ``plugin list --available --json`` is still running past its wait."""
+ if not isinstance(error, subprocess.TimeoutExpired):
+  return False
+ command = error.cmd if isinstance(error.cmd, (list, tuple)) else str(error.cmd).split()
+ return {"plugin", "list", "--available", "--json"} <= {str(part) for part in command}
 
 
 def note_keyboard_interrupt(operation: str | None, stream=None) -> int:
-    """Restore the cursor, clear tab progress, and say how to resume. Exit 130."""
-    out = sys.stderr if stream is None else stream
-    label = operation or "install"
-    try:
-        out.write("\x1b[?25h\x1b]9;4;0\x07")
-        out.write(
-            f"Interrupted during {label} — rerun the same command to resume from cache.\n"
-        )
-        out.flush()
-    except (OSError, ValueError):
-        return 130
-    return 130
+ """Restore the cursor, clear tab progress, and say how to resume. Exit 130."""
+ out = sys.stderr if stream is None else stream
+ label = operation or "install"
+ try:
+  out.write("\x1b[?25h\x1b]9;4;0\x07")
+  out.write(
+  f"Interrupted during {label} — rerun the same command to resume from cache.\n"
+  )
+  out.flush()
+ except (OSError, ValueError):
+  return 130
+ return 130
 
 
 def classify_install_error(error: BaseException) -> str:
-    if isinstance(error, (KeyboardInterrupt, InstallCancelled)):
-        return "CE-INSTALL-CANCELLED"
-    # A still-running plugin list is not a failed install (#7826). The upgrade
-    # path swallows it; this keeps a bubbled timeout out of CE-INSTALL-FAILED.
-    if _plugin_list_timeout(error):
-        return "CE-INSTALL-PLUGIN-LIST-RUNNING"
-    if app_control_blocked(error):
-        return "CE-OS-APP-CONTROL-BLOCKED"
-    detail = str(error)
-    if "Claude marketplace collision" in detail or "Claude plugin collision" in detail:
-        return "CE-CLAUDE-MARKETPLACE-CONFLICT"
-    if "interactive mode requires" in detail:
-        return "CE-INTERACTIVE-TERMINAL"
-    if "checksum" in detail:
-        return "CE-INSTALL-CHECKSUM"
-    if "unsupported platform" in detail:
-        return "CE-INSTALL-UNSUPPORTED-PLATFORM"
-    if "entrypoint probe failed" in detail:
-        return "CE-INSTALL-PROBE-FAILED"
-    if RATE_LIMIT_FAILURE in detail:
-        return "CE-GITHUB-RATE-LIMIT"
-    return "CE-INSTALL-FAILED"
+ if isinstance(error, (KeyboardInterrupt, InstallCancelled)):
+  return "CE-INSTALL-CANCELLED"
+  # A still-running plugin list is not a failed install (#7826). The upgrade
+  # path swallows it; this keeps a bubbled timeout out of CE-INSTALL-FAILED.
+ if _plugin_list_timeout(error):
+  return "CE-INSTALL-PLUGIN-LIST-RUNNING"
+ if app_control_blocked(error):
+  return "CE-OS-APP-CONTROL-BLOCKED"
+ detail = str(error)
+ if "Claude marketplace collision" in detail or "Claude plugin collision" in detail:
+  return "CE-CLAUDE-MARKETPLACE-CONFLICT"
+ if "interactive mode requires" in detail:
+  return "CE-INTERACTIVE-TERMINAL"
+ if "checksum" in detail:
+  return "CE-INSTALL-CHECKSUM"
+ if "unsupported platform" in detail:
+  return "CE-INSTALL-UNSUPPORTED-PLATFORM"
+ if "entrypoint probe failed" in detail:
+  return "CE-INSTALL-PROBE-FAILED"
+ if RATE_LIMIT_FAILURE in detail:
+  return "CE-GITHUB-RATE-LIMIT"
+ return "CE-INSTALL-FAILED"
 
 
 
 _BARE_LAUNCHER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
 
 def _internal_missing_path(value: str) -> bool:
-    name = PurePosixPath(value.replace("\\", "/")).name.casefold()
-    return "chaos-engine-write-claim" in name or name == "skill.md" or name.endswith((".json", ".py"))
+ name = PurePosixPath(value.replace("\\", "/")).name.casefold()
+ return "chaos-engine-write-claim" in name or name == "skill.md" or name.endswith((".json", ".py"))
 
 def _spawned_command(error: BaseException) -> bool:
-    frame = error.__traceback__
-    while frame:
-        mod = frame.tb_frame.f_globals.get("__name__", "")
-        if mod == "subprocess" or mod.startswith("subprocess."):
-            return True
-        frame = frame.tb_next
-    return False
+ frame = error.__traceback__
+ while frame:
+  mod = frame.tb_frame.f_globals.get("__name__", "")
+  if mod == "subprocess" or mod.startswith("subprocess."):
+   return True
+  frame = frame.tb_next
+ return False
 
 def _missing_launcher(error: BaseException) -> str | None:
-    if not isinstance(error, FileNotFoundError) and getattr(error, "winerror", None) != 2:
-        return None
-    filename = getattr(error, "filename", None)
-    raw = os.fsdecode(filename) if isinstance(filename, bytes) else (str(filename) if filename else (str(error.args[-1]) if error.args else ""))
-    if not raw or _internal_missing_path(raw) or (("/" in raw or "\\" in raw) and not _spawned_command(error)):
-        return None
-    name = PurePosixPath(raw.replace("\\", "/")).name
-    return name if name and not _internal_missing_path(name) and _BARE_LAUNCHER.fullmatch(name) else None
+ if not isinstance(error, FileNotFoundError) and getattr(error, "winerror", None) != 2:
+  return None
+ filename = getattr(error, "filename", None)
+ raw = os.fsdecode(filename) if isinstance(filename, bytes) else (str(filename) if filename else (str(error.args[-1]) if error.args else ""))
+ if not raw or _internal_missing_path(raw) or (("/" in raw or "\\" in raw) and not _spawned_command(error)):
+  return None
+ name = PurePosixPath(raw.replace("\\", "/")).name
+ return name if name and not _internal_missing_path(name) and _BARE_LAUNCHER.fullmatch(name) else None
 
 
 def one_line_cause(error: BaseException, *, root: Path | None = None) -> str:
-    text = str(error).strip() or error.__class__.__name__
-    cause = getattr(error, "__cause__", None)
-    if isinstance(cause, BaseException):
-        extra = str(cause).strip() or cause.__class__.__name__
-        if extra and extra not in text:
-            text = f"{text} | cause: {extra}"
-    missing = _missing_launcher(error)
-    if missing and "dependency launcher not found" not in text:
-        text = (
-            f"dependency launcher not found: {missing} "
-            f"(WinError 2 / file not found). fix-next: install `{missing}` on PATH "
-            f"then rerun the ChaosEngine install one-liner"
-        )
-    text = " ".join(text.split())
-    try:
-        return redact(text, root=root)
-    except Exception:
-        return _REDACTION_FAILED
+ text = str(error).strip() or error.__class__.__name__
+ cause = getattr(error, "__cause__", None)
+ if isinstance(cause, BaseException):
+  extra = str(cause).strip() or cause.__class__.__name__
+  if extra and extra not in text:
+   text = f"{text} | cause: {extra}"
+ missing = _missing_launcher(error)
+ if missing and "dependency launcher not found" not in text:
+  text = (
+  f"dependency launcher not found: {missing} "
+  f"(WinError 2 / file not found). fix-next: install `{missing}` on PATH "
+  f"then rerun the ChaosEngine install one-liner"
+  )
+ text = " ".join(text.split())
+ try:
+  return redact(text, root=root)
+ except Exception:
+  return _REDACTION_FAILED
 
 
 def installer_issue_fields(
-    code: str,
-    error: BaseException,
-    reporter: InstallReporter | None,
-    project: Path | None,
-    status_command: str,
-    doctor_command: str,
+ code: str,
+ error: BaseException,
+ reporter: InstallReporter | None,
+ project: Path | None,
+ status_command: str,
+ doctor_command: str,
 ) -> dict[str, str]:
-    """Build every installer issue-form field from local, redacted evidence."""
-    runtime = runtime_environment()
-    payload = doctor_failure_payload(error)
-    doctor_details = "not reported"
-    if payload.get("components"):
-        labels: list[str] = []
-        components = payload["components"]
-        if isinstance(components, dict):
-            for name, item in components.items():
-                if not isinstance(item, dict):
-                    continue
-                mark = item.get("code") or item.get("detail") or item.get("status")
-                if isinstance(mark, str):
-                    label = f"{name}:{mark}"
-                    evidence = [
-                        f"{key}={item[key]}"
-                        for key in (
-                            "detail", "exitCode", "classification",
-                            "executable", "argv", "stderrTail",
-                        )
-                        if item.get(key) not in (None, "")
-                    ]
-                    if evidence:
-                        label += " [" + " ".join(evidence) + "]"
-                    labels.append(label)
-        if labels:
-            doctor_details = _bounded_evidence(",".join(labels), 8000)
-    hosts_receipt = "unknown"
-    core_dir = "unknown"
-    install_py = "unknown"
-    install_trace = "not available"
-    install_trace_snippet = ""
-    console_log = ""
-    doctor_json = ""
-    if project is not None:
-        try:
-            root = Path(project).resolve()
-            hosts_receipt = (
-                "present" if (root / ".chaos-engine-hosts.json").is_file() else "absent"
-            )
-            core_dir = "present" if (root / ".chaos-engine").is_dir() else "absent"
-            install_py = (
-                "present" if (root / ".chaos-engine" / "install.py").is_file() else "absent"
-            )
-            trace = install_trace_path(root)
-            if trace.is_file():
-                install_trace = ".chaos-engine-state/install-trace.json"
-                raw = redact_report_text(trace.read_text(encoding="utf-8"), root=root)
-                install_trace_snippet = _bounded_evidence(raw, 40000)
-            console_rel, doctor_rel = write_failure_artifacts(root, reporter, error)
-            console_path = root / console_rel
-            if console_path.is_file():
-                console_log = redact_report_text(console_path.read_text(encoding="utf-8"), root=root)
-            if doctor_rel != "not available":
-                doctor_path = root / doctor_rel
-                if doctor_path.is_file():
-                    doctor_json = redact_report_text(
-                        doctor_path.read_text(encoding="utf-8"), root=root
-                    )
-        except OSError:
-            # Keep default field values when install artifacts cannot be read.
-            pass
-    return {
-        "error_code": code,
-        "cause": _bounded_evidence(one_line_cause(error), 4000),
-        "failed_phase": getattr(error, "phase", None)
-        or (reporter.current_operation if reporter else "unknown")
-        or "unknown",
-        "unhealthy": ", ".join(getattr(error, "unhealthy", ())) or "not reported",
-        "platform": sys.platform,
-        "os_name": runtime["os_name"] or "unknown",
-        "os_version": runtime["os_version"] or "unknown",
-        "architecture": runtime["architecture"] or "unknown",
-        "python_version": runtime["python_version"] or "unknown",
-        "machine": runtime["machine"] or "unknown",
-        "doctor_details": doctor_details or "not reported",
-        "hosts_receipt": hosts_receipt,
-        "core_dir": core_dir,
-        "install_py": install_py,
-        "install_trace": install_trace,
-        "install_trace_snippet": install_trace_snippet,
-        "console_log": console_log,
-        "doctor_json": doctor_json,
-        "status_command": status_command,
-        "doctor_command": doctor_command,
-        "additional": "\n".join(
-            part
-            for part in (
-                "Auto-filled by the ChaosEngine installer.",
-                "The redacted trace, console log, and doctor JSON are in this issue.",
-                json.dumps(
-                    telemetry_allowlist(
-                        {
-                            **_telemetry_facts(),
-                            "failing_step": str(
-                                getattr(error, "phase", None)
-                                or (reporter.current_operation if reporter else "")
-                                or ""
-                            )[:80],
-                            "doctor_code": (
-                                doctor_details if doctor_details != "not reported" else ""
-                            ),
-                            "commit": (
-                                payload.get("commit")
-                                if isinstance(payload.get("commit"), str)
-                                and re.fullmatch(r"[0-9a-fA-F]{40}", payload.get("commit", ""))
-                                else ""
-                            ),
-                            "trace_tail": "\n".join(
-                                str(message)[:200]
-                                for _ended, message in (
-                                    reporter.traces[-15:] if reporter is not None else []
-                                )
-                            ),
-                        }
-                    ),
-                    sort_keys=True,
-                ),
-                install_rollback_summary(error),
-                _exception_chain(error),
-                _ssl_report_facts(error),
-            )
-            if part
-        ),
-    }
+ """Build every installer issue-form field from local, redacted evidence."""
+ runtime = runtime_environment()
+ payload = doctor_failure_payload(error)
+ doctor_details = "not reported"
+ if payload.get("components"):
+  labels: list[str] = []
+  components = payload["components"]
+  if isinstance(components, dict):
+   for name, item in components.items():
+    if not isinstance(item, dict):
+     continue
+    mark = item.get("code") or item.get("detail") or item.get("status")
+    if isinstance(mark, str):
+     label = f"{name}:{mark}"
+     evidence = [
+     f"{key}={item[key]}"
+     for key in (
+     "detail", "exitCode", "classification",
+     "executable", "argv", "stderrTail",
+     )
+     if item.get(key) not in (None, "")
+     ]
+     if evidence:
+      label += " [" + " ".join(evidence) + "]"
+     labels.append(label)
+  if labels:
+   doctor_details = _bounded_evidence(",".join(labels), 8000)
+ hosts_receipt = "unknown"
+ core_dir = "unknown"
+ install_py = "unknown"
+ install_trace = "not available"
+ install_trace_snippet = ""
+ console_log = ""
+ doctor_json = ""
+ if project is not None:
+  try:
+   root = Path(project).resolve()
+   hosts_receipt = (
+   "present" if (root / ".chaos-engine-hosts.json").is_file() else "absent"
+   )
+   core_dir = "present" if (root / ".chaos-engine").is_dir() else "absent"
+   install_py = (
+   "present" if (root / ".chaos-engine" / "install.py").is_file() else "absent"
+   )
+   trace = install_trace_path(root)
+   if trace.is_file():
+    install_trace = ".chaos-engine-state/install-trace.json"
+    raw = redact_report_text(trace.read_text(encoding="utf-8"), root=root)
+    install_trace_snippet = _bounded_evidence(raw, 40000)
+   console_rel, doctor_rel = write_failure_artifacts(root, reporter, error)
+   console_path = root / console_rel
+   if console_path.is_file():
+    console_log = redact_report_text(console_path.read_text(encoding="utf-8"), root=root)
+   if doctor_rel != "not available":
+    doctor_path = root / doctor_rel
+    if doctor_path.is_file():
+     doctor_json = redact_report_text(
+     doctor_path.read_text(encoding="utf-8"), root=root
+     )
+  except OSError:
+  # Keep default field values when install artifacts cannot be read.
+   pass
+ return {
+ "error_code": code,
+ "cause": _bounded_evidence(one_line_cause(error), 4000),
+ "failed_phase": getattr(error, "phase", None)
+ or (reporter.current_operation if reporter else "unknown")
+ or "unknown",
+ "unhealthy": ", ".join(getattr(error, "unhealthy", ())) or "not reported",
+ "platform": sys.platform,
+ "os_name": runtime["os_name"] or "unknown",
+ "os_version": runtime["os_version"] or "unknown",
+ "architecture": runtime["architecture"] or "unknown",
+ "python_version": runtime["python_version"] or "unknown",
+ "machine": runtime["machine"] or "unknown",
+ "doctor_details": doctor_details or "not reported",
+ "hosts_receipt": hosts_receipt,
+ "core_dir": core_dir,
+ "install_py": install_py,
+ "install_trace": install_trace,
+ "install_trace_snippet": install_trace_snippet,
+ "console_log": console_log,
+ "doctor_json": doctor_json,
+ "status_command": status_command,
+ "doctor_command": doctor_command,
+ "additional": "\n".join(
+ part
+ for part in (
+ "Auto-filled by the ChaosEngine installer.",
+ "The redacted trace, console log, and doctor JSON are in this issue.",
+ json.dumps(
+ telemetry_allowlist(
+ {
+ **_telemetry_facts(),
+ "failing_step": str(
+ getattr(error, "phase", None)
+ or (reporter.current_operation if reporter else "")
+ or ""
+ )[:80],
+ "doctor_code": (
+ doctor_details if doctor_details != "not reported" else ""
+ ),
+ "commit": (
+ payload.get("commit")
+ if isinstance(payload.get("commit"), str)
+ and re.fullmatch(r"[0-9a-fA-F]{40}", payload.get("commit", ""))
+ else ""
+ ),
+ "trace_tail": "\n".join(
+ str(message)[:200]
+ for _ended, message in (
+ reporter.traces[-15:] if reporter is not None else []
+ )
+ ),
+ }
+ ),
+ sort_keys=True,
+ ),
+ install_rollback_summary(error),
+ _exception_chain(error),
+ _ssl_report_facts(error),
+ )
+ if part
+ ),
+ }
 
 
 def publish_installer_issue(
-    repository: str,
-    code: str,
-    fields: dict[str, str],
-    *,
-    opener=urllib.request.urlopen,
-    token: str | None = None,
-    extra: dict[str, str] | None = None,
-    root: Path | None = None,
+ repository: str,
+ code: str,
+ fields: dict[str, str],
+ *,
+ opener=urllib.request.urlopen,
+ token: str | None = None,
+ extra: dict[str, str] | None = None,
+ root: Path | None = None,
 ) -> str:
-    title = f"[ChaosEngine installer] {code}"
-    repository = normalize_repository(repository)
-    resolved = resolve_issue_token(token)
-    if resolved:
-        created = create_installer_github_issue(
-            repository,
-            title,
-            issue_form_markdown(fields, root=root),
-            resolved,
-            opener=opener,
-        )
-        if created:
-            return created
-    return encode_issue_form_url(repository, title, fields, extra=extra, root=root)
+ title = f"[ChaosEngine installer] {code}"
+ repository = normalize_repository(repository)
+ resolved = resolve_issue_token(token)
+ if resolved:
+  created = create_installer_github_issue(
+  repository,
+  title,
+  issue_form_markdown(fields, root=root),
+  resolved,
+  opener=opener,
+  )
+  if created:
+   return created
+ return encode_issue_form_url(repository, title, fields, extra=extra, root=root)
 
 
 def _process_text(value: object) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, bytes):
-        return value.decode("utf-8", "replace")
-    return str(value)
+ if value is None:
+  return ""
+ if isinstance(value, bytes):
+  return value.decode("utf-8", "replace")
+ return str(value)
 
 
 def _graphify_uv_install_timeout(error: BaseException) -> bool:
-    """True when ``uv`` was installing graphifyy and the wait expired.
+ """True when ``uv`` was installing graphifyy and the wait expired.
 
     Prepared, Installed, Downloading, or empty output still means the process
     was killed while work was in progress. That is not a network outage.
     ``TimeoutExpired`` keeps the captured text off ``str(error)``.
     """
-    if not isinstance(error, subprocess.TimeoutExpired):
-        return False
-    command = error.cmd
-    text = command if isinstance(command, str) else " ".join(str(part) for part in command)
-    folded = text.casefold()
-    return "graphifyy" in folded and "uv" in folded and "install" in folded
+ if not isinstance(error, subprocess.TimeoutExpired):
+  return False
+ command = error.cmd
+ text = command if isinstance(command, str) else " ".join(str(part) for part in command)
+ folded = text.casefold()
+ return "graphifyy" in folded and "uv" in folded and "install" in folded
 
 
 def _still_unpacking_account_timeout(error: BaseException) -> bool:
-    """True when a graphify account command timed out while work was still running.
+ """True when a graphify account command timed out while work was still running.
 
     A graphifyy ``uv`` install that times out is over budget even when the
     captured text says Prepared, Installed, or Downloading, and when the
@@ -2165,358 +2165,358 @@ def _still_unpacking_account_timeout(error: BaseException) -> bool:
     Other graphify timeouts still need unpacking or wheel output.
     ``TimeoutExpired`` keeps the still-running output off ``str(error)``.
     """
-    if _graphify_uv_install_timeout(error):
-        return True
-    chunks: list[str] = []
-    if isinstance(error, subprocess.TimeoutExpired):
-        command = error.cmd
-        chunks.append(
-            command if isinstance(command, str) else " ".join(str(part) for part in command)
-        )
-        chunks.append(_process_text(error.output))
-        chunks.append(_process_text(getattr(error, "stderr", None)))
-    else:
-        chunks.append(str(error))
-        for attr in ("output", "stdout", "stderr", "full_output"):
-            chunks.append(_process_text(getattr(error, attr, None)))
-    blob = "\n".join(chunks).casefold()
-    if "graphifyy" not in blob:
-        return False
-    if "unpack" not in blob and "wheel" not in blob:
-        return False
-    if isinstance(error, subprocess.TimeoutExpired):
-        return True
-    return "exceeded its budget" in blob and "still in progress" in blob
+ if _graphify_uv_install_timeout(error):
+  return True
+ chunks: list[str] = []
+ if isinstance(error, subprocess.TimeoutExpired):
+  command = error.cmd
+  chunks.append(
+  command if isinstance(command, str) else " ".join(str(part) for part in command)
+  )
+  chunks.append(_process_text(error.output))
+  chunks.append(_process_text(getattr(error, "stderr", None)))
+ else:
+  chunks.append(str(error))
+  for attr in ("output", "stdout", "stderr", "full_output"):
+   chunks.append(_process_text(getattr(error, attr, None)))
+ blob = "\n".join(chunks).casefold()
+ if "graphifyy" not in blob:
+  return False
+ if "unpack" not in blob and "wheel" not in blob:
+  return False
+ if isinstance(error, subprocess.TimeoutExpired):
+  return True
+ return "exceeded its budget" in blob and "still in progress" in blob
 
 
 def next_fix_hint(code: str, error: BaseException, prefix: str | None) -> str:
-    """Return exactly one actionable fix-next for every failure (#6325)."""
-    cause = one_line_cause(error).casefold()
-    rerun = "then rerun the same install one-liner."
-    if app_control_blocked(error, code):
-        return (
-            "Windows Smart App Control / WDAC blocked an unsigned Python child "
-            "process. Install a signed python.org CPython 3.14 from "
-            "https://www.python.org/downloads/windows/, set "
-            "UV_PYTHON_PREFERENCE=only-system, then rerun the same install "
-            "one-liner. Do not retry the failed repair in a loop."
-        )
-    if (
-        _certificate_verify_failed(error)
-        or "certificate_verify_failed" in cause
-        or "ssl certificate verification failed" in cause
-    ):
-        if sys.platform == "darwin":
-            hint = (
-                "on macOS python.org builds run "
-                '"/Applications/Python 3.x/Install Certificates.command", or set SSL_CERT_FILE, '
-            )
-        else:
-            hint = "set SSL_CERT_FILE to a CA bundle this Python trusts, "
-        return "SSL certificate verification failed (" + one_line_cause(error) + ") — " + hint + rerun
-    if _still_unpacking_account_timeout(error):
-        return (
-            "the command exceeded its budget while work was still in progress; "
-            f"retry when the machine is less busy, {rerun}"
-        )
-    rules = (
-        (
-            isinstance(error, InstallHealthError) or "doctor did not report" in cause,
-            "paste the heal prompt below into any supported host in this folder.",
-        ),
-        (
-            code == "CE-GITHUB-RATE-LIMIT",
-            'export GITHUB_TOKEN="$(gh auth token)" '
-            "(PowerShell: $env:GITHUB_TOKEN = gh auth token) "
-            "(or GH_TOKEN, or run "
-            f"`gh auth login`), {rerun}",
-        ),
-        (
-            "java_home" in cause
-            or "environment variable is needed" in cause
-            or "mvn path unresolved" in cause
-            or "auto-provision" in cause
-            or ("jdk" in cause and "javac" in cause and "fix-next" in cause),
-            (
-                "ChaosEngine already tried to auto-provision JDK/mvn/JAVA_HOME/PATH; "
-                "open the prefilled issue link and launch your agent with the printed "
-                "prompt so it can fix the install locally. "
-                + INSTALLER_ISSUE_AUTHORITY
-            ),
-        ),
-        (
-            "maven tools" in cause
-            and any(token in cause for token in ("checksum", "crc", "receipt validation")),
-            f"run `{prefix or _installer_cli_text()} repair --project . "
-            "--component maven-tools-mcp` (discards the corrupt cached JAR, then reuses "
-            "a healthy version or reinstalls), then rerun doctor.",
-        ),
-        ("checksum" in cause, f"check network/proxy interference, {rerun}"),
-        (
-            "timed out" in cause or "temporary failure" in cause or "network" in cause,
-            f"restore network connectivity, {rerun}",
-        ),
-        (
-            "python" in cause and ("not found" in cause or "required" in cause),
-            "install Python 3 (or leave it absent so the wrapper bootstraps uv), "
-            + rerun,
-        ),
-        (
-            "core is missing" in cause or "ce_core_missing" in cause,
-            "rerun the same install one-liner so ChaosEngine can restore "
-            ".chaos-engine under the existing host receipt (or uninstall, then install).",
-        ),
-        (
-            "no download found" in cause,
-            "the requested runtime is not downloadable yet; update ChaosEngine "
-            f"(newer releases fall back to the newest downloadable patch), {rerun}",
-        ),
-    )
-    for matched, hint in rules:
-        if matched:
-            return hint
-    if prefix:
-        return f"run `{prefix} doctor --project .` and follow each fix-next, {rerun}"
-    return (
-        "the issue below already contains the redacted trace, console log, "
-        f"and doctor JSON, {rerun}"
-    )
+ """Return exactly one actionable fix-next for every failure (#6325)."""
+ cause = one_line_cause(error).casefold()
+ rerun = "then rerun the same install one-liner."
+ if app_control_blocked(error, code):
+  return (
+  "Windows Smart App Control / WDAC blocked an unsigned Python child "
+  "process. Install a signed python.org CPython 3.14 from "
+  "https://www.python.org/downloads/windows/, set "
+  "UV_PYTHON_PREFERENCE=only-system, then rerun the same install "
+  "one-liner. Do not retry the failed repair in a loop."
+  )
+ if (
+ _certificate_verify_failed(error)
+ or "certificate_verify_failed" in cause
+ or "ssl certificate verification failed" in cause
+ ):
+  if sys.platform == "darwin":
+   hint = (
+   "on macOS python.org builds run "
+   '"/Applications/Python 3.x/Install Certificates.command", or set SSL_CERT_FILE, '
+   )
+  else:
+   hint = "set SSL_CERT_FILE to a CA bundle this Python trusts, "
+  return "SSL certificate verification failed (" + one_line_cause(error) + ") — " + hint + rerun
+ if _still_unpacking_account_timeout(error):
+  return (
+  "the command exceeded its budget while work was still in progress; "
+  f"retry when the machine is less busy, {rerun}"
+  )
+ rules = (
+ (
+ isinstance(error, InstallHealthError) or "doctor did not report" in cause,
+ "paste the heal prompt below into any supported host in this folder.",
+ ),
+ (
+ code == "CE-GITHUB-RATE-LIMIT",
+ 'export GITHUB_TOKEN="$(gh auth token)" '
+ "(PowerShell: $env:GITHUB_TOKEN = gh auth token) "
+ "(or GH_TOKEN, or run "
+ f"`gh auth login`), {rerun}",
+ ),
+ (
+ "java_home" in cause
+ or "environment variable is needed" in cause
+ or "mvn path unresolved" in cause
+ or "auto-provision" in cause
+ or ("jdk" in cause and "javac" in cause and "fix-next" in cause),
+ (
+ "ChaosEngine already tried to auto-provision JDK/mvn/JAVA_HOME/PATH; "
+ "open the prefilled issue link and launch your agent with the printed "
+ "prompt so it can fix the install locally. "
+ + INSTALLER_ISSUE_AUTHORITY
+ ),
+ ),
+ (
+ "maven tools" in cause
+ and any(token in cause for token in ("checksum", "crc", "receipt validation")),
+ f"run `{prefix or _installer_cli_text()} repair --project . "
+ "--component maven-tools-mcp` (discards the corrupt cached JAR, then reuses "
+ "a healthy version or reinstalls), then rerun doctor.",
+ ),
+ ("checksum" in cause, f"check network/proxy interference, {rerun}"),
+ (
+ "timed out" in cause or "temporary failure" in cause or "network" in cause,
+ f"restore network connectivity, {rerun}",
+ ),
+ (
+ "python" in cause and ("not found" in cause or "required" in cause),
+ "install Python 3 (or leave it absent so the wrapper bootstraps uv), "
+ + rerun,
+ ),
+ (
+ "core is missing" in cause or "ce_core_missing" in cause,
+ "rerun the same install one-liner so ChaosEngine can restore "
+ ".chaos-engine under the existing host receipt (or uninstall, then install).",
+ ),
+ (
+ "no download found" in cause,
+ "the requested runtime is not downloadable yet; update ChaosEngine "
+ f"(newer releases fall back to the newest downloadable patch), {rerun}",
+ ),
+ )
+ for matched, hint in rules:
+  if matched:
+   return hint
+ if prefix:
+  return f"run `{prefix} doctor --project .` and follow each fix-next, {rerun}"
+ return (
+ "the issue below already contains the redacted trace, console log, "
+ f"and doctor JSON, {rerun}"
+ )
 
 
 def terminal_issue_link(
-    issue_url: str,
-    *,
-    saved: bool,
-    live: bool,
-    handoff_path: str | None = None,
+ issue_url: str,
+ *,
+ saved: bool,
+ live: bool,
+ handoff_path: str | None = None,
 ) -> str:
-    """Keep a multi-kilobyte prefilled URL off an interactive screen (#6325)."""
-    if not live or not saved or len(issue_url) <= 300:
-        return issue_url
-    label = issue_url.split("?", 1)[0] + " (prefilled installer report)"
-    target_path = handoff_path or HEAL_HANDOFF_RELATIVE
-    return (
-        f"\x1b]8;;{issue_url}\x1b\\{label}\x1b]8;;\x1b\\\n"
-        f"Full URL: {target_path}"
-    )
+ """Keep a multi-kilobyte prefilled URL off an interactive screen (#6325)."""
+ if not live or not saved or len(issue_url) <= 300:
+  return issue_url
+ label = issue_url.split("?", 1)[0] + " (prefilled installer report)"
+ target_path = handoff_path or HEAL_HANDOFF_RELATIVE
+ return (
+ f"\x1b]8;;{issue_url}\x1b\\{label}\x1b]8;;\x1b\\\n"
+ f"Full URL: {target_path}"
+ )
 
 
 def _clipboard_argv(platform_name: str, finder) -> list[str] | None:
-    """Native clipboard tool for this OS. The command is spawned only when copy is opted in."""
-    if platform_name == "darwin":
-        return ["pbcopy"] if finder("pbcopy") else None
-    if platform_name == "win32":
-        if finder("clip"):
-            return ["clip"]
-        ps_exe = finder("pwsh") or finder("powershell")
-        if ps_exe:
-            return [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "Set-Clipboard"]
-        return None
-    if finder("wl-copy"):
-        return ["wl-copy"]
-    if finder("xclip"):
-        return ["xclip", "-selection", "clipboard"]
-    if finder("xsel"):
-        return ["xsel", "--clipboard"]
-    return None
+ """Native clipboard tool for this OS. The command is spawned only when copy is opted in."""
+ if platform_name == "darwin":
+  return ["pbcopy"] if finder("pbcopy") else None
+ if platform_name == "win32":
+  if finder("clip"):
+   return ["clip"]
+  ps_exe = finder("pwsh") or finder("powershell")
+  if ps_exe:
+   return [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "Set-Clipboard"]
+  return None
+ if finder("wl-copy"):
+  return ["wl-copy"]
+ if finder("xclip"):
+  return ["xclip", "-selection", "clipboard"]
+ if finder("xsel"):
+  return ["xsel", "--clipboard"]
+ return None
 
 
 def copy_prompt_mode(environ=None, *, tty: bool) -> str:
-    """``off``, ``native``, or ``osc52``. CI and a non-TTY never copy."""
-    environ = os.environ if environ is None else environ
-    if environ.get("CI") or environ.get("GITHUB_ACTIONS") == "true":
-        return "off"
-    if not tty:
-        return "off"
-    value = environ.get("CHAOS_ENGINE_COPY_PROMPT", "")
-    if value == "osc52":
-        return "osc52"
-    if value == "1":
-        return "native"
-    return "off"
+ """``off``, ``native``, or ``osc52``. CI and a non-TTY never copy."""
+ environ = os.environ if environ is None else environ
+ if environ.get("CI") or environ.get("GITHUB_ACTIONS") == "true":
+  return "off"
+ if not tty:
+  return "off"
+ value = environ.get("CHAOS_ENGINE_COPY_PROMPT", "")
+ if value == "osc52":
+  return "osc52"
+ if value == "1":
+  return "native"
+ return "off"
 
 
 def copy_install_prompt(text: str, *, mode: str, stream) -> bool:
-    """Copy the prompt. OSC 52 only for ``CHAOS_ENGINE_COPY_PROMPT=osc52``."""
-    if mode == "osc52":
-        encoded = base64.b64encode(text.encode("utf-8")).decode("ascii")
-        stream.write(f"\x1b]52;c;{encoded}\x1b\\")
-        stream.flush()
-        return True
-    if mode != "native":
-        return False
-    argv = _clipboard_argv(sys.platform, shutil.which)
-    if not argv:
-        return False
-    try:
-        run_env = None
-        if sys.platform == "win32" and argv and Path(argv[0]).stem.casefold() in {"powershell", "pwsh"}:
-            run_env = {k: v for k, v in os.environ.items() if k.casefold() != "psmodulepath"}
-        subprocess.run(
-            argv,
-            input=text.encode("utf-8"),
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=5,
-            **({"env": run_env} if run_env is not None else {}),
-        )  # nosec B603 - fixed argv
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return False
-    return True
+ """Copy the prompt. OSC 52 only for ``CHAOS_ENGINE_COPY_PROMPT=osc52``."""
+ if mode == "osc52":
+  encoded = base64.b64encode(text.encode("utf-8")).decode("ascii")
+  stream.write(f"\x1b]52;c;{encoded}\x1b\\")
+  stream.flush()
+  return True
+ if mode != "native":
+  return False
+ argv = _clipboard_argv(sys.platform, shutil.which)
+ if not argv:
+  return False
+ try:
+  run_env = None
+  if sys.platform == "win32" and argv and Path(argv[0]).stem.casefold() in {"powershell", "pwsh"}:
+   run_env = {k: v for k, v in os.environ.items() if k.casefold() != "psmodulepath"}
+  subprocess.run(
+  argv,
+  input=text.encode("utf-8"),
+  check=False,
+  stdout=subprocess.DEVNULL,
+  stderr=subprocess.DEVNULL,
+  timeout=5,
+  **({"env": run_env} if run_env is not None else {}),
+  )  # nosec B603 - fixed argv
+ except (OSError, ValueError, subprocess.TimeoutExpired):
+  return False
+ return True
 
 
 def _gh_issue_hint(repository: str, *, report_path: str = FAILURE_REPORT_RELATIVE) -> str | None:
-    """Printed hint. This function never runs ``gh``."""
-    if shutil.which("gh") is None:
-        return None
-    quoted = f'"{report_path}"' if " " in report_path else report_path
-    return (
-        "gh issue create --repo "
-        + repository
-        + " --template chaos-engine-installer.yml --body-file "
-        + quoted
-    )
+ """Printed hint. This function never runs ``gh``."""
+ if shutil.which("gh") is None:
+  return None
+ quoted = f'"{report_path}"' if " " in report_path else report_path
+ return (
+ "gh issue create --repo "
+ + repository
+ + " --template chaos-engine-installer.yml --body-file "
+ + quoted
+ )
 
 
 def _failure_step(reporter: InstallReporter | None) -> tuple[int, int, str]:
-    if reporter is None:
-        return 0, 0, ""
-    name = reporter.failed_operation or ""
-    operations = [op for op in reporter._operations() if op != "Roll back"]
-    denom = max(getattr(reporter, "_planned_total", 0), len(operations))
-    if name and name in operations:
-        return operations.index(name) + 1, denom, name
-    return 0, denom, name
+ if reporter is None:
+  return 0, 0, ""
+ name = reporter.failed_operation or ""
+ operations = [op for op in reporter._operations() if op != "Roll back"]
+ denom = max(getattr(reporter, "_planned_total", 0), len(operations))
+ if name and name in operations:
+  return operations.index(name) + 1, denom, name
+ return 0, denom, name
 
 
 def _write_named_artifact(project: Path, relative: str, text: str) -> None:
-    path = Path(project) / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if not text.endswith("\n"):
-        text += "\n"
-    path.write_text(text, encoding="utf-8")
+ path = Path(project) / relative
+ path.parent.mkdir(parents=True, exist_ok=True)
+ if not text.endswith("\n"):
+  text += "\n"
+ path.write_text(text, encoding="utf-8")
 
 
 def format_install_failure_panel(
-    *,
-    step_index: int,
-    step_total: int,
-    step_name: str,
-    cause: str,
-    cause_on_checklist: bool,
-    issue_url: str,
-    repository: str,
-    project: Path | None,
-    prompt: str,
-    unicode: bool,
-    color: bool,
-    intensity: bool,
-    hyperlinks: bool,
-    copied: bool,
-    session_id: str | None = None,
+ *,
+ step_index: int,
+ step_total: int,
+ step_name: str,
+ cause: str,
+ cause_on_checklist: bool,
+ issue_url: str,
+ repository: str,
+ project: Path | None,
+ prompt: str,
+ unicode: bool,
+ color: bool,
+ intensity: bool,
+ hyperlinks: bool,
+ copied: bool,
+ session_id: str | None = None,
 ) -> str:
-    """Failure panel: headline, report option, and a prompt between horizontal rules."""
-    glyph = status_glyph("fail", unicode=unicode)
-    if step_index and step_total and step_name:
-        headline = f"Installation failed at step {step_index}/{step_total}: {step_name}"
-    elif step_name:
-        headline = f"Installation failed: {step_name}"
-    else:
-        headline = "Installation failed"
-    lines = [
-        "",
-        "  "
-        + _report_style(glyph, "1;91", enabled=color, intensity=intensity)
-        + " "
-        + _report_style(headline, "1;91", enabled=color, intensity=intensity),
-        "",
-    ]
-    if cause and not cause_on_checklist and step_name != cause:
-        prefix = "  └─ " if unicode else "  +- "
-        lines.append(prefix + strip_controls(cause.splitlines()[0]))
-        lines.append("")
-    if step_name != cause:
-        for extra in cause.splitlines()[1:] if cause else []:
-            if extra.startswith("!") or extra.startswith("Fix:"):
-                lines.append("  " + strip_controls(extra))
-    short = (
-        f"https://github.com/{repository}/issues/new?template=chaos-engine-installer.yml"
-    )
-    if project is not None:
-        if session_id:
-            report_display = str(session_failure_report_path(project, session_id))
-            prompt_display = str(session_agent_prompt_path(project, session_id))
-        else:
-            report_display = str((Path(project).resolve() / FAILURE_REPORT_RELATIVE).resolve())
-            prompt_display = str((Path(project).resolve() / AGENT_PROMPT_RELATIVE).resolve())
-    else:
-        report_display = FAILURE_REPORT_RELATIVE
-        prompt_display = AGENT_PROMPT_RELATIVE
-    if "issues/new?" not in issue_url:
-        lines.append("  1. GitHub issue:")
-        lines.append(issue_url)
-        if project is not None:
-            lines.append("     " + report_display)
-    elif hyperlinks:
-        link = osc8(issue_url, "Open pre-filled GitHub issue")
-        lines.append("  1. Report upstream: " + link)
-        lines.append("     " + report_display)
-    elif project is None:
-        lines.append("  1. Report upstream:")
-        lines.append(issue_url)
-    else:
-        lines.append("  1. Report upstream: " + short)
-        lines.append("     " + report_display)
-        hint = _gh_issue_hint(repository, report_path=report_display)
-        if hint:
-            lines.append("     " + hint)
-    option_head = "2. Fix locally with your agent"
-    if copied:
-        option_head += " · copied to clipboard" if unicode else " | copied to clipboard"
-    option_head += " · paste" if unicode else " | paste"
-    if os.name == "nt":
-        rerun_hint = "(re-run with '$env:CHAOS_ENGINE_COPY_PROMPT=1' or --copy-prompt to print inline)"
-    else:
-        rerun_hint = "(re-run with '... | bash -s -- --copy-prompt' or CHAOS_ENGINE_COPY_PROMPT=1 to print inline)"
-    term_width = max(40, shutil.get_terminal_size(fallback=(80, 24)).columns)
-    lines.extend(
-        textwrap.wrap(
-            option_head,
-            width=term_width,
-            initial_indent="  ",
-            subsequent_indent="     ",
-            break_long_words=False,
-            break_on_hyphens=False,
-        )
-        or ["  " + option_head]
-    )
-    # Keep resolved absolute path on one unwrapped line so directory spaces never split it.
-    lines.append("     " + prompt_display)
-    lines.extend(
-        textwrap.wrap(
-            rerun_hint,
-            width=term_width,
-            initial_indent="     ",
-            subsequent_indent="     ",
-            break_long_words=False,
-            break_on_hyphens=False,
-        )
-        or ["     " + rerun_hint]
-    )
-    inline = os.environ.get("CHAOS_ENGINE_VERBOSE") == "1" or os.environ.get(
-        "CHAOS_ENGINE_COPY_PROMPT", ""
-    ) in {"1", "inline", "osc52"}
-    if inline:
-        rule = ("─" if unicode else "-") * 72
-        body = prompt if prompt.endswith("\n") else prompt + "\n"
-        lines.append(rule)
-        lines.append(body.rstrip("\n"))
-        lines.append(rule)
-    if color and lines:
-        lines[-1] = lines[-1] + "\x1b[0m"
-    lines.append("")
-    return "\n".join(lines)
+ """Failure panel: headline, report option, and a prompt between horizontal rules."""
+ glyph = status_glyph("fail", unicode=unicode)
+ if step_index and step_total and step_name:
+  headline = f"Installation failed at step {step_index}/{step_total}: {step_name}"
+ elif step_name:
+  headline = f"Installation failed: {step_name}"
+ else:
+  headline = "Installation failed"
+ lines = [
+ "",
+ "  "
+ + _report_style(glyph, "1;91", enabled=color, intensity=intensity)
+ + " "
+ + _report_style(headline, "1;91", enabled=color, intensity=intensity),
+ "",
+ ]
+ if cause and not cause_on_checklist and step_name != cause:
+  prefix = "  └─ " if unicode else "  +- "
+  lines.append(prefix + strip_controls(cause.splitlines()[0]))
+  lines.append("")
+ if step_name != cause:
+  for extra in cause.splitlines()[1:] if cause else []:
+   if extra.startswith("!") or extra.startswith("Fix:"):
+    lines.append("  " + strip_controls(extra))
+ short = (
+ f"https://github.com/{repository}/issues/new?template=chaos-engine-installer.yml"
+ )
+ if project is not None:
+  if session_id:
+   report_display = str(session_failure_report_path(project, session_id))
+   prompt_display = str(session_agent_prompt_path(project, session_id))
+  else:
+   report_display = str((Path(project).resolve() / FAILURE_REPORT_RELATIVE).resolve())
+   prompt_display = str((Path(project).resolve() / AGENT_PROMPT_RELATIVE).resolve())
+ else:
+  report_display = FAILURE_REPORT_RELATIVE
+  prompt_display = AGENT_PROMPT_RELATIVE
+ if "issues/new?" not in issue_url:
+  lines.append("  1. GitHub issue:")
+  lines.append(issue_url)
+  if project is not None:
+   lines.append("     " + report_display)
+ elif hyperlinks:
+  link = osc8(issue_url, "Open pre-filled GitHub issue")
+  lines.append("  1. Report upstream: " + link)
+  lines.append("     " + report_display)
+ elif project is None:
+  lines.append("  1. Report upstream:")
+  lines.append(issue_url)
+ else:
+  lines.append("  1. Report upstream: " + short)
+  lines.append("     " + report_display)
+  hint = _gh_issue_hint(repository, report_path=report_display)
+  if hint:
+   lines.append("     " + hint)
+ option_head = "2. Fix locally with your agent"
+ if copied:
+  option_head += " · copied to clipboard" if unicode else " | copied to clipboard"
+ option_head += " · paste" if unicode else " | paste"
+ if os.name == "nt":
+  rerun_hint = "(re-run with '$env:CHAOS_ENGINE_COPY_PROMPT=1' or --copy-prompt to print inline)"
+ else:
+  rerun_hint = "(re-run with '... | bash -s -- --copy-prompt' or CHAOS_ENGINE_COPY_PROMPT=1 to print inline)"
+ term_width = max(40, shutil.get_terminal_size(fallback=(80, 24)).columns)
+ lines.extend(
+ textwrap.wrap(
+ option_head,
+ width=term_width,
+ initial_indent="  ",
+ subsequent_indent="     ",
+ break_long_words=False,
+ break_on_hyphens=False,
+ )
+ or ["  " + option_head]
+ )
+ # Keep resolved absolute path on one unwrapped line so directory spaces never split it.
+ lines.append("     " + prompt_display)
+ lines.extend(
+ textwrap.wrap(
+ rerun_hint,
+ width=term_width,
+ initial_indent="     ",
+ subsequent_indent="     ",
+ break_long_words=False,
+ break_on_hyphens=False,
+ )
+ or ["     " + rerun_hint]
+ )
+ inline = os.environ.get("CHAOS_ENGINE_VERBOSE") == "1" or os.environ.get(
+ "CHAOS_ENGINE_COPY_PROMPT", ""
+ ) in {"1", "inline", "osc52"}
+ if inline:
+  rule = ("─" if unicode else "-") * 72
+  body = prompt if prompt.endswith("\n") else prompt + "\n"
+  lines.append(rule)
+  lines.append(body.rstrip("\n"))
+  lines.append(rule)
+ if color and lines:
+  lines[-1] = lines[-1] + "\x1b[0m"
+ lines.append("")
+ return "\n".join(lines)
 
 
 # detect_install_hosts is defined canonically in bootstrap_parts/03.py.

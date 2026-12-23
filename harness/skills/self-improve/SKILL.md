@@ -19,7 +19,7 @@ Full procedure and retrospective format: [references/session-procedure.md](refer
 | Harness (skills, hooks, stores, installer/doctor) | GitHub issue only (never local queue or chat) | [activation.md](references/activation.md) |
 | Product (enhancements for product under dev) | Queued issues via `learning.py --track product` | [product-track.md](references/product-track.md) |
 
-- Taxonomy: [observation-taxonomy.md](references/observation-taxonomy.md). Adopt/reject: [research-adopt-reject.md](references/research-adopt-reject.md). Meta-calibration: [meta-skill-calibration.md](references/meta-skill-calibration.md). Skill sync: [cross-agent-skill-sync.md](references/cross-agent-skill-sync.md). Trace-to-skill: [trace-to-skill-and-placement.md](references/trace-to-skill-and-placement.md).
+- Taxonomy: [observation-taxonomy.md](references/observation-taxonomy.md). Adopt/reject: [research-adopt-reject.md](references/research-adopt-reject.md). Meta-calibration: [meta-skill-calibration.md](references/meta-skill-calibration.md). Skill sync: [cross-agent-skill-sync.md](references/cross-agent-skill-sync.md). Trace-to-skill: [trace-to-skill-and-placement.md](references/trace-to-skill-and-placement.md). Rule promotion: [owner-gated-rule-promotion.md](references/owner-gated-rule-promotion.md).
 - Roadmap: [self-improve-master-plan.md](../../references/harness-learn.md#chaosengine-self-improve-master-plan). Firewall: [context-firewall.md](../../references/context-firewall.md).
 - Offline cadence: `meta_optimize.py review` ([meta-optimize](../../references/meta-optimize.md)); opt-in PRs: `draft_skill_pr.py` ([draft-skill-pr](../../references/draft-skill-pr.md)).
 

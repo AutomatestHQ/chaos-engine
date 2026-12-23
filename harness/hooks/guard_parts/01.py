@@ -105,7 +105,7 @@ def _format_triage_lines(threads: object, bots: object) -> str:
             snip = f": {item['body']}" if item.get("body") else ""
             lines.append(f"- bot {who}{snip}")
     return ("\n" + "\n".join(lines)) if lines else ""
-def merge_readiness_reason(snapshot: Mapping) -> str:
+def merge_readiness_reason(snapshot: Mapping, *, admin_receipt_verified: bool = False) -> str:
     """Empty when merge is allowed. A denial when checks or review threads are not ready.
     A pending check is not success. An empty check list has not finished.
     A skipped required check is not success. When at least one check is
@@ -133,7 +133,7 @@ def merge_readiness_reason(snapshot: Mapping) -> str:
         and str(snapshot.get("reviewDecision") or "").strip().upper()
         not in {"CHANGES_REQUESTED", "REVIEW_REQUIRED"}
     )
-    if state in {"DRAFT", "DIRTY"} or (state == "BLOCKED" and not merge_queue_enqueue):
+    if state in {"DRAFT", "DIRTY"} or (state == "BLOCKED" and not merge_queue_enqueue and not admin_receipt_verified):
         return "ChaosEngine refused gh pr merge: merge state is " + state + "."
     if snapshot.get("baseHasMergeQueue") is True and snapshot.get("hasDeleteBranchFlag") is True:
         return (
@@ -160,9 +160,13 @@ def merge_readiness_reason(snapshot: Mapping) -> str:
         )
     checks = snapshot.get("checks")
     if not isinstance(checks, list) or not checks:
+        if admin_receipt_verified:
+            return ""
         if isinstance(checks, list) and state == "CLEAN" and snapshot.get("repoHasWorkflows") is False:
             return ""
         return "ChaosEngine refused gh pr merge: CI checks have not finished."
+    if admin_receipt_verified:
+        return ""
     checks = _collapse_superseded_checks(checks)
     required_present = any(
         isinstance(check, Mapping) and check.get("isRequired") is True for check in checks
@@ -1377,7 +1381,24 @@ def _consume_runner_reclaim_waiver(snapshot: Mapping) -> None:
         p.write_text(json.dumps(w, indent=2) + "\n", encoding="utf-8")
     except OSError:
         pass
-def merge_before_ready_reason(command: str, probe=None, *, cwd: Path | None = None) -> str:
+def _admin_merge_waiver_ok(part: str, normalized: list[str], cwd: Path, already_verified: bool) -> bool:
+    path = Path(__file__).resolve().with_name("guard_policies") / "admin_receipt.py"
+    if not path.is_file():
+        return False
+    try:
+        mod = _ce_load_module("_ce_guard_policy_admin_receipt", path, cache=True)
+        parsed = mod._parse_gh_merge(normalized)
+    except Exception:
+        return False
+    if not parsed or parsed.get("error") or parsed.get("has_squash") or parsed.get("has_rebase") or not parsed.get("has_admin"):
+        return False
+    if already_verified:
+        return True
+    try:
+        return mod.admin_merge_block((part,), cwd) == ""
+    except Exception:
+        return False
+def merge_before_ready_reason(command: str, probe=None, *, cwd: Path | None = None, admin_receipt_verified: bool = False) -> str:
     """Refuse ``gh pr merge`` until the required checks are ready and review threads are resolved.
     A skipped or neutral check outside the required set does not block. A failed,
     cancelled, or pending check blocks when it is required and when no check is
@@ -1430,7 +1451,8 @@ def merge_before_ready_reason(command: str, probe=None, *, cwd: Path | None = No
             snapshot = dict(snapshot)
             snapshot["hasStrategyFlag"] = has_strategy
             snapshot["hasDeleteBranchFlag"] = has_delete_branch
-        reason = merge_readiness_reason(snapshot)
+        admin_waiver = _admin_merge_waiver_ok(part, normalized, part_cwd, admin_receipt_verified)
+        reason = merge_readiness_reason(snapshot, admin_receipt_verified=admin_waiver)
         if reason:
             return reason
         if _snapshot_has_confirmed_reclaim(snapshot):

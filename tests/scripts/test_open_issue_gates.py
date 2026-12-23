@@ -64,7 +64,7 @@ class OpenIssueGateTests(unittest.TestCase):
       self.assertEqual("HEALTHY", cold_start()["doctor"])
       payload = pairing_payload(spki="d" * 64, next_spki="e" * 64)
       self.assertTrue(accept_pin(payload, "e" * 64))
-      self.assertEqual(8, len(load_retired(ROOT)))
+      self.assertEqual(10, len(load_retired(ROOT)))
       self.assertEqual([], prune_retired(ROOT / "harness" / "skills", dry_run=True)["removed"])
       self.assertTrue(prune_orphans(["a"] * 6, manifests_ok=True)["aborted"])
       exported = export_gemini_portable(root / "gem", ROOT)

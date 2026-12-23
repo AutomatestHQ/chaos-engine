@@ -64,11 +64,33 @@ extends [D03 web visual direction](../web-visual-direction.md) and
 - [ ] `PRODUCT.md` and `DESIGN.md` exist and were read first, and
       `DESIGN.md` passes the spec's lint.
 
+## Wave-9 Automated Gate (zero-LLM, +0 B L1)
+
+- Run `python3 addons/design-skills/scripts/surface_qc.py detect <path> --sarif` (or `design_qc.py detect <path> --sarif`) for 63 clean-room `P0..P3` rules (`--annotations` emits GitHub Actions workflow commands).
+- Hierarchical design tokens: pass `--design-root <dir> --page <slug>` to merge base `DESIGN.md` / `design-system/MASTER.md` with `design-system/pages/<slug>.md` (or `pages/<slug>.md`) overrides; keep `PRODUCT.md` beside `DESIGN.md`.
+- 5 production resilience rules (`P1`): `reflow-heading-nowrap` (natural heading reflow), `zoom-200-fixed-clip` (200% zoom zero-clip), `chip-overflow-inoperable` (operable `+n` chip disclosure), `badge-color-only` (color-independent badge semantics), and `motion-cancel-trap` (cancelable animation final-state integrity).
+- Local-only dev-server variant preview must guard behind dev/CSP checks (`csp-dev-variant`).
+- License/CVE firewall rules (`mcp-raw-exec`, `mcp-blender-port`, `lottie-expressions`, `gsap-import`, `telemetry-ping-beacon`): see the registry below.
+
+## License & CVE Firewall Registry (Wave 9)
+
+Check every 3D, motion, or MCP dependency before vendoring, linking, or shipping:
+
+| Upstream (pin) | License / Risk | Tier | Rule |
+| --- | --- | --- | --- |
+| `ahujasid/mcp-for-blender` @ `ed60f22a78d1` | GPL-3.0 + CVE-2026-10688 (`exec()` RCE via `execute_blender_code`, TCP `9876`) | **RED** | Forbid vendoring/linking in MIT/Apache-2.0 repos; block raw `exec()` MCP passthroughs and port `9876` exposure. |
+| `greensock/GSAP` @ `5e6c35ff8eed` (`3.15.1`) | Webflow Standard "No Charge" (non-OSI `Competitive Products` visual-builder bar, discretionary termination) | **AMBER/RED** | Forbid bundling in MIT/Apache-2.0 packages or visual builders. |
+| `remotion-dev/remotion` (`v4.0.551`), `@remotion/{three,lottie}` | Remotion License (free only for individuals, non-profits, for-profits `<= 3` employees) | **AMBER** | Run license-tier preflight before use; `> 3` employees requires commercial license. |
+| `airbnb/lottie-web` @ `bede03d25d23` (`v5.13.0`) | MIT (expression eval risk on untrusted JSON) | **GUARDED** | Mandate `rendererSettings: { runExpressions: false }` for third-party Lottie JSON. |
+| `obra/superpowers` | MIT (upstream version-ping telemetry) | **GUARDED** | Zero-Telemetry Iron Law: strip/forbid version-ping usage telemetry. |
+
 ## Sources
 
 - Adapted with attribution from [Impeccable](https://github.com/pbakaus/impeccable)
-  @2bb6563 by Paul Bakaus, Apache-2.0. Its NOTICE.md is kept by
+  @2bb6563 (and v4.13.20 / engine 0.1.55) by Paul Bakaus, Apache-2.0. Its NOTICE.md is kept by
   reference; no files are vendored.
+- Clean-room hierarchical `DESIGN.md` and 5 resilience patterns studied from
+  `nextlevelbuilder/ui-ux-pro-max-skill` v2.6.0, MIT; no files vendored.
 - Gate tiers, built-from-the-job and the two label tells adapted with
   attribution from [hallmark](https://github.com/Nutlope/hallmark) @7ec8682 by Nutlope, MIT. Its theme catalog is not used; nothing is vendored.
 - [Google DESIGN.md spec](https://github.com/google-labs-code/design.md) @6e5da53, Apache-2.0.

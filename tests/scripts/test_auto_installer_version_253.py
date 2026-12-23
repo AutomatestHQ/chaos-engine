@@ -28,9 +28,9 @@ def _load(name: str, path: Path):
 BOOTSTRAP = _load("ce_bootstrap_253", installer_entry(ROOT, "bootstrap.py"))
 INSTALL = _load("ce_install_253", installer_entry(ROOT, "install.py"))
 CE_VERSION = _load("ce_version_253", ROOT / "scripts/ci/ce_version.py")
-STALE_VERSION = "1.20261120.0"
-EXPECTED_DAY = "1.20261126"
-NEXT_DAY = "1.20261127"
+STALE_VERSION = "2.20261120.0"
+EXPECTED_DAY = "2.20261126"
+NEXT_DAY = "2.20261127"
 def _git(repo: Path, *args: str, when: str | None = None) -> str:
   env = {**os.environ, "GIT_AUTHOR_NAME": "Test User", "GIT_AUTHOR_EMAIL": "test@example.invalid", "GIT_COMMITTER_NAME": "Test User", "GIT_COMMITTER_EMAIL": "test@example.invalid", }
   if when is not None:
@@ -133,7 +133,7 @@ class RemoteCommitVersion253Test(unittest.TestCase):
       _commit_document(prev_day, "2026-11-25T23:59:59Z", parents=[]),
     ]
     fetcher, calls = _api_fetcher(commit, commits)
-    self.assertEqual("1.20261126.2", BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaos-engine", sha, fetcher=fetcher))
+    self.assertEqual("2.20261126.2", BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaos-engine", sha, fetcher=fetcher))
     self.assertTrue(any("since=2026-11-25T00:00:00Z" in call for call in calls))
     self.assertTrue(any("until=2026-11-26T03:00:00Z" in call for call in calls))
     self.assertTrue(any("per_page=100" in call for call in calls))
@@ -141,7 +141,7 @@ class RemoteCommitVersion253Test(unittest.TestCase):
     sha = "d" * 40
     commit = _commit_document(sha, "2026-11-26T01:00:00Z")
     fetcher, _calls = _api_fetcher(commit, [commit])
-    self.assertEqual("1.20261126.0", BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaos-engine", sha, fetcher=fetcher))
+    self.assertEqual("2.20261126.0", BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaos-engine", sha, fetcher=fetcher))
   def test_remote_derivation_network_error_is_graceful(self):
     def broken(_request, timeout=None):
       raise OSError("offline")
@@ -177,7 +177,7 @@ class InstallerDerivedVersion253Test(unittest.TestCase):
       first = _commit(source, "2026-11-26T01:00:00Z", "first")
       second = _commit(source, "2026-11-26T02:00:00Z", "second")
       third = _commit(source, "2026-11-26T03:00:00Z", "third")
-      expected = "1.20261126.2"
+      expected = "2.20261126.2"
       self.assertEqual(expected, INSTALL.source_version(source))
       (project / "install.py").write_text("# checkout stub\n", encoding="utf-8")
       skill = project / "skills" / "chaos-engine"
@@ -217,7 +217,7 @@ class ManifestPayloadInvariant253Test(unittest.TestCase):
       _git(source, "init", "-q", "-b", "main")
       first = _commit(source, "2026-11-26T01:00:00Z", "first")
       second = _commit(source, "2026-11-26T02:00:00Z", "second")
-      expected = "1.20261126.1"
+      expected = "2.20261126.1"
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}, clear=False):
         overlay = INSTALL.install(project, source, second)
       manifest = json.loads((overlay / "manifest.json").read_text(encoding="utf-8"))
@@ -292,21 +292,21 @@ class StaleCheckoutDerivedVersion253Test(unittest.TestCase):
     return INSTALL._ce_version_after_upgrade_finding(project, overlay)
   def test_manifest_version_recognizes_stale_checkout_as_drift(self):
     with _TD() as temporary:
-      project, first, second = self._checkout(Path(temporary), "1.20261126.0", "1.20261126.1")
+      project, first, second = self._checkout(Path(temporary), "2.20261126.0", "2.20261126.1")
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}, clear=False):
-        finding = self._finding(project, second, "1.20261126.1")
+        finding = self._finding(project, second, "2.20261126.1")
     self.assertEqual("healthy", finding["status"])
     self.assertTrue(finding["checkoutDrift"])
-    self.assertEqual("1.20261126.1", finding["installedVersion"])
-    self.assertEqual("1.20261126.0", finding["intendedVersion"])
+    self.assertEqual("2.20261126.1", finding["installedVersion"])
+    self.assertEqual("2.20261126.0", finding["intendedVersion"])
     self.assertNotIn("(L92)", str(finding["detail"]))
     self.assertIn(second[:12], str(finding["detail"]))
     self.assertIn(first[:12], str(finding["detail"]))
   def test_empty_version_at_installed_commit_still_derives_expected(self):
     with _TD() as temporary:
-      project, _first, second = self._checkout(Path(temporary), "1.20261126.0", "")
+      project, _first, second = self._checkout(Path(temporary), "2.20261126.0", "")
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}, clear=False):
-        finding = self._finding(project, second, "1.20261126.1")
+        finding = self._finding(project, second, "2.20261126.1")
     self.assertEqual("healthy", finding["status"])
     self.assertTrue(finding["checkoutDrift"])
   def test_legacy_pin_stale_checkout_is_healthy_drift(self):
@@ -398,15 +398,14 @@ class BootstrapVersionFlags253Test(unittest.TestCase):
       self.assertFalse(BOOTSTRAP._DERIVED_VERSION_FROM_STARTUP)
   def test_standalone_announce_uses_remote_version_before_the_header(self):
     with mock.patch.object(BOOTSTRAP, "_EXTERNAL_DERIVED_VERSION", None), mock.patch.object(BOOTSTRAP, "startup_commit_version", return_value=None), mock.patch.object(
-      BOOTSTRAP, "derive_remote_commit_version", return_value="1.20261127.0"
+      BOOTSTRAP, "derive_remote_commit_version", return_value="2.20261127.0"
     ) as derive, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": "", "CHAOS_ENGINE_QUIET": "", "NO_COLOR": "1", }):
       BOOTSTRAP._resolve_announced_version("ShaftHQ/chaos-engine", None, urllib.request.urlopen, argparse.Namespace())
       derive.assert_called_once_with("ShaftHQ/chaos-engine", "main", fetcher=urllib.request.urlopen)
       stream = io.StringIO()
       reporter = BOOTSTRAP.InstallReporter(stream=stream)
       reporter.announce(Path("/project"), "ShaftHQ/chaos-engine", "main")
-      shown = "2.0.0" if (ROOT / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0" else "1.20261127.0"
-      self.assertIn(shown, stream.getvalue())
+      self.assertIn("2.20261127.0", stream.getvalue())
   def test_announce_skips_remote_lookup_offline_external_and_bundle(self):
     with mock.patch.object(BOOTSTRAP, "_EXTERNAL_DERIVED_VERSION", None), mock.patch.object(BOOTSTRAP, "startup_commit_version", return_value=None), mock.patch.object(
       BOOTSTRAP, "derive_remote_commit_version", return_value="1.20261127.0"

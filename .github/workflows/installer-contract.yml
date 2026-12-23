@@ -239,10 +239,55 @@ jobs:
           retention-days: 7
 
   contract-macos:
-    name: macos-latest batched contract cells
+    name: ${{ matrix.os }} ${{ matrix.mode }} ${{ matrix.context }}
     # Decoupled from starved macos-latest arm64 pool (2x 15m reclaim); matches ci.yml Core macos-15-intel.
+    # Uses matrix.timeout (35/35/30/30) because fresh shaft-dev takes 18.0-20.8m on macos-15-intel.
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            mode: fresh
+            context: shaft-dev
+            framework: none
+            timeout: 35
+            output: json
+            config_source: project+local
+            scope: both
+            instructions_mode: merge
+            pre_existing: none
+          - os: macos-latest
+            mode: upgrade
+            context: consumer-shaft
+            framework: cucumber
+            timeout: 35
+            output: tty-pty
+            config_source: none
+            scope: user
+            instructions_mode: merge
+            pre_existing: rich
+          - os: macos-latest
+            mode: fresh
+            context: empty
+            framework: none
+            timeout: 30
+            output: log
+            config_source: project
+            scope: project
+            instructions_mode: replace
+            pre_existing: rich
+          - os: macos-latest
+            mode: upgrade
+            context: harness-dev
+            framework: none
+            timeout: 30
+            output: json
+            config_source: user
+            scope: project
+            instructions_mode: merge
+            pre_existing: none
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -253,48 +298,51 @@ jobs:
           python-version: "3.14"
 
       - name: Cache Maven repository
+        if: matrix.context == 'consumer-shaft' || matrix.context == 'maven-not-shaft' || matrix.context == 'shaft-dev'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/m2-repository
-          key: maven-${{ runner.os }}-batch-${{ hashFiles('scripts/ci/installer_contract_cell.py') }}
+          key: maven-${{ runner.os }}-${{ matrix.context }}-${{ hashFiles('scripts/ci/installer_contract_cell.py') }}
           restore-keys: |
+            maven-${{ runner.os }}-${{ matrix.context }}-
             maven-${{ runner.os }}-batch-
             maven-${{ runner.os }}-
 
-      - name: Batched macOS contract cells
+      - name: Installer contract cell
         shell: bash
         env:
           CHAOS_ENGINE_MAVEN_REPO_LOCAL: ${{ runner.temp }}/m2-repository
         run: |
-          cat > "$RUNNER_TEMP/macos-contract-batch.json" <<'JSON'
-          [
-            {"os":"macos-latest","mode":"fresh","context":"shaft-dev","framework":"none","timeout":35,"output":"json","config_source":"project+local","scope":"both","instructions_mode":"merge","pre_existing":"none"},
-            {"os":"macos-latest","mode":"upgrade","context":"consumer-shaft","framework":"cucumber","timeout":35,"output":"tty-pty","config_source":"none","scope":"user","instructions_mode":"merge","pre_existing":"rich"},
-            {"os":"macos-latest","mode":"fresh","context":"empty","framework":"none","timeout":30,"output":"log","config_source":"project","scope":"project","instructions_mode":"replace","pre_existing":"rich"},
-            {"os":"macos-latest","mode":"upgrade","context":"harness-dev","framework":"none","timeout":30,"output":"json","config_source":"user","scope":"project","instructions_mode":"merge","pre_existing":"none"}
-          ]
-          JSON
           python scripts/ci/installer_contract_cell.py \
-            --batch "$RUNNER_TEMP/macos-contract-batch.json" \
-            --log-dir "${{ runner.temp }}/installer-contract-macos-logs" < /dev/null
+            --mode "${{ matrix.mode }}" \
+            --context "${{ matrix.context }}" \
+            --framework "${{ matrix.framework }}" \
+            --timeout-minutes "${{ matrix.timeout }}" \
+            --output "${{ matrix.output }}" \
+            --config-source "${{ matrix.config_source }}" \
+            --scope "${{ matrix.scope }}" \
+            --instructions-mode "${{ matrix.instructions_mode }}" \
+            --pre-existing "${{ matrix.pre_existing }}" \
+            --path-case "${{ matrix.path_case || 'plain' }}" \
+            --stdout "${{ matrix.stdout || 'inherited' }}" \
+            > "${{ runner.temp }}/installer-contract-cell.log" 2>&1 < /dev/null
 
-      - name: Tail batched macOS logs on failure
+      - name: Tail cell log on failure
         if: failure()
         shell: bash
         run: |
-          for log in "${{ runner.temp }}/installer-contract-macos-logs"/*.log; do
-            if [ -f "$log" ]; then
-              echo "::group::$log (tail -n 120)"
-              tail -n 120 "$log"
-              echo "::endgroup::"
-            fi
-          done
+          log="${{ runner.temp }}/installer-contract-cell.log"
+          if [ -f "$log" ]; then
+            echo "::group::installer-contract-cell.log (tail -n 120)"
+            tail -n 120 "$log"
+            echo "::endgroup::"
+          fi
 
-      - name: Upload batched macOS cell logs
+      - name: Upload cell log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: installer-contract-macos-latest-batched
-          path: ${{ runner.temp }}/installer-contract-macos-logs/*.log
+          name: installer-contract-${{ matrix.os }}-${{ matrix.mode }}-${{ matrix.context }}-${{ matrix.framework }}
+          path: ${{ runner.temp }}/installer-contract-cell.log
           if-no-files-found: warn
           retention-days: 7

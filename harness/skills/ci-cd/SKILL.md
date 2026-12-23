@@ -6,27 +6,27 @@ license: MIT
 
 # CI/CD tiers and PR merge time
 
-Fix loop, then slowest leg. [Playbook](references/ci-cd-playbook.md); [GHA](references/github-actions-workflows.md); [Triage & #946 live pre-flight](references/pr-ci-triage.md); [Quotas](references/ci-triage-and-runner-quotas.md); [Deps](references/release-and-dependency-hygiene.md); [Flags](references/feature-flags-and-migrations.md); [Local hub](references/local-ci-scheduler-hub.md); [Heal-CI](references/heal-ci.md).
+Fix loop, then slowest leg. [Playbook](references/ci-cd-playbook.md); [GHA](references/github-actions-workflows.md); [Triage & #946 live pre-flight](references/pr-ci-triage.md); [Quotas](references/ci-triage-and-runner-quotas.md); [Deps](references/release-and-dependency-hygiene.md); [Flags](references/feature-flags-and-migrations.md); [Local hub](references/local-ci-scheduler-hub.md); [Heal-CI](references/heal-ci.md); [PR delivery](references/pr-delivery-workflow.md).
 
 ## Decide
 
-| Question | Move |
-| --- | --- |
-| Gate p90 >10m or open->merge >15m | Measure; move slowest leg off PR tier |
-| Leg >5m, 0 PR-only breaks (~20-30 runs), main runs it | Push-to-main/nightly |
-| Unused layer | Keep unless repeated waste |
-| Post-merge red | Roll forward. One tracker. Never auto-revert |
-| Release publish | Hard gate before; `continue-on-error` only after |
-| Privileged workflow | `pull_request_target`/`workflow_run` never check out PR code |
+|Question|Move|
+|-|-|
+|Gate p90 >10m or open->merge >15m|Measure; move slowest leg off PR tier|
+|Leg >5m, 0 PR-only breaks (~20-30 runs), main runs it|Push-to-main/nightly|
+|Unused layer|Keep unless repeated waste|
+|Post-merge red|Roll forward. One tracker. Never auto-revert|
+|Release publish|Hard gate before; `continue-on-error` only after|
+|Privileged workflow|`pull_request_target`/`workflow_run` never check out PR code|
 
 ## Tiers
 
-| Tier | Runs | Rule |
-| --- | --- | --- |
-| PR | path-filtered build, unit, lint, governance | blockers only |
-| Push main | same filters, never cancelled, slow OS/E2E | 1 tracker, auto-close |
-| Nightly | full cross-OS, live, security, EAP | tracker, no `Closes` |
-| Release | full verify | never weakened |
+|Tier|Runs|Rule|
+|-|-|-|
+|PR|path-filtered build, unit, lint, governance|blockers only|
+|Push main|same filters, never cancelled, slow OS/E2E|1 tracker, auto-close|
+|Nightly|full cross-OS, live, security, EAP|tracker, no `Closes`|
+|Release|full verify|never weakened|
 
 ## Iron rules
 

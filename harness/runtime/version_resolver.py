@@ -71,11 +71,7 @@ def _repo_is_shallow(root: Path) -> bool:
     except OSError:
         return False
     return False
-def derive_commit_version(root: Path, *, major: int = 1, ref: str = "HEAD") -> str:
-    if major == 1:
-        pin = _version_file(root)
-        if pin == "2.0.0" or pin.startswith("2."):
-            major = 2
+def derive_commit_version(root: Path, *, major: int = 2, ref: str = "HEAD") -> str:
     if major < 1:
         raise ValueError("major must be >= 1")
     if shutil.which("git") is None:
@@ -160,7 +156,7 @@ def derive_remote_commit_version(
     repository: str = _DEFAULT_REPOSITORY,
     ref: str = "main",
     *,
-    major: int = 1,
+    major: int = 2,
     fetcher=None,
 ) -> str | None:
     """GitHub first-parent index. Bearer only when GITHUB_TOKEN or GH_TOKEN is set."""
@@ -252,9 +248,6 @@ def resolve_version(
 ) -> VersionResolution:
     """override, local git, manifest, remote GitHub, then offline fallback."""
     root = Path(root)
-    static = _version_file(root)
-    if static == "2.0.0":
-        return VersionResolution(static, "launch-pin", False)
     override = (os.environ.get(_DERIVED_VERSION_ENV) or "").strip()
     if valid_commit_version(override):
         return VersionResolution(override, "override", False)
@@ -273,7 +266,7 @@ def resolve_version(
         if remote:
             return VersionResolution(remote, "remote-github", False)
     static = _version_file(root)
-    if static and not valid_commit_version(static):
+    if static and static != "2.0.0" and not valid_commit_version(static):
         return VersionResolution(static, "legacy-pin", False)
     fallback = static or embedded_fallback
     return VersionResolution(fallback, "offline-fallback", True)

@@ -57,14 +57,14 @@ class VersionFollowsCommit475Test(unittest.TestCase):
     def test_head_beats_a_stale_committed_pin(self):
         repo, _ = self._repo()
         for label in (self.install.resolved_source_version(repo), self.install.overlay_release_version(repo), self.boot.product_version(repo), ):
-            self.assertEqual("1.20261201.2", label)
+            self.assertEqual("2.20261201.2", label)
     def test_each_commit_has_its_own_deterministic_utc_version(self):
         repo, shas = self._repo()
-        expected = ["1.20261129.0", "1.20261201.0", "1.20261201.1", "1.20261201.2"]
+        expected = ["2.20261129.0", "2.20261201.0", "2.20261201.1", "2.20261201.2"]
         for _ in range(2):
             self.assertEqual(expected, [self.install.derive_commit_version(repo, ref=s) for s in shas])
             self.assertEqual(expected, [self.boot.derive_commit_version(repo, ref=s) for s in shas])
         subprocess.run(["git", "-C", str(repo), "checkout", "-q", shas[2]], check=True)
-        self.assertEqual("1.20261201.1", self.install.resolved_source_version(repo))
+        self.assertEqual("2.20261201.1", self.install.resolved_source_version(repo))
 if __name__ == "__main__":
     unittest.main()
