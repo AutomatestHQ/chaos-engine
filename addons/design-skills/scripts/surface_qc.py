@@ -554,6 +554,223 @@ def cmd_axebarrier(qc, args) -> int:
 def cmd_uistates(qc, args) -> int:
     hits = _load_web_and_media_qc().audit_ui_state_coverage(Path(args.target))
     return qc.report("uistates", qc.FAIL if hits else qc.PASS, hits=hits)
+# Wave-9 clean-room 63-rule P0..P3 anti-slop, resilience & firewall registry (zero copied upstream source).
+_SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__", ".chaos-engine-state"})
+_LVL = {"P0": "error", "P1": "error", "P2": "warning", "P3": "note"}
+_TOKEN_LINE = re.compile(r"(--[a-zA-Z][\w-]*)\s*[:|]\s*`?([^`|;\n]+?)`?(?:\s*(?:[;|]|$))")
+_PAGE_SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+SLOP_RULES: tuple[tuple[str, str, str, str | None], ...] = (
+    # P0 (8): CVE/license firewall & critical blockers
+    ("mcp-raw-exec", "P0", "Unsanitized exec/execute_blender_code MCP passthrough (CVE-2026-10688)", r"\bexecute_blender_code\b|\bexec\s*\(\s*(?:req|cmd|code|payload|params)\b"),
+    ("mcp-blender-port", "P0", "Hardcoded Blender MCP TCP port 9876 exposure", r"(?:localhost|127\.0\.0\.1|0\.0\.0\.0|:)\s*:?\s*9876\b"),
+    ("lottie-expressions", "P0", "Lottie loader missing rendererSettings runExpressions: false", None),
+    ("gsap-import", "P0", "Non-OSI GSAP import or CDN bundle forbidden in MIT/Apache repos", r"(?:from|require\()\s*['\"]gsap['\"/]|cdn[^\s'\"]*gsap"),
+    ("csp-dev-variant", "P0", "Dev-server variant preview missing production/CSP guard", None),
+    ("zoom-lock", "P0", "Viewport zoom disabled (user-scalable=no or maximum-scale=1)", r"user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\.0+)?\b"),
+    ("eval-dynamic", "P0", "Dynamic eval/new Function sink in UI code", r"\beval\s*\(|\bnew\s+Function\s*\("),
+    ("danger-html", "P0", "Unescaped HTML injection sink (dangerouslySetInnerHTML/innerHTML)", r"\bdangerouslySetInnerHTML\b|\.innerHTML\s*="),
+    # P1 (17): 5 production resilience rules + WCAG floor a11y
+    ("reflow-heading-nowrap", "P1", "Heading blocks natural text reflow via nowrap/truncate", r"<h[1-6]\b[^>]*\b(?:whitespace-nowrap|truncate)\b"),
+    ("zoom-200-fixed-clip", "P1", "overflow:hidden with fixed px height clips text at 200% zoom", None),
+    ("chip-overflow-inoperable", "P1", "+n chip disclosure on non-interactive element", r"<(?:span|div|p)\b(?![^>]*(?:\brole=['\"]button['\"]|\btabindex=))[^>]*>\s*\+\d+\s*</(?:span|div|p)>"),
+    ("badge-color-only", "P1", "Empty badge/status dot conveys state by color alone", r"<(?:span|div|i)\b(?![^>]*(?:\baria-label=|\baria-hidden=['\"]true['\"]))[^>]*\bclass=['\"][^'\"]*\b(?:badge|status|dot)\b[^'\"]*['\"][^>]*>\s*</(?:span|div|i)>"),
+    ("motion-cancel-trap", "P1", "Animation end listener without cancel fallback or 0s duration", None),
+    ("positive-tabindex", "P1", "Positive tabindex disrupts natural focus order", r"\btabindex\s*=\s*['\"]?\s*[1-9]"),
+    ("outline-none-no-ring", "P1", "outline:none/0 without :focus-visible replacement", None),
+    ("img-missing-alt", "P1", "<img> missing alt attribute", r"<img\b(?![^>]*\balt=)"),
+    ("div-onclick", "P1", "Clickable div/span missing role or tabindex", r"<(?:div|span)\b(?![^>]*(?:\brole=|\btabindex=))[^>]*\bonclick="),
+    ("aria-hidden-focus", "P1", "aria-hidden=true combined with focusable control", r"aria-hidden\s*=\s*['\"]true['\"][^>]*(?:tabindex=['\"]0|href=)"),
+    ("reduced-motion-zero-s", "P1", "prefers-reduced-motion sets 0s instead of 0.01ms", r"prefers-reduced-motion[^}]*\b0s\b"),
+    ("missing-lang-attr", "P1", "<html> root missing lang attribute", r"<html\b(?![^>]*\blang=)"),
+    ("arabic-italic", "P1", "Italic styling applied to Arabic/RTL selector", None),
+    ("arabic-ltr-dir", "P1", "Arabic text wrapped in dir=ltr", r"<[a-z]+\b[^>]*\bdir=['\"]ltr['\"][^>]*>[^<]*[\u0600-\u06FF]"),
+    ("autoplay-unpaused", "P1", "Autoplay media missing muted or controls attribute", r"<(?:video|audio)\b(?![^>]*(?:\bmuted\b|\bcontrols\b))[^>]*\bautoplay\b"),
+    ("low-line-height-body", "P1", "line-height below 1.3 floor", r"\bline-height\s*:\s*(?:0(?:\.\d+)?|1(?:\.[0-2]\d*)?)\s*(?:;|}|$)"),
+    ("font-size-sub-12", "P1", "font-size below 12px readability floor", r"\bfont-size\s*:\s*(?:[0-9]|1[01])(?:\.\d+)?px\b"),
+    # P2 (22): anti-slop visual tells & token discipline
+    ("purple-blue-gradient", "P2", "Generic purple-to-blue gradient tell", r"(?:from|to|via)-(?:purple|violet|indigo)-\d{2,3}[^\n\"']*(?:blue|cyan|sky)-\d{2,3}|linear-gradient\([^)]*(?:purple|violet|indigo|#7c3aed|#8b5cf6|#6366f1)[^)]*(?:blue|cyan|#3b82f6|#06b6d4)"),
+    ("gradient-text", "P2", "Decorative background-clip:text gradient fill", r"background-clip\s*:\s*text|bg-clip-text"),
+    ("nested-card-border", "P2", "Card-in-card nested border layout tell", r"class=['\"][^'\"]*\bcard\b[^'\"]*['\"][^>]*>\s*<(?:div|section|article)\b[^>]*\bcard\b"),
+    ("inter-only-stack", "P2", "Sole Inter default typeface declaration", r"font-family\s*:\s*['\"]?Inter['\"]?\s*(?:;|}|$)"),
+    ("system-font-hero", "P2", "Hero heading uses bare Arial/Helvetica/system-ui default", r"<h1\b[^>]*font-family\s*:\s*['\"]?(?:Arial|Helvetica|system-ui)['\"]?"),
+    ("primitive-hue-token", "P2", "Raw palette hue token in component file", PRIMITIVE_USE.pattern),
+    ("p3-no-srgb-fallback", "P2", "display-p3 colour missing preceding sRGB fallback", None),
+    ("transition-all", "P2", "transition:all animates layout/paint properties blindly", r"transition(?:-property)?\s*:\s*all\b"),
+    ("ease-in-ui", "P2", "ease-in timing makes UI feel sluggish", r"(?:transition|animation)(?:-timing-function)?\s*:[^;}]*\bease-in\b(?!-)"),
+    ("hover-scale-bump", "P2", "Hover scale bounce causes sibling jitter", r"\bhover:scale-(?:10[1-9]|1[1-9]\d)\b"),
+    ("pulse-loop-bg", "P2", "Decorative infinite pulse/bounce loop", r"\banimate-(?:pulse|bounce)\b"),
+    ("colored-drop-glow", "P2", "Large zero-offset neon drop glow shadow", r"box-shadow\s*:\s*0(?:px)?\s+0(?:px)?\s+(?:1[2-9]|[2-9]\d|\d{3,})px\s+[^;]*(?:#|rgba?\(|hsla?\(|oklch\()"),
+    ("tracked-all-caps", "P2", "Tracked all-caps default label style", r"\buppercase\b[^\"'`]{0,40}\btracking-widest\b|\btracking-widest\b[^\"'`]{0,40}\buppercase\b"),
+    ("eyebrow-over-heading", "P2", "Repeated eyebrow micro-label over heading", r"\beyebrow\b|data-eyebrow"),
+    ("glass-blur-overload", "P2", "Heavy backdrop blur glassmorphism surface", r"\bbackdrop-blur-(?:2xl|3xl)\b|backdrop-filter\s*:\s*blur\(\s*(?:2[4-9]|[3-9]\d|\d{3,})px"),
+    ("grey-on-color", "P2", "Muted grey text on tinted/coloured surface", r"\btext-(?:gray|slate|zinc|neutral)-[456]00\b[^\"'`]{0,40}\bbg-(?:blue|indigo|purple|violet|emerald|teal|rose|amber|red|green)-[5-9]00\b"),
+    ("arbitrary-magic-px", "P2", "Arbitrary off-grid Tailwind px spacing", r"\b(?:p|px|py|m|mx|my|gap)-\[(?:[1-35-79]|1[013-57-9]|2[1-35-79])px\]"),
+    ("physical-rtl-prop", "P2", "Physical left/right property instead of logical CSS", r"\b(?:margin|padding|border)-(?:left|right)\s*:"),
+    ("vh-fixed-shell", "P2", "Fixed 100vh without dvh/min-height mobile trap", r"\bheight\s*:\s*100vh\b"),
+    ("important-override", "P2", "!important specificity override", r"!important\b"),
+    ("z-index-arms-race", "P2", "z-index >= 999 stacking arms race", r"\bz-index\s*:\s*(?:999\d*|\d{4,})\b"),
+    ("font-display-missing", "P2", "@font-face declaration missing font-display", None),
+    # P3 (16): polish, copy, telemetry & asset hygiene
+    ("emoji-ui-icon", "P3", "Unicode emoji/pictograph used as UI icon", r"[\U0001F300-\U0001FAFF\u2600-\u27BF]"),
+    ("ui-exclamation", "P3", "Exclamation mark in UI button or heading copy", r"<(?:button|h[1-6])\b[^>]*>[^<]*![^<]*</(?:button|h[1-6])>"),
+    ("lorem-placeholder", "P3", "Lorem ipsum placeholder text shipped", r"\blorem\s+ipsum\b"),
+    ("console-log-left", "P3", "Stray console.log left in UI source", r"\bconsole\.log\s*\("),
+    ("todo-fixme-ui", "P3", "TODO/FIXME/HACK marker left in UI file", r"\b(?:TODO|FIXME|HACK)\b"),
+    ("inline-style-color", "P3", "Hardcoded inline style hex colour", r"\bstyle=['\"][^'\"]*\bcolor\s*:\s*#[0-9a-fA-F]{3,8}\b"),
+    ("missing-img-dims", "P3", "<img> missing explicit width or height (CLS risk)", r"<img\b(?![^>]*\bwidth=)|<img\b(?![^>]*\bheight=)"),
+    ("eager-below-fold", "P3", "<img> missing loading=lazy attribute", r"<img\b(?![^>]*\bloading=['\"]lazy['\"])"),
+    ("missing-target-rel", "P3", "target=_blank link missing rel=noopener", r"\btarget=['\"]_blank['\"](?![^>]*\brel=['\"][^'\"]*noopener)"),
+    ("hash-dead-link", "P3", "Dead href='#' anchor action", r"<a\b[^>]*\bhref=['\"]#['\"]"),
+    ("btn-missing-type", "P3", "<button> missing explicit type attribute", r"<button\b(?![^>]*\btype=)"),
+    ("long-ui-duration", "P3", "UI transition/animation duration >= 500ms", r"(?:transition|animation)(?:-duration)?\s*:[^;}]*\b(?:[5-9]\d{2}|\d{4,})ms|(?:transition|animation)(?:-duration)?\s*:[^;}]*\b(?:0?\.[5-9]\d*|[1-9]\d*(?:\.\d+)?)s\b"),
+    ("raw-hex-in-comp", "P3", "Raw hex colour literal in component file", r"\b(?:color|background(?:-color)?|border(?:-color)?|fill|stroke)\s*:\s*#[0-9a-fA-F]{3,8}\b"),
+    ("unscoped-star-reset", "P3", "Unscoped universal * selector rule", r"(?:^|\n)\s*\*\s*\{"),
+    ("pixel-outline-img", "P3", "Heavy blur > 20px or image-rendering:auto", r"filter\s*:\s*blur\(\s*(?:2[1-9]|[3-9]\d|\d{3,})px\)|image-rendering\s*:\s*auto\b"),
+    ("telemetry-ping-beacon", "P3", "Version-ping or sendBeacon telemetry violates zero-telemetry", r"\bsendBeacon\s*\(|\bversion[_-]ping\b"),
+)
+_SLOP_INDEX = {rid: (pri, desc) for rid, pri, desc, _ in SLOP_RULES}
+_SLOP_COMPILED = [(rid, pri, desc, re.compile(pat, re.I)) for rid, pri, desc, pat in SLOP_RULES if pat]
+_TOKEN_SKIP_RULES = frozenset({"primitive-hue-token", "raw-hex-in-comp"})
+def _mask_allowed(text: str) -> str:
+    return "\n".join(" " * len(ln) if "design-qc: allow" in ln else ln for ln in text.splitlines())
+def _parse_md_tokens(path: Path) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for ln in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        for key, val in _TOKEN_LINE.findall(ln):
+            found[key.strip()] = val.strip()
+    return found
+def resolve_design_tokens(design_root: Path, page: str | None = None) -> dict:
+    """Resolve PRODUCT.md + hierarchical DESIGN.md/MASTER.md -> pages/<slug>.md tokens."""
+    root = design_root.resolve()
+    sources: list[str] = []
+    tokens: dict[str, str] = {}
+    for rel in ("DESIGN.md", "design-system/MASTER.md"):
+        cand = root / rel
+        if cand.is_file() and cand.resolve().is_relative_to(root):
+            tokens.update(_parse_md_tokens(cand))
+            sources.append(rel)
+            break
+    overrides: list[str] = []
+    if page is not None:
+        if not _PAGE_SLUG.fullmatch(page) or ".." in page:
+            raise ValueError(f"invalid page slug: {page!r}")
+        for rel in (f"design-system/pages/{page}.md", f"pages/{page}.md"):
+            cand = root / rel
+            if cand.is_file():
+                if not cand.resolve().is_relative_to(root):
+                    raise ValueError(f"page override escapes design root: {rel}")
+                page_toks = _parse_md_tokens(cand)
+                overrides = sorted(k for k in page_toks if tokens.get(k) != page_toks[k])
+                tokens.update(page_toks)
+                sources.append(rel)
+                break
+    return {"sources": sources, "tokens": tokens, "overrides": overrides, "product_context": (root / "PRODUCT.md").is_file()}
+def _detect_files(target: str) -> list[Path]:
+    base = Path(target)
+    if base.is_file():
+        return [base]
+    if not base.is_dir():
+        raise ValueError(f"path not found: {target}")
+    exts = CSS_LIKE | {".js", ".ts", ".mjs", ".cjs"}
+    return sorted(p for p in base.rglob("*") if p.is_file() and p.suffix in exts and not (_SKIP_DIRS & set(p.relative_to(base).parts)))
+def _rel_uri(path: Path, base: Path) -> str:
+    try:
+        return path.resolve().relative_to(base.resolve()).as_posix()
+    except ValueError:
+        return path.name
+def scan_slop(target: str) -> list[dict]:
+    """Scan CSS/HTML/JS/TS files against the exact 63 clean-room P0..P3 rules."""
+    base = Path(target).resolve()
+    root_dir = base.parent if base.is_file() else base
+    hits: list[dict] = []
+    def emit(file: Path, line: int, rid: str) -> None:
+        pri, desc = _SLOP_INDEX[rid]
+        hits.append({"ruleId": rid, "priority": pri, "level": _LVL[pri], "message": desc, "file": _rel_uri(file, root_dir), "line": line})
+    for file in _detect_files(target):
+        raw = file.read_text(encoding="utf-8", errors="replace")
+        masked = _mask_allowed(raw)
+        is_token_file = bool(re.search(r"token|theme|palette", file.name, re.I))
+        for rid, _pri, _desc, rx in _SLOP_COMPILED:
+            if is_token_file and rid in _TOKEN_SKIP_RULES:
+                continue
+            for m in rx.finditer(masked):
+                emit(file, line_of(masked, m.start()), rid)
+        # Block/file-scoped rules (zero-ReDoS)
+        lm = re.search(r"loadAnimation\s*\(|@remotion/lottie", masked)
+        if lm and not re.search(r"runExpressions\s*:\s*false", masked):
+            emit(file, line_of(masked, lm.start()), "lottie-expressions")
+        vm = re.search(r"__variant_preview|variant-preview|dev-variant-overlay", masked, re.I)
+        if vm and not re.search(r"NODE_ENV|production|import\.meta\.env\.DEV|Content-Security-Policy|\bCSP\b", masked):
+            emit(file, line_of(masked, vm.start()), "csp-dev-variant")
+        z0 = re.search(r"(?:animation|transition)-duration\s*:\s*0s\b", masked, re.I)
+        if z0:
+            emit(file, line_of(masked, z0.start()), "motion-cancel-trap")
+        ev = re.search(r"addEventListener\(\s*['\"](?:animation|transition)end['\"]", masked)
+        if ev and not re.search(r"(?:animation|transition)cancel", masked):
+            emit(file, line_of(masked, ev.start()), "motion-cancel-trap")
+        om = re.search(r"\boutline\s*:\s*(?:none|0)\b", masked, re.I)
+        if om and ":focus-visible" not in masked:
+            emit(file, line_of(masked, om.start()), "outline-none-no-ring")
+        for sel, body, start in rules(masked):
+            ln = line_of(masked, start)
+            if re.search(r"\bh[1-6]\b", sel, re.I) and re.search(r"white-space\s*:\s*nowrap|text-overflow\s*:\s*ellipsis", body, re.I):
+                emit(file, ln, "reflow-heading-nowrap")
+            if re.search(r"overflow\s*:\s*hidden", body, re.I) and re.search(r"(?:max-)?height\s*:\s*\d+(?:\.\d+)?px", body, re.I):
+                emit(file, ln, "zoom-200-fixed-clip")
+            if AR_SELECTOR.search(sel) and re.search(r"font-style\s*:\s*italic", body, re.I):
+                emit(file, ln, "arabic-italic")
+            if "@font-face" in sel.lower() and "font-display" not in body.lower():
+                emit(file, ln, "font-display-missing")
+            if "display-p3" in body.lower():
+                seen: set[str] = set()
+                for d in re.finditer(r"([a-z-]+)\s*:\s*([^;]+)", body, re.I):
+                    prop, val = d.group(1).lower(), d.group(2).lower()
+                    if "display-p3" in val and prop not in seen:
+                        emit(file, line_of(masked, start + d.start()), "p3-no-srgb-fallback")
+                    elif "display-p3" not in val:
+                        seen.add(prop)
+    return hits
+def build_sarif(hits: list[dict], design_ctx: dict | None = None) -> dict:
+    """Build SARIF 2.1.0 payload containing all 63 distinct rule descriptors."""
+    driver_rules = [
+        {"id": rid, "shortDescription": {"text": desc}, "defaultConfiguration": {"level": _LVL[pri]}, "properties": {"priority": pri}}
+        for rid, pri, desc, _ in SLOP_RULES
+    ]
+    results = [
+        {
+            "ruleId": h["ruleId"],
+            "level": h["level"],
+            "message": {"text": f"{h['priority']}: {h['message']}"},
+            "locations": [{"physicalLocation": {"artifactLocation": {"uri": h["file"]}, "region": {"startLine": h["line"]}}}],
+            "properties": {"priority": h["priority"]},
+        }
+        for h in hits
+    ]
+    props: dict = {"ruleCount": len(driver_rules)}
+    if design_ctx is not None:
+        props["designContext"] = design_ctx
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{"tool": {"driver": {"name": "chaos-engine-surface-qc", "version": "1.0.0", "rules": driver_rules}}, "results": results, "properties": props}],
+    }
+def format_annotations(hits: list[dict]) -> str:
+    cmd = {"error": "error", "warning": "warning", "note": "notice"}
+    return "\n".join(f"::{cmd[h['level']]} file={h['file']},line={h['line']},title={h['ruleId']}::{h['priority']} {h['message']}" for h in hits)
+def cmd_detect(qc, args) -> int:
+    hits = scan_slop(args.path)
+    design_ctx = resolve_design_tokens(Path(args.design_root), args.page) if args.design_root else None
+    fail_set = set() if args.fail_on.lower() == "none" else {p.strip().upper() for p in args.fail_on.split(",") if p.strip()}
+    failed = any(h["priority"] in fail_set for h in hits)
+    if args.sarif:
+        print(json.dumps(build_sarif(hits, design_ctx), sort_keys=False))
+        return qc.FAIL if failed else qc.PASS
+    if args.annotations:
+        text = format_annotations(hits)
+        if text:
+            print(text)
+        return qc.FAIL if failed else qc.PASS
+    return qc.report("detect", qc.FAIL if failed else qc.PASS, ruleCount=len(SLOP_RULES), designContext=design_ctx, hits=hits)
 def register(add, qc) -> None:
     """Add the surface subcommands to design_qc's parser."""
     def bind(func):
@@ -628,3 +845,28 @@ def register(add, qc) -> None:
     p.add_argument("--print-js", action="store_true")
     p = add("uistates", bind(cmd_uistates), "verify 8-state UI coverage")
     p.add_argument("target")
+    p = add("detect", bind(cmd_detect), "63-rule clean-room P0..P3 anti-slop/resilience/firewall gate (SARIF 2.1.0)")
+    p.add_argument("path")
+    p.add_argument("--sarif", action="store_true")
+    p.add_argument("--annotations", action="store_true")
+    p.add_argument("--design-root", default=None)
+    p.add_argument("--page", default=None)
+    p.add_argument("--fail-on", default="P0,P1,P2,P3")
+class _StandaloneQC:
+    PASS, FAIL, USAGE = 0, 1, 2
+    @staticmethod
+    def report(check: str, code: int, **details: object) -> int:
+        status = {0: "pass", 1: "fail", 2: "error"}[code]
+        print(json.dumps({"check": check, "status": status, **details}, sort_keys=True))
+        return code
+if __name__ == "__main__":
+    import argparse
+    _p = argparse.ArgumentParser(description="surface_qc standalone CLI")
+    _sub = _p.add_subparsers(dest="command", required=True)
+    def _add(name: str, fn, help_text: str):
+        sp = _sub.add_parser(name, help=help_text)
+        sp.set_defaults(func=fn)
+        return sp
+    register(_add, _StandaloneQC)
+    _args = _p.parse_args()
+    raise SystemExit(_args.func(_args))

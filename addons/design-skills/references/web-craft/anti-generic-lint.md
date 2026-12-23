@@ -64,11 +64,21 @@ extends [D03 web visual direction](../web-visual-direction.md) and
 - [ ] `PRODUCT.md` and `DESIGN.md` exist and were read first, and
       `DESIGN.md` passes the spec's lint.
 
+## Wave-9 Automated Gate (zero-LLM, +0 B L1)
+
+- Run `python3 addons/design-skills/scripts/surface_qc.py detect <path> --sarif` (or `design_qc.py detect <path> --sarif`) for 63 clean-room `P0..P3` rules (`--annotations` emits GitHub Actions workflow commands).
+- Hierarchical design tokens: pass `--design-root <dir> --page <slug>` to merge base `DESIGN.md` / `design-system/MASTER.md` with `design-system/pages/<slug>.md` (or `pages/<slug>.md`) overrides; keep `PRODUCT.md` beside `DESIGN.md`.
+- 5 production resilience rules (`P1`): `reflow-heading-nowrap` (natural heading reflow), `zoom-200-fixed-clip` (200% zoom zero-clip), `chip-overflow-inoperable` (operable `+n` chip disclosure), `badge-color-only` (color-independent badge semantics), and `motion-cancel-trap` (cancelable animation final-state integrity).
+- Local-only dev-server variant preview must guard behind dev/CSP checks (`csp-dev-variant`).
+- License/CVE firewall rules (`mcp-raw-exec`, `mcp-blender-port`, `lottie-expressions`, `gsap-import`, `telemetry-ping-beacon`): see [license-cve-firewall.md](../license-cve-firewall.md).
+
 ## Sources
 
 - Adapted with attribution from [Impeccable](https://github.com/pbakaus/impeccable)
-  @2bb6563 by Paul Bakaus, Apache-2.0. Its NOTICE.md is kept by
+  @2bb6563 (and v4.13.20 / engine 0.1.55) by Paul Bakaus, Apache-2.0. Its NOTICE.md is kept by
   reference; no files are vendored.
+- Clean-room hierarchical `DESIGN.md` and 5 resilience patterns studied from
+  `nextlevelbuilder/ui-ux-pro-max-skill` v2.6.0, MIT; no files vendored.
 - Gate tiers, built-from-the-job and the two label tells adapted with
   attribution from [hallmark](https://github.com/Nutlope/hallmark) @7ec8682 by Nutlope, MIT. Its theme catalog is not used; nothing is vendored.
 - [Google DESIGN.md spec](https://github.com/google-labs-code/design.md) @6e5da53, Apache-2.0.
