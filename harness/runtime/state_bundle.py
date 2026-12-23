@@ -156,13 +156,36 @@ def main(arguments: list[str] | None = None) -> int:
     import_parser = sub.add_parser("import")
     import_parser.add_argument("file", type=Path)
     import_parser.add_argument("--project", type=Path, default=None)
+    prune_parser = sub.add_parser("prune", help="Report or prune expired .chaos-engine-state artifacts")
+    prune_parser.add_argument("--project", type=Path, default=None)
+    prune_parser.add_argument("--state-root", type=Path, default=None)
+    prune_parser.add_argument("--dry-run", action="store_true", help="Report reclaimable bytes without deleting (default)")
+    prune_parser.add_argument("--apply", action="store_true", help="Delete expired, inactive, non-protected files")
+    prune_parser.add_argument("--json", action="store_true", help="Emit JSON report")
+    prune_parser.add_argument("--warn-bytes", type=int, default=None, help="Total size warning threshold in bytes")
     args = parser.parse_args(arguments)
     project = args.project or Path.cwd()
     try:
         if args.command == "export":
             export_bundle(project, args.out)
-        else:
+        elif args.command == "import":
             import_bundle(project, args.file)
+        else:
+            if args.dry_run and args.apply:
+                raise ValueError("cannot combine --dry-run and --apply")
+            from runtime import state_prune
+            warn_bytes = state_prune.DEFAULT_TOTAL_WARN_BYTES if args.warn_bytes is None else args.warn_bytes
+            report = state_prune.prune_state(
+                project if args.state_root is None else args.project,
+                state_root=args.state_root,
+                apply=bool(args.apply),
+                warn_bytes=warn_bytes,
+            )
+            if args.json:
+                print(json.dumps(report, indent=2, sort_keys=True))
+            else:
+                print(state_prune.format_prune_report(report))
+            return 1 if report.get("errors") else 0
     except (SecretHit, ValueError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
