@@ -86,6 +86,7 @@ def _is_trusted_stat(st: os.stat_result) -> bool:
 
 
 _ANSI_RE = re.compile(r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.)")
+_URL_AUTH_RE = re.compile(r"(?i)([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@")
 _EXTRA_SECRET_RE = re.compile(r"(?i)(--?(?:password|passwd|api[-_]?key|access[-_]?token|secret|token)[= ]+)\S+|(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{12,})")
 DEFAULT_ALERT_COOLDOWN_S = 60.0
 
@@ -93,7 +94,7 @@ DEFAULT_ALERT_COOLDOWN_S = 60.0
 def _sanitize_preview(raw: object, max_chars: int = 120) -> str:
     text = _ANSI_RE.sub("", str(raw or ""))
     text = "".join(" " if (ch in "\r\n\t" or ord(ch) < 32 or 0x7F <= ord(ch) <= 0x9F) else ch for ch in text)
-    text = " ".join(text.split())
+    text = _URL_AUTH_RE.sub(r"\1<redacted>@", " ".join(text.split()))
     try:
         try:
             from runtime import error_scrubber as _es
@@ -145,7 +146,7 @@ def _try_lock(lock_path: Path, root: Path):
     if _has_link_in_chain(lock_path, root):
         yield False
         return
-    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
     try:
         fd = os.open(str(lock_path), flags, 0o600)
     except OSError:
@@ -272,6 +273,7 @@ def record_heartbeat(
     pid: int | None = None,
     owner: str | None = None,
     start_token: str | None = None,
+    run_cookie: str | None = None,
     status: str | None = None,
     now: float | None = None,
 ) -> dict | None:
@@ -310,6 +312,7 @@ def record_heartbeat(
             "pid": ex.get("pid") if type(ex.get("pid")) is int else None,
             "owner": str(ex.get("owner") or ""),
             "pid_start_token": str(ex.get("pid_start_token") or ""),
+            "run_cookie": str(ex.get("run_cookie") or ""),
         }
         if parent_session_id is not None and (parent_session_id or not rec["parent_session_id"]):
             rec["parent_session_id"] = str(parent_session_id)[:80]
@@ -321,9 +324,9 @@ def record_heartbeat(
         if in_flight_tool is not None:
             rec["in_flight_tool"] = str(in_flight_tool)[:64]
             rec["in_flight_started_at"] = ts if in_flight_tool else None
-            if tool_changed and pgid is None and pid is None and owner is None and start_token is None and not clear_pgid:
+            if tool_changed and pgid is None and pid is None and owner is None and start_token is None and run_cookie is None and not clear_pgid:
                 rec["pgid"] = rec["pid"] = None
-                rec["owner"] = rec["pid_start_token"] = ""
+                rec["owner"] = rec["pid_start_token"] = rec["run_cookie"] = ""
             if tool_changed and timeout_s is None and not clear_timeout:
                 rec["timeout_s"] = None
         if cmd_preview is not None:
@@ -335,7 +338,7 @@ def record_heartbeat(
             rec["timeout_s"] = tv if (tv is not None and tv > 0) else None
         if clear_pgid:
             rec["pgid"] = rec["pid"] = None
-            rec["owner"] = rec["pid_start_token"] = ""
+            rec["owner"] = rec["pid_start_token"] = rec["run_cookie"] = ""
         else:
             if type(pgid) is int and pgid > 1:
                 rec["pgid"] = pgid
@@ -345,6 +348,8 @@ def record_heartbeat(
                 rec["owner"] = str(owner)[:32]
             if start_token is not None:
                 rec["pid_start_token"] = str(start_token)[:80]
+            if run_cookie is not None:
+                rec["run_cookie"] = str(run_cookie)[:64]
         if status is not None:
             rec["status"] = str(status)[:24]
         return rec if _atomic_write_json(path, rec, root) else None
@@ -471,7 +476,24 @@ def _pid_uid(pid: int) -> int | None:
     return None
 
 
-def _verify_pgid_owner(pgid: int, exp_token: str, pu) -> tuple[bool, str]:
+def _pid_has_cookie(pid: int, cookie: str) -> bool | None:
+    if os.name == "nt":
+        return None
+    proc_dir = Path("/proc")
+    if not proc_dir.is_dir():
+        return None
+    needle = f"CE_RUN_COOKIE={cookie}".encode("ascii", errors="ignore")
+    try:
+        with open(proc_dir / str(pid) / "environ", "rb") as fh:
+            raw = fh.read(131072)
+    except OSError:
+        return False
+    return needle in raw.split(b"\x00")
+
+
+def _verify_pgid_owner(pgid: int, exp_token: str, pu, run_cookie: str = "") -> tuple[bool, str]:
+    if not run_cookie:
+        return False, "missing-run-cookie"
     if pu.is_protected_pid(pgid, pgid=pgid):
         return False, "protected-pid"
     if os.name != "nt":
@@ -489,17 +511,20 @@ def _verify_pgid_owner(pgid: int, exp_token: str, pu) -> tuple[bool, str]:
     live_tok = pid_start_token(pgid)
     if not live_tok or live_tok != exp_token:
         return False, "pid-reuse-mismatch"
+    cookie_ok = _pid_has_cookie(pgid, run_cookie)
+    if cookie_ok is False:
+        return False, "cookie-mismatch"
     return True, ""
 
 
-def _safe_terminate_pgid(pgid: int, exp_token: str, pu) -> tuple[bool, str]:
+def _safe_terminate_pgid(pgid: int, exp_token: str, pu, run_cookie: str = "") -> tuple[bool, str]:
     import signal
     if os.name == "nt":
-        ok, why = _verify_pgid_owner(pgid, exp_token, pu)
+        ok, why = _verify_pgid_owner(pgid, exp_token, pu, run_cookie)
         if not ok:
             return False, why
         return bool(pu.terminate_process(pgid, tree=True, pgid=pgid, force=True, timeout=2.0)), ""
-    ok, why = _verify_pgid_owner(pgid, exp_token, pu)
+    ok, why = _verify_pgid_owner(pgid, exp_token, pu, run_cookie)
     if not ok:
         return False, why
     try:
@@ -514,7 +539,7 @@ def _safe_terminate_pgid(pgid: int, exp_token: str, pu) -> tuple[bool, str]:
         wait_ev.wait(0.05)
     if not pu.pid_alive(pgid):
         return True, ""
-    ok2, why2 = _verify_pgid_owner(pgid, exp_token, pu)
+    ok2, why2 = _verify_pgid_owner(pgid, exp_token, pu, run_cookie)
     if not ok2:
         return False, "pid-reuse-during-reap" if why2 == "pid-reuse-mismatch" else why2
     try:
@@ -530,7 +555,7 @@ def _safe_terminate_pgid(pgid: int, exp_token: str, pu) -> tuple[bool, str]:
 
 
 def reap_stale(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECONDS, now: float | None = None) -> list[dict]:
-    """Kill ONLY confirmed stale PGIDs owned by `tool.py run` with matching leader, UID, and start token."""
+    """Kill ONLY confirmed stale PGIDs owned by `tool.py run` with matching leader, UID, start token, and cookie."""
     root = Path(project)
     results: list[dict] = []
     pu = _proc_utils()
@@ -538,23 +563,26 @@ def reap_stale(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECO
         if not row.get("stale"):
             continue
         sid, pgid, owner, exp = str(row.get("session_id") or ""), row.get("pgid"), str(row.get("owner") or ""), str(row.get("pid_start_token") or "")
+        cookie = str(row.get("run_cookie") or "")
         if owner != OWNER_TAG:
             results.append({"session_id": sid, "action": "skipped", "reason": "unowned"})
         elif type(pgid) is not int or pgid <= 1:
             results.append({"session_id": sid, "action": "skipped", "reason": "no-pgid"})
         elif not exp:
             results.append({"session_id": sid, "action": "skipped", "reason": "missing-start-token"})
+        elif not cookie:
+            results.append({"session_id": sid, "action": "skipped", "reason": "missing-run-cookie"})
         elif pu.is_protected_pid(pgid, pgid=pgid):
             results.append({"session_id": sid, "action": "skipped", "reason": "protected-pid"})
         elif not pu.pid_alive(pgid):
             record_heartbeat(root, sid, event="reap", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="done", now=now)
             results.append({"session_id": sid, "pgid": pgid, "action": "skipped", "reason": "already-exited"})
         else:
-            ok, why = _verify_pgid_owner(pgid, exp, pu)
+            ok, why = _verify_pgid_owner(pgid, exp, pu, cookie)
             if not ok:
                 results.append({"session_id": sid, "pgid": pgid, "action": "skipped", "reason": why})
             else:
-                killed, err = _safe_terminate_pgid(pgid, exp, pu)
+                killed, err = _safe_terminate_pgid(pgid, exp, pu, cookie)
                 if err and err != "already-exited":
                     results.append({"session_id": sid, "pgid": pgid, "action": "skipped", "reason": err})
                 else:

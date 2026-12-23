@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Universal bounded subprocess runner for hooked hosts and hookless bots (#1225)."""
 from __future__ import annotations
-import collections, contextlib, json, math, os, select, signal, subprocess, sys, threading, time
+import collections, contextlib, json, math, os, secrets, select, signal, subprocess, sys, threading, time
 from pathlib import Path
 
 DEFAULT_TIMEOUT_SECONDS = 300.0
@@ -96,6 +96,8 @@ def run_bounded(
     child_env = dict(os.environ if env is None else env)
     if not tty:
         child_env.update(NONINTERACTIVE_ENV)
+    run_cookie = secrets.token_hex(16)
+    child_env["CE_RUN_COOKIE"] = run_cookie
     kw: dict[str, object] = {
         "cwd": str(cwd) if cwd is not None else None, "env": child_env,
         "stdin": None if tty else subprocess.DEVNULL,
@@ -135,7 +137,7 @@ def run_bounded(
         signal.signal(signal.SIGTERM, _on_sigterm)
     state = {"last_out": start_mono, "last_hb": start_mono, "tail_sz": 0}
     tail: collections.deque[bytes] = collections.deque()
-    lv.record_heartbeat(proj, sid, event="run:start", host=host, in_flight_tool="run", cmd_preview=" ".join(command)[:120], timeout_s=timeout_s, pgid=pgid, pid=proc.pid, owner=lv.OWNER_TAG, start_token=lv.pid_start_token(pgid), status="running")
+    lv.record_heartbeat(proj, sid, event="run:start", host=host, in_flight_tool="run", cmd_preview=" ".join(command)[:120], timeout_s=timeout_s, pgid=pgid, pid=proc.pid, owner=lv.OWNER_TAG, start_token=lv.pid_start_token(pgid), run_cookie=run_cookie, status="running")
 
     def _pump(pipe, sink) -> None:
         if pipe is None:

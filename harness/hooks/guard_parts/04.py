@@ -236,12 +236,7 @@ def _append_stall_alert(rendered: str, text: str, host: str, ev_n: str) -> str:
         ev_cf = ev_n.casefold().replace("_", "")
         if ev_cf not in {"userpromptsubmit", "preinvocation", "postinvocation", "sessionstart"}:
             return rendered
-        found = _json_objects(rendered)
-        payload = dict(found[0]) if found and len(found) == 1 else {}
-        steps = list(payload.get("injectSteps")) if isinstance(payload.get("injectSteps"), list) else []
-        steps.append({"systemMessage": {"systemMessage": text}})
-        payload["injectSteps"] = steps
-        return json.dumps(payload) + "\n"
+        return _append_context(rendered, text)
     if h == "grok":
         found = _json_objects(rendered)
         payload = dict(found[0]) if found and len(found) == 1 else {}
@@ -249,7 +244,7 @@ def _append_stall_alert(rendered: str, text: str, host: str, ev_n: str) -> str:
         payload["systemMessage"] = f"{existing.rstrip()}\n{text}" if isinstance(existing, str) and existing.strip() else text
         return json.dumps(payload) + "\n"
     return _append_context(rendered, text)
-def _liveness_hook(event: dict, host: str, ev_n: str, is_sub_start: bool, result: int) -> list[str]:
+def _liveness_hook(event: dict, host: str, ev_n: str, is_sub_start: bool, result: int, *, alert_ev: str = "") -> list[str]:
     if result != 0 or not isinstance(event, dict):
         return []
     proj = _scratch_project(event)
@@ -260,6 +255,7 @@ def _liveness_hook(event: dict, host: str, ev_n: str, is_sub_start: bool, result
         return []
     sid = _scope_session(event) or str(event.get("session_id") or event.get("sessionId") or "")
     ev_cf = ev_n.casefold().replace("_", "")
+    a_cf = (alert_ev or ev_n).casefold().replace("_", "")
     try:
         if sid:
             if is_sub_start:
@@ -275,14 +271,14 @@ def _liveness_hook(event: dict, host: str, ev_n: str, is_sub_start: bool, result
             elif ev_cf == "subagentstop":
                 lv.record_heartbeat(proj, sid, event="SubagentStop", host=host, in_flight_tool="", cmd_preview="", clear_timeout=True, clear_pgid=True, status="done")
         h = str(host or "").casefold()
-        emit_ok = ev_cf in {"userpromptsubmit", "preinvocation", "postinvocation", "sessionstart"} if h == "antigravity" else ev_cf in {"pretooluse", "posttooluse", "userpromptsubmit"}
+        emit_ok = a_cf in {"userpromptsubmit", "preinvocation", "postinvocation", "sessionstart"} if h == "antigravity" else ev_cf in {"pretooluse", "posttooluse", "userpromptsubmit"}
         if emit_ok:
             return lv.stall_alerts(proj, exclude_session=sid, viewer_session=sid, cooldown_s=60.0)[:3]
     except Exception:
         return []
     return []
 def _run_event(event, host):
-    ev_n, sub_s, is_sub_start = "", False, False
+    ev_n, canon_ev, sub_s, is_sub_start = "", "", False, False
     if isinstance(event, dict):
         ev_n = str(event.get("native_hook_event_name") or event.get("hook_event_name") or event.get("hookEventName") or "")
         canon_ev = str(event.get("hook_event_name") or event.get("hookEventName") or ev_n)
@@ -305,9 +301,10 @@ def _run_event(event, host):
     with contextlib.redirect_stdout(buffer):
         result = _run_event_previous(event, host)
     rendered = _coalesce_stdout(buffer.getvalue())
-    alerts = _liveness_hook(event, host, ev_n, is_sub_start, result) if isinstance(event, dict) else []
+    alert_ev = ev_n if (str(host or "").casefold() == "antigravity" and ev_n.casefold().replace("_", "") in {"preinvocation", "postinvocation"}) else canon_ev
+    alerts = _liveness_hook(event, host, canon_ev, is_sub_start, result, alert_ev=alert_ev) if isinstance(event, dict) else []
     if alerts:
-        rendered = _append_stall_alert(rendered, "\n".join(alerts), host, ev_n)
+        rendered = _append_stall_alert(rendered, "\n".join(alerts), host, alert_ev)
     if rendered:
         sys.stdout.write(rendered)
     return result

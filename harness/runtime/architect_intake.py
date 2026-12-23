@@ -219,7 +219,7 @@ _ACTIVE_TOOL_PATHS = [str(Path(__file__).resolve().parents[1] / "tool.py")]
 _CE_RT_PARENTS = Path(__file__).resolve().parents
 if len(_CE_RT_PARENTS) >= 4 and _CE_RT_PARENTS[2].name == "payload":
     _ACTIVE_TOOL_PATHS.append(str(_CE_RT_PARENTS[3] / "current" / "tool.py"))
-_ACTIVE_TOOL_PAT = "|".join(re.escape(p) for p in dict.fromkeys(_ACTIVE_TOOL_PATHS))
+_ACTIVE_TOOL_PAT = "|".join(r"[/\\]".join(re.escape(seg) for seg in re.split(r"[/\\]+", p)) for p in dict.fromkeys(_ACTIVE_TOOL_PATHS))
 _TOOL_SCRIPT = rf"(?:(?:\.[/\\])?(?:\.chaos-engine|harness)[/\\](?:tool\.py|runtime[/\\]architect_escalation\.py)|{_ACTIVE_TOOL_PAT})\s+"
 _ARCHITECT_ALLOWED_CMD = _LazyPattern(
     rf"^{_PY_LAUNCHER}"
