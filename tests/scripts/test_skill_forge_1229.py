@@ -118,6 +118,18 @@ class TestSkillForge1229(unittest.TestCase):
       idx_p.write_text(json.dumps(idx_doc), encoding="utf-8")
       self.assertEqual(skill_forge.main(["--root", str(proj), "rollback", "custom-flow", "--to", "dead"]), 2)
       self.assertTrue((sd / "SKILL.md").is_file())
+      # R2: malformed scorecard, missing base_sha256, cross-skill slug mismatch, SPDX YAML injection, string-literal nosec
+      pd3 = proj / ".chaos-engine-state/skill-proposals/custom-flow-badjson"; pd3.mkdir(parents=True, exist_ok=True)
+      (pd3 / "SKILL.md").write_text("# v3\n", encoding="utf-8"); (pd3 / "scorecard.json").write_text("{bad", encoding="utf-8")
+      self.assertEqual(skill_forge.main(["--root", str(proj), "promote", "custom-flow", "--proposal", "badjson"]), 2)
+      (pd3 / "scorecard.json").write_text(json.dumps({"ok": True, "candidate_sha256": hashlib.sha256(b"# v3\n").hexdigest()}), encoding="utf-8")
+      self.assertEqual(skill_forge.main(["--root", str(proj), "promote", "custom-flow", "--proposal", "badjson"]), 2)
+      (pd3 / "scorecard.json").write_text(json.dumps({"ok": True, "slug": "other-skill", "base_sha256": skill_forge._sha_dir(sd), "candidate_sha256": hashlib.sha256(b"# v3\n").hexdigest()}), encoding="utf-8")
+      self.assertEqual(skill_forge.main(["--root", str(proj), "promote", "custom-flow", "--proposal", "badjson"]), 2)
+      self.assertEqual(skill_forge.main(["--root", str(proj), "distill", "--source", str(good), "--slug", "bad-spdx", "--spdx", 'MIT"\nextra: "x']), 2)
+      fake_nosec = Path(tmp) / "fake_nosec.py"
+      fake_nosec.write_text('import subprocess\nsubprocess.run("echo nosec b602", shell=True)\n', encoding="utf-8")
+      self.assertTrue(any("unsafe-shell-true" in f for f in skill_lint.scan_python_ast_safety(fake_nosec)))
   def test_skill_lint_all_core_skills_pass(self) -> None:
     self.assertEqual(skill_lint.main(["--root", str(ROOT), "--all"]), 0)
   def test_gepa_propose_absorbed(self) -> None:

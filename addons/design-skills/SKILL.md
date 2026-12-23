@@ -66,4 +66,4 @@ End-to-end order for a product video:
 with the [runbook](references/pipelines/runbook.md) (detached build, fast
 gates, idle QC, review, then deliver).
 Project packs add brand facts; this add-on is project-neutral.
-Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewall](references/license-cve-firewall.md).
+Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewall](references/web-craft/anti-generic-lint.md#license--cve-firewall-registry-wave-9).

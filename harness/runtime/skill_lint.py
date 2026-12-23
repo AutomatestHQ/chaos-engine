@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Shared pure-stdlib skill validator (#1229)."""
 from __future__ import annotations
-import argparse, ast, json, math, os, re, sys
+import argparse, ast, io, json, math, os, re, sys, tokenize
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -82,7 +82,13 @@ def scan_python_ast_safety(py_path: Path) -> list[str]:
     tree = ast.parse(src, filename=str(py_path))
   except (SyntaxError, OSError) as exc:
     return [f"parse-error: {rel}: {exc}"]
-  src_lines = src.splitlines()
+  comment_lines: dict[int, list[str]] = {}
+  try:
+    for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+      if tok.type == tokenize.COMMENT:
+        comment_lines.setdefault(tok.start[0], []).append(tok.string)
+  except (tokenize.TokenError, IndentationError):
+    pass
   out = []
   for nd in ast.walk(tree):
     if isinstance(nd, ast.Import) and any(a.name in {"pickle", "cPickle"} or a.name.startswith("pickle.") for a in nd.names):
@@ -96,8 +102,7 @@ def scan_python_ast_safety(py_path: Path) -> list[str]:
       elif isinstance(fn, ast.Attribute) and fn.attr == "loads" and isinstance(fn.value, ast.Name) and fn.value.id in {"pickle", "cPickle"}:
         out.append(f"unsafe-pickle-loads: {rel}:{nd.lineno}")
       if any(kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True for kw in nd.keywords):
-        line_txt = src_lines[nd.lineno - 1] if 1 <= nd.lineno <= len(src_lines) else ""
-        if "nosec b602" not in line_txt.casefold():
+        if not any(re.search(r"(?i)\bnosec\b.*\bb602\b", c) for ln in range(nd.lineno, (nd.end_lineno or nd.lineno) + 1) for c in comment_lines.get(ln, ())):
           out.append(f"unsafe-shell-true: {rel}:{nd.lineno}")
   return out
 def count_portable_zip_entries(skill_dir: Path) -> tuple[int, int, int]:

@@ -153,11 +153,11 @@ class TestWave9RDW91222(unittest.TestCase):
             )
 
     def test_wave9_reference_docs_present_with_contracts(self) -> None:
-        fw = (ROOT / "addons/design-skills/references/license-cve-firewall.md").read_text(encoding="utf-8")
+        fw = (ROOT / "addons/design-skills/references/web-craft/anti-generic-lint.md").read_text(encoding="utf-8")
         for tok in ("CVE-2026-10688", "GPL-3.0", "9876", "GSAP", "runExpressions: false", "<= 3"):
             self.assertIn(tok, fw)
         agl = (ROOT / "addons/design-skills/references/web-craft/anti-generic-lint.md").read_text(encoding="utf-8")
-        for tok in ("detect <path> --sarif", "MASTER.md", "reflow-heading-nowrap", "license-cve-firewall.md"):
+        for tok in ("detect <path> --sarif", "MASTER.md", "reflow-heading-nowrap", "License & CVE Firewall Registry"):
             self.assertIn(tok, agl)
         gr = (ROOT / "harness/skills/architect/references/grill-and-worktree-resume.md").read_text(encoding="utf-8")
         for tok in ("/grill", "UNKNOWN_OUTCOME_VERIFY_FIRST", "refuse spawn", "Zero-Telemetry"):

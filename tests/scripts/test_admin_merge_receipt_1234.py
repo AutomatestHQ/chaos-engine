@@ -201,7 +201,14 @@ class AdminReceiptPolicy1234Test(unittest.TestCase):
           'nice -n 10 gh pr merge 123 --squash',
           'timeout -s KILL 10 gh pr merge 123 --admin',
           'timeout 10.5 gh pr merge 123 --squash',
+          'timeout .5 gh pr merge 123 --admin',
+          'timeout inf gh pr merge 123 --squash',
+          'exec -a fake gh pr merge 123 --squash',
+          '/usr/bin/time -o /dev/null gh pr merge 123 --admin',
+          'bash -c -e "gh pr merge 123 --admin"',
+          'bash -c -- "gh pr merge 123 --squash"',
           f'bash -c "{M_R}" && echo hi',
+          f'bash -c "{M_R}" > /tmp/leak',
       ):
         self.assertNotEqual("", RECEIPT.admin_merge_block((bad,), cwd=root, issue_verifier=ok_v, repo_resolver=lambda _p: REPO), bad)
 if __name__ == "__main__": unittest.main()

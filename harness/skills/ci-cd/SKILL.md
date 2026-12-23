@@ -42,7 +42,7 @@ Fix loop, then slowest leg. [Playbook](references/ci-cd-playbook.md); [GHA](refe
 - Empty cancelled `installer-contract` = reclaim: rerun once. Optional `macos-*`: [triage §6](references/pr-ci-triage.md#6-non-blocking-optional-macos--runner-starvation).
 - Org/repo rename: full `gh workflow run` (`rerun --failed` skips Codecov).
 - Pin actions to SHA; `permissions: contents: read`.
-- Action docs: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax.md, https://docs.github.com/en/actions/reference/security/secure-use.md, https://docs.github.com/en/actions/tutorials/store-and-share-data.md, https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations.md, and https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/find-and-customize-actions.md.
+- Action docs: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax.md, https://docs.github.com/en/actions/reference/security/secure-use.md, https://docs.github.com/en/actions/tutorials/store-and-share-data.md, and https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations.md.
 
 ## Report
 

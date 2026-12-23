@@ -23,4 +23,4 @@ Common traps to reject for commercial deliverables:
 
 - **Deserialization:** Require `torch.load(..., weights_only=True)` (+ `torch.serialization.add_safe_globals(...)` only for reviewed types). Prefer `safetensors` or `onnx`. Ban bare `torch.load`, `weights_only=False`, and dynamic `weights_only=<expr>`.
 - **Remote code:** Ban unpinned `trust_remote_code=True`. If unavoidable, require an audited 40-hex commit SHA `revision="<40-hex>"`.
-- **Static check:** Run `python3 harness/runtime/ml_loader_lint.py <paths>` (`ML-TORCH-LOAD-UNSAFE`, `ML-TRUST-REMOTE-CODE`, `ML-MODEL-SPDX-MISSING`).
+- **Static check:** Run `python3 .chaos-engine/runtime/ml_loader_lint.py <paths>` (`ML-TORCH-LOAD-UNSAFE`, `ML-TRUST-REMOTE-CODE`, `ML-MODEL-SPDX-MISSING`).

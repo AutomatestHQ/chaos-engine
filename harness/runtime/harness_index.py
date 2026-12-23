@@ -104,7 +104,7 @@ SKILLS = (
      "Use when building a branch-tested technical course repo, student extracts, or multi-chapter training decks.",
      "on-demand"),
     ("artcraft-suite", "portable", "addons/artcraft-suite/SKILL.md",
-     "Use when editing or generating photos, RAW, video, motion, 2D animation, slide decks, vectors, layouts, UI, PDFs, docs, sheets, CAD, 3D, or audio with ArtCraft.",
+     "Use when editing or generating photos, RAW, video, motion, 2D animation, decks, vectors, layouts, UI, PDFs, docs, sheets, CAD, 3D, or audio with ArtCraft.",
      "on-demand"),
     ("chaos-control-playbooks", "portable", "addons/chaos-control-playbooks/SKILL.md",
      "Use when automating live desktop, mobile, browser, visual (OculiX 4.0), or full-stack API/DB/CLI sessions via ChaosControl v4.1 or SHAFT MCP gateway.",

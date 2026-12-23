@@ -19,6 +19,7 @@ TELEMETRY_MAX_BYTES, TELEMETRY_MAX_LINES = 2 * 1024 * 1024, 5000
 MAX_SKILL_MD_BYTES, MAX_REF_MD_BYTES = 3584, 4608
 _SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _PID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_SPDX_SAFE = re.compile(r"^[A-Za-z0-9.+() -]{1,64}$")
 _HEX40 = re.compile(r"^[0-9a-f]{40}$")
 _COPYLEFT = re.compile(r"(?i)\b(?:agpl|gpl|cc-by-nc|nc-sa|non[- ]?commercial)\b")
 _EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
@@ -68,8 +69,10 @@ def gepa_propose(candidates: list[dict[str, Any]], dest: Path | None = None) -> 
   return payload
 def record_skill_event(project: Path, slug: str, *, intent: str = "", matched_tokens: list[str] | str | None = None, wrong_trigger: bool = False, two_strike: bool = False, gate_code: str = "", l2_bytes_read: int = 0, outcome: str = "ok", correction: str = "") -> dict[str, Any]:
   proj = _proj(project); tp = _tpath(proj)
+  clean_slug = str(slug).strip().casefold()
+  if not _SLUG.fullmatch(clean_slug) or len(clean_slug) > 64: raise ValueError(f"invalid slug: {slug!r}")
   fp = hashlib.sha256(_salt(proj) + b":" + intent.encode("utf-8", errors="replace")).hexdigest()[:16]
-  ev: dict[str, Any] = {"schema": TELEMETRY_SCHEMA, "ts": _now(), "slug": str(slug).strip().casefold(), "intent_fp": fp, "matched_tokens": _scrub(matched_tokens if matched_tokens is not None else intent), "wrong_trigger": bool(wrong_trigger), "two_strike": bool(two_strike), "gate_code": str(gate_code).strip(), "l2_bytes_read": int(max(0, l2_bytes_read)), "outcome": str(outcome).strip() or "ok"}
+  ev: dict[str, Any] = {"schema": TELEMETRY_SCHEMA, "ts": _now(), "slug": clean_slug, "intent_fp": fp, "matched_tokens": _scrub(matched_tokens if matched_tokens is not None else intent), "wrong_trigger": bool(wrong_trigger), "two_strike": bool(two_strike), "gate_code": str(gate_code).strip(), "l2_bytes_read": int(max(0, l2_bytes_read)), "outcome": str(outcome).strip() or "ok"}
   if correction: ev["correction"] = _EMAIL.sub("[redacted-email]", _SEC.sub("[redacted-secret]", correction))[:240]
   lines = [ln for ln in tp.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()] if tp.is_file() else []
   lines.append(json.dumps(ev, separators=(",", ":")))
@@ -161,6 +164,7 @@ def cmd_distill(args: argparse.Namespace) -> int:
       if fp.is_file() and not fp.is_symlink() and ".git" not in fp.parts and fp.suffix.lower() in {".md", ".txt", ".py"}:
         texts.append(fp.read_text(encoding="utf-8", errors="replace"))
   if not spdx: return _emit({"ok": False, "error": "missing SPDX license"}, EXIT_BLOCK)
+  if not _SPDX_SAFE.fullmatch(spdx): return _emit({"ok": False, "error": f"invalid SPDX license: {spdx!r}"}, EXIT_BLOCK)
   if _COPYLEFT.search(spdx): return _emit({"ok": False, "error": f"disallowed SPDX license: {spdx}"}, EXIT_BLOCK)
   blob = "\n\n".join(texts)
   if _PICKLE.search(blob): return _emit({"ok": False, "error": "unsafe pickle usage detected"}, EXIT_BLOCK)
@@ -186,15 +190,19 @@ def cmd_harvest(args: argparse.Namespace) -> int:
     except ValueError: ts = datetime.now(timezone.utc)
     if ts >= cutoff and (ev.get("correction") or ev.get("two_strike") or ev.get("wrong_trigger") or ev.get("gate_code")):
       grp[str(ev.get("slug") or "general")].append(ev)
+  proot = (_sdir(proj) / "skill-proposals").resolve()
   props = []
   for sl, rows in sorted(grp.items()):
-    if len(rows) < args.min_runs: continue
-    pid = hashlib.sha256(f"{sl}:{len(rows)}:{rows[-1].get('intent_fp','')}".encode()).hexdigest()[:8]
-    pd = _sdir(proj) / "skill-proposals" / f"{sl}-{pid}"; pd.mkdir(parents=True, exist_ok=True)
+    clean_sl = str(sl).strip().casefold()
+    if not _SLUG.fullmatch(clean_sl) or len(clean_sl) > 64 or len(rows) < args.min_runs: continue
+    pid = hashlib.sha256(f"{clean_sl}:{len(rows)}:{rows[-1].get('intent_fp','')}".encode()).hexdigest()[:8]
+    pd = (proot / f"{clean_sl}-{pid}").resolve()
+    if not pd.is_relative_to(proot) or pd == proot: continue
+    pd.mkdir(parents=True, exist_ok=True)
     fix = [{"id": f"reg-{i}", "intent_fp": r.get("intent_fp", ""), "matched_tokens": _scrub(r.get("matched_tokens") or []), "gate_code": r.get("gate_code", ""), "wrong_trigger": bool(r.get("wrong_trigger")), "two_strike": bool(r.get("two_strike"))} for i, r in enumerate(rows, 1)]
-    (pd / "regression-fixtures.json").write_text(json.dumps({"slug": sl, "fixtures": fix}, indent=2) + "\n", encoding="utf-8")
-    (pd / "proposal.json").write_text(json.dumps({"proposal_id": pid, "slug": sl, "source": "harvest", "run_count": len(rows), "created_at": _now()}, indent=2) + "\n", encoding="utf-8")
-    props.append({"slug": sl, "proposal_id": pid, "path": str(pd), "runs": len(rows)})
+    (pd / "regression-fixtures.json").write_text(json.dumps({"slug": clean_sl, "fixtures": fix}, indent=2) + "\n", encoding="utf-8")
+    (pd / "proposal.json").write_text(json.dumps({"proposal_id": pid, "slug": clean_sl, "source": "harvest", "run_count": len(rows), "created_at": _now()}, indent=2) + "\n", encoding="utf-8")
+    props.append({"slug": clean_sl, "proposal_id": pid, "path": str(pd), "runs": len(rows)})
   return _emit({"ok": True, "min_runs": args.min_runs, "since_days": args.since_days, "proposals": props})
 def cmd_lint(args: argparse.Namespace) -> int:
   proj = _proj(args.root)
@@ -288,13 +296,17 @@ def cmd_promote(args: argparse.Namespace) -> int:
   if not _SLUG.fullmatch(slug) or len(slug) > 64: return _emit({"ok": False, "error": f"invalid slug: {args.slug!r}"}, EXIT_BLOCK)
   if not _PID.fullmatch(pid) or ".." in pid: return _emit({"ok": False, "error": f"invalid proposal id: {args.proposal!r}"}, EXIT_BLOCK)
   proot = (_sdir(proj) / "skill-proposals").resolve()
-  pd = (proot / f"{slug}-{pid}").resolve()
-  if not pd.is_dir(): pd = (proot / pid).resolve()
+  prefixed = (proot / f"{slug}-{pid}").resolve()
+  pd = prefixed if prefixed.is_dir() else (proot / pid).resolve()
   if not pd.is_relative_to(proot) or pd == proot: return _emit({"ok": False, "error": f"proposal escapes root: {pid!r}"}, EXIT_BLOCK)
   scp = pd / "scorecard.json"
   if not scp.is_file(): return _emit({"ok": False, "error": f"missing scorecard.json in {pd}"}, EXIT_BLOCK)
-  sc = json.loads(scp.read_text(encoding="utf-8"))
-  if not sc.get("ok"): return _emit({"ok": False, "error": "scorecard is not passing"}, EXIT_BLOCK)
+  try: sc = json.loads(scp.read_text(encoding="utf-8"))
+  except (OSError, ValueError): return _emit({"ok": False, "error": "malformed scorecard.json"}, EXIT_BLOCK)
+  if not isinstance(sc, dict) or not sc.get("ok"): return _emit({"ok": False, "error": "scorecard is not passing"}, EXIT_BLOCK)
+  sc_slug = str(sc.get("slug") or "").strip().casefold()
+  if (sc_slug and sc_slug != slug) or (pd != prefixed and sc_slug != slug):
+    return _emit({"ok": False, "error": f"scorecard slug mismatch: {sc.get('slug')!r} != {slug!r}"}, EXIT_BLOCK)
   sd = _find_skill(proj, slug)
   if not sd: return _emit({"ok": False, "error": f"skill not found: {slug}"}, EXIT_FAIL)
   cmd_md = pd / "SKILL.md"
@@ -305,7 +317,8 @@ def cmd_promote(args: argparse.Namespace) -> int:
   if not csha or actual_csha != csha: return _emit({"ok": False, "error": "candidate_sha256 mismatch"}, EXIT_BLOCK)
   if csha in idx["tombstones"].get(slug, []): return _emit({"ok": False, "error": f"refusing tombstoned candidate digest: {csha}"}, EXIT_BLOCK)
   lsha = _sha_dir(sd)
-  if sc.get("base_sha256") and lsha != str(sc["base_sha256"]): return _emit({"ok": False, "error": "base_sha256 mismatch"}, EXIT_BLOCK)
+  bsha_exp = str(sc.get("base_sha256") or "").strip().casefold()
+  if not bsha_exp or lsha != bsha_exp: return _emit({"ok": False, "error": "base_sha256 mismatch"}, EXIT_BLOCK)
   ap = _sdir(proj) / "self-modify/archive" / slug / f"{lsha}.tar.gz"
   buf = io.BytesIO()
   with tarfile.open(fileobj=buf, mode="w:gz") as tf:

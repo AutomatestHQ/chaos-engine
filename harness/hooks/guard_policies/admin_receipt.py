@@ -118,13 +118,17 @@ def _tokenize(stmt: str) -> list[str] | None:
 def _unwrap_cmd(tokens: list[str]) -> tuple[str, list[str], dict[str, str], str | None, str]:
     env_map: dict[str, str] = {}
     chdir: str | None = None
+    wrapped = False
     i = 0
     while i < len(tokens):
         tok = tokens[i]
         if _ENV_RE.match(tok): k, _, v = tok.partition("="); env_map[k] = v; i += 1; continue
         raw = re.split(r"[/\\]", tok)[-1].casefold()
         head = raw[:-4] if raw.endswith(".exe") else raw
-        if head not in _WRAPPERS: return head, tokens[i + 1 :], env_map, chdir, ""
+        if head not in _WRAPPERS:
+            err = f"unwrapped wrapper target {head}" if (wrapped and head not in {"gh", "echo", "printf", "git", "sh", "bash", "dash", "zsh", "ksh", "ash", "cmd", "powershell", "pwsh", "eval"} and head not in _CD_CMDS) else ""
+            return head, tokens[i + 1 :], env_map, chdir, err
+        wrapped = True
         i += 1
         while i < len(tokens):
             arg = tokens[i]
@@ -171,9 +175,15 @@ def _unwrap_cmd(tokens: list[str]) -> tuple[str, list[str], dict[str, str], str 
                         break
                 if restarted: break
                 i += 2 if consumed else 1; continue
-            if head == "sudo" and arg in {"-u", "-g", "-h", "-p", "-D", "--chdir"}:
+            if head == "exec" and arg == "-a":
+                if i + 1 >= len(tokens): return "", [], env_map, chdir, "unreadable exec -a"
+                i += 2; continue
+            if head == "sudo" and arg in {"-u", "--user", "-g", "--group", "-h", "--host", "-p", "--prompt", "-D", "--chdir", "-U", "-C", "-T", "-R", "-r", "-t"}:
                 if i + 1 >= len(tokens): return "", [], env_map, chdir, f"unreadable sudo {arg}"
                 if arg in {"-D", "--chdir"}: chdir = tokens[i + 1]
+                i += 2; continue
+            if head == "time" and arg in {"-o", "--output", "-f", "--format"}:
+                if i + 1 >= len(tokens): return "", [], env_map, chdir, f"unreadable time {arg}"
                 i += 2; continue
             if head == "nice" and arg in {"-n", "--adjustment"}:
                 if i + 1 >= len(tokens): return "", [], env_map, chdir, f"unreadable nice {arg}"
@@ -181,17 +191,23 @@ def _unwrap_cmd(tokens: list[str]) -> tuple[str, list[str], dict[str, str], str 
             if head == "timeout" and arg in {"-k", "--kill-after", "-s", "--signal"}:
                 if i + 1 >= len(tokens): return "", [], env_map, chdir, f"unreadable timeout {arg}"
                 i += 2; continue
-            if head == "timeout" and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", arg): i += 1; continue
+            if head == "timeout" and re.fullmatch(r"(?i)(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[smhd]?|inf(?:inity)?)", arg): i += 1; continue
             if arg.startswith("-") and arg != "-": i += 1; continue
             if _ENV_RE.match(arg): k, _, v = arg.partition("="); env_map[k] = v; i += 1; continue
             break
-    return "", [], env_map, chdir, ""
+    return "", [], env_map, chdir, ("unreadable wrapper command" if wrapped else "")
 def _inner_shell(head: str, args: list[str]) -> str | None:
     if head == "eval": return " ".join(args) if args else None
     if head in {"sh", "bash", "dash", "zsh", "ksh", "ash"}:
-        for i, t in enumerate(args):
-            if t == "--": return None
-            if t in {"-c", "--command"} or re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", t): return args[i + 1] if i + 1 < len(args) else ""
+        saw_c, i = False, 0
+        while i < len(args):
+            t = args[i]
+            if t == "--": i += 1; break
+            if t in {"-o", "+o", "-O", "+O"}: i += 2; continue
+            if t in {"-c", "--command"} or re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", t): saw_c = True; i += 1; continue
+            if (t.startswith("-") or t.startswith("+")) and len(t) > 1: i += 1; continue
+            break
+        if saw_c: return args[i] if i < len(args) else ""
     if head == "cmd":
         for i, t in enumerate(args):
             if t.casefold() in {"/c", "/k"} and i + 1 < len(args): return args[i + 1] if i + 2 == len(args) else " ".join(args[i + 1 :])
@@ -398,6 +414,7 @@ def _check_cmd_ex(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verif
         if path_err or rpath is None: return path_err or (_DENY + "admin receipt path unavailable."), True, True
         err_msg = validate_admin_receipt_file(rpath, target_repo=target_repo, target_pr=target_pr, issue_verifier=issue_verifier)
         if err_msg: return err_msg, True, True
+    if found_ad and (injected or _has_redir(cleaned)): return _DENY + "shell injection or redirection blocked with --admin.", True, True
     if found_ad and (other or bad_sep): return _DENY + "--admin cannot be chained or piped with other shell commands.", True, True
     return (_DENY + "shell injection blocked around gh pr merge." if found_m and injected else ""), found_ad, found_m
 def _check_cmd(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verifier, repo_resolver, depth: int = 0) -> str:

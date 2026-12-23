@@ -1644,7 +1644,7 @@ def _command_guard_state(
                         residual = packet.residual_merge_reason(root_dir)
                         if residual:
                             return receipt_command, mutation, residual
-            merge_block = merge_before_ready_reason(candidate, cwd=cwd, admin_receipt_verified=(candidate in commands))
+            merge_block = merge_before_ready_reason(candidate, cwd=cwd)
             if merge_block:
                 return receipt_command, mutation, merge_block
             for item, part_cwd in nested_entries:
