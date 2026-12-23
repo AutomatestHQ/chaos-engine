@@ -197,15 +197,20 @@ class SkillOverlayAuditTests(unittest.TestCase):
             sk = base / "my-skill"
             (sk / "scripts").mkdir(parents=True)
             (sk / "SKILL.md").write_text(
-                "---\nname: My Skill\ndescription: >-\n  Multi-line: colon description\n  second line\nhost_only: true\n---\nUse scripts/helper.ts and scripts/cfg.toml and scripts/bin_tool.\n",
+                "---\nname: My Skill\ndescription: >-\n  Multi-line: colon description\n  second line\nhost_only: true\n---\nUse scripts/helper.ts, ./scripts/helper.ts, scripts/helper.tsx, scripts/cfg.toml, and scripts/bin_tool.\n",
                 encoding="utf-8",
             )
             (sk / "scripts" / "helper.ts").write_text("export const x = 1;\n", encoding="utf-8")
             (sk / "scripts" / "cfg.toml").write_text("k = 'v'\n", encoding="utf-8")
             (sk / "scripts" / "bin_tool").write_text("#!/bin/sh\n", encoding="utf-8")
 
+            import hashlib
             out = base / "dist"
             rep = skill_overlay.export_portable_skill(sk, out, max_zip_entries=88, repo_meta=repos[0])
+            sha1 = hashlib.sha256(Path(rep["zip_path"]).read_bytes()).hexdigest()
+            rep2 = skill_overlay.export_portable_skill(sk, out, max_zip_entries=88, repo_meta=repos[0])
+            sha2 = hashlib.sha256(Path(rep2["zip_path"]).read_bytes()).hexdigest()
+            self.assertEqual(sha1, sha2)
             self.assertTrue(rep["ok"])
             self.assertEqual(rep["total_entries"], 5)
             with zipfile.ZipFile(rep["zip_path"]) as zf:
@@ -215,11 +220,24 @@ class SkillOverlayAuditTests(unittest.TestCase):
                 self.assertIn("scripts/helper.js", names)
                 self.assertIn("scripts/cfg.txt", names)
                 self.assertIn("scripts/bin_tool.txt", names)
+                for zi in zf.infolist():
+                    self.assertEqual(zi.date_time, (1980, 1, 1, 0, 0, 0))
+                    self.assertEqual(zi.create_system, 3)
+                    self.assertTrue(zi.external_attr)
                 md_out = zf.read("SKILL.md").decode("utf-8")
                 self.assertIn('description: "Multi-line: colon description second line"', md_out)
                 self.assertNotIn("host_only", md_out)
-                self.assertIn("scripts/helper.js", md_out)
+                self.assertIn("Use scripts/helper.js, ./scripts/helper.js, scripts/helper.tsx", md_out)
 
+            sym_out = base / "sym-dist"
+            sym_out.mkdir()
+            (sym_out / "my-skill.zip").symlink_to(base / "outside.zip")
+            with self.assertRaises(ValueError):
+                skill_overlay.export_portable_skill(sk, sym_out, max_zip_entries=88, repo_meta=repos[0])
+
+            for bad_name in ("../../evil", ".hidden", "a..b"):
+                with self.assertRaises(ValueError):
+                    skill_overlay.normalize_portable_frontmatter(f"---\nname: {bad_name}\ndescription: x\n---\n", "safe")
             with self.assertRaises(ValueError):
                 skill_overlay.export_portable_skill(sk, out, max_zip_entries=3)
             with self.assertRaises(ValueError):
@@ -267,7 +285,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
                     self.wfile.write(f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n".encode("utf-8"))
                     return
                 if req.get("response_format"):
-                    resp = {"choices": [{"message": {"role": "assistant", "content": '{"status":"ok"}'}}]}
+                    resp = {"choices": [{"message": {"role": "assistant", "content": '{"ready":true}'}}]}
                 elif any(m.get("role") == "tool" for m in req.get("messages", [])):
                     resp = {"choices": [{"message": {"role": "assistant", "content": "done"}}], "timings": {"cache_n": 64}}
                 else:

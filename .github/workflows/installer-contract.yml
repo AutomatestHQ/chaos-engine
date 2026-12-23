@@ -240,7 +240,8 @@ jobs:
 
   contract-macos:
     name: macos-latest batched contract cells
-    runs-on: macos-latest
+    # Decoupled from starved macos-latest arm64 pool (2x 15m reclaim); matches ci.yml Core macos-15-intel.
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - name: Checkout

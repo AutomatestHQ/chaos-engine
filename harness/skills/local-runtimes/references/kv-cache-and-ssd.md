@@ -41,7 +41,11 @@ For persistent prompt caches across restarts or multi-turn agent loops, owners c
 - `--slot-save-path <dir>`: directory on fast NVMe/SSD for persistent slot snapshots; restores warm system/tool-prefix caches in `~200 ms` after stopping and restarting a resident local server across shared-workstation GPU lease handoffs (`gpu_session_guard.py`).
 - `--ctx-checkpoints <N>`: automatic context checkpoints per slot for fast prefix rewind/reuse.
 
-**Hybrid caveat (llama.cpp PR `#26004`):** Gated DeltaNet / hybrid recurrent-attention architectures require recurrent state checkpointing support (addressed around llama.cpp **PR `#26004`**). On builds without that fix, hybrid prefix rewind or partial checkpoint restore can fall back to full prefill or mismatch state; verify `--ctx-checkpoints` behavior on a sample multi-turn prompt before relying on it in production.
+### Filesystem placement & multi-agent prefix snapshots
+
+- **Split weights vs slot saves:** Large GGUF shards (`20–40+ GB`, read-mostly `mmap`) can live on any high-capacity NVMe volume (including dual-boot NTFS), whereas `--slot-save-path` (`~200–300 MB`, `~200 ms` restore) belongs on native POSIX (`ext4`/`xfs`/`APFS`), not FUSE `ntfs-3g`.
+- **Per-agent snapshots on `-np 1`:** Save separate named slot files per agent persona to switch in `~200 ms` instead of re-prefilling.
+- **Hybrid caveat (llama.cpp PR `#26004`):** Gated DeltaNet / hybrid recurrent-attention architectures require recurrent state checkpointing; verify post-restore `timings.cache_n > 0` on a 2-turn prompt before relying on `--ctx-checkpoints` or slot restore.
 
 ## 5. Avoid `--no-kv-offload`
 

@@ -5,6 +5,7 @@ import argparse
 import json
 import math
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -44,12 +45,29 @@ def _nvidia_smi_json() -> dict[str, Any] | None:
         return {"vram_bytes": total * 1024 * 1024} if total > 0 else None
     except (OSError, json.JSONDecodeError, KeyError, subprocess.TimeoutExpired):
         return None
-def probe_host_hardware() -> dict[str, Any]:
-    """Return {total_ram_bytes, usable_ram_bytes, vram_bytes|None, free_disk_bytes|None, dimms}.
-    Uses /proc/meminfo for RAM and shutil.disk_usage for disk.  Optionally reads
-    nvidia-smi for VRAM when available.  The ``dimms`` list is populated from
-    ``lshw -c memory -json`` when that command exists.
-    """
+def _detect_cpu_topology() -> tuple[int, int]:
+  logical = os.cpu_count() or 4
+  if platform.system() == "Linux":
+    pairs: set[tuple[str, str]] = set()
+    try:
+      for entry in Path("/sys/devices/system/cpu").iterdir():
+        if entry.name.startswith("cpu") and entry.name[3:].isdigit():
+          topo = entry / "topology"
+          pairs.add(((topo / "physical_package_id").read_text(encoding="utf-8").strip(), (topo / "core_id").read_text(encoding="utf-8").strip()))
+    except OSError:
+      pairs.clear()
+    if pairs:
+      return logical, max(1, len(pairs))
+  elif platform.system() == "Darwin":
+    try:
+      r = subprocess.run(["sysctl", "-n", "hw.physicalcpu"], capture_output=True, text=True, check=False, timeout=3)
+      if r.returncode == 0 and r.stdout.strip().isdigit():
+        return logical, max(1, int(r.stdout.strip()))
+    except (OSError, subprocess.TimeoutExpired):
+      pass
+  return logical, (max(1, logical // 2) if logical >= 4 else max(1, logical))
+def probe_host_hardware(model_dir: Path | None = None) -> dict[str, Any]:
+    """Return host RAM, VRAM, target-volume free disk, CPU topology, and DIMMs."""
     meminfo = _read_meminfo()
     total_ram = meminfo.get("MemTotal", 0)
     avail = meminfo.get("MemAvailable", 0)
@@ -62,12 +80,15 @@ def probe_host_hardware() -> dict[str, Any]:
     nvidia = _nvidia_smi_json()
     if nvidia and nvidia.get("vram_bytes"):
         vram = nvidia["vram_bytes"]
+    disk_target = Path(model_dir) if model_dir is not None else Path("/")
+    while not disk_target.exists() and disk_target.parent != disk_target:
+        disk_target = disk_target.parent
     free_disk: int | None = None
     try:
-        usage = shutil.disk_usage("/")
-        free_disk = usage.free
+        free_disk = shutil.disk_usage(disk_target).free
     except OSError:
         pass
+    logical_cpus, physical_cores = _detect_cpu_topology()
     dimms: list[dict[str, Any]] = []
     try:
         lshw = subprocess.run(
@@ -110,6 +131,9 @@ def probe_host_hardware() -> dict[str, Any]:
         "usable_ram_bytes": avail,
         "vram_bytes": vram,
         "free_disk_bytes": free_disk,
+        "disk_probe_path": str(disk_target),
+        "logical_cpus": logical_cpus,
+        "physical_cores": physical_cores,
         "dimms": dimms,
     }
 def _check_mixed_dimms(dimms: list[dict[str, Any]]) -> list[str]:
@@ -124,6 +148,8 @@ _DEFAULT_CODING_GEOMETRY = {
     "head_dim": 128,
     "type_k": "q8_0",
 }
+_QUANT_BPW: dict[str, float] = {"q4_k_m": 4.80, "q3_k_m": 3.90, "iq3_xxs": 3.25, "q2_k": 2.95}
+_AGENTIC_CODING_BPW_FLOOR = 3.10
 def _default_candidates() -> list[dict[str, Any]]:
     """Built-in portable candidate archetypes (no vendor lock-in names)."""
     return [
@@ -132,8 +158,17 @@ def _default_candidates() -> list[dict[str, Any]]:
             "architecture": "moe",
             "total_params_b": 35.0,
             "active_params_b": 3.0,
-            "weight_mib": {"q4_k_m": 19000, "q3_k_m": 15500, "q2_k": 13000},
-            "quants": ["q4_k_m", "q3_k_m", "q2_k"],
+            "moe_layers": 40,
+            "kv_layers": 10,
+            "kv_heads": 2,
+            "head_dim": 256,
+            "type_k": "q8_0",
+            "type_v": "q8_0",
+            "supports_mtp": True,
+            "shared_vram_overhead_mib": 3880,
+            "per_gpu_moe_layer_mib": 300,
+            "weight_mib": {"q4_k_m": 19000, "q3_k_m": 15500, "iq3_xxs": 14900, "q2_k": 13000},
+            "quants": ["q4_k_m", "q3_k_m", "iq3_xxs", "q2_k"],
         },
         {
             "name": "dense-9b",
@@ -148,16 +183,75 @@ def _kv_for_candidate(
     candidate: dict[str, Any],
     context: int,
 ) -> float:
-    """Compute KV cache MiB for a candidate using default coding-model geometry."""
-    geom = _DEFAULT_CODING_GEOMETRY
+    """Compute exact GGML KV cache MiB using candidate geometry (or default)."""
+    type_k = str(candidate.get("type_k") or _DEFAULT_CODING_GEOMETRY["type_k"])
     return compute_kv_mib(
         n_ctx=context,
-        kv_layers=geom["kv_layers"],
-        kv_heads=geom["kv_heads"],
-        head_dim=geom["head_dim"],
-        type_k=geom["type_k"],
+        kv_layers=int(candidate.get("kv_layers") or _DEFAULT_CODING_GEOMETRY["kv_layers"]),
+        kv_heads=int(candidate.get("kv_heads") or _DEFAULT_CODING_GEOMETRY["kv_heads"]),
+        head_dim=int(candidate.get("head_dim") or _DEFAULT_CODING_GEOMETRY["head_dim"]),
+        type_k=type_k,
+        type_v=str(candidate.get("type_v") or type_k),
         exact_ggml=True,
     )
+def build_tuning_plan(
+  candidate: Mapping[str, Any],
+  *,
+  quant: str,
+  kv_mib: float,
+  vram_mib: float,
+  hardware: Mapping[str, Any],
+  context: int,
+) -> dict[str, Any]:
+  """Derive portable llama.cpp / OpenCode tuning parameters for this host."""
+  logical = int(hardware.get("logical_cpus") or (os.cpu_count() or 8))
+  physical = max(1, int(hardware.get("physical_cores") or max(1, logical // 2)))
+  ubatch = 1024 if (0.0 < vram_mib <= 8192.0) else 2048
+  arch = str(candidate.get("architecture") or "dense")
+  moe_layers = int(candidate.get("moe_layers") or 40)
+  reserve = max(768.0, round(vram_mib * 0.14, 0)) if vram_mib > 0 else 0.0
+  usable_vram = max(0.0, vram_mib - reserve)
+  n_cpu_moe: int | None = None
+  if arch == "moe":
+    if usable_vram <= 0:
+      n_cpu_moe = moe_layers
+      flags = '-ot ".ffn_.*_exps.=CPU,per_layer_token_embd=CPU"'
+    else:
+      shared = float(candidate.get("shared_vram_overhead_mib") or 3880.0) + kv_mib
+      per_layer = max(float(candidate.get("per_gpu_moe_layer_mib") or 300.0), 1.0)
+      gpu_moe = min(moe_layers, max(0, int(max(0.0, (usable_vram - shared) // per_layer))))
+      n_cpu_moe = moe_layers - gpu_moe
+      flags = (
+        '-ngl 99 -ot "per_layer_token_embd=CPU"' if n_cpu_moe == 0
+        else f'-ngl 99 --n-cpu-moe {n_cpu_moe} --fit off --lazy-mode on -ot "per_layer_token_embd=CPU"'
+      )
+  else:
+    w = float((candidate.get("weight_mib") or {}).get(quant, 5500))
+    ngl = min(max(int((usable_vram / max(w + kv_mib, 1.0)) * 40), 0), 40) if usable_vram > 0 else 0
+    flags = f"-ngl {ngl}"
+  mtp = bool(candidate.get("supports_mtp", arch == "moe"))
+  max_out = min(8192, max(2048, context // 8))
+  return {
+    "decode_threads_t": physical,
+    "batch_b": 2048,
+    "ubatch_ub": ubatch,
+    "kv_flags": "-fa on -ctk q8_0 -ctv q8_0 -np 1",
+    "n_cpu_moe": n_cpu_moe,
+    "vram_reserve_mib": round(reserve, 1),
+    "offload_flags": flags,
+    "speculative_mtp": {
+      "enabled": mtp,
+      "unloaded_flags": "--spec-type draft-mtp --spec-draft-n-max 2" if mtp else "",
+      "cpu_contended_n_max": 4 if mtp else None,
+    },
+    "client_limits": {
+      "served_context": context,
+      "client_context_limit": max(0, context - max_out),
+      "max_output_tokens": max_out,
+      "max_concurrent_sessions": 1,
+    },
+    "bpw": _QUANT_BPW.get(quant),
+  }
 def analyze_memory_budget(
     hardware: dict[str, Any],
     *,
@@ -197,13 +291,6 @@ def analyze_memory_budget(
     recommendations: list[dict[str, Any]] = []
     fallback_rec: dict[str, Any] | None = None
     for cand in candidates:
-        geom_override = {
-            "kv_layers": cand.get("kv_layers", _DEFAULT_CODING_GEOMETRY["kv_layers"]),
-            "kv_heads": cand.get("kv_heads", _DEFAULT_CODING_GEOMETRY["kv_heads"]),
-            "head_dim": cand.get("head_dim", _DEFAULT_CODING_GEOMETRY["head_dim"]),
-            "type_k": cand.get("type_k", _DEFAULT_CODING_GEOMETRY["type_k"]),
-            "type_v": cand.get("type_v", _DEFAULT_CODING_GEOMETRY["type_k"]),
-        }
         cand_kv_mib = _kv_for_candidate(cand, context)
         kv_mib_val = cand_kv_mib
         arch = cand.get("architecture", "dense")
@@ -224,13 +311,16 @@ def analyze_memory_budget(
                 "fits_ram_only": needed <= available_ram,
                 "fits_with_vram": needed <= total_budget,
             }
+            plan = build_tuning_plan(cand, quant=q, kv_mib=kv_mib_val, vram_mib=vram_mib, hardware=hardware, context=context)
+            rec["tuning_plan"] = plan
             if arch == "moe":
-                rec["offload_strategy"] = "-ot \".ffn_.*_exps.=CPU\""
-                rec["vram_mib"] = round(min(needed, vram_mib), 2)
-                rec["ram_mib"] = round(max(0.0, needed - vram_mib), 2)
+                rec["offload_strategy"] = plan["offload_flags"]
+                vram_used = min(needed, max(0.0, vram_mib - plan["vram_reserve_mib"])) if vram_mib > 0 else 0.0
+                rec["vram_mib"] = round(vram_used, 2)
+                rec["ram_mib"] = round(max(0.0, needed - vram_used), 2)
             else:
-                ngl = min(max(int((vram_mib / max(needed, 1.0)) * 40), 0), 40) if vram_mib > 0 else 0
-                rec["offload_strategy"] = f"-ngl {ngl}"
+                rec["offload_strategy"] = plan["offload_flags"]
+                ngl = int(plan["offload_flags"].split()[-1])
                 vram_mib_alloc = round(needed * (ngl / 40.0), 2)
                 ram_mib_alloc = round(max(0.0, needed - vram_mib_alloc), 2)
                 rec["vram_mib"] = vram_mib_alloc
@@ -244,25 +334,20 @@ def analyze_memory_budget(
             elif not fallback_rec and arch == "dense" and needed <= usable_ram * 1.15:
                 fallback_rec = {**rec, "note": "last-resort (exceeds headroom)"}
     if budget_info["kv_cache_mib"] == 0.0 and candidates:
-        first_kv = None
-        for cand in candidates:
-            geom_override = {
-                "kv_layers": cand.get("kv_layers", _DEFAULT_CODING_GEOMETRY["kv_layers"]),
-                "kv_heads": cand.get("kv_heads", _DEFAULT_CODING_GEOMETRY["kv_heads"]),
-                "head_dim": cand.get("head_dim", _DEFAULT_CODING_GEOMETRY["head_dim"]),
-                "type_k": cand.get("type_k", _DEFAULT_CODING_GEOMETRY["type_k"]),
-                "type_v": cand.get("type_v", _DEFAULT_CODING_GEOMETRY["type_k"]),
-            }
-            first_kv = _kv_for_candidate(cand, context)
-            break
-        if first_kv is not None:
-            budget_info["kv_cache_mib"] = round(first_kv, 2)
+        budget_info["kv_cache_mib"] = round(_kv_for_candidate(candidates[0], context), 2)
     recommendations.sort(key=lambda r: r.get("total_mib", 0), reverse=True)
     recommended: dict[str, Any] | None = None
     if recommendations:
         best = recommendations[0]
         recommended = {k: v for k, v in best.items() if k != "note"}
         recommended["role"] = "recommended"
+        budget_info["kv_cache_mib"] = recommended["kv_mib"]
+        bpw = _QUANT_BPW.get(str(recommended.get("quant", "")))
+        if bpw is not None and bpw < _AGENTIC_CODING_BPW_FLOOR:
+            warnings.append(
+                f"WARNING: selected quant '{recommended['quant']}' ({bpw:.2f} bpw) is below the "
+                f"{_AGENTIC_CODING_BPW_FLOOR:.2f} bpw agentic coding cliff; prefer calibrated >=3.25 bpw with CPU MoE offload"
+            )
         if len(recommendations) >= 2:
             fallback_rec = {**recommendations[1], "note": "smaller fitting fallback"}
             fallback_rec["role"] = "fallback"
@@ -406,6 +491,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--hardware-json", type=Path, default=None,
                         help="Path to hardware JSON file")
+    parser.add_argument("--model-dir", type=Path, default=None,
+                        help="Target model directory/volume for free disk check")
     parser.add_argument("--context", type=int, default=32768,
                         help="Context length (default: 32768)")
     parser.add_argument("--headroom", type=float, default=15.0,
@@ -422,7 +509,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error reading hardware JSON: {exc}", file=sys.stderr)
             return 2
     else:
-        hardware = probe_host_hardware()
+        hardware = probe_host_hardware(model_dir=args.model_dir)
     result = analyze_memory_budget(
         hardware,
         context=args.context,

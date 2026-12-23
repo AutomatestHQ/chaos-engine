@@ -11,6 +11,7 @@ Every section below carries an **Owner approval required** marker. The installer
 - **Ask-before-install** — no binaries, weights, or models are downloaded or installed without explicit owner approval.
 - **Probe-only default** — `doctor`, `dispatch.py`, and the verifier report status without starting servers or mutating state.
 - If a local runtime is absent or `local-runtime-service.json` does not exist, `doctor` and `dispatch.py` outputs stay identical to before: zero new warnings or status changes.
+- **Two-tier rollback & sibling binary builds** — snapshot active drop-in/client config (`*.pre-<tag>` + revert/rollback scripts) before promoting flags/binaries, and build candidate `llama-server` versions in sibling dirs (A/B warm before promoting; upstream commits can regress hybrid MoE decode 25–35%).
 
 ---
 
@@ -26,11 +27,14 @@ Every section below carries an **Owner approval required** marker. The installer
 | **Mixed-DIMM dual-channel warning** | If the system reports multiple memory modules on different channels that are not matched (dual-channel mismatch), emit a warning — bandwidth will be reduced. |
 | **KV cache** | Reserved KV-cache space is calculated from context length and model dimension; it subtracts from usable RAM before model weight budgeting. |
 | **15% headroom** | A 15 % headroom buffer (configurable via `--headroom`) is applied to the final usable budget so the system does not swap under load. |
+| **Target model volume (`--model-dir`)** | Probe free disk on the model volume rather than assuming `/` holds 20–40 GB GGUF shards. |
+| **Quantization cliff (`>= 3.25 bpw`)** | Below `~3.1–3.25 bpw`, agentic coding/tool-use drops sharply; prefer calibrated `>= 3.25 bpw` with CPU MoE offload. |
 | **Fallback** | When no candidate quant fits within the computed budget, `budget.py` prints a fallback recommendation with the smallest available model and notes the shortfall. |
 
 ### CLI usage
 
 ```text
+python3 .chaos-engine/skills/local-runtimes/scripts/local-openai-compat/budget.py --model-dir /path/to/models --context 65536
 python3 .chaos-engine/skills/local-runtimes/scripts/local-openai-compat/budget.py --hardware-json /tmp/hw.json
 python3 .chaos-engine/skills/local-runtimes/scripts/local-openai-compat/budget.py --context 16384 --headroom 20 --json
 ```
@@ -43,8 +47,9 @@ python3 .chaos-engine/skills/local-runtimes/scripts/local-openai-compat/budget.p
 | --- | --- | --- |
 | **Dense GPU offload** | `-ngl <N>` | Layers 0..N on GPU VRAM; rest on CPU/RAM. Simple, predictable VRAM usage. |
 | **MoE expert offload** | `-ot ".ffn_.*_exps.=CPU"` | Routes MoE expert feed-forward sub-layers to CPU RAM instead of VRAM, splitting VRAM/RAM pressure on limited GPU memory. |
-| **Hybrid-MoE CPU-expert split** | `--n-cpu-moe <N>` + selective `-ot` + `--lazy-mode on --fit off` + `-fa on -ctk q8_0 -ctv q8_0` | Keeps attention, shared/dense layers, and built-in MTP drafter on GPU while pinning `<N>` expert blocks + `per_layer_token_embd=CPU` in RAM, fitting a `35B-A3B` hybrid linear/full-attention MoE at `65,536` single-slot context (`-np 1`) inside `< 5.2 GiB` VRAM. |
-| **MTP speculative draft depth** | `--spec-type draft-mtp --spec-draft-n-max <2\|4>` | On an unloaded host, shorter draft depth (`n_max = 2` with balanced CPU thread count) reaches higher MTP acceptance (`~77-81%` vs `~64%`) and faster warm decode (`~28 tok/s` vs `~25 tok/s`) than `n_max = 3..4`; under heavy concurrent CPU contention, `n_max = 4` better amortizes CPU scheduling latency. |
+| **Hybrid-MoE CPU-expert split** | `-ngl 99 --n-cpu-moe <N> --fit off --lazy-mode on -ot "per_layer_token_embd=CPU" -fa on -ctk q8_0 -ctv q8_0` | Keeps attention, `q8_0` KV, MTP drafter, and `<total - N>` hot MoE blocks in VRAM (`max(768 MiB, 14%)` reserved), pinning `<N>` expert blocks + PLE/n-gram tables in RAM (`35B-A3B` @ `65,536` `-np 1` in `< 5.2 GiB` VRAM). Pair with `--fit off` and A/B `N` vs `N-1`. |
+| **Physical-core threads & `-ub` cliff** | `-t <physical_cores> -b 2048 -ub 1024` | CPU-MoE decode is DRAM-bound: use physical cores (not SMT). Keep `-ub 1024` on `<= 8 GiB` GPUs at `64K` (`-ub 2048` spikes startup compute VRAM). |
+| **MTP speculative depth crossover** | `--spec-type draft-mtp --spec-draft-n-max <2\|4>` | Unloaded hybrid MoE favors `n_max=2` (`~77–81%` accept, `~28 tok/s` vs `~25 tok/s` at `n_max=3..4`); heavy concurrent CPU contention favors `n_max=4`. Default production to `2`. |
 
 When using MoE expert offload, verify that the runtime supports `-ot` and `--n-cpu-moe`. If it does not, fall back to standard `-ngl` partial offload and document the limitation.
 
@@ -59,29 +64,23 @@ Before starting a server permanently, run a benchmark gate:
 3. Run a short coding prompt through the live server and measure tokens-per-second (TPS).
 4. Default threshold: **10 tok/s** generation speed. If below threshold, the verify script emits a warning and suggests fallback models or quant levels.
 
+Use `--passes 3` on unloaded hosts (`host_load.cpu_contended` flags contention) so Pass 1 warms `--lazy-mode` experts and the gate evaluates the warm mean (`Pass 2..N`) plus MTP `draft_acceptance_pct`:
+
 ```text
-python3 .chaos-engine/skills/local-runtimes/scripts/local-openai-compat/verify.py --benchmark
+python3 .chaos-engine/skills/local-runtimes/scripts/local-openai-compat/verify.py --base-url http://127.0.0.1:8080 --model <alias> --passes 3
 ```
 
 ---
 
-## REQ-5 — Native tool-call smoke test (`verify.py`)
+## REQ-5 — 5-point agentic wire-protocol gate & client alignment (`verify.py`)
 
-A chat-only model (no function/tool calling capability) is **unusable** for agent delegation. The verify script must include a native tool-call smoke test:
-
-```text
-python3 .chaos-engine/skills/local-runtimes/scripts/local-openai-compat/verify.py --tool-call-smoke
-```
-
-This sends a structured `tool_calls` request and asserts the response contains valid tool invocation objects. If the model rejects or ignores tool calls, the verify script marks the runtime as unsuitable for agent workloads.
-
-For full agent-host readiness, run the 5-check read-only loopback wire suite:
+A chat-only or non-streaming model is **unusable** for agent delegation. Pass `--full-wire-gate` (alias `--wire-suite`) to verify (1) `/health` + `/v1/models`, (2) `reasoning_effort` `tool_calls`, (3) multi-turn `role="tool"` KV reuse (`cache_n > 0`), (4) SSE `stream: true` `delta.tool_calls`, and (5) strict `response_format: json_schema`:
 
 ```text
-python3 .chaos-engine/skills/local-runtimes/scripts/local-openai-compat/verify.py --wire-suite --reasoning-effort low
+python3 .chaos-engine/skills/local-runtimes/scripts/local-openai-compat/verify.py --base-url http://127.0.0.1:8080 --model <alias> --passes 3 --full-wire-gate
 ```
 
-`--wire-suite` validates (1) `/health` + `/v1/models`, (2) `reasoning_effort` native `tool_calls`, (3) multi-turn `role="tool"` KV cache reuse (`cache_n > 0`), (4) SSE `stream: true` `delta.tool_calls`, and (5) strict `response_format: json_schema`. Note that some model Jinja templates accept only `{off, low, high, xhigh}` and reject `"medium"`; omit `"medium"` from client variant tables when unsupported.
+**Client alignment:** (1) inspect the GGUF Jinja `reasoning_effort` enum before registering variants (some accept `{off, low, high, xhigh}` without `"medium"`); (2) cap `client_context_limit <= n_ctx - max_output_tokens`; (3) keep `1` active session against `-np 1`.
 
 ---
 
@@ -97,6 +96,9 @@ After=network.target
 
 [Service]
 Type=simple
+MemoryLow=12G
+CPUWeight=400
+IOWeight=400
 ExecStart=/usr/bin/llama-server --model /path/to/model.gguf --host 127.0.0.1 --port 8080
 Restart=on-failure
 RestartSec=5
