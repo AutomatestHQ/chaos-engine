@@ -254,6 +254,22 @@ def check_course_preflight(meta: dict[str, Any], *, today: str | None = None, ba
             errors.append(f"coupon expired on {exp} (< {ref})")
     if float(pricing.get("amount", 0.0)) < 0:
         errors.append("negative price amount")
+    if pricing.get("deals_enabled"):
+        errors.append("deals_enabled must be false (Deals-OFF policy)")
+    if "iec_status" in meta and str(meta["iec_status"]).strip().lower() not in {"pass", "ok"}:
+        errors.append(f"iec_status failed: {meta['iec_status']!r}")
+    if "pdf_ligature_errors" in meta:
+        top_lig = meta["pdf_ligature_errors"]
+        if (isinstance(top_lig, list) and top_lig) or (isinstance(top_lig, (int, float)) and not isinstance(top_lig, bool) and top_lig > 0):
+            errors.append(f"pdf ligature defects detected: {top_lig!r}")
+    mcq = meta.get("mcq_answer_counts")
+    if isinstance(mcq, dict) and mcq:
+        vals = [int(v) for v in mcq.values()]
+        exp_mcq = meta.get("mcq_expected_per_option")
+        if exp_mcq is not None and any(v != int(exp_mcq) for v in vals):
+            errors.append(f"mcq_answer_counts imbalanced vs expected {exp_mcq}: {mcq}")
+        elif len(set(vals)) > 1:
+            errors.append(f"mcq_answer_counts imbalanced: {mcq}")
     errors.extend(_check_distill_budget_and_spdx(meta))
     for ch in meta.get("chapters") or []:
         cid = ch.get("id", "?")
@@ -262,6 +278,15 @@ def check_course_preflight(meta: dict[str, Any], *, today: str | None = None, ba
         lufs = float(ch.get("lufs", -16.0))
         if not (-18.0 <= lufs <= -12.0):
             errors.append(f"chapter {cid}: loudness {lufs} LUFS out of [-18, -12]")
+        tp = ch.get("true_peak_db", ch.get("tp_db"))
+        if tp is not None and float(tp) > -1.0:
+            errors.append(f"chapter {cid}: true peak {float(tp)} dBTP > -1.0")
+        if "atempo" in ch and ch["atempo"] is not None and abs(float(ch["atempo"]) - 1.0) > 1e-6:
+            errors.append(f"chapter {cid}: atempo {ch['atempo']} != 1.0")
+        if "pdf_ligature_errors" in ch:
+            ch_lig = ch["pdf_ligature_errors"]
+            if (isinstance(ch_lig, list) and ch_lig) or (isinstance(ch_lig, (int, float)) and not isinstance(ch_lig, bool) and ch_lig > 0):
+                errors.append(f"chapter {cid}: pdf ligature defects detected: {ch_lig!r}")
         deck = ch.get("deck") or {}
         if deck:
             if (deck.get("width"), deck.get("height")) != (1920, 1080):

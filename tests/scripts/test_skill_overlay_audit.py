@@ -71,6 +71,10 @@ class SkillOverlayAuditTests(unittest.TestCase):
 
     def test_resolve_skill_overlay_path(self) -> None:
         self._check_env_resolve("SKILL_OVERLAY_PATH", "", "ext-pack")
+        self._check_env_resolve("SKILL_OVERLAY_PATH", "from-chaos-cut/skills", "cut-ext")
+        reg = {r["id"]: r for r in skill_overlay.skill_repo_registry()}
+        self.assertIn(".", reg["automatest-brain"]["skill_dirs"])
+        self.assertIn("from-chaos-cut/skills", reg["brand-overlay"]["skill_dirs"])
 
     def test_sibling_discovery(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -180,16 +180,7 @@ def note_verification_failure(
             "directive": _escalation_directive(project) if state["escalated"] else "",
         }
     is_verify = _is_verification_command(command) or _is_verification_command(tool)
-    last = state["failures"][-1] if state["failures"] else None
-    same_target_or_fp = bool(
-        isinstance(last, dict)
-        and state["consecutiveFailures"] >= 1
-        and (
-            (target and last.get("target") == target)
-            or (fingerprint and last.get("fingerprint") == fingerprint)
-        )
-    )
-    if not is_verify and not state["editedSinceLastPass"] and not same_target_or_fp:
+    if not is_verify and not state["editedSinceLastPass"]:
         return {
             "tripped": False,
             "streak": int(state["consecutiveFailures"]),

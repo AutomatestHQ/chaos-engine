@@ -1274,11 +1274,13 @@ def blocked_outcome_reason(text: str) -> str | None:
         ):
             return line
     return None
-def _is_edit_mismatch_failure(tool_name: str, blob: str) -> bool:
-    """True when a non-shell edit tool failed only on snippet/target matching."""
+def _is_edit_mismatch_failure(tool_name: str, blob: str, *, errno_name: object = "") -> bool:
+    """True when a non-shell edit tool failed only on snippet/target matching or ENOENT."""
     kind = re.sub(r"[^a-z]", "", str(tool_name or "").casefold())
     if kind not in _ARCH_EDIT_KINDS or kind in {"bash", "shell", "runcommand"}:
         return False
+    if str(errno_name or "").strip().upper() == "ENOENT":
+        return True
     low = str(blob or "").casefold()
     return any(
         marker in low
@@ -1288,6 +1290,10 @@ def _is_edit_mismatch_failure(tool_name: str, blob: str) -> bool:
             "old_string not found",
             "oldstring not found",
             "not found in file",
+            "does not exist",
+            "no such file",
+            "file not found",
+            "enoent",
             "no match",
             "multiple occurrences",
             "not unique",
@@ -1324,6 +1330,8 @@ def classify_result_failure(
         errno_name = "ESTALE"
     command = commands[0] if commands else ""
     blob = "\n".join(parts)
+    if _is_edit_mismatch_failure(tool_name, blob, errno_name=errno_name):
+        return "edit-mismatch", None
     tool = reflection.classify_env_unavailable(
         exit_code=exit_code,
         stderr=blob,
@@ -1334,8 +1342,6 @@ def classify_result_failure(
         return "env-unavailable", tool
     if blocked_outcome_reason(blob):
         return "blocked", None
-    if _is_edit_mismatch_failure(tool_name, blob):
-        return "edit-mismatch", None
     return "tool-failure", None
 def _architect_escalation():
     if getattr(_architect_escalation, "loaded", False):

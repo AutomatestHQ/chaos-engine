@@ -213,14 +213,19 @@ _ESCALATION_SUBAGENT_TOOLS = frozenset(
         "collaborationspawnagent",
     }
 )
+_PY_LAUNCHER = r"(?:\S*(?:py(?:\s+(?:-3|-u|-B))*|python(?:3(?:\.\d+)?)?(?:\s+(?:-u|-B))*)\s+)?"
 _ARCHITECT_ALLOWED_CMD = _LazyPattern(
-    r"^(?:\S*python(?:3(?:\.\d+)?)?\s+)?"
+    rf"^{_PY_LAUNCHER}"
     r"\S*(?:tool\.py|architect_escalation\.py)\s+"
     r"(?:brain|retrieve|memory|plan|architect\s+replan|entry|env-memory|doctor|ce-version|reflection\s+(?:receipt|trigger|non-attempt|research-preflight|status))\b",
     re.IGNORECASE,
 )
+_ARCHITECT_UPGRADE_CMD = _LazyPattern(
+    rf"^{_PY_LAUNCHER}\S*tool\.py\s+upgrade\b",
+    re.IGNORECASE,
+)
 _ARCHITECT_REPLAN_CMD = _LazyPattern(
-    r"^(?:\S*python(?:3(?:\.\d+)?)?\s+)?"
+    rf"^{_PY_LAUNCHER}"
     r"\S*(?:tool\.py|architect_escalation\.py)\s+architect\s+replan\b",
     re.IGNORECASE,
 )
@@ -234,7 +239,7 @@ _REFLECTION_RECEIPT = _LazyPattern(
     re.IGNORECASE,
 )
 _READ_ONLY_DIAGNOSTIC_CMD = _LazyPattern(
-    r"^\s*(?:git\s+(?:status|diff|log|show|branch|rev-parse|ls-files)\b|(?:ls|pwd|rg|grep|ag|cat|head|tail|wc|which|echo|find)\b)",
+    r"^\s*(?:git\s+(?:status|diff|log|show|branch|rev-parse|ls-files)\b|(?:ls|pwd|rg|grep|ag|cat|head|tail|wc|which|echo|find|Get-ChildItem|Select-String|Get-Content)\b)",
     re.IGNORECASE,
 )
 _SHELL_MUTATION_MARKER = _LazyPattern(
@@ -543,7 +548,12 @@ def _has_unescaped_dquote_expansion(body: str) -> bool:
 def _strip_safe_double_quotes(text: str) -> str:
     """Strip single-quoted and non-expanding double-quoted literals for architect replan --rca."""
     return _strip_quoted_literals(text, strip_safe_double=True)
-def _architect_diagnostic_command(command: str) -> bool:
+def _upgrade_owner_approved(project: Path, session_id: str) -> bool:
+    if not str(session_id or "").strip():
+        return False
+    marker = Path(project) / ".chaos-engine-state" / "architect-intake" / f"{_safe(session_id)}.upgrade-approved"
+    return marker.is_file() and not marker.is_symlink()
+def _architect_diagnostic_command(command: str, *, allow_upgrade: bool = False) -> bool:
     text = str(command or "").strip()
     if not text:
         return True
@@ -557,6 +567,8 @@ def _architect_diagnostic_command(command: str) -> bool:
     if _SHELL_COMPOSITION.search(visible):
         return False
     if _ARCHITECT_ALLOWED_CMD.match(visible):
+        return True
+    if allow_upgrade and _ARCHITECT_UPGRADE_CMD.match(visible):
         return True
     if _READ_ONLY_DIAGNOSTIC_CMD.match(visible):
         return True
@@ -632,6 +644,7 @@ def _escalation_block_reason(
     is_subagent: bool = False,
     tool_input: object = None,
     commands: tuple[str, ...] = (),
+    allow_upgrade: bool = False,
 ) -> str:
     if not kind or kind in _ESCALATION_READ_ONLY_TOOLS:
         return ""
@@ -649,7 +662,7 @@ def _escalation_block_reason(
                 val = tool_input.get(key)
                 if isinstance(val, str) and val.strip():
                     cmds.append(val.strip())
-        if cmds and all(_architect_diagnostic_command(cmd) for cmd in cmds):
+        if cmds and all(_architect_diagnostic_command(cmd, allow_upgrade=allow_upgrade) for cmd in cmds):
             return ""
         return denial
     return ""
@@ -669,6 +682,7 @@ def write_block(
             is_subagent=is_subagent,
             tool_input=tool_input,
             commands=commands,
+            allow_upgrade=_upgrade_owner_approved(project, session_id),
         )
         if blocked:
             up_path = Path(__file__).resolve().parent / "user_paths.py"

@@ -301,3 +301,52 @@ def test_readonly_probes_and_hook_blocks_do_not_trip_two_strike_815(tmp_path: Pa
     f1 = esc.note_verification_failure(project, sid, tool="Bash", command="pytest -q tests/x.py", failure_class="tool-failure")
     f2 = esc.note_verification_failure(project, sid, tool="Bash", command="pytest -q tests/x.py", failure_class="tool-failure")
     assert f1["tripped"] is False and f2["tripped"] is True
+def test_parallel_edit_enoent_and_windows_diagnostics_1219(tmp_path: Path) -> None:
+    guard = _load("ce_guard_1219", HOOKS / "guard.py")
+    esc = _load("ce_esc_1219", RUNTIME / "architect_escalation.py")
+    intake = _load("ce_intake_1219", RUNTIME / "architect_intake.py")
+    project = tmp_path / "p1219"
+    project.mkdir()
+    sid = "s1219"
+    esc.note_edit(project, sid, "a.py")
+    for payload in (
+        {"error": "foo.py does not exist; the file may have been moved"},
+        {"error": "no such file or directory"},
+        {"error": "file not found"},
+        {"error": "open failed", "errno": 2},
+    ):
+        cls, _ = guard.classify_result_failure(payload, (), tool_name="edit_file")
+        assert cls == "edit-mismatch", payload
+        res = esc.note_verification_failure(project, sid, tool="edit_file", target="foo.py", failure_class=cls)
+        assert res["tripped"] is False and res["streak"] == 0
+    # Non-verify tool errors without an edit between them must not double-trip in one batch.
+    b1 = esc.note_verification_failure(project, sid, tool="edit_file", target="same.py", fingerprint="err:same", failure_class="tool-failure")
+    b2 = esc.note_verification_failure(project, sid, tool="edit_file", target="same.py", fingerprint="err:same", failure_class="tool-failure")
+    assert b1["streak"] == 1 and b1["tripped"] is False and b2["streak"] == 1 and b2["tripped"] is False
+    # Trip escalation via real verify cycle, then verify py -3, PowerShell read-only cmdlets, and owner-approved upgrade.
+    esc.note_edit(project, sid, "a.py")
+    esc.note_verification_failure(project, sid, tool="Bash", command="pytest tests/x.py", failure_class="tool-failure")
+    assert intake.escalation_state(project, sid) is not None
+    for ok_cmd in (
+        'py -3 .chaos-engine/tool.py architect replan --rca "cross-module; root cause" --plan p1',
+        "py -3 -u .chaos-engine/tool.py brain explain Foo",
+        "Get-ChildItem harness",
+        "Select-String -Path README.md -Pattern ChaosEngine",
+        "Get-Content README.md -TotalCount 5",
+    ):
+        assert intake.write_block("Bash", project, sid, commands=(ok_cmd,)) == "", ok_cmd
+    for bad_cmd in (
+        "Get-ChildItem harness | Remove-Item",
+        "Get-Content README.md > out.txt",
+        "py -3 .chaos-engine/tool.py upgrade --yes",
+        "py -3 .chaos-engine/tool.py brain explain Foo && whoami",
+    ):
+        assert "architect replan" in intake.write_block("Bash", project, sid, commands=(bad_cmd,)), bad_cmd
+    marker = project / ".chaos-engine-state" / "architect-intake" / f"{sid}.upgrade-approved"
+    marker.write_text("approved\n", encoding="utf-8")
+    assert intake.write_block("Bash", project, sid, commands=("py -3 .chaos-engine/tool.py upgrade --yes",)) == ""
+    marker.unlink()
+    outside = tmp_path / "outside-approved"
+    outside.write_text("approved\n", encoding="utf-8")
+    marker.symlink_to(outside)
+    assert "architect replan" in intake.write_block("Bash", project, sid, commands=("py -3 .chaos-engine/tool.py upgrade --yes",))

@@ -18,7 +18,7 @@ SKILL_REPOS: tuple[dict[str, object], ...] = (
     {"id": "chaos-cut", "repo": "AutomatestHQ/chaos-cut", "kind": "public", "siblings": ("chaos-cut",), "skill_dirs": (".", "skills")},
     {"id": "chaos-control", "repo": "AutomatestHQ/chaos-control", "kind": "public", "siblings": ("chaos-control",), "skill_dirs": ("skills",)},
     {"id": "chaos-terminal", "repo": "AutomatestHQ/chaos-terminal", "kind": "public", "siblings": ("chaos-terminal",), "skill_dirs": ("skills",)},
-    {"id": "automatest-brain", "repo": "AutomatestHQ/automatest-brain", "kind": "private-overlay", "env": "AUTOMATEST_BRAIN_DIR", "siblings": ("automatest-brain",), "skill_dirs": ("skills", "brand/automatest/skills", "brand/automatest/from-chaos-cut/skills")},
+    {"id": "automatest-brain", "repo": "AutomatestHQ/automatest-brain", "kind": "private-overlay", "env": "AUTOMATEST_BRAIN_DIR", "siblings": ("automatest-brain",), "skill_dirs": (".", "skills", "brand/automatest/skills", "brand/automatest/from-chaos-cut/skills")},
     {"id": "brand-overlay", "repo": "optional-brand-overlay", "kind": "private-overlay", "env_list": ("CHAOS_ENGINE_SKILL_OVERLAY_PATH", "CHAOSCUT_BRAND_OVERLAY", "CHAOSCUT_BRAND_OVERLAY_PATH", "SKILL_OVERLAY_PATH"), "siblings": (), "skill_dirs": (".", "skills", "from-chaos-cut/skills")},
 )
 _HEX_RE = re.compile(r"^[0-9a-f]{7,40}$")
@@ -103,14 +103,18 @@ def configured_overlay_roots(repo_root: Path | None = None, *, include_siblings:
         if dirs:
             roots.append({"source_id": src, "kind": kind, "root": res, "skill_dirs": dirs})
 
+    by_id = {str(entry["id"]): entry for entry in SKILL_REPOS}
+    brand_dirs = tuple(by_id["brand-overlay"]["skill_dirs"])  # type: ignore[arg-type]
+    brain_dirs = tuple(by_id["automatest-brain"]["skill_dirs"])  # type: ignore[arg-type]
+    generic_dirs = (*brand_dirs, "shaft-skills", "harness/skills")
     for p in _env_dirs("CHAOS_ENGINE_SKILL_OVERLAY_PATH") + _env_dirs("SKILL_OVERLAY_PATH"):
-        _add("skill-overlay-path", "overlay", p, (".", "skills", "shaft-skills", "harness/skills"))
+        _add("skill-overlay-path", "overlay", p, generic_dirs)
     for p in _env_dirs("CHAOSCUT_BRAND_OVERLAY"):
-        _add("brand-overlay", "private-overlay", p, (".", "skills", "from-chaos-cut/skills"))
+        _add("brand-overlay", "private-overlay", p, brand_dirs)
     for p in _env_dirs("AUTOMATEST_BRAIN_DIR"):
-        _add("automatest-brain", "private-overlay", p, (".", "skills", "brand/automatest/skills", "brand/automatest/from-chaos-cut/skills"))
+        _add("automatest-brain", "private-overlay", p, brain_dirs)
     for p in _env_dirs("CHAOSCUT_BRAND_OVERLAY_PATH"):
-        _add(f"brand-overlay:{p.name}", "private-overlay", p, (".", "skills", "from-chaos-cut/skills"))
+        _add(f"brand-overlay:{p.name}", "private-overlay", p, brand_dirs)
 
     if include_siblings and repo_root is not None:
         base_res = Path(repo_root).resolve()

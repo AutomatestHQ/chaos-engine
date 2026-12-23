@@ -733,7 +733,13 @@ def check_hub_packs(root: Path = ROOT) -> list[str]:
         for pack in sorted(base.rglob("hub-pack.json")):
             try:
                 doc = json.loads(pack.read_text(encoding="utf-8"))
-                if not isinstance(doc, dict) or not isinstance(doc.get("resources", []), list) or any(not isinstance(r, dict) for r in doc.get("resources", [])):
+                if (
+                    not isinstance(doc, dict)
+                    or not isinstance(doc.get("resources", []), list)
+                    or any(not isinstance(r, dict) for r in doc.get("resources", []))
+                    or not isinstance(doc.get("modules", []), list)
+                    or any(not isinstance(m, dict) for m in doc.get("modules", []))
+                ):
                     raise ValueError("invalid hub-pack schema")
                 bad = verify_hub_pack(doc, pack.parent)
                 out.extend(f"hub-pack:{pack.relative_to(root).as_posix()}:{p}" for p in bad)

@@ -86,5 +86,30 @@ class CourseStudioIecAndEmuTests(unittest.TestCase):
             res = self.preflight.check_course_preflight(meta, today="2026-12-22")
             self.assertEqual((res["status"], len([x for x in res["errors"] if "source_resource" in x])), ("FAIL", 2))
 
+    def test_preflight_72_item_opt_in_gates(self) -> None:
+        ok_meta = {
+            "ai_disclosure_present": True,
+            "iec_status": "PASS",
+            "pdf_ligature_errors": 0,
+            "mcq_answer_counts": {"A": 9, "B": 9, "C": 9, "D": 9},
+            "mcq_expected_per_option": 9,
+            "pricing": {"amount": 49, "deals_enabled": False},
+            "chapters": [{"id": "01", "caption_path": "01.srt", "lufs": -14.0, "true_peak_db": -1.5, "atempo": 1.0, "pdf_ligature_errors": []}],
+        }
+        self.assertEqual(self.preflight.check_course_preflight(ok_meta)["status"], "PASS")
+        bad_meta = {
+            "ai_disclosure_present": True,
+            "iec_status": "FAIL",
+            "pdf_ligature_errors": ["fi"],
+            "mcq_answer_counts": {"A": 12, "B": 8, "C": 8, "D": 8},
+            "pricing": {"amount": 49, "deals_enabled": True},
+            "chapters": [{"id": "01", "caption_path": "01.srt", "lufs": -14.0, "true_peak_db": -0.3, "atempo": 1.08, "pdf_ligature_errors": 1}],
+        }
+        res = self.preflight.check_course_preflight(bad_meta)
+        self.assertEqual(res["status"], "FAIL")
+        joined = "\n".join(res["errors"])
+        for marker in ("deals_enabled", "iec_status", "pdf ligature", "mcq_answer_counts", "true peak", "atempo"):
+            self.assertIn(marker, joined)
+
 if __name__ == "__main__":
     unittest.main()

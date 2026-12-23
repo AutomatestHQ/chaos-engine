@@ -184,7 +184,7 @@ Optional companion: **ICM Architect**. Opt out with `--without-icm-architect`.
 
 ## Automatest Open-Source Ecosystem
 
-Maintained by **[Automatest](https://www.automatest.org/)** ([GitHub @AutomatestHQ](https://github.com/AutomatestHQ) · [Docs Hub](https://docs.automatest.org/)) alongside **[SHAFT Engine](https://github.com/AutomatestHQ/shaft)** ([Guide](https://docs.automatest.org/shaft/) · [JavaDocs](https://automatesthq.github.io/shaft/)) and **[ChaosTerminal](https://github.com/AutomatestHQ/chaos-terminal)**.
+Maintained by **[Automatest](https://www.automatest.org/)** ([GitHub @AutomatestHQ](https://github.com/AutomatestHQ) · [Docs Hub](https://docs.automatest.org/)) alongside **[SHAFT Engine](https://github.com/AutomatestHQ/shaft)** ([Guide](https://docs.automatest.org/shaft/) · [JavaDocs](https://automatesthq.github.io/shaft/)), **[ChaosCut](https://github.com/AutomatestHQ/chaos-cut)** (commercial-safe modular AI video & studio production engine), and **[ChaosTerminal](https://github.com/AutomatestHQ/chaos-terminal)**.
 
 ## Contributing and license
 

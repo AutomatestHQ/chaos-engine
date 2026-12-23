@@ -64,14 +64,42 @@ def materialize(src: Path, dest: Path, host: str, *, meta: dict | None = None) -
   if meta is not None and mode == "copy":
     emit_host_manifest(dest, host, meta)
   return mode
+def _check_hub_entry(item: object, base: Path) -> str | None:
+  if not isinstance(item, dict):
+    return "<invalid-entry>"
+  rel = str(item.get("path") or "")
+  if not rel or "\\" in rel or Path(rel).is_absolute() or ".." in Path(rel).parts:
+    return rel or "<empty-path>"
+  path = base / rel
+  if path.is_symlink() or not path.resolve().is_relative_to(base) or not path.is_file() or file_sha(path) != item.get("sha256"):
+    return rel
+  return None
 def verify_hub_pack(pack: dict, root: Path) -> list[str]:
   bad, base = [], Path(root).resolve()
   for item in pack.get("resources") or []:
-    rel = str(item.get("path"))
-    path = base / rel
-    if path.is_symlink() or not path.resolve().is_relative_to(base) or not path.is_file() or file_sha(path) != item.get("sha256"):
-      bad.append(rel)
+    err = _check_hub_entry(item, base)
+    if err is not None:
+      bad.append(err)
+  for mod in pack.get("modules") or []:
+    if not isinstance(mod, dict):
+      bad.append("<invalid-module>")
+      continue
+    nested = mod.get("resources")
+    if isinstance(nested, list):
+      for item in nested:
+        err = _check_hub_entry(item, base)
+        if err is not None:
+          bad.append(err)
+    elif "path" in mod or "sha256" in mod:
+      err = _check_hub_entry(mod, base)
+      if err is not None:
+        bad.append(err)
   return bad
+def _rewrite_flat_zip_links(text: str, *, in_references: bool) -> str:
+  out = text.replace("../", "" if in_references else "references/")
+  if in_references:
+    out = out.replace("](references/", "](")
+  return out
 def prune_orphans(candidates: list[str], *, manifests_ok: bool) -> dict:
   if not manifests_ok:
     return {"aborted": True, "reason": "manifest parse failed", "deleted": []}
@@ -95,7 +123,7 @@ def export_gemini_portable(dest: Path, root: Path | None = None) -> dict:
           desc = line.split(":", 1)[1].strip().strip("\"'")
           break
       body = text.split("---", 2)[-1]
-      body = body.replace("../", "references/")
+      body = _rewrite_flat_zip_links(body, in_references=True)
       cards.append(f"## {skill.parent.name}\n\n{desc}\n\n{body.strip()[:400]}\n")
   (dest / "SKILL.md").write_text(
     '---\nname: "chaos-engine"\ndescription: "Portable hub of harness skills."\nlicense: "MIT"\n---\n\n# Hub\n\nSee [catalog](references/catalog.md).\n',
@@ -103,9 +131,7 @@ def export_gemini_portable(dest: Path, root: Path | None = None) -> dict:
   )
   refs = dest / "references"
   refs.mkdir()
-  catalog = "# Catalog\n\n" + "\n".join(cards)
-  if "../" in catalog:
-    catalog = catalog.replace("../", "references/")
+  catalog = _rewrite_flat_zip_links("# Catalog\n\n" + "\n".join(cards), in_references=True)
   (refs / "catalog.md").write_text(catalog, encoding="utf-8")
   text = (dest / "SKILL.md").read_text(encoding="utf-8")
   quoted = all('"' in line for line in text.splitlines() if line.startswith(("name:", "description:", "license:")))
