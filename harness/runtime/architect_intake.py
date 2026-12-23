@@ -213,28 +213,35 @@ _ESCALATION_SUBAGENT_TOOLS = frozenset(
         "collaborationspawnagent",
     }
 )
+_PY_LAUNCHER = r"(?:(?:py(?:\.exe)?(?:\s+(?:-3|-u|-B))*|python(?:3(?:\.\d+)?)?(?:\.exe)?(?:\s+(?:-u|-B))*)\s+)?"
+_RECEIPT_PY = rf"(?:{re.escape(sys.executable)}(?:\s+(?:-u|-B))*\s+|{_PY_LAUNCHER})"
+_TOOL_SCRIPT = r"(?:\.[/\\])?(?:\.chaos-engine|harness)[/\\](?:tool\.py|runtime[/\\]architect_escalation\.py)\s+"
 _ARCHITECT_ALLOWED_CMD = _LazyPattern(
-    r"^(?:\S*python(?:3(?:\.\d+)?)?\s+)?"
-    r"\S*(?:tool\.py|architect_escalation\.py)\s+"
+    rf"^{_PY_LAUNCHER}"
+    rf"{_TOOL_SCRIPT}"
     r"(?:brain|retrieve|memory|plan|architect\s+replan|entry|env-memory|doctor|ce-version|reflection\s+(?:receipt|trigger|non-attempt|research-preflight|status))\b",
     re.IGNORECASE,
 )
+_ARCHITECT_UPGRADE_CMD = _LazyPattern(
+    rf"^{_PY_LAUNCHER}(?:\.[/\\])?(?:\.chaos-engine|harness)[/\\]tool\.py\s+upgrade\b",
+    re.IGNORECASE,
+)
 _ARCHITECT_REPLAN_CMD = _LazyPattern(
-    r"^(?:\S*python(?:3(?:\.\d+)?)?\s+)?"
-    r"\S*(?:tool\.py|architect_escalation\.py)\s+architect\s+replan\b",
+    rf"^{_PY_LAUNCHER}"
+    rf"{_TOOL_SCRIPT}architect\s+replan\b",
     re.IGNORECASE,
 )
 _SHELL_COMPOSITION = _LazyPattern(
-    r"&&|\|\||[;&|]|\r|\n|\$\(|`|<\(|>\(",
+    r"&&|\|\||[;&|]|\r|\n|\$\(|`|<\(|>\(|<|\$\{|\$env:|@\(|%[^%\s]+%|\x00",
     re.IGNORECASE,
 )
 _REFLECTION_RECEIPT = _LazyPattern(
-    r"^(?:(?:cd(?:\s+/d)?|chdir|Set-Location(?:\s+-Path)?)\s+(?:\"[^\"\r\n;&|`$()]+\"|[^\s;&|<>`$()]+)\s*(?:&&|;)\s*)?"
-    r"(?:\S*(?:py(?:\s+(?:-3|-u|-B))*|python(?:3(?:\.\d+)?)?(?:\s+(?:-u|-B))*)\s+)?\S*(?:reflection\.py|tool\.py\s+reflection)\s+(?:receipt|research-preflight)(?:\s+[^;&|`$()\r\n<>]*)?$",
+    r"^(?:(?:cd(?:\s+/d)?|chdir|Set-Location(?:\s+-Path)?)\s+(?:\"[^\"\r\n;&|`$()<>]+\"|[^\s;&|<>`$()]+)\s*(?:&&|;)\s*)?"
+    rf"{_RECEIPT_PY}(?:hooks[/\\]reflection\.py|(?!.*\.\.[/\\])(?:[^\s;&|<>\"']*[/\\])?(?:\.chaos-engine|harness)[/\\](?:hooks[/\\]reflection\.py|tool\.py\s+reflection))\s+(?:receipt|research-preflight)(?:\s+[^;&|`$()\r\n<>]*)?$",
     re.IGNORECASE,
 )
 _READ_ONLY_DIAGNOSTIC_CMD = _LazyPattern(
-    r"^\s*(?:git\s+(?:status|diff|log|show|branch|rev-parse|ls-files)\b|(?:ls|pwd|rg|grep|ag|cat|head|tail|wc|which|echo|find)\b)",
+    r"^\s*(?:git\s+(?:status|diff|log|show|branch|rev-parse|ls-files)\b|(?:ls|pwd|rg|grep|ag|cat|head|tail|wc|which|echo|find|Get-ChildItem|Select-String|Get-Content)\b)",
     re.IGNORECASE,
 )
 _SHELL_MUTATION_MARKER = _LazyPattern(
@@ -484,72 +491,114 @@ def escalation_state(project: Path, session_id: str) -> dict | None:
     if not isinstance(payload, dict) or not payload.get("active", True):
         return None
     return payload
-def _strip_quoted_literals(text: str, *, strip_safe_double: bool) -> str:
-    """Strip POSIX single-quoted literals (respecting unquoted `\\'` escapes) and optional safe double quotes."""
+_UNSAFE_QUOTED_ENV_RE = _LazyPattern(r"%[^%\s]+%|\$env:", re.IGNORECASE)
+def _strip_quoted_literals(text: str, *, strip_safe_double: bool) -> str | None:
+    """Single strict lexer: no backslash escaping of quotes; rejects unclosed quotes and unsafe bodies."""
     out: list[str] = []
     idx = 0
     n = len(text)
     while idx < n:
         ch = text[idx]
-        if ch == "\\" and idx + 1 < n:
-            out.append(text[idx : idx + 2])
-            idx += 2
-            continue
+        if ch == "\\" and idx + 1 < n and text[idx + 1] in {"'", '"'}:
+            return None
         if ch == "'":
             end = idx + 1
-            while end < n:
-                if text[end] == "'":
-                    end += 1
-                    break
+            while end < n and text[end] != "'":
                 end += 1
+            if end >= n:
+                return None
+            body = text[idx + 1 : end]
+            if any(bad in body for bad in ("\\", "<", "\r", "\n", "\x00")) or _UNSAFE_QUOTED_ENV_RE.search(body):
+                return None
             out.append(" ")
-            idx = end
+            idx = end + 1
             continue
         if ch == '"':
             end = idx + 1
-            closed = False
-            while end < n:
-                if text[end] == "\\" and end + 1 < n:
-                    end += 2
-                    continue
-                if text[end] == '"':
-                    closed = True
-                    end += 1
-                    break
+            while end < n and text[end] != '"':
                 end += 1
-            if strip_safe_double and closed and not _has_unescaped_dquote_expansion(text[idx + 1 : end - 1]):
+            if end >= n:
+                return None
+            body = text[idx + 1 : end]
+            if strip_safe_double:
+                if _has_unescaped_dquote_expansion(body):
+                    return None
                 out.append(" ")
             else:
-                out.append(text[idx:end])
-            idx = end
+                out.append(text[idx : end + 1])
+            idx = end + 1
             continue
         out.append(ch)
         idx += 1
     return "".join(out)
 def _single_quoted_stripped(text: str) -> str:
-    return _strip_quoted_literals(text, strip_safe_double=False)
+    res = _strip_quoted_literals(text, strip_safe_double=False)
+    return text if res is None else res
 def _has_unescaped_dquote_expansion(body: str) -> bool:
-    idx = 0
-    n = len(body)
-    while idx < n:
-        ch = body[idx]
-        if ch == "\\" and idx + 1 < n:
-            idx += 2
-            continue
-        if ch == "`" or (ch == "$" and idx + 1 < n and body[idx + 1] == "("):
-            return True
-        idx += 1
-    return False
-def _strip_safe_double_quotes(text: str) -> str:
-    """Strip single-quoted and non-expanding double-quoted literals for architect replan --rca."""
+    if any(ch in body for ch in ("\\", "<", "'", "`", "\r", "\n", "\x00")):
+        return True
+    if any(tok in body for tok in ("$(", "${", "@(")):
+        return True
+    return _UNSAFE_QUOTED_ENV_RE.search(body) is not None
+def _strip_safe_double_quotes(text: str) -> str | None:
+    """Strip single-quoted and strictly validated double-quoted literals."""
     return _strip_quoted_literals(text, strip_safe_double=True)
-def _architect_diagnostic_command(command: str) -> bool:
+def _upgrade_owner_approved(project: Path, session_id: str) -> bool:
+    sid = str(session_id or "").strip()
+    if not sid:
+        return False
+    base = Path(project)
+    state_dir = base / ".chaos-engine-state"
+    intake_dir = state_dir / "architect-intake"
+    marker = intake_dir / f"{_safe(sid)}.upgrade-approved"
+    if any(p.is_symlink() for p in (state_dir, intake_dir, marker)) or not marker.is_file():
+        return False
+    import math as _math
+    import stat as _stat
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(str(marker), flags)
+        try:
+            st = os.fstat(fd)
+            if not _stat.S_ISREG(st.st_mode):
+                return False
+            if os.name != "nt":
+                if st.st_mode & 0o022:
+                    return False
+                if hasattr(os, "getuid") and st.st_uid != os.getuid():
+                    return False
+            raw = os.read(fd, 8193)
+        finally:
+            os.close(fd)
+    except OSError:
+        return False
+    if not raw or len(raw) > 8192:
+        return False
+    def _reject_const(tok: str):
+        raise ValueError(tok)
+    try:
+        doc = json.loads(raw.decode("utf-8"), parse_constant=_reject_const)
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        return False
+    if not isinstance(doc, dict):
+        return False
+    exp = doc.get("expires_at")
+    if type(exp) not in (int, float) or not _math.isfinite(exp) or exp <= time.time():
+        return False
+    return (
+        doc.get("approved_by") == "owner"
+        and doc.get("session_id") == sid
+        and doc.get("action") == "upgrade"
+    )
+def _architect_diagnostic_command(command: str, *, allow_upgrade: bool = False) -> bool:
     text = str(command or "").strip()
     if not text:
         return True
-    visible = _single_quoted_stripped(text)
-    if _ARCHITECT_REPLAN_CMD.match(visible):
-        visible = _strip_safe_double_quotes(text)
+    if any(ch in text for ch in ("\r", "\n", "\x00")):
+        return False
+    visible = _strip_safe_double_quotes(text)
+    if visible is None:
+        return False
     if _SHELL_MUTATION_MARKER.search(visible):
         return False
     if _REFLECTION_RECEIPT.match(visible):
@@ -557,6 +606,8 @@ def _architect_diagnostic_command(command: str) -> bool:
     if _SHELL_COMPOSITION.search(visible):
         return False
     if _ARCHITECT_ALLOWED_CMD.match(visible):
+        return True
+    if allow_upgrade and _ARCHITECT_UPGRADE_CMD.match(visible):
         return True
     if _READ_ONLY_DIAGNOSTIC_CMD.match(visible):
         return True
@@ -632,6 +683,7 @@ def _escalation_block_reason(
     is_subagent: bool = False,
     tool_input: object = None,
     commands: tuple[str, ...] = (),
+    allow_upgrade: bool = False,
 ) -> str:
     if not kind or kind in _ESCALATION_READ_ONLY_TOOLS:
         return ""
@@ -649,7 +701,7 @@ def _escalation_block_reason(
                 val = tool_input.get(key)
                 if isinstance(val, str) and val.strip():
                     cmds.append(val.strip())
-        if cmds and all(_architect_diagnostic_command(cmd) for cmd in cmds):
+        if cmds and all(_architect_diagnostic_command(cmd, allow_upgrade=allow_upgrade) for cmd in cmds):
             return ""
         return denial
     return ""
@@ -669,6 +721,7 @@ def write_block(
             is_subagent=is_subagent,
             tool_input=tool_input,
             commands=commands,
+            allow_upgrade=_upgrade_owner_approved(project, session_id),
         )
         if blocked:
             up_path = Path(__file__).resolve().parent / "user_paths.py"

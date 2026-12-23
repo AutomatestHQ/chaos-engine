@@ -64,14 +64,118 @@ def materialize(src: Path, dest: Path, host: str, *, meta: dict | None = None) -
   if meta is not None and mode == "copy":
     emit_host_manifest(dest, host, meta)
   return mode
+def _check_hub_entry(item: object, base: Path, seen: set[str]) -> str | None:
+  if not isinstance(item, dict):
+    return "<invalid-entry>"
+  raw = item.get("path")
+  if not isinstance(raw, str) or not raw:
+    return "<invalid-path>"
+  if any(ch in raw for ch in ("\\", "\r", "\n", "\x00")) or (len(raw) >= 2 and raw[1] == ":") or Path(raw).is_absolute():
+    return raw
+  parts = Path(raw).parts
+  if not parts or any(part in {"", ".", ".."} for part in parts):
+    return raw
+  norm = "/".join(parts)
+  if norm in seen:
+    return norm
+  seen.add(norm)
+  cur = base
+  for part in parts:
+    cur = cur / part
+    if cur.is_symlink():
+      return raw
+  sha = item.get("sha256")
+  if not isinstance(sha, str) or not cur.resolve().is_relative_to(base) or not cur.is_file() or file_sha(cur) != sha:
+    return raw
+  return None
 def verify_hub_pack(pack: dict, root: Path) -> list[str]:
-  bad, base = [], Path(root).resolve()
-  for item in pack.get("resources") or []:
-    rel = str(item.get("path"))
-    path = base / rel
-    if path.is_symlink() or not path.resolve().is_relative_to(base) or not path.is_file() or file_sha(path) != item.get("sha256"):
-      bad.append(rel)
+  if not isinstance(pack, dict):
+    return ["<invalid-pack>"]
+  bad, base, seen = [], Path(root).resolve(), set()
+  resources = pack.get("resources")
+  if resources is not None and not isinstance(resources, list):
+    bad.append("<invalid-resources>")
+  elif isinstance(resources, list):
+    for item in resources:
+      err = _check_hub_entry(item, base, seen)
+      if err is not None:
+        bad.append(err)
+  modules = pack.get("modules")
+  if modules is not None and not isinstance(modules, list):
+    bad.append("<invalid-modules>")
+  elif isinstance(modules, list):
+    for mod in modules:
+      if not isinstance(mod, dict):
+        bad.append("<invalid-module>")
+        continue
+      if "resources" in mod and mod.get("resources") is not None:
+        nested = mod.get("resources")
+        if not isinstance(nested, list):
+          bad.append("<invalid-module-resources>")
+        else:
+          for item in nested:
+            err = _check_hub_entry(item, base, seen)
+            if err is not None:
+              bad.append(err)
+      if "path" in mod or "sha256" in mod:
+        err = _check_hub_entry(mod, base, seen)
+        if err is not None:
+          bad.append(err)
   return bad
+def _rewrite_flat_zip_links(text: str, *, in_references: bool) -> str:
+  import posixpath
+  import re as _re
+  link_re = _re.compile(r"\]\(([^)\s]+)((?:\s+(?:\"[^\"]*\"|'[^']*'))?)\)")
+  def _map_target(m: _re.Match[str]) -> str:
+    tgt, title = m.group(1), m.group(2)
+    if tgt.startswith("#") or _re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", tgt):
+      return m.group(0)
+    norm = posixpath.normpath(tgt)
+    has_up = norm == ".." or norm.startswith("../") or tgt.startswith("./../")
+    if has_up:
+      stripped = _re.sub(r"^(?:\.\./)+", "", norm)
+      stripped = _re.sub(r"^(?:references/)+", "", stripped)
+      return f"]({stripped}{title})" if in_references else f"](references/{stripped}{title})"
+    if in_references and norm.startswith("references/"):
+      return f"]({_re.sub(r'^(?:references/)+', '', norm)}{title})"
+    return m.group(0)
+  def _rewrite_line(line: str) -> str:
+    out_parts, i, n = [], 0, len(line)
+    while i < n:
+      if line[i] == "`":
+        j = i
+        while j < n and line[j] == "`":
+          j += 1
+        tick = line[i:j]
+        end = line.find(tick, j)
+        while end != -1 and ((end > 0 and line[end - 1] == "`") or (end + len(tick) < n and line[end + len(tick)] == "`")):
+          end = line.find(tick, end + 1)
+        if end != -1:
+          out_parts.append(line[i : end + len(tick)])
+          i = end + len(tick)
+          continue
+        out_parts.append(tick)
+        i = j
+        continue
+      nxt = line.find("`", i)
+      chunk = line[i:] if nxt == -1 else line[i:nxt]
+      out_parts.append(link_re.sub(_map_target, chunk))
+      i = n if nxt == -1 else nxt
+    return "".join(out_parts)
+  out, fence = [], ""
+  for line in text.splitlines(keepends=True):
+    stripped = line.lstrip()
+    fm = _re.match(r"^(`{3,}|~{3,})", stripped)
+    if fm:
+      tok = fm.group(1)
+      if not fence:
+        fence = tok[0] * len(tok)
+      elif stripped.startswith(fence) and stripped.strip(fence[0]).strip() == "":
+        fence = ""
+      out.append(line)
+      continue
+    out.append(line if fence else _rewrite_line(line))
+  return "".join(out)
 def prune_orphans(candidates: list[str], *, manifests_ok: bool) -> dict:
   if not manifests_ok:
     return {"aborted": True, "reason": "manifest parse failed", "deleted": []}
@@ -95,7 +199,7 @@ def export_gemini_portable(dest: Path, root: Path | None = None) -> dict:
           desc = line.split(":", 1)[1].strip().strip("\"'")
           break
       body = text.split("---", 2)[-1]
-      body = body.replace("../", "references/")
+      body = _rewrite_flat_zip_links(body, in_references=True)
       cards.append(f"## {skill.parent.name}\n\n{desc}\n\n{body.strip()[:400]}\n")
   (dest / "SKILL.md").write_text(
     '---\nname: "chaos-engine"\ndescription: "Portable hub of harness skills."\nlicense: "MIT"\n---\n\n# Hub\n\nSee [catalog](references/catalog.md).\n',
@@ -104,8 +208,6 @@ def export_gemini_portable(dest: Path, root: Path | None = None) -> dict:
   refs = dest / "references"
   refs.mkdir()
   catalog = "# Catalog\n\n" + "\n".join(cards)
-  if "../" in catalog:
-    catalog = catalog.replace("../", "references/")
   (refs / "catalog.md").write_text(catalog, encoding="utf-8")
   text = (dest / "SKILL.md").read_text(encoding="utf-8")
   quoted = all('"' in line for line in text.splitlines() if line.startswith(("name:", "description:", "license:")))

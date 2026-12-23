@@ -214,7 +214,7 @@ class EscalatingDoctorContractTest(unittest.TestCase):
       upgraded = self._emit(
         installer,
         ["upgrade", "--project", str(project), "--source", str(ROOT), "--commit", COMMIT],
-        {"_publish_guided_overlay": mock.Mock(return_value=project / ".chaos-engine"), "_strip_retired_mcp": mock.Mock(), "_doctor_result": doctor, },
+        {"_guided_pin": mock.Mock(return_value=(ROOT, COMMIT)), "_publish_guided_overlay": mock.Mock(return_value=project / ".chaos-engine"), "_strip_retired_mcp": mock.Mock(), "_doctor_result": doctor, },
       )
       overlay = project / ".chaos-engine"
       overlay.mkdir()
@@ -223,6 +223,43 @@ class EscalatingDoctorContractTest(unittest.TestCase):
     for code, stdout, _result in (installed, upgraded, verified):
       self.assertEqual(1, code)
       self.assertEqual("needs-repair\n", stdout)
+  def test_upgrade_guided_pin_rejects_mismatched_head_and_dirty_source(self):
+    installer = _installer()
+    with _TD() as temporary:
+      repo = Path(temporary) / "src"
+      repo.mkdir()
+      for argv in (
+        ["git", "init", "-q", "-b", "main", str(repo)],
+        ["git", "-C", str(repo), "config", "user.name", "T"],
+        ["git", "-C", str(repo), "config", "user.email", "t@example.invalid"],
+      ):
+        subprocess.run(argv, check=True)
+      (repo / "VERSION").write_text("1.0.0\n", encoding="utf-8")
+      (repo / "install.py").write_text("# stub\n", encoding="utf-8")
+      subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+      subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"], check=True)
+      head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+      wrong = "0" * 40 if head != "0" * 40 else "1" * 40
+      with self.assertRaisesRegex(ValueError, "source-commit-mismatch"):
+        installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=wrong, allow_dirty=False))
+      self.assertEqual((repo.resolve(), head), installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=False)))
+      (repo / "untracked.py").write_text("x = 1\n", encoding="utf-8")
+      with self.assertRaisesRegex(ValueError, "source-tree-dirty"):
+        installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=False))
+      (repo / "untracked.py").unlink()
+      (repo / "VERSION").write_text("2.0.0\n", encoding="utf-8")
+      with self.assertRaisesRegex(ValueError, "source-tree-dirty"):
+        installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=False))
+      self.assertEqual((repo.resolve(), head), installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=True)))
+      sub = repo / "harness"
+      sub.mkdir()
+      (sub / "a.txt").write_text("x\n", encoding="utf-8")
+      with self.assertRaisesRegex(ValueError, "source-tree-dirty"):
+        installer._guided_pin(SimpleNamespace(command="upgrade", source=str(sub), commit=head, allow_dirty=False))
+      (sub / "a.txt").unlink(); sub.rmdir()
+      with mock.patch.object(installer.shutil, "which", return_value=None):
+        with self.assertRaisesRegex(ValueError, "source-git-unavailable"):
+          installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=False))
   def test_migration_required_mempalace_fails_install(self):
     installer = _installer()
     document = self._document(installer, "migration-required")
@@ -892,7 +929,7 @@ class TestIssue737FastStoreRepair(unittest.TestCase):
     res_plain = subprocess.CompletedProcess(["curl"], 1, "", "error: 618\n")
     self.assertEqual(60, cell._retry_delay_seconds(res_plain, 60))
     wf = _rt(WORKFLOW)
-    self.assertIn("tail -n 120 installer-contract-cell.log", wf)
+    self.assertIn('tail -n 120 "${{ runner.temp }}/installer-contract-cell.log"', wf)
     self.assertIn('tail -n 120 "$log"', wf)
 if __name__ == "__main__":
   unittest.main()

@@ -83,6 +83,37 @@ class OpenIssueGateTests(unittest.TestCase):
       self.assertFalse((root / "codex-skill").is_symlink())
       pack = {"resources": [{"path": "a.txt", "sha256": "nope"}]}
       self.assertEqual(["a.txt"], verify_hub_pack(pack, root))
+      import hashlib as _hl
+      good_sha = _hl.sha256(b"ok").hexdigest()
+      (root / "m.txt").write_bytes(b"ok")
+      mod_pack = {
+        "resources": [
+          {"path": "../escape.txt", "sha256": good_sha},
+          {"path": True, "sha256": good_sha},
+          {"path": "C:rel", "sha256": good_sha},
+          {"path": "bad\x00name", "sha256": good_sha},
+        ],
+        "modules": [
+          {"path": "m.txt", "sha256": good_sha},
+          {"path": "m.txt", "sha256": good_sha},
+          {"resources": [{"path": "missing.txt", "sha256": good_sha}]},
+          {"resources": "not-a-list"},
+          "bad-mod",
+        ],
+      }
+      self.assertEqual(
+        ["../escape.txt", "<invalid-path>", "C:rel", "bad\x00name", "m.txt", "missing.txt", "<invalid-module-resources>", "<invalid-module>"],
+        verify_hub_pack(mod_pack, root),
+      )
+      sym_dir = root / "symdir"
+      ext_dir = root / "extdir"; ext_dir.mkdir(); (ext_dir / "x.txt").write_bytes(b"ok")
+      sym_dir.symlink_to(ext_dir)
+      self.assertEqual(["symdir/x.txt"], verify_hub_pack({"resources": [{"path": "symdir/x.txt", "sha256": good_sha}]}, root))
+      self.assertEqual(["<invalid-resources>", "<invalid-modules>"], verify_hub_pack({"resources": "abc", "modules": "xyz"}, root))
+      self.assertEqual(["missing-mod.txt"], verify_hub_pack({"modules": [{"path": "missing-mod.txt", "sha256": good_sha, "resources": []}]}, root))
+      from runtime.skill_federation import _rewrite_flat_zip_links
+      self.assertEqual('[a](guide.md "T") [b](sub.md) [c](https://ex.com/../x) ``[d](../keep.md)``', _rewrite_flat_zip_links('[a](./../guide.md "T") [b](references/sub.md) [c](https://ex.com/../x) ``[d](../keep.md)``', in_references=True))
+      self.assertEqual("[a](references/guide.md)\n```\n[b](../keep.md)\n```\n", _rewrite_flat_zip_links("[a](sub/../../references/guide.md)\n```\n[b](../keep.md)\n```\n", in_references=False))
       base = {"security": 1, "accuracy": 1, "skill_execution": 1, "goal_accuracy": 1, "behavior_check": 1, "skill_efficiency": 1, "token_efficiency": 1}
       scored = score_pair([{**base, "expected_skill": "demo", "uplift_pct": -2}, {**base, "expected_skill": None, "triggered": False, "uplift_pct": -2}])
       self.assertFalse(scored["ok"])

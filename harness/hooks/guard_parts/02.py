@@ -1274,11 +1274,13 @@ def blocked_outcome_reason(text: str) -> str | None:
         ):
             return line
     return None
-def _is_edit_mismatch_failure(tool_name: str, blob: str) -> bool:
-    """True when a non-shell edit tool failed only on snippet/target matching."""
+def _is_edit_mismatch_failure(tool_name: str, blob: str, *, errno_name: object = "") -> bool:
+    """True when a non-shell edit tool failed only on snippet/target matching or ENOENT."""
     kind = re.sub(r"[^a-z]", "", str(tool_name or "").casefold())
     if kind not in _ARCH_EDIT_KINDS or kind in {"bash", "shell", "runcommand"}:
         return False
+    if str(errno_name or "").strip().upper() == "ENOENT":
+        return True
     low = str(blob or "").casefold()
     return any(
         marker in low
@@ -1288,6 +1290,10 @@ def _is_edit_mismatch_failure(tool_name: str, blob: str) -> bool:
             "old_string not found",
             "oldstring not found",
             "not found in file",
+            "does not exist",
+            "no such file",
+            "file not found",
+            "enoent",
             "no match",
             "multiple occurrences",
             "not unique",
@@ -1324,18 +1330,29 @@ def classify_result_failure(
         errno_name = "ESTALE"
     command = commands[0] if commands else ""
     blob = "\n".join(parts)
+    low_blob = blob.casefold()
     tool = reflection.classify_env_unavailable(
         exit_code=exit_code,
         stderr=blob,
         errno_name=errno_name,
         command=command,
     )
-    if tool:
+    is_snippet_mm = any(
+        m in low_blob
+        for m in ("target content not found", "target not found", "old_string not found", "oldstring not found", "not found in file")
+    )
+    hard_env = (
+        exit_code == 127
+        or errno_name in {"ENOTCONN", "ESTALE"}
+        or (not is_snippet_mm and any(m in low_blob for m in ("transport endpoint is not connected", "stale file handle", "command not found")))
+    )
+    is_edit_mm = _is_edit_mismatch_failure(tool_name, blob, errno_name=errno_name)
+    if tool and (hard_env or not is_edit_mm):
         return "env-unavailable", tool
+    if is_edit_mm:
+        return "edit-mismatch", None
     if blocked_outcome_reason(blob):
         return "blocked", None
-    if _is_edit_mismatch_failure(tool_name, blob):
-        return "edit-mismatch", None
     return "tool-failure", None
 def _architect_escalation():
     if getattr(_architect_escalation, "loaded", False):
@@ -1497,6 +1514,7 @@ def _record_failed_result(
                 fingerprint=_failure_fingerprint(shown, target, failure_class),
                 failure_class=failure_class,
                 read_only=read_only,
+                batch_id=str(event.get("turn_id") or event.get("turnId") or event.get("message_id") or event.get("messageId") or ""),
             )
             if isinstance(streak_res, dict) and streak_res.get("tripped"):
                 tripped = True

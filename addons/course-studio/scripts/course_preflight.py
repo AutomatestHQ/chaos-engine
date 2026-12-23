@@ -222,12 +222,24 @@ def _inspect_declarative_deck_gates(cid: Any, deck: dict[str, Any], *, safe_marg
 def _check_distill_budget_and_spdx(meta: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     b = meta.get("distill_budget")
-    if isinstance(b, dict):
-        if int(b.get("llm_calls_used", 0)) > int(b.get("max_llm_calls_per_run", 500)):
-            errors.append("distill_budget: llm_calls_used exceeds max_llm_calls_per_run")
-        if int(b.get("daily_llm_calls_used", 0)) > int(b.get("max_llm_calls_per_day", 2000)):
-            errors.append("distill_budget: daily_llm_calls_used exceeds max_llm_calls_per_day")
-        if float(b.get("wall_minutes", 0.0)) > float(b.get("max_wall_minutes", 60.0)):
+    if b is not None and not isinstance(b, dict):
+        errors.append(f"distill_budget must be a dict, got {b!r}")
+    elif isinstance(b, dict):
+        for used_k, max_k, dflt in (
+            ("llm_calls_used", "max_llm_calls_per_run", 500),
+            ("daily_llm_calls_used", "max_llm_calls_per_day", 2000),
+        ):
+            u = _nonneg_int(b[used_k]) if used_k in b and b[used_k] is not None else 0
+            mx = _nonneg_int(b[max_k]) if max_k in b and b[max_k] is not None else dflt
+            if u is None or mx is None:
+                errors.append(f"distill_budget: {used_k}/{max_k} must be non-negative ints")
+            elif u > mx:
+                errors.append(f"distill_budget: {used_k} exceeds {max_k}")
+        wm = _finite_float(b["wall_minutes"]) if "wall_minutes" in b and b["wall_minutes"] is not None else 0.0
+        wmax = _finite_float(b["max_wall_minutes"]) if "max_wall_minutes" in b and b["max_wall_minutes"] is not None else 60.0
+        if wm is None or wm < 0 or wmax is None or wmax < 0:
+            errors.append("distill_budget: wall_minutes/max_wall_minutes must be finite non-negative numbers")
+        elif wm > wmax:
             errors.append("distill_budget: wall_minutes exceeds max_wall_minutes")
     for src in meta.get("source_resources") or []:
         sid = src.get("id") or src.get("url") or "?"
@@ -241,6 +253,30 @@ def _check_distill_budget_and_spdx(meta: dict[str, Any]) -> list[str]:
     return errors
 
 
+def _finite_float(val: Any) -> float | None:
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return None
+    f = float(val)
+    import math
+    return f if math.isfinite(f) else None
+
+
+def _nonneg_int(val: Any) -> int | None:
+    return val if isinstance(val, int) and not isinstance(val, bool) and val >= 0 else None
+
+
+def _check_ligature(label: str, val: Any, errors: list[str]) -> None:
+    if isinstance(val, list):
+        if val:
+            errors.append(f"{label}pdf ligature defects detected: {val!r}")
+        return
+    n = _nonneg_int(val)
+    if n is None:
+        errors.append(f"{label}pdf_ligature_errors must be a non-negative int or list, got {val!r}")
+    elif n > 0:
+        errors.append(f"{label}pdf ligature defects detected: {val!r}")
+
+
 def check_course_preflight(meta: dict[str, Any], *, today: str | None = None, base_dir: Path | None = None) -> dict[str, Any]:
     """Verify AI disclosure, pricing/coupon validity window, loudness/captions, 1920x1080 deck WCAG + OOXML EMU gates, and SPDX budget."""
     errors: list[str] = []
@@ -252,25 +288,67 @@ def check_course_preflight(meta: dict[str, Any], *, today: str | None = None, ba
         ref = dt.date.fromisoformat(today) if today else dt.date.today()
         if exp < ref:
             errors.append(f"coupon expired on {exp} (< {ref})")
-    if float(pricing.get("amount", 0.0)) < 0:
-        errors.append("negative price amount")
+    amt = _finite_float(pricing.get("amount", 0.0))
+    if amt is None or amt < 0:
+        errors.append("negative or invalid price amount")
+    if pricing.get("deals_enabled"):
+        errors.append("deals_enabled must be false (Deals-OFF policy)")
+    if "iec_status" in meta and str(meta["iec_status"]).strip().lower() not in {"pass", "ok"}:
+        errors.append(f"iec_status failed: {meta['iec_status']!r}")
+    if "pdf_ligature_errors" in meta:
+        _check_ligature("", meta["pdf_ligature_errors"], errors)
+    if "mcq_answer_counts" in meta and meta["mcq_answer_counts"] is not None:
+        mcq = meta["mcq_answer_counts"]
+        if not isinstance(mcq, dict) or not mcq:
+            errors.append(f"mcq_answer_counts must be a non-empty dict, got {mcq!r}")
+        else:
+            parsed = {k: _nonneg_int(v) for k, v in mcq.items()}
+            if any(v is None for v in parsed.values()):
+                errors.append(f"mcq_answer_counts values must be non-negative ints: {mcq!r}")
+            else:
+                vals = [int(v) for v in parsed.values() if v is not None]
+                exp_raw = meta.get("mcq_expected_per_option")
+                exp_mcq = _nonneg_int(exp_raw) if exp_raw is not None else None
+                if exp_raw is not None and exp_mcq is None:
+                    errors.append(f"mcq_expected_per_option must be a non-negative int, got {exp_raw!r}")
+                elif exp_mcq is not None and any(v != exp_mcq for v in vals):
+                    errors.append(f"mcq_answer_counts imbalanced vs expected {exp_mcq}: {mcq}")
+                elif len(set(vals)) > 1:
+                    errors.append(f"mcq_answer_counts imbalanced: {mcq}")
     errors.extend(_check_distill_budget_and_spdx(meta))
     for ch in meta.get("chapters") or []:
         cid = ch.get("id", "?")
         if not ch.get("caption_path"):
             errors.append(f"chapter {cid}: missing caption file")
-        lufs = float(ch.get("lufs", -16.0))
-        if not (-18.0 <= lufs <= -12.0):
-            errors.append(f"chapter {cid}: loudness {lufs} LUFS out of [-18, -12]")
+        lufs = _finite_float(ch.get("lufs", -16.0))
+        if lufs is None or not (-18.0 <= lufs <= -12.0):
+            errors.append(f"chapter {cid}: loudness {ch.get('lufs', -16.0)} LUFS out of [-18, -12]")
+        tp_raw = ch.get("true_peak_db") if ch.get("true_peak_db") is not None else ch.get("tp_db")
+        if tp_raw is not None:
+            tp = _finite_float(tp_raw)
+            if tp is None or tp > -1.0:
+                errors.append(f"chapter {cid}: true peak {tp_raw!r} dBTP > -1.0 or invalid")
+        if "atempo" in ch and ch["atempo"] is not None:
+            at = _finite_float(ch["atempo"])
+            if at is None or abs(at - 1.0) > 1e-6:
+                errors.append(f"chapter {cid}: atempo {ch['atempo']!r} != 1.0")
+        if "pdf_ligature_errors" in ch:
+            _check_ligature(f"chapter {cid}: ", ch["pdf_ligature_errors"], errors)
         deck = ch.get("deck") or {}
         if deck:
             if (deck.get("width"), deck.get("height")) != (1920, 1080):
                 errors.append(f"chapter {cid}: deck dimensions must be 1920x1080")
             if _contrast(str(deck.get("fg", "#FFFFFF")), str(deck.get("bg", "#0D1117"))) < 4.5:
                 errors.append(f"chapter {cid}: deck contrast < 4.5:1")
-            sm = float(deck.get("safe_margin_px", 64.0))
-            mo = float(deck.get("max_overlap_ratio", 0.02))
-            ma = int(deck.get("max_animations_per_slide", 6))
+            sm_raw = deck.get("safe_margin_px")
+            mo_raw = deck.get("max_overlap_ratio")
+            ma_raw = deck.get("max_animations_per_slide")
+            sm = 64.0 if sm_raw is None else _finite_float(sm_raw)
+            mo = 0.02 if mo_raw is None else _finite_float(mo_raw)
+            ma = 6 if ma_raw is None else _nonneg_int(ma_raw)
+            if sm is None or sm < 0 or mo is None or mo < 0 or ma is None:
+                errors.append(f"chapter {cid}: invalid deck gate bounds (safe_margin_px={sm_raw!r}, max_overlap_ratio={mo_raw!r}, max_animations_per_slide={ma_raw!r})")
+                continue
             errors.extend(_inspect_declarative_deck_gates(cid, deck, safe_margin_px=sm, max_overlap_ratio=mo, max_animations_per_slide=ma))
             if deck.get("pptx_path"):
                 pp = Path(str(deck["pptx_path"]))

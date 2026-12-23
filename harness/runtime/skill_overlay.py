@@ -18,7 +18,7 @@ SKILL_REPOS: tuple[dict[str, object], ...] = (
     {"id": "chaos-cut", "repo": "AutomatestHQ/chaos-cut", "kind": "public", "siblings": ("chaos-cut",), "skill_dirs": (".", "skills")},
     {"id": "chaos-control", "repo": "AutomatestHQ/chaos-control", "kind": "public", "siblings": ("chaos-control",), "skill_dirs": ("skills",)},
     {"id": "chaos-terminal", "repo": "AutomatestHQ/chaos-terminal", "kind": "public", "siblings": ("chaos-terminal",), "skill_dirs": ("skills",)},
-    {"id": "automatest-brain", "repo": "AutomatestHQ/automatest-brain", "kind": "private-overlay", "env": "AUTOMATEST_BRAIN_DIR", "siblings": ("automatest-brain",), "skill_dirs": ("skills", "brand/automatest/skills", "brand/automatest/from-chaos-cut/skills")},
+    {"id": "automatest-brain", "repo": "AutomatestHQ/automatest-brain", "kind": "private-overlay", "env": "AUTOMATEST_BRAIN_DIR", "siblings": ("automatest-brain",), "skill_dirs": (".", "skills", "brand/automatest/skills", "brand/automatest/from-chaos-cut/skills")},
     {"id": "brand-overlay", "repo": "optional-brand-overlay", "kind": "private-overlay", "env_list": ("CHAOS_ENGINE_SKILL_OVERLAY_PATH", "CHAOSCUT_BRAND_OVERLAY", "CHAOSCUT_BRAND_OVERLAY_PATH", "SKILL_OVERLAY_PATH"), "siblings": (), "skill_dirs": (".", "skills", "from-chaos-cut/skills")},
 )
 _HEX_RE = re.compile(r"^[0-9a-f]{7,40}$")
@@ -27,7 +27,7 @@ _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,79}$")
 _DISPOSITIONS = frozenset({"public-portable", "private-overlay", "brand-neutral-template"})
 _JS_REMAP = frozenset({".mjs", ".tsx", ".ts", ".jsx", ".cjs"})
 _TXT_REMAP = frozenset({".toml", ".rs", ".lock", ".patch", ".service", ".conf", ".sudoers", ".ini", ""})
-_SKIP_NAMES = frozenset({".git", "__pycache__", ".DS_Store", ".pytest_cache"})
+_SKIP_NAMES = frozenset({".git", "__pycache__", ".DS_Store", ".pytest_cache", ".chaos-engine-state", ".chaos-engine-user", "graphify-out", "knowledge", ".memory"})
 
 
 def skill_repo_registry() -> list[dict[str, object]]:
@@ -59,11 +59,37 @@ def _expand_nested_skill_dirs(base: Path, subs: tuple[str, ...]) -> list[Path]:
     dirs: list[Path] = []
 
     def _push(d: Path) -> None:
-        if d.is_dir() and not d.is_symlink() and d not in dirs:
+        if d.is_symlink() or not d.is_dir():
+            return
+        if base.parent.name == "brand":
+            if base.parent.is_symlink() or base.parent.parent.is_symlink():
+                return
+            root_anchor = base.parent
+        else:
+            root_anchor = base
+        if root_anchor.is_symlink():
+            return
+        try:
+            rel = d.relative_to(root_anchor)
+        except ValueError:
+            if base.parent.name == "brand" and d.is_relative_to(base.parent.parent):
+                root_anchor = base.parent.parent
+                rel = d.relative_to(root_anchor)
+            else:
+                return
+        cur = root_anchor
+        for part in rel.parts:
+            cur = cur / part
+            if cur.is_symlink():
+                return
+        if d not in dirs:
             dirs.append(d)
 
     for s in subs:
-        _push(base if s == "." else base / s)
+        if s == ".":
+            _push(base)
+        elif s and "\\" not in s and not Path(s).is_absolute() and ".." not in Path(s).parts:
+            _push(base / s)
 
     brand_roots: list[Path] = []
     bdir = base / "brand"
@@ -103,14 +129,18 @@ def configured_overlay_roots(repo_root: Path | None = None, *, include_siblings:
         if dirs:
             roots.append({"source_id": src, "kind": kind, "root": res, "skill_dirs": dirs})
 
+    by_id = {str(entry["id"]): entry for entry in SKILL_REPOS}
+    brand_dirs = tuple(by_id["brand-overlay"]["skill_dirs"])  # type: ignore[arg-type]
+    brain_dirs = tuple(by_id["automatest-brain"]["skill_dirs"])  # type: ignore[arg-type]
+    generic_dirs = (*brand_dirs, "shaft-skills", "harness/skills")
     for p in _env_dirs("CHAOS_ENGINE_SKILL_OVERLAY_PATH") + _env_dirs("SKILL_OVERLAY_PATH"):
-        _add("skill-overlay-path", "overlay", p, (".", "skills", "shaft-skills", "harness/skills"))
+        _add("skill-overlay-path", "overlay", p, generic_dirs)
     for p in _env_dirs("CHAOSCUT_BRAND_OVERLAY"):
-        _add("brand-overlay", "private-overlay", p, (".", "skills", "from-chaos-cut/skills"))
+        _add("brand-overlay", "private-overlay", p, brand_dirs)
     for p in _env_dirs("AUTOMATEST_BRAIN_DIR"):
-        _add("automatest-brain", "private-overlay", p, (".", "skills", "brand/automatest/skills", "brand/automatest/from-chaos-cut/skills"))
+        _add("automatest-brain", "private-overlay", p, brain_dirs)
     for p in _env_dirs("CHAOSCUT_BRAND_OVERLAY_PATH"):
-        _add(f"brand-overlay:{p.name}", "private-overlay", p, (".", "skills", "from-chaos-cut/skills"))
+        _add(f"brand-overlay:{p.name}", "private-overlay", p, brand_dirs)
 
     if include_siblings and repo_root is not None:
         base_res = Path(repo_root).resolve()
@@ -160,7 +190,7 @@ def discover_external_skills(repo_root: Path | None = None, *, include_siblings:
         root_dir = Path(str(item["root"]))
         for sdir in item["skill_dirs"]:  # type: ignore[union-attr]
             sp = Path(sdir)
-            if sp == root_dir and (sp / "SKILL.md").is_file():
+            if sp == root_dir and (sp / "SKILL.md").is_file() and not (sp / "SKILL.md").is_symlink():
                 fm_name = _frontmatter_name(sp / "SKILL.md") or sp.name
                 _record(fm_name, item, sp / "SKILL.md")
             for child in sorted(sp.iterdir()):
@@ -172,6 +202,19 @@ def discover_external_skills(repo_root: Path | None = None, *, include_siblings:
     return catalog
 
 
+def _safe_non_symlink_file(base: Path, target: Path) -> bool:
+    try:
+        rel = target.relative_to(base)
+    except ValueError:
+        return False
+    cur = base
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return False
+    return target.is_file() and target.resolve().is_relative_to(base.resolve())
+
+
 def resolve_skill_path(skill_name: str, repo_root: Path | None = None, *, include_siblings: bool = True) -> Path | None:
     clean = skill_name.strip().strip("/")
     if not clean or "/" in clean or "\\" in clean or clean in {".", ".."}:
@@ -179,11 +222,11 @@ def resolve_skill_path(skill_name: str, repo_root: Path | None = None, *, includ
     if repo_root is not None:
         base = Path(repo_root).resolve()
         for cand in (base / "harness/skills" / clean / "SKILL.md", base / "skills" / clean / "SKILL.md", base / "addons" / clean / "SKILL.md"):
-            if cand.is_file():
+            if _safe_non_symlink_file(base, cand):
                 return cand
-        if (base / "addons").is_dir():
+        if (base / "addons").is_dir() and not (base / "addons").is_symlink():
             for nested in sorted((base / "addons").glob(f"*/skills/{clean}/SKILL.md")):
-                if nested.is_file():
+                if _safe_non_symlink_file(base, nested):
                     return nested
     hit = discover_external_skills(repo_root, include_siblings=include_siblings).get(clean)
     return Path(str(hit["path"])) if hit else None

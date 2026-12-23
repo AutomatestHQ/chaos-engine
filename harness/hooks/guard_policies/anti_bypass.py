@@ -11,6 +11,8 @@ _ANTI_BYPASS_SUBSTRINGS = (
     "plugins/chaos-engine/hooks/", ".cursor/hooks.json", ".grok/hooks/", ".claude/settings.json",
     ".codex/hooks.json", ".gemini/settings.json", ".gemini/config/hooks.json",
     ".copilot/hooks/", ".github/hooks/chaos-engine.json", ".agents/hooks.json",
+    ".chaos-engine-state/architect-intake", ".chaos-engine-state/reflection",
+    ".upgrade-approved", ".patch-streak.json",
 )
 _ANTI_BYPASS_PATTERNS = (
     re.compile(r"(?:^|[\s\"'=/\\])hooks\.json\b", re.IGNORECASE),
@@ -25,19 +27,38 @@ _PROTECTED_MARKERS = (
     "/.grok/hooks/", "/.claude/settings.json", "/.codex/hooks.json", "/.gemini/settings.json",
     "/.gemini/config/hooks.json", "/.copilot/hooks/", "/.github/hooks/chaos-engine.json",
     "/.opencode/plugins/", "/.config/opencode/plugins/chaos-engine", "/.agents/hooks.json",
-    "/.chaos-engine/hooks/",
+    "/.chaos-engine/hooks/", "/.chaos-engine-state/architect-intake",
+    "/.chaos-engine-state/reflection", ".upgrade-approved", ".patch-streak.json",
 )
 _SAFE_TRACKED_PY_ATTRS = frozenset({
     "write", "writelines", "write_text", "write_bytes", "mkdir", "makedirs", "touch", "open",
 })
 _ANTI_BYPASS_SAFE_DATA_HEADS = frozenset({"cat", "gh", "git"})
-def match_anti_bypass_marker(cmd: str) -> str:
-    low = cmd.casefold()
+def _normalize_cmd_paths(cmd: str) -> str:
+    import posixpath
+    slash = cmd.replace("\\", "/")
+    parts = []
+    for tok in re.split(r"(\s+|[\"'=;,<>|&()])", slash):
+        if "/" in tok and not re.match(r"^[A-Za-z]+://", tok):
+            norm = posixpath.normpath(tok)
+            parts.append(norm.rstrip("/") if len(norm) > 1 else norm)
+        else:
+            parts.append(tok)
+    return "".join(parts)
+def match_anti_bypass_marker(cmd: str, *, cwd: Path | None = None) -> str:
+    norm_cmd = _normalize_cmd_paths(cmd)
+    low = norm_cmd.casefold()
+    raw_low = cmd.replace("\\", "/").casefold()
     for marker in _ANTI_BYPASS_SUBSTRINGS:
-        if marker in low:
+        if marker in low or marker in raw_low:
             return marker
+    if cwd is not None:
+        cwd_norm = str(cwd).replace("\\", "/").rstrip("/").casefold()
+        for marker in ("/.chaos-engine-state/architect-intake", "/.chaos-engine-state/reflection"):
+            if cwd_norm == marker or cwd_norm.endswith(marker) or f"{marker}/" in cwd_norm:
+                return marker.lstrip("/")
     for pattern in _ANTI_BYPASS_PATTERNS:
-        m = pattern.search(cmd)
+        m = pattern.search(norm_cmd) or pattern.search(cmd)
         if m:
             return m.group(0).lstrip(" \t\"'=/\\")
     return ""
@@ -156,7 +177,7 @@ def anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: 
                 if _ssg is not None and (sd := _ssg.sandbox_downgrade_reason(raw_p, tool_input)):
                     return sd
                 p = Path(os.path.expanduser(raw_p))
-                abs_p = str((p if p.is_absolute() else (cwd / p)).resolve()).replace("\\", "/").casefold()
+                abs_p = str((p if p.is_absolute() else (cwd / p)).resolve()).replace("\\", "/").rstrip("/").casefold()
                 if abs_p == data_dir or abs_p.startswith(data_dir + "/") or (state_dir and abs_p == f"{state_dir}/identity-policy.json") or any(m in abs_p for m in _PROTECTED_MARKERS):
                     return f"Refusing agent write to ChaosEngine hook config, data folder, or sentinel (path: {raw_p}); use chaosengine-harness CLI or edit outside the agent."  # Governance-Approved: #1019
         except Exception:
@@ -164,11 +185,11 @@ def anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: 
     sl = _G["_policy"]("shell_lex")
     for raw_cmd in raw_commands:
         cmd = strip_data_heredocs_for_anti_bypass(raw_cmd)
-        matched_marker = match_anti_bypass_marker(cmd)
+        matched_marker = match_anti_bypass_marker(cmd, cwd=cwd)
         if matched_marker:
             segs = sl.split_raw_shell_segments(cmd)
             if segs and all(
-                (not match_anti_bypass_marker(s))
+                (not match_anti_bypass_marker(s, cwd=cwd))
                 or (".chaos-engine/hooks/" not in s.casefold() and _G["reflection_recovery"](s, cwd=cwd))
                 or (sl._INLINE_PY_EXEC_RE.match(sl.strip_shell_quotes(s).strip()) and inline_python_anti_bypass_safe(s, cwd, data_dir, state_dir, _PROTECTED_MARKERS))
                 for s in segs

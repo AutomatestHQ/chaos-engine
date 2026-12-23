@@ -71,6 +71,32 @@ class SkillOverlayAuditTests(unittest.TestCase):
 
     def test_resolve_skill_overlay_path(self) -> None:
         self._check_env_resolve("SKILL_OVERLAY_PATH", "", "ext-pack")
+        self._check_env_resolve("SKILL_OVERLAY_PATH", "from-chaos-cut/skills", "cut-ext")
+        reg = {r["id"]: r for r in skill_overlay.skill_repo_registry()}
+        self.assertIn(".", reg["automatest-brain"]["skill_dirs"])
+        self.assertIn("from-chaos-cut/skills", reg["brand-overlay"]["skill_dirs"])
+        for skip_name in (".chaos-engine-state", ".chaos-engine-user", "graphify-out", "knowledge", ".memory"):
+            self.assertIn(skip_name, skill_overlay._SKIP_NAMES)
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            ext = base / "ext"; ext.mkdir()
+            (ext / "SKILL.md").write_text("---\nname: sym\n---\n", encoding="utf-8")
+            ov = base / "ov"; ov.mkdir()
+            (ov / "SKILL.md").symlink_to(ext / "SKILL.md")
+            old = os.environ.get("SKILL_OVERLAY_PATH")
+            os.environ["SKILL_OVERLAY_PATH"] = str(ov)
+            try:
+                self.assertNotIn("sym", skill_overlay.discover_external_skills(ROOT, include_siblings=False))
+            finally:
+                if old is None:
+                    os.environ.pop("SKILL_OVERLAY_PATH", None)
+                else:
+                    os.environ["SKILL_OVERLAY_PATH"] = old
+            (ov / "SKILL.md").unlink()
+            sym_repo = base / "symrepo"; (sym_repo / "addons" / "s").mkdir(parents=True)
+            (sym_repo / "addons" / "s" / "SKILL.md").symlink_to(ext / "SKILL.md")
+            self.assertIsNone(skill_overlay.resolve_skill_path("s", sym_repo, include_siblings=False))
+            self.assertEqual([], skill_overlay._expand_nested_skill_dirs(ov, ("../ext",)))
 
     def test_sibling_discovery(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
