@@ -118,7 +118,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOSHUB_TOKEN_FILE`|user|value|`unset`|Explicit path to a…|[owner](../../harness/runtime/chaoshub_sync.py#L14)|
 |`CHAOSHUB_URL`|user|opt-in|`unset`|Base URL enabling o…|[owner](../../harness/runtime/chaoshub_sync.py#L14)|
 |`CHAOS_ALLOW_MAIN_PUSH`|user|opt-in|`unset`|Allows a direct pus…|[owner](../../harness/runtime/secret_guard.py#L13)|
-|`CHAOS_CONTROL_HTTP_URL`|user|value|`unset`|Optional loopback H…|[owner](../../addons/chaos-control/scripts/chaos_ctl.py#L39)|
+|`CHAOS_CONTROL_HTTP_URL`|user|value|`unset`|Optional loopback H…|[owner](../../addons/chaos-control-playbooks/scripts/chaos_ctl.py#L39)|
 |`CHAOS_ENGINE_ADDON_PATHS`|user|value|`unset`|Search path list fo…|[owner](../../harness/runtime/addon_catalog.py#L25)|
 |`CHAOS_ENGINE_ALLOW_DOWNGRADE`|user|opt-in|`0`|Allow installing an…|[owner](../../installer/bootstrap_parts/05.py#L801)|
 |`CHAOS_ENGINE_ALLOW_LINKED_WORKTREE`|user|value|`unset`|Set to 1 to allow i…|[owner](../../installer/install_parts/06.py#L63)|

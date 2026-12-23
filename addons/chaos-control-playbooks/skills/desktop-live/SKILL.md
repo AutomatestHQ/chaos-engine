@@ -6,7 +6,7 @@ license: MIT
 
 # Desktop Live Automation
 
-Parent router: [chaos-control](../../SKILL.md). Siblings: [voice-duplex-session](../voice-duplex-session/SKILL.md), [desktop-bench-doctor](../desktop-bench-doctor/SKILL.md).
+Parent router: [chaos-control-playbooks](../../SKILL.md). Siblings: [voice-duplex-session](../voice-duplex-session/SKILL.md), [desktop-bench-doctor](../desktop-bench-doctor/SKILL.md).
 
 ## Workflow
 

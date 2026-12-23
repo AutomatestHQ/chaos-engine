@@ -1,6 +1,6 @@
 # ChaosControl Multi-Device Contract (Federated Pointer)
 
-Canonical contract ownership moved to `AutomatestHQ/chaos-control` and the local add-on router `addons/chaos-control/SKILL.md` to eliminate static v3.2 snapshot drift.
+Canonical contract ownership moved to `AutomatestHQ/chaos-control` and the local add-on router `addons/chaos-control-playbooks/SKILL.md` to eliminate static v3.2 snapshot drift.
 
 ## Key Invariants
 

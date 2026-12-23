@@ -18,6 +18,7 @@ SKILL_REPOS: tuple[dict[str, object], ...] = (
     {"id": "chaos-cut", "repo": "AutomatestHQ/chaos-cut", "kind": "public", "siblings": ("chaos-cut",), "skill_dirs": (".", "skills")},
     {"id": "chaos-control", "repo": "AutomatestHQ/chaos-control", "kind": "public", "siblings": ("chaos-control",), "skill_dirs": ("skills",)},
     {"id": "chaos-terminal", "repo": "AutomatestHQ/chaos-terminal", "kind": "public", "siblings": ("chaos-terminal",), "skill_dirs": ("skills",)},
+    {"id": "automatest-docs", "repo": "ShaftHQ/shafthq.github.io", "kind": "public", "siblings": ("shafthq.github.io",), "skill_dirs": (".",)},
     {"id": "automatest-brain", "repo": "AutomatestHQ/automatest-brain", "kind": "private-overlay", "env": "AUTOMATEST_BRAIN_DIR", "siblings": ("automatest-brain",), "skill_dirs": (".", "skills", "brand/automatest/skills", "brand/automatest/from-chaos-cut/skills")},
     {"id": "brand-overlay", "repo": "optional-brand-overlay", "kind": "private-overlay", "env_list": ("CHAOS_ENGINE_SKILL_OVERLAY_PATH", "CHAOSCUT_BRAND_OVERLAY", "CHAOSCUT_BRAND_OVERLAY_PATH", "SKILL_OVERLAY_PATH"), "siblings": (), "skill_dirs": (".", "skills", "from-chaos-cut/skills")},
 )
@@ -444,6 +445,103 @@ def validate_repo_import_manifest(manifest: dict[str, object], *, dest_root: Pat
     return errs
 
 
+
+def resolve_chaos_uri(
+    uri: str,
+    repo_root: Path | None = None,
+    *,
+    include_siblings: bool = True,
+) -> dict[str, object]:
+    """Resolve logical chaos://<repo-id>/<path> URI without hardcoding sibling paths."""
+    raw = str(uri or "").strip()
+    m = re.fullmatch(r"chaos://([a-z0-9][a-z0-9._-]*)/([^#\s]+)", raw)
+    if not m:
+        return {"status": "BROKEN", "uri": raw, "repo_id": "", "rel_path": "", "path": None, "reason": "malformed-uri"}
+    repo_id, rel_path = m.group(1), m.group(2).lstrip("/")
+    if "\\" in rel_path or ".." in Path(rel_path).parts or Path(rel_path).is_absolute():
+        return {"status": "BROKEN", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": None, "reason": "unsafe-path"}
+    by_id = {str(entry["id"]): entry for entry in SKILL_REPOS}
+    entry = by_id.get(repo_id)
+    if entry is None:
+        return {"status": "BROKEN", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": None, "reason": "unknown-repo-id"}
+    base_res = Path(repo_root).resolve() if repo_root is not None else None
+    if repo_id == "chaos-engine" and base_res is not None:
+        target = base_res / rel_path
+        if _safe_non_symlink_file(base_res, target) or (target.is_dir() and not target.is_symlink()):
+            return {"status": "RESOLVED", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": str(target.resolve())}
+        return {"status": "BROKEN", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": None, "reason": "missing-in-local-repo"}
+    # Search configured overlay roots matching repo_id
+    for root_info in configured_overlay_roots(base_res, include_siblings=include_siblings):
+        sid = str(root_info["source_id"])
+        if sid == repo_id or sid.startswith(f"{repo_id}:"):
+            cand_root = Path(str(root_info["root"])).resolve()
+            cand = cand_root / rel_path
+            if _safe_non_symlink_file(cand_root, cand) or (cand.is_dir() and not cand.is_symlink()):
+                return {"status": "RESOLVED", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": str(cand.resolve())}
+            return {"status": "BROKEN", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": None, "reason": "missing-in-mounted-repo"}
+    return {"status": "OPTIONAL_ABSENT", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": None, "reason": "repo-not-mounted"}
+
+
+def verify_chaos_links(repo_root: Path, *, include_siblings: bool = True) -> dict[str, object]:
+    """Scan markdown files under harness/ and addons/ for chaos:// URIs and verify resolution."""
+    base = Path(repo_root).resolve()
+    uri_re = re.compile(r"chaos://[a-z0-9][a-z0-9._-]*/[^\s)\]`\"'>]+")
+    checked = 0
+    broken: list[dict[str, object]] = []
+    optional_absent: list[dict[str, object]] = []
+    for sub in ("harness/skills", "harness/references", "addons"):
+        sdir = base / sub
+        if not sdir.is_dir():
+            continue
+        for md in sorted(sdir.rglob("*.md")):
+            if md.is_symlink() or not md.is_file():
+                continue
+            rel_md = md.relative_to(base).as_posix()
+            for uri in uri_re.findall(md.read_text(encoding="utf-8", errors="replace")):
+                checked += 1
+                res = resolve_chaos_uri(uri, repo_root=base, include_siblings=include_siblings)
+                if res["status"] == "BROKEN":
+                    broken.append({"file": rel_md, **res})
+                elif res["status"] == "OPTIONAL_ABSENT":
+                    optional_absent.append({"file": rel_md, **res})
+    return {"ok": not broken, "checked": checked, "broken": broken, "optional_absent": optional_absent}
+
+
+def audit_tree_zip_budgets(repo_root: Path, *, max_zip_entries: int = 88) -> dict[str, object]:
+    """Audit skill directories for portable ZIP entry count <= max_zip_entries."""
+    base = Path(repo_root).resolve()
+    rows: list[dict[str, object]] = []
+    violations: list[dict[str, object]] = []
+    for sub in ("harness/skills", ".chaos-engine-user/skills"):
+        sdir = base / sub
+        if not sdir.is_dir():
+            continue
+        for child in sorted(sdir.iterdir()):
+            if not child.is_dir() or child.is_symlink() or not (child / "SKILL.md").is_file():
+                continue
+            files = 0
+            subdirs: set[str] = set()
+            for r, dnames, fnames in os.walk(child, followlinks=False):
+                dnames[:] = sorted(d for d in dnames if d not in _SKIP_NAMES and not (Path(r) / d).is_symlink())
+                for fn in sorted(fnames):
+                    if fn in _SKIP_NAMES or fn.endswith(".pyc"):
+                        continue
+                    fp = Path(r) / fn
+                    if fp.is_symlink() or not fp.is_file():
+                        continue
+                    parent = fp.relative_to(child).parent.as_posix()
+                    if parent != ".":
+                        parts = parent.split("/")
+                        for i in range(1, len(parts) + 1):
+                            subdirs.add("/".join(parts[:i]) + "/")
+                    files += 1
+            total = files + len(subdirs)
+            row = {"skill": child.name, "path": child.relative_to(base).as_posix(), "file_count": files, "dir_count": len(subdirs), "total_entries": total, "max_zip_entries": max_zip_entries}
+            rows.append(row)
+            if total > max_zip_entries:
+                violations.append(row)
+    return {"ok": not violations, "count": len(rows), "violations": violations, "skills": rows}
+
 def main(argv: list[str] | None = None) -> int:
     raw_args = list(sys.argv[1:] if argv is None else argv)
     if raw_args and raw_args[0] == "export-portable":
@@ -471,6 +569,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--backup-root", action="append", default=[])
     ap.add_argument("--validate-import-manifest", type=Path, default=None)
     ap.add_argument("--dest-root", type=Path, default=None)
+    ap.add_argument("--verify-links", action="store_true")
+    ap.add_argument("--audit-tree", action="store_true")
+    ap.add_argument("--max-zip-entries", type=int, default=88)
     args = ap.parse_args(raw_args)
     if args.list_registry:
         print(json.dumps(skill_repo_registry(), indent=2))
@@ -493,6 +594,14 @@ def main(argv: list[str] | None = None) -> int:
         errs = validate_repo_import_manifest(doc, dest_root=args.dest_root, verify_files=args.dest_root is not None)
         print(json.dumps({"ok": not errs, "errors": errs}, indent=2))
         return 0 if not errs else 1
+    if args.verify_links:
+        rep = verify_chaos_links(args.root or Path.cwd())
+        print(json.dumps(rep, indent=2))
+        return 0 if rep["ok"] else 1
+    if args.audit_tree:
+        rep = audit_tree_zip_budgets(args.root or Path.cwd(), max_zip_entries=args.max_zip_entries)
+        print(json.dumps(rep, indent=2))
+        return 0 if rep["ok"] else 1
     return 2
 
 

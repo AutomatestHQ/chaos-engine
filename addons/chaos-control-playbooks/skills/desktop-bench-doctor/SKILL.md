@@ -6,7 +6,7 @@ license: MIT
 
 # Desktop Bench Doctor
 
-Parent: [chaos-control](../../SKILL.md). Pair: [desktop-live](../desktop-live/SKILL.md).
+Parent: [chaos-control-playbooks](../../SKILL.md). Pair: [desktop-live](../desktop-live/SKILL.md).
 
 1. Run `chaos_ctl.py doctor --json` and `validate-bind`.
 2. Verify OS gates: Windows UIPI (no blind `LLMHF_INJECTED` drop), macOS TCC, Linux AT-SPI2/Wayland Portal.

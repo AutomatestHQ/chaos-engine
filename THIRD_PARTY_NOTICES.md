@@ -120,7 +120,7 @@ Original ChaosEngine code/prose inspired by MIT-licensed ideas (zero copied upst
 
 ## ChaosControl & SHAFT Live-Session Patterns (Ideas Only)
 
-Clean-room architectural references studied for `addons/chaos-control/` and `mcp_cli` presets (zero upstream code copied, zero AGPL dependencies):
+Clean-room architectural references studied for `addons/chaos-control-playbooks/` and `mcp_cli` presets (zero upstream code copied, zero AGPL dependencies):
 - **playwright-mcp** (accessibility-tree browser session patterns) — Apache-2.0 (`https://github.com/microsoft/playwright-mcp`).
 - **Aider RepoMap** (personalized PageRank map ideas; zero copied source) — Apache-2.0 (`https://github.com/Aider-AI/aider`).
 - **Goose recipes** (non-nesting sub-recipe and compaction-summary ideas; zero copied source) — Apache-2.0 (`https://github.com/aaif-goose/goose`).
