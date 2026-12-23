@@ -686,15 +686,8 @@ def is_shallow_repository(root: Path) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return completed.returncode == 0 and completed.stdout.strip() == "true"
-def derive_commit_version(root: Path, *, major: int = 1, ref: str = "HEAD") -> str:
+def derive_commit_version(root: Path, *, major: int = 2, ref: str = "HEAD") -> str:
     """``<major>.<UTC YYYYMMDD>.<0-based first-parent index on that UTC day>``."""
-    if major == 1:
-        try:
-            pin = (Path(root) / "VERSION").read_text(encoding="utf-8").strip().splitlines()[0].strip()
-        except (OSError, IndexError):
-            pin = ""
-        if pin == "2.0.0" or pin.startswith("2."):
-            major = 2
     if major < 1:
         raise ValueError("major must be >= 1")
     git = shutil.which("git")
@@ -791,7 +784,7 @@ def source_version(source_root: Path | None = None) -> str:
     """Legacy pin, else the derived override, else derive(HEAD), else the file (#475)."""
     root = Path(source_root) if source_root is not None else checkout_root()
     static = _version_file_text(root)
-    if static and not valid_commit_version(static):
+    if static and static != "2.0.0" and not valid_commit_version(static):
         return static
     override = derived_version_override()
     if override:
@@ -809,7 +802,7 @@ def resolved_source_version(source: Path) -> str:
     """
     root = Path(source)
     static = _version_file_text(root)
-    if static and not valid_commit_version(static):
+    if static and static != "2.0.0" and not valid_commit_version(static):
         return static
     override = derived_version_override()
     if override:
@@ -842,7 +835,7 @@ def overlay_release_version(overlay: Path | None = None) -> str:
     """
     root = Path(overlay) if overlay is not None else checkout_root()
     static = _version_file_text(root)
-    if static and not valid_commit_version(static):
+    if static and static != "2.0.0" and not valid_commit_version(static):
         return static
     derived = _local_git_version(root)
     if derived:
@@ -855,7 +848,7 @@ def overlay_release_display(overlay: Path | None = None) -> str:
     if not version:
         return version
     static = _version_file_text(root)
-    if static and not valid_commit_version(static):
+    if static and static != "2.0.0" and not valid_commit_version(static):
         return version
     if _local_git_version(root):
         return version
@@ -865,9 +858,9 @@ def overlay_release_display(overlay: Path | None = None) -> str:
         manifest = None
     source = manifest.get("source") if isinstance(manifest, dict) else None
     stamped = source.get("version") if isinstance(source, dict) else None
-    if isinstance(stamped, str) and valid_commit_version(stamped) and version == stamped.strip():
+    if isinstance(stamped, str) and (valid_commit_version(stamped) or stamped.strip() == "2.0.0") and version == stamped.strip():
         return version
-    if valid_commit_version(version):
+    if valid_commit_version(version) or version == "2.0.0":
         return f"{version} (offline-fallback)"
     return version
 def _hooks_instruction_advisory(document: dict[str, object]) -> str | None:
