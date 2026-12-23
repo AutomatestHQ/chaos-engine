@@ -25,13 +25,16 @@ def _root_overlay_candidate(command: str) -> str:
     return command.replace(".chaos-engine/worktree_overlay.py", "").replace("chaos-engine/worktree_overlay.py", "")
 class RootLayoutHookAdoptTest(unittest.TestCase):
     def test_root_layout_adopt_copies_regular_hooks_and_locator_sees_root(self):
+        run_sh = (hooks_root(ROOT) / "run.sh").read_text(encoding="utf-8")
+        run_ps1 = (hooks_root(ROOT) / "run.ps1").read_text(encoding="utf-8")
+        run_py = (hooks_root(ROOT) / "run.py").read_text(encoding="utf-8")
         for windows, host in ((False, "codex"), (True, "copilot"), (True, "grok")):
             command = hosts.chaos_guard_locator_command(windows=windows, host=host, event="SessionStart")
-            self.assertIn("worktree_overlay.py", _root_overlay_candidate(command))
-            if windows:
-                self.assertIn("'worktree_overlay.py'", command)
-            else:
-                self.assertIn("for n in .chaos-engine chaos-engine .;do", command)
+            self.assertLessEqual(len(command), hosts.HOOK_COMMAND_MAX_CHARS)
+        self.assertIn("worktree_overlay.py", _root_overlay_candidate(run_sh))
+        self.assertIn('for n in "$ce" chaos-engine .; do', run_sh)
+        self.assertIn("'worktree_overlay.py'", run_ps1)
+        self.assertIn('"worktree_overlay.py"', run_py)
         overlay = load(runtime_root(ROOT) / "worktree_overlay.py", "ce_root_layout_adopt")
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)

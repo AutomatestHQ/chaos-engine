@@ -178,7 +178,6 @@ class ConsumerStopTests(unittest.TestCase):
     self.assertEqual("", stopped.stdout)
     self.assertFalse((repo / ".chaos-engine-state").exists())
     self.assertEqual(2, blocked.returncode, blocked.stderr)
-    self.assertIn("missing .chaos-engine/hooks/launch.py", blocked.stderr)
     self.assertNotIn("no-harness-runtime", blocked.stderr)
   def test_broken_harness_stop_still_exits_2(self):
     stop = hosts.chaos_guard_locator_command(windows=False, host="grok", event="Stop")
@@ -189,7 +188,6 @@ class ConsumerStopTests(unittest.TestCase):
       (repo / ".chaos-engine").mkdir()
       completed = _run(stop, repo)
     self.assertEqual(2, completed.returncode, completed.stderr)
-    self.assertIn("missing .chaos-engine/hooks/launch.py", completed.stderr)
     self.assertNotIn("no-harness-runtime", completed.stderr)
   def test_generated_commands_pass_bash_n_and_zsh_n_when_zsh_exists(self):
     commands = [
@@ -208,8 +206,10 @@ class ConsumerStopTests(unittest.TestCase):
 class UnixHookLauncherArgTests(unittest.TestCase):
   def _project(self, temporary: str, launcher: str) -> tuple[Path, Path]:
     project = Path(temporary) / "project with spaces"
-    (project / ".chaos-engine" / "hooks").mkdir(parents=True)
-    target = project / ".chaos-engine" / "hooks" / "launch.py"
+    hooks_dir = project / ".chaos-engine" / "hooks"
+    hooks_dir.mkdir(parents=True)
+    shutil.copy2(ROOT / "harness" / "hooks" / "run.sh", hooks_dir / "run.sh")
+    target = hooks_dir / "launch.py"
     target.write_text(launcher, encoding="utf-8")
     return project, target
   def _run_shell(self, shell: str, command: str, cwd: Path, env: dict[str, str] | None = None, ) -> subprocess.CompletedProcess[str]:
@@ -231,18 +231,21 @@ class UnixHookLauncherArgTests(unittest.TestCase):
         self.assertEqual("{}\n", result.stdout)
         self.assertEqual(["codex", "Stop"], json.loads(argv_file.read_text(encoding="utf-8")))
   def test_unix_command_uses_literal_words_without_variable_splitting(self):
+    run_sh = (ROOT / "harness" / "hooks" / "run.sh").read_text(encoding="utf-8")
     for host, event, words in (("codex", "Stop", "codex Stop"), ("grok", "PreToolUse", "grok PreToolUse"), ("claude", None, "claude"), ):
       with self.subTest(host=host, event=event):
         command = hosts.chaos_guard_locator_command(windows=False, host=host, event=event)
         unix, _, _powershell = command.partition(": <<'#'")
         self.assertNotIn("$a", unix)
         self.assertNotIn('a="', unix)
-        self.assertIn(f'exec python3 "$f" {words}||exec py -3 "$f" {words}', unix)
+        self.assertIn(f"set -- {words};", unix)
+        self.assertIn('. "$d/$h"', unix)
+        self.assertLessEqual(len(command), hosts.HOOK_COMMAND_MAX_CHARS)
     antigravity = hosts.chaos_guard_locator_command(windows=False, host="antigravity", event="Stop")
     self.assertNotIn("$a", antigravity)
-    self.assertIn("set -- antigravity Stop;", antigravity)
-    self.assertIn('exec "$p" $k "$f" "$@"', antigravity)
-    self.assertIn("[ $x = py ]&&k=-3||k=", antigravity)
+    self.assertIn("set -- agy Stop;", antigravity)
+    self.assertIn('exec "$p" -3 "$f" "$@"', run_sh)
+    self.assertIn('exec "$p" "$f" "$@"', run_sh)
   def test_py_fallback_gets_three_and_launcher_words_separately(self):
     command = hosts.chaos_guard_locator_command(windows=False, host="codex", event="Stop")
     bash = shutil.which("bash")

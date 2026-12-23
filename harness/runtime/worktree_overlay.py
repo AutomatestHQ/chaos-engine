@@ -712,6 +712,9 @@ def _is_exit0_stub(path: Path) -> bool:
 _REQUIRED_DELEGATE_HOOKS = (
     "guard.py",
     "launch.py",
+    "run.sh",
+    "run.ps1",
+    "run.py",
     "lifecycle.py",
     "kernel.py",
     "_part_loader.py",

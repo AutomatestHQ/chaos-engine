@@ -1766,3 +1766,89 @@ def test_934_non_repo_store_dir_graphify_advisory_not_blocking(tmp_path:Path)->N
  assert row is not None
  assert row["status"]=="healthy"
  assert row["detail"]==msg
+def test_issue_1211_stores_snapshot_windows_hardening(tmp_path: Path, monkeypatch):
+ import pytest
+ import runtime.stores as st
+ repo = tmp_path / "repo"
+ repo.mkdir()
+ for args in (
+  ["git", "init", "-q", "-b", "main", str(repo)],
+  ["git", "-C", str(repo), "config", "user.name", "Test"],
+  ["git", "-C", str(repo), "config", "user.email", "test@example.invalid"],
+  ["git", "-C", str(repo), "config", "core.longpaths", "true"],
+ ):
+  subprocess.run(args, check=True)
+ deep_rel = Path("src/test/java/com/example/selenium/testng/regression/module_alpha/deeply_nested_suite_one/deeply_nested_suite_two/VeryLongSeleniumTestCaseNameForWindowsLongPathsCheck.java")
+ (repo / deep_rel).parent.mkdir(parents=True, exist_ok=True)
+ _wt(repo / deep_rel, "class T {}\n")
+ subprocess.run(["git", "-C", str(repo), "-c", "core.longpaths=true", "add", "."], check=True)
+ subprocess.run(["git", "-C", str(repo), "-c", "core.longpaths=true", "commit", "-qm", "init"], check=True)
+ rev1 = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+ tree1 = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD^{tree}"], text=True).strip()
+ subprocess.run(["git", "-C", str(repo), "tag", "-a", "v1-ann", "-m", "annotated"], check=True)
+ tag_sha = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "v1-ann"], text=True).strip()
+ common = repo / ".git"
+ seen_cmds: list[list[str]] = []
+ orig_run = subprocess.run
+ def spy_run(cmd, *a, **kw):
+  if isinstance(cmd, list) and cmd and Path(str(cmd[0])).stem.lower() == "git":
+   seen_cmds.append(list(cmd))
+  return orig_run(cmd, *a, **kw)
+ monkeypatch.setattr(subprocess, "run", spy_run)
+ with st.refresh_lock(common):
+  # 1. Tree SHA rejected by ^{commit} verification even though it is 40 hex chars.
+  with pytest.raises(RuntimeError):
+   st.ensure_store_snapshot(repo, common, tree1)
+  # 2. Annotated tag SHA peeled via ^{commit} + ^{tree} and checked out with core.longpaths=true.
+  snap = st.ensure_store_snapshot(repo, common, tag_sha)
+  assert (snap / deep_rel).is_file()
+  assert seen_cmds and all(c[1:3] == ["-c", "core.longpaths=true"] for c in seen_cmds)
+  # 3. Corrupted snapshot .git pointer recovers cleanly by rebuilding the detached worktree.
+  (snap / ".git").write_text("gitdir: /nonexistent/corrupted/worktree\n", encoding="utf-8")
+  snap2 = st.ensure_store_snapshot(repo, common, rev1)
+  assert snap2 == snap
+  assert (snap2 / deep_rel).is_file()
+  # 4. Inherited GIT_INDEX_FILE/GIT_DIR does not break refreshing an existing snapshot.
+  _wt(repo / "extra.txt", "v2\n")
+  subprocess.run(["git", "-C", str(repo), "add", "extra.txt"], check=True)
+  subprocess.run(["git", "-C", str(repo), "commit", "-qm", "v2"], check=True)
+  rev2 = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+  monkeypatch.setenv("GIT_INDEX_FILE", str(tmp_path / "bogus.index"))
+  snap3 = st.ensure_store_snapshot(repo, common, rev2)
+  assert (snap3 / "extra.txt").read_text(encoding="utf-8") == "v2\n"
+  # 5. Simulated checkout failure (e.g. fatal: unable to read tree) rebuilds snapshot cleanly.
+  orig_git = st._git
+  failed_once = {"done": False}
+  def flaky_git(cwd_arg, *gargs, **gkw):
+   if not failed_once["done"] and gargs and gargs[0] == "checkout":
+    failed_once["done"] = True
+    raise RuntimeError(f"fatal: unable to read tree ({rev1})")
+   return orig_git(cwd_arg, *gargs, **gkw)
+  monkeypatch.setattr(st, "_git", flaky_git)
+  snap4 = st.ensure_store_snapshot(repo, common, rev1)
+  assert failed_once["done"] is True
+  assert (snap4 / deep_rel).is_file()
+  assert not (snap4 / "extra.txt").exists()
+  monkeypatch.setattr(st, "_git", orig_git)
+  # 6. Read-only file in snapshot is cleaned cleanly by _rmtree_force + inherited GIT_DIR is isolated on snapshot ops.
+  ro_file = snap4 / "readonly.dat"
+  _wt(ro_file, "locked\n")
+  os.chmod(ro_file, 0o444)
+  st._rmtree_force(snap4)
+  assert not snap4.exists()
+  snap5 = st.ensure_store_snapshot(repo, common, rev2)
+  assert (snap5 / "extra.txt").read_text(encoding="utf-8") == "v2\n"
+  monkeypatch.setenv("GIT_DIR", str(tmp_path / "bogus-git-dir"))
+  assert st._ancestor_revision(snap5, rev1, rev2) is True
+  assert st.incremental_mine_paths(snap5, rev1, rev2) == ["extra.txt"]
+  assert st._snapshot_dirty(snap5) is False
+  monkeypatch.delenv("GIT_DIR", raising=False)
+  # 7. Symlinked snapshot/.git is rejected and rebuilt without clobbering target.
+  decoy = tmp_path / "decoy.txt"
+  _wt(decoy, "preserve-me\n")
+  (snap5 / ".git").unlink()
+  (snap5 / ".git").symlink_to(decoy)
+  snap6 = st.ensure_store_snapshot(repo, common, rev1)
+  assert decoy.read_text(encoding="utf-8") == "preserve-me\n"
+  assert not (snap6 / ".git").is_symlink()
+  assert (snap6 / deep_rel).is_file()

@@ -87,7 +87,15 @@ ANTIGRAVITY_HOOK_NAME = "chaos-engine"
 ANTIGRAVITY_MATCHER_EVENTS = ("PreToolUse", "PostToolUse")
 ANTIGRAVITY_FLAT_EVENTS = ("SessionStart", "PreInvocation", "PostInvocation", "Stop")
 ANTIGRAVITY_EVENTS = (*ANTIGRAVITY_MATCHER_EVENTS, *ANTIGRAVITY_FLAT_EVENTS)
-_OWNED_MARKERS = ("hooks/launch.py", "receipt_shim.py")
+_OWNED_MARKERS = (
+    "hooks/launch.py",
+    ".chaos-engine/hooks/run.sh",
+    ".chaos-engine/hooks/run.ps1",
+    ".chaos-engine/hooks/run.py",
+    ".$c/hooks/run.sh",
+    "$c/hooks/run.sh",
+    "receipt_shim.py",
+)
 _OPENCODE_MARKERS = (
     "// ChaosEngine guard bridge",
     "// ChaosEngine research-receipt shim",

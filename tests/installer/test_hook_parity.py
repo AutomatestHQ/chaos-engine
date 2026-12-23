@@ -48,7 +48,7 @@ def test_fresh_install_and_upgrade_write_guard_surfaces(tmp_path: Path):
     cursor = json.loads(hooks.read_text(encoding="utf-8"))
     for event in ("sessionStart", "beforeSubmitPrompt", "preToolUse", "postToolUse", "postToolUseFailure", "subagentStart", "subagentStop", "stop", "preCompact", "sessionEnd", ):
         command = cursor["hooks"][event][0]["command"]
-        assert "hooks/launch.py" in command
+        assert "hooks/run." in command
         assert event in command
     assert cursor["hooks"]["preToolUse"][0]["failClosed"] is True
     assert cursor["hooks"]["beforeShellExecution"][0]["failClosed"] is True
@@ -56,7 +56,7 @@ def test_fresh_install_and_upgrade_write_guard_surfaces(tmp_path: Path):
     assert "failClosed" not in cursor["hooks"]["sessionStart"][0]
     assert "failClosed" not in cursor["hooks"]["beforeTabFileRead"][0]
     assert cursor["hooks"]["afterFileEdit"][0] == foreign
-    assert any("hooks/launch.py" in entry["command"] for entry in cursor["hooks"]["afterFileEdit"])
+    assert any("hooks/run." in entry["command"] for entry in cursor["hooks"]["afterFileEdit"])
     plugin = (project / ".opencode/plugins/chaos-engine/index.js").read_text(encoding="utf-8")
     assert "ChaosEngine guard bridge" in plugin
     assert "Plugin.define" in plugin

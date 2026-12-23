@@ -142,9 +142,10 @@ class ChaosEngineHostsTest(unittest.TestCase):
       self.assertIs(False, failed["hooksLoaded"])
       self.assertNotIn("/hooks-trust", failed[_DT])
   def test_grok_runtime_treats_launch_py_hooks_as_loaded_when_trusted(self):
-    """#8102: current hook commands call launch.py, not guard.py."""
+    """#8102/#1211: current hook commands delegate via run.sh (<=300 chars), not guard.py."""
     m = _hosts(); cmd = m.chaos_guard_locator_command(windows=False, host="grok")
-    self.assertNotIn("guard.py", cmd); self.assertIn("launch.py", cmd)
+    self.assertNotIn("guard.py", cmd); self.assertIn("hooks/run.sh", cmd)
+    self.assertLessEqual(len(cmd), m.HOOK_COMMAND_MAX_CHARS)
     healthy = {"projectTrusted": True, _HKS: [{"event": e, "target": cmd} for e in _GROK_EVENTS]}
     with _TDP() as p:
       st = m.grok_runtime_status(p, executable="grok", runner=lambda _c, **_k: _cp_json(healthy))
@@ -196,7 +197,8 @@ class ChaosEngineHostsTest(unittest.TestCase):
       missed = _bash(cmd, outside, b"{}", env)
       self.assertEqual(0, missed.returncode, missed.stderr.decode(errors="replace")); self.assertNotIn(b"block", missed.stdout)
       bound = home / "bound"; gd = bound / _HD; gd.mkdir(parents=True)
-      shutil.copy(hooks_root(ROOT) / "launch.py", gd / "launch.py")
+      for _hname in ("launch.py", "run.sh", "run.ps1", "run.py"):
+        shutil.copy(hooks_root(ROOT) / _hname, gd / _hname)
       _wt(bound / _CE / "install.py", "print('project')\n")
       log = bound / "guard-log"
       _wt(gd / "guard.py", f"import json, sys\nfrom pathlib import Path\ntry:\n event = json.loads(sys.stdin.read() or '{{}}').get('hook_event_name') or ''\nexcept ValueError:\n event = ''\nPath({str(log)!r}).open('a', encoding='utf-8').write(event + '\\n')\nprint('{{\"decision\": \"allow\"}}')\n")
@@ -641,13 +643,14 @@ class ChaosEngineHostsTest(unittest.TestCase):
     _mk(destination)
     _wt(destination / "guard.py", "print('{}')\n")
   def _seed_launch(self, root):
-    """#7667: short commands need launch.py under cwd."""
+    """#7667/#1211: short commands need launch.py and static run.* under cwd."""
     dest = Path(root) / ".chaos-engine" / "hooks"
     _mk(dest)
-    target = dest / "launch.py"
-    source = hooks_root(ROOT) / "launch.py"
-    if not target.exists():
-      target.write_bytes(source.read_bytes())
+    for name in ("launch.py", "run.sh", "run.ps1", "run.py"):
+      target = dest / name
+      source = hooks_root(ROOT) / name
+      if not target.exists():
+        target.write_bytes(source.read_bytes())
   def _run_locator(self, command, cwd, env, timeout=15):
     self._seed_launch(cwd)
     return subprocess.run(  # nosec B602 - generated fixed hook command.
@@ -3084,11 +3087,13 @@ class TokenEconomyWave2HostsParityTest(unittest.TestCase):
     self.assertIn("or `harness/skills/chaos-engine/SKILL.md`", agents)
   def test_hook_documents_use_portable_interpreters(self):
     managed = Path("/opt/example/python3")
+    run_sh = _rt(hooks_root(ROOT) / "run.sh")
+    self.assertIn("python3", run_sh)
     for host in ("claude", "codex", "grok", "copilot"):
       with self.subTest(host=host):
         document = self.hosts.lifecycle_hooks_document(host, managed_python=managed).decode("utf-8")
         self.assertNotIn(str(managed), document)
-        self.assertIn("python3", document)
+        self.assertIn(self.hosts.HOOK_RUN_SH, document)
 class Ws3HostSliceTest(unittest.TestCase):
   def test_posix_centralized_wording_and_light_preference(self):
     module = _hosts()

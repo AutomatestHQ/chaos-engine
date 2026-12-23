@@ -1404,6 +1404,9 @@ def cached_plugin_matches(installed_path: object, source: Path) -> bool:
             "hooks/kernel.py",
             "hooks/launch.js",
             "hooks/launch.py",
+            "hooks/run.sh",
+            "hooks/run.ps1",
+            "hooks/run.py",
             "hooks/lifecycle.py",
             "hooks/entry_gate.py",
             "hooks/hook_dedupe.py",
@@ -1420,7 +1423,7 @@ def cached_plugin_matches(installed_path: object, source: Path) -> bool:
         expected = source / relative
         try:
             if not expected.is_file():
-                if relative in {"hooks/entry_gate.py", "hooks/hook_dedupe.py"} and not cached.is_file():
+                if relative in {"hooks/entry_gate.py", "hooks/hook_dedupe.py", "hooks/run.sh", "hooks/run.ps1", "hooks/run.py"} and not cached.is_file():
                     continue
                 return False
             if not cached.is_file() or cached.read_bytes() != expected.read_bytes():

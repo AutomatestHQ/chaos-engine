@@ -157,7 +157,7 @@ class AntigravitySupportTests(unittest.TestCase):
    self.assertNotIn("$a=", command)
    self.assertNotIn("Get-Command", command)
    self.assertIn("py -3 -c", command)
-   self.assertIn(f"{_AGY} {event}", command)
+   self.assertIn(f"agy {event}", command)
    self.assertLessEqual(len(command), self.hosts.HOOK_COMMAND_MAX_CHARS)
  def test_kernel_normalizes_and_adapts_all_agy_events(self):
   event = self.kernel.normalize_event(_ev("conv-42", _PRE, "/workspace", "toolu_99", "run_command", {"CommandLine": "git status"}), _AGY)
@@ -471,7 +471,7 @@ class AntigravitySupportTests(unittest.TestCase):
   self.assertIn(_PO, post[0]["command"])
   owned = self.surfaces.merge_antigravity_hooks({"chaos-engine": {_PO: [{"type": "command", "command": _AGY_LAUNCH_CMD + _PO}, {"type": "command", "command": "./foreign-post.sh"}], _ST: [{"type": "command", "command": "./foreign-stop.sh"}]}})["chaos-engine"]
   handlers = owned[_PO]
-  launch = [item for item in handlers if _LAUNCH_REL in str(item.get("command", ""))]
+  launch = [item for item in handlers if any(m in str(item.get("command", "")) for m in (_LAUNCH_REL, "hooks/run.sh", "hooks/run.py"))]
   foreign = [item for item in handlers if item.get("command") == "./foreign-post.sh"]
   self.assertEqual(1, len(launch))
   self.assertEqual(1, len(foreign))
@@ -595,13 +595,15 @@ class AntigravitySupportTests(unittest.TestCase):
   self.assertNotEqual("continue", payload.get("decision"))
   self.assertEqual({"decision": "continue", "reason": "normal stop block"}, self.launch._antigravity_deny_payload("normal stop block", _ST))
  def test_issue_915_live_session_antigravity_locator_user_fallback_and_broken_dir_fail_closed(self):
+  run_sh = (hooks_root(ROOT) / "run.sh").read_text(encoding="utf-8")
+  self.assertIn("WindowsApps", run_sh)
+  self.assertIn(_LAUNCH_REL, run_sh)
   for win in (False, True):
    for ev in (None, _SS, _PI, _PRE, _POST, _PO, _ST):
     cmd = self.hosts.chaos_guard_locator_command(windows=win, host=_AGY, event=ev)
     self.assertLessEqual(len(cmd), self.hosts.HOOK_COMMAND_MAX_CHARS, f"win={win} ev={ev}")
     if not win:
-     self.assertIn("WindowsApps", cmd)
-     self.assertIn(_LAUNCH_REL, cmd)
+     self.assertIn("hooks/run.sh", cmd)
      for sh in ("sh", "bash"):
       chk = subprocess.run([sh, "-n", "-c", cmd], capture_output=True, text=True, check=False)
       self.assertEqual(0, chk.returncode, f"{sh} -n failed: {chk.stderr}")
@@ -617,6 +619,8 @@ class AntigravitySupportTests(unittest.TestCase):
    user_dir = root / "user-data"
    user_launch = user_dir / "current/launch.py"
    user_launch.parent.mkdir(parents=True)
+   shutil.copy2(hooks_root(ROOT) / "run.sh", user_dir / "current/run.sh")
+   shutil.copy2(hooks_root(ROOT) / "run.py", user_dir / "current/run.py")
    argv_log = root / "argv.json"
    user_launch.write_text("import json, os, sys\nwith open(os.environ['CE_TEST_ARGV'], 'w', encoding='utf-8') as f:\n    json.dump(sys.argv[1:], f)\nprint('{}')\n", encoding="utf-8")
    env = {**os.environ, "HOME": str(root / "home"), "XDG_DATA_HOME": str(root / "xdg"), "CHAOS_ENGINE_USER_DIR": str(user_dir), "CE_TEST_ARGV": str(argv_log)}

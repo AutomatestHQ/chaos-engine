@@ -465,10 +465,12 @@ class TestIssues742To744SelectiveHostsDryRunAndWindowsStoreStub(unittest.TestCas
    self.assertIsNone(after[".codex/hooks.json"])
    self.assertEqual(b"{}\n", after[".claude/settings.json"])
    self.assertFalse(any(d.startswith((".codex", ".gemini", ".agents")) for d in hosts.created_directories(proj, after)))
+  run_ps1 = (ROOT / "harness/hooks/run.ps1").read_text(encoding="utf-8")
+  self.assertIn("9009", run_ps1)
   for h, evt in (("grok", "Stop"), ("claude", "Stop"), ("cursor", "sessionStart")):
    cmd = hosts.chaos_guard_locator_command(windows=False, host=h, event=evt)
    self.assertLessEqual(len(cmd), hosts.HOOK_COMMAND_MAX_CHARS)
-   self.assertIn("9009", cmd)
+   self.assertIn(hosts.HOOK_RUN_PS1, cmd)
    self.assertIsNone(hosts.powershell_hook_parse_error(cmd))
 if __name__ == "__main__":
  unittest.main()

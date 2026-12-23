@@ -95,7 +95,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | difflib | stdlib | 19,22,40,51,137,388 | required | all | python | runtime | fails closed |
 | email | stdlib | 426,427 | required | all | python | runtime | fails closed |
 | enum | stdlib | 304 | required | all | python | runtime | fails closed |
-| errno | stdlib | 53,54,80,88,90,91,105,106,109,118,149,161,184,225,255,260,308,358,438 | required | all | python | runtime | fails closed |
+| errno | stdlib | 53,54,80,88,90,91,105,106,109,118,149,161,184,225,255,260,308,358,360,438 | required | all | python | runtime | fails closed |
 | fcntl | stdlib | 84,104,118,149,164,184,186,208,250,255,301,302,358,360,434 | required | all | python | runtime | fails closed |
 | fnmatch | stdlib | 22,181,337,374,426,427 | required | all | python | runtime | fails closed |
 | functools | stdlib | 272,294 | required | all | python | runtime | fails closed |

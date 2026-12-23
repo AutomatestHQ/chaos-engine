@@ -244,7 +244,7 @@ class ActivationTests(unittest.TestCase):
    self.assertEqual(1, document["version"])
    for event in ("sessionStart", "beforeSubmitPrompt", "preToolUse", "postToolUse", "postToolUseFailure", "subagentStart", "subagentStop", "stop", "preCompact", "sessionEnd"):
     commands = [entry["command"] for entry in document["hooks"][event]]
-    self.assertTrue(any("hooks/launch.py" in command for command in commands))
+    self.assertTrue(any("hooks/run." in command for command in commands))
    self.assertTrue(document["hooks"]["preToolUse"][0]["failClosed"])
    self.assertNotIn("failClosed", document["hooks"]["stop"][0])
    opencode = Path(temporary) / "opencode"

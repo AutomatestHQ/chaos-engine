@@ -83,7 +83,7 @@ class HookParityTests(unittest.TestCase):
     self.assertEqual(expected, set(doc[_HK]))
     for event, entries in doc[_HK].items():
       e0 = entries[0]
-      self.assertIn("hooks/launch.py", e0[_CMD])
+      self.assertIn("hooks/run.", e0[_CMD])
       self.assertEqual(30, e0["timeout"])
       self.assertNotEqual("http", e0.get("type"))
       self.assertLessEqual(len(e0[_CMD]), self.hosts.HOOK_COMMAND_MAX_CHARS)
@@ -296,22 +296,25 @@ class HookParityTests(unittest.TestCase):
       self.assertIn("invalid JSON", ml.stdout)
       self.assertNotIn("allowed", ml.stdout)
   def test_multi_source_hook_documents_and_user_layer_deferral_trace(self):
+    def _has_runner(text: object) -> bool:
+      s = str(text or "")
+      return any(m in s for m in ("hooks/launch.py", "hooks/run.sh", "hooks/run.ps1", "hooks/run.py"))
     for event, entries in self.surfaces.cursor_hooks_document()[_HK].items():
-      le = [e for e in entries if isinstance(e, dict) and "hooks/launch.py" in str(e.get(_CMD, ""))]
+      le = [e for e in entries if isinstance(e, dict) and _has_runner(e.get(_CMD, ""))]
       self.assertEqual(1, len(le), f"cursor {event}: {entries}")
     for event, entries in self.surfaces.antigravity_hooks_document()["chaos-engine"].items():
       if event in self.surfaces.ANTIGRAVITY_MATCHER_EVENTS:
         cmds = [h.get(_CMD, "") for g in entries if isinstance(g, dict) for h in g.get(_HK, []) if isinstance(h, dict)]
       else:
         cmds = [h.get(_CMD, "") for h in entries if isinstance(h, dict)]
-      self.assertEqual(1, len([c for c in cmds if "hooks/launch.py" in str(c)]), f"antigravity {event}: {entries}")
+      self.assertEqual(1, len([c for c in cmds if _has_runner(c)]), f"antigravity {event}: {entries}")
     for host_name in ("claude", "grok"):
       doc = json.loads(self.hosts.lifecycle_hooks_document(host_name).decode(_U8))
       for event, groups in doc[_HK].items():
         cmds = [h.get(_CMD, "") for g in groups if isinstance(g, dict) for h in g.get(_HK, []) if isinstance(h, dict)]
-        self.assertEqual(1, len([c for c in cmds if "hooks/launch.py" in str(c)]), f"{host_name} {event}: {groups}")
+        self.assertEqual(1, len([c for c in cmds if _has_runner(c)]), f"{host_name} {event}: {groups}")
     for event, entries in json.loads(self.hosts.copilot_hooks_document().decode(_U8))[_HK].items():
-      le = [e for e in entries if isinstance(e, dict) and "hooks/launch.py" in str(e.get("bash", ""))]
+      le = [e for e in entries if isinstance(e, dict) and _has_runner(e.get("bash", ""))]
       self.assertEqual(1, len(le), f"copilot {event}: {entries}")
     with _TD() as tmp:
       proj = Path(tmp)
@@ -798,5 +801,72 @@ class HookPathIssueTests(unittest.TestCase):
     self.assertEqual("", fn({_CID: "child-1", _RCID: "root\n1"}))
     self.assertEqual("", fn({_CID: "child-1", _PSID: "p1", _RCID: "r1"}))
     self.assertEqual("parent-1", fn({_CID: "child-1", _PSID: "parent-1"}))
+  def test_1211_hook_command_max_300_and_static_launchers(self):
+    self.assertEqual(300, self.hosts.HOOK_COMMAND_MAX_CHARS)
+    for win in (False, True):
+      for host in ("claude", "copilot", "cursor", "codex", "gemini", "grok", "antigravity", "opencode"):
+        events = (None, "Stop", "PreToolUse")
+        if host == "antigravity":
+          events = (*events, "PreInvocation", "PostInvocation")
+        elif host == "copilot":
+          events = (*events, "userPromptSubmitted")
+        elif host == "cursor":
+          events = (*events, "beforeShellExecution")
+        for ev in events:
+          cmd = self.hosts.chaos_guard_locator_command(windows=win, host=host, event=ev)
+          self.assertLessEqual(len(cmd), 300, f"win={win} host={host} ev={ev} len={len(cmd)}")
+          if win and host in {"grok", "antigravity"}:
+            self.assertNotIn("$", cmd)
+          elif host != "antigravity" or win:
+            self.assertIsNone(self.hosts.powershell_hook_parse_error(cmd, cursor_pipeline=(win and host == "cursor")))
+    # Foreign hooks/run.sh must never be misclassified or deleted as ChaosEngine-owned.
+    self.assertFalse(self.hosts.chaos_hook_command("sh ./scripts/hooks/run.sh"))
+    surfaces = load(runtime_root(ROOT) / "hook_surfaces.py", "ce_hook_parity_surfaces_1211")
+    merged_cur = surfaces.merge_cursor_hooks({"version": 1, "hooks": {"preToolUse": [{"command": "sh ./scripts/hooks/run.sh"}]}})
+    self.assertIn({"command": "sh ./scripts/hooks/run.sh"}, merged_cur["hooks"]["preToolUse"])
+    # Windows Antigravity fails CLOSED with JSON when both project and user run.py are absent.
+    with _TD() as empty_tmp:
+      empty_dir = Path(empty_tmp)
+      iso_env = {**os.environ, "HOME": str(empty_dir), "LOCALAPPDATA": str(empty_dir / "la"), "CHAOS_ENGINE_USER_DIR": str(empty_dir / "ce-u")}
+      for ev, key, expected in (("PreInvocation", "terminationBehavior", "terminate"), ("PreToolUse", "decision", "deny")):
+        win_cmd = self.hosts.chaos_guard_locator_command(windows=True, host="antigravity", event=ev)
+        body, tail = win_cmd[len('py -3 -c "'):].rsplit('"', 1)
+        res = _run([sys.executable, "-c", body, *tail.strip().split()], "{}", empty_dir, iso_env)
+        self.assertEqual(0, res.returncode, res.stderr)
+        self.assertEqual(expected, json.loads(res.stdout)[key])
+    with _TD() as tmp:
+      root = Path(tmp)
+      sub = root / "src" / "pkg"
+      sub.mkdir(parents=True)
+      hd = root / ".chaos-engine" / "hooks"
+      hd.mkdir(parents=True)
+      for name in ("run.sh", "run.ps1", "run.py"):
+        shutil.copy2(hooks_root(ROOT) / name, hd / name)
+      _wt(hd / _LP, "import json, sys\nprint(json.dumps({'argv': sys.argv[1:]}))\n")
+      res_py = _run([sys.executable, str(hd / "run.py"), "grok", "PreToolUse"], "{}", sub)
+      self.assertEqual(0, res_py.returncode, res_py.stderr)
+      self.assertEqual(["grok", "PreToolUse"], json.loads(res_py.stdout)["argv"])
+      if os.name != "nt" and shutil.which("sh"):
+        res_sh = _run([shutil.which("sh"), str(hd / "run.sh"), "claude", "PreToolUse"], "{}", sub)
+        self.assertEqual(0, res_sh.returncode, res_sh.stderr)
+        self.assertEqual(["claude", "PreToolUse"], json.loads(res_sh.stdout)["argv"])
+        # Emitted Unix command in a fresh linked worktree finds primary run.sh via git-common-dir.
+        primary = root / "primary"
+        primary.mkdir()
+        _wt(primary / "README.md", "hi\n")
+        _run(["git", "init", "-q", "-b", "main"], None, primary)
+        _run(["git", "-c", "user.name=T", "-c", "user.email=t@e", "add", "README.md"], None, primary)
+        _run(["git", "-c", "user.name=T", "-c", "user.email=t@e", "commit", "-qm", "init"], None, primary)
+        phd = primary / ".chaos-engine" / "hooks"
+        phd.mkdir(parents=True)
+        shutil.copy2(hooks_root(ROOT) / "run.sh", phd / "run.sh")
+        _wt(phd / _LP, "import json, sys\nprint(json.dumps({'argv': sys.argv[1:]}))\n")
+        wt = root / "wt"
+        _run(["git", "worktree", "add", "-q", str(wt)], None, primary)
+        self.assertFalse((wt / ".chaos-engine").exists())
+        emitted = self.hosts.chaos_guard_locator_command(windows=False, host="claude", event="PreToolUse")
+        wt_res = _run([shutil.which("sh"), "-c", emitted], "{}", wt)
+        self.assertEqual(0, wt_res.returncode, wt_res.stderr + wt_res.stdout)
+        self.assertEqual(["claude", "PreToolUse"], json.loads(wt_res.stdout)["argv"])
 if __name__ == "__main__":
   unittest.main()

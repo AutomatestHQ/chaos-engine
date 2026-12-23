@@ -1536,6 +1536,9 @@ PACKAGE_HOOK_FILES = (
     "_prompt_and_ast.py",
     "launch.js",
     "launch.py",
+    "run.sh",
+    "run.ps1",
+    "run.py",
     "lifecycle.py",
     "entry_gate.py",
     "hook_dedupe.py",
@@ -1567,14 +1570,15 @@ def ensure_launch_py_after(
     project: Path | None = None,
     before: dict[str, bytes | None] | None = None,
 ) -> dict[str, bytes | None]:
-    """#7667: ship launch.py with plugin hooks while honoring selective hosts and consumer mode (#799)."""
+    """#7667/#1211: ship launch.py and static run.* launchers with plugin hooks."""
     after = dict(after)
-    rel = "plugins/chaos-engine/hooks/launch.py"
-    after[rel] = package_hook_bytes("launch.py")
-    if project is not None:
-        sel = _explicit_selected_hosts(project)
+    sel = _explicit_selected_hosts(project) if project is not None else None
+    for name in ("launch.py", "run.sh", "run.ps1", "run.py"):
+        rel = f"plugins/chaos-engine/hooks/{name}"
+        after[rel] = package_hook_bytes(name)
         if sel and not _path_allowed_for_hosts(rel, sel):
             after[rel] = (before or {}).get(rel)
+    if project is not None:
         consumer = consumer_mode_module()
         if consumer is not None and consumer.enabled(project) and before is not None:
             after, _ = consumer.filter_content(project, before, after)

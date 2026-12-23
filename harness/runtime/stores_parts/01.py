@@ -135,7 +135,7 @@ def _ancestor_revision(snapshot: Path, previous: str | None, revision: str) -> b
     if not previous or previous == revision:
         return False
     try:
-        _git(snapshot, "merge-base", "--is-ancestor", previous, revision)
+        _git(snapshot, "merge-base", "--is-ancestor", previous, revision, isolate_git_env=True)
     except RuntimeError:
         return False
     return True
@@ -172,7 +172,7 @@ def _graphify_git_diff_status(
 ) -> list[tuple[str, str, str | None]] | None:
     """Return ``(status, path, old_path)`` tuples between *previous* and *revision*, or None."""
     try:
-        raw = _git(snapshot, "diff", "--name-status", f"{previous}..{revision}")
+        raw = _git(snapshot, "diff", "--name-status", f"{previous}..{revision}", isolate_git_env=True)
     except (RuntimeError, OSError):
         return None
     entries: list[tuple[str, str, str | None]] = []
@@ -566,7 +566,52 @@ def store_snapshot_path(common: Path) -> Path:
     """Stable detached checkout. MemPalace keys drawers by absolute path."""
     return common / "chaos-engine" / STORE_SNAPSHOT
 def _snapshot_dirty(snapshot: Path) -> bool:
-    return bool(_git(snapshot, "status", "--porcelain"))
+    return bool(_git(snapshot, "status", "--porcelain", isolate_git_env=True))
+def _is_reparse_or_symlink(path: Path) -> bool:
+    try:
+        if path.is_symlink():
+            return True
+        is_junc = getattr(path, "is_junction", None)
+        if callable(is_junc) and is_junc():
+            return True
+    except OSError:
+        return True
+    return False
+def _rmtree_force(path: Path) -> None:
+    """Remove a directory tree even when Windows holds transient locks or marks .git read-only."""
+    if not path.exists() and not _is_reparse_or_symlink(path):
+        return
+    if _is_reparse_or_symlink(path):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            os.rmdir(path)
+        return
+    def _clear_ro(func, target, exc):
+        err = exc if isinstance(exc, BaseException) else (exc[1] if isinstance(exc, tuple) and len(exc) > 1 else None)
+        if isinstance(err, FileNotFoundError):
+            return
+        try:
+            os.chmod(target, 0o700)
+        except OSError:
+            pass
+        func(target)
+    transient_win = {5, 32, 145}
+    for attempt in range(5):
+        try:
+            if sys.version_info >= (3, 12):
+                shutil.rmtree(path, onexc=_clear_ro)
+            else:
+                shutil.rmtree(path, onerror=_clear_ro)
+            return
+        except FileNotFoundError:
+            return
+        except OSError as exc:
+            winerr = getattr(exc, "winerror", None)
+            if attempt < 4 and (winerr in transient_win or exc.errno in {errno.EACCES, errno.EBUSY, errno.ENOTEMPTY}):
+                time.sleep(0.05 * (attempt + 1))
+                continue
+            raise
 def _has_symlink_ancestor(path: Path, stop: Path) -> bool:
     """True when *path* or any parent up to *stop* is a symlink."""
     cur = path
@@ -706,12 +751,21 @@ def cleanup_store_snapshot(cwd: Path, common: Path) -> bool:
                 except OSError:
                     pass
             elif snapshot.exists():
-                shutil.rmtree(snapshot, ignore_errors=True)
+                try:
+                    _rmtree_force(snapshot)
+                except OSError:
+                    shutil.rmtree(snapshot, ignore_errors=True)
                 removed = True
     try:
         _git(cwd, "worktree", "prune")
     except RuntimeError:
         pass
+    admin_dir = common / "worktrees" / STORE_SNAPSHOT
+    if admin_dir.is_dir() and not admin_dir.is_symlink() and not snapshot.exists():
+        try:
+            _rmtree_force(admin_dir)
+        except OSError:
+            pass
     return removed
 def ensure_store_snapshot(cwd: Path, common: Path, revision: str) -> Path:
     """Check out ``revision`` in the one reused snapshot.
@@ -725,31 +779,35 @@ def ensure_store_snapshot(cwd: Path, common: Path, revision: str) -> Path:
     rev = str(revision or "").strip()
     if not rev or rev.startswith("-"):
         raise RuntimeError("invalid store revision")
-    is_full_hex = len(rev) == 40 and all(c in "0123456789abcdefABCDEF" for c in rev)
-    commit_rev = rev if (is_full_hex or rev.endswith("^{commit}")) else f"{rev}^{{commit}}"
-    target_sha = rev.lower() if is_full_hex else _git(cwd, "rev-parse", "--verify", commit_rev)
+    commit_rev = rev if rev.endswith("^{commit}") else f"{rev}^{{commit}}"
+    target_sha = _git(cwd, "rev-parse", "--verify", commit_rev).lower()
+    _git(cwd, "rev-parse", "--verify", f"{target_sha}^{{tree}}")
+    if _is_reparse_or_symlink(snapshot) or _is_reparse_or_symlink(snapshot / ".git"):
+        _stderr_note(f"stores: snapshot or .git is a symlink/junction for {target_sha[:12]}; rebuilding snapshot")
+        cleanup_store_snapshot(cwd, common)
     if (snapshot / ".git").exists():
-        current = _git(snapshot, "rev-parse", "HEAD")
-        if current != target_sha or _snapshot_dirty(snapshot):
-            try:
-                _git(snapshot, "checkout", "--force", "--detach", target_sha)
-            except RuntimeError as exc:
-                _stderr_note(f"stores: snapshot checkout failed for {target_sha[:12]}: {str(exc).splitlines()[0][:160]}")
-                raise
-            _git(snapshot, "clean", "-fdq")
-        return snapshot
-    if snapshot.exists():
-        shutil.rmtree(snapshot)
+        try:
+            current = _git(snapshot, "rev-parse", "--verify", "HEAD^{commit}", isolate_git_env=True).lower()
+            if current != target_sha or _snapshot_dirty(snapshot):
+                _git(snapshot, "checkout", "--force", "--detach", target_sha, isolate_git_env=True)
+                _git(snapshot, "clean", "-fdq", isolate_git_env=True)
+            return snapshot
+        except RuntimeError as exc:
+            _stderr_note(
+                f"stores: snapshot checkout/inspect failed for {target_sha[:12]}: "
+                f"{str(exc).splitlines()[0][:160]}; rebuilding snapshot"
+            )
+            cleanup_store_snapshot(cwd, common)
+    if snapshot.exists() or snapshot.is_symlink():
+        _rmtree_force(snapshot)
     snapshot.parent.mkdir(parents=True, exist_ok=True)
     try:
-        _git(cwd, "worktree", "add", "--detach", str(snapshot), target_sha)
+        _git(cwd, "worktree", "add", "--force", "--detach", str(snapshot), target_sha)
     except RuntimeError as exc:
         _stderr_note(f"stores: worktree add failed for {target_sha[:12]}: {str(exc).splitlines()[0][:160]}; pruning and retrying")
-        _git(cwd, "worktree", "prune")
-        if snapshot.exists():
-            shutil.rmtree(snapshot)
+        cleanup_store_snapshot(cwd, common)
         try:
-            _git(cwd, "worktree", "add", "--detach", str(snapshot), target_sha)
+            _git(cwd, "worktree", "add", "--force", "--detach", str(snapshot), target_sha)
         except RuntimeError as retry_exc:
             _stderr_note(f"stores: worktree add retry failed for {target_sha[:12]}: {str(retry_exc).splitlines()[0][:160]}")
             raise
@@ -766,7 +824,7 @@ def incremental_mine_paths(snapshot: Path, previous: str | None, revision: str) 
     if previous == revision:
         return []
     try:
-        _git(snapshot, "merge-base", "--is-ancestor", previous, revision)
+        _git(snapshot, "merge-base", "--is-ancestor", previous, revision, isolate_git_env=True)
         changed = _git(
             snapshot,
             "-c",
@@ -776,6 +834,7 @@ def incremental_mine_paths(snapshot: Path, previous: str | None, revision: str) 
             "--diff-filter=AMR",
             previous,
             revision,
+            isolate_git_env=True,
         )
     except RuntimeError:
         return None

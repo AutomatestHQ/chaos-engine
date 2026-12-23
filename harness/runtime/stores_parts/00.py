@@ -7,6 +7,7 @@ Refresh reuses one detached snapshot of the default-branch tip and does not
 reset a checkout. ``~/.mempalace`` is never read or migrated.
 """
 from __future__ import annotations
+import errno
 import hashlib
 import json
 import os
@@ -61,8 +62,21 @@ def _git_executable() -> str:
     if git is None:
         raise RuntimeError("git is not on PATH")
     return git
-def _git(cwd: Path, *args: str) -> str:
+_ISOLATED_GIT_ENV_VARS = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+)
+def _git(cwd: Path, *args: str, isolate_git_env: bool = False) -> str:
     env = dict(os.environ)
+    if isolate_git_env:
+        for key in _ISOLATED_GIT_ENV_VARS:
+            env.pop(key, None)
+    elif args and args[0] == "worktree":
+        env.pop("GIT_INDEX_FILE", None)
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GCM_INTERACTIVE"] = "never"
     env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
@@ -71,6 +85,8 @@ def _git(cwd: Path, *args: str) -> str:
         "cwd": cwd,
         "capture_output": True,
         "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
         "check": False,
         "stdin": subprocess.DEVNULL,
         "env": env,
@@ -79,7 +95,7 @@ def _git(cwd: Path, *args: str) -> str:
         run_kwargs["timeout"] = 120
     try:
         completed = subprocess.run(  # nosec B603 - fixed git argv, no shell.
-            [_git_executable(), *args],
+            [_git_executable(), "-c", "core.longpaths=true", *args],
             **run_kwargs,
         )
     except subprocess.TimeoutExpired as error:
@@ -630,7 +646,7 @@ def default_branch_commit(cwd: Path) -> str:
             continue
         seen.add(candidate)
         try:
-            sha = _git(cwd, "rev-parse", "--verify", "--quiet", candidate)
+            sha = _git(cwd, "rev-parse", "--verify", "--quiet", f"{candidate}^{{commit}}")
         except RuntimeError:
             continue
         if len(sha) == 40 and all(character in "0123456789abcdef" for character in sha):
@@ -676,7 +692,7 @@ def _hex_revision(value: object) -> str | None:
     return value
 def _worktree_head(cwd: Path) -> str | None:
     try:
-        return _hex_revision(_git(cwd, "rev-parse", "--verify", "--quiet", "HEAD"))
+        return _hex_revision(_git(cwd, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"))
     except RuntimeError:
         return None
 def _graph_index_facts(cwd: Path) -> tuple[str | None, str]:

@@ -33,7 +33,7 @@ SURFACE_PATHS = {
 }
 HOOK_HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "antigravity")
 SELF_ENFORCED = ("entry --full", "retrieve", "delete-check", "ethics-check", "pre-done", "dod", "checkpoint", "resume", "maintain")
-CORE_HOOKS = ("hooks/guard.py", "hooks/kernel.py", "hooks/_part_loader.py", "hooks/launch.js", "hooks/launch.py", "hooks/lifecycle.py", "hooks/reflection.py")
+CORE_HOOKS = ("hooks/guard.py", "hooks/kernel.py", "hooks/_part_loader.py", "hooks/launch.js", "hooks/launch.py", "hooks/run.sh", "hooks/run.ps1", "hooks/run.py", "hooks/lifecycle.py", "hooks/reflection.py")
 def load(name: str, path: Path):
  spec = importlib.util.spec_from_file_location(name, path)
  if spec is None or spec.loader is None:

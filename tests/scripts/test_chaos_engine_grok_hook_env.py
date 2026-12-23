@@ -54,8 +54,8 @@ class GrokHookEnvRefTest(unittest.TestCase):
         claude = HOSTS.chaos_guard_locator_command(windows=False, host="claude")
         self.assertEqual([], HOSTS.grok_unresolved_env_refs(grok))
         self.assertEqual([], HOSTS.grok_unresolved_env_refs(claude))
-        self.assertIn(HOSTS.HOOK_LAUNCH_PY, grok)
-        self.assertIn(HOSTS.HOOK_LAUNCH_PY, claude)
+        self.assertIn(HOSTS.HOOK_RUN_SH, grok)
+        self.assertIn(HOSTS.HOOK_RUN_SH, claude)
         self.assertLessEqual(len(grok), HOSTS.HOOK_COMMAND_MAX_CHARS)
         self.assertIsNone(HOSTS.powershell_hook_parse_error(grok))
         self.assertIsNone(HOSTS.powershell_hook_parse_error(claude))
@@ -99,7 +99,8 @@ class GrokHookEnvRefTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             launch_dir = Path(temporary) / ".chaos-engine/hooks"
             launch_dir.mkdir(parents=True)
-            shutil.copy2(hooks_root(ROOT) / "launch.py", launch_dir / "launch.py")
+            for _name in ("launch.py", "run.sh", "run.ps1", "run.py"):
+                shutil.copy2(hooks_root(ROOT) / _name, launch_dir / _name)
             (Path(temporary) / ".chaos-engine-state").mkdir(exist_ok=True)
             (Path(temporary) / ".chaos-engine-state/hook-python").write_text(__import__("sys").executable + "\n", encoding="utf-8")
             environment = os.environ.copy()

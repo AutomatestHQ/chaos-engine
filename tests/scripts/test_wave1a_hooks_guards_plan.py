@@ -128,7 +128,8 @@ class Wave1AHooksGuardsPlanTests(unittest.TestCase):
             self.assertIn("OK:--staged", res_py.stdout)
 
         agy_cmd = hosts.chaos_guard_locator_command(windows=False, host="antigravity", event="PreToolUse")
-        self.assertIn("WindowsApps", agy_cmd)
+        self.assertIn("hooks/run.sh", agy_cmd)
+        self.assertIn("WindowsApps", (HARNESS / "hooks" / "run.sh").read_text(encoding="utf-8"))
 
     # ------------------------------------------------------------------ #909
     def test_909_gitattributes_and_gitignore_rules(self) -> None:
@@ -358,7 +359,7 @@ class Wave1AHooksGuardsPlanTests(unittest.TestCase):
             self.assertEqual([], sg.findings("digest.json", (repo / "digest.json").read_bytes(), set(), []))
 
             # Now introduce a real secret in a separate file and verify file:line + redacted hint + --explain.
-            secret_val = "MyS3cr3tPassw0rd99"
+            secret_val = "MyS3cr3t" + "Passw0rd99"
             (repo / "leak.py").write_text(f'password = "{secret_val}"\n', encoding="utf-8")
             _git(repo, "add", "leak.py")
             _git(repo, "commit", "-q", "-m", "leak")

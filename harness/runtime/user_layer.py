@@ -616,7 +616,55 @@ def write_current_forwarders(data_root: Path) -> tuple[Path, Path]:
         "    raise SystemExit(subprocess.call(argv))\n"
         "os.execv(py, argv)\n"
     )
-    for path, body in ((launch, launch_text), (tool, tool_text)):
+    run_sh = current / "run.sh"
+    run_py = current / "run.py"
+    managed_sh = shlex.quote(managed) if managed and managed != "py" and Path(managed).is_file() else ""
+    run_sh_text = (
+        "#!/bin/sh\n"
+        f"root={shlex.quote(str(data_root))}\n"
+        f"py={managed_sh}\n"
+        'if [ -z "$py" ] || [ ! -x "$py" ]; then\n'
+        '  for cand in python3 python; do\n'
+        '    p=$(command -v "$cand" 2>/dev/null || true)\n'
+        '    case "$p" in ""|*WindowsApps*) continue ;; esac\n'
+        '    py=$p; break\n'
+        '  done\n'
+        'fi\n'
+        'commit=""\n'
+        'if [ -n "$py" ] && [ -f "$root/user-receipt.json" ]; then\n'
+        '  commit=$("$py" -c "import json,sys;print(json.load(open(sys.argv[1],encoding=\'utf-8\'))[\'commit\'])" "$root/user-receipt.json" 2>/dev/null || true)\n'
+        'fi\n'
+        '[ -n "$commit" ] && [ -f "$root/payload/$commit/hooks/run.sh" ] && . "$root/payload/$commit/hooks/run.sh"\n'
+        'case "${1-}" in\n'
+        '  antigravity|agy)\n'
+        '    case "${2-}" in\n'
+        '      PreInvocation) printf \'{"terminationBehavior":"terminate"}\\n\' ;;\n'
+        '      Stop|stop) printf \'{"decision":"continue"}\\n\' ;;\n'
+        '      PostToolUse|SessionStart|PostInvocation) printf \'{}\\n\' ;;\n'
+        '      *) printf \'{"decision":"deny"}\\n\' ;;\n'
+        '    esac\n'
+        '    exit 0 ;;\n'
+        'esac\n'
+        'exit 2\n'
+    )
+    run_py_text = (
+        "#!/usr/bin/env python3\n"
+        "import json, os, shutil, subprocess, sys\n"
+        "from pathlib import Path\n"
+        "root = Path(__file__).resolve().parents[1]\n"
+        "receipt = json.loads((root / 'user-receipt.json').read_text(encoding='utf-8'))\n"
+        "payload = root / 'payload' / receipt['commit']\n"
+        "os.environ['CHAOS_ENGINE_USER_PAYLOAD'] = str(payload)\n"
+        "target = payload / 'hooks' / 'run.py'\n"
+        f"py = {py_expr}\n"
+        "if not Path(py).is_file() and shutil.which(py) is None:\n"
+        "    py = shutil.which('python3') or sys.executable\n"
+        "argv = [py, str(target), *sys.argv[1:]]\n"
+        "if os.name == 'nt':\n"
+        "    raise SystemExit(subprocess.call(argv))\n"
+        "os.execv(py, argv)\n"
+    )
+    for path, body in ((launch, launch_text), (tool, tool_text), (run_sh, run_sh_text), (run_py, run_py_text)):
         changed = write_if_changed(path, body.encode("utf-8"))
         if changed or not (path.stat().st_mode & stat.S_IEXEC):
             path.chmod(path.stat().st_mode | stat.S_IEXEC)

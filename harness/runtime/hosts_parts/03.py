@@ -1122,8 +1122,11 @@ def doctor_digest_row(name: str, item: dict) -> list[str]:
 HOOK_PYTHON_POINTER = ".chaos-engine-state/hook-python"
 HOOK_SOURCE_ENV = "CHAOS_ENGINE_HOOK_SOURCE"
 HOOK_PAYLOAD_ENV = "CHAOS_ENGINE_HOOK_PAYLOAD"
-HOOK_COMMAND_MAX_CHARS = 1200
+HOOK_COMMAND_MAX_CHARS = 300
 HOOK_LAUNCH_PY = ".chaos-engine/hooks/launch.py"
+HOOK_RUN_SH = ".chaos-engine/hooks/run.sh"
+HOOK_RUN_PS1 = ".chaos-engine/hooks/run.ps1"
+HOOK_RUN_PY = ".chaos-engine/hooks/run.py"
 def _locator_script(host: str, event: str | None = None) -> str:
     """Inline guard locator. No single quotes: the Windows form is cmd.exe-quoted.
     Copilot CLI runs `.claude/settings.json` hooks from cwd `/` and does not set

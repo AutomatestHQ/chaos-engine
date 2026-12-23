@@ -49,6 +49,7 @@ class CursorPowerShellWrapperTest(unittest.TestCase):
             td_path = Path(td)
             hooks_dir = td_path / ".chaos-engine" / "hooks"
             hooks_dir.mkdir(parents=True)
+            shutil.copy2(ROOT / "harness" / "hooks" / "run.ps1", hooks_dir / "run.ps1")
             launch_py = hooks_dir / "launch.py"
             marker_path = str(td_path / "marker.txt")
             launch_py.write_text(

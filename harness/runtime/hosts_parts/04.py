@@ -11,49 +11,28 @@ def _unix_hook_arg_words(args: str) -> str:
         raise ValueError(f"unsafe hook launch arguments: {args!r}")
     return " ".join(shlex.quote(word) for word in words)
 def _unix_antigravity_command(args: str, event: str | None) -> str:
-    """POSIX sh (`sh -c`) launcher for Antigravity. Fail-closed JSON on exit 0."""
-    missing_json = _antigravity_fail_json(event, f"missing {HOOK_LAUNCH_PY}")
-    no_python_json = _antigravity_fail_json(event, HOOK_LAUNCH_PYTHON_BLOCK)
-    if "'" in missing_json or "'" in no_python_json:
-        raise ValueError("antigravity hook JSON must stay single-quote safe")
+    """POSIX sh (`sh -c`) launcher for Antigravity, delegating to static run.sh (#1211)."""
     words = _unix_hook_arg_words(args)
+    if words == "antigravity":
+        words = "agy"
+    elif words.startswith("antigravity "):
+        words = "agy " + words[len("antigravity "):]
     suffix = f" {words}" if words else ""
-    marker = f"missing {HOOK_LAUNCH_PY}"
-    if marker in missing_json and HOOK_LAUNCH_PYTHON_BLOCK in no_python_json:
-        j_pre, j_suf = missing_json.split(marker, 1)
-        hdr = f"P='{j_pre}';S='{j_suf}';"
-        m_echo = 'echo "${P}missing $h$S";exit 0'
-        np_echo = f'echo "${{P}}{HOOK_LAUNCH_PYTHON_BLOCK}$S"'
+    if event == "PreInvocation":
+        fallback = '{"terminationBehavior":"terminate"}'
+    elif event is not None and event.casefold() == "stop":
+        fallback = '{"decision":"continue"}'
+    elif event in {"PostToolUse", "SessionStart", "PostInvocation"}:
+        fallback = "{}"
     else:
-        hdr = ""
-        m_echo = f"echo '{missing_json}';exit 0"
-        np_echo = f"echo '{no_python_json}'"
-    if event is not None and event.casefold() == "stop":
-        fb = (
-            '[ "$f" ]||{ [ -d "$d/$C" ]||'
-            '{ echo no-harness-runtime>&2;echo "{}";exit 0;};'
-            f"{m_echo};}}"
-        )
-    else:
-        fb = f'[ "$f" ]||{{ {m_echo};}}'
+        fallback = '{"decision":"deny"}'
     return (
-        hdr
-        + 'd=$(pwd 2>&-);w=$d;c=chaos-engine;C=.$c;h=.chaos-engine/hooks/launch.py;'
-        'while [ ! -f "$d/$h" ]&&[ "$d" ];do d=${d%/*};done;'
-        '[ -f "$d/$h" ]||d=${CLAUDE_PROJECT_DIR-};'
-        '[ -f "$d/$h" ]||{ [ -d "$d" ]&&cd "$d";p=$(git rev-parse --path-format=absolute --git-common-dir 2>&1);p=${p%/.git};'
-        'for n in $C $c .;do for r in runtime/ "";do '
-        's="$p/$n/${r}worktree_overlay.py";[ -f "$s" ]&&python3 "$s" adopt&&break 2;done;done;'
-        'd=$(git rev-parse --show-toplevel 2>&-||echo "$w");};'
-        f'set --{suffix};f=;[ "$d" ]&&[ -f "$d/$h" ]&&f=$d/$h||'
-        '{ [ -d "$d/$C" ]||{ R=current/launch.py;u="${CHAOS_ENGINE_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/$c}/$R";'
-        '[ -f "$u" ]||u="$HOME/Library/Application Support/$c/$R";'
-        '[ -f "$u" ]&&{ f=$u;set -- "$@" --layer user;};};};'
-        + fb
-        + ';i=$(cat "$d/$C-state/hook-python" 2>&-);[ -x "$i" ]&&exec "$i" "$f" "$@";'
-        'for x in python3 python py;do p=$(command -v $x);case $p in ""|*WindowsApps*);;*)'
-        '[ $x = py ]&&k=-3||k=;"$p" $k -c "import sys;exit(sys.version<\'3\')" 2>&-&&exec "$p" $k "$f" "$@";esac;done;'
-        + np_echo
+        f"set --{suffix};"
+        "c=chaos-engine;h=.$c/hooks/run.sh;d=.;"
+        "[ -f $h ]||{ g=$(git rev-parse --git-common-dir 2>&-)&&d=$g/..;};"
+        'f=$d/$h;[ -f "$f" ]||f=${CHAOS_ENGINE_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/$c}/current/run.sh;'
+        '[ -f "$f" ]&&. "$f";'
+        f"echo '{fallback}'"
     )
 def _py_text_expr(text: str) -> str:
     """Python expression for text. No double quote, dollar, or newline in the result."""
@@ -106,40 +85,35 @@ def chaos_guard_locator_command(
     windows_probe = _powershell_interpreter_probe(host, event, block, walk=True)
     if windows and host in {"grok", "antigravity"}:
         if host == "antigravity":
-            missing = _antigravity_fail_json(event, f"missing {HOOK_LAUNCH_PY}")
-            rendered = _py_text_expr(missing)
+            win_args = "agy" if event is None else f"agy {event}"
+            if event == "PreInvocation":
+                fb = "print('{`terminationBehavior`:`terminate`}'.replace('`',chr(34)))"
+            elif event is not None and event.casefold() == "stop":
+                fb = "print('{`decision`:`continue`}'.replace('`',chr(34)))"
+            elif event in {"PostToolUse", "SessionStart", "PostInvocation"}:
+                fb = "print('{}')"
+            else:
+                fb = "print('{`decision`:`deny`}'.replace('`',chr(34)))"
             script = (
-                "import os,shutil as H,subprocess as S,sys;from pathlib import Path as P;"
-                "C,O,X='chaos-engine','worktree_overlay.py',sys.executable;r='.'+C+'/hooks/launch.py';d=P.cwd();"
-                "W=lambda:next((x/r for x in(d,*d.parents)if(x/r).is_file()),0);f=W();g=not f and H.which('git');"
-                "c=g and S.run([g,'rev-parse','--git-common-dir'],stdout=-1,stderr=-1,text=1);"
-                "q=c and not c.returncode and(d/c.stdout.strip()).resolve();q=q.parent if q and q.name=='.git'else q;"
-                "s=q and next((q/a/b for a in('.'+C,C,'.')for b in('runtime/'+O,O)if(q/a/b).is_file()),0);"
-                "s and S.call([X,s,'adopt']);f=f or W();e=os.environ.get;"
-                "u=P(e('CHAOS_ENGINE_USER_DIR')or P(e('LOCALAPPDATA')or P.home()/'AppData/Local')/C)/'current/launch.py';"
-                "z=not f and not(d/('.'+C)).is_dir()and u.is_file();f=u if z else f;"
-                f"f or print({rendered});"
-                "sys.exit(0 if not f else S.call([X,f,*sys.argv[1:],*(('--layer','user')if z else())]))"
+                "import os;e,i=os.getenv,os.path.isfile;"
+                f"t='{HOOK_RUN_PY}';"
+                "t=i(t)and t or(e('CHAOS_ENGINE_USER_DIR')or e('LOCALAPPDATA','')+'/chaos-engine')+'/current/run.py';"
+                f"exec(open(t).read())if i(t)else {fb}"
             )
+            if "$" in script:
+                raise ValueError("windows cmd walker must stay $-free")
+            command = f'py -3 -c "{script}" {win_args}'
         else:
             script = (
-                "import pathlib,subprocess,sys,shutil;"
-                "r=pathlib.Path('.chaos-engine/hooks/launch.py');"
-                "d=pathlib.Path.cwd();"
-                "f=next((x/r for x in (d,*d.parents) if (x/r).is_file()), None);"
-                "g=shutil.which('git') if f is None else '';"
-                "c=subprocess.run([g,'rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True) if g else None;"
-                "q=pathlib.Path(c.stdout.strip()) if c is not None and c.returncode==0 else None;"
-                "q=q.parent if q is not None and q.name=='.git' else q;"
-                "s=next((q/a/b for a in('.chaos-engine','chaos-engine','.') for b in('runtime/worktree_overlay.py','worktree_overlay.py') if q and (q/a/b).is_file()),None);"
-                "subprocess.call([sys.executable,str(s),'adopt']) if s else None;"
-                "f=next((x/r for x in (d,*d.parents) if (x/r).is_file()), None) if f is None else f;"
-                "sys.stderr.write('missing .chaos-engine/hooks/launch.py\\n') if f is None else None;"
-                "sys.exit(2 if f is None else subprocess.call([sys.executable,str(f),*sys.argv[1:]]))"
+                "from pathlib import Path as P;"
+                f"r='{HOOK_RUN_PY}';d=P.cwd();"
+                "W=lambda q:next((p for x in(q,*q.parents)if(p:=x/r).is_file()),0);"
+                "g=d/'.git';f=W(d)or g.is_file()and W((d/g.read_text()[8:].strip()).resolve());"
+                "exec(open(f).read())if f else exit(2)"
             )
-        if "$" in script:
-            raise ValueError("windows cmd walker must stay $-free")
-        command = f'py -3 -c "{script}" {args}'
+            if "$" in script:
+                raise ValueError("windows cmd walker must stay $-free")
+            command = f'py -3 -c "{script}" {args}'
     elif windows:
         command = windows_probe
     elif host == "antigravity":
@@ -192,49 +166,19 @@ def powershell_out_file_targets(command: str, drive: str = "D") -> list[str]:
             found.append(token)
     return found
 def _powershell_interpreter_probe(host: str, event: str | None, block: str, *, walk: bool = False) -> str:
-    """Probe python3, py, then python. Fail closed only when none of them start.
-    ``walk`` searches parent directories for ``launch.py``. The unix polyglot
-    keeps ``walk`` off so the combined command stays within the char cap.
+    """Delegate Windows PowerShell hook execution to static ``hooks/run.ps1`` (#1211, #7667).
+    ``walk`` searches parent directories for ``run.ps1`` inside a Cursor pipeline-safe
+    ``&{...}`` block (#511). The unix polyglot keeps the tail short under ``HOOK_COMMAND_MAX_CHARS``.
     """
-    if event is None:
-        arr = f"'{HOOK_LAUNCH_PY}','{host}'"
-    else:
-        arr = f"'{HOOK_LAUNCH_PY}','{host}','{event}'"
-    parent = ""
-    if walk:
-        fail_stmt = "$k" if walk else f"Write-Output '{block}'"
-        parent = (
-            "$d=$PWD.Path;"
-            "while($d -and -not (Test-Path -lit (Join-Path $d $a[0]))){"
-            "$n=Split-Path $d;"
-            "if(-not $n -or $n -eq $d){$d='';break};"
-            "$d=$n};"
-            "if(-not $d){"
-            "$c=git rev-parse --path-format=absolute --git-common-dir 2>$null;"
-            "if($c){$p=if($c -match '\\.git$'){Split-Path $c}else{$c};"
-            ":x foreach($b in 'runtime/worktree_overlay.py','worktree_overlay.py'){foreach($n in '.chaos-engine','chaos-engine','.'){"
-            "$s=Join-Path $p \"$n/$b\";if(Test-Path -lit $s){u @($s,'adopt');break x}}};"
-            "$d=git rev-parse --show-toplevel 2>$null;"
-            "if(-not (Test-Path -lit (Join-Path $d $a[0]))){$d=''}};"
-            f"if(-not $d){{{fail_stmt};exit 2}}}};"
-            "$a[0]=(Join-Path $d $a[0]);"
-        )
-    launch = (
-        "'python3','py','python'|%{if(($c=gcm $_ -ea 0)){"
-        "if($_ -eq'py'){&$c -3 @a}else{&$c @a};if($LASTEXITCODE-9009){exit $LASTEXITCODE}}}"
-    )
+    args = host if event is None else f"{host} {event}"
     if not walk:
-        return f"$a={arr};{parent}{launch};'{block}';exit 2"
-    picker = (
-        "function u($p){foreach($i in 'python3','py','python'){$c=Get-Command $i -ea 0;"
-        "if($c){if($i -eq 'py'){if($z){$z|& $c -3 @p}else{& $c -3 @p}}"
-        "else{if($z){$z|& $c @p}else{& $c @p}};if($LASTEXITCODE -ne 9009){$r.v=1;return}}}};"
-    )
+        return f". {HOOK_RUN_PS1} {args}"
     return (
         "&{"
-        f"$z=@($input);$k='{block}';$a={arr};{picker}{parent}"
-        "$r=@{};u $a;if($r.v){exit $LASTEXITCODE}"
-        ";$k;exit 2}"
+        f"$h='{HOOK_RUN_PS1}';$d='.';"
+        "if(!(Test-Path $h)-and(gcm git -ea 0)){$c=git rev-parse --git-common-dir 2>$null;if($c){$d=\"$c/..\"}};"
+        f'if(Test-Path "$d/$h"){{$input|&"$d/$h" {args};exit $LASTEXITCODE}};'
+        f"'{block}';exit 2}}"
     )
 def _unix_powershell_polyglot(
     target: str,
@@ -274,32 +218,34 @@ def _unix_powershell_polyglot(
     suffix = f" {words}" if words else ""
     opener = "echo `# <#`>/dev/null\n"
     if consumer_stop:
-        miss = (
-            '[ -f "$d/$h" ]||{ [ -d "$d/.chaos-engine" ]||'
-            '{ echo no-harness-runtime>&2;exit 0;};'
-            'echo missing $h>&2;exit 2;}\n'
+        body = (
+            f"set --{suffix};"
+            "c=.chaos-engine;h=$c/hooks/run.sh;d=.;"
+            "[ -f $h ]||{ g=$(git rev-parse --git-common-dir 2>&-)&&d=$g/..;};"
+            '[ -f "$d/$h" ]&&. "$d/$h";'
+            '[ -d "$d/$c" ]&&exit 2;echo no-harness-runtime>&2\n'
+        )
+    elif args.split()[0] in {"claude", "gemini"}:
+        body = (
+            f"set --{suffix};"
+            f"h={HOOK_RUN_SH};d=${{{project_env}:-.}};[ -f $h ]&&d=.;"
+            '[ -f "$d/$h" ]||{ g=$(git rev-parse --git-common-dir 2>&-)&&d=$g/..;};'
+            '[ -f "$d/$h" ]&&. "$d/$h";exit 2\n'
         )
     else:
-        miss = '[ -f "$d/$h" ]||{ echo missing $h>&2;exit 2;}\n'
+        body = (
+            f"set --{suffix};"
+            f"h={HOOK_RUN_SH};d=.;"
+            "[ -f $h ]||{ g=$(git rev-parse --git-common-dir 2>&-)&&d=$g/..;};"
+            '[ -f "$d/$h" ]&&. "$d/$h";exit 2\n'
+        )
     return (
         opener
-        + "LASTEXITCODE=\n"
-        "n=\n"
-        "r=\n"
-        "_=\n"
-        'h=.chaos-engine/hooks/launch.py;d=$(pwd 2>/dev/null);while [ ! -f "$d/$h" ]&&[ "$d" ];do d=${d%/*};done;'
-        f'[ -f "$d/$h" ]||d=${{{project_env}-}};'
-        '[ -f "$d/$h" ]||{ [ -d "$d" ]&&cd "$d";p=$(git rev-parse --path-format=absolute --git-common-dir);p=${p%/.git};'
-        'for n in .chaos-engine chaos-engine .;do for r in runtime/ "";do python3 "$p/$n/${r}worktree_overlay.py" adopt 2>/dev/null&&break 2;done;done;'
-        'd=$(git rev-parse --show-toplevel);};'
-        + miss
-        + '[ "${BASH_VERSION-}" ]&&shopt -s execfail\n'
-        + f'f="$d/$h";i=$(cat "$d/.chaos-engine-state/hook-python" 2>/dev/null);[ -x "$i" ]&&exec "$i" "$f"{suffix};'
-        + f'exec python3 "$f"{suffix}||exec py -3 "$f"{suffix}||{{ echo \'{block}\';exit 2;}}\n'
-        ": <<'#'\n"
+        + body
+        + ": <<'#'\n"
         "#> >$null\n"
         f"{probe}\n"
-        "#\n"
+        "#"
     )
 def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) -> str | None:
     """Return why a hook command would fail under Copilot CLI's PowerShell, or None.
@@ -316,9 +262,10 @@ def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) 
     targets = powershell_out_file_targets(command)
     if targets:
         return f"PowerShell Out-File target {targets[0]}"
-    if command.startswith("echo `# <#`") and HOOK_LAUNCH_PY in command:
+    has_runner = any(marker in command for marker in (HOOK_LAUNCH_PY, HOOK_RUN_SH, HOOK_RUN_PS1, HOOK_RUN_PY, ".$c/hooks/run.sh"))
+    if command.startswith("echo `# <#`") and has_runner:
         return None
-    if HOOK_LAUNCH_PY in command and (
+    if has_runner and (
         command.startswith("py -3 ")
         or command.startswith("python3 ")
         or command.startswith("command -v python3 ")
@@ -326,7 +273,7 @@ def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) 
         or command.startswith("$c=Get-Command ")
     ):
         return None
-    if command.lstrip().startswith("&{") and "$a=" in command and HOOK_LAUNCH_PY in command:
+    if command.lstrip().startswith("&{") and ("$a=" in command or "$h=" in command) and has_runner:
         return None
     if command.startswith("py -3 ") or command.startswith("$a=") or command.startswith("$c=Get-Command "):
         return None
@@ -358,6 +305,9 @@ HOOK_CONTROLLER_NAMES = (
     "_prompt_and_ast.py",
     "launch.js",
     "launch.py",
+    "run.sh",
+    "run.ps1",
+    "run.py",
     "matchers.json",
     "reflection.py",
     "session_scratch.py",
@@ -703,8 +653,16 @@ def chaos_hook_command(command: object) -> bool:
         ".chaos-engine/hooks/launch.js",
         "plugins/chaos-engine/hooks/launch.js",
         ".chaos-engine/hooks/launch.py",
+        ".chaos-engine/hooks/run.sh",
+        ".chaos-engine/hooks/run.ps1",
+        ".chaos-engine/hooks/run.py",
         "plugins/chaos-engine/hooks/launch.py",
+        "plugins/chaos-engine/hooks/run.sh",
+        "plugins/chaos-engine/hooks/run.ps1",
+        "plugins/chaos-engine/hooks/run.py",
         "chaos-engine/hooks/launch.py",
+        ".$c/hooks/run.sh",
+        "$c/hooks/run.sh",
         "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py",
     )
     for token_parts in tokens:
