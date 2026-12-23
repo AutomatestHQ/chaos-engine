@@ -1777,12 +1777,28 @@ def raw_vault_immutable_reason(
             elif destructive and i > 0 and not tok.startswith("-") and _existing_raw_vault_target(tok, raw_root, proj):
                 return _RAW_IMMUTABLE_DENIAL
     return ""
+def _admin_merge_policy_block(commands: tuple[str, ...], project: Path) -> str:
+    path = Path(__file__).resolve().with_name("guard_policies") / "admin_receipt.py"
+    if not path.is_file():
+        return (
+            "ChaosEngine refused gh pr merge: admin receipt policy missing (fail-closed)."
+            if any(re.search(r"m['\"]?e['\"]?r['\"]?g['\"]?e|\beval\b", c, re.I) and "gh" in re.sub(r"['\"\\]", "", c.casefold()) for c in commands)
+            else ""
+        )
+    try:
+        mod = _ce_load_module("_ce_guard_policy_admin_receipt", path, cache=True)
+    except Exception:
+        return "ChaosEngine refused command: admin receipt policy failed to load (fail-closed)."
+    return mod.admin_merge_block(commands, project)
 def _operation_boundary_block(commands: tuple[str, ...], project: Path) -> str:
-    """Force-push, private-remote, relayed-delete, and secret checks on the real command."""
+    """Force-push, private-remote, relayed-delete, merge-receipt, and secret checks on the real command."""
     for command in commands:
         bundle = generated_bundle_edit_reason("", None, (command,), root=project)
         if bundle:
             return bundle
+    merge_block = _admin_merge_policy_block(commands, project)
+    if merge_block:
+        return merge_block
     script = _overlay_rule("operation_boundary.py")
     if not script.is_file():
         return ""
@@ -2260,7 +2276,8 @@ def _parse_gh_pr_merge(
     Value flags always swallow their value token, even when it looks like a
     flag, so a smuggled ``-R`` or strategy flag cannot change the routing or
     the merge-queue exception. ``--admin`` bypasses the merge queue like a
-    strategy flag, so it is reported through ``has_strategy`` too. A repo found
+    strategy flag, so it is reported through ``has_strategy`` too; auditable ``--admin``
+    receipt and ``--squash``/``--rebase`` denials live in ``guard_policies/admin_receipt.py``. A repo found
     before ``merge`` is passed as ``initial_repo`` and may be overridden by a
     later ``-R``/``--repo`` in the tail, matching ``gh``.
     """
