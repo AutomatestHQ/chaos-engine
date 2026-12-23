@@ -222,12 +222,24 @@ def _inspect_declarative_deck_gates(cid: Any, deck: dict[str, Any], *, safe_marg
 def _check_distill_budget_and_spdx(meta: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     b = meta.get("distill_budget")
-    if isinstance(b, dict):
-        if int(b.get("llm_calls_used", 0)) > int(b.get("max_llm_calls_per_run", 500)):
-            errors.append("distill_budget: llm_calls_used exceeds max_llm_calls_per_run")
-        if int(b.get("daily_llm_calls_used", 0)) > int(b.get("max_llm_calls_per_day", 2000)):
-            errors.append("distill_budget: daily_llm_calls_used exceeds max_llm_calls_per_day")
-        if float(b.get("wall_minutes", 0.0)) > float(b.get("max_wall_minutes", 60.0)):
+    if b is not None and not isinstance(b, dict):
+        errors.append(f"distill_budget must be a dict, got {b!r}")
+    elif isinstance(b, dict):
+        for used_k, max_k, dflt in (
+            ("llm_calls_used", "max_llm_calls_per_run", 500),
+            ("daily_llm_calls_used", "max_llm_calls_per_day", 2000),
+        ):
+            u = _nonneg_int(b[used_k]) if used_k in b and b[used_k] is not None else 0
+            mx = _nonneg_int(b[max_k]) if max_k in b and b[max_k] is not None else dflt
+            if u is None or mx is None:
+                errors.append(f"distill_budget: {used_k}/{max_k} must be non-negative ints")
+            elif u > mx:
+                errors.append(f"distill_budget: {used_k} exceeds {max_k}")
+        wm = _finite_float(b["wall_minutes"]) if "wall_minutes" in b and b["wall_minutes"] is not None else 0.0
+        wmax = _finite_float(b["max_wall_minutes"]) if "max_wall_minutes" in b and b["max_wall_minutes"] is not None else 60.0
+        if wm is None or wm < 0 or wmax is None or wmax < 0:
+            errors.append("distill_budget: wall_minutes/max_wall_minutes must be finite non-negative numbers")
+        elif wm > wmax:
             errors.append("distill_budget: wall_minutes exceeds max_wall_minutes")
     for src in meta.get("source_resources") or []:
         sid = src.get("id") or src.get("url") or "?"
@@ -328,9 +340,15 @@ def check_course_preflight(meta: dict[str, Any], *, today: str | None = None, ba
                 errors.append(f"chapter {cid}: deck dimensions must be 1920x1080")
             if _contrast(str(deck.get("fg", "#FFFFFF")), str(deck.get("bg", "#0D1117"))) < 4.5:
                 errors.append(f"chapter {cid}: deck contrast < 4.5:1")
-            sm = float(deck.get("safe_margin_px", 64.0))
-            mo = float(deck.get("max_overlap_ratio", 0.02))
-            ma = int(deck.get("max_animations_per_slide", 6))
+            sm_raw = deck.get("safe_margin_px")
+            mo_raw = deck.get("max_overlap_ratio")
+            ma_raw = deck.get("max_animations_per_slide")
+            sm = 64.0 if sm_raw is None else _finite_float(sm_raw)
+            mo = 0.02 if mo_raw is None else _finite_float(mo_raw)
+            ma = 6 if ma_raw is None else _nonneg_int(ma_raw)
+            if sm is None or sm < 0 or mo is None or mo < 0 or ma is None:
+                errors.append(f"chapter {cid}: invalid deck gate bounds (safe_margin_px={sm_raw!r}, max_overlap_ratio={mo_raw!r}, max_animations_per_slide={ma_raw!r})")
+                continue
             errors.extend(_inspect_declarative_deck_gates(cid, deck, safe_margin_px=sm, max_overlap_ratio=mo, max_animations_per_slide=ma))
             if deck.get("pptx_path"):
                 pp = Path(str(deck["pptx_path"]))

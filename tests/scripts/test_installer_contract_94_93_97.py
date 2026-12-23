@@ -251,6 +251,12 @@ class EscalatingDoctorContractTest(unittest.TestCase):
       with self.assertRaisesRegex(ValueError, "source-tree-dirty"):
         installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=False))
       self.assertEqual((repo.resolve(), head), installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=True)))
+      sub = repo / "harness"
+      sub.mkdir()
+      (sub / "a.txt").write_text("x\n", encoding="utf-8")
+      with self.assertRaisesRegex(ValueError, "source-tree-dirty"):
+        installer._guided_pin(SimpleNamespace(command="upgrade", source=str(sub), commit=head, allow_dirty=False))
+      (sub / "a.txt").unlink(); sub.rmdir()
       with mock.patch.object(installer.shutil, "which", return_value=None):
         with self.assertRaisesRegex(ValueError, "source-git-unavailable"):
           installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=False))

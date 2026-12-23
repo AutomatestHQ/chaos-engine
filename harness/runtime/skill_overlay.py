@@ -61,7 +61,14 @@ def _expand_nested_skill_dirs(base: Path, subs: tuple[str, ...]) -> list[Path]:
     def _push(d: Path) -> None:
         if d.is_symlink() or not d.is_dir():
             return
-        root_anchor = base.parent if base.parent.name == "brand" else base
+        if base.parent.name == "brand":
+            if base.parent.is_symlink() or base.parent.parent.is_symlink():
+                return
+            root_anchor = base.parent
+        else:
+            root_anchor = base
+        if root_anchor.is_symlink():
+            return
         try:
             rel = d.relative_to(root_anchor)
         except ValueError:
@@ -79,7 +86,10 @@ def _expand_nested_skill_dirs(base: Path, subs: tuple[str, ...]) -> list[Path]:
             dirs.append(d)
 
     for s in subs:
-        _push(base if s == "." else base / s)
+        if s == ".":
+            _push(base)
+        elif s and "\\" not in s and not Path(s).is_absolute() and ".." not in Path(s).parts:
+            _push(base / s)
 
     brand_roots: list[Path] = []
     bdir = base / "brand"
@@ -192,6 +202,19 @@ def discover_external_skills(repo_root: Path | None = None, *, include_siblings:
     return catalog
 
 
+def _safe_non_symlink_file(base: Path, target: Path) -> bool:
+    try:
+        rel = target.relative_to(base)
+    except ValueError:
+        return False
+    cur = base
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return False
+    return target.is_file() and target.resolve().is_relative_to(base.resolve())
+
+
 def resolve_skill_path(skill_name: str, repo_root: Path | None = None, *, include_siblings: bool = True) -> Path | None:
     clean = skill_name.strip().strip("/")
     if not clean or "/" in clean or "\\" in clean or clean in {".", ".."}:
@@ -199,11 +222,11 @@ def resolve_skill_path(skill_name: str, repo_root: Path | None = None, *, includ
     if repo_root is not None:
         base = Path(repo_root).resolve()
         for cand in (base / "harness/skills" / clean / "SKILL.md", base / "skills" / clean / "SKILL.md", base / "addons" / clean / "SKILL.md"):
-            if cand.is_file():
+            if _safe_non_symlink_file(base, cand):
                 return cand
-        if (base / "addons").is_dir():
+        if (base / "addons").is_dir() and not (base / "addons").is_symlink():
             for nested in sorted((base / "addons").glob(f"*/skills/{clean}/SKILL.md")):
-                if nested.is_file():
+                if _safe_non_symlink_file(base, nested):
                     return nested
     hit = discover_external_skills(repo_root, include_siblings=include_siblings).get(clean)
     return Path(str(hit["path"])) if hit else None

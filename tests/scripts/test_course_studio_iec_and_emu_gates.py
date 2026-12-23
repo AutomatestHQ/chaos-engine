@@ -114,13 +114,14 @@ class CourseStudioIecAndEmuTests(unittest.TestCase):
             "ai_disclosure_present": True,
             "pdf_ligature_errors": True,
             "mcq_answer_counts": {"A": True, "B": -1},
+            "distill_budget": {"llm_calls_used": True, "wall_minutes": float("nan")},
             "pricing": {"amount": float("nan")},
-            "chapters": [{"id": "01", "caption_path": "01.srt", "lufs": float("inf"), "true_peak_db": None, "tp_db": -0.2, "atempo": True, "pdf_ligature_errors": "bad"}],
+            "chapters": [{"id": "01", "caption_path": "01.srt", "lufs": float("inf"), "true_peak_db": None, "tp_db": -0.2, "atempo": True, "pdf_ligature_errors": "bad", "deck": {"width": 1920, "height": 1080, "safe_margin_px": float("nan"), "max_overlap_ratio": -1}}],
         }
         strict_res = self.preflight.check_course_preflight(strict_bad)
         self.assertEqual(strict_res["status"], "FAIL")
         s_joined = "\n".join(strict_res["errors"])
-        for m in ("invalid price", "pdf_ligature_errors must be", "mcq_answer_counts values", "loudness", "true peak", "atempo"):
+        for m in ("invalid price", "pdf_ligature_errors must be", "mcq_answer_counts values", "distill_budget:", "loudness", "true peak", "atempo", "invalid deck gate bounds"):
             self.assertIn(m, s_joined)
 
 if __name__ == "__main__":

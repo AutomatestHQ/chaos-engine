@@ -92,6 +92,11 @@ class SkillOverlayAuditTests(unittest.TestCase):
                     os.environ.pop("SKILL_OVERLAY_PATH", None)
                 else:
                     os.environ["SKILL_OVERLAY_PATH"] = old
+            (ov / "SKILL.md").unlink()
+            sym_repo = base / "symrepo"; (sym_repo / "addons" / "s").mkdir(parents=True)
+            (sym_repo / "addons" / "s" / "SKILL.md").symlink_to(ext / "SKILL.md")
+            self.assertIsNone(skill_overlay.resolve_skill_path("s", sym_repo, include_siblings=False))
+            self.assertEqual([], skill_overlay._expand_nested_skill_dirs(ov, ("../ext",)))
 
     def test_sibling_discovery(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

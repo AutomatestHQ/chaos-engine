@@ -1337,10 +1337,14 @@ def classify_result_failure(
         errno_name=errno_name,
         command=command,
     )
+    is_snippet_mm = any(
+        m in low_blob
+        for m in ("target content not found", "target not found", "old_string not found", "oldstring not found", "not found in file")
+    )
     hard_env = (
         exit_code == 127
         or errno_name in {"ENOTCONN", "ESTALE"}
-        or any(m in low_blob for m in ("transport endpoint is not connected", "stale file handle", "command not found"))
+        or (not is_snippet_mm and any(m in low_blob for m in ("transport endpoint is not connected", "stale file handle", "command not found")))
     )
     is_edit_mm = _is_edit_mismatch_failure(tool_name, blob, errno_name=errno_name)
     if tool and (hard_env or not is_edit_mm):

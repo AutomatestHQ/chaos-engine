@@ -327,18 +327,26 @@ def test_parallel_edit_enoent_and_windows_diagnostics_1219(tmp_path: Path) -> No
     ):
         cls, _ = guard.classify_result_failure(env_payload, (), tool_name="edit_file")
         assert cls == "env-unavailable", env_payload
-    # Same-batch non-verify failures do not double-trip, while cross-turn repeats DO trip Two-Strike.
+    # Same-batch non-verify failures do not double-trip (incl. empty batch_id or static batch_id within 30s), while cross-turn repeats DO trip Two-Strike.
     b1 = esc.note_verification_failure(project, sid, tool="edit_file", target="same.py", fingerprint="err:same", failure_class="tool-failure", batch_id="t1")
     b2 = esc.note_verification_failure(project, sid, tool="edit_file", target="same.py", fingerprint="err:same", failure_class="tool-failure", batch_id="t1")
     assert b1["streak"] == 1 and b1["tripped"] is False and b2["streak"] == 1 and b2["tripped"] is False
     b3 = esc.note_verification_failure(project, sid, tool="edit_file", target="same.py", fingerprint="err:same", failure_class="tool-failure", batch_id="t2")
     assert b3["streak"] == 2 and b3["tripped"] is True
+    sid_empty = "s1219e"
+    esc.note_edit(project, sid_empty, "e.py")
+    e1 = esc.note_verification_failure(project, sid_empty, tool="edit_file", target="e.py", fingerprint="err:e", failure_class="tool-failure", batch_id="")
+    e2 = esc.note_verification_failure(project, sid_empty, tool="edit_file", target="e.py", fingerprint="err:e", failure_class="tool-failure", batch_id="")
+    assert e1["streak"] == 1 and e2["streak"] == 1 and e2["tripped"] is False
     # Unlisted failing build command (cargo build) across turns after 1 edit also trips Two-Strike.
     sid_build = "s1219b"
     esc.note_edit(project, sid_build, "src/lib.rs")
     c1 = esc.note_verification_failure(project, sid_build, tool="Bash", command="cargo build", target="cargo build", fingerprint="err:compile", failure_class="tool-failure", batch_id="t1")
     c2 = esc.note_verification_failure(project, sid_build, tool="Bash", command="cargo build", target="cargo build", fingerprint="err:compile", failure_class="tool-failure", batch_id="t2")
     assert c1["tripped"] is False and c2["tripped"] is True
+    # Quoted snippet mismatch containing 'command not found' stays edit-mismatch.
+    mm_cls, _ = guard.classify_result_failure({"error": "old_string not found: 'command not found'"}, (), tool_name="edit_file")
+    assert mm_cls == "edit-mismatch"
     assert intake.escalation_state(project, sid) is not None
     for ok_cmd in (
         'py -3 .chaos-engine/tool.py architect replan --rca "cross-module; root cause" --plan p1',
@@ -355,21 +363,39 @@ def test_parallel_edit_enoent_and_windows_diagnostics_1219(tmp_path: Path) -> No
         "py -3 .chaos-engine/tool.py brain explain Foo && whoami",
         'py -3 .chaos-engine/tool.py architect replan --rca "x\\$(whoami)"',
         'py -3 .chaos-engine/tool.py architect replan --rca "C:\\"; whoami; #\\""',
+        "py -3 .chaos-engine/tool.py architect replan --rca \\'a; echo BYPASSED; \\'",
+        'py -3 .chaos-engine/tool.py architect replan --rca "a\\""; echo BYPASSED; #"',
+        'py -3 .chaos-engine/tool.py architect replan --rca "a\\""; echo BYPASSED; echo "x"',
+        'py -3 .chaos-engine/tool.py architect replan --rca "a\\\\\\""; echo BYPASSED; #"',
+        'py -3 .chaos-engine/tool.py architect replan --rca "x" < /etc/passwd',
+        'py -3 .chaos-engine/tool.py architect replan --rca "${IFS}id"',
+        'py -3 .chaos-engine/tool.py architect replan --rca "$env:VAR"',
+        'py -3 .chaos-engine/tool.py architect replan --rca "%COMSPEC%"',
+        'py -3 .chaos-engine/tool.py architect replan --rca "@(whoami)"',
+        'py -3 .chaos-engine/tool.py architect replan --rca "unclosed',
+        'py -3 .chaos-engine/tool.py architect replan --rca "a\x00whoami"',
         'evilpy -3 .chaos-engine/tool.py architect replan --rca "x"',
+        '/tmp/evil/py -3 .chaos-engine/tool.py architect replan --rca "x"',
         'py -3 /tmp/evil_tool.py architect replan --rca "x"',
+        'py -3 .\\tool.py architect replan --rca "x"',
     ):
         assert "architect replan" in intake.write_block("Bash", project, sid, commands=(bad_cmd,)), bad_cmd
     import os as _os
     intake_dir = project / ".chaos-engine-state" / "architect-intake"
     marker = intake_dir / f"{sid}.upgrade-approved"
-    # Empty, plain-text, expired, and foreign-path commands stay blocked.
-    for bad_body in ("", "denied", json.dumps({"approved_by": "owner", "session_id": sid, "action": "upgrade", "expires_at": time.time() - 5})):
+    # Empty, plain-text, expired, NaN/Infinity, and foreign-path commands stay blocked.
+    for bad_body in (
+        "",
+        "denied",
+        '{"approved_by":"owner","session_id":"s1219","action":"upgrade","expires_at":Infinity}',
+        json.dumps({"approved_by": "owner", "session_id": sid, "action": "upgrade", "expires_at": time.time() - 5}),
+    ):
         marker.write_text(bad_body, encoding="utf-8")
         _os.chmod(marker, 0o600)
         assert "architect replan" in intake.write_block("Bash", project, sid, commands=("py -3 .chaos-engine/tool.py upgrade --yes",)), bad_body
     marker.write_text(json.dumps({"approved_by": "owner", "session_id": sid, "action": "upgrade", "expires_at": time.time() + 300}), encoding="utf-8")
     _os.chmod(marker, 0o600)
-    assert intake.write_block("Bash", project, sid, commands=("py -3 .chaos-engine/tool.py upgrade --yes",)) == ""
+    assert intake.write_block("Bash", project, sid, commands=("py -3 .chaos-engine/tool.py upgrade --source /tmp/ce-wt --yes",)) == ""
     assert "architect replan" in intake.write_block("Bash", project, sid, commands=("py -3 /tmp/tool.py upgrade --yes",))
     # Symlinked marker and symlinked parent dir rejected.
     marker.unlink()
@@ -382,7 +408,10 @@ def test_parallel_edit_enoent_and_windows_diagnostics_1219(tmp_path: Path) -> No
     (sym_proj / ".chaos-engine-state").mkdir(parents=True)
     (sym_proj / ".chaos-engine-state" / "architect-intake").symlink_to(intake_dir)
     assert intake._upgrade_owner_approved(sym_proj, sid) is False
-    # Anti-bypass blocks agent writes to architect-intake / upgrade-approved.
+    # Anti-bypass blocks normalized backslash/dotdot, reflection state, and cwd inside architect-intake.
     ab = _load("ce_ab_1219", HOOKS / "guard_policies" / "anti_bypass.py")
     assert ab.match_anti_bypass_marker("echo hi > .chaos-engine-state/architect-intake/s1219.upgrade-approved")
+    assert ab.match_anti_bypass_marker(r"echo hi > .chaos-engine-state\foo\..\architect-intake")
+    assert ab.match_anti_bypass_marker("echo hi > .chaos-engine-state/reflection/s1219.patch-streak.json")
+    assert ab.match_anti_bypass_marker("echo hi > x", cwd=intake_dir)
     assert ".upgrade-approved" in ab._PROTECTED_MARKERS

@@ -89,49 +89,79 @@ def _check_hub_entry(item: object, base: Path, seen: set[str]) -> str | None:
     return raw
   return None
 def verify_hub_pack(pack: dict, root: Path) -> list[str]:
+  if not isinstance(pack, dict):
+    return ["<invalid-pack>"]
   bad, base, seen = [], Path(root).resolve(), set()
-  for item in pack.get("resources") or []:
-    err = _check_hub_entry(item, base, seen)
-    if err is not None:
-      bad.append(err)
-  for mod in pack.get("modules") or []:
-    if not isinstance(mod, dict):
-      bad.append("<invalid-module>")
-      continue
-    if "resources" in mod:
-      nested = mod.get("resources")
-      if not isinstance(nested, list):
-        bad.append("<invalid-module-resources>")
-        continue
-      for item in nested:
-        err = _check_hub_entry(item, base, seen)
-        if err is not None:
-          bad.append(err)
-    elif "path" in mod or "sha256" in mod:
-      err = _check_hub_entry(mod, base, seen)
+  resources = pack.get("resources")
+  if resources is not None and not isinstance(resources, list):
+    bad.append("<invalid-resources>")
+  elif isinstance(resources, list):
+    for item in resources:
+      err = _check_hub_entry(item, base, seen)
       if err is not None:
         bad.append(err)
+  modules = pack.get("modules")
+  if modules is not None and not isinstance(modules, list):
+    bad.append("<invalid-modules>")
+  elif isinstance(modules, list):
+    for mod in modules:
+      if not isinstance(mod, dict):
+        bad.append("<invalid-module>")
+        continue
+      if "resources" in mod and mod.get("resources") is not None:
+        nested = mod.get("resources")
+        if not isinstance(nested, list):
+          bad.append("<invalid-module-resources>")
+        else:
+          for item in nested:
+            err = _check_hub_entry(item, base, seen)
+            if err is not None:
+              bad.append(err)
+      if "path" in mod or "sha256" in mod:
+        err = _check_hub_entry(mod, base, seen)
+        if err is not None:
+          bad.append(err)
   return bad
 def _rewrite_flat_zip_links(text: str, *, in_references: bool) -> str:
+  import posixpath
   import re as _re
-  link_re = _re.compile(r"\]\(([^)\s]+)\)")
+  link_re = _re.compile(r"\]\(([^)\s]+)((?:\s+(?:\"[^\"]*\"|'[^']*'))?)\)")
   def _map_target(m: _re.Match[str]) -> str:
-    tgt = m.group(1)
+    tgt, title = m.group(1), m.group(2)
     if tgt.startswith("#") or _re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", tgt):
       return m.group(0)
-    if tgt.startswith("../"):
-      stripped = _re.sub(r"^(?:\.\./)+", "", tgt)
-      if in_references:
-        stripped = _re.sub(r"^(?:references/)+", "", stripped)
-        return f"]({stripped})"
+    norm = posixpath.normpath(tgt)
+    has_up = norm == ".." or norm.startswith("../") or tgt.startswith("./../")
+    if has_up:
+      stripped = _re.sub(r"^(?:\.\./)+", "", norm)
       stripped = _re.sub(r"^(?:references/)+", "", stripped)
-      return f"](references/{stripped})"
-    if in_references and tgt.startswith("references/"):
-      return f"]({_re.sub(r'^(?:references/)+', '', tgt)})"
+      return f"]({stripped}{title})" if in_references else f"](references/{stripped}{title})"
+    if in_references and norm.startswith("references/"):
+      return f"]({_re.sub(r'^(?:references/)+', '', norm)}{title})"
     return m.group(0)
   def _rewrite_line(line: str) -> str:
-    segs = _re.split(r"(`+[^`]*`+)", line)
-    return "".join(seg if seg.startswith("`") else link_re.sub(_map_target, seg) for seg in segs)
+    out_parts, i, n = [], 0, len(line)
+    while i < n:
+      if line[i] == "`":
+        j = i
+        while j < n and line[j] == "`":
+          j += 1
+        tick = line[i:j]
+        end = line.find(tick, j)
+        while end != -1 and ((end > 0 and line[end - 1] == "`") or (end + len(tick) < n and line[end + len(tick)] == "`")):
+          end = line.find(tick, end + 1)
+        if end != -1:
+          out_parts.append(line[i : end + len(tick)])
+          i = end + len(tick)
+          continue
+        out_parts.append(tick)
+        i = j
+        continue
+      nxt = line.find("`", i)
+      chunk = line[i:] if nxt == -1 else line[i:nxt]
+      out_parts.append(link_re.sub(_map_target, chunk))
+      i = n if nxt == -1 else nxt
+    return "".join(out_parts)
   out, fence = [], ""
   for line in text.splitlines(keepends=True):
     stripped = line.lstrip()

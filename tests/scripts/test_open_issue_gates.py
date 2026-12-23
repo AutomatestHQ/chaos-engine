@@ -109,9 +109,11 @@ class OpenIssueGateTests(unittest.TestCase):
       ext_dir = root / "extdir"; ext_dir.mkdir(); (ext_dir / "x.txt").write_bytes(b"ok")
       sym_dir.symlink_to(ext_dir)
       self.assertEqual(["symdir/x.txt"], verify_hub_pack({"resources": [{"path": "symdir/x.txt", "sha256": good_sha}]}, root))
+      self.assertEqual(["<invalid-resources>", "<invalid-modules>"], verify_hub_pack({"resources": "abc", "modules": "xyz"}, root))
+      self.assertEqual(["missing-mod.txt"], verify_hub_pack({"modules": [{"path": "missing-mod.txt", "sha256": good_sha, "resources": []}]}, root))
       from runtime.skill_federation import _rewrite_flat_zip_links
-      self.assertEqual("[a](guide.md) [b](sub.md) [c](https://ex.com/../x) `[d](../keep.md)`", _rewrite_flat_zip_links("[a](../../guide.md) [b](references/sub.md) [c](https://ex.com/../x) `[d](../keep.md)`", in_references=True))
-      self.assertEqual("[a](references/guide.md)\n```\n[b](../keep.md)\n```\n", _rewrite_flat_zip_links("[a](../../references/guide.md)\n```\n[b](../keep.md)\n```\n", in_references=False))
+      self.assertEqual('[a](guide.md "T") [b](sub.md) [c](https://ex.com/../x) ``[d](../keep.md)``', _rewrite_flat_zip_links('[a](./../guide.md "T") [b](references/sub.md) [c](https://ex.com/../x) ``[d](../keep.md)``', in_references=True))
+      self.assertEqual("[a](references/guide.md)\n```\n[b](../keep.md)\n```\n", _rewrite_flat_zip_links("[a](sub/../../references/guide.md)\n```\n[b](../keep.md)\n```\n", in_references=False))
       base = {"security": 1, "accuracy": 1, "skill_execution": 1, "goal_accuracy": 1, "behavior_check": 1, "skill_efficiency": 1, "token_efficiency": 1}
       scored = score_pair([{**base, "expected_skill": "demo", "uplift_pct": -2}, {**base, "expected_skill": None, "triggered": False, "uplift_pct": -2}])
       self.assertFalse(scored["ok"])
