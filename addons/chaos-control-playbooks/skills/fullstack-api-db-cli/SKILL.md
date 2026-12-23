@@ -6,7 +6,7 @@ license: MIT
 
 # Full-Stack API, DB, CLI & Gateway
 
-Parent router: [chaos-control](../../SKILL.md).
+Parent router: [chaos-control-playbooks](../../SKILL.md).
 
 ## Workflow
 

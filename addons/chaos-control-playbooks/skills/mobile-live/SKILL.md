@@ -6,7 +6,7 @@ license: MIT
 
 # Mobile Live Automation
 
-Parent router: [chaos-control](../../SKILL.md).
+Parent router: [chaos-control-playbooks](../../SKILL.md).
 
 ## Workflow
 

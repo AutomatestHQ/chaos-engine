@@ -6,7 +6,7 @@ license: MIT
 
 # Visual Grounding (OculiX 4.0)
 
-Parent router: [chaos-control](../../SKILL.md).
+Parent router: [chaos-control-playbooks](../../SKILL.md).
 
 ## Workflow
 

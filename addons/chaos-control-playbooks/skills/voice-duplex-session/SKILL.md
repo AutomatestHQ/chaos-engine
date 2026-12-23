@@ -6,7 +6,7 @@ license: MIT
 
 # Voice Duplex Session
 
-Parent: [chaos-control](../../SKILL.md). Pair: [desktop-live](../desktop-live/SKILL.md), [desktop-bench-doctor](../desktop-bench-doctor/SKILL.md).
+Parent: [chaos-control-playbooks](../../SKILL.md). Pair: [desktop-live](../desktop-live/SKILL.md), [desktop-bench-doctor](../desktop-bench-doctor/SKILL.md).
 
 1. Loopback only (`127.0.0.1`/`::1`) with `Bearer ${CHAOS_MCP_BEARER_TOKEN}` or TLS `spkiPin`.
 2. Check sample rates, mute state, and echo cancellation before streaming.

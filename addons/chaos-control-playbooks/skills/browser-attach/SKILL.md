@@ -6,7 +6,7 @@ license: MIT
 
 # Browser Live Attach
 
-Parent router: [chaos-control](../../SKILL.md).
+Parent router: [chaos-control-playbooks](../../SKILL.md).
 
 ## Workflow
 

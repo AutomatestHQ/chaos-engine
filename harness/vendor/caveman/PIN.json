@@ -1,1 +1,14 @@
-{"repository":"JuliusBrussee/caveman","commit":"35c0b3066f039a5e49f07faec2585270da15e37f","license":"MIT","files":{"LICENSE":"cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30","skills/caveman/SKILL.md":"415d43518f2b1a9498c15a445d4657117b129ee5e81b19454ce348439cc6672b","skills/ultracave/SKILL.md":"a8da5b0b3501b853e1b98f2ae09fe8dc9c0edf481b1d3fa9529f8557011c1ef8","src/hooks/caveman-activate.js":"0b602b33d40c7489e93618e3f53578910bf2c114ebbd31bec0a7ebb2a4256778","src/hooks/caveman-config.js":"a802f37424e746a7d0d74f44e9f730aea418a9fc1970db6af07028d1a69e21b2","src/hooks/caveman-mode-tracker.js":"785839581b05b8ffc4f79653a0b55ae501ee3195d14edf6183158873e36f32da","src/hooks/caveman-parse.js":"595d7bbb4634c7533cf16705314d8e58b7c8409ab0426f2b076a1b85d821ecce","src/hooks/package.json":"8005a3491db7d92f36ac66369861589f9c47123d3a7c71e643fc2c06168cd45a"}}
+{
+  "repository": "JuliusBrussee/caveman",
+  "commit": "35c0b3066f039a5e49f07faec2585270da15e37f",
+  "license": "MIT",
+  "files": {
+    "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "skills/caveman/SKILL.md": "415d43518f2b1a9498c15a445d4657117b129ee5e81b19454ce348439cc6672b",
+    "src/hooks/caveman-activate.js": "0b602b33d40c7489e93618e3f53578910bf2c114ebbd31bec0a7ebb2a4256778",
+    "src/hooks/caveman-config.js": "a802f37424e746a7d0d74f44e9f730aea418a9fc1970db6af07028d1a69e21b2",
+    "src/hooks/caveman-mode-tracker.js": "785839581b05b8ffc4f79653a0b55ae501ee3195d14edf6183158873e36f32da",
+    "src/hooks/caveman-parse.js": "595d7bbb4634c7533cf16705314d8e58b7c8409ab0426f2b076a1b85d821ecce",
+    "src/hooks/package.json": "8005a3491db7d92f36ac66369861589f9c47123d3a7c71e643fc2c06168cd45a"
+  }
+}
