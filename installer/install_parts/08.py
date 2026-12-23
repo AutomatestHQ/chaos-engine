@@ -554,6 +554,7 @@ def _command_result(args, extra) -> object:
         scope = getattr(args, "scope", "auto") or "auto"
         proj = Path(args.project)
         fix_requested = bool(getattr(args, "fix", False))
+        fast_requested = bool(getattr(args, "fast", False))
         user_only = scope == "user" or (
             scope == "auto"
             and not (proj / INSTALL_DIRECTORY).is_dir()
@@ -569,7 +570,7 @@ def _command_result(args, extra) -> object:
                 heal_info["handoff"] = str(handoff_path) if handoff_path else ""
                 heal_info["prompt"] = user_layer.consolidated_user_heal_prompt(doctor_doc, handoff_path)
             else:
-                doctor_doc = user_layer.doctor_user_scope(proj, probe_hooks=True)
+                doctor_doc = user_layer.doctor_user_scope(proj, probe_hooks=True, fast=fast_requested)
             res = attach_engine_doctor(doctor_doc, proj)
             if heal_info is not None:
                 res["heal"] = heal_info
@@ -711,6 +712,13 @@ def _command_result(args, extra) -> object:
         result = _run_guided_init(args)
     elif args.command == "upgrade":
         result = _run_guided_upgrade(args, requested=requested, removed=removed)
+        sw = result.get("stalePlanWatchers") if isinstance(result, dict) else None
+        if isinstance(sw, dict):
+            fmt = lambda rows: ", ".join(f"{r.get('pid')}({str(r.get('commit') or '')[:8]})" for r in rows)
+            if sw.get("retired"):
+                print(f"upgrade: retired stale plan watch PID(s) {fmt(sw['retired'])}" + (f"; restarted {len(sw['restarted'])}" if sw.get("restarted") else "; reopen with `ce-plan`"), file=sys.stderr)
+            if sw.get("remaining"):
+                print(f"upgrade: warning: stale plan watch PID(s) still running: {fmt(sw['remaining'])}", file=sys.stderr)
     elif args.command == "verify":
         result = verify_payload_report(args.project)
         if isinstance(result, dict) and not (result.get("drifted") or []):
