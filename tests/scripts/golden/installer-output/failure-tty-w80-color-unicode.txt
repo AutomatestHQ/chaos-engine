@@ -2,7 +2,7 @@
       ▄▄▄▄ █     [K
     ▄█████ █ ▄▄▄ [K
   ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 2.0.0[K
+  ███▀     ▀█ ▄▄   ChaosEngine 2.20261223.22[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-uni…[K
   ███▄     ▄█ ▀▀   [2mSource    [0m AutomatestHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
@@ -13,7 +13,7 @@
       ▄▄▄▄ █     [K
     ▄█████ █ ▄▄▄ [K
   ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 2.0.0[K
+  ███▀     ▀█ ▄▄   ChaosEngine 2.20261223.22[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-uni…[K
   ███▄     ▄█ ▀▀   [2mSource    [0m AutomatestHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
@@ -28,7 +28,7 @@
       ▄▄▄▄ █     [K
     ▄█████ █ ▄▄▄ [K
   ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 2.0.0[K
+  ███▀     ▀█ ▄▄   ChaosEngine 2.20261223.22[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-uni…[K
   ███▄     ▄█ ▀▀   [2mSource    [0m AutomatestHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
@@ -42,7 +42,7 @@
       ▄▄▄▄ █     [K
     ▄█████ █ ▄▄▄ [K
   ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 2.0.0[K
+  ███▀     ▀█ ▄▄   ChaosEngine 2.20261223.22[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-uni…[K
   ███▄     ▄█ ▀▀   [2mSource    [0m AutomatestHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
@@ -57,7 +57,7 @@
       ▄▄▄▄ █     [K
     ▄█████ █ ▄▄▄ [K
   ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 2.0.0[K
+  ███▀     ▀█ ▄▄   ChaosEngine 2.20261223.22[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-uni…[K
   ███▄     ▄█ ▀▀   [2mSource    [0m AutomatestHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
@@ -71,7 +71,7 @@
 [J[?2026l]9;4;0[15F[J[?25h      ▄▄▄▄ █     
     ▄█████ █ ▄▄▄ 
   ▄███▀▀   █ ▀███
-  ███▀     ▀█ ▄▄   ChaosEngine 2.0.0
+  ███▀     ▀█ ▄▄   ChaosEngine 2.20261223.22
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-uni…
   ███▄     ▄█ ▀▀   [2mSource    [0m AutomatestHQ/chaos-engine@main
   ▀███▄▄   █  ███

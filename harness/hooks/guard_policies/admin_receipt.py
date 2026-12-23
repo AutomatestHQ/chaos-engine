@@ -74,11 +74,10 @@ def _has_injection(cmd: str) -> bool:
         ch, code = cmd[i], ord(cmd[i])
         if code == 0 or (code < 32 and ch not in "\t\n\r") or code == 127: return True
         if quote == "'":
-            if ch in "\n\r": return True
             if ch == "'": quote = ""
         elif ch == "\\" and i + 1 < n and os.name != "nt": i += 2; continue
         elif quote == '"':
-            if ch in "\n\r`" or (ch == "$" and i + 1 < n and cmd[i + 1] == "("): return True
+            if ch == "`" or (ch == "$" and i + 1 < n and cmd[i + 1] == "("): return True
             if ch == '"': quote = ""
         elif ch in {"'", '"'}: quote = ch
         elif ch == "`" or (ch in "$<>" and i + 1 < n and cmd[i + 1] == "("): return True

@@ -9,7 +9,7 @@ permissions:
 
 # Architect
 
-Principal Architect contract: [bigger-picture-first](../../references/work-github-playbook.md#bigger-picture-first) -> Problem Framing -> Trade-off Matrix -> ADR -> Blast Radius -> Verification. Load ONE card per turn. Retrieve first (`--store graphify` for structure, `--store mempalace` for prior decisions, `tool.py memory query` for hard invariants).
+Principal Architect: [bigger-picture-first](../../references/work-github-playbook.md#bigger-picture-first) -> Framing -> Trade-offs -> ADR -> Blast Radius -> Verify. One card/turn. Retrieve first (`--store graphify`, `--store mempalace`, `tool.py memory query`).
 
 ## Tier routing
 
@@ -40,7 +40,5 @@ Principal Architect contract: [bigger-picture-first](../../references/work-githu
 | 15 | Deep gap, conflict & wave reasoning | [15](references/deep-gap-conflict-wave-reasoning.md) |
 | 16 | Event-driven agent architecture | [16](../../references/event-driven-architecture.md) |
 | 17 | Grill & worktree resume | [17](references/grill-and-worktree-resume.md) |
-
-Load ONE card per turn.
 
 Phase-3 Replan outputs atomic steps of 1 or 2 files, each with an exact verify command.
