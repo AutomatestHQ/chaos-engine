@@ -1044,6 +1044,95 @@ def _scope_shell_subcommand_body(text: str, subcmd: str) -> str | None:
         )
         return cleaned if cleaned.strip() else ""
     return None
+_RUNNER_CONFIG_LDCONFIG_OK: contextvars.ContextVar[bool] = contextvars.ContextVar("ce_runner_config_ldconfig_ok", default=False)
+_SAFE_LDCONFIG_VALUE_RE = re.compile(
+    r"^(?:/usr/sbin/|/sbin/)?ldconfig$"
+    r"|^\$\(\s*(?:command\s+-v|which)\s+ldconfig(?:\s*\|\|\s*echo\s+(?:/usr/sbin/|/sbin/)?ldconfig)?\s*\)$"
+    r"|^\$\{LDCONFIG_COMMAND:-(?:/usr/sbin/|/sbin/)?ldconfig\}$"
+)
+_SAFE_LDCONFIG_FLAG_RE = re.compile(r"^-[NXvpV]+$")
+_LDCONFIG_FORBIDDEN_TEXT_RE = re.compile(
+    r"\bLDCONFIG_COMMAND\s*(?:\+=|\[)|\$\{!LDCONFIG_COMMAND\b|"
+    r"(?:^|[;\n])\s*(?:function\s+)?ldconfig\s*\(\s*\)|\balias\s+ldconfig="
+)
+def _ldconfig_events_safe(text: str, depth: int = 0) -> tuple[bool, bool]:
+    if depth > 4:
+        return False, False
+    try:
+        events = _parse_shell(text)
+    except ValueError:
+        return False, False
+    saw_assign = False
+    for kind, payload in events:
+        if kind != "cmd" or not isinstance(payload, _SimpleCommand):
+            continue
+        if any("LDCONFIG_COMMAND=" in hd.body or "LDCONFIG_COMMAND+=" in hd.body for hd in payload.heredocs):
+            return False, False
+        if any("LDCONFIG_COMMAND=" in hs or "LDCONFIG_COMMAND+=" in hs for hs in payload.here_strings):
+            return False, False
+        for sub in payload.cmd_subs:
+            sub_ok, sub_seen = _ldconfig_events_safe(sub, depth + 1)
+            if not sub_ok:
+                return False, False
+            saw_assign = saw_assign or sub_seen
+        head_tok, rest_toks = _head(payload.words)
+        if head_tok == "eval":
+            return False, False
+        if head_tok == "printf" and any(a == "-v" or a.startswith("-v") for a in rest_toks):
+            return False, False
+        if head_tok == "read" and (any("LDCONFIG_COMMAND" in a for a in rest_toks) or not [a for a in rest_toks if not a.startswith("-")]):
+            return False, False
+        if head_tok in {"declare", "typeset", "local"} and any("n" in a[1:] for a in rest_toks if a.startswith("-") and not a.startswith("--")):
+            return False, False
+        for word in payload.words:
+            match = _ASSIGNMENT_WORD.fullmatch(word)
+            if not match or match.group("name") != "LDCONFIG_COMMAND":
+                continue
+            if match.group("append") == "+=" or not _SAFE_LDCONFIG_VALUE_RE.fullmatch(match.group("value")):
+                return False, False
+            saw_assign = True
+    return True, saw_assign
+def _is_official_runner_config_sh(script_path: Path, script_text: str) -> bool:
+    if script_path.name != "config.sh" or script_path.is_symlink() or not script_path.is_file():
+        return False
+    try:
+        st = os.lstat(script_path)
+    except OSError:
+        return False
+    if not stat.S_ISREG(st.st_mode) or st.st_size > 65536:
+        return False
+    bin_dir = script_path.parent / "bin"
+    if bin_dir.is_symlink() or not bin_dir.is_dir():
+        return False
+    listener_ok = False
+    for p in (bin_dir / "Runner.Listener", bin_dir / "Runner.Listener.exe"):
+        try:
+            pst = os.lstat(p)
+        except OSError:
+            continue
+        if stat.S_ISREG(pst.st_mode):
+            listener_ok = True
+            break
+    if not listener_ok or "Runner.Listener" not in script_text or "LDCONFIG_COMMAND" not in script_text or "ldconfig" not in script_text:
+        return False
+    if _LDCONFIG_FORBIDDEN_TEXT_RE.search(script_text):
+        return False
+    ok, saw_assign = _ldconfig_events_safe(script_text)
+    return ok and saw_assign
+def _is_allowed_runner_ldconfig_head(head: str, words: list[str]) -> bool:
+    if not _RUNNER_CONFIG_LDCONFIG_OK.get() or head not in {"$LDCONFIG_COMMAND", "${LDCONFIG_COMMAND}"}:
+        return False
+    if re.search(r"\bLDCONFIG_COMMAND\b", _COMMAND.get() or ""):
+        return False
+    if any(_DELETE_STYLE_FLAG.fullmatch(word) for word in words[1:]):
+        return False
+    flags = [w for w in words[1:] if w.startswith("-") and w != "-"]
+    if not flags or not all(_SAFE_LDCONFIG_FLAG_RE.fullmatch(f) for f in flags):
+        return False
+    chars = "".join(f[1:] for f in flags)
+    if "p" not in chars and "V" not in chars and not ("N" in chars and "X" in chars):
+        return False
+    return not any(w == "--" or UNSURE.search(w) for w in words[1:])
 def _positional_shell_targets(
     pos_script: Path,
     subcmd: str,
@@ -1058,6 +1147,7 @@ def _positional_shell_targets(
         return []
     if not pos_text:
         return []
+    raw_text = pos_text
     if subcmd:
         scoped = _scope_shell_subcommand_body(pos_text, subcmd)
         if scoped is not None:
@@ -1067,13 +1157,17 @@ def _positional_shell_targets(
     if cli_args is not None:
         pos_text = _strip_unreachable_flag_branches(pos_text, cli_args)
     is_clean = _is_clean_tracked_repo_script(pos_script, cwd)
-    sub_found, _ = _command_targets(
-        pos_text,
-        cwd,
-        cwd_computed=cwd_computed,
-        clean_tracked=is_clean,
-        script_path=pos_script,
-    )
+    tok = _RUNNER_CONFIG_LDCONFIG_OK.set(_is_official_runner_config_sh(pos_script, raw_text))
+    try:
+        sub_found, _ = _command_targets(
+            pos_text,
+            cwd,
+            cwd_computed=cwd_computed,
+            clean_tracked=is_clean,
+            script_path=pos_script,
+        )
+    finally:
+        _RUNNER_CONFIG_LDCONFIG_OK.reset(tok)
     return sub_found
 def _is_clean_tracked_repo_script(script_path: Path, cwd: Path) -> bool:
     try:
@@ -1285,7 +1379,8 @@ def _command_targets(
                     found.extend(sub_found)
         head, rest = _head(cmd.words)
         rest_masks = _suffix_masks(cmd.words, rest, cmd.word_masks)
-        _refuse_computed_head(head, cmd.words, cwd=cwd, cwd_computed=cwd_computed)
+        if not _is_allowed_runner_ldconfig_head(head, cmd.words):
+            _refuse_computed_head(head, cmd.words, cwd=cwd, cwd_computed=cwd_computed)
         if clean_tracked and _apply_clean_script_assignments(cmd.words, local_vars, local_mktemp, cwd, script_path):
             continue
         if clean_tracked and head == "trap" and rest:
@@ -1771,6 +1866,64 @@ def _is_ephemeral_build_artifact_rel(rel_clean: str) -> bool:
         if parts[idx] == "node_modules" and parts[idx + 1] == ".cache":
             return True
     return False
+_TREE_WALK_MAX_SECONDS = 3.0
+_TREE_WALK_MAX_ENTRIES = 20_000
+_TREE_WALK_MAX_DEPTH = 32
+def _bounded_tree_scan(
+    root: Path,
+    visit: Callable[[Path, bool, bool], bool],
+    *,
+    max_seconds: float | None = None,
+    max_entries: int | None = None,
+    max_depth: int | None = None,
+    deadline: float | None = None,
+    sort_entries: bool = False,
+) -> str:
+    """Iterative non-following scandir walk; returns '' on completion/early-stop, else truncation reason."""
+    limit = deadline if deadline is not None else (time.monotonic() + (_TREE_WALK_MAX_SECONDS if max_seconds is None else max_seconds))
+    entry_cap = _TREE_WALK_MAX_ENTRIES if max_entries is None else max_entries
+    depth_cap = _TREE_WALK_MAX_DEPTH if max_depth is None else max_depth
+    seen = 0
+    stack: list[tuple[Path, int]] = [(root, 0)]
+    while stack:
+        if time.monotonic() >= limit:
+            return "time budget exceeded"
+        current, depth = stack.pop()
+        if depth > depth_cap:
+            return "depth limit exceeded"
+        try:
+            with os.scandir(current) as it:
+                items = []
+                for entry in it:
+                    if time.monotonic() >= limit:
+                        return "time budget exceeded"
+                    if seen + len(items) >= entry_cap:
+                        return "entry limit exceeded"
+                    items.append(entry)
+                if sort_entries:
+                    items.sort(key=lambda e: e.name)
+                child_dirs: list[Path] = []
+                for entry in items:
+                    if time.monotonic() >= limit:
+                        return "time budget exceeded"
+                    seen += 1
+                    try:
+                        is_link = entry.is_symlink()
+                        is_dir = False if is_link else entry.is_dir(follow_symlinks=False)
+                    except OSError:
+                        return "stat error"
+                    child = Path(entry.path)
+                    if visit(child, is_link, is_dir):
+                        return ""
+                    if is_dir:
+                        if depth + 1 > depth_cap:
+                            return "depth limit exceeded"
+                        child_dirs.append(child)
+                for child_dir in (reversed(child_dirs) if sort_entries else child_dirs):
+                    stack.append((child_dir, depth + 1))
+        except OSError:
+            return "scan error"
+    return ""
 def _is_ce_self_cleanup_entry(
     wt_path: Path,
     porcelain_line: str,
@@ -1819,23 +1972,39 @@ def _is_ce_self_cleanup_entry(
         return False, rel_clean
     if rel_clean == STATE_DIR or rel_clean.startswith(f"{STATE_DIR}/"):
         if is_dir_entry and target.is_dir():
-            for child in target.rglob("*"):
-                if child.is_symlink():
-                    return False, child.relative_to(wt_path).as_posix()
+            bad_link: list[str] = []
+            trunc = _bounded_tree_scan(
+                target,
+                lambda c, is_l, _is_d: (bad_link.append(c.relative_to(wt_path).as_posix()) or True) if is_l else False,
+            )
+            if bad_link:
+                return False, bad_link[0]
+            if trunc:
+                print(f"delete-check: warning: bounded scan stopped for {rel_clean}: {trunc}", file=sys.stderr)
+                return False, rel_clean
         return True, rel_clean
     if rel_clean == ".chaos-engine" or rel_clean.startswith(".chaos-engine/"):
         if is_dir_entry and target.is_dir():
-            for child in target.rglob("*"):
-                if child.is_symlink():
-                    return False, child.relative_to(wt_path).as_posix()
+            bad_link = []
+            trunc = _bounded_tree_scan(
+                target,
+                lambda c, is_l, _is_d: (bad_link.append(c.relative_to(wt_path).as_posix()) or True) if is_l else False,
+            )
+            if bad_link:
+                return False, bad_link[0]
+            if trunc:
+                print(f"delete-check: warning: bounded scan stopped for {rel_clean}: {trunc}", file=sys.stderr)
+                return False, rel_clean
         return True, rel_clean
     if is_dir_entry and target.is_dir():
-        for child in sorted(target.rglob("*")):
-            if child.is_symlink():
-                return False, child.relative_to(wt_path).as_posix()
-            if child.is_dir():
-                continue
+        bad_child: list[str] = []
+        def _check_child(child: Path, is_link: bool, is_dir: bool) -> bool:
             child_rel = child.relative_to(wt_path).as_posix()
+            if is_link:
+                bad_child.append(child_rel)
+                return True
+            if is_dir:
+                return False
             ok, bad = _is_ce_self_cleanup_entry(
                 wt_path,
                 f"{code} {child_rel}",
@@ -1845,7 +2014,15 @@ def _is_ce_self_cleanup_entry(
                 allow_build_artifacts=allow_build_artifacts,
             )
             if not ok:
-                return False, bad
+                bad_child.append(bad)
+                return True
+            return False
+        trunc = _bounded_tree_scan(target, _check_child, sort_entries=True)
+        if bad_child:
+            return False, bad_child[0]
+        if trunc:
+            print(f"delete-check: warning: bounded scan stopped for {rel_clean}: {trunc}", file=sys.stderr)
+            return False, rel_clean
         return True, rel_clean
     if code == "??" and allow_build_artifacts and _is_ephemeral_build_artifact_rel(rel_clean):
         return True, rel_clean
@@ -1930,15 +2107,18 @@ def _contains_nested_git(path: Path) -> bool:
         return True
     if not path.is_dir():
         return False
-    for _root, dirs, files in os.walk(path, followlinks=False):
-        if ".git" in dirs or ".git" in files:
+    hit = [False]
+    def _visit(child: Path, is_link: bool, _is_dir: bool) -> bool:
+        if is_link or child.name == ".git":
+            hit[0] = True
             return True
-        for name in dirs:
-            if (Path(_root) / name).is_symlink():
-                return True
-        for name in files:
-            if (Path(_root) / name).is_symlink():
-                return True
+        return False
+    trunc = _bounded_tree_scan(path, _visit)
+    if hit[0]:
+        return True
+    if trunc:
+        print(f"delete-check: warning: bounded scan stopped for {path}: {trunc}; refusing auto-allow", file=sys.stderr)
+        return True
     return False
 def _is_gitignored_recreatable_cache(path: Path, top: Path, dirty_lines: list[str]) -> bool:
     """True when every status line under *path* is gitignored (``!!``), has no tracked files, inside a cache root, with no nested ``.git``."""
@@ -2231,32 +2411,61 @@ def _record_preexist_entry(
     st = entry.stat(follow_symlinks=False)
     paths.add(str(Path(os.path.realpath(entry.path))))
     inodes.add(_inode_token(st))
-def _walk_preexist_root(real_root: Path, paths: set[str], inodes: set[str], cap: int) -> None:
-    """DFS walk one containment root into path/inode sets (capped)."""
-    stack = [real_root]
+def _walk_preexist_root(
+    real_root: Path,
+    paths: set[str],
+    inodes: set[str],
+    cap: int,
+    *,
+    deadline: float | None = None,
+    max_depth: int | None = None,
+    max_entries: int | None = None,
+) -> str:
+    """DFS walk one containment root into path/inode sets (bounded by cap, depth, entries, and time)."""
+    limit = deadline if deadline is not None else (time.monotonic() + _TREE_WALK_MAX_SECONDS)
+    depth_cap = _TREE_WALK_MAX_DEPTH if max_depth is None else max_depth
+    entry_cap = _TREE_WALK_MAX_ENTRIES if max_entries is None else max_entries
+    seen = 0
+    stack: list[tuple[Path, int]] = [(real_root, 0)]
     while stack and len(paths) < cap:
-        current = stack.pop()
+        if time.monotonic() >= limit:
+            return "time budget exceeded"
+        current, depth = stack.pop()
+        if depth > depth_cap:
+            return "depth limit exceeded"
+        next_dirs: list[Path] = []
         try:
             with os.scandir(current) as entries:
                 for entry in entries:
                     if len(paths) >= cap:
-                        break
+                        return "path cap exceeded"
+                    if time.monotonic() >= limit:
+                        return "time budget exceeded"
+                    seen += 1
+                    if seen > entry_cap:
+                        return "entry limit exceeded"
                     try:
-                        _record_preexist_entry(entry, paths, inodes, stack)
+                        _record_preexist_entry(entry, paths, inodes, next_dirs)
                     except OSError:
                         continue
         except OSError:
             continue
+        for child_dir in next_dirs:
+            if depth + 1 > depth_cap:
+                return "depth limit exceeded"
+            stack.append((child_dir, depth + 1))
+    return ""
 def _snapshot_preexist(roots: list[Path]) -> tuple[list[str], list[str]]:
     """
     Inventory existing real paths + inodes under floors at session start.
-    Fail-closed bound: capped walk; errors skip that root's remainder.
+    Fail-closed bound: capped walk with shared deadline, depth, and entry limits.
     """
     paths: set[str] = set()
     inodes: set[str] = set()
     cap = 50_000
+    deadline = time.monotonic() + _TREE_WALK_MAX_SECONDS
     for root in roots:
-        if len(paths) >= cap:
+        if len(paths) >= cap or time.monotonic() >= deadline:
             break
         try:
             real_root = Path(os.path.realpath(root))
@@ -2264,7 +2473,10 @@ def _snapshot_preexist(roots: list[Path]) -> tuple[list[str], list[str]]:
             continue
         if not real_root.is_dir():
             continue
-        _walk_preexist_root(real_root, paths, inodes, cap)
+        trunc = _walk_preexist_root(real_root, paths, inodes, cap, deadline=deadline)
+        if trunc:
+            print(f"delete-check: warning: preexist snapshot bounded for {real_root}: {trunc}", file=sys.stderr)
+            break
     return sorted(paths), sorted(inodes)
 def _load_manifest_dict(path: Path) -> dict | None:
     try:

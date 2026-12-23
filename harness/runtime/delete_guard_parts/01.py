@@ -657,6 +657,123 @@ def _mv_preserves_in_repo(
                 return False
         return True
     return False
+_MV_TRASH_NAMES = frozenset({"trash", ".trash", "$recycle.bin", "recycle.bin"})
+_MV_UNSAFE_LONG_FLAGS = frozenset({
+    "--force", "--backup", "--suffix", "--update", "--interactive",
+    "--no-target-directory", "--exchange", "--strip-trailing-slashes",
+})
+def _mv_flags_strict_no_clobber(rest: list[str]) -> bool:
+    saw_n = False
+    i = 0
+    while i < len(rest):
+        tok = rest[i]
+        if tok == "--":
+            break
+        if tok in {"-t", "--target-directory"}:
+            i += 2
+            continue
+        if tok.startswith("--target-directory=") or tok.startswith("-t"):
+            i += 1
+            continue
+        if tok == "--no-clobber":
+            saw_n = True
+        elif tok in _MV_UNSAFE_LONG_FLAGS or tok.startswith(("--backup=", "--suffix=", "--update=")):
+            return False
+        elif tok.startswith("--"):
+            if tok != "--verbose":
+                return False
+        elif tok.startswith("-") and tok != "-":
+            for ch in tok[1:]:
+                if ch in "fbSuiT":
+                    return False
+                if ch == "n":
+                    saw_n = True
+                elif ch != "v":
+                    return False
+        i += 1
+    return saw_n
+def _has_symlink_below(anchor: Path, target: Path) -> bool:
+    if anchor.is_symlink():
+        return True
+    try:
+        rel = target.relative_to(anchor)
+    except ValueError:
+        return True
+    cur = anchor
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return True
+    return False
+def _mv_same_fs_non_overwrite(
+    sources: list[tuple[str, str | None]],
+    dest_operand: tuple[str, str | None],
+    rest: list[str],
+    cwd: Path,
+) -> bool:
+    """Narrow same-FS atomic ``mv -n`` allowance; rejects cross-FS, overwrite flags, traversal, symlinks, trash, and repo escapes."""
+    if not sources or not _mv_flags_strict_no_clobber(rest):
+        return False
+    dest_raw, dest_mask = dest_operand
+    if ".." in re.split(r"[/\\]", dest_raw):
+        return False
+    dest = _literal_mv_dest(dest_raw, dest_mask, cwd)
+    if dest is None or dest.as_posix() == "/dev/null" or ".git" in dest.parts or dest.is_symlink():
+        return False
+    if any(p.casefold() in _MV_TRASH_NAMES or p.casefold().startswith(".trash-") for p in dest.parts):
+        return False
+    dest_is_dir = dest.is_dir()
+    if dest.exists() and not dest_is_dir:
+        return False
+    dest_parent = dest if dest_is_dir else dest.parent
+    if dest_parent.is_symlink() or not dest_parent.is_dir():
+        return False
+    try:
+        dest_parent_st = os.lstat(dest_parent)
+        dest_parent_real = Path(os.path.realpath(dest_parent))
+        cwd_real = cwd.resolve()
+    except OSError:
+        return False
+    dest_real = dest_parent_real if dest_is_dir else (dest_parent_real / dest.name)
+    if never_touch(dest) or never_touch(dest_real):
+        return False
+    seen_names: set[str] = set()
+    for src_raw, src_mask in sources:
+        if not src_raw or src_raw.endswith(("/", os.sep)) or ".." in re.split(r"[/\\]", src_raw):
+            return False
+        src = _literal_mv_dest(src_raw, src_mask, cwd)
+        if src is None or ".git" in src.parts or src.is_symlink() or src.name in {"", ".", ".."}:
+            return False
+        if dest_is_dir:
+            landing = dest / src.name
+            if src.name in seen_names or landing.exists() or landing.is_symlink() or never_touch(landing):
+                return False
+            seen_names.add(src.name)
+        try:
+            src_st, src_parent_st = os.lstat(src), os.lstat(src.parent)
+            src_real = Path(os.path.realpath(src))
+            common_abs = Path(os.path.commonpath([str(src), str(dest)]))
+            common_real = Path(os.path.realpath(common_abs))
+        except (OSError, ValueError):
+            return False
+        if src_st.st_dev != src_parent_st.st_dev or src_st.st_dev != dest_parent_st.st_dev:
+            return False
+        if os.name == "nt" and src.drive.casefold() != dest.drive.casefold():
+            return False
+        if len(common_real.parts) < 3 or _has_symlink_below(common_abs, src) or _has_symlink_below(common_abs, dest):
+            return False
+        if src_real == dest_real or src_real in dest_real.parents or src_real == cwd_real or src_real in cwd_real.parents:
+            return False
+        if src.is_dir() and ((src / ".git").exists() or (src / ".git").is_symlink()):
+            return False
+        if never_touch(src) or never_touch(src_real):
+            return False
+        src_top = _git(src.parent, "rev-parse", "--show-toplevel")
+        if src_top.returncode == 0 and src_top.stdout.strip():
+            repo = Path(src_top.stdout.strip()).resolve()
+            if dest_real != repo and repo not in dest_real.parents:
+                return False
+    return True
 def _segment_targets(
     arguments: list[str],
     cwd: Path,
@@ -666,7 +783,8 @@ def _segment_targets(
 ) -> list[tuple[Path, bool]]:
     head, rest = _head(arguments)
     rest_masks = _suffix_masks(arguments, rest, quote_masks)
-    _refuse_computed_head(head, arguments)
+    if not _is_allowed_runner_ldconfig_head(head, arguments):
+        _refuse_computed_head(head, arguments)
     if head in {"rm", "unlink", "shred"}:
         targets = _rm_targets(rest, rest_masks)
         if cwd_computed and _needs_computed_cwd([item for item, _mask in targets]):
@@ -684,7 +802,10 @@ def _segment_targets(
         if cwd_computed and _needs_computed_cwd([item for item, _follow, _mask in entries]):
             raise Unsure("cd to a computed path before a delete")
         sources, dest = _mv_operands(rest, rest_masks)
-        if not cwd_computed and _mv_preserves_in_repo(sources, dest, cwd):
+        if not cwd_computed and (
+            _mv_preserves_in_repo(sources, dest, cwd)
+            or _mv_same_fs_non_overwrite(sources, dest, rest, cwd)
+        ):
             return []
         if entries:
             _note_span(arguments)
