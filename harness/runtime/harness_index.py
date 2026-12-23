@@ -62,7 +62,7 @@ SKILLS = (
      "Post-delivery Learning Session for harness & retro tips.",
      "learning"),
     ("skill-forge", "portable", "skills/skill-forge/SKILL.md",
-     "Create, lint, distill, and auto-optimize custom or external skills.",
+     "Create, lint, distill, optimize custom or external repo skills.",
      "on-demand"),
     ("explore", "portable", "skills/explore/SKILL.md",
      "Refresh project KB, onboarding maps & DSL via tool.py explore.",

@@ -1,6 +1,6 @@
 ---
 name: skill-forge
-description: "Create, lint, distill, and auto-optimize custom or external skills."
+description: "Create, lint, distill, optimize custom or external repo skills."
 ---
 
 # Skill Forge

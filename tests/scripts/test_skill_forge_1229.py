@@ -19,7 +19,7 @@ class TestSkillForge1229(unittest.TestCase):
     self.assertTrue((ROOT / "addons/chaos-control-playbooks/SKILL.md").is_file())
     ret = json.loads((ROOT / "harness/manifests/retired_skills.json").read_text(encoding="utf-8"))["retired"]
     self.assertTrue({"learn-from-external-harnesses", "ultracave"}.issubset(set(ret)))
-    self.assertEqual(len("skill-forge") + len("Create, lint, distill, and auto-optimize custom or external skills."), 78)
+    self.assertEqual(len("skill-forge") + len("Create, lint, distill, optimize custom or external repo skills."), 74)
     self.assertIn('"skill": "skill_forge.py"', (ROOT / "harness/tool.py").read_text(encoding="utf-8"))
     self.assertIn("automatest-docs", {r["id"] for r in skill_overlay.skill_repo_registry()})
   def test_unshadow_and_chaos_uri(self) -> None:
@@ -35,6 +35,22 @@ class TestSkillForge1229(unittest.TestCase):
       self.assertEqual(skill_overlay.resolve_chaos_uri("chaos://automatest-docs/index.html", repo_root=ce, include_siblings=False)["status"], "OPTIONAL_ABSENT")
       self.assertEqual(skill_overlay.resolve_chaos_uri("chaos://nonexistent-repo/a.md", repo_root=ce)["status"], "BROKEN")
       self.assertEqual(skill_overlay.resolve_chaos_uri("chaos://chaos-engine/missing.md", repo_root=ce)["status"], "BROKEN")
+      ext_dir = ws / "outside-target"; ext_dir.mkdir()
+      (ext_dir / "secret.txt").write_text("no", encoding="utf-8")
+      (ce / "symdir").symlink_to(ext_dir)
+      for bad_uri in (
+        "chaos://chaos-engine/",
+        "chaos://chaos-engine//etc/passwd",
+        "chaos://chaos-engine/addons\\skill.md",
+        "chaos://chaos-engine/addons/../secret.txt",
+        "chaos://chaos-engine/addons/./SKILL.md",
+        "chaos://chaos-engine/symdir/secret.txt",
+        "chaos://chaos-engine/addons/chaos-control-playbooks/SKILL.md?x=1",
+        "chaos://chaos-engine/addons/chaos-control-playbooks/SKILL.md#frag",
+        "chaos://chaos-engine/addons/a\nb.md",
+        "chaos://chaos-engine/addons/a\x00b.md",
+      ):
+        self.assertEqual(skill_overlay.resolve_chaos_uri(bad_uri, repo_root=ce)["status"], "BROKEN", bad_uri)
   def test_skill_lint_checks(self) -> None:
     with tempfile.TemporaryDirectory() as tmp:
       base = Path(tmp); sk = base / "my-gate"; (sk / "scripts").mkdir(parents=True)

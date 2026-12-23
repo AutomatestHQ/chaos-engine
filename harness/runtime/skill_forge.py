@@ -13,7 +13,7 @@ for _p in (str(_H), str(_R)):
   if _p not in sys.path:
     sys.path.insert(0, _p)
 from runtime import skill_lint  # noqa: E402
-from runtime import self_modify, skill_compress_audit, skill_eval, skill_overlay, skill_overrides, yield_stats  # noqa: E402
+from runtime import self_modify, skill_compress_audit, skill_eval, skill_overlay, skill_overrides, user_paths, yield_stats  # noqa: E402
 
 EXIT_OK, EXIT_FAIL, EXIT_BLOCK, EXIT_INCONCLUSIVE = 0, 1, 2, 3
 TELEMETRY_SCHEMA = "ChaosEngineSkillTelemetryEventV1"
@@ -109,7 +109,7 @@ def compute_telemetry_summary(project: Path, slug: str | None = None) -> dict[st
   return {"schema": TELEMETRY_SCHEMA, "total_events": len(events), "evolution_due": due, "skills": skills}
 
 def _user_dir(proj: Path, slug: str, scope: str = "project") -> Path:
-  return (Path.home() if scope == "user" else Path(proj).resolve()) / ".chaos-engine-user/skills" / slug
+  return (user_paths.home_dir() if scope == "user" else Path(proj).resolve()) / ".chaos-engine-user/skills" / slug
 def _find_skill(proj: Path, slug: str) -> Path | None:
   p = Path(proj).resolve()
   for rel in (".chaos-engine-user/skills", "harness/skills", ".chaos-engine/skills", "skills"):
