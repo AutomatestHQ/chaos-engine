@@ -214,6 +214,7 @@ _ESCALATION_SUBAGENT_TOOLS = frozenset(
     }
 )
 _PY_LAUNCHER = r"(?:(?:py(?:\.exe)?(?:\s+(?:-3|-u|-B))*|python(?:3(?:\.\d+)?)?(?:\.exe)?(?:\s+(?:-u|-B))*)\s+)?"
+_RECEIPT_PY = rf"(?:{re.escape(sys.executable)}(?:\s+(?:-u|-B))*\s+|{_PY_LAUNCHER})"
 _TOOL_SCRIPT = r"(?:\.[/\\])?(?:\.chaos-engine|harness)[/\\](?:tool\.py|runtime[/\\]architect_escalation\.py)\s+"
 _ARCHITECT_ALLOWED_CMD = _LazyPattern(
     rf"^{_PY_LAUNCHER}"
@@ -236,7 +237,7 @@ _SHELL_COMPOSITION = _LazyPattern(
 )
 _REFLECTION_RECEIPT = _LazyPattern(
     r"^(?:(?:cd(?:\s+/d)?|chdir|Set-Location(?:\s+-Path)?)\s+(?:\"[^\"\r\n;&|`$()<>]+\"|[^\s;&|<>`$()]+)\s*(?:&&|;)\s*)?"
-    rf"{_PY_LAUNCHER}(?:hooks[/\\]reflection\.py|(?:\.[/\\])?(?:\.chaos-engine|harness)[/\\](?:hooks[/\\]reflection\.py|tool\.py\s+reflection))\s+(?:receipt|research-preflight)(?:\s+[^;&|`$()\r\n<>]*)?$",
+    rf"{_RECEIPT_PY}(?:hooks[/\\]reflection\.py|(?!.*\.\.[/\\])(?:[^\s;&|<>\"']*[/\\])?(?:\.chaos-engine|harness)[/\\](?:hooks[/\\]reflection\.py|tool\.py\s+reflection))\s+(?:receipt|research-preflight)(?:\s+[^;&|`$()\r\n<>]*)?$",
     re.IGNORECASE,
 )
 _READ_ONLY_DIAGNOSTIC_CMD = _LazyPattern(

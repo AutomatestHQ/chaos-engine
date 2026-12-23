@@ -48,8 +48,9 @@ def _normalize_cmd_paths(cmd: str) -> str:
 def match_anti_bypass_marker(cmd: str, *, cwd: Path | None = None) -> str:
     norm_cmd = _normalize_cmd_paths(cmd)
     low = norm_cmd.casefold()
+    raw_low = cmd.replace("\\", "/").casefold()
     for marker in _ANTI_BYPASS_SUBSTRINGS:
-        if marker in low:
+        if marker in low or marker in raw_low:
             return marker
     if cwd is not None:
         cwd_norm = str(cwd).replace("\\", "/").rstrip("/").casefold()
@@ -57,7 +58,7 @@ def match_anti_bypass_marker(cmd: str, *, cwd: Path | None = None) -> str:
             if cwd_norm == marker or cwd_norm.endswith(marker) or f"{marker}/" in cwd_norm:
                 return marker.lstrip("/")
     for pattern in _ANTI_BYPASS_PATTERNS:
-        m = pattern.search(norm_cmd)
+        m = pattern.search(norm_cmd) or pattern.search(cmd)
         if m:
             return m.group(0).lstrip(" \t\"'=/\\")
     return ""
