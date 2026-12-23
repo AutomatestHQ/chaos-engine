@@ -2853,6 +2853,7 @@ class InstallReporter:
         self.started = clock()
         self.completed_operations: list[str] = []
         self.remaining_operations: tuple[str, ...] = ()
+        self._planned_total: int = 0
         self.current_operation: str | None = None
         self._in_flight: list[str] = []
         self._elapsed_as_current: dict[str, float] = {}
@@ -3058,6 +3059,8 @@ class InstallReporter:
             self.current_operation = operation
             if operation not in self._in_flight:
                 self._in_flight.append(operation)
+            if operation != "Roll back":
+                self._planned_total = max(self._planned_total, len(self._operations()))
             self._current_started = now
             self._last_progress_at = now
             self.detail = detail
@@ -3169,7 +3172,7 @@ class InstallReporter:
             ):
                 # A pipe has no live frame. One line, not a tick per chunk (#67).
                 self.stream.write(
-                    self._truncate(f"  ... download {self._download_total} bytes") + "\n"
+                    self._truncate(f"  ... download {self._byte_size(self._download_total)}") + "\n"
                 )
                 self.stream.flush()
             is_alive = getattr(self._thread, "is_alive", None)
@@ -3258,10 +3261,13 @@ class InstallReporter:
         )
 
     def _step_label(self, operation: str) -> str:
-        operations = self._operations()
+        if operation == "Roll back":
+            return "[↺] " if (self._unicode and self._encodable("↺")) else "[~] "
+        operations = [op for op in self._operations() if op != "Roll back"]
         if operation not in operations:
             return ""
-        return f"[{operations.index(operation) + 1}/{len(operations)}] "
+        denom = max(self._planned_total, len(operations))
+        return f"[{operations.index(operation) + 1}/{denom}] "
 
     def _transfer_stalled(self, now: float) -> bool:
         return bool(
@@ -3280,6 +3286,17 @@ class InstallReporter:
         if elapsed < 1.0 or transferred <= 0 or self.clock() - ended > STALL_SECONDS:
             return None
         return transferred / elapsed
+
+    @staticmethod
+    def _byte_size(total: int) -> str:
+        if total < 1024:
+            return f"{total} B"
+        val = float(total)
+        for unit in ("KiB", "MiB", "GiB"):
+            val /= 1024.0
+            if val < 1024.0 or unit == "GiB":
+                return f"{val:.1f} {unit} ({total} bytes)"
+        return f"{total} B"
 
     @staticmethod
     def _size(value: float) -> str:
@@ -3323,7 +3340,7 @@ class InstallReporter:
         lines: list[str] = []
         if self.scope and self._env.get("CHAOS_ENGINE_HEADER_SHOWN") != "1":
             lines.append(self._aligned_live_row("Scope", _format_scope_label(strip_controls(self.scope)), indent=""))
-        if self.project_root:
+        if self.project_root and getattr(self, "scope", None) != "user":
             lines.append(self._aligned_live_row("Project", strip_controls(self.project_root), indent=""))
         if self.source_label:
             lines.append(self._aligned_live_row("Source", strip_controls(self.source_label), indent=""))
@@ -3399,9 +3416,9 @@ class InstallReporter:
     def _rail_lines(self, now: float, elapsed: float) -> list[str]:
         """At most two detail lines under the running step. No Trace or Status row."""
         prefix = self._rail_prefix()
-        operations = self._operations()
+        operations = [op for op in self._operations() if op != "Roll back"]
         done = sum(1 for item in operations if item in self.completed_operations)
-        total = len(operations)
+        total = max(self._planned_total, len(operations))
         separator = " · " if self._unicode else " | "
         metrics = [f"{done}/{total}", f"Elapsed {self._duration(elapsed)}"]
         if self._transfer_stalled(now):
@@ -8373,10 +8390,18 @@ def _provision_shaft_agentic_tools(
 
 
 def _install_args_user_scope(install_args: object | None) -> bool:
-    return bool(install_args is not None and getattr(install_args, "_user_scope", False))
+    if install_args is None:
+        return False
+    return bool(
+        getattr(install_args, "_user_scope", False)
+        or (
+            getattr(install_args, "_resolved_scope", None) == "user"
+            and not getattr(install_args, "_user_scope_also", False)
+        )
+    )
 
 
-def _bootstrap_scope_mode(installer, install_args, project: Path, commit: str, *, source: Path | None = None) -> str | None:
+def _bootstrap_scope_mode(installer, install_args, project: Path, commit: str, *, source: Path | None = None, reporter: InstallReporter | None = None) -> str | None:
     """Apply one-liner scope and mode. ``user`` means the project install is skipped."""
     if install_args is None:
         return None
@@ -8397,10 +8422,16 @@ def _bootstrap_scope_mode(installer, install_args, project: Path, commit: str, *
         user_install = getattr(installer, "_install_user_scope", None)
         if not callable(user_install):
             raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
-        try:
-            install_args._user_layer_result = user_install(install_args, defer_cleanup=True)
-        except TypeError:
-            install_args._user_layer_result = user_install(install_args)
+        progress_cb = (lambda msg: reporter.note_substep("Install core", msg)) if reporter is not None else None
+        import inspect
+        sig_params = inspect.signature(user_install).parameters
+        has_varkw = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in sig_params.values())
+        call_kwargs: dict[str, object] = {}
+        if has_varkw or "defer_cleanup" in sig_params:
+            call_kwargs["defer_cleanup"] = True
+        if has_varkw or "progress_cb" in sig_params:
+            call_kwargs["progress_cb"] = progress_cb
+        install_args._user_layer_result = user_install(install_args, **call_kwargs)
         return "user"
     return None
 
@@ -8547,14 +8578,21 @@ def _run_install_rollback(
             pass
     if has_core_backup:
         _rollback_replaced_core(project, error, prior_install=prior_install, installer=installer, commit=commit)
+    rb_ok = True
     if backup is not None and backup_mod is not None:
         try:
             rb = backup_mod.restore_install_backup(backup.backup_dir)
             if reporter is not None and rb is not None:
                 reporter.note_substep("Roll back", f"{rb.restored} restored, {rb.removed} removed")
         except Exception as rb_err:
+            rb_ok = False
             sys.stderr.write(f"Rollback warning: {rb_err} (backup kept at {backup.backup_dir})\n")
-    if reporter is not None:
+            if reporter is not None:
+                try:
+                    reporter.note_substep("Roll back", "incomplete (backup kept)")
+                except Exception:
+                    pass
+    if reporter is not None and rb_ok:
         try:
             reporter.complete("Roll back", remaining=())
         except Exception:
@@ -8728,7 +8766,7 @@ def _run_core_install(
         rem = remaining(label)
         reporter.start(label, remaining=rem)
         reporter.trace(f"install core commit={commit} scope=user")
-        if _bootstrap_scope_mode(installer, install_args, project, commit, source=source) != "user":
+        if _bootstrap_scope_mode(installer, install_args, project, commit, source=source, reporter=reporter) != "user":
             raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
         _prepare_shaft_addons(
             project,
@@ -9332,7 +9370,7 @@ def install_latest(
             reporter.note(f"Warning: {warn_msg}")
             reporter.note_substep("Check project", warn_msg)
         else:
-            reporter.note_substep("Check project", guard_scope)
+            reporter.note_substep("Check project", f"scope={guard_scope}")
         reporter.complete("Check project", remaining=remaining("Check project"))
         target, commit, installer = _run_core_install(
             project,
@@ -10234,10 +10272,11 @@ def _failure_step(reporter: InstallReporter | None) -> tuple[int, int, str]:
     if reporter is None:
         return 0, 0, ""
     name = reporter.failed_operation or ""
-    operations = reporter._operations()
+    operations = [op for op in reporter._operations() if op != "Roll back"]
+    denom = max(getattr(reporter, "_planned_total", 0), len(operations))
     if name and name in operations:
-        return operations.index(name) + 1, len(operations), name
-    return 0, len(operations), name
+        return operations.index(name) + 1, denom, name
+    return 0, denom, name
 
 
 def _write_named_artifact(project: Path, relative: str, text: str) -> None:
@@ -10931,6 +10970,8 @@ def apply_install_flags(args) -> dict[str, str | None]:
         assign("CHAOS_ENGINE_OVERWRITE_EDITS", "1")
     if getattr(args, "build_dsl", False):
         assign("CHAOS_ENGINE_BUILD_DSL", "1")
+    if getattr(args, "no_store_schedule", False):
+        assign("CHAOS_ENGINE_STORE_SCHEDULE", "0")
     skills = getattr(args, "shaft_skills_version", None)
     if isinstance(skills, str) and skills.strip():
         assign("CHAOS_ENGINE_SHAFT_SKILLS_VERSION", skills.strip())
@@ -11317,7 +11358,7 @@ def main() -> int:
             sys.stderr.write(msg)
             sys.stderr.flush()
             return int(code_sig)
-        user=bool(getattr(args,"_user_scope",False))
+        user=_install_args_user_scope(args)
         root=None if user else Path(args.project).resolve()
         reporter.fail(one_line_cause(error, root=root))
         reporter.close()

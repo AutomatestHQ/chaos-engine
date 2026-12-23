@@ -1554,7 +1554,7 @@ def verify_payload_report(project: Path) -> dict[str, object]:
         if not isinstance(rel, str) or not isinstance(digest, str):
             drifted.append(str(rel))
             continue
-        if is_addon_receipt(PurePosixPath(rel)) or is_retro_export_file(PurePosixPath(rel)):
+        if is_addon_receipt(PurePosixPath(rel)) or is_retro_export_file(PurePosixPath(rel)) or PurePosixPath(rel).as_posix() == "mcp-cli.json":
             seen.add(rel)
             continue
         seen.add(rel)

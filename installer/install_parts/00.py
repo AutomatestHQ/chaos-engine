@@ -1358,7 +1358,11 @@ def is_generated_runtime_file(relative: Path) -> bool:
 
     Packaged modules live in that directory too. Only generated runtime files/manifests are exempt.
     """
-    return relative.as_posix() in {"runtime/entry-stamp", "manifests/skills-integrity.sha256"}
+    return relative.as_posix() in {
+        "runtime/entry-stamp",
+        "manifests/skills-integrity.sha256",
+        "mcp-cli.json",
+    }
 def is_addon_receipt(relative: Path) -> bool:
     """Add-on receipts record the skills pin and are rewritten after publish.
 
@@ -1423,7 +1427,11 @@ def ownership_record(files: dict[str, str]) -> dict[str, str]:
         for path, digest in files.items()
         if not (
             isinstance(path, str)
-            and (is_addon_receipt(PurePosixPath(path)) or is_retro_export_file(PurePosixPath(path)))
+            and (
+                is_addon_receipt(PurePosixPath(path))
+                or is_retro_export_file(PurePosixPath(path))
+                or PurePosixPath(path).as_posix() == "mcp-cli.json"
+            )
         )
     }
 def installed_payload(target: Path) -> dict[str, str]:

@@ -36,6 +36,7 @@ param(
     [switch]$NoAutoAddons,
     [switch]$SkipPackPostInstall,
     [switch]$NoOptimize,
+    [switch]$NoStoreSchedule,
     [switch]$MigrateToUser,
     [switch]$BuildDsl,
     [switch]$InitDsl,
@@ -1197,6 +1198,7 @@ function Install-ChaosEngineFromBundle([string]$Bundle, [string]$Project) {
         if ($KeepBackup) { $argv += "--keep-backup" }
         if ($OverwriteEdits) { $argv += "--overwrite-edits" }
         if ($BuildDsl -or $InitDsl) { $argv += "--build-dsl" }
+        if ($NoStoreSchedule) { $argv += "--no-store-schedule" }
         if (-not [string]::IsNullOrWhiteSpace($Scope)) { $argv += @("--scope", $Scope) }
         & $exe @argv
         if ($LASTEXITCODE -eq 0) { $done = $true }
@@ -1290,6 +1292,7 @@ if ($env:CHAOS_ENGINE_ARGV_ONLY -eq "1") {
     if ($ForceReplaceSourceTree) { $preview += "--force-replace-source-tree" }
     if ($NoUserHooks) { $preview += "--no-user-hooks" }
     if ($NoOptimize) { $preview += "--no-optimize" }
+    if ($NoStoreSchedule) { $preview += "--no-store-schedule" }
     if ($MigrateToUser) { $preview += "--migrate-to-user" }
     if ($BuildDsl -or $InitDsl) { $preview += "--build-dsl" }
     $preview += @(ConvertTo-ChaosEngineAddOnFlags $AddOnSwitches)
@@ -1510,6 +1513,7 @@ try {
     if ($ForceReplaceSourceTree) { $arguments += "--force-replace-source-tree" }
     if ($NoUserHooks) { $arguments += "--no-user-hooks" }
     if ($NoOptimize) { $arguments += "--no-optimize" }
+    if ($NoStoreSchedule) { $arguments += "--no-store-schedule" }
     if ($MigrateToUser) { $arguments += "--migrate-to-user" }
     if ($BuildDsl -or $InitDsl) { $arguments += "--build-dsl" }
     $arguments += @(ConvertTo-ChaosEngineAddOnFlags $AddOnSwitches)

@@ -722,22 +722,37 @@ def ensure_store_snapshot(cwd: Path, common: Path, revision: str) -> Path:
     """
     snapshot = store_snapshot_path(common)
     _prune_orphaned_snapshot_locks(common, snapshot)
+    rev = str(revision or "").strip()
+    if not rev or rev.startswith("-"):
+        raise RuntimeError("invalid store revision")
+    is_full_hex = len(rev) == 40 and all(c in "0123456789abcdefABCDEF" for c in rev)
+    commit_rev = rev if (is_full_hex or rev.endswith("^{commit}")) else f"{rev}^{{commit}}"
+    target_sha = rev.lower() if is_full_hex else _git(cwd, "rev-parse", "--verify", commit_rev)
     if (snapshot / ".git").exists():
         current = _git(snapshot, "rev-parse", "HEAD")
-        if current != revision or _snapshot_dirty(snapshot):
-            _git(snapshot, "checkout", "--force", "--detach", revision)
+        if current != target_sha or _snapshot_dirty(snapshot):
+            try:
+                _git(snapshot, "checkout", "--force", "--detach", target_sha)
+            except RuntimeError as exc:
+                _stderr_note(f"stores: snapshot checkout failed for {target_sha[:12]}: {str(exc).splitlines()[0][:160]}")
+                raise
             _git(snapshot, "clean", "-fdq")
         return snapshot
     if snapshot.exists():
         shutil.rmtree(snapshot)
     snapshot.parent.mkdir(parents=True, exist_ok=True)
     try:
-        _git(cwd, "worktree", "add", "--detach", str(snapshot), revision)
-    except RuntimeError:
+        _git(cwd, "worktree", "add", "--detach", str(snapshot), target_sha)
+    except RuntimeError as exc:
+        _stderr_note(f"stores: worktree add failed for {target_sha[:12]}: {str(exc).splitlines()[0][:160]}; pruning and retrying")
         _git(cwd, "worktree", "prune")
         if snapshot.exists():
             shutil.rmtree(snapshot)
-        _git(cwd, "worktree", "add", "--detach", str(snapshot), revision)
+        try:
+            _git(cwd, "worktree", "add", "--detach", str(snapshot), target_sha)
+        except RuntimeError as retry_exc:
+            _stderr_note(f"stores: worktree add retry failed for {target_sha[:12]}: {str(retry_exc).splitlines()[0][:160]}")
+            raise
     return snapshot
 def incremental_mine_paths(snapshot: Path, previous: str | None, revision: str) -> list[str] | None:
     """

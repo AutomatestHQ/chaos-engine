@@ -501,10 +501,18 @@ def _provision_shaft_agentic_tools(
 
 
 def _install_args_user_scope(install_args: object | None) -> bool:
-    return bool(install_args is not None and getattr(install_args, "_user_scope", False))
+    if install_args is None:
+        return False
+    return bool(
+        getattr(install_args, "_user_scope", False)
+        or (
+            getattr(install_args, "_resolved_scope", None) == "user"
+            and not getattr(install_args, "_user_scope_also", False)
+        )
+    )
 
 
-def _bootstrap_scope_mode(installer, install_args, project: Path, commit: str, *, source: Path | None = None) -> str | None:
+def _bootstrap_scope_mode(installer, install_args, project: Path, commit: str, *, source: Path | None = None, reporter: InstallReporter | None = None) -> str | None:
     """Apply one-liner scope and mode. ``user`` means the project install is skipped."""
     if install_args is None:
         return None
@@ -525,10 +533,16 @@ def _bootstrap_scope_mode(installer, install_args, project: Path, commit: str, *
         user_install = getattr(installer, "_install_user_scope", None)
         if not callable(user_install):
             raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
-        try:
-            install_args._user_layer_result = user_install(install_args, defer_cleanup=True)
-        except TypeError:
-            install_args._user_layer_result = user_install(install_args)
+        progress_cb = (lambda msg: reporter.note_substep("Install core", msg)) if reporter is not None else None
+        import inspect
+        sig_params = inspect.signature(user_install).parameters
+        has_varkw = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in sig_params.values())
+        call_kwargs: dict[str, object] = {}
+        if has_varkw or "defer_cleanup" in sig_params:
+            call_kwargs["defer_cleanup"] = True
+        if has_varkw or "progress_cb" in sig_params:
+            call_kwargs["progress_cb"] = progress_cb
+        install_args._user_layer_result = user_install(install_args, **call_kwargs)
         return "user"
     return None
 
@@ -675,14 +689,21 @@ def _run_install_rollback(
             pass
     if has_core_backup:
         _rollback_replaced_core(project, error, prior_install=prior_install, installer=installer, commit=commit)
+    rb_ok = True
     if backup is not None and backup_mod is not None:
         try:
             rb = backup_mod.restore_install_backup(backup.backup_dir)
             if reporter is not None and rb is not None:
                 reporter.note_substep("Roll back", f"{rb.restored} restored, {rb.removed} removed")
         except Exception as rb_err:
+            rb_ok = False
             sys.stderr.write(f"Rollback warning: {rb_err} (backup kept at {backup.backup_dir})\n")
-    if reporter is not None:
+            if reporter is not None:
+                try:
+                    reporter.note_substep("Roll back", "incomplete (backup kept)")
+                except Exception:
+                    pass
+    if reporter is not None and rb_ok:
         try:
             reporter.complete("Roll back", remaining=())
         except Exception:
@@ -856,7 +877,7 @@ def _run_core_install(
         rem = remaining(label)
         reporter.start(label, remaining=rem)
         reporter.trace(f"install core commit={commit} scope=user")
-        if _bootstrap_scope_mode(installer, install_args, project, commit, source=source) != "user":
+        if _bootstrap_scope_mode(installer, install_args, project, commit, source=source, reporter=reporter) != "user":
             raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
         _prepare_shaft_addons(
             project,
@@ -1460,7 +1481,7 @@ def install_latest(
             reporter.note(f"Warning: {warn_msg}")
             reporter.note_substep("Check project", warn_msg)
         else:
-            reporter.note_substep("Check project", guard_scope)
+            reporter.note_substep("Check project", f"scope={guard_scope}")
         reporter.complete("Check project", remaining=remaining("Check project"))
         target, commit, installer = _run_core_install(
             project,
@@ -2362,10 +2383,11 @@ def _failure_step(reporter: InstallReporter | None) -> tuple[int, int, str]:
     if reporter is None:
         return 0, 0, ""
     name = reporter.failed_operation or ""
-    operations = reporter._operations()
+    operations = [op for op in reporter._operations() if op != "Roll back"]
+    denom = max(getattr(reporter, "_planned_total", 0), len(operations))
     if name and name in operations:
-        return operations.index(name) + 1, len(operations), name
-    return 0, len(operations), name
+        return operations.index(name) + 1, denom, name
+    return 0, denom, name
 
 
 def _write_named_artifact(project: Path, relative: str, text: str) -> None:

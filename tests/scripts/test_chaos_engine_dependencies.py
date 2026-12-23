@@ -2040,6 +2040,9 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
     str(project),
     "--repository",
     "ShaftHQ/SHAFT_ENGINE",
+    "--scope",
+    "project",
+    "--allow-non-project",
    ]):
     self.assertEqual(1, bootstrap.main())
    payload = json.loads((project / ".chaos-engine-state/install-trace.json").read_text(encoding="utf-8"))

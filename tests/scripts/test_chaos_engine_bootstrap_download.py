@@ -287,7 +287,7 @@ class InstallerPhase0DownloadTest(unittest.TestCase):
     module = load()
     with _TDP() as project:
       stderr, stdout = io.StringIO(), io.StringIO()
-      argv = ["bootstrap.py", "--project", str(project), "--repository", _SH_REPO, "--branch", "main", "--skip-tools"]
+      argv = ["bootstrap.py", "--project", str(project), "--repository", _SH_REPO, "--branch", "main", "--skip-tools", "--scope", "project", "--allow-non-project"]
       with mock.patch.object(module.time, "sleep"), mock.patch.object(module, "resolve_local_clone", return_value=None):
         self.assertEqual(1, _run_main_with_opener(module, argv, self._opener_504_after_resolve(), stdout=stdout, stderr=stderr))
       self.assertFalse((project / ".chaos-engine").exists())
