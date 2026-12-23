@@ -738,7 +738,10 @@ def check_hub_packs(root: Path = ROOT) -> list[str]:
                     or not isinstance(doc.get("resources", []), list)
                     or any(not isinstance(r, dict) for r in doc.get("resources", []))
                     or not isinstance(doc.get("modules", []), list)
-                    or any(not isinstance(m, dict) for m in doc.get("modules", []))
+                    or any(
+                        not isinstance(m, dict) or ("resources" in m and not isinstance(m["resources"], list))
+                        for m in doc.get("modules", [])
+                    )
                 ):
                     raise ValueError("invalid hub-pack schema")
                 bad = verify_hub_pack(doc, pack.parent)

@@ -168,6 +168,7 @@ def note_verification_failure(
     fingerprint: str = "",
     failure_class: str = "tool-failure",
     read_only: bool = False,
+    batch_id: str = "",
 ) -> dict:
     """Increment streak on verification failures; trip Architect escalation at 2."""
     state = load_streak(project, session_id)
@@ -180,7 +181,19 @@ def note_verification_failure(
             "directive": _escalation_directive(project) if state["escalated"] else "",
         }
     is_verify = _is_verification_command(command) or _is_verification_command(tool)
-    if not is_verify and not state["editedSinceLastPass"]:
+    last = state["failures"][-1] if state["failures"] else None
+    batch = str(batch_id or "")[:120]
+    same_batch = bool(batch and isinstance(last, dict) and last.get("batch") == batch)
+    same_target_or_fp = bool(
+        isinstance(last, dict)
+        and state["consecutiveFailures"] >= 1
+        and not same_batch
+        and (
+            (target and last.get("target") == target)
+            or (fingerprint and last.get("fingerprint") == fingerprint)
+        )
+    )
+    if not is_verify and not state["editedSinceLastPass"] and not same_target_or_fp:
         return {
             "tripped": False,
             "streak": int(state["consecutiveFailures"]),
@@ -193,6 +206,7 @@ def note_verification_failure(
         "command": str(command or "")[:240],
         "target": str(target or "")[:160],
         "fingerprint": str(fingerprint or "")[:160],
+        "batch": batch,
     }
     state["consecutiveFailures"] = int(state["consecutiveFailures"]) + 1
     state["editedSinceLastPass"] = False

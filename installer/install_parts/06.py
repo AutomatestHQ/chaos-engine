@@ -311,16 +311,20 @@ def _guided_pin(args: argparse.Namespace) -> tuple[Path, str]:
     resolved = lowered if COMMIT_PATTERN.fullmatch(lowered) else resolve_commit_sha(lowered, cwd=source)
     if raw_source is not None and getattr(args, "command", None) == "upgrade" and (source / ".git").exists():
         git = shutil.which("git")
-        if git:
-            head_proc = subprocess.run([git, "-C", str(source), "rev-parse", "HEAD"], capture_output=True, text=True, check=False, timeout=30)
-            if head_proc.returncode == 0:
-                actual_head = head_proc.stdout.strip().casefold()
-                if actual_head != resolved:
-                    raise ValueError(f"source-commit-mismatch: {source} HEAD is {actual_head}, expected {resolved}")
-                if not getattr(args, "allow_dirty", False):
-                    st_proc = subprocess.run([git, "-C", str(source), "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, check=False, timeout=30)
-                    if st_proc.returncode == 0 and st_proc.stdout.strip():
-                        raise ValueError(f"source-tree-dirty: {source} has uncommitted changes (pass --allow-dirty to override)")
+        if not git:
+            raise ValueError(f"source-git-unavailable: git is required to verify {source} against {resolved}")
+        head_proc = subprocess.run([git, "-C", str(source), "rev-parse", "HEAD"], capture_output=True, text=True, check=False, timeout=30)
+        if head_proc.returncode != 0:
+            raise ValueError(f"source-head-unreadable: {source} ({head_proc.stderr.strip() or 'rev-parse failed'})")
+        actual_head = head_proc.stdout.strip().casefold()
+        if actual_head != resolved:
+            raise ValueError(f"source-commit-mismatch: {source} HEAD is {actual_head}, expected {resolved}")
+        if not getattr(args, "allow_dirty", False):
+            st_proc = subprocess.run([git, "-C", str(source), "status", "--porcelain"], capture_output=True, text=True, check=False, timeout=30)
+            if st_proc.returncode != 0:
+                raise ValueError(f"source-status-failed: {source} ({st_proc.stderr.strip() or 'status failed'})")
+            if st_proc.stdout.strip():
+                raise ValueError(f"source-tree-dirty: {source} has uncommitted changes (pass --allow-dirty to override)")
     return source, resolved
 def _write_guided_selection(project: Path, role: str, tool: str) -> None:
     path = project / GUIDED_STATE

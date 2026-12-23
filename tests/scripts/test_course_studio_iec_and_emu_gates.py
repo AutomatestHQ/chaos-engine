@@ -110,6 +110,18 @@ class CourseStudioIecAndEmuTests(unittest.TestCase):
         joined = "\n".join(res["errors"])
         for marker in ("deals_enabled", "iec_status", "pdf ligature", "mcq_answer_counts", "true peak", "atempo"):
             self.assertIn(marker, joined)
+        strict_bad = {
+            "ai_disclosure_present": True,
+            "pdf_ligature_errors": True,
+            "mcq_answer_counts": {"A": True, "B": -1},
+            "pricing": {"amount": float("nan")},
+            "chapters": [{"id": "01", "caption_path": "01.srt", "lufs": float("inf"), "true_peak_db": None, "tp_db": -0.2, "atempo": True, "pdf_ligature_errors": "bad"}],
+        }
+        strict_res = self.preflight.check_course_preflight(strict_bad)
+        self.assertEqual(strict_res["status"], "FAIL")
+        s_joined = "\n".join(strict_res["errors"])
+        for m in ("invalid price", "pdf_ligature_errors must be", "mcq_answer_counts values", "loudness", "true peak", "atempo"):
+            self.assertIn(m, s_joined)
 
 if __name__ == "__main__":
     unittest.main()

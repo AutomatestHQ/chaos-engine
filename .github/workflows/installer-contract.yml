@@ -217,15 +217,15 @@ jobs:
             --pre-existing "${{ matrix.pre_existing }}" \
             --path-case "${{ matrix.path_case || 'plain' }}" \
             --stdout "${{ matrix.stdout || 'inherited' }}" \
-            > installer-contract-cell.log 2>&1 < /dev/null
+            > "${{ runner.temp }}/installer-contract-cell.log" 2>&1 < /dev/null
 
       - name: Tail cell log on failure
         if: failure()
         shell: bash
         run: |
-          if [ -f installer-contract-cell.log ]; then
+          if [ -f "${{ runner.temp }}/installer-contract-cell.log" ]; then
             echo "::group::installer-contract-cell.log (tail -n 120)"
-            tail -n 120 installer-contract-cell.log
+            tail -n 120 "${{ runner.temp }}/installer-contract-cell.log"
             echo "::endgroup::"
           fi
 
@@ -234,7 +234,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-contract-${{ matrix.os }}-${{ matrix.mode }}-${{ matrix.context }}-${{ matrix.framework }}
-          path: installer-contract-cell.log
+          path: ${{ runner.temp }}/installer-contract-cell.log
           if-no-files-found: warn
           retention-days: 7
 
@@ -276,13 +276,13 @@ jobs:
           JSON
           python scripts/ci/installer_contract_cell.py \
             --batch "$RUNNER_TEMP/macos-contract-batch.json" \
-            --log-dir installer-contract-macos-logs < /dev/null
+            --log-dir "${{ runner.temp }}/installer-contract-macos-logs" < /dev/null
 
       - name: Tail batched macOS logs on failure
         if: failure()
         shell: bash
         run: |
-          for log in installer-contract-macos-logs/*.log; do
+          for log in "${{ runner.temp }}/installer-contract-macos-logs"/*.log; do
             if [ -f "$log" ]; then
               echo "::group::$log (tail -n 120)"
               tail -n 120 "$log"
@@ -295,6 +295,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-contract-macos-latest-batched
-          path: installer-contract-macos-logs/*.log
+          path: ${{ runner.temp }}/installer-contract-macos-logs/*.log
           if-no-files-found: warn
           retention-days: 7

@@ -27,7 +27,7 @@ _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,79}$")
 _DISPOSITIONS = frozenset({"public-portable", "private-overlay", "brand-neutral-template"})
 _JS_REMAP = frozenset({".mjs", ".tsx", ".ts", ".jsx", ".cjs"})
 _TXT_REMAP = frozenset({".toml", ".rs", ".lock", ".patch", ".service", ".conf", ".sudoers", ".ini", ""})
-_SKIP_NAMES = frozenset({".git", "__pycache__", ".DS_Store", ".pytest_cache"})
+_SKIP_NAMES = frozenset({".git", "__pycache__", ".DS_Store", ".pytest_cache", ".chaos-engine-state", ".chaos-engine-user", "graphify-out", "knowledge", ".memory"})
 
 
 def skill_repo_registry() -> list[dict[str, object]]:
@@ -59,7 +59,23 @@ def _expand_nested_skill_dirs(base: Path, subs: tuple[str, ...]) -> list[Path]:
     dirs: list[Path] = []
 
     def _push(d: Path) -> None:
-        if d.is_dir() and not d.is_symlink() and d not in dirs:
+        if d.is_symlink() or not d.is_dir():
+            return
+        root_anchor = base.parent if base.parent.name == "brand" else base
+        try:
+            rel = d.relative_to(root_anchor)
+        except ValueError:
+            if base.parent.name == "brand" and d.is_relative_to(base.parent.parent):
+                root_anchor = base.parent.parent
+                rel = d.relative_to(root_anchor)
+            else:
+                return
+        cur = root_anchor
+        for part in rel.parts:
+            cur = cur / part
+            if cur.is_symlink():
+                return
+        if d not in dirs:
             dirs.append(d)
 
     for s in subs:
@@ -164,7 +180,7 @@ def discover_external_skills(repo_root: Path | None = None, *, include_siblings:
         root_dir = Path(str(item["root"]))
         for sdir in item["skill_dirs"]:  # type: ignore[union-attr]
             sp = Path(sdir)
-            if sp == root_dir and (sp / "SKILL.md").is_file():
+            if sp == root_dir and (sp / "SKILL.md").is_file() and not (sp / "SKILL.md").is_symlink():
                 fm_name = _frontmatter_name(sp / "SKILL.md") or sp.name
                 _record(fm_name, item, sp / "SKILL.md")
             for child in sorted(sp.iterdir()):

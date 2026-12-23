@@ -64,42 +64,88 @@ def materialize(src: Path, dest: Path, host: str, *, meta: dict | None = None) -
   if meta is not None and mode == "copy":
     emit_host_manifest(dest, host, meta)
   return mode
-def _check_hub_entry(item: object, base: Path) -> str | None:
+def _check_hub_entry(item: object, base: Path, seen: set[str]) -> str | None:
   if not isinstance(item, dict):
     return "<invalid-entry>"
-  rel = str(item.get("path") or "")
-  if not rel or "\\" in rel or Path(rel).is_absolute() or ".." in Path(rel).parts:
-    return rel or "<empty-path>"
-  path = base / rel
-  if path.is_symlink() or not path.resolve().is_relative_to(base) or not path.is_file() or file_sha(path) != item.get("sha256"):
-    return rel
+  raw = item.get("path")
+  if not isinstance(raw, str) or not raw:
+    return "<invalid-path>"
+  if any(ch in raw for ch in ("\\", "\r", "\n", "\x00")) or (len(raw) >= 2 and raw[1] == ":") or Path(raw).is_absolute():
+    return raw
+  parts = Path(raw).parts
+  if not parts or any(part in {"", ".", ".."} for part in parts):
+    return raw
+  norm = "/".join(parts)
+  if norm in seen:
+    return norm
+  seen.add(norm)
+  cur = base
+  for part in parts:
+    cur = cur / part
+    if cur.is_symlink():
+      return raw
+  sha = item.get("sha256")
+  if not isinstance(sha, str) or not cur.resolve().is_relative_to(base) or not cur.is_file() or file_sha(cur) != sha:
+    return raw
   return None
 def verify_hub_pack(pack: dict, root: Path) -> list[str]:
-  bad, base = [], Path(root).resolve()
+  bad, base, seen = [], Path(root).resolve(), set()
   for item in pack.get("resources") or []:
-    err = _check_hub_entry(item, base)
+    err = _check_hub_entry(item, base, seen)
     if err is not None:
       bad.append(err)
   for mod in pack.get("modules") or []:
     if not isinstance(mod, dict):
       bad.append("<invalid-module>")
       continue
-    nested = mod.get("resources")
-    if isinstance(nested, list):
+    if "resources" in mod:
+      nested = mod.get("resources")
+      if not isinstance(nested, list):
+        bad.append("<invalid-module-resources>")
+        continue
       for item in nested:
-        err = _check_hub_entry(item, base)
+        err = _check_hub_entry(item, base, seen)
         if err is not None:
           bad.append(err)
     elif "path" in mod or "sha256" in mod:
-      err = _check_hub_entry(mod, base)
+      err = _check_hub_entry(mod, base, seen)
       if err is not None:
         bad.append(err)
   return bad
 def _rewrite_flat_zip_links(text: str, *, in_references: bool) -> str:
-  out = text.replace("../", "" if in_references else "references/")
-  if in_references:
-    out = out.replace("](references/", "](")
-  return out
+  import re as _re
+  link_re = _re.compile(r"\]\(([^)\s]+)\)")
+  def _map_target(m: _re.Match[str]) -> str:
+    tgt = m.group(1)
+    if tgt.startswith("#") or _re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", tgt):
+      return m.group(0)
+    if tgt.startswith("../"):
+      stripped = _re.sub(r"^(?:\.\./)+", "", tgt)
+      if in_references:
+        stripped = _re.sub(r"^(?:references/)+", "", stripped)
+        return f"]({stripped})"
+      stripped = _re.sub(r"^(?:references/)+", "", stripped)
+      return f"](references/{stripped})"
+    if in_references and tgt.startswith("references/"):
+      return f"]({_re.sub(r'^(?:references/)+', '', tgt)})"
+    return m.group(0)
+  def _rewrite_line(line: str) -> str:
+    segs = _re.split(r"(`+[^`]*`+)", line)
+    return "".join(seg if seg.startswith("`") else link_re.sub(_map_target, seg) for seg in segs)
+  out, fence = [], ""
+  for line in text.splitlines(keepends=True):
+    stripped = line.lstrip()
+    fm = _re.match(r"^(`{3,}|~{3,})", stripped)
+    if fm:
+      tok = fm.group(1)
+      if not fence:
+        fence = tok[0] * len(tok)
+      elif stripped.startswith(fence) and stripped.strip(fence[0]).strip() == "":
+        fence = ""
+      out.append(line)
+      continue
+    out.append(line if fence else _rewrite_line(line))
+  return "".join(out)
 def prune_orphans(candidates: list[str], *, manifests_ok: bool) -> dict:
   if not manifests_ok:
     return {"aborted": True, "reason": "manifest parse failed", "deleted": []}
@@ -131,7 +177,7 @@ def export_gemini_portable(dest: Path, root: Path | None = None) -> dict:
   )
   refs = dest / "references"
   refs.mkdir()
-  catalog = _rewrite_flat_zip_links("# Catalog\n\n" + "\n".join(cards), in_references=True)
+  catalog = "# Catalog\n\n" + "\n".join(cards)
   (refs / "catalog.md").write_text(catalog, encoding="utf-8")
   text = (dest / "SKILL.md").read_text(encoding="utf-8")
   quoted = all('"' in line for line in text.splitlines() if line.startswith(("name:", "description:", "license:")))

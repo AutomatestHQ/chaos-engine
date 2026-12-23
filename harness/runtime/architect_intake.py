@@ -213,20 +213,21 @@ _ESCALATION_SUBAGENT_TOOLS = frozenset(
         "collaborationspawnagent",
     }
 )
-_PY_LAUNCHER = r"(?:\S*(?:py(?:\s+(?:-3|-u|-B))*|python(?:3(?:\.\d+)?)?(?:\s+(?:-u|-B))*)\s+)?"
+_PY_LAUNCHER = r"(?:(?:[^\s;&|<>\"']*[/\\])?(?:py(?:\.exe)?(?:\s+(?:-3|-u|-B))*|python(?:3(?:\.\d+)?)?(?:\.exe)?(?:\s+(?:-u|-B))*)\s+)?"
+_TOOL_SCRIPT = r"(?:[^\s;&|<>\"']*[/\\])?(?:tool\.py|architect_escalation\.py)\s+"
 _ARCHITECT_ALLOWED_CMD = _LazyPattern(
     rf"^{_PY_LAUNCHER}"
-    r"\S*(?:tool\.py|architect_escalation\.py)\s+"
+    rf"{_TOOL_SCRIPT}"
     r"(?:brain|retrieve|memory|plan|architect\s+replan|entry|env-memory|doctor|ce-version|reflection\s+(?:receipt|trigger|non-attempt|research-preflight|status))\b",
     re.IGNORECASE,
 )
 _ARCHITECT_UPGRADE_CMD = _LazyPattern(
-    rf"^{_PY_LAUNCHER}\S*tool\.py\s+upgrade\b",
+    rf"^{_PY_LAUNCHER}(?:\.[/\\])?(?:\.chaos-engine|harness)[/\\]tool\.py\s+upgrade\b",
     re.IGNORECASE,
 )
 _ARCHITECT_REPLAN_CMD = _LazyPattern(
     rf"^{_PY_LAUNCHER}"
-    r"\S*(?:tool\.py|architect_escalation\.py)\s+architect\s+replan\b",
+    rf"{_TOOL_SCRIPT}architect\s+replan\b",
     re.IGNORECASE,
 )
 _SHELL_COMPOSITION = _LazyPattern(
@@ -496,7 +497,7 @@ def _strip_quoted_literals(text: str, *, strip_safe_double: bool) -> str:
     n = len(text)
     while idx < n:
         ch = text[idx]
-        if ch == "\\" and idx + 1 < n:
+        if ch == "\\" and not strip_safe_double and idx + 1 < n:
             out.append(text[idx : idx + 2])
             idx += 2
             continue
@@ -514,7 +515,7 @@ def _strip_quoted_literals(text: str, *, strip_safe_double: bool) -> str:
             end = idx + 1
             closed = False
             while end < n:
-                if text[end] == "\\" and end + 1 < n:
+                if not strip_safe_double and text[end] == "\\" and end + 1 < n:
                     end += 2
                     continue
                 if text[end] == '"':
@@ -534,25 +535,56 @@ def _strip_quoted_literals(text: str, *, strip_safe_double: bool) -> str:
 def _single_quoted_stripped(text: str) -> str:
     return _strip_quoted_literals(text, strip_safe_double=False)
 def _has_unescaped_dquote_expansion(body: str) -> bool:
-    idx = 0
-    n = len(body)
-    while idx < n:
-        ch = body[idx]
-        if ch == "\\" and idx + 1 < n:
-            idx += 2
-            continue
-        if ch == "`" or (ch == "$" and idx + 1 < n and body[idx + 1] == "("):
-            return True
-        idx += 1
-    return False
+    if any(ch in body for ch in ("`", "\r", "\n", "\x00")):
+        return True
+    return "$(" in body
 def _strip_safe_double_quotes(text: str) -> str:
     """Strip single-quoted and non-expanding double-quoted literals for architect replan --rca."""
     return _strip_quoted_literals(text, strip_safe_double=True)
 def _upgrade_owner_approved(project: Path, session_id: str) -> bool:
-    if not str(session_id or "").strip():
+    sid = str(session_id or "").strip()
+    if not sid:
         return False
-    marker = Path(project) / ".chaos-engine-state" / "architect-intake" / f"{_safe(session_id)}.upgrade-approved"
-    return marker.is_file() and not marker.is_symlink()
+    base = Path(project)
+    state_dir = base / ".chaos-engine-state"
+    intake_dir = state_dir / "architect-intake"
+    marker = intake_dir / f"{_safe(sid)}.upgrade-approved"
+    if any(p.is_symlink() for p in (state_dir, intake_dir, marker)) or not marker.is_file():
+        return False
+    import stat as _stat
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(str(marker), flags)
+        try:
+            st = os.fstat(fd)
+            if not _stat.S_ISREG(st.st_mode):
+                return False
+            if os.name != "nt":
+                if st.st_mode & 0o022:
+                    return False
+                if hasattr(os, "getuid") and st.st_uid != os.getuid():
+                    return False
+            raw = os.read(fd, 8193)
+        finally:
+            os.close(fd)
+    except OSError:
+        return False
+    if not raw or len(raw) > 8192:
+        return False
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(doc, dict):
+        return False
+    exp = doc.get("expires_at")
+    if isinstance(exp, bool) or not isinstance(exp, (int, float)) or exp <= time.time():
+        return False
+    return (
+        doc.get("approved_by") == "owner"
+        and doc.get("session_id") == sid
+        and doc.get("action") == "upgrade"
+    )
 def _architect_diagnostic_command(command: str, *, allow_upgrade: bool = False) -> bool:
     text = str(command or "").strip()
     if not text:

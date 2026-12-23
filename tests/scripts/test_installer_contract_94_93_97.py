@@ -243,10 +243,17 @@ class EscalatingDoctorContractTest(unittest.TestCase):
       with self.assertRaisesRegex(ValueError, "source-commit-mismatch"):
         installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=wrong, allow_dirty=False))
       self.assertEqual((repo.resolve(), head), installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=False)))
+      (repo / "untracked.py").write_text("x = 1\n", encoding="utf-8")
+      with self.assertRaisesRegex(ValueError, "source-tree-dirty"):
+        installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=False))
+      (repo / "untracked.py").unlink()
       (repo / "VERSION").write_text("2.0.0\n", encoding="utf-8")
       with self.assertRaisesRegex(ValueError, "source-tree-dirty"):
         installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=False))
       self.assertEqual((repo.resolve(), head), installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=True)))
+      with mock.patch.object(installer.shutil, "which", return_value=None):
+        with self.assertRaisesRegex(ValueError, "source-git-unavailable"):
+          installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=False))
   def test_migration_required_mempalace_fails_install(self):
     installer = _installer()
     document = self._document(installer, "migration-required")
@@ -916,7 +923,7 @@ class TestIssue737FastStoreRepair(unittest.TestCase):
     res_plain = subprocess.CompletedProcess(["curl"], 1, "", "error: 618\n")
     self.assertEqual(60, cell._retry_delay_seconds(res_plain, 60))
     wf = _rt(WORKFLOW)
-    self.assertIn("tail -n 120 installer-contract-cell.log", wf)
+    self.assertIn('tail -n 120 "${{ runner.temp }}/installer-contract-cell.log"', wf)
     self.assertIn('tail -n 120 "$log"', wf)
 if __name__ == "__main__":
   unittest.main()

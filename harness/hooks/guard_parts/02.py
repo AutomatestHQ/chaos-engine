@@ -1330,16 +1330,23 @@ def classify_result_failure(
         errno_name = "ESTALE"
     command = commands[0] if commands else ""
     blob = "\n".join(parts)
-    if _is_edit_mismatch_failure(tool_name, blob, errno_name=errno_name):
-        return "edit-mismatch", None
+    low_blob = blob.casefold()
     tool = reflection.classify_env_unavailable(
         exit_code=exit_code,
         stderr=blob,
         errno_name=errno_name,
         command=command,
     )
-    if tool:
+    hard_env = (
+        exit_code == 127
+        or errno_name in {"ENOTCONN", "ESTALE"}
+        or any(m in low_blob for m in ("transport endpoint is not connected", "stale file handle", "command not found"))
+    )
+    is_edit_mm = _is_edit_mismatch_failure(tool_name, blob, errno_name=errno_name)
+    if tool and (hard_env or not is_edit_mm):
         return "env-unavailable", tool
+    if is_edit_mm:
+        return "edit-mismatch", None
     if blocked_outcome_reason(blob):
         return "blocked", None
     return "tool-failure", None
@@ -1503,6 +1510,7 @@ def _record_failed_result(
                 fingerprint=_failure_fingerprint(shown, target, failure_class),
                 failure_class=failure_class,
                 read_only=read_only,
+                batch_id=str(event.get("turn_id") or event.get("turnId") or event.get("message_id") or event.get("messageId") or ""),
             )
             if isinstance(streak_res, dict) and streak_res.get("tripped"):
                 tripped = True

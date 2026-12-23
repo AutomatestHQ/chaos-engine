@@ -75,6 +75,23 @@ class SkillOverlayAuditTests(unittest.TestCase):
         reg = {r["id"]: r for r in skill_overlay.skill_repo_registry()}
         self.assertIn(".", reg["automatest-brain"]["skill_dirs"])
         self.assertIn("from-chaos-cut/skills", reg["brand-overlay"]["skill_dirs"])
+        for skip_name in (".chaos-engine-state", ".chaos-engine-user", "graphify-out", "knowledge", ".memory"):
+            self.assertIn(skip_name, skill_overlay._SKIP_NAMES)
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            ext = base / "ext"; ext.mkdir()
+            (ext / "SKILL.md").write_text("---\nname: sym\n---\n", encoding="utf-8")
+            ov = base / "ov"; ov.mkdir()
+            (ov / "SKILL.md").symlink_to(ext / "SKILL.md")
+            old = os.environ.get("SKILL_OVERLAY_PATH")
+            os.environ["SKILL_OVERLAY_PATH"] = str(ov)
+            try:
+                self.assertNotIn("sym", skill_overlay.discover_external_skills(ROOT, include_siblings=False))
+            finally:
+                if old is None:
+                    os.environ.pop("SKILL_OVERLAY_PATH", None)
+                else:
+                    os.environ["SKILL_OVERLAY_PATH"] = old
 
     def test_sibling_discovery(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

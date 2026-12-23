@@ -11,6 +11,7 @@ _ANTI_BYPASS_SUBSTRINGS = (
     "plugins/chaos-engine/hooks/", ".cursor/hooks.json", ".grok/hooks/", ".claude/settings.json",
     ".codex/hooks.json", ".gemini/settings.json", ".gemini/config/hooks.json",
     ".copilot/hooks/", ".github/hooks/chaos-engine.json", ".agents/hooks.json",
+    ".chaos-engine-state/architect-intake/", ".upgrade-approved",
 )
 _ANTI_BYPASS_PATTERNS = (
     re.compile(r"(?:^|[\s\"'=/\\])hooks\.json\b", re.IGNORECASE),
@@ -25,7 +26,7 @@ _PROTECTED_MARKERS = (
     "/.grok/hooks/", "/.claude/settings.json", "/.codex/hooks.json", "/.gemini/settings.json",
     "/.gemini/config/hooks.json", "/.copilot/hooks/", "/.github/hooks/chaos-engine.json",
     "/.opencode/plugins/", "/.config/opencode/plugins/chaos-engine", "/.agents/hooks.json",
-    "/.chaos-engine/hooks/",
+    "/.chaos-engine/hooks/", "/.chaos-engine-state/architect-intake/", ".upgrade-approved",
 )
 _SAFE_TRACKED_PY_ATTRS = frozenset({
     "write", "writelines", "write_text", "write_bytes", "mkdir", "makedirs", "touch", "open",
