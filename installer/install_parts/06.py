@@ -318,7 +318,7 @@ def _guided_pin(args: argparse.Namespace) -> tuple[Path, str]:
                 if actual_head != resolved:
                     raise ValueError(f"source-commit-mismatch: {source} HEAD is {actual_head}, expected {resolved}")
                 if not getattr(args, "allow_dirty", False):
-                    st_proc = subprocess.run([git, "-C", str(source), "status", "--porcelain"], capture_output=True, text=True, check=False, timeout=30)
+                    st_proc = subprocess.run([git, "-C", str(source), "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, check=False, timeout=30)
                     if st_proc.returncode == 0 and st_proc.stdout.strip():
                         raise ValueError(f"source-tree-dirty: {source} has uncommitted changes (pass --allow-dirty to override)")
     return source, resolved
