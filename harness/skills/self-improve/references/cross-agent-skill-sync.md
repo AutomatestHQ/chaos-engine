@@ -24,3 +24,8 @@ chaos-engine tool skill-sync --export-to /path/to/pack --verify-privacy
 
 - **One repo per scope:** keep generic harness/orchestration/`design-skills` here and domain media/hardware pipelines in their owning repo (no mirror-brain repos).
 - **Archives as evidence:** separate private handoffs from public specs, use neutral placeholders (`the owner`, `<brand>`), and mark archived counts/routes historical on import.
+
+## Dual-Surface Skill Persistence & Untainted Pre-Connector Staging
+
+- **Dual-Surface Persistence (Host Skill Store + Upstream Git PR):** When an agent session runs inside a hosted assistant with a persistent multi-file skill store, persist verified workflow fixes simultaneously to the active host skill directories (preserving 100% of bundled multi-file trees rather than single-file overwrites) and upstream repository branches via Pull Request so neither future sessions nor other hosts regress.
+- **Pre-Connector Untainted Subagent Asset Staging:** On sandboxes where reading confidential cloud storage isolates outbound network egress, fetch public SHA-256-pinned static CLI binaries and public-archive reference assets inside a clean subagent before reading private connector files, and enforce O(1)-disk chunked streaming on 2-core failover workers.
