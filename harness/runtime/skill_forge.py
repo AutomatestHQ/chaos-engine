@@ -6,7 +6,6 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-
 _H = Path(__file__).resolve().parents[1]
 _R = _H.parent
 for _p in (str(_H), str(_R)):
@@ -14,7 +13,6 @@ for _p in (str(_H), str(_R)):
     sys.path.insert(0, _p)
 from runtime import skill_lint  # noqa: E402
 from runtime import self_modify, skill_compress_audit, skill_eval, skill_overlay, skill_overrides, user_paths, yield_stats  # noqa: E402
-
 EXIT_OK, EXIT_FAIL, EXIT_BLOCK, EXIT_INCONCLUSIVE = 0, 1, 2, 3
 TELEMETRY_SCHEMA = "ChaosEngineSkillTelemetryEventV1"
 TELEMETRY_MAX_BYTES, TELEMETRY_MAX_LINES = 2 * 1024 * 1024, 5000
@@ -28,7 +26,6 @@ _TOK = re.compile(r"[a-z0-9_-]{2,}")
 _PICKLE = re.compile(r"(?i)\b(?:import\s+pickle|from\s+pickle|cPickle|pickle\.loads?)\b")
 _LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 _STOP = frozenset({"the", "and", "for", "with", "that", "this", "from", "are", "was", "have", "not", "you"})
-
 def _now() -> str: return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 def _proj(root: Path | None = None) -> Path:
   if root: return Path(root).resolve()
@@ -61,7 +58,6 @@ def _sha_dir(d: Path) -> str:
     if fp.is_file() and not fp.is_symlink() and "__pycache__" not in fp.parts and ".git" not in fp.parts:
       h.update(fp.relative_to(src).as_posix().encode()); h.update(b"\x00"); h.update(fp.read_bytes()); h.update(b"\x00")
   return h.hexdigest()
-
 def gepa_propose(candidates: list[dict[str, Any]], dest: Path | None = None) -> dict[str, Any]:
   clean = [c for c in candidates if int(c.get("privacy_leak_score", 1)) == 0]
   frontier = [c for c in clean if not any(o is not c and float(o.get("quality", 0)) >= float(c.get("quality", 0)) and int(o.get("token_cost", 0) or 0) <= int(c.get("token_cost", 0) or 0) and (float(o.get("quality", 0)) > float(c.get("quality", 0)) or int(o.get("token_cost", 0) or 0) < int(c.get("token_cost", 0) or 0)) for o in clean)]
@@ -70,7 +66,6 @@ def gepa_propose(candidates: list[dict[str, Any]], dest: Path | None = None) -> 
     dp = Path(dest); dp.parent.mkdir(parents=True, exist_ok=True)
     dp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
   return payload
-
 def record_skill_event(project: Path, slug: str, *, intent: str = "", matched_tokens: list[str] | str | None = None, wrong_trigger: bool = False, two_strike: bool = False, gate_code: str = "", l2_bytes_read: int = 0, outcome: str = "ok", correction: str = "") -> dict[str, Any]:
   proj = _proj(project); tp = _tpath(proj)
   fp = hashlib.sha256(_salt(proj) + b":" + intent.encode("utf-8", errors="replace")).hexdigest()[:16]
@@ -82,7 +77,6 @@ def record_skill_event(project: Path, slug: str, *, intent: str = "", matched_to
   blob = ("\n".join(lines) + "\n").encode("utf-8")
   while len(blob) > TELEMETRY_MAX_BYTES and len(lines) > 1: lines = lines[len(lines) // 4:]; blob = ("\n".join(lines) + "\n").encode("utf-8")
   _write0600(tp, blob); return ev
-
 def _load_tel(proj: Path, slug: str | None = None) -> list[dict[str, Any]]:
   tp = _tpath(proj)
   if not tp.is_file(): return []
@@ -93,7 +87,6 @@ def _load_tel(proj: Path, slug: str | None = None) -> list[dict[str, Any]]:
     except json.JSONDecodeError: continue
     if isinstance(r, dict) and (not slug or str(r.get("slug", "")).casefold() == slug.casefold()): out.append(r)
   return out
-
 def compute_telemetry_summary(project: Path, slug: str | None = None) -> dict[str, Any]:
   events = _load_tel(project, slug)
   by: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -107,7 +100,6 @@ def compute_telemetry_summary(project: Path, slug: str | None = None) -> dict[st
     if rsn: due.append(sl)
     skills[sl] = {"uses": u, "wrong_trigger_rate": wr, "two_strike_rate": tr, "repeated_gate_codes": gc, "max_l2_bytes_read": l2, "evolution_due": bool(rsn), "evolution_reasons": rsn}
   return {"schema": TELEMETRY_SCHEMA, "total_events": len(events), "evolution_due": due, "skills": skills}
-
 def _user_dir(proj: Path, slug: str, scope: str = "project") -> Path:
   return (user_paths.home_dir() if scope == "user" else Path(proj).resolve()) / ".chaos-engine-user/skills" / slug
 def _find_skill(proj: Path, slug: str) -> Path | None:
@@ -121,7 +113,6 @@ def _exists_core(proj: Path, slug: str) -> bool:
   return any((p / rel / slug).exists() for rel in ("harness/skills", ".chaos-engine/skills", "skills", "addons")) or bool(skill_overlay.discover_external_skills(p).get(slug))
 def _emit(obj: dict[str, Any], rc: int = EXIT_OK) -> int:
   print(json.dumps(obj, indent=2)); return rc
-
 def cmd_init(args: argparse.Namespace) -> int:
   proj, slug = _proj(args.root), args.slug.strip().casefold()
   if not _SLUG.fullmatch(slug) or len(slug) > 64: return _emit({"ok": False, "error": f"invalid slug: {args.slug!r}"}, EXIT_BLOCK)
@@ -139,7 +130,6 @@ def cmd_init(args: argparse.Namespace) -> int:
   lines = [ln for ln in ptr.read_text(encoding="utf-8", errors="replace").splitlines() if not ln.startswith(f"- `{slug}` ")] if ptr.is_file() else ["# User Overlay Skills", ""]
   lines.append(f"- `{slug}` -> `{sd.as_posix()}`"); ptr.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
   return _emit({"ok": True, "slug": slug, "path": str(sd), "template": args.template, "scope": args.scope})
-
 def _split_chunks(text: str, max_b: int) -> list[str]:
   chunks, cur = [], ""
   for para in re.split(r"\n\s*\n", text.strip()):
@@ -150,7 +140,6 @@ def _split_chunks(text: str, max_b: int) -> list[str]:
     cur = para
   if cur: chunks.append(cur)
   return chunks
-
 def cmd_distill(args: argparse.Namespace) -> int:
   proj, slug, src, spdx = _proj(args.root), args.slug.strip().casefold(), str(args.source).strip(), (args.spdx or "").strip()
   if not _SLUG.fullmatch(slug) or len(slug) > 64: return _emit({"ok": False, "error": "invalid slug"}, EXIT_BLOCK)
@@ -189,7 +178,6 @@ def cmd_distill(args: argparse.Namespace) -> int:
   (od / "SKILL.md").write_text(body, encoding="utf-8")
   lr = skill_lint.lint_skill(od, root=proj, strict_v2=True)
   return _emit({"ok": lr["ok"], "slug": slug, "path": str(od), "spdx": spdx, "references": refs, "lint": lr}, EXIT_OK if lr["ok"] else EXIT_FAIL)
-
 def cmd_harvest(args: argparse.Namespace) -> int:
   proj = _proj(args.root); cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, args.since_days))
   grp: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -208,7 +196,6 @@ def cmd_harvest(args: argparse.Namespace) -> int:
     (pd / "proposal.json").write_text(json.dumps({"proposal_id": pid, "slug": sl, "source": "harvest", "run_count": len(rows), "created_at": _now()}, indent=2) + "\n", encoding="utf-8")
     props.append({"slug": sl, "proposal_id": pid, "path": str(pd), "runs": len(rows)})
   return _emit({"ok": True, "min_runs": args.min_runs, "since_days": args.since_days, "proposals": props})
-
 def cmd_lint(args: argparse.Namespace) -> int:
   proj = _proj(args.root)
   if args.all:
@@ -220,7 +207,6 @@ def cmd_lint(args: argparse.Namespace) -> int:
   if not sd: return _emit({"ok": False, "error": f"skill not found: {args.slug}"}, EXIT_FAIL)
   rep = skill_lint.lint_skill(sd, root=proj, strict_v2=args.strict_v2, enforce_placement=args.enforce_placement, max_zip_entries=args.max_zip_entries)
   return _emit(rep, EXIT_OK if rep["ok"] else EXIT_FAIL)
-
 def cmd_telemetry(args: argparse.Namespace) -> int:
   rep = compute_telemetry_summary(_proj(args.root), args.slug)
   if args.json: print(json.dumps(rep, separators=(",", ":") if args.compact else None, indent=None if args.compact else 2))
@@ -228,7 +214,6 @@ def cmd_telemetry(args: argparse.Namespace) -> int:
     print(f"telemetry events={rep['total_events']} evolution_due={rep['evolution_due']}")
     for sl, i in rep["skills"].items(): print(f"  {sl}: uses={i['uses']} wrong={i['wrong_trigger_rate']} 2strike={i['two_strike_rate']} l2={i['max_l2_bytes_read']}B{' [DUE]' if i['evolution_due'] else ''}")
   return EXIT_OK
-
 def _paired_gate(cases: list[dict[str, Any]]) -> dict[str, Any]:
   reg = gain = disc = tot = 0
   for c in cases:
@@ -239,7 +224,6 @@ def _paired_gate(cases: list[dict[str, Any]]) -> dict[str, Any]:
       elif ws != wo: disc += 1
   dr = (disc / tot) if tot else 1.0
   return {"total": tot, "treatment_regresses": reg, "discriminating": disc, "discriminating_ratio": round(dr, 4), "uplift_excluding_always_pass_both": round((gain / disc) if disc else 0.0, 4), "ok": reg == 0 and (tot == 0 or dr >= 0.25)}
-
 def _mutations(slug: str, md: str) -> list[dict[str, str]]:
   vs, _, body, _ = skill_lint.parse_frontmatter_strict(md)
   desc = vs.get("description", f"Use when running {slug} tasks.")
@@ -248,7 +232,6 @@ def _mutations(slug: str, md: str) -> list[dict[str, str]]:
   b3 = "\n".join(ln for ln in body.splitlines() if not skill_compress_audit.FILLER.match(ln)).strip() + "\n"
   b4 = body if "scripts/precheck.py" in body else body.rstrip() + "\n\nRun `python3 scripts/precheck.py` before mutating state.\n"
   return [{"id": "neg-trigger", "kind": "negative-trigger-sharpen", "description": d1, "body": body}, {"id": "l2-to-l3", "kind": "l2-to-l3-split", "description": desc, "body": b2}, {"id": "filler-trim", "kind": "skill-compress-trim", "description": desc, "body": b3}, {"id": "precheck-stub", "kind": "prose-to-precheck", "description": desc, "body": b4}]
-
 def _evolve_one(proj: Path, slug: str, ep: str | None, model: str) -> tuple[int, dict[str, Any]]:
   sd = _find_skill(proj, slug)
   if not sd: return EXIT_FAIL, {"ok": False, "slug": slug, "error": "skill not found"}
@@ -279,7 +262,6 @@ def _evolve_one(proj: Path, slug: str, ep: str | None, model: str) -> tuple[int,
   sc = {"ok": True, "slug": slug, "proposal_id": pid, "base_sha256": bsha, "candidate_sha256": hashlib.sha256(nmd.encode()).hexdigest(), "mutation": best["kind"], "quality": best["quality"], "baseline_quality": best["baseline_quality"], "wilson_95_lb": best["wilson_95_lb"], "token_cost": best["token_cost"], "paired_assertions": pg, "created_at": _now()}
   (pd / "scorecard.json").write_text(json.dumps(sc, indent=2) + "\n", encoding="utf-8")
   return EXIT_OK, sc
-
 def cmd_evolve(args: argparse.Namespace) -> int:
   proj = _proj(args.root)
   if args.endpoint:
@@ -293,7 +275,6 @@ def cmd_evolve(args: argparse.Namespace) -> int:
     rc, rep = _evolve_one(proj, sl, args.endpoint, args.model); reps.append(rep)
     if rc != EXIT_OK and rc_f == EXIT_OK: rc_f = rc
   return _emit(reps[0] if len(reps) == 1 else {"results": reps}, rc_f)
-
 def _sm_load(proj: Path) -> dict[str, Any]:
   ip = _sdir(proj) / "self-modify/index.json"
   try: d = json.loads(ip.read_text(encoding="utf-8")) if ip.is_file() else {}
@@ -301,7 +282,6 @@ def _sm_load(proj: Path) -> dict[str, Any]:
   return {"archives": d.get("archives", {}), "tombstones": d.get("tombstones", {})}
 def _sm_save(proj: Path, idx: dict[str, Any]) -> None:
   _write0600(_sdir(proj) / "self-modify/index.json", (json.dumps(idx, indent=2) + "\n").encode())
-
 def cmd_promote(args: argparse.Namespace) -> int:
   proj, slug, pid = _proj(args.root), args.slug.strip().casefold(), args.proposal.strip()
   pd = _sdir(proj) / "skill-proposals" / f"{slug}-{pid}"
@@ -330,7 +310,6 @@ def cmd_promote(args: argparse.Namespace) -> int:
   out: dict[str, Any] = {"ok": True, "slug": slug, "proposal_id": pid, "backup": str(ap), "base_sha256": lsha, "candidate_sha256": csha}
   if args.export_portable: out["portable_export"] = skill_overlay.export_portable_skill(sd, Path(args.export_portable))
   return _emit(out)
-
 def cmd_rollback(args: argparse.Namespace) -> int:
   proj, slug = _proj(args.root), args.slug.strip().casefold()
   idx = _sm_load(proj); ents = list(idx["archives"].get(slug, []))
@@ -353,7 +332,6 @@ def cmd_rollback(args: argparse.Namespace) -> int:
   if csha and csha not in idx["tombstones"].setdefault(slug, []): idx["tombstones"][slug].append(csha)
   _sm_save(proj, idx)
   return _emit({"ok": True, "slug": slug, "restored_sha256": ent["base_sha256"], "tombstoned": csha})
-
 def main(argv: list[str] | None = None) -> int:
   ap = argparse.ArgumentParser(prog="chaos-engine tool skill")
   ap.add_argument("--root", type=Path, default=None)
@@ -368,5 +346,4 @@ def main(argv: list[str] | None = None) -> int:
   p = sub.add_parser("rollback"); p.add_argument("slug"); p.add_argument("--to", default=None); p.set_defaults(func=cmd_rollback)
   ns = ap.parse_args(argv)
   return int(ns.func(ns))
-
 if __name__ == "__main__": raise SystemExit(main())

@@ -5,7 +5,6 @@ import argparse, ast, json, math, os, re, sys
 from collections import Counter
 from pathlib import Path
 from typing import Any
-
 _H = Path(__file__).resolve().parents[1]
 _R = _H.parent
 for _p in (str(_H), str(_R)):
@@ -16,7 +15,6 @@ try:
   from runtime import skill_sync  # noqa: E402
 except ImportError:
   skill_sync = None  # type: ignore[assignment]
-
 _SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _FM = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n?(.*)\Z", re.S)
 _LINK = re.compile(r"\[[^\]]*\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
@@ -27,11 +25,9 @@ _EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _SEC = re.compile(r"(?:gh[pousr]_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,})")
 _SKIP = frozenset({".git", "__pycache__", ".DS_Store", ".pytest_cache", ".chaos-engine-state"})
 _SCHEMES = ("http://", "https://", "mailto:", "tel:")
-
 def parse_frontmatter_strict(text: str) -> tuple[dict[str, str], dict[str, str], str, list[str]]:
   m = _FM.match(text)
-  if not m:
-    return {}, {}, text, ["missing or malformed YAML frontmatter delimiters"]
+  if not m: return {}, {}, text, ["missing or malformed YAML frontmatter delimiters"]
   vals: dict[str, str] = {}
   raws: dict[str, str] = {}
   errs: list[str] = []
@@ -53,14 +49,12 @@ def parse_frontmatter_strict(text: str) -> tuple[dict[str, str], dict[str, str],
     else:
       vals[k] = rv[1:-1] if len(rv) >= 2 and rv[0] == rv[-1] and rv[0] in "\"'" else rv
   return vals, raws, m.group(2), errs
-
 def _collisions(slug: str, desc: str, peers: dict[str, str], thr: float) -> list[dict[str, Any]]:
   docs = {slug: _TOK.findall(desc.casefold())}
   for ps, pd in peers.items():
     if ps != slug and pd:
       docs[ps] = _TOK.findall(pd.casefold())
-  if len(docs) < 2 or not docs[slug]:
-    return []
+  if len(docs) < 2 or not docs[slug]: return []
   n = len(docs)
   df: Counter[str] = Counter()
   for ts in docs.values():
@@ -70,12 +64,10 @@ def _collisions(slug: str, desc: str, peers: dict[str, str], thr: float) -> list
     return {t: (c / tot) * (math.log((n + 1) / (df[t] + 1)) + 1.0) for t, c in tf.items()}
   vs = _v(docs[slug])
   ns = math.sqrt(sum(x * x for x in vs.values()))
-  if not ns:
-    return []
+  if not ns: return []
   out = []
   for ps, pts in sorted(docs.items()):
-    if ps == slug or not pts:
-      continue
+    if ps == slug or not pts: continue
     vp = _v(pts)
     np = math.sqrt(sum(x * x for x in vp.values()))
     if np:
@@ -83,7 +75,6 @@ def _collisions(slug: str, desc: str, peers: dict[str, str], thr: float) -> list
       if sim > thr:
         out.append({"peer": ps, "cosine": round(sim, 4)})
   return out
-
 def scan_python_ast_safety(py_path: Path) -> list[str]:
   rel = py_path.name
   try:
@@ -105,24 +96,20 @@ def scan_python_ast_safety(py_path: Path) -> list[str]:
       if any(kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True for kw in nd.keywords):
         out.append(f"unsafe-shell-true: {rel}:{nd.lineno}")
   return out
-
 def count_portable_zip_entries(skill_dir: Path) -> tuple[int, int, int]:
   src, files, dirs = Path(skill_dir).resolve(), 0, set()
   for r, ds, fs in os.walk(src, followlinks=False):
     ds[:] = sorted(d for d in ds if d not in _SKIP and not (Path(r) / d).is_symlink())
     for fn in sorted(fs):
-      if fn in _SKIP or fn.endswith(".pyc"):
-        continue
+      if fn in _SKIP or fn.endswith(".pyc"): continue
       fp = Path(r) / fn
-      if fp.is_symlink() or not fp.is_file():
-        continue
+      if fp.is_symlink() or not fp.is_file(): continue
       par = fp.relative_to(src).parent.as_posix()
       if par != ".":
         parts = par.split("/")
         dirs.update("/".join(parts[:i]) + "/" for i in range(1, len(parts) + 1))
       files += 1
   return files, len(dirs), files + len(dirs)
-
 def _check_privacy(sdir: Path, root: Path | None) -> list[str]:
   if skill_sync is not None and hasattr(skill_sync, "audit_privacy_and_policy"):
     return list(skill_sync.audit_privacy_and_policy(sdir, root=root))
@@ -135,25 +122,20 @@ def _check_privacy(sdir: Path, root: Path | None) -> list[str]:
       if _SEC.search(t):
         errs.append(f"secret-token: {rel}")
   return errs
-
 def _peer_map(root: Path | None, excl: Path | None = None) -> dict[str, str]:
   out: dict[str, str] = {}
-  if not root:
-    return out
+  if not root: return out
   base, ex = Path(root).resolve(), excl.resolve() if excl else None
   for rel in ("harness/skills", "skills", ".chaos-engine-user/skills"):
     sd = base / rel
-    if not sd.is_dir():
-      continue
+    if not sd.is_dir(): continue
     for md in sorted(sd.glob("*/SKILL.md")):
-      if (ex and md.parent.resolve() == ex) or md.is_symlink() or not md.is_file():
-        continue
+      if (ex and md.parent.resolve() == ex) or md.is_symlink() or not md.is_file(): continue
       vs, _, _, _ = parse_frontmatter_strict(md.read_text(encoding="utf-8", errors="replace"))
       nm, ds = (vs.get("name") or md.parent.name).strip().casefold(), vs.get("description", "").strip()
       if nm and ds:
         out.setdefault(nm, ds)
   return out
-
 def lint_skill(skill_dir: Path, *, root: Path | None = _R, strict_v2: bool = False, enforce_placement: bool = False, max_zip_entries: int = 88, cosine_threshold: float = 0.72, peers: dict[str, str] | None = None, check_privacy: bool = True) -> dict[str, Any]:
   sdir = Path(skill_dir).resolve()
   smd = sdir / "SKILL.md"
@@ -216,7 +198,6 @@ def lint_skill(skill_dir: Path, *, root: Path | None = _R, strict_v2: bool = Fal
   if check_privacy:
     errs.extend(_check_privacy(sdir, rr))
   return {"ok": not errs, "slug": name or sdir.name, "path": str(sdir), "errors": errs, "warnings": warns, "metrics": {"skill_md_bytes": len(raw), "description_chars": len(desc), "file_count": fc, "subdir_count": dc, "total_zip_entries": tot, "max_zip_entries": max_zip_entries, "collisions": cols}}
-
 def lint_catalog(dirs: list[Path], *, root: Path | None = _R, strict_v2: bool = False, enforce_placement: bool = False, max_zip_entries: int = 88, cosine_threshold: float = 0.72, check_privacy: bool = True) -> dict[str, Any]:
   pm: dict[str, str] = {}
   for d in dirs:
@@ -228,7 +209,6 @@ def lint_catalog(dirs: list[Path], *, root: Path | None = _R, strict_v2: bool = 
         pm[sl] = ds
   res = [lint_skill(d, root=root, strict_v2=strict_v2, enforce_placement=enforce_placement, max_zip_entries=max_zip_entries, cosine_threshold=cosine_threshold, peers=pm, check_privacy=check_privacy) for d in dirs]
   return {"ok": all(r["ok"] for r in res), "count": len(res), "failed_count": sum(not r["ok"] for r in res), "results": res}
-
 def main(argv: list[str] | None = None) -> int:
   ap = argparse.ArgumentParser(description="Shared pure-stdlib skill validator")
   ap.add_argument("target", nargs="?", type=Path)
@@ -251,6 +231,4 @@ def main(argv: list[str] | None = None) -> int:
     return 2
   print(json.dumps(rep, indent=2))
   return 0 if rep["ok"] else 1
-
-if __name__ == "__main__":
-  raise SystemExit(main())
+if __name__ == "__main__": raise SystemExit(main())

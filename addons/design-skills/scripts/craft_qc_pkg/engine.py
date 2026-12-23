@@ -135,17 +135,17 @@ def cmd_hook(qc, args) -> int:
     failed = poster < args.min_std or change < args.min_change
     return qc.report("hook", qc.FAIL if failed else qc.PASS, poster_std=round(poster, 1), change=round(change, 1))
 def cmd_cutrhythm(qc, args) -> int:
-    frames, fps = lumas(qc, args.file)
-    diffs = [diff(a, b) for a, b in zip(frames, frames[1:])]
-    floor = max(args.cut, 4 * statistics.median(diffs))  # a cut stands out from the film's own motion
-    cuts: list[int] = []
-    for i, d in enumerate(diffs):
-        if d > floor and (not cuts or i + 1 - cuts[-1] > fps * 0.2):  # a fast move spans frames, a cut is one
-            cuts.append(i + 1)
-    edges = [0, *cuts, len(frames)]
-    shots = [round((b - a) / fps, 2) for a, b in zip(edges, edges[1:]) if b > a]
-    longest = max(shots)
-    return qc.report("cutrhythm", qc.FAIL if longest > args.max_shot else qc.PASS, shots=shots, max_shot=args.max_shot)
+  frames, fps = lumas(qc, args.file)
+  diffs = [diff(a, b) for a, b in zip(frames, frames[1:])]
+  floor = max(args.cut, 4 * statistics.median(diffs))
+  cuts: list[int] = []
+  for i, d in enumerate(diffs):
+    if d > floor and (not cuts or i + 1 - cuts[-1] > fps * 0.2):
+      cuts.append(i + 1)
+  edges = [0, *cuts, len(frames)]
+  shots = [round((b - a) / fps, 2) for a, b in zip(edges, edges[1:]) if b > a]
+  longest = max(shots)
+  return qc.report("cutrhythm", qc.FAIL if longest > args.max_shot else qc.PASS, shots=shots, max_shot=args.max_shot)
 LAYOUT_PROPS = r"(?:(?:min-|max-)?(?:width|height)|top|left|right|bottom|margin[\w-]*|padding[\w-]*|inset[\w-]*)"
 UIMOTION = {
     "scale-zero": r"scale(?:3d|X|Y)?\(\s*0(?:\.0+)?\s*(?:[,)])|\bscale\s*:\s*0(?:\.0+)?\s*(?:[,;}]|$)",

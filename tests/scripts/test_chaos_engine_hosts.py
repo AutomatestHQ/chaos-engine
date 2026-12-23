@@ -1,799 +1,463 @@
 """Portable ChaosEngine host adapter tests (#4795)."""
 from __future__ import annotations
-import sys
-import errno
-import hashlib
-import json
-import contextlib
-import os
-import re
-import shutil
-import sqlite3
+import contextlib, errno, hashlib, json, os, re, shutil, sqlite3, sys, tempfile, threading, time, unittest
 import subprocess  # nosec B404 - fixed Git acceptance commands.
-import tempfile
-import threading
-import time
-import unittest
 import unittest.mock as mock
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
-  sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
-  sys.path.insert(0, str(ROOT))
+if _HARNESS.is_dir() and str(_HARNESS) not in sys.path: sys.path.insert(0, str(_HARNESS))
+if str(ROOT) not in sys.path: sys.path.insert(0, str(ROOT))
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
-from runtime.repo_layout import harness_root, hooks_root, manifest_path, plugin_adapters_root, runtime_root, tool_entry, vendor_root, skills_root  # noqa: E402
+from runtime.repo_layout import harness_root, hooks_root, manifest_path, runtime_root, tool_entry, vendor_root, skills_root  # noqa: E402
 from tests.scripts.ce_installed_fixture import load_unregistered  # noqa: E402
 from tests.scripts.overlay_in_temp import lazy_session_overlay  # noqa: E402
 from tests.support.io_helpers import _TD, _TDP, _mk, _rt, _wt  # noqa: E402
-OVERLAY = lazy_session_overlay(ROOT)
-HOSTS = runtime_root(ROOT) / "hosts.py"
-TOOL = tool_entry(ROOT)
-_COPILOT_HOOK_EVENTS = {
-    "sessionStart",
-    "sessionEnd",
-    "userPromptSubmitted",
-    "userPromptTransformed",
-    "preToolUse",
-    "postToolUse",
-    "postToolUseFailure",
-    "permissionRequest",
-    "agentStop",
-    "subagentStart",
-    "subagentStop",
-    "preCompact",
-    "errorOccurred",
-    "notification",
-}
+OVERLAY, HOSTS, TOOL = lazy_session_overlay(ROOT), runtime_root(ROOT) / "hosts.py", tool_entry(ROOT)
+_COPILOT_HOOK_EVENTS = {"sessionStart", "sessionEnd", "userPromptSubmitted", "userPromptTransformed", "preToolUse", "postToolUse", "postToolUseFailure", "permissionRequest", "agentStop", "subagentStart", "subagentStop", "preCompact", "errorOccurred", "notification"}
 _GROK_EVENTS = ("session_start", "subagent_start", "user_prompt_submit", "pre_tool_use", "post_tool_use", "post_tool_use_failure", "stop", "subagent_stop", "session_end")
 _MAVEN_COMMIT = "4475ff6c61f23ea9a93cb6d5665a63235ef2ef36"
-def _mt_st(m, r): return m.maven_tools_cache_status(root=r)["status"]
-def _ms(m, p): return m.mempalace_runtime_status(p)["status"]
-def _ce(t): return _consumer(t, "# ChaosEngine\n", "utf-8")
+_CE, _TP, _SK, _MD, _SQ = ".chaos-engine", ".chaos-engine/tool.py", ".chaos-engine/skills/chaos-engine/SKILL.md", ".chaos-engine-state/mempalace", "sqlite_exact.sqlite3"
+_MM, _MP, _MV, _MKT = "chaosengine-memory", "chaosengine-mempalace", "maven-tools-mcp", "ChaosEngine/client-marketplaces"
+_AG, _CL, _GH, _GM = ".agents/skills/chaos-engine/SKILL.md", ".claude/skills/chaos-engine/SKILL.md", ".github/skills/chaos-engine/SKILL.md", ".gemini/skills/chaos-engine/SKILL.md"
+_MCP, _GSET, _CTOML, _HG, _HD = ".mcp.json", ".gemini/settings.json", ".codex/config.toml", "plugins/chaos-engine/hooks/guard.py", ".chaos-engine/hooks"
+_TX, _WT, _PRE, _POST, _HEN = ".chaos-engine.transaction.json", "CHAOS_ENGINE_GUARD_WAIT_MS", "PreToolUse", "PostToolUse", "hook_event_name"
+_H, _ST, _RR, _CMD, _U8, _DT, _MSV, _HKS = "healthy", "status", "recovery-required", "command", "utf-8", "detail", "mcpServers", "hooks"
+_CW, _AW, _MKL, _MKR, _MKA, _PLL = "commandWindows", "argsWindows", "marketplace list", "marketplace remove", "marketplace add", "plugin list"
+_PLA, _PLR, _MJ, _T1, _T2 = "plugin add", "plugin remove", "marketplace root does not contain a supported manifest", "1" * 40, "2" * 40
+_MKE = "Error: failed to load marketplace(s):"
+_SH_EV = json.dumps({_HEN: _PRE, "tool_name": "Bash"})
+_CE4 = ("chaos-engine", "caveman", "ponytail", "icm-architect")
+_PM2 = ("chaosengine-memory", "chaosengine-mempalace")
+def _mt_st(m, r): return m.maven_tools_cache_status(root=r)[_ST]
+def _ms(m, p): return m.mempalace_runtime_status(p)[_ST]
+def _ce(t): return _consumer(t, "# ChaosEngine\n", _U8)
 def _out(c): return c.stdout + c.stderr
 def _imp(m, p): return m.initialize_mempalace_runtime(p)
-def _inst1(m, p): return m.install(p, core_commit="1" * 40)
+def _inst1(m, p): return m.install(p, core_commit=_T1)
 def _none_map(m): return {k: None for k in m.managed_paths()}
-def _hosts():
-  return load_unregistered("chaos_engine_hosts", HOSTS)
-def _tool():
-  return load_unregistered("chaos_engine_tool", TOOL)
+def _hosts(): return load_unregistered("chaos_engine_hosts", HOSTS)
+def _tool(): return load_unregistered("chaos_engine_tool", TOOL)
 def _rj(p: Path): return json.loads(_rt(p))
 def _wj(p: Path, obj, **kw): return _wt(p, json.dumps(obj, **kw))
-def _mk_wt(p: Path, text: str) -> Path:
-  _mk(p.parent); _wt(p, text); return p
-def _mock_json(value, returncode: int = 0, stderr: str = ""):
-  return mock.Mock(returncode=returncode, stdout=json.dumps(value), stderr=stderr)
-def _cp_json(payload, returncode: int = 0):
-  return subprocess.CompletedProcess([], returncode, json.dumps(payload), "")
-def _rpc_ok() -> mock.Mock:
-  return mock.Mock(returncode=0, stdout="\n".join(json.dumps({"jsonrpc": "2.0", "id": i, "result": r}) for i, r in ((1, {}), (2, {"tools": []}))) + "\n")
-def _write_receipt(m, p: Path, r: dict) -> None:
-  p.joinpath(m.RECEIPT_NAME).write_bytes(m.receipt_bytes(r, p))
-def _up(m, before, after, current):
-  return m.upgrade_before_images(Path("."), before, after, current)
+def _mk_wt(p: Path, text: str) -> Path: _mk(p.parent); _wt(p, text); return p
+def _mock_json(v, rc: int = 0, err: str = ""): return mock.Mock(returncode=rc, stdout=json.dumps(v), stderr=err)
+def _cp_json(p, rc: int = 0): return subprocess.CompletedProcess([], rc, json.dumps(p), "")
+def _rpc_ok() -> mock.Mock: return mock.Mock(returncode=0, stdout="\n".join(json.dumps({"jsonrpc": "2.0", "id": i, "result": r}) for i, r in ((1, {}), (2, {"tools": []}))) + "\n")
+def _write_receipt(m, p: Path, r: dict) -> None: p.joinpath(m.RECEIPT_NAME).write_bytes(m.receipt_bytes(r, p))
+def _up(m, b, a, c): return m.upgrade_before_images(Path("."), b, a, c)
+def _git(*args, **kw): return subprocess.run(["git", *args], **kw)  # nosec B603 B607 - fixed git argv on temp fixture.
+def _bash(cmd, cwd, inp, env): return subprocess.run(["bash", "-c", cmd], cwd=cwd, input=inp, capture_output=True, env=env, check=False)  # nosec B603 B607
+def _w_tool(p: Path): _mk_wt(p / _TP, "# owned\n")
+def _stg(tmp, m, name="staging-unique"):
+  s = Path(tmp) / name
+  return s, _jar_receipt(s / f"{_MV}-{m.MAVEN_TOOLS_MCP_VERSION}.jar", m.MAVEN_TOOLS_MCP_VERSION, m.MAVEN_TOOLS_MCP_COMMIT, name=m.MAVEN_TOOLS_MCP_RECEIPT)
 def _jar_receipt(jar: Path, version: str = "3.2.0", commit: str = _MAVEN_COMMIT, *, name: str = "install-receipt.json", sha: str | None = None, data: bytes = b"jar") -> Path:
-  _mk(jar.parent)
-  jar.write_bytes(data)
+  _mk(jar.parent); jar.write_bytes(data)
   _wj(jar.with_name(name), {"version": version, "commit": commit, "jar": jar.name, "sha256": sha if sha is not None else hashlib.sha256(data).hexdigest()})
   return jar
 def _maven_cache(m, base: Path, *, sha: str | None = None, data: bytes = b"jar") -> tuple[Path, Path, Path]:
   ver = base / m.MAVEN_TOOLS_MCP_VERSION
-  return base, ver, _jar_receipt(ver / f"maven-tools-mcp-{m.MAVEN_TOOLS_MCP_VERSION}.jar", m.MAVEN_TOOLS_MCP_VERSION, m.MAVEN_TOOLS_MCP_COMMIT, name=m.MAVEN_TOOLS_MCP_RECEIPT, sha=sha, data=data)
+  return base, ver, _jar_receipt(ver / f"{_MV}-{m.MAVEN_TOOLS_MCP_VERSION}.jar", m.MAVEN_TOOLS_MCP_VERSION, m.MAVEN_TOOLS_MCP_COMMIT, name=m.MAVEN_TOOLS_MCP_RECEIPT, sha=sha, data=data)
 def _plugin_manifest(project: Path, name: str = "chaos-engine", version: str = "1.0.7") -> Path:
   return _mk_wt(project / f"plugins/{name}/.codex-plugin/plugin.json", json.dumps({"name": name, "version": version}))
 def _fake_codex_runner(m, project: Path, root: Path, mkt: str, state: dict, calls: list | None = None, *, remove_check=None, list_err=None):
   def runner(command, **_options):
-    if calls is not None:
-      calls.append(list(command))
+    if calls is not None: calls.append(list(command))
     joined = " ".join(command[1:])
-    if "marketplace list" in joined:
-      if list_err is not None and (err := list_err()) is not None:
-        return err
+    if _MKL in joined:
+      if list_err is not None and (err := list_err()) is not None: return err
       value = {"marketplaces": [{"name": mkt, "root": str(root)}] if state["marketplace"] else []}
-    elif "marketplace remove" in joined:
-      remove_check(command) if remove_check else state.__setitem__("marketplace", False)
-      value = {}
-    elif "marketplace add" in joined:
-      state["marketplace"] = True
-      value = {}
-    elif "plugin list" in joined:
+    elif _MKR in joined:
+      remove_check(command) if remove_check else state.__setitem__("marketplace", False); value = {}
+    elif _MKA in joined: state["marketplace"] = True; value = {}
+    elif _PLL in joined:
       cs = m.activation_plugins(project, mkt)
       value = {"installed": [{"pluginId": cs[n]["id"], "version": cs[n]["version"], "installed": True, "enabled": True, "source": {"path": str(root / f"plugins/{n}")}} for n in state["plugins"]], "available": []}
-    elif "plugin add" in joined:
-      state["plugins"].add(next(item for item in command if "@" in item).split("@", 1)[0])
-      value = {}
-    else:
-      raise AssertionError(command)
+    elif _PLA in joined: state["plugins"].add(next(i for i in command if "@" in i).split("@", 1)[0]); value = {}
+    else: raise AssertionError(command)
     return _mock_json(value)
   return runner
-def _consumer(tmp: str, text: str = '# C\n', enc: str = 'utf-8') -> Path:
-  p = Path(tmp) / 'consumer'
-  s = p / '.chaos-engine' / 'skills' / 'chaos-engine' / 'SKILL.md'
-  s.parent.mkdir(parents=True)
-  s.write_text(text, encoding=enc)
-  return p
+def _consumer(tmp: str, text: str = '# C\n', enc: str = _U8) -> Path:
+  p = Path(tmp) / 'consumer'; s = p / _SK; s.parent.mkdir(parents=True); s.write_text(text, encoding=enc); return p
 class _TmpConsumer:
-  def __init__(self, text: str = '# C\n', enc: str = 'utf-8'):
-    self._t, self._text, self._enc = _TD(), text, enc
+  def __init__(self, text: str = '# C\n', enc: str = _U8): self._t, self._text, self._enc = _TD(), text, enc
   def __enter__(self) -> Path:
     root = self._t.__enter__()
-    try:
-      return _consumer(root, self._text, self._enc)
-    except BaseException:
-      self._t.__exit__(*sys.exc_info())
-      raise
-  def __exit__(self, *exc):
-    return self._t.__exit__(*exc)
+    try: return _consumer(root, self._text, self._enc)
+    except BaseException: self._t.__exit__(*sys.exc_info()); raise
+  def __exit__(self, *exc): return self._t.__exit__(*exc)
 def create_sqlite_exact_state(path: Path) -> None:
-  database = sqlite3.connect(path)
+  db = sqlite3.connect(path)
   try:
-    database.executescript(
-        """
-            PRAGMA journal_mode=WAL;
-            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-            CREATE TABLE collections (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL UNIQUE,
-                dimension INTEGER,
-                created_at TEXT NOT NULL
-            );
-            CREATE TABLE documents (
-                collection_id INTEGER NOT NULL,
-                id TEXT NOT NULL,
-                document TEXT NOT NULL,
-                metadata_json TEXT NOT NULL,
-                embedding BLOB NOT NULL,
-                dim INTEGER NOT NULL,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                PRIMARY KEY (collection_id, id),
-                FOREIGN KEY(collection_id) REFERENCES collections(id) ON DELETE CASCADE
-            );
-            CREATE INDEX idx_documents_collection ON documents(collection_id);
-            INSERT INTO collections(name, created_at)
-            VALUES ('mempalace_drawers', '2026-08-15T00:00:00Z');
-            """
-    )
-    database.commit()
-  finally:
-    database.close()
+    db.executescript("PRAGMA journal_mode=WAL;CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);CREATE TABLE collections(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE,dimension INTEGER,created_at TEXT NOT NULL);CREATE TABLE documents(collection_id INTEGER NOT NULL,id TEXT NOT NULL,document TEXT NOT NULL,metadata_json TEXT NOT NULL,embedding BLOB NOT NULL,dim INTEGER NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(collection_id,id),FOREIGN KEY(collection_id) REFERENCES collections(id) ON DELETE CASCADE);CREATE INDEX idx_documents_collection ON documents(collection_id);INSERT INTO collections(name,created_at) VALUES('mempalace_drawers','2026-08-15T00:00:00Z');")
+    db.commit()
+  finally: db.close()
 def create_chroma_state(path: Path) -> None:
-  database = sqlite3.connect(path)
+  db = sqlite3.connect(path)
   try:
-    database.executescript(
-        """
-            CREATE TABLE collections (
-                id TEXT PRIMARY KEY, name TEXT NOT NULL, dimension INTEGER,
-                database_id TEXT NOT NULL, config_json_str TEXT, schema_str TEXT
-            );
-            CREATE TABLE segments (
-                id TEXT PRIMARY KEY, type TEXT NOT NULL, scope TEXT NOT NULL,
-                collection TEXT NOT NULL
-            );
-            CREATE TABLE embeddings_queue (
-                seq_id INTEGER PRIMARY KEY, created_at TIMESTAMP NOT NULL,
-                operation INTEGER NOT NULL, topic TEXT NOT NULL, id TEXT NOT NULL,
-                vector BLOB, encoding TEXT, metadata TEXT
-            );
-            """
-    )
-    database.commit()
-  finally:
-    database.close()
+    db.executescript("CREATE TABLE collections(id TEXT PRIMARY KEY,name TEXT NOT NULL,dimension INTEGER,database_id TEXT NOT NULL,config_json_str TEXT,schema_str TEXT);CREATE TABLE segments(id TEXT PRIMARY KEY,type TEXT NOT NULL,scope TEXT NOT NULL,collection TEXT NOT NULL);CREATE TABLE embeddings_queue(seq_id INTEGER PRIMARY KEY,created_at TIMESTAMP NOT NULL,operation INTEGER NOT NULL,topic TEXT NOT NULL,id TEXT NOT NULL,vector BLOB,encoding TEXT,metadata TEXT);")
+    db.commit()
+  finally: db.close()
 _WITH_MCP = None
 def setUpModule():
   global _WITH_MCP
-  import os as _os
-  from unittest import mock as _mock
-  _WITH_MCP = _mock.patch.dict(_os.environ, {"CHAOS_ENGINE_WITH_MCP": "1"})
+  _WITH_MCP = mock.patch.dict(os.environ, {"CHAOS_ENGINE_WITH_MCP": "1"})
   _WITH_MCP.start()
 def tearDownModule():
-  if _WITH_MCP is not None:
-    _WITH_MCP.stop()
+  if _WITH_MCP is not None: _WITH_MCP.stop()
 class ChaosEngineHostsTest(unittest.TestCase):
   def test_hook_receipt_reports_exact_hash_trust_and_restart_only_on_change(self):
-    module = _hosts()
-    with _TD() as temporary:
-      project = _ce(temporary)
-      first = _inst1(module, project)
+    m = _hosts()
+    with _TD() as t:
+      p = _ce(t); first = _inst1(m, p)
       self.assertTrue(first["restartRequired"])
       self.assertEqual("review-required", first["hookTrust"])
       self.assertTrue(first["changedHooks"])
       self.assertEqual(set(first["hookHashes"]), set(first["changedHooks"]))
-      for digest in first["hookHashes"].values():
-        self.assertRegex(digest, r"^[0-9a-f]{64}$")
-      second = _inst1(module, project)
+      for digest in first["hookHashes"].values(): self.assertRegex(digest, r"^[0-9a-f]{64}$")
+      second = _inst1(m, p)
       self.assertFalse(second["restartRequired"])
       self.assertEqual([], second["changedHooks"])
       self.assertEqual(first["hookHashes"], second["hookHashes"])
-      status = module.verify(project)
-      self.assertEqual("review-required", status["hookTrust"])
-      self.assertFalse(status["restartRequired"])
-      self.assertEqual(second["hookHashes"], status["hookHashes"])
+      st = m.verify(p)
+      self.assertEqual("review-required", st["hookTrust"])
+      self.assertFalse(st["restartRequired"])
+      self.assertEqual(second["hookHashes"], st["hookHashes"])
   def test_grok_runtime_requires_trust_and_complete_loaded_lifecycle(self):
-    module = _hosts()
-    healthy = {"projectTrusted": True, "hooks": [{"event": event, "target": "python3 .chaos-engine/hooks/guard.py"} for event in _GROK_EVENTS]}
-    with _TDP() as project:
-      for payload, expected in ((healthy, "healthy"), ({**healthy, "projectTrusted": False}, "sync-advisory"), ({**healthy, "hooks": healthy["hooks"][:-1]}, "sync-advisory")):
+    m = _hosts()
+    healthy = {"projectTrusted": True, _HKS: [{"event": e, "target": "python3 .chaos-engine/hooks/guard.py"} for e in _GROK_EVENTS]}
+    with _TDP() as p:
+      for payload, exp in ((healthy, _H), ({**healthy, "projectTrusted": False}, "sync-advisory"), ({**healthy, _HKS: healthy[_HKS][:-1]}, "sync-advisory")):
         calls = []
-        state = module.grok_runtime_status(project, executable="grok", runner=lambda command, **kwargs: calls.append((command, kwargs)) or _cp_json(payload))
-        self.assertEqual(expected, state["status"])
+        st = m.grok_runtime_status(p, executable="grok", runner=lambda c, **kw: calls.append((c, kw)) or _cp_json(payload))
+        self.assertEqual(exp, st[_ST])
         self.assertEqual(["grok", "inspect", "--json"], calls[0][0])
         self.assertNotIn("--trust", calls[0][0])
-        if payload.get("projectTrusted") is not True:
-          self.assertIn("/hooks-trust", state["detail"])
-        elif expected == "sync-advisory":
-          self.assertNotIn("/hooks-trust", state["detail"])
-      failed = module.grok_runtime_status(project, executable="grok", runner=lambda *_a, **_k: _cp_json({}, 1))
-      self.assertEqual("failed", failed["status"])
+        if payload.get("projectTrusted") is not True: self.assertIn("/hooks-trust", st[_DT])
+        elif exp == "sync-advisory": self.assertNotIn("/hooks-trust", st[_DT])
+      failed = m.grok_runtime_status(p, executable="grok", runner=lambda *_a, **_k: _cp_json({}, 1))
+      self.assertEqual("failed", failed[_ST])
       self.assertEqual("CE_GROK_INSPECT_FAILED", failed["code"])
       self.assertIs(False, failed["hooksLoaded"])
-      self.assertNotIn("/hooks-trust", failed["detail"])
+      self.assertNotIn("/hooks-trust", failed[_DT])
   def test_grok_runtime_treats_launch_py_hooks_as_loaded_when_trusted(self):
     """#8102: current hook commands call launch.py, not guard.py."""
-    module = _hosts()
-    command = module.chaos_guard_locator_command(windows=False, host="grok")
-    self.assertNotIn("guard.py", command)
-    self.assertIn("launch.py", command)
-    healthy = {"projectTrusted": True, "hooks": [{"event": event, "target": command} for event in _GROK_EVENTS]}
-    with _TDP() as project:
-      state = module.grok_runtime_status(project, executable="grok", runner=lambda command, **kwargs: _cp_json(healthy))
-      self.assertEqual("healthy", state["status"])
-      self.assertNotIn("/hooks-trust", str(state.get("detail") or ""))
+    m = _hosts(); cmd = m.chaos_guard_locator_command(windows=False, host="grok")
+    self.assertNotIn("guard.py", cmd); self.assertIn("launch.py", cmd)
+    healthy = {"projectTrusted": True, _HKS: [{"event": e, "target": cmd} for e in _GROK_EVENTS]}
+    with _TDP() as p:
+      st = m.grok_runtime_status(p, executable="grok", runner=lambda _c, **_k: _cp_json(healthy))
+      self.assertEqual(_H, st[_ST]); self.assertNotIn("/hooks-trust", str(st.get(_DT) or ""))
       for dropped in _GROK_EVENTS:
-        kept = [hook for hook in healthy["hooks"] if hook["event"] != dropped]
-        incomplete = module.grok_runtime_status(project, executable="grok", runner=lambda command, kept=kept, **kwargs: _cp_json({**healthy, "hooks": kept}))
-        self.assertEqual("sync-advisory", incomplete["status"], dropped)
-        self.assertIn(dropped, incomplete["detail"])
-        self.assertNotIn("/hooks-trust", incomplete["detail"])
+        kept = [h for h in healthy[_HKS] if h["event"] != dropped]
+        inc = m.grok_runtime_status(p, executable="grok", runner=lambda _c, kept=kept, **_k: _cp_json({**healthy, _HKS: kept}))
+        self.assertEqual("sync-advisory", inc[_ST], dropped)
+        self.assertIn(dropped, inc[_DT])
+        self.assertNotIn("/hooks-trust", inc[_DT])
   def test_grok_unbound_root_reports_pretool_hook_and_missing_rules(self):
-    module = _hosts()
-    command = "python3 .chaos-engine/hooks/launch.py grok"
-    with _TDP() as project:
-      loaded = {"projectRoot": None, "projectTrusted": False, "hooks": [{"event": "PreToolUse", "target": command}], "rules": [".grok/rules/other.md"], }
-      state = module.grok_runtime_status(project, executable="grok", runner=lambda *_a, **_k: _cp_json(loaded))
-      self.assertEqual("failed", state["status"])
-      self.assertEqual("CE_GROK_PROJECT_UNBOUND", state["code"])
-      self.assertIs(True, state["hooksLoaded"])
-      self.assertNotIn("/hooks-trust", state["detail"])
-      self.assertIn("rules were not loaded", state["detail"])
-      listed = module.grok_runtime_status(project, executable="grok", runner=lambda *_a, **_k: _cp_json({**loaded, "rules": ["AGENTS.md"]}))
+    m = _hosts()
+    with _TDP() as p:
+      loaded = {"projectRoot": None, "projectTrusted": False, _HKS: [{"event": _PRE, "target": "python3 .chaos-engine/hooks/launch.py grok"}], "rules": [".grok/rules/other.md"]}
+      st = m.grok_runtime_status(p, executable="grok", runner=lambda *_a, **_k: _cp_json(loaded))
+      self.assertEqual("failed", st[_ST])
+      self.assertEqual("CE_GROK_PROJECT_UNBOUND", st["code"])
+      self.assertIs(True, st["hooksLoaded"])
+      self.assertNotIn("/hooks-trust", st[_DT])
+      self.assertIn("rules were not loaded", st[_DT])
+      listed = m.grok_runtime_status(p, executable="grok", runner=lambda *_a, **_k: _cp_json({**loaded, "rules": ["AGENTS.md"]}))
       self.assertIs(True, listed["hooksLoaded"])
-      self.assertNotIn("rules were not loaded", listed["detail"])
-      self.assertNotIn("/hooks-trust", listed["detail"])
+      self.assertNotIn("rules were not loaded", listed[_DT])
+      self.assertNotIn("/hooks-trust", listed[_DT])
   def test_grok_user_hook_merges_pretooluse_under_temp_home(self):
-    module = _hosts()
-    with _TD() as temporary:
-      home = Path(temporary)
-      project = home / "workspace"
-      launch_dir = project / ".chaos-engine" / "hooks"
-      launch_dir.mkdir(parents=True)
-      shutil.copy(hooks_root(ROOT) / "launch.py", launch_dir / "launch.py")
-      bare = home / "bare"
-      bare.mkdir()
+    m = _hosts()
+    with _TD() as t:
+      home = Path(t); proj = home / "workspace"; ld = proj / _HD; ld.mkdir(parents=True)
+      shutil.copy(hooks_root(ROOT) / "launch.py", ld / "launch.py")
+      bare = home / "bare"; bare.mkdir()
       with mock.patch.dict(os.environ, {}, clear=False):
         os.environ.pop("GROK_HOME", None)
-        missing = module.sync_grok_user_hooks(bare, home=home / "no-launch")
-        created = module.sync_grok_user_hooks(project, home=home)
-        again = module.sync_grok_user_hooks(project, home=home)
-      self.assertEqual("skipped", missing["status"])
-      self.assertEqual("launch-missing", missing["detail"])
-      self.assertFalse((home / "no-launch" / ".grok" / "hooks" / "chaos-engine.json").exists())
-      path = home / ".grok" / "hooks" / "chaos-engine.json"
-      self.assertEqual("healthy", created["status"])
-      self.assertEqual(str(path), created["path"])
-      self.assertTrue(created["changed"])
-      self.assertFalse(again["changed"])
-      document = json.loads(_rt(path))
-      self.assertEqual({"PreToolUse"}, set(document["hooks"]))
-      command = document["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
-      self.assertIn("--layer", command)
-      self.assertIn("user", command)
-      self.assertIn("PreToolUse", command)
-      self.assertNotIn("exit 2", command)
-      outside = home / "outside"
-      outside.mkdir()
+        missing = m.sync_grok_user_hooks(bare, home=home / "no-launch")
+        created = m.sync_grok_user_hooks(proj, home=home)
+        again = m.sync_grok_user_hooks(proj, home=home)
+      self.assertEqual("skipped", missing[_ST])
+      self.assertEqual("launch-missing", missing[_DT])
+      self.assertFalse((home / "no-launch" / ".grok/hooks/chaos-engine.json").exists())
+      path = home / ".grok/hooks/chaos-engine.json"
+      self.assertEqual(_H, created[_ST]); self.assertEqual(str(path), created["path"])
+      self.assertTrue(created["changed"]); self.assertFalse(again["changed"])
+      doc = _rj(path)
+      self.assertEqual({_PRE}, set(doc[_HKS]))
+      cmd = doc[_HKS][_PRE][0][_HKS][0][_CMD]
+      self.assertIn("--layer", cmd); self.assertIn("user", cmd); self.assertIn(_PRE, cmd); self.assertNotIn("exit 2", cmd)
+      outside = home / "outside"; outside.mkdir()
       env = os.environ.copy()
-      for key in ("CHAOS_ENGINE_USER_PAYLOAD", "GROK_HOOK_EVENT", "CLAUDE_CODE_ENTRYPOINT", "CURSOR_TRACE_ID"):
-        env.pop(key, None)
-      missed = subprocess.run(["bash", "-c", command], cwd=outside, input=b"{}", capture_output=True, env=env, check=False)
-      self.assertEqual(0, missed.returncode, missed.stderr.decode(errors="replace"))
-      self.assertNotIn(b"block", missed.stdout)
-      bound = home / "bound"
-      guard_dir = bound / ".chaos-engine" / "hooks"
-      guard_dir.mkdir(parents=True)
-      shutil.copy(hooks_root(ROOT) / "launch.py", guard_dir / "launch.py")
-      _wt(bound / ".chaos-engine" / "install.py", "print('project')\n")
+      for k in ("CHAOS_ENGINE_USER_PAYLOAD", "GROK_HOOK_EVENT", "CLAUDE_CODE_ENTRYPOINT", "CURSOR_TRACE_ID"): env.pop(k, None)
+      missed = _bash(cmd, outside, b"{}", env)
+      self.assertEqual(0, missed.returncode, missed.stderr.decode(errors="replace")); self.assertNotIn(b"block", missed.stdout)
+      bound = home / "bound"; gd = bound / _HD; gd.mkdir(parents=True)
+      shutil.copy(hooks_root(ROOT) / "launch.py", gd / "launch.py")
+      _wt(bound / _CE / "install.py", "print('project')\n")
       log = bound / "guard-log"
-      (guard_dir / "guard.py").write_text(
-          "import json, sys\n"
-          "from pathlib import Path\n"
-          "try:\n"
-          "    event = json.loads(sys.stdin.read() or '{}').get('hook_event_name') or ''\n"
-          "except ValueError:\n"
-          "    event = ''\n"
-          f"Path({str(log)!r}).open('a', encoding='utf-8').write(event + '\\n')\n"
-          "print('{\"decision\": \"allow\"}')\n",
-          encoding="utf-8",
-      )
-      ran = subprocess.run(["bash", "-c", command], cwd=bound, input=b"{}", capture_output=True, env=env, check=False)
-      self.assertEqual(0, ran.returncode, ran.stderr.decode(errors="replace"))
-      self.assertFalse(log.is_file())
-      project_doc = json.loads(module.lifecycle_hooks_document("grok").decode())
-      start_command = project_doc["hooks"]["SessionStart"][0]["hooks"][0]["command"]
-      pre_command = project_doc["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
-      self.assertIn(" SessionStart", start_command)
-      self.assertNotIn(" SessionStart", pre_command)
+      _wt(gd / "guard.py", f"import json, sys\nfrom pathlib import Path\ntry:\n event = json.loads(sys.stdin.read() or '{{}}').get('hook_event_name') or ''\nexcept ValueError:\n event = ''\nPath({str(log)!r}).open('a', encoding='utf-8').write(event + '\\n')\nprint('{{\"decision\": \"allow\"}}')\n")
+      ran = _bash(cmd, bound, b"{}", env)
+      self.assertEqual(0, ran.returncode, ran.stderr.decode(errors="replace")); self.assertFalse(log.is_file())
+      pdoc = json.loads(m.lifecycle_hooks_document("grok").decode())
+      scmd, pcmd = pdoc[_HKS]["SessionStart"][0][_HKS][0][_CMD], pdoc[_HKS][_PRE][0][_HKS][0][_CMD]
+      self.assertIn(" SessionStart", scmd); self.assertNotIn(" SessionStart", pcmd)
       payload = json.dumps({"session_id": "sess-276", "cwd": str(bound)}).encode()
-      started = subprocess.run(["bash", "-c", start_command], cwd=bound, input=payload, capture_output=True, env=env, check=False)
-      layer = bound / ".chaos-engine-state" / "sessions" / "sess-276.layer"
+      started = _bash(scmd, bound, payload, env)
+      layer = bound / ".chaos-engine-state/sessions/sess-276.layer"
       self.assertEqual(0, started.returncode, started.stderr.decode(errors="replace"))
-      self.assertTrue(layer.is_file())
-      self.assertEqual("project\n", _rt(layer))
+      self.assertTrue(layer.is_file()); self.assertEqual("project\n", _rt(layer))
       _wt(log, "")
-      project_pre = subprocess.run(["bash", "-c", pre_command], cwd=bound, input=json.dumps({"session_id": "sess-276", "hook_event_name": "PreToolUse", "cwd": str(bound)}).encode(), capture_output=True, env=env, check=False)
-      self.assertEqual(0, project_pre.returncode, project_pre.stderr.decode(errors="replace"))
-      self.assertEqual(["PreToolUse"], _rt(log).splitlines())
-      deferred = subprocess.run(["bash", "-c", command], cwd=bound, input=payload, capture_output=True, env=env, check=False)
-      self.assertEqual(0, deferred.returncode, deferred.stderr.decode(errors="replace"))
-      self.assertEqual(["PreToolUse"], _rt(log).splitlines())
-      foreign = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "user-hook"}]}], "PreToolUse": document["hooks"]["PreToolUse"], }}
-      _wj(path, foreign)
+      ppre = _bash(pcmd, bound, json.dumps({"session_id": "sess-276", _HEN: _PRE, "cwd": str(bound)}).encode(), env)
+      self.assertEqual(0, ppre.returncode, ppre.stderr.decode(errors="replace")); self.assertEqual([_PRE], _rt(log).splitlines())
+      deferred = _bash(cmd, bound, payload, env)
+      self.assertEqual(0, deferred.returncode, deferred.stderr.decode(errors="replace")); self.assertEqual([_PRE], _rt(log).splitlines())
+      _wj(path, {_HKS: {"SessionStart": [{_HKS: [{"type": _CMD, _CMD: "user-hook"}]}], _PRE: doc[_HKS][_PRE]}})
       with mock.patch.dict(os.environ, {}, clear=False):
-        os.environ.pop("GROK_HOME", None)
-        merged_state = module.sync_grok_user_hooks(project, home=home)
-      merged = json.loads(_rt(path))
-      self.assertEqual("user-hook", merged["hooks"]["SessionStart"][0]["hooks"][0]["command"])
-      self.assertIn("PreToolUse", merged["hooks"])
-      self.assertEqual(1, len(merged["hooks"]["PreToolUse"]))
-      self.assertEqual("healthy", merged_state["status"])
-      grok_home = home / "grok-home"
-      with mock.patch.dict(os.environ, {"GROK_HOME": str(grok_home)}):
-        env_state = module.sync_grok_user_hooks(project, home=home / "ignored")
-      self.assertEqual(str(grok_home / "hooks" / "chaos-engine.json"), env_state["path"])
-      env_doc = _rj(grok_home / "hooks" / "chaos-engine.json")
-      self.assertEqual({"PreToolUse"}, set(env_doc["hooks"]))
+        os.environ.pop("GROK_HOME", None); mst = m.sync_grok_user_hooks(proj, home=home)
+      merged = _rj(path)
+      self.assertEqual("user-hook", merged[_HKS]["SessionStart"][0][_HKS][0][_CMD])
+      self.assertIn(_PRE, merged[_HKS]); self.assertEqual(1, len(merged[_HKS][_PRE])); self.assertEqual(_H, mst[_ST])
+      gh = home / "grok-home"
+      with mock.patch.dict(os.environ, {"GROK_HOME": str(gh)}): est = m.sync_grok_user_hooks(proj, home=home / "ignored")
+      self.assertEqual(str(gh / "hooks/chaos-engine.json"), est["path"])
+      self.assertEqual({_PRE}, set(_rj(gh / "hooks/chaos-engine.json")[_HKS]))
   def test_grok_user_plugin_skips_when_manifest_missing(self):
-    module = _hosts()
-    with _TDP() as project:
-      decoy = project / "plugins" / "chaos-engine" / ".codex-plugin"
-      decoy.mkdir(parents=True)
-      _wt(decoy / "plugin.json", "{}\n")
+    m = _hosts()
+    with _TDP() as p:
+      _mk_wt(p / "plugins/chaos-engine/.codex-plugin/plugin.json", "{}\n")
       calls = []
-      def runner(command, **kwargs):
-        calls.append(command)
-        return subprocess.CompletedProcess(command, 0, "", "")
-      state = module.sync_grok_user_plugin(project, home=project / "home", executable="/usr/bin/grok", runner=runner)
-      self.assertEqual({"status": "skipped", "detail": "plugin-missing", "path": str(project / "agent-plugins" / "chaos-engine")}, state)
+      st = m.sync_grok_user_plugin(p, home=p / "home", executable="/usr/bin/grok", runner=lambda c, **_k: (calls.append(c), subprocess.CompletedProcess(c, 0, "", ""))[1])
+      self.assertEqual({_ST: "skipped", _DT: "plugin-missing", "path": str(p / "agent-plugins/chaos-engine")}, st)
       self.assertEqual([], calls)
   def test_codex_hook_file_is_configured_not_active(self):
     """#8103: a generated hooks.json is not evidence the hook ran."""
-    module = _hosts()
-    document = json.loads(module.lifecycle_hooks_document("codex"))
-    with _TD() as temporary:
-      project = Path(temporary)
-      (project / ".codex").mkdir()
-      _wj(project / ".codex" / "hooks.json", document)
-      configured = module.codex_hook_status(project)
-      self.assertEqual("configured", configured["status"])
-      self.assertIn("/hooks", configured["detail"])
-      self.assertNotIn("activated", configured["status"])
-      disabled = module.codex_hook_status(project, config_texts=("[features]\nhooks = false\n",))
-      self.assertEqual("disabled", disabled["status"])
-      self.assertIn("hooks = true", disabled["detail"])
-      alias = module.codex_hook_status(project, config_texts=("[features]\ncodex_hooks = false\n",))
-      self.assertEqual("disabled", alias["status"])
-      self.assertIn("hooks = true", alias["detail"])
-      _wt(project / ".codex" / "hooks.json", "{")
-      unsupported = module.codex_hook_status(project)
-      self.assertEqual("unsupported", unsupported["status"])
-      self.assertIn("not valid JSON", unsupported["detail"])
-      absent = module.codex_hook_status(Path(temporary) / "empty")
-      self.assertEqual("absent", absent["status"])
+    m = _hosts(); doc = json.loads(m.lifecycle_hooks_document("codex"))
+    with _TD() as t:
+      p = Path(t); _mk_wt(p / ".codex/hooks.json", json.dumps(doc))
+      cfg = m.codex_hook_status(p)
+      self.assertEqual("configured", cfg[_ST]); self.assertIn("/hooks", cfg[_DT]); self.assertNotIn("activated", cfg[_ST])
+      d = m.codex_hook_status(p, config_texts=("[features]\nhooks = false\n",))
+      self.assertEqual("disabled", d[_ST]); self.assertIn("hooks = true", d[_DT])
+      a = m.codex_hook_status(p, config_texts=("[features]\ncodex_hooks = false\n",))
+      self.assertEqual("disabled", a[_ST]); self.assertIn("hooks = true", a[_DT])
+      _wt(p / ".codex/hooks.json", "{")
+      u = m.codex_hook_status(p)
+      self.assertEqual("unsupported", u[_ST]); self.assertIn("not valid JSON", u[_DT])
+      self.assertEqual("absent", m.codex_hook_status(Path(t) / "empty")[_ST])
   def test_codex_registers_permission_model_and_interrupt(self):
     """#275: one Codex hook file gains the four official events."""
-    module = _hosts()
-    hooks = json.loads(module.lifecycle_hooks_document("codex"))["hooks"]
-    expected = {
-        "SessionStart",
-        "SubagentStart",
-        "UserPromptSubmit",
-        "PreToolUse",
-        "PostToolUse",
-        "Stop",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "SessionEnd",
-        "PermissionRequest",
-        "PreModelRequest",
-        "PostModelRequest",
-        "Interrupt",
-    }
+    m = _hosts(); hooks = json.loads(m.lifecycle_hooks_document("codex"))[_HKS]
+    expected = {"SessionStart", "SubagentStart", "UserPromptSubmit", _PRE, _POST, "Stop", "SubagentStop", "PreCompact", "PostCompact", "SessionEnd", "PermissionRequest", "PreModelRequest", "PostModelRequest", "Interrupt"}
     self.assertEqual(expected, set(hooks))
     self.assertNotIn("PostToolUseFailure", hooks)
-    self.assertEqual(3, hooks["Interrupt"][0]["hooks"][0]["timeout"])
+    self.assertEqual(3, hooks["Interrupt"][0][_HKS][0]["timeout"])
     self.assertNotIn("matcher", hooks["PermissionRequest"][0])
     self.assertNotIn("matcher", hooks["Interrupt"][0])
-    self.assertEqual("https://learn.chatgpt.com/docs/hooks", module._CODEX_HOOKS_DOC)
+    self.assertEqual("https://learn.chatgpt.com/docs/hooks", m._CODEX_HOOKS_DOC)
   def test_detected_client_plugins_are_registered_installed_and_verified(self):
-    module = _hosts()
-    with _TD() as temporary:
-      project = _ce(temporary)
-      _inst1(module, project)
-      activation_root, marketplace_name, plugin_id, version = module.activation_contract(project)
-      state = {"codex_marketplace": False, "codex_plugins": set(), "claude_marketplace": False, "claude_plugins": set(), }
+    m = _hosts()
+    with _TD() as t:
+      p = _ce(t); _inst1(m, p)
+      aroot, mkt, _pid, _ver = m.activation_contract(p)
+      state = {"codex_marketplace": False, "codex_plugins": set(), "claude_marketplace": False, "claude_plugins": set()}
       calls = []
-      def runner(command, **options):
-        calls.append((command, options.get("cwd")))
-        client = Path(command[0]).stem
-        joined = " ".join(command[1:])
-        key = f"{client}_marketplace"
-        plugin_key = f"{client}_plugins"
-        if "marketplace list" in joined:
-          if client == "codex":
-            value = {"marketplaces": [{"name": marketplace_name, "root": str(activation_root)}]} if state[key] else {"marketplaces": []}
-          else:
-            value = [{"name": marketplace_name, "path": str(activation_root)}] if state[key] else []
-        elif "marketplace add" in joined:
-          state[key] = True
-          value = {}
-        elif "marketplace remove" in joined:
-          state[key] = False
-          value = {}
-        elif "plugin list" in joined:
-          records = []
-          for name in state[plugin_key]:
-            contract = module.activation_plugins(project, marketplace_name)[name]
-            if client == "codex":
-              records.append({"pluginId": contract["id"], "version": contract["version"], "installed": True, "enabled": True, "source": {"path": str(activation_root / f"plugins/{name}")}})
-            else:
-              records.append({"id": contract["id"], "version": contract["version"], "enabled": True, "projectPath": str(project), "installPath": str(activation_root / f"plugins/{name}")})
-          value = {"installed": records, "available": []}
-        elif "plugin add" in joined or "plugin install" in joined:
-          installed_id = next(item for item in command if "@" in item)
-          state[plugin_key].add(installed_id.split("@", 1)[0])
-          value = {}
-        elif "plugin remove" in joined or "plugin uninstall" in joined:
-          removed_id = next(item for item in command if "@" in item)
-          state[plugin_key].discard(removed_id.split("@", 1)[0])
-          value = {}
-        elif command[0] in {"npm", "caveman"}:
-          raise AssertionError(command)
-        else:
-          raise AssertionError(command)
-        return _mock_json(value)
-      receipt = module.activate_detected_plugins(project, runner=runner, which=lambda name: name)
-      status = module.detected_plugin_status(project, runner=runner, which=lambda name: name)
-      self.assertEqual({"codex:chaos-engine", "codex:caveman", "codex:ponytail", "codex:icm-architect", "claude:chaos-engine", "claude:caveman", "claude:ponytail", "claude:icm-architect", }, set(receipt["createdPlugins"]))
-      self.assertNotIn("cavemanProxy", receipt)
-      self.assertFalse(any(command and command[0] in {"npm", "caveman"} for command, _ in calls))
-      self.assertTrue(all(item["status"] == "healthy" for item in status.values()))
-      self.assertTrue(all(cwd == project for _, cwd in calls))
-      module.uninstall(project, runner=runner, which=lambda name: name)
-      self.assertFalse(any(state.values()))
-      self.assertFalse(activation_root.exists())
+      def runner(cmd, **opts):
+        calls.append((cmd, opts.get("cwd")))
+        c = Path(cmd[0]).stem; j = " ".join(cmd[1:]); mk, pk = f"{c}_marketplace", f"{c}_plugins"
+        if _MKL in j: v = {"marketplaces": [{"name": mkt, "root": str(aroot)}] if state[mk] else []} if c == "codex" else ([{"name": mkt, "path": str(aroot)}] if state[mk] else [])
+        elif _MKA in j: state[mk] = True; v = {}
+        elif _MKR in j: state[mk] = False; v = {}
+        elif _PLL in j:
+          recs = []
+          for n in state[pk]:
+            ct = m.activation_plugins(p, mkt)[n]
+            recs.append({"pluginId": ct["id"], "version": ct["version"], "installed": True, "enabled": True, "source": {"path": str(aroot / f"plugins/{n}")}} if c == "codex" else {"id": ct["id"], "version": ct["version"], "enabled": True, "projectPath": str(p), "installPath": str(aroot / f"plugins/{n}")})
+          v = {"installed": recs, "available": []}
+        elif _PLA in j or "plugin install" in j: state[pk].add(next(i for i in cmd if "@" in i).split("@", 1)[0]); v = {}
+        elif _PLR in j or "plugin uninstall" in j: state[pk].discard(next(i for i in cmd if "@" in i).split("@", 1)[0]); v = {}
+        else: raise AssertionError(cmd)
+        return _mock_json(v)
+      rcpt = m.activate_detected_plugins(p, runner=runner, which=lambda n: n)
+      st = m.detected_plugin_status(p, runner=runner, which=lambda n: n)
+      self.assertEqual({f"{c}:{n}" for c in ("codex", "claude") for n in _CE4}, set(rcpt["createdPlugins"]))
+      self.assertNotIn("cavemanProxy", rcpt)
+      self.assertFalse(any(c and c[0] in {"npm", "caveman"} for c, _ in calls))
+      self.assertTrue(all(i[_ST] == _H for i in st.values()))
+      self.assertTrue(all(cwd == p for _, cwd in calls))
+      m.uninstall(p, runner=runner, which=lambda n: n)
+      self.assertFalse(any(state.values())); self.assertFalse(aroot.exists())
   def test_restore_client_activation_uses_snapshot_plugin_set(self):
-    module = _hosts()
-    with _TD() as temporary:
-      project = _ce(temporary)
-      _inst1(module, project)
-      root, marketplace_name, _, _ = module.prepare_activation_bundle(project)
-      shutil.rmtree(root / "plugins/caveman")
-      shutil.rmtree(root / "plugins/ponytail")
-      shutil.rmtree(root / "plugins/icm-architect")
-      activation = {"marketplaceName": marketplace_name, "bundleRoot": str(root), "ownedClients": ["codex"], "pluginVersion": "1.0.0", "claudeLocalBefore": None, }
+    m = _hosts()
+    with _TD() as t:
+      p = _ce(t); _inst1(m, p); root, mkt, _, _ = m.prepare_activation_bundle(p)
+      for n in _CE4[1:]: shutil.rmtree(root / f"plugins/{n}")
+      act = {"marketplaceName": mkt, "bundleRoot": str(root), "ownedClients": ["codex"], "pluginVersion": "1.0.0", "claudeLocalBefore": None}
       calls = []
-      def runner(command, **_options):
-        calls.append(command)
-        return _mock_json({})
-      module.restore_client_activation(project, activation, runner=runner, which=lambda name: name if name == "codex" else None)
-      self.assertIn(["plugin", "marketplace", "add", str(root), "--json"], [command[1:] for command in calls if command[0] == "codex"])
-      self.assertIn(["plugin", "add", f"{module.PLUGIN_NAME}@{marketplace_name}", "--json"], [command[1:] for command in calls if command[0] == "codex"])
-      joined = " ".join(" ".join(command) for command in calls if command[0] == "codex")
-      self.assertNotIn("caveman", joined)
-      self.assertNotIn("ponytail", joined)
-      self.assertNotIn("icm-architect", joined)
+      m.restore_client_activation(p, act, runner=lambda c, **_k: (calls.append(c), _mock_json({}))[1], which=lambda n: n if n == "codex" else None)
+      self.assertIn(["plugin", "marketplace", "add", str(root), "--json"], [c[1:] for c in calls if c[0] == "codex"])
+      self.assertIn(["plugin", "add", f"{m.PLUGIN_NAME}@{mkt}", "--json"], [c[1:] for c in calls if c[0] == "codex"])
+      joined = " ".join(" ".join(c) for c in calls if c[0] == "codex")
+      self.assertNotIn("caveman", joined); self.assertNotIn("ponytail", joined); self.assertNotIn("icm-architect", joined)
   def test_activation_marketplace_identity_is_collision_safe_across_projects(self):
-    module = _hosts()
-    with _TD() as temporary:
-      first = Path(temporary) / "first"
-      second = Path(temporary) / "second"
-      for project in (first, second):
-        _plugin_manifest(project)
-      self.assertNotEqual(module.activation_contract(first)[1], module.activation_contract(second)[1])
+    m = _hosts()
+    with _TD() as t:
+      a, b = Path(t) / "first", Path(t) / "second"
+      for p in (a, b): _plugin_manifest(p)
+      self.assertNotEqual(m.activation_contract(a)[1], m.activation_contract(b)[1])
   def test_activation_bundle_uses_durable_user_data_root(self):
-    module = _hosts()
-    with _TD() as temporary:
-      project = Path(temporary) / "consumer"
-      _plugin_manifest(project)
-      data_root = Path(temporary) / "user-data"
-      with mock.patch.dict(module.os.environ, {"XDG_DATA_HOME": str(data_root)}):
-        root, marketplace_name, _, _ = module.activation_contract(project)
-      self.assertEqual(data_root / "ChaosEngine/client-marketplaces" / marketplace_name, root)
-      self.assertNotIn(".chaos-engine-state", str(root))
+    m = _hosts()
+    with _TD() as t:
+      p = Path(t) / "consumer"; _plugin_manifest(p); dr = Path(t) / "user-data"
+      with mock.patch.dict(m.os.environ, {"XDG_DATA_HOME": str(dr)}): root, mkt, _, _ = m.activation_contract(p)
+      self.assertEqual(dr / _MKT / mkt, root); self.assertNotIn(".chaos-engine-state", str(root))
   def test_activation_removes_only_proven_stale_owned_marketplace(self):
-    module = _hosts()
-    with _TD() as temporary:
-      project = _ce(temporary)
-      _inst1(module, project)
-      root, marketplace_name, _, _ = module.activation_contract(project)
-      stale_root = project / ".chaos-engine-state/client-marketplace"
-      state = {"stale": True, "marketplace": False, "plugins": set()}
-      calls = []
-      def _err():
-        return mock.Mock(returncode=1, stdout="", stderr=f"Error: failed to load marketplace(s): - `{marketplace_name}` at {stale_root} marketplace root does not contain a supported manifest") if state["stale"] else None
-      runner = _fake_codex_runner(module, project, root, marketplace_name, state, calls, remove_check=lambda _c: state.__setitem__("stale", False), list_err=_err)
-      receipt = module.activate_detected_plugins(project, runner=runner, which=lambda name: name if name == "codex" else None)
-      self.assertEqual("healthy", receipt["clients"]["codex"]["status"])
-      self.assertEqual(1, sum(command[1:] == ["plugin", "marketplace", "remove", marketplace_name] for command in calls))
+    m = _hosts()
+    with _TD() as t:
+      p = _ce(t); _inst1(m, p); root, mkt, _, _ = m.activation_contract(p)
+      sr = p / ".chaos-engine-state/client-marketplace"; state = {"stale": True, "marketplace": False, "plugins": set()}; calls = []
+      err = lambda: mock.Mock(returncode=1, stdout="", stderr=f"{_MKE} - `{mkt}` at {sr} {_MJ}") if state["stale"] else None
+      runner = _fake_codex_runner(m, p, root, mkt, state, calls, remove_check=lambda _c: state.__setitem__("stale", False), list_err=err)
+      rcpt = m.activate_detected_plugins(p, runner=runner, which=lambda n: n if n == "codex" else None)
+      self.assertEqual(_H, rcpt["clients"]["codex"][_ST])
+      self.assertEqual(1, sum(c[1:] == ["plugin", "marketplace", "remove", mkt] for c in calls))
   def test_stale_owned_marketplaces_extracts_all_ce_owned_from_multi_error(self):
-    module = _hosts()
-    with _TD() as temporary:
-      data_root = Path(temporary) / "user-data"
-      first = "chaos-engine-" + ("a" * 12)
-      second = "chaos-engine-" + ("b" * 12)
-      foreign = "foreign-marketplace"
-      first_root = data_root / "ChaosEngine/client-marketplaces" / first
-      second_root = data_root / "ChaosEngine/client-marketplaces" / second
-      foreign_root = data_root / "other" / foreign
-      first_root.mkdir(parents=True)
-      second_root.mkdir(parents=True)
-      foreign_root.mkdir(parents=True)
-      error = RuntimeError(
-          "client plugin command failed: Error: failed to load marketplace(s):\n"
-          f"- `{first}` at {first_root}: marketplace root does not contain a supported manifest\n"
-          f"- `{foreign}` at {foreign_root}: marketplace root does not contain a supported manifest\n"
-          f"- `{second}` at {second_root} marketplace root does not contain a supported manifest\n"
-      )
-      self.assertEqual([first, second], module.stale_owned_marketplaces(error))
-      self.assertEqual(first, module.stale_owned_marketplace(error))
+    m = _hosts()
+    with _TD() as t:
+      dr = Path(t) / "user-data"; first, second, foreign = "chaos-engine-" + ("a" * 12), "chaos-engine-" + ("b" * 12), "foreign-marketplace"
+      fr, sr, fnr = dr / _MKT / first, dr / _MKT / second, dr / "other" / foreign
+      for d in (fr, sr, fnr): d.mkdir(parents=True)
+      err = RuntimeError(f"client plugin command failed: {_MKE}\n- `{first}` at {fr}: {_MJ}\n- `{foreign}` at {fnr}: {_MJ}\n- `{second}` at {sr} {_MJ}\n")
+      self.assertEqual([first, second], m.stale_owned_marketplaces(err)); self.assertEqual(first, m.stale_owned_marketplace(err))
   def test_activation_prunes_all_stale_owned_marketplaces_from_multi_error(self):
-    module = _hosts()
-    with _TD() as temporary:
-      project = _ce(temporary)
-      data_root = Path(temporary) / "user-data"
-      with mock.patch.dict(module.os.environ, {"XDG_DATA_HOME": str(data_root)}):
-        _inst1(module, project)
-        root, marketplace_name, _, _ = module.activation_contract(project)
-      stale_names = {"chaos-engine-" + ("a" * 12), "chaos-engine-" + ("b" * 12), }
-      state = {"stale": set(stale_names), "marketplace": False, "plugins": set(), }
-      calls = []
+    m = _hosts()
+    with _TD() as t:
+      p = _ce(t); dr = Path(t) / "user-data"
+      with mock.patch.dict(m.os.environ, {"XDG_DATA_HOME": str(dr)}): _inst1(m, p); root, mkt, _, _ = m.activation_contract(p)
+      stales = {"chaos-engine-" + ("a" * 12), "chaos-engine-" + ("b" * 12)}
+      state = {"stale": set(stales), "marketplace": False, "plugins": set()}; calls = []
       def _err():
-        if not state["stale"]:
-          return None
-        bullets = "\n".join(f"- `{name}` at {data_root / 'ChaosEngine/client-marketplaces' / name}: marketplace root does not contain a supported manifest" for name in sorted(state["stale"]))
-        return mock.Mock(returncode=1, stdout="", stderr=f"Error: failed to load marketplace(s):\n{bullets}")
-      def _rm(command):
-        removed = command[command.index("remove") + 1]
-        self.assertIn(removed, stale_names)
-        self.assertNotEqual(removed, "foreign-marketplace")
-        state["stale"].discard(removed)
-      runner = _fake_codex_runner(module, project, root, marketplace_name, state, calls, remove_check=_rm, list_err=_err)
-      with mock.patch.dict(module.os.environ, {"XDG_DATA_HOME": str(data_root)}):
-        receipt = module.activate_detected_plugins(project, runner=runner, which=lambda name: name if name == "codex" else None)
-      self.assertEqual("healthy", receipt["clients"]["codex"]["status"])
-      removed = [command[command.index("remove") + 1] for command in calls if "marketplace remove" in " ".join(command[1:])]
-      self.assertEqual(stale_names, set(removed))
-      self.assertEqual(2, len(removed))
-      self.assertFalse(state["stale"])
+        if not state["stale"]: return None
+        return mock.Mock(returncode=1, stdout="", stderr=f"{_MKE}\n" + "\n".join(f"- `{n}` at {dr / _MKT / n}: {_MJ}" for n in sorted(state["stale"])))
+      def _rm(cmd):
+        rm = cmd[cmd.index("remove") + 1]
+        self.assertIn(rm, stales); self.assertNotEqual(rm, "foreign-marketplace"); state["stale"].discard(rm)
+      runner = _fake_codex_runner(m, p, root, mkt, state, calls, remove_check=_rm, list_err=_err)
+      with mock.patch.dict(m.os.environ, {"XDG_DATA_HOME": str(dr)}): rcpt = m.activate_detected_plugins(p, runner=runner, which=lambda n: n if n == "codex" else None)
+      self.assertEqual(_H, rcpt["clients"]["codex"][_ST])
+      removed = [c[c.index("remove") + 1] for c in calls if _MKR in " ".join(c[1:])]
+      self.assertEqual(stales, set(removed)); self.assertEqual(2, len(removed)); self.assertFalse(state["stale"])
   def test_multi_stale_error_never_removes_foreign_marketplace(self):
-    module = _hosts()
-    with _TD() as temporary:
-      project = _ce(temporary)
-      data_root = Path(temporary) / "user-data"
-      with mock.patch.dict(module.os.environ, {"XDG_DATA_HOME": str(data_root)}):
-        _inst1(module, project)
-      owned_name = "chaos-engine-" + ("d" * 12)
-      owned_root = data_root / "ChaosEngine/client-marketplaces" / owned_name
-      foreign_root = Path(temporary) / "foreign-marketplace"
-      state = {"owned": True}
-      calls = []
-      def runner(command, **_options):
-        calls.append(list(command))
-        joined = " ".join(command[1:])
-        if "marketplace list" in joined:
-          bullets = [f"- `foreign-marketplace` at {foreign_root}: " "marketplace root does not contain a supported manifest"]
-          if state["owned"]:
-            bullets.insert(0, f"- `{owned_name}` at {owned_root}: " "marketplace root does not contain a supported manifest")
-          return mock.Mock(returncode=1, stdout="", stderr="Error: failed to load marketplace(s):\n" + "\n".join(bullets))
-        if "marketplace remove" in joined:
-          removed = command[command.index("remove") + 1]
-          self.assertEqual(owned_name, removed)
-          state["owned"] = False
-          return mock.Mock(returncode=0, stdout="{}", stderr="")
-        raise AssertionError(command)
-      with mock.patch.dict(module.os.environ, {"XDG_DATA_HOME": str(data_root)}), self.assertRaisesRegex(RuntimeError, "marketplace root does not contain a supported manifest"):
-        module.activate_detected_plugins(project, runner=runner, which=lambda name: name if name == "codex" else None)
-      removed = [command[command.index("remove") + 1] for command in calls if "marketplace remove" in " ".join(command[1:])]
-      self.assertEqual([owned_name], removed)
+    m = _hosts()
+    with _TD() as t:
+      p = _ce(t); dr = Path(t) / "user-data"
+      with mock.patch.dict(m.os.environ, {"XDG_DATA_HOME": str(dr)}): _inst1(m, p)
+      own = "chaos-engine-" + ("d" * 12); oroot, froot = dr / _MKT / own, Path(t) / "foreign-marketplace"
+      state = {"owned": True}; calls = []
+      def runner(cmd, **_opts):
+        calls.append(list(cmd)); j = " ".join(cmd[1:])
+        if _MKL in j:
+          b = [f"- `foreign-marketplace` at {froot}: {_MJ}"]
+          if state["owned"]: b.insert(0, f"- `{own}` at {oroot}: {_MJ}")
+          return mock.Mock(returncode=1, stdout="", stderr=f"{_MKE}\n" + "\n".join(b))
+        if _MKR in j:
+          rm = cmd[cmd.index("remove") + 1]; self.assertEqual(own, rm); state["owned"] = False; return _mock_json({})
+        raise AssertionError(cmd)
+      with mock.patch.dict(m.os.environ, {"XDG_DATA_HOME": str(dr)}), self.assertRaisesRegex(RuntimeError, _MJ):
+        m.activate_detected_plugins(p, runner=runner, which=lambda n: n if n == "codex" else None)
+      self.assertEqual([own], [c[c.index("remove") + 1] for c in calls if _MKR in " ".join(c[1:])])
   def test_detected_plugin_status_prunes_stale_marketplaces_before_list(self):
     """#7559: doctor plugin status must prune CE-owned stales before marketplace list."""
-    module = _hosts()
-    calls: list[str] = []
-    def fake_remove(client, executable, project, *, runner=None):
-      del executable, project, runner
-      calls.append(f"prune:{client}")
-    def fake_client_json(executable, arguments, project, runner=None, timeout=None):
-      del executable, project, runner, timeout
-      calls.append(" ".join(arguments))
-      if arguments[:3] == ["plugin", "marketplace", "list"]:
-        return []
-      if arguments[:2] == ["plugin", "list"]:
-        return {"installed": []}
-      raise AssertionError(arguments)
-    with _TD() as temporary:
-      project = Path(temporary)
-      for name in ("chaos-engine", "caveman", "ponytail", "icm-architect"):
-        _plugin_manifest(project, name, "1.0.0")
-      with mock.patch.object(module, "remove_stale_marketplace_before_activation", side_effect=fake_remove), mock.patch.object(module, "client_json", side_effect=fake_client_json), mock.patch.object(
-          module,
-          "activation_contract",
-          return_value=(Path(temporary) / "bundle", "chaos-engine-aabbccddeeff", "chaos-engine@chaos-engine-aabbccddeeff", "1.0.0"),
-      ), mock.patch.object(
-          module,
-          "activation_plugins",
-          return_value={
-              "chaos-engine": {"id": "chaos-engine@chaos-engine-aabbccddeeff", "version": "1.0.0", "source": project / "plugins/chaos-engine", },
-              "caveman": {"id": "caveman@chaos-engine-aabbccddeeff", "version": "1.0.0", "source": project / "plugins/caveman", },
-              "ponytail": {"id": "ponytail@chaos-engine-aabbccddeeff", "version": "1.0.0", "source": project / "plugins/ponytail", },
-              "icm-architect": {"id": "icm-architect@chaos-engine-aabbccddeeff", "version": "1.0.0", "source": project / "plugins/icm-architect", },
-          },
-      ):
-        status = module.detected_plugin_status(project, which=lambda name: "/bin/claude" if name == "claude" else None)
-    self.assertIn("claude", status)
-    self.assertEqual("prune:claude", calls[0])
-    self.assertIn("plugin marketplace list --json", calls)
+    m = _hosts(); calls: list[str] = []
+    def fake_cj(_e, args, _p, runner=None, timeout=None):
+      del runner, timeout; calls.append(" ".join(args))
+      if args[:3] == ["plugin", "marketplace", "list"]: return []
+      if args[:2] == ["plugin", "list"]: return {"installed": []}
+      raise AssertionError(args)
+    with _TD() as t:
+      p = Path(t); mk = "chaos-engine-aabbccddeeff"
+      for n in _CE4: _plugin_manifest(p, n, "1.0.0")
+      with mock.patch.object(m, "remove_stale_marketplace_before_activation", side_effect=lambda c, *_a, **_k: calls.append(f"prune:{c}")), mock.patch.object(m, "client_json", side_effect=fake_cj), mock.patch.object(m, "activation_contract", return_value=(p / "bundle", mk, f"chaos-engine@{mk}", "1.0.0")), mock.patch.object(m, "activation_plugins", return_value={n: {"id": f"{n}@{mk}", "version": "1.0.0", "source": p / f"plugins/{n}"} for n in _CE4}):
+        st = m.detected_plugin_status(p, which=lambda n: "/bin/claude" if n == "claude" else None)
+    self.assertIn("claude", st); self.assertEqual("prune:claude", calls[0]); self.assertIn("plugin marketplace list --json", calls)
   def test_activation_preserves_unclassified_broken_marketplace(self):
-    module = _hosts()
-    with _TD() as temporary:
-      base = Path(temporary)
-      cases = []
+    m = _hosts()
+    with _TD() as t:
+      base = Path(t); cases = []
       for label in ("foreign", "unknown", "valid", "linked"):
-        project = base / label / "consumer"
-        canonical = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
-        canonical.parent.mkdir(parents=True)
-        _wt(canonical, "# ChaosEngine\n")
-        _inst1(module, project)
-        _, marketplace_name, _, _ = module.activation_contract(project)
-        stale_root = project / ".chaos-engine-state/client-marketplace"
-        reported_name = marketplace_name
-        reported_root = stale_root
-        if label == "foreign":
-          reported_name = "foreign-marketplace"
-        elif label == "unknown":
-          reported_root = base / "unknown-marketplace-root"
-        elif label == "valid":
-          manifest = stale_root / ".agents/plugins/marketplace.json"
-          manifest.parent.mkdir(parents=True)
-          _wt(manifest, "{}\n")
-        cases.append((label, project, reported_name, reported_root))
-      for label, project, reported_name, reported_root in cases:
+        p = base / label / "consumer"; _mk_wt(p / _SK, "# ChaosEngine\n"); _inst1(m, p)
+        _, mkt, _, _ = m.activation_contract(p); sr = p / ".chaos-engine-state/client-marketplace"
+        rname, rroot = mkt, sr
+        if label == "foreign": rname = "foreign-marketplace"
+        elif label == "unknown": rroot = base / "unknown-marketplace-root"
+        elif label == "valid": _mk_wt(sr / ".agents/plugins/marketplace.json", "{}\n")
+        cases.append((label, p, rname, rroot))
+      for label, p, rname, rroot in cases:
         calls = []
-        def runner(command, **_options):
-          calls.append(command)
-          return mock.Mock(returncode=1, stdout="", stderr=("Error: failed to load marketplace(s): " f"- `{reported_name}` at {reported_root} " "marketplace root does not contain a supported manifest"))
-        real_link_check = module.is_link_or_reparse
-        with self.subTest(case=label), mock.patch.object(module, "is_link_or_reparse", side_effect=lambda path: (label == "linked" and Path(path) == reported_root) or real_link_check(path)), self.assertRaisesRegex(
-            RuntimeError, "marketplace root does not contain a supported manifest"
-        ):
-          module.activate_detected_plugins(project, runner=runner, which=lambda name: name if name == "codex" else None)
-        self.assertFalse(any("marketplace remove" in " ".join(command[1:]) for command in calls))
+        rl = m.is_link_or_reparse
+        with self.subTest(case=label), mock.patch.object(m, "is_link_or_reparse", side_effect=lambda x: (label == "linked" and Path(x) == rroot) or rl(x)), self.assertRaisesRegex(RuntimeError, _MJ):
+          m.activate_detected_plugins(p, runner=lambda c, **_k: (calls.append(c), mock.Mock(returncode=1, stdout="", stderr=f"{_MKE} - `{rname}` at {rroot} {_MJ}"))[1], which=lambda n: n if n == "codex" else None)
+        self.assertFalse(any(_MKR in " ".join(c[1:]) for c in calls))
   def test_failed_plugin_upgrade_restores_prior_bundle_and_activation_receipt(self):
-    module = _hosts()
-    with _TD() as temporary:
-      project = _ce(temporary)
-      module.install(project, core_commit="f" * 40)
-      root, marketplace_name, plugin_id, old_version = module.prepare_activation_bundle(project)
-      prior = {"marketplaceName": marketplace_name, "bundleRoot": str(root), "ownedClients": [], "pluginVersion": old_version, "claudeLocalBefore": None, }
-      module.record_client_activation(project, prior)
-      old_manifest = root.joinpath("plugins/chaos-engine/.codex-plugin/plugin.json").read_bytes()
-      module.install(project, core_commit="0" * 40)
-      state = {"marketplace": True, "plugin": True}
-      def runner(command, **_options):
-        joined = " ".join(command[1:])
-        if "marketplace list" in joined:
-          value = {"marketplaces": [{"name": marketplace_name, "root": str(root)}] if state["marketplace"] else []}
-        elif "plugin list" in joined:
-          value = {"installed": [{"pluginId": plugin_id, "installed": True, "enabled": True, "version": old_version, "source": {"path": str(root / "plugins/chaos-engine")}, }] if state["plugin"] else [], "available": [], }
-        elif "plugin remove" in joined:
-          state["plugin"] = False
-          value = {}
-        elif "marketplace remove" in joined:
-          state["marketplace"] = False
-          value = {}
-        elif "plugin add" in joined:
-          return mock.Mock(returncode=1, stdout="", stderr="injected plugin upgrade failure")
-        else:
-          raise AssertionError(command)
-        return _mock_json(value)
+    m = _hosts()
+    with _TD() as t:
+      p = _ce(t); m.install(p, core_commit="f" * 40)
+      root, mkt, pid, old_ver = m.prepare_activation_bundle(p)
+      m.record_client_activation(p, {"marketplaceName": mkt, "bundleRoot": str(root), "ownedClients": [], "pluginVersion": old_ver, "claudeLocalBefore": None})
+      old_mf = root.joinpath("plugins/chaos-engine/.codex-plugin/plugin.json").read_bytes()
+      m.install(p, core_commit="0" * 40); state = {"marketplace": True, "plugin": True}
+      def runner(cmd, **_opts):
+        j = " ".join(cmd[1:])
+        if _MKL in j: v = {"marketplaces": [{"name": mkt, "root": str(root)}] if state["marketplace"] else []}
+        elif _PLL in j: v = {"installed": [{"pluginId": pid, "installed": True, "enabled": True, "version": old_ver, "source": {"path": str(root / "plugins/chaos-engine")}}] if state["plugin"] else [], "available": []}
+        elif _PLR in j: state["plugin"] = False; v = {}
+        elif _MKR in j: state["marketplace"] = False; v = {}
+        elif _PLA in j: return mock.Mock(returncode=1, stdout="", stderr="injected plugin upgrade failure")
+        else: raise AssertionError(cmd)
+        return _mock_json(v)
       with self.assertRaisesRegex(RuntimeError, "injected plugin upgrade failure"):
-        module.activate_detected_plugins(project, runner=runner, which=lambda name: name if name == "codex" else None)
-      receipt, _ = module.read_receipt(project)
-      self.assertEqual(old_version, receipt["clientActivation"]["pluginVersion"])
-      self.assertEqual(old_manifest, root.joinpath("plugins/chaos-engine/.codex-plugin/plugin.json").read_bytes())
+        m.activate_detected_plugins(p, runner=runner, which=lambda n: n if n == "codex" else None)
+      self.assertEqual(old_ver, m.read_receipt(p)[0]["clientActivation"]["pluginVersion"])
+      self.assertEqual(old_mf, root.joinpath("plugins/chaos-engine/.codex-plugin/plugin.json").read_bytes())
   def test_failed_host_upgrade_restores_runtime_modules_and_preserves_foreign_files(self):
-    module = _hosts()
-    with _TD() as temporary:
-      project = _ce(temporary)
-      _inst1(module, project)
-      hooks = project / "plugins/chaos-engine/hooks"
-      runtime_paths = (hooks / "kernel.py", hooks / "lifecycle.py")
-      prior = {path: path.read_bytes() for path in runtime_paths}
-      foreign = hooks / "foreign.py"
-      foreign.write_bytes(b"foreign-owned\n")
-      real_desired_content = module.desired_content
-      real_atomic_write = module.atomic_write
-      def changed_content(*args, **kwargs):
-        desired = real_desired_content(*args, **kwargs)
-        desired["plugins/chaos-engine/hooks/kernel.py"] = b"new kernel\n"
-        desired["plugins/chaos-engine/hooks/lifecycle.py"] = b"new lifecycle\n"
-        desired["plugins/chaos-engine/skills/chaos-engine/SKILL.md"] = b"trigger\n"
-        return desired
-      def fail_after_runtime_modules(root, path, content, before):
-        relative = path.relative_to(root).as_posix()
-        if relative == "plugins/chaos-engine/skills/chaos-engine/SKILL.md":
-          raise OSError("injected host upgrade failure")
-        return real_atomic_write(root, path, content, before)
-      with mock.patch.object(module, "desired_content", side_effect=changed_content):
-        with mock.patch.object(module, "atomic_write", side_effect=fail_after_runtime_modules):
-          with self.assertRaisesRegex(OSError, "injected host upgrade failure"):
-            module.install(project, core_commit="2" * 40)
-      for path, expected in prior.items():
-        self.assertEqual(expected, path.read_bytes(), path.name)
+    m = _hosts()
+    with _TD() as t:
+      p = _ce(t); _inst1(m, p); hooks = p / "plugins/chaos-engine/hooks"
+      prior = {hp: hp.read_bytes() for hp in (hooks / "kernel.py", hooks / "lifecycle.py")}
+      foreign = hooks / "foreign.py"; foreign.write_bytes(b"foreign-owned\n")
+      rdc, raw = m.desired_content, m.atomic_write
+      def changed(*a, **k):
+        d = rdc(*a, **k); d["plugins/chaos-engine/hooks/kernel.py"] = b"new kernel\n"; d["plugins/chaos-engine/hooks/lifecycle.py"] = b"new lifecycle\n"; d["plugins/chaos-engine/skills/chaos-engine/SKILL.md"] = b"trigger\n"; return d
+      def fail_at(root, path, content, before):
+        if path.relative_to(root).as_posix() == "plugins/chaos-engine/skills/chaos-engine/SKILL.md": raise OSError("injected host upgrade failure")
+        return raw(root, path, content, before)
+      with mock.patch.object(m, "desired_content", side_effect=changed), mock.patch.object(m, "atomic_write", side_effect=fail_at), self.assertRaisesRegex(OSError, "injected host upgrade failure"):
+        m.install(p, core_commit=_T2)
+      for hp, exp in prior.items(): self.assertEqual(exp, hp.read_bytes(), hp.name)
       self.assertEqual(b"foreign-owned\n", foreign.read_bytes())
   def test_cached_chaos_plugin_requires_both_runtime_modules(self):
-    module = _hosts()
+    m = _hosts()
     with _TDP() as root:
-      source = root / "source/chaos-engine"
-      installed = root / "installed/chaos-engine"
-      required = (
-          "hooks/guard.py",
-          "hooks/kernel.py",
-          "hooks/launch.js",
-          "hooks/launch.py",
-          "hooks/lifecycle.py",
-          "hooks/entry_gate.py",
-          "hooks/hook_dedupe.py",
-          "hooks/matchers.json",
-          "hooks/reflection.py",
-          "hooks/session_scratch.py",
-          "skills/chaos-engine/SKILL.md",
-      )
-      for relative in required:
-        source_path = source / relative
-        installed_path = installed / relative
-        _mk(source_path.parent)
-        _mk(installed_path.parent)
-        _wt(source_path, relative)
-        _wt(installed_path, relative)
-      self.assertTrue(module.cached_plugin_matches(str(installed), source))
-      for relative in ("hooks/kernel.py", "hooks/launch.js", "hooks/launch.py", "hooks/lifecycle.py", "hooks/matchers.json"):
-        missing = installed / relative
-        missing.unlink()
-        self.assertFalse(module.cached_plugin_matches(str(installed), source), relative)
-        _wt(missing, relative)
+      src, inst = root / "source/chaos-engine", root / "installed/chaos-engine"
+      req = ("hooks/guard.py", "hooks/kernel.py", "hooks/launch.js", "hooks/launch.py", "hooks/lifecycle.py", "hooks/entry_gate.py", "hooks/hook_dedupe.py", "hooks/matchers.json", "hooks/reflection.py", "hooks/session_scratch.py", "skills/chaos-engine/SKILL.md")
+      for rel in req: _mk_wt(src / rel, rel); _mk_wt(inst / rel, rel)
+      self.assertTrue(m.cached_plugin_matches(str(inst), src))
+      for rel in ("hooks/kernel.py", "hooks/launch.js", "hooks/launch.py", "hooks/lifecycle.py", "hooks/matchers.json"):
+        miss = inst / rel; miss.unlink()
+        self.assertFalse(m.cached_plugin_matches(str(inst), src), rel); _wt(miss, rel)
   def setUp(self):
     self.runtime_state = tempfile.TemporaryDirectory()
-    self.runtime_environment = mock.patch.dict(
-        os.environ,
-        {"LOCALAPPDATA": self.runtime_state.name, "XDG_DATA_HOME": self.runtime_state.name, "CHAOSENGINE_JAVA": "", "CHAOSENGINE_MAVEN_TOOLS_MCP_JAR": "", "JAVA_HOME": "", },
-        clear=False,
-    )
+    self.runtime_environment = mock.patch.dict(os.environ, {"LOCALAPPDATA": self.runtime_state.name, "XDG_DATA_HOME": self.runtime_state.name, "CHAOSENGINE_JAVA": "", "CHAOSENGINE_MAVEN_TOOLS_MCP_JAR": "", "JAVA_HOME": ""}, clear=False)
     self.runtime_environment.start()
-  def tearDown(self):
-    self.runtime_environment.stop()
-    self.runtime_state.cleanup()
-  def _assert_ms(self, m, p, exp="recovery-required"):
-    self.assertEqual(exp, _ms(m, p))
-  def _assert_mt(self, m, r, exp="invalid"):
-    self.assertEqual(exp, _mt_st(m, r))
+  def tearDown(self): self.runtime_environment.stop(); self.runtime_state.cleanup()
+  def _assert_ms(self, m, p, exp=_RR): self.assertEqual(exp, _ms(m, p))
+  def _assert_mt(self, m, r, exp="invalid"): self.assertEqual(exp, _mt_st(m, r))
   def _assert_blocked(self, completed, token, absent=None, *, check_rc=True, stderr=True):
     rendered = _out(completed) if stderr else completed.stdout
-    if check_rc:
-      self.assertNotEqual(0, completed.returncode, rendered)
+    if check_rc: self.assertNotEqual(0, completed.returncode, rendered)
     payload = json.loads(completed.stdout)
     self.assertIn("block", {payload.get("decision"), payload.get("permissionDecision")})
     self.assertIn(token, rendered)
