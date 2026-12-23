@@ -1052,7 +1052,7 @@ _SAFE_LDCONFIG_VALUE_RE = re.compile(
 )
 _SAFE_LDCONFIG_FLAG_RE = re.compile(r"^-[NXvpV]+$")
 _LDCONFIG_FORBIDDEN_TEXT_RE = re.compile(
-    r"\bLDCONFIG_COMMAND\s*(?:\+=|\[)|\$\{!LDCONFIG_COMMAND\b|"
+    r"\bLDCONFIG_COMMAND\s*(?:\+=|\[)|\$\{!LDCONFIG_COMMAND\b|\bunset\s+LDCONFIG_COMMAND\b|\$\{LDCONFIG_COMMAND:?=|"
     r"(?:^|[;\n])\s*(?:function\s+)?ldconfig\s*\(\s*\)|\balias\s+ldconfig="
 )
 def _ldconfig_events_safe(text: str, depth: int = 0) -> tuple[bool, bool]:

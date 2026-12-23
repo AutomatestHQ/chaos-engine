@@ -140,6 +140,13 @@ def _unwrap_cmd(tokens: list[str]) -> tuple[str, list[str], dict[str, str], str 
                     if nested is None: return "", [], env_map, chdir, "unreadable env -S payload"
                     tokens, i = [*nested, *tokens[i + 2 :]], 0; break
                 i += 2; continue
+            if head == "env" and arg.startswith("--split-string="):
+                payload = arg[15:]
+                if _has_injection(payload) or _has_redir(payload) or len(_split_stmts(payload) or ()) != 1:
+                    return "", [], env_map, chdir, "unsafe env --split-string payload"
+                nested = _tokenize(payload)
+                if nested is None: return "", [], env_map, chdir, "unreadable env --split-string payload"
+                tokens, i = [*nested, *tokens[i + 1 :]], 0; break
             if head == "env" and arg.startswith("--chdir="): chdir = arg[8:]; i += 1; continue
             if head == "env" and arg.startswith("-") and not arg.startswith("--") and len(arg) > 1:
                 consumed = restarted = False
@@ -165,9 +172,16 @@ def _unwrap_cmd(tokens: list[str]) -> tuple[str, list[str], dict[str, str], str 
                 if restarted: break
                 i += 2 if consumed else 1; continue
             if head == "sudo" and arg in {"-u", "-g", "-h", "-p", "-D", "--chdir"}:
-                if arg in {"-D", "--chdir"} and i + 1 < len(tokens): chdir = tokens[i + 1]
+                if i + 1 >= len(tokens): return "", [], env_map, chdir, f"unreadable sudo {arg}"
+                if arg in {"-D", "--chdir"}: chdir = tokens[i + 1]
                 i += 2; continue
-            if head == "timeout" and re.fullmatch(r"\d+[smhd]?", arg): i += 1; continue
+            if head == "nice" and arg in {"-n", "--adjustment"}:
+                if i + 1 >= len(tokens): return "", [], env_map, chdir, f"unreadable nice {arg}"
+                i += 2; continue
+            if head == "timeout" and arg in {"-k", "--kill-after", "-s", "--signal"}:
+                if i + 1 >= len(tokens): return "", [], env_map, chdir, f"unreadable timeout {arg}"
+                i += 2; continue
+            if head == "timeout" and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", arg): i += 1; continue
             if arg.startswith("-") and arg != "-": i += 1; continue
             if _ENV_RE.match(arg): k, _, v = arg.partition("="); env_map[k] = v; i += 1; continue
             break
@@ -177,7 +191,7 @@ def _inner_shell(head: str, args: list[str]) -> str | None:
     if head in {"sh", "bash", "dash", "zsh", "ksh", "ash"}:
         for i, t in enumerate(args):
             if t == "--": return None
-            if t in {"-c", "--command"} or re.fullmatch(r"-[A-Za-z]*c", t): return args[i + 1] if i + 1 < len(args) else ""
+            if t in {"-c", "--command"} or re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", t): return args[i + 1] if i + 1 < len(args) else ""
     if head == "cmd":
         for i, t in enumerate(args):
             if t.casefold() in {"/c", "/k"} and i + 1 < len(args): return args[i + 1] if i + 2 == len(args) else " ".join(args[i + 1 :])
@@ -328,20 +342,20 @@ def _resolve_receipt_path(cwd: Path, env_map: Mapping[str, str], explicit: Path 
         if raw == "" and RECEIPT_ENV_VAR in env_map: return None, _DENY + "empty CHAOS_ENGINE_ADMIN_RECEIPT path."
     state_env = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
     return (Path(state_env) if state_env else cwd / ".chaos-engine-state") / ADMIN_RECEIPT_FILENAME, ""
-def _check_cmd(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verifier, repo_resolver, depth: int = 0) -> str:
-    if depth > 4: return _DENY + "excessive shell nesting around gh pr merge."
+def _check_cmd_ex(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verifier, repo_resolver, depth: int = 0) -> tuple[str, bool, bool]:
+    if depth > 4: return _DENY + "excessive shell nesting around gh pr merge.", False, False
     cleaned = _strip_safe_redirs(cmd)
     parts = _split_stmts(cleaned)
-    if parts is None: return (_DENY + "unreadable/unterminated gh pr merge command.") if _MERGE_HINT_RE.search(cmd) else ""
+    if parts is None: return ((_DENY + "unreadable/unterminated gh pr merge command.") if _MERGE_HINT_RE.search(cmd) else ""), False, False
     injected = _has_injection(cleaned)
     if injected and (_MERGE_HINT_RE.search(cmd) or any("merge" in s.casefold() and "gh" in s.casefold() for _sep, s in parts)):
-        return _DENY + "shell injection blocked around gh pr merge."
+        return _DENY + "shell injection blocked around gh pr merge.", False, False
     eff, other, found_ad, found_m, bad_sep = cwd, False, False, False, False
     for sep, seg in parts:
         if sep in {"|", "&", ";", "||"}: bad_sep = True
         toks = _tokenize(seg)
         if toks is None:
-            if _MERGE_HINT_RE.search(seg): return _DENY + "unreadable gh pr merge command."
+            if _MERGE_HINT_RE.search(seg): return _DENY + "unreadable gh pr merge command.", False, False
             other = True; continue
         if not toks: continue
         head, args, env_map, chdir, err = _unwrap_cmd(toks)
@@ -350,39 +364,44 @@ def _check_cmd(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verifier
         inner = _inner_shell(head, args)
         if inner is not None:
             scwd = (Path(chdir) if Path(chdir).is_absolute() else (eff / chdir)) if chdir else eff
-            reason = _check_cmd(inner, scwd, receipt_path=receipt_path, issue_verifier=issue_verifier, repo_resolver=repo_resolver, depth=depth + 1)
-            if reason: return reason
-            other = True; continue
-        if err and _MERGE_HINT_RE.search(seg): return _DENY + err + "."
+            reason, sub_ad, sub_m = _check_cmd_ex(inner, scwd, receipt_path=receipt_path, issue_verifier=issue_verifier, repo_resolver=repo_resolver, depth=depth + 1)
+            if reason: return reason, sub_ad, sub_m
+            if sub_ad: found_ad = True
+            if sub_m: found_m = True
+            if not sub_ad: other = True
+            continue
+        if err and _MERGE_HINT_RE.search(seg): return _DENY + err + ".", False, False
         if head != "gh" or (parsed := _parse_gh_merge(args)) is None: other = True; continue
         found_m = True
-        if parsed["error"]: return _DENY + str(parsed["error"]) + "."
-        if parsed["has_squash"]: return _DENY + "--squash is forbidden; use --merge (or merge queue with no strategy flag)."
-        if parsed["has_rebase"]: return _DENY + "--rebase is forbidden; use --merge (or merge queue with no strategy flag)."
+        if parsed["error"]: return _DENY + str(parsed["error"]) + ".", False, True
+        if parsed["has_squash"]: return _DENY + "--squash is forbidden; use --merge (or merge queue with no strategy flag).", False, True
+        if parsed["has_rebase"]: return _DENY + "--rebase is forbidden; use --merge (or merge queue with no strategy flag).", False, True
         if not parsed["has_admin"]: continue
         found_ad = True
-        if injected or _has_redir(cleaned): return _DENY + "shell injection or redirection blocked with --admin."
+        if injected or _has_redir(cleaned): return _DENY + "shell injection or redirection blocked with --admin.", True, True
         scwd = (Path(chdir) if Path(chdir).is_absolute() else (eff / chdir)) if chdir else eff
         flag_repo, target, url_info, target_pr = parsed["repo"], str(parsed["target"] or ""), None, None
         if target.startswith(("http://", "https://")) or "://" in target:
             url_info = _parse_github_url(target, _PR_PATH_RE)
-            if url_info is None: return _DENY + "untrusted or malformed PR URL with --admin."
+            if url_info is None: return _DENY + "untrusted or malformed PR URL with --admin.", True, True
             target_pr = url_info[1]
         elif target.isdigit(): target_pr = int(target)
         if flag_repo is not None:
             clean_flag = _valid_repo(flag_repo)
-            if not clean_flag: return _DENY + "malformed target repo with --admin."
-            if url_info and url_info[0].casefold() != clean_flag.casefold(): return _DENY + "PR URL repo does not match --repo flag."
+            if not clean_flag: return _DENY + "malformed target repo with --admin.", True, True
+            if url_info and url_info[0].casefold() != clean_flag.casefold(): return _DENY + "PR URL repo does not match --repo flag.", True, True
             target_repo = clean_flag
         elif url_info: target_repo = url_info[0]
         else: target_repo = _valid_repo((_origin_repo if repo_resolver is None else repo_resolver)(scwd))
-        if not target_repo: return _DENY + "target repository could not be verified for --admin."
+        if not target_repo: return _DENY + "target repository could not be verified for --admin.", True, True
         rpath, path_err = _resolve_receipt_path(scwd, env_map, receipt_path)
-        if path_err or rpath is None: return path_err or (_DENY + "admin receipt path unavailable.")
+        if path_err or rpath is None: return path_err or (_DENY + "admin receipt path unavailable."), True, True
         err_msg = validate_admin_receipt_file(rpath, target_repo=target_repo, target_pr=target_pr, issue_verifier=issue_verifier)
-        if err_msg: return err_msg
-    if found_ad and (other or bad_sep): return _DENY + "--admin cannot be chained or piped with other shell commands."
-    return _DENY + "shell injection blocked around gh pr merge." if found_m and injected else ""
+        if err_msg: return err_msg, True, True
+    if found_ad and (other or bad_sep): return _DENY + "--admin cannot be chained or piped with other shell commands.", True, True
+    return (_DENY + "shell injection blocked around gh pr merge." if found_m and injected else ""), found_ad, found_m
+def _check_cmd(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verifier, repo_resolver, depth: int = 0) -> str:
+    return _check_cmd_ex(cmd, cwd, receipt_path=receipt_path, issue_verifier=issue_verifier, repo_resolver=repo_resolver, depth=depth)[0]
 def admin_merge_block(commands: tuple[str, ...], cwd: Path | None = None, *, receipt_path: Path | None = None, issue_verifier: Callable[[str, str, int, str], tuple[bool, str]] | None = None, repo_resolver: Callable[[Path], str] | None = None) -> str:
     base = Path(cwd) if cwd is not None else Path.cwd()
     for cmd in commands:

@@ -188,4 +188,20 @@ class AdminReceiptPolicy1234Test(unittest.TestCase):
       self.assertIn("open", GUARD.merge_readiness_reason({"mergeStateStatus": "BLOCKED", "unresolved": 1, "checks": []}, admin_receipt_verified=True))
       (root / ".chaos-engine-state" / RECEIPT.ADMIN_RECEIPT_FILENAME).unlink()
       self.assertIn("BLOCKED", fn(M_R, probe=_p(), cwd=root))
+  def test_r1_wrapper_and_subshell_bypasses_blocked(self) -> None:
+    with _TD() as tmp:
+      root = Path(tmp)
+      _write_receipt(root, _valid_doc())
+      ok_v = lambda *_a: (True, "")
+      for bad in (
+          'env --split-string="gh pr merge 123 --squash"',
+          'env --split-string="gh pr merge 123 --admin"',
+          'bash -ce "gh pr merge 123 --squash"',
+          'sh -cx "gh pr merge 123 --admin"',
+          'nice -n 10 gh pr merge 123 --squash',
+          'timeout -s KILL 10 gh pr merge 123 --admin',
+          'timeout 10.5 gh pr merge 123 --squash',
+          f'bash -c "{M_R}" && echo hi',
+      ):
+        self.assertNotEqual("", RECEIPT.admin_merge_block((bad,), cwd=root, issue_verifier=ok_v, repo_resolver=lambda _p: REPO), bad)
 if __name__ == "__main__": unittest.main()

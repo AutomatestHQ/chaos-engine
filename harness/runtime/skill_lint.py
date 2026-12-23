@@ -78,9 +78,11 @@ def _collisions(slug: str, desc: str, peers: dict[str, str], thr: float) -> list
 def scan_python_ast_safety(py_path: Path) -> list[str]:
   rel = py_path.name
   try:
-    tree = ast.parse(py_path.read_text(encoding="utf-8", errors="replace"), filename=str(py_path))
+    src = py_path.read_text(encoding="utf-8", errors="replace")
+    tree = ast.parse(src, filename=str(py_path))
   except (SyntaxError, OSError) as exc:
     return [f"parse-error: {rel}: {exc}"]
+  src_lines = src.splitlines()
   out = []
   for nd in ast.walk(tree):
     if isinstance(nd, ast.Import) and any(a.name in {"pickle", "cPickle"} or a.name.startswith("pickle.") for a in nd.names):
@@ -94,7 +96,9 @@ def scan_python_ast_safety(py_path: Path) -> list[str]:
       elif isinstance(fn, ast.Attribute) and fn.attr == "loads" and isinstance(fn.value, ast.Name) and fn.value.id in {"pickle", "cPickle"}:
         out.append(f"unsafe-pickle-loads: {rel}:{nd.lineno}")
       if any(kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True for kw in nd.keywords):
-        out.append(f"unsafe-shell-true: {rel}:{nd.lineno}")
+        line_txt = src_lines[nd.lineno - 1] if 1 <= nd.lineno <= len(src_lines) else ""
+        if "nosec b602" not in line_txt.casefold():
+          out.append(f"unsafe-shell-true: {rel}:{nd.lineno}")
   return out
 def count_portable_zip_entries(skill_dir: Path) -> tuple[int, int, int]:
   src, files, dirs = Path(skill_dir).resolve(), 0, set()

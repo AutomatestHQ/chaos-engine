@@ -13,6 +13,10 @@ class T(unittest.TestCase):
   c=V.scan_media_supply_chain({"LICENSE":"MIT","PROVENANCE.md":"f.ttf OFL\nv.mp3 CC0\no.mp3 ElevenLabs","d/f.ttf":"","d/v.mp3":"","d/o.mp3":""})
   self.assertEqual(c,["CE-SC13-BUNDLED-MP3:d/o.mp3"])
   self.assertEqual(V.scan_media_supply_chain({"LICENSE":"MIT","PROVENANCE.md":"ex.ttf OFL","a.ttf":""}),["CE-SC13-UNATTRIBUTED-FONT:a.ttf"])
+  self.assertIn("CE-SC13-LICENSE-NOASSERTION:<root>",V.scan_media_supply_chain({"sub\\LICENSE":"MIT","sub\\f.ttf":""}))
+  self.assertEqual(V.scan_media_supply_chain({"LICENSE":"MIT","PROVENANCE.md":"f.ttf OFL","sub\\f.ttf":""}),[])
+  self.assertTrue(any("ML-TORCH-LOAD-UNSAFE" in x for x in V.lint_ml_source("import torch\ntorch.load('x')\n")))
+  self.assertEqual(V.check_intel_url("http://127.0.0.1/x")[0],False)
  def test_gov(self):
   self.assertEqual(V.check_eval_split({"A"},{"B"},{"C"}),[])
   self.assertEqual(V.check_eval_split({"A","d"},{"a"},{"D"}),["eval-split-leak:a","eval-split-denied:d"])

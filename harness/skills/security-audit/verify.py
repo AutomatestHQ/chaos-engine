@@ -15,10 +15,11 @@ def scan_posture(repo_owned:bool,target_named:bool,active_requested:bool,*,autho
  return "authorized" if active_requested and target_named else "design-only"
 def scan_media_supply_chain(files:dict[str,str],*,root_license:str="MIT")->list[str]:
  """Flag Wave-8 media supply-chain risks."""
- lic={k for k in files if k.rsplit("/",1)[-1].upper().startswith(("LICENSE","COPYING"))}
+ norm={k.replace("\\","/"):v for k,v in files.items()}
+ lic={k for k in norm if k.rsplit("/",1)[-1].upper().startswith(("LICENSE","COPYING"))}
  out=[] if any("/" not in k for k in lic) else ["CE-SC13-LICENSE-NOASSERTION:<root>"]
- pv=[l.casefold() for k,v in files.items() if k.rsplit("/",1)[-1].upper().startswith(("PROVENANCE","THIRD_PARTY_NOTICES")) for l in v.splitlines()]
- for p,t in sorted(files.items()):
+ pv=[l.casefold() for k,v in norm.items() if k.rsplit("/",1)[-1].upper().startswith(("PROVENANCE","THIRD_PARTY_NOTICES")) for l in v.splitlines()]
+ for p,t in sorted(norm.items()):
   out+=[f"CE-SC13-{k}:{p}" for k,r in _RX if r.search(t)]
   if p in lic and "NOASSERTION" in t.upper():out.append(f"CE-SC13-LICENSE-NOASSERTION:{p}")
   nm=p.casefold().rsplit("/",1)[-1]
@@ -48,11 +49,22 @@ def rank_outliers_by_format(items:list[dict[str,object]])->dict[str,list[dict[st
  bk:dict[str,list[dict[str,object]]]={}
  for r in items:bk.setdefault(str(r["format"]),[]).append(r)
  return {f:([] if len(rs)<4 else sorted(({**r,"ratio":round(float(r["views"])/m,2) if m>0 else 0.0} for r in rs),key=lambda r:float(r["ratio"]),reverse=True)) for f,rs in bk.items() for m in[st.median(float(r["views"]) for r in rs) if len(rs)>=4 else 0.0]}
+def _ensure_runtime()->None:
+ from pathlib import Path
+ import sys
+ base=Path(__file__).resolve().parents[2]
+ if (base/"runtime").is_dir() and str(base) not in sys.path:sys.path.insert(0,str(base))
 def lint_ml_source(source:str,label:str="<string>")->list[str]:
  """Delegate unsafe torch.load/trust_remote_code linting to runtime.ml_loader_lint."""
+ _ensure_runtime()
  from runtime.ml_loader_lint import lint_python_source
  return lint_python_source(source,label)
 def check_intel_url(url:str)->tuple[bool,str]:
  """Delegate SSRF URL validation to runtime.intel_watch."""
+ _ensure_runtime()
  from runtime.intel_watch import ssrf_guard
- return ssrf_guard(url)
+ try:
+  _host,ip=ssrf_guard(url)
+  return True,ip
+ except (PermissionError,ValueError) as exc:
+  return False,str(exc)

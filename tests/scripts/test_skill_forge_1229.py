@@ -103,6 +103,23 @@ class TestSkillForge1229(unittest.TestCase):
       self.assertEqual(skill_forge.main(["--root", str(proj), "rollback", "custom-flow"]), 0)
       self.assertNotIn("# v2", (sd / "SKILL.md").read_text(encoding="utf-8"))
       self.assertEqual(skill_forge.main(["--root", str(proj), "promote", "custom-flow", "--proposal", "deadbeef"]), 2)
+      self.assertEqual(skill_forge.main(["--root", str(proj), "promote", "custom-flow", "--proposal", "../../escape"]), 2)
+      self.assertEqual(skill_forge.main(["--root", str(proj), "promote", "../bad", "--proposal", "deadbeef"]), 2)
+      pd2 = proj / ".chaos-engine-state/skill-proposals/custom-flow-tamper"; pd2.mkdir(parents=True, exist_ok=True)
+      (pd2 / "SKILL.md").write_text("# tampered\n", encoding="utf-8")
+      (pd2 / "scorecard.json").write_text(json.dumps({"ok": True, "base_sha256": skill_forge._sha_dir(sd), "candidate_sha256": "0" * 64}), encoding="utf-8")
+      self.assertEqual(skill_forge.main(["--root", str(proj), "promote", "custom-flow", "--proposal", "tamper"]), 2)
+      # Corrupt archive must not delete live skill on rollback
+      idx_p = proj / ".chaos-engine-state/self-modify/index.json"
+      idx_doc = json.loads(idx_p.read_text(encoding="utf-8"))
+      bad_tar = proj / ".chaos-engine-state/self-modify/archive/custom-flow/bad.tar.gz"
+      bad_tar.write_bytes(b"not-a-valid-tar")
+      idx_doc["archives"]["custom-flow"].append({"base_sha256": "dead", "candidate_sha256": "beef", "archive": str(bad_tar)})
+      idx_p.write_text(json.dumps(idx_doc), encoding="utf-8")
+      self.assertEqual(skill_forge.main(["--root", str(proj), "rollback", "custom-flow", "--to", "dead"]), 2)
+      self.assertTrue((sd / "SKILL.md").is_file())
+  def test_skill_lint_all_core_skills_pass(self) -> None:
+    self.assertEqual(skill_lint.main(["--root", str(ROOT), "--all"]), 0)
   def test_gepa_propose_absorbed(self) -> None:
     out = skill_forge.gepa_propose([{"id": "a", "quality": 0.8, "privacy_leak_score": 0, "token_cost": 100}, {"id": "b", "quality": 0.9, "privacy_leak_score": 0, "token_cost": 80}, {"id": "c", "quality": 0.99, "privacy_leak_score": 1, "token_cost": 10}])
     self.assertEqual((out["rejected_privacy"], [x["id"] for x in out["frontier"]]), (1, ["b"]))

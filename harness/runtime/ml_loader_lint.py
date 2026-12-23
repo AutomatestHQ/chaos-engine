@@ -84,6 +84,9 @@ def lint_python_source(source: str, label: str = "<string>") -> list[str]:
     return findings
 
 
+_DISALLOWED_SPDX = re.compile(r"(?i)(?:^|[^A-Za-z0-9])(?:agpl|gpl|cc-by-nc|nc-sa|non[- ]?commercial)(?:[^A-Za-z0-9]|$)")
+
+
 def lint_manifest(data: object, label: str = "<manifest>") -> list[str]:
     """Require code_spdx, weights_spdx, and tokenizer_spdx on each model entry."""
     if isinstance(data, dict) and isinstance(data.get("models"), list):
@@ -107,6 +110,10 @@ def lint_manifest(data: object, label: str = "<manifest>") -> list[str]:
         ]
         if missing:
             findings.append(f"ML-MODEL-SPDX-MISSING:{label}:{mid}:{','.join(missing)}")
+        for axis in _SPDX_AXES:
+            val = row.get(axis)
+            if isinstance(val, str) and val.strip() and _DISALLOWED_SPDX.search(val):
+                findings.append(f"ML-MODEL-SPDX-DISALLOWED:{label}:{mid}:{axis}={val.strip()}")
     return findings
 
 
@@ -117,6 +124,8 @@ def validate_safe_basename(name: str, *, max_utf8_bytes: int = 240) -> list[str]
         return ["EMPTY"]
     if "/" in name or "\\" in name:
         issues.append("PATH_SEP")
+    if any(ch in '<>:"|?*' for ch in name):
+        issues.append("ILLEGAL_WIN_CHAR")
     if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in name):
         issues.append("CONTROL_CHAR")
     if name.endswith((".", " ")):

@@ -18,6 +18,7 @@ TELEMETRY_SCHEMA = "ChaosEngineSkillTelemetryEventV1"
 TELEMETRY_MAX_BYTES, TELEMETRY_MAX_LINES = 2 * 1024 * 1024, 5000
 MAX_SKILL_MD_BYTES, MAX_REF_MD_BYTES = 3584, 4608
 _SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_PID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _HEX40 = re.compile(r"^[0-9a-f]{40}$")
 _COPYLEFT = re.compile(r"(?i)\b(?:agpl|gpl|cc-by-nc|nc-sa|non[- ]?commercial)\b")
 _EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
@@ -37,8 +38,7 @@ def _write0600(p: Path, data: bytes) -> None:
   p.parent.mkdir(parents=True, exist_ok=True)
   tmp = p.parent / f".{p.name}.{os.getpid()}.tmp"
   fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-  try: os.write(fd, data)
-  finally: os.close(fd)
+  with os.fdopen(fd, "wb") as fh: fh.write(data)
   os.chmod(tmp, 0o600); os.replace(tmp, p)
 def _salt(p: Path) -> bytes:
   sp = _sdir(p) / ".telemetry-salt"
@@ -257,7 +257,8 @@ def _evolve_one(proj: Path, slug: str, ep: str | None, model: str) -> tuple[int,
   best = sorted(winners, key=lambda c: (-float(c["quality"]), int(c["token_cost"]), c["id"]))[0]
   pid = hashlib.sha256(f"{slug}:{best['id']}:{bsha}".encode()).hexdigest()[:8]
   pd = _sdir(proj) / "skill-proposals" / f"{slug}-{pid}"; pd.mkdir(parents=True, exist_ok=True)
-  nmd = f'---\nname: {slug}\ndescription: "{best["description"]}"\n---\n\n{best["body"].lstrip()}'
+  esc_desc = best["description"].replace("\\", "\\\\").replace('"', '\\"')
+  nmd = f'---\nname: {slug}\ndescription: "{esc_desc}"\n---\n\n{best["body"].lstrip()}'
   (pd / "SKILL.md").write_text(nmd, encoding="utf-8")
   sc = {"ok": True, "slug": slug, "proposal_id": pid, "base_sha256": bsha, "candidate_sha256": hashlib.sha256(nmd.encode()).hexdigest(), "mutation": best["kind"], "quality": best["quality"], "baseline_quality": best["baseline_quality"], "wilson_95_lb": best["wilson_95_lb"], "token_cost": best["token_cost"], "paired_assertions": pg, "created_at": _now()}
   (pd / "scorecard.json").write_text(json.dumps(sc, indent=2) + "\n", encoding="utf-8")
@@ -284,16 +285,25 @@ def _sm_save(proj: Path, idx: dict[str, Any]) -> None:
   _write0600(_sdir(proj) / "self-modify/index.json", (json.dumps(idx, indent=2) + "\n").encode())
 def cmd_promote(args: argparse.Namespace) -> int:
   proj, slug, pid = _proj(args.root), args.slug.strip().casefold(), args.proposal.strip()
-  pd = _sdir(proj) / "skill-proposals" / f"{slug}-{pid}"
-  if not pd.is_dir(): pd = _sdir(proj) / "skill-proposals" / pid
+  if not _SLUG.fullmatch(slug) or len(slug) > 64: return _emit({"ok": False, "error": f"invalid slug: {args.slug!r}"}, EXIT_BLOCK)
+  if not _PID.fullmatch(pid) or ".." in pid: return _emit({"ok": False, "error": f"invalid proposal id: {args.proposal!r}"}, EXIT_BLOCK)
+  proot = (_sdir(proj) / "skill-proposals").resolve()
+  pd = (proot / f"{slug}-{pid}").resolve()
+  if not pd.is_dir(): pd = (proot / pid).resolve()
+  if not pd.is_relative_to(proot) or pd == proot: return _emit({"ok": False, "error": f"proposal escapes root: {pid!r}"}, EXIT_BLOCK)
   scp = pd / "scorecard.json"
   if not scp.is_file(): return _emit({"ok": False, "error": f"missing scorecard.json in {pd}"}, EXIT_BLOCK)
   sc = json.loads(scp.read_text(encoding="utf-8"))
   if not sc.get("ok"): return _emit({"ok": False, "error": "scorecard is not passing"}, EXIT_BLOCK)
   sd = _find_skill(proj, slug)
   if not sd: return _emit({"ok": False, "error": f"skill not found: {slug}"}, EXIT_FAIL)
-  idx, csha = _sm_load(proj), str(sc.get("candidate_sha256") or "")
-  if csha and csha in idx["tombstones"].get(slug, []): return _emit({"ok": False, "error": f"refusing tombstoned candidate digest: {csha}"}, EXIT_BLOCK)
+  cmd_md = pd / "SKILL.md"
+  if not cmd_md.is_file() or cmd_md.is_symlink(): return _emit({"ok": False, "error": "missing candidate SKILL.md"}, EXIT_BLOCK)
+  cmd_bytes = cmd_md.read_bytes()
+  idx, csha = _sm_load(proj), str(sc.get("candidate_sha256") or "").strip().casefold()
+  actual_csha = hashlib.sha256(cmd_bytes).hexdigest()
+  if not csha or actual_csha != csha: return _emit({"ok": False, "error": "candidate_sha256 mismatch"}, EXIT_BLOCK)
+  if csha in idx["tombstones"].get(slug, []): return _emit({"ok": False, "error": f"refusing tombstoned candidate digest: {csha}"}, EXIT_BLOCK)
   lsha = _sha_dir(sd)
   if sc.get("base_sha256") and lsha != str(sc["base_sha256"]): return _emit({"ok": False, "error": "base_sha256 mismatch"}, EXIT_BLOCK)
   ap = _sdir(proj) / "self-modify/archive" / slug / f"{lsha}.tar.gz"
@@ -302,16 +312,20 @@ def cmd_promote(args: argparse.Namespace) -> int:
     for fp in sorted(sd.rglob("*")):
       if fp.is_file() and not fp.is_symlink() and "__pycache__" not in fp.parts: tf.add(fp, arcname=fp.relative_to(sd).as_posix())
   _write0600(ap, buf.getvalue())
-  cmd_md = pd / "SKILL.md"
-  if not cmd_md.is_file(): return _emit({"ok": False, "error": "missing candidate SKILL.md"}, EXIT_BLOCK)
-  tmp = sd / f".SKILL.md.{os.getpid()}.tmp"; tmp.write_bytes(cmd_md.read_bytes()); os.replace(tmp, sd / "SKILL.md")
+  tmp = sd / f".SKILL.md.{os.getpid()}.tmp"; tmp.write_bytes(cmd_bytes); os.replace(tmp, sd / "SKILL.md")
   idx["archives"].setdefault(slug, []).append({"base_sha256": lsha, "candidate_sha256": csha, "archive": str(ap), "proposal_id": pid, "promoted_at": _now()})
   _sm_save(proj, idx)
   out: dict[str, Any] = {"ok": True, "slug": slug, "proposal_id": pid, "backup": str(ap), "base_sha256": lsha, "candidate_sha256": csha}
   if args.export_portable: out["portable_export"] = skill_overlay.export_portable_skill(sd, Path(args.export_portable))
   return _emit(out)
+def _safe_tar_rel(name: str) -> Path:
+  if not name or "\\" in name or name.startswith("/") or re.match(r"^[A-Za-z]:", name): raise ValueError(f"unsafe archive member: {name}")
+  rel = Path(name)
+  if rel.is_absolute() or any(p in {"", ".", ".."} for p in rel.parts): raise ValueError(f"unsafe archive member: {name}")
+  return rel
 def cmd_rollback(args: argparse.Namespace) -> int:
   proj, slug = _proj(args.root), args.slug.strip().casefold()
+  if not _SLUG.fullmatch(slug) or len(slug) > 64: return _emit({"ok": False, "error": f"invalid slug: {args.slug!r}"}, EXIT_BLOCK)
   idx = _sm_load(proj); ents = list(idx["archives"].get(slug, []))
   if not ents: return _emit({"ok": False, "error": f"no archive found for {slug}"}, EXIT_FAIL)
   ent = next((e for e in reversed(ents) if e.get("base_sha256") == args.to), None) if args.to else ents[-1]
@@ -319,15 +333,41 @@ def cmd_rollback(args: argparse.Namespace) -> int:
   ap = Path(str(ent["archive"]))
   if not ap.is_file(): return _emit({"ok": False, "error": f"archive file missing: {ap}"}, EXIT_FAIL)
   sd = _find_skill(proj, slug) or _user_dir(proj, slug, "project")
-  if sd.exists(): shutil.rmtree(sd)
-  sd.mkdir(parents=True, exist_ok=True)
-  with tarfile.open(ap, mode="r:gz") as tf:
-    for m in tf.getmembers():
-      if m.name.startswith("/") or ".." in Path(m.name).parts: raise ValueError(f"unsafe archive member: {m.name}")
-      if m.isfile():
-        t = sd / m.name; t.parent.mkdir(parents=True, exist_ok=True)
-        f = tf.extractfile(m)
-        if f: t.write_bytes(f.read())
+  sd.parent.mkdir(parents=True, exist_ok=True)
+  stg = sd.parent / f".{sd.name}.rollback.{os.getpid()}"
+  if stg.exists(): shutil.rmtree(stg)
+  stg.mkdir(parents=True, exist_ok=True)
+  try:
+    with tarfile.open(ap, mode="r:gz") as tf:
+      members = tf.getmembers()
+      for m in members:
+        if not (m.isfile() or m.isdir()): raise ValueError(f"unsafe archive member type: {m.name}")
+        _safe_tar_rel(m.name)
+      stg_res = stg.resolve()
+      for m in members:
+        rel = _safe_tar_rel(m.name)
+        t = (stg / rel).resolve()
+        if not t.is_relative_to(stg_res): raise ValueError(f"unsafe archive member: {m.name}")
+        if m.isdir(): t.mkdir(parents=True, exist_ok=True)
+        else:
+          t.parent.mkdir(parents=True, exist_ok=True)
+          f = tf.extractfile(m)
+          if f is None: raise ValueError(f"unreadable archive member: {m.name}")
+          t.write_bytes(f.read())
+  except (OSError, tarfile.TarError, ValueError) as exc:
+    shutil.rmtree(stg, ignore_errors=True)
+    return _emit({"ok": False, "error": str(exc)}, EXIT_BLOCK)
+  bak = sd.parent / f".{sd.name}.pre-rollback.{os.getpid()}"
+  if bak.exists(): shutil.rmtree(bak)
+  had_sd = sd.exists()
+  try:
+    if had_sd: os.replace(sd, bak)
+    os.replace(stg, sd)
+  except OSError:
+    if had_sd and bak.exists() and not sd.exists(): os.replace(bak, sd)
+    shutil.rmtree(stg, ignore_errors=True)
+    raise
+  if bak.exists(): shutil.rmtree(bak, ignore_errors=True)
   csha = str(ent.get("candidate_sha256") or "")
   if csha and csha not in idx["tombstones"].setdefault(slug, []): idx["tombstones"][slug].append(csha)
   _sm_save(proj, idx)

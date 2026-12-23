@@ -733,9 +733,10 @@ def scan_slop(target: str) -> list[dict]:
 def build_sarif(hits: list[dict], design_ctx: dict | None = None) -> dict:
     """Build SARIF 2.1.0 payload containing all 63 distinct rule descriptors."""
     from pathlib import Path as _P
-    _h = str(_P(__file__).resolve().parents[3] / "harness")
-    if _h not in sys.path:
-        sys.path.insert(0, _h)
+    _root = _P(__file__).resolve().parents[3]
+    for _cand in (_root / "harness", _root):
+        if (_cand / "runtime").is_dir() and str(_cand) not in sys.path:
+            sys.path.insert(0, str(_cand))
     from runtime.sarif_junit import emit_sarif
     base = emit_sarif(
         ({"rule_id": h["ruleId"], "level": h["level"], "message": f"{h['priority']}: {h['message']}", "path": h["file"], "line": h["line"]} for h in hits),

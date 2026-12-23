@@ -65,6 +65,9 @@ class Wave10VoiceStudioGuardsTest(unittest.TestCase):
             mll.lint_manifest({"models": [{"id": "m3", "code_spdx": "MIT", "weights_spdx": "MIT", "tokenizer_spdx": "   "}]}, "m.json"),
             ["ML-MODEL-SPDX-MISSING:m.json:m3:tokenizer_spdx"],
         )
+        bad_lic = mll.lint_manifest({"models": [{"id": "m4", "code_spdx": "AGPL-3.0-only", "weights_spdx": "CC-BY-NC-4.0", "tokenizer_spdx": "GPL-3.0"}]}, "m.json")
+        self.assertEqual(len(bad_lic), 3)
+        self.assertTrue(all("ML-MODEL-SPDX-DISALLOWED" in x for x in bad_lic))
 
     def test_safe_basename_cross_os_rules(self) -> None:
         reserved = ["CON", "con.txt", "NUL", "nul.wav", "AUX", "PRN", "COM1", "com9.json", "LPT1", "lpt9.bin", "CON .txt"]
@@ -76,6 +79,8 @@ class Wave10VoiceStudioGuardsTest(unittest.TestCase):
             self.assertIn("CONTROL_CHAR", mll.validate_safe_basename(bad), repr(bad))
         for bad in ("a/b.wav", "a\\b.wav"):
             self.assertIn("PATH_SEP", mll.validate_safe_basename(bad), bad)
+        for bad in ("clip:ads.wav", "a?b.wav", "a*b.wav", "a<b.wav"):
+            self.assertIn("ILLEGAL_WIN_CHAR", mll.validate_safe_basename(bad), bad)
         for bad in ("", ".", ".."):
             self.assertEqual(mll.validate_safe_basename(bad), ["EMPTY"], bad)
         self.assertIn("UTF8_TOO_LONG", mll.validate_safe_basename("a" * 241))

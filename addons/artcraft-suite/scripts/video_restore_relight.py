@@ -7,9 +7,9 @@ ROOT = Path(__file__).resolve().parents[3]
 SKILL_URI = "chaos://chaos-cut/skills/presenter-plate-cleanup/SKILL.md"
 TARGET_URI = "chaos://chaos-cut/shared/scripts/restore_and_relight_presenter.py"
 def _resolve_uri(uri: str, repo_root: Path | None = None) -> dict[str, object]:
-    harness_dir = str(ROOT / "harness")
-    if harness_dir not in sys.path:
-        sys.path.insert(0, harness_dir)
+    for _cand in (ROOT / "harness", ROOT):
+        if (_cand / "runtime").is_dir() and str(_cand) not in sys.path:
+            sys.path.insert(0, str(_cand))
     from runtime import skill_overlay  # noqa: PLC0415
     resolver = getattr(skill_overlay, "resolve_chaos_uri", None)
     if callable(resolver):
