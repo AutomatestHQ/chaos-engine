@@ -61,8 +61,8 @@ SKILLS = (
     ("self-improve", "portable", "skills/self-improve/SKILL.md",
      "Post-delivery Learning Session for harness & retro tips.",
      "learning"),
-    ("learn-from-external-harnesses", "portable", "skills/learn-from-external-harnesses/SKILL.md",
-     "Scan and map ideas from external repos or agent harnesses.",
+    ("skill-forge", "portable", "skills/skill-forge/SKILL.md",
+     "Create, lint, distill, and auto-optimize custom or external skills.",
      "on-demand"),
     ("explore", "portable", "skills/explore/SKILL.md",
      "Refresh project KB, onboarding maps & DSL via tool.py explore.",
@@ -106,7 +106,7 @@ SKILLS = (
     ("artcraft-suite", "portable", "addons/artcraft-suite/SKILL.md",
      "Use when editing or generating photos, RAW, video, motion, 2D animation, slide decks, vectors, layouts, UI, PDFs, docs, sheets, CAD, 3D, or audio with ArtCraft.",
      "on-demand"),
-    ("chaos-control", "portable", "addons/chaos-control/SKILL.md",
+    ("chaos-control-playbooks", "portable", "addons/chaos-control-playbooks/SKILL.md",
      "Use when automating live desktop, mobile, browser, visual (OculiX 4.0), or full-stack API/DB/CLI sessions via ChaosControl v4.1 or SHAFT MCP gateway.",
      "on-demand"),
     ("secure-by-design", "portable", "addons/secure-by-design/SKILL.md",
@@ -142,10 +142,6 @@ VENDOR = (
     ("caveman", "vendor/caveman/skills/caveman/SKILL.md",
      "Ultra-compressed communication companion. Use on every reply at ultra intensity; mandatory on "
      "the implementation path. Stop only with 'stop caveman' or 'normal mode'.", "INSTALLED_BY_DEFAULT"),
-    ("ultracave", "vendor/caveman/skills/ultracave/SKILL.md",
-     "Upstream caveman ultra intensity, stored as its own skill. Use when the pinned mode is ultra: "
-     "fragments, each fact once, payload kept verbatim. Stop with 'stop caveman' or 'normal mode'.",
-     "INSTALLED_BY_DEFAULT"),
     ("ponytail", "vendor/ponytail/skills/ponytail/SKILL.md",
      "Laziest-solution-that-works companion. Use at ultra before the first edit on the "
      "implementation path to choose the smallest correct change. Stop with 'stop ponytail'.",

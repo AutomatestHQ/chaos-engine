@@ -1,1 +1,0 @@
-{"schemaVersion":1,"kind":"addon","name":"eval-studio","title":"Eval studio","description":"Opt-in zero-pickle GEPA JSON prompt proposer.","useWhen":"ranking prompt candidates by quality, privacy, and token cost","requires":[],"router":"SKILL.md"}
