@@ -15,7 +15,7 @@ pin refresh.
 - Pin: [PIN.json](PIN.json)
 - License: [LICENSE](LICENSE)
 - Skill: [skills/caveman/SKILL.md](skills/caveman/SKILL.md)
-- Ultra intensity: [skills/caveman/SKILL.md](skills/caveman/SKILL.md)
+- Ultra intensity: retired from vendor pin (`harness/manifests/retired_skills.json`); fallback ruleset remains in [src/hooks/caveman-config.js](src/hooks/caveman-config.js)
 - [src/hooks/caveman-activate.js](src/hooks/caveman-activate.js)
 - [src/hooks/caveman-config.js](src/hooks/caveman-config.js)
 - [src/hooks/caveman-mode-tracker.js](src/hooks/caveman-mode-tracker.js)

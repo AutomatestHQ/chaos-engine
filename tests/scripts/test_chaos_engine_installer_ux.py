@@ -120,7 +120,7 @@ class InstallerUxTests(unittest.TestCase):
   with mock.patch.dict(os.environ, dumb_env, clear=True):
    reporter = BOOTSTRAP.InstallReporter(stream=dumb, clock=lambda: 1.0, environ=dumb_env)
    reporter.announce(Path("/project"), "ShaftHQ/SHAFT_ENGINE", "main")
-  version = BOOTSTRAP.product_version()  # launch pin 2.0.0, else derive(HEAD)
+  version = BOOTSTRAP.product_version()  # derive(HEAD)
   self.assertEqual(f"[ChaosEngine {version}] ShaftHQ/SHAFT_ENGINE@main\n", dumb.getvalue())
   stream = Tty()
   environment = {key: value for key, value in os.environ.items() if key != "NO_COLOR"}
@@ -216,7 +216,7 @@ class InstallerUxTests(unittest.TestCase):
   self.assertTrue(lines[0].startswith("[ChaosEngine"))
   self.assertLessEqual(len(lines[0]), 27)
   self.assertNotIn("C|*|E", lines[0])
-  version = BOOTSTRAP.product_version()  # launch pin 2.0.0, else derive(HEAD)
+  version = BOOTSTRAP.product_version()  # derive(HEAD)
   full = f"[ChaosEngine {version}]"
   self.assertEqual(full, lines[0])
   self.assertEqual(len(full), len(lines[0]))
@@ -272,7 +272,7 @@ class InstallerUxTests(unittest.TestCase):
   self.assertEqual(BOOTSTRAP.mark_clear_space(BOOTSTRAP.BRAND_MARK_WIDE), gap.count(" "))
  def test_wide_header_omits_chaos_engine_wordmark(self):
   """The version sits vertically centered beside the 9x15 mark. The frame does not print CHAOS ENGINE."""
-  version = BOOTSTRAP.product_version()  # launch pin 2.0.0, else derive(HEAD)
+  version = BOOTSTRAP.product_version()  # derive(HEAD)
   scans = [glyphs.rstrip() for glyphs, _mask in BOOTSTRAP.BRAND_WORDMARK_WIDE]
   self.assertTrue(scans and all(scans))
   self.assertIn(BOOTSTRAP.BRAND_WORDMARK_WIDE[0][0][:1], {"█", "▛"})
@@ -304,7 +304,7 @@ class InstallerUxTests(unittest.TestCase):
   pin = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
   source = (installer_entry(ROOT, "bootstrap.py")).read_text(encoding="utf-8")
   self.assertIn(f'_EMBEDDED_VERSION = "{pin}"', source)
-  version = pin if pin == "2.0.0" else (BOOTSTRAP._local_git_version(ROOT) or pin)  # launch pin, else HEAD beats the pin
+  version = BOOTSTRAP._local_git_version(ROOT) or pin  # HEAD beats the pin
   self.assertEqual(version, BOOTSTRAP.product_version())
   with mock.patch.object(BOOTSTRAP.Path, "read_text", side_effect=OSError):
    fallback = BOOTSTRAP._local_git_version(ROOT) or BOOTSTRAP._EMBEDDED_VERSION
@@ -1848,7 +1848,7 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
   environment = self._clean_env(NO_COLOR="1", COLUMNS="120", TERM="xterm")
   project = Path("/tmp/ce135-final")
   project.mkdir(parents=True, exist_ok=True)
-  version = BOOTSTRAP.product_version()  # launch pin 2.0.0, else derive(HEAD)
+  version = BOOTSTRAP.product_version()  # derive(HEAD)
   with mock.patch.dict(os.environ, environment, clear=True), \
   _no_thread(), \
   mock.patch.object(BOOTSTRAP, "detect_install_hosts", return_value=[("grok", "Grok", True)]):

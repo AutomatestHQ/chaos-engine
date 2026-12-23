@@ -138,11 +138,8 @@ def parser() -> argparse.ArgumentParser:
                 help="Inspect project overlay, user install, or auto-detect (#655).",
             )
             if name == "doctor":
-                command.add_argument(
-                    "--fix",
-                    action="store_true",
-                    help="Deterministically repair safe issues and emit heal-handoff.md if manual steps remain (#940).",
-                )
+                command.add_argument("--fix", action="store_true", help="Repair safe issues and emit heal-handoff.md if manual steps remain (#940).")
+                command.add_argument("--fast", action="store_true", help="Verify user-receipt hooksProbe without re-running probes (#1235).")
             command.add_argument("--json", action="store_true")
             command.add_argument(
                 "--agent-summary",
@@ -540,6 +537,107 @@ def _repair_graphify_extra_after_upgrade(project: Path) -> None:
             if spec_obj is None:
                 spec_obj = load_spec(spec_path)
             repair(Path(project), spec_obj)
+def _extract_stale_payload_commit(cmdline: str, target_commit: str, expected_payload_root: str = "") -> str | None:
+    if not cmdline or not re.search(r"\bplan\s+watch\b", cmdline):
+        return None
+    norm = cmdline.replace("\\", "/")
+    cmp_cmd = norm.casefold() if os.name == "nt" else norm
+    if expected_payload_root:
+        root = expected_payload_root.replace("\\", "/").rstrip("/")
+        cmp_root = (root.casefold() if os.name == "nt" else root) + "/"
+        idx = cmp_cmd.find(cmp_root)
+        m = re.match(r"([0-9a-f]{7,64})/tool\.py(?=[\s\"']|$)", cmp_cmd[idx + len(cmp_root):]) if idx >= 0 else None
+    else:
+        m = re.search(r"/payload/([0-9a-fA-F]{7,64})/tool\.py(?=[\s\"']|$)", norm)
+    found, tgt = (m.group(1).casefold() if m else ""), target_commit.strip().casefold()
+    return m.group(1) if (m and tgt and not found.startswith(tgt) and not tgt.startswith(found)) else None
+def _watcher_cmdline(pid: int, proc_utils_mod) -> str:
+    cmd = str(proc_utils_mod.process_cmdline(pid) or "")
+    if os.name == "nt" and "tool.py" not in cmd and (ps := shutil.which("powershell") or shutil.which("pwsh")):
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            res = subprocess.run([ps, "-NoProfile", "-Command", f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"], capture_output=True, text=True, timeout=3.0, check=False)  # nosec B603
+            if res.returncode == 0 and (res.stdout or "").strip():
+                return res.stdout.strip()
+    return cmd
+def _retire_stale_plan_watchers(project: Path, target_commit: str, *, data_root: Path | None = None, user_scope: bool = False) -> dict[str, list[dict[str, object]]]:
+    """Detect and gracefully retire/restart plan watch PIDs pinned to an older payload commit (#1235)."""
+    out: dict[str, list[dict[str, object]]] = {"retired": [], "restarted": [], "remaining": []}
+    if not target_commit or len(target_commit.strip()) < 7:
+        return out
+    try:
+        from runtime import proc_utils, user_paths
+    except Exception:
+        return out
+    expected_root = str((Path(data_root).resolve() if data_root else Path()) / "payload") if data_root is not None else ""
+    sdirs: list[Path] = [Path(project) / ".chaos-engine-state"]
+    with contextlib.suppress(Exception):
+        if (ws := user_paths.workspace_state_dir(Path(project))) not in sdirs:
+            sdirs.append(ws)
+    if user_scope:
+        with contextlib.suppress(Exception):
+            wr = user_paths.state_dir() / "workspaces"
+            if wr.is_dir():
+                sdirs.extend(sorted(p for p in wr.iterdir() if p.is_dir()))
+    cands: dict[int, tuple[dict, list[Path]]] = {}
+    for sdir in sdirs:
+        if not sdir.is_dir():
+            continue
+        files = [sdir / "plan-pane.json", sdir / "plan-mux-ctl.json"]
+        for sub in ("plan-panes", "plan-mux"):
+            if (sd := sdir / sub).is_dir():
+                files.extend(sorted(sd.glob("*.json")))
+        for path in files:
+            if not path.is_file() or path.is_symlink():
+                continue
+            with contextlib.suppress(OSError, ValueError):
+                doc = json.loads(path.read_text(encoding="utf-8"))
+                pid = doc.get("pid") if isinstance(doc, dict) else None
+                if isinstance(pid, int) and not isinstance(pid, bool) and pid > 1:
+                    prev_doc, prev_paths = cands.get(pid, (doc, []))
+                    cands[pid] = (prev_doc, [*prev_paths, path] if path not in prev_paths else prev_paths)
+    if os.name != "nt" and expected_root and Path("/proc").is_dir():
+        with contextlib.suppress(OSError):
+            for entry in Path("/proc").iterdir():
+                if not entry.name.isdigit() or (pid := int(entry.name)) <= 1 or pid in cands:
+                    continue
+                with contextlib.suppress(OSError):
+                    cmd = (entry / "cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", errors="replace").strip()
+                    if _extract_stale_payload_commit(cmd, target_commit, expected_root):
+                        cands[pid] = ({}, [])
+    plan_pane = None
+    with contextlib.suppress(Exception):
+        from runtime import plan_pane as plan_pane
+    for pid, (doc, paths) in sorted(cands.items()):
+        with contextlib.suppress(OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            if proc_utils.is_protected_pid(pid) or not proc_utils.pid_alive(pid):
+                continue
+            rec_tok = str(doc.get("proc_start") or "")
+            if rec_tok and (live_tok := proc_utils.pid_start_token(pid)) and live_tok != rec_tok:
+                continue
+            old_commit = _extract_stale_payload_commit(_watcher_cmdline(pid, proc_utils), target_commit, expected_root)
+            if not old_commit:
+                continue
+            proc_utils.terminate_process(pid, tree=False, timeout=2.0)
+            if proc_utils.pid_alive(pid):
+                out["remaining"].append({"pid": pid, "commit": old_commit})
+                continue
+            for sp in paths:
+                with contextlib.suppress(OSError, ValueError):
+                    if sp.is_file() and json.loads(sp.read_text(encoding="utf-8")).get("pid") == pid:
+                        sp.unlink()
+            out["retired"].append({"pid": pid, "commit": old_commit})
+            wp, rk = Path(str(doc.get("project") or project)), str(doc.get("key") or "")
+            if plan_pane is not None and rk and wp.is_dir():
+                with contextlib.suppress(Exception):
+                    if plan_pane.resolve_terminal_key(os.environ, wp) == rk and plan_pane.reopen_watch_pane(wp, restart=False) == "launched":
+                        out["restarted"].append({"pid": pid, "project": str(wp)})
+    return out
+def _attach_stale_watchers(out: dict[str, object], project: Path, user: dict[str, object], fallback_commit: str) -> None:
+    if user.get("status") != "dry-run":
+        import runtime.user_layer as user_layer
+        stale = _retire_stale_plan_watchers(project, str(user.get("commit") or fallback_commit), data_root=user_layer.data_dir(), user_scope=True)
+        if stale["retired"] or stale["remaining"]:
+            out["stalePlanWatchers"] = stale
 def _run_guided_upgrade(
     args: argparse.Namespace,
     *,
@@ -553,7 +651,9 @@ def _run_guided_upgrade(
         return {"status": "dry-run"}
     if getattr(args, "_user_scope", False):
         user = _install_user_scope(args)
-        return {"status": "installed", "root": str(project), "userLayer": user.get("status")}
+        out: dict[str, object] = {"status": "installed", "root": str(project), "userLayer": user.get("status")}
+        _attach_stale_watchers(out, project, user, _user_layer_commit(args) if user.get("status") != "dry-run" else "")
+        return out
     if _bundle_flags_set(args):
         write_bundle_options(project, bundle_from_install_args(args))
     source, commit = _guided_pin(args)
@@ -577,6 +677,7 @@ def _run_guided_upgrade(
     if getattr(args, "_user_scope_also", False):
         user = _install_user_scope(args)
         payload["userLayer"] = user.get("status")
+        _attach_stale_watchers(payload, project, user, commit)
     names = _contract_blockers(project)
     if names:
         return _needs_repair_payload(payload, names)
@@ -1613,7 +1714,7 @@ def _stale_checkout_version_drift(
         return None
     if shown.returncode == 0:
         shown_text = (shown.stdout or "").strip()
-        if shown_text and not valid_commit_version(shown_text):
+        if shown_text and not valid_commit_version(shown_text) and shown_text != "2.0.0":
             if installed_version != shown_text:
                 return None
         else:

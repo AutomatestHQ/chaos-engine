@@ -15,6 +15,6 @@ permissions:
 5. **Usage & Wake Economy:** No ack-only peer wakes (`thanks`/`got it`). Reuse approved caches/artifacts (models, transcripts, proofs) across resets. One planned expensive pass (ASR, render, crawl), then justified slices. Quote quota % only from current-turn usage output; owner approval before cloud agents, extra machines, or paid services.
 6. **CLI Context-Shield:** Project API CLI output (`--jq`/`--format json`); never dump `--schema`/`--usage` or base64 media ([prefer-cli-over-mcp](../../references/prefer-cli-over-mcp.md)).
 
-- Cache & 90% compaction: [references/cache-and-compaction.md](references/cache-and-compaction.md)
+- Cache & 90% compaction: [references/cache-and-compaction.md](references/cache-and-compaction.md); [async compression](references/async-compression-controller.md)
 - Mode routing: [references/mode-and-model-routing.md](references/mode-and-model-routing.md)
 - Budget check: [scripts/audit_context_budget.py](scripts/audit_context_budget.py)

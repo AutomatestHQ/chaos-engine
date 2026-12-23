@@ -446,6 +446,19 @@ def validate_repo_import_manifest(manifest: dict[str, object], *, dest_root: Pat
 
 
 
+def _safe_non_symlink_path(base: Path, target: Path) -> bool:
+    try:
+        rel = target.relative_to(base)
+    except ValueError:
+        return False
+    cur = base
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return False
+    return (target.is_file() or target.is_dir()) and target.resolve().is_relative_to(base.resolve())
+
+
 def resolve_chaos_uri(
     uri: str,
     repo_root: Path | None = None,
@@ -453,12 +466,24 @@ def resolve_chaos_uri(
     include_siblings: bool = True,
 ) -> dict[str, object]:
     """Resolve logical chaos://<repo-id>/<path> URI without hardcoding sibling paths."""
-    raw = str(uri or "").strip()
-    m = re.fullmatch(r"chaos://([a-z0-9][a-z0-9._-]*)/([^#\s]+)", raw)
+    raw_in = str(uri or "")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw_in):
+        return {"status": "BROKEN", "uri": raw_in, "repo_id": "", "rel_path": "", "path": None, "reason": "control-char"}
+    raw = raw_in.strip()
+    m = re.fullmatch(r"chaos://([a-z0-9][a-z0-9._-]*)/([^?#\s]+)", raw)
     if not m:
         return {"status": "BROKEN", "uri": raw, "repo_id": "", "rel_path": "", "path": None, "reason": "malformed-uri"}
-    repo_id, rel_path = m.group(1), m.group(2).lstrip("/")
-    if "\\" in rel_path or ".." in Path(rel_path).parts or Path(rel_path).is_absolute():
+    repo_id, rel_path = m.group(1), m.group(2)
+    rel_no_trail = rel_path[:-1] if rel_path.endswith("/") else rel_path
+    parts = rel_no_trail.split("/") if rel_no_trail else []
+    if (
+        not parts
+        or rel_path.startswith("/")
+        or "\\" in rel_path
+        or Path(rel_path).is_absolute()
+        or any(p in {"", ".", ".."} for p in parts)
+        or (len(parts[0]) >= 2 and parts[0][1] == ":" and parts[0][0].isalpha())
+    ):
         return {"status": "BROKEN", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": None, "reason": "unsafe-path"}
     by_id = {str(entry["id"]): entry for entry in SKILL_REPOS}
     entry = by_id.get(repo_id)
@@ -467,7 +492,7 @@ def resolve_chaos_uri(
     base_res = Path(repo_root).resolve() if repo_root is not None else None
     if repo_id == "chaos-engine" and base_res is not None:
         target = base_res / rel_path
-        if _safe_non_symlink_file(base_res, target) or (target.is_dir() and not target.is_symlink()):
+        if _safe_non_symlink_path(base_res, target):
             return {"status": "RESOLVED", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": str(target.resolve())}
         return {"status": "BROKEN", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": None, "reason": "missing-in-local-repo"}
     # Search configured overlay roots matching repo_id
@@ -476,7 +501,7 @@ def resolve_chaos_uri(
         if sid == repo_id or sid.startswith(f"{repo_id}:"):
             cand_root = Path(str(root_info["root"])).resolve()
             cand = cand_root / rel_path
-            if _safe_non_symlink_file(cand_root, cand) or (cand.is_dir() and not cand.is_symlink()):
+            if _safe_non_symlink_path(cand_root, cand):
                 return {"status": "RESOLVED", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": str(cand.resolve())}
             return {"status": "BROKEN", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": None, "reason": "missing-in-mounted-repo"}
     return {"status": "OPTIONAL_ABSENT", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": None, "reason": "repo-not-mounted"}

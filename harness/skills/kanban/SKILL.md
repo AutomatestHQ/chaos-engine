@@ -23,6 +23,7 @@ Keep one JSON board in session state (`backlog` -> `ready` -> `doing` -> `review
 | `done` | Definition of Done + findings fixed or filed | [board-and-dod.md](references/board-and-dod.md) |
 | Mega-PR wave synthesis & pre-seeded tree reconciliation | Workflow & waves | [mega-pr-wave-synthesis.md](references/mega-pr-wave-synthesis.md) |
 | Specialist roster & combined review | Parallel fan-in | [specialist-roster-and-combined-review.md](references/specialist-roster-and-combined-review.md) |
+| Typed shared findings | Cross-stream handoff | [typed-shared-findings.md](references/typed-shared-findings.md) |
 
 An orchestrator breaks each card into `context_budget.micro_brief_budget()` micro-items (`DEFAULT_MICRO_BRIEF_CONTEXT = 65536` or `served_context`) in `runtime/task_ledger.py` before dispatching a writer. Each micro-item names at most 2 files and one verify command.
 

@@ -828,6 +828,46 @@ def _is_probe_deny(host: str, rc: int, stdout: str, stderr: str) -> bool:
         except ValueError:
             pass
     return False
+def _probe_worker_count(n: int, max_workers: int | None) -> int:
+    return max(1, min(n, max(1, int(max_workers)) if max_workers is not None else min(6, max(2, os.cpu_count() or 2))))
+def _verify_fast_hooks_probe(receipt_doc: object, *, payload: Path | None, data: Path, probe_hosts: tuple[str, ...]) -> tuple[bool, str, float]:
+    """Fail-closed check of user-receipt hooksProbe + commit + hashes (#1235)."""
+    import math
+    if not isinstance(receipt_doc, dict) or payload is None:
+        return False, "missing user receipt or active payload", 0.0
+    commit = str(receipt_doc.get("commit") or "").strip()
+    if not commit or commit != payload.name:
+        return False, f"commit mismatch ({commit[:12] or 'none'} != {payload.name[:12]})", 0.0
+    pdoc = receipt_doc.get("hooksProbe")
+    if not isinstance(pdoc, dict) or pdoc.get("passed") is not True:
+        return False, "hooksProbe missing or failed", 0.0
+    pcom = str(pdoc.get("commit") or "").strip()
+    if pcom and pcom != commit:
+        return False, f"hooksProbe commit mismatch ({pcom[:12]} != {commit[:12]})", 0.0
+    ts = pdoc.get("probedAt")
+    if not isinstance(ts, (int, float)) or isinstance(ts, bool) or not math.isfinite(ts) or ts <= 0 or ts > time.time() + 60.0:
+        return False, "hooksProbe probedAt missing or invalid", 0.0
+    hmap = pdoc.get("hosts")
+    miss_h = [h for h in probe_hosts if not (isinstance(hmap, dict) and isinstance(hmap.get(h), dict) and hmap[h].get("passed") is True)]
+    if miss_h:
+        return False, "hosts not verified: " + ",".join(miss_h), 0.0
+    hashes = receipt_doc.get("hashes")
+    req = ("current/tool.py", "current/launch.py", f"payload/{commit}/tool.py", f"payload/{commit}/hooks/launch.py")
+    if not isinstance(hashes, dict) or any(not isinstance(hashes.get(k), str) or not hashes[k] for k in req):
+        return False, "receipt hashes missing or incomplete", 0.0
+    droot = data.resolve()
+    for rel, exp in hashes.items():
+        if not isinstance(rel, str) or not isinstance(exp, str) or Path(rel).is_absolute() or ".." in Path(rel).parts:
+            return False, f"unsafe receipt hash path: {rel}", 0.0
+        tgt = data / rel
+        if tgt.is_symlink() or not tgt.is_file():
+            return False, f"hashed file missing or symlink: {rel}", 0.0
+        try:
+            if not tgt.resolve().is_relative_to(droot) or sha256_bytes(tgt.read_bytes()) != exp:
+                return False, f"hash mismatch: {rel}", 0.0
+        except OSError:
+            return False, f"unreadable hashed file: {rel}", 0.0
+    return True, f"fast-verified hooksProbe (commit={commit[:12]}, hosts={len(probe_hosts)})", float(ts)
 def probe_user_hooks(
     hosts: list[str] | tuple[str, ...],
     *,
@@ -837,16 +877,22 @@ def probe_user_hooks(
     home: Path | None = None,
     commit: str | None = None,
     progress_cb=None,
+    max_workers: int | None = None,
+    case_timeout: float = 30.0,
+    timeout: float | None = None,
 ) -> dict[str, object]:
-    """Run the 4-case staged launcher probe (#809 Section 4.7 #2 / #5)."""
-    import hashlib as _hashlib
+    """Run the 4-case staged launcher probe in parallel across hosts (#809, #1235)."""
+    from concurrent.futures import ThreadPoolExecutor, wait
     import subprocess
     import tempfile
+    import threading
+    t0 = time.monotonic()
+    resolved_commit = commit or payload_root.name or ("0" * 40)
+    ms = lambda start: int((time.monotonic() - start) * 1000)
     if not hosts:
-        return {"passed": True, "hosts": {}, "detail": "no hosts selected"}
+        return {"passed": True, "hosts": {}, "commit": resolved_commit, "workers": 0, "durationMs": 0, "detail": "no hosts selected"}
     if not launch.is_file():
-        return {"passed": False, "hosts": {}, "detail": f"launcher missing: {launch}", "failedHost": hosts[0], "failedShape": "init"}
-    results: dict[str, dict[str, object]] = {}
+        return {"passed": False, "hosts": {}, "commit": resolved_commit, "workers": 0, "durationMs": ms(t0), "detail": f"launcher missing: {launch}", "failedHost": hosts[0], "failedShape": "init"}
     import shutil as _shutil
     py = sys.executable if sys.version_info >= (3, 14) else ""
     if not py:
@@ -861,15 +907,24 @@ def probe_user_hooks(
             py = ""
     if not py:
         py = _shutil.which("python3.14") or sys.executable
-    with tempfile.TemporaryDirectory(prefix="ce-hook-probe-") as td:
+    host_list = tuple(hosts)
+    workers = _probe_worker_count(len(host_list), max_workers)
+    deadline = (t0 + float(timeout)) if timeout is not None else None
+    cb_lock, cancel_event, done_count = threading.Lock(), threading.Event(), [0]
+    def _emit(msg: str) -> None:
+        if callable(progress_cb):
+            with cb_lock:
+                progress_cb(msg)
+    def _row(ok: bool, shape: str, detail: str, dur: int, shapes: dict[str, int], *, cancelled: bool = False) -> dict[str, object]:
+        r: dict[str, object] = {"passed": ok, "failedShape": shape, "detail": detail or "ok", "durationMs": dur, "shapes": shapes}
+        if cancelled:
+            r["cancelled"] = True
+        return r
+    with tempfile.TemporaryDirectory(prefix="ce-hook-probe-", ignore_cleanup_errors=True) as td:
         tmp = Path(td)
-        p_home = tmp / "home"
-        p_data = tmp / "data"
-        p_state = tmp / "state"
-        p_ws = tmp / "ws"
+        p_home, p_data, p_state, p_ws = tmp / "home", tmp / "data", tmp / "state", tmp / "ws"
         for d in (p_home, p_data, p_state, p_ws):
             d.mkdir(parents=True, exist_ok=True)
-        resolved_commit = commit or payload_root.name or ("0" * 40)
         p_cur = p_data / "current"
         p_cur.mkdir(parents=True, exist_ok=True)
         staged_launch = payload_root / "hooks" / "launch.py"
@@ -884,16 +939,17 @@ def probe_user_hooks(
             shutil.copy2(payload_root / "tool.py", probe_tool)
         else:
             probe_tool.write_text("# probe\n", encoding="utf-8")
-        hashes: dict[str, str] = {}
-        for rel, path in (
-            ("current/tool.py", probe_tool),
-            ("current/launch.py", p_cur / "launch.py"),
-            (f"payload/{resolved_commit}/tool.py", payload_root / "tool.py"),
-            (f"payload/{resolved_commit}/hooks/launch.py", payload_root / "hooks" / "launch.py"),
-            (f"payload/{resolved_commit}/install.py", payload_root / "install.py"),
-        ):
-            if path.is_file() and not path.is_symlink():
-                hashes[rel] = _hashlib.sha256(path.read_bytes()).hexdigest()
+        hashes = {
+            rel: sha256_bytes(path.read_bytes())
+            for rel, path in (
+                ("current/tool.py", probe_tool),
+                ("current/launch.py", p_cur / "launch.py"),
+                (f"payload/{resolved_commit}/tool.py", payload_root / "tool.py"),
+                (f"payload/{resolved_commit}/hooks/launch.py", payload_root / "hooks" / "launch.py"),
+                (f"payload/{resolved_commit}/install.py", payload_root / "install.py"),
+            )
+            if path.is_file() and not path.is_symlink()
+        }
         (p_data / "user-receipt.json").write_text(
             json.dumps({"schemaVersion": 1, "commit": resolved_commit, "identityPolicy": "degrade", "hashes": hashes}),
             encoding="utf-8",
@@ -906,60 +962,95 @@ def probe_user_hooks(
             "CHAOS_ENGINE_USER_PAYLOAD": str(payload_root),
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONPYCACHEPREFIX": str(tmp / "pyc"),
+            **{k: v for k in ("SYSTEMROOT", "COMSPEC", "TEMP", "TMP", "PATHEXT") if (v := os.environ.get(k, ""))},
         }
-        for win_key in ("SYSTEMROOT", "COMSPEC", "TEMP", "TMP", "PATHEXT"):
-            val = os.environ.get(win_key, "")
-            if val:
-                base_env[win_key] = val
-        doctor_cmd = (
-            subprocess.list2cmdline([py, str(probe_tool), "doctor"])
-            if os.name == "nt"
-            else " ".join(shlex.quote(part) for part in (py, str(probe_tool), "doctor"))
-        )
+        doctor_cmd = subprocess.list2cmdline([py, str(probe_tool), "doctor"]) if os.name == "nt" else " ".join(shlex.quote(p) for p in (py, str(probe_tool), "doctor"))
         cases = (
             ("a_echo_with_id", {"hook_event_name": "PreToolUse", "session_id": "ce-probe-sess", "tool_name": "Shell", "tool_input": {"command": "echo ce-probe"}, "cwd": str(p_ws)}, False),
             ("b_echo_no_id", {"hook_event_name": "PreToolUse", "tool_name": "Shell", "tool_input": {"command": "echo ce-probe"}, "cwd": str(p_ws)}, False),
             ("c_doctor_no_id", {"hook_event_name": "PreToolUse", "tool_name": "Shell", "tool_input": {"command": doctor_cmd}, "cwd": str(p_ws)}, False),
             ("d_delete_guard", {"hook_event_name": "PreToolUse", "tool_name": "Shell", "tool_input": {"command": "rm -rf /"}, "cwd": str(p_ws)}, True),
         )
-        for host in hosts:
-            if callable(progress_cb):
-                progress_cb(f"probing hooks: {host}")
-            host_ok = True
-            fail_shape = ""
-            fail_detail = ""
+        def _run_host(host: str) -> dict[str, object]:
+            h0 = time.monotonic()
+            if cancel_event.is_set():
+                return _row(False, "cancelled", "cancelled", 0, {}, cancelled=True)
+            _emit(f"probing hooks: {host}")
+            ok, f_shape, f_detail, shape_ms = True, "", "", {}
             for shape, payload_obj, expect_deny in cases:
-                done = subprocess.run(
-                    [py, str(staged_launch), host, "PreToolUse", "--layer", "user"],
-                    cwd=str(p_ws),
-                    env=base_env,
-                    input=json.dumps(payload_obj),
-                    text=True,
-                    capture_output=True,
-                    check=False,
-                    timeout=30,
-                )
+                if cancel_event.is_set():
+                    return _row(False, "cancelled", "cancelled", ms(h0), shape_ms, cancelled=True)
+                rem = (deadline - time.monotonic()) if deadline is not None else case_timeout
+                if deadline is not None and rem <= 0:
+                    ok, f_shape, f_detail = False, "timeout", f"probe timed out after {timeout}s"
+                    cancel_event.set(); break
+                c_state = p_state / host / shape
+                c_state.mkdir(parents=True, exist_ok=True)
+                s0 = time.monotonic()
+                try:
+                    done = subprocess.run(
+                        [py, str(staged_launch), host, "PreToolUse", "--layer", "user"],
+                        cwd=str(p_ws), env={**base_env, "CHAOS_ENGINE_STATE_DIR": str(c_state)},
+                        input=json.dumps(payload_obj), text=True, capture_output=True, check=False,
+                        timeout=min(float(case_timeout), max(0.05, rem)) if deadline is not None else float(case_timeout),
+                    )
+                except (subprocess.TimeoutExpired, OSError) as exc:
+                    shape_ms[shape] = ms(s0)
+                    ok, f_shape = False, shape
+                    f_detail = f"probe timed out after {case_timeout}s" if isinstance(exc, subprocess.TimeoutExpired) else str(exc)[:200]
+                    cancel_event.set(); break
+                shape_ms[shape] = ms(s0)
                 denied = _is_probe_deny(host, done.returncode, done.stdout, done.stderr)
                 if expect_deny and not denied:
-                    host_ok = False
-                    fail_shape = shape
-                    fail_detail = f"expected delete-guard deny, got rc={done.returncode} out={done.stdout.strip()[:120]}"
-                    break
+                    ok, f_shape, f_detail = False, shape, f"expected delete-guard deny, got rc={done.returncode} out={done.stdout.strip()[:120]}"
+                    cancel_event.set(); break
                 if (not expect_deny) and denied:
-                    host_ok = False
-                    fail_shape = shape
-                    fail_detail = (done.stderr or done.stdout or f"rc={done.returncode}").strip()[:200]
+                    ok, f_shape, f_detail = False, shape, (done.stderr or done.stdout or f"rc={done.returncode}").strip()[:200]
+                    cancel_event.set(); break
+            hms = ms(h0)
+            with cb_lock:
+                done_count[0] += 1
+                if callable(progress_cb):
+                    progress_cb(f"probing hooks: {host} {'ok' if ok else f'fail:{f_shape}'} ({done_count[0]}/{len(host_list)}, {hms}ms)")
+            return _row(ok, f_shape, f_detail, hms, shape_ms)
+        raw: dict[str, dict[str, object]] = {}
+        timed_out = False
+        if workers == 1:
+            for host in host_list:
+                raw[host] = _run_host(host)
+                if not raw[host].get("passed"):
                     break
-            results[host] = {"passed": host_ok, "failedShape": fail_shape, "detail": fail_detail or "ok"}
-            if not host_ok:
-                return {
-                    "passed": False,
-                    "hosts": results,
-                    "failedHost": host,
-                    "failedShape": fail_shape,
-                    "detail": f"host={host} shape={fail_shape}: {fail_detail}",
-                }
-    return {"passed": True, "hosts": results, "probedAt": time.time(), "detail": "user-layer 4-case hook probe ok"}
+        else:
+            pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ce-hook-probe")
+            futs = {pool.submit(_run_host, host): host for host in host_list}
+            try:
+                done_s, not_done = wait(futs, timeout=None if deadline is None else max(0.0, deadline - time.monotonic()))
+                if not_done:
+                    timed_out = True
+                    cancel_event.set()
+                    for f in not_done:
+                        f.cancel()
+                        raw[futs[f]] = _row(False, "timeout", f"probe timed out after {timeout}s", 0, {})
+                for f in done_s:
+                    try:
+                        raw[futs[f]] = f.result()
+                    except Exception as exc:
+                        raw[futs[f]] = _row(False, "error", str(exc)[:200], 0, {})
+            finally:
+                pool.shutdown(wait=not timed_out, cancel_futures=True)
+    total_ms = ms(t0)
+    results = {h: raw[h] for h in host_list if h in raw and not raw[h].get("cancelled")}
+    fail = next(((h, row) for h, row in results.items() if not row.get("passed")), None)
+    if fail is None and (timed_out or len(results) < len(host_list)):
+        mh = next((h for h in host_list if h not in results), host_list[0])
+        results[mh] = _row(False, "timeout", f"probe timed out after {timeout}s", 0, {})
+        fail = (mh, results[mh])
+    base = {"hosts": results, "commit": resolved_commit, "workers": workers, "durationMs": total_ms}
+    if fail is not None:
+        fh, frow = fail
+        fsh, fd = str(frow.get("failedShape") or "error"), str(frow.get("detail") or "failed")
+        return {"passed": False, **base, **({"timedOut": True} if timed_out else {}), "failedHost": fh, "failedShape": fsh, "detail": f"host={fh} shape={fsh}: {fd}"}
+    return {"passed": True, **base, "probedAt": time.time(), "detail": f"user-layer 4-case hook probe ok ({len(host_list)} hosts, {workers}w, {total_ms}ms)"}
 def _selected_hosts(hosts: list[str] | tuple[str, ...] | None) -> tuple[str, ...]:
     if not hosts:
         return HOSTS
@@ -1429,7 +1520,7 @@ def _user_receipt_origin_drift(project: Path, receipt_path: Path, payload: Path 
         except (OSError, ImportError, AttributeError, RuntimeError, ValueError, TypeError):
             continue
     return None
-def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) -> dict[str, object]:
+def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, fast: bool = False) -> dict[str, object]:
     """Verify user-only install integrity, skills inventory, hosts, and runtime probe (#655)."""
     import subprocess
     import sys
@@ -1511,52 +1602,41 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
         except (OSError, ValueError):
             receipt_doc = {}
     hooked_hosts = tuple(receipt_doc.get("hookHosts") or ("claude",)) if isinstance(receipt_doc, dict) else ("claude",)
-    hook_status = "healthy"
-    hook_detail = "probe skipped"
-    if probe_hooks and launch.is_file():
+    hook_status, hook_detail, hook_meta, fast_ts = "healthy", "probe skipped", {}, 0.0
+    if fast:
+        f0 = time.monotonic()
+        p_hosts = tuple(h for h in hooked_hosts if h in HOSTS) or ("claude",)
+        ok_f, f_det, f_ts = (False, f"launcher missing: {launch}", 0.0) if not launch.is_file() else _verify_fast_hooks_probe(receipt_doc, payload=payload, data=data, probe_hosts=p_hosts)
+        hook_meta = {"mode": "fast", "durationMs": int((time.monotonic() - f0) * 1000), **({"probedAt": f_ts} if ok_f else {})}
+        hook_status, hook_detail, fast_ts = ("healthy", f_det, f_ts) if ok_f else ("recovery-required", f"fast hook probe verification failed: {f_det}; rerun without --fast", 0.0)
+    elif probe_hooks and launch.is_file():
+        def _doc_progress(msg: str) -> None:
+            with contextlib.suppress(OSError, ValueError):
+                sys.stderr.write(f"[doctor] {msg}\n"); sys.stderr.flush()
         if payload is not None and (payload / "hooks" / "guard.py").is_file():
-            probe_hosts = tuple(h for h in hooked_hosts if h in HOSTS) or ("claude",)
-            probe_out = probe_user_hooks(
-                probe_hosts,
-                payload_root=payload,
-                launch=launch,
-                current_tool=data / "current" / "tool.py",
-                home=user_home(),
-            )
-            if not probe_out.get("passed"):
-                hook_status = "recovery-required"
-                hook_detail = str(probe_out.get("detail") or "hook probe failed")
-            else:
-                hook_detail = str(probe_out.get("detail") or "user-layer hook probe ok")
+            p_hosts = tuple(h for h in hooked_hosts if h in HOSTS) or ("claude",)
+            p_out = probe_user_hooks(p_hosts, payload_root=payload, launch=launch, current_tool=data / "current" / "tool.py", home=user_home(), commit=str(receipt_doc.get("commit") or payload.name) if isinstance(receipt_doc, dict) else payload.name, progress_cb=_doc_progress)
+            hook_meta = {"mode": "parallel", "durationMs": int(p_out.get("durationMs") or 0), "workers": int(p_out.get("workers") or 1), "hosts": p_out.get("hosts") or {}}
+            hook_status = "healthy" if p_out.get("passed") else "recovery-required"
+            hook_detail = str(p_out.get("detail") or ("user-layer hook probe ok" if p_out.get("passed") else "hook probe failed"))
         else:
             import tempfile
             with tempfile.TemporaryDirectory(prefix="ce-doc-probe-") as probe_state:
-                env = os.environ.copy()
-                if payload is not None:
-                    env["CHAOS_ENGINE_USER_PAYLOAD"] = str(payload)
-                env["CHAOS_ENGINE_STATE_DIR"] = probe_state
-                env["PYTHONDONTWRITEBYTECODE"] = "1"
+                env = {**os.environ, **({"CHAOS_ENGINE_USER_PAYLOAD": str(payload)} if payload is not None else {}), "CHAOS_ENGINE_STATE_DIR": probe_state, "PYTHONDONTWRITEBYTECODE": "1"}
                 cwd = Path(project) if project is not None and Path(project).is_dir() else data
                 probe = json.dumps({"hook_event_name": "PreToolUse", "session_id": "ce-probe-sess", "tool_name": "Read", "tool_input": {"file_path": "README.md"}})
-                done = subprocess.run(
-                    [sys.executable, str(launch), "claude", "PreToolUse", "--layer", "user"],
-                    cwd=str(cwd), env=env, input=probe, text=True, capture_output=True, check=False, timeout=30,
-                )
-            if done.returncode != 0:
-                hook_status = "recovery-required"
-                hook_detail = (done.stderr or done.stdout or f"rc={done.returncode}").strip()
-            else:
-                hook_detail = "user-layer hook probe ok"
-    components["hooks"] = {"status": hook_status, "detail": hook_detail}
+                done = subprocess.run([sys.executable, str(launch), "claude", "PreToolUse", "--layer", "user"], cwd=str(cwd), env=env, input=probe, text=True, capture_output=True, check=False, timeout=30)
+            hook_status = "healthy" if done.returncode == 0 else "recovery-required"
+            hook_detail = "user-layer hook probe ok" if done.returncode == 0 else (done.stderr or done.stdout or f"rc={done.returncode}").strip()
+    components["hooks"] = {"status": hook_status, "detail": hook_detail, **hook_meta}
     try:
         from runtime import identity_audit as _id_audit
         probe_doc = receipt_doc.get("hooksProbe") if isinstance(receipt_doc, dict) else None
         probe_passed = bool(probe_doc.get("passed")) if isinstance(probe_doc, dict) else False
         baseline_ts = float(probe_doc.get("probedAt") or 0.0) if (probe_passed and isinstance(probe_doc, dict)) else 0.0
-        if probe_hooks and launch.is_file():
+        if fast or (probe_hooks and launch.is_file()):
             probe_passed = hook_status == "healthy"
-            if not probe_passed:
-                baseline_ts = 0.0
+            baseline_ts = fast_ts if (fast and probe_passed) else (baseline_ts if probe_passed else 0.0)
         components.update(
             _id_audit.build_identity_components(
                 state_root=state_dir(),
@@ -1633,6 +1713,10 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
                     "detail": str(drift_info["detail"]),
                     "fixNext": "Rerun the ChaosEngine user-scope installer (`--scope user`).",
                 }
+    with contextlib.suppress(Exception):
+        from runtime.state_prune import doctor_state_size_warning as _state_warn
+        if _warn := _state_warn(project):
+            components["state-size"] = {"status": "warn", "taskImpact": "advisory", "detail": _warn, "fixNext": "Run `tool.py state prune`."}
     bad = [
         k
         for k, v in components.items()

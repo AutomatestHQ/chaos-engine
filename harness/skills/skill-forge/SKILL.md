@@ -1,6 +1,6 @@
 ---
 name: skill-forge
-description: Create, lint, distill, or map external harness repo skills.
+description: "Create, lint, distill, optimize custom or external repo skills."
 ---
 
 # Skill Forge
@@ -24,9 +24,4 @@ Use `chaos-engine tool skill <subcommand>` (`harness/runtime/skill_forge.py`) fo
 
 - External intake & §1–§8 checklist: [references/external-intake.md](references/external-intake.md), [references/study-procedure.md](references/study-procedure.md)
 - Replay gates (`G1..G5`) & exit codes: [references/replay-gates.md](references/replay-gates.md)
-
-## Trigger Phrases
-- inspect another open-source agent harness repo and map clean-room ideas
-- scan and map ideas from external repos or agent harnesses
-- create, distill, harvest, lint, evolve, promote, or rollback a skill
-- survey an external CLI repo to adapt clean-room patterns
+- Isolation & bench split: [references/eval-workspace-isolation.md](references/eval-workspace-isolation.md), [references/forge-bench-split.md](references/forge-bench-split.md)

@@ -14,7 +14,7 @@ description: Use when writing or triaging posts, replies, or inbox threads on ow
 - Channel/voice mismatch blocks: if the channel is an org channel but the profile
   kind is `personal`, or the channel is not listed in the profile's channels,
   refuse to proceed until corrected.
-- Load [voice-card-onboarding](references/voice-card-onboarding.md) for empirical 15–30 sample Voice Card extraction and diff-learning.
+- Load [voice-card-onboarding](references/voice-card-onboarding.md) for empirical 15–30 sample Voice Card extraction and diff-learning. Multilingual guard: [multilingual-comms-guard.md](references/multilingual-comms-guard.md).
 
 ## Post preflight
 
