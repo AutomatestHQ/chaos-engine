@@ -16,6 +16,7 @@ Model choice is the [delegation ladder](../chaos-engine/SKILL.md#delegation-ladd
 | Need | Route | Open |
 | --- | --- | --- |
 | Which model size fits this machine | hardware probe | [local-coding-delegate](references/local-coding-delegate.md) |
+| Configure, budget, verify & optimize best local model | bring-up & tuning | [local-runtime-bringup](references/local-runtime-bringup.md) |
 | Already READY loopback server (Ollama, LM Studio, llamacpp) | loopback | [local-openai-compat](references/local-openai-compat.md) |
 | Standalone FreeToken process | FreeToken | [freetoken](references/freetoken.md) |
 | Frontier MoE through disk/RAM/VRAM tiers | Colibri | [colibri](references/colibri.md) |

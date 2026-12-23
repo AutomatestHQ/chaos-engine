@@ -35,7 +35,7 @@ _RS={
 "dgt":(r"\bgit\s+((?:(?:--no-pager|--literal-pathspecs|-c\s+"+_QP+r"|(?:--(?:work-tree|git-dir)(?:=|\s+)|-C\s+)"+_QP+r")\s+)*)(clean\s+(?:(?:-[a-zA-Z]+\s+)*(?:-[a-zA-Z]*f|--force))|reset\s+--hard|checkout(?:\s+\S+)?\s+(?:--\s+)?\.|restore\s+(?!(?![^\n;&|]*--worktree)[^\n;&|]*--staged(?:\s|$))(?:\S+\s+)*\.)",2),
 "gfl":(r'(-C|(?i:--work-tree|--git-dir|core\.worktree|GIT_DIR|GIT_WORK_TREE))(?:=|\s+)("[^"]+"|\'[^\']+\'|\S+)',0),"cd":(r"""^(?:(?:command|builtin)\s+)?(?:(?:cd|pushd)\s+|(?:(?:os|process|Dir)\.)?chdir\s*\(?\s*)("[^"]+"|'[^']+'|\S+)""",2),
 "gev":(r"^(?:export\s+)?(GIT_WORK_TREE|GIT_DIR)=(\S+)",0),
-"hb":(r"(?:^|/)(?:deploy|helm)/",2),"hbf":(r"(?:^|/)(?:migrations|\.github/workflows)/",2),"sp":(r"&&|\|\||[;&|\r\n]",0),
+"hb":(r"(?:^|/)helm/",2),"hbf":(r"(?:^|/)(?:deploy|migrations|\.github/workflows)/",2),"sp":(r"&&|\|\||[;&|\r\n]",0),
 }
 class _RM:
  def __getitem__(self,k):return _RC.setdefault(k,re.compile(*_RS[k]))
@@ -196,6 +196,24 @@ def _env_chdir(sg):
   break
  if chdir is None:return None
  return chdir," ".join(shlex.quote(p) for p in parts[i:])
+def _is_stale_wt_index_lock_rm(cmds,cp):
+ if not cmds or any(c in cmds for c in ";|&`\n\r><*?[$") or ".chaos-engine" in cmds:return False
+ try:parts=shlex.split(cmds)
+ except ValueError:return False
+ if not parts or parts[0].rsplit("/",1)[-1] not in {"rm","unlink"}:return False
+ ts,eo=[],False
+ for tok in parts[1:]:
+  if not eo and tok=="--":eo=True;continue
+  if not eo and tok in {"-f","--force"}:continue
+  if not eo and tok.startswith("-"):return False
+  ts.append(tok)
+ if len(ts)!=1 or ".." in Path(ts[0]).parts:return False
+ p=Path(ts[0]) if Path(ts[0]).is_absolute() else cp/ts[0]
+ if p.parent.parent.name!="worktrees" or p.parent.parent.parent.name!=".git":return False
+ if (dg:=_rt("_ce_delete_guard","delete_guard.py")) is None:return False
+ try:st=os.lstat(p)
+ except OSError:return False
+ return bool(dg._is_stale_git_index_lock(p,st.st_mode))
 def check_event(ev,tn,ti,raw_cmds,cwd):
  d,cp=(ti if isinstance(ti,dict) else {}),Path(cwd);cmds="\n".join(c for c in raw_cmds if isinstance(c,str))
  if cmds and os.environ.get("CHAOS_ENGINE_REQUIRE_SCHEDULER","").strip() in {"1","true","yes"}:
@@ -232,7 +250,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
   if not rem and tn.casefold() in {"write","write_file","write_to_file","create_file"}:rem="\n".join(b.decode("utf-8","replace") for rp in ps if (b:=_rb(Path(rp) if Path(rp).is_absolute() else cp/rp)) is not None)
   if (".knownDefect(" in rem and ".knownDefect(" not in add) or (any(x in (md+str(ev.get("branch") or "")+str(d.get("reason") or "")).casefold() for x in ("heal-ci","self_heal","auto_heal")) and (_R["skp"].search(add) or len(_R["asr"].findall(add))<len(_R["asr"].findall(rem)))):return "L6_ORACLE_IMMUTABILITY_DENY"
  if nb and _R["tos"].search(nb):return "INV-TOS-01"
- if _R["sdl"].search(cmds) or (tn.casefold() in {"delete","delete_file"} and any(s in _sl(p) for p in ps for s in (".chaos-engine",".git/worktrees"))):return "CE-STATE-IMMUTABLE-001"
+ if (_R["sdl"].search(cmds) and not _is_stale_wt_index_lock_rm(cmds,cp)) or (tn.casefold() in {"delete","delete_file"} and any(s in _sl(p) for p in ps for s in (".chaos-engine",".git/worktrees"))):return "CE-STATE-IMMUTABLE-001"
  if cmds and (gw:=_git(cp))[1] and gw[0]:
   ins=tuple(x for x in raw_cmds if isinstance(x,str));scan="\n".join(_G["_inspected_commands"](ins,cp) if callable(_G.get("_inspected_commands")) else ins)
   if "git" in scan.casefold():

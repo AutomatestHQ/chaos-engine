@@ -217,9 +217,16 @@ def normalize_portable_frontmatter(text: str, fallback_name: str) -> tuple[str, 
             else:
                 val = rest.strip("\"'")
             if key == "name" and val:
-                name = re.sub(r"[^a-z0-9._-]+", "-", val.lower()).strip("-") or fallback_name
+                raw_n = val.strip()
+                if ".." in raw_n or raw_n.startswith("."):
+                    raise ValueError(f"invalid portable skill name: {val!r}")
+                name = re.sub(r"[^a-z0-9._-]+", "-", raw_n.lower()).strip(".-")
+                if not name or ".." in name or name.startswith(".") or not _SLUG_RE.fullmatch(name):
+                    raise ValueError(f"invalid portable skill name: {val!r}")
             elif key == "description" and val:
                 desc = re.sub(r"\s+", " ", val).strip()
+    if not name or ".." in name or name.startswith(".") or not _SLUG_RE.fullmatch(name):
+        raise ValueError(f"invalid portable skill name: {name!r}")
     esc_desc = desc.replace("\\", "\\\\").replace('"', '\\"')
     clean_fm = f'---\nname: "{name}"\ndescription: "{esc_desc}"\n---\n\n'
     return name, clean_fm + body.lstrip("\r\n")
@@ -278,7 +285,8 @@ def export_portable_skill(
 
     skill_name, norm_md = normalize_portable_frontmatter(skill_md.read_text(encoding="utf-8"), src.name)
     for old_rel, new_rel in sorted(remapped.items(), key=lambda kv: -len(kv[0])):
-        norm_md = norm_md.replace(old_rel, new_rel)
+        pat = re.compile(rf"(?<![A-Za-z0-9_./-])(\./)?{re.escape(old_rel)}(?![A-Za-z0-9_./-])")
+        norm_md = pat.sub(lambda m, rep=new_rel: (m.group(1) or "") + rep, norm_md)
     files_to_pack.insert(0, ("SKILL.md", norm_md.encode("utf-8")))
 
     total_entries = len(files_to_pack) + len(subdirs)
@@ -287,12 +295,26 @@ def export_portable_skill(
 
     out_root = Path(out_dir).resolve()
     out_root.mkdir(parents=True, exist_ok=True)
-    zip_path = out_root / f"{skill_name}.zip"
+    raw_zip_path = out_root / f"{skill_name}.zip"
+    if raw_zip_path.is_symlink():
+        raise ValueError(f"refusing to overwrite symlink archive: {raw_zip_path}")
+    zip_path = raw_zip_path.resolve()
+    if zip_path.parent != out_root:
+        raise ValueError(f"portable archive path escapes out_dir: {skill_name!r}")
+    epoch = (1980, 1, 1, 0, 0, 0)
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for d_entry in sorted(subdirs):
-            zf.writestr(d_entry, b"")
-        for arc_rel, payload in files_to_pack:
-            zf.writestr(arc_rel, payload)
+            zi = zipfile.ZipInfo(d_entry, date_time=epoch)
+            zi.create_system = 3
+            zi.external_attr = 0o040755 << 16
+            zi.compress_type = zipfile.ZIP_STORED
+            zf.writestr(zi, b"")
+        for arc_rel, payload in sorted(files_to_pack, key=lambda kv: (kv[0] != "SKILL.md", kv[0])):
+            zi = zipfile.ZipInfo(arc_rel, date_time=epoch)
+            zi.create_system = 3
+            zi.external_attr = 0o100644 << 16
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(zi, payload)
     return {
         "ok": True,
         "skill_name": skill_name,

@@ -14,6 +14,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlsplit
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 def _service_argv(action: str, service: str, platform_name: str | None = None) -> list[str]:
     """Build space-safe argv for Linux systemd --user, macOS launchctl, or Windows."""
     plat = platform_name or sys.platform
@@ -25,6 +27,30 @@ def _service_argv(action: str, service: str, platform_name: str | None = None) -
         return ["launchctl", verb, f"gui/{uid}/{service}"] if "/" not in service else ["launchctl", verb, f"gui/{uid}", service]
     verb = "stop" if action == "stop" else "start"
     return ["sc.exe", verb, service]
+def _default_service_runner(action: str, service: str) -> int:
+  return subprocess.run(_service_argv(action, service), capture_output=True, text=True, check=False).returncode  # nosec B603
+def _warmup_slot0(health_url: str, model: str, timeout: float = 15.0) -> bool:
+  parsed = urlsplit(health_url.strip())
+  try:
+    port = parsed.port
+  except ValueError:
+    return False
+  raw_host = (parsed.hostname or "").lower()
+  if parsed.scheme != "http" or raw_host not in _LOOPBACK_HOSTS or parsed.username or parsed.password:
+    return False
+  host = f"[{raw_host}]" if ":" in raw_host else raw_host
+  port_part = f":{port}" if port else ""
+  req = urllib.request.Request(
+    f"http://{host}{port_part}/v1/chat/completions",
+    data=json.dumps({"model": model, "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1, "temperature": 0, "cache_prompt": True}).encode("utf-8"),
+    method="POST",
+    headers={"Content-Type": "application/json", "Accept": "application/json"},
+  )
+  try:
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as resp:  # nosec B310
+      return int(resp.status) == 200
+  except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+    return False
 def _default_health_check(url: str, timeout: float = 2.0) -> bool:
     try:
         with urllib.request.urlopen(url, timeout=timeout) as resp:  # nosec B310 - loopback/user health endpoint
@@ -57,6 +83,7 @@ def run_guarded_session(
     heartbeat_timeout: float = 10.0,
     sample_interval: float = 0.25,
     health_timeout: float = 15.0,
+    warmup_model: str | None = None,
     downtime_log: Path | None = None,
     rollback_md: Path | None = None,
     service_runner: Callable[[str, str], int] | None = None,
@@ -70,7 +97,7 @@ def run_guarded_session(
     lease_path.parent.mkdir(parents=True, exist_ok=True)
     if lease_path.exists():
         raise RuntimeError(f"active GPU lease already present: {lease_path}")
-    svc = service_runner or (lambda act, name: subprocess.run(_service_argv(act, name), capture_output=True, text=True, check=False).returncode)
+    svc = service_runner or _default_service_runner
     tel = telemetry_probe or _default_telemetry_probe
     hprobe = health_probe or _default_health_check
     wrun = workload_runner or (lambda cmd: subprocess.run(cmd, check=False).returncode)  # nosec B603
@@ -96,19 +123,24 @@ def run_guarded_session(
     }
     lease_path.write_text(json.dumps(lease_doc, indent=2) + "\n", encoding="utf-8")
     stop_event = threading.Event()
-    restored = {"done": False, "deadman_fired": False, "health_ok": False, "thermal_throttle_events": 0, "vram_low_events": 0}
+    restored = {"done": False, "deadman_fired": False, "health_ok": False, "warmed_slot0": False, "thermal_throttle_events": 0, "vram_low_events": 0}
     telemetry_samples: list[dict[str, float]] = []
     restore_lock = threading.Lock()
     def _restore_service(reason: str) -> None:
         with restore_lock:
             if restored["done"]:
                 return
-            svc("start", service_name)
+            rc = svc("start", service_name)
+            if rc != 0 and sys.platform.startswith("linux"):
+                svc("reset-failed", service_name)
+                svc("start", service_name)
             deadline = time.monotonic() + health_timeout
             ok = hprobe(health_url)
             while not ok and time.monotonic() < deadline:
                 time.sleep(0.05)
                 ok = hprobe(health_url)
+            if ok and warmup_model:
+                restored["warmed_slot0"] = _warmup_slot0(health_url, warmup_model)
             restored["done"] = True
             restored["health_ok"] = ok
             elapsed = round(time.monotonic() - started_mono, 3)
@@ -153,6 +185,7 @@ def run_guarded_session(
     return {
         "exit_code": exit_code,
         "health_ok": restored["health_ok"],
+        "warmed_slot0": restored["warmed_slot0"],
         "samples": len(telemetry_samples),
         "thermal_throttle_events": restored["thermal_throttle_events"],
         "vram_low_events": restored["vram_low_events"],
@@ -164,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--lease-file", type=Path, default=Path(".gpu-lease.json"))
     p.add_argument("--service-name", default="local-llm")
     p.add_argument("--health-url", default="http://127.0.0.1:11434/health")
+    p.add_argument("--warmup-model", default=None, help="Optional model alias to warm slot 0 after /health 200")
     p.add_argument("--max-temp-c", type=float, default=83.0)
     p.add_argument("--vram-floor-mib", type=float, default=1024.0)
     p.add_argument("--heartbeat-timeout", type=float, default=10.0)
@@ -178,6 +212,7 @@ def main(argv: list[str] | None = None) -> int:
         lease_path=a.lease_file,
         service_name=a.service_name,
         health_url=a.health_url,
+        warmup_model=a.warmup_model,
         max_temp_c=a.max_temp_c,
         vram_floor_mib=a.vram_floor_mib,
         heartbeat_timeout=a.heartbeat_timeout,

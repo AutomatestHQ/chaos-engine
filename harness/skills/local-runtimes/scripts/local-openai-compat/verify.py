@@ -76,11 +76,29 @@ def probe_models(base_url: str, timeout: float = 2.0) -> bool:
         return isinstance(body, dict) and bool(body.get("data"))
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
         return False
+def _root_url(base_url: str) -> str:
+  u = base_url.rstrip("/")
+  return u[:-3] if u.endswith("/v1") else u
+def _post_json(url: str, payload: dict[str, Any], *, timeout: float = 30.0) -> tuple[dict[str, Any], float]:
+  req = urllib.request.Request(
+    url, data=json.dumps(payload).encode("utf-8"), method="POST",
+    headers={"Content-Type": "application/json", "Accept": "application/json"},
+  )
+  opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+  start = time.time()
+  with opener.open(req, timeout=timeout) as resp:
+    raw = resp.read(524288)
+    elapsed = time.time() - start
+  body = json.loads(raw.decode("utf-8", errors="replace"))
+  if not isinstance(body, dict):
+    raise ValueError("non-object response")
+  return body, elapsed
 def run_tool_call_smoke(
     base_url: str,
     model: str,
     *,
     timeout: float = 10.0,
+    reasoning_effort: str | None = None,
 ) -> dict[str, Any]:
     """Send one POST to the chat completions endpoint and check for tool_calls.
     Loopback-only (``kv_probe.is_loopback_http_url``), proxies disabled.
@@ -91,6 +109,8 @@ def run_tool_call_smoke(
     url = _chat_completions_url(base_url)
     payload = TOOL_CALL_PAYLOAD.copy()
     payload["model"] = model
+    if reasoning_effort:
+        payload["reasoning_effort"] = reasoning_effort
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -120,122 +140,98 @@ def run_tool_call_smoke(
         "has_content_only": len(content_choices) > 0 and not tool_ok,
     }
 
+def _probe_health_detail(base_url: str, timeout: float = 2.0) -> tuple[bool, bool]:
+  """Return ``(ok, health_absent)`` for GET ``/health`` on loopback (404 flagged as absent)."""
+  if not is_loopback_http_url(base_url):
+    return False, False
+  req = urllib.request.Request(_root_url(base_url) + "/health", method="GET", headers={"Accept": "application/json"})
+  opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+  try:
+    with opener.open(req, timeout=timeout) as resp:
+      raw = resp.read(16384).decode("utf-8", errors="replace").strip()
+      if not raw:
+        return int(resp.status) == 200, False
+      data = json.loads(raw)
+      return int(resp.status) == 200 and isinstance(data, dict) and data.get("status", "ok") in ("ok", "healthy", "ready"), False
+  except urllib.error.HTTPError as exc:
+    return (True, True) if exc.code == 404 else (False, False)
+  except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
+    return False, False
 def probe_health(base_url: str, timeout: float = 2.0) -> bool:
-    """Check GET ``/health`` on loopback (proxies disabled)."""
-    if not is_loopback_http_url(base_url):
-        return False
-    url = base_url.rstrip("/")
-    if url.endswith("/v1"):
-        url = url[:-3]
-    req = urllib.request.Request(url + "/health", method="GET", headers={"Accept": "application/json"})
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    try:
-        with opener.open(req, timeout=timeout) as resp:
-            raw = resp.read(16384).decode("utf-8", errors="replace").strip()
-            if not raw:
-                return resp.status == 200
-            data = json.loads(raw)
-            return isinstance(data, dict) and data.get("status", "ok") in ("ok", "healthy", "ready")
-    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
-        return False
-
-
-def _post_json_loopback(url: str, payload: dict[str, Any], timeout: float) -> tuple[bool, Any]:
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        method="POST",
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
-    )
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    try:
-        with opener.open(req, timeout=timeout) as resp:
-            return True, resp.read(262144).decode("utf-8", errors="replace")
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-        return False, str(exc)
-
-
-def run_wire_suite(
-    base_url: str,
-    model: str,
-    *,
-    reasoning_effort: str = "low",
-    timeout: float = 15.0,
+  """Check GET ``/health`` on loopback (proxies disabled); tolerates 404 when absent."""
+  return _probe_health_detail(base_url, timeout=timeout)[0]
+def run_full_wire_gate(
+  base_url: str,
+  model: str,
+  *,
+  reasoning_effort: str = "low",
+  timeout: float = 25.0,
 ) -> dict[str, Any]:
-    """Run 5 read-only loopback OpenAI-compat wire checks (probe, tool_calls, KV reuse, SSE delta, json_schema)."""
-    if not is_loopback_http_url(base_url):
-        return {"ok": False, "reason": "non-loopback URL refused", "checks": {}}
-    chat_url = _chat_completions_url(base_url)
-    checks: dict[str, bool] = {}
-
-    checks["health_and_models"] = probe_health(base_url, timeout=timeout) and probe_models(base_url, timeout=timeout)
-
-    p_tool = {**TOOL_CALL_PAYLOAD, "model": model, "reasoning_effort": reasoning_effort}
-    ok2, raw2 = _post_json_loopback(chat_url, p_tool, timeout)
-    body2 = json.loads(raw2) if ok2 and raw2.strip().startswith("{") else {}
-    checks["reasoning_tool_call"] = isinstance(body2, dict) and has_valid_tool_call(body2)
-
-    p_rt = {
-        "model": model,
-        "messages": [
-            {"role": "user", "content": "echo ok"},
-            {"role": "assistant", "content": "", "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "smoke_echo", "arguments": "{\"ok\":true}"}}]},
-            {"role": "tool", "tool_call_id": "call_1", "content": "{\"ok\":true}"},
-        ],
-        "temperature": 0,
-        "max_tokens": 32,
-    }
-    ok3, raw3 = _post_json_loopback(chat_url, p_rt, timeout)
-    body3 = json.loads(raw3) if ok3 and raw3.strip().startswith("{") else {}
-    cache_n = (body3.get("timings") or {}).get("cache_n", 0) if isinstance(body3, dict) else 0
-    cached_tok = ((body3.get("usage") or {}).get("prompt_tokens_details") or {}).get("cached_tokens", 0) if isinstance(body3, dict) else 0
-    checks["tool_roundtrip_kv_reuse"] = bool(isinstance(body3, dict) and body3.get("choices") and (cache_n > 0 or cached_tok > 0))
-
-    p_sse = {**TOOL_CALL_PAYLOAD, "model": model, "stream": True}
-    ok4, raw4 = _post_json_loopback(chat_url, p_sse, timeout)
-    sse_hit = False
-    if ok4:
-        for line in raw4.splitlines():
-            s = line.strip()
-            if s.startswith("data:") and s[5:].strip() not in ("", "[DONE]"):
-                try:
-                    chunk = json.loads(s[5:].strip())
-                except ValueError:
-                    continue
-                if isinstance(chunk, dict) and has_valid_tool_call(chunk):
-                    sse_hit = True
-                    break
-    checks["sse_stream_tool_calls"] = sse_hit
-
-    p_schema = {
-        "model": model,
-        "messages": [{"role": "user", "content": "Return status ok as JSON."}],
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {
-                "name": "wire_ping",
-                "strict": True,
-                "schema": {"type": "object", "properties": {"status": {"type": "string"}}, "required": ["status"], "additionalProperties": False},
-            },
-        },
-        "temperature": 0,
-        "max_tokens": 32,
-    }
-    ok5, raw5 = _post_json_loopback(chat_url, p_schema, timeout)
-    schema_ok = False
-    if ok5 and raw5.strip().startswith("{"):
-        body5 = json.loads(raw5)
-        for ch in body5.get("choices") or []:
-            cnt = ((ch.get("message") or {}).get("content") or "").strip()
-            if cnt.startswith("{"):
-                try:
-                    parsed = json.loads(cnt)
-                    schema_ok = isinstance(parsed, dict) and isinstance(parsed.get("status"), str)
-                except ValueError:
-                    pass
-    checks["json_schema_output"] = schema_ok
-    all_ok = all(checks.values())
-    return {"ok": all_ok, "checks": checks, "reasoning_effort": reasoning_effort}
+  """5-point agentic wire gate: health+models, reasoning tool_call, multi-turn KV, SSE delta.tool_calls, json_schema."""
+  if not is_loopback_http_url(base_url):
+    return {"ok": False, "passed": 0, "total": 5, "checks": {}, "reason": "non-loopback URL refused"}
+  url = _chat_completions_url(base_url)
+  h_ok, h_absent = _probe_health_detail(base_url, timeout=min(timeout, 5.0))
+  c1 = h_ok and probe_models(base_url, timeout=min(timeout, 5.0))
+  c2 = run_tool_call_smoke(base_url, model, timeout=timeout, reasoning_effort=reasoning_effort)
+  try:
+    t1 = {**TOOL_CALL_PAYLOAD, "model": model, "cache_prompt": True}
+    b1, _ = _post_json(url, t1, timeout=timeout)
+    amsg = (b1.get("choices") or [{}])[0].get("message") or {}
+    cid = ((amsg.get("tool_calls") or [{}])[0]).get("id") or "call_1"
+    b2, _ = _post_json(url, {
+      "model": model,
+      "messages": [t1["messages"][0], amsg, {"role": "tool", "tool_call_id": cid, "content": '{"ok":true}'}],
+      "tools": t1["tools"], "temperature": 0, "max_tokens": 64, "cache_prompt": True,
+    }, timeout=timeout)
+    cache_n = int((b2.get("timings") or {}).get("cache_n") or 0)
+    cached_tok = int(((b2.get("usage") or {}).get("prompt_tokens_details") or {}).get("cached_tokens") or 0)
+    c3 = {"ok": has_valid_tool_call(b1) and bool(b2.get("choices")) and (cache_n > 0 or cached_tok > 0), "kv_cache_n": cache_n or cached_tok}
+  except Exception as exc:
+    c3 = {"ok": False, "kv_cache_n": 0, "reason": str(exc)}
+  try:
+    sse_payload: dict[str, Any] = {**TOOL_CALL_PAYLOAD, "model": model, "stream": True}
+    if reasoning_effort:
+      sse_payload["reasoning_effort"] = reasoning_effort
+    sreq = urllib.request.Request(
+      url, data=json.dumps(sse_payload).encode("utf-8"),
+      method="POST", headers={"Content-Type": "application/json", "Accept": "text/event-stream"},
+    )
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(sreq, timeout=timeout) as sresp:
+      slines = sresp.read(524288).decode("utf-8", errors="replace").splitlines()
+    sse_ok = False
+    for ln in slines:
+      s = ln.strip()
+      if s.startswith("data:") and s[5:].strip() not in ("", "[DONE]"):
+        try:
+          if has_valid_tool_call(json.loads(s[5:].strip())):
+            sse_ok = True
+            break
+        except ValueError:
+          continue
+    c4 = {"ok": sse_ok}
+  except Exception as exc:
+    c4 = {"ok": False, "reason": str(exc)}
+  try:
+    b5, _ = _post_json(url, {
+      "model": model, "messages": [{"role": "user", "content": 'Return JSON {"ready": true}'}],
+      "temperature": 0, "max_tokens": 64,
+      "response_format": {"type": "json_schema", "json_schema": {"name": "smoke_verdict", "strict": True, "schema": {"type": "object", "properties": {"ready": {"type": "boolean"}}, "required": ["ready"], "additionalProperties": False}}},
+    }, timeout=timeout)
+    parsed = json.loads(str(((b5.get("choices") or [{}])[0].get("message") or {}).get("content") or "{}"))
+    c5 = {"ok": isinstance(parsed, dict) and isinstance(parsed.get("ready"), bool)}
+  except Exception as exc:
+    c5 = {"ok": False, "reason": str(exc)}
+  c1_row: dict[str, Any] = {"ok": c1}
+  if h_absent:
+    c1_row["health_absent"] = True
+  checks = {"health_and_models": c1_row, "reasoning_tool_call": c2, "multiturn_tool_kv_reuse": c3, "sse_stream_tool_calls": c4, "strict_json_schema": c5}
+  passed = sum(1 for v in checks.values() if v.get("ok"))
+  return {"ok": passed == 5, "passed": passed, "total": 5, "checks": checks, "reasoning_effort": reasoning_effort}
+def run_wire_suite(base_url: str, model: str, *, reasoning_effort: str = "low", timeout: float = 25.0) -> dict[str, Any]:
+  """Thin alias over ``run_full_wire_gate`` returning flat boolean check flags."""
+  rep = run_full_wire_gate(base_url, model, reasoning_effort=reasoning_effort, timeout=timeout)
+  return {"ok": bool(rep["ok"]), "checks": {k: bool(v.get("ok")) for k, v in rep["checks"].items()}, "reasoning_effort": reasoning_effort}
 
 def evaluate_benchmark(
     prompt_tps: float,
@@ -266,6 +262,12 @@ def validate_benchmark_receipt(receipt: dict) -> None:
         raise ValueError(f"unexpected schema: {receipt['schema']}")
     if receipt["status"] not in ("PASS", "FAIL"):
         raise ValueError(f"invalid status: {receipt['status']}")
+def _host_load() -> tuple[float | None, bool]:
+  try:
+    l1 = round(os.getloadavg()[0], 2)
+    return l1, l1 >= max(2.5, (os.cpu_count() or 4) * 0.35)
+  except (AttributeError, OSError):
+    return None, False
 def run_benchmark(
     base_url: str,
     model: str,
@@ -273,6 +275,7 @@ def run_benchmark(
     timeout: float = 30.0,
     min_gen_tps: float = 10.0,
     context: int = 32768,
+    passes: int = 1,
 ) -> dict[str, Any]:
     """Run a short benchmark against a live loopback ``/v1/chat/completions``.
     Sends a coding prompt and measures prompt tokens / generation throughput.
@@ -335,11 +338,35 @@ def run_benchmark(
                 gen_tokens += len(content) // 4
         prompt_tps = prompt_len / elapsed if elapsed > 0 else 0
         gen_tps = gen_tokens / elapsed if elapsed > 0 else 0
-    receipt = evaluate_benchmark(prompt_tps, gen_tps, min_gen_tps=min_gen_tps)
+    l_before, c_before = _host_load()
+    pass_rows = [{"prompt_tps": round(prompt_tps, 2), "gen_tps": round(gen_tps, 2), "draft_n": int(timings.get("draft_n") or 0), "draft_accepted": int(timings.get("draft_n_accepted") or 0)}]
+    for idx in range(1, max(1, int(passes))):
+      p_txt = coding_prompt if idx == 1 else f"Pass {idx + 1}. {coding_prompt}"
+      try:
+        b_i, el_i = _post_json(url, {"model": model, "messages": [{"role": "user", "content": p_txt}], "max_tokens": 256, "temperature": 0, "seed": 42, "cache_prompt": True}, timeout=timeout)
+      except Exception as exc:
+        return evaluate_benchmark(0, 0, min_gen_tps=min_gen_tps, fallback=f"benchmark request failed: {exc}")
+      t_i = b_i.get("timings") or {}
+      u_i = b_i.get("usage") or {}
+      pt_i = float(t_i["prompt_per_second"]) if t_i.get("prompt_per_second") is not None else (float(u_i.get("prompt_tokens", 0)) / el_i if el_i > 0 else 0.0)
+      gt_i = float(t_i["predicted_per_second"]) if t_i.get("predicted_per_second") is not None else (float(u_i.get("completion_tokens", 0)) / el_i if el_i > 0 else 0.0)
+      pass_rows.append({"prompt_tps": round(pt_i, 2), "gen_tps": round(gt_i, 2), "draft_n": int(t_i.get("draft_n") or 0), "draft_accepted": int(t_i.get("draft_n_accepted") or 0)})
+    l_after, c_after = _host_load()
+    warm = pass_rows[1:] if len(pass_rows) >= 2 else pass_rows
+    mean_pt = sum(r["prompt_tps"] for r in warm) / len(warm)
+    mean_gt = sum(r["gen_tps"] for r in warm) / len(warm)
+    receipt = evaluate_benchmark(mean_pt, mean_gt, min_gen_tps=min_gen_tps)
     receipt["tool_call_ok"] = has_valid_tool_call(body)
     receipt["context"] = context
     if prompt_tokens is not None:
         receipt["context"] = int(prompt_tokens)
+    if len(pass_rows) > 1:
+      receipt["passes"] = pass_rows
+      receipt["warm_mean_gen_tps"] = round(mean_gt, 2)
+    accs = [100.0 * r["draft_accepted"] / r["draft_n"] for r in warm if r["draft_n"] > 0]
+    if accs:
+      receipt["draft_acceptance_pct"] = round(sum(accs) / len(accs), 2)
+    receipt["host_load"] = {"before": l_before, "after": l_after, "cpu_contended": bool(c_before or c_after)}
     return receipt
 def _load_offline_fixture(path: Path | None) -> dict[str, Any] | None:
     """Load an offline unit-test fixture JSON. Returns None when absent."""
@@ -355,6 +382,11 @@ def run_verify(
     *,
     receipt_path: Path | None = None,
     no_network_fixture: Path | None = None,
+    min_gen_tps: float = 10.0,
+    context: int = 32768,
+    passes: int = 1,
+    full_wire_gate: bool = False,
+    reasoning_effort: str = "low",
 ) -> dict[str, Any]:
     """Combine probe check + tool-call smoke test + short benchmark.
     Writes JSON receipt to *receipt_path* and returns the receipt dict.
@@ -373,8 +405,10 @@ def run_verify(
     else:
         probe_ok = probe_models(base_url)
         smoke_result = run_tool_call_smoke(base_url, model)
-        benchmark = run_benchmark(base_url, model)
-        overall_status = "PASS" if (probe_ok and smoke_result["ok"] and benchmark.get("status") == "PASS") else "FAIL"
+        wire_gate = run_full_wire_gate(base_url, model, reasoning_effort=reasoning_effort) if full_wire_gate else None
+        wire_ok = True if wire_gate is None else bool(wire_gate.get("ok"))
+        benchmark = run_benchmark(base_url, model, min_gen_tps=min_gen_tps, context=context, passes=passes)
+        overall_status = "PASS" if (probe_ok and smoke_result["ok"] and wire_ok and benchmark.get("status") == "PASS") else "FAIL"
         receipt = {
             "schema": "ce-local-benchmark.v1",
             "status": overall_status,
@@ -382,9 +416,11 @@ def run_verify(
             "base_url": base_url,
             "probe_ok": probe_ok,
             "tool_call": smoke_result,
-            "tool_call_ok": smoke_result["ok"],
+            "tool_call_ok": smoke_result["ok"] and wire_ok,
             "benchmark": benchmark,
         }
+        if wire_gate is not None:
+            receipt["wire_gate"] = wire_gate
         if benchmark.get("prompt_tps") is not None:
             receipt["prompt_tps"] = benchmark["prompt_tps"]
         if benchmark.get("gen_tps") is not None:
@@ -422,14 +458,18 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Minimum generation tokens per second (default: 10.0)")
     parser.add_argument("--context", type=int, default=32768,
                         help="Context length (default: 32768)")
+    parser.add_argument("--passes", type=int, default=1,
+                        help="Benchmark passes (>=2 uses post-lazy-load warm mean)")
+    parser.add_argument("--full-wire-gate", action="store_true",
+                        help="Run 5-point agentic wire gate")
     parser.add_argument("--wire-suite", action="store_true",
-                        help="Run 5-check OpenAI-compat wire verification suite")
+                        help="Alias for 5-point OpenAI-compat wire verification suite")
     parser.add_argument("--reasoning-effort", default="low",
-                        help="reasoning_effort value for --wire-suite (default: low)")
+                        help="reasoning_effort value for wire checks (default: low)")
     return parser.parse_args(argv)
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
-    if args.wire_suite:
+    if args.wire_suite and not args.full_wire_gate:
         rep = run_wire_suite(args.base_url, args.model, reasoning_effort=args.reasoning_effort)
         print(json.dumps(rep, indent=2))
         return 0 if rep["ok"] else 1
@@ -438,6 +478,11 @@ def main(argv: list[str] | None = None) -> int:
         args.model,
         receipt_path=args.receipt,
         no_network_fixture=args.no_network_fixture,
+        min_gen_tps=args.min_gen_tps,
+        context=args.context,
+        passes=args.passes,
+        full_wire_gate=args.full_wire_gate,
+        reasoning_effort=args.reasoning_effort,
     )
     if args.no_network_fixture is not None:
         benchmark = receipt.get("benchmark")
@@ -456,7 +501,10 @@ def main(argv: list[str] | None = None) -> int:
         tool_ok = tool_call.get("ok", False)
     else:
         tool_ok = False
-    passed = status == "PASS" and tool_ok
+    wire_gate = receipt.get("wire_gate")
+    wire_ok = True if not isinstance(wire_gate, dict) else bool(wire_gate.get("ok", False))
+    probe_ok = bool(receipt.get("probe_ok", True)) if args.no_network_fixture is None else True
+    passed = status == "PASS" and tool_ok and wire_ok and probe_ok
     if args.receipt is None:
         xdg_state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
         args.receipt = Path(xdg_state) / "chaos-engine" / "local-runtime-verify.json"
@@ -465,8 +513,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     else:
         reason_parts = []
+        if not probe_ok:
+            reason_parts.append("probe_fail")
         if not tool_ok:
             reason_parts.append("no_tool_call")
+        if not wire_ok:
+            reason_parts.append("wire_gate_fail")
         if status == "FAIL":
             rec = benchmark.get("recommendation", "")
             if rec:
