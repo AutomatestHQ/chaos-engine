@@ -534,18 +534,37 @@ class StdinAndTimeoutTest(unittest.TestCase):
     self.assertGreater(float(seen.get("wall_clock_seconds") or 0), 0)
 class WorkflowContractTest(unittest.TestCase):
   def test_matrix_matches_the_sixteen_job_table(self):
+    import yaml
     text = _rt(WORKFLOW)
-    rows = re.findall(r"- os: (?P<os>\S+)\n\s+mode: (?P<mode>\S+)\n\s+context: (?P<context>\S+)\n" r"\s+framework: (?P<framework>\S+)\n\s+timeout: (?P<timeout>\d+)", text)
-    batched = [(item["os"], item["mode"], item["context"], item.get("framework", "none"), str(item.get("timeout", 30)), item) for match in re.finditer(r'\{"os":"macos-latest",[^\n]+\}', text) for item in [json.loads(match.group(0))]]
-    all_rows = rows + [entry[:5] for entry in batched]
-    self.assertEqual(14, len(rows))
-    self.assertEqual(4, len(batched))
-    self.assertEqual(18, len(all_rows))
-    self.assertLess(len(all_rows), 30)
-    pairs = {(context, mode) for _os, mode, context, _framework, _timeout in all_rows}
+    doc = yaml.safe_load(text)
+    core_cells = doc["jobs"]["contract"]["strategy"]["matrix"]["include"]
+    mac_job = doc["jobs"]["contract-macos"]
+    mac_cells = mac_job["strategy"]["matrix"]["include"]
+    expected_mac = [
+      {"os": "macos-latest", "mode": "fresh", "context": "shaft-dev", "framework": "none", "timeout": 35, "output": "json", "config_source": "project+local", "scope": "both", "instructions_mode": "merge", "pre_existing": "none"},
+      {"os": "macos-latest", "mode": "upgrade", "context": "consumer-shaft", "framework": "cucumber", "timeout": 35, "output": "tty-pty", "config_source": "none", "scope": "user", "instructions_mode": "merge", "pre_existing": "rich"},
+      {"os": "macos-latest", "mode": "fresh", "context": "empty", "framework": "none", "timeout": 30, "output": "log", "config_source": "project", "scope": "project", "instructions_mode": "replace", "pre_existing": "rich"},
+      {"os": "macos-latest", "mode": "upgrade", "context": "harness-dev", "framework": "none", "timeout": 30, "output": "json", "config_source": "user", "scope": "project", "instructions_mode": "merge", "pre_existing": "none"},
+    ]
+    self.assertEqual(14, len(core_cells))
+    self.assertEqual(expected_mac, mac_cells)
+    self.assertEqual("macos-15-intel", mac_job["runs-on"])
+    self.assertIs(False, mac_job["strategy"]["fail-fast"])
+    self.assertEqual("${{ matrix.timeout }}", mac_job["timeout-minutes"])
+    self.assertEqual("${{ matrix.os }} ${{ matrix.mode }} ${{ matrix.context }}", mac_job["name"])
+    mac_upload = next(s for s in mac_job["steps"] if s.get("name") == "Upload cell log")
+    self.assertEqual("installer-contract-${{ matrix.os }}-${{ matrix.mode }}-${{ matrix.context }}-${{ matrix.framework }}", mac_upload["with"]["name"])
+    all_cells = core_cells + mac_cells
+    self.assertEqual(18, len(all_cells))
+    self.assertLess(len(all_cells), 30)
+    mac_keys = {(c["os"], c["mode"], c["context"], c["framework"]) for c in mac_cells}
+    core_keys = {(c["os"], c["mode"], c["context"], c["framework"]) for c in core_cells}
+    self.assertEqual(4, len(mac_keys))
+    self.assertTrue(mac_keys.isdisjoint(core_keys))
+    pairs = {(c["context"], c["mode"]) for c in all_cells}
     for pair in ISSUE_97:
       self.assertIn(pair, pairs)
-    triples = {(os_name, mode, context) for os_name, mode, context, _framework, _timeout in all_rows}
+    triples = {(c["os"], c["mode"], c["context"]) for c in all_cells}
     for triple in MUST_RUN:
       self.assertIn(triple, triples)
     self.assertIn("fail-fast: false", text)
@@ -560,22 +579,13 @@ class WorkflowContractTest(unittest.TestCase):
     self.assertNotIn("installer-contract-${{ github.run_id }}", text)
     self.assertIn("if: always()", text)
     self.assertIn("installer_contract_cell.py", text)
-    self.assertIn("--batch", text)
+    self.assertNotIn("--batch", text)
     self.assertIn("< /dev/null", text)
     self.assertIn("--config-source", text)
     self.assertIn("--instructions-mode", text)
-    factors = re.findall(
-      r"- os: (?P<os>\S+)\n\s+mode: (?P<mode>\S+)\n\s+context: (?P<context>\S+)\n"
-      r"(?:.*\n)*?\s+config_source: (?P<config>\S+)\n\s+scope: (?P<scope>\S+)\n"
-      r"\s+instructions_mode: (?P<instructions>\S+)\n\s+pre_existing: (?P<pre>\S+)",
-      text,
-    )
-    self.assertEqual(14, len(factors))
     assigned = {}
-    for row in factors:
-      assigned.setdefault((row[0], row[1], row[2]), row[3:])
-    for _os, mode, context, _fw, _to, item in batched:
-      assigned.setdefault(("macos-latest", mode, context), (item["config_source"], item["scope"], item["instructions_mode"], item["pre_existing"]))
+    for c in all_cells:
+      assigned.setdefault((c["os"], c["mode"], c["context"]), (c["config_source"], c["scope"], c["instructions_mode"], c["pre_existing"]))
     self.assertEqual(("none", "user", "merge", "rich"), assigned[("windows-latest", "fresh", "empty")])
     self.assertEqual(("project", "both", "replace", "rich"), assigned[("windows-latest", "upgrade", "consumer-shaft")])
     self.assertEqual(("none", "project", "merge", "none"), assigned[("ubuntu-latest", "fresh", "non-maven")])
