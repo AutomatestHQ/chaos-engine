@@ -8,7 +8,7 @@ host=${1-}
 if [ "$host" = "agy" ]; then
     host="antigravity"
     shift
-    set -- antigravity "$@"
+    set -- antigravity ${1+"$@"}
 fi
 event=${2-}
 ce=".chaos-engine"
@@ -122,7 +122,7 @@ elif [ "$host" = "antigravity" ] && [ "$ce_present" -eq 0 ]; then
     fi
     if [ -n "$u" ] && [ -f "$u" ]; then
         f=$u
-        set -- "$@" --layer user
+        set -- ${1+"$@"} --layer user
     fi
 fi
 if [ -z "$f" ]; then
@@ -147,7 +147,12 @@ if [ -n "${BASH_VERSION-}" ]; then
 fi
 if [ -n "$d" ] && [ -f "$d/$ce-state/hook-python" ]; then
     i=$(cat "$d/$ce-state/hook-python" 2>/dev/null || true)
-    [ -n "$i" ] && [ -x "$i" ] && exec "$i" "$f" "$@"
+    [ -n "$i" ] && [ -x "$i" ] && exec "$i" "$f" ${1+"$@"}
+fi
+if [ -n "${ce_managed_py-}" ] && [ -x "$ce_managed_py" ]; then
+    if "$ce_managed_py" -c "import sys;exit(sys.version<'3')" >/dev/null 2>&1; then
+        exec "$ce_managed_py" "$f" ${1+"$@"}
+    fi
 fi
 for x in python3 python py; do
     p=$(command -v "$x" 2>/dev/null || true)
@@ -156,11 +161,11 @@ for x in python3 python py; do
     esac
     if [ "$x" = "py" ]; then
         if "$p" -3 -c "import sys;exit(sys.version<'3')" >/dev/null 2>&1; then
-            exec "$p" -3 "$f" "$@"
+            exec "$p" -3 "$f" ${1+"$@"}
         fi
     else
         if "$p" -c "import sys;exit(sys.version<'3')" >/dev/null 2>&1; then
-            exec "$p" "$f" "$@"
+            exec "$p" "$f" ${1+"$@"}
         fi
     fi
 done

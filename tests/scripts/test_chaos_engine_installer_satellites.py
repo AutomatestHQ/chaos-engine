@@ -200,7 +200,7 @@ class ReceiptShimWiring6230Test(unittest.TestCase):
    wired = MODULE.wire_receipt_shims(project, which=lambda _name: None)
    self.assertEqual({"cursor": "wired", "opencode": "wired", "antigravity": "wired"}, wired)
    config = json.loads(hooks.read_text(encoding="utf-8"))
-   self.assertIn("hooks/launch.py", config["hooks"]["preToolUse"][0]["command"])
+   self.assertIn("hooks/run.", config["hooks"]["preToolUse"][0]["command"])
    self.assertIn("afterFileEdit", config["hooks"])
    plugin = project / ".opencode/plugins/chaos-engine/index.js"
    plugin_text = plugin.read_text(encoding="utf-8")
@@ -227,7 +227,7 @@ class ReceiptShimWiring6230Test(unittest.TestCase):
    with (_pm("load_dependency_controller", return_value=_fake_dep_ctrl()), mock.patch.object(MODULE.shutil, "which", return_value=None)):
     _iwd(project, with_maven_tools=False)
    config = _rj(project / ".cursor/hooks.json")
-   self.assertIn("hooks/launch.py", config["hooks"]["preToolUse"][0]["command"])
+   self.assertIn("hooks/run.", config["hooks"]["preToolUse"][0]["command"])
    self.assertTrue((project / ".opencode/plugins/chaos-engine/index.js").is_file())
    self.assertFalse((project / ".opencode/plugins/chaos-engine-receipt.js").exists())
    self.assertTrue((project / ".agents/hooks.json").is_file())

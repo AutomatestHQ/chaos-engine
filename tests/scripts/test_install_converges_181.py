@@ -62,7 +62,7 @@ class InstallConverges181Tests(unittest.TestCase):
             self.assertEqual(hosts.decode_images(receipt["after"], nullable=True)[".agents/hooks.json"], hooks.read_bytes())
     def test_rebind_clears_windows_shim_path_before_verify(self):
         """#192: quarantine and rebind must leave hosts healthy after a Windows shim rewrite."""
-        launch = ".chaos-engine/hooks/launch.py"
+        launch = ".chaos-engine/hooks/run.py" if os.name == "nt" else "hooks/run.sh"
         windows_launch = str(PureWindowsPath(*launch.split("/")))
         json_windows = json.dumps(windows_launch)[1:-1]
         self.assertNotEqual(launch, windows_launch)

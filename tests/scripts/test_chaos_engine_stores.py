@@ -1172,9 +1172,9 @@ class StoreHardeningTest(unittest.TestCase):
   head=subprocess.run(["git","rev-parse","HEAD"],cwd=repo,check=True,capture_output=True,text=True).stdout.strip()
   seen:list[tuple[str,...]]=[]
   real=self.stores._git
-  def spy(cwd,*args):
+  def spy(cwd,*args,**kwargs):
    seen.append(args)
-   return real(cwd,*args)
+   return real(cwd,*args,**kwargs)
   with mock.patch.object(self.stores,"_git",side_effect=spy):
    names=self.stores.incremental_mine_paths(repo,base,head)
   self.assertEqual(["café.py"],names)

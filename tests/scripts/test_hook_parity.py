@@ -819,21 +819,63 @@ class HookPathIssueTests(unittest.TestCase):
             self.assertNotIn("$", cmd)
           elif host != "antigravity" or win:
             self.assertIsNone(self.hosts.powershell_hook_parse_error(cmd, cursor_pipeline=(win and host == "cursor")))
+    # Assert <= 300 chars across every emitted command in every host hook document.
+    surfaces = load(runtime_root(ROOT) / "hook_surfaces.py", "ce_hook_parity_surfaces_1211")
+    def _walk_cmds(obj):
+      if isinstance(obj, dict):
+        for k in ("command", "commandWindows", "bash", "powershell"):
+          v = obj.get(k)
+          if isinstance(v, str):
+            yield k, v
+        for v in obj.values():
+          yield from _walk_cmds(v)
+      elif isinstance(obj, list):
+        for v in obj:
+          yield from _walk_cmds(v)
+    for doc_name, raw_doc in (
+      ("claude", json.loads(self.hosts.lifecycle_hooks_document("claude").decode("utf-8"))),
+      ("codex", json.loads(self.hosts.lifecycle_hooks_document("codex").decode("utf-8"))),
+      ("grok", json.loads(self.hosts.lifecycle_hooks_document("grok").decode("utf-8"))),
+      ("copilot", json.loads(self.hosts.copilot_hooks_document().decode("utf-8"))),
+      ("cursor", surfaces.cursor_hooks_document()),
+      ("antigravity", surfaces.antigravity_hooks_document()),
+    ):
+      for field, cmd in _walk_cmds(raw_doc):
+        self.assertLessEqual(len(cmd), 300, f"doc={doc_name} field={field} len={len(cmd)}: {cmd}")
     # Foreign hooks/run.sh must never be misclassified or deleted as ChaosEngine-owned.
     self.assertFalse(self.hosts.chaos_hook_command("sh ./scripts/hooks/run.sh"))
-    surfaces = load(runtime_root(ROOT) / "hook_surfaces.py", "ce_hook_parity_surfaces_1211")
     merged_cur = surfaces.merge_cursor_hooks({"version": 1, "hooks": {"preToolUse": [{"command": "sh ./scripts/hooks/run.sh"}]}})
     self.assertIn({"command": "sh ./scripts/hooks/run.sh"}, merged_cur["hooks"]["preToolUse"])
-    # Windows Antigravity fails CLOSED with JSON when both project and user run.py are absent.
+    # Windows Antigravity fails CLOSED with JSON when both project and user run.py are absent,
+    # AND executes user_layer current/run.py cleanly with __file__ defined (R2 P0 regression).
+    user_layer = load(runtime_root(ROOT) / "user_layer.py", "ce_hook_parity_user_layer_1211")
     with _TD() as empty_tmp:
       empty_dir = Path(empty_tmp)
-      iso_env = {**os.environ, "HOME": str(empty_dir), "LOCALAPPDATA": str(empty_dir / "la"), "CHAOS_ENGINE_USER_DIR": str(empty_dir / "ce-u")}
+      user_dir = empty_dir / "ce-u"
+      iso_env = {**os.environ, "HOME": str(empty_dir), "LOCALAPPDATA": str(empty_dir / "la"), "CHAOS_ENGINE_USER_DIR": str(user_dir)}
       for ev, key, expected in (("PreInvocation", "terminationBehavior", "terminate"), ("PreToolUse", "decision", "deny")):
         win_cmd = self.hosts.chaos_guard_locator_command(windows=True, host="antigravity", event=ev)
         body, tail = win_cmd[len('py -3 -c "'):].rsplit('"', 1)
         res = _run([sys.executable, "-c", body, *tail.strip().split()], "{}", empty_dir, iso_env)
         self.assertEqual(0, res.returncode, res.stderr)
         self.assertEqual(expected, json.loads(res.stdout)[key])
+      # Write real user_layer forwarders (current/run.py) without user-receipt.json -> fail-closed JSON, no NameError.
+      user_layer.write_current_forwarders(user_dir)
+      win_cmd = self.hosts.chaos_guard_locator_command(windows=True, host="antigravity", event="PreToolUse")
+      body, tail = win_cmd[len('py -3 -c "'):].rsplit('"', 1)
+      res_missing = _run([sys.executable, "-c", body, *tail.strip().split()], "{}", empty_dir, iso_env)
+      self.assertEqual(0, res_missing.returncode, res_missing.stderr)
+      self.assertEqual("deny", json.loads(res_missing.stdout)["decision"])
+      # Now populate user-receipt.json + payload hooks/run.py + launch.py -> executes through current/run.py cleanly.
+      commit = "deadbeef1211"
+      _wt(user_dir / "user-receipt.json", json.dumps({"commit": commit}) + "\n")
+      pay_hooks = user_dir / "payload" / commit / "hooks"
+      pay_hooks.mkdir(parents=True, exist_ok=True)
+      shutil.copy2(hooks_root(ROOT) / "run.py", pay_hooks / "run.py")
+      _wt(user_dir / "current" / _LP, "import json, sys\nprint(json.dumps({'argv': sys.argv[1:]}))\n")
+      res_ok = _run([sys.executable, "-c", body, *tail.strip().split()], "{}", empty_dir, iso_env)
+      self.assertEqual(0, res_ok.returncode, res_ok.stderr + res_ok.stdout)
+      self.assertEqual(["antigravity", "PreToolUse", "--layer", "user"], json.loads(res_ok.stdout)["argv"])
     with _TD() as tmp:
       root = Path(tmp)
       sub = root / "src" / "pkg"

@@ -739,23 +739,22 @@ def cleanup_store_snapshot(cwd: Path, common: Path) -> bool:
     """Remove and prune the detached ``store-snapshot`` worktree cleanly."""
     snapshot = store_snapshot_path(common)
     removed = False
-    if snapshot.exists() or snapshot.is_symlink():
+    if _is_reparse_or_symlink(snapshot):
+        try:
+            _rmtree_force(snapshot)
+            removed = True
+        except OSError:
+            pass
+    elif snapshot.exists():
         try:
             _git(cwd, "worktree", "remove", "--force", str(snapshot))
             removed = True
         except RuntimeError:
-            if snapshot.is_symlink():
-                try:
-                    snapshot.unlink(missing_ok=True)
-                    removed = True
-                except OSError:
-                    pass
-            elif snapshot.exists():
-                try:
-                    _rmtree_force(snapshot)
-                except OSError:
-                    shutil.rmtree(snapshot, ignore_errors=True)
-                removed = True
+            try:
+                _rmtree_force(snapshot)
+            except OSError:
+                shutil.rmtree(snapshot, ignore_errors=True)
+            removed = True
     try:
         _git(cwd, "worktree", "prune")
     except RuntimeError:
@@ -798,7 +797,7 @@ def ensure_store_snapshot(cwd: Path, common: Path, revision: str) -> Path:
                 f"{str(exc).splitlines()[0][:160]}; rebuilding snapshot"
             )
             cleanup_store_snapshot(cwd, common)
-    if snapshot.exists() or snapshot.is_symlink():
+    if snapshot.exists() or _is_reparse_or_symlink(snapshot):
         _rmtree_force(snapshot)
     snapshot.parent.mkdir(parents=True, exist_ok=True)
     try:

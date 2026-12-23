@@ -53,12 +53,12 @@ def _has_ce_dir(start: Path | None) -> bool:
     return False
 
 
-def _try_adopt(cwd: Path) -> None:
+def _try_adopt(cwd: Path) -> Path | None:
     import shutil
 
     git = shutil.which("git")
     if not git:
-        return
+        return None
     proc = subprocess.run(  # nosec B603 - fixed git argv.
         [git, "rev-parse", "--git-common-dir"],
         cwd=cwd,
@@ -67,7 +67,7 @@ def _try_adopt(cwd: Path) -> None:
         check=False,
     )
     if proc.returncode != 0 or not proc.stdout.strip():
-        return
+        return None
     common = (cwd / proc.stdout.strip()).resolve()
     primary = common.parent if common.name == ".git" else common
     for prefix in (".chaos-engine", "chaos-engine", "."):
@@ -81,7 +81,8 @@ def _try_adopt(cwd: Path) -> None:
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
-                return
+                return primary
+    return primary
 
 
 def _user_home() -> Path:
@@ -125,8 +126,12 @@ def main(argv: list[str] | None = None) -> int:
         if hint:
             found = _walk(Path(hint))
     if found is None and cwd is not None:
-        _try_adopt(cwd)
+        primary = _try_adopt(cwd)
         found = _walk(cwd)
+        if found is None and primary is not None:
+            cand = primary / HOOK_LAUNCH_PY
+            if cand.is_file():
+                found = cand
     has_ce_dir = _has_ce_dir(cwd)
     extra: list[str] = []
     if found is None and host == "antigravity" and not has_ce_dir:

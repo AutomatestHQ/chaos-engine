@@ -634,6 +634,7 @@ def write_current_forwarders(data_root: Path) -> tuple[Path, Path]:
         'if [ -n "$py" ] && [ -f "$root/user-receipt.json" ]; then\n'
         '  commit=$("$py" -c "import json,sys;print(json.load(open(sys.argv[1],encoding=\'utf-8\'))[\'commit\'])" "$root/user-receipt.json" 2>/dev/null || true)\n'
         'fi\n'
+        'ce_managed_py="$py"\n'
         '[ -n "$commit" ] && [ -f "$root/payload/$commit/hooks/run.sh" ] && . "$root/payload/$commit/hooks/run.sh"\n'
         'case "${1-}" in\n'
         '  antigravity|agy)\n'
@@ -651,11 +652,33 @@ def write_current_forwarders(data_root: Path) -> tuple[Path, Path]:
         "#!/usr/bin/env python3\n"
         "import json, os, shutil, subprocess, sys\n"
         "from pathlib import Path\n"
-        "root = Path(__file__).resolve().parents[1]\n"
-        "receipt = json.loads((root / 'user-receipt.json').read_text(encoding='utf-8'))\n"
-        "payload = root / 'payload' / receipt['commit']\n"
+        "def _agy_fail(ev, reason):\n"
+        "    if ev == 'PreInvocation':\n"
+        "        p = {'injectSteps': [{'errorMessage': {'userMessage': reason}}], 'terminationBehavior': 'terminate'}\n"
+        "    elif ev and ev.casefold() == 'stop':\n"
+        "        p = {'decision': 'continue', 'reason': reason}\n"
+        "    elif ev in {'PostToolUse', 'SessionStart', 'PostInvocation'}:\n"
+        "        p = {}\n"
+        "    else:\n"
+        "        p = {'decision': 'deny', 'reason': reason}\n"
+        "    print(json.dumps(p, separators=(',', ':')))\n"
+        "def _fail(reason):\n"
+        "    args = sys.argv[1:]\n"
+        "    if args and args[0] in {'antigravity', 'agy'}:\n"
+        "        _agy_fail(args[1] if len(args) > 1 else None, reason)\n"
+        "        raise SystemExit(0)\n"
+        "    sys.stderr.write(reason + '\\n')\n"
+        "    raise SystemExit(2)\n"
+        f"root = Path(__file__).resolve().parents[1] if '__file__' in globals() else Path({repr(str(data_root))})\n"
+        "try:\n"
+        "    receipt = json.loads((root / 'user-receipt.json').read_text(encoding='utf-8'))\n"
+        "    payload = root / 'payload' / str(receipt['commit'])\n"
+        "    target = payload / 'hooks' / 'run.py'\n"
+        "    if not target.is_file():\n"
+        "        _fail('missing user payload run.py')\n"
+        "except Exception:\n"
+        "    _fail('missing or unreadable user-receipt.json')\n"
         "os.environ['CHAOS_ENGINE_USER_PAYLOAD'] = str(payload)\n"
-        "target = payload / 'hooks' / 'run.py'\n"
         f"py = {py_expr}\n"
         "if not Path(py).is_file() and shutil.which(py) is None:\n"
         "    py = shutil.which('python3') or sys.executable\n"

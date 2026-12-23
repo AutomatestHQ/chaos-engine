@@ -55,6 +55,8 @@ if (-not $d -and (Get-Command git -ErrorAction SilentlyContinue)) {
         $top = git rev-parse --show-toplevel 2>$null
         if ($top -and (Test-Path -LiteralPath (Join-Path $top $rel))) {
             $d = $top
+        } elseif ($p -and (Test-Path -LiteralPath (Join-Path $p $rel))) {
+            $d = $p
         }
     }
 }

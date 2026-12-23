@@ -947,7 +947,7 @@ class CursorHookEventsTest(TestCase):
   for event,entries in hooks.items():
    entry=entries[0]
    self.assertEqual(30,entry["timeout"])
-   self.assertIn("hooks/launch.py",entry["command"])
+   self.assertIn("hooks/run.",entry["command"])
    self.assertNotEqual("http",entry.get("type"))
    self.assertNotIn("prompt",entry)
    if event in _CURSOR_FAIL_CLOSED:

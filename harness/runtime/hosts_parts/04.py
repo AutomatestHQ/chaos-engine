@@ -87,18 +87,18 @@ def chaos_guard_locator_command(
         if host == "antigravity":
             win_args = "agy" if event is None else f"agy {event}"
             if event == "PreInvocation":
-                fb = "print('{`terminationBehavior`:`terminate`}'.replace('`',chr(34)))"
+                fb = "{'terminationBehavior':'terminate'}"
             elif event is not None and event.casefold() == "stop":
-                fb = "print('{`decision`:`continue`}'.replace('`',chr(34)))"
+                fb = "{'decision':'continue'}"
             elif event in {"PostToolUse", "SessionStart", "PostInvocation"}:
-                fb = "print('{}')"
+                fb = "{}"
             else:
-                fb = "print('{`decision`:`deny`}'.replace('`',chr(34)))"
+                fb = "{'decision':'deny'}"
             script = (
-                "import os;e,i=os.getenv,os.path.isfile;"
+                "import json,os;e,i=os.getenv,os.path.isfile;"
                 f"t='{HOOK_RUN_PY}';"
-                "t=i(t)and t or(e('CHAOS_ENGINE_USER_DIR')or e('LOCALAPPDATA','')+'/chaos-engine')+'/current/run.py';"
-                f"exec(open(t).read())if i(t)else {fb}"
+                "__file__=t=i(t)and t or(e('CHAOS_ENGINE_USER_DIR')or e('LOCALAPPDATA','')+'/chaos-engine')+'/current/run.py';"
+                f"exec(open(t).read())if i(t)else print(json.dumps({fb}))"
             )
             if "$" in script:
                 raise ValueError("windows cmd walker must stay $-free")
@@ -173,11 +173,33 @@ def _powershell_interpreter_probe(host: str, event: str | None, block: str, *, w
     args = host if event is None else f"{host} {event}"
     if not walk:
         return f". {HOOK_RUN_PS1} {args}"
+    is_stop = event is not None and event.casefold() == "stop"
+    project_env = "GEMINI_PROJECT_DIR" if host == "gemini" else "CLAUDE_PROJECT_DIR" if host == "claude" else None
+    if is_stop:
+        dirs = f"$env:{project_env},'.'," if project_env else "'.',"
+        return (
+            "&{"
+            "$c='.chaos-engine';$h=\"$c/hooks/run.ps1\";"
+            f'foreach($d in {dirs}(git rev-parse --git-common-dir 2>$null|%' + '{"$_/.."}))'
+            "{if($d){"
+            f'if(Test-Path "$d/$h"){{$input|&"$d/$h" {args};exit $LASTEXITCODE}}'
+            'if(Test-Path "$d/$c"){exit 2}}}'
+            "[Console]::Error.WriteLine('no-harness-runtime');exit}"
+        )
+    if project_env is not None:
+        return (
+            "&{"
+            f"$h='{HOOK_RUN_PS1}';"
+            f"$d=$env:{project_env};if(!$d-or(Test-Path $h)){{$d='.'}}"
+            'if(!(Test-Path "$d/$h")){try{if($g=git rev-parse --git-common-dir 2>$null){$d="$g/.."}}catch{}}'
+            f'if(Test-Path "$d/$h"){{$input|&"$d/$h" {args};exit $LASTEXITCODE}}'
+            "exit 2}"
+        )
     return (
         "&{"
         f"$h='{HOOK_RUN_PS1}';$d='.';"
-        "if(!(Test-Path $h)-and(gcm git -ea 0)){$c=git rev-parse --git-common-dir 2>$null;if($c){$d=\"$c/..\"}};"
-        f'if(Test-Path "$d/$h"){{$input|&"$d/$h" {args};exit $LASTEXITCODE}};'
+        'if(!(Test-Path $h)){try{if($g=git rev-parse --git-common-dir 2>$null){$d="$g/.."}}catch{}}'
+        f'if(Test-Path "$d/$h"){{$input|&"$d/$h" {args};exit $LASTEXITCODE}}'
         f"'{block}';exit 2}}"
     )
 def _unix_powershell_polyglot(
@@ -217,6 +239,23 @@ def _unix_powershell_polyglot(
     words = _unix_hook_arg_words(args)
     suffix = f" {words}" if words else ""
     opener = "echo `# <#`>/dev/null\n"
+    if consumer_stop and args.split()[0] in {"claude", "gemini"}:
+        ps_call = probe.replace(". ", "&", 1) if probe.startswith(". ") else probe
+        body = (
+            f"set{suffix};"
+            f"c=.chaos-engine;h=$c/hooks/run.sh;d=${{{project_env}:-.}};"
+            '[ -f "$d/$h" ]||! g=$(git rev-parse --git-common-dir 2>&-)||d=$g/..;'
+            '[ -f "$d/$h" ]&&. "$d/$h";'
+            '[ -d "$d/$c" ]&&exit 2;echo no-harness-runtime>&2\n'
+        )
+        return (
+            opener
+            + body
+            + "<<\\#\n"
+            "#> >$null\n"
+            f"{ps_call}\n"
+            "#"
+        )
     if consumer_stop:
         body = (
             f"set --{suffix};"
@@ -262,7 +301,7 @@ def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) 
     targets = powershell_out_file_targets(command)
     if targets:
         return f"PowerShell Out-File target {targets[0]}"
-    has_runner = any(marker in command for marker in (HOOK_LAUNCH_PY, HOOK_RUN_SH, HOOK_RUN_PS1, HOOK_RUN_PY, ".$c/hooks/run.sh"))
+    has_runner = any(marker in command for marker in (HOOK_LAUNCH_PY, HOOK_RUN_SH, HOOK_RUN_PS1, HOOK_RUN_PY, ".$c/hooks/run.sh", "$c/hooks/run.ps1"))
     if command.startswith("echo `# <#`") and has_runner:
         return None
     if has_runner and (
@@ -663,6 +702,7 @@ def chaos_hook_command(command: object) -> bool:
         "chaos-engine/hooks/launch.py",
         ".$c/hooks/run.sh",
         "$c/hooks/run.sh",
+        "$c/hooks/run.ps1",
         "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py",
     )
     for token_parts in tokens:
