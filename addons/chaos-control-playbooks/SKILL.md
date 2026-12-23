@@ -1,5 +1,5 @@
 ---
-name: chaos-control
+name: chaos-control-playbooks
 description: Use when automating live desktop, mobile, browser, visual (OculiX 4.0), or full-stack API/DB/CLI sessions via ChaosControl v4.1 or SHAFT MCP gateway.
 license: MIT
 ---
@@ -18,10 +18,10 @@ Load **one** sub-skill below. Prefer CLI fast paths when healthy; use stateful M
 ## Quickstart (`scripts/chaos_ctl.py`)
 
 ```bash
-python3 addons/chaos-control/scripts/chaos_ctl.py doctor --json
-python3 addons/chaos-control/scripts/chaos_ctl.py preset chaos-control
-python3 addons/chaos-control/scripts/chaos_ctl.py preset shaft-mcp
-python3 addons/chaos-control/scripts/chaos_ctl.py validate-bind --url http://127.0.0.1:8787/mcp --bearer-env CHAOS_MCP_BEARER_TOKEN
+python3 addons/chaos-control-playbooks/scripts/chaos_ctl.py doctor --json
+python3 addons/chaos-control-playbooks/scripts/chaos_ctl.py preset chaos-control
+python3 addons/chaos-control-playbooks/scripts/chaos_ctl.py preset shaft-mcp
+python3 addons/chaos-control-playbooks/scripts/chaos_ctl.py validate-bind --url http://127.0.0.1:8787/mcp --bearer-env CHAOS_MCP_BEARER_TOKEN
 ```
 
 ## Sub-Skills

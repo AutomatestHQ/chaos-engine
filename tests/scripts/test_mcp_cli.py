@@ -303,7 +303,7 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Pa
   monkeypatch.undo()
   assert mcp_cli_lease.stop_lease(grace_dir, "grace") is True
   assert not grace_lp.exists()
-  ctl = ROOT / "addons" / "chaos-control" / "scripts" / "chaos_ctl.py"
+  ctl = ROOT / "addons" / "chaos-control-playbooks" / "scripts" / "chaos_ctl.py"
   doc = subprocess.run([sys.executable, str(ctl), "doctor", "--json"], capture_output=True, text=True, check=False)
   assert doc.returncode == 0 and json.loads(doc.stdout)["maxApprovals"] == 1
   assert subprocess.run([sys.executable, str(ctl), "validate-bind", "--url", "http://0.0.0.0:8787/mcp"], capture_output=True, text=True, check=False).returncode == 1

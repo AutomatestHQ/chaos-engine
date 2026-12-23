@@ -1,6 +1,6 @@
 # External harness study procedure, gates, and worked example
 
-Detailed checklist for [learn-from-external-harnesses](../SKILL.md).
+Detailed checklist for [skill-forge](../SKILL.md).
 
 ## 1. Intake & inventory
 
