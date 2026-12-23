@@ -42,6 +42,12 @@ is fixed in the same PR or filed as an issue; nothing stays only in chat.
 - Overscroll: modals and drawers use `overscroll-behavior: contain`; to
   stop page bounce, set `none` on `<html>` only inside
   `@media (pointer: fine)` and test hybrid touch devices.
+- Focal hierarchy & status (multi-item drawers, tab rails, session lists):
+  `active = bright` (`1.0` opacity, elevated surface, focal border/bar, active
+  tag), `inactive = dimmed` (`>= 4.5:1` AA, flat surface, neutral hairline);
+  one semantic status badge per item (glyph + plain label + inline color key
+  when multiple statuses coexist), neutral monochrome preview subtitles, and
+  no full-bleed hero CTA outshining the active item.
 - Coverage: every touched page at 1440 and 390 px and under reduced motion,
   with mid-animation and end-state screenshots. Full-page headless captures
   exaggerate viewport-scaled spacing; confirm gaps at a real viewport height.
