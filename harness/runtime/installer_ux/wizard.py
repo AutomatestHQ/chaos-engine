@@ -79,12 +79,38 @@ def prompt_skipped(
     if yes or ci:
         return True
     return not tty
+AGENT_NONINTERACTIVE_ENV_VARS = (
+    "ANTIGRAVITY_CONVERSATION_ID",
+    "CLAUDECODE",
+    "CODEX_SANDBOX",
+    "GROK_CLI",
+    "CURSOR_AGENT",
+    "GEMINI_CLI",
+    "COPILOT_CLI",
+    "AIDER",
+)
 def os_ci(environ: dict[str, str] | None = None) -> bool:
     env = _environ(environ)
     return str(env.get("CI") or "").strip().casefold() in {"1", "true", "yes"}
 def os_no_input(environ: dict[str, str] | None = None) -> bool:
     env = _environ(environ)
     return env.get("CHAOS_ENGINE_NO_INPUT") == "1"
+def os_noninteractive(environ: dict[str, str] | None = None) -> bool:
+    """True when CI, explicit non-interactive flags, or any coding-agent env var is set."""
+    env = _environ(environ)
+    if os_ci(env) or os_no_input(env):
+        return True
+    if str(env.get("CHAOS_ENGINE_NONINTERACTIVE") or "").strip().casefold() in {"1", "true", "yes"}:
+        return True
+    if str(env.get("GIT_TERMINAL_PROMPT") or "").strip() == "0":
+        return True
+    return any(str(env.get(k) or "").strip() for k in AGENT_NONINTERACTIVE_ENV_VARS)
+def _stream_is_tty(stream) -> bool:
+    fn = getattr(stream, "isatty", None)
+    try:
+        return bool(callable(fn) and fn())
+    except (OSError, ValueError):
+        return False
 def _environ(environ: dict[str, str] | None = None) -> dict[str, str]:
     return os.environ if environ is None else environ
 def detected_hosts(*, which=shutil.which) -> list[str]:
@@ -148,8 +174,10 @@ def _repo_scan(project: Path) -> dict[str, object]:
         "packs_available": ["design-skills", "shaft-engine-users"],
     }
 def _answer_line(input_stream) -> str:
-    """Read one answer line; no stream means keep the offered default."""
+    """Read one answer line; never block on real sys.stdin in agent/non-TTY runs."""
     if input_stream is None:
+        return ""
+    if input_stream is sys.stdin and (os_noninteractive() or not _stream_is_tty(input_stream)):
         return ""
     reader = getattr(input_stream, "readline", None)
     if not callable(reader):
@@ -215,10 +243,11 @@ def run_wizard(
     Returns a WizardResult with question_count == 3 when not skipped, else 0.
     """
     env = _environ(environ)
+    effective_tty = tty and (input_stream is not sys.stdin or _stream_is_tty(input_stream))
     skip = prompt_skipped(
         yes=yes,
-        ci=ci or os_ci(env) or os_no_input(env),
-        tty=tty,
+        ci=ci or os_noninteractive(env),
+        tty=effective_tty,
     )
     if skip:
         return WizardResult(skipped=True)

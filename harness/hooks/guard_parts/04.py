@@ -207,7 +207,59 @@ def _guarded_event(event, host):
     if isinstance(event, dict) and host == "grok" and str(event.get("hook_event_name") or event.get("hookEventName") or "") == "StopFailure":
         _policy("w2_barriers").handle_observe(event, "StopFailure")
     return _guarded_event_previous(event, host)
+def _liveness_mod():
+    p = _HOOKS_DIR_G04.parent / "runtime" / "liveness.py"
+    try:
+        return _ce_load_module("_ce_liveness", p, cache=True) if p.is_file() else None
+    except Exception:
+        return None
+def _liveness_timeout_s(ev: dict) -> float | None:
+    ti = ev.get("tool_input") if isinstance(ev.get("tool_input"), dict) else {}
+    for s in (ti, ev):
+        if not isinstance(s, dict):
+            continue
+        for k in ("NotificationTimeoutSeconds", "timeout_seconds", "timeoutSeconds"):
+            v = s.get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+                return float(v)
+        for k in ("timeout_ms", "timeoutMs", "yield_time_ms", "yieldTimeMs"):
+            v = s.get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+                return float(v) / 1000.0
+        v = s.get("timeout")
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+            return float(v) / 1000.0 if v >= 1000 else float(v)
+    return None
+def _liveness_hook(event: dict, host: str, ev_n: str, sub_s: bool, result: int) -> list[str]:
+    if result != 0 or not isinstance(event, dict):
+        return []
+    proj = _scratch_project(event)
+    if proj is None or _is_protected_scratch_project(proj):
+        return []
+    lv = _liveness_mod()
+    if lv is None:
+        return []
+    sid = _scope_session(event) or str(event.get("session_id") or event.get("sessionId") or "")
+    try:
+        if sid:
+            if sub_s:
+                lv.record_heartbeat(proj, sid, event="SubagentStart", parent_session_id=_event_parent_session_id(event), role=str(event.get("agent_type") or event.get("subagent_type") or ""), host=host, status="running")
+            elif ev_n == "PreToolUse":
+                tn = str(event.get("tool_name") or event.get("toolName") or "")
+                ti = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
+                cmd = str(ti.get("command") or ti.get("cmd") or ti.get("CommandLine") or "")[:120]
+                lv.record_heartbeat(proj, sid, event="PreToolUse", host=host, in_flight_tool=tn, cmd_preview=cmd, timeout_s=_liveness_timeout_s(event), status="running")
+            elif ev_n in {"PostToolUse", "PostToolUseFailure"}:
+                lv.record_heartbeat(proj, sid, event=ev_n, host=host, in_flight_tool="", cmd_preview="", clear_timeout=True, status="idle")
+            elif ev_n == "SubagentStop":
+                lv.record_heartbeat(proj, sid, event="SubagentStop", host=host, in_flight_tool="", cmd_preview="", clear_timeout=True, status="done")
+        if ev_n in {"PreToolUse", "PostToolUse", "UserPromptSubmit"}:
+            return lv.stall_alerts(proj, exclude_session=sid)[:3]
+    except Exception:
+        return []
+    return []
 def _run_event(event, host):
+    ev_n, sub_s = "", False
     if isinstance(event, dict):
         ev_n = str(event.get("hook_event_name") or event.get("hookEventName") or "")
         sens = any(str(k).casefold().replace("-", "_") in _SENS_HINT for k in event)
@@ -228,6 +280,9 @@ def _run_event(event, host):
     with contextlib.redirect_stdout(buffer):
         result = _run_event_previous(event, host)
     rendered = _coalesce_stdout(buffer.getvalue())
+    alerts = _liveness_hook(event, host, ev_n, sub_s, result) if isinstance(event, dict) else []
+    if alerts:
+        rendered = _append_context(rendered, "\n".join(alerts))
     if rendered:
         sys.stdout.write(rendered)
     return result

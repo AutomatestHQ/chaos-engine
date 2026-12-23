@@ -192,7 +192,7 @@ class EscalatingDoctorContractTest(unittest.TestCase):
       started.append(active)
     stdout = io.StringIO()
     try:
-      with redirect_stdout(stdout):
+      with mock.patch.object(sys, "stdin", io.StringIO("")), redirect_stdout(stdout):
         result = installer._command_result(args, extra)
         code = installer._emit_result(args, result)
     finally:

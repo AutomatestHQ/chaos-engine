@@ -43,7 +43,7 @@ def _ux_wizard_answers(args) -> None:
     if bool(getattr(args, "no_input", False)):
         return
     import os
-    if os.environ.get("CI") == "1" or os.environ.get("CHAOS_ENGINE_NO_INPUT") == "1":
+    if ux_wizard.os_noninteractive(os.environ):
         return
     if not sys.stdin.isatty():
         return

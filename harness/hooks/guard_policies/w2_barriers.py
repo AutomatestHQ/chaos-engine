@@ -214,6 +214,117 @@ def _is_stale_wt_index_lock_rm(cmds,cp):
  try:st=os.lstat(p)
  except OSError:return False
  return bool(dg._is_stale_git_index_lock(p,st.st_mode))
+_BOUND_TOOLS=frozenset({"bash","shell","powershell","pwsh","shell_command","shellcommand","exec_command","execcommand","run_shell_command","runshellcommand","run_in_terminal","runinterminal","run_terminal_command","runterminalcommand","run_command","runcommand"})
+_BOUND_LONG=frozenset({"mvn","mvnw","gradle","gradlew","npm","yarn","pnpm","cargo","playwright"})
+_BOUND_INTER=frozenset({"pytest","py.test"})
+_BOUND_DOCKER_OK=frozenset({"--version","-v","version"})
+_BOUND_SEC_K=("NotificationTimeoutSeconds","timeout_seconds","timeoutSeconds")
+_BOUND_MS_K=("timeout_ms","timeoutMs","yield_time_ms","yieldTimeMs")
+_BOUND_RE_TO=re.compile(r"^(?:g?timeout)\s+(?:-[A-Za-z-]+(?:\s+\S+)?\s+)*(\d+(?:\.\d+)?)([smhd]?)\s+(.+)$")
+_BOUND_RE_PS=re.compile(r"\bWait-Job\b[^\n]*-Timeout\b|\$PSDefaultParameterValues",re.I)
+_BOUND_RE_NI=re.compile(r"(?:^|\s)(?:<\s*/dev/null|<\s*NUL)(?=\s|$)|(?:^|\s)(?:--yes|-y|--no-input)(?=\s|$)|(?:^|\s)(?:CI=(?:1|true|yes)|CHAOS_ENGINE_NONINTERACTIVE=(?:1|true|yes)|CHAOS_ENGINE_NO_INPUT=1)(?=\s|$)",re.I)
+_BOUND_RE_WATCH=re.compile(r"\bgh\s+(?:pr\s+checks\b[^\n]*--watch|run\s+watch\b)",re.I)
+_BOUND_RE_PY=re.compile(r"^python(?:3(?:\.\d+)?)?(?:\.exe)?$|^py$")
+_BOUND_RE_KW=re.compile(r"^(?:then|do|else|elif|if|while|until|!)\s+")
+_BOUND_MULT={"":1,"s":1,"m":60,"h":3600,"d":86400}
+def _native_timeout_ok(ev,d,max_s):
+ for s in (d,ev):
+  if not isinstance(s,dict):continue
+  for k in _BOUND_SEC_K:
+   v=s.get(k)
+   if _on(v) and 1<=v<=max_s:return True
+  for k in _BOUND_MS_K:
+   v=s.get(k)
+   if _on(v) and 1<=v<=max_s*1000:return True
+  v=s.get("timeout")
+  if _on(v) and ((1<=v<=max_s) or (1000<=v<=max_s*1000)):return True
+ return False
+def _is_bound_exempt(ev,d):
+ return any(isinstance(s,dict) and any(s.get(k) is True for k in ("IsDaemon","isDaemon","run_in_background","runInBackground")) for s in (d,ev))
+def _strip_cmd_prefix(toks):
+ i=0
+ while i<len(toks):
+  t=toks[i]
+  if "=" in t and not t.startswith("-") and re.match(r"^[A-Za-z_]\w*=",t):i+=1;continue
+  b=t.rsplit("/",1)[-1]
+  if b in {"env","sudo","nice","stdbuf"}:
+   i+=1
+   while i<len(toks):
+    a=toks[i]
+    if a=="--":i+=1;break
+    if (a in {"-u","-C","-n","-o","-e","-i"} and b!="env") or a in {"-u","-C","-a","-S","--unset","--chdir"}:i+=2;continue
+    if a.startswith("-") or ("=" in a and re.match(r"^[A-Za-z_]\w*=",a)):i+=1;continue
+    break
+   continue
+  break
+ return toks[i:]
+def _has_net_timeout(hd,rest):
+ flags=("--max-time","-m") if hd=="curl" else ("--timeout","-T")
+ for t in rest:
+  if t in flags or any(t.startswith(f+"=") or (len(f)==2 and t.startswith(f) and len(t)>2 and t[2:3].isdigit()) for f in flags):return True
+ return False
+def _is_tool_py_run(toks):
+ if not toks:return False
+ hd=toks[0].replace("\\","/").rsplit("/",1)[-1].casefold()
+ if hd=="tool.py" and len(toks)>=2 and toks[1]=="run":return True
+ if _BOUND_RE_PY.match(hd):
+  j=1
+  while j<len(toks) and toks[j].startswith("-"):j+=1
+  if j+1<len(toks) and toks[j].replace("\\","/").rsplit("/",1)[-1].casefold()=="tool.py" and toks[j+1]=="run":return True
+ return False
+def _bound_target(toks):
+ if not toks:return "",False,False
+ hd=toks[0].replace("\\","/").rsplit("/",1)[-1].casefold()
+ rest=toks[1:]
+ if hd in _BOUND_INTER:return hd,True,False
+ if hd in _BOUND_LONG:return ("",False,False) if rest in (["--version"],["-v"]) else (hd,False,False)
+ if hd=="docker":return ("",False,False) if (not rest or rest[0] in _BOUND_DOCKER_OK) else ("docker",False,False)
+ if hd=="go" and rest and rest[0]=="test":return "go test",False,False
+ if hd in {"curl","wget"}:
+  if rest in (["--version"],["-V"]):return "",False,False
+  return ("",False,False) if _has_net_timeout(hd,rest) else (hd,False,False)
+ if _BOUND_RE_PY.match(hd):
+  j=0
+  while j<len(rest) and rest[j].startswith("-") and rest[j] not in {"-m","-c"}:j+=1
+  if j+1<len(rest) and rest[j]=="-m" and rest[j+1].casefold() in {"pytest","unittest"}:return f"python -m {rest[j+1]}",True,False
+  if j<len(rest) and rest[j]!="-c":
+   scr=rest[j].replace("\\","/").rsplit("/",1)[-1].casefold()
+   if scr in {"install.py","wizard.py"}:return scr,True,False
+   if scr in {"check_repo_hygiene.py","run_test_shard.py"}:return scr,False,False
+ elif hd in {"install.py","wizard.py"}:return hd,True,False
+ elif hd in {"check_repo_hygiene.py","run_test_shard.py"}:return hd,False,False
+ if hd=="gh" and len(rest)>=2:
+  if rest[0]=="run" and rest[1]=="watch":return "gh run watch",False,True
+  if rest[0]=="pr" and rest[1]=="checks" and "--watch" in rest:return "gh pr checks --watch",False,True
+ return "",False,False
+def _check_cmd_bound(ev,tn,d,raw_cmds):
+ if not raw_cmds or str(tn or "").strip().casefold() not in _BOUND_TOOLS or _is_bound_exempt(ev,d):return ""
+ for raw in raw_cmds:
+  if not isinstance(raw,str) or not raw.strip():continue
+  for seg in _R["sp"].split(raw):
+   s=seg.strip()
+   while s and (m:=_BOUND_RE_KW.match(s)):s=s[m.end():].lstrip()
+   if not s or s.startswith("#") or _BOUND_RE_PS.search(s):continue
+   try:toks=shlex.split(s)
+   except ValueError:toks=s.split()
+   core=_strip_cmd_prefix(toks)
+   if _is_tool_py_run(core):continue
+   core_s=" ".join(core)
+   is_watch=bool(_BOUND_RE_WATCH.search(core_s))
+   max_s=1800 if is_watch else 600
+   if (tm:=_BOUND_RE_TO.match(core_s)):
+    dur=float(tm.group(1))*_BOUND_MULT.get(tm.group(2),1)
+    if 1<=dur<=max_s:continue
+    return f"CE-CMD-BOUND-001: timeout {tm.group(1)}{tm.group(2)} outside 1..{max_s}s; use `tool.py run --timeout {min(max_s,300)} -- <cmd>`."
+   lbl,inter,w_flag=_bound_target(core)
+   if not lbl:continue
+   eff_max=1800 if (w_flag or is_watch) else 600
+   unq=re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\""," ",s)
+   if inter and not _BOUND_RE_NI.search(unq):
+    return f"CE-CMD-BOUND-001: interactive-prone `{lbl}` needs non-interactive stdin; wrap with `tool.py run --timeout {min(eff_max,300)} -- <cmd>` (or add `< /dev/null`)."
+   if not _native_timeout_ok(ev,d,eff_max):
+    return f"CE-CMD-BOUND-001: unbounded `{lbl}` requires a timeout <= {eff_max}s; wrap with `tool.py run --timeout {min(eff_max,300)} -- <cmd>` (or `timeout {min(eff_max,300)} ...`)."
+ return ""
 def check_event(ev,tn,ti,raw_cmds,cwd):
  d,cp=(ti if isinstance(ti,dict) else {}),Path(cwd);cmds="\n".join(c for c in raw_cmds if isinstance(c,str))
  if cmds and os.environ.get("CHAOS_ENGINE_REQUIRE_SCHEDULER","").strip() in {"1","true","yes"}:
@@ -302,6 +413,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  if pol and pol.get("require_bound_ticket") is True and wr:
   tl=_rt("_ce_task_ledger","task_ledger.py")
   if tl is None or (tl.normalize_ticket_key(str(ev.get("ticket_key") or ""))==tl.UNTRACKED_TICKET and tl.resolve_ticket_key(workdir=cp)==tl.UNTRACKED_TICKET):return "CE-TICKET-REQUIRED"
+ if r:=_check_cmd_bound(ev,tn,d,raw_cmds):return r
  return ""
 _HBK=("last_assistant_message","lastAssistantMessage","message","summary","output","result","handback")
 def compact_capsule(ev,en,sid,rendered):
