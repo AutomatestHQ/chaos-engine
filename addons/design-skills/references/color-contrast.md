@@ -37,6 +37,16 @@ image, a gradient, or video.
   its span, not the average.
 - A brand color that fails contrast gets a tonal variant for text use; record
   the variant in the token file.
+- Selection owns card luminance and chrome: `active = bright` (`1.0` opacity,
+  elevated surface, focal border/bar, explicit active tag); `inactive = dimmed`
+  (`~0.60–0.66` title opacity, flat surface, neutral hairline border) while
+  keeping dimmed text `>= 4.5:1` WCAG AA. Secondary header CTAs stay calmer
+  than the active selection.
+- Single-channel self-explanatory status: never stack status hues across card
+  borders, fills, leading dots, pills, and preview lines at once. Consolidate
+  runtime status into one semantic badge (shape glyph + plain-English label,
+  plus a compact inline color key when multiple statuses coexist) with neutral
+  monochrome preview subtitles.
 
 ## Workflow
 
