@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
 from runtime import delete_guard as G  # noqa: E402
 def _git(cwd: Path, *args: str) -> None:
-  subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True,)
+  subprocess.run(["git", "-C", str(cwd), "-c", "user.name=test", "-c", "user.email=test@example.com", *args], check=True, capture_output=True, text=True)
 def _write(path: Path, text: str) -> Path:
   path.parent.mkdir(parents=True, exist_ok=True)
   path.write_text(text, encoding="utf-8")

@@ -118,7 +118,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOSHUB_TOKEN_FILE`|user|value|`unset`|Explicit path to…|[owner](../../harness/runtime/chaoshub_sync.py#L14)|
 |`CHAOSHUB_URL`|user|opt-in|`unset`|Base URL enabling…|[owner](../../harness/runtime/chaoshub_sync.py#L14)|
 |`CHAOS_ALLOW_MAIN_PUSH`|user|opt-in|`unset`|Allows a direct p…|[owner](../../harness/runtime/secret_guard.py#L13)|
-|`CHAOS_CONTROL_HTTP_URL`|user|value|`unset`|Optional loopback…|[owner](../../addons/chaos-control/scripts/chaos_ctl.py#L41)|
+|`CHAOS_CONTROL_HTTP_URL`|user|value|`unset`|Optional loopback…|[owner](../../addons/chaos-control-playbooks/scripts/chaos_ctl.py#L39)|
 |`CHAOS_DELETE_SHELL_TIMEOUT_S`|user|value|`60`|Timeout in second…|[owner](../../harness/runtime/delete_guard_parts/03.py#L1534)|
 |`CHAOS_ENGINE_ADDON_PATHS`|user|value|`unset`|Search path list…|[owner](../../harness/runtime/addon_catalog.py#L25)|
 |`CHAOS_ENGINE_ALLOW_DOWNGRADE`|user|opt-in|`0`|Allow installing…|[owner](../../installer/bootstrap_parts/05.py#L801)|
