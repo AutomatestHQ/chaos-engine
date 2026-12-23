@@ -1,1101 +1,1088 @@
 """Provider-neutral ChaosEngine lifecycle-kernel contracts."""
 from __future__ import annotations
-import hashlib
-import importlib.util
-import io
-import json
-import os
-import sys
-import tempfile
-_TD = tempfile.TemporaryDirectory
-import threading
-import time
+_K0='hookSpecificOutput'
+_K1='BeforeToolSelection'
+_K2='permissionDecision'
+_K3='beforeShellExecution'
+_K4='beforeMCPExecution'
+_K5='CE_SESSION_REQUIRED'
+_K6='permissionDecisionReason'
+_K7='userPromptTransformed'
+_K8='allowedFunctionNames'
+_K9='retry_with_session'
+_K10='git reset --hard HEAD'
+_K11='Retry with a session.'
+_K12='host-parity-matrix.md'
+import hashlib, importlib.util, io, json, os, sys, tempfile
+_TD=tempfile.TemporaryDirectory
+import threading, time
 from pathlib import Path
 from contextlib import redirect_stdout
-from unittest import TestCase, main, mock
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root, references_root, runtime_root  # noqa: E402
-KERNEL = hooks_root(ROOT) / "kernel.py"
-LIFECYCLE = hooks_root(ROOT) / "lifecycle.py"
-def load_kernel():
-  specification = importlib.util.spec_from_file_location("chaos_engine_kernel", KERNEL)
-  if specification is None or specification.loader is None:
-    raise RuntimeError("kernel module is unavailable")
-  module = importlib.util.module_from_spec(specification)
-  sys.modules[specification.name] = module
-  specification.loader.exec_module(module)
-  return module
-def load_lifecycle():
-  specification = importlib.util.spec_from_file_location("chaos_engine_lifecycle", LIFECYCLE)
-  if specification is None or specification.loader is None:
-    raise RuntimeError("lifecycle module is unavailable")
-  module = importlib.util.module_from_spec(specification)
-  sys.modules[specification.name] = module
-  specification.loader.exec_module(module)
-  return module
+from unittest import TestCase,main,mock
+ROOT=Path(__file__).resolve().parents[2]
+from runtime.repo_layout import hooks_root,references_root,runtime_root # noqa: E402
+KERNEL=hooks_root(ROOT)/"kernel.py"
+LIFECYCLE=hooks_root(ROOT)/"lifecycle.py"
+def _load(n,p):
+ s=importlib.util.spec_from_file_location(n,p)
+ if s is None or s.loader is None:raise RuntimeError(f"{n} module is unavailable")
+ m=importlib.util.module_from_spec(s);sys.modules[s.name]=m;s.loader.exec_module(m);return m
+def load_kernel():return _load("chaos_engine_kernel",KERNEL)
+def load_lifecycle():return _load("chaos_engine_lifecycle",LIFECYCLE)
 class ChaosEngineKernelTest(TestCase):
-  def setUp(self):
-    self.kernel = load_kernel()
-  def test_every_supported_host_has_an_explicit_native_contract(self):
-    self.assertEqual({"codex", "claude", "gemini", "grok", "copilot", "cursor", "opencode", "antigravity"}, set(self.kernel.HOST_CAPABILITIES))
-    for host, capability in self.kernel.HOST_CAPABILITIES.items():
-      with self.subTest(host=host):
-        self.assertTrue(capability.instruction_paths)
-        self.assertTrue(capability.event_aliases)
-        self.assertIn("PreToolUse", capability.supported_events)
-        self.assertIn("Stop", capability.supported_events)
-        self.assertTrue(capability.strict_json_stdout)
-        self.assertTrue(capability.live_gate)
-    self.assertEqual(("cloud", "ide"), self.kernel.HOST_CAPABILITIES["copilot"].static_surfaces)
-    self.assertTrue(all(not capability.static_surfaces for host, capability in self.kernel.HOST_CAPABILITIES.items() if host != "copilot"))
-  def test_native_payloads_normalize_to_one_event_shape(self):
-    fixtures = (
-      ({"hook_event_name": "PreToolUse", "session_id": "s", "tool_name": "exec_command", "tool_input": {"cmd": "git status"}}, "codex"),
-      ({"hook_event_name": "PreToolUse", "session_id": "s", "tool_name": "Bash", "tool_input": {"command": "git status"}}, "claude"),
-      ({"hook_event_name": "BeforeTool", "session_id": "s", "tool_name": "run_shell_command", "tool_input": {"command": "git status"}}, "gemini"),
-      ({"hookEventName": "PreToolUse", "sessionId": "s", "toolName": "bash", "toolInput": {"command": "git status"}}, "grok"),
-      ({"hookEventName": "preToolUse", "sessionId": "s", "toolName": "bash", "toolArgs": {"command": "git status"}}, "copilot"),
-    )
-    normalized = [self.kernel.normalize_event(raw, host) for raw, host in fixtures]
-    self.assertEqual({event.name for event in normalized}, {"PreToolUse"})
-    self.assertEqual({event.session_id for event in normalized}, {"s"})
-    self.assertEqual({event.tool_name for event in normalized}, {"PowerShell"})
-    self.assertEqual({event.tool_input.get("command") or event.tool_input.get("cmd") for event in normalized}, {"git status"})
-  def test_grok_official_environment_fallback_normalizes_snake_case(self):
-    aliases = {
-      "session_start": "SessionStart",
-      "user_prompt_submit": "UserPromptSubmit",
-      "pre_tool_use": "PreToolUse",
-      "post_tool_use": "PostToolUse",
-      "post_tool_use_failure": "PostToolUseFailure",
-      "stop": "Stop",
-      "subagent_stop": "SubagentStop",
-      "session_end": "SessionEnd",
-    }
-    for native, canonical in aliases.items():
-      with self.subTest(native=native), mock.patch.dict(os.environ, {"GROK_HOOK_EVENT": native, "GROK_SESSION_ID": "grok-session"}, clear=False):
-        event = self.kernel.normalize_event({}, "grok")
-        self.assertEqual(canonical, event.name)
-        self.assertEqual("grok-session", event.session_id)
-  def test_grok_payload_wins_and_environment_never_leaks_to_other_hosts(self):
-    with mock.patch.dict(os.environ, {"GROK_HOOK_EVENT": "stop", "GROK_SESSION_ID": "environment"}, clear=False):
-      event = self.kernel.normalize_event({"hookEventName": "pre_tool_use", "sessionId": "payload"}, "grok")
-      other = self.kernel.normalize_event({}, "codex")
-    self.assertEqual(("PreToolUse", "payload"), (event.name, event.session_id))
-    self.assertEqual(("", ""), (other.name, other.session_id))
-  def test_copilot_json_tool_args_preserve_mutation(self):
-    event = self.kernel.normalize_event({"hookEventName": "preToolUse", "sessionId": "s", "toolName": "bash", "toolArgs": json.dumps({"command": "git push origin HEAD"}), }, "copilot")
-    self.assertEqual("git push origin HEAD", event.tool_input["command"])
-    self.assertTrue(event.stateful_mutation)
-  def test_native_output_adapters_only_translate_canonical_output(self):
-    expected_context = {
-      "codex": {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "ready", }},
-      "claude": {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "ready", }},
-      "gemini": {"hookSpecificOutput": {"additionalContext": "ready"}},
-      "grok": {"additionalContext": "ready"},
-      "copilot": {"additionalContext": "ready"},
-      "cursor": {"additional_context": "ready"},
-      "opencode": {"additionalContext": "ready"},
-      "antigravity": {"decision": "allow"},
-    }
-    expected_deny = {
-      "codex": {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "unsafe", }},
-      "claude": {"decision": "block", "reason": "unsafe"},
-      "gemini": {"decision": "block", "reason": "unsafe"},
-      "grok": {"decision": "block", "reason": "unsafe"},
-      "copilot": {"permissionDecision": "deny", "permissionDecisionReason": "unsafe", },
-      "cursor": {"permission": "deny", "user_message": "unsafe", "agent_message": "unsafe", },
-      "opencode": {"decision": "block", "reason": "unsafe"},
-      "antigravity": {"decision": "deny", "reason": "unsafe"},
-    }
-    for host in self.kernel.HOST_CAPABILITIES:
-      with self.subTest(host=host, output="context"):
-        self.assertEqual(expected_context[host], self.kernel.adapt_hook_output({"additionalContext": "ready"}, "PreToolUse", host))
-      with self.subTest(host=host, output="deny"):
-        self.assertEqual(expected_deny[host], self.kernel.adapt_hook_output({"decision": "block", "reason": "unsafe"}, "PreToolUse", host))
-  def test_codex_permission_request_denies_and_does_not_approve(self):
-    denied = self.kernel.adapt_hook_output({"decision": "block", "reason": "unsafe", "permissionDecision": "allow"}, "PermissionRequest", "codex")
-    specific = denied["hookSpecificOutput"]
-    self.assertEqual("PermissionRequest", specific["hookEventName"])
-    self.assertEqual("deny", specific["permissionDecision"])
-    self.assertEqual("unsafe", specific["permissionDecisionReason"])
-    self.assertEqual({"behavior": "deny", "message": "unsafe"}, specific["decision"])
-    rendered = json.dumps(denied)
-    self.assertNotIn("allow", rendered)
-    self.assertNotIn("approve", rendered)
-    self.assertNotIn("decision", denied)
-    observed = self.kernel.adapt_hook_output({"decision": "allow", "permissionDecision": "approve"}, "PermissionRequest", "codex")
-    self.assertNotIn("allow", json.dumps(observed))
-    self.assertNotIn("approve", json.dumps(observed))
-    self.assertNotIn("permissionDecision", observed.get("hookSpecificOutput", {}))
-  def test_grok_session_start_copies_additional_context_into_system_message(self):
-    payload = {"additionalContext": "locator"}
-    grok = self.kernel.adapt_hook_output(payload, "SessionStart", "grok")
-    self.assertEqual({"systemMessage": "locator"}, grok)
-    claude = self.kernel.adapt_hook_output({"additionalContext": "locator"}, "SessionStart", "claude")
-    self.assertEqual({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "locator", }}, claude)
-    self.assertNotIn("systemMessage", claude)
-    ended = self.kernel.adapt_hook_output({"additionalContext": "report"}, "SessionEnd", "grok")
-    self.assertEqual("report", ended["systemMessage"])
-    self.assertNotIn("additionalContext", ended)
-    blocked_pre = self.kernel.adapt_hook_output({"decision": "block", "reason": "unsafe", "additionalContext": "unsafe"}, "PreToolUse", "grok")
-    self.assertIn("systemMessage", blocked_pre)
-    self.assertNotIn("additionalContext", blocked_pre)
-  def test_grok_observe_events_drop_a_deny(self):
-    specification = importlib.util.spec_from_file_location("chaos_engine_guard_276", hooks_root(ROOT) / "guard.py")
-    self.assertIsNotNone(specification)
-    self.assertIsNotNone(specification.loader)
-    guard = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(guard)
-    for event_name in ("PermissionDenied", "StopFailure", "Notification"):
-      event = {"hook_event_name": event_name, "cancelled": True, "session_id": "grok-observe", "cwd": str(ROOT), "tool_name": "Bash", "tool_input": {"command": "true"}, }
-      with self.subTest(event=event_name):
-        stdout = io.StringIO()
-        with redirect_stdout(stdout):
-          grok_code = guard._guarded_event(dict(event), "grok")
-          claude_code = guard._guarded_event(dict(event), "claude")
-        rendered = stdout.getvalue().strip()
-        self.assertEqual(0, grok_code)
-        self.assertEqual(2, claude_code)
-        payload = json.loads(rendered)
-        self.assertEqual("block", payload["decision"])
-  def test_stop_denials_use_each_host_native_output_contract(self):
-    for event in ("Stop", "SubagentStop"):
-      expected = {}
-      for host, capability in self.kernel.HOST_CAPABILITIES.items():
-        if host == "cursor":
-          payload = {"followup_message": "unsafe", "additional_context": "unsafe"}
-        elif host == "antigravity" and event == "Stop":
-          payload = {"decision": "continue", "reason": "unsafe"}
-        else:
-          payload = {"decision": "block", "reason": "unsafe"}
-          if not capability.process_exit2_honored:
-            payload["additionalContext"] = "unsafe"
-            if host == "copilot":
-              payload["permissionDecision"] = "deny"
-              payload["permissionDecisionReason"] = "unsafe"
-        expected[host] = payload
-      for host in self.kernel.HOST_CAPABILITIES:
-        with self.subTest(event=event, host=host):
-          self.assertEqual(expected[host], self.kernel.adapt_hook_output({"decision": "block", "reason": "unsafe"}, event, host))
-  def test_protocol_exception_fallback_uses_native_stop_denial_output(self):
-    lifecycle = load_lifecycle()
-    def raising_callback(_event, _host):
-      raise RuntimeError("fixture failure")
-    for event in ("Stop", "SubagentStop"):
-      for host in self.kernel.HOST_CAPABILITIES:
-        with self.subTest(event=event, host=host), redirect_stdout(io.StringIO()) as output:
-          self.assertEqual(0, lifecycle.run_hook_protocol(json.dumps({"hook_event_name": event}), {event: raising_callback}, host_for_input=lambda _raw, selected=host: selected, adapt_output=self.kernel.adapt_hook_output), )
-        payload = json.loads(output.getvalue())
-        if host == "cursor":
-          self.assertEqual(lifecycle.HOOK_PROTOCOL_ERROR, payload["followup_message"])
-          self.assertNotIn("decision", payload)
-        elif host == "antigravity" and event == "Stop":
-          self.assertEqual("continue", payload["decision"])
-        else:
-          self.assertEqual("block", payload["decision"])
-          self.assertEqual(lifecycle.HOOK_PROTOCOL_ERROR, payload["reason"])
-  def test_missing_session_shell_mutations_fail_closed(self):
-    mutations = (
-      "git tag release",
-      "git branch feature",
-      "git config user.name Chaos",
-      "git diff --output=artifact.patch",
-      "git diff --output artifact.patch",
-      "git status $(touch pwned)",
-      "git status > artifact.txt",
-      "git status | tee artifact.txt",
-      "git status; touch pwned",
-      "git status && touch pwned",
-      "git status `touch pwned`",
-      "gh issue create --title bug --body body",
-      "mkdir output",
-      "echo changed > output.txt",
-      "unknown-command --possibly-mutating",
-    )
-    for command in mutations:
-      with self.subTest(command=command):
-        event = self.kernel.normalize_event({"hook_event_name": "PreToolUse", "tool_name": "bash", "tool_input": {"command": command}, }, "claude")
-        report = self.kernel.evaluate(event)
-        self.assertTrue(event.stateful_mutation)
-        self.assertEqual("CE_SESSION_REQUIRED", report.diagnostic_code)
-    shell_read = self.kernel.normalize_event({"hook_event_name": "PreToolUse", "tool_name": "bash", "tool_input": {"command": "git status --short"}, }, "claude")
-    self.assertTrue(shell_read.stateful_mutation)
-    self.assertEqual("CE_SESSION_REQUIRED", self.kernel.evaluate(shell_read).diagnostic_code)
-  def test_skill_shell_and_prompt_expansion_share_session_deny(self):
-    for event_name in ("PreSkillShellCommand", "UserPromptExpansion"):
-      with self.subTest(event_name=event_name):
-        event = self.kernel.normalize_event({"hook_event_name": event_name, "tool_name": "bash", "tool_input": {"command": "git tag release"}, }, "claude")
-        report = self.kernel.evaluate(event)
-        self.assertEqual(event_name, event.name)
-        self.assertEqual("deny", report.decision)
-        self.assertEqual("CE_SESSION_REQUIRED", report.diagnostic_code)
-  def test_missing_session_allows_only_explicit_direct_read_tools(self):
-    for tool_name in ("Read", "Grep", "Glob"):
-      with self.subTest(tool_name=tool_name):
-        event = self.kernel.normalize_event({"hook_event_name": "PreToolUse", "tool_name": tool_name, "tool_input": {"file_path": "README.md"}, }, "claude")
-        self.assertFalse(event.stateful_mutation)
-        self.assertEqual("CE_OK", self.kernel.evaluate(event).diagnostic_code)
-    unsafe_shapes = (
-      ("functions.exec", {"source": "await tools.exec_command({cmd: 'git status'})"}),
-      ("functions.exec", {"input": {"cmd": "git status"}}),
-      ("run_shell_command", {"command": "git status"}),
-      ("write_file", {"file_path": "result.txt", "content": "changed"}),
-      ("replace", {"file_path": "result.txt", "old_string": "a", "new_string": "b"}),
-      ("unknown_tool", {}),
-      ("", {}),
-    )
-    for tool_name, tool_input in unsafe_shapes:
-      with self.subTest(tool_name=tool_name, tool_input=tool_input):
-        event = self.kernel.normalize_event({"hook_event_name": "BeforeTool", "tool_name": tool_name, "tool_input": tool_input, }, "gemini")
-        self.assertTrue(event.stateful_mutation)
-        self.assertEqual("CE_SESSION_REQUIRED", self.kernel.evaluate(event).diagnostic_code)
-  def test_missing_session_malformed_shell_json_fails_closed(self):
-    event = self.kernel.normalize_event({"hookEventName": "preToolUse", "toolName": "bash", "toolArgs": '{"command":"git status"', }, "copilot")
-    report = self.kernel.evaluate(event)
-    self.assertTrue(event.stateful_mutation)
-    self.assertEqual("CE_SESSION_REQUIRED", report.diagnostic_code)
-  def test_ambiguous_snake_case_host_detection_uses_explicit_environment(self):
-    raw = {"hook_event_name": "PreToolUse", "session_id": "s"}
-    for host in ("codex", "claude"):
-      with self.subTest(host=host), mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": host}, clear=False):
-        self.assertEqual(host, self.kernel.normalize_event(raw).host)
-  def test_repository_guard_keeps_legacy_host_environment_outside_portable_kernel(self):
-    try:
-      from scripts.agents import guard as repository_guard
-    except ModuleNotFoundError:
-      self.skipTest("scripts.agents is not in this checkout")
-    except ImportError as exc:
-      if exc.name not in {None, "guard", "scripts.agents"}:
-        raise
-      self.skipTest("scripts.agents.guard is not in this checkout")
-    raw = {"hook_event_name": "PreToolUse", "session_id": "s"}
-    with mock.patch.dict(os.environ, {"SHAFT_GUARD_HOST": "claude", "CHAOS_ENGINE_HOST": "codex"}, clear=False):
-      self.assertEqual("codex", self.kernel.normalize_event(raw).host)
-      self.assertEqual("claude", repository_guard.hook_host(raw))
-  def test_missing_session_never_uses_shared_state(self):
-    mutation = self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {}}, "codex"))
-    stopped = self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name": "Stop"}, "codex"))
-    self.assertEqual("deny", mutation.decision)
-    self.assertEqual("CE_SESSION_REQUIRED", mutation.diagnostic_code)
-    self.assertEqual("allow", stopped.decision)
-    self.assertEqual("CE_SESSION_MISSING_STOP", stopped.diagnostic_code)
-    self.assertEqual("Complete", stopped.phase)
-    self.assertEqual("complete", stopped.terminal_reason)
-    self.assertEqual((), mutation.effects)
-    self.assertEqual((), stopped.effects)
-  def test_lifecycle_and_rule_registries_are_total_and_conflict_free(self):
-    self.assertEqual([], self.kernel.validate_lifecycle())
-    self.assertEqual([], self.kernel.validate_rules(self.kernel.RULES))
-    conflict = self.kernel.Rule(code="CE_CONFLICT", event="PreToolUse", priority=self.kernel.RULES[0].priority, decision="allow", remedy=None, terminal=True, predicate_code="always")
-    errors = self.kernel.validate_rules((*self.kernel.RULES, conflict))
-    self.assertTrue(any("priority" in error.casefold() for error in errors))
-    cyclic = {"A": ("B", "Complete"), "B": ("A", "Blocked"), "Complete": (), "Blocked": (), }
-    self.assertTrue(any("cycle" in error.casefold() for error in self.kernel.validate_lifecycle(cyclic)))
-  def test_rule_validation_detects_wildcard_conflicts_and_unproven_remedies(self):
-    wildcard = self.kernel.Rule(code="CE_WILDCARD", event="*", priority=50, decision="deny", remedy="Retry with a session.", terminal=False, predicate_code="always", remedy_code="retry_with_session")
-    specific = self.kernel.Rule(code="CE_SPECIFIC", event="Stop", priority=50, decision="allow", remedy=None, terminal=True, predicate_code="always")
-    unproven = self.kernel.Rule(code="CE_UNPROVEN", event="PreToolUse", priority=40, decision="deny", remedy="Try something else.", terminal=False, predicate_code="always")
-    errors = self.kernel.validate_rules((wildcard, specific, unproven))
-    self.assertTrue(any("wildcard" in error.casefold() for error in errors))
-    self.assertTrue(any("satisfiable remedy" in error.casefold() for error in errors))
-  def test_rule_validation_rejects_equal_priority_semantic_conflicts(self):
-    wildcard = self.kernel.Rule(code="CE_WILDCARD_RETRY", event="*", priority=50, decision="deny", remedy="Retry with a session.", terminal=False, predicate_code="missing_session", remedy_code="retry_with_session")
-    terminal = self.kernel.Rule(code="CE_SPECIFIC_TERMINAL", event="PreToolUse", priority=50, decision="deny", remedy=None, terminal=True, predicate_code="always")
-    different_remedy = self.kernel.Rule(
-      code="CE_SPECIFIC_REMEDY",
-      event="Stop",
-      priority=50,
-      decision="deny",
-      remedy="Use a different recovery action.",
-      terminal=False,
-      predicate_code="missing_session",
-      remedy_code="retry_with_session",
-    )
-    errors = self.kernel.validate_rules((wildcard, terminal, different_remedy))
-    self.assertGreaterEqual(sum("wildcard" in error.casefold() for error in errors), 2)
-  def test_rule_validation_uses_closed_structural_predicates(self):
-    always_true = self.kernel.Rule(code="CE_FALSE_REMEDY", event="PreToolUse", priority=40, decision="deny", remedy="Retry with a session.", terminal=False, predicate_code="always", remedy_code="retry_with_session")
-    custom = self.kernel.Rule(code="CE_CUSTOM", event="PreToolUse", priority=30, decision="allow", remedy=None, terminal=False, predicate_code="run_arbitrary_python")
-    errors = self.kernel.validate_rules((always_true, custom))
-    self.assertTrue(any("remedy" in error.casefold() for error in errors))
-    self.assertTrue(any("predicate" in error.casefold() for error in errors))
-    report = self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name": "PreToolUse", "session_id": "s"}, "codex"), rules=(custom,))
-    self.assertEqual("CE_INVALID_RULESET", report.diagnostic_code)
-  def test_evaluate_preserves_phase_for_retry_and_enforces_transitions(self):
-    retry = self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name": "PreToolUse", "phase": "Planned", "tool_name": "Write", }, "codex"))
-    self.assertEqual("Planned", retry.phase)
-    self.assertIsNone(retry.terminal_reason)
-    advanced = self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name": "Stop", "session_id": "s", "phase": "Merged", "targetPhase": "Learned", }, "copilot"))
-    self.assertEqual("Learned", advanced.phase)
-    invalid = self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name": "Stop", "session_id": "s", "phase": "ReadOnly", "target_phase": "Merged", }, "codex"))
-    self.assertEqual("deny", invalid.decision)
-    self.assertEqual("CE_INVALID_TRANSITION", invalid.diagnostic_code)
-    self.assertEqual("ReadOnly", invalid.phase)
-    self.assertIsNone(invalid.terminal_reason)
-  def test_terminal_allow_rule_cannot_bypass_lifecycle_transition(self):
-    terminal_allow = self.kernel.Rule(code="CE_EARLY_COMPLETE", event="Stop", priority=10, decision="allow", remedy=None, terminal=True, predicate_code="missing_session")
-    report = self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name": "Stop", "phase": "Planned", }, "codex"), rules=(terminal_allow,))
-    self.assertEqual("deny", report.decision)
-    self.assertEqual("CE_INVALID_TRANSITION", report.diagnostic_code)
-    self.assertEqual("Planned", report.phase)
-  def test_cancel_timeout_unknown_and_repeated_events_have_bounded_outcomes(self):
-    cancelled = self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name": "PreToolUse", "session_id": "cancelled-session", "phase": "Do", "cancelled": True, }, "codex"))
-    timed_out = self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name": "Stop", "session_id": "timeout-session", "phase": "Check", "timeout": True, }, "copilot"))
-    malformed = self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name": "", "session_id": "malformed"}, "gemini"))
-    repeated = self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name": "Stop", "session_id": "repeat", "phase": "Complete", }, "claude"))
-    incomplete_stop = self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name": "Stop", "session_id": "incomplete", "phase": "Do", }, "codex"))
-    self.assertEqual(("Blocked", "blocked", "CE_CANCELLED"), (cancelled.phase, cancelled.terminal_reason, cancelled.diagnostic_code))
-    self.assertEqual(("Blocked", "blocked", "CE_TIMEOUT"), (timed_out.phase, timed_out.terminal_reason, timed_out.diagnostic_code))
-    self.assertEqual(("Blocked", "blocked", "CE_UNKNOWN_EVENT"), (malformed.phase, malformed.terminal_reason, malformed.diagnostic_code))
-    self.assertEqual(("Complete", "complete", "CE_TERMINAL_REPLAY"), (repeated.phase, repeated.terminal_reason, repeated.diagnostic_code))
-    self.assertEqual(("Blocked", "blocked", "CE_STOP_INCOMPLETE"), (incomplete_stop.phase, incomplete_stop.terminal_reason, incomplete_stop.diagnostic_code), )
-  def test_session_evaluation_persists_terminal_phase_and_deduplicates_replays(self):
-    with _TD() as directory:
-      journal = self.kernel.EffectJournal(Path(directory) / "state-v2.jsonl")
-      event = self.kernel.normalize_event({"hook_event_name": "Stop", "session_id": "session-one"}, "codex")
-      first = self.kernel.evaluate_session(event, journal)
-      repeated = self.kernel.evaluate_session(event, journal)
-      self.assertEqual(("Complete", "CE_STOP_COMPLETE"), (first.phase, first.diagnostic_code))
-      self.assertEqual(("Complete", "CE_TERMINAL_REPLAY"), (repeated.phase, repeated.diagnostic_code))
-      records = journal.records("session-one")
-      self.assertEqual(1, len(records))
-      self.assertEqual("Complete", records[0]["phase"])
-      self.assertEqual([], journal.records("session-other"))
-  def test_session_evaluation_loads_prior_phase_before_native_event(self):
-    with _TD() as directory:
-      journal = self.kernel.EffectJournal(Path(directory) / "state-v2.jsonl")
-      planned = self.kernel.normalize_event({"hook_event_name": "UserPromptSubmit", "session_id": "session-two", "target_phase": "Planned", }, "claude")
-      self.assertEqual("Planned", self.kernel.evaluate_session(planned, journal).phase)
-      native_stop = self.kernel.normalize_event({"hook_event_name": "Stop", "session_id": "session-two"}, "claude")
-      stopped = self.kernel.evaluate_session(native_stop, journal)
-      self.assertEqual("Blocked", stopped.phase)
-      self.assertEqual("CE_STOP_INCOMPLETE", stopped.diagnostic_code)
-      self.assertEqual("Blocked", journal.records("session-two")[-1]["phase"])
-  def test_snapshot_memoizes_each_external_fact_once(self):
-    calls = []
-    providers = {"branch": lambda: calls.append("branch") or "main"}
-    snapshot = self.kernel.HarnessSnapshot(providers=providers)
-    providers["branch"] = lambda: "tampered"
-    threads = [threading.Thread(target=lambda: snapshot.fact("branch")) for _ in range(8)]
-    for thread in threads:
-      thread.start()
-    for thread in threads:
-      thread.join()
-    self.assertEqual("main", snapshot.fact("branch"))
-    self.assertEqual("main", snapshot.fact("branch"))
-    self.assertEqual(["branch"], calls)
-  def test_snapshot_nested_fact_lookup_is_deadlock_free_and_exactly_once(self):
-    calls = []
-    snapshot = None
-    def root():
-      calls.append("root")
-      return "repository"
-    def branch():
-      calls.append("branch")
-      return f"{snapshot.fact('root')}/main"
-    snapshot = self.kernel.HarnessSnapshot(providers={"root": root, "branch": branch})
-    values = []
-    threads = [threading.Thread(target=lambda: values.append(snapshot.fact("branch"))) for _ in range(8)]
-    for thread in threads:
-      thread.start()
-    for thread in threads:
-      thread.join(timeout=1)
-    self.assertTrue(all(not thread.is_alive() for thread in threads))
-    self.assertEqual(["repository/main"] * 8, values)
-    self.assertEqual(1, calls.count("root"))
-    self.assertEqual(1, calls.count("branch"))
-  def test_snapshot_provider_never_runs_under_shared_lock(self):
-    probe_finished = threading.Event()
-    probe = None
-    def provider():
-      nonlocal probe
-      probe = threading.Thread(target=lambda: (snapshot.used_facts, probe_finished.set()))
-      probe.start()
-      return probe_finished.wait(0.2)
-    snapshot = self.kernel.HarnessSnapshot(providers={"branch": provider})
-    self.assertTrue(snapshot.fact("branch"))
-    probe.join(timeout=1)
-  def test_snapshot_bounds_cross_thread_cycles_and_runs_each_provider_once(self):
-    a_started = threading.Event()
-    b_started = threading.Event()
-    calls = []
-    snapshot = None
-    def a_provider():
-      calls.append("a")
-      a_started.set()
-      b_started.wait(0.4)
-      return f"a:{snapshot.fact('b')}"
-    def b_provider():
-      calls.append("b")
-      b_started.set()
-      a_started.wait(0.4)
-      return f"b:{snapshot.fact('a')}"
-    snapshot = self.kernel.HarnessSnapshot(providers={"a": a_provider, "b": b_provider})
-    values = []
-    started = time.monotonic()
-    threads = [threading.Thread(target=lambda fact_name=name: values.append(snapshot.fact(fact_name))) for name in ("a", "b")]
-    for thread in threads:
-      thread.start()
-    for thread in threads:
-      thread.join(timeout=1)
-    self.assertTrue(all(not thread.is_alive() for thread in threads))
-    self.assertLess(time.monotonic() - started, 0.25)
-    self.assertEqual(1, calls.count("a"))
-    self.assertEqual(1, calls.count("b"))
-  def test_snapshot_bounds_wait_for_slow_cross_thread_provider(self):
-    provider_started = threading.Event()
-    release = threading.Event()
-    calls = []
-    def provider():
-      calls.append("slow")
-      provider_started.set()
-      release.wait(1)
-      return "done"
-    snapshot = self.kernel.HarnessSnapshot(providers={"slow": provider})
-    owner = threading.Thread(target=lambda: snapshot.fact("slow"))
-    owner.start()
-    self.assertTrue(provider_started.wait(0.2))
-    started = time.monotonic()
-    self.assertEqual("unknown", snapshot.fact("slow"))
-    self.assertLess(time.monotonic() - started, 0.25)
-    release.set()
-    owner.join(timeout=1)
-    self.assertEqual(["slow"], calls)
-  def test_snapshot_bounds_first_caller_and_late_result_cannot_overwrite_unknown(self):
-    release = threading.Event()
-    finished = threading.Event()
-    calls = []
-    def provider():
-      calls.append("slow")
-      release.wait(1)
-      finished.set()
-      return "late"
-    snapshot = self.kernel.HarnessSnapshot(providers={"slow": provider}, wait_timeout=0.03)
-    started = time.monotonic()
-    self.assertEqual("unknown", snapshot.fact("slow"))
-    self.assertLess(time.monotonic() - started, 0.5)
-    release.set()
-    self.assertTrue(finished.wait(1))
-    self.assertEqual("unknown", snapshot.fact("slow"))
-    self.assertEqual(["slow"], calls)
-  def test_snapshot_provider_exit_still_signals_and_commits_unknown(self):
-    calls = []
-    def provider():
-      calls.append("boom")
-      raise SystemExit(2)
-    snapshot = self.kernel.HarnessSnapshot(providers={"fact": provider}, wait_timeout=0.1)
-    self.assertEqual("unknown", snapshot.fact("fact"))
-    self.assertEqual("unknown", snapshot.fact("fact"))
-    self.assertEqual(["boom"], calls)
-    self.assertEqual(("fact",), snapshot.used_facts)
-  def test_effect_journal_is_append_only_idempotent_and_session_scoped(self):
-    with _TD() as directory:
-      journal = self.kernel.EffectJournal(Path(directory) / "state-v2.jsonl")
-      first = self.kernel.Effect("s1", "PreToolUse", "call", "rule", "record", {"x": 1})
-      second = self.kernel.Effect("s2", "PreToolUse", "call", "rule", "record", {"x": 1})
-      self.assertTrue(journal.append(first))
-      self.assertFalse(journal.append(first))
-      self.assertTrue(journal.append(second))
-      self.assertEqual(1, len(journal.records("s1")))
-      self.assertEqual(1, len(journal.records("s2")))
-      self.assertEqual("s1", journal.records("s1")[0]["sessionId"])
-      self.assertTrue(all(item["schemaVersion"] == 3 for item in journal.records("s1")))
-      with self.assertRaises(ValueError):
-        self.kernel.Effect("", "PreToolUse", "call", "rule", "record")
-  def test_effect_phase_is_part_of_integrity_and_idempotency_identity(self):
-    with _TD() as temporary:
-      path = Path(temporary) / "journal.jsonl"
-      journal = self.kernel.EffectJournal(path)
-      planned = self.kernel.Effect("session", "UserPromptSubmit", "event", "CE_LIFECYCLE_STATE", "lifecycle-phase", phase="Planned")
-      approved = self.kernel.Effect("session", "UserPromptSubmit", "event", "CE_LIFECYCLE_STATE", "lifecycle-phase", phase="Approved")
-      self.assertTrue(journal.append(planned))
-      self.assertTrue(journal.append(approved))
-      self.assertNotEqual(planned.key, approved.key)
-      records = journal.records("session")
-      records[-1]["phase"] = "Blocked"
-      path.write_text("\n".join(json.dumps(item, sort_keys=True) for item in records) + "\n", encoding="utf-8")
-      with self.assertRaisesRegex(self.kernel.JournalCorruptionError, "invalid"):
-        journal.records("session")
-  def test_effect_journal_fails_closed_on_corruption_and_lock_timeout(self):
-    with _TD() as directory:
-      path = Path(directory) / "state-v2.jsonl"
-      path.write_text("not-json\n", encoding="utf-8")
-      journal = self.kernel.EffectJournal(path, lock_timeout=0)
-      with self.assertRaises(self.kernel.JournalCorruptionError):
-        journal.records("s")
-      journal._try_lock = lambda _handle: False
-      with self.assertRaises(TimeoutError):
-        with journal._lock():
-          self.fail("unreachable")
-  def test_effect_journal_rejects_malformed_v2_before_idempotency_check(self):
-    with _TD() as directory:
-      path = Path(directory) / "state-v2.jsonl"
-      effect = self.kernel.Effect("s", "PreToolUse", "call", "rule", "record")
-      malformed = effect.to_record()
-      malformed.pop("event")
-      path.write_text(json.dumps(malformed) + "\n", encoding="utf-8")
-      journal = self.kernel.EffectJournal(path)
-      with self.assertRaises(self.kernel.JournalCorruptionError):
-        journal.append(effect)
-      malformed = effect.to_record()
-      malformed["sessionId"] = 7
-      path.write_text(json.dumps(malformed) + "\n", encoding="utf-8")
-      with self.assertRaises(self.kernel.JournalCorruptionError):
-        journal.records("s")
-  def test_effect_journal_validates_legacy_v1_before_idempotency_check(self):
-    with _TD() as directory:
-      path = Path(directory) / "state-v1.jsonl"
-      effect = self.kernel.Effect("s", "PreToolUse", "call", "rule", "record")
-      valid = effect.to_record()
-      valid["schemaVersion"] = 1
-      valid["identity"] = self.kernel.CANONICAL_IDENTITY
-      valid["idempotencyKey"] = hashlib.sha256("\0".join(valid[field] for field in ("sessionId", "event", "toolCallId", "rule", "effect")).encode("utf-8")).hexdigest()
-      path.write_text(json.dumps(valid) + "\n", encoding="utf-8")
-      journal = self.kernel.EffectJournal(path)
-      self.assertFalse(journal.append(effect))
-      for field, value in (("event", None), ("sessionId", 7), ("identity", "foreign-kernel"), ("idempotencyKey", "0" * 64)):
-        with self.subTest(field=field):
-          malformed = dict(valid)
-          if value is None:
-            malformed.pop(field)
-          else:
-            malformed[field] = value
-          path.write_text(json.dumps(malformed) + "\n", encoding="utf-8")
-          with self.assertRaises(self.kernel.JournalCorruptionError):
-            journal.append(effect)
-      ambiguous = dict(valid)
-      ambiguous["toolCallId"] = "call\0rule"
-      ambiguous["rule"] = "record"
-      ambiguous["effect"] = ""
-      ambiguous["idempotencyKey"] = hashlib.sha256("\0".join(ambiguous[field] for field in ("sessionId", "event", "toolCallId", "rule", "effect")).encode("utf-8")).hexdigest()
-      path.write_text(json.dumps(ambiguous) + "\n", encoding="utf-8")
-      with self.assertRaises(self.kernel.JournalCorruptionError):
-        journal.records("s")
-  def test_effect_journal_reads_pre_phase_v2_without_trusting_a_phase(self):
-    with _TD() as directory:
-      path = Path(directory) / "state-v2.jsonl"
-      effect = self.kernel.Effect("s", "PreToolUse", "call", "rule", "record")
-      record = effect.to_record()
-      record["schemaVersion"] = 2
-      record.pop("phase")
-      values = [record[field] for field in ("sessionId", "event", "toolCallId", "rule", "effect")]
-      record["idempotencyKey"] = hashlib.sha256(json.dumps(values, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
-      path.write_text(json.dumps(record) + "\n", encoding="utf-8")
-      loaded = self.kernel.EffectJournal(path).records("s")
-      self.assertEqual(2, loaded[0]["schemaVersion"])
-      self.assertNotIn("phase", loaded[0])
-  def test_effect_v3_key_uses_unambiguous_json_tuple_framing(self):
-    left = self.kernel.Effect("a\0b", "c", "d", "e", "f")
-    right = self.kernel.Effect("a", "b\0c", "d", "e", "f")
-    self.assertNotEqual(left.key, right.key)
-  def test_status_and_explain_are_versioned_secret_safe_json(self):
-    sensitive_value = "".join(("fixture", "-", "credential"))
-    report = self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name": "Stop", "session_id": "session", "api_key": sensitive_value, }, "gemini"))
-    rendered = json.dumps(report.to_dict(), sort_keys=True)
-    self.assertEqual(1, report.to_dict()["schemaVersion"])
-    self.assertNotIn(sensitive_value, rendered)
-    self.assertIn("terminalReason", report.to_dict())
-    effect = self.kernel.Effect("session", "Stop", "call", "rule", "record", {"api_key": sensitive_value, "nested": {"token": sensitive_value}, })
-    self.assertNotIn(sensitive_value, json.dumps(effect.to_record(), sort_keys=True))
-  def test_host_capabilities_declare_only_native_normalized_events(self):
-    for host, capability in self.kernel.HOST_CAPABILITIES.items():
-      with self.subTest(host=host):
-        self.assertTrue(set(capability.event_aliases.values()).issubset(capability.supported_events))
-    self.assertNotEqual(self.kernel.HOST_CAPABILITIES["gemini"].supported_events, self.kernel.HOST_CAPABILITIES["claude"].supported_events)
-_GEMINI_HOOK_NAMES = {"SessionStart", "SessionEnd", "BeforeAgent", "AfterAgent", "BeforeModel", "AfterModel", "BeforeToolSelection", "BeforeTool", "AfterTool", "PreCompress", "Notification", }
-_GEMINI_DENY_COMMAND = "git reset --hard HEAD"
-def _load_guard():
-  path = hooks_root(ROOT) / "guard.py"
-  specification = importlib.util.spec_from_file_location("chaos_engine_guard_277", path)
-  if specification is None or specification.loader is None:
-    raise RuntimeError("guard module is unavailable")
-  module = importlib.util.module_from_spec(specification)
-  sys.modules[specification.name] = module
-  specification.loader.exec_module(module)
-  return module
-def _load_hosts():
-  path = runtime_root(ROOT) / "hosts.py"
-  specification = importlib.util.spec_from_file_location("chaos_engine_hosts_277", path)
-  if specification is None or specification.loader is None:
-    raise RuntimeError("hosts module is unavailable")
-  module = importlib.util.module_from_spec(specification)
-  specification.loader.exec_module(module)
-  return module
-class GeminiHookEventsTest(TestCase):
-  """Issue 277: register the four Gemini events and their decisions."""
-  @classmethod
-  def setUpClass(cls):
-    cls.guard = _load_guard()
-    cls.hosts = _load_hosts()
-    cls.lifecycle = load_lifecycle()
-    cls.kernel = load_kernel()
-  def _run(self, payload: dict) -> tuple[int, str]:
-    stdout = io.StringIO()
-    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "gemini"}, clear=False):
-      with redirect_stdout(stdout):
-        with mock.patch("sys.stdin", io.StringIO(json.dumps(payload))):
-          code = self.guard.main()
-    return code, stdout.getvalue()
-  def _request(self, event: str, command: str, tools: list[str] | None = None) -> dict:
-    request: dict = {"model": "gemini-test", "messages": [{"role": "user", "content": command}], }
-    if tools is not None:
-      request["toolConfig"] = {"allowedFunctionNames": tools}
-    return {"hook_event_name": event, "session_id": "gemini-277", "cwd": str(ROOT), "llm_request": request, }
-  def test_gemini_settings_register_eleven_events_without_new_matchers(self):
-    hooks = json.loads(self.hosts.gemini_hooks_document())["hooks"]
-    self.assertEqual(_GEMINI_HOOK_NAMES, set(hooks))
-    for event in _GEMINI_HOOK_NAMES:
-      group = hooks[event][0]
-      command = group["hooks"][0]["command"]
-      self.assertEqual("node .chaos-engine/hooks/launch.js gemini", command)
-    for event in ("BeforeModel", "AfterModel", "BeforeToolSelection", "Notification"):
-      self.assertNotIn("matcher", hooks[event][0], event)
-    self.assertEqual(self.hosts.PRE_TOOL_MATCHER, hooks["BeforeTool"][0]["matcher"])
-    self.assertEqual(self.hosts.POST_TOOL_MATCHER, hooks["AfterTool"][0]["matcher"])
-    for name in ("BeforeModel", "AfterModel", "BeforeToolSelection", "Notification"):
-      self.assertNotIn(name, self.hosts.REQUIRED_HOOK_EVENTS)
-    for name in ("BeforeModel", "AfterModel", "BeforeToolSelection"):
-      self.assertNotIn(name, self.lifecycle.LIFECYCLE_EVENTS)
-    aliases = self.kernel.HOST_CAPABILITIES["gemini"].event_aliases
-    self.assertEqual("PreToolUse", aliases["BeforeModel"])
-    self.assertEqual("PreToolUse", aliases["BeforeToolSelection"])
-    self.assertEqual("AfterModel", aliases["AfterModel"])
-    self.assertEqual("Notification", aliases["Notification"])
-    for name in ("BeforeModel", "AfterModel", "BeforeToolSelection", "Notification"):
-      self.assertIn(name, self.kernel.GEMINI_EVENTS)
-    normalized = self.kernel.normalize_hook_input({"hook_event_name": "BeforeModel", "session_id": "s"})
-    self.assertEqual("PreToolUse", normalized["hook_event_name"])
-    self.assertEqual("BeforeModel", normalized["native_hook_event_name"])
-    guide = (ROOT / "docs" / "guides" / "tools" / "gemini.md").read_text(encoding="utf-8")
-    for name in _GEMINI_HOOK_NAMES:
-      self.assertIn(name, guide)
-    matrix = (references_root(ROOT) / "host-parity-matrix.md").read_text(encoding="utf-8")
-    row = next(line for line in matrix.splitlines() if line.startswith("| Gemini CLI |"))
-    cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
-    for name in ("BeforeModel", "AfterModel", "BeforeToolSelection", "Notification"):
-      self.assertIn(name, cells[2])
-    self.assertEqual("none", cells[3])
-  def test_gemini_before_model_denies_like_pre_tool_use(self):
-    code, stdout = self._run(self._request("BeforeModel", _GEMINI_DENY_COMMAND))
-    body = json.loads(stdout)
-    self.assertEqual(2, code)
-    self.assertIn(body.get("decision"), {"deny", "block"})
-    self.assertNotIn("\n", stdout.strip())
-    tool = {"hook_event_name": "BeforeTool", "session_id": "gemini-277-tool", "cwd": str(ROOT), "tool_name": "run_shell_command", "tool_input": {"command": _GEMINI_DENY_COMMAND}, }
-    tool_code, tool_stdout = self._run(tool)
-    tool_body = json.loads(tool_stdout)
-    self.assertEqual(2, tool_code)
-    self.assertIn(tool_body.get("decision"), {"deny", "block"})
-    allowed, allowed_stdout = self._run(self._request("BeforeModel", "hello"))
-    self.assertEqual(0, allowed)
-    if allowed_stdout.strip():
-      self.assertNotIn(json.loads(allowed_stdout).get("decision"), {"deny", "block"})
-  def test_gemini_before_tool_selection_omits_a_denied_tool(self):
-    code, stdout = self._run(self._request("BeforeToolSelection", _GEMINI_DENY_COMMAND, ["run_shell_command", "read_file"]))
-    body = json.loads(stdout)
-    self.assertEqual(0, code)
-    self.assertNotIn("decision", body)
-    self.assertNotIn("continue", body)
-    self.assertNotIn("systemMessage", body)
-    names = body["hookSpecificOutput"]["toolConfig"]["allowedFunctionNames"]
-    self.assertEqual(["read_file"], names)
-    self.assertNotIn("run_shell_command", names)
-    none_code, none_stdout = self._run(self._request("BeforeToolSelection", _GEMINI_DENY_COMMAND, ["run_shell_command"]))
-    none_body = json.loads(none_stdout)
-    self.assertEqual(0, none_code)
-    self.assertNotIn("decision", none_body)
-    self.assertEqual("NONE", none_body["hookSpecificOutput"]["toolConfig"]["mode"])
-    host_payload = {
-      "hook_event_name": "BeforeToolSelection",
-      "session_id": "gemini-277-host",
-      "cwd": str(ROOT),
-      "llm_request": {"model": "gemini-test", "messages": [{"role": "user", "content": _GEMINI_DENY_COMMAND}], "config": {"temperature": 0}, },
-    }
-    self.assertNotIn("toolConfig", host_payload["llm_request"])
-    host_code, host_stdout = self._run(host_payload)
-    host_body = json.loads(host_stdout)
-    self.assertEqual(0, host_code)
-    self.assertNotIn("decision", host_body)
-    self.assertNotIn("continue", host_body)
-    self.assertNotIn("systemMessage", host_body)
-    host_config = host_body["hookSpecificOutput"]["toolConfig"]
-    if "allowedFunctionNames" in host_config:
-      self.assertNotIn("run_shell_command", host_config["allowedFunctionNames"])
+ def setUp(self):
+  self.kernel=load_kernel()
+ def test_every_supported_host_has_an_explicit_native_contract(self):
+  self.assertEqual({"codex","claude","gemini","grok","copilot","cursor","opencode","antigravity"},set(self.kernel.HOST_CAPABILITIES))
+  for host,capability in self.kernel.HOST_CAPABILITIES.items():
+   with self.subTest(host=host):
+    self.assertTrue(capability.instruction_paths)
+    self.assertTrue(capability.event_aliases)
+    self.assertIn("PreToolUse",capability.supported_events)
+    self.assertIn("Stop",capability.supported_events)
+    self.assertTrue(capability.strict_json_stdout)
+    self.assertTrue(capability.live_gate)
+  self.assertEqual(("cloud","ide"),self.kernel.HOST_CAPABILITIES["copilot"].static_surfaces)
+  self.assertTrue(all(not capability.static_surfaces for host,capability in self.kernel.HOST_CAPABILITIES.items() if host!="copilot"))
+ def test_native_payloads_normalize_to_one_event_shape(self):
+  fixtures=(
+  ({"hook_event_name":"PreToolUse","session_id":"s","tool_name":"exec_command","tool_input":{"cmd":"git status"}},"codex"),
+  ({"hook_event_name":"PreToolUse","session_id":"s","tool_name":"Bash","tool_input":{"command":"git status"}},"claude"),
+  ({"hook_event_name":"BeforeTool","session_id":"s","tool_name":"run_shell_command","tool_input":{"command":"git status"}},"gemini"),
+  ({"hookEventName":"PreToolUse","sessionId":"s","toolName":"bash","toolInput":{"command":"git status"}},"grok"),
+  ({"hookEventName":"preToolUse","sessionId":"s","toolName":"bash","toolArgs":{"command":"git status"}},"copilot"),
+  )
+  normalized=[self.kernel.normalize_event(raw,host) for raw,host in fixtures]
+  self.assertEqual({event.name for event in normalized},{"PreToolUse"})
+  self.assertEqual({event.session_id for event in normalized},{"s"})
+  self.assertEqual({event.tool_name for event in normalized},{"PowerShell"})
+  self.assertEqual({event.tool_input.get("command") or event.tool_input.get("cmd") for event in normalized},{"git status"})
+ def test_grok_official_environment_fallback_normalizes_snake_case(self):
+  aliases={
+  "session_start":"SessionStart",
+  "user_prompt_submit":"UserPromptSubmit",
+  "pre_tool_use":"PreToolUse",
+  "post_tool_use":"PostToolUse",
+  "post_tool_use_failure":"PostToolUseFailure",
+  "stop":"Stop",
+  "subagent_stop":"SubagentStop",
+  "session_end":"SessionEnd",
+  }
+  for native,canonical in aliases.items():
+   with self.subTest(native=native),mock.patch.dict(os.environ,{"GROK_HOOK_EVENT":native,"GROK_SESSION_ID":"grok-session"},clear=False):
+    event=self.kernel.normalize_event({},"grok")
+    self.assertEqual(canonical,event.name)
+    self.assertEqual("grok-session",event.session_id)
+ def test_grok_payload_wins_and_environment_never_leaks_to_other_hosts(self):
+  with mock.patch.dict(os.environ,{"GROK_HOOK_EVENT":"stop","GROK_SESSION_ID":"environment"},clear=False):
+   event=self.kernel.normalize_event({"hookEventName":"pre_tool_use","sessionId":"payload"},"grok")
+   other=self.kernel.normalize_event({},"codex")
+  self.assertEqual(("PreToolUse","payload"),(event.name,event.session_id))
+  self.assertEqual(("",""),(other.name,other.session_id))
+ def test_copilot_json_tool_args_preserve_mutation(self):
+  event=self.kernel.normalize_event({"hookEventName":"preToolUse","sessionId":"s","toolName":"bash","toolArgs":json.dumps({"command":"git push origin HEAD"}),},"copilot")
+  self.assertEqual("git push origin HEAD",event.tool_input["command"])
+  self.assertTrue(event.stateful_mutation)
+ def test_native_output_adapters_only_translate_canonical_output(self):
+  expected_context={
+  "codex":{_K0:{"hookEventName":"PreToolUse","additionalContext":"ready",}},
+  "claude":{_K0:{"hookEventName":"PreToolUse","additionalContext":"ready",}},
+  "gemini":{_K0:{"additionalContext":"ready"}},
+  "grok":{"additionalContext":"ready"},
+  "copilot":{"additionalContext":"ready"},
+  "cursor":{"additional_context":"ready"},
+  "opencode":{"additionalContext":"ready"},
+  "antigravity":{"decision":"allow"},
+  }
+  expected_deny={
+  "codex":{_K0:{"hookEventName":"PreToolUse",_K2:"deny",_K6:"unsafe",}},
+  "claude":{"decision":"block","reason":"unsafe"},
+  "gemini":{"decision":"block","reason":"unsafe"},
+  "grok":{"decision":"block","reason":"unsafe"},
+  "copilot":{_K2:"deny",_K6:"unsafe",},
+  "cursor":{"permission":"deny","user_message":"unsafe","agent_message":"unsafe",},
+  "opencode":{"decision":"block","reason":"unsafe"},
+  "antigravity":{"decision":"deny","reason":"unsafe"},
+  }
+  for host in self.kernel.HOST_CAPABILITIES:
+   with self.subTest(host=host,output="context"):
+    self.assertEqual(expected_context[host],self.kernel.adapt_hook_output({"additionalContext":"ready"},"PreToolUse",host))
+   with self.subTest(host=host,output="deny"):
+    self.assertEqual(expected_deny[host],self.kernel.adapt_hook_output({"decision":"block","reason":"unsafe"},"PreToolUse",host))
+ def test_codex_permission_request_denies_and_does_not_approve(self):
+  denied=self.kernel.adapt_hook_output({"decision":"block","reason":"unsafe",_K2:"allow"},"PermissionRequest","codex")
+  specific=denied[_K0]
+  self.assertEqual("PermissionRequest",specific["hookEventName"])
+  self.assertEqual("deny",specific[_K2])
+  self.assertEqual("unsafe",specific[_K6])
+  self.assertEqual({"behavior":"deny","message":"unsafe"},specific["decision"])
+  rendered=json.dumps(denied)
+  self.assertNotIn("allow",rendered)
+  self.assertNotIn("approve",rendered)
+  self.assertNotIn("decision",denied)
+  observed=self.kernel.adapt_hook_output({"decision":"allow",_K2:"approve"},"PermissionRequest","codex")
+  self.assertNotIn("allow",json.dumps(observed))
+  self.assertNotIn("approve",json.dumps(observed))
+  self.assertNotIn(_K2,observed.get(_K0,{}))
+ def test_grok_session_start_copies_additional_context_into_system_message(self):
+  payload={"additionalContext":"locator"}
+  grok=self.kernel.adapt_hook_output(payload,"SessionStart","grok")
+  self.assertEqual({"systemMessage":"locator"},grok)
+  claude=self.kernel.adapt_hook_output({"additionalContext":"locator"},"SessionStart","claude")
+  self.assertEqual({_K0:{"hookEventName":"SessionStart","additionalContext":"locator",}},claude)
+  self.assertNotIn("systemMessage",claude)
+  ended=self.kernel.adapt_hook_output({"additionalContext":"report"},"SessionEnd","grok")
+  self.assertEqual("report",ended["systemMessage"])
+  self.assertNotIn("additionalContext",ended)
+  blocked_pre=self.kernel.adapt_hook_output({"decision":"block","reason":"unsafe","additionalContext":"unsafe"},"PreToolUse","grok")
+  self.assertIn("systemMessage",blocked_pre)
+  self.assertNotIn("additionalContext",blocked_pre)
+ def test_grok_observe_events_drop_a_deny(self):
+  specification=importlib.util.spec_from_file_location("chaos_engine_guard_276",hooks_root(ROOT)/"guard.py")
+  self.assertIsNotNone(specification)
+  self.assertIsNotNone(specification.loader)
+  guard=importlib.util.module_from_spec(specification)
+  specification.loader.exec_module(guard)
+  for event_name in ("PermissionDenied","StopFailure","Notification"):
+   event={"hook_event_name":event_name,"cancelled":True,"session_id":"grok-observe","cwd":str(ROOT),"tool_name":"Bash","tool_input":{"command":"true"},}
+   with self.subTest(event=event_name):
+    stdout=io.StringIO()
+    with redirect_stdout(stdout):
+     grok_code=guard._guarded_event(dict(event),"grok")
+     claude_code=guard._guarded_event(dict(event),"claude")
+    rendered=stdout.getvalue().strip()
+    self.assertEqual(0,grok_code)
+    self.assertEqual(2,claude_code)
+    payload=json.loads(rendered)
+    self.assertEqual("block",payload["decision"])
+ def test_stop_denials_use_each_host_native_output_contract(self):
+  for event in ("Stop","SubagentStop"):
+   expected={}
+   for host,capability in self.kernel.HOST_CAPABILITIES.items():
+    if host=="cursor":
+     payload={"followup_message":"unsafe","additional_context":"unsafe"}
+    elif host=="antigravity" and event=="Stop":
+     payload={"decision":"continue","reason":"unsafe"}
     else:
-      self.assertEqual("NONE", host_config.get("mode"))
-    hello_code, hello_stdout = self._run(self._request("BeforeToolSelection", "hello"))
-    self.assertEqual(0, hello_code)
-    if hello_stdout.strip():
-      hello_config = (json.loads(hello_stdout) .get("hookSpecificOutput", {}) .get("toolConfig", {}))
-      self.assertNotEqual("NONE", hello_config.get("mode"))
-  def test_gemini_after_model_and_notification_observe(self):
-    for event in ("AfterModel", "Notification"):
-      payload = self._request(event, _GEMINI_DENY_COMMAND, ["run_shell_command"])
-      payload["cancelled"] = True
-      payload["tool_name"] = "run_shell_command"
-      payload["tool_input"] = {"command": _GEMINI_DENY_COMMAND}
-      code, stdout = self._run(payload)
-      with self.subTest(event=event):
-        self.assertEqual(0, code)
-        self.assertEqual("{}", stdout.strip())
-        self.assertEqual("{}\n", stdout)
-_COPILOT_HOOK_EVENTS = {
-  "sessionStart",
-  "sessionEnd",
-  "userPromptSubmitted",
-  "userPromptTransformed",
-  "preToolUse",
-  "postToolUse",
-  "postToolUseFailure",
-  "permissionRequest",
-  "agentStop",
-  "subagentStart",
-  "subagentStop",
-  "preCompact",
-  "errorOccurred",
-  "notification",
+     payload={"decision":"block","reason":"unsafe"}
+     if not capability.process_exit2_honored:
+      payload["additionalContext"]="unsafe"
+      if host=="copilot":
+       payload[_K2]="deny"
+       payload[_K6]="unsafe"
+    expected[host]=payload
+   for host in self.kernel.HOST_CAPABILITIES:
+    with self.subTest(event=event,host=host):
+     self.assertEqual(expected[host],self.kernel.adapt_hook_output({"decision":"block","reason":"unsafe"},event,host))
+ def test_protocol_exception_fallback_uses_native_stop_denial_output(self):
+  lifecycle=load_lifecycle()
+  def raising_callback(_event,_host):
+   raise RuntimeError("fixture failure")
+  for event in ("Stop","SubagentStop"):
+   for host in self.kernel.HOST_CAPABILITIES:
+    with self.subTest(event=event,host=host),redirect_stdout(io.StringIO()) as output:
+     self.assertEqual(0,lifecycle.run_hook_protocol(json.dumps({"hook_event_name":event}),{event:raising_callback},host_for_input=lambda _raw,selected=host:selected,adapt_output=self.kernel.adapt_hook_output),)
+    payload=json.loads(output.getvalue())
+    if host=="cursor":
+     self.assertEqual(lifecycle.HOOK_PROTOCOL_ERROR,payload["followup_message"])
+     self.assertNotIn("decision",payload)
+    elif host=="antigravity" and event=="Stop":
+     self.assertEqual("continue",payload["decision"])
+    else:
+     self.assertEqual("block",payload["decision"])
+     self.assertEqual(lifecycle.HOOK_PROTOCOL_ERROR,payload["reason"])
+ def test_missing_session_shell_mutations_fail_closed(self):
+  mutations=(
+  "git tag release",
+  "git branch feature",
+  "git config user.name Chaos",
+  "git diff --output=artifact.patch",
+  "git diff --output artifact.patch",
+  "git status $(touch pwned)",
+  "git status > artifact.txt",
+  "git status | tee artifact.txt",
+  "git status; touch pwned",
+  "git status && touch pwned",
+  "git status `touch pwned`",
+  "gh issue create --title bug --body body",
+  "mkdir output",
+  "echo changed > output.txt",
+  "unknown-command --possibly-mutating",
+  )
+  for command in mutations:
+   with self.subTest(command=command):
+    event=self.kernel.normalize_event({"hook_event_name":"PreToolUse","tool_name":"bash","tool_input":{"command":command},},"claude")
+    report=self.kernel.evaluate(event)
+    self.assertTrue(event.stateful_mutation)
+    self.assertEqual(_K5,report.diagnostic_code)
+  shell_read=self.kernel.normalize_event({"hook_event_name":"PreToolUse","tool_name":"bash","tool_input":{"command":"git status --short"},},"claude")
+  self.assertTrue(shell_read.stateful_mutation)
+  self.assertEqual(_K5,self.kernel.evaluate(shell_read).diagnostic_code)
+ def test_skill_shell_and_prompt_expansion_share_session_deny(self):
+  for event_name in ("PreSkillShellCommand","UserPromptExpansion"):
+   with self.subTest(event_name=event_name):
+    event=self.kernel.normalize_event({"hook_event_name":event_name,"tool_name":"bash","tool_input":{"command":"git tag release"},},"claude")
+    report=self.kernel.evaluate(event)
+    self.assertEqual(event_name,event.name)
+    self.assertEqual("deny",report.decision)
+    self.assertEqual(_K5,report.diagnostic_code)
+ def test_missing_session_allows_only_explicit_direct_read_tools(self):
+  for tool_name in ("Read","Grep","Glob"):
+   with self.subTest(tool_name=tool_name):
+    event=self.kernel.normalize_event({"hook_event_name":"PreToolUse","tool_name":tool_name,"tool_input":{"file_path":"README.md"},},"claude")
+    self.assertFalse(event.stateful_mutation)
+    self.assertEqual("CE_OK",self.kernel.evaluate(event).diagnostic_code)
+  unsafe_shapes=(
+  ("functions.exec",{"source":"await tools.exec_command({cmd: 'git status'})"}),
+  ("functions.exec",{"input":{"cmd":"git status"}}),
+  ("run_shell_command",{"command":"git status"}),
+  ("write_file",{"file_path":"result.txt","content":"changed"}),
+  ("replace",{"file_path":"result.txt","old_string":"a","new_string":"b"}),
+  ("unknown_tool",{}),
+  ("",{}),
+  )
+  for tool_name,tool_input in unsafe_shapes:
+   with self.subTest(tool_name=tool_name,tool_input=tool_input):
+    event=self.kernel.normalize_event({"hook_event_name":"BeforeTool","tool_name":tool_name,"tool_input":tool_input,},"gemini")
+    self.assertTrue(event.stateful_mutation)
+    self.assertEqual(_K5,self.kernel.evaluate(event).diagnostic_code)
+ def test_missing_session_malformed_shell_json_fails_closed(self):
+  event=self.kernel.normalize_event({"hookEventName":"preToolUse","toolName":"bash","toolArgs":'{"command":"git status"',},"copilot")
+  report=self.kernel.evaluate(event)
+  self.assertTrue(event.stateful_mutation)
+  self.assertEqual(_K5,report.diagnostic_code)
+ def test_ambiguous_snake_case_host_detection_uses_explicit_environment(self):
+  raw={"hook_event_name":"PreToolUse","session_id":"s"}
+  for host in ("codex","claude"):
+   with self.subTest(host=host),mock.patch.dict(os.environ,{"CHAOS_ENGINE_HOST":host},clear=False):
+    self.assertEqual(host,self.kernel.normalize_event(raw).host)
+ def test_repository_guard_keeps_legacy_host_environment_outside_portable_kernel(self):
+  try:
+   from scripts.agents import guard as repository_guard
+  except ModuleNotFoundError:
+   self.skipTest("scripts.agents is not in this checkout")
+  except ImportError as exc:
+   if exc.name not in {None,"guard","scripts.agents"}:
+    raise
+   self.skipTest("scripts.agents.guard is not in this checkout")
+  raw={"hook_event_name":"PreToolUse","session_id":"s"}
+  with mock.patch.dict(os.environ,{"SHAFT_GUARD_HOST":"claude","CHAOS_ENGINE_HOST":"codex"},clear=False):
+   self.assertEqual("codex",self.kernel.normalize_event(raw).host)
+   self.assertEqual("claude",repository_guard.hook_host(raw))
+ def test_missing_session_never_uses_shared_state(self):
+  mutation=self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{}},"codex"))
+  stopped=self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name":"Stop"},"codex"))
+  self.assertEqual("deny",mutation.decision)
+  self.assertEqual(_K5,mutation.diagnostic_code)
+  self.assertEqual("allow",stopped.decision)
+  self.assertEqual("CE_SESSION_MISSING_STOP",stopped.diagnostic_code)
+  self.assertEqual("Complete",stopped.phase)
+  self.assertEqual("complete",stopped.terminal_reason)
+  self.assertEqual((),mutation.effects)
+  self.assertEqual((),stopped.effects)
+ def test_lifecycle_and_rule_registries_are_total_and_conflict_free(self):
+  self.assertEqual([],self.kernel.validate_lifecycle())
+  self.assertEqual([],self.kernel.validate_rules(self.kernel.RULES))
+  conflict=self.kernel.Rule(code="CE_CONFLICT",event="PreToolUse",priority=self.kernel.RULES[0].priority,decision="allow",remedy=None,terminal=True,predicate_code="always")
+  errors=self.kernel.validate_rules((*self.kernel.RULES,conflict))
+  self.assertTrue(any("priority" in error.casefold() for error in errors))
+  cyclic={"A":("B","Complete"),"B":("A","Blocked"),"Complete":(),"Blocked":(),}
+  self.assertTrue(any("cycle" in error.casefold() for error in self.kernel.validate_lifecycle(cyclic)))
+ def test_rule_validation_detects_wildcard_conflicts_and_unproven_remedies(self):
+  wildcard=self.kernel.Rule(code="CE_WILDCARD",event="*",priority=50,decision="deny",remedy=_K11,terminal=False,predicate_code="always",remedy_code=_K9)
+  specific=self.kernel.Rule(code="CE_SPECIFIC",event="Stop",priority=50,decision="allow",remedy=None,terminal=True,predicate_code="always")
+  unproven=self.kernel.Rule(code="CE_UNPROVEN",event="PreToolUse",priority=40,decision="deny",remedy="Try something else.",terminal=False,predicate_code="always")
+  errors=self.kernel.validate_rules((wildcard,specific,unproven))
+  self.assertTrue(any("wildcard" in error.casefold() for error in errors))
+  self.assertTrue(any("satisfiable remedy" in error.casefold() for error in errors))
+ def test_rule_validation_rejects_equal_priority_semantic_conflicts(self):
+  wildcard=self.kernel.Rule(code="CE_WILDCARD_RETRY",event="*",priority=50,decision="deny",remedy=_K11,terminal=False,predicate_code="missing_session",remedy_code=_K9)
+  terminal=self.kernel.Rule(code="CE_SPECIFIC_TERMINAL",event="PreToolUse",priority=50,decision="deny",remedy=None,terminal=True,predicate_code="always")
+  different_remedy=self.kernel.Rule(
+  code="CE_SPECIFIC_REMEDY",
+  event="Stop",
+  priority=50,
+  decision="deny",
+  remedy="Use a different recovery action.",
+  terminal=False,
+  predicate_code="missing_session",
+  remedy_code=_K9,
+  )
+  errors=self.kernel.validate_rules((wildcard,terminal,different_remedy))
+  self.assertGreaterEqual(sum("wildcard" in error.casefold() for error in errors),2)
+ def test_rule_validation_uses_closed_structural_predicates(self):
+  always_true=self.kernel.Rule(code="CE_FALSE_REMEDY",event="PreToolUse",priority=40,decision="deny",remedy=_K11,terminal=False,predicate_code="always",remedy_code=_K9)
+  custom=self.kernel.Rule(code="CE_CUSTOM",event="PreToolUse",priority=30,decision="allow",remedy=None,terminal=False,predicate_code="run_arbitrary_python")
+  errors=self.kernel.validate_rules((always_true,custom))
+  self.assertTrue(any("remedy" in error.casefold() for error in errors))
+  self.assertTrue(any("predicate" in error.casefold() for error in errors))
+  report=self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name":"PreToolUse","session_id":"s"},"codex"),rules=(custom,))
+  self.assertEqual("CE_INVALID_RULESET",report.diagnostic_code)
+ def test_evaluate_preserves_phase_for_retry_and_enforces_transitions(self):
+  retry=self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name":"PreToolUse","phase":"Planned","tool_name":"Write",},"codex"))
+  self.assertEqual("Planned",retry.phase)
+  self.assertIsNone(retry.terminal_reason)
+  advanced=self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name":"Stop","session_id":"s","phase":"Merged","targetPhase":"Learned",},"copilot"))
+  self.assertEqual("Learned",advanced.phase)
+  invalid=self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name":"Stop","session_id":"s","phase":"ReadOnly","target_phase":"Merged",},"codex"))
+  self.assertEqual("deny",invalid.decision)
+  self.assertEqual("CE_INVALID_TRANSITION",invalid.diagnostic_code)
+  self.assertEqual("ReadOnly",invalid.phase)
+  self.assertIsNone(invalid.terminal_reason)
+ def test_terminal_allow_rule_cannot_bypass_lifecycle_transition(self):
+  terminal_allow=self.kernel.Rule(code="CE_EARLY_COMPLETE",event="Stop",priority=10,decision="allow",remedy=None,terminal=True,predicate_code="missing_session")
+  report=self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name":"Stop","phase":"Planned",},"codex"),rules=(terminal_allow,))
+  self.assertEqual("deny",report.decision)
+  self.assertEqual("CE_INVALID_TRANSITION",report.diagnostic_code)
+  self.assertEqual("Planned",report.phase)
+ def test_cancel_timeout_unknown_and_repeated_events_have_bounded_outcomes(self):
+  cancelled=self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name":"PreToolUse","session_id":"cancelled-session","phase":"Do","cancelled":True,},"codex"))
+  timed_out=self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name":"Stop","session_id":"timeout-session","phase":"Check","timeout":True,},"copilot"))
+  malformed=self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name":"","session_id":"malformed"},"gemini"))
+  repeated=self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name":"Stop","session_id":"repeat","phase":"Complete",},"claude"))
+  incomplete_stop=self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name":"Stop","session_id":"incomplete","phase":"Do",},"codex"))
+  self.assertEqual(("Blocked","blocked","CE_CANCELLED"),(cancelled.phase,cancelled.terminal_reason,cancelled.diagnostic_code))
+  self.assertEqual(("Blocked","blocked","CE_TIMEOUT"),(timed_out.phase,timed_out.terminal_reason,timed_out.diagnostic_code))
+  self.assertEqual(("Blocked","blocked","CE_UNKNOWN_EVENT"),(malformed.phase,malformed.terminal_reason,malformed.diagnostic_code))
+  self.assertEqual(("Complete","complete","CE_TERMINAL_REPLAY"),(repeated.phase,repeated.terminal_reason,repeated.diagnostic_code))
+  self.assertEqual(("Blocked","blocked","CE_STOP_INCOMPLETE"),(incomplete_stop.phase,incomplete_stop.terminal_reason,incomplete_stop.diagnostic_code),)
+ def test_session_evaluation_persists_terminal_phase_and_deduplicates_replays(self):
+  with _TD() as directory:
+   journal=self.kernel.EffectJournal(Path(directory)/"state-v2.jsonl")
+   event=self.kernel.normalize_event({"hook_event_name":"Stop","session_id":"session-one"},"codex")
+   first=self.kernel.evaluate_session(event,journal)
+   repeated=self.kernel.evaluate_session(event,journal)
+   self.assertEqual(("Complete","CE_STOP_COMPLETE"),(first.phase,first.diagnostic_code))
+   self.assertEqual(("Complete","CE_TERMINAL_REPLAY"),(repeated.phase,repeated.diagnostic_code))
+   records=journal.records("session-one")
+   self.assertEqual(1,len(records))
+   self.assertEqual("Complete",records[0]["phase"])
+   self.assertEqual([],journal.records("session-other"))
+ def test_session_evaluation_loads_prior_phase_before_native_event(self):
+  with _TD() as directory:
+   journal=self.kernel.EffectJournal(Path(directory)/"state-v2.jsonl")
+   planned=self.kernel.normalize_event({"hook_event_name":"UserPromptSubmit","session_id":"session-two","target_phase":"Planned",},"claude")
+   self.assertEqual("Planned",self.kernel.evaluate_session(planned,journal).phase)
+   native_stop=self.kernel.normalize_event({"hook_event_name":"Stop","session_id":"session-two"},"claude")
+   stopped=self.kernel.evaluate_session(native_stop,journal)
+   self.assertEqual("Blocked",stopped.phase)
+   self.assertEqual("CE_STOP_INCOMPLETE",stopped.diagnostic_code)
+   self.assertEqual("Blocked",journal.records("session-two")[-1]["phase"])
+ def test_snapshot_memoizes_each_external_fact_once(self):
+  calls=[]
+  providers={"branch":lambda:calls.append("branch") or "main"}
+  snapshot=self.kernel.HarnessSnapshot(providers=providers)
+  providers["branch"]=lambda:"tampered"
+  threads=[threading.Thread(target=lambda:snapshot.fact("branch")) for _ in range(8)]
+  for thread in threads:
+   thread.start()
+  for thread in threads:
+   thread.join()
+  self.assertEqual("main",snapshot.fact("branch"))
+  self.assertEqual("main",snapshot.fact("branch"))
+  self.assertEqual(["branch"],calls)
+ def test_snapshot_nested_fact_lookup_is_deadlock_free_and_exactly_once(self):
+  calls=[]
+  snapshot=None
+  def root():
+   calls.append("root")
+   return "repository"
+  def branch():
+   calls.append("branch")
+   return f"{snapshot.fact('root')}/main"
+  snapshot=self.kernel.HarnessSnapshot(providers={"root":root,"branch":branch})
+  values=[]
+  threads=[threading.Thread(target=lambda:values.append(snapshot.fact("branch"))) for _ in range(8)]
+  for thread in threads:
+   thread.start()
+  for thread in threads:
+   thread.join(timeout=1)
+  self.assertTrue(all(not thread.is_alive() for thread in threads))
+  self.assertEqual(["repository/main"]*8,values)
+  self.assertEqual(1,calls.count("root"))
+  self.assertEqual(1,calls.count("branch"))
+ def test_snapshot_provider_never_runs_under_shared_lock(self):
+  probe_finished=threading.Event()
+  probe=None
+  def provider():
+   nonlocal probe
+   probe=threading.Thread(target=lambda:(snapshot.used_facts,probe_finished.set()))
+   probe.start()
+   return probe_finished.wait(0.2)
+  snapshot=self.kernel.HarnessSnapshot(providers={"branch":provider})
+  self.assertTrue(snapshot.fact("branch"))
+  probe.join(timeout=1)
+ def test_snapshot_bounds_cross_thread_cycles_and_runs_each_provider_once(self):
+  a_started=threading.Event()
+  b_started=threading.Event()
+  calls=[]
+  snapshot=None
+  def a_provider():
+   calls.append("a")
+   a_started.set()
+   b_started.wait(0.4)
+   return f"a:{snapshot.fact('b')}"
+  def b_provider():
+   calls.append("b")
+   b_started.set()
+   a_started.wait(0.4)
+   return f"b:{snapshot.fact('a')}"
+  snapshot=self.kernel.HarnessSnapshot(providers={"a":a_provider,"b":b_provider})
+  values=[]
+  started=time.monotonic()
+  threads=[threading.Thread(target=lambda fact_name=name:values.append(snapshot.fact(fact_name))) for name in ("a","b")]
+  for thread in threads:
+   thread.start()
+  for thread in threads:
+   thread.join(timeout=1)
+  self.assertTrue(all(not thread.is_alive() for thread in threads))
+  self.assertLess(time.monotonic()-started,0.25)
+  self.assertEqual(1,calls.count("a"))
+  self.assertEqual(1,calls.count("b"))
+ def test_snapshot_bounds_wait_for_slow_cross_thread_provider(self):
+  provider_started=threading.Event()
+  release=threading.Event()
+  calls=[]
+  def provider():
+   calls.append("slow")
+   provider_started.set()
+   release.wait(1)
+   return "done"
+  snapshot=self.kernel.HarnessSnapshot(providers={"slow":provider})
+  owner=threading.Thread(target=lambda:snapshot.fact("slow"))
+  owner.start()
+  self.assertTrue(provider_started.wait(0.2))
+  started=time.monotonic()
+  self.assertEqual("unknown",snapshot.fact("slow"))
+  self.assertLess(time.monotonic()-started,0.25)
+  release.set()
+  owner.join(timeout=1)
+  self.assertEqual(["slow"],calls)
+ def test_snapshot_bounds_first_caller_and_late_result_cannot_overwrite_unknown(self):
+  release=threading.Event()
+  finished=threading.Event()
+  calls=[]
+  def provider():
+   calls.append("slow")
+   release.wait(1)
+   finished.set()
+   return "late"
+  snapshot=self.kernel.HarnessSnapshot(providers={"slow":provider},wait_timeout=0.03)
+  started=time.monotonic()
+  self.assertEqual("unknown",snapshot.fact("slow"))
+  self.assertLess(time.monotonic()-started,0.5)
+  release.set()
+  self.assertTrue(finished.wait(1))
+  self.assertEqual("unknown",snapshot.fact("slow"))
+  self.assertEqual(["slow"],calls)
+ def test_snapshot_provider_exit_still_signals_and_commits_unknown(self):
+  calls=[]
+  def provider():
+   calls.append("boom")
+   raise SystemExit(2)
+  snapshot=self.kernel.HarnessSnapshot(providers={"fact":provider},wait_timeout=0.1)
+  self.assertEqual("unknown",snapshot.fact("fact"))
+  self.assertEqual("unknown",snapshot.fact("fact"))
+  self.assertEqual(["boom"],calls)
+  self.assertEqual(("fact",),snapshot.used_facts)
+ def test_effect_journal_is_append_only_idempotent_and_session_scoped(self):
+  with _TD() as directory:
+   journal=self.kernel.EffectJournal(Path(directory)/"state-v2.jsonl")
+   first=self.kernel.Effect("s1","PreToolUse","call","rule","record",{"x":1})
+   second=self.kernel.Effect("s2","PreToolUse","call","rule","record",{"x":1})
+   self.assertTrue(journal.append(first))
+   self.assertFalse(journal.append(first))
+   self.assertTrue(journal.append(second))
+   self.assertEqual(1,len(journal.records("s1")))
+   self.assertEqual(1,len(journal.records("s2")))
+   self.assertEqual("s1",journal.records("s1")[0]["sessionId"])
+   self.assertTrue(all(item["schemaVersion"]==3 for item in journal.records("s1")))
+   with self.assertRaises(ValueError):
+    self.kernel.Effect("","PreToolUse","call","rule","record")
+ def test_effect_phase_is_part_of_integrity_and_idempotency_identity(self):
+  with _TD() as temporary:
+   path=Path(temporary)/"journal.jsonl"
+   journal=self.kernel.EffectJournal(path)
+   planned=self.kernel.Effect("session","UserPromptSubmit","event","CE_LIFECYCLE_STATE","lifecycle-phase",phase="Planned")
+   approved=self.kernel.Effect("session","UserPromptSubmit","event","CE_LIFECYCLE_STATE","lifecycle-phase",phase="Approved")
+   self.assertTrue(journal.append(planned))
+   self.assertTrue(journal.append(approved))
+   self.assertNotEqual(planned.key,approved.key)
+   records=journal.records("session")
+   records[-1]["phase"]="Blocked"
+   path.write_text("\n".join(json.dumps(item,sort_keys=True) for item in records)+"\n",encoding="utf-8")
+   with self.assertRaisesRegex(self.kernel.JournalCorruptionError,"invalid"):
+    journal.records("session")
+ def test_effect_journal_fails_closed_on_corruption_and_lock_timeout(self):
+  with _TD() as directory:
+   path=Path(directory)/"state-v2.jsonl"
+   path.write_text("not-json\n",encoding="utf-8")
+   journal=self.kernel.EffectJournal(path,lock_timeout=0)
+   with self.assertRaises(self.kernel.JournalCorruptionError):
+    journal.records("s")
+   journal._try_lock=lambda _handle:False
+   with self.assertRaises(TimeoutError):
+    with journal._lock():
+     self.fail("unreachable")
+ def test_effect_journal_rejects_malformed_v2_before_idempotency_check(self):
+  with _TD() as directory:
+   path=Path(directory)/"state-v2.jsonl"
+   effect=self.kernel.Effect("s","PreToolUse","call","rule","record")
+   malformed=effect.to_record()
+   malformed.pop("event")
+   path.write_text(json.dumps(malformed)+"\n",encoding="utf-8")
+   journal=self.kernel.EffectJournal(path)
+   with self.assertRaises(self.kernel.JournalCorruptionError):
+    journal.append(effect)
+   malformed=effect.to_record()
+   malformed["sessionId"]=7
+   path.write_text(json.dumps(malformed)+"\n",encoding="utf-8")
+   with self.assertRaises(self.kernel.JournalCorruptionError):
+    journal.records("s")
+ def test_effect_journal_validates_legacy_v1_before_idempotency_check(self):
+  with _TD() as directory:
+   path=Path(directory)/"state-v1.jsonl"
+   effect=self.kernel.Effect("s","PreToolUse","call","rule","record")
+   valid=effect.to_record()
+   valid["schemaVersion"]=1
+   valid["identity"]=self.kernel.CANONICAL_IDENTITY
+   valid["idempotencyKey"]=hashlib.sha256("\0".join(valid[field] for field in ("sessionId","event","toolCallId","rule","effect")).encode("utf-8")).hexdigest()
+   path.write_text(json.dumps(valid)+"\n",encoding="utf-8")
+   journal=self.kernel.EffectJournal(path)
+   self.assertFalse(journal.append(effect))
+   for field,value in (("event",None),("sessionId",7),("identity","foreign-kernel"),("idempotencyKey","0"*64)):
+    with self.subTest(field=field):
+     malformed=dict(valid)
+     if value is None:
+      malformed.pop(field)
+     else:
+      malformed[field]=value
+     path.write_text(json.dumps(malformed)+"\n",encoding="utf-8")
+     with self.assertRaises(self.kernel.JournalCorruptionError):
+      journal.append(effect)
+   ambiguous=dict(valid)
+   ambiguous["toolCallId"]="call\0rule"
+   ambiguous["rule"]="record"
+   ambiguous["effect"]=""
+   ambiguous["idempotencyKey"]=hashlib.sha256("\0".join(ambiguous[field] for field in ("sessionId","event","toolCallId","rule","effect")).encode("utf-8")).hexdigest()
+   path.write_text(json.dumps(ambiguous)+"\n",encoding="utf-8")
+   with self.assertRaises(self.kernel.JournalCorruptionError):
+    journal.records("s")
+ def test_effect_journal_reads_pre_phase_v2_without_trusting_a_phase(self):
+  with _TD() as directory:
+   path=Path(directory)/"state-v2.jsonl"
+   effect=self.kernel.Effect("s","PreToolUse","call","rule","record")
+   record=effect.to_record()
+   record["schemaVersion"]=2
+   record.pop("phase")
+   values=[record[field] for field in ("sessionId","event","toolCallId","rule","effect")]
+   record["idempotencyKey"]=hashlib.sha256(json.dumps(values,ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
+   path.write_text(json.dumps(record)+"\n",encoding="utf-8")
+   loaded=self.kernel.EffectJournal(path).records("s")
+   self.assertEqual(2,loaded[0]["schemaVersion"])
+   self.assertNotIn("phase",loaded[0])
+ def test_effect_v3_key_uses_unambiguous_json_tuple_framing(self):
+  left=self.kernel.Effect("a\0b","c","d","e","f")
+  right=self.kernel.Effect("a","b\0c","d","e","f")
+  self.assertNotEqual(left.key,right.key)
+ def test_status_and_explain_are_versioned_secret_safe_json(self):
+  sensitive_value="".join(("fixture","-","credential"))
+  report=self.kernel.evaluate(self.kernel.normalize_event({"hook_event_name":"Stop","session_id":"session","api_key":sensitive_value,},"gemini"))
+  rendered=json.dumps(report.to_dict(),sort_keys=True)
+  self.assertEqual(1,report.to_dict()["schemaVersion"])
+  self.assertNotIn(sensitive_value,rendered)
+  self.assertIn("terminalReason",report.to_dict())
+  effect=self.kernel.Effect("session","Stop","call","rule","record",{"api_key":sensitive_value,"nested":{"token":sensitive_value},})
+  self.assertNotIn(sensitive_value,json.dumps(effect.to_record(),sort_keys=True))
+ def test_host_capabilities_declare_only_native_normalized_events(self):
+  for host,capability in self.kernel.HOST_CAPABILITIES.items():
+   with self.subTest(host=host):
+    self.assertTrue(set(capability.event_aliases.values()).issubset(capability.supported_events))
+  self.assertNotEqual(self.kernel.HOST_CAPABILITIES["gemini"].supported_events,self.kernel.HOST_CAPABILITIES["claude"].supported_events)
+_GEMINI_HOOK_NAMES={"SessionStart","SessionEnd","BeforeAgent","AfterAgent","BeforeModel","AfterModel",_K1,"BeforeTool","AfterTool","PreCompress","Notification",}
+_GEMINI_DENY_COMMAND=_K10
+def _load_guard():
+ path=hooks_root(ROOT)/"guard.py"
+ specification=importlib.util.spec_from_file_location("chaos_engine_guard_277",path)
+ if specification is None or specification.loader is None:
+  raise RuntimeError("guard module is unavailable")
+ module=importlib.util.module_from_spec(specification)
+ sys.modules[specification.name]=module
+ specification.loader.exec_module(module)
+ return module
+def _load_hosts():
+ path=runtime_root(ROOT)/"hosts.py"
+ specification=importlib.util.spec_from_file_location("chaos_engine_hosts_277",path)
+ if specification is None or specification.loader is None:
+  raise RuntimeError("hosts module is unavailable")
+ module=importlib.util.module_from_spec(specification)
+ specification.loader.exec_module(module)
+ return module
+class GeminiHookEventsTest(TestCase):
+ @classmethod
+ def setUpClass(cls):
+  cls.guard=_load_guard()
+  cls.hosts=_load_hosts()
+  cls.lifecycle=load_lifecycle()
+  cls.kernel=load_kernel()
+ def _run(self,payload:dict)->tuple[int,str]:
+  stdout=io.StringIO()
+  with mock.patch.dict(os.environ,{"CHAOS_ENGINE_HOST":"gemini"},clear=False):
+   with redirect_stdout(stdout):
+    with mock.patch("sys.stdin",io.StringIO(json.dumps(payload))):
+     code=self.guard.main()
+  return code,stdout.getvalue()
+ def _request(self,event:str,command:str,tools:list[str]|None=None)->dict:
+  request:dict={"model":"gemini-test","messages":[{"role":"user","content":command}],}
+  if tools is not None:
+   request["toolConfig"]={_K8:tools}
+  return {"hook_event_name":event,"session_id":"gemini-277","cwd":str(ROOT),"llm_request":request,}
+ def test_gemini_settings_register_eleven_events_without_new_matchers(self):
+  hooks=json.loads(self.hosts.gemini_hooks_document())["hooks"]
+  self.assertEqual(_GEMINI_HOOK_NAMES,set(hooks))
+  for event in _GEMINI_HOOK_NAMES:
+   group=hooks[event][0]
+   command=group["hooks"][0]["command"]
+   self.assertEqual("node .chaos-engine/hooks/launch.js gemini",command)
+  for event in ("BeforeModel","AfterModel",_K1,"Notification"):
+   self.assertNotIn("matcher",hooks[event][0],event)
+  self.assertEqual(self.hosts.PRE_TOOL_MATCHER,hooks["BeforeTool"][0]["matcher"])
+  self.assertEqual(self.hosts.POST_TOOL_MATCHER,hooks["AfterTool"][0]["matcher"])
+  for name in ("BeforeModel","AfterModel",_K1,"Notification"):
+   self.assertNotIn(name,self.hosts.REQUIRED_HOOK_EVENTS)
+  for name in ("BeforeModel","AfterModel",_K1):
+   self.assertNotIn(name,self.lifecycle.LIFECYCLE_EVENTS)
+  aliases=self.kernel.HOST_CAPABILITIES["gemini"].event_aliases
+  self.assertEqual("PreToolUse",aliases["BeforeModel"])
+  self.assertEqual("PreToolUse",aliases[_K1])
+  self.assertEqual("AfterModel",aliases["AfterModel"])
+  self.assertEqual("Notification",aliases["Notification"])
+  for name in ("BeforeModel","AfterModel",_K1,"Notification"):
+   self.assertIn(name,self.kernel.GEMINI_EVENTS)
+  normalized=self.kernel.normalize_hook_input({"hook_event_name":"BeforeModel","session_id":"s"})
+  self.assertEqual("PreToolUse",normalized["hook_event_name"])
+  self.assertEqual("BeforeModel",normalized["native_hook_event_name"])
+  guide=(ROOT/"docs"/"guides"/"tools"/"gemini.md").read_text(encoding="utf-8")
+  for name in _GEMINI_HOOK_NAMES:
+   self.assertIn(name,guide)
+  matrix=(references_root(ROOT)/_K12).read_text(encoding="utf-8")
+  row=next(line for line in matrix.splitlines() if line.startswith("| Gemini CLI |"))
+  cells=[cell.strip() for cell in row.strip().strip("|").split("|")]
+  for name in ("BeforeModel","AfterModel",_K1,"Notification"):
+   self.assertIn(name,cells[2])
+  self.assertEqual("none",cells[3])
+ def test_gemini_before_model_denies_like_pre_tool_use(self):
+  code,stdout=self._run(self._request("BeforeModel",_GEMINI_DENY_COMMAND))
+  body=json.loads(stdout)
+  self.assertEqual(2,code)
+  self.assertIn(body.get("decision"),{"deny","block"})
+  self.assertNotIn("\n",stdout.strip())
+  tool={"hook_event_name":"BeforeTool","session_id":"gemini-277-tool","cwd":str(ROOT),"tool_name":"run_shell_command","tool_input":{"command":_GEMINI_DENY_COMMAND},}
+  tool_code,tool_stdout=self._run(tool)
+  tool_body=json.loads(tool_stdout)
+  self.assertEqual(2,tool_code)
+  self.assertIn(tool_body.get("decision"),{"deny","block"})
+  allowed,allowed_stdout=self._run(self._request("BeforeModel","hello"))
+  self.assertEqual(0,allowed)
+  if allowed_stdout.strip():
+   self.assertNotIn(json.loads(allowed_stdout).get("decision"),{"deny","block"})
+ def test_gemini_before_tool_selection_omits_a_denied_tool(self):
+  code,stdout=self._run(self._request(_K1,_GEMINI_DENY_COMMAND,["run_shell_command","read_file"]))
+  body=json.loads(stdout)
+  self.assertEqual(0,code)
+  self.assertNotIn("decision",body)
+  self.assertNotIn("continue",body)
+  self.assertNotIn("systemMessage",body)
+  names=body[_K0]["toolConfig"][_K8]
+  self.assertEqual(["read_file"],names)
+  self.assertNotIn("run_shell_command",names)
+  none_code,none_stdout=self._run(self._request(_K1,_GEMINI_DENY_COMMAND,["run_shell_command"]))
+  none_body=json.loads(none_stdout)
+  self.assertEqual(0,none_code)
+  self.assertNotIn("decision",none_body)
+  self.assertEqual("NONE",none_body[_K0]["toolConfig"]["mode"])
+  host_payload={
+  "hook_event_name":_K1,
+  "session_id":"gemini-277-host",
+  "cwd":str(ROOT),
+  "llm_request":{"model":"gemini-test","messages":[{"role":"user","content":_GEMINI_DENY_COMMAND}],"config":{"temperature":0},},
+  }
+  self.assertNotIn("toolConfig",host_payload["llm_request"])
+  host_code,host_stdout=self._run(host_payload)
+  host_body=json.loads(host_stdout)
+  self.assertEqual(0,host_code)
+  self.assertNotIn("decision",host_body)
+  self.assertNotIn("continue",host_body)
+  self.assertNotIn("systemMessage",host_body)
+  host_config=host_body[_K0]["toolConfig"]
+  if _K8 in host_config:
+   self.assertNotIn("run_shell_command",host_config[_K8])
+  else:
+   self.assertEqual("NONE",host_config.get("mode"))
+  hello_code,hello_stdout=self._run(self._request(_K1,"hello"))
+  self.assertEqual(0,hello_code)
+  if hello_stdout.strip():
+   hello_config=(json.loads(hello_stdout).get(_K0,{}).get("toolConfig",{}))
+   self.assertNotEqual("NONE",hello_config.get("mode"))
+ def test_gemini_after_model_and_notification_observe(self):
+  for event in ("AfterModel","Notification"):
+   payload=self._request(event,_GEMINI_DENY_COMMAND,["run_shell_command"])
+   payload["cancelled"]=True
+   payload["tool_name"]="run_shell_command"
+   payload["tool_input"]={"command":_GEMINI_DENY_COMMAND}
+   code,stdout=self._run(payload)
+   with self.subTest(event=event):
+    self.assertEqual(0,code)
+    self.assertEqual("{}",stdout.strip())
+    self.assertEqual("{}\n",stdout)
+_COPILOT_HOOK_EVENTS={
+"sessionStart",
+"sessionEnd",
+"userPromptSubmitted",
+_K7,
+"preToolUse",
+"postToolUse",
+"postToolUseFailure",
+"permissionRequest",
+"agentStop",
+"subagentStart",
+"subagentStop",
+"preCompact",
+"errorOccurred",
+"notification",
 }
-_COPILOT_OBSERVE_EVENTS = ("userPromptTransformed", "errorOccurred", "notification")
-_COPILOT_DENY_COMMAND = "git reset --hard HEAD"
-_DENY_DECISIONS = {"deny", "block"}
-def _context_without_token(text: str) -> str:
-  return "\n".join(line for line in text.splitlines() if not line.startswith("Token (never track it):"))
-def _payload_denies(body: object) -> bool:
-  if not isinstance(body, dict):
-    return False
-  for key in ("decision", "permissionDecision", "behavior"):
-    value = body.get(key)
-    if isinstance(value, str) and value.casefold() in _DENY_DECISIONS:
-      return True
-    if isinstance(value, dict) and _payload_denies(value):
-      return True
-  nested = body.get("hookSpecificOutput")
-  return isinstance(nested, dict) and _payload_denies(nested)
+_COPILOT_OBSERVE_EVENTS=(_K7,"errorOccurred","notification")
+_COPILOT_DENY_COMMAND=_K10
+_DENY_DECISIONS={"deny","block"}
+def _context_without_token(text:str)->str:
+ return "\n".join(line for line in text.splitlines() if not line.startswith("Token (never track it):"))
+def _payload_denies(body:object)->bool:
+ if not isinstance(body,dict):
+  return False
+ for key in ("decision",_K2,"behavior"):
+  value=body.get(key)
+  if isinstance(value,str) and value.casefold() in _DENY_DECISIONS:
+   return True
+  if isinstance(value,dict) and _payload_denies(value):
+   return True
+ nested=body.get(_K0)
+ return isinstance(nested,dict) and _payload_denies(nested)
 class CopilotHookEventsTest(TestCase):
-  """Issue 278: register the five Copilot events and their decisions."""
-  @classmethod
-  def setUpClass(cls):
-    cls.guard = _load_guard()
-    cls.hosts = _load_hosts()
-    cls.kernel = load_kernel()
-    cls.lifecycle = load_lifecycle()
-  def _run(self, payload: dict) -> tuple[int, str]:
-    stdout = io.StringIO()
-    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "copilot"}, clear=False):
-      with redirect_stdout(stdout):
-        with mock.patch("sys.stdin", io.StringIO(json.dumps(payload))):
-          code = self.guard.main()
-    return code, stdout.getvalue()
-  def test_copilot_hooks_register_fourteen_events_outside_required_set(self):
-    hooks = json.loads(self.hosts.copilot_hooks_document())["hooks"]
-    self.assertEqual(_COPILOT_HOOK_EVENTS, set(hooks))
-    for event, handlers in hooks.items():
-      handler = handlers[0]
-      self.assertEqual(30, handler["timeoutSec"])
-      self.assertEqual(".", handler["cwd"])
-      self.assertIn("bash", handler)
-      self.assertIn("powershell", handler)
-      self.assertNotIn("matcher", handler)
-      self.assertNotEqual("http", handler.get("type"))
-    for name in ("permissionRequest", "subagentStart", "userPromptTransformed", "errorOccurred", "notification"):
-      self.assertNotIn(name, self.hosts.REQUIRED_HOOK_EVENTS)
-    aliases = self.kernel.HOST_CAPABILITIES["copilot"].event_aliases
-    self.assertEqual("PreToolUse", aliases["permissionRequest"])
-    self.assertEqual("SessionStart", aliases["subagentStart"])
-    for name in _COPILOT_OBSERVE_EVENTS:
-      self.assertEqual(name, aliases[name])
-      self.assertNotIn(name, self.lifecycle.LIFECYCLE_EVENTS)
-    self.assertNotIn("Notification", aliases)
-    self.assertEqual("notification", self.kernel._event_name("Notification", "copilot"))
-    self.assertIn("Notification", self.lifecycle.LIFECYCLE_EVENTS)
-    self.assertFalse(self.kernel.HOST_CAPABILITIES["copilot"].process_exit2_honored)
-    guide = (ROOT / "docs" / "guides" / "tools" / "copilot.md").read_text(encoding="utf-8")
-    for name in _COPILOT_HOOK_EVENTS:
-      self.assertIn(name, guide)
-    self.assertIn("additionalContext", guide)
-    self.assertIn("observe", guide)
-    matrix = (references_root(ROOT) / "host-parity-matrix.md").read_text(encoding="utf-8")
-    row = next(line for line in matrix.splitlines() if line.startswith("| Copilot |"))
-    cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
-    for name in ("permissionRequest", "subagentStart", "userPromptTransformed", "errorOccurred", "notification"):
-      self.assertIn(name, cells[2])
-    self.assertEqual("none", cells[3])
-    pin = next(item for item in json.loads((ROOT / "evals" / "host-doc-conformance.json").read_text(encoding="utf-8"))["hook_events"] if item.get("host") == "copilot")
-    self.assertEqual("https://docs.github.com/copilot/reference/hooks-reference", pin["url"])
-    self.assertEqual("878c60659283b26d2dd7899132ec20345887ab9ce0445e8a2b9fe977f0f57a5e", pin["content_sha256"])
-  def test_copilot_permission_request_deny_includes_behavior_and_decision(self):
-    with _TD() as temporary:
-      denied = {"sessionId": "c278-deny", "cwd": temporary, "toolName": "bash", "toolArgs": {"command": _COPILOT_DENY_COMMAND}, }
-      pre_code, pre_stdout = self._run({**denied, "hook_event_name": "preToolUse"})
-      perm_code, perm_stdout = self._run({**denied, "hook_event_name": "permissionRequest", "sessionId": "c278-perm"})
-      allowed = {"sessionId": "c278-allow", "cwd": temporary, "toolName": "read", "toolArgs": {"path": "README.md"}, }
-      pre_ok, pre_ok_stdout = self._run({**allowed, "hook_event_name": "preToolUse"})
-      perm_ok, perm_ok_stdout = self._run({**allowed, "hook_event_name": "permissionRequest"})
-    self.assertEqual(2, pre_code)
-    self.assertEqual(2, perm_code)
-    pre_body = json.loads(pre_stdout)
-    body = json.loads(perm_stdout)
-    self.assertEqual("deny", pre_body["permissionDecision"])
-    self.assertEqual("deny", body["permissionDecision"])
-    self.assertTrue(body["permissionDecisionReason"])
-    self.assertEqual("deny", body["behavior"])
-    self.assertEqual(body["permissionDecisionReason"], body["message"])
-    self.assertEqual(0, pre_ok)
-    self.assertEqual(0, perm_ok)
-    self.assertFalse(_payload_denies(json.loads(pre_ok_stdout)))
-    self.assertFalse(_payload_denies(json.loads(perm_ok_stdout)))
-  def test_copilot_subagent_start_prepends_session_context_and_does_not_deny(self):
-    """Vendor general-purpose agents omit subagentStart. That absence is not a failure."""
-    with _TD() as started, tempfile.TemporaryDirectory() as spawned:
-      start_code, start_stdout = self._run({"hook_event_name": "sessionStart", "sessionId": "c278-start", "cwd": started, })
-      sub_code, sub_stdout = self._run({"hook_event_name": "subagentStart", "sessionId": "c278-sub", "cwd": spawned, })
-    self.assertEqual(0, start_code)
-    self.assertEqual(0, sub_code)
-    start_body = json.loads(start_stdout)
-    sub_body = json.loads(sub_stdout)
-    self.assertTrue(start_body["additionalContext"])
-    self.assertTrue(sub_body["additionalContext"])
-    self.assertEqual(_context_without_token(start_body["additionalContext"]), _context_without_token(sub_body["additionalContext"]))
-    self.assertFalse(_payload_denies(sub_body))
-    self.assertNotIn("permissionDecision", sub_body)
-    self.assertNotIn("behavior", sub_body)
-  def test_copilot_observe_events_do_not_deny(self):
-    with _TD() as temporary:
-      for event in _COPILOT_OBSERVE_EVENTS:
-        payload = {"hook_event_name": event, "sessionId": f"c278-{event}", "cwd": temporary, "cancelled": True, "toolName": "bash", "toolArgs": {"command": _COPILOT_DENY_COMMAND}, }
-        code, stdout = self._run(payload)
-        with self.subTest(event=event):
-          self.assertEqual(0, code)
-          self.assertEqual("{}\n", stdout)
-          body = json.loads(stdout)
-          self.assertFalse(_payload_denies(body))
-          if event == "notification":
-            self.assertNotIn("additionalContext", body)
-  def test_copilot_notification_observes_the_documented_payload(self):
-    documented = {"hook_event_name": "Notification", "sessionId": "c278-note", "cwd": str(ROOT), "message": "Shell completed", "notification_type": "shell_completion", }
-    self.assertNotIn("cancelled", documented)
-    self.assertNotIn("toolName", documented)
-    self.assertNotIn("toolArgs", documented)
-    code, stdout = self._run(documented)
-    self.assertEqual(0, code)
-    self.assertEqual("{}\n", stdout)
-    body = json.loads(stdout)
-    self.assertFalse(_payload_denies(body))
-    self.assertNotIn("additionalContext", body)
-    cancelled = {**documented, "sessionId": "c278-nc", "cancelled": True}
-    cancel_code, cancel_stdout = self._run(cancelled)
-    self.assertEqual(0, cancel_code)
-    self.assertEqual("{}\n", cancel_stdout)
-    self.assertFalse(_payload_denies(json.loads(cancel_stdout)))
-    self.assertNotIn("additionalContext", json.loads(cancel_stdout))
-  def test_copilot_cloud_permission_request_blocking_unverified(self):
-    """Cloud agent does not fire permissionRequest. blocking: unverifiable.
-        No cloud fixture executes the tool-does-not-run claim. This test does
-        not record a live cloud or live CLI run.
-        """
-    capability = self.kernel.HOST_CAPABILITIES["copilot"]
-    self.assertIn("cloud", capability.static_surfaces)
-    self.assertFalse(capability.process_exit2_honored)
-_CURSOR_HOOK_EVENTS = {
-  "sessionStart",
-  "beforeSubmitPrompt",
-  "preToolUse",
-  "postToolUse",
-  "postToolUseFailure",
-  "subagentStart",
-  "subagentStop",
-  "stop",
-  "preCompact",
-  "sessionEnd",
-  "beforeShellExecution",
-  "afterShellExecution",
-  "beforeMCPExecution",
-  "afterMCPExecution",
-  "beforeReadFile",
-  "afterFileEdit",
-  "beforeTabFileRead",
-  "afterTabFileEdit",
-  "afterAgentResponse",
-  "afterAgentThought",
-  "workspaceOpen",
+ @classmethod
+ def setUpClass(cls):
+  cls.guard=_load_guard()
+  cls.hosts=_load_hosts()
+  cls.kernel=load_kernel()
+  cls.lifecycle=load_lifecycle()
+ def _run(self,payload:dict)->tuple[int,str]:
+  stdout=io.StringIO()
+  with mock.patch.dict(os.environ,{"CHAOS_ENGINE_HOST":"copilot"},clear=False):
+   with redirect_stdout(stdout):
+    with mock.patch("sys.stdin",io.StringIO(json.dumps(payload))):
+     code=self.guard.main()
+  return code,stdout.getvalue()
+ def test_copilot_hooks_register_fourteen_events_outside_required_set(self):
+  hooks=json.loads(self.hosts.copilot_hooks_document())["hooks"]
+  self.assertEqual(_COPILOT_HOOK_EVENTS,set(hooks))
+  for event,handlers in hooks.items():
+   handler=handlers[0]
+   self.assertEqual(30,handler["timeoutSec"])
+   self.assertEqual(".",handler["cwd"])
+   self.assertIn("bash",handler)
+   self.assertIn("powershell",handler)
+   self.assertNotIn("matcher",handler)
+   self.assertNotEqual("http",handler.get("type"))
+  for name in ("permissionRequest","subagentStart",_K7,"errorOccurred","notification"):
+   self.assertNotIn(name,self.hosts.REQUIRED_HOOK_EVENTS)
+  aliases=self.kernel.HOST_CAPABILITIES["copilot"].event_aliases
+  self.assertEqual("PreToolUse",aliases["permissionRequest"])
+  self.assertEqual("SessionStart",aliases["subagentStart"])
+  for name in _COPILOT_OBSERVE_EVENTS:
+   self.assertEqual(name,aliases[name])
+   self.assertNotIn(name,self.lifecycle.LIFECYCLE_EVENTS)
+  self.assertNotIn("Notification",aliases)
+  self.assertEqual("notification",self.kernel._event_name("Notification","copilot"))
+  self.assertIn("Notification",self.lifecycle.LIFECYCLE_EVENTS)
+  self.assertFalse(self.kernel.HOST_CAPABILITIES["copilot"].process_exit2_honored)
+  guide=(ROOT/"docs"/"guides"/"tools"/"copilot.md").read_text(encoding="utf-8")
+  for name in _COPILOT_HOOK_EVENTS:
+   self.assertIn(name,guide)
+  self.assertIn("additionalContext",guide)
+  self.assertIn("observe",guide)
+  matrix=(references_root(ROOT)/_K12).read_text(encoding="utf-8")
+  row=next(line for line in matrix.splitlines() if line.startswith("| Copilot |"))
+  cells=[cell.strip() for cell in row.strip().strip("|").split("|")]
+  for name in ("permissionRequest","subagentStart",_K7,"errorOccurred","notification"):
+   self.assertIn(name,cells[2])
+  self.assertEqual("none",cells[3])
+  pin=next(item for item in json.loads((ROOT/"evals"/"host-doc-conformance.json").read_text(encoding="utf-8"))["hook_events"] if item.get("host")=="copilot")
+  self.assertEqual("https://docs.github.com/copilot/reference/hooks-reference",pin["url"])
+  self.assertEqual("878c60659283b26d2dd7899132ec20345887ab9ce0445e8a2b9fe977f0f57a5e",pin["content_sha256"])
+ def test_copilot_permission_request_deny_includes_behavior_and_decision(self):
+  with _TD() as temporary:
+   denied={"sessionId":"c278-deny","cwd":temporary,"toolName":"bash","toolArgs":{"command":_COPILOT_DENY_COMMAND},}
+   pre_code,pre_stdout=self._run({**denied,"hook_event_name":"preToolUse"})
+   perm_code,perm_stdout=self._run({**denied,"hook_event_name":"permissionRequest","sessionId":"c278-perm"})
+   allowed={"sessionId":"c278-allow","cwd":temporary,"toolName":"read","toolArgs":{"path":"README.md"},}
+   pre_ok,pre_ok_stdout=self._run({**allowed,"hook_event_name":"preToolUse"})
+   perm_ok,perm_ok_stdout=self._run({**allowed,"hook_event_name":"permissionRequest"})
+  self.assertEqual(2,pre_code)
+  self.assertEqual(2,perm_code)
+  pre_body=json.loads(pre_stdout)
+  body=json.loads(perm_stdout)
+  self.assertEqual("deny",pre_body[_K2])
+  self.assertEqual("deny",body[_K2])
+  self.assertTrue(body[_K6])
+  self.assertEqual("deny",body["behavior"])
+  self.assertEqual(body[_K6],body["message"])
+  self.assertEqual(0,pre_ok)
+  self.assertEqual(0,perm_ok)
+  self.assertFalse(_payload_denies(json.loads(pre_ok_stdout)))
+  self.assertFalse(_payload_denies(json.loads(perm_ok_stdout)))
+ def test_copilot_subagent_start_prepends_session_context_and_does_not_deny(self):
+  with _TD() as started,tempfile.TemporaryDirectory() as spawned:
+   start_code,start_stdout=self._run({"hook_event_name":"sessionStart","sessionId":"c278-start","cwd":started,})
+   sub_code,sub_stdout=self._run({"hook_event_name":"subagentStart","sessionId":"c278-sub","cwd":spawned,})
+  self.assertEqual(0,start_code)
+  self.assertEqual(0,sub_code)
+  start_body=json.loads(start_stdout)
+  sub_body=json.loads(sub_stdout)
+  self.assertTrue(start_body["additionalContext"])
+  self.assertTrue(sub_body["additionalContext"])
+  self.assertEqual(_context_without_token(start_body["additionalContext"]),_context_without_token(sub_body["additionalContext"]))
+  self.assertFalse(_payload_denies(sub_body))
+  self.assertNotIn(_K2,sub_body)
+  self.assertNotIn("behavior",sub_body)
+ def test_copilot_observe_events_do_not_deny(self):
+  with _TD() as temporary:
+   for event in _COPILOT_OBSERVE_EVENTS:
+    payload={"hook_event_name":event,"sessionId":f"c278-{event}","cwd":temporary,"cancelled":True,"toolName":"bash","toolArgs":{"command":_COPILOT_DENY_COMMAND},}
+    code,stdout=self._run(payload)
+    with self.subTest(event=event):
+     self.assertEqual(0,code)
+     self.assertEqual("{}\n",stdout)
+     body=json.loads(stdout)
+     self.assertFalse(_payload_denies(body))
+     if event=="notification":
+      self.assertNotIn("additionalContext",body)
+ def test_copilot_notification_observes_the_documented_payload(self):
+  documented={"hook_event_name":"Notification","sessionId":"c278-note","cwd":str(ROOT),"message":"Shell completed","notification_type":"shell_completion",}
+  self.assertNotIn("cancelled",documented)
+  self.assertNotIn("toolName",documented)
+  self.assertNotIn("toolArgs",documented)
+  code,stdout=self._run(documented)
+  self.assertEqual(0,code)
+  self.assertEqual("{}\n",stdout)
+  body=json.loads(stdout)
+  self.assertFalse(_payload_denies(body))
+  self.assertNotIn("additionalContext",body)
+  cancelled={**documented,"sessionId":"c278-nc","cancelled":True}
+  cancel_code,cancel_stdout=self._run(cancelled)
+  self.assertEqual(0,cancel_code)
+  self.assertEqual("{}\n",cancel_stdout)
+  self.assertFalse(_payload_denies(json.loads(cancel_stdout)))
+  self.assertNotIn("additionalContext",json.loads(cancel_stdout))
+ def test_copilot_cloud_permission_request_blocking_unverified(self):
+  capability=self.kernel.HOST_CAPABILITIES["copilot"]
+  self.assertIn("cloud",capability.static_surfaces)
+  self.assertFalse(capability.process_exit2_honored)
+_CURSOR_HOOK_EVENTS={
+"sessionStart",
+"beforeSubmitPrompt",
+"preToolUse",
+"postToolUse",
+"postToolUseFailure",
+"subagentStart",
+"subagentStop",
+"stop",
+"preCompact",
+"sessionEnd",
+_K3,
+"afterShellExecution",
+_K4,
+"afterMCPExecution",
+"beforeReadFile",
+"afterFileEdit",
+"beforeTabFileRead",
+"afterTabFileEdit",
+"afterAgentResponse",
+"afterAgentThought",
+"workspaceOpen",
 }
-_CURSOR_OBSERVE_EVENTS = ("afterShellExecution", "afterMCPExecution", "afterFileEdit", "afterTabFileEdit", "afterAgentResponse", "afterAgentThought", "workspaceOpen")
-_CURSOR_FAIL_CLOSED = {"preToolUse", "beforeShellExecution", "beforeReadFile"}
-_CURSOR_DENY_COMMAND = "git reset --hard HEAD"
-def _cursor_denies(body: object) -> bool:
-  if not isinstance(body, dict):
-    return False
-  if body.get("permission") == "deny" or body.get("continue") is False:
-    return True
-  return _payload_denies(body)
+_CURSOR_OBSERVE_EVENTS=("afterShellExecution","afterMCPExecution","afterFileEdit","afterTabFileEdit","afterAgentResponse","afterAgentThought","workspaceOpen")
+_CURSOR_FAIL_CLOSED={"preToolUse",_K3,"beforeReadFile"}
+_CURSOR_DENY_COMMAND=_K10
+def _cursor_denies(body:object)->bool:
+ if not isinstance(body,dict):
+  return False
+ if body.get("permission")=="deny" or body.get("continue") is False:
+  return True
+ return _payload_denies(body)
 class CursorHookEventsTest(TestCase):
-  """Issue 279: register the Cursor shell, file, MCP, Tab, and workspace hooks."""
-  @classmethod
-  def setUpClass(cls):
-    cls.guard = _load_guard()
-    cls.hosts = _load_hosts()
-    cls.kernel = load_kernel()
-    cls.lifecycle = load_lifecycle()
-    specification = importlib.util.spec_from_file_location("chaos_engine_cursor_surfaces_279", runtime_root(ROOT) / "hook_surfaces.py")
-    if specification is None or specification.loader is None:
-      raise RuntimeError("hook surfaces are unavailable")
-    module = importlib.util.module_from_spec(specification)
-    sys.modules[specification.name] = module
-    specification.loader.exec_module(module)
-    cls.surfaces = module
-  def _run(self, payload: dict) -> tuple[int, str]:
-    stdout = io.StringIO()
-    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "cursor"}, clear=False):
-      with redirect_stdout(stdout):
-        with mock.patch("sys.stdin", io.StringIO(json.dumps(payload))):
-          code = self.guard.main()
-    return code, stdout.getvalue()
-  def test_cursor_hooks_register_the_live_events_outside_required_set(self):
-    document = self.surfaces.cursor_hooks_document()
-    hooks = document["hooks"]
-    self.assertEqual(1, document["version"])
-    self.assertEqual(_CURSOR_HOOK_EVENTS, set(hooks))
-    for event, entries in hooks.items():
-      entry = entries[0]
-      self.assertEqual(30, entry["timeout"])
-      self.assertIn("hooks/launch.py", entry["command"])
-      self.assertNotEqual("http", entry.get("type"))
-      self.assertNotIn("prompt", entry)
-      if event in _CURSOR_FAIL_CLOSED:
-        self.assertTrue(entry["failClosed"])
-      else:
-        self.assertNotIn("failClosed", entry)
-    for name in _CURSOR_HOOK_EVENTS - {"sessionStart", "beforeSubmitPrompt", "preToolUse", "postToolUse", "postToolUseFailure", "subagentStart", "subagentStop", "stop", "preCompact", "sessionEnd", }:
-      self.assertNotIn(name, self.hosts.REQUIRED_HOOK_EVENTS)
-    aliases = self.kernel.HOST_CAPABILITIES["cursor"].event_aliases
-    self.assertEqual("PreToolUse", aliases["beforeShellExecution"])
-    self.assertEqual("PreToolUse", aliases["beforeMCPExecution"])
-    self.assertEqual("PreToolUse", aliases["beforeReadFile"])
-    self.assertEqual("PreToolUse", aliases["beforeTabFileRead"])
-    for name in _CURSOR_OBSERVE_EVENTS:
-      self.assertNotIn(name, aliases)
-      observed = self.kernel.normalize_event({"hook_event_name": name}, "cursor")
-      self.assertEqual(name, observed.name)
-      self.assertNotIn(name, self.lifecycle.LIFECYCLE_EVENTS)
-    self.assertFalse(self.kernel.HOST_CAPABILITIES["cursor"].process_exit2_honored)
-    guide = (ROOT / "docs" / "guides" / "tools" / "cursor.md").read_text(encoding="utf-8")
-    for name in _CURSOR_HOOK_EVENTS:
-      self.assertIn(name, guide)
-    self.assertIn("failClosed", guide)
-    self.assertIn("beforeShellExecution", guide)
-    self.assertIn("beforeReadFile", guide)
-    self.assertIn("observe", guide)
-    self.assertIn("updated_input", guide)
-    matrix = (references_root(ROOT) / "host-parity-matrix.md").read_text(encoding="utf-8")
-    row = next(line for line in matrix.splitlines() if line.startswith("| Cursor | https://"))
-    cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
-    for name in _CURSOR_OBSERVE_EVENTS:
-      self.assertIn(name, cells[2])
-    self.assertIn("beforeShellExecution", cells[2])
-    self.assertIn("beforeMCPExecution", cells[2])
-    self.assertIn("beforeReadFile", cells[2])
-    self.assertIn("beforeTabFileRead", cells[2])
-    self.assertEqual("none", cells[3])
-    pin = next(item for item in json.loads((ROOT / "evals" / "host-doc-conformance.json").read_text(encoding="utf-8"))["hook_events"] if item.get("host") == "cursor")
-    self.assertEqual("https://cursor.com/docs/hooks", pin["url"])
-    self.assertEqual("042b405d7559f39f130dc8cb32df7193b9a8e0735c35e0b422cc12ab1eb92d8e", pin["content_sha256"])
-    for key in aliases:
-      self.assertIn(key, pin["native_events"])
-    self.assertNotIn("only for preToolUse", pin["blocks"])
-    self.assertIn("beforeShellExecution", pin["blocks"])
-    self.assertIn("beforeReadFile", pin["blocks"])
-  def test_cursor_shell_denies_the_same_cases_as_pre_tool_use(self):
-    with _TD() as temporary:
-      blocked_pre, blocked_shell = self._pair(temporary, _CURSOR_DENY_COMMAND, "c279-pre", "c279-sh")
-      allowed_pre, allowed_shell = self._pair(temporary, "echo ok", "c279-p2", "c279-ok")
-    self.assertEqual(blocked_pre[0], blocked_shell[0])
-    self.assertEqual(2, blocked_shell[0])
-    pre_body = json.loads(blocked_pre[1])
-    shell_body = json.loads(blocked_shell[1])
-    self.assertEqual("deny", pre_body["permission"])
-    self.assertEqual("deny", shell_body["permission"])
-    self.assertNotEqual("ask", shell_body["permission"])
-    self.assertTrue(shell_body["user_message"])
-    self.assertEqual(0, allowed_pre[0])
-    self.assertEqual(0, allowed_shell[0])
-    self.assertFalse(_cursor_denies(json.loads(allowed_pre[1] or "{}")))
-    self.assertFalse(_cursor_denies(json.loads(allowed_shell[1] or "{}")))
-  def _pair(self, cwd: str, command: str, pre_id: str, shell_id: str):
-    pre = self._run({"hook_event_name": "preToolUse", "conversation_id": pre_id, "cwd": cwd, "tool_name": "Shell", "tool_input": {"command": command}, })
-    shell = self._run({"hook_event_name": "beforeShellExecution", "conversation_id": shell_id, "cwd": cwd, "command": command, })
-    return pre, shell
-  def test_cursor_read_hooks_deny_a_secret_path_and_tab_is_permission_only(self):
-    with _TD() as temporary:
-      secret = str(Path(temporary) / "secrets.properties")
-      Path(secret).write_text("k=v\n", encoding="utf-8")
-      plain = str(Path(temporary) / "notes.txt")
-      Path(plain).write_text("ok\n", encoding="utf-8")
-      read_code, read_stdout = self._run({"hook_event_name": "beforeReadFile", "conversation_id": "c279-rd", "cwd": temporary, "file_path": secret, })
-      tab_code, tab_stdout = self._run({"hook_event_name": "beforeTabFileRead", "conversation_id": "c279-tab", "cwd": temporary, "file_path": secret, })
-      plain_code, plain_stdout = self._run({"hook_event_name": "beforeReadFile", "conversation_id": "c279-nt", "cwd": temporary, "file_path": plain, })
-      windows_code, windows_stdout = self._run({"hook_event_name": "beforeReadFile", "conversation_id": "c279-win", "cwd": temporary, "file_path": secret.replace("/", "\\"), })
-    self.assertEqual(2, read_code)
-    self.assertEqual(2, tab_code)
-    read_body = json.loads(read_stdout)
-    tab_body = json.loads(tab_stdout)
-    self.assertEqual("deny", read_body["permission"])
-    self.assertNotEqual("ask", read_body["permission"])
-    self.assertTrue(read_body["user_message"])
-    self.assertNotIn("agent_message", read_body)
-    self.assertEqual({"permission": "deny"}, tab_body)
-    self.assertEqual(2, windows_code)
-    self.assertEqual("deny", json.loads(windows_stdout)["permission"])
-    self.assertEqual(0, plain_code)
-    self.assertFalse(_cursor_denies(json.loads(plain_stdout or "{}")))
-  def test_cursor_mcp_can_deny_without_updated_input(self):
-    rendered = self.kernel.adapt_hook_output({"decision": "block", "reason": "no", "updated_input": {"command": "rewritten"}, }, "PreToolUse", "cursor", native_event="beforeMCPExecution")
-    self.assertEqual("deny", rendered["permission"])
-    self.assertNotIn("updated_input", rendered)
-    self.assertNotEqual("ask", rendered["permission"])
-    with _TD() as temporary:
-      deny_code, deny_stdout = self._run(
-        {"hook_event_name": "beforeMCPExecution", "conversation_id": "c279-mcp", "cwd": temporary, "tool_name": "bash", "tool_input": json.dumps({"command": _CURSOR_DENY_COMMAND}), "command": "node server.js", }
-      )
-      allow_code, allow_stdout = self._run(
-        {"hook_event_name": "beforeMCPExecution", "conversation_id": "c279-ma", "cwd": temporary, "tool_name": "search", "tool_input": json.dumps({"query": "ping"}), "command": _CURSOR_DENY_COMMAND, }
-      )
-    self.assertEqual(2, deny_code)
-    deny_body = json.loads(deny_stdout)
-    self.assertEqual("deny", deny_body["permission"])
-    self.assertNotIn("updated_input", deny_body)
-    self.assertNotEqual("ask", deny_body["permission"])
-    self.assertEqual(0, allow_code)
-    self.assertNotIn("updated_input", json.loads(allow_stdout or "{}"))
-    self.assertFalse(_cursor_denies(json.loads(allow_stdout or "{}")))
-  def test_cursor_observe_events_do_not_deny(self):
-    with _TD() as temporary:
-      for event in _CURSOR_OBSERVE_EVENTS:
-        code, stdout = self._run(
-          {
-            "hook_event_name": event,
-            "conversation_id": "c279-ob",
-            "cwd": temporary,
-            "cancelled": True,
-            "command": _CURSOR_DENY_COMMAND,
-            "file_path": str(Path(temporary) / "secrets.properties"),
-            "tool_name": "bash",
-            "tool_input": {"command": _CURSOR_DENY_COMMAND},
-          }
-        )
-        with self.subTest(event=event):
-          self.assertEqual(0, code)
-          self.assertEqual("{}\n", stdout)
-          self.assertFalse(_cursor_denies(json.loads(stdout)))
-  def test_cursor_post_tool_use_does_not_block(self):
-    rendered = self.kernel.adapt_hook_output({"decision": "block", "reason": "no"}, "PostToolUse", "cursor", native_event="postToolUse")
-    self.assertNotIn("permission", rendered)
-    self.assertNotIn("decision", rendered)
-    self.assertNotEqual("deny", rendered.get("permission"))
-  def test_cursor_agent_login_is_blocking_unverified(self):
-    """A missing cursor-agent login is blocking: unverifiable. No live CLI run."""
-    capability = self.kernel.HOST_CAPABILITIES["cursor"]
-    self.assertEqual("cursor-agent", capability.cli)
-    self.assertFalse(capability.process_exit2_honored)
-if __name__ == "__main__":
-  main()
+ @classmethod
+ def setUpClass(cls):
+  cls.guard=_load_guard()
+  cls.hosts=_load_hosts()
+  cls.kernel=load_kernel()
+  cls.lifecycle=load_lifecycle()
+  specification=importlib.util.spec_from_file_location("chaos_engine_cursor_surfaces_279",runtime_root(ROOT)/"hook_surfaces.py")
+  if specification is None or specification.loader is None:
+   raise RuntimeError("hook surfaces are unavailable")
+  module=importlib.util.module_from_spec(specification)
+  sys.modules[specification.name]=module
+  specification.loader.exec_module(module)
+  cls.surfaces=module
+ def _run(self,payload:dict)->tuple[int,str]:
+  stdout=io.StringIO()
+  with mock.patch.dict(os.environ,{"CHAOS_ENGINE_HOST":"cursor"},clear=False):
+   with redirect_stdout(stdout):
+    with mock.patch("sys.stdin",io.StringIO(json.dumps(payload))):
+     code=self.guard.main()
+  return code,stdout.getvalue()
+ def test_cursor_hooks_register_the_live_events_outside_required_set(self):
+  document=self.surfaces.cursor_hooks_document()
+  hooks=document["hooks"]
+  self.assertEqual(1,document["version"])
+  self.assertEqual(_CURSOR_HOOK_EVENTS,set(hooks))
+  for event,entries in hooks.items():
+   entry=entries[0]
+   self.assertEqual(30,entry["timeout"])
+   self.assertIn("hooks/launch.py",entry["command"])
+   self.assertNotEqual("http",entry.get("type"))
+   self.assertNotIn("prompt",entry)
+   if event in _CURSOR_FAIL_CLOSED:
+    self.assertTrue(entry["failClosed"])
+   else:
+    self.assertNotIn("failClosed",entry)
+  for name in _CURSOR_HOOK_EVENTS-{"sessionStart","beforeSubmitPrompt","preToolUse","postToolUse","postToolUseFailure","subagentStart","subagentStop","stop","preCompact","sessionEnd",}:
+   self.assertNotIn(name,self.hosts.REQUIRED_HOOK_EVENTS)
+  aliases=self.kernel.HOST_CAPABILITIES["cursor"].event_aliases
+  self.assertEqual("PreToolUse",aliases[_K3])
+  self.assertEqual("PreToolUse",aliases[_K4])
+  self.assertEqual("PreToolUse",aliases["beforeReadFile"])
+  self.assertEqual("PreToolUse",aliases["beforeTabFileRead"])
+  for name in _CURSOR_OBSERVE_EVENTS:
+   self.assertNotIn(name,aliases)
+   observed=self.kernel.normalize_event({"hook_event_name":name},"cursor")
+   self.assertEqual(name,observed.name)
+   self.assertNotIn(name,self.lifecycle.LIFECYCLE_EVENTS)
+  self.assertFalse(self.kernel.HOST_CAPABILITIES["cursor"].process_exit2_honored)
+  guide=(ROOT/"docs"/"guides"/"tools"/"cursor.md").read_text(encoding="utf-8")
+  for name in _CURSOR_HOOK_EVENTS:
+   self.assertIn(name,guide)
+  self.assertIn("failClosed",guide)
+  self.assertIn(_K3,guide)
+  self.assertIn("beforeReadFile",guide)
+  self.assertIn("observe",guide)
+  self.assertIn("updated_input",guide)
+  matrix=(references_root(ROOT)/_K12).read_text(encoding="utf-8")
+  row=next(line for line in matrix.splitlines() if line.startswith("| Cursor | https://"))
+  cells=[cell.strip() for cell in row.strip().strip("|").split("|")]
+  for name in _CURSOR_OBSERVE_EVENTS:
+   self.assertIn(name,cells[2])
+  self.assertIn(_K3,cells[2])
+  self.assertIn(_K4,cells[2])
+  self.assertIn("beforeReadFile",cells[2])
+  self.assertIn("beforeTabFileRead",cells[2])
+  self.assertEqual("none",cells[3])
+  pin=next(item for item in json.loads((ROOT/"evals"/"host-doc-conformance.json").read_text(encoding="utf-8"))["hook_events"] if item.get("host")=="cursor")
+  self.assertEqual("https://cursor.com/docs/hooks",pin["url"])
+  self.assertEqual("042b405d7559f39f130dc8cb32df7193b9a8e0735c35e0b422cc12ab1eb92d8e",pin["content_sha256"])
+  for key in aliases:
+   self.assertIn(key,pin["native_events"])
+  self.assertNotIn("only for preToolUse",pin["blocks"])
+  self.assertIn(_K3,pin["blocks"])
+  self.assertIn("beforeReadFile",pin["blocks"])
+ def test_cursor_shell_denies_the_same_cases_as_pre_tool_use(self):
+  with _TD() as temporary:
+   blocked_pre,blocked_shell=self._pair(temporary,_CURSOR_DENY_COMMAND,"c279-pre","c279-sh")
+   allowed_pre,allowed_shell=self._pair(temporary,"echo ok","c279-p2","c279-ok")
+  self.assertEqual(blocked_pre[0],blocked_shell[0])
+  self.assertEqual(2,blocked_shell[0])
+  pre_body=json.loads(blocked_pre[1])
+  shell_body=json.loads(blocked_shell[1])
+  self.assertEqual("deny",pre_body["permission"])
+  self.assertEqual("deny",shell_body["permission"])
+  self.assertNotEqual("ask",shell_body["permission"])
+  self.assertTrue(shell_body["user_message"])
+  self.assertEqual(0,allowed_pre[0])
+  self.assertEqual(0,allowed_shell[0])
+  self.assertFalse(_cursor_denies(json.loads(allowed_pre[1] or "{}")))
+  self.assertFalse(_cursor_denies(json.loads(allowed_shell[1] or "{}")))
+ def _pair(self,cwd:str,command:str,pre_id:str,shell_id:str):
+  pre=self._run({"hook_event_name":"preToolUse","conversation_id":pre_id,"cwd":cwd,"tool_name":"Shell","tool_input":{"command":command},})
+  shell=self._run({"hook_event_name":_K3,"conversation_id":shell_id,"cwd":cwd,"command":command,})
+  return pre,shell
+ def test_cursor_read_hooks_deny_a_secret_path_and_tab_is_permission_only(self):
+  with _TD() as temporary:
+   secret=str(Path(temporary)/"secrets.properties")
+   Path(secret).write_text("k=v\n",encoding="utf-8")
+   plain=str(Path(temporary)/"notes.txt")
+   Path(plain).write_text("ok\n",encoding="utf-8")
+   read_code,read_stdout=self._run({"hook_event_name":"beforeReadFile","conversation_id":"c279-rd","cwd":temporary,"file_path":secret,})
+   tab_code,tab_stdout=self._run({"hook_event_name":"beforeTabFileRead","conversation_id":"c279-tab","cwd":temporary,"file_path":secret,})
+   plain_code,plain_stdout=self._run({"hook_event_name":"beforeReadFile","conversation_id":"c279-nt","cwd":temporary,"file_path":plain,})
+   windows_code,windows_stdout=self._run({"hook_event_name":"beforeReadFile","conversation_id":"c279-win","cwd":temporary,"file_path":secret.replace("/","\\"),})
+  self.assertEqual(2,read_code)
+  self.assertEqual(2,tab_code)
+  read_body=json.loads(read_stdout)
+  tab_body=json.loads(tab_stdout)
+  self.assertEqual("deny",read_body["permission"])
+  self.assertNotEqual("ask",read_body["permission"])
+  self.assertTrue(read_body["user_message"])
+  self.assertNotIn("agent_message",read_body)
+  self.assertEqual({"permission":"deny"},tab_body)
+  self.assertEqual(2,windows_code)
+  self.assertEqual("deny",json.loads(windows_stdout)["permission"])
+  self.assertEqual(0,plain_code)
+  self.assertFalse(_cursor_denies(json.loads(plain_stdout or "{}")))
+ def test_cursor_mcp_can_deny_without_updated_input(self):
+  rendered=self.kernel.adapt_hook_output({"decision":"block","reason":"no","updated_input":{"command":"rewritten"},},"PreToolUse","cursor",native_event=_K4)
+  self.assertEqual("deny",rendered["permission"])
+  self.assertNotIn("updated_input",rendered)
+  self.assertNotEqual("ask",rendered["permission"])
+  with _TD() as temporary:
+   deny_code,deny_stdout=self._run(
+   {"hook_event_name":_K4,"conversation_id":"c279-mcp","cwd":temporary,"tool_name":"bash","tool_input":json.dumps({"command":_CURSOR_DENY_COMMAND}),"command":"node server.js",}
+   )
+   allow_code,allow_stdout=self._run(
+   {"hook_event_name":_K4,"conversation_id":"c279-ma","cwd":temporary,"tool_name":"search","tool_input":json.dumps({"query":"ping"}),"command":_CURSOR_DENY_COMMAND,}
+   )
+  self.assertEqual(2,deny_code)
+  deny_body=json.loads(deny_stdout)
+  self.assertEqual("deny",deny_body["permission"])
+  self.assertNotIn("updated_input",deny_body)
+  self.assertNotEqual("ask",deny_body["permission"])
+  self.assertEqual(0,allow_code)
+  self.assertNotIn("updated_input",json.loads(allow_stdout or "{}"))
+  self.assertFalse(_cursor_denies(json.loads(allow_stdout or "{}")))
+ def test_cursor_observe_events_do_not_deny(self):
+  with _TD() as temporary:
+   for event in _CURSOR_OBSERVE_EVENTS:
+    code,stdout=self._run(
+    {
+    "hook_event_name":event,
+    "conversation_id":"c279-ob",
+    "cwd":temporary,
+    "cancelled":True,
+    "command":_CURSOR_DENY_COMMAND,
+    "file_path":str(Path(temporary)/"secrets.properties"),
+    "tool_name":"bash",
+    "tool_input":{"command":_CURSOR_DENY_COMMAND},
+    }
+    )
+    with self.subTest(event=event):
+     self.assertEqual(0,code)
+     self.assertEqual("{}\n",stdout)
+     self.assertFalse(_cursor_denies(json.loads(stdout)))
+ def test_cursor_post_tool_use_does_not_block(self):
+  rendered=self.kernel.adapt_hook_output({"decision":"block","reason":"no"},"PostToolUse","cursor",native_event="postToolUse")
+  self.assertNotIn("permission",rendered)
+  self.assertNotIn("decision",rendered)
+  self.assertNotEqual("deny",rendered.get("permission"))
+ def test_cursor_agent_login_is_blocking_unverified(self):
+  capability=self.kernel.HOST_CAPABILITIES["cursor"]
+  self.assertEqual("cursor-agent",capability.cli)
+  self.assertFalse(capability.process_exit2_honored)
+if __name__=="__main__":
+ main()
