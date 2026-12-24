@@ -117,6 +117,8 @@ def build(
     delivery_id: str | None = None,
     event_ids: list[int] | None = None,
     uncertain_delivery: bool = False,
+    output_identity: str | None = None,
+    unverified: list[str] | None = None,
 ) -> dict:
     """Allow-listed handoff object. Waste fields are digests, not transcripts."""
     complete = coverage == "complete"
@@ -165,6 +167,10 @@ def build(
         receipt["eventIds"] = eids
     if uncertain_delivery:
         receipt["uncertainDelivery"] = True
+    if output_identity is not None:
+        receipt["outputIdentity"] = str(output_identity)
+    if unverified is not None:
+        receipt["unverified"] = [str(u) for u in unverified if str(u).strip()]
     return receipt
 def _digest_number(value: object) -> int | str:
     if value is None or value == "unmeasured":
@@ -242,11 +248,18 @@ def verification_status(receipt: dict) -> str:
     for item in verified:
         if not isinstance(item, dict):
             return "unknown"
+        if item.get("status") == "not_measured":
+            return "failed"
         if item.get("howObtained") not in {"measured", "computed"}:
             return "unknown"
         if "evidence" in item and is_placeholder_evidence(item.get("evidence")):
             return "unknown"
         if item.get("exit") not in (0, "0"):
+            return "failed"
+    if isinstance(receipt.get("verification"), list) and receipt["verification"]:
+        import vdc_verifier
+        vdc = vdc_verifier.evaluate_vdc_rows(receipt["verification"], unverified=receipt.get("unverified") or ())
+        if not vdc["ok"]:
             return "failed"
     return "passed"
 def _assumption_lines(receipt: dict) -> list[str]:

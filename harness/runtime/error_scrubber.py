@@ -28,3 +28,62 @@ def scrub_sensitive_error(raw: object, max_chars: int = 600) -> str:
     for rx, rep in RULES:
         text = rx.sub(rep, text)
     return text if len(text) <= max_chars else text[: max(0, max_chars - 3)] + "..."
+_FAILURE_KINDS = frozenset({"input", "missing_tool", "output", "policy", "timeout", "verification", "internal"})
+def build_failure_document(
+    *,
+    exit_code: int,
+    kind: str,
+    code: str,
+    reason: str,
+    message: object,
+    try_command: str = "",
+    retryable: bool = False,
+) -> dict[str, object]:
+    """Emit a scrubbed structured failure JSON document (SPEC v2)."""
+    k = str(kind or "internal").strip().casefold()
+    if k not in _FAILURE_KINDS:
+        k = "internal"
+    return {
+        "status": "failed",
+        "exit_code": int(exit_code),
+        "error": {
+            "kind": k,
+            "code": str(code or "CE_ERROR"),
+            "reason": str(reason or "error"),
+            "message": scrub_sensitive_error(message),
+            "try_command": str(try_command or "").strip(),
+            "retryable": bool(retryable),
+        },
+    }
+def validate_try_hint(parser_lookup, try_cmd: str) -> bool:
+    """Validate a `try:` CLI hint against its target ArgumentParser without shell execution."""
+    import contextlib, io, shlex
+    try:
+        tokens = shlex.split(str(try_cmd or "").strip())
+    except ValueError:
+        return False
+    if not tokens:
+        return False
+    if tokens[0] in {"python", "python3", "python3.14", "py"}:
+        tokens = tokens[1:]
+        if tokens[:1] == ["-3"]:
+            tokens = tokens[1:]
+    if tokens and (tokens[0] == "tool.py" or tokens[0].endswith("/tool.py") or tokens[0] == "chaos-engine"):
+        tokens = tokens[1:]
+        if tokens[:1] == ["tool"]:
+            tokens = tokens[1:]
+    if not tokens:
+        return False
+    if tokens in (["--help"], ["-h"], ["help"]):
+        return True
+    cmd, rest = tokens[0], tokens[1:]
+    parser = parser_lookup(cmd) if callable(parser_lookup) else parser_lookup.get(cmd)
+    if parser is None:
+        return False
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            parser.parse_args(rest)
+        return True
+    except SystemExit as exc:
+        return exc.code == 0

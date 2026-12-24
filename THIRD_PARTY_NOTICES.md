@@ -174,14 +174,17 @@ Optional `addons/artcraft-suite/` ships `scripts/artcraft_ctl.py` (stdlib Python
 
 Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight lines copied). Excluded as adopted deps: `AGPL-3.0`, `CC-BY-NC`, `OmAI-1.0`, `qwen-research`, `lfm1.0`.
 
+- **agentclientprotocol/agent-client-protocol** `schema-v1.39.1@50672b4ce6563a90dd0e4a82a2d3a398dc1181ee` — `Apache-2.0`, https://github.com/agentclientprotocol/agent-client-protocol (ideas only; 0 lines copied)
 - **agentskills/agentskills** — `Apache-2.0`, https://github.com/agentskills/agentskills
 - **AndyMik90/Aperant** — `AGPL-3.0-only` (excluded study only), `develop@20250db069a849ab001ac6ab9e3e9779886ab9e2`, https://github.com/AndyMik90/Aperant
+- **anomalyco/opencode** `v2.6.7@e78283a2217c8c7501c5b45a4687ab1781f8e8c2` — `MIT`, https://github.com/anomalyco/opencode (ideas only; 0 lines copied; hosted Zen/Share firewalled)
 - **Anthropic docs** — ©2026 Anthropic PBC (`code.claude.com/docs` v2.1.353; proprietary; 0 lines copied)
 - **anthropics/claude-agent-sdk-python** — `MIT`, ©2025 Anthropic, PBC, https://github.com/anthropics/claude-agent-sdk-python
 - **anthropics/claude-code-action** — `MIT`, ©2025 Anthropic, PBC, https://github.com/anthropics/claude-code-action
 - **anthropics/sandbox-runtime** — `Apache-2.0`, https://github.com/anthropics/sandbox-runtime
 - **charm.land/catwalk** — `MIT`, `v3.14.0`, 0 lines copied
 - **charmbracelet/crush** — `FSL-1.1-MIT`, `7ff8bf3f17ba`, 0 lines copied, not vendored
+- **cjpais/Handy** `v0.10.3@bd77b22ee33231114da09aff91b37810b9d0e955` — `MIT`, https://github.com/cjpais/Handy (0-VRAM CPU Parakeet v3/Silero VAD study; 0 lines copied)
 - **cloudspannerecosystem/spannercg** — `MIT`, `b4f30132ff1c`, Google LLC and Colby Mchenry, 0 lines copied
 - **ComputerUseAgent/AutoCua** `v4.1.0@0e6e1b3260648177be4c4ac11a12bcbd281dc892` — `MIT`, https://github.com/ComputerUseAgent/AutoCua (ideas only; 0 lines copied)
 - **CopilotKit/OpenBot** — `MIT`, `32234bbf7dee`, 0 lines copied; CopilotKit Intelligence rejected
@@ -192,22 +195,30 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **google-gemini/gemini-api-cli** `v0.8.0` at `fe2a5f41a460cb5a04792f4b923435d5ad554fdd` — `Apache-2.0`, https://github.com/google-gemini/gemini-api-cli. Ideas only. 0 lines copied.
 - **google-gemini/gemini-skills** `v2.16.0` at `f4f25e3c8b55af599231b0a00f97dfd56d031cb2` — `Apache-2.0`, https://github.com/google-gemini/gemini-skills. Ideas only. 0 lines copied.
 - **juansebsol/re-pixel** — `MIT OR Apache-2.0`, `v0.4.0@a4ff16ad4267f2ca7a805530013e8f25a57077f8`, `main@f17d565da3aff6335e4f3974cc9883424659a4e5`, 0 lines copied, https://github.com/juansebsol/re-pixel
+- **kajisho5/ffmpeg-skill** `v4.40.44@6e452fe4f3f1d15787a02c061e4a7736bf1fa2b6` — `MIT`, Copyright (c) 2026 kajisho5, https://github.com/kajisho5/ffmpeg-skill & Kajiyama (2026) VDC (`doi:10.5281/zenodo.23720216`; clean-room SPEC v2 & VDC ideas only; 0 lines copied)
+- **Kilo-Org/kilocode** `v7.11.2@162fb5f87d7eae6a20ab92a45e65e8c0d4420633` — `MIT`, https://github.com/Kilo-Org/kilocode (ideas only; 0 lines copied; gateway/telemetry firewalled)
 - **lymvista/DeskDive** — `MIT OR Apache-2.0`, ©2026 DeskDive contributors, `v0.4.1@b1b87d6e89bda2c56e8cc65ac1897bc49fd29f28`, https://github.com/lymvista/DeskDive
 - **Meta Muse Code** `v1.4.13+` — black-box docs only (proprietary; 0 lines copied)
 - **milenvk/agentic-eda** — `Apache-2.0`, `main@7ab1e8e7877e8693f2bb3c4730bed5e19e24a33e`, https://github.com/milenvk/agentic-eda
+- **nexu-io/open-design** `open-design-v0.27.4@ed27ee546ea8a3a99e8842dbf118c4ecce8073e1` — `Apache-2.0`, https://github.com/nexu-io/open-design (portable DESIGN.md ideas only; binaries/telemetry firewalled; 0 lines copied)
 - **nextlevelbuilder/ui-ux-pro-max-skill** `v2.6.0` — `MIT`, https://github.com/nextlevelbuilder/ui-ux-pro-max-skill (ideas only; 0 lines copied)
 - **NVIDIA/NOCA** — `Apache-2.0`, `main@ccf20b80fa8633a611d3690a40a612aca763dc09`, `v0.0.1@9f8e5467dd15b950cb00017c225e88d0e4275787`, 0 lines copied, https://github.com/NVIDIA/NOCA
 - **NVIDIA/skills** — `Apache-2.0` build mechanics, `9ff0dca919ab638204b82ecafdfb011d075d10e5`, 0 CC-BY-4.0 prose lines copied
 - **NVIDIA/SkillSpector** — `Apache-2.0`, `507556b02a3025923859f9e6bc3b539d46ef8c4e`, 0 lines copied
 - **obra/superpowers** — `MIT`, https://github.com/obra/superpowers (ideas only; no version-ping telemetry; 0 lines copied)
+- **onlook-dev/onlook** `v2.0.2@7b17f48c59adb7ac4ec30a6982e4971f22846c2b` — `Apache-2.0`, https://github.com/onlook-dev/onlook (ideas only; 0 lines copied)
 - **pierridotite/explore-compile-replay** — `Apache-2.0`, ©2026 Pierre Raffalli, `v0.1.0@f7a7799f29745d7f44a4ba32f8430c12dd7b7d77`, Zenodo `10.5281/zenodo.24565285` / `10.5281/zenodo.24565053`, https://github.com/pierridotite/explore-compile-replay
 - **pierridotite/mobile-agent-testers** — `MIT`, ©2026 Pierre Raffalli, `v0.2+@5d074950fee0af87d59f8dab672f743bbe536191`, https://github.com/pierridotite/mobile-agent-testers
 - **pierridotite/web-agent-testers** — `MIT`, ©2026 Pierre Raffalli, `v0.2.0@af8259752a2d8677729275ee9f6a389a05f626a5`, https://github.com/pierridotite/web-agent-testers
 - **RikkaApps/Shizuku** — `Apache-2.0`, https://github.com/RikkaApps/Shizuku. No APK is bundled. A referenced release must use that official URL and a SHA-256 pin.
 - **scip-code/scip** — `Apache-2.0`, https://github.com/scip-code/scip
 - **Shizuku-API** — `MIT`, https://github.com/RikkaApps/Shizuku-API. No library is bundled.
+- **stablyai/orca** `v1.4.321@b089d42b4c9d304c275ac8aad0e9aeeb91b24f15` — `MIT`, Lovecast Inc., https://github.com/stablyai/orca (ideas only; relay/telemetry firewalled; 0 lines copied)
 - **SteelmanLabs/Dexter-1-0.8B** — `Apache-2.0`, https://huggingface.co/SteelmanLabs/Dexter-1-0.8B
 - **storytold/filmcraft** — `v0.21.1` study pin; **openfilm/openfilm** `v0.5.8@8c509d6`; **heygen-com/hyperframes** `v0.10.52`; **AcademySoftwareFoundation/OpenTimelineIO** `v0.18.1@94e1ad6`; 0 lines copied
+- **The-PR-Agent/pr-agent** `v0.51.0@e34269a5faca6de7c5ef29b0a8eee417ee3019d0` — `MIT`, https://github.com/The-PR-Agent/pr-agent (2-pass self-reflection & hunk priority ideas only; 0 lines copied)
 - **UnderSpecBench** — `arXiv:2607.02294v1`, https://arxiv.org/abs/2607.02294v1
+- **usestrix/strix** `v1.8.1@0ac7e0ee646a00a29edbd771ef265141e39dc207` — `Apache-2.0`, https://github.com/usestrix/strix (PoC receipt & 5-day cooldown ideas only; cloud/root container firewalled; 0 lines copied)
+- **vercel-labs/skills** `v1.12.2@248fea646fa7fdc2ebee05b7c083550047bc884b` (`main@cf40f6eb937e8ec9212250622e95d59b276f6802`) & **vercel-labs/agent-skills** (`main@18e8440f8e9eebe072fe1617bf19af957e942a97`) — `MIT`, ©2026 Vercel, Inc., https://github.com/vercel-labs/skills (clean-room skills-lock.json v2 test-vector & discovery/0.2.0 interop; 0 lines copied; skills.sh telemetry firewalled)
 - **Zen-Labs-Corp/hatamoto** `v1.5.9@fec6fdf0bc373d9ea3eef5359c4df920cadf7d6c` — `Apache-2.0`, https://github.com/Zen-Labs-Corp/hatamoto (ideas only; 0 lines copied)
 - Firewall entries (not bundled/adopted): `mcp-for-blender` (`GPL-3.0`, CVE-2026-10688, RED), `GSAP` `3.15.1` (Webflow Standard License, AMBER/RED), `remotion` `v4.0.551` (`<= 3` employees free tier, AMBER), `lottie-web` `v5.13.0` (`MIT`, require `runExpressions: false`).

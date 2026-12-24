@@ -235,3 +235,78 @@ def stage_outside_skill(dest: Path, request: OutsideSkill) -> dict[str, object]:
         "reason": reason,
         "signing": "optional-not-implemented",
     }
+def verify_installer_updater_signature_parity(
+    install_checks_sha256: bool,
+    install_checks_sig: bool,
+    update_checks_sha256: bool,
+    update_checks_sig: bool,
+    *,
+    image_digests: dict[str, str] | None = None,
+) -> list[str]:
+    """Flag bootstrap/update signature asymmetry and empty/unpinned container image-digests maps."""
+    findings: list[str] = []
+    if not install_checks_sha256:
+        findings.append("installer_missing_sha256_check")
+    if not update_checks_sha256:
+        findings.append("updater_missing_sha256_check")
+    if update_checks_sig and not install_checks_sig:
+        findings.append("installer_missing_signature_parity_with_updater")
+    if install_checks_sig and not update_checks_sig:
+        findings.append("updater_missing_signature_parity_with_installer")
+    if image_digests is not None:
+        if not image_digests:
+            findings.append("empty_image_digests_map")
+        else:
+            for name, dig in sorted(image_digests.items()):
+                if not re.search(r"@sha256:[0-9a-f]{64}$", str(dig or "")):
+                    findings.append(f"unpinned_image_digest:{name}")
+    return findings
+def safe_extract_named_tar_members(
+    tar_path: Path,
+    allowed_members: set[str],
+    dest_dir: Path,
+) -> dict[str, Path]:
+    """Stream-extract only allowlisted tar basenames atomically; refuse symlinks and path traversal."""
+    import os
+    import shutil
+    import tarfile
+    import tempfile
+    dest = Path(dest_dir)
+    if dest.is_symlink():
+        raise ValueError(f"symlink_dest_rejected:{dest}")
+    dest.mkdir(parents=True, exist_ok=True)
+    dest_real = dest.resolve()
+    extracted: dict[str, Path] = {}
+    with tarfile.open(tar_path, mode="r:*") as tf:
+        for member in tf.getmembers():
+            raw_name = str(member.name or "")
+            if not raw_name or raw_name.startswith("/") or "\\" in raw_name:
+                raise ValueError(f"unsafe_tar_member:{raw_name}")
+            parts = Path(raw_name).parts
+            if any(part in {"", ".", ".."} for part in parts):
+                raise ValueError(f"tar_traversal_rejected:{raw_name}")
+            if member.issym() or member.islnk() or member.isdev():
+                raise ValueError(f"tar_link_or_device_rejected:{raw_name}")
+            if not member.isfile():
+                continue
+            base = parts[-1]
+            if base not in allowed_members:
+                continue
+            fh = tf.extractfile(member)
+            if fh is None:
+                raise ValueError(f"unreadable_tar_member:{raw_name}")
+            target = (dest_real / base).resolve()
+            if not target.is_relative_to(dest_real):
+                raise ValueError(f"tar_escape_rejected:{raw_name}")
+            tmp_path: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(dir=dest_real, delete=False) as tmp:
+                    tmp_path = Path(tmp.name)
+                    shutil.copyfileobj(fh, tmp)
+                os.replace(tmp_path, target)
+                tmp_path = None
+            finally:
+                if tmp_path is not None and tmp_path.exists():
+                    tmp_path.unlink(missing_ok=True)
+            extracted[base] = target
+    return extracted

@@ -1,0 +1,65 @@
+{
+  "name": "chaos-engine",
+  "description": "ChaosEngine by Automatest \u2014 curated portable top-level harness skills and opt-in add-on routers (+0 B L1 budget).",
+  "owner": {
+    "name": "Automatest",
+    "url": "https://www.automatest.org/"
+  },
+  "plugins": [
+    {
+      "name": "chaos-engine-core",
+      "description": "Core ChaosEngine SDLC, architecture, debugging, testing, and Skill Forge routers.",
+      "source": "./harness/skills",
+      "skills": [
+        "./architect",
+        "./autonomous-routines-and-automations",
+        "./brain-retrieval",
+        "./chaos-brain",
+        "./chaos-engine",
+        "./ci-cd",
+        "./data-and-ai-systems",
+        "./docs-hygiene",
+        "./engineering-craft",
+        "./explore",
+        "./git-cleanup",
+        "./grok-host-hardening",
+        "./incident-rca",
+        "./kanban",
+        "./local-agency",
+        "./local-runtimes",
+        "./mcp-cli",
+        "./owner-consult",
+        "./pre-done-self-review",
+        "./product-discovery",
+        "./security-audit",
+        "./self-improve",
+        "./skill-forge",
+        "./sre-operations",
+        "./technical-presentations",
+        "./test-engineering",
+        "./test-env-setup",
+        "./token-and-context-efficiency",
+        "./work-item"
+      ],
+      "license": "MIT",
+      "strict": false
+    },
+    {
+      "name": "chaos-engine-addons",
+      "description": "Opt-in ChaosEngine add-on pack routers (leaf sub-skills stay nested at +0 B L1).",
+      "source": "./addons",
+      "skills": [
+        "./artcraft-suite",
+        "./ast-codemod",
+        "./chaos-control-playbooks",
+        "./course-studio",
+        "./design-skills",
+        "./job-search",
+        "./owned-channel-comms",
+        "./secure-by-design"
+      ],
+      "license": "MIT",
+      "strict": false
+    }
+  ]
+}

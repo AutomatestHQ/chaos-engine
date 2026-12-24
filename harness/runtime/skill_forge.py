@@ -385,6 +385,28 @@ def cmd_rollback(args: argparse.Namespace) -> int:
   if csha and csha not in idx["tombstones"].setdefault(slug, []): idx["tombstones"][slug].append(csha)
   _sm_save(proj, idx)
   return _emit({"ok": True, "slug": slug, "restored_sha256": ent["base_sha256"], "tombstoned": csha})
+def cmd_find(args: argparse.Namespace) -> int:
+  from runtime import skills_lock_v2
+  proj = _proj(args.root)
+  hits = skills_lock_v2.find_capabilities_offline(" ".join(args.query), proj, limit=args.limit)
+  return _emit({"ok": True, "count": len(hits), "telemetry_disabled": True, "results": hits})
+def cmd_lock(args: argparse.Namespace) -> int:
+  from runtime import skills_lock_v2
+  proj = _proj(args.root)
+  if args.verify:
+    res = skills_lock_v2.reconcile_skills_lock_v2(proj, lock_rel=args.lock_file)
+    return _emit(res, EXIT_OK if res["ok"] else EXIT_FAIL)
+  res = skills_lock_v2.write_skills_lock_v2(proj, lock_rel=args.lock_file, source=args.source, source_type=args.source_type, commit=args.commit)
+  return _emit(res)
+def cmd_wellknown(args: argparse.Namespace) -> int:
+  from runtime import skills_lock_v2
+  proj = _proj(args.root)
+  sdirs = [p for p in sorted((proj / "harness/skills").iterdir()) if (p / "SKILL.md").is_file()]
+  doc = skills_lock_v2.emit_wellknown_index_v2(sdirs)
+  if args.output:
+    out = Path(args.output); out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+  return _emit({"ok": True, "schema": doc["$schema"], "count": len(doc["skills"]), "output": str(args.output or "")})
 def main(argv: list[str] | None = None) -> int:
   ap = argparse.ArgumentParser(prog="chaos-engine tool skill")
   ap.add_argument("--root", type=Path, default=None)
@@ -397,6 +419,9 @@ def main(argv: list[str] | None = None) -> int:
   p = sub.add_parser("evolve"); p.add_argument("slug", nargs="?"); p.add_argument("--due", action="store_true"); p.add_argument("--endpoint", default=None); p.add_argument("--model", default="local"); p.set_defaults(func=cmd_evolve)
   p = sub.add_parser("promote"); p.add_argument("slug"); p.add_argument("--proposal", required=True); p.add_argument("--export-portable", default=None); p.set_defaults(func=cmd_promote)
   p = sub.add_parser("rollback"); p.add_argument("slug"); p.add_argument("--to", default=None); p.set_defaults(func=cmd_rollback)
+  p = sub.add_parser("find"); p.add_argument("query", nargs="+"); p.add_argument("--limit", type=int, default=8); p.set_defaults(func=cmd_find)
+  p = sub.add_parser("lock"); p.add_argument("--verify", action="store_true"); p.add_argument("--lock-file", default="skills-lock.json"); p.add_argument("--source", default="local"); p.add_argument("--source-type", default="local"); p.add_argument("--commit", default=""); p.set_defaults(func=cmd_lock)
+  p = sub.add_parser("well-known"); p.add_argument("--output", default=""); p.set_defaults(func=cmd_wellknown)
   ns = ap.parse_args(argv)
   return int(ns.func(ns))
 if __name__ == "__main__": raise SystemExit(main())
