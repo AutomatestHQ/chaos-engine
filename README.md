@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/AutomatestHQ/chaos-engine/actions/workflows/ci.yml"><img src="https://github.com/AutomatestHQ/chaos-engine/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://docs.automatest.org/chaos/"><img src="https://img.shields.io/badge/docs-docs.automatest.org%2Fchaos-005596.svg" alt="ChaosEngine Docs"></a>
+  <a href="https://docs.automatest.org/chaos/"><img src="https://img.shields.io/badge/docs-docs.automatest.org%2Fchaos-00335C.svg" alt="ChaosEngine Docs"></a>
   <a href="https://docs.automatest.org/"><img src="https://img.shields.io/badge/portal-docs.automatest.org-00335C.svg" alt="Automatest Docs Portal"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-526378.svg" alt="License: MIT"></a>
   <a href="docs/brand/BRAND.md"><img src="https://img.shields.io/badge/brand-Caliber%20v2.0-C4162A.svg" alt="Brand: Caliber Design System v2.0"></a>

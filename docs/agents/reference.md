@@ -136,13 +136,13 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_DEBUG`|user|value|`unset`|Set to 1 to enabl…|[owner](../../installer/bootstrap_parts/06.py#L21)|
 |`CHAOS_ENGINE_DRAFT_SKILL_PRS`|user|opt-in|`unset`|Set to 1, with th…|[owner](../../harness/runtime/draft_skill_pr.py#L7)|
 |`CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL`|user|opt-in|`0`|When 1, true, yes…|[owner](../../harness/runtime/plan_gate.py#L19)|
-|`CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT`|user|opt-in|`unset`|Set to a truthy v…|[owner](../../harness/hooks/guard_parts/02.py#L1816)|
+|`CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT`|user|opt-in|`unset`|Set to a truthy v…|[owner](../../harness/hooks/guard_parts/02.py#L1819)|
 |`CHAOS_ENGINE_EXECUTION_MODE`|user|opt-in|`single`|Override delivery…|[owner](../../harness/hooks/delegation_gate_parts/01.py#L390)|
 |`CHAOS_ENGINE_EXTERNAL_BRAIN`|user|value|``|Root directory of…|[owner](../../harness/runtime/chaosbrain_heal.py#L688)|
 |`CHAOS_ENGINE_FILE_ISSUE`|user|value|`unset`|Set to 1 to enabl…|[owner](../../installer/bootstrap_parts/00.py#L1294)|
 |`CHAOS_ENGINE_FORCE_PATH_DIRS`|user|opt-in|`unset`|Set to 1 to treat…|[owner](../../harness/hooks/launch.js#L246)|
 |`CHAOS_ENGINE_FORCE_REPROVISION`|owner|opt-in|`unset`|Set to 1 to force…|[owner](../../harness/runtime/dependencies_parts/04.py#L1395)|
-|`CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER`|user|opt-in|`unset`|Set to 1 to extra…|[owner](../../harness/runtime/stores_parts/01.py#L500)|
+|`CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER`|user|opt-in|`unset`|Set to 1 to extra…|[owner](../../harness/runtime/stores_parts/01.py#L516)|
 |`CHAOS_ENGINE_HOOKS`|user|opt-out|`unset`|Set to off to dis…|[owner](../../harness/hooks/launch.js#L398)|
 |`CHAOS_ENGINE_HOOKS_DISABLE_OWNER_CODE`|user|opt-in|`0`|Require owner con…|[owner](../../harness/runtime/hooks_cli.py#L79)|
 |`CHAOS_ENGINE_HYPERLINKS`|user|value|`unset`|Set 0 or 1 to dis…|[owner](../../installer/bootstrap_parts/00.py#L983)|
@@ -157,7 +157,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_MEMORY`|user|opt-out|`unset`|Override or disab…|[owner](../../harness/runtime/retrieve_parts/00.py#L775)|
 |`CHAOS_ENGINE_MEMPALACE_BACKEND`|user|value|`unset`|Palace backend. h…|[owner](../../harness/runtime/stores_parts/00.py#L252)|
 |`CHAOS_ENGINE_MEMPALACE_MINE_CODE`|user|opt-in|`unset`|Set to 0 to keep…|[owner](../../harness/runtime/corpus_split.py#L27)|
-|`CHAOS_ENGINE_MODEL_SLOTS`|user|value|`unset`|Defers store refr…|[owner](../../harness/runtime/stores_parts/01.py#L1431)|
+|`CHAOS_ENGINE_MODEL_SLOTS`|user|value|`unset`|Defers store refr…|[owner](../../harness/runtime/stores_parts/01.py#L1447)|
 |`CHAOS_ENGINE_NO_INPUT`|user|value|`unset`|Set to 1 to disab…|[owner](../../installer/bootstrap_parts/02.py#L1792)|
 |`CHAOS_ENGINE_NO_OPTIMIZE`|owner|opt-in|`unset`|Set to 1 to skip…|[owner](../../installer/bootstrap_parts/05.py#L223)|
 |`CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR`|user|opt-in|`unset`|Set to 1 to force…|[owner](../../harness/runtime/user_layer.py#L1352)|

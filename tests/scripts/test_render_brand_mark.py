@@ -145,6 +145,7 @@ def test_symbol_paths_are_in_both_lockups() -> None:
 
 
 def test_wide_wordmark_and_hidpi_engine_match_generator() -> None:
+    import io
     symbol = MARK.load_layers(SVG.read_text(encoding="utf-8"))
     light = (brand_root(ROOT) / "lockup-light.svg").read_text(encoding="utf-8")
     table, row = MARK.scan_wordmark(symbol, light)
@@ -157,17 +158,76 @@ def test_wide_wordmark_and_hidpi_engine_match_generator() -> None:
     assert ui.BRAND_WORDMARK_ROW == row
     hidpi = load("ce_ui_hidpi_test", runtime_root(ROOT) / "ce_ui_hidpi.py")
     assert hidpi.CALIBER_GEOMETRY == "caliber-v1"
-    assert hidpi.detect_tier({"KITTY_WINDOW_ID": "1"}) == "kitty"
-    assert hidpi.detect_tier({"TERM_PROGRAM": "iTerm.app"}) == "iterm2"
-    assert hidpi.detect_tier({"TERM": "xterm-sixel"}) == "sixel"
-    assert hidpi.detect_tier({"COLORTERM": "truecolor"}) == "quadrant24"
-    assert hidpi.detect_tier({"NO_COLOR": "1"}) == "halfblock"
+    assert hidpi.detect_tier({"KITTY_WINDOW_ID": "1"}, tty=True) == "kitty"
+    assert hidpi.detect_tier({"TERM_PROGRAM": "iTerm.app"}, tty=True) == "iterm2"
+    assert hidpi.detect_tier({"TERM": "xterm-sixel"}, tty=True) == "sixel"
+    assert hidpi.detect_tier({"COLORTERM": "truecolor"}, tty=True) == "quadrant24"
+    # NO_COLOR, TERM=dumb, CHAOS_ENGINE_COLOR=never, CI, and non-TTY force halfblock + 0 ESC bytes
+    for env in (
+        {"NO_COLOR": "1", "KITTY_WINDOW_ID": "1", "COLORTERM": "truecolor"},
+        {"TERM": "dumb", "KITTY_WINDOW_ID": "1", "COLORTERM": "truecolor"},
+        {"CHAOS_ENGINE_COLOR": "never", "KITTY_WINDOW_ID": "1"},
+        {"CI": "true", "KITTY_WINDOW_ID": "1"},
+    ):
+        assert hidpi.detect_tier(env, tty=True) == "halfblock", env
+        assert "\x1b" not in hidpi.render_emblem(env, tty=True), env
+    non_tty_env = {"KITTY_WINDOW_ID": "1", "COLORTERM": "truecolor"}
+    assert hidpi.detect_tier(non_tty_env, stream=io.StringIO()) == "halfblock"
+    assert "\x1b" not in hidpi.render_emblem(non_tty_env, stream=io.StringIO())
+    assert "\x1b" not in hidpi.render_emblem(non_tty_env, tty=False)
     assert "\x1b_G" in hidpi.render_emblem(tier="kitty")
     assert "\x1b]1337;File=" in hidpi.render_emblem(tier="iterm2")
     assert "\x1bPq" in hidpi.render_emblem(tier="sixel")
     assert "38;2;196;22;42m" in hidpi.render_emblem(tier="quadrant24")
     assert MARK.main(["--check"]) == 0
     assert CALIBER_CHECK.main([]) == 0
+
+
+def test_caliber_brand_validator_rejects_spoofs_xss_alt_colors_and_unlisted_svgs(tmp_path) -> None:
+    import hashlib
+    import json
+    brand = tmp_path / "docs" / "brand"
+    pack = tmp_path / "addons" / "design-skills" / "brand"
+    brand.mkdir(parents=True)
+    pack.mkdir(parents=True)
+    pal = {
+        "schemaVersion": 4,
+        "colors": {
+            "calmCanvas": "#FFFFFF", "deepNavy": "#00335C", "kryptonSapphire": "#005596",
+            "cyberGarnet": "#C4162A", "anodizedTitanium": "#526378", "stealthObsidian": "#0F172A",
+        },
+    }
+    (brand / "palette.json").write_text(json.dumps(pal), encoding="utf-8")
+    good_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" data-geometry="caliber-v1"><path d="M0 0H10V10H0Z" fill="#00335C"/></svg>'
+
+    def _write_case(svg_text: str, *, extra_unlisted: bool = False) -> list[str]:
+        target = brand / "symbol-primary.svg"
+        target.write_text(svg_text, encoding="utf-8")
+        sha = hashlib.sha256(target.read_bytes()).hexdigest()
+        manifest = {"first_party": {"chaosengine": {"assets": {"symbol": {"path": "symbol-primary.svg", "viewBox": "0 0 10 10", "sha256": sha}}}}}
+        (brand / "brand-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (pack / "MANIFEST.json").write_text(json.dumps({"files": []}), encoding="utf-8")
+        extra = brand / "rogue.svg"
+        if extra_unlisted:
+            extra.write_text(good_svg, encoding="utf-8")
+        elif extra.exists():
+            extra.unlink()
+        return CALIBER_CHECK.audit_caliber_brand(tmp_path)
+
+    assert _write_case(good_svg) == []
+    # Comment spoof without root data-geometry attribute
+    spoof = '<!-- data-geometry="caliber-v1" --><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0H10V10H0Z" fill="#00335C"/></svg>'
+    assert any("data-geometry" in f for f in _write_case(spoof))
+    # Active <script> element
+    xss = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" data-geometry="caliber-v1"><script>alert(1)</script></svg>'
+    assert any("<script>" in f for f in _write_case(xss))
+    # 8-digit hex and rgb() Sapphire bypasses
+    hex8 = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" data-geometry="caliber-v1"><rect width="10" height="10" fill="#005596FF"/></svg>'
+    assert any("005596" in f for f in _write_case(hex8))
+    rgb = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" data-geometry="caliber-v1"><rect width="10" height="10" fill="rgb(0, 85, 150)"/></svg>'
+    assert any("005596" in f for f in _write_case(rgb))
+    # Unlisted SVG in docs/brand/
+    assert any("unlisted SVG" in f for f in _write_case(good_svg, extra_unlisted=True))
 
 
 def test_check_fails_when_the_checked_in_wordmark_drifts(tmp_path, monkeypatch) -> None:

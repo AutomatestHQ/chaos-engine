@@ -2,6 +2,7 @@
 from __future__ import annotations
 import base64
 import os
+import sys
 from typing import Mapping
 CALIBER_GEOMETRY = "caliber-v1"
 CALIBER_PALETTE = {"bg": "#FFFFFF", "titanium": "#526378", "navy": "#00335C", "garnet": "#C4162A"}
@@ -19,10 +20,26 @@ QUADRANT_GRID = (
     ('     ▀▀▀▀▀▀▘     ', '     nnnnnnn     '),
     ('                 ', '                 '),
 )
-def detect_tier(environ: Mapping[str, str] | None = None) -> str:
+def _is_tty(stream: object | None) -> bool:
+    target = sys.stdout if stream is None else stream
+    fn = getattr(target, "isatty", None)
+    try:
+        return bool(callable(fn) and fn())
+    except (OSError, ValueError):
+        return False
+def _color_disabled(env: Mapping[str, str], *, tty: bool) -> bool:
+    return bool(
+        env.get("NO_COLOR")
+        or env.get("TERM") == "dumb"
+        or env.get("CHAOS_ENGINE_COLOR") == "never"
+        or env.get("CI")
+        or not tty
+    )
+def detect_tier(environ: Mapping[str, str] | None = None, *, stream: object | None = None, tty: bool | None = None) -> str:
     """Select kitty, iterm2, sixel, quadrant24, or halfblock."""
     env = os.environ if environ is None else environ
-    if env.get("NO_COLOR") or env.get("TERM") == "dumb":
+    is_tty = _is_tty(stream) if tty is None else bool(tty)
+    if _color_disabled(env, tty=is_tty):
         return "halfblock"
     if env.get("KITTY_WINDOW_ID") or "kitty" in (env.get("TERM") or "").casefold():
         return "kitty"
@@ -42,11 +59,17 @@ def render_sixel() -> str:
     return "\x1bPq#0;2;100;100;100#1;2;32;39;47#2;2;0;20;36#3;2;77;9;16#0!32~-#1!10~#2!12~#3!10~\x1b\\"
 def render_quadrant24() -> str:
     return "\n".join("".join(f"{_BG}{_FG.get(m, '')}{g}\x1b[0m" for g, m in zip(gs, ms)) for gs, ms in QUADRANT_GRID)
-def render_emblem(environ: Mapping[str, str] | None = None, *, tier: str | None = None) -> str:
-    chosen = tier or detect_tier(environ)
+def render_emblem(environ: Mapping[str, str] | None = None, *, tier: str | None = None, stream: object | None = None, tty: bool | None = None) -> str:
+    env = os.environ if environ is None else environ
+    is_tty = _is_tty(stream) if tty is None else bool(tty)
+    disabled = _color_disabled(env, tty=is_tty)
+    if disabled and tier is None:
+        from runtime import ce_ui
+        return "\n".join(ce_ui.paint_mark_lines(ce_ui.BRAND_MARK_WIDE, level="none"))
+    chosen = tier or detect_tier(env, stream=stream, tty=is_tty)
     if chosen == "kitty": return render_kitty()
     if chosen == "iterm2": return render_iterm2()
     if chosen == "sixel": return render_sixel()
     if chosen == "quadrant24": return render_quadrant24()
     from runtime import ce_ui
-    return "\n".join(ce_ui.paint_mark_lines(ce_ui.BRAND_MARK_WIDE, level="16"))
+    return "\n".join(ce_ui.paint_mark_lines(ce_ui.BRAND_MARK_WIDE, level="none" if disabled else "16"))

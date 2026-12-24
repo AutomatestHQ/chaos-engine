@@ -254,6 +254,117 @@ class Issue1267UserScopeTests(unittest.TestCase):
             self.assertEqual(2, proc_proj.returncode, proc_proj.stdout + proc_proj.stderr)
             self.assertIn(".chaos-engine/tool.py", proc_proj.stdout)
 
+    def test_linked_worktree_cache_discovery_and_corrupt_graph_fail_closed(self) -> None:
+        """Stop hook finds primary worktree caches and fails closed on corrupt graph.json."""
+        guard = HARNESS / "hooks" / "guard.py"
+        rj = _load("ce_1267_rj_wt", HARNESS / "hooks" / "retrieve_justification.py")
+        import hashlib
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            user_dir = base / "user-data"
+            state_dir = base / "user-state"
+            (user_dir / "current").mkdir(parents=True, exist_ok=True)
+            (user_dir / "current" / "tool.py").write_text("# tool\n", encoding="utf-8")
+            (user_dir / "user-receipt.json").write_text('{"schemaVersion":1}\n', encoding="utf-8")
+            (base / "tmp").mkdir(exist_ok=True)
+
+            # Primary repo + linked worktree
+            primary = base / "primary"
+            _init_repo(primary)
+            wt = base / "linked-wt"
+            subprocess.run(["git", "worktree", "add", "-b", "wt-branch", str(wt)], cwd=primary, check=True, capture_output=True)
+            env_wt = {
+                **os.environ,
+                "CHAOS_ENGINE_USER_DIR": str(user_dir),
+                "CHAOS_ENGINE_STATE_DIR": str(state_dir),
+                "CHAOS_ENGINE_HOOK_LAYER": "user",
+                "CHAOS_ENGINE_PROJECT_DIR": str(wt),
+                "CHAOS_ENGINE_STORE_REGISTRY": str(base / "registry"),
+                "TMPDIR": str(base / "tmp"), "TEMP": str(base / "tmp"), "TMP": str(base / "tmp"),
+            }
+            env_wt.pop("CHAOS_ENGINE_TOOL_PY", None)
+
+            # 1) Cache under user data_dir for primary worktree
+            digest = hashlib.sha256(os.path.normcase(str(primary.resolve())).encode()).hexdigest()[:12]
+            data_graph = user_dir / "projects" / digest / "graphify-out" / "graph.json"
+            data_graph.parent.mkdir(parents=True, exist_ok=True)
+            data_graph.write_text(json.dumps({"nodes": [{"source_file": "src/booking.py"}]}) + "\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, env_wt, clear=False):
+                self.assertEqual("ok", rj.project_index_state(wt))
+
+            # 2) Cache under <primary>/graphify-out/graph.json also discovered & Stop blocks
+            data_graph.unlink()
+            prim_graph = primary / "graphify-out" / "graph.json"
+            prim_graph.parent.mkdir(parents=True, exist_ok=True)
+            prim_graph.write_text(json.dumps({"nodes": [{"source_file": "src/booking.py"}]}) + "\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, env_wt, clear=False):
+                self.assertEqual("ok", rj.project_index_state(wt))
+                rj._mark_session(wt, "s-wt-1267", owe=True)
+            proc_wt = subprocess.run(
+                [sys.executable, str(guard)],
+                input=json.dumps({"hook_event_name": "Stop", "cwd": str(wt), "session_id": "s-wt-1267", "stop_hook_active": False}),
+                text=True, capture_output=True, env=env_wt, check=False, timeout=30,
+            )
+            self.assertEqual(2, proc_wt.returncode, proc_wt.stdout + proc_wt.stderr)
+
+            # 3) Corrupt graph.json -> state == "corrupt" and Stop fails closed (exit 2, no cache-absent skip)
+            corrupt_repo = base / "repo-corrupt"
+            _init_repo(corrupt_repo)
+            (corrupt_repo / "graphify-out").mkdir(exist_ok=True)
+            (corrupt_repo / "graphify-out" / "graph.json").write_text("{broken json", encoding="utf-8")
+            env_c = {**env_wt, "CHAOS_ENGINE_PROJECT_DIR": str(corrupt_repo)}
+            with mock.patch.dict(os.environ, env_c, clear=False):
+                self.assertEqual("corrupt", rj.project_index_state(corrupt_repo))
+                rj._mark_session(corrupt_repo, "s-corrupt-1267", owe=True)
+            proc_c = subprocess.run(
+                [sys.executable, str(guard)],
+                input=json.dumps({"hook_event_name": "Stop", "cwd": str(corrupt_repo), "session_id": "s-corrupt-1267", "stop_hook_active": False}),
+                text=True, capture_output=True, env=env_c, check=False, timeout=30,
+            )
+            self.assertEqual(2, proc_c.returncode, proc_c.stdout + proc_c.stderr)
+            with mock.patch.dict(os.environ, env_c, clear=False):
+                outcomes = json.loads(rj.receipt_path(corrupt_repo).read_text(encoding="utf-8")).get("outcomes") or []
+            self.assertFalse(any(o.get("reason") == "graphify-cache-absent" for o in outcomes), outcomes)
+
+    def test_receipt_tool_security_and_windows_shim_precedence(self) -> None:
+        """_receipt_tool rejects stem mismatch, symlinks, UNC, metachars; checks shared receipt & prefers .exe on nt."""
+        stores = _load("ce_1267_stores_sec", HARNESS / "runtime" / "stores.py")
+        from runtime import dependencies as deps
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            proj = base / "proj"
+            proj.mkdir()
+            user_dir = base / "user-data"
+            bin_dir = base / "bin"
+            bin_dir.mkdir()
+            real_g = bin_dir / "graphify"
+            real_g.write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
+            real_g.chmod(0o755)
+            real_g_exe = bin_dir / "graphify.exe"
+            real_g_exe.write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
+            real_g_exe.chmod(0o755)
+            wrong_bin = bin_dir / "sh"
+            wrong_bin.write_text("#!/bin/sh\necho evil\n", encoding="utf-8")
+            wrong_bin.chmod(0o755)
+            sym_g = bin_dir / "sym" / "graphify"
+            sym_g.parent.mkdir()
+            sym_g.symlink_to(real_g)
+            env = {"CHAOS_ENGINE_USER_DIR": str(user_dir)}
+            for bad in (str(wrong_bin), str(sym_g), r"\\server\share\graphify.exe", str(bin_dir / "graphify&calc.cmd")):
+                _write_user_receipt(user_dir, {"graphify": bad})
+                with mock.patch.dict(os.environ, env, clear=False):
+                    self.assertIsNone(stores._receipt_tool("graphify", proj), bad)
+            # Shared account receipt fallback
+            shared_dir = base / "shared"
+            shared_receipt = _write_user_receipt(shared_dir, {"graphify": str(real_g)})
+            (user_dir / ".chaos-engine-dependencies.json").unlink()
+            with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(deps, "_shared_account_receipt", return_value=shared_receipt):
+                self.assertEqual(str(real_g.resolve()), stores._receipt_tool("graphify", proj))
+            # Windows extensionless shim order: .exe probed BEFORE extensionless shim
+            _write_user_receipt(user_dir, {"graphify": f"  {real_g}  "})
+            with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(stores, "_is_windows_platform", return_value=True):
+                self.assertEqual(str(real_g_exe.resolve()), stores._receipt_tool("graphify", proj))
+
 
 if __name__ == "__main__":
     unittest.main()

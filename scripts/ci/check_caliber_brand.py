@@ -14,6 +14,7 @@ Enforces:
 from __future__ import annotations
 
 import argparse
+import colorsys
 import hashlib
 import json
 import re
@@ -28,11 +29,91 @@ GARNET = "#C4162A"
 TITANIUM = "#526378"
 _PATH_CMD_RE = re.compile(r"[A-Za-z]")
 _ALLOWED_PATH_CMDS = frozenset("MLHVZ")
-_HEX_RE = re.compile(r"#[0-9A-Fa-f]{6}\b")
+_FORBIDDEN_TAGS = frozenset({"script", "foreignobject", "image", "iframe"})
+_HEX_RE = re.compile(r"(?<![0-9A-Za-z])#([0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})(?![0-9A-Za-z])")
+_RGB_RE = re.compile(r"rgba?\(\s*([0-9.]+%?)\s*[,\s]\s*([0-9.]+%?)\s*[,\s]\s*([0-9.]+%?)(?:[^)]*)\)", re.I)
+_HSL_RE = re.compile(r"hsla?\(\s*([0-9.]+)(?:deg)?\s*[,\s]\s*([0-9.]+)%\s*[,\s]\s*([0-9.]+)%(?:[^)]*)\)", re.I)
+_EXT_URI_RE = re.compile(r"https?://", re.I)
 
 
-def _svg_colors(text: str) -> set[str]:
-    return {m.group(0).upper() for m in _HEX_RE.finditer(text)}
+def _chan(token: str) -> int:
+    val = float(token[:-1]) * 2.55 if token.endswith("%") else float(token)
+    return max(0, min(255, int(round(val))))
+
+
+def _extract_colors(text: str) -> set[str]:
+    out: set[str] = set()
+    for m in _HEX_RE.finditer(text):
+        h = m.group(1).upper()
+        if len(h) == 3:
+            h = "".join(c * 2 for c in h)
+        elif len(h) == 8:
+            h = h[:6]
+        out.add(f"#{h}")
+    for m in _RGB_RE.finditer(text):
+        r, g, b = (_chan(m.group(i)) for i in (1, 2, 3))
+        out.add(f"#{r:02X}{g:02X}{b:02X}")
+    for m in _HSL_RE.finditer(text):
+        hue = (float(m.group(1)) % 360.0) / 360.0
+        sat = max(0.0, min(1.0, float(m.group(2)) / 100.0))
+        lit = max(0.0, min(1.0, float(m.group(3)) / 100.0))
+        r, g, b = colorsys.hls_to_rgb(hue, lit, sat)
+        out.add(f"#{int(round(r * 255)):02X}{int(round(g * 255)):02X}{int(round(b * 255)):02X}")
+    return out
+
+
+def _audit_svg_tree(svg: Path, root: Path, *, check_mlhvz: bool, is_shaft: bool) -> list[str]:
+    rel = svg.relative_to(root).as_posix()
+    findings: list[str] = []
+    text = svg.read_text(encoding="utf-8")
+    try:
+        tree = ET.fromstring(text)  # nosec B314 - repository brand SVGs only
+    except ET.ParseError as exc:
+        return [f"{rel}: invalid XML: {exc}"]
+    if tree.tag.rsplit("}", 1)[-1] != "svg":
+        findings.append(f"{rel}: root element is not <svg>")
+    if tree.attrib.get("data-geometry") != "caliber-v1":
+        findings.append(f'{rel}: root <svg> missing data-geometry="caliber-v1"')
+    if not (tree.attrib.get("viewBox") or "").strip():
+        findings.append(f"{rel}: root <svg> missing viewBox")
+    color_chunks: list[str] = []
+    for elem in tree.iter():
+        tag = elem.tag.rsplit("}", 1)[-1]
+        if tag.casefold() in _FORBIDDEN_TAGS:
+            findings.append(f"{rel}: forbidden SVG element <{tag}>")
+        if check_mlhvz and tag == "path":
+            d_attr = elem.attrib.get("d", "")
+            bad_cmds = {cmd for cmd in _PATH_CMD_RE.findall(d_attr) if cmd not in _ALLOWED_PATH_CMDS}
+            if bad_cmds:
+                findings.append(f"{rel}: non-MLHVZ path commands {sorted(bad_cmds)}")
+        for attr_k, attr_v in elem.attrib.items():
+            local_k = attr_k.rsplit("}", 1)[-1].casefold()
+            if local_k.startswith("on"):
+                findings.append(f"{rel}: forbidden event handler attribute {local_k}")
+            if "javascript:" in attr_v.casefold():
+                findings.append(f"{rel}: forbidden javascript: URI in {local_k}")
+            if _EXT_URI_RE.search(attr_v):
+                findings.append(f"{rel}: forbidden external URI in {local_k}")
+            color_chunks.append(attr_v)
+        for txt in (elem.text, elem.tail):
+            if txt:
+                if "javascript:" in txt.casefold():
+                    findings.append(f"{rel}: forbidden javascript: in <{tag}> text")
+                if _EXT_URI_RE.search(txt):
+                    findings.append(f"{rel}: forbidden external URI in <{tag}> text")
+                color_chunks.append(txt)
+    colors = _extract_colors("\n".join(color_chunks))
+    for legacy in LEGACY_HEX:
+        if legacy in colors:
+            findings.append(f"{rel}: legacy Quantum Mandate hex {legacy} found")
+    if is_shaft:
+        if GARNET in colors:
+            findings.append(f"{rel}: forbidden Cyber Garnet {GARNET} in SHAFT asset")
+        if TITANIUM in colors:
+            findings.append(f"{rel}: forbidden Anodized Titanium {TITANIUM} in SHAFT asset")
+    elif SAPPHIRE in colors:
+        findings.append(f"{rel}: forbidden Krypton Sapphire {SAPPHIRE} in Chaos* asset")
+    return findings
 
 
 def audit_caliber_brand(root: Path = ROOT) -> list[str]:
@@ -68,52 +149,16 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
     if not first_party_svgs:
         findings.append("no first-party SVGs found under docs/brand")
     for svg in first_party_svgs:
-        rel = svg.relative_to(root).as_posix()
-        text = svg.read_text(encoding="utf-8")
-        if 'data-geometry="caliber-v1"' not in text:
-            findings.append(f"{rel}: missing data-geometry=\"caliber-v1\"")
-        try:
-            tree = ET.fromstring(text)  # nosec B314 - repository brand SVGs only
-        except ET.ParseError as exc:
-            findings.append(f"{rel}: invalid XML: {exc}")
-            continue
-        for elem in tree.iter():
-            tag = elem.tag.rsplit("}", 1)[-1]
-            if tag == "path":
-                d_attr = elem.attrib.get("d", "")
-                bad_cmds = {cmd for cmd in _PATH_CMD_RE.findall(d_attr) if cmd not in _ALLOWED_PATH_CMDS}
-                if bad_cmds:
-                    findings.append(f"{rel}: non-MLHVZ path commands {sorted(bad_cmds)}")
-        colors = _svg_colors(text)
-        for legacy in LEGACY_HEX:
-            if legacy in colors:
-                findings.append(f"{rel}: legacy Quantum Mandate hex {legacy} found")
-        parts = svg.relative_to(brand_dir).parts
-        if parts[0] == "shaft":
-            if GARNET in colors:
-                findings.append(f"{rel}: forbidden Cyber Garnet {GARNET} in SHAFT asset")
-            if TITANIUM in colors:
-                findings.append(f"{rel}: forbidden Anodized Titanium {TITANIUM} in SHAFT asset")
-        else:
-            if SAPPHIRE in colors:
-                findings.append(f"{rel}: forbidden Krypton Sapphire {SAPPHIRE} in Chaos* asset")
+        is_shaft = svg.relative_to(brand_dir).parts[0] == "shaft"
+        findings.extend(_audit_svg_tree(svg, root, check_mlhvz=True, is_shaft=is_shaft))
 
-    # 3. Migrated docs/assets SVGs must also have 0% legacy hex and data-geometry="caliber-v1"
+    # 3. Migrated docs/assets SVGs must pass full XML/color/security audit too
     assets_dir = root / "docs" / "assets"
     if assets_dir.is_dir():
         for svg in sorted(assets_dir.glob("*.svg")):
-            rel = svg.relative_to(root).as_posix()
-            text = svg.read_text(encoding="utf-8")
-            if 'data-geometry="caliber-v1"' not in text:
-                findings.append(f"{rel}: missing data-geometry=\"caliber-v1\"")
-            colors = _svg_colors(text)
-            for legacy in LEGACY_HEX:
-                if legacy in colors:
-                    findings.append(f"{rel}: legacy hex {legacy} found")
-            if SAPPHIRE in colors:
-                findings.append(f"{rel}: forbidden Krypton Sapphire {SAPPHIRE} in ChaosEngine asset")
+            findings.extend(_audit_svg_tree(svg, root, check_mlhvz=False, is_shaft=False))
 
-    # 4. docs/brand/brand-manifest.json SHA-256 and viewBox parity
+    # 4. docs/brand/brand-manifest.json bidirectional SVG coverage, SHA-256 & XML viewBox parity
     manifest_path = brand_dir / "brand-manifest.json"
     if not manifest_path.is_file():
         findings.append("missing docs/brand/brand-manifest.json")
@@ -128,8 +173,10 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
         for client_key, client_val in (manifest.get("clients") or {}).items():
             if isinstance(client_val, dict):
                 entries.append((f"clients.{client_key}", client_val))
+        manifest_svgs: set[str] = set()
         for label, entry in entries:
-            rel_p = str(entry.get("path") or "")
+            rel_p = Path(str(entry.get("path") or "")).as_posix()
+            manifest_svgs.add(rel_p)
             target = brand_dir / rel_p
             if not target.is_file():
                 findings.append(f"brand-manifest:{label}: missing docs/brand/{rel_p}")
@@ -138,9 +185,16 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
             sha = hashlib.sha256(raw).hexdigest()
             if sha != entry.get("sha256"):
                 findings.append(f"brand-manifest:{label}: sha256 mismatch for {rel_p}")
-            vb_m = re.search(r'viewBox="([^"]+)"', raw.decode("utf-8", errors="replace"))
-            if not vb_m or vb_m.group(1) != entry.get("viewBox"):
+            try:
+                root_el = ET.fromstring(raw.decode("utf-8"))  # nosec B314
+                vb = root_el.attrib.get("viewBox")
+            except (UnicodeError, ET.ParseError):
+                vb = None
+            if vb != entry.get("viewBox"):
                 findings.append(f"brand-manifest:{label}: viewBox mismatch for {rel_p}")
+        disk_svgs = {p.relative_to(brand_dir).as_posix() for p in brand_dir.rglob("*.svg")}
+        for unlisted in sorted(disk_svgs - manifest_svgs):
+            findings.append(f"brand-manifest: unlisted SVG docs/brand/{unlisted}")
 
     # 5. addons/design-skills/brand 100% SHA-256 parity with docs/brand
     pack_manifest_path = pack_dir / "MANIFEST.json"

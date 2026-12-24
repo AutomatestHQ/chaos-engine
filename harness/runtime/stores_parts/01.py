@@ -299,8 +299,12 @@ def _recorded_tool(name: str) -> str | None:
   return resolve_greenlit_command(name)
  except (OSError, ValueError):
   return None
+_RECEIPT_UNSAFE = frozenset("&|<>^%!\r\n\x00")
+_WIN_SHIM_EXTS = (".exe", ".cmd", ".bat")
+def _is_windows_platform() -> bool:
+ return os.name == "nt"
 def _receipt_tool(name: str, project: Path | None = None) -> str | None:
- """Absolute executable from project or user-scope account dependency receipt (#1267)."""
+ """Absolute executable from project, shared, or user-scope account receipt (#1267)."""
  try:
   from runtime import dependencies as deps
  except ImportError:
@@ -310,11 +314,10 @@ def _receipt_tool(name: str, project: Path | None = None) -> str | None:
  except OSError:
   return None
  local = proj / deps.ACCOUNT_RECEIPT_NAME
- receipt_path: Path | None = None
  if local.is_file() and not deps.is_link_or_reparse(local):
-  receipt_path = local
+  receipt_path: Path | None = local
  else:
-  receipt_path = deps._user_account_receipt(proj)
+  receipt_path = deps._shared_account_receipt(proj) or deps._user_account_receipt(proj)
  if receipt_path is None:
   return None
  try:
@@ -324,22 +327,35 @@ def _receipt_tool(name: str, project: Path | None = None) -> str | None:
  commands = receipt.get("commands")
  if not isinstance(commands, dict):
   return None
- keys = (name, f"{name}.exe", f"{name}.cmd", f"{name}.bat")
- for key in keys:
-  raw = commands.get(key)
-  if not isinstance(raw, str) or not raw.strip():
+ want = name.casefold()
+ for key in (name, *(f"{name}{ext}" for ext in _WIN_SHIM_EXTS)):
+  raw_val = commands.get(key)
+  if not isinstance(raw_val, str):
+   continue
+  raw = raw_val.strip()
+  if not raw or raw.startswith(("\\\\", "//")) or any(ch in _RECEIPT_UNSAFE for ch in raw):
    continue
   if not Path(raw).is_absolute():
    continue
-  usable = deps.usable_executable(raw)
-  if usable:
-   return usable
-  if os.name == "nt":
-   for suffix in (".exe", ".cmd", ".bat"):
-    if not raw.lower().endswith(suffix):
-     usable = deps.usable_executable(raw + suffix)
-     if usable:
-      return usable
+  if _is_windows_platform() and not raw.lower().endswith(_WIN_SHIM_EXTS):
+   candidates = [raw + ext for ext in _WIN_SHIM_EXTS] + [raw]
+  else:
+   candidates = [raw]
+  for cand in candidates:
+   p = Path(cand)
+   if deps.is_link_or_reparse(p) or p.is_symlink():
+    continue
+   try:
+    resolved = p.resolve(strict=True)
+   except OSError:
+    continue
+   if deps.is_link_or_reparse(resolved) or resolved.is_symlink():
+    continue
+   if resolved.suffix.casefold() not in ("", *_WIN_SHIM_EXTS) or resolved.stem.casefold() != want:
+    continue
+   usable = deps.usable_executable(str(resolved))
+   if usable:
+    return usable
  return None
 def _store_tool(name: str, project: Path | None = None) -> str:
  """Prefer the path the installer greenlit or recorded in user receipt over PATH."""

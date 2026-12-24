@@ -401,6 +401,35 @@ def retrieve_receipt_field(text: str) -> str | None:
     if field.casefold().startswith("exempt(") and _OVERLAY_EXCUSE.search(text or ""):
         return None
     return field
+def _primary_worktree_root(project: Path) -> Path | None:
+    dot_git = Path(project) / ".git"
+    try:
+        if not dot_git.is_file():
+            return None
+        first = dot_git.read_text(encoding="utf-8", errors="ignore").splitlines()[0].strip()
+    except (OSError, IndexError):
+        return None
+    if not first.lower().startswith("gitdir:"):
+        return None
+    raw = first.split(":", 1)[1].strip()
+    if not raw:
+        return None
+    gitdir = Path(raw)
+    if not gitdir.is_absolute():
+        gitdir = (Path(project) / gitdir).resolve()
+    common_file = gitdir / "commondir"
+    if common_file.is_file():
+        try:
+            rel = common_file.read_text(encoding="utf-8", errors="ignore").strip()
+            common = Path(rel)
+            if not common.is_absolute():
+                common = (gitdir / common).resolve()
+            return common.parent
+        except OSError:
+            return None
+    if gitdir.parent.name == "worktrees" and gitdir.parent.parent.name == ".git":
+        return gitdir.parent.parent.parent
+    return None
 def _graph_json(project: Path) -> Path:
     configured = os.environ.get("CHAOS_ENGINE_GRAPHIFY_OUT")
     if configured:
@@ -408,15 +437,28 @@ def _graph_json(project: Path) -> Path:
     local = Path(project) / "graphify-out" / "graph.json"
     if local.is_file():
         return local
+    primary = _primary_worktree_root(project)
+    if primary is not None:
+        primary_local = primary / "graphify-out" / "graph.json"
+        if primary_local.is_file():
+            return primary_local
     mod = _user_paths_rj()
     if mod is not None and hasattr(mod, "data_dir"):
-        try:
-            digest = hashlib.sha256(os.path.normcase(str(Path(project).resolve())).encode()).hexdigest()[:12]
+        seen: set[str] = set()
+        for root_cand in (Path(project), primary):
+            if root_cand is None:
+                continue
+            try:
+                key = os.path.normcase(str(root_cand.resolve()))
+            except OSError:
+                continue
+            if key in seen:
+                continue
+            seen.add(key)
+            digest = hashlib.sha256(key.encode()).hexdigest()[:12]
             cand = mod.data_dir() / "projects" / digest / "graphify-out" / "graph.json"
             if cand.is_file():
                 return cand
-        except OSError:
-            pass
     return local
 def _node_path(node: object) -> str:
     if not isinstance(node, dict):
@@ -427,7 +469,7 @@ def _node_path(node: object) -> str:
             return value
     return ""
 def project_index_state(project: Path) -> str:
-    """`ok`, `missing`, or `no-project-index` when the graph holds only harness nodes."""
+    """`ok`, `missing`, `corrupt`, or `no-project-index` when the graph holds only harness nodes."""
     graph = _graph_json(project)
     try:
         stat = graph.stat()
@@ -440,8 +482,10 @@ def project_index_state(project: Path) -> str:
     try:
         payload = json.loads(graph.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError):
-        return "missing"
-    nodes = payload.get("nodes") if isinstance(payload, dict) else None
+        return "corrupt"
+    if not isinstance(payload, dict):
+        return "corrupt"
+    nodes = payload.get("nodes")
     nodes = nodes if isinstance(nodes, list) else []
     state = NO_PROJECT_INDEX
     for node in nodes:

@@ -182,11 +182,8 @@ class ChaosEngineHookTest(unittest.TestCase):
   self.assertNotIn("unsupported ChaosEngine tool",result.stderr)
  def test_file_read_without_store_citation_is_blocked(self):
   with _TD() as temporary:
-   (Path(temporary)/"graphify-out").mkdir()
-   (Path(temporary)/"graphify-out"/"graph.json").write_text('{"nodes":[{"id":"src/Foo.java::Foo","source_file":"src/Foo.java"}]}\n',encoding="utf-8")
    env={**isolated_session_environment(),"TMPDIR":temporary,"TEMP":temporary,"TMP":temporary}
    read=self.run_hook({"hook_event_name":"PreToolUse","tool_name":"Read","cwd":temporary,"session_id":"read-owed","tool_input":{"file_path":"src/Foo.java"},},env)
-   self.run_hook({"hook_event_name":"PreToolUse","tool_name":"Grep","cwd":temporary,"session_id":"read-owed","tool_input":{"pattern":"class","glob":"*.java"},},env)
    searched=self.run_hook({"hook_event_name":"PreToolUse","tool_name":"Grep","cwd":temporary,"session_id":"read-owed","tool_input":{"pattern":"class","glob":"*.java"},},env)
    stopped=self.run_hook({"hook_event_name":"Stop","cwd":temporary,"session_id":"read-owed","stop_hook_active":False,},env)
   self.assertEqual(0,read.returncode,read.stdout+read.stderr)
@@ -213,14 +210,8 @@ class ChaosEngineHookTest(unittest.TestCase):
   self.assertEqual([0,0,0,0,0],allowed)
   stop_reasons=[]
   with _TD() as temporary:
-   (Path(temporary)/"graphify-out").mkdir()
-   (Path(temporary)/"graphify-out"/"graph.json").write_text('{"nodes":[{"id":"src/Foo.java::Foo","source_file":"src/Foo.java"}]}\n',encoding="utf-8")
    for host,event in hosts:
     environment={**os.environ,"CHAOS_ENGINE_HOST":host,"TMPDIR":temporary,"TEMP":temporary,"TMP":temporary}
-    self.run_hook(
-    {**event,"cwd":temporary,"session_id":f"broad-{host}","tool_name":"Grep","tool_input":{"pattern":"class","glob":"*.java"},"toolArgs":{"pattern":"class","glob":"*.java"},},
-    environment,
-    )
     searched=self.run_hook(
     {**event,"cwd":temporary,"session_id":f"broad-{host}","tool_name":"Grep","tool_input":{"pattern":"class","glob":"*.java"},"toolArgs":{"pattern":"class","glob":"*.java"},},
     environment,
