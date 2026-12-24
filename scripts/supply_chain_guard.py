@@ -31,10 +31,43 @@ EXTRA = (
     ("SC12-PICKLE-WEIGHTS", re.compile(r"\.(?:ckpt|pth)\b")),
 )
 
+_NEG_DOC_LINE = re.compile(
+    r"(?i)\b(?:hazard|guard|warn(?:s|ing)?|avoid|never|reject|ban(?:ned)?|forbid(?:den)?|"
+    r"do\s+not|don'?t|deprecated|policy|sigill|prohibit(?:ed)?|block(?:ed)?|trap|non-?commercial)\b"
+)
+
+def _strip_reference_doc_examples(rel: str, text: str) -> str:
+    parts = Path(rel).parts
+    if Path(rel).suffix.casefold() != ".md" or "references" not in parts:
+        return text
+    out: list[str] = []
+    in_fence = False
+    in_hazard_table = False
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith(("```", "~~~")):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if s.startswith("|"):
+            if re.search(r"(?i)\b(?:hazard|guard|banned|rejected|avoid)\b", s):
+                in_hazard_table = True
+                continue
+            if in_hazard_table:
+                continue
+        else:
+            in_hazard_table = False
+        if _NEG_DOC_LINE.search(s):
+            continue
+        out.append(line)
+    return "\n".join(out)
+
 def extra_findings(rel: str, text: str) -> list[str]:
     found = []
+    body = _strip_reference_doc_examples(rel, text)
     for rid, rx in EXTRA:
-        if rx.search(text):
+        if rx.search(body):
             found.append(f"{rid}:{rel}")
     if "peak_vram_mib" in text:
         m = re.search(r"peak_vram_mib\"?\s*[:=]\s*(\d+)", text)
@@ -58,7 +91,7 @@ def scan(paths: list[Path]) -> list[str]:
                 continue
             found += extra_findings(rel, text)
             if path.name in {"model_manifest.json", "PROVENANCE.md"}:
-                need = ("code_spdx", "weights_spdx", "backbone_spdx", "hf_commit_sha40", "file_sha256", "format")
+                need = ("code_spdx", "weights_spdx", "tokenizer_spdx", "backbone_spdx", "hf_commit_sha40", "file_sha256", "format")
                 if any(k not in text for k in need):
                     found.append(f"SC12-TRIPLE-SPDX:{path.as_posix()}")
     return found

@@ -19,4 +19,10 @@ class GuardTests(unittest.TestCase):
         self.assertTrue(any("SC12-PARADEDB" in x for x in self._scan("m.sql", "CREATE EXTENSION pg_search;\n")))
         self.assertTrue(any("SC12-PHOENIX" in x for x in self._scan("r.txt", "arize-phoenix\n")))
         self.assertTrue(any("SC12-BEN3" in x for x in self._scan("m.md", "PramaLLC/BEN3\n")))
-        self.assertTrue(any("SC12-VRAM" in x for x in self._scan("model_manifest.json", '{"peak_vram_mib": 5110, "code_spdx":"MIT","weights_spdx":"MIT","backbone_spdx":"MIT","hf_commit_sha40":"%s","file_sha256":"%s","format":"onnx"}' % ("a"*40, "b"*64))))
+        self.assertTrue(any("SC12-VRAM" in x for x in self._scan("model_manifest.json", '{"peak_vram_mib": 5110, "code_spdx":"MIT","weights_spdx":"MIT","tokenizer_spdx":"MIT","backbone_spdx":"MIT","hf_commit_sha40":"%s","file_sha256":"%s","format":"onnx"}' % ("a"*40, "b"*64))))
+        self.assertTrue(any("SC12-TRIPLE-SPDX" in x for x in self._scan("model_manifest.json", '{"code_spdx":"MIT","weights_spdx":"MIT","backbone_spdx":"MIT","hf_commit_sha40":"%s","file_sha256":"%s","format":"onnx"}' % ("a"*40, "b"*64))))
+        with tempfile.TemporaryDirectory() as tmp:
+            ref = Path(tmp) / "references" / "hazards.md"
+            ref.parent.mkdir()
+            ref.write_text("# Guard\n| Hazard | Guard |\n| --- | --- |\n| pedalboard SIGILL | avoid pedalboard |\n```\nespeak-ng\n```\n", encoding="utf-8")
+            self.assertEqual([], guard.extra_findings(ref.as_posix(), ref.read_text(encoding="utf-8")))

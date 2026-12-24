@@ -1043,6 +1043,22 @@ def stores_command(installed_root: Path, arguments: list[str]) -> int:
         import json
         print(json.dumps(stores["store_coverage"](project), separators=(",", ":")))
         return 0
+    if action == "prune":
+        import json
+        rest = remaining[1:]
+        max_bytes = None
+        for i, tok in enumerate(rest):
+            if tok == "--max-gib" and i + 1 < len(rest):
+                max_bytes = int(max(0.05, float(rest[i + 1])) * 1024 * 1024 * 1024)
+            elif tok.startswith("--max-gib="):
+                max_bytes = int(max(0.05, float(tok.split("=", 1)[1])) * 1024 * 1024 * 1024)
+        rep = stores["prune_stores"](project, apply="--apply" in rest, dedup="--dedup" in rest, max_bytes=max_bytes)
+        if "--json" in rest:
+            print(json.dumps(rep, sort_keys=True))
+        else:
+            mode = "apply" if rep.get("applied") else "dry-run"
+            print(f"stores prune ({mode}): {rep.get('db_path')} dup={rep.get('duplicate_rows', 0)} evict={rep.get('retention_evict_rows', 0)} reclaimed={rep.get('reclaimed_bytes', 0)}B vacuumed={rep.get('vacuumed', False)}")
+        return 1 if rep.get("errors") else 0
     raise ValueError(f"unsupported stores command: {action}")
 def mempalace_mcp_arguments(installed_root: Path, arguments: list[str]) -> list[str]:
     """Resolve the one owned palace and return its native MCP arguments."""

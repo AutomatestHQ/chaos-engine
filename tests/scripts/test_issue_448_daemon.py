@@ -157,9 +157,12 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
         assert out2["conv"] == "" and out2["root_conv"] == ""
     finally:
         if proc.stdin is not None:
-            proc.stdin.write("\n")
-            proc.stdin.flush()
-            proc.stdin.close()
+            try:
+                proc.stdin.write("\n")
+                proc.stdin.flush()
+                proc.stdin.close()
+            except BrokenPipeError:
+                pass
         proc.wait(timeout=5)
     worker = hook_daemon.Worker(time.monotonic, hooks_dir=hooks_dir)
     for key, val in lineage.items():

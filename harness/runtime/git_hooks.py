@@ -665,9 +665,11 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
         return 0
     check_only = "--check" in arguments
     json_out = "--json" in arguments
-    remaining = [a for a in arguments if a not in {"--check", "--json"}]
+    prune_mp = "--prune-mempalace" in arguments
+    dedup_mp = "--dedup-mempalace" in arguments
+    remaining = [a for a in arguments if a not in {"--check", "--json", "--prune-mempalace", "--dedup-mempalace"}]
     if remaining:
-        print("usage: tool.py self-heal [--project DIR] [--check] [--json]", file=sys.stderr)
+        print("usage: tool.py self-heal [--project DIR] [--check] [--json] [--prune-mempalace] [--dedup-mempalace]", file=sys.stderr)
         return 2
     scope = "project" if (project / ".chaos-engine").is_dir() else "user"
     if not guard_source.is_file():
@@ -704,6 +706,12 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
         except Exception:
             orphan_healed = []
     result = dict(install_secret_guard(project, guard_source))
+    if prune_mp or dedup_mp:
+        try:
+            from runtime import stores as _st
+            result["mempalacePrune"] = _st.prune_stores(project, apply=True, dedup=dedup_mp)
+        except Exception as exc:
+            result["mempalacePrune"] = {"error": str(exc)}
     if orphan_healed:
         result["healedOrphanHooks"] = orphan_healed
     result.setdefault("scope", scope)

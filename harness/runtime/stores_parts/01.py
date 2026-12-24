@@ -713,6 +713,39 @@ def cleanup_store_snapshot(cwd: Path, common: Path) -> bool:
     except RuntimeError:
         pass
     return removed
+def filesystem_content_hash(root: Path, *, max_files: int = 20000) -> str:
+    """Deterministic SHA-256 fallback over regular non-hidden workspace files (#1211)."""
+    base = Path(root).resolve()
+    h = hashlib.sha256()
+    seen = 0
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = sorted(d for d in dirnames if d not in {".git", "__pycache__", "node_modules", ".chaos-engine-state"})
+        for fname in sorted(filenames):
+            if seen >= max_files:
+                return h.hexdigest()
+            fpath = Path(dirpath) / fname
+            if fpath.is_symlink() or not fpath.is_file():
+                continue
+            try:
+                rel = fpath.relative_to(base).as_posix()
+                st = fpath.stat()
+                h.update(f"{rel}\0{st.st_size}\0{st.st_mtime_ns}\n".encode("utf-8", errors="replace"))
+                seen += 1
+            except OSError:
+                continue
+    return h.hexdigest()
+def safe_git_tree_hash(cwd: Path, rev: str = "HEAD") -> str:
+    """Resolve tree hash via git read-tree/ls-tree, falling back cleanly to filesystem hash (#1211)."""
+    try:
+        out = _git(cwd, "ls-tree", f"{rev}^{{tree}}")
+        if out.strip():
+            return hashlib.sha256(out.encode("utf-8", errors="replace")).hexdigest()
+    except RuntimeError:
+        pass
+    return filesystem_content_hash(cwd)
+def _is_tree_read_error(exc: Exception) -> bool:
+    low = str(exc).casefold()
+    return "unable to read tree" in low or "read-tree" in low or "ls-tree" in low
 def ensure_store_snapshot(cwd: Path, common: Path, revision: str) -> Path:
     """Check out ``revision`` in the one reused snapshot.
     A fresh temporary directory on every refresh gives every file a new
@@ -727,7 +760,13 @@ def ensure_store_snapshot(cwd: Path, common: Path, revision: str) -> Path:
         raise RuntimeError("invalid store revision")
     is_full_hex = len(rev) == 40 and all(c in "0123456789abcdefABCDEF" for c in rev)
     commit_rev = rev if (is_full_hex or rev.endswith("^{commit}")) else f"{rev}^{{commit}}"
-    target_sha = rev.lower() if is_full_hex else _git(cwd, "rev-parse", "--verify", commit_rev)
+    try:
+        target_sha = rev.lower() if is_full_hex else _git(cwd, "rev-parse", "--verify", commit_rev)
+    except RuntimeError as exc:
+        if _is_tree_read_error(exc):
+            _stderr_note(f"stores: tree-read fallback to filesystem hash ({filesystem_content_hash(cwd)[:12]})")
+            return cwd
+        raise
     if (snapshot / ".git").exists():
         current = _git(snapshot, "rev-parse", "HEAD")
         if current != target_sha or _snapshot_dirty(snapshot):
@@ -735,6 +774,9 @@ def ensure_store_snapshot(cwd: Path, common: Path, revision: str) -> Path:
                 _git(snapshot, "checkout", "--force", "--detach", target_sha)
             except RuntimeError as exc:
                 _stderr_note(f"stores: snapshot checkout failed for {target_sha[:12]}: {str(exc).splitlines()[0][:160]}")
+                if _is_tree_read_error(exc):
+                    _stderr_note(f"stores: tree-read fallback to filesystem hash ({filesystem_content_hash(cwd)[:12]})")
+                    return cwd
                 raise
             _git(snapshot, "clean", "-fdq")
         return snapshot
@@ -744,6 +786,9 @@ def ensure_store_snapshot(cwd: Path, common: Path, revision: str) -> Path:
     try:
         _git(cwd, "worktree", "add", "--detach", str(snapshot), target_sha)
     except RuntimeError as exc:
+        if _is_tree_read_error(exc):
+            _stderr_note(f"stores: tree-read fallback to filesystem hash ({filesystem_content_hash(cwd)[:12]})")
+            return cwd
         _stderr_note(f"stores: worktree add failed for {target_sha[:12]}: {str(exc).splitlines()[0][:160]}; pruning and retrying")
         _git(cwd, "worktree", "prune")
         if snapshot.exists():
@@ -752,6 +797,8 @@ def ensure_store_snapshot(cwd: Path, common: Path, revision: str) -> Path:
             _git(cwd, "worktree", "add", "--detach", str(snapshot), target_sha)
         except RuntimeError as retry_exc:
             _stderr_note(f"stores: worktree add retry failed for {target_sha[:12]}: {str(retry_exc).splitlines()[0][:160]}")
+            if _is_tree_read_error(retry_exc):
+                return cwd
             raise
     return snapshot
 def incremental_mine_paths(snapshot: Path, previous: str | None, revision: str) -> list[str] | None:
@@ -1916,6 +1963,19 @@ def _prune_palace_drawers(cwd: Path) -> None:
         module.prune_mempalace_drawers(cwd)
     except (OSError, RuntimeError, sqlite3.Error):
         return
+def prune_stores(
+    cwd: Path,
+    *,
+    apply: bool = False,
+    dedup: bool = False,
+    max_bytes: int | None = None,
+) -> dict[str, object]:
+    """Run opt-in MemPalace SQLite dedup, retention, and incremental/VACUUM INTO compaction (#1244)."""
+    if apply:
+        _prune_palace_drawers(cwd)
+    palace = resolve_palace(cwd)
+    sp = _ce_load_module("chaos_engine_state_prune_stores", Path(__file__).resolve().with_name("state_prune.py"))
+    return sp.prune_mempalace_sqlite(palace / "sqlite_exact.sqlite3", apply=apply, dedup=dedup, max_bytes=max_bytes)
 def ensure_knowledge_graph(palace: Path) -> Path:
     """Project-local knowledge graph beside the palace drawers database."""
     return _init_knowledge_graph_db(palace)

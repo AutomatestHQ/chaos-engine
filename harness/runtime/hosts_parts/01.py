@@ -701,11 +701,20 @@ def same_path(left: object, right: Path) -> bool:
         return os.path.normcase(str(Path(left).resolve())) == os.path.normcase(str(right.resolve()))
     except OSError:
         return False
-def activation_contract(project: Path) -> tuple[Path, str, str, str]:
+def client_marketplaces_root(target_root: Path | None = None) -> Path:
+    """Resolve the client-marketplaces parent under *target_root* or configured data root (#1243)."""
+    if target_root is not None:
+        base = Path(target_root).resolve()
+    elif override := os.environ.get("CHAOS_ENGINE_MARKETPLACES_ROOT", "").strip():
+        base = Path(override).resolve()
+    else:
+        base = maven_tools_data_root().resolve()
+    return base / "ChaosEngine/client-marketplaces"
+def activation_contract(project: Path, *, target_root: Path | None = None) -> tuple[Path, str, str, str]:
     project = project.resolve()
     digest = hashlib.sha256(os.path.normcase(str(project)).encode()).hexdigest()[:12]
     marketplace_name = f"chaos-engine-{digest}"
-    root = maven_tools_data_root() / "ChaosEngine/client-marketplaces" / marketplace_name
+    root = client_marketplaces_root(target_root) / marketplace_name
     manifest_path = project / "plugins/chaos-engine/.codex-plugin/plugin.json"
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))

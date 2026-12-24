@@ -151,6 +151,11 @@ _HOST_CHOICES: tuple[str, ...] = (
 )
 _EXCLUDED_BOT_SKILLS = frozenset({"grok_bot_skill", "ce-bot-router"})
 _HOST_ONLY_FM_KEYS = ("permissions", "disable-model-invocation", "argument-hint", "compatibility")
+_HOST_PRESERVE_FM_KEYS: dict[str, frozenset[str]] = {
+    "claude": frozenset({"disable-model-invocation", "user-invocable"}),
+    "copilot": frozenset({"disable-model-invocation", "user-invocable"}),
+    "cursor": frozenset({"disable-model-invocation"}),
+}
 _VERB_PREFIXES = frozenset({
     "analyze", "apply", "audit", "build", "check", "compile", "configure", "create",
     "debug", "deploy", "design", "detect", "diagnose", "enforce", "explore", "export",
@@ -197,7 +202,10 @@ def _dump_frontmatter(fm: dict[str, Any]) -> str:
     except Exception:
         out: list[str] = []
         for k, v in fm.items():
-            out.append(f"{k}: {json.dumps(v)}" if isinstance(v, (str, list, dict)) else f"{k}: {v}")
+            if isinstance(v, bool):
+                out.append(f"{k}: {'true' if v else 'false'}")
+            else:
+                out.append(f"{k}: {json.dumps(v)}" if isinstance(v, (str, list, dict)) else f"{k}: {v}")
         return "\n".join(out)
 def codex_verb_domain_slug(slug: str) -> str:
     """Ensure Codex v0.176.0+ self-triggering verb-domain skill naming."""
@@ -208,7 +216,11 @@ def codex_verb_domain_slug(slug: str) -> str:
     if first in _VERB_PREFIXES:
         return clean
     return f"run-{clean}"[:64].rstrip("-")
-def _codex_openai_yaml(slug: str, description: str) -> str:
+def _truthy_fm_flag(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    return str(val or "").strip().strip("\"'").casefold() in {"true", "yes", "on"}
+def _codex_openai_yaml(slug: str, description: str, *, disable_model_invocation: bool = False) -> str:
     display = " ".join(part.capitalize() for part in slug.split("-") if part) or "ChaosEngine Skill"
     short_desc = re.sub(r"\s+", " ", description or f"Run {display} workflow cleanly.").strip()
     if len(short_desc) > 120:
@@ -219,14 +231,19 @@ def _codex_openai_yaml(slug: str, description: str) -> str:
             "short_description": short_desc,
             "default_prompt": f"Use ${slug} when the task requires {short_desc}",
         },
-        "policy": {"allow_implicit_invocation": True},
+        "policy": {"allow_implicit_invocation": not bool(disable_model_invocation)},
     }
     return _dump_frontmatter(payload) + "\n"
-def _sanitize_skill_frontmatter(text: str, *, slug: str, host: str) -> tuple[str, str, str]:
+def _sanitize_skill_frontmatter(text: str, *, slug: str, host: str | None = None) -> tuple[str, str, str]:
     """CE-SKILL-04: strip host-only FM keys, ensure valid quoted YAML, return (new_text, final_slug, desc)."""
     fm, body = _extract_frontmatter(text)
+    preserve = _HOST_PRESERVE_FM_KEYS.get(host or "", frozenset())
     for key in _HOST_ONLY_FM_KEYS:
-        fm.pop(key, None)
+        if key not in preserve:
+            fm.pop(key, None)
+    for bkey in ("disable-model-invocation", "user-invocable"):
+        if bkey in fm and str(fm[bkey]).strip().strip("\"'").casefold() in {"true", "false", "yes", "no", "on", "off"}:
+            fm[bkey] = _truthy_fm_flag(fm[bkey])
     raw_name = str(fm.get("name") or slug).strip().strip("\"'")
     final_slug = codex_verb_domain_slug(raw_name) if host == "codex" else raw_name
     desc = str(fm.get("description") or f"ChaosEngine {final_slug} skill.").strip()
@@ -363,9 +380,13 @@ def _export_skill_dir(
     skill_md = dest_dir / "SKILL.md"
     final_slug = slug
     desc = ""
+    disable_model_invocation = False
     if skill_md.is_file():
+        raw_skill_text = skill_md.read_text(encoding="utf-8", errors="replace")
+        raw_fm, _ = _extract_frontmatter(raw_skill_text)
+        disable_model_invocation = _truthy_fm_flag(raw_fm.get("disable-model-invocation"))
         sanitized, final_slug, desc = _sanitize_skill_frontmatter(
-            skill_md.read_text(encoding="utf-8", errors="replace"),
+            raw_skill_text,
             slug=slug,
             host=host,
         )
@@ -375,7 +396,10 @@ def _export_skill_dir(
     if host == "codex":
         agents_dir = dest_dir / "agents"
         agents_dir.mkdir(parents=True, exist_ok=True)
-        (agents_dir / "openai.yaml").write_text(_codex_openai_yaml(final_slug, desc), encoding="utf-8")
+        (agents_dir / "openai.yaml").write_text(
+            _codex_openai_yaml(final_slug, desc, disable_model_invocation=disable_model_invocation),
+            encoding="utf-8",
+        )
     _enforce_file_cap(dest_dir)
     return final_slug
 def _cluster_for_skill(repo: Path, slug: str) -> str:

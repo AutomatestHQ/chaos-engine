@@ -413,7 +413,8 @@ const fallbackRuleset = cfg.fallbackRuleset || ((m) => {
     (modeThesis ? '\n\n' + modeThesis : '');
 });
 
-const SWITCH_LINE = 'Switch: /caveman, /ultracave, /megacave. Off: "stop caveman" or "normal mode".';
+// Retired ultracave skill routes to caveman/SKILL.md (level="ultra") (#1241).
+const SWITCH_LINE = 'Switch: /caveman, /caveman ultra (/ultracave), /megacave. Off: "stop caveman" or "normal mode".';
 
 // Without a skill file (standalone hook install without skills dir) the body is
 // caveman-config's fallback ruleset: thesis, rule headlines, the mode's thesis.

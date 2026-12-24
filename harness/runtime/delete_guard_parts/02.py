@@ -999,7 +999,7 @@ def _positional_shell_invocation(rest: list[str], cwd: Path) -> tuple[Path | Non
     raw = Path(os.path.expanduser(candidate))
     path = raw if raw.is_absolute() else (cwd / raw)
     try:
-        if path.is_symlink() or not path.is_file():
+        if not path.is_file():  # #1240: follow symlinked .sh scripts (Path.is_file() follows valid symlinks; loops/broken return False)
             return None, "", []
         if path.stat().st_size > 256 * 1024:
             return None, "", []

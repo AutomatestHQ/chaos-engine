@@ -277,7 +277,9 @@ function parseModeChange(promptRaw, options) {
       return { action: 'set', mode: 'compress' };
     }
     const own = /^activate (ultracave|megacave) mode\b/.exec(prompt);
-    if (own) return { action: 'set', mode: own[1] };
+    if (own) return own[1] === 'ultracave'
+      ? { action: 'set', mode: 'ultracave', skill: 'caveman', level: 'ultra' }
+      : { action: 'set', mode: own[1] };
     const tpl = /^activate caveman mode:[ \t]*(\S*)/.exec(firstLine);
     if (tpl) return resolveModeArg(tpl[1], getDefaultMode);
   }
@@ -315,7 +317,10 @@ function parseModeChange(promptRaw, options) {
     const arg = normalizeModeArg(parts[1]);
     if (arg === 'off' || arg === 'stop' || arg === 'disable') return { action: 'clear' };
     if (arg === 'status') return { action: 'status' };
-    return { action: 'set', mode: MODE_COMMANDS[cmd] };
+    const resolved = MODE_COMMANDS[cmd];
+    return resolved === 'ultracave'
+      ? { action: 'set', mode: 'ultracave', skill: 'caveman', level: 'ultra' }
+      : { action: 'set', mode: resolved };
   }
   if (prompt.startsWith('/caveman')) {
     const arg = parts[1] || '';

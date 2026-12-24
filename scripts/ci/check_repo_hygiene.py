@@ -83,7 +83,7 @@ _LEGACY_LINE_CEILINGS = {
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
-# 2026-12-23 (pr-1245): Measured census 20903979, 96213 B slack after lossless AST-identical pruning + #1249
+# 2026-12-24 (ce-w0): Measured census 20953101, 47091 B slack after compact pruning for #1246, #1257, #1262.
 SIZE_CAP = 15 * 1024 * 1024 + 5148 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -722,6 +722,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"size_slack: {size_slack}")
     if size_slack < 32768:
         print(f"warning: size_slack < 32768 ({size_slack} B)")
+    elif size_slack < 50000:
+        print(f"warning: pre-commit byte-delta slack tight ({size_slack} B < 50000 B before SIZE_CAP={SIZE_CAP})")
     tool_path = tool_entry(root)
     if tool_path.is_file():
         tool_lines = len(_read(tool_path).splitlines())
