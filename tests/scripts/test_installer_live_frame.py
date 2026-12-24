@@ -300,14 +300,14 @@ def test_mark_aspect_is_within_ten_percent_of_the_symbol() -> None:
     layers = MARK.load_layers((brand_root(ROOT) / "symbol-primary.svg").read_text(encoding="utf-8"))
     left, top, right, bottom = MARK.ink_box(layers)
     ink = (right - left) / (bottom - top)
-    assert abs(ink - 0.80) / 0.80 < 0.05
+    assert abs(ink - 0.96) / 0.96 < 0.05
     for rows, cols in (MARK.WIDE, MARK.STACK):
         screen_ratio = cols / (rows * 2)
         assert abs(screen_ratio - ink) / ink <= 0.10
     assert len(UI.BRAND_MARK_WIDE) == MARK.WIDE[0] == 9
-    assert len(UI.BRAND_MARK_WIDE[0][0]) == MARK.WIDE[1] == 15
+    assert len(UI.BRAND_MARK_WIDE[0][0]) == MARK.WIDE[1] == 17
     assert len(UI.BRAND_MARK_STACK) == MARK.STACK[0] == 9
-    assert len(UI.BRAND_MARK_STACK[0][0]) == MARK.STACK[1] == 15
+    assert len(UI.BRAND_MARK_STACK[0][0]) == MARK.STACK[1] == 17
     assert len(BOOTSTRAP.BRAND_MARK_WIDE) == 9
     assert len(BOOTSTRAP.BRAND_MARK_STACK) == 9
 def test_bootstrap_has_no_return_break_or_continue_in_finally() -> None:

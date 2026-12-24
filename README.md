@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/brand/lockup-light.svg">
-    <img alt="ChaosEngine Quantum Mandate lockup" src="docs/brand/lockup-light.svg" width="720">
+    <img alt="ChaosEngine Caliber Design System horizontal lockup" src="docs/brand/lockup-light.svg" width="720">
   </picture>
 </p>
 
@@ -15,11 +15,11 @@
 
 <p align="center">
   <a href="https://github.com/AutomatestHQ/chaos-engine/actions/workflows/ci.yml"><img src="https://github.com/AutomatestHQ/chaos-engine/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://docs.automatest.org/chaos/"><img src="https://img.shields.io/badge/docs-docs.automatest.org%2Fchaos-2F7DFF.svg" alt="ChaosEngine Docs"></a>
-  <a href="https://docs.automatest.org/"><img src="https://img.shields.io/badge/portal-docs.automatest.org-0969da.svg" alt="Automatest Docs Portal"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="docs/brand/BRAND.md"><img src="https://img.shields.io/badge/brand-Quantum%20Mandate-FF3B4D.svg" alt="Brand: Quantum Mandate"></a>
-  <a href="https://www.automatest.org/"><img src="https://img.shields.io/badge/by-Automatest-10141C.svg" alt="By Automatest"></a>
+  <a href="https://docs.automatest.org/chaos/"><img src="https://img.shields.io/badge/docs-docs.automatest.org%2Fchaos-005596.svg" alt="ChaosEngine Docs"></a>
+  <a href="https://docs.automatest.org/"><img src="https://img.shields.io/badge/portal-docs.automatest.org-00335C.svg" alt="Automatest Docs Portal"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-526378.svg" alt="License: MIT"></a>
+  <a href="docs/brand/BRAND.md"><img src="https://img.shields.io/badge/brand-Caliber%20v2.0-C4162A.svg" alt="Brand: Caliber Design System v2.0"></a>
+  <a href="https://www.automatest.org/"><img src="https://img.shields.io/badge/by-Automatest-00335C.svg" alt="By Automatest"></a>
 </p>
 
 Most AI coding setups rely on copy-pasted `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules` files that dump **40–50 KB** into every turn, drift across teammates' tools, and silently lose authority when context fills up.

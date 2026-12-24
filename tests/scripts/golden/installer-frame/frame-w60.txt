@@ -1,14 +1,14 @@
 ===== start
 
-    ▄▄▄▄ █
-  ▄█████ █ ▄▄▄
-▄███▀▀   █ ▀███
-███▀     ▀█ ▄▄
-███    ██ █ ▀▀
-███▄     ▄█ ▀▀
-▀███▄▄   █  ███
-  ▀█████ █ ██▀
-    ▀▀▀▀ █
+   ▄██████ ███▄
+ ▄████████ █████▄
+████▀        ████
+████   ▄██▄
+████   █████
+████   ▀██▀
+████▄        ████
+ ▀██████████████▀
+   ▀██████████▀
 ChaosEngine 2.20261223.22
 Project    /tmp/ce-frame-project
 Source     AutomatestHQ/chaos-engine@main
@@ -23,15 +23,15 @@ Source     AutomatestHQ/chaos-engine@main
 
 ===== note-commit
 
-    ▄▄▄▄ █
-  ▄█████ █ ▄▄▄
-▄███▀▀   █ ▀███
-███▀     ▀█ ▄▄
-███    ██ █ ▀▀
-███▄     ▄█ ▀▀
-▀███▄▄   █  ███
-  ▀█████ █ ██▀
-    ▀▀▀▀ █
+   ▄██████ ███▄
+ ▄████████ █████▄
+████▀        ████
+████   ▄██▄
+████   █████
+████   ▀██▀
+████▄        ████
+ ▀██████████████▀
+   ▀██████████▀
 ChaosEngine 2.20261223.22
 Project    /tmp/ce-frame-project
 Source     AutomatestHQ/chaos-engine@main
@@ -47,15 +47,15 @@ Commit     abababababab
 
 ===== complete-resolve
 
-    ▄▄▄▄ █
-  ▄█████ █ ▄▄▄
-▄███▀▀   █ ▀███
-███▀     ▀█ ▄▄
-███    ██ █ ▀▀
-███▄     ▄█ ▀▀
-▀███▄▄   █  ███
-  ▀█████ █ ██▀
-    ▀▀▀▀ █
+   ▄██████ ███▄
+ ▄████████ █████▄
+████▀        ████
+████   ▄██▄
+████   █████
+████   ▀██▀
+████▄        ████
+ ▀██████████████▀
+   ▀██████████▀
 ChaosEngine 2.20261223.22
 Project    /tmp/ce-frame-project
 Source     AutomatestHQ/chaos-engine@main
@@ -70,15 +70,15 @@ Commit     abababababab
 
 ===== begin-download
 
-    ▄▄▄▄ █
-  ▄█████ █ ▄▄▄
-▄███▀▀   █ ▀███
-███▀     ▀█ ▄▄
-███    ██ █ ▀▀
-███▄     ▄█ ▀▀
-▀███▄▄   █  ███
-  ▀█████ █ ██▀
-    ▀▀▀▀ █
+   ▄██████ ███▄
+ ▄████████ █████▄
+████▀        ████
+████   ▄██▄
+████   █████
+████   ▀██▀
+████▄        ████
+ ▀██████████████▀
+   ▀██████████▀
 ChaosEngine 2.20261223.22
 Project    /tmp/ce-frame-project
 Source     AutomatestHQ/chaos-engine@main
@@ -95,15 +95,15 @@ Commit     abababababab
 
 ===== detail
 
-    ▄▄▄▄ █
-  ▄█████ █ ▄▄▄
-▄███▀▀   █ ▀███
-███▀     ▀█ ▄▄
-███    ██ █ ▀▀
-███▄     ▄█ ▀▀
-▀███▄▄   █  ███
-  ▀█████ █ ██▀
-    ▀▀▀▀ █
+   ▄██████ ███▄
+ ▄████████ █████▄
+████▀        ████
+████   ▄██▄
+████   █████
+████   ▀██▀
+████▄        ████
+ ▀██████████████▀
+   ▀██████████▀
 ChaosEngine 2.20261223.22
 Project    /tmp/ce-frame-project
 Source     AutomatestHQ/chaos-engine@main
@@ -120,15 +120,15 @@ Commit     abababababab
 
 ===== complete-download
 
-    ▄▄▄▄ █
-  ▄█████ █ ▄▄▄
-▄███▀▀   █ ▀███
-███▀     ▀█ ▄▄
-███    ██ █ ▀▀
-███▄     ▄█ ▀▀
-▀███▄▄   █  ███
-  ▀█████ █ ██▀
-    ▀▀▀▀ █
+   ▄██████ ███▄
+ ▄████████ █████▄
+████▀        ████
+████   ▄██▄
+████   █████
+████   ▀██▀
+████▄        ████
+ ▀██████████████▀
+   ▀██████████▀
 ChaosEngine 2.20261223.22
 Project    /tmp/ce-frame-project
 Source     AutomatestHQ/chaos-engine@main
@@ -143,15 +143,15 @@ Commit     abababababab
 
 ===== complete-core
 
-    ▄▄▄▄ █
-  ▄█████ █ ▄▄▄
-▄███▀▀   █ ▀███
-███▀     ▀█ ▄▄
-███    ██ █ ▀▀
-███▄     ▄█ ▀▀
-▀███▄▄   █  ███
-  ▀█████ █ ██▀
-    ▀▀▀▀ █
+   ▄██████ ███▄
+ ▄████████ █████▄
+████▀        ████
+████   ▄██▄
+████   █████
+████   ▀██▀
+████▄        ████
+ ▀██████████████▀
+   ▀██████████▀
 ChaosEngine 2.20261223.22
 Project    /tmp/ce-frame-project
 Source     AutomatestHQ/chaos-engine@main
@@ -166,15 +166,15 @@ Commit     abababababab
 
 ===== provision-detail
 
-    ▄▄▄▄ █
-  ▄█████ █ ▄▄▄
-▄███▀▀   █ ▀███
-███▀     ▀█ ▄▄
-███    ██ █ ▀▀
-███▄     ▄█ ▀▀
-▀███▄▄   █  ███
-  ▀█████ █ ██▀
-    ▀▀▀▀ █
+   ▄██████ ███▄
+ ▄████████ █████▄
+████▀        ████
+████   ▄██▄
+████   █████
+████   ▀██▀
+████▄        ████
+ ▀██████████████▀
+   ▀██████████▀
 ChaosEngine 2.20261223.22
 Project    /tmp/ce-frame-project
 Source     AutomatestHQ/chaos-engine@main
@@ -192,15 +192,15 @@ Commit     abababababab
 ===== stray-stderr
 injected-provision-note
 
-    ▄▄▄▄ █
-  ▄█████ █ ▄▄▄
-▄███▀▀   █ ▀███
-███▀     ▀█ ▄▄
-███    ██ █ ▀▀
-███▄     ▄█ ▀▀
-▀███▄▄   █  ███
-  ▀█████ █ ██▀
-    ▀▀▀▀ █
+   ▄██████ ███▄
+ ▄████████ █████▄
+████▀        ████
+████   ▄██▄
+████   █████
+████   ▀██▀
+████▄        ████
+ ▀██████████████▀
+   ▀██████████▀
 ChaosEngine 2.20261223.22
 Project    /tmp/ce-frame-project
 Source     AutomatestHQ/chaos-engine@main
@@ -218,15 +218,15 @@ Commit     abababababab
 ===== shrink
 injected-provision-note
 
-    ▄▄▄▄ █
-  ▄█████ █ ▄▄▄
-▄███▀▀   █ ▀███
-███▀     ▀█ ▄▄
-███    ██ █ ▀▀
-███▄     ▄█ ▀▀
-▀███▄▄   █  ███
-  ▀█████ █ ██▀
-    ▀▀▀▀ █
+   ▄██████ ███▄
+ ▄████████ █████▄
+████▀        ████
+████   ▄██▄
+████   █████
+████   ▀██▀
+████▄        ████
+ ▀██████████████▀
+   ▀██████████▀
 ChaosEngine 2.20261223.22
 Project    /tmp/ce-frame-project
 Source     AutomatestHQ/chaos-engine@main
@@ -242,15 +242,15 @@ Commit     abababababab
 ===== grow
 injected-provision-note
 
-    ▄▄▄▄ █
-  ▄█████ █ ▄▄▄
-▄███▀▀   █ ▀███
-███▀     ▀█ ▄▄
-███    ██ █ ▀▀
-███▄     ▄█ ▀▀
-▀███▄▄   █  ███
-  ▀█████ █ ██▀
-    ▀▀▀▀ █
+   ▄██████ ███▄
+ ▄████████ █████▄
+████▀        ████
+████   ▄██▄
+████   █████
+████   ▀██▀
+████▄        ████
+ ▀██████████████▀
+   ▀██████████▀
 ChaosEngine 2.20261223.22
 Project    /tmp/ce-frame-project
 Source     AutomatestHQ/chaos-engine@main
@@ -267,15 +267,15 @@ Commit     abababababab
 ===== fail
 injected-provision-note
 
-    ▄▄▄▄ █
-  ▄█████ █ ▄▄▄
-▄███▀▀   █ ▀███
-███▀     ▀█ ▄▄
-███    ██ █ ▀▀
-███▄     ▄█ ▀▀
-▀███▄▄   █  ███
-  ▀█████ █ ██▀
-    ▀▀▀▀ █
+   ▄██████ ███▄
+ ▄████████ █████▄
+████▀        ████
+████   ▄██▄
+████   █████
+████   ▀██▀
+████▄        ████
+ ▀██████████████▀
+   ▀██████████▀
 ChaosEngine 2.20261223.22
 Project    /tmp/ce-frame-project
 Source     AutomatestHQ/chaos-engine@main

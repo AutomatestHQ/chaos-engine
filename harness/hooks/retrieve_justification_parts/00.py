@@ -158,6 +158,7 @@ _RECEIPT_FIELD = _LazyPattern(
     r"(?mi)^\s*(?:[-*]\s*)?retrieve:\s*(used|skipped\([^)\n]+\)|exempt\(harness\))\s*$"
 )
 NO_PROJECT_INDEX = "no-project-index"
+GRAPHIFY_CACHE_ABSENT = "graphify-cache-absent"
 SESSION_TTL_SECONDS = 12 * 60 * 60
 _ANONYMOUS_SESSION = "anonymous"
 RETRIEVE_COMMAND = (
@@ -401,10 +402,22 @@ def retrieve_receipt_field(text: str) -> str | None:
         return None
     return field
 def _graph_json(project: Path) -> Path:
-    import os
     configured = os.environ.get("CHAOS_ENGINE_GRAPHIFY_OUT")
-    base = Path(configured) if configured else Path(project) / "graphify-out"
-    return base / "graph.json"
+    if configured:
+        return Path(configured) / "graph.json"
+    local = Path(project) / "graphify-out" / "graph.json"
+    if local.is_file():
+        return local
+    mod = _user_paths_rj()
+    if mod is not None and hasattr(mod, "data_dir"):
+        try:
+            digest = hashlib.sha256(os.path.normcase(str(Path(project).resolve())).encode()).hexdigest()[:12]
+            cand = mod.data_dir() / "projects" / digest / "graphify-out" / "graph.json"
+            if cand.is_file():
+                return cand
+        except OSError:
+            pass
+    return local
 def _node_path(node: object) -> str:
     if not isinstance(node, dict):
         return ""

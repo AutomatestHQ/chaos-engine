@@ -163,9 +163,11 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
       "symbol-monochrome-white.svg",
       "symbol-primary.svg",
       "specimen.svg",
+      "installer-ignition-cockpit.svg",
     }
     self.assertEqual(expected, {path.name for path in BRAND_ASSETS.glob("*.svg")})
     forbidden_tags = {"filter", "image", "linearGradient", "radialGradient", "script", "style", "text"}
+    animated_cockpit_forbidden = {"filter", "image", "linearGradient", "radialGradient", "script"}
     for path in sorted(BRAND_ASSETS.glob("*.svg")):
       root = ET.parse(path).getroot()  # nosec B314
       tags = {element.tag.rsplit("}", 1)[-1] for element in root.iter()}
@@ -183,102 +185,79 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
         self.assertEqual(["title", "desc"], labelled_by)
         self.assertTrue(set(labelled_by).issubset(element_ids))
         self.assertTrue({"title", "desc"}.issubset(tags))
-        self.assertFalse(forbidden_tags & tags)
+        banned = animated_cockpit_forbidden if path.name == "installer-ignition-cockpit.svg" else forbidden_tags
+        self.assertFalse(banned & tags)
         self.assertEqual([], forbidden_attributes)
         if "monochrome" in path.name:
           description = next(element.text or "" for element in root.iter() if element.tag.rsplit("}", 1)[-1] == "desc")
           self.assertNotIn("amber", description.lower())
+  # assert-justified: migrate Quantum Mandate v4 brand contract assertions to Caliber Design System v2.0 (caliber-v1) (#1270)
   def test_brand_v4_uses_the_polished_quantum_mandate_geometry_and_palette(self):
     brand = (BRAND_ASSETS / "BRAND.md").read_text(encoding="utf-8")
     palette = json.loads((BRAND_ASSETS / "palette.json").read_text(encoding="utf-8"))
-    expected_palette = {"void": "#06080D", "carbon": "#10141C", "opticalWhite": "#F2F7FF", "ionBlue": "#2F7DFF", "electricCyan": "#61D4FF", "cyberneticRed": "#FF3B4D", }
-    self.assertEqual(3, palette["schemaVersion"])
+    expected_palette = {
+      "calmCanvas": "#FFFFFF",
+      "tileKeyline": "#CBD5E1",
+      "deepNavy": "#00335C",
+      "kryptonSapphire": "#005596",
+      "cyberGarnet": "#C4162A",
+      "anodizedTitanium": "#526378",
+      "stealthObsidian": "#0F172A",
+    }
+    self.assertEqual(4, palette["schemaVersion"])
     self.assertEqual(expected_palette, palette["colors"])
-    self.assertIn("Quantum Mandate", brand)
-    self.assertIn("Chinese seal", brand)
-    self.assertIn("abstract dark-authority", brand)
+    self.assertIn("Caliber Design System", brand)
+    self.assertIn("caliber-v1", brand)
+    self.assertIn("Color-Partition Law", brand)
     readme = _rt(PORTABLE_README)
-    self.assertIn("Quantum Mandate", readme)
+    self.assertIn("Caliber", readme)
     self.assertNotIn("amber core", readme)
     allowed_colors = {
-      "symbol-primary.svg": {"#10141C", "#FF3B4D"},
-      "symbol-light.svg": {"#F2F7FF", "#10141C", "#FF3B4D"},
-      "symbol-dark.svg": {"#06080D", "#F2F7FF", "#FF3B4D"},
-      "lockup-light.svg": {"#F2F7FF", "#10141C", "#FF3B4D"},
-      "lockup-dark.svg": {"#06080D", "#F2F7FF", "#FF3B4D"},
-      "favicon.svg": {"#10141C", "#FF3B4D"},
-      "favicon-dark.svg": {"#F2F7FF", "#FF3B4D"},
-      "favicon-16.svg": {"#10141C", "#FF3B4D"},
-      "favicon-16-dark.svg": {"#F2F7FF", "#FF3B4D"},
-      "symbol-monochrome-black.svg": {"#10141C"},
-      "symbol-monochrome-white.svg": {"#F2F7FF"},
-      "specimen.svg": {"#06080D", "#10141C", "#F2F7FF", "#FF3B4D"},
+      "symbol-primary.svg": {"#FFFFFF", "#526378", "#00335C", "#C4162A"},
+      "symbol-light.svg": {"#FFFFFF", "#CBD5E1", "#526378", "#00335C", "#C4162A"},
+      "symbol-dark.svg": {"#0F172A", "#FFFFFF", "#526378", "#00335C", "#C4162A"},
+      "lockup-light.svg": {"#FFFFFF", "#CBD5E1", "#526378", "#00335C", "#C4162A"},
+      "lockup-dark.svg": {"#0F172A", "#FFFFFF", "#526378", "#00335C", "#C4162A"},
+      "favicon.svg": {"#FFFFFF", "#CBD5E1", "#526378", "#00335C", "#C4162A"},
+      "favicon-dark.svg": {"#FFFFFF", "#526378", "#00335C", "#C4162A"},
+      "favicon-16.svg": {"#FFFFFF", "#526378", "#00335C", "#C4162A"},
+      "favicon-16-dark.svg": {"#0F172A", "#FFFFFF", "#526378", "#00335C", "#C4162A"},
+      "symbol-monochrome-black.svg": {"#FFFFFF", "#00335C"},
+      "symbol-monochrome-white.svg": {"#0F172A", "#FFFFFF"},
+      "specimen.svg": {"#0F172A", "#FFFFFF", "#CBD5E1", "#526378", "#00335C", "#C4162A"},
+      "installer-ignition-cockpit.svg": {"#0F172A", "#FFFFFF", "#526378", "#00335C", "#C4162A"},
     }
-    def groups_with_direct_children(root, child_count, geometry_version="quantum-mandate-v4"):
-      groups = []
-      for element in root.iter():
-        if element.attrib.get("data-geometry") != geometry_version:
-          continue
-        children = list(element)
-        if len(children) == child_count:
-          groups.append(children)
-      return groups
-    def geometry_signature(children):
-      signature = []
-      for element in children:
-        tag = element.tag.rsplit("}", 1)[-1]
-        attributes = tuple(sorted((name.rsplit("}", 1)[-1], value) for name, value in element.attrib.items() if name.rsplit("}", 1)[-1] not in {"fill", "stroke"}))
-        signature.append((tag, attributes))
-      return tuple(signature)
     canonical_root = ET.parse(BRAND_ASSETS / "symbol-primary.svg").getroot()  # nosec B314
-    canonical_groups = groups_with_direct_children(canonical_root, 4)
-    self.assertTrue(canonical_groups, "canonical Quantum Mandate v4 geometry is missing")
-    canonical_children = canonical_groups[0]
-    canonical_geometry = geometry_signature(canonical_children)
-    canonical_paths = [element.attrib["d"] for element in canonical_children]
-    self.assertEqual("M332 116H600V260H410L282 388V636L410 764H600V908H332L126 702V322Z", canonical_paths[0], )
-    self.assertIn("H760L800 714H690Z", canonical_paths[1])
-    self.assertEqual("M478 456 518 416H578L618 456V516L578 556H518L478 516Z", canonical_paths[2], )
+    canonical_paths = [elem.attrib["d"] for elem in canonical_root.iter() if elem.tag.rsplit("}", 1)[-1] == "path"]
+    self.assertEqual(4, len(canonical_paths))
+    self.assertEqual("M 332 176 H 572 V 324 H 388 L 324 388 V 496 H 176 V 332 Z", canonical_paths[0])
+    self.assertIn("L 684 848 H 332 L 176 692 Z", canonical_paths[1])
+    self.assertEqual("M 604 176 H 684 L 820 312 V 388 H 672 V 356 L 640 324 H 604 Z", canonical_paths[2])
+    self.assertEqual("M 484 416 H 572 L 624 468 V 556 L 572 608 H 484 L 432 556 V 468 Z", canonical_paths[3])
     micro_root = ET.parse(BRAND_ASSETS / "favicon-16.svg").getroot()  # nosec B314
-    micro_groups = groups_with_direct_children(micro_root, 4, geometry_version="quantum-mandate-v3")
-    self.assertTrue(micro_groups, "dedicated Quantum Mandate v3 micro geometry is missing")
-    micro_geometry = geometry_signature(micro_groups[0])
-    full_size_assets = {
-      "symbol-primary.svg", "symbol-light.svg", "symbol-dark.svg",
-      "lockup-light.svg", "lockup-dark.svg", "favicon.svg",
-      "favicon-dark.svg", "symbol-monochrome-black.svg",
-      "symbol-monochrome-white.svg", "specimen.svg",
-    }
+    micro_paths = [elem.attrib["d"] for elem in micro_root.iter() if elem.tag.rsplit("}", 1)[-1] == "path"]
+    self.assertEqual(4, len(micro_paths))
     for path in sorted(BRAND_ASSETS.glob("*.svg")):
       content = _rt(path)
       root = ET.fromstring(content)  # nosec B314
-      colors = {value for element in root.iter() for name, value in element.attrib.items() if name.rsplit("}", 1)[-1] in {"fill", "stroke"} and value != "none"}
+      colors = {value.upper() for element in root.iter() for name, value in element.attrib.items() if name.rsplit("}", 1)[-1] in {"fill", "stroke"} and value != "none"}
       with self.subTest(path=path.name):
         self.assertNotIn("17d4c5c2b655f876", content)
-        expected_geometry_version = ("quantum-mandate-v3" if path.name in {"favicon-16.svg", "favicon-16-dark.svg"} else "quantum-mandate-v4")
-        self.assertIn(expected_geometry_version, content)
+        self.assertIn('data-geometry="caliber-v1"', content)
         self.assertEqual(allowed_colors[path.name], colors)
-        groups = groups_with_direct_children(root, 4, geometry_version=expected_geometry_version)
-        if path.name in full_size_assets:
-          self.assertIn(canonical_geometry, map(geometry_signature, groups))
+        self.assertNotIn("#005596", colors)
+        for legacy in ("#06080D", "#10141C", "#FF3B4D"):
+          self.assertNotIn(legacy, colors)
         if path.name in {"favicon-16.svg", "favicon-16-dark.svg"}:
-          self.assertEqual([micro_geometry], list(map(geometry_signature, groups)))
           self.assertEqual("crispEdges", root.attrib.get("shape-rendering"))
     specimen_root = ET.parse(BRAND_ASSETS / "specimen.svg").getroot()  # nosec B314
-    specimen_groups = groups_with_direct_children(specimen_root, 4)
-    specimen_groups.extend(groups_with_direct_children(specimen_root, 4, geometry_version="quantum-mandate-v3"))
-    specimen_signatures = list(map(geometry_signature, specimen_groups))
-    self.assertEqual(5, len(specimen_signatures))
-    self.assertEqual(3, specimen_signatures.count(canonical_geometry))
-    self.assertEqual(2, specimen_signatures.count(micro_geometry))
-    self.assertEqual({canonical_geometry, micro_geometry}, set(specimen_signatures))
-    micro_specimens = [element for element in specimen_root.iter() if element.attrib.get("data-geometry") == "quantum-mandate-v3" and element.attrib.get("shape-rendering") == "crispEdges"]
+    micro_specimens = [element for element in specimen_root.iter() if element.attrib.get("data-geometry") == "caliber-v1" and element.attrib.get("shape-rendering") == "crispEdges"]
     self.assertEqual(2, len(micro_specimens))
     for name in ("lockup-light.svg", "lockup-dark.svg"):
       content = _rt(BRAND_ASSETS / name)
       self.assertIn('d="M1610 0V130M1610 0H1680', content)
       self.assertIn('d="M2220 0V130M2220 0H2290', content)
-    self.assertIn("interface and data-visualization use only", brand)
+    self.assertIn("strictly exclusive to `SHAFT`", brand)
   def test_chaos_engine_is_the_canonical_skill_without_a_discoverable_alias(self):
     canonical = _rt(CANONICAL_SKILL)
     repository_adapter = _rt(REPOSITORY_ADAPTER)

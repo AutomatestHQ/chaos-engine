@@ -117,6 +117,8 @@ class StopOnceTest(unittest.TestCase):
             tool = project / ".chaos-engine" / "tool.py"
             tool.parent.mkdir(parents=True)
             tool.write_text(HIDDEN, encoding="utf-8")
+            (project / "graphify-out").mkdir()
+            (project / "graphify-out" / "graph.json").write_text('{"nodes":[{"id":"src/A.java::A","source_file":"src/A.java"}]}\n', encoding="utf-8")
             _run({"hook_event_name": "PreToolUse", "tool_name": "Grep", "cwd": str(project), "session_id": "retrieve-once", "tool_input": {"pattern": "class", "glob": "*.java"}, }, environment)
             first = _run({"hook_event_name": "Stop", "cwd": str(project), "session_id": "retrieve-once", "stop_hook_active": False, }, environment)
             second = _run({"hook_event_name": "Stop", "cwd": str(project), "session_id": "retrieve-once", "stop_hook_active": False, }, environment)
@@ -156,6 +158,8 @@ class StopOnceTest(unittest.TestCase):
                 tool = project / ".chaos-engine" / "tool.py"
                 tool.parent.mkdir(parents=True)
                 tool.write_text(HIDDEN, encoding="utf-8")
+                (project / "graphify-out").mkdir()
+                (project / "graphify-out" / "graph.json").write_text('{"nodes":[{"id":"src/A.java::A","source_file":"src/A.java"}]}\n', encoding="utf-8")
                 if first_project is None:
                     first_project = project
                 _run({"hook_event_name": "PreToolUse", "tool_name": "Grep", "cwd": str(project), "session_id": "shared-session", "tool_input": {"pattern": "class", "glob": "*.java"}, }, environment)
@@ -219,6 +223,8 @@ class StopOnceTest(unittest.TestCase):
             tool = project / ".chaos-engine" / "tool.py"
             tool.parent.mkdir(parents=True)
             tool.write_text(HIDDEN, encoding="utf-8")
+            (project / "graphify-out").mkdir()
+            (project / "graphify-out" / "graph.json").write_text('{"nodes":[{"id":"src/A.java::A","source_file":"src/A.java"}]}\n', encoding="utf-8")
             target = project / "src" / "Scratch.java"
             target.parent.mkdir(parents=True)
             target.write_text("class Scratch {}\n", encoding="utf-8")

@@ -299,11 +299,56 @@ def _recorded_tool(name: str) -> str | None:
   return resolve_greenlit_command(name)
  except (OSError, ValueError):
   return None
-def _store_tool(name: str) -> str:
- """Prefer the path the installer greenlit over an older copy on PATH."""
+def _receipt_tool(name: str, project: Path | None = None) -> str | None:
+ """Absolute executable from project or user-scope account dependency receipt (#1267)."""
+ try:
+  from runtime import dependencies as deps
+ except ImportError:
+  return None
+ try:
+  proj = (project if project is not None else Path.cwd()).absolute()
+ except OSError:
+  return None
+ local = proj / deps.ACCOUNT_RECEIPT_NAME
+ receipt_path: Path | None = None
+ if local.is_file() and not deps.is_link_or_reparse(local):
+  receipt_path = local
+ else:
+  receipt_path = deps._user_account_receipt(proj)
+ if receipt_path is None:
+  return None
+ try:
+  receipt = deps.read_account_receipt(proj, path=receipt_path)
+ except (OSError, ValueError):
+  return None
+ commands = receipt.get("commands")
+ if not isinstance(commands, dict):
+  return None
+ keys = (name, f"{name}.exe", f"{name}.cmd", f"{name}.bat")
+ for key in keys:
+  raw = commands.get(key)
+  if not isinstance(raw, str) or not raw.strip():
+   continue
+  if not Path(raw).is_absolute():
+   continue
+  usable = deps.usable_executable(raw)
+  if usable:
+   return usable
+  if os.name == "nt":
+   for suffix in (".exe", ".cmd", ".bat"):
+    if not raw.lower().endswith(suffix):
+     usable = deps.usable_executable(raw + suffix)
+     if usable:
+      return usable
+ return None
+def _store_tool(name: str, project: Path | None = None) -> str:
+ """Prefer the path the installer greenlit or recorded in user receipt over PATH."""
  recorded = _recorded_tool(name)
  if recorded:
   return recorded
+ from_receipt = _receipt_tool(name, project)
+ if from_receipt:
+  return from_receipt
  found = shutil.which(name)
  if found:
   return found
@@ -315,6 +360,12 @@ def _store_tool(name: str) -> str:
  raise RuntimeError(
   f"{name} is not recorded by the installer and is not on PATH"
  )
+def _resolve_store_tool(name: str, project: Path | None = None) -> str:
+ """Call ``_store_tool`` with *project* while staying compatible with 1-arg test mocks."""
+ try:
+  return _store_tool(name, project)
+ except TypeError:
+  return _store_tool(name)
 def _store_argv(executable: str, args: list[str]) -> list[str]:
  """Cross-platform argv. Windows ``.cmd`` launchers need ``cmd /c``."""
  if os.name == "nt" and executable.lower().endswith((".cmd", ".bat")):
@@ -343,7 +394,7 @@ def _refresh_graphify(
     ``scratch`` remains the caller's cleanup directory and is not the extract out dir.
     """
  del scratch
- graphify = _store_tool("graphify")
+ graphify = _resolve_store_tool("graphify", cwd)
  target = resolve_graph_out(cwd)
  staging = target.parent / ".graphify-staging"
  if staging.exists():
@@ -1008,7 +1059,7 @@ def _refresh_mempalace(
 ) -> None:
  """Mine the stable snapshot, drop deleted files, and stamp the revision."""
  _prune_palace_drawers(cwd)
- mempalace = _store_tool("mempalace")
+ mempalace = _resolve_store_tool("mempalace", cwd)
  palace = resolve_palace(cwd)
  palace_watch = [
   palace / "sqlite_exact.sqlite3",
@@ -1138,7 +1189,7 @@ def _refresh_memory(
    raise RuntimeError(".memory/config.json is missing; run `memory init` first")
   return
  try:
-  memory = _store_tool("memory")
+  memory = _resolve_store_tool("memory", primary)
  except RuntimeError:
   if explicit:
    raise

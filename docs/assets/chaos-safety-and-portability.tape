@@ -1,3 +1,4 @@
+# Caliber Design System v2.0 (caliber-v1) TUI Emblem Demo
 Output docs/assets/chaos-safety-and-portability.gif
 Output docs/assets/chaos-safety-and-portability.webm
 
@@ -9,9 +10,12 @@ Set Height 540
 Set Padding 20
 Set TypingSpeed 32ms
 
-Type "# 1. Zero-git-noise user install + 10-host doctor check"
+Type "# 1. Zero-git-noise user install + Caliber TUI emblem + 10-host doctor check"
 Enter
 Sleep 400ms
+Type "python3 -c 'import harness.runtime.ce_ui as u; print(\"\\n\".join(u.paint_mark_lines(u.BRAND_MARK_WIDE, level=\"truecolor\")))'"
+Enter
+Sleep 1600ms
 Type "curl -fsSL https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh | bash"
 Enter
 Sleep 2500ms

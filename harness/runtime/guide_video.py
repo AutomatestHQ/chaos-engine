@@ -25,16 +25,18 @@ SCHEMA_VERSION = "ce-web-flow/v1"
 TARGET_LUFS = -16
 _QUANTUM_MANDATE_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 2400 1024" '
-    'role="img" aria-label="ChaosEngine Quantum Mandate intro slate">'
-    '<rect width="2400" height="1024" fill="#06080D"/>'
-    '<g transform="translate(70 120) scale(.76)" data-geometry="quantum-mandate-v4">'
-    '<path d="M332 116H600V260H410L282 388V636L410 764H600V908H332L126 702V322Z" fill="#F2F7FF"/>'
-    '<path d="M690 160L812 184 900 272V362H770L690 288ZM690 420H838V500H690ZM690 548H838V628H690ZM690 686H900V778L810 868H690V754H760L800 714H690Z" fill="#F2F7FF"/>'
-    '<path d="M478 456 518 416H578L618 456V516L578 556H518L478 516Z" fill="#FF3B4D"/>'
-    '<path d="M612 82 662 32V344L716 398V610L662 664V944L612 994V640L666 586V422L612 368Z" fill="#F2F7FF"/>'
+    'data-geometry="caliber-v1" data-product="chaos-engine" role="img" aria-label="ChaosEngine Caliber intro slate">'
+    '<rect width="2400" height="1024" fill="#0F172A"/>'
+    '<g transform="translate(70 120) scale(.76)" data-geometry="caliber-v1" data-product="chaos-engine">'
+    '<rect width="1024" height="1024" rx="220" fill="#FFFFFF"/>'
+    '<path fill="#526378" d="M 332 176 H 572 V 324 H 388 L 324 388 V 496 H 176 V 332 Z"/>'
+    '<path fill="#00335C" d="M 176 528 H 324 V 636 L 388 700 H 640 L 672 668 V 636 H 820 V 712 L 684 848 H 332 L 176 692 Z"/>'
+    '<path fill="#C4162A" d="M 604 176 H 684 L 820 312 V 388 H 672 V 356 L 640 324 H 604 Z"/>'
+    '<path fill="#C4162A" d="M 484 416 H 572 L 624 468 V 556 L 572 608 H 484 L 432 556 V 468 Z"/>'
+    '<rect x="482" y="498" width="92" height="28" rx="8" fill="#FFFFFF"/>'
     '</g>'
-    '<text x="980" y="470" fill="#F2F7FF" font-size="68" font-family="Inter, sans-serif">{title}</text>'
-    '<text x="980" y="560" fill="#61D4FF" font-size="36" font-family="JetBrains Mono, monospace">{subtitle}</text>'
+    '<text x="980" y="470" fill="#FFFFFF" font-size="68" font-family="IBM Plex Sans, Inter, sans-serif">{title}</text>'
+    '<text x="980" y="560" fill="#CBD5E1" font-size="36" font-family="IBM Plex Mono, JetBrains Mono, monospace">{subtitle}</text>'
     '</svg>'
 )
 _FALLBACK_PNG = base64.b64decode(

@@ -106,11 +106,26 @@ sources and mark new copy (for example FAQ questions) for owner sign-off.
 ## Verify
 
 - `design_qc.py contrast --tokens theme.json` passes for every declared pair.
+- `python3 scripts/ci/check_caliber_brand.py` passes for all `caliber-v1` first-party SVGs and manifests.
 - Sampled frames or images use token colors only (eyedropper or palette
   extraction, documented in the PR).
 - Logo clear space and minimum size measured on the rendered asset.
 - Every brand-card value traces to a named source asset.
 - A delivery ships with its brand self-audit table (all rows PASS).
+
+## Caliber Design System v2.0 Brand Card (`caliber-v1`)
+
+- **Version & Source:** Caliber Design System v2.0 (`data-geometry="caliber-v1"`, `docs/brand/palette.json` `schemaVersion: 4`, mirrored into `addons/design-skills/brand/` with 100% SHA-256 parity).
+- **Universal Plate:** Every color product mark sits on an opaque `#FFFFFF` Calm Canvas tile (`rx="220"` at `1024x1024`; `1px #CBD5E1` keyline on light surfaces; `rx="7.5"` on `32x32` favicons). Dark surfaces use `#0F172A` Stealth Obsidian behind the `#FFFFFF` tile.
+- **Strict Color-Partition Law:**
+  - `#00335C` Deep Navy (`12.90:1` AAA): shared structural steel (`Automatest`, `SHAFT`, `ChaosEngine`, `ChaosControl`, `ChaosTerminal`, `ChaosCut`).
+  - `#005596` Krypton Sapphire (`7.42:1` AAA): **Automation Signature — strictly `SHAFT` and parent `Automatest` (`0%` in any `Chaos*` asset).**
+  - `#C4162A` Cyber Garnet (`6.04:1` AA): **AI Signature — strictly `Chaos*` and parent `Automatest` (`0%` in `SHAFT`).** The Red/White Cyber-Octagon stays untouched across `Automatest`, `ChaosEngine`, and `ChaosHub`.
+  - `#526378` Anodized Titanium (`5.98:1` AA): Chaos secondary machined metal (`0%` in `SHAFT`).
+  - `#0F172A` Stealth Obsidian (`17.40:1` AAA): dark canvas & `ChaosHub` Variant 1 swept armored wings.
+  - Legacy `#06080D`, `#10141C`, and `#FF3B4D` are retired (`0%` in migrated `caliber-v1` assets).
+- **Vector Geometry:** Pure `M/L/H/V/Z` polygonal `<path>` commands plus `<rect>` tile/slit primitives; zero curves, blur filters, or external image embeds.
+- **Check Command:** `python3 scripts/ci/check_caliber_brand.py && python3 scripts/ci/render_brand_mark.py --check`.
 
 ## Sources
 

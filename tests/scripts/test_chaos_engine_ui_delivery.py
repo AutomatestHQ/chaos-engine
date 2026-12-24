@@ -251,7 +251,7 @@ class GuideVideoFlowTests(unittest.TestCase):
           script_res = guide_video.run_flow(flow_file, out_dir=out_script, script_only=True)
           self.assertEqual("script-only", script_res["status"])
           self.assertTrue(Path(script_res["script_path"]).is_file())
-          self.assertIn('data-geometry="quantum-mandate-v4"', Path(script_res["intro_slate"]).read_text(encoding="utf-8"))
+          self.assertIn('data-geometry="caliber-v1"', Path(script_res["intro_slate"]).read_text(encoding="utf-8"))
           out_full = root / "out-full"
           edited_script = out_script / "narration-script.json"
           res = guide_video.run_flow(flow_file, out_dir=out_full, script_path=edited_script, driver=guide_video._http_fallback_driver(f"http://127.0.0.1:{port}"), )
