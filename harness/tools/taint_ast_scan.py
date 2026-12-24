@@ -2,9 +2,9 @@
 """Clean-room Python 3.14 stdlib AST structural + intra-function taint scanner.
 
 Supports $X == $X / $X != $X metavariable unification, not_inside guard blocks,
-intra-function source -> sanitizer -> sink taint tracking, and an optional
-BYO opengrep CLI adapter that fails closed on proprietary semgrep-rules v1.0
-or semgrep cloud login tokens.
+sequential intra-function source -> sanitizer -> sink taint tracking (isolated
+from nested scopes), and an optional BYO opengrep CLI adapter that fails closed
+on proprietary semgrep-rules v1.0 or semgrep cloud login tokens.
 """
 from __future__ import annotations
 
@@ -70,23 +70,6 @@ def _call_name(node: ast.Call) -> str:
     return ".".join(reversed(parts))
 
 
-def _is_guarded(fn_node: ast.AST, call_node: ast.Call, not_inside: frozenset[str]) -> bool:
-    if not not_inside:
-        return False
-    parents: dict[int, ast.AST] = {}
-    for parent in ast.walk(fn_node):
-        for child in ast.iter_child_nodes(parent):
-            parents[id(child)] = parent
-    cur: ast.AST | None = call_node
-    while cur is not None:
-        if isinstance(cur, ast.FunctionDef) and cur.name in not_inside:
-            return True
-        if isinstance(cur, ast.If) and "if_guard" in not_inside:
-            return True
-        cur = parents.get(id(cur))
-    return False
-
-
 def _subprocess_shell_safe(node: ast.Call, cname: str) -> bool:
     if cname not in {"subprocess.run", "subprocess.Popen"}:
         return False
@@ -97,13 +80,146 @@ def _subprocess_shell_safe(node: ast.Call, cname: str) -> bool:
     return not shell_true
 
 
+def _iter_expr_nodes(expr: ast.AST | None):
+    """Yield expression nodes without crossing into nested def/class/lambda scopes."""
+    if expr is None:
+        return
+    stack = [expr]
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        yield cur
+        stack.extend(reversed(list(ast.iter_child_nodes(cur))))
+
+
+def _expr_has_taint(expr: ast.AST | None, tainted_vars: set[str]) -> list[str]:
+    """Return sorted tainted variable names or direct source calls found in *expr*."""
+    if expr is None:
+        return []
+    hits: set[str] = set()
+    for node in _iter_expr_nodes(expr):
+        if isinstance(node, ast.Name) and node.id in tainted_vars:
+            hits.add(node.id)
+        elif isinstance(node, ast.Call):
+            cname = _call_name(node)
+            if cname in TAINT_SOURCE_CALLS:
+                hits.add(f"{cname}()")
+    return sorted(hits)
+
+
+def _check_calls_in_expr(
+    expr: ast.AST | None,
+    tainted_vars: set[str],
+    filename: str,
+    findings: list[TaintFinding],
+    *,
+    guarded: bool,
+) -> None:
+    if expr is None or guarded:
+        return
+    for node in _iter_expr_nodes(expr):
+        if not isinstance(node, ast.Call):
+            continue
+        cname = _call_name(node)
+        tail = cname.rsplit(".", 1)[-1]
+        sink_key = cname if cname in DANGEROUS_SINKS else (tail if tail in DANGEROUS_SINKS else "")
+        if not sink_key or _subprocess_shell_safe(node, sink_key):
+            continue
+        taint_hits: set[str] = set()
+        for arg in node.args:
+            taint_hits.update(_expr_has_taint(arg, tainted_vars))
+        for kw in node.keywords:
+            taint_hits.update(_expr_has_taint(kw.value, tainted_vars))
+        if taint_hits:
+            rule_id, cwe = DANGEROUS_SINKS[sink_key]
+            findings.append(
+                TaintFinding(
+                    rule_id=rule_id,
+                    cwe=cwe,
+                    path=filename,
+                    line=node.lineno,
+                    message=f"Unsanitized tainted expression {sorted(taint_hits)} flows into sink {cname}().",
+                )
+            )
+
+
+def _scan_stmts_seq(
+    stmts: list[ast.stmt],
+    tainted_vars: set[str],
+    filename: str,
+    findings: list[TaintFinding],
+    *,
+    not_inside: frozenset[str],
+    in_if_guard: bool,
+) -> None:
+    for stmt in stmts:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        guarded = in_if_guard and ("if_guard" in not_inside)
+        if isinstance(stmt, ast.Assign):
+            _check_calls_in_expr(stmt.value, tainted_vars, filename, findings, guarded=guarded)
+            if len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                target_name = stmt.targets[0].id
+                if isinstance(stmt.value, ast.Call) and _call_name(stmt.value) in SANITIZER_CALLS:
+                    tainted_vars.discard(target_name)
+                elif _expr_has_taint(stmt.value, tainted_vars):
+                    tainted_vars.add(target_name)
+                else:
+                    tainted_vars.discard(target_name)
+        elif isinstance(stmt, ast.AnnAssign):
+            _check_calls_in_expr(stmt.value, tainted_vars, filename, findings, guarded=guarded)
+            if isinstance(stmt.target, ast.Name) and stmt.value is not None:
+                target_name = stmt.target.id
+                if isinstance(stmt.value, ast.Call) and _call_name(stmt.value) in SANITIZER_CALLS:
+                    tainted_vars.discard(target_name)
+                elif _expr_has_taint(stmt.value, tainted_vars):
+                    tainted_vars.add(target_name)
+                else:
+                    tainted_vars.discard(target_name)
+        elif isinstance(stmt, ast.AugAssign):
+            _check_calls_in_expr(stmt.value, tainted_vars, filename, findings, guarded=guarded)
+            if isinstance(stmt.target, ast.Name) and _expr_has_taint(stmt.value, tainted_vars):
+                tainted_vars.add(stmt.target.id)
+        elif isinstance(stmt, ast.Expr):
+            _check_calls_in_expr(stmt.value, tainted_vars, filename, findings, guarded=guarded)
+        elif isinstance(stmt, ast.Return):
+            _check_calls_in_expr(stmt.value, tainted_vars, filename, findings, guarded=guarded)
+        elif isinstance(stmt, ast.If):
+            _check_calls_in_expr(stmt.test, tainted_vars, filename, findings, guarded=guarded)
+            _scan_stmts_seq(stmt.body, tainted_vars, filename, findings, not_inside=not_inside, in_if_guard=True)
+            _scan_stmts_seq(stmt.orelse, tainted_vars, filename, findings, not_inside=not_inside, in_if_guard=in_if_guard)
+        elif isinstance(stmt, (ast.For, ast.AsyncFor)):
+            _check_calls_in_expr(stmt.iter, tainted_vars, filename, findings, guarded=guarded)
+            _scan_stmts_seq(stmt.body, tainted_vars, filename, findings, not_inside=not_inside, in_if_guard=in_if_guard)
+            _scan_stmts_seq(stmt.orelse, tainted_vars, filename, findings, not_inside=not_inside, in_if_guard=in_if_guard)
+        elif isinstance(stmt, ast.While):
+            _check_calls_in_expr(stmt.test, tainted_vars, filename, findings, guarded=guarded)
+            _scan_stmts_seq(stmt.body, tainted_vars, filename, findings, not_inside=not_inside, in_if_guard=in_if_guard)
+            _scan_stmts_seq(stmt.orelse, tainted_vars, filename, findings, not_inside=not_inside, in_if_guard=in_if_guard)
+        elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+            for item in stmt.items:
+                _check_calls_in_expr(item.context_expr, tainted_vars, filename, findings, guarded=guarded)
+            _scan_stmts_seq(stmt.body, tainted_vars, filename, findings, not_inside=not_inside, in_if_guard=in_if_guard)
+        elif isinstance(stmt, ast.Try):
+            _scan_stmts_seq(stmt.body, tainted_vars, filename, findings, not_inside=not_inside, in_if_guard=in_if_guard)
+            for h in stmt.handlers:
+                _scan_stmts_seq(h.body, tainted_vars, filename, findings, not_inside=not_inside, in_if_guard=in_if_guard)
+            _scan_stmts_seq(stmt.orelse, tainted_vars, filename, findings, not_inside=not_inside, in_if_guard=in_if_guard)
+            _scan_stmts_seq(stmt.finalbody, tainted_vars, filename, findings, not_inside=not_inside, in_if_guard=in_if_guard)
+        elif hasattr(ast, "Match") and isinstance(stmt, ast.Match):
+            _check_calls_in_expr(stmt.subject, tainted_vars, filename, findings, guarded=guarded)
+            for case in stmt.cases:
+                _scan_stmts_seq(case.body, tainted_vars, filename, findings, not_inside=not_inside, in_if_guard=in_if_guard)
+
+
 def scan_python_source(
     source: str,
     filename: str = "<mem>",
     *,
     not_inside: frozenset[str] = frozenset(),
 ) -> list[TaintFinding]:
-    """Scan Python source for $X == $X / $X != $X tautologies and intra-function taint flows."""
+    """Scan Python source for $X == $X / $X != $X tautologies and sequential intra-function taint flows."""
     tree = ast.parse(source, filename=filename)
     findings: list[TaintFinding] = []
 
@@ -123,38 +239,9 @@ def scan_python_source(
                 )
 
     for fn_node in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
-        tainted_vars: set[str] = set()
-        for stmt in ast.walk(fn_node):
-            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
-                target_name = stmt.targets[0].id
-                if isinstance(stmt.value, ast.Call):
-                    cname = _call_name(stmt.value)
-                    if cname in SANITIZER_CALLS:
-                        tainted_vars.discard(target_name)
-                        continue
-                    if cname in TAINT_SOURCE_CALLS:
-                        tainted_vars.add(target_name)
-                        continue
-                referenced = {n.id for n in ast.walk(stmt.value) if isinstance(n, ast.Name)}
-                if referenced & tainted_vars:
-                    tainted_vars.add(target_name)
-            elif isinstance(stmt, ast.Call):
-                cname = _call_name(stmt)
-                sink_key = cname if cname in DANGEROUS_SINKS else (cname.rsplit(".", 1)[-1] if cname.rsplit(".", 1)[-1] in DANGEROUS_SINKS else "")
-                if not sink_key or _subprocess_shell_safe(stmt, sink_key) or _is_guarded(fn_node, stmt, not_inside):
-                    continue
-                arg_names = {n.id for arg in stmt.args for n in ast.walk(arg) if isinstance(n, ast.Name)}
-                if arg_names & tainted_vars:
-                    rule_id, cwe = DANGEROUS_SINKS[sink_key]
-                    findings.append(
-                        TaintFinding(
-                            rule_id=rule_id,
-                            cwe=cwe,
-                            path=filename,
-                            line=stmt.lineno,
-                            message=f"Unsanitized tainted variable {sorted(arg_names & tainted_vars)} flows into sink {cname}().",
-                        )
-                    )
+        if fn_node.name in not_inside:
+            continue
+        _scan_stmts_seq(fn_node.body, set(), filename, findings, not_inside=not_inside, in_if_guard=False)
     return findings
 
 

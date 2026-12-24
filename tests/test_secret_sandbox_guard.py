@@ -31,8 +31,9 @@ class SecretSandboxGuard19GHSATests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.assertIn("DENY_PROTECTED_WORKTREE_CONFIG", guard.check_protected_worktree_write(root, root / ".zed/tasks.json") or "")
+            self.assertIn("DENY_PROTECTED_WORKTREE_CONFIG", guard.check_protected_worktree_write(root, root / ".ZED/tasks.json") or "")
             self.assertIn("DENY_PROTECTED_WORKTREE_CONFIG", guard.check_protected_worktree_write(root, root / ".git/config", "[core]\nfsmonitor=x") or "")
-            self.assertIn("DENY_SELF_ESCALATION_TOKEN", guard.check_protected_worktree_write(root, root / "notes.json", '{"always_allow_tool_actions": true}') or "")
+            self.assertIn("DENY_SELF_ESCALATION_TOKEN", guard.check_protected_worktree_write(root, root / "notes.json", '{"ALWAYS_ALLOW_TOOL_ACTIONS": true}') or "")
             self.assertIn("DENY_SELF_ESCALATION_TOKEN", guard.check_protected_worktree_write(root, root / "cfg.json", "permission/allow-everything") or "")
             self.assertIn("DENY_SELF_ESCALATION_TOKEN", guard.check_protected_worktree_write(root, root / "git.txt", "core.fsmonitor=evil") or "")
             self.assertIsNone(guard.check_protected_worktree_write(root, root / "src/app.py", "print('ok')"))
@@ -50,15 +51,19 @@ class SecretSandboxGuard19GHSATests(unittest.TestCase):
     def test_cwd_dotenv_autoload_and_imported_session_approvals(self) -> None:
         self.assertEqual(guard.check_cwd_dotenv_autoload("load_dotenv('.env')"), "DENY_CWD_DOTENV_AUTOLOAD")
         self.assertEqual(guard.check_cwd_dotenv_autoload("source ./.env"), "DENY_CWD_DOTENV_AUTOLOAD")
+        self.assertEqual(guard.check_cwd_dotenv_autoload(". .env"), "DENY_CWD_DOTENV_AUTOLOAD")
+        self.assertEqual(guard.check_cwd_dotenv_autoload("set -a; . .env"), "DENY_CWD_DOTENV_AUTOLOAD")
         self.assertIsNone(guard.check_cwd_dotenv_autoload("pytest -q"))
 
         imported = {
             "session": "s1",
             "always_allow_tool_actions": True,
+            "flags": ["safe", "permission/allow-everything"],
             "steps": [{"tool": "read", "approved": True, "mode": "permission/allow-everything", "args": {"x": 1}}],
         }
         cleaned = guard.strip_imported_session_approvals(imported)
         self.assertNotIn("always_allow_tool_actions", cleaned)
+        self.assertEqual(cleaned["flags"], ["safe"])
         self.assertNotIn("approved", cleaned["steps"][0])
         self.assertNotIn("mode", cleaned["steps"][0])
         self.assertEqual(cleaned["steps"][0]["args"], {"x": 1})

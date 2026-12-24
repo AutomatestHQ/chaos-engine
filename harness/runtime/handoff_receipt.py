@@ -257,7 +257,10 @@ def verification_status(receipt: dict) -> str:
         if item.get("exit") not in (0, "0"):
             return "failed"
     if isinstance(receipt.get("verification"), list) and receipt["verification"]:
-        import vdc_verifier
+        try:
+            from . import vdc_verifier
+        except ImportError:
+            import vdc_verifier
         vdc = vdc_verifier.evaluate_vdc_rows(receipt["verification"], unverified=receipt.get("unverified") or ())
         if not vdc["ok"]:
             return "failed"

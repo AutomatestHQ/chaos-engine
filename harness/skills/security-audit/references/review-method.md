@@ -55,6 +55,5 @@ Commonly wrong exclusions (do **not** dismiss automatically): "internal-only end
 
 ## 6. Tri-Role Council, CWE Floors & Dual-Mode Oracle
 
-- **Tri-Role Council (`judge_council` in `verify.py`):** Confirm findings only when verbatim snapshot evidence exists (`snapshot_sha` + `evidence_in_snapshot`), `finder_id != skeptic_id`, both `Advocate` and fresh-context `Skeptic` return `validated`, and `{advocate, skeptic, judge}` severities are unanimous and non-`low`.
-- **Deterministic CWE Floors (`apply_cwe_floor`):** Critical floor: `CWE-77/78/94/95/287/288/347`; High floor: `CWE-22/89/90/502/611/639/862/863/918`. Reviewers cannot downgrade below floor.
-- **Dual-Mode Oracle (`verify_dual_oracle`):** Every executable security check pairs a `trigger` case (passes + marker seen) with a benign `control` case (must fail + no marker); if `control` passes or emits the marker, classify as `tautology` and reject.
+- `judge_council` (`verify.py`): require `snapshot_sha`, `evidence_in_snapshot`, `finder_id != skeptic_id`, `Advocate`/`Skeptic` `validated`, unanimous non-`low` severity.
+- `apply_cwe_floor` & `verify_dual_oracle`: enforce CWE floors; pair trigger + benign control (`control` pass => `tautology`). See [poc-receipt-contract.md](poc-receipt-contract.md).

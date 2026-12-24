@@ -20,6 +20,8 @@ class PreDoneReflectionAndWorktreeOpsTests(unittest.TestCase):
         ]
         kept = pre_done.filter_reflected_findings(items, min_score=7)
         self.assertEqual([k.summary for k in kept], ["clear bug", "missing check"])
+        kept_low = pre_done.filter_reflected_findings(items, min_score=4)
+        self.assertEqual(len(kept_low), 4)
 
     def test_prioritize_diff_hunks_prefers_security_over_lockfile(self) -> None:
         diff = (

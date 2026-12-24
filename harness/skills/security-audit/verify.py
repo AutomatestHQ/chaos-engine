@@ -75,7 +75,7 @@ CWE_SEVERITY_FLOORS:dict[str,str]={
 }
 def _norm_cwe(cwe:str)->str:
  m=re.search(r"(?i)cwe[-_\s]*(\d+)",str(cwe or ""))
- return f"CWE-{m.group(1)}" if m else str(cwe or "").strip().upper()
+ return f"CWE-{int(m.group(1))}" if m else str(cwe or "").strip().upper()
 def apply_cwe_floor(cwe:str,proposed_severity:str)->str:
  """Return max(proposed_severity, deterministic CWE floor) by severity rank."""
  prop=str(proposed_severity or "low").strip().casefold()
@@ -100,7 +100,7 @@ def judge_council(*,repo_owned:bool,snapshot_sha:str,evidence_in_snapshot:bool,f
  ok=(
   bool(str(snapshot_sha or "").strip())
   and bool(evidence_in_snapshot)
-  and bool(f_id and s_id and f_id!=s_id)
+  and bool(f_id and s_id and f_id.casefold()!=s_id.casefold())
   and str(advocate_verdict or "").strip().casefold()=="validated"
   and str(skeptic_verdict or "").strip().casefold()=="validated"
   and len(sevs)==1

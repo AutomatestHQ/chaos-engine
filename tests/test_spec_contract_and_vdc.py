@@ -54,10 +54,12 @@ class SpecContractAndVdcTests(unittest.TestCase):
             self.assertEqual(len(fp["sha256_head_tail"]), 64)
 
             eval_bad = vdc_verifier.evaluate_vdc_rows([
-                {"property": "fps", "expected": 30, "measured": None, "status": "not_measured", "ok": True, "provenance": "independent_measurement"}
+                {"property": "fps", "expected": 30, "measured": None, "status": "not_measured", "ok": True, "provenance": "independent_measurement"},
+                {"property": "visual_layout", "expected": "clean", "measured": None, "status": "unverified", "ok": True, "provenance": "specification"},
             ])
             self.assertFalse(eval_bad["ok"])
             self.assertTrue(eval_bad["block_blind_retry"])
+            self.assertIn("visual_layout", eval_bad["unverified"])
 
     def test_vdc_wired_into_handoff_verify_turn_and_pre_done(self) -> None:
         rec = handoff_receipt.build(
@@ -86,6 +88,11 @@ class SpecContractAndVdcTests(unittest.TestCase):
             pre_done_review.vdc_gate_findings({"unverified": ["visual_pixel_fidelity"], "pixels_not_inspected": True}),
             [],
         )
+        # Package-qualified import works without runtime on sys.path
+        from harness.runtime import pre_done_review as pkg_pd, verify_turn as pkg_vt
+        p_ok, _ = pkg_vt.evaluate({"entry": True, "retrieve": "used", "gates": ["pre-done", "ethics-check"], "verification": [{"property": "p", "status": "not_measured", "ok": True}]})
+        self.assertFalse(p_ok)
+        self.assertTrue(pkg_pd.vdc_gate_findings({"verification": [{"property": "p", "status": "not_measured", "ok": True}]}))
 
     def test_structured_failure_scrubber_try_validation_and_3state_probe(self) -> None:
         fail = error_scrubber.build_failure_document(
@@ -94,10 +101,11 @@ class SpecContractAndVdcTests(unittest.TestCase):
             code="CE_BAD_ARG",
             reason="bad_arg",
             message="Authorization: Bearer secret12345 failed",
-            try_command="tool.py contract --json --check",
+            try_command="tool.py contract --token Bearer secret99999",
         )
         self.assertEqual(fail["status"], "failed")
         self.assertNotIn("secret12345", str(fail["error"]["message"]))
+        self.assertNotIn("secret99999", str(fail["error"]["try_command"]))
         reg = spec_contract.default_registry()
         self.assertTrue(error_scrubber.validate_try_hint(reg.get_parser, "tool.py contract --json --check"))
         self.assertFalse(error_scrubber.validate_try_hint(reg.get_parser, "tool.py contract --not-a-real-flag"))

@@ -73,12 +73,15 @@ def is_release_quarantined(
         return False, "cve_emergency_bypass"
     if not published_at:
         return True, "missing_published_at"
-    pub = dt.datetime.fromisoformat(published_at.replace("Z", "+00:00"))
-    if pub.tzinfo is None:
-        pub = pub.replace(tzinfo=dt.timezone.utc)
-    ref = dt.datetime.fromisoformat(now.replace("Z", "+00:00")) if now else dt.datetime.now(dt.timezone.utc)
-    if ref.tzinfo is None:
-        ref = ref.replace(tzinfo=dt.timezone.utc)
+    try:
+        pub = dt.datetime.fromisoformat(str(published_at).replace("Z", "+00:00"))
+        if pub.tzinfo is None:
+            pub = pub.replace(tzinfo=dt.timezone.utc)
+        ref = dt.datetime.fromisoformat(str(now).replace("Z", "+00:00")) if now else dt.datetime.now(dt.timezone.utc)
+        if ref.tzinfo is None:
+            ref = ref.replace(tzinfo=dt.timezone.utc)
+    except (ValueError, TypeError):
+        return True, "invalid_published_at"
     age_days = (ref - pub).total_seconds() / 86400.0
     if age_days < float(min_release_age_days):
         return True, f"quarantined_release_age:{age_days:.2f}d<{min_release_age_days}d"

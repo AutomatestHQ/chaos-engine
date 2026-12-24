@@ -79,11 +79,13 @@ def filter_reflected_findings(
     *,
     min_score: int = 7,
 ) -> list[ReviewSuggestion]:
-    """Drop low-signal nitpicks below min_score while keeping security/correctness >= 5."""
+    """Drop low-signal nitpicks below min_score while keeping security/correctness >= min(min_score, 5)."""
+    sec_floor = min(min_score, 5)
     return [
         c
         for c in candidates
-        if c.reflection_score >= min_score or (c.category in ("security", "correctness") and c.reflection_score >= 5)
+        if c.reflection_score >= min_score
+        or (c.category in ("security", "correctness") and c.reflection_score >= sec_floor)
     ]
 
 

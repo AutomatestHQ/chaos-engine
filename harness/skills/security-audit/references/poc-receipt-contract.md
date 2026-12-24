@@ -14,3 +14,9 @@ No security finding reaches `CONFIRMED` without a machine-verifiable `poc_receip
 | `post_fix_non_repro` | Independent post-fix re-run receipt proving the trigger no longer reproduces. |
 
 Fail closed if `repro_exit_code` is missing, control passes (`tautology`), or `post_fix_non_repro` is absent. Never upload archives or run unapproved root containers.
+
+## Tri-Role Council & CWE Floors (`verify.py`)
+
+- **Tri-Role Council (`judge_council`):** Require verbatim snapshot evidence (`snapshot_sha` + `evidence_in_snapshot`), independent reviewers (`finder_id.casefold() != skeptic_id.casefold()`), both `Advocate` and fresh-context `Skeptic` `validated`, and unanimous non-`low` `{advocate, skeptic, judge}` severity.
+- **Deterministic CWE Floors (`apply_cwe_floor`):** Critical: `CWE-77/78/94/95/287/288/347`; High: `CWE-22/89/90/502/611/639/862/863/918`. Reviewers cannot downgrade below floor.
+- **Dual-Mode Oracle (`verify_dual_oracle`):** Pair `trigger` (passes + marker seen) with benign `control` (fails + no marker); any control pass or marker yields `tautology`.

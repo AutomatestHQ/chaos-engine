@@ -1249,7 +1249,10 @@ def vdc_gate_findings(obs: dict) -> list[str]:
     rows = obs.get("verification")
     unverified = obs.get("unverified") or []
     if isinstance(rows, list) and rows:
-        from runtime import vdc_verifier
+        try:
+            from . import vdc_verifier
+        except ImportError:
+            from runtime import vdc_verifier
         res = vdc_verifier.evaluate_vdc_rows(rows, unverified=unverified)
         if not res["ok"]:
             out.append(f"vdc post-condition failed (not_measured={res['not_measured_count']}, failed={res['failed_count']}, block_blind_retry={res['block_blind_retry']})")

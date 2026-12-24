@@ -47,6 +47,8 @@ class SecurityAuditCouncilTests(unittest.TestCase):
 
     def test_cwe_floors_and_fingerprint(self) -> None:
         self.assertEqual(VERIFY.apply_cwe_floor("CWE-78", "low"), "critical")
+        self.assertEqual(VERIFY.apply_cwe_floor("CWE-078", "low"), "critical")
+        self.assertEqual(POSTURE._FallbackVerify.apply_cwe_floor("CWE-078", "low"), "critical")
         self.assertEqual(VERIFY.apply_cwe_floor("cwe-89", "medium"), "high")
         self.assertEqual(VERIFY.apply_cwe_floor("CWE-9999", "medium"), "medium")
         fp1 = VERIFY.finding_fingerprint("app/auth.py", "cwe-78", "os.system(  x )")
@@ -90,6 +92,9 @@ class SecurityAuditCouncilTests(unittest.TestCase):
         self.assertEqual(res, {"status": "confirmed", "severity": "critical"})
         self.assertEqual(VERIFY.judge_council(**{**base, "repo_owned": False})["status"], "stop")
         self.assertEqual(VERIFY.judge_council(**{**base, "skeptic_id": "agent-a"})["status"], "unconfirmed")
+        self.assertEqual(VERIFY.judge_council(**{**base, "skeptic_id": "AGENT-A"})["status"], "unconfirmed")
+        self.assertEqual(POSTURE._FallbackVerify.judge_council(**base), {"status": "confirmed", "severity": "critical"})
+        self.assertEqual(POSTURE._FallbackVerify.judge_council(**{**base, "skeptic_id": "AGENT-A"})["status"], "unconfirmed")
         self.assertEqual(VERIFY.judge_council(**{**base, "skeptic_severity": "high"})["status"], "unconfirmed")
         self.assertEqual(VERIFY.judge_council(**{**base, "evidence_in_snapshot": False})["status"], "unconfirmed")
 
@@ -157,6 +162,15 @@ class SecurityAuditCouncilTests(unittest.TestCase):
                 tf.addfile(info, io.BytesIO(b"x"))
             with self.assertRaises(ValueError):
                 supply_chain.safe_extract_named_tar_members(bad_tar, {"evil.py"}, root / "out2")
+
+            dup_tar = root / "dup.tar.gz"
+            with tarfile.open(dup_tar, "w:gz") as tf:
+                for p in ("a/tool.py", "b/tool.py"):
+                    info = tarfile.TarInfo(p)
+                    info.size = 1
+                    tf.addfile(info, io.BytesIO(b"x"))
+            with self.assertRaises(ValueError):
+                supply_chain.safe_extract_named_tar_members(dup_tar, {"tool.py"}, root / "out3")
 
     def test_posture_sarif_emits_cwe_floor_and_dual_oracle(self) -> None:
         report = {

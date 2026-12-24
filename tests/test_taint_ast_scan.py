@@ -32,6 +32,37 @@ class TaintAstScanTests(unittest.TestCase):
             [],
         )
 
+    def test_sequential_order_scope_isolation_kwargs_and_direct_source(self) -> None:
+        # Sanitizer AFTER sink must still flag the sink
+        after = "import os, shlex\ndef f():\n    u = input()\n    os.system(u)\n    u = shlex.quote(u)\n"
+        self.assertEqual(len(taint_ast_scan.scan_python_source(after, "after.py")), 1)
+
+        # Nested scope isolation: outer taint must not bleed into inner, and inner sink reported once
+        nested = (
+            "import os\n"
+            "def outer():\n"
+            "    u = input()\n"
+            "    def inner(u):\n"
+            "        os.system(u)\n"
+            "    def inner_bad():\n"
+            "        v = input()\n"
+            "        os.system(v)\n"
+        )
+        nhits = taint_ast_scan.scan_python_source(nested, "nested.py")
+        self.assertEqual(len(nhits), 1)
+        self.assertEqual(nhits[0].line, 8)
+
+        # Safe literal overwrite clears taint
+        overwritten = "import os\ndef f():\n    u = input()\n    u = 'echo hi'\n    os.system(u)\n"
+        self.assertEqual(taint_ast_scan.scan_python_source(overwritten, "ow.py"), [])
+
+        # Keyword arg sink + direct source call in sink
+        kw_src = "import subprocess\ndef f():\n    u = input()\n    subprocess.run(args=u, shell=True)\n"
+        self.assertEqual(len(taint_ast_scan.scan_python_source(kw_src, "kw.py")), 1)
+
+        direct = "import os\ndef f():\n    os.system(input())\n"
+        self.assertEqual(len(taint_ast_scan.scan_python_source(direct, "direct.py")), 1)
+
     def test_opengrep_rejects_proprietary_semgrep_rules_and_cloud_tokens(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             rdir = Path(tmp) / "rules"

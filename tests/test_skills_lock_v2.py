@@ -105,6 +105,30 @@ class SkillsLockV2Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 skills_lock_v2.extract_wellknown_archive_safe(bad.getvalue(), out_dir)
 
+    def test_reconcile_rejects_traversal_slug_and_case_normalized_source_type(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sdir = root / ".agents/skills/demo-skill"
+            sdir.mkdir(parents=True)
+            (sdir / "SKILL.md").write_text("---\nname: demo-skill\ndescription: Demo\n---\n", encoding="utf-8")
+            h = skills_lock_v2.compute_skill_folder_hash_v2(sdir, boundary_root=root / ".agents/skills")
+            (root / "skills-lock.json").write_text(json.dumps({
+                "version": 2,
+                "skills": {
+                    "../../..": {"source": "x", "sourceType": "local", "computedHash": h},
+                    "demo-skill": {"source": "AutomatestHQ/x", "sourceType": "GitHub", "commit": "not-a-sha", "computedHash": h},
+                },
+            }), encoding="utf-8")
+            rec = skills_lock_v2.reconcile_skills_lock_v2(root)
+            self.assertFalse(rec["ok"])
+            self.assertEqual(rec["entries"]["../../.."]["status"], "invalid_slug")
+            self.assertFalse(rec["entries"]["demo-skill"]["pin_ok"])
+            self.assertEqual(rec["entries"]["demo-skill"]["status"], "modified")
+            outside = root / "outside"
+            outside.mkdir()
+            with self.assertRaises(ValueError):
+                skills_lock_v2.collect_skill_folder_entries(outside, boundary_root=root / ".agents/skills")
+
     def test_marketplace_lists_all_live_skills_without_duplicates(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
         doc = json.loads((repo_root / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))

@@ -200,8 +200,8 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **lymvista/DeskDive** — `MIT OR Apache-2.0`, ©2026 DeskDive contributors, `v0.4.1@b1b87d6e89bda2c56e8cc65ac1897bc49fd29f28`, https://github.com/lymvista/DeskDive
 - **Meta Muse Code** `v1.4.13+` — black-box docs only (proprietary; 0 lines copied)
 - **milenvk/agentic-eda** — `Apache-2.0`, `main@7ab1e8e7877e8693f2bb3c4730bed5e19e24a33e`, https://github.com/milenvk/agentic-eda
-- **nexu-io/open-design** `open-design-v0.27.4@ed27ee546ea8a3a99e8842dbf118c4ecce8073e1` — `Apache-2.0`, https://github.com/nexu-io/open-design (portable DESIGN.md ideas only; binaries/telemetry firewalled; 0 lines copied)
 - **nextlevelbuilder/ui-ux-pro-max-skill** `v2.6.0` — `MIT`, https://github.com/nextlevelbuilder/ui-ux-pro-max-skill (ideas only; 0 lines copied)
+- **nexu-io/open-design** `open-design-v0.27.4@ed27ee546ea8a3a99e8842dbf118c4ecce8073e1` — `Apache-2.0`, https://github.com/nexu-io/open-design (portable DESIGN.md ideas only; binaries/telemetry firewalled; 0 lines copied)
 - **NVIDIA/NOCA** — `Apache-2.0`, `main@ccf20b80fa8633a611d3690a40a612aca763dc09`, `v0.0.1@9f8e5467dd15b950cb00017c225e88d0e4275787`, 0 lines copied, https://github.com/NVIDIA/NOCA
 - **NVIDIA/skills** — `Apache-2.0` build mechanics, `9ff0dca919ab638204b82ecafdfb011d075d10e5`, 0 CC-BY-4.0 prose lines copied
 - **NVIDIA/SkillSpector** — `Apache-2.0`, `507556b02a3025923859f9e6bc3b539d46ef8c4e`, 0 lines copied

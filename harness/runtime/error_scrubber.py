@@ -51,7 +51,7 @@ def build_failure_document(
             "code": str(code or "CE_ERROR"),
             "reason": str(reason or "error"),
             "message": scrub_sensitive_error(message),
-            "try_command": str(try_command or "").strip(),
+            "try_command": scrub_sensitive_error(str(try_command or "").strip()),
             "retryable": bool(retryable),
         },
     }

@@ -255,7 +255,7 @@ FORBIDDEN_CONFIG_TOKENS: tuple[str, ...] = (
     "env_secrets",
 )
 _CWD_DOTENV_AUTOLOAD_RE = re.compile(
-    r"(?i)(?:\bload_dotenv\s*\(|\bdotenv\s*(?:--file|\s+-f|\s+run\b)|\bpython-dotenv\b|\bset\s+-a\s*;\s*(?:source|\.)\s+\.?/?\.env\b|\b(?:source|\.)\s+\.?/?\.env\b)"
+    r"(?i)(?:\bload_dotenv\s*\(|\bdotenv\s*(?:--file|\s+-f|\s+run\b)|\bpython-dotenv\b|(?:^|[\s;&|])(?:source|\.)\s+\.?/?\.env\b)"
 )
 _IMPORTED_APPROVAL_KEYS: frozenset[str] = frozenset({
     "always_allow_tool_actions",
@@ -288,11 +288,14 @@ def check_protected_worktree_write(repo_root: Path, target_path: Path, content_p
         rel = resolved.relative_to(root_real).as_posix()
     except ValueError:
         return f"DENY_EXTERNAL_DIRECTORY:{resolved}"
+    rel_cf = rel.casefold()
     for guarded in PROTECTED_WORKTREE_CONFIG_RELPATHS:
-        if rel == guarded or rel.startswith(guarded + "/"):
+        g_cf = guarded.casefold()
+        if rel_cf == g_cf or rel_cf.startswith(g_cf + "/"):
             return f"DENY_PROTECTED_WORKTREE_CONFIG:{rel}"
+    preview_cf = str(content_preview or "").casefold()
     for tok in FORBIDDEN_CONFIG_TOKENS:
-        if tok in content_preview:
+        if tok.casefold() in preview_cf:
             return f"DENY_SELF_ESCALATION_TOKEN:{tok}"
     return None
 def check_cwd_dotenv_autoload(command_or_code: str) -> str | None:
@@ -303,7 +306,11 @@ def check_cwd_dotenv_autoload(command_or_code: str) -> str | None:
 def strip_imported_session_approvals(session_doc: object) -> object:
     """Recursively strip forged/persisted tool-approval fields from imported sessions (GHSA-5pvv)."""
     if isinstance(session_doc, list):
-        return [strip_imported_session_approvals(item) for item in session_doc]
+        return [
+            strip_imported_session_approvals(item)
+            for item in session_doc
+            if not (isinstance(item, str) and "allow-everything" in item.casefold())
+        ]
     if isinstance(session_doc, dict):
         cleaned: dict = {}
         for k, v in session_doc.items():

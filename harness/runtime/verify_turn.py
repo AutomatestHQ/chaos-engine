@@ -23,7 +23,10 @@ def evaluate(document: object) -> tuple[bool, list[str]]:
     root = Path(str(document.get("root") or "."))
     touched = Path(str(document.get("touched") or "x.py"))
     if isinstance(document.get("verification"), list) and document["verification"]:
-        from runtime import vdc_verifier
+        try:
+            from . import vdc_verifier
+        except ImportError:
+            from runtime import vdc_verifier
         vdc = vdc_verifier.evaluate_vdc_rows(document["verification"], unverified=document.get("unverified") or ())
         if not vdc["ok"]:
             reasons.append(

@@ -265,10 +265,12 @@ def safe_extract_named_tar_members(
     tar_path: Path,
     allowed_members: set[str],
     dest_dir: Path,
+    *,
+    max_files: int = 1000,
+    max_unpacked_bytes: int = 50 * 1024 * 1024,
 ) -> dict[str, Path]:
-    """Stream-extract only allowlisted tar basenames atomically; refuse symlinks and path traversal."""
+    """Stream-extract only allowlisted tar basenames atomically; refuse symlinks, duplicates, and traversal."""
     import os
-    import shutil
     import tarfile
     import tempfile
     dest = Path(dest_dir)
@@ -277,8 +279,12 @@ def safe_extract_named_tar_members(
     dest.mkdir(parents=True, exist_ok=True)
     dest_real = dest.resolve()
     extracted: dict[str, Path] = {}
+    total_bytes = 0
     with tarfile.open(tar_path, mode="r:*") as tf:
-        for member in tf.getmembers():
+        members = tf.getmembers()
+        if len(members) > max_files:
+            raise ValueError("tar_exceeds_max_files")
+        for member in members:
             raw_name = str(member.name or "")
             if not raw_name or raw_name.startswith("/") or "\\" in raw_name:
                 raise ValueError(f"unsafe_tar_member:{raw_name}")
@@ -292,6 +298,10 @@ def safe_extract_named_tar_members(
             base = parts[-1]
             if base not in allowed_members:
                 continue
+            if base in extracted:
+                raise ValueError(f"duplicate_tar_member:{base}")
+            if member.size < 0 or total_bytes + member.size > max_unpacked_bytes:
+                raise ValueError("tar_exceeds_max_unpacked_bytes")
             fh = tf.extractfile(member)
             if fh is None:
                 raise ValueError(f"unreadable_tar_member:{raw_name}")
@@ -302,7 +312,14 @@ def safe_extract_named_tar_members(
             try:
                 with tempfile.NamedTemporaryFile(dir=dest_real, delete=False) as tmp:
                     tmp_path = Path(tmp.name)
-                    shutil.copyfileobj(fh, tmp)
+                    while True:
+                        chunk = fh.read(65536)
+                        if not chunk:
+                            break
+                        total_bytes += len(chunk)
+                        if total_bytes > max_unpacked_bytes:
+                            raise ValueError("tar_exceeds_max_unpacked_bytes")
+                        tmp.write(chunk)
                 os.replace(tmp_path, target)
                 tmp_path = None
             finally:

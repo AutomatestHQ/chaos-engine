@@ -121,6 +121,12 @@ def evaluate_vdc_rows(
     failed = [r for r in normalized if not r["ok"]]
     not_measured = [r for r in normalized if r["status"] == "not_measured"]
     unresolved = [r for r in failed if r.get("attribution") == "unresolved"]
+    unverified_list = [str(u) for u in unverified if str(u).strip()]
+    for r in normalized:
+        if r["status"] == "unverified":
+            prop = str(r.get("property") or "").strip()
+            if prop and prop not in unverified_list:
+                unverified_list.append(prop)
     return {
         "ok": len(failed) == 0,
         "status": "ok" if len(failed) == 0 else "failed",
@@ -128,5 +134,5 @@ def evaluate_vdc_rows(
         "not_measured_count": len(not_measured),
         "failed_count": len(failed),
         "verification": normalized,
-        "unverified": [str(u) for u in unverified if str(u).strip()],
+        "unverified": unverified_list,
     }

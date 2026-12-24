@@ -3,7 +3,7 @@
 import argparse,json,os,subprocess,sys  # nosec B404
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2];C,R="scripts/ci/","harness/runtime/"
-SPECS=(("bootstrap",C+"build_bootstrap.py",0,0),("reference","scripts/docs/gen_reference.py",0,0),("readme",C+"validate_chaos_engine_readme.py",1,1),("harness_map",R+"harness_map.py",0,1),("harness_index",R+"harness_index.py",1,1),("spec_contract","harness/tool.py",3,0),("roadmap",".github/scripts/roadmap.py",2,0))
+SPECS=(("bootstrap",C+"build_bootstrap.py",0,0),("reference","scripts/docs/gen_reference.py",0,0),("readme",C+"validate_chaos_engine_readme.py",1,1),("harness_map",R+"harness_map.py",0,1),("harness_index",R+"harness_index.py",1,1),("roadmap",".github/scripts/roadmap.py",2,0),("spec_contract","harness/tool.py",3,0))
 def run_checks(root=ROOT,*,offline=False):
  b,env,out=Path(root).resolve(),{**os.environ,"PYTHONDONTWRITEBYTECODE":"1"},[]
  for n,rel,m,w in SPECS:

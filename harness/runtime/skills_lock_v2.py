@@ -63,6 +63,8 @@ def collect_skill_folder_entries(skill_dir: Path, boundary_root: Path | None = N
     """Collect installable files under skill_dir, following only safe in-boundary non-cyclic symlinks."""
     real_skill = Path(skill_dir).resolve()
     root = Path(boundary_root).resolve() if boundary_root is not None else real_skill
+    if not _is_within_boundary(root, real_skill):
+        raise ValueError(f"skill_dir outside boundary: {skill_dir}")
     results: list[tuple[str, bytes]] = []
 
     def _walk(cur_dir: Path, real_dir: Path, prefix: str, ancestors: frozenset[Path]) -> None:
@@ -151,18 +153,27 @@ def reconcile_skills_lock_v2(
         return {"ok": False, "error": "expected skills-lock.json version 2", "entries": {}}
 
     locked: dict[str, dict[str, Any]] = data["skills"]
+    store_real = store_dir.resolve()
     report: dict[str, dict[str, Any]] = {}
     ok = True
     for slug, meta in sorted(locked.items()):
+        if not isinstance(slug, str) or not _SKILL_SLUG.fullmatch(slug):
+            report[str(slug)] = {"status": "invalid_slug", "pin_ok": False}
+            ok = False
+            continue
         sdir = store_dir / slug
-        src_type = str(meta.get("sourceType") or "")
-        commit = str(meta.get("commit") or "")
+        src_type = str(meta.get("sourceType") or "").strip().casefold()
+        commit = str(meta.get("commit") or "").strip()
         pin_ok = (not require_40hex_git_commit) or (src_type not in {"github", "gitlab", "git"}) or bool(_HEX40.fullmatch(commit))
+        if sdir.is_symlink() or not _is_within_boundary(store_real, sdir.resolve()):
+            report[slug] = {"status": "path_escape_blocked", "pin_ok": False}
+            ok = False
+            continue
         if not sdir.is_dir():
             report[slug] = {"status": "missing", "pin_ok": pin_ok}
             ok = False
             continue
-        actual_hash = compute_skill_folder_hash_v2(sdir, boundary_root=root)
+        actual_hash = compute_skill_folder_hash_v2(sdir, boundary_root=store_real)
         expected_hash = str(meta.get("computedHash") or "")
         status = "tracked" if (actual_hash == expected_hash and pin_ok) else "modified"
         if status != "tracked":
@@ -281,14 +292,18 @@ def extract_wellknown_archive_safe(tar_gz_bytes: bytes, dest_dir: Path) -> list[
             if member.isdir():
                 target.mkdir(parents=True, exist_ok=True)
                 continue
-            total_bytes += member.size
-            if total_bytes > MAX_ARCHIVE_UNPACKED_BYTES:
+            if member.size < 0 or total_bytes + member.size > MAX_ARCHIVE_UNPACKED_BYTES:
                 raise ValueError("archive exceeds MAX_ARCHIVE_UNPACKED_BYTES")
             fh = tf.extractfile(member)
             if fh is None:
                 raise ValueError(f"unreadable member: {member.name}")
+            remaining = MAX_ARCHIVE_UNPACKED_BYTES - total_bytes
+            data = fh.read(remaining + 1)
+            if len(data) > remaining:
+                raise ValueError("archive exceeds MAX_ARCHIVE_UNPACKED_BYTES")
+            total_bytes += len(data)
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(fh.read())
+            target.write_bytes(data)
             is_exec = bool(member.mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
             os.chmod(target, 0o755 if is_exec else 0o644)
             extracted.append(rel.as_posix())

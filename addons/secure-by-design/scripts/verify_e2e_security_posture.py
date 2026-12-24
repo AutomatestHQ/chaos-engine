@@ -122,9 +122,13 @@ class _FallbackVerify:
             **dict.fromkeys(("CWE-22", "CWE-89", "CWE-90", "CWE-502", "CWE-611", "CWE-639", "CWE-862", "CWE-863", "CWE-918"), "high"),
         }
         rank = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+        m = re.search(r"(?i)cwe[-_\s]*(\d+)", str(cwe or ""))
+        norm = f"CWE-{int(m.group(1))}" if m else str(cwe or "").strip().upper()
         prop = str(proposed_severity or "low").strip().casefold()
-        fl = floors.get(str(cwe or "").strip().upper())
-        return fl if fl and rank[fl] > rank.get(prop, 0) else (prop if prop in rank else "low")
+        if prop not in rank:
+            prop = "low"
+        fl = floors.get(norm)
+        return fl if fl and rank[fl] > rank[prop] else prop
 
     @staticmethod
     def verify_dual_oracle(*, trigger_passed: bool, trigger_marker_seen: bool, control_passed: bool, control_marker_seen: bool) -> str:
@@ -134,10 +138,24 @@ class _FallbackVerify:
 
     @staticmethod
     def judge_council(**kwargs: Any) -> dict[str, str]:
+        rank = {"low", "medium", "high", "critical"}
         sev = _FallbackVerify.apply_cwe_floor(str(kwargs.get("cwe") or ""), str(kwargs.get("judge_severity") or "low"))
         if not kwargs.get("repo_owned"):
             return {"status": "stop", "severity": sev}
-        return {"status": "unconfirmed", "severity": sev}
+        f_id = str(kwargs.get("finder_id") or "").strip()
+        s_id = str(kwargs.get("skeptic_id") or "").strip()
+        sevs = {str(kwargs.get(k) or "").strip().casefold() for k in ("advocate_severity", "skeptic_severity", "judge_severity")}
+        ok = (
+            bool(str(kwargs.get("snapshot_sha") or "").strip())
+            and bool(kwargs.get("evidence_in_snapshot"))
+            and bool(f_id and s_id and f_id.casefold() != s_id.casefold())
+            and str(kwargs.get("advocate_verdict") or "").strip().casefold() == "validated"
+            and str(kwargs.get("skeptic_verdict") or "").strip().casefold() == "validated"
+            and len(sevs) == 1
+            and next(iter(sevs)) in rank
+            and next(iter(sevs)) != "low"
+        )
+        return {"status": "confirmed" if ok else "unconfirmed", "severity": sev}
 
 def _load_security_verify() -> Any:
     """Load harness/skills/security-audit/verify.py when present, else use exact fallback."""

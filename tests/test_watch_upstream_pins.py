@@ -25,6 +25,10 @@ class WatchUpstreamPinsCooldownAndLicenseTests(unittest.TestCase):
         self.assertFalse(q_cve)
         self.assertEqual(reason_cve, "cve_emergency_bypass")
 
+        q_bad, reason_bad = wup.is_release_quarantined("not-a-timestamp", now="2026-12-24T00:00:00Z")
+        self.assertTrue(q_bad)
+        self.assertEqual(reason_bad, "invalid_published_at")
+
     def test_scan_subdirectory_license_splits_detects_fsl_gpl_and_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
