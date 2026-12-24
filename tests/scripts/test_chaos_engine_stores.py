@@ -1833,3 +1833,74 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
    self.assertLessEqual(len(raw),600);self.assertIn("\nkg: 3\n",txt)
    self.assertTrue(any(l.startswith("god: ") and len(l.encode())<=230 for l in txt.splitlines()))
    self.assertTrue(any(l.startswith("rooms: ") and len(l.encode())<=230 for l in txt.splitlines()))
+ def test_active_dispatch_refuses_user_fallback_with_project_markers(self):
+  deps=self._deps("ce_deps_cb_m")
+  with tempfile.TemporaryDirectory() as td:
+   b=Path(td);u=b/"u";_mk(u);exe=b/"m";_wt(exe,"#!/bin/sh\n");exe.chmod(0o755);rec=self._rec(u,exe)
+   def mk(n): p=b/n;_mk(p);return p
+   cases=[(mk("h"),lambda p:_wt(p/".chaos-engine-hosts.json","{}")),(mk("s"),lambda p:_mk(p/".chaos-engine-state")),(mk("d"),lambda p:(p/".chaos-engine-dependencies.json").symlink_to(rec)),(mk("c"),lambda p:(p/".chaos-engine").symlink_to(b/"missing"))]
+   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_USER_DIR":str(u)}):
+    for p,setup in cases:
+     setup(p)
+     with self.subTest(case=p.name),self.assertRaises(ValueError):deps.active_dispatch(p,"memory",["query","x"])
+ def test_resolve_invocation_project_rejects_bad_and_respects_double_dash(self):
+  from runtime.repo_layout import resolve_invocation_project,run_with_leading_project
+  tool=load_tool()
+  with tempfile.TemporaryDirectory() as td:
+   b=Path(td);p=b/"p";_mk(p);exe=b/"m";_wt(exe,"#!/bin/sh\n");exe.chmod(0o755);self._rec(p,exe)
+   for bad in (["query","--project"],["query","--project="],["query","--project","--json"],["query","--project=--json"]):
+    with self.subTest(bad=bad):
+     with self.assertRaises(ValueError) as cm:resolve_invocation_project(ROOT/"harness",bad)
+     self.assertEqual(2,getattr(cm.exception,"exit_code",None))
+     with self.assertRaises(ValueError):tool.resolve_command(ROOT/"harness","memory",bad)
+     err=io.StringIO()
+     with contextlib.redirect_stderr(err):rc=run_with_leading_project(ROOT/"harness",["memory",*bad],tool.HELP_FLAGS,tool.tool_help_text,tool._dispatch_any)
+     self.assertEqual(2,rc);self.assertIn("--project",err.getvalue())
+   proj,rem=resolve_invocation_project(ROOT/"harness",["--project",str(p),"query","--","--project","foo"])
+   self.assertEqual(p.resolve(),proj);self.assertEqual(["query","--","--project","foo"],rem)
+   self.assertEqual([str(exe.resolve()),"query","--","--project","foo"],tool.resolve_command(ROOT/"harness","memory",["--project",str(p),"query","--","--project","foo"]))
+ def test_user_data_dir_mempalace_excludes_edge_cases(self):
+  deps=self._deps("ce_deps_cb_ex")
+  cases={
+   "no_nl":"wing: u\nexclude_patterns:\n  - 'custom/**'",
+   "flow":"wing: u\nexclude_patterns: ['custom/**']\nrooms: []\n",
+   "flow_empty":"wing: u\nexclude_patterns: []\n",
+   "comment":"wing: u\nexclude_patterns: # user excludes\n  - 'custom/**'\nrooms: []\n",
+   "other_key":"rooms:\n  - 'node/**'\nexclude_patterns:\n  - 'custom/**'\n",
+  }
+  with tempfile.TemporaryDirectory() as td:
+   u=Path(td)/"u";_mk(u)
+   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_USER_DIR":str(u)}):
+    for name,src in cases.items():
+     with self.subTest(case=name):
+      _wt(u/"mempalace.yaml",src)
+      self.assertTrue(deps._apply_user_data_dir_mempalace_excludes(u))
+      yml=(u/"mempalace.yaml").read_text(encoding="utf-8")
+      self.assertEqual(1,yml.count("exclude_patterns:"))
+      if name!="flow_empty":self.assertIn("custom/**",yml)
+      for d in ("node/**","java/**","cache/**","payload/**","projects/**","store-registry/**"):self.assertIn(f"  - '{d}'\n",yml)
+      self.assertFalse(deps._apply_user_data_dir_mempalace_excludes(u))
+ def test_brain_cli_status_rejects_bad_project_flags(self):
+  from runtime import brain_cli
+  with tempfile.TemporaryDirectory() as td:
+   h=Path(td)/"h";_mk(h)
+   for argv in (["status","--project="],["status","--project","--json"],["status","--project"]):
+    err=io.StringIO()
+    with self.subTest(argv=argv),contextlib.redirect_stderr(err):rc=brain_cli.main(argv,home=h)
+    self.assertEqual(2,rc);self.assertIn("usage:",err.getvalue())
+ def test_write_brain_map_multibyte_and_git_overlay_sync_regression(self):
+  from runtime import domain_dsl,stores as st
+  with tempfile.TemporaryDirectory() as td:
+   b=Path(td);p,g,pal=b/"p",b/"g",b/"k";_mk(p);_mk(g);_mk(pal)
+   ids=[f"日本語_{i}_{'é'*45}" for i in range(6)]
+   _wt(g/"graph.json",json.dumps({"nodes":[{"id":n,"community":f"عربي_{i}_{'🚀'*25}"} for i,n in enumerate(ids)],"edges":[{"source":ids[i],"target":ids[(i+1)%6]} for i in range(6)]}))
+   raw=st._write_brain_map(p,g,pal).read_bytes();txt=raw.decode("utf-8")
+   self.assertLessEqual(len(raw),600);self.assertIn("\nkg: 0\n",txt)
+   repo,ov,gpal=b/"repo",b/"ov",b/"gpal";_mk(repo);_mk(ov/"wiki"/"decisions")
+   subprocess.run(["git","init","-qb","main",str(repo)],check=True)
+   _wt(repo/"README.md","# Repo\n")
+   _wt(ov/"wiki"/"decisions"/"d1.md","---\ntitle: D1\ntype: decision\ntags: []\nsources: []\nupdated_at: 2026-12-24\ntrust: verified\n---\n# D1\n")
+   cs=[];orig=st.index_documentation
+   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_USER_OVERLAY":str(ov),"CHAOS_ENGINE_MEMPALACE":str(gpal)}),mock.patch.object(st,"index_documentation",side_effect=lambda t,*a,**k:cs.append(Path(t).resolve()) or orig(t,*a,**k)):
+    res=domain_dsl.sync_untracked_overlay_to_stores(repo)
+   self.assertTrue(res["ok"]);self.assertTrue(res["graph_json"] and Path(res["graph_json"]).is_file());self.assertIn(repo.resolve(),cs)

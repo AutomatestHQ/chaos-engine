@@ -1460,6 +1460,6 @@ def main() -> int:
         return _dispatch_any(installed_root, sys.argv[1], sys.argv[2:])
     except (OSError, RuntimeError, ValueError) as error:
         print(str(error), file=sys.stderr)
-        return 1
+        return int(getattr(error, "exit_code", 1))
 if __name__ == "__main__":
     raise SystemExit(main())

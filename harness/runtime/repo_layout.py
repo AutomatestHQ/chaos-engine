@@ -176,14 +176,14 @@ def extract_leading_project(argv: list[str] | None = None) -> tuple[Path | None,
     while index < len(args):
         arg = args[index]
         if arg == "--project":
-            if index + 1 >= len(args) or not str(args[index + 1]).strip():
+            if index + 1 >= len(args) or not str(args[index + 1]).strip() or str(args[index + 1]).startswith("-"):
                 raise ValueError("usage: tool.py [--project DIR] <tool|retrieve> [args...]")
             explicit = args[index + 1]
             index += 2
             continue
         if arg.startswith("--project="):
             raw = arg.split("=", 1)[1]
-            if not raw.strip():
+            if not raw.strip() or raw.startswith("-"):
                 raise ValueError("usage: tool.py [--project DIR] <tool|retrieve> [args...]")
             explicit = raw
             index += 1
@@ -221,7 +221,7 @@ def run_with_leading_project(installed_root: Path, argv: list[str], help_flags, 
         return int(dispatch_fn(installed_root, rem[0], rem[1:]))
     except (OSError, RuntimeError, ValueError) as error:
         print(str(error), file=sys.stderr)
-        return 1
+        return int(getattr(error, "exit_code", 1))
     finally:
         if leading_project is not None:
             try:
@@ -232,6 +232,10 @@ def run_with_leading_project(installed_root: Path, argv: list[str], help_flags, 
                 os.environ.pop("CHAOS_ENGINE_PROJECT_DIR", None)
             else:
                 os.environ["CHAOS_ENGINE_PROJECT_DIR"] = prev_env
+def _bad_project_arg() -> ValueError:
+    err = ValueError("--project requires a directory path")
+    err.exit_code = 2  # type: ignore[attr-defined]
+    return err
 def resolve_invocation_project(
     installed_root: Path, arguments: list[str] | None = None
 ) -> tuple[Path, list[str]]:
@@ -242,17 +246,25 @@ def resolve_invocation_project(
     idx = 0
     while idx < len(args):
         arg = args[idx]
-        if arg == "--project" and idx + 1 < len(args):
+        if arg == "--":
+            remaining.extend(args[idx:])
+            break
+        if arg == "--project":
+            if idx + 1 >= len(args) or not args[idx + 1].strip() or args[idx + 1].startswith("-"):
+                raise _bad_project_arg()
             explicit = args[idx + 1]
             idx += 2
             continue
         if arg.startswith("--project="):
-            explicit = arg.split("=", 1)[1]
+            raw = arg.split("=", 1)[1]
+            if not raw.strip() or raw.startswith("-"):
+                raise _bad_project_arg()
+            explicit = raw
             idx += 1
             continue
         remaining.append(arg)
         idx += 1
-    if explicit is not None and explicit.strip():
+    if explicit is not None:
         return Path(explicit).expanduser().resolve(), remaining
     import os
     env_project = os.environ.get("CHAOS_ENGINE_PROJECT_DIR", "").strip()

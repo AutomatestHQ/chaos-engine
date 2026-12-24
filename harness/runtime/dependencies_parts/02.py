@@ -560,11 +560,27 @@ def _apply_user_data_dir_mempalace_excludes(project: Path) -> bool:
     cfg = project.resolve() / "mempalace.yaml"
     if is_link_or_reparse(cfg) or not cfg.is_file(): return False
     text = cfg.read_text(encoding="utf-8")
-    miss = [p for p in _USER_DATA_DIR_MEMPALACE_EXCLUDES if not re.search(rf"(?m)^\s*-\s*['\"]?{re.escape(p)}['\"]?\s*$", text)]
+    if not re.search(r"(?m)^exclude_patterns\s*:", text):
+        sep = "" if not text or text.endswith("\n") else "\n"
+        cfg.write_text(text + sep + "exclude_patterns:\n" + "".join(f"  - '{p}'\n" for p in _USER_DATA_DIR_MEMPALACE_EXCLUDES), encoding="utf-8")
+        return True
+    flow = re.search(r"(?m)^exclude_patterns\s*:\s*\[([^\]]*)\]([ \t]*(?:#[^\n]*)?)(\n?)", text)
+    if flow is not None:
+        prior = [s for raw in flow.group(1).split(",") if (s := raw.strip().strip("'\""))]
+        miss = [p for p in _USER_DATA_DIR_MEMPALACE_EXCLUDES if p not in prior]
+        if not miss: return False
+        rebuilt = f"exclude_patterns:{flow.group(2)}\n" + "".join(f"  - '{p}'\n" for p in (*prior, *miss))
+        cfg.write_text(text[: flow.start()] + rebuilt + text[flow.end() :], encoding="utf-8")
+        return True
+    block = re.search(r"(?ms)^exclude_patterns\s*:[ \t]*(?:#[^\n]*)?(?:\n((?:[ \t]+[^\n]*\n?|[ \t]*\n)*)|\Z)", text)
+    if block is None: return False
+    body = block.group(1) or ""
+    present = {(m.group(1) or m.group(2) or m.group(3)).strip() for m in re.finditer(r"(?m)^[ \t]+-\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|([^#\n]+?))\s*(?:#[^\n]*)?$", body)}
+    miss = [p for p in _USER_DATA_DIR_MEMPALACE_EXCLUDES if p not in present]
     if not miss: return False
-    add = "".join(f"  - '{p}'\n" for p in miss)
-    m = re.search(r"(?ms)^exclude_patterns\s*:\s*\n((?:[ \t]+.*\n?|\s*\n)*)", text)
-    cfg.write_text((text[: m.end()] + add + text[m.end() :]) if m else (text + ("" if not text or text.endswith("\n") else "\n") + "exclude_patterns:\n" + add), encoding="utf-8")
+    head = text[: block.end()]
+    sep = "" if head.endswith("\n") else "\n"
+    cfg.write_text(head + sep + "".join(f"  - '{p}'\n" for p in miss) + text[block.end() :], encoding="utf-8")
     return True
 def _run_account_mempalace_setup(
     project: Path,
