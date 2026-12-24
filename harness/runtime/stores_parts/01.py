@@ -299,11 +299,72 @@ def _recorded_tool(name: str) -> str | None:
   return resolve_greenlit_command(name)
  except (OSError, ValueError):
   return None
-def _store_tool(name: str) -> str:
- """Prefer the path the installer greenlit over an older copy on PATH."""
+_RECEIPT_UNSAFE = frozenset("&|<>^%!\r\n\x00")
+_WIN_SHIM_EXTS = (".exe", ".cmd", ".bat")
+def _is_windows_platform() -> bool:
+ return os.name == "nt"
+def _receipt_tool(name: str, project: Path | None = None) -> str | None:
+ """Absolute executable from project, shared, or user-scope account receipt (#1267)."""
+ try:
+  from runtime import dependencies as deps
+ except ImportError:
+  return None
+ try:
+  proj = (project if project is not None else Path.cwd()).absolute()
+ except OSError:
+  return None
+ local = proj / deps.ACCOUNT_RECEIPT_NAME
+ if local.is_file() and not deps.is_link_or_reparse(local):
+  receipt_path: Path | None = local
+ else:
+  receipt_path = deps._shared_account_receipt(proj) or deps._user_account_receipt(proj)
+ if receipt_path is None:
+  return None
+ try:
+  receipt = deps.read_account_receipt(proj, path=receipt_path)
+ except (OSError, ValueError):
+  return None
+ commands = receipt.get("commands")
+ if not isinstance(commands, dict):
+  return None
+ want = name.casefold()
+ for key in (name, *(f"{name}{ext}" for ext in _WIN_SHIM_EXTS)):
+  raw_val = commands.get(key)
+  if not isinstance(raw_val, str):
+   continue
+  raw = raw_val.strip()
+  if not raw or raw.startswith(("\\\\", "//")) or any(ch in _RECEIPT_UNSAFE for ch in raw):
+   continue
+  if not Path(raw).is_absolute():
+   continue
+  if _is_windows_platform() and not raw.lower().endswith(_WIN_SHIM_EXTS):
+   candidates = [raw + ext for ext in _WIN_SHIM_EXTS] + [raw]
+  else:
+   candidates = [raw]
+  for cand in candidates:
+   p = Path(cand)
+   if deps.is_link_or_reparse(p) or p.is_symlink():
+    continue
+   try:
+    resolved = p.resolve(strict=True)
+   except OSError:
+    continue
+   if deps.is_link_or_reparse(resolved) or resolved.is_symlink():
+    continue
+   if resolved.suffix.casefold() not in ("", *_WIN_SHIM_EXTS) or resolved.stem.casefold() != want:
+    continue
+   usable = deps.usable_executable(str(resolved))
+   if usable:
+    return usable
+ return None
+def _store_tool(name: str, project: Path | None = None) -> str:
+ """Prefer the path the installer greenlit or recorded in user receipt over PATH."""
  recorded = _recorded_tool(name)
  if recorded:
   return recorded
+ from_receipt = _receipt_tool(name, project)
+ if from_receipt:
+  return from_receipt
  found = shutil.which(name)
  if found:
   return found
@@ -315,6 +376,12 @@ def _store_tool(name: str) -> str:
  raise RuntimeError(
   f"{name} is not recorded by the installer and is not on PATH"
  )
+def _resolve_store_tool(name: str, project: Path | None = None) -> str:
+ """Call ``_store_tool`` with *project* while staying compatible with 1-arg test mocks."""
+ try:
+  return _store_tool(name, project)
+ except TypeError:
+  return _store_tool(name)
 def _store_argv(executable: str, args: list[str]) -> list[str]:
  """Cross-platform argv. Windows ``.cmd`` launchers need ``cmd /c``."""
  if os.name == "nt" and executable.lower().endswith((".cmd", ".bat")):
@@ -343,7 +410,7 @@ def _refresh_graphify(
     ``scratch`` remains the caller's cleanup directory and is not the extract out dir.
     """
  del scratch
- graphify = _store_tool("graphify")
+ graphify = _resolve_store_tool("graphify", cwd)
  target = resolve_graph_out(cwd)
  staging = target.parent / ".graphify-staging"
  if staging.exists():
@@ -1008,7 +1075,7 @@ def _refresh_mempalace(
 ) -> None:
  """Mine the stable snapshot, drop deleted files, and stamp the revision."""
  _prune_palace_drawers(cwd)
- mempalace = _store_tool("mempalace")
+ mempalace = _resolve_store_tool("mempalace", cwd)
  palace = resolve_palace(cwd)
  palace_watch = [
   palace / "sqlite_exact.sqlite3",
@@ -1138,7 +1205,7 @@ def _refresh_memory(
    raise RuntimeError(".memory/config.json is missing; run `memory init` first")
   return
  try:
-  memory = _store_tool("memory")
+  memory = _resolve_store_tool("memory", primary)
  except RuntimeError:
   if explicit:
    raise

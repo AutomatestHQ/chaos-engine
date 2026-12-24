@@ -1049,7 +1049,7 @@ def _shared_account_receipt(project: Path) -> Path | None:
         return None
     found = finder(project)
     return found if isinstance(found, Path) else None
-_PROJECT_SCOPE_MARKERS = (".chaos-engine", ".chaos-engine-hosts.json", ".chaos-engine-state", ACCOUNT_RECEIPT_NAME)
+_PROJECT_SCOPE_MARKERS = (".chaos-engine", ".chaos-engine-hosts.json", ACCOUNT_RECEIPT_NAME)
 def _user_account_receipt(project: Path) -> Path | None:
     if any(os.path.lexists(project / m) or is_link_or_reparse(project / m) for m in _PROJECT_SCOPE_MARKERS):
         return None

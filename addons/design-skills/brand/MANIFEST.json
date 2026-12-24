@@ -1,1 +1,28 @@
-{"files":[{"path":"symbol-primary.svg","sha256":"13081f84f23c4138227802de457419677c41c48293820c1acd5004bdd964030e"},{"path":"symbol-light.svg","sha256":"0d8dc294bf59cb315c7f7a9eb2443ca25268bbc79c9a580364fe86993b011fe9"},{"path":"symbol-dark.svg","sha256":"78b78756507eba0e91c56a0f62fb58240bd8ed97c915b3cb627424861492cb9e"},{"path":"lockup-light.svg","sha256":"de42caa72466101d024dae7a7efae240fbff096e36f97d99b848f779ce427a05"},{"path":"lockup-dark.svg","sha256":"fe1f4702986f9536354e05c13f7db47ed01ccc0655483a6d4636a75d9c5f141e"},{"path":"palette.json","sha256":"a4d833b85b8cf769b563f64b4aee58645de04ea8ee112921e6c374eaa696da5e"}]}
+{
+  "files": [
+    {
+      "path": "symbol-primary.svg",
+      "sha256": "14ed0c55e5ce14f00ba46c9b2d6eef2b26f98bdc1d370a1b8b72c21cb56bfde6"
+    },
+    {
+      "path": "symbol-light.svg",
+      "sha256": "7eec3b65949952eb9967a71801cdfc28b993148714815e0c8cecb844896fbc92"
+    },
+    {
+      "path": "symbol-dark.svg",
+      "sha256": "283593b6babae829ed89810a30b554a074d71e1ed37112afd41d4898b6891b20"
+    },
+    {
+      "path": "lockup-light.svg",
+      "sha256": "a115f4e765f8e0c40ca8252e0461ab1d78ab214b703c83d490e51407d07fef44"
+    },
+    {
+      "path": "lockup-dark.svg",
+      "sha256": "b9aa4fe01af8d3bd1e7ef516e6e7ad3fadabd9d4b390743a6b1d65403d8db66b"
+    },
+    {
+      "path": "palette.json",
+      "sha256": "d4d5bc3da8f85d5bc7988350596025e7c3981afb8fc5039769e80a7e82a9aef2"
+    }
+  ]
+}

@@ -275,6 +275,8 @@ def _running_from_user_payload() -> bool:
     except (NotImplementedError, OSError):
         pass
     parents = Path(__file__).resolve().parents
+    if len(parents) >= 2 and parents[1].name == "current" and (parents[1] / "tool.py").is_file():
+        return True
     return len(parents) >= 3 and parents[2].name == "payload" and (parents[1] / "tool.py").is_file()
 def has_active_user_cli(installed_root: Path | None = None, project: Path | None = None) -> bool:
     """True when `.chaos-engine/tool.py` is absent in *project* and a user-scope CLI is active."""

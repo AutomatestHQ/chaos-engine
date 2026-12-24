@@ -1102,15 +1102,36 @@ def _read_only_project_tool_command(command: str, cwd: Path) -> bool:
 def _retrieve_gap_reason(event: dict, session_id: str) -> str:
     """One retrieve demand. None after a demand, a blocked project retrieve, or no debt.
     ``retrieveOwed`` is set only by a broad search. A session that has not
-    searched does not owe, so Stop stays quiet.
+    searched does not owe, so Stop stays quiet. When no Graphify cache has been
+    built yet, degrade gracefully as ``skipped(graphify-cache-absent)`` (#1267).
     """
     if justification is None:
         return ""
     root = justification.project_root(Path(str(event.get("cwd") or Path.cwd())))
     if justification.retrieve_blocked(root, session_id):
         return ""
+    corrupt = justification.corrupt_payload_reason(root)
+    if corrupt:
+        return corrupt
     gap = justification.session_retrieve_gap(root, session_id)
-    return gap or ""
+    if not gap:
+        return ""
+    up_mod = justification._user_paths_rj() if hasattr(justification, "_user_paths_rj") else None
+    user_scope = bool(up_mod is not None and hasattr(up_mod, "has_active_user_cli") and up_mod.has_active_user_cli(project=root))
+    index_state = justification.project_index_state(root) if (user_scope and "--repo " not in gap) else "ok"
+    if index_state == "missing":
+        with contextlib.suppress(Exception):
+            justification.record_store_outcome(
+                root,
+                "graphify",
+                "skipped",
+                "",
+                "",
+                getattr(justification, "GRAPHIFY_CACHE_ABSENT", "graphify-cache-absent"),
+                session_id=session_id,
+            )
+        return ""
+    return gap
 _ONE_CLOSE = (
     "Learning Session: delivery is complete, and a Learning Session after every final delivery is owed. Terminal reflection required. "
     "This session exceeded one hour and background work has exited. "

@@ -80,7 +80,7 @@ class InstallerUxTests(unittest.TestCase):
     self.assertNotIn("transparent automation", output)
     self.assertNotIn("AUTONOMOUS INSTALL", output)
     self.assertIn("ChaosEngine", output)
-    self.assertIn("\x1b[38;2;255;59;77m", output)
+    self.assertIn("\x1b[38;2;196;22;42m", output)
     running = next(line for line in output.splitlines() if "running" in line)
     self.assertNotIn("38;2;", running)
     self.assertIn("\x1b[36m", running)

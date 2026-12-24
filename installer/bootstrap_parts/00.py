@@ -815,30 +815,30 @@ def color_level(environ=None, *, enabled: bool) -> str:
         return "256"
     return "16"
 # >>> generated: brand_mark
-# Scan of docs/brand/symbol-primary.svg. Regenerate: python3 scripts/ci/render_brand_mark.py
+# Scan of docs/brand/symbol-primary.svg (caliber-v1). Regenerate: python3 scripts/ci/render_brand_mark.py --write
 BRAND_MARK_WIDE = (
-    ('    ▄▄▄▄ █     ', '               '),
-    ('  ▄█████ █ ▄▄▄ ', '               '),
-    ('▄███▀▀   █ ▀███', '               '),
-    ('███▀     ▀█ ▄▄ ', '               '),
-    ('███    ██ █ ▀▀ ', '       cc      '),
-    ('███▄     ▄█ ▀▀ ', '               '),
-    ('▀███▄▄   █  ███', '               '),
-    ('  ▀█████ █ ██▀ ', '               '),
-    ('    ▀▀▀▀ █     ', '               '),
+    ('   ▄██████ ███▄  ', '           cccc  '),
+    (' ▄████████ █████▄', '           cccccc'),
+    ('████▀        ████', '             cccc'),
+    ('████   ▄██▄      ', '       cccc      '),
+    ('████   █████     ', '       ccccc     '),
+    ('████   ▀██▀      ', '       cccc      '),
+    ('████▄        ████', '                 '),
+    (' ▀██████████████▀', '                 '),
+    ('   ▀██████████▀  ', '                 '),
 )
 BRAND_MARK_STACK = (
-    ('    ▄▄▄▄ █     ', '               '),
-    ('  ▄█████ █ ▄▄▄ ', '               '),
-    ('▄███▀▀   █ ▀███', '               '),
-    ('███▀     ▀█ ▄▄ ', '               '),
-    ('███    ██ █ ▀▀ ', '       cc      '),
-    ('███▄     ▄█ ▀▀ ', '               '),
-    ('▀███▄▄   █  ███', '               '),
-    ('  ▀█████ █ ██▀ ', '               '),
-    ('    ▀▀▀▀ █     ', '               '),
+    ('   ▄██████ ███▄  ', '           cccc  '),
+    (' ▄████████ █████▄', '           cccccc'),
+    ('████▀        ████', '             cccc'),
+    ('████   ▄██▄      ', '       cccc      '),
+    ('████   █████     ', '       ccccc     '),
+    ('████   ▀██▀      ', '       cccc      '),
+    ('████▄        ████', '                 '),
+    (' ▀██████████████▀', '                 '),
+    ('   ▀██████████▀  ', '                 '),
 )
-# Wordmark scan of docs/brand/lockup-light.svg. Strokes are armour, not the core.
+# Wordmark scan of docs/brand/lockup-light.svg. Strokes are steel, not garnet.
 BRAND_WORDMARK_WIDE = (
     ('█▀▀▀ ▐▌ ▐▌  ▐▛█▖ ▐▛▀▀█▌▐▛▀▀▀   ▐▛▀▀▘ █▙ ▐▌ █▀▀▀▘ █ ▐█▖▐█ ▐▛▀▀', '                                                             '),
     ('█    ▐███▌ ▗█▙█▙ ▐▌  ▐▌▝███▙   ▐███  █▜▙▟▌ █ ▄▄▖ █ ▐▛█▟█ ▐███', '                                                             '),
@@ -846,9 +846,10 @@ BRAND_WORDMARK_WIDE = (
 )
 BRAND_WORDMARK_ROW = 3
 # <<< generated: brand_mark
-# Cybernetic Red #FF3B4D. Truecolor uses RGB; 256-color uses 197; 16-color uses ANSI red.
-CYBERNETIC_RED = "\x1b[38;2;255;59;77m"
-ANSI_256_RED = "\x1b[38;5;197m"
+# Cyber Garnet #C4162A (Caliber v2.0). Truecolor uses RGB; 256-color uses 160; 16-color uses ANSI red.
+CYBERNETIC_RED = "\x1b[38;2;196;22;42m"
+CYBER_GARNET = CYBERNETIC_RED
+ANSI_256_RED = "\x1b[38;5;160m"
 ANSI_RED = "\x1b[31m"
 _COLOR_ROLES = {"ok": "32", "warn": "33", "fail": "31", "fail-bright": "1;91", "accent": "36"}
 def paint(value: str, role: str, *, color: bool, intensity: bool = False) -> str:

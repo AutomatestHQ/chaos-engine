@@ -1,80 +1,80 @@
 [?25l]9;4;1;50[?2026h[K
-      ▄▄▄▄ █     [K
-    ▄█████ █ ▄▄▄ [K
-  ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 2.20261223.22[K
-  ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m AutomatestHQ/chaos-engine@main[K
-  ▀███▄▄   █  ███[K
-    ▀█████ █ ██▀ [K
-      ▀▀▀▀ █     [K
+     ▄██████ [38;5;160m███▄[0m  [K
+   ▄████████ [38;5;160m█████▄[0m[K
+  ████▀        [38;5;160m████[0m[K
+  ████   [38;5;160m▄██▄[0m                ChaosEngine 2.20261223.22[K
+  ████   [38;5;160m█████[0m               [2mProject   [0m <project>[K
+  ████   [38;5;160m▀██▀[0m                [2mSource    [0m AutomatestHQ/chaos-engine@main[K
+  ████▄        ████[K
+   ▀██████████████▀[K
+     ▀██████████▀  [K
 [K
 [J[?2026l]9;4;1;50[?2026h[11F[K
-      ▄▄▄▄ █     [K
-    ▄█████ █ ▄▄▄ [K
-  ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 2.20261223.22[K
-  ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m AutomatestHQ/chaos-engine@main[K
-  ▀███▄▄   █  ███[K
-    ▀█████ █ ██▀ [K
-      ▀▀▀▀ █     [K
+     ▄██████ [38;5;160m███▄[0m  [K
+   ▄████████ [38;5;160m█████▄[0m[K
+  ████▀        [38;5;160m████[0m[K
+  ████   [38;5;160m▄██▄[0m                ChaosEngine 2.20261223.22[K
+  ████   [38;5;160m█████[0m               [2mProject   [0m <project>[K
+  ████   [38;5;160m▀██▀[0m                [2mSource    [0m AutomatestHQ/chaos-engine@main[K
+  ████▄        ████[K
+   ▀██████████████▀[K
+     ▀██████████▀  [K
 [K
   [36m[⠋][0m Resolve source   [36mrunning[0m[K
       └─ 0/3 · Elapsed 00:03[K
 [2m  [·] Download source[0m[K
 [2m  [·] Install core[0m[K
 [J[?2026l]9;4;1;50[?2026h[15F[K
-      ▄▄▄▄ █     [K
-    ▄█████ █ ▄▄▄ [K
-  ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 2.20261223.22[K
-  ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m AutomatestHQ/chaos-engine@main[K
-  ▀███▄▄   █  ███[K
-    ▀█████ █ ██▀ [K
-      ▀▀▀▀ █     [K
+     ▄██████ [38;5;160m███▄[0m  [K
+   ▄████████ [38;5;160m█████▄[0m[K
+  ████▀        [38;5;160m████[0m[K
+  ████   [38;5;160m▄██▄[0m                ChaosEngine 2.20261223.22[K
+  ████   [38;5;160m█████[0m               [2mProject   [0m <project>[K
+  ████   [38;5;160m▀██▀[0m                [2mSource    [0m AutomatestHQ/chaos-engine@main[K
+  ████▄        ████[K
+   ▀██████████████▀[K
+     ▀██████████▀  [K
 [K
   [32m[✓][0m Resolve source   00:02[K
 [2m  [·] Download source[0m[K
 [2m  [·] Install core[0m[K
 [J[?2026l]9;4;1;50[?2026h[14F[K
-      ▄▄▄▄ █     [K
-    ▄█████ █ ▄▄▄ [K
-  ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 2.20261223.22[K
-  ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m AutomatestHQ/chaos-engine@main[K
-  ▀███▄▄   █  ███[K
-    ▀█████ █ ██▀ [K
-      ▀▀▀▀ █     [K
+     ▄██████ [38;5;160m███▄[0m  [K
+   ▄████████ [38;5;160m█████▄[0m[K
+  ████▀        [38;5;160m████[0m[K
+  ████   [38;5;160m▄██▄[0m                ChaosEngine 2.20261223.22[K
+  ████   [38;5;160m█████[0m               [2mProject   [0m <project>[K
+  ████   [38;5;160m▀██▀[0m                [2mSource    [0m AutomatestHQ/chaos-engine@main[K
+  ████▄        ████[K
+   ▀██████████████▀[K
+     ▀██████████▀  [K
 [K
   [32m[✓][0m Resolve source   00:02[K
   [36m[⠋][0m Download source  [36mrunning[0m[K
       └─ 1/3 · Elapsed 00:07[K
 [2m  [·] Install core[0m[K
 [J[?2026l]9;4;1;50[?2026h[15F[K
-      ▄▄▄▄ █     [K
-    ▄█████ █ ▄▄▄ [K
-  ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 2.20261223.22[K
-  ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m AutomatestHQ/chaos-engine@main[K
-  ▀███▄▄   █  ███[K
-    ▀█████ █ ██▀ [K
-      ▀▀▀▀ █     [K
+     ▄██████ [38;5;160m███▄[0m  [K
+   ▄████████ [38;5;160m█████▄[0m[K
+  ████▀        [38;5;160m████[0m[K
+  ████   [38;5;160m▄██▄[0m                ChaosEngine 2.20261223.22[K
+  ████   [38;5;160m█████[0m               [2mProject   [0m <project>[K
+  ████   [38;5;160m▀██▀[0m                [2mSource    [0m AutomatestHQ/chaos-engine@main[K
+  ████▄        ████[K
+   ▀██████████████▀[K
+     ▀██████████▀  [K
 [K
   [32m[✓][0m Resolve source   00:02[K
   [32m[✓][0m Download source  00:02[K
-[J[?2026l]9;4;0[13F[J[?25h      ▄▄▄▄ █     
-    ▄█████ █ ▄▄▄ 
-  ▄███▀▀   █ ▀███  ChaosEngine 2.20261223.22
-  ███▀     ▀█ ▄▄   [2mProject   [0m <project>
-  ███    [38;5;197m██[0m █ ▀▀   [2mSource    [0m AutomatestHQ/chaos-engine@main
-  ███▄     ▄█ ▀▀   [2mCommit    [0m 0123456789ab
-  ▀███▄▄   █  ███
-    ▀█████ █ ██▀ 
-      ▀▀▀▀ █     
+[J[?2026l]9;4;0[13F[J[?25h     ▄██████ [38;5;160m███▄[0m  
+   ▄████████ [38;5;160m█████▄[0m
+  ████▀        [38;5;160m████[0m          ChaosEngine 2.20261223.22
+  ████   [38;5;160m▄██▄[0m                [2mProject   [0m <project>
+  ████   [38;5;160m█████[0m               [2mSource    [0m AutomatestHQ/chaos-engine@main
+  ████   [38;5;160m▀██▀[0m                [2mCommit    [0m 0123456789ab
+  ████▄        ████
+   ▀██████████████▀
+     ▀██████████▀  
 
   [32m[✓][0m Resolve source   00:02
   [32m[✓][0m Download source  00:02

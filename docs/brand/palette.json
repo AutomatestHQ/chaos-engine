@@ -1,12 +1,14 @@
 {
-  "schemaVersion": 3,
-  "name": "Quantum Mandate",
+  "schemaVersion": 4,
+  "name": "Caliber Design System",
+  "geometry": "caliber-v1",
   "colors": {
-    "void": "#06080D",
-    "carbon": "#10141C",
-    "opticalWhite": "#F2F7FF",
-    "ionBlue": "#2F7DFF",
-    "electricCyan": "#61D4FF",
-    "cyberneticRed": "#FF3B4D"
+    "calmCanvas": "#FFFFFF",
+    "tileKeyline": "#CBD5E1",
+    "deepNavy": "#00335C",
+    "kryptonSapphire": "#005596",
+    "cyberGarnet": "#C4162A",
+    "anodizedTitanium": "#526378",
+    "stealthObsidian": "#0F172A"
   }
 }

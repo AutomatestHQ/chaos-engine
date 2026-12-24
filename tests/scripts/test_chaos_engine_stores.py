@@ -1838,11 +1838,13 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
   with tempfile.TemporaryDirectory() as td:
    b=Path(td);u=b/"u";_mk(u);exe=b/"m";_wt(exe,"#!/bin/sh\n");exe.chmod(0o755);rec=self._rec(u,exe)
    def mk(n): p=b/n;_mk(p);return p
-   cases=[(mk("h"),lambda p:_wt(p/".chaos-engine-hosts.json","{}")),(mk("s"),lambda p:_mk(p/".chaos-engine-state")),(mk("d"),lambda p:(p/".chaos-engine-dependencies.json").symlink_to(rec)),(mk("c"),lambda p:(p/".chaos-engine").symlink_to(b/"missing"))]
+   cases=[(mk("h"),lambda p:_wt(p/".chaos-engine-hosts.json","{}")),(mk("d"),lambda p:(p/".chaos-engine-dependencies.json").symlink_to(rec)),(mk("c"),lambda p:(p/".chaos-engine").symlink_to(b/"missing"))]
    with mock.patch.dict(os.environ,{"CHAOS_ENGINE_USER_DIR":str(u)}):
     for p,setup in cases:
      setup(p)
      with self.subTest(case=p.name),self.assertRaises(ValueError):deps.active_dispatch(p,"memory",["query","x"])
+    state_only=mk("s");_mk(state_only/".chaos-engine-state")
+    self.assertEqual([str(exe.resolve()),"query","x"],deps.active_dispatch(state_only,"memory",["query","x"]))
  def test_resolve_invocation_project_rejects_bad_and_respects_double_dash(self):
   from runtime.repo_layout import resolve_invocation_project,run_with_leading_project
   tool=load_tool()
