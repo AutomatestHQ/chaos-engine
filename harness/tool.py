@@ -1100,7 +1100,7 @@ def guard_mempalace_mcp(installed_root: Path, arguments: list[str]) -> None:
 def resolve_command(installed_root: Path, tool: str, arguments: list[str] | None = None) -> list[str]:
     if tool not in TOOLS:
         raise ValueError(f"unsupported ChaosEngine tool: {tool}")
-    installed_project = _resolve_invocation_project(installed_root)[0]
+    installed_project, remaining = _resolve_invocation_project(installed_root, arguments)
     project = shared_project_root(installed_project)
     enforce_tool_origin_main_policy(installed_project, tool)
     path = runtime_module(installed_root, "dependencies.py")
@@ -1111,7 +1111,7 @@ def resolve_command(installed_root: Path, tool: str, arguments: list[str] | None
             f"(wiped or incomplete `.chaos-engine` runtime). fix-next: run the ChaosEngine install one-liner from self-install.md, then `{cli} .chaos-engine/install.py doctor --project .`"
         )
     controller = _runpy(path, "_chaos_engine_runtime_dependencies")
-    return controller["active_dispatch"](project, tool, arguments or [])
+    return controller["active_dispatch"](project, tool, remaining)
 def resolve_maven_tools_command(installed_root: Path) -> list[str]:
     """Resolve java + cached jar via hosts discover_maven_tools_runtime (#5782)."""
     controller = load_host_controller(installed_root)
@@ -1393,20 +1393,21 @@ def require_entry_receipt(installed_root: Path, tool: str, arguments: list[str] 
 def _dispatch_process(installed_root: Path, tool: str, arguments: list[str]) -> int:
     if tool == "mempalace-mcp":
         arguments = mempalace_mcp_arguments(installed_root, arguments)
+    installed_project, remaining = _resolve_invocation_project(installed_root, arguments)
+    project = shared_project_root(installed_project)
     if tool == "maven-tools-mcp":
         command = resolve_maven_tools_command(installed_root)
         environment = quiet_environment(os.environ.copy())
         environment["PYTHONDONTWRITEBYTECODE"] = "1"
-        return subprocess.call([*command, *arguments], env=environment, cwd=shared_project_root(_resolve_invocation_project(installed_root)[0]))  # nosec B603
+        return subprocess.call([*command, *remaining], env=environment, cwd=project)  # nosec B603
     command = resolve_command(installed_root, tool, arguments)
     environment = quiet_environment(os.environ.copy())
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     invocation = (
         command
         if isinstance(command, list)
-        else [str(command), *arguments]  # Compatibility for injected legacy tests.
+        else [str(command), *remaining]  # Compatibility for injected legacy tests.
     )
-    project = shared_project_root(_resolve_invocation_project(installed_root)[0])
     invocation = bind_store_invocation(tool, invocation, project, installed_root)
     if tool in _CAPTURE_STORES:
         completed = subprocess.run(  # nosec B603
@@ -1459,6 +1460,6 @@ def main() -> int:
         return _dispatch_any(installed_root, sys.argv[1], sys.argv[2:])
     except (OSError, RuntimeError, ValueError) as error:
         print(str(error), file=sys.stderr)
-        return 1
+        return int(getattr(error, "exit_code", 1))
 if __name__ == "__main__":
     raise SystemExit(main())

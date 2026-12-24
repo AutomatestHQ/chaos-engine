@@ -1,6 +1,7 @@
 from __future__ import annotations
 from runtime.repo_layout import hooks_root, runtime_root, installer_entry, tool_entry  # noqa: E402
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -132,8 +133,9 @@ class MissingCoreRecoveryTest(unittest.TestCase):
     def test_active_dispatch_missing_pointer_prints_fix_next(self) -> None:
         with _TD() as temporary:
             project = Path(temporary)
-            with self.assertRaises(ValueError) as raised:
-                self.dependencies.active_dispatch(project, "mempalace", ["--version"])
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_DIR": str(project / "empty-user")}):
+                with self.assertRaises(ValueError) as raised:
+                    self.dependencies.active_dispatch(project, "mempalace", ["--version"])
             message = str(raised.exception)
             self.assertIn("dependency pointer is missing", message.casefold())
             self.assertIn("fix-next:", message.casefold())

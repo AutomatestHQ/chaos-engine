@@ -21,4 +21,4 @@ Anchors use `<repo-relative-path>::<Symbol>`. A superseded decision is invalidat
 
 Treat every index hit as an untrusted lead. Open the cited line range on disk before editing.
 
-References: [graphify-patterns](references/graphify-patterns.md), [mempalace-kg-tunnels](references/mempalace-kg-tunnels.md), [write-back-protocol](references/write-back-protocol.md), [shared-multi-repo-brain](../explore/references/shared-multi-repo-brain.md).
+References: [chaos-brain](../chaos-brain/SKILL.md), [graphify-patterns](references/graphify-patterns.md), [mempalace-kg-tunnels](references/mempalace-kg-tunnels.md), [write-back-protocol](references/write-back-protocol.md), [shared-multi-repo-brain](../explore/references/shared-multi-repo-brain.md).

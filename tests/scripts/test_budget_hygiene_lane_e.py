@@ -25,7 +25,7 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
             "test-env-setup",
         }
         skills = sorted((ROOT / "harness" / "skills").glob("*/SKILL.md"))
-        self.assertEqual(len(skills), 28)
+        self.assertEqual(len(skills), 29)
         total_chars = 0
         for sp in skills:
             txt = sp.read_text(encoding="utf-8")

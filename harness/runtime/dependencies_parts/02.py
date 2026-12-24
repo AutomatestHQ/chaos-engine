@@ -552,6 +552,36 @@ def _run_project_setup_command(
                 raise retry_error
             record_known_flake(GRAPHIFY_EMPTY_OUTPUT_FINGERPRINT)
             return version
+_USER_DATA_DIR_MEMPALACE_EXCLUDES = ("node/**", "java/**", "cache/**", "payload/**", "projects/**", "store-registry/**")
+def _apply_user_data_dir_mempalace_excludes(project: Path) -> bool:
+    try:
+        if project.resolve() != user_data_dir().resolve(): return False
+    except (ImportError, OSError, RuntimeError, ValueError, NotImplementedError): return False
+    cfg = project.resolve() / "mempalace.yaml"
+    if is_link_or_reparse(cfg) or not cfg.is_file(): return False
+    text = cfg.read_text(encoding="utf-8")
+    if not re.search(r"(?m)^exclude_patterns\s*:", text):
+        sep = "" if not text or text.endswith("\n") else "\n"
+        cfg.write_text(text + sep + "exclude_patterns:\n" + "".join(f"  - '{p}'\n" for p in _USER_DATA_DIR_MEMPALACE_EXCLUDES), encoding="utf-8")
+        return True
+    flow = re.search(r"(?m)^exclude_patterns\s*:\s*\[([^\]]*)\]([ \t]*(?:#[^\n]*)?)(\n?)", text)
+    if flow is not None:
+        prior = [s for raw in flow.group(1).split(",") if (s := raw.strip().strip("'\""))]
+        miss = [p for p in _USER_DATA_DIR_MEMPALACE_EXCLUDES if p not in prior]
+        if not miss: return False
+        rebuilt = f"exclude_patterns:{flow.group(2)}\n" + "".join(f"  - '{p}'\n" for p in (*prior, *miss))
+        cfg.write_text(text[: flow.start()] + rebuilt + text[flow.end() :], encoding="utf-8")
+        return True
+    block = re.search(r"(?ms)^exclude_patterns\s*:[ \t]*(?:#[^\n]*)?(?:\n((?:[ \t]+[^\n]*\n?|[ \t]*\n)*)|\Z)", text)
+    if block is None: return False
+    body = block.group(1) or ""
+    present = {(m.group(1) or m.group(2) or m.group(3)).strip() for m in re.finditer(r"(?m)^[ \t]+-\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|([^#\n]+?))\s*(?:#[^\n]*)?$", body)}
+    miss = [p for p in _USER_DATA_DIR_MEMPALACE_EXCLUDES if p not in present]
+    if not miss: return False
+    head = text[: block.end()]
+    sep = "" if head.endswith("\n") else "\n"
+    cfg.write_text(head + sep + "".join(f"  - '{p}'\n" for p in miss) + text[block.end() :], encoding="utf-8")
+    return True
 def _run_account_mempalace_setup(
     project: Path,
     commands: dict[str, str],
@@ -570,7 +600,7 @@ def _run_account_mempalace_setup(
         action = mempalace_project_setup_action(command)
         stdin = subprocess.DEVNULL if action == "init" else None
         if action == "mine" and background_mine:
-            if apply_owned_mempalace_excludes(project):
+            if apply_owned_mempalace_excludes(project) | _apply_user_data_dir_mempalace_excludes(project):
                 _stderr_note(
                     "chaos-engine: merged missing MemPalace owned exclude_patterns into mempalace.yaml"
                 )
@@ -580,7 +610,7 @@ def _run_account_mempalace_setup(
             )
             continue
         if action == "mine":
-            if apply_owned_mempalace_excludes(project):
+            if apply_owned_mempalace_excludes(project) | _apply_user_data_dir_mempalace_excludes(project):
                 _stderr_note(
                     "chaos-engine: merged missing MemPalace owned exclude_patterns into mempalace.yaml"
                 )
@@ -597,7 +627,7 @@ def _run_account_mempalace_setup(
                 host_probes=account_host_probes(local),
             )
         if action in {"init", "mine"}:
-            if apply_owned_mempalace_excludes(project):
+            if apply_owned_mempalace_excludes(project) | _apply_user_data_dir_mempalace_excludes(project):
                 _stderr_note(
                     "chaos-engine: merged missing MemPalace owned exclude_patterns into mempalace.yaml"
                 )

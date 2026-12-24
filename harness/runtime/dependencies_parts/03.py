@@ -1049,14 +1049,27 @@ def _shared_account_receipt(project: Path) -> Path | None:
         return None
     found = finder(project)
     return found if isinstance(found, Path) else None
+_PROJECT_SCOPE_MARKERS = (".chaos-engine", ".chaos-engine-hosts.json", ".chaos-engine-state", ACCOUNT_RECEIPT_NAME)
+def _user_account_receipt(project: Path) -> Path | None:
+    if any(os.path.lexists(project / m) or is_link_or_reparse(project / m) for m in _PROJECT_SCOPE_MARKERS):
+        return None
+    try:
+        cand = user_data_dir() / ACCOUNT_RECEIPT_NAME
+    except (ImportError, OSError, RuntimeError, ValueError, NotImplementedError):
+        return None
+    return cand if cand.is_file() and not is_link_or_reparse(cand) else None
 def active_dispatch(project: Path, tool: str, arguments: list[str]) -> list[str]:
     """Resolve one account command, falling back to authenticated legacy generations."""
     project = project.absolute()
     account_path = project / ACCOUNT_RECEIPT_NAME
     shared = None
-    if not (account_path.is_file() and not is_link_or_reparse(account_path)):
+    has_local = account_path.is_file() and not is_link_or_reparse(account_path)
+    if not has_local:
         shared = _shared_account_receipt(project)
-    if (account_path.is_file() and not is_link_or_reparse(account_path)) or shared is not None:
+    pointer_path = project / POINTER_NAME
+    if not has_local and shared is None and not (pointer_path.exists() or is_link_or_reparse(pointer_path)):
+        shared = _user_account_receipt(project)
+    if has_local or shared is not None:
         receipt = read_account_receipt(project) if shared is None else read_account_receipt(project, path=shared)
         commands = receipt["commands"]
         command = commands.get(tool) if isinstance(commands, dict) else None
@@ -1066,7 +1079,6 @@ def active_dispatch(project: Path, tool: str, arguments: list[str]) -> list[str]
         if not resolved.is_file() or (os.name != "nt" and not os.access(resolved, os.X_OK)):
             raise ValueError(f"account dependency tool dispatch is unhealthy: {tool}")
         return [str(resolved), *arguments]
-    pointer_path = project / POINTER_NAME
     if not (pointer_path.exists() or is_link_or_reparse(pointer_path)):
         raise ValueError(
             "dependency pointer is missing or invalid. "
