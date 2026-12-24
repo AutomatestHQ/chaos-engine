@@ -491,6 +491,12 @@ def _stores_state_dir(cwd: Path) -> Path:
         return workspace_state_dir(cwd)
     except Exception:
         return Path(cwd) / ".chaos-engine-state"
+def _bound_brain_line(value: str, limit: int = 220) -> str:
+    raw = value.encode("utf-8")
+    if len(raw) <= limit:
+        return value
+    clipped = raw[: max(1, limit - 3)].decode("utf-8", errors="ignore").rstrip(", ")
+    return f"{clipped}..."
 def _write_brain_map(cwd: Path, graph_out: Path, palace: Path) -> Path:
     """Compact god-node and room card. Never larger than 600 bytes."""
     nodes: list[dict] = []
@@ -533,8 +539,8 @@ def _write_brain_map(cwd: Path, graph_out: Path, palace: Path) -> Path:
                 connection.close()
         except sqlite3.Error:
             kg_count = 0
-    god = ", ".join(item["id"] for item in nodes) or "none"
-    rooms = ", ".join(communities) or "none"
+    god = _bound_brain_line(", ".join(item["id"] for item in nodes) or "none", 220)
+    rooms = _bound_brain_line(", ".join(communities) or "none", 220)
     body = f"# Brain map\ngod: {god}\nrooms: {rooms}\nkg: {kg_count}\n"
     raw = body.encode("utf-8")
     if len(raw) > 600:

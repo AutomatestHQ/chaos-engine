@@ -483,7 +483,8 @@ def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
     if not wiki.is_dir():
         return {"ok": True, "overlay_pages": 0, "graph_edges": 0, "kg_triples": 0, "tunnels": 0}
     import runtime.stores as stores
-    tracked = stores.index_documentation(project)
+    has_git = stores.resolve_common_dir(project) is not None
+    tracked = stores.index_documentation(project) if has_git else {"pages": []}
     tpaths = {str(pg.get("path")) for pg in (tracked.get("pages") or []) if isinstance(pg, dict)}
     oraw = stores.index_documentation(wiki)
     wpref = wiki.relative_to(project).as_posix() if project in wiki.resolve().parents else f"{user_overlay.overlay_rel(project).strip('/')}/wiki"
@@ -544,13 +545,16 @@ def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
         for av in _pfield(meta, "avoid_aliases"):
             triples.append((stem, "bans_alias", av, wing, room))
     combined = {"pages": [*(tracked.get("pages") or []), *opages]}
-    gout = stores.resolve_graph_out(project)
-    gjson = gout / "graph.json"
-    mgraph = stores.merge_documentation_graph(gjson, combined)
-    ekey = "links" if "edges" not in mgraph and "links" in mgraph else "edges"
-    mgraph[ekey] = [e for e in (mgraph.get(ekey) or []) if not (isinstance(e, dict) and e.get("kind") in {"anchors_code", "uses_technology"})] + cedges
-    gjson.write_text(json.dumps(mgraph, indent=2) + "\n", encoding="utf-8")
-    stores.write_documentation_filing(gout, combined)
+    gjson_str = ""
+    if has_git:
+        gout = stores.resolve_graph_out(project)
+        gjson = gout / "graph.json"
+        mgraph = stores.merge_documentation_graph(gjson, combined)
+        ekey = "links" if "edges" not in mgraph and "links" in mgraph else "edges"
+        mgraph[ekey] = [e for e in (mgraph.get(ekey) or []) if not (isinstance(e, dict) and e.get("kind") in {"anchors_code", "uses_technology"})] + cedges
+        gjson.write_text(json.dumps(mgraph, indent=2) + "\n", encoding="utf-8")
+        stores.write_documentation_filing(gout, combined)
+        gjson_str = gjson.as_posix()
     palace = stores.resolve_palace(project)
     palace.mkdir(parents=True, exist_ok=True)
     stores.write_documentation_filing(palace, combined)
@@ -567,9 +571,9 @@ def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
     finally:
         conn.close()
     return {
-        "ok": True, "overlay_pages": len(opages), "graph_json": gjson.as_posix(),
+        "ok": True, "overlay_pages": len(opages), "graph_json": gjson_str,
         "palace_filing": stores.palace_documentation_path(palace).as_posix(),
-        "graph_edges": len(cedges), "kg_triples": len(set(triples)), "tunnels": len(set(tunnels)),
+        "graph_edges": len(cedges) if has_git else 0, "kg_triples": len(set(triples)), "tunnels": len(set(tunnels)),
     }
 def generate_resident_skill(project: Path, *, skill_name: str = "") -> dict[str, Any]:
     """Generate and promote the monorepo's Resident Product Owner, Business Consultant & DSL Steward skill."""

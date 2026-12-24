@@ -129,6 +129,8 @@ SKILLS = (
     ("local-runtimes", "portable", "skills/local-runtimes/SKILL.md", "Select and probe local inference runtimes (orchestrated).", "local-runtime"),
     ("brain-retrieval", "portable", "skills/brain-retrieval/SKILL.md", "Trace callers, impact, and prior ChaosBrain decisions.",
      "on-demand"),
+    ("chaos-brain", "portable", "skills/chaos-brain/SKILL.md", "Route 5-layer cognitive memory, continual learning & vault.",
+     "on-demand"),
     ("mcp-cli", "portable", "skills/mcp-cli/SKILL.md", "Call MCP servers via tool.py mcp (opt-in leases).",
      "on-demand"),
     ("token-and-context-efficiency", "portable", "skills/token-and-context-efficiency/SKILL.md", "Optimize token spend, prompt cache, and routing.",

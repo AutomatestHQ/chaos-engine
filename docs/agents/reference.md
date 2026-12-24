@@ -157,7 +157,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_MEMORY`|user|opt-out|`unset`|Override or disab…|[owner](../../harness/runtime/retrieve_parts/00.py#L775)|
 |`CHAOS_ENGINE_MEMPALACE_BACKEND`|user|value|`unset`|Palace backend. h…|[owner](../../harness/runtime/stores_parts/00.py#L252)|
 |`CHAOS_ENGINE_MEMPALACE_MINE_CODE`|user|opt-in|`unset`|Set to 0 to keep…|[owner](../../harness/runtime/corpus_split.py#L27)|
-|`CHAOS_ENGINE_MODEL_SLOTS`|user|value|`unset`|Defers store refr…|[owner](../../harness/runtime/stores_parts/01.py#L1374)|
+|`CHAOS_ENGINE_MODEL_SLOTS`|user|value|`unset`|Defers store refr…|[owner](../../harness/runtime/stores_parts/01.py#L1380)|
 |`CHAOS_ENGINE_NO_INPUT`|user|value|`unset`|Set to 1 to disab…|[owner](../../installer/bootstrap_parts/02.py#L1792)|
 |`CHAOS_ENGINE_NO_OPTIMIZE`|owner|opt-in|`unset`|Set to 1 to skip…|[owner](../../installer/bootstrap_parts/05.py#L223)|
 |`CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR`|user|opt-in|`unset`|Set to 1 to force…|[owner](../../harness/runtime/user_layer.py#L1352)|

@@ -1766,3 +1766,70 @@ def test_934_non_repo_store_dir_graphify_advisory_not_blocking(tmp_path:Path)->N
  assert row is not None
  assert row["status"]=="healthy"
  assert row["detail"]==msg
+class ChaosBrainRuntimeFixesTest(unittest.TestCase):
+ def _deps(self,n):
+  import importlib.util
+  sp=importlib.util.spec_from_file_location(n,runtime_root(ROOT)/"dependencies.py")
+  m=importlib.util.module_from_spec(sp);sp.loader.exec_module(m);return m
+ def _rec(self,d,exe):
+  p=d/".chaos-engine-dependencies.json";_wt(p,json.dumps({"schemaVersion":2,"scope":"user","components":{},"commands":{"memory":str(exe)}}));return p
+ def test_active_dispatch_user_scope_receipt_fallback(self):
+  deps=self._deps("ce_deps_cb")
+  with tempfile.TemporaryDirectory() as td:
+   b=Path(td);p,u,u2=b/"w",b/"u",b/"u2";_mk(p);_mk(u);_mk(u2);exe=b/"m";_wt(exe,"#!/bin/sh\n");exe.chmod(0o755);r=self._rec(u,exe)
+   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_USER_DIR":str(u)}):
+    self.assertEqual([str(exe.resolve()),"query","hi"],deps.active_dispatch(p,"memory",["query","hi"]))
+   (u2/r.name).symlink_to(r)
+   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_USER_DIR":str(u2)}):
+    with self.assertRaises(ValueError):deps.active_dispatch(p,"memory",["query","hi"])
+ def test_resolve_command_and_dispatch_strip_trailing_project(self):
+  tool=load_tool()
+  with tempfile.TemporaryDirectory() as td:
+   b=Path(td);p=b/"p";_mk(p);exe=b/"m";_wt(exe,"#!/bin/sh\n");exe.chmod(0o755);self._rec(p,exe)
+   self.assertEqual([str(exe.resolve()),"query","x"],tool.resolve_command(ROOT/"harness","memory",["query","x","--project",str(p)]))
+   self.assertEqual([str(exe.resolve()),"query","y"],tool.resolve_command(ROOT/"harness","memory",[f"--project={p}","query","y"]))
+   seen={}
+   with mock.patch.object(tool.subprocess,"call",side_effect=lambda a,**k:seen.update(a=a,c=k.get("cwd")) or 0):
+    rc=tool._dispatch_process(ROOT/"harness","memory",["query","z","--project",str(p)])
+   self.assertEqual(0,rc);self.assertEqual([str(exe.resolve()),"query","z"],seen["a"]);self.assertEqual(p.resolve(),seen["c"])
+ def test_brain_cli_status_flags(self):
+  from runtime import brain_cli
+  with tempfile.TemporaryDirectory() as td:
+   b=Path(td);p,h=b/"p",b/"h";_mk(p);_mk(h);b1,b2,b3=io.StringIO(),io.StringIO(),io.StringIO()
+   with contextlib.redirect_stdout(b1):rc=brain_cli.main(["status","--json","--project",str(p)],home=h)
+   self.assertEqual(0,rc);d=json.loads(b1.getvalue());self.assertEqual("off",d["status"]);self.assertEqual(str(p.resolve()),d["project"])
+   with contextlib.redirect_stdout(b2):rc2=brain_cli.main(["status","--project",str(p)],home=h)
+   self.assertEqual(0,rc2);self.assertEqual("off",b2.getvalue().strip())
+   with contextlib.redirect_stdout(b3):rc3=brain_cli.main(["status","--help"],home=h)
+   self.assertEqual(0,rc3);self.assertIn("usage:",b3.getvalue())
+ def test_run_account_mempalace_setup_excludes_user_data_runtime_dirs(self):
+  deps=self._deps("ce_deps_cb4")
+  with tempfile.TemporaryDirectory() as td:
+   u=Path(td)/"u";_mk(u);_wt(u/"mempalace.yaml","wing: u\nrooms: []\n")
+   pl=[[str(u/"mp"),"--palace",str(u/"p"),"--backend","sqlite_exact","mine","."]];ran=[]
+   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_USER_DIR":str(u)}),mock.patch.object(deps,"project_setup_plan",return_value=pl),mock.patch.object(deps,"_run_transient_mempalace_mine",side_effect=lambda c,p,**k:ran.append(c)),mock.patch.object(deps,"mark_mempalace_project_setup"):
+    deps._run_account_mempalace_setup(u,{"mempalace":str(u/"mp")},runner=lambda*a,**k:None,local={},background_mine=False,mine_spawner=None)
+   yml=(u/"mempalace.yaml").read_text(encoding="utf-8");self.assertEqual(1,len(ran))
+   for d in ("node/**","java/**","cache/**","payload/**","projects/**","store-registry/**"):self.assertIn(f"'{d}'",yml)
+ def test_sync_untracked_overlay_skips_nongit_project_walk_and_graphify(self):
+  from runtime import domain_dsl,stores as st
+  with tempfile.TemporaryDirectory() as td:
+   b=Path(td);h,ov,pal=b/"h",b/"o",b/"p";_mk(h);_mk(ov/"wiki"/"decisions")
+   _wt(h/"x.md","# X\n");_wt(ov/"wiki"/"decisions"/"d1.md","---\ntitle: D1\ntype: decision\ntags: []\nsources: []\nupdated_at: 2026-12-24\ntrust: verified\n---\n# D1\n")
+   cs=[];orig=st.index_documentation
+   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_USER_OVERLAY":str(ov),"CHAOS_ENGINE_MEMPALACE":str(pal)}),mock.patch.object(st,"index_documentation",side_effect=lambda t,*a,**k:cs.append(Path(t).resolve()) or orig(t,*a,**k)):
+    res=domain_dsl.sync_untracked_overlay_to_stores(h)
+   self.assertTrue(res["ok"]);self.assertEqual("",res["graph_json"]);self.assertGreaterEqual(res["overlay_pages"],1)
+   self.assertNotIn(h.resolve(),cs);self.assertFalse((h/"graphify-out").exists())
+ def test_write_brain_map_bounds_god_and_rooms_preserving_kg_line(self):
+  st=load_stores()
+  with tempfile.TemporaryDirectory() as td:
+   b=Path(td);p,g,pal=b/"p",b/"g",b/"k";_mk(p);_mk(g);_mk(pal)
+   ids=[f"m_{i}/{'x'*120}::s_{i}" for i in range(6)]
+   _wt(g/"graph.json",json.dumps({"nodes":[{"id":n,"community":f"c_{i}_{'y'*120}"} for i,n in enumerate(ids)],"edges":[{"source":ids[i],"target":ids[(i+1)%6]} for i in range(6)]}))
+   con=sqlite3.connect(pal/"knowledge_graph.sqlite3");con.execute("CREATE TABLE triples (subject TEXT, predicate TEXT, object TEXT, wing TEXT, room TEXT, valid_to TEXT)")
+   con.executemany("INSERT INTO triples VALUES (?,?,?,?,?,NULL)",[(f"s{i}","p","o","w","r") for i in range(3)]);con.commit();con.close()
+   raw=st._write_brain_map(p,g,pal).read_bytes();txt=raw.decode()
+   self.assertLessEqual(len(raw),600);self.assertIn("\nkg: 3\n",txt)
+   self.assertTrue(any(l.startswith("god: ") and len(l.encode())<=230 for l in txt.splitlines()))
+   self.assertTrue(any(l.startswith("rooms: ") and len(l.encode())<=230 for l in txt.splitlines()))

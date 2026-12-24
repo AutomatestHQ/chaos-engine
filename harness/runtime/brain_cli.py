@@ -138,9 +138,25 @@ def catalog_command(argv: list[str] | None = None) -> int:
 def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
     """Unified ChaosBrain CLI: retrieve, explain, skill, catalog, build, impact, explore, status, map, kg-query, kg-add, tunnel."""
     args = list(sys.argv[1:] if argv is None else argv)
-    if args in ([], ["status"]):
+    if not args or args[0] == "status":
+        import contextlib, io, json
+        from pathlib import Path
+        rest_s, explicit, want_json, i = args[1:], None, False, 0
+        if any(a in {"-h", "--help"} for a in rest_s):
+            print("usage: tool.py brain status [--project DIR] [--json]"); return 0
+        while i < len(rest_s):
+            a = rest_s[i]
+            if a == "--json": want_json = True
+            elif a == "--project" and i + 1 < len(rest_s): i += 1; explicit = Path(rest_s[i])
+            elif a.startswith("--project="): explicit = Path(a.split("=", 1)[1])
+            else: print("usage: tool.py brain status [--project DIR] [--json]", file=sys.stderr); return 2
+            i += 1
         from runtime.stores import brain_status
-        word = brain_status(home=home)
+        if want_json:
+            with contextlib.redirect_stdout(io.StringIO()): word = brain_status(home=home)
+            print(json.dumps({"project": str(_resolve_project_dir(explicit)), "status": word}, sort_keys=True))
+        else:
+            word = brain_status(home=home)
         return 1 if word == "error" else 0
     cmd, rest = args[0], args[1:]
     if cmd in {"-h", "--help"}:

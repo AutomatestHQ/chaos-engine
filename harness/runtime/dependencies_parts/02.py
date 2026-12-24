@@ -552,6 +552,20 @@ def _run_project_setup_command(
                 raise retry_error
             record_known_flake(GRAPHIFY_EMPTY_OUTPUT_FINGERPRINT)
             return version
+_USER_DATA_DIR_MEMPALACE_EXCLUDES = ("node/**", "java/**", "cache/**", "payload/**", "projects/**", "store-registry/**")
+def _apply_user_data_dir_mempalace_excludes(project: Path) -> bool:
+    try:
+        if project.resolve() != user_data_dir().resolve(): return False
+    except (ImportError, OSError, RuntimeError, ValueError, NotImplementedError): return False
+    cfg = project.resolve() / "mempalace.yaml"
+    if is_link_or_reparse(cfg) or not cfg.is_file(): return False
+    text = cfg.read_text(encoding="utf-8")
+    miss = [p for p in _USER_DATA_DIR_MEMPALACE_EXCLUDES if not re.search(rf"(?m)^\s*-\s*['\"]?{re.escape(p)}['\"]?\s*$", text)]
+    if not miss: return False
+    add = "".join(f"  - '{p}'\n" for p in miss)
+    m = re.search(r"(?ms)^exclude_patterns\s*:\s*\n((?:[ \t]+.*\n?|\s*\n)*)", text)
+    cfg.write_text((text[: m.end()] + add + text[m.end() :]) if m else (text + ("" if not text or text.endswith("\n") else "\n") + "exclude_patterns:\n" + add), encoding="utf-8")
+    return True
 def _run_account_mempalace_setup(
     project: Path,
     commands: dict[str, str],
@@ -570,7 +584,7 @@ def _run_account_mempalace_setup(
         action = mempalace_project_setup_action(command)
         stdin = subprocess.DEVNULL if action == "init" else None
         if action == "mine" and background_mine:
-            if apply_owned_mempalace_excludes(project):
+            if apply_owned_mempalace_excludes(project) | _apply_user_data_dir_mempalace_excludes(project):
                 _stderr_note(
                     "chaos-engine: merged missing MemPalace owned exclude_patterns into mempalace.yaml"
                 )
@@ -580,7 +594,7 @@ def _run_account_mempalace_setup(
             )
             continue
         if action == "mine":
-            if apply_owned_mempalace_excludes(project):
+            if apply_owned_mempalace_excludes(project) | _apply_user_data_dir_mempalace_excludes(project):
                 _stderr_note(
                     "chaos-engine: merged missing MemPalace owned exclude_patterns into mempalace.yaml"
                 )
@@ -597,7 +611,7 @@ def _run_account_mempalace_setup(
                 host_probes=account_host_probes(local),
             )
         if action in {"init", "mine"}:
-            if apply_owned_mempalace_excludes(project):
+            if apply_owned_mempalace_excludes(project) | _apply_user_data_dir_mempalace_excludes(project):
                 _stderr_note(
                     "chaos-engine: merged missing MemPalace owned exclude_patterns into mempalace.yaml"
                 )
