@@ -22,6 +22,18 @@ def evaluate(document: object) -> tuple[bool, list[str]]:
                 reasons.append(f"gate {gate} missing")
     root = Path(str(document.get("root") or "."))
     touched = Path(str(document.get("touched") or "x.py"))
+    if isinstance(document.get("verification"), list) and document["verification"]:
+        try:
+            from . import vdc_verifier
+        except ImportError:
+            from runtime import vdc_verifier
+        vdc = vdc_verifier.evaluate_vdc_rows(document["verification"], unverified=document.get("unverified") or ())
+        if not vdc["ok"]:
+            reasons.append(
+                "vdc verification failed"
+                + (" (not_measured)" if vdc["not_measured_count"] else "")
+                + (" (attribution=unresolved; block blind retry)" if vdc["block_blind_retry"] else "")
+            )
     from runtime.cob_crush import checker_active
     if document.get("diagwait") and checker_active(root, touched):
         settle_after_edit(lambda: int(document.get("publish_count") or 1))

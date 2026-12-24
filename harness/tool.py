@@ -827,7 +827,7 @@ def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
     return int(runner(cmd, cwd=project, check=False).returncode)
 def tool_help_text() -> str:
     """One usage text for every host. There is no per-host help."""
-    names = ", ".join(sorted(TOOLS | {"run", "agents", "architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "doctor", "pre-push", "operation-boundary", "dsl", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "catalog", "state-path", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt", "eval"}))
+    names = ", ".join(sorted(TOOLS | {"run", "agents", "architect", "contract", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "doctor", "pre-push", "operation-boundary", "dsl", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "catalog", "state-path", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt", "eval"}))
     render_fn = _load_help_renderer()
     return render_fn(names)
 def _load_help_renderer():
@@ -1314,8 +1314,8 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
     if tool == "retrieve" and ("--store=skills" in arguments or any(arguments[i] == "--store" and i + 1 < len(arguments) and arguments[i + 1] == "skills" for i in range(len(arguments)))):
         from runtime.skill_brain_index import main_retrieve_skills
         return main_retrieve_skills(arguments)
-    if tool in {"verify-turn", "explore", "retrieve", "mcp", "perspectives", "skill-sync", "git-consolidate-plan", "signoff-verify", "freeze", "worktree", "pr-attest", "ideate", "bench", "wal-journal", "envelope", "eval", "heal-ci", "edit-session", "pair", "recall", "skill"}:
-        mod_name = {"verify-turn": "verify_turn.py", "explore": "explore.py", "retrieve": "retrieve.py", "mcp": "mcp_cli.py", "perspectives": "perspectives.py", "skill-sync": "skill_sync.py", "git-consolidate-plan": "git_consolidate.py", "signoff-verify": "signoff_verify.py", "freeze": "scope_freeze.py", "worktree": "worktree_lease.py", "pr-attest": "pr_attest.py", "ideate": "ideate.py", "bench": "bench_gate.py", "wal-journal": "wal_journal.py", "envelope": "envelope_contracts.py", "eval": "review_backtest.py", "heal-ci": "heal_ci.py", "edit-session": "edit_session_ledger.py", "pair": "mesh_onboard.py", "recall": "cob_crush.py", "skill": "skill_forge.py"}[tool]
+    if tool in {"verify-turn", "explore", "retrieve", "mcp", "perspectives", "skill-sync", "git-consolidate-plan", "signoff-verify", "freeze", "worktree", "pr-attest", "ideate", "bench", "wal-journal", "envelope", "eval", "heal-ci", "edit-session", "pair", "recall", "skill", "contract"}:
+        mod_name = {"verify-turn": "verify_turn.py", "explore": "explore.py", "retrieve": "retrieve.py", "mcp": "mcp_cli.py", "perspectives": "perspectives.py", "skill-sync": "skill_sync.py", "git-consolidate-plan": "git_consolidate.py", "signoff-verify": "signoff_verify.py", "freeze": "scope_freeze.py", "worktree": "worktree_lease.py", "pr-attest": "pr_attest.py", "ideate": "ideate.py", "bench": "bench_gate.py", "wal-journal": "wal_journal.py", "envelope": "envelope_contracts.py", "eval": "review_backtest.py", "heal-ci": "heal_ci.py", "edit-session": "edit_session_ledger.py", "pair": "mesh_onboard.py", "recall": "cob_crush.py", "skill": "skill_forge.py", "contract": "spec_contract.py"}[tool]
         path = runtime_module(installed_root, mod_name)
         if not path.is_file():
             print(f"{mod_name} missing from installed core", file=sys.stderr)
@@ -1459,7 +1459,12 @@ def main() -> int:
     try:
         return _dispatch_any(installed_root, sys.argv[1], sys.argv[2:])
     except (OSError, RuntimeError, ValueError) as error:
-        print(str(error), file=sys.stderr)
-        return int(getattr(error, "exit_code", 1))
+        code = int(getattr(error, "exit_code", 1))
+        if "--json" in sys.argv or "--json-brief" in sys.argv:
+            from runtime.error_scrubber import build_failure_document
+            print(json.dumps(build_failure_document(exit_code=code, kind="internal", code="CE_TOOL_ERROR", reason=error.__class__.__name__, message=str(error), try_command="tool.py --help"), sort_keys=True), file=sys.stderr)
+        else:
+            print(str(error), file=sys.stderr)
+        return code
 if __name__ == "__main__":
     raise SystemExit(main())

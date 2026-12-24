@@ -462,4 +462,94 @@ def filter_and_cap_findings(fs,*,compiler_diagnostics=(),max_important=32)->dict
 def check_model_switch_drift(rev,*,writer_models=(),switches=())->dict:
  sn={str(m).casefold() for m in writer_models if m}|{str(s.get(k)).casefold() for s in switches for k in ("from_model","to_model") if s.get(k)}
  return {"same_model_as_writer":str(rev or "").casefold() in sn,"writer_models":sorted(sn)}
+_SECRET_SNAPSHOT_RE = re.compile(
+    r"(?:^\.env(?:\.|$)|^\.(?:npmrc|pypirc|netrc)$|credentials|^id_(?:rsa|ed25519|ecdsa))",
+    re.IGNORECASE,
+)
+_TIER0_NAMES = frozenset({"pyproject.toml", "package.json", "cargo.toml", "go.mod", "pom.xml", "matchers.json"})
+_TIER1_PARTS = frozenset({"auth", "security", "guard", "hook", "hooks", "rpc", "mcp", "api", "routes", "middleware", "server", "vault", "supply_chain", "installer"})
+def read_snapshot_file_toctou_safe(path: Path, *, max_bytes: int = 256_000) -> str:
+    """Read a regular non-secret UTF-8 snapshot file with pre/post (dev, ino, size, mtime_ns) TOCTOU guard."""
+    p = Path(path)
+    if p.is_symlink():
+        raise ValueError(f"symlink_rejected:{p.name}")
+    if _SECRET_SNAPSHOT_RE.search(p.name):
+        raise ValueError(f"secret_file_rejected:{p.name}")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(p, flags)
+    try:
+        st_before = os.fstat(fd)
+        if not stat.S_ISREG(st_before.st_mode):
+            raise ValueError(f"not_regular_file:{p.name}")
+        if st_before.st_size > max_bytes:
+            raise ValueError(f"file_too_large:{st_before.st_size}>{max_bytes}")
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            blk = os.read(fd, 65536)
+            if not blk:
+                break
+            total += len(blk)
+            if total > max_bytes:
+                raise ValueError(f"file_too_large:{total}>{max_bytes}")
+            chunks.append(blk)
+        st_after = os.fstat(fd)
+    finally:
+        os.close(fd)
+    st_path = os.stat(p, follow_symlinks=False)
+    sig_b = (st_before.st_dev, st_before.st_ino, st_before.st_size, st_before.st_mtime_ns)
+    sig_a = (st_after.st_dev, st_after.st_ino, st_after.st_size, st_after.st_mtime_ns)
+    sig_p = (st_path.st_dev, st_path.st_ino, st_path.st_size, st_path.st_mtime_ns)
+    if sig_b != sig_a or sig_b != sig_p:
+        raise ValueError("toctou_drift")
+    raw = b"".join(chunks)
+    ctrl = sum(1 for b in raw if (b < 32 and b not in (9, 10, 13)) or b == 127)
+    if ctrl > max(3, len(raw) // 100):
+        raise ValueError(f"binary_content_rejected:{p.name}")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"invalid_utf8_rejected:{p.name}") from exc
+def classify_audit_priority_tier(rel_path: str) -> int:
+    """Classify a relative path into security-audit priority tier 0..3."""
+    norm = str(rel_path or "").replace("\\", "/").lstrip("./").casefold()
+    parts = [p for p in norm.split("/") if p]
+    name = parts[-1] if parts else norm
+    if any(p in {"tests", "test", "docs", "fixtures"} for p in parts[:-1]) or name.endswith(".md"):
+        return 3
+    if name in _TIER0_NAMES or "config" in name or norm.startswith((".grok/", ".claude/")):
+        return 0
+    if any(tok in seg for seg in parts for tok in _TIER1_PARTS):
+        return 1
+    return 2
+def pack_audit_batches(
+    segments: list[dict] | tuple[dict, ...],
+    *,
+    max_chars: int = 32_000,
+    max_segments: int = 6,
+) -> list[list[dict]]:
+    """Sort slices by (tier, rel_path, start_line) and pack into bounded batches."""
+    ordered = sorted(
+        (dict(s) for s in segments),
+        key=lambda s: (
+            classify_audit_priority_tier(str(s.get("rel_path") or s.get("path") or "")),
+            str(s.get("rel_path") or s.get("path") or ""),
+            int(s.get("start_line") or 0),
+        ),
+    )
+    batches: list[list[dict]] = []
+    cur: list[dict] = []
+    cur_chars = 0
+    for seg in ordered:
+        text = str(seg.get("content") or seg.get("text") or "")
+        size = len(text)
+        if cur and (len(cur) >= max_segments or cur_chars + size > max_chars):
+            batches.append(cur)
+            cur = []
+            cur_chars = 0
+        cur.append(seg)
+        cur_chars += size
+    if cur:
+        batches.append(cur)
+    return batches
 from runtime.review_backtest import dispatch_staggered_wave

@@ -41,3 +41,4 @@ KV sizing, SSD checkpointing, and read-only `/props` probe: [kv-cache-and-ssd.md
 Local runtime bring-up (install, budget, benchmark, service recipes, self-healing `#880` diagnostics UX): [local-runtime-bringup](references/local-runtime-bringup.md). Shared-GPU workstation lease & dead-man watchdog: [gpu-workstation-sharing](references/gpu-workstation-sharing.md). Cross-OS audio guards: [cross-os-pytorch-audio-guards.md](references/cross-os-pytorch-audio-guards.md).
 
 Shared loopback probe helper: `scripts/_probe_common.py` (used by `colibri`, `freetoken`, and `local-openai-compat` probes).
+0-VRAM CPU voice profile: pin `Parakeet TDT 0.6B v3` (`CC-BY-4.0`, `transcribe-cpp` GGUF) + `Silero VAD v6.2` (`MIT`, `< 1 ms` / `30 ms` frame, `0 MiB` GPU VRAM so shared `<= 4,740 MiB` GPU cap stays intact); firewall non-commercial legacy non-EN Moonshine weights. For fast code-edit completion, pair with `--spec-draft-n-max` prompt n-gram speculative drafting.

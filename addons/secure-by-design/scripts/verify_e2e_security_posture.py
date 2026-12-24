@@ -115,6 +115,48 @@ class _FallbackVerify:
             return "authorized"
         return "design-only"
 
+    @staticmethod
+    def apply_cwe_floor(cwe: str, proposed_severity: str) -> str:
+        floors = {
+            **dict.fromkeys(("CWE-77", "CWE-78", "CWE-94", "CWE-95", "CWE-287", "CWE-288", "CWE-347"), "critical"),
+            **dict.fromkeys(("CWE-22", "CWE-89", "CWE-90", "CWE-502", "CWE-611", "CWE-639", "CWE-862", "CWE-863", "CWE-918"), "high"),
+        }
+        rank = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+        m = re.search(r"(?i)cwe[-_\s]*(\d+)", str(cwe or ""))
+        norm = f"CWE-{int(m.group(1))}" if m else str(cwe or "").strip().upper()
+        prop = str(proposed_severity or "low").strip().casefold()
+        if prop not in rank:
+            prop = "low"
+        fl = floors.get(norm)
+        return fl if fl and rank[fl] > rank[prop] else prop
+
+    @staticmethod
+    def verify_dual_oracle(*, trigger_passed: bool, trigger_marker_seen: bool, control_passed: bool, control_marker_seen: bool) -> str:
+        if control_passed or control_marker_seen:
+            return "tautology"
+        return "confirmed" if (trigger_passed and trigger_marker_seen) else "unconfirmed"
+
+    @staticmethod
+    def judge_council(**kwargs: Any) -> dict[str, str]:
+        rank = {"low", "medium", "high", "critical"}
+        sev = _FallbackVerify.apply_cwe_floor(str(kwargs.get("cwe") or ""), str(kwargs.get("judge_severity") or "low"))
+        if not kwargs.get("repo_owned"):
+            return {"status": "stop", "severity": sev}
+        f_id = str(kwargs.get("finder_id") or "").strip()
+        s_id = str(kwargs.get("skeptic_id") or "").strip()
+        sevs = {str(kwargs.get(k) or "").strip().casefold() for k in ("advocate_severity", "skeptic_severity", "judge_severity")}
+        ok = (
+            bool(str(kwargs.get("snapshot_sha") or "").strip())
+            and bool(kwargs.get("evidence_in_snapshot"))
+            and bool(f_id and s_id and f_id.casefold() != s_id.casefold())
+            and str(kwargs.get("advocate_verdict") or "").strip().casefold() == "validated"
+            and str(kwargs.get("skeptic_verdict") or "").strip().casefold() == "validated"
+            and len(sevs) == 1
+            and next(iter(sevs)) in rank
+            and next(iter(sevs)) != "low"
+        )
+        return {"status": "confirmed" if ok else "unconfirmed", "severity": sev}
+
 def _load_security_verify() -> Any:
     """Load harness/skills/security-audit/verify.py when present, else use exact fallback."""
     repo_root = Path(__file__).resolve().parents[3]
@@ -683,22 +725,39 @@ def format_text(report: dict[str, Any]) -> str:
 
 def format_sarif(report: dict[str, Any]) -> str:
     """Format findings as SARIF 2.1.0."""
-    level_map = {"high": "error", "medium": "warning", "low": "note"}
+    verify_mod = _load_security_verify()
+    level_map = {"critical": "error", "high": "error", "medium": "warning", "low": "note"}
     results = []
     for f in report["findings"]:
+        floor_sev = verify_mod.apply_cwe_floor(f["cwe"], f["severity"])
+        dual = f.get("dual_oracle")
+        if isinstance(dual, dict):
+            dual_status = verify_mod.verify_dual_oracle(
+                trigger_passed=bool(dual.get("trigger_passed")),
+                trigger_marker_seen=bool(dual.get("trigger_marker_seen")),
+                control_passed=bool(dual.get("control_passed")),
+                control_marker_seen=bool(dual.get("control_marker_seen")),
+            )
+        else:
+            dual_status = str(f.get("dual_oracle_status") or "unconfirmed")
+        props: dict[str, Any] = {
+            "cwe": f["cwe"],
+            "classification": f["classification"],
+            "cweSeverityFloor": floor_sev,
+            "dualOracleStatus": dual_status,
+        }
+        if isinstance(f.get("council"), dict):
+            props["councilVerdict"] = verify_mod.judge_council(**f["council"])
         results.append({
             "ruleId": f["rule_id"],
-            "level": level_map.get(f["severity"], "warning"),
+            "level": level_map.get(floor_sev, "warning"),
             "message": {"text": f["message"]},
             "locations": [{
                 "physicalLocation": {
                     "artifactLocation": {"uri": f["location"]},
                 }
             }],
-            "properties": {
-                "cwe": f["cwe"],
-                "classification": f["classification"],
-            },
+            "properties": props,
         })
     doc = {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",

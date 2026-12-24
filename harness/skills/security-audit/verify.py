@@ -68,3 +68,43 @@ def check_intel_url(url:str)->tuple[bool,str]:
   return True,ip
  except (PermissionError,ValueError) as exc:
   return False,str(exc)
+_SEV_RANK={"low":0,"medium":1,"high":2,"critical":3}
+CWE_SEVERITY_FLOORS:dict[str,str]={
+ **dict.fromkeys(("CWE-77","CWE-78","CWE-94","CWE-95","CWE-287","CWE-288","CWE-347"),"critical"),
+ **dict.fromkeys(("CWE-22","CWE-89","CWE-90","CWE-502","CWE-611","CWE-639","CWE-862","CWE-863","CWE-918"),"high"),
+}
+def _norm_cwe(cwe:str)->str:
+ m=re.search(r"(?i)cwe[-_\s]*(\d+)",str(cwe or ""))
+ return f"CWE-{int(m.group(1))}" if m else str(cwe or "").strip().upper()
+def apply_cwe_floor(cwe:str,proposed_severity:str)->str:
+ """Return max(proposed_severity, deterministic CWE floor) by severity rank."""
+ prop=str(proposed_severity or "low").strip().casefold()
+ if prop not in _SEV_RANK:prop="low"
+ fl=CWE_SEVERITY_FLOORS.get(_norm_cwe(cwe))
+ return fl if fl and _SEV_RANK[fl]>_SEV_RANK[prop] else prop
+def finding_fingerprint(file_path:str,cwe:str,evidence:str)->str:
+ """Return 12-hex SHA-256 fingerprint over file\\0CWE\\0normalized_evidence."""
+ import hashlib
+ payload=f"{str(file_path or '').strip()}\0{_norm_cwe(cwe)}\0{' '.join(str(evidence or '').split())}"
+ return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
+def verify_dual_oracle(*,trigger_passed:bool,trigger_marker_seen:bool,control_passed:bool,control_marker_seen:bool)->str:
+ """Fail closed on tautological tests where benign control passes or emits marker."""
+ if control_passed or control_marker_seen:return "tautology"
+ return "confirmed" if (trigger_passed and trigger_marker_seen) else "unconfirmed"
+def judge_council(*,repo_owned:bool,snapshot_sha:str,evidence_in_snapshot:bool,finder_id:str,advocate_verdict:str,advocate_severity:str,skeptic_id:str,skeptic_verdict:str,skeptic_severity:str,judge_severity:str,cwe:str="")->dict[str,str]:
+ """Tri-role Advocate/Skeptic/Judge unanimity gate with CWE severity floor."""
+ final_sev=apply_cwe_floor(cwe,judge_severity)
+ if not repo_owned:return {"status":"stop","severity":final_sev}
+ f_id,s_id=str(finder_id or "").strip(),str(skeptic_id or "").strip()
+ sevs={str(s or "").strip().casefold() for s in(advocate_severity,skeptic_severity,judge_severity)}
+ ok=(
+  bool(str(snapshot_sha or "").strip())
+  and bool(evidence_in_snapshot)
+  and bool(f_id and s_id and f_id.casefold()!=s_id.casefold())
+  and str(advocate_verdict or "").strip().casefold()=="validated"
+  and str(skeptic_verdict or "").strip().casefold()=="validated"
+  and len(sevs)==1
+  and next(iter(sevs)) in _SEV_RANK
+  and next(iter(sevs))!="low"
+ )
+ return {"status":"confirmed" if ok else "unconfirmed","severity":final_sev}

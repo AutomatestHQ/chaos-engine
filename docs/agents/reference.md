@@ -130,7 +130,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_BUILD_DSL`|user|opt-in|`0`|Initialize and bu…|[owner](../../installer/bootstrap_parts/06.py#L560)|
 |`CHAOS_ENGINE_CLIENT_NAME_DENYLIST`|user|value|`unset`|Comma-separated c…|[owner](../../installer/bootstrap_parts/00.py#L1169)|
 |`CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT`|user|value|`30`|Timeout in second…|[owner](../../harness/runtime/hosts_parts/01.py#L426)|
-|`CHAOS_ENGINE_COMMIT_GATE_MODE`|user|value|`enforce`|Commit gate mode…|[owner](../../harness/runtime/pre_done_review.py#L1365)|
+|`CHAOS_ENGINE_COMMIT_GATE_MODE`|user|value|`enforce`|Commit gate mode…|[owner](../../harness/runtime/pre_done_review.py#L1388)|
 |`CHAOS_ENGINE_COMPACT_REACK`|user|opt-in|`0`|Set to 1 to reset…|[owner](../../harness/hooks/lifecycle.py#L747)|
 |`CHAOS_ENGINE_CONTEXT_WINDOW`|user|value|`unset`|Explicit context-…|[owner](../../harness/runtime/context_budget.py#L4)|
 |`CHAOS_ENGINE_DEBUG`|user|value|`unset`|Set to 1 to enabl…|[owner](../../installer/bootstrap_parts/06.py#L21)|

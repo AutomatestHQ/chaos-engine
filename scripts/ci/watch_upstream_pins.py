@@ -49,8 +49,78 @@ ensure_import_path(_REPO)
 
 SUGGESTION_TITLE = "Upstream pin drift"
 CAVEMAN_OVERLAY = "vendor/caveman/INVENTORY.md"
+MIN_RELEASE_AGE_DAYS = 5
 _STABLE_VERSION = re.compile(r"^\d+(?:\.\d+)*$")
 _USER_AGENT = "chaosengine-harness-upstream-watch"
+_RESTRICTED_SUBDIR_LICENSES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("FSL-1.1", re.compile(r"(?i)\bFSL-1\.1(?:-[A-Za-z0-9.]+)?\b|Functional\s+Source\s+License")),
+    ("AGPL", re.compile(r"(?i)\bAGPL(?:-\d+(?:\.\d+)?)?\b|GNU\s+AFFERO\s+GENERAL\s+PUBLIC\s+LICENSE")),
+    ("GPL", re.compile(r"(?i)\bGPL-\d+(?:\.\d+)?\b|GNU\s+GENERAL\s+PUBLIC\s+LICENSE")),
+    ("Semgrep-Rules-v1.0", re.compile(r"(?i)Semgrep\s+Rules\s+License\s+v?1\.0")),
+)
+
+
+def is_release_quarantined(
+    published_at: str,
+    *,
+    now: str | None = None,
+    min_release_age_days: int = MIN_RELEASE_AGE_DAYS,
+    cve_emergency: bool = False,
+) -> tuple[bool, str]:
+    """Enforce a 5-day release quarantine window unless *cve_emergency* is explicitly True."""
+    import datetime as dt
+    if cve_emergency:
+        return False, "cve_emergency_bypass"
+    if not published_at:
+        return True, "missing_published_at"
+    try:
+        pub = dt.datetime.fromisoformat(str(published_at).replace("Z", "+00:00"))
+        if pub.tzinfo is None:
+            pub = pub.replace(tzinfo=dt.timezone.utc)
+        ref = dt.datetime.fromisoformat(str(now).replace("Z", "+00:00")) if now else dt.datetime.now(dt.timezone.utc)
+        if ref.tzinfo is None:
+            ref = ref.replace(tzinfo=dt.timezone.utc)
+    except (ValueError, TypeError):
+        return True, "invalid_published_at"
+    age_days = (ref - pub).total_seconds() / 86400.0
+    if age_days < float(min_release_age_days):
+        return True, f"quarantined_release_age:{age_days:.2f}d<{min_release_age_days}d"
+    return False, f"mature:{age_days:.2f}d"
+
+
+def scan_subdirectory_license_splits(root: Path, *, declared_root_license: str = "") -> list[str]:
+    """Scan nested */LICENSE* and package.json/Cargo.toml manifests for split/restricted licenses."""
+    base = Path(root)
+    findings: list[str] = []
+    if not base.is_dir():
+        return findings
+    for path in sorted(base.rglob("*")):
+        if not path.is_file() or ".git" in path.parts:
+            continue
+        rel = path.relative_to(base).as_posix()
+        name_u = path.name.upper()
+        if "/" in rel and name_u.startswith(("LICENSE", "COPYING")):
+            text = path.read_text(encoding="utf-8", errors="replace")[:8192]
+            for label, rx in _RESTRICTED_SUBDIR_LICENSES:
+                if rx.search(text):
+                    findings.append(f"restricted_subdir_license:{label}:{rel}")
+        elif path.name == "package.json":
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            pkg_lic = str(doc.get("license") or "").strip() if isinstance(doc, dict) else ""
+            if declared_root_license and pkg_lic and pkg_lic.casefold() != declared_root_license.casefold():
+                findings.append(f"license_manifest_mismatch:{rel}:{pkg_lic}!={declared_root_license}")
+        elif path.name == "Cargo.toml":
+            text = path.read_text(encoding="utf-8", errors="replace")
+            m = re.search(r'(?m)^\s*license\s*=\s*"([^"]+)"', text)
+            if m:
+                cargo_lic = m.group(1).strip()
+                for label, rx in _RESTRICTED_SUBDIR_LICENSES:
+                    if rx.search(cargo_lic):
+                        findings.append(f"restricted_cargo_license:{label}:{rel}")
+    return findings
 
 class UpstreamError(RuntimeError):
     """Stable upstream could not be read. No report is produced."""

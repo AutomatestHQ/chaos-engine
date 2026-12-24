@@ -53,3 +53,11 @@ def pre_done_findings(obs: dict) -> list[str]:
     if verdict == "timed-out" or status == "timed-out":
         return ["reviewer timed-out is not passed"]
     return []
+def hermetic_subreviewer_cli_args(host: str) -> list[str]:
+    """Return read-only, no-tool CLI flags for sub-reviewers run inside an empty TemporaryDirectory."""
+    h = str(host or "").strip().casefold()
+    if h == "claude":
+        return ["--setting-sources", "", "--tools", "", "--strict-mcp-config"]
+    if h == "codex":
+        return ["--ephemeral", "--sandbox", "read-only"]
+    return ["--sandbox", "read-only"]

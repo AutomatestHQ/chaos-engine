@@ -50,7 +50,7 @@ ORIGIN_ONLY_ROOT_FILES = frozenset(
         "ROADMAP.md",
     }
 )
-OMITTED_ROOTS = frozenset({"tests", ".github", "scripts", "agent-plugins", "bin", "docs"})
+OMITTED_ROOTS = frozenset({"tests", ".github", "scripts", "agent-plugins", "bin", "docs", ".claude-plugin"})
 def _release_files(root: Path) -> tuple[tuple[Path, Path], ...]:
     plugin = agent_plugins_root(root) / "chaos-engine"
     return (
@@ -294,6 +294,101 @@ def write_manifests(package_root: Path, version: str) -> None:
         ),
         encoding="utf-8",
     )
+    cursor = package_root / ".cursor-plugin"
+    cursor.mkdir()
+    (cursor / "plugin.json").write_text(
+        _json(
+            {
+                "name": "chaos-engine",
+                "version": version,
+                "description": DESCRIPTION,
+                "author": AUTHOR,
+                "repository": REPOSITORY,
+                "license": "MIT",
+                "skills": "./skills/",
+                "mcpServers": "./.mcp.json",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (package_root / "gemini-extension.json").write_text(
+        _json(
+            {
+                "name": "chaos-engine",
+                "version": version,
+                "description": DESCRIPTION,
+                "contextFileName": "GEMINI.md",
+                "mcpServers": {
+                    "chaosengine": {
+                        "command": "python3",
+                        "args": ["./bin/chaos-engine.pyz", "mcp-gate-serve", "--transport", "stdio"],
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (package_root / "server.json").write_text(
+        _json(
+            {
+                "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+                "name": "org.automatest/chaos-engine",
+                "description": DESCRIPTION,
+                "version": version,
+                "repository": {"url": REPOSITORY, "source": "github"},
+                "packages": [
+                    {
+                        "registryType": "local",
+                        "identifier": "chaos-gate-mcp",
+                        "version": version,
+                        "transport": {"type": "stdio"},
+                        "runtimeHint": "python3",
+                        "packageArguments": [
+                            {"type": "positional", "value": "./bin/chaos-engine.pyz"},
+                            {"type": "positional", "value": "mcp-gate-serve"},
+                            {"type": "named", "name": "--transport", "value": "stdio"},
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def validate_assembled_manifests(package_root: Path, version: str) -> list[str]:
+    """Validate all 6 multi-host manifests + server.json schema parity inside an assembled package."""
+    required = (
+        ".claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        ".codex-plugin/plugin.json",
+        ".agents/plugins/marketplace.json",
+        ".cursor-plugin/plugin.json",
+        "gemini-extension.json",
+        "server.json",
+    )
+    errors: list[str] = []
+    for rel in required:
+        p = Path(package_root) / rel
+        if not p.is_file():
+            errors.append(f"missing:{rel}")
+            continue
+        try:
+            doc = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"invalid_json:{rel}:{exc}")
+            continue
+        if not isinstance(doc, dict):
+            errors.append(f"not_object:{rel}")
+            continue
+        if "version" in doc and doc["version"] != version:
+            errors.append(f"version_mismatch:{rel}:{doc['version']}!={version}")
+    srv_path = Path(package_root) / "server.json"
+    if srv_path.is_file():
+        srv = json.loads(srv_path.read_text(encoding="utf-8"))
+        if "2025-12-11" not in str(srv.get("$schema") or ""):
+            errors.append("server_json_bad_schema_date")
+    return errors
 
 def copy_portable_tree(repository_root: Path, package_root: Path, allowed: set[Path]) -> None:
     """Copy tracked portable sources. Untracked files and symlinks stay out."""

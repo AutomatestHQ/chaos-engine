@@ -1234,10 +1234,33 @@ def _gate_main(path: Path, deliverable_roots: Sequence[str] = ()) -> int:
             print(line)
     for item in found:
         print(f"pre-done: {item}")
+    for vdc_item in vdc_gate_findings(obs):
+        found.append(vdc_item)
+        print(f"pre-done: {vdc_item}")
     for advisory in gate_relaxation_advisories(obs):
         print(f"pre-done: {advisory}")
     print(f"pre-done: {'fail' if found else 'pass'} ({len(found)} finding(s))")
     return 1 if found else 0
+def vdc_gate_findings(obs: dict) -> list[str]:
+    """Fail closed on VDC not_measured rows and unverified properties lacking proof or disclosure."""
+    if not isinstance(obs, dict):
+        return []
+    out: list[str] = []
+    rows = obs.get("verification")
+    unverified = obs.get("unverified") or []
+    if isinstance(rows, list) and rows:
+        try:
+            from . import vdc_verifier
+        except ImportError:
+            from runtime import vdc_verifier
+        res = vdc_verifier.evaluate_vdc_rows(rows, unverified=unverified)
+        if not res["ok"]:
+            out.append(f"vdc post-condition failed (not_measured={res['not_measured_count']}, failed={res['failed_count']}, block_blind_retry={res['block_blind_retry']})")
+    if isinstance(unverified, list) and unverified:
+        has_proof = bool(obs.get("visual_proof") or obs.get("pixels_not_inspected"))
+        if not has_proof:
+            out.append(f"unverified properties require visual_proof or explicit pixels_not_inspected disclosure: {', '.join(str(x) for x in unverified)}")
+    return out
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--assess"]:
         if len(argv) != 2:

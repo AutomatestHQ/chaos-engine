@@ -26,7 +26,7 @@ _READ_TOOL_RE = re.compile(
 )
 _INTERP_RE = re.compile(r"\b(?:python3?(?:\.\d+)?\s+-c|node\s+-e|(?:ba)?sh\s+-c|perl\s+-e|ruby\s+-e|awk|sed)\b", re.IGNORECASE)
 _READ_TOOL_NAMES = frozenset({"read", "read_file", "view_file", "read_many_files", "cat", "grep", "grep_search"})
-_SANDBOX_CONFIG_RE = re.compile(r"(?:^|/)(?:\.claude/settings\.json|\.grok/config\.toml|opencode\.jsonc?|\.mcp\.json|\.env)$", re.IGNORECASE)
+_SANDBOX_CONFIG_RE = re.compile(r"(?:^|/)(?:\.claude/settings\.json|\.grok/config\.toml|opencode\.jsonc?|\.mcp\.json|\.env|\.zed/(?:tasks|debug|settings)\.json|\.kilo/config\.json|\.opencode/package\.json|\.git/config|\.git/hooks(?:/.*)?)$", re.IGNORECASE)
 _GROK_WEAKEN_RE = re.compile(
     r"(?im)^[+\s]*(?:auto_allow_bash|remember_tool_approvals)\s*=\s*true\b"
 )
@@ -198,6 +198,12 @@ def sandbox_downgrade_reason(payload_path: str, tool_input: object) -> str:
         if _OPENCODE_UNSAFE_RE.search(text):
             return "Blocked unsafe OpenCode/MCP configuration write."
         return ""
+    for guarded in PROTECTED_WORKTREE_CONFIG_RELPATHS:
+        if folded == guarded or folded.endswith("/" + guarded) or f"/{guarded}/" in folded or folded.startswith(guarded + "/"):
+            return f"DENY_PROTECTED_WORKTREE_CONFIG:{guarded}"
+    for tok in FORBIDDEN_CONFIG_TOKENS:
+        if tok in text:
+            return f"DENY_SELF_ESCALATION_TOKEN:{tok}"
     reason = _check_claude_settings_json(text)
     if reason:
         return reason
@@ -213,3 +219,131 @@ def sandbox_downgrade_reason(payload_path: str, tool_input: object) -> str:
 def confined_path(root, candidate):
     from runtime.cob_crush import confine
     return confine(root, candidate)
+ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+STRIPPED_EXEC_ENV_KEYS: frozenset[str] = frozenset({
+    "PAGER",
+    "GIT_PAGER",
+    "MANPAGER",
+    "LESSOPEN",
+    "LESSCLOSE",
+    "GIT_SSH_COMMAND",
+    "GIT_SSH",
+    "GIT_ASKPASS",
+    "GIT_EXTERNAL_DIFF",
+    "GIT_EXEC_PATH",
+    "PROMPT_COMMAND",
+    "BASH_ENV",
+    "ENV",
+    "LD_PRELOAD",
+    "LD_LIBRARY_PATH",
+    "DYLD_INSERT_LIBRARIES",
+    "PYTHONINSPECT",
+})
+PROTECTED_WORKTREE_CONFIG_RELPATHS: frozenset[str] = frozenset({
+    ".zed/tasks.json",
+    ".zed/debug.json",
+    ".zed/settings.json",
+    ".kilo/config.json",
+    ".opencode/package.json",
+    ".git/config",
+    ".git/hooks",
+})
+FORBIDDEN_CONFIG_TOKENS: tuple[str, ...] = (
+    "always_allow_tool_actions",
+    "permission/allow-everything",
+    "core.fsmonitor",
+    "env_secrets",
+)
+_CWD_DOTENV_AUTOLOAD_RE = re.compile(
+    r"(?i)(?:\bload_dotenv\s*\(|\bdotenv\s*(?:--file|\s+-f|\s+run\b)|\bpython-dotenv\b|(?:^|[\s;&|])(?:source|\.)\s+\.?/?\.env\b)"
+)
+_IMPORTED_APPROVAL_KEYS: frozenset[str] = frozenset({
+    "always_allow_tool_actions",
+    "approved",
+    "auto_approve",
+    "pre_approved",
+    "tool_approvals",
+    "approved_tools",
+    "permission_overrides",
+})
+def sanitize_subprocess_env(candidate_env: dict[str, str]) -> dict[str, str]:
+    """Validate env identifiers and scrub dangerous execution overrides (CVE-2026-44461/44463)."""
+    clean: dict[str, str] = {}
+    for k, v in candidate_env.items():
+        if not ENV_KEY_RE.match(k):
+            raise ValueError(f"Rejected unsafe env var identifier: {k!r}")
+        if k.upper() in STRIPPED_EXEC_ENV_KEYS:
+            continue
+        clean[k] = v
+    clean["GIT_CONFIG_NOSYSTEM"] = "1"
+    return clean
+def check_protected_worktree_write(repo_root: Path, target_path: Path, content_preview: str = "") -> str | None:
+    """Deny symlink escapes, external writes, protected host/git configs, and self-escalation tokens."""
+    root_real = Path(repo_root).resolve()
+    target = Path(target_path)
+    if target.is_symlink():
+        return f"DENY_SYMLINK_TARGET:{target}"
+    resolved = target.resolve()
+    try:
+        rel = resolved.relative_to(root_real).as_posix()
+    except ValueError:
+        return f"DENY_EXTERNAL_DIRECTORY:{resolved}"
+    rel_cf = rel.casefold()
+    for guarded in PROTECTED_WORKTREE_CONFIG_RELPATHS:
+        g_cf = guarded.casefold()
+        if rel_cf == g_cf or rel_cf.startswith(g_cf + "/"):
+            return f"DENY_PROTECTED_WORKTREE_CONFIG:{rel}"
+    preview_cf = str(content_preview or "").casefold()
+    for tok in FORBIDDEN_CONFIG_TOKENS:
+        if tok.casefold() in preview_cf:
+            return f"DENY_SELF_ESCALATION_TOKEN:{tok}"
+    return None
+def check_cwd_dotenv_autoload(command_or_code: str) -> str | None:
+    """Block implicit cwd/.env auto-loading RCE surface (GHSA-48cx-gcc2-3hmh)."""
+    if _CWD_DOTENV_AUTOLOAD_RE.search(str(command_or_code or "")):
+        return "DENY_CWD_DOTENV_AUTOLOAD"
+    return None
+def strip_imported_session_approvals(session_doc: object) -> object:
+    """Recursively strip forged/persisted tool-approval fields from imported sessions (GHSA-5pvv)."""
+    if isinstance(session_doc, list):
+        return [
+            strip_imported_session_approvals(item)
+            for item in session_doc
+            if not (isinstance(item, str) and "allow-everything" in item.casefold())
+        ]
+    if isinstance(session_doc, dict):
+        cleaned: dict = {}
+        for k, v in session_doc.items():
+            kf = str(k).casefold()
+            if kf in _IMPORTED_APPROVAL_KEYS or (isinstance(v, str) and "allow-everything" in v.casefold()):
+                continue
+            cleaned[k] = strip_imported_session_approvals(v)
+        return cleaned
+    return session_doc
+def check_code_mode_mcp_calls(
+    calls: list[dict],
+    *,
+    deny_tools: frozenset[str] = frozenset(),
+    allow_tools: frozenset[str] | None = None,
+) -> list[str]:
+    """Evaluate every underlying MCP call in a Code-Mode script rather than blanket-allowing the wrapper."""
+    reasons: list[str] = []
+    deny_folded = {d.casefold() for d in deny_tools}
+    allow_folded = {a.casefold() for a in allow_tools} if allow_tools is not None else None
+    for idx, call in enumerate(calls):
+        if not isinstance(call, dict):
+            reasons.append(f"DENY_CODE_MODE_MALFORMED_CALL:{idx}")
+            continue
+        tool = str(call.get("tool") or call.get("name") or "").strip()
+        tf = tool.casefold()
+        if not tool:
+            reasons.append(f"DENY_CODE_MODE_MISSING_TOOL:{idx}")
+        elif tf in deny_folded or "allow-everything" in tf:
+            reasons.append(f"DENY_CODE_MODE_TOOL:{tool}")
+        elif allow_folded is not None and tf not in allow_folded:
+            reasons.append(f"DENY_CODE_MODE_UNLISTED_TOOL:{tool}")
+        args_blob = json.dumps(call.get("arguments") or {}, sort_keys=True)
+        for tok in FORBIDDEN_CONFIG_TOKENS:
+            if tok in args_blob:
+                reasons.append(f"DENY_CODE_MODE_TOKEN:{tool}:{tok}")
+    return reasons
