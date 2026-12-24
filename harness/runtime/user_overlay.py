@@ -362,12 +362,13 @@ def entry_lines(project: Path) -> str:
     """Pointer lines only. Quarantined bodies and overlay file text stay out."""
     project = Path(project)
     lines: list[str] = _instruction_markers(project)
+    overlay = project_overlay(project)
+    env_isolated = bool(os.environ.get("CHAOS_ENGINE_USER_OVERLAY", "").strip()) and not overlay.is_dir()
     pointer = _pointer(project)
-    if pointer.is_file():
+    if pointer.is_file() and not env_isolated:
         for line in pointer.read_text(encoding="utf-8").splitlines():
             if line.startswith("skill:"):
                 lines.append("overlay-skill: " + line.split(":", 1)[1].strip())
-    overlay = project_overlay(project)
     if vault_mode(project) and overlay.is_dir() and ((overlay / "wiki" / "index.md").is_file() or (overlay / "raw").is_dir()):
         wiki_dir = overlay / "wiki"
         raw_dir = overlay / "raw"
