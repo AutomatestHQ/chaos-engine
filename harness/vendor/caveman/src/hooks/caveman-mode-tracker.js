@@ -279,7 +279,7 @@ function handle(raw) {
         // The rejected argument is never echoed: it is untrusted input headed
         // for model context.
         notice = 'Tell the user their /caveman argument was not recognized and the mode is '
-          + 'unchanged. Modes: /caveman, /ultracave, /megacave. Use /caveman off to deactivate.';
+          + 'unchanged. Modes: /caveman, /caveman ultra (/ultracave), /megacave. Use /caveman off to deactivate.';
       }
     }
 

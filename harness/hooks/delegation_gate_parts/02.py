@@ -778,6 +778,73 @@ def _python_heredoc_sources(command: str, cwd: Path | None = None) -> list[tuple
                 sources.append((body_text[:_SCRIPT_READ_MAX], opener_cwd))
         eff_cwd = opener_cwd
     return sources
+max_parallel_worktrees_windows = 2
+_SHELL_META_RE = re.compile(r"(?:&&|\|\||\$\(|[;|&><`\n\r#])")
+_MAINT_BOOL_FLAGS = frozenset({"--dry-run", "--apply", "--json", "--help", "-h"})
+def worktree_concurrency_cap(path: Path | None = None) -> int:
+    """Cap parallel git worktrees on Windows/NTFS/FUSE mounts to prevent I/O thrashing (#1246)."""
+    if os.name == "nt":
+        return max_parallel_worktrees_windows
+    target = str((path or Path.cwd()).resolve())
+    try:
+        mounts = Path("/proc/mounts").read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+        mounts = []
+    best_len, best_fs = -1, ""
+    for line in mounts:
+        parts = line.split()
+        if len(parts) >= 3 and (target == parts[1] or target.startswith(parts[1].rstrip("/") + "/")):
+            if len(parts[1]) > best_len:
+                best_len, best_fs = len(parts[1]), parts[2].casefold()
+    if best_fs in {"ntfs", "ntfs3", "fuseblk", "drvfs", "9p"}:
+        return max_parallel_worktrees_windows
+    return 4
+def _is_builtin_maintenance_command(
+    blobs: list[str], cwd: Path | None = None, root: Path | None = None
+) -> bool:
+    if not blobs:
+        return False
+    base_cwd = (cwd or Path.cwd()).resolve()
+    base_root = (root or project_root(base_cwd)).resolve()
+    expected = (base_root / "scripts" / "ci" / "hygiene_shrink.py").resolve()
+    for blob in blobs:
+        if not isinstance(blob, str) or not blob.strip() or _SHELL_META_RE.search(blob) is not None:
+            return False
+        try:
+            argv = shlex.split(blob)
+        except ValueError:
+            return False
+        if len(argv) < 2 or _PY_BIN.fullmatch(Path(argv[0]).name) is None:
+            return False
+        script_tok = argv[1]
+        if not script_tok or script_tok.startswith("-") or ".." in Path(script_tok).parts:
+            return False
+        raw_script = Path(script_tok)
+        cand = raw_script if raw_script.is_absolute() else (base_cwd / raw_script)
+        try:
+            if cand.resolve() != expected:
+                return False
+        except OSError:
+            return False
+        cur = cand
+        for _ in range(4):
+            if cur.is_symlink():
+                return False
+            if cur == base_cwd or cur == base_root or cur.parent == cur:
+                break
+            cur = cur.parent
+        idx = 2
+        while idx < len(argv):
+            tok = argv[idx]
+            if tok in _MAINT_BOOL_FLAGS:
+                idx += 1
+            elif tok == "--limit" and idx + 1 < len(argv) and argv[idx + 1].isdigit() and int(argv[idx + 1]) > 0:
+                idx += 2
+            elif tok.startswith("--limit=") and tok[8:].isdigit() and int(tok[8:]) > 0:
+                idx += 1
+            else:
+                return False
+    return True
 def _orchestrate_script_denial(
     tool_name: str,
     tool_input: object,
@@ -803,6 +870,11 @@ def _orchestrate_script_denial(
             value = tool_input.get(key)
             if isinstance(value, str) and value not in blobs:
                 blobs.append(value)
+    if _is_builtin_maintenance_command(blobs, cwd=cwd, root=root):
+        targets = _script_targets(blobs, cwd)
+        if targets:
+            _log_direct(root, targets, session_id=session_id)
+        return None
     targets = _script_targets(blobs, cwd)
     if not targets:
         return None
@@ -824,7 +896,8 @@ def _orchestrate_script_denial(
     return (
         "delegation ladder: orchestrate-only denies a script write to "
         + ", ".join(targets)
-        + ". Hand that path to a writer."
+        + ". Hand that path to a writer (or run single-mode maintenance: "
+        + "python3 tool.py delegation mode single --session-id <id>)."
     )
 def _matched_writer_block(
     kind: str,
@@ -870,21 +943,8 @@ _WORKER_ENTRY_DENIAL = (
     "Before editing, run: python3 .chaos-engine/tool.py entry --worker"
 )
 def _dispatch_corpus(tool_input: object, commands: tuple[str, ...]) -> str:
-    chunks = [_blob(tool_input), *[item for item in commands if isinstance(item, str)]]
-    corpus = "\n".join(chunks)
-    for match in _ABS_PATH.finditer(corpus):
-        raw = match.group(1)
-        if not raw.endswith(".md"):
-            continue
-        path = Path(raw)
-        if not path.is_file():
-            continue
-        try:
-            chunks.append(path.read_text(encoding="utf-8")[:12000])
-        except OSError:
-            continue
-        break
-    return "\n".join(chunks)
+    """Active command/args payload only (#1238); never read arbitrary referenced SKILL.md prose."""
+    return "\n".join([_blob(tool_input), *[item for item in commands if isinstance(item, str)]])
 def _micro_worker_dispatch(tool_input: object, commands: tuple[str, ...]) -> bool:
     """A scoped coder. Reviewers and researchers keep the full entry."""
     kind = _subagent_type(tool_input)

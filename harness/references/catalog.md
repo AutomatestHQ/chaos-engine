@@ -1,6 +1,6 @@
 # Catalog (dispositioned)
 
-Consolidated into [harness-index.json](../manifests/harness-index.json) (67 entries, 194 L2 references).
+Consolidated into [harness-index.json](../manifests/harness-index.json) (67 entries, 195 L2 references).
 
 - Zero-LLM catalog: `chaos-engine tool brain catalog` (`tool.py catalog`)
 - Semantic skill route: `chaos-engine tool brain skill "<intent>"`

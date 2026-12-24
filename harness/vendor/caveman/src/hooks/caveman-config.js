@@ -848,6 +848,9 @@ function readHistory(filePath) {
 // already the one file every loader resolves.
 
 const SKILL_MODES = ['caveman', 'ultracave', 'megacave'];
+// Retired standalone ultracave skill routes to caveman/SKILL.md (level="ultra") (#1241).
+const SKILL_ID_ALIASES = { ultracave: 'caveman' };
+const MODE_LEVELS = { ultracave: 'ultra' };
 
 // Used when no SKILL.md resolves (standalone hook install without skills dir).
 // Each is the first line under the skill's `# <id>` heading.
@@ -869,7 +872,7 @@ const FALLBACK_THESIS = {
 // skillId becomes a path segment: callers pass a SKILL_MODES id only.
 function skillPathCandidates(hookDir, skillId) {
   const dir = hookDir || __dirname;
-  const id = skillId || 'caveman';
+  const id = SKILL_ID_ALIASES[skillId] || skillId || 'caveman';
   const candidates = [];
   // ChaosEngine overlay (#6198): the plugin SKILL.md is a short adapter, so read
   // the pinned vendor body first (<project>/.chaos-engine/vendor/caveman/...).
@@ -896,7 +899,11 @@ function loadRuleset(mode, hookDir) {
   if (!SKILL_MODES.includes(id)) return null;
   for (const candidate of skillPathCandidates(hookDir, id)) {
     try {
-      return fs.readFileSync(candidate, 'utf8').replace(/^---[\s\S]*?---\s*/, '');
+      const body = fs.readFileSync(candidate, 'utf8').replace(/^---[\s\S]*?---\s*/, '');
+      if (id === 'ultracave') {
+        return body.trimEnd() + '\n\n# ultracave (level="ultra")\n\n' + FALLBACK_THESIS.ultracave + '\n';
+      }
+      return body;
     } catch (e) { /* try next candidate */ }
   }
   return null;
@@ -907,6 +914,7 @@ function loadRuleset(mode, hookDir) {
 function thesisLine(mode, hookDir) {
   const id = canonicalMode(mode);
   if (!SKILL_MODES.includes(id)) return null;
+  if (id === 'ultracave') return FALLBACK_THESIS.ultracave;
   const lines = (loadRuleset(id, hookDir) || '').split(/\r?\n/);
   const heading = lines.findIndex((line) => line.trim() === '# ' + id);
   const line = heading === -1 ? null : lines.slice(heading + 1).find((l) => l.trim());

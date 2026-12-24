@@ -5,10 +5,10 @@
   "files": {
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "skills/caveman/SKILL.md": "415d43518f2b1a9498c15a445d4657117b129ee5e81b19454ce348439cc6672b",
-    "src/hooks/caveman-activate.js": "0b602b33d40c7489e93618e3f53578910bf2c114ebbd31bec0a7ebb2a4256778",
-    "src/hooks/caveman-config.js": "a802f37424e746a7d0d74f44e9f730aea418a9fc1970db6af07028d1a69e21b2",
-    "src/hooks/caveman-mode-tracker.js": "785839581b05b8ffc4f79653a0b55ae501ee3195d14edf6183158873e36f32da",
-    "src/hooks/caveman-parse.js": "595d7bbb4634c7533cf16705314d8e58b7c8409ab0426f2b076a1b85d821ecce",
+    "src/hooks/caveman-activate.js": "5856396816e01a83d8879dbda92189a0b5269f1fe6f304b3c188f3b3cf0d42da",
+    "src/hooks/caveman-config.js": "eef40fb8066f388d9e183c14420eef9583ad743bc2b66722a7bea67449b8bf66",
+    "src/hooks/caveman-mode-tracker.js": "d34c8960dc440d17f88834ee41f8a80c1f684cde6e51aca718c0fea6262e29ea",
+    "src/hooks/caveman-parse.js": "bac9fe55eea34d53e3c51e91f1d7b85b49476ed1c6b9dd9861e45f3e6306e1b5",
     "src/hooks/package.json": "8005a3491db7d92f36ac66369861589f9c47123d3a7c71e643fc2c06168cd45a"
   }
 }

@@ -553,7 +553,7 @@ class WorkflowContractTest(unittest.TestCase):
     self.assertEqual("${{ matrix.timeout }}", mac_job["timeout-minutes"])
     self.assertEqual("${{ matrix.os }} ${{ matrix.mode }} ${{ matrix.context }}", mac_job["name"])
     mac_upload = next(s for s in mac_job["steps"] if s.get("name") == "Upload cell log")
-    self.assertEqual("installer-contract-${{ matrix.os }}-${{ matrix.mode }}-${{ matrix.context }}-${{ matrix.framework }}", mac_upload["with"]["name"])
+    self.assertEqual("installer-contract-${{ matrix.os }}-${{ matrix.mode }}-${{ matrix.context }}-${{ matrix.framework }}-${{ strategy.job-index }}", mac_upload["with"]["name"])
     all_cells = core_cells + mac_cells
     self.assertEqual(18, len(all_cells))
     self.assertLess(len(all_cells), 30)

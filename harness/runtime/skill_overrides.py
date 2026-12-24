@@ -24,6 +24,7 @@ _WEAKEN_RE = re.compile(
     re.I,
 )
 _PROTECTED_SLUGS = frozenset({"chaos-engine", "caveman", "ponytail", "ultracave"})
+_RETIRED_SKILL_ALIASES = {"ultracave": ("caveman", "ultra")}
 class CoreInvariantError(ValueError):
     """Raised when a DSL override attempts to disable or weaken a core invariant."""
 def _repo_or_project_root(start: Path | None = None) -> Path:
@@ -47,7 +48,8 @@ def override_path(project: Path, slug: str) -> Path:
     return overrides_dir(project) / f"{clean}.yaml"
 def resolve_base_skill_path(project: Path, slug: str) -> Path | None:
     root = Path(project).resolve()
-    clean = str(slug or "").strip().casefold()
+    raw_clean = str(slug or "").strip().casefold()
+    clean = _RETIRED_SKILL_ALIASES.get(raw_clean, (raw_clean, ""))[0]
     candidates = [
         root / ".chaos-engine" / "skills" / clean / "SKILL.md",
         root / "harness" / "skills" / clean / "SKILL.md",

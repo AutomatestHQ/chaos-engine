@@ -43,9 +43,15 @@ _REFLECTION_LABELS="what happened: recorded\nwhy it happened: recorded\ncontinue
 _PERM_403_STDERR="GraphQL: Resource not accessible by integration (EnablePullRequestAutoMerge)\nHTTP 403\n"
 _LEARN_PROMPT="Run a Learning Session."
 def _out(c):return c.stdout+c.stderr
-def _env(t:str)->dict[str,str]:return {**os.environ,"TMPDIR":t,"TEMP":t}
+def _env(t:str)->dict[str,str]:
+ h=Path(t)/"home";s=Path(t)/"xdg-state";d=Path(t)/"xdg-data"
+ h.mkdir(exist_ok=True);s.mkdir(exist_ok=True);d.mkdir(exist_ok=True)
+ return {**os.environ,"TMPDIR":t,"TEMP":t,"TMP":t,"HOME":str(h),"USERPROFILE":str(h),"XDG_STATE_HOME":str(s),"XDG_DATA_HOME":str(d)}
 def _host_env(host:str,t:str,**extra)->dict[str,str]:return {**_env(t),"CHAOS_ENGINE_HOST":host,**extra}
-def _iso_env(t:str,**extra)->dict[str,str]:return {**isolated_session_environment(),"TMPDIR":t,"TEMP":t,"TMP":t,**extra}
+def _iso_env(t:str,**extra)->dict[str,str]:
+ h=Path(t)/"home";s=Path(t)/"xdg-state";d=Path(t)/"xdg-data"
+ h.mkdir(exist_ok=True);s.mkdir(exist_ok=True);d.mkdir(exist_ok=True)
+ return {**isolated_session_environment(),"TMPDIR":t,"TEMP":t,"TMP":t,"HOME":str(h),"USERPROFILE":str(h),"XDG_STATE_HOME":str(s),"XDG_DATA_HOME":str(d),**extra}
 def _ev(name:str,*,session:str|None=None,cwd=None,tool:str|None=None,cmd:str|None=None,resp=None,**extra):
  payload:dict[str,object]={"hook_event_name":name,**extra}
  if tool is not None:
@@ -114,11 +120,15 @@ def isolated_session_environment()->dict[str,str]:
   protected.append(str(Path(common).parent))
  return {**os.environ,"CHAOS_ENGINE_PROTECTED_CHECKOUTS":os.pathsep.join(protected),"CHAOS_ENGINE_STORE_REFRESH":"0",}
 class ChaosEngineHookTest(unittest.TestCase):
+ def setUp(self):
+  self._hermetic_td=_TD()
+  self._hermetic_root=self._hermetic_td.name
+  self.addCleanup(self._hermetic_td.cleanup)
  def _node(self):
   if not (n:=shutil.which("node")):self.skipTest(_NODE_SKIP)
   return n
  def _exec_hook(self,path:Path,event:dict[str,object],env=None):
-  env=isolated_session_environment() if env is None else env
+  env=_iso_env(self._hermetic_root) if env is None else env
   return subprocess.run([sys.executable,str(path)],input=json.dumps(event),capture_output=True,text=True,check=False,env=env) # nosec B603 - fixed interpreter and hook.
  def run_hook(self,event:dict[str,object],env=None):
   return self._exec_hook(HOOK,event,env)
@@ -526,6 +536,7 @@ process.stderr.write(result.stderr || '');
   capture_output=True,
   text=True,
   cwd=ROOT,
+  env=_env(self._hermetic_root),
   check=False,
   )
   rendered=_out(completed)

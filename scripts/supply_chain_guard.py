@@ -31,10 +31,64 @@ EXTRA = (
     ("SC12-PICKLE-WEIGHTS", re.compile(r"\.(?:ckpt|pth)\b")),
 )
 
+_NEG_DOC_LINE = re.compile(
+    r"(?i)\b(?:do\s+not\s+use|never\s+use|avoid\s+using|banned|prohibited|rejected)\b"
+)
+_FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
+_TABLE_HEADER_RE = re.compile(r"(?i)\b(?:hazard|banned|prohibited|rejected)\b")
+_TABLE_SEP_RE = re.compile(r"^\|(?:\s*:?-{3,}:?\s*\|)+$")
+
+def _strip_reference_doc_examples(rel: str, text: str) -> str:
+    parts = Path(rel).parts
+    if Path(rel).suffix.casefold() != ".md" or "references" not in parts:
+        return text
+    lines = text.splitlines()
+    non_fence: list[str] = []
+    fence_char = ""
+    fence_len = 0
+    fence_buf: list[str] = []
+    for line in lines:
+        s = line.strip()
+        m = _FENCE_RE.match(s)
+        if not fence_char:
+            if m and (m.group(1)[0] == "~" or "`" not in s[m.end():]):
+                fence_char, fence_len = m.group(1)[0], len(m.group(1))
+                fence_buf = [line]
+                continue
+            non_fence.append(line)
+        else:
+            if m and m.group(1)[0] == fence_char and len(m.group(1)) >= fence_len and not s[m.end():].strip():
+                fence_char, fence_len, fence_buf = "", 0, []
+            else:
+                fence_buf.append(line)
+    if fence_char:
+        non_fence.extend(fence_buf)
+    out: list[str] = []
+    skip_sep = False
+    for idx, line in enumerate(non_fence):
+        s = line.strip()
+        if skip_sep:
+            skip_sep = False
+            if _TABLE_SEP_RE.match(s):
+                continue
+        if (
+            s.startswith("|")
+            and _TABLE_HEADER_RE.search(s)
+            and idx + 1 < len(non_fence)
+            and _TABLE_SEP_RE.match(non_fence[idx + 1].strip())
+        ):
+            skip_sep = True
+            continue
+        if _NEG_DOC_LINE.search(s):
+            continue
+        out.append(line)
+    return "\n".join(out)
+
 def extra_findings(rel: str, text: str) -> list[str]:
     found = []
+    body = _strip_reference_doc_examples(rel, text)
     for rid, rx in EXTRA:
-        if rx.search(text):
+        if rx.search(body):
             found.append(f"{rid}:{rel}")
     if "peak_vram_mib" in text:
         m = re.search(r"peak_vram_mib\"?\s*[:=]\s*(\d+)", text)
@@ -58,7 +112,7 @@ def scan(paths: list[Path]) -> list[str]:
                 continue
             found += extra_findings(rel, text)
             if path.name in {"model_manifest.json", "PROVENANCE.md"}:
-                need = ("code_spdx", "weights_spdx", "backbone_spdx", "hf_commit_sha40", "file_sha256", "format")
+                need = ("code_spdx", "weights_spdx", "tokenizer_spdx", "backbone_spdx", "hf_commit_sha40", "file_sha256", "format")
                 if any(k not in text for k in need):
                     found.append(f"SC12-TRIPLE-SPDX:{path.as_posix()}")
     return found

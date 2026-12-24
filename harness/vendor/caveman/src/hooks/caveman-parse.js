@@ -178,6 +178,12 @@ function normalizeModeArg(arg) {
 // nothing returns 'unresolved' rather than null, so the caller can say so
 // instead of failing silently. 'unresolved' is additive: applyModeChange in the
 // opencode plugin acts only on 'set'/'clear' and ignores anything else.
+function _setModeVerdict(mode) {
+  return mode === 'ultracave'
+    ? { action: 'set', mode: 'ultracave', skill: 'caveman', level: 'ultra' }
+    : { action: 'set', mode };
+}
+
 function resolveModeArg(rawArg, getDefaultMode) {
   const arg = normalizeModeArg(rawArg);
   if (!arg) {
@@ -188,7 +194,7 @@ function resolveModeArg(rawArg, getDefaultMode) {
     if (rawArg) return { action: 'unresolved' };
     const configured = getDefaultMode();
     const mode = configured === 'manual' ? 'caveman' : configured;
-    return mode === 'off' ? { action: 'clear' } : { action: 'set', mode };
+    return mode === 'off' ? { action: 'clear' } : _setModeVerdict(mode);
   }
   if (arg === 'off' || arg === 'stop' || arg === 'disable') return { action: 'clear' };
   if (arg === 'status') return { action: 'status' };
@@ -199,7 +205,7 @@ function resolveModeArg(rawArg, getDefaultMode) {
   if (INDEPENDENT_MODES.has(arg)) return { action: 'unresolved', independentMode: arg };
   // caveman/ultracave/megacave, or a legacy level name mapped onto one.
   const mode = canonicalMode(arg);
-  if (mode && mode !== 'off') return { action: 'set', mode };
+  if (mode && mode !== 'off') return _setModeVerdict(mode);
   // Bogus argument: never silently overwrite with the default (#602). The
   // rejected string is untrusted input and is deliberately NOT echoed back —
   // it would land in model context.
@@ -277,7 +283,9 @@ function parseModeChange(promptRaw, options) {
       return { action: 'set', mode: 'compress' };
     }
     const own = /^activate (ultracave|megacave) mode\b/.exec(prompt);
-    if (own) return { action: 'set', mode: own[1] };
+    if (own) return own[1] === 'ultracave'
+      ? { action: 'set', mode: 'ultracave', skill: 'caveman', level: 'ultra' }
+      : { action: 'set', mode: own[1] };
     const tpl = /^activate caveman mode:[ \t]*(\S*)/.exec(firstLine);
     if (tpl) return resolveModeArg(tpl[1], getDefaultMode);
   }
@@ -300,7 +308,7 @@ function parseModeChange(promptRaw, options) {
         // Mirrors the tracker exactly: a configured-off default makes this a
         // no-op (leave whatever flag state already exists), NOT a clear —
         // that's only what an explicit "/caveman" bare command does.
-        return mode !== 'off' ? { action: 'set', mode } : null;
+        return mode !== 'off' ? _setModeVerdict(mode) : null;
       }
     }
   }
@@ -315,7 +323,10 @@ function parseModeChange(promptRaw, options) {
     const arg = normalizeModeArg(parts[1]);
     if (arg === 'off' || arg === 'stop' || arg === 'disable') return { action: 'clear' };
     if (arg === 'status') return { action: 'status' };
-    return { action: 'set', mode: MODE_COMMANDS[cmd] };
+    const resolved = MODE_COMMANDS[cmd];
+    return resolved === 'ultracave'
+      ? { action: 'set', mode: 'ultracave', skill: 'caveman', level: 'ultra' }
+      : { action: 'set', mode: resolved };
   }
   if (prompt.startsWith('/caveman')) {
     const arg = parts[1] || '';

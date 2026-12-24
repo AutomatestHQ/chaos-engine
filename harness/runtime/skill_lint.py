@@ -10,6 +10,7 @@ _R = _H.parent
 for _p in (str(_H), str(_R)):
   if _p not in sys.path:
     sys.path.insert(0, _p)
+from runtime import skill_invocation_policy  # noqa: E402
 from runtime import skill_overlay  # noqa: E402
 try:
   from runtime import skill_sync  # noqa: E402
@@ -172,6 +173,9 @@ def lint_skill(skill_dir: Path, *, root: Path | None = _R, strict_v2: bool = Fal
         errs.append("strict-v2 description missing 'Do NOT use'")
   if strict_v2 and len(raw) > 3584:
     errs.append(f"strict-v2 SKILL.md size {len(raw)} B > 3584 B")
+  inv = skill_invocation_policy.validate_invocation_frontmatter(raws, slug=name or sdir.name)
+  errs.extend(inv["errors"])
+  warns.extend(inv["warnings"])
   rr = Path(root).resolve() if root else None
   for tgt in _LINK.findall(body):
     if tgt.startswith(_SCHEMES) or tgt.startswith("#"):
