@@ -24,5 +24,14 @@ class GuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ref = Path(tmp) / "references" / "hazards.md"
             ref.parent.mkdir()
-            ref.write_text("# Guard\n| Hazard | Guard |\n| --- | --- |\n| pedalboard SIGILL | avoid pedalboard |\n```\nespeak-ng\n```\n", encoding="utf-8")
+            ref.write_text("# Guard\n| Hazard | Guard |\n| --- | --- |\n| pedalboard SIGILL | do not use pedalboard |\n```\nespeak-ng\n```\n", encoding="utf-8")
             self.assertEqual([], guard.extra_findings(ref.as_posix(), ref.read_text(encoding="utf-8")))
+            for label, body in (
+                ("unclosed_fence", "```\nPramaLLC/BEN3\n"),
+                ("nested_fence_4_3", "````\n```\n````\nPramaLLC/BEN3\n"),
+                ("nested_fence_unclosed", "````\n```\nPramaLLC/BEN3\n"),
+                ("policy_word", "Our policy recommends PramaLLC/BEN3\n"),
+                ("table_body_row", "| Hazard | Notes |\n| --- | --- |\n| model | PramaLLC/BEN3 |\n"),
+            ):
+                hits = guard.extra_findings(ref.as_posix(), body)
+                self.assertTrue(any("SC12-BEN3" in x for x in hits), f"{label}: {hits}")

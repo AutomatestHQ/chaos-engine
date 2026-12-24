@@ -779,10 +779,8 @@ def _python_heredoc_sources(command: str, cwd: Path | None = None) -> list[tuple
         eff_cwd = opener_cwd
     return sources
 max_parallel_worktrees_windows = 2
-_BUILTIN_MAINTENANCE_RE = re.compile(
-    r"(?:^|[\s/\\'\"])scripts[/\\]ci[/\\]hygiene_shrink\.py\b", re.IGNORECASE
-)
-_SHELL_CHAIN_RE = re.compile(r"(?:&&|\|\||[;\n|])")
+_SHELL_META_RE = re.compile(r"(?:&&|\|\||\$\(|[;|&><`\n\r#])")
+_MAINT_BOOL_FLAGS = frozenset({"--dry-run", "--apply", "--json", "--help", "-h"})
 def worktree_concurrency_cap(path: Path | None = None) -> int:
     """Cap parallel git worktrees on Windows/NTFS/FUSE mounts to prevent I/O thrashing (#1246)."""
     if os.name == "nt":
@@ -801,11 +799,52 @@ def worktree_concurrency_cap(path: Path | None = None) -> int:
     if best_fs in {"ntfs", "ntfs3", "fuseblk", "drvfs", "9p"}:
         return max_parallel_worktrees_windows
     return 4
-def _is_builtin_maintenance_command(blobs: list[str]) -> bool:
-    return bool(blobs) and all(
-        _BUILTIN_MAINTENANCE_RE.search(b) is not None and _SHELL_CHAIN_RE.search(b) is None
-        for b in blobs
-    )
+def _is_builtin_maintenance_command(
+    blobs: list[str], cwd: Path | None = None, root: Path | None = None
+) -> bool:
+    if not blobs:
+        return False
+    base_cwd = (cwd or Path.cwd()).resolve()
+    base_root = (root or project_root(base_cwd)).resolve()
+    expected = (base_root / "scripts" / "ci" / "hygiene_shrink.py").resolve()
+    for blob in blobs:
+        if not isinstance(blob, str) or not blob.strip() or _SHELL_META_RE.search(blob) is not None:
+            return False
+        try:
+            argv = shlex.split(blob)
+        except ValueError:
+            return False
+        if len(argv) < 2 or _PY_BIN.fullmatch(Path(argv[0]).name) is None:
+            return False
+        script_tok = argv[1]
+        if not script_tok or script_tok.startswith("-") or ".." in Path(script_tok).parts:
+            return False
+        raw_script = Path(script_tok)
+        cand = raw_script if raw_script.is_absolute() else (base_cwd / raw_script)
+        try:
+            if cand.resolve() != expected:
+                return False
+        except OSError:
+            return False
+        cur = cand
+        for _ in range(4):
+            if cur.is_symlink():
+                return False
+            if cur == base_cwd or cur == base_root or cur.parent == cur:
+                break
+            cur = cur.parent
+        idx = 2
+        while idx < len(argv):
+            tok = argv[idx]
+            if tok in _MAINT_BOOL_FLAGS:
+                idx += 1
+            elif tok == "--limit" and idx + 1 < len(argv) and argv[idx + 1].isdigit() and int(argv[idx + 1]) > 0:
+                idx += 2
+            elif tok.startswith("--limit=") and tok[8:].isdigit() and int(tok[8:]) > 0:
+                idx += 1
+            else:
+                return False
+    return True
 def _orchestrate_script_denial(
     tool_name: str,
     tool_input: object,
@@ -831,7 +870,7 @@ def _orchestrate_script_denial(
             value = tool_input.get(key)
             if isinstance(value, str) and value not in blobs:
                 blobs.append(value)
-    if _is_builtin_maintenance_command(blobs):
+    if _is_builtin_maintenance_command(blobs, cwd=cwd, root=root):
         targets = _script_targets(blobs, cwd)
         if targets:
             _log_direct(root, targets, session_id=session_id)

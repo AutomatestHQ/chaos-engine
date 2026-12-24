@@ -977,7 +977,37 @@ def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> s
         cursor = end
     out.append(text[cursor:])
     return "".join(out)
-def _positional_shell_invocation(rest: list[str], cwd: Path) -> tuple[Path | None, str, list[str]]:
+_POS_SCRIPT_MAX_BYTES = 256 * 1024
+def _read_positional_shell_script(path: Path) -> str | None:
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    try:
+        fd = os.open(str(path), flags)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > _POS_SCRIPT_MAX_BYTES:
+            return None
+        chunks: list[bytes] = []
+        total = 0
+        limit = _POS_SCRIPT_MAX_BYTES + 1
+        while total < limit:
+            data = os.read(fd, min(65536, limit - total))
+            if not data:
+                break
+            chunks.append(data)
+            total += len(data)
+        if total > _POS_SCRIPT_MAX_BYTES:
+            return None
+        return b"".join(chunks).decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+def _positional_shell_invocation(rest: list[str], cwd: Path) -> tuple[Path | None, str, list[str], str]:
     index = 0
     while index < len(rest):
         token = rest[index]
@@ -992,24 +1022,20 @@ def _positional_shell_invocation(rest: list[str], cwd: Path) -> tuple[Path | Non
             continue
         break
     if index >= len(rest):
-        return None, "", []
+        return None, "", [], ""
     candidate = rest[index]
     if not candidate or candidate == "-" or any(ch in candidate for ch in "$`*?\n"):
-        return None, "", []
+        return None, "", [], ""
     raw = Path(os.path.expanduser(candidate))
     path = raw if raw.is_absolute() else (cwd / raw)
-    try:
-        if not path.is_file():  # #1240: follow symlinked .sh scripts (Path.is_file() follows valid symlinks; loops/broken return False)
-            return None, "", []
-        if path.stat().st_size > 256 * 1024:
-            return None, "", []
-    except OSError:
-        return None, "", []
+    text = _read_positional_shell_script(path)
+    if text is None:
+        return None, "", [], ""
     cli_args = rest[index + 1 :]
     subcmd = next((arg for arg in cli_args if arg and not arg.startswith("-")), "")
-    return path, subcmd, cli_args
+    return path, subcmd, cli_args, text
 def _positional_shell_script_with_subcommand(rest: list[str], cwd: Path) -> tuple[Path | None, str]:
-    path, subcmd, _ = _positional_shell_invocation(rest, cwd)
+    path, subcmd, _, _ = _positional_shell_invocation(rest, cwd)
     return path, subcmd
 def _positional_shell_script(rest: list[str], cwd: Path) -> Path | None:
     return _positional_shell_script_with_subcommand(rest, cwd)[0]
@@ -1140,11 +1166,10 @@ def _positional_shell_targets(
     *,
     cwd_computed: bool,
     cli_args: list[str] | None = None,
+    pos_text: str | None = None,
 ) -> list[tuple[str, bool, int]]:
-    try:
-        pos_text = pos_script.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return []
+    if pos_text is None:
+        pos_text = _read_positional_shell_script(pos_script)
     if not pos_text:
         return []
     raw_text = pos_text
@@ -1511,16 +1536,16 @@ def _command_targets(
                 sub_found, _ = _command_targets(script, cwd, cwd_computed=cwd_computed)
                 found.extend(sub_found)
             if not shell_scripts and not cwd_computed:
-                pos_script, subcmd, cli_args = _positional_shell_invocation(rest, cwd)
+                pos_script, subcmd, cli_args, pos_text = _positional_shell_invocation(rest, cwd)
                 if pos_script is not None:
-                    found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=cli_args))
+                    found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=cli_args, pos_text=pos_text))
             continue
         if head.endswith(".sh") and not cwd_computed and not cmd.heredocs and not cmd.here_strings:
             raw_head = next((w for w in cmd.words if os.path.basename(w) == head), head)
-            pos_script = _positional_shell_script([raw_head], cwd)
+            pos_script, _, _, pos_text = _positional_shell_invocation([raw_head], cwd)
             if pos_script is not None:
                 subcmd = next((arg for arg in rest if arg and not arg.startswith("-")), "")
-                found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=rest))
+                found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=rest, pos_text=pos_text))
                 continue
         if head == "git":
             seg_cwd, seg_computed = _git_effective_cwd(rest, cwd, cwd_computed)

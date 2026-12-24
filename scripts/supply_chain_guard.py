@@ -32,32 +32,53 @@ EXTRA = (
 )
 
 _NEG_DOC_LINE = re.compile(
-    r"(?i)\b(?:hazard|guard|warn(?:s|ing)?|avoid|never|reject|ban(?:ned)?|forbid(?:den)?|"
-    r"do\s+not|don'?t|deprecated|policy|sigill|prohibit(?:ed)?|block(?:ed)?|trap|non-?commercial)\b"
+    r"(?i)\b(?:do\s+not\s+use|never\s+use|avoid\s+using|banned|prohibited|rejected)\b"
 )
+_FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
+_TABLE_HEADER_RE = re.compile(r"(?i)\b(?:hazard|banned|prohibited|rejected)\b")
+_TABLE_SEP_RE = re.compile(r"^\|(?:\s*:?-{3,}:?\s*\|)+$")
 
 def _strip_reference_doc_examples(rel: str, text: str) -> str:
     parts = Path(rel).parts
     if Path(rel).suffix.casefold() != ".md" or "references" not in parts:
         return text
-    out: list[str] = []
-    in_fence = False
-    in_hazard_table = False
-    for line in text.splitlines():
+    lines = text.splitlines()
+    non_fence: list[str] = []
+    fence_char = ""
+    fence_len = 0
+    fence_buf: list[str] = []
+    for line in lines:
         s = line.strip()
-        if s.startswith(("```", "~~~")):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
-        if s.startswith("|"):
-            if re.search(r"(?i)\b(?:hazard|guard|banned|rejected|avoid)\b", s):
-                in_hazard_table = True
+        m = _FENCE_RE.match(s)
+        if not fence_char:
+            if m and (m.group(1)[0] == "~" or "`" not in s[m.end():]):
+                fence_char, fence_len = m.group(1)[0], len(m.group(1))
+                fence_buf = [line]
                 continue
-            if in_hazard_table:
-                continue
+            non_fence.append(line)
         else:
-            in_hazard_table = False
+            if m and m.group(1)[0] == fence_char and len(m.group(1)) >= fence_len and not s[m.end():].strip():
+                fence_char, fence_len, fence_buf = "", 0, []
+            else:
+                fence_buf.append(line)
+    if fence_char:
+        non_fence.extend(fence_buf)
+    out: list[str] = []
+    skip_sep = False
+    for idx, line in enumerate(non_fence):
+        s = line.strip()
+        if skip_sep:
+            skip_sep = False
+            if _TABLE_SEP_RE.match(s):
+                continue
+        if (
+            s.startswith("|")
+            and _TABLE_HEADER_RE.search(s)
+            and idx + 1 < len(non_fence)
+            and _TABLE_SEP_RE.match(non_fence[idx + 1].strip())
+        ):
+            skip_sep = True
+            continue
         if _NEG_DOC_LINE.search(s):
             continue
         out.append(line)

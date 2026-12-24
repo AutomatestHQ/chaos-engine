@@ -13,6 +13,7 @@ import json
 import math
 import os
 import re
+import shutil
 import sqlite3
 import stat
 import tempfile
@@ -685,6 +686,35 @@ def mempalace_max_bytes(environ: dict[str, str] | None = None) -> int:
   if not math.isfinite(gib) or gib <= 0:
     gib = DEFAULT_MEMPALACE_MAX_GIB
   return max(MIB, int(gib * GIB))
+@contextlib.contextmanager
+def _exclusive_prune_lock(lock_path: Path):
+  lock_file = lock_path.open("a+b")
+  try:
+    if lock_file.seek(0, os.SEEK_END) == 0:
+      lock_file.write(b"\0")
+      lock_file.flush()
+    lock_file.seek(0)
+    if os.name == "nt":
+      import msvcrt
+      msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+      import fcntl
+      fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+  except OSError:
+    lock_file.close()
+    raise
+  try:
+    yield
+  finally:
+    with contextlib.suppress(OSError):
+      lock_file.seek(0)
+      if os.name == "nt":
+        import msvcrt
+        msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+      else:
+        import fcntl
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+    lock_file.close()
 def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
   return {str(r[1]) for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
 def prune_mempalace_sqlite(
@@ -710,87 +740,130 @@ def prune_mempalace_sqlite(
     return base
   size_before = path.stat().st_size
   base.update(exists=True, size_before=size_before, size_after=size_before, over_budget=size_before > limit)
-  with contextlib.closing(sqlite3.connect(str(path), timeout=30)) as conn:
-    page_size = int(conn.execute("PRAGMA page_size").fetchone()[0] or 4096)
-    freelist = int(conn.execute("PRAGMA freelist_count").fetchone()[0] or 0)
-    auto_vac = int(conn.execute("PRAGMA auto_vacuum").fetchone()[0] or 0)
-    base.update(freelist_count=freelist, auto_vacuum=auto_vac)
-    tables = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
-    if "documents" not in tables:
-      return base
-    cols = _table_columns(conn, "documents")
-    text_col = next((c for c in ("document", "content", "text", "body") if c in cols), None)
-    has_cid_id = {"collection_id", "id"}.issubset(cols)
-    dup_rowids: list[int] = []
-    surviving: list[tuple[int, int]] = []
-    if text_col is not None:
-      seen_hashes: dict[str, int] = {}
-      rows = conn.execute(f"SELECT rowid, {text_col} FROM documents ORDER BY rowid DESC").fetchall()
-      for rowid, body in rows:
-        raw_text = "" if body is None else str(body)
-        if dedup:
-          digest = hashlib.sha256(raw_text.encode("utf-8", errors="replace")).hexdigest()
-          if digest in seen_hashes:
-            dup_rowids.append(int(rowid))
-            continue
-          seen_hashes[digest] = int(rowid)
-        surviving.append((int(rowid), len(raw_text.encode("utf-8", errors="replace")) + 128))
-      surviving.reverse()
-    evict_rowids: list[int] = []
-    if size_before > limit and surviving:
-      ratio = max(0.0, 1.0 - (limit / float(size_before)))
-      target_drop = max(1, int(math.ceil(len(surviving) * ratio)))
-      evict_rowids = [rid for rid, _ in surviving[:target_drop]]
-    doomed = sorted(set(dup_rowids) | set(evict_rowids))
-    base["duplicate_rows"] = len(dup_rowids)
-    base["retention_evict_rows"] = len(evict_rowids)
-    if not apply:
-      return base
-    if doomed:
-      with conn:
-        conn.execute("CREATE TEMP TABLE IF NOT EXISTS ce_mp_drop(rid INTEGER PRIMARY KEY)")
-        conn.execute("DELETE FROM ce_mp_drop")
-        conn.executemany("INSERT OR IGNORE INTO ce_mp_drop VALUES (?)", [(r,) for r in doomed])
-        if has_cid_id and "docs_fts" in tables:
-          conn.execute(
-            "DELETE FROM docs_fts WHERE rowid IN (SELECT f.rowid FROM docs_fts f "
-            "JOIN documents d ON f.doc_id = d.id AND f.collection_id = d.collection_id "
-            "JOIN ce_mp_drop p ON d.rowid = p.rid)"
+  lock_cm = _exclusive_prune_lock(path.parent / f".{path.name}.prune.lock") if apply else contextlib.nullcontext()
+  try:
+    with lock_cm:
+      with contextlib.closing(sqlite3.connect(str(path), timeout=30, isolation_level=None)) as conn:
+        freelist = int(conn.execute("PRAGMA freelist_count").fetchone()[0] or 0)
+        auto_vac = int(conn.execute("PRAGMA auto_vacuum").fetchone()[0] or 0)
+        orig_jm = str((conn.execute("PRAGMA journal_mode").fetchone() or ("",))[0] or "").lower()
+        base.update(freelist_count=freelist, auto_vacuum=auto_vac)
+        tables = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "documents" not in tables:
+          return base
+        cols = _table_columns(conn, "documents")
+        text_col = next((c for c in ("document", "content", "text", "body") if c in cols), None)
+        has_cid = "collection_id" in cols
+        has_cid_id = has_cid and "id" in cols
+        dup_rowids: list[int] = []
+        surviving: list[tuple[int, int]] = []
+        if text_col is not None:
+          seen_hashes: dict[tuple[Any, str], int] = {}
+          sel = (
+            f"SELECT rowid, collection_id, {text_col} FROM documents ORDER BY rowid DESC"
+            if has_cid else f"SELECT rowid, NULL, {text_col} FROM documents ORDER BY rowid DESC"
           )
-        if has_cid_id and "fts_rowid_map" in tables:
-          conn.execute(
-            "DELETE FROM fts_rowid_map WHERE (collection_id, doc_id) IN "
-            "(SELECT d.collection_id, d.id FROM documents d JOIN ce_mp_drop p ON d.rowid = p.rid)"
-          )
-        conn.execute("DELETE FROM documents WHERE rowid IN (SELECT rid FROM ce_mp_drop)")
-    if auto_vac != 2:
-      conn.execute("PRAGMA auto_vacuum = INCREMENTAL")
-    else:
-      conn.execute("PRAGMA incremental_vacuum(256)")
-    freelist_after = int(conn.execute("PRAGMA freelist_count").fetchone()[0] or 0)
-    need_vacuum_into = freelist_after >= max(1, int(vacuum_freelist_min)) or (bool(doomed) and auto_vac != 2)
-    base["freelist_count"] = freelist_after
-    base["auto_vacuum"] = 2
-    if need_vacuum_into:
-      fd, tmp_name = tempfile.mkstemp(prefix=".mp-vac-", suffix=".sqlite3", dir=str(path.parent))
-      os.close(fd)
-      tmp_path = Path(tmp_name)
-      tmp_path.unlink(missing_ok=True)
-      try:
-        escaped = str(tmp_path).replace("'", "''")
-        conn.execute(f"VACUUM INTO '{escaped}'")
-      except sqlite3.Error as exc:
-        tmp_path.unlink(missing_ok=True)
-        base["errors"].append(f"vacuum_into: {exc}")
-        need_vacuum_into = False
-      else:
-        conn.close()
-        os.replace(tmp_path, path)
-        for suffix in ("-wal", "-shm"):
-          with contextlib.suppress(OSError):
-            Path(f"{path}{suffix}").unlink(missing_ok=True)
-        base["vacuumed"] = True
-        base["freelist_count"] = 0
+          for rowid, cid, body in conn.execute(sel).fetchall():
+            raw_text = "" if body is None else str(body)
+            if dedup:
+              digest = hashlib.sha256(raw_text.encode("utf-8", errors="replace")).hexdigest()
+              key = (cid if has_cid else None, digest)
+              if key in seen_hashes:
+                dup_rowids.append(int(rowid))
+                continue
+              seen_hashes[key] = int(rowid)
+            surviving.append((int(rowid), len(raw_text.encode("utf-8", errors="replace")) + 128))
+          surviving.reverse()
+        evict_rowids: list[int] = []
+        surviving_bytes = sum(est for _, est in surviving)
+        if surviving_bytes > limit and surviving:
+          for rid, est in surviving:
+            if surviving_bytes <= limit:
+              break
+            evict_rowids.append(rid)
+            surviving_bytes -= est
+        doomed = sorted(set(dup_rowids) | set(evict_rowids))
+        base["duplicate_rows"] = len(dup_rowids)
+        base["retention_evict_rows"] = len(evict_rowids)
+        if not apply:
+          return base
+        try:
+          conn.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError:
+          base["deferred"] = True
+          return base
+        try:
+          if doomed:
+            conn.execute("CREATE TEMP TABLE IF NOT EXISTS ce_mp_drop(rid INTEGER PRIMARY KEY)")
+            conn.execute("DELETE FROM ce_mp_drop")
+            conn.executemany("INSERT OR IGNORE INTO ce_mp_drop VALUES (?)", [(r,) for r in doomed])
+            if has_cid_id and "docs_fts" in tables:
+              conn.execute(
+                "DELETE FROM docs_fts WHERE rowid IN (SELECT f.rowid FROM docs_fts f "
+                "JOIN documents d ON f.doc_id = d.id AND f.collection_id = d.collection_id "
+                "JOIN ce_mp_drop p ON d.rowid = p.rid)"
+              )
+            if has_cid_id and "fts_rowid_map" in tables:
+              conn.execute(
+                "DELETE FROM fts_rowid_map WHERE (collection_id, doc_id) IN "
+                "(SELECT d.collection_id, d.id FROM documents d JOIN ce_mp_drop p ON d.rowid = p.rid)"
+              )
+            conn.execute("DELETE FROM documents WHERE rowid IN (SELECT rid FROM ce_mp_drop)")
+          conn.execute("COMMIT")
+        except sqlite3.Error:
+          with contextlib.suppress(sqlite3.Error):
+            conn.execute("ROLLBACK")
+          raise
+        if orig_jm == "wal":
+          ckpt = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+          if ckpt and int(ckpt[0] or 0) != 0:
+            base["deferred"] = True
+            return base
+        if auto_vac == 2 and doomed:
+          conn.execute("PRAGMA incremental_vacuum(256)")
+        freelist_after = int(conn.execute("PRAGMA freelist_count").fetchone()[0] or 0)
+        need_vacuum_into = (
+          freelist_after >= max(1, int(vacuum_freelist_min))
+          or (bool(doomed) and auto_vac != 2)
+          or (size_before > limit and freelist_after > 0)
+        )
+        base["freelist_count"] = freelist_after
+        if need_vacuum_into:
+          if auto_vac != 2:
+            conn.execute("PRAGMA auto_vacuum = INCREMENTAL")
+          tmp_dir = Path(tempfile.mkdtemp(prefix=".mp-vac-", dir=str(path.parent)))
+          tmp_path = tmp_dir / "compact.sqlite3"
+          try:
+            try:
+              conn.execute("VACUUM INTO ?", (str(tmp_path),))
+            except sqlite3.Error as exc:
+              base["errors"].append(f"vacuum_into: {exc}")
+            else:
+              with contextlib.closing(sqlite3.connect(str(tmp_path), isolation_level=None)) as c2:
+                if orig_jm == "wal":
+                  c2.execute("PRAGMA journal_mode = WAL")
+                  c2.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                actual_av = int(c2.execute("PRAGMA auto_vacuum").fetchone()[0] or 0)
+              for suffix in ("-wal", "-shm"):
+                with contextlib.suppress(OSError):
+                  Path(f"{tmp_path}{suffix}").unlink(missing_ok=True)
+              conn.close()
+              os.replace(tmp_path, path)
+              for suffix in ("-wal", "-shm"):
+                with contextlib.suppress(OSError):
+                  Path(f"{path}{suffix}").unlink(missing_ok=True)
+              base["vacuumed"] = True
+              base["freelist_count"] = 0
+              base["auto_vacuum"] = actual_av
+          finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        if not base["vacuumed"]:
+          base["auto_vacuum"] = int(conn.execute("PRAGMA auto_vacuum").fetchone()[0] or 0)
+  except OSError as exc:
+    if not base["vacuumed"] and exc.errno in {errno.EAGAIN, errno.EACCES, errno.EWOULDBLOCK}:
+      base["deferred"] = True
+      return base
+    raise
   size_after = path.stat().st_size if path.is_file() else 0
   base.update(
     applied=True,

@@ -235,6 +235,39 @@ def _node_mentions_dry_run(node: ast.AST) -> bool:
     return any(isinstance(n, ast.Name) and n.id == "dry_run" for n in ast.walk(node))
 
 
+def _dry_run_polarity(test: ast.AST) -> int:
+    if isinstance(test, ast.Name) and test.id == "dry_run":
+        return 1
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+        return -_dry_run_polarity(test.operand)
+    if isinstance(test, ast.Call) and isinstance(test.func, ast.Name) and test.func.id == "bool" and len(test.args) == 1:
+        return _dry_run_polarity(test.args[0])
+    if isinstance(test, ast.Compare) and len(test.ops) == 1 and len(test.comparators) == 1:
+        left_p = _dry_run_polarity(test.left)
+        right = test.comparators[0]
+        if left_p and isinstance(right, ast.Constant) and isinstance(right.value, bool):
+            op = test.ops[0]
+            if isinstance(op, (ast.Is, ast.Eq)):
+                return left_p if right.value else -left_p
+            if isinstance(op, (ast.IsNot, ast.NotEq)):
+                return -left_p if right.value else left_p
+    return 0
+
+
+def _block_unconditionally_exits(stmts: list[ast.stmt]) -> bool:
+    return any(isinstance(s, (ast.Return, ast.Raise)) for s in stmts)
+
+
+def _scan_mutations_in_stmts(fn_name: str, stmts: list[ast.stmt], findings: list[dict[str, Any]]) -> None:
+    for stmt in stmts:
+        for call in ast.walk(stmt):
+            if not isinstance(call, ast.Call):
+                continue
+            cname = call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, "id", "")
+            if cname in _MUTATING_CALLS:
+                findings.append({"kind": "unguarded-dry-run-mutation", "line": call.lineno, "detail": f"{fn_name}: unguarded {cname}()"})
+
+
 def audit_dry_run_honesty(source: str | Path) -> dict[str, Any]:
     """Flag functions accepting dry_run that execute mutating calls outside a dry_run guard."""
     text = _load_source(source)
@@ -251,19 +284,34 @@ def audit_dry_run_honesty(source: str | Path) -> dict[str, Any]:
             continue
         early_return = False
         for stmt in fn.body:
-            if isinstance(stmt, ast.If) and _node_mentions_dry_run(stmt.test):
-                if any(isinstance(s, ast.Return) for s in stmt.body):
-                    early_return = True
-                continue
             if early_return:
                 continue
-            for call in ast.walk(stmt):
-                if not isinstance(call, ast.Call):
+            if isinstance(stmt, ast.If) and _node_mentions_dry_run(stmt.test):
+                pol = _dry_run_polarity(stmt.test)
+                if pol > 0:
+                    _scan_mutations_in_stmts(fn.name, stmt.body, findings)
+                    if _block_unconditionally_exits(stmt.body):
+                        early_return = True
                     continue
-                cname = call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, "id", "")
-                if cname in _MUTATING_CALLS:
-                    findings.append({"kind": "unguarded-dry-run-mutation", "line": call.lineno, "detail": f"{fn.name}: unguarded {cname}()"})
+                if pol < 0:
+                    _scan_mutations_in_stmts(fn.name, stmt.orelse, findings)
+                    if _block_unconditionally_exits(stmt.orelse):
+                        early_return = True
+                    continue
+                if isinstance(stmt.test, ast.BoolOp) and isinstance(stmt.test.op, ast.And):
+                    pols = [_dry_run_polarity(v) for v in stmt.test.values]
+                    if -1 in pols:
+                        _scan_mutations_in_stmts(fn.name, stmt.orelse, findings)
+                        continue
+                    if 1 in pols:
+                        _scan_mutations_in_stmts(fn.name, stmt.body, findings)
+                        continue
+            _scan_mutations_in_stmts(fn.name, [stmt], findings)
     return {"ok": not findings, "findings": findings}
+
+
+_NEGATED_PROSE_RE = re.compile(r"(?i)\b(?:never|do\s+not|don'?t|avoid)\s+(?:run|use|call|invoke)\b")
+_CLAUSE_SEP_RE = re.compile(r"(?:&&|\|\||[;|])")
 
 
 def audit_pid_scoped_teardown(source: str | Path) -> dict[str, Any]:
@@ -275,8 +323,12 @@ def audit_pid_scoped_teardown(source: str | Path) -> dict[str, Any]:
         if not stripped or stripped.startswith("#"):
             continue
         for kind, rx in _BLANKET_KILL_PATTERNS:
-            if rx.search(line):
+            for m in rx.finditer(line):
+                prefix = _CLAUSE_SEP_RE.split(line[: m.start()])[-1]
+                if _NEGATED_PROSE_RE.search(prefix):
+                    continue
                 findings.append({"kind": f"blanket-kill:{kind}", "line": lineno, "detail": stripped[:120]})
+                break
     return {"ok": not findings, "findings": findings}
 
 
@@ -286,7 +338,13 @@ def scaffold_verify_skill(root: Path, *, app_name: str | None = None, write: boo
     info = interview_workspace(base)
     clean_app = _SLUG_CLEAN_RE.sub("-", (app_name or info["app_name"]).casefold()).strip("-") or "app"
     slug = f"verify-{clean_app}"[:64].rstrip("-")
-    target = base / ".chaos-engine-user" / "skills" / slug / "SKILL.md"
+    user_dir = base / ".chaos-engine-user"
+    skills_dir = user_dir / "skills"
+    slug_dir = skills_dir / slug
+    target = slug_dir / "SKILL.md"
+    for seg in (user_dir, skills_dir, slug_dir, target):
+        if seg.is_symlink():
+            raise ValueError(f"refusing symlink path: {seg}")
     cmds = info["test_commands"] or ["echo 'configure verification command'"]
     cmd_block = "\n".join(f"- `{c}`" for c in cmds)
     content = (
@@ -306,6 +364,8 @@ def scaffold_verify_skill(root: Path, *, app_name: str | None = None, write: boo
     written = False
     if write:
         target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.parent.resolve().is_relative_to(base) or target.is_symlink():
+            raise ValueError(f"refusing symlink or escaped target: {target}")
         target.write_text(content, encoding="utf-8")
         written = True
     return {"slug": slug, "path": str(target), "written": written, "content": content, "interview": info}
@@ -351,9 +411,12 @@ def scan_code_deslop(source: str | Path) -> dict[str, Any]:
     except SyntaxError as exc:
         return {"ok": False, "findings": [{"kind": "syntax-error", "line": exc.lineno or 1, "detail": str(exc)}]}
     for node in ast.walk(tree):
-        if isinstance(node, ast.ExceptHandler):
-            if len(node.body) == 1 and isinstance(node.body[0], ast.Raise) and node.body[0].exc is None:
-                findings.append({"kind": "tautological-reraise", "line": node.lineno, "detail": "except block only re-raises"})
+        if isinstance(node, ast.Try):
+            for idx, handler in enumerate(node.handlers):
+                if idx < len(node.handlers) - 1:
+                    continue
+                if len(handler.body) == 1 and isinstance(handler.body[0], ast.Raise) and handler.body[0].exc is None:
+                    findings.append({"kind": "tautological-reraise", "line": handler.lineno, "detail": "except block only re-raises"})
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("_old_"):
             findings.append({"kind": "legacy-shim", "line": node.lineno, "detail": f"legacy shim function {node.name}"})
     try:

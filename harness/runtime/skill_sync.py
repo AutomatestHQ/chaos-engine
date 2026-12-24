@@ -150,7 +150,7 @@ _HOST_CHOICES: tuple[str, ...] = (
     "antigravity",
 )
 _EXCLUDED_BOT_SKILLS = frozenset({"grok_bot_skill", "ce-bot-router"})
-_HOST_ONLY_FM_KEYS = ("permissions", "disable-model-invocation", "argument-hint", "compatibility")
+_HOST_ONLY_FM_KEYS = ("permissions", "disable-model-invocation", "user-invocable", "argument-hint", "compatibility")
 _HOST_PRESERVE_FM_KEYS: dict[str, frozenset[str]] = {
     "claude": frozenset({"disable-model-invocation", "user-invocable"}),
     "copilot": frozenset({"disable-model-invocation", "user-invocable"}),

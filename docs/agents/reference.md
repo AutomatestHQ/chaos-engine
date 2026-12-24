@@ -178,7 +178,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_SIGNIFICANCE_CAPTURE`|user|opt-in|`unset`|Set to 1 to captu…|[owner](../../harness/runtime/significance.py#L203)|
 |`CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL`|user|opt-out|`unset`|Set to 1 to skip…|[owner](../../harness/hooks/entry_gate.py#L332)|
 |`CHAOS_ENGINE_SKIP_UPDATE_CHECK`|user|opt-out|`unset`|Set to 1 to skip…|[owner](../../harness/hooks/lifecycle.py#L538)|
-|`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|user|opt-in|`unset`|Set to 1 to skip…|[owner](../../harness/hooks/delegation_gate_parts/02.py#L927)|
+|`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|user|opt-in|`unset`|Set to 1 to skip…|[owner](../../harness/hooks/delegation_gate_parts/02.py#L966)|
 |`CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD`|user|value|`256000`|Threshold below w…|[owner](../../harness/runtime/context_budget.py#L46)|
 |`CHAOS_ENGINE_STORE_MAX_WALL_SECONDS`|user|value|`7200`|Upper wall-clock…|[owner](../../harness/runtime/stores_parts/00.py#L1549)|
 |`CHAOS_ENGINE_STORE_WALL_SECONDS`|user|value|`900`|Base wall-clock b…|[owner](../../harness/runtime/stores_parts/00.py#L1546)|
@@ -192,6 +192,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_VERBOSE`|user|value|`unset`|Set to 1 to emit…|[owner](../../installer/bootstrap_parts/00.py#L273)|
 |`CHAOS_ENGINE_WITHOUT`|user|opt-out|`unset`|Comma-separated c…|[owner](../../harness/runtime/install_config.py#L346)|
 |`CHAOS_ENGINE_WRITER_HEALTH`|user|value|`unset`|Skips writer laun…|[owner](../../harness/skills/local-agency/scripts/dispatch.py#L1189)|
+|`CHAOS_MEMPALACE_MAX_GIB`|user|value|`2.0`|Max MemPalace SQL…|[owner](../../harness/runtime/state_prune.py#L679)|
 |`CHAOS_RADIO_SILENCE`|user|opt-in|`unset`|Blocks owner-visi…|[owner](../../harness/runtime/radio_silence.py#L5)|
 |`CHAOS_UNATTENDED`|user|opt-in|`0`|When 1, expire AG…|[owner](../../harness/runtime/agui_stream.py#L262)|
 |`CURSOR_HOME`|user|value|`unset`|Override base dir…|[owner](../../harness/runtime/learn_traces.py#L248)|

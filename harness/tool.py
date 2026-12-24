@@ -1044,14 +1044,25 @@ def stores_command(installed_root: Path, arguments: list[str]) -> int:
         print(json.dumps(stores["store_coverage"](project), separators=(",", ":")))
         return 0
     if action == "prune":
-        import json
+        import json, math
         rest = remaining[1:]
         max_bytes = None
         for i, tok in enumerate(rest):
-            if tok == "--max-gib" and i + 1 < len(rest):
-                max_bytes = int(max(0.05, float(rest[i + 1])) * 1024 * 1024 * 1024)
+            raw_gib = None
+            if tok == "--max-gib":
+                if i + 1 >= len(rest):
+                    raise ValueError("--max-gib requires a positive finite number")
+                raw_gib = rest[i + 1]
             elif tok.startswith("--max-gib="):
-                max_bytes = int(max(0.05, float(tok.split("=", 1)[1])) * 1024 * 1024 * 1024)
+                raw_gib = tok.split("=", 1)[1]
+            if raw_gib is not None:
+                try:
+                    gib = float(raw_gib)
+                except ValueError as exc:
+                    raise ValueError(f"invalid --max-gib value: {raw_gib!r}") from exc
+                if not math.isfinite(gib) or gib <= 0:
+                    raise ValueError(f"--max-gib must be a finite positive number, got {raw_gib!r}")
+                max_bytes = int(max(0.05, gib) * 1024 * 1024 * 1024)
         rep = stores["prune_stores"](project, apply="--apply" in rest, dedup="--dedup" in rest, max_bytes=max_bytes)
         if "--json" in rest:
             print(json.dumps(rep, sort_keys=True))
