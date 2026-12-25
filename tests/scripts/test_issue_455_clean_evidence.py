@@ -1,19 +1,12 @@
 """Issue 455: a pass on a dirty checkout is not evidence about the commit."""
 from __future__ import annotations
-import importlib.util
+from hooks._part_loader import load_module as _load_mod
 import subprocess
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
-def _load(name: str, relative: str):
-    path = runtime_root(ROOT) / relative.split("/", 1)[1] if relative.startswith("runtime/") else ROOT / relative
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+_load = lambda name, rel: _load_mod(name, runtime_root(ROOT) / rel.split("/", 1)[1])
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True, )
 def _repo(path: Path) -> str:

@@ -1,22 +1,11 @@
 """A forwarding shim named chaos-engine/ is not policy SOURCE."""
 from __future__ import annotations
-import importlib.util
+from harness.hooks._part_loader import load_module as _load_mod
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-def load(name: str):
-    path = ROOT / name
-    if not path.is_file() and "/" not in name:
-        nested = runtime_root(ROOT) / name
-        if nested.is_file():
-            path = nested
-    specification = importlib.util.spec_from_file_location(name.replace(".", "_"), path)
-    if specification is None or specification.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(module)
-    return module
+load = lambda name: _load_mod(name.replace(".", "_"), p if (p := ROOT / name).is_file() else runtime_root(ROOT) / name)
 def plant_overlay(project: Path, skill: str) -> None:
     overlay = project / ".chaos-engine"
     (overlay / "skills/chaos-engine").mkdir(parents=True)

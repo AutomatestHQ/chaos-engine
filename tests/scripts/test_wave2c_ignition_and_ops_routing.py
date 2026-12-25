@@ -306,8 +306,27 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
     "python3 - <<'PY'\nimport os; os.system(\"$(gh pr merge 196 --squash)\")\nPY\n",
     "gh pr create --body \"$(cat <<'EOF'\nbody\nEOF\n)\" && gh pr merge 196 --squash",
     "gh pr create --body \"$(cat <<'EOF'\nbody\nEOF\n; gh pr merge 196 --squash)\"",
+    'echo "\ngh pr create --body-file - <<\'EOF\'\n"; gh pr merge 196 --squash; echo "\nEOF\n"',
+    "echo '\ngh pr create --body-file - <<\\EOF\n'; gh pr merge 196 --squash; echo '\nEOF\n'",
+    "echo '\ngh pr create --body-file - <<\"EOF\"\n'; gh pr merge 196 --squash; echo '\nEOF\n'",
+    "sh -c '\ngh pr create --body-file - <<\\EOF\n'; gh pr merge 196 --squash; : '\nEOF\n'",
+    "echo '\ngh pr create --body \"$(cat <<\\EOF\n'; gh pr merge 196 --squash; echo \"\nEOF\n)\"",
+    "# \u2028gh pr create --body-file - <<'EOF'\ngh pr merge 196 --squash\nEOF\n",
+    "# \u2029gh pr create --body-file - <<'EOF'\ngh pr merge 196 --squash\nEOF\n",
+    "# \u0085gh pr create --body-file - <<'EOF'\ngh pr merge 196 --squash\nEOF\n",
+    "cat <<'OUTER'\ngh pr create --body-file - <<'EOF'\ngh pr merge 196 --squash\nEOF\nOUTER\n",
+    "gh pr create --title '<<-' --body-file - <<'EOF'\ngh pr merge 196 --squash\n\tEOF\n",
    ):
     self.assertNotEqual("", ADMIN_R.admin_merge_block((bad_cmd,), root), bad_cmd)
+   import time
+   for redos_in in ('A="x" ' * 40 + "<<\n", "A='x' " * 40 + "<<\n", "gh pr create " + "--body-file - " * 100 + "<<\n"):
+    t0 = time.monotonic()
+    self.assertEqual(redos_in, ADMIN_R._strip_inert_heredocs(redos_in))
+    self.assertLess(time.monotonic() - t0, 0.2, redos_in[:40])
+   self.assertIn("gh pr merge 196 --squash", ADMIN_R._strip_inert_heredocs('echo "\ngh pr create --body-file - <<\'EOF\'\n"; gh pr merge 196 --squash; echo "\nEOF\n"'))
+   self.assertIn("gh pr merge 196 --squash", ADMIN_R._strip_inert_heredocs("# \u2028gh pr create --body-file - <<'EOF'\ngh pr merge 196 --squash\nEOF\n"))
+   self.assertIn("gh pr merge 196 --squash", ADMIN_R._strip_inert_heredocs("gh pr create --title '<<-' --body-file - <<'EOF'\ngh pr merge 196 --squash\n\tEOF\n"))
+   self.assertNotIn("Mention gh pr merge", ADMIN_R._strip_inert_heredocs("echo ok\r\ngh pr create --title 't' --body-file - <<'EOF'\r\nMention gh pr merge 1.\r\nEOF\r\n"))
  def test_liveness_idle_and_parent_scope_noise_eliminated(self) -> None:
   with tempfile.TemporaryDirectory() as td:
    root = Path(td)

@@ -434,48 +434,95 @@ def _extract_substs(cmd: str) -> list[str]:
             found.append(_unescape_backtick(cmd[i + 1 :])); break
         i += 1
     return found
+_GH_ENV_PREFIX = r"(?:[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"$`]*\"|'[^']*'|[^\s;|&$`<>\"']+)\s+)*"
 _GH_INERT_BODYFILE_RE = re.compile(
-    r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|'[^']*'|[^\s;|&$`<>]+)\s+)*"
-    r"gh(?:\.exe)?\s+(?:(?:-R|--repo)(?:=|\s+)[^\s;|&$`<>]+\s+)*"
-    r"(?:pr|issue)\s+(?:create|edit|comment)\b"
-    r"(?:[^;|&$`<>\"'\n]|\"[^\"]*\"|'[^']*')*"
-    r"(?:--body-file|-F)(?:=|\s+)-\s*<<-?\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\([A-Za-z0-9_.-]+))\s*$",
+    r"^\s*" + _GH_ENV_PREFIX
+    + r"gh(?:\.exe)?\s+(?:(?:-R|--repo)(?:=|\s+)[^\s;|&$`<>\"']+\s+)*"
+    + r"(?:pr|issue)\s+(?:create|edit|comment)\b"
+    + r"(?:[^;|&$`<>\"'\n]|\"[^\"]*\"|'[^']*')*"
+    + r"(?:--body-file|-F)(?:=|\s+)-\s*(?P<op><<-?)\s*(?:'(?P<d1>[^'\n]+)'|\"(?P<d2>[^\"\n]+)\"|\\(?P<d3>[A-Za-z0-9_.-]+))\s*$",
     re.I,
 )
 _GH_INERT_CAT_BODY_RE = re.compile(
-    r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|'[^']*'|[^\s;|&$`<>]+)\s+)*"
-    r"gh(?:\.exe)?\s+(?:(?:-R|--repo)(?:=|\s+)[^\s;|&$`<>]+\s+)*"
-    r"(?:pr|issue)\s+(?:create|edit|comment)\b"
-    r"(?:[^;|&$`<>\"'\n]|\"[^\"]*\"|'[^']*')*"
-    r"(?:--body|-b)(?:=|\s+)\"\$\(cat\s+<<-?\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\([A-Za-z0-9_.-]+))\s*$",
+    r"^\s*" + _GH_ENV_PREFIX
+    + r"gh(?:\.exe)?\s+(?:(?:-R|--repo)(?:=|\s+)[^\s;|&$`<>\"']+\s+)*"
+    + r"(?:pr|issue)\s+(?:create|edit|comment)\b"
+    + r"(?:[^;|&$`<>\"'\n]|\"[^\"]*\"|'[^']*')*"
+    + r"(?:--body|-b)(?:=|\s+)\"\$\(cat\s+(?P<op><<-?)\s*(?:'(?P<d1>[^'\n]+)'|\"(?P<d2>[^\"\n]+)\"|\\(?P<d3>[A-Za-z0-9_.-]+))\s*$",
     re.I,
 )
 _GH_BODY_HINT_RE = re.compile(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*gh(?:\.exe)?\s+(?:(?:-R|--repo)(?:=|\s+)\S+\s+)*(pr|issue)\s+(create|edit)\b", re.I)
+def _split_posix_lines(cmd: str) -> list[str]:
+    """Split strictly on \\r\\n or \\n (never Unicode line separators)."""
+    out: list[str] = []
+    start, i, n = 0, 0, len(cmd)
+    while i < n:
+        ch = cmd[i]
+        if ch == "\n":
+            out.append(cmd[start : i + 1]); start = i + 1
+        elif ch == "\r" and i + 1 < n and cmd[i + 1] == "\n":
+            out.append(cmd[start : i + 2]); i += 1; start = i + 1
+        i += 1
+    if start < n: out.append(cmd[start:])
+    return out
+def _strip_posix_eol(line: str) -> str:
+    if line.endswith("\r\n"): return line[:-2]
+    return line[:-1] if line.endswith("\n") else line
+def _line_keeps_top_level(bare: str) -> bool:
+    """Return True iff an unstripped line leaves shell at clean top-level (fail closed)."""
+    if "\r" in bare: return False
+    quote, paren, i, n = "", 0, 0, len(bare)
+    while i < n:
+        ch = bare[i]
+        if quote == "'":
+            if ch == "'": quote = ""
+        elif ch == "\\" and os.name != "nt":
+            if i + 1 >= n: return False
+            i += 2; continue
+        elif quote == '"':
+            if ch == '"': quote = ""
+            elif ch == "`" or (ch == "$" and i + 1 < n and bare[i + 1] == "("): return False
+        else:
+            if ch == "#" and (i == 0 or bare[i - 1].isspace() or bare[i - 1] in ";|&()"): break
+            if (ch == "<" and i + 1 < n and bare[i + 1] == "<") or (ch == "$" and i + 1 < n and bare[i + 1] == "'") or ch == "`": return False
+            if ch in {"'", '"'}: quote = ch
+            elif ch == "(": paren += 1
+            elif ch == ")":
+                paren -= 1
+                if paren < 0: return False
+        i += 1
+    return not quote and paren == 0
 def _strip_inert_heredocs(cmd: str) -> str:
-    """Strip ONLY strictly allowlisted inert gh --body-file / --body "$(cat <<'EOF'...)" heredocs."""
+    """Strip ONLY strictly allowlisted top-level inert gh --body-file / --body "$(cat <<'EOF'...)" heredocs."""
     if "<<" not in cmd or "\n" not in cmd: return cmd
-    lines = cmd.splitlines(keepends=True)
+    lines = _split_posix_lines(cmd)
     out: list[str] = []
     i = 0
     n = len(lines)
     while i < n:
         line = lines[i]
-        bare_line = line.rstrip("\r\n")
-        m_bf = _GH_INERT_BODYFILE_RE.match(bare_line)
-        m_cat = None if m_bf else _GH_INERT_CAT_BODY_RE.match(bare_line)
+        bare_line = _strip_posix_eol(line)
+        m_bf = None if "\r" in bare_line else _GH_INERT_BODYFILE_RE.match(bare_line)
+        m_cat = None if (m_bf or "\r" in bare_line) else _GH_INERT_CAT_BODY_RE.match(bare_line)
         m = m_bf or m_cat
         if not m:
+            if not _line_keeps_top_level(bare_line):
+                out.extend(lines[i:])
+                break
             out.append(line)
             i += 1
             continue
-        delim = m.group(1) or m.group(2) or m.group(3)
-        strip_tabs = "<<-" in bare_line[m.start():]
+        delim = m.group("d1") or m.group("d2") or m.group("d3")
+        strip_tabs = m.group("op") == "<<-"
         is_cat_form = m_cat is not None
         # Find exact closing delimiter line; restore untouched if unclosed (fail closed).
         j = i + 1
         close_idx = -1
         while j < n:
-            cand = lines[j].rstrip("\r\n")
+            cand = _strip_posix_eol(lines[j])
+            if "\r" in cand:
+                close_idx = -1
+                break
             if (cand.lstrip("\t") if strip_tabs else cand) == delim:
                 close_idx = j
                 break
@@ -483,18 +530,22 @@ def _strip_inert_heredocs(cmd: str) -> str:
         if close_idx == -1:
             out.extend(lines[i:])
             break
+        after = close_idx + 1
         if is_cat_form:
             # Verify immediately following line only closes `)"` (no chained shell commands on closer).
-            after = close_idx + 1
-            if after >= n or not re.fullmatch(r'\s*\)"\s*', lines[after].rstrip("\r\n")):
+            if after >= n or "\r" in _strip_posix_eol(lines[after]) or not re.fullmatch(r'\s*\)"\s*', _strip_posix_eol(lines[after])):
                 out.extend(lines[i : close_idx + 1])
                 i = close_idx + 1
                 continue
         out.append(line)
         for k in range(i + 1, close_idx):
-            out.append("\n" if lines[k].endswith("\n") else "")
+            out.append("\r\n" if lines[k].endswith("\r\n") else ("\n" if lines[k].endswith("\n") else ""))
         out.append(lines[close_idx])
-        i = close_idx + 1
+        if is_cat_form:
+            out.append(lines[after])
+            i = after + 1
+        else:
+            i = after
     return "".join(out)
 def _gh_injected_merge_risk(args: list[str], seg: str) -> bool:
     if _WORD_MERGE_RE.search(seg):

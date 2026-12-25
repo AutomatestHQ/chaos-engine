@@ -1,6 +1,6 @@
 """Scope router: Graphify exit 3/4, miss fallback, cap, and reciprocal rank fusion."""
 from __future__ import annotations
-import importlib.util
+from harness.hooks._part_loader import load_module as _load_mod
 import json
 import os
 import sys
@@ -13,18 +13,7 @@ from runtime.repo_layout import evals_experiments_root, harness_root, references
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENTS_ROOT = evals_experiments_root(ROOT)
 QUESTIONS = EXPERIMENTS_ROOT / "retrieve-router" / "questions.json"
-def _load(name: str, relative: str):
- if relative.startswith("runtime/"):
-  path = runtime_root(ROOT) / relative.split("/", 1)[1]
- else:
-  path = ROOT / relative
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"unable to load {path}")
- module = importlib.util.module_from_spec(spec)
- sys.modules[name] = module
- spec.loader.exec_module(module)
- return module
+_load = lambda name, rel: _load_mod(name, runtime_root(ROOT) / rel.split("/", 1)[1] if rel.startswith("runtime/") else ROOT / rel)
 def _project() -> Path:
  root = Path(tempfile.mkdtemp())
  package = root / "chaos-engine"
