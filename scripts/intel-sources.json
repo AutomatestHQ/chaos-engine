@@ -1,0 +1,11 @@
+{"schema_version":1,"sources":[
+{"id":"mcp-spec","name":"MCP Releases","url":"https://github.com/modelcontextprotocol/modelcontextprotocol/releases.atom","format":"atom","category":"agent-spec"},
+{"id":"llms-txt-spec","name":"llms.txt Spec","url":"https://llmstxt.org/","format":"html","category":"geo-spec"},
+{"id":"ag-ui-protocol","name":"AG-UI Releases","url":"https://github.com/ag-ui-protocol/ag-ui/releases.atom","format":"atom","category":"agent-spec"},
+{"id":"ietf-oauth-wg","name":"IETF OAuth WG","url":"https://datatracker.ietf.org/wg/oauth/documents/","format":"html","category":"auth-spec"},
+{"id":"openai-crawlers","name":"OpenAI Crawlers","url":"https://developers.openai.com/api/docs/bots","format":"html","category":"ai-crawler"},
+{"id":"anthropic-crawlers","name":"Anthropic Crawlers","url":"https://privacy.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler","format":"html","category":"ai-crawler"},
+{"id":"cloudflare-ai-bots","name":"Cloudflare AI Bots","url":"https://developers.cloudflare.com/bots/additional-configurations/block-ai-bots/","format":"html","category":"ai-crawler"},
+{"id":"google-search-central","name":"Google Crawlers","url":"https://developers.google.com/crawling/docs/crawlers-fetchers/overview-google-crawlers","format":"html","category":"geo-spec"},
+{"id":"bing-indexnow","name":"Bing IndexNow","url":"https://www.indexnow.org/documentation","format":"html","category":"geo-spec"}
+]}
