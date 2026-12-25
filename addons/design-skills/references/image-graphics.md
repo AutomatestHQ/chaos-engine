@@ -91,3 +91,7 @@ Re-expressed with attribution from Anthropic `canvas-design` and
 thumbnail guidance.
 
 Thumbnails and generated stills: [I01](stills/thumbnails-generated-stills.md); charts: [G01](dataviz/dataviz-integrity-print.md).
+
+## Clean-Room SVG Legibility & Opt-In Perturbation ([AAL-CE-E1])
+- Use `check_svg_legibility` (pure-stdlib XML/viewBox + optional 2-render dual-pass adapter; zero `cairosvg`/LGPL).
+- Use `roughen_svg_handmade` only on `--method {print,paint,stamp,ink,chalk,cut-paper}`; locked `data-geometry="caliber-v1"` SVGs fail closed (exit 2).
