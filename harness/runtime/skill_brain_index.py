@@ -29,6 +29,7 @@ _SUPERSEDED_MAP: dict[str, tuple[str, ...]] = {
     "work-item": ("requirements-intake",),
     "explore": ("codebase-onboarding",),
 }
+_SKILL_SYNONYMS={"self-improve":("self improvement","self improve","retrospective","learning session","recursive learning session","recursive learning","recursive self improvement")}
 _STOP_WORDS = frozenset({
     "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "how",
     "in", "into", "is", "it", "of", "on", "or", "the", "to", "use", "when", "with",
@@ -209,7 +210,8 @@ def _extract_intents(slug: str, desc: str, body: str, meta: dict[str, Any]) -> l
             break
     if not intents:
         intents.append(slug.replace("-", " "))
-    return intents[:6]
+    b=intents[:6]
+    return b+[a for a in _SKILL_SYNONYMS.get(slug,()) if a not in b]
 def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dict[str, Any]], str]:
     """Scan core, vendor, and active addon skills; return (core_commit, addon_digests, entries, stat_sig)."""
     core_root, source_root = _harness_roots(project)
@@ -367,7 +369,7 @@ def _fast_stat_signature(project: Path) -> str:
     """Sub-millisecond stat signature for warm cache validation."""
     core_root, source_root = _harness_roots(project)
     commit = _core_commit(project, core_root)
-    parts: list[str] = [commit]
+    parts: list[str] = [commit, json.dumps([_SKILL_SYNONYMS,_SUPERSEDED_MAP],sort_keys=True)]
     scan_roots = [core_root / "skills", core_root / "vendor", core_root / "addons", project / "addons", project / "skills"]
     if source_root is not None:
         scan_roots.append(source_root / "addons")
@@ -645,6 +647,8 @@ def query_skills(
             score += 45.0
         if q_fold and any(q_fold == s for s in (entry.get("supersedes") or [])):
             score += 80.0
+        al=_SKILL_SYNONYMS.get(slug,());qn=re.sub(r"[-\s]+"," ",q_fold).strip()
+        if qn and al:score+=95 if qn in al else 55*(any(re.search(rf"\b{re.escape(a)}\b",qn)for a in al)or(slug=="self-improve"and bool(re.search(r"\b(?:run|do|start) (?:a|the) retro\b",qn))))
         slug_toks = set(_tokens(slug))
         desc_toks = set(_tokens(f"{desc} {intents_txt} {sup_txt} {cluster}"))
         tool_toks = set(_tokens(tools))

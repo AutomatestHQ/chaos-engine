@@ -194,7 +194,7 @@ _TRACKING_DEMAND = (
     "a project-only change is an issue on this project's repository. "
     "Put each issue URL in the note. If nothing is actionable, write nothing actionable."
 )
-LEARNING_REQUEST = _LazyPattern(r"(?i)\b(?:learning session|self-improve|run a retro(?:spective)?)\b")
+LEARNING_REQUEST = _LazyPattern(r"(?i)\b(?:(?:recursive\s+)?learning\s+session|recursive\s+learning|self[-\s]+improv(?:e|ement)|retrospective|(?:run|do|start)\s+(?:a|the)\s+retro)\b")
 def learning_requested(event: dict) -> bool:
     """True when the owner's prompt asks for a Learning Session."""
     prompt = event.get("prompt") or event.get("user_prompt") or ""

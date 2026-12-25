@@ -498,3 +498,14 @@ def test_skill_frontmatter_hardening_and_paired_assertions(tmp_path: Path, monke
  ):
   with pytest.raises(ValueError):
    bad_call()
+def test_self_improve_synonym_routing(tmp_path:Path)->None:
+ import importlib.util
+ p=tmp_path/"p";ce=p/".chaos-engine";shutil.copytree(HARNESS/"skills",ce/"skills",symlinks=False)
+ (ce/"manifest.json").write_text('{"schemaVersion":1,"source":{"commit":"t"}}')
+ sp=importlib.util.spec_from_file_location("g",HARNESS/"hooks"/"guard.py");g=importlib.util.module_from_spec(sp);sp.loader.exec_module(g)
+ skill_brain_index.ensure_skills_indexed(p,force=True)
+ for q in("self-improve","self-improvement","self  improvement","run a retro","run  a retro","do a retro","start the retro","recursive self-improvement",*skill_brain_index._SKILL_SYNONYMS["self-improve"]):
+  assert g.learning_requested({"prompt":q})and skill_brain_index.query_skills(p,q,top_k=1)["results"][0]["slug"]=="self-improve",q
+ for q in("retro 8-bit game","run retro game emulator","do retro gaming","start retro mode","fix a typo"):
+  r=skill_brain_index.query_skills(p,q,top_k=1)["results"]
+  assert not g.learning_requested({"prompt":q})and(not r or r[0]["slug"]!="self-improve"),q

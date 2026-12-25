@@ -59,7 +59,7 @@ SKILLS = (
     ("work-item", "portable", "skills/work-item/SKILL.md",
      "Manage work items & intake across GitHub, GitLab, ADO, Jira.", "delivery"),
     ("self-improve", "portable", "skills/self-improve/SKILL.md",
-     "Post-delivery Learning Session for harness & retro tips.",
+     "Post-delivery Learning Session, self-improvement, retrospective.",
      "learning"),
     ("skill-forge", "portable", "skills/skill-forge/SKILL.md",
      "Create, lint, distill, optimize custom or external repo skills.",
