@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Regression tests for Epic #731: installer self-heal, migration UX, #730 bulk credits, #729 DAG attribution, and pins."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import os
@@ -16,13 +15,8 @@ from pathlib import Path
 from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
-def _load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- sys.modules[name] = mod
- spec.loader.exec_module(mod)
- return mod
+from hooks._part_loader import load_module as _lm
+_load=lambda p,n:_lm(n,p)
 class TestEpic731InstallerSelfHeal(unittest.TestCase):
  def test_memory_timeout_lock_sweep_and_inprocess_fallback(self):
   hosts = _load(ROOT / "harness" / "runtime" / "hosts.py", "ce_hosts_731")

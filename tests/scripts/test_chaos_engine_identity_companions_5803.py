@@ -1,7 +1,6 @@
 """Tests for identity.md and implementation companion enforcement (#5806/#5807)."""
 from __future__ import annotations
 import sys
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,12 +11,8 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root, installer_entry, references_root, runtime_root, skills_root  # noqa: E402
-def load(path: Path, name: str):
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 class IdentityMdTests(unittest.TestCase):
     def test_seed_and_truth_protection(self):
         mod = load(runtime_root(ROOT) / "identity_md.py", "identity_md_5803")

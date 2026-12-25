@@ -1,6 +1,5 @@
 """#6237: consumer-repository install keeps the overlay out of `git status`."""
 from __future__ import annotations
-import importlib.util
 import os
 import subprocess  # nosec B404 - tests drive local git on temp fixtures.
 import sys
@@ -18,11 +17,8 @@ def git(cwd: Path, *arguments: str) -> str:
     return subprocess.run(  # nosec B603 B607 - fixed git argv on a temp fixture.
         ["git", *arguments], cwd=cwd, capture_output=True, text=True, check=False
     ).stdout
-def load(path: Path, name: str):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 class ConsumerFixture(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

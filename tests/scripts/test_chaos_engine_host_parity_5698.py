@@ -32,14 +32,8 @@ ROLES = references_root(ROOT) / "roles.md"
 SKILLS_ROOT = skills_root(ROOT)
 VENDOR_SKILLS = (vendor_root(ROOT) / "caveman/skills/caveman", vendor_root(ROOT) / "ponytail/skills/ponytail", )
 CONTRACT_MARKERS = ("## Iron laws", "### Ethical conduct", "EC1: Tell the truth", "## Operating contract", )
-def load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- sys.modules[spec.name] = module
- if spec.loader is None:
-  raise ImportError(f"unable to load {path}")
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 def catalog_rows(skill_text: str) -> dict[str, dict[str, str]]:
  """Parse `| name | kind | family | path | description |` rows from render_brain_catalog."""
  rows: dict[str, dict[str, str]] = {}

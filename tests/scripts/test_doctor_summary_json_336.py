@@ -1,6 +1,5 @@
 """Test."""
 from __future__ import annotations
-import importlib.util
 import subprocess
 import sys
 import tempfile
@@ -14,14 +13,7 @@ from runtime.repo_layout import ensure_import_path, installer_entry, runtime_roo
 ensure_import_path(ROOT)
 INSTALLER = installer_entry(ROOT, "install.py")
 POLICY = "ab" * 32
-def load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"unable to load {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+from harness.hooks._part_loader import load_module as load
 class DoctorSummaryJsonAgreementTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

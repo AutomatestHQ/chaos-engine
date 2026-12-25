@@ -1,6 +1,5 @@
 """Regression tests for #1231: remove 2.0.0 launch-pin short-circuits."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import shutil
@@ -20,13 +19,7 @@ from runtime.repo_layout import (  # noqa: E402
   harness_root, hooks_root, installer_entry, installer_root, manifest_path, runtime_root, skills_root,)
 from runtime.version_resolver import (  # noqa: E402
   derive_commit_version, derive_remote_commit_version, resolve_version,)
-def _load(name: str, path: Path):
-  spec = importlib.util.spec_from_file_location(name, path)
-  if spec is None or spec.loader is None: raise RuntimeError(f"cannot load {path}")
-  module = importlib.util.module_from_spec(spec)
-  sys.modules[name] = module
-  spec.loader.exec_module(module)
-  return module
+from harness.hooks._part_loader import load_module as _load
 def _load_bootstrap_from_parts(tmp: Path):
   """Assemble installer/bootstrap_parts/*.py into a temp file without modifying the repo."""
   parts = sorted((installer_root(ROOT) / "bootstrap_parts").glob("*.py"))

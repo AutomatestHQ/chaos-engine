@@ -1,7 +1,6 @@
 """Issue #253: automatic commit-date version calculation on startup."""
 from __future__ import annotations
 import argparse
-import importlib.util
 import io
 import json
 import os
@@ -18,13 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
   sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import harness_root, hooks_root, installer_entry, manifest_path, runtime_root, skills_root  # noqa: E402
-def _load(name: str, path: Path):
-  spec = importlib.util.spec_from_file_location(name, path)
-  if spec is None or spec.loader is None:
-    raise RuntimeError(f"cannot load {path}")
-  module = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(module)
-  return module
+from harness.hooks._part_loader import load_module as _load
 BOOTSTRAP = _load("ce_bootstrap_253", installer_entry(ROOT, "bootstrap.py"))
 INSTALL = _load("ce_install_253", installer_entry(ROOT, "install.py"))
 CE_VERSION = _load("ce_version_253", ROOT / "scripts/ci/ce_version.py")

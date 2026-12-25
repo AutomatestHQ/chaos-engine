@@ -1,6 +1,5 @@
 """Wave 1B (#893 W1, #879 portability, PR #896 supersession) regression tests."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 import unittest
@@ -9,13 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 if str(HARNESS) not in sys.path:
  sys.path.insert(0, str(HARNESS))
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- sys.modules[name] = mod
- spec.loader.exec_module(mod)
- return mod
+from hooks._part_loader import load_module as _load
 class Wave1BSkillsConflictsTests(unittest.TestCase):
  def test_independent_companion_toggles_in_tool_and_lifecycle(self) -> None:
   tool = _load("wave1b_tool", HARNESS / "tool.py")

@@ -1,7 +1,6 @@
 """Layered installer config: one flag table, precedence, and no default change."""
 from __future__ import annotations
 import argparse
-import importlib.util
 import io
 import json
 import os
@@ -16,14 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
   sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, installer_root, runtime_root  # noqa: E402
-def load(path: Path, name: str):
-  spec = importlib.util.spec_from_file_location(name, path)
-  if spec is None or spec.loader is None:
-    raise RuntimeError(path)
-  module = importlib.util.module_from_spec(spec)
-  sys.modules[name] = module
-  spec.loader.exec_module(module)
-  return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 INSTALL = load(installer_entry(ROOT, "install.py"), "install_config_install")
 BOOTSTRAP = load(installer_entry(ROOT, "bootstrap.py"), "install_config_bootstrap")
 CONFIG = load(runtime_root(ROOT) / "install_config.py", "install_config_runtime")

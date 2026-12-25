@@ -1,6 +1,5 @@
 """Wave S0+S1 (#5653/#5654/#5655/#5656): metrics, silent-verify, CLI-over-MCP, ERL heuristics."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import os
@@ -17,12 +16,8 @@ from runtime.repo_layout import ensure_import_path, hooks_root, installer_entry,
 ensure_import_path(ROOT)
 CATALOG = references_root(ROOT) / "zero-llm-catalog.md"
 SILENT_DOC = references_root(ROOT) / "execution-workflows.md"
-def load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- sys.modules[spec.name] = module
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 class S0S1SelfImproveTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):

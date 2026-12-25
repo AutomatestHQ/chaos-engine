@@ -275,8 +275,14 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
     'echo "merged_cc196_$(date)" && gh pr checks 196',
     'gh pr view 196 --json mergeable && echo "$(date)"',
     'echo "gh pr merge 1234 --squash"',
+    "gh pr create --body \"$(cat <<'EOF'\nUse gh pr merge --merge (never --squash).\nEOF\n)\"",
+    "gh issue create --title 't' --body-file - <<'EOF'\nMention gh pr merge 1 in repo's docs.\nEOF\n",
+    "python3 - <<'PY'\ns = \"repo's gh pr merge --merge\"\nPY\n",
    ):
     self.assertEqual("", ADMIN_R.admin_merge_block((ok_cmd,), root), ok_cmd)
+   create_subst = ADMIN_R.admin_merge_block(("gh pr create --body \"$(cat <<EOF\nmention gh pr merge\nEOF\n)\"",), root)
+   self.assertIn("--body-file", create_subst)
+   self.assertNotIn("refused gh pr merge", create_subst)
    for bad_cmd in (
     "gh pr merge 196 --merge --admin $(id)",
     "gh pr $(echo merge) 196 --admin",
@@ -290,6 +296,9 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
     "cat <(gh pr merge 196 --admin)",
     "$(echo gh) pr merge 196",
     "gh pr merge 196 --squash",
+    "bash <<'EOF'\ngh pr merge 196 --squash\nEOF\n",
+    "cat <<'EOF' | bash\ngh pr merge 196 --squash\nEOF\n",
+    "gh pr create --body \"$(cat <<'EOF'\nbody\nEOF\n)\" && gh pr merge 196 --squash",
    ):
     self.assertNotEqual("", ADMIN_R.admin_merge_block((bad_cmd,), root), bad_cmd)
  def test_liveness_idle_and_parent_scope_noise_eliminated(self) -> None:
@@ -443,10 +452,13 @@ class Ws1aIgnitionThemeRsiTests(unittest.TestCase):
      self.assertNotEqual(0, subprocess.run([str(managed), "tool", "entry"], env={**os.environ, "PYTHONOPTIMIZE": "1"}, capture_output=True).returncode)
    denied_repo = DGATE.writer_block("spawn_subagent", {"subagent_type": "implementer", "prompt": "Edit x.py."}, (), ROOT, now=1_000.0) or ""
    self.assertIn("python3 harness/tool.py delegation record", denied_repo)
+   self.assertIn("renew", denied_repo)
+   self.assertIn("--help", denied_repo)
    denied_bare = DGATE.writer_block("spawn_subagent", {"subagent_type": "implementer", "prompt": "Edit x.py."}, (), base, now=1_000.0) or ""
    self.assertIn("chaosengine-harness tool delegation record", denied_bare)
+   self.assertIn("tool.py delegation record", DGATE._parser().format_help() + "".join(p.format_help() for p in DGATE._parser()._subparsers._group_actions[0].choices.values()))
   dc = (HARNESS / "references" / "delivery-cycle.md").read_text(encoding="utf-8")
-  for needle in ("H-PR-SCOPE", "merge --no-edit origin/main", "2/2", "ActiveProcessorCount", "--body-file", "retrieve: <store> used"):
+  for needle in ("H-PR-SCOPE", "merge --no-edit origin/main", "2/2", "ActiveProcessorCount", "--body-file", "retrieve: <store> used", "Multi-wave delegation receipt renewal"):
    self.assertIn(needle, dc)
 if __name__ == "__main__":
  unittest.main()

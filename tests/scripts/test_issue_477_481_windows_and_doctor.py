@@ -1,6 +1,5 @@
 """Verify #477 B/C and #481 REQ-6/7 acceptance criteria via unit tests."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import os
@@ -16,13 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
   sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
-def _load(name: str, path: Path) -> ModuleType:
-  spec = importlib.util.spec_from_file_location(name, path)
-  if spec is None or spec.loader is None:
-    raise RuntimeError(f"Cannot load {path}")
-  mod = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(mod)
-  return mod
+from harness.hooks._part_loader import load_module as _load
 class TestIssue477BNonHttpUpgradeFailurePrintsCauseUnhealthyAndExitsNonzero(unittest.TestCase):
   def test_477_b_non_http_upgrade_failure_prints_cause_unhealthy_and_exits_nonzero(self):
     bootstrap = _load("ce_bootstrap_477_481", installer_entry(ROOT, "bootstrap.py"))

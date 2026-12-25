@@ -6,12 +6,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 if str(HARNESS) not in sys.path:
  sys.path.insert(0, str(HARNESS))
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- assert spec.loader is not None
- spec.loader.exec_module(module)
- return module
+from hooks._part_loader import load_module as _load
 class CeW1Test(unittest.TestCase):
  def test_git_safe_argv_disables_fsmonitor(self) -> None:
   from runtime.git_safe import git_safe_argv

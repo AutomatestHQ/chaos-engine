@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Regression tests for Epic #732: Web UI (#727) & 10-point video QC, 8-skill pack, and self-review engine."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess
@@ -13,13 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
 sys.path.insert(0, str(ROOT / "installer"))
-def _load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- sys.modules[name] = mod
- spec.loader.exec_module(mod)
- return mod
+from hooks._part_loader import load_module as _lm
+_load=lambda p,n:_lm(n,p)
 def _valid_storyboard() -> dict:
  return {
   "hook_hold_sec": 2.2,

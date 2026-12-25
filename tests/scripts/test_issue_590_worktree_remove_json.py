@@ -1,6 +1,5 @@
 """A worktree-remove loop must name the delete-guard failure (#590)."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import subprocess
@@ -15,11 +14,7 @@ from runtime.repo_layout import hooks_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
 LIFECYCLE = hooks_root(ROOT) / "lifecycle.py"
 GENERIC = "Lifecycle hook produced invalid JSON output."
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _load
 def _git(repo: Path, *args: str) -> None:
  subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
 class WorktreeRemoveJsonTest(unittest.TestCase):

@@ -1,6 +1,5 @@
 """#787: Cross-session retro carry-over, pending-approval queue, BUG-01..11 & 8-state TUI."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess
@@ -12,13 +11,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
 from runtime.repo_layout import hooks_root, runtime_root, tool_entry  # noqa: E402
-def _load(name: str, path: Path):
-  spec = importlib.util.spec_from_file_location(name, path)
-  assert spec and spec.loader
-  mod = importlib.util.module_from_spec(spec)
-  sys.modules[name] = mod
-  spec.loader.exec_module(mod)
-  return mod
+from hooks._part_loader import load_module as _load
 class Retro787Test(unittest.TestCase):
   @classmethod
   def setUpClass(cls):

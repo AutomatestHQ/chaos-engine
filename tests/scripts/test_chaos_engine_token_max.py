@@ -1,6 +1,5 @@
 """Token-max / no-proxy harness: MCP uniqueness, origin-sync retrieve, overlay hash."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 import tempfile
@@ -27,12 +26,8 @@ DISTRIBUTIONS = {
   "repository": {"profile": "shaft", "forbiddenTokens": [], "runtimeFiles": list(RUNTIME_FILES), "components": {"core": {"owner": "installer", "scope": "project", "lifecycle": "receipt-owned", "taskImpact": "required", }}, },
  },
 }
-def load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- sys.modules[spec.name] = module
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 def _write(path: Path, text: str) -> None:
  path.parent.mkdir(parents=True, exist_ok=True)
  path.write_text(text, encoding="utf-8")

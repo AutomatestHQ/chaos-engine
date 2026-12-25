@@ -434,6 +434,58 @@ def _extract_substs(cmd: str) -> list[str]:
             found.append(_unescape_backtick(cmd[i + 1 :])); break
         i += 1
     return found
+_HEREDOC_OP_RE = re.compile(r"<<-?\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\([A-Za-z0-9_.-]+))")
+_HEREDOC_SHELL_RE = re.compile(r"(?:^|[|;&(]\s*)(?:(?:/[\w./-]*/)?(?:ba|z|da|k|a)?sh|cmd(?:\.exe)?|powershell(?:\.exe)?|pwsh(?:\.exe)?|eval|source|\.)(?:\s|$)", re.I)
+_GH_BODY_HINT_RE = re.compile(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*gh(?:\.exe)?\s+(?:(?:-R|--repo)(?:=|\s+)\S+\s+)*(pr|issue)\s+(create|edit)\b", re.I)
+def _heredoc_starts(line: str) -> list[tuple[str, bool, bool]]:
+    hits: list[tuple[str, bool, bool]] = []
+    mask = _unquoted_mask(line)
+    subst_mask = [False] * len(line)
+    quote, depth, i, n = "", 0, 0, len(line)
+    while i < n:
+        ch = line[i]
+        if quote == "'":
+            if ch == "'": quote = ""
+        elif ch == "\\" and i + 1 < n and os.name != "nt":
+            i += 2; continue
+        elif quote == '"':
+            if ch == "$" and i + 1 < n and line[i + 1] == "(":
+                depth += 1; i += 2; continue
+            if ch == ")" and depth > 0:
+                depth -= 1
+            elif ch == '"' and depth == 0:
+                quote = ""
+        elif ch in {"'", '"'}:
+            quote = ch
+        if depth > 0:
+            subst_mask[i] = True
+        i += 1
+    for m in _HEREDOC_OP_RE.finditer(line):
+        if not (mask[m.start()] or subst_mask[m.start()]): continue
+        delim = m.group(1) or m.group(2) or m.group(3)
+        strip_tabs = m.group(0).startswith("<<-")
+        sub_ctx = line[line.rfind("$(", 0, m.start()) + 2 : m.end()] if subst_mask[m.start()] else line
+        keep = bool(_HEREDOC_SHELL_RE.search(sub_ctx))
+        hits.append((delim, strip_tabs, keep))
+    return hits
+def _strip_inert_heredocs(cmd: str) -> str:
+    if "<<" not in cmd or "\n" not in cmd: return cmd
+    lines = cmd.splitlines(keepends=True)
+    out: list[str] = []
+    pending: list[tuple[str, bool, bool]] = []
+    for line in lines:
+        if pending:
+            delim, strip_tabs, keep = pending[0]
+            bare = line.rstrip("\r\n")
+            if (bare.lstrip("\t") if strip_tabs else bare) == delim:
+                pending.pop(0)
+                out.append(line)
+            else:
+                out.append(line if keep else ("\n" if line.endswith("\n") else ""))
+            continue
+        out.append(line)
+        pending.extend(_heredoc_starts(line))
+    return "".join(out)
 def _gh_injected_merge_risk(args: list[str], seg: str) -> bool:
     if _WORD_MERGE_RE.search(seg):
         return True
@@ -446,16 +498,31 @@ def _gh_injected_merge_risk(args: list[str], seg: str) -> bool:
             return True
         if tok == "pr":
             rest = args[i + 1 :]
-            if any(("$" in a or "`" in a) for a in rest):
+            j = 0
+            while j < len(rest) and rest[j].startswith("-"):
+                if "$" in rest[j] or "`" in rest[j]:
+                    return True
+                if rest[j] in _GH_VAL and "=" not in rest[j]:
+                    if j + 1 < len(rest) and ("$" in rest[j + 1] or "`" in rest[j + 1]):
+                        return True
+                    j += 2
+                else:
+                    j += 1
+            if j >= len(rest):
+                return False
+            subcmd = rest[j]
+            if "$" in subcmd or "`" in subcmd:
                 return True
+            return subcmd == "merge" and any(("$" in a or "`" in a) for a in rest[j + 1 :])
         return False
     return False
 def _check_cmd_ex(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verifier, repo_resolver, depth: int = 0) -> tuple[str, bool, bool]:
     if depth > 4: return _DENY + "excessive shell nesting around gh pr merge.", False, False
     cmd_norm = _strip_line_continuations(cmd)
-    cleaned = _strip_safe_redirs(cmd_norm)
+    cmd_scan = _strip_inert_heredocs(cmd_norm)
+    cleaned = _strip_safe_redirs(cmd_scan)
     parts = _split_stmts(cleaned)
-    if parts is None: return ((_DENY + "unreadable/unterminated gh pr merge command.") if _MERGE_HINT_RE.search(cmd_norm) else ""), False, False
+    if parts is None: return ((_DENY + "unreadable/unterminated gh pr merge command.") if _MERGE_HINT_RE.search(cmd_scan) else ""), False, False
     injected = _has_injection(cleaned)
     eff, other, found_ad, found_m, bad_sep = cwd, False, False, False, False
     for sub in _extract_substs(cleaned):
@@ -467,6 +534,8 @@ def _check_cmd_ex(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verif
         if sep in {"|", "&", ";", "||"}: bad_sep = True
         seg_injected = _has_injection(seg)
         if seg_injected and _MERGE_HINT_RE.search(seg):
+            if (bm := _GH_BODY_HINT_RE.search(seg)):
+                return f"ChaosEngine refused gh {bm.group(1).lower()} {bm.group(2).lower()}: shell substitution in --body blocked; pass --body-file <path> instead.", False, False
             return _DENY + "shell injection blocked around gh pr merge.", False, False
         toks = _tokenize(seg)
         if toks is None:

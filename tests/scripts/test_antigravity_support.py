@@ -2,7 +2,6 @@
 from __future__ import annotations
 import base64
 import hashlib
-import importlib.util
 import json
 import os
 import shutil
@@ -46,14 +45,7 @@ def _module_text(path: Path) -> str:
  if parts.is_dir():
   chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
  return "".join(chunks)
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module = importlib.util.module_from_spec(spec)
- sys.modules[name] = module
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _load
 def _copy_dir_files(src_dir: Path, dst_dir: Path, names, *, part_suffix: str = "_parts", extra_dir: str | None = None) -> None:
  for name in names:
   src = src_dir / name

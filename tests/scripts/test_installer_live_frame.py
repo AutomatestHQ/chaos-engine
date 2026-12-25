@@ -29,13 +29,7 @@ NOTE="injected-provision-note"
 CURSOR_MODE=re.compile(r"\x1b\[\?25([lh])")
 COLOR_SGR=re.compile(r"\x1b\[([0-9;]*)m")
 WIDTHS=(60,80,120,200)
-def load(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise ImportError(path)
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as load
 BOOTSTRAP=load("ce_bootstrap_live_frame",installer_entry(ROOT,"bootstrap.py"))
 UI=load("ce_ui_live_frame",runtime_root(ROOT)/"ce_ui.py")
 MARK=load("ce_brand_mark_live_frame",ROOT/"scripts"/"ci"/"render_brand_mark.py")

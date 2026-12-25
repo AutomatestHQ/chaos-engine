@@ -1,1 +1,0 @@
-{"arm":"C","cached_tokens":72319,"completion_tokens":3118,"final_reason":"blocked: stalled","full_pass":0,"iterations_used":3,"prompt_tokens":87627,"run":2,"seed":102,"tests_passed":0,"tests_total":1,"tool_calls_count":30,"total_tokens":90745,"wall_seconds":143.46}

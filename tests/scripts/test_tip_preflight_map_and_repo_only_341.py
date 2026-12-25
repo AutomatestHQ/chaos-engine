@@ -1,7 +1,6 @@
 """Tip preflight map drift and repo-only command checks (Issue 341)."""
 from __future__ import annotations
 import sys
-import importlib.util
 import subprocess
 from pathlib import Path
 import pytest
@@ -12,13 +11,8 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import runtime_root, skills_root  # noqa: E402
-def _load(path: Path, name: str):
- """Load a sibling script by path, never by import from another stream."""
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec is not None and spec.loader is not None, path
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _lm
+_load=lambda p,n:_lm(n,p)
 TIP = _load(skills_root(ROOT) / "local-agency/scripts/tip_preflight.py", "ce_tip_preflight_341", )
 def _git(root: Path, *args: str) -> None:
  subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True)

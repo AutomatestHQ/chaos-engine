@@ -2,7 +2,6 @@
 from __future__ import annotations
 import contextlib
 import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -17,13 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, installer_root, packs_root, runtime_root  # noqa: E402
-def load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- if spec is None or spec.loader is None:
-  raise ImportError(path)
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as load
 BOOTSTRAP = load("ce_bootstrap_ui_131", installer_entry(ROOT, "bootstrap.py"))
 INSTALL = load("ce_install_ui_131", installer_entry(ROOT, "install.py"))
 SYNC = load("ce_sync_ui_131", ROOT / "scripts" / "ci" / "sync_ce_ui.py")
