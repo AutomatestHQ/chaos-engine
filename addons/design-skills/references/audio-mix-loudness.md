@@ -74,3 +74,4 @@ EBU R128 with Tech 3341 and 3342; ITU-R BS.1770; AES TD1008 streaming
 loudness recommendations.
 
 Platform loudness map: [V09](video-craft/video-craft-cards.md#v09-grade-order-and-loudness-map).
+SFX perceptual sync contract: [sfx-sync-metadata](sfx-sync-metadata.md) (`sfx_manifest_qc.py`).

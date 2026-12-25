@@ -68,6 +68,14 @@ def check_intel_url(url:str)->tuple[bool,str]:
   return True,ip
  except (PermissionError,ValueError) as exc:
   return False,str(exc)
+def audit_plugin_intake(root:str)->dict[str,object]:
+ """Delegate per-directory SPDX and plugin manifest firewall checks to runtime.plugin_intake_firewall."""
+ from pathlib import Path
+ _ensure_runtime()
+ from runtime.plugin_intake_firewall import audit_plugin_manifest_tree,scan_subtree_licenses
+ base=Path(root)
+ lic,man=scan_subtree_licenses(base),audit_plugin_manifest_tree(base)
+ return {"ok":bool(lic["ok"] and man["ok"]),"licenses":lic,"manifests":man}
 _SEV_RANK={"low":0,"medium":1,"high":2,"critical":3}
 CWE_SEVERITY_FLOORS:dict[str,str]={
  **dict.fromkeys(("CWE-77","CWE-78","CWE-94","CWE-95","CWE-287","CWE-288","CWE-347"),"critical"),
