@@ -10,6 +10,7 @@
       .ok{fill:#FFFFFF;font:700 12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
       .blk{fill:#C4162A;font:700 12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
       .pill{fill:#0F172A;stroke:#C4162A;stroke-width:1.4;rx:6}
+      @media (prefers-color-scheme: light){.bg{fill:#FFFFFF;stroke:#CBD5E1;stroke-width:1.5}.term{fill:#FFFFFF;stroke:#526378}.title,.ok{fill:#00335C}.badge,.out{fill:#526378}.cmd{fill:#0F172A}.pill{fill:#FFFFFF;stroke:#C4162A}}
       @media (prefers-reduced-motion: no-preference){
         .b1{opacity:0;animation:f1 8s infinite}
         .b2{opacity:0;animation:f2 8s infinite}

@@ -521,10 +521,8 @@ def _migrate_consumer_mode_marker(
         doc["install"] = install_table
     install_table.setdefault("git_visibility", "excluded")
     try:
-        cfg_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = cfg_path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        tmp.replace(cfg_path)
+        from runtime import atomic_io
+        atomic_io.atomic_write_json(cfg_path, doc, fsync=False)
         marker.unlink()
         return ["config:install.git_visibility"]
     except OSError:

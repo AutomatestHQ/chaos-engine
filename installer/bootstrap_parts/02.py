@@ -540,6 +540,8 @@ class InstallReporter:
   sha=self.commit_full or "",
   header=header_rows,
   show_mark=(self._env.get("CHAOS_ENGINE_BRAND_SHOWN") != "1"),
+  tty=self._tty,
+  environ=self._env,
   )
 
  def _style(self, value: str, role: str) -> str:
@@ -619,7 +621,7 @@ class InstallReporter:
   self._cursor_hidden = False
   try:
    if clear_progress:
-    self.stream.write("\x1b]9;4;0\x07")
+    self.stream.write(caliber_osc94_progress(None, enabled=True))
    if restore_cursor:
     self.stream.write("\x1b[?25h")
    self.stream.flush()
@@ -701,19 +703,22 @@ class InstallReporter:
    return
   self._last_rendered_lines = list(lines)
   self._hide_cursor()
-  if self.cursor and self._env.get("TERM") != "dumb":
-   self.stream.write("\x1b]9;4;1;50\x07")
+  term_ok = self.cursor and self._env.get("TERM") != "dumb" and not self._env.get("CI") and self._env.get("CHAOS_ENGINE_JSON") != "1"
+  osc_on = term_ok and not self._env.get("NO_COLOR")
+  pct = min(99, max(1, int(len(self.completed_operations) * 100 / max(1, len(operations))))) if len(self.completed_operations) < len(operations) else 100
+  frame_parts: list[str] = []
+  if osc_on:
+   frame_parts.append(caliber_osc94_progress(pct, enabled=True))
    self._progress_shown = True
-   self.stream.write("\x1b[?2026h")
   if self.cursor and self._lines:
-   self.stream.write(f"\x1b[{self._lines}F")
+   frame_parts.append(f"\x1b[{self._lines}F")
   suffix = "\x1b[K" if self.cursor else ""
-  self.stream.write("\n".join(line + suffix for line in lines) + "\n")
+  frame_parts.append("\n".join(line + suffix for line in lines) + "\n")
   if self.cursor:
-   self.stream.write("\x1b[J")
+   frame_parts.append("\x1b[J")
+  self.stream.write(caliber_sync_wrap("".join(frame_parts), enabled=term_ok))
+  if self.cursor:
    self._install_stderr_proxy()
-   if self._env.get("TERM") != "dumb":
-    self.stream.write("\x1b[?2026l")
   self.stream.flush()
   self._lines = len(lines)
 
@@ -1015,7 +1020,7 @@ class InstallReporter:
    if self._progress_shown:
     self._progress_shown = False
     try:
-     self.stream.write("\x1b]9;4;0\x07")
+     self.stream.write(caliber_osc94_progress(None, enabled=True))
     except (OSError, ValueError):
      pass
    if self.cursor and self._lines:

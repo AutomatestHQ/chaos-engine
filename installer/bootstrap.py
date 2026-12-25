@@ -1370,10 +1370,18 @@ _CALIBER_QUAD_GRID = (
 )
 
 
+def _caliber_dark_bg(environ=None) -> bool:
+    e = _environ(environ)
+    t = (e.get("CHAOS_ENGINE_THEME") or "").strip().casefold()
+    if t in {"light", "dark"}: return t == "dark"
+    tail = (e.get("COLORFGBG") or "").rsplit(";", 1)[-1].strip()
+    return not (tail.isdigit() and (int(tail) == 7 or 9 <= int(tail) <= 15))
 def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False) -> int:
     env = _environ(environ)
     if not tty or not terminal_color_enabled(tty=tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1":
         return 5
+    if (caps := load_hidpi_caps(environ=env, probe=False)) is not None:
+        return int(caps.tier)
     in_tmux, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "")
     if not in_tmux and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"):
         return 1
@@ -1382,9 +1390,7 @@ def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False) -> int:
     if "sixel" in term or prog == "mlterm":
         return 3
     return 4 if ((env.get("COLORTERM") or "").casefold() in {"truecolor", "24bit"} or env.get("WT_SESSION") is not None) else 5
-
-
-def render_caliber_hidpi_emblem(*, tier: int = 4) -> list[str]:
+def render_caliber_hidpi_emblem(*, tier: int = 4, environ=None, dark_bg: bool | None = None) -> list[str]:
     if tier == 1:
         return [f"\x1b_Ga=T,f=100,q=2,C=1,c=9,m=0;{_CALIBER_PNG_B64}\x1b\\"]
     if tier == 2:
@@ -1392,14 +1398,11 @@ def render_caliber_hidpi_emblem(*, tier: int = 4) -> list[str]:
     if tier == 3:
         return ["\x1bP0;1;q#0;2;100;100;100#1;2;32;39;47#2;2;0;20;36#3;2;77;9;16#0!32~-#1!10~#2!12~#3!10~\x1b\\"]
     if tier == 4:
-        return ["".join(f"\x1b[48;2;255;255;255m{_CALIBER_QUAD_FG.get(m, '')}{g}\x1b[0m" for g, m in zip(gs, ms)) for gs, ms in _CALIBER_QUAD_GRID]
+        bg = "" if (_caliber_dark_bg(environ) if dark_bg is None else dark_bg) else "\x1b[48;2;255;255;255m"
+        return ["".join(f"{bg}{_CALIBER_QUAD_FG[m]}{g}\x1b[0m" if m in _CALIBER_QUAD_FG else (f"{bg}{g}\x1b[0m" if bg else g) for g, m in zip(gs, ms)) for gs, ms in _CALIBER_QUAD_GRID]
     return paint_mark_lines(BRAND_MARK_WIDE, level="none")
-
-
 def caliber_osc94_progress(percent: int | None = None, *, enabled: bool = False) -> str:
     return "" if not enabled else ("\x1b]9;4;0\x07" if percent is None else f"\x1b]9;4;1;{max(0, min(100, int(percent)))}\x07")
-
-
 def caliber_sync_wrap(frame: str, *, enabled: bool = False) -> str:
     return f"{CALIBER_SYNC_BEGIN}{frame}{CALIBER_SYNC_END}" if enabled else frame
 
@@ -2453,7 +2456,7 @@ def identity_line(*, version: str, repository: str = "", ref: str = "", sha: str
 
 
 _ANSI_CSI_OSC_RE = re.compile(
- r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
+ r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[_P][^\x1b]*\x1b\\"
 )
 
 
@@ -2519,8 +2522,10 @@ def brand_lines(
  sha: str = "",
  header: list[str] | None = None,
  show_mark: bool = True,
+ tty: bool = False,
+ environ=None,
 ) -> list[str]:
- """Unified 9x15 half-block mark beside header at width >= 64, stacked at 32..63."""
+ """Unified 9x15 half-block/HiDPI mark beside header at width >= 64, stacked at 32..63."""
  del lockup
  version = product_version()
  if not show_mark:
@@ -2536,12 +2541,19 @@ def brand_lines(
  else:
   level = "truecolor" if truecolor else "16"
  table = BRAND_MARK_WIDE if width >= 64 else BRAND_MARK_STACK
- mark = render_caliber_hidpi_emblem(tier=4) if (level == 'truecolor' and unicode) else paint_mark_lines(table, level=level)
+ tier = 5
+ if level == "truecolor" and unicode:
+  tier = detect_caliber_hidpi_tier(environ, tty=True) if (tty and width >= 64) else 4
+  mark = render_caliber_hidpi_emblem(tier=tier, environ=environ) if tier <= 4 else paint_mark_lines(table, level="none")
+ else:
+  mark = paint_mark_lines(table, level=level)
  mark_width = len(table[0][0])
  word = f"ChaosEngine {version}".rstrip()
  rights = [word]
  if header:
   rights.extend(header)
+ if tier in {1, 2, 3}:
+  return [*mark, _fit_visible(word, width, unicode=True), *(_fit_visible(h, width, unicode=True) for h in (header or []))]
  clear = mark_clear_space(table)
  gutter = "  "
  if width >= 64 and len(gutter) + mark_width + clear < width:
@@ -3499,6 +3511,8 @@ class InstallReporter:
   sha=self.commit_full or "",
   header=header_rows,
   show_mark=(self._env.get("CHAOS_ENGINE_BRAND_SHOWN") != "1"),
+  tty=self._tty,
+  environ=self._env,
   )
 
  def _style(self, value: str, role: str) -> str:
@@ -3578,7 +3592,7 @@ class InstallReporter:
   self._cursor_hidden = False
   try:
    if clear_progress:
-    self.stream.write("\x1b]9;4;0\x07")
+    self.stream.write(caliber_osc94_progress(None, enabled=True))
    if restore_cursor:
     self.stream.write("\x1b[?25h")
    self.stream.flush()
@@ -3660,19 +3674,22 @@ class InstallReporter:
    return
   self._last_rendered_lines = list(lines)
   self._hide_cursor()
-  if self.cursor and self._env.get("TERM") != "dumb":
-   self.stream.write("\x1b]9;4;1;50\x07")
+  term_ok = self.cursor and self._env.get("TERM") != "dumb" and not self._env.get("CI") and self._env.get("CHAOS_ENGINE_JSON") != "1"
+  osc_on = term_ok and not self._env.get("NO_COLOR")
+  pct = min(99, max(1, int(len(self.completed_operations) * 100 / max(1, len(operations))))) if len(self.completed_operations) < len(operations) else 100
+  frame_parts: list[str] = []
+  if osc_on:
+   frame_parts.append(caliber_osc94_progress(pct, enabled=True))
    self._progress_shown = True
-   self.stream.write("\x1b[?2026h")
   if self.cursor and self._lines:
-   self.stream.write(f"\x1b[{self._lines}F")
+   frame_parts.append(f"\x1b[{self._lines}F")
   suffix = "\x1b[K" if self.cursor else ""
-  self.stream.write("\n".join(line + suffix for line in lines) + "\n")
+  frame_parts.append("\n".join(line + suffix for line in lines) + "\n")
   if self.cursor:
-   self.stream.write("\x1b[J")
+   frame_parts.append("\x1b[J")
+  self.stream.write(caliber_sync_wrap("".join(frame_parts), enabled=term_ok))
+  if self.cursor:
    self._install_stderr_proxy()
-   if self._env.get("TERM") != "dumb":
-    self.stream.write("\x1b[?2026l")
   self.stream.flush()
   self._lines = len(lines)
 
@@ -3974,7 +3991,7 @@ class InstallReporter:
    if self._progress_shown:
     self._progress_shown = False
     try:
-     self.stream.write("\x1b]9;4;0\x07")
+     self.stream.write(caliber_osc94_progress(None, enabled=True))
     except (OSError, ValueError):
      pass
    if self.cursor and self._lines:
@@ -5168,7 +5185,22 @@ def run_first_run_wizard(
  caps = detect_capabilities(output)
  color_on = caps.color != "none"
  intensity = color_on or bool(caps.tty and caps.cursor)
- output.write("ChaosEngine first-run wizard\n")
+ wiz_header = [paint("ChaosEngine first-run wizard", "bold", color=color_on, intensity=intensity)]
+ wiz_banner = brand_lines(
+  width=caps.width,
+  color=color_on,
+  unicode=unicode and os.environ.get("TERM") != "dumb",
+  truecolor=caps.color == "truecolor",
+  color_level=caps.color,
+  repository=repository,
+  header=wiz_header,
+  show_mark=unicode and caps.width >= 64,
+  tty=bool(caps.tty),
+ )
+ banner_txt = "\n".join(wiz_banner)
+ output.write(banner_txt + "\n")
+ if "first-run wizard" not in banner_txt:
+  output.write(wiz_header[0] + "\n")
  output.write(_align_report("Project", str(project), color=color_on, intensity=intensity) + "\n")
  output.write(_align_report("Source", repository, color=color_on, intensity=intensity) + "\n")
  output.write("\n  " + paint("1. What gets installed", "dim", color=color_on, intensity=intensity) + "\n")

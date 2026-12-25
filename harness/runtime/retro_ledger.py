@@ -50,14 +50,7 @@ def _retro_lock(directory: Path, timeout: float = 10.0):
     except Exception:
         return contextlib.nullcontext(directory / ".retro.lock")
 def _atomic_write_text(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        aio = _sibling("atomic_io.py")
-        aio.atomic_write_text(path, text)
-    except Exception:
-        tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{time.monotonic_ns()}")
-        tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, path)
+    _sibling("atomic_io.py").atomic_write_text(path, text)
 def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
     text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
     _atomic_write_text(path, text)

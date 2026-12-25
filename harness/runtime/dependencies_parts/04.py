@@ -1318,25 +1318,8 @@ def upgrade_capability_receipt(
     }
     integrity = json.dumps(integrity_receipt, sort_keys=True, separators=(",", ":")).encode()
     upgraded["receiptIntegritySha256"] = hashlib.sha256(integrity).hexdigest()
-    receipt_path = runtime / RECEIPT_NAME
-    temporary = runtime / f".{RECEIPT_NAME}.capability-upgrade"
-    if temporary.exists() or is_link_or_reparse(temporary):
-        raise ValueError("dependency capability receipt upgrade collision")
-    descriptor = os.open(
-        temporary,
-        os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
-        0o600,
-    )
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-            json.dump(upgraded, stream, indent=2, sort_keys=True)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        temporary.replace(receipt_path)
-    finally:
-        if temporary.exists() and not is_link_or_reparse(temporary):
-            temporary.unlink()
+    from runtime import atomic_io
+    atomic_io.atomic_write_json(runtime / RECEIPT_NAME, upgraded)
     verify_receipt(runtime, upgraded, specification)
     return upgraded
 def doctor(

@@ -133,18 +133,19 @@ def detect_display_caps(*, environ: dict[str, str] | None = None, probe: bool = 
     cols = shutil.get_terminal_size((80, 24)).columns
     compact = cols < 64
     term = (env.get("TERM") or "").lower()
-    if bool(env.get("NO_COLOR")) or term == "dumb":
+    if bool(env.get("NO_COLOR")) or term == "dumb" or env.get("CHAOS_ENGINE_COLOR") == "never" or bool(env.get("CI")) or env.get("CHAOS_ENGINE_JSON") == "1":
         return DisplayCaps(tier=5, cols=cols, compact=compact, truecolor=False, sync_output=False, osc94_progress=False)
     vt_ok = _enable_windows_vt()
     in_tmux = bool(env.get("TMUX"))
     colorterm = (env.get("COLORTERM") or "").lower()
+    prog = (env.get("TERM_PROGRAM") or "").casefold()
     truecolor = vt_ok and ("truecolor" in colorterm or "24bit" in colorterm or env.get("WT_SESSION") is not None)
-    osc94 = bool(env.get("WT_SESSION") or env.get("TERM_PROGRAM") in {"WezTerm", "ghostty"})
-    if not in_tmux and (env.get("KITTY_WINDOW_ID") or env.get("TERM_PROGRAM") == "ghostty" or (probe and _probe_kitty_tty())):
+    osc94 = bool(env.get("WT_SESSION") or prog in {"wezterm", "ghostty"})
+    if not in_tmux and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty" or (probe and _probe_kitty_tty())):
         return DisplayCaps(tier=1, cols=cols, compact=compact, truecolor=True, sync_output=True, osc94_progress=osc94)
-    if not in_tmux and env.get("TERM_PROGRAM") in {"iTerm.app", "WezTerm"}:
+    if not in_tmux and prog in {"iterm.app", "wezterm"}:
         return DisplayCaps(tier=2, cols=cols, compact=compact, truecolor=True, sync_output=True, osc94_progress=osc94)
-    if "sixel" in term or env.get("TERM_PROGRAM") == "mlterm":
+    if "sixel" in term or prog == "mlterm":
         return DisplayCaps(tier=3, cols=cols, compact=compact, truecolor=truecolor, sync_output=True, osc94_progress=osc94)
     if truecolor:
         return DisplayCaps(tier=4, cols=cols, compact=compact, truecolor=True, sync_output=vt_ok, osc94_progress=osc94)
@@ -172,13 +173,42 @@ def encode_iterm2_image(png_bytes: bytes, *, width: int = 10) -> str:
     return f"\x1b]1337;File=inline=1;width={w_val};preserveAspectRatio=1:{b64}\x07"
 
 
-def encode_sixel_stub(palette_rgb: tuple[tuple[int, int, int], ...] = ((255, 255, 255), (82, 99, 120), (0, 51, 92), (196, 22, 42))) -> str:
-    """P2=1 Sixel header (Caliber v2.0 registers)."""
-    regs = "".join(
-        f"#{i};2;{_clamp_byte(r)*100//255};{_clamp_byte(g)*100//255};{_clamp_byte(b)*100//255}"
-        for i, (r, g, b) in enumerate(palette_rgb)
-    )
-    return f"\x1bP0;1;q{regs}\x1b\\"
+def is_dark_terminal(environ: dict[str, str] | None = None) -> bool:
+    return resolve_theme_mode(environ) == "dark"
+def resolve_theme_mode(environ: dict[str, str] | None = None) -> str:
+    """3-state theme resolver: system -> light | dark via CHAOS_ENGINE_THEME / COLORFGBG."""
+    e = os.environ if environ is None else environ
+    t = (e.get("CHAOS_ENGINE_THEME") or "system").strip().casefold()
+    if t in {"light", "dark"}:
+        return t
+    tail = (e.get("COLORFGBG") or "").rsplit(";", 1)[-1].strip()
+    return "light" if tail.isdigit() and (int(tail) == 7 or 9 <= int(tail) <= 15) else "dark"
+def _stream_tty(stream: object | None) -> bool:
+    fn = getattr(sys.stdout if stream is None else stream, "isatty", None)
+    try: return bool(callable(fn) and fn())
+    except (OSError, ValueError): return False
+_TIER_NAMES = ("kitty", "iterm2", "sixel", "quadrant24", "halfblock")
+def detect_emblem_tier_name(environ=None, *, stream: object | None = None, tty: bool | None = None) -> str:
+    if not (_stream_tty(stream) if tty is None else bool(tty)):
+        return "halfblock"
+    return _TIER_NAMES[detect_display_caps(environ=environ, probe=False).tier - 1]
+def render_quadrant_theme_grid(grid: tuple[tuple[str, str], ...], fg_map: dict[str, str], *, environ=None, dark_bg: bool | None = None) -> list[str]:
+    bg = "" if (is_dark_terminal(environ) if dark_bg is None else bool(dark_bg)) else "\x1b[48;2;255;255;255m"
+    rows: list[str] = []
+    for glyphs, masks in grid:
+        parts, i, n = [], 0, len(glyphs)
+        while i < n:
+            m = masks[i] if i < len(masks) else " "
+            fg, j = fg_map.get(m, ""), i + 1
+            while j < n and (masks[j] if j < len(masks) else " ") == m: j += 1
+            s = glyphs[i:j]
+            parts.append(f"{bg}{fg}{s}\x1b[0m" if fg else (f"{bg}{s}\x1b[0m" if bg else s))
+            i = j
+        rows.append("".join(parts))
+    return rows
+def encode_sixel_stub(palette_rgb: tuple[tuple[int, int, int], ...] = ((255, 255, 255), (82, 99, 120), (0, 51, 92), (196, 22, 42)), *, compact_header: bool = False) -> str:
+    regs = "".join(f"#{i};2;{_clamp_byte(r)*100//255};{_clamp_byte(g)*100//255};{_clamp_byte(b)*100//255}" for i, (r, g, b) in enumerate(palette_rgb))
+    return f"\x1bPq{regs}\x1b\\" if compact_header else f"\x1bP0;1;q{regs}\x1b\\"
 
 
 def render_quadrant_mark(grid: list[list[tuple[int, int, int]]], *, truecolor: bool = True) -> str:

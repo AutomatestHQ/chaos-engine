@@ -998,17 +998,6 @@ def merge_project_grok_config(project: Path) -> Path:
         parsed["compat"] = compat
     rendered = "\n".join([LEAN_START, *_dump_toml(parsed), LEAN_END]).strip() + "\n"
     _toml.loads(rendered)
-    cfg_path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".grok-cfg-", suffix=".toml", dir=str(cfg_path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as h:
-            h.write(rendered)
-        if prev_mode is not None:
-            with contextlib.suppress(OSError):
-                os.chmod(tmp_name, prev_mode)
-        os.replace(tmp_name, cfg_path)
-    finally:
-        if os.path.exists(tmp_name):
-            with contextlib.suppress(OSError):
-                os.unlink(tmp_name)
+    from runtime import atomic_io
+    atomic_io.atomic_write_text(cfg_path, rendered, fsync=False, mode=prev_mode if prev_mode is not None else 0o600)
     return cfg_path

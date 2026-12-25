@@ -807,7 +807,7 @@ def identity_line(*, version: str, repository: str = "", ref: str = "", sha: str
 
 
 _ANSI_CSI_OSC_RE = re.compile(
- r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
+ r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[_P][^\x1b]*\x1b\\"
 )
 
 
@@ -873,8 +873,10 @@ def brand_lines(
  sha: str = "",
  header: list[str] | None = None,
  show_mark: bool = True,
+ tty: bool = False,
+ environ=None,
 ) -> list[str]:
- """Unified 9x15 half-block mark beside header at width >= 64, stacked at 32..63."""
+ """Unified 9x15 half-block/HiDPI mark beside header at width >= 64, stacked at 32..63."""
  del lockup
  version = product_version()
  if not show_mark:
@@ -890,12 +892,19 @@ def brand_lines(
  else:
   level = "truecolor" if truecolor else "16"
  table = BRAND_MARK_WIDE if width >= 64 else BRAND_MARK_STACK
- mark = render_caliber_hidpi_emblem(tier=4) if (level == 'truecolor' and unicode) else paint_mark_lines(table, level=level)
+ tier = 5
+ if level == "truecolor" and unicode:
+  tier = detect_caliber_hidpi_tier(environ, tty=True) if (tty and width >= 64) else 4
+  mark = render_caliber_hidpi_emblem(tier=tier, environ=environ) if tier <= 4 else paint_mark_lines(table, level="none")
+ else:
+  mark = paint_mark_lines(table, level=level)
  mark_width = len(table[0][0])
  word = f"ChaosEngine {version}".rstrip()
  rights = [word]
  if header:
   rights.extend(header)
+ if tier in {1, 2, 3}:
+  return [*mark, _fit_visible(word, width, unicode=True), *(_fit_visible(h, width, unicode=True) for h in (header or []))]
  clear = mark_clear_space(table)
  gutter = "  "
  if width >= 64 and len(gutter) + mark_width + clear < width:

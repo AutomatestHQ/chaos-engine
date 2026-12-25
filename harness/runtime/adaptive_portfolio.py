@@ -54,19 +54,8 @@ def _assert_no_symlink_ancestors(t: Path) -> None:
 def write_state_json(path: Path | str, payload: Mapping[str, Any]) -> Path:
   t = Path(path)
   _assert_no_symlink_ancestors(t)
-  t.parent.mkdir(parents=True, exist_ok=True)
-  raw = (json.dumps(dict(payload), sort_keys=True, indent=2) + "\n").encode("utf-8")
-  fd, tmp = tempfile.mkstemp(prefix=".ap-", suffix=".tmp", dir=str(t.parent))
-  try:
-    os.chmod(tmp, 0o600)
-    with os.fdopen(fd, "wb") as fh:
-      fd = -1
-      fh.write(raw); fh.flush(); os.fsync(fh.fileno())
-    os.replace(tmp, t)
-  except BaseException:
-    if fd >= 0: os.close(fd)
-    if os.path.exists(tmp): os.unlink(tmp)
-    raise
+  from runtime import atomic_io
+  atomic_io.atomic_write_json(t, dict(payload))
   if not stat.S_ISREG(os.lstat(t)[0]): raise ValueError(f"not regular file: {t}")
   return t
 

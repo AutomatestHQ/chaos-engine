@@ -163,11 +163,8 @@ def daily_update_check_once(
     )
     current = installed if installed is not None else (installed_version or _installed_text(version_file))
     try:
-        marker_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = marker_path.with_name(f".{marker_path.name}.{os.getpid()}.tmp")
-        payload = {"date": day_key, "ts": round(time.time(), 3), "status": status, "installed": current}
-        tmp_path.write_text(json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
-        os.replace(tmp_path, marker_path)
+        from runtime import atomic_io
+        atomic_io.atomic_write_json(marker_path, {"date": day_key, "ts": round(time.time(), 3), "status": status, "installed": current}, indent=None, fsync=False)
     except OSError:
         pass
     return status
@@ -214,9 +211,8 @@ def session_update_check_once(
                     key=lambda item: float(item[1].get("ts", 0.0)) if isinstance(item[1].get("ts"), (int, float)) else 0.0,
                 )
                 recorded = dict(ordered[-_MAX_RECORDED_SESSIONS:])
-            tmp_path = marker_path.with_name(f".{marker_path.name}.{os.getpid()}.tmp")
-            tmp_path.write_text(json.dumps(recorded, sort_keys=True) + "\n", encoding="utf-8")
-            os.replace(tmp_path, marker_path)
+            from runtime import atomic_io
+            atomic_io.atomic_write_json(marker_path, recorded, indent=None, fsync=False)
         except OSError:
             pass
     return status

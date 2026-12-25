@@ -378,10 +378,7 @@ def _receipt_payload(
     }
 def _write_receipt(payload: dict[str, object], project: Path | None) -> Path:
     path = _receipt_path(str(payload["sessionId"]), project)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    _atomic_io().atomic_write_json(path, payload, fsync=False)
     return path
 def note_tool_boundary(
     session_id: str,
@@ -583,10 +580,7 @@ def record_task_usage(
         "cache_advisory": cache_advisory,
     }
     path = _task_ledger_path(task_id, project)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    _atomic_io().atomic_write_json(path, record, fsync=False)
     return record
 def format_task_usage_report(
     task_id: str | None = None,

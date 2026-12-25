@@ -482,17 +482,8 @@ def update_adias_issue(
     rec["corroboration_count"] = len(rec["clean_sessions"])
     rec["promotion_allowed"] = (not rec["quarantined"]) and rec["corroboration_count"] >= 2 and len(rec["clean_prompts"]) >= 2
     data["issues"][issue_id] = rec
-    import os as _os, tempfile as _tf
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = _tf.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
-    try:
-        _os.chmod(tmp, 0o600)
-        with _os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(data, indent=2, sort_keys=True) + "\n")
-        _os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    from runtime import atomic_io
+    atomic_io.atomic_write_json(path, data, fsync=False)
     return rec
 def doctor_insights_summary(project: Path | None = None) -> dict[str, Any]:
     document = load_index(project)

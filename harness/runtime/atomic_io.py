@@ -178,52 +178,43 @@ def read_regular_file(path: Path | str, limit: int = 65536) -> bytes:
         return data
     finally:
         os.close(fd)
-def atomic_write_text(
-    path: Path,
-    text: str,
-    *,
-    encoding: str = "utf-8",
-    fsync: bool = True,
-    seal_ancestors: bool = False,
-) -> None:
+def atomic_write_bytes(path: Path, data: bytes, *, fsync: bool = True, seal_ancestors: bool = False, mode: int = 0o600) -> None:
     """Write via O_CREAT|O_EXCL|O_NOFOLLOW sibling temp file, os.replace, and POSIX dir fsync."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary: Path | None = target.with_name(
-        f".{target.name}.{os.getpid()}.{threading.get_ident()}.{next(_NONCE)}.tmp"
-    )
+    tmp: Path | None = target.with_name(f".{target.name}.{os.getpid()}.{threading.get_ident()}.{next(_NONCE)}.tmp")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     created = False
     try:
-        fd = os.open(str(temporary), flags, 0o600)
+        fd = os.open(str(tmp), flags, mode)
         created = True
         try:
-            with os.fdopen(fd, "w", encoding=encoding, newline="\n", closefd=False) as handle:
-                handle.write(text)
-                handle.flush()
-                if fsync:
-                    os.fsync(handle.fileno())
+            if mode != 0o600 and os.name == "posix" and hasattr(os, "fchmod"):
+                os.fchmod(fd, mode)
+            view, sent = memoryview(data), 0
+            while sent < len(view):
+                n = os.write(fd, view[sent:])
+                if n <= 0:
+                    raise OSError("short write")
+                sent += n
+            if fsync:
+                os.fsync(fd)
         finally:
             os.close(fd)
-        _replace(temporary, target)
-        temporary = None
+        _replace(tmp, target)
+        tmp = None
         if fsync:
             _seal_dirs(target.parent, seal_ancestors=seal_ancestors)
     finally:
-        if created and temporary is not None:
-            temporary.unlink(missing_ok=True)
-def atomic_write_json(
-    path: Path,
-    payload: object,
-    *,
-    indent: int | None = 2,
-    sort_keys: bool = True,
-    fsync: bool = True,
-    seal_ancestors: bool = False,
-) -> None:
+        if created and tmp is not None:
+            tmp.unlink(missing_ok=True)
+def atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8", fsync: bool = True, seal_ancestors: bool = False, mode: int = 0o600, newline: str | None = "\n") -> None:
+    """Write text atomically (O_CREAT|O_EXCL|O_NOFOLLOW, os.replace, dir fsync)."""
+    del newline
+    atomic_write_bytes(path, text.encode(encoding), fsync=fsync, seal_ancestors=seal_ancestors, mode=mode)
+def atomic_write_json(path: Path, payload: object, *, indent: int | None = 2, sort_keys: bool = True, fsync: bool = True, seal_ancestors: bool = False, mode: int = 0o600) -> None:
     """Serialize JSON with a trailing newline and write it atomically."""
-    text = json.dumps(payload, indent=indent, sort_keys=sort_keys) + "\n"
-    atomic_write_text(path, text, fsync=fsync, seal_ancestors=seal_ancestors)
+    atomic_write_text(path, json.dumps(payload, indent=indent, sort_keys=sort_keys) + "\n", fsync=fsync, seal_ancestors=seal_ancestors, mode=mode)
 def _replace(source: Path, target: Path) -> None:
     delay = 0.01
     for attempt in range(3):

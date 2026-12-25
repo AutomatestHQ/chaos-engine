@@ -270,26 +270,7 @@ def _atomic_write_text_preserve_mode(path: Path, text: str) -> None:
     if path.is_symlink():
         raise OSError(f"refusing symlink target: {path}")
     mode = stat.S_IMODE(path.lstat().st_mode) if path.exists() else 0o600
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.{hashlib.sha256(text.encode('utf-8')).hexdigest()[:8]}.tmp")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
-    created = False
-    try:
-        fd = os.open(str(tmp), flags, mode)
-        created = True
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8", newline="\n", closefd=False) as fh:
-                fh.write(text); fh.flush(); os.fsync(fh.fileno())
-            if os.name == "posix" and hasattr(os, "fchmod"):
-                os.fchmod(fd, mode)
-        finally:
-            os.close(fd)
-        atomic_io._replace(tmp, path)
-        tmp = None
-        atomic_io._seal_dirs(path.parent, seal_ancestors=False)
-    finally:
-        if created and tmp is not None:
-            tmp.unlink(missing_ok=True)
+    atomic_io.atomic_write_text(path, text, mode=mode)
 def _upsert_toml_mcp_server(path: Path, name: str, entry: dict, *, read_root: str = "", write_root: str = "") -> None:
     if path.is_symlink():
         raise OSError(f"refusing symlink target: {path}")

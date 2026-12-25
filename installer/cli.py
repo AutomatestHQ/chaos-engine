@@ -262,8 +262,8 @@ def resolve_tool_py(project: Path | None = None, *, here: Path | None = None) ->
 def main() -> int:
     here = Path(__file__).resolve().parent
     argv = sys.argv[1:]
-    if argv and argv[0] == "tool":
-        tool_args = argv[1:]
+    if argv and argv[0] in {"tool", "delegation"}:
+        tool_args = argv[1:] if argv[0] == "tool" else argv
         tool_py = resolve_tool_py(_project_from_tool_args(tool_args), here=here)
         if tool_py is None:
             sys.stderr.write("ChaosEngine tool.py not found in .chaos-engine/, git main root, or active user payload. fix-next: run chaos-engine install.\n")

@@ -549,9 +549,8 @@ def _sync_graphify_skills(
             })
     doc["nodes"] = existing_nodes + new_nodes
     doc[ekey] = existing_edges + new_edges
-    tmp = gjson.with_name(f".{gjson.name}.tmp.{os.getpid()}")
-    tmp.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, gjson)
+    from runtime import atomic_io
+    atomic_io.atomic_write_json(gjson, doc, sort_keys=False, fsync=False)
     return len(new_nodes), len(new_edges)
 def ensure_skills_indexed(project: Path | None = None, *, force: bool = False) -> dict[str, Any]:
     """Ensure all core + active addon skills are indexed into MemPalace & Graphify (<50ms on warm cache)."""
@@ -594,10 +593,8 @@ def ensure_skills_indexed(project: Path | None = None, *, force: bool = False) -
         "graph_edges": graph_edges,
         "entries": entries,
     }
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = cache_path.with_name(f".{cache_path.name}.tmp.{os.getpid()}")
-    tmp.write_text(json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
-    os.replace(tmp, cache_path)
+    from runtime import atomic_io
+    atomic_io.atomic_write_json(cache_path, payload, indent=None, sort_keys=False, fsync=False)
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     return {
         **payload,

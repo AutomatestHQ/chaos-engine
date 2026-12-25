@@ -642,18 +642,45 @@ def _windows_shim_py() -> str:
         "    pay = root / 'payload' / receipt['commit']\n"
         "    boot = pay / 'bootstrap.py' if (pay / 'bootstrap.py').is_file() else pay / 'installer' / 'bootstrap.py'\n"
         "    raise SystemExit(subprocess.call([sys.executable, str(boot), *argv]))\n"
-        "directory = Path.cwd()\n"
-        "while True:\n"
-        "    candidate = directory / '.chaos-engine' / 'install.py'\n"
-        "    if candidate.is_file():\n"
-        "        raise SystemExit(subprocess.call([sys.executable, str(candidate), *argv]))\n"
-        "    if directory.parent == directory:\n"
-        "        break\n"
-        "    directory = directory.parent\n"
-        "receipt = json.loads((root / 'user-receipt.json').read_text(encoding='utf-8'))\n"
-        "target = root / 'payload' / receipt['commit'] / 'install.py'\n"
-        "raise SystemExit(subprocess.call([sys.executable, str(target), *argv]))\n"
+        "entry = 'install.py'\n"
+        "if argv and argv[0] in {'tool', 'delegation'}:\n"
+        "    entry = 'tool.py'\n"
+        "    if argv[0] == 'tool': argv = argv[1:]\n"
+        "cwd = Path.cwd()\n"
+        "for d in (cwd, *cwd.parents):\n"
+        "    cand = d / '.chaos-engine' / entry\n"
+        "    if cand.is_file():\n"
+        "        raise SystemExit(subprocess.call([sys.executable, str(cand), *argv]))\n"
+        "pay = root / 'payload' / json.loads((root / 'user-receipt.json').read_text(encoding='utf-8'))['commit']\n"
+        "if entry == 'tool.py':\n"
+        "    os.environ['CHAOS_ENGINE_USER_PAYLOAD'] = str(pay)\n"
+        "    os.environ.setdefault('CHAOS_ENGINE_PROJECT_DIR', str(cwd))\n"
+        "raise SystemExit(subprocess.call([sys.executable, str(pay / entry), *argv]))\n"
     )
+def _stale_local_cli_stub(managed_shim: Path) -> Path | None:
+    """Detect stale non-symlink ~/.local/bin/chaosengine-harness import stub."""
+    if os.name == "nt":
+        return None
+    cand = home_dir() / ".local" / "bin" / "chaosengine-harness"
+    try:
+        if not cand.is_file() or _is_link_or_junction(cand) or cand.resolve() == managed_shim.resolve():
+            return None
+        raw = cand.read_bytes()[:4096]
+    except OSError:
+        return None
+    if b"chaosengine_harness" in raw and b"user-receipt.json" not in raw:
+        return cand
+    return None
+def _heal_stale_local_cli_stub(managed_shim: Path) -> Path | None:
+    stale_stub = _stale_local_cli_stub(managed_shim)
+    if stale_stub is None or _is_link_or_junction(stale_stub):
+        return None
+    fwd = f"#!/bin/sh\nexec {shlex.quote(str(managed_shim))} \"$@\"\n".encode("utf-8")
+    if write_if_changed(stale_stub, fwd):
+        if os.name != "nt":
+            stale_stub.chmod(0o755)
+        return stale_stub
+    return None
 def _write_shim(data: Path) -> Path:
     destination_dir = data / "bin"
     destination_dir.mkdir(parents=True, exist_ok=True)
@@ -710,15 +737,24 @@ if [ "$migrate" -eq 1 ]; then
   fi
   exec "$PY" "$BOOT" "$@"
 fi
+ENTRY=install.py
+if [ "$#" -gt 0 ] && {{ [ "$1" = "tool" ] || [ "$1" = "delegation" ]; }}; then
+  ENTRY=tool.py
+  if [ "$1" = "tool" ]; then shift; fi
+fi
 dir=$PWD
 while [ "$dir" != "/" ]; do
-  if [ -f "$dir/.chaos-engine/install.py" ]; then
-    exec "$PY" "$dir/.chaos-engine/install.py" "$@"
+  if [ -f "$dir/.chaos-engine/$ENTRY" ]; then
+    exec "$PY" "$dir/.chaos-engine/$ENTRY" "$@"
   fi
   dir=$(dirname "$dir")
 done
 COMMIT=$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["commit"])' "$ROOT/user-receipt.json")
-exec "$PY" "$ROOT/payload/$COMMIT/install.py" "$@"
+if [ "$ENTRY" = "tool.py" ]; then
+  export CHAOS_ENGINE_USER_PAYLOAD="$ROOT/payload/$COMMIT"
+  export CHAOS_ENGINE_PROJECT_DIR="${{CHAOS_ENGINE_PROJECT_DIR:-$PWD}}"
+fi
+exec "$PY" "$ROOT/payload/$COMMIT/$ENTRY" "$@"
 """
     changed = write_if_changed(destination, text.encode("utf-8"))
     if changed or (destination.stat().st_mode & 0o777) != 0o755:
@@ -1271,6 +1307,7 @@ def install_user_layer(
         shutil.rmtree(stage_payload, ignore_errors=True)
     launch, current_tool = write_current_forwarders(data)
     shim = _write_shim(data)
+    _heal_stale_local_cli_stub(shim)
     cursor_fail_closed = False
     try:
         from runtime import identity_audit as _id_audit
@@ -1553,14 +1590,24 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
             req_path = payload / rel_req
             if not req_path.is_file() or _is_link_or_junction(req_path):
                 missing.append(str(req_path))
-    if missing:
-        components["core"] = {
+    components["core"] = (
+        {
             "status": "recovery-required",
             "detail": "missing user payload artifact(s): " + ", ".join(missing),
             "fixNext": "Rerun the ChaosEngine user-scope installer (`--scope user`).",
         }
-    else:
-        components["core"] = {"status": "healthy", "detail": f"payload={payload.name}"}
+        if missing
+        else {"status": "healthy", "detail": f"payload={payload.name}"}
+    )
+    stale_stub = _stale_local_cli_stub(shim)
+    if stale_stub is not None:
+        components["cli-shim"] = {
+            "status": "sync-advisory",
+            "taskImpact": "advisory",
+            "code": "CE_STALE_CLI_STUB",
+            "detail": f"stale chaosengine-harness stub detected at {stale_stub}",
+            "fixNext": "Run `chaosengine-harness heal` or reinstall cleanly with `--scope user`.",
+        }
     skill_md = (payload / "skills" / "chaos-engine" / "SKILL.md") if payload is not None else None
     skill_dirs_ok = payload is None or not any(
         d.exists() and _is_link_or_junction(d)
@@ -1866,6 +1913,8 @@ def heal_user_scope(project: Path | None = None, *, re_probe: bool = True) -> di
         written_shim = _write_shim(data)
         if written_shim.read_bytes() != before_shim:
             healed.append(str(written_shim))
+        if (repaired_stub := _heal_stale_local_cli_stub(written_shim)) is not None:
+            healed.append(str(repaired_stub))
         skill_bytes = unified_user_skill_markdown(current_tool, data).encode("utf-8")
         cmd_bytes = _command_markdown(current_tool, data).encode("utf-8")
         toml_bytes = gemini_command_toml(current_tool, data).encode("utf-8")

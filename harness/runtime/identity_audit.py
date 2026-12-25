@@ -119,12 +119,9 @@ def read_policy_state(state_root: Path) -> dict[str, object]:
     hosts = doc.get("hosts")
     return {"schemaVersion": 1, "hosts": dict(hosts) if isinstance(hosts, dict) else {}}
 def _write_policy_state(state_root: Path, state: dict[str, object]) -> None:
-    path = state_root / POLICY_STATE_FILENAME
     try:
-        state_root.mkdir(parents=True, exist_ok=True)
-        tmp = state_root / f".{POLICY_STATE_FILENAME}.{os.getpid()}.tmp"
-        tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        tmp.replace(path)
+        from runtime import atomic_io
+        atomic_io.atomic_write_json(state_root / POLICY_STATE_FILENAME, state, fsync=False)
     except OSError:
         return
 def reset_circuit_breaker(state_root: Path, host: str) -> None:

@@ -514,7 +514,14 @@ def writer_block(
     if receipt is None:
         if denied := _small_product_reviewer_denial(tool_input, cwd, session_id=session_id):
             return denied
-        return f"delegation ladder: record a receipt before this writer (python3 .chaos-engine/tool.py delegation record{_session_id_flag(session_id)})."
+        sid = _session_id_flag(session_id)
+        if (root / ".chaos-engine" / "tool.py").is_file():
+            cmd_hint = f"python3 .chaos-engine/tool.py delegation record{sid}"
+        elif (root / "harness" / "tool.py").is_file():
+            cmd_hint = f"python3 harness/tool.py delegation record{sid}"
+        else:
+            cmd_hint = f"python3 .chaos-engine/tool.py delegation record{sid} (if absent: chaosengine-harness tool delegation record{sid})"
+        return f"delegation ladder: record a receipt before this writer ({cmd_hint})."
     if problem := validate(receipt):
         return f"delegation ladder: receipt is not valid ({problem})."
     if kind == "host-writer" and receipt.get("rung") != "paid":

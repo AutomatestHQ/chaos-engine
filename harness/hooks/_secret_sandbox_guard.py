@@ -35,53 +35,13 @@ _CLAUDE_FRAG_RE = (
     (re.compile(r'"autoAllowBashIfSandboxed"\s*:\s*true\b'), "autoAllowBashIfSandboxed=true"),
     (re.compile(r'"failIfUnavailable"\s*:\s*false\b'), "failIfUnavailable=false"),
 )
+_SHELL_LEX_MOD = None
 def _split_shell_segments(cmd: str) -> list[str]:
-    """Split shell command on &&, ||, ;, |, single &, and newlines outside quotes."""
-    segs: list[str] = []
-    buf: list[str] = []
-    quote: str | None = None
-    i, n = 0, len(cmd)
-    while i < n:
-        ch = cmd[i]
-        if quote:
-            buf.append(ch)
-            if ch == "\\" and quote == '"' and i + 1 < n:
-                buf.append(cmd[i + 1])
-                i += 2
-                continue
-            if ch == quote:
-                quote = None
-            i += 1
-            continue
-        if ch in ("'", '"'):
-            quote = ch
-            buf.append(ch)
-            i += 1
-            continue
-        if ch == "\\" and i + 1 < n:
-            buf.append(cmd[i : i + 2])
-            i += 2
-            continue
-        if cmd[i : i + 2] in ("&&", "||"):
-            segs.append("".join(buf))
-            buf = []
-            i += 2
-            continue
-        if ch in (";", "|", "\n"):
-            segs.append("".join(buf))
-            buf = []
-            i += 1
-            continue
-        if ch == "&" and (i == 0 or cmd[i - 1] not in (">", "<")) and (i + 1 >= n or cmd[i + 1] != ">"):
-            segs.append("".join(buf))
-            buf = []
-            i += 1
-            continue
-        buf.append(ch)
-        i += 1
-    if buf:
-        segs.append("".join(buf))
-    return [s for s in segs if s.strip()]
+    global _SHELL_LEX_MOD
+    if _SHELL_LEX_MOD is None:
+        from hooks import _part_loader
+        _SHELL_LEX_MOD = _part_loader.load_module("_ce_shell_lex_ssg", Path(__file__).resolve().with_name("guard_policies") / "shell_lex.py", cache=True)
+    return _SHELL_LEX_MOD.split_raw_shell_segments(cmd)
 def _has_disallowed_secret_token(text: str) -> str:
     cleaned = _SECRET_ALLOW_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}", text)
     match = _SECRET_FILE_RE.search(cleaned)

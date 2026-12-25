@@ -242,13 +242,8 @@ def _resolve_t3_cached(
             "createdAt": int(now),
             "expiresAt": int(now + T3_TTL_SECONDS),
         }
-        tmp = cache_dir / f".{fp_hash[:24]}.{os.getpid()}.tmp"
-        tmp.write_text(json.dumps(record, sort_keys=True), encoding="utf-8")
-        try:
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-        tmp.replace(cache_file)
+        from runtime import atomic_io
+        atomic_io.atomic_write_json(cache_file, record, indent=None, fsync=False)
     except OSError:
         pass
     return sid

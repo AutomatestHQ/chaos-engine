@@ -462,26 +462,8 @@ def _snap(root: Path, rel: str) -> dict[str, Any]:
     raw = p.read_bytes()
     return {"existed": True, "sha256": _sha256_b(raw), "mode": p.stat().st_mode & 0o777, "b64": base64.b64encode(raw).decode("ascii")}
 def _write_bytes_atomic(path: Path, data: bytes, mode: int | None = None) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_str = tempfile.mkstemp(dir=str(path.parent), prefix=".ce-tmp-")
-    tmp = Path(tmp_str)
-    target_mode = mode if mode is not None else 0o644
-    try:
-        try:
-            with os.fdopen(fd, "wb", closefd=False) as fh:
-                fh.write(data)
-                fh.flush()
-                os.fsync(fh.fileno())
-                if os.name == "posix" and hasattr(os, "fchmod"):
-                    os.fchmod(fh.fileno(), target_mode)
-        finally:
-            os.close(fd)
-        if os.name == "posix" and not hasattr(os, "fchmod"):
-            os.chmod(tmp, target_mode)
-        os.replace(tmp, path)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
+    from runtime import atomic_io
+    atomic_io.atomic_write_bytes(path, data, mode=mode if mode is not None else 0o644)
 _JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?")
 _TOK_RE = re.compile(r"(?:sk-|gh[oprsu]_|github_pat_|xox[abp]-)[A-Za-z0-9_\-]{8,}")
 _ASN_RE = re.compile(

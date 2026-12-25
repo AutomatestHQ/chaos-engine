@@ -82,19 +82,7 @@ def _sibling_module(name: str, cache_key: str):
     module = _ce_load_module(cache_key, path)
     return module
 def _atomic_write_json(path: Path, payload: dict) -> None:
-    atomic = _sibling_module("atomic_io.py", "_ce_arch_esc_atomic_io")
-    if atomic is not None and hasattr(atomic, "atomic_write_json"):
-        atomic.atomic_write_json(path, payload)
-        return
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
-    try:
-        tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        os.replace(tmp, target)
-    finally:
-        if tmp.is_file():
-            tmp.unlink(missing_ok=True)
+    _sibling_module("atomic_io.py", "_ce_arch_esc_atomic_io").atomic_write_json(path, payload)
 def _architect_intake():
     return _sibling_module("architect_intake.py", "_ce_arch_esc_intake")
 def load_streak(project: Path, session_id: str) -> dict:

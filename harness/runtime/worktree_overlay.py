@@ -224,18 +224,8 @@ def _is_adopted_host_rel(rel: str) -> bool:
         return False
     return any(norm.startswith(prefix) for prefix in ADOPTED_HOST_PREFIXES)
 def _atomic_write_json_compat(path: Path, payload: object) -> None:
-    try:
-        from runtime import atomic_io
-        atomic_io.atomic_write_json(path, payload, indent=2, sort_keys=True)
-    except Exception:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-        try:
-            tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            os.replace(tmp, path)
-        finally:
-            if tmp.exists():
-                tmp.unlink()
+    from runtime import atomic_io
+    atomic_io.atomic_write_json(path, payload, indent=2, sort_keys=True)
 def _load_adopted_manifest(session: Path) -> dict[str, str]:
     path = _adopted_manifest_path(session)
     if path.is_symlink() or not path.is_file():

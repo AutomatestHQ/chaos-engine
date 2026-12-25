@@ -224,10 +224,8 @@ def save_skill_override(
         "notes": merged_notes,
     }
     validate_override_payload(clean, payload)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
-    tmp.write_text(_dump_yaml(payload), encoding="utf-8")
-    os.replace(tmp, path)
+    from runtime import atomic_io
+    atomic_io.atomic_write_text(path, _dump_yaml(payload), fsync=False)
     return {
         **payload,
         "override_path": path.as_posix(),

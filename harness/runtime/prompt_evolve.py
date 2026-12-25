@@ -11,10 +11,10 @@ import hashlib
 import json
 import os
 import re
-import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from runtime import atomic_io
 SCHEMA_VERSION = 1
 OP_PRIORITY = ("DELETE", "REWRITE", "MOVE_TO_REFERENCE", "ADD")
 MAX_OPS = 4
@@ -201,16 +201,7 @@ def accept_candidate(
     _save(document, project)
     return destination
 def _atomic_write_0600(path: Path, text: str) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
-    try:
-        os.chmod(tmp, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    atomic_io.atomic_write_text(path, text)
     return path
 def record_rejected_edit(entry: dict[str, Any], *, project: Path | None = None) -> Path:
     """Append rejected edit metadata externally (+0 B inside SKILL.md) with O_APPEND."""

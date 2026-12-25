@@ -961,14 +961,8 @@ def sync_grok_user_hooks(
   return {"status": "skipped", "detail": "invalid-existing-user-hook-file", "path": str(path)}
  if merged == before:
   return {"status": "healthy", "path": str(path), "changed": False}
- path.parent.mkdir(parents=True, exist_ok=True)
- temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
- try:
-  temporary.write_bytes(merged)
-  os.replace(temporary, path)
- finally:
-  with contextlib.suppress(FileNotFoundError):
-   temporary.unlink()
+ from runtime import atomic_io
+ atomic_io.atomic_write_bytes(path, merged, fsync=False, mode=0o644)
  return {"status": "healthy", "path": str(path), "changed": True}
 def sync_grok_user_plugin(
  project: Path,

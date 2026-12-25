@@ -29,20 +29,8 @@ def sha256_file(path: Path) -> str:
             h.update(chunk)
     return h.hexdigest()
 def atomic_write_bytes(path: Path, data: bytes) -> None:
-    """Write *data* via temp file + fsync + os.replace so readers never see partial bytes."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
-    try:
-        with tmp.open("wb") as handle:
-            handle.write(data); handle.flush()
-            try: os.fsync(handle.fileno())
-            except OSError: pass
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            if tmp.exists(): tmp.unlink()
-        except OSError: pass
-        raise
+    from runtime import atomic_io
+    atomic_io.atomic_write_bytes(path, data)
 def atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8") -> None:
     atomic_write_bytes(path, text.encode(encoding))
 def write_if_changed(path: Path, data: bytes) -> bool:

@@ -136,7 +136,7 @@ def strip_shell_quotes(cmd: str) -> str:
         out.append(ch)
         i += 1
     return "".join(out)
-def split_raw_shell_segments(cmd: str) -> list[str]:
+def split_raw_shell_segments(cmd: str, *, include_pipes: bool = True) -> list[str]:
     """Split *cmd* on unquoted shell operators while preserving quotes inside segments."""
     segments: list[str] = []
     buf: list[str] = []
@@ -162,8 +162,21 @@ def split_raw_shell_segments(cmd: str) -> list[str]:
             buf.append(ch)
             i += 1
             continue
-        is_amp_sep = ch == "&" and not (i > 0 and cmd[i - 1] == ">")
-        if ch in {";", "\n", "\r", "|"} or is_amp_sep:
+        if not include_pipes and (cmd.startswith("&&", i) or cmd.startswith("||", i)):
+            seg = "".join(buf).strip()
+            if seg:
+                segments.append(seg)
+            buf = []
+            i += 2
+            continue
+        is_amp_sep = (
+            include_pipes
+            and ch == "&"
+            and (i == 0 or cmd[i - 1] not in {">", "<"})
+            and (i + 1 >= n or cmd[i + 1] != ">")
+        )
+        seps = {";", "\n", "\r", "|"} if include_pipes else {";", "\n", "\r"}
+        if ch in seps or is_amp_sep:
             seg = "".join(buf).strip()
             if seg:
                 segments.append(seg)

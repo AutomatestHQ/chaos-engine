@@ -35,6 +35,14 @@ Sequence:
 5. Develop, test, and accept review 2's findings before that push.
 6. Finalize. The last push starts the final CI. Do not open a third review for a CI-only repair that only makes the failing check pass. A CI-only repair on the final watch does not start a third reviewer.
 
+### Orchestrator rules (#1283)
+
+1. `H-PR-SCOPE`: run standalone `gh pr edit` for `## Scope` before pushing new files.
+2. Zero-force-push sync: `git fetch origin && git merge --no-edit origin/main && git push`.
+3. Post-R2 fixes: route as delta re-checks to R2 (`2/2` fresh cap).
+4. Heavy-build mutex: `ps` check + `MAVEN_OPTS="-XX:ActiveProcessorCount=4..6"` + `nice -n 10..15` (`3-5` slots).
+5. `gh` bodies: use `--body-file` or single-quoted heredoc for backticks; include `retrieve: <store> used`.
+
 ### Execution, validation scope, and Learning Session confirm
 
 - **Planning vs execution:** Planning phase: ask only questions whose answer changes the plan. Execution phase (after approval): go unattended; stop only for a genuine owner decision.

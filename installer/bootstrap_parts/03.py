@@ -316,7 +316,22 @@ def run_first_run_wizard(
  caps = detect_capabilities(output)
  color_on = caps.color != "none"
  intensity = color_on or bool(caps.tty and caps.cursor)
- output.write("ChaosEngine first-run wizard\n")
+ wiz_header = [paint("ChaosEngine first-run wizard", "bold", color=color_on, intensity=intensity)]
+ wiz_banner = brand_lines(
+  width=caps.width,
+  color=color_on,
+  unicode=unicode and os.environ.get("TERM") != "dumb",
+  truecolor=caps.color == "truecolor",
+  color_level=caps.color,
+  repository=repository,
+  header=wiz_header,
+  show_mark=unicode and caps.width >= 64,
+  tty=bool(caps.tty),
+ )
+ banner_txt = "\n".join(wiz_banner)
+ output.write(banner_txt + "\n")
+ if "first-run wizard" not in banner_txt:
+  output.write(wiz_header[0] + "\n")
  output.write(_align_report("Project", str(project), color=color_on, intensity=intensity) + "\n")
  output.write(_align_report("Source", repository, color=color_on, intensity=intensity) + "\n")
  output.write("\n  " + paint("1. What gets installed", "dim", color=color_on, intensity=intensity) + "\n")

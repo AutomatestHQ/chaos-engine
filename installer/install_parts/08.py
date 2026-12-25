@@ -1260,15 +1260,19 @@ def main() -> int:
    and not getattr(args, "json", False)
    and not getattr(args, "quiet", False)
    and _stderr_is_live_tty()
+   and not os.environ.get("CI")
+   and os.environ.get("TERM") != "dumb"
   )
+  _osc_on = show_doctor_progress and not os.environ.get("NO_COLOR")
   if show_doctor_progress:
-   sys.stderr.write("\rRunning ChaosEngine doctor\u2026")
+   _doc_frame = ce_ui.caliber_osc94_progress(20, enabled=_osc_on) + "\rRunning ChaosEngine doctor\u2026"
+   sys.stderr.write(ce_ui.caliber_sync_wrap(_doc_frame, enabled=True))
    sys.stderr.flush()
   try:
    result = _command_result(args, extra)
   except KeyboardInterrupt:
    if _stderr_is_live_tty():
-    sys.stderr.write("\r\x1b[2K\x1b[?25h")
+    sys.stderr.write(ce_ui.caliber_osc94_progress(None, enabled=_osc_on) + "\r\x1b[2K\x1b[?25h")
    sys.stderr.write("ChaosEngine: interrupted (exit 130).\n")
    sys.stderr.flush()
    return 130
@@ -1281,11 +1285,11 @@ def main() -> int:
      print(user_overlay.doctor_lines(project), end="")
      return 0
    if show_doctor_progress:
-    sys.stderr.write("\r\x1b[2K")
+    sys.stderr.write(ce_ui.caliber_osc94_progress(None, enabled=_osc_on) + "\r\x1b[2K")
     sys.stderr.flush()
    return _report_blocked(args, error)
   if show_doctor_progress:
-   sys.stderr.write("\r\x1b[2K")
+   sys.stderr.write(ce_ui.caliber_osc94_progress(None, enabled=_osc_on) + "\r\x1b[2K")
    sys.stderr.flush()
   if result is _HANDLED:
    return 0

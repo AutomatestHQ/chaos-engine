@@ -1089,9 +1089,8 @@ def write_account_receipt(
   name: str(Path(command).resolve()) for name, command in commands.items()
  }
  path = project.resolve() / ACCOUNT_RECEIPT_NAME
- scratch = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
- scratch.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
- scratch.replace(path)
+ from runtime import atomic_io
+ atomic_io.atomic_write_json(path, receipt, fsync=False)
  return receipt
 def mempalace_project_palace(project: Path) -> Path:
  """Return the shared sqlite_exact palace, or the project palace outside Git."""
@@ -1847,7 +1846,5 @@ def _process_alive(pid: int) -> bool:
  return _shared_pid_alive(pid)
 def _write_index_status(project: Path, document: dict[str, object]) -> None:
  status_path, _log = mempalace_index_paths(project)
- status_path.parent.mkdir(parents=True, exist_ok=True)
- scratch = status_path.with_name(f".{status_path.name}.{os.getpid()}.tmp")
- scratch.write_text(json.dumps(document, sort_keys=True) + "\n", encoding="utf-8")
- scratch.replace(status_path)
+ from runtime import atomic_io
+ atomic_io.atomic_write_json(status_path, document, indent=None, fsync=False)

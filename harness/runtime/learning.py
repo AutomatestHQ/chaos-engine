@@ -234,17 +234,8 @@ def write_queue(state: Path, document: dict[str, object]) -> None:
     path = state / QUEUE_NAME
     if is_link_or_reparse(path):
         raise ValueError("ChaosEngine learning queue is a link or reparse point")
-    descriptor, temporary_name = tempfile.mkstemp(prefix=".queue-", suffix=".json", dir=state)
-    temporary = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(json.dumps(document, indent=2, sort_keys=True).encode("utf-8") + b"\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        if temporary.exists():
-            temporary.unlink()
+    from runtime import atomic_io
+    atomic_io.atomic_write_json(path, document, fsync=True)
 def _provenance():
     import importlib.util as _ilu
     path = Path(__file__).resolve().with_name("memory_provenance.py")

@@ -52,6 +52,12 @@ The **ChaosEngine** emblem follows the *Kingdom Come Cyborg* archetype: an **Ano
 - Keep clear space equal to `0.25w` around square marks and `0.5h` around horizontal lockups.
 - Run `python3 scripts/ci/check_caliber_brand.py` to enforce geometry, color-partition, legacy-hex absence, and `100%` SHA-256 parity across `docs/brand/` and `addons/design-skills/brand/`.
 
+## OS-Default Theme Standard (`THEME-OS-CE-E1`)
+
+- `system` default -> `light` | `dark` override; live OS listener; zero flash; WCAG 2.2 AA; `0%` Sapphire in `Chaos*`, `0%` Garnet/Titanium in `SHAFT`.
+- CLI/TUI: honor `CHAOS_ENGINE_THEME`, `COLORFGBG`, `NO_COLOR` (no `#FFFFFF` block on dark TTY). SVGs: `@media (prefers-color-scheme: light)`.
+- Matrix: `chaos-engine` (master), `chaos-control`, `chaos-terminal`, `chaos-hub`, `automatest-website`, `shafthq.github.io`, `shaft`.
+
 ## Social preview export
 
 Export [`../assets/social-preview-1280x640.svg`](../assets/social-preview-1280x640.svg) to a temporary PNG outside git so repository size stays lean:

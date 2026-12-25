@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import math
 import os
-import secrets
 import subprocess
 import sys
 import time
@@ -187,19 +186,8 @@ def orchestrator_fan_hold(
             "expires_at": ts + ttl,
             "ttl_seconds": int(ttl),
         }
-        tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{secrets.token_hex(6)}")
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-        fd = os.open(str(tmp), flags, 0o600)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(json.dumps(doc, indent=2, sort_keys=True) + "\n")
-        except BaseException:
-            try:
-                tmp.unlink()
-            except OSError:
-                pass
-            raise
-        os.replace(tmp, path)
+        from runtime import atomic_io
+        atomic_io.atomic_write_json(path, doc, fsync=False)
         return {"active": True, "path": str(path), **doc}
     if act == "release":
         removed = False
