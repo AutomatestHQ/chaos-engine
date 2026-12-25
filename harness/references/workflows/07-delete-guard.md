@@ -227,3 +227,6 @@ owned by the dedicated delete-guard PR stream. Do **not** edit
 ### Cross-repo split backup check
 
 Before deleting decoupled files, run `.chaos-engine/runtime/skill_overlay.py --verify-backup <paths...> --backup-root <overlay>` and `--validate-import-manifest <manifest.json>` to confirm regular-file SHA-256 parity at the destination before requesting a delete code.
+
+### Backup verification
+- Confirm exact target, owner approval, and destination parity before delete (`git bundle verify` + scratch restore, not exit-0 alone); prefer reversible archive/rename, dry-run batch scripts, and inspect state before retry.

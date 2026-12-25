@@ -115,6 +115,9 @@ Score each deliverable against these anchors; quote the evidence (render, check 
 - Grid-view glance test plus one projected run-through.
 - Every number sourced and confirmed by the owner.
 
+## Brand card & glyph preflight
+- Measure a one-page brand card from live assets (pixel-sampled hex, WCAG pairs, 60/30/10 budget, logo clear space, safe zones) and verify mixed-script fallback fonts via `pdffonts` before deck render.
+
 ## References
 
 None yet; sources are platform documentation and WCAG 2.2.
