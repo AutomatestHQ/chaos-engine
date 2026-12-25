@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""CI validator for Caliber Design System v2.0 (caliber-v1) brand assets (#1270).
+"""CI validator for Caliber Design System v2.0 (caliber-v1) brand assets (#1270, #1293).
 
 Enforces:
 - data-geometry="caliber-v1" on all first-party brand SVGs
 - pure M/L/H/V/Z path commands (plus <rect> tile/slit primitives)
 - 0% #005596 Sapphire in any Chaos* SVG
 - 0% #C4162A Garnet and 0% #526378 Titanium in docs/brand/shaft/*
-- 0% legacy #06080D, #10141C, #FF3B4D in migrated Caliber SVGs
+- 0% of the 32 banned legacy Caliber hexes (hex, rgb/rgba, hsl/hsla) in SVGs,
+  harness/runtime/, addons/design-skills/{scripts,rules,templates}/, and installer/
+  (outside exact auditor-blocklist entries)
+- Obsidian-first dark-mode surfaces (no #00335C background slabs/full-canvas rects)
 - docs/brand/palette.json schemaVersion == 4
-- 100% SHA-256 and viewBox manifest parity across docs/brand and addons/design-skills/brand
+- 100% bidirectional SHA-256 and viewBox manifest parity across docs/brand and
+  addons/design-skills/brand
 """
 
 from __future__ import annotations
@@ -30,15 +34,10 @@ LEGACY_HEX = (
     "#AF0505", "#FFB547", "#FFC46B", "#7FD8C4", "#4CC2FF", "#8CC8FF", "#7CC4FA",
     "#F5FDFF", "#DFF5F4", "#0EA5E9", "#14B8A6",
 )
-_DARK_SURFACE_NAVY_RE = re.compile(r"\.(?:bg|term|panel|box|box-core|pill)\s*\{[^}]*fill\s*:\s*#00335C\b", re.I)
-_LIGHT_MEDIA_RE = re.compile(r"@media\s*\(\s*prefers-color-scheme\s*:\s*light\s*\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", re.I)
-_PY_LEGACY_SCAN_ROOTS = ("harness/runtime", "addons/design-skills/scripts", "installer")
-_PY_AUDITOR_ALLOWLIST = frozenset({
-    ("addons/design-skills/scripts/surface_qc.py", "purple-blue-gradient"),
-})
 SAPPHIRE = "#005596"
 GARNET = "#C4162A"
 TITANIUM = "#526378"
+DEEP_NAVY = "#00335C"
 _PATH_CMD_RE = re.compile(r"[A-Za-z]")
 _ALLOWED_PATH_CMDS = frozenset("MLHVZ")
 _FORBIDDEN_TAGS = frozenset({"script", "foreignobject", "image", "iframe"})
@@ -46,6 +45,21 @@ _HEX_RE = re.compile(r"(?<![0-9A-Za-z])#([0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}|[0-9A-Fa-
 _RGB_RE = re.compile(r"rgba?\(\s*([0-9.]+%?)\s*[,\s]\s*([0-9.]+%?)\s*[,\s]\s*([0-9.]+%?)(?:[^)]*)\)", re.I)
 _HSL_RE = re.compile(r"hsla?\(\s*([0-9.]+)(?:deg)?\s*[,\s]\s*([0-9.]+)%\s*[,\s]\s*([0-9.]+)%(?:[^)]*)\)", re.I)
 _EXT_URI_RE = re.compile(r"https?://", re.I)
+_LIGHT_MEDIA_HDR_RE = re.compile(r"@media\s*\(\s*prefers-color-scheme\s*:\s*light\s*\)\s*\{", re.I)
+_CSS_RULE_RE = re.compile(r"([^{};]+)\{([^{}]*)\}")
+_DARK_SURFACE_CLS = frozenset({"bg", "term", "panel", "box", "box-core", "pill", "card", "navy"})
+_FILL_DECL_RE = re.compile(r"\bfill\s*:\s*([^;!}]+)", re.I)
+_CODE_SCAN_ROOTS = (
+    "harness/runtime",
+    "addons/design-skills/scripts",
+    "addons/design-skills/rules",
+    "addons/design-skills/templates",
+    "installer",
+)
+_CODE_SCAN_SUFFIXES = frozenset({".py", ".css", ".html", ".js", ".ts", ".tsx", ".jsx", ".mjs", ".svg"})
+_AUDITOR_ALLOWLIST = (
+    ("addons/design-skills/scripts/surface_qc.py", '("purple-blue-gradient",', frozenset({"#06B6D4"})),
+)
 
 
 def _chan(token: str) -> int:
@@ -72,6 +86,94 @@ def _extract_colors(text: str) -> set[str]:
         r, g, b = colorsys.hls_to_rgb(hue, lit, sat)
         out.add(f"#{int(round(r * 255)):02X}{int(round(g * 255)):02X}{int(round(b * 255)):02X}")
     return out
+
+
+def _strip_light_media(text: str) -> str:
+    """Remove @media (prefers-color-scheme: light) blocks with arbitrary brace nesting (O(N))."""
+    out: list[str] = []
+    pos = 0
+    while True:
+        m = _LIGHT_MEDIA_HDR_RE.search(text, pos)
+        if not m:
+            out.append(text[pos:])
+            break
+        out.append(text[pos : m.start()])
+        depth = 1
+        i = m.end()
+        n = len(text)
+        while i < n and depth > 0:
+            ch = text[i]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            i += 1
+        pos = i
+    return "".join(out)
+
+
+def _dim_matches(raw: str | None, expected: float | None) -> bool:
+    if not raw:
+        return False
+    val = raw.strip()
+    if val == "100%":
+        return True
+    if expected is None:
+        return False
+    try:
+        return abs(float(val) - expected) < 0.5
+    except ValueError:
+        return False
+
+
+def _audit_dark_slabs(rel: str, svg: Path, tree: ET.Element, text: str) -> list[str]:
+    findings: list[str] = []
+    dark_css = _strip_light_media(text)
+    is_dark_svg = rel.startswith("docs/assets/") or svg.name.endswith("-dark.svg") or svg.name == "installer-ignition-cockpit.svg"
+    if is_dark_svg:
+        for style_el in tree.iter():
+            if style_el.tag.rsplit("}", 1)[-1] != "style" or not style_el.text:
+                continue
+            css = _strip_light_media(style_el.text)
+            for m in _CSS_RULE_RE.finditer(css):
+                sel, body = m.group(1), m.group(2)
+                cls_hits = {c.lstrip(".").casefold() for c in re.findall(r"\.[A-Za-z0-9_-]+", sel)}
+                if not (cls_hits & _DARK_SURFACE_CLS):
+                    continue
+                for fm in _FILL_DECL_RE.finditer(body):
+                    if DEEP_NAVY in _extract_colors(fm.group(1)):
+                        findings.append(f"{rel}: dark-mode surface rule {sel.strip()!r} uses #00335C Deep Navy instead of Stealth Obsidian ladder")
+                        break
+        vb_parts = (tree.attrib.get("viewBox") or "").split()
+        vb_w = float(vb_parts[2]) if len(vb_parts) == 4 else None
+        vb_h = float(vb_parts[3]) if len(vb_parts) == 4 else None
+        for elem in tree.iter():
+            tag = elem.tag.rsplit("}", 1)[-1]
+            if tag != "rect":
+                continue
+            if not (_dim_matches(elem.attrib.get("width"), vb_w) and _dim_matches(elem.attrib.get("height"), vb_h)):
+                continue
+            fill_src = elem.attrib.get("fill", "")
+            style_src = elem.attrib.get("style", "")
+            if DEEP_NAVY in _extract_colors(fill_src) or (
+                style_src and any(DEEP_NAVY in _extract_colors(fm.group(1)) for fm in _FILL_DECL_RE.finditer(style_src))
+            ):
+                findings.append(f"{rel}: full-canvas dark <rect> uses #00335C Deep Navy instead of #0F172A Stealth Obsidian")
+        # Also catch non-emblem inline Deep Navy rects >= 20% of canvas (outside white tiles)
+        if vb_w and vb_h and svg.name == "installer-ignition-cockpit.svg":
+            canvas_area = vb_w * vb_h
+            for elem in tree.iter():
+                if elem.tag.rsplit("}", 1)[-1] != "rect":
+                    continue
+                try:
+                    rw = float(elem.attrib.get("width", "0"))
+                    rh = float(elem.attrib.get("height", "0"))
+                except ValueError:
+                    continue
+                if rw * rh >= 0.01 * canvas_area and DEEP_NAVY in _extract_colors(elem.attrib.get("fill", "")):
+                    findings.append(f"{rel}: dark surface badge/slab <rect> uses #00335C Deep Navy")
+    del dark_css
+    return findings
 
 
 def _audit_svg_tree(svg: Path, root: Path, *, check_mlhvz: bool, is_shaft: bool) -> list[str]:
@@ -117,7 +219,7 @@ def _audit_svg_tree(svg: Path, root: Path, *, check_mlhvz: bool, is_shaft: bool)
     colors = _extract_colors("\n".join(color_chunks))
     for legacy in LEGACY_HEX:
         if legacy in colors:
-            findings.append(f"{rel}: legacy Quantum Mandate hex {legacy} found")
+            findings.append(f"{rel}: legacy Caliber v2.0 hex {legacy} found")
     if is_shaft:
         if GARNET in colors:
             findings.append(f"{rel}: forbidden Cyber Garnet {GARNET} in SHAFT asset")
@@ -125,19 +227,7 @@ def _audit_svg_tree(svg: Path, root: Path, *, check_mlhvz: bool, is_shaft: bool)
             findings.append(f"{rel}: forbidden Anodized Titanium {TITANIUM} in SHAFT asset")
     elif SAPPHIRE in colors:
         findings.append(f"{rel}: forbidden Krypton Sapphire {SAPPHIRE} in Chaos* asset")
-    # Dark-mode surface classes & full-canvas dark rects must use Stealth Obsidian (#0F172A/#162033/#1E293B), not Deep Navy (#00335C).
-    if rel.startswith("docs/assets/"):
-        dark_css = _LIGHT_MEDIA_RE.sub("", text)
-        if _DARK_SURFACE_NAVY_RE.search(dark_css):
-            findings.append(f"{rel}: dark-mode surface rule uses #00335C Deep Navy instead of Stealth Obsidian ladder")
-    if svg.name.endswith("-dark.svg"):
-        vb_parts = (tree.attrib.get("viewBox") or "").split()
-        vb_w = vb_parts[2] if len(vb_parts) == 4 else ""
-        vb_h = vb_parts[3] if len(vb_parts) == 4 else ""
-        for elem in tree:
-            if elem.tag.rsplit("}", 1)[-1] == "rect" and elem.attrib.get("width") == vb_w and elem.attrib.get("height") == vb_h:
-                if str(elem.attrib.get("fill") or "").upper() == "#00335C":
-                    findings.append(f"{rel}: full-canvas dark <rect> uses #00335C Deep Navy instead of #0F172A Stealth Obsidian")
+    findings.extend(_audit_dark_slabs(rel, svg, tree, text))
     return findings
 
 
@@ -177,7 +267,7 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
         is_shaft = svg.relative_to(brand_dir).parts[0] == "shaft"
         findings.extend(_audit_svg_tree(svg, root, check_mlhvz=True, is_shaft=is_shaft))
 
-    # 3. Migrated docs/assets SVGs must pass full XML/color/security audit too
+    # 3. Migrated docs/assets SVGs must pass full XML/color/security/dark-slab audit too
     assets_dir = root / "docs" / "assets"
     if assets_dir.is_dir():
         for svg in sorted(assets_dir.glob("*.svg")):
@@ -221,14 +311,16 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
         for unlisted in sorted(disk_svgs - manifest_svgs):
             findings.append(f"brand-manifest: unlisted SVG docs/brand/{unlisted}")
 
-    # 5. addons/design-skills/brand 100% SHA-256 parity with docs/brand
+    # 5. addons/design-skills/brand 100% bidirectional SHA-256 parity with docs/brand
     pack_manifest_path = pack_dir / "MANIFEST.json"
     if not pack_manifest_path.is_file():
         findings.append("missing addons/design-skills/brand/MANIFEST.json")
     else:
         pack_manifest = json.loads(pack_manifest_path.read_text(encoding="utf-8"))
+        listed_pack: set[str] = set()
         for row in pack_manifest.get("files") or []:
-            name = row.get("path", "")
+            name = Path(str(row.get("path") or "")).as_posix()
+            listed_pack.add(name)
             p_file = pack_dir / name
             d_file = brand_dir / name
             if not p_file.is_file() or not d_file.is_file():
@@ -240,20 +332,34 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
                 findings.append(f"design-skills/brand byte mismatch with docs/brand/{name}")
             if hashlib.sha256(p_bytes).hexdigest() != row.get("sha256"):
                 findings.append(f"design-skills/brand MANIFEST.json sha256 mismatch for {name}")
+        disk_pack = {
+            p.relative_to(pack_dir).as_posix()
+            for p in pack_dir.rglob("*")
+            if p.is_file() and p.name != "MANIFEST.json"
+        }
+        for unlisted in sorted(disk_pack - listed_pack):
+            findings.append(f"design-skills/brand: unlisted file addons/design-skills/brand/{unlisted}")
 
-    # 6. Runtime, design-QC scripts, and installer Python modules (zero legacy hex leaks outside explicit auditor blocklists)
+    # 6. Runtime, design-QC scripts/rules/templates, and installer source scan (hex, rgb/rgba, hsl/hsla)
     legacy_set = set(LEGACY_HEX)
-    for rel_dir in _PY_LEGACY_SCAN_ROOTS:
+    for rel_dir in _CODE_SCAN_ROOTS:
         scan_dir = root / rel_dir
         if not scan_dir.is_dir():
             continue
-        for py in sorted(scan_dir.rglob("*.py")):
-            rel = py.relative_to(root).as_posix()
-            for lineno, line in enumerate(py.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
-                found = sorted({f"#{m.group(1).upper()[:6]}" for m in _HEX_RE.finditer(line)} & legacy_set)
+        for src in sorted(scan_dir.rglob("*")):
+            if not src.is_file() or src.suffix not in _CODE_SCAN_SUFFIXES:
+                continue
+            rel = src.relative_to(root).as_posix()
+            for lineno, line in enumerate(src.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+                found = sorted(_extract_colors(line) & legacy_set)
                 if not found:
                     continue
-                if any(path == rel and marker in line for path, marker in _PY_AUDITOR_ALLOWLIST):
+                stripped = line.lstrip()
+                allowed = any(
+                    path == rel and stripped.startswith(prefix) and set(found) <= allow_hex
+                    for path, prefix, allow_hex in _AUDITOR_ALLOWLIST
+                )
+                if allowed:
                     continue
                 findings.append(f"{rel}:{lineno}: legacy Caliber hex {found} found")
 
