@@ -184,7 +184,7 @@ def build_redaction_css(selectors: list[str] | None = None) -> str:
     joined = ", ".join(dict.fromkeys(targets))
     return (
         f"{joined} {{ filter: blur(10px) !important; color: transparent !important; "
-        "text-shadow: 0 0 8px rgba(242,247,255,0.6) !important; background: #10141C !important; }"
+        "text-shadow: 0 0 8px rgba(203,213,225,0.6) !important; background: #0F172A !important; }"
     )
 def scrub_pii(text: str, extra_secrets: set[str] | None = None) -> str:
     """Scrub emails, resolved env secrets, and bearer/API tokens from persisted text."""

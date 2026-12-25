@@ -47,5 +47,24 @@ class BrandManifestTests(unittest.TestCase):
    svg.write_text(svg.read_text(encoding="utf-8") + "<!-- tamper -->\n", encoding="utf-8")
    findings = SR.audit_brand_manifest(fake)
    self.assertTrue(any("sha256 mismatch" in f for f in findings), findings)
+ def test_check_caliber_brand_enforces_32_hex_and_obsidian_dark_surfaces(self) -> None:
+  cb = _load("ce_caliber_brand_test", ROOT / "scripts" / "ci" / "check_caliber_brand.py")
+  self.assertEqual([], cb.audit_caliber_brand(ROOT))
+  with tempfile.TemporaryDirectory() as td:
+   fake = Path(td)
+   shutil.copytree(ROOT / "docs", fake / "docs")
+   shutil.copytree(ROOT / "addons" / "design-skills" / "brand", fake / "addons" / "design-skills" / "brand")
+   (fake / "harness" / "runtime").mkdir(parents=True)
+   (fake / "harness" / "runtime" / "leak.py").write_text('BG = "#10141C"\n', encoding="utf-8")
+   (fake / "docs" / "assets" / "social-preview-1280x640.svg").write_text(
+    (fake / "docs" / "assets" / "social-preview-1280x640.svg").read_text(encoding="utf-8").replace("#1E293B", "#00335C", 1),
+    encoding="utf-8",
+   )
+   dark_svg = fake / "docs" / "brand" / "symbol-dark.svg"
+   dark_svg.write_text(dark_svg.read_text(encoding="utf-8").replace("#0F172A", "#00335C", 1), encoding="utf-8")
+   findings = cb.audit_caliber_brand(fake)
+   self.assertTrue(any("leak.py:1" in f and "#10141C" in f for f in findings), findings)
+   self.assertTrue(any("social-preview-1280x640.svg" in f and "Deep Navy" in f for f in findings), findings)
+   self.assertTrue(any("symbol-dark.svg" in f and "full-canvas" in f for f in findings), findings)
 if __name__ == "__main__":
  unittest.main()

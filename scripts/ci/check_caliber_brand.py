@@ -23,7 +23,19 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-LEGACY_HEX = ("#06080D", "#10141C", "#FF3B4D")
+LEGACY_HEX = (
+    "#06080D", "#10141C", "#161C28", "#F2F7FF", "#FF3B4D", "#2F7DFF", "#61D4FF",
+    "#1B5FD6", "#0A6FBF", "#0060A8", "#006EC0", "#0162AB", "#00E5FF", "#474747",
+    "#484848", "#083344", "#06B6D4", "#0B1220", "#07111F", "#102A31", "#00263F",
+    "#AF0505", "#FFB547", "#FFC46B", "#7FD8C4", "#4CC2FF", "#8CC8FF", "#7CC4FA",
+    "#F5FDFF", "#DFF5F4", "#0EA5E9", "#14B8A6",
+)
+_DARK_SURFACE_NAVY_RE = re.compile(r"\.(?:bg|term|panel|box|box-core|pill)\s*\{[^}]*fill\s*:\s*#00335C\b", re.I)
+_LIGHT_MEDIA_RE = re.compile(r"@media\s*\(\s*prefers-color-scheme\s*:\s*light\s*\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", re.I)
+_PY_LEGACY_SCAN_ROOTS = ("harness/runtime", "addons/design-skills/scripts", "installer")
+_PY_AUDITOR_ALLOWLIST = frozenset({
+    ("addons/design-skills/scripts/surface_qc.py", "purple-blue-gradient"),
+})
 SAPPHIRE = "#005596"
 GARNET = "#C4162A"
 TITANIUM = "#526378"
@@ -113,6 +125,19 @@ def _audit_svg_tree(svg: Path, root: Path, *, check_mlhvz: bool, is_shaft: bool)
             findings.append(f"{rel}: forbidden Anodized Titanium {TITANIUM} in SHAFT asset")
     elif SAPPHIRE in colors:
         findings.append(f"{rel}: forbidden Krypton Sapphire {SAPPHIRE} in Chaos* asset")
+    # Dark-mode surface classes & full-canvas dark rects must use Stealth Obsidian (#0F172A/#162033/#1E293B), not Deep Navy (#00335C).
+    if rel.startswith("docs/assets/"):
+        dark_css = _LIGHT_MEDIA_RE.sub("", text)
+        if _DARK_SURFACE_NAVY_RE.search(dark_css):
+            findings.append(f"{rel}: dark-mode surface rule uses #00335C Deep Navy instead of Stealth Obsidian ladder")
+    if svg.name.endswith("-dark.svg"):
+        vb_parts = (tree.attrib.get("viewBox") or "").split()
+        vb_w = vb_parts[2] if len(vb_parts) == 4 else ""
+        vb_h = vb_parts[3] if len(vb_parts) == 4 else ""
+        for elem in tree:
+            if elem.tag.rsplit("}", 1)[-1] == "rect" and elem.attrib.get("width") == vb_w and elem.attrib.get("height") == vb_h:
+                if str(elem.attrib.get("fill") or "").upper() == "#00335C":
+                    findings.append(f"{rel}: full-canvas dark <rect> uses #00335C Deep Navy instead of #0F172A Stealth Obsidian")
     return findings
 
 
@@ -215,6 +240,22 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
                 findings.append(f"design-skills/brand byte mismatch with docs/brand/{name}")
             if hashlib.sha256(p_bytes).hexdigest() != row.get("sha256"):
                 findings.append(f"design-skills/brand MANIFEST.json sha256 mismatch for {name}")
+
+    # 6. Runtime, design-QC scripts, and installer Python modules (zero legacy hex leaks outside explicit auditor blocklists)
+    legacy_set = set(LEGACY_HEX)
+    for rel_dir in _PY_LEGACY_SCAN_ROOTS:
+        scan_dir = root / rel_dir
+        if not scan_dir.is_dir():
+            continue
+        for py in sorted(scan_dir.rglob("*.py")):
+            rel = py.relative_to(root).as_posix()
+            for lineno, line in enumerate(py.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+                found = sorted({f"#{m.group(1).upper()[:6]}" for m in _HEX_RE.finditer(line)} & legacy_set)
+                if not found:
+                    continue
+                if any(path == rel and marker in line for path, marker in _PY_AUDITOR_ALLOWLIST):
+                    continue
+                findings.append(f"{rel}:{lineno}: legacy Caliber hex {found} found")
 
     return findings
 
