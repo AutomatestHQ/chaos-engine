@@ -504,11 +504,19 @@ def _run_bundled_install(args) -> int:
 
 def apply_install_flags(args) -> dict[str, str | None]:
  """Copy one-liner flags into the environment the download plan already reads."""
- global _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, _DERIVED_VERSION_STATE_STACK
+ global _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, _DERIVED_VERSION_STATE_STACK, _CE_UI_SOURCE_ROOT
  previous: dict[str, str | None] = {}
  _DERIVED_VERSION_STATE_STACK.append(
  (_EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP)
  )
+ src_arg = getattr(args, "source", None)
+ if src_arg is not None:
+  try:
+   sp = Path(src_arg)
+   if sp.is_dir() and not sp.is_symlink():
+    _CE_UI_SOURCE_ROOT = sp.resolve()
+  except OSError:
+   pass
 
  def assign(key: str, value: str | None) -> None:
   if key not in previous:

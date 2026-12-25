@@ -91,6 +91,26 @@ class OfflineBundleTest(unittest.TestCase):
    self.assertFalse(any(k.startswith("dist/")for k in manifest["files"]))
    _,commit=INSTALL.extract_bundle(bundle,Path(temporary)/"unpacked")
    self.assertEqual(COMMIT,commit)
+ def test_bundle_and_user_manifest_stamp_derived_version(self):
+  import json
+  from runtime import upgrade_manifest
+  with tempfile.TemporaryDirectory()as temporary:
+   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_DERIVED_VERSION":"2.20261225.7"}):
+    bundle=INSTALL.build_bundle(SOURCE,COMMIT,Path(temporary)/"ver.zip")
+   with zipfile.ZipFile(bundle)as zf:
+    manifest=json.loads(zf.read("chaos-engine-bundle.json"))
+    self.assertEqual("2.20261225.7",manifest["version"])
+    self.assertEqual("2.20261225.7",zf.read("VERSION").decode("utf-8").strip())
+   unpacked,_=INSTALL.extract_bundle(bundle,Path(temporary)/"out")
+   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_DERIVED_VERSION":""}):
+    self.assertEqual("2.20261225.7",INSTALL.resolved_source_version(unpacked))
+   ov=Path(temporary)/"overlay"
+   ov.mkdir()
+   (ov/"VERSION").write_text("2.20261223.22\n",encoding="utf-8")
+   (ov/"manifest.json").write_text(json.dumps({"source":{"version":"2.20261225.7"}}),encoding="utf-8")
+   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_DERIVED_VERSION":""}):
+    self.assertEqual("2.20261225.7",INSTALL.resolved_source_version(ov))
+   self.assertEqual("2.20261225.7",upgrade_manifest._detect_installed_version(ov))
 class _Response(io.BytesIO):
  headers:dict={}
  def __enter__(self):

@@ -368,9 +368,50 @@ def _shim_tokenizers_truncation() -> None:
             return set_trunc(max_length=max_length, stride=stride, strategy=strategy, direction=direction)
         return None
     _Tokenizer.enable_truncation = _enable_truncation  # type: ignore[attr-defined]
+DEFAULT_MAX_MINE_FILE_BYTES = 2 * 1024 * 1024
+_SKIP_MINE_SUFFIXES = (".min.js", ".min.mjs", ".min.cjs", ".min.css", ".bundle.js", ".chunk.js", ".js.map", ".css.map")
+def _max_mine_file_bytes() -> int:
+    raw = (os.environ.get("CHAOS_ENGINE_MEMPALACE_MAX_FILE_BYTES") or "").strip()
+    return int(raw) if raw.isdigit() and int(raw) >= 1024 else DEFAULT_MAX_MINE_FILE_BYTES
+def should_skip_mine_file(path: Path, *, max_bytes: int | None = None) -> bool:
+    """Skip minified bundles, sourcemaps, oversized files, and binary NUL-byte blobs."""
+    limit = _max_mine_file_bytes() if max_bytes is None else max_bytes
+    if path.name.lower().endswith(_SKIP_MINE_SUFFIXES):
+        return True
+    try:
+        if path.stat().st_size > limit:
+            return True
+        with path.open("rb") as fh:
+            return b"\x00" in fh.read(4096)
+    except OSError:
+        return True
+def install_scan_filters() -> bool:
+    """Cap MemPalace file scan size and skip minified/binary files before mining."""
+    import importlib
+    try:
+        miner = importlib.import_module("mempalace.miner")
+    except ImportError:
+        return False
+    max_bytes = _max_mine_file_bytes()
+    cur_max = getattr(miner, "MAX_FILE_SIZE", None)
+    if isinstance(cur_max, int) and cur_max > max_bytes:
+        miner.MAX_FILE_SIZE = max_bytes
+    original = getattr(miner, "scan_project", None)
+    if not callable(original) or getattr(original, "chaos_engine_scan_filter", False):
+        return False
+    def filtered_scan_project(*args, **kwargs):
+        return [p for p in original(*args, **kwargs) if not should_skip_mine_file(Path(p), max_bytes=max_bytes)]
+    filtered_scan_project.chaos_engine_scan_filter = True
+    filtered_scan_project.chaos_engine_original = original
+    miner.scan_project = filtered_scan_project
+    return True
 def install() -> bool:
     """Patch MemPalace in this process; False (unpatched) for any unexpected shape."""
     _shim_tokenizers_truncation()
+    try:
+        install_scan_filters()
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError):
+        pass
     try:
         install_collection_route()
     except (ImportError, OSError, RuntimeError, TypeError, ValueError):

@@ -189,5 +189,33 @@ class ThermalAndConcurrencyGuard801Test(unittest.TestCase):
         polls = shim.thermal_guard_wait(pause_c=88.0, resume_c=78.0, sleep_fn=slept.append, temp_fn=lambda: next(temps))
         self.assertEqual(2, polls)
         self.assertEqual([2.0, 2.0], slept)
+    def test_scan_filters_skip_minified_oversized_and_binary(self) -> None:
+        import types
+        shim = _load("mempalace_fast_mine")
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            good = root / "app.py"
+            good.write_text("print(1)\n", encoding="utf-8")
+            minified = root / "bundle.min.js"
+            minified.write_text("var a=1;", encoding="utf-8")
+            smap = root / "app.js.map"
+            smap.write_text("{}", encoding="utf-8")
+            big = root / "dump.json"
+            big.write_bytes(b"a" * 2048)
+            nul = root / "fake.txt"
+            nul.write_bytes(b"hi\x00bin")
+            self.assertFalse(shim.should_skip_mine_file(good, max_bytes=1024))
+            for bad in (minified, smap, big, nul):
+                self.assertTrue(shim.should_skip_mine_file(bad, max_bytes=1024), bad.name)
+            fake_miner = types.SimpleNamespace(
+                MAX_FILE_SIZE=500 * 1024 * 1024,
+                scan_project=lambda *_a, **_k: [good, minified, smap, big, nul],
+            )
+            with unittest.mock.patch.dict(sys.modules, {"mempalace.miner": fake_miner}):
+                with unittest.mock.patch.dict("os.environ", {"CHAOS_ENGINE_MEMPALACE_MAX_FILE_BYTES": "1024"}):
+                    self.assertTrue(shim.install_scan_filters())
+                    self.assertEqual(1024, fake_miner.MAX_FILE_SIZE)
+                    self.assertEqual([good], fake_miner.scan_project(str(root)))
+                    self.assertFalse(shim.install_scan_filters())
 if __name__ == "__main__":
     unittest.main()

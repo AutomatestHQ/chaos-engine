@@ -1795,7 +1795,7 @@ def parser() -> argparse.ArgumentParser:
  result = argparse.ArgumentParser(description=__doc__)
  result.add_argument("--project", type=Path, default=Path.cwd())
  result.add_argument("--preflight", action="store_true", help="Run stage-0 checks and exit.")
- result.add_argument("--repository", required=True, type=normalize_repository)
+ result.add_argument("--repository", default=os.environ.get("CHAOS_ENGINE_REPOSITORY") or "AutomatestHQ/chaos-engine", type=normalize_repository)
  options, _config = _load_install_catalog()
  options.add_install_flags(result, entry="bootstrap")
  result.epilog = (

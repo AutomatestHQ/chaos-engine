@@ -24,8 +24,19 @@ def _ignition():
         from runtime import ce_ui_ignition as mod
         return mod
     except ImportError:
-        from hooks import _part_loader
-        return _part_loader.load_module("ce_ui_ignition", Path(__file__).resolve().with_name("ce_ui_ignition.py"), cache=True)
+        import importlib.util, sys
+        p = Path(__file__).resolve().with_name("ce_ui_ignition.py")
+        if "ce_ui_ignition" in sys.modules: return sys.modules["ce_ui_ignition"]
+        if p.is_symlink(): raise ImportError("symlink ce_ui_ignition.py")
+        spec = importlib.util.spec_from_file_location("ce_ui_ignition", p)
+        if spec is None or spec.loader is None: raise ImportError("ce_ui_ignition")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["ce_ui_ignition"] = mod
+        try: spec.loader.exec_module(mod)
+        except BaseException:
+            sys.modules.pop("ce_ui_ignition", None)
+            raise
+        return mod
 def detect_tier(environ: Mapping[str, str] | None = None, *, stream: object | None = None, tty: bool | None = None) -> str:
     return _ignition().detect_emblem_tier_name(environ, stream=stream, tty=tty)
 def render_kitty() -> str:
@@ -33,7 +44,7 @@ def render_kitty() -> str:
 def render_iterm2() -> str:
     return _ignition().encode_iterm2_image(base64.b64decode(EMBLEM_PNG_B64), width=9)
 def render_sixel() -> str:
-    return _ignition().encode_sixel_stub(compact_header=True, raster_band="#0!32~-#1!10~#2!12~#3!10~")
+    return _ignition().encode_sixel_stub(compact_header=False, raster_band="#0!32~-#1!10~#2!12~#3!10~")
 def render_quadrant24(environ: Mapping[str, str] | None = None, *, dark_bg: bool | None = None) -> str:
     return "\n".join(_ignition().render_quadrant_theme_grid(QUADRANT_GRID, _FG, environ=environ, dark_bg=dark_bg))
 def render_emblem(environ: Mapping[str, str] | None = None, *, tier: str | None = None, stream: object | None = None, tty: bool | None = None) -> str:

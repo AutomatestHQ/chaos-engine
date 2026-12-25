@@ -66,6 +66,16 @@ def write_install_manifest(path: Path, *, scope: str, commit: str, version: str,
     atomic_write_text(path, json.dumps(doc, indent=2, sort_keys=True) + "\n")
     return True
 def _detect_installed_version(root: Path) -> str:
+    mf = root / "manifest.json"
+    if mf.is_file() and not mf.is_symlink():
+        try:
+            doc = json.loads(mf.read_text(encoding="utf-8"))
+            src = doc.get("source") if isinstance(doc, dict) else None
+            ver = src.get("version") if isinstance(src, dict) else None
+            if isinstance(ver, str) and ver.strip():
+                return ver.strip()
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            pass
     vf = root / "VERSION"
     if vf.is_file() and not vf.is_symlink():
         try: return vf.read_text(encoding="utf-8").strip()

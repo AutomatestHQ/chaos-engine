@@ -149,7 +149,7 @@ def test_wide_wordmark_and_hidpi_engine_match_generator() -> None:
  assert "\x1b" not in hidpi.render_emblem(non_tty_env, tty=False)
  assert "\x1b_G" in hidpi.render_emblem(tier="kitty")
  assert "\x1b]1337;File=" in hidpi.render_emblem(tier="iterm2")
- assert "\x1bPq" in hidpi.render_emblem(tier="sixel")
+ assert "\x1bP0;1;q" in hidpi.render_emblem(tier="sixel")
  assert "38;2;196;22;42m" in hidpi.render_emblem(tier="quadrant24")
  assert MARK.main(["--check"]) == 0
  assert CALIBER_CHECK.main([]) == 0

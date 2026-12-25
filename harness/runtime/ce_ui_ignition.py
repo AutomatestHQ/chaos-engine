@@ -79,6 +79,15 @@ def _probe_kitty_tty(timeout_ms: int = 25) -> bool:
             except OSError: pass
 
 
+_TRUECOLOR_TERM_PROGRAMS = frozenset({"vscode", "warpterminal", "alacritty", "hyper", "tabby", "rio", "contour", "konsole", "ghostty", "wezterm", "iterm.app"})
+def _is_truecolor_terminal(env) -> bool:
+    ct = (env.get("COLORTERM") or "").lower()
+    if "truecolor" in ct or "24bit" in ct or env.get("WT_SESSION") is not None or env.get("KONSOLE_VERSION"):
+        return True
+    vte = (env.get("VTE_VERSION") or "").strip()
+    if vte.isascii() and vte.isdigit() and int(vte) >= 5000:
+        return True
+    return (env.get("TERM_PROGRAM") or "").casefold() in _TRUECOLOR_TERM_PROGRAMS
 def detect_display_caps(*, environ: dict[str, str] | None = None, probe: bool = True) -> DisplayCaps:
     env = os.environ if environ is None else environ
     cols = shutil.get_terminal_size((80, 24)).columns
@@ -87,8 +96,8 @@ def detect_display_caps(*, environ: dict[str, str] | None = None, probe: bool = 
     if bool(env.get("NO_COLOR")) or term == "dumb" or env.get("CHAOS_ENGINE_COLOR") == "never" or bool(env.get("CI")) or env.get("CHAOS_ENGINE_JSON") == "1":
         return DisplayCaps(5, cols, compact, False, False, False)
     vt_ok = _enable_windows_vt()
-    in_tmux, colorterm, prog = bool(env.get("TMUX")), (env.get("COLORTERM") or "").lower(), (env.get("TERM_PROGRAM") or "").casefold()
-    truecolor = vt_ok and ("truecolor" in colorterm or "24bit" in colorterm or env.get("WT_SESSION") is not None)
+    in_tmux, prog = bool(env.get("TMUX")), (env.get("TERM_PROGRAM") or "").casefold()
+    truecolor = vt_ok and _is_truecolor_terminal(env)
     osc94 = bool(env.get("WT_SESSION") or prog in {"wezterm", "ghostty"})
     if not in_tmux and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty" or (probe and _probe_kitty_tty())):
         return DisplayCaps(1, cols, compact, True, True, osc94)

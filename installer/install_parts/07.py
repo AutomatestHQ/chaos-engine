@@ -793,12 +793,23 @@ def source_version(source_root: Path | None = None) -> str:
     if derived:
         return derived
     return static
+def _manifest_source_version(root: Path) -> str:
+    for rel in ("manifest.json", ".chaos-engine/manifest.json"):
+        try:
+            doc = json.loads((root / rel).read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            continue
+        src = doc.get("source") if isinstance(doc, dict) else None
+        ver = src.get("version") if isinstance(src, dict) else None
+        if valid_commit_version(ver):
+            return str(ver).strip()
+    return ""
 def resolved_source_version(source: Path) -> str:
     """Version recorded in ``manifest.source.version``; payload bytes stay untouched.
 
     A non-empty legacy pin is authoritative. Otherwise the version derived for
     the installed commit wins (override, then a full-history ``derive(HEAD)``);
-    a commit-date VERSION file is only the fallback when nothing derives (#475).
+    a manifest stamp beats a raw VERSION fallback (#475).
     """
     root = Path(source)
     static = _version_file_text(root)
@@ -810,6 +821,9 @@ def resolved_source_version(source: Path) -> str:
     derived = _local_git_version(root)
     if derived:
         return derived
+    stamped = _manifest_source_version(root)
+    if stamped:
+        return stamped
     return static or commit_version_or_none(root) or ""
 def _read_installed_version(overlay: Path) -> str:
     """Recorded installed version, preferring the manifest over the payload copy."""
@@ -1133,6 +1147,8 @@ def build_bundle(source: Path, commit: str, output: Path) -> Path:
     source = Path(source).resolve()
     source_files(source)  # same source validation as install
     output = Path(output).resolve()
+    bundle_ver = derived_version_override() or commit_version_or_none(source, ref=commit) or resolved_source_version(source)
+    stamp_ver = bundle_ver if valid_commit_version(bundle_ver) else ""
     files: dict[str, str] = {}
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ce-bundle-") as tmp_dir:
@@ -1147,9 +1163,18 @@ def build_bundle(source: Path, commit: str, output: Path) -> Path:
                 if relative.parts[:1] == ("dist",) or path.resolve() == output:
                     continue
                 reject_link_or_reparse(path)
-                files[relative.as_posix()] = file_sha256(path)
-                archive.write(path, relative.as_posix())
-            archive.writestr(BUNDLE_MANIFEST, json.dumps({"commit": commit, "files": files}, indent=2, sort_keys=True))
+                rel_posix = relative.as_posix()
+                if stamp_ver and rel_posix == "VERSION":
+                    ver_bytes = (stamp_ver + "\n").encode("utf-8")
+                    files[rel_posix] = hashlib.sha256(ver_bytes).hexdigest()
+                    archive.writestr(rel_posix, ver_bytes)
+                    continue
+                files[rel_posix] = file_sha256(path)
+                archive.write(path, rel_posix)
+            manifest_doc: dict[str, object] = {"commit": commit, "files": files}
+            if stamp_ver:
+                manifest_doc["version"] = stamp_ver
+            archive.writestr(BUNDLE_MANIFEST, json.dumps(manifest_doc, indent=2, sort_keys=True))
         shutil.move(str(staged_zip), str(output))
     return output
 def extract_bundle(bundle: Path, destination: Path) -> tuple[Path, str]:

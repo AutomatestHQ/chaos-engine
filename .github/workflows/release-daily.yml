@@ -60,7 +60,7 @@ jobs:
                   ver = f"{p}.{int(i) + 1}"
           d = Path(os.environ.get("RUNNER_TEMP") or tempfile.mkdtemp(prefix="ce-release-")) / "dist"; d.mkdir(parents=True, exist_ok=True)
           b = d / f"chaos-engine-{ver}.zip"
-          subprocess.check_call([sys.executable, "install.py", "bundle", "--source", ".", "--commit", sha, "--output", str(b)])
+          subprocess.check_call([sys.executable, "install.py", "bundle", "--source", ".", "--commit", sha, "--output", str(b)], env={**os.environ, "CHAOS_ENGINE_DERIVED_VERSION": ver})
           dig = hashlib.sha256(b.read_bytes()).hexdigest()
           sf = d / f"chaos-engine-{ver}.zip.sha256"; sf.write_text(f"{dig}  {b.name}\n", encoding="utf-8")
           subj = subprocess.check_output(["git", "log", "--format=%s (%an)", f"{lt}..HEAD" if lt else "HEAD"], text=True).splitlines()

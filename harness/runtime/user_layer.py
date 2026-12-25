@@ -1454,7 +1454,12 @@ def install_user_layer(
     if not receipt_path.is_file() or receipt_path.read_text(encoding="utf-8") != new_receipt_text:
         atomic_write_text(receipt_path, new_receipt_text)
     ver_file = payload / "VERSION"
-    version_str = ver_file.read_text(encoding="utf-8").strip() if ver_file.is_file() else ""
+    raw_ver = ver_file.read_text(encoding="utf-8").strip() if ver_file.is_file() else ""
+    try:
+        from runtime.version_resolver import resolve_version
+        version_str = resolve_version(Path(source), embedded_fallback=raw_ver).version or raw_ver
+    except Exception:
+        version_str = raw_ver
     record_user_manifest_and_report(data_root=data, project=Path(project), state_root=state_dir(), commit=commit, previous_commit=previous_commit, version_str=version_str, records=records, kept_edited=kept_edited, healed=healed)
     if not defer_cleanup:
         finalize_user_layer_upgrade(home=home, data_root=data, commit=commit, previous_commit=previous_commit)
