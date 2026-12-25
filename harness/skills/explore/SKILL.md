@@ -26,8 +26,7 @@ Commands:
 - Onboarding new or unfamiliar repositories: [codebase-onboarding.md](references/codebase-onboarding.md)
 - Shared multi-repo brain creation (any N repositories): [shared-multi-repo-brain.md](references/shared-multi-repo-brain.md)
 - Recovery evidence & unknowns ledger: [recovery-evidence.md](references/recovery-evidence.md) (label recovered claims `observed`, `derived`, or `inferred` with source and coverage)
-- Deterministic docs & dependency hydrator (0 network I/O): `scripts/readknit_hydrator.py`
-- CodeGraph governor: `scripts/codegraph_cleanroom_governor.py`
+- Scripts (stdlib, 0 net): `scripts/readknit_hydrator.py`, `scripts/codegraph_cleanroom_governor.py`
 
 `overlay.commit` defaults to false. `overlay.vault_mode` defaults to true. `freshness.maxAgeDays` defaults to 30. There is no live model call.
 
