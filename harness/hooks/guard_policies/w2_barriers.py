@@ -279,7 +279,11 @@ def _extract_cmd_substs(text):
     c=text[j]
     if iq=="'":
      if c=="'":iq=""
+    elif iq=="$'":
+     if c=="\\" and j+1<n:j+=2;continue
+     if c=="'":iq=""
     elif c=="\\" and j+1<n:j+=2;continue
+    elif not iq and text[j:j+2]=="$'":iq="$'";j+=2;continue
     elif c=='"':iq="" if iq=='"' else '"'
     elif c=="'" and not iq:iq="'"
     elif not iq:
@@ -790,7 +794,11 @@ def _extract_heredoc_substs(body):
     c=body[j]
     if iq=="'":
      if c=="'":iq=""
+    elif iq=="$'":
+     if c=="\\" and j+1<n:j+=2;continue
+     if c=="'":iq=""
     elif c=="\\" and j+1<n:j+=2;continue
+    elif not iq and body[j:j+2]=="$'":iq="$'";j+=2;continue
     elif c=='"':iq="" if iq=='"' else '"'
     elif c=="'" and not iq:iq="'"
     elif not iq:

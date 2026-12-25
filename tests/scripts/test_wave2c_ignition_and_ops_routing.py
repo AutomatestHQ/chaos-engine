@@ -269,6 +269,8 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
             "cat <<EOF\n$(case x in x) mvn test; case y in y) echo ok;; esac;; esac)\nEOF",
             "cat <<EOF\n$(case x in x) echo 'a)b' && mvn test;; esac)\nEOF",
             "cat <<EOF\n$(case 'a)b' in a) echo ok;; 'a)b') mvn test;; esac)\nEOF",
+            "cat <<EOF\n$(case $'a\\'b)' in a) echo ok;; $'a\\'b)') mvn test;; esac)\nEOF",
+            "cat <<EOF\n$(echo $'a\\'b)' && mvn test)\nEOF",
             "echo '<<' # \\\nmvn test",
             "echo 'foo\\\nbar'\nmvn test",
             "bash <<'EOF'\nmvn test\nEOF",
