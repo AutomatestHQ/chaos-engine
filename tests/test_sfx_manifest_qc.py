@@ -111,6 +111,46 @@ class TestSfxManifestQc(unittest.TestCase):
             self.assertEqual(res["status"], "fail")
             self.assertTrue(any("stereo correlation" in e for e in res["errors"]))
 
+    def test_wav_path_escape_corrupt_wav_and_p2_guards(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            wav_dir = root / "sfx"
+            wav_dir.mkdir()
+            outside = root / "outside.wav"
+            _write_wav(outside, [0.1, 0.2], sr=48000, sw=2)
+            corrupt = wav_dir / "bad.wav"
+            corrupt.write_bytes(b"NOT_A_RIFF_WAV_FILE")
+
+            res_abs = sfx_qc.validate_manifest({"schema": "ce-sfx-manifest/v1", "cues": [_base_cue(file=str(outside))]}, wav_root=wav_dir)
+            self.assertEqual(res_abs["status"], "fail")
+            self.assertTrue(any("unsafe WAV path" in e for e in res_abs["errors"]))
+
+            res_esc = sfx_qc.validate_manifest({"schema": "ce-sfx-manifest/v1", "cues": [_base_cue(file="../outside.wav")]}, wav_root=wav_dir)
+            self.assertEqual(res_esc["status"], "fail")
+            self.assertTrue(any("escapes wav_root" in e for e in res_esc["errors"]))
+
+            res_corrupt = sfx_qc.validate_manifest({"schema": "ce-sfx-manifest/v1", "cues": [_base_cue(file="bad.wav")]}, wav_root=wav_dir)
+            self.assertEqual(res_corrupt["status"], "fail")
+            self.assertTrue(any("unreadable WAV" in e for e in res_corrupt["errors"]))
+
+            # Out-of-order same-ID cues must still trigger same-ID gap failure
+            c_late = _base_cue(visual_s=5.2)
+            c_early = _base_cue(visual_s=5.0)
+            res_gap = sfx_qc.validate_manifest({"schema": "ce-sfx-manifest/v1", "cues": [c_late, c_early]})
+            self.assertEqual(res_gap["status"], "fail")
+            self.assertTrue(any("same-ID gap" in e for e in res_gap["errors"]))
+
+            # Non-positive playback_rate returns status=fail without raising
+            res_rate = sfx_qc.validate_manifest({"schema": "ce-sfx-manifest/v1", "cues": [_base_cue(playback_rate=0.0)]})
+            self.assertEqual(res_rate["status"], "fail")
+            self.assertTrue(any("invalid playback_rate" in e for e in res_rate["errors"]))
+
+            # Unknown key mode rejected; disallowed cue license rejected
+            self.assertFalse(sfx_qc.is_key_compatible("C dorian", "C major"))
+            res_lic = sfx_qc.validate_manifest({"schema": "ce-sfx-manifest/v1", "cues": [_base_cue(license="CC-BY-NC-4.0")]})
+            self.assertEqual(res_lic["status"], "fail")
+            self.assertTrue(any("disallowed cue license" in e for e in res_lic["errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()

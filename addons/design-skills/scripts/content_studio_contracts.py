@@ -20,6 +20,7 @@ import statistics
 from typing import Any, Mapping, Sequence
 
 _CSS_VAR_ID_RE = re.compile(r"^--?[A-Za-z_][A-Za-z0-9_-]{0,63}$")
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 _UNVERIFIED_METRIC_PLACEHOLDER_RE = re.compile(r"\{\{\s*([^}]+?)\s*\}\}")
 # Strip zero-width invisible watermarking/junk chars while preserving Arabic BiDi controls (U+061C, U+200E, U+200F).
 _ZERO_WIDTH_STRIP_RE = re.compile(r"[\u200B\u200C\u200D\u2060\uFEFF]")
@@ -56,32 +57,50 @@ def validate_css_custom_property_id(var_id: str) -> bool:
 def validate_motion_package_dir(pkg_dir: Path) -> dict[str, Any]:
     """Validate 3-artifact motion package (DESIGN.md, MOTION.md, motion-package.json) with SHA-256 local file pins."""
     errors: list[str] = []
+    pkg_root = pkg_dir.resolve()
     for req in ("DESIGN.md", "MOTION.md", "motion-package.json"):
-        if not (pkg_dir / req).is_file():
+        if not (pkg_root / req).is_file():
             errors.append(f"missing_required_file:{req}")
-    manifest_path = pkg_dir / "motion-package.json"
+    manifest_path = pkg_root / "motion-package.json"
     checked_assets = 0
     if manifest_path.is_file():
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             return {"ok": False, "checked_assets": 0, "errors": [f"invalid_json:{exc}"]}
+        if not isinstance(manifest, dict):
+            return {"ok": False, "checked_assets": 0, "errors": ["invalid_json:root_not_object"]}
         for var_id in (manifest.get("cssVariables") or {}):
             if not validate_css_custom_property_id(str(var_id)):
                 errors.append(f"unsafe_css_variable_id:{var_id}")
         for entry in (manifest.get("files") or ()):
-            rel = str(entry.get("path") or "")
-            expected_sha = str(entry.get("sha256") or "").lower()
-            if rel.startswith(("http://", "https://", "//")) or ".." in Path(rel).parts:
+            if not isinstance(entry, dict):
+                errors.append("invalid_asset_entry")
+                continue
+            rel = str(entry.get("path") or "").strip()
+            expected_sha = str(entry.get("sha256") or "").strip().lower()
+            if (
+                not rel
+                or rel.startswith(("http://", "https://", "//", "/", "\\"))
+                or Path(rel).is_absolute()
+                or ".." in Path(rel).parts
+            ):
                 errors.append(f"non_local_or_traversal_asset:{rel}")
                 continue
-            target = (pkg_dir / rel).resolve()
-            if not str(target).startswith(str(pkg_dir.resolve())) or not target.is_file():
+            target = (pkg_root / rel).resolve()
+            if not target.is_relative_to(pkg_root):
+                errors.append(f"non_local_or_traversal_asset:{rel}")
+                continue
+            if not target.is_file():
                 errors.append(f"missing_asset:{rel}")
                 continue
+            if not _SHA256_HEX_RE.fullmatch(expected_sha):
+                errors.append(f"missing_or_invalid_sha256:{rel}")
+                continue
             digest = hashlib.sha256(target.read_bytes()).hexdigest()
-            if expected_sha and digest != expected_sha:
+            if digest != expected_sha:
                 errors.append(f"sha256_mismatch:{rel}")
+                continue
             checked_assets += 1
     return {"ok": not errors, "checked_assets": checked_assets, "errors": errors}
 

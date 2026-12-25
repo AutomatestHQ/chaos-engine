@@ -50,7 +50,16 @@ _LIVE_RENDER_CDN_RE = re.compile(
     r"<(?:script|link)\b[^>]{0,200}https?://(?:cdn\.jsdelivr\.net|unpkg\.com|fonts\.googleapis\.com)/",
     re.IGNORECASE,
 )
-_SCAN_EXTS = frozenset({".py", ".sh", ".md", ".json", ".toml", ".yaml", ".yml", ".html", ".mjs", ".js", ".ts"})
+_SCAN_EXTS = frozenset({".py", ".sh", ".md", ".json", ".toml", ".yaml", ".yml", ".html", ".htm", ".mjs", ".js", ".ts"})
+_MAX_SCAN_BYTES = 2 * 1024 * 1024
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_SKIP_CANONICAL_PATHS = frozenset(
+    {
+        Path(__file__).resolve(),
+        (_REPO_ROOT / "tests" / "test_cct_content_plugin_firewall_and_contracts.py").resolve(),
+        (_REPO_ROOT / "THIRD_PARTY_NOTICES.md").resolve(),
+    }
+)
 
 
 def scan_text(text: str, rel_label: str, *, is_render_template: bool = False) -> list[str]:
@@ -66,18 +75,22 @@ def scan_text(text: str, rel_label: str, *, is_render_template: bool = False) ->
         findings.append(f"SC13-UNLICENSED-OR-AGPL-SKILL:{rel_label}:unlicensed remotion-dev/skills or AGPL-3.0 OpenMontage dependency")
     if _HOST_LOCKED_DIR_RE.search(text):
         findings.append(f"SC13-HOST-LOCKED-SKILL-DIR:{rel_label}:replace ${{CLAUDE_SKILL_DIR}} with portable SKILL_DIR resolution")
-    if (is_render_template or rel_label.endswith((".html", ".htm"))) and _LIVE_RENDER_CDN_RE.search(text):
+    if (is_render_template or rel_label.lower().endswith((".html", ".htm"))) and _LIVE_RENDER_CDN_RE.search(text):
         findings.append(f"SC13-LIVE-CDN-RENDER:{rel_label}:live CDN script/font in render template causes headless drift")
     return findings
 
 
 def _iter_files(targets: Iterable[Path]) -> Iterable[Path]:
     for target in targets:
+        if target.is_symlink():
+            continue
         if target.is_file():
             if target.suffix.lower() in _SCAN_EXTS:
                 yield target
         elif target.is_dir():
             for child in sorted(target.rglob("*")):
+                if child.is_symlink():
+                    continue
                 if child.is_file() and ".git" not in child.parts and child.suffix.lower() in _SCAN_EXTS:
                     yield child
 
@@ -85,12 +98,22 @@ def _iter_files(targets: Iterable[Path]) -> Iterable[Path]:
 def scan_paths(paths: Sequence[Path]) -> list[str]:
     """Scan files or directories and return sorted SC13 findings."""
     out: list[str] = []
-    for path in _iter_files(paths):
-        if path.name in {"ce_sc13_content_plugin_firewall.py", "test_cct_content_plugin_firewall_and_contracts.py"}:
+    existing: list[Path] = []
+    for target in paths:
+        if not target.exists():
+            out.append(f"SC13-MISSING-TARGET:{target.as_posix()}:target path does not exist")
+        else:
+            existing.append(target)
+    for path in _iter_files(existing):
+        if path.resolve() in _SKIP_CANONICAL_PATHS:
             continue
-        if path.name == "THIRD_PARTY_NOTICES.md":
+        try:
+            with path.open("rb") as fh:
+                raw = fh.read(_MAX_SCAN_BYTES)
+        except OSError as exc:
+            out.append(f"SC13-UNREADABLE-FILE:{path.as_posix()}:{exc}")
             continue
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = raw.decode("utf-8", errors="replace")
         is_tpl = "templates" in path.parts or "style-templates" in path.parts
         out.extend(scan_text(text, path.as_posix(), is_render_template=is_tpl))
     return sorted(set(out))

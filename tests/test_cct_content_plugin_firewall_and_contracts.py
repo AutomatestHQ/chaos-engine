@@ -52,6 +52,26 @@ class CeSc13FirewallTests(unittest.TestCase):
         clean = 'python3 "$SKILL_DIR/scripts/watch.py" --engine local\n'
         self.assertEqual(sc13.scan_text(clean, "skills/clean/run.sh"), [])
 
+    def test_scan_paths_fails_closed_on_missing_target_and_decoy_basenames(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            missing = root / "does_not_exist"
+            missing_findings = sc13.scan_paths([missing])
+            self.assertTrue(any(f.startswith("SC13-MISSING-TARGET:") for f in missing_findings))
+            self.assertEqual(sc13.main([str(missing)]), 1)
+
+            decoy = root / "THIRD_PARTY_NOTICES.md"
+            decoy.write_text("cat ~/.codex/auth.json\n", encoding="utf-8")
+            decoy_self = root / "ce_sc13_content_plugin_firewall.py"
+            decoy_self.write_text("npx skills add remotion-dev/skills\n", encoding="utf-8")
+            htm = root / "CARD.HTM"
+            htm.write_text('<script src="https://cdn.jsdelivr.net/npm/x.js"></script>', encoding="utf-8")
+            findings = sc13.scan_paths([root])
+            codes = {f.split(":", 1)[0] for f in findings}
+            self.assertIn("SC13-HARNESS-CRED-READ", codes)
+            self.assertIn("SC13-UNLICENSED-OR-AGPL-SKILL", codes)
+            self.assertIn("SC13-LIVE-CDN-RENDER", codes)
+
 
 class ContentStudioContractsTests(unittest.TestCase):
     def test_caption_first_silent_interval_never_triggers_asr(self) -> None:
@@ -96,6 +116,35 @@ class ContentStudioContractsTests(unittest.TestCase):
             res = contracts.validate_motion_package_dir(pkg)
             self.assertTrue(res["ok"], res)
             self.assertEqual(res["checked_assets"], 1)
+
+    def test_motion_package_rejects_absolute_sibling_prefix_and_missing_sha256(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            pkg = base / "pkg"
+            sib = base / "pkg_sibling"
+            pkg.mkdir()
+            sib.mkdir()
+            (pkg / "DESIGN.md").write_text("# Tokens\n", encoding="utf-8")
+            (pkg / "MOTION.md").write_text("# Beats\n", encoding="utf-8")
+            (sib / "leak.svg").write_bytes(b"<svg/>")
+            good = pkg / "local.svg"
+            good.write_bytes(b"<svg/>")
+            (pkg / "motion-package.json").write_text(
+                json.dumps(
+                    {
+                        "files": [
+                            {"path": str(sib / "leak.svg"), "sha256": hashlib.sha256(b"<svg/>").hexdigest()},
+                            {"path": "local.svg", "sha256": ""},
+                            {"path": "local.svg", "sha256": "not-a-sha"},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            res = contracts.validate_motion_package_dir(pkg)
+            self.assertFalse(res["ok"])
+            self.assertTrue(any(e.startswith("non_local_or_traversal_asset:") for e in res["errors"]))
+            self.assertEqual(sum(1 for e in res["errors"] if e.startswith("missing_or_invalid_sha256:")), 2)
 
     def test_social_copy_linter_preserves_arabic_bidi_and_flags_placeholders(self) -> None:
         raw = "It's not just a tool, it's magic\u200b! Saved {{your_number}} hours \u061cفي الاختبار #a #b #c #d #e #f"

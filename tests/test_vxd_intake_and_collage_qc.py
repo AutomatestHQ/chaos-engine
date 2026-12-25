@@ -102,6 +102,90 @@ class TestPluginIntakeFirewall(unittest.TestCase):
         )
         self.assertTrue(good["ok"])
 
+    def test_p1_ssrf_marketplace_dict_and_fail_closed_license_regressions(self) -> None:
+        # P1-6: nonexistent root and empty unlicensed root fail closed
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            self.assertFalse(FIREWALL.scan_subtree_licenses(base / "missing")["ok"])
+            empty = base / "empty_pack"
+            empty.mkdir()
+            (empty / "README.md").write_text("# No license\n", encoding="utf-8")
+            res_empty = FIREWALL.scan_subtree_licenses(empty)
+            self.assertFalse(res_empty["ok"])
+            self.assertEqual(res_empty["violations"][0]["code"], "ORPHAN_SKILL_UNLICENSED")
+
+            # P2-8: BSD-3 "All rights reserved." allowed; full "GNU General Public License" blocked
+            bsd = base / "bsd_pack"
+            bsd.mkdir()
+            (bsd / "LICENSE").write_text(
+                "Copyright (c) 2026 Example. All rights reserved.\n"
+                "Redistribution and use in source and binary forms, with or without modification, are permitted.\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(FIREWALL.scan_subtree_licenses(bsd)["ok"])
+            gpl = base / "gpl_pack"
+            gpl.mkdir()
+            (gpl / "LICENSE").write_text("GNU General Public License version 3\n", encoding="utf-8")
+            res_gpl = FIREWALL.scan_subtree_licenses(gpl)
+            self.assertFalse(res_gpl["ok"])
+            self.assertEqual(res_gpl["violations"][0]["clause"], "COPYLEFT_GPL")
+
+            # P1-1 & P1-2 & P2-8: SSRF URL bypasses, marketplace dict source traversal/http, bad JSON/args
+            pack = base / "evil_pack"
+            (pack / ".claude-plugin").mkdir(parents=True)
+            (pack / ".claude-plugin" / "marketplace.json").write_text(
+                json.dumps(
+                    {
+                        "plugins": [
+                            {"name": "p1", "source": {"source": "path", "path": "../../escape"}},
+                            {"name": "p2", "source": {"source": "url", "url": "http://evil.example/repo.git"}},
+                            {"name": "p3", "source": {"source": "git-subdir", "url": "https://u:p@example.com/r.git", "path": "../bad"}},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (pack / ".mcp.json").write_text(
+                json.dumps(
+                    {
+                        "mcpServers": {
+                            "ssrf_userinfo": {"url": "http://127.0.0.1@evil.example/mcp"},
+                            "ssrf_subdomain": {"url": "http://localhost.evil.example/mcp"},
+                            "ssrf_scheme": {"url": "file:///etc/passwd"},
+                            "bad_args": {"command": "npx", "args": "@playwright/mcp@latest"},
+                            "good_loopback": {"url": "http://127.0.0.1:8080/mcp"},
+                            "good_ipv6": {"url": "http://[::1]:9000/mcp"},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            bad_json_dir = pack / "broken"
+            bad_json_dir.mkdir()
+            (bad_json_dir / "plugin.json").write_text("{not-json", encoding="utf-8")
+            res_man = FIREWALL.audit_plugin_manifest_tree(pack)
+            self.assertFalse(res_man["ok"])
+            codes = {v["code"] for v in res_man["violations"]}
+            self.assertIn("MARKETPLACE_SOURCE_TRAVERSAL", codes)
+            self.assertIn("MARKETPLACE_UNSAFE_SOURCE_URL", codes)
+            self.assertIn("MCP_INVALID_ARGS_TYPE", codes)
+            self.assertIn("MCP_UNPINNED_LAUNCHER", codes)
+            self.assertIn("MANIFEST_INVALID_JSON", codes)
+            remote_details = [v["detail"] for v in res_man["violations"] if v["code"] == "MCP_REMOTE_URL_NOT_BYO_TENANT"]
+            self.assertEqual(len(remote_details), 3)
+
+    def test_security_audit_verify_delegates_to_plugin_intake_firewall(self) -> None:
+        verify_mod = _load("security_audit_verify", "harness/skills/security-audit/verify.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "LICENSE").write_text("MIT License\nPermission is hereby granted, free of charge.\n", encoding="utf-8")
+            self.assertTrue(verify_mod.audit_plugin_intake(str(base))["ok"])
+            (base / ".mcp.json").write_text(
+                json.dumps({"mcpServers": {"ssrf": {"url": "http://127.0.0.1@evil.example/mcp"}}}),
+                encoding="utf-8",
+            )
+            self.assertFalse(verify_mod.audit_plugin_intake(str(base))["ok"])
+
 
 class TestCollageBakeoffQc(unittest.TestCase):
     def test_14_arc_storyboard_catches_monotony_missing_anchor_and_dropped_aroll(self) -> None:

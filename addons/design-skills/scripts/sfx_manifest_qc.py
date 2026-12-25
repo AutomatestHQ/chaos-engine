@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import struct
 import sys
 import wave
@@ -29,6 +30,18 @@ _SCALE_PCS = {
     "pentatonic": frozenset({0, 2, 4, 7, 9}),
     "minor pentatonic": frozenset({0, 3, 5, 7, 10}),
 }
+_MODE_ALIASES = {
+    "major": "major",
+    "maj": "major",
+    "minor": "minor",
+    "min": "minor",
+    "pentatonic": "pentatonic",
+    "major pentatonic": "pentatonic",
+    "maj pentatonic": "pentatonic",
+    "minor pentatonic": "minor pentatonic",
+    "min pentatonic": "minor pentatonic",
+}
+_BANNED_CUE_LICENSE_RE = re.compile(r"\b(?:CC[-\s]?BY[-\s]?NC|PROPRIETARY|NOASSERTION|ALL\s+RIGHTS\s+RESERVED)\b", re.IGNORECASE)
 
 
 def compute_cue_start_s(
@@ -54,8 +67,9 @@ def _parse_key(s: str) -> tuple[int, str] | None:
         root, mode = root[:-1], "minor"
     elif len(parts) >= 2:
         rest = " ".join(p.lower() for p in parts[1:])
-        mode = "minor pentatonic" if ("minor" in rest and "pentatonic" in rest) else (
-            "pentatonic" if "pentatonic" in rest else ("minor" if "minor" in rest else "major"))
+        mode = _MODE_ALIASES.get(rest, "")
+        if not mode:
+            return None
     pc = _NOTE_PC.get(root.upper())
     return (pc, mode) if pc is not None else None
 
@@ -154,10 +168,17 @@ def validate_manifest(
                 errors.append(f"[{cid}] parts[{pi}].at={pt!r} out of order")
             else:
                 prev_pt = float(pt)
-        rate = float(cue.get("playback_rate", 1.0))
+        rate_raw = cue.get("playback_rate", 1.0)
+        if isinstance(rate_raw, bool) or not isinstance(rate_raw, (int, float)) or float(rate_raw) <= 0:
+            errors.append(f"[{cid}] invalid playback_rate: {rate_raw!r}")
+            continue
+        rate = float(rate_raw)
         rb = (cue.get("adapt") or {}).get("rate")
         if isinstance(rb, list) and len(rb) == 2 and not (float(rb[0]) - EPS <= rate <= float(rb[1]) + EPS):
             errors.append(f"[{cid}] playback_rate {rate} outside adapt.rate {rb}")
+        cue_lic = str(cue.get("license") or cue.get("spdx") or "").strip()
+        if cue_lic and _BANNED_CUE_LICENSE_RE.search(cue_lic):
+            errors.append(f"[{cid}] disallowed cue license/SPDX: {cue_lic!r}")
         tuning = str(cue.get("tuning", "untuned"))
         if tuning.strip().lower() != "untuned" and abs(rate - 1.0) > 0.01 and not cue.get("pitch_preserved"):
             errors.append(f"[{cid}] pitched SFX ({tuning}) uncompensated varispeed rate={rate}")
@@ -166,9 +187,6 @@ def validate_manifest(
 
         start_s = compute_cue_start_s(float(cue.get("visual_s", 0.0)), float(sync_at), rate, meets, float(cue.get("first_transient_s", 0.0)))
         placed.append((start_s, cid))
-        if cid in last_by_id and (start_s - last_by_id[cid]) < min_same_id_gap_s:
-            errors.append(f"[{cid}] same-ID gap {start_s - last_by_id[cid]:.3f}s < {min_same_id_gap_s}s")
-        last_by_id[cid] = start_s
 
         if speech_segments and any(max(start_s + onset / rate, s0) < min(start_s + b1 / rate, s1) for s0, s1 in speech_segments):
             duck = cue.get("under_voiceover_db")
@@ -179,11 +197,23 @@ def validate_manifest(
                 errors.append(f"[{cid}] sub_bass_db={sub_db} requires low_shelf_duck_db <= -3.0, got {shelf!r}")
 
         if wav_root is not None and cue.get("file"):
-            wp = wav_root / str(cue["file"])
+            rel_file = str(cue["file"]).strip()
+            root_res = wav_root.resolve()
+            if not rel_file or rel_file.startswith(("/", "\\")) or Path(rel_file).is_absolute():
+                errors.append(f"[{cid}] unsafe WAV path: {rel_file}")
+                continue
+            wp = (root_res / rel_file).resolve()
+            if not wp.is_relative_to(root_res):
+                errors.append(f"[{cid}] WAV path escapes wav_root: {rel_file}")
+                continue
             if not wp.is_file():
                 errors.append(f"[{cid}] missing WAV: {wp}")
             else:
-                info = inspect_wav(wp)
+                try:
+                    info = inspect_wav(wp)
+                except (wave.Error, OSError, ValueError) as exc:
+                    errors.append(f"[{cid}] unreadable WAV {rel_file}: {exc}")
+                    continue
                 wav_reports.append({"id": cid, **info})
                 if info["sample_rate"] not in VALID_SAMPLE_RATES:
                     errors.append(f"[{cid}] sample_rate {info['sample_rate']} != 48000")
@@ -197,6 +227,10 @@ def validate_manifest(
                     errors.append(f"[{cid}] stereo correlation {info['stereo_correlation']} < {min_stereo_corr}")
 
     placed.sort()
+    for start_s, cid in placed:
+        if cid in last_by_id and (start_s - last_by_id[cid]) < min_same_id_gap_s:
+            errors.append(f"[{cid}] same-ID gap {start_s - last_by_id[cid]:.3f}s < {min_same_id_gap_s}s")
+        last_by_id[cid] = start_s
     left = 0
     for right in range(len(placed)):
         while placed[right][0] - placed[left][0] > 10.0:
