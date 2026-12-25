@@ -29,3 +29,6 @@ chaos-engine tool skill-sync --export-to /path/to/pack --verify-privacy
 
 - **Dual-Surface Persistence (Hosted Skill Store + Upstream Git PR):** After owner approval, when a session targets a hosted assistant's external multi-file skill store, persist verified workflow fixes to both the hosted store (preserving 100% of bundled multi-file trees rather than single-file overwrites) and upstream repository branches via Pull Request—never auto-patching or editing bundled/plugin/user-home ChaosEngine skill directories in place.
 - **Pre-Connector Untainted Subagent Asset Staging:** On sandboxes where reading confidential cloud storage isolates outbound network egress, fetch public SHA-256-pinned static CLI binaries and public-archive reference assets inside a clean subagent before reading private connector files, and enforce O(1)-disk chunked streaming on resource-constrained workers. See [agentic-media-cognitive-loop.md](agentic-media-cognitive-loop.md) for the full 3-machine cognitive loop, Stage-0 ground-truth audit, and clean-source re-master law.
+
+## Nightly two-way sync
+- Keep nothing reusable agent-local: audit local skills vs upstream `main`, route by scope, patch gaps only via `ChaosEngine/` PR (never secrets/PII, run `gitleaks`), then stage newer upstream skills back with `MANIFEST.json`.

@@ -41,3 +41,5 @@ owner can execute, such as:
 ## Double-send guard
 
 Reload the thread right before send and pass `--thread-id` and `--recent-sends-json` to `scripts/preflight.py` so duplicate thread replies fail with `double-send`.
+
+- Log thread ID, owner-zone timestamp, and sent text so retries never double-send; escalate payments, refunds, complaints, and employer AI-ban notices to the owner; public profiles are not cold-outreach permission.
