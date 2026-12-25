@@ -2051,7 +2051,8 @@ def refresh_registered() -> int:
   except subprocess.TimeoutExpired as exc:
    _stderr_note(f"stores: {root.name} refresh timed out after {exc.timeout}s; continuing", flush=True)
    continue
-  except (OSError, RuntimeError):
+  except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+   _stderr_note(f"stores: {root.name} refresh failed ({type(exc).__name__}); continuing", flush=True)
    continue
  return 0
 PALACE_SOURCE_SIDECAR = "mempalace-source-revision.json"

@@ -513,6 +513,8 @@ class StandaloneHidpiAndDefaultsTests(unittest.TestCase):
     " 'c256': '\\n'.join(m.brand_lines(width=80, color=True, unicode=True, color_level='256', tty=True, environ={'TERM': 'xterm-256color'})),\n"
     " 'tc_t5': '\\n'.join(m.brand_lines(width=80, color=True, unicode=True, color_level='truecolor', tty=True, environ={'NO_COLOR': '1'})),\n"
     " 'ci': '\\n'.join(m.brand_lines(width=80, color=False, unicode=True, tty=True, environ={'CI': '1', 'VTE_VERSION': '7600'})),\n"
+    " 'ci_tc': '\\n'.join(m.brand_lines(width=80, color=True, unicode=True, color_level='truecolor', tty=True, environ={'CI': '1', 'VTE_VERSION': '7600'})),\n"
+    " 'h_t5': m._load_hidpi_module().render_emblem(tier='halfblock', environ={'NO_COLOR': '1'}, tty=True),\n"
     " 'dumb': '\\n'.join(m.brand_lines(width=80, color=False, unicode=False, tty=True, environ={'TERM': 'dumb'})),\n"
     " 'json': '\\n'.join(m.brand_lines(width=80, color=False, unicode=True, tty=True, environ={'CHAOS_ENGINE_JSON': '1'})),\n"
     " 'color_vte': m.color_level({'VTE_VERSION': '7600'}, enabled=True),\n"
@@ -530,6 +532,8 @@ class StandaloneHidpiAndDefaultsTests(unittest.TestCase):
    self.assertIn("\x1bP0;1;q", out["sixel"])
    self.assertIn("\x1b[38;5;160m", out["c256"])
    self.assertNotIn("\x1b", out["ci"])
+   self.assertNotIn("38;2;82;99;120m", out["ci_tc"])
+   self.assertNotIn("\x1b", out["h_t5"])
    self.assertNotIn("\x1b", out["dumb"])
    self.assertNotIn("\x1b", out["json"])
    self.assertIn("38;2;196;22;42m", out["tc_t5"])

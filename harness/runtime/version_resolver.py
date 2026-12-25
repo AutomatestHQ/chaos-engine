@@ -150,7 +150,8 @@ def github_request_headers() -> dict[str, str]:
 def _next_link(header: str) -> str:
     for part in header.split(","):
         if 'rel="next"' in part:
-            return part.split(";", 1)[0].strip().strip("<>")
+            url = part.split(";", 1)[0].strip().strip("<>")
+            return url if url.startswith("https://api.github.com/") else ""
     return ""
 def derive_remote_commit_version(
     repository: str = _DEFAULT_REPOSITORY,
@@ -167,7 +168,7 @@ def derive_remote_commit_version(
     def load(url: str) -> tuple[object, str]:
         request = urllib.request.Request(url, headers=headers)
         with opener(request, timeout=5) as response:
-            payload = response.read()
+            payload = response.read(8 * 1024 * 1024)
             link = ""
             hdrs = getattr(response, "headers", None)
             if hdrs is not None:

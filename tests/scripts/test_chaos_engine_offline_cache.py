@@ -111,6 +111,11 @@ class OfflineBundleTest(unittest.TestCase):
    with mock.patch.dict(os.environ,{"CHAOS_ENGINE_DERIVED_VERSION":""}):
     self.assertEqual("2.20261225.7",INSTALL.resolved_source_version(ov))
    self.assertEqual("2.20261225.7",upgrade_manifest._detect_installed_version(ov))
+   self.assertLess(upgrade_manifest.parse_version_tuple("0.4.20261231.1"),upgrade_manifest.parse_version_tuple("0.1.20270101.1"))
+   self.assertIsNone(upgrade_manifest.parse_version_tuple("2.²0261225.1"))
+   from runtime import user_layer
+   for bad in("","../x","a"*39,"Z"*40):
+    with self.assertRaises(ValueError):user_layer._checked_payload_dir(Path(temporary),bad)
 class _Response(io.BytesIO):
  headers:dict={}
  def __enter__(self):

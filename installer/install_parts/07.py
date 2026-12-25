@@ -824,7 +824,7 @@ def resolved_source_version(source: Path) -> str:
     stamped = _manifest_source_version(root)
     if stamped:
         return stamped
-    return static or commit_version_or_none(root) or ""
+    return static
 def _read_installed_version(overlay: Path) -> str:
     """Recorded installed version, preferring the manifest over the payload copy."""
     try:

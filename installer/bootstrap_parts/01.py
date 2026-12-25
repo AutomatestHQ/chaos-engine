@@ -876,7 +876,7 @@ def brand_lines(
  tty: bool = False,
  environ=None,
 ) -> list[str]:
- """Unified 9x15 half-block/HiDPI mark beside header at width >= 64, stacked at 32..63."""
+ """Unified 9x17 half-block/HiDPI mark beside header at width >= 64, stacked at 32..63."""
  del lockup
  version = product_version()
  if not show_mark: return [_fit_visible(r, width, unicode=unicode) for r in (header or [])]
@@ -884,12 +884,10 @@ def brand_lines(
  level = "none" if not color else (color_level if color_level in {"truecolor", "256", "16"} else ("truecolor" if truecolor else "16"))
  table = BRAND_MARK_WIDE if width >= 64 else BRAND_MARK_STACK
  _e, tc = _environ(environ), (level == "truecolor" and unicode)
- if color and unicode and tty and width >= 64:
+ if color and unicode and tty and width >= 64 and not _e.get("CI") and _e.get("CHAOS_ENGINE_JSON") != "1":
   tier = detect_caliber_hidpi_tier(_e, tty=True)
   if tier == 4 and not tc:
    tier = 5
- elif tc and _e.get("CHAOS_ENGINE_JSON") != "1":
-  tier = 4
  else:
   tier = 5
  mark = render_caliber_hidpi_emblem(tier=tier, environ=_e) if (tier <= 4) else paint_mark_lines(table, level=level)

@@ -1519,7 +1519,9 @@ def _parse_wall_budget_env(name: str, default: float | None) -> float | None:
   value = float(raw)
  except ValueError:
   return default
- if value <= 0 or value != value:
+ if value != value or value == float("inf") or value == float("-inf") or value < 0:
+  return default
+ if value == 0:
   return None
  return value
 def store_wall_seconds() -> float | None:
@@ -1549,7 +1551,12 @@ def _run(
     effective_max_wall = None
     effective_wall = store_wall_seconds()
    else:
-    remaining = max(0.01, deadline - time.monotonic()) if deadline is not None else cap_val
+    if deadline is not None:
+     remaining = deadline - time.monotonic()
+     if remaining <= 0:
+      raise subprocess.TimeoutExpired(command, float(cap_val or 0.0))
+    else:
+     remaining = cap_val
     effective_max_wall = remaining
     effective_wall = min(store_wall_seconds() or remaining, remaining)
   completed = run_until_stalled(

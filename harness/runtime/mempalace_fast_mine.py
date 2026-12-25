@@ -372,14 +372,16 @@ DEFAULT_MAX_MINE_FILE_BYTES = 2 * 1024 * 1024
 _SKIP_MINE_SUFFIXES = (".min.js", ".min.mjs", ".min.cjs", ".min.css", ".bundle.js", ".chunk.js", ".js.map", ".css.map")
 def _max_mine_file_bytes() -> int:
     raw = (os.environ.get("CHAOS_ENGINE_MEMPALACE_MAX_FILE_BYTES") or "").strip()
-    return int(raw) if raw.isdigit() and int(raw) >= 1024 else DEFAULT_MAX_MINE_FILE_BYTES
+    return int(raw) if raw.isascii() and raw.isdigit() and int(raw) >= 1024 else DEFAULT_MAX_MINE_FILE_BYTES
 def should_skip_mine_file(path: Path, *, max_bytes: int | None = None) -> bool:
-    """Skip minified bundles, sourcemaps, oversized files, and binary NUL-byte blobs."""
+    """Skip minified bundles, sourcemaps, symlinks, non-regular/oversized, and NUL-byte blobs."""
+    import stat as _stat
     limit = _max_mine_file_bytes() if max_bytes is None else max_bytes
     if path.name.lower().endswith(_SKIP_MINE_SUFFIXES):
         return True
     try:
-        if path.stat().st_size > limit:
+        st = path.lstat()
+        if not _stat.S_ISREG(st.st_mode) or st.st_size > limit:
             return True
         with path.open("rb") as fh:
             return b"\x00" in fh.read(4096)
@@ -394,13 +396,13 @@ def install_scan_filters() -> bool:
         return False
     max_bytes = _max_mine_file_bytes()
     cur_max = getattr(miner, "MAX_FILE_SIZE", None)
-    if isinstance(cur_max, int) and cur_max > max_bytes:
+    if isinstance(cur_max, int) and not isinstance(cur_max, bool) and cur_max > max_bytes:
         miner.MAX_FILE_SIZE = max_bytes
     original = getattr(miner, "scan_project", None)
     if not callable(original) or getattr(original, "chaos_engine_scan_filter", False):
         return False
     def filtered_scan_project(*args, **kwargs):
-        return [p for p in original(*args, **kwargs) if not should_skip_mine_file(Path(p), max_bytes=max_bytes)]
+        return [p for p in original(*args, **kwargs) if not (isinstance(p, (str, os.PathLike)) and should_skip_mine_file(Path(p), max_bytes=max_bytes))]
     filtered_scan_project.chaos_engine_scan_filter = True
     filtered_scan_project.chaos_engine_original = original
     miner.scan_project = filtered_scan_project
@@ -408,10 +410,6 @@ def install_scan_filters() -> bool:
 def install() -> bool:
     """Patch MemPalace in this process; False (unpatched) for any unexpected shape."""
     _shim_tokenizers_truncation()
-    try:
-        install_scan_filters()
-    except (ImportError, OSError, RuntimeError, TypeError, ValueError):
-        pass
     try:
         install_collection_route()
     except (ImportError, OSError, RuntimeError, TypeError, ValueError):
@@ -430,9 +428,13 @@ def install() -> bool:
     if collection is not None:
         arm_source_file_index(collection)
     original = getattr(collection, "_replace_fts", None)
-    if getattr(mempalace, "__version__", None) not in SUPPORTED_VERSIONS or original is None:
+    if getattr(mempalace, "__version__", None) not in SUPPORTED_VERSIONS:
         return aliased
-    if upstream_deletes_by_rowid(original):
+    try:
+        install_scan_filters()
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError):
+        pass
+    if original is None or upstream_deletes_by_rowid(original):
         return aliased
     collection._replace_fts = replace_fts(original)
     return True

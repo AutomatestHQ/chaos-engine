@@ -65,7 +65,7 @@ class FastMineTest(unittest.TestCase):
         self.assertEqual(1, self.db.execute("SELECT count(*) FROM sqlite_master WHERE name = 'chaos_engine_idx_source_file'").fetchone()[0])
     def test_retired_shim_still_creates_the_source_index_on_connect(self) -> None:
         """3.12 deletes by rowid, so install must arm the index on _connect."""
-        import types
+        import os, types
         db = self.db
         class Collection:
             def _connect(self, palace_path, create=False, *, read_only=False):
@@ -190,7 +190,7 @@ class ThermalAndConcurrencyGuard801Test(unittest.TestCase):
         self.assertEqual(2, polls)
         self.assertEqual([2.0, 2.0], slept)
     def test_scan_filters_skip_minified_oversized_and_binary(self) -> None:
-        import types
+        import os, types
         shim = _load("mempalace_fast_mine")
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -217,5 +217,9 @@ class ThermalAndConcurrencyGuard801Test(unittest.TestCase):
                     self.assertEqual(1024, fake_miner.MAX_FILE_SIZE)
                     self.assertEqual([good], fake_miner.scan_project(str(root)))
                     self.assertFalse(shim.install_scan_filters())
+            if hasattr(os, "symlink"):
+                ln = root / "link.py"
+                ln.symlink_to(good)
+                self.assertTrue(shim.should_skip_mine_file(ln, max_bytes=1024))
 if __name__ == "__main__":
     unittest.main()

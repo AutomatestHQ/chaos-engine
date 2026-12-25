@@ -19,24 +19,34 @@ QUADRANT_GRID = (
     ('     ▀▀▀▀▀▀▘     ', '     nnnnnnn     '),
     ('                 ', '                 '),
 )
+def _load_sibling(mod_name: str, fname: str):
+    import importlib.util, sys
+    base = Path(__file__).parent
+    p = base / fname
+    if not p.is_file() or p.is_symlink() or getattr(p, "is_junction", lambda: False)(): raise ImportError(fname)
+    rp = p.resolve()
+    if not rp.is_relative_to(base.resolve()): raise ImportError(fname)
+    prev = sys.modules.get(mod_name)
+    if prev is not None and getattr(prev, "__file__", None):
+        try:
+            if Path(prev.__file__).resolve() == rp: return prev
+        except OSError: pass
+    spec = importlib.util.spec_from_file_location(mod_name, rp)
+    if spec is None or spec.loader is None: raise ImportError(fname)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = mod
+    try: spec.loader.exec_module(mod)
+    except BaseException:
+        if prev is None: sys.modules.pop(mod_name, None)
+        else: sys.modules[mod_name] = prev
+        raise
+    return mod
 def _ignition():
     try:
         from runtime import ce_ui_ignition as mod
         return mod
     except ImportError:
-        import importlib.util, sys
-        p = Path(__file__).resolve().with_name("ce_ui_ignition.py")
-        if "ce_ui_ignition" in sys.modules: return sys.modules["ce_ui_ignition"]
-        if p.is_symlink(): raise ImportError("symlink ce_ui_ignition.py")
-        spec = importlib.util.spec_from_file_location("ce_ui_ignition", p)
-        if spec is None or spec.loader is None: raise ImportError("ce_ui_ignition")
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules["ce_ui_ignition"] = mod
-        try: spec.loader.exec_module(mod)
-        except BaseException:
-            sys.modules.pop("ce_ui_ignition", None)
-            raise
-        return mod
+        return _load_sibling("ce_ui_ignition", "ce_ui_ignition.py")
 def detect_tier(environ: Mapping[str, str] | None = None, *, stream: object | None = None, tty: bool | None = None) -> str:
     return _ignition().detect_emblem_tier_name(environ, stream=stream, tty=tty)
 def render_kitty() -> str:
@@ -54,8 +64,9 @@ def render_emblem(environ: Mapping[str, str] | None = None, *, tier: str | None 
     if chosen == "iterm2": return render_iterm2()
     if chosen == "sixel": return render_sixel()
     if chosen == "quadrant24": return render_quadrant24(environ=environ)
-    from runtime import ce_ui
+    try: from runtime import ce_ui
+    except ImportError: ce_ui = _load_sibling("ce_ui", "ce_ui.py")
     env = os.environ if environ is None else environ
     is_tty = ig._stream_tty(stream) if tty is None else bool(tty)
-    disabled = bool(not is_tty or env.get("NO_COLOR") or env.get("TERM") == "dumb" or env.get("CHAOS_ENGINE_COLOR") == "never" or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1")
+    disabled = bool(not is_tty or env.get("NO_COLOR") or env.get("TERM") == "dumb" or env.get("CHAOS_ENGINE_COLOR") == "never" or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1" or env.get("CHAOS_ENGINE_ASCII") == "1")
     return "\n".join(ce_ui.paint_mark_lines(ce_ui.BRAND_MARK_WIDE, level="none" if disabled else "16"))

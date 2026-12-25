@@ -82,13 +82,11 @@ def _probe_kitty_tty(timeout_ms: int = 25) -> bool:
 _TRUECOLOR_TERM_PROGRAMS = frozenset({"vscode", "warpterminal", "alacritty", "hyper", "tabby", "rio", "contour", "konsole", "ghostty", "wezterm", "iterm.app"})
 def _is_truecolor_terminal(env) -> bool:
     ct = (env.get("COLORTERM") or "").lower()
-    if "truecolor" in ct or "24bit" in ct or env.get("WT_SESSION") is not None or env.get("KONSOLE_VERSION"):
+    if "truecolor" in ct or "24bit" in ct or bool(env.get("WT_SESSION")) or bool(env.get("KONSOLE_VERSION")):
         return True
     vte = (env.get("VTE_VERSION") or "").strip()
-    if vte.isascii() and vte.isdigit() and int(vte) >= 5000:
-        return True
-    return (env.get("TERM_PROGRAM") or "").casefold() in _TRUECOLOR_TERM_PROGRAMS
-def detect_display_caps(*, environ: dict[str, str] | None = None, probe: bool = True) -> DisplayCaps:
+    return (vte.isascii() and vte.isdigit() and int(vte) >= 5000) or (env.get("TERM_PROGRAM") or "").casefold() in _TRUECOLOR_TERM_PROGRAMS
+def detect_display_caps(*, environ: dict[str, str] | None = None, probe: bool = False) -> DisplayCaps:
     env = os.environ if environ is None else environ
     cols = shutil.get_terminal_size((80, 24)).columns
     compact = cols < 64
@@ -99,7 +97,8 @@ def detect_display_caps(*, environ: dict[str, str] | None = None, probe: bool = 
     in_tmux, prog = bool(env.get("TMUX")), (env.get("TERM_PROGRAM") or "").casefold()
     truecolor = vt_ok and _is_truecolor_terminal(env)
     osc94 = bool(env.get("WT_SESSION") or prog in {"wezterm", "ghostty"})
-    if not in_tmux and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty" or (probe and _probe_kitty_tty())):
+    can_probe = bool(probe and _stream_tty(sys.stdout))
+    if not in_tmux and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty" or (can_probe and _probe_kitty_tty())):
         return DisplayCaps(1, cols, compact, True, True, osc94)
     if not in_tmux and prog in {"iterm.app", "wezterm"}: return DisplayCaps(2, cols, compact, True, True, osc94)
     if "sixel" in term or prog == "mlterm": return DisplayCaps(3, cols, compact, truecolor, True, osc94)

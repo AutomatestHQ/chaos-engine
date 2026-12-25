@@ -5,6 +5,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import stat
@@ -1230,6 +1231,20 @@ def _reap_stage_dirs(payload_root: Path) -> None:
     for child in payload_root.iterdir():
         if child.is_dir() and not child.is_symlink() and child.name.startswith(".stage-"):
             shutil.rmtree(child, ignore_errors=True)
+def _validate_commit_sha(commit: str) -> str:
+    value = str(commit or "").strip()
+    if re.fullmatch(r"[0-9a-f]{40}", value) is None:
+        raise ValueError(f"invalid user-layer commit sha: {value!r}")
+    return value
+def _checked_payload_dir(data: Path, commit: str) -> Path:
+    sha = _validate_commit_sha(commit)
+    root = data / "payload"
+    target = root / sha
+    if target.is_symlink():
+        raise ValueError(f"refusing symlink payload directory: {target}")
+    if not target.resolve().is_relative_to(root.resolve()):
+        raise ValueError(f"payload path escapes payload root: {target}")
+    return target
 def install_user_layer(
     *,
     home: Path,
@@ -1268,7 +1283,7 @@ def install_user_layer(
         if isinstance(item, dict) and item.get("path")
     }
     payload_root = data / "payload"
-    payload = payload_root / commit
+    payload = _checked_payload_dir(data, commit)
     planned = ["user-receipt.json", "current/launch.py", "current/tool.py", "bin/chaosengine-harness"]
     if dry_run:
         return {"status": "dry-run", "scope": "user", "files": planned, "root": str(data)}
@@ -1454,11 +1469,12 @@ def install_user_layer(
     if not receipt_path.is_file() or receipt_path.read_text(encoding="utf-8") != new_receipt_text:
         atomic_write_text(receipt_path, new_receipt_text)
     ver_file = payload / "VERSION"
-    raw_ver = ver_file.read_text(encoding="utf-8").strip() if ver_file.is_file() else ""
+    raw_ver = ver_file.read_text(encoding="utf-8").strip() if (ver_file.is_file() and not ver_file.is_symlink()) else ""
     try:
         from runtime.version_resolver import resolve_version
         version_str = resolve_version(Path(source), embedded_fallback=raw_ver).version or raw_ver
-    except Exception:
+    except (ImportError, OSError, ValueError) as exc:
+        print(f"warning: user-layer version resolution fell back to VERSION ({type(exc).__name__})", file=sys.stderr)
         version_str = raw_ver
     record_user_manifest_and_report(data_root=data, project=Path(project), state_root=state_dir(), commit=commit, previous_commit=previous_commit, version_str=version_str, records=records, kept_edited=kept_edited, healed=healed)
     if not defer_cleanup:
@@ -1493,10 +1509,11 @@ def uninstall_user_layer(home: Path | None = None) -> dict[str, object]:
         user_skill=USER_SKILL,
         is_ce_command=_is_ce_user_command,
     )
-    commit = str(receipt.get("commit") or "")
-    payload = data / "payload" / commit
-    if payload.is_dir():
-        shutil.rmtree(payload)
+    commit = str(receipt.get("commit") or "").strip()
+    if commit:
+        payload = _checked_payload_dir(data, commit)
+        if payload.is_dir():
+            shutil.rmtree(payload)
     receipt_path.unlink()
     manifest_p = user_manifest_path(data)
     if manifest_p.is_file():
@@ -1540,7 +1557,10 @@ def active_user_payload(data: Path | None = None) -> Path | None:
     commit = str((receipt if isinstance(receipt, dict) else {}).get("commit") or "").strip()
     if not commit:
         return None
-    payload = root / "payload" / commit
+    try:
+        payload = _checked_payload_dir(root, commit)
+    except ValueError:
+        return None
     return payload if payload.is_dir() else None
 def list_user_skills(project: Path | None = None, *, data: Path | None = None) -> dict[str, Path]:
     """Return all discoverable portable skills (project overlay wins per skill)."""

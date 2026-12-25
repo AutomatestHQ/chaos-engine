@@ -53,11 +53,10 @@ jobs:
           tags = set(subprocess.check_output(["git", "tag", "--list"], text=True).splitlines())
           if ver == "2.0.0" and ver not in tags:
               pass
-          elif not re.fullmatch(r"[12]\.[0-9]{8}\.[0-9]+", ver) or ver in tags:
+          else:
               ver = ce_version.derive_commit_version(Path("."), ref="HEAD")
-              while ver in tags:
-                  p, i = ver.rsplit(".", 1)
-                  ver = f"{p}.{int(i) + 1}"
+              if ver in tags:
+                  raise SystemExit(f"release tag {ver} already exists for HEAD")
           d = Path(os.environ.get("RUNNER_TEMP") or tempfile.mkdtemp(prefix="ce-release-")) / "dist"; d.mkdir(parents=True, exist_ok=True)
           b = d / f"chaos-engine-{ver}.zip"
           subprocess.check_call([sys.executable, "install.py", "bundle", "--source", ".", "--commit", sha, "--output", str(b)], env={**os.environ, "CHAOS_ENGINE_DERIVED_VERSION": ver})
@@ -65,7 +64,7 @@ jobs:
           sf = d / f"chaos-engine-{ver}.zip.sha256"; sf.write_text(f"{dig}  {b.name}\n", encoding="utf-8")
           subj = subprocess.check_output(["git", "log", "--format=%s (%an)", f"{lt}..HEAD" if lt else "HEAD"], text=True).splitlines()
           nums = sorted({int(m.group(1)) for s in subj for m in re.finditer(r"#(\d+)", s)})
-          notes = [f"## ChaosEngine {ver}", "", f"SHA-256: `{dig}`", "", "### Changes", *([f"- {s}" for s in subj] or ["- Initial 1.x release."])]
+          notes = [f"## ChaosEngine {ver}", "", f"SHA-256: `{dig}`", "", "### Changes", *([f"- {s}" for s in subj] or ["- Initial 2.x release."])]
           if nums:
               notes.extend(["", credits.render_pr_acknowledgments(credits.collect_issue_credits(os.environ.get("GITHUB_REPOSITORY", credits.DEFAULT_REPO), nums, root=Path("."), timeout_seconds=120.0))])
           nf = d / "RELEASE_NOTES.md"; nf.write_text("\n".join(notes) + "\n", encoding="utf-8")

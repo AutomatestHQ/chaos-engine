@@ -251,9 +251,7 @@ def _run_install_command(args, requested, removed) -> object:
   try:
    import runtime.install_backup as install_backup
    src = getattr(args, "source", None)
-   req_ver = ""
-   if src is not None and (Path(src) / "VERSION").is_file():
-    req_ver = (Path(src) / "VERSION").read_text(encoding="utf-8").strip()
+   req_ver = resolved_source_version(Path(src)) if src is not None else (derived_version_override() or "")
    check_res = install_backup.check_project_target(
     Path(args.project),
     scope=scope_val,

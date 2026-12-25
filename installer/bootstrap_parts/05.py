@@ -625,6 +625,9 @@ def _load_install_backup_mod(source: Path | None = None):
 
 
 def _requested_source_version(source: Path) -> str:
+ override = derived_version_override()
+ if override:
+  return override
  for cand in (source / "VERSION", source / "harness" / "VERSION"):
   if cand.is_file() and not cand.is_symlink():
    try:
@@ -733,8 +736,8 @@ def _finish_cleanup(project: Path, scratch: dict, install_args: object | None, r
    commit=str(layer["commit"]),
    previous_commit=str(layer.get("previousCommit") or ""),
    )
-  except Exception:
-   pass
+  except Exception as exc:
+   reporter.note_substep("Clean up", f"user finalize skipped: {type(exc).__name__}")
  if project is not None and not getattr(reporter, "user_scope", False):
   clear_stale_install_failure_artifacts(project, keep_backup=keep_backup)
  reporter.complete("Clean up", remaining=rem)

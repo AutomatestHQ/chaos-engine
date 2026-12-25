@@ -507,13 +507,13 @@ def apply_install_flags(args) -> dict[str, str | None]:
  global _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, _DERIVED_VERSION_STATE_STACK, _CE_UI_SOURCE_ROOT
  previous: dict[str, str | None] = {}
  _DERIVED_VERSION_STATE_STACK.append(
- (_EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP)
+ (_EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, globals().get("_CE_UI_SOURCE_ROOT"))
  )
  src_arg = getattr(args, "source", None)
  if src_arg is not None:
   try:
    sp = Path(src_arg)
-   if sp.is_dir() and not sp.is_symlink():
+   if sp.is_dir() and not sp.is_symlink() and not getattr(sp, "is_junction", lambda: False)():
     _CE_UI_SOURCE_ROOT = sp.resolve()
   except OSError:
    pass
@@ -581,16 +581,16 @@ def apply_install_flags(args) -> dict[str, str | None]:
 
 
 def restore_install_flags(previous: dict[str, str | None]) -> None:
- global _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, _DERIVED_VERSION_STATE_STACK
+ global _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, _DERIVED_VERSION_STATE_STACK, _CE_UI_SOURCE_ROOT
  for key, value in previous.items():
   if value is None:
    os.environ.pop(key, None)
   else:
    os.environ[key] = value
  if _DERIVED_VERSION_STATE_STACK:
-  _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP = _DERIVED_VERSION_STATE_STACK.pop()
+  _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, _CE_UI_SOURCE_ROOT = _DERIVED_VERSION_STATE_STACK.pop()
  else:
-  _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP = None, False
+  _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, _CE_UI_SOURCE_ROOT = None, False, None
 
 
 def resolve_version_pin(repository: str, pin: str | None, opener) -> str | None:

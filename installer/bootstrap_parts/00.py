@@ -866,12 +866,10 @@ def terminal_color_enabled(*, tty: bool, environ=None) -> bool:
 _TRUECOLOR_TERM_PROGRAMS = frozenset({"vscode", "warpterminal", "alacritty", "hyper", "tabby", "rio", "contour", "konsole", "ghostty", "wezterm", "iterm.app"})
 def _is_truecolor_env(environ) -> bool:
     ct = (environ.get("COLORTERM") or "").casefold()
-    if ct in {"truecolor", "24bit"} or "truecolor" in ct or "24bit" in ct or environ.get("WT_SESSION") is not None or environ.get("KONSOLE_VERSION"):
+    if "truecolor" in ct or "24bit" in ct or bool(environ.get("WT_SESSION")) or bool(environ.get("KONSOLE_VERSION")):
         return True
     vte = (environ.get("VTE_VERSION") or "").strip()
-    if vte.isascii() and vte.isdigit() and int(vte) >= 5000:
-        return True
-    return (environ.get("TERM_PROGRAM") or "").casefold() in _TRUECOLOR_TERM_PROGRAMS
+    return (vte.isascii() and vte.isdigit() and int(vte) >= 5000) or (environ.get("TERM_PROGRAM") or "").casefold() in _TRUECOLOR_TERM_PROGRAMS
 def color_level(environ=None, *, enabled: bool) -> str:
     """``none``, ``16``, ``256``, or ``truecolor``."""
     if not enabled:
@@ -1345,34 +1343,40 @@ def redact_report_text(text: str, root: Path | None = None) -> str:
     return redact(text, root=root)
 
 
-_CE_UI_MOD_CACHE: dict[str, object] = {}
+def _is_link_or_junction(path: Path) -> bool:
+    return path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
+_CE_UI_MOD_CACHE: dict[tuple[str, str], object] = {}
 def _load_sibling_runtime_mod(mod_name: str, filename: str):
     """Safely load sibling runtime module without harness/ on sys.path."""
-    if mod_name in _CE_UI_MOD_CACHE:
-        return _CE_UI_MOD_CACHE[mod_name]
     import importlib.util
     roots = [Path(s) for s in (globals().get("_CE_UI_SOURCE_ROOT"),) if isinstance(s, (str, Path))]
     if callable(cr := globals().get("checkout_root")):
         try: roots.append(Path(cr()))
         except Exception: pass
-    here = Path(__file__).resolve()
-    cands = [(here.parent, here.with_name(filename)), *((r, r / s / filename) for r in roots for s in ("harness/runtime", "runtime"))]
+    here = Path(__file__).parent
+    cands = [(here, here / filename), *((r, r / s / filename) for r in roots for s in ("harness/runtime", "runtime"))]
     for base, path in cands:
         try:
-            if not path.is_file() or path.is_symlink(): continue
+            if not path.is_file() or _is_link_or_junction(base) or _is_link_or_junction(path): continue
+            rel = path.relative_to(base)
+            if any(_is_link_or_junction(base.joinpath(*rel.parts[:i])) for i in range(1, len(rel.parts) + 1)): continue
             rb, rp = base.resolve(), path.resolve()
             if not rp.is_relative_to(rb): continue
+            key = (mod_name, str(rp))
+            if key in _CE_UI_MOD_CACHE: return _CE_UI_MOD_CACHE[key]
             spec = importlib.util.spec_from_file_location(mod_name, rp)
             if spec is None or spec.loader is None: continue
             mod = importlib.util.module_from_spec(spec)
+            prev = sys.modules.get(mod_name)
             sys.modules[mod_name] = mod
             try: spec.loader.exec_module(mod)
             except BaseException:
-                sys.modules.pop(mod_name, None)
+                if prev is None: sys.modules.pop(mod_name, None)
+                else: sys.modules[mod_name] = prev
                 raise
-            _CE_UI_MOD_CACHE[mod_name] = mod
+            _CE_UI_MOD_CACHE[key] = mod
             return mod
-        except Exception: continue
+        except OSError: continue
     return None
 def _load_hidpi_module():
     try:
@@ -1380,7 +1384,7 @@ def _load_hidpi_module():
         return mod
     except Exception:
         return _load_sibling_runtime_mod("_ce_ui_hidpi_inline", "ce_ui_hidpi.py")
-def load_hidpi_caps(*, environ: dict[str, str] | None = None, probe: bool = True):
+def load_hidpi_caps(*, environ: dict[str, str] | None = None, probe: bool = False):
     """Return 5-tier HiDPI DisplayCaps from ``runtime.ce_ui_ignition``."""
     try:
         from runtime.ce_ui_ignition import detect_display_caps

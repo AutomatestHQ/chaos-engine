@@ -1497,6 +1497,10 @@ class BrainNodeTest(unittest.TestCase):
   ):
    self.assertEqual(0,self.stores.refresh_registered())
   self.assertEqual(["slow","fast"],calls)
+  with mock.patch.dict(os.environ,{"CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS":"inf"}):
+   self.assertEqual(300.0,self.stores.store_if_stale_wall_seconds())
+  with mock.patch.dict(os.environ,{"CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS":"-5"}):
+   self.assertEqual(300.0,self.stores.store_if_stale_wall_seconds())
  def test_issue_736_non_git_fingerprint_ignores_managed_instruction_inventory_and_replace_restore(self):
   import runtime.instruction_mode as instruction_mode
   with tempfile.TemporaryDirectory() as td:
