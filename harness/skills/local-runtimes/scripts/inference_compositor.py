@@ -96,7 +96,7 @@ def arbitrate_speculative_mode(
     """Apply verify-row cost inequality and fail-closed VRAM/native guards."""
     if not explicit_gpu_layers_set:
         return CompositorDecision("native", EXIT_YIELD_NATIVE, "MISSING_EXPLICIT_GPU_LAYERS")
-    if isinstance(vram_required_mib, bool) or isinstance(vram_cap_mib, bool) or vram_required_mib < 0 or vram_cap_mib <= 0:
+    if not _finite_num(vram_required_mib) or not _finite_num(vram_cap_mib) or vram_required_mib < 0 or vram_cap_mib <= 0:
         return CompositorDecision("native", EXIT_YIELD_NATIVE, "INVALID_VRAM_BOUNDS")
     if vram_required_mib > vram_cap_mib:
         return CompositorDecision("native", EXIT_YIELD_NATIVE, "VRAM_BUDGET_EXCEEDED")
@@ -405,11 +405,14 @@ def audit_benchmark_receipt(receipt: Mapping[str, object]) -> tuple[bool, str]:
         return False, "OUTPUT_TOKEN_SHA_MISMATCH"
     tokens = receipt.get("output_token_ids")
     if isinstance(tokens, Sequence) and not isinstance(tokens, (str, bytes)) and tokens:
-        ratio = len(set(tokens)) / len(tokens)
+        try:
+            ratio = len(set(tokens)) / len(tokens)
+        except TypeError:
+            return False, "DEGENERATE_UNIQUE_TOKEN_RATIO"
         if ratio < 0.15:
             return False, "DEGENERATE_UNIQUE_TOKEN_RATIO"
     else:
         raw_ratio = receipt.get("unique_token_ratio")
-        if not _finite_num(raw_ratio) or float(raw_ratio) < 0.15:
+        if not _finite_num(raw_ratio) or not (0.15 <= float(raw_ratio) <= 1.0):
             return False, "DEGENERATE_UNIQUE_TOKEN_RATIO"
     return True, "VALID_RECEIPT"

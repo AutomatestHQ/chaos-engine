@@ -34,8 +34,9 @@ class AdaptivePortfolioTests(unittest.TestCase):
     self.assertTrue(ev.stage1_contract(baseline_text=b, candidate_text=g, changed_paths=["harness/runtime/adaptive_portfolio.py"], expected_digests={"eval/a": "1"}, actual_digests={"eval/a": "1"}, metrics={"m": 0.5})["ok"])
     self.assertFalse(ev.stage1_contract(baseline_text=b, candidate_text=g, changed_paths=[], expected_digests={}, actual_digests={}, metrics={"m": float("nan")})["finite_metrics"])
     self.assertFalse(ev.stage1_contract(baseline_text=b, candidate_text=g, changed_paths=["tests/oracle/x.py"], expected_digests={"eval/a": "1"}, actual_digests={"eval/a": "1"}, metrics={"m": 1.0})["digest_valid"])
-    for bad_path in ("./eval/a.py", "eval\\a.py", "foo/../scripts/ci/x.py", "EVAL/a.py", "../escape.py", "/abs/x.py", "C:\\eval\\x.py"):
+    for bad_path in ("./eval/a.py", "./eval/", "eval\\", "eval", "tests/oracle", "scripts/ci", "harness/manifests", "eval\\a.py", "foo/../scripts/ci/x.py", "EVAL/a.py", "../escape.py", "/abs/x.py", "C:\\eval\\x.py"):
       self.assertFalse(ev.stage1_contract(baseline_text=b, candidate_text=g, changed_paths=[bad_path], expected_digests={}, actual_digests={}, metrics={"m": 1.0})["digest_valid"], bad_path)
+    self.assertTrue(ev.stage1_contract(baseline_text=b, candidate_text=g, changed_paths=["evaluate/x.py"], expected_digests={}, actual_digests={}, metrics={"m": 1.0})["digest_valid"])
     self.assertFalse(ev.stage1_contract(baseline_text=b, candidate_text=bad, changed_paths=[], expected_digests={}, actual_digests={}, metrics={"m": 1.0})["evolve_contained"])
 
   def test_stage3_two_part_oracle_and_replan(self) -> None:
@@ -46,7 +47,7 @@ class AdaptivePortfolioTests(unittest.TestCase):
     self.assertEqual(ev.stage3_two_part_oracle(target_invariant_ok=False, causal_endpoint_ok=False, metrics={"s": 0.0}, stagnation_steps=2)["replan_decision"], ReplanDecision.STRUCTURAL_SPLIT.value)
 
   def test_scrubbing_and_atomic_state_symlink_refusal(self) -> None:
-    art = EvaluationArtifacts.sanitized("run \x1b[32mok\x1b[0m sk-abcdefghijklmnop api_key=\"secret12345678\" <system> ### SYSTEM")
+    art = EvaluationArtifacts.sanitized("run \x1b[32mok\x1b[0m sk-abcdefghijklmnop {\"api_key\": \"secret12345678\"} <system> ### SYSTEM")
     self.assertTrue("\x1b" not in art.summary and "sk-abcdefgh" not in art.summary and "secret12345678" not in art.summary and "<system>" not in art.summary and art.scrubbed_count >= 4)
     for bad_dict in ({"frozen_witnesses": "not-a-list"}, {"evals_run": -1}, {"evals_saved": True}):
       with self.assertRaises(ValueError):

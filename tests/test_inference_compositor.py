@@ -74,6 +74,8 @@ class TestInferenceCompositor(unittest.TestCase):
         self.assertEqual(_MOD.arbitrate_speculative_mode(plain_step_ms=10.0, verify_width_ms_map={2: 12.0}, draft_overhead_delta=0.05, expected_accepted_drafts={2: 1.5}, regression_tolerance=-0.5).exit_code, 75)
         self.assertEqual(_MOD.arbitrate_speculative_mode(plain_step_ms=10.0, verify_width_ms_map={2: 12.0}, draft_overhead_delta=0.05, expected_accepted_drafts={2: 1.5}, vram_required_mib=-1).exit_code, 75)
         self.assertEqual(_MOD.arbitrate_speculative_mode(plain_step_ms=10.0, verify_width_ms_map={2: 12.0}, draft_overhead_delta=0.05, expected_accepted_drafts={2: 1.5}, vram_cap_mib=0).exit_code, 75)
+        self.assertEqual(_MOD.arbitrate_speculative_mode(plain_step_ms=10.0, verify_width_ms_map={2: 12.0}, draft_overhead_delta=0.05, expected_accepted_drafts={2: 1.5}, vram_required_mib=float("nan")).exit_code, 75)
+        self.assertEqual(_MOD.arbitrate_speculative_mode(plain_step_ms=10.0, verify_width_ms_map={2: 12.0}, draft_overhead_delta=0.05, expected_accepted_drafts={2: 1.5}, vram_cap_mib=float("inf")).exit_code, 75)
         self.assertEqual(_MOD.arbitrate_speculative_mode(plain_step_ms=10.0, verify_width_ms_map={1: 11.0}, draft_overhead_delta=0.05, expected_accepted_drafts={1: 9.0}).exit_code, 75)
         self.assertEqual(_MOD.arbitrate_speculative_mode(plain_step_ms=10.0, verify_width_ms_map={1: 11.0}, draft_overhead_delta=0.05, expected_accepted_drafts={1: float("nan")}).exit_code, 75)
 
@@ -161,6 +163,8 @@ class TestInferenceCompositor(unittest.TestCase):
         self.assertEqual(_MOD.audit_benchmark_receipt({"order": "ABBA", "expected_output_sha256": 123, "output_token_ids_sha256": 123, "unique_token_ratio": 0.9})[1], "OUTPUT_TOKEN_SHA_MISMATCH")
         self.assertEqual(_MOD.audit_benchmark_receipt({"order": "ABBA", "expected_output_sha256": "a", "output_token_ids_sha256": "a", "unique_token_ratio": float("nan")})[1], "DEGENERATE_UNIQUE_TOKEN_RATIO")
         self.assertEqual(_MOD.audit_benchmark_receipt({"order": "ABBA", "expected_output_sha256": "a", "output_token_ids_sha256": "a", "unique_token_ratio": "bad"})[1], "DEGENERATE_UNIQUE_TOKEN_RATIO")
+        self.assertEqual(_MOD.audit_benchmark_receipt({"order": "ABBA", "expected_output_sha256": "a", "output_token_ids_sha256": "a", "unique_token_ratio": 1.5})[1], "DEGENERATE_UNIQUE_TOKEN_RATIO")
+        self.assertEqual(_MOD.audit_benchmark_receipt({"order": "ABBA", "expected_output_sha256": "a", "output_token_ids_sha256": "a", "output_token_ids": [[1], [2]]})[1], "DEGENERATE_UNIQUE_TOKEN_RATIO")
 
 
 if __name__ == "__main__":

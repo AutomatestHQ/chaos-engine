@@ -17,9 +17,10 @@ _SY={"maven":r"public (?:class|interface|record|enum) (\w+)","npm":r"export (?:f
 def _clean_href(raw):
  s="".join(ch for ch in (raw or "") if ord(ch)>=32).strip()
  return "" if not s or _BAD_SCHEME.match(s) else s
+_NAT64=ipaddress.IPv6Network("64:ff9b::/96")
 def _safe_seg(val,*,allow_slash=False,allow_colon=False):
  s=str(val or "").strip()
- if not s or "\x00" in s or "\\" in s or s.startswith("/") or s.endswith("/") or "//" in s or re.match(r"^[A-Za-z]:",s):raise ValueError(f"unsafe path segment: {val!r}")
+ if not s or "\x00" in s or "\\" in s or s.startswith("/") or s.endswith("/") or "//" in s or (not allow_colon and re.match(r"^[A-Za-z]:",s)):raise ValueError(f"unsafe path segment: {val!r}")
  if not allow_slash and "/" in s:raise ValueError(f"slash disallowed: {val!r}")
  pat=_SEG_MAVEN if allow_colon else _SEG_PLAIN
  for part in (s.split("/") if allow_slash else [s]):
@@ -27,10 +28,15 @@ def _safe_seg(val,*,allow_slash=False,allow_colon=False):
  return s
 def is_safe_crawl_url(b,u):
  p,q=urlparse(b),urlparse(urljoin(b,u))
- if q.scheme not in {"http","https"} or q.username or q.password or (q.scheme,q.netloc.lower())!=(p.scheme,p.netloc.lower()):return False
+ if q.scheme not in {"http","https"} or "@" in q.netloc or (q.scheme,q.netloc.lower())!=(p.scheme,p.netloc.lower()):return False
  h=(q.hostname or "").strip("[]").lower().rstrip(".")
  if not h or h=="localhost" or h.endswith((".localhost",".local",".internal",".arpa")):return False
- try:return bool(ipaddress.ip_address(h).is_global)
+ try:
+  ip=ipaddress.ip_address(h)
+  if isinstance(ip,ipaddress.IPv6Address):
+   if ip.ipv4_mapped is not None:ip=ip.ipv4_mapped
+   elif ip in _NAT64:ip=ipaddress.IPv4Address(int(ip)&0xFFFFFFFF)
+  return bool(ip.is_global and not ip.is_multicast and not ip.is_reserved and not ip.is_unspecified)
  except ValueError:pass
  if _NUM_IP.fullmatch(h):return False
  try:socket.inet_aton(h);return False
@@ -38,24 +44,22 @@ def is_safe_crawl_url(b,u):
 class _TocParser(HTMLParser):
  def __init__(self):
   super().__init__(convert_charrefs=True)
-  self.all_links=[];self.containers=[];self._cstack=[];self._a=None
+  self.all_links=[];self.containers=[];self._cstack=[];self._a=None;self._tlen=0
  def handle_starttag(self,tag,attrs):
   t=tag.lower();ad=dict(attrs)
-  if t in _CONT_TAGS:self._cstack.append({"attr":" ".join(f"{k}={v}" for k,v in attrs if v),"links":[],"len":0})
+  if t in _CONT_TAGS:self._cstack.append((" ".join(f"{k}={v}" for k,v in attrs if v),len(self.all_links),self._tlen))
   if t=="a":self._a=[ad.get("href") or "",[]]
  def handle_endtag(self,tag):
   t=tag.lower()
   if t=="a" and self._a is not None:
    href,txt=self._a;self._a=None
-   if href:
-    pair=(href," ".join("".join(txt).split()))
-    self.all_links.append(pair)
-    for c in self._cstack:c["links"].append(pair)
+   if href:self.all_links.append((href," ".join("".join(txt).split())))
   elif t in _CONT_TAGS and self._cstack:
-   self.containers.append(self._cstack.pop())
+   attr,ls,ts=self._cstack.pop()
+   self.containers.append((attr,ls,len(self.all_links),self._tlen-ts))
  def handle_data(self,data):
+  self._tlen+=len(data)
   if self._a is not None:self._a[1].append(data)
-  for c in self._cstack:c["len"]+=len(data)
 class _MdParser(HTMLParser):
  def __init__(self,base_url,slug_map):
   super().__init__(convert_charrefs=True)
@@ -127,12 +131,12 @@ def discover_toc_clusters(b,h,*,sitemap_xml="",feed_xml="",llms_txt=""):
  for s,p,x,rv in (("llms_txt",r"\[([^\]]+)\]\(([^)\s]+)\)",llms_txt,1),("sitemap_xml",r"<loc>\s*([^<]+?)\s*</loc>",sitemap_xml,0),("feed_xml",r"<link[^>]*>([^<]+)</link>|href=['\"]([^'\"]+)['\"]",feed_xml,0)):
   if x and (r:=_nm(b,[(m[1],m[0]) if rv else (m if isinstance(m,str) else m[0] or m[1],"") for m in re.findall(p,x[:_MAX_HTML],re.I)],s)):return r
  tp=_TocParser();tp.feed((h or "")[:_MAX_HTML]);tp.close()
- sc=[(len(c["links"])*(1.5 if re.search("toc|contents|sidebar|docs|guide",c["attr"],re.I) else 1)*(.3 if re.search("header|footer|cookie|social|login",c["attr"],re.I) else 1),c["len"],c["links"]) for c in tp.containers if c["links"]]
+ sc=[((le-ls)*(1.5 if re.search("toc|contents|sidebar|docs|guide",attr,re.I) else 1)*(.3 if re.search("header|footer|cookie|social|login",attr,re.I) else 1),ln,ls,le) for attr,ls,le,ln in tp.containers if le>ls]
  if sc:
-  bs,bl,blks=max(sc,key=lambda z:(z[0],-z[1]))
-  for s,ln,lks in sc:
-   if ln<bl and s*10>=bs*8:bs,bl,blks=s,ln,lks
-  if r:=_nm(b,blks,"navigation"):return r
+  bs,bl,bls,ble=max(sc,key=lambda z:(z[0],-z[1]))
+  for s,ln,ls,le in sc:
+   if ln<bl and s*10>=bs*8:bs,bl,bls,ble=s,ln,ls,le
+  if r:=_nm(b,tp.all_links[bls:ble],"navigation"):return r
  return _nm(b,tp.all_links,"article_list")
 def plan_incremental_delta(ms,lg):
  f,sk=[],[]

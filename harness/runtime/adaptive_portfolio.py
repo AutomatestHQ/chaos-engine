@@ -10,7 +10,7 @@ MAX_PORTFOLIO_VARIANTS = 4
 EVOLVE_START, EVOLVE_END = "# EVOLVE-BLOCK-START", "# EVOLVE-BLOCK-END"
 IMMUTABLE_ORACLE_PREFIXES = ("eval/", "tests/oracle/", "scripts/ci/", "harness/manifests/")
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-_SECRET_RE = re.compile(r"(?i)(?:gh[oprsu]_|github_pat_|sk-|akia|api[_-]?key\s*[:=]\s*[\"']?|bearer\s+)[A-Za-z0-9_./+\-]{8,}")
+_SECRET_RE = re.compile(r"(?i)(?:gh[oprsu]_|github_pat_|sk-|akia|api[_-]?key[\"']?\s*[:=]\s*[\"']?|bearer\s+)[A-Za-z0-9_./+\-]{8,}")
 _DELIM_RE = re.compile(r"(?i)(?:<\|[^|>]*\|>|</?(?:system|assistant|user)>|\[/?INST\]|###\s*SYSTEM|```)")
 
 class AdaptiveEvalMode(str, Enum):
@@ -152,7 +152,8 @@ def _is_immutable_path(p: str) -> bool:
   norm = posixpath.normpath(s)
   if norm == ".." or norm.startswith("../"): return True
   norm = norm.lstrip("/")
-  return any(norm.lower().startswith(x) for x in IMMUTABLE_ORACLE_PREFIXES)
+  low = norm.lower()
+  return any((low + "/").startswith(x) for x in IMMUTABLE_ORACLE_PREFIXES)
 
 class CascadeStageEvaluator:
   def stage1_contract(self, *, baseline_text: str, candidate_text: str, changed_paths: Sequence[str], expected_digests: Mapping[str, str], actual_digests: Mapping[str, str], metrics: Mapping[str, Any]) -> dict[str, Any]:
