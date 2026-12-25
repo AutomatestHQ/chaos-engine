@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -128,6 +129,30 @@ def host_tuning_hints(
     return hints
 
 
+def _is_link(path: Path) -> bool:
+    try:
+        if path.is_symlink():
+            return True
+        is_j = getattr(path, "is_junction", None)
+        return bool(callable(is_j) and is_j())
+    except OSError:
+        return True
+
+
+def _has_link_in_chain(path: Path, stop: Path | None = None) -> bool:
+    cur = Path(os.path.abspath(str(path)))
+    lim = Path(os.path.abspath(str(stop))) if stop is not None else None
+    for _ in range(32):
+        if _is_link(cur):
+            return True
+        if lim is not None and cur == lim:
+            return False
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    return False
+
+
 def orchestrator_fan_hold(
     state_dir: Path,
     *,
@@ -138,11 +163,11 @@ def orchestrator_fan_hold(
 ) -> dict[str, object]:
     """Manage a non-GPU orchestrator fan-hold lease file so fan daemons do not revert full fans (#1264)."""
     sdir = Path(state_dir)
-    if "\x00" in str(sdir) or sdir.is_symlink():
+    if "\x00" in str(sdir) or _has_link_in_chain(sdir, sdir.parent):
         raise PermissionError("Refusing unsafe or symlink state_dir")
     path = sdir / FAN_HOLD_FILENAME
-    if path.is_symlink():
-        raise PermissionError("Refusing symlink fan-hold file")
+    if _has_link_in_chain(path, sdir.parent):
+        raise PermissionError("Refusing symlink/junction fan-hold file")
     ts = _finite_opt(now)
     ts = time.time() if ts is None else ts
     act = str(action or "status").strip().lower()
@@ -151,6 +176,8 @@ def orchestrator_fan_hold(
         if ttl is None or ttl < 60 or ttl > 86400:
             raise ValueError("ttl_seconds must be finite in 60..86400")
         sdir.mkdir(parents=True, exist_ok=True)
+        if _has_link_in_chain(sdir, sdir.parent):
+            raise PermissionError("Refusing symlink/junction state_dir")
         doc: dict[str, object] = {
             "schema": "ce-fan-hold/v1",
             "mode": "non-gpu-orchestrator",
@@ -160,8 +187,19 @@ def orchestrator_fan_hold(
             "expires_at": ts + ttl,
             "ttl_seconds": int(ttl),
         }
-        tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
-        tmp.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{secrets.token_hex(6)}")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(str(tmp), flags, 0o600)
+        try:
+            os.write(fd, (json.dumps(doc, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+        except BaseException:
+            os.close(fd)
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            raise
+        os.close(fd)
         os.replace(tmp, path)
         return {"active": True, "path": str(path), **doc}
     if act == "release":
@@ -178,7 +216,10 @@ def orchestrator_fan_hold(
         saved = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {"active": False, "path": str(path)}
-    exp = _finite_opt(saved.get("expires_at")) if isinstance(saved, dict) else None
+    try:
+        exp = _finite_opt(saved.get("expires_at")) if isinstance(saved, dict) else None
+    except ValueError:
+        return {"active": False, "path": str(path)}
     active = bool(exp is not None and exp > ts)
     return {"active": active, "path": str(path), **(saved if isinstance(saved, dict) else {})}
 

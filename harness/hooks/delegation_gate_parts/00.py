@@ -478,9 +478,9 @@ def validate(payload: dict) -> str | None:
         if effort == "max":
             return "paid effort stops at high"
         direct_high_ok = bool(
-            payload.get("escalated")
-            or payload.get("complex_scope")
-            or payload.get("follows_report")
+            payload.get("escalated") is True
+            or payload.get("complex_scope") is True
+            or payload.get("follows_report") is True
             or str(payload.get("escalation_reason") or "") == "complex-scope"
             or str(payload.get("skip_reason") or "") == "epic-skips-free"
         )

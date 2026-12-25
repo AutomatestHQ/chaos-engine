@@ -530,11 +530,8 @@ def _parse_timeout_cmd(core):
  dur=float(m.group(1))*_BOUND_MULT.get(m.group(2),1)
  return dur,m.group(0),core[i+1:]
 def _leading_help_flag(rest,hd=""):
- for t in rest:
-  if t=="--":return False
-  if t in _BOUND_HELP_FLAGS or (t=="-v" and hd in _BOUND_V_VERSION_TOOLS):return True
-  if not t.startswith("-"):return False
- return False
+ if not rest:return False
+ return all(t in _BOUND_HELP_FLAGS or (t=="-v" and hd in _BOUND_V_VERSION_TOOLS) for t in rest)
 def _tool_py_run_info(core):
  if not core:return "",[]
  hd=_strip_exe(core[0])
@@ -689,24 +686,76 @@ def _check_bound_segment(ev,d,s,cwd,depth=0,ps_bounded=False,outer_ni=False):
  if not _native_timeout_ok(ev,d,eff_max):
   return f"CE-CMD-BOUND-001: unbounded `{lbl}` requires a timeout <= {eff_max}s; wrap with `tool.py run --timeout {min(eff_max,300)} -- <cmd>` (or `timeout {min(eff_max,300)} ...`)."
  return ""
-_BOUND_RE_HEREDOC=re.compile(r"<<(-?)\s*(?:'([^'\r\n]+)'|\"([^\"\r\n]+)\"|\\([^\s;|&<>()\r\n]+)|([A-Za-z0-9_.-]+))")
+_BOUND_HEREDOC_EXEC=frozenset({"sh","bash","zsh","dash","ash","ksh","pwsh","powershell","eval","env","sudo","xargs","ssh"})
+_BOUND_RE_HD_DELIM=re.compile(r"^(-?)\s*(?:'([^'\r\n]+)'|\"([^\"\r\n]+)\"|\\([^\s;|&<>()\r\n]+)|([A-Za-z0-9_.-]+))")
+def _extract_heredoc_substs(body):
+ found,i,n=[],0,len(body)
+ while i<n:
+  ch=body[i]
+  if ch=="\\" and i+1<n and body[i+1] in "$`\\":i+=2;continue
+  if body[i:i+2]=="$(":
+   j,dp,iq=i+2,1,""
+   while j<n and dp>0:
+    c=body[j]
+    if iq=="'":
+     if c=="'":iq=""
+    elif c=="\\" and j+1<n:j+=2;continue
+    elif c=='"':iq="" if iq=='"' else '"'
+    elif c=="'" and not iq:iq="'"
+    elif not iq:
+     if c=="(":dp+=1
+     elif c==")":dp-=1
+    j+=1
+   if dp==0:found.append(body[i+2:j-1]);i=j;continue
+  if ch=="`":
+   j=i+1
+   while j<n:
+    if body[j]=="\\" and j+1<n:j+=2;continue
+    if body[j]=="`":break
+    j+=1
+   if j<n:found.append(body[i+1:j]);i=j+1;continue
+  i+=1
+ return found
+def _scan_line_heredocs(ln):
+ specs,q,i,n=[],"",0,len(ln)
+ while i<n:
+  ch=ln[i]
+  if q=="'":
+   if ch=="'":q=""
+   i+=1;continue
+  if q=='"':
+   if ch=="\\" and i+1<n:i+=2;continue
+   if ch=='"':q=""
+   i+=1;continue
+  if ch=="\\" and i+1<n:i+=2;continue
+  if ch in ("'",'"'):q=ch;i+=1;continue
+  if ch=="#" and (i==0 or ln[i-1] in " \t;|&(){}"):break
+  if ln[i:i+2]=="<<" and ln[i:i+3]!="<<<":
+   m=_BOUND_RE_HD_DELIM.match(ln[i+2:])
+   if m:
+    delim=m.group(2) or m.group(3) or m.group(4) or m.group(5)
+    if delim:
+     specs.append((delim,bool(m.group(1)),bool(m.group(2) or m.group(3) or m.group(4))))
+     i+=2+m.end();continue
+  i+=1
+ return specs
+def _heredoc_exec_kind(ln):
+ try:toks=shlex.split(_strip_unquoted_comments(ln))
+ except ValueError:toks=ln.split()
+ core=_strip_cmd_prefix(toks)
+ if not core:return ""
+ hd=_strip_exe(core[0])
+ if _BOUND_RE_PY.match(hd):return "python"
+ if hd in _BOUND_HEREDOC_EXEC:return "shell"
+ return ""
 def _strip_heredocs(text):
  if "<<" not in text:return text,[]
  lines=text.splitlines(keepends=True)
- out,substs,i,n=[],[],0,len(lines)
+ out,extra,i,n=[],[],0,len(lines)
  while i<n:
   ln=lines[i]
-  unq=_strip_quoted_literals(ln)
-  specs=[]
-  for m in _BOUND_RE_HEREDOC.finditer(ln):
-   pos=m.start()
-   if pos<len(ln) and ln[pos:pos+3]!="<<<":
-    prefix=_strip_quoted_literals(ln[:pos])
-    if prefix.count("'")%2==0 and prefix.count('"')%2==0:
-     strip_tabs=bool(m.group(1))
-     quoted=bool(m.group(2) or m.group(3) or m.group(4))
-     delim=m.group(2) or m.group(3) or m.group(4) or m.group(5)
-     if delim:specs.append((delim,strip_tabs,quoted))
+  specs=_scan_line_heredocs(ln)
+  exec_kind=_heredoc_exec_kind(ln) if specs else ""
   out.append(ln)
   i+=1
   for delim,strip_tabs,quoted in specs:
@@ -718,18 +767,25 @@ def _strip_heredocs(text):
     i+=1
     if cand==delim:break
     body_lines.append(bln)
-   if not quoted and body_lines:
-    substs.extend(_extract_cmd_substs("".join(body_lines)))
- return "".join(out),substs
+   body="".join(body_lines)
+   if exec_kind=="shell" and body.strip():
+    extra.append(body)
+   elif exec_kind=="python" and _BOUND_RE_PY_TEST.search(body):
+    extra.append("pytest")
+   elif not quoted and body:
+    extra.extend(_extract_heredoc_substs(body))
+ return "".join(out),extra
 def _check_cmd_bound(ev,tn,d,raw_cmds,cwd):
  if not raw_cmds or str(tn or "").strip().casefold() not in _BOUND_TOOLS or _is_bound_exempt(ev,d):return ""
  for raw in raw_cmds:
   if not isinstance(raw,str) or not raw.strip():continue
-  no_hd,hd_substs=_strip_heredocs(raw)
+  no_hd,hd_extra=_strip_heredocs(raw)
   cleaned=_strip_unquoted_comments(no_hd)
   ps_bounded=bool(_BOUND_RE_PS.search(_strip_quoted_literals(cleaned)))
-  for sub_c in hd_substs:
-   if (r:=_check_bound_segment(ev,d,sub_c,cwd,1,False,False)):return r
+  for sub_c in hd_extra:
+   sub_clean=_strip_unquoted_comments(sub_c)
+   for seg in _split_bound_segments(sub_clean):
+    if (r:=_check_bound_segment(ev,d,seg,cwd,1,False,False)):return r
   for seg in _split_bound_segments(cleaned):
    if (r:=_check_bound_segment(ev,d,seg,cwd,0,ps_bounded,False)):return r
  return ""

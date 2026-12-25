@@ -130,7 +130,7 @@ def detect_display_caps(*, environ: dict[str, str] | None = None, probe: bool = 
     cols = shutil.get_terminal_size((80, 24)).columns
     compact = cols < 64
     term = (env.get("TERM") or "").lower()
-    if env.get("NO_COLOR") is not None or term == "dumb":
+    if bool(env.get("NO_COLOR")) or term == "dumb":
         return DisplayCaps(tier=5, cols=cols, compact=compact, truecolor=False, sync_output=False, osc94_progress=False)
     vt_ok = _enable_windows_vt()
     in_tmux = bool(env.get("TMUX"))
@@ -180,20 +180,26 @@ def encode_sixel_stub(palette_rgb: tuple[tuple[int, int, int], ...] = ((6, 8, 13
 
 def render_quadrant_mark(grid: list[list[tuple[int, int, int]]], *, truecolor: bool = True) -> str:
     """Rasterize RGB pixel grid using 2x2 Unicode quadrant blocks (U+2580..U+259F) in linear-sRGB."""
-    if not grid or not grid[0]:
+    if not grid or not any(grid):
         return ""
     h = len(grid)
-    w = len(grid[0])
+    w = max((len(row) for row in grid), default=0)
+    if w == 0:
+        return ""
     lines: list[str] = []
     for y in range(0, h, 2):
+        r0 = grid[y]
+        r1 = grid[y + 1] if y + 1 < h else r0
+        if not r0 and not r1:
+            continue
+        fallback = r0[0] if r0 else r1[0]
         row_out: list[str] = []
         for x in range(0, w, 2):
-            pts = [
-                grid[y][x],
-                grid[y][x + 1] if x + 1 < w else grid[y][x],
-                grid[y + 1][x] if y + 1 < h else grid[y][x],
-                grid[y + 1][x + 1] if (y + 1 < h and x + 1 < w) else grid[y][x],
-            ]
+            p00 = r0[x] if x < len(r0) else (r0[-1] if r0 else fallback)
+            p01 = r0[x + 1] if x + 1 < len(r0) else p00
+            p10 = r1[x] if x < len(r1) else p00
+            p11 = r1[x + 1] if x + 1 < len(r1) else p10
+            pts = [p00, p01, p10, p11]
             lums = [0.2126 * _srgb_to_linear(r) + 0.7152 * _srgb_to_linear(g) + 0.0722 * _srgb_to_linear(b) for r, g, b in pts]
             mid = (min(lums) + max(lums)) / 2.0
             mask = sum((1 << (3 - i)) for i, lum in enumerate(lums) if lum > mid)

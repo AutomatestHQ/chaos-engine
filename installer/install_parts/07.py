@@ -1611,11 +1611,11 @@ def _install_user_scope(args, *, defer_cleanup: bool = False, progress_cb=None) 
         raise SystemExit(1) from error
     if not existed_before and os.path.lexists(project):
         raise RuntimeError(f"CE_SCOPE_USER_WROTE_PROJECT: created {project}")
+    after = _snapshot_ce_project_entries(project, exclude_home_hosts=same_as_home)
+    created_sentinels = [name for name in after if name not in before]
+    written_in_proj: list[str] = []
     if not same_as_home:
-        after = _snapshot_ce_project_entries(project, exclude_home_hosts=same_as_home)
-        created_sentinels = [name for name in after if name not in before]
         proj_res = project.resolve()
-        written_in_proj: list[str] = []
         for raw_p in (result.get("files") or ()):
             try:
                 rp = Path(str(raw_p)).resolve()
@@ -1623,9 +1623,9 @@ def _install_user_scope(args, *, defer_cleanup: bool = False, progress_cb=None) 
                 written_in_proj.append(str(raw_p))
             except (OSError, ValueError):
                 continue
-        violations = sorted(set(created_sentinels) | set(written_in_proj))
-        if violations:
-            raise RuntimeError("CE_SCOPE_USER_WROTE_PROJECT: " + ", ".join(violations))
+    violations = sorted(set(created_sentinels) | set(written_in_proj))
+    if violations:
+        raise RuntimeError("CE_SCOPE_USER_WROTE_PROJECT: " + ", ".join(violations))
     return result
 def _instruction_replace(args) -> str | None:
     """Run confirmed replace. ``dry-run`` means the caller must not install."""

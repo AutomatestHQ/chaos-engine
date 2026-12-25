@@ -887,24 +887,32 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
     intake = ""
     proj = _architect_project(event)
     if isinstance(prompt, str):
-        _apply_prompt_execution_directives(prompt, session_id, proj)
         proj_root = _plan_repo_root(proj)
+        pre_existing_receipt = False
+        if session_id:
+            with contextlib.suppress(Exception):
+                dg = _delegation_module()
+                if dg is not None:
+                    dg_root = dg.project_root(proj) if hasattr(dg, "project_root") else proj_root
+                    pre_existing_receipt = bool(dg.live_receipts(dg_root, session_id=session_id))
+        _apply_prompt_execution_directives(prompt, session_id, proj)
         _lifecycle.record_companion_opt_out(session_id, prompt)
         architect = _architect_intake()
         if architect is not None:
             if architect.tier1(prompt):
                 architect.log_tier1(_architect_project(event), session_id)
             elif architect.intake_required(prompt):
+                escalated = False
+                if session_id and hasattr(architect, "escalation_state"):
+                    with contextlib.suppress(Exception):
+                        escalated = architect.escalation_state(proj, session_id) is not None
                 already_active = False
-                if session_id:
+                if session_id and not escalated:
                     with contextlib.suppress(Exception):
                         if architect.approved_for_session(session_id, project=proj):
                             already_active = True
-                    if not already_active:
-                        with contextlib.suppress(Exception):
-                            dg = _delegation_module()
-                            if dg is not None and dg.receipt_path(proj_root, session_id).is_file():
-                                already_active = True
+                    if not already_active and pre_existing_receipt:
+                        already_active = True
                 if not already_active:
                     architect.mark(_architect_project(event), session_id)
                     intake = architect.DIRECTIVE

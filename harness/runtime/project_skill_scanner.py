@@ -4,8 +4,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
+import sys
 from pathlib import Path
 
+_MAX_HASH_BYTES = 1024 * 1024
 _SKILL_GLOBS = (
     "AGENTS.md",
     "CLAUDE.md",
@@ -22,6 +25,43 @@ _SKILL_GLOBS = (
 )
 
 
+def _load_sibling(name: str):
+    try:
+        return __import__(f"runtime.{name}", fromlist=[name])
+    except ImportError:
+        rt_parent = str(Path(__file__).resolve().parents[1])
+        if rt_parent not in sys.path:
+            sys.path.insert(0, rt_parent)
+        try:
+            return __import__(f"runtime.{name}", fromlist=[name])
+        except ImportError:
+            return None
+
+
+def _is_link(path: Path) -> bool:
+    try:
+        if path.is_symlink():
+            return True
+        is_j = getattr(path, "is_junction", None)
+        return bool(callable(is_j) and is_j())
+    except OSError:
+        return True
+
+
+def _has_link_in_chain(path: Path, stop: Path | None = None) -> bool:
+    cur = Path(os.path.abspath(str(path)))
+    lim = Path(os.path.abspath(str(stop))) if stop is not None else None
+    for _ in range(32):
+        if _is_link(cur):
+            return True
+        if lim is not None and cur == lim:
+            return False
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    return False
+
+
 def _skill_title(path: Path) -> str:
     try:
         head = path.read_text(encoding="utf-8", errors="replace")[:512]
@@ -36,41 +76,57 @@ def _skill_title(path: Path) -> str:
     return path.stem
 
 
-def _sha256_short(path: Path) -> str:
+def _sha256_short(path: Path, *, max_bytes: int = _MAX_HASH_BYTES) -> str:
     try:
-        return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+        h = hashlib.sha256()
+        rem = max(0, int(max_bytes))
+        with path.open("rb") as fh:
+            while rem > 0:
+                chunk = fh.read(min(65536, rem))
+                if not chunk:
+                    break
+                h.update(chunk)
+                rem -= len(chunk)
+        return h.hexdigest()[:16]
     except OSError:
         return ""
 
 
-def _has_symlink_ancestor(path: Path, stop: Path) -> bool:
-    cur = path
-    for _ in range(32):
-        if cur == stop:
-            return False
-        if cur.is_symlink():
-            return True
-        if cur.parent == cur:
-            break
-        cur = cur.parent
-    return False
-
-
-def _atomic_write(path: Path, text: str) -> None:
-    if path.is_symlink():
-        raise PermissionError(f"Refusing to overwrite symlink: {path}")
+def _atomic_write(path: Path, text: str, *, stop: Path | None = None) -> None:
+    if _has_link_in_chain(path, stop):
+        raise PermissionError(f"Refusing to overwrite symlink/junction: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
-    tmp.write_text(text, encoding="utf-8")
+    if _has_link_in_chain(path.parent, stop):
+        raise PermissionError(f"Refusing symlink/junction parent: {path.parent}")
+    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{secrets.token_hex(6)}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(str(tmp), flags, 0o600)
+    try:
+        os.write(fd, text.encode("utf-8"))
+    except BaseException:
+        os.close(fd)
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+    os.close(fd)
     os.replace(tmp, path)
+
+
+def _state_dir() -> Path:
+    up = _load_sibling("user_paths")
+    if up is not None and hasattr(up, "state_dir"):
+        return Path(up.state_dir())
+    override = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
+    return Path(override) if override else (Path.home() / ".local" / "state" / "chaos-engine")
 
 
 def _default_output_dir(root: Path, scope: str) -> Path:
     if scope == "project" and (root / ".chaos-engine").is_dir():
         return root / ".chaos-engine"
-    from runtime.user_paths import state_dir
     wid = hashlib.sha256(os.path.normcase(str(root)).encode("utf-8")).hexdigest()[:16]
-    return state_dir() / "worktrees" / wid
+    return _state_dir() / "worktrees" / wid
 
 
 def load_custom_skills_index(project: Path) -> list[dict[str, object]]:
@@ -84,7 +140,7 @@ def load_custom_skills_index(project: Path) -> list[dict[str, object]]:
     except Exception:
         pass
     for path in candidates:
-        if not path.is_file() or path.is_symlink():
+        if not path.is_file() or _is_link(path):
             continue
         try:
             doc = json.loads(path.read_text(encoding="utf-8"))
@@ -105,7 +161,7 @@ def scan_and_assimilate(project: Path, *, scope: str = "user", output_dir: Path 
     seen: set[str] = set()
     for pat in _SKILL_GLOBS:
         for match in sorted(root.glob(pat)):
-            if not match.is_file() or match.is_symlink() or _has_symlink_ancestor(match, root):
+            if not match.is_file() or _has_link_in_chain(match, root):
                 continue
             try:
                 resolved = match.resolve()
@@ -136,11 +192,12 @@ def scan_and_assimilate(project: Path, *, scope: str = "user", output_dir: Path 
         "skills": entries,
     }
     out = Path(output_dir) if output_dir is not None else _default_output_dir(root, scope)
-    if out.is_symlink():
-        raise PermissionError(f"Refusing symlink output_dir: {out}")
+    stop_root = out.parent if output_dir is not None else (_state_dir() if scope != "project" else root)
+    if _has_link_in_chain(out, stop_root):
+        raise PermissionError(f"Refusing symlink/junction output_dir: {out}")
     idx_path = out / "custom-skills-index.json"
     map_path = out / "custom-skills-map.md"
-    _atomic_write(idx_path, json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    _atomic_write(idx_path, json.dumps(payload, indent=2, sort_keys=True) + "\n", stop=stop_root)
     lines = [
         "# Custom Project Skills & Instructions Map",
         "",
@@ -151,5 +208,5 @@ def scan_and_assimilate(project: Path, *, scope: str = "user", output_dir: Path 
         lines.append(f"- `{e['path']}` — **{e['name']}**: {e['summary']}")
     if not entries:
         lines.append("- *(none detected)*")
-    _atomic_write(map_path, "\n".join(lines) + "\n")
+    _atomic_write(map_path, "\n".join(lines) + "\n", stop=stop_root)
     return {**payload, "indexPath": str(idx_path), "mapPath": str(map_path)}

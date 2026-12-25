@@ -4,7 +4,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -24,6 +26,43 @@ _DEFAULT_EXCLUDE_LINES = (
 )
 
 
+def _load_sibling(name: str):
+    try:
+        return __import__(f"runtime.{name}", fromlist=[name])
+    except ImportError:
+        rt_parent = str(Path(__file__).resolve().parents[1])
+        if rt_parent not in sys.path:
+            sys.path.insert(0, rt_parent)
+        try:
+            return __import__(f"runtime.{name}", fromlist=[name])
+        except ImportError:
+            return None
+
+
+def _is_link(path: Path) -> bool:
+    try:
+        if path.is_symlink():
+            return True
+        is_j = getattr(path, "is_junction", None)
+        return bool(callable(is_j) and is_j())
+    except OSError:
+        return True
+
+
+def _has_link_in_chain(path: Path, stop: Path | None = None) -> bool:
+    cur = Path(os.path.abspath(str(path)))
+    lim = Path(os.path.abspath(str(stop))) if stop is not None else None
+    for _ in range(32):
+        if _is_link(cur):
+            return True
+        if lim is not None and cur == lim:
+            return False
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    return False
+
+
 def _worktree_id(project: Path) -> str:
     norm = os.path.normcase(str(Path(project).resolve()))
     return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:16]
@@ -33,24 +72,44 @@ def _git_out(project: Path, *args: str) -> str:
     try:
         res = subprocess.run(
             ["git", "-C", str(project), *args],
-            capture_output=True, text=True, timeout=5, check=False,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5, check=False,
         )
         return res.stdout.strip() if res.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""
 
 
+def _state_dir() -> Path:
+    up = _load_sibling("user_paths")
+    if up is not None and hasattr(up, "state_dir"):
+        return Path(up.state_dir())
+    override = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
+    return Path(override) if override else (Path.home() / ".local" / "state" / "chaos-engine")
+
+
 def _stamp_path(project: Path) -> Path:
-    from runtime.user_paths import state_dir
-    return state_dir() / "worktrees" / _worktree_id(project) / "convergence-stamp.json"
+    return _state_dir() / "worktrees" / _worktree_id(project) / "convergence-stamp.json"
 
 
-def _atomic_write_text(path: Path, text: str) -> None:
-    if path.is_symlink():
-        raise PermissionError(f"Refusing to write symlink: {path}")
+def _atomic_write_text(path: Path, text: str, *, stop: Path | None = None) -> None:
+    if _has_link_in_chain(path, stop):
+        raise PermissionError(f"Refusing to write symlink/junction path: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
-    tmp.write_text(text, encoding="utf-8")
+    if _has_link_in_chain(path.parent, stop):
+        raise PermissionError(f"Refusing symlink/junction parent: {path.parent}")
+    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{secrets.token_hex(6)}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(str(tmp), flags, 0o600)
+    try:
+        os.write(fd, text.encode("utf-8"))
+    except BaseException:
+        os.close(fd)
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+    os.close(fd)
     os.replace(tmp, path)
 
 
@@ -71,32 +130,46 @@ def _current_key(project: Path, *, version: str = "", commit: str = "") -> dict[
     }
 
 
+def _rule_matches_tracked(rule: str, tracked: set[str]) -> bool:
+    clean = rule.rstrip("/")
+    if not clean:
+        return False
+    prefix = clean + "/"
+    return clean in tracked or any(t.startswith(prefix) for t in tracked)
+
+
 def apply_git_info_exclude(project: Path) -> dict[str, object]:
     """Write idempotent ChaosEngine block to git info/exclude without editing .gitignore."""
     raw = str(project)
     if not raw or "\x00" in raw:
         return {"updated": False, "reason": "invalid-path"}
-    exc_str = _git_out(project, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
+    exc_str = _git_out(project, "rev-parse", "--git-path", "info/exclude")
     if not exc_str or "\x00" in exc_str:
         return {"updated": False, "reason": "not-git"}
     exc = Path(exc_str)
-    if exc.is_symlink() or exc.parent.is_symlink():
+    if not exc.is_absolute():
+        exc = Path(project) / exc
+    git_dir_str = _git_out(project, "rev-parse", "--git-common-dir") or _git_out(project, "rev-parse", "--git-dir")
+    git_stop = (Path(git_dir_str) if Path(git_dir_str).is_absolute() else Path(project) / git_dir_str) if git_dir_str else exc.parent.parent
+    if _has_link_in_chain(exc, git_stop):
         return {"updated": False, "reason": "symlink-refused"}
     tracked = set(_git_out(project, "ls-files").splitlines())
-    lines = [ln for ln in _DEFAULT_EXCLUDE_LINES if ln.rstrip("/") not in tracked]
+    lines = [ln for ln in _DEFAULT_EXCLUDE_LINES if not _rule_matches_tracked(ln, tracked)]
     block = "\n".join([EXCLUDE_BEGIN, *lines, EXCLUDE_END]) + "\n"
     exc.parent.mkdir(parents=True, exist_ok=True)
     prior = exc.read_text(encoding="utf-8", errors="replace") if exc.is_file() else ""
-    if EXCLUDE_BEGIN in prior and EXCLUDE_END in prior:
-        head, rest = prior.split(EXCLUDE_BEGIN, 1)
-        _, tail = rest.split(EXCLUDE_END, 1)
+    start_i = prior.find(EXCLUDE_BEGIN)
+    end_i = prior.find(EXCLUDE_END, start_i + len(EXCLUDE_BEGIN)) if start_i >= 0 else -1
+    if start_i >= 0 and end_i >= 0:
+        head = prior[:start_i]
+        tail = prior[end_i + len(EXCLUDE_END) :]
         updated = head + block + tail.lstrip("\n")
     else:
         sep = "" if (not prior or prior.endswith("\n")) else "\n"
         updated = prior + sep + block
     if updated == prior:
         return {"updated": False, "path": str(exc)}
-    _atomic_write_text(exc, updated)
+    _atomic_write_text(exc, updated, stop=git_stop)
     return {"updated": True, "path": str(exc), "rules": len(lines)}
 
 
@@ -112,9 +185,10 @@ def converge_worktree(
     if not str(project) or "\x00" in str(project):
         raise ValueError("invalid project path")
     root = Path(project).resolve()
+    sroot = _state_dir()
     sp = _stamp_path(root)
     key = _current_key(root, version=version, commit=commit)
-    if sp.is_file() and not sp.is_symlink():
+    if sp.is_file() and not _has_link_in_chain(sp, sroot):
         try:
             saved = json.loads(sp.read_text(encoding="utf-8"))
             if isinstance(saved, dict) and isinstance(saved.get("key"), dict):
@@ -130,9 +204,10 @@ def converge_worktree(
             actions.append("git-info-exclude")
     scan: dict[str, object] = {}
     try:
-        from runtime.project_skill_scanner import scan_and_assimilate
-        scan = scan_and_assimilate(root, scope=scope, output_dir=sp.parent)
-        actions.append(f"skills-scanned:{scan.get('count', 0)}")
+        scanner = _load_sibling("project_skill_scanner")
+        if scanner is not None and hasattr(scanner, "scan_and_assimilate"):
+            scan = scanner.scan_and_assimilate(root, scope=scope, output_dir=sp.parent)
+            actions.append(f"skills-scanned:{scan.get('count', 0)}")
     except Exception:
         pass
     if auto_heal and key.get("shaft_fingerprint"):
@@ -146,5 +221,6 @@ def converge_worktree(
     _atomic_write_text(
         sp,
         json.dumps({"key": key, "actions": actions, "updatedAt": time.time()}, indent=2, sort_keys=True) + "\n",
+        stop=sroot,
     )
     return {"status": "updated", "fastPath": False, "actions": actions, "stamp": str(sp)}

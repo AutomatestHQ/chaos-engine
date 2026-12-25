@@ -597,6 +597,16 @@ def _payload_from_args(args: argparse.Namespace, root: Path) -> dict:
         )
         payload["writer_tier"] = str(getattr(args, "writer_tier", "") or "") or choice["tier"]
         payload["escalation_reason"] = str(getattr(args, "escalation_reason", "") or "") or choice["reason"]
+        if (
+            args.rung == "paid"
+            and payload.get("skip_reason") == "epic-skips-free"
+            and args.effort == "high"
+            and not str(getattr(args, "escalation_reason", "") or "")
+            and payload["escalation_reason"] == "initial-low"
+        ):
+            payload["escalation_reason"] = "complex-scope"
+            if not str(getattr(args, "writer_tier", "") or ""):
+                payload["writer_tier"] = "high"
         if bool(getattr(args, "follows_report", False)):
             fixer = routing.choose_post_report_fixer_tier()
             payload["writer_tier"] = fixer["tier"]

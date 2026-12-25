@@ -3,6 +3,7 @@
 from __future__ import annotations
 import argparse
 from collections.abc import Collection
+import contextlib
 from contextlib import ExitStack, closing, contextmanager, nullcontext
 import ctypes.wintypes
 import errno

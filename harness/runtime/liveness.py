@@ -365,7 +365,8 @@ def list_sessions(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_S
     thr = _finite_float(stale_seconds)
     thr = DEFAULT_STALE_SECONDS if (thr is None or thr <= 0) else thr
     try:
-        entries = sorted(os.scandir(sdir), key=lambda e: e.name)
+        with os.scandir(sdir) as it:
+            entries = sorted(it, key=lambda e: e.name)
     except OSError:
         return []
     items: list[dict] = []
@@ -446,7 +447,11 @@ def stall_alerts(
     root = Path(project)
     sdir = sessions_dir(root)
     try:
-        if not sdir.is_dir() or _has_link_in_chain(sdir, root) or not any(e.name.endswith(".liveness.json") for e in os.scandir(sdir)):
+        if not sdir.is_dir() or _has_link_in_chain(sdir, root):
+            return []
+        with os.scandir(sdir) as it:
+            has_any = any(e.name.endswith(".liveness.json") for e in it)
+        if not has_any:
             return []
     except OSError:
         return []
@@ -454,14 +459,17 @@ def stall_alerts(
     ts = time.time() if ts is None else ts
     skip = safe_session_id(exclude_session)
     viewer = safe_session_id(viewer_session or exclude_session)
+    viewer_root = viewer.split(":agent:", 1)[0] if viewer else ""
     def _in_scope(row: dict) -> bool:
-        if not viewer:
+        if not viewer_root:
             return True
         par = safe_session_id(row.get("parent_session_id") or "")
         rsid = str(row.get("session_id") or "")
+        if not par and ":agent:" in rsid:
+            par = safe_session_id(rsid.split(":agent:", 1)[0])
         if not par:
             return True
-        return par == viewer or viewer.startswith(f"{par}:") or rsid.startswith(f"{viewer}:")
+        return par.split(":agent:", 1)[0] == viewer_root
     stale_rows = [r for r in list_sessions(root, stale_seconds=stale_seconds, now=ts) if r.get("stale") and (not skip or r.get("session_id") != skip) and _in_scope(r)]
     if cooldown_s > 0:
         stale_rows = _filter_cooldown(root, viewer_session or exclude_session, stale_rows, cooldown_s=cooldown_s, ts=ts)

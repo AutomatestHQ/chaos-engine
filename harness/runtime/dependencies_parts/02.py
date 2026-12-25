@@ -74,6 +74,8 @@ def mempalace_priority_argv(
  command: list[str], *, system: str | None = None, which=shutil.which
 ) -> list[str]:
  """Wrap background MemPalace index commands with nice 19 + ionice -c 3 on Linux."""
+ if not command:
+  return []
  plat = (system if system is not None else ("nt" if os.name == "nt" else sys.platform)).strip().lower()
  if plat in {"nt", "windows", "win32"}:
   return list(command)

@@ -359,6 +359,57 @@ def _resolve_receipt_path(cwd: Path, env_map: Mapping[str, str], explicit: Path 
         if raw == "" and RECEIPT_ENV_VAR in env_map: return None, _DENY + "empty CHAOS_ENGINE_ADMIN_RECEIPT path."
     state_env = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
     return (Path(state_env) if state_env else cwd / ".chaos-engine-state") / ADMIN_RECEIPT_FILENAME, ""
+def _extract_substs(cmd: str) -> list[str]:
+    found: list[str] = []
+    q, i, n = "", 0, len(cmd)
+    while i < n:
+        ch = cmd[i]
+        if q == "'":
+            if ch == "'": q = ""
+            i += 1; continue
+        if ch == "\\" and i + 1 < n and os.name != "nt": i += 2; continue
+        if ch == '"': q = "" if q == '"' else '"'; i += 1; continue
+        if ch == "'" and not q: q = "'"; i += 1; continue
+        if (ch == "$" and i + 1 < n and cmd[i + 1] == "(") or (not q and ch in "<>" and i + 1 < n and cmd[i + 1] == "("):
+            j, dp, iq = i + 2, 1, ""
+            while j < n and dp > 0:
+                c = cmd[j]
+                if iq == "'":
+                    if c == "'": iq = ""
+                elif c == "\\" and j + 1 < n and os.name != "nt": j += 2; continue
+                elif c == '"': iq = "" if iq == '"' else '"'
+                elif c == "'" and not iq: iq = "'"
+                elif not iq:
+                    if c == "(": dp += 1
+                    elif c == ")": dp -= 1
+                j += 1
+            if dp == 0:
+                found.append(cmd[i + 2 : j - 1]); i = j; continue
+        if ch == "`":
+            j = i + 1
+            while j < n:
+                if cmd[j] == "\\" and j + 1 < n and os.name != "nt": j += 2; continue
+                if cmd[j] == "`": break
+                j += 1
+            if j < n: found.append(cmd[i + 1 : j]); i = j + 1; continue
+        i += 1
+    return found
+def _gh_injected_merge_risk(args: list[str], seg: str) -> bool:
+    if _WORD_MERGE_RE.search(seg):
+        return True
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        if tok in _GH_VAL and "=" not in tok: i += 2; continue
+        if tok.startswith("-"): i += 1; continue
+        if "$" in tok or "`" in tok:
+            return True
+        if tok == "pr":
+            rest = args[i + 1 :]
+            if any(("$" in a or "`" in a) for a in rest):
+                return True
+        return False
+    return False
 def _check_cmd_ex(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verifier, repo_resolver, depth: int = 0) -> tuple[str, bool, bool]:
     if depth > 4: return _DENY + "excessive shell nesting around gh pr merge.", False, False
     cleaned = _strip_safe_redirs(cmd)
@@ -366,6 +417,11 @@ def _check_cmd_ex(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verif
     if parts is None: return ((_DENY + "unreadable/unterminated gh pr merge command.") if _MERGE_HINT_RE.search(cmd) else ""), False, False
     injected = _has_injection(cleaned)
     eff, other, found_ad, found_m, bad_sep = cwd, False, False, False, False
+    for sub in _extract_substs(cleaned):
+        sub_reason, sub_ad, sub_m = _check_cmd_ex(sub, cwd, receipt_path=receipt_path, issue_verifier=issue_verifier, repo_resolver=repo_resolver, depth=depth + 1)
+        if sub_reason: return sub_reason, sub_ad, sub_m
+        if sub_ad: found_ad = True
+        if sub_m: found_m = True
     for sep, seg in parts:
         if sep in {"|", "&", ";", "||"}: bad_sep = True
         seg_injected = _has_injection(seg)
@@ -377,7 +433,7 @@ def _check_cmd_ex(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verif
         head, args, env_map, chdir, err = _unwrap_cmd(toks)
         if seg_injected and (
             (("$" in head or "`" in head) and _WORD_MERGE_RE.search(seg))
-            or (head == "gh" and (_WORD_MERGE_RE.search(seg) or (args and args[0] == "pr" and any("$" in a or "`" in a for a in args[1:]))))
+            or (head == "gh" and _gh_injected_merge_risk(args, seg))
         ):
             return _DENY + "shell injection blocked around gh pr merge.", False, False
         if head in _CD_CMDS and len(args) == 1 and not found_ad and not _UNSAFE_VAL_RE.search(args[0]) and "(" not in args[0] and ")" not in args[0]:

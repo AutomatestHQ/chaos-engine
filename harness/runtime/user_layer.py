@@ -977,8 +977,7 @@ def probe_user_hooks(
                 return _row(False, "cancelled", "cancelled", 0, {}, cancelled=True)
             _emit(f"probing hooks: {host}")
             ok, f_shape, f_detail, shape_ms = True, "", "", {}
-            host_cases = cases if host == host_list[0] else tuple(c for c in cases if c[0] != "c_doctor_no_id")
-            for shape, payload_obj, expect_deny in host_cases:
+            for shape, payload_obj, expect_deny in cases:
                 if cancel_event.is_set():
                     return _row(False, "cancelled", "cancelled", ms(h0), shape_ms, cancelled=True)
                 rem = (deadline - time.monotonic()) if deadline is not None else case_timeout
