@@ -233,7 +233,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: installer-contract-${{ matrix.os }}-${{ matrix.mode }}-${{ matrix.context }}-${{ matrix.framework }}-${{ strategy.job-index }}
+          name: installer-contract-${{ matrix.os }}-${{ matrix.mode }}-${{ matrix.context }}-${{ matrix.framework }}-${{ matrix.output || 'default' }}-${{ matrix.path_case || 'plain' }}-${{ matrix.stdout || 'inherited' }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/installer-contract-cell.log
           if-no-files-found: warn
           retention-days: 7
@@ -342,7 +342,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: installer-contract-${{ matrix.os }}-${{ matrix.mode }}-${{ matrix.context }}-${{ matrix.framework }}-${{ strategy.job-index }}
+          name: installer-contract-${{ matrix.os }}-${{ matrix.mode }}-${{ matrix.context }}-${{ matrix.framework }}-${{ matrix.output || 'default' }}-${{ matrix.path_case || 'plain' }}-${{ matrix.stdout || 'inherited' }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/installer-contract-cell.log
           if-no-files-found: warn
           retention-days: 7

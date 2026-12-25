@@ -696,7 +696,7 @@ def discover_capabilities(entry: dict, *, timeout: float = 10.0) -> dict:
     raise RuntimeError(f"capability discovery failed for {base}: {last_err}")
 def open_client(entry: dict):
     transport = entry.get("transport")
-    if transport == "http":
+    if transport in {"http", "sse", "streamable-http"}:
         return HttpMcpClient(entry)
     if transport == "stdio":
         return StdioMcpClient(entry)

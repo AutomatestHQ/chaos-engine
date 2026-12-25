@@ -218,7 +218,8 @@ _BOUND_TOOLS=frozenset({"bash","shell","powershell","pwsh","shell_command","shel
 _BOUND_LONG=frozenset({"mvn","mvnw","gradle","gradlew","npm","yarn","pnpm","cargo","playwright"})
 _BOUND_INTER=frozenset({"pytest","py.test"})
 _BOUND_DOCKER_OK=frozenset({"--version","-v","--help","-h","version","ps","images","info"})
-_BOUND_HELP_FLAGS=frozenset({"--help","-h","--version","-V"})
+_BOUND_HELP_FLAGS=frozenset({"--help","-h","--version","-version","-V"})
+_BOUND_V_VERSION_TOOLS=frozenset({"mvn","mvnw","gradle","gradlew","npm","yarn","pnpm"})
 _BOUND_SEC_K=("NotificationTimeoutSeconds","notificationTimeoutSeconds","timeout_seconds","timeoutSeconds")
 _BOUND_MS_K=("timeout_ms","timeoutMs","yield_time_ms","yieldTimeMs")
 _BOUND_RE_TO=re.compile(r"^(?:g?timeout)\s+(?:-[A-Za-z-]+(?:\s+\S+)?\s+)*(\d+(?:\.\d+)?)([smhd]?)\s+(.+)$")
@@ -528,10 +529,10 @@ def _parse_timeout_cmd(core):
  if not m:return None
  dur=float(m.group(1))*_BOUND_MULT.get(m.group(2),1)
  return dur,m.group(0),core[i+1:]
-def _leading_help_flag(rest):
+def _leading_help_flag(rest,hd=""):
  for t in rest:
   if t=="--":return False
-  if t in _BOUND_HELP_FLAGS:return True
+  if t in _BOUND_HELP_FLAGS or (t=="-v" and hd in _BOUND_V_VERSION_TOOLS):return True
   if not t.startswith("-"):return False
  return False
 def _tool_py_run_info(core):
@@ -597,7 +598,7 @@ def _bound_target(toks):
  if not toks:return "",False,False
  hd=_strip_exe(toks[0])
  rest=toks[1:]
- if hd not in _BOUND_SHELLS and not _BOUND_RE_PY.match(hd) and _leading_help_flag(rest):
+ if hd not in _BOUND_SHELLS and not _BOUND_RE_PY.match(hd) and _leading_help_flag(rest,hd):
   return "",False,False
  if hd in _BOUND_INTER:return hd,True,False
  if hd in _BOUND_LONG:return hd,False,False
@@ -688,12 +689,47 @@ def _check_bound_segment(ev,d,s,cwd,depth=0,ps_bounded=False,outer_ni=False):
  if not _native_timeout_ok(ev,d,eff_max):
   return f"CE-CMD-BOUND-001: unbounded `{lbl}` requires a timeout <= {eff_max}s; wrap with `tool.py run --timeout {min(eff_max,300)} -- <cmd>` (or `timeout {min(eff_max,300)} ...`)."
  return ""
+_BOUND_RE_HEREDOC=re.compile(r"<<(-?)\s*(?:'([^'\r\n]+)'|\"([^\"\r\n]+)\"|\\([^\s;|&<>()\r\n]+)|([A-Za-z0-9_.-]+))")
+def _strip_heredocs(text):
+ if "<<" not in text:return text,[]
+ lines=text.splitlines(keepends=True)
+ out,substs,i,n=[],[],0,len(lines)
+ while i<n:
+  ln=lines[i]
+  unq=_strip_quoted_literals(ln)
+  specs=[]
+  for m in _BOUND_RE_HEREDOC.finditer(ln):
+   pos=m.start()
+   if pos<len(ln) and ln[pos:pos+3]!="<<<":
+    prefix=_strip_quoted_literals(ln[:pos])
+    if prefix.count("'")%2==0 and prefix.count('"')%2==0:
+     strip_tabs=bool(m.group(1))
+     quoted=bool(m.group(2) or m.group(3) or m.group(4))
+     delim=m.group(2) or m.group(3) or m.group(4) or m.group(5)
+     if delim:specs.append((delim,strip_tabs,quoted))
+  out.append(ln)
+  i+=1
+  for delim,strip_tabs,quoted in specs:
+   body_lines=[]
+   while i<n:
+    bln=lines[i]
+    cand=bln.rstrip("\r\n")
+    if strip_tabs:cand=cand.lstrip("\t")
+    i+=1
+    if cand==delim:break
+    body_lines.append(bln)
+   if not quoted and body_lines:
+    substs.extend(_extract_cmd_substs("".join(body_lines)))
+ return "".join(out),substs
 def _check_cmd_bound(ev,tn,d,raw_cmds,cwd):
  if not raw_cmds or str(tn or "").strip().casefold() not in _BOUND_TOOLS or _is_bound_exempt(ev,d):return ""
  for raw in raw_cmds:
   if not isinstance(raw,str) or not raw.strip():continue
-  cleaned=_strip_unquoted_comments(raw)
+  no_hd,hd_substs=_strip_heredocs(raw)
+  cleaned=_strip_unquoted_comments(no_hd)
   ps_bounded=bool(_BOUND_RE_PS.search(_strip_quoted_literals(cleaned)))
+  for sub_c in hd_substs:
+   if (r:=_check_bound_segment(ev,d,sub_c,cwd,1,False,False)):return r
   for seg in _split_bound_segments(cleaned):
    if (r:=_check_bound_segment(ev,d,seg,cwd,0,ps_bounded,False)):return r
  return ""

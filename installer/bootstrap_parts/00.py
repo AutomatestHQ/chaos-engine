@@ -667,13 +667,22 @@ def write_failure_artifacts(
     project: Path,
     reporter: InstallReporter | None,
     error: BaseException,
+    *,
+    scope: str | None = None,
 ) -> tuple[str, str]:
-    """Write console and doctor copies under .chaos-engine-state/.
+    """Write console and doctor copies under .chaos-engine-state/ (or user state dir when scope=user).
 
     The filed issue already contains the redacted text. These files are the
     local copy, not something the operator has to attach.
     """
-    state = Path(project) / ".chaos-engine-state"
+    eff_scope = scope or getattr(reporter, "scope", None) or os.environ.get("CHAOS_ENGINE_SCOPE", "")
+    if str(eff_scope).strip().lower() == "user":
+        ce_state = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
+        xdg = os.environ.get("XDG_STATE_HOME", "").strip()
+        base_state = Path(ce_state) if ce_state else (Path(xdg) / "chaos-engine" if xdg else Path.home() / ".local" / "state" / "chaos-engine")
+        state = base_state / "failures"
+    else:
+        state = Path(project) / ".chaos-engine-state"
     state.mkdir(parents=True, exist_ok=True)
     traces: list[str] = []
     if reporter is not None:
@@ -706,6 +715,11 @@ def write_failure_artifacts(
     else:
         doctor_body = json.dumps(safe_payload, indent=2, sort_keys=True) + "\n"
     (state / "doctor-failure.json").write_text(doctor_body, encoding="utf-8")
+    if str(eff_scope).strip().lower() == "user":
+        return (
+            str(state / "install-console.log"),
+            str(state / "doctor-failure.json"),
+        )
     return (
         ".chaos-engine-state/install-console.log",
         ".chaos-engine-state/doctor-failure.json",
@@ -1275,6 +1289,15 @@ def redact(text: str, root: Path | None = None) -> str:
 def redact_report_text(text: str, root: Path | None = None) -> str:
     """Redact paths and secrets in installer reports. ``redact`` is the contract."""
     return redact(text, root=root)
+
+
+def load_hidpi_caps(*, environ: dict[str, str] | None = None, probe: bool = True):
+    """Return 5-tier HiDPI DisplayCaps when ``runtime.ce_ui_ignition`` is importable."""
+    try:
+        from runtime.ce_ui_ignition import detect_display_caps
+    except Exception:
+        return None
+    return detect_display_caps(environ=environ, probe=probe)
 # <<< generated: ce_ui
 
 def github_auth_token() -> str | None:

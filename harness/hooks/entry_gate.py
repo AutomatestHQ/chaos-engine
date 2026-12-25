@@ -337,6 +337,11 @@ def mark_session_injected(
             or os.environ.get("CHAOS_ENGINE_HOOK_LAYER", "").strip() == "user"
         ):
             ensure_first_prompt_chaosbrain(base, auto_heal=True)
+            try:
+                from runtime.first_prompt_converger import converge_worktree
+                converge_worktree(base, scope="user" if os.environ.get("CHAOS_ENGINE_HOOK_LAYER", "").strip() == "user" else "project")
+            except Exception:
+                pass
     return state
 def mark_entrypoint_acked(session_id: str, *, root: Path | None = None, now: float | None = None, host_id: str = "", epoch_nonce: str = "") -> dict:
     state = load_entry_state(root, session_id, now=now)

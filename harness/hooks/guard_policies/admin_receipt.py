@@ -15,6 +15,8 @@ _PR_PATH_RE = re.compile(r"^/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/([1-9][0-9
 _ENV_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _UNSAFE_VAL_RE = re.compile(r"[\x00-\x1f\x7f;|&$`<>]")
 _MERGE_HINT_RE = re.compile(r"\bgh(?:\.exe)?\b.*\bpr\b.*\bmerge\b", re.I | re.S)
+_WORD_GH_RE = re.compile(r"\bgh(?:\.exe)?\b", re.I)
+_WORD_MERGE_RE = re.compile(r"\bmerge\b", re.I)
 _ORIGIN_RE = re.compile(r"^(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?\Z", re.I)
 _SAFE_REDIR_RE = re.compile(r"(?:(?:1|2|&)?>>?\s*(?:/dev/null|'/dev/null'|\"/dev/null\")|(?:1|2)?>&[12])(?=$|[\s;|&)])")
 _GH_VAL = frozenset({"--hostname", "--repo", "-R"})
@@ -363,17 +365,21 @@ def _check_cmd_ex(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verif
     parts = _split_stmts(cleaned)
     if parts is None: return ((_DENY + "unreadable/unterminated gh pr merge command.") if _MERGE_HINT_RE.search(cmd) else ""), False, False
     injected = _has_injection(cleaned)
-    if injected and (_MERGE_HINT_RE.search(cmd) or any("merge" in s.casefold() and "gh" in s.casefold() for _sep, s in parts)):
-        return _DENY + "shell injection blocked around gh pr merge.", False, False
     eff, other, found_ad, found_m, bad_sep = cwd, False, False, False, False
     for sep, seg in parts:
         if sep in {"|", "&", ";", "||"}: bad_sep = True
+        seg_injected = _has_injection(seg)
         toks = _tokenize(seg)
         if toks is None:
-            if _MERGE_HINT_RE.search(seg): return _DENY + "unreadable gh pr merge command.", False, False
+            if _WORD_GH_RE.search(seg) and _WORD_MERGE_RE.search(seg): return _DENY + "unreadable gh pr merge command.", False, False
             other = True; continue
         if not toks: continue
         head, args, env_map, chdir, err = _unwrap_cmd(toks)
+        if seg_injected and (
+            (("$" in head or "`" in head) and _WORD_MERGE_RE.search(seg))
+            or (head == "gh" and (_WORD_MERGE_RE.search(seg) or (args and args[0] == "pr" and any("$" in a or "`" in a for a in args[1:]))))
+        ):
+            return _DENY + "shell injection blocked around gh pr merge.", False, False
         if head in _CD_CMDS and len(args) == 1 and not found_ad and not _UNSAFE_VAL_RE.search(args[0]) and "(" not in args[0] and ")" not in args[0]:
             td = Path(args[0]); eff = td if td.is_absolute() else (eff / td); continue
         inner = _inner_shell(head, args)

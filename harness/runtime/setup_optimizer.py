@@ -859,11 +859,15 @@ def convert_host_mcps_to_cli(
                 if not isinstance(raw_url, str) or not raw_url.strip():
                     kept.append(name)
                     continue
+                raw_type = str(entry.get("transport") or entry.get("type") or "http").strip().lower()
+                norm_transport = raw_type if raw_type in {"http", "sse", "streamable-http"} else "http"
                 record = {
-                    "transport": "http",
+                    "transport": norm_transport,
                     "url": raw_url.strip(),
                     "mode": mode,
                 }
+                if isinstance(entry.get("type"), str) and entry["type"].strip():
+                    record["type"] = entry["type"].strip()
                 headers = entry.get("headers")
                 if isinstance(headers, dict) and headers:
                     clean_headers: dict[str, str] = {}

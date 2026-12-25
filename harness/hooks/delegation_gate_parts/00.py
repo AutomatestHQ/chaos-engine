@@ -477,7 +477,14 @@ def validate(payload: dict) -> str | None:
             return "paid fallback records free=unreachable-declined, free=too-complex, or owner-approved"
         if effort == "max":
             return "paid effort stops at high"
-        if effort != "low" and not payload.get("escalated"):
+        direct_high_ok = bool(
+            payload.get("escalated")
+            or payload.get("complex_scope")
+            or payload.get("follows_report")
+            or str(payload.get("escalation_reason") or "") == "complex-scope"
+            or str(payload.get("skip_reason") or "") == "epic-skips-free"
+        )
+        if effort != "low" and not direct_high_ok:
             return "paid effort starts at low; set escalated only after that effort failed"
         if payload.get("escalated") and not str(payload.get("prior") or "").strip():
             return "escalated paid fallback records the prior failure"

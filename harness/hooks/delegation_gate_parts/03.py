@@ -574,6 +574,10 @@ def _payload_from_args(args: argparse.Namespace, root: Path) -> dict:
         attempts = int(getattr(args, "failed_attempts", 0) or 0)
         complex_scope = bool(getattr(args, "complex_scope", False))
         multi_file = bool(getattr(args, "multi_file", False))
+        if complex_scope:
+            payload["complex_scope"] = True
+        if multi_file:
+            payload["multi_file"] = True
         if bool(args.escalated) and attempts < 1 and not complex_scope and not multi_file:
             attempts = 1
         routing = _routing()

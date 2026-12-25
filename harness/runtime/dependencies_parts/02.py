@@ -70,6 +70,19 @@ def mempalace_index_status(project: Path, *, alive=None) -> dict[str, object] | 
   + (f": {detail}" if isinstance(detail, str) and detail else ""),
   "fixNext": _rerun_hint(command),
  }
+def mempalace_priority_argv(
+ command: list[str], *, system: str | None = None, which=shutil.which
+) -> list[str]:
+ """Wrap background MemPalace index commands with nice 19 + ionice -c 3 on Linux."""
+ plat = (system if system is not None else ("nt" if os.name == "nt" else sys.platform)).strip().lower()
+ if plat in {"nt", "windows", "win32"}:
+  return list(command)
+ prefix: list[str] = []
+ if which("nice"):
+  prefix.extend(["nice", "-n", "19"])
+ if plat.startswith("linux") and which("ionice"):
+  prefix.extend(["ionice", "-c", "3"])
+ return [*prefix, *command]
 def start_background_mempalace_mine(
  command: list[str], project: Path, *, extra_environment: dict[str, str] | None = None,
  spawner=subprocess.Popen,
@@ -82,13 +95,13 @@ def start_background_mempalace_mine(
  environment = os.environ.copy()
  environment["PYTHONDONTWRITEBYTECODE"] = "1"
  environment.update(extra_environment or {})
- argv = [sys.executable, str(Path(__file__).resolve()), MEMPALACE_INDEX_SUBCOMMAND,
-   str(project.resolve()), "--", *command]
+ argv = mempalace_priority_argv([sys.executable, str(Path(__file__).resolve()), MEMPALACE_INDEX_SUBCOMMAND,
+   str(project.resolve()), "--", *command])
  options: dict[str, object] = {"cwd": str(project), "env": environment,
                                   "stdin": subprocess.DEVNULL, "stderr": subprocess.STDOUT,
                                   "close_fds": True}
  if os.name == "nt":
-  options["creationflags"] = 0x00000008 | 0x00000200 | 0x08000000
+  options["creationflags"] = 0x00000008 | 0x00000200 | 0x08000000 | 0x00004000
  else:
   options["start_new_session"] = True
  with open(log_path, "ab") as log:
@@ -98,6 +111,9 @@ def start_background_mempalace_mine(
  )
 def run_mempalace_index(project: Path, command: list[str], *, runner=subprocess.run) -> int:
  """Detached runner body: mine incrementally, then record complete or failed."""
+ if os.name != "nt" and hasattr(os, "nice"):
+  with contextlib.suppress(OSError):
+   os.nice(19)
  _status_path, log_path = mempalace_index_paths(project)
  _write_index_status(
   project, _index_document("running", command, pid=os.getpid(), log=str(log_path))

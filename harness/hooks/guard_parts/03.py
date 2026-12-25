@@ -895,8 +895,19 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
             if architect.tier1(prompt):
                 architect.log_tier1(_architect_project(event), session_id)
             elif architect.intake_required(prompt):
-                architect.mark(_architect_project(event), session_id)
-                intake = architect.DIRECTIVE
+                already_active = False
+                if session_id:
+                    with contextlib.suppress(Exception):
+                        if architect.approved_for_session(session_id, project=proj):
+                            already_active = True
+                    if not already_active:
+                        with contextlib.suppress(Exception):
+                            dg = _delegation_module()
+                            if dg is not None and dg.receipt_path(proj_root, session_id).is_file():
+                                already_active = True
+                if not already_active:
+                    architect.mark(_architect_project(event), session_id)
+                    intake = architect.DIRECTIVE
     if learning_requested(event):
         reflection.record_activity(session_id, "learning-requested")
     activate_owner_finish_goal_from_prompt(event)

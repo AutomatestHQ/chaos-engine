@@ -879,26 +879,30 @@ def _run_core_install(
   reporter.trace(f"install core commit={commit} scope=user")
   if _bootstrap_scope_mode(installer, install_args, project, commit, source=source, reporter=reporter) != "user":
    raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
-  _prepare_shaft_addons(
-  project,
-  source,
-  opener,
-  requested=addons_requested,
-  removed=addons_removed,
+  _explicit_shaft = bool(getattr(install_args, "with_shaft", False)) or any(
+   "shaft" in str(a).lower() for a in (addons_requested or ())
   )
-  shaft_res = _provision_shaft_agentic_tools(
-  project,
-  source,
-  opener,
-  skip_tools=skip_tools,
-  skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)),
-  clients=completion_targets,
-  scope="user",
-  requested=addons_requested,
-  removed=addons_removed,
-  )
-  if isinstance(shaft_res, dict) and install_args is not None:
-   setattr(install_args, "_shaft_provision", shaft_res)
+  if _explicit_shaft:
+   _prepare_shaft_addons(
+   project,
+   source,
+   opener,
+   requested=addons_requested,
+   removed=addons_removed,
+   )
+   shaft_res = _provision_shaft_agentic_tools(
+   project,
+   source,
+   opener,
+   skip_tools=skip_tools,
+   skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)),
+   clients=completion_targets,
+   scope="user",
+   requested=addons_requested,
+   removed=addons_removed,
+   )
+   if isinstance(shaft_res, dict) and install_args is not None:
+    setattr(install_args, "_shaft_provision", shaft_res)
   reporter.complete(label, remaining=rem)
   scratch["_bootstrap_user_only"] = True
   return source, commit, installer
