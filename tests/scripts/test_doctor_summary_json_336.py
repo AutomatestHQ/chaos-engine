@@ -1,7 +1,4 @@
-"""Issue #336: --agent-summary's hard rows must also fail doctor --json.
-The summary already printed `doctor: fail` for several live rows while --json
-and both exit codes stayed healthy. These tests keep the two views in step.
-"""
+"""Test."""
 from __future__ import annotations
 import importlib.util
 import subprocess

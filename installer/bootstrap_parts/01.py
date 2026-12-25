@@ -890,7 +890,7 @@ def brand_lines(
  else:
   level = "truecolor" if truecolor else "16"
  table = BRAND_MARK_WIDE if width >= 64 else BRAND_MARK_STACK
- mark = paint_mark_lines(table, level=level)
+ mark = render_caliber_hidpi_emblem(tier=4) if (level == 'truecolor' and unicode) else paint_mark_lines(table, level=level)
  mark_width = len(table[0][0])
  word = f"ChaosEngine {version}".rstrip()
  rights = [word]

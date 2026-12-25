@@ -1,11 +1,4 @@
-"""
-Grok refuses a hook command that references an unset plain ``$NAME``.
-The project lifecycle command is valid sh and valid PowerShell. Its PowerShell
-branch uses ``$LASTEXITCODE``, ``$env``, ``$false``, and other names that are
-not environment variables. Grok's runner treats each plain ``$NAME`` as
-required and skips the hook. The Grok command keeps that branch, encoded, so
-the scanned text assigns every plain ``$NAME`` it still contains.
-"""
+"""Test."""
 from __future__ import annotations
 import importlib.util
 import json

@@ -268,9 +268,7 @@ class ChaosEngineInstallerMiddleTest(ChaosEngineInstallerBase):
    self._eq("portable", upgraded["distribution"])
    self._eq(C2, upgraded["commit"])
  def test_repository_distribution_migrates_to_portable_7564(self):
-  """#7564 riskiest assumption: retired repository rematerializes as portable.
-        Red on main (distribution differs). Preserves hostToken; second run is idempotent.
-        """
+  """Test."""
   with _TmpConsumer() as project:
    _inst(project)
    manifest_file = project / _MAN_J

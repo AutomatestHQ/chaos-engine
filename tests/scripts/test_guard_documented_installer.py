@@ -1,13 +1,4 @@
-"""The published install.sh pipeline is not a generic curl|bash hole.
-Generic remote-shell pipes stay catastrophic. The hook allows one shape:
-``curl -fsSL <raw install.sh URL> | bash -s -- <the same URL>``
-with an optional ``--hosts <client id>`` and stdout redirects, when that
-URL's owner/repo is the checkout's GitHub origin, and also when the URL is
-the published consumer one-liner. That statement may sit beside safe
-commands (echo, mkdir, redirection). A different repository's pipe is denied
-by name, with the download-then-run alternative. Variable URLs, ``sh``,
-``sudo``, and extra pipes stay denied.
-"""
+"""Test."""
 from __future__ import annotations
 import importlib.util
 import subprocess

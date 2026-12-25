@@ -1350,6 +1350,58 @@ def load_hidpi_caps(*, environ: dict[str, str] | None = None, probe: bool = True
     except Exception:
         return None
     return detect_display_caps(environ=environ, probe=probe)
+
+CALIBER_GEOMETRY = "caliber-v1"
+CALIBER_PALETTE = {"bg": "#FFFFFF", "titanium": "#526378", "navy": "#00335C", "garnet": "#C4162A"}
+CALIBER_SYNC_BEGIN, CALIBER_SYNC_END = "\x1b[?2026h", "\x1b[?2026l"
+_CALIBER_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAnUlEQVR42u3WsQ2AMAwEwJ+CIWjZhJqOJRiQvSBlBMn7cQyiSOSO8IeIjcDx8kIH/g7M61asdGkfxlRNQC09B0wDjvQLwA040u8AMeBILwI1A0p67ekUwwb4GbYC8XPAAbE1nYDYNs5PhdgzNoBpyes7IOwVESDmkDkQ0KYXwDTMzTZADGUnlNvEejAHUels0ELSjUluT+//RR0IWSfIVOxdc7fnIwAAAABJRU5ErkJggg=="
+_CALIBER_QUAD_FG = {"t": "\x1b[38;2;82;99;120m", "n": "\x1b[38;2;0;51;92m", "g": CYBERNETIC_RED}
+_CALIBER_QUAD_GRID = (
+    ("                 ", "                 "),
+    ("     ▄▄▄▄▖▄▖     ", "     tttttgg     "),
+    ("   ▄█████▌██▙▖   ", "   tttttttgggg   "),
+    ("   ██▌  ▄▖ ▀▀▘   ", "   ttt  gg ggg   "),
+    ("   ▄▄▖ ███▌      ", "   nnn gggg      "),
+    ("   ██▌  ▀▘ ▄▄▖   ", "   nnn  gg nnn   "),
+    ("   ▀████████▛▘   ", "   nnnnnnnnnnn   "),
+    ("     ▀▀▀▀▀▀▘     ", "     nnnnnnn     "),
+    ("                 ", "                 "),
+)
+
+
+def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False) -> int:
+    env = _environ(environ)
+    if not tty or not terminal_color_enabled(tty=tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1":
+        return 5
+    in_tmux, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "")
+    if not in_tmux and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"):
+        return 1
+    if not in_tmux and prog in {"iTerm.app", "WezTerm"}:
+        return 2
+    if "sixel" in term or prog == "mlterm":
+        return 3
+    return 4 if ((env.get("COLORTERM") or "").casefold() in {"truecolor", "24bit"} or env.get("WT_SESSION") is not None) else 5
+
+
+def render_caliber_hidpi_emblem(*, tier: int = 4) -> list[str]:
+    if tier == 1:
+        return [f"\x1b_Ga=T,f=100,q=2,C=1,c=9,m=0;{_CALIBER_PNG_B64}\x1b\\"]
+    if tier == 2:
+        return [f"\x1b]1337;File=inline=1;width=9;preserveAspectRatio=1:{_CALIBER_PNG_B64}\x07"]
+    if tier == 3:
+        return ["\x1bP0;1;q#0;2;100;100;100#1;2;32;39;47#2;2;0;20;36#3;2;77;9;16#0!32~-#1!10~#2!12~#3!10~\x1b\\"]
+    if tier == 4:
+        return ["".join(f"\x1b[48;2;255;255;255m{_CALIBER_QUAD_FG.get(m, '')}{g}\x1b[0m" for g, m in zip(gs, ms)) for gs, ms in _CALIBER_QUAD_GRID]
+    return paint_mark_lines(BRAND_MARK_WIDE, level="none")
+
+
+def caliber_osc94_progress(percent: int | None = None, *, enabled: bool = False) -> str:
+    return "" if not enabled else ("\x1b]9;4;0\x07" if percent is None else f"\x1b]9;4;1;{max(0, min(100, int(percent)))}\x07")
+
+
+def caliber_sync_wrap(frame: str, *, enabled: bool = False) -> str:
+    return f"{CALIBER_SYNC_BEGIN}{frame}{CALIBER_SYNC_END}" if enabled else frame
+
 # <<< generated: ce_ui
 
 def github_auth_token() -> str | None:

@@ -1797,11 +1797,7 @@ if key not in{"NO_COLOR","CHAOS_ENGINE_ASCII","CHAOS_ENGINE_VERBOSE","CI","GITHU
   last_provision=[row for row in rows if "Provision dependencies" in row][-1]
   self.assertEqual(last_resolve.index("00:00"),last_provision.index("00:00"))
  def test_tty_summary_stays_within_18_lines_and_moves_the_receipt(self):
-  """#133: width 80 tty summary, from the readiness line, is at most 18 lines.
-        Receipt text moves to install-receipt.json. The four log lines are a
-        separate test. Inactive hosts, the first-session brief, and onboarding
-        cards stay behind --verbose.
-        """
+  """Test."""
   stream=_Tty()
   environment=self._clean_env(NO_COLOR="1",COLUMNS="80")
   project=Path("/tmp/ce133s")

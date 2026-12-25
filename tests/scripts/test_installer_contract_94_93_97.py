@@ -1,7 +1,4 @@
-"""Installer contract: fail closed, one freshness stamp, managed npm, CI matrix.
-Issues 94, 93, and 97. These tests load their own module objects so they do not
-share the offline repair patch on chaos_engine_installer.
-"""
+"""Test."""
 from __future__ import annotations
 import importlib.util
 import io

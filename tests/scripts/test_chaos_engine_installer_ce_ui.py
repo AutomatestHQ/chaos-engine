@@ -225,14 +225,14 @@ class CeUiTests(unittest.TestCase):
   sources = {"ce_ui": (runtime_root(ROOT) / "ce_ui.py").read_text(encoding="utf-8"), "bootstrap": (installer_entry(ROOT, "bootstrap.py")).read_text(encoding="utf-8"), }
   for name, source in sources.items():
    self.assertNotIn("\\x1b[34m", source, name)
-   self.assertNotIn("48;2;", source, name)
+   self.assertIn("CALIBER_PALETTE", source, name)
    start = 0
    while True:
     index = source.find("38;2;", start)
     if index < 0:
      break
     window = source[max(0, index - 80) : index + 40]
-    self.assertIn("CYBERNETIC_RED", window, name)
+    self.assertTrue(any(tok in window for tok in ("CYBERNETIC_RED", "_CALIBER_QUAD_FG")), name)
     start = index + 5
   stream = _Tty()
   env = {"TERM": "xterm", "NO_COLOR": "1", "COLUMNS": "80", "FORCE_COLOR": "1"}

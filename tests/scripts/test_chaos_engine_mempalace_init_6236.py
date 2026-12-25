@@ -1,9 +1,4 @@
-"""#6236: account-mode install and `repair --component mempalace` initialize MemPalace.
-On a consumer repository (AhmedZoOoM/portfolio#39) doctor stayed
-`recovery-required` / `mempalace-state` forever: account-mode install skipped
-`initialize_mempalace_runtime`, repair never called it, and the doctor row did
-not name a command that fixes it.
-"""
+"""Test."""
 from __future__ import annotations
 import importlib.util
 import os

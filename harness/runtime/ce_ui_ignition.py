@@ -10,9 +10,12 @@ import sys
 import time
 from dataclasses import dataclass
 
-VOID_HEX = "#06080D"
-OPTICAL_WHITE_HEX = "#F2F7FF"
-CYBER_RED_HEX = "#FF3B4D"
+CALIBER_GEOMETRY = "caliber-v1"
+CALIBER_PALETTE = {"bg": "#FFFFFF", "titanium": "#526378", "navy": "#00335C", "garnet": "#C4162A", "obsidian": "#0F172A"}
+CALM_CANVAS_HEX = "#FFFFFF"
+TITANIUM_HEX = "#526378"
+DEEP_NAVY_HEX = "#00335C"
+CYBER_GARNET_HEX = "#C4162A"
 
 SYNC_BEGIN = "\x1b[?2026h"
 SYNC_END = "\x1b[?2026l"
@@ -169,8 +172,8 @@ def encode_iterm2_image(png_bytes: bytes, *, width: int = 10) -> str:
     return f"\x1b]1337;File=inline=1;width={w_val};preserveAspectRatio=1:{b64}\x07"
 
 
-def encode_sixel_stub(palette_rgb: tuple[tuple[int, int, int], ...] = ((6, 8, 13), (242, 247, 255), (255, 59, 77))) -> str:
-    """Minimal P2=1 transparent Sixel header using Quantum Mandate palette registers."""
+def encode_sixel_stub(palette_rgb: tuple[tuple[int, int, int], ...] = ((255, 255, 255), (82, 99, 120), (0, 51, 92), (196, 22, 42))) -> str:
+    """P2=1 Sixel header (Caliber v2.0 registers)."""
     regs = "".join(
         f"#{i};2;{_clamp_byte(r)*100//255};{_clamp_byte(g)*100//255};{_clamp_byte(b)*100//255}"
         for i, (r, g, b) in enumerate(palette_rgb)

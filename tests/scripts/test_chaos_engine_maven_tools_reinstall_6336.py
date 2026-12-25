@@ -1,10 +1,4 @@
-"""#6336/#6337/#6338/#6339: Maven Tools doctor, repair, and rollback truth after a reinstall.
-After a reinstall on a SHAFT_ENGINE checkout the installer reused the newest
-healthy cached Maven Tools JAR (3.2.2) while doctor only looked at a hardcoded
-3.2.0 tree. Verification then failed, the bootstrap rolled the core back to the
-previous commit without saying so, and a corrupt cached JAR pointed operators
-at the merge handoff because `repair` could not target Maven Tools.
-"""
+"""Test."""
 from __future__ import annotations
 import contextlib
 import hashlib

@@ -74,7 +74,7 @@ class QuantumIgnition1253Tests(unittest.TestCase):
   self.assertIn("\x1b_Gm=0;", kitty)
   self.assertIn("\x1b]1337;File=inline=1;width=10;", ce_ui_ignition.encode_iterm2_image(b"PNG", width=10))
   self.assertTrue(ce_ui_ignition.encode_sixel_stub().startswith("\x1bP0;1;q"))
-  self.assertTrue(ce_ui_ignition.render_quadrant_mark([[(6, 8, 13), (255, 59, 77)], [(242, 247, 255), (6, 8, 13)]]))
+  self.assertTrue(ce_ui_ignition.render_quadrant_mark([[(0, 51, 92), (196, 22, 42)], [(255, 255, 255), (82, 99, 120)]]))
   self.assertEqual("\x1b]9;4;0\x07", ce_ui_ignition.osc94_progress(0, state=0))
   self.assertEqual("\x1b]9;4;1;50\x07", ce_ui_ignition.osc94_progress(50))
   buf = io.StringIO()
