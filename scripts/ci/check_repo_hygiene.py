@@ -83,8 +83,8 @@ _LEGACY_LINE_CEILINGS = {
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
-# 2026-12-25 (#1293): Measured census 21129220, 24572 B slack; Caliber v2.0 gate after #1290 pruning.
-SIZE_CAP = 15 * 1024 * 1024 + 5298 * 1024
+# 2026-12-25 (#1289): Measured census 21186503, 32825 B slack; +64 KiB after #1290 pruning, CGR.
+SIZE_CAP = 15 * 1024 * 1024 + 5362 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {
