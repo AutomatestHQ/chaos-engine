@@ -375,10 +375,10 @@ def ensure_shaft_provisioned(
             if rechecked is not None and not (rechecked.get("status") == "deferred-offline" and trigger == "installer"):
                 return rechecked
         if eff_scope == "project":
-            existing_proj = _installed_project_skills_result(canonical, info, detect) if trigger == "installer" else None
+            existing_proj = _installed_project_skills_result(canonical, info, detect) if not force_run else None
             if existing_proj is not None:
                 skills_res = existing_proj
-            elif trigger == "installer" and (canonical / ".chaos-engine" / "manifest.json").is_file():
+            elif (canonical / ".chaos-engine" / "manifest.json").is_file():
                 if info.get("kind") == "core":
                     skills_res = {"status": "skipped", "downloads": 0, "tag": "local", "receipt": {"tag": "local", "commit": "local"}}
                 else:

@@ -229,7 +229,7 @@ def converge_worktree(
     if auto_heal and key.get("shaft_fingerprint"):
         try:
             from packs.shaft import provision as shaft_prov
-            shaft_prov.ensure_shaft_provisioned(root, scope=scope, auto_install=False)
+            shaft_prov.check_provisioned_o1(root, scope=scope)
             actions.append("shaft-checked")
         except Exception:
             pass

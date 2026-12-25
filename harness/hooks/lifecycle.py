@@ -719,7 +719,7 @@ def session_start_context(
                     if health_status != "pass" or health_reason == "not installed":
                         parity_note = "User-scope parity: run `tool.py self-heal` to wire git hooks into this project."
     shaft_note = ""
-    if effective_event in {"SessionStart", "UserPromptSubmit", "PreInvocation"} and session_id != "silent-verify":
+    if effective_event in {"SessionStart", "UserPromptSubmit", "PreInvocation"} and session_id not in {"silent-verify", "chaos-engine-doctor"}:
         with contextlib.suppress(Exception):
             target_proj = project if project is not None else _state_root()
             if effective_event == "SessionStart" and (target_proj / ".git").exists():
