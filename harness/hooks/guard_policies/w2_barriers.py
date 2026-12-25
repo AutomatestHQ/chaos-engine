@@ -716,16 +716,67 @@ def _unescape_hd_bt(body):
   if body[i]=="\\" and i+1<n and body[i+1] in "\\`$":out.append(body[i+1]);i+=2;continue
   out.append(body[i]);i+=1
  return "".join(out)
+def _split_case_clauses(body):
+ clauses,buf,q,i,n=[],[],"",0,len(body)
+ while i<n:
+  ch=body[i]
+  if q=="'":
+   buf.append(ch)
+   if ch=="'":q=""
+   i+=1;continue
+  if q=="$'":
+   buf.append(ch)
+   if ch=="\\" and i+1<n:buf.append(body[i+1]);i+=2;continue
+   if ch=="'":q=""
+   i+=1;continue
+  if q=='"':
+   buf.append(ch)
+   if ch=="\\" and i+1<n:buf.append(body[i+1]);i+=2;continue
+   if ch=='"':q=""
+   i+=1;continue
+  if ch=="\\" and i+1<n:buf.append(ch);buf.append(body[i+1]);i+=2;continue
+  if body[i:i+2]=="$'":q="$'";buf.append("$'");i+=2;continue
+  if ch in ("'",'"'):q=ch;buf.append(ch);i+=1;continue
+  if body[i:i+3]==";;&":
+   clauses.append("".join(buf));buf=[];i+=3;continue
+  if body[i:i+2] in (";;",";&"):
+   clauses.append("".join(buf));buf=[];i+=2;continue
+  if body[i:i+4]=="esac" and (i==0 or not (body[i-1].isalnum() or body[i-1]=="_")) and (i+4==n or not (body[i+4].isalnum() or body[i+4]=="_")):
+   clauses.append("".join(buf));buf=[];i+=4;continue
+  buf.append(ch);i+=1
+ if buf:clauses.append("".join(buf))
+ return clauses
+def _strip_case_pattern(s):
+ q,i,n,saw_inner_open="",0,len(s),False
+ lead_open=s.startswith("(")
+ while i<n:
+  ch=s[i]
+  if q=="'":
+   if ch=="'":q=""
+   i+=1;continue
+  if q=="$'":
+   if ch=="\\" and i+1<n:i+=2;continue
+   if ch=="'":q=""
+   i+=1;continue
+  if q=='"':
+   if ch=="\\" and i+1<n:i+=2;continue
+   if ch=='"':q=""
+   i+=1;continue
+  if ch=="\\" and i+1<n:i+=2;continue
+  if s[i:i+2]=="$'":q="$'";i+=2;continue
+  if ch in ("'",'"'):q=ch;i+=1;continue
+  if ch=="(" and not (lead_open and i==0):saw_inner_open=True
+  if ch==")":
+   return s[i+1:].strip() if not saw_inner_open else s
+  i+=1
+ return s
 def _extract_case_bodies(text):
  out=[]
- m_in=re.search(r"\bin\b",text)
- body=text[m_in.end():] if m_in else text
- for cl in re.split(r";;[&]?|;&|\besac\b",body):
+ body=re.sub(r"""\bcase\s+(?:'[^']*'|"[^"]*"|\$'(?:\\.|[^'\\])*'|\S+)\s+in\b""",";;",text)
+ for cl in _split_case_clauses(body):
   s=cl.strip()
   if not s:continue
-  if ")" in s:
-   pos=s.find(")")
-   if "(" not in s[:pos] or s.lstrip().startswith("("):s=s[pos+1:].strip()
+  s=_strip_case_pattern(s)
   if s:out.append(s)
  return out
 def _extract_heredoc_substs(body):
