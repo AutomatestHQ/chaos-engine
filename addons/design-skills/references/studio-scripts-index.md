@@ -39,3 +39,4 @@ Canonical index of every executable script in `addons/design-skills/scripts/` so
 - `title_scope_gate.py` — Verify title-card scope, word count, and visual hierarchy budgets.
 - `sync_brand_pack.py` — Synchronize brand kit tokens, fonts, and color palettes into project deliverables.
 - `watch_pack.py` — Watch brand/asset packs and rebuild derived deliverables on change.
+- `creative_divergence_qc.py` - Pure-stdlib contrastive brief, anti-repeat seed ledger, O(1) SVG legibility/occlusion, opt-in handmade jitter (caliber-v1 protected), and prose self-obedience lint.

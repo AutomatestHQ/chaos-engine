@@ -199,3 +199,7 @@ script, or template is copied into this tree.
   V09/V10).
 - remotion-dev/remotion (+ remotion-dev/skills) — custom company licence /
   no root LICENSE on skills. Documented alternative only; not installed.
+
+### mankidev/antialgorithm (MIT, clean-room ideas only)
+- Adopted concepts: contrastive default-naming, multi-axis anti-repeat seed ledger, dual-scale SVG checks, opt-in handmade SVG perturbation, prose default-tell linting.
+- Rejected: `cairosvg` (`LGPL-3.0-or-later`), always-on `SKILL.md` auto-trigger, locked brand SVG perturbation, unlocked history ledger.

@@ -94,3 +94,7 @@ Check every 3D, motion, or MCP dependency before vendoring, linking, or shipping
 - Gate tiers, built-from-the-job and the two label tells adapted with
   attribution from [hallmark](https://github.com/Nutlope/hallmark) @7ec8682 by Nutlope, MIT. Its theme catalog is not used; nothing is vendored.
 - [Google DESIGN.md spec](https://github.com/google-labs-code/design.md) @6e5da53, Apache-2.0.
+
+## Clean-Room Divergence & Self-Obedience ([AAL-CE-E1])
+- Run `creative_divergence_qc.py` to enforce contrastive default-naming, flag the 8 escape-becomes-default habits, and verify anti-slop cards obey their own prose rules (`lint_rulebook_self_obedience`).
+- Standing rules (`DESIGN.md`, `PRODUCT.md`, `caliber-v1`) always take precedence.

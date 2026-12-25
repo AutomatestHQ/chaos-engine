@@ -192,6 +192,8 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **cloudspannerecosystem/spannercg** — `MIT`, `b4f30132ff1c`, Google LLC and Colby Mchenry, 0 lines copied
 - **ComputerUseAgent/AutoCua** `v4.1.0@0e6e1b3260648177be4c4ac11a12bcbd281dc892` — `MIT`, https://github.com/ComputerUseAgent/AutoCua (ideas only; 0 lines copied)
 - **CopilotKit/OpenBot** — `MIT`, `32234bbf7dee`, 0 lines copied; CopilotKit Intelligence rejected
+- **debpalash/omnivoice-gallery** (`main` & `dub-demo-v1@5908cff`, `voices-v1@52698a3`) — `MIT` tooling study (`OpenRAIL-M` designed presets / `CC-BY-4.0` consented refs; 0 lines copied); `debpalash/VoiceStudio` (`v0.6.3@ff65067`, `AGPL-3.0-only`) and `Serveurperso/OmniVoice-GGUF` / `k2-fsa/OmniVoice` (`CC-BY-NC` default weights) strictly firewalled.
+- **deepseek-ai/3FS** (`vnext@20e7166e210ee281e4a9994f148545c1e6a21006`, `main@e23f2af4a0c39a4270888737a35a7327a5e59a5d`) — `MIT`, Copyright (c) 2025 DeepSeek, https://github.com/deepseek-ai/3FS (ideas only: CRAQ/USRBIO/4 KiB O_DIRECT tiering; 0 lines copied)
 - **EL4CTEO/fast-anything** — `MIT OR Apache-2.0`, ©2026 EL4CTEO, `v3.1.1@54f0e8df12e40df5ce621f507cb07c34edaab89a`, https://github.com/EL4CTEO/fast-anything
 - **EL4CTEO/shrink-anything** — `MIT`, ©2026 EL4CTEO, `v0.5.5@49383f36ca29eb0661ff811a4fc7fb868b9d9c9d`, https://github.com/EL4CTEO/shrink-anything
 - **everyinfra/seo-skills** `v0.48.5@c8395223017149886d3af1f6855005745abe1882` — `Apache-2.0`, https://github.com/everyinfra/seo-skills (ideas only; 0 lines copied)
@@ -203,6 +205,7 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **kajisho5/ffmpeg-skill** `v4.40.44@6e452fe4f3f1d15787a02c061e4a7736bf1fa2b6` — `MIT`, Copyright (c) 2026 kajisho5, https://github.com/kajisho5/ffmpeg-skill & Kajiyama (2026) VDC (`doi:10.5281/zenodo.23720216`; clean-room SPEC v2 & VDC ideas only; 0 lines copied)
 - **Kilo-Org/kilocode** `v7.11.2@162fb5f87d7eae6a20ab92a45e65e8c0d4420633` — `MIT`, https://github.com/Kilo-Org/kilocode (ideas only; 0 lines copied; gateway/telemetry firewalled)
 - **lymvista/DeskDive** — `MIT OR Apache-2.0`, ©2026 DeskDive contributors, `v0.4.1@b1b87d6e89bda2c56e8cc65ac1897bc49fd29f28`, https://github.com/lymvista/DeskDive
+- **mankidev/antialgorithm** (`main@71e13cd50228f9191d941e969ed5cb4b3f952224`, `v1.1.0@8e00a8ef02820454e02553e4af3f2ab597122455`) — `MIT`, Copyright 2026 mankidev, https://github.com/mankidev/antialgorithm (clean-room ideas only; `cairosvg` `LGPL-3.0-or-later` firewalled; 0 lines copied)
 - **Meissner, Kuboth & Meisner (2026)** *npj Comput. Mater.* 12, 298 (`doi:10.1038/s41524-026-02301-9`, `CC-BY-4.0`; Zenodo `10.5281/zenodo.18336672`, `MIT`; 0 lines copied; `transition-state-search/TSAgent` `NOASSERTION` strictly firewalled)
 - **Meta Muse Code** `v1.4.13+` — black-box docs only (proprietary; 0 lines copied)
 - **milenvk/agentic-eda** — `Apache-2.0`, `main@7ab1e8e7877e8693f2bb3c4730bed5e19e24a33e`, https://github.com/milenvk/agentic-eda
@@ -218,6 +221,7 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **pierridotite/web-agent-testers** — `MIT`, ©2026 Pierre Raffalli, `v0.2.0@af8259752a2d8677729275ee9f6a389a05f626a5`, https://github.com/pierridotite/web-agent-testers
 - **ReadKnit** (`ReadKnit/chrome-extension` `v0.0.3@f9e550a1d9d674d86a8d02b64aa65d9fcfffce14`; `ReadKnit/rknit` `rknit`, `rknit-api`, `rknit-core`, `rknit-plugins`, `rknit-sources` `v0.0.7@c347714dbec67f0b1f87131f285ec1afa63afaa8`) — `MIT`, 0 lines copied
 - **RikkaApps/Shizuku** — `Apache-2.0`, https://github.com/RikkaApps/Shizuku. No APK is bundled. A referenced release must use that official URL and a SHA-256 pin.
+- **RinDig/icm-architect** (`8bc2f5610d3843b3ffa31a142effe6b6337fef3c`, `MIT`) & **RinDig/Interpretable-Context-Methodology** (`02ba5d85c7871b75c7c702a2d8da6524723d53d4`, `MIT`; arXiv:2603.16021v2) — Wave ICM (`ICM-CE-E1`, 2026-12-25, clean-room stdlib hardening; 0 lines copied)
 - **scip-code/scip** — `Apache-2.0`, https://github.com/scip-code/scip
 - **Shizuku-API** — `MIT`, https://github.com/RikkaApps/Shizuku-API. No library is bundled.
 - **stablyai/orca** `v1.4.321@b089d42b4c9d304c275ac8aad0e9aeeb91b24f15` — `MIT`, Lovecast Inc., https://github.com/stablyai/orca (ideas only; relay/telemetry firewalled; 0 lines copied)
