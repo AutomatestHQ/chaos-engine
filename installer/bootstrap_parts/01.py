@@ -429,7 +429,8 @@ _DERIVED_VERSION_ENV = "CHAOS_ENGINE_DERIVED_VERSION"
 _COMMIT_VERSION_RE = re.compile(r"^[1-9]\d*\.\d{8}\.\d+$")
 _EXTERNAL_DERIVED_VERSION: str | None = None
 _DERIVED_VERSION_FROM_STARTUP = False
-_DERIVED_VERSION_STATE_STACK: list[tuple[str | None, bool]] = []
+_DERIVED_VERSION_STATE_STACK: list[tuple[str | None, bool, Path | None]] = []
+_CE_UI_SOURCE_ROOT: Path | None = None
 
 
 def valid_commit_version(value: object) -> bool:
@@ -673,14 +674,15 @@ def _remote_version_headers() -> dict[str, str]:
 def _next_link(header: str) -> str:
  for part in (header or "").split(","):
   if 'rel="next"' in part:
-   return part.split(";", 1)[0].strip().strip("<>")
+   url = part.split(";", 1)[0].strip().strip("<>")
+   return url if url.startswith("https://api.github.com/") else ""
  return ""
 
 
 def _load_github_json(opener, url: str) -> tuple[object, str]:
  request = urllib.request.Request(url, headers=_remote_version_headers())
  with opener(request, timeout=60) as response:
-  payload = response.read()
+  payload = response.read(8 * 1024 * 1024)
   link = ""
   hdrs = getattr(response, "headers", None)
   if hdrs is not None:

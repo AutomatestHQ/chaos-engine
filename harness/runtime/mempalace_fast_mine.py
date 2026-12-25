@@ -76,7 +76,7 @@ def apply_low_priority_and_worker_caps(
     env = os.environ if environ is None else environ
     if workers is None:
         raw_env_w = str(env.get("CHAOS_ENGINE_MINE_WORKERS") or "").strip()
-        workers = max(1, int(raw_env_w)) if raw_env_w.isdigit() and int(raw_env_w) > 0 else default_mine_workers()
+        workers = max(1, int(raw_env_w)) if raw_env_w.isascii() and raw_env_w.isdigit() and int(raw_env_w) > 0 else default_mine_workers()
     else:
         workers = max(1, int(workers))
     if nice_target is None:
@@ -177,6 +177,9 @@ def thermal_guard_wait(
             low = float(raw_lo)
         except ValueError:
             pass
+    import math as _math
+    if not (_math.isfinite(high) and _math.isfinite(low)):
+        high, low = DEFAULT_THERMAL_PAUSE_C, DEFAULT_THERMAL_RESUME_C
     if low > high:
         low = high - 5.0
     probe = read_cpu_temp_c if temp_fn is None else temp_fn
@@ -377,16 +380,20 @@ def should_skip_mine_file(path: Path, *, max_bytes: int | None = None) -> bool:
     """Skip minified bundles, sourcemaps, symlinks, non-regular/oversized, and NUL-byte blobs."""
     import stat as _stat
     limit = _max_mine_file_bytes() if max_bytes is None else max_bytes
-    if path.name.lower().endswith(_SKIP_MINE_SUFFIXES):
+    if path.name.lower().endswith(_SKIP_MINE_SUFFIXES) or path.is_symlink() or getattr(path, "is_junction", lambda: False)():
         return True
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
     try:
-        st = path.lstat()
-        if not _stat.S_ISREG(st.st_mode) or st.st_size > limit:
-            return True
-        with path.open("rb") as fh:
-            return b"\x00" in fh.read(4096)
+        fd = os.open(path, flags)
     except OSError:
         return True
+    try:
+        st = os.fstat(fd)
+        return (not _stat.S_ISREG(st.st_mode)) or st.st_size > limit or (b"\x00" in os.read(fd, 4096))
+    except OSError:
+        return True
+    finally:
+        os.close(fd)
 def install_scan_filters() -> bool:
     """Cap MemPalace file scan size and skip minified/binary files before mining."""
     import importlib

@@ -65,7 +65,7 @@ class FastMineTest(unittest.TestCase):
         self.assertEqual(1, self.db.execute("SELECT count(*) FROM sqlite_master WHERE name = 'chaos_engine_idx_source_file'").fetchone()[0])
     def test_retired_shim_still_creates_the_source_index_on_connect(self) -> None:
         """3.12 deletes by rowid, so install must arm the index on _connect."""
-        import os, types
+        import types
         db = self.db
         class Collection:
             def _connect(self, palace_path, create=False, *, read_only=False):
@@ -191,35 +191,19 @@ class ThermalAndConcurrencyGuard801Test(unittest.TestCase):
         self.assertEqual([2.0, 2.0], slept)
     def test_scan_filters_skip_minified_oversized_and_binary(self) -> None:
         import os, types
-        shim = _load("mempalace_fast_mine")
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            good = root / "app.py"
-            good.write_text("print(1)\n", encoding="utf-8")
-            minified = root / "bundle.min.js"
-            minified.write_text("var a=1;", encoding="utf-8")
-            smap = root / "app.js.map"
-            smap.write_text("{}", encoding="utf-8")
-            big = root / "dump.json"
-            big.write_bytes(b"a" * 2048)
-            nul = root / "fake.txt"
-            nul.write_bytes(b"hi\x00bin")
-            self.assertFalse(shim.should_skip_mine_file(good, max_bytes=1024))
-            for bad in (minified, smap, big, nul):
-                self.assertTrue(shim.should_skip_mine_file(bad, max_bytes=1024), bad.name)
-            fake_miner = types.SimpleNamespace(
-                MAX_FILE_SIZE=500 * 1024 * 1024,
-                scan_project=lambda *_a, **_k: [good, minified, smap, big, nul],
-            )
-            with unittest.mock.patch.dict(sys.modules, {"mempalace.miner": fake_miner}):
-                with unittest.mock.patch.dict("os.environ", {"CHAOS_ENGINE_MEMPALACE_MAX_FILE_BYTES": "1024"}):
-                    self.assertTrue(shim.install_scan_filters())
-                    self.assertEqual(1024, fake_miner.MAX_FILE_SIZE)
-                    self.assertEqual([good], fake_miner.scan_project(str(root)))
-                    self.assertFalse(shim.install_scan_filters())
-            if hasattr(os, "symlink"):
-                ln = root / "link.py"
-                ln.symlink_to(good)
-                self.assertTrue(shim.should_skip_mine_file(ln, max_bytes=1024))
+        s=_load("mempalace_fast_mine")
+        with tempfile.TemporaryDirectory()as td:
+            r=Path(td);g=r/"a.py";g.write_text("x=1\n",encoding="utf-8")
+            m=r/"a.min.js";m.write_text("a=1;",encoding="utf-8")
+            sm=r/"a.js.map";sm.write_text("{}",encoding="utf-8")
+            b=r/"d.json";b.write_bytes(b"a"*2048);n=r/"f.txt";n.write_bytes(b"a\x00b")
+            self.assertFalse(s.should_skip_mine_file(g,max_bytes=1024))
+            for x in(m,sm,b,n):self.assertTrue(s.should_skip_mine_file(x,max_bytes=1024),x.name)
+            fm=types.SimpleNamespace(MAX_FILE_SIZE=500*1024*1024,scan_project=lambda*_a,**_k:[g,m,sm,b,n])
+            with unittest.mock.patch.dict(sys.modules,{"mempalace.miner":fm}),unittest.mock.patch.dict(os.environ,{"CHAOS_ENGINE_MEMPALACE_MAX_FILE_BYTES":"1024"}):
+                self.assertTrue(s.install_scan_filters());self.assertEqual(1024,fm.MAX_FILE_SIZE)
+                self.assertEqual([g],fm.scan_project(str(r)));self.assertFalse(s.install_scan_filters())
+            if hasattr(os,"symlink"):
+                ln=r/"l.py";ln.symlink_to(g);self.assertTrue(s.should_skip_mine_file(ln,max_bytes=1024))
 if __name__ == "__main__":
     unittest.main()

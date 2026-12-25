@@ -1147,8 +1147,12 @@ def build_bundle(source: Path, commit: str, output: Path) -> Path:
     source = Path(source).resolve()
     source_files(source)  # same source validation as install
     output = Path(output).resolve()
-    bundle_ver = derived_version_override() or commit_version_or_none(source, ref=commit) or resolved_source_version(source)
-    stamp_ver = bundle_ver if valid_commit_version(bundle_ver) else ""
+    bundle_static = _version_file_text(source)
+    if bundle_static and bundle_static != "2.0.0" and not valid_commit_version(bundle_static):
+        stamp_ver = ""
+    else:
+        bundle_ver = derived_version_override() or commit_version_or_none(source, ref=commit) or resolved_source_version(source)
+        stamp_ver = bundle_ver if valid_commit_version(bundle_ver) else ""
     files: dict[str, str] = {}
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ce-bundle-") as tmp_dir:
@@ -1180,27 +1184,39 @@ def build_bundle(source: Path, commit: str, output: Path) -> Path:
 def extract_bundle(bundle: Path, destination: Path) -> tuple[Path, str]:
     """Verify every bundle member against its manifest, then extract; fail closed on any mismatch."""
     with zipfile.ZipFile(bundle) as archive:
-        manifest = json.loads(archive.read(BUNDLE_MANIFEST))
+        infos = [i for i in archive.infolist() if i.filename != BUNDLE_MANIFEST]
+        if len(infos) > 10000:
+            raise ValueError("bundle exceeds member limit")
+        raw_manifest = archive.open(BUNDLE_MANIFEST).read(4 * 1024 * 1024 + 1)
+        if len(raw_manifest) > 4 * 1024 * 1024:
+            raise ValueError("bundle manifest exceeds size limit")
+        manifest = json.loads(raw_manifest)
         files = manifest["files"]
         commit = str(manifest["commit"])
         if COMMIT_PATTERN.fullmatch(commit) is None:
             raise ValueError("bundle manifest has an invalid commit")
-        members = [name for name in archive.namelist() if name != BUNDLE_MANIFEST]
+        members = [i.filename for i in infos]
         for name in members:
             pure = PurePosixPath(name)
             if pure.is_absolute() or ".." in pure.parts or "\\" in name:
                 raise ValueError(f"bundle member escapes the bundle: {name}")
         if set(members) != set(files) or len(members) != len(set(members)):
             raise ValueError("bundle members do not match the manifest checksum list")
-        for name in members:
-            if hashlib.sha256(archive.read(name)).hexdigest() != files[name]:
-                raise ValueError(f"bundle checksum mismatch: {name}")
         stage = Path(tempfile.mkdtemp(prefix=".ce-bundle-", dir=destination.parent if destination.parent.exists() else None))
+        total = 0
         try:
-            for name in members:
+            for info in infos:
+                name = info.filename
+                with archive.open(info) as fh:
+                    data = fh.read(16 * 1024 * 1024 + 1)
+                total += len(data)
+                if len(data) > 16 * 1024 * 1024 or total > 128 * 1024 * 1024:
+                    raise ValueError(f"bundle member exceeds size limit: {name}")
+                if hashlib.sha256(data).hexdigest() != files[name]:
+                    raise ValueError(f"bundle checksum mismatch: {name}")
                 target = stage / name
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(archive.read(name))
+                target.write_bytes(data)
             destination.parent.mkdir(parents=True, exist_ok=True)
             os.replace(stage, destination)
         except BaseException:

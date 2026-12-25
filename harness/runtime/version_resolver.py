@@ -72,8 +72,8 @@ def _repo_is_shallow(root: Path) -> bool:
         return False
     return False
 def derive_commit_version(root: Path, *, major: int = 2, ref: str = "HEAD") -> str:
-    if major < 1:
-        raise ValueError("major must be >= 1")
+    if major < 1 or not isinstance(ref, str) or ref.startswith("-"):
+        raise ValueError("invalid major or ref")
     if shutil.which("git") is None:
         raise ValueError("git is unavailable")
     status, shallow = _git(root, "rev-parse", "--is-shallow-repository")
@@ -161,7 +161,7 @@ def derive_remote_commit_version(
     fetcher=None,
 ) -> str | None:
     """GitHub first-parent index. Bearer only when GITHUB_TOKEN or GH_TOKEN is set."""
-    if major < 1 or not repository or not ref:
+    if major < 1 or not repository or not ref or re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) is None or ".." in repository:
         return None
     opener = urllib.request.urlopen if fetcher is None else fetcher
     headers = github_request_headers()

@@ -286,7 +286,7 @@ def hyperlinks_allowed(environ=None) -> bool:
     if environ.get("KITTY_WINDOW_ID"):
         return True
     vte = environ.get("VTE_VERSION") or ""
-    if vte.isdigit() and int(vte) >= 5000:
+    if vte.isascii() and vte.isdigit() and int(vte) >= 5000:
         return True
     return _tmux_supports_hyperlinks(environ)
 def detect_capabilities(stream=None, environ=None, *, vt=None) -> Capabilities:
@@ -569,56 +569,50 @@ def redact_report_text(text: str, root: Path | None = None) -> str:
     return redact(text, root=root)
 
 
-def _is_link_or_junction(path: Path) -> bool:
-    return path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
+def _ce_ui_is_link(p: Path) -> bool: return p.is_symlink() or bool(getattr(p, "is_junction", lambda: False)())
 _CE_UI_MOD_CACHE: dict[tuple[str, str], object] = {}
 def _load_sibling_runtime_mod(mod_name: str, filename: str):
-    """Safely load sibling runtime module without harness/ on sys.path."""
-    import importlib.util
+    import importlib.util, stat as _s
     roots = [Path(s) for s in (globals().get("_CE_UI_SOURCE_ROOT"),) if isinstance(s, (str, Path))]
     if callable(cr := globals().get("checkout_root")):
         try: roots.append(Path(cr()))
         except Exception: pass
     here = Path(__file__).parent
-    cands = [(here, here / filename), *((r, r / s / filename) for r in roots for s in ("harness/runtime", "runtime"))]
-    for base, path in cands:
+    for base, path in ((here, here / filename), *((r, r / s / filename) for r in roots for s in ("harness/runtime", "runtime"))):
         try:
-            if not path.is_file() or _is_link_or_junction(base) or _is_link_or_junction(path): continue
+            if _ce_ui_is_link(base) or _ce_ui_is_link(path): continue
             rel = path.relative_to(base)
-            if any(_is_link_or_junction(base.joinpath(*rel.parts[:i])) for i in range(1, len(rel.parts) + 1)): continue
+            if any(_ce_ui_is_link(base.joinpath(*rel.parts[:i])) for i in range(1, len(rel.parts) + 1)): continue
+            st = path.lstat()
+            if not _s.S_ISREG(st.st_mode): continue
             rb, rp = base.resolve(), path.resolve()
             if not rp.is_relative_to(rb): continue
-            key = (mod_name, str(rp))
+            key = (mod_name, f"{rp}:{st.st_dev}:{st.st_ino}:{st.st_mtime_ns}:{st.st_size}")
             if key in _CE_UI_MOD_CACHE: return _CE_UI_MOD_CACHE[key]
-            spec = importlib.util.spec_from_file_location(mod_name, rp)
-            if spec is None or spec.loader is None: continue
-            mod = importlib.util.module_from_spec(spec)
-            prev = sys.modules.get(mod_name)
+            sp = importlib.util.spec_from_file_location(mod_name, rp)
+            if sp is None or sp.loader is None: continue
+            mod, prev = importlib.util.module_from_spec(sp), sys.modules.get(mod_name)
             sys.modules[mod_name] = mod
-            try: spec.loader.exec_module(mod)
+            try: sp.loader.exec_module(mod)
             except BaseException:
                 if prev is None: sys.modules.pop(mod_name, None)
                 else: sys.modules[mod_name] = prev
                 raise
-            _CE_UI_MOD_CACHE[key] = mod
-            return mod
+            finally:
+                if prev is None: sys.modules.pop(mod_name, None)
+                else: sys.modules[mod_name] = prev
+            _CE_UI_MOD_CACHE[key] = mod; return mod
         except OSError: continue
     return None
 def _load_hidpi_module():
-    try:
-        from runtime import ce_ui_hidpi as mod
-        return mod
-    except Exception:
-        return _load_sibling_runtime_mod("_ce_ui_hidpi_inline", "ce_ui_hidpi.py")
+    try: from runtime import ce_ui_hidpi as m; return m
+    except Exception: return _load_sibling_runtime_mod("_ce_ui_hidpi_inline", "ce_ui_hidpi.py")
 def load_hidpi_caps(*, environ: dict[str, str] | None = None, probe: bool = False):
-    """Return 5-tier HiDPI DisplayCaps from ``runtime.ce_ui_ignition``."""
-    try:
-        from runtime.ce_ui_ignition import detect_display_caps
+    try: from runtime.ce_ui_ignition import detect_display_caps as fn
     except Exception:
         fn = getattr(_load_sibling_runtime_mod("_ce_ui_ignition_inline", "ce_ui_ignition.py"), "detect_display_caps", None)
         if not callable(fn): return None
-        detect_display_caps = fn
-    return detect_display_caps(environ=environ, probe=probe)
+    return fn(environ=environ, probe=probe)
 
 CALIBER_GEOMETRY = "caliber-v1"
 CALIBER_PALETTE = {"bg": "#FFFFFF", "titanium": "#526378", "navy": "#00335C", "garnet": "#C4162A"}

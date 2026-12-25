@@ -46,7 +46,11 @@ def parse_version_tuple(version: str | None) -> tuple[int, ...] | None:
     if not (parts and all(p.isascii() and p.isdigit() for p in parts)):
         return None
     nums = tuple(int(p) for p in parts)
-    return (nums[0], nums[2], nums[3]) if (len(nums) == 4 and 1 <= nums[1] <= 4 and len(parts[2]) == 8) else nums
+    if len(nums) == 4 and 1 <= nums[1] <= 4 and len(parts[2]) == 8:
+        return (nums[0], nums[2], nums[3])
+    if len(nums) in {3, 4} and len(parts[0]) == 4 and len(parts[1]) == 2 and len(parts[2]) == 2:
+        return (0, int(parts[0] + parts[1] + parts[2]), nums[3] if len(nums) == 4 else 0)
+    return nums
 def compare_versions(installed: str | None, requested: str | None) -> int | None:
     """Return -1 if installed < requested, 0 if equal, 1 if installed > requested, or None."""
     left, right = parse_version_tuple(installed), parse_version_tuple(requested)

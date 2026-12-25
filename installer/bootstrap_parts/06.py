@@ -499,6 +499,7 @@ def _run_bundled_install(args) -> int:
   return int(code) if isinstance(code, int) else (0 if code is None else 1)
  finally:
   sys.argv = old
+  shutil.rmtree(work, ignore_errors=True)
  return 0
 
 
@@ -509,6 +510,7 @@ def apply_install_flags(args) -> dict[str, str | None]:
  _DERIVED_VERSION_STATE_STACK.append(
  (_EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, globals().get("_CE_UI_SOURCE_ROOT"))
  )
+ _CE_UI_SOURCE_ROOT = None
  src_arg = getattr(args, "source", None)
  if src_arg is not None:
   try:

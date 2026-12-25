@@ -93,29 +93,24 @@ class OfflineBundleTest(unittest.TestCase):
    self.assertEqual(COMMIT,commit)
  def test_bundle_and_user_manifest_stamp_derived_version(self):
   import json
-  from runtime import upgrade_manifest
-  with tempfile.TemporaryDirectory()as temporary:
-   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_DERIVED_VERSION":"2.20261225.7"}):
-    bundle=INSTALL.build_bundle(SOURCE,COMMIT,Path(temporary)/"ver.zip")
-   with zipfile.ZipFile(bundle)as zf:
-    manifest=json.loads(zf.read("chaos-engine-bundle.json"))
-    self.assertEqual("2.20261225.7",manifest["version"])
-    self.assertEqual("2.20261225.7",zf.read("VERSION").decode("utf-8").strip())
-   unpacked,_=INSTALL.extract_bundle(bundle,Path(temporary)/"out")
-   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_DERIVED_VERSION":""}):
-    self.assertEqual("2.20261225.7",INSTALL.resolved_source_version(unpacked))
-   ov=Path(temporary)/"overlay"
-   ov.mkdir()
+  from runtime import upgrade_manifest,user_layer
+  with tempfile.TemporaryDirectory()as td:
+   t=Path(td)
+   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_DERIVED_VERSION":"2.20261225.7"}):b=INSTALL.build_bundle(SOURCE,COMMIT,t/"v.zip")
+   with zipfile.ZipFile(b)as z:
+    self.assertEqual("2.20261225.7",json.loads(z.read("chaos-engine-bundle.json"))["version"])
+    self.assertEqual("2.20261225.7",z.read("VERSION").decode("utf-8").strip())
+   u,_=INSTALL.extract_bundle(b,t/"o");ov=t/"ov";ov.mkdir()
    (ov/"VERSION").write_text("2.20261223.22\n",encoding="utf-8")
    (ov/"manifest.json").write_text(json.dumps({"source":{"version":"2.20261225.7"}}),encoding="utf-8")
    with mock.patch.dict(os.environ,{"CHAOS_ENGINE_DERIVED_VERSION":""}):
-    self.assertEqual("2.20261225.7",INSTALL.resolved_source_version(ov))
+    self.assertEqual("2.20261225.7",INSTALL.resolved_source_version(u));self.assertEqual("2.20261225.7",INSTALL.resolved_source_version(ov))
    self.assertEqual("2.20261225.7",upgrade_manifest._detect_installed_version(ov))
    self.assertLess(upgrade_manifest.parse_version_tuple("0.4.20261231.1"),upgrade_manifest.parse_version_tuple("0.1.20270101.1"))
+   self.assertLess(upgrade_manifest.parse_version_tuple("2026.10.31.8"),upgrade_manifest.parse_version_tuple("2.20261223.22"))
    self.assertIsNone(upgrade_manifest.parse_version_tuple("2.²0261225.1"))
-   from runtime import user_layer
-   for bad in("","../x","a"*39,"Z"*40):
-    with self.assertRaises(ValueError):user_layer._checked_payload_dir(Path(temporary),bad)
+   for x in("","../x","a"*39,"Z"*40):
+    with self.assertRaises(ValueError):user_layer._checked_payload_dir(t,x)
 class _Response(io.BytesIO):
  headers:dict={}
  def __enter__(self):

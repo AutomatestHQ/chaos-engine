@@ -1,4 +1,5 @@
 from __future__ import annotations
+import math
 def merge_documentation_graph(graph_json: Path, indexed: dict) -> dict:
  """Replace generated documentation pages, sections and edges in a Graphify graph.json.
     A section node's label is its heading trail under the page title and its body
@@ -1959,7 +1960,7 @@ def run_until_stalled(args: list[str], *, stall_seconds: float | None = None, pr
   last_mark, last_prog = None, started
   while proc.poll() is None:
    now = time.monotonic()
-   for active, limit_s, ref in ((max_wall_clock_seconds is not None and float(max_wall_clock_seconds) > 0, float(max_wall_clock_seconds or 0), started), (wall is not None and float(wall) > 0 and not extend_wall_on_progress, float(wall or 0), started)):
+   for active, limit_s, ref in ((max_wall_clock_seconds is not None and math.isfinite(float(max_wall_clock_seconds)) and float(max_wall_clock_seconds) > 0, float(max_wall_clock_seconds or 0), started), (wall is not None and math.isfinite(float(wall)) and float(wall) > 0 and not extend_wall_on_progress, float(wall or 0), started)):
     if active and now - ref >= limit_s:
      _terminate_stalled_process(proc, args, limit_s)
    time.sleep(_POLL_SECONDS)
@@ -1969,8 +1970,8 @@ def run_until_stalled(args: list[str], *, stall_seconds: float | None = None, pr
    limit = win if (cpu is not None or bool(s_sig)) else win * OUTPUT_ONLY_STALL_FACTOR
    if mark != last_mark:
     last_mark, last_prog = mark, now
-   elif now - last_prog >= limit or (wall is not None and float(wall) > 0 and extend_wall_on_progress and now - last_prog >= float(wall)):
-    _terminate_stalled_process(proc, args, win if now - last_prog >= limit else float(wall))
+   elif now - last_prog >= limit or (wall is not None and math.isfinite(float(wall)) and float(wall) > 0 and extend_wall_on_progress and now - last_prog >= float(wall)):
+    _terminate_stalled_process(proc, args, limit if now - last_prog >= limit else float(wall))
   out_f.seek(0)
   err_f.seek(0)
   stdout, stderr = (out_f.read(), err_f.read()) if capture else (None, None)
