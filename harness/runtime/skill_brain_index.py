@@ -647,8 +647,8 @@ def query_skills(
             score += 45.0
         if q_fold and any(q_fold == s for s in (entry.get("supersedes") or [])):
             score += 80.0
-        al=_SKILL_SYNONYMS.get(slug,());qn=q_fold.replace("-"," ")
-        if qn and al:score+=95 if qn in al else 55*any(re.search(rf"\b{a}\b",qn)for a in al+(("(?:run|do|start) (?:a |the )?retro",)if slug=="self-improve"else()))
+        al=_SKILL_SYNONYMS.get(slug,());qn=re.sub(r"[-\s]+"," ",q_fold).strip()
+        if qn and al:score+=95 if qn in al else 55*(any(re.search(rf"\b{re.escape(a)}\b",qn)for a in al)or(slug=="self-improve"and bool(re.search(r"\b(?:run|do|start) (?:a|the) retro\b",qn))))
         slug_toks = set(_tokens(slug))
         desc_toks = set(_tokens(f"{desc} {intents_txt} {sup_txt} {cluster}"))
         tool_toks = set(_tokens(tools))
