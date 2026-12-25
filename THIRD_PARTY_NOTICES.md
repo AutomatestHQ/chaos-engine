@@ -220,8 +220,8 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **pierridotite/mobile-agent-testers** — `MIT`, ©2026 Pierre Raffalli, `v0.2+@5d074950fee0af87d59f8dab672f743bbe536191`, https://github.com/pierridotite/mobile-agent-testers
 - **pierridotite/web-agent-testers** — `MIT`, ©2026 Pierre Raffalli, `v0.2.0@af8259752a2d8677729275ee9f6a389a05f626a5`, https://github.com/pierridotite/web-agent-testers
 - **ReadKnit** (`ReadKnit/chrome-extension` `v0.0.3@f9e550a1d9d674d86a8d02b64aa65d9fcfffce14`; `ReadKnit/rknit` `rknit`, `rknit-api`, `rknit-core`, `rknit-plugins`, `rknit-sources` `v0.0.7@c347714dbec67f0b1f87131f285ec1afa63afaa8`) — `MIT`, 0 lines copied
-- **RinDig/icm-architect** (`8bc2f5610d3843b3ffa31a142effe6b6337fef3c`, `MIT`) & **RinDig/Interpretable-Context-Methodology** (`02ba5d85c7871b75c7c702a2d8da6524723d53d4`, `MIT`; arXiv:2603.16021v2) — Wave ICM (`ICM-CE-E1`, 2026-12-25, clean-room stdlib hardening; 0 lines copied)
 - **RikkaApps/Shizuku** — `Apache-2.0`, https://github.com/RikkaApps/Shizuku. No APK is bundled. A referenced release must use that official URL and a SHA-256 pin.
+- **RinDig/icm-architect** (`8bc2f5610d3843b3ffa31a142effe6b6337fef3c`, `MIT`) & **RinDig/Interpretable-Context-Methodology** (`02ba5d85c7871b75c7c702a2d8da6524723d53d4`, `MIT`; arXiv:2603.16021v2) — Wave ICM (`ICM-CE-E1`, 2026-12-25, clean-room stdlib hardening; 0 lines copied)
 - **scip-code/scip** — `Apache-2.0`, https://github.com/scip-code/scip
 - **Shizuku-API** — `MIT`, https://github.com/RikkaApps/Shizuku-API. No library is bundled.
 - **stablyai/orca** `v1.4.321@b089d42b4c9d304c275ac8aad0e9aeeb91b24f15` — `MIT`, Lovecast Inc., https://github.com/stablyai/orca (ideas only; relay/telemetry firewalled; 0 lines copied)

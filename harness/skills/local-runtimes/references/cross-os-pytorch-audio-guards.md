@@ -23,3 +23,7 @@ if sys.platform == "win32":
 ```
 
 Set env flags **before** importing `numpy`, `scipy`, or `torch`. For stdio wrappers, catch `BrokenPipeError` around flush/write without retrying infinitely.
+
+## Speech Runtime, `skills-lock.json` & Voice MCP Governor
+
+- Verify 40-hex `skills-lock.json` pins, Vulkan/CPU GGUF quant tiering (`<= 4,740 MiB` shared clamp), checksum-before-`chmod` bundles, offline HF test env, and file-backed Voice MCP configs via [`../scripts/voicestudio_runtime_governor.py`](../scripts/voicestudio_runtime_governor.py).

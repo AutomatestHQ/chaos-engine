@@ -59,3 +59,7 @@ Inspect a running loopback server without mutating server config or slots via [k
 python3 .chaos-engine/skills/local-runtimes/scripts/local-openai-compat/kv_probe.py \
   --url http://127.0.0.1:8080 --kv-layers 10 --kv-heads 2 --head-dim 256
 ```
+
+## 7. Clean-Room NVMe KV Tiering & `3FSK` Verifier
+
+- Validate `3FSK` headers (`CVE-2026-43629`/`43630`/`34159`), hybrid SSM/MTP checkpoint invariants, VRAM/RAM/TBW crossover, and hardened runtime KV configs via [`../scripts/nvme_kv_tiering.py`](../scripts/nvme_kv_tiering.py).
