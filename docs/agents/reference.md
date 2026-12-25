@@ -139,7 +139,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT`|user|opt-in|`unset`|Set to a truthy v…|[owner](../../harness/hooks/guard_parts/02.py#L1819)|
 |`CHAOS_ENGINE_EXECUTION_MODE`|user|opt-in|`single`|Override delivery…|[owner](../../harness/hooks/delegation_gate_parts/01.py#L390)|
 |`CHAOS_ENGINE_EXTERNAL_BRAIN`|user|value|``|Root directory of…|[owner](../../harness/runtime/chaosbrain_heal.py#L688)|
-|`CHAOS_ENGINE_FILE_ISSUE`|user|value|`unset`|Set to 1 to enabl…|[owner](../../installer/bootstrap_parts/00.py#L1369)|
+|`CHAOS_ENGINE_FILE_ISSUE`|user|value|`unset`|Set to 1 to enabl…|[owner](../../installer/bootstrap_parts/00.py#L1421)|
 |`CHAOS_ENGINE_FORCE_PATH_DIRS`|user|opt-in|`unset`|Set to 1 to treat…|[owner](../../harness/hooks/launch.js#L246)|
 |`CHAOS_ENGINE_FORCE_REPROVISION`|owner|opt-in|`unset`|Set to 1 to force…|[owner](../../harness/runtime/dependencies_parts/04.py#L1395)|
 |`CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER`|user|opt-in|`unset`|Set to 1 to extra…|[owner](../../harness/runtime/stores_parts/01.py#L516)|
