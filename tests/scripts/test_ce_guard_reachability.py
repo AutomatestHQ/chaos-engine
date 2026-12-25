@@ -1,10 +1,4 @@
-"""#6175: everything ChaosEngine emits is reachable, allowed and valid.
-For every host in `agent_harness_parity.json`, on the installed
-empty-project fixture: SessionStart locators, router links, catalog paths,
-role-adapter paths and every documented `python3 <path>` command must exist
-in the installed layout, must not be blocked by the retrieve gate, and each
-documented flag value must pass the script's argparse `choices`.
-"""
+"""Test."""
 from __future__ import annotations
 import ast
 import os
@@ -29,12 +23,7 @@ REPO_ONLY = re.compile(r"repo-only", re.IGNORECASE)
 def markdown_files() -> list[str]:
  return sorted(path for path in installed_layout() if path.endswith(".md"))
 def ignored_starter_target(source: str, target: str, exists) -> bool:
- """True when `target` is not a file in this repository.
-    `{slug}`, `{name}` and `{file}` are fill-ins in a copied starter. A path
-    with no brace is still checked. A template may also name the workspace
-    path a sibling starter is copied to (`setup/questionnaire.md` beside
-    `questionnaire.md`). A missing basename is not that case.
-    """
+ """Test."""
  if "{" in target or "}" in target:
   return True
  parts = source.split("/")

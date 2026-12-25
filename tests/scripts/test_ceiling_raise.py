@@ -1,8 +1,4 @@
-"""Canonical ceiling-raise suite: #8032 R3 plus the #469 backward-compatible CLI.
-The #8032 assertions live in ``test_ceiling_raise_8032.py``; this module keeps
-the stable ``test_ceiling_raise`` entry point used by the gate command and
-proves the added ``--failed-log`` flag left ``--base`` unchanged.
-"""
+"""Test."""
 from __future__ import annotations
 import importlib.util
 import subprocess

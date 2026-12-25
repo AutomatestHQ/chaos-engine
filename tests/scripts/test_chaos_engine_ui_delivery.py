@@ -1,7 +1,4 @@
-"""UI delivery route: lessons from a real UI-polish delivery bound to the portable overlay.
-Each assertion pins one generalized lesson so a later edit that drops or
-qualifies it fails here, on every host, instead of living in one agent's memory.
-"""
+"""Test."""
 from __future__ import annotations
 import json
 import re

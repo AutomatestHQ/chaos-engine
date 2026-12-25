@@ -1,9 +1,4 @@
-"""Issue 461: untracked host file removals must be marked as removals in dry-run.
-The upgrade dry-run plan must match what the upgrade will do to
-.cursor/hooks.json and .opencode/plugins/chaos-engine/index.js.
-A removal is marked only when the real uninstall would unlink that file.
-.agents/hooks.json is not a removal when an installed receipt would write it back.
-"""
+"""Test."""
 from __future__ import annotations
 import importlib.util
 import json
@@ -244,9 +239,7 @@ class TestIssue461UpgradeDryRun(unittest.TestCase):
    self.assertNotIn(".opencode/plugins/chaos-engine/index.js",plan_paths)
    self.assertNotIn(".agents/hooks.json",{path for path,row in plan_paths.items()if row.get("action")=="remove"},)
  def test_agents_hooks_restored_by_receipt_are_not_removed(self):
-  """hosts=claude keeps .agents/hooks.json when the installed receipt would write it back.
-        The same owned file with no receipt is still a remove. Cursor stays a remove.
-        """
+  """Test."""
   from runtime.hosts import RECEIPT_NAME
   from runtime.hosts import install as install_hosts
   agents=".agents/hooks.json"

@@ -1,6 +1,4 @@
-"""Issue 435 hygiene checker fixtures.
-Loads scripts/ci/check_repo_hygiene.py. Does not reimplement the checks.
-"""
+"""Test."""
 from __future__ import annotations
 import importlib.util
 import json
@@ -126,10 +124,7 @@ def test_size_failures_report_a_tiny_cap(tmp_path: Path) -> None:
   assert any(item.startswith("files:") for item in found)
   assert any(item.startswith("bytes:") for item in found)
 def test_size_failures_default_omits_untracked_includes_flag(tmp_path: Path) -> None:
-  """One committed file plus one untracked extra.py.
-    Default census omits extra.py; --include-untracked includes it.
-    Ignored files stay out in both modes.
-    """
+  """Test."""
   repo = tmp_path / "repo"
   repo.mkdir()
   (repo / ".git").mkdir()

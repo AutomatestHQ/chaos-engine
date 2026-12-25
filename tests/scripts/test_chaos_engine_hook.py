@@ -108,11 +108,7 @@ def _cached_git_common_dir(root:Path)->str:
  cwd=root,capture_output=True,text=True,check=False,
  ).stdout.strip()
 def isolated_session_environment()->dict[str,str]:
- """#6239: a SessionStart subprocess never mutates this checkout.
-    The session-worktree gate would otherwise check the developer's clean task
-    branch out to the default branch, hard-reset it, and add a sibling
-    worktree; the detached store refresh would add another.
-    """
+ """Test."""
  protected=[item for item in os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS","").split(os.pathsep) if item]
  protected.append(str(ROOT))
  common=_cached_git_common_dir(ROOT)

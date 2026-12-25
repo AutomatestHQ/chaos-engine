@@ -319,12 +319,7 @@ class OutputSecretEncodedFormTest(unittest.TestCase):
   )
   self.assertIsNone(self.boundary.output_secret_block({"stdout": benign, "stderr": "done\n", "output": "ok\n", "exit_code": 0}, self.project, ))
  def test_overencoded_unreserved_percent_is_withheld(self) -> None:
-  """``c`` encoded as ``%63`` still withholds the raw guarded value.
-
-        ``quote`` leaves unreserved characters alone, so this form is not one of
-        the canonical percent spellings. ``unquote`` restores a literal ``+``.
-        ``unquote_plus`` restores a ``+`` that stands for a space.
-        """
+  """Test."""
   over = APP_ID.replace("c", "%63", 1)
   canonical = urllib.parse.quote(APP_ID, safe="")
   self.assertEqual("bs://%63loudapp998877665544", over)
@@ -360,11 +355,7 @@ class OutputSecretEncodedFormTest(unittest.TestCase):
   self.assertTrue(self.boundary._output_has_guarded_secret(guard, payload, {spaced}))
   self.assertIsNone(self.boundary.output_secret_block({"stdout": "status %63 ok\n", "stderr": "", "output": "", "exit_code": 0}, self.project, ))
  def test_issue_217_double_percent_encoding_is_withheld_and_triple_is_not(self) -> None:
-  """Two unquote passes withhold ``%2563`` and ``quote(quote(...))``.
-
-        A third encoding stays visible. The block text does not echo the
-        secret or the ``%2563`` spelling. A double-encoded public URL stays.
-        """
+  """Test."""
   doubled_c = APP_ID.replace("c", "%2563", 1)
   scheme, _, body = APP_ID.partition("://")
   self.assertEqual("c", body[:1])
@@ -388,11 +379,7 @@ class OutputSecretEncodedFormTest(unittest.TestCase):
    with self.subTest(payload=payload):
     self.assertIsNone(self.boundary.output_secret_block({"stdout": payload, "stderr": "", "output": "", "exit_code": 0}, self.project, ))
  def test_issue_217_wrapped_and_chunked_base64_is_withheld(self) -> None:
-  """Whitespace inside a base64 run is not a way past the guard.
-
-        Newlines and 4-character chunks collapse inside that run only.
-        An unrelated base64 value stays ``None``.
-        """
+  """Test."""
   standard = base64.b64encode(APP_ID.encode()).decode("ascii")
   urlsafe = base64.urlsafe_b64encode(URLSAFE_SECRET.encode()).decode("ascii")
   multiline = "\n".join(standard[index : index + 8] for index in range(0, len(standard), 8))

@@ -1,6 +1,4 @@
-"""Guided chaosengine-harness CLI (#8058).
-Calls the shipped console module, not a copy of the installer.
-"""
+"""Test."""
 from __future__ import annotations
 import json
 import os

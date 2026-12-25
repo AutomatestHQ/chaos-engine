@@ -1,7 +1,4 @@
-"""#7242 chunk 1: host entry files are pointers to one canonical set, never restated policy.
-Copilot Chat on github.com reads only .github/copilot-instructions.md, so that file keeps
-the managed ChaosEngine block; everything else in it must be a pointer to AGENTS.md.
-"""
+"""Test."""
 from __future__ import annotations
 import importlib.util
 import unittest

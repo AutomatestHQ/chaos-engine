@@ -1,13 +1,4 @@
-"""Semantic contracts and representative snapshots for the installer transcript (#129).
-The helper drives the shipped ``InstallReporter`` success and failure paths.
-Only four representative TTY frames are pinned byte-for-byte; the other modes
-are checked for their semantic contracts instead of a full-text golden file.
-``UPDATE_GOLDEN=1`` rewrites those four files under
-``tests/scripts/golden/installer-output/``. Durations come from a fake clock.
-The project directory is a fixed Linux path so wrapping does not depend on
-the checkout location. POSIX capture uses ``pty.openpty`` with output
-processing off. Windows uses a plain ``isatty`` stream; the two agree on Linux.
-"""
+"""Test."""
 from __future__ import annotations
 import hashlib
 import importlib.util
@@ -327,9 +318,7 @@ def test_no_color_tty_redraws_in_place(tmp_path):
  for code in re.findall(r"\x1b\[([0-9;]*)m", text):
   assert code in {"0", "1", "2", "22"}, code
 def test_plan_prints_bare_tool_names_on_stderr():
- """E2 repro: a .git checkout whose config names github.com must not write bare tool names.
-    Captured probe output stays on the trace the helper returns (#131).
-    """
+ """Test."""
  spec = importlib.util.spec_from_file_location("ce_prerequisites_snapshots", runtime_root(ROOT) / "prerequisites.py")
  module = importlib.util.module_from_spec(spec)
  assert spec is not None and spec.loader is not None

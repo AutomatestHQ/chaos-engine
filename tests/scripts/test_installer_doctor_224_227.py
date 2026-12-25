@@ -1,7 +1,4 @@
-"""Doctor contracts for release vs commit, git-husk, and completion-scoped hooks.
-Issues #224, #225, #226, and #227. These tests name the installer behavior;
-they do not bump VERSION.
-"""
+"""Test."""
 from __future__ import annotations
 import importlib.util
 import io
@@ -307,11 +304,7 @@ class GitHuskTests(unittest.TestCase):
    (manual / ".git").write_text("gitdir: ../parent/.git/worktrees/manual\n", encoding="utf-8")
    self.assertFalse(self.stores._git_metadata_husk(manual))
  def test_submodule_shaped_husk_does_not_climb_to_the_parent_git_dir(self):
-  """``gitdir: ../.git/modules/child`` stays a husk when the parent has objects/.
-        Only ``worktrees/<name>`` climbs to the common dir. A modules gitdir
-        with no ``objects/`` or ``refs/`` blocks refresh and store repair
-        before the secret-guard schedule.
-        """
+  """Test."""
   with _TD() as temporary:
    root = Path(temporary)
    parent = root / "parent"
@@ -347,11 +340,7 @@ class GitHuskTests(unittest.TestCase):
    self.assertEqual("git-husk", result["blockedBy"])
    self.assertIn("references/box-durability.md", str(result["fixNext"]))
  def test_absolute_gitdir_resolves_worktree_and_symlinked_module_husk(self):
-  """Absolute ``gitdir:`` paths resolve before the worktrees/modules check.
-        A real worktree gitdir stays healthy. An absolute ``gitdir:`` that
-        points at ``worktrees/<name>`` and is a symlink to ``modules/<name>``
-        resolves to the module and is a husk.
-        """
+  """Test."""
   with _TD() as temporary:
    root = Path(temporary)
    parent = root / "parent"

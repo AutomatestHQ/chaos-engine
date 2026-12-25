@@ -1,5 +1,4 @@
-"""#6173 wave 2 contracts: lean bootstrap (C), CE always loaded (E), install
-hygiene (F), overlay cleanup (G), and the #6194-#6197 harness bugs."""
+"""Test."""
 from __future__ import annotations
 import json
 import os

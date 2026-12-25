@@ -101,10 +101,7 @@ class ConsumerModeInstallTest(ConsumerFixture):
         self.assertEqual(original, hooks.read_bytes())
         self.assertEqual("", self.status())
     def test_consumer_upgrade_keeps_committed_harness_files_it_first_created(self):
-        """#7312: an adopter that committed the overlay, then switches to consumer mode.
-        The host receipt baseline is "absent" for files ChaosEngine created, so the
-        consumer filter must keep the live tracked bytes, not delete them.
-        """
+        """Test."""
         self.install(consumer=False)
         git(self.project, "add", "-A")
         git(self.project, "commit", "-qm", "commit the overlay")

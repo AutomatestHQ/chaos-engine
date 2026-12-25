@@ -163,7 +163,7 @@ flowchart TB
 | Architecture & trust boundaries | [docs/guides/architecture.md](docs/guides/architecture.md) |
 | Delivery loop | [docs/explanation/delivery-loop.md](docs/explanation/delivery-loop.md) |
 | Settings & keywords | [Settings](docs/reference/settings.md), [Keywords](docs/reference/keywords.md) |
-| Brand & Social Preview export | [Quantum Mandate spec](docs/brand/BRAND.md#social-preview-export), [Social Preview SVG](docs/assets/social-preview-1280x640.svg) |
+| Brand & Social Preview export | [Caliber Design System v2.0 spec](docs/brand/BRAND.md#social-preview-export), [Social Preview SVG](docs/assets/social-preview-1280x640.svg) |
 | For AI agents | [AGENTS.md](AGENTS.md), [llms.txt](llms.txt), [agent reference](docs/agents/reference.md) |
 
 ## Directory map
@@ -172,7 +172,7 @@ flowchart TB
 | --- | --- |
 | `harness/` | Canonical skills, L2 references, hooks, runtime, and `tool.py` |
 | `installer/` | Zero-dependency stdlib bootstrap and install sources |
-| `docs/` | Human docs, **Quantum Mandate** brand assets, animated SVGs, layout map |
+| `docs/` | Human docs, **Caliber Design System v2.0** brand assets, animated SVGs, layout map |
 | `evals/` | Evaluation fixtures |
 | `scripts/` | CI validators, budget checkers, and generators |
 | `tests/` | Cross-OS test suite |

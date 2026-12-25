@@ -1,9 +1,4 @@
-"""Issue 426: a block is not a product failure, and an uninspected refusal names what it found.
-D4, D6, and D8 already hold on this tree (no writer `--max-turns`, the version and
-env-unavailable tests pass, and the launch paragraph has one home). D2's token-economy
-reds and D3's injected task_start gap are gone on this base. This file covers the
-behaviors that still wasted a turn.
-"""
+"""Test."""
 from __future__ import annotations
 import importlib.util
 import io
