@@ -176,6 +176,8 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 
 - **agentclientprotocol/agent-client-protocol** `schema-v1.39.1@50672b4ce6563a90dd0e4a82a2d3a398dc1181ee` — `Apache-2.0`, https://github.com/agentclientprotocol/agent-client-protocol (ideas only; 0 lines copied)
 - **agentskills/agentskills** — `Apache-2.0`, https://github.com/agentskills/agentskills
+- **Ahmed-Ali/readable-rs** (`v0.2.5@ada65f28467197a02742b47875fca64302e336d8`, `main@6a78494a54d35f5a4b85117f0fe41044d3eb0a80`) — `Apache-2.0`, 0 lines copied
+- **algorithmicsuperintelligence/openevolve** `v0.4.1@73448d715968b3578d8458b16295e827edd2b6bf`, `main@fd12748fd00085eaa2b7b23077e7b41518d76072` — `Apache-2.0`, https://github.com/algorithmicsuperintelligence/openevolve (clean-room architecture only; 0 lines copied)
 - **Alisa0808/vox-director** `main@6a85a7c341610442a6a5b1885e6e0217ab82a11f` (`MIT`, 0 lines copied; Atlas Cloud & watermark firewalled); **anthropics/claude-code-playground** `main@569c5283d9a0` (`Apache-2.0`); **anthropics/claude-plugins-official** `main@c9308d8f85c0` (`Apache-2.0` root; `plugins/claude-security` proprietary RED-firewalled); **anthropics/knowledge-work-plugins** `main@cda82fc85302` (`Apache-2.0`/`MIT`); **anthropics/skills** `main@719bc4d77075` (`frontend-design` `Apache-2.0`; `doc-coauthoring` AMBER-firewalled); **anthropics/launch-your-agent** `main@d5d0ffbca3ab` (`Apache-2.0`); **anthropics/claude-quickstarts** `main@9089c6a3c9ce` (`MIT`); **anthropics/prompt-eng-interactive-tutorial** `master@277b2b93f2c1` (`AmazonBedrock/` `MIT-0`, root `Anthropic 1P/` AMBER-firewalled).
 - **AndyMik90/Aperant** — `AGPL-3.0-only` (excluded study only), `develop@20250db069a849ab001ac6ab9e3e9779886ab9e2`, https://github.com/AndyMik90/Aperant
 - **anomalyco/opencode** `v2.6.7@e78283a2217c8c7501c5b45a4687ab1781f8e8c2` — `MIT`, https://github.com/anomalyco/opencode (ideas only; 0 lines copied; hosted Zen/Share firewalled)
@@ -196,10 +198,12 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **Genymobile/scrcpy** — `Apache-2.0`, https://github.com/Genymobile/scrcpy. No server binary is bundled. A referenced release must use that official URL and a SHA-256 pin.
 - **google-gemini/gemini-api-cli** `v0.8.0` at `fe2a5f41a460cb5a04792f4b923435d5ad554fdd` — `Apache-2.0`, https://github.com/google-gemini/gemini-api-cli. Ideas only. 0 lines copied.
 - **google-gemini/gemini-skills** `v2.16.0` at `f4f25e3c8b55af599231b0a00f97dfd56d031cb2` — `Apache-2.0`, https://github.com/google-gemini/gemini-skills. Ideas only. 0 lines copied.
+- **joshuaswarren/neuralsplice** `main@17d71c706a5cb3b1987bbcecacb5042e974075b8`, `v1.1.0@3cf35b7526cbc43489611965587bf49a8ccef7da`, `v1.0.0@14d7c0605e4925b9e715d498b627d41a7d34d5dd` — `Apache-2.0`, Copyright 2026 Joshua Warren, https://github.com/joshuaswarren/neuralsplice (clean-room architecture only; 0 lines copied)
 - **juansebsol/re-pixel** — `MIT OR Apache-2.0`, `v0.4.0@a4ff16ad4267f2ca7a805530013e8f25a57077f8`, `main@f17d565da3aff6335e4f3974cc9883424659a4e5`, 0 lines copied, https://github.com/juansebsol/re-pixel
 - **kajisho5/ffmpeg-skill** `v4.40.44@6e452fe4f3f1d15787a02c061e4a7736bf1fa2b6` — `MIT`, Copyright (c) 2026 kajisho5, https://github.com/kajisho5/ffmpeg-skill & Kajiyama (2026) VDC (`doi:10.5281/zenodo.23720216`; clean-room SPEC v2 & VDC ideas only; 0 lines copied)
 - **Kilo-Org/kilocode** `v7.11.2@162fb5f87d7eae6a20ab92a45e65e8c0d4420633` — `MIT`, https://github.com/Kilo-Org/kilocode (ideas only; 0 lines copied; gateway/telemetry firewalled)
 - **lymvista/DeskDive** — `MIT OR Apache-2.0`, ©2026 DeskDive contributors, `v0.4.1@b1b87d6e89bda2c56e8cc65ac1897bc49fd29f28`, https://github.com/lymvista/DeskDive
+- **Meissner, Kuboth & Meisner (2026)** *npj Comput. Mater.* 12, 298 (`doi:10.1038/s41524-026-02301-9`, `CC-BY-4.0`; Zenodo `10.5281/zenodo.18336672`, `MIT`; 0 lines copied; `transition-state-search/TSAgent` `NOASSERTION` strictly firewalled)
 - **Meta Muse Code** `v1.4.13+` — black-box docs only (proprietary; 0 lines copied)
 - **milenvk/agentic-eda** — `Apache-2.0`, `main@7ab1e8e7877e8693f2bb3c4730bed5e19e24a33e`, https://github.com/milenvk/agentic-eda
 - **nextlevelbuilder/ui-ux-pro-max-skill** `v2.6.0` — `MIT`, https://github.com/nextlevelbuilder/ui-ux-pro-max-skill (ideas only; 0 lines copied)
@@ -212,6 +216,7 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **pierridotite/explore-compile-replay** — `Apache-2.0`, ©2026 Pierre Raffalli, `v0.1.0@f7a7799f29745d7f44a4ba32f8430c12dd7b7d77`, Zenodo `10.5281/zenodo.24565285` / `10.5281/zenodo.24565053`, https://github.com/pierridotite/explore-compile-replay
 - **pierridotite/mobile-agent-testers** — `MIT`, ©2026 Pierre Raffalli, `v0.2+@5d074950fee0af87d59f8dab672f743bbe536191`, https://github.com/pierridotite/mobile-agent-testers
 - **pierridotite/web-agent-testers** — `MIT`, ©2026 Pierre Raffalli, `v0.2.0@af8259752a2d8677729275ee9f6a389a05f626a5`, https://github.com/pierridotite/web-agent-testers
+- **ReadKnit** (`ReadKnit/chrome-extension` `v0.0.3@f9e550a1d9d674d86a8d02b64aa65d9fcfffce14`; `ReadKnit/rknit` `rknit`, `rknit-api`, `rknit-core`, `rknit-plugins`, `rknit-sources` `v0.0.7@c347714dbec67f0b1f87131f285ec1afa63afaa8`) — `MIT`, 0 lines copied
 - **RikkaApps/Shizuku** — `Apache-2.0`, https://github.com/RikkaApps/Shizuku. No APK is bundled. A referenced release must use that official URL and a SHA-256 pin.
 - **scip-code/scip** — `Apache-2.0`, https://github.com/scip-code/scip
 - **Shizuku-API** — `MIT`, https://github.com/RikkaApps/Shizuku-API. No library is bundled.
