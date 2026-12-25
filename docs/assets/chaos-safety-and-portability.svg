@@ -2,7 +2,7 @@
   <defs>
     <style>
       .bg{fill:#0F172A}
-      .term{fill:#00335C;stroke:#526378;stroke-width:1.2;rx:12}
+      .term{fill:#162033;stroke:#526378;stroke-width:1.2;rx:12}
       .title{fill:#FFFFFF;font:700 14px ui-monospace,SFMono-Regular,Menlo,monospace}
       .badge{fill:#CBD5E1;font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace}
       .cmd{fill:#FFFFFF;font:600 12.5px ui-monospace,SFMono-Regular,Menlo,monospace}

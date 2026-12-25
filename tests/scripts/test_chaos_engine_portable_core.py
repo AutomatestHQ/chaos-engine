@@ -224,7 +224,7 @@ for name in("preserved-decisions.md","work-github-playbook.md","roles.md")
 "symbol-monochrome-black.svg":{"#FFFFFF","#00335C"},
 "symbol-monochrome-white.svg":{"#0F172A","#FFFFFF"},
 "specimen.svg":{"#0F172A","#FFFFFF","#CBD5E1","#526378","#00335C","#C4162A"},
-"installer-ignition-cockpit.svg":{"#0F172A","#FFFFFF","#526378","#00335C","#C4162A"},
+"installer-ignition-cockpit.svg":{"#0F172A","#1E293B","#FFFFFF","#526378","#00335C","#C4162A"},
 }
   canonical_root=ET.parse(BRAND_ASSETS/"symbol-primary.svg").getroot() # nosec B314
   canonical_paths=[elem.attrib["d"]for elem in canonical_root.iter()if elem.tag.rsplit("}",1)[-1]=="path"]
