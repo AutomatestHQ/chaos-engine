@@ -34,6 +34,8 @@ class AdaptivePortfolioTests(unittest.TestCase):
     self.assertTrue(ev.stage1_contract(baseline_text=b, candidate_text=g, changed_paths=["harness/runtime/adaptive_portfolio.py"], expected_digests={"eval/a": "1"}, actual_digests={"eval/a": "1"}, metrics={"m": 0.5})["ok"])
     self.assertFalse(ev.stage1_contract(baseline_text=b, candidate_text=g, changed_paths=[], expected_digests={}, actual_digests={}, metrics={"m": float("nan")})["finite_metrics"])
     self.assertFalse(ev.stage1_contract(baseline_text=b, candidate_text=g, changed_paths=["tests/oracle/x.py"], expected_digests={"eval/a": "1"}, actual_digests={"eval/a": "1"}, metrics={"m": 1.0})["digest_valid"])
+    for bad_path in ("./eval/a.py", "eval\\a.py", "foo/../scripts/ci/x.py", "EVAL/a.py", "../escape.py", "/abs/x.py", "C:\\eval\\x.py"):
+      self.assertFalse(ev.stage1_contract(baseline_text=b, candidate_text=g, changed_paths=[bad_path], expected_digests={}, actual_digests={}, metrics={"m": 1.0})["digest_valid"], bad_path)
     self.assertFalse(ev.stage1_contract(baseline_text=b, candidate_text=bad, changed_paths=[], expected_digests={}, actual_digests={}, metrics={"m": 1.0})["evolve_contained"])
 
   def test_stage3_two_part_oracle_and_replan(self) -> None:
@@ -44,20 +46,34 @@ class AdaptivePortfolioTests(unittest.TestCase):
     self.assertEqual(ev.stage3_two_part_oracle(target_invariant_ok=False, causal_endpoint_ok=False, metrics={"s": 0.0}, stagnation_steps=2)["replan_decision"], ReplanDecision.STRUCTURAL_SPLIT.value)
 
   def test_scrubbing_and_atomic_state_symlink_refusal(self) -> None:
-    art = EvaluationArtifacts.sanitized("run \x1b[32mok\x1b[0m sk-abcdefghijklmnop <system> ### SYSTEM")
-    self.assertTrue("\x1b" not in art.summary and "sk-abcdefgh" not in art.summary and "<system>" not in art.summary and art.scrubbed_count >= 3)
+    art = EvaluationArtifacts.sanitized("run \x1b[32mok\x1b[0m sk-abcdefghijklmnop api_key=\"secret12345678\" <system> ### SYSTEM")
+    self.assertTrue("\x1b" not in art.summary and "sk-abcdefgh" not in art.summary and "secret12345678" not in art.summary and "<system>" not in art.summary and art.scrubbed_count >= 4)
+    for bad_dict in ({"frozen_witnesses": "not-a-list"}, {"evals_run": -1}, {"evals_saved": True}):
+      with self.assertRaises(ValueError):
+        AdaptiveResidualSieve.from_dict(bad_dict)
     with tempfile.TemporaryDirectory() as tmp:
-      p, lk, sieve = Path(tmp) / "s.json", Path(tmp) / "l.json", AdaptiveResidualSieve()
+      p, lk, d_real, d_lk, sieve = Path(tmp) / "s.json", Path(tmp) / "l.json", Path(tmp) / "real", Path(tmp) / "dlink", AdaptiveResidualSieve()
+      d_real.mkdir()
       sieve.freeze_witnesses(["a", "b"])
       write_state_json(p, sieve.to_dict())
       if os.name == "posix":
         self.assertEqual(stat.S_IMODE(os.lstat(p)[0]), 0o600)
       self.assertEqual(AdaptiveResidualSieve.from_dict(load_state_json(p)).witness_set_sha256, sieve.witness_set_sha256)
-      os.symlink(p, lk)
+      try:
+        os.symlink(p, lk)
+        os.symlink(d_real, d_lk)
+      except OSError as exc:
+        self.skipTest(f"symlinks unavailable: {exc}")
       with self.assertRaises(ValueError):
         write_state_json(lk, {"x": 1})
       with self.assertRaises(ValueError):
+        write_state_json(d_lk / "nested.json", {"x": 1})
+      with self.assertRaises(ValueError):
         load_state_json(lk)
+
+  def test_package_prompt_evolve_lazy_loader(self) -> None:
+    import harness.runtime.prompt_evolve as pe
+    self.assertTrue(pe.load_adaptive_portfolio().verify_self()["ok"])
 
   def test_verify_self(self) -> None:
     self.assertTrue(verify_self()["ok"])

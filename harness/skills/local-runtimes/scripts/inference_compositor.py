@@ -77,6 +77,10 @@ class ReflexFeatures:
         )
 
 
+def _finite_num(v: object) -> bool:
+    return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v))
+
+
 def arbitrate_speculative_mode(
     *,
     plain_step_ms: float,
@@ -92,12 +96,18 @@ def arbitrate_speculative_mode(
     """Apply verify-row cost inequality and fail-closed VRAM/native guards."""
     if not explicit_gpu_layers_set:
         return CompositorDecision("native", EXIT_YIELD_NATIVE, "MISSING_EXPLICIT_GPU_LAYERS")
+    if isinstance(vram_required_mib, bool) or isinstance(vram_cap_mib, bool) or vram_required_mib < 0 or vram_cap_mib <= 0:
+        return CompositorDecision("native", EXIT_YIELD_NATIVE, "INVALID_VRAM_BOUNDS")
     if vram_required_mib > vram_cap_mib:
         return CompositorDecision("native", EXIT_YIELD_NATIVE, "VRAM_BUDGET_EXCEEDED")
     if native_mtp_or_myelin:
         return CompositorDecision("native", EXIT_YIELD_NATIVE, "YIELD_NATIVE_SPECULATION")
-    if plain_step_ms <= 0 or not math.isfinite(plain_step_ms):
+    if not _finite_num(plain_step_ms) or plain_step_ms <= 0:
         return CompositorDecision("native", EXIT_YIELD_NATIVE, "INVALID_PLAIN_STEP_MS")
+    if not _finite_num(draft_overhead_delta) or draft_overhead_delta < 0:
+        return CompositorDecision("native", EXIT_YIELD_NATIVE, "INVALID_DRAFT_OVERHEAD")
+    if not _finite_num(regression_tolerance) or regression_tolerance < 0:
+        return CompositorDecision("native", EXIT_YIELD_NATIVE, "INVALID_REGRESSION_TOLERANCE")
 
     best_k = 0
     best_speedup = 1.0
@@ -105,7 +115,7 @@ def arbitrate_speculative_mode(
     for k in (1, 2, 3, 4):
         verify_ms = verify_width_ms_map.get(k)
         exp_a = expected_accepted_drafts.get(k)
-        if verify_ms is None or exp_a is None or verify_ms <= 0:
+        if not _finite_num(verify_ms) or not _finite_num(exp_a) or verify_ms <= 0 or exp_a < 0 or exp_a > k:
             continue
         c_w = verify_ms / plain_step_ms
         # Inequality: E[a] > c_W - 1 + delta
@@ -148,6 +158,7 @@ class NeuralReflex:
     context_pos: int = 0
     quiet_rounds: int = 0
     probe_interval: int = 1
+    max_suffix_entries: int = 1024
     suffix_history: dict[tuple[int, int, int], list[int]] = field(default_factory=dict)
     recent_tokens: deque[int] = field(default_factory=lambda: deque(maxlen=32))
 
@@ -168,8 +179,11 @@ class NeuralReflex:
         )
 
     def _update_ema910(self, reward_scaled: int, scale: int) -> None:
-        self.accept_num = 9 * self.accept_num + 10 * reward_scaled
-        self.accept_den = 9 * self.accept_den + 10 * scale
+        if scale <= 0:
+            return
+        rate = (reward_scaled * 1000) // scale
+        self.accept_num = (9 * self.accept_num + rate) // 10
+        self.accept_den = 1000
 
     def observe(
         self,
@@ -188,12 +202,19 @@ class NeuralReflex:
 
         if len(self.recent_tokens) >= 3 and offered > 0:
             key = (self.recent_tokens[-3], self.recent_tokens[-2], self.recent_tokens[-1])
-            hist = self.suffix_history.setdefault(key, [0, 0])
+            if key in self.suffix_history:
+                hist = self.suffix_history.pop(key)
+            else:
+                if self.max_suffix_entries > 0 and len(self.suffix_history) >= self.max_suffix_entries:
+                    self.suffix_history.pop(next(iter(self.suffix_history)))
+                hist = [0, 0]
             hist[0] += max(0, min(accepted, offered))
             hist[1] += offered
+            if self.max_suffix_entries > 0:
+                self.suffix_history[key] = hist
 
         self.recent_tokens.extend(emitted_tokens)
-        if offered == 0:
+        if offered <= 0:
             # Absorbing-refusal guard: skip accept_ema decay when no draft was offered.
             self.quiet_rounds += 1
             return
@@ -218,12 +239,14 @@ class NeuralReflex:
         # 3-token suffix history lookup when available.
         if len(self.recent_tokens) >= 3:
             key = (self.recent_tokens[-3], self.recent_tokens[-2], self.recent_tokens[-1])
-            hist = self.suffix_history.get(key)
-            if hist and hist[1] >= 2:
-                rate = (hist[0] * 1000) // hist[1]
-                k = 0 if rate < 250 else (1 if rate < 500 else (2 if rate < 750 else min(max_k, 4)))
-                self.prev_k = k
-                return k
+            if key in self.suffix_history:
+                hist = self.suffix_history.pop(key)
+                self.suffix_history[key] = hist
+                if hist[1] >= 2:
+                    rate = (hist[0] * 1000) // hist[1]
+                    k = 0 if rate < 250 else (1 if rate < 500 else (2 if rate < 750 else min(max_k, 4)))
+                    self.prev_k = k
+                    return k
         ema = self.accept_ema_permille
         k = 0 if ema < 250 else (1 if ema < 500 else (2 if ema < 750 else min(max_k, 4)))
         self.prev_k = k
@@ -265,6 +288,11 @@ def evaluate_xkv_admission(
     max_prefix_mib: int = MAX_HOST_PREFIX_MIB,
 ) -> tuple[bool, str]:
     """Check host-RAM prefix cap and disaggregated break-even inequality."""
+    if isinstance(prefix_mib, bool) or isinstance(max_prefix_mib, bool) or not isinstance(prefix_mib, int) or not isinstance(max_prefix_mib, int) or prefix_mib < 0 or max_prefix_mib < 0:
+        return False, "INVALID_PREFIX_MIB"
+    timings = (t_prefill_src_s, t_transfer_s, t_install_s, t_decode_dst_s, t_standalone_dst_s)
+    if any(not _finite_num(t) or float(t) < 0.0 for t in timings) or float(t_standalone_dst_s) <= 0.0:
+        return False, "INVALID_TIMING"
     if prefix_mib > max_prefix_mib:
         return False, "HOST_PREFIX_CAP_EXCEEDED"
     total_disagg = t_prefill_src_s + t_transfer_s + t_install_s + t_decode_dst_s
@@ -351,15 +379,13 @@ class SeqlockSnapshot:
 
     def read(self, max_loads: int = 5) -> tuple[int, ...] | None:
         loads = 0
-        while loads < max_loads:
+        while loads + 3 <= max_loads:
             s1 = self._seq
             loads += 1
             if s1 & 1:
                 return None  # fail open on odd seqlock without spinning
             val = self._value
             loads += 1
-            if loads >= max_loads:
-                return val if not (self._seq & 1) and self._seq == s1 else None
             s2 = self._seq
             loads += 1
             if s1 == s2:
@@ -375,13 +401,15 @@ def audit_benchmark_receipt(receipt: Mapping[str, object]) -> tuple[bool, str]:
         return False, "NON_ABBA_ORDER"
     expected_sha = receipt.get("expected_output_sha256")
     actual_sha = receipt.get("output_token_ids_sha256")
-    if not expected_sha or expected_sha != actual_sha:
+    if not isinstance(expected_sha, str) or not isinstance(actual_sha, str) or not expected_sha.strip() or expected_sha != actual_sha:
         return False, "OUTPUT_TOKEN_SHA_MISMATCH"
     tokens = receipt.get("output_token_ids")
     if isinstance(tokens, Sequence) and not isinstance(tokens, (str, bytes)) and tokens:
         ratio = len(set(tokens)) / len(tokens)
         if ratio < 0.15:
             return False, "DEGENERATE_UNIQUE_TOKEN_RATIO"
-    elif float(receipt.get("unique_token_ratio", 0.0)) < 0.15:
-        return False, "DEGENERATE_UNIQUE_TOKEN_RATIO"
+    else:
+        raw_ratio = receipt.get("unique_token_ratio")
+        if not _finite_num(raw_ratio) or float(raw_ratio) < 0.15:
+            return False, "DEGENERATE_UNIQUE_TOKEN_RATIO"
     return True, "VALID_RECEIPT"

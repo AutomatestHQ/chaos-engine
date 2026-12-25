@@ -303,7 +303,10 @@ def summary(project: Path | None = None) -> dict[str, Any]:
     }
 def load_adaptive_portfolio():
     """Lazy accessor for runtime.adaptive_portfolio evaluator primitives."""
-    from runtime import adaptive_portfolio
+    try:
+        from . import adaptive_portfolio
+    except ImportError:
+        from runtime import adaptive_portfolio
     return adaptive_portfolio
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)

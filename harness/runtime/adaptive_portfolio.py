@@ -1,6 +1,6 @@
 """Adaptive residual sieve, bounded portfolio, and 3-stage cascade evaluator."""
 from __future__ import annotations
-import argparse, hashlib, json, math, os, re, stat, tempfile
+import argparse, hashlib, json, math, os, posixpath, re, stat, tempfile
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -10,7 +10,7 @@ MAX_PORTFOLIO_VARIANTS = 4
 EVOLVE_START, EVOLVE_END = "# EVOLVE-BLOCK-START", "# EVOLVE-BLOCK-END"
 IMMUTABLE_ORACLE_PREFIXES = ("eval/", "tests/oracle/", "scripts/ci/", "harness/manifests/")
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-_SECRET_RE = re.compile(r"(?i)(?:gh[oprsu]_|github_pat_|sk-|akia|api[_-]?key\s*[:=]\s*|bearer\s+)[A-Za-z0-9_./+\-]{8,}")
+_SECRET_RE = re.compile(r"(?i)(?:gh[oprsu]_|github_pat_|sk-|akia|api[_-]?key\s*[:=]\s*[\"']?|bearer\s+)[A-Za-z0-9_./+\-]{8,}")
 _DELIM_RE = re.compile(r"(?i)(?:<\|[^|>]*\|>|</?(?:system|assistant|user)>|\[/?INST\]|###\s*SYSTEM|```)")
 
 class AdaptiveEvalMode(str, Enum):
@@ -43,16 +43,27 @@ class EvaluationArtifacts:
     ct, n3 = scrub_artifact_text(trace_id)
     return cls(cs, ce, dict(metrics or {}), ct, n1 + n2 + n3)
 
+_SYS_SYMLINK_ANCESTORS = frozenset({Path("/var"), Path("/tmp"), Path("/etc")})
+
+def _assert_no_symlink_ancestors(t: Path) -> None:
+  if os.path.islink(t): raise ValueError(f"symlink state path: {t}")
+  for anc in t.parents:
+    if anc in _SYS_SYMLINK_ANCESTORS: continue
+    if os.path.islink(anc): raise ValueError(f"symlink ancestor path: {anc}")
+
 def write_state_json(path: Path | str, payload: Mapping[str, Any]) -> Path:
   t = Path(path)
-  if os.path.islink(t): raise ValueError(f"symlink state path: {t}")
+  _assert_no_symlink_ancestors(t)
   t.parent.mkdir(parents=True, exist_ok=True)
   raw = (json.dumps(dict(payload), sort_keys=True, indent=2) + "\n").encode("utf-8")
   fd, tmp = tempfile.mkstemp(prefix=".ap-", suffix=".tmp", dir=str(t.parent))
   try:
-    os.chmod(tmp, 0o600); os.write(fd, raw); os.fsync(fd); os.close(fd); fd = -1
+    os.chmod(tmp, 0o600)
+    with os.fdopen(fd, "wb") as fh:
+      fd = -1
+      fh.write(raw); fh.flush(); os.fsync(fh.fileno())
     os.replace(tmp, t)
-  except Exception:
+  except BaseException:
     if fd >= 0: os.close(fd)
     if os.path.exists(tmp): os.unlink(tmp)
     raise
@@ -93,7 +104,13 @@ class AdaptiveResidualSieve:
     return {"frozen_witnesses": sorted(self.frozen_witnesses), "witness_set_sha256": self.witness_set_sha256, "evals_run": self.evals_run, "evals_saved": self.evals_saved, "cost_reduction_ratio": self.cost_reduction_ratio}
   @classmethod
   def from_dict(cls, d: Mapping[str, Any]) -> "AdaptiveResidualSieve":
-    return cls({str(x) for x in (d.get("frozen_witnesses") or [])}, int(d.get("evals_run", 0)), int(d.get("evals_saved", 0)))
+    fw = d.get("frozen_witnesses", [])
+    if fw is None: fw = []
+    if not isinstance(fw, list): raise ValueError("frozen_witnesses must be list")
+    er, es = d.get("evals_run", 0), d.get("evals_saved", 0)
+    if isinstance(er, bool) or isinstance(es, bool) or not isinstance(er, int) or not isinstance(es, int) or er < 0 or es < 0:
+      raise ValueError("eval counts must be non-negative ints")
+    return cls({str(x) for x in fw}, er, es)
 
 @dataclass(frozen=True)
 class PortfolioVariant:
@@ -128,10 +145,19 @@ def _strip_evolve(text: str) -> tuple[bool, str]:
   if len(s) != 1 or len(e) != 1 or s[0] > e[0]: raise ValueError("malformed EVOLVE-BLOCK")
   return True, text[: s[0]] + text[e[0] + len(EVOLVE_END) :]
 
+def _is_immutable_path(p: str) -> bool:
+  if not p or "\x00" in p: return True
+  s = p.replace("\\", "/")
+  if s.startswith("/") or re.match(r"^[A-Za-z]:", s): return True
+  norm = posixpath.normpath(s)
+  if norm == ".." or norm.startswith("../"): return True
+  norm = norm.lstrip("/")
+  return any(norm.lower().startswith(x) for x in IMMUTABLE_ORACLE_PREFIXES)
+
 class CascadeStageEvaluator:
   def stage1_contract(self, *, baseline_text: str, candidate_text: str, changed_paths: Sequence[str], expected_digests: Mapping[str, str], actual_digests: Mapping[str, str], metrics: Mapping[str, Any]) -> dict[str, Any]:
     fin = _finite(metrics)
-    hits = [p for p in changed_paths if any(p.startswith(x) for x in IMMUTABLE_ORACLE_PREFIXES)]
+    hits = [p for p in changed_paths if _is_immutable_path(p)]
     dv = (not hits) and all(actual_digests.get(k) == v for k, v in expected_digests.items())
     try:
       bh, bo = _strip_evolve(baseline_text); ch, co = _strip_evolve(candidate_text)
