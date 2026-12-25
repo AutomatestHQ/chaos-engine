@@ -883,8 +883,9 @@ def brand_lines(
  if not unicode or width < 32: return [_fit_visible(identity_line(version=version, repository=repository, ref=ref, sha=sha), width, unicode=unicode)]
  level = "none" if not color else (color_level if color_level in {"truecolor", "256", "16"} else ("truecolor" if truecolor else "16"))
  table = BRAND_MARK_WIDE if width >= 64 else BRAND_MARK_STACK
- tier = (detect_caliber_hidpi_tier(environ, tty=True) if (tty and width >= 64) else 4) if (level == "truecolor" and unicode) else 5
- mark = render_caliber_hidpi_emblem(tier=tier, environ=environ) if (level == "truecolor" and unicode and tier <= 4) else paint_mark_lines(table, level="none" if (level == "truecolor" and unicode) else level)
+ _e, tc = _environ(environ), (level == "truecolor" and unicode)
+ tier = (detect_caliber_hidpi_tier(_e, tty=True) if (tty and width >= 64) else (5 if (_e.get("CI") or _e.get("CHAOS_ENGINE_JSON") == "1") else 4)) if tc else 5
+ mark = render_caliber_hidpi_emblem(tier=tier, environ=_e) if (tc and tier <= 4) else paint_mark_lines(table, level="none" if tc else level)
  mark_width = len(table[0][0])
  word = f"ChaosEngine {version}".rstrip()
  rights = [word, *(header or [])]

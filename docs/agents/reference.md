@@ -102,11 +102,11 @@ Full text: [settings](../reference/settings.md).
 |`ANTIGRAVITY_HOME`|user|value|`unset`|Override base dir…|[owner](../../harness/runtime/learn_traces.py#L249)|
 |`CE_ALLOW_BOX_LOCAL_AGENCY`|user|opt-in|`unset`|Set to 1 to allow…|[owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L18)|
 |`CE_EVAL_SAFE_MODE`|user|opt-in|`unset`|Set to 1 to block…|[owner](../../evals/eval_loader.py#L8)|
-|`CE_HOOKS_DISABLED`|user|opt-out|`unset`|Disable ChaosEngi…|[owner](../../harness/hooks/launch.py#L864)|
+|`CE_HOOKS_DISABLED`|user|opt-out|`unset`|Disable ChaosEngi…|[owner](../../harness/hooks/launch.py#L866)|
 |`CE_HOOK_DAEMON`|user|opt-in|`unset`|Set to 1 to answe…|[owner](../../harness/hooks/hook_daemon.py#L1)|
 |`CE_HOOK_DAEMON_SOCK`|user|value|`unset`|Unix socket path…|[owner](../../harness/hooks/hook_daemon.py#L465)|
 |`CE_HOOK_SESSION`|user|value|`unset`|Session id used t…|[owner](../../harness/hooks/hook_daemon.py#L464)|
-|`CE_HOOK_TRACE`|user|value|`unset`|Write hook dispat…|[owner](../../harness/hooks/launch.py#L904)|
+|`CE_HOOK_TRACE`|user|value|`unset`|Write hook dispat…|[owner](../../harness/hooks/launch.py#L906)|
 |`CE_OPENCODE_GUARD_TIMEOUT_MS`|user|value|`unset`|Timeout in millis…|[owner](../../harness/runtime/hook_surfaces.py#L177)|
 |`CE_OPENCODE_PYTHON`|user|value|`unset`|Explicit Python e…|[owner](../../harness/runtime/hook_surfaces.py#L182)|
 |`CE_OWNER_EMAIL`|user|value|`unset`|Expected owner co…|[owner](../../harness/runtime/commit_identity.py#L148)|
@@ -158,7 +158,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_MEMPALACE_BACKEND`|user|value|`unset`|Palace backend. h…|[owner](../../harness/runtime/stores_parts/00.py#L252)|
 |`CHAOS_ENGINE_MEMPALACE_MINE_CODE`|user|opt-in|`unset`|Set to 0 to keep…|[owner](../../harness/runtime/corpus_split.py#L27)|
 |`CHAOS_ENGINE_MODEL_SLOTS`|user|value|`unset`|Defers store refr…|[owner](../../harness/runtime/stores_parts/01.py#L1447)|
-|`CHAOS_ENGINE_NO_INPUT`|user|value|`unset`|Set to 1 to disab…|[owner](../../installer/bootstrap_parts/02.py#L1790)|
+|`CHAOS_ENGINE_NO_INPUT`|user|value|`unset`|Set to 1 to disab…|[owner](../../installer/bootstrap_parts/02.py#L1789)|
 |`CHAOS_ENGINE_NO_OPTIMIZE`|owner|opt-in|`unset`|Set to 1 to skip…|[owner](../../installer/bootstrap_parts/05.py#L223)|
 |`CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR`|user|opt-in|`unset`|Set to 1 to force…|[owner](../../harness/runtime/user_layer.py#L1403)|
 |`CHAOS_ENGINE_ORG_HUB`|user|opt-out|`unset`|Set to off to dis…|[owner](../../harness/runtime/org_lessons_parts/constants.py#L44)|

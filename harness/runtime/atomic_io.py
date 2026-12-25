@@ -180,34 +180,26 @@ def read_regular_file(path: Path | str, limit: int = 65536) -> bytes:
         os.close(fd)
 def atomic_write_bytes(path: Path, data: bytes, *, fsync: bool = True, seal_ancestors: bool = False, mode: int = 0o600) -> None:
     """Write via O_CREAT|O_EXCL|O_NOFOLLOW sibling temp file, os.replace, and POSIX dir fsync."""
-    target = Path(path)
+    target = path if isinstance(path, Path) else Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp: Path | None = target.with_name(f".{target.name}.{os.getpid()}.{threading.get_ident()}.{next(_NONCE)}.tmp")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     created = False
     try:
-        fd = os.open(str(tmp), flags, mode)
-        created = True
+        fd = os.open(str(tmp), flags, mode); created = True
         try:
-            if mode != 0o600 and os.name == "posix" and hasattr(os, "fchmod"):
-                os.fchmod(fd, mode)
+            if mode != 0o600 and os.name == "posix" and hasattr(os, "fchmod"): os.fchmod(fd, mode)
             view, sent = memoryview(data), 0
             while sent < len(view):
                 n = os.write(fd, view[sent:])
-                if n <= 0:
-                    raise OSError("short write")
+                if n <= 0: raise OSError("short write")
                 sent += n
-            if fsync:
-                os.fsync(fd)
-        finally:
-            os.close(fd)
-        _replace(tmp, target)
-        tmp = None
-        if fsync:
-            _seal_dirs(target.parent, seal_ancestors=seal_ancestors)
+            if fsync: os.fsync(fd)
+        finally: os.close(fd)
+        _replace(tmp, target); tmp = None
+        if fsync: _seal_dirs(target.parent, seal_ancestors=seal_ancestors)
     finally:
-        if created and tmp is not None:
-            tmp.unlink(missing_ok=True)
+        if created and tmp is not None: tmp.unlink(missing_ok=True)
 def atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8", fsync: bool = True, seal_ancestors: bool = False, mode: int = 0o600, newline: str | None = "\n") -> None:
     """Write text atomically (O_CREAT|O_EXCL|O_NOFOLLOW, os.replace, dir fsync)."""
     if newline != "":

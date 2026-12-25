@@ -731,14 +731,14 @@ case "${{CHAOS_ENGINE_MIGRATE_TO_USER:-}}" in
     ;;
 esac
 _read_commit() {{
-  "$PY" -c 'import json,re,sys; from pathlib import Path; r=Path(sys.argv[1]); c=str(json.load(open(r/"user-receipt.json",encoding="utf-8")).get("commit") or ""); assert re.fullmatch(r"[0-9a-fA-F]{{7,40}}",c); b=(r/"payload").resolve(); p=(b/c).resolve(); assert p.is_relative_to(b); print(c)' "$ROOT"
+  "$PY" -c 'import json,re,sys; from pathlib import Path; r=Path(sys.argv[1]); c=str(json.loads((r/"user-receipt.json").read_text(encoding="utf-8")).get("commit") or ""); b=(r/"payload").resolve(); p=(b/c).resolve(); sys.exit(1) if not re.fullmatch(r"[0-9a-fA-F]{{7,40}}",c) or not p.is_relative_to(b) else print(c)' "$ROOT"
 }}
 if [ "$migrate" -eq 1 ]; then
   if [ "$#" -gt 0 ] && [ "$1" = "install" ]; then
     shift
   fi
   COMMIT=$(_read_commit)
-  case "$COMMIT" in ''|*[!0-9a-fA-F]*) echo "invalid receipt commit" >&2; exit 1 ;; esac
+  (LC_ALL=C; case "$COMMIT" in ''|*[!0-9a-fA-F]*) exit 1 ;; esac) || {{ echo "invalid receipt commit" >&2; exit 1; }}
   BOOT="$ROOT/payload/$COMMIT/bootstrap.py"
   if [ ! -f "$BOOT" ]; then
     BOOT="$ROOT/payload/$COMMIT/installer/bootstrap.py"
@@ -765,7 +765,7 @@ while [ "$dir" != "/" ]; do
   dir=$(dirname "$dir")
 done
 COMMIT=$(_read_commit)
-case "$COMMIT" in ''|*[!0-9a-fA-F]*) echo "invalid receipt commit" >&2; exit 1 ;; esac
+(LC_ALL=C; case "$COMMIT" in ''|*[!0-9a-fA-F]*) exit 1 ;; esac) || {{ echo "invalid receipt commit" >&2; exit 1; }}
 if [ "$ENTRY" = "tool.py" ]; then
   export CHAOS_ENGINE_USER_PAYLOAD="$ROOT/payload/$COMMIT"
   export CHAOS_ENGINE_PROJECT_DIR="${{CHAOS_ENGINE_PROJECT_DIR:-$PWD}}"

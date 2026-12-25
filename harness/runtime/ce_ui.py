@@ -597,14 +597,14 @@ def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False) -> int:
     env = _environ(environ)
     if not tty or not terminal_color_enabled(tty=tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1": return 5
     if (caps := load_hidpi_caps(environ=env, probe=False)) is not None: return int(caps.tier)
-    tm, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "")
+    tm, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "").casefold()
     if not tm and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"): return 1
-    if not tm and prog in {"iTerm.app", "WezTerm"}: return 2
+    if not tm and prog in {"iterm.app", "wezterm"}: return 2
     if "sixel" in term or prog == "mlterm": return 3
     return 4 if ((env.get("COLORTERM") or "").casefold() in {"truecolor", "24bit"} or env.get("WT_SESSION") is not None) else 5
 def render_caliber_hidpi_emblem(*, tier: int = 4, environ=None, dark_bg: bool | None = None) -> list[str]:
-    if tier == 1: return [f"\x1b_Ga=T,f=100,q=2,C=1,c=9,m=0;{_CALIBER_PNG_B64}\x1b\\"]
-    if tier == 2: return [f"\x1b]1337;File=inline=1;width=9;preserveAspectRatio=1:{_CALIBER_PNG_B64}\x07"]
+    if tier == 1: return [f"\x1b_Ga=T,f=100,t=d,q=2,C=1,c=9,m=0;{_CALIBER_PNG_B64}\x1b\\"]
+    if tier == 2: return [f"\x1b]1337;File=inline=1;width=9;size=214;preserveAspectRatio=1:{_CALIBER_PNG_B64}\x07"]
     if tier == 3: return ["\x1bP0;1;q#0;2;100;100;100#1;2;32;39;47#2;2;0;20;36#3;2;77;9;16#0!32~-#1!10~#2!12~#3!10~\x1b\\"]
     if tier == 4:
         bg = "" if (_caliber_dark_bg(environ) if dark_bg is None else dark_bg) else "\x1b[48;2;255;255;255m"

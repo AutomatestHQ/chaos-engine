@@ -311,11 +311,11 @@ def _rewrite_manifest_files(overlay: Path, install) -> None:
         return
     manifest["files"] = payload
     from runtime import atomic_io
-    atomic_io.atomic_write_json(manifest_path, manifest, fsync=False)
+    atomic_io.atomic_write_json(manifest_path, manifest, fsync=False, mode=0o644)
 def _replace_bytes(destination: Path, payload: bytes) -> None:
     """Write payload beside ``destination``, then replace it (#7964)."""
     from runtime import atomic_io
-    atomic_io.atomic_write_bytes(destination, payload, fsync=False)
+    atomic_io.atomic_write_bytes(destination, payload, fsync=False, mode=0o644)
 def sync_overlay_from_source(project: Path) -> dict[str, object]:
     """Copy owned SOURCE files into overlay (byte-identical) and refresh digests.
     Repository checkouts only. Adopters have no SOURCE tree and are a no-op.

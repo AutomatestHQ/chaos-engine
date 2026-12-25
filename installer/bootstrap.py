@@ -1372,14 +1372,14 @@ def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False) -> int:
     env = _environ(environ)
     if not tty or not terminal_color_enabled(tty=tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1": return 5
     if (caps := load_hidpi_caps(environ=env, probe=False)) is not None: return int(caps.tier)
-    tm, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "")
+    tm, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "").casefold()
     if not tm and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"): return 1
-    if not tm and prog in {"iTerm.app", "WezTerm"}: return 2
+    if not tm and prog in {"iterm.app", "wezterm"}: return 2
     if "sixel" in term or prog == "mlterm": return 3
     return 4 if ((env.get("COLORTERM") or "").casefold() in {"truecolor", "24bit"} or env.get("WT_SESSION") is not None) else 5
 def render_caliber_hidpi_emblem(*, tier: int = 4, environ=None, dark_bg: bool | None = None) -> list[str]:
-    if tier == 1: return [f"\x1b_Ga=T,f=100,q=2,C=1,c=9,m=0;{_CALIBER_PNG_B64}\x1b\\"]
-    if tier == 2: return [f"\x1b]1337;File=inline=1;width=9;preserveAspectRatio=1:{_CALIBER_PNG_B64}\x07"]
+    if tier == 1: return [f"\x1b_Ga=T,f=100,t=d,q=2,C=1,c=9,m=0;{_CALIBER_PNG_B64}\x1b\\"]
+    if tier == 2: return [f"\x1b]1337;File=inline=1;width=9;size=214;preserveAspectRatio=1:{_CALIBER_PNG_B64}\x07"]
     if tier == 3: return ["\x1bP0;1;q#0;2;100;100;100#1;2;32;39;47#2;2;0;20;36#3;2;77;9;16#0!32~-#1!10~#2!12~#3!10~\x1b\\"]
     if tier == 4:
         bg = "" if (_caliber_dark_bg(environ) if dark_bg is None else dark_bg) else "\x1b[48;2;255;255;255m"
@@ -2516,8 +2516,9 @@ def brand_lines(
  if not unicode or width < 32: return [_fit_visible(identity_line(version=version, repository=repository, ref=ref, sha=sha), width, unicode=unicode)]
  level = "none" if not color else (color_level if color_level in {"truecolor", "256", "16"} else ("truecolor" if truecolor else "16"))
  table = BRAND_MARK_WIDE if width >= 64 else BRAND_MARK_STACK
- tier = (detect_caliber_hidpi_tier(environ, tty=True) if (tty and width >= 64) else 4) if (level == "truecolor" and unicode) else 5
- mark = render_caliber_hidpi_emblem(tier=tier, environ=environ) if (level == "truecolor" and unicode and tier <= 4) else paint_mark_lines(table, level="none" if (level == "truecolor" and unicode) else level)
+ _e, tc = _environ(environ), (level == "truecolor" and unicode)
+ tier = (detect_caliber_hidpi_tier(_e, tty=True) if (tty and width >= 64) else (5 if (_e.get("CI") or _e.get("CHAOS_ENGINE_JSON") == "1") else 4)) if tc else 5
+ mark = render_caliber_hidpi_emblem(tier=tier, environ=_e) if (tc and tier <= 4) else paint_mark_lines(table, level="none" if tc else level)
  mark_width = len(table[0][0])
  word = f"ChaosEngine {version}".rstrip()
  rights = [word, *(header or [])]
@@ -3643,10 +3644,9 @@ class InstallReporter:
   self._last_rendered_lines = list(lines)
   self._hide_cursor()
   term_ok = self.cursor and self._env.get("TERM") != "dumb" and not self._env.get("CI") and self._env.get("CHAOS_ENGINE_JSON") != "1"
-  osc_on = term_ok and not self._env.get("NO_COLOR")
-  pct = min(99, max(1, int(len(self.completed_operations) * 100 / max(1, len(operations))))) if len(self.completed_operations) < len(operations) else 100
-  fp = [caliber_osc94_progress(pct, enabled=True)] if osc_on else []
-  if osc_on: self._progress_shown = True
+  fp: list[str] = []
+  if term_ok:
+   self.stream.write(caliber_osc94_progress(50, enabled=True)); self._progress_shown = True
   if self.cursor and self._lines: fp.append(f"\x1b[{self._lines}F")
   sfx = "\x1b[K" if self.cursor else ""
   fp.append("\n".join(line + sfx for line in lines) + "\n" + ("\x1b[J" if self.cursor else ""))

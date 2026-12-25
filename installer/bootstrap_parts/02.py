@@ -704,10 +704,9 @@ class InstallReporter:
   self._last_rendered_lines = list(lines)
   self._hide_cursor()
   term_ok = self.cursor and self._env.get("TERM") != "dumb" and not self._env.get("CI") and self._env.get("CHAOS_ENGINE_JSON") != "1"
-  osc_on = term_ok and not self._env.get("NO_COLOR")
-  pct = min(99, max(1, int(len(self.completed_operations) * 100 / max(1, len(operations))))) if len(self.completed_operations) < len(operations) else 100
-  fp = [caliber_osc94_progress(pct, enabled=True)] if osc_on else []
-  if osc_on: self._progress_shown = True
+  fp: list[str] = []
+  if term_ok:
+   self.stream.write(caliber_osc94_progress(50, enabled=True)); self._progress_shown = True
   if self.cursor and self._lines: fp.append(f"\x1b[{self._lines}F")
   sfx = "\x1b[K" if self.cursor else ""
   fp.append("\n".join(line + sfx for line in lines) + "\n" + ("\x1b[J" if self.cursor else ""))

@@ -438,6 +438,9 @@ class Ws1aIgnitionThemeRsiTests(unittest.TestCase):
      (data / "user-receipt.json").write_text(json.dumps({"commit": "../../evil"}), encoding="utf-8")
      bad = subprocess.run([str(managed), "tool", "entry"], capture_output=True, text=True, check=False)
      self.assertNotEqual(0, bad.returncode)
+     esc = base / "esc"; esc.mkdir(); (data / "payload").mkdir(parents=True, exist_ok=True); (data / "payload" / "abcdef1").symlink_to(esc)
+     (data / "user-receipt.json").write_text(json.dumps({"commit": "abcdef1"}), encoding="utf-8")
+     self.assertNotEqual(0, subprocess.run([str(managed), "tool", "entry"], env={**os.environ, "PYTHONOPTIMIZE": "1"}, capture_output=True).returncode)
    denied_repo = DGATE.writer_block("spawn_subagent", {"subagent_type": "implementer", "prompt": "Edit x.py."}, (), ROOT, now=1_000.0) or ""
    self.assertIn("python3 harness/tool.py delegation record", denied_repo)
    denied_bare = DGATE.writer_block("spawn_subagent", {"subagent_type": "implementer", "prompt": "Edit x.py."}, (), base, now=1_000.0) or ""

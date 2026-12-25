@@ -29,103 +29,54 @@ _QUADRANT_GLYPHS = (
 
 
 def _finite_num(val: object, *, lo: float | None = None, hi: float | None = None) -> float:
-    if isinstance(val, bool) or not isinstance(val, (int, float)):
-        raise ValueError(f"expected finite number, got {type(val).__name__}")
+    if isinstance(val, bool) or not isinstance(val, (int, float)): raise ValueError(f"expected finite number, got {type(val).__name__}")
     f = float(val)
-    if not math.isfinite(f):
-        raise ValueError("non-finite numeric value")
-    if lo is not None and f < lo:
-        return lo
-    if hi is not None and f > hi:
-        return hi
-    return f
-
-
-def _clamp_byte(c: object) -> int:
-    return int(round(_finite_num(c, lo=0.0, hi=255.0)))
-
-
+    if not math.isfinite(f): raise ValueError("non-finite numeric value")
+    return lo if lo is not None and f < lo else (hi if hi is not None and f > hi else f)
+def _clamp_byte(c: object) -> int: return int(round(_finite_num(c, lo=0.0, hi=255.0)))
 @dataclass(frozen=True)
 class DisplayCaps:
-    tier: int  # 1=Kitty, 2=iTerm2, 3=Sixel, 4=2x2 TrueColor quadrant, 5=plain
-    cols: int
-    compact: bool
-    truecolor: bool
-    sync_output: bool
-    osc94_progress: bool
-
-
+    tier: int; cols: int; compact: bool; truecolor: bool; sync_output: bool; osc94_progress: bool
 def _srgb_to_linear(c: int) -> float:
     x = _clamp_byte(c) / 255.0
     return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
-
-
 def _linear_to_srgb(v: float) -> int:
     x = _finite_num(v, lo=0.0, hi=1.0)
-    s = 12.92 * x if x <= 0.0031308 else 1.055 * (x ** (1.0 / 2.4)) - 0.055
-    return int(round(max(0.0, min(255.0, s * 255.0))))
-
-
+    return int(round(max(0.0, min(255.0, (12.92 * x if x <= 0.0031308 else 1.055 * (x ** (1.0 / 2.4)) - 0.055) * 255.0))))
 def _enable_windows_vt() -> bool:
-    if os.name != "nt":
-        return True
+    if os.name != "nt": return True
     try:
         import ctypes
         k32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
-        h = k32.GetStdHandle(-11)
-        mode = ctypes.c_uint32()
-        if not k32.GetConsoleMode(h, ctypes.byref(mode)):
-            return False
-        return bool(k32.SetConsoleMode(h, mode.value | 0x0004))
-    except Exception:
-        return False
-
-
+        h, mode = k32.GetStdHandle(-11), ctypes.c_uint32()
+        return bool(k32.GetConsoleMode(h, ctypes.byref(mode)) and k32.SetConsoleMode(h, mode.value | 0x0004))
+    except Exception: return False
 def _probe_kitty_tty(timeout_ms: int = 25) -> bool:
     """Pipe-safe non-blocking <25ms Kitty Graphics probe via /dev/tty with termios restore."""
-    if os.name == "nt" or not os.path.exists("/dev/tty"):
-        return False
-    ms = _finite_num(timeout_ms, lo=1.0, hi=500.0)
-    fd = None
-    old_attrs = None
+    if os.name == "nt" or not os.path.exists("/dev/tty"): return False
+    ms, fd, old_attrs = _finite_num(timeout_ms, lo=1.0, hi=500.0), None, None
     try:
-        import termios
-        import tty
+        import termios, tty
         fd = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
-        old_attrs = termios.tcgetattr(fd)
-        tty.setraw(fd)
+        old_attrs = termios.tcgetattr(fd); tty.setraw(fd)
         os.write(fd, b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c")
-        deadline = time.monotonic() + (ms / 1000.0)
-        buf = bytearray()
+        deadline, buf = time.monotonic() + (ms / 1000.0), bytearray()
         while time.monotonic() < deadline:
-            rem = max(0.0, deadline - time.monotonic())
-            ready, _, _ = select.select([fd], [], [], rem)
-            if not ready:
-                break
-            try:
-                chunk = os.read(fd, 4096)
-            except BlockingIOError:
-                continue
-            if not chunk:
-                break
+            if not select.select([fd], [], [], max(0.0, deadline - time.monotonic()))[0]: break
+            try: chunk = os.read(fd, 4096)
+            except BlockingIOError: continue
+            if not chunk: break
             buf.extend(chunk)
-            if len(buf) > 16384 or (b"c" in chunk and b"\x1b[?" in buf):
-                break
+            if len(buf) > 16384 or (b"c" in chunk and b"\x1b[?" in buf): break
         return b"_Gi=31;OK" in buf
-    except Exception:
-        return False
+    except Exception: return False
     finally:
         if fd is not None:
             try:
-                if old_attrs is not None:
-                    import termios
-                    termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
-            except Exception:
-                pass
-            try:
-                os.close(fd)
-            except OSError:
-                pass
+                if old_attrs is not None: import termios; termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
+            except Exception: pass
+            try: os.close(fd)
+            except OSError: pass
 
 
 def detect_display_caps(*, environ: dict[str, str] | None = None, probe: bool = True) -> DisplayCaps:
@@ -195,53 +146,34 @@ def encode_sixel_stub(palette_rgb: tuple[tuple[int, int, int], ...] = ((255, 255
 
 def render_quadrant_mark(grid: list[list[tuple[int, int, int]]], *, truecolor: bool = True) -> str:
     """Rasterize RGB pixel grid using 2x2 Unicode quadrant blocks (U+2580..U+259F) in linear-sRGB."""
-    if not grid or not any(grid):
-        return ""
-    h = len(grid)
-    w = max((len(row) for row in grid), default=0)
-    if w == 0:
-        return ""
+    if not grid or not any(grid): return ""
+    h, w = len(grid), max((len(r) for r in grid), default=0)
+    if not w: return ""
     lines: list[str] = []
     for y in range(0, h, 2):
-        r0 = grid[y]
-        r1 = grid[y + 1] if y + 1 < h else r0
-        if not r0 and not r1:
-            continue
-        fallback = r0[0] if r0 else r1[0]
-        row_out: list[str] = []
+        r0 = grid[y]; r1 = grid[y + 1] if y + 1 < h else r0
+        if not r0 and not r1: continue
+        fb, row = (r0[0] if r0 else r1[0]), []
         for x in range(0, w, 2):
-            p00 = r0[x] if x < len(r0) else (r0[-1] if r0 else fallback)
+            p00 = r0[x] if x < len(r0) else (r0[-1] if r0 else fb)
             p01 = r0[x + 1] if x + 1 < len(r0) else p00
             p10 = r1[x] if x < len(r1) else p00
-            p11 = r1[x + 1] if x + 1 < len(r1) else p10
-            pts = [p00, p01, p10, p11]
+            pts = (p00, p01, p10, r1[x + 1] if x + 1 < len(r1) else p10)
             lums = [0.2126 * _srgb_to_linear(r) + 0.7152 * _srgb_to_linear(g) + 0.0722 * _srgb_to_linear(b) for r, g, b in pts]
             mid = (min(lums) + max(lums)) / 2.0
-            mask = sum((1 << (3 - i)) for i, lum in enumerate(lums) if lum > mid)
-            glyph = _QUADRANT_GLYPHS[mask]
-            if not truecolor:
-                row_out.append(glyph)
-                continue
-            fg_pts = [pts[i] for i, lum in enumerate(lums) if lum > mid] or [pts[0]]
-            bg_pts = [pts[i] for i, lum in enumerate(lums) if lum <= mid] or [pts[0]]
-            fg = tuple(_linear_to_srgb(sum(_srgb_to_linear(p[c]) for p in fg_pts) / len(fg_pts)) for c in range(3))
-            bg = tuple(_linear_to_srgb(sum(_srgb_to_linear(p[c]) for p in bg_pts) / len(bg_pts)) for c in range(3))
-            row_out.append(f"\x1b[38;2;{fg[0]};{fg[1]};{fg[2]};48;2;{bg[0]};{bg[1]};{bg[2]}m{glyph}")
-        lines.append("".join(row_out) + ("\x1b[0m" if truecolor else ""))
+            g = _QUADRANT_GLYPHS[sum((1 << (3 - i)) for i, l in enumerate(lums) if l > mid)]
+            if not truecolor: row.append(g); continue
+            fp = [pts[i] for i, l in enumerate(lums) if l > mid] or [pts[0]]
+            bp = [pts[i] for i, l in enumerate(lums) if l <= mid] or [pts[0]]
+            fg = tuple(_linear_to_srgb(sum(_srgb_to_linear(p[c]) for p in fp) / len(fp)) for c in range(3))
+            bg = tuple(_linear_to_srgb(sum(_srgb_to_linear(p[c]) for p in bp) / len(bp)) for c in range(3))
+            row.append(f"\x1b[38;2;{fg[0]};{fg[1]};{fg[2]};48;2;{bg[0]};{bg[1]};{bg[2]}m{g}")
+        lines.append("".join(row) + ("\x1b[0m" if truecolor else ""))
     return "\n".join(lines)
-
-
 def osc94_progress(percent: int | None = None, *, state: int = 1) -> str:
     """Emit OSC 9;4 native terminal progress bar (state=0 clears)."""
     st = int(_finite_num(state, lo=0.0, hi=4.0))
-    if percent is None or st == 0:
-        return "\x1b]9;4;0\x07"
-    pct = int(_finite_num(percent, lo=0.0, hi=100.0))
-    return f"\x1b]9;4;{st};{pct}\x07"
-
-
+    return "\x1b]9;4;0\x07" if percent is None or st == 0 else f"\x1b]9;4;{st};{int(_finite_num(percent, lo=0.0, hi=100.0))}\x07"
 def render_sync_frame(text: str, *, caps: DisplayCaps | None = None, stream=None) -> None:
     out = sys.stdout if stream is None else stream
-    use_sync = bool(caps.sync_output) if caps is not None else False
-    out.write(f"{SYNC_BEGIN}{text}{SYNC_END}" if use_sync else text)
-    out.flush()
+    out.write(f"{SYNC_BEGIN}{text}{SYNC_END}" if caps and caps.sync_output else text); out.flush()

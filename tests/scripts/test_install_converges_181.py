@@ -81,19 +81,24 @@ class InstallConverges181Tests(unittest.TestCase):
    payload = json.loads(mcp_path.read_text(encoding="utf-8"))
    payload.setdefault("mcpServers", {})["user-foreign-192"] = {"command": "keep-me", "args": ["--foreign"]}
    mcp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-   seen, orig_wt = {"hooks": 0}, Path.write_text
+   from runtime import atomic_io as _aio
+   seen, orig_wt, orig_ab = {"hooks": 0}, Path.write_text, _aio.atomic_write_bytes
    def windows_write_text(self, data, encoding=None, errors=None, newline=None):
     if isinstance(data, str) and self.parent.name == ".agents" and self.name.startswith("hooks.json") and launch in data:
-     seen["hooks"] += 1
-     data = data.replace(launch, json_windows)
+     seen["hooks"] += 1; data = data.replace(launch, json_windows)
     return orig_wt(self, data, encoding=encoding, errors=errors, newline=newline)
+   def windows_awb(p, data, **kw):
+    pp = Path(p)
+    if pp.parent.name == ".agents" and pp.name.startswith("hooks.json") and launch.encode() in data:
+     seen["hooks"] += 1; data = data.replace(launch.encode(), json_windows.encode())
+    return orig_ab(p, data, **kw)
    class _Trace:
     def __init__(self): self.lines = []
     def trace(self, msg): self.lines.append(str(msg))
     def start(self, *_a, **_kw): return None
     def complete(self, *_a, **_kw): return None
    reporter = _Trace()
-   with mock.patch.object(Path, "write_text", windows_write_text):
+   with mock.patch.object(Path, "write_text", windows_write_text), mock.patch.object(_aio, "atomic_write_bytes", windows_awb):
     self._install_mocked(project, specification, reporter=reporter)
    self.assertGreater(seen["hooks"], 0)
    self.assertTrue(any("quarantined drifted host receipt (upgrade adapter drift)" in l for l in reporter.lines), reporter.lines)
