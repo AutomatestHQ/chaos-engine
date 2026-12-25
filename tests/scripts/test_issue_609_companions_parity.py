@@ -1,18 +1,13 @@
 """#609 companions, plan defaults, host parity, install docs."""
 from __future__ import annotations
-import importlib.util
 from pathlib import Path
 import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
 from runtime.repo_layout import hooks_root, runtime_root
 HOSTS = ("Claude Code", "Codex", "Grok CLI / Grok Build", "GitHub Copilot CLI", "OpenCode", "Antigravity", "Cursor", "Gemini CLI")
-def _load(path, name):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- sys.modules[name] = module
- spec.loader.exec_module(module)
- return module
+from hooks._part_loader import load_module as _lm
+_load=lambda p,n:_lm(n,p)
 def test_worker_entry_companions_under_900():
  module = _load(runtime_root(ROOT) / "worker_entry.py", "ce_worker_609")
  text = module.worker_entry_text()

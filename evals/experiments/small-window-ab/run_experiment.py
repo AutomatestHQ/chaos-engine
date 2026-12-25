@@ -697,7 +697,7 @@ def summarize_and_write_report(results: list[dict[str, Any]], server_info: dict[
             f"{r['iterations_used']} | {r['wall_seconds']:.2f} | `{r['final_reason']}` |"
         )
     lines.extend(["", "## Per-Run Artifacts", ""])
-    lines.append("Sanitized ledgers, scratchpads (`<=60` lines), continuation states, and run metrics are stored under `experiments/small-window-ab/artifacts/<arm>/run-<k>/`.")
+    lines.append("Sanitized ledgers, scratchpads (`<=60` lines), continuation states, and run metrics are generated under `experiments/small-window-ab/artifacts/<arm>/run-<k>/` (run artifacts are omitted from git for `SIZE_CAP` headroom; regenerate via `run_experiment.py`).")
     lines.append("")
     (EXP_DIR / "REPORT.md").write_text("\n".join(lines), encoding="utf-8")
 

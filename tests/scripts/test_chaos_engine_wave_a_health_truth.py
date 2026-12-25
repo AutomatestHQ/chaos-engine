@@ -1,6 +1,5 @@
 """Wave A (#5619/#5620): status ⊆ doctor, activationProof, repair, default bundle."""
 from __future__ import annotations
-import importlib.util
 import sys
 import tempfile
 import unittest
@@ -15,12 +14,8 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import install_doc, installer_entry  # noqa: E402, installer_entry
 INSTALL_PATH = installer_entry(ROOT, "install.py")
 INSTALL_MD = install_doc(ROOT)
-def load(path: Path, name: str):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 class WaveAHealthTruthTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

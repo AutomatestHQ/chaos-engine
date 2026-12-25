@@ -275,8 +275,13 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
     'echo "merged_cc196_$(date)" && gh pr checks 196',
     'gh pr view 196 --json mergeable && echo "$(date)"',
     'echo "gh pr merge 1234 --squash"',
+    "gh pr create --body \"$(cat <<'EOF'\nUse gh pr merge --merge (never --squash).\nEOF\n)\"",
+    "gh issue create --title 't' --body-file - <<'EOF'\nMention gh pr merge 1 in repo's docs.\nEOF\n",
    ):
     self.assertEqual("", ADMIN_R.admin_merge_block((ok_cmd,), root), ok_cmd)
+   create_subst = ADMIN_R.admin_merge_block(("gh pr create --body \"$(cat <<EOF\nmention gh pr merge\nEOF\n)\"",), root)
+   self.assertIn("--body-file", create_subst)
+   self.assertNotIn("refused gh pr merge", create_subst)
    for bad_cmd in (
     "gh pr merge 196 --merge --admin $(id)",
     "gh pr $(echo merge) 196 --admin",
@@ -290,8 +295,38 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
     "cat <(gh pr merge 196 --admin)",
     "$(echo gh) pr merge 196",
     "gh pr merge 196 --squash",
+    "bash <<'EOF'\ngh pr merge 196 --squash\nEOF\n",
+    "cat <<'EOF' | bash\ngh pr merge 196 --squash\nEOF\n",
+    "cat <<'EOF' | env bash\ngh pr merge 196 --squash\nEOF\n",
+    "cat <<'EOF' | 'bash'\ngh pr merge 196 --squash\nEOF\n",
+    "eval \"$(cat <<'EOF'\ngh pr merge 196 --squash\nEOF\n)\"",
+    "bash -c \"$(cat <<'EOF'\ngh pr merge 196 --squash\nEOF\n)\"",
+    "echo # <<'EOF'\ngh pr merge 196 --squash\nEOF\n",
+    "cat <<'EOF'\ngh pr merge 196 --squash\n",
+    "python3 - <<'PY'\nimport os; os.system(\"$(gh pr merge 196 --squash)\")\nPY\n",
+    "gh pr create --body \"$(cat <<'EOF'\nbody\nEOF\n)\" && gh pr merge 196 --squash",
+    "gh pr create --body \"$(cat <<'EOF'\nbody\nEOF\n; gh pr merge 196 --squash)\"",
+    'echo "\ngh pr create --body-file - <<\'EOF\'\n"; gh pr merge 196 --squash; echo "\nEOF\n"',
+    "echo '\ngh pr create --body-file - <<\\EOF\n'; gh pr merge 196 --squash; echo '\nEOF\n'",
+    "echo '\ngh pr create --body-file - <<\"EOF\"\n'; gh pr merge 196 --squash; echo '\nEOF\n'",
+    "sh -c '\ngh pr create --body-file - <<\\EOF\n'; gh pr merge 196 --squash; : '\nEOF\n'",
+    "echo '\ngh pr create --body \"$(cat <<\\EOF\n'; gh pr merge 196 --squash; echo \"\nEOF\n)\"",
+    "# \u2028gh pr create --body-file - <<'EOF'\ngh pr merge 196 --squash\nEOF\n",
+    "# \u2029gh pr create --body-file - <<'EOF'\ngh pr merge 196 --squash\nEOF\n",
+    "# \u0085gh pr create --body-file - <<'EOF'\ngh pr merge 196 --squash\nEOF\n",
+    "cat <<'OUTER'\ngh pr create --body-file - <<'EOF'\ngh pr merge 196 --squash\nEOF\nOUTER\n",
+    "gh pr create --title '<<-' --body-file - <<'EOF'\ngh pr merge 196 --squash\n\tEOF\n",
    ):
     self.assertNotEqual("", ADMIN_R.admin_merge_block((bad_cmd,), root), bad_cmd)
+   import time
+   for redos_in in ('A="x" ' * 40 + "<<\n", "A='x' " * 40 + "<<\n", "gh pr create " + "--body-file - " * 100 + "<<\n"):
+    t0 = time.monotonic()
+    self.assertEqual(redos_in, ADMIN_R._strip_inert_heredocs(redos_in))
+    self.assertLess(time.monotonic() - t0, 0.2, redos_in[:40])
+   self.assertIn("gh pr merge 196 --squash", ADMIN_R._strip_inert_heredocs('echo "\ngh pr create --body-file - <<\'EOF\'\n"; gh pr merge 196 --squash; echo "\nEOF\n"'))
+   self.assertIn("gh pr merge 196 --squash", ADMIN_R._strip_inert_heredocs("# \u2028gh pr create --body-file - <<'EOF'\ngh pr merge 196 --squash\nEOF\n"))
+   self.assertIn("gh pr merge 196 --squash", ADMIN_R._strip_inert_heredocs("gh pr create --title '<<-' --body-file - <<'EOF'\ngh pr merge 196 --squash\n\tEOF\n"))
+   self.assertNotIn("Mention gh pr merge", ADMIN_R._strip_inert_heredocs("echo ok\r\ngh pr create --title 't' --body-file - <<'EOF'\r\nMention gh pr merge 1.\r\nEOF\r\n"))
  def test_liveness_idle_and_parent_scope_noise_eliminated(self) -> None:
   with tempfile.TemporaryDirectory() as td:
    root = Path(td)
@@ -443,10 +478,13 @@ class Ws1aIgnitionThemeRsiTests(unittest.TestCase):
      self.assertNotEqual(0, subprocess.run([str(managed), "tool", "entry"], env={**os.environ, "PYTHONOPTIMIZE": "1"}, capture_output=True).returncode)
    denied_repo = DGATE.writer_block("spawn_subagent", {"subagent_type": "implementer", "prompt": "Edit x.py."}, (), ROOT, now=1_000.0) or ""
    self.assertIn("python3 harness/tool.py delegation record", denied_repo)
+   self.assertIn("renew", denied_repo)
+   self.assertIn("--help", denied_repo)
    denied_bare = DGATE.writer_block("spawn_subagent", {"subagent_type": "implementer", "prompt": "Edit x.py."}, (), base, now=1_000.0) or ""
    self.assertIn("chaosengine-harness tool delegation record", denied_bare)
+   self.assertIn("tool.py delegation record", DGATE._parser().format_help() + "".join(p.format_help() for p in DGATE._parser()._subparsers._group_actions[0].choices.values()))
   dc = (HARNESS / "references" / "delivery-cycle.md").read_text(encoding="utf-8")
-  for needle in ("H-PR-SCOPE", "merge --no-edit origin/main", "2/2", "ActiveProcessorCount", "--body-file", "retrieve: <store> used"):
+  for needle in ("H-PR-SCOPE", "merge --no-edit origin/main", "2/2", "ActiveProcessorCount", "--body-file", "retrieve: <store> used", "Multi-wave delegation receipt renewal"):
    self.assertIn(needle, dc)
 if __name__ == "__main__":
  unittest.main()

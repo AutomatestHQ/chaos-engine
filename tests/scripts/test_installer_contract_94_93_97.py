@@ -37,13 +37,7 @@ DOC_URLS = (
 )
 ISSUE_97 = (("non-maven", "fresh"), ("non-maven", "upgrade"), ("maven-not-shaft", "fresh"), ("maven-not-shaft", "upgrade"))
 MUST_RUN = (("windows-latest", "upgrade", "consumer-shaft"), ("windows-latest", "fresh", "empty"), ("windows-latest", "fresh", "shaft-dev"), ("ubuntu-latest", "upgrade", "shaft-dev"))
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _load
 def _installer():
  return _load("chaos_engine_installer_contract_949397", installer_root(ROOT) / "install.py")
 def _stores():

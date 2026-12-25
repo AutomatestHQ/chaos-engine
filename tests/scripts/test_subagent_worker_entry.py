@@ -1,6 +1,5 @@
 """Worker entry stays small, and a micro-worker brief must name it."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess
@@ -13,13 +12,7 @@ if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import hooks_root,skills_root,tool_entry # noqa: E402
 WORKER_ENTRY_MAX_BYTES=900
-def _load(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(path)
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _load
 GATE=_load("ce_worker_entry_gate",hooks_root(ROOT)/"delegation_gate.py")
 LINT=_load("ce_worker_ce_entry",skills_root(ROOT)/"local-agency"/"scripts"/"worker_ce_entry.py",)
 def _entry(*args:str)->subprocess.CompletedProcess[bytes]:

@@ -1,6 +1,5 @@
 """Test."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import os
@@ -31,14 +30,7 @@ SURFACE_PATHS = {
 HOOK_HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "antigravity")
 SELF_ENFORCED = ("entry --full", "retrieve", "delete-check", "ethics-check", "pre-done", "dod", "checkpoint", "resume", "maintain")
 CORE_HOOKS = ("hooks/guard.py", "hooks/kernel.py", "hooks/_part_loader.py", "hooks/launch.js", "hooks/launch.py", "hooks/lifecycle.py", "hooks/reflection.py")
-def load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"unable to load {path}")
- module = importlib.util.module_from_spec(spec)
- sys.modules[name] = module
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as load
 def _git(cwd: Path, *args: str) -> None:
  subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True)
 class ReleaseCommitTests(unittest.TestCase):

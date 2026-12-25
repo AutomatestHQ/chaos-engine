@@ -1,6 +1,5 @@
 """Doctor names each instruction-merge conflict (#167)."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import sys
@@ -13,14 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+from harness.hooks._part_loader import load_module as _load
 class InstructionDoctorTests(unittest.TestCase):
     def test_doctor_text_and_json_name_each_conflict(self):
         install = _load("chaos_engine_installer_instruction_167", installer_entry(ROOT, "install.py"))

@@ -1,6 +1,5 @@
 """Issue #471: Windows Smart App Control installer contract (R1-R8)."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess
@@ -18,13 +17,8 @@ from runtime.repo_layout import installer_entry, manifest_path, runtime_root  # 
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 BOOTSTRAP = installer_entry(ROOT, "bootstrap.py")
 SPECIFICATION = manifest_path(ROOT, "dependencies.json")
-def _load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"could not load {path}")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _lm
+_load=lambda p,n:_lm(n,p)
 def load_controller():
  return _load(CONTROLLER, "ce_issue_471_dependencies")
 def load_bootstrap():

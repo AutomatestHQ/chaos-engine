@@ -1,7 +1,6 @@
 """Installer immediate UX, scope display, user-scope self-heal parity, and once-per-session updates (#858)."""
 from __future__ import annotations
 import contextlib
-import importlib.util
 import io
 import json
 import os
@@ -19,13 +18,7 @@ if str(HARNESS) not in sys.path:
   sys.path.insert(0, str(HARNESS))
 if str(ROOT) not in sys.path:
   sys.path.insert(0, str(ROOT))
-def _load(name: str, path: Path):
-  spec = importlib.util.spec_from_file_location(name, path)
-  assert spec is not None and spec.loader is not None
-  mod = importlib.util.module_from_spec(spec)
-  sys.modules[name] = mod
-  spec.loader.exec_module(mod)
-  return mod
+from hooks._part_loader import load_module as _load
 class InstallerUxAndUserParityTests(unittest.TestCase):
   def _clean_repo(self, td: str) -> Path:
     repo = Path(td) / "repo"

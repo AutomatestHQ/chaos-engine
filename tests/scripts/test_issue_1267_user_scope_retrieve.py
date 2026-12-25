@@ -1,6 +1,5 @@
 """Regression tests for #1267: user-scope .chaos-engine-state lockout, user-receipt store tool lookup, and Stop hook absent-cache degrade."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import os
@@ -14,13 +13,7 @@ ROOT=Path(__file__).resolve().parents[2]
 HARNESS=ROOT/"harness"
 if str(HARNESS)not in sys.path:
  sys.path.insert(0,str(HARNESS))
-def _load(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- assert spec is not None and spec.loader is not None
- mod=importlib.util.module_from_spec(spec)
- sys.modules[name]=mod
- spec.loader.exec_module(mod)
- return mod
+from hooks._part_loader import load_module as _load
 def _init_repo(repo:Path)->None:
  repo.mkdir(parents=True,exist_ok=True)
  for argv in(

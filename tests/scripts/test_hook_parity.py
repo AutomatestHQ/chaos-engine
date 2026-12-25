@@ -15,14 +15,8 @@ _SID, _DEC, _AGY, _CUR = "session_id", "decision", "antigravity", "cursor"
 _CID, _RCID, _PSID, _INST, _U8 = "conversationId", "rootConversationId", "parent_session_id", "# install\n", "utf-8"
 _PB = json.dumps({_HEN: _PRE, _TN: "Bash"})
 _ALLOW_G = 'import json; print(json.dumps({"decision": "allow"}))\n'
-def load(path: Path, name: str):
-  spec = importlib.util.spec_from_file_location(name, path)
-  if spec is None or spec.loader is None:
-    raise RuntimeError(f"cannot load {path}")
-  module = importlib.util.module_from_spec(spec)
-  sys.modules[name] = module
-  spec.loader.exec_module(module)
-  return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 def _mk_hk(proj: Path, guard: str | None = None, install: bool = True) -> Path:
   hd = proj / _CE / _HK
   _mk(hd)

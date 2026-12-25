@@ -1,6 +1,5 @@
 """Installer self-heal coverage for #5630 and Windows provision diagnostics #5629."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 import tempfile
@@ -16,13 +15,8 @@ HOSTS=runtime_root(ROOT)/"hosts.py"
 INSTALL=installer_entry(ROOT,"install.py")
 DEPENDENCIES=runtime_root(ROOT)/"dependencies.py"
 TOOL=tool_entry(ROOT)
-def load(path:Path,name:str):
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise AssertionError(f"failed to load {path}")
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 _WITH_MCP=None
 def setUpModule():
  global _WITH_MCP

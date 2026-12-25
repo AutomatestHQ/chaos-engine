@@ -1,6 +1,5 @@
 """Regression tests for GitHub issue #260 (D1-D7, FR-1..FR-6, SC-1..SC-5)."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import sqlite3
@@ -16,14 +15,7 @@ if str(ROOT) not in sys.path:
   sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, installer_entry, runtime_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
-def _load(name: str, path: Path):
-  spec = importlib.util.spec_from_file_location(name, path)
-  if spec is None or spec.loader is None:
-    raise ImportError(f"cannot load {path}")
-  module = importlib.util.module_from_spec(spec)
-  sys.modules[name] = module
-  spec.loader.exec_module(module)
-  return module
+from harness.hooks._part_loader import load_module as _load
 class OpenBotIssue260Tests(unittest.TestCase):
   @classmethod
   def setUpClass(cls):

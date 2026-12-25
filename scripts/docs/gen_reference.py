@@ -573,7 +573,7 @@ def render_agent(root: Path) -> str:
                 cls=_cell(row.get("class", "")),
                 optin=_cell(row.get("optin", "")),
                 default=_cell(row.get("default", "unset")),
-                effect=_cell(_clip(str(row.get("effect", "")), 18)),
+                effect=_cell(_clip(str(row.get("effect", "")), 16)),
                 source=_own(AGENT_MD, sites, symbol=str(row["name"]), root=root),
             )
         )

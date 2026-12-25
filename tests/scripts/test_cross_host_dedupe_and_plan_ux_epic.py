@@ -1,6 +1,5 @@
 """Epic #650 verification matrix: cross-host dedupe, 8-host schemas, plan reset & TUI UX."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import os
@@ -26,14 +25,8 @@ setup_optimizer,
 user_layer,
 )
 from runtime.repo_layout import hooks_root,installer_entry,tool_entry # noqa: E402
-def _load(path:Path,name:str):
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module=importlib.util.module_from_spec(spec)
- sys.modules[name]=module
- spec.loader.exec_module(module)
- return module
+from hooks._part_loader import load_module as _lm
+_load=lambda p,n:_lm(n,p)
 def _iso_tasks(tmp_path:Path,monkeypatch:pytest.MonkeyPatch)->None:
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR",str(tmp_path/"tasks"))
  monkeypatch.setenv("CHAOS_ENGINE_STICKY_CHECKLIST","1")

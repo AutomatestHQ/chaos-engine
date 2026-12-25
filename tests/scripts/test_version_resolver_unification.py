@@ -1,6 +1,5 @@
 """Issue 579: one commit-version resolver and an auth-aware GitHub walk."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import os
@@ -20,11 +19,7 @@ from runtime.version_resolver import( # noqa: E402
 format_display_version,
 resolve_version,
 )
-def _load(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from hooks._part_loader import load_module as _load
 def _commit(sha:str,stamp:str,parents:list[str]|None=None)->dict:
  document:dict={"sha":sha,"commit":{"committer":{"date":stamp},"author":{"date":stamp}},}
  if parents is not None:
