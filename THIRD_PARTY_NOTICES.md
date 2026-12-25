@@ -189,8 +189,8 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **charm.land/catwalk** — `MIT`, `v3.14.0`, 0 lines copied
 - **charmbracelet/crush** — `FSL-1.1-MIT`, `7ff8bf3f17ba`, 0 lines copied, not vendored
 - **cjpais/Handy** `v0.10.3@bd77b22ee33231114da09aff91b37810b9d0e955` — `MIT`, https://github.com/cjpais/Handy (0-VRAM CPU Parakeet v3/Silero VAD study; 0 lines copied)
-- **colbymchenry/codegraph** (`main@7e146f14258673120bc8bbe4c52489c9c3fbb6c3`, `v1.6.7@1dd70eb2f9987e2110f8962557f467f6107a94ae`) — `MIT`, Copyright (c) 2026 Colby Mchenry, https://github.com/colbymchenry/codegraph (clean-room governor design study only; 0 lines copied; telemetry/waitlist/pipe-install/hijacked `tree-sitter-erlang` firewalled)
 - **cloudspannerecosystem/spannercg** — `MIT`, `b4f30132ff1c`, Google LLC and Colby Mchenry, 0 lines copied
+- **colbymchenry/codegraph** (`main@7e146f14258673120bc8bbe4c52489c9c3fbb6c3`, `v1.6.7@1dd70eb2f9987e2110f8962557f467f6107a94ae`) — `MIT`, Copyright (c) 2026 Colby Mchenry, https://github.com/colbymchenry/codegraph (clean-room governor design study only; 0 lines copied; telemetry/waitlist/pipe-install/hijacked `tree-sitter-erlang` firewalled)
 - **ComputerUseAgent/AutoCua** `v4.1.0@0e6e1b3260648177be4c4ac11a12bcbd281dc892` — `MIT`, https://github.com/ComputerUseAgent/AutoCua (ideas only; 0 lines copied)
 - **CopilotKit/OpenBot** — `MIT`, `32234bbf7dee`, 0 lines copied; CopilotKit Intelligence rejected
 - **debpalash/omnivoice-gallery** (`main` & `dub-demo-v1@5908cff`, `voices-v1@52698a3`) — `MIT` tooling study (`OpenRAIL-M` designed presets / `CC-BY-4.0` consented refs; 0 lines copied); `debpalash/VoiceStudio` (`v0.6.3@ff65067`, `AGPL-3.0-only`) and `Serveurperso/OmniVoice-GGUF` / `k2-fsa/OmniVoice` (`CC-BY-NC` default weights) strictly firewalled.

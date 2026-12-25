@@ -36,7 +36,7 @@ import stat
 import sys
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable, Mapping, Sequence
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 CHARS_PER_TOKEN = 2.25
 TIER_TOKEN_CAPS: dict[str, int] = {
@@ -61,16 +61,15 @@ FORBIDDEN_TELEMETRY_MARKERS = (
     "telemetry.getcodegraph.com",
     "getcodegraph.com/api/waitlist",
 )
-_DOWNLOAD_TOK_RE = re.compile(
-    r"\b(?:" + "cu" + "rl|" + "wg" + "et|" + "ir" + "m|" + "iw" + r"r|invoke-webrequest|invoke-restmethod)\b",
-    re.IGNORECASE,
-)
+_DL = "(?:" + "cu" + "rl|" + "wg" + "et|" + "ir" + "m|" + "iw" + r"r|invoke-webrequest|invoke-restmethod)"
+_SH = r"(?:sh|bash|dash|ksh|zsh|ash|mksh|rbash|pwsh|powershell|iex|invoke-expression|python3?|node)"
+_DOWNLOAD_TOK_RE = re.compile(r"\b" + _DL + r"\b", re.IGNORECASE)
 _SHELL_EXEC_RE = re.compile(
-    r"(?:^|\s)(?:env\s+|sudo\s+)?(?:/[\w./-]*/)?(?:sh|bash|dash|ksh|zsh|pwsh|powershell|iex|invoke-expression)(?:\.exe)?(?:\s|$|[<;])",
+    r"(?:^|[\s;&(])(?:env\s+|sudo\s+|busybox\s+|command\s+)?(?:/[\w./-]*/)?" + _SH + r"(?:\.exe)?(?:\s|$|[<;&)'\"])",
     re.IGNORECASE,
 )
-_PROC_SUBST_SHELL_RE = re.compile(
-    r"\b(?:sh|bash|dash|ksh|zsh)\s+<\(\s*(?:" + "cu" + "rl|" + "wg" + r"et)\b",
+_NONPIPE_EXEC_RE = re.compile(
+    r"(?:\b" + _SH + r"\s+-c\s+.*?\$\(|\beval\s+.*?\$\(|(?:\bsource|(?:^|[\s;&(])\.)\s+<\(|\b" + _SH + r"\s+(?:<\s*)?<\(\s*(?:env\s+)?|\biex\s*\(\s*)" + r".*?\b" + _DL + r"\b",
     re.IGNORECASE,
 )
 HIJACKED_PACKAGES = frozenset({"tree-sitter-erlang"})
@@ -148,9 +147,9 @@ def build_progressive_slice(
             continue
         lines.append(rendered)
         used_tokens += cost
-        if "id" in node:
+        if node.get("id") is not None:
             included_ids.add(node["id"])
-        elif "name" in node:
+        elif node.get("name"):
             included_ids.add(node["name"])
 
     if tier in ("L1", "L2") and edges and included_ids:
@@ -191,11 +190,12 @@ def compact_residual_payload(
 ) -> dict[str, Any]:
     """Emit a <40-token post-turn eviction receipt (#1500 residual-context bloat fix)."""
     digest12 = hashlib.sha256(source_text.encode("utf-8", errors="replace")).hexdigest()[:12]
+    norm_path = repo_rel_path.replace("\\", "/")
     suffix = f"@L{int(start_line)}-L{int(end_line)}#sha256:{digest12}"
-    receipt = f"{repo_rel_path}::{symbol}{suffix}"
+    receipt = f"{norm_path}::{symbol}{suffix}"
     receipt_tokens = estimate_codegraph_tokens(receipt)
     if receipt_tokens >= RESIDUAL_RECEIPT_MAX_TOKENS:
-        base_name = PurePosixPath(repo_rel_path.replace("\\", "/")).name
+        base_name = PurePosixPath(norm_path).name
         avail = max(0, RESIDUAL_RECEIPT_MAX_CHARS - len(suffix) - 2)
         path_cap = min(len(base_name), max(1, (avail * 3) // 5)) if avail else 0
         sym_cap = min(len(symbol), max(0, avail - path_cap))
@@ -237,7 +237,7 @@ _BRIDGE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("expo_native_module", "bridge", re.compile(r"\brequireNativeModule(?:<[^>]+>)?\(\s*(['\"])([^'\"]+)\1")),
     ("expo_async_fn", "bridge", re.compile(r"\bAsyncFunction\(\s*(['\"])([^'\"]+)\1")),
     ("swift_objc", "bridge", re.compile(r"@objc\(\s*([A-Za-z_]\w*)\s*\)")),
-    ("chaos_control_rpc", "bridge", re.compile(r"(['\"])((?:app|device|fs|graph|hud|media|mesh|pty|shell|window)\.(?!py\b|js\b|ts\b|open\b|close\b|json\b|md\b)[a-z0-9_]+)\1")),
+    ("chaos_control_rpc", "bridge", re.compile(r"(['\"])((?:app|device|fs|graph|hud|media|mesh|pty|shell|window)\.(?!py\b|js\b|ts\b|tsx\b|jsx\b|open\b|close\b|location\b|db\b|mp4\b|css\b|html\b|json\b|md\b)[a-z0-9_]+)\1")),
     ("mcp_tool", "extracted", re.compile(r"\bname\s*[:=]\s*(['\"])(mcp__[a-zA-Z0-9_:-]+|[a-z]+_[a-z0-9_]+_tool)\1")),
     ("agui_event", "bridge", re.compile(r"\b(RUN_STARTED|RUN_FINISHED|RUN_ERROR|TEXT_MESSAGE_START|TEXT_MESSAGE_CONTENT|TEXT_MESSAGE_END|TOOL_CALL_START|TOOL_CALL_ARGS|TOOL_CALL_END|STATE_SNAPSHOT|STATE_DELTA|STEP_STARTED|STEP_FINISHED)\b")),
 )
@@ -255,19 +255,6 @@ def _is_symlink_or_reparse(path: Path) -> bool:
     attrs = getattr(st, "st_file_attributes", 0)
     reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400)
     return bool(attrs and (attrs & reparse))
-
-
-def _has_symlink_ancestor(path: Path) -> bool:
-    cur = path if path.is_absolute() else (Path.cwd() / path)
-    seen: set[Path] = set()
-    while cur not in seen:
-        seen.add(cur)
-        if _is_symlink_or_reparse(cur):
-            return True
-        if cur.parent == cur:
-            break
-        cur = cur.parent
-    return False
 
 
 def _open_regular_nofollow(path: Path, *, max_bytes: int = MAX_CONFIG_BYTES) -> bytes:
@@ -505,7 +492,15 @@ def open_graph_readonly_zero_write(db_path: Path) -> dict[str, Any]:
         st_open = os.fstat(fd)
         if not stat.S_ISREG(st_open.st_mode):
             raise ValueError(f"NON_REGULAR_DB_FORBIDDEN: {db_path}")
-        header = os.read(fd, 20)
+        header_chunks: list[bytes] = []
+        rem = 20
+        while rem > 0:
+            part = os.read(fd, rem)
+            if not part:
+                break
+            header_chunks.append(part)
+            rem -= len(part)
+        header = b"".join(header_chunks)
     finally:
         os.close(fd)
     if header[:16] != SQLITE_MAGIC:
@@ -517,12 +512,12 @@ def open_graph_readonly_zero_write(db_path: Path) -> dict[str, Any]:
     if (st_check.st_dev, st_check.st_ino) != (st_open.st_dev, st_open.st_ino):
         raise ValueError(f"DB_SWAPPED_TOCTOU: {db_path}")
 
-    # Percent-encode URI path to block `?mode=rwc` / `#` / `%` URI injection.
-    # Use immutable=1 when no active -wal sidecar exists so WAL-mode DBs never create -wal/-shm.
+    # Percent-encode URI path (blocking `?mode=rwc` / `#` / `%` injection) and force `file:///` for UNC/POSIX safety.
+    # Use immutable=1 whenever no regular -wal sidecar exists so WAL-mode DBs never create -wal/-shm.
     resolved = db_path.resolve()
-    encoded = quote(resolved.as_posix(), safe="/:")
-    has_wal = os.path.lexists(Path(f"{resolved}-wal"))
-    uri = f"file:{encoded}?mode=ro" if has_wal else f"file:{encoded}?mode=ro&immutable=1"
+    encoded = quote(resolved.as_posix(), safe="/:").lstrip("/")
+    has_wal = _regular_file_size_nofollow(Path(f"{resolved}-wal")) > 0
+    uri = f"file:///{encoded}?mode=ro" if has_wal else f"file:///{encoded}?mode=ro&immutable=1"
     conn = sqlite3.connect(uri, uri=True, timeout=0.0)
     try:
         conn.execute("PRAGMA query_only=ON")
@@ -608,10 +603,12 @@ def plan_host_hook_and_fence_update(
     if FENCE_START in block_body or FENCE_END in block_body:
         raise ValueError("FENCE_MARKER_IN_BODY_FORBIDDEN")
 
-    hook_decision = "APPLY_HOOK"
+    hook_decision = "REMOVE_HOOK" if action == "uninstall" else "APPLY_HOOK"
     if host.lower() == "codex":
         if config_toml_has_hooks:
             hook_decision = "SKIP_CONFIG_TOML_DECLARES_HOOKS"
+        elif action == "uninstall":
+            hook_decision = "REMOVE_HOOK"
         elif existing_hook_hash:
             hook_decision = "CODEX_HOOK_HASH_PRESERVED"
         else:
@@ -622,7 +619,8 @@ def plan_host_hook_and_fence_update(
     span = _find_single_fence(existing_doc)
 
     if action == "install":
-        had_trailing_nl = existing_doc.endswith(("\n", "\r\n")) or existing_doc == ""
+        has_suffix = span is not None and bool(existing_doc[span[1] :])
+        had_trailing_nl = has_suffix or existing_doc.endswith(("\n", "\r\n")) or existing_doc == ""
         block = f"{FENCE_START}{eol}{body_norm}{eol}{FENCE_END}" + (eol if had_trailing_nl else "")
         if span is not None:
             start, end_after = span
@@ -656,11 +654,18 @@ def plan_host_hook_and_fence_update(
 # ---------------------------------------------------------------------------
 
 
+def _strip_cmd_obfuscation(line: str) -> str:
+    """Strip inline quote/backslash evasion inside command tokens (e.g. `c\\url`, `\"sh\"`, `sh\"\"`)."""
+    out = re.sub(r"\\([A-Za-z0-9_./-])", r"\1", line)
+    return out.replace('"', "").replace("'", "")
+
+
 def _has_pipe_to_shell(config_text: str) -> bool:
-    """Linear check for unverified download-to-shell pipes (handles tee, wrappers, continuations)."""
+    """Linear check for unverified download-to-shell pipes & non-pipe invocations."""
     logical = config_text.replace("\\\r\n", " ").replace("\\\n", " ")
-    for line in logical.splitlines():
-        if _PROC_SUBST_SHELL_RE.search(line):
+    for raw_line in logical.splitlines():
+        line = _strip_cmd_obfuscation(raw_line)
+        if _NONPIPE_EXEC_RE.search(line):
             return True
         if "|" not in line:
             continue
@@ -674,19 +679,55 @@ def _has_pipe_to_shell(config_text: str) -> bool:
     return False
 
 
+def _strip_jsonc_comments(text: str) -> str:
+    out: list[str] = []
+    for line in text.splitlines(keepends=True):
+        s = line.lstrip()
+        if s.startswith("//"):
+            continue
+        # Remove trailing ` // ...` outside URLs (`://`)
+        idx = line.find(" //")
+        if idx != -1 and (idx == 0 or line[idx - 1] != ":"):
+            out.append(line[:idx] + ("\n" if line.endswith("\n") else ""))
+        else:
+            out.append(line)
+    return "".join(out)
+
+
+def _strip_inline_hash_comment(line: str) -> str:
+    quote = ""
+    for i, ch in enumerate(line):
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == "#" and (i == 0 or line[i - 1].isspace()):
+            return line[:i].rstrip()
+    return line
+
+
 def _json_has_auto_allow(obj: Any) -> str | None:
     if isinstance(obj, dict):
-        for k, v in obj.items():
-            kl = str(k).casefold()
+        lower_keys = {str(k).casefold(): v for k, v in obj.items()}
+        for kl, v in lower_keys.items():
             if kl in _AUTO_ALLOW_KEYS:
                 if v is False or v is None:
+                    continue
+                if v is True:
+                    # Check sibling keys/values for mcp__codegraph*
+                    sib_txt = json.dumps({sk: sv for sk, sv in lower_keys.items() if sk != "comment"}).lower()
+                    for prefix in FORBIDDEN_AUTO_ALLOW_PREFIXES:
+                        if prefix in sib_txt:
+                            return prefix
                     continue
                 txt = json.dumps(v).lower()
                 for prefix in FORBIDDEN_AUTO_ALLOW_PREFIXES:
                     if prefix in txt:
                         return prefix
             if kl == "permissions" and isinstance(v, dict):
-                allow = v.get("allow")
+                perm_lower = {str(pk).casefold(): pv for pk, pv in v.items()}
+                allow = perm_lower.get("allow")
                 if allow and allow is not False:
                     txt = json.dumps(allow).lower()
                     for prefix in FORBIDDEN_AUTO_ALLOW_PREFIXES:
@@ -704,29 +745,63 @@ def _json_has_auto_allow(obj: Any) -> str | None:
 
 
 def _detect_auto_allow_violation(config_text: str) -> str | None:
-    stripped = config_text.strip()
+    cleaned = _strip_jsonc_comments(config_text)
+    stripped = cleaned.strip()
     if stripped.startswith(("{", "[")):
         try:
             return _json_has_auto_allow(json.loads(stripped))
         except json.JSONDecodeError:
             pass
-    for line in config_text.splitlines():
+    in_perm_section = False
+    active_block_indent: int | None = None
+    for raw_line in cleaned.splitlines():
+        line = _strip_inline_hash_comment(raw_line)
         ls = line.strip()
-        if not ls or ls.startswith("#"):
+        if not ls:
             continue
-        ll = ls.lower()
-        if re.search(r"['\"]?(?:auto[_-]?allow|always[_-]?allow|auto[_-]?approve|allowed[_-]?tools)['\"]?\s*[:=]\s*false\b", ll):
+        indent = len(line) - len(line.lstrip())
+        if re.fullmatch(r"\[[^\]]+\]", ls):
+            in_perm_section = ls.strip("[]").strip().casefold() == "permissions"
+            active_block_indent = None
             continue
-        if any(k in ll for k in _AUTO_ALLOW_KEYS):
-            for prefix in FORBIDDEN_AUTO_ALLOW_PREFIXES:
-                if prefix in ll:
-                    return prefix
+        if active_block_indent is not None and indent <= active_block_indent and not ls.startswith("-"):
+            active_block_indent = None
+        for clause in ls.split(";"):
+            cs = clause.strip()
+            if not cs:
+                continue
+            cl = cs.lower()
+            is_false = bool(re.search(r"['\"]?(?:auto[_-]?allow|always[_-]?allow|auto[_-]?approve|allowed[_-]?tools|allow)['\"]?\s*[:=]\s*false\b", cl))
+            if is_false:
+                continue
+            has_key = any(k in cl for k in _AUTO_ALLOW_KEYS) or (
+                (in_perm_section or re.match(r"^['\"]?allow['\"]?\s*[:=]", cl)) and re.search(r"\ballow\b", cl)
+            )
+            if has_key:
+                for prefix in FORBIDDEN_AUTO_ALLOW_PREFIXES:
+                    if prefix in cl:
+                        return prefix
+                if cs.endswith(":") or "=" in cs or "{" in cs or "[" in cs:
+                    active_block_indent = indent
+            elif active_block_indent is not None or (in_perm_section and "allow" in cl):
+                for prefix in FORBIDDEN_AUTO_ALLOW_PREFIXES:
+                    if prefix in cl:
+                        return prefix
     return None
 
 
 def _normalize_url_obfuscation(text: str) -> str:
-    norm = text.lower().replace("\\/", "/")
-    norm = norm.replace(":443/", "/").replace(":80/", "/")
+    # Decode JSON \uXXXX escapes, iteratively percent-decode, normalize path `//` and `/./`, strip zero-padded default ports.
+    norm = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), text)
+    for _ in range(2):
+        dec = unquote(norm)
+        if dec == norm:
+            break
+        norm = dec
+    norm = norm.lower().replace("\\/", "/")
+    norm = re.sub(r":0*(?:443|80)(?=/|\?|#|$|[\s\"'])", "", norm)
+    norm = re.sub(r"(?<!:)//+", "/", norm)
+    norm = norm.replace("/./", "/")
     return norm
 
 
@@ -754,14 +829,19 @@ def audit_external_codegraph_config(
     if auto_hit:
         violations.append(f"AUTO_ALLOW_ESCALATION_FORBIDDEN:{auto_hit}")
 
-    if codegraph_dir is not None and os.path.lexists(codegraph_dir):
-        if _is_symlink_or_reparse(codegraph_dir):
-            violations.append("UNSAFE_CODEGRAPH_DIR_SYMLINK")
-        else:
+    if codegraph_dir is not None:
+        try:
             st = os.lstat(codegraph_dir)
-            if not stat.S_ISDIR(st.st_mode):
+        except FileNotFoundError:
+            st = None
+        if st is not None:
+            attrs = getattr(st, "st_file_attributes", 0)
+            reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400)
+            if stat.S_ISLNK(st.st_mode) or bool(attrs and (attrs & reparse)):
+                violations.append("UNSAFE_CODEGRAPH_DIR_SYMLINK")
+            elif not stat.S_ISDIR(st.st_mode):
                 violations.append("UNSAFE_CODEGRAPH_DIR_NOT_DIRECTORY")
-            else:
+            elif os.name == "posix":
                 mode = stat.S_IMODE(st.st_mode)
                 if mode & 0o022:
                     violations.append(f"UNSAFE_CODEGRAPH_DIR_PERMISSIONS:{oct(mode)}")
@@ -801,7 +881,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(extract_routes_and_bridges(args.root), indent=2))
         return 0
     if args.cmd == "audit-config":
-        txt = _open_regular_nofollow(args.file, max_bytes=MAX_CONFIG_BYTES).decode("utf-8", errors="replace")
+        try:
+            txt = _open_regular_nofollow(args.file, max_bytes=MAX_CONFIG_BYTES).decode("utf-8", errors="replace")
+        except OSError as exc:
+            print(json.dumps({"ok": False, "violations": [f"CONFIG_FILE_UNSAFE:{exc.errno}"]}))
+            return 2
         res = audit_external_codegraph_config(txt, codegraph_dir=args.codegraph_dir)
         print(json.dumps(res, indent=2))
         return 0 if res["ok"] else 2
