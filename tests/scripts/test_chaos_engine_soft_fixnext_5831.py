@@ -1,7 +1,6 @@
 """#5831: soft doctor statuses must not retain install-failure heal-handoff fixNext."""
 from __future__ import annotations
 import sys
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,13 +13,8 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import installer_entry  # noqa: E402
 INSTALL = installer_entry(ROOT, "install.py")
 HEAL_HANDOFF_FIX = ("Complete the agent heal using .chaos-engine-state/heal-handoff.md, " "then rerun doctor. Do not rerun the install one-liner.")
-def load(path: Path, name: str):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise AssertionError(f"failed to load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 class SoftStatusFixNext5831Test(unittest.TestCase):
     def test_heal_handoff_does_not_overwrite_compatible_legacy_memory(self):
         module = load(INSTALL, "ce_5831_soft_heal")

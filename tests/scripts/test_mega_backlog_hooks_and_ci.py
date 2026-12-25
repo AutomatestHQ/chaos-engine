@@ -1,7 +1,6 @@
 """Regression tests for mega backlog delivery (#859, #863, #864, #865, #867, #868)."""
 from __future__ import annotations
 import contextlib
-import importlib.util
 import io
 import json
 import os
@@ -15,13 +14,7 @@ ROOT=Path(__file__).resolve().parents[2]
 HARNESS=ROOT/"harness"
 if str(HARNESS)not in sys.path:
  sys.path.insert(0,str(HARNESS))
-def _load(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- assert spec is not None and spec.loader is not None
- mod=importlib.util.module_from_spec(spec)
- sys.modules[name]=mod
- spec.loader.exec_module(mod)
- return mod
+from hooks._part_loader import load_module as _load
 DG=_load("ce_dg_mega_test",HARNESS/"hooks"/"delegation_gate.py")
 from hooks import guard as GUARD
 CG=_load("ce_cg_mega_test",HARNESS/"hooks"/"continuation_gate.py")

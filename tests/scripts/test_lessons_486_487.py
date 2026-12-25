@@ -1,6 +1,5 @@
 """Regression coverage for #486 (contract-test grep) and #487 (component opt-out trace)."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 import tempfile
@@ -12,13 +11,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, installer_entry, manifest_path, runtime_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
-def _load(path: Path, name: str):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"unable to load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from harness.hooks._part_loader import load_module as _lm
+_load=lambda p,n:_lm(n,p)
 class ContractTestGrep486Tests(unittest.TestCase):
     def test_contract_test_grep_targets_finds_always_loaded_and_removed_ref_tests(self):
         tip = _load(skills_root(ROOT) / "local-agency/scripts/tip_preflight.py", "ce_tip_486")

@@ -1,6 +1,5 @@
 """Issue 541 remainder: git -C push predicate, generated bundle, budget, known-red, pointers."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess
@@ -16,11 +15,8 @@ from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 GUARD = hooks_root(ROOT) / "guard.py"
 NODE = ("tests/scripts/test_chaos_engine_bootstrap.py::ChaosEngineBootstrapTest::" "test_public_default_path_installs_healthy_hosts_and_local_tools")
 TEST_NAME = "test_public_default_path_installs_healthy_hosts_and_local_tools"
-def load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 def _stamp_entry(root: Path, session_id: str) -> None:
  gate = getattr(_stamp_entry, "mod", None)
  if gate is None:

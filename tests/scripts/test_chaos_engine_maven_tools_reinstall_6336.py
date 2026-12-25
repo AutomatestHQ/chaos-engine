@@ -2,7 +2,6 @@
 from __future__ import annotations
 import contextlib
 import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -31,13 +30,7 @@ def module_source(path:Path)->str:
  if parts.is_dir():
   chunks.extend(item.read_text(encoding="utf-8")for item in sorted(parts.glob("*.py")))
  return "".join(chunks)
-def _load(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"could not load {path}")
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _load
 def publish(root:Path,version:str,*,corrupt:bool=False)->Path:
  """Write one receipt-owned cache tree; ``corrupt`` flips JAR bytes after the receipt."""
  tree=root/version

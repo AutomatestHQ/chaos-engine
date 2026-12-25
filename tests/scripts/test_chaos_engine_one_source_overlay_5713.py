@@ -1,6 +1,5 @@
 """One source-controlled harness tree; generated overlay; origin gitignore (#5713)."""
 from __future__ import annotations
-import importlib.util
 import subprocess
 import tempfile
 _TD = tempfile.TemporaryDirectory
@@ -18,13 +17,8 @@ INVENTORY = ROOT / "scripts/ci/skill_inventory.py"
 OVERLAY_TEMP = ROOT / "scripts/ci/overlay_in_temp.py"
 def _copy_origin_tree(destination: Path) -> None:
  copy_checkout(ROOT, destination, ignore=_ignore_repo_copy)
-def load(path: Path, name: str):
- specification = importlib.util.spec_from_file_location(name, path)
- if specification is None or specification.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module = importlib.util.module_from_spec(specification)
- specification.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 class OneSourceOverlayTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):

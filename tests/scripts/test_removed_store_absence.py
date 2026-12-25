@@ -1,6 +1,5 @@
 """Doctor JSON and the retrieve store list omit a removed transcript store."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import sys
@@ -13,14 +12,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
 REMOVED = "de" + "ja"
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"unable to load {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+from harness.hooks._part_loader import load_module as _load
 class RemovedStoreAbsenceTest(unittest.TestCase):
     def test_doctor_report_and_retrieve_stores_omit_removed_store(self):
         retrieve = _load("ce_retrieve_absent", runtime_root(ROOT) / "retrieve.py")

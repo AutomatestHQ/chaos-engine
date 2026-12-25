@@ -1,6 +1,5 @@
 """Host directory ownership drift false positives (#627 W7)."""
 from __future__ import annotations
-import importlib.util
 import os
 import sys
 import tempfile
@@ -16,13 +15,8 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import installer_entry  # noqa: E402
 HOSTS = _HARNESS / "runtime" / "hosts.py"
 INSTALLER = installer_entry(ROOT, "install.py")
-def load(path: Path, name: str):
-    specification = importlib.util.spec_from_file_location(name, path)
-    if specification is None or specification.loader is None:
-        raise RuntimeError(f"test module could not be loaded: {path}")
-    module = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(module)
-    return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 class HostDirectoryDriftTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

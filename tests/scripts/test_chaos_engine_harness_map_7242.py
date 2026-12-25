@@ -1,7 +1,6 @@
 """#7242 chunk 3: the lazy harness map is complete, fresh, and costs one entry line."""
 from __future__ import annotations
 import contextlib
-import importlib.util
 import io
 import json
 import re
@@ -15,11 +14,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import harness_root, manifest_path, references_root, runtime_root, tool_entry  # noqa: E402
 CE = harness_root(ROOT)
-def load(path: Path, name: str):
-    specification = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(module)
-    return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 class HarnessMapTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

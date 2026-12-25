@@ -39,4 +39,4 @@
 
 ## Per-Run Artifacts
 
-Sanitized ledgers, scratchpads (`<=60` lines), continuation states, and run metrics are stored under `experiments/small-window-ab/artifacts/<arm>/run-<k>/`.
+Sanitized ledgers, scratchpads (`<=60` lines), continuation states, and run metrics are generated under `experiments/small-window-ab/artifacts/<arm>/run-<k>/` (run artifacts are omitted from git for `SIZE_CAP` headroom; regenerate via `run_experiment.py`).

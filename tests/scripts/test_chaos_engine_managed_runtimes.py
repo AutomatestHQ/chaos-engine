@@ -11,18 +11,8 @@ from types import SimpleNamespace
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import packs_root,  hooks_root, manifest_path, runtime_root  # noqa: E402
-def load(name: str):
- path = ROOT / f"{name}.py"
- if not path.is_file():
-  nested = runtime_root(ROOT) / f"{name}.py"
-  if nested.is_file():
-   path = nested
- spec = importlib.util.spec_from_file_location(f"chaos_engine_{name}_managed", path)
- module = importlib.util.module_from_spec(spec)
- if spec.loader is None:
-  raise RuntimeError(f"no module loader for {path}")
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _load_mod
+load = lambda name: _load_mod(f"chaos_engine_{name}_managed", p if (p := ROOT / f"{name}.py").is_file() else runtime_root(ROOT) / f"{name}.py")
 DEPENDENCIES = load("dependencies")
 INSTALLER = load("install")
 HOSTS = load("hosts")

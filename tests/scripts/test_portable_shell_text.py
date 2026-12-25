@@ -1,7 +1,6 @@
 """PowerShell 5.1 text and the py -3 / python3 install spelling."""
 from __future__ import annotations
 import sys
-import importlib.util
 import inspect
 import tempfile
 import unittest
@@ -14,13 +13,8 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
-def load(path: Path, name: str):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"could not load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 class PortableShellTextTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

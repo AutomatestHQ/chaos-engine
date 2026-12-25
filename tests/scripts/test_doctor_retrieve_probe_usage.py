@@ -1,24 +1,13 @@
 """Doctor store probes must not make the next doctor JSON grow retrieve usage."""
 from __future__ import annotations
-import importlib.util
+from harness.hooks._part_loader import load_module as _load_mod
 import json
 import tempfile
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-def _load(name: str, relative: str):
-    path = ROOT / relative
-    if not path.is_file() and "/" not in relative:
-        nested = runtime_root(ROOT) / relative
-        if nested.is_file():
-            path = nested
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {relative}")
-    spec.loader.exec_module(module)
-    return module
+_load = lambda name, rel: _load_mod(name, runtime_root(ROOT) / rel)
 class DoctorRetrieveProbeUsageTest(unittest.TestCase):
     def test_probe_does_not_append_usage_and_a_counted_retrieve_does(self) -> None:
         overlay = _load("ce_overlay_probe_usage", "overlay_match.py")

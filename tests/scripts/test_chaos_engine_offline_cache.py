@@ -2,7 +2,6 @@
 from __future__ import annotations
 import sys
 import hashlib
-import importlib.util
 import io
 import os
 import socket
@@ -20,11 +19,8 @@ if str(ROOT)not in sys.path:
 from runtime.repo_layout import installer_entry,runtime_root # noqa: E402
 SOURCE=ROOT
 COMMIT="1"*40
-def load(path:Path,name:str):
- spec=importlib.util.spec_from_file_location(name,path)
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 INSTALL=load(installer_entry(SOURCE,"install.py"),"ce_install_offline_6415")
 DEPENDENCIES=load(runtime_root(SOURCE)/"dependencies.py","ce_dependencies_cache_6416")
 def _no_network(*_args,**_kwargs):

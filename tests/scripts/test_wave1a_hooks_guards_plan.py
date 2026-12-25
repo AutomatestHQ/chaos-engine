@@ -16,13 +16,7 @@ ROOT=Path(__file__).resolve().parents[2]
 HARNESS=ROOT/"harness"
 if str(HARNESS)not in sys.path:
  sys.path.insert(0,str(HARNESS))
-def _load(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- assert spec is not None and spec.loader is not None
- mod=importlib.util.module_from_spec(spec)
- sys.modules[name]=mod
- spec.loader.exec_module(mod)
- return mod
+from hooks._part_loader import load_module as _load
 def _git(cwd:Path,*args:str)->subprocess.CompletedProcess[str]:
  env=dict(os.environ)
  for key in("GIT_DIR","GIT_WORK_TREE","GIT_INDEX_FILE"):
