@@ -106,3 +106,7 @@ Evaluated 2026-10-24, reference only and not vendored: UI UX Pro Max
 - Generated imagery containing text, code, or UI.
 - Copyrighted books (Murch, Thomas and Johnston, Müller-Brockmann):
   paraphrased ideas only.
+
+## Antialgorithm Clean-Room Adoption ([AAL-CE-E1])
+- `scripts/creative_divergence_qc.py` - Pure-stdlib contrastive default-naming audit, 0600 O_NOFOLLOW lock-safe seed/move ledger, O(1) dual-scale SVG legibility & occlusion check, opt-in handmade SVG jitter (caliber-v1 fail-closed), prose default-tell & rulebook self-obedience lint (zero cairosvg/LGPL).
+- `tests/test_creative_divergence_qc.py` - Unit tests covering all 5 gates.

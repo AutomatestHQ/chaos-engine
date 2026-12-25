@@ -30,3 +30,7 @@ Map the repository without assumptions.
 - [ ] Entrypoints identified
 - [ ] Commands documented
 - [ ] Unknowns listed
+
+## Hardened ICM Workspace Engine
+
+- Verify L0–L4 `CONTEXT.md` contracts, `O_NOFOLLOW` links, paged `_index.md`, zero-CDN SVG viewer, multilingual quotes, and `check.md` branch walks via [`../scripts/icm_workspace_engine.py`](../scripts/icm_workspace_engine.py).
