@@ -3,8 +3,7 @@
 Exit codes: 0 clean/init ok, 2 confirmed drift, 1 error.
 """
 from __future__ import annotations
-import argparse, hashlib, http.client, ipaddress, json, os, re, secrets, socket, ssl, sys, time, unicodedata
-import urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree as ET
+import argparse, hashlib, http.client, ipaddress, json, math, os, re, secrets, socket, ssl, sys, time, unicodedata, urllib.parse, xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
@@ -13,12 +12,15 @@ from typing import Any
 DEFAULT_TIMEOUT, MAX_BYTES, MAX_REDIRECTS = 15.0, 2 * 1024 * 1024, 5
 USER_AGENT = "chaos-engine-intel-watch/1.0 (+https://github.com/AutomatestHQ/chaos-engine)"
 _LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+_VALID_FORMATS = frozenset({"atom", "html", "json"})
+_REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
 _WS_RE, _CTRL_RE = re.compile(r"\s+"), re.compile(r"[\x00-\x1f\x7f]")
 _ISO_TS_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?\b")
 _TIME_RE, _HEX_RE = re.compile(r"\b\d{2}:\d{2}:\d{2}\b"), re.compile(r"\b[0-9a-fA-F]{16,64}\b")
 _OS_SYMLINK_ROOTS = frozenset({"/tmp", "/var", "/etc"})
-_V4_DENY = tuple(ipaddress.IPv4Network(n) for n in ("100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24"))
-_V6_DENY = tuple(ipaddress.IPv6Network(n) for n in ("64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001::/32", "2002::/16", "::ffff:0:0/96", "::ffff:0:0:0/96"))
+_V4_DENY = tuple(ipaddress.IPv4Network(n) for n in ("100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24"))
+_V6_DENY = tuple(ipaddress.IPv6Network(n) for n in ("64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001::/32", "2001:20::/28", "2002::/16", "::ffff:0:0/96", "::ffff:0:0:0/96"))
 _TRANS = str.maketrans({"`": "", "<": "", ">": "", "|": "-", "[": "(", "]": ")"})
 
 
@@ -49,7 +51,7 @@ def validate_safe_https_url(url: str) -> tuple[str, int]:
     if p.username is not None or p.password is not None or "@" in p.netloc or "[" in p.netloc or "]" in p.netloc:
         raise SSRFError("userinfo or bracketed host rejected")
     host = (p.hostname or "").lower()
-    if not host or not host.isascii() or host.startswith(".") or host.endswith(".") or ".." in host or "." not in host:
+    if not host or len(host) > 253 or not host.isascii() or host.startswith(".") or host.endswith(".") or ".." in host or "." not in host:
         raise SSRFError(f"invalid host: {host!r}")
     if host == "localhost" or host.endswith((".arpa", ".local", ".localhost", ".internal", ".goog")):
         raise SSRFError(f"blocked domain: {host!r}")
@@ -59,10 +61,17 @@ def validate_safe_https_url(url: str) -> tuple[str, int]:
         pass
     else:
         raise SSRFError(f"IP literal rejected: {host!r}")
-    if not all(_LABEL_RE.match(lbl) for lbl in host.split(".")):
+    try:
+        socket.inet_aton(host)
+    except OSError:
+        pass
+    else:
+        raise SSRFError(f"numeric IPv4 literal rejected: {host!r}")
+    labels = host.split(".")
+    if labels[-1].isdigit() or not all(_LABEL_RE.match(lbl) for lbl in labels):
         raise SSRFError(f"invalid DNS label: {host!r}")
     try:
-        port = p.port or 443
+        port = 443 if p.port is None else p.port
     except ValueError as exc:
         raise SSRFError(f"invalid port: {exc}") from exc
     if not (1 <= port <= 65535):
@@ -110,55 +119,74 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
         raise last or OSError(f"connect failed: {self.host}")
 
 
-class _DenyHTTP(urllib.request.HTTPHandler):
-    def http_open(self, req: urllib.request.Request) -> Any:
-        raise SSRFError(f"non-HTTPS rejected: {req.full_url}")
+def _validate_bound(name: str, value: float, *, low: float, high: float, inclusive_low: bool) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise IntelWatchError(f"invalid {name}: {value!r}")
+    if (value < low if inclusive_low else value <= low) or value > high:
+        raise IntelWatchError(f"{name} out of range: {value}")
+    return float(value)
 
 
-class _SafeHTTPS(urllib.request.HTTPSHandler):
-    def __init__(self, context: ssl.SSLContext) -> None:
-        super().__init__(context=context)
-        self._ctx = context
-
-    def https_open(self, req: urllib.request.Request) -> Any:
-        host, port = validate_safe_https_url(req.full_url)
-        addrs = resolve_public_addrs(host, port)
-        return self.do_open(lambda h, **kw: _PinnedHTTPSConnection(h, port=port, pinned=addrs, sni=host, context=self._ctx, timeout=float(kw.get("timeout", DEFAULT_TIMEOUT))), req)
-
-
-class _SafeRedirect(urllib.request.HTTPRedirectHandler):
-    def __init__(self, max_hops: int = MAX_REDIRECTS) -> None:
-        self._max, self._hops = max_hops, 0
-
-    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
-        self._hops += 1
-        if self._hops > self._max:
-            raise FetchError(f"too many redirects (>{self._max})")
-        resolved = urllib.parse.urljoin(req.full_url, newurl)
-        host, port = validate_safe_https_url(resolved)
-        resolve_public_addrs(host, port)
-        return super().redirect_request(req, fp, code, msg, headers, resolved)
+def _open_pinned(host: str, port: int, addrs: list[tuple[int, str]], ctx: ssl.SSLContext, timeout: float) -> _PinnedHTTPSConnection:
+    return _PinnedHTTPSConnection(host, port=port, pinned=addrs, sni=host, context=ctx, timeout=timeout)
 
 
 def fetch_url(url: str, *, timeout: float = DEFAULT_TIMEOUT, max_bytes: int = MAX_BYTES) -> tuple[bytes, str, str]:
-    validate_safe_https_url(url)
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _DenyHTTP(), _SafeHTTPS(ssl.create_default_context()), _SafeRedirect(MAX_REDIRECTS))
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/atom+xml,application/xml,text/html,application/json;q=0.9,*/*;q=0.5"})
-    try:
-        with opener.open(req, timeout=timeout) as resp:
+    timeout = _validate_bound("timeout", timeout, low=0.0, high=300.0, inclusive_low=False)
+    cur_url = url
+    visited = {cur_url}
+    ctx = ssl.create_default_context()
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/atom+xml,application/xml,text/html,application/json;q=0.9,*/*;q=0.5", "Accept-Encoding": "identity", "Connection": "close"}
+    for hops in range(MAX_REDIRECTS + 1):
+        host, port = validate_safe_https_url(cur_url)
+        addrs = resolve_public_addrs(host, port)
+        parsed = urllib.parse.urlsplit(cur_url)
+        target = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+        conn = _open_pinned(host, port, addrs, ctx, timeout)
+        try:
+            conn.request("GET", target, headers=headers)
+            resp = conn.getresponse()
+            if resp.status in _REDIRECT_CODES:
+                loc = resp.getheader("Location")
+                resp.close()
+                if not loc or _CTRL_RE.search(loc) or any(c.isspace() for c in loc) or unicodedata.normalize("NFKC", loc) != loc:
+                    raise SSRFError("invalid redirect Location")
+                next_url = urllib.parse.urljoin(cur_url, loc)
+                validate_safe_https_url(next_url)
+                if hops >= MAX_REDIRECTS:
+                    raise FetchError(f"too many redirects (>{MAX_REDIRECTS})")
+                if next_url in visited:
+                    raise FetchError(f"redirect loop detected: {next_url}")
+                visited.add(next_url)
+                cur_url = next_url
+                continue
+            if resp.status != 200:
+                resp.close()
+                raise FetchError(f"HTTP {resp.status} for {cur_url}")
+            cl_raw = resp.getheader("Content-Length")
+            if cl_raw is not None:
+                try:
+                    cl_val = int(cl_raw.strip())
+                except ValueError:
+                    cl_val = -1
+                if cl_val > max_bytes:
+                    resp.close()
+                    raise FetchError(f"Content-Length {cl_val} exceeds {max_bytes} byte cap")
             chunks, total = [], 0
             while chunk := resp.read(65536):
                 total += len(chunk)
                 if total > max_bytes:
+                    resp.close()
                     raise FetchError(f"response exceeds {max_bytes} byte cap")
                 chunks.append(chunk)
-            return b"".join(chunks), str(resp.headers.get("Content-Type", "")), str(resp.geturl())
-    except IntelWatchError:
-        raise
-    except urllib.error.HTTPError as exc:
-        raise FetchError(f"HTTP {exc.code} for {url}") from exc
-    except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
-        raise FetchError(f"network error for {url}: {exc}") from exc
+            return b"".join(chunks), str(resp.getheader("Content-Type") or ""), cur_url
+        except IntelWatchError:
+            raise
+        except (OSError, http.client.HTTPException) as exc:
+            raise FetchError(f"network error for {cur_url}: {exc}") from exc
+        finally:
+            conn.close()
+    raise FetchError(f"too many redirects (>{MAX_REDIRECTS})")
 
 
 class _HtmlText(HTMLParser):
@@ -193,8 +221,8 @@ def _norm(text: str) -> str:
     return _HEX_RE.sub("<HEX>", _TIME_RE.sub("<TIME>", _ISO_TS_RE.sub("<TS>", _WS_RE.sub(" ", text).strip())))
 
 
-def _safe_summary(text: str) -> str:
-    return _WS_RE.sub(" ", _CTRL_RE.sub(" ", text).translate(_TRANS)).strip()[:120]
+def _safe_summary(text: str, *, limit: int = 120) -> str:
+    return _WS_RE.sub(" ", _CTRL_RE.sub(" ", text).translate(_TRANS)).strip()[:limit]
 
 
 def fingerprint_payload(payload: bytes, fmt: str, content_type: str = "") -> tuple[str, str]:
@@ -243,6 +271,11 @@ def reject_symlinks(path: Path, *, stop: Path | None = None) -> None:
         cur = cur.parent
 
 
+def _check_distinct_paths(state_path: Path, report_path: Path) -> None:
+    if os.path.abspath(state_path) == os.path.abspath(report_path) or os.path.realpath(state_path) == os.path.realpath(report_path):
+        raise UnsafePathError("state and report paths must be distinct")
+
+
 def read_private_json(path: Path) -> dict[str, Any]:
     reject_symlinks(path)
     try:
@@ -276,7 +309,6 @@ def atomic_write_private(path: Path, content: str, *, stop: Path | None = None) 
         if target.is_symlink():
             raise UnsafePathError(f"symlink at target: {target}")
         os.replace(tmp, target)
-        os.chmod(target, 0o600)
     except BaseException:
         try: os.unlink(tmp)
         except OSError: pass
@@ -284,15 +316,28 @@ def atomic_write_private(path: Path, content: str, *, stop: Path | None = None) 
 
 
 def load_registry(path: Path) -> list[dict[str, str]]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    reject_symlinks(path)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise IntelWatchError(f"invalid registry {path}: {exc}") from exc
     sources = data.get("sources") if isinstance(data, dict) else None
     if not isinstance(sources, list) or not sources:
         raise IntelWatchError(f"empty registry: {path}")
-    out = []
+    out, seen_ids = [], set()
     for s in sources:
-        if not isinstance(s, dict) or not s.get("id") or not s.get("url"):
+        if not isinstance(s, dict):
             raise IntelWatchError(f"bad source entry: {s!r}")
-        out.append({"id": str(s["id"]), "name": str(s.get("name") or s["id"]), "url": str(s["url"]), "format": str(s.get("format") or "html"), "category": str(s.get("category") or "spec")})
+        sid = str(s.get("id") or "")
+        if not _ID_RE.match(sid) or sid in seen_ids:
+            raise IntelWatchError(f"invalid or duplicate source id: {sid!r}")
+        fmt = str(s.get("format") or "html").lower()
+        if fmt not in _VALID_FORMATS:
+            raise IntelWatchError(f"invalid format for {sid}: {fmt!r}")
+        url = str(s.get("url") or "")
+        validate_safe_https_url(url)
+        seen_ids.add(sid)
+        out.append({"id": sid, "name": str(s.get("name") or sid), "url": url, "format": fmt, "category": str(s.get("category") or "spec")})
     return out
 
 
@@ -303,17 +348,20 @@ def _probe(src: dict[str, str], *, timeout: float) -> dict[str, str]:
 
 
 def _report(mode: str, now: str, rows: list[dict[str, str]], drifts: list[dict[str, str]], errors: list[dict[str, str]]) -> str:
-    lines = ["# Upstream AI-Agent & GEO Spec Watch Report", "", f"- Mode: `{mode}` | UTC: `{now}` | Checked: `{len(rows)}` | Drift: `{len(drifts)}` | Errors: `{len(errors)}`", ""]
+    s = _safe_summary
+    lines = ["# Upstream AI-Agent & GEO Spec Watch Report", "", f"- Mode: `{s(mode)}` | UTC: `{s(now)}` | Checked: `{len(rows)}` | Drift: `{len(drifts)}` | Errors: `{len(errors)}`", ""]
     if drifts:
         lines += ["## Confirmed Drift", "", "| Source | Category | Previous | Current | Summary | URL |", "| --- | --- | --- | --- | --- | --- |"]
-        lines += [f"| `{d['id']}` | `{d['category']}` | `{d['previous'][:12]}` | `{d['current'][:12]}` | {d['summary']} | {d['url']} |" for d in drifts] + [""]
+        lines += [f"| `{s(d['id'])}` | `{s(d['category'])}` | `{s(d['previous'][:12])}` | `{s(d['current'][:12])}` | {s(d['summary'])} | {s(d['url'], limit=512)} |" for d in drifts] + [""]
     if errors:
-        lines += ["## Errors", ""] + [f"- `{e['id']}` ({e['url']}): {_safe_summary(e['error'])}" for e in errors] + [""]
-    lines += ["## Sources", "", "| Source | Fingerprint | Summary |", "| --- | --- | --- |"] + [f"| `{r['id']}` | `{r['fingerprint'][:12]}` | {r['summary']} |" for r in rows] + [""]
+        lines += ["## Errors", ""] + [f"- `{s(e['id'])}` ({s(e['url'], limit=512)}): {s(e['error'])}" for e in errors] + [""]
+    lines += ["## Sources", "", "| Source | Fingerprint | Summary |", "| --- | --- | --- |"] + [f"| `{s(r['id'])}` | `{s(r['fingerprint'][:12])}` | {s(r['summary'])} |" for r in rows] + [""]
     return "\n".join(lines)
 
 
 def run_init(registry: Path, state_path: Path, report_path: Path, *, timeout: float = DEFAULT_TIMEOUT) -> int:
+    timeout = _validate_bound("timeout", timeout, low=0.0, high=300.0, inclusive_low=False)
+    _check_distinct_paths(state_path, report_path)
     sources, now = load_registry(registry), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     saved, rows, errors = {}, [], []
     for s in sources:
@@ -333,12 +381,15 @@ def run_init(registry: Path, state_path: Path, report_path: Path, *, timeout: fl
 
 
 def run_check(registry: Path, state_path: Path, report_path: Path, *, confirm_delay: float = 3.0, timeout: float = DEFAULT_TIMEOUT) -> int:
+    confirm_delay = _validate_bound("confirm_delay", confirm_delay, low=0.0, high=300.0, inclusive_low=True)
+    timeout = _validate_bound("timeout", timeout, low=0.0, high=300.0, inclusive_low=False)
+    _check_distinct_paths(state_path, report_path)
     reject_symlinks(state_path)
     if not state_path.exists():
         print(f"ERROR: state file missing: {state_path}", file=sys.stderr)
         return 1
     prev = read_private_json(state_path).get("sources")
-    if not isinstance(prev, dict):
+    if not isinstance(prev, dict) or not all(isinstance(v, dict) for v in prev.values()):
         print("ERROR: malformed state", file=sys.stderr)
         return 1
     sources, now = load_registry(registry), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
