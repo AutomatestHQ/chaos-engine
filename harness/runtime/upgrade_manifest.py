@@ -482,8 +482,7 @@ def record_user_manifest_and_report(
         manifest_entries.append({"path": p_str, "scope": "user", "kind": kind, "sha256": str(item.get("sha256") or (sha256_file(p_obj) if p_obj.is_file() else "")), "ownerVersion": version_str, "fragment": item.get("fragment")})
     write_install_manifest(user_manifest_path(data_root), scope="user", commit=commit, version=version_str, entries=manifest_entries)
     if kept_edited or healed:
-        has_proj = (Path(project) / ".chaos-engine").is_dir()
-        write_upgrade_report(project if has_proj else None, state_root=None if has_proj else state_root, from_commit=previous_commit, to_commit=commit, to_version=version_str, kept_edited=kept_edited, healed=healed)
+        write_upgrade_report(None, state_root=state_root, from_commit=previous_commit, to_commit=commit, to_version=version_str, kept_edited=kept_edited, healed=healed)
 def restore_user_files_on_uninstall(files: list[dict[str, object]], *, start_marker: str, end_marker: str, user_skill: str, is_ce_command) -> None:
     """Strip CE blocks/hooks on uninstall without clobbering user edits made since install."""
     import base64

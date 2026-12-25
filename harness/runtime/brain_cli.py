@@ -118,15 +118,30 @@ def catalog_command(argv: list[str] | None = None) -> int:
         i += 1
     from runtime.harness_index import filter_catalog_entries, load_index, render_brain_catalog
     from runtime.repo_layout import harness_root
-    tree = harness_root(_resolve_project_dir(explicit))
+    proj_dir = _resolve_project_dir(explicit)
+    tree = harness_root(proj_dir)
     index = load_index(tree)
+    custom_skills: list[dict[str, object]] = []
+    try:
+        from runtime.project_skill_scanner import load_custom_skills_index
+        custom_skills = load_custom_skills_index(proj_dir)
+    except Exception:
+        custom_skills = []
     query = " ".join([filter_text, *positional]).strip()
     eff_limit = limit if limit > 0 else (3 if query else 0)
     if want_json:
         entries = filter_catalog_entries(index, kind=kind, family=family, query=query)
         if eff_limit:
             entries = entries[:eff_limit]
-        print(json.dumps({"schemaVersion": index.get("schemaVersion", 1), "entries": entries, "references_count": len(index.get("references") or [])}, sort_keys=True))
+        out_doc: dict[str, object] = {"schemaVersion": index.get("schemaVersion", 1), "entries": entries, "references_count": len(index.get("references") or [])}
+        if custom_skills:
+            if query:
+                ql = query.casefold()
+                matched_custom = [s for s in custom_skills if ql in str(s.get("name", "")).casefold() or ql in str(s.get("summary", "")).casefold() or ql in str(s.get("path", "")).casefold()]
+            else:
+                matched_custom = custom_skills
+            out_doc["custom_skills"] = matched_custom
+        print(json.dumps(out_doc, sort_keys=True))
         return 0
     rendered = render_brain_catalog(index, kind=kind, family=family, query=query)
     if eff_limit and rendered:
@@ -680,8 +695,12 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
     for w in dm.check_claude_env_and_rules(proj): print(f"  [warn] {w}")
     pre_path = runtime_module(installed_root, "host_preflight.py")
     if pre_path.is_file():
-        for issue in load_mod("_ce_host_preflight", pre_path).doctor_issues(proj):
+        pre_mod = load_mod("_ce_host_preflight", pre_path)
+        for issue in pre_mod.doctor_issues(proj):
             print(f"  [warn] {issue}")
+        if hasattr(pre_mod, "host_tuning_hints"):
+            for hint in pre_mod.host_tuning_hints(proj):
+                print(f"  [hint] {hint}")
     pane_mod = runtime_module(installed_root, "plan_pane.py")
     if pane_mod.is_file():
         try:

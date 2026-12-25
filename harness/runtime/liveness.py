@@ -365,7 +365,8 @@ def list_sessions(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_S
     thr = _finite_float(stale_seconds)
     thr = DEFAULT_STALE_SECONDS if (thr is None or thr <= 0) else thr
     try:
-        entries = sorted(os.scandir(sdir), key=lambda e: e.name)
+        with os.scandir(sdir) as it:
+            entries = sorted(it, key=lambda e: e.name)
     except OSError:
         return []
     items: list[dict] = []
@@ -377,11 +378,14 @@ def list_sessions(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_S
         if not rec or last_at is None:
             continue
         age_s = max(0.0, ts - last_at)
+        in_tool = str(rec.get("in_flight_tool") or "")
         in_at = _finite_float(rec.get("in_flight_started_at"))
-        in_age = max(0.0, ts - in_at) if (rec.get("in_flight_tool") and in_at is not None) else None
+        in_age = max(0.0, ts - in_at) if (in_tool and in_at is not None) else None
         t_out = _finite_float(rec.get("timeout_s"))
         over_to = bool(in_age is not None and t_out is not None and t_out > 0 and in_age >= t_out + 15.0)
-        stale = (str(rec.get("status") or "running") not in _DONE_STATUSES) and (age_s >= thr or over_to)
+        status_s = str(rec.get("status") or "running")
+        eff_thr = max(thr, t_out + 15.0) if (in_tool and t_out is not None and t_out > 0) else thr
+        stale = (status_s not in _DONE_STATUSES) and (status_s != "idle" or bool(in_tool)) and (age_s >= eff_thr or over_to)
         items.append({**rec, "age_s": round(age_s, 1), "in_flight_age_s": round(in_age, 1) if in_age is not None else None, "stale": stale})
     return items
 
@@ -443,14 +447,30 @@ def stall_alerts(
     root = Path(project)
     sdir = sessions_dir(root)
     try:
-        if not sdir.is_dir() or _has_link_in_chain(sdir, root) or not any(e.name.endswith(".liveness.json") for e in os.scandir(sdir)):
+        if not sdir.is_dir() or _has_link_in_chain(sdir, root):
+            return []
+        with os.scandir(sdir) as it:
+            has_any = any(e.name.endswith(".liveness.json") for e in it)
+        if not has_any:
             return []
     except OSError:
         return []
     ts = _finite_float(now)
     ts = time.time() if ts is None else ts
     skip = safe_session_id(exclude_session)
-    stale_rows = [r for r in list_sessions(root, stale_seconds=stale_seconds, now=ts) if r.get("stale") and (not skip or r.get("session_id") != skip)]
+    viewer = safe_session_id(viewer_session or exclude_session)
+    viewer_root = viewer.split(":agent:", 1)[0] if viewer else ""
+    def _in_scope(row: dict) -> bool:
+        if not viewer_root:
+            return True
+        par = safe_session_id(row.get("parent_session_id") or "")
+        rsid = str(row.get("session_id") or "")
+        if not par and ":agent:" in rsid:
+            par = safe_session_id(rsid.split(":agent:", 1)[0])
+        if not par:
+            return True
+        return par.split(":agent:", 1)[0] == viewer_root
+    stale_rows = [r for r in list_sessions(root, stale_seconds=stale_seconds, now=ts) if r.get("stale") and (not skip or r.get("session_id") != skip) and _in_scope(r)]
     if cooldown_s > 0:
         stale_rows = _filter_cooldown(root, viewer_session or exclude_session, stale_rows, cooldown_s=cooldown_s, ts=ts)
     return [format_stall_alert(r) for r in stale_rows]

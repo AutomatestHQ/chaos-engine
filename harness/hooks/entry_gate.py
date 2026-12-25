@@ -306,6 +306,14 @@ def ensure_first_prompt_chaosbrain(
         return mod.probe_and_heal_pillars(base, auto_heal=auto_heal, post_pillar_heal=post_pillar_heal)
     except Exception as exc:  # noqa: BLE001 - first-prompt self-heal must never wedge entry gate
         return {"status": "degraded", "error": str(exc), "pillars": {}, "healed": []}
+def _first_prompt_converger_module():
+    for parent_idx in (1, 2):
+        parents = Path(__file__).resolve().parents
+        if parent_idx < len(parents):
+            cand = parents[parent_idx] / "runtime" / "first_prompt_converger.py"
+            if cand.is_file():
+                return _ce_load_module("_ce_first_prompt_converger_eg", cand)
+    return None
 def mark_session_injected(
     session_id: str,
     *,
@@ -337,6 +345,12 @@ def mark_session_injected(
             or os.environ.get("CHAOS_ENGINE_HOOK_LAYER", "").strip() == "user"
         ):
             ensure_first_prompt_chaosbrain(base, auto_heal=True)
+            try:
+                conv = _first_prompt_converger_module()
+                if conv is not None and hasattr(conv, "converge_worktree"):
+                    conv.converge_worktree(base, scope="user" if os.environ.get("CHAOS_ENGINE_HOOK_LAYER", "").strip() == "user" else "project")
+            except Exception:
+                pass
     return state
 def mark_entrypoint_acked(session_id: str, *, root: Path | None = None, now: float | None = None, host_id: str = "", epoch_nonce: str = "") -> dict:
     state = load_entry_state(root, session_id, now=now)

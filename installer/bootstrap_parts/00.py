@@ -663,17 +663,78 @@ def _ssl_report_facts(error: BaseException) -> str:
     return "\n".join(rows)
 
 
+def _is_link_or_junction(path: Path) -> bool:
+    try:
+        if path.is_symlink():
+            return True
+        is_j = getattr(path, "is_junction", None)
+        return bool(callable(is_j) and is_j())
+    except OSError:
+        return True
+
+
+def _resolve_user_state_dir_aligned() -> Path:
+    ce_state = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
+    if ce_state:
+        return Path(os.path.expandvars(os.path.expanduser(ce_state)))
+    user_home_ov = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
+    home = Path(os.path.expandvars(os.path.expanduser(user_home_ov))) if user_home_ov else Path(os.path.expanduser("~"))
+    if os.name == "nt":
+        local = os.environ.get("LOCALAPPDATA", "").strip()
+        root = Path(os.path.expandvars(os.path.expanduser(local))) if local else home / "AppData" / "Local"
+        return root / "chaos-engine" / "state"
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / "chaos-engine" / "state"
+    xdg = os.environ.get("XDG_STATE_HOME", "").strip()
+    root = Path(os.path.expandvars(os.path.expanduser(xdg))) if xdg else home / ".local" / "state"
+    return root / "chaos-engine"
+
+
+def _safe_write_failure_file(path: Path, text: str, *, stop: Path | None = None) -> None:
+    import secrets as _secrets
+    cur = Path(os.path.abspath(str(path)))
+    lim = Path(os.path.abspath(str(stop))) if stop is not None else None
+    for _ in range(32):
+        if lim is not None and cur == lim:
+            break
+        if _is_link_or_junction(cur):
+            raise PermissionError(f"Refusing symlink/junction path: {cur}")
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{_secrets.token_hex(6)}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(str(tmp), flags, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+    os.replace(tmp, path)
+
+
 def write_failure_artifacts(
     project: Path,
     reporter: InstallReporter | None,
     error: BaseException,
+    *,
+    scope: str | None = None,
 ) -> tuple[str, str]:
-    """Write console and doctor copies under .chaos-engine-state/.
+    """Write console and doctor copies under .chaos-engine-state/ (or user state dir when scope=user).
 
     The filed issue already contains the redacted text. These files are the
     local copy, not something the operator has to attach.
     """
-    state = Path(project) / ".chaos-engine-state"
+    eff_scope = scope or getattr(reporter, "scope", None) or os.environ.get("CHAOS_ENGINE_SCOPE", "")
+    if str(eff_scope).strip().lower() == "user":
+        state = _resolve_user_state_dir_aligned() / "failures"
+    else:
+        state = Path(project) / ".chaos-engine-state"
     state.mkdir(parents=True, exist_ok=True)
     traces: list[str] = []
     if reporter is not None:
@@ -685,12 +746,12 @@ def write_failure_artifacts(
             console_body = "no installer console traces\n"
     except Exception:
         console_body = "redaction failed; artifact withheld\n"
-    (state / "install-console.log").write_text(console_body, encoding="utf-8")
+    _safe_write_failure_file(state / "install-console.log", console_body, stop=state.parent)
     sid = getattr(reporter, "session_id", None) if reporter is not None else None
     if isinstance(sid, str) and sid:
         log_path = install_session_log_path(state, sid)
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        log_path.write_text(console_body, encoding="utf-8")
+        _safe_write_failure_file(log_path, console_body, stop=state.parent)
     payload = doctor_failure_payload(error)
     if not payload:
         payload = {
@@ -705,7 +766,12 @@ def write_failure_artifacts(
         doctor_body = "redaction failed; artifact withheld\n"
     else:
         doctor_body = json.dumps(safe_payload, indent=2, sort_keys=True) + "\n"
-    (state / "doctor-failure.json").write_text(doctor_body, encoding="utf-8")
+    _safe_write_failure_file(state / "doctor-failure.json", doctor_body, stop=state.parent)
+    if str(eff_scope).strip().lower() == "user":
+        return (
+            str(state / "install-console.log"),
+            str(state / "doctor-failure.json"),
+        )
     return (
         ".chaos-engine-state/install-console.log",
         ".chaos-engine-state/doctor-failure.json",
@@ -1275,6 +1341,15 @@ def redact(text: str, root: Path | None = None) -> str:
 def redact_report_text(text: str, root: Path | None = None) -> str:
     """Redact paths and secrets in installer reports. ``redact`` is the contract."""
     return redact(text, root=root)
+
+
+def load_hidpi_caps(*, environ: dict[str, str] | None = None, probe: bool = True):
+    """Return 5-tier HiDPI DisplayCaps when ``runtime.ce_ui_ignition`` is importable."""
+    try:
+        from runtime.ce_ui_ignition import detect_display_caps
+    except Exception:
+        return None
+    return detect_display_caps(environ=environ, probe=probe)
 # <<< generated: ce_ui
 
 def github_auth_token() -> str | None:

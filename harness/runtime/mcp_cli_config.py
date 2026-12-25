@@ -160,8 +160,8 @@ def expand_env_vars(obj, env=None):
     return walk(obj)
 def _proxy_errors(entry: dict) -> list[str]:
     transport = str(entry.get("transport") or "")
-    if transport not in {"stdio", "http"}:
-        return [f"refused transport {transport or 'unset'}; stdio and http only"]
+    if transport not in {"stdio", "http", "sse", "streamable-http"}:
+        return [f"refused transport {transport or 'unset'}; stdio and http/sse/streamable-http only"]
     blob = " ".join(
         [
             str(entry.get("command") or ""),

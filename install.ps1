@@ -1,4 +1,5 @@
 # Install or upgrade ChaosEngine into the current directory.
+# DEPRECATED (SUNSET: 2027-01-23): use irm https://docs.automatest.org/install | iex
 # Run this from the target project folder:
 #   irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex
 [CmdletBinding(PositionalBinding = $false)]

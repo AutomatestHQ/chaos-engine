@@ -560,3 +560,12 @@ def redact(text: str, root: Path | None = None) -> str:
 def redact_report_text(text: str, root: Path | None = None) -> str:
     """Redact paths and secrets in installer reports. ``redact`` is the contract."""
     return redact(text, root=root)
+
+
+def load_hidpi_caps(*, environ: dict[str, str] | None = None, probe: bool = True):
+    """Return 5-tier HiDPI DisplayCaps when ``runtime.ce_ui_ignition`` is importable."""
+    try:
+        from runtime.ce_ui_ignition import detect_display_caps
+    except Exception:
+        return None
+    return detect_display_caps(environ=environ, probe=probe)

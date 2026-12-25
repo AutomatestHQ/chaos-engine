@@ -55,29 +55,33 @@ Works across every repository on your machine without adding a single untracked 
 macOS or Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash
+curl -fsSL https://docs.automatest.org/install | sh
 ```
 
 Windows PowerShell:
 
 ```powershell
-irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex
+irm https://docs.automatest.org/install | iex
 ```
 
 > **Supply-Chain Pinning & Rollback:** Pin an immutable 40-hex commit with `.sha256` verification, scoped pre-install backup, and automatic rollback via `--version <40-hex>` (mutable `HEAD` or mismatched checksums are refused; see [docs/install.md](docs/install.md)).
 
 ### Option B — Project-Level Install (Teams / CI / committed repo hooks & packs)
 
-macOS or Linux:
-
-```bash
-curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash -s -- --scope project
-```
-
-Windows PowerShell:
+Append `-s -- --scope project` to the POSIX command above (for example, `... | sh -s -- --scope project`), or run on Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1"))) -Scope project
+& ([scriptblock]::Create((irm https://docs.automatest.org/install))) -Scope project
+```
+
+Legacy direct wrappers (supported until `2027-01-23`; append `-s -- --scope project` for project scope):
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash
+```
+
+```powershell
+irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex
 ```
 
 A project-scope install also adds a daily per-user store-refresh timer; `--no-store-schedule` (`-NoStoreSchedule`) turns it off, and `uninstall` removes it.

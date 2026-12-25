@@ -218,7 +218,8 @@ _BOUND_TOOLS=frozenset({"bash","shell","powershell","pwsh","shell_command","shel
 _BOUND_LONG=frozenset({"mvn","mvnw","gradle","gradlew","npm","yarn","pnpm","cargo","playwright"})
 _BOUND_INTER=frozenset({"pytest","py.test"})
 _BOUND_DOCKER_OK=frozenset({"--version","-v","--help","-h","version","ps","images","info"})
-_BOUND_HELP_FLAGS=frozenset({"--help","-h","--version","-V"})
+_BOUND_HELP_FLAGS=frozenset({"--help","-h","--version","-version","-V"})
+_BOUND_V_VERSION_TOOLS=frozenset({"mvn","mvnw","gradle","gradlew","npm","yarn","pnpm"})
 _BOUND_SEC_K=("NotificationTimeoutSeconds","notificationTimeoutSeconds","timeout_seconds","timeoutSeconds")
 _BOUND_MS_K=("timeout_ms","timeoutMs","yield_time_ms","yieldTimeMs")
 _BOUND_RE_TO=re.compile(r"^(?:g?timeout)\s+(?:-[A-Za-z-]+(?:\s+\S+)?\s+)*(\d+(?:\.\d+)?)([smhd]?)\s+(.+)$")
@@ -244,11 +245,16 @@ def _strip_quoted_literals(text):
   if q=="'":
    if ch=="'":q="";out.append("''")
    i+=1;continue
+  if q=="$'":
+   if ch=="\\" and i+1<n:i+=2;continue
+   if ch=="'":q="";out.append("''")
+   i+=1;continue
   if q=='"':
    if ch=="\\" and i+1<n:i+=2;continue
    if ch=='"':q="";out.append('""')
    i+=1;continue
   if ch=="\\" and i+1<n:out.append(ch);out.append(text[i+1]);i+=2;continue
+  if text[i:i+2]=="$'":q="$'";i+=2;continue
   if ch in ("'",'"'):q=ch;i+=1;continue
   out.append(ch);i+=1
  return "".join(out)
@@ -259,7 +265,12 @@ def _extract_cmd_substs(text):
   if q=="'":
    if ch=="'":q=""
    i+=1;continue
+  if q=="$'":
+   if ch=="\\" and i+1<n:i+=2;continue
+   if ch=="'":q=""
+   i+=1;continue
   if ch=="\\" and i+1<n:i+=2;continue
+  if not q and text[i:i+2]=="$'":q="$'";i+=2;continue
   if ch=='"':q="" if q=='"' else '"';i+=1;continue
   if ch=="'" and not q:q="'";i+=1;continue
   if text[i:i+2]=="$(":
@@ -268,7 +279,11 @@ def _extract_cmd_substs(text):
     c=text[j]
     if iq=="'":
      if c=="'":iq=""
+    elif iq=="$'":
+     if c=="\\" and j+1<n:j+=2;continue
+     if c=="'":iq=""
     elif c=="\\" and j+1<n:j+=2;continue
+    elif not iq and text[j:j+2]=="$'":iq="$'";j+=2;continue
     elif c=='"':iq="" if iq=='"' else '"'
     elif c=="'" and not iq:iq="'"
     elif not iq:
@@ -310,12 +325,18 @@ def _strip_unquoted_comments(text):
    out.append(ch)
    if ch=="'":q=""
    i+=1;continue
+  if q=="$'":
+   out.append(ch)
+   if ch=="\\" and i+1<n:out.append(text[i+1]);i+=2;continue
+   if ch=="'":q=""
+   i+=1;continue
   if q=='"':
    out.append(ch)
    if ch=="\\" and i+1<n:out.append(text[i+1]);i+=2;continue
    if ch=='"':q=""
    i+=1;continue
   if ch=="\\" and i+1<n:out.append(ch);out.append(text[i+1]);i+=2;continue
+  if text[i:i+2]=="$'":q="$'";out.append("$'");i+=2;continue
   if ch in ("'",'"'):q=ch;out.append(ch);i+=1;continue
   if ch=="#" and (i==0 or text[i-1] in " \t\r\n;|&(){}"):
    while i<n and text[i] not in "\r\n":i+=1
@@ -330,12 +351,18 @@ def _split_bound_segments(text):
    buf.append(ch)
    if ch=="'":q=""
    i+=1;continue
+  if q=="$'":
+   buf.append(ch)
+   if ch=="\\" and i+1<n:buf.append(text[i+1]);i+=2;continue
+   if ch=="'":q=""
+   i+=1;continue
   if q=='"':
    buf.append(ch)
    if ch=="\\" and i+1<n:buf.append(text[i+1]);i+=2;continue
    if ch=='"':q=""
    i+=1;continue
   if ch=="\\" and i+1<n:buf.append(ch);buf.append(text[i+1]);i+=2;continue
+  if text[i:i+2]=="$'":q="$'";buf.append("$'");i+=2;continue
   if ch in ("'",'"'):q=ch;buf.append(ch);i+=1;continue
   if ch in "({":dp+=1;buf.append(ch);i+=1;continue
   if ch in ")}" and dp>0:dp-=1;buf.append(ch);i+=1;continue
@@ -528,12 +555,9 @@ def _parse_timeout_cmd(core):
  if not m:return None
  dur=float(m.group(1))*_BOUND_MULT.get(m.group(2),1)
  return dur,m.group(0),core[i+1:]
-def _leading_help_flag(rest):
- for t in rest:
-  if t=="--":return False
-  if t in _BOUND_HELP_FLAGS:return True
-  if not t.startswith("-"):return False
- return False
+def _leading_help_flag(rest,hd=""):
+ if not rest:return False
+ return all(t in _BOUND_HELP_FLAGS or (t=="-v" and hd in _BOUND_V_VERSION_TOOLS) for t in rest)
 def _tool_py_run_info(core):
  if not core:return "",[]
  hd=_strip_exe(core[0])
@@ -597,7 +621,7 @@ def _bound_target(toks):
  if not toks:return "",False,False
  hd=_strip_exe(toks[0])
  rest=toks[1:]
- if hd not in _BOUND_SHELLS and not _BOUND_RE_PY.match(hd) and _leading_help_flag(rest):
+ if hd not in _BOUND_SHELLS and not _BOUND_RE_PY.match(hd) and _leading_help_flag(rest,hd):
   return "",False,False
  if hd in _BOUND_INTER:return hd,True,False
  if hd in _BOUND_LONG:return hd,False,False
@@ -688,12 +712,262 @@ def _check_bound_segment(ev,d,s,cwd,depth=0,ps_bounded=False,outer_ni=False):
  if not _native_timeout_ok(ev,d,eff_max):
   return f"CE-CMD-BOUND-001: unbounded `{lbl}` requires a timeout <= {eff_max}s; wrap with `tool.py run --timeout {min(eff_max,300)} -- <cmd>` (or `timeout {min(eff_max,300)} ...`)."
  return ""
+_BOUND_HEREDOC_EXEC=frozenset({"sh","bash","zsh","dash","ash","ksh","pwsh","powershell","eval","env","sudo","xargs","ssh"})
+def _unescape_hd_bt(body):
+ if "\\" not in body:return body
+ out,i,n=[],0,len(body)
+ while i<n:
+  if body[i]=="\\" and i+1<n and body[i+1] in "\\`$":out.append(body[i+1]);i+=2;continue
+  out.append(body[i]);i+=1
+ return "".join(out)
+def _split_case_clauses(body):
+ clauses,buf,q,i,n=[],[],"",0,len(body)
+ while i<n:
+  ch=body[i]
+  if q=="'":
+   buf.append(ch)
+   if ch=="'":q=""
+   i+=1;continue
+  if q=="$'":
+   buf.append(ch)
+   if ch=="\\" and i+1<n:buf.append(body[i+1]);i+=2;continue
+   if ch=="'":q=""
+   i+=1;continue
+  if q=='"':
+   buf.append(ch)
+   if ch=="\\" and i+1<n:buf.append(body[i+1]);i+=2;continue
+   if ch=='"':q=""
+   i+=1;continue
+  if ch=="\\" and i+1<n:buf.append(ch);buf.append(body[i+1]);i+=2;continue
+  if body[i:i+2]=="$'":q="$'";buf.append("$'");i+=2;continue
+  if ch in ("'",'"'):q=ch;buf.append(ch);i+=1;continue
+  if body[i:i+3]==";;&":
+   clauses.append("".join(buf));buf=[];i+=3;continue
+  if body[i:i+2] in (";;",";&"):
+   clauses.append("".join(buf));buf=[];i+=2;continue
+  if body[i:i+4]=="esac" and (i==0 or not (body[i-1].isalnum() or body[i-1]=="_")) and (i+4==n or not (body[i+4].isalnum() or body[i+4]=="_")):
+   clauses.append("".join(buf));buf=[];i+=4;continue
+  buf.append(ch);i+=1
+ if buf:clauses.append("".join(buf))
+ return clauses
+def _strip_case_pattern(s):
+ q,i,n,saw_inner_open="",0,len(s),False
+ lead_open=s.startswith("(")
+ while i<n:
+  ch=s[i]
+  if q=="'":
+   if ch=="'":q=""
+   i+=1;continue
+  if q=="$'":
+   if ch=="\\" and i+1<n:i+=2;continue
+   if ch=="'":q=""
+   i+=1;continue
+  if q=='"':
+   if ch=="\\" and i+1<n:i+=2;continue
+   if ch=='"':q=""
+   i+=1;continue
+  if ch=="\\" and i+1<n:i+=2;continue
+  if s[i:i+2]=="$'":q="$'";i+=2;continue
+  if ch in ("'",'"'):q=ch;i+=1;continue
+  if ch=="(" and not (lead_open and i==0):saw_inner_open=True
+  if ch==")":
+   return s[i+1:].strip() if not saw_inner_open else s
+  i+=1
+ return s
+def _extract_case_bodies(text):
+ out=[]
+ body=re.sub(r"""\bcase\s+(?:'[^']*'|"[^"]*"|\$'(?:\\.|[^'\\])*'|\S+)\s+in\b""",";;",text)
+ for cl in _split_case_clauses(body):
+  s=cl.strip()
+  if not s:continue
+  s=_strip_case_pattern(s)
+  if s:out.append(s)
+ return out
+def _extract_heredoc_substs(body):
+ found,i,n=[],0,len(body)
+ while i<n:
+  ch=body[i]
+  if ch=="\\" and i+1<n and body[i+1] in "$`\\":i+=2;continue
+  if body[i:i+2]=="$(":
+   j,dp,iq=i+2,1,""
+   while j<n and dp>0:
+    c=body[j]
+    if iq=="'":
+     if c=="'":iq=""
+    elif iq=="$'":
+     if c=="\\" and j+1<n:j+=2;continue
+     if c=="'":iq=""
+    elif c=="\\" and j+1<n:j+=2;continue
+    elif not iq and body[j:j+2]=="$'":iq="$'";j+=2;continue
+    elif c=='"':iq="" if iq=='"' else '"'
+    elif c=="'" and not iq:iq="'"
+    elif not iq:
+     if c=="#" and (j==i+2 or body[j-1] in " \t\r\n;|&(){}"):
+      while j<n and body[j]!="\n":j+=1
+      continue
+     if c=="(":dp+=1
+     elif c==")":dp-=1
+    j+=1
+   if dp==0:
+    seg=body[i+2:j-1]
+    found.append(seg)
+    if re.search(r"\bcase\b",seg):
+     found.extend(_extract_case_bodies(seg))
+     found.extend(_extract_case_bodies(body[j:]))
+    i=j;continue
+   found.append(body[i+2:]);break
+  if ch=="`":
+   j=i+1
+   while j<n:
+    if body[j]=="\\" and j+1<n:j+=2;continue
+    if body[j]=="`":break
+    j+=1
+   if j<n:
+    u=_unescape_hd_bt(body[i+1:j])
+    found.append(u)
+    if "`" in u or "$(" in u:found.extend(_extract_heredoc_substs(u))
+    i=j+1;continue
+   found.append(_unescape_hd_bt(body[i+1:]));break
+  i+=1
+ return found
+def _parse_hd_delim(ln,pos):
+ n=len(ln)
+ strip_tabs=False
+ if pos<n and ln[pos]=="-":strip_tabs=True;pos+=1
+ while pos<n and ln[pos] in " \t":pos+=1
+ parts,quoted,j=[],False,pos
+ while j<n and ln[j] not in " \t\r\n;|&<>()":
+  c=ln[j]
+  if c=="'":
+   quoted=True;j+=1
+   while j<n and ln[j]!="'":parts.append(ln[j]);j+=1
+   if j<n:j+=1
+  elif c=='"':
+   quoted=True;j+=1
+   while j<n and ln[j]!='"':
+    if ln[j]=="\\" and j+1<n and ln[j+1] in '"\\$`':parts.append(ln[j+1]);j+=2;continue
+    parts.append(ln[j]);j+=1
+   if j<n:j+=1
+  elif c=="\\" and j+1<n and ln[j+1] not in "\r\n":
+   quoted=True;parts.append(ln[j+1]);j+=2
+  else:
+   parts.append(c);j+=1
+ return ("".join(parts),strip_tabs,quoted,j)
+def _scan_line_heredocs(ln):
+ specs,q,i,n=[],"",0,len(ln)
+ while i<n:
+  ch=ln[i]
+  if q=="'":
+   if ch=="'":q=""
+   i+=1;continue
+  if q=="$'":
+   if ch=="\\" and i+1<n:i+=2;continue
+   if ch=="'":q=""
+   i+=1;continue
+  if q=='"':
+   if ch=="\\" and i+1<n:i+=2;continue
+   if ch=='"':q=""
+   i+=1;continue
+  if ch=="\\" and i+1<n:i+=2;continue
+  if ln[i:i+2]=="$'":q="$'";i+=2;continue
+  if ch in ("'",'"'):q=ch;i+=1;continue
+  if ch=="#" and (i==0 or ln[i-1] in " \t;|&(){}"):break
+  if ln[i:i+2]=="<<" and ln[i:i+3]!="<<<":
+   delim,strip_tabs,quoted,end_j=_parse_hd_delim(ln,i+2)
+   if delim:
+    specs.append((delim,strip_tabs,quoted))
+    i=end_j;continue
+  i+=1
+ return specs
+def _line_ends_with_continuation(ln):
+ s=_strip_unquoted_comments(ln).rstrip("\r\n")
+ if not s.endswith("\\"):return False
+ q,i,n="",0,len(s)
+ while i<n:
+  ch=s[i]
+  if q=="'":
+   if ch=="'":q=""
+   i+=1;continue
+  if q=="$'":
+   if ch=="\\" and i+1<n:i+=2;continue
+   if ch=="'":q=""
+   i+=1;continue
+  if q=='"':
+   if ch=="\\" and i+1<n:i+=2;continue
+   if ch=='"':q=""
+   i+=1;continue
+  if ch=="\\" and i+1<n:i+=2;continue
+  if s[i:i+2]=="$'":q="$'";i+=2;continue
+  if ch in ("'",'"'):q=ch;i+=1;continue
+  i+=1
+ if q in ("'","$'"):return False
+ bs=0
+ for ch in reversed(s):
+  if ch=="\\":bs+=1
+  else:break
+ return bs%2==1
+def _heredoc_exec_kind(ln):
+ cleaned=_strip_unquoted_comments(ln)
+ kind=""
+ for seg in _split_bound_segments(cleaned):
+  s,_=_unwrap_grouping(seg)
+  while s and (m:=_BOUND_RE_KW.match(s)):
+   s,_=_unwrap_grouping(s[m.end():].lstrip())
+  if not s:continue
+  try:toks=shlex.split(s)
+  except ValueError:toks=s.split()
+  core=_strip_cmd_prefix(toks)
+  if not core:continue
+  hd=_strip_exe(core[0])
+  if hd in _BOUND_HEREDOC_EXEC:return "shell"
+  if _BOUND_RE_PY.match(hd):kind="python"
+ return kind
+def _strip_heredocs(text):
+ if "<<" not in text:return text,[]
+ lines=text.splitlines(keepends=True)
+ out,extra,i,n=[],[],0,len(lines)
+ while i<n:
+  hdr_lines=[lines[i]]
+  i+=1
+  while _line_ends_with_continuation(hdr_lines[-1]) and i<n:
+   hdr_lines[-1]=hdr_lines[-1].rstrip("\r\n")[:-1]
+   hdr_lines.append(lines[i])
+   i+=1
+  ln="".join(hdr_lines)
+  specs=_scan_line_heredocs(ln)
+  exec_kind=_heredoc_exec_kind(ln) if specs else ""
+  out.append(ln)
+  for delim,strip_tabs,quoted in specs:
+   body_lines,matched=[],False
+   while i<n:
+    bln=lines[i]
+    cand=bln.rstrip("\r\n")
+    if strip_tabs:cand=cand.lstrip("\t")
+    i+=1
+    if cand==delim:matched=True;break
+    body_lines.append(bln)
+   if not matched:
+    out.extend(body_lines)
+    continue
+   body="".join(body_lines)
+   if exec_kind=="shell" and body.strip():
+    extra.append(body)
+   elif exec_kind=="python" and _BOUND_RE_PY_TEST.search(body):
+    extra.append("pytest")
+   elif not quoted and body:
+    extra.extend(_extract_heredoc_substs(body))
+ return "".join(out),extra
 def _check_cmd_bound(ev,tn,d,raw_cmds,cwd):
  if not raw_cmds or str(tn or "").strip().casefold() not in _BOUND_TOOLS or _is_bound_exempt(ev,d):return ""
  for raw in raw_cmds:
   if not isinstance(raw,str) or not raw.strip():continue
-  cleaned=_strip_unquoted_comments(raw)
+  no_hd,hd_extra=_strip_heredocs(raw)
+  cleaned=_strip_unquoted_comments(no_hd)
   ps_bounded=bool(_BOUND_RE_PS.search(_strip_quoted_literals(cleaned)))
+  for sub_c in hd_extra:
+   sub_clean=_strip_unquoted_comments(sub_c)
+   for seg in _split_bound_segments(sub_clean):
+    if (r:=_check_bound_segment(ev,d,seg,cwd,1,False,False)):return r
   for seg in _split_bound_segments(cleaned):
    if (r:=_check_bound_segment(ev,d,seg,cwd,0,ps_bounded,False)):return r
  return ""
