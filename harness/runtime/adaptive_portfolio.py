@@ -1,6 +1,6 @@
 """Adaptive residual sieve, bounded portfolio, and 3-stage cascade evaluator."""
 from __future__ import annotations
-import argparse, hashlib, json, math, os, posixpath, re, stat, tempfile
+import argparse, hashlib, json, math, os, posixpath, re, stat
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path

@@ -590,6 +590,7 @@ def render_hidpi_module(layers: list[tuple[str, list]]) -> str:
         '"""5-tier Caliber v2.0 HiDPI emblem data delegating to ce_ui_ignition (generated)."""',
         "from __future__ import annotations",
         "import base64",
+        "import os",
         "from pathlib import Path",
         "from typing import Mapping",
         'CALIBER_GEOMETRY = "caliber-v1"',
@@ -617,7 +618,7 @@ def render_hidpi_module(layers: list[tuple[str, list]]) -> str:
             "def render_iterm2() -> str:",
             "    return _ignition().encode_iterm2_image(base64.b64decode(EMBLEM_PNG_B64), width=9)",
             "def render_sixel() -> str:",
-            "    return _ignition().encode_sixel_stub(compact_header=True)",
+            '    return _ignition().encode_sixel_stub(compact_header=True, raster_band="#0!32~-#1!10~#2!12~#3!10~")',
             "def render_quadrant24(environ: Mapping[str, str] | None = None, *, dark_bg: bool | None = None) -> str:",
             '    return "\\n".join(_ignition().render_quadrant_theme_grid(QUADRANT_GRID, _FG, environ=environ, dark_bg=dark_bg))',
             "def render_emblem(environ: Mapping[str, str] | None = None, *, tier: str | None = None, stream: object | None = None, tty: bool | None = None) -> str:",
@@ -628,9 +629,9 @@ def render_hidpi_module(layers: list[tuple[str, list]]) -> str:
             '    if chosen == "sixel": return render_sixel()',
             '    if chosen == "quadrant24": return render_quadrant24(environ=environ)',
             "    from runtime import ce_ui",
-            "    env = environ or {}",
+            "    env = os.environ if environ is None else environ",
             '    is_tty = ig._stream_tty(stream) if tty is None else bool(tty)',
-            '    disabled = bool(not is_tty or env.get("NO_COLOR") or env.get("TERM") == "dumb" or env.get("CHAOS_ENGINE_COLOR") == "never" or env.get("CI"))',
+            '    disabled = bool(not is_tty or env.get("NO_COLOR") or env.get("TERM") == "dumb" or env.get("CHAOS_ENGINE_COLOR") == "never" or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1")',
             '    return "\\n".join(ce_ui.paint_mark_lines(ce_ui.BRAND_MARK_WIDE, level="none" if disabled else "16"))',
         ]
     )

@@ -82,7 +82,9 @@ def _sibling_module(name: str, cache_key: str):
     module = _ce_load_module(cache_key, path)
     return module
 def _atomic_write_json(path: Path, payload: dict) -> None:
-    _sibling_module("atomic_io.py", "_ce_arch_esc_atomic_io").atomic_write_json(path, payload)
+    aio = _sibling_module("atomic_io.py", "_ce_arch_esc_atomic_io")
+    if aio is None: raise ImportError("atomic_io.py unavailable")
+    aio.atomic_write_json(path, payload)
 def _architect_intake():
     return _sibling_module("architect_intake.py", "_ce_arch_esc_intake")
 def load_streak(project: Path, session_id: str) -> dict:

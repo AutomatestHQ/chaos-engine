@@ -7,7 +7,6 @@ import re
 import subprocess  # nosec B404 - fixed read-only git rev-parse argv, no shell.
 from pathlib import Path
 from typing import Any
-from runtime import atomic_io
 PILLAR_FILES: dict[str, str] = {
     "invariant": "invariants-and-contracts.md",
     "architecture": "ecosystem-architecture.md",
@@ -120,6 +119,7 @@ def _atomic_write_text(path: Path, text: str) -> None:
         raise ValueError(f"refusing to write through symlink: {path}")
     if path.parent.is_symlink():
         raise ValueError(f"refusing to write inside symlinked directory: {path.parent}")
+    from runtime import atomic_io
     atomic_io.atomic_write_text(path, text)
 def distill_retro_findings(
     findings: list[dict[str, Any] | str],

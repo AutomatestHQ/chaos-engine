@@ -695,25 +695,18 @@ def _safe_write_failure_file(path: Path, text: str, *, stop: Path | None = None)
     cur = Path(os.path.abspath(str(path)))
     lim = Path(os.path.abspath(str(stop))) if stop is not None else None
     for _ in range(32):
-        if lim is not None and cur == lim:
-            break
-        if _is_link_or_junction(cur):
-            raise PermissionError(f"Refusing symlink/junction path: {cur}")
-        if cur.parent == cur:
-            break
+        if lim is not None and cur == lim: break
+        if _is_link_or_junction(cur): raise PermissionError(f"Refusing symlink/junction path: {cur}")
+        if cur.parent == cur: break
         cur = cur.parent
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{_secrets.token_hex(6)}")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(str(tmp), flags, 0o600)
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh: fh.write(text)
     except BaseException:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
+        try: tmp.unlink()
+        except OSError: pass
         raise
     os.replace(tmp, path)
 
@@ -1370,32 +1363,23 @@ _CALIBER_QUAD_GRID = (
 
 
 def _caliber_dark_bg(environ=None) -> bool:
-    e = _environ(environ)
-    t = (e.get("CHAOS_ENGINE_THEME") or "").strip().casefold()
+    e = _environ(environ); t = (e.get("CHAOS_ENGINE_THEME") or "").strip().casefold()
     if t in {"light", "dark"}: return t == "dark"
-    tail = (e.get("COLORFGBG") or "").rsplit(";", 1)[-1].strip()
-    return not (tail.isdigit() and (int(tail) == 7 or 9 <= int(tail) <= 15))
+    b = (e.get("COLORFGBG") or "").rsplit(";", 1)[-1].strip()
+    return not (b.isascii() and b.isdigit() and (int(b) == 7 or 9 <= int(b) <= 15))
 def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False) -> int:
     env = _environ(environ)
-    if not tty or not terminal_color_enabled(tty=tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1":
-        return 5
-    if (caps := load_hidpi_caps(environ=env, probe=False)) is not None:
-        return int(caps.tier)
-    in_tmux, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "")
-    if not in_tmux and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"):
-        return 1
-    if not in_tmux and prog in {"iTerm.app", "WezTerm"}:
-        return 2
-    if "sixel" in term or prog == "mlterm":
-        return 3
+    if not tty or not terminal_color_enabled(tty=tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1": return 5
+    if (caps := load_hidpi_caps(environ=env, probe=False)) is not None: return int(caps.tier)
+    tm, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "")
+    if not tm and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"): return 1
+    if not tm and prog in {"iTerm.app", "WezTerm"}: return 2
+    if "sixel" in term or prog == "mlterm": return 3
     return 4 if ((env.get("COLORTERM") or "").casefold() in {"truecolor", "24bit"} or env.get("WT_SESSION") is not None) else 5
 def render_caliber_hidpi_emblem(*, tier: int = 4, environ=None, dark_bg: bool | None = None) -> list[str]:
-    if tier == 1:
-        return [f"\x1b_Ga=T,f=100,q=2,C=1,c=9,m=0;{_CALIBER_PNG_B64}\x1b\\"]
-    if tier == 2:
-        return [f"\x1b]1337;File=inline=1;width=9;preserveAspectRatio=1:{_CALIBER_PNG_B64}\x07"]
-    if tier == 3:
-        return ["\x1bP0;1;q#0;2;100;100;100#1;2;32;39;47#2;2;0;20;36#3;2;77;9;16#0!32~-#1!10~#2!12~#3!10~\x1b\\"]
+    if tier == 1: return [f"\x1b_Ga=T,f=100,q=2,C=1,c=9,m=0;{_CALIBER_PNG_B64}\x1b\\"]
+    if tier == 2: return [f"\x1b]1337;File=inline=1;width=9;preserveAspectRatio=1:{_CALIBER_PNG_B64}\x07"]
+    if tier == 3: return ["\x1bP0;1;q#0;2;100;100;100#1;2;32;39;47#2;2;0;20;36#3;2;77;9;16#0!32~-#1!10~#2!12~#3!10~\x1b\\"]
     if tier == 4:
         bg = "" if (_caliber_dark_bg(environ) if dark_bg is None else dark_bg) else "\x1b[48;2;255;255;255m"
         return ["".join(f"{bg}{_CALIBER_QUAD_FG[m]}{g}\x1b[0m" if m in _CALIBER_QUAD_FG else (f"{bg}{g}\x1b[0m" if bg else g) for g, m in zip(gs, ms)) for gs, ms in _CALIBER_QUAD_GRID]

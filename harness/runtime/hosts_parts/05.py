@@ -1368,9 +1368,8 @@ def _store_receipt_blobs(project: Path, blobs: dict[str, bytes]) -> None:
    if hashlib.sha256(current).hexdigest() != digest:
     raise ValueError("ChaosEngine host receipt blob collision")
    continue
-  temporary = root / f".{digest}.tmp"
-  temporary.write_bytes(raw)
-  temporary.replace(path)
+  from runtime import atomic_io
+  atomic_io.atomic_write_bytes(path, raw, fsync=False)
 def _compact_receipt_images(project: Path, receipt: dict[str, object]) -> dict[str, object]:
  """Copy a receipt and externalize before/after bodies. The caller dict stays fat."""
  compact = dict(receipt)

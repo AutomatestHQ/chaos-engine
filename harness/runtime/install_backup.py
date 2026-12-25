@@ -588,13 +588,9 @@ def record_created_hashes(backup_dir: Path, project: Path | None = None) -> None
     if changed:
         atomic_write_text(manifest_path, json.dumps(doc, indent=2, sort_keys=True) + "\n")
 def _restore_file_from_backup(backup_file: Path, dest: Path, mode: int | None) -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_name(f".{dest.name}.restore.{os.getpid()}")
-    shutil.copy2(backup_file, tmp)
-    if mode is not None:
-        try: os.chmod(tmp, mode)
-        except OSError: pass
-    os.replace(tmp, dest)
+    from runtime import atomic_io
+    m = stat.S_IMODE(backup_file.stat().st_mode) if mode is None else mode
+    atomic_io.atomic_write_bytes(dest, backup_file.read_bytes(), fsync=False, mode=m)
 def _copytree_hardened(src: Path, dst: Path) -> None:
     """Copy *src* directory to *dst*, falling back to dereferenced copy on Windows symlink OSError."""
     try:

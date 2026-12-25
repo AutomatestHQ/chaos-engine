@@ -1100,19 +1100,12 @@ def _evict_tarball(commit: str) -> None:
 
 
 def _store_tarball(commit: str, data: bytes) -> None:
- directory = _tarball_cache_dir()
- directory.mkdir(parents=True, exist_ok=True)
- temporary = directory / f"{commit}.tar.gz.tmp"
- final = directory / f"{commit}.tar.gz"
- temporary.write_bytes(data)
- os.replace(temporary, final)
- (directory / f"{commit}.sha256").write_text(
- hashlib.sha256(data).hexdigest() + "\n", encoding="utf-8"
- )
- kept = sorted(directory.glob("*.tar.gz"), key=lambda item: item.stat().st_mtime, reverse=True)
- for old in kept[3:]:
-  old.unlink(missing_ok=True)
-  (directory / f"{old.name[:-7]}.sha256").unlink(missing_ok=True)
+ d = _tarball_cache_dir(); d.mkdir(parents=True, exist_ok=True)
+ tmp = d / f"{commit}.tar.gz.tmp"
+ tmp.write_bytes(data); os.replace(tmp, d / f"{commit}.tar.gz")
+ (d / f"{commit}.sha256").write_text(hashlib.sha256(data).hexdigest() + "\n", encoding="utf-8")
+ for old in sorted(d.glob("*.tar.gz"), key=lambda i: i.stat().st_mtime, reverse=True)[3:]:
+  old.unlink(missing_ok=True); (d / f"{old.name[:-7]}.sha256").unlink(missing_ok=True)
 
 
 def _extract_verified_tarball(

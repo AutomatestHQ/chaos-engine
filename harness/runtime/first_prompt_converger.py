@@ -106,7 +106,9 @@ def _stamp_path(project: Path) -> Path:
 def _atomic_write_text(path: Path, text: str, *, stop: Path | None = None) -> None:
     if _has_link_in_chain(path, stop) or _has_link_in_chain(path.parent, stop):
         raise PermissionError(f"Refusing to write symlink/junction path: {path}")
-    _load_sibling("atomic_io").atomic_write_text(path, text, fsync=False)
+    aio = _load_sibling("atomic_io")
+    if aio is None: raise ImportError("atomic_io.py unavailable")
+    aio.atomic_write_text(path, text, fsync=False)
 
 
 def _current_key(project: Path, *, version: str = "", commit: str = "") -> dict[str, str]:

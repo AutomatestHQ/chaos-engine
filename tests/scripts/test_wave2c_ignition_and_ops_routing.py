@@ -377,6 +377,12 @@ class Ws1aIgnitionThemeRsiTests(unittest.TestCase):
   self.assertEqual("light", ce_ui_ignition.resolve_theme_mode({"COLORFGBG": "0;15"}))
   self.assertEqual("dark", ce_ui_ignition.resolve_theme_mode({"COLORFGBG": "15;0"}))
   self.assertEqual("light", ce_ui_ignition.resolve_theme_mode({"CHAOS_ENGINE_THEME": "light", "COLORFGBG": "15;0"}))
+  self.assertEqual("dark", ce_ui_ignition.resolve_theme_mode({"COLORFGBG": "0;\u00b2"}))
+  with mock.patch.dict(os.environ, {"NO_COLOR": "1"}, clear=False):
+   self.assertNotIn("\x1b", ce_ui_hidpi.render_emblem(tty=True))
+  self.assertNotIn("\x1b", ce_ui_hidpi.render_emblem(environ={"CHAOS_ENGINE_JSON": "1"}, tty=True))
+  self.assertIn("#0!32~", ce_ui_hidpi.render_sixel())
+  self.assertIn("size=", ce_ui_hidpi.render_iterm2())
   self.assertNotIn("48;2;255;255;255m", ce_ui_hidpi.render_quadrant24(environ={"COLORFGBG": "15;0"}))
   self.assertIn("48;2;255;255;255m", ce_ui_hidpi.render_quadrant24(environ={"COLORFGBG": "0;15"}))
   self.assertNotIn("48;2;255;255;255m", "\n".join(ce_ui.render_caliber_hidpi_emblem(tier=4, environ={"COLORFGBG": "15;0"})))
@@ -401,6 +407,10 @@ class Ws1aIgnitionThemeRsiTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as td:
    base = Path(td)
    target = base / "secret.txt"
+   atomic_io.atomic_write_text(target, "a\r\nb\r\n", fsync=False)
+   self.assertEqual(b"a\nb\n", target.read_bytes())
+   atomic_io.atomic_write_text(target, "a\r\nb\r\n", fsync=False, newline="")
+   self.assertEqual(b"a\r\nb\r\n", target.read_bytes())
    atomic_io.atomic_write_text(target, "ok\n", fsync=False)
    self.assertEqual("ok\n", target.read_text(encoding="utf-8"))
    if os.name != "nt":
@@ -424,6 +434,10 @@ class Ws1aIgnitionThemeRsiTests(unittest.TestCase):
      shim_txt = managed.read_text(encoding="utf-8")
      self.assertIn("delegation", shim_txt)
      self.assertIn("ENTRY=tool.py", shim_txt)
+     self.assertIn("_read_commit", shim_txt)
+     (data / "user-receipt.json").write_text(json.dumps({"commit": "../../evil"}), encoding="utf-8")
+     bad = subprocess.run([str(managed), "tool", "entry"], capture_output=True, text=True, check=False)
+     self.assertNotEqual(0, bad.returncode)
    denied_repo = DGATE.writer_block("spawn_subagent", {"subagent_type": "implementer", "prompt": "Edit x.py."}, (), ROOT, now=1_000.0) or ""
    self.assertIn("python3 harness/tool.py delegation record", denied_repo)
    denied_bare = DGATE.writer_block("spawn_subagent", {"subagent_type": "implementer", "prompt": "Edit x.py."}, (), base, now=1_000.0) or ""

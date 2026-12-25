@@ -706,21 +706,14 @@ class InstallReporter:
   term_ok = self.cursor and self._env.get("TERM") != "dumb" and not self._env.get("CI") and self._env.get("CHAOS_ENGINE_JSON") != "1"
   osc_on = term_ok and not self._env.get("NO_COLOR")
   pct = min(99, max(1, int(len(self.completed_operations) * 100 / max(1, len(operations))))) if len(self.completed_operations) < len(operations) else 100
-  frame_parts: list[str] = []
-  if osc_on:
-   frame_parts.append(caliber_osc94_progress(pct, enabled=True))
-   self._progress_shown = True
-  if self.cursor and self._lines:
-   frame_parts.append(f"\x1b[{self._lines}F")
-  suffix = "\x1b[K" if self.cursor else ""
-  frame_parts.append("\n".join(line + suffix for line in lines) + "\n")
-  if self.cursor:
-   frame_parts.append("\x1b[J")
-  self.stream.write(caliber_sync_wrap("".join(frame_parts), enabled=term_ok))
-  if self.cursor:
-   self._install_stderr_proxy()
-  self.stream.flush()
-  self._lines = len(lines)
+  fp = [caliber_osc94_progress(pct, enabled=True)] if osc_on else []
+  if osc_on: self._progress_shown = True
+  if self.cursor and self._lines: fp.append(f"\x1b[{self._lines}F")
+  sfx = "\x1b[K" if self.cursor else ""
+  fp.append("\n".join(line + sfx for line in lines) + "\n" + ("\x1b[J" if self.cursor else ""))
+  self.stream.write(caliber_sync_wrap("".join(fp), enabled=term_ok))
+  if self.cursor: self._install_stderr_proxy()
+  self.stream.flush(); self._lines = len(lines)
 
  def success(
  self,

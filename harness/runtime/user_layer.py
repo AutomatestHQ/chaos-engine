@@ -624,10 +624,17 @@ def write_current_forwarders(data_root: Path) -> tuple[Path, Path]:
 def _windows_shim_py() -> str:
     """Standalone walker. ``--migrate-to-user`` bypasses project install.py to payload bootstrap.py."""
     return (
-        "import json, os, subprocess, sys\n"
+        "import json, os, re, subprocess, sys\n"
         "from pathlib import Path\n"
         "root = Path(__file__).resolve().parents[1]\n"
         "argv = list(sys.argv[1:])\n"
+        "def _pay():\n"
+        "    c = str(json.loads((root / 'user-receipt.json').read_text(encoding='utf-8')).get('commit') or '')\n"
+        "    if not re.fullmatch(r'[0-9a-fA-F]{7,40}', c): raise SystemExit('invalid receipt commit')\n"
+        "    base = (root / 'payload').resolve()\n"
+        "    p = (base / c).resolve()\n"
+        "    if not p.is_relative_to(base): raise SystemExit('receipt commit escapes payload')\n"
+        "    return p\n"
         "env_mig = os.environ.get('CHAOS_ENGINE_MIGRATE_TO_USER', '').strip().casefold() in {'1', 'true', 'yes'}\n"
         "if '--migrate-to-user' in argv or (env_mig and (not argv or argv[0] == 'install' or argv[0].startswith('-'))):\n"
         "    if argv and argv[0] == 'install':\n"
@@ -638,8 +645,7 @@ def _windows_shim_py() -> str:
         "        argv.extend(['--repository', 'AutomatestHQ/chaos-engine'])\n"
         "    if '--project' not in argv and not any(a.startswith('--project=') for a in argv):\n"
         "        argv.extend(['--project', str(Path.cwd())])\n"
-        "    receipt = json.loads((root / 'user-receipt.json').read_text(encoding='utf-8'))\n"
-        "    pay = root / 'payload' / receipt['commit']\n"
+        "    pay = _pay()\n"
         "    boot = pay / 'bootstrap.py' if (pay / 'bootstrap.py').is_file() else pay / 'installer' / 'bootstrap.py'\n"
         "    raise SystemExit(subprocess.call([sys.executable, str(boot), *argv]))\n"
         "entry = 'install.py'\n"
@@ -651,7 +657,7 @@ def _windows_shim_py() -> str:
         "    cand = d / '.chaos-engine' / entry\n"
         "    if cand.is_file():\n"
         "        raise SystemExit(subprocess.call([sys.executable, str(cand), *argv]))\n"
-        "pay = root / 'payload' / json.loads((root / 'user-receipt.json').read_text(encoding='utf-8'))['commit']\n"
+        "pay = _pay()\n"
         "if entry == 'tool.py':\n"
         "    os.environ['CHAOS_ENGINE_USER_PAYLOAD'] = str(pay)\n"
         "    os.environ.setdefault('CHAOS_ENGINE_PROJECT_DIR', str(cwd))\n"
@@ -663,24 +669,29 @@ def _stale_local_cli_stub(managed_shim: Path) -> Path | None:
         return None
     cand = home_dir() / ".local" / "bin" / "chaosengine-harness"
     try:
-        if not cand.is_file() or _is_link_or_junction(cand) or cand.resolve() == managed_shim.resolve():
+        if _is_link_or_junction(cand.parent) or not cand.is_file() or _is_link_or_junction(cand) or cand.resolve() == managed_shim.resolve():
             return None
         raw = cand.read_bytes()[:4096]
     except OSError:
         return None
-    if b"chaosengine_harness" in raw and b"user-receipt.json" not in raw:
+    first = raw.splitlines()[0].lower() if raw else b""
+    if raw.startswith(b"#!") and b"python" in first and b"chaosengine_harness" in raw and (b"import " in raw or b"from " in raw) and b"user-receipt.json" not in raw:
         return cand
     return None
+def _write_exec_if_changed(path: Path, raw: bytes) -> bool:
+    try:
+        if path.is_file() and not _is_link_or_junction(path) and path.read_bytes() == raw and (path.stat().st_mode & 0o777) == 0o755:
+            return False
+    except OSError:
+        pass
+    from runtime import atomic_io
+    atomic_io.atomic_write_bytes(path, raw, mode=0o755)
+    return True
 def _heal_stale_local_cli_stub(managed_shim: Path) -> Path | None:
     stale_stub = _stale_local_cli_stub(managed_shim)
-    if stale_stub is None or _is_link_or_junction(stale_stub):
-        return None
+    if stale_stub is None or _is_link_or_junction(stale_stub) or _is_link_or_junction(stale_stub.parent): return None
     fwd = f"#!/bin/sh\nexec {shlex.quote(str(managed_shim))} \"$@\"\n".encode("utf-8")
-    if write_if_changed(stale_stub, fwd):
-        if os.name != "nt":
-            stale_stub.chmod(0o755)
-        return stale_stub
-    return None
+    return stale_stub if _write_exec_if_changed(stale_stub, fwd) else None
 def _write_shim(data: Path) -> Path:
     destination_dir = data / "bin"
     destination_dir.mkdir(parents=True, exist_ok=True)
@@ -719,11 +730,15 @@ case "${{CHAOS_ENGINE_MIGRATE_TO_USER:-}}" in
     fi
     ;;
 esac
+_read_commit() {{
+  "$PY" -c 'import json,re,sys; from pathlib import Path; r=Path(sys.argv[1]); c=str(json.load(open(r/"user-receipt.json",encoding="utf-8")).get("commit") or ""); assert re.fullmatch(r"[0-9a-fA-F]{{7,40}}",c); b=(r/"payload").resolve(); p=(b/c).resolve(); assert p.is_relative_to(b); print(c)' "$ROOT"
+}}
 if [ "$migrate" -eq 1 ]; then
   if [ "$#" -gt 0 ] && [ "$1" = "install" ]; then
     shift
   fi
-  COMMIT=$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["commit"])' "$ROOT/user-receipt.json")
+  COMMIT=$(_read_commit)
+  case "$COMMIT" in ''|*[!0-9a-fA-F]*) echo "invalid receipt commit" >&2; exit 1 ;; esac
   BOOT="$ROOT/payload/$COMMIT/bootstrap.py"
   if [ ! -f "$BOOT" ]; then
     BOOT="$ROOT/payload/$COMMIT/installer/bootstrap.py"
@@ -749,16 +764,15 @@ while [ "$dir" != "/" ]; do
   fi
   dir=$(dirname "$dir")
 done
-COMMIT=$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["commit"])' "$ROOT/user-receipt.json")
+COMMIT=$(_read_commit)
+case "$COMMIT" in ''|*[!0-9a-fA-F]*) echo "invalid receipt commit" >&2; exit 1 ;; esac
 if [ "$ENTRY" = "tool.py" ]; then
   export CHAOS_ENGINE_USER_PAYLOAD="$ROOT/payload/$COMMIT"
   export CHAOS_ENGINE_PROJECT_DIR="${{CHAOS_ENGINE_PROJECT_DIR:-$PWD}}"
 fi
 exec "$PY" "$ROOT/payload/$COMMIT/$ENTRY" "$@"
 """
-    changed = write_if_changed(destination, text.encode("utf-8"))
-    if changed or (destination.stat().st_mode & 0o777) != 0o755:
-        destination.chmod(0o755)
+    _write_exec_if_changed(destination, text.encode("utf-8"))
     return destination
 _HOST_ALIASES = {"agy": "antigravity"}
 def _cursor_has_fail_closed(path: Path) -> bool:

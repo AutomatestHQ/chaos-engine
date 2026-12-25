@@ -104,7 +104,9 @@ def _sha256_short(path: Path, *, max_bytes: int = _MAX_HASH_BYTES) -> str:
 def _atomic_write(path: Path, text: str, *, stop: Path | None = None) -> None:
     if _has_link_in_chain(path, stop) or _has_link_in_chain(path.parent, stop):
         raise PermissionError(f"Refusing to overwrite symlink/junction: {path}")
-    _load_sibling("atomic_io").atomic_write_text(path, text, fsync=False)
+    aio = _load_sibling("atomic_io")
+    if aio is None: raise ImportError("atomic_io.py unavailable")
+    aio.atomic_write_text(path, text, fsync=False)
 
 
 def _state_dir() -> Path:

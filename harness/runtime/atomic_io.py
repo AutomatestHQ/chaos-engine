@@ -210,7 +210,10 @@ def atomic_write_bytes(path: Path, data: bytes, *, fsync: bool = True, seal_ance
             tmp.unlink(missing_ok=True)
 def atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8", fsync: bool = True, seal_ancestors: bool = False, mode: int = 0o600, newline: str | None = "\n") -> None:
     """Write text atomically (O_CREAT|O_EXCL|O_NOFOLLOW, os.replace, dir fsync)."""
-    del newline
+    if newline != "":
+        norm = text.replace("\r\n", "\n").replace("\r", "\n")
+        sep = os.linesep if newline is None else newline
+        text = norm if sep == "\n" else norm.replace("\n", sep)
     atomic_write_bytes(path, text.encode(encoding), fsync=fsync, seal_ancestors=seal_ancestors, mode=mode)
 def atomic_write_json(path: Path, payload: object, *, indent: int | None = 2, sort_keys: bool = True, fsync: bool = True, seal_ancestors: bool = False, mode: int = 0o600) -> None:
     """Serialize JSON with a trailing newline and write it atomically."""

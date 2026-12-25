@@ -6,10 +6,9 @@ import hashlib
 import json
 import os
 import re
-import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
-from runtime import atomic_io, explore, user_overlay
+from runtime import explore, user_overlay
 _KIND_DIRS = {
     "domain": "domain",
     "entity": "entities",
@@ -58,6 +57,7 @@ _TEST_NAME_PATTERNS = (
     re.compile(r'(?m)^\s*Scenario(?:\s+Outline)?:\s*(.+)$'),
 )
 def _atomic_write(path: Path, text: str) -> None:
+    from runtime import atomic_io
     atomic_io.atomic_write_text(path, text)
 def _slugify(title: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-")

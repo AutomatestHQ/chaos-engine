@@ -1354,35 +1354,10 @@ def _write_kmw_prefs(project: Path, *, init_kg: bool, init_memory: bool) -> None
   writer(prefs_path, payload)
   return
  import stat
- existing_mode: int | None = None
- try:
-  st = os.lstat(prefs_path)
-  if stat.S_ISREG(st.st_mode):
-   existing_mode = stat.S_IMODE(st.st_mode) & 0o777
- except FileNotFoundError:
-  pass
- mode = 0o644 if existing_mode is None else existing_mode
- tmp = state_dir / f".kmw-prefs.json.{os.getpid()}.{secrets.token_hex(6)}.tmp"
- flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
- fd = os.open(tmp, flags, mode)
- try:
-  try:
-   if existing_mode is not None and hasattr(os, "fchmod"):
-    os.fchmod(fd, existing_mode)
-   handle = os.fdopen(fd, "w", encoding="utf-8", newline="")
-  except BaseException:
-   os.close(fd)
-   raise
-  with handle:
-   handle.write(payload)
-  os.replace(tmp, prefs_path)
- except BaseException:
-  try:
-   if tmp.exists():
-    tmp.unlink()
-  except OSError:
-   pass
-  raise
+ try: st = os.lstat(prefs_path); mode = stat.S_IMODE(st.st_mode) & 0o777 if stat.S_ISREG(st.st_mode) else 0o644
+ except FileNotFoundError: mode = 0o644
+ from runtime import atomic_io
+ atomic_io.atomic_write_text(prefs_path, payload, fsync=False, mode=mode, newline="")
 _install_with_dependencies_body = install_with_dependencies
 def _lifted_install_with_dependencies(project, *args, **kwargs):
  """Install into the given directory, then run the dependency install."""

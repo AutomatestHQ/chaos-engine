@@ -302,7 +302,7 @@ def file_access_guard(tool_name: str, tool_input: object, cwd: Path, session_id:
                 pass
     return ""
 def main(argv: list[str] | None = None) -> int:
-    import argparse, sys
+    import argparse
     p = argparse.ArgumentParser(prog="tool.py recall")
     p.add_argument("--session", required=True)
     p.add_argument("--kind", default="")

@@ -9,7 +9,6 @@ import os
 import re
 import subprocess  # nosec B404 - fixed list-form GitHub CLI calls, never a shell.
 import sys
-import tempfile
 import threading
 import time
 from pathlib import Path

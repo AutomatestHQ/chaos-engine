@@ -14,7 +14,6 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
-from runtime import atomic_io
 SCHEMA_VERSION = 1
 OP_PRIORITY = ("DELETE", "REWRITE", "MOVE_TO_REFERENCE", "ADD")
 MAX_OPS = 4
@@ -201,6 +200,7 @@ def accept_candidate(
     _save(document, project)
     return destination
 def _atomic_write_0600(path: Path, text: str) -> Path:
+    from runtime import atomic_io
     atomic_io.atomic_write_text(path, text)
     return path
 def record_rejected_edit(entry: dict[str, Any], *, project: Path | None = None) -> Path:

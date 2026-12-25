@@ -28,7 +28,6 @@ class _LazyPattern:
     def __getattr__(self, name):
         return getattr(self._get(), name)
 from pathlib import Path
-from runtime import atomic_io
 import sys
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
@@ -448,6 +447,7 @@ def escalation_path(project: Path, session_id: str) -> Path:
         / f"{_safe(session_id)}.escalation.json"
     )
 def _atomic_write_json(path: Path, payload: dict) -> None:
+    from runtime import atomic_io
     atomic_io.atomic_write_json(path, payload)
 def mark_escalation(
     project: Path,
