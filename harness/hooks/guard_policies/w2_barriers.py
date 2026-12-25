@@ -716,6 +716,18 @@ def _unescape_hd_bt(body):
   if body[i]=="\\" and i+1<n and body[i+1] in "\\`$":out.append(body[i+1]);i+=2;continue
   out.append(body[i]);i+=1
  return "".join(out)
+def _extract_case_bodies(text):
+ out=[]
+ m_in=re.search(r"\bin\b",text)
+ body=text[m_in.end():] if m_in else text
+ for cl in re.split(r";;[&]?|;&|\besac\b",body):
+  s=cl.strip()
+  if not s:continue
+  if ")" in s:
+   pos=s.find(")")
+   if "(" not in s[:pos] or s.lstrip().startswith("("):s=s[pos+1:].strip()
+  if s:out.append(s)
+ return out
 def _extract_heredoc_substs(body):
  found,i,n=[],0,len(body)
  while i<n:
@@ -740,7 +752,9 @@ def _extract_heredoc_substs(body):
    if dp==0:
     seg=body[i+2:j-1]
     found.append(seg)
-    if re.search(r"\bcase\b",seg):found.append(body[i+2:])
+    if re.search(r"\bcase\b",seg):
+     found.extend(_extract_case_bodies(seg))
+     found.extend(_extract_case_bodies(body[j:]))
     i=j;continue
    found.append(body[i+2:]);break
   if ch=="`":
@@ -807,8 +821,27 @@ def _scan_line_heredocs(ln):
   i+=1
  return specs
 def _line_ends_with_continuation(ln):
- s=ln.rstrip("\r\n")
+ s=_strip_unquoted_comments(ln).rstrip("\r\n")
  if not s.endswith("\\"):return False
+ q,i,n="",0,len(s)
+ while i<n:
+  ch=s[i]
+  if q=="'":
+   if ch=="'":q=""
+   i+=1;continue
+  if q=="$'":
+   if ch=="\\" and i+1<n:i+=2;continue
+   if ch=="'":q=""
+   i+=1;continue
+  if q=='"':
+   if ch=="\\" and i+1<n:i+=2;continue
+   if ch=='"':q=""
+   i+=1;continue
+  if ch=="\\" and i+1<n:i+=2;continue
+  if s[i:i+2]=="$'":q="$'";i+=2;continue
+  if ch in ("'",'"'):q=ch;i+=1;continue
+  i+=1
+ if q in ("'","$'"):return False
  bs=0
  for ch in reversed(s):
   if ch=="\\":bs+=1
