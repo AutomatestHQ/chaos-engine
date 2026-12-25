@@ -259,7 +259,16 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
         for bad_cmd in (
             "cat > brief.md <<EOF\n$(mvn test)\nEOF",
             "cat > brief.md <<EOF\n'$(mvn test)'\nEOF",
+            "cat > brief.md <<EOF\n`echo \\`mvn test\\``\nEOF",
+            "cat > brief.md <<EOF\n$(# )\nmvn test\n)\nEOF",
             "bash <<'EOF'\nmvn test\nEOF",
+            "cat <<'EOF' | bash\nmvn test\nEOF",
+            "cd /tmp && bash <<'EOF'\npytest tests/\nEOF",
+            "echo ok; python3 - <<'EOF'\nimport pytest; pytest.main([])\nEOF",
+            "cat <<'EOF' \\\n| bash\nmvn test\nEOF",
+            "cat <<'E'OF\nhi\nEOF\nmvn test",
+            "echo $'foo\\' <<\"EOF\"'\nmvn test",
+            "cat <<EOF\nmvn test",
             "sh <<EOF\npytest tests/\nEOF",
             "python3 - <<'EOF'\nimport pytest; pytest.main([])\nEOF",
             "echo ok # <<EOF\nmvn test",
@@ -276,7 +285,7 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
             for ok_cmd in (
                 'echo "merged_cc196_$(date)" && gh pr checks 196',
                 'gh pr view 196 --json mergeable && echo "$(date)"',
-                'echo "gh pr merge $(date)"',
+                'echo "gh pr merge 1234 --squash"',
             ):
                 self.assertEqual("", ADMIN_R.admin_merge_block((ok_cmd,), root), ok_cmd)
             for bad_cmd in (
@@ -285,6 +294,10 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
                 "gh -R o/r pr $(echo merge) 196",
                 "gh $(echo pr) merge 196",
                 "echo $(gh pr merge 196 --squash)",
+                "echo `echo \\`gh pr merge --squash\\``",
+                'echo "$(case x in x) gh pr merge --squash;; esac)"',
+                'echo "$(# )\ngh pr merge --squash\n)"',
+                "echo $\\\n(gh pr merge --squash)",
                 "cat <(gh pr merge 196 --admin)",
                 "$(echo gh) pr merge 196",
                 "gh pr merge 196 --squash",
@@ -320,7 +333,7 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
                 GUARD._prompt_entry(ev, "UserPromptSubmit", sid, "claude")
             self.assertNotIn("Architect intake:", buf2.getvalue())
 
-    def test_r1_hardening_install_validation_corrupt_fan_hold_and_reversed_markers(self) -> None:
+    def test_r1_r2_hardening_install_symlink_parent_and_glob_tracked_rules(self) -> None:
         if os.name != "nt":
             for bad_repo in ("a/b/c", "-evil/repo", ".evil/repo", "a//b"):
                 res = subprocess.run(["sh", str(ROOT / "install")], env={**os.environ, "CHAOS_ENGINE_REPO": bad_repo}, capture_output=True, text=True, check=False)
@@ -343,6 +356,20 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
             self.assertTrue(res["updated"])
             self.assertIn("keep", exc.read_text(encoding="utf-8"))
             self.assertTrue(first_prompt_converger._rule_matches_tracked(".claude/skills/chaos-engine/", {".claude/skills/chaos-engine/SKILL.md"}))
+            self.assertTrue(first_prompt_converger._rule_matches_tracked(".agents/skills/shaft-*/", {".agents/skills/shaft-mcp/SKILL.md"}))
+            self.assertTrue(first_prompt_converger._rule_matches_tracked("custom-skills-index.json", {"nested/custom-skills-index.json"}))
+            real_base = Path(td) / "real_base"
+            real_base.mkdir()
+            link_base = Path(td) / "link_base"
+            try:
+                link_base.symlink_to(real_base)
+            except (OSError, NotImplementedError) as exc_err:
+                self.skipTest(f"symlinks unavailable: {exc_err}")
+            sub_state = link_base / "st"
+            self.assertTrue(host_preflight.orchestrator_fan_hold(sub_state, action="acquire", ttl_seconds=600, now=1000.0)["active"])
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STATE_DIR": str(sub_state)}, clear=False):
+                cpath, _ = BOOTSTRAP.write_failure_artifacts(repo, None, RuntimeError("boom"), scope="user")
+                self.assertTrue(Path(cpath).is_file())
 
 
 if __name__ == "__main__":

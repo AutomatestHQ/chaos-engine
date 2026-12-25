@@ -97,7 +97,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | enum | stdlib | 147,312 | required | all | python | runtime | fails closed |
 | errno | stdlib | 56,57,83,91,93,94,108,109,112,121,153,167,190,232,262,267,316,370,456 | required | all | python | runtime | fails closed |
 | fcntl | stdlib | 87,107,121,153,170,190,192,215,257,262,308,309,370,372,452 | required | all | python | runtime | fails closed |
-| fnmatch | stdlib | 24,187,346,386,444,445 | required | all | python | runtime | fails closed |
+| fnmatch | stdlib | 24,187,208,346,386,444,445 | required | all | python | runtime | fails closed |
 | functools | stdlib | 279,301 | required | all | python | runtime | fails closed |
 | glob | stdlib | 24,155,187 | required | all | python | runtime | fails closed |
 | grp | stdlib | 430 | required | all | python | runtime | fails closed |

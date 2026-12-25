@@ -143,10 +143,10 @@ def _has_link_in_chain(path: Path, stop: Path | None = None) -> bool:
     cur = Path(os.path.abspath(str(path)))
     lim = Path(os.path.abspath(str(stop))) if stop is not None else None
     for _ in range(32):
-        if _is_link(cur):
-            return True
         if lim is not None and cur == lim:
             return False
+        if _is_link(cur):
+            return True
         if cur.parent == cur:
             break
         cur = cur.parent
@@ -191,15 +191,14 @@ def orchestrator_fan_hold(
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
         fd = os.open(str(tmp), flags, 0o600)
         try:
-            os.write(fd, (json.dumps(doc, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(doc, indent=2, sort_keys=True) + "\n")
         except BaseException:
-            os.close(fd)
             try:
                 tmp.unlink()
             except OSError:
                 pass
             raise
-        os.close(fd)
         os.replace(tmp, path)
         return {"active": True, "path": str(path), **doc}
     if act == "release":

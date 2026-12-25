@@ -1,6 +1,7 @@
 """O(1) version-stamped first-prompt worktree converger with git info/exclude isolation."""
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
 import os
@@ -27,16 +28,26 @@ _DEFAULT_EXCLUDE_LINES = (
 
 
 def _load_sibling(name: str):
-    try:
-        return __import__(f"runtime.{name}", fromlist=[name])
-    except ImportError:
-        rt_parent = str(Path(__file__).resolve().parents[1])
-        if rt_parent not in sys.path:
-            sys.path.insert(0, rt_parent)
+    expected = Path(__file__).resolve().with_name(f"{name}.py")
+    if not expected.is_file():
+        return None
+    for try_insert in (False, True):
+        if try_insert:
+            rt_parent = str(Path(__file__).resolve().parents[1])
+            if rt_parent not in sys.path:
+                sys.path.insert(0, rt_parent)
         try:
-            return __import__(f"runtime.{name}", fromlist=[name])
+            mod = __import__(f"runtime.{name}", fromlist=[name])
+            mod_file = getattr(mod, "__file__", "")
+            if mod_file and Path(mod_file).resolve() == expected:
+                return mod
         except ImportError:
-            return None
+            pass
+    try:
+        from hooks import _part_loader
+        return _part_loader.load_module(f"_ce_conv_{name}", expected, cache=True)
+    except Exception:
+        return None
 
 
 def _is_link(path: Path) -> bool:
@@ -53,10 +64,10 @@ def _has_link_in_chain(path: Path, stop: Path | None = None) -> bool:
     cur = Path(os.path.abspath(str(path)))
     lim = Path(os.path.abspath(str(stop))) if stop is not None else None
     for _ in range(32):
-        if _is_link(cur):
-            return True
         if lim is not None and cur == lim:
             return False
+        if _is_link(cur):
+            return True
         if cur.parent == cur:
             break
         cur = cur.parent
@@ -84,7 +95,9 @@ def _state_dir() -> Path:
     if up is not None and hasattr(up, "state_dir"):
         return Path(up.state_dir())
     override = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
-    return Path(override) if override else (Path.home() / ".local" / "state" / "chaos-engine")
+    if override:
+        return Path(os.path.expandvars(os.path.expanduser(override)))
+    return Path(os.path.expanduser("~")) / ".local" / "state" / "chaos-engine"
 
 
 def _stamp_path(project: Path) -> Path:
@@ -101,15 +114,14 @@ def _atomic_write_text(path: Path, text: str, *, stop: Path | None = None) -> No
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(str(tmp), flags, 0o600)
     try:
-        os.write(fd, text.encode("utf-8"))
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
     except BaseException:
-        os.close(fd)
         try:
             tmp.unlink()
         except OSError:
             pass
         raise
-    os.close(fd)
     os.replace(tmp, path)
 
 
@@ -134,8 +146,12 @@ def _rule_matches_tracked(rule: str, tracked: set[str]) -> bool:
     clean = rule.rstrip("/")
     if not clean:
         return False
-    prefix = clean + "/"
-    return clean in tracked or any(t.startswith(prefix) for t in tracked)
+    for t in tracked:
+        if fnmatch.fnmatch(t, clean) or fnmatch.fnmatch(t, clean + "/*"):
+            return True
+        if "/" not in clean and Path(t).name == clean:
+            return True
+    return False
 
 
 def apply_git_info_exclude(project: Path) -> dict[str, object]:

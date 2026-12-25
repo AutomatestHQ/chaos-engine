@@ -359,6 +359,40 @@ def _resolve_receipt_path(cwd: Path, env_map: Mapping[str, str], explicit: Path 
         if raw == "" and RECEIPT_ENV_VAR in env_map: return None, _DENY + "empty CHAOS_ENGINE_ADMIN_RECEIPT path."
     state_env = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
     return (Path(state_env) if state_env else cwd / ".chaos-engine-state") / ADMIN_RECEIPT_FILENAME, ""
+def _strip_line_continuations(cmd: str) -> str:
+    if "\\" not in cmd or "\n" not in cmd:
+        return cmd
+    out: list[str] = []
+    q, i, n = "", 0, len(cmd)
+    while i < n:
+        ch = cmd[i]
+        if q == "'":
+            out.append(ch)
+            if ch == "'": q = ""
+            i += 1; continue
+        if ch == "\\":
+            if i + 1 < n and cmd[i + 1] == "\n":
+                i += 2; continue
+            if i + 2 < n and cmd[i + 1] == "\r" and cmd[i + 2] == "\n":
+                i += 3; continue
+            if i + 1 < n:
+                out.append(ch); out.append(cmd[i + 1]); i += 2; continue
+        if ch == '"':
+            q = "" if q == '"' else '"'
+        elif ch == "'" and not q:
+            q = "'"
+        out.append(ch); i += 1
+    return "".join(out)
+def _unescape_backtick(body: str) -> str:
+    if "\\" not in body:
+        return body
+    out: list[str] = []
+    i, n = 0, len(body)
+    while i < n:
+        if body[i] == "\\" and i + 1 < n and body[i + 1] in "\\`$":
+            out.append(body[i + 1]); i += 2; continue
+        out.append(body[i]); i += 1
+    return "".join(out)
 def _extract_substs(cmd: str) -> list[str]:
     found: list[str] = []
     q, i, n = "", 0, len(cmd)
@@ -380,18 +414,24 @@ def _extract_substs(cmd: str) -> list[str]:
                 elif c == '"': iq = "" if iq == '"' else '"'
                 elif c == "'" and not iq: iq = "'"
                 elif not iq:
+                    if c == "#" and (j == i + 2 or cmd[j - 1] in " \t\r\n;|&(){}"):
+                        while j < n and cmd[j] != "\n": j += 1
+                        continue
                     if c == "(": dp += 1
                     elif c == ")": dp -= 1
                 j += 1
             if dp == 0:
                 found.append(cmd[i + 2 : j - 1]); i = j; continue
+            found.append(cmd[i + 2 :]); break
         if ch == "`":
             j = i + 1
             while j < n:
                 if cmd[j] == "\\" and j + 1 < n and os.name != "nt": j += 2; continue
                 if cmd[j] == "`": break
                 j += 1
-            if j < n: found.append(cmd[i + 1 : j]); i = j + 1; continue
+            if j < n:
+                found.append(_unescape_backtick(cmd[i + 1 : j])); i = j + 1; continue
+            found.append(_unescape_backtick(cmd[i + 1 :])); break
         i += 1
     return found
 def _gh_injected_merge_risk(args: list[str], seg: str) -> bool:
@@ -412,9 +452,10 @@ def _gh_injected_merge_risk(args: list[str], seg: str) -> bool:
     return False
 def _check_cmd_ex(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verifier, repo_resolver, depth: int = 0) -> tuple[str, bool, bool]:
     if depth > 4: return _DENY + "excessive shell nesting around gh pr merge.", False, False
-    cleaned = _strip_safe_redirs(cmd)
+    cmd_norm = _strip_line_continuations(cmd)
+    cleaned = _strip_safe_redirs(cmd_norm)
     parts = _split_stmts(cleaned)
-    if parts is None: return ((_DENY + "unreadable/unterminated gh pr merge command.") if _MERGE_HINT_RE.search(cmd) else ""), False, False
+    if parts is None: return ((_DENY + "unreadable/unterminated gh pr merge command.") if _MERGE_HINT_RE.search(cmd_norm) else ""), False, False
     injected = _has_injection(cleaned)
     eff, other, found_ad, found_m, bad_sep = cwd, False, False, False, False
     for sub in _extract_substs(cleaned):
@@ -425,6 +466,8 @@ def _check_cmd_ex(cmd: str, cwd: Path, *, receipt_path: Path | None, issue_verif
     for sep, seg in parts:
         if sep in {"|", "&", ";", "||"}: bad_sep = True
         seg_injected = _has_injection(seg)
+        if seg_injected and _MERGE_HINT_RE.search(seg):
+            return _DENY + "shell injection blocked around gh pr merge.", False, False
         toks = _tokenize(seg)
         if toks is None:
             if _WORD_GH_RE.search(seg) and _WORD_MERGE_RE.search(seg): return _DENY + "unreadable gh pr merge command.", False, False

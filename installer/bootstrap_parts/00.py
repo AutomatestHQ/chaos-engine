@@ -678,7 +678,7 @@ def _resolve_user_state_dir_aligned() -> Path:
     if ce_state:
         return Path(os.path.expandvars(os.path.expanduser(ce_state)))
     user_home_ov = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
-    home = Path(os.path.expandvars(os.path.expanduser(user_home_ov))) if user_home_ov else Path.home()
+    home = Path(os.path.expandvars(os.path.expanduser(user_home_ov))) if user_home_ov else Path(os.path.expanduser("~"))
     if os.name == "nt":
         local = os.environ.get("LOCALAPPDATA", "").strip()
         root = Path(os.path.expandvars(os.path.expanduser(local))) if local else home / "AppData" / "Local"
@@ -690,10 +690,13 @@ def _resolve_user_state_dir_aligned() -> Path:
     return root / "chaos-engine"
 
 
-def _safe_write_failure_file(path: Path, text: str) -> None:
+def _safe_write_failure_file(path: Path, text: str, *, stop: Path | None = None) -> None:
     import secrets as _secrets
     cur = Path(os.path.abspath(str(path)))
+    lim = Path(os.path.abspath(str(stop))) if stop is not None else None
     for _ in range(32):
+        if lim is not None and cur == lim:
+            break
         if _is_link_or_junction(cur):
             raise PermissionError(f"Refusing symlink/junction path: {cur}")
         if cur.parent == cur:
@@ -704,15 +707,14 @@ def _safe_write_failure_file(path: Path, text: str) -> None:
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(str(tmp), flags, 0o600)
     try:
-        os.write(fd, text.encode("utf-8"))
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
     except BaseException:
-        os.close(fd)
         try:
             tmp.unlink()
         except OSError:
             pass
         raise
-    os.close(fd)
     os.replace(tmp, path)
 
 
@@ -744,12 +746,12 @@ def write_failure_artifacts(
             console_body = "no installer console traces\n"
     except Exception:
         console_body = "redaction failed; artifact withheld\n"
-    _safe_write_failure_file(state / "install-console.log", console_body)
+    _safe_write_failure_file(state / "install-console.log", console_body, stop=state.parent)
     sid = getattr(reporter, "session_id", None) if reporter is not None else None
     if isinstance(sid, str) and sid:
         log_path = install_session_log_path(state, sid)
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        _safe_write_failure_file(log_path, console_body)
+        _safe_write_failure_file(log_path, console_body, stop=state.parent)
     payload = doctor_failure_payload(error)
     if not payload:
         payload = {
@@ -764,7 +766,7 @@ def write_failure_artifacts(
         doctor_body = "redaction failed; artifact withheld\n"
     else:
         doctor_body = json.dumps(safe_payload, indent=2, sort_keys=True) + "\n"
-    _safe_write_failure_file(state / "doctor-failure.json", doctor_body)
+    _safe_write_failure_file(state / "doctor-failure.json", doctor_body, stop=state.parent)
     if str(eff_scope).strip().lower() == "user":
         return (
             str(state / "install-console.log"),

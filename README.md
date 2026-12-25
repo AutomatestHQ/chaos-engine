@@ -64,6 +64,8 @@ Windows PowerShell:
 irm https://docs.automatest.org/install | iex
 ```
 
+> **Legacy Direct Fallback (until `2027-01-23`):** `curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash` (POSIX) or `irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex` (Windows PowerShell).
+
 > **Supply-Chain Pinning & Rollback:** Pin an immutable 40-hex commit with `.sha256` verification, scoped pre-install backup, and automatic rollback via `--version <40-hex>` (mutable `HEAD` or mismatched checksums are refused; see [docs/install.md](docs/install.md)).
 
 ### Option B — Project-Level Install (Teams / CI / committed repo hooks & packs)
