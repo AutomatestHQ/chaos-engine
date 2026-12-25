@@ -498,3 +498,10 @@ def test_skill_frontmatter_hardening_and_paired_assertions(tmp_path: Path, monke
  ):
   with pytest.raises(ValueError):
    bad_call()
+def test_self_improve_synonym_routing(tmp_path:Path)->None:
+ p=tmp_path/"p";ce=p/".chaos-engine";shutil.copytree(HARNESS/"skills",ce/"skills",symlinks=False)
+ (ce/"manifest.json").write_text('{"schemaVersion":1,"source":{"commit":"t"}}')
+ skill_brain_index.ensure_skills_indexed(p,force=True)
+ for q in("self-improve","self-improvement","run a retro","do a retro","start the retro","recursive self-improvement",*skill_brain_index._SKILL_SYNONYMS["self-improve"]):
+  assert skill_brain_index.query_skills(p,q,top_k=1)["results"][0]["slug"]=="self-improve",q
+ assert not any((r:=skill_brain_index.query_skills(p,q,top_k=1)["results"])and r[0]["slug"]=="self-improve"for q in("retro 8-bit game","fix a typo"))

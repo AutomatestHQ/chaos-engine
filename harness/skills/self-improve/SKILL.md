@@ -1,6 +1,6 @@
 ---
 name: self-improve
-description: "Post-delivery Learning Session for harness & retro tips."
+description: "Post-delivery Learning Session, self-improvement, retrospective."
 ---
 
 # self-improve — ChaosEngine learning & adapting
@@ -9,7 +9,7 @@ Full procedure and retrospective format: [references/session-procedure.md](refer
 
 ## When
 
-- **Primary:** Learning Session after every final delivery. Never arm `gh pr merge --auto`.
+- **Primary:** Learning Session after final delivery (*self-improvement*, *retrospective*, *recursive learning session*). Never arm `gh pr merge --auto`.
 - **Not:** every casual turn, and never the Learning Session PR's own merge.
 
 ## Dual track

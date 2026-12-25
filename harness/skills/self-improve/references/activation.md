@@ -13,7 +13,7 @@ Activate the full protocol:
    (owner approval, publish done, final PR merged), automatic, before the final report. Portable Stop / delivery-complete hooks own this duty on every
    supported host (see router skill Learning Session section and
    [lifecycle-hooks](../../../references/lifecycle-hooks.md)).
-2. **Explicit user ask** — "self-improve", "learning session", "observe skills".
+2. **Explicit user ask** — "observe skills", *self-improve*, *retrospective*, *recursive learning session*.
 3. **Optional** — after a delivery-phase gate completes with mutations.
 
 ## Non-skips (hard)

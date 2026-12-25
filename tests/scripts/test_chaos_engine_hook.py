@@ -644,6 +644,10 @@ process.stderr.write(result.stderr || '');
   )
   results=[self.run_hook(event) for event in events]
   self.assertEqual([(result.returncode,json.loads(result.stdout).get("decision")) for result in results],[(2,"block"),(2,"block"),(2,"block"),(2,"block"),(2,"block"),(2,"block"),])
+ def test_learning_request_matches_synonyms(self):
+  r=load_unregistered("ce_guard_ls",HOOK).learning_requested
+  for p in("self improvement","self-improvement","self-improve","retrospective","run a retro","do a retro","start the retro","learning session","recursive learning session","recursive learning"):self.assertTrue(r({"prompt":p}),p)
+  assert not r({"prompt":"retro 8-bit game"}) and not r({"prompt":"fix a typo"})
  def test_unpaid_learning_session_outranks_retrieve_on_stop_retry(self):
   """#6282: delivery-complete owes Learning Session before any retrieve citation."""
   module=load_unregistered("ce_guard_6282",HOOK)
