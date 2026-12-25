@@ -189,6 +189,7 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **charm.land/catwalk** — `MIT`, `v3.14.0`, 0 lines copied
 - **charmbracelet/crush** — `FSL-1.1-MIT`, `7ff8bf3f17ba`, 0 lines copied, not vendored
 - **cjpais/Handy** `v0.10.3@bd77b22ee33231114da09aff91b37810b9d0e955` — `MIT`, https://github.com/cjpais/Handy (0-VRAM CPU Parakeet v3/Silero VAD study; 0 lines copied)
+- **colbymchenry/codegraph** (`main@7e146f14258673120bc8bbe4c52489c9c3fbb6c3`, `v1.6.7@1dd70eb2f9987e2110f8962557f467f6107a94ae`) — `MIT`, Copyright (c) 2026 Colby Mchenry, https://github.com/colbymchenry/codegraph (clean-room governor design study only; 0 lines copied; telemetry/waitlist/pipe-install/hijacked `tree-sitter-erlang` firewalled)
 - **cloudspannerecosystem/spannercg** — `MIT`, `b4f30132ff1c`, Google LLC and Colby Mchenry, 0 lines copied
 - **ComputerUseAgent/AutoCua** `v4.1.0@0e6e1b3260648177be4c4ac11a12bcbd281dc892` — `MIT`, https://github.com/ComputerUseAgent/AutoCua (ideas only; 0 lines copied)
 - **CopilotKit/OpenBot** — `MIT`, `32234bbf7dee`, 0 lines copied; CopilotKit Intelligence rejected
@@ -221,7 +222,6 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **pierridotite/web-agent-testers** — `MIT`, ©2026 Pierre Raffalli, `v0.2.0@af8259752a2d8677729275ee9f6a389a05f626a5`, https://github.com/pierridotite/web-agent-testers
 - **ReadKnit** (`ReadKnit/chrome-extension` `v0.0.3@f9e550a1d9d674d86a8d02b64aa65d9fcfffce14`; `ReadKnit/rknit` `rknit`, `rknit-api`, `rknit-core`, `rknit-plugins`, `rknit-sources` `v0.0.7@c347714dbec67f0b1f87131f285ec1afa63afaa8`) — `MIT`, 0 lines copied
 - **RikkaApps/Shizuku** — `Apache-2.0`, https://github.com/RikkaApps/Shizuku. No APK is bundled. A referenced release must use that official URL and a SHA-256 pin.
-- **colbymchenry/codegraph** (`main@7e146f14258673120bc8bbe4c52489c9c3fbb6c3`, `v1.6.7@1dd70eb2f9987e2110f8962557f467f6107a94ae`) — `MIT`, Copyright (c) 2026 Colby Mchenry, https://github.com/colbymchenry/codegraph (clean-room governor design study only; 0 lines copied; telemetry/waitlist/pipe-install/hijacked `tree-sitter-erlang` firewalled)
 - **RinDig/icm-architect** (`8bc2f5610d3843b3ffa31a142effe6b6337fef3c`, `MIT`) & **RinDig/Interpretable-Context-Methodology** (`02ba5d85c7871b75c7c702a2d8da6524723d53d4`, `MIT`; arXiv:2603.16021v2) — Wave ICM (`ICM-CE-E1`, 2026-12-25, clean-room stdlib hardening; 0 lines copied)
 - **scip-code/scip** — `Apache-2.0`, https://github.com/scip-code/scip
 - **Shizuku-API** — `MIT`, https://github.com/RikkaApps/Shizuku-API. No library is bundled.
