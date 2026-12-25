@@ -1,6 +1,5 @@
 """Tests for Wave 2B (#883 REQs 1,3,4,5 and #882 REQs 1,2,3,5,6)."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 import tempfile
@@ -9,13 +8,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import references_root,runtime_root,skills_root # noqa: E402
-def _load(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _load
 class Wave2BDocsAndNoticesTests(unittest.TestCase):
  def test_third_party_notices_credits_cnp_review_and_craft_anything(self)->None:
   text=(ROOT/"THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")

@@ -1,1 +1,0 @@
-{"arm":"C","cached_tokens":39415,"completion_tokens":3461,"final_reason":"all_items_closed","full_pass":1,"iterations_used":2,"prompt_tokens":49312,"run":1,"seed":101,"tests_passed":8,"tests_total":8,"tool_calls_count":20,"total_tokens":52773,"wall_seconds":135.27}

@@ -738,7 +738,7 @@ if [ "$migrate" -eq 1 ]; then
     shift
   fi
   COMMIT=$(_read_commit)
-  (LC_ALL=C; case "$COMMIT" in ''|*[!0-9a-fA-F]*) exit 1 ;; esac) || {{ echo "invalid receipt commit" >&2; exit 1; }}
+  (export LC_ALL=C; case "$COMMIT" in ''|*[!0-9a-fA-F]*) exit 1 ;; esac) || {{ echo "invalid receipt commit" >&2; exit 1; }}
   BOOT="$ROOT/payload/$COMMIT/bootstrap.py"
   if [ ! -f "$BOOT" ]; then
     BOOT="$ROOT/payload/$COMMIT/installer/bootstrap.py"
@@ -765,7 +765,7 @@ while [ "$dir" != "/" ]; do
   dir=$(dirname "$dir")
 done
 COMMIT=$(_read_commit)
-(LC_ALL=C; case "$COMMIT" in ''|*[!0-9a-fA-F]*) exit 1 ;; esac) || {{ echo "invalid receipt commit" >&2; exit 1; }}
+(export LC_ALL=C; case "$COMMIT" in ''|*[!0-9a-fA-F]*) exit 1 ;; esac) || {{ echo "invalid receipt commit" >&2; exit 1; }}
 if [ "$ENTRY" = "tool.py" ]; then
   export CHAOS_ENGINE_USER_PAYLOAD="$ROOT/payload/$COMMIT"
   export CHAOS_ENGINE_PROJECT_DIR="${{CHAOS_ENGINE_PROJECT_DIR:-$PWD}}"

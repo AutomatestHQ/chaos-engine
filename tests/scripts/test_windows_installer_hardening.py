@@ -1,6 +1,5 @@
 """Issue 579: Windows filesystem retries and sanitized install diagnostics."""
 from __future__ import annotations
-import importlib.util
 import os
 import sys
 import tempfile
@@ -15,11 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
 from runtime.win_fs import safe_link, safe_replace, safe_rmtree  # noqa: E402
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from hooks._part_loader import load_module as _load
 class SafeFsTest(unittest.TestCase):
     def test_rmtree_retries_transient_lock_and_clears_readonly(self):
         with tempfile.TemporaryDirectory() as temporary:

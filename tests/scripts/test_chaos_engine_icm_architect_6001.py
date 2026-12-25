@@ -1,6 +1,5 @@
 """ICM Architect companion integration (#6001)."""
 from __future__ import annotations
-import importlib.util
 import json
 import tempfile
 import unittest
@@ -14,13 +13,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root, installer_entry, references_root, runtime_root, skills_root  # noqa: E402
 VENDOR = vendor_root(ROOT) / "icm-architect"
-def load(path: Path, name: str):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"unable to load module {name} from {path}")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 class IcmArchitectVendorTests(unittest.TestCase):
     def test_pin_and_skill_layout(self):
         pin = json.loads((VENDOR / "PIN.json").read_text(encoding="utf-8"))

@@ -521,7 +521,7 @@ def writer_block(
             cmd_hint = f"python3 harness/tool.py delegation record{sid}"
         else:
             cmd_hint = f"python3 .chaos-engine/tool.py delegation record{sid} (if absent: chaosengine-harness tool delegation record{sid})"
-        return f"delegation ladder: record a receipt before this writer ({cmd_hint})."
+        return f"delegation ladder: record a receipt before this writer ({cmd_hint}; add --help for flags; renew per wave when receipts expire/rotate)."
     if problem := validate(receipt):
         return f"delegation ladder: receipt is not valid ({problem})."
     if kind == "host-writer" and receipt.get("rung") != "paid":
@@ -992,7 +992,7 @@ def qualify(args: argparse.Namespace) -> int:
     print(qualify_report(load_outcome_rows(root), task_class))
     return 0
 def _record_parser(sub: argparse._SubParsersAction) -> None:
-    parser = sub.add_parser("record")
+    parser = sub.add_parser("record", prog="tool.py delegation record")
     parser.add_argument("--rung", required=True, choices=RUNGS)
     parser.add_argument("--effort", required=True, choices=EFFORTS)
     parser.add_argument("--free", required=True, choices=FREE_STATES)

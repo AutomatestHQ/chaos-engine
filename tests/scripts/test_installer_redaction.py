@@ -1,7 +1,6 @@
 """#130: fail-closed installer redaction and the ask-before-upstream prompt."""
 from __future__ import annotations
 import sys
-import importlib.util
 import io
 import json
 import os
@@ -17,13 +16,7 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- if spec is None or spec.loader is None:
-  raise ImportError(path)
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _load
 BOOTSTRAP = _load("chaos_engine_bootstrap_redact", installer_entry(ROOT, "bootstrap.py"))
 ASK = "Ask the user before opening or updating an upstream issue or PR, or pushing."
 def _secrets() -> list[str]:

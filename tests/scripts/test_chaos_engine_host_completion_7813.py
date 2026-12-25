@@ -1,7 +1,6 @@
 """Selected-host completion for the ChaosEngine installer (#7814–#7818)."""
 from __future__ import annotations
 import ast
-import importlib.util
 import io
 import json
 import os
@@ -22,14 +21,7 @@ HOST_IDS = ("claude", "codex", "grok", "gemini", "copilot", "opencode", "cursor"
 INSTALL_HOST_IDS = (*HOST_IDS, "openbot")
 IMPLICIT_ENV = ("CHAOS_ENGINE_HOST", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_PLUGIN_ROOT", "CODEX_HOME", "GROK_HOOK_EVENT", "CURSOR_AGENT", "CURSOR_CONVERSATION_ID")
 NOT_IMPLICIT_ENV = ("GROK_SESSION_ID", "GEMINI_HOME", "GEMINI_PROJECT_DIR", "COPILOT_HOME")
-def load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"unable to load {path}")
- module = importlib.util.module_from_spec(spec)
- sys.modules[name] = module
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as load
 def quiet_host_env() -> dict[str, str]:
  """Process env with every install-host signal removed."""
  env = os.environ.copy()

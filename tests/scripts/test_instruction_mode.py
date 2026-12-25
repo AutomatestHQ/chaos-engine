@@ -15,14 +15,7 @@ if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, installer_entry, references_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
-def _load(name: str, path: Path):
- import importlib.util
- import sys
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- sys.modules[name] = module
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _load
 HOSTS = _load("instruction_mode_hosts", runtime_root(ROOT) / "hosts.py")
 MODE = _load("instruction_mode_runtime", runtime_root(ROOT) / "instruction_mode.py")
 class InventoryDriftTests(unittest.TestCase):

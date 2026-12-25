@@ -1,6 +1,5 @@
 """One Stop receipt pays the Learning Session and the terminal reflection (#593)."""
 from __future__ import annotations
-import importlib.util
 import os
 import sys
 import tempfile
@@ -10,11 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from harness.hooks._part_loader import load_module as _load
 _FIXTURES = _load("stop_close_fixtures_593", Path(__file__).with_name("stop_close_fixtures.py"))
 PAID_NOTE = _FIXTURES.PAID_NOTE
 class OneStopCloseTest(unittest.TestCase):

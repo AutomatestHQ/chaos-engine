@@ -1,7 +1,6 @@
 """G1: doctor overall soft statuses + #5812/#5813 official heal follow-ons."""
 from __future__ import annotations
 import sys
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,13 +14,8 @@ from runtime.repo_layout import ensure_import_path,installer_entry,runtime_root 
 ensure_import_path(ROOT)
 INSTALL=installer_entry(ROOT,"install.py")
 HEAL=runtime_root(ROOT)/"official_self_heal.py"
-def load(path:Path,name:str):
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise AssertionError(f"failed to load {path}")
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from harness.hooks._part_loader import load_module as _lm
+load=lambda p,n:_lm(n,p)
 class DoctorOverallSoftStatusG1Test(unittest.TestCase):
  def test_compatible_legacy_does_not_escalate_overall(self):
   module=load(INSTALL,"ce_g1_install_soft")

@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 _G,_PC,_RC,_QP={},{},{},r"""(?:"[^"]+"|'[^']+'|\S+)"""
 _jn=lambda x:getattr(x,"is_junction",lambda:False)()
 _CS=r"(\.claude/settings(?:\.local)?\.json|\.grok/config\.toml|\.codex/config\.toml|\.mcp\.json)"
-_TF=r"(?:^|/)(?:test_[^/]+\.py|[^/]+_test\.py|[^/]+\.(?:spec|test)\.[jt]sx?|[^/]+Test\.java|[^/]+Tests\.cs)$"
+_TF=r"(?:^|/)(?:test_[^/]+\.py|[^/]+_test\.py|[^/]+\.(?:spec|test)\.[cm]?[jt]sx?|[^/]+Test\.java|[^/]+Tests\.cs)$"
 _RS={
 "pat":(r"^(?:\*\*\* (?:Update|Add|Delete) File:|\*\*\* Move to:|\+\+\+ b/|--- a/)\s*(.+)$",8),"hcf":(r"(?:^|/)(?:hooks|settings(?:\.local)?|chaos-engine)\.json$",2),
 "wrp":(r"\b(?:powershell|pwsh)(?:\.exe)?\s+(?:-\w+\s+)*-(?:file|command)\b|\b(?:/usr/bin/|/bin/)?(?:ba|z|da)?sh\s+(?:-\w+\s+)*-[a-z]*c\b|\bcmd(?:\.exe)?\s+/c\b",2),
@@ -22,13 +22,13 @@ _RS={
 "htp":(r'"type"\s*:\s*"http"',2),"spf":(r"\b(?:xdotool|ydotool|osascript|sendinput|overlay\.annotate|mouse_event|keybd_event)\b",2),
 "act":(r"(?:^|__)(?:desktop[._]act|mcp__[^|]*desktop[^|]*act)$",2),
 "bad":(r"vlx-decide|omai-1\.0|qwen2\.5-vl|qwen-research|liquidai/d1-2b|lfm1\.0|--trust-remote-code\b|trust_remote_code\s*[:=]\s*true|(?:vllm|llama|worker|uvicorn|gunicorn|dexter|qwen|omniparser)[^\n;&|]{0,200}0\.0\.0\.0|0\.0\.0\.0[^\n;&|]{0,200}(?:--model|worker|vllm)",2),
-"agpl":(r"agpl-?3\.0|agplv3",2),"dep":(r"(?:^|/)(?:pom\.xml|package\.json|pyproject\.toml|requirements[^/]*\.txt|Cargo\.toml|go\.mod|build\.gradle(?:\.kts)?)$",2),"code":(r"\.(?:java|py|[jt]sx?|go|rs|md|rst|txt)$",2),
+"agpl":(r"agpl-?3\.0|agplv3",2),"dep":(r"(?:^|/)(?:pom\.xml|package\.json|pyproject\.toml|requirements[^/]*\.txt|Cargo\.toml|go\.mod|build\.gradle(?:\.kts)?)$",2),"code":(r"\.(?:java|py|[cm]?[jt]sx?|go|rs|md|mdx|svg|rst|txt)$",2),
 "vrm":(r"(?:--vram(?:[-_]mib)?|vram_mib|peak_vram_mib)\s*[:= ]+(\d+)",2),"url":(r"https?://[^\s\"'<>;&|]+",2),"car":(r"--(?:secret|account)(?:[= ]+|$)",2),
 "lit":(r"--(?:password|api-key|secret)[= ]+[\"']?(?!\$|vault://|file:)([^\"'\s;&|]+)|\$\{?TEST_ACCOUNT_\w*|%TEST_ACCOUNT_\w*%|\bprintenv\s+TEST_ACCOUNT_|\bos\.environ[^\n]{0,200}TEST_ACCOUNT_|\benv\s*\|\s*grep[^\n]{0,200}TEST_ACCOUNT_",2),
 "pay":(r"\b(?:place[-_]order|payment\.submit|submit[-_]payment)\b|/payments/charges|stripe\.com/v1/charges|\bcheckout\b[^\n]{0,200}(?:submit|pay|confirm)",2),
 "pan":(r"(?<!\d)((?:\d{4}[ -]){3}\d{1,4}|\d{13,16})(?!\d)",0),"trc":(r"(?:trace\.zip|1-trace\.(?:trace|network)|storage[-_]?state\.json|[^\s\"'/]+\.har\b)",2),
 "red":(r"(?:^|[/\s\"'=])(?:trace\.redacted\b|[^\s\"'/]+\.redacted\.(?:zip|har|json)\b)",2),"up":(r"upload-artifact|gh\s+release\s+upload|curl\s+[^\n]{0,200}(?:-F\s|-T\s|--data-binary)|(?:aws\s+s3|gsutil|rclone)\s+(?:cp|copy)|az\s+storage|\b(?:scp|rsync)\b",2),
-"tf":(_TF,2),"dt":(r"\.(?:md|rst|txt)$|"+_TF,2),"skp":(r"@Disabled\b|@Ignore\b|\b(?:test|it|describe)\.skip\s*\(|@pytest\.mark\.skip\b|@unittest\.skip\b",0),
+"tf":(_TF,2),"dt":(r"\.(?:md|mdx|svg|rst|txt)$|"+_TF,2),"skp":(r"@Disabled\b|@Ignore\b|\b(?:test|it|describe)\.skip\s*\(|@pytest\.mark\.skip\b|@unittest\.skip\b",0),
 "asr":(r"^\s*(?:assert\b|expect\s*\(|assertThat\s*\(|self\.assert\w+\s*\()",8),"ofl":(r"--(?:sut-origin|base-url)[= ]+[\"']?(https?://[^\s\"';&|]+)",2),
 "tos":(r"sk-ant-oa[\w-]*|chatgpt\.com/backend-api/|wham/usage|claude-code-20250219",2),
 "sdl":(r"\b(?:rm|rmdir|unlink|mv|remove-item|del|ri|shutil\.rmtree|git\s+clean)\b[^\n;&|]{0,200}(?:\.chaos-engine(?:-state)?|\.git/worktrees)(?:/|\s|[\"']|$)",2),
@@ -976,7 +976,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  if cmds and os.environ.get("CHAOS_ENGINE_REQUIRE_SCHEDULER","").strip() in {"1","true","yes"}:
   _sc=os.environ.get("CHAOS_ENGINE_SCHEDULER","").strip() or "gpusched"
   if not all((tk:=re.split(r"\s+",sg.strip())[0] if sg.strip() else "")==_sc or tk.endswith("/"+_sc) for sg in re.split(r"(?:&&|\|\||[;\n|&])",cmds) if sg.strip() and not sg.lstrip().startswith("#")):return "CE-SCHEDULER-001"
- ps,wr=_tgt(tn,ti);add=_add(ti) if wr else "";nb=cmds+("\n"+add if add and not all(_R["dt"].search(_sl(p)) for p in ps) else "")
+ ps,wr=_tgt(tn,ti);add=_add(ti) if wr else "";_svg_act=bool(add and any(_sl(p).casefold().endswith(".svg") for p in ps) and re.search(r"<(?:[a-z0-9_-]+:)?script\b|<foreignobject\b|javascript:|data:\s*(?:text/html|image/svg\+xml)|\bon[a-z]+\s*=",add,re.I));nb=cmds+("\n"+add if add and (not ps or _svg_act or not all(_R["dt"].search(_sl(p)) for p in ps)) else "")
  if any(_oi(s.get("max_approvals")) and s["max_approvals"]>1 for s in (d,ev)):return "CE-MCP-LEASE-001"
  if cmds and _R["svc"].search(cmds):
   if any((x:=m.group(1).strip("[]").casefold()) not in {"127.0.0.1","localhost","::1"} and not x.startswith("$") and not _R["tls"].search(cmds) for m in _R["bnd"].finditer(cmds)):return "CE-MCP-LOOPBACK-001"
