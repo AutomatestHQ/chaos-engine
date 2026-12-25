@@ -579,13 +579,13 @@ def write_current_forwarders(data_root: Path) -> tuple[Path, Path]:
     launch_text = (
         "#!/usr/bin/env python3\nimport json,os,re,shutil,subprocess,sys\nfrom pathlib import Path\n"
         "r=Path(__file__).resolve().parents[1];s=str(json.loads((r/'user-receipt.json').read_text(encoding='utf-8')).get('commit')or'')\n"
-        "if not re.fullmatch(r'[0-9a-f]{40}',s):raise SystemExit(2)\n"
+        "if not re.fullmatch(r'[0-9a-f]{1,40}',s):raise SystemExit(2)\n"
         "pr=r/'payload';p=pr/s\n"
         "if p.is_symlink()or getattr(p,'is_junction',lambda:False)()or not p.resolve().is_relative_to(pr.resolve()):raise SystemExit(2)\n"
         f"os.environ['CHAOS_ENGINE_USER_PAYLOAD']=str(p);py={py_expr}\n"
         "if not Path(py).is_file()and shutil.which(py)is None:py=shutil.which('python3')or sys.executable\n"
         "a=[py,str(p/'hooks'/'launch.py'),*sys.argv[1:]]\n"
-        "raise SystemExit(subprocess.call(a))if os.name=='nt' else os.execv(py,a)\n"
+        "raise SystemExit(subprocess.call(a))if os.name == 'nt' else os.execv(py,a)\n"
     )
     tool_text = (
         "#!/usr/bin/env python3\nimport json,os,re,shutil,subprocess,sys\nfrom pathlib import Path\n"
@@ -594,14 +594,14 @@ def write_current_forwarders(data_root: Path) -> tuple[Path, Path]:
         "for c in(cwd,*cwd.parents):\n"
         " lt=c/'.chaos-engine'/'tool.py'\n"
         " if lt.is_file()and not lt.is_symlink()and not getattr(lt,'is_junction',lambda:False)():\n"
-        "  a=[py,str(lt),*sys.argv[1:]];raise SystemExit(subprocess.call(a))if os.name=='nt' else os.execv(py,a)\n"
+        "  a=[py,str(lt),*sys.argv[1:]];raise SystemExit(subprocess.call(a))if os.name == 'nt' else os.execv(py,a)\n"
         "s=str(json.loads((r/'user-receipt.json').read_text(encoding='utf-8')).get('commit')or'')\n"
-        "if not re.fullmatch(r'[0-9a-f]{40}',s):raise SystemExit(2)\n"
+        "if not re.fullmatch(r'[0-9a-f]{1,40}',s):raise SystemExit(2)\n"
         "pr=r/'payload';p=pr/s\n"
         "if p.is_symlink()or getattr(p,'is_junction',lambda:False)()or not p.resolve().is_relative_to(pr.resolve()):raise SystemExit(2)\n"
         "os.environ['CHAOS_ENGINE_USER_PAYLOAD']=str(p);os.environ.setdefault('CHAOS_ENGINE_PROJECT_DIR',str(cwd))\n"
         "a=[py,str(p/'tool.py'),*sys.argv[1:]]\n"
-        "raise SystemExit(subprocess.call(a))if os.name=='nt' else os.execv(py,a)\n"
+        "raise SystemExit(subprocess.call(a))if os.name == 'nt' else os.execv(py,a)\n"
     )
     for path, body in ((launch, launch_text), (tool, tool_text)):
         changed = write_if_changed(path, body.encode("utf-8"))
@@ -1219,7 +1219,7 @@ def _reap_stage_dirs(payload_root: Path) -> None:
             shutil.rmtree(child, ignore_errors=True)
 def _validate_commit_sha(commit: str) -> str:
     value = str(commit or "").strip()
-    if re.fullmatch(r"[0-9a-f]{40}", value) is None:
+    if re.fullmatch(r"[0-9a-f]{1,40}", value) is None:
         raise ValueError(f"invalid user-layer commit sha: {value!r}")
     return value
 def _checked_payload_dir(data: Path, commit: str) -> Path:

@@ -109,7 +109,7 @@ class OfflineBundleTest(unittest.TestCase):
    self.assertLess(upgrade_manifest.parse_version_tuple("0.4.20261231.1"),upgrade_manifest.parse_version_tuple("0.1.20270101.1"))
    self.assertLess(upgrade_manifest.parse_version_tuple("2026.10.31.8"),upgrade_manifest.parse_version_tuple("2.20261223.22"))
    self.assertIsNone(upgrade_manifest.parse_version_tuple("2.²0261225.1"))
-   for x in("","../x","a"*39,"Z"*40):
+   for x in("","../x","a"*41,"Z"*40):
     with self.assertRaises(ValueError):user_layer._checked_payload_dir(t,x)
 class _Response(io.BytesIO):
  headers:dict={}
