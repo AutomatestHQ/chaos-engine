@@ -976,7 +976,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  if cmds and os.environ.get("CHAOS_ENGINE_REQUIRE_SCHEDULER","").strip() in {"1","true","yes"}:
   _sc=os.environ.get("CHAOS_ENGINE_SCHEDULER","").strip() or "gpusched"
   if not all((tk:=re.split(r"\s+",sg.strip())[0] if sg.strip() else "")==_sc or tk.endswith("/"+_sc) for sg in re.split(r"(?:&&|\|\||[;\n|&])",cmds) if sg.strip() and not sg.lstrip().startswith("#")):return "CE-SCHEDULER-001"
- ps,wr=_tgt(tn,ti);add=_add(ti) if wr else "";nb=cmds+("\n"+add if add and not all(_R["dt"].search(_sl(p)) for p in ps) else "")
+ ps,wr=_tgt(tn,ti);add=_add(ti) if wr else "";_svg_act=bool(add and any(_sl(p).endswith(".svg") for p in ps) and re.search(r"<script\b|javascript:|\bon[a-z]+\s*=",add,re.I));nb=cmds+("\n"+add if add and (not ps or _svg_act or not all(_R["dt"].search(_sl(p)) for p in ps)) else "")
  if any(_oi(s.get("max_approvals")) and s["max_approvals"]>1 for s in (d,ev)):return "CE-MCP-LEASE-001"
  if cmds and _R["svc"].search(cmds):
   if any((x:=m.group(1).strip("[]").casefold()) not in {"127.0.0.1","localhost","::1"} and not x.startswith("$") and not _R["tls"].search(cmds) for m in _R["bnd"].finditer(cmds)):return "CE-MCP-LOOPBACK-001"

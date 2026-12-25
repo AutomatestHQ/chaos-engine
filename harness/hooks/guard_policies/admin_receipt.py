@@ -434,57 +434,67 @@ def _extract_substs(cmd: str) -> list[str]:
             found.append(_unescape_backtick(cmd[i + 1 :])); break
         i += 1
     return found
-_HEREDOC_OP_RE = re.compile(r"<<-?\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\([A-Za-z0-9_.-]+))")
-_HEREDOC_SHELL_RE = re.compile(r"(?:^|[|;&(]\s*)(?:(?:/[\w./-]*/)?(?:ba|z|da|k|a)?sh|cmd(?:\.exe)?|powershell(?:\.exe)?|pwsh(?:\.exe)?|eval|source|\.)(?:\s|$)", re.I)
+_GH_INERT_BODYFILE_RE = re.compile(
+    r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|'[^']*'|[^\s;|&$`<>]+)\s+)*"
+    r"gh(?:\.exe)?\s+(?:(?:-R|--repo)(?:=|\s+)[^\s;|&$`<>]+\s+)*"
+    r"(?:pr|issue)\s+(?:create|edit|comment)\b"
+    r"(?:[^;|&$`<>\"'\n]|\"[^\"]*\"|'[^']*')*"
+    r"(?:--body-file|-F)(?:=|\s+)-\s*<<-?\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\([A-Za-z0-9_.-]+))\s*$",
+    re.I,
+)
+_GH_INERT_CAT_BODY_RE = re.compile(
+    r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|'[^']*'|[^\s;|&$`<>]+)\s+)*"
+    r"gh(?:\.exe)?\s+(?:(?:-R|--repo)(?:=|\s+)[^\s;|&$`<>]+\s+)*"
+    r"(?:pr|issue)\s+(?:create|edit|comment)\b"
+    r"(?:[^;|&$`<>\"'\n]|\"[^\"]*\"|'[^']*')*"
+    r"(?:--body|-b)(?:=|\s+)\"\$\(cat\s+<<-?\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\([A-Za-z0-9_.-]+))\s*$",
+    re.I,
+)
 _GH_BODY_HINT_RE = re.compile(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*gh(?:\.exe)?\s+(?:(?:-R|--repo)(?:=|\s+)\S+\s+)*(pr|issue)\s+(create|edit)\b", re.I)
-def _heredoc_starts(line: str) -> list[tuple[str, bool, bool]]:
-    hits: list[tuple[str, bool, bool]] = []
-    mask = _unquoted_mask(line)
-    subst_mask = [False] * len(line)
-    quote, depth, i, n = "", 0, 0, len(line)
-    while i < n:
-        ch = line[i]
-        if quote == "'":
-            if ch == "'": quote = ""
-        elif ch == "\\" and i + 1 < n and os.name != "nt":
-            i += 2; continue
-        elif quote == '"':
-            if ch == "$" and i + 1 < n and line[i + 1] == "(":
-                depth += 1; i += 2; continue
-            if ch == ")" and depth > 0:
-                depth -= 1
-            elif ch == '"' and depth == 0:
-                quote = ""
-        elif ch in {"'", '"'}:
-            quote = ch
-        if depth > 0:
-            subst_mask[i] = True
-        i += 1
-    for m in _HEREDOC_OP_RE.finditer(line):
-        if not (mask[m.start()] or subst_mask[m.start()]): continue
-        delim = m.group(1) or m.group(2) or m.group(3)
-        strip_tabs = m.group(0).startswith("<<-")
-        sub_ctx = line[line.rfind("$(", 0, m.start()) + 2 : m.end()] if subst_mask[m.start()] else line
-        keep = bool(_HEREDOC_SHELL_RE.search(sub_ctx))
-        hits.append((delim, strip_tabs, keep))
-    return hits
 def _strip_inert_heredocs(cmd: str) -> str:
+    """Strip ONLY strictly allowlisted inert gh --body-file / --body "$(cat <<'EOF'...)" heredocs."""
     if "<<" not in cmd or "\n" not in cmd: return cmd
     lines = cmd.splitlines(keepends=True)
     out: list[str] = []
-    pending: list[tuple[str, bool, bool]] = []
-    for line in lines:
-        if pending:
-            delim, strip_tabs, keep = pending[0]
-            bare = line.rstrip("\r\n")
-            if (bare.lstrip("\t") if strip_tabs else bare) == delim:
-                pending.pop(0)
-                out.append(line)
-            else:
-                out.append(line if keep else ("\n" if line.endswith("\n") else ""))
+    i = 0
+    n = len(lines)
+    while i < n:
+        line = lines[i]
+        bare_line = line.rstrip("\r\n")
+        m_bf = _GH_INERT_BODYFILE_RE.match(bare_line)
+        m_cat = None if m_bf else _GH_INERT_CAT_BODY_RE.match(bare_line)
+        m = m_bf or m_cat
+        if not m:
+            out.append(line)
+            i += 1
             continue
+        delim = m.group(1) or m.group(2) or m.group(3)
+        strip_tabs = "<<-" in bare_line[m.start():]
+        is_cat_form = m_cat is not None
+        # Find exact closing delimiter line; restore untouched if unclosed (fail closed).
+        j = i + 1
+        close_idx = -1
+        while j < n:
+            cand = lines[j].rstrip("\r\n")
+            if (cand.lstrip("\t") if strip_tabs else cand) == delim:
+                close_idx = j
+                break
+            j += 1
+        if close_idx == -1:
+            out.extend(lines[i:])
+            break
+        if is_cat_form:
+            # Verify immediately following line only closes `)"` (no chained shell commands on closer).
+            after = close_idx + 1
+            if after >= n or not re.fullmatch(r'\s*\)"\s*', lines[after].rstrip("\r\n")):
+                out.extend(lines[i : close_idx + 1])
+                i = close_idx + 1
+                continue
         out.append(line)
-        pending.extend(_heredoc_starts(line))
+        for k in range(i + 1, close_idx):
+            out.append("\n" if lines[k].endswith("\n") else "")
+        out.append(lines[close_idx])
+        i = close_idx + 1
     return "".join(out)
 def _gh_injected_merge_risk(args: list[str], seg: str) -> bool:
     if _WORD_MERGE_RE.search(seg):

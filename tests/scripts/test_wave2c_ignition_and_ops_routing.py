@@ -277,7 +277,6 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
     'echo "gh pr merge 1234 --squash"',
     "gh pr create --body \"$(cat <<'EOF'\nUse gh pr merge --merge (never --squash).\nEOF\n)\"",
     "gh issue create --title 't' --body-file - <<'EOF'\nMention gh pr merge 1 in repo's docs.\nEOF\n",
-    "python3 - <<'PY'\ns = \"repo's gh pr merge --merge\"\nPY\n",
    ):
     self.assertEqual("", ADMIN_R.admin_merge_block((ok_cmd,), root), ok_cmd)
    create_subst = ADMIN_R.admin_merge_block(("gh pr create --body \"$(cat <<EOF\nmention gh pr merge\nEOF\n)\"",), root)
@@ -298,7 +297,15 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
     "gh pr merge 196 --squash",
     "bash <<'EOF'\ngh pr merge 196 --squash\nEOF\n",
     "cat <<'EOF' | bash\ngh pr merge 196 --squash\nEOF\n",
+    "cat <<'EOF' | env bash\ngh pr merge 196 --squash\nEOF\n",
+    "cat <<'EOF' | 'bash'\ngh pr merge 196 --squash\nEOF\n",
+    "eval \"$(cat <<'EOF'\ngh pr merge 196 --squash\nEOF\n)\"",
+    "bash -c \"$(cat <<'EOF'\ngh pr merge 196 --squash\nEOF\n)\"",
+    "echo # <<'EOF'\ngh pr merge 196 --squash\nEOF\n",
+    "cat <<'EOF'\ngh pr merge 196 --squash\n",
+    "python3 - <<'PY'\nimport os; os.system(\"$(gh pr merge 196 --squash)\")\nPY\n",
     "gh pr create --body \"$(cat <<'EOF'\nbody\nEOF\n)\" && gh pr merge 196 --squash",
+    "gh pr create --body \"$(cat <<'EOF'\nbody\nEOF\n; gh pr merge 196 --squash)\"",
    ):
     self.assertNotEqual("", ADMIN_R.admin_merge_block((bad_cmd,), root), bad_cmd)
  def test_liveness_idle_and_parent_scope_noise_eliminated(self) -> None:

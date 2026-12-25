@@ -162,6 +162,7 @@ def test_guard_scope_fp(tmp_path):
  assert w("G.java","AGPL-3.0")==""
  assert w("docs-chaos/guides/local-voice-dubbing-and-provenance.mdx","reject agpl-3.0, qwen2.5-vl, VLX-Decide-1.0-2B, --trust-remote-code, vram_mib: 6000")==""
  assert w("static/img/chaos/readknit-knowledge-hydration.svg","<svg><text>VLX-Decide-1.0-2B qwen2.5-vl</text></svg>")==""
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("static/img/chaos/bad.svg","<svg><script>fetch('VLX-Decide-1.0-2B')</script></svg>")
  assert w("tests/readknit-knowledge-hydration-docs.test.mjs","assert.doesNotMatch(doc, /VLX-Decide-1.0-2B/)")==""
  assert "UNSAFE_WORKER_MODEL_DENY" in w("pom.xml","agpl-3.0")
  assert "UNSAFE_WORKER_MODEL_DENY" in w("package.json","agplv3")
