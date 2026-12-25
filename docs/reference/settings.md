@@ -321,6 +321,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_MARKETPLACES_ROOT` | maint | str | `unset` | directory path | value | Override parent directory for ChaosEngine client-marketplaces (#1243). | [owner](../../harness/runtime/hosts_parts/01.py#L708) |
 | `CHAOS_ENGINE_MAVEN_REPO_LOCAL` | maint | str | `unset` | directory path | value | Shared Maven local repository path injected via MAVEN_OPTS=-Dmaven.repo.local=... inside isolated installer-contract cells (#999). | [owner](../../scripts/ci/installer_contract_cell.py#L407) |
 | `CHAOS_ENGINE_MEMPALACE` | maint | str | `unset` |  | value | Override path to the MemPalace store directory. | [owner](../../harness/runtime/retrieve_parts/00.py#L780) |
+| `CHAOS_ENGINE_MEMPALACE_MAX_FILE_BYTES` | maint | int | `2097152` | >=1024 | value | Max file bytes scanned by MemPalace fast-mine. | [owner](../../harness/runtime/mempalace_fast_mine.py#L368) |
 | `CHAOS_ENGINE_OWNER_CONFIRM_TOKEN` | maint | str | `unset` |  | value | Owner confirmation token used when hooks.disable_requires_owner_code is enabled. | [owner](../../harness/runtime/hooks_cli.py#L98) |
 | `CHAOS_ENGINE_PLAN_MUX` | maint | str | `unset` |  | value | Active in-terminal frozen-pane PTY multiplexer session token set for child shells (#756). | [owner](../../harness/runtime/plan_pane.py#L166) |
 | `CHAOS_ENGINE_PLAN_TERMINAL_KEY` | maint | str | `unset` |  | value | Explicit terminal-tab or pane isolation key scoping active plan bindings and watch sentinels. | [owner](../../harness/runtime/plan_pane.py#L164) |
@@ -362,7 +363,7 @@ The harness sets these itself. They are not owner switches.
 | `CHAOS_ENGINE_CONFIG_HOME` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/install_config.py#L83) |
 | `CHAOS_ENGINE_COPY_PROMPT` | see read site | Set by the harness, not an owner switch. | [owner](../../installer/bootstrap_parts/05.py#L2338) |
 | `CHAOS_ENGINE_DERIVED_VERSION` | see read site | Set by the harness, not an owner switch. | [owner](../../installer/bootstrap_parts/01.py#L428) |
-| `CHAOS_ENGINE_DISABLE_THERMAL_GUARD` | Set to 1 to disable CPU thermal throttling during MemPalace fast-mine (#801). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mempalace_fast_mine.py#L164) |
+| `CHAOS_ENGINE_DISABLE_THERMAL_GUARD` | Set to 1 to disable CPU thermal throttling during MemPalace fast-mine (#801). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mempalace_fast_mine.py#L155) |
 | `CHAOS_ENGINE_EFFECTIVE_IDENTITY_POLICY` | Internal resolved identity policy propagated from launch.py to kernel/guard. | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.py#L903) |
 | `CHAOS_ENGINE_FIXTURE_ORIGIN` | see read site | Set by the harness, not an owner switch. | [owner](../../installer/bootstrap_parts/04.py#L204) |
 | `CHAOS_ENGINE_HEADER_SHOWN` | Deduplicates the Scope header row in bootstrap when set by a wrapper; CHAOS_ENGINE_BRAND_SHOWN=1 suppresses the visual logo mark. | Set by the harness, not an owner switch. | [owner](../../installer/bootstrap_parts/02.py#L506) |
@@ -376,8 +377,8 @@ The harness sets these itself. They are not owner switches.
 | `CHAOS_ENGINE_JOB` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/jobs.py#L38) |
 | `CHAOS_ENGINE_JOB_RUN` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/jobs.py#L37) |
 | `CHAOS_ENGINE_LOOP_PROMPT` | Re-trigger prompt exported by `tool.py loop` to headless outer-loop workers (#495 REQ-5). | Set by the harness, not an owner switch. | [owner](../../evals/experiments/small-window-ab/run_experiment.py#L427) |
-| `CHAOS_ENGINE_MINE_NICE` | POSIX scheduling priority applied to MemPalace fast-mine workers (#801). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mempalace_fast_mine.py#L83) |
-| `CHAOS_ENGINE_MINE_WORKERS` | Worker thread cap exported to BLAS/OMP/Rayon during MemPalace fast-mine (#801). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mempalace_fast_mine.py#L78) |
+| `CHAOS_ENGINE_MINE_NICE` | POSIX scheduling priority applied to MemPalace fast-mine workers (#801). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mempalace_fast_mine.py#L74) |
+| `CHAOS_ENGINE_MINE_WORKERS` | Worker thread cap exported to BLAS/OMP/Rayon during MemPalace fast-mine (#801). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mempalace_fast_mine.py#L69) |
 | `CHAOS_ENGINE_NONINTERACTIVE` | Disable interactive prompts in wizard/bounded_exec (#1225). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/installer_ux/wizard.py#L86) |
 | `CHAOS_ENGINE_PARENT_SESSION_ID` | Parent session identifier inherited by delegated subagent hooks when the child session ID lacks an inline :agent: suffix. | Set by the harness, not an owner switch. | [owner](../../harness/hooks/delegation_gate_parts/00.py#L305) |
 | `CHAOS_ENGINE_PLAN_` | Prefix for CHAOS_ENGINE_PLAN_* terminal/pane env vars forwarded across hook_daemon (#903). | Set by the harness, not an owner switch. | [owner](../../harness/hooks/hook_daemon.py#L35) |
@@ -396,8 +397,8 @@ The harness sets these itself. They are not owner switches.
 | `CHAOS_ENGINE_SESSION_WORKTREE` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/session_logs.py#L25) |
 | `CHAOS_ENGINE_STATE_DIR` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/user_paths.py#L67) |
 | `CHAOS_ENGINE_TEST_REPO_GUARD` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/stores_parts/01.py#L1394) |
-| `CHAOS_ENGINE_THERMAL_PAUSE_C` | CPU temperature threshold in Celsius that pauses MemPalace fast-mine (#801). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mempalace_fast_mine.py#L168) |
-| `CHAOS_ENGINE_THERMAL_RESUME_C` | CPU temperature threshold in Celsius where MemPalace fast-mine resumes (#801). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mempalace_fast_mine.py#L169) |
+| `CHAOS_ENGINE_THERMAL_PAUSE_C` | CPU temperature threshold in Celsius that pauses MemPalace fast-mine (#801). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mempalace_fast_mine.py#L159) |
+| `CHAOS_ENGINE_THERMAL_RESUME_C` | CPU temperature threshold in Celsius where MemPalace fast-mine resumes (#801). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mempalace_fast_mine.py#L160) |
 | `CHAOS_ENGINE_TOKEN` | Token value scrubbed from probe stderr tails before writing failure reports. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/dependencies_parts/00.py#L123) |
 | `CHAOS_ENGINE_USER_HOME` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/user_paths.py#L19) |
 | `CHAOS_ENGINE_USER_PATHS` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/packs/java/installer.py#L390) |

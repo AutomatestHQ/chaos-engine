@@ -1,15 +1,6 @@
-"""Run ``mempalace`` with two write-path speedups for the sqlite_exact backend.
-Runs under MemPalace's own interpreter: ``<mempalace python> mempalace_fast_mine.py <mempalace args>``.
-MemPalace 3.8 rewrites each drawer's full-text row with ``DELETE FROM docs_fts WHERE doc_id = ?``.
-``doc_id`` is an UNINDEXED FTS5 column, so every drawer scans the whole FTS table. On a palace with
-126k drawers that was 145 s of a 227 s mine of 36 files. Measured on the same palace: 230 s before,
-48 s after (4.8x), with identical search results.
-1. ``fts_rowid_map(collection_id, doc_id) -> rowid`` turns that delete into a rowid lookup. The
-   rowid is re-checked against ``doc_id`` before deleting; a miss falls back to the original delete.
-2. An expression index on ``source_file`` serves ``file_already_mined`` and per-file deletes.
-Anything unexpected (another MemPalace version, a changed method) runs MemPalace unpatched.
-The shim also retires itself when the installed ``_replace_fts`` already deletes by rowid
-(upstream MemPalace/mempalace#2727). MemPalace 3.12.0 deletes FTS rows by rowid, so the wrap retires for that pin (#6912).
+"""MemPalace sqlite_exact write-path shim (#2727, #6912).
+1. ``fts_rowid_map`` turns FTS5 ``doc_id`` deletes into rowid lookups (retires on 3.12.0).
+2. ``chaos_engine_idx_source_file`` speeds up ``file_already_mined`` and per-file deletes.
 """
 from __future__ import annotations
 import importlib.util
