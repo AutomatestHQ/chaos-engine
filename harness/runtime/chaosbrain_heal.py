@@ -113,10 +113,8 @@ def _stamp_fresh(stamp_path: Path, *, expected_key: str = "", ttl_s: float = DEF
     return doc
 def _write_stamp(stamp_path: Path, payload: dict[str, Any]) -> None:
     try:
-        stamp_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = stamp_path.with_name(f".{stamp_path.name}.tmp.{os.getpid()}")
-        tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        os.replace(tmp, stamp_path)
+        from runtime import atomic_io
+        atomic_io.atomic_write_json(stamp_path, payload, fsync=False)
     except OSError:
         return
 def _resolve_palace_dir(project: Path) -> Path:
@@ -224,9 +222,8 @@ def _heal_memory_pillar(project: Path) -> bool:
                 "project": project.name or "workspace",
                 "memory": {"autoIndex": True, "defaultTokenBudget": 4000},
             }
-            tmp = mem_dir / f".config.json.tmp.{os.getpid()}"
-            tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            os.replace(tmp, cfg)
+            from runtime import atomic_io
+            atomic_io.atomic_write_json(cfg, payload, fsync=False)
         dl = _sibling_module("domain_layers")
         if dl is not None and hasattr(dl, "ensure_git_excluded"):
             dl.ensure_git_excluded(project)
@@ -306,9 +303,8 @@ def _heal_graphify_pillar(project: Path) -> bool:
                 indexed = stores.index_documentation(project)
                 stores.merge_documentation_graph(gjson, indexed)
             else:
-                tmp = graph_out / f".graph.json.tmp.{os.getpid()}"
-                tmp.write_text(json.dumps({"schema_version": 1, "nodes": [], "edges": [], "hyperedges": []}, indent=2) + "\n", encoding="utf-8")
-                os.replace(tmp, gjson)
+                from runtime import atomic_io
+                atomic_io.atomic_write_json(gjson, {"schema_version": 1, "nodes": [], "edges": [], "hyperedges": []}, fsync=False)
         dl = _sibling_module("domain_layers")
         if dl is not None and hasattr(dl, "ensure_git_excluded"):
             dl.ensure_git_excluded(project)
@@ -723,9 +719,8 @@ def write_external_brain_lesson(project: Path, item: dict[str, Any] | str, *, co
         return {"ok": True, "deduplicated": True, "path": str(target)}
     bullet = f"- **{pol}:** {cleaned}"
     updated = existing.rstrip() + (f"\n\n{sec}\n\n{bullet}\n" if sec not in existing else f"\n{bullet}\n")
-    tmp = target.with_name(f".{target.name}.tmp.{os.getpid()}")
-    tmp.write_text(updated, encoding="utf-8")
-    os.replace(tmp, target)
+    from runtime import atomic_io
+    atomic_io.atomic_write_text(target, updated, fsync=False)
     refreshed = False
     if refresh_stores and (rf := getattr(_sibling_module("stores"), "refresh", None)):
         with contextlib.suppress(Exception):

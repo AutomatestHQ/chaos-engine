@@ -853,6 +853,8 @@ def _load_runtime_helper(module_name: str):
     for cand in candidates:
         try:
             if cand.is_file() and not cand.is_symlink():
+                _r = str(cand.parents[1])
+                if _r not in sys.path: sys.path.insert(0, _r)
                 mod = _ce_load_module(f"_ce_launch_{module_name}", cand)
                 _RUNTIME_MOD_CACHE[module_name] = mod
                 return mod

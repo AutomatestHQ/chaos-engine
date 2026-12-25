@@ -447,15 +447,8 @@ def escalation_path(project: Path, session_id: str) -> Path:
         / f"{_safe(session_id)}.escalation.json"
     )
 def _atomic_write_json(path: Path, payload: dict) -> None:
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
-    try:
-        tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        os.replace(tmp, target)
-    finally:
-        if tmp.is_file():
-            tmp.unlink(missing_ok=True)
+    from runtime import atomic_io
+    atomic_io.atomic_write_json(path, payload)
 def mark_escalation(
     project: Path,
     session_id: str,

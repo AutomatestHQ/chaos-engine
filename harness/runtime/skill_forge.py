@@ -36,11 +36,8 @@ def _proj(root: Path | None = None) -> Path:
 def _sdir(p: Path) -> Path: return Path(p).resolve() / ".chaos-engine-state"
 def _tpath(p: Path) -> Path: return _sdir(p) / "skill-telemetry.jsonl"
 def _write0600(p: Path, data: bytes) -> None:
-  p.parent.mkdir(parents=True, exist_ok=True)
-  tmp = p.parent / f".{p.name}.{os.getpid()}.tmp"
-  fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-  with os.fdopen(fd, "wb") as fh: fh.write(data)
-  os.chmod(tmp, 0o600); os.replace(tmp, p)
+  from runtime import atomic_io
+  atomic_io.atomic_write_bytes(p, data, fsync=False)
 def _salt(p: Path) -> bytes:
   sp = _sdir(p) / ".telemetry-salt"
   if sp.is_file(): return sp.read_bytes().strip()
@@ -325,7 +322,8 @@ def cmd_promote(args: argparse.Namespace) -> int:
     for fp in sorted(sd.rglob("*")):
       if fp.is_file() and not fp.is_symlink() and "__pycache__" not in fp.parts: tf.add(fp, arcname=fp.relative_to(sd).as_posix())
   _write0600(ap, buf.getvalue())
-  tmp = sd / f".SKILL.md.{os.getpid()}.tmp"; tmp.write_bytes(cmd_bytes); os.replace(tmp, sd / "SKILL.md")
+  from runtime import atomic_io
+  atomic_io.atomic_write_bytes(sd / "SKILL.md", cmd_bytes, fsync=False, mode=0o644)
   idx["archives"].setdefault(slug, []).append({"base_sha256": lsha, "candidate_sha256": csha, "archive": str(ap), "proposal_id": pid, "promoted_at": _now()})
   _sm_save(proj, idx)
   out: dict[str, Any] = {"ok": True, "slug": slug, "proposal_id": pid, "backup": str(ap), "base_sha256": lsha, "candidate_sha256": csha}

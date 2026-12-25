@@ -1615,14 +1615,8 @@ def restore_pinned_ethics_texts(project: Path, target: Path) -> list[str]:
    continue
   if current == source_bytes:
    continue
-  destination.parent.mkdir(parents=True, exist_ok=True)
-  temporary = destination.with_name(f"{destination.name}.restore-{os.getpid()}")
-  try:
-   temporary.write_bytes(source_bytes)
-   os.replace(temporary, destination)
-  finally:
-   if temporary.exists():
-    temporary.unlink()
+  from runtime import atomic_io
+  atomic_io.atomic_write_bytes(destination, source_bytes, fsync=False, mode=0o644)
   restored.append(relative)
  return restored
 def _repair_core_component(project: Path, target: Path, name: str) -> dict[str, object]:

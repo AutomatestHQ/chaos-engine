@@ -239,28 +239,9 @@ def read_sentinel(project: _Path, key: str | None = None) -> dict:
   legacy = _read(sentinel_path(project))
   return legacy if legacy.get("key") == key else {}
  return _read(sentinel_path(project))
-_ATOMIC_SEQ = __import__("itertools").count()
 def _atomic(path: _Path, payload: dict) -> None:
- path.parent.mkdir(parents=True, exist_ok=True)
- body = json.dumps(payload, sort_keys=True) + "\n"
- temporary: _Path | None = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.{next(_ATOMIC_SEQ)}.tmp")
- try:
-  temporary.write_text(body, encoding="utf-8", newline="\n")
-  for attempt in range(4):
-   try:
-    temporary.replace(path)
-    temporary = None
-    return
-   except PermissionError:
-    if attempt >= 3:
-     raise
-    time.sleep(0.05 * (attempt + 1))
- finally:
-  if temporary is not None:
-   try:
-    temporary.unlink(missing_ok=True)
-   except OSError:
-    pass
+ from runtime import atomic_io
+ atomic_io.atomic_write_json(path, payload, indent=None, fsync=False)
 def _pid_matches_record(doc: dict) -> bool:
  pid = doc.get("pid")
  if not _pid_alive(pid):

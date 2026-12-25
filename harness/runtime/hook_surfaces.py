@@ -603,10 +603,8 @@ def merge_antigravity_hooks(existing: dict[str, object] | None) -> dict[str, obj
     document[ANTIGRAVITY_HOOK_NAME] = merged_spec
     return document
 def _write_json(path: Path, payload: dict[str, object]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f"{path.name}.tmp-{os.getpid()}")
-    temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    from runtime import atomic_io
+    atomic_io.atomic_write_json(path, payload, sort_keys=False, fsync=False, mode=0o644)
 def install_cursor(project: Path) -> Path:
     target = project / CURSOR_HOOKS
     try:
@@ -630,19 +628,14 @@ def _drop_owned_js(path: Path) -> bool:
     return True
 def install_opencode(project: Path, *, mirror_skills: bool | None = None) -> Path:
     target = project / OPENCODE_PLUGIN
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(f"{target.name}.tmp-{os.getpid()}")
-    temporary.write_text(opencode_plugin_source(), encoding="utf-8")
-    temporary.replace(target)
+    from runtime import atomic_io
+    atomic_io.atomic_write_text(target, opencode_plugin_source(), fsync=False, mode=0o644)
     _drop_owned_js(project / _OPENCODE_LEGACY_PLUGIN)
     should_mirror = (os.name == "nt") if mirror_skills is None else bool(mirror_skills)
     if should_mirror:
         from runtime.hosts import INSTALLED_TREE, skill_adapter_bytes
         mirror = project / OPENCODE_SKILL_MIRROR
-        mirror.parent.mkdir(parents=True, exist_ok=True)
-        tmp_skill = mirror.with_name(f"{mirror.name}.tmp-{os.getpid()}")
-        tmp_skill.write_bytes(skill_adapter_bytes(INSTALLED_TREE, profile=None))
-        tmp_skill.replace(mirror)
+        atomic_io.atomic_write_bytes(mirror, skill_adapter_bytes(INSTALLED_TREE, profile=None), fsync=False, mode=0o644)
     return target
 def install_antigravity(project: Path) -> Path:
     target = project / ANTIGRAVITY_HOOKS

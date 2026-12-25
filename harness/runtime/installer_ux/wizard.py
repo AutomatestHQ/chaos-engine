@@ -6,52 +6,30 @@ import os
 import shutil
 import sys
 from pathlib import Path
-ROLES = (
-    "Developer",
-    "Tester",
-    "Product Owner",
-    "Scrum Master",
-    "Full-SDLC Team",
-)
+ROLES = ("Developer", "Tester", "Product Owner", "Scrum Master", "Full-SDLC Team")
 HOOKLESS_BOTS = ("Grok Bot", "OpenBot")
-DETECTABLE_HOSTS = ("claude", "codex", "grok", "gemini")
-HOST_LABELS = {
-    "claude": "Claude Code",
-    "codex": "Codex",
-    "grok": "Grok",
-    "gemini": "Gemini CLI",
-    "copilot": "GitHub Copilot",
-}
+DETECTABLE_HOSTS = ("claude", "codex", "grok", "gemini", "copilot", "opencode", "cursor", "antigravity", "grok-bot", "openbot")
+HOST_LABELS = {"claude": "Claude Code", "codex": "Codex", "grok": "Grok", "gemini": "Gemini CLI", "copilot": "GitHub Copilot", "opencode": "OpenCode", "cursor": "Cursor", "antigravity": "Antigravity", "grok-bot": "Grok Bot", "openbot": "OpenBot"}
 HOST_ACTIVATION = {
-    "claude": "Open Claude Code in this project and ask it to use the chaos-engine skill.",
-    "codex": "Start a Codex session in this project and ask it to use chaos-engine.",
-    "grok": "Open Grok in this project and ask it to follow AGENTS.md / chaos-engine.",
-    "gemini": "Open Gemini CLI in this project and ask it to use the chaos-engine skill.",
-    "copilot": "Open this repo in an IDE with GitHub Copilot and ask Copilot to use chaos-engine.",
+    "claude": "Open Claude Code in this project and use chaos-engine.",
+    "codex": "Start Codex in this project and use chaos-engine.",
+    "grok": "Open Grok in this project and follow AGENTS.md.",
+    "gemini": "Open Gemini CLI in this project and use chaos-engine.",
+    "copilot": "Open in a Copilot IDE and use chaos-engine.",
+    "opencode": "Open OpenCode in this project and use chaos-engine.",
+    "cursor": "Open in Cursor and use chaos-engine.",
+    "antigravity": "Open Antigravity (agy) and use chaos-engine.",
+    "grok-bot": "Paste the ChaosEngine bot-entry block in Grok Bot.",
+    "openbot": "Paste the ChaosEngine bot-entry block in OpenBot.",
 }
-NEXT_60_SMOKE_PROMPT = (
-    "Run a quick ChaosEngine health check and summarize this repo's architecture"
-)
-def next_60_card(
-    host: str,
-    *,
-    cli: str = "python3 .chaos-engine/install.py",
-    project: str = ".",
-) -> str:
+NEXT_60_SMOKE_PROMPT = "Run a quick ChaosEngine health check and summarize this repo's architecture"
+def next_60_card(host: str, *, cli: str = "chaos", project: str = ".", which=shutil.which) -> str:
     """The first-minute onboarding card for the host the operator selected."""
     host_id = str(host).strip().casefold()
     label = HOST_LABELS.get(host_id, str(host).strip() or "this host")
-    activation = HOST_ACTIVATION.get(
-        host_id, f"Open {label} in this project and ask it to use chaos-engine."
-    )
-    return (
-        f"Next 60 seconds ({label}):\n"
-        f"  1. Activate: {activation}\n"
-        f"  2. Smoke: {NEXT_60_SMOKE_PROMPT}\n"
-        f"  3. Health: {cli} doctor --project {project}\n"
-        f"  4. Upgrade: {cli} upgrade --project {project}\n"
-        f"  5. Uninstall: {cli} uninstall --project {project}\n"
-    )
+    activation = HOST_ACTIVATION.get(host_id, f"Open {label} in this project and ask it to use chaos-engine.")
+    fb = "  (Fallback if `chaos` is absent: chaosengine-harness <cmd> or python3 .chaos-engine/install.py <cmd>)\n" if cli == "chaos" and which("chaos") is None else ""
+    return f"Next 60 seconds ({label}):\n  1. Activate: {activation}\n  2. Smoke: {NEXT_60_SMOKE_PROMPT}\n  3. Health: {cli} doctor --project {project}\n  4. Upgrade: {cli} upgrade --project {project}\n  5. Uninstall: {cli} uninstall --project {project}\n{fb}"
 class WizardResult:
     """Outcome of the three-question wizard.
     ``skipped`` is True when --yes / non-TTY / CI=true means no questions were asked.
@@ -122,7 +100,7 @@ def detected_hosts(*, which=shutil.which) -> list[str]:
     """Host ids detected on PATH, in stable order."""
     found: list[str] = []
     for host_id in DETECTABLE_HOSTS:
-        if which(host_id):
+        if which(host_id) or (host_id == "antigravity" and which("agy")):
             found.append(host_id)
     return found
 def hosts_question(

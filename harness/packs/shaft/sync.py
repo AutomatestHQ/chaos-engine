@@ -198,14 +198,8 @@ def _shaft_cache_lock(
 def _atomic_write_bytes(target: Path, content: bytes) -> None:
     if target.is_symlink():
         raise ValueError(f"CE-INSTALL-FAILED: symlink target refused: {target}")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    try:
-        tmp.write_bytes(content)
-        os.replace(tmp, target)
-    finally:
-        with contextlib.suppress(OSError):
-            tmp.unlink(missing_ok=True)
+    from runtime import atomic_io
+    atomic_io.atomic_write_bytes(target, content, fsync=False)
 def _read(opener, url: str, *, environ: Mapping[str, str] | None = None) -> bytes:
     """Fetch one SHAFT URL.
     ``CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN`` redirects this pack's downloads.

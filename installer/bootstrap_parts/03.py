@@ -316,7 +316,10 @@ def run_first_run_wizard(
  caps = detect_capabilities(output)
  color_on = caps.color != "none"
  intensity = color_on or bool(caps.tty and caps.cursor)
- output.write("ChaosEngine first-run wizard\n")
+ wiz_header = [paint("ChaosEngine first-run wizard", "bold", color=color_on, intensity=intensity)]
+ banner_txt = "\n".join(brand_lines(width=caps.width, color=color_on, unicode=unicode and os.environ.get("TERM") != "dumb", truecolor=caps.color == "truecolor", color_level=caps.color, repository=repository, header=wiz_header, show_mark=unicode and caps.width >= 64, tty=bool(caps.tty)))
+ output.write(banner_txt + "\n")
+ if "first-run wizard" not in banner_txt: output.write(wiz_header[0] + "\n")
  output.write(_align_report("Project", str(project), color=color_on, intensity=intensity) + "\n")
  output.write(_align_report("Source", repository, color=color_on, intensity=intensity) + "\n")
  output.write("\n  " + paint("1. What gets installed", "dim", color=color_on, intensity=intensity) + "\n")
@@ -1220,24 +1223,17 @@ def cached_git_blob(sha: str) -> bytes | None:
 
 def _store_cache_bytes(root: Path, name: str, content: bytes) -> None:
  """Best-effort cache write. A same-key race or a full disk must not fail the download."""
- temporary: Path | None = None
+ tmp: Path | None = None
  try:
-  root.mkdir(parents=True, exist_ok=True)
-  target = root / name
-  if target.exists():
-   return
-  temporary = root / f".{name}.{os.getpid()}.{threading.get_ident()}.tmp"
-  temporary.write_bytes(content)
-  os.replace(temporary, target)
-  temporary = None
- except OSError:
-  return
+  root.mkdir(parents=True, exist_ok=True); target = root / name
+  if target.exists(): return
+  tmp = root / f".{name}.{os.getpid()}.{threading.get_ident()}.tmp"
+  tmp.write_bytes(content); os.replace(tmp, target); tmp = None
+ except OSError: return
  finally:
-  if temporary is not None:
-   try:
-    temporary.unlink()
-   except OSError:
-    pass
+  if tmp is not None:
+   try: tmp.unlink()
+   except OSError: pass
 
 
 def store_git_blob(sha: str, content: bytes) -> None:

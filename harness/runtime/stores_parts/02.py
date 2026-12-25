@@ -76,10 +76,8 @@ def ensure_mempalace_project_config(cwd: Path) -> dict[str, object]:
     updated["embedding_model"] = identity
     if path.is_file() and updated == current:
         return {"status": "aligned", "embeddingModel": identity, "wrote": False}
-    directory.mkdir(parents=True, exist_ok=True)
-    temporary = directory / f".config.json.{os.getpid()}.tmp"
-    temporary.write_text(json.dumps(updated, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    from runtime import atomic_io
+    atomic_io.atomic_write_json(path, updated, fsync=False)
     return {"status": "aligned", "embeddingModel": identity, "wrote": True}
 def mempalace_config_gap(cwd: Path) -> str | None:
     """``missing`` or ``disagree`` when the project config does not match the palace.
@@ -313,9 +311,8 @@ def write_graph_edge(cwd: Path, edge: dict[str, object]) -> None:
         document["links"] = links
     else:
         document["edges"] = [edge_copy]
-    temporary = out / f".graph.json.{os.getpid()}.tmp"
-    temporary.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    from runtime import atomic_io
+    atomic_io.atomic_write_json(path, document, fsync=False)
 def _init_knowledge_graph_db(palace: Path) -> Path:
     """Initialize full KG SQLite schema (nodes, triples, tunnels), indexes, WAL, and busy_timeout."""
     palace.mkdir(parents=True, exist_ok=True)
@@ -436,11 +433,9 @@ def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
                 nodes.append({"id": sid, "label": sym, "source_file": rel, "line": text[: m.start()].count("\n") + 1, "kind": "symbol"})
                 edges.append({"source": fid, "target": sid, "relation": "defines"})
     state = _stores_state_dir(root)
-    state.mkdir(parents=True, exist_ok=True)
     delta_path = state / "graph-delta.json"
-    tmp = state / f".graph-delta.json.{os.getpid()}.tmp"
-    tmp.write_text(json.dumps({"schemaVersion": 1, "updatedAt": int(time.time()), "files": safe_kept, "nodes": nodes, "edges": edges}, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(tmp, delta_path)
+    from runtime import atomic_io
+    atomic_io.atomic_write_json(delta_path, {"schemaVersion": 1, "updatedAt": int(time.time()), "files": safe_kept, "nodes": nodes, "edges": edges}, indent=None, fsync=False)
     return delta_path
 def refresh_graph_staleness_metadata(cwd: Path, changed_paths: list[str] | None = None) -> dict[str, object]:
     """Refresh diff-scoped Graphify delta & staleness metadata without requiring the graphify CLI."""
@@ -459,9 +454,8 @@ def refresh_graph_staleness_metadata(cwd: Path, changed_paths: list[str] | None 
         "changedFiles": kept,
         "deltaPath": delta_path.as_posix(),
     }
-    tmp = state / f".graph-staleness.json.{os.getpid()}.tmp"
-    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(tmp, stale_path)
+    from runtime import atomic_io
+    atomic_io.atomic_write_json(stale_path, payload, fsync=False)
     return payload
 KMW_EXCLUDE_START = "# CHAOSENGINE-KMW:START"
 KMW_EXCLUDE_END = "# CHAOSENGINE-KMW:END"
@@ -571,36 +565,15 @@ def _parse_marked_blocks(text: str, start: str, end: str) -> tuple[str, list[str
         return text, [], True
     return "".join(kept), inner, False
 def _atomic_write_text(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    existing_mode: int | None = None
+    mode = 0o644
     try:
         st = os.lstat(path)
         if stat.S_ISREG(st.st_mode):
-            existing_mode = stat.S_IMODE(st.st_mode) & 0o777
+            mode = stat.S_IMODE(st.st_mode) & 0o777
     except FileNotFoundError:
         pass
-    mode = 0o644 if existing_mode is None else existing_mode
-    tmp = path.parent / f".{path.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp"
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
-    fd = os.open(tmp, flags, mode)
-    try:
-        try:
-            if existing_mode is not None and hasattr(os, "fchmod"):
-                os.fchmod(fd, existing_mode)
-            handle = os.fdopen(fd, "w", encoding="utf-8", newline="")
-        except BaseException:
-            os.close(fd)
-            raise
-        with handle:
-            handle.write(text)
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            if tmp.exists():
-                tmp.unlink()
-        except OSError:
-            pass
-        raise
+    from runtime import atomic_io
+    atomic_io.atomic_write_text(path, text, fsync=False, mode=mode, newline="")
 def _load_kmw_overlay_mod():
     return _ce_load_module("_ce_user_overlay_kmw", Path(__file__).resolve().with_name("user_overlay.py"))
 def ensure_kmw_exclude(

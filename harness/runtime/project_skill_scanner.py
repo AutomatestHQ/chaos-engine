@@ -4,7 +4,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import secrets
 import sys
 from pathlib import Path
 
@@ -103,24 +102,11 @@ def _sha256_short(path: Path, *, max_bytes: int = _MAX_HASH_BYTES) -> str:
 
 
 def _atomic_write(path: Path, text: str, *, stop: Path | None = None) -> None:
-    if _has_link_in_chain(path, stop):
+    if _has_link_in_chain(path, stop) or _has_link_in_chain(path.parent, stop):
         raise PermissionError(f"Refusing to overwrite symlink/junction: {path}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if _has_link_in_chain(path.parent, stop):
-        raise PermissionError(f"Refusing symlink/junction parent: {path.parent}")
-    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{secrets.token_hex(6)}")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(str(tmp), flags, 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
-    except BaseException:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
-        raise
-    os.replace(tmp, path)
+    aio = _load_sibling("atomic_io")
+    if aio is None: raise ImportError("atomic_io.py unavailable")
+    aio.atomic_write_text(path, text, fsync=False)
 
 
 def _state_dir() -> Path:

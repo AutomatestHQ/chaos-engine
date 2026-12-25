@@ -1260,33 +1260,34 @@ def main() -> int:
    and not getattr(args, "json", False)
    and not getattr(args, "quiet", False)
    and _stderr_is_live_tty()
+   and not os.environ.get("CI")
+   and os.environ.get("TERM") != "dumb"
+   and os.environ.get("CHAOS_ENGINE_JSON") != "1"
   )
+  _osc_on = show_doctor_progress and not os.environ.get("NO_COLOR")
+  _cleared = False
+  def _clr(tail: str = "\r\x1b[2K") -> None:
+   nonlocal _cleared
+   if show_doctor_progress and not _cleared: _cleared = True; sys.stderr.write(ce_ui.caliber_osc94_progress(None, enabled=_osc_on) + tail); sys.stderr.flush()
   if show_doctor_progress:
-   sys.stderr.write("\rRunning ChaosEngine doctor\u2026")
-   sys.stderr.flush()
+   sys.stderr.write(ce_ui.caliber_sync_wrap(ce_ui.caliber_osc94_progress(20, enabled=_osc_on) + "\rRunning ChaosEngine doctor\u2026", enabled=True)); sys.stderr.flush()
   try:
-   result = _command_result(args, extra)
-  except KeyboardInterrupt:
-   if _stderr_is_live_tty():
-    sys.stderr.write("\r\x1b[2K\x1b[?25h")
-   sys.stderr.write("ChaosEngine: interrupted (exit 130).\n")
-   sys.stderr.flush()
-   return 130
-  except Exception as error:  # noqa: BLE001 - doctor/lifecycle never raises raw tracebacks (#477 C-1)
-   if getattr(args, "command", None) == "doctor" and "ownership drift" in str(error):
-    import runtime.user_overlay as user_overlay
-    project = Path(getattr(args, "project", Path(".")))
-    if content_edit_only(project):
-     print("ChaosEngine doctor: warn")
-     print(user_overlay.doctor_lines(project), end="")
-     return 0
-   if show_doctor_progress:
-    sys.stderr.write("\r\x1b[2K")
-    sys.stderr.flush()
-   return _report_blocked(args, error)
-  if show_doctor_progress:
-   sys.stderr.write("\r\x1b[2K")
-   sys.stderr.flush()
+   try:
+    result = _command_result(args, extra)
+   except KeyboardInterrupt:
+    _clr("\r\x1b[2K\x1b[?25h")
+    sys.stderr.write("ChaosEngine: interrupted (exit 130).\n"); sys.stderr.flush()
+    return 130
+   except Exception as error:  # noqa: BLE001 - doctor/lifecycle never raises raw tracebacks (#477 C-1)
+    if getattr(args, "command", None) == "doctor" and "ownership drift" in str(error):
+     import runtime.user_overlay as user_overlay
+     project = Path(getattr(args, "project", Path(".")))
+     if content_edit_only(project):
+      _clr(); print("ChaosEngine doctor: warn"); print(user_overlay.doctor_lines(project), end="")
+      return 0
+    _clr(); return _report_blocked(args, error)
+   _clr()
+  finally: _clr()
   if result is _HANDLED:
    return 0
   return _emit_result(args, result)

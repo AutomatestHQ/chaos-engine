@@ -6,7 +6,6 @@ import io
 import json
 import os
 import re
-import secrets
 import sqlite3
 import subprocess  # nosec B404 - git show of a validated commit, no shell
 import sys
@@ -311,25 +310,12 @@ def _rewrite_manifest_files(overlay: Path, install) -> None:
     if manifest.get("files") == payload:
         return
     manifest["files"] = payload
-    temporary = overlay / f"{manifest_name}.overlay-sync-{secrets.token_hex(8)}"
-    try:
-        temporary.write_text(
-            json.dumps(manifest, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
-        temporary.replace(manifest_path)
-    finally:
-        if temporary.exists():
-            temporary.unlink()
+    from runtime import atomic_io
+    atomic_io.atomic_write_json(manifest_path, manifest, fsync=False, mode=0o644)
 def _replace_bytes(destination: Path, payload: bytes) -> None:
     """Write payload beside ``destination``, then replace it (#7964)."""
-    temporary = destination.with_name(destination.name + ".ce-write")
-    try:
-        temporary.write_bytes(payload)
-        temporary.replace(destination)
-    finally:
-        if temporary.exists():
-            temporary.unlink()
+    from runtime import atomic_io
+    atomic_io.atomic_write_bytes(destination, payload, fsync=False, mode=0o644)
 def sync_overlay_from_source(project: Path) -> dict[str, object]:
     """Copy owned SOURCE files into overlay (byte-identical) and refresh digests.
     Repository checkouts only. Adopters have no SOURCE tree and are a no-op.

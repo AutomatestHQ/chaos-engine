@@ -696,25 +696,18 @@ def _safe_write_failure_file(path: Path, text: str, *, stop: Path | None = None)
     cur = Path(os.path.abspath(str(path)))
     lim = Path(os.path.abspath(str(stop))) if stop is not None else None
     for _ in range(32):
-        if lim is not None and cur == lim:
-            break
-        if _is_link_or_junction(cur):
-            raise PermissionError(f"Refusing symlink/junction path: {cur}")
-        if cur.parent == cur:
-            break
+        if lim is not None and cur == lim: break
+        if _is_link_or_junction(cur): raise PermissionError(f"Refusing symlink/junction path: {cur}")
+        if cur.parent == cur: break
         cur = cur.parent
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{_secrets.token_hex(6)}")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(str(tmp), flags, 0o600)
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh: fh.write(text)
     except BaseException:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
+        try: tmp.unlink()
+        except OSError: pass
         raise
     os.replace(tmp, path)
 
@@ -1370,36 +1363,30 @@ _CALIBER_QUAD_GRID = (
 )
 
 
+def _caliber_dark_bg(environ=None) -> bool:
+    e = _environ(environ); t = (e.get("CHAOS_ENGINE_THEME") or "").strip().casefold()
+    if t in {"light", "dark"}: return t == "dark"
+    b = (e.get("COLORFGBG") or "").rsplit(";", 1)[-1].strip()
+    return not (b.isascii() and b.isdigit() and (int(b) == 7 or 9 <= int(b) <= 15))
 def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False) -> int:
     env = _environ(environ)
-    if not tty or not terminal_color_enabled(tty=tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1":
-        return 5
-    in_tmux, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "")
-    if not in_tmux and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"):
-        return 1
-    if not in_tmux and prog in {"iTerm.app", "WezTerm"}:
-        return 2
-    if "sixel" in term or prog == "mlterm":
-        return 3
+    if not tty or not terminal_color_enabled(tty=tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1": return 5
+    if (caps := load_hidpi_caps(environ=env, probe=False)) is not None: return int(caps.tier)
+    tm, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "").casefold()
+    if not tm and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"): return 1
+    if not tm and prog in {"iterm.app", "wezterm"}: return 2
+    if "sixel" in term or prog == "mlterm": return 3
     return 4 if ((env.get("COLORTERM") or "").casefold() in {"truecolor", "24bit"} or env.get("WT_SESSION") is not None) else 5
-
-
-def render_caliber_hidpi_emblem(*, tier: int = 4) -> list[str]:
-    if tier == 1:
-        return [f"\x1b_Ga=T,f=100,q=2,C=1,c=9,m=0;{_CALIBER_PNG_B64}\x1b\\"]
-    if tier == 2:
-        return [f"\x1b]1337;File=inline=1;width=9;preserveAspectRatio=1:{_CALIBER_PNG_B64}\x07"]
-    if tier == 3:
-        return ["\x1bP0;1;q#0;2;100;100;100#1;2;32;39;47#2;2;0;20;36#3;2;77;9;16#0!32~-#1!10~#2!12~#3!10~\x1b\\"]
+def render_caliber_hidpi_emblem(*, tier: int = 4, environ=None, dark_bg: bool | None = None) -> list[str]:
+    if tier == 1: return [f"\x1b_Ga=T,f=100,t=d,q=2,C=1,c=9,m=0;{_CALIBER_PNG_B64}\x1b\\"]
+    if tier == 2: return [f"\x1b]1337;File=inline=1;width=9;size=214;preserveAspectRatio=1:{_CALIBER_PNG_B64}\x07"]
+    if tier == 3: return ["\x1bP0;1;q#0;2;100;100;100#1;2;32;39;47#2;2;0;20;36#3;2;77;9;16#0!32~-#1!10~#2!12~#3!10~\x1b\\"]
     if tier == 4:
-        return ["".join(f"\x1b[48;2;255;255;255m{_CALIBER_QUAD_FG.get(m, '')}{g}\x1b[0m" for g, m in zip(gs, ms)) for gs, ms in _CALIBER_QUAD_GRID]
+        bg = "" if (_caliber_dark_bg(environ) if dark_bg is None else dark_bg) else "\x1b[48;2;255;255;255m"
+        return ["".join(f"{bg}{_CALIBER_QUAD_FG[m]}{g}\x1b[0m" if m in _CALIBER_QUAD_FG else (f"{bg}{g}\x1b[0m" if bg else g) for g, m in zip(gs, ms)) for gs, ms in _CALIBER_QUAD_GRID]
     return paint_mark_lines(BRAND_MARK_WIDE, level="none")
-
-
 def caliber_osc94_progress(percent: int | None = None, *, enabled: bool = False) -> str:
     return "" if not enabled else ("\x1b]9;4;0\x07" if percent is None else f"\x1b]9;4;1;{max(0, min(100, int(percent)))}\x07")
-
-
 def caliber_sync_wrap(frame: str, *, enabled: bool = False) -> str:
     return f"{CALIBER_SYNC_BEGIN}{frame}{CALIBER_SYNC_END}" if enabled else frame
 
@@ -2453,7 +2440,7 @@ def identity_line(*, version: str, repository: str = "", ref: str = "", sha: str
 
 
 _ANSI_CSI_OSC_RE = re.compile(
- r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
+ r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[_P][^\x1b]*\x1b\\"
 )
 
 
@@ -2519,29 +2506,23 @@ def brand_lines(
  sha: str = "",
  header: list[str] | None = None,
  show_mark: bool = True,
+ tty: bool = False,
+ environ=None,
 ) -> list[str]:
- """Unified 9x15 half-block mark beside header at width >= 64, stacked at 32..63."""
+ """Unified 9x15 half-block/HiDPI mark beside header at width >= 64, stacked at 32..63."""
  del lockup
  version = product_version()
- if not show_mark:
-  rows = list(header or [])
-  return [_fit_visible(row, width, unicode=unicode) for row in rows]
- if not unicode or width < 32:
-  line = identity_line(version=version, repository=repository, ref=ref, sha=sha)
-  return [_fit_visible(line, width, unicode=unicode)]
- if not color:
-  level = "none"
- elif color_level in {"truecolor", "256", "16"}:
-  level = color_level
- else:
-  level = "truecolor" if truecolor else "16"
+ if not show_mark: return [_fit_visible(r, width, unicode=unicode) for r in (header or [])]
+ if not unicode or width < 32: return [_fit_visible(identity_line(version=version, repository=repository, ref=ref, sha=sha), width, unicode=unicode)]
+ level = "none" if not color else (color_level if color_level in {"truecolor", "256", "16"} else ("truecolor" if truecolor else "16"))
  table = BRAND_MARK_WIDE if width >= 64 else BRAND_MARK_STACK
- mark = render_caliber_hidpi_emblem(tier=4) if (level == 'truecolor' and unicode) else paint_mark_lines(table, level=level)
+ _e, tc = _environ(environ), (level == "truecolor" and unicode)
+ tier = (detect_caliber_hidpi_tier(_e, tty=True) if (tty and width >= 64) else (5 if _e.get("CHAOS_ENGINE_JSON") == "1" else 4)) if tc else 5
+ mark = render_caliber_hidpi_emblem(tier=tier, environ=_e) if (tc and tier <= 4) else paint_mark_lines(table, level="none" if tc else level)
  mark_width = len(table[0][0])
  word = f"ChaosEngine {version}".rstrip()
- rights = [word]
- if header:
-  rights.extend(header)
+ rights = [word, *(header or [])]
+ if tier in {1, 2, 3}: return [*mark, _fit_visible(word, width, unicode=True), *(_fit_visible(h, width, unicode=True) for h in (header or []))]
  clear = mark_clear_space(table)
  gutter = "  "
  if width >= 64 and len(gutter) + mark_width + clear < width:
@@ -3499,6 +3480,8 @@ class InstallReporter:
   sha=self.commit_full or "",
   header=header_rows,
   show_mark=(self._env.get("CHAOS_ENGINE_BRAND_SHOWN") != "1"),
+  tty=self._tty,
+  environ=self._env,
   )
 
  def _style(self, value: str, role: str) -> str:
@@ -3578,7 +3561,7 @@ class InstallReporter:
   self._cursor_hidden = False
   try:
    if clear_progress:
-    self.stream.write("\x1b]9;4;0\x07")
+    self.stream.write(caliber_osc94_progress(None, enabled=True))
    if restore_cursor:
     self.stream.write("\x1b[?25h")
    self.stream.flush()
@@ -3660,21 +3643,16 @@ class InstallReporter:
    return
   self._last_rendered_lines = list(lines)
   self._hide_cursor()
-  if self.cursor and self._env.get("TERM") != "dumb":
-   self.stream.write("\x1b]9;4;1;50\x07")
-   self._progress_shown = True
-   self.stream.write("\x1b[?2026h")
-  if self.cursor and self._lines:
-   self.stream.write(f"\x1b[{self._lines}F")
-  suffix = "\x1b[K" if self.cursor else ""
-  self.stream.write("\n".join(line + suffix for line in lines) + "\n")
-  if self.cursor:
-   self.stream.write("\x1b[J")
-   self._install_stderr_proxy()
-   if self._env.get("TERM") != "dumb":
-    self.stream.write("\x1b[?2026l")
-  self.stream.flush()
-  self._lines = len(lines)
+  term_ok = self.cursor and self._env.get("TERM") != "dumb" and not self._env.get("CI") and self._env.get("CHAOS_ENGINE_JSON") != "1"
+  fp: list[str] = []
+  if term_ok:
+   self.stream.write(caliber_osc94_progress(50, enabled=True)); self._progress_shown = True
+  if self.cursor and self._lines: fp.append(f"\x1b[{self._lines}F")
+  sfx = "\x1b[K" if self.cursor else ""
+  fp.append("\n".join(line + sfx for line in lines) + "\n" + ("\x1b[J" if self.cursor else ""))
+  self.stream.write(caliber_sync_wrap("".join(fp), enabled=term_ok))
+  if self.cursor: self._install_stderr_proxy()
+  self.stream.flush(); self._lines = len(lines)
 
  def success(
  self,
@@ -3974,7 +3952,7 @@ class InstallReporter:
    if self._progress_shown:
     self._progress_shown = False
     try:
-     self.stream.write("\x1b]9;4;0\x07")
+     self.stream.write(caliber_osc94_progress(None, enabled=True))
     except (OSError, ValueError):
      pass
    if self.cursor and self._lines:
@@ -5168,7 +5146,10 @@ def run_first_run_wizard(
  caps = detect_capabilities(output)
  color_on = caps.color != "none"
  intensity = color_on or bool(caps.tty and caps.cursor)
- output.write("ChaosEngine first-run wizard\n")
+ wiz_header = [paint("ChaosEngine first-run wizard", "bold", color=color_on, intensity=intensity)]
+ banner_txt = "\n".join(brand_lines(width=caps.width, color=color_on, unicode=unicode and os.environ.get("TERM") != "dumb", truecolor=caps.color == "truecolor", color_level=caps.color, repository=repository, header=wiz_header, show_mark=unicode and caps.width >= 64, tty=bool(caps.tty)))
+ output.write(banner_txt + "\n")
+ if "first-run wizard" not in banner_txt: output.write(wiz_header[0] + "\n")
  output.write(_align_report("Project", str(project), color=color_on, intensity=intensity) + "\n")
  output.write(_align_report("Source", repository, color=color_on, intensity=intensity) + "\n")
  output.write("\n  " + paint("1. What gets installed", "dim", color=color_on, intensity=intensity) + "\n")
@@ -6072,24 +6053,17 @@ def cached_git_blob(sha: str) -> bytes | None:
 
 def _store_cache_bytes(root: Path, name: str, content: bytes) -> None:
  """Best-effort cache write. A same-key race or a full disk must not fail the download."""
- temporary: Path | None = None
+ tmp: Path | None = None
  try:
-  root.mkdir(parents=True, exist_ok=True)
-  target = root / name
-  if target.exists():
-   return
-  temporary = root / f".{name}.{os.getpid()}.{threading.get_ident()}.tmp"
-  temporary.write_bytes(content)
-  os.replace(temporary, target)
-  temporary = None
- except OSError:
-  return
+  root.mkdir(parents=True, exist_ok=True); target = root / name
+  if target.exists(): return
+  tmp = root / f".{name}.{os.getpid()}.{threading.get_ident()}.tmp"
+  tmp.write_bytes(content); os.replace(tmp, target); tmp = None
+ except OSError: return
  finally:
-  if temporary is not None:
-   try:
-    temporary.unlink()
-   except OSError:
-    pass
+  if tmp is not None:
+   try: tmp.unlink()
+   except OSError: pass
 
 
 def store_git_blob(sha: str, content: bytes) -> None:
@@ -7577,19 +7551,12 @@ def _evict_tarball(commit: str) -> None:
 
 
 def _store_tarball(commit: str, data: bytes) -> None:
- directory = _tarball_cache_dir()
- directory.mkdir(parents=True, exist_ok=True)
- temporary = directory / f"{commit}.tar.gz.tmp"
- final = directory / f"{commit}.tar.gz"
- temporary.write_bytes(data)
- os.replace(temporary, final)
- (directory / f"{commit}.sha256").write_text(
- hashlib.sha256(data).hexdigest() + "\n", encoding="utf-8"
- )
- kept = sorted(directory.glob("*.tar.gz"), key=lambda item: item.stat().st_mtime, reverse=True)
- for old in kept[3:]:
-  old.unlink(missing_ok=True)
-  (directory / f"{old.name[:-7]}.sha256").unlink(missing_ok=True)
+ d = _tarball_cache_dir(); d.mkdir(parents=True, exist_ok=True)
+ tmp = d / f"{commit}.tar.gz.tmp"
+ tmp.write_bytes(data); os.replace(tmp, d / f"{commit}.tar.gz")
+ (d / f"{commit}.sha256").write_text(hashlib.sha256(data).hexdigest() + "\n", encoding="utf-8")
+ for old in sorted(d.glob("*.tar.gz"), key=lambda i: i.stat().st_mtime, reverse=True)[3:]:
+  old.unlink(missing_ok=True); (d / f"{old.name[:-7]}.sha256").unlink(missing_ok=True)
 
 
 def _extract_verified_tarball(

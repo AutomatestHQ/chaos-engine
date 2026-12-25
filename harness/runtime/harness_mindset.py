@@ -26,7 +26,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 def _atomic_write_text(path: Path, text: str) -> None:
-    import importlib.util
     helper = Path(__file__).resolve().with_name("atomic_io.py")
     module = _ce_load_module("ce_atomic_io_mindset", helper)
     module.atomic_write_text(path, text)

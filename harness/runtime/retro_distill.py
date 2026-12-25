@@ -3,9 +3,7 @@
 from __future__ import annotations
 import hashlib
 import json
-import os
 import re
-import secrets
 import subprocess  # nosec B404 - fixed read-only git rev-parse argv, no shell.
 from pathlib import Path
 from typing import Any
@@ -121,22 +119,8 @@ def _atomic_write_text(path: Path, text: str) -> None:
         raise ValueError(f"refusing to write through symlink: {path}")
     if path.parent.is_symlink():
         raise ValueError(f"refusing to write inside symlinked directory: {path.parent}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(tmp, flags, 0o600)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(text)
-        except Exception:
-            if tmp.exists() or tmp.is_symlink():
-                tmp.unlink(missing_ok=True)
-            raise
-        os.replace(tmp, path)
-    finally:
-        if tmp.exists() or tmp.is_symlink():
-            tmp.unlink(missing_ok=True)
+    from runtime import atomic_io
+    atomic_io.atomic_write_text(path, text)
 def distill_retro_findings(
     findings: list[dict[str, Any] | str],
     knowledge_dir: Path,

@@ -356,5 +356,97 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STATE_DIR": str(sub_state)}, clear=False):
     cpath, _ = BOOTSTRAP.write_failure_artifacts(repo, None, RuntimeError("boom"), scope="user")
     self.assertTrue(Path(cpath).is_file())
+class Ws1aIgnitionThemeRsiTests(unittest.TestCase):
+ def test_ign_ux_theme_wizard_and_hidpi_wiring(self) -> None:
+  from runtime import ce_ui_hidpi
+  from runtime.installer_ux import wizard
+  expected = ("claude", "codex", "grok", "gemini", "copilot", "opencode", "cursor", "antigravity", "grok-bot", "openbot")
+  self.assertEqual(expected, wizard.DETECTABLE_HOSTS)
+  for h in expected:
+   self.assertIn(h, wizard.HOST_LABELS)
+   self.assertIn(h, wizard.HOST_ACTIVATION)
+  # assert-justified: replaced dead or-truthy expression with exact assertEqual on next line
+  self.assertEqual(["antigravity"], wizard.detected_hosts(which=lambda n: "/bin/agy" if n == "agy" else None))
+  card_fb = wizard.next_60_card("antigravity", which=lambda _n: None)
+  self.assertIn("chaos doctor", card_fb)
+  self.assertIn("chaos upgrade", card_fb)
+  self.assertIn("chaos uninstall", card_fb)
+  self.assertIn("Fallback", card_fb)
+  self.assertNotIn("Fallback", wizard.next_60_card("claude", which=lambda _n: "/bin/chaos"))
+  self.assertEqual("dark", ce_ui_ignition.resolve_theme_mode({}))
+  self.assertEqual("light", ce_ui_ignition.resolve_theme_mode({"COLORFGBG": "0;15"}))
+  self.assertEqual("dark", ce_ui_ignition.resolve_theme_mode({"COLORFGBG": "15;0"}))
+  self.assertEqual("light", ce_ui_ignition.resolve_theme_mode({"CHAOS_ENGINE_THEME": "light", "COLORFGBG": "15;0"}))
+  self.assertEqual("dark", ce_ui_ignition.resolve_theme_mode({"COLORFGBG": "0;\u00b2"}))
+  with mock.patch.dict(os.environ, {"NO_COLOR": "1"}, clear=False):
+   self.assertNotIn("\x1b", ce_ui_hidpi.render_emblem(tty=True))
+  self.assertNotIn("\x1b", ce_ui_hidpi.render_emblem(environ={"CHAOS_ENGINE_JSON": "1"}, tty=True))
+  self.assertIn("#0!32~", ce_ui_hidpi.render_sixel())
+  self.assertIn("size=", ce_ui_hidpi.render_iterm2())
+  self.assertNotIn("48;2;255;255;255m", ce_ui_hidpi.render_quadrant24(environ={"COLORFGBG": "15;0"}))
+  self.assertIn("48;2;255;255;255m", ce_ui_hidpi.render_quadrant24(environ={"COLORFGBG": "0;15"}))
+  self.assertNotIn("48;2;255;255;255m", "\n".join(ce_ui.render_caliber_hidpi_emblem(tier=4, environ={"COLORFGBG": "15;0"})))
+  kitty_lines = BOOTSTRAP.brand_lines(width=80, color=True, unicode=True, truecolor=True, tty=True, environ={"KITTY_WINDOW_ID": "1", "COLORTERM": "truecolor"})
+  self.assertIn("\x1b_Ga=T", kitty_lines[0])
+  self.assertTrue(kitty_lines[0].endswith("\x1b\\"))
+  wiz_out = io.StringIO()
+  BOOTSTRAP.run_first_run_wizard(project=ROOT, repository="AutomatestHQ/chaos-engine", with_maven_tools=False, input_stream=io.StringIO("y\ny\n"), output=wiz_out, which=lambda _n: None)
+  self.assertIn("ChaosEngine first-run wizard", wiz_out.getvalue())
+  self.assertNotIn("\x1b[38;2;", wiz_out.getvalue())
+  for rel in ("docs/brand/installer-ignition-cockpit.svg", "docs/assets/chaosengine-hero-demo.svg", "docs/assets/chaosengine-hook-pipeline.svg", "docs/assets/chaos-safety-and-portability.svg"):
+   self.assertIn("prefers-color-scheme: light", (ROOT / rel).read_text(encoding="utf-8"), rel)
+ def test_rsi_shell_lex_atomic_io_shim_and_delivery_rules(self) -> None:
+  import stat
+  from runtime import atomic_io, user_layer
+  sl = _load("ce_slex_w2c", HARNESS / "hooks" / "guard_policies" / "shell_lex.py")
+  ssg = _load("ce_ssg_w2c", HARNESS / "hooks" / "_secret_sandbox_guard.py")
+  self.assertEqual(["a", "b"], sl.split_raw_shell_segments("a | b", include_pipes=True))
+  self.assertEqual(["a | b", "c"], sl.split_raw_shell_segments("a | b && c", include_pipes=False))
+  self.assertEqual(["echo ok 2>&1", "ls"], ssg._split_shell_segments("echo ok 2>&1 && ls"))
+  self.assertEqual(["a | b", "c"], DGATE._split_shell_statements_dg("a | b; c"))
+  with tempfile.TemporaryDirectory() as td:
+   base = Path(td)
+   target = base / "secret.txt"
+   atomic_io.atomic_write_text(target, "a\r\nb\r\n", fsync=False)
+   self.assertEqual(b"a\nb\n", target.read_bytes())
+   atomic_io.atomic_write_text(target, "a\r\nb\r\n", fsync=False, newline="")
+   self.assertEqual(b"a\r\nb\r\n", target.read_bytes())
+   atomic_io.atomic_write_text(target, "ok\n", fsync=False)
+   self.assertEqual("ok\n", target.read_text(encoding="utf-8"))
+   if os.name != "nt":
+    self.assertEqual(0o600, stat.S_IMODE(target.stat().st_mode))
+    sym = base / "link.txt"
+    sym.symlink_to(target)
+    with self.assertRaises(OSError):
+     atomic_io.read_regular_file(sym)
+   if os.name != "nt":
+    home = base / "home"
+    stub = home / ".local" / "bin" / "chaosengine-harness"
+    stub.parent.mkdir(parents=True)
+    stub.write_text("#!/usr/bin/env python3\nfrom chaosengine_harness import main\nmain()\n", encoding="utf-8")
+    data = base / "data"
+    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_HOME": str(home), "CHAOS_ENGINE_USER_DIR": str(data)}, clear=False):
+     managed = user_layer._write_shim(data)
+     self.assertEqual(stub, user_layer._stale_local_cli_stub(managed))
+     self.assertEqual(stub, user_layer._heal_stale_local_cli_stub(managed))
+     self.assertIn(str(managed), stub.read_text(encoding="utf-8"))
+     self.assertIsNone(user_layer._stale_local_cli_stub(managed))
+     shim_txt = managed.read_text(encoding="utf-8")
+     self.assertIn("delegation", shim_txt)
+     self.assertIn("ENTRY=tool.py", shim_txt)
+     self.assertIn("_read_commit", shim_txt)
+     (data / "user-receipt.json").write_text(json.dumps({"commit": "../../evil"}), encoding="utf-8")
+     bad = subprocess.run([str(managed), "tool", "entry"], capture_output=True, text=True, check=False)
+     self.assertNotEqual(0, bad.returncode)
+     esc = base / "esc"; esc.mkdir(); (data / "payload").mkdir(parents=True, exist_ok=True); (data / "payload" / "abcdef1").symlink_to(esc)
+     (data / "user-receipt.json").write_text(json.dumps({"commit": "abcdef1"}), encoding="utf-8")
+     self.assertNotEqual(0, subprocess.run([str(managed), "tool", "entry"], env={**os.environ, "PYTHONOPTIMIZE": "1"}, capture_output=True).returncode)
+   denied_repo = DGATE.writer_block("spawn_subagent", {"subagent_type": "implementer", "prompt": "Edit x.py."}, (), ROOT, now=1_000.0) or ""
+   self.assertIn("python3 harness/tool.py delegation record", denied_repo)
+   denied_bare = DGATE.writer_block("spawn_subagent", {"subagent_type": "implementer", "prompt": "Edit x.py."}, (), base, now=1_000.0) or ""
+   self.assertIn("chaosengine-harness tool delegation record", denied_bare)
+  dc = (HARNESS / "references" / "delivery-cycle.md").read_text(encoding="utf-8")
+  for needle in ("H-PR-SCOPE", "merge --no-edit origin/main", "2/2", "ActiveProcessorCount", "--body-file", "retrieve: <store> used"):
+   self.assertIn(needle, dc)
 if __name__ == "__main__":
  unittest.main()

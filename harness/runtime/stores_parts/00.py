@@ -372,11 +372,8 @@ def _read_record(origin: str) -> dict[str, Any]:
   return {}
  return document if isinstance(document, dict) else {}
 def _write_record(origin: str, record: dict[str, Any]) -> None:
- path = _registry_path(origin)
- path.parent.mkdir(parents=True, exist_ok=True)
- temporary = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
- temporary.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
- temporary.replace(path)
+ from runtime import atomic_io
+ atomic_io.atomic_write_json(_registry_path(origin), record, fsync=False)
 def _store_populated(kind: str, path: Path) -> bool:
  names = ("sqlite_exact.sqlite3", "chroma.sqlite3") if kind == "palace" else ("graph.json",)
  return any(
@@ -387,9 +384,8 @@ def _remember_receipt(cwd: Path, record: dict[str, Any], origin: str) -> None:
  if source.is_symlink() or not source.is_file():
   return
  destination = _registry_path(origin).with_name(_registry_path(origin).stem + "-receipt.json")
- temporary = destination.with_name(f".{destination.name}.{secrets.token_hex(4)}.tmp")
- shutil.copyfile(source, temporary)
- temporary.replace(destination)
+ from runtime import atomic_io
+ atomic_io.atomic_write_bytes(destination, source.read_bytes(), fsync=False)
  record["receipt"] = str(destination)
 def _remember(cwd: Path, origin: str, kind: str, location: Path) -> None:
  record = _read_record(origin)
@@ -911,22 +907,9 @@ def write_marker(graph_out: Path, revision: str) -> Path:
  digest = _manifest_digest(graph_out)
  if digest is None:
   raise RuntimeError("Graphify manifest.json is absent; extract did not finish")
- graph_out.mkdir(parents=True, exist_ok=True)
  marker = graph_out / GENERIC_MARKER
- temporary = marker.with_suffix(marker.suffix + ".tmp")
- temporary.write_text(
-  json.dumps(
-   {
-    "schema_version": 1,
-    "indexed_revision": revision,
-    "manifest_sha256": digest,
-   },
-   indent=2,
-  )
-  + "\n",
-  encoding="utf-8",
- )
- temporary.replace(marker)
+ from runtime import atomic_io
+ atomic_io.atomic_write_json(marker, {"schema_version": 1, "indexed_revision": revision, "manifest_sha256": digest}, sort_keys=False, fsync=False)
  return marker
 NON_GIT_GRAPHIFY_DETAIL = (
  "n/a - not a git repository; Graphify freshness binds to a git revision"
@@ -1300,11 +1283,9 @@ def _write_quick_check_stamp(resolved: Path, sig: tuple[int, int, int, int]) -> 
      doc = loaded
    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
     doc = {}
-  import threading as _threading
   doc[resolved.name] = {"sig": list(sig), "result": "ok"}
-  tmp = stamp_path.with_name(f"{_QUICK_CHECK_STAMP_FILE}.{os.getpid()}.{_threading.get_ident()}.tmp")
-  tmp.write_text(json.dumps(doc, sort_keys=True) + "\n", encoding="utf-8")
-  tmp.replace(stamp_path)
+  from runtime import atomic_io
+  atomic_io.atomic_write_json(stamp_path, doc, indent=None, fsync=False)
  except OSError:
   pass
 def sqlite_quick_check(database: Path, *, bound: int = 1, max_seconds: float = 1.5) -> str:
@@ -1647,19 +1628,9 @@ def palace_indexed_revision(palace: Path) -> str | None:
  return revision
 def write_palace_marker(palace: Path, revision: str) -> Path:
  """Bind the shared palace to the revision that was mined. Sidecar, not inside."""
- palace.mkdir(parents=True, exist_ok=True)
  marker = palace_marker_path(palace)
- marker.parent.mkdir(parents=True, exist_ok=True)
- temporary = marker.with_suffix(marker.suffix + ".tmp")
- temporary.write_text(
-  json.dumps(
-   {"schema_version": 1, "indexed_revision": revision},
-   separators=(",", ":"),
-  )
-  + "\n",
-  encoding="utf-8",
- )
- temporary.replace(marker)
+ from runtime import atomic_io
+ atomic_io.atomic_write_json(marker, {"schema_version": 1, "indexed_revision": revision}, indent=None, sort_keys=False, fsync=False)
  (palace / GENERIC_MARKER).unlink(missing_ok=True)
  return marker
 def memory_marker_path(common_or_state: Path) -> Path:
@@ -1669,17 +1640,8 @@ def memory_indexed_revision(common_or_state: Path) -> str | None:
 def write_memory_marker(common_or_state: Path, revision: str) -> Path:
  """Bind the shared memory sync state to the revision that was synced (#488)."""
  marker = memory_marker_path(common_or_state)
- marker.parent.mkdir(parents=True, exist_ok=True)
- temporary = marker.with_suffix(marker.suffix + ".tmp")
- temporary.write_text(
-  json.dumps(
-   {"schema_version": 1, "indexed_revision": revision},
-   separators=(",", ":"),
-  )
-  + "\n",
-  encoding="utf-8",
- )
- temporary.replace(marker)
+ from runtime import atomic_io
+ atomic_io.atomic_write_json(marker, {"schema_version": 1, "indexed_revision": revision}, indent=None, sort_keys=False, fsync=False)
  return marker
 def _component_current(cwd: Path, component: str) -> bool:
  if component == "graphify":

@@ -807,7 +807,7 @@ def identity_line(*, version: str, repository: str = "", ref: str = "", sha: str
 
 
 _ANSI_CSI_OSC_RE = re.compile(
- r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
+ r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[_P][^\x1b]*\x1b\\"
 )
 
 
@@ -873,29 +873,23 @@ def brand_lines(
  sha: str = "",
  header: list[str] | None = None,
  show_mark: bool = True,
+ tty: bool = False,
+ environ=None,
 ) -> list[str]:
- """Unified 9x15 half-block mark beside header at width >= 64, stacked at 32..63."""
+ """Unified 9x15 half-block/HiDPI mark beside header at width >= 64, stacked at 32..63."""
  del lockup
  version = product_version()
- if not show_mark:
-  rows = list(header or [])
-  return [_fit_visible(row, width, unicode=unicode) for row in rows]
- if not unicode or width < 32:
-  line = identity_line(version=version, repository=repository, ref=ref, sha=sha)
-  return [_fit_visible(line, width, unicode=unicode)]
- if not color:
-  level = "none"
- elif color_level in {"truecolor", "256", "16"}:
-  level = color_level
- else:
-  level = "truecolor" if truecolor else "16"
+ if not show_mark: return [_fit_visible(r, width, unicode=unicode) for r in (header or [])]
+ if not unicode or width < 32: return [_fit_visible(identity_line(version=version, repository=repository, ref=ref, sha=sha), width, unicode=unicode)]
+ level = "none" if not color else (color_level if color_level in {"truecolor", "256", "16"} else ("truecolor" if truecolor else "16"))
  table = BRAND_MARK_WIDE if width >= 64 else BRAND_MARK_STACK
- mark = render_caliber_hidpi_emblem(tier=4) if (level == 'truecolor' and unicode) else paint_mark_lines(table, level=level)
+ _e, tc = _environ(environ), (level == "truecolor" and unicode)
+ tier = (detect_caliber_hidpi_tier(_e, tty=True) if (tty and width >= 64) else (5 if _e.get("CHAOS_ENGINE_JSON") == "1" else 4)) if tc else 5
+ mark = render_caliber_hidpi_emblem(tier=tier, environ=_e) if (tc and tier <= 4) else paint_mark_lines(table, level="none" if tc else level)
  mark_width = len(table[0][0])
  word = f"ChaosEngine {version}".rstrip()
- rights = [word]
- if header:
-  rights.extend(header)
+ rights = [word, *(header or [])]
+ if tier in {1, 2, 3}: return [*mark, _fit_visible(word, width, unicode=True), *(_fit_visible(h, width, unicode=True) for h in (header or []))]
  clear = mark_clear_space(table)
  gutter = "  "
  if width >= 64 and len(gutter) + mark_width + clear < width:

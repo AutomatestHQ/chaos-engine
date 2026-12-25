@@ -365,55 +365,14 @@ def _strip_quoted_heredocs_dg(command: str) -> str:
             if keep_body:
                 out.append(body_line)
     return "\n".join(out)
+_SHELL_LEX_DG = None
 def _split_shell_statements_dg(command: str) -> list[str]:
-    """Split shell statements on unquoted &&, ||, ;, or newlines."""
-    statements: list[str] = []
-    buf: list[str] = []
-    quote = ""
-    i = 0
-    n = len(command)
-    while i < n:
-        ch = command[i]
-        if quote:
-            buf.append(ch)
-            if ch == "\\" and quote == '"' and i + 1 < n:
-                buf.append(command[i + 1])
-                i += 2
-                continue
-            if ch == quote:
-                quote = ""
-            i += 1
-            continue
-        if ch == "\\" and i + 1 < n:
-            buf.append(ch)
-            buf.append(command[i + 1])
-            i += 2
-            continue
-        if ch in {"'", '"'}:
-            quote = ch
-            buf.append(ch)
-            i += 1
-            continue
-        if command.startswith("&&", i) or command.startswith("||", i):
-            seg = "".join(buf).strip()
-            if seg:
-                statements.append(seg)
-            buf = []
-            i += 2
-            continue
-        if ch in {";", "\n", "\r"}:
-            seg = "".join(buf).strip()
-            if seg:
-                statements.append(seg)
-            buf = []
-            i += 1
-            continue
-        buf.append(ch)
-        i += 1
-    tail = "".join(buf).strip()
-    if tail:
-        statements.append(tail)
-    return statements
+    global _SHELL_LEX_DG
+    if _SHELL_LEX_DG is None:
+        here = Path(__file__).resolve()
+        p = (here.parents[1] if here.parent.name == "delegation_gate_parts" else here.parent) / "guard_policies" / "shell_lex.py"
+        _SHELL_LEX_DG = _ce_load_module("_ce_shell_lex_dg", p, cache=True)
+    return _SHELL_LEX_DG.split_raw_shell_segments(command, include_pipes=False)
 def _shell_product_paths(command: str, cwd: Path) -> list[str]:
     found: list[str] = []
     for statement, eff_cwd in _iter_statements_with_cwd_dg(command, cwd):

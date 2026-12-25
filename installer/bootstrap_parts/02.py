@@ -540,6 +540,8 @@ class InstallReporter:
   sha=self.commit_full or "",
   header=header_rows,
   show_mark=(self._env.get("CHAOS_ENGINE_BRAND_SHOWN") != "1"),
+  tty=self._tty,
+  environ=self._env,
   )
 
  def _style(self, value: str, role: str) -> str:
@@ -619,7 +621,7 @@ class InstallReporter:
   self._cursor_hidden = False
   try:
    if clear_progress:
-    self.stream.write("\x1b]9;4;0\x07")
+    self.stream.write(caliber_osc94_progress(None, enabled=True))
    if restore_cursor:
     self.stream.write("\x1b[?25h")
    self.stream.flush()
@@ -701,21 +703,16 @@ class InstallReporter:
    return
   self._last_rendered_lines = list(lines)
   self._hide_cursor()
-  if self.cursor and self._env.get("TERM") != "dumb":
-   self.stream.write("\x1b]9;4;1;50\x07")
-   self._progress_shown = True
-   self.stream.write("\x1b[?2026h")
-  if self.cursor and self._lines:
-   self.stream.write(f"\x1b[{self._lines}F")
-  suffix = "\x1b[K" if self.cursor else ""
-  self.stream.write("\n".join(line + suffix for line in lines) + "\n")
-  if self.cursor:
-   self.stream.write("\x1b[J")
-   self._install_stderr_proxy()
-   if self._env.get("TERM") != "dumb":
-    self.stream.write("\x1b[?2026l")
-  self.stream.flush()
-  self._lines = len(lines)
+  term_ok = self.cursor and self._env.get("TERM") != "dumb" and not self._env.get("CI") and self._env.get("CHAOS_ENGINE_JSON") != "1"
+  fp: list[str] = []
+  if term_ok:
+   self.stream.write(caliber_osc94_progress(50, enabled=True)); self._progress_shown = True
+  if self.cursor and self._lines: fp.append(f"\x1b[{self._lines}F")
+  sfx = "\x1b[K" if self.cursor else ""
+  fp.append("\n".join(line + sfx for line in lines) + "\n" + ("\x1b[J" if self.cursor else ""))
+  self.stream.write(caliber_sync_wrap("".join(fp), enabled=term_ok))
+  if self.cursor: self._install_stderr_proxy()
+  self.stream.flush(); self._lines = len(lines)
 
  def success(
  self,
@@ -1015,7 +1012,7 @@ class InstallReporter:
    if self._progress_shown:
     self._progress_shown = False
     try:
-     self.stream.write("\x1b]9;4;0\x07")
+     self.stream.write(caliber_osc94_progress(None, enabled=True))
     except (OSError, ValueError):
      pass
    if self.cursor and self._lines:

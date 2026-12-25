@@ -191,7 +191,7 @@ class AntigravitySupportTests(unittest.TestCase):
    agents_dir = project / ".agents"
    agents_dir.mkdir(parents=True)
    _copy_dir_files(hooks_root(ROOT), overlay / "hooks", ("launch.py", "guard.py", "kernel.py", "_part_loader.py", "lifecycle.py", "entry_gate.py", "hook_dedupe.py", "matchers.json", "reflection.py", "repeat_reminder.py", "retrieve_justification.py", "session_scratch.py"), extra_dir="guard_policies")
-   _copy_dir_files(runtime_root(ROOT), overlay / "runtime", ("stores.py", "user_paths.py", "delete_guard.py", "gate_fail_closed.py", "session_token_usage.py", "significance.py", "tool_output_store.py", "cob_crush.py"), extra_dir="guard_policies")
+   _copy_dir_files(runtime_root(ROOT), overlay / "runtime", ("stores.py", "user_paths.py", "delete_guard.py", "gate_fail_closed.py", "session_token_usage.py", "significance.py", "tool_output_store.py", "cob_crush.py", "atomic_io.py"), extra_dir="guard_policies")
    _copy_dir_files(rules_root(ROOT), overlay / "rules", ("large_read_deny.py", "ethics_check.py", "operation_boundary.py"), part_suffix="_pkg")
    (overlay / "identity.md").write_text("# Identity\n## Truth\n- Speak truth.\n", encoding="utf-8")
    (overlay / _SK_REL).write_text("---\nname: chaos-engine\n---\n", encoding="utf-8")

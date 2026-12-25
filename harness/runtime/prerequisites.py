@@ -605,7 +605,7 @@ def chaosengine_cli_advisory(
         "taskImpact": "advisory",
         "code": "CE_CLI_IMPORT_ERROR",
         "detail": detail,
-        "fixNext": "Use python3 .chaos-engine/tool.py <command> directly, or reinstall chaosengine-harness cleanly.",
+        "fixNext": "Use chaosengine-harness tool <command> (or python3 .chaos-engine/tool.py <command>), run `chaosengine-harness heal`, or reinstall chaosengine-harness cleanly.",
     }
 def run(project: Path, *, install_ok: bool) -> dict[str, object]:
     """Entry point from install.py; never raises into the install transaction."""

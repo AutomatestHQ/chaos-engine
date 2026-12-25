@@ -129,18 +129,12 @@ def record_read(state: Path, session_id: str, path: Path) -> dict:
     rec = {"session_id": session_id, "realpath": str(path.resolve()), "read_at_ms": int(time.time() * 1000), "mtime_ns": st.st_mtime_ns, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
     state.parent.mkdir(parents=True, exist_ok=True)
     lk = open(state.parent / ".rf.lock", "a+", encoding="utf-8") if fcntl else None
-    tmp = ""
     try:
         if lk: fcntl.flock(lk.fileno(), fcntl.LOCK_EX)
         rows = [r for r in _load_read_rows(state) if not (r.get("session_id") == session_id and r.get("realpath") == rec["realpath"])] + [rec]
-        tmp = str(state.parent / f".rf-{os.getpid()}-{os.urandom(6).hex()}.tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as tf: json.dump(rows, tf)
-        os.chmod(tmp, 0o600); os.replace(tmp, state); tmp = ""
+        from runtime import atomic_io
+        atomic_io.atomic_write_json(state, rows, indent=None, sort_keys=False, fsync=False)
     finally:
-        if tmp:
-            try: os.unlink(tmp)
-            except OSError: pass
         if lk:
             try: fcntl.flock(lk.fileno(), fcntl.LOCK_UN)
             finally: lk.close()
@@ -308,7 +302,7 @@ def file_access_guard(tool_name: str, tool_input: object, cwd: Path, session_id:
                 pass
     return ""
 def main(argv: list[str] | None = None) -> int:
-    import argparse, sys
+    import argparse
     p = argparse.ArgumentParser(prog="tool.py recall")
     p.add_argument("--session", required=True)
     p.add_argument("--kind", default="")

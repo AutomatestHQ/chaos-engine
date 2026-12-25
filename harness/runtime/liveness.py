@@ -195,34 +195,12 @@ def _atomic_write_json(path: Path, payload: dict, root: Path) -> bool:
     if _has_link_in_chain(path, root):
         return False
     try:
-        encoded = (json.dumps(payload, separators=(",", ":"), sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
-    except (TypeError, ValueError):
-        return False
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.{_next_nonce()}.tmp")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
-    created = False
-    try:
-        fd = os.open(str(tmp), flags, 0o600)
-        created = True
-        try:
-            view = memoryview(encoded)
-            sent = 0
-            while sent < len(view):
-                n = os.write(fd, view[sent:])
-                if n <= 0:
-                    raise OSError("short write")
-                sent += n
-        finally:
-            os.close(fd)
-        os.replace(tmp, path)
-        created = False
+        text = json.dumps(payload, separators=(",", ":"), sort_keys=True, allow_nan=False) + "\n"
+        from runtime import atomic_io
+        atomic_io.atomic_write_text(path, text, fsync=False)
         return True
-    except OSError:
+    except (TypeError, ValueError, OSError):
         return False
-    finally:
-        if created:
-            with contextlib.suppress(OSError):
-                tmp.unlink()
 
 
 def _proc_utils():
