@@ -83,7 +83,7 @@ _LEGACY_LINE_CEILINGS = {
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
-# 2026-12-25 (wave-2d-1271): Measured census 20997628, 2564 B slack after AST-identical test pruning + #1271/#1272.
+# 2026-12-25 (wave-2d-1271): Measured census 20999158, 1034 B slack after AST-identical test pruning + #1271/#1272.
 SIZE_CAP = 15 * 1024 * 1024 + 5148 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(

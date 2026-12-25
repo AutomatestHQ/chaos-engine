@@ -11,8 +11,8 @@ from typing import Any
 
 DEFAULT_TIMEOUT, MAX_BYTES, MAX_REDIRECTS = 15.0, 2 * 1024 * 1024, 5
 USER_AGENT = "chaos-engine-intel-watch/1.0 (+https://github.com/AutomatestHQ/chaos-engine)"
-_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
-_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+_LABEL_RE = re.compile(r"\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
+_ID_RE = re.compile(r"\A[a-z0-9][a-z0-9._-]{0,63}\Z")
 _VALID_FORMATS = frozenset({"atom", "html", "json"})
 _REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
 _WS_RE, _CTRL_RE = re.compile(r"\s+"), re.compile(r"[\x00-\x1f\x7f]")
@@ -43,7 +43,7 @@ def is_public_ip(raw_ip: str) -> bool:
 
 
 def validate_safe_https_url(url: str) -> tuple[str, int]:
-    if not isinstance(url, str) or not url or _CTRL_RE.search(url) or any(c.isspace() for c in url) or unicodedata.normalize("NFKC", url) != url:
+    if not isinstance(url, str) or not url or not url.isascii() or _CTRL_RE.search(url) or any(c.isspace() for c in url) or unicodedata.normalize("NFKC", url) != url:
         raise SSRFError("invalid or non-NFKC URL")
     p = urllib.parse.urlsplit(url)
     if p.scheme.lower() != "https":
@@ -149,7 +149,7 @@ def fetch_url(url: str, *, timeout: float = DEFAULT_TIMEOUT, max_bytes: int = MA
             if resp.status in _REDIRECT_CODES:
                 loc = resp.getheader("Location")
                 resp.close()
-                if not loc or _CTRL_RE.search(loc) or any(c.isspace() for c in loc) or unicodedata.normalize("NFKC", loc) != loc:
+                if not loc or not loc.isascii() or _CTRL_RE.search(loc) or any(c.isspace() for c in loc) or unicodedata.normalize("NFKC", loc) != loc:
                     raise SSRFError("invalid redirect Location")
                 next_url = urllib.parse.urljoin(cur_url, loc)
                 validate_safe_https_url(next_url)
@@ -163,15 +163,20 @@ def fetch_url(url: str, *, timeout: float = DEFAULT_TIMEOUT, max_bytes: int = MA
             if resp.status != 200:
                 resp.close()
                 raise FetchError(f"HTTP {resp.status} for {cur_url}")
+            resp_len = getattr(resp, "length", None)
+            if isinstance(resp_len, int) and not isinstance(resp_len, bool) and resp_len > max_bytes:
+                resp.close()
+                raise FetchError(f"Content-Length {resp_len} exceeds {max_bytes} byte cap")
             cl_raw = resp.getheader("Content-Length")
             if cl_raw is not None:
-                try:
-                    cl_val = int(cl_raw.strip())
-                except ValueError:
-                    cl_val = -1
-                if cl_val > max_bytes:
-                    resp.close()
-                    raise FetchError(f"Content-Length {cl_val} exceeds {max_bytes} byte cap")
+                for part in str(cl_raw).split(","):
+                    try:
+                        cl_val = int(part.strip())
+                    except ValueError:
+                        continue
+                    if cl_val > max_bytes:
+                        resp.close()
+                        raise FetchError(f"Content-Length {cl_val} exceeds {max_bytes} byte cap")
             chunks, total = [], 0
             while chunk := resp.read(65536):
                 total += len(chunk)
@@ -285,7 +290,7 @@ def read_private_json(path: Path) -> dict[str, Any]:
     try:
         with os.fdopen(fd, "r", encoding="utf-8") as fh:
             data = json.load(fh)
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise IntelWatchError(f"invalid state {path}: {exc}") from exc
     if not isinstance(data, dict):
         raise IntelWatchError("state root must be JSON object")

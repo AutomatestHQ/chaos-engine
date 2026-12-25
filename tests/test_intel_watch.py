@@ -64,7 +64,8 @@ class TestIntelWatch(unittest.TestCase):
    "https://u:p@example.org/", "https://example\u3002org/", "https://[::1]/", "https://[::ffff:127.0.0.1]/",
    "https://1.0.0.127.in-addr.arpa/", "https://example.org./", "https://169.254.169.254/latest",
    "https://example.org:0/", "https://127.1/", "https://0177.0.0.1/", "https://0x7f.0.0.1/",
-   "https://93.184.216.042/", f"https://{'a' * 63}.{'b' * 63}.{'c' * 63}.{'d' * 63}.com/",
+   "https://93.184.216.042/", "https://example.org/\u00e9", "https://example.org/\u0085",
+   f"https://{'a' * 63}.{'b' * 63}.{'c' * 63}.{'d' * 63}.com/",
   ):
    with self.assertRaises(iw.SSRFError, msg=bad_url): iw.validate_safe_https_url(bad_url)
   self.assertTrue(iw.is_public_ip("93.184.216.34") and iw.is_public_ip("2606:2800:220:1:248:1893:25c8:1946"))
@@ -78,7 +79,7 @@ class TestIntelWatch(unittest.TestCase):
   with mock.patch.object(socket, "getaddrinfo", return_value=mixed):
    with self.assertRaises(iw.SSRFError): iw.resolve_public_addrs("example.org", 443)
   pub_dns = [(socket.AF_INET, 1, 6, "", ("93.184.216.34", 443))]
-  for loc in ("file:///etc/passwd", "ftp://example.org/x", "data:text/html,x", "http://example.org/x", "https://169.254.169.254/latest", "https://example.org/bad\r\nX: 1", "https://example.org/a b"):
+  for loc in ("file:///etc/passwd", "ftp://example.org/x", "data:text/html,x", "http://example.org/x", "https://169.254.169.254/latest", "https://example.org/bad\r\nX: 1", "https://example.org/a b", "https://example.org/caf\u00e9", "/\u0085"):
    r = _FakeHTTPResp(302, b"secret", {"Location": loc})
    with mock.patch.object(socket, "getaddrinfo", return_value=pub_dns), mock.patch.object(iw, "_open_pinned", return_value=_FakeConn(r)):
     with self.assertRaises(iw.SSRFError, msg=loc): iw.fetch_url("https://example.org/start")
@@ -96,6 +97,15 @@ class TestIntelWatch(unittest.TestCase):
   with mock.patch.object(socket, "getaddrinfo", return_value=pub_dns), mock.patch.object(iw, "_open_pinned", return_value=_FakeConn(r_cl)):
    with self.assertRaises(iw.FetchError): iw.fetch_url("https://example.org/cl")
   self.assertFalse(r_cl.read_called)
+  r_dup = _FakeHTTPResp(200, b"ok", {"Content-Length": f"{iw.MAX_BYTES + 1}, {iw.MAX_BYTES + 1}"})
+  with mock.patch.object(socket, "getaddrinfo", return_value=pub_dns), mock.patch.object(iw, "_open_pinned", return_value=_FakeConn(r_dup)):
+   with self.assertRaises(iw.FetchError): iw.fetch_url("https://example.org/dup")
+  self.assertFalse(r_dup.read_called)
+  r_len = _FakeHTTPResp(200, b"ok", {})
+  r_len.length = iw.MAX_BYTES + 1
+  with mock.patch.object(socket, "getaddrinfo", return_value=pub_dns), mock.patch.object(iw, "_open_pinned", return_value=_FakeConn(r_len)):
+   with self.assertRaises(iw.FetchError): iw.fetch_url("https://example.org/len")
+  self.assertFalse(r_len.read_called)
   r_stream = _FakeHTTPResp(200, b"x" * (iw.MAX_BYTES + 1))
   with mock.patch.object(socket, "getaddrinfo", return_value=pub_dns), mock.patch.object(iw, "_open_pinned", return_value=_FakeConn(r_stream)):
    with self.assertRaises(iw.FetchError): iw.fetch_url("https://example.org/huge")
@@ -110,6 +120,7 @@ class TestIntelWatch(unittest.TestCase):
    with self.assertRaises(iw.IntelWatchError): iw.load_registry(bad_json)
    for bad_src in (
     [{"id": "BAD|ID", "url": "https://example.org/", "format": "html"}],
+    [{"id": "s1\n", "url": "https://example.org/", "format": "html"}],
     [{"id": "dup", "url": "https://example.org/1", "format": "html"}, {"id": "dup", "url": "https://example.org/2", "format": "html"}],
     [{"id": "ok", "url": "https://example.org/", "format": "yaml"}],
     [{"id": "ok", "url": "http://example.org/", "format": "html"}],
@@ -126,6 +137,9 @@ class TestIntelWatch(unittest.TestCase):
     with self.assertRaises(iw.IntelWatchError): iw.run_check(reg, st, rep, confirm_delay=bad_cd)
    st.write_text(json.dumps({"sources": {"s1": "not-a-dict"}}), encoding="utf-8")
    self.assertEqual(iw.run_check(reg, st, rep, confirm_delay=0), 1)
+   st.write_bytes(b"\xff\xfe\x00")
+   with self.assertRaises(iw.IntelWatchError): iw.read_private_json(st)
+   self.assertEqual(iw.main(["check", "--registry", str(reg), "--state", str(st), "--report", str(rep), "--confirm-delay", "0"]), 1)
    md = iw._report("check", "2026", [{"id": "a|b", "fingerprint": "1234", "summary": "x|y"}], [{"id": "a|b", "category": "c|d", "previous": "p|1", "current": "c|2", "summary": "s|1", "url": "https://ex.org/?a=1|2\n<x>"}], [{"id": "e|1", "url": "https://ex.org/<z>", "error": "err|1\n<y>"}])
    self.assertNotIn("a|b", md)
    self.assertNotIn("<x>", md)
