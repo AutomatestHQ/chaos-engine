@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "kind": "addon",
+  "name": "reel-style-task",
+  "title": "Mobile Reference-Reel Video Task Router",
+  "description": "Clean-room HyperFrames v0.10.72 + FFmpeg-Skill v5.1.0 + Whisper large-v3-turbo 3-skill task contract, VIDEO.md layered brief compiler, and telemetry/license firewall (+0 B L1).",
+  "useWhen": "routing mobile reference-reel animated video tasks, compiling <=12 KiB VIDEO.md style briefs from 2-3 reference reels, or auditing video/ASR/FFmpeg skills for telemetry and license compliance",
+  "requires": [],
+  "router": "SKILL.md",
+  "license": "MIT",
+  "always_loaded_l1_bytes": 0,
+  "minimum_python": "3.14",
+  "portable": true,
+  "entrypoints": {
+    "skill": "SKILL.md",
+    "cli": "scripts/reel_style_task_ctl.py"
+  },
+  "firewalled_upstreams_source": "scripts/reel_style_task_ctl.py::FIREWALLED_UPSTREAMS",
+  "firewalled_upstreams": [
+    "heygen-telemetry:npx-hyperframes-events",
+    "heygen-pro-upsell:billing-subscribe-templates",
+    "heygen-cloud:cloud-render-and-people-reshoot",
+    "anubhavg-icpl/vibe:CC-BY-NC-SA-4.0",
+    "browser-use/video-use:elevenlabs-scribe-cloud"
+  ]
+}
