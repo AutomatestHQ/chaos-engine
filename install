@@ -86,8 +86,14 @@ if v and m.valid_commit_version(v):sys.stdout.write(v)
     if [ -n "${CHAOS_ENGINE_REF:-}" ] && [ "$ce_hr$ce_hb$ce_hv" = "000" ] && [ -z "${CHAOS_ENGINE_REPOSITORY:-}${CHAOS_ENGINE_BRANCH:-}${CHAOS_ENGINE_VERSION:-}" ] && [ "$ce_ref" != "HEAD" ];then set -- --branch "$ce_ref" ${1+"$@"};fi
     if [ "$ce_hr" = "0" ];then set -- --repository "$ce_repo" ${1+"$@"};fi
     _ce_rlc
-    if [ -t 1 ] || [ -t 2 ];then CHAOS_ENGINE_FORCE_TTY=1;export CHAOS_ENGINE_FORCE_TTY;fi
-    if [ "$ce_hr$ce_hb$ce_hv" = "000" ] && [ -z "${CHAOS_ENGINE_VERSION:-}" ];then CHAOS_ENGINE_STAGE_DIR="$ce_stage";export CHAOS_ENGINE_STAGE_DIR;fi
+    unset CHAOS_ENGINE_STAGE_DIR
+    if [ "$ce_q" != "1" ] && { [ -t 1 ] || [ -t 2 ]; };then CHAOS_ENGINE_FORCE_TTY=1;export CHAOS_ENGINE_FORCE_TTY;else unset CHAOS_ENGINE_FORCE_TTY;fi
+    if [ "$ce_hr$ce_hb$ce_hv" = "000" ] && [ -z "${CHAOS_ENGINE_REPOSITORY:-}${CHAOS_ENGINE_BRANCH:-}${CHAOS_ENGINE_VERSION:-}" ];then
+     ce_sha="$(curl --proto =https --tlsv1.2 -fsSL --max-time 10 "https://api.github.com/repos/${ce_repo}/commits/${ce_ref}" 2>/dev/null | "$ce_py" -I -c 'import json,re,sys;d=json.load(sys.stdin);s=str(d.get("sha") or "");print(s) if re.fullmatch(r"[0-9a-f]{40}",s) else None' 2>/dev/null || true)"
+     if [ -n "$ce_sha" ];then
+      "$ce_py" -I -c 'import hashlib,json,os,sys;from pathlib import Path;d,r,f,c=Path(sys.argv[1]),sys.argv[2],sys.argv[3],sys.argv[4];h=hashlib.sha256((d/"src.tgz").read_bytes()).hexdigest();(d/".ce-stage-meta.json").write_text(json.dumps({"repo":r,"ref":f,"commit":c,"sha256":h}),encoding="utf-8")' "$ce_stage" "$ce_repo" "$ce_ref" "$ce_sha" && { CHAOS_ENGINE_STAGE_DIR="$ce_stage";export CHAOS_ENGINE_STAGE_DIR; }
+     fi
+    fi
     if [ ! -t 0 ] && [ "${CHAOS_ENGINE_NO_INPUT:-0}" != "1" ] && (: </dev/tty) 2>/dev/null;then "$ce_py" -I "$ce_stage/installer/bootstrap.py" ${1+"$@"} </dev/tty;else "$ce_py" -I "$ce_stage/installer/bootstrap.py" ${1+"$@"};fi
     exit $?
    fi

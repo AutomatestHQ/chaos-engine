@@ -151,16 +151,16 @@ def encode_sixel_stub(palette_rgb: tuple[tuple[int, int, int], ...] = ((255, 255
     regs = "".join(f"#{i};2;{round(_clamp_byte(r)*100/255)};{round(_clamp_byte(g)*100/255)};{round(_clamp_byte(b)*100/255)}" for i, (r, g, b) in enumerate(palette_rgb))
     return ("\x1bPq" if compact_header else "\x1bP0;1;q") + regs + raster_band + "\x1b\\"
 def has_sixel_raster(payload: str) -> bool:
-    """Return True only when a Sixel DCS string contains non-empty raster commands after palette regs."""
-    if not isinstance(payload, str) or not payload.endswith("\x1b\\"):
+    """Return True only when a Sixel DCS string starts with ESC P, ends with ST, and holds raster data."""
+    if not isinstance(payload, str) or not payload.startswith("\x1bP") or not payload.endswith("\x1b\\"):
         return False
-    body = payload[:-2]
+    body = payload[2:-2]
     idx = body.find("q")
     if idx < 0:
         return False
     import re as _re
     tail = _re.sub(r"#\d+(?:;\d+)*", "", body[idx + 1 :])
-    return bool(any(ch in tail for ch in "!-$?@~") or _re.search(r"[?-~]", tail))
+    return bool(_re.search(r"[!\"$-~]", tail))
 
 
 def render_quadrant_mark(grid: list[list[tuple[int, int, int]]], *, truecolor: bool = True) -> str:

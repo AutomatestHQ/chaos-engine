@@ -100,12 +100,38 @@ def derive_commit_version(root: Path, *, major: int = 2, ref: str = "HEAD") -> s
         raise ValueError(f"no commit on {target_day} for {ref}")
     return f"{major}.{target_day}.{index}"
 def _release_meta_stamp(root: Path) -> str:
+    import stat as _stat
     for path in (Path(root) / "RELEASE_META.json", Path(root) / ".chaos-engine" / "RELEASE_META.json"):
+        if path.is_symlink():
+            continue
+        fd = -1
         try:
-            document = json.loads(path.read_text(encoding="utf-8"))
+            fd = os.open(str(path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            st = os.fstat(fd)
+            if not _stat.S_ISREG(st.st_mode) or st.st_size > 65536:
+                continue
+            raw = os.read(fd, 65537)
+            if len(raw) > 65536:
+                continue
+            document = json.loads(raw.decode("utf-8"))
         except (OSError, UnicodeError, ValueError):
             continue
-        version = document.get("version") if isinstance(document, dict) else None
+        finally:
+            if fd >= 0:
+                os.close(fd)
+        if not isinstance(document, dict):
+            continue
+        version = document.get("version")
+        meta_commit = str(document.get("commit") or "").strip().casefold()
+        receipt = path.parent / "user-receipt.json"
+        if receipt.is_file() and not receipt.is_symlink():
+            try:
+                rdoc = json.loads(receipt.read_text(encoding="utf-8"))
+                rcommit = str(rdoc.get("commit") or "").strip().casefold() if isinstance(rdoc, dict) else ""
+                if rcommit and rcommit != meta_commit:
+                    continue
+            except (OSError, UnicodeError, ValueError):
+                continue
         if valid_commit_version(version):
             return str(version).strip()
     return ""

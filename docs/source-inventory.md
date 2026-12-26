@@ -91,7 +91,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | csv | stdlib | 68,78 | required | all | python | runtime | fails closed |
 | ctypes | stdlib | 159,166,168,174,195,237,265,313,321,323,379,434,457,458 | required | all | python | runtime | fails closed |
 | dataclasses | stdlib | 40,59,73,137,151,168,208,246,247,248,256,284,292,298,317,376,393,397,409,411,416,432,439,443,449,450 | required | all | python | runtime | fails closed |
-| datetime | stdlib | 6,57,86,95,116,120,132,160,170,184,187,193,195,200,201,202,203,208,211,220,226,237,254,255,256,260,261,295,301,325,338,341,350,366,370,399,401,406,431,442,444,457,458,464 | required | all | python | runtime | fails closed |
+| datetime | stdlib | 6,57,58,86,95,116,120,132,160,170,184,187,193,195,200,201,202,203,208,211,220,226,237,254,255,256,260,261,295,301,325,338,341,350,366,370,399,401,406,431,442,444,457,458,464 | required | all | python | runtime | fails closed |
 | difflib | stdlib | 21,25,45,56,144,407 | required | all | python | runtime | fails closed |
 | email | stdlib | 457,458 | required | all | python | runtime | fails closed |
 | enum | stdlib | 151,317 | required | all | python | runtime | fails closed |
@@ -112,7 +112,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | ipaddress | stdlib | 5,59,256,271,412,417 | required | all | python | runtime | fails closed |
 | itertools | stdlib | 157,159 | required | all | python | runtime | fails closed |
 | json | stdlib | 1,2,3,5,6,7,15,16,17,18,19,21,22,23,25,26,30,32,33,37,38,39,40,41,42,43,44,45,46,47,48,49,50,53,54,55,56,57,58,59,60,63,65,67,68,70,71,72,77,78,81,84,85,86,88,91,92,94,100,102,103,106,107,108,110,112,113,114,115,116,117,119,120,121,122,124,125,126,127,128,129,130,132,137,140,141,151,152,153,155,156,157,158,159,162,163,164,165,169,170,171,174,175,179,180,182,183,184,185,186,187,190,192,193,195,199,200,201,202,203,204,206,208,210,211,212,213,215,216,217,218,219,220,222,224,225,226,228,229,230,231,232,233,234,235,237,242,243,245,246,247,250,251,254,255,257,259,260,261,262,263,264,267,269,270,271,272,273,274,276,277,278,281,282,283,284,285,288,289,290,291,292,295,296,297,299,300,301,302,303,304,307,308,310,311,312,313,314,315,316,318,319,320,321,322,324,326,327,331,334,335,336,337,338,340,341,342,345,348,349,351,352,353,355,356,357,358,360,361,362,363,364,365,366,367,368,369,370,371,372,373,374,375,376,378,380,382,383,386,388,391,392,393,394,395,396,398,399,400,401,405,406,407,408,410,411,412,413,414,415,416,419,420,421,422,423,424,425,426,428,429,430,431,434,435,436,437,438,439,442,443,445,446,447,448,451,452,453,455,457,458,462,464 | required | all | python | runtime | fails closed |
-| math | stdlib | 6,15,21,22,25,26,28,29,30,32,34,40,41,43,45,47,58,59,60,64,81,86,88,106,151,156,159,162,168,171,183,195,205,208,222,234,245,256,265,267,279,327,331,334,351,352,355,368,374,376,379,383,394,409,414,415,432,435,439,445,448 | required | all | python | runtime | fails closed |
+| math | stdlib | 6,15,21,22,25,26,28,29,30,32,34,40,41,43,45,47,58,59,60,64,81,86,88,106,151,156,159,162,168,171,183,195,205,208,222,234,245,256,265,267,279,327,331,334,351,352,355,368,374,376,379,383,394,409,411,414,415,432,435,439,445,448 | required | all | python | runtime | fails closed |
 | mimetypes | stdlib | 44 | required | all | python | runtime | fails closed |
 | mmap | stdlib | 348 | required | all | python | runtime | fails closed |
 | msvcrt | stdlib | 22,111,125,157,195,197,220,262,267,376,378,465 | required | all | python | runtime | fails closed |
@@ -136,7 +136,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | socket | stdlib | 1,107,166,256,259,265,272,380,417,419,424,425,457,458 | required | all | python | runtime | fails closed |
 | sqlite3 | stdlib | 160,163,170,174,176,185,195,198,200,201,237,279,280,289,303,331,334,335,341,361,376,378,380,386,387,401,414 | required | all | python | runtime | fails closed |
 | ssl | stdlib | 195,273,457,458 | required | all | python | runtime | fails closed |
-| stat | stdlib | 22,40,59,60,100,124,125,128,135,151,156,157,164,166,167,171,192,195,208,218,226,237,246,267,269,270,272,279,343,372,376,379,380,394,402,411,412,414,415,416,439,442,443,457,458,466,467 | required | all | python | runtime | fails closed |
+| stat | stdlib | 22,40,59,60,100,124,125,128,135,151,156,157,164,166,167,171,192,195,208,218,226,237,246,267,269,270,272,279,343,372,376,379,380,391,394,399,402,411,412,414,415,416,439,442,443,457,458,466,467 | required | all | python | runtime | fails closed |
 | statistics | stdlib | 19,21,22,31,32,56,68,77,159,190,444 | required | all | python | runtime | fails closed |
 | struct | stdlib | 21,30,41,43,45,47,222,265,314,348,432,439 | required | all | python | runtime | fails closed |
 | subprocess | stdlib | 1,3,7,21,25,37,38,59,68,70,77,86,88,94,100,106,116,119,120,123,124,125,127,128,129,140,145,158,159,162,164,166,170,171,172,173,177,180,184,185,186,192,195,198,199,201,204,206,213,214,217,218,220,222,226,228,234,237,246,254,255,259,262,264,266,267,269,270,272,273,274,276,279,282,284,294,297,303,312,313,315,319,320,321,322,323,334,337,341,342,343,348,351,352,356,359,369,373,374,375,378,383,391,392,394,399,402,403,406,407,408,420,422,425,426,431,434,435,442,448,450,457,458,462,464,469,470 | required | all | python | runtime | fails closed |
@@ -160,7 +160,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | wave | stdlib | 21,41,43,47,222 | required | all | python | runtime | fails closed |
 | webbrowser | stdlib | 44 | required | all | python | runtime | fails closed |
 | winreg | stdlib | 124,195,196,246 | required | all | python | runtime | fails closed |
-| xml | stdlib | 6,22,23,40,45,54,68,122,201,202,218,347 | required | all | python | runtime | fails closed |
+| xml | stdlib | 6,22,23,40,45,54,58,68,122,201,202,218,347 | required | all | python | runtime | fails closed |
 | zipfile | stdlib | 1,6,21,23,44,45,54,195,254,369,448,457,461,464 | required | all | python | runtime | fails closed |
 | zlib | stdlib | 30,54,411,432,457,460 | required | all | python | runtime | fails closed |
 | zoneinfo | stdlib | 57 | required | all | python | runtime | fails closed |

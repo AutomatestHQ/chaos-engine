@@ -10,6 +10,7 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import json
+import math
 import os
 import re
 import shlex
@@ -24,6 +25,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 MAX_BLOB_BYTES = 8 * 1024 * 1024  # 8 MiB
+MAX_CHECKPOINT_BYTES = 16 * 1024 * 1024  # 16 MiB
 SECRET_NAME_GLOBS = (
     ".env",
     ".env.*",
@@ -42,17 +44,24 @@ SECRET_NAME_GLOBS = (
 SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__", ".pytest_cache", ".venv"})
 CACHE_DIRS = frozenset({"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"})
 
+_SNAP_ID_RE = re.compile(r"^[0-9]{1,20}-[0-9a-f]{8}$")
+_DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _MUTATING_BINS = frozenset({
     "rm", "mv", "cp", "touch", "mkdir", "rmdir", "ln", "unlink", "truncate",
     "chmod", "chown", "chgrp", "tee", "dd", "install", "patch", "tar", "unzip",
     "rsync", "scp", "curl", "wget", "pip", "pip3", "uv", "npm", "pnpm", "yarn",
     "apt", "apt-get", "brew", "systemctl", "kill", "pkill",
 })
+_WRAPPER_BINS = frozenset({
+    "env", "sudo", "doas", "command", "exec", "sh", "bash", "dash", "zsh", "xargs", "nohup", "timeout",
+})
 _GIT_MUTATING_SUBS = frozenset({
     "add", "commit", "push", "pull", "merge", "rebase", "reset", "clean",
     "checkout", "switch", "restore", "cherry-pick", "revert", "apply", "am",
     "rm", "mv", "stash", "tag", "branch", "worktree", "fetch", "clone", "init",
 })
+_GIT_VALUE_FLAGS = frozenset({"-C", "--git-dir", "--work-tree", "-c", "--namespace", "--config-env"})
 _GIT_READ_FLAGS = frozenset({"--list", "-l", "--show-current", "-a", "--all", "-v", "-vv"})
 _DESTRUCTIVE_GIT_RX = re.compile(
     r"\bgit\b[^\n;&|]*\b("
@@ -67,6 +76,7 @@ _DESTRUCTIVE_GIT_RX = re.compile(
     re.IGNORECASE,
 )
 _REDIR_RX = re.compile(r"(?<![0-9<>])>{1,2}(?!&)|&>{1,2}")
+_SUBSHELL_RX = re.compile(r"\$\(|`|[<>]\(")
 _SECRET_PATTERNS = (
     re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"),
     re.compile(r"\b(sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,})\b"),
@@ -75,7 +85,8 @@ _SECRET_PATTERNS = (
     re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9._~+/-]{12,}=*"),
     re.compile(r"(?i)((?:api[_-]?key|x-api-key|secret|token|password)\s*[:=]\s*['\"]?)([^\s'\",;}{]{8,})"),
 )
-_SHELL_SPLIT_RX = re.compile(r"\|\||&&|;|\|")
+_SHELL_SPLIT_RX = re.compile(r"\|\||&&|[;&|\r\n]")
+_DRIVE_ABS_RX = re.compile(r"^[A-Za-z]:")
 
 
 def _fsync_dir(path: Path) -> None:
@@ -89,19 +100,19 @@ def _fsync_dir(path: Path) -> None:
         pass
 
 
-def atomic_write_0600(target: Path, data: bytes) -> None:
-    """Atomically write bytes with 0600 mode, fsync, and os.replace."""
+def atomic_write_0600(target: Path, data: bytes, mode: int = 0o600) -> None:
+    """Atomically write bytes with stripped special bits (default 0600), fsync, and os.replace."""
+    safe_mode = int(mode) & 0o777
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=".tmp-", dir=str(target.parent))
     tmp_path = Path(tmp_name)
     try:
-        os.fchmod(fd, 0o600)
+        os.fchmod(fd, safe_mode)
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
         os.replace(tmp_path, target)
-        os.chmod(target, 0o600)
         _fsync_dir(target.parent)
     except Exception:
         try:
@@ -121,9 +132,31 @@ def redact_secrets(text: str) -> str:
     return out
 
 
+def _redact_obj(val: Any) -> Any:
+    if isinstance(val, str):
+        return redact_secrets(val)
+    if isinstance(val, dict):
+        return {k: _redact_obj(v) for k, v in val.items()}
+    if isinstance(val, list):
+        return [_redact_obj(v) for v in val]
+    if isinstance(val, tuple):
+        return tuple(_redact_obj(v) for v in val)
+    return val
+
+
 def _is_secret_name(rel_path: str) -> bool:
     name = Path(rel_path).name
     return any(fnmatch.fnmatch(name, pat) for pat in SECRET_NAME_GLOBS)
+
+
+def _normalize_rel(raw_path: str) -> str | None:
+    cleaned = raw_path.replace("\\", "/")
+    if cleaned.startswith("/") or _DRIVE_ABS_RX.match(cleaned):
+        return None
+    parts = [p for p in cleaned.split("/") if p and p != "."]
+    if not parts or ".." in parts:
+        return None
+    return "/".join(parts)
 
 
 def _read_regular_nofollow(path: Path, max_bytes: int) -> tuple[bytes | None, str | None, int]:
@@ -149,7 +182,7 @@ def _read_regular_nofollow(path: Path, max_bytes: int) -> tuple[bytes | None, st
             if total > max_bytes:
                 return None, "too_large", 0
             chunks.append(buf)
-        return b"".join(chunks), None, stat.S_IMODE(st.st_mode)
+        return b"".join(chunks), None, stat.S_IMODE(st.st_mode) & 0o777
     finally:
         os.close(fd)
 
@@ -196,9 +229,18 @@ class BashAwareShadowUndo:
         return digest
 
     def _get_blob(self, digest: str) -> bytes:
+        if not isinstance(digest, str) or not _DIGEST_RE.fullmatch(digest):
+            raise ValueError(f"invalid blob digest: {digest!r}")
         blob_path = self.blobs_dir / digest[:2] / digest
-        raw = blob_path.read_bytes()
-        data = zlib.decompress(raw)
+        if blob_path.is_symlink() or not blob_path.resolve().is_relative_to(self.blobs_dir.resolve()):
+            raise ValueError(f"unsafe blob path for {digest}")
+        raw, err, _ = _read_regular_nofollow(blob_path, self.max_blob_bytes + 65536)
+        if err is not None or raw is None:
+            raise ValueError(f"blob unreadable for {digest}: {err}")
+        decomp = zlib.decompressobj()
+        data = decomp.decompress(raw, self.max_blob_bytes + 1)
+        if len(data) > self.max_blob_bytes or not decomp.eof or decomp.unconsumed_tail:
+            raise ValueError(f"blob exceeds max_blob_bytes or truncated for {digest}")
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError(f"blob integrity mismatch for {digest}")
         return data
@@ -216,7 +258,7 @@ class BashAwareShadowUndo:
                 skipped["other"].append(rel)
                 continue
             digest = self._put_blob(data)
-            entries[rel] = {"sha256": digest, "size": len(data), "mode": mode}
+            entries[rel] = {"sha256": digest, "size": len(data), "mode": mode & 0o777}
         manifest = {
             "schema": "frg-ce-e1.shadow-undo.v1",
             "id": snap_id,
@@ -233,49 +275,59 @@ class BashAwareShadowUndo:
         return manifest
 
     def rollback(self, snap_id: str) -> dict[str, Any]:
+        if not isinstance(snap_id, str) or not _SNAP_ID_RE.fullmatch(snap_id):
+            raise ValueError(f"invalid snapshot id: {snap_id!r}")
         mpath = self.manifests_dir / f"{snap_id}.json"
-        if not mpath.is_file():
+        if mpath.is_symlink() or not mpath.resolve().is_relative_to(self.manifests_dir.resolve()):
+            raise ValueError(f"unsafe snapshot manifest path: {snap_id!r}")
+        raw, err, _ = _read_regular_nofollow(mpath, MAX_CHECKPOINT_BYTES)
+        if err is not None or raw is None:
             raise FileNotFoundError(f"snapshot not found: {snap_id}")
-        manifest = json.loads(mpath.read_text(encoding="utf-8"))
+        manifest = json.loads(raw.decode("utf-8"))
         saved: dict[str, dict[str, Any]] = manifest["files"]
         cur_items, cur_skipped = self._iter_eligible()
         cur_map = {rel: fpath for rel, fpath in cur_items}
         restored: list[str] = []
         removed: list[str] = []
         skipped_symlinks = list(cur_skipped["symlinks"])
+        skipped_secrets = list(cur_skipped["secrets"])
 
-        # Remove eligible files created after snapshot (covers bash-created untracked files).
         for rel, fpath in sorted(cur_map.items()):
             if rel not in saved:
                 if not fpath.is_symlink() and fpath.is_file():
                     fpath.unlink()
                     removed.append(rel)
 
-        # Restore modified or deleted files.
         for rel, meta in sorted(saved.items()):
-            target = (self.workspace / rel)
+            norm = _normalize_rel(rel)
+            if norm is None:
+                continue
+            if _is_secret_name(norm):
+                skipped_secrets.append(norm)
+                continue
+            target = self.workspace / norm
             if not target.resolve(strict=False).is_relative_to(self.workspace):
                 continue
             if target.is_symlink():
-                skipped_symlinks.append(rel)
+                skipped_symlinks.append(norm)
                 continue
             need = True
             if target.is_file():
-                cur_data, err, _ = _read_regular_nofollow(target, self.max_blob_bytes)
-                if err is None and cur_data is not None and hashlib.sha256(cur_data).hexdigest() == meta["sha256"]:
+                cur_data, r_err, _ = _read_regular_nofollow(target, self.max_blob_bytes)
+                if r_err is None and cur_data is not None and hashlib.sha256(cur_data).hexdigest() == meta["sha256"]:
                     need = False
             if need:
                 data = self._get_blob(meta["sha256"])
-                atomic_write_0600(target, data)
-                os.chmod(target, meta["mode"])
-                restored.append(rel)
+                safe_mode = int(meta.get("mode", 0o600)) & 0o777
+                atomic_write_0600(target, data, mode=safe_mode)
+                restored.append(norm)
 
         return {
             "snapshot_id": snap_id,
             "restored": restored,
             "removed": removed,
             "skipped_symlinks": skipped_symlinks,
-            "skipped_secrets": cur_skipped["secrets"],
+            "skipped_secrets": sorted(set(skipped_secrets)),
         }
 
 
@@ -303,6 +355,23 @@ class RunBudgetState:
     files_touched: set[str] = field(default_factory=set)
 
 
+def _git_subcommand(argv: list[str]) -> str | None:
+    i = 1
+    while i < len(argv):
+        tok = argv[i]
+        if tok in _GIT_VALUE_FLAGS:
+            i += 2
+            continue
+        if any(tok.startswith(f + "=") for f in _GIT_VALUE_FLAGS if f.startswith("--")):
+            i += 1
+            continue
+        if tok.startswith("-"):
+            i += 1
+            continue
+        return tok
+    return None
+
+
 class PlanAndHeadlessGuard:
     """Mechanical plan-mode read-only enforcer & headless --yes blast-radius guard."""
 
@@ -316,10 +385,14 @@ class PlanAndHeadlessGuard:
             return PolicyDecision(True, "empty_command", mutating=False)
         if _DESTRUCTIVE_GIT_RX.search(cmd):
             return PolicyDecision(False, "destructive_git", mutating=True, destructive=True)
+        if _SUBSHELL_RX.search(cmd):
+            return PolicyDecision(False, "subshell_or_command_substitution", mutating=True)
         if _REDIR_RX.search(cmd):
             return PolicyDecision(False, "shell_redirection", mutating=True)
-        if re.search(r"\bsed\s+[^\n;&|]*-i\b", cmd):
+        if re.search(r"\bsed\b[^\n;&|]*(?:--in-place|-i\b)", cmd):
             return PolicyDecision(False, "sed_inplace", mutating=True)
+        if re.search(r"\bfind\b[^\n;&|]*(?:-delete\b|-exec\b|-execdir\b|-ok\b)", cmd):
+            return PolicyDecision(False, "find_mutating", mutating=True)
         if re.search(r"\b(python3?|node|perl|ruby)\s+-c\b[^\n;&|]*(open\(|write_text|writeFile|unlink|rmtree)", cmd):
             return PolicyDecision(False, "inline_script_write", mutating=True)
         for segment in _SHELL_SPLIT_RX.split(cmd):
@@ -333,12 +406,14 @@ class PlanAndHeadlessGuard:
             if not argv:
                 continue
             exe = os.path.basename(argv[0])
+            if exe in _WRAPPER_BINS:
+                return PolicyDecision(False, f"wrapper_binary:{exe}", mutating=True)
             if exe in _MUTATING_BINS:
                 return PolicyDecision(False, f"mutating_binary:{exe}", mutating=True)
-            if exe == "git" and len(argv) >= 2:
-                sub = argv[1]
-                rest = set(argv[2:])
+            if exe == "git":
+                sub = _git_subcommand(argv)
                 if sub in _GIT_MUTATING_SUBS:
+                    rest = set(argv[2:])
                     if sub in ("branch", "tag") and (rest & _GIT_READ_FLAGS) and not (rest & {"-d", "-D", "-m", "-f"}):
                         continue
                     return PolicyDecision(False, f"git_mutating:{sub}", mutating=True)
@@ -353,8 +428,13 @@ class PlanAndHeadlessGuard:
         policy: HeadlessPolicy | None = None,
         state: RunBudgetState | None = None,
         read_only_mcp_tools: frozenset[str] = frozenset(),
+        workspace: str | Path | None = None,
     ) -> PolicyDecision:
+        if mode not in ("plan", "headless"):
+            return PolicyDecision(False, f"unknown_mode:{mode}", mutating=True)
         if state is not None and policy is not None:
+            if not math.isfinite(state.cost_usd) or not math.isfinite(policy.max_cost_usd):
+                return PolicyDecision(False, "invalid_cost_budget", mutating=True)
             if state.iterations >= policy.max_iterations:
                 return PolicyDecision(False, "max_iterations_exceeded", mutating=True)
             if state.cost_usd >= policy.max_cost_usd:
@@ -377,13 +457,19 @@ class PlanAndHeadlessGuard:
             cmd = str(args.get("command", ""))
             if pol.forbid_destructive_git and _DESTRUCTIVE_GIT_RX.search(cmd):
                 return PolicyDecision(False, "forbid_destructive_git", mutating=True, destructive=True)
+            if re.search(r"\brm\s+-[a-z]*r[a-z]*f\s+/(?:\s|$)", cmd) or re.search(r"\bfind\b[^\n;&|]*-delete\b", cmd):
+                return PolicyDecision(False, "destructive_bash_blocked", mutating=True, destructive=True)
             return PolicyDecision(True, "headless_bash_allowed", mutating=True)
 
         if tool_name in self.MUTATING_TOOLS and "path" in args:
-            raw_path = str(args["path"])
-            if os.path.isabs(raw_path) or ".." in Path(raw_path).parts:
+            norm = _normalize_rel(str(args["path"]))
+            if norm is None:
                 return PolicyDecision(False, "path_escape_blocked", mutating=True)
-            norm = Path(raw_path).as_posix().lstrip("./")
+            if workspace is not None:
+                ws_root = Path(workspace).resolve()
+                cand = ws_root / norm
+                if cand.is_symlink() or not cand.resolve(strict=False).is_relative_to(ws_root):
+                    return PolicyDecision(False, "path_symlink_escape_blocked", mutating=True)
             if not any(fnmatch.fnmatch(norm, g) for g in pol.allowed_globs):
                 return PolicyDecision(False, f"path_outside_allowed_globs:{norm}", mutating=True)
             if state is not None:
@@ -392,6 +478,26 @@ class PlanAndHeadlessGuard:
                     return PolicyDecision(False, "max_files_touched_exceeded", mutating=True)
                 state.files_touched.add(norm)
         return PolicyDecision(True, "allowed", mutating=tool_name in self.MUTATING_TOOLS)
+
+
+def _glob_prefix(glob_pat: str) -> tuple[str, ...]:
+    norm = glob_pat.replace("\\", "/").lstrip("./")
+    parts: list[str] = []
+    for seg in norm.split("/"):
+        if any(ch in seg for ch in "*?["):
+            break
+        if seg:
+            parts.append(seg)
+    return tuple(parts)
+
+
+def _globs_overlap(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    pa, pb = _glob_prefix(a), _glob_prefix(b)
+    if pa == pb or pa[: len(pb)] == pb or pb[: len(pa)] == pa:
+        return True
+    return fnmatch.fnmatch("/".join(pa), b) or fnmatch.fnmatch("/".join(pb), a)
 
 
 @dataclass(frozen=True)
@@ -415,10 +521,14 @@ class SwarmWorktreeGuard:
         max_concurrency: int = 4,
     ) -> dict[str, Any]:
         errors: list[str] = []
-        root = Path(cwd)
-        git_marker = root / ".git"
-        if git_marker.is_file():
-            errors.append("must_launch_from_primary_worktree")
+        root = Path(cwd).resolve()
+        for cand in (root, *root.parents):
+            gm = cand / ".git"
+            if gm.is_file():
+                errors.append("must_launch_from_primary_worktree")
+                break
+            if gm.is_dir():
+                break
         if len(tasks) > max_concurrency:
             errors.append(f"concurrency_exceeded:{len(tasks)}>{max_concurrency}")
 
@@ -432,7 +542,7 @@ class SwarmWorktreeGuard:
 
         seen_ids: set[str] = set()
         seen_branches: set[str] = set()
-        seen_globs: dict[str, str] = {}
+        glob_owners: list[tuple[str, str]] = []
         for t in tasks:
             if t.task_id in seen_ids:
                 errors.append(f"duplicate_task_id:{t.task_id}")
@@ -441,10 +551,10 @@ class SwarmWorktreeGuard:
                 errors.append(f"branch_collision:{t.branch}")
             seen_branches.add(t.branch)
             for g in t.owned_globs:
-                prev = seen_globs.get(g)
-                if prev is not None and prev != t.task_id:
-                    errors.append(f"overlapping_glob:{g}:{prev}:{t.task_id}")
-                seen_globs[g] = t.task_id
+                for prev_glob, prev_task in glob_owners:
+                    if prev_task != t.task_id and _globs_overlap(g, prev_glob):
+                        errors.append(f"overlapping_glob:{g}:{prev_task}:{t.task_id}")
+                glob_owners.append((g, t.task_id))
 
         return {"ok": not errors, "errors": errors, "free_bytes": free_bytes, "free_inodes": free_inodes}
 
@@ -485,19 +595,32 @@ class SwarmWorktreeGuard:
         }
 
     @staticmethod
-    def safe_cleanup_plan(worktrees: list[dict[str, Any]]) -> dict[str, list[str]]:
+    def safe_cleanup_plan(
+        worktrees: list[dict[str, Any]],
+        *,
+        allowed_root: str | Path | None = None,
+    ) -> dict[str, list[str]]:
         remove: list[str] = []
         preserve: list[str] = []
         clean_caches: list[str] = []
+        root_res = Path(allowed_root).resolve() if allowed_root is not None else None
         for wt in worktrees:
-            path = str(wt["path"])
+            path = Path(str(wt["path"]))
+            if path.is_symlink():
+                preserve.append(str(path))
+                continue
+            resolved = path.resolve()
+            if root_res is not None and not resolved.is_relative_to(root_res):
+                preserve.append(str(path))
+                continue
             if wt.get("dirty") or wt.get("unmerged"):
-                preserve.append(path)
+                preserve.append(str(path))
             else:
-                remove.append(path)
+                remove.append(str(path))
             for cache in sorted(CACHE_DIRS):
-                if (Path(path) / cache).is_dir():
-                    clean_caches.append(str(Path(path) / cache))
+                cp = path / cache
+                if not cp.is_symlink() and cp.is_dir():
+                    clean_caches.append(str(cp))
         return {"remove": remove, "preserve_for_review": preserve, "clean_caches": clean_caches}
 
 
@@ -505,22 +628,23 @@ class AtomicSessionCheckpointer:
     """0600 atomic checkpoint envelope with CE-EPOCH nonce & SIGINT exit-130 safety."""
 
     def __init__(self, checkpoint_dir: str | Path, session_id: str, cwd: str | Path, epoch: str | None = None):
-        self.checkpoint_dir = Path(checkpoint_dir)
+        if not isinstance(session_id, str) or not _SESSION_ID_RE.fullmatch(session_id):
+            raise ValueError(f"invalid session_id: {session_id!r}")
+        self.checkpoint_dir = Path(checkpoint_dir).resolve()
         self.session_id = session_id
         self.cwd = str(Path(cwd).resolve())
         self.epoch = epoch or f"CE-EPOCH-{uuid.uuid4().hex[:12]}"
         self.cancel_requested = False
+        self._prev_sigint: Any = None
 
     def path_for(self) -> Path:
-        return self.checkpoint_dir / f"{self.session_id}.checkpoint.json"
+        target = self.checkpoint_dir / f"{self.session_id}.checkpoint.json"
+        if not target.resolve(strict=False).is_relative_to(self.checkpoint_dir):
+            raise ValueError("checkpoint path escapes checkpoint_dir")
+        return target
 
     def write(self, turn: int, messages: list[dict[str, Any]], *, status: str = "in_progress") -> Path:
-        redacted_msgs = []
-        for m in messages:
-            copy = dict(m)
-            if isinstance(copy.get("content"), str):
-                copy["content"] = redact_secrets(copy["content"])
-            redacted_msgs.append(copy)
+        redacted_msgs = [_redact_obj(m) for m in messages]
         envelope = {
             "schema": "frg-ce-e1.session-checkpoint.v1",
             "ce_epoch": self.epoch,
@@ -536,12 +660,34 @@ class AtomicSessionCheckpointer:
         return target
 
     def load(self) -> dict[str, Any]:
-        return json.loads(self.path_for().read_text(encoding="utf-8"))
+        target = self.path_for()
+        raw, err, _ = _read_regular_nofollow(target, MAX_CHECKPOINT_BYTES)
+        if err is not None or raw is None:
+            raise ValueError(f"checkpoint unreadable: {err}")
+        try:
+            doc = json.loads(raw.decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError) as exc:
+            corrupt = target.with_suffix(".json.corrupt")
+            try:
+                os.replace(target, corrupt)
+            except OSError:
+                pass
+            raise ValueError(f"checkpoint corrupt (backed up to {corrupt.name}): {exc}") from exc
+        if not isinstance(doc, dict) or doc.get("schema") != "frg-ce-e1.session-checkpoint.v1" or not str(doc.get("ce_epoch", "")).startswith("CE-EPOCH-"):
+            raise ValueError("checkpoint schema or ce_epoch invalid")
+        return doc
 
-    def install_sigint_handler(self, on_cancel: Callable[[], None] | None = None) -> Any:
-        def _handler(_signum: int, _frame: Any) -> None:
+    def install_sigint_handler(self, on_cancel: Callable[[], None] | None = None, *, exit_on_cancel: bool = True) -> Any:
+        prev = signal.getsignal(signal.SIGINT)
+        self._prev_sigint = prev
+
+        def _handler(signum: int, frame: Any) -> None:
             self.cancel_requested = True
             if on_cancel is not None:
                 on_cancel()
+            if callable(prev):
+                prev(signum, frame)
+            if exit_on_cancel:
+                raise SystemExit(130)
 
         return signal.signal(signal.SIGINT, _handler)

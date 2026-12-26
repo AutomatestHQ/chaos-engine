@@ -125,10 +125,48 @@ def test_swarm_launch_collision_and_cleanup(tmp_path: Path) -> None:
 
 def test_atomic_checkpoint_redacts_secrets_and_mode_0600(tmp_path: Path) -> None:
     cp = MOD.AtomicSessionCheckpointer(tmp_path / "cp", "sess-1", tmp_path)
-    out = cp.write(3, [{"role": "user", "content": "key=sk-proj-1234567890abcdef and ghp_1234567890abcdef1234"}])
+    out = cp.write(3, [{"role": "user", "content": "key=sk-proj-1234567890abcdef and ghp_1234567890abcdef1234", "meta": {"nested": ["Bearer abcdef1234567890"]}}])
     assert stat.S_IMODE(out.stat().st_mode) == 0o600
     data = cp.load()
     assert data["ce_epoch"].startswith("CE-EPOCH-")
     assert "sk-proj-1234567890abcdef" not in data["messages"][0]["content"]
     assert "ghp_1234567890abcdef1234" not in data["messages"][0]["content"]
+    assert "abcdef1234567890" not in data["messages"][0]["meta"]["nested"][0]
     assert os.path.exists(out)
+
+
+def test_r2_security_hardening_negative_cases(tmp_path: Path) -> None:
+    import math, pytest, zlib
+    guard = MOD.PlanAndHeadlessGuard()
+    assert not guard.check_tool_call("read_file", {}, mode="unknown").allowed
+    assert not guard.check_tool_call("bash", {"command": "echo $(touch x)"}, mode="plan").allowed
+    assert not guard.check_tool_call("bash", {"command": "sudo ls"}, mode="plan").allowed
+    assert not guard.check_tool_call("bash", {"command": "find . -delete"}, mode="plan").allowed
+    assert not guard.check_tool_call("bash", {"command": "sed --in-place s/a/b/ f"}, mode="plan").allowed
+    assert not guard.check_tool_call("bash", {"command": "git -C /tmp add ."}, mode="plan").allowed
+    assert not guard.check_tool_call("edit_file", {"path": "src\\..\\secret.py"}, mode="headless").allowed
+    assert not guard.check_tool_call(
+        "edit_file", {"path": "src/a.py"}, mode="headless",
+        policy=MOD.HeadlessPolicy(), state=MOD.RunBudgetState(cost_usd=math.nan),
+    ).allowed
+    ws, store = tmp_path / "w", tmp_path / "s"
+    ws.mkdir()
+    undo = MOD.BashAwareShadowUndo(ws, store)
+    with pytest.raises(ValueError):
+        undo.rollback("../escape")
+    with pytest.raises(ValueError):
+        MOD.AtomicSessionCheckpointer(tmp_path / "cp", "../bad", tmp_path)
+    bad_dig = "a" * 64
+    bpath = store / "blobs" / "aa" / bad_dig
+    bpath.parent.mkdir(parents=True, exist_ok=True)
+    bpath.write_bytes(zlib.compress(b"Z" * (MOD.MAX_BLOB_BYTES + 10)))
+    with pytest.raises(ValueError):
+        undo._get_blob(bad_dig)
+    # Semantic glob overlap: src/** vs src/auth/**
+    res = MOD.SwarmWorktreeGuard.validate_launch(
+        ws,
+        [MOD.SwarmTask("a", "b1", ("src/**",)), MOD.SwarmTask("b", "b2", ("src/auth/**",))],
+        min_free_bytes=1, min_free_inodes=1,
+    )
+    assert not res["ok"]
+    assert any(e.startswith("overlapping_glob:") for e in res["errors"])

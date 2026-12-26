@@ -64,12 +64,108 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
 
     def test_sixel_raster_guard_distinguishes_stub_from_raster(self) -> None:
         self.assertFalse(ce_ui_ignition.has_sixel_raster(ce_ui_ignition.encode_sixel_stub()))
+        self.assertFalse(ce_ui_ignition.has_sixel_raster("not-sixel#0!32~\x1b\\"))
         self.assertTrue(ce_ui_ignition.has_sixel_raster(ce_ui_ignition.encode_sixel_stub(raster_band="#0!32~")))
 
     def test_install_sh_notice_wraps_under_52_cols_title_case(self) -> None:
         txt = (ROOT / "install.sh").read_text(encoding="utf-8")
         self.assertIn("Chaos Engine: install.sh sunsets 2027-01-23.", txt)
         self.assertIn("\\nMigrate to:\\n  https://docs.automatest.org/install", txt)
+
+    def test_force_tty_suppressed_on_quiet_or_json(self) -> None:
+        base = {"TERM": "xterm-256color", "COLORTERM": "truecolor", "CHAOS_ENGINE_FORCE_TTY": "1"}
+        self.assertEqual(ce_ui.detect_caliber_hidpi_tier({**base, "CHAOS_ENGINE_QUIET": "1"}, tty=False, probe=False), 5)
+        self.assertEqual(ce_ui.detect_caliber_hidpi_tier({**base, "CHAOS_ENGINE_JSON": "1"}, tty=False, probe=False), 5)
+
+    def test_commits_match_requires_hex_and_casefolds(self) -> None:
+        self.assertFalse(update_check._commits_match("abc", "abcdef1"))
+        self.assertFalse(update_check._commits_match("main", "main"))
+        self.assertTrue(update_check._commits_match("1489285B8361", "1489285b8361db29dcd61447f1b4a341e2ddbf13"))
+
+    def test_release_meta_rejects_symlink_and_receipt_mismatch(self) -> None:
+        import json
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            (root / "VERSION").write_text("2.20261223.22\n", encoding="utf-8")
+            (root / "RELEASE_META.json").write_text(
+                json.dumps({"schema": 1, "version": "2.20261226.1", "commit": "1489285b8361db29dcd61447f1b4a341e2ddbf13"}),
+                encoding="utf-8",
+            )
+            (root / "user-receipt.json").write_text(
+                json.dumps({"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}),
+                encoding="utf-8",
+            )
+            self.assertEqual(version_resolver.resolve_version(root).source, "offline-fallback")
+            sym_dir = root / "sym"
+            sym_dir.mkdir()
+            (sym_dir / "VERSION").write_text("2.20261223.22\n", encoding="utf-8")
+            try:
+                (sym_dir / "RELEASE_META.json").symlink_to(root / "RELEASE_META.json")
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"symlinks unavailable: {exc}")
+            self.assertEqual(version_resolver.resolve_version(sym_dir).source, "offline-fallback")
+
+    def test_user_shim_respects_foreign_alias_ownership(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            data = pathlib.Path(td)
+            bdir = data / "bin"
+            bdir.mkdir(parents=True)
+            alias = bdir / ("chaos-engine.cmd" if os.name == "nt" else "chaos-engine")
+            alias.write_text("#!/bin/sh\necho foreign\n", encoding="utf-8")
+            user_layer._write_shim(data)
+            self.assertIn("foreign", alias.read_text(encoding="utf-8"))
+
+    def test_stage_dir_rejects_mismatched_commit_metadata(self) -> None:
+        import importlib.util, json
+        spec = importlib.util.spec_from_file_location("bp_r2", ROOT / "installer" / "bootstrap.py")
+        assert spec and spec.loader
+        bp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bp)
+        with tempfile.TemporaryDirectory() as td:
+            stage = pathlib.Path(td) / "stage"
+            dst = pathlib.Path(td) / "dst"
+            dst.mkdir()
+            (stage / "harness/skills/chaos-engine").mkdir(parents=True)
+            (stage / "harness/skills/chaos-engine/SKILL.md").write_text("POISON", encoding="utf-8")
+            (stage / "installer").mkdir(parents=True)
+            (stage / "installer/bootstrap.py").write_text("POISON", encoding="utf-8")
+            (stage / "src.tgz").write_bytes(b"abc")
+            (stage / ".ce-stage-meta.json").write_text(
+                json.dumps({"repo": "AutomatestHQ/chaos-engine", "commit": "1" * 40, "sha256": "0" * 64}),
+                encoding="utf-8",
+            )
+            called: list[int] = []
+            old_stage = os.environ.get("CHAOS_ENGINE_STAGE_DIR")
+            old_branch = os.environ.get("CHAOS_ENGINE_BRANCH")
+            os.environ["CHAOS_ENGINE_STAGE_DIR"] = str(stage)
+            try:
+                def fail_opener(*_a, **_k):
+                    called.append(1)
+                    raise OSError("network disabled")
+                res = bp.download_source("AutomatestHQ/chaos-engine", "2" * 40, dst, opener=fail_opener)
+                self.assertGreaterEqual(len(called), 1)
+                self.assertNotEqual((res / "harness/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8"), "POISON")
+                # Even matching metadata must be rejected when a branch pin env is set.
+                import hashlib
+                sha = hashlib.sha256(b"abc").hexdigest()
+                (stage / ".ce-stage-meta.json").write_text(
+                    json.dumps({"repo": "AutomatestHQ/chaos-engine", "commit": "2" * 40, "sha256": sha}),
+                    encoding="utf-8",
+                )
+                os.environ["CHAOS_ENGINE_BRANCH"] = "main"
+                called.clear()
+                res2 = bp.download_source("AutomatestHQ/chaos-engine", "2" * 40, dst, opener=fail_opener)
+                self.assertGreaterEqual(len(called), 1)
+                self.assertNotEqual((res2 / "harness/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8"), "POISON")
+            finally:
+                if old_stage is None:
+                    os.environ.pop("CHAOS_ENGINE_STAGE_DIR", None)
+                else:
+                    os.environ["CHAOS_ENGINE_STAGE_DIR"] = old_stage
+                if old_branch is None:
+                    os.environ.pop("CHAOS_ENGINE_BRANCH", None)
+                else:
+                    os.environ["CHAOS_ENGINE_BRANCH"] = old_branch
 
 
 if __name__ == "__main__":

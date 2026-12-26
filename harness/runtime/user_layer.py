@@ -679,8 +679,16 @@ def _heal_stale_local_cli_stub(managed_shim: Path) -> Path | None:
     if stale_stub is None or _is_link_or_junction(stale_stub) or _is_link_or_junction(stale_stub.parent): return None
     fwd = f"#!/bin/sh\nexec {shlex.quote(str(managed_shim))} \"$@\"\n".encode("utf-8")
     return stale_stub if _write_exec_if_changed(stale_stub, fwd) else None
+def _is_owned_alias_shim(path: Path) -> bool:
+    if not path.exists() and not path.is_symlink(): return True
+    if _is_link_or_reparse(path) or not path.is_file(): return False
+    try: raw = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError: return False
+    return "chaosengine-harness" in raw and "chaos-engine-alias-v1" in raw
 def _write_shim(data: Path) -> Path:
     destination_dir = data / "bin"
+    if destination_dir.exists() and _is_link_or_reparse(destination_dir):
+        raise ValueError(f"refusing symlink bin dir: {destination_dir}")
     destination_dir.mkdir(parents=True, exist_ok=True)
     managed_py = resolve_managed_python(data, is_windows=(os.name == "nt"), fallback=sys.executable)
     if os.name == "nt":
@@ -689,10 +697,12 @@ def _write_shim(data: Path) -> Path:
         write_if_changed(script, body.encode("utf-8"))
         destination = destination_dir / "chaosengine-harness.cmd"
         interpreter = str(Path(managed_py)) if managed_py != "py" else str(Path(sys.executable))
-        text = f'@echo off\r\n"{interpreter}" "%~dp0chaosengine-harness.py" %*\r\nexit /b %ERRORLEVEL%\r\n'
+        safe_interp = interpreter.replace("%", "%%").replace("!", "^!")
+        text = f'@echo off\r\nREM chaos-engine-alias-v1\r\n"{safe_interp}" "%~dp0chaosengine-harness.py" %*\r\nexit /b %ERRORLEVEL%\r\n'
         write_if_changed(destination, text.encode("utf-8"))
         alias = destination_dir / "chaos-engine.cmd"
-        write_if_changed(alias, text.encode("utf-8"))
+        if _is_owned_alias_shim(alias):
+            write_if_changed(alias, text.encode("utf-8"))
         return destination
     destination = destination_dir / "chaosengine-harness"
     text = f"""#!/bin/sh
@@ -763,7 +773,8 @@ exec "$PY" "$ROOT/payload/$COMMIT/$ENTRY" "$@"
 """
     _write_exec_if_changed(destination, text.encode("utf-8"))
     alias = destination_dir / "chaos-engine"
-    _write_exec_if_changed(alias, b'#!/bin/sh\nexec "$(CDPATH= cd -- "$(dirname "$0")" && pwd)/chaosengine-harness" "$@"\n')
+    if _is_owned_alias_shim(alias):
+        _write_exec_if_changed(alias, b'#!/bin/sh\n# chaos-engine-alias-v1\nexec "$(CDPATH= cd -- "$(dirname "$0")" && pwd)/chaosengine-harness" "$@"\n')
     return destination
 _HOST_ALIASES = {"agy": "antigravity"}
 def _cursor_has_fail_closed(path: Path) -> bool:
@@ -1538,6 +1549,11 @@ def uninstall_user_layer(home: Path | None = None) -> dict[str, object]:
         if payload.is_dir():
             shutil.rmtree(payload)
     receipt_path.unlink()
+    meta_p = data / "RELEASE_META.json"
+    if meta_p.is_file() and not _is_link_or_reparse(meta_p): meta_p.unlink()
+    for alias_name in ("chaos-engine", "chaos-engine.cmd"):
+        alias_p = data / "bin" / alias_name
+        if alias_p.is_file() and not _is_link_or_reparse(alias_p) and _is_owned_alias_shim(alias_p): alias_p.unlink()
     manifest_p = user_manifest_path(data)
     if manifest_p.is_file():
         manifest_p.unlink()

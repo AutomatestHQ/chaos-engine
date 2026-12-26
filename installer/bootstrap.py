@@ -1414,7 +1414,9 @@ def _caliber_dark_bg(environ=None) -> bool:
     return not (b.isascii() and b.isdigit() and (int(b) == 7 or 9 <= int(b) <= 15))
 def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False, probe: bool = False) -> int:
     env = _environ(environ)
-    if not (tty or bool(env.get("CHAOS_ENGINE_FORCE_TTY") == "1")) or not terminal_color_enabled(tty=True if env.get("CHAOS_ENGINE_FORCE_TTY") == "1" else tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1": return 5
+    force_tty = env.get("CHAOS_ENGINE_FORCE_TTY") == "1" and env.get("CHAOS_ENGINE_QUIET") != "1" and env.get("CHAOS_ENGINE_JSON") != "1"
+    eff_tty = True if force_tty else tty
+    if not eff_tty or not terminal_color_enabled(tty=eff_tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1" or env.get("CHAOS_ENGINE_QUIET") == "1": return 5
     if (caps := load_hidpi_caps(environ=env, probe=probe)) is not None: return int(caps.tier)
     tm, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "").casefold()
     if not tm and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"): return 1
@@ -6969,6 +6971,8 @@ def download_source(
  download_source.last_actions = []  # type: ignore[attr-defined]
  download_source.last_manifest_used = False  # type: ignore[attr-defined]
  if project is not None and (project / ".chaos-engine" / "manifest.json").is_file():
+  manifest_attempted = True
+  manifest_failed = False
   try:
    manifest = fetch_remote_manifest(repository, commit, opener)
    if manifest is not None and str(manifest.get("commit") or commit) in {commit, str(manifest.get("commit"))}:
@@ -6998,19 +7002,49 @@ def download_source(
   except ValueError as error:
    if str(error).startswith("CE-INSTALL-FAILED"):
     raise
+   manifest_failed = True
   except (OSError, urllib.error.URLError, KeyError, TypeError):
-   pass
+   manifest_failed = True
+ else:
+  manifest_attempted = False
+  manifest_failed = False
  stage_env = (os.environ.get("CHAOS_ENGINE_STAGE_DIR") or "").strip()
- if stage_env:
+ pinned_env = bool((os.environ.get("CHAOS_ENGINE_VERSION") or "").strip() or (os.environ.get("CHAOS_ENGINE_BRANCH") or "").strip())
+ if stage_env and not manifest_failed and not pinned_env and local_clone is None and not (manifest_attempted and project is not None):
   stage_root = Path(stage_env)
   try:
-   is_link = stage_root.is_symlink() or bool(getattr(stage_root, "is_junction", lambda: False)())
-   if not is_link and stage_root.is_dir() and (stage_root / "harness/skills/chaos-engine/SKILL.md").is_file() and (stage_root / "installer/bootstrap.py").is_file():
-    if reporter is not None:
-     reporter.trace("reusing verified staged tarball source (0 extra HTTP requests)")
-    download_source.last_root_layout = True  # type: ignore[attr-defined]
-    return copy_source_from_local_clone(stage_root, destination, reporter=reporter)
-  except OSError:
+   parents_unsafe = any(
+    p.is_symlink() or bool(getattr(p, "is_junction", lambda: False)())
+    for p in (stage_root, *stage_root.parents)
+   )
+   meta_path = stage_root / ".ce-stage-meta.json"
+   if (
+    not parents_unsafe
+    and stage_root.is_dir()
+    and meta_path.is_file()
+    and not meta_path.is_symlink()
+    and (stage_root / "harness/skills/chaos-engine/SKILL.md").is_file()
+    and (stage_root / "installer/bootstrap.py").is_file()
+   ):
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta_commit = str(meta.get("commit") or "").strip().casefold() if isinstance(meta, dict) else ""
+    meta_repo = str(meta.get("repo") or "").strip() if isinstance(meta, dict) else ""
+    meta_sha = str(meta.get("sha256") or "").strip().casefold() if isinstance(meta, dict) else ""
+    tgz_path = stage_root / "src.tgz"
+    if (
+     meta_repo == repository
+     and re.fullmatch(r"[0-9a-f]{40}", meta_commit)
+     and meta_commit == str(commit or "").strip().casefold()
+     and re.fullmatch(r"[0-9a-f]{64}", meta_sha)
+     and tgz_path.is_file()
+     and not tgz_path.is_symlink()
+     and hashlib.sha256(tgz_path.read_bytes()).hexdigest() == meta_sha
+    ):
+     if reporter is not None:
+      reporter.trace("reusing verified staged tarball source (0 extra HTTP requests)")
+     download_source.last_root_layout = True  # type: ignore[attr-defined]
+     return copy_source_from_local_clone(stage_root, destination, reporter=reporter)
+  except (OSError, ValueError, TypeError):
    pass
  try:
   source = download_source_remote(

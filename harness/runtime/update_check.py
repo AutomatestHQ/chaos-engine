@@ -39,7 +39,7 @@ def _installed_text(version_file: Path | None) -> str:
         return path.read_text(encoding="utf-8").strip()
     except OSError:
         return ""
-def _default_fetcher(timeout: float = 1.5) -> str:
+def _default_fetcher(timeout: float = 1.5, *, include_meta: bool = False) -> str | dict[str, str]:
     import urllib.request
     request = urllib.request.Request(
         _RELEASE,
@@ -53,6 +53,9 @@ def _default_fetcher(timeout: float = 1.5) -> str:
     tag = payload.get("tag_name") if isinstance(payload, dict) else None
     if not isinstance(tag, str) or not tag.strip():
         raise ValueError("release tag missing")
+    if include_meta:
+        commit = str(payload.get("target_commitish") or "").strip() if isinstance(payload, dict) else ""
+        return {"tag_name": tag.strip(), "target_commitish": commit}
     return tag.strip()
 def _parsed(payload: object) -> tuple[str, object, dict, str]:
     if isinstance(payload, str):
@@ -63,18 +66,35 @@ def _parsed(payload: object) -> tuple[str, object, dict, str]:
         commit = str(payload.get("target_commitish") or payload.get("commit") or "").strip()
         return version, payload.get("root"), files if isinstance(files, dict) else {}, commit
     return "", None, {}, ""
+_HEX_COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
 def read_release_meta(root: Path | None) -> dict[str, str]:
     if root is None:
         return {}
+    import stat as _stat
     for cand in (Path(root) / "RELEASE_META.json", Path(root) / ".chaos-engine" / "RELEASE_META.json"):
-        if cand.is_file() and not cand.is_symlink():
-            try:
-                doc = json.loads(cand.read_text(encoding="utf-8"))
-                if isinstance(doc, dict):
-                    return {k: str(v).strip() for k, v in doc.items() if isinstance(v, (str, int, float))}
-            except (OSError, UnicodeError, ValueError):
+        if cand.is_symlink():
+            continue
+        fd = -1
+        try:
+            fd = os.open(str(cand), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            st = os.fstat(fd)
+            if not _stat.S_ISREG(st.st_mode) or st.st_size > 65536:
                 continue
+            doc = json.loads(os.read(fd, 65537).decode("utf-8"))
+            if isinstance(doc, dict):
+                return {k: str(v).strip() for k, v in doc.items() if isinstance(v, (str, int, float))}
+        except (OSError, UnicodeError, ValueError):
+            continue
+        finally:
+            if fd >= 0:
+                os.close(fd)
     return {}
+def _commits_match(installed_commit: str, target_commit: str) -> bool:
+    ic = (installed_commit or "").strip().casefold()
+    tc = (target_commit or "").strip().casefold()
+    if not _HEX_COMMIT_RE.fullmatch(ic) or not _HEX_COMMIT_RE.fullmatch(tc):
+        return False
+    return ic == tc or ic.startswith(tc) or tc.startswith(ic)
 def _apply_files(root: object, files: dict) -> None:
     if not root or not files:
         return
@@ -110,12 +130,13 @@ def session_start_update_check(
     if current is None:
         current = _installed_text(version_file)
     try:
-        payload = (fetcher or _default_fetcher)()
+        payload = (lambda: _default_fetcher(include_meta=True))() if fetcher is None else fetcher()
         remote, root, files, target_commit = _parsed(payload)
-        meta_root = (version_file.parent if (version_file is not None and version_file.name == "VERSION") else version_file)
+        meta_path = version_file if version_file is not None else _version_file()
+        meta_root = meta_path.parent if meta_path.name == "VERSION" else meta_path
         if target_commit and meta_root is not None:
             installed_commit = read_release_meta(meta_root).get("commit", "")
-            if installed_commit and (installed_commit == target_commit or installed_commit.startswith(target_commit)):
+            if _commits_match(installed_commit, target_commit):
                 return "up-to-date"
         current_parts = _parts(str(current))
         remote_parts = _parts(remote)

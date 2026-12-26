@@ -1413,7 +1413,9 @@ def _caliber_dark_bg(environ=None) -> bool:
     return not (b.isascii() and b.isdigit() and (int(b) == 7 or 9 <= int(b) <= 15))
 def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False, probe: bool = False) -> int:
     env = _environ(environ)
-    if not (tty or bool(env.get("CHAOS_ENGINE_FORCE_TTY") == "1")) or not terminal_color_enabled(tty=True if env.get("CHAOS_ENGINE_FORCE_TTY") == "1" else tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1": return 5
+    force_tty = env.get("CHAOS_ENGINE_FORCE_TTY") == "1" and env.get("CHAOS_ENGINE_QUIET") != "1" and env.get("CHAOS_ENGINE_JSON") != "1"
+    eff_tty = True if force_tty else tty
+    if not eff_tty or not terminal_color_enabled(tty=eff_tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1" or env.get("CHAOS_ENGINE_QUIET") == "1": return 5
     if (caps := load_hidpi_caps(environ=env, probe=probe)) is not None: return int(caps.tier)
     tm, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "").casefold()
     if not tm and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"): return 1
