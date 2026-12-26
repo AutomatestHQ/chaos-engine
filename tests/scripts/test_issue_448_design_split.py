@@ -4,7 +4,7 @@ import importlib.util
 import sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = ROOT / "addons" / "design-skills" / "scripts"
+SCRIPTS = ROOT / "addons" / "design-qc" / "scripts"
 def _load(name: str):
     path = SCRIPTS / f"{name}.py"
     spec = importlib.util.spec_from_file_location(name, path)

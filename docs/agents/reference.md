@@ -270,7 +270,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_INVALID_RULESET`|Invalid hook ruleset.|[owner](../../harness/hooks/kernel_parts/01.py#L351)|
 |`CE_INVALID_TRANSITION`|Invalid lifecycle trans…|[owner](../../harness/hooks/kernel_parts/01.py#L465)|
 |`CE_LIFECYCLE_STATE`|Lifecycle state error.|[owner](../../harness/hooks/kernel_parts/01.py#L700)|
-|`CE_LIVESEO_WRITEOUT`|LiveSEO writeout marker.|[owner](../../addons/design-skills/scripts/liveseo_gates.py#L46)|
+|`CE_LIVESEO_WRITEOUT`|LiveSEO writeout marker.|[owner](../../addons/design-qc/scripts/liveseo_gates.py#L46)|
 |`CE_MANAGED_PYTHON_MISSING`|Managed Python missing.|[owner](../../installer/install_parts/04.py#L1475)|
 |`CE_MEMORY_ORIGIN_MAIN_DESYNC`|Primary HEAD != origin/…|[owner](../../harness/runtime/hosts_parts/01.py#L392)|
 |`CE_MEMPALACE_UNINITIALIZED`|MemPalace uninitialized.|[owner](../../harness/runtime/hosts_parts/01.py#L292)|

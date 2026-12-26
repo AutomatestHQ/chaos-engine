@@ -64,7 +64,7 @@ listed in the card.
 Evaluated 2026-10-24, reference only and not vendored: UI UX Pro Max
 (MIT), design-motion-principles (MIT), the Google DESIGN.md spec
 (Apache-2.0) and the TypeUI DESIGN.md Extractor (MIT). Verdicts:
-[design resources](references/research/design-resources-2026-10.md).
+[design resources](../design-qc/references/research/design-resources-2026-10.md).
 
 ## Not used
 

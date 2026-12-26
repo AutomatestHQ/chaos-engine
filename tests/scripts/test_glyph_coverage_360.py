@@ -6,7 +6,7 @@ import sys
 import types
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "addons/design-skills/scripts/glyph_coverage.py"
+SCRIPT = ROOT / "addons/design-qc/scripts/glyph_coverage.py"
 ARABIC = (ROOT / "tests/fixtures/design-413/glyph/arabic.txt").read_text(encoding="utf-8").strip()
 def _cli(*args: str) -> subprocess.CompletedProcess[str]:
  return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, check=False)

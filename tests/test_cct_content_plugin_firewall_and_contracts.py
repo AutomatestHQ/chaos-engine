@@ -15,7 +15,7 @@ def _load_module(name:str,rel_path:str):
  spec.loader.exec_module(mod)
  return mod
 sc13=_load_module("ce_sc13_content_plugin_firewall","scripts/security/ce_sc13_content_plugin_firewall.py")
-contracts=_load_module("content_studio_contracts","addons/design-skills/scripts/content_studio_contracts.py")
+contracts=_load_module("content_studio_contracts","addons/design-qc/scripts/content_studio_contracts.py")
 class CeSc13FirewallTests(unittest.TestCase):
  def test_blocks_paywall_spoofing_and_sibling_cred_probes(self)->None:
   bad_script="""

@@ -56,7 +56,7 @@ CMS Code blocks (L25/L34 / `cmsmeta`); set crawl in the CMS SEO panel and verify
 
 ## Verify
 
-- [ ] `design_qc.py liveseo <https-url>` (or `--fixture <dir>` offline); gate: [`liveseo_gates.py`](../../scripts/liveseo_gates.py) — JSON-LD scripts must parse with `@type`
+- [ ] `design_qc.py liveseo <https-url>` (or `--fixture <dir>` offline); gate: [`liveseo_gates.py`](../../../design-qc/scripts/liveseo_gates.py) — JSON-LD scripts must parse with `@type`
 - [ ] `design_qc.py cmsmeta <paste.html>` clean (no social meta / robots noindex in paste; L25/L34)
 - [ ] `design_qc.py livecms` / `ogimage` when embed or OG asset applies
 

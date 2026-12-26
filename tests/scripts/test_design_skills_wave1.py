@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 import pytest
 ROOT = Path(__file__).resolve().parents[2]
-DS = ROOT / "addons/design-skills/scripts"
+DS = ROOT / "addons/design-qc/scripts"
 PKG = DS / "design_qc_pkg"
 from tests.support.io_helpers import load_path_mod as _load
 def _cli(*args: str) -> tuple[int, dict]:

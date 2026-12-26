@@ -9,8 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SURFACE_QC = ROOT / "addons" / "design-skills" / "scripts" / "surface_qc.py"
-DESIGN_QC = ROOT / "addons" / "design-skills" / "scripts" / "design_qc.py"
+SURFACE_QC = ROOT / "addons" / "design-qc" / "scripts" / "surface_qc.py"
+DESIGN_QC = ROOT / "addons" / "design-qc" / "scripts" / "design_qc.py"
 def _load_surface():
  spec = importlib.util.spec_from_file_location("surface_qc_w9", SURFACE_QC)
  assert spec is not None and spec.loader is not None
@@ -140,10 +140,10 @@ class TestWave9RDW91222(unittest.TestCase):
     json.loads(proc.stdout)["runs"][0]["properties"]["designContext"]["tokens"]["--accent"],
    )
  def test_wave9_reference_docs_present_with_contracts(self) -> None:
-  fw = (ROOT / "addons/design-skills/references/web-craft/anti-generic-lint.md").read_text(encoding="utf-8")
+  fw = (ROOT / "addons/design-cards/references/web-craft/anti-generic-lint.md").read_text(encoding="utf-8")
   for tok in ("CVE-2026-10688", "GPL-3.0", "9876", "GSAP", "runExpressions: false", "<= 3"):
    self.assertIn(tok, fw)
-  agl = (ROOT / "addons/design-skills/references/web-craft/anti-generic-lint.md").read_text(encoding="utf-8")
+  agl = (ROOT / "addons/design-cards/references/web-craft/anti-generic-lint.md").read_text(encoding="utf-8")
   for tok in ("detect <path> --sarif", "MASTER.md", "reflow-heading-nowrap", "License & CVE Firewall Registry"):
    self.assertIn(tok, agl)
   gr = (ROOT / "harness/skills/architect/references/grill-and-worktree-resume.md").read_text(encoding="utf-8")

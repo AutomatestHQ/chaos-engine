@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mirror the minimal brand pack from docs/brand into addons/design-skills/brand.
+"""Mirror the minimal brand pack from docs/brand into addons/design-qc/brand.
 docs/brand stays the source of truth. The shipped pack is the six shared files
 plus MANIFEST.json (sha256 of each). Stdlib only.
 """
@@ -27,7 +27,7 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 def sync(root: Path) -> Path:
     source = root / "docs" / "brand"
-    dest = root / "addons" / "design-skills" / "brand"
+    dest = root / "addons" / "design-qc" / "brand"
     dest.mkdir(parents=True, exist_ok=True)
     rows = []
     for name in FILES:

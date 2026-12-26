@@ -1,0 +1,1 @@
+{"schemaVersion":1,"kind":"addon","name":"design-qc","title":"Design QC","description":"Use when running objective design, web, motion, video, audio, deck or brand QC scripts and gates.","useWhen":"running objective design, web, motion, video, audio, deck or brand QC scripts and gates","requires":[],"router":"SKILL.md"}

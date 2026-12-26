@@ -7,12 +7,12 @@ Enforces:
 - 0% #005596 Sapphire in any Chaos* SVG
 - 0% #C4162A Garnet and 0% #526378 Titanium in docs/brand/shaft/*
 - 0% of the 32 banned legacy Caliber hexes (hex, rgb/rgba, hsl/hsla) in SVGs,
-  harness/runtime/, addons/design-skills/{scripts,rules,templates}/, and installer/
+  harness/runtime/, addons/design-qc/{scripts,rules}/, addons/design-cards/templates/, and installer/
   (outside exact auditor-blocklist entries)
 - Obsidian-first dark-mode surfaces (no #00335C background slabs/full-canvas rects)
 - docs/brand/palette.json schemaVersion == 4
 - 100% bidirectional SHA-256 and viewBox manifest parity across docs/brand and
-  addons/design-skills/brand
+  addons/design-qc/brand
 """
 
 from __future__ import annotations
@@ -51,14 +51,14 @@ _DARK_SURFACE_CLS = frozenset({"bg", "term", "panel", "box", "box-core", "pill",
 _FILL_DECL_RE = re.compile(r"\bfill\s*:\s*([^;!}]+)", re.I)
 _CODE_SCAN_ROOTS = (
     "harness/runtime",
-    "addons/design-skills/scripts",
-    "addons/design-skills/rules",
-    "addons/design-skills/templates",
+    "addons/design-qc/scripts",
+    "addons/design-qc/rules",
+    "addons/design-cards/templates",
     "installer",
 )
 _CODE_SCAN_SUFFIXES = frozenset({".py", ".css", ".html", ".js", ".ts", ".tsx", ".jsx", ".mjs", ".svg"})
 _AUDITOR_ALLOWLIST = (
-    ("addons/design-skills/scripts/surface_qc.py", '("purple-blue-gradient",', frozenset({"#06B6D4"})),
+    ("addons/design-qc/scripts/surface_qc.py", '("purple-blue-gradient",', frozenset({"#06B6D4"})),
 )
 
 
@@ -234,7 +234,7 @@ def _audit_svg_tree(svg: Path, root: Path, *, check_mlhvz: bool, is_shaft: bool)
 def audit_caliber_brand(root: Path = ROOT) -> list[str]:
     findings: list[str] = []
     brand_dir = root / "docs" / "brand"
-    pack_dir = root / "addons" / "design-skills" / "brand"
+    pack_dir = root / "addons" / "design-qc" / "brand"
 
     # 1. palette.json schemaVersion == 4
     palette_path = brand_dir / "palette.json"
@@ -311,10 +311,10 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
         for unlisted in sorted(disk_svgs - manifest_svgs):
             findings.append(f"brand-manifest: unlisted SVG docs/brand/{unlisted}")
 
-    # 5. addons/design-skills/brand 100% bidirectional SHA-256 parity with docs/brand
+    # 5. addons/design-qc/brand 100% bidirectional SHA-256 parity with docs/brand
     pack_manifest_path = pack_dir / "MANIFEST.json"
     if not pack_manifest_path.is_file():
-        findings.append("missing addons/design-skills/brand/MANIFEST.json")
+        findings.append("missing addons/design-qc/brand/MANIFEST.json")
     else:
         pack_manifest = json.loads(pack_manifest_path.read_text(encoding="utf-8"))
         listed_pack: set[str] = set()
@@ -324,21 +324,21 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
             p_file = pack_dir / name
             d_file = brand_dir / name
             if not p_file.is_file() or not d_file.is_file():
-                findings.append(f"design-skills/brand parity missing file: {name}")
+                findings.append(f"design-qc/brand parity missing file: {name}")
                 continue
             p_bytes = p_file.read_bytes()
             d_bytes = d_file.read_bytes()
             if p_bytes != d_bytes:
-                findings.append(f"design-skills/brand byte mismatch with docs/brand/{name}")
+                findings.append(f"design-qc/brand byte mismatch with docs/brand/{name}")
             if hashlib.sha256(p_bytes).hexdigest() != row.get("sha256"):
-                findings.append(f"design-skills/brand MANIFEST.json sha256 mismatch for {name}")
+                findings.append(f"design-qc/brand MANIFEST.json sha256 mismatch for {name}")
         disk_pack = {
             p.relative_to(pack_dir).as_posix()
             for p in pack_dir.rglob("*")
             if p.is_file() and p.name != "MANIFEST.json"
         }
         for unlisted in sorted(disk_pack - listed_pack):
-            findings.append(f"design-skills/brand: unlisted file addons/design-skills/brand/{unlisted}")
+            findings.append(f"design-qc/brand: unlisted file addons/design-qc/brand/{unlisted}")
 
     # 6. Runtime, design-QC scripts/rules/templates, and installer source scan (hex, rgb/rgba, hsl/hsla)
     legacy_set = set(LEGACY_HEX)

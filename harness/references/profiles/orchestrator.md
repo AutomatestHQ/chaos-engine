@@ -29,7 +29,7 @@ Sixteen canonical skill names and five workflow sources. Each row is reuse of a 
 | references/bot-entry.md | reuse | `chaos-engine/references/bot-entry.md` |
 | host-cli-handoff | deferred | Private source, not ported |
 | job-applications | reuse | `chaos-engine/addons/job-search/job-applications/SKILL.md`, `chaos-engine/addons/job-search/job-apply/SKILL.md`, `chaos-engine/addons/job-search/job-search/SKILL.md` |
-| training-deck-design | reuse | `chaos-engine/skills/technical-presentations/SKILL.md`, `chaos-engine/addons/design-skills/references/craft/training-decks.md` |
+| training-deck-design | reuse | `chaos-engine/skills/technical-presentations/SKILL.md`, `chaos-engine/addons/design-cards/references/craft/training-decks.md` |
 | orchestrator-persona | reuse | `chaos-engine/references/roles.md` (Orchestrator) |
 | orchestrator-think-first | reuse | `chaos-engine/skills/architect/SKILL.md`, `chaos-engine/references/bot-entry.md` |
 | orchestrator-backup-reset | deferred | Private source, not ported |
@@ -38,13 +38,13 @@ Sixteen canonical skill names and five workflow sources. Each row is reuse of a 
 | orchestrator-inbox-cleanup | deferred | Private source, not ported |
 | orchestrator-rounds | deferred | Private source, not ported |
 | orchestrator-decks | reuse | `chaos-engine/skills/technical-presentations/SKILL.md` |
-| orchestrator-training-deck-design | reuse | `chaos-engine/addons/design-skills/references/craft/training-decks.md`, `chaos-engine/skills/technical-presentations/SKILL.md` |
+| orchestrator-training-deck-design | reuse | `chaos-engine/addons/design-cards/references/craft/training-decks.md`, `chaos-engine/skills/technical-presentations/SKILL.md` |
 | orchestrator-social-posting | deferred | Private source, not ported |
 | orchestrator-publish-preflight | reuse | `chaos-engine/references/details/ce-rules-2026-10-31-7/orchestrator-pre-publish.md`, `chaos-engine/references/details/ce-rules-2026-10-31-13/orchestrator-pass-not-publish.md` |
-| orchestrator-seo | reuse | `chaos-engine/addons/design-skills/references/web-craft/seo-basics.md` |
+| orchestrator-seo | reuse | `chaos-engine/addons/design-cards/references/web-craft/seo-basics.md` |
 | orchestrator-squarespace-fluid-engine | deferred | Private source, not ported |
-| orchestrator-shorts-clipping | reuse | `chaos-engine/addons/design-skills/references/edit-assembly.md`, `chaos-engine/addons/design-skills/references/cutting-pacing.md`, `chaos-engine/addons/design-skills/references/captions-subtitles.md` |
-| orchestrator-content-qa-recut | reuse | `chaos-engine/addons/design-skills/references/delivery-qc.md` |
+| orchestrator-shorts-clipping | reuse | `chaos-engine/addons/design-cards/references/edit-assembly.md`, `chaos-engine/addons/design-cards/references/cutting-pacing.md`, `chaos-engine/addons/design-cards/references/captions-subtitles.md` |
+| orchestrator-content-qa-recut | reuse | `chaos-engine/addons/design-cards/references/delivery-qc.md` |
 | orchestrator-digital-avatar | deferred | Private likeness and media acceptance, not ported |
 | Orchestration loop | reuse | `chaos-engine/skills/local-agency/references/coach-loop.md` (the reused orchestration loop) |
 | 86 Orchestrator lessons | reuse | `chaos-engine/references/details/ce-lessons-2026-11-06/orchestrator.md` and the orchestrator notes under `chaos-engine/references/details/` (not restated) |

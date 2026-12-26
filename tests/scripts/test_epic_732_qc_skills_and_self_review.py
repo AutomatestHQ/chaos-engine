@@ -37,8 +37,8 @@ def _valid_storyboard() -> dict:
  }
 class TestEpic732WebAndVideoQC(unittest.TestCase):
  def test_mirrorgate_directivescan_and_axebarrier(self):
-  wm = _load(ROOT / "addons" / "design-skills" / "scripts" / "web_and_media_qc.py", "ce_wm_732")
-  surface_qc = ROOT / "addons" / "design-skills" / "scripts" / "design_qc.py"
+  wm = _load(ROOT / "addons" / "design-qc" / "scripts" / "web_and_media_qc.py", "ce_wm_732")
+  surface_qc = ROOT / "addons" / "design-qc" / "scripts" / "design_qc.py"
   with _TD() as td:
    build = Path(td) / "build"
    (build / "md").mkdir(parents=True)
@@ -72,14 +72,14 @@ class TestEpic732WebAndVideoQC(unittest.TestCase):
    res_good = subprocess.run([sys.executable, str(surface_qc), "axebarrier", str(good_axe)], capture_output=True, text=True, check=False)
    self.assertEqual(0, res_good.returncode, res_good.stdout + res_good.stderr)
  def test_short_storyboard_10_point_gate(self):
-  wm = _load(ROOT / "addons" / "design-skills" / "scripts" / "web_and_media_qc.py", "ce_wm_732_sb")
+  wm = _load(ROOT / "addons" / "design-qc" / "scripts" / "web_and_media_qc.py", "ce_wm_732_sb")
   good = _valid_storyboard()
   self.assertEqual([], wm.audit_short_storyboard_spec(good))
   with _TD() as td:
    spec_file = Path(td) / "spec.json"
    spec_file.write_text(json.dumps(good), encoding="utf-8")
    cli = subprocess.run(
-    [sys.executable, str(ROOT / "addons" / "design-skills" / "scripts" / "short_pipeline.py"), "--audit-storyboard", str(spec_file)],
+    [sys.executable, str(ROOT / "addons" / "design-qc" / "scripts" / "short_pipeline.py"), "--audit-storyboard", str(spec_file)],
     capture_output=True,
     text=True,
     check=False,
@@ -158,7 +158,7 @@ class TestEpic732SkillsAndSelfReview(unittest.TestCase):
   self.assertNotIn("scripts/maint/harness_self_review.py", bundle)
   self.assertNotIn("docs/maintainers/self-review-and-enhancement-playbook.md", bundle)
  def test_issue_738_mirrorgate_scopes_absolute_llms_links_to_same_origin(self):
-  wm = _load(ROOT / "addons" / "design-skills" / "scripts" / "web_and_media_qc.py", "ce_wm_738")
+  wm = _load(ROOT / "addons" / "design-qc" / "scripts" / "web_and_media_qc.py", "ce_wm_738")
   with _TD() as td:
    build = Path(td)
    (build / "index.html").write_text(
@@ -204,7 +204,7 @@ class TestEpic732SkillsAndSelfReview(unittest.TestCase):
 class TestWave3GrokSkillsHorsemenAndBatchApi(unittest.TestCase):
  def test_uistates_grok_hardening_scope_freeze_and_gh_batch_api(self):
   import tomllib
-  wm = _load(ROOT / "addons/design-skills/scripts/web_and_media_qc.py", "ce_wm_w3")
+  wm = _load(ROOT / "addons/design-qc/scripts/web_and_media_qc.py", "ce_wm_w3")
   glc = _load(ROOT / "harness/runtime/grok_lean_config.py", "ce_glc_w3")
   mcp = _load(ROOT / "harness/runtime/mcp_policy.py", "ce_mcp_w3")
   sf = _load(ROOT / "harness/runtime/scope_freeze.py", "ce_sf_w3")

@@ -53,6 +53,8 @@
         "./ast-codemod",
         "./chaos-control-playbooks",
         "./course-studio",
+        "./design-cards",
+        "./design-qc",
         "./design-skills",
         "./job-search",
         "./owned-channel-comms",
