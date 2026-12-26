@@ -136,8 +136,8 @@ for name in("preserved-decisions.md","work-github-playbook.md","roles.md")
   targets=re.findall(r'\[[^]]+\]\(([^)]+)\)',readme)
   targets.extend(re.findall(r"(?m)^\s{0,3}\[[^]]+\]:\s*(\S+)",readme))
   targets.extend(re.findall(r'(?:href|src|srcset)="([^"]+)"',readme))
-  self.assertIn("docs/brand/lockup-light.svg",targets)
-  self.assertIn("docs/brand/lockup-dark.svg",targets)
+  self.assertIn("docs/brand/chaos-engine-lockup-light.svg",targets)
+  self.assertIn("docs/brand/chaos-engine-lockup-dark.svg",targets)
   for target in targets:
    if re.match (r"^[a-z][a-z0-9+.-]*:",target,re.IGNORECASE)or target.startswith("#"):
     continue
@@ -153,6 +153,8 @@ for name in("preserved-decisions.md","work-github-playbook.md","roles.md")
 "favicon.svg",
 "lockup-dark.svg",
 "lockup-light.svg",
+"chaos-engine-lockup-dark.svg",
+"chaos-engine-lockup-light.svg",
 "symbol-dark.svg",
 "symbol-light.svg",
 "symbol-monochrome-black.svg",
@@ -213,6 +215,8 @@ for name in("preserved-decisions.md","work-github-playbook.md","roles.md")
 "symbol-dark.svg":{"#0F172A","#FFFFFF","#526378","#00335C","#C4162A"},
 "lockup-light.svg":{"#FFFFFF","#CBD5E1","#526378","#00335C","#C4162A"},
 "lockup-dark.svg":{"#0F172A","#FFFFFF","#526378","#00335C","#C4162A"},
+"chaos-engine-lockup-light.svg":{"#FFFFFF","#CBD5E1","#526378","#00335C","#C4162A","#181D27"},
+"chaos-engine-lockup-dark.svg":{"#FFFFFF","#334155","#526378","#00335C","#C4162A","#F8FAFC"},
 "favicon.svg":{"#FFFFFF","#CBD5E1","#526378","#00335C","#C4162A"},
 "favicon-dark.svg":{"#FFFFFF","#526378","#00335C","#C4162A"},
 "favicon-16.svg":{"#FFFFFF","#526378","#00335C","#C4162A"},

@@ -85,7 +85,7 @@ BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
 # 2026-12-26 (#1309,#1310,#1298): Measured census 21447711, 2017 B slack; pruning: test load_mod dedup.
 # 2026-12-26 (#1321,#1312): Measured census 21464631, 457 B slack; pruning private sibling auto-discovery.
-# 2026-12-26 (#1315,#1319,#1308): Measured census 21618075, 613 B slack; pruning: zero dead_modules, R2 class-close.
+# 2026-12-26 (#1315,#1319,#1308): Measured census 21618628, 60 B slack; pruning: zero dead_modules, R2 class-close.
 SIZE_CAP = 15 * 1024 * 1024 + 5752 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
