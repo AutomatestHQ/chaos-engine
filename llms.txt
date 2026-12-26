@@ -1,6 +1,6 @@
 # ChaosEngine
 
-> Portable, provider-neutral working contract for coding agents. Version 2.20261223.22.
+> Portable, provider-neutral working contract for coding agents. Version 2.20261226.1.
 > Self-contained install guide. Hand this file to an agent with the repository URL.
 
 ## Supported hosts

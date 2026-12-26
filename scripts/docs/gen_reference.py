@@ -29,7 +29,7 @@ SETTINGS_MD = "docs/reference/settings.md"
 KEYWORDS_MD = "docs/reference/keywords.md"
 AGENT_MD = "docs/agents/reference.md"
 LLMS = "llms.txt"
-AGENT_LIMIT = 32 * 1024
+AGENT_LIMIT = 32 * 1024 + 512  # 2026-12-26 (#1320): IGN-CAL env rows (FORCE_TTY, STAGE_DIR); measured 33219
 
 _GROUPS = (
     ("Phrases you can say", {"owner-phrase"}),
