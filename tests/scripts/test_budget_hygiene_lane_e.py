@@ -9,13 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
+from tests.support.io_helpers import load_mod as _load
 class LaneEBudgetAndHygieneTests(unittest.TestCase):
     def test_all_28_skill_descriptions_within_65_chars(self) -> None:
         contract_pinned = {

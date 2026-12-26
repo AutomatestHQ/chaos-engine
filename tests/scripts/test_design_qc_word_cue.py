@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-_SPEC = importlib.util.spec_from_file_location("design_qc_wordcue", ROOT / "addons/design-skills/scripts/design_qc.py")
+_SPEC = importlib.util.spec_from_file_location("design_qc_wordcue", ROOT / "addons/design-qc/scripts/design_qc.py")
 design_qc = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = design_qc
 assert _SPEC.loader is not None
@@ -233,7 +233,7 @@ def test_wordreview_logs_wpm_and_fails_closed(tmp_path: Path, capsys) -> None:
   assert reason in failed
 def test_d24_card_example_and_wordtiming_gates(tmp_path: Path, capsys) -> None:
  import re
- card = ROOT / "addons" / "design-skills" / "references" / "word-timed-explainer.md"
+ card = ROOT / "addons" / "design-cards" / "references" / "word-timed-explainer.md"
  blocks = re.findall(r"^ *```json\n(.*?)^ *```", card.read_text(encoding="utf-8"), re.S | re.M)
  assert len(blocks) == 1
  ex_path = tmp_path / "ex.json"
@@ -258,7 +258,7 @@ def test_d24_card_example_and_wordtiming_gates(tmp_path: Path, capsys) -> None:
  assert design_qc.main(["wordtiming", str(wt_path)]) == 0 and '"status": "pass"' in capsys.readouterr().out
 def _load_design_script(stem: str):
  import importlib.util
- p = ROOT / "addons" / "design-skills" / "scripts" / f"{stem}.py"
+ p = ROOT / "addons" / "design-qc" / "scripts" / f"{stem}.py"
  spec = importlib.util.spec_from_file_location(f"test_711_{stem}", p)
  mod = importlib.util.module_from_spec(spec)
  spec.loader.exec_module(mod)
@@ -277,7 +277,7 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
  qa_pass = rig.qa_sync_and_closure(dbs, frames, strict=True)
  assert qa_pass["status"] == "PASS" and qa_pass["pause_closure_ratio"] >= 0.98, qa_pass
  for tpl in ("Short.tsx", "PhraseCaption.tsx", "AvatarSlot.tsx", "EndCard.tsx", "theme.ts", "fonts.ts"):
-  assert (ROOT / "addons" / "design-skills" / "templates" / "remotion-short" / tpl).is_file()
+  assert (ROOT / "addons" / "design-cards" / "templates" / "remotion-short" / tpl).is_file()
  sp = _load_design_script("short_pipeline")
  bk = {"caption_text_hex": "#FFFFFF", "caption_scrim_hex": "#000000"}
  cues_ok = [{"start": 0.0, "end": 2.0, "y": 500, "underlay_rgb": (0.85, 0.85, 0.85)}]

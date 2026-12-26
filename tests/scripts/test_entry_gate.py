@@ -10,13 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root  # noqa: E402
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_mod as _lm__load
+_load = lambda a, b: _lm__load(a, b, register=False)
 ENTRY_GATE = _load("ce_entry_gate_test", hooks_root(ROOT) / "entry_gate.py")
 class EntryGateTest(unittest.TestCase):
  def setUp(self) -> None:

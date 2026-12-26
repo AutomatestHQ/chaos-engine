@@ -2,7 +2,7 @@
 
 Checked on 2026-10-24 against GitHub metadata (licence, last push) and each
 README. Nothing is vendored: when a rule is used, the cards re-express it
-in their own words with attribution, as [INVENTORY](../../INVENTORY.md)
+in their own words with attribution, as [INVENTORY](../../../design-skills/INVENTORY.md)
 requires.
 
 | Resource | Licence | Maintenance (last push) | Overlap | Verdict | Reason |

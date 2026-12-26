@@ -80,7 +80,7 @@ def brand_root(repo: Path) -> Path:
     """
     repo = Path(repo)
     candidates = (
-        repo / "addons" / "design-skills" / "brand",
+        repo / "addons" / "design-qc" / "brand",
         repo / "docs" / "brand",
         repo / "assets" / "brand",
     )
@@ -88,7 +88,7 @@ def brand_root(repo: Path) -> Path:
         if candidate.is_dir():
             return candidate
     raise FileNotFoundError(
-        f"brand pack missing under {repo}: expected addons/design-skills/brand or docs/brand"
+        f"brand pack missing under {repo}: expected addons/design-qc/brand or docs/brand"
     )
 def skills_root(repo: Path) -> Path:
     """Prefer harness_root/skills, else repo/skills."""

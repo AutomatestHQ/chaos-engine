@@ -6,13 +6,7 @@ import sys
 from pathlib import Path
 import pytest
 ROOT = Path(__file__).resolve().parents[2]
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- sys.modules[spec.name] = mod
- spec.loader.exec_module(mod)
- return mod
+from tests.support.io_helpers import load_mod as _load
 PART_LOADER = _load("ce_test_part_loader_811", ROOT / "harness" / "hooks" / "_part_loader.py")
 RUNTIME_LOADER = _load("ce_test_runtime_loader_811", ROOT / "harness" / "runtime" / "_loader.py")
 HYGIENE = _load("ce_test_hygiene_811", ROOT / "scripts" / "ci" / "check_repo_hygiene.py")

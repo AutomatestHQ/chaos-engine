@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, references_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
-sys.path.insert(0, str(ROOT / "addons" / "design-skills" / "scripts"))
+sys.path.insert(0, str(ROOT / "addons" / "design-qc" / "scripts"))
 import design_round  # noqa: E402
 import honesty  # noqa: E402
 def _row(**overrides):

@@ -1,6 +1,6 @@
 # Design Skills Studio Scripts Index
 
-Canonical index of every executable script in `addons/design-skills/scripts/` so every studio tool is discoverable within `<= 2` hops of [SKILL.md](../SKILL.md).
+Canonical index of every executable script in `addons/design-qc/scripts/` so every studio tool is discoverable within `<= 2` hops of [SKILL.md](../../design-skills/SKILL.md).
 
 ## Core QC & Web Gates
 
@@ -25,7 +25,7 @@ Canonical index of every executable script in `addons/design-skills/scripts/` so
 - `human_cue.py` — Human-review cue marker extraction and inspection helper.
 - `uncaptioned_speech.py` — Detect speech segments lacking active caption coverage (pairs with [`speech-clip-content-qa.md`](../../course-studio/references/speech-clip-content-qa.md)).
 - `content_studio_contracts.py` — Caption-first no-ASR guard, CSS custom-property ID sanitizer, SHA-256 motion-package validator, Arabic-safe social copy epistemic linter, and format-separated outlier scorer.
-- `sfx_manifest_qc.py` — Perceptual sync-point & voiceover-pocket SFX manifest validator (`ce-sfx-manifest/v1`, see [`audio-mix-loudness.md`](audio-mix-loudness.md#sfx-sync-metadata-contract-ce-sfx-manifestv1)).
+- `sfx_manifest_qc.py` — Perceptual sync-point & voiceover-pocket SFX manifest validator (`ce-sfx-manifest/v1`, see [`audio-mix-loudness.md`](../../design-cards/references/audio-mix-loudness.md#sfx-sync-metadata-contract-ce-sfx-manifestv1)).
 - `collage_bakeoff_qc.py` — 14-arc narrative storyboard QC (Beat-1 hook, camera anti-monotony, C-roll `anchor_freeze`, A-roll continuity) and 4-axis style bake-off / 5-cliché anti-slop scorer.
 
 ## Branding, Proofing, Decks & Watchers

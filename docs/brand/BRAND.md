@@ -50,7 +50,7 @@ The **ChaosEngine** emblem follows the *Kingdom Come Cyborg* archetype: an **Ano
 - Never mix `#005596` Krypton Sapphire into any `Chaos*` mark, and never mix `#C4162A` Cyber Garnet or `#526378` Anodized Titanium into `SHAFT`.
 - Never place dark-mode marks directly on dark backgrounds without their `#FFFFFF` Calm Canvas tile plate; on light pages add a `1px #CBD5E1` keyline.
 - Keep clear space equal to `0.25w` around square marks and `0.5h` around horizontal lockups.
-- Run `python3 scripts/ci/check_caliber_brand.py` to enforce geometry, color-partition, legacy-hex absence, and `100%` SHA-256 parity across `docs/brand/` and `addons/design-skills/brand/`.
+- Run `python3 scripts/ci/check_caliber_brand.py` to enforce geometry, color-partition, legacy-hex absence, and `100%` SHA-256 parity across `docs/brand/` and `addons/design-qc/brand/`.
 
 ## OS-Default Theme Standard (`THEME-OS-CE-E1`)
 

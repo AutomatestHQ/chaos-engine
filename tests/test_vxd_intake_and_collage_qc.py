@@ -16,7 +16,7 @@ def _load(name:str,rel:str):
  spec.loader.exec_module(mod)
  return mod
 FIREWALL=_load("plugin_intake_firewall","harness/runtime/plugin_intake_firewall.py")
-BAKEOFF=_load("collage_bakeoff_qc","addons/design-skills/scripts/collage_bakeoff_qc.py")
+BAKEOFF=_load("collage_bakeoff_qc","addons/design-qc/scripts/collage_bakeoff_qc.py")
 class TestPluginIntakeFirewall(unittest.TestCase):
  def test_catches_proprietary_subtree_inside_apache_root(self)->None:
   with tempfile.TemporaryDirectory()as tmp:

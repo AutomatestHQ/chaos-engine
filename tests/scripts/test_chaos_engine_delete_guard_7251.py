@@ -31,11 +31,8 @@ def _module_text(path:Path)->str:
  parts=path.parent/f"{path.stem}_parts"
  extra=sorted((path.parent/"guard_policies").glob("*.py")) if path.stem=="guard" and (path.parent/"guard_policies").is_dir() else []
  return "".join([_r(path),*(_r(item) for item in (sorted(parts.glob("*.py")) if parts.is_dir() else ())),*(_r(item) for item in extra)])
-def load(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_mod as _lm_load
+load = lambda a, b: _lm_load(a, b, register=False)
 GUARD=G=load("chaos_engine_delete_guard_7251",runtime_root(CORE)/"delete_guard.py")
 def git(cwd:Path,*argv:str)->None:
  _run_git("-C",str(cwd),"-c","user.name=t","-c","user.email=t@example.invalid","-c","commit.gpgsign=false",*argv)

@@ -9,13 +9,8 @@ import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root,tool_entry # noqa: E402
-def load(path:Path,name:str):
- specification=importlib.util.spec_from_file_location(name,path)
- if specification is None or specification.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module=importlib.util.module_from_spec(specification)
- specification.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_path_mod as _lm_load
+load = lambda a, b: _lm_load(a, b, register=False)
 class SupplyChainTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):

@@ -11,14 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, runtime_root  # noqa: E402
 _CLEAR_ENV = ("CLAUDE_CONFIG", "CODEX_HOME", "GROK_HOME", "GEMINI_HOME", "COPILOT_HOME", "XDG_CONFIG_HOME", )
-def load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- sys.modules[spec.name] = module
- if spec.loader is None:
-  raise ImportError(f"unable to load {path}")
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_path_mod as load
 @contextlib.contextmanager
 def _cleared_host_homes():
  saved = {key: os.environ.pop(key) for key in _CLEAR_ENV if key in os.environ}

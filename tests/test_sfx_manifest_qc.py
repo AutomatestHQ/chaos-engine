@@ -1,4 +1,4 @@
-"""Unit tests for addons/design-skills/scripts/sfx_manifest_qc.py (ce-sfx-manifest/v1)."""
+"""Unit tests for addons/design-qc/scripts/sfx_manifest_qc.py (ce-sfx-manifest/v1)."""
 from __future__ import annotations
 import hashlib
 import importlib.util
@@ -8,7 +8,7 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
-_SCRIPT = Path(__file__).resolve().parents[1] / "addons" / "design-skills" / "scripts" / "sfx_manifest_qc.py"
+_SCRIPT = Path(__file__).resolve().parents[1] / "addons" / "design-qc" / "scripts" / "sfx_manifest_qc.py"
 _SPEC = importlib.util.spec_from_file_location("sfx_manifest_qc", _SCRIPT)
 assert _SPEC and _SPEC.loader
 sfx_qc = importlib.util.module_from_spec(_SPEC)

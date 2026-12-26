@@ -1,6 +1,6 @@
 # Short-Form Vertical Video Production & 10-Point Adversarial QC
 
-Brand-neutral specification for `1080x1920` (`9:16`, `30 fps`) vertical short-form video production and objective storyboard/encode validation via `addons/design-skills/scripts/short_pipeline.py --audit-storyboard <spec.json>`.
+Brand-neutral specification for `1080x1920` (`9:16`, `30 fps`) vertical short-form video production and objective storyboard/encode validation via `addons/design-qc/scripts/short_pipeline.py --audit-storyboard <spec.json>`.
 
 ## Five-Beat Retention Arc (35s - 50s)
 

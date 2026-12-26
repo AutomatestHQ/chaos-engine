@@ -23,10 +23,7 @@ ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root,references_root,runtime_root # noqa: E402
 KERNEL=hooks_root(ROOT)/"kernel.py"
 LIFECYCLE=hooks_root(ROOT)/"lifecycle.py"
-def _load(n,p):
- s=importlib.util.spec_from_file_location(n,p)
- if s is None or s.loader is None:raise RuntimeError(f"{n} module is unavailable")
- m=importlib.util.module_from_spec(s);sys.modules[s.name]=m;s.loader.exec_module(m);return m
+from tests.support.io_helpers import load_mod as _load
 def load_kernel():return _load("chaos_engine_kernel",KERNEL)
 def load_lifecycle():return _load("chaos_engine_lifecycle",LIFECYCLE)
 class ChaosEngineKernelTest(TestCase):

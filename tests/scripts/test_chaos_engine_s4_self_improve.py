@@ -18,12 +18,7 @@ COMPRESS_DOC = references_root(ROOT) / "harness-learn.md"
 AGENTS = ROOT / "AGENTS.md"
 CE_SKILL = skills_root(ROOT) / "chaos-engine/SKILL.md"
 SI_SKILL = skills_root(ROOT) / "self-improve/SKILL.md"
-def load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- sys.modules[spec.name] = module
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_path_mod as load
 class S4SelfImproveTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):

@@ -38,12 +38,7 @@ UPSTREAM=skills_root(ROOT)/"self-improve/UPSTREAM.md"
 LICENSE=skills_root(ROOT)/"self-improve/LICENSE"
 NOTICES=ROOT/"THIRD_PARTY_NOTICES.md"
 LEARNING=runtime_root(ROOT)/"learning.py"
-def load(path:Path,name:str):
- spec=importlib.util.spec_from_file_location(name,path)
- module=importlib.util.module_from_spec(spec)
- sys.modules[spec.name]=module
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_path_mod as load
 class SelfImproveSkillTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
@@ -157,7 +152,7 @@ class SelfImproveSkillTests(unittest.TestCase):
 "references/lifecycle-hooks.md","references/hook-trigger-map.md",
 "references/execution-workflows.md","skills/chaos-engine/SKILL.md",
 "skills/self-improve/SKILL.md","skills/self-improve/references/activation.md",
-"addons/design-skills/references/pipelines/runbook.md")
+"addons/design-cards/references/pipelines/runbook.md")
   for home in homes:
    text=" ".join(_layout_text(home).split())
    with self.subTest(home=home):

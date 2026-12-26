@@ -30,14 +30,7 @@ when the check fails
 FILES notes.txt
 VERIFY true
 """
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module = importlib.util.module_from_spec(spec)
- sys.modules[name] = module
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_mod as _load
 dispatch = _load("ce_dispatch_576", DISPATCH_PATH)
 pr_watch = _load("ce_pr_watch_576", RUNTIME / "pr_watch.py")
 delegation_receipt = _load("ce_delegation_receipt_576", RUNTIME / "delegation_receipt.py")

@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-QC = ROOT / "addons/design-skills/scripts/design_qc.py"
+QC = ROOT / "addons/design-qc/scripts/design_qc.py"
 FIX = ROOT / "tests/fixtures/design-413/rtl"
 CASES = {"physical-prop.html": "physical-prop", "dir-selector.css": "physical-prop", "scale-flip.html": "scale-flip", "root-dir.html": "root-dir", "mixed-digits.html": "mixed-digits", "unisolated-sign.html": "unisolated-sign", }
 def rtlcss(path: Path) -> tuple[int, list[str]]:

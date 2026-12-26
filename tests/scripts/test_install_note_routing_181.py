@@ -23,13 +23,8 @@ INDEX_SKIPS="chaos-engine: MemPalace skips 1 nested repositories: nested-repo"
 MINE="stores: mempalace mine (full tree) at "+("a"*12)
 GRAPHIFY_CONTINUED="chaos-engine: graphify setup continued: graph is empty"
 INDEX_NOTES=(INDEX_MODE,PRUNE_SKIPPED,PRUNED,INDEX_SKIPS,MINE)
-def load(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- module=importlib.util.module_from_spec(spec)
- if spec.loader is None:
-  raise RuntimeError(f"no loader for {path}")
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_mod as _lm_load
+load = lambda a, b: _lm_load(a, b, register=False)
 def _populate_palace(palace:Path,drawers:int=1)->None:
  palace.mkdir(parents=True,exist_ok=True)
  database=palace/"sqlite_exact.sqlite3"

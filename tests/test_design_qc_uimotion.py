@@ -3,7 +3,7 @@ from __future__ import annotations
 import subprocess, sys, tempfile, unittest
 from pathlib import Path
 
-QC = Path(__file__).resolve().parents[1] / "addons/design-skills/scripts/design_qc.py"
+QC = Path(__file__).resolve().parents[1] / "addons/design-qc/scripts/design_qc.py"
 
 class UiMotionTests(unittest.TestCase):
     def _run(self, css: str, *extra: str) -> subprocess.CompletedProcess[str]:

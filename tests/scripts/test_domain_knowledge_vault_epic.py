@@ -16,14 +16,7 @@ import runtime.intake as intake  # noqa: E402
 import runtime.plan_model as plan_model  # noqa: E402
 import runtime.pre_done_review as pre_done_review  # noqa: E402
 import runtime.user_overlay as user_overlay  # noqa: E402
-def _load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- mod = importlib.util.module_from_spec(spec)
- sys.modules[name] = mod
- spec.loader.exec_module(mod)
- return mod
+from tests.support.io_helpers import load_path_mod as _load
 def test_vault_skeleton_external_path_and_non_destructive_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
  proj = tmp_path / "proj"
  proj.mkdir()

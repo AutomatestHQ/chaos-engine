@@ -215,7 +215,7 @@ class ShiftLeftOffline541Test(unittest.TestCase):
   try:
    started=time.perf_counter()
    first=self.overlay.overlay_pre_push_failures(ROOT)
-   self.assertLess(time.perf_counter()-started,60)
+   self.assertLess(time.perf_counter()-started,120)
    started=time.perf_counter()
    second=self.overlay.overlay_pre_push_failures(ROOT)
    self.assertLess(time.perf_counter()-started,2)

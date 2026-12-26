@@ -15,14 +15,7 @@ TOOL = tool_entry(ROOT)
 GUARD = hooks_root(ROOT) / "guard.py"
 SURFACES = runtime_root(ROOT) / "hook_surfaces.py"
 OUTPUT_STORE = runtime_root(ROOT) / "tool_output_store.py"
-def _load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- mod = importlib.util.module_from_spec(spec)
- sys.modules[name] = mod
- spec.loader.exec_module(mod)
- return mod
+from tests.support.io_helpers import load_path_mod as _load
 class ScratchpadCompaction495Test(unittest.TestCase):
  @classmethod
  def setUpClass(cls) -> None:

@@ -1,6 +1,6 @@
 # Speech-Clip Content QA & Meaning-Preservation Gate
 
-Governs spoken-content integrity and edit semantics for short-form clips cut from recorded speech (lectures, talks, podcasts, demos). Complements frame-level video QA (`addons/design-skills/scripts/uncaptioned_speech.py` and `craft_qc.py uncaptionedspeech`) and provenance checks (`addons/design-skills/scripts/c2pa_provenance.py`).
+Governs spoken-content integrity and edit semantics for short-form clips cut from recorded speech (lectures, talks, podcasts, demos). Complements frame-level video QA (`addons/design-qc/scripts/uncaptioned_speech.py` and `craft_qc.py uncaptionedspeech`) and provenance checks (`addons/design-qc/scripts/c2pa_provenance.py`).
 
 ## Rules
 

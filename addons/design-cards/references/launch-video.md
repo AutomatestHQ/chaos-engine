@@ -54,7 +54,7 @@ format (16:9, 9:16, 1:1), duration, and one feature or version to focus on.
    strongest claim with evidence, visual hook, the real flow to show, tone,
    one-line caption.
 2. Storyboard with [D01](design-brief-storyboard.md); durations sum to target.
-   Copy the logo from `addons/design-skills/brand/` (symbol or lockup) and
+   Copy the logo from `addons/design-qc/brand/` (symbol or lockup) and
    record that file's sha256 from `MANIFEST.json` in the claims table.
    Copy active hard bans (`HB1..HBn`) and brand-supplied exceptions verbatim
    into `BRIEF.md` and pass `BRIEF.md` directly to blind reviewers; check
@@ -75,7 +75,7 @@ format (16:9, 9:16, 1:1), duration, and one feature or version to focus on.
 ## Sources
 
 Ideas re-expressed from latent-spaces/brag (MIT, see
-[INVENTORY](../INVENTORY.md)); no prompts, code, music, or effects copied.
+[INVENTORY](../../design-skills/INVENTORY.md)); no prompts, code, music, or effects copied.
 
 ## ChaosEngine harness storyboard
 
@@ -230,10 +230,10 @@ English. No metric number is on screen: none was recomputed from `git`,
 - Voice: Design QC is a zero-LLM check. It prints one JSON result. Media
   checks call ffmpeg or ffprobe. Craft QC checks motion, copy, layout, and
   edit rhythm.
-- Source: `addons/design-skills/scripts/design_qc.py` loading
-  `addons/design-skills/scripts/design_qc_pkg/engine.py`;
-  `addons/design-skills/scripts/craft_qc.py` loading
-  `addons/design-skills/scripts/craft_qc_pkg/engine.py`.
+- Source: `addons/design-qc/scripts/design_qc.py` loading
+  `addons/design-qc/scripts/design_qc_pkg/engine.py`;
+  `addons/design-qc/scripts/craft_qc.py` loading
+  `addons/design-qc/scripts/craft_qc_pkg/engine.py`.
 - Claim: The zero-LLM sentence is the design_qc engine's own description,
   including those exit codes. craft_qc is the craft checker named in its
   module doc. Neither tool is run here, and no rendered video is claimed

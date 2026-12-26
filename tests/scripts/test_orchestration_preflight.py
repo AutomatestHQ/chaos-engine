@@ -10,13 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "harness" / "scripts" / "orchestration_preflight.py"
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- sys.modules[name] = mod
- spec.loader.exec_module(mod)
- return mod
+from tests.support.io_helpers import load_mod as _load
 MOD = _load("ce_orchestration_preflight_test", SCRIPT)
 class OrchestrationPreflightTests(unittest.TestCase):
  def test_taint_lattice_steering_rules_and_boundaries(self) -> None:

@@ -119,7 +119,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOSHUB_URL`|user|opt-in|`unset`|Base URL enabli…|[owner](../../harness/runtime/chaoshub_sync.py#L14)|
 |`CHAOS_ALLOW_MAIN_PUSH`|user|opt-in|`unset`|Allows a direct…|[owner](../../harness/runtime/secret_guard.py#L13)|
 |`CHAOS_CONTROL_HTTP_URL`|user|value|`unset`|Optional loopba…|[owner](../../addons/chaos-control-playbooks/scripts/chaos_ctl.py#L39)|
-|`CHAOS_DELETE_SHELL_TIMEOUT_S`|user|value|`60`|Timeout in seco…|[owner](../../harness/runtime/delete_guard_parts/03.py#L1534)|
+|`CHAOS_DELETE_SHELL_TIMEOUT_S`|user|value|`60`|Timeout in seco…|[owner](../../harness/runtime/delete_guard_parts/03.py#L1538)|
 |`CHAOS_ENGINE_ADDON_PATHS`|user|value|`unset`|Search path lis…|[owner](../../harness/runtime/addon_catalog.py#L25)|
 |`CHAOS_ENGINE_ALLOW_DOWNGRADE`|user|opt-in|`0`|Allow installin…|[owner](../../installer/bootstrap_parts/05.py#L804)|
 |`CHAOS_ENGINE_ALLOW_LINKED_WORKTREE`|user|value|`unset`|Set to 1 to all…|[owner](../../installer/install_parts/06.py#L63)|
@@ -155,7 +155,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_LOOPBACK_URL`|user|value|`unset`|Optional loopba…|[owner](../../harness/runtime/context_budget.py#L6)|
 |`CHAOS_ENGINE_MANAGED_PYTHON_VERSION`|user|value|`unset`|Python version…|[owner](../../install.ps1#L665)|
 |`CHAOS_ENGINE_MEMORY`|user|opt-out|`unset`|Override or dis…|[owner](../../harness/runtime/retrieve_parts/00.py#L775)|
-|`CHAOS_ENGINE_MEMPALACE_BACKEND`|user|value|`unset`|Palace backend.…|[owner](../../harness/runtime/stores_parts/00.py#L252)|
+|`CHAOS_ENGINE_MEMPALACE_BACKEND`|user|value|`unset`|Palace backend.…|[owner](../../harness/runtime/stores_parts/00.py#L255)|
 |`CHAOS_ENGINE_MEMPALACE_MINE_CODE`|user|opt-in|`unset`|Set to 0 to kee…|[owner](../../harness/runtime/corpus_split.py#L27)|
 |`CHAOS_ENGINE_MODEL_SLOTS`|user|value|`unset`|Defers store re…|[owner](../../harness/runtime/stores_parts/01.py#L1413)|
 |`CHAOS_ENGINE_NO_INPUT`|user|value|`unset`|Set to 1 to dis…|[owner](../../installer/bootstrap_parts/02.py#L1789)|
@@ -180,8 +180,8 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_SKIP_UPDATE_CHECK`|user|opt-out|`unset`|Set to 1 to ski…|[owner](../../harness/hooks/lifecycle.py#L538)|
 |`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|user|opt-in|`unset`|Set to 1 to ski…|[owner](../../harness/hooks/delegation_gate_parts/02.py#L925)|
 |`CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD`|user|value|`256000`|Threshold below…|[owner](../../harness/runtime/context_budget.py#L46)|
-|`CHAOS_ENGINE_STORE_MAX_WALL_SECONDS`|user|value|`7200`|Upper wall-cloc…|[owner](../../harness/runtime/stores_parts/00.py#L1532)|
-|`CHAOS_ENGINE_STORE_WALL_SECONDS`|user|value|`900`|Base wall-clock…|[owner](../../harness/runtime/stores_parts/00.py#L1529)|
+|`CHAOS_ENGINE_STORE_MAX_WALL_SECONDS`|user|value|`7200`|Upper wall-cloc…|[owner](../../harness/runtime/stores_parts/00.py#L1535)|
+|`CHAOS_ENGINE_STORE_WALL_SECONDS`|user|value|`900`|Base wall-clock…|[owner](../../harness/runtime/stores_parts/00.py#L1532)|
 |`CHAOS_ENGINE_THEME`|user|value|`system`|3-state emblem…|[owner](../../harness/runtime/ce_ui.py#L636)|
 |`CHAOS_ENGINE_TICKET`|user|value|`unset`|Explicit ticket…|[owner](../../harness/runtime/task_ledger.py#L160)|
 |`CHAOS_ENGINE_TOKEN_BUDGET`|user|value|`balanced`|Selects ultra-l…|[owner](../../harness/hooks/lifecycle.py#L94)|
@@ -270,7 +270,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_INVALID_RULESET`|Invalid hook ruleset.|[owner](../../harness/hooks/kernel_parts/01.py#L351)|
 |`CE_INVALID_TRANSITION`|Invalid lifecycle trans…|[owner](../../harness/hooks/kernel_parts/01.py#L465)|
 |`CE_LIFECYCLE_STATE`|Lifecycle state error.|[owner](../../harness/hooks/kernel_parts/01.py#L700)|
-|`CE_LIVESEO_WRITEOUT`|LiveSEO writeout marker.|[owner](../../addons/design-skills/scripts/liveseo_gates.py#L46)|
+|`CE_LIVESEO_WRITEOUT`|LiveSEO writeout marker.|[owner](../../addons/design-qc/scripts/liveseo_gates.py#L46)|
 |`CE_MANAGED_PYTHON_MISSING`|Managed Python missing.|[owner](../../installer/install_parts/04.py#L1475)|
 |`CE_MEMORY_ORIGIN_MAIN_DESYNC`|Primary HEAD != origin/…|[owner](../../harness/runtime/hosts_parts/01.py#L392)|
 |`CE_MEMPALACE_UNINITIALIZED`|MemPalace uninitialized.|[owner](../../harness/runtime/hosts_parts/01.py#L292)|

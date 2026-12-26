@@ -7,8 +7,8 @@ import sys
 from pathlib import Path
 import pytest
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = ROOT / "addons" / "design-skills" / "scripts"
-PACK = ROOT / "addons" / "design-skills" / "brand"
+SCRIPTS = ROOT / "addons" / "design-qc" / "scripts"
+PACK = ROOT / "addons" / "design-qc" / "brand"
 DOCS = ROOT / "docs" / "brand"
 QC = SCRIPTS / "design_qc.py"
 SHARED = ("symbol-primary.svg", "symbol-light.svg", "symbol-dark.svg", "lockup-light.svg", "lockup-dark.svg", "palette.json", )
@@ -91,7 +91,7 @@ def test_help_lists_flags_and_schemas_reject_unknown_keys(tmp_path: Path) -> Non
     with pytest.raises(ValueError, match="unknown"):
         design_qc.load_asr_meta(str(meta))
 def test_voice_over_doc_states_16k_rule() -> None:
-    text = (ROOT / "addons" / "design-skills" / "references" / "voice-over-tts.md").read_text(encoding="utf-8")
+    text = (ROOT / "addons" / "design-cards" / "references" / "voice-over-tts.md").read_text(encoding="utf-8")
     assert "16 kHz" in text
     assert "float32" in text
 def test_brand_pack_hashes_and_sync() -> None:
@@ -105,19 +105,20 @@ def test_brand_pack_hashes_and_sync() -> None:
     total = sum(path.stat().st_size for path in PACK.iterdir() if path.is_file())
     assert total < 100 * 1024
 def test_no_stale_assets_brand_in_design_skills() -> None:
-    root = ROOT / "addons" / "design-skills"
     hits = []
-    for path in root.rglob("*"):
-        if path.is_file() and "test_issue_616" not in path.name:
-            text = path.read_text(encoding="utf-8", errors="ignore")
-            if "assets/brand" in text:
-                hits.append(str(path))
+    for name in ("design-skills", "design-cards", "design-qc"):
+        root = ROOT / "addons" / name
+        for path in root.rglob("*"):
+            if path.is_file() and "test_issue_616" not in path.name:
+                text = path.read_text(encoding="utf-8", errors="ignore")
+                if "assets/brand" in text:
+                    hits.append(str(path))
     assert hits == []
 def test_brand_root_prefers_existing_pack(tmp_path: Path) -> None:
     assert brand_root(ROOT) == PACK
     assert PACK.is_dir()
     overlay = tmp_path / "install"
-    shipped = overlay / "addons" / "design-skills" / "brand"
+    shipped = overlay / "addons" / "design-qc" / "brand"
     shipped.mkdir(parents=True)
     (shipped / "MANIFEST.json").write_text("{}\n", encoding="utf-8")
     assert brand_root(overlay) == shipped
@@ -138,6 +139,6 @@ def test_doctor_hash_mismatch(tmp_path: Path) -> None:
     payload = json.loads(doctor.stdout)
     assert payload["brand_pack"] == "pass"
 def test_launch_video_records_manifest_step() -> None:
-    text = (ROOT / "addons" / "design-skills" / "references" / "launch-video.md").read_text(encoding="utf-8")
+    text = (ROOT / "addons" / "design-cards" / "references" / "launch-video.md").read_text(encoding="utf-8")
     assert "MANIFEST.json" in text
-    assert "addons/design-skills/brand/" in text
+    assert "addons/design-qc/brand/" in text

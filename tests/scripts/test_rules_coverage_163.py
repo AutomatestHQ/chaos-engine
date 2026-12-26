@@ -30,7 +30,7 @@ CASES = (
     ("self_modify", {"tool_name": "Write", "tool_input": {"file_path": ".chaos-engine/skills/chaos-engine/SKILL.md"}}, "ChaosSkills immutable"),
     ("verify_dropped", "redo the task", "missing-live-state-receipt"),
 )
-DESIGN = ROOT / "addons" / "design-skills" / "rules"
+DESIGN = ROOT / "addons" / "design-qc" / "rules"
 DESIGN_CASES = (
     ("avatar_likeness_gate", {}, "glasses-missing"),
     ("cms_block_identity", {}, "missing-current-block-text"),
