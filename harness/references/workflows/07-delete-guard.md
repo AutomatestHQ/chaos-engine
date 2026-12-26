@@ -81,6 +81,13 @@ The owner approves in chat with a one-time code; no terminal is needed.
    Git and allow-list refusals print as
    `warning:` lines instead of blocking.
 
+   > **Note (`#1308`):** The `relayed-delete-code` hook check is currently
+   > **shape-based** (it inspects the command string, not chat provenance).
+   > Keep the spend invocation bare at the start of its statement with literal
+   > paths; wrapping it in `if/then`, pipelines, `VAR=...` prefixes, `$(cat ...)`,
+   > backticks, or `$VAR` path lists loses the exemption and triggers
+   > `relayed-delete-code`.
+
 Requests and uses are logged to
 `~/.local/state/chaos-engine/delete-overrides.jsonl`. Never route around a
 refusal (variable, `xargs`, a script file): commit and push, or `cp -a` a

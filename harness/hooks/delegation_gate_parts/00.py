@@ -774,7 +774,7 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
             return "review"
         if reviewer and not _review_instruction(_prompt_only(tool_input, text)):
             return "review"
-        if adversarial and not _review_instruction(_prompt_only(tool_input, text)):
+        if adversarial and not is_worker and not _review_instruction(_prompt_only(tool_input, text)):
             return "review"
         if readonly_consult and not _review_instruction(_prompt_only(tool_input, text)):
             return None

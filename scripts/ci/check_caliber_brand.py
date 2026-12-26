@@ -363,6 +363,48 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
                     continue
                 findings.append(f"{rel}:{lineno}: legacy Caliber hex {found} found")
 
+    # 7. Caliber Duo v1.0.0 font manifest & Space-Separated Title Case gate (#1315)
+    font_manifest_path = brand_dir / "fonts" / "caliber-duo-font-manifest.json"
+    if font_manifest_path.is_file():
+        fm = json.loads(font_manifest_path.read_text(encoding="utf-8"))
+        if fm.get("fontSuiteId") != "caliber-duo-v1":
+            findings.append(f"caliber-duo-font-manifest.json fontSuiteId={fm.get('fontSuiteId')!r}, expected 'caliber-duo-v1'")
+        pending = {
+            item.get("file")
+            for item in ((fm.get("pendingUpstream") or {}).get("corruptWoff2") or [])
+            if isinstance(item, dict)
+        }
+        for font in fm.get("fonts") or []:
+            woff = font.get("woff2") if isinstance(font, dict) else None
+            if not isinstance(woff, dict):
+                continue
+            fname = str(woff.get("file") or "")
+            fpath = font_manifest_path.parent / fname
+            if fname in pending:
+                if fpath.exists():
+                    findings.append(f"docs/brand/fonts/{fname}: corrupt pendingUpstream asset must not be committed")
+                continue
+            if not fpath.is_file():
+                findings.append(f"docs/brand/fonts/{fname}: missing valid woff2 font asset")
+                continue
+            raw = fpath.read_bytes()
+            if len(raw) != woff.get("bytes") or hashlib.sha256(raw).hexdigest() != woff.get("sha256"):
+                findings.append(f"docs/brand/fonts/{fname}: size/sha256 mismatch against manifest")
+    for lockup_name in ("chaos-engine-lockup-light.svg", "chaos-engine-lockup-dark.svg"):
+        lp = brand_dir / lockup_name
+        if lp.is_file():
+            aria = ET.fromstring(lp.read_text(encoding="utf-8")).attrib.get("aria-label", "")
+            if aria != "Chaos Engine" or "AUTOMA-TEST" in aria or "ChaosEngine" in aria:
+                findings.append(f"docs/brand/{lockup_name}: aria-label={aria!r}, expected 'Chaos Engine'")
+    if manifest_path.is_file():
+        m_doc = json.loads(manifest_path.read_text(encoding="utf-8"))
+        canon = m_doc.get("canonicalNames")
+        if isinstance(canon, dict):
+            expected_canon = {"chaos-engine": "Chaos Engine", "shaft": "SHAFT Engine", "automatest": "Automatest"}
+            for k, v in expected_canon.items():
+                if canon.get(k) != v:
+                    findings.append(f"brand-manifest.json canonicalNames[{k!r}]={canon.get(k)!r}, expected {v!r}")
+
     return findings
 
 

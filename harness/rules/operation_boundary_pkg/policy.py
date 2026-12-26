@@ -845,6 +845,20 @@ def relayed_delete_block(command: str) -> str | None:
         if _DELETE.search(candidate) and _DELETE_CODE.search(candidate):
             return "relayed-delete-code"
     return None
+def relayed_delete_hint(command: str) -> str:
+    """Explain why a delete-check statement lost its exemption (shape-based check, #1308)."""
+    text = command or ""
+    if "delete-check" not in text.casefold():
+        return "only `tool.py delete-check --code <code> --command 'rm -rf -- <paths>'` may spend an owner code"
+    for statement in _hparts(text):
+        stripped = _strip_unquoted_comment(statement)
+        if "delete-check" not in stripped.casefold() or not _DELETE_CODE.search(stripped):
+            continue
+        if not _DELETE_CHECK_INVOCATION.search(stripped):
+            return "delete-check exemption lost: invocation must lead its statement (no if/then, pipeline, or var prefix); use bare `python3 harness/tool.py delete-check --code <code> --command 'rm -rf -- <literal paths>'`"
+        if _exemption_is_unsafe(stripped):
+            return "delete-check exemption lost: substitution, variable, or unsafe shell metacharacter in statement; pass literal paths directly"
+    return "use bare `python3 harness/tool.py delete-check --code <code> --command 'rm -rf -- <literal paths>'`"
 _CREDENTIAL_HELPER_CMD = _LazyPattern(
     r"\bgit\b[^\n;|&]*\bcredential\s+fill\b"
     r"|'git'\s*,\s*'credential'\s*,\s*'fill'"

@@ -1,12 +1,12 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/brand/lockup-light.svg">
-    <img alt="ChaosEngine Caliber Design System horizontal lockup" src="docs/brand/lockup-light.svg" width="720">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/chaos-engine-lockup-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/brand/chaos-engine-lockup-light.svg">
+    <img alt="Chaos Engine Caliber Design System horizontal lockup" src="docs/brand/chaos-engine-lockup-light.svg" width="720">
   </picture>
 </p>
 
-<h1 align="center">ChaosEngine</h1>
+<h1 align="center">Chaos Engine</h1>
 
 <p align="center">
   <strong>Prompts Are Wishes. Hooks Are Laws.</strong><br>
