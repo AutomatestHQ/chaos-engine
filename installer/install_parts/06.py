@@ -306,10 +306,12 @@ def _guided_pin(args: argparse.Namespace) -> tuple[Path, str]:
    raise ValueError("pin-required")
   import runtime.upgrade_manifest as _um
   _um.check_payload_source_commit(source, resolved)
+  if getattr(args, "command", None) == "upgrade":
+   validate_upgrade_source_root(source)
   return source, resolved
  lowered = str(commit).strip().casefold()
  resolved = lowered if COMMIT_PATTERN.fullmatch(lowered) else resolve_commit_sha(lowered, cwd=source)
- if getattr(args, "command", None) == "upgrade" and any((p / ".git").exists() for p in (source, *source.parents)):
+ if getattr(args, "command", None) == "upgrade" and any(_safe_path_exists(p / ".git") for p in (source, *source.parents)):
   git = shutil.which("git")
   if not git:
    raise ValueError(f"source-git-unavailable: git is required to verify {source} against {resolved}")
@@ -331,6 +333,8 @@ def _guided_pin(args: argparse.Namespace) -> tuple[Path, str]:
     raise ValueError(f"source-tree-dirty: {toplevel} has uncommitted changes (pass --allow-dirty to override)")
  import runtime.upgrade_manifest as _um
  _um.check_payload_source_commit(source, resolved)
+ if getattr(args, "command", None) == "upgrade":
+  validate_upgrade_source_root(source)
  return source, resolved
 def _write_guided_selection(project: Path, role: str, tool: str) -> None:
  path = project / GUIDED_STATE

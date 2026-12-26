@@ -227,6 +227,7 @@ class EscalatingDoctorContractTest(unittest.TestCase):
     subprocess.run(argv, check=True)
    (repo / "VERSION").write_text("1.0.0\n", encoding="utf-8")
    (repo / "install.py").write_text("# stub\n", encoding="utf-8")
+   (repo / "installer").mkdir()
    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"], check=True)
    head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()

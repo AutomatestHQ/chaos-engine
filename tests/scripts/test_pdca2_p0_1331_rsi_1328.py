@@ -35,6 +35,8 @@ SHA_B = "b" * 40
 def _make_minimal_tree(dest: Path, marker: str) -> Path:
     dest.mkdir(parents=True, exist_ok=True)
     (dest / "tool.py").write_text(f"# marker={marker}\n", encoding="utf-8")
+    (dest / "install.py").write_text("# stub\n", encoding="utf-8")
+    (dest / "installer").mkdir(exist_ok=True)
     (dest / "VERSION").write_text("2.0.0\n", encoding="utf-8")
     (dest / "hooks").mkdir(exist_ok=True)
     (dest / "hooks" / "launch.py").write_text("# launch\n", encoding="utf-8")
