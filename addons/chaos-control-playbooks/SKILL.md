@@ -33,3 +33,8 @@ python3 addons/chaos-control-playbooks/scripts/chaos_ctl.py validate-bind --url 
 - [fullstack-api-db-cli](skills/fullstack-api-db-cli/SKILL.md) — Stateless API/DB checks, scoped CLI execution, and `shaft.*` 4-verb gateway discovery.
 - [voice-duplex-session](skills/voice-duplex-session/SKILL.md) — Duplex voice/audio loops and barge-in.
 - [desktop-bench-doctor](skills/desktop-bench-doctor/SKILL.md) — Readiness, VRAM/thermal ceiling, SPDX allowlist.
+
+## Governance Helpers
+
+- `scripts/cross_device_continuity_governor.py` — Clean-room cross-device continuity SAS commit-reveal, capability matrix, dual-signed manifest, and keepalive planner.
+- `scripts/fleet_mesh_target_router.py` — Fleet mesh target router enforcing peer/slot bounds under `MAX_APPROVALS = 1`.

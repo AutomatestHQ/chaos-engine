@@ -32,3 +32,11 @@ installs its two parts. Without it, use core [ui-delivery](../../harness/referen
 Related: [public landing](../../harness/references/public-landing.md), [AI asset provenance](../artcraft-suite/references/ai-asset-provenance.md), [short-form video QC](../course-studio/references/short-form-video-production-and-qc.md).
 Project packs add brand facts; this add-on is project-neutral.
 Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewall](../design-cards/references/web-craft/anti-generic-lint.md#license--cve-firewall-registry-wave-9).
+
+## Clean-Room Governors (`+0 B` L1)
+
+- `scripts/astryx_agent_design_governor.py` — Agent design system guard, anti-slop checks & supply-chain firewall.
+- `scripts/motion_director_choreography_governor.py` — Motion choreography curve & hold governor.
+- `scripts/remocn_scene_registry_governor.py` — Offline Remotion registry, 4-op planner & readability hold gate.
+- `scripts/spatial_3d_suite_governor.py` — Clean-room spatial 3D suite governor.
+- `scripts/youtube_creator_skill_governor.py` — YouTube creator connect/injection firewall, 20-upload median reconciler & 1-var A/B linter.
