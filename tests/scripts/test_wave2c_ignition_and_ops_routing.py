@@ -28,13 +28,7 @@ from runtime import (  # noqa: E402
  setup_optimizer,
  upgrade_manifest,
 )
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec and spec.loader
- mod = importlib.util.module_from_spec(spec)
- sys.modules[name] = mod
- spec.loader.exec_module(mod)
- return mod
+from tests.support.io_helpers import load_mod as _load
 GUARD = _load("ce_guard_w2c", HARNESS / "hooks" / "guard.py")
 DGATE = _load("ce_dgate_w2c", HARNESS / "hooks" / "delegation_gate.py")
 ADMIN_R = _load("ce_admin_w2c", HARNESS / "hooks" / "guard_policies" / "admin_receipt.py")

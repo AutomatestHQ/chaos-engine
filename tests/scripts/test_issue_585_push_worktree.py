@@ -21,13 +21,8 @@ def overlay_pre_push_failures(root, paths=None):
         return ["bundle_bytes: 999999 > 1"]
     return []
 """
-def load(path: Path, name: str):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from tests.support.io_helpers import load_path_mod as _lm_load
+load = lambda a, b: _lm_load(a, b, register=False)
 def git(cwd: Path, *args: str) -> None:
     subprocess.run(["git", "-c", "user.email=t@example.com", "-c", "user.name=Tester", *args], cwd=cwd, check=True, capture_output=True, text=True, )
 class PushWorktreeCwdTest(unittest.TestCase):

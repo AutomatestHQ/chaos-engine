@@ -12,14 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root,runtime_root # noqa: E402
 sys.path.insert(0,str(runtime_root(ROOT)))
 import hosts # noqa: E402
-def load(path:Path,name:str):
- specification=importlib.util.spec_from_file_location(name,path)
- if specification is None or specification.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module=importlib.util.module_from_spec(specification)
- sys.modules[name]=module
- specification.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_path_mod as load
 def _root_overlay_candidate(command:str)->str:
  """Locator text with the two nested overlay paths removed."""
  return command.replace(".chaos-engine/worktree_overlay.py","").replace("chaos-engine/worktree_overlay.py","")

@@ -8,14 +8,7 @@ from pathlib import Path
 import pytest
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
-def load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+from tests.support.io_helpers import load_mod as load
 GATE = load("ce_delegation_lint_brief_377", hooks_root(ROOT) / "delegation_gate.py")
 MARKERS = "\n".join(
     ["goal: lint the brief", "file scope: hooks/delegation_gate.py", "preserve: brief_ok", "acceptance: warnings only", "test command: python3 -m pytest -q tests/scripts/test_lint_brief_377.py", "stop: stop when lint stays advisory", ]

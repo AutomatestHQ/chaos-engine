@@ -18,13 +18,7 @@ INSTALLER = ROOT / "installer"
 for p in (str(HARNESS), str(ROOT)):
  if p not in sys.path:
   sys.path.insert(0, p)
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- sys.modules[name] = mod
- spec.loader.exec_module(mod)
- return mod
+from tests.support.io_helpers import load_mod as _load
 class Wave2ARoleDerivation887Tests(unittest.TestCase):
  def test_expected_roles_derived_from_role_adapter_paths_and_selective_targets(self) -> None:
   install = _load("wave2a_install", INSTALLER / "install.py")

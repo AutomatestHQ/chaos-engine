@@ -11,13 +11,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, hooks_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
-def load(path: Path, name: str):
-    specification = importlib.util.spec_from_file_location(name, path)
-    if specification is None or specification.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(module)
-    return module
+from tests.support.io_helpers import load_path_mod as _lm_load
+load = lambda a, b: _lm_load(a, b, register=False)
 def _stamp_entry(root: Path, session_id: str) -> None:
     gate = getattr(_stamp_entry, "mod", None)
     if gate is None:

@@ -15,14 +15,7 @@ ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root,runtime_root,tool_entry,harness_root # noqa: E402
 CONTEXT_BUDGET=runtime_root(ROOT)/"context_budget.py"
 LIFECYCLE=hooks_root(ROOT)/"lifecycle.py"
-def _load(path:Path,name:str):
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- mod=importlib.util.module_from_spec(spec)
- sys.modules[name]=mod
- spec.loader.exec_module(mod)
- return mod
+from tests.support.io_helpers import load_path_mod as _load
 class ContextBudget495Test(unittest.TestCase):
  @classmethod
  def setUpClass(cls)->None:

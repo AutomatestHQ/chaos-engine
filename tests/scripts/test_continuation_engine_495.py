@@ -16,12 +16,8 @@ from runtime.repo_layout import hooks_root, rules_root, runtime_root, skills_roo
 TOOL = tool_entry(ROOT)
 GUARD = hooks_root(ROOT) / "guard.py"
 DISPATCH = skills_root(ROOT) / "local-agency" / "scripts" / "dispatch.py"
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(mod)
- return mod
+from tests.support.io_helpers import load_mod as _lm__load
+_load = lambda a, b: _lm__load(a, b, register=False)
 CG = _load("ce_test_cg", hooks_root(ROOT) / "continuation_gate.py")
 LEDGER = _load("ce_test_ledger", runtime_root(ROOT) / "task_ledger.py")
 SURFACES = _load("ce_test_surfaces", runtime_root(ROOT) / "hook_surfaces.py")

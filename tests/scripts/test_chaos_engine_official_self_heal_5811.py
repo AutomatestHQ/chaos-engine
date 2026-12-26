@@ -9,13 +9,8 @@ from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 HEAL = runtime_root(ROOT) / "official_self_heal.py"
 HOSTS = runtime_root(ROOT) / "hosts.py"
-def load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise AssertionError(f"failed to load {path}")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_path_mod as _lm_load
+load = lambda a, b: _lm_load(a, b, register=False)
 class MemoryStoreDataIsNotHealedByReinstall6234Test(unittest.TestCase):
  """#6234: a schema-invalid Memory store stays unhealthy; reinstalling the CLI cannot fix data."""
  def test_schema_failure_gets_its_own_code(self):

@@ -6,12 +6,7 @@ import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- sys.modules[spec.name] = module
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_mod as _load
 GUARD = _load("chaos_engine_guard_254", hooks_root(ROOT) / "guard.py")
 def ready(**overrides):
  snapshot = {"checks": [{"name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True}, ], "unresolved": 0, "hasNextPage": False, "mergeStateStatus": "CLEAN", "files": ["README.md"], "filesComplete": True, }

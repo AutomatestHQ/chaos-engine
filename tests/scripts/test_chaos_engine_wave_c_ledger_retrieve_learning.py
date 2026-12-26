@@ -20,12 +20,7 @@ LIFECYCLE = hooks_root(ROOT) / "lifecycle.py"
 TOOL = tool_entry(ROOT)
 GATES = references_root(ROOT) / "work-github-playbook.md"
 RETRIEVE_DOC = references_root(ROOT) / "retrieve-first.md"
-def load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- sys.modules[spec.name] = module
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_path_mod as load
 class WaveCLedgerRetrieveLearningTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):

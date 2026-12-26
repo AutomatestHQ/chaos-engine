@@ -37,14 +37,7 @@ def tearDownModule()->None: # noqa: N802
   _HERMETIC_ENV.stop()
  if _HERMETIC_TMP is not None:
   _HERMETIC_TMP.cleanup()
-def load(path:Path,name:str):
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"unable to load {path}")
- module=importlib.util.module_from_spec(spec)
- sys.modules[spec.name]=module
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_path_mod as load
 INSTALL=load(installer_entry(SOURCE,"install.py"),"ce_install_verify_5699")
 POLICY=load(runtime_root(SOURCE)/"mcp_policy.py","ce_mcp_policy_5699")
 BOOTSTRAP=load(installer_entry(SOURCE,"bootstrap.py"),"ce_bootstrap_5699")

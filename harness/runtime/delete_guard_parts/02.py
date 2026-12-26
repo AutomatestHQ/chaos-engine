@@ -1980,7 +1980,13 @@ def _is_ce_self_cleanup_entry(
    and target is not None
    and not is_dir_entry
    and not target.is_symlink()
-   and rel_clean.strip("/").split("/")[-1] in _ALLOWLISTED_TRACKED_EPHEMERAL_EXACT
+   and (
+    rel_clean.strip("/").split("/")[-1] in _ALLOWLISTED_TRACKED_EPHEMERAL_EXACT
+    or (
+     rel_clean.startswith(f"{STATE_DIR}/")
+     and not (wt_path / STATE_DIR).is_symlink()
+    )
+   )
   ):
    return True, rel_clean
   return False, rel

@@ -10,13 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "docs" / "brand" / "brand-manifest.json"
 SELF_REVIEW = ROOT / "scripts" / "maint" / "harness_self_review.py"
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- sys.modules[name] = mod
- spec.loader.exec_module(mod)
- return mod
+from tests.support.io_helpers import load_mod as _load
 SR = _load("ce_self_review_brand_test", SELF_REVIEW)
 class BrandManifestTests(unittest.TestCase):
  def test_brand_manifest_schema_clients_and_self_review_pass(self) -> None:

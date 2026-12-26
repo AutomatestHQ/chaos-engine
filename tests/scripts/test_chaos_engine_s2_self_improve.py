@@ -13,12 +13,7 @@ from runtime.repo_layout import hooks_root,references_root,runtime_root # noqa: 
 CATALOG=references_root(ROOT)/"zero-llm-catalog.md"
 SIG_DOC=references_root(ROOT)/"harness-learn.md"
 COMPRESS_DOC=references_root(ROOT)/"harness-learn.md"
-def load(path:Path,name:str):
- spec=importlib.util.spec_from_file_location(name,path)
- module=importlib.util.module_from_spec(spec)
- sys.modules[spec.name]=module
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_path_mod as load
 class S2SelfImproveTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):

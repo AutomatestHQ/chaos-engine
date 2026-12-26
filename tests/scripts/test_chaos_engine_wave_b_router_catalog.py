@@ -13,12 +13,7 @@ LEVEL1 = references_root(ROOT) / "level-1-catalog.md"
 HEAL = references_root(ROOT) / "heal-route.md"
 SKILL = skills_root(ROOT) / "chaos-engine/SKILL.md"
 MATRIX = references_root(ROOT) / "host-parity-matrix.md"
-def load(path: Path, name: str):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+from tests.support.io_helpers import load_path_mod as load
 class WaveBRouterCatalogTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

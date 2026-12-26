@@ -11,13 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, vendor_root  # noqa: E402
 SOURCE = ROOT
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from tests.support.io_helpers import load_mod as _lm__load
+_load = lambda a, b: _lm__load(a, b, register=False)
 class VendorPinCommitTest(unittest.TestCase):
     def test_published_upstream_commit_is_the_pin_file(self):
         hosts = _load("hosts_latest_stable_pins", runtime_root(SOURCE) / "hosts.py")

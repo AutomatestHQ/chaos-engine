@@ -992,7 +992,11 @@ def qualify(args: argparse.Namespace) -> int:
     print(qualify_report(load_outcome_rows(root), task_class))
     return 0
 def _record_parser(sub: argparse._SubParsersAction) -> None:
-    parser = sub.add_parser("record", prog="tool.py delegation record")
+    parser = sub.add_parser(
+        "record",
+        prog="tool.py delegation record",
+        epilog="example: tool.py delegation record --rung single --effort high --free yes --why \"bounded fix\" --brief brief.md [--escalation-reason quota]",
+    )
     parser.add_argument("--rung", required=True, choices=RUNGS)
     parser.add_argument("--effort", required=True, choices=EFFORTS)
     parser.add_argument("--free", required=True, choices=FREE_STATES)

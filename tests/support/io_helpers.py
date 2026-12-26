@@ -1,5 +1,7 @@
 """Shared test I/O and temp-directory helpers."""
 from __future__ import annotations
+import importlib.util
+import sys
 import tempfile
 from pathlib import Path
 _TD = tempfile.TemporaryDirectory
@@ -17,3 +19,14 @@ def _rt(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 def _mk(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
+def load_mod(name: str, path: Path | str, *, register: bool = True):
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load module from {path}")
+    mod = importlib.util.module_from_spec(spec)
+    if register:
+        sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+def load_path_mod(path: Path | str, name: str, *, register: bool = True):
+    return load_mod(name, path, register=register)
