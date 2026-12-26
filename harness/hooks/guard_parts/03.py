@@ -953,7 +953,12 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
         if host != "grok" and native_event != "PostInvocation":
             daily_line = _lifecycle.first_prompt_daily_update_line(project=proj, hook_event=prompt_hook_event)
         combined = "\n".join(part for part in (intake, wg_line, daily_line, opencode_reminder) if part)
-        if combined and host != "grok":
+        if host == "grok":
+            if wg_line:
+                print(json.dumps({"additionalContext": wg_line, "systemMessage": wg_line}))
+                return 0
+            return None
+        if combined:
             print(json.dumps({"additionalContext": combined}))
             return 0
         return None

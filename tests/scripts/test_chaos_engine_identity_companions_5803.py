@@ -56,30 +56,36 @@ class CompanionPolicyTests(unittest.TestCase):
   self.assertIn("ponytail=ultra", skill)
   self.assertIn("companions/style-card.md", skill)
  def test_work_github_directive_and_prompt_wiring(self):
-  import io, json
+  import io, json, os, uuid
   from contextlib import redirect_stdout
+  from unittest import mock
   lif = load(hooks_root(ROOT) / "lifecycle.py", "life_wg_5803")
-  for h in ("work github", "Work-GitHub", "please WORK GITHUB now"):
+  for h in ("work github", "Work-GitHub", "please WORK GITHUB now", "work github."):
    o = lif.work_github_directive(h)
    self.assertIn("work-github:", o)
    self.assertIn("references/work-github-playbook.md", o)
-  for m in ("", "fix ci", "network github", "github work"):
-   self.assertEqual("", lif.work_github_directive(m))
+  for m in ("", "fix ci", "network github", "github work", "work-github-playbook.md", "harness/references/work-github-playbook.md", "work github-actions"):
+   self.assertEqual("", lif.work_github_directive(m), m)
   guard = load(hooks_root(ROOT) / "guard.py", "gr_wg_5803")
-  with tempfile.TemporaryDirectory() as t:
-   for host, en in (("claude", "UserPromptSubmit"), ("antigravity", "PreInvocation")):
+  # isolated TMPDIR: pre+post-entry.
+  with tempfile.TemporaryDirectory() as t, mock.patch.dict(os.environ, {"TMPDIR": t, "TEMP": t}):
+   for host, en in (("claude", "UserPromptSubmit"), ("antigravity", "PreInvocation"), ("grok", "UserPromptSubmit")):
+    sid = f"wg-{host}-{uuid.uuid4().hex[:8]}"
+    ev = {"hook_event_name": "UserPromptSubmit", "native_hook_event_name": en, "session_id": sid, "cwd": t, "prompt": "work github"}
     b = io.StringIO()
-    ev = {"hook_event_name": "UserPromptSubmit", "native_hook_event_name": en, "session_id": f"wg-{host}", "cwd": t, "prompt": "work github"}
     with redirect_stdout(b):
-     guard._prompt_entry(ev, "UserPromptSubmit", f"wg-{host}", host)
-    self.assertIn("work-github: default=max-parallel 3-PDCA", json.loads(b.getvalue())["additionalContext"])
+     guard._prompt_entry(ev, "UserPromptSubmit", sid, host)
+    p1 = json.loads(b.getvalue())
+    self.assertIn("work-github: default=max-parallel 3-PDCA", p1["additionalContext"])
+    if host == "grok":
+     self.assertIn("work-github:", p1["systemMessage"])
     b2 = io.StringIO()
     with redirect_stdout(b2):
-     guard._prompt_entry({**ev, "prompt": "fix ci"}, "UserPromptSubmit", f"wg-{host}", host)
-    self.assertNotIn("work-github:", b2.getvalue())
+     guard._prompt_entry({**ev, "prompt": "fix ci"}, "UserPromptSubmit", sid, host)
+    self.assertEqual("", b2.getvalue())
     b3 = io.StringIO()
     with redirect_stdout(b3):
-     guard._prompt_entry({**ev, "prompt": "work-github"}, "UserPromptSubmit", f"wg-{host}", host)
+     guard._prompt_entry({**ev, "prompt": "work-github"}, "UserPromptSubmit", sid, host)
     self.assertIn("work-github:", json.loads(b3.getvalue())["additionalContext"])
  def test_implementer_role_mentions_companions(self):
   hosts = load(runtime_root(ROOT) / "hosts.py", "hosts_impl_5803")
