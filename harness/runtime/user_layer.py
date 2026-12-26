@@ -1691,12 +1691,7 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
         "count": len(skills),
         "detail": f"{len(skills)} portable skills resolved from user payload",
     }
-    receipt_files = []
-    if receipt_path.is_file():
-        try:
-            receipt_files = list(json.loads(receipt_path.read_text(encoding="utf-8")).get("files") or [])
-        except (OSError, json.JSONDecodeError, TypeError):
-            receipt_files = []
+    receipt_files = list(receipt_doc.get("files") or []) if isinstance(receipt_doc, dict) else []
     missing_host_files = [
         str(item["path"])
         for item in receipt_files

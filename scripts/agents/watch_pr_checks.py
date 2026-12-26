@@ -316,12 +316,17 @@ def main(
     max_polls = (
         _max_polls
         if _max_polls is not None
-        else (default_max_polls(RATE_LIMIT_FLOOR_SECONDS) if adaptive_deadline else default_max_polls(args.interval))
+        else (10000 if adaptive_deadline else default_max_polls(args.interval))
     )
     pr_number = str(args.pr)
     repo = str(args.repo or "").strip()
-    if repo and re.fullmatch(r"[A-Za-z0-9._][A-Za-z0-9._-]*/[A-Za-z0-9._][A-Za-z0-9._-]*", repo) is None:
-        raise ValueError(f"invalid --repo {repo!r}; expected OWNER/REPO")
+    if repo:
+        parts = repo.split("/")
+        if (
+            len(parts) != 2
+            or any(seg in {".", ".."} or re.fullmatch(r"[A-Za-z0-9._][A-Za-z0-9._-]*", seg) is None for seg in parts)
+        ):
+            raise ValueError(f"invalid --repo {repo!r}; expected OWNER/REPO")
     start_mono = time.monotonic()
     elapsed_sleep = 0.0
     seen_sha: str | None = None
@@ -369,11 +374,20 @@ def main(
                     f"FETCH_RETRY pr={pr_number} head={head_sha}{reason_tag} attempt={fetch_retry_attempt} wait={delay}s",
                     file=sys.stderr,
                 )
-                if adaptive_deadline and max(time.monotonic() - start_mono, elapsed_sleep) >= deadline_seconds:
-                    break
+                if adaptive_deadline:
+                    rem = deadline_seconds - max(time.monotonic() - start_mono, elapsed_sleep)
+                    if rem <= 0:
+                        if checks is None:
+                            print(f"FETCH_FAIL pr={pr_number} head={head_sha}", file=sys.stderr)
+                            return 1
+                        break
+                    delay = min(delay, rem)
                 sleep_fn(delay)
                 elapsed_sleep += delay
                 if adaptive_deadline and max(time.monotonic() - start_mono, elapsed_sleep) >= deadline_seconds:
+                    if checks is None:
+                        print(f"FETCH_FAIL pr={pr_number} head={head_sha}", file=sys.stderr)
+                        return 1
                     break
                 continue
             if checks is None:
@@ -482,8 +496,11 @@ def main(
                 )
             was_green = True
             if args.until_merged:
-                if adaptive_deadline and max(time.monotonic() - start_mono, elapsed_sleep) >= deadline_seconds:
-                    break
+                if adaptive_deadline:
+                    rem = deadline_seconds - max(time.monotonic() - start_mono, elapsed_sleep)
+                    if rem <= 0:
+                        break
+                    seconds = min(seconds, rem)
                 sleep_fn(seconds)
                 elapsed_sleep += seconds
                 if adaptive_deadline and max(time.monotonic() - start_mono, elapsed_sleep) >= deadline_seconds:
@@ -493,8 +510,11 @@ def main(
         else:
             was_green = False
 
-        if adaptive_deadline and max(time.monotonic() - start_mono, elapsed_sleep) >= deadline_seconds:
-            break
+        if adaptive_deadline:
+            rem = deadline_seconds - max(time.monotonic() - start_mono, elapsed_sleep)
+            if rem <= 0:
+                break
+            seconds = min(seconds, rem)
         sleep_fn(seconds)
         elapsed_sleep += seconds
         if rerun_waiting:

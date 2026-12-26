@@ -1649,7 +1649,10 @@ def _install_user_scope(args, *, defer_cleanup: bool = False, progress_cb=None, 
             if raw_commit:
                 source, commit = _guided_pin(args)
             else:
-                commit = _user_layer_commit(args)
+                detected_src = detect_full_commit(source)
+                if not detected_src:
+                    raise ValueError(f"pin-required: upgrade --scope user requires --commit <40-hex> for non-git source {source}")
+                commit = detected_src
         else:
             commit = _user_layer_commit(args)
     user_layer.check_payload_source_commit(source, commit)

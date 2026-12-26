@@ -84,6 +84,16 @@ def test_1331_upgrade_without_source_and_mismatched_payload_fail_closed(tmp_path
     # payload/<A>/harness also refused
     with pytest.raises(ValueError, match="source-commit-mismatch"):
         USER_LAYER.check_payload_source_commit(pay_a / "harness", SHA_B)
+    # R2 P1 #1: _guided_pin rejects non-git payload/<A> -> <B> before project overlay mutation
+    with pytest.raises(ValueError, match="source-commit-mismatch"):
+        INSTALL._guided_pin(argparse.Namespace(command="upgrade", project=proj, source=pay_a, commit=SHA_B))
+    # R2 P2 #2: omitted --commit on non-git --source fails closed instead of falling back to checkout_root()
+    with pytest.raises(ValueError, match="pin-required"):
+        INSTALL._install_user_scope(argparse.Namespace(command="upgrade", project=proj, source=tmp_path / "non-git-no-commit", commit=None, dry_run=False))
+    # R2 P2 #3: _guided_pin strips whitespace source even when checkout_root() is a git repo
+    with mock.patch.object(INSTALL, "checkout_root", return_value=git_dir):
+        with pytest.raises(ValueError, match="source-commit-mismatch"):
+            INSTALL._guided_pin(argparse.Namespace(command="upgrade", project=proj, source="   ", commit=SHA_B))
     # --scope both passes already-pinned (source, commit) into _install_user_scope
     args_both = argparse.Namespace(command="upgrade", project=proj, source=git_dir, commit=SHA_A, _user_scope=False, _user_scope_also=True)
     with (
@@ -165,7 +175,7 @@ def test_1328_watch_pr_checks_repo_passthrough_and_adaptive_deadline() -> None:
         if cmd[:3] == ["gh", "run", "list"]:
             return mock.MagicMock(returncode=0, stdout="[]", stderr="")
         return mock.MagicMock(returncode=1, stdout="", stderr="unexpected")
-    for bad_repo in ("--evil", "bad repo", "o/r/extra"):
+    for bad_repo in ("--evil", "bad repo", "o/r/extra", "../foo", "owner/.."):
         with pytest.raises(ValueError, match="OWNER/REPO"):
             WPC.main(["--pr", "42", f"--repo={bad_repo}"])
     with mock.patch.object(WPC.subprocess, "run", side_effect=fake_run_repo):
@@ -186,8 +196,26 @@ def test_1328_watch_pr_checks_repo_passthrough_and_adaptive_deadline() -> None:
     ):
         rc_to = WPC.main(["--pr", "42", "--adaptive"], _sleep=slept.append)
     assert rc_to == 1
-    assert sum(slept) >= WPC.SLOWEST_REQUIRED_CHECK_MINUTES * 60
+    assert sum(slept) == WPC.SLOWEST_REQUIRED_CHECK_MINUTES * 60
     assert len(slept) >= (WPC.SLOWEST_REQUIRED_CHECK_MINUTES * 60) // WPC.ADAPTIVE_IN_PROGRESS_SECONDS
+    # R2 P2 #4: interleaved IN_PROGRESS (15s) + transient FETCH_RETRY (3s) still reaches full 2700s deadline
+    slept_mix: list[int] = []
+    call_n = {"i": 0}
+    def fake_interleaved(cmd, **_kwargs):
+        if cmd[:3] == ["gh", "pr", "view"]:
+            return mock.MagicMock(returncode=0, stdout='{"headRefOid": "abc"}', stderr="")
+        if cmd[:3] == ["gh", "pr", "checks"]:
+            call_n["i"] += 1
+            if call_n["i"] % 2 == 0:
+                return mock.MagicMock(returncode=1, stdout="", stderr="transient")
+            return mock.MagicMock(returncode=0, stdout='[{"name": "macos", "state": "IN_PROGRESS", "bucket": "pending"}]', stderr="")
+        return mock.MagicMock(returncode=1, stdout="", stderr="")
+    with (
+        mock.patch.object(WPC.subprocess, "run", side_effect=fake_interleaved),
+        mock.patch.object(WPC.time, "monotonic", return_value=100.0),
+    ):
+        assert WPC.main(["--pr", "42", "--adaptive"], _sleep=slept_mix.append) == 1
+    assert sum(slept_mix) == WPC.SLOWEST_REQUIRED_CHECK_MINUTES * 60
 
 
 def test_1328_pre_pr_includes_readme_and_skill_doc_checks_and_warns_when_absent(tmp_path: Path) -> None:
@@ -241,6 +269,8 @@ def test_1328_work_github_re_residuals_and_companions_main_guard() -> None:
         "stop work github",
         "never work github",
         "not work github",
+        "don't run `work-github`",
+        "don't run (work-github)",
         "do not run work github",
     ):
         assert LIFECYCLE.work_github_directive(miss) == "", miss

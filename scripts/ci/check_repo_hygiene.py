@@ -86,7 +86,7 @@ BUNDLE_CAP = 9500
 # 2026-12-26 (#1309,#1310,#1298): Measured census 21447711, 2017 B slack; pruning: test load_mod dedup.
 # 2026-12-26 (#1321,#1312): Measured census 21464631, 457 B slack; pruning private sibling auto-discovery.
 # 2026-12-26 (#1315,#1319,#1308): Measured census 21618628, 60 B slack; pruning: zero dead_modules, R2 class-close.
-# 2026-12-26 (#1331,#1328): Measured census 21644030, 32002 B slack; pruning: moved receipt helpers to upgrade_manifest, user_layer.py -12 lines.
+# 2026-12-26 (#1331,#1328): Measured census 21647141, 28891 B slack; pruning: moved receipt helpers to upgrade_manifest, user_layer.py -18 lines.
 SIZE_CAP = 15 * 1024 * 1024 + 5808 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
