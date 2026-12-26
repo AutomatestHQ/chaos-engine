@@ -1,0 +1,217 @@
+"""Regression tests for #1331 (user upgrade source/commit pin) and #1328 (PDCA-1 RSI fixes)."""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import subprocess
+import sys
+from contextlib import redirect_stderr
+from pathlib import Path
+from unittest import mock
+
+import pytest
+
+from tests.support.io_helpers import load_mod
+
+ROOT = Path(__file__).resolve().parents[2]
+HARNESS = ROOT / "harness"
+for _p in (str(ROOT), str(HARNESS)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from runtime import liveness  # noqa: E402
+
+INSTALL = load_mod("ce_install_1331", ROOT / "installer" / "install.py")
+USER_LAYER = load_mod("ce_user_layer_1331", HARNESS / "runtime" / "user_layer.py")
+WPC = load_mod("ce_wpc_1328", ROOT / "scripts" / "agents" / "watch_pr_checks.py", register=False)
+BRAIN_CLI = load_mod("ce_brain_cli_1328", HARNESS / "runtime" / "brain_cli.py", register=False)
+LIFECYCLE = load_mod("ce_lifecycle_1328", HARNESS / "hooks" / "lifecycle.py", register=False)
+
+SHA_A = "a" * 40
+SHA_B = "b" * 40
+
+
+def _make_minimal_tree(dest: Path, marker: str) -> Path:
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "tool.py").write_text(f"# marker={marker}\n", encoding="utf-8")
+    (dest / "VERSION").write_text("2.0.0\n", encoding="utf-8")
+    (dest / "hooks").mkdir(exist_ok=True)
+    (dest / "hooks" / "launch.py").write_text("# launch\n", encoding="utf-8")
+    (dest / "skills" / "chaos-engine").mkdir(parents=True, exist_ok=True)
+    (dest / "skills" / "chaos-engine" / "SKILL.md").write_text("---\nname: chaos-engine\ndescription: x\n---\n", encoding="utf-8")
+    return dest
+
+
+def test_1331_upgrade_without_source_and_mismatched_payload_fail_closed(tmp_path: Path) -> None:
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    data = tmp_path / "data"
+    pay_a = _make_minimal_tree(data / "payload" / SHA_A, "old-A")
+    # (a) non-git installed payload dir as checkout_root, no --source
+    args_no_src = argparse.Namespace(command="upgrade", project=proj, source=None, commit=SHA_B, dry_run=False)
+    with mock.patch.object(INSTALL, "checkout_root", return_value=pay_a):
+        with pytest.raises(ValueError, match="source-required"):
+            INSTALL._install_user_scope(args_no_src)
+    # (b) git checkout at SHA_A, no --source, --commit SHA_B
+    git_dir = tmp_path / "git-src"
+    _make_minimal_tree(git_dir, "git-A")
+    subprocess.run(["git", "init", str(git_dir)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(git_dir), "config", "user.email", "t@example.com"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(git_dir), "config", "user.name", "T"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(git_dir), "add", "."], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(git_dir), "commit", "-m", "init"], check=True, capture_output=True)
+    with mock.patch.object(INSTALL, "checkout_root", return_value=git_dir):
+        with pytest.raises(ValueError, match="source-commit-mismatch"):
+            INSTALL._install_user_scope(args_no_src)
+    # (c) explicit --source pointing at payload/<A> with --commit <B>
+    args_bad_pay = argparse.Namespace(command="upgrade", project=proj, source=pay_a, commit=SHA_B, dry_run=False)
+    with pytest.raises(ValueError, match="source-commit-mismatch"):
+        INSTALL._install_user_scope(args_bad_pay)
+    # Direct install_user_layer call also refuses payload/<A> -> <B>
+    with mock.patch.object(USER_LAYER, "data_dir", return_value=data):
+        with pytest.raises(ValueError, match="source-commit-mismatch"):
+            USER_LAYER.install_user_layer(home=tmp_path / "home", project=proj, source=pay_a, commit=SHA_B, hooks=False)
+    # (d) positive: --source <non-git tree-at-B> --commit <B> serves B's bytes
+    tree_b = _make_minimal_tree(tmp_path / "tree-at-B", "fresh-B")
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    args_ok = argparse.Namespace(command="upgrade", project=proj, source=tree_b, commit=SHA_B, dry_run=False, no_user_hooks=True, user_hosts=["claude"])
+    with (
+        mock.patch("runtime.user_layer.data_dir", return_value=data),
+        mock.patch("runtime.user_layer.user_home", return_value=home),
+        mock.patch("runtime.user_layer.state_dir", return_value=tmp_path / "state"),
+        mock.patch("runtime.user_layer.probe_user_hooks", return_value={"passed": True}),
+    ):
+        res = INSTALL._install_user_scope(args_ok)
+    assert res["status"] == "installed" and res["commit"] == SHA_B
+    assert "marker=fresh-B" in (data / "payload" / SHA_B / "tool.py").read_text(encoding="utf-8")
+
+
+def test_1331_doctor_user_scope_detects_receipt_source_commit_mismatch(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    pay = data / "payload" / SHA_B
+    for rel in ("hooks/guard.py", "tool.py", "scripts/ci/chaos_engine_harness_eval_suite.py", "scripts/ci/ce_version.py", "scripts/ci/env_doctor.py", "skills/chaos-engine/SKILL.md", "skills/other/SKILL.md"):
+        p = pay / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("# ok\n", encoding="utf-8")
+    (data / "current").mkdir(parents=True, exist_ok=True)
+    (data / "current" / "launch.py").write_text("# l\n", encoding="utf-8")
+    (data / "bin").mkdir(parents=True, exist_ok=True)
+    shim = data / "bin" / ("chaosengine-harness.cmd" if sys.platform == "win32" else "chaosengine-harness")
+    shim.write_text("# s\n", encoding="utf-8")
+    receipt = data / "user-receipt.json"
+    with mock.patch.object(USER_LAYER, "data_dir", return_value=data), mock.patch.object(USER_LAYER, "state_dir", return_value=tmp_path / "state"):
+        for bad_src in (str(data / "payload" / SHA_A), f"C:\\Users\\x\\chaos-engine\\payload\\{SHA_A}"):
+            receipt.write_text(json.dumps({"commit": SHA_B, "source": bad_src, "files": []}), encoding="utf-8")
+            doc = USER_LAYER.doctor_user_scope(probe_hooks=False)
+            assert doc["status"] == "recovery-required"
+            assert doc["components"]["core"]["status"] == "recovery-required"
+            assert SHA_A[:12] in str(doc["components"]["core"]["detail"])
+        receipt.write_text(json.dumps({"commit": SHA_B, "source": str(tmp_path / "tree-at-B"), "files": []}), encoding="utf-8")
+        doc_ok = USER_LAYER.doctor_user_scope(probe_hooks=False)
+        assert doc_ok["components"]["core"]["status"] == "healthy"
+
+
+def test_1328_watch_pr_checks_repo_passthrough_and_adaptive_deadline() -> None:
+    calls: list[list[str]] = []
+    def fake_run_repo(cmd, **_kwargs):
+        calls.append(list(cmd))
+        if cmd[:3] == ["gh", "pr", "view"] and "isMerged" in cmd:
+            return mock.MagicMock(returncode=0, stdout='{"isMerged": false}', stderr="")
+        if cmd[:3] == ["gh", "pr", "view"] and "headRefOid" in cmd:
+            return mock.MagicMock(returncode=0, stdout='{"headRefOid": "deadbeef"}', stderr="")
+        if cmd[:3] == ["gh", "pr", "checks"]:
+            return mock.MagicMock(returncode=0, stdout='[{"name": "ci", "state": "SUCCESS", "bucket": "pass"}]', stderr="")
+        if cmd[:3] == ["gh", "run", "view"]:
+            return mock.MagicMock(returncode=0, stdout='{"status": "completed", "conclusion": "success", "headSha": "deadbeef"}', stderr="")
+        if cmd[:3] == ["gh", "run", "list"]:
+            return mock.MagicMock(returncode=0, stdout="[]", stderr="")
+        return mock.MagicMock(returncode=1, stdout="", stderr="unexpected")
+    with mock.patch.object(WPC.subprocess, "run", side_effect=fake_run_repo):
+        rc = WPC.main(["--pr", "42", "--repo", "AutomatestHQ/shaft", "--after-rerun", "99", "--adaptive"], _sleep=lambda _s: None, _max_polls=2)
+    assert rc == 0
+    assert calls and all("--repo" in c and "AutomatestHQ/shaft" in c for c in calls)
+    # Adaptive wall-clock deadline covers full SLOWEST_REQUIRED_CHECK_MINUTES * 60 (not 90 * 15s = 1350s)
+    slept: list[int] = []
+    def fake_in_progress(cmd, **_kwargs):
+        if cmd[:3] == ["gh", "pr", "view"]:
+            return mock.MagicMock(returncode=0, stdout='{"headRefOid": "abc"}', stderr="")
+        if cmd[:3] == ["gh", "pr", "checks"]:
+            return mock.MagicMock(returncode=0, stdout='[{"name": "macos", "state": "IN_PROGRESS", "bucket": "pending"}]', stderr="")
+        return mock.MagicMock(returncode=1, stdout="", stderr="")
+    with (
+        mock.patch.object(WPC.subprocess, "run", side_effect=fake_in_progress),
+        mock.patch.object(WPC.time, "monotonic", return_value=100.0),
+    ):
+        rc_to = WPC.main(["--pr", "42", "--adaptive"], _sleep=slept.append)
+    assert rc_to == 1
+    assert sum(slept) >= WPC.SLOWEST_REQUIRED_CHECK_MINUTES * 60
+    assert len(slept) >= (WPC.SLOWEST_REQUIRED_CHECK_MINUTES * 60) // WPC.ADAPTIVE_IN_PROGRESS_SECONDS
+
+
+def test_1328_pre_pr_includes_readme_and_skill_doc_checks_and_warns_when_absent(tmp_path: Path) -> None:
+    assert ("scripts/ci/validate_chaos_engine_readme.py", "--check") in BRAIN_CLI._PRE_PR_CHECKS
+    assert ("scripts/ci/overlay_pre_push.py", "--skill-doc") in BRAIN_CLI._PRE_PR_CHECKS
+    ci = tmp_path / "scripts" / "ci"
+    ci.mkdir(parents=True)
+    (ci / "check_repo_hygiene.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
+    err = io.StringIO()
+    with redirect_stderr(err):
+        rc = BRAIN_CLI.pre_pr_command(HARNESS, [], lambda _r, _a: (tmp_path, []), lambda p: p)
+    assert rc == 0
+    assert "validate_chaos_engine_readme.py --check" in err.getvalue()
+    assert "overlay_pre_push.py --skill-doc" in err.getvalue()
+    (ci / "validate_chaos_engine_readme.py").write_text("import sys; raise SystemExit(0 if '--check' in sys.argv else 2)\n", encoding="utf-8")
+    (ci / "overlay_pre_push.py").write_text("import sys; raise SystemExit(1 if '--skill-doc' in sys.argv else 0)\n", encoding="utf-8")
+    assert BRAIN_CLI.pre_pr_command(HARNESS, [], lambda _r, _a: (tmp_path, []), lambda p: p) == 1
+
+
+def test_1328_keywords_code_refs_match_live_lifecycle_lines() -> None:
+    data = json.loads((HARNESS / "references" / "keywords.json").read_text(encoding="utf-8"))
+    by_id = {row["id"]: row for row in data["keywords"]}
+    lines = (HARNESS / "hooks" / "lifecycle.py").read_text(encoding="utf-8").splitlines()
+    expectations = {
+        "stop-caveman": [(237, 'stop caveman')],
+        "stop-ponytail": [(239, 'stop ponytail')],
+        "normal-mode": [(234, 'normal mode')],
+        "triage-depth": [(50, 'ultra-lean'), (92, 'token budget mode'), (95, 'aliases'), (111, 'one-file')],
+        "work-github": [(251, 'def work_github_directive')],
+    }
+    for kid, checks in expectations.items():
+        expected_refs = [f"hooks/lifecycle.py:{ln}" for ln, _ in checks]
+        assert by_id[kid]["code_refs"] == expected_refs, kid
+        for ln, needle in checks:
+            assert needle in lines[ln - 1], f"{kid} line {ln}: {lines[ln - 1]!r}"
+
+
+def test_1328_work_github_re_residuals_and_companions_main_guard() -> None:
+    for hit in ("work github", "Work-GitHub", "should we work github?", "do not merge, work github instead", "do not work github, work github now"):
+        assert LIFECYCLE.work_github_directive(hit) != "", hit
+    for miss in (
+        r"C:\Users\me\work-github",
+        r"C:\proj\work-github\README.md",
+        "https://example.com/search?q=work-github",
+        "https://example.com?work-github&x=1",
+        "do not work github",
+        "don't work-github today",
+        "never work github",
+        "not work github",
+        "do not run work github",
+    ):
+        assert LIFECYCLE.work_github_directive(miss) == "", miss
+    src = (ROOT / "tests" / "scripts" / "test_chaos_engine_identity_companions_5803.py").read_text(encoding="utf-8")
+    assert src.index("class CompanionHealTests") < src.index('if __name__ == "__main__":')
+
+
+def test_1328_stall_alert_expired_sibling_deduped_by_tree_root(tmp_path: Path) -> None:
+    liveness.record_heartbeat(tmp_path, "p1:agent:orph", parent_session_id="p1", host="antigravity", event="PreToolUse", in_flight_tool="PowerShell", status="running", now=100.0)
+    first = liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=3600.0, viewer_session="p1:agent:sib1", exclude_session="p1:agent:sib1", cooldown_s=60.0, now=5000.0)
+    assert len(first) == 1 and "status=expired" in first[0]
+    # New sibling and parent must NOT be re-spammed with the same expired tombstone
+    assert liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=3600.0, viewer_session="p1:agent:sib2", exclude_session="p1:agent:sib2", cooldown_s=60.0, now=5010.0) == []
+    assert liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=3600.0, viewer_session="p1", exclude_session="p1", cooldown_s=60.0, now=9000.0) == []
+    # Re-heartbeat arms a new expiry event
+    liveness.record_heartbeat(tmp_path, "p1:agent:orph", parent_session_id="p1", host="antigravity", event="PreToolUse", in_flight_tool="PowerShell", status="running", now=9100.0)
+    again = liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=3600.0, viewer_session="p1:agent:sib3", exclude_session="p1:agent:sib3", cooldown_s=60.0, now=13000.0)
+    assert len(again) == 1 and "status=expired" in again[0]

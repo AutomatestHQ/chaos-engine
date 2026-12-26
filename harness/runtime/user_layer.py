@@ -16,20 +16,11 @@ from pathlib import Path
 from runtime.hook_surfaces import ANTIGRAVITY_EVENTS, ANTIGRAVITY_MATCHER_EVENTS, _OPENCODE_SESSION_OBSERVE
 from runtime.hosts import END, START
 from runtime.upgrade_manifest import (
-    _detect_json_indent,
-    atomic_write_bytes,
-    atomic_write_text,
-    merge_json_hooks_preserving_format,
-    merge_marker_block_idempotent,
-    prune_unselected_user_files,
-    record_user_manifest_and_report,
-    restore_user_files_on_uninstall,
-    sha256_bytes,
-    strip_json_hooks_preserving_format,
-    synthesize_legacy_manifest,
-    user_manifest_path,
-    validate_json_files,
-    write_if_changed,
+    _detect_json_indent, atomic_write_bytes, atomic_write_text, check_payload_source_commit,
+    merge_json_hooks_preserving_format, merge_marker_block_idempotent, prune_unselected_user_files,
+    read_json_object, receipt_source_commit_mismatch, record_user_manifest_and_report,
+    restore_user_files_on_uninstall, sha256_bytes, strip_json_hooks_preserving_format,
+    synthesize_legacy_manifest, user_manifest_path, validate_json_files, write_if_changed,
 )
 from runtime.user_paths import data_dir, home_dir, state_dir
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
@@ -1293,6 +1284,7 @@ def install_user_layer(
     }
     payload_root = data / "payload"
     payload = _checked_payload_dir(data, commit)
+    check_payload_source_commit(source, commit)
     planned = ["user-receipt.json", "current/launch.py", "current/tool.py", "bin/chaosengine-harness"]
     if dry_run:
         return {"status": "dry-run", "scope": "user", "files": planned, "root": str(data)}
@@ -1641,6 +1633,7 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
     import sys
     data = data_dir()
     receipt_path = data / "user-receipt.json"
+    receipt_doc = read_json_object(receipt_path)
     launch = data / "current" / "launch.py"
     shim = data / "bin" / ("chaosengine-harness.cmd" if os.name == "nt" else "chaosengine-harness")
     payload = active_user_payload(data)
@@ -1668,15 +1661,10 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
             req_path = payload / rel_req
             if not req_path.is_file() or _is_link_or_junction(req_path):
                 missing.append(str(req_path))
-    components["core"] = (
-        {
-            "status": "recovery-required",
-            "detail": "missing user payload artifact(s): " + ", ".join(missing),
-            "fixNext": "Rerun the ChaosEngine user-scope installer (`--scope user`).",
-        }
-        if missing
-        else {"status": "healthy", "detail": f"payload={payload.name}"}
-    )
+    receipt_mismatch = receipt_source_commit_mismatch(receipt_doc)
+    core_fix = "Rerun `chaosengine-harness upgrade --scope user --source <checkout-at-commit> --commit <commit> --yes`." if receipt_mismatch else "Rerun the ChaosEngine user-scope installer (`--scope user`)."
+    core_err = ("missing user payload artifact(s): " + ", ".join(missing)) if missing else receipt_mismatch
+    components["core"] = {"status": "recovery-required", "detail": core_err, "fixNext": core_fix} if core_err else {"status": "healthy", "detail": f"payload={payload.name}"}
     stale_stub = _stale_local_cli_stub(shim)
     if stale_stub is not None:
         components["cli-shim"] = {
@@ -1720,12 +1708,6 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
             else f"{len(receipt_files)} user host file(s) present"
         ),
     }
-    receipt_doc = {}
-    if receipt_path.is_file():
-        try:
-            receipt_doc = json.loads(receipt_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            receipt_doc = {}
     hooked_hosts = tuple(receipt_doc.get("hookHosts") or ("claude",)) if isinstance(receipt_doc, dict) else ("claude",)
     hook_status, hook_detail, hook_meta, fast_ts = "healthy", "probe skipped", {}, 0.0
     if fast:

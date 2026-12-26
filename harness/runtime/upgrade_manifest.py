@@ -528,3 +528,35 @@ def validate_json_files(paths: object) -> None:
             raise ValueError(f"invalid JSON in {p}: {err}") from err
         if not isinstance(doc, dict):
             raise ValueError(f"expected JSON object in {p}")
+def payload_path_commit(raw: str | Path) -> str | None:
+    """Return lowercase 7..40-hex commit segment when *raw* ends in ``payload/<sha>``."""
+    parts = [p for p in str(raw).replace("\\", "/").split("/") if p]
+    if len(parts) >= 2 and parts[-2] == "payload" and re.fullmatch(r"[0-9a-f]{7,40}", parts[-1].casefold()):
+        return parts[-1].casefold()
+    return None
+def check_payload_source_commit(source: str | Path, commit: str) -> None:
+    """Raise ValueError when a payload/<sha> source directory disagrees with *commit*."""
+    tgt = str(commit).strip().casefold()
+    for cand in (Path(source), Path(source).resolve()):
+        src_sha = payload_path_commit(cand)
+        if src_sha and not tgt.startswith(src_sha) and not src_sha.startswith(tgt):
+            raise ValueError(f"source-commit-mismatch: payload source {cand} is {src_sha}, expected {commit}")
+def read_json_object(path: Path) -> dict[str, object]:
+    """Read a JSON dict from *path*, returning ``{}`` when absent or unreadable."""
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        return doc if isinstance(doc, dict) else {}
+    except (OSError, ValueError):
+        return {}
+def receipt_source_commit_mismatch(receipt_doc: object) -> str:
+    """Return error detail when 40-hex user-receipt source payload commit != receipt commit."""
+    if not isinstance(receipt_doc, dict):
+        return ""
+    commit = str(receipt_doc.get("commit") or "").strip().casefold()
+    source = str(receipt_doc.get("source") or "").strip()
+    if re.fullmatch(r"[0-9a-f]{40}", commit) is None or not source:
+        return ""
+    src_sha = payload_path_commit(source)
+    if src_sha and re.fullmatch(r"[0-9a-f]{40}", src_sha) and src_sha != commit:
+        return f"user-receipt.json source payload commit {src_sha[:12]} != receipt commit {commit[:12]}"
+    return ""

@@ -1618,6 +1618,13 @@ def _snapshot_ce_project_entries(project: Path, *, exclude_home_hosts: bool = Fa
     return snap
 
 
+def _payload_source_commit(path: Path) -> str | None:
+    parts = [p for p in str(path).replace("\\", "/").split("/") if p]
+    if len(parts) >= 2 and parts[-2] == "payload" and re.fullmatch(r"[0-9a-f]{7,40}", parts[-1].casefold()):
+        return parts[-1].casefold()
+    return None
+
+
 def _install_user_scope(args, *, defer_cleanup: bool = False, progress_cb=None) -> dict[str, object]:
     import runtime.user_layer as user_layer
     project = Path(args.project)
@@ -1632,12 +1639,32 @@ def _install_user_scope(args, *, defer_cleanup: bool = False, progress_cb=None) 
     env_uhooks = os.environ.get("CHAOS_ENGINE_USER_HOOKS", "").strip()
     user_hooks_arg = raw_uhooks if raw_uhooks else ([env_uhooks] if env_uhooks else user_layer._UNSET)
     keep_edits = not (bool(getattr(args, "overwrite_edits", False)) or os.environ.get("CHAOS_ENGINE_OVERWRITE_EDITS") == "1")
+    raw_source = getattr(args, "source", None)
+    source = Path(raw_source) if raw_source is not None else checkout_root()
+    if getattr(args, "command", None) == "upgrade":
+        raw_commit = str(getattr(args, "commit", None) or "").strip()
+        is_git_src = any((p / ".git").exists() for p in (source, *source.parents))
+        if raw_source is None and raw_commit and not is_git_src:
+            raise ValueError(
+                f"source-required: upgrade --scope user --commit {raw_commit} requires --source "
+                f"<checkout-at-{raw_commit}> (refusing to copy non-git source {source})"
+            )
+        if raw_commit:
+            source, commit = _guided_pin(args)
+        else:
+            commit = _user_layer_commit(args)
+    else:
+        commit = _user_layer_commit(args)
+    for cand in (source, source.resolve()):
+        src_payload_sha = _payload_source_commit(cand)
+        if src_payload_sha and not commit.casefold().startswith(src_payload_sha) and not src_payload_sha.startswith(commit.casefold()):
+            raise ValueError(f"source-commit-mismatch: source payload {cand} is {src_payload_sha}, expected {commit}")
     try:
         result = user_layer.install_user_layer(
             home=home,
             project=project,
-            source=Path(getattr(args, "source", None) or checkout_root()),
-            commit=_user_layer_commit(args),
+            source=source,
+            commit=commit,
             hosts=getattr(args, "user_hosts", None),
             hooks=not getattr(args, "no_user_hooks", False),
             user_hooks=user_hooks_arg,

@@ -10,7 +10,8 @@ HARNESS = ROOT / "harness"
 for p in (str(ROOT), str(HARNESS)):
  if p not in sys.path:
   sys.path.insert(0, p)
-from runtime import aider_host, architect_intake, bot_paste, bounded_exec, liveness, proc_utils, verify_turn
+from runtime import aider_host, bot_paste, bounded_exec, liveness, proc_utils, verify_turn
+architect_intake = load_mod("ce_architect_intake_anti_hang", HARNESS / "runtime" / "architect_intake.py", register=False)
 from runtime.installer_ux import wizard
 def _load_guard():
  path = HARNESS / 'hooks' / 'guard.py'; return load_mod('ce_guard_anti_hang', path)

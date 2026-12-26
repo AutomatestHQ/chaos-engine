@@ -568,11 +568,17 @@ _PRE_PR_CHECKS: tuple[tuple[str, ...], ...] = (
     ("scripts/ci/docs_drift.py", "--all"),
     ("scripts/docs/gen_reference.py", "--check"),
     ("scripts/ci/validate_skills.py", "--check"),
+    ("scripts/ci/validate_chaos_engine_readme.py", "--check"),
+    ("scripts/ci/overlay_pre_push.py", "--skill-doc"),
     ("scripts/ci/check_thin_router.py",),
     ("scripts/ci/check_undefined_names.py",),
     ("scripts/ci/dead_reference.py",),
     ("harness/runtime/harness_map.py", "--check"),
 )
+_PRE_PR_WARN_IF_ABSENT = frozenset({
+    "scripts/ci/validate_chaos_engine_readme.py",
+    "scripts/ci/overlay_pre_push.py",
+})
 def pre_pr_command(installed_root: Path, arguments: list[str], resolve_proj, shared_root) -> int:
     """Fast local pre-PR gate running repo hygiene, docs parity, and skill checks."""
     import subprocess
@@ -586,9 +592,12 @@ def pre_pr_command(installed_root: Path, arguments: list[str], resolve_proj, sha
     proj = shared_root(raw_project)
     ran = 0
     failed: list[str] = []
+    missing_warn: list[str] = []
     for spec in _PRE_PR_CHECKS:
         script = proj / spec[0]
         if not script.is_file():
+            if spec[0] in _PRE_PR_WARN_IF_ABSENT:
+                missing_warn.append(" ".join(spec))
             continue
         ran += 1
         args = list(spec[1:])
@@ -617,6 +626,8 @@ def pre_pr_command(installed_root: Path, arguments: list[str], resolve_proj, sha
     if ran == 0:
         print("pre-pr: no repository CI gate scripts found", file=sys.stderr)
         return 0
+    if missing_warn:
+        print("pre-pr: warn: skipped absent check(s): " + ", ".join(missing_warn), file=sys.stderr)
     if failed:
         print("pre-pr: FAIL -> " + "; ".join(failed), file=sys.stderr)
         return 1

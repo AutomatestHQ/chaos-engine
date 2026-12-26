@@ -92,8 +92,6 @@ class CompanionPolicyTests(unittest.TestCase):
   body = hosts.role_adapter_desired(".claude/agents/chaos-engine-implementer.md").decode()
   self.assertIn("Caveman", body)
   self.assertIn("Ponytail", body)
-if __name__ == "__main__":
- unittest.main()
 class CompanionHealTests(unittest.TestCase):
  def test_rematerialize_companions_from_vendor(self):
   hosts = load(runtime_root(ROOT) / "hosts.py", "hosts_heal_5806")
@@ -115,3 +113,5 @@ class CompanionHealTests(unittest.TestCase):
    self.assertEqual(result["components"]["companion-caveman"]["status"], "healthy")
    self.assertEqual(result["components"]["companion-ponytail"]["status"], "healthy")
    self.assertTrue((project / "plugins/caveman/skills/caveman/SKILL.md").is_file())
+if __name__ == "__main__":
+ unittest.main()
