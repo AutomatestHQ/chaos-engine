@@ -15,6 +15,8 @@ A delegate removes the worktree, local branch, and other artifacts it created be
 - **Idempotent post-interruption recovery.** After an interrupted helper, timeout, or usage cutoff, inspect live state and confirmations before retrying so external side effects (send, post, submit, delete) are never executed twice. Persist milestones in durable workspace paths and verify uptime/mtimes/binaries after resets.
 - **Hook-setup transparency.** Never silently pass `--no-user-hooks`, disable hooks, or route around hook lockouts without telling the owner first and receiving explicit direction.
 
+Headed delegation: when tasks are delegated to visible terminal sessions, follow [headed session orchestration](../headed-session-orchestration.md) (launch, tracking, stuck-session loop, owner-typed delete codes, and closing finished sessions).
+
 The reused orchestration loop is `chaos-engine/skills/local-agency/references/coach-loop.md`. That file coaches a local writer. It does not replace bot-entry or the Orchestrator role.
 
 The 86 Orchestrator lessons are not pasted as new rules. Use the landed notes linked below. The private will permalink is not published.
