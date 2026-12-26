@@ -854,10 +854,10 @@ def relayed_delete_hint(command: str) -> str:
         candidate = _strip_non_delete_text_flags(stripped)
         if not (_DELETE.search(candidate) and _DELETE_CODE.search(candidate)):
             continue
-        if "delete-check" not in stripped.casefold():
+        if not re.search(r"\b(?:tool\.py|chaos[-_]?engine(?:-harness)?)\s+delete-check\b", stripped, re.I):
             return "only `tool.py delete-check --code <code> --command 'rm -rf -- <paths>'` may spend an owner code"
         if not _DELETE_CHECK_INVOCATION.search(stripped):
-            return "delete-check exemption lost: invocation must lead its statement (no if/then, pipeline, or var prefix); use bare `python3 harness/tool.py delete-check --code <code> --command 'rm -rf -- <literal paths>'`"
+            return "delete-check exemption lost: invocation must lead its statement (no if/then, pipeline, or wrapper prefix like `env FOO=1`; bare `FOO=1` is allowed); use bare `python3 harness/tool.py delete-check --code <code> --command 'rm -rf -- <literal paths>'`"
         if _exemption_is_unsafe(stripped):
             return "delete-check exemption lost: substitution, variable, or unsafe shell metacharacter in statement; pass literal paths directly"
     return "use bare `python3 harness/tool.py delete-check --code <code> --command 'rm -rf -- <literal paths>'`"

@@ -179,10 +179,10 @@ def _audit_dark_slabs(rel: str, svg: Path, tree: ET.Element, text: str) -> list[
 def _audit_svg_tree(svg: Path, root: Path, *, check_mlhvz: bool, is_shaft: bool) -> list[str]:
     rel = svg.relative_to(root).as_posix()
     findings: list[str] = []
-    text = svg.read_text(encoding="utf-8")
     try:
+        text = svg.read_text(encoding="utf-8")
         tree = ET.fromstring(text)  # nosec B314 - repository brand SVGs only
-    except ET.ParseError as exc:
+    except (UnicodeError, ET.ParseError) as exc:
         return [f"{rel}: invalid XML: {exc}"]
     if tree.tag.rsplit("}", 1)[-1] != "svg":
         findings.append(f"{rel}: root element is not <svg>")
@@ -369,55 +369,64 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
         import struct as _struct
         fonts_dir = font_manifest_path.parent
         fonts_root = fonts_dir.resolve()
+
+        def _validate_font_rel(raw_name: object) -> tuple[Path | None, str | None, str]:
+            fname = str(raw_name or "").strip()
+            p_rel = Path(fname)
+            if not fname or not p_rel.parts or p_rel.is_absolute() or ".." in p_rel.parts or "\\" in fname:
+                return None, f"docs/brand/fonts/{fname}: invalid font path", fname
+            norm = p_rel.as_posix()
+            fpath = fonts_dir / fname
+            cur = fpath
+            while cur != fonts_dir and cur != cur.parent:
+                if cur.is_symlink():
+                    return None, f"docs/brand/fonts/{norm}: symlink font asset rejected", norm
+                cur = cur.parent
+            if not fpath.resolve(strict=False).is_relative_to(fonts_root):
+                return None, f"docs/brand/fonts/{norm}: font path escapes docs/brand/fonts", norm
+            return fpath, None, norm
+
         fm = json.loads(font_manifest_path.read_text(encoding="utf-8"))
         if fm.get("fontSuiteId") != "caliber-duo-v1":
             findings.append(f"caliber-duo-font-manifest.json fontSuiteId={fm.get('fontSuiteId')!r}, expected 'caliber-duo-v1'")
-        pending = {
-            str(item.get("file") or "")
-            for item in ((fm.get("pendingUpstream") or {}).get("corruptWoff2") or [])
-            if isinstance(item, dict) and item.get("file")
-        }
-        for pname in sorted(pending):
-            if not pname.strip() or Path(pname).is_absolute() or ".." in Path(pname).parts or "\\" in pname:
-                findings.append(f"docs/brand/fonts/{pname}: invalid pendingUpstream path")
+        pending: set[str] = set()
+        for item in ((fm.get("pendingUpstream") or {}).get("corruptWoff2") or []):
+            if not isinstance(item, dict) or not item.get("file"):
                 continue
-            ppath = fonts_dir / pname
-            if ppath.is_symlink() or ppath.exists():
-                findings.append(f"docs/brand/fonts/{pname}: corrupt pendingUpstream asset must not be committed")
+            ppath, err, norm = _validate_font_rel(item.get("file"))
+            if err:
+                findings.append(err)
+                continue
+            pending.add(norm)
+            if ppath is not None and (ppath.is_symlink() or ppath.exists()):
+                findings.append(f"docs/brand/fonts/{norm}: corrupt pendingUpstream asset must not be committed")
         for font in fm.get("fonts") or []:
             woff = font.get("woff2") if isinstance(font, dict) else None
             if not isinstance(woff, dict):
                 continue
-            fname = str(woff.get("file") or "").strip()
-            if not fname or Path(fname).is_absolute() or ".." in Path(fname).parts or "\\" in fname:
-                findings.append(f"docs/brand/fonts/{fname}: invalid font path")
+            fpath, err, norm = _validate_font_rel(woff.get("file"))
+            if err or fpath is None:
+                findings.append(err or "docs/brand/fonts/: invalid font path")
                 continue
-            fpath = fonts_dir / fname
-            if fpath.is_symlink():
-                findings.append(f"docs/brand/fonts/{fname}: symlink font asset rejected")
-                continue
-            if not fpath.resolve(strict=False).is_relative_to(fonts_root):
-                findings.append(f"docs/brand/fonts/{fname}: font path escapes docs/brand/fonts")
-                continue
-            if fname in pending:
-                if fpath.exists():
-                    findings.append(f"docs/brand/fonts/{fname}: corrupt pendingUpstream asset must not be committed")
+            if norm in pending:
+                if fpath.is_symlink() or fpath.exists():
+                    findings.append(f"docs/brand/fonts/{norm}: corrupt pendingUpstream asset must not be committed")
                 continue
             if not fpath.is_file():
-                findings.append(f"docs/brand/fonts/{fname}: missing valid woff2 font asset")
+                findings.append(f"docs/brand/fonts/{norm}: missing valid woff2 font asset")
                 continue
             raw = fpath.read_bytes()
-            if len(raw) < 44 or raw[:4] != b"wOF2" or _struct.unpack(">I", raw[8:12])[0] != len(raw):
-                findings.append(f"docs/brand/fonts/{fname}: invalid woff2 magic or header length")
+            if len(raw) < 48 or raw[:4] != b"wOF2" or _struct.unpack(">I", raw[8:12])[0] != len(raw):
+                findings.append(f"docs/brand/fonts/{norm}: invalid woff2 magic or header length")
                 continue
             if len(raw) != woff.get("bytes") or hashlib.sha256(raw).hexdigest() != woff.get("sha256"):
-                findings.append(f"docs/brand/fonts/{fname}: size/sha256 mismatch against manifest")
+                findings.append(f"docs/brand/fonts/{norm}: size/sha256 mismatch against manifest")
     for lockup_name in ("chaos-engine-lockup-light.svg", "chaos-engine-lockup-dark.svg"):
         lp = brand_dir / lockup_name
         if lp.is_file():
             try:
                 aria = ET.fromstring(lp.read_text(encoding="utf-8")).attrib.get("aria-label", "")
-            except ET.ParseError as exc:
+            except (UnicodeError, ET.ParseError) as exc:
                 findings.append(f"docs/brand/{lockup_name}: malformed SVG ({exc})")
                 continue
             if aria != "Chaos Engine":

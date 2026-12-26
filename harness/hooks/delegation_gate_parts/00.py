@@ -111,13 +111,21 @@ _FREE_COMMAND = re.compile(
     re.IGNORECASE,
 )
 _REVIEW_TEXT = re.compile(r"adversarial review", re.IGNORECASE)
+_REVIEW_VERDICT_REQ = re.compile(r"\b(?:emit|return|give|output)\b[^.;,\n]{0,30}\bverdict\b", re.IGNORECASE)
 _REVIEW_META_MENTION = re.compile(
-    r"\b(?:prepare|build|draft|send|include|attach|provide)\b[^.;,\n]{0,45}\badversarial review\b"
-    r"|\b(?:dispatch|schedule|trigger|await|wait for|pass|run)\b[^.;,\n]{0,35}\badversarial review\b[^.;,\n]{0,25}\b(?:after|once|when|next|later)\b"
-    r"|\bfor\s+(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial review\b",
+    r"\b(?:prepare|build|draft|assemble|package)\s+(?:(?:a|the)\s+)?(?:packet|handoff|brief|bundle|summary|context|evidence|manifest|checklist)\s+for\s+(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial review\b"
+    r"|\b(?:await|wait for)\s+(?:(?:a|the)\s+)?(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial review\b"
+    r"|\b(?:dispatch|schedule|trigger)\s+(?:(?:a|the)\s+)?(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial review\s+(?:after|once|when|next|later)\b",
     re.IGNORECASE,
 )
+def _raw_strings(obj: object) -> str:
+    if isinstance(obj, str): return obj
+    if isinstance(obj, dict): return "\n".join(_raw_strings(v) for v in obj.values())
+    if isinstance(obj, (list, tuple)): return "\n".join(_raw_strings(v) for v in obj)
+    return ""
 def _is_non_review_meta_mention(text: str) -> bool:
+    if _REVIEW_VERDICT_REQ.search(text):
+        return False
     matches = list(_REVIEW_TEXT.finditer(text))
     if not matches:
         return False
@@ -772,8 +780,9 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
         explicit_kind = _explicit_subagent_type(tool_input).casefold()
         kind_all = _subagent_type_blob(tool_input)
         text = _blob(tool_input)
+        raw_text = _raw_strings(tool_input)
         reviewer = _REVIEW_TYPE.search(kind_all) is not None
-        adversarial = _REVIEW_TEXT.search(text) is not None
+        adversarial = _REVIEW_TEXT.search(raw_text) is not None or _REVIEW_TEXT.search(text) is not None
         is_worker = _WORKER_TYPE.search(kind_all) is not None or _MICRO_WORKER.search(kind_all) is not None
         readonly_consult = not is_worker and (
             _CONSULT_TYPE.search(kind_all) is not None or _READ_ONLY_TEXT.search(text) is not None or _explicit_readonly_flag(tool_input)
@@ -786,7 +795,7 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
             return "review"
         if reviewer and not _review_instruction(_prompt_only(tool_input, text)):
             return "review"
-        if adversarial and not _is_non_review_meta_mention(text) and not _review_instruction(_prompt_only(tool_input, text)):
+        if adversarial and not _is_non_review_meta_mention(raw_text) and not _review_instruction(_prompt_only(tool_input, text)):
             return "review"
         if readonly_consult and not _review_instruction(_prompt_only(tool_input, text)):
             return None
