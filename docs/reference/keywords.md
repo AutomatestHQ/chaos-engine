@@ -21,12 +21,12 @@ Code means a hook or parser matches the phrase. Prose means only the linked inst
 | `deliver`, `babysit`, `keep the work going` | Keep going until the in-scope work is merged or a named HALT. | prose | deliver | [owner](../../harness/references/execution-workflows.md#L1) |
 | `do not merge` | Counts as out of scope from the owner, not inside a delegated brief. | code | do not merge | [owner](../../harness/hooks/guard_parts/00.py#L274) |
 | `ICM this` | Routes to the advisory ICM workspace architect. | prose | ICM this | [owner](../../harness/runtime/harness_index.py#L161) |
-| `normal mode` | Turns off both companion cards for this session. | code | normal mode | [owner](../../harness/hooks/lifecycle.py#L229) |
+| `normal mode` | Turns off both companion cards for this session. | code | normal mode | [owner](../../harness/hooks/lifecycle.py#L234) |
 | `out of scope`, `do not watch`, `do not babysit`, `don't watch` | Marks a named pull request out of scope for babysit. | code | out of scope | [owner](../../harness/hooks/guard_parts/00.py#L266) |
 | `proceed unattended`, `follow up every` | Enables adaptive follow-up by the process owner. | prose | proceed unattended | [owner](../../harness/references/process-owner-scrum-master.md#L1) |
 | `explicit status request` | Forces a fresh poll of every registered agent. | prose | explicit status request | [owner](../../harness/references/execution-workflows.md#L1) |
-| `stop caveman` | Turns off the Caveman card for this session. | code | stop caveman | [owner](../../harness/hooks/lifecycle.py#L232) |
-| `stop ponytail` | Turns off the Ponytail card for this session. | code | stop ponytail | [owner](../../harness/hooks/lifecycle.py#L234) |
+| `stop caveman` | Turns off the Caveman card for this session. | code | stop caveman | [owner](../../harness/hooks/lifecycle.py#L237) |
+| `stop ponytail` | Turns off the Ponytail card for this session. | code | stop ponytail | [owner](../../harness/hooks/lifecycle.py#L239) |
 | `supersede` | Open one replacing pull request per the kanban rule. | prose | supersede | [owner](../../harness/skills/kanban/SKILL.md#L1) |
 | `tool.py entry` | Hookless bots pass a stop phrase to entry to drop companions. | code | tool.py entry stop caveman | [owner](../../harness/tool.py#L486) |
 | `work as orchestrator`, `parallelize` | Selects orchestrated mode. With parallelize, selects parallel implementers. | prose | work as orchestrator | [owner](../../harness/references/execution-workflows.md#L1) |
@@ -51,7 +51,7 @@ Code means a hook or parser matches the phrase. Prose means only the linked inst
 | Keyword | What it does | Enforced by | Example | Source |
 | --- | --- | --- | --- | --- |
 | `radio silence`, `CHAOS_RADIO_SILENCE` | Blocks owner-visible status and routes status to the orchestrator. | code | radio silence | [owner](../../harness/runtime/radio_silence.py#L7) |
-| `one file`, `one module`, `public contract`, `ultra-lean`, `lean`, `ultra_lean`, `balanced`, `default`, `deep` | Triage depth selects a plan size and a token-budget mode. | code | one file | [owner](../../harness/hooks/lifecycle.py#L38) |
+| `one file`, `one module`, `public contract`, `ultra-lean`, `lean`, `ultra_lean`, `balanced`, `default`, `deep` | Triage depth selects a plan size and a token-budget mode. | code | one file | [owner](../../harness/hooks/lifecycle.py#L50) |
 
 ## Markers and tokens agents write
 

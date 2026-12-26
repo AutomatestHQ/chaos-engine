@@ -433,6 +433,7 @@ def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: f
     if cooldown_s <= 0 or not rows:
         return rows
     vkey = safe_session_id(viewer) or "default"
+    exp_vkey = "exp/" + ((vkey.split(":agent:", 1)[0] or vkey) if ":agent:" in vkey else vkey)
     cpath = sessions_dir(root) / ".stall-alerts.json"
     with _try_lock(sessions_dir(root) / ".stall-alerts.lock", root) as got_lock:
         if not got_lock:
@@ -458,18 +459,23 @@ def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: f
             if kept:
                 cleaned[vk] = kept
         changed = cleaned != state
-        bucket = dict(cleaned.get(vkey) or {})
         emit: list[dict] = []
         for r in rows:
             csid = str(r.get("session_id") or "")
+            is_exp = bool(r.get("expired"))
+            tkey = exp_vkey if is_exp else vkey
+            bucket = cleaned.get(tkey)
+            if bucket is None:
+                bucket = {}
             prev = bucket.get(csid)
-            if r.get("expired"):
+            if is_exp:
                 ev_at = _finite_float(r.get("last_event_at"))
                 if ev_at is None:
                     ev_at = 0.0
                 if isinstance(prev, dict) and _finite_float(prev.get("expired_event_at")) == ev_at:
                     continue
                 bucket[csid] = {"at": ts, "expired_event_at": ev_at}
+                cleaned[tkey] = bucket
                 emit.append(r)
                 changed = True
                 continue
@@ -477,10 +483,9 @@ def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: f
             if last is not None and (ts - last) < cooldown_s:
                 continue
             bucket[csid] = ts
+            cleaned[tkey] = bucket
             emit.append(r)
             changed = True
-        if bucket:
-            cleaned[vkey] = bucket
         if changed:
             _atomic_write_json(cpath, _bound_alert_state(cleaned), root)
         return emit

@@ -290,7 +290,8 @@ def _validate_guided_choice(args: argparse.Namespace) -> dict[str, str] | None:
  return None
 def _guided_pin(args: argparse.Namespace) -> tuple[Path, str]:
  """Resolve a 40-hex pin. The string HEAD is refused."""
- raw_source = getattr(args, "source", None)
+ raw_source_val = getattr(args, "source", None)
+ raw_source = (str(raw_source_val).strip() or None) if raw_source_val is not None else None
  if raw_source is not None:
   _reject_url_install_source(raw_source)
  source = normalize_install_source(
@@ -303,6 +304,8 @@ def _guided_pin(args: argparse.Namespace) -> tuple[Path, str]:
   resolved = detect_full_commit(source)
   if resolved is None:
    raise ValueError("pin-required")
+  import runtime.upgrade_manifest as _um
+  _um.check_payload_source_commit(source, resolved)
   return source, resolved
  lowered = str(commit).strip().casefold()
  resolved = lowered if COMMIT_PATTERN.fullmatch(lowered) else resolve_commit_sha(lowered, cwd=source)
@@ -326,6 +329,8 @@ def _guided_pin(args: argparse.Namespace) -> tuple[Path, str]:
     raise ValueError(f"source-status-failed: {toplevel} ({st_proc.stderr.strip() or 'status failed'})")
    if st_proc.stdout.strip():
     raise ValueError(f"source-tree-dirty: {toplevel} has uncommitted changes (pass --allow-dirty to override)")
+ import runtime.upgrade_manifest as _um
+ _um.check_payload_source_commit(source, resolved)
  return source, resolved
 def _write_guided_selection(project: Path, role: str, tool: str) -> None:
  path = project / GUIDED_STATE
@@ -675,7 +680,7 @@ def _run_guided_upgrade(
   consumer.write_exclude(project, load_installed_controller(target, "hosts").managed_paths())
  payload: dict[str, object] = {"status": "installed", "root": str(target), "commit": commit}
  if getattr(args, "_user_scope_also", False):
-  user = _install_user_scope(args)
+  user = _install_user_scope(args, _pinned=(source, commit))
   payload["userLayer"] = user.get("status")
   _attach_stale_watchers(payload, project, user, commit)
  names = _contract_blockers(project)

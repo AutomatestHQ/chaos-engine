@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
@@ -134,17 +135,19 @@ def _gh_json(args: list[str], *, json_flag: bool = True) -> tuple[dict | None, s
     except (json.JSONDecodeError, TypeError):
         return None, result.stdout
 
-def _fetch_head_sha(pr_number: str) -> str | None:
+def _fetch_head_sha(pr_number: str, *, repo: str = "") -> str | None:
     """Return the current head SHA for the given PR number."""
-    data, err = _gh_json(["pr", "view", pr_number, "--json", "headRefOid"])
+    args = ["pr", "view", pr_number, *(["--repo", repo] if repo else []), "--json", "headRefOid"]
+    data, err = _gh_json(args)
     if data is None or err:
         return None
     return data.get("headRefOid")
 
-def _fetch_checks(pr_number: str) -> list[dict] | None:
+def _fetch_checks(pr_number: str, *, repo: str = "") -> list[dict] | None:
     """Return the check-run list for the PR's current head, or ``None`` on fetch failure."""
+    args = ["pr", "checks", pr_number, *(["--repo", repo] if repo else []), "--json", "name,state,bucket"]
     data, err = _gh_json(
-        ["pr", "checks", pr_number, "--json", "name,state,bucket"],
+        args,
         json_flag=False,
     )
     if data is None or err:
@@ -161,27 +164,28 @@ def _fetch_checks(pr_number: str) -> list[dict] | None:
         })
     return checks
 
-def _is_merged(pr_number: str) -> bool:
+def _is_merged(pr_number: str, *, repo: str = "") -> bool:
     """Return True when the PR has been merged."""
-    data, err = _gh_json(["pr", "view", pr_number, "--json", "isMerged"])
+    args = ["pr", "view", pr_number, *(["--repo", repo] if repo else []), "--json", "isMerged"]
+    data, err = _gh_json(args)
     if data is None or err:
         return False
     return bool(data.get("isMerged"))
 
-def _fetch_run_state(run_id: str) -> dict | None:
+def _fetch_run_state(run_id: str, *, repo: str = "") -> dict | None:
     """Return ``{status, conclusion, headSha}`` for a workflow run ID, or None on error."""
-    data, err = _gh_json(["run", "view", str(run_id), "--json", "status,conclusion,headSha"])
+    args = ["run", "view", str(run_id), *(["--repo", repo] if repo else []), "--json", "status,conclusion,headSha"]
+    data, err = _gh_json(args)
     if not isinstance(data, dict) or err:
         return None
     return data
 
-def _fetch_active_runs_for_sha(head_sha: str | None) -> list[dict]:
+def _fetch_active_runs_for_sha(head_sha: str | None, *, repo: str = "") -> list[dict]:
     """Return active workflow runs matching ``head_sha`` (empty list if unavailable)."""
     if not head_sha:
         return []
-    data, err = _gh_json(
-        ["run", "list", "--commit", str(head_sha), "--json", "databaseId,status,conclusion"],
-    )
+    args = ["run", "list", *(["--repo", repo] if repo else []), "--commit", str(head_sha), "--json", "databaseId,status,conclusion"]
+    data, err = _gh_json(args)
     if not isinstance(data, list) or err:
         return []
     return [
@@ -196,6 +200,8 @@ def _evaluate_rerun_gate(
     waited_seconds: int,
     grace_seconds: int,
     head_sha: str | None = None,
+    *,
+    repo: str = "",
 ) -> tuple[bool, str | None, bool]:
     """Check whether any watched rerun is still propagating, active, or failed.
 
@@ -205,7 +211,7 @@ def _evaluate_rerun_gate(
     phase_override: str | None = None
     rerun_failed = False
     for rid in rerun_ids:
-        info = _fetch_run_state(rid)
+        info = _fetch_run_state(rid, repo=repo)
         if info is None:
             if waited_seconds < grace_seconds:
                 still_waiting = True
@@ -241,6 +247,7 @@ def main(
         description="Watch a PR's required checks until they go green.",
     )
     parser.add_argument("--pr", required=True, help="Pull-request number")
+    parser.add_argument("--repo", default="", help="Optional OWNER/REPO passed through to gh commands.")
     parser.add_argument(
         "--until-merged", action="store_true", default=False,
         help="Exit 0 only when the PR is merged (after checks go green).",
@@ -304,8 +311,24 @@ def main(
     if args.fast_red_polls < 0:
         raise ValueError("fast-red-polls must be non-negative")
 
-    max_polls = _max_polls if _max_polls is not None else default_max_polls(args.interval)
+    deadline_seconds = SLOWEST_REQUIRED_CHECK_MINUTES * 60
+    adaptive_deadline = _max_polls is None and bool(args.adaptive)
+    max_polls = (
+        _max_polls
+        if _max_polls is not None
+        else (10000 if adaptive_deadline else default_max_polls(args.interval))
+    )
     pr_number = str(args.pr)
+    repo = str(args.repo or "").strip()
+    if repo:
+        parts = repo.split("/")
+        if (
+            len(parts) != 2
+            or any(seg in {".", ".."} or re.fullmatch(r"[A-Za-z0-9._][A-Za-z0-9._-]*", seg) is None for seg in parts)
+        ):
+            raise ValueError(f"invalid --repo {repo!r}; expected OWNER/REPO")
+    start_mono = time.monotonic()
+    elapsed_sleep = 0.0
     seen_sha: str | None = None
     last_nonempty_sha: str | None = None
     was_green = False
@@ -323,10 +346,10 @@ def main(
 
     for _poll in range(1, max_polls + 1):
         # Check merge status first when --until-merged is set
-        if args.until_merged and _is_merged(pr_number):
+        if args.until_merged and _is_merged(pr_number, repo=repo):
             return 0
 
-        head_sha = _fetch_head_sha(pr_number)
+        head_sha = _fetch_head_sha(pr_number, repo=repo)
         if head_sha != seen_sha:
             settled_red_polls = 0
             terminal_red_polls = 0
@@ -334,7 +357,7 @@ def main(
             last_nonempty_sha = head_sha
             fetch_retry_elapsed = 0
             fetch_retry_attempt = 0
-        checks = _fetch_checks(pr_number)
+        checks = _fetch_checks(pr_number, repo=repo)
 
         # Retry transient gh fetch errors/timeouts and initial empty check lists within grace.
         if checks is None or checks == []:
@@ -351,7 +374,21 @@ def main(
                     f"FETCH_RETRY pr={pr_number} head={head_sha}{reason_tag} attempt={fetch_retry_attempt} wait={delay}s",
                     file=sys.stderr,
                 )
+                if adaptive_deadline:
+                    rem = deadline_seconds - max(time.monotonic() - start_mono, elapsed_sleep)
+                    if rem <= 0:
+                        if checks is None:
+                            print(f"FETCH_FAIL pr={pr_number} head={head_sha}", file=sys.stderr)
+                            return 1
+                        break
+                    delay = min(delay, rem)
                 sleep_fn(delay)
+                elapsed_sleep += delay
+                if adaptive_deadline and max(time.monotonic() - start_mono, elapsed_sleep) >= deadline_seconds:
+                    if checks is None:
+                        print(f"FETCH_FAIL pr={pr_number} head={head_sha}", file=sys.stderr)
+                        return 1
+                    break
                 continue
             if checks is None:
                 print(f"FETCH_FAIL pr={pr_number} head={head_sha}", file=sys.stderr)
@@ -378,6 +415,7 @@ def main(
                 waited_after_rerun_seconds,
                 args.rerun_grace_seconds,
                 head_sha=head_sha,
+                repo=repo,
             )
             if rerun_failed:
                 print(
@@ -396,7 +434,7 @@ def main(
                 is_green = False
                 phase = "queued"
             else:
-                active_runs = _fetch_active_runs_for_sha(head_sha)
+                active_runs = _fetch_active_runs_for_sha(head_sha, repo=repo)
                 if active_runs:
                     is_green = False
                     statuses = {str(r.get("status") or "").strip().casefold() for r in active_runs}
@@ -411,7 +449,7 @@ def main(
             terminal_failure = _has_terminal_failure(checks)
             active_pending = phase != "idle"
             if phase == "idle" and head_sha is not None:
-                active_runs = _fetch_active_runs_for_sha(head_sha)
+                active_runs = _fetch_active_runs_for_sha(head_sha, repo=repo)
                 if active_runs:
                     settled_red_polls = 0
                     active_pending = True
@@ -458,15 +496,31 @@ def main(
                 )
             was_green = True
             if args.until_merged:
+                if adaptive_deadline:
+                    rem = deadline_seconds - max(time.monotonic() - start_mono, elapsed_sleep)
+                    if rem <= 0:
+                        break
+                    seconds = min(seconds, rem)
                 sleep_fn(seconds)
+                elapsed_sleep += seconds
+                if adaptive_deadline and max(time.monotonic() - start_mono, elapsed_sleep) >= deadline_seconds:
+                    break
                 continue
             return 0
         else:
             was_green = False
 
+        if adaptive_deadline:
+            rem = deadline_seconds - max(time.monotonic() - start_mono, elapsed_sleep)
+            if rem <= 0:
+                break
+            seconds = min(seconds, rem)
         sleep_fn(seconds)
+        elapsed_sleep += seconds
         if rerun_waiting:
             waited_after_rerun_seconds += seconds
+        if adaptive_deadline and max(time.monotonic() - start_mono, elapsed_sleep) >= deadline_seconds:
+            break
 
     # Exhausted polls without going green
     if args.until_merged:

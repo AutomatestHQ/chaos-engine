@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Retrospective distillation and stale store refresh (`#968`).
 - Guard, retrieve, and store isolation fixes (`#969`).
 
+## 2.20261226.14 - 2026-12-26
+
+- **Installer P0 (`#1331`):** Fail closed on `upgrade --scope user --commit <SHA>` without `--source` from non-git sources and on mismatched `payload/<A>` -> `<B>`; flag 40-hex receipt `source` payload != `commit` in `doctor_user_scope` / `status --scope user`.
+- **PDCA-1 RSI (`#1328`):** Add `--repo` and adaptive wall-clock deadline to `watch_pr_checks.py`; run `validate_chaos_engine_readme.py --check` and `overlay_pre_push.py --skill-doc` in `pre-pr`; refresh `keywords.json` `code_refs`; tighten `_WORK_GITHUB_RE` and negated prose filtering; deduplicate expired `[ce-stall-alert]` rows by session-tree root; isolate `architect_intake` import in `test_anti_hang_guards.py`; move `__main__` guard to EOF in `test_chaos_engine_identity_companions_5803.py`.
+
 ## 2.20261226.13 - 2026-12-26
 
 - **IGN-CAL (`#1320`):** Align `VERSION`, `_EMBEDDED_VERSION`, `package.json`, `overview.md`, and plugin docs to `2.20261226.13`; add `RELEASE_META.json` stamping and `target_commitish` update-nag suppression; install `chaos-engine` alias shim alongside `chaosengine-harness`; preserve Tier-4 Caliber v2.0 detection under piped stdin via `CHAOS_ENGINE_FORCE_TTY=1` (suppressed on `--quiet`/`--json`); reuse verified `CHAOS_ENGINE_STAGE_DIR` tarball extract; wrap `install.sh` sunset notice to `<= 52` cols in Space-Separated Title Case; add `has_sixel_raster()` guard; update 8 golden snapshots and `docs/agents/reference.md` / `llms.txt` / `docs/source-inventory.md`.

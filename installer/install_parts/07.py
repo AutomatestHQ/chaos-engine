@@ -1618,7 +1618,7 @@ def _snapshot_ce_project_entries(project: Path, *, exclude_home_hosts: bool = Fa
     return snap
 
 
-def _install_user_scope(args, *, defer_cleanup: bool = False, progress_cb=None) -> dict[str, object]:
+def _install_user_scope(args, *, defer_cleanup: bool = False, progress_cb=None, _pinned: tuple[Path, str] | None = None) -> dict[str, object]:
     import runtime.user_layer as user_layer
     project = Path(args.project)
     home = user_layer.user_home()
@@ -1632,12 +1632,36 @@ def _install_user_scope(args, *, defer_cleanup: bool = False, progress_cb=None) 
     env_uhooks = os.environ.get("CHAOS_ENGINE_USER_HOOKS", "").strip()
     user_hooks_arg = raw_uhooks if raw_uhooks else ([env_uhooks] if env_uhooks else user_layer._UNSET)
     keep_edits = not (bool(getattr(args, "overwrite_edits", False)) or os.environ.get("CHAOS_ENGINE_OVERWRITE_EDITS") == "1")
+    if _pinned is not None:
+        source, commit = _pinned
+    else:
+        raw_source_val = getattr(args, "source", None)
+        raw_source = (str(raw_source_val).strip() or None) if raw_source_val is not None else None
+        source = Path(raw_source) if raw_source is not None else checkout_root()
+        if getattr(args, "command", None) == "upgrade":
+            raw_commit = str(getattr(args, "commit", None) or "").strip()
+            is_git_src = any((p / ".git").exists() for p in (source, *source.parents))
+            if raw_source is None and raw_commit and not is_git_src:
+                raise ValueError(
+                    f"source-required: upgrade --scope user --commit {raw_commit} requires --source "
+                    f"<checkout-at-{raw_commit}> (refusing to copy non-git source {source})"
+                )
+            if raw_commit:
+                source, commit = _guided_pin(args)
+            else:
+                detected_src = detect_full_commit(source)
+                if not detected_src:
+                    raise ValueError(f"pin-required: upgrade --scope user requires --commit <40-hex> for non-git source {source}")
+                commit = detected_src
+        else:
+            commit = _user_layer_commit(args)
+    user_layer.check_payload_source_commit(source, commit)
     try:
         result = user_layer.install_user_layer(
             home=home,
             project=project,
-            source=Path(getattr(args, "source", None) or checkout_root()),
-            commit=_user_layer_commit(args),
+            source=source,
+            commit=commit,
             hosts=getattr(args, "user_hosts", None),
             hooks=not getattr(args, "no_user_hooks", False),
             user_hooks=user_hooks_arg,
