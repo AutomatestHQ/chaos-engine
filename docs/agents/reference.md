@@ -121,10 +121,10 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_CONTROL_HTTP_URL`|user|value|`unset`|Optional lo…|[owner](../../addons/chaos-control-playbooks/scripts/chaos_ctl.py#L39)|
 |`CHAOS_DELETE_SHELL_TIMEOUT_S`|user|value|`60`|Timeout in…|[owner](../../harness/runtime/delete_guard_parts/03.py#L1538)|
 |`CHAOS_ENGINE_ADDON_PATHS`|user|value|`unset`|Search path…|[owner](../../harness/runtime/addon_catalog.py#L25)|
-|`CHAOS_ENGINE_ALLOW_DOWNGRADE`|user|opt-in|`0`|Allow insta…|[owner](../../installer/bootstrap_parts/05.py#L804)|
+|`CHAOS_ENGINE_ALLOW_DOWNGRADE`|user|opt-in|`0`|Allow insta…|[owner](../../installer/bootstrap_parts/05.py#L806)|
 |`CHAOS_ENGINE_ALLOW_LINKED_WORKTREE`|user|value|`unset`|Set to 1 to…|[owner](../../installer/install_parts/06.py#L63)|
 |`CHAOS_ENGINE_ALLOW_MISSING_EVAL`|user|opt-out|`unset`|Set to 1 to…|[owner](../../harness/runtime/silent_verify.py#L108)|
-|`CHAOS_ENGINE_ALLOW_NON_PROJECT`|user|opt-in|`0`|Allow proje…|[owner](../../installer/bootstrap_parts/05.py#L803)|
+|`CHAOS_ENGINE_ALLOW_NON_PROJECT`|user|opt-in|`0`|Allow proje…|[owner](../../installer/bootstrap_parts/05.py#L805)|
 |`CHAOS_ENGINE_APPLY_UPDATE`|user|value|`unset`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L557)|
 |`CHAOS_ENGINE_BACKUP_MAX_MB`|user|value|`50`|Maximum MiB…|[owner](../../harness/runtime/install_backup.py#L526)|
 |`CHAOS_ENGINE_BUILD_DSL`|user|opt-in|`0`|Build Chaos…|[owner](../../installer/bootstrap_parts/06.py#L570)|
@@ -150,7 +150,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_IDENTITY_POLICY`|user|value|`degrade`|Weak-identi…|[owner](../../harness/hooks/kernel_parts/01.py#L324)|
 |`CHAOS_ENGINE_INSTALL_SCOPE`|user|value|`project`|Host instal…|[owner](../../installer/install_parts/03.py#L1080)|
 |`CHAOS_ENGINE_JSON`|user|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/00.py#L496)|
-|`CHAOS_ENGINE_KEEP_BACKUP`|user|opt-in|`0`|Preserve th…|[owner](../../installer/bootstrap_parts/05.py#L721)|
+|`CHAOS_ENGINE_KEEP_BACKUP`|user|opt-in|`0`|Preserve th…|[owner](../../installer/bootstrap_parts/05.py#L723)|
 |`CHAOS_ENGINE_LEARNING_PREAUTHORIZED`|user|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/session_scratch.py#L531)|
 |`CHAOS_ENGINE_LOCAL_RUNTIME_SERVICE`|user|value|`unset`|Optional pa…|[owner](../../harness/skills/local-runtimes/scripts/local-openai-compat/budget.py#L453)|
 |`CHAOS_ENGINE_LOOPBACK_URL`|user|value|`unset`|Optional lo…|[owner](../../harness/runtime/context_budget.py#L6)|
@@ -163,7 +163,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_NO_OPTIMIZE`|owner|opt-in|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/05.py#L223)|
 |`CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR`|user|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/user_layer.py#L1448)|
 |`CHAOS_ENGINE_ORG_HUB`|user|opt-out|`unset`|Set to off…|[owner](../../harness/runtime/org_lessons_parts/constants.py#L44)|
-|`CHAOS_ENGINE_OVERWRITE_EDITS`|user|opt-in|`0`|Overwrite u…|[owner](../../installer/bootstrap_parts/05.py#L805)|
+|`CHAOS_ENGINE_OVERWRITE_EDITS`|user|opt-in|`0`|Overwrite u…|[owner](../../installer/bootstrap_parts/05.py#L807)|
 |`CHAOS_ENGINE_OWNER_FINISH_GOAL`|user|value|`unset`|Goal string…|[owner](../../harness/runtime/task_ledger.py#L96)|
 |`CHAOS_ENGINE_PLAN_TASK`|user|value|`session`|Delegation…|[owner](../../harness/hooks/delegation_gate_parts/03.py#L109)|
 |`CHAOS_ENGINE_PLATFORM`|user|value|`unset`|Overrides p…|[owner](../../harness/hooks/launch.js#L244)|

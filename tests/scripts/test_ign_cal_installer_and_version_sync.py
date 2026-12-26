@@ -264,6 +264,22 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
             install_backup.check_project_target(proj, scope="project", requested_commit=same, requested_version="2.20261226.10", home=pathlib.Path(td) / "h", data_root=pathlib.Path(td) / "d")
             with self.assertRaises(install_backup.ProjectCheckError):
                 install_backup.check_project_target(proj, scope="project", requested_commit=other, requested_version="2.20261226.10", home=pathlib.Path(td) / "h", data_root=pathlib.Path(td) / "d")
+            import importlib.util
+            sp = importlib.util.spec_from_file_location("bp_rsv", ROOT / "installer/bootstrap.py")
+            assert sp and sp.loader
+            bp = importlib.util.module_from_spec(sp)
+            sp.loader.exec_module(bp)
+            old_dv = os.environ.get("CHAOS_ENGINE_DERIVED_VERSION")
+            os.environ["CHAOS_ENGINE_DERIVED_VERSION"] = "2.20261226.10"
+            try:
+                self.assertEqual(bp._requested_source_version(core), "2.20261226.13")
+                (core / "VERSION").write_text("2.20261223.22\n", encoding="utf-8")
+                self.assertEqual(bp._requested_source_version(core), "2.20261226.10")
+            finally:
+                if old_dv is None:
+                    os.environ.pop("CHAOS_ENGINE_DERIVED_VERSION", None)
+                else:
+                    os.environ["CHAOS_ENGINE_DERIVED_VERSION"] = old_dv
 
 
 if __name__ == "__main__":
