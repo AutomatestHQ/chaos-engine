@@ -51,13 +51,18 @@
       "skills": [
         "./artcraft-suite",
         "./ast-codemod",
+        "./audio-postprod",
         "./chaos-control-playbooks",
+        "./code-review",
         "./course-studio",
         "./design-cards",
         "./design-qc",
         "./design-skills",
+        "./diagram-studio",
         "./job-search",
+        "./ontology-observability",
         "./owned-channel-comms",
+        "./reel-style-task",
         "./secure-by-design"
       ],
       "license": "MIT",

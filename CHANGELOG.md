@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Retrospective distillation and stale store refresh (`#968`).
 - Guard, retrieve, and store isolation fixes (`#969`).
 
+## 2.20261226.20 - 2026-12-26
+
+- **Consolidated Wave Masters (`#1326`, `#1327`, `#1329`, `#1330`, `#1332`, `#1333`, `#1334`, `#1336`, `#1337`, `#1338`, `#1340`, `#1341`, `#1342`):** Added opt-in `+0 B` L1 clean-room add-on packs and governors: `addons/audio-postprod`, `addons/reel-style-task`, `addons/diagram-studio`, `addons/code-review`, `addons/ontology-observability`, `ovsvoice_persona_and_runtime_governor.py`, `remocn_scene_registry_governor.py`, `youtube_creator_skill_governor.py`, `astryx_agent_design_governor.py`, `motion_director_choreography_governor.py`, `spatial_3d_suite_governor.py`, `cross_device_continuity_governor.py`, and `fleet_mesh_target_router.py`.
+- **Hygiene & Docs:** Registered `ovsvoice_persona_and_runtime_governor.py` in `module-layers.json`, refreshed `docs/source-inventory.md`, synced `SIZE_CAP` to `22,085,632 B`, and kept `always-loaded-budget.json` at `7,083 B` (`+0 B` L1).
+
 ## 2.20261226.14 - 2026-12-26
 
 - **Installer P0 (`#1331`):** Fail closed on `upgrade --scope user --commit <SHA>` without `--source` from non-git sources and on mismatched `payload/<A>` -> `<B>`; flag 40-hex receipt `source` payload != `commit` in `doctor_user_scope` / `status --scope user`.
