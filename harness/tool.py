@@ -1023,9 +1023,11 @@ def stores_command(installed_root: Path, arguments: list[str]) -> int:
     stores = _load_stores(installed_root)
     project, remaining = _resolve_invocation_project(installed_root, arguments)
     action = remaining[0] if remaining else ""
-    if action in HELP_FLAGS or action == "":
-        print("usage: tool.py stores refresh [--if-stale] [--only COMP] [--project DIR] | status | install-schedule")
-        return 0 if action in HELP_FLAGS else 2
+    rest = remaining[1:]
+    usage = "usage: tool.py stores refresh [--if-stale] [--only COMP] [--project DIR] | refresh-registered | status | coverage | prune [--apply] [--dedup] [--max-gib N] [--json] | prune-missing [--apply] [--json] | install-schedule"
+    if action in HELP_FLAGS or action == "" or any(tok in HELP_FLAGS for tok in rest):
+        print(usage)
+        return 0 if (action in HELP_FLAGS or any(tok in HELP_FLAGS for tok in rest)) else 2
     if action == "status":
         fresh, message = stores["graph_freshness"](project)
         print(message)
@@ -1034,18 +1036,31 @@ def stores_command(installed_root: Path, arguments: list[str]) -> int:
         print(stores["install_schedule"](project))
         return 0
     if action == "refresh":
-        rest = remaining[1:]
         only = {p.strip().casefold() for i, t in enumerate(rest) for p in (rest[i + 1] if t == "--only" and i + 1 < len(rest) else t.split("=", 1)[1] if t.startswith("--only=") else "").split(",") if p.strip()}
         return int(stores["refresh"](project, if_stale="--if-stale" in rest, components=only or None))
     if action == "refresh-registered":
         return int(stores["refresh_registered"]())
+    if action == "prune-missing":
+        import json
+        unknown = [tok for tok in rest if tok not in {"--apply", "--json"}]
+        if unknown:
+            print(f"usage: tool.py stores prune-missing [--apply] [--json] (unknown: {unknown[0]})", file=sys.stderr)
+            return 2
+        rep = stores["prune_missing_registered_roots"](apply="--apply" in rest)
+        if "--json" in rest:
+            print(json.dumps(rep, sort_keys=True))
+        else:
+            mode = "apply" if rep["applied"] else "dry-run"
+            print(f"stores prune-missing ({mode}): missing={rep['missing_count']} kept={rep['kept_count']} files_updated={rep['files_updated']} files_would_update={rep['files_would_update']}")
+            for item in rep["missing_roots"][:20]:
+                print(f"  missing: {item}")
+        return 0
     if action == "coverage":
         import json
         print(json.dumps(stores["store_coverage"](project), separators=(",", ":")))
         return 0
     if action == "prune":
         import json, math
-        rest = remaining[1:]
         max_bytes = None
         for i, tok in enumerate(rest):
             raw_gib = None

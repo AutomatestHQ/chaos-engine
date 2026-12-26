@@ -20,14 +20,7 @@ BRIEF = "\n".join(
         "stop conditions: stop if another production file is required",
     ]
 )
-def load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+from tests.support.io_helpers import load_mod as load
 GATE = load("ce_paid_headless_edit_d7", hooks_root(ROOT) / "delegation_gate.py")
 def _brief(root: Path) -> str:
     path = root / "brief.md"

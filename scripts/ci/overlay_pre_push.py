@@ -467,6 +467,9 @@ def _shell_syntax_failures(root: Path) -> list[str]:
             failures.extend(_command_failures(["shellcheck", "-s", "sh", str(script)]))
     failures.extend(_sync_ce_ui_check(root))
     failures.extend(_brand_mark_check(root))
+    caliber = root / "scripts" / "ci" / "check_caliber_brand.py"
+    if caliber.is_file():
+        failures.extend(_command_failures([sys.executable, str(caliber)]))
     return failures
 
 def _markdown_link_failures(root: Path) -> list[str]:

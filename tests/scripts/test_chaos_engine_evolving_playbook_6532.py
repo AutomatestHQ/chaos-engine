@@ -8,13 +8,8 @@ import time
 import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from runtime.repo_layout import installer_entry, references_root, runtime_root  # noqa: E402
-def load(path: pathlib.Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load module from {path}")
- mod = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(mod)
- return mod
+from tests.support.io_helpers import load_path_mod as _lm_load
+load = lambda a, b: _lm_load(a, b, register=False)
 class EvolvingPlaybookTest(unittest.TestCase):
  @classmethod
  def setUpClass(cls):

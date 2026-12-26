@@ -18,11 +18,8 @@ HOOK=hooks_root(ROOT)/"guard.py"
 REFLECTION=hooks_root(ROOT)/"reflection.py"
 JUSTIFICATION=hooks_root(ROOT)/"retrieve_justification.py"
 HIDDEN="import subprocess\ncmd = ['echo', 'hi']\nsubprocess.run(cmd)\nnote = 'rm -rf /'\n"
-def _load(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_mod as _lm__load
+_load = lambda a, b: _lm__load(a, b, register=False)
 def _env(temporary:str)->dict[str,str]:
  return{
 **os.environ,

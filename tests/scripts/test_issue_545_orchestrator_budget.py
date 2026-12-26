@@ -11,14 +11,7 @@ from runtime.repo_layout import runtime_root  # noqa: E402
 CONTEXT_BUDGET = runtime_root(ROOT) / "context_budget.py"
 DEAD_REFERENCE = ROOT / "scripts" / "ci" / "dead_reference.py"
 CI = ROOT / ".github" / "workflows" / "ci.yml"
-def _load(path: Path, name: str):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+from tests.support.io_helpers import load_path_mod as _load
 class Issue545OrchestratorBudgetTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

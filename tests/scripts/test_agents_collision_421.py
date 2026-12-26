@@ -7,13 +7,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
-def load(path: Path, name: str):
-    specification = importlib.util.spec_from_file_location(name, path)
-    if specification is None or specification.loader is None:
-        raise RuntimeError("host controller test module could not be loaded")
-    module = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(module)
-    return module
+from tests.support.io_helpers import load_path_mod as _lm_load
+load = lambda a, b: _lm_load(a, b, register=False)
 class AgentsCollision421Tests(unittest.TestCase):
     def test_agents_collision_rewrites_chaos_plugin_sources(self):
         module = load(HOSTS, "chaos_engine_agents_collision_421")

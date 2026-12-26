@@ -13,11 +13,8 @@ from runtime.repo_layout import hooks_root, skills_root  # noqa: E402
 GUARD_PATH = hooks_root(ROOT) / "guard.py"
 REFLECTION_PATH = hooks_root(ROOT) / "reflection.py"
 SKILL = skills_root(ROOT) / "chaos-engine" / "SKILL.md"
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from tests.support.io_helpers import load_mod as _lm__load
+_load = lambda a, b: _lm__load(a, b, register=False)
 class DeliveryWaste426(unittest.TestCase):
     def setUp(self) -> None:
         self.ledger_root = Path("/tmp") / "ce-426-ledger" / self.id().replace(".", "_")

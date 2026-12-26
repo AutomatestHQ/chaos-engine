@@ -118,6 +118,7 @@ jobs:
           fi
           python3 scripts/ci/sync_ce_ui.py --check
           python3 scripts/ci/render_brand_mark.py --check
+          python3 scripts/ci/check_caliber_brand.py
 
       - name: Markdown relative links
         run: |

@@ -67,6 +67,7 @@ def _git(cwd: Path, *args: str) -> str:
  env["GCM_INTERACTIVE"] = "never"
  env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
  is_network = bool(args and args[0] in {"fetch", "pull", "push", "clone", "ls-remote", "submodule"})
+ is_wt_maint = len(args) >= 2 and args[0] == "worktree" and args[1] in {"remove", "prune"}
  run_kwargs: dict[str, object] = {
   "cwd": cwd,
   "capture_output": True,
@@ -77,6 +78,8 @@ def _git(cwd: Path, *args: str) -> str:
  }
  if is_network:
   run_kwargs["timeout"] = 120
+ elif is_wt_maint:
+  run_kwargs["timeout"] = 30
  try:
   completed = subprocess.run(  # nosec B603 - fixed git argv, no shell.
    [_git_executable(), *args],
@@ -84,7 +87,7 @@ def _git(cwd: Path, *args: str) -> str:
   )
  except subprocess.TimeoutExpired as error:
   subcmd = args[0] if args else "command"
-  raise RuntimeError(f"git {subcmd} timed out after 120s") from error
+  raise RuntimeError(f"git {subcmd} timed out after {run_kwargs['timeout']}s") from error
  if completed.returncode != 0:
   detail = (completed.stderr or completed.stdout or "git failed").strip()
   raise RuntimeError(detail)

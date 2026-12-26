@@ -6,11 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, references_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from tests.support.io_helpers import load_mod as _lm__load
+_load = lambda a, b: _lm__load(a, b, register=False)
 HEADLESS = _load("ce_headless_review_439", runtime_root(ROOT) / "headless_review.py")
 PRE_DONE = _load("ce_pre_done_439", runtime_root(ROOT) / "pre_done_review.py")
 class HeadlessReviewTest(unittest.TestCase):

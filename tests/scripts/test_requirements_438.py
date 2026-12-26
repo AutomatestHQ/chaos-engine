@@ -23,11 +23,8 @@ Q-1: which interface is in scope? (default taken: A-1)
 ## Out of scope
 personas and UX research
 """
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from tests.support.io_helpers import load_mod as _lm__load
+_load = lambda a, b: _lm__load(a, b, register=False)
 REQ = _load("ce_requirements_438", runtime_root(ROOT) / "requirements_file.py")
 PRE_DONE = _load("ce_pre_done_438", runtime_root(ROOT) / "pre_done_review.py")
 class RequirementsLintTest(unittest.TestCase):

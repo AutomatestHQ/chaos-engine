@@ -19,10 +19,10 @@ _IMPORT_SKIP = frozenset(
         "urllib", "uuid", "warnings", "zipfile", "pytest", "yaml",
     }
 )
-# Local store prefixes (.memory/, .mempalace/) and user-scope state (.chaos-engine-user/)
-# are excluded alongside host tool directories during untracked census.
+# Local store prefixes (.memory/, .mempalace/), user-scope state (.chaos-engine-user/),
+# and runtime state (.chaos-engine-state/) are excluded during untracked census.
 _HOST_PREFIXES = (
-    ".grok/", ".memory/", ".mempalace/", ".chaos-engine-user/",
+    ".grok/", ".memory/", ".mempalace/", ".chaos-engine-user/", ".chaos-engine-state/",
     ".agents/", ".claude/", ".codex/", ".cursor/", ".gemini/", ".opencode/",
 )
 PROSE_SKIP = ("link", "frontmatter", "budget", "route", "hygiene")
@@ -234,7 +234,11 @@ def _git_ls_files(root: Path) -> list[str] | None:
 def _walk_files(root: Path) -> list[str]:
     if not root.is_dir():
         return []
-    return [_relative(root, path) for path in root.rglob("*") if path.is_file()]
+    return [
+        relative
+        for path in root.rglob("*")
+        if path.is_file() and not (relative := _relative(root, path)).startswith(_HOST_PREFIXES)
+    ]
 
 def _banned_path(relative: str) -> bool:
     lowered = relative.replace("\\", "/").casefold()

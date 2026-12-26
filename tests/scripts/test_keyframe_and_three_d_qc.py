@@ -7,11 +7,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DS = ROOT / "addons" / "design-qc" / "scripts"
 PKG = DS / "design_qc_pkg"
 
-def _load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec and spec.loader
- mod = importlib.util.module_from_spec(spec); sys.modules[name] = mod; spec.loader.exec_module(mod)
- return mod
+from tests.support.io_helpers import load_path_mod as _load
 
 def _cli(*args: str) -> tuple[int, dict]:
  p = subprocess.run([sys.executable, str(DS / "design_qc.py"), *args], capture_output=True, text=True, check=False)

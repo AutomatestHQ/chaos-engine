@@ -1237,7 +1237,11 @@ def check(
     try:
         git_cleanup_reason = _git_session_cleanup_reason(command, cwd or project)
         if git_cleanup_reason:
-            return f"Delete guard (#489): {git_cleanup_reason}", []
+            return (
+                f"Delete guard (#489): {git_cleanup_reason}. "
+                "Commit/clean or merge the worktree/branch first (for individual files, "
+                "run `tool.py delete-check --request-code <explicit paths>` and ask the owner to paste the one-time code back in chat)."
+            ), []
         try:
             targets = command_targets(command, cwd)
         except Unsure as error:
