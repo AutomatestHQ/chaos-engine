@@ -5,7 +5,7 @@ import shlex
 _G: dict = {}
 _SHELL_META_TOKENS = (">", "|", ";", "&", "$(", "`", "\n", "\r")
 _SAFE_READONLY_SHELL_CMDS = frozenset({
-    "ls", "pwd", "rg", "grep", "cat", "head", "tail", "wc", "which", "true", "echo", "pytest",
+    "ls", "pwd", "rg", "grep", "cat", "head", "tail", "wc", "nl", "which", "true", "echo", "pytest",
 })
 _SAFE_READONLY_GIT_SUBCMDS = frozenset({
     "status", "diff", "log", "show", "branch", "rev-parse", "remote",
@@ -20,12 +20,12 @@ _SHELL_MUTATOR_RE = re.compile(
     r"|python(?:3(?:\.\d+)?)?|node|perl|ruby|pwsh|powershell|unlink|truncate|curl|wget"
     r"|set-content|add-content|out-file|new-item|remove-item)(?![a-z0-9_-])"
     r"|(?:^|[\s;|&/])py(?:\s+-3(?:\.\d+)?)?(?=\s|$)"
-    r"|-(?:delete|exec(?:dir)?|ok(?:dir)?|fprintf?0?|fls)\b|(?:^|\s)sort\b[^\n;|&]*\s(?:-o\b|--output(?:=|\s|$))|git\s+(?:checkout|restore|apply)|open\s*\()",
+    r"|-(?:delete|exec(?:dir)?|ok(?:dir)?|fprintf?0?|fls)\b|(?:^|\s)sort\b[^\n;|&]*\s(?:-o\b|--output(?:=|\s|$))|git\s+(?:checkout|restore|apply)|open\s*\(|\b(?:LD_PRELOAD|LD_LIBRARY_PATH|DYLD_INSERT_LIBRARIES|DYLD_LIBRARY_PATH|BASH_ENV)=)",
     re.IGNORECASE,
 )
 _GIT_GLOBAL_FLAGS = r"(?:\s+(?:-C\s+\S+|-c\s+\S+|--no-pager|--git-dir(?:=\S+|\s+\S+)|--work-tree(?:=\S+|\s+\S+)))*"
 _READONLY_CMD_RE = re.compile(
-    rf"^{_ENV_PREFIX}(?:cd|ls|cat|head|tail|less|wc|grep|egrep|fgrep|rg|jq|sort|uniq|tr|cut|find|stat|printf|true|echo\b"
+    rf"^{_ENV_PREFIX}(?:cd|ls|cat|head|tail|less|wc|nl|grep|egrep|fgrep|rg|jq|sort|uniq|tr|cut|find|stat|printf|true|echo\b"
     rf"|git{_GIT_GLOBAL_FLAGS}\s+(?:status|diff|log|show|rev-parse|branch|ls-files|grep|check-ignore|add|commit|push)"
     r"|gh\s+(?:issue|pr|run|api|repo|workflow|cache)"
     r"|pytest|py\.test"
@@ -79,12 +79,21 @@ def is_safe_readonly_shell_command(command: str) -> bool:
         return len(tokens) >= 3 and tokens[1] == "-m" and tokens[2].casefold() in {"pytest", "unittest"}
     return False
 def has_command_substitution(cmd: str) -> bool:
-    """True when command contains unquoted or double-quoted $(...) or backticks."""
+    """True when command contains unquoted or double-quoted $(...), backticks, or <(...)."""
     in_single = False
+    in_ansic = False
     in_double = False
     i, n = 0, len(cmd)
     while i < n:
         ch = cmd[i]
+        if in_ansic:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == "'":
+                in_ansic = False
+            i += 1
+            continue
         if in_single:
             in_single = ch != "'"
             i += 1
@@ -101,21 +110,33 @@ def has_command_substitution(cmd: str) -> bool:
             if ch == "\\" and i + 1 < n:
                 i += 2
                 continue
+            if ch == "$" and i + 1 < n and cmd[i + 1] == "'":
+                in_ansic = True
+                i += 2
+                continue
             if ch in {"'", '"'}:
                 in_single = ch == "'"
                 in_double = ch == '"'
                 i += 1
                 continue
-        if ch == "`" or (ch == "$" and i + 1 < n and cmd[i + 1] == "(") or (not in_double and ch == "<" and i + 1 < n and cmd[i + 1] == "("):
+        if ch == "`" or (ch == "$" and i + 1 < n and cmd[i + 1] == "(") or (not in_double and ch in {"<", ">"} and i + 1 < n and cmd[i + 1] == "("):
             return True
         i += 1
     return False
 def strip_shell_quotes(cmd: str) -> str:
-    """Replace single- and double-quoted spans with spaces, preserving unquoted shell structure."""
+    """Replace single-, ANSI-C ($'...'), and double-quoted spans with spaces."""
     out: list[str] = []
-    quote, i, n = "", 0, len(cmd)
+    quote, ansic, i, n = "", False, 0, len(cmd)
     while i < n:
         ch = cmd[i]
+        if ansic:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == "'":
+                ansic = False
+            i += 1
+            continue
         if quote:
             if ch == "\\" and quote == '"' and i + 1 < n:
                 i += 2
@@ -128,6 +149,11 @@ def strip_shell_quotes(cmd: str) -> str:
             out.append(" ")
             i += 2
             continue
+        if ch == "$" and i + 1 < n and cmd[i + 1] == "'":
+            ansic = True
+            out.append(" ")
+            i += 2
+            continue
         if ch in {"'", '"'}:
             quote = ch
             out.append(" ")
@@ -137,12 +163,22 @@ def strip_shell_quotes(cmd: str) -> str:
         i += 1
     return "".join(out)
 def split_raw_shell_segments(cmd: str, *, include_pipes: bool = True) -> list[str]:
-    """Split *cmd* on unquoted shell operators while preserving quotes inside segments."""
+    """Split *cmd* on unquoted shell operators while preserving quotes and $'...' escapes."""
     segments: list[str] = []
     buf: list[str] = []
-    quote, i, n = "", 0, len(cmd)
+    quote, ansic, i, n = "", False, 0, len(cmd)
     while i < n:
         ch = cmd[i]
+        if ansic:
+            buf.append(ch)
+            if ch == "\\" and i + 1 < n:
+                buf.append(cmd[i + 1])
+                i += 2
+                continue
+            if ch == "'":
+                ansic = False
+            i += 1
+            continue
         if quote:
             buf.append(ch)
             if ch == "\\" and quote == '"' and i + 1 < n:
@@ -155,6 +191,11 @@ def split_raw_shell_segments(cmd: str, *, include_pipes: bool = True) -> list[st
             continue
         if ch == "\\" and i + 1 < n:
             buf.extend((ch, cmd[i + 1]))
+            i += 2
+            continue
+        if ch == "$" and i + 1 < n and cmd[i + 1] == "'":
+            ansic = True
+            buf.extend((ch, "'"))
             i += 2
             continue
         if ch in {"'", '"'}:
@@ -192,6 +233,147 @@ def split_raw_shell_segments(cmd: str, *, include_pipes: bool = True) -> list[st
 def has_line_continuation(line: str) -> bool:
     stripped = line.rstrip()
     return stripped.endswith("\\") and (len(stripped) - len(stripped.rstrip("\\"))) % 2 == 1
+def _skip_sed_regex_addr(expr: str, pos: int) -> int | None:
+    i, n = pos + 1, len(expr)
+    while i < n:
+        if expr[i] == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if expr[i] == "/":
+            return i + 1
+        i += 1
+    return None
+def _is_readonly_sed_script(expr: str) -> bool:
+    """Linear single-pass parser allowing ONLY read-only ``sed -n`` address + ``p|q|d|=|s///[gp0-9]*``."""
+    if not expr or len(expr) > 1024:
+        return False
+    i, n, cmds = 0, len(expr), 0
+    while i < n:
+        while i < n and expr[i] in " \t;\n":
+            i += 1
+        if i >= n:
+            break
+        # Optional up to 2 addresses separated by ','
+        for addr_idx in range(2):
+            if addr_idx == 1:
+                while i < n and expr[i] in " \t":
+                    i += 1
+                if i < n and expr[i] == ",":
+                    i += 1
+                    while i < n and expr[i] in " \t":
+                        i += 1
+                else:
+                    break
+            if i < n and expr[i] == "/":
+                nxt = _skip_sed_regex_addr(expr, i)
+                if nxt is None:
+                    return False
+                i = nxt
+            elif i < n and expr[i] == "$":
+                i += 1
+            elif i < n and expr[i].isdigit():
+                while i < n and expr[i].isdigit():
+                    i += 1
+            elif addr_idx == 1:
+                return False
+            else:
+                break
+        while i < n and expr[i] in " \t":
+            i += 1
+        if i < n and expr[i] == "!":
+            i += 1
+            while i < n and expr[i] in " \t":
+                i += 1
+        if i >= n:
+            return False
+        op = expr[i]
+        if op in "pqd=":
+            i += 1
+        elif op == "s" and i + 1 < n and expr[i + 1] in "/#|,":
+            delim = expr[i + 1]
+            j, seps = i + 2, 0
+            while j < n and seps < 2:
+                if expr[j] == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if expr[j] == delim:
+                    seps += 1
+                j += 1
+            if seps != 2:
+                return False
+            while j < n and expr[j] in "gp0123456789":
+                j += 1
+            i = j
+        else:
+            return False
+        while i < n and expr[i] in " \t":
+            i += 1
+        if i < n and expr[i] not in ";\n":
+            return False
+        cmds += 1
+    return cmds > 0
+def is_readonly_sed_segment(raw_seg: str) -> bool:
+    """True when *raw_seg* is a strictly read-only ``sed -n`` invocation without ``-i``, ``-f``, or post-script flags."""
+    if not raw_seg or has_command_substitution(raw_seg):
+        return False
+    cleaned = strip_safe_null_redirections(raw_seg)
+    unquoted = strip_shell_quotes(cleaned)
+    if _UNQUOTED_REDIRECT_RE.search(unquoted) or "$'" in raw_seg:
+        return False
+    try:
+        tokens = shlex.split(cleaned)
+    except ValueError:
+        return False
+    if not tokens or tokens[0].rsplit("/", 1)[-1].casefold() != "sed":
+        return False
+    idx = 1
+    quiet = False
+    scripts: list[str] = []
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok == "--":
+            idx += 1
+            break
+        if tok in {"-n", "--quiet", "--silent"}:
+            quiet = True
+            idx += 1
+            continue
+        if tok in {"-E", "-r", "--regexp-extended", "-u", "--unbuffered"}:
+            idx += 1
+            continue
+        if tok in {"-e", "--expression"}:
+            if idx + 1 >= len(tokens):
+                return False
+            scripts.append(tokens[idx + 1])
+            idx += 2
+            continue
+        if tok.startswith("--expression="):
+            scripts.append(tok.split("=", 1)[1])
+            idx += 1
+            continue
+        if tok.startswith("-") and len(tok) > 1:
+            if re.fullmatch(r"-[nEru]+", tok):
+                quiet = quiet or ("n" in tok)
+                idx += 1
+                continue
+            return False
+        break
+    if not quiet:
+        return False
+    if not scripts:
+        if idx >= len(tokens):
+            return False
+        scripts.append(tokens[idx])
+        idx += 1
+    # GNU sed permutes flags after positional scripts/files; reject all remaining flags before `--`.
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok == "--":
+            break
+        if tok.startswith("-") and tok != "-":
+            return False
+        idx += 1
+    return all(_is_readonly_sed_script(expr) for expr in scripts)
 def is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) -> bool:
     """True when shell command is purely read-only / gh metadata / AST-verified python -c."""
     del markers
@@ -212,6 +394,11 @@ def is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) ->
             return False
         seg_has_marker = bool(_G["_policy"]("anti_bypass").match_anti_bypass_marker(seg))
         if _READONLY_CMD_RE.match(seg):
+            if re.match(r"^(?:LD_|DYLD_|PYTHON|GIT_|LESSOPEN|LESSCLOSE|NODE_OPTIONS|EDITOR|PAGER|PATH|HOME|ENV|BASH_ENV|IFS|SHELL|SED)[A-Z0-9_]*=", seg, re.IGNORECASE):
+                return False
+            env_m = re.match(rf"^({_ENV_PREFIX})", seg)
+            if env_m and re.search(r"(?:^|\s)(?:LD_|DYLD_|PYTHON|GIT_|LESSOPEN|LESSCLOSE|NODE_OPTIONS|EDITOR|PAGER|PATH|HOME|ENV|BASH_ENV|IFS|SHELL|SED)[A-Z0-9_]*=", env_m.group(1), re.IGNORECASE):
+                return False
             seg_cmd = re.sub(rf"^{_ENV_PREFIX}", "", seg).casefold()
             if seg_cmd.startswith("find ") and _FIND_MUTATOR_RE.search(seg_cmd):
                 return False
@@ -219,6 +406,8 @@ def is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) ->
                 return False
             if re.match(r"gh\s", seg_cmd) and cmd_has_marker and not _GH_SAFE_QUERY_RE.match(seg_cmd):
                 return False
+            continue
+        if is_readonly_sed_segment(raw_seg):
             continue
         if _INLINE_PY_EXEC_RE.match(seg):
             if seg_has_marker:
