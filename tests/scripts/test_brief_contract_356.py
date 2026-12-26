@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "addons/design-skills/scripts/brief_contract.py"
+SCRIPT = ROOT / "addons/design-qc/scripts/brief_contract.py"
 FIX = ROOT / "tests/fixtures/design-413/brief"
 def canon(texts: list[str], colours: list[str]) -> str:
  raw = json.dumps({"required_hex": colours, "required_texts": texts}, ensure_ascii=False, sort_keys=True, separators=(",", ":"), ).encode()

@@ -7,7 +7,7 @@ import sys
 import zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "addons/design-skills/scripts/deck_audit.py"
+SCRIPT = ROOT / "addons/design-qc/scripts/deck_audit.py"
 ALLOW = ROOT / "tests/fixtures/design-413/deck/allow-ab.json"
 SLIDE_CX, SLIDE_CY = 9144000, 6858000
 def _shape(name: str, x: int, y: int, cx: int, cy: int, text: str, fill: str = "FFFFFF", font: str = "000000", sz: str = "1400", kind: str = "solid") -> str:

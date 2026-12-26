@@ -41,6 +41,6 @@ explainer length, paste then re-verify, Arabic tech code-switch, LESS CSS grid/c
 - Thumbnails, generated stills and post-type slots: [I01](../stills/thumbnails-generated-stills.md).
 - Charts, figures and print: [G01](../dataviz/dataviz-integrity-print.md).
 - Ideas for the three-direction stage: [innovation bank](innovation-bank.md).
-- Motion study: [motionmaxxing map](../research/motionmaxxing-map.md).
-- Checks: [craft_qc.py](../../scripts/craft_qc.py) and [surface_qc.py](../../scripts/surface_qc.py) (loaded by design_qc.py);
-  links: [linkcheck.py](../../scripts/linkcheck.py) (network, run locally).
+- Motion study: [motionmaxxing map](../../../design-qc/references/research/motionmaxxing-map.md).
+- Checks: [craft_qc.py](../../../design-qc/scripts/craft_qc.py) and [surface_qc.py](../../../design-qc/scripts/surface_qc.py) (loaded by design_qc.py);
+  links: [linkcheck.py](../../../design-qc/scripts/linkcheck.py) (network, run locally).

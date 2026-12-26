@@ -66,7 +66,7 @@ extends [D03 web visual direction](../web-visual-direction.md) and
 
 ## Wave-9 Automated Gate (zero-LLM, +0 B L1)
 
-- Run `python3 addons/design-skills/scripts/surface_qc.py detect <path> --sarif` (or `design_qc.py detect <path> --sarif`) for 63 clean-room `P0..P3` rules (`--annotations` emits GitHub Actions workflow commands).
+- Run `python3 addons/design-qc/scripts/surface_qc.py detect <path> --sarif` (or `design_qc.py detect <path> --sarif`) for 63 clean-room `P0..P3` rules (`--annotations` emits GitHub Actions workflow commands).
 - Hierarchical design tokens: pass `--design-root <dir> --page <slug>` to merge base `DESIGN.md` / `design-system/MASTER.md` with `design-system/pages/<slug>.md` (or `pages/<slug>.md`) overrides; keep `PRODUCT.md` beside `DESIGN.md`.
 - 5 production resilience rules (`P1`): `reflow-heading-nowrap` (natural heading reflow), `zoom-200-fixed-clip` (200% zoom zero-clip), `chip-overflow-inoperable` (operable `+n` chip disclosure), `badge-color-only` (color-independent badge semantics), and `motion-cancel-trap` (cancelable animation final-state integrity).
 - Local-only dev-server variant preview must guard behind dev/CSP checks (`csp-dev-variant`).

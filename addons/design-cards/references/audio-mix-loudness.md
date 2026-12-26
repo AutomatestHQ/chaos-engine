@@ -89,4 +89,4 @@ reference conventions `wyzowl/sfx-kit` `v1.0.0 @ 71815349a59fd9aa157fd61fedb2ae8
 5. **Pitch/key-safe adaptation**: `untuned` SFX may varispeed within `adapt.rate`; tuned SFX keep `pitch_preserved: true` when `abs(playback_rate - 1.0) > 0.01` and match `--bgm-key` or set `transpose_semitones`.
 6. **Voiceover pocket & sub-bass guard**: On speech overlap, set `under_voiceover_db` in `[-12.0, -1.0]`; if `sub_bass_db > -18.0`, set `low_shelf_duck_db <= -3.0` (110 Hz shelf).
 7. **Mono fold-down & density**: Stereo correlation `r >= 0.0`, peak `<= -1.0 dBFS`, max `6` hits per 10 s, min same-ID gap `0.5 s`.
-8. **Verify**: `python3 addons/design-skills/scripts/sfx_manifest_qc.py validate manifest.json --wav-root ./sfx --bgm-key "C major pentatonic" --speech-segments vad.json`.
+8. **Verify**: `python3 addons/design-qc/scripts/sfx_manifest_qc.py validate manifest.json --wav-root ./sfx --bgm-key "C major pentatonic" --speech-segments vad.json`.
