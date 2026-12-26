@@ -13,8 +13,8 @@ Hosts: 8 hook-integrated hosts + 2 instruction-only bots = 10 supported host tar
 
 ## Triage
 
-Trivial: 1-line; No plan document. Scoped: 2 opts. Big/Vague: Architect Rephrase→Respec→Replan→Confirm (`ce-plan/v1`).
-1x: `tool.py self-heal`, `tool.py update-check --once`. Sticky task tracker: `plan.pane_mode`, `active-checklist.md`, `tool.py state-path`.
+1-line; No plan document. Scoped: 2 opts. Big: Architect Rephrase→Respec→Replan→Confirm (`ce-plan/v1`).
+1x: `tool.py self-heal`, `tool.py update-check --once`. Sticky task tracker is enabled by default (`plan.pane_mode`, `active-checklist.md`, `tool.py state-path`).
 `tool.py retrieve --store mempalace`, `tool.py brain explain`; record `retrieve: used|skipped(<reason>)` ([brain](../brain-retrieval/SKILL.md), [retrieve-first](../../references/retrieve-first.md)).
 
 ## Implement
