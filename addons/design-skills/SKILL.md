@@ -1,6 +1,6 @@
 ---
 name: design-skills
-description: "Use when a web, image, motion or video task needs one verified design card plus objective QC."
+description: Use when a web/image/motion/video task needs one verified design card plus objective QC.
 permissions: [bash, read, write, env, network]
 ---
 
