@@ -1,9 +1,9 @@
 """Test-design gates, traceability, generated rules, and stale paths (#71)."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import (  # noqa: E402
     evals_experiments_root,
@@ -162,11 +162,7 @@ def test_ai_sut_profile_and_ct_genai_metrics():
     folded = readme.casefold()
     for topic in ("metamorphic", "statistical", "bias", "robustness", "calibrated"):
         assert topic in folded
-    specification = importlib.util.spec_from_file_location("harness_ab_score_71", evals_experiments_root(ROOT) / "harness-ab" / "score.py")
-    if specification is None or specification.loader is None:
-        raise RuntimeError("score.py")
-    score = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(score)
+    score = load_mod('harness_ab_score_71', evals_experiments_root(ROOT) / 'harness-ab' / 'score.py', register=False)
     metrics = score.ct_genai_metrics(
         requirements=[{"id": "FR-1"}, {"id": "FR-2", "negative": True}, {"id": "FR-3", "boundary": True}, ],
         checks=[{"requirement_id": "FR-1"}, {"requirement_id": "FR-2"}, {"requirement_id": "FR-9", "hallucination": True}, ],

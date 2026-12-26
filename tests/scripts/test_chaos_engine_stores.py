@@ -27,25 +27,11 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
  sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import runtime_root,tool_entry # noqa: E402
-from tests.support.io_helpers import _mk,_rt,_wt # noqa: E402
+from tests.support.io_helpers import _mk,_rt,_wt, load_mod# noqa: E402
 STORES=runtime_root(ROOT)/"stores.py"
 TOOL=tool_entry(ROOT)
-def load_stores():
- import importlib.util
- spec=importlib.util.spec_from_file_location("chaos_engine_stores",STORES)
- module=importlib.util.module_from_spec(spec)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {STORES}")
- spec.loader.exec_module(module)
- return module
-def load_tool():
- import importlib.util
- spec=importlib.util.spec_from_file_location("chaos_engine_tool_stores",TOOL)
- module=importlib.util.module_from_spec(spec)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {TOOL}")
- spec.loader.exec_module(module)
- return module
+def load_stores(): return load_mod('chaos_engine_stores', STORES, register=False)
+def load_tool(): return load_mod('chaos_engine_tool_stores', TOOL, register=False)
 class SharedStoreTest(unittest.TestCase):
  def setUp(self):
   self.temporary=tempfile.TemporaryDirectory()
@@ -156,14 +142,10 @@ class SharedStoreTest(unittest.TestCase):
    self.assertFalse((clone/"graphify-out").exists())
    import importlib.util
    dependencies_path=runtime_root(ROOT)/"dependencies.py"
-   spec=importlib.util.spec_from_file_location("chaos_engine_dependencies_stores",dependencies_path)
-   dependencies=importlib.util.module_from_spec(spec)
-   spec.loader.exec_module(dependencies)
+   dependencies = load_mod('chaos_engine_dependencies_stores', dependencies_path, register=False)
    self.assertEqual([str(tool.resolve()),"--version"],dependencies.active_dispatch(clone,"mempalace",["--version"]))
    shim_path=runtime_root(ROOT)/"mempalace_fast_mine.py"
-   shim_spec=importlib.util.spec_from_file_location("chaos_engine_fast_mine_stores",shim_path)
-   shim=importlib.util.module_from_spec(shim_spec)
-   shim_spec.loader.exec_module(shim)
+   shim = load_mod('chaos_engine_fast_mine_stores', shim_path, register=False)
    def original(_collection,source_file,check_mtime=False):
     return source_file==str((self.primary/"source.py").resolve())
    wrapped=shim.wrap_file_already_mined(original)
@@ -300,9 +282,7 @@ class SharedStoreTest(unittest.TestCase):
   self.assertTrue(source.is_file())
  def test_retrieve_reports_graph_freshness_after_a_new_commit(self):
   import importlib.util
-  spec=importlib.util.spec_from_file_location("ce_retrieve_6409",runtime_root(ROOT)/"retrieve.py")
-  retrieve=importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(retrieve)
+  retrieve = load_mod('ce_retrieve_6409', runtime_root(ROOT) / 'retrieve.py', register=False)
   self.assertEqual("absent",retrieve.graph_freshness_field(self.primary)["status"])
   graph_out=self._mk_gout()
   _wt(graph_out/"graph.json","{}\n")
@@ -491,23 +471,11 @@ class SharedStoreTest(unittest.TestCase):
   self.assertFalse(self.stores.schedule_installed(macos_home))
  def test_mcp_args_and_cli_resolver_use_the_same_palace(self):
   import importlib.util
-  hosts_spec=importlib.util.spec_from_file_location("ce_hosts_palace_6248",runtime_root(ROOT)/"hosts.py")
-  if hosts_spec is None or hosts_spec.loader is None:
-   raise AssertionError("cannot load chaos-engine/hosts.py")
-  hosts=importlib.util.module_from_spec(hosts_spec)
-  hosts_spec.loader.exec_module(hosts)
-  deps_spec=importlib.util.spec_from_file_location("ce_deps_palace_6248",runtime_root(ROOT)/"dependencies.py")
-  if deps_spec is None or deps_spec.loader is None:
-   raise AssertionError("cannot load chaos-engine/dependencies.py")
-  deps=importlib.util.module_from_spec(deps_spec)
-  deps_spec.loader.exec_module(deps)
+  hosts = load_mod('ce_hosts_palace_6248', runtime_root(ROOT) / 'hosts.py', register=False)
+  deps = load_mod('ce_deps_palace_6248', runtime_root(ROOT) / 'dependencies.py', register=False)
   canonical=self.stores.resolve_palace(self.linked)
   self.assertEqual(canonical,deps.mempalace_project_palace(self.linked))
-  tool_spec=importlib.util.spec_from_file_location("ce_tool_palace_6248",tool_entry(ROOT))
-  if tool_spec is None or tool_spec.loader is None:
-   raise AssertionError("cannot load chaos-engine/tool.py")
-  tool=importlib.util.module_from_spec(tool_spec)
-  tool_spec.loader.exec_module(tool)
+  tool = load_mod('ce_tool_palace_6248', tool_entry(ROOT), register=False)
   tool_palace=tool._load_stores(ROOT)["resolve_palace"](self.linked)
   self.assertEqual(canonical,tool_palace)
   arguments=hosts.mempalace_mcp_arguments(self.linked)
@@ -610,9 +578,7 @@ class SharedStoreTest(unittest.TestCase):
   self.assertIn("joint=default-fresh-worktree-drift",row["detail"])
   self.assertNotIn("repair --project . --component graphify",row["fixNext"])
   import importlib.util
-  spec=importlib.util.spec_from_file_location("ce_retrieve_534",runtime_root(ROOT)/"retrieve.py")
-  retrieve=importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(retrieve)
+  retrieve = load_mod('ce_retrieve_534', runtime_root(ROOT) / 'retrieve.py', register=False)
   field=retrieve.graph_freshness_field(self.linked)
   self.assertEqual("worktree-drift",field["status"])
   self.assertTrue(field.get("defaultBranchFresh"))
@@ -950,9 +916,7 @@ class StoreIndexAttributionTest(unittest.TestCase):
   node=next(n for n in merged["nodes"] if n["id"]=="docs:"+self.PATHS[0])
   self.assertEqual(self.PATHS[0],node["source_file"])
   import importlib.util
-  spec=importlib.util.spec_from_file_location("ce_retrieve_doc_src",runtime_root(ROOT)/"retrieve.py")
-  retrieve=importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(retrieve)
+  retrieve = load_mod('ce_retrieve_doc_src', runtime_root(ROOT) / 'retrieve.py', register=False)
   line=f"NODE {node['label']} [src={node['source_file']} loc= community=]"
   self.assertEqual([{"path":self.PATHS[0]}],retrieve._structured_hits(line,query="architect"))
  def test_confine_rules_have_no_wildcard_negation_and_git_keeps_only_paths(self):
@@ -1025,9 +989,7 @@ with mod.refresh_lock(Path(sys.argv[2])):
  def test_corrupt_palace_is_quarantined_instead_of_returned_as_hits(self):
   self.database.write_bytes(b"not a database")
   import importlib.util
-  spec=importlib.util.spec_from_file_location("ce_retrieve_7118",runtime_root(ROOT)/"retrieve.py")
-  retrieve=importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(retrieve)
+  retrieve = load_mod('ce_retrieve_7118', runtime_root(ROOT) / 'retrieve.py', register=False)
   project=self.root
   (project/"chaos-engine").mkdir()
   _wt(project/"chaos-engine"/"tool.py","# tool\n")
@@ -1052,9 +1014,7 @@ with mod.refresh_lock(Path(sys.argv[2])):
   self.assertFalse(torn.exists())
 def load_hosts_directory_status(palace:Path)->dict:
  import importlib.util
- spec=importlib.util.spec_from_file_location("ce_hosts_7118",runtime_root(ROOT)/"hosts.py")
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
+ module = load_mod('ce_hosts_7118', runtime_root(ROOT) / 'hosts.py', register=False)
  return module.mempalace_directory_status(palace)
 class StoreHardeningTest(unittest.TestCase):
  """#164 store integrity and OS parity. Each test names shipped behavior."""
@@ -1572,10 +1532,7 @@ class BrainNodeTest(unittest.TestCase):
    self.assertNotEqual("ok",self.stores.sqlite_quick_check(bad_path))
  def test_set_aside_and_ensure_exact_target_allow_quick_check_stamp(self):
   import importlib.util
-  spec=importlib.util.spec_from_file_location("ce_deps_stamp_ci",runtime_root(ROOT)/"dependencies.py")
-  assert spec and spec.loader
-  deps=importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(deps)
+  deps = load_mod('ce_deps_stamp_ci', runtime_root(ROOT) / 'dependencies.py', register=False)
   with tempfile.TemporaryDirectory() as td:
    proj=Path(td)
    palace=proj/".chaos-engine-state"/"mempalace"
@@ -1597,12 +1554,7 @@ class BrainNodeTest(unittest.TestCase):
    self.assertEqual(1800.0,self.stores.store_wall_seconds())
 def load_split():
  return load_split_module("corpus_split")
-def load_split_module(name:str):
- import importlib.util
- spec=importlib.util.spec_from_file_location(f"ce_{name}_ws2",runtime_root(ROOT)/f"{name}.py")
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load_split_module(name: str): return load_mod(f'ce_{name}_ws2', runtime_root(ROOT) / f'{name}.py', register=False)
 if __name__=="__main__":
  unittest.main()
 def test_maybe_spawn_refresh_skips_isolated_mempalace_override(tmp_path:Path,monkeypatch):
@@ -1655,11 +1607,7 @@ def test_ensure_store_snapshot_prunes_orphaned_index_lock(tmp_path:Path,monkeypa
 def test_linked_worktree_drift_allows_edit_while_true_stale_blocks_812(tmp_path:Path)->None:
  import importlib.util
  rj_path=Path(__file__).resolve().parents[2]/"harness"/"hooks"/"retrieve_justification.py"
- spec=importlib.util.spec_from_file_location("ce_rj_812",rj_path)
- assert spec is not None and spec.loader is not None
- rj=importlib.util.module_from_spec(spec)
- sys.modules["ce_rj_812"]=rj
- spec.loader.exec_module(rj)
+ rj = load_mod('ce_rj_812', rj_path)
  proj=tmp_path/"wt"
  proj.mkdir()
  subprocess.run(["git","init","-q","-b","main",str(proj)],check=True)
@@ -1691,11 +1639,7 @@ def test_linked_worktree_drift_allows_edit_while_true_stale_blocks_812(tmp_path:
 def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path:Path,monkeypatch)->None:
  import importlib.util
  st_path=Path(__file__).resolve().parents[2]/"harness"/"runtime"/"stores.py"
- spec=importlib.util.spec_from_file_location("ce_stores_ws4",st_path)
- assert spec is not None and spec.loader is not None
- st=importlib.util.module_from_spec(spec)
- sys.modules["ce_stores_ws4"]=st
- spec.loader.exec_module(st)
+ st = load_mod('ce_stores_ws4', st_path)
  repo=tmp_path/"repo"
  repo.mkdir()
  subprocess.run(["git","init","-q","-b","main",str(repo)],check=True)
@@ -1804,8 +1748,7 @@ def test_934_non_repo_store_dir_graphify_advisory_not_blocking(tmp_path:Path)->N
 class ChaosBrainRuntimeFixesTest(unittest.TestCase):
  def _deps(self,n):
   import importlib.util
-  sp=importlib.util.spec_from_file_location(n,runtime_root(ROOT)/"dependencies.py")
-  m=importlib.util.module_from_spec(sp);sp.loader.exec_module(m);return m
+  m = load_mod(n, runtime_root(ROOT) / 'dependencies.py', register=False)
  def _rec(self,d,exe):
   p=d/".chaos-engine-dependencies.json";_wt(p,json.dumps({"schemaVersion":2,"scope":"user","components":{},"commands":{"memory":str(exe)}}));return p
  def test_active_dispatch_user_scope_receipt_fallback(self):

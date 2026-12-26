@@ -1,7 +1,6 @@
 """Index reuse: nested repositories, incremental by default, relocation reuse."""
 from __future__ import annotations
 import sys
-import importlib.util
 import json
 import os
 import sqlite3
@@ -11,6 +10,7 @@ import unittest.mock
 from contextlib import redirect_stderr
 from io import StringIO
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -19,11 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
-def load_controller():
-    spec = importlib.util.spec_from_file_location("chaos_engine_dependencies_reuse", CONTROLLER)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def load_controller(): return load_mod('chaos_engine_dependencies_reuse', CONTROLLER, register=False)
 def make_palace(palace: Path, drawers: int = 2) -> None:
     palace.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(palace / "sqlite_exact.sqlite3")

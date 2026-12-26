@@ -1,6 +1,5 @@
 """Compact Wave 1/2 tests for #1096 #1097 #1098 #1099 #1100 #1102 #1103 #1104."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import shutil

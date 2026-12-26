@@ -1,6 +1,5 @@
 """#266 pre-rebase tree-diff secret/.gitignore guard and guard.py R8 quote-aware tests."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import shutil

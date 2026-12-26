@@ -5,15 +5,11 @@ import importlib.util
 import sys
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 _DISPATCH_PATH = ROOT / "harness/skills/local-agency/scripts/dispatch.py"
 def _load_dispatch() -> importlib.util.ModuleType:
- spec = importlib.util.spec_from_file_location("ce_dispatch_587", _DISPATCH_PATH)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {_DISPATCH_PATH}")
- mod = importlib.util.module_from_spec(spec)
- sys.modules["ce_dispatch_587"] = mod
- spec.loader.exec_module(mod)
+ mod = load_mod('ce_dispatch_587', _DISPATCH_PATH)
  return mod
 class SmallContextBriefNewlineTests(unittest.TestCase):
  def test_pasted_doc_without_trailing_newline_is_rejected(self):

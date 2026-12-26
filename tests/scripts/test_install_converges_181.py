@@ -1,6 +1,5 @@
 """Issue 181: install leaves a harness tree doctor-clean without a later repair."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess
@@ -10,18 +9,13 @@ import unittest
 from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 from unittest import mock
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, manifest_path  # noqa: E402
 COMMIT = "1" * 40
-def load_install():
- spec = importlib.util.spec_from_file_location("ce_install_converge_181", installer_entry(ROOT, "install.py"))
- module = importlib.util.module_from_spec(spec)
- if spec.loader is None:
-  raise RuntimeError("install.py has no loader")
- spec.loader.exec_module(module)
- return module
+def load_install(): return load_mod('ce_install_converge_181', installer_entry(ROOT, 'install.py'), register=False)
 INSTALL = load_install()
 def _account_controller(specification: dict):
  def install_account(project, _specification, **_kwargs):

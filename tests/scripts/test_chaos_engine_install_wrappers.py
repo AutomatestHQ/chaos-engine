@@ -16,6 +16,7 @@ import unittest.mock as mock
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 import sys
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import install_doc, installer_entry  # noqa: E402
@@ -526,13 +527,7 @@ def shell_visible_path(shell: str, path: Path) -> str:
  raise unittest.SkipTest(f"{shell} cannot see {path}")
 COMMIT_ONE = "1" * 40
 OPENER_COMMITS = [(COMMIT_ONE, "one")]
-def _load_bootstrap():
- specification = importlib.util.spec_from_file_location("issue_527_bootstrap", installer_entry(ROOT, "bootstrap.py"))
- if specification is None or specification.loader is None:
-  raise RuntimeError("bootstrap test module could not be loaded")
- module = importlib.util.module_from_spec(specification)
- specification.loader.exec_module(module)
- return module
+def _load_bootstrap(): return load_mod('issue_527_bootstrap', installer_entry(ROOT, 'bootstrap.py'), register=False)
 def _make_opener(commits):
  from tests.scripts.test_chaos_engine_bootstrap import (Response, blob_tree_entry, pack_payload, source_payload, )
  calls = []

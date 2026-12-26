@@ -1,11 +1,11 @@
 """Pre-task OS/shell/tools memory index matching (#205)."""
 from __future__ import annotations
-import importlib.util
 import os
 import re
 import subprocess
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD=tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
@@ -21,12 +21,7 @@ def load_module(name:str,relative:str):
   path=hooks_root(ROOT)/relative.removeprefix("hooks/")
  else:
   path=ROOT/relative
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {relative}")
- module=importlib.util.module_from_spec(spec)
- sys.modules[spec.name]=module
- spec.loader.exec_module(module)
+ module = load_mod(name, path)
  return module
 WINDOWS_MEMORY_INDEX="""\
 # Project Memory Index

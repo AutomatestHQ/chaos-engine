@@ -7,6 +7,7 @@ import sys
 import unittest
 import unittest.mock
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 if str(HARNESS) not in sys.path:
@@ -307,10 +308,7 @@ class SetupOptimizerTests(unittest.TestCase):
   from runtime import user_paths
   def _load_mod(name: str, rel: str):
    target = ROOT / rel
-   spec = importlib.util.spec_from_file_location(name, target)
-   assert spec is not None and spec.loader is not None
-   mod = importlib.util.module_from_spec(spec)
-   spec.loader.exec_module(mod)
+   mod = load_mod(name, target, register=False)
    return mod
   rj = _load_mod("ce_rj_748", "harness/hooks/retrieve_justification.py")
   lc = _load_mod("ce_lc_748", "harness/hooks/lifecycle.py")
@@ -410,18 +408,14 @@ class SetupOptimizerTests(unittest.TestCase):
    self.assertNotIn("command", saved)
   import importlib.util
   from runtime.repo_layout import installer_entry
-  spec = importlib.util.spec_from_file_location("ce_inst_1211", installer_entry(ROOT, "install.py"))
-  inst = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(inst)
+  inst = load_mod('ce_inst_1211', installer_entry(ROOT, 'install.py'), register=False)
   self.assertTrue(inst.is_generated_runtime_file(Path("mcp-cli.json")))
   self.assertNotIn("mcp-cli.json", inst.ownership_record({"tool.py": "aa", "mcp-cli.json": "bb"}))
   ps1 = (ROOT / "install.ps1").read_text(encoding="utf-8")
   sh = (ROOT / "install.sh").read_text(encoding="utf-8")
   self.assertIn("[switch]$NoStoreSchedule", ps1)
   self.assertIn("--no-store-schedule", sh)
-  bspec = importlib.util.spec_from_file_location("ce_boot_1211", installer_entry(ROOT, "bootstrap.py"))
-  boot = importlib.util.module_from_spec(bspec)
-  bspec.loader.exec_module(boot)
+  boot = load_mod('ce_boot_1211', installer_entry(ROOT, 'bootstrap.py'), register=False)
   with unittest.mock.patch.dict(os.environ, {}, clear=False):
    os.environ.pop("CHAOS_ENGINE_STORE_SCHEDULE", None)
    boot.apply_install_flags(type("A", (), {"no_store_schedule": True})())

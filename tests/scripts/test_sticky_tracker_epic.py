@@ -4,6 +4,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import runtime_root  # noqa: E402
@@ -229,11 +230,7 @@ def test_multitab_session_isolation_across_terminals_and_todo_mirroring(tmp_path
  from runtime.repo_layout import hooks_root
  def _load_hook(rel: str, mod_name: str):
   p = hooks_root(ROOT) / rel
-  spec = importlib.util.spec_from_file_location(mod_name, p)
-  assert spec and spec.loader
-  mod = importlib.util.module_from_spec(spec)
-  sys.modules[mod_name] = mod
-  spec.loader.exec_module(mod)
+  mod = load_mod(mod_name, p)
   return mod
  guard = _load_hook("guard.py", "ce_multitab_guard")
  kernel = _load_hook("kernel.py", "ce_multitab_kernel")
@@ -375,11 +372,7 @@ def test_adversarial_headless_hook_concurrency_pid_recycling_and_shim_quoting(tm
  from runtime.repo_layout import hooks_root
  def _load_hook(rel: str, mod_name: str):
   p = hooks_root(ROOT) / rel
-  spec = importlib.util.spec_from_file_location(mod_name, p)
-  assert spec and spec.loader
-  mod = importlib.util.module_from_spec(spec)
-  sys.modules[mod_name] = mod
-  spec.loader.exec_module(mod)
+  mod = load_mod(mod_name, p)
   return mod
  guard = _load_hook("guard.py", "ce_adv_guard")
  plan_model = plan_cli.plan_model

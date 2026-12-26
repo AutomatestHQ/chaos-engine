@@ -1,6 +1,5 @@
 """Integration and unit tests for #921 (PR triage & merge gate) and #922 (post-task knowledge refresh)."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import subprocess
@@ -9,17 +8,12 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 import pytest
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 TOOL=ROOT/"harness"/"tool.py"
 GUARD=ROOT/"harness"/"hooks"/"guard.py"
-def _load(name:str,rel:str):
- path=ROOT/rel
- spec=importlib.util.spec_from_file_location(name,path)
- assert spec is not None and spec.loader is not None
- mod=importlib.util.module_from_spec(spec)
- sys.modules[name]=mod
- spec.loader.exec_module(mod)
- return mod
+def _load(name: str, rel: str):
+ path = ROOT / rel; return load_mod(name, path)
 def _init_git(repo:Path)->None:
  subprocess.run(["git","init","-q","-b","main"],cwd=repo,check=True)
  subprocess.run(["git","config","user.email","test@example.com"],cwd=repo,check=True)

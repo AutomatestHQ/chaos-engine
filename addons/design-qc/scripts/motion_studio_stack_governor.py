@@ -15,8 +15,10 @@ from dataclasses import dataclass
 import html
 import json
 import math
+import os
 from pathlib import Path
 import re
+import stat
 import sys
 import xml.etree.ElementTree as ET
 from typing import Any
@@ -312,7 +314,7 @@ def audit_three_r3f_source(source_text: str, *, require_demand_frameloop: bool =
         if canvas_tags:
             demand_ok = all(re.search(r"""\bframeloop\s*=\s*["']demand["']""", tag) for tag in canvas_tags)
         else:
-            demand_ok = bool(re.search(r"""\bframeloop\s*=\s*["']demand["']""", stripped))
+            demand_ok = bool(re.search(r"""<[^>]*\bframeloop\s*=\s*["']demand["']""", stripped))
         if not demand_ok:
             violations.append("R3F_FRAMELOOP_DEMAND_REQUIRED:headless/Remotion capture requires frameloop='demand'")
     if _GPU_CLASS_RE.search(code_only):
@@ -469,6 +471,30 @@ def _emit_report(rep: StackAuditReport) -> int:
     return 0 if rep.ok else 2
 
 
+def _read_cli_file(path: Path, max_bytes: int) -> str:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(str(path), flags)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise PermissionError(f"Refusing non-regular file: {path}")
+        if st.st_size > max_bytes:
+            raise ValueError(f"File exceeds {max_bytes} byte cap: {path}")
+        chunks: list[bytes] = []
+        total = 0
+        while total <= max_bytes:
+            buf = os.read(fd, min(65536, max_bytes + 1 - total))
+            if not buf:
+                break
+            chunks.append(buf)
+            total += len(buf)
+        if total > max_bytes:
+            raise ValueError(f"File exceeds {max_bytes} byte cap: {path}")
+        return b"".join(chunks).decode("utf-8")
+    finally:
+        os.close(fd)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Motion Design Studio & YouTube Creator Stack Governor")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -489,12 +515,10 @@ def main(argv: list[str] | None = None) -> int:
         return _emit_report(audit_package_dependencies(args.packages, team_size=args.team_size))
     if args.cmd == "audit-creator":
         return _emit_report(audit_creator_action_plan(args.actions))
-    p = Path(args.file)
+    max_bytes = {"audit-three": MAX_SOURCE_BYTES, "audit-svg": MAX_SVG_BYTES, "audit-lottie": MAX_LOTTIE_BYTES}.get(args.cmd, MAX_SOURCE_BYTES)
     try:
-        if p.is_symlink():
-            raise PermissionError(f"Refusing symlink: {p}")
-        text = p.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as exc:
+        text = _read_cli_file(Path(args.file), max_bytes)
+    except (OSError, UnicodeError, ValueError) as exc:
         print(json.dumps({"ok": False, "violations": [f"FILE_READ_FAILED:{exc}"], "checked_packages": 0}))
         return 2
     if args.cmd == "audit-three":

@@ -1,20 +1,14 @@
 """Consolidation & conformance gate regression tests for Wave 3 (#917)."""
 from __future__ import annotations
-import importlib.util
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
-def _load(name: str, rel: str):
- spec = importlib.util.spec_from_file_location(name, ROOT / rel)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- sys.modules[name] = mod
- spec.loader.exec_module(mod)
- return mod
+def _load(name: str, rel: str): return load_mod(name, ROOT / rel)
 class TestWave3Consolidation917(unittest.TestCase):
  def test_req1_thin_copilot_pointer_single_testing_rule_and_legacy_strip(self) -> None:
   if str(ROOT / "harness") not in sys.path:

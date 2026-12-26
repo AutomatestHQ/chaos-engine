@@ -1,12 +1,12 @@
 """Same-commit payload drift rematerializes instead of fail-closing (#5839)."""
 from __future__ import annotations
 import sys
-import importlib.util
 import json
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -17,11 +17,7 @@ from runtime.repo_layout import installer_entry  # noqa: E402
 INSTALLER = installer_entry(ROOT, "install.py")
 SOURCE = ROOT
 TEST_COMMIT = "a" * 40
-SPEC = importlib.util.spec_from_file_location("chaos_engine_installer_5839", INSTALLER)
-if SPEC is None or SPEC.loader is None:
-    raise RuntimeError("installer test module could not be loaded")
-MODULE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(MODULE)
+MODULE = load_mod('chaos_engine_installer_5839', INSTALLER, register=False)
 def copy_source(destination: Path) -> Path:
     patterns = shutil.ignore_patterns("__pycache__", "*.pyc")
     def ignored(directory, names):

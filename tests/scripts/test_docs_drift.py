@@ -1,14 +1,10 @@
 """Docs drift fails a new CHAOS_ENGINE_* read and passes the committed tree."""
 from __future__ import annotations
-import importlib.util
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
-def load(name: str, relative: str):
- spec = importlib.util.spec_from_file_location(name, ROOT / relative)
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load(name: str, relative: str): return load_mod(name, ROOT / relative, register=False)
 class DocsDriftTest(unittest.TestCase):
  @classmethod
  def setUpClass(cls):

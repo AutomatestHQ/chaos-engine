@@ -1,21 +1,15 @@
 """#511 — Cursor Windows preToolUse PowerShell wrapper pipeline safety."""
 from __future__ import annotations
-import importlib.util
 import os
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-def _load():
-    spec = importlib.util.spec_from_file_location("hosts", runtime_root(ROOT) / "hosts.py")
-    if spec is None or spec.loader is None:
-        raise ImportError("cannot load hosts")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def _load(): return load_mod('hosts', runtime_root(ROOT) / 'hosts.py', register=False)
 class CursorPowerShellWrapperTest(unittest.TestCase):
     def test_cursor_windows_pretooluse_is_pipeline_safe_and_under_char_cap(self):
         hosts = _load()

@@ -168,9 +168,11 @@ def _delegation_commit_review(
     tool_name: str,
     tool_input: object,
     commands: tuple,
+    *,
+    delegation_checked: bool = True,
 ) -> str:
-    """Record a review round only after all downstream PreToolUse checks pass."""
-    if not _preventive_event(event_name):
+    """Record a review round only after all downstream PreToolUse checks pass (#1309)."""
+    if not delegation_checked or not _preventive_event(event_name):
         return ""
     folded_tool = str(tool_name or "")
     if not _DELEGATION_WRITER_OR_SUBAGENT.search(folded_tool) and "agent" not in folded_tool.casefold():
@@ -1929,6 +1931,7 @@ def _run_event(event: dict, _host: str) -> int:
     quality = _test_quality_block(event, event_name, tool_name, tool_input, _host)
     if quality is not None:
         return quality
+    delegation_passed = False
     if not weak_identity and not exempt_cmd:
         decompose_reason = _decompose_first_block(event, event_name, tool_name, tool_input)
         if decompose_reason:
@@ -1936,6 +1939,7 @@ def _run_event(event: dict, _host: str) -> int:
         delegation_reason = _delegation_block(event, event_name, tool_name, tool_input, commands)
         if delegation_reason:
             return _deny(event, event_name, tool_name, delegation_reason)
+        delegation_passed = True
     kernel_blocked, _normalized = _kernel_block(
         event,
         event_name,
@@ -2028,7 +2032,14 @@ def _run_event(event: dict, _host: str) -> int:
     _delegation_rollback_review(event, event_name)
     if _record_failed_result(event, event_name, commands, tool_name, session_id):
         return 0
-    review_commit_error = _delegation_commit_review(event, event_name, tool_name, tool_input, commands)
+    review_commit_error = _delegation_commit_review(
+        event,
+        event_name,
+        tool_name,
+        tool_input,
+        commands,
+        delegation_checked=delegation_passed,
+    )
     if review_commit_error:
         return _deny(event, event_name, tool_name, review_commit_error)
     _post_tool_activity(event, event_name, commands, session_id, receipt_command, mutation)

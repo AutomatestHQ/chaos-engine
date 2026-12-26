@@ -1,6 +1,6 @@
 """Hook parity: pins, Cursor and Antigravity rendering, OpenCode bridge, trace."""
 from __future__ import annotations
-import importlib.util, io, json, os, re, shutil, subprocess, sys, textwrap, unittest
+import io, json, os, re, shutil, subprocess, sys, textwrap, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock

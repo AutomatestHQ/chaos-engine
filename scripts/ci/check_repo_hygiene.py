@@ -74,7 +74,7 @@ _LEGACY_LINE_CEILINGS = {
     "harness/runtime/user_layer.py": 2054,
     "harness/runtime/worktree_overlay.py": 1829,
     "harness/hooks/guard_parts/00.py": 2782,
-    "harness/hooks/guard_parts/01.py": 3598,
+    "harness/hooks/guard_parts/01.py": 2853,
     "harness/hooks/guard_parts/02.py": 2189,
     "harness/hooks/guard_parts/03.py": 2309,
     "harness/hooks/kernel_parts/00.py": 1778,
@@ -83,7 +83,7 @@ _LEGACY_LINE_CEILINGS = {
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
-# 2026-12-26 (#1299,#1300,#1303): Measured census 21449168, 560 B slack; pruning: MFS/MDS/SEG governors.
+# 2026-12-26 (#1309,#1310,#1298): Measured census 21430910, 18818 B slack; pruning: test load_mod dedup.
 SIZE_CAP = 15 * 1024 * 1024 + 5587 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -631,6 +631,31 @@ def quarantine_audit(root: Path) -> tuple[int, list[str]]:
             failures.append(f"quarantine.txt:{lineno}: missing # issue-NNN tag on {entry}")
     return count, failures
 
+def unresolved_conflicts(root: Path) -> list[str]:
+    """Return unique paths with unresolved Git index conflict stages (``git ls-files -u``)."""
+    root = Path(root)
+    if not (root / ".git").exists():
+        return []
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-u"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return []
+    if proc.returncode != 0 or not proc.stdout:
+        return []
+    paths: list[str] = []
+    seen: set[str] = set()
+    for line in proc.stdout.splitlines():
+        _, sep, rel = line.partition("\t")
+        if sep and rel and rel not in seen:
+            seen.add(rel)
+            paths.append(rel)
+    return sorted(paths)
+
 def main(argv: list[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     if "--shrink" in raw_argv:
@@ -654,6 +679,12 @@ def main(argv: list[str] | None = None) -> int:
         print("true" if schedule_heavy_jobs(paths) else "false")
         return 0
     root = arguments.root if arguments.root is not None else Path.cwd()
+    conflicts = unresolved_conflicts(root)
+    if conflicts:
+        for rel in conflicts:
+            print(f"unresolved_conflicts: {rel}")
+        print("check_repo_hygiene: resolve merge conflicts before running census")
+        return 1
     crush_hits = []
     crush_suffixes = {".py", ".go", ".json", ".yml", ".yaml", ".toml"}
     for path in root.rglob("*"):

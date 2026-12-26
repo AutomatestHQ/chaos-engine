@@ -1,6 +1,6 @@
 """Acceptance gates for CE-W1, CE-W2, and CE-W3."""
 from __future__ import annotations
-import importlib.util, json, os, subprocess, sys, tempfile, unittest
+import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"

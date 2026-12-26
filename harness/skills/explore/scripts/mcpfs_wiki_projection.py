@@ -623,15 +623,20 @@ def sanitize_untrusted_description(text: str) -> tuple[str, list[str]]:
     return cleaned, flags
 
 
-def _sanitize_json_strings(obj: Any, hits: list[str]) -> Any:
+MAX_JSON_SANITIZE_DEPTH = 64
+
+
+def _sanitize_json_strings(obj: Any, hits: list[str], *, _depth: int = 0) -> Any:
+    if _depth > MAX_JSON_SANITIZE_DEPTH:
+        raise ValueError(f"JSON nesting depth exceeds cap ({MAX_JSON_SANITIZE_DEPTH})")
     if isinstance(obj, str):
         cleaned, found = sanitize_untrusted_description(obj)
         hits.extend(found)
         return cleaned
     if isinstance(obj, list):
-        return [_sanitize_json_strings(v, hits) for v in obj]
+        return [_sanitize_json_strings(v, hits, _depth=_depth + 1) for v in obj]
     if isinstance(obj, dict):
-        return {sanitize_untrusted_description(str(k))[0]: _sanitize_json_strings(v, hits) for k, v in obj.items()}
+        return {sanitize_untrusted_description(str(k))[0]: _sanitize_json_strings(v, hits, _depth=_depth + 1) for k, v in obj.items()}
     return obj
 
 

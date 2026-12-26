@@ -1,6 +1,5 @@
 """Issue 545: read budget, memory card, consultant decision, dead references."""
 from __future__ import annotations
-import importlib.util
 import subprocess
 import sys
 import tempfile

@@ -1,6 +1,5 @@
 """Regression tests for the seven cross-OS and cross-client parity bugs (#583)."""
 from __future__ import annotations
-import importlib.util
 import subprocess
 import sys
 import tempfile

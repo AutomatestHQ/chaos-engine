@@ -1,6 +1,5 @@
 """#7242 chunk 5b: a bot's work checkpoint is refused until a retrieve is recorded since entry."""
 from __future__ import annotations
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path

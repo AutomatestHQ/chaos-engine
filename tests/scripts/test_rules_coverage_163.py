@@ -1,9 +1,9 @@
 """Every rules/*.py module is on the pre-done or done path, or retired (#163)."""
 from __future__ import annotations
-import importlib.util
 import os
 import sys
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import evals_experiments_root, rules_root, runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
@@ -41,11 +41,7 @@ DESIGN_CASES = (
     ("web_ui_gate", {}, "bidi-not-ok"),
 )
 def _bridge():
-    spec = importlib.util.spec_from_file_location("ce_pre_done_bridge_163", BRIDGE)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(BRIDGE)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = load_mod('ce_pre_done_bridge_163', BRIDGE, register=False)
     return module
 def test_every_rule_module_is_wired_or_retired(tmp_path: Path):
     names = sorted(path.stem for path in (rules_root(ROOT)).glob("*.py") if path.stem != "pre_done_bridge")
@@ -76,13 +72,7 @@ def test_every_rule_module_is_wired_or_retired(tmp_path: Path):
     ethics = bridge.load_module("ethics_check")
     assert ethics.blocks_submit(None) is True
 def _load_design(name: str):
-    path = DESIGN / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(f"ce_design_{name}", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+ path = DESIGN / f'{name}.py'; return load_mod(f'ce_design_{name}', path, register=False)
 def test_design_rules_keep_their_evaluate_contract():
     for name, payload, needle in DESIGN_CASES:
         result = _load_design(name).evaluate(payload)

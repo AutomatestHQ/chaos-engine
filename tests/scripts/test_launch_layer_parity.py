@@ -1,12 +1,12 @@
 """#629 H2/H3: launch.py + launch.js project-wins short-circuit and Antigravity path parity."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
@@ -18,10 +18,7 @@ LAUNCH = hooks_root(ROOT) / "launch.py"
 LAUNCH_JS = hooks_root(ROOT) / "launch.js"
 ANTIGRAVITY_HOOK_FILE = Path(".agents/hooks.json")
 def _module(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- sys.modules[name] = module
- spec.loader.exec_module(module)
+ module = load_mod(name, path)
  return module
 def _env(**overrides):
  env = dict(os.environ)

@@ -1,10 +1,10 @@
 """Sticky plan materialize, watch --latest, compact line, and todo mirror."""
 from __future__ import annotations
-import importlib.util
 import os
 import sys
 import time
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import hooks_root,runtime_root # noqa: E402
@@ -15,12 +15,7 @@ import plan_render # noqa: E402
 import task_ledger # noqa: E402
 KERNEL=hooks_root(ROOT)/"kernel.py"
 def _kernel():
- specification=importlib.util.spec_from_file_location("chaos_engine_kernel_plans",KERNEL)
- if specification is None or specification.loader is None:
-  raise RuntimeError("kernel module is unavailable")
- module=importlib.util.module_from_spec(specification)
- sys.modules[specification.name]=module
- specification.loader.exec_module(module)
+ module = load_mod('chaos_engine_kernel_plans', KERNEL)
  return module
 def test_scoped_and_big_materialize_trivial_one_file_does_not(tmp_path,monkeypatch):
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR",str(tmp_path))

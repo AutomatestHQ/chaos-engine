@@ -1,9 +1,9 @@
 """Corpus helper and thin-router content-pin gate (#599, #604)."""
 from __future__ import annotations
-import importlib.util
 import sys
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 if str(HARNESS) not in sys.path:
@@ -13,12 +13,7 @@ from runtime.repo_layout import (  # noqa: E402
     reference_corpus,
     references_root,
 )
-def _load_gate():
-    spec = importlib.util.spec_from_file_location("check_thin_router_599", ROOT / "scripts" / "ci" / "check_thin_router.py", )
-    module = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    spec.loader.exec_module(module)
-    return module
+def _load_gate(): return load_mod('check_thin_router_599', ROOT / 'scripts' / 'ci' / 'check_thin_router.py', register=False)
 GATE = _load_gate()
 BAD = '''
 from pathlib import Path

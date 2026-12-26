@@ -1,23 +1,17 @@
 """Issue 177: an invalid managed Maven directory is removed and reprovisioned."""
 from __future__ import annotations
 import hashlib
-import importlib.util
 import io
 import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root # noqa: E402
 def load_hosts():
- path=runtime_root(ROOT)/"hosts.py"
- spec=importlib.util.spec_from_file_location("chaos_engine_hosts_maven_177",path)
- module=importlib.util.module_from_spec(spec)
- if spec.loader is None:
-  raise RuntimeError(f"no loader for {path}")
- spec.loader.exec_module(module)
- return module
+ path = runtime_root(ROOT) / 'hosts.py'; return load_mod('chaos_engine_hosts_maven_177', path, register=False)
 HOSTS=load_hosts()
 VERSION="3.9.12"
 PLATFORM="linux-x64"

@@ -1,7 +1,6 @@
 """#6518: runs emit OpenTelemetry GenAI invoke_agent and execute_tool spans."""
 from __future__ import annotations
 import contextlib
-import importlib.util
 import io
 import json
 import pathlib

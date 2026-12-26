@@ -1,11 +1,11 @@
 """Calls the measure-stream functions. No network and no model."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import shutil
 import subprocess
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
@@ -36,11 +36,7 @@ def _module_text(path: Path) -> str:
 TASKS = ROOT / "evals" / "live-tasks"
 def _source_bundle():
   path = evals_experiments_root(ROOT) / "harness-uplift-55" / "bundle.py"
-  spec = importlib.util.spec_from_file_location("uplift55_bundle", path)
-  if spec is None or spec.loader is None:
-    raise ImportError(path)
-  module = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(module)
+  module = load_mod('uplift55_bundle', path, register=False)
   return module.source_bundle
 MATRIX = ROOT / "evals" / "conformance-matrix.json"
 PARITY = ROOT / "scripts" / "ci" / "agent_harness_parity.json"

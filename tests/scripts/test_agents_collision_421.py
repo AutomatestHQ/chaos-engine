@@ -1,6 +1,5 @@
 """Project .agents marketplace ownership collision rewrites our plugin paths (#421)."""
 from __future__ import annotations
-import importlib.util
 import json
 import unittest
 from pathlib import Path

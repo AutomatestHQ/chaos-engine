@@ -1,7 +1,6 @@
 """#6518: self-modify only behind the eval suite, and archive the previous body."""
 from __future__ import annotations
 import contextlib
-import importlib.util
 import io
 import json
 import pathlib

@@ -1,15 +1,11 @@
 """Word-cue gate: missing evidence fails closed. No ASR model is run."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
-_SPEC = importlib.util.spec_from_file_location("design_qc_wordcue", ROOT / "addons/design-qc/scripts/design_qc.py")
-design_qc = importlib.util.module_from_spec(_SPEC)
-sys.modules[_SPEC.name] = design_qc
-assert _SPEC.loader is not None
-_SPEC.loader.exec_module(design_qc)
+design_qc = load_mod('design_qc_wordcue', ROOT / 'addons/design-qc/scripts/design_qc.py')
 def _line(**overrides: object) -> dict:
  line = {
    "text": "Fluent waits.",
@@ -257,12 +253,7 @@ def test_d24_card_example_and_wordtiming_gates(tmp_path: Path, capsys) -> None:
  wt_path.write_text(json.dumps({"lines": [{"text": "Fluent waits.", "words": [{"text": "Fluent", "start": 0.0, "end": 0.42}, {"text": "waits", "start": 0.42, "end": 0.9}], "picture": "queue holds one job"}, {"text": "Sleep guesses.", "words": [{"text": "Sleep", "start": 1.0, "end": 1.4}], "picture": "clock drifts off the cue"}]}), encoding="utf-8")
  assert design_qc.main(["wordtiming", str(wt_path)]) == 0 and '"status": "pass"' in capsys.readouterr().out
 def _load_design_script(stem: str):
- import importlib.util
- p = ROOT / "addons" / "design-qc" / "scripts" / f"{stem}.py"
- spec = importlib.util.spec_from_file_location(f"test_711_{stem}", p)
- mod = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(mod)
- return mod
+ p = ROOT / 'addons' / 'design-qc' / 'scripts' / f'{stem}.py'; return load_mod(f'test_711_{stem}', p, register=False)
 def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Path) -> None:
  import math, pytest, zipfile
  rig = _load_design_script("portrait_rig")
@@ -320,10 +311,8 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
  import importlib.util
  cs_dir = ROOT / "addons" / "course-studio"
  assert (cs_dir / "addon.json").is_file()
- rb_spec = importlib.util.spec_from_file_location("crb_711", cs_dir / "scripts" / "course_repo_builder.py")
- crb = importlib.util.module_from_spec(rb_spec); rb_spec.loader.exec_module(crb)
- cp_spec = importlib.util.spec_from_file_location("cp_711", cs_dir / "scripts" / "course_preflight.py")
- cp = importlib.util.module_from_spec(cp_spec); cp_spec.loader.exec_module(cp)
+ crb = load_mod('crb_711', cs_dir / 'scripts' / 'course_repo_builder.py', register=False)
+ cp = load_mod('cp_711', cs_dir / 'scripts' / 'course_preflight.py', register=False)
  res_repo = crb.build_course_repo({"title": "Python Mastery", "lessons": [{"slug": "intro", "starter_files": {"ex.py": "# todo\n"}, "solution_files": {"ex.py": "print(1)\n"}}]}, out_repo=tmp_path / "course-git", extracts_dir=tmp_path / "extracts")
  assert res_repo["branches"] == ["lesson-01-intro"]
  assert cp.check_course_preflight({"ai_disclosure_present": True, "pricing": {"amount": 49, "coupon_expires": "2099-01-01"}, "chapters": [{"id": "01", "caption_path": "01.srt", "lufs": -16.0, "deck": {"width": 1920, "height": 1080, "fg": "#FFFFFF", "bg": "#0D1117"}}]}, today="2026-12-09")["status"] == "PASS"

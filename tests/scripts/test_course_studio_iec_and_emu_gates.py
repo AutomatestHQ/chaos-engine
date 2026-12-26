@@ -1,22 +1,13 @@
 #!/usr/bin/env python3
 """Unit tests for course-studio Dual-State Red/Green IEC lab probing and pure-OOXML EMU slide gates."""
 from __future__ import annotations
-import importlib.util, sys, tempfile, unittest, zipfile
+import sys, tempfile, unittest, zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
+from tests.support.io_helpers import load_mod
 
 def _load_mod(name: str, rel_path: str):
- fp = Path(__file__).resolve().parents[2] / rel_path
- spec = importlib.util.spec_from_file_location(name, fp)
- assert spec and spec.loader
- mod = importlib.util.module_from_spec(spec)
- sys.modules[spec.name] = mod
- try:
-  spec.loader.exec_module(mod)
- except BaseException:
-  sys.modules.pop(spec.name, None)
-  raise
- return mod
+ fp = Path(__file__).resolve().parents[2] / rel_path; return load_mod(name, fp)
 
 P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"

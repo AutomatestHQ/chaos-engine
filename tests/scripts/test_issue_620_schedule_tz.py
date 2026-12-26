@@ -2,17 +2,12 @@
 VERIFY: python3 -m pytest -q tests/scripts/test_issue_620_schedule_tz.py
 """
 from __future__ import annotations
-import importlib.util
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 PREFLIGHT = ROOT / "addons" / "owned-channel-comms" / "scripts" / "preflight.py"
 SKILL = ROOT / "addons" / "owned-channel-comms" / "SKILL.md"
-def _load():
- spec = importlib.util.spec_from_file_location("ce_issue_620_preflight", PREFLIGHT)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(mod)
- return mod
+def _load(): return load_mod('ce_issue_620_preflight', PREFLIGHT, register=False)
 def test_mismatch_over_60s_fails():
  mod = _load()
  result = mod.validate_schedule(local_time="2099-06-15T14:30:00", local_zone="America/New_York", scheduler_zone="Europe/London", scheduler_entry="2099-06-15T14:30:00", )

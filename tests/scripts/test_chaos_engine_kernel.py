@@ -599,22 +599,9 @@ class ChaosEngineKernelTest(TestCase):
 _GEMINI_HOOK_NAMES={"SessionStart","SessionEnd","BeforeAgent","AfterAgent","BeforeModel","AfterModel",_K1,"BeforeTool","AfterTool","PreCompress","Notification",}
 _GEMINI_DENY_COMMAND=_K10
 def _load_guard():
- path=hooks_root(ROOT)/"guard.py"
- specification=importlib.util.spec_from_file_location("chaos_engine_guard_277",path)
- if specification is None or specification.loader is None:
-  raise RuntimeError("guard module is unavailable")
- module=importlib.util.module_from_spec(specification)
- sys.modules[specification.name]=module
- specification.loader.exec_module(module)
- return module
+ path = hooks_root(ROOT) / 'guard.py'; return _load('chaos_engine_guard_277', path)
 def _load_hosts():
- path=runtime_root(ROOT)/"hosts.py"
- specification=importlib.util.spec_from_file_location("chaos_engine_hosts_277",path)
- if specification is None or specification.loader is None:
-  raise RuntimeError("hosts module is unavailable")
- module=importlib.util.module_from_spec(specification)
- specification.loader.exec_module(module)
- return module
+ path = runtime_root(ROOT) / 'hosts.py'; return _load('chaos_engine_hosts_277', path, register=False)
 class GeminiHookEventsTest(TestCase):
  @classmethod
  def setUpClass(cls):
@@ -922,12 +909,7 @@ class CursorHookEventsTest(TestCase):
   cls.hosts=_load_hosts()
   cls.kernel=load_kernel()
   cls.lifecycle=load_lifecycle()
-  specification=importlib.util.spec_from_file_location("chaos_engine_cursor_surfaces_279",runtime_root(ROOT)/"hook_surfaces.py")
-  if specification is None or specification.loader is None:
-   raise RuntimeError("hook surfaces are unavailable")
-  module=importlib.util.module_from_spec(specification)
-  sys.modules[specification.name]=module
-  specification.loader.exec_module(module)
+  module = _load('chaos_engine_cursor_surfaces_279', runtime_root(ROOT) / 'hook_surfaces.py')
   cls.surfaces=module
  def _run(self,payload:dict)->tuple[int,str]:
   stdout=io.StringIO()

@@ -374,6 +374,48 @@ def is_readonly_sed_segment(raw_seg: str) -> bool:
             return False
         idx += 1
     return all(_is_readonly_sed_script(expr) for expr in scripts)
+def _is_readonly_base64_segment(raw_seg: str) -> bool:
+    """True when *raw_seg* is strictly read-only ``base64 -d`` / ``--decode`` with no output flag."""
+    if not raw_seg or has_command_substitution(raw_seg):
+        return False
+    cleaned = strip_safe_null_redirections(raw_seg)
+    if _UNQUOTED_REDIRECT_RE.search(strip_shell_quotes(cleaned)) or "$'" in raw_seg:
+        return False
+    try:
+        tokens = shlex.split(cleaned)
+    except ValueError:
+        return False
+    if not tokens or tokens[0].rsplit("/", 1)[-1].casefold() != "base64":
+        return False
+    decoding = False
+    for tok in tokens[1:]:
+        if tok == "--":
+            break
+        if tok in {"-d", "-D", "--decode"}:
+            decoding = True
+        elif tok in {"-i", "--ignore-garbage"}:
+            continue
+        elif tok.startswith("-") and tok != "-":
+            if re.fullmatch(r"-[dDi]+", tok):
+                decoding = decoding or ("d" in tok) or ("D" in tok)
+                continue
+            return False
+    return decoding
+def _is_readonly_gh_api_segment(raw_seg: str) -> bool:
+    """True when *raw_seg* is a read-only GET ``gh api`` call reusing ``_is_read_only_gh_arguments``."""
+    checker = _G.get("_is_read_only_gh_arguments")
+    if not callable(checker) or not raw_seg or has_command_substitution(raw_seg):
+        return False
+    cleaned = strip_safe_null_redirections(raw_seg)
+    if _UNQUOTED_REDIRECT_RE.search(strip_shell_quotes(cleaned)) or "$'" in raw_seg:
+        return False
+    try:
+        tokens = shlex.split(cleaned)
+    except ValueError:
+        return False
+    if len(tokens) < 2 or tokens[0].rsplit("/", 1)[-1].casefold() != "gh" or tokens[1].casefold() != "api":
+        return False
+    return bool(checker(tokens[1:]))
 def is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) -> bool:
     """True when shell command is purely read-only / gh metadata / AST-verified python -c."""
     del markers
@@ -405,9 +447,10 @@ def is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) ->
             if seg_cmd.startswith("sort ") and re.search(r"(?:^|\s)(?:-o\b|--output(?:=|\s|$))", seg_cmd):
                 return False
             if re.match(r"gh\s", seg_cmd) and cmd_has_marker and not _GH_SAFE_QUERY_RE.match(seg_cmd):
-                return False
+                if not _is_readonly_gh_api_segment(raw_seg):
+                    return False
             continue
-        if is_readonly_sed_segment(raw_seg):
+        if is_readonly_sed_segment(raw_seg) or _is_readonly_base64_segment(raw_seg):
             continue
         if _INLINE_PY_EXEC_RE.match(seg):
             if seg_has_marker:

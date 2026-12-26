@@ -1,18 +1,14 @@
 """Crash-safe, resumable long tasks (ShaftHQ/SHAFT_ENGINE#8065). Offline fixtures."""
 from __future__ import annotations
-import importlib.util
 import subprocess
 import sys
 import time
 from pathlib import Path
 import pytest
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, tool_entry  # noqa: E402
-def _load():
-    spec = importlib.util.spec_from_file_location("task_ledger_8065", runtime_root(ROOT) / "task_ledger.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def _load(): return load_mod('task_ledger_8065', runtime_root(ROOT) / 'task_ledger.py', register=False)
 @pytest.fixture
 def ledger(tmp_path, monkeypatch):
     state = tmp_path / "state"

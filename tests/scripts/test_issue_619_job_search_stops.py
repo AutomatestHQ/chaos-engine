@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 ADDON = ROOT / "addons" / "job-search"
 CHECK = ADDON / "scripts" / "check_posting.py"
@@ -83,10 +84,8 @@ def test_apply_steps_names_three_stops_and_skill_stays_listed() -> None:
  skill = (ADDON / "SKILL.md").read_bytes()
  assert len(skill) <= 2747
 def test_issue_712_scan_cv_parse_buckets_and_abstraction(tmp_path: Path) -> None:
- import importlib.util, xml.etree.ElementTree as ET, zipfile
- spec = importlib.util.spec_from_file_location("scan_cv_712", ADDON / "scripts" / "scan_cv.py")
- scan_cv = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(scan_cv)
+ import xml.etree.ElementTree as ET, zipfile
+ scan_cv = load_mod('scan_cv_712', ADDON / 'scripts' / 'scan_cv.py', register=False)
  abs_proc = subprocess.run([sys.executable, str(ADDON / "scripts" / "check_abstraction.py")], capture_output=True, text=True, check=False)
  assert abs_proc.returncode == 0, abs_proc.stderr + abs_proc.stdout
  ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"

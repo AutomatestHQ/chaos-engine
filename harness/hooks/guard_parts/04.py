@@ -261,15 +261,17 @@ def _liveness_hook(event: dict, host: str, ev_n: str, is_sub_start: bool, result
             if is_sub_start:
                 lv.record_heartbeat(proj, sid, event="SubagentStart", parent_session_id=_event_parent_session_id(event), role=str(event.get("agent_type") or event.get("subagent_type") or ""), host=host, status="running")
             elif ev_cf == "pretooluse":
-                tn = str(event.get("tool_name") or event.get("toolName") or "")
+                tc = event.get("toolCall")
+                raw_tn = (tc.get("name") if isinstance(tc, dict) and isinstance(tc.get("name"), str) else "") or str(event.get("native_tool_name") or "")
+                tn = (raw_tn or str(event.get("tool_name") or event.get("toolName") or "")).strip()
                 ti = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
                 cmd = str(ti.get("command") or ti.get("cmd") or ti.get("CommandLine") or "")[:120]
                 to_s = _liveness_timeout_s(event)
                 lv.record_heartbeat(proj, sid, event="PreToolUse", host=host, in_flight_tool=tn, cmd_preview=cmd, timeout_s=to_s, clear_timeout=(to_s is None), clear_pgid=True, status="running")
             elif ev_cf in {"posttooluse", "posttoolusefailure"}:
                 lv.record_heartbeat(proj, sid, event=ev_n, host=host, in_flight_tool="", cmd_preview="", clear_timeout=True, clear_pgid=True, status="idle")
-            elif ev_cf == "subagentstop":
-                lv.record_heartbeat(proj, sid, event="SubagentStop", host=host, in_flight_tool="", cmd_preview="", clear_timeout=True, clear_pgid=True, status="done")
+            elif ev_cf in {"subagentstop", "sessionend"}:
+                lv.record_heartbeat(proj, sid, event="SessionEnd" if ev_cf == "sessionend" else "SubagentStop", host=host, in_flight_tool="", cmd_preview="", clear_timeout=True, clear_pgid=True, status="done")
         h = str(host or "").casefold()
         emit_ok = a_cf in {"userpromptsubmit", "preinvocation", "postinvocation", "sessionstart"} if h == "antigravity" else ev_cf in {"pretooluse", "posttooluse", "userpromptsubmit"}
         if emit_ok:

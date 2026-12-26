@@ -6,8 +6,10 @@ from pathlib import Path
 
 OWNER_TAG = "tool.py-run"
 DEFAULT_STALE_SECONDS = 300.0
+DEFAULT_ORPHAN_TTL_SECONDS = 3600.0
+_EXPIRED_ALERT_RETENTION_S = 7 * 86400.0
 _MAX_BYTES = 65536
-_DONE_STATUSES = frozenset({"done", "timeout", "idle_timeout", "reaped"})
+_DONE_STATUSES = frozenset({"done", "timeout", "idle_timeout", "reaped", "expired"})
 _SAFE_SID_RE = re.compile(r"[^A-Za-z0-9_.:-]+")
 _NONCE = 0
 _NONCE_LOCK = threading.Lock()
@@ -368,9 +370,26 @@ def list_sessions(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_S
     return items
 
 
+def _row_has_live_pid(row: dict) -> bool:
+    """True only when row carries an owned, alive, start-token-verified process group."""
+    pgid = row.get("pgid")
+    owner = str(row.get("owner") or "")
+    exp = str(row.get("pid_start_token") or "")
+    cookie = str(row.get("run_cookie") or "")
+    if owner != OWNER_TAG or type(pgid) is not int or pgid <= 1 or not exp or not cookie:
+        return False
+    pu = _proc_utils()
+    if not pu.pid_alive(pgid):
+        return False
+    ok, _ = _verify_pgid_owner(pgid, exp, pu, cookie)
+    return ok
+
+
 def format_stall_alert(row: dict) -> str:
     age = row.get("in_flight_age_s") if row.get("in_flight_age_s") is not None else row.get("age_s", 0)
     parts = [f"[ce-stall-alert] sid={row.get('session_id') or '?'}", f"tool={row.get('in_flight_tool') or row.get('last_event') or 'idle'}", f"age={int(float(age))}s"]
+    if row.get("expired"):
+        parts.append("status=expired")
     pgid = row.get("pgid")
     if type(pgid) is int and pgid > 1:
         parts.append(f"pgid={pgid}")
@@ -380,7 +399,7 @@ def format_stall_alert(row: dict) -> str:
     return " ".join(parts)
 
 
-def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: float, ts: float) -> list[dict]:
+def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: float, ts: float, known_sids: set[str] | None = None) -> list[dict]:
     if cooldown_s <= 0 or not rows:
         return rows
     vkey = safe_session_id(viewer) or "default"
@@ -390,11 +409,22 @@ def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: f
             return rows
         state = _read_json(cpath, root) or {}
         prune_before = ts - max(cooldown_s * 5.0, 3600.0)
-        cleaned: dict[str, dict[str, float]] = {}
+        exp_prune_before = ts - _EXPIRED_ALERT_RETENTION_S
+        cleaned: dict[str, dict[str, object]] = {}
         for vk, mp in state.items():
             if not isinstance(vk, str) or not isinstance(mp, dict):
                 continue
-            kept = {ck: val for ck, cv in mp.items() if isinstance(ck, str) and (val := _finite_float(cv)) is not None and val >= prune_before}
+            kept: dict[str, object] = {}
+            for ck, cv in mp.items():
+                if not isinstance(ck, str):
+                    continue
+                if isinstance(cv, dict):
+                    val = _finite_float(cv.get("at"))
+                    ev_at = _finite_float(cv.get("expired_event_at"))
+                    if val is not None and val >= exp_prune_before and ev_at is not None and (known_sids is None or ck in known_sids):
+                        kept[ck] = {"at": val, "expired_event_at": ev_at}
+                elif (val := _finite_float(cv)) is not None and val >= prune_before:
+                    kept[ck] = val
             if kept:
                 cleaned[vk] = kept
         bucket = cleaned.setdefault(vkey, {})
@@ -402,7 +432,18 @@ def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: f
         changed = False
         for r in rows:
             csid = str(r.get("session_id") or "")
-            last = _finite_float(bucket.get(csid))
+            prev = bucket.get(csid)
+            if r.get("expired"):
+                ev_at = _finite_float(r.get("last_event_at"))
+                if ev_at is None:
+                    ev_at = 0.0
+                if isinstance(prev, dict) and _finite_float(prev.get("expired_event_at")) == ev_at:
+                    continue
+                bucket[csid] = {"at": ts, "expired_event_at": ev_at}
+                emit.append(r)
+                changed = True
+                continue
+            last = _finite_float(prev.get("at") if isinstance(prev, dict) else prev)
             if last is not None and (ts - last) < cooldown_s:
                 continue
             bucket[csid] = ts
@@ -417,6 +458,7 @@ def stall_alerts(
     project: Path | str,
     *,
     stale_seconds: float = DEFAULT_STALE_SECONDS,
+    orphan_ttl_s: float = DEFAULT_ORPHAN_TTL_SECONDS,
     exclude_session: str = "",
     viewer_session: str = "",
     cooldown_s: float = 0.0,
@@ -448,9 +490,18 @@ def stall_alerts(
         if not par:
             return True
         return par.split(":agent:", 1)[0] == viewer_root
-    stale_rows = [r for r in list_sessions(root, stale_seconds=stale_seconds, now=ts) if r.get("stale") and (not skip or r.get("session_id") != skip) and _in_scope(r)]
+    all_rows = list_sessions(root, stale_seconds=stale_seconds, now=ts)
+    known_sids = {str(r.get("session_id") or "") for r in all_rows}
+    stale_rows: list[dict] = []
+    for r in all_rows:
+        if not r.get("stale") or (skip and r.get("session_id") == skip) or not _in_scope(r):
+            continue
+        if orphan_ttl_s > 0 and float(r.get("age_s") or 0.0) >= orphan_ttl_s and not _row_has_live_pid(r):
+            stale_rows.append({**r, "expired": True})
+        else:
+            stale_rows.append(r)
     if cooldown_s > 0:
-        stale_rows = _filter_cooldown(root, viewer_session or exclude_session, stale_rows, cooldown_s=cooldown_s, ts=ts)
+        stale_rows = _filter_cooldown(root, viewer_session or exclude_session, stale_rows, cooldown_s=cooldown_s, ts=ts, known_sids=known_sids)
     return [format_stall_alert(r) for r in stale_rows]
 
 
@@ -552,7 +603,7 @@ def _safe_terminate_pgid(pgid: int, exp_token: str, pu, run_cookie: str = "") ->
     return (not pu.pid_alive(pgid)), ""
 
 
-def reap_stale(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECONDS, now: float | None = None) -> list[dict]:
+def reap_stale(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECONDS, orphan_ttl_s: float = DEFAULT_ORPHAN_TTL_SECONDS, now: float | None = None) -> list[dict]:
     """Kill ONLY confirmed stale PGIDs owned by `tool.py run` with matching leader, UID, start token, and cookie."""
     root = Path(project)
     results: list[dict] = []
@@ -563,9 +614,17 @@ def reap_stale(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECO
         sid, pgid, owner, exp = str(row.get("session_id") or ""), row.get("pgid"), str(row.get("owner") or ""), str(row.get("pid_start_token") or "")
         cookie = str(row.get("run_cookie") or "")
         if owner != OWNER_TAG:
-            results.append({"session_id": sid, "action": "skipped", "reason": "unowned"})
+            if orphan_ttl_s > 0 and float(row.get("age_s") or 0.0) >= orphan_ttl_s:
+                record_heartbeat(root, sid, event="expire", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="expired", now=now)
+                results.append({"session_id": sid, "action": "expired", "reason": "orphan-ttl"})
+            else:
+                results.append({"session_id": sid, "action": "skipped", "reason": "unowned"})
         elif type(pgid) is not int or pgid <= 1:
-            results.append({"session_id": sid, "action": "skipped", "reason": "no-pgid"})
+            if orphan_ttl_s > 0 and float(row.get("age_s") or 0.0) >= orphan_ttl_s:
+                record_heartbeat(root, sid, event="expire", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="expired", now=now)
+                results.append({"session_id": sid, "action": "expired", "reason": "orphan-ttl"})
+            else:
+                results.append({"session_id": sid, "action": "skipped", "reason": "no-pgid"})
         elif not exp:
             results.append({"session_id": sid, "action": "skipped", "reason": "missing-start-token"})
         elif not cookie:

@@ -1,6 +1,5 @@
 """Lane C tests: fast_path security, dedupe correctness/perf, daemon caching, launch parity, lifecycle/guard/kernel."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import shutil
@@ -382,9 +381,7 @@ class AdversarialHooksReviewTests(unittest.TestCase):
   from pathlib import Path
   import importlib.util as _ilu
   def _load_mod(name,path):
-   spec=_ilu.spec_from_file_location(name,str(Path(path).resolve()))
-   mod=_ilu.module_from_spec(spec)
-   spec.loader.exec_module(mod)
+   mod = _load(name, str(Path(path).resolve()), register=False)
    return mod
   g=_load_mod("ce_adv_guard",ROOT/"harness/hooks/guard.py")
   lp=_load_mod("ce_adv_launch",ROOT/"harness/hooks/launch.py")

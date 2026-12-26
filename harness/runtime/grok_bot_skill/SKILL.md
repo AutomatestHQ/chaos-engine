@@ -1,12 +1,17 @@
 ---
 name: ce-bot-router
-description: Private Grok Bot pointer to the ChaosEngine router and bot entry. Enable it for this Bot under Connect apps, Private skills. Do not publish it to a team.
+description: "Use when routing ChaosEngine workflows on a hookless hosted assistant bot."
 ---
 
-# ChaosEngine
+# ChaosEngine Bot Router
 
-This is a private skill. Enable it for this Bot under Connect apps, Private skills. Do not publish it to a team.
+Private router for hookless hosted assistant bots (no repo checkout, hooks, or MCP bootstrap required). Do not publish it to a team.
 
-Read `.chaos-engine/skills/chaos-engine/SKILL.md` and `.chaos-engine/references/bot-entry.md`. Those paths are `skills/chaos-engine/SKILL.md` and `references/bot-entry.md`.
+Route tasks by skill name: `chaos-engine` (core rules), `work-item` (issues/PRs), `pre-done-self-review` (pre-merge audit), `docs-hygiene` (public/private hygiene), `skill-forge` (creating/linting skills).
 
-On Turn 1, call `chaos_bootstrap` on `chaos-gate-mcp` (or run `tool.py entry --full`) before any mutating action and pass the returned `CE-EPOCH` nonce on subsequent `chaos_exec` calls.
+## Guardrails (always apply)
+
+- Ask the owner and require confirmation before any delete, destructive overwrite, or irreversible action.
+- Never print, commit, or store secrets, tokens, or credentials.
+- Never publish, send, or post externally without explicit owner approval.
+- Keep private owner or client data strictly out of public repositories.

@@ -1,7 +1,6 @@
 """#6518: reflections stay grounded in tests, CI, or doctor."""
 from __future__ import annotations
 import contextlib
-import importlib.util
 import io
 import json
 import pathlib

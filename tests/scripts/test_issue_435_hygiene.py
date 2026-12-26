@@ -818,3 +818,25 @@ def test_bare_exec_module_flags_post_control_flow_bare_second_call(tmp_path: Pat
   )
   assert "harness/sample/early_raise.py:7:exec_module" in hygiene.bare_exec_module(tmp_path)
   assert hygiene.bare_exec_module(ROOT) == []
+
+
+def test_unresolved_conflicts_refuses_census(tmp_path: Path, capsys) -> None:
+  subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+  subprocess.run(["git", "-C", str(tmp_path), "config", "user.email", "t@example.invalid"], check=True)
+  subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "t"], check=True)
+  f = tmp_path / "a.txt"
+  f.write_text("base\n", encoding="utf-8")
+  subprocess.run(["git", "-C", str(tmp_path), "add", "a.txt"], check=True)
+  subprocess.run(["git", "-C", str(tmp_path), "commit", "-q", "-m", "base"], check=True)
+  subprocess.run(["git", "-C", str(tmp_path), "checkout", "-q", "-b", "b1"], check=True)
+  f.write_text("ours\n", encoding="utf-8")
+  subprocess.run(["git", "-C", str(tmp_path), "commit", "-q", "-am", "b1"], check=True)
+  subprocess.run(["git", "-C", str(tmp_path), "checkout", "-q", "-"], check=True)
+  f.write_text("theirs\n", encoding="utf-8")
+  subprocess.run(["git", "-C", str(tmp_path), "commit", "-q", "-am", "b2"], check=True)
+  subprocess.run(["git", "-C", str(tmp_path), "merge", "b1"], check=False, capture_output=True)
+  assert hygiene.unresolved_conflicts(tmp_path) == ["a.txt"]
+  assert hygiene.main(["--root", str(tmp_path)]) == 1
+  out = capsys.readouterr().out
+  assert "unresolved_conflicts: a.txt" in out
+  assert "size_slack:" not in out

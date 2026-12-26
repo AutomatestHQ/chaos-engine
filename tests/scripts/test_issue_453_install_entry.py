@@ -14,6 +14,7 @@ import time
 import zipfile
 from pathlib import Path
 import pytest
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
@@ -317,10 +318,7 @@ def test_antivirus_file_lock_retries_at_the_corner_delays(tmp_path, monkeypatch)
  import io
  import contextlib
  import unittest.mock as mock
- spec = importlib.util.spec_from_file_location("ce_issue_453_install", installer_entry(ROOT, "install.py"))
- assert spec is not None and spec.loader is not None
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
+ module = load_mod('ce_issue_453_install', installer_entry(ROOT, 'install.py'), register=False)
  project = tmp_path / "project"
  _git_repo(project)
  _commit_file(project, "README.md", b"before\n")

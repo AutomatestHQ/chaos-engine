@@ -2,7 +2,6 @@
 The gate installs nothing. Tests call supply_chain.stage_outside_skill.
 """
 from __future__ import annotations
-import importlib.util
 import tempfile
 _TD=tempfile.TemporaryDirectory
 import unittest

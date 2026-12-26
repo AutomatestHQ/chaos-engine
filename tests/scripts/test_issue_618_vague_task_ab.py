@@ -1,7 +1,6 @@
 """Issue #618: vague-task pilot rig is reproducible from the tree."""
 from __future__ import annotations
 import csv
-import importlib.util
 import subprocess
 import sys
 import tempfile

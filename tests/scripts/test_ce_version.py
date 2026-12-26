@@ -1,21 +1,16 @@
 """ChaosEngine VERSION + upgrade broadcast string (ported from SHAFT #8057)."""
 from __future__ import annotations
-import importlib.util
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, tool_entry  # noqa: E402
 MOD = ROOT / "scripts/ci/ce_version.py"
-def _load():
- spec = importlib.util.spec_from_file_location("ce_version", MOD)
- mod = importlib.util.module_from_spec(spec)
- assert spec.loader is not None
- spec.loader.exec_module(mod)
- return mod
+def _load(): return load_mod('ce_version', MOD, register=False)
 class CeVersionTest(unittest.TestCase):
  @classmethod
  def setUpClass(cls) -> None:
@@ -84,10 +79,7 @@ class CeVersionTest(unittest.TestCase):
   self.assertIn("merges second", doc)
   self.assertIn("next_version", doc)
  def test_sync_and_build_bootstrap_round_trip_and_embed_drift(self) -> None:
-  spec = importlib.util.spec_from_file_location("ce_build_bootstrap_774", ROOT / "scripts/ci/build_bootstrap.py")
-  assert spec and spec.loader
-  builder = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(builder)
+  builder = load_mod('ce_build_bootstrap_774', ROOT / 'scripts/ci/build_bootstrap.py', register=False)
   with tempfile.TemporaryDirectory() as tmp:
    root = Path(tmp)
    inst = root / "installer"
@@ -152,10 +144,7 @@ class CeVersionTest(unittest.TestCase):
      self.assertEqual(1, self.mod.main(["check", "--root", str(root)]))
      p.write_text(ok, encoding="utf-8")
  def test_docs_sync_guardrail_and_pr_template(self) -> None:
-  spec = importlib.util.spec_from_file_location("docs_drift_1092", ROOT / "scripts/ci/docs_drift.py")
-  assert spec and spec.loader
-  drift = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(drift)
+  drift = load_mod('docs_drift_1092', ROOT / 'scripts/ci/docs_drift.py', register=False)
   self.assertEqual([], drift.gate_findings(ROOT, ["install.sh", "harness/runtime/install_options.py"]))
   self.assertEqual([], drift.host_parity_doc_findings(ROOT))
   self.assertIn("Install, platform, contract, or VERSION", (ROOT / ".github/PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8"))

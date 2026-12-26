@@ -1,11 +1,9 @@
+from tests.support.io_helpers import load_mod
 def _load_preflight_for_subagent_contract():
  import importlib.util
  from pathlib import Path
  script_path = Path(__file__).resolve().parents[2] / "harness" / "scripts" / "orchestration_preflight.py"
- spec = importlib.util.spec_from_file_location("ce_orchestration_preflight_contract", script_path)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(mod)
+ mod = load_mod('ce_orchestration_preflight_contract', script_path, register=False)
  return mod
 def test_subagent_contract_emitted_brief_passes_all_invariants():
  mod = _load_preflight_for_subagent_contract()

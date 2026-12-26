@@ -1,12 +1,12 @@
 """Issue #923: recover cleanly when Windows uv.exe is locked in use during upgrade."""
 from __future__ import annotations
 import contextlib
-import importlib.util
 import io
 import json
 import subprocess
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD=tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
@@ -18,13 +18,7 @@ if str(ROOT)not in sys.path:
 from runtime.repo_layout import runtime_root # noqa: E402
 CONTROLLER=runtime_root(ROOT)/"dependencies.py"
 SPECIFICATION=ROOT/"harness"/"manifests"/"dependencies.json"
-def load_controller():
- spec=importlib.util.spec_from_file_location("ce_issue_923_dependencies",CONTROLLER)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"could not load {CONTROLLER}")
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load_controller(): return load_mod('ce_issue_923_dependencies', CONTROLLER, register=False)
 def _base_actions(uv_action:str="upgraded")->dict[str,dict[str,object]]:
  return{
 "uv":{"action":uv_action,"resolvedVersion":"0.13.16"},

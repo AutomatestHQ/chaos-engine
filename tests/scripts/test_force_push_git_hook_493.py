@@ -1,6 +1,5 @@
 """#493: Host-agnostic git pre-push force-push guard + parser/OpenCode alignment."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import shutil
