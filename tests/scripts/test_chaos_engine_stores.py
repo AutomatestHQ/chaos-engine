@@ -1747,8 +1747,7 @@ def test_934_non_repo_store_dir_graphify_advisory_not_blocking(tmp_path:Path)->N
  assert row["detail"]==msg
 class ChaosBrainRuntimeFixesTest(unittest.TestCase):
  def _deps(self,n):
-  import importlib.util
-  m = load_mod(n, runtime_root(ROOT) / 'dependencies.py', register=False)
+  return load_mod(n, runtime_root(ROOT) / 'dependencies.py', register=False)
  def _rec(self,d,exe):
   p=d/".chaos-engine-dependencies.json";_wt(p,json.dumps({"schemaVersion":2,"scope":"user","components":{},"commands":{"memory":str(exe)}}));return p
  def test_active_dispatch_user_scope_receipt_fallback(self):

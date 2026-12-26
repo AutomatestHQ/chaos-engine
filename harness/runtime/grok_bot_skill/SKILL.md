@@ -7,7 +7,7 @@ description: "Use when routing ChaosEngine workflows on a hookless hosted assist
 
 Private router for hookless hosted assistant bots (no repo checkout, hooks, or MCP bootstrap required). Do not publish it to a team.
 
-Route tasks by skill name: `chaos-engine` (core rules), `work-item` (issues/PRs), `pre-done-self-review` (pre-merge audit), `docs-hygiene` (public/private hygiene), `skill-forge` (creating/linting skills).
+Route tasks by skill name: `chaos-engine` (core rules), `work-item` (issues/PRs), `pre-done-self-review` (pre-merge audit), `docs-hygiene` (public/private hygiene), `skill-forge` (creating/linting skills). When a checkout is available, also consult `skills/chaos-engine/SKILL.md` and `references/bot-entry.md`.
 
 ## Guardrails (always apply)
 
