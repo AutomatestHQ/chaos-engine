@@ -43,4 +43,4 @@ Principal Architect: [bigger-picture-first](../../references/work-github-playboo
 
 Phase-3 Replan outputs atomic steps of 1 or 2 files, each with an exact verify command.
 
-Scripts (stdlib, 0 net): `scripts/seg_harness_governor.py`.
+Scripts (stdlib, 0 net): `scripts/seg_harness_governor.py`, `scripts/forge_undo_swarm_and_plan_guard.py`.
