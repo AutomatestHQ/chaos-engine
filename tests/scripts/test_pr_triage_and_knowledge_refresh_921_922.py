@@ -165,7 +165,7 @@ json.dumps({"number":True,"numbers":[True]}),encoding="utf-8"
  assert "codacy-production[bot]" in guard.merge_readiness_reason(
 _ready(number=1,actionableBotComments=[{"id":"B1","author":"codacy-production[bot]","body":"Real finding"}])
 )
- assert "did not fit in one page" in guard.merge_readiness_reason(_ready(headRefOid="def456",commentsHasNextPage=True))
+ assert "could not be completely read" in guard.merge_readiness_reason(_ready(headRefOid="def456",commentsHasNextPage=True))
  with mock.patch.object(guard,"_pr_watch_triage_helpers",return_value=None):
   def fake_gh_fallback(args,cwd=None):
    if args[:2]==["pr","view"]:

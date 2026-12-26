@@ -798,7 +798,7 @@ def live_merge_probe(
         combined_files = list(dict.fromkeys([*view_files, *graphql_files]))
     else:
         combined_files = view_files
-        if view_files and not graphql_files_had_page_info:
+        if view_files and (not graphql_files_had_page_info or len(view_files) >= 100):
             files_complete = len(view_files) < 100
     if repo_has_workflows is False:
         if not files_complete:

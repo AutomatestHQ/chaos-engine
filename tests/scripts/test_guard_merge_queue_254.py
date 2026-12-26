@@ -39,7 +39,7 @@ class RepoForwarding254Test(unittest.TestCase):
    if args[:2] == ["pr", "view"]:
     return {"id": "", "url": "https://github.com/ShaftHQ/SHAFT_ENGINE/pull/8189", "mergeStateStatus": "CLEAN", "statusCheckRollup": [], "files": [], }, ""
    if args[:2] == ["api", "graphql"]:
-    return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }}}}}, ""
+    return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }, "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []}}}}}, ""
    return [], ""
   original = GUARD._gh_json
   GUARD._gh_json = fake
@@ -99,7 +99,7 @@ class MergeQueueReadiness254Test(unittest.TestCase):
      "files": [],
     }, ""
    if args[:2] == ["api", "graphql"]:
-    return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }}}}}, ""
+    return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }, "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []}}}}}, ""
    if args[0] == "api" and any("rules/branches" in item for item in args):
     return [{"type": "pull_request"}, {"type": "merge_queue"}], ""
    return None, "unexpected gh call: " + " ".join(args)
@@ -126,7 +126,7 @@ class MergeQueueReadiness254Test(unittest.TestCase):
      "files": [],
     }, ""
    if args[:2] == ["api", "graphql"]:
-    return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }}}}}, ""
+    return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }, "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []}}}}}, ""
    if args[0] == "api" and any("rules/branches" in item for item in args):
     return None, "gh could not read rules."
    return None, "unexpected gh call: " + " ".join(args)
@@ -145,7 +145,7 @@ class MergeQueueReadiness254Test(unittest.TestCase):
    if args[:2] == ["pr", "view"]:
     return {"id": "", "url": "https://github.com/acme/widgets/pull/79", "mergeStateStatus": "CLEAN", "statusCheckRollup": [], "files": [], }, ""
    if args[:2] == ["api", "graphql"]:
-    return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }}}}}, ""
+    return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }, "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []}}}}}, ""
    return None, "unexpected gh call: " + " ".join(args)
   original = GUARD._gh_json
   GUARD._gh_json = fake
@@ -398,6 +398,7 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
         "pullRequest": {
          "files": {"pageInfo": {"hasNextPage": False}, "nodes": [{"path": "README.md"}]},
          "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": []},
+         "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []},
         }
        }
       }

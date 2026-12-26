@@ -44,6 +44,7 @@ def _gql_files(nodes, *, has_next: bool = False, end_cursor: str | None = None, 
   pr = {"files": files}
   if threads:
     pr["reviewThreads"] = {"pageInfo": {"hasNextPage": False}, "nodes": []}
+    pr["comments"] = {"pageInfo": {"hasNextPage": False}, "nodes": []}
   return {"data": {"repository": {"pullRequest": pr}}}
 def _gql_checks(nodes, *, has_next: bool = False):
   return {"data": {"repository": {"pullRequest": {"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"pageInfo": {"hasNextPage": has_next}, "nodes": nodes}}}}]}}}}}
@@ -102,7 +103,7 @@ class MergeGateTests(unittest.TestCase):
   def test_missing_gh_fails_closed(self):
     self.assertIn("gh is missing", self.reason("gh pr merge 76 --merge", {"error": "gh is missing."}))
   def test_unread_thread_page_fails_closed(self):
-    self.assertIn("did not fit", self.reason("gh pr merge 76 --merge", ready(hasNextPage=True)))
+    self.assertIn("could not be completely read", self.reason("gh pr merge 76 --merge", ready(hasNextPage=True)))
   def test_bool_unresolved_fails_closed(self):
     self.assertIn("could not be read", self.reason("gh pr merge 76 --merge", ready(unresolved=True)))
   def test_compound_merge_is_still_gated(self):
