@@ -111,6 +111,18 @@ _FREE_COMMAND = re.compile(
     re.IGNORECASE,
 )
 _REVIEW_TEXT = re.compile(r"adversarial review", re.IGNORECASE)
+_REVIEW_META_MENTION = re.compile(
+    r"\b(?:prepare|build|draft|send|include|attach|provide)\b[^.;,\n]{0,45}\badversarial review\b"
+    r"|\b(?:dispatch|schedule|trigger|await|wait for|pass|run)\b[^.;,\n]{0,35}\badversarial review\b[^.;,\n]{0,25}\b(?:after|once|when|next|later)\b"
+    r"|\bfor\s+(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial review\b",
+    re.IGNORECASE,
+)
+def _is_non_review_meta_mention(text: str) -> bool:
+    matches = list(_REVIEW_TEXT.finditer(text))
+    if not matches:
+        return False
+    spans = [m.span() for m in _REVIEW_META_MENTION.finditer(text)]
+    return all(any(s <= m.start() and m.end() <= e for s, e in spans) for m in matches)
 _EDIT_ACTION = r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create|delete|mutate|touch|commit|push|post)"
 _NEGATED_EDIT = re.compile(
     rf"\b(?:do not|don't|does not|never)\s+{_EDIT_ACTION}\b"
@@ -774,7 +786,7 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
             return "review"
         if reviewer and not _review_instruction(_prompt_only(tool_input, text)):
             return "review"
-        if adversarial and not is_worker and not _review_instruction(_prompt_only(tool_input, text)):
+        if adversarial and not _is_non_review_meta_mention(text) and not _review_instruction(_prompt_only(tool_input, text)):
             return "review"
         if readonly_consult and not _review_instruction(_prompt_only(tool_input, text)):
             return None

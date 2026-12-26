@@ -1,8 +1,12 @@
 """Regression tests for Wave-1 B2: CAL-FONT (#1315), RSI (#1319), relayed-delete hint (#1308)."""
 from __future__ import annotations
 
+import hashlib
 import json
+import shutil
+import struct
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -11,6 +15,9 @@ sys.path.insert(0, str(ROOT / "harness"))
 sys.path.insert(0, str(ROOT / "scripts" / "ci"))
 
 import check_caliber_brand  # noqa: E402
+from hooks import delegation_gate as dg  # noqa: E402
+from hooks import guard as ce_guard  # noqa: E402
+from rules import operation_boundary as ob  # noqa: E402
 from rules.operation_boundary_pkg import policy as ob_policy  # noqa: E402
 
 
@@ -24,24 +31,84 @@ class TestWave1B2(unittest.TestCase):
         self.assertTrue((ROOT / "docs/brand/fonts/CaliberText-Medium.woff2").is_file())
         self.assertTrue((ROOT / "docs/brand/fonts/CaliberText-Regular.woff2").is_file())
 
-    def test_delivery_worker_brief_mentioning_adversarial_review_not_classified_as_review(self) -> None:
-        # assert-justified: replaced manual part loader assert with canonical hooks.delegation_gate import
-        from hooks import delegation_gate as dg
-        brief = {
+    def test_caliber_brand_rejects_traversal_symlink_bad_woff2_and_malformed_svg(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            copy_root = Path(td) / "repo"
+            shutil.copytree(ROOT / "docs/brand", copy_root / "docs/brand")
+            fonts = copy_root / "docs/brand/fonts"
+            fm_path = fonts / "caliber-duo-font-manifest.json"
+            base_fm = json.loads(fm_path.read_text(encoding="utf-8"))
+            # 1. Path traversal
+            bad_trav = json.loads(json.dumps(base_fm))
+            bad_trav["fonts"][0]["woff2"]["file"] = "../escape.woff2"
+            fm_path.write_text(json.dumps(bad_trav), encoding="utf-8")
+            self.assertTrue(any("invalid font path" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
+            # 2. Absolute path
+            bad_abs = json.loads(json.dumps(base_fm))
+            bad_abs["fonts"][0]["woff2"]["file"] = "/etc/passwd"
+            fm_path.write_text(json.dumps(bad_abs), encoding="utf-8")
+            self.assertTrue(any("invalid font path" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
+            # 3. Symlink replacing valid font
+            fm_path.write_text(json.dumps(base_fm), encoding="utf-8")
+            sb = fonts / "CaliberDisplay-SemiBold.woff2"
+            real_sb = sb.read_bytes()
+            sb.unlink()
+            sb.symlink_to(fonts / "CaliberText-Regular.woff2")
+            self.assertTrue(any("symlink font asset" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
+            sb.unlink()
+            sb.write_bytes(real_sb)
+            # 4. Broken symlink at pending Bold font
+            bold = fonts / "CaliberDisplay-Bold.woff2"
+            bold.symlink_to(fonts / "does-not-exist.woff2")
+            self.assertTrue(any("pendingUpstream" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
+            bold.unlink()
+            # 5. Non-WOFF2 magic matching manifest sha256/size
+            fake = b"NOPE" + b"\x00" * 44
+            bad_magic = json.loads(json.dumps(base_fm))
+            bad_magic["fonts"][0]["woff2"]["file"] = "CaliberDisplay-SemiBold.woff2"
+            bad_magic["fonts"][0]["woff2"]["bytes"] = len(fake)
+            bad_magic["fonts"][0]["woff2"]["sha256"] = hashlib.sha256(fake).hexdigest()
+            sb.write_bytes(fake)
+            fm_path.write_text(json.dumps(bad_magic), encoding="utf-8")
+            self.assertTrue(any("invalid woff2 magic" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
+            sb.write_bytes(real_sb)
+            fm_path.write_text(json.dumps(base_fm), encoding="utf-8")
+            # 6. Malformed SVG handled without crashing
+            (copy_root / "docs/brand/chaos-engine-lockup-light.svg").write_text("<svg broken", encoding="utf-8")
+            self.assertTrue(any("malformed SVG" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
+
+    def test_delivery_brief_meta_mention_vs_worker_adversarial_review(self) -> None:
+        # Delivery Lead / implementer WITHOUT edit verbs mentioning packet prep -> NOT 'review'
+        lead = {
             "subagent_type": "implementer",
             "description": "Delivery Lead PR B1",
-            "prompt": "Implement patch and prepare packet for 2x sequential adversarial review. review-subject: ws-b1.",
+            "prompt": "Prepare packet for 2x sequential adversarial review. review-subject: ws-b1.",
         }
-        self.assertNotEqual(dg.classify("Agent", brief, ()), "review")
+        self.assertNotEqual(dg.classify("Agent", lead, ()), "review")
+        # Worker / micro-worker / Role: Worker running read-only adversarial review -> MUST be 'review'
+        for brief in (
+            {"subagent_type": "worker", "prompt": "Perform an adversarial review of PR #1343 and return VERDICT."},
+            {"subagent_type": "micro-worker", "prompt": "Run adversarial review on diff and report findings."},
+            {"subagent_type": "general", "prompt": "Role: Worker\nDo an adversarial review of PR #1343."},
+            {"subagent_type": "worker", "prompt": "Prepare packet for adversarial review; also run adversarial review now and emit VERDICT."},
+        ):
+            self.assertEqual(dg.classify("Agent", brief, ()), "review", msg=str(brief))
 
-    def test_relayed_delete_hint_explains_lost_exemption(self) -> None:
+    def test_relayed_delete_hint_reexported_and_wired_in_guard(self) -> None:
+        self.assertTrue(callable(ob.relayed_delete_hint))
         cmd_sub = 'python3 harness/tool.py delete-check --code ABCDEF --command "rm -rf -- $(cat list.txt)"'
+        self.assertEqual(ob.relayed_delete_hint(cmd_sub), ob_policy.relayed_delete_hint(cmd_sub))
         self.assertEqual(ob_policy.relayed_delete_block(cmd_sub), "relayed-delete-code")
-        hint = ob_policy.relayed_delete_hint(cmd_sub)
-        self.assertIn("substitution", hint)
+        self.assertIn("substitution", ob.relayed_delete_hint(cmd_sub))
         cmd_wrap = 'if true; then python3 harness/tool.py delete-check --code ABCDEF --command "rm -f a"; fi'
         self.assertEqual(ob_policy.relayed_delete_block(cmd_wrap), "relayed-delete-code")
-        self.assertIn("lead its statement", ob_policy.relayed_delete_hint(cmd_wrap))
+        self.assertIn("lead its statement", ob.relayed_delete_hint(cmd_wrap))
+        cmd_combo = 'python3 harness/tool.py delete-check --code ABCDEF --command "rm -f a"; python3 harness/tool.py cleanup --delete-code ABCDEF'
+        self.assertEqual(ob_policy.relayed_delete_block(cmd_combo), "relayed-delete-code")
+        self.assertIn("only `tool.py delete-check", ob.relayed_delete_hint(cmd_combo))
+        reason = ce_guard._operation_boundary_block((cmd_wrap,), ROOT)
+        self.assertIn("operation boundary: relayed-delete-code:", reason)
+        self.assertIn("lead its statement", reason)
 
 
 if __name__ == "__main__":

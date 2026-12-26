@@ -847,13 +847,15 @@ def relayed_delete_block(command: str) -> str | None:
     return None
 def relayed_delete_hint(command: str) -> str:
     """Explain why a delete-check statement lost its exemption (shape-based check, #1308)."""
-    text = command or ""
-    if "delete-check" not in text.casefold():
-        return "only `tool.py delete-check --code <code> --command 'rm -rf -- <paths>'` may spend an owner code"
-    for statement in _hparts(text):
+    for statement in _hparts(command or ""):
         stripped = _strip_unquoted_comment(statement)
-        if "delete-check" not in stripped.casefold() or not _DELETE_CODE.search(stripped):
+        if _DELETE_CHECK_INVOCATION.search(stripped) and not _exemption_is_unsafe(stripped):
             continue
+        candidate = _strip_non_delete_text_flags(stripped)
+        if not (_DELETE.search(candidate) and _DELETE_CODE.search(candidate)):
+            continue
+        if "delete-check" not in stripped.casefold():
+            return "only `tool.py delete-check --code <code> --command 'rm -rf -- <paths>'` may spend an owner code"
         if not _DELETE_CHECK_INVOCATION.search(stripped):
             return "delete-check exemption lost: invocation must lead its statement (no if/then, pipeline, or var prefix); use bare `python3 harness/tool.py delete-check --code <code> --command 'rm -rf -- <literal paths>'`"
         if _exemption_is_unsafe(stripped):
