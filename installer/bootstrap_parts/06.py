@@ -499,16 +499,26 @@ def _run_bundled_install(args) -> int:
   return int(code) if isinstance(code, int) else (0 if code is None else 1)
  finally:
   sys.argv = old
+  shutil.rmtree(work, ignore_errors=True)
  return 0
 
 
 def apply_install_flags(args) -> dict[str, str | None]:
  """Copy one-liner flags into the environment the download plan already reads."""
- global _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, _DERIVED_VERSION_STATE_STACK
+ global _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, _DERIVED_VERSION_STATE_STACK, _CE_UI_SOURCE_ROOT
  previous: dict[str, str | None] = {}
  _DERIVED_VERSION_STATE_STACK.append(
- (_EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP)
+ (_EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, globals().get("_CE_UI_SOURCE_ROOT"))
  )
+ _CE_UI_SOURCE_ROOT = None
+ src_arg = getattr(args, "source", None)
+ if src_arg is not None:
+  try:
+   sp = Path(src_arg)
+   if sp.is_dir() and not sp.is_symlink() and not getattr(sp, "is_junction", lambda: False)():
+    _CE_UI_SOURCE_ROOT = sp.resolve()
+  except OSError:
+   pass
 
  def assign(key: str, value: str | None) -> None:
   if key not in previous:
@@ -573,16 +583,16 @@ def apply_install_flags(args) -> dict[str, str | None]:
 
 
 def restore_install_flags(previous: dict[str, str | None]) -> None:
- global _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, _DERIVED_VERSION_STATE_STACK
+ global _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, _DERIVED_VERSION_STATE_STACK, _CE_UI_SOURCE_ROOT
  for key, value in previous.items():
   if value is None:
    os.environ.pop(key, None)
   else:
    os.environ[key] = value
  if _DERIVED_VERSION_STATE_STACK:
-  _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP = _DERIVED_VERSION_STATE_STACK.pop()
+  _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, _CE_UI_SOURCE_ROOT = _DERIVED_VERSION_STATE_STACK.pop()
  else:
-  _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP = None, False
+  _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP, _CE_UI_SOURCE_ROOT = None, False, None
 
 
 def resolve_version_pin(repository: str, pin: str | None, opener) -> str | None:

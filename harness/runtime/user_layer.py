@@ -5,6 +5,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import stat
@@ -576,45 +577,31 @@ def write_current_forwarders(data_root: Path) -> tuple[Path, Path]:
     managed = resolve_managed_python(data_root, is_windows=(os.name == "nt"), fallback="")
     py_expr = repr(managed) if managed and managed != "py" and Path(managed).is_file() else "sys.executable"
     launch_text = (
-        "#!/usr/bin/env python3\n"
-        "import json, os, shutil, subprocess, sys\n"
-        "from pathlib import Path\n"
-        "root = Path(__file__).resolve().parents[1]\n"
-        "receipt = json.loads((root / 'user-receipt.json').read_text(encoding='utf-8'))\n"
-        "payload = root / 'payload' / receipt['commit']\n"
-        "os.environ['CHAOS_ENGINE_USER_PAYLOAD'] = str(payload)\n"
-        "target = payload / 'hooks' / 'launch.py'\n"
-        f"py = {py_expr}\n"
-        "if not Path(py).is_file() and shutil.which(py) is None:\n"
-        "    py = shutil.which('python3') or sys.executable\n"
-        "argv = [py, str(target), *sys.argv[1:]]\n"
-        "if os.name == 'nt':\n"
-        "    raise SystemExit(subprocess.call(argv))\n"
-        "os.execv(py, argv)\n"
+        "#!/usr/bin/env python3\nimport json,os,re,shutil,subprocess,sys\nfrom pathlib import Path\n"
+        "r=Path(__file__).resolve().parents[1];s=str(json.loads((r/'user-receipt.json').read_text(encoding='utf-8')).get('commit')or'')\n"
+        "if not re.fullmatch(r'[0-9a-f]{1,40}',s):raise SystemExit(2)\n"
+        "pr=r/'payload';p=pr/s\n"
+        "if p.is_symlink()or getattr(p,'is_junction',lambda:False)()or not p.resolve().is_relative_to(pr.resolve()):raise SystemExit(2)\n"
+        f"os.environ['CHAOS_ENGINE_USER_PAYLOAD']=str(p);py={py_expr}\n"
+        "if not Path(py).is_file()and shutil.which(py)is None:py=shutil.which('python3')or sys.executable\n"
+        "a=[py,str(p/'hooks'/'launch.py'),*sys.argv[1:]]\n"
+        "raise SystemExit(subprocess.call(a))if os.name == 'nt' else os.execv(py,a)\n"
     )
     tool_text = (
-        "#!/usr/bin/env python3\n"
-        "import json, os, shutil, subprocess, sys\n"
-        "from pathlib import Path\n"
-        "root = Path(__file__).resolve().parents[1]\n"
-        "cwd = Path.cwd().resolve()\n"
-        f"py = {py_expr}\n"
-        "if not Path(py).is_file() and shutil.which(py) is None:\n"
-        "    py = shutil.which('python3') or sys.executable\n"
-        "for cand in (cwd, *cwd.parents):\n"
-        "    local_tool = cand / '.chaos-engine' / 'tool.py'\n"
-        "    if local_tool.is_file():\n"
-        "        argv = [py, str(local_tool), *sys.argv[1:]]\n"
-        "        raise SystemExit(subprocess.call(argv) if os.name == 'nt' else os.execv(py, argv))\n"
-        "receipt = json.loads((root / 'user-receipt.json').read_text(encoding='utf-8'))\n"
-        "payload = root / 'payload' / receipt['commit']\n"
-        "os.environ['CHAOS_ENGINE_USER_PAYLOAD'] = str(payload)\n"
-        "os.environ.setdefault('CHAOS_ENGINE_PROJECT_DIR', str(cwd))\n"
-        "target = payload / 'tool.py'\n"
-        "argv = [py, str(target), *sys.argv[1:]]\n"
-        "if os.name == 'nt':\n"
-        "    raise SystemExit(subprocess.call(argv))\n"
-        "os.execv(py, argv)\n"
+        "#!/usr/bin/env python3\nimport json,os,re,shutil,subprocess,sys\nfrom pathlib import Path\n"
+        f"r=Path(__file__).resolve().parents[1];cwd=Path.cwd().resolve();py={py_expr}\n"
+        "if not Path(py).is_file()and shutil.which(py)is None:py=shutil.which('python3')or sys.executable\n"
+        "for c in(cwd,*cwd.parents):\n"
+        " lt=c/'.chaos-engine'/'tool.py'\n"
+        " if lt.is_file()and not lt.is_symlink()and not getattr(lt,'is_junction',lambda:False)():\n"
+        "  a=[py,str(lt),*sys.argv[1:]];raise SystemExit(subprocess.call(a))if os.name == 'nt' else os.execv(py,a)\n"
+        "s=str(json.loads((r/'user-receipt.json').read_text(encoding='utf-8')).get('commit')or'')\n"
+        "if not re.fullmatch(r'[0-9a-f]{1,40}',s):raise SystemExit(2)\n"
+        "pr=r/'payload';p=pr/s\n"
+        "if p.is_symlink()or getattr(p,'is_junction',lambda:False)()or not p.resolve().is_relative_to(pr.resolve()):raise SystemExit(2)\n"
+        "os.environ['CHAOS_ENGINE_USER_PAYLOAD']=str(p);os.environ.setdefault('CHAOS_ENGINE_PROJECT_DIR',str(cwd))\n"
+        "a=[py,str(p/'tool.py'),*sys.argv[1:]]\n"
+        "raise SystemExit(subprocess.call(a))if os.name == 'nt' else os.execv(py,a)\n"
     )
     for path, body in ((launch, launch_text), (tool, tool_text)):
         changed = write_if_changed(path, body.encode("utf-8"))
@@ -1230,6 +1217,20 @@ def _reap_stage_dirs(payload_root: Path) -> None:
     for child in payload_root.iterdir():
         if child.is_dir() and not child.is_symlink() and child.name.startswith(".stage-"):
             shutil.rmtree(child, ignore_errors=True)
+def _validate_commit_sha(commit: str) -> str:
+    value = str(commit or "").strip()
+    if re.fullmatch(r"[0-9a-f]{1,40}", value) is None:
+        raise ValueError(f"invalid user-layer commit sha: {value!r}")
+    return value
+def _checked_payload_dir(data: Path, commit: str) -> Path:
+    sha = _validate_commit_sha(commit)
+    root = data / "payload"
+    target = root / sha
+    if target.is_symlink() or getattr(target, "is_junction", lambda: False)():
+        raise ValueError(f"refusing symlink payload directory: {target}")
+    if not target.resolve().is_relative_to(root.resolve()):
+        raise ValueError(f"payload path escapes payload root: {target}")
+    return target
 def install_user_layer(
     *,
     home: Path,
@@ -1268,7 +1269,7 @@ def install_user_layer(
         if isinstance(item, dict) and item.get("path")
     }
     payload_root = data / "payload"
-    payload = payload_root / commit
+    payload = _checked_payload_dir(data, commit)
     planned = ["user-receipt.json", "current/launch.py", "current/tool.py", "bin/chaosengine-harness"]
     if dry_run:
         return {"status": "dry-run", "scope": "user", "files": planned, "root": str(data)}
@@ -1454,7 +1455,13 @@ def install_user_layer(
     if not receipt_path.is_file() or receipt_path.read_text(encoding="utf-8") != new_receipt_text:
         atomic_write_text(receipt_path, new_receipt_text)
     ver_file = payload / "VERSION"
-    version_str = ver_file.read_text(encoding="utf-8").strip() if ver_file.is_file() else ""
+    raw_ver = ver_file.read_text(encoding="utf-8").strip() if (ver_file.is_file() and not ver_file.is_symlink()) else ""
+    try:
+        from runtime.version_resolver import resolve_version
+        version_str = resolve_version(Path(source), embedded_fallback=raw_ver).version or raw_ver
+    except (ImportError, OSError, ValueError) as exc:
+        print(f"warning: user-layer version resolution fell back to VERSION ({type(exc).__name__})", file=sys.stderr)
+        version_str = raw_ver
     record_user_manifest_and_report(data_root=data, project=Path(project), state_root=state_dir(), commit=commit, previous_commit=previous_commit, version_str=version_str, records=records, kept_edited=kept_edited, healed=healed)
     if not defer_cleanup:
         finalize_user_layer_upgrade(home=home, data_root=data, commit=commit, previous_commit=previous_commit)
@@ -1488,10 +1495,11 @@ def uninstall_user_layer(home: Path | None = None) -> dict[str, object]:
         user_skill=USER_SKILL,
         is_ce_command=_is_ce_user_command,
     )
-    commit = str(receipt.get("commit") or "")
-    payload = data / "payload" / commit
-    if payload.is_dir():
-        shutil.rmtree(payload)
+    commit = str(receipt.get("commit") or "").strip()
+    if commit:
+        payload = _checked_payload_dir(data, commit)
+        if payload.is_dir():
+            shutil.rmtree(payload)
     receipt_path.unlink()
     manifest_p = user_manifest_path(data)
     if manifest_p.is_file():
@@ -1535,7 +1543,10 @@ def active_user_payload(data: Path | None = None) -> Path | None:
     commit = str((receipt if isinstance(receipt, dict) else {}).get("commit") or "").strip()
     if not commit:
         return None
-    payload = root / "payload" / commit
+    try:
+        payload = _checked_payload_dir(root, commit)
+    except ValueError:
+        return None
     return payload if payload.is_dir() else None
 def list_user_skills(project: Path | None = None, *, data: Path | None = None) -> dict[str, Path]:
     """Return all discoverable portable skills (project overlay wins per skill)."""

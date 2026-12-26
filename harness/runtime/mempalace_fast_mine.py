@@ -1,15 +1,6 @@
-"""Run ``mempalace`` with two write-path speedups for the sqlite_exact backend.
-Runs under MemPalace's own interpreter: ``<mempalace python> mempalace_fast_mine.py <mempalace args>``.
-MemPalace 3.8 rewrites each drawer's full-text row with ``DELETE FROM docs_fts WHERE doc_id = ?``.
-``doc_id`` is an UNINDEXED FTS5 column, so every drawer scans the whole FTS table. On a palace with
-126k drawers that was 145 s of a 227 s mine of 36 files. Measured on the same palace: 230 s before,
-48 s after (4.8x), with identical search results.
-1. ``fts_rowid_map(collection_id, doc_id) -> rowid`` turns that delete into a rowid lookup. The
-   rowid is re-checked against ``doc_id`` before deleting; a miss falls back to the original delete.
-2. An expression index on ``source_file`` serves ``file_already_mined`` and per-file deletes.
-Anything unexpected (another MemPalace version, a changed method) runs MemPalace unpatched.
-The shim also retires itself when the installed ``_replace_fts`` already deletes by rowid
-(upstream MemPalace/mempalace#2727). MemPalace 3.12.0 deletes FTS rows by rowid, so the wrap retires for that pin (#6912).
+"""MemPalace sqlite_exact write-path shim (#2727, #6912).
+1. ``fts_rowid_map`` turns FTS5 ``doc_id`` deletes into rowid lookups (retires on 3.12.0).
+2. ``chaos_engine_idx_source_file`` speeds up ``file_already_mined`` and per-file deletes.
 """
 from __future__ import annotations
 import importlib.util
@@ -76,7 +67,7 @@ def apply_low_priority_and_worker_caps(
     env = os.environ if environ is None else environ
     if workers is None:
         raw_env_w = str(env.get("CHAOS_ENGINE_MINE_WORKERS") or "").strip()
-        workers = max(1, int(raw_env_w)) if raw_env_w.isdigit() and int(raw_env_w) > 0 else default_mine_workers()
+        workers = max(1, int(raw_env_w)) if raw_env_w.isascii() and raw_env_w.isdigit() and int(raw_env_w) > 0 else default_mine_workers()
     else:
         workers = max(1, int(workers))
     if nice_target is None:
@@ -177,6 +168,9 @@ def thermal_guard_wait(
             low = float(raw_lo)
         except ValueError:
             pass
+    import math as _math
+    if not (_math.isfinite(high) and _math.isfinite(low)):
+        high, low = DEFAULT_THERMAL_PAUSE_C, DEFAULT_THERMAL_RESUME_C
     if low > high:
         low = high - 5.0
     probe = read_cpu_temp_c if temp_fn is None else temp_fn
@@ -368,6 +362,49 @@ def _shim_tokenizers_truncation() -> None:
             return set_trunc(max_length=max_length, stride=stride, strategy=strategy, direction=direction)
         return None
     _Tokenizer.enable_truncation = _enable_truncation  # type: ignore[attr-defined]
+DEFAULT_MAX_MINE_FILE_BYTES = 2 * 1024 * 1024
+_SKIP_MINE_SUFFIXES = (".min.js", ".min.mjs", ".min.cjs", ".min.css", ".bundle.js", ".chunk.js", ".js.map", ".css.map")
+def _max_mine_file_bytes() -> int:
+    raw = (os.environ.get("CHAOS_ENGINE_MEMPALACE_MAX_FILE_BYTES") or "").strip()
+    return int(raw) if raw.isascii() and raw.isdigit() and int(raw) >= 1024 else DEFAULT_MAX_MINE_FILE_BYTES
+def should_skip_mine_file(path: Path, *, max_bytes: int | None = None) -> bool:
+    """Skip minified bundles, sourcemaps, symlinks, non-regular/oversized, and NUL-byte blobs."""
+    import stat as _stat
+    limit = _max_mine_file_bytes() if max_bytes is None else max_bytes
+    if path.name.lower().endswith(_SKIP_MINE_SUFFIXES) or path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+        return True
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return True
+    try:
+        st = os.fstat(fd)
+        return (not _stat.S_ISREG(st.st_mode)) or st.st_size > limit or (b"\x00" in os.read(fd, 4096))
+    except OSError:
+        return True
+    finally:
+        os.close(fd)
+def install_scan_filters() -> bool:
+    """Cap MemPalace file scan size and skip minified/binary files before mining."""
+    import importlib
+    try:
+        miner = importlib.import_module("mempalace.miner")
+    except ImportError:
+        return False
+    max_bytes = _max_mine_file_bytes()
+    cur_max = getattr(miner, "MAX_FILE_SIZE", None)
+    if isinstance(cur_max, int) and not isinstance(cur_max, bool) and cur_max > max_bytes:
+        miner.MAX_FILE_SIZE = max_bytes
+    original = getattr(miner, "scan_project", None)
+    if not callable(original) or getattr(original, "chaos_engine_scan_filter", False):
+        return False
+    def filtered_scan_project(*args, **kwargs):
+        return [p for p in original(*args, **kwargs) if not (isinstance(p, (str, os.PathLike)) and should_skip_mine_file(Path(p), max_bytes=max_bytes))]
+    filtered_scan_project.chaos_engine_scan_filter = True
+    filtered_scan_project.chaos_engine_original = original
+    miner.scan_project = filtered_scan_project
+    return True
 def install() -> bool:
     """Patch MemPalace in this process; False (unpatched) for any unexpected shape."""
     _shim_tokenizers_truncation()
@@ -389,9 +426,13 @@ def install() -> bool:
     if collection is not None:
         arm_source_file_index(collection)
     original = getattr(collection, "_replace_fts", None)
-    if getattr(mempalace, "__version__", None) not in SUPPORTED_VERSIONS or original is None:
+    if getattr(mempalace, "__version__", None) not in SUPPORTED_VERSIONS:
         return aliased
-    if upstream_deletes_by_rowid(original):
+    try:
+        install_scan_filters()
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError):
+        pass
+    if original is None or upstream_deletes_by_rowid(original):
         return aliased
     collection._replace_fts = replace_fts(original)
     return True

@@ -484,5 +484,58 @@ class SubprocessHelperTests(unittest.TestCase):
   self.assertEqual("", leaked.getvalue())
   self.assertIn("tool-name", done.trace[0]["stderr"])
   self.assertEqual(0, done.returncode)
+class StandaloneHidpiAndDefaultsTests(unittest.TestCase):
+ def test_standalone_bootstrap_loads_hidpi_and_renders_tiers(self):
+  import shutil
+  with _TD() as td:
+   stage = Path(td) / "stage"
+   (stage / "installer").mkdir(parents=True)
+   (stage / "harness" / "runtime").mkdir(parents=True)
+   shutil.copy2(installer_entry(ROOT, "bootstrap.py"), stage / "installer" / "bootstrap.py")
+   for name in ("ce_ui_ignition.py", "ce_ui_hidpi.py", "ce_ui.py", "repo_layout.py"):
+    shutil.copy2(runtime_root(ROOT) / name, stage / "harness" / "runtime" / name)
+   probe = (
+    "import importlib.util, json, sys\n"
+    "from pathlib import Path\n"
+    "bp = Path(sys.argv[1])\n"
+    "spec = importlib.util.spec_from_file_location('bs_lone', bp)\n"
+    "m = importlib.util.module_from_spec(spec); sys.modules['bs_lone'] = m; spec.loader.exec_module(m)\n"
+    "assert m.parser().parse_args([]).repository == 'AutomatestHQ/chaos-engine'\n"
+    "assert m.load_hidpi_caps(environ={'VTE_VERSION': '7600'}, probe=False).tier == 4\n"
+    "assert m.load_hidpi_caps(environ={'TERM_PROGRAM': 'vscode'}, probe=False).tier == 4\n"
+    "assert m.load_hidpi_caps(environ={'WT_SESSION': '1'}, probe=False).tier == 4\n"
+    "assert m.detect_caliber_hidpi_tier(environ={'NO_COLOR': '1'}, tty=True) == 5\n"
+    "assert m._load_hidpi_module() is not None\n"
+    "out = {\n"
+    " 'vte': '\\n'.join(m.brand_lines(width=80, color=True, unicode=True, color_level='truecolor', tty=True, environ={'VTE_VERSION': '7600'})),\n"
+    " 'kitty_no_ct': '\\n'.join(m.brand_lines(width=80, color=True, unicode=True, color_level='256', tty=True, environ={'KITTY_WINDOW_ID': '1'})),\n"
+    " 'sixel': '\\n'.join(m.brand_lines(width=80, color=True, unicode=True, color_level='16', tty=True, environ={'TERM': 'xterm-sixel'})),\n"
+    " 'c256': '\\n'.join(m.brand_lines(width=80, color=True, unicode=True, color_level='256', tty=True, environ={'TERM': 'xterm-256color'})),\n"
+    " 'tc_t5': '\\n'.join(m.brand_lines(width=80, color=True, unicode=True, color_level='truecolor', tty=True, environ={'NO_COLOR': '1'})),\n"
+    " 'ci': '\\n'.join(m.brand_lines(width=80, color=False, unicode=True, tty=True, environ={'CI': '1', 'VTE_VERSION': '7600'})),\n"
+    " 'ci_tc': '\\n'.join(m.brand_lines(width=80, color=True, unicode=True, color_level='truecolor', tty=True, environ={'CI': '1', 'VTE_VERSION': '7600'})),\n"
+    " 'h_t5': m._load_hidpi_module().render_emblem(tier='halfblock', environ={'NO_COLOR': '1'}, tty=True),\n"
+    " 'dumb': '\\n'.join(m.brand_lines(width=80, color=False, unicode=False, tty=True, environ={'TERM': 'dumb'})),\n"
+    " 'json': '\\n'.join(m.brand_lines(width=80, color=False, unicode=True, tty=True, environ={'CHAOS_ENGINE_JSON': '1'})),\n"
+    " 'color_vte': m.color_level({'VTE_VERSION': '7600'}, enabled=True),\n"
+    "}\n"
+    "print(json.dumps(out))\n"
+   )
+   env = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "NO_COLOR", "CI", "COLORTERM", "TERM_PROGRAM", "KITTY_WINDOW_ID", "WT_SESSION", "VTE_VERSION", "CHAOS_ENGINE_JSON"}}
+   proc = subprocess.run([sys.executable, "-I", "-c", probe, str(stage / "installer" / "bootstrap.py")], cwd=td, env=env, capture_output=True, text=True, timeout=30, check=False)
+   self.assertEqual(0, proc.returncode, proc.stderr)
+   out = json.loads(proc.stdout)
+   self.assertEqual("truecolor", out["color_vte"])
+   self.assertIn("38;2;82;99;120m", out["vte"])
+   self.assertIn("38;2;196;22;42m", out["vte"])
+   self.assertIn("\x1b_G", out["kitty_no_ct"])
+   self.assertIn("\x1bP0;1;q", out["sixel"])
+   self.assertIn("\x1b[38;5;160m", out["c256"])
+   self.assertNotIn("\x1b", out["ci"])
+   self.assertNotIn("38;2;82;99;120m", out["ci_tc"])
+   self.assertNotIn("\x1b", out["h_t5"])
+   self.assertNotIn("\x1b", out["dumb"])
+   self.assertNotIn("\x1b", out["json"])
+   self.assertIn("38;2;196;22;42m", out["tc_t5"])
 if __name__ == "__main__":
  unittest.main()

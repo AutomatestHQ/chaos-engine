@@ -89,12 +89,19 @@ def terminal_color_enabled(*, tty: bool, environ=None) -> bool:
     if force not in (None, "", "0"):
         return True
     return bool(tty)
+_TRUECOLOR_TERM_PROGRAMS = frozenset({"vscode", "warpterminal", "alacritty", "hyper", "tabby", "rio", "contour", "konsole", "ghostty", "wezterm", "iterm.app"})
+def _is_truecolor_env(environ) -> bool:
+    ct = (environ.get("COLORTERM") or "").casefold()
+    if "truecolor" in ct or "24bit" in ct or bool(environ.get("WT_SESSION")) or bool(environ.get("KONSOLE_VERSION")):
+        return True
+    vte = (environ.get("VTE_VERSION") or "").strip()
+    return (vte.isascii() and vte.isdigit() and int(vte) >= 5000) or (environ.get("TERM_PROGRAM") or "").casefold() in _TRUECOLOR_TERM_PROGRAMS
 def color_level(environ=None, *, enabled: bool) -> str:
     """``none``, ``16``, ``256``, or ``truecolor``."""
     if not enabled:
         return "none"
     environ = _environ(environ)
-    if (environ.get("COLORTERM") or "").casefold() in {"truecolor", "24bit"}:
+    if _is_truecolor_env(environ):
         return "truecolor"
     if "256color" in (environ.get("TERM") or ""):
         return "256"
@@ -279,7 +286,7 @@ def hyperlinks_allowed(environ=None) -> bool:
     if environ.get("KITTY_WINDOW_ID"):
         return True
     vte = environ.get("VTE_VERSION") or ""
-    if vte.isdigit() and int(vte) >= 5000:
+    if vte.isascii() and vte.isdigit() and int(vte) >= 5000:
         return True
     return _tmux_supports_hyperlinks(environ)
 def detect_capabilities(stream=None, environ=None, *, vt=None) -> Capabilities:
@@ -562,13 +569,50 @@ def redact_report_text(text: str, root: Path | None = None) -> str:
     return redact(text, root=root)
 
 
-def load_hidpi_caps(*, environ: dict[str, str] | None = None, probe: bool = True):
-    """Return 5-tier HiDPI DisplayCaps when ``runtime.ce_ui_ignition`` is importable."""
-    try:
-        from runtime.ce_ui_ignition import detect_display_caps
+def _ce_ui_is_link(p: Path) -> bool: return p.is_symlink() or bool(getattr(p, "is_junction", lambda: False)())
+_CE_UI_MOD_CACHE: dict[tuple[str, str], object] = {}
+def _load_sibling_runtime_mod(mod_name: str, filename: str):
+    import importlib.util, stat as _s
+    roots = [Path(s) for s in (globals().get("_CE_UI_SOURCE_ROOT"),) if isinstance(s, (str, Path))]
+    if callable(cr := globals().get("checkout_root")):
+        try: roots.append(Path(cr()))
+        except Exception: pass
+    here = Path(__file__).parent
+    for base, path in ((here, here / filename), *((r, r / s / filename) for r in roots for s in ("harness/runtime", "runtime"))):
+        try:
+            if _ce_ui_is_link(base) or _ce_ui_is_link(path): continue
+            rel = path.relative_to(base)
+            if any(_ce_ui_is_link(base.joinpath(*rel.parts[:i])) for i in range(1, len(rel.parts) + 1)): continue
+            st = path.lstat()
+            if not _s.S_ISREG(st.st_mode): continue
+            rb, rp = base.resolve(), path.resolve()
+            if not rp.is_relative_to(rb): continue
+            key = (mod_name, f"{rp}:{st.st_dev}:{st.st_ino}:{st.st_mtime_ns}:{st.st_size}")
+            if key in _CE_UI_MOD_CACHE: return _CE_UI_MOD_CACHE[key]
+            sp = importlib.util.spec_from_file_location(mod_name, rp)
+            if sp is None or sp.loader is None: continue
+            mod, prev = importlib.util.module_from_spec(sp), sys.modules.get(mod_name)
+            sys.modules[mod_name] = mod
+            try: sp.loader.exec_module(mod)
+            except BaseException:
+                if prev is None: sys.modules.pop(mod_name, None)
+                else: sys.modules[mod_name] = prev
+                raise
+            finally:
+                if prev is None: sys.modules.pop(mod_name, None)
+                else: sys.modules[mod_name] = prev
+            _CE_UI_MOD_CACHE[key] = mod; return mod
+        except OSError: continue
+    return None
+def _load_hidpi_module():
+    try: from runtime import ce_ui_hidpi as m; return m
+    except Exception: return _load_sibling_runtime_mod("_ce_ui_hidpi_inline", "ce_ui_hidpi.py")
+def load_hidpi_caps(*, environ: dict[str, str] | None = None, probe: bool = False):
+    try: from runtime.ce_ui_ignition import detect_display_caps as fn
     except Exception:
-        return None
-    return detect_display_caps(environ=environ, probe=probe)
+        fn = getattr(_load_sibling_runtime_mod("_ce_ui_ignition_inline", "ce_ui_ignition.py"), "detect_display_caps", None)
+        if not callable(fn): return None
+    return fn(environ=environ, probe=probe)
 
 CALIBER_GEOMETRY = "caliber-v1"
 CALIBER_PALETTE = {"bg": "#FFFFFF", "titanium": "#526378", "navy": "#00335C", "garnet": "#C4162A"}
@@ -593,19 +637,25 @@ def _caliber_dark_bg(environ=None) -> bool:
     if t in {"light", "dark"}: return t == "dark"
     b = (e.get("COLORFGBG") or "").rsplit(";", 1)[-1].strip()
     return not (b.isascii() and b.isdigit() and (int(b) == 7 or 9 <= int(b) <= 15))
-def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False) -> int:
+def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False, probe: bool = False) -> int:
     env = _environ(environ)
     if not tty or not terminal_color_enabled(tty=tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1": return 5
-    if (caps := load_hidpi_caps(environ=env, probe=False)) is not None: return int(caps.tier)
+    if (caps := load_hidpi_caps(environ=env, probe=probe)) is not None: return int(caps.tier)
     tm, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "").casefold()
     if not tm and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"): return 1
     if not tm and prog in {"iterm.app", "wezterm"}: return 2
     if "sixel" in term or prog == "mlterm": return 3
-    return 4 if ((env.get("COLORTERM") or "").casefold() in {"truecolor", "24bit"} or env.get("WT_SESSION") is not None) else 5
+    return 4 if _is_truecolor_env(env) else 5
 def render_caliber_hidpi_emblem(*, tier: int = 4, environ=None, dark_bg: bool | None = None) -> list[str]:
+    hidpi = _load_hidpi_module()
+    if hidpi is not None:
+        if tier == 1: return [hidpi.render_kitty()]
+        if tier == 2: return [hidpi.render_iterm2()]
+        if tier == 3: return [hidpi.render_sixel()]
+        if tier == 4: return hidpi.render_quadrant24(environ=environ, dark_bg=dark_bg).splitlines()
     if tier == 1: return [f"\x1b_Ga=T,f=100,t=d,q=2,C=1,c=9,m=0;{_CALIBER_PNG_B64}\x1b\\"]
     if tier == 2: return [f"\x1b]1337;File=inline=1;width=9;size=214;preserveAspectRatio=1:{_CALIBER_PNG_B64}\x07"]
-    if tier == 3: return ["\x1bPq#0;2;100;100;100#1;2;32;39;47#2;2;0;20;36#3;2;77;9;16#0!32~-#1!10~#2!12~#3!10~\x1b\\"]
+    if tier == 3: return ["\x1bP0;1;q#0;2;100;100;100#1;2;32;39;47#2;2;0;20;36#3;2;77;9;16#0!32~-#1!10~#2!12~#3!10~\x1b\\"]
     if tier == 4:
         bg = "" if (_caliber_dark_bg(environ) if dark_bg is None else dark_bg) else "\x1b[48;2;255;255;255m"
         return ["".join(f"{bg}{_CALIBER_QUAD_FG[m]}{g}\x1b[0m" if m in _CALIBER_QUAD_FG else (f"{bg}{g}\x1b[0m" if bg else g) for g, m in zip(gs, ms)) for gs, ms in _CALIBER_QUAD_GRID]

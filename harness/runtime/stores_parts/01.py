@@ -1,4 +1,5 @@
 from __future__ import annotations
+import math
 def merge_documentation_graph(graph_json: Path, indexed: dict) -> dict:
  """Replace generated documentation pages, sections and edges in a Graphify graph.json.
     A section node's label is its heading trail under the page title and its body
@@ -1273,43 +1274,25 @@ def refresh(
    return 0
   invoke = runner or subprocess.run
   wall_cap = store_if_stale_wall_seconds() if if_stale else None
-  deadline = (time.monotonic() + wall_cap) if (if_stale and wall_cap is not None) else None
-  wall_tok = _ACTIVE_WALL_CAP.set(
-   (wall_cap, wall_cap is None, deadline) if if_stale else None
-  )
-  try:
-   rev = project_content_revision(cwd)
-   if _pending("graphify"):
+  def _step_wall(fn) -> None:
+   tok = _ACTIVE_WALL_CAP.set((wall_cap, wall_cap is None, (time.monotonic() + wall_cap) if wall_cap is not None else None) if if_stale else None)
+   try:
+    fn()
+   finally:
+    _ACTIVE_WALL_CAP.reset(tok)
+  rev = project_content_revision(cwd)
+  if _pending("graphify"):
+   def _g():
     scratch = Path(tempfile.mkdtemp(prefix="chaos-engine-graphify-"))
     try:
-     _refresh_graphify(
-      cwd,
-      snapshot=live,
-      scratch=scratch,
-      revision=rev,
-      invoke=invoke,
-     )
+     _refresh_graphify(cwd, snapshot=live, scratch=scratch, revision=rev, invoke=invoke)
     finally:
      shutil.rmtree(scratch, ignore_errors=True)
-   if _pending("mempalace"):
-    _refresh_mempalace(
-     cwd,
-     snapshot=live,
-     primary=live,
-     revision=rev,
-     invoke=invoke,
-    )
-   if _pending("memory") or (explicit_components and "memory" in selected):
-    _refresh_memory(
-     cwd,
-     primary=live,
-     common=None,
-     revision=rev,
-     invoke=invoke,
-     explicit=explicit_components,
-    )
-  finally:
-   _ACTIVE_WALL_CAP.reset(wall_tok)
+   _step_wall(_g)
+  if _pending("mempalace"):
+   _step_wall(lambda: _refresh_mempalace(cwd, snapshot=live, primary=live, revision=rev, invoke=invoke))
+  if _pending("memory") or (explicit_components and "memory" in selected):
+   _step_wall(lambda: _refresh_memory(cwd, primary=live, common=None, revision=rev, invoke=invoke, explicit=explicit_components))
   return 0
  if common is None:
   raise RuntimeError("store refresh requires a git repository")
@@ -1332,46 +1315,29 @@ def refresh(
     return 0
    primary = resolve_primary_root(cwd)
    wall_cap = store_if_stale_wall_seconds() if if_stale else None
-   deadline = (time.monotonic() + wall_cap) if (if_stale and wall_cap is not None) else None
-   wall_tok = _ACTIVE_WALL_CAP.set(
-    (wall_cap, wall_cap is None, deadline) if if_stale else None
-   )
+   def _step_wall(fn) -> None:
+    tok = _ACTIVE_WALL_CAP.set((wall_cap, wall_cap is None, (time.monotonic() + wall_cap) if wall_cap is not None else None) if if_stale else None)
+    try:
+     fn()
+    finally:
+     _ACTIVE_WALL_CAP.reset(tok)
    try:
     snapshot = ensure_store_snapshot(cwd, common, revision)
     if "graphify" in selected and not _component_current(cwd, "graphify"):
-     scratch = Path(tempfile.mkdtemp(prefix="chaos-engine-graphify-"))
-     try:
-      _refresh_graphify(
-       cwd,
-       snapshot=snapshot,
-       scratch=scratch,
-       revision=revision,
-       invoke=invoke,
-      )
-     finally:
-      shutil.rmtree(scratch, ignore_errors=True)
+     def _g():
+      scratch = Path(tempfile.mkdtemp(prefix="chaos-engine-graphify-"))
+      try:
+       _refresh_graphify(cwd, snapshot=snapshot, scratch=scratch, revision=revision, invoke=invoke)
+      finally:
+       shutil.rmtree(scratch, ignore_errors=True)
+     _step_wall(_g)
     if "mempalace" in selected and not _component_current(cwd, "mempalace"):
-     _refresh_mempalace(
-      cwd,
-      snapshot=snapshot,
-      primary=primary,
-      revision=revision,
-      invoke=invoke,
-     )
+     _step_wall(lambda: _refresh_mempalace(cwd, snapshot=snapshot, primary=primary, revision=revision, invoke=invoke))
     if "memory" in selected and (not _component_current(cwd, "memory") or explicit_components):
-     _refresh_memory(
-      cwd,
-      primary=primary,
-      common=common,
-      revision=revision,
-      invoke=invoke,
-      explicit=explicit_components,
-     )
+     _step_wall(lambda: _refresh_memory(cwd, primary=primary, common=common, revision=revision, invoke=invoke, explicit=explicit_components))
    except (subprocess.TimeoutExpired, KeyboardInterrupt, SystemExit):
     cleanup_store_snapshot(cwd, common)
     raise
-   finally:
-    _ACTIVE_WALL_CAP.reset(wall_tok)
  except RefreshBusy:
   if not if_stale:
    raise
@@ -1994,7 +1960,7 @@ def run_until_stalled(args: list[str], *, stall_seconds: float | None = None, pr
   last_mark, last_prog = None, started
   while proc.poll() is None:
    now = time.monotonic()
-   for active, limit_s, ref in ((max_wall_clock_seconds is not None and float(max_wall_clock_seconds) > 0, float(max_wall_clock_seconds or 0), started), (wall is not None and float(wall) > 0 and not extend_wall_on_progress, float(wall or 0), started)):
+   for active, limit_s, ref in ((max_wall_clock_seconds is not None and math.isfinite(float(max_wall_clock_seconds)) and float(max_wall_clock_seconds) > 0, float(max_wall_clock_seconds or 0), started), (wall is not None and math.isfinite(float(wall)) and float(wall) > 0 and not extend_wall_on_progress, float(wall or 0), started)):
     if active and now - ref >= limit_s:
      _terminate_stalled_process(proc, args, limit_s)
    time.sleep(_POLL_SECONDS)
@@ -2004,8 +1970,8 @@ def run_until_stalled(args: list[str], *, stall_seconds: float | None = None, pr
    limit = win if (cpu is not None or bool(s_sig)) else win * OUTPUT_ONLY_STALL_FACTOR
    if mark != last_mark:
     last_mark, last_prog = mark, now
-   elif now - last_prog >= limit or (wall is not None and float(wall) > 0 and extend_wall_on_progress and now - last_prog >= float(wall)):
-    _terminate_stalled_process(proc, args, win if now - last_prog >= limit else float(wall))
+   elif now - last_prog >= limit or (wall is not None and math.isfinite(float(wall)) and float(wall) > 0 and extend_wall_on_progress and now - last_prog >= float(wall)):
+    _terminate_stalled_process(proc, args, limit if now - last_prog >= limit else float(wall))
   out_f.seek(0)
   err_f.seek(0)
   stdout, stderr = (out_f.read(), err_f.read()) if capture else (None, None)
@@ -2083,7 +2049,11 @@ def refresh_registered() -> int:
  for root in _registered_refresh_roots():
   try:
    refresh(root, if_stale=True)
-  except (OSError, RuntimeError):
+  except subprocess.TimeoutExpired as exc:
+   _stderr_note(f"stores: {root.name} refresh timed out after {exc.timeout}s; continuing", flush=True)
+   continue
+  except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+   _stderr_note(f"stores: {root.name} refresh failed ({type(exc).__name__}); continuing", flush=True)
    continue
  return 0
 PALACE_SOURCE_SIDECAR = "mempalace-source-revision.json"

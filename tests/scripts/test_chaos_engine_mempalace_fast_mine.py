@@ -189,5 +189,21 @@ class ThermalAndConcurrencyGuard801Test(unittest.TestCase):
         polls = shim.thermal_guard_wait(pause_c=88.0, resume_c=78.0, sleep_fn=slept.append, temp_fn=lambda: next(temps))
         self.assertEqual(2, polls)
         self.assertEqual([2.0, 2.0], slept)
+    def test_scan_filters_skip_minified_oversized_and_binary(self) -> None:
+        import os, types
+        s=_load("mempalace_fast_mine")
+        with tempfile.TemporaryDirectory()as td:
+            r=Path(td);g=r/"a.py";g.write_text("x=1\n",encoding="utf-8")
+            m=r/"a.min.js";m.write_text("a=1;",encoding="utf-8")
+            sm=r/"a.js.map";sm.write_text("{}",encoding="utf-8")
+            b=r/"d.json";b.write_bytes(b"a"*2048);n=r/"f.txt";n.write_bytes(b"a\x00b")
+            self.assertFalse(s.should_skip_mine_file(g,max_bytes=1024))
+            for x in(m,sm,b,n):self.assertTrue(s.should_skip_mine_file(x,max_bytes=1024),x.name)
+            fm=types.SimpleNamespace(MAX_FILE_SIZE=500*1024*1024,scan_project=lambda*_a,**_k:[g,m,sm,b,n])
+            with unittest.mock.patch.dict(sys.modules,{"mempalace.miner":fm}),unittest.mock.patch.dict(os.environ,{"CHAOS_ENGINE_MEMPALACE_MAX_FILE_BYTES":"1024"}):
+                self.assertTrue(s.install_scan_filters());self.assertEqual(1024,fm.MAX_FILE_SIZE)
+                self.assertEqual([g],fm.scan_project(str(r)));self.assertFalse(s.install_scan_filters())
+            if hasattr(os,"symlink"):
+                ln=r/"l.py";ln.symlink_to(g);self.assertTrue(s.should_skip_mine_file(ln,max_bytes=1024))
 if __name__ == "__main__":
     unittest.main()

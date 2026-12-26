@@ -1469,6 +1469,38 @@ class BrainNodeTest(unittest.TestCase):
    with self.assertRaises(subprocess.TimeoutExpired):
     self.stores.run_until_stalled(["mempalace","mine"],stall_seconds=120.0,wall_clock_seconds=900.0,extend_wall_on_progress=True,progress_paths=[wal],capture_output=True)
    stopped.assert_called_once()
+ def test_per_component_wall_deadline_and_timeout_isolation(self):
+  seen=[]
+  with tempfile.TemporaryDirectory()as td:
+   proj=Path(td)
+   _wt(proj/"a.py","x=1\n")
+   clock=iter([100.0,220.0,250.0])
+   with (
+    mock.patch.object(self.stores,"_component_current",return_value=False),
+    mock.patch.object(self.stores,"_refresh_graphify",side_effect=lambda *a,**k:seen.append(self.stores._ACTIVE_WALL_CAP.get())),
+    mock.patch.object(self.stores,"_refresh_mempalace",side_effect=lambda *a,**k:seen.append(self.stores._ACTIVE_WALL_CAP.get())),
+    mock.patch.object(self.stores,"_refresh_memory",side_effect=lambda *a,**k:seen.append(self.stores._ACTIVE_WALL_CAP.get())),
+    mock.patch.object(self.stores.time,"monotonic",side_effect=lambda:next(clock,300.0)),
+    mock.patch.dict(os.environ,{"CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS":"300"}),
+   ):
+    self.stores.refresh(proj,if_stale=True,sync_origin=False,runner=lambda *_:0)
+   self.assertEqual([400.0,520.0,550.0],[c[2]for c in seen])
+   self.assertIsNone(self.stores._ACTIVE_WALL_CAP.get())
+  calls=[]
+  def _fake_refresh(root,if_stale=False):
+   calls.append(root.name)
+   if root.name=="slow":
+    raise subprocess.TimeoutExpired(["mempalace"],300.0)
+  with (
+   mock.patch.object(self.stores,"_registered_refresh_roots",return_value=[Path("/tmp/slow"),Path("/tmp/fast")]),
+   mock.patch.object(self.stores,"refresh",side_effect=_fake_refresh),
+  ):
+   self.assertEqual(0,self.stores.refresh_registered())
+  self.assertEqual(["slow","fast"],calls)
+  with mock.patch.dict(os.environ,{"CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS":"inf"}):
+   self.assertEqual(300.0,self.stores.store_if_stale_wall_seconds())
+  with mock.patch.dict(os.environ,{"CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS":"-5"}):
+   self.assertEqual(300.0,self.stores.store_if_stale_wall_seconds())
  def test_issue_736_non_git_fingerprint_ignores_managed_instruction_inventory_and_replace_restore(self):
   import runtime.instruction_mode as instruction_mode
   with tempfile.TemporaryDirectory() as td:

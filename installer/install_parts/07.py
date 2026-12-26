@@ -793,12 +793,23 @@ def source_version(source_root: Path | None = None) -> str:
     if derived:
         return derived
     return static
+def _manifest_source_version(root: Path) -> str:
+    for rel in ("manifest.json", ".chaos-engine/manifest.json"):
+        try:
+            doc = json.loads((root / rel).read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            continue
+        src = doc.get("source") if isinstance(doc, dict) else None
+        ver = src.get("version") if isinstance(src, dict) else None
+        if valid_commit_version(ver):
+            return str(ver).strip()
+    return ""
 def resolved_source_version(source: Path) -> str:
     """Version recorded in ``manifest.source.version``; payload bytes stay untouched.
 
     A non-empty legacy pin is authoritative. Otherwise the version derived for
     the installed commit wins (override, then a full-history ``derive(HEAD)``);
-    a commit-date VERSION file is only the fallback when nothing derives (#475).
+    a manifest stamp beats a raw VERSION fallback (#475).
     """
     root = Path(source)
     static = _version_file_text(root)
@@ -810,7 +821,10 @@ def resolved_source_version(source: Path) -> str:
     derived = _local_git_version(root)
     if derived:
         return derived
-    return static or commit_version_or_none(root) or ""
+    stamped = _manifest_source_version(root)
+    if stamped:
+        return stamped
+    return static
 def _read_installed_version(overlay: Path) -> str:
     """Recorded installed version, preferring the manifest over the payload copy."""
     try:
@@ -1133,6 +1147,12 @@ def build_bundle(source: Path, commit: str, output: Path) -> Path:
     source = Path(source).resolve()
     source_files(source)  # same source validation as install
     output = Path(output).resolve()
+    bundle_static = _version_file_text(source)
+    if bundle_static and bundle_static != "2.0.0" and not valid_commit_version(bundle_static):
+        stamp_ver = ""
+    else:
+        bundle_ver = derived_version_override() or commit_version_or_none(source, ref=commit) or resolved_source_version(source)
+        stamp_ver = bundle_ver if valid_commit_version(bundle_ver) else ""
     files: dict[str, str] = {}
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ce-bundle-") as tmp_dir:
@@ -1147,35 +1167,56 @@ def build_bundle(source: Path, commit: str, output: Path) -> Path:
                 if relative.parts[:1] == ("dist",) or path.resolve() == output:
                     continue
                 reject_link_or_reparse(path)
-                files[relative.as_posix()] = file_sha256(path)
-                archive.write(path, relative.as_posix())
-            archive.writestr(BUNDLE_MANIFEST, json.dumps({"commit": commit, "files": files}, indent=2, sort_keys=True))
+                rel_posix = relative.as_posix()
+                if stamp_ver and rel_posix == "VERSION":
+                    ver_bytes = (stamp_ver + "\n").encode("utf-8")
+                    files[rel_posix] = hashlib.sha256(ver_bytes).hexdigest()
+                    archive.writestr(rel_posix, ver_bytes)
+                    continue
+                files[rel_posix] = file_sha256(path)
+                archive.write(path, rel_posix)
+            manifest_doc: dict[str, object] = {"commit": commit, "files": files}
+            if stamp_ver:
+                manifest_doc["version"] = stamp_ver
+            archive.writestr(BUNDLE_MANIFEST, json.dumps(manifest_doc, indent=2, sort_keys=True))
         shutil.move(str(staged_zip), str(output))
     return output
 def extract_bundle(bundle: Path, destination: Path) -> tuple[Path, str]:
     """Verify every bundle member against its manifest, then extract; fail closed on any mismatch."""
     with zipfile.ZipFile(bundle) as archive:
-        manifest = json.loads(archive.read(BUNDLE_MANIFEST))
+        infos = [i for i in archive.infolist() if i.filename != BUNDLE_MANIFEST]
+        if len(infos) > 10000:
+            raise ValueError("bundle exceeds member limit")
+        raw_manifest = archive.open(BUNDLE_MANIFEST).read(4 * 1024 * 1024 + 1)
+        if len(raw_manifest) > 4 * 1024 * 1024:
+            raise ValueError("bundle manifest exceeds size limit")
+        manifest = json.loads(raw_manifest)
         files = manifest["files"]
         commit = str(manifest["commit"])
         if COMMIT_PATTERN.fullmatch(commit) is None:
             raise ValueError("bundle manifest has an invalid commit")
-        members = [name for name in archive.namelist() if name != BUNDLE_MANIFEST]
+        members = [i.filename for i in infos]
         for name in members:
             pure = PurePosixPath(name)
             if pure.is_absolute() or ".." in pure.parts or "\\" in name:
                 raise ValueError(f"bundle member escapes the bundle: {name}")
         if set(members) != set(files) or len(members) != len(set(members)):
             raise ValueError("bundle members do not match the manifest checksum list")
-        for name in members:
-            if hashlib.sha256(archive.read(name)).hexdigest() != files[name]:
-                raise ValueError(f"bundle checksum mismatch: {name}")
         stage = Path(tempfile.mkdtemp(prefix=".ce-bundle-", dir=destination.parent if destination.parent.exists() else None))
+        total = 0
         try:
-            for name in members:
+            for info in infos:
+                name = info.filename
+                with archive.open(info) as fh:
+                    data = fh.read(16 * 1024 * 1024 + 1)
+                total += len(data)
+                if len(data) > 16 * 1024 * 1024 or total > 128 * 1024 * 1024:
+                    raise ValueError(f"bundle member exceeds size limit: {name}")
+                if hashlib.sha256(data).hexdigest() != files[name]:
+                    raise ValueError(f"bundle checksum mismatch: {name}")
                 target = stage / name
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(archive.read(name))
+                target.write_bytes(data)
             destination.parent.mkdir(parents=True, exist_ok=True)
             os.replace(stage, destination)
         except BaseException:

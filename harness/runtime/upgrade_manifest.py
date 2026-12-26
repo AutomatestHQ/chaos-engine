@@ -40,10 +40,17 @@ def write_if_changed(path: Path, data: bytes) -> bool:
         except OSError: pass
     atomic_write_bytes(path, data); return True
 def parse_version_tuple(version: str | None) -> tuple[int, ...] | None:
-    """Parse ``0.4.20261115.5`` or ``1.20261214.4`` into comparable integer tuples."""
+    """Parse ``0.4.20261115.5`` or ``2.20261214.4`` into comparable integer tuples."""
     raw = str(version or "").strip().lstrip("vV")
     parts = raw.split(".") if raw else []
-    return tuple(int(p) for p in parts) if (parts and all(p.isdigit() for p in parts)) else None
+    if not (parts and all(p.isascii() and p.isdigit() for p in parts)):
+        return None
+    nums = tuple(int(p) for p in parts)
+    if len(nums) == 4 and 1 <= nums[1] <= 4 and len(parts[2]) == 8:
+        return (nums[0], nums[2], nums[3])
+    if len(nums) in {3, 4} and len(parts[0]) == 4 and len(parts[1]) == 2 and len(parts[2]) == 2:
+        return (0, int(parts[0] + parts[1] + parts[2]), nums[3] if len(nums) == 4 else 0)
+    return nums
 def compare_versions(installed: str | None, requested: str | None) -> int | None:
     """Return -1 if installed < requested, 0 if equal, 1 if installed > requested, or None."""
     left, right = parse_version_tuple(installed), parse_version_tuple(requested)
@@ -66,6 +73,16 @@ def write_install_manifest(path: Path, *, scope: str, commit: str, version: str,
     atomic_write_text(path, json.dumps(doc, indent=2, sort_keys=True) + "\n")
     return True
 def _detect_installed_version(root: Path) -> str:
+    mf = root / "manifest.json"
+    if mf.is_file() and not mf.is_symlink():
+        try:
+            doc = json.loads(mf.read_text(encoding="utf-8"))
+            src = doc.get("source") if isinstance(doc, dict) else None
+            ver = src.get("version") if isinstance(src, dict) else None
+            if isinstance(ver, str) and ver.strip():
+                return ver.strip()
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            pass
     vf = root / "VERSION"
     if vf.is_file() and not vf.is_symlink():
         try: return vf.read_text(encoding="utf-8").strip()
