@@ -18,10 +18,11 @@ def discover_skill_dirs(repo_root: Path) -> list[Path]:
     _add(repo_root)
     for rel in ("harness/skills", "skills", "addons", "harness/vendor", "harness/plugin-adapters", "harness/runtime/grok_bot_skill"):
         base = repo_root / rel
-        if not base.is_dir(): continue
+        if not base.is_dir() or base.is_symlink(): continue
         if (base / "SKILL.md").is_file(): _add(base)
         for md in sorted(base.rglob("SKILL.md")):
-            if ".git" not in md.parts and "tests" not in md.parts:
+            rparts = md.relative_to(base).parts
+            if ".git" not in rparts and "tests" not in rparts:
                 _add(md.parent)
     return found
 def main(argv: list[str] | None = None) -> int:

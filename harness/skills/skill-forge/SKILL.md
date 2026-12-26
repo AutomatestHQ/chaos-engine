@@ -25,4 +25,4 @@ Use `chaos-engine tool skill <subcommand>` (`harness/runtime/skill_forge.py`) fo
 - External intake & §1–§8 checklist: [references/external-intake.md](references/external-intake.md), [references/study-procedure.md](references/study-procedure.md)
 - Replay gates (`G1..G5`) & exit codes: [references/replay-gates.md](references/replay-gates.md)
 - Isolation & bench split: [references/eval-workspace-isolation.md](references/eval-workspace-isolation.md), [references/forge-bench-split.md](references/forge-bench-split.md)
-- Hosted-assistant bot runtime contract (`BOT-01..BOT-12`): [../../references/bot-runtime-contract.md](../../references/bot-runtime-contract.md)
+- Hosted-assistant bot runtime contract (`BOT-01..BOT-12`): `harness/references/bot-runtime-contract.md`
