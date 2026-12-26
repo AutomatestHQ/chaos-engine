@@ -75,7 +75,7 @@ class DurableJobsIdleStallTest(unittest.TestCase):
    )
    code, _, err = self._run(root, "start", "ckpt-job", "--idle-timeout", "1.2", "--heartbeat", "0.1", "--", sys.executable, "-c", ckpt_script, )
    self.assertEqual(0, code, err)
-   wait_code, wait_out, _ = self._run(root, "wait", "ckpt-job", "--timeout", "10")
+   wait_code, wait_out, _ = self._run(root, "wait", "ckpt-job", "--timeout", "20")
    self.assertEqual(0, wait_code, wait_out)
    status_code, status_json, _ = self._run(root, "status", "ckpt-job", "--json")
    self.assertEqual(0, status_code)

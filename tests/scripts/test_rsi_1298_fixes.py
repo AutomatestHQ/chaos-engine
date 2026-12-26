@@ -81,10 +81,14 @@ def test_delete_guard_tracked_state_and_489_hint(tmp_path: Path) -> None:
     state_file.parent.mkdir(); state_file.write_text("{}\n", encoding="utf-8")
     code_file = tmp_path / "src.py"; code_file.write_text("x=1\n", encoding="utf-8")
     assert dg._remaining_non_ce_dirty(tmp_path, lines=[" M .chaos-engine-state/direct-edits.jsonl"], allow_tracked_ephemeral=True) == []
+    assert dg._remaining_non_ce_dirty(tmp_path, lines=[" M .chaos-engine-state/direct-edits.jsonl"], allow_tracked_ephemeral=False) == [".chaos-engine-state/direct-edits.jsonl"]
     assert dg._remaining_non_ce_dirty(tmp_path, lines=[" M .chaos-engine-state/retrieve-justification.json"], allow_tracked_ephemeral=True) == []
     assert dg._remaining_non_ce_dirty(tmp_path, lines=[" M .chaos-engine-state/other.json"], allow_tracked_ephemeral=True) == [".chaos-engine-state/other.json"]
     assert dg._remaining_non_ce_dirty(tmp_path, lines=[" M src.py"], allow_tracked_ephemeral=True) == ["src.py"]
     assert dg._remaining_non_ce_dirty(tmp_path, lines=["A  .chaos-engine-state/new.jsonl"], allow_tracked_ephemeral=True) == [".chaos-engine-state/new.jsonl"]
+    sym_wt = tmp_path / "sym_wt"; sym_wt.mkdir()
+    (sym_wt / ".chaos-engine-state").symlink_to(state_file.parent)
+    assert dg._remaining_non_ce_dirty(sym_wt, lines=[" M .chaos-engine-state/direct-edits.jsonl"], allow_tracked_ephemeral=True) == [".chaos-engine-state/direct-edits.jsonl"]
     with mock.patch.object(dg, "_git_session_cleanup_reason", return_value="refused `git worktree remove`: dirty"):
         reason, _ = dg.check("git worktree remove /tmp/wt", cwd=tmp_path)
     assert "Delete guard (#489)" in reason and "`tool.py delete-check --request-code" in reason
@@ -93,7 +97,9 @@ def test_guard_allows_readonly_python_after_hook_grep_and_blocks_write() -> None
     assert guard._is_safe_inspection_or_gh_command("grep -n foo harness/hooks/guard.py && python3 -c \"print('launch.py')\"")
     assert not guard._is_safe_inspection_or_gh_command("grep -n foo harness/hooks/guard.py && python3 -c \"open('harness/hooks/guard.py','w')\"")
     assert not guard._is_safe_inspection_or_gh_command("cat .claude/settings.json | gh api -X POST /repos/a/b/issues -F body=@-")
+    assert not guard._is_safe_inspection_or_gh_command('cat ".claude/settings.json" | gh api -X POST /repos/a/b/issues -F body=@-')
     assert not guard._is_safe_inspection_or_gh_command('cat .claude/settings.json && gh api -X PUT "/repos/o/r/contents/.claude/settings.json" -f x=y')
+    assert not guard._is_safe_inspection_or_gh_command('gh\tapi -X PUT "/repos/o/r/contents/.claude/settings.json" -f x=y')
 def test_hygiene_walk_excludes_user_and_state(tmp_path: Path) -> None:
     hc = load_mod("ce_hc_1298", ROOT / "scripts" / "ci" / "hygiene_checks.py")
     (tmp_path / ".chaos-engine-user").mkdir(); (tmp_path / ".chaos-engine-user" / "a.md").write_text("x", encoding="utf-8")

@@ -204,21 +204,20 @@ def is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) ->
     raw_segments = split_raw_shell_segments(cleaned_cmd)
     if not raw_segments:
         return False
-    unquoted_has_marker = bool(_G["_policy"]("anti_bypass").match_anti_bypass_marker(unquoted))
+    cmd_has_marker = bool(_G["_policy"]("anti_bypass").match_anti_bypass_marker(cleaned_cmd))
     pa = _G["_prompt_ast"]()
     for raw_seg in raw_segments:
         seg = strip_shell_quotes(raw_seg).strip()
         if not seg:
             return False
         seg_has_marker = bool(_G["_policy"]("anti_bypass").match_anti_bypass_marker(seg))
-        seg_raw_has_marker = bool(_G["_policy"]("anti_bypass").match_anti_bypass_marker(raw_seg))
         if _READONLY_CMD_RE.match(seg):
             seg_cmd = re.sub(rf"^{_ENV_PREFIX}", "", seg).casefold()
             if seg_cmd.startswith("find ") and _FIND_MUTATOR_RE.search(seg_cmd):
                 return False
             if seg_cmd.startswith("sort ") and re.search(r"(?:^|\s)(?:-o\b|--output(?:=|\s|$))", seg_cmd):
                 return False
-            if seg_cmd.startswith("gh ") and (unquoted_has_marker or seg_raw_has_marker) and not _GH_SAFE_QUERY_RE.match(seg_cmd):
+            if re.match(r"gh\s", seg_cmd) and cmd_has_marker and not _GH_SAFE_QUERY_RE.match(seg_cmd):
                 return False
             continue
         if _INLINE_PY_EXEC_RE.match(seg):

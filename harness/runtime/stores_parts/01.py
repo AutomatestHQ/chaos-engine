@@ -1900,7 +1900,10 @@ _ACTIVE_STORE_PROCS: set[subprocess.Popen] = set()
 def _reap_active_store_procs() -> None:
  for proc in list(_ACTIVE_STORE_PROCS):
   try:
-   if proc.poll() is None: stop_process_tree(proc, grace_seconds=1.5)
+   if proc.poll() is None:
+    stop_process_tree(proc, grace_seconds=1.5)
+    try: proc.wait(timeout=2)
+    except (OSError, subprocess.TimeoutExpired): pass
   except OSError: pass
   finally: _ACTIVE_STORE_PROCS.discard(proc)
 if not globals().get("_STORE_ATEXIT_OK"):
@@ -1926,7 +1929,7 @@ def _install_store_signal_traps() -> dict[int, object]:
   if sig is None: continue
   try:
    cur = signal.getsignal(sig)
-   if cur is signal.SIG_IGN: continue
+   if cur is signal.SIG_IGN or cur is None: continue
    prev[sig] = signal.signal(sig, _on_sig)
   except (OSError, ValueError): pass
  return prev
@@ -1934,7 +1937,7 @@ def _restore_store_signal_traps(prev: dict[int, object]) -> None:
  import signal
  for sig, handler in prev.items():
   try: signal.signal(sig, handler)
-  except (OSError, ValueError): pass
+  except (OSError, ValueError, TypeError): pass
 def process_tree_cpu(pid: int) -> int | None:
  """CPU ticks of a process tree: /proc, psutil, Windows, then ``ps``."""
  for probe in (_descendant_cpu_ticks, _psutil_cpu_ticks, _windows_cpu_ticks, _ps_cpu_ticks):
@@ -1998,10 +2001,17 @@ def run_until_stalled(args: list[str], *, stall_seconds: float | None = None, pr
  with tempfile.TemporaryFile() as out_f, tempfile.TemporaryFile() as err_f:
   if capture:
    kwargs["stdout"], kwargs["stderr"] = out_f, err_f
-  proc = subprocess.Popen(args, **kwargs)  # nosec B603
-  _ACTIVE_STORE_PROCS.add(proc)
   prev_sigs = _install_store_signal_traps()
+  proc = None
   try:
+   import signal as _sig
+   mask = {s for s in (getattr(_sig, "SIGTERM", None), getattr(_sig, "SIGINT", None)) if s is not None} if hasattr(_sig, "pthread_sigmask") else set()
+   if mask: _sig.pthread_sigmask(_sig.SIG_BLOCK, mask)
+   try:
+    proc = subprocess.Popen(args, **kwargs)  # nosec B603
+    _ACTIVE_STORE_PROCS.add(proc)
+   finally:
+    if mask: _sig.pthread_sigmask(_sig.SIG_UNBLOCK, mask)
    started = time.monotonic()
    last_mark, last_prog = None, started
    while proc.poll() is None:
@@ -2019,7 +2029,7 @@ def run_until_stalled(args: list[str], *, stall_seconds: float | None = None, pr
     elif now - last_prog >= limit or (wall is not None and math.isfinite(float(wall)) and float(wall) > 0 and extend_wall_on_progress and now - last_prog >= float(wall)):
      _terminate_stalled_process(proc, args, limit if now - last_prog >= limit else float(wall))
   finally:
-   _ACTIVE_STORE_PROCS.discard(proc)
+   if proc is not None: _ACTIVE_STORE_PROCS.discard(proc)
    _restore_store_signal_traps(prev_sigs)
   out_f.seek(0)
   err_f.seek(0)
@@ -2135,13 +2145,17 @@ def prune_missing_registered_roots(*, apply: bool = False) -> dict[str, object]:
  return {"applied": apply, "files_scanned": scanned, "files_would_update": would_update, "files_updated": updated, "missing_count": len(missing), "missing_roots": missing, "kept_count": kept}
 def refresh_registered() -> int:
  """Refresh every registry root. The daily timer calls this once."""
+ import stat as _st
  skipped = 0
  for root in _registered_refresh_roots():
   try:
-   exists = root.exists()
-  except OSError:
-   exists = False
-  if not exists:
+   is_dir = _st.S_ISDIR(os.stat(root).st_mode)
+  except (FileNotFoundError, NotADirectoryError):
+   is_dir = False
+  except OSError as exc:
+   _stderr_note(f"stores: {root.name} inaccessible ({type(exc).__name__}); continuing", flush=True)
+   continue
+  if not is_dir:
    skipped += 1
    continue
   try:
