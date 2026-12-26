@@ -54,14 +54,27 @@ def _default_fetcher(timeout: float = 1.5) -> str:
     if not isinstance(tag, str) or not tag.strip():
         raise ValueError("release tag missing")
     return tag.strip()
-def _parsed(payload: object) -> tuple[str, object, dict]:
+def _parsed(payload: object) -> tuple[str, object, dict, str]:
     if isinstance(payload, str):
-        return payload.strip(), None, {}
+        return payload.strip(), None, {}, ""
     if isinstance(payload, dict):
         version = str(payload.get("version") or payload.get("tag_name") or "").strip()
         files = payload.get("files")
-        return version, payload.get("root"), files if isinstance(files, dict) else {}
-    return "", None, {}
+        commit = str(payload.get("target_commitish") or payload.get("commit") or "").strip()
+        return version, payload.get("root"), files if isinstance(files, dict) else {}, commit
+    return "", None, {}, ""
+def read_release_meta(root: Path | None) -> dict[str, str]:
+    if root is None:
+        return {}
+    for cand in (Path(root) / "RELEASE_META.json", Path(root) / ".chaos-engine" / "RELEASE_META.json"):
+        if cand.is_file() and not cand.is_symlink():
+            try:
+                doc = json.loads(cand.read_text(encoding="utf-8"))
+                if isinstance(doc, dict):
+                    return {k: str(v).strip() for k, v in doc.items() if isinstance(v, (str, int, float))}
+            except (OSError, UnicodeError, ValueError):
+                continue
+    return {}
 def _apply_files(root: object, files: dict) -> None:
     if not root or not files:
         return
@@ -98,7 +111,12 @@ def session_start_update_check(
         current = _installed_text(version_file)
     try:
         payload = (fetcher or _default_fetcher)()
-        remote, root, files = _parsed(payload)
+        remote, root, files, target_commit = _parsed(payload)
+        meta_root = (version_file.parent if (version_file is not None and version_file.name == "VERSION") else version_file)
+        if target_commit and meta_root is not None:
+            installed_commit = read_release_meta(meta_root).get("commit", "")
+            if installed_commit and (installed_commit == target_commit or installed_commit.startswith(target_commit)):
+                return "up-to-date"
         current_parts = _parts(str(current))
         remote_parts = _parts(remote)
         if current_parts is None or remote_parts is None:
@@ -127,8 +145,9 @@ def format_update_offer(status: str, installed: str = "") -> str:
     remote = status.split(":", 1)[1].strip()
     current_note = f" (current {installed})" if installed else ""
     return (
-        f"ChaosEngine update available: {remote}{current_note}. "
-        "Run `chaos-engine upgrade` or `tool.py upgrade` to update (never auto-applies)."
+        f"Chaos Engine update available: {remote}{current_note}. "
+        "Run `chaos-engine upgrade`, `chaosengine-harness upgrade`, `tool.py upgrade`, or `curl -fsSL https://docs.automatest.org/install | sh` "
+        "to update (auto-apply is opt-in only)."
     )
 def daily_update_check_once(
     state_root: Path,

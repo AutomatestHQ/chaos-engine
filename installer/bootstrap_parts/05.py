@@ -769,10 +769,10 @@ def _run_core_install(
  reporter.start("Resolve source", remaining=remaining("Resolve source"))
  commit, resolved_branch = resolve_latest(repository, branch, opener=opener)
  _resolve_remote_install_version(repository, commit, opener)
+ reporter.complete("Resolve source", remaining=remaining("Resolve source"))
  note_commit = getattr(reporter, "note_commit", None)
  if callable(note_commit):
   note_commit(commit)
- reporter.complete("Resolve source", remaining=remaining("Resolve source"))
  scratch["temporary"] = tempfile.TemporaryDirectory(
  prefix="chaos-engine-bootstrap-", dir=disjoint_download_parent(project)
  )

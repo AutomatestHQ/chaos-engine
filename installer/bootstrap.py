@@ -1414,7 +1414,7 @@ def _caliber_dark_bg(environ=None) -> bool:
     return not (b.isascii() and b.isdigit() and (int(b) == 7 or 9 <= int(b) <= 15))
 def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False, probe: bool = False) -> int:
     env = _environ(environ)
-    if not tty or not terminal_color_enabled(tty=tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1": return 5
+    if not (tty or bool(env.get("CHAOS_ENGINE_FORCE_TTY") == "1")) or not terminal_color_enabled(tty=True if env.get("CHAOS_ENGINE_FORCE_TTY") == "1" else tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1": return 5
     if (caps := load_hidpi_caps(environ=env, probe=probe)) is not None: return int(caps.tier)
     tm, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "").casefold()
     if not tm and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"): return 1
@@ -2104,7 +2104,7 @@ def source_tree_url(repository: str, commit: str, *, root_layout: bool) -> str:
 
 # install.sh copies this file alone and draws the header before the repository
 # download, so the sibling VERSION file is not there yet. Keep this equal to VERSION.
-_EMBEDDED_VERSION = "2.20261223.22"
+_EMBEDDED_VERSION = "2.20261226.1"
 
 _MAJOR_VERSION = 2
 _LAUNCH_VERSION = "2.0.0"
@@ -7000,6 +7000,18 @@ def download_source(
     raise
   except (OSError, urllib.error.URLError, KeyError, TypeError):
    pass
+ stage_env = (os.environ.get("CHAOS_ENGINE_STAGE_DIR") or "").strip()
+ if stage_env:
+  stage_root = Path(stage_env)
+  try:
+   is_link = stage_root.is_symlink() or bool(getattr(stage_root, "is_junction", lambda: False)())
+   if not is_link and stage_root.is_dir() and (stage_root / "harness/skills/chaos-engine/SKILL.md").is_file() and (stage_root / "installer/bootstrap.py").is_file():
+    if reporter is not None:
+     reporter.trace("reusing verified staged tarball source (0 extra HTTP requests)")
+    download_source.last_root_layout = True  # type: ignore[attr-defined]
+    return copy_source_from_local_clone(stage_root, destination, reporter=reporter)
+  except OSError:
+   pass
  try:
   source = download_source_remote(
   repository, commit, destination, opener=opener, reporter=reporter, project=project
@@ -8807,10 +8819,10 @@ def _run_core_install(
  reporter.start("Resolve source", remaining=remaining("Resolve source"))
  commit, resolved_branch = resolve_latest(repository, branch, opener=opener)
  _resolve_remote_install_version(repository, commit, opener)
+ reporter.complete("Resolve source", remaining=remaining("Resolve source"))
  note_commit = getattr(reporter, "note_commit", None)
  if callable(note_commit):
   note_commit(commit)
- reporter.complete("Resolve source", remaining=remaining("Resolve source"))
  scratch["temporary"] = tempfile.TemporaryDirectory(
  prefix="chaos-engine-bootstrap-", dir=disjoint_download_parent(project)
  )

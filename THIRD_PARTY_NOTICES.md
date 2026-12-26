@@ -218,6 +218,8 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **NVIDIA/NOCA** — `Apache-2.0`, `main@ccf20b80fa8633a611d3690a40a612aca763dc09`, `v0.0.1@9f8e5467dd15b950cb00017c225e88d0e4275787`, 0 lines copied, https://github.com/NVIDIA/NOCA
 - **NVIDIA/skills** — `Apache-2.0` build mechanics, `9ff0dca919ab638204b82ecafdfb011d075d10e5`, 0 CC-BY-4.0 prose lines copied
 - **NVIDIA/SkillSpector** — `Apache-2.0`, `507556b02a3025923859f9e6bc3b539d46ef8c4e`, 0 lines copied
+- **enabled404/cvestate** `v1.0.0@10de5e0` — `Apache-2.0`; **mukul975/cve-mcp-server** `v0.2.0@43c3395` — `Apache-2.0` LICENSE / `MIT` README badge drift firewalled (clean-room CVE/SSVC governor ideas only; 0 lines copied)
+- **omkar87796-sudo/forge-cli** `main@75a519eda807d1be667f69fc0ca8b9561c1bdcf3` — `MIT`, https://github.com/omkar87796-sudo/forge-cli (clean-room shadow-undo, plan/headless guard, swarm & checkpoint ideas only; 0 lines copied)
 - **obra/superpowers** — `MIT`, https://github.com/obra/superpowers (ideas only; no version-ping telemetry; 0 lines copied)
 - **onlook-dev/onlook** `v2.0.2@7b17f48c59adb7ac4ec30a6982e4971f22846c2b` — `Apache-2.0`, https://github.com/onlook-dev/onlook (ideas only; 0 lines copied)
 - **openai/mcpfs** — `Apache-2.0`, `main@48b359f59fb58b7d679594d42dadaa205fd2e62c`, https://github.com/openai/mcpfs (clean-room FUSE-free projection & encoding invariants only; 0 lines copied)

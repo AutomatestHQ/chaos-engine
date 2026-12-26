@@ -99,6 +99,16 @@ def derive_commit_version(root: Path, *, major: int = 2, ref: str = "HEAD") -> s
     if index < 0:
         raise ValueError(f"no commit on {target_day} for {ref}")
     return f"{major}.{target_day}.{index}"
+def _release_meta_stamp(root: Path) -> str:
+    for path in (Path(root) / "RELEASE_META.json", Path(root) / ".chaos-engine" / "RELEASE_META.json"):
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            continue
+        version = document.get("version") if isinstance(document, dict) else None
+        if valid_commit_version(version):
+            return str(version).strip()
+    return ""
 def _manifest_stamp(root: Path) -> str:
     for path in (Path(root) / "manifest.json", Path(root) / ".chaos-engine" / "manifest.json"):
         try:
@@ -262,6 +272,9 @@ def resolve_version(
     stamped = _manifest_stamp(root)
     if stamped:
         return VersionResolution(stamped, "manifest", False)
+    meta_ver = _release_meta_stamp(root)
+    if meta_ver:
+        return VersionResolution(meta_ver, "release-meta", False)
     if allow_remote and os.environ.get("CHAOS_ENGINE_OFFLINE") != "1":
         remote = derive_remote_commit_version(fetcher=fetcher)
         if remote:

@@ -491,6 +491,18 @@ def download_source(
     raise
   except (OSError, urllib.error.URLError, KeyError, TypeError):
    pass
+ stage_env = (os.environ.get("CHAOS_ENGINE_STAGE_DIR") or "").strip()
+ if stage_env:
+  stage_root = Path(stage_env)
+  try:
+   is_link = stage_root.is_symlink() or bool(getattr(stage_root, "is_junction", lambda: False)())
+   if not is_link and stage_root.is_dir() and (stage_root / "harness/skills/chaos-engine/SKILL.md").is_file() and (stage_root / "installer/bootstrap.py").is_file():
+    if reporter is not None:
+     reporter.trace("reusing verified staged tarball source (0 extra HTTP requests)")
+    download_source.last_root_layout = True  # type: ignore[attr-defined]
+    return copy_source_from_local_clone(stage_root, destination, reporter=reporter)
+  except OSError:
+   pass
  try:
   source = download_source_remote(
   repository, commit, destination, opener=opener, reporter=reporter, project=project

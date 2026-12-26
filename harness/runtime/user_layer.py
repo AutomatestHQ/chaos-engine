@@ -691,6 +691,8 @@ def _write_shim(data: Path) -> Path:
         interpreter = str(Path(managed_py)) if managed_py != "py" else str(Path(sys.executable))
         text = f'@echo off\r\n"{interpreter}" "%~dp0chaosengine-harness.py" %*\r\nexit /b %ERRORLEVEL%\r\n'
         write_if_changed(destination, text.encode("utf-8"))
+        alias = destination_dir / "chaos-engine.cmd"
+        write_if_changed(alias, text.encode("utf-8"))
         return destination
     destination = destination_dir / "chaosengine-harness"
     text = f"""#!/bin/sh
@@ -760,6 +762,8 @@ fi
 exec "$PY" "$ROOT/payload/$COMMIT/$ENTRY" "$@"
 """
     _write_exec_if_changed(destination, text.encode("utf-8"))
+    alias = destination_dir / "chaos-engine"
+    _write_exec_if_changed(alias, b'#!/bin/sh\nexec "$(CDPATH= cd -- "$(dirname "$0")" && pwd)/chaosengine-harness" "$@"\n')
     return destination
 _HOST_ALIASES = {"agy": "antigravity"}
 def _cursor_has_fail_closed(path: Path) -> bool:
@@ -1492,6 +1496,10 @@ def install_user_layer(
         print(f"warning: user-layer version resolution fell back to VERSION ({type(exc).__name__})", file=sys.stderr)
         version_str = raw_ver
     record_user_manifest_and_report(data_root=data, project=Path(project), state_root=state_dir(), commit=commit, previous_commit=previous_commit, version_str=version_str, records=records, kept_edited=kept_edited, healed=healed)
+    release_meta = {"schema": 1, "version": version_str, "commit": commit, "installedAt": round(time.time(), 3)}
+    atomic_write_text(data / "RELEASE_META.json", json.dumps(release_meta, indent=2, sort_keys=True) + "\n")
+    if payload.is_dir() and not _is_link_or_reparse(payload):
+        atomic_write_text(payload / "RELEASE_META.json", json.dumps(release_meta, indent=2, sort_keys=True) + "\n")
     if not defer_cleanup:
         finalize_user_layer_upgrade(home=home, data_root=data, commit=commit, previous_commit=previous_commit)
     return {

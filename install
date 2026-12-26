@@ -41,7 +41,7 @@ trap ce_cl EXIT;trap 'ce_cl;trap - EXIT;exit 129' HUP;trap 'ce_cl;trap - EXIT;ex
 if [ -n "$ce_py" ] && command -v curl >/dev/null 2>&1;then
  ce_stage="$(mktemp -d "$ce_tmp/ce-install-XXXXXX")"
  ce_url="https://codeload.github.com/${ce_repo}/tar.gz/${ce_ref}"
- [ "$ce_q" = "1" ] || printf 'ChaosEngine: streaming %s (%s/%s)\n' "$ce_repo@$ce_ref" "$ce_os" "$ce_arch" >&2
+ [ "$ce_q" = "1" ] || printf 'Chaos Engine: streaming %s (%s/%s)\n' "$ce_repo@$ce_ref" "$ce_os" "$ce_arch" >&2
  if curl --proto =https --tlsv1.2 -fsSL --retry 2 --max-time 120 --max-filesize 67108864 -o "$ce_stage/src.tgz" "$ce_url";then
   if "$ce_py" -I -c '
 import sys,tarfile
@@ -86,6 +86,8 @@ if v and m.valid_commit_version(v):sys.stdout.write(v)
     if [ -n "${CHAOS_ENGINE_REF:-}" ] && [ "$ce_hr$ce_hb$ce_hv" = "000" ] && [ -z "${CHAOS_ENGINE_REPOSITORY:-}${CHAOS_ENGINE_BRANCH:-}${CHAOS_ENGINE_VERSION:-}" ] && [ "$ce_ref" != "HEAD" ];then set -- --branch "$ce_ref" ${1+"$@"};fi
     if [ "$ce_hr" = "0" ];then set -- --repository "$ce_repo" ${1+"$@"};fi
     _ce_rlc
+    if [ -t 1 ] || [ -t 2 ];then CHAOS_ENGINE_FORCE_TTY=1;export CHAOS_ENGINE_FORCE_TTY;fi
+    if [ "$ce_hr$ce_hb$ce_hv" = "000" ] && [ -z "${CHAOS_ENGINE_VERSION:-}" ];then CHAOS_ENGINE_STAGE_DIR="$ce_stage";export CHAOS_ENGINE_STAGE_DIR;fi
     if [ ! -t 0 ] && [ "${CHAOS_ENGINE_NO_INPUT:-0}" != "1" ] && (: </dev/tty) 2>/dev/null;then "$ce_py" -I "$ce_stage/installer/bootstrap.py" ${1+"$@"} </dev/tty;else "$ce_py" -I "$ce_stage/installer/bootstrap.py" ${1+"$@"};fi
     exit $?
    fi
