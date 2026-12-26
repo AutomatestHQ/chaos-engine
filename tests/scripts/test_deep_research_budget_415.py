@@ -1,22 +1,15 @@
 """#415 deep-research per-track budget, slow breadth, and report stub."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, references_root  # noqa: E402
 def load_init():
-    path = runtime_root(ROOT) / "deep_research.py"
-    spec = importlib.util.spec_from_file_location("ce_deep_research_415", path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    if spec.loader is None:
-        raise ImportError(f"unable to load {path}")
-    spec.loader.exec_module(module)
-    return module
+ path = runtime_root(ROOT) / 'deep_research.py'; return load_mod('ce_deep_research_415', path)
 class DeepResearchBudget415Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

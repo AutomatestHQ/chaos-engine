@@ -1,6 +1,5 @@
 """Lane E regression tests: skill metadata budget, always-loaded slimming, path hygiene, and probe dedup."""
 from __future__ import annotations
-import importlib.util
 import json
 import re
 import sys

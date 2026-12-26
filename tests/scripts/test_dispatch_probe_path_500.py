@@ -9,17 +9,14 @@ import unittest
 from types import ModuleType
 from unittest.mock import patch
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, skills_root  # noqa: E402
 ensure_import_path(ROOT)
 _SKILLS_ROOT = skills_root(ROOT)
 _DISPATCH_PATH = _SKILLS_ROOT / "local-agency/scripts/dispatch.py"
 def _load_dispatch() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("dispatch", _DISPATCH_PATH)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"unable to load {_DISPATCH_PATH}")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = load_mod('dispatch', _DISPATCH_PATH, register=False)
     return mod
 class _ModelsHandler(http.server.BaseHTTPRequestHandler):
     """Return a minimal /v1/models response."""

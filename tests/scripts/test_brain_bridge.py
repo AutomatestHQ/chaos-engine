@@ -1,6 +1,5 @@
 """Brain bridge anchors, temporal triples, explain, brain map, and grep redirect."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 import tempfile
@@ -8,16 +7,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 from runtime.repo_layout import runtime_root
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 def _load(name: str, relative: str):
  if relative.startswith("hooks/"):
   path = ROOT / "harness" / relative
  else:
   path = runtime_root(ROOT) / relative
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- sys.modules[name] = module
- spec.loader.exec_module(module)
+ module = load_mod(name, path)
  return module
 class BrainBridgeTest(unittest.TestCase):
  def test_anchor_supersede_and_explain(self) -> None:

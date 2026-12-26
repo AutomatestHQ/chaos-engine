@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
@@ -18,17 +19,9 @@ class MissingCoreRecoveryTest(unittest.TestCase):
  @classmethod
  def setUpClass(cls) -> None:
   import importlib.util
-  spec = importlib.util.spec_from_file_location("chaos_engine_install", INSTALL)
-  if spec is None or spec.loader is None:
-   raise AssertionError("failed to load chaos-engine install module")
-  module = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(module)
+  module = load_mod('chaos_engine_install', INSTALL, register=False)
   cls.install = module
-  dep_spec = importlib.util.spec_from_file_location("chaos_engine_dependencies", DEPENDENCIES)
-  if dep_spec is None or dep_spec.loader is None:
-   raise AssertionError("failed to load chaos-engine dependencies module")
-  dep_module = importlib.util.module_from_spec(dep_spec)
-  dep_spec.loader.exec_module(dep_module)
+  dep_module = load_mod('chaos_engine_dependencies', DEPENDENCIES, register=False)
   cls.dependencies = dep_module
  def test_detects_installed_receipt_without_core(self) -> None:
   with _TD() as temporary:
@@ -164,11 +157,7 @@ class MissingCoreRecoveryTest(unittest.TestCase):
    helper_dir = project / "hooks"
    helper_dir.mkdir(exist_ok=True)
    shutil.copy2(hooks_root(SOURCE) / "_part_loader.py", helper_dir / "_part_loader.py")
-   spec = importlib.util.spec_from_file_location("chaos_engine_tool_heal", runtime / "tool.py")
-   if spec is None or spec.loader is None:
-    raise AssertionError("failed to load tool.py under temp runtime")
-   module = importlib.util.module_from_spec(spec)
-   spec.loader.exec_module(module)
+   module = load_mod('chaos_engine_tool_heal', runtime / 'tool.py', register=False)
    stderr = io.StringIO()
    argv = sys.argv
    try:

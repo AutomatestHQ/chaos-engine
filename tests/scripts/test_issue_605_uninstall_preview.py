@@ -4,8 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 import pytest
-import importlib.util
 from runtime.installer_ux.preview import (STALE_UNINSTALL_PLAN, project_uninstall_plan, refuse_stale_plan, release_uninstalled_blobs, render_uninstall_preview, )
+from tests.support.io_helpers import load_mod
 def _blob(body: bytes) -> tuple[str, dict[str, str]]:
  digest = hashlib.sha256(body).hexdigest()
  return digest, {"sha256": digest, "blob": f".chaos-engine-state/backups/{digest}"}
@@ -75,10 +75,7 @@ def test_shared_backup_blob_survives_when_a_receipt_is_retained(tmp_path: Path) 
  assert "release_uninstalled_blobs" in text
 def test_uninstall_cli_dry_run_and_stale_plan(tmp_path: Path) -> None:
  root = Path(__file__).resolve().parents[2]
- spec = importlib.util.spec_from_file_location("ce_issue_605_install", root / "install.py")
- assert spec is not None and spec.loader is not None
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
+ module = load_mod('ce_issue_605_install', root / 'install.py', register=False)
  (tmp_path / ".chaos-engine-hosts.json").write_text('{"before":{}}\n', encoding="utf-8")
  dry = module.parser().parse_args(["uninstall", "--dry-run", "--scope", "project", "--project", str(tmp_path)])
  assert dry.dry_run is True

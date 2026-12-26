@@ -5,21 +5,16 @@ so tests read the checkout copy when present and otherwise render the same
 bytes the installer would write, from `chaos-engine/runtime/hosts.py`.
 """
 from __future__ import annotations
-import importlib.util
 import sys
 from functools import lru_cache
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import packs_root, runtime_root  # noqa: E402
 @lru_cache(maxsize=1)
 def _rendered() -> dict[str, bytes]:
     name = "ce_host_files_hosts"
-    spec = importlib.util.spec_from_file_location(name, runtime_root(ROOT) / "hosts.py")
-    if spec is None or spec.loader is None:
-        raise ImportError("chaos-engine/runtime/hosts.py")
-    hosts = importlib.util.module_from_spec(spec)
-    sys.modules[name] = hosts
-    spec.loader.exec_module(hosts)
+    hosts = load_mod(name, runtime_root(ROOT) / 'hosts.py')
     before = {relative: None for relative in hosts.managed_paths()}
     rendered = hosts.desired_content(before, maven_runtime=None, project=ROOT)
     return {relative: content for relative, content in rendered.items() if isinstance(content, bytes)}

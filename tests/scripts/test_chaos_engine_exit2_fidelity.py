@@ -1,6 +1,5 @@
 """Hook exit-2 / hard-block fidelity across five hosts (#5579)."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import os
@@ -10,6 +9,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, hooks_root, installer_entry, references_root  # noqa: E402
 ensure_import_path(ROOT)
@@ -67,12 +67,7 @@ def load_module(name: str, relative: str):
     path = installer_entry(ROOT, "install.py")
   else:
     path = ROOT / relative
-  spec = importlib.util.spec_from_file_location(name, path)
-  if spec is None or spec.loader is None:
-    raise RuntimeError(f"cannot load {relative}")
-  module = importlib.util.module_from_spec(spec)
-  sys.modules[spec.name] = module
-  spec.loader.exec_module(module)
+  module = load_mod(name, path)
   return module
 class Exit2FidelityTests(unittest.TestCase):
   @classmethod

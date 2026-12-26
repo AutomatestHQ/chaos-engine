@@ -1,6 +1,5 @@
 """#254: cross-repo -R/--repo forwarding and merge_queue BLOCKED readiness gate."""
 from __future__ import annotations
-import importlib.util
 import sys
 import unittest
 from pathlib import Path

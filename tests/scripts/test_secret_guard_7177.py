@@ -1,7 +1,6 @@
 """#7177: secret guard hooks block generated reports and secrets before commit and push."""
 from __future__ import annotations
 import base64
-import importlib.util
 import os
 import shutil
 import sys

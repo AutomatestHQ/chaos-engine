@@ -1,15 +1,13 @@
 """#634 writer tier audit, #625 delegation plan seed, #629 companion flags."""
 from __future__ import annotations
-import importlib.util
 import json
 from pathlib import Path
 from harness.runtime import plan_model
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 def _gate():
  path = ROOT / "harness" / "hooks" / "delegation_gate.py"
- spec = importlib.util.spec_from_file_location("delegation_gate_mega", path)
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
+ module = load_mod('delegation_gate_mega', path, register=False)
  return module
 GATE = _gate()
 BRIEF = """# Goal

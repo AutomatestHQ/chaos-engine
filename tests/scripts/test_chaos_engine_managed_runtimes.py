@@ -1,7 +1,7 @@
-import importlib.util
 import json
 import os
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import io
 import zipfile
@@ -18,11 +18,7 @@ INSTALLER = load("install")
 HOSTS = load("hosts")
 def _healthy_maven_probe_stdout(startup_log: str = "") -> str:
  """Full catalog plus the read-only call and the negative refusal."""
- spec = importlib.util.spec_from_file_location("ce_mcp_policy_managed_probe", runtime_root(ROOT) / "mcp_policy.py")
- if spec is None or spec.loader is None:
-  raise RuntimeError("mcp_policy cannot load")
- policy = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(policy)
+ policy = load_mod('ce_mcp_policy_managed_probe', runtime_root(ROOT) / 'mcp_policy.py', register=False)
  names = sorted(policy.EXPECTED_MCP_TOOL_NAMES["maven-tools-mcp"])
  listed = json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"tools": [{"name": name} for name in names]}})
  lines = [startup_log] if startup_log else []
@@ -638,11 +634,7 @@ time.sleep(30)
     finally:
      holder.terminate()
      holder.wait(timeout=5)
-_JAVA_INSTALLER_SPEC = importlib.util.spec_from_file_location("chaos_engine_java_installer_7170", packs_root(Path(__file__).resolve().parents[2]) / "java/installer.py")
-JAVA_INSTALLER = importlib.util.module_from_spec(_JAVA_INSTALLER_SPEC)
-if _JAVA_INSTALLER_SPEC.loader is None:
- raise ImportError("java pack installer is not loadable")
-_JAVA_INSTALLER_SPEC.loader.exec_module(JAVA_INSTALLER)
+JAVA_INSTALLER = load_mod('chaos_engine_java_installer_7170', packs_root(Path(__file__).resolve().parents[2]) / 'java/installer.py', register=False)
 class MavenToolsCloneTest(TestCase):
  """#7170: ``clone_maven_tools_source`` is diagnosable, long-path safe and retries."""
  def test_clone_enables_long_paths_and_captures_stderr(self):

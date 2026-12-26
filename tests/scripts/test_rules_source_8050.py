@@ -2,7 +2,6 @@
 Tests call hosts.load_project_agents and rules_source.policy_drift.
 """
 from __future__ import annotations
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path

@@ -1,6 +1,5 @@
 """#222: skill-listing budget is enforced, and the human Mermaid docs parse."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 import tempfile

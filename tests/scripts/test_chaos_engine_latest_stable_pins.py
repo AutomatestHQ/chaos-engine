@@ -1,6 +1,5 @@
 """Companion intensity and vendored pin commits follow the canonical sources."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import shutil

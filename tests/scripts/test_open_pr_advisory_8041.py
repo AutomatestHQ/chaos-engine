@@ -1,6 +1,5 @@
 """#8041-#8044: open-PR advisory recognizes -R, pages past 30, and loud-fails bad UTF-8."""
 from __future__ import annotations
-import importlib.util
 import json
 import subprocess
 import sys

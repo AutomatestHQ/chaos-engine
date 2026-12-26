@@ -1,25 +1,13 @@
 """#602: stop/start drafts and evidence packs on harness issue bodies."""
 from __future__ import annotations
-import importlib.util
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 def _load_fixtures():
- path = Path(__file__).with_name("stop_close_fixtures.py")
- spec = importlib.util.spec_from_file_location("stop_close_fixtures_602", path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(path)
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+ path = Path(__file__).with_name('stop_close_fixtures.py'); return load_mod('stop_close_fixtures_602', path, register=False)
 def _load(name: str):
- path = ROOT / "harness" / "runtime" / f"{name}.py"
- spec = importlib.util.spec_from_file_location(f"ce_{name}_602", path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(path)
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+ path = ROOT / 'harness' / 'runtime' / f'{name}.py'; return load_mod(f'ce_{name}_602', path, register=False)
 FIELDS = {
  "Date": "2026-12-06",
  "Tip SHA": "8e99a3ca1b198c27c39d920600987aea5c541658",

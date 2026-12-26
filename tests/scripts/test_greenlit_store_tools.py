@@ -1,6 +1,5 @@
 """Hooks and store refresh use the installer-recorded tool, not PATH."""
 from __future__ import annotations
-import importlib.util
 import os
 import tempfile
 import unittest

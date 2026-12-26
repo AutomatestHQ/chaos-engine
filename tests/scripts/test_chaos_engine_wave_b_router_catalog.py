@@ -1,6 +1,5 @@
 """Wave B (#5621/#5622): triage→budget, zero-LLM/Heal/Level-1, GAP-EXIT2 UX."""
 from __future__ import annotations
-import importlib.util
 import sys
 import unittest
 from pathlib import Path

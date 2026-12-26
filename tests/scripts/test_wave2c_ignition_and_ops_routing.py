@@ -1,7 +1,6 @@
 """Regression tests for PR 2C: #1253 Quantum Ignition & #1264/#1265 Ops/Hook Arbitration."""
 from __future__ import annotations
 import contextlib
-import importlib.util
 import io
 import json
 import os

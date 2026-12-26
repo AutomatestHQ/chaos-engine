@@ -1,6 +1,5 @@
 """Wave S4 (#5664/#5665): periodic meta-optimize + opt-in eval-gated draft skill PRs."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess

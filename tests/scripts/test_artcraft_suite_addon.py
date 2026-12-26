@@ -1,7 +1,8 @@
 """Tests for addons/artcraft-suite, artcraft_ctl.py, skill sync, confinement, and trademarks."""
 from __future__ import annotations
+from tests.support.io_helpers import load_mod
 _K0='craft-anything-cli'
-import hashlib,importlib.util,io,json,os,stat,subprocess,sys,tarfile,tempfile,tomllib,unittest
+import hashlib, io, json, os, stat, subprocess, sys, tarfile, tempfile, tomllib, unittest
 from pathlib import Path
 from unittest import mock
 ROOT=Path(__file__).resolve().parents[2]
@@ -11,10 +12,7 @@ AD=ROOT/"addons"/"artcraft-suite"
 CTL=AD/"scripts"/"artcraft_ctl.py"
 _UP=("--headless","--automation-read-root","--automation-write-root")
 def _ctl():
- s=importlib.util.spec_from_file_location("artcraft_ctl",CTL)
- assert s and s.loader
- m=importlib.util.module_from_spec(s)
- s.loader.exec_module(m)
+ m = load_mod('artcraft_ctl', CTL, register=False)
  return m
 class ArtCraftSuiteAddonTests(unittest.TestCase):
  def test_manifest_router_zero_duplication_trademarks_and_upstream_pointers(self)->None:

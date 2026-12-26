@@ -1,6 +1,5 @@
 """#600 doc-split first push and #601 VERSION bump recipe."""
 from __future__ import annotations
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path

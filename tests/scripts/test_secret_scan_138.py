@@ -1,21 +1,15 @@
 """#138: a token expression is not a password, and a deleted line does not stay red."""
 from __future__ import annotations
-import importlib.util
 import subprocess # nosec B404 - git init on a temp fixture only
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import rules_root # noqa: E402
 CREDENTIAL='password = "p@ssw0rd-value"' # nosec B105 - synthetic test value
-def _load(name:str):
- path = rules_root(ROOT) / f"{name}.py"
- spec = importlib.util.spec_from_file_location(f"ce_{name}_138", path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def _load(name: str):
+ path = rules_root(ROOT) / f'{name}.py'; return load_mod(f'ce_{name}_138', path, register=False)
 def _git(cwd:Path,*args:str)->None:
  subprocess.run( # nosec B603 B607 - fixed git argv on a temp fixture, no shell
 ["git","-c","user.email=t@example.com","-c","user.name=Tester",*args],

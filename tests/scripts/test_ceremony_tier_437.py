@@ -1,6 +1,5 @@
 """Ceremony tier, compact small entry, guards, memory template, and the small reviewer."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess

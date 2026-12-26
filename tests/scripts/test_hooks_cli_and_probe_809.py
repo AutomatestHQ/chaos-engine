@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-import importlib.util
 import io
 import shutil
 import subprocess
@@ -11,6 +10,7 @@ import sys
 from unittest import mock
 import pytest
 from harness.runtime import identity_audit,user_layer
+from tests.support.io_helpers import load_mod
 REPO_ROOT=Path(__file__).resolve().parents[2]
 TOOL_PY=REPO_ROOT/"harness"/"tool.py"
 def _isolated_env(tmp_path:Path,**extra:str)->tuple[dict[str,str],Path,Path,Path]:
@@ -239,13 +239,7 @@ env=env,capture_output=True,text=True,check=False,
 env=env,capture_output=True,text=True,check=True,
 )
   assert "CLAUDE.md" in heal_prompt.stdout
-def _load_bootstrap():
- spec=importlib.util.spec_from_file_location("ce_boot_943",REPO_ROOT/"installer"/"bootstrap.py")
- assert spec is not None and spec.loader is not None
- mod=importlib.util.module_from_spec(spec)
- sys.modules["ce_boot_943"]=mod
- spec.loader.exec_module(mod)
- return mod
+def _load_bootstrap(): return load_mod('ce_boot_943', REPO_ROOT / 'installer' / 'bootstrap.py')
 @pytest.mark.parametrize(
 "name,row,expected_non_actionable",
 [

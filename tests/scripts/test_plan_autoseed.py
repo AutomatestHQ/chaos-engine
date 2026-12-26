@@ -1,6 +1,7 @@
 from __future__ import annotations
 import json
 from harness.runtime import plan_autoseed, plan_model
+from tests.support.io_helpers import load_mod
 def _iso_env(tmp_path, monkeypatch):
  root = tmp_path / "tasks"
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(root))
@@ -132,10 +133,7 @@ def test_smart_matching_explicit_plan_delegation_and_post_tool_sync(tmp_path, mo
  monkeypatch.chdir(tmp_path)
  monkeypatch.delenv("CHAOS_ENGINE_PLAN_TASK", raising=False)
  repo = Path(__file__).resolve().parents[2]
- spec = importlib.util.spec_from_file_location("dg_w4", repo / "harness" / "hooks" / "delegation_gate.py")
- dg = importlib.util.module_from_spec(spec)
- sys.modules["dg_w4"] = dg
- spec.loader.exec_module(dg)
+ dg = load_mod('dg_w4', repo / 'harness' / 'hooks' / 'delegation_gate.py')
  assert dg._step_id("worker", "parser").startswith("dlg-worker-")
  plan = plan_model.fresh_plan(
   "feat-650",
@@ -198,18 +196,9 @@ def test_rc01_rc02_rc03_rc04_prompt_autoseed_consult_subagent_unwrapping_and_che
  monkeypatch.setenv("CHAOS_ENGINE_PLAN_TERMINAL_KEY", "tmux:%42")
  monkeypatch.delenv("CHAOS_ENGINE_PLAN_TASK", raising=False)
  repo = Path(__file__).resolve().parents[2]
- dg_spec = importlib.util.spec_from_file_location("dg_rc_test", repo / "harness" / "hooks" / "delegation_gate.py")
- dg = importlib.util.module_from_spec(dg_spec)
- sys.modules["dg_rc_test"] = dg
- dg_spec.loader.exec_module(dg)
- guard_spec = importlib.util.spec_from_file_location("guard_rc_test", repo / "harness" / "hooks" / "guard.py")
- guard = importlib.util.module_from_spec(guard_spec)
- sys.modules["guard_rc_test"] = guard
- guard_spec.loader.exec_module(guard)
- kernel_spec = importlib.util.spec_from_file_location("kernel_rc_test", repo / "harness" / "hooks" / "kernel.py")
- kernel = importlib.util.module_from_spec(kernel_spec)
- sys.modules["kernel_rc_test"] = kernel
- kernel_spec.loader.exec_module(kernel)
+ dg = load_mod('dg_rc_test', repo / 'harness' / 'hooks' / 'delegation_gate.py')
+ guard = load_mod('guard_rc_test', repo / 'harness' / 'hooks' / 'guard.py')
+ kernel = load_mod('kernel_rc_test', repo / 'harness' / 'hooks' / 'kernel.py')
  sid = "b361f645-286a-4f11-9a00-112233445566"
  guard._clear_stale_session_plan(proj, sid)
  assert plan_cli.latest_active_task(root=proj, terminal_key="tmux:%42") is None

@@ -1,10 +1,10 @@
 """Always-loaded size, one-hop skill links, and merge-policy contradictions."""
 from __future__ import annotations
-import importlib.util
 import json
 import re
 import sys
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -109,10 +109,7 @@ def test_opencode_delegate_example_brief_passes_dispatch_validators() -> None:
     fenced = re.findall(r"```[^\n]*\n(.*?)```", skill, re.DOTALL)
     brief = next(block for block in fenced if "frozen_files" in block)
     dispatch_path = skills_root(ROOT) / "local-agency" / "scripts" / "dispatch.py"
-    spec = importlib.util.spec_from_file_location("opencode_delegate_dispatch", dispatch_path)
-    assert spec is not None and spec.loader is not None
-    dispatch = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(dispatch)
+    dispatch = load_mod('opencode_delegate_dispatch', dispatch_path, register=False)
     brief_check = dispatch.validate_brief_check(brief, 65536, project=ROOT)
     small_check = dispatch.validate_small_context_brief(brief, 65536, root=ROOT)
     assert brief_check.get("ok") is True, brief_check

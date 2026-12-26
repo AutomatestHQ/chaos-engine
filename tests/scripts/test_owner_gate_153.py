@@ -1,21 +1,15 @@
 """#153: record one unverifiable owner gate and do not poll it again."""
 from __future__ import annotations
-import importlib.util
 import json
 import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, references_root, runtime_root  # noqa: E402
 def _load():
-    path = runtime_root(ROOT) / "owner_gate.py"
-    spec = importlib.util.spec_from_file_location("ce_owner_gate_153", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+ path = runtime_root(ROOT) / 'owner_gate.py'; return load_mod('ce_owner_gate_153', path, register=False)
 class OwnerGateTest(unittest.TestCase):
     def setUp(self):
         self.gate = _load()
@@ -82,11 +76,7 @@ class OwnerGateTest(unittest.TestCase):
             self.assertIn("runtime/owner_gate.py", text)
 def _load_guard():
     path = hooks_root(ROOT) / "guard.py"
-    spec = importlib.util.spec_from_file_location("ce_guard_stop_153", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = load_mod('ce_guard_stop_153', path, register=False)
     module._deny = lambda event, event_name, tool_name, reason: 2
     return module
 class StopPathTest(unittest.TestCase):

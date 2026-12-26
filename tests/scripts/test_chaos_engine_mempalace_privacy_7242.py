@@ -1,7 +1,6 @@
 """#7242 chunk 6: the MemPalace privacy check finds private data without echoing it."""
 from __future__ import annotations
 import contextlib
-import importlib.util
 import io
 import os
 import sqlite3

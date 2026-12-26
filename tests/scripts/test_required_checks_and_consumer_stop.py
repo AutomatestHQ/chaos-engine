@@ -1,6 +1,5 @@
 """Required-check merge gate, consumer Stop receipt, and zsh-safe hook commands."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import shutil
@@ -9,16 +8,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root, references_root, skills_root  # noqa: E402
 import runtime.hosts as hosts  # noqa: E402
-def load_guard():
-  spec = importlib.util.spec_from_file_location("ce_required_merge_gate", hooks_root(ROOT) / "guard.py")
-  module = importlib.util.module_from_spec(spec)
-  sys.modules[spec.name] = module
-  spec.loader.exec_module(module)
-  return module
+def load_guard(): return load_mod('ce_required_merge_gate', hooks_root(ROOT) / 'guard.py')
 def ready(**overrides):
   snapshot = {"checks": [{"name": "installer", "status": "COMPLETED", "conclusion": "SUCCESS"}, ], "unresolved": 0, "hasNextPage": False, "mergeStateStatus": "CLEAN", }
   snapshot.update(overrides)

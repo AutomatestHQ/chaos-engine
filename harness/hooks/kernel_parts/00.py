@@ -927,6 +927,7 @@ def normalize_hook_input(raw: Mapping[str, object]) -> dict[str, object]:
             native = value.strip()
             break
     normalized.pop("native_hook_event_name", None)
+    normalized.pop("native_tool_name", None)
     normalized.update(
         {
             "_raw_fields": event.raw_fields,
@@ -939,6 +940,13 @@ def normalize_hook_input(raw: Mapping[str, object]) -> dict[str, object]:
     )
     if event.host == "gemini" and native and native != event.name:
         normalized["native_hook_event_name"] = native
+    raw_tc = raw.get("toolCall")
+    raw_tn = next(
+        (s for c in (raw.get("tool_name"), raw.get("toolName"), raw_tc.get("name") if isinstance(raw_tc, dict) else None) if isinstance(c, str) and (s := c.strip())),
+        "",
+    )
+    if raw_tn and raw_tn != event.tool_name:
+        normalized["native_tool_name"] = raw_tn
     if event.tool_call_id and not normalized.get("tool_use_id"):
         normalized["tool_use_id"] = event.tool_call_id
     if "prompt" not in normalized and isinstance(raw.get("lastUserInput"), str):

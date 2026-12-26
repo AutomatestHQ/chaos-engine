@@ -3,24 +3,18 @@ Issue #73: a linked worktree was denied ``git push origin HEAD:<its-branch>``
 because rev-parse ran in the hook root, which was still on ``main``.
 """
 from __future__ import annotations
-import importlib.util
 import os
 import shlex
 import subprocess # nosec B404 - git init and worktree add on a temp fixture.
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import rules_root # noqa: E402
 BRANCH="ChaosEngine/installer-scenarios"
 def load_boundary():
- script=rules_root(ROOT)/"operation_boundary.py"
- spec=importlib.util.spec_from_file_location("ce_operation_boundary_head_push",script)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {script}")
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+ script = rules_root(ROOT) / 'operation_boundary.py'; return load_mod('ce_operation_boundary_head_push', script, register=False)
 def git(cwd:Path,*args:str)->None:
  subprocess.run( # nosec B603 B607 - fixed git argv on a temp fixture, no shell.
 ["git","-c","user.email=t@example.com","-c","user.name=Tester",*args],

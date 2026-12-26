@@ -1,6 +1,5 @@
 """Project MemPalace config follows the palace embedder and stays on sqlite_exact."""
 from __future__ import annotations
-import importlib.util
 import json
 import sqlite3
 import subprocess
@@ -10,6 +9,7 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 import runpy
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
@@ -19,14 +19,7 @@ def _runtime_path(relative: str) -> Path:
     return ROOT / relative
 def _load(name: str, relative: str):
     return runpy.run_path(str(_runtime_path(relative)), run_name=name)
-def _load_module(name: str, relative: str):
-    spec = importlib.util.spec_from_file_location(name, _runtime_path(relative))
-    if spec is None or spec.loader is None:
-        raise RuntimeError(relative)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+def _load_module(name: str, relative: str): return load_mod(name, _runtime_path(relative))
 def _repo(path: Path, model: str) -> None:
     subprocess.run(["git", "init"], cwd=path, check=True, capture_output=True)
     palace = path / ".git" / "chaos-engine" / "mempalace"

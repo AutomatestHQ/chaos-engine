@@ -5,16 +5,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 from runtime.repo_layout import runtime_root
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 def _load(name: str, relative: str):
- import importlib.util
- import sys
- path = runtime_root(ROOT) / relative
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- sys.modules[name] = module
- spec.loader.exec_module(module)
- return module
+ path = runtime_root(ROOT) / relative; return load_mod(name, path)
 class HybridBackendTest(unittest.TestCase):
  def setUp(self) -> None:
   self.stores = _load("ce_hybrid_stores", "stores.py")

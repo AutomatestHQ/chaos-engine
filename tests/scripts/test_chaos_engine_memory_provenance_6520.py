@@ -1,6 +1,5 @@
 """#6520: learned items carry origin + trust; quarantine blocks retrieve/promotion."""
 from __future__ import annotations
-import importlib.util
 import pathlib
 import tempfile
 import unittest

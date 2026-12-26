@@ -1,18 +1,15 @@
 """Regression tests for ShaftHQ/SHAFT_ENGINE#8070: safe edits of the Grok user config."""
 from __future__ import annotations
-import importlib.util
 import multiprocessing
 import os
 import sys
 import tomllib
 from pathlib import Path
 import pytest
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-_spec = importlib.util.spec_from_file_location("ce_grok_lean_config_8070", runtime_root(ROOT) / "grok_lean_config.py")
-glc = importlib.util.module_from_spec(_spec)
-sys.modules[_spec.name] = glc
-_spec.loader.exec_module(glc)
+glc = load_mod('ce_grok_lean_config_8070', runtime_root(ROOT) / 'grok_lean_config.py')
 USER_PREFIX = ("# my settings\n" 'model = "fast"\n' "\n" "[profile.work]\n" "temperature = 0.2  # keep\n")
 GROK_APPENDED_INSIDE_SPAN = (
     glc.lean_compat_block()

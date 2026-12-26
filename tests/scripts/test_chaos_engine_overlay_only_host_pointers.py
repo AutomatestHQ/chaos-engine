@@ -1,6 +1,5 @@
 """Generated host pointers always name the installed overlay (#5727)."""
 from __future__ import annotations
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path

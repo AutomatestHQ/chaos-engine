@@ -1,7 +1,6 @@
 """#5847: portable /learn UX — map-reduce-verify file contract, no host TUI."""
 from __future__ import annotations
 import contextlib
-import importlib.util
 import json
 import os
 import sys

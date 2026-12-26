@@ -143,6 +143,17 @@ def _review_subjects(root: Path) -> dict[str, int] | str:
     if isinstance(log_counts, str):
         return log_counts
     return _merge_review_counts(json_counts, log_counts)
+def _review_cap_denial(subject: str, used: int, cap: int) -> str:
+    count_label = "two" if cap == 2 else str(cap)
+    return (
+        "delegation ladder: subject "
+        f"{subject} used its {count_label} adversarial reviews ({used}/{cap}). "
+        "Name review-subject for a different change by adding `review-subject: <branch-or-slug>` "
+        "to the prompt, inspect `.chaos-engine-state/review-rounds.json`, or lift with "
+        "`--review-cap N` / `CHAOS_ENGINE_REVIEW_CAP_LIFT=N`. "
+        "Close the class in the edit and prove that class with the test. "
+        "Do not open another reviewer for a further example."
+    )
 def check_review_chain(
     tool_input: object,
     cwd: Path,
@@ -159,16 +170,7 @@ def check_review_chain(
         return subjects
     used = subjects.get(subject, 0)
     if used >= cap:
-        count_label = "two" if cap == 2 else str(cap)
-        return (
-            "delegation ladder: subject "
-            f"{subject} used its {count_label} adversarial reviews ({used}/{cap}). "
-            "Name review-subject for a different change by adding `review-subject: <branch-or-slug>` "
-            "to the prompt, inspect `.chaos-engine-state/review-rounds.json`, or lift with "
-            "`--review-cap N` / `CHAOS_ENGINE_REVIEW_CAP_LIFT=N`. "
-            "Close the class in the edit and prove that class with the test. "
-            "Do not open another reviewer for a further example."
-        )
+        return _review_cap_denial(subject, used, cap)
     return None
 def record_review_round(
     tool_input: object,
@@ -176,13 +178,15 @@ def record_review_round(
     *,
     tool_call_id: str = "",
     session_id: str = "",
+    now: float | None = None,
 ) -> str | None:
-    """Increment ``review-rounds.json`` for the review subject after all PreToolUse gates pass."""
+    """Increment ``review-rounds.json`` under lock after re-checking the review cap (#1309)."""
     root = project_root(cwd)
     state = _state_dir_dg(root)
     subject = review_subject(tool_input, cwd)
     call_id = str(tool_call_id or "").strip()
     sid = str(session_id or "").strip()
+    cap = _review_cap(root, now, session_id=sid)
     log_path = state / "review-rounds.jsonl"
     path = state / "review-rounds.json"
     try:
@@ -191,18 +195,21 @@ def record_review_round(
             if isinstance(replayed, str):
                 return replayed
             log_counts, active_calls = replayed
-            if call_id and any(
-                s == subject and entry_sid == sid
-                for s, entry_sid in active_calls.get(call_id, ())
-            ):
-                return None
             json_counts = _review_json_counts(path)
             if isinstance(json_counts, str):
                 return json_counts
             subjects = _merge_review_counts(json_counts, log_counts)
             if isinstance(subjects, str):
                 return subjects
-            subjects[subject] = subjects.get(subject, 0) + 1
+            if call_id and any(
+                s == subject and entry_sid == sid
+                for s, entry_sid in active_calls.get(call_id, ())
+            ):
+                return None
+            used = subjects.get(subject, 0)
+            if used >= cap:
+                return _review_cap_denial(subject, used, cap)
+            subjects[subject] = used + 1
             row: dict[str, str] = {"subject": subject}
             if call_id:
                 row["tool_call_id"] = call_id

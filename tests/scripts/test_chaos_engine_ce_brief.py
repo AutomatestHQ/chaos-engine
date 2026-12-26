@@ -1,6 +1,5 @@
 """P0 ce_brief locator-only builder (#6067)."""
 from __future__ import annotations
-import importlib.util
 import sys
 import unittest
 from pathlib import Path

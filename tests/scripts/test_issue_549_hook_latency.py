@@ -1,17 +1,11 @@
 """Issue 549: Linux hook budgets, Windows/macOS p95 cap, session counter."""
 from __future__ import annotations
-import importlib.util
 import json
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "hook_latency.py"
-def _load():
- spec = importlib.util.spec_from_file_location("hook_latency_549", SCRIPT)
- if spec is None or spec.loader is None:
-  raise RuntimeError("could not load hook_latency.py")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def _load(): return load_mod('hook_latency_549', SCRIPT, register=False)
 latency = _load()
 def _head_sample() -> dict[str, dict[str, float]]:
  head = {"p50": 1.0, "p95": 1.0}

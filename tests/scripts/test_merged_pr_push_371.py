@@ -1,6 +1,5 @@
 """Issue 371: git push to a merged or closed pull request is denied by the guard."""
 from __future__ import annotations
-import importlib.util
 import io
 import os
 import tempfile

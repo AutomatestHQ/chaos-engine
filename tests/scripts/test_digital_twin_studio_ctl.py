@@ -1,21 +1,18 @@
 """Unit and CLI tests for commercial-safe <5 GB VRAM digital twin lip-sync, 6x6 optics & studio director (#778)."""
 from __future__ import annotations
-import importlib.util
 import json
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
 from runtime import harness_index  # noqa: E402
 AD = ROOT / "addons" / "artcraft-suite"
 SCRIPT = AD / "scripts" / "digital_twin_studio_ctl.py"
 def _mod():
-    spec = importlib.util.spec_from_file_location("digital_twin_studio_ctl", SCRIPT)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = load_mod('digital_twin_studio_ctl', SCRIPT, register=False)
     return mod
 def _run(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, str(SCRIPT), *args], text=True, capture_output=True, check=check)

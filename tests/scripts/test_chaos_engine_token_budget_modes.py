@@ -1,20 +1,15 @@
 """Token budget modes ultra-lean | balanced | deep (#5581)."""
 from __future__ import annotations
-import importlib.util
 import os
 import sys
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, references_root  # noqa: E402
 DOC = references_root(ROOT) / "token-budget-modes.md"
 def load_lifecycle():
-    path = hooks_root(ROOT) / "lifecycle.py"
-    spec = importlib.util.spec_from_file_location("ce_lifecycle_budget", path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+ path = hooks_root(ROOT) / 'lifecycle.py'; return load_mod('ce_lifecycle_budget', path)
 class TokenBudgetModesTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

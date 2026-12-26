@@ -1,6 +1,5 @@
 """Regression checks for issue #844 harness solidification."""
 from __future__ import annotations
-import importlib.util
 import json
 import re
 import sys

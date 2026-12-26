@@ -1,6 +1,5 @@
 """Tests for chaos-engine/mempalace_fast_mine.py and its stores wiring."""
 from __future__ import annotations
-import importlib.util
 import sqlite3
 import stat
 import sys
@@ -8,6 +7,7 @@ import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import manifest_path, runtime_root  # noqa: E402
 def _load(name: str):
@@ -16,9 +16,7 @@ def _load(name: str):
         nested = runtime_root(ROOT) / f"{name}.py"
         if nested.is_file():
             path = nested
-    spec = importlib.util.spec_from_file_location(f"ce_{name}", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = load_mod(f'ce_{name}', path, register=False)
     return module
 class _Collection:
     def _fts_available(self, cur):

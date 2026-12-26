@@ -1,6 +1,5 @@
 """Regression and boundary tests for #839, #840, and #842."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import os
@@ -8,6 +7,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
@@ -20,13 +20,7 @@ if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
 from hooks import session_scratch  # noqa: E402
 from runtime import ce_ui, dependencies, hosts, learning_session, pre_done_review, stores  # noqa: E402
-def _load_module(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise ImportError(f"cannot load {path}")
- mod = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(mod)
- return mod
+def _load_module(name: str, path: Path): return load_mod(name, path, register=False)
 BOOTSTRAP = _load_module("ce_test_mega_bootstrap", ROOT / "installer" / "bootstrap.py")
 INSTALL = _load_module("ce_test_mega_install", ROOT / "installer" / "install.py")
 class Issue839PreDoneChecklistTests(unittest.TestCase):
