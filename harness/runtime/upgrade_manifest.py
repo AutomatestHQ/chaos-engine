@@ -529,17 +529,30 @@ def validate_json_files(paths: object) -> None:
         if not isinstance(doc, dict):
             raise ValueError(f"expected JSON object in {p}")
 def payload_path_commit(raw: str | Path) -> str | None:
-    """Return lowercase 7..40-hex commit segment when *raw* ends in ``payload/<sha>``."""
+    """Return lowercase 7..40-hex commit segment when *raw* names ``payload/<sha>[/harness]``."""
     parts = [p for p in str(raw).replace("\\", "/").split("/") if p]
-    if len(parts) >= 2 and parts[-2] == "payload" and re.fullmatch(r"[0-9a-f]{7,40}", parts[-1].casefold()):
+    if parts and parts[-1].casefold() == "harness":
+        parts = parts[:-1]
+    if len(parts) >= 2 and parts[-2].casefold() == "payload" and re.fullmatch(r"[0-9a-f]{7,40}", parts[-1].casefold()):
         return parts[-1].casefold()
     return None
+def _commits_compatible(left: str, right: str) -> bool:
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    return min(len(left), len(right)) >= 7 and (left.startswith(right) or right.startswith(left))
 def check_payload_source_commit(source: str | Path, commit: str) -> None:
     """Raise ValueError when a payload/<sha> source directory disagrees with *commit*."""
     tgt = str(commit).strip().casefold()
-    for cand in (Path(source), Path(source).resolve()):
+    raw_p = Path(source)
+    try:
+        resolved_p = raw_p.resolve()
+    except (OSError, RuntimeError) as err:
+        raise ValueError(f"unresolvable source path {source}: {err}") from err
+    for cand in (raw_p, resolved_p):
         src_sha = payload_path_commit(cand)
-        if src_sha and not tgt.startswith(src_sha) and not src_sha.startswith(tgt):
+        if src_sha and not _commits_compatible(src_sha, tgt):
             raise ValueError(f"source-commit-mismatch: payload source {cand} is {src_sha}, expected {commit}")
 def read_json_object(path: Path) -> dict[str, object]:
     """Read a JSON dict from *path*, returning ``{}`` when absent or unreadable."""
@@ -549,14 +562,14 @@ def read_json_object(path: Path) -> dict[str, object]:
     except (OSError, ValueError):
         return {}
 def receipt_source_commit_mismatch(receipt_doc: object) -> str:
-    """Return error detail when 40-hex user-receipt source payload commit != receipt commit."""
+    """Return error detail when user-receipt source payload commit != receipt commit."""
     if not isinstance(receipt_doc, dict):
         return ""
     commit = str(receipt_doc.get("commit") or "").strip().casefold()
     source = str(receipt_doc.get("source") or "").strip()
-    if re.fullmatch(r"[0-9a-f]{40}", commit) is None or not source:
+    if re.fullmatch(r"[0-9a-f]{7,40}", commit) is None or not source:
         return ""
     src_sha = payload_path_commit(source)
-    if src_sha and re.fullmatch(r"[0-9a-f]{40}", src_sha) and src_sha != commit:
+    if src_sha and not _commits_compatible(src_sha, commit):
         return f"user-receipt.json source payload commit {src_sha[:12]} != receipt commit {commit[:12]}"
     return ""

@@ -433,7 +433,7 @@ def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: f
     if cooldown_s <= 0 or not rows:
         return rows
     vkey = safe_session_id(viewer) or "default"
-    exp_vkey = (vkey.split(":agent:", 1)[0] or vkey) if ":agent:" in vkey else vkey
+    exp_vkey = "exp/" + ((vkey.split(":agent:", 1)[0] or vkey) if ":agent:" in vkey else vkey)
     cpath = sessions_dir(root) / ".stall-alerts.json"
     with _try_lock(sessions_dir(root) / ".stall-alerts.lock", root) as got_lock:
         if not got_lock:

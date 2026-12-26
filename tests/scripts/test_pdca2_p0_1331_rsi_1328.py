@@ -68,10 +68,41 @@ def test_1331_upgrade_without_source_and_mismatched_payload_fail_closed(tmp_path
     args_bad_pay = argparse.Namespace(command="upgrade", project=proj, source=pay_a, commit=SHA_B, dry_run=False)
     with pytest.raises(ValueError, match="source-commit-mismatch"):
         INSTALL._install_user_scope(args_bad_pay)
-    # Direct install_user_layer call also refuses payload/<A> -> <B>
+    # Direct install_user_layer call also refuses payload/<A> -> <B>, short-prefix "a", empty "", and whitespace source
     with mock.patch.object(USER_LAYER, "data_dir", return_value=data):
-        with pytest.raises(ValueError, match="source-commit-mismatch"):
-            USER_LAYER.install_user_layer(home=tmp_path / "home", project=proj, source=pay_a, commit=SHA_B, hooks=False)
+        for bad_c in (SHA_B, "a"):
+            with pytest.raises(ValueError, match="source-commit-mismatch"):
+                USER_LAYER.install_user_layer(home=tmp_path / "home", project=proj, source=pay_a, commit=bad_c, hooks=False)
+        with pytest.raises(ValueError, match="invalid user-layer commit sha"):
+            USER_LAYER.install_user_layer(home=tmp_path / "home", project=proj, source=pay_a, commit="", hooks=False)
+    with pytest.raises(ValueError, match="source-commit-mismatch"):
+        USER_LAYER.check_payload_source_commit(pay_a, "")
+    args_ws = argparse.Namespace(command="upgrade", project=proj, source="   ", commit=SHA_B, dry_run=False)
+    with mock.patch.object(INSTALL, "checkout_root", return_value=pay_a):
+        with pytest.raises(ValueError, match="source-required"):
+            INSTALL._install_user_scope(args_ws)
+    # payload/<A>/harness also refused
+    with pytest.raises(ValueError, match="source-commit-mismatch"):
+        USER_LAYER.check_payload_source_commit(pay_a / "harness", SHA_B)
+    # --scope both passes already-pinned (source, commit) into _install_user_scope
+    args_both = argparse.Namespace(command="upgrade", project=proj, source=git_dir, commit=SHA_A, _user_scope=False, _user_scope_also=True)
+    with (
+        mock.patch.object(INSTALL, "_apply_install_config"),
+        mock.patch.object(INSTALL, "_instruction_replace", return_value=None),
+        mock.patch.object(INSTALL, "_bundle_flags_set", return_value=False),
+        mock.patch.object(INSTALL, "_guided_pin", return_value=(git_dir, SHA_A)),
+        mock.patch.object(INSTALL, "_publish_guided_overlay", return_value=proj / ".chaos-engine"),
+        mock.patch.object(INSTALL, "_strip_retired_mcp"),
+        mock.patch.object(INSTALL, "_repair_graphify_extra_after_upgrade"),
+        mock.patch.object(INSTALL, "migrate_legacy_paths"),
+        mock.patch.object(INSTALL, "_rebind_contract_drift"),
+        mock.patch.object(INSTALL, "_consumer_mode_module", return_value=None),
+        mock.patch.object(INSTALL, "_contract_blockers", return_value=[]),
+        mock.patch.object(INSTALL, "_attach_stale_watchers"),
+        mock.patch.object(INSTALL, "_install_user_scope", return_value={"status": "installed"}) as us_mock,
+    ):
+        INSTALL._run_guided_upgrade(args_both)
+    assert us_mock.call_args.kwargs.get("_pinned") == (git_dir, SHA_A)
     # (d) positive: --source <non-git tree-at-B> --commit <B> serves B's bytes
     tree_b = _make_minimal_tree(tmp_path / "tree-at-B", "fresh-B")
     home = tmp_path / "home"
@@ -108,6 +139,12 @@ def test_1331_doctor_user_scope_detects_receipt_source_commit_mismatch(tmp_path:
             assert doc["status"] == "recovery-required"
             assert doc["components"]["core"]["status"] == "recovery-required"
             assert SHA_A[:12] in str(doc["components"]["core"]["detail"])
+            # heal_user_scope refuses to re-probe mismatched payload, and --fast fails closed too
+            assert USER_LAYER.heal_user_scope(re_probe=True)["status"] == "recovery-required"
+            assert USER_LAYER._verify_fast_hooks_probe({"commit": SHA_B, "source": bad_src}, payload=pay, data=data, probe_hosts=("claude",))[0] is False
+        # Short 7-hex SHA mismatch caught too
+        assert "!= receipt commit" in USER_LAYER.receipt_source_commit_mismatch({"commit": SHA_B, "source": f"/x/payload/{SHA_A[:7]}"})
+        assert "!= receipt commit" in USER_LAYER.receipt_source_commit_mismatch({"commit": SHA_B[:7], "source": f"/x/payload/{SHA_A}"})
         receipt.write_text(json.dumps({"commit": SHA_B, "source": str(tmp_path / "tree-at-B"), "files": []}), encoding="utf-8")
         doc_ok = USER_LAYER.doctor_user_scope(probe_hooks=False)
         assert doc_ok["components"]["core"]["status"] == "healthy"
@@ -128,6 +165,9 @@ def test_1328_watch_pr_checks_repo_passthrough_and_adaptive_deadline() -> None:
         if cmd[:3] == ["gh", "run", "list"]:
             return mock.MagicMock(returncode=0, stdout="[]", stderr="")
         return mock.MagicMock(returncode=1, stdout="", stderr="unexpected")
+    for bad_repo in ("--evil", "bad repo", "o/r/extra"):
+        with pytest.raises(ValueError, match="OWNER/REPO"):
+            WPC.main(["--pr", "42", f"--repo={bad_repo}"])
     with mock.patch.object(WPC.subprocess, "run", side_effect=fake_run_repo):
         rc = WPC.main(["--pr", "42", "--repo", "AutomatestHQ/shaft", "--after-rerun", "99", "--adaptive"], _sleep=lambda _s: None, _max_polls=2)
     assert rc == 0
@@ -186,15 +226,19 @@ def test_1328_keywords_code_refs_match_live_lifecycle_lines() -> None:
 
 
 def test_1328_work_github_re_residuals_and_companions_main_guard() -> None:
-    for hit in ("work github", "Work-GitHub", "should we work github?", "do not merge, work github instead", "do not work github, work github now"):
+    for hit in ("work github", "Work-GitHub", "should we work github?", "do not merge, work github instead", "do not work github, work github now", "why not work github?", "not only work github"):
         assert LIFECYCLE.work_github_directive(hit) != "", hit
     for miss in (
         r"C:\Users\me\work-github",
         r"C:\proj\work-github\README.md",
         "https://example.com/search?q=work-github",
         "https://example.com?work-github&x=1",
+        "https://example.com/docs#work-github",
         "do not work github",
         "don't work-github today",
+        "don\u2019t work github",
+        "do not try to work github",
+        "stop work github",
         "never work github",
         "not work github",
         "do not run work github",
@@ -211,6 +255,10 @@ def test_1328_stall_alert_expired_sibling_deduped_by_tree_root(tmp_path: Path) -
     # New sibling and parent must NOT be re-spammed with the same expired tombstone
     assert liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=3600.0, viewer_session="p1:agent:sib2", exclude_session="p1:agent:sib2", cooldown_s=60.0, now=5010.0) == []
     assert liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=3600.0, viewer_session="p1", exclude_session="p1", cooldown_s=60.0, now=9000.0) == []
+    # Non-expired parent view at larger orphan_ttl must NOT collide with or wipe expired tombstone
+    assert len(liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=10000.0, viewer_session="p1", exclude_session="p1", cooldown_s=60.0, now=5020.0)) == 1
+    assert len(liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=10000.0, viewer_session="p1", exclude_session="p1", cooldown_s=60.0, now=5090.0)) == 1
+    assert liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=3600.0, viewer_session="p1:agent:sib2", exclude_session="p1:agent:sib2", cooldown_s=60.0, now=5100.0) == []
     # Re-heartbeat arms a new expiry event
     liveness.record_heartbeat(tmp_path, "p1:agent:orph", parent_session_id="p1", host="antigravity", event="PreToolUse", in_flight_tool="PowerShell", status="running", now=9100.0)
     again = liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=3600.0, viewer_session="p1:agent:sib3", exclude_session="p1:agent:sib3", cooldown_s=60.0, now=13000.0)

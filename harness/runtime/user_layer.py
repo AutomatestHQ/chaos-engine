@@ -881,6 +881,8 @@ def _verify_fast_hooks_probe(receipt_doc: object, *, payload: Path | None, data:
     commit = str(receipt_doc.get("commit") or "").strip()
     if not commit or commit != payload.name:
         return False, f"commit mismatch ({commit[:12] or 'none'} != {payload.name[:12]})", 0.0
+    if src_mismatch := receipt_source_commit_mismatch(receipt_doc):
+        return False, src_mismatch, 0.0
     pdoc = receipt_doc.get("hooksProbe")
     if not isinstance(pdoc, dict) or pdoc.get("passed") is not True:
         return False, "hooksProbe missing or failed", 0.0
@@ -1663,7 +1665,8 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
                 missing.append(str(req_path))
     receipt_mismatch = receipt_source_commit_mismatch(receipt_doc)
     core_fix = "Rerun `chaosengine-harness upgrade --scope user --source <checkout-at-commit> --commit <commit> --yes`." if receipt_mismatch else "Rerun the ChaosEngine user-scope installer (`--scope user`)."
-    core_err = ("missing user payload artifact(s): " + ", ".join(missing)) if missing else receipt_mismatch
+    core_parts = [*((f"missing user payload artifact(s): {', '.join(missing)}",) if missing else ()), *((receipt_mismatch,) if receipt_mismatch else ())]
+    core_err = "; ".join(core_parts)
     components["core"] = {"status": "recovery-required", "detail": core_err, "fixNext": core_fix} if core_err else {"status": "healthy", "detail": f"payload={payload.name}"}
     stale_stub = _stale_local_cli_stub(shim)
     if stale_stub is not None:
@@ -1958,6 +1961,8 @@ def heal_user_scope(project: Path | None = None, *, re_probe: bool = True) -> di
         if isinstance(item, dict) and item.get("path")
     }
     skipped_handoffs.extend(sorted(handoff_paths))
+    if src_mismatch := receipt_source_commit_mismatch(receipt_doc):
+        return {"status": "recovery-required", "scope": "user", "detail": src_mismatch, "healed": [], "orphanHooksRemoved": [], "clearedBreakers": [], "skippedHandoffs": skipped_handoffs}
     if payload is not None and receipt_doc:
         launch_path = data / "current" / "launch.py"
         tool_path = data / "current" / "tool.py"

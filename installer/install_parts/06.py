@@ -675,7 +675,7 @@ def _run_guided_upgrade(
   consumer.write_exclude(project, load_installed_controller(target, "hosts").managed_paths())
  payload: dict[str, object] = {"status": "installed", "root": str(target), "commit": commit}
  if getattr(args, "_user_scope_also", False):
-  user = _install_user_scope(args)
+  user = _install_user_scope(args, _pinned=(source, commit))
   payload["userLayer"] = user.get("status")
   _attach_stale_watchers(payload, project, user, commit)
  names = _contract_blockers(project)
