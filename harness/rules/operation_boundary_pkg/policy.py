@@ -845,6 +845,22 @@ def relayed_delete_block(command: str) -> str | None:
         if _DELETE.search(candidate) and _DELETE_CODE.search(candidate):
             return "relayed-delete-code"
     return None
+def relayed_delete_hint(command: str) -> str:
+    """Explain why a delete-check statement lost its exemption (shape-based check, #1308)."""
+    for statement in _hparts(command or ""):
+        stripped = _strip_unquoted_comment(statement)
+        if _DELETE_CHECK_INVOCATION.search(stripped) and not _exemption_is_unsafe(stripped):
+            continue
+        candidate = _strip_non_delete_text_flags(stripped)
+        if not (_DELETE.search(candidate) and _DELETE_CODE.search(candidate)):
+            continue
+        if not re.search(r"\b(?:tool\.py|chaos[-_]?engine(?:-harness)?)\s+delete-check\b", stripped, re.I):
+            return "only `tool.py delete-check --code <code> --command 'rm -rf -- <paths>'` may spend an owner code"
+        if not _DELETE_CHECK_INVOCATION.search(stripped):
+            return "delete-check exemption lost: invocation must lead its statement (no if/then, pipeline, or wrapper prefix like `env FOO=1`; bare `FOO=1` is allowed); use bare `python3 harness/tool.py delete-check --code <code> --command 'rm -rf -- <literal paths>'`"
+        if _exemption_is_unsafe(stripped):
+            return "delete-check exemption lost: substitution, variable, or unsafe shell metacharacter in statement; pass literal paths directly"
+    return "use bare `python3 harness/tool.py delete-check --code <code> --command 'rm -rf -- <literal paths>'`"
 _CREDENTIAL_HELPER_CMD = _LazyPattern(
     r"\bgit\b[^\n;|&]*\bcredential\s+fill\b"
     r"|'git'\s*,\s*'credential'\s*,\s*'fill'"

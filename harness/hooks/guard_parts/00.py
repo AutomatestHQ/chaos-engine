@@ -1809,6 +1809,8 @@ def _operation_boundary_block(commands: tuple[str, ...], project: Path) -> str:
             hit = str(hits[0])
             if hit == "force-push-without-approval":
                 return "operation boundary: force-push-without-approval: " + module.force_push_hint(command)
+            if hit == "relayed-delete-code":
+                return "operation boundary: relayed-delete-code: " + module.relayed_delete_hint(command)
             if hit in {"password-in-command", "secret-in-command"}:
                 return (
                     f"operation boundary: {hit}; "
