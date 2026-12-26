@@ -85,6 +85,7 @@ BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
 # 2026-12-26 (#1309,#1310,#1298): Measured census 21447711, 2017 B slack; pruning: test load_mod dedup.
 # 2026-12-26 (#1321,#1312): Measured census 21464631, 457 B slack; pruning private sibling auto-discovery.
+# 2026-12-26 (#1313): Measured census 21464990, 98 B slack; pruning: docs-only owned-channel-comms note.
 SIZE_CAP = 15 * 1024 * 1024 + 5602 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(

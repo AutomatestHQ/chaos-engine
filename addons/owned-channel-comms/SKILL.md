@@ -40,6 +40,8 @@ Rules for live rich editors and social posting (complementing static `scripts/pr
 - **Read back before send, inspect live after send.** Verify first line, last line, newline count, mixed-script order, and signature count in the composer; confirm the live URL/thread shows a single delivered post (and check for duplicate replies right before posting).
 - **Identity-switch & exclusion-list hygiene.** Verify active identity (personal profile vs brand page) and audience before posting; immediately switch back to the default identity after acting as a page in a group. Enforce owner-defined exclusion lists on shares/mentions, and scope brand aliases/signatures strictly to brand channels.
 - **Edit vs delete-and-repost boundary.** Reversible text edits may happen in place when authorized. Delete-and-repost (e.g., unswappable media defect) is irreversible and always requires fresh explicit owner approval — a past repair lesson is never standing delete permission.
+- **Sign-in wall.** Confirm live identity before composing. A public URL can load while Chrome is logged out. On login/2FA/CAPTCHA, stop and hand off.
+- **YouTube thumbnail.** After publish, compare public maxresdefault with the source custom thumbnail.
 
 ## Scheduling
 
