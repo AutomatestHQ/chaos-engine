@@ -13,9 +13,9 @@ Hosts: 8 hook-integrated hosts + 2 instruction-only bots = 10 supported host tar
 
 ## Triage
 
-Trivial: 1-line; No plan document. Scoped: 2 options. Big/Vague: Architect Rephrase→Respec→Replan→Confirm (`ce-plan/v1`).
-1x: `tool.py self-heal`, `tool.py update-check --once`. Sticky task tracker is enabled by default (`plan.pane_mode`, `active-checklist.md` under `tool.py state-path`).
-Run `tool.py retrieve --store mempalace`, `tool.py brain explain`; record `retrieve: used|skipped(<reason>)` ([brain](../brain-retrieval/SKILL.md), [retrieve-first](../../references/retrieve-first.md)).
+Trivial: 1-line; No plan document. Scoped: 2 opts. Big/Vague: Architect Rephrase→Respec→Replan→Confirm (`ce-plan/v1`).
+1x: `tool.py self-heal`, `tool.py update-check --once`. Sticky task tracker: `plan.pane_mode`, `active-checklist.md`, `tool.py state-path`.
+`tool.py retrieve --store mempalace`, `tool.py brain explain`; record `retrieve: used|skipped(<reason>)` ([brain](../brain-retrieval/SKILL.md), [retrieve-first](../../references/retrieve-first.md)).
 
 ## Implement
 
@@ -24,7 +24,7 @@ Architect sets design boundary; Ponytail minimizes inside it; Caveman fragments 
 
 ### Delegation ladder
 
-`single` default (`--orchestrated`: [cycle](../../references/delivery-cycle.md)). Free-first at highest available reasoning effort -> cheapest paid, lowest viable tier; receipts in cycle.
+`single` default (`--orchestrated`: [cycle](../../references/delivery-cycle.md)). Free-first at highest available reasoning effort -> cheapest paid, lowest viable tier; receipts: cycle.
 
 ## Check and deliver
 
@@ -32,4 +32,4 @@ Branch/worktree -> one consolidated mega PR per cycle where applicable -> review
 
 ## Route
 
-Via `agentskills.io`, `tool.py brain skill`, `chaos-engine tool brain catalog` (`tool.py catalog`). [overlays](../../references/skill-overlays.md); `"work github"`: [playbook](../../references/work-github-playbook.md#default-work-github-protocol-max-parallel-3-pdca).
+`agentskills.io`, `tool.py brain skill`, `chaos-engine tool brain catalog` (`tool.py catalog`); [overlays](../../references/skill-overlays.md); `"work github"`: [playbook](../../references/work-github-playbook.md#default-work-github-protocol-max-parallel-3-pdca).
