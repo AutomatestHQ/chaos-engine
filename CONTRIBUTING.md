@@ -80,6 +80,13 @@ uv run --no-project --offline --python 3.14 --with pytest --with pyyaml --with p
 
 The suite points `HOME`-level host config (for example `GROK_HOME`) at throwaway folders, so it does not touch your real settings. CI (`.github/workflows/ci.yml`) runs it on every pull request, with the structure, syntax and Markdown link checks.
 
+A local full suite (`python3 scripts/ci/run_test_shard.py --local-all`, repo-only) needs a few preconditions that CI does not:
+
+- Use Python 3.14. Unset `GROK_SESSION_ID`, `CURSOR_AGENT`, `CURSOR_CONVERSATION_ID`, and `GIT_TERMINAL_PROMPT` so installer prompt tests stay interactive.
+- Confirm `/dev/shm` has well above 2 GiB free. The harness uses shm for temp and pycache only when at least 2 GiB is free. A leftover `ce-pyc-*` tree from an earlier run can fill shm during the next suite and fail installer snapshot checks that need a 512 MiB margin.
+- Run on a checkout with no leftover `.chaos-engine-state` hook session files. Hook tests inherit the repo cwd, and a tripped stop circuit breaker from an earlier run can make later stop checks allow.
+- After a `SIZE_CAP` comment edit, remeasure the tracked census. The stated slack must equal the live slack. During an unfinished merge, `git ls-files` lists each unmerged path three times, so measure unique paths or `git add` the resolved files first.
+
 ## Roadmap
 
 [ROADMAP.md](ROADMAP.md) is generated from epic ShaftHQ/SHAFT_ENGINE#8056. Do not edit it by hand. Change the epic, then run `python3 .github/scripts/roadmap.py`. A weekly job fails when the file no longer matches the epic.
