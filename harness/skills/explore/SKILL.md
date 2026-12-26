@@ -23,7 +23,7 @@ Commands:
 - `tool.py vault status|scan-raw|rebuild-index|lint|file-back|ingest` (Ingest -> Compile -> Query -> File-Back -> Lint loop; `<overlay>/raw/` is immutable, compiled notes live in `<overlay>/wiki/` with `[[wikilinks]]` and YAML frontmatter)
 - `tool.py kb build-kb|impact <query>|lint` (synthesize `capabilities/`, `journeys/`, `rules/`, and `requirements/` notes with `code_citations:` + AST surface extraction)
 - `tool.py intake <ref-or-url> [--seed-plan]` (hydrate Jira, Azure DevOps, GitHub, or GitLab issues into `<overlay>/raw/intake/`)
-- Onboarding new or unfamiliar repositories: [codebase-onboarding.md](references/codebase-onboarding.md)
+- Onboarding: [codebase-onboarding.md](references/codebase-onboarding.md)
 - Shared multi-repo brain creation (any N repositories): [shared-multi-repo-brain.md](references/shared-multi-repo-brain.md)
 - Recovery evidence & unknowns ledger: [recovery-evidence.md](references/recovery-evidence.md) (label recovered claims `observed`, `derived`, or `inferred` with source and coverage)
 - Scripts (stdlib, 0 net): `scripts/readknit_hydrator.py`, `scripts/codegraph_cleanroom_governor.py`, `scripts/mcpfs_wiki_projection.py`
