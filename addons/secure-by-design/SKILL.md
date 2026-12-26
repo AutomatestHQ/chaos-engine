@@ -18,3 +18,5 @@ Opt-in pack (`+0 B` always-loaded L1 growth). Load **one** skill below per task.
 | Sealed Android APK + companion daemon manifest, RSA-4096 cert check, archive & paired handoff | [apk-delivery](skills/apk-delivery/SKILL.md) |
 | Python MCP/tool-server AST guard, bounded subprocess, TTL cache & path confinement | [mcp-tool-server-hardening](skills/mcp-tool-server-hardening/SKILL.md) |
 | Final-stage passive E2E security posture (headers, cookies, CORS, browser exposure, authz matrix) | [e2e-security-gate](skills/e2e-security-gate/SKILL.md) |
+
+Scripts (stdlib, 0 net): `scripts/cve_triage_and_ssvc_governor.py`.

@@ -99,6 +99,50 @@ def derive_commit_version(root: Path, *, major: int = 2, ref: str = "HEAD") -> s
     if index < 0:
         raise ValueError(f"no commit on {target_day} for {ref}")
     return f"{major}.{target_day}.{index}"
+def _release_meta_stamp(root: Path) -> str:
+    import stat as _stat
+    for path in (Path(root) / "RELEASE_META.json", Path(root) / ".chaos-engine" / "RELEASE_META.json"):
+        if path.is_symlink():
+            continue
+        fd = -1
+        try:
+            fd = os.open(str(path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            st = os.fstat(fd)
+            if not _stat.S_ISREG(st.st_mode) or st.st_size > 65536:
+                continue
+            raw = os.read(fd, 65537)
+            if len(raw) > 65536:
+                continue
+            document = json.loads(raw.decode("utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            continue
+        finally:
+            if fd >= 0:
+                os.close(fd)
+        if not isinstance(document, dict):
+            continue
+        version = document.get("version")
+        meta_commit = str(document.get("commit") or "").strip().casefold()
+        receipt = path.parent / "user-receipt.json"
+        if receipt.exists() or receipt.is_symlink():
+            if receipt.is_symlink() or not meta_commit: continue
+            rfd = -1
+            try:
+                rfd = os.open(str(receipt), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+                rst = os.fstat(rfd)
+                if not _stat.S_ISREG(rst.st_mode) or rst.st_size > 65536: continue
+                rraw = os.read(rfd, 65537)
+                if len(rraw) > 65536: continue
+                rdoc = json.loads(rraw.decode("utf-8"))
+                rcommit = str(rdoc.get("commit") or "").strip().casefold() if isinstance(rdoc, dict) else ""
+                if not rcommit or rcommit != meta_commit: continue
+            except (OSError, UnicodeError, ValueError):
+                continue
+            finally:
+                if rfd >= 0: os.close(rfd)
+        if valid_commit_version(version):
+            return str(version).strip()
+    return ""
 def _manifest_stamp(root: Path) -> str:
     for path in (Path(root) / "manifest.json", Path(root) / ".chaos-engine" / "manifest.json"):
         try:
@@ -262,6 +306,9 @@ def resolve_version(
     stamped = _manifest_stamp(root)
     if stamped:
         return VersionResolution(stamped, "manifest", False)
+    meta_ver = _release_meta_stamp(root)
+    if meta_ver:
+        return VersionResolution(meta_ver, "release-meta", False)
     if allow_remote and os.environ.get("CHAOS_ENGINE_OFFLINE") != "1":
         remote = derive_remote_commit_version(fetcher=fetcher)
         if remote:

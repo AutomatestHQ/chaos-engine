@@ -15,6 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Retrospective distillation and stale store refresh (`#968`).
 - Guard, retrieve, and store isolation fixes (`#969`).
 
+## 2.20261226.13 - 2026-12-26
+
+- **IGN-CAL (`#1320`):** Align `VERSION`, `_EMBEDDED_VERSION`, `package.json`, `overview.md`, and plugin docs to `2.20261226.13`; add `RELEASE_META.json` stamping and `target_commitish` update-nag suppression; install `chaos-engine` alias shim alongside `chaosengine-harness`; preserve Tier-4 Caliber v2.0 detection under piped stdin via `CHAOS_ENGINE_FORCE_TTY=1` (suppressed on `--quiet`/`--json`); reuse verified `CHAOS_ENGINE_STAGE_DIR` tarball extract; wrap `install.sh` sunset notice to `<= 52` cols in Space-Separated Title Case; add `has_sixel_raster()` guard; update 8 golden snapshots and `docs/agents/reference.md` / `llms.txt` / `docs/source-inventory.md`.
+- **FRG (`#1316`):** Add clean-room pure-stdlib `BashAwareShadowUndo`, `PlanAndHeadlessGuard`, `SwarmWorktreeGuard`, and `AtomicSessionCheckpointer` (`+0 B` L1).
+- **CVE (`#1323`):** Add clean-room pure-stdlib CVE composite KEV-override risk engine, SSVC v2.1 deployer tree, Admiralty correlator, MCP `manifest://sha256` audit, threat-intel sanitizer, XXE guard, and JSON/SARIF CLI (`+0 B` L1).
+
 ## 2.20261223.22 - 2026-12-23
 
 - Consolidate backlog slices `#1212`, `#1218`, `#1221`, `#1222`, `#1226`, `#1229`, `#1231`, `#1232`, `#1233`, `#1234`, `#1235`, `#1236`: `skill-forge` + `skill_lint` + pack cleanup; parallel installer-contract CI; `2.YYYYMMDD.N` unpin (`major=2`); NTFS/timeout delete-guard hardening; `.chaos-engine-state/` retention & `doctor` size warning; fail-closed `--admin` receipt policy & PR delivery workflow; parallel user-layer hook probe; `video_restore_relight` dedupe to `chaos-cut` + test compaction; `surface_qc` 63-rule SARIF gate & license/CVE firewall; `intel_watch` & `sarif_junit`; Wave-8 media supply-chain guards; `ml_loader_lint` & cross-OS PyTorch/audio guards.

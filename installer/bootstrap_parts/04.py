@@ -460,6 +460,8 @@ def download_source(
  download_source.last_actions = []  # type: ignore[attr-defined]
  download_source.last_manifest_used = False  # type: ignore[attr-defined]
  if project is not None and (project / ".chaos-engine" / "manifest.json").is_file():
+  manifest_attempted = True
+  manifest_failed = False
   try:
    manifest = fetch_remote_manifest(repository, commit, opener)
    if manifest is not None and str(manifest.get("commit") or commit) in {commit, str(manifest.get("commit"))}:
@@ -489,7 +491,101 @@ def download_source(
   except ValueError as error:
    if str(error).startswith("CE-INSTALL-FAILED"):
     raise
+   manifest_failed = True
   except (OSError, urllib.error.URLError, KeyError, TypeError):
+   manifest_failed = True
+ else:
+  manifest_attempted = False
+  manifest_failed = False
+ stage_env = (os.environ.get("CHAOS_ENGINE_STAGE_DIR") or "").strip()
+ pinned_env = bool((os.environ.get("CHAOS_ENGINE_VERSION") or "").strip() or (os.environ.get("CHAOS_ENGINE_BRANCH") or "").strip())
+ if stage_env and not manifest_failed and not pinned_env and local_clone is None and not (manifest_attempted and project is not None):
+  stage_root = Path(stage_env)
+  try:
+   parents_unsafe = any(
+    p.is_symlink() or bool(getattr(p, "is_junction", lambda: False)())
+    for p in (stage_root, *stage_root.parents)
+   )
+   meta_path = stage_root / ".ce-stage-meta.json"
+   if (
+    not parents_unsafe
+    and stage_root.is_dir()
+    and meta_path.is_file()
+    and not meta_path.is_symlink()
+    and (stage_root / "harness/skills/chaos-engine/SKILL.md").is_file()
+    and (stage_root / "installer" / "bootstrap.py").is_file()
+   ):
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta_commit = str(meta.get("commit") or "").strip().casefold() if isinstance(meta, dict) else ""
+    meta_repo = str(meta.get("repo") or "").strip() if isinstance(meta, dict) else ""
+    meta_sha = str(meta.get("sha256") or "").strip().casefold() if isinstance(meta, dict) else ""
+    tgz_path = stage_root / "src.tgz"
+    if (
+     meta_repo == repository
+     and re.fullmatch(r"[0-9a-f]{40}", meta_commit)
+     and meta_commit == str(commit or "").strip().casefold()
+     and re.fullmatch(r"[0-9a-f]{64}", meta_sha)
+     and tgz_path.is_file()
+     and not tgz_path.is_symlink()
+    ):
+     import stat as _stat
+     tgz_fd = os.open(str(tgz_path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+     try:
+      tgz_st = os.fstat(tgz_fd)
+      if not _stat.S_ISREG(tgz_st.st_mode) or tgz_st.st_size > 67108864:
+       raise ValueError("unsafe staged tarball")
+      with os.fdopen(tgz_fd, "rb", closefd=False) as _tfh:
+       tgz_bytes = _tfh.read(67108865)
+     finally:
+      os.close(tgz_fd)
+     if len(tgz_bytes) <= 67108864 and hashlib.sha256(tgz_bytes).hexdigest() == meta_sha:
+      out_root = (destination / "chaos-engine").resolve()
+      if out_root.exists():
+       shutil.rmtree(out_root)
+      out_root.mkdir(parents=True, exist_ok=True)
+      try:
+       import io as _io, tarfile as _tarfile
+       w, ex, mm, mf, mt, px = ("installer/", "harness/", "addons/"), {"VERSION", "install.sh", "install.ps1"}, 100000, 2097152, 33554432, None
+       cnt = tot = 0
+       with _tarfile.open(fileobj=_io.BytesIO(tgz_bytes), mode="r:gz") as tf:
+        for m in tf:
+         cnt += 1
+         if cnt > mm or m.name.startswith(("/", "\\")) or "\\" in m.name:
+          raise ValueError("unsafe tarball entry")
+         if not m.isfile() or m.issym() or m.islnk() or m.size < 0 or m.size > mf:
+          continue
+         ps = PurePosixPath(m.name).parts
+         if len(ps) < 2 or any(p in ("", ".", "..") for p in ps):
+          raise ValueError("unsafe tarball path")
+         if px is None:
+          px = ps[0]
+         elif ps[0] != px:
+          raise ValueError("mixed tarball prefix")
+         rel = "/".join(ps[1:])
+         if not (rel in ex or rel.startswith(w)):
+          continue
+         target_p = (out_root / rel).resolve()
+         if not target_p.is_relative_to(out_root):
+          raise ValueError("tarball path escape")
+         fh = tf.extractfile(m)
+         if fh is None:
+          continue
+         data_b = fh.read(mf + 1)
+         tot += len(data_b)
+         if len(data_b) > mf or tot > mt:
+          raise ValueError("tarball size cap")
+         target_p.parent.mkdir(parents=True, exist_ok=True)
+         target_p.write_bytes(data_b)
+       if not (out_root / "harness/skills/chaos-engine/SKILL.md").is_file() or not (out_root / "installer" / "bootstrap.py").is_file():
+        raise ValueError("staged tarball incomplete")
+       if reporter is not None:
+        reporter.trace("re-extracted verified staged tarball source (0 extra HTTP requests)")
+       download_source.last_root_layout = True  # type: ignore[attr-defined]
+       return out_root
+      except Exception:
+       shutil.rmtree(out_root, ignore_errors=True)
+       raise
+  except (OSError, ValueError, TypeError):
    pass
  try:
   source = download_source_remote(
