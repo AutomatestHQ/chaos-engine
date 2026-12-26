@@ -227,7 +227,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_ALLOW_MISSING_EVAL` | user | str | `unset` |  | opt-out | Set to 1 to skip the eval-parity check. | [owner](../../harness/runtime/silent_verify.py#L108) |
 | `CHAOS_ENGINE_ALLOW_NON_PROJECT` | user | bool | `0` | 0\|1 | opt-in | Allow project-scoped installs in directories without git or project markers. | [owner](../../installer/bootstrap_parts/05.py#L803) |
 | `CHAOS_ENGINE_APPLY_UPDATE` | user | str | `unset` |  | value | Set to 1 to apply an available update during lifecycle check. | [owner](../../harness/hooks/lifecycle.py#L557) |
-| `CHAOS_ENGINE_BACKUP_MAX_MB` | user | int | `50` | MiB >= 1 | value | Maximum MiB allowed for a scoped pre-install backup snapshot before refusing. | [owner](../../harness/runtime/install_backup.py#L523) |
+| `CHAOS_ENGINE_BACKUP_MAX_MB` | user | int | `50` | MiB >= 1 | value | Maximum MiB allowed for a scoped pre-install backup snapshot before refusing. | [owner](../../harness/runtime/install_backup.py#L526) |
 | `CHAOS_ENGINE_BUILD_DSL` | user | bool | `0` | 0\|1 | opt-in | Build ChaosBrain Product & Business DSL after verify. | [owner](../../installer/bootstrap_parts/06.py#L570) |
 | `CHAOS_ENGINE_CLIENT_NAME_DENYLIST` | user | str | `unset` |  | value | Comma-separated client names redacted from reports and UI. | [owner](../../installer/bootstrap_parts/00.py#L1236) |
 | `CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT` | user | str | `30` | positive seconds | value | Timeout in seconds for host CLI probe before failure (larger default on Windows; #477-C). | [owner](../../harness/runtime/hosts_parts/01.py#L426) |

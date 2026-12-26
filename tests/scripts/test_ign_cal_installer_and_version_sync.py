@@ -194,6 +194,7 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
                     os.environ.pop("CHAOS_ENGINE_BRANCH", None)
                 else:
                     os.environ["CHAOS_ENGINE_BRANCH"] = old_branch
+    # assert-justified: remove accidental duplicate insertion from edit_file multi-match; canonical test kept below
 
     def test_stage_dir_reextracts_from_verified_tarball_ignoring_tampered_tree(self) -> None:
         import hashlib, importlib.util, io, json, tarfile
@@ -244,6 +245,25 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
                     os.environ.pop("CHAOS_ENGINE_STAGE_DIR", None)
                 else:
                     os.environ["CHAOS_ENGINE_STAGE_DIR"] = old_stage
+
+    def test_bootstrap_avoids_ps1_shim_marker_and_same_commit_reinstall(self) -> None:
+        import json
+        from runtime import install_backup
+        self.assertNotIn("installer/bootstrap.py", (ROOT / "installer/bootstrap.py").read_text(encoding="utf-8"))
+        ps1 = (ROOT / "install.ps1").read_text(encoding="utf-8")
+        self.assertIn("$null -eq $localBootstrap -and $shimBody.Length -lt 4096", ps1)
+        with tempfile.TemporaryDirectory() as td:
+            proj = pathlib.Path(td) / "proj"
+            core = proj / ".chaos-engine"
+            core.mkdir(parents=True)
+            (proj / "package.json").write_text("{}\n", encoding="utf-8")
+            (core / "VERSION").write_text("2.20261226.13\n", encoding="utf-8")
+            same = "a" * 40
+            other = "b" * 40
+            (core / "manifest.json").write_text(json.dumps({"source": {"commit": same}}), encoding="utf-8")
+            install_backup.check_project_target(proj, scope="project", requested_commit=same, requested_version="2.20261226.10", home=pathlib.Path(td) / "h", data_root=pathlib.Path(td) / "d")
+            with self.assertRaises(install_backup.ProjectCheckError):
+                install_backup.check_project_target(proj, scope="project", requested_commit=other, requested_version="2.20261226.10", home=pathlib.Path(td) / "h", data_root=pathlib.Path(td) / "d")
 
 
 if __name__ == "__main__":

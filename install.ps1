@@ -1460,7 +1460,7 @@ try {
     # The root shim runpy-loads installer/bootstrap.py beside it. Fetch that
     # sibling into the same temp dir so the shim resolves before Python starts.
     $shimBody = [System.IO.File]::ReadAllText($bootstrap, [System.Text.Encoding]::UTF8)
-    if ($shimBody.Contains("runpy") -and $shimBody.Contains("installer/bootstrap.py")) {
+    if ($null -eq $localBootstrap -and $shimBody.Length -lt 4096 -and $shimBody.Contains("runpy") -and $shimBody.Contains("installer/bootstrap.py")) {
         $siblingUrl = [regex]::Replace($bootstrapUrl, '(?<!/installer)/bootstrap\.py$', '/installer/bootstrap.py')
         if ($siblingUrl -ne $bootstrapUrl) {
             $siblingResponse = Read-ChaosEngineUrl $siblingUrl

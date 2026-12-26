@@ -126,7 +126,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_ALLOW_MISSING_EVAL`|user|opt-out|`unset`|Set to 1 to…|[owner](../../harness/runtime/silent_verify.py#L108)|
 |`CHAOS_ENGINE_ALLOW_NON_PROJECT`|user|opt-in|`0`|Allow proje…|[owner](../../installer/bootstrap_parts/05.py#L803)|
 |`CHAOS_ENGINE_APPLY_UPDATE`|user|value|`unset`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L557)|
-|`CHAOS_ENGINE_BACKUP_MAX_MB`|user|value|`50`|Maximum MiB…|[owner](../../harness/runtime/install_backup.py#L523)|
+|`CHAOS_ENGINE_BACKUP_MAX_MB`|user|value|`50`|Maximum MiB…|[owner](../../harness/runtime/install_backup.py#L526)|
 |`CHAOS_ENGINE_BUILD_DSL`|user|opt-in|`0`|Build Chaos…|[owner](../../installer/bootstrap_parts/06.py#L570)|
 |`CHAOS_ENGINE_CLIENT_NAME_DENYLIST`|user|value|`unset`|Comma-separ…|[owner](../../installer/bootstrap_parts/00.py#L1236)|
 |`CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT`|user|value|`30`|Timeout in…|[owner](../../harness/runtime/hosts_parts/01.py#L426)|

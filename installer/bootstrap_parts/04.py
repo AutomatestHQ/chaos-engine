@@ -513,7 +513,7 @@ def download_source(
     and meta_path.is_file()
     and not meta_path.is_symlink()
     and (stage_root / "harness/skills/chaos-engine/SKILL.md").is_file()
-    and (stage_root / "installer/bootstrap.py").is_file()
+    and (stage_root / "installer" / "bootstrap.py").is_file()
    ):
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     meta_commit = str(meta.get("commit") or "").strip().casefold() if isinstance(meta, dict) else ""
@@ -576,7 +576,7 @@ def download_source(
           raise ValueError("tarball size cap")
          target_p.parent.mkdir(parents=True, exist_ok=True)
          target_p.write_bytes(data_b)
-       if not (out_root / "harness/skills/chaos-engine/SKILL.md").is_file() or not (out_root / "installer/bootstrap.py").is_file():
+       if not (out_root / "harness/skills/chaos-engine/SKILL.md").is_file() or not (out_root / "installer" / "bootstrap.py").is_file():
         raise ValueError("staged tarball incomplete")
        if reporter is not None:
         reporter.trace("re-extracted verified staged tarball source (0 extra HTTP requests)")
