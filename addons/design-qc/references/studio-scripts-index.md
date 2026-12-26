@@ -40,3 +40,4 @@ Canonical index of every executable script in `addons/design-qc/scripts/` so eve
 - `sync_brand_pack.py` — Synchronize brand kit tokens, fonts, and color palettes into project deliverables.
 - `watch_pack.py` — Watch brand/asset packs and rebuild derived deliverables on change.
 - `creative_divergence_qc.py` - Pure-stdlib contrastive brief, anti-repeat seed ledger, O(1) SVG legibility/occlusion, opt-in handmade jitter (caliber-v1 protected), and prose self-obedience lint.
+- `motion_studio_stack_governor.py` — Pure-stdlib license/team-size firewall, Three.js r188 / R3F disposal check, Caliber v2.0 SVG lint, Lottie CWE-95 expression blocker, and draft-only creator action gate.
