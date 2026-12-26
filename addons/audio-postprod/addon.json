@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "addon",
+  "name": "audio-postprod",
+  "title": "Audio post-production",
+  "description": "Opt-in local-first mobile-mic Voice AutoEQ, keep-music dynamic denoising, dialogue-gated LRA leveling, multitrack bleed/sync, scoped preset registry, cloud-training egress blocking, and webhook/license governance (+0 B L1).",
+  "useWhen": "running local mobile-mic audio post-production, resolving scoped audio presets, or auditing audio CLI, cloud-training egress, license, and webhook contracts",
+  "requires": [],
+  "router": "SKILL.md",
+  "license": "MIT",
+  "always_loaded_l1_bytes": 0,
+  "minimum_python": "3.14",
+  "scripts": [
+    "scripts/audio_postprod_ctl.py"
+  ],
+  "firewalled_licenses_source": "scripts/audio_postprod_ctl.py::FORBIDDEN_LICENSES",
+  "firewalled_licenses": [
+    "GPL-2.0",
+    "GPL-2.0-only",
+    "GPL-2.0-or-later",
+    "GPL-3.0",
+    "GPL-3.0-only",
+    "GPL-3.0-or-later",
+    "LGPL-2.1",
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+    "CC-BY-NC",
+    "CC-BY-NC-4.0"
+  ]
+}
