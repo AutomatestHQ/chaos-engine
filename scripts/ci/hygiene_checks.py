@@ -19,8 +19,8 @@ _IMPORT_SKIP = frozenset(
         "urllib", "uuid", "warnings", "zipfile", "pytest", "yaml",
     }
 )
-# Local store prefixes (.memory/, .mempalace/) and user-scope state (.chaos-engine-user/)
-# are excluded alongside host tool directories during untracked census.
+# Local store prefixes (.memory/, .mempalace/), user-scope state (.chaos-engine-user/),
+# and runtime state (.chaos-engine-state/) are excluded during untracked census.
 _HOST_PREFIXES = (
     ".grok/", ".memory/", ".mempalace/", ".chaos-engine-user/", ".chaos-engine-state/",
     ".agents/", ".claude/", ".codex/", ".cursor/", ".gemini/", ".opencode/",

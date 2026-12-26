@@ -1239,8 +1239,8 @@ def check(
         if git_cleanup_reason:
             return (
                 f"Delete guard (#489): {git_cleanup_reason}. "
-                "If this path must be removed intentionally, run `next: tool.py delete-check --request-code <paths>` "
-                "and ask the owner to paste the one-time code back in chat."
+                "Commit/clean or merge the worktree/branch first (for individual files, "
+                "run `tool.py delete-check --request-code <explicit paths>` and ask the owner to paste the one-time code back in chat)."
             ), []
         try:
             targets = command_targets(command, cwd)

@@ -1983,7 +1983,7 @@ def _is_ce_self_cleanup_entry(
    and (
     rel_clean.strip("/").split("/")[-1] in _ALLOWLISTED_TRACKED_EPHEMERAL_EXACT
     or (
-     rel_clean.startswith(f"{STATE_DIR}/")
+     rel_clean in {f"{STATE_DIR}/direct-edits.jsonl", f"{STATE_DIR}/retrieve-justification.json"}
      and not (wt_path / STATE_DIR).is_symlink()
     )
    )

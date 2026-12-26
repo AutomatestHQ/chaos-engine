@@ -1873,69 +1873,68 @@ def stop_process_tree(process: subprocess.Popen, *, grace_seconds: float = 2.0) 
   try:
    subprocess.run(windows_stop_command(process.pid), check=False, capture_output=True, stdin=subprocess.DEVNULL, timeout=10)  # nosec B603
   except (OSError, subprocess.TimeoutExpired):
-   try:
-    process.kill()
-   except OSError:
-    pass
+   try: process.kill()
+   except OSError: pass
   return
  import signal
- try:
-  os.killpg(process.pid, signal.SIGTERM)
- except (ProcessLookupError, PermissionError, OSError):
-  try:
-   process.kill()
-  except OSError:
-   return
+ try: is_leader = os.getpgid(process.pid) == process.pid
+ except (ProcessLookupError, PermissionError, OSError): is_leader = False
+ if not is_leader:
+  try: process.terminate()
+  except OSError: return
+  dl = time.monotonic() + max(0.0, grace_seconds)
+  while time.monotonic() < dl and process.poll() is None: time.sleep(0.05)
+  try: process.kill()
+  except OSError: pass
   return
- deadline = time.monotonic() + max(0.0, grace_seconds)
- while time.monotonic() < deadline:
-  if process.poll() is not None:
-   return
-  time.sleep(0.05)
- try:
-  os.killpg(process.pid, signal.SIGKILL)
+ try: os.killpg(process.pid, signal.SIGTERM)
  except (ProcessLookupError, PermissionError, OSError):
-  try:
-   process.kill()
-  except OSError:
-   return
+  try: process.kill()
+  except OSError: pass
+  return
+ dl = time.monotonic() + max(0.0, grace_seconds)
+ while time.monotonic() < dl and process.poll() is None: time.sleep(0.05)
+ try: os.killpg(process.pid, signal.SIGKILL)
+ except (ProcessLookupError, PermissionError, OSError): pass
 _ACTIVE_STORE_PROCS: set[subprocess.Popen] = set()
-_ACTIVE_STORE_LOCK = __import__("threading").Lock()
 def _reap_active_store_procs() -> None:
- with _ACTIVE_STORE_LOCK:
-  procs = list(_ACTIVE_STORE_PROCS)
-  _ACTIVE_STORE_PROCS.clear()
- for proc in procs:
+ for proc in list(_ACTIVE_STORE_PROCS):
   try:
-   if proc.poll() is None:
-    stop_process_tree(proc, grace_seconds=1.5)
-  except OSError:
-   pass
-__import__("atexit").register(_reap_active_store_procs)
+   if proc.poll() is None: stop_process_tree(proc, grace_seconds=1.5)
+  except OSError: pass
+  finally: _ACTIVE_STORE_PROCS.discard(proc)
+if not globals().get("_STORE_ATEXIT_OK"):
+ __import__("atexit").register(_reap_active_store_procs)
+ _STORE_ATEXIT_OK = True
 def _install_store_signal_traps() -> dict[int, object]:
  import signal, threading
- if threading.current_thread() is not threading.main_thread():
-  return {}
+ if threading.current_thread() is not threading.main_thread(): return {}
  prev: dict[int, object] = {}
- def _on_sig(signum: int, _frame: object) -> None:
-  _reap_active_store_procs()
+ def _on_sig(signum: int, frame: object) -> None:
+  for s in prev:
+   try: signal.signal(s, signal.SIG_IGN)
+   except (OSError, ValueError): pass
+  try: _reap_active_store_procs()
+  finally: _restore_store_signal_traps(prev)
+  orig = prev.get(signum)
+  if callable(orig):
+   orig(signum, frame)
+   return
   raise SystemExit(128 + signum)
  for name in ("SIGTERM", "SIGINT"):
   sig = getattr(signal, name, None)
-  if sig is None:
-   continue
+  if sig is None: continue
   try:
+   cur = signal.getsignal(sig)
+   if cur is signal.SIG_IGN: continue
    prev[sig] = signal.signal(sig, _on_sig)
-  except (OSError, ValueError):
-   pass
+  except (OSError, ValueError): pass
  return prev
 def _restore_store_signal_traps(prev: dict[int, object]) -> None:
  import signal
  for sig, handler in prev.items():
-  try:
-   signal.signal(sig, handler)
-  except (OSError, ValueError):
-   pass
+  try: signal.signal(sig, handler)
+  except (OSError, ValueError): pass
 def process_tree_cpu(pid: int) -> int | None:
  """CPU ticks of a process tree: /proc, psutil, Windows, then ``ps``."""
  for probe in (_descendant_cpu_ticks, _psutil_cpu_ticks, _windows_cpu_ticks, _ps_cpu_ticks):
@@ -2000,8 +1999,7 @@ def run_until_stalled(args: list[str], *, stall_seconds: float | None = None, pr
   if capture:
    kwargs["stdout"], kwargs["stderr"] = out_f, err_f
   proc = subprocess.Popen(args, **kwargs)  # nosec B603
-  with _ACTIVE_STORE_LOCK:
-   _ACTIVE_STORE_PROCS.add(proc)
+  _ACTIVE_STORE_PROCS.add(proc)
   prev_sigs = _install_store_signal_traps()
   try:
    started = time.monotonic()
@@ -2021,8 +2019,7 @@ def run_until_stalled(args: list[str], *, stall_seconds: float | None = None, pr
     elif now - last_prog >= limit or (wall is not None and math.isfinite(float(wall)) and float(wall) > 0 and extend_wall_on_progress and now - last_prog >= float(wall)):
      _terminate_stalled_process(proc, args, limit if now - last_prog >= limit else float(wall))
   finally:
-   with _ACTIVE_STORE_LOCK:
-    _ACTIVE_STORE_PROCS.discard(proc)
+   _ACTIVE_STORE_PROCS.discard(proc)
    _restore_store_signal_traps(prev_sigs)
   out_f.seek(0)
   err_f.seek(0)
@@ -2097,47 +2094,45 @@ def _registered_refresh_roots() -> list[Path]:
     found.append(Path(item))
  return found
 def prune_missing_registered_roots(*, apply: bool = False) -> dict[str, object]:
- """Prune non-existent root paths from store-registry JSON files (dry-run default)."""
+ """Prune confirmed non-existent absolute directory roots from store-registry JSON (dry-run default)."""
  reg_dir = _registry_dir()
  missing: list[str] = []
- kept = scanned = updated = 0
+ kept = scanned = would_update = updated = 0
  if reg_dir.is_dir():
   for rec_path in sorted(reg_dir.glob("*.json")):
-   if rec_path.name.endswith("-receipt.json"):
-    continue
+   if rec_path.name.endswith("-receipt.json"): continue
    scanned += 1
-   try:
-    doc = json.loads(rec_path.read_text(encoding="utf-8"))
-   except (OSError, ValueError):
-    continue
-   if not isinstance(doc, dict):
-    continue
-   roots = doc.get("roots")
-   if not isinstance(roots, list):
-    continue
+   try: doc = json.loads(rec_path.read_text(encoding="utf-8"))
+   except (OSError, ValueError): continue
+   roots = doc.get("roots") if isinstance(doc, dict) else None
+   if not isinstance(roots, list): continue
    keep: list[str] = []
    dropped = False
    for item in roots:
-    if not isinstance(item, str) or not item:
-     continue
+    if not isinstance(item, str) or not item: continue
+    if not Path(item).is_absolute():
+     keep.append(item); kept += 1; continue
     try:
-     exists = Path(item).exists()
-    except OSError:
-     exists = False
-    if exists:
-     keep.append(item)
-     kept += 1
+     st = os.stat(item)
+     is_missing = not stat.S_ISDIR(st.st_mode)
+    except (FileNotFoundError, NotADirectoryError): is_missing = True
+    except OSError: is_missing = False
+    if not is_missing:
+     keep.append(item); kept += 1
     else:
-     missing.append(item)
-     dropped = True
+     missing.append(item); dropped = True
    if dropped:
-    updated += 1
+    would_update += 1
     if apply:
      doc["roots"] = keep
-     tmp = rec_path.with_name(f".{rec_path.name}.{os.getpid()}.tmp")
-     tmp.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-     os.replace(tmp, rec_path)
- return {"applied": apply, "files_scanned": scanned, "files_updated": updated, "missing_count": len(missing), "missing_roots": missing, "kept_count": kept}
+     fd, tmp_name = tempfile.mkstemp(prefix=f".{rec_path.name}.", suffix=".tmp", dir=str(reg_dir))
+     tmp = Path(tmp_name)
+     try:
+      with os.fdopen(fd, "w", encoding="utf-8") as fh: fh.write(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+      os.replace(tmp, rec_path); updated += 1
+     except BaseException:
+      tmp.unlink(missing_ok=True); raise
+ return {"applied": apply, "files_scanned": scanned, "files_would_update": would_update, "files_updated": updated, "missing_count": len(missing), "missing_roots": missing, "kept_count": kept}
 def refresh_registered() -> int:
  """Refresh every registry root. The daily timer calls this once."""
  skipped = 0

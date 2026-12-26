@@ -183,7 +183,12 @@ def _scan_manifest_paths(project: Path) -> list[Path]:
     found: list[Path] = []
     project = Path(project).resolve()
     from runtime import user_paths
-    if project in {Path.home().resolve(), user_paths.home_dir().resolve(), Path(project.anchor)} and not (project / ".git").exists():
+    roots = {user_paths.home_dir().resolve(), Path(project.anchor)}
+    try:
+        roots.add(Path.home().resolve())
+    except (RuntimeError, OSError):
+        pass
+    if project in roots and not (project / ".git").exists():
         return []
     skip = domain_vault._SKIP_SCAN_DIRS
     for root, dirs, files in os.walk(project):

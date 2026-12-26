@@ -218,7 +218,7 @@ class ShiftLeftOffline541Test(unittest.TestCase):
    self.assertLess(time.perf_counter()-started,120)
    started=time.perf_counter()
    second=self.overlay.overlay_pre_push_failures(ROOT)
-   self.assertLess(time.perf_counter()-started,10)
+   self.assertLess(time.perf_counter()-started,2)
    tree=subprocess.check_output(["git","-C",str(ROOT),"rev-parse","HEAD^{tree}"],text=True,).strip()
    self.assertIn(tree,self.overlay._OFFLINE_CACHE)
   finally:

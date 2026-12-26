@@ -57,7 +57,7 @@ class DurableJobsIdleStallTest(unittest.TestCase):
    base = Path(tmp)
    root = base / "jobs"
    watched = base / "worker.log"
-   watch_script = ("import pathlib, sys, time\n" f"p = pathlib.Path({str(watched)!r})\n" "for i in range(6):\n" "    time.sleep(0.15)\n" "    p.write_text(f'tick {i}\\n', encoding='utf-8')\n")
+   watch_script = ("import pathlib, sys, time\n" f"p = pathlib.Path({str(watched)!r})\n" "for i in range(12):\n" "    time.sleep(0.15)\n" "    p.write_text(f'tick {i}\\n', encoding='utf-8')\n")
    code, _, err = self._run(root, "start", "watched-job", "--idle-timeout", "1.2", "--heartbeat", "0.1", "--watch-log", str(watched), "--", sys.executable, "-c", watch_script, )
    self.assertEqual(0, code, err)
    wait_code, wait_out, _ = self._run(root, "wait", "watched-job", "--timeout", "10")
@@ -69,7 +69,7 @@ class DurableJobsIdleStallTest(unittest.TestCase):
     "import subprocess, sys, time\n"
     f"jobs_py = {str(runtime_root(ROOT) / 'jobs.py')!r}\n"
     f"root_dir = {str(root)!r}\n"
-    "for i in range(6):\n"
+    "for i in range(12):\n"
     "    time.sleep(0.15)\n"
     "    subprocess.run([sys.executable, jobs_py, '--root', root_dir, 'checkpoint', 'ckpt-job', f'step-{i}'], check=True)\n"
    )

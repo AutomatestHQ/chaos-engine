@@ -24,9 +24,19 @@ def load_mod(name: str, path: Path | str, *, register: bool = True):
     if spec is None or spec.loader is None:
         raise RuntimeError(f"cannot load module from {path}")
     mod = importlib.util.module_from_spec(spec)
+    had_prev = name in sys.modules
+    prev = sys.modules.get(name)
     if register:
         sys.modules[name] = mod
-    spec.loader.exec_module(mod)
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        if register:
+            if had_prev:
+                sys.modules[name] = prev  # type: ignore[assignment]
+            else:
+                sys.modules.pop(name, None)
+        raise
     return mod
 def load_path_mod(path: Path | str, name: str, *, register: bool = True):
     return load_mod(name, path, register=register)

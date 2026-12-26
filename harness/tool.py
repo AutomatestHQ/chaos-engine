@@ -1042,12 +1042,18 @@ def stores_command(installed_root: Path, arguments: list[str]) -> int:
         return int(stores["refresh_registered"]())
     if action == "prune-missing":
         import json
+        unknown = [tok for tok in rest if tok not in {"--apply", "--json"}]
+        if unknown:
+            print(f"usage: tool.py stores prune-missing [--apply] [--json] (unknown: {unknown[0]})", file=sys.stderr)
+            return 2
         rep = stores["prune_missing_registered_roots"](apply="--apply" in rest)
         if "--json" in rest:
             print(json.dumps(rep, sort_keys=True))
         else:
             mode = "apply" if rep["applied"] else "dry-run"
-            print(f"stores prune-missing ({mode}): missing={rep['missing_count']} kept={rep['kept_count']} files_updated={rep['files_updated']}")
+            print(f"stores prune-missing ({mode}): missing={rep['missing_count']} kept={rep['kept_count']} files_updated={rep['files_updated']} files_would_update={rep['files_would_update']}")
+            for item in rep["missing_roots"][:20]:
+                print(f"  missing: {item}")
         return 0
     if action == "coverage":
         import json
