@@ -23,18 +23,23 @@ class TestSkillForge1229(unittest.TestCase):
     self.assertIn('"skill": "skill_forge.py"', (ROOT / "harness/tool.py").read_text(encoding="utf-8"))
     self.assertIn("automatest-docs", {r["id"] for r in skill_overlay.skill_repo_registry()})
   def test_unshadow_and_chaos_uri(self) -> None:
+    from tests.overlay_support import isolate_overlay_env, restore_overlay_env
     with tempfile.TemporaryDirectory() as tmp:
       ws = Path(tmp); ce = ws / "chaos-engine"
       (ce / "addons/chaos-control-playbooks").mkdir(parents=True)
       (ce / "addons/chaos-control-playbooks/SKILL.md").write_text('---\nname: chaos-control-playbooks\ndescription: "Playbooks."\n---\n', encoding="utf-8")
       ecc = ws / "chaos-control/skills/chaos-control/SKILL.md"; ecc.parent.mkdir(parents=True)
       ecc.write_text('---\nname: chaos-control\ndescription: "External."\n---\n', encoding="utf-8")
-      self.assertEqual(skill_overlay.resolve_skill_path("chaos-control", repo_root=ce, include_siblings=True), ecc.resolve())
-      self.assertEqual(skill_overlay.resolve_chaos_uri("chaos://chaos-engine/addons/chaos-control-playbooks/SKILL.md", repo_root=ce)["status"], "RESOLVED")
-      self.assertEqual(skill_overlay.resolve_chaos_uri("chaos://chaos-control/skills/chaos-control/SKILL.md", repo_root=ce)["status"], "RESOLVED")
-      self.assertEqual(skill_overlay.resolve_chaos_uri("chaos://automatest-docs/index.html", repo_root=ce, include_siblings=False)["status"], "OPTIONAL_ABSENT")
-      self.assertEqual(skill_overlay.resolve_chaos_uri("chaos://nonexistent-repo/a.md", repo_root=ce)["status"], "BROKEN")
-      self.assertEqual(skill_overlay.resolve_chaos_uri("chaos://chaos-engine/missing.md", repo_root=ce)["status"], "BROKEN")
+      prev = isolate_overlay_env(Path(tmp) / "empty-cache")
+      try:
+        self.assertEqual(skill_overlay.resolve_skill_path("chaos-control", repo_root=ce, include_siblings=True), ecc.resolve())
+        self.assertEqual(skill_overlay.resolve_chaos_uri("chaos://chaos-engine/addons/chaos-control-playbooks/SKILL.md", repo_root=ce)["status"], "RESOLVED")
+        self.assertEqual(skill_overlay.resolve_chaos_uri("chaos://chaos-control/skills/chaos-control/SKILL.md", repo_root=ce)["status"], "RESOLVED")
+        self.assertEqual(skill_overlay.resolve_chaos_uri("chaos://automatest-docs/index.html", repo_root=ce, include_siblings=False)["status"], "OPTIONAL_ABSENT")
+        self.assertEqual(skill_overlay.resolve_chaos_uri("chaos://nonexistent-repo/a.md", repo_root=ce)["status"], "BROKEN")
+        self.assertEqual(skill_overlay.resolve_chaos_uri("chaos://chaos-engine/missing.md", repo_root=ce)["status"], "BROKEN")
+      finally:
+        restore_overlay_env(prev)
       ext_dir = ws / "outside-target"; ext_dir.mkdir()
       (ext_dir / "secret.txt").write_text("no", encoding="utf-8")
       (ce / "symdir").symlink_to(ext_dir)

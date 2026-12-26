@@ -198,6 +198,7 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **deepseek-ai/3FS** (`vnext@20e7166e210ee281e4a9994f148545c1e6a21006`, `main@e23f2af4a0c39a4270888737a35a7327a5e59a5d`) — `MIT`, Copyright (c) 2025 DeepSeek, https://github.com/deepseek-ai/3FS (ideas only: CRAQ/USRBIO/4 KiB O_DIRECT tiering; 0 lines copied)
 - **EL4CTEO/fast-anything** — `MIT OR Apache-2.0`, ©2026 EL4CTEO, `v3.1.1@54f0e8df12e40df5ce621f507cb07c34edaab89a`, https://github.com/EL4CTEO/fast-anything
 - **EL4CTEO/shrink-anything** — `MIT`, ©2026 EL4CTEO, `v0.5.5@49383f36ca29eb0661ff811a4fc7fb868b9d9c9d`, https://github.com/EL4CTEO/shrink-anything
+- **enabled404/cvestate** `v1.0.0@10de5e0` — `Apache-2.0` (clean-room CVE/SSVC governor ideas only; 0 lines copied)
 - **everyinfra/seo-skills** `v0.48.5@c8395223017149886d3af1f6855005745abe1882` — `Apache-2.0`, https://github.com/everyinfra/seo-skills (ideas only; 0 lines copied)
 - **Genymobile/scrcpy** — `Apache-2.0`, https://github.com/Genymobile/scrcpy. No server binary is bundled. A referenced release must use that official URL and a SHA-256 pin.
 - **google-gemini/gemini-api-cli** `v0.8.0` at `fe2a5f41a460cb5a04792f4b923435d5ad554fdd` — `Apache-2.0`, https://github.com/google-gemini/gemini-api-cli. Ideas only. 0 lines copied.
@@ -213,12 +214,14 @@ Alphabetical clean-room study notices (ideas only; 0 code/prompt/schema/weight l
 - **Meissner, Kuboth & Meisner (2026)** *npj Comput. Mater.* 12, 298 (`doi:10.1038/s41524-026-02301-9`, `CC-BY-4.0`; Zenodo `10.5281/zenodo.18336672`, `MIT`; 0 lines copied; `transition-state-search/TSAgent` `NOASSERTION` strictly firewalled)
 - **Meta Muse Code** `v1.4.13+` — black-box docs only (proprietary; 0 lines copied)
 - **milenvk/agentic-eda** — `Apache-2.0`, `main@7ab1e8e7877e8693f2bb3c4730bed5e19e24a33e`, https://github.com/milenvk/agentic-eda
+- **mukul975/cve-mcp-server** `v0.2.0@43c3395` — `Apache-2.0` LICENSE / `MIT` README badge drift firewalled (clean-room CVE/SSVC governor ideas only; 0 lines copied)
 - **nextlevelbuilder/ui-ux-pro-max-skill** `v2.6.0` — `MIT`, https://github.com/nextlevelbuilder/ui-ux-pro-max-skill (ideas only; 0 lines copied)
 - **nexu-io/open-design** `open-design-v0.27.4@ed27ee546ea8a3a99e8842dbf118c4ecce8073e1` — `Apache-2.0`, https://github.com/nexu-io/open-design (portable DESIGN.md ideas only; binaries/telemetry firewalled; 0 lines copied)
 - **NVIDIA/NOCA** — `Apache-2.0`, `main@ccf20b80fa8633a611d3690a40a612aca763dc09`, `v0.0.1@9f8e5467dd15b950cb00017c225e88d0e4275787`, 0 lines copied, https://github.com/NVIDIA/NOCA
 - **NVIDIA/skills** — `Apache-2.0` build mechanics, `9ff0dca919ab638204b82ecafdfb011d075d10e5`, 0 CC-BY-4.0 prose lines copied
 - **NVIDIA/SkillSpector** — `Apache-2.0`, `507556b02a3025923859f9e6bc3b539d46ef8c4e`, 0 lines copied
 - **obra/superpowers** — `MIT`, https://github.com/obra/superpowers (ideas only; no version-ping telemetry; 0 lines copied)
+- **omkar87796-sudo/forge-cli** `main@75a519eda807d1be667f69fc0ca8b9561c1bdcf3` — `MIT`, https://github.com/omkar87796-sudo/forge-cli (clean-room shadow-undo, plan/headless guard, swarm & checkpoint ideas only; 0 lines copied)
 - **onlook-dev/onlook** `v2.0.2@7b17f48c59adb7ac4ec30a6982e4971f22846c2b` — `Apache-2.0`, https://github.com/onlook-dev/onlook (ideas only; 0 lines copied)
 - **openai/mcpfs** — `Apache-2.0`, `main@48b359f59fb58b7d679594d42dadaa205fd2e62c`, https://github.com/openai/mcpfs (clean-room FUSE-free projection & encoding invariants only; 0 lines copied)
 - **Panniantong/Agent-Reach** (`v1.6.3@aa2aaa6`) — `MIT`, https://github.com/Panniantong/Agent-Reach (clean-room tiered channel-probe doctor ideas only; impersonators/remote MCP/cookie theft firewalled; 0 lines copied)

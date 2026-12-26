@@ -41,6 +41,6 @@ Principal Architect: [bigger-picture-first](../../references/work-github-playboo
 | 16 | Event-driven agent architecture | [16](../../references/event-driven-architecture.md) |
 | 17 | Grill & worktree resume | [17](references/grill-and-worktree-resume.md) |
 
-Phase-3 Replan outputs atomic steps of 1 or 2 files, each with an exact verify command.
+Phase-3 Replan: atomic 1–2 file steps + exact verify cmd.
 
-Scripts (stdlib, 0 net): `scripts/seg_harness_governor.py`.
+Scripts: `scripts/seg_harness_governor.py`, `scripts/forge_undo_swarm_and_plan_guard.py`.

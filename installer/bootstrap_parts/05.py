@@ -626,15 +626,17 @@ def _load_install_backup_mod(source: Path | None = None):
 
 def _requested_source_version(source: Path) -> str:
  override = derived_version_override()
- if override:
-  return override
+ file_ver = ""
  for cand in (source / "VERSION", source / "harness" / "VERSION"):
   if cand.is_file() and not cand.is_symlink():
    try:
-    return cand.read_text(encoding="utf-8").strip()
+    file_ver = cand.read_text(encoding="utf-8").strip()
+    break
    except OSError:
     pass
- return ""
+ if override and file_ver and valid_commit_version(override) and valid_commit_version(file_ver):
+  return file_ver if tuple(int(x) for x in file_ver.split(".")) >= tuple(int(x) for x in override.split(".")) else override
+ return override or file_ver
 
 
 def _pre_download_check_project(project: Path, *, scope: str, allow_non_project: bool, enforce_markers: bool) -> str:
@@ -769,10 +771,10 @@ def _run_core_install(
  reporter.start("Resolve source", remaining=remaining("Resolve source"))
  commit, resolved_branch = resolve_latest(repository, branch, opener=opener)
  _resolve_remote_install_version(repository, commit, opener)
+ reporter.complete("Resolve source", remaining=remaining("Resolve source"))
  note_commit = getattr(reporter, "note_commit", None)
  if callable(note_commit):
   note_commit(commit)
- reporter.complete("Resolve source", remaining=remaining("Resolve source"))
  scratch["temporary"] = tempfile.TemporaryDirectory(
  prefix="chaos-engine-bootstrap-", dir=disjoint_download_parent(project)
  )

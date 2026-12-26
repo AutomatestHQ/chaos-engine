@@ -1414,7 +1414,9 @@ def _caliber_dark_bg(environ=None) -> bool:
     return not (b.isascii() and b.isdigit() and (int(b) == 7 or 9 <= int(b) <= 15))
 def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False, probe: bool = False) -> int:
     env = _environ(environ)
-    if not tty or not terminal_color_enabled(tty=tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1": return 5
+    force_tty = env.get("CHAOS_ENGINE_FORCE_TTY") == "1" and env.get("CHAOS_ENGINE_QUIET") != "1" and env.get("CHAOS_ENGINE_JSON") != "1"
+    eff_tty = True if force_tty else tty
+    if not eff_tty or not terminal_color_enabled(tty=eff_tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1" or env.get("CHAOS_ENGINE_QUIET") == "1": return 5
     if (caps := load_hidpi_caps(environ=env, probe=probe)) is not None: return int(caps.tier)
     tm, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "").casefold()
     if not tm and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"): return 1
@@ -2104,7 +2106,7 @@ def source_tree_url(repository: str, commit: str, *, root_layout: bool) -> str:
 
 # install.sh copies this file alone and draws the header before the repository
 # download, so the sibling VERSION file is not there yet. Keep this equal to VERSION.
-_EMBEDDED_VERSION = "2.20261223.22"
+_EMBEDDED_VERSION = "2.20261226.13"
 
 _MAJOR_VERSION = 2
 _LAUNCH_VERSION = "2.0.0"
@@ -6969,6 +6971,8 @@ def download_source(
  download_source.last_actions = []  # type: ignore[attr-defined]
  download_source.last_manifest_used = False  # type: ignore[attr-defined]
  if project is not None and (project / ".chaos-engine" / "manifest.json").is_file():
+  manifest_attempted = True
+  manifest_failed = False
   try:
    manifest = fetch_remote_manifest(repository, commit, opener)
    if manifest is not None and str(manifest.get("commit") or commit) in {commit, str(manifest.get("commit"))}:
@@ -6998,7 +7002,101 @@ def download_source(
   except ValueError as error:
    if str(error).startswith("CE-INSTALL-FAILED"):
     raise
+   manifest_failed = True
   except (OSError, urllib.error.URLError, KeyError, TypeError):
+   manifest_failed = True
+ else:
+  manifest_attempted = False
+  manifest_failed = False
+ stage_env = (os.environ.get("CHAOS_ENGINE_STAGE_DIR") or "").strip()
+ pinned_env = bool((os.environ.get("CHAOS_ENGINE_VERSION") or "").strip() or (os.environ.get("CHAOS_ENGINE_BRANCH") or "").strip())
+ if stage_env and not manifest_failed and not pinned_env and local_clone is None and not (manifest_attempted and project is not None):
+  stage_root = Path(stage_env)
+  try:
+   parents_unsafe = any(
+    p.is_symlink() or bool(getattr(p, "is_junction", lambda: False)())
+    for p in (stage_root, *stage_root.parents)
+   )
+   meta_path = stage_root / ".ce-stage-meta.json"
+   if (
+    not parents_unsafe
+    and stage_root.is_dir()
+    and meta_path.is_file()
+    and not meta_path.is_symlink()
+    and (stage_root / "harness/skills/chaos-engine/SKILL.md").is_file()
+    and (stage_root / "installer" / "bootstrap.py").is_file()
+   ):
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta_commit = str(meta.get("commit") or "").strip().casefold() if isinstance(meta, dict) else ""
+    meta_repo = str(meta.get("repo") or "").strip() if isinstance(meta, dict) else ""
+    meta_sha = str(meta.get("sha256") or "").strip().casefold() if isinstance(meta, dict) else ""
+    tgz_path = stage_root / "src.tgz"
+    if (
+     meta_repo == repository
+     and re.fullmatch(r"[0-9a-f]{40}", meta_commit)
+     and meta_commit == str(commit or "").strip().casefold()
+     and re.fullmatch(r"[0-9a-f]{64}", meta_sha)
+     and tgz_path.is_file()
+     and not tgz_path.is_symlink()
+    ):
+     import stat as _stat
+     tgz_fd = os.open(str(tgz_path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+     try:
+      tgz_st = os.fstat(tgz_fd)
+      if not _stat.S_ISREG(tgz_st.st_mode) or tgz_st.st_size > 67108864:
+       raise ValueError("unsafe staged tarball")
+      with os.fdopen(tgz_fd, "rb", closefd=False) as _tfh:
+       tgz_bytes = _tfh.read(67108865)
+     finally:
+      os.close(tgz_fd)
+     if len(tgz_bytes) <= 67108864 and hashlib.sha256(tgz_bytes).hexdigest() == meta_sha:
+      out_root = (destination / "chaos-engine").resolve()
+      if out_root.exists():
+       shutil.rmtree(out_root)
+      out_root.mkdir(parents=True, exist_ok=True)
+      try:
+       import io as _io, tarfile as _tarfile
+       w, ex, mm, mf, mt, px = ("installer/", "harness/", "addons/"), {"VERSION", "install.sh", "install.ps1"}, 100000, 2097152, 33554432, None
+       cnt = tot = 0
+       with _tarfile.open(fileobj=_io.BytesIO(tgz_bytes), mode="r:gz") as tf:
+        for m in tf:
+         cnt += 1
+         if cnt > mm or m.name.startswith(("/", "\\")) or "\\" in m.name:
+          raise ValueError("unsafe tarball entry")
+         if not m.isfile() or m.issym() or m.islnk() or m.size < 0 or m.size > mf:
+          continue
+         ps = PurePosixPath(m.name).parts
+         if len(ps) < 2 or any(p in ("", ".", "..") for p in ps):
+          raise ValueError("unsafe tarball path")
+         if px is None:
+          px = ps[0]
+         elif ps[0] != px:
+          raise ValueError("mixed tarball prefix")
+         rel = "/".join(ps[1:])
+         if not (rel in ex or rel.startswith(w)):
+          continue
+         target_p = (out_root / rel).resolve()
+         if not target_p.is_relative_to(out_root):
+          raise ValueError("tarball path escape")
+         fh = tf.extractfile(m)
+         if fh is None:
+          continue
+         data_b = fh.read(mf + 1)
+         tot += len(data_b)
+         if len(data_b) > mf or tot > mt:
+          raise ValueError("tarball size cap")
+         target_p.parent.mkdir(parents=True, exist_ok=True)
+         target_p.write_bytes(data_b)
+       if not (out_root / "harness/skills/chaos-engine/SKILL.md").is_file() or not (out_root / "installer" / "bootstrap.py").is_file():
+        raise ValueError("staged tarball incomplete")
+       if reporter is not None:
+        reporter.trace("re-extracted verified staged tarball source (0 extra HTTP requests)")
+       download_source.last_root_layout = True  # type: ignore[attr-defined]
+       return out_root
+      except Exception:
+       shutil.rmtree(out_root, ignore_errors=True)
+       raise
+  except (OSError, ValueError, TypeError):
    pass
  try:
   source = download_source_remote(
@@ -8664,15 +8762,17 @@ def _load_install_backup_mod(source: Path | None = None):
 
 def _requested_source_version(source: Path) -> str:
  override = derived_version_override()
- if override:
-  return override
+ file_ver = ""
  for cand in (source / "VERSION", source / "harness" / "VERSION"):
   if cand.is_file() and not cand.is_symlink():
    try:
-    return cand.read_text(encoding="utf-8").strip()
+    file_ver = cand.read_text(encoding="utf-8").strip()
+    break
    except OSError:
     pass
- return ""
+ if override and file_ver and valid_commit_version(override) and valid_commit_version(file_ver):
+  return file_ver if tuple(int(x) for x in file_ver.split(".")) >= tuple(int(x) for x in override.split(".")) else override
+ return override or file_ver
 
 
 def _pre_download_check_project(project: Path, *, scope: str, allow_non_project: bool, enforce_markers: bool) -> str:
@@ -8807,10 +8907,10 @@ def _run_core_install(
  reporter.start("Resolve source", remaining=remaining("Resolve source"))
  commit, resolved_branch = resolve_latest(repository, branch, opener=opener)
  _resolve_remote_install_version(repository, commit, opener)
+ reporter.complete("Resolve source", remaining=remaining("Resolve source"))
  note_commit = getattr(reporter, "note_commit", None)
  if callable(note_commit):
   note_commit(commit)
- reporter.complete("Resolve source", remaining=remaining("Resolve source"))
  scratch["temporary"] = tempfile.TemporaryDirectory(
  prefix="chaos-engine-bootstrap-", dir=disjoint_download_parent(project)
  )

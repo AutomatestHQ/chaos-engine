@@ -13,7 +13,7 @@ for _ce_arg in "$@"; do
   case "$_ce_arg" in --quiet|-q|--json) _ce_dep_quiet="1"; break ;; esac
 done
 if [ "$_ce_dep_quiet" != "1" ]; then
-  printf 'ChaosEngine: notice — install.sh sunsets 2027-01-23; migrate to https://docs.automatest.org/install\n' >&2
+  printf 'Chaos Engine: install.sh sunsets 2027-01-23.\nMigrate to:\n  https://docs.automatest.org/install\n' >&2
 fi
 
 # Homebrew PATH prepend (#627): brewed tools win over system stubs.

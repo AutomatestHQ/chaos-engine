@@ -194,7 +194,10 @@ def check_project_target(
     project_version, project_commit = _read_project_core_info(resolved)
     user_version, user_commit = _read_user_layer_info(resolved_data)
     if requested_version and not allow_downgrade:
-        for label, installed_ver in (("project", project_version if scope != "user" else ""), ("user", user_version if scope in {"user", "both"} else "")):
+        rc = (requested_commit or "").strip().casefold()
+        rc_hex = len(rc) == 40 and all(ch in "0123456789abcdef" for ch in rc)
+        for label, installed_ver, installed_commit in (("project", project_version if scope != "user" else "", project_commit), ("user", user_version if scope in {"user", "both"} else "", user_commit)):
+            if rc_hex and installed_commit and installed_commit.strip().casefold() == rc: continue
             if installed_ver and compare_versions(installed_ver, requested_version) == 1:
                 raise ProjectCheckError(f"installed {installed_ver} ({label}) is newer than requested {requested_version}", fix_next="rerun with --allow-downgrade, or install the newer version")
     if scope == "user":

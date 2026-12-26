@@ -6,11 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Link family skill repos through the overlay registry, cache dir, and optional fetch (`#1312`).
+- Pin live `SIZE_CAP` to 21,464,064 B after the overlay registry, cache resolver, and skip helper (`#1312`).
+- Keep the router catalog phrase and pin the always-loaded bundle at 7083 B (`#1312`).
 - Pin owner-accepted `design_qc.py --help` count 174 and live `SIZE_CAP` 21,000,192 B (`#1196`, `#1197`).
 - Review binding, quality gates, changelog fragments, and env-file export (`#970`).
 - Distilled specs and references (`#960`–`#967`).
 - Retrospective distillation and stale store refresh (`#968`).
 - Guard, retrieve, and store isolation fixes (`#969`).
+
+## 2.20261226.13 - 2026-12-26
+
+- **IGN-CAL (`#1320`):** Align `VERSION`, `_EMBEDDED_VERSION`, `package.json`, `overview.md`, and plugin docs to `2.20261226.13`; add `RELEASE_META.json` stamping and `target_commitish` update-nag suppression; install `chaos-engine` alias shim alongside `chaosengine-harness`; preserve Tier-4 Caliber v2.0 detection under piped stdin via `CHAOS_ENGINE_FORCE_TTY=1` (suppressed on `--quiet`/`--json`); reuse verified `CHAOS_ENGINE_STAGE_DIR` tarball extract; wrap `install.sh` sunset notice to `<= 52` cols in Space-Separated Title Case; add `has_sixel_raster()` guard; update 8 golden snapshots and `docs/agents/reference.md` / `llms.txt` / `docs/source-inventory.md`.
+- **FRG (`#1316`):** Add clean-room pure-stdlib `BashAwareShadowUndo`, `PlanAndHeadlessGuard`, `SwarmWorktreeGuard`, and `AtomicSessionCheckpointer` (`+0 B` L1).
+- **CVE (`#1323`):** Add clean-room pure-stdlib CVE composite KEV-override risk engine, SSVC v2.1 deployer tree, Admiralty correlator, MCP `manifest://sha256` audit, threat-intel sanitizer, XXE guard, and JSON/SARIF CLI (`+0 B` L1).
 
 ## 2.20261223.22 - 2026-12-23
 

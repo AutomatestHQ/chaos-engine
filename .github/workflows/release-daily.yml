@@ -64,7 +64,7 @@ jobs:
           sf = d / f"chaos-engine-{ver}.zip.sha256"; sf.write_text(f"{dig}  {b.name}\n", encoding="utf-8")
           subj = subprocess.check_output(["git", "log", "--format=%s (%an)", f"{lt}..HEAD" if lt else "HEAD"], text=True).splitlines()
           nums = sorted({int(m.group(1)) for s in subj for m in re.finditer(r"#(\d+)", s)})
-          notes = [f"## ChaosEngine {ver}", "", f"SHA-256: `{dig}`", "", "### Changes", *([f"- {s}" for s in subj] or ["- Initial 2.x release."])]
+          notes = [f"## Chaos Engine {ver}", "", f"SHA-256: `{dig}`", f"Tree VERSION: `{Path('VERSION').read_text(encoding='utf-8').strip()}`", "", "### Changes", *([f"- {s}" for s in subj] or ["- Initial 2.x release."])]
           if nums:
               notes.extend(["", credits.render_pr_acknowledgments(credits.collect_issue_credits(os.environ.get("GITHUB_REPOSITORY", credits.DEFAULT_REPO), nums, root=Path("."), timeout_seconds=120.0))])
           nf = d / "RELEASE_NOTES.md"; nf.write_text("\n".join(notes) + "\n", encoding="utf-8")

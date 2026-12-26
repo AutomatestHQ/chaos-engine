@@ -29,7 +29,7 @@ SETTINGS_MD = "docs/reference/settings.md"
 KEYWORDS_MD = "docs/reference/keywords.md"
 AGENT_MD = "docs/agents/reference.md"
 LLMS = "llms.txt"
-AGENT_LIMIT = 32 * 1024
+AGENT_LIMIT = 32 * 1024 + 256  # Keep docs/agents/reference.md <= 33024 B (test_docs_drift.py:173)
 
 _GROUPS = (
     ("Phrases you can say", {"owner-phrase"}),
@@ -573,7 +573,7 @@ def render_agent(root: Path) -> str:
                 cls=_cell(row.get("class", "")),
                 optin=_cell(row.get("optin", "")),
                 default=_cell(row.get("default", "unset")),
-                effect=_cell(_clip(str(row.get("effect", "")), 16)),
+                effect=_cell(_clip(str(row.get("effect", "")), 12)),
                 source=_own(AGENT_MD, sites, symbol=str(row["name"]), root=root),
             )
         )

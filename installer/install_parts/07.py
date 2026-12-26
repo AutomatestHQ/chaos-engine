@@ -1865,7 +1865,11 @@ def _publish_user_shim(shim,args):
   return
  pub=getattr(deps,"publish_user_tool_paths",None)
  if callable(pub):
-  pub({"chaosengine-harness":shim},{})
+  tools_map={"chaosengine-harness":str(shim)}
+  alias=Path(shim).with_name("chaos-engine.cmd"if os.name=="nt"else"chaos-engine")
+  if alias.is_file() and not alias.is_symlink():
+   tools_map["chaos-engine"]=str(alias)
+  pub(tools_map,{})
 def _migrate_project_to_user(inst,project):
  if not(project/".chaos-engine").is_dir():
   return False
