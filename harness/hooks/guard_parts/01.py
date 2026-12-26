@@ -141,10 +141,10 @@ def merge_readiness_reason(snapshot: Mapping, *, admin_receipt_verified: bool = 
             "run gh pr merge without --delete-branch and clean up local branches post-merge."
         )
     if snapshot.get("hasNextPage") is True:
-        return "ChaosEngine refused gh pr merge: review threads did not fit in one page."
+        return "ChaosEngine refused gh pr merge: review threads could not be completely read."
     waived_bots = _bot_comments_waived(snapshot)
     if snapshot.get("commentsHasNextPage") is True and not waived_bots:
-        return "ChaosEngine refused gh pr merge: PR comments did not fit in one page."
+        return "ChaosEngine refused gh pr merge: PR comments could not be completely read."
     unresolved = snapshot.get("unresolved")
     if isinstance(unresolved, bool) or not isinstance(unresolved, int) or unresolved < 0:
         return "ChaosEngine refused gh pr merge: review threads could not be read."
@@ -423,39 +423,69 @@ def _file_paths(value: object) -> list[str]:
                 paths.append(path)
     return paths
 def _marked_required_checks(
-    owner: str, name: str, number: str, pr_id: str, *, cwd: Path | None = None
+    owner: str, name: str, number: str, pr_id: str, *, cwd: Path | None = None, deadline: float | None = None
 ) -> tuple[list | None, str]:
     """Return checks with ``isRequired`` set, or ``(None, "")`` when the query cannot be read.
-    A rollup that does not fit in one page is an error. A failed query falls
-    back to the unmarked REST rollup instead of allowing every skip.
+    Paginates ``statusCheckRollup.contexts`` with ``endCursor`` (bounded to 20 pages,
+    cycle-checked via ``seen_cursors``, and bounded by ``deadline``).
+    Page-1 failure falls back to the unmarked REST rollup; any gap/error/cap on a
+    subsequent page fails closed so truncated rollups cannot mask failing checks.
     """
     if not re.fullmatch(r"[A-Za-z0-9_-]+", pr_id or ""):
         return None, ""
-    query = (
-        "query { repository(owner: \"%s\", name: \"%s\") { pullRequest(number: %d) "
-        "{ commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) "
-        "{ pageInfo { hasNextPage } nodes { __typename "
-        "... on CheckRun { databaseId name status conclusion startedAt completedAt isRequired(pullRequestId: \"%s\") "
-        "checkSuite { workflowRun { workflow { name } } } } "
-        "... on StatusContext { context state createdAt isRequired(pullRequestId: \"%s\") } "
-        "} } } } } } } } }"
-        % (owner, name, int(number), pr_id, pr_id)
-    )
-    graph, graph_error = _call_gh_json(["api", "graphql", "-f", "query=" + query], cwd=cwd)
-    if graph_error or not isinstance(graph, dict) or graph.get("errors"):
-        return None, ""
-    try:
-        commit = graph["data"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]
-        contexts = commit["statusCheckRollup"]["contexts"]
-        page = contexts["pageInfo"]
-        nodes = contexts["nodes"]
-    except (KeyError, TypeError, IndexError):
-        return None, ""
-    if not isinstance(page, dict) or not isinstance(nodes, list):
-        return None, ""
-    if page.get("hasNextPage") is True:
-        return None, "CI checks did not fit in one page."
-    return checks_from_rollup_contexts(nodes), ""
+    end_time = deadline if deadline is not None else (time.monotonic() + 60.0)
+    collected: list = []
+    seen_cursors: set[str] = set()
+    cursor = ""
+    for page_idx in range(20):
+        if time.monotonic() >= end_time:
+            return None, "CI checks pagination timed out."
+        after_clause = ', after: "%s"' % cursor if cursor else ""
+        query = (
+            "query { repository(owner: \"%s\", name: \"%s\") { pullRequest(number: %d) "
+            "{ commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100%s) "
+            "{ pageInfo { hasNextPage endCursor } nodes { __typename "
+            "... on CheckRun { databaseId name status conclusion startedAt completedAt isRequired(pullRequestId: \"%s\") "
+            "checkSuite { workflowRun { workflow { name } } } } "
+            "... on StatusContext { context state createdAt isRequired(pullRequestId: \"%s\") } "
+            "} } } } } } } } }"
+            % (owner, name, int(number), after_clause, pr_id, pr_id)
+        )
+        graph, graph_error = _call_gh_json(["api", "graphql", "-f", "query=" + query], cwd=cwd)
+        if graph_error or not isinstance(graph, dict) or graph.get("errors"):
+            if page_idx == 0:
+                return None, ""
+            return None, "CI checks could not be completely read."
+        try:
+            commit = graph["data"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]
+            contexts = commit["statusCheckRollup"]["contexts"]
+            page = contexts["pageInfo"]
+            nodes = contexts["nodes"]
+        except (KeyError, TypeError, IndexError):
+            if page_idx == 0:
+                return None, ""
+            return None, "CI checks could not be completely read."
+        if not isinstance(page, dict) or not isinstance(nodes, list):
+            if page_idx == 0:
+                return None, ""
+            return None, "CI checks could not be completely read."
+        collected.extend(nodes)
+        has_next = page.get("hasNextPage")
+        if has_next is False:
+            return checks_from_rollup_contexts(collected), ""
+        if has_next is not True:
+            return None, "CI checks could not be completely read."
+        next_cursor = page.get("endCursor")
+        if (
+            not isinstance(next_cursor, str)
+            or not next_cursor
+            or not re.fullmatch(r"[A-Za-z0-9_=+/.-]+", next_cursor)
+            or next_cursor in seen_cursors
+        ):
+            return None, "CI checks could not be completely read."
+        seen_cursors.add(next_cursor)
+        cursor = next_cursor
+    return None, "CI checks did not fit in page limit."
 def _paginate_pr_files(
     owner: str,
     name: str,
@@ -464,13 +494,19 @@ def _paginate_pr_files(
     end_cursor: object,
     *,
     cwd: Path | None = None,
+    deadline: float | None = None,
 ) -> tuple[list[str], bool]:
-    """Fetch remaining PR file pages until ``hasNextPage`` is false (fail-closed on gap)."""
+    """Fetch remaining PR file pages until ``hasNextPage`` is false (fail-closed on gap/cycle/deadline)."""
+    end_time = deadline if deadline is not None else (time.monotonic() + 60.0)
     collected = list(initial_files)
+    seen_cursors: set[str] = set()
     cursor = end_cursor if isinstance(end_cursor, str) and end_cursor else ""
     for _ in range(30):
-        if not cursor or not re.fullmatch(r"[A-Za-z0-9_=+/.-]+", cursor):
+        if time.monotonic() >= end_time:
             return collected, False
+        if not cursor or not re.fullmatch(r"[A-Za-z0-9_=+/.-]+", cursor) or cursor in seen_cursors:
+            return collected, False
+        seen_cursors.add(cursor)
         query = (
             "query { repository(owner: \"%s\", name: \"%s\") { pullRequest(number: %d) "
             "{ files(first: 100, after: \"%s\") { pageInfo { hasNextPage endCursor } nodes { path } } } } }"
@@ -496,6 +532,53 @@ def _paginate_pr_files(
         next_cursor = page_info.get("endCursor")
         cursor = next_cursor if isinstance(next_cursor, str) and next_cursor else ""
     return collected, False
+def _paginate_review_threads(
+    owner: str,
+    name: str,
+    number: str,
+    initial_nodes: list[object],
+    end_cursor: object,
+    *,
+    cwd: Path | None = None,
+    deadline: float | None = None,
+) -> tuple[list[object], bool]:
+    """Fetch remaining PR review thread pages; returns ``(nodes, has_next_page)`` (fail-closed on gap/cycle/deadline)."""
+    end_time = deadline if deadline is not None else (time.monotonic() + 60.0)
+    collected = list(initial_nodes)
+    seen_cursors: set[str] = set()
+    cursor = end_cursor if isinstance(end_cursor, str) and end_cursor else ""
+    for _ in range(20):
+        if time.monotonic() >= end_time:
+            return collected, True
+        if not cursor or not re.fullmatch(r"[A-Za-z0-9_=+/.-]+", cursor) or cursor in seen_cursors:
+            return collected, True
+        seen_cursors.add(cursor)
+        query = (
+            "query { repository(owner: \"%s\", name: \"%s\") { pullRequest(number: %d) "
+            "{ reviewThreads(first: 100, after: \"%s\") { pageInfo { hasNextPage endCursor } "
+            "nodes { id isResolved path line comments(first: 1) { nodes { author { __typename login } body } } } } } } }"
+            % (owner, name, int(number), cursor)
+        )
+        graph, graph_error = _call_gh_json(["api", "graphql", "-f", "query=" + query], cwd=cwd)
+        if graph_error or not isinstance(graph, dict) or graph.get("errors"):
+            return collected, True
+        try:
+            conn = graph["data"]["repository"]["pullRequest"]["reviewThreads"]
+            page_info = conn["pageInfo"]
+            nodes = conn["nodes"]
+        except (KeyError, TypeError):
+            return collected, True
+        if not isinstance(page_info, dict) or not isinstance(nodes, list):
+            return collected, True
+        collected.extend(nodes)
+        has_next = page_info.get("hasNextPage")
+        if has_next is False:
+            return collected, False
+        if has_next is not True:
+            return collected, True
+        next_cursor = page_info.get("endCursor")
+        cursor = next_cursor if isinstance(next_cursor, str) and next_cursor else ""
+    return collected, True
 def _paginate_pr_comments(
     owner: str,
     name: str,
@@ -504,13 +587,19 @@ def _paginate_pr_comments(
     end_cursor: object,
     *,
     cwd: Path | None = None,
+    deadline: float | None = None,
 ) -> tuple[list[object], bool]:
-    """Fetch remaining PR comment pages; returns ``(nodes, has_next_page)`` (fail-closed on gap)."""
+    """Fetch remaining PR comment pages; returns ``(nodes, has_next_page)`` (fail-closed on gap/cycle/deadline)."""
+    end_time = deadline if deadline is not None else (time.monotonic() + 60.0)
     collected = list(initial_nodes)
+    seen_cursors: set[str] = set()
     cursor = end_cursor if isinstance(end_cursor, str) and end_cursor else ""
     for _ in range(20):
-        if not cursor or not re.fullmatch(r"[A-Za-z0-9_=+/.-]+", cursor):
+        if time.monotonic() >= end_time:
             return collected, True
+        if not cursor or not re.fullmatch(r"[A-Za-z0-9_=+/.-]+", cursor) or cursor in seen_cursors:
+            return collected, True
+        seen_cursors.add(cursor)
         query = (
             "query { repository(owner: \"%s\", name: \"%s\") { pullRequest(number: %d) "
             "{ comments(first: 100, after: \"%s\") { pageInfo { hasNextPage endCursor } "
@@ -585,7 +674,7 @@ def live_merge_probe(
         "workflowsDir: object(expression: \"HEAD:.github/workflows\") { __typename ... on Tree { entries { name } } } "
         "pullRequest(number: %d) "
         "{ files(first: 100) { pageInfo { hasNextPage endCursor } nodes { path } } "
-        "reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { id isResolved path line comments(first: 1) { nodes { author { __typename login } body } } } } "
+        "reviewThreads(first: 100) { pageInfo { hasNextPage endCursor } nodes { id isResolved path line comments(first: 1) { nodes { author { __typename login } body } } } } "
         "comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id author { __typename login } body isMinimized } } } } }"
         % (owner, name, int(number))
     )
@@ -612,32 +701,45 @@ def live_merge_probe(
         nodes = threads["nodes"]
     except (KeyError, TypeError):
         return {"error": "review threads could not be read."}
+    deadline = time.monotonic() + 60.0
     graphql_files: list[str] = []
+    graphql_files_had_page_info = False
     files_complete = False
     if isinstance(pull, dict):
         connection = pull.get("files")
         if isinstance(connection, dict):
             graphql_files = _file_paths(connection.get("nodes"))
             file_page = connection.get("pageInfo")
-            if isinstance(file_page, dict) and file_page.get("hasNextPage") is True:
-                graphql_files, files_complete = _paginate_pr_files(
-                    owner, name, number, graphql_files, file_page.get("endCursor"), cwd=cwd
-                )
-            elif isinstance(file_page, dict) and file_page.get("hasNextPage") is False:
-                files_complete = True
-            elif graphql_files and len(graphql_files) < 100:
-                files_complete = True
+            if isinstance(file_page, dict):
+                graphql_files_had_page_info = True
+                if file_page.get("hasNextPage") is True:
+                    graphql_files, files_complete = _paginate_pr_files(
+                        owner, name, number, graphql_files, file_page.get("endCursor"), cwd=cwd, deadline=deadline
+                    )
+                elif file_page.get("hasNextPage") is False and isinstance(connection.get("nodes"), list):
+                    files_complete = True
     if not isinstance(nodes, list) or not isinstance(page, dict):
         return {"error": "review threads could not be read."}
+    threads_has_next = page.get("hasNextPage")
+    if threads_has_next is True:
+        nodes, threads_more = _paginate_review_threads(
+            owner, name, number, list(nodes), page.get("endCursor"), cwd=cwd, deadline=deadline
+        )
+        page = {"hasNextPage": threads_more}
+    elif threads_has_next is not False:
+        return {"error": "review threads could not be read."}
     raw_comments = pull.get("comments") if isinstance(pull, dict) else None
-    if isinstance(raw_comments, dict):
+    comments_page_unreadable = not (isinstance(raw_comments, dict) and isinstance(raw_comments.get("nodes"), list))
+    if not comments_page_unreadable:
         cpage = raw_comments.get("pageInfo")
-        cnodes = list(raw_comments.get("nodes") or []) if isinstance(raw_comments.get("nodes"), list) else []
+        cnodes = list(raw_comments["nodes"])
         if isinstance(cpage, dict) and cpage.get("hasNextPage") is True:
             cnodes, paged_more = _paginate_pr_comments(
-                owner, name, number, cnodes, cpage.get("endCursor"), cwd=cwd
+                owner, name, number, cnodes, cpage.get("endCursor"), cwd=cwd, deadline=deadline
             )
             raw_comments = {"pageInfo": {"hasNextPage": paged_more}, "nodes": cnodes}
+        elif not isinstance(cpage, dict) or cpage.get("hasNextPage") is not False:
+            comments_page_unreadable = True
     triage_mod = _pr_watch_triage_helpers()
     if triage_mod is not None:
         unresolved_threads, _ = triage_mod.extract_unresolved_threads({"pageInfo": page, "nodes": nodes})
@@ -652,7 +754,7 @@ def live_merge_probe(
         actionable_bots, ignored_bots, comments_next = [], [], False
         if isinstance(raw_comments, dict):
             cp = raw_comments.get("pageInfo")
-            comments_next = isinstance(cp, dict) and cp.get("hasNextPage") is True
+            comments_next = not isinstance(cp, dict) or cp.get("hasNextPage") is not False
             for cnode in raw_comments.get("nodes") or ():
                 if not isinstance(cnode, dict) or cnode.get("isMinimized") is True:
                     continue
@@ -661,10 +763,12 @@ def live_merge_probe(
                 is_bot = auth.get("__typename") == "Bot" or login.casefold().endswith("[bot]")
                 if is_bot and str(cnode.get("body") or "").strip():
                     actionable_bots.append({"id": str(cnode.get("id") or ""), "author": login, "body": str(cnode.get("body") or "")[:120], "kind": "actionable"})
+    if comments_page_unreadable:
+        comments_next = True
     checks = payload.get("statusCheckRollup")
     if not isinstance(checks, list):
         checks = []
-    marked, mark_error = _marked_required_checks(owner, name, number, str(payload.get("id") or ""), cwd=cwd)
+    marked, mark_error = _marked_required_checks(owner, name, number, str(payload.get("id") or ""), cwd=cwd, deadline=deadline)
     if mark_error:
         return {"error": mark_error}
     if marked is not None:
@@ -694,7 +798,7 @@ def live_merge_probe(
         combined_files = list(dict.fromkeys([*view_files, *graphql_files]))
     else:
         combined_files = view_files
-        if view_files:
+        if view_files and not graphql_files_had_page_info:
             files_complete = len(view_files) < 100
     if repo_has_workflows is False:
         if not files_complete:
@@ -731,21 +835,176 @@ def _trailing_backslashes(chars: list[str]) -> int:
     while count < len(chars) and chars[-1 - count] == "\\":
         count += 1
     return count
+_GH_DATA_HEREDOC_OP_RE = _LazyPattern(
+    r"(?P<prefix>.*?)\s*<<(?P<dash>-?)\s*(?P<quote>['\"])(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)\s*$"
+)
+def _advance_shell_quote_state(line: str, quote: str, ansic: bool) -> tuple[str, bool]:
+    i, n = 0, len(line)
+    while i < n:
+        ch = line[i]
+        if ansic:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == "'":
+                ansic = False
+            i += 1
+            continue
+        if quote:
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if ch == "#" and (i == 0 or line[i - 1].isspace()):
+            break
+        if ch == "$" and i + 1 < n and line[i + 1] == "'":
+            ansic = True
+            i += 2
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+        i += 1
+    return quote, ansic
+def _is_safe_gh_body_file_opener(prefix: str) -> bool:
+    """Strictly match standalone ``gh [-R repo] pr|issue comment|create|edit|merge ... --body-file -``."""
+    if not prefix or prefix.rstrip().endswith("\\") or "$'" in prefix:
+        return False
+    q, a = _advance_shell_quote_state(prefix, "", False)
+    if q or a:
+        return False
+    # Reject pipes, chaining, redirects, substitution, or comments outside quotes.
+    sl_q = ""
+    sl_a = False
+    i, n = 0, len(prefix)
+    while i < n:
+        ch = prefix[i]
+        if sl_a:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == "'":
+                sl_a = False
+            i += 1
+            continue
+        if sl_q:
+            if ch == "\\" and sl_q == '"' and i + 1 < n:
+                i += 2
+                continue
+            if ch == sl_q:
+                sl_q = ""
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if ch in {"'", '"'}:
+            sl_q = ch
+            i += 1
+            continue
+        if ch in {"|", ";", "&", ">", "<", "`"} or (ch == "$" and i + 1 < n and prefix[i + 1] == "("):
+            return False
+        if ch == "#" and (i == 0 or prefix[i - 1].isspace()):
+            return False
+        i += 1
+    toks = shell_tokens(prefix)
+    if len(toks) < 4:
+        return False
+    if Path(toks[0]).name.casefold() not in {"gh", "gh.exe"}:
+        return False
+    idx = 1
+    while idx < len(toks):
+        tok = toks[idx]
+        if tok in {"-R", "--repo", "-h", "-H", "--hostname"}:
+            idx += 2
+            continue
+        if tok.startswith(("--repo=", "-R", "--hostname=", "-H")):
+            idx += 1
+            continue
+        if tok.startswith("-"):
+            return False
+        break
+    if idx + 1 >= len(toks):
+        return False
+    if toks[idx] not in {"pr", "issue"} or toks[idx + 1] not in {"comment", "create", "edit", "merge"}:
+        return False
+    rest = toks[idx + 2 :]
+    for k, tok in enumerate(rest):
+        if tok in {"--body-file", "-F"} and k + 1 < len(rest) and rest[k + 1] == "-":
+            return True
+        if tok in {"--body-file=-", "-F-", "-F=-"}:
+            return True
+    return False
+def _strip_safe_gh_data_heredocs(command: str) -> str:
+    """Strip ONLY standalone top-level quoted ``gh pr|issue ... --body-file - <<'EOF'`` bodies."""
+    if "<<" not in command or ("\n" not in command and "\r" not in command):
+        return command
+    lines = re.split(r"\r?\n", command)
+    out: list[str] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        # Fail closed on any prior/inline substitution, continuation, quote, or non-allowlisted heredoc.
+        if any(tok in line for tok in ("$(", "`", "<(", ">(")) or line.rstrip().endswith("\\"):
+            return command
+        if "<<" in line:
+            m = _GH_DATA_HEREDOC_OP_RE.match(line)
+            if m is None or not _is_safe_gh_body_file_opener(m.group("prefix")):
+                return command
+            delim, strip_tabs = m.group("delim"), bool(m.group("dash"))
+            close_idx = next(
+                (j for j in range(index + 1, len(lines)) if (lines[j].lstrip("\t") if strip_tabs else lines[j]) == delim),
+                -1,
+            )
+            if close_idx == -1:
+                return command
+            out.append(m.group("prefix").rstrip())
+            index = close_idx + 1
+            continue
+        q, a = _advance_shell_quote_state(line, "", False)
+        if q or a:
+            return command
+        out.append(line)
+        index += 1
+    return "\n".join(out)
 def _merge_command_segments(command: str) -> list[tuple[str, str]]:
-    """Split on ``&&``, ``||``, ``;``, ``|``, ``&``, and newlines outside quotes."""
+    """Split on ``&&``, ``||``, ``;``, ``|``, ``&``, and newlines outside quotes (including $'...')."""
+    if "<<" in command and ("\n" in command or "\r" in command):
+        command = _strip_safe_gh_data_heredocs(command)
     parts: list[tuple[str, str]] = []
     buf: list[str] = []
     sep_before = ""
     quote = ""
+    ansic = False
     index = 0
     while index < len(command):
         char = command[index]
+        if ansic:
+            buf.append(char)
+            if char == "\\" and index + 1 < len(command):
+                buf.append(command[index + 1])
+                index += 2
+                continue
+            if char == "'":
+                ansic = False
+            index += 1
+            continue
         if quote:
             slashes = _trailing_backslashes(buf) if quote == '"' else 0
             buf.append(char)
             if char == quote and (quote == "'" or slashes % 2 == 0):
                 quote = ""
             index += 1
+            continue
+        if char == "$" and index + 1 < len(command) and command[index + 1] == "'" and _trailing_backslashes(buf) % 2 == 0:
+            ansic = True
+            buf.extend((char, "'"))
+            index += 2
             continue
         if char in {"'", '"'} and _trailing_backslashes(buf) % 2 == 0:
             quote = char
@@ -1459,7 +1718,12 @@ def merge_before_ready_reason(command: str, probe=None, *, cwd: Path | None = No
             _consume_runner_reclaim_waiver(snapshot)
     if saw:
         return ""
-    if not shell_tokens(command) and re.search(r"\bgh\s+pr\s+merge\b", command):
+    scan_command = (
+        _strip_safe_gh_data_heredocs(command)
+        if "<<" in command and ("\n" in command or "\r" in command)
+        else command
+    )
+    if not shell_tokens(scan_command) and re.search(r"\bgh\s+pr\s+merge\b", scan_command):
         return "ChaosEngine refused gh pr merge: the command could not be read."
     return ""
 def learning_session_finalize_command(command: str) -> bool:

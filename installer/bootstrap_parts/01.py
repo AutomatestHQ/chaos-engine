@@ -809,14 +809,15 @@ def identity_line(*, version: str, repository: str = "", ref: str = "", sha: str
 
 
 _ANSI_CSI_OSC_RE = re.compile(
- r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[_P][^\x1b]*\x1b\\"
+ r"(?:\x1b\[|\x9b)[0-9;?]*[ -/]*[@-~]|(?:\x1b\]|\x9d)[^\x07\x1b\x9c\x9d]*(?:\x07|\x1b\\|\x9c|$)|(?:\x1b[_PX^]|[\x90\x98\x9e\x9f])[^\x1b\x9c\x90\x98\x9e\x9f]*(?:\x1b\\|\x9c|$)",
+ re.DOTALL,
 )
 
 
 def strip_ansi_and_controls(text: str) -> str:
  """Strip ANSI CSI/OSC sequences and non-printable C0/C1 control characters."""
  clean = _ANSI_CSI_OSC_RE.sub("", text)
- return "".join(ch for ch in clean if ch >= " " or ch in "\t\n")
+ return "".join(ch for ch in clean if (ch >= " " and not ("\x7f" <= ch <= "\x9f")) or ch in "\t\n")
 
 
 def _truncate_ansi_cells(text: str, width: int, *, unicode: bool) -> str:
@@ -840,13 +841,13 @@ def _truncate_ansi_cells(text: str, width: int, *, unicode: bool) -> str:
   if match is not None:
    token = match.group(0)
    out.append(token)
-   if token.startswith("\x1b[") and token.endswith("m"):
-    open_sgr = token not in {"\x1b[0m", "\x1b[m"}
+   if token.startswith(("\x1b[", "\x9b")) and token.endswith("m"):
+    open_sgr = token not in {"\x1b[0m", "\x1b[m", "\x9b0m", "\x9bm"}
    pos = match.end()
    continue
   ch = text[pos]
   pos += 1
-  if ch < " " and ch not in "\t\n":
+  if (ch < " " or "\x7f" <= ch <= "\x9f") and ch not in "\t\n":
    continue
   if vis_count >= keep:
    break

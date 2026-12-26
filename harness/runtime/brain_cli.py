@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import stat
 import sys
 from pathlib import Path
@@ -590,8 +591,27 @@ def pre_pr_command(installed_root: Path, arguments: list[str], resolve_proj, sha
         if not script.is_file():
             continue
         ran += 1
-        proc = subprocess.run([sys.executable, str(script), *spec[1:]], cwd=str(proj), check=False)  # nosec B603
-        label = " ".join(spec)
+        args = list(spec[1:])
+        if spec[0] == "scripts/ci/validate_skills.py" and "--check" in args:
+            try:
+                probe = subprocess.run(  # nosec B603
+                    [sys.executable, str(script), "--help"],
+                    cwd=str(proj),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    stdin=subprocess.DEVNULL,
+                    timeout=15,
+                    check=False,
+                )
+                help_text = (probe.stdout or "") + "\n" + (probe.stderr or "")
+                if probe.returncode == 0 and not re.search(r"(?<![A-Za-z0-9-])--check(?![A-Za-z0-9-])", help_text):
+                    args = [a for a in args if a != "--check"]
+            except (OSError, UnicodeDecodeError, subprocess.SubprocessError):
+                pass
+        proc = subprocess.run([sys.executable, str(script), *args], cwd=str(proj), check=False)  # nosec B603
+        label = " ".join((spec[0], *args))
         if proc.returncode != 0:
             failed.append(f"{label} (exit {proc.returncode})")
     if ran == 0:

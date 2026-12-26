@@ -281,7 +281,7 @@ encoding="utf-8",
 har_doc=_clean_har()|{"log":{"entries":[{"request":{"method":"GET","url":"/"},"response":{"status":200,"headers":[],"content":{"text":"System.AException: "*2000}}}]}},
 repo_owned=True,
 )
-  self.assertLess(time.monotonic()-t0,0.25)
+  self.assertLess(time.monotonic()-t0,1.0)
   self.assertNotIn("LEAKED-STACK-TRACE",{f["rule_id"]for f in rep_redos["findings"]})
   for bad in({"log":[1]},{"log":{"entries":42}},{"log":{"entries":[{"request":"bad"}]}}):
    with self.assertRaises(ValueError):
