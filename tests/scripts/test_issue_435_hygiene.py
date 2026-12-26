@@ -839,6 +839,11 @@ def test_unresolved_conflicts_refuses_census(tmp_path: Path, capsys) -> None:
   _g("-C", str(tmp_path), "commit", "-q", "-am", "b2")
   _g("-C", str(tmp_path), "merge", "b1", check=False)
   assert hygiene.unresolved_conflicts(tmp_path) == ["a.txt"]
+  from unittest import mock
+  with mock.patch.dict(os.environ, {"GIT_DIR": str(tmp_path / "bogus"), "GIT_INDEX_FILE": str(tmp_path / "idx")}):
+    assert hygiene.unresolved_conflicts(tmp_path) == ["a.txt"]
+  with mock.patch.object(subprocess, "run", side_effect=OSError("no git")):
+    assert hygiene.unresolved_conflicts(tmp_path) == ["<git-ls-files-error:no git>"]
   assert hygiene.main(["--root", str(tmp_path)]) == 1
   out = capsys.readouterr().out
   assert "unresolved_conflicts: a.txt" in out

@@ -302,8 +302,9 @@ def record_heartbeat(
             rec["host"] = str(host)[:40]
         tool_changed = in_flight_tool is not None and str(in_flight_tool)[:64] != str(ex.get("in_flight_tool") or "")
         if in_flight_tool is not None:
-            rec["in_flight_tool"] = str(in_flight_tool)[:64]
-            rec["in_flight_started_at"] = ts if in_flight_tool else None
+            clean_tool = _sanitize_preview(in_flight_tool, 64) if in_flight_tool else ""
+            rec["in_flight_tool"] = clean_tool
+            rec["in_flight_started_at"] = ts if clean_tool else None
             if tool_changed and pgid is None and pid is None and owner is None and start_token is None and run_cookie is None and not clear_pgid:
                 rec["pgid"] = rec["pid"] = None
                 rec["owner"] = rec["pid_start_token"] = rec["run_cookie"] = ""
@@ -386,10 +387,11 @@ def _row_has_live_pid(row: dict) -> bool:
 
 
 def format_stall_alert(row: dict) -> str:
-    age = row.get("in_flight_age_s") if row.get("in_flight_age_s") is not None else row.get("age_s", 0)
+    age_val = row.get("in_flight_age_s") if row.get("in_flight_age_s") is not None else row.get("age_s", 0)
+    age_f = _finite_float(age_val)
     sid = _sanitize_preview(row.get("session_id") or "?", 80) or "?"
     tool = _sanitize_preview(row.get("in_flight_tool") or row.get("last_event") or "idle", 64) or "idle"
-    parts = [f"[ce-stall-alert] sid={sid}", f"tool={tool}", f"age={int(float(age))}s"]
+    parts = [f"[ce-stall-alert] sid={sid}", f"tool={tool}", f"age={int(age_f) if age_f is not None else 0}s"]
     if row.get("expired"):
         parts.append("status=expired")
     pgid = row.get("pgid")
@@ -416,6 +418,8 @@ def _bound_alert_state(state: dict[str, dict[str, object]]) -> dict[str, dict[st
     )[:_MAX_ALERT_VIEWERS]:
         if len(mp) > _MAX_ALERTS_PER_VIEWER:
             mp = dict(sorted(mp.items(), key=lambda kv: _entry_at(kv[1]), reverse=True)[:_MAX_ALERTS_PER_VIEWER])
+        else:
+            mp = dict(mp)
         if mp:
             bounded[vk] = mp
     while bounded and len(json.dumps(bounded, separators=(",", ":"), sort_keys=True)) > _MAX_BYTES - 1024:
@@ -631,6 +635,12 @@ def _safe_terminate_pgid(pgid: int, exp_token: str, pu, run_cookie: str = "") ->
     return (not pu.pid_alive(pgid)), ""
 
 
+def _record_transition(root: Path, sid: str, *, event: str, status: str, now: float | None, ok_entry: dict, fail_reason: str = "write-failed") -> dict:
+    if record_heartbeat(root, sid, event=event, in_flight_tool="", clear_timeout=True, clear_pgid=True, status=status, now=now) is None:
+        return {"session_id": sid, "action": "skipped", "reason": fail_reason}
+    return ok_entry
+
+
 def reap_stale(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECONDS, orphan_ttl_s: float = DEFAULT_ORPHAN_TTL_SECONDS, now: float | None = None) -> list[dict]:
     """Kill ONLY confirmed stale PGIDs owned by `tool.py run` with matching leader, UID, start token, and cookie."""
     root = Path(project)
@@ -641,54 +651,29 @@ def reap_stale(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECO
             continue
         sid, pgid, owner, exp = str(row.get("session_id") or ""), row.get("pgid"), str(row.get("owner") or ""), str(row.get("pid_start_token") or "")
         cookie = str(row.get("run_cookie") or "")
+        is_orphan = orphan_ttl_s > 0 and float(row.get("age_s") or 0.0) >= orphan_ttl_s
         if owner != OWNER_TAG:
-            if orphan_ttl_s > 0 and float(row.get("age_s") or 0.0) >= orphan_ttl_s:
-                record_heartbeat(root, sid, event="expire", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="expired", now=now)
-                results.append({"session_id": sid, "action": "expired", "reason": "orphan-ttl"})
-            else:
-                results.append({"session_id": sid, "action": "skipped", "reason": "unowned"})
+            results.append(_record_transition(root, sid, event="expire", status="expired", now=now, ok_entry={"session_id": sid, "action": "expired", "reason": "orphan-ttl"}) if is_orphan else {"session_id": sid, "action": "skipped", "reason": "unowned"})
         elif type(pgid) is not int or pgid <= 1:
-            if orphan_ttl_s > 0 and float(row.get("age_s") or 0.0) >= orphan_ttl_s:
-                record_heartbeat(root, sid, event="expire", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="expired", now=now)
-                results.append({"session_id": sid, "action": "expired", "reason": "orphan-ttl"})
-            else:
-                results.append({"session_id": sid, "action": "skipped", "reason": "no-pgid"})
+            results.append(_record_transition(root, sid, event="expire", status="expired", now=now, ok_entry={"session_id": sid, "action": "expired", "reason": "orphan-ttl"}) if is_orphan else {"session_id": sid, "action": "skipped", "reason": "no-pgid"})
         elif not exp:
-            if orphan_ttl_s > 0 and float(row.get("age_s") or 0.0) >= orphan_ttl_s:
-                record_heartbeat(root, sid, event="expire", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="expired", now=now)
-                results.append({"session_id": sid, "action": "expired", "reason": "orphan-ttl"})
-            else:
-                results.append({"session_id": sid, "action": "skipped", "reason": "missing-start-token"})
+            results.append(_record_transition(root, sid, event="expire", status="expired", now=now, ok_entry={"session_id": sid, "action": "expired", "reason": "orphan-ttl"}) if is_orphan else {"session_id": sid, "action": "skipped", "reason": "missing-start-token"})
         elif not cookie:
-            if orphan_ttl_s > 0 and float(row.get("age_s") or 0.0) >= orphan_ttl_s:
-                record_heartbeat(root, sid, event="expire", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="expired", now=now)
-                results.append({"session_id": sid, "action": "expired", "reason": "orphan-ttl"})
-            else:
-                results.append({"session_id": sid, "action": "skipped", "reason": "missing-run-cookie"})
+            results.append(_record_transition(root, sid, event="expire", status="expired", now=now, ok_entry={"session_id": sid, "action": "expired", "reason": "orphan-ttl"}) if is_orphan else {"session_id": sid, "action": "skipped", "reason": "missing-run-cookie"})
         elif pu.is_protected_pid(pgid, pgid=pgid):
-            if orphan_ttl_s > 0 and float(row.get("age_s") or 0.0) >= orphan_ttl_s:
-                record_heartbeat(root, sid, event="expire", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="expired", now=now)
-                results.append({"session_id": sid, "action": "expired", "reason": "orphan-ttl"})
-            else:
-                results.append({"session_id": sid, "action": "skipped", "reason": "protected-pid"})
+            results.append(_record_transition(root, sid, event="expire", status="expired", now=now, ok_entry={"session_id": sid, "action": "expired", "reason": "orphan-ttl"}) if is_orphan else {"session_id": sid, "action": "skipped", "reason": "protected-pid"})
         elif not pu.pid_alive(pgid):
-            record_heartbeat(root, sid, event="reap", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="done", now=now)
-            results.append({"session_id": sid, "pgid": pgid, "action": "skipped", "reason": "already-exited"})
+            results.append(_record_transition(root, sid, event="reap", status="done", now=now, ok_entry={"session_id": sid, "pgid": pgid, "action": "skipped", "reason": "already-exited"}))
         else:
             ok, why = _verify_pgid_owner(pgid, exp, pu, cookie)
             if not ok:
-                if orphan_ttl_s > 0 and float(row.get("age_s") or 0.0) >= orphan_ttl_s:
-                    record_heartbeat(root, sid, event="expire", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="expired", now=now)
-                    results.append({"session_id": sid, "pgid": pgid, "action": "expired", "reason": why})
-                else:
-                    results.append({"session_id": sid, "pgid": pgid, "action": "skipped", "reason": why})
+                results.append(_record_transition(root, sid, event="expire", status="expired", now=now, ok_entry={"session_id": sid, "pgid": pgid, "action": "expired", "reason": why}) if is_orphan else {"session_id": sid, "pgid": pgid, "action": "skipped", "reason": why})
             else:
                 killed, err = _safe_terminate_pgid(pgid, exp, pu, cookie)
                 if err and err != "already-exited":
                     results.append({"session_id": sid, "pgid": pgid, "action": "skipped", "reason": err})
                 else:
-                    record_heartbeat(root, sid, event="reap", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="reaped", now=now)
-                    results.append({"session_id": sid, "pgid": pgid, "action": "reaped", "killed": bool(killed)})
+                    results.append(_record_transition(root, sid, event="reap", status="reaped", now=now, ok_entry={"session_id": sid, "pgid": pgid, "action": "reaped", "killed": bool(killed)}))
     return results
 
 

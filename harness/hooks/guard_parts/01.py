@@ -1905,37 +1905,30 @@ def _is_read_only_gh_arguments(arguments: list[str]) -> bool:
         return True
     if noun == "api":
         rest = arguments[arguments.index("api") + 1 :] if "api" in arguments else arguments[1:]
-        explicit_get = False
-        has_body_flag = False
-        idx = 0
+        if not rest:
+            return False
+        val_flags, bool_flags, idx, ep = {"-R", "--repo", "-q", "--jq", "-t", "--template", "--cache"}, {"--paginate", "--slurp", "-i", "--include"}, 0, 0
         while idx < len(rest):
             item = rest[idx]
-            low = item.casefold()
+            if item == "--":
+                ep += len(rest) - idx - 1; break
             if item in {"-X", "--method"}:
-                if idx + 1 >= len(rest):
-                    return False
-                method = rest[idx + 1].strip().upper()
-                if method != "GET":
-                    return False
-                explicit_get = True
-                idx += 2
-                continue
-            if low.startswith("--method=") or (item.startswith("-X") and len(item) > 2):
-                method = (item.split("=", 1)[1] if "=" in item else item[2:]).strip().upper()
-                if method != "GET":
-                    return False
-                explicit_get = True
+                if idx + 1 >= len(rest) or rest[idx + 1].strip().upper() != "GET": return False
+                idx += 2; continue
+            if item.startswith("--method="):
+                if item.split("=", 1)[1].strip().upper() != "GET": return False
+                idx += 1; continue
+            if item in val_flags:
+                if idx + 1 >= len(rest): return False
+                idx += 2; continue
+            if any(item.startswith(f"{fl}=") for fl in ("--repo", "--jq", "--template", "--cache")) or item in bool_flags:
                 idx += 1
                 continue
-            if item in {"-f", "-F", "--field", "--raw-field", "--input"} or low.startswith(
-                ("--field=", "--raw-field=", "--input=", "-f", "-F")
-            ):
-                has_body_flag = True
-                if item in {"-f", "-F", "--field", "--raw-field", "--input"}:
-                    idx += 2
-                    continue
+            if item.startswith("-"):
+                return False
+            ep += 1
             idx += 1
-        return (not has_body_flag) or explicit_get
+        return ep >= 1
     if len(positional) >= 2:
         action = positional[1].casefold()
         if noun == "search" and action in _GH_SEARCH_ACTIONS:

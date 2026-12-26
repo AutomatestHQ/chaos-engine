@@ -195,17 +195,17 @@ def record_review_round(
             if isinstance(replayed, str):
                 return replayed
             log_counts, active_calls = replayed
-            if call_id and any(
-                s == subject and entry_sid == sid
-                for s, entry_sid in active_calls.get(call_id, ())
-            ):
-                return None
             json_counts = _review_json_counts(path)
             if isinstance(json_counts, str):
                 return json_counts
             subjects = _merge_review_counts(json_counts, log_counts)
             if isinstance(subjects, str):
                 return subjects
+            if call_id and any(
+                s == subject and entry_sid == sid
+                for s, entry_sid in active_calls.get(call_id, ())
+            ):
+                return None
             used = subjects.get(subject, 0)
             if used >= cap:
                 return _review_cap_denial(subject, used, cap)

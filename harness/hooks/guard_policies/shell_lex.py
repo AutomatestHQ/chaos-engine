@@ -407,6 +407,16 @@ def _is_readonly_base64_segment(raw_seg: str) -> bool:
     return decoding
 _GH_RO_API_VAL_FLAGS = frozenset({"-R", "--repo", "-q", "--jq", "-t", "--template", "--cache"})
 _GH_RO_API_BOOL_FLAGS = frozenset({"--paginate", "--slurp", "-i", "--include"})
+_FIND_MUTATOR_TOKENS = frozenset({"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"})
+_GH_SAFE_ACTIONS = frozenset({"view", "list", "status", "diff", "checks"})
+_GIT_GLOBAL_VAL_FLAGS = frozenset({"-C", "--git-dir", "--work-tree", "--namespace", "--exec-path"})
+def _strip_env_tokens(tokens: list[str]) -> list[str] | None:
+    idx = 0
+    while idx < len(tokens) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", tokens[idx]):
+        if tokens[idx].split("=", 1)[0].upper() not in _SAFE_INSPECTION_ENV_KEYS:
+            return None
+        idx += 1
+    return tokens[idx:]
 def _is_readonly_gh_api_segment(raw_seg: str) -> bool:
     """Strict allowlist for read-only GET ``gh api`` (blocks clustering, body/@file, headers, hostname)."""
     if not raw_seg or has_command_substitution(raw_seg):
@@ -415,14 +425,10 @@ def _is_readonly_gh_api_segment(raw_seg: str) -> bool:
     if _UNQUOTED_REDIRECT_RE.search(strip_shell_quotes(cleaned)) or "$'" in raw_seg:
         return False
     try:
-        tokens = shlex.split(cleaned)
+        tokens = _strip_env_tokens(shlex.split(cleaned))
     except ValueError:
         return False
-    while tokens and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", tokens[0]):
-        if tokens[0].split("=", 1)[0].upper() not in _SAFE_INSPECTION_ENV_KEYS:
-            return False
-        tokens = tokens[1:]
-    if len(tokens) < 3 or tokens[0].rsplit("/", 1)[-1].casefold() != "gh" or tokens[1].casefold() != "api":
+    if not tokens or len(tokens) < 3 or tokens[0].rsplit("/", 1)[-1].casefold() != "gh" or tokens[1].casefold() != "api":
         return False
     idx, positional = 2, 0
     while idx < len(tokens):
@@ -456,6 +462,70 @@ def _is_readonly_gh_api_segment(raw_seg: str) -> bool:
         positional += 1
         idx += 1
     return positional >= 1
+def _is_safe_argv_readonly(raw_seg: str, cmd_has_marker: bool) -> bool:
+    """Argv-verified safety checks for find/sort/git/gh so quoted flags or tabs cannot bypass."""
+    try:
+        tokens = _strip_env_tokens(shlex.split(raw_seg))
+    except ValueError:
+        return False
+    if not tokens:
+        return False
+    head = tokens[0].rsplit("/", 1)[-1].casefold()
+    rest = tokens[1:]
+    if head == "find":
+        return not any(t.casefold() in _FIND_MUTATOR_TOKENS for t in rest)
+    if head == "sort":
+        for t in rest:
+            if t == "--":
+                break
+            if t == "--output" or t.startswith("--output="):
+                return False
+            if t.startswith("-") and not t.startswith("--") and "o" in t[1:]:
+                return False
+        return True
+    if head == "git":
+        idx = 0
+        while idx < len(rest):
+            t = rest[idx]
+            if t == "--":
+                idx += 1
+                break
+            if t in {"-c", "--config-env"} or t.startswith(("-c", "--config-env=", "--exec-path=")):
+                return False
+            if t in _GIT_GLOBAL_VAL_FLAGS:
+                if t in {"--git-dir", "--work-tree", "--namespace", "--exec-path"}:
+                    return False
+                idx += 2
+                continue
+            if t.startswith("--"):
+                if t in {"--no-pager"}:
+                    idx += 1
+                    continue
+                return False
+            if t.startswith("-"):
+                return False
+            break
+        if idx >= len(rest):
+            return False
+        sub = rest[idx].casefold()
+        for t in rest[idx + 1:]:
+            if t in {"--output", "--ext-diff", "--textconv"} or t.startswith(("--output=", "--exec=")):
+                return False
+            if sub == "branch" and (t in {"--delete", "--move", "--copy", "--force"} or (t.startswith("-") and not t.startswith("--") and any(c in "dDmMcCf" for c in t[1:]))):
+                return False
+        return True
+    if head == "gh":
+        if not rest:
+            return False
+        if rest[0].casefold() == "api":
+            return _is_readonly_gh_api_segment(raw_seg)
+        if cmd_has_marker:
+            if len(rest) < 2 or rest[0].casefold() not in {"issue", "pr", "run", "repo"} or rest[1].casefold() not in _GH_SAFE_ACTIONS:
+                return False
+            for t in rest[2:]:
+                if t in {"--hostname", "-H", "--body-file", "-F", "--input"} or t.startswith(("--hostname=", "--body-file=", "--input=")):
+                    return False
+    return True
 def is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) -> bool:
     """True when shell command is purely read-only / gh metadata / AST-verified python -c."""
     del markers
@@ -482,15 +552,7 @@ def is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) ->
                     key = assign.split("=", 1)[0].upper()
                     if key not in _SAFE_INSPECTION_ENV_KEYS:
                         return False
-            seg_cmd = re.sub(rf"^{_ENV_PREFIX}", "", seg).casefold()
-            if seg_cmd.startswith("find ") and _FIND_MUTATOR_RE.search(seg_cmd):
-                return False
-            if seg_cmd.startswith("sort ") and re.search(r"(?:^|\s)(?:-o\b|--output(?:=|\s|$))", seg_cmd):
-                return False
-            if re.match(r"gh\s+api\b", seg_cmd):
-                if not _is_readonly_gh_api_segment(raw_seg):
-                    return False
-            elif re.match(r"gh\s", seg_cmd) and cmd_has_marker and not _GH_SAFE_QUERY_RE.match(seg_cmd):
+            if not _is_safe_argv_readonly(raw_seg, cmd_has_marker):
                 return False
             continue
         if is_readonly_sed_segment(raw_seg) or _is_readonly_base64_segment(raw_seg):

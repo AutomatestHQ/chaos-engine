@@ -83,7 +83,7 @@ _LEGACY_LINE_CEILINGS = {
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
-# 2026-12-26 (#1309,#1310,#1298): Measured census 21439162, 10566 B slack; pruning: test load_mod dedup.
+# 2026-12-26 (#1309,#1310,#1298): Measured census 21447627, 2101 B slack; pruning: test load_mod dedup.
 SIZE_CAP = 15 * 1024 * 1024 + 5587 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -490,7 +490,7 @@ def tracked_file_delta(root: Path, base: str | None = None) -> str:
     else:
         ref = f"origin/{ref}"
     env = os.environ.copy()
-    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE"):
         env.pop(key, None)
     try:
         listed = subprocess.run(
@@ -637,7 +637,7 @@ def unresolved_conflicts(root: Path) -> list[str]:
     if not (root / ".git").exists():
         return []
     env = os.environ.copy()
-    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE"):
         env.pop(key, None)
     try:
         proc = subprocess.run(
