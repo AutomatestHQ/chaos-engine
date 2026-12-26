@@ -83,7 +83,7 @@ _LEGACY_LINE_CEILINGS = {
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
-# 2026-12-26 (#1309,#1310,#1298): Measured census 21430910, 18818 B slack; pruning: test load_mod dedup.
+# 2026-12-26 (#1309,#1310,#1298): Measured census 21439162, 10566 B slack; pruning: test load_mod dedup.
 SIZE_CAP = 15 * 1024 * 1024 + 5587 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -636,16 +636,22 @@ def unresolved_conflicts(root: Path) -> list[str]:
     root = Path(root)
     if not (root / ".git").exists():
         return []
+    env = os.environ.copy()
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        env.pop(key, None)
     try:
         proc = subprocess.run(
             ["git", "-C", str(root), "ls-files", "-u"],
             capture_output=True,
             text=True,
             check=False,
+            env=env,
         )
-    except OSError:
-        return []
-    if proc.returncode != 0 or not proc.stdout:
+    except OSError as exc:
+        return [f"<git-ls-files-error:{exc}>"]
+    if proc.returncode != 0:
+        return [f"<git-ls-files-failed:{proc.returncode}>"]
+    if not proc.stdout:
         return []
     paths: list[str] = []
     seen: set[str] = set()

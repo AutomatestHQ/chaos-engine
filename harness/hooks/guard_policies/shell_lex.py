@@ -13,7 +13,11 @@ _SAFE_READONLY_GIT_SUBCMDS = frozenset({
 _SAFE_NULL_REDIRECT_RE = re.compile(
     r"(?:(?:1|2|&)?>>?\s*(?:/dev/null|'/dev/null'|\"/dev/null\")|(?:1|2)?>&[12])(?=$|[\s;|&)])"
 )
-_UNQUOTED_REDIRECT_RE = re.compile(r">>(?!&)|>(?!&)")
+_UNQUOTED_REDIRECT_RE = re.compile(r">>|>")
+_SAFE_INSPECTION_ENV_KEYS = frozenset({
+    "LC_ALL", "LC_COLLATE", "LC_CTYPE", "LC_MESSAGES", "LANG", "LANGUAGE",
+    "TZ", "NO_COLOR", "COLUMNS", "LINES", "TERM",
+})
 _ENV_PREFIX = r"(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
 _SHELL_MUTATOR_RE = re.compile(
     r"(?:>|(?<![a-z0-9_-])(?:touch|rm|rmdir|mv|cp|tee|sed|g?awk|mawk|nawk|chmod|ln|dd|install|patch|xargs"
@@ -401,10 +405,11 @@ def _is_readonly_base64_segment(raw_seg: str) -> bool:
                 continue
             return False
     return decoding
+_GH_RO_API_VAL_FLAGS = frozenset({"-R", "--repo", "-q", "--jq", "-t", "--template", "--cache"})
+_GH_RO_API_BOOL_FLAGS = frozenset({"--paginate", "--slurp", "-i", "--include"})
 def _is_readonly_gh_api_segment(raw_seg: str) -> bool:
-    """True when *raw_seg* is a read-only GET ``gh api`` call reusing ``_is_read_only_gh_arguments``."""
-    checker = _G.get("_is_read_only_gh_arguments")
-    if not callable(checker) or not raw_seg or has_command_substitution(raw_seg):
+    """Strict allowlist for read-only GET ``gh api`` (blocks clustering, body/@file, headers, hostname)."""
+    if not raw_seg or has_command_substitution(raw_seg):
         return False
     cleaned = strip_safe_null_redirections(raw_seg)
     if _UNQUOTED_REDIRECT_RE.search(strip_shell_quotes(cleaned)) or "$'" in raw_seg:
@@ -413,9 +418,44 @@ def _is_readonly_gh_api_segment(raw_seg: str) -> bool:
         tokens = shlex.split(cleaned)
     except ValueError:
         return False
-    if len(tokens) < 2 or tokens[0].rsplit("/", 1)[-1].casefold() != "gh" or tokens[1].casefold() != "api":
+    while tokens and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", tokens[0]):
+        if tokens[0].split("=", 1)[0].upper() not in _SAFE_INSPECTION_ENV_KEYS:
+            return False
+        tokens = tokens[1:]
+    if len(tokens) < 3 or tokens[0].rsplit("/", 1)[-1].casefold() != "gh" or tokens[1].casefold() != "api":
         return False
-    return bool(checker(tokens[1:]))
+    idx, positional = 2, 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok == "--":
+            positional += len(tokens) - idx - 1
+            break
+        if tok in {"-X", "--method"}:
+            if idx + 1 >= len(tokens) or tokens[idx + 1].strip().upper() != "GET":
+                return False
+            idx += 2
+            continue
+        if tok.startswith("--method="):
+            if tok.split("=", 1)[1].strip().upper() != "GET":
+                return False
+            idx += 1
+            continue
+        if tok in _GH_RO_API_VAL_FLAGS:
+            if idx + 1 >= len(tokens):
+                return False
+            idx += 2
+            continue
+        if any(tok.startswith(f"{flag}=") for flag in ("--repo", "--jq", "--template", "--cache")):
+            idx += 1
+            continue
+        if tok in _GH_RO_API_BOOL_FLAGS:
+            idx += 1
+            continue
+        if tok.startswith("-"):
+            return False
+        positional += 1
+        idx += 1
+    return positional >= 1
 def is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) -> bool:
     """True when shell command is purely read-only / gh metadata / AST-verified python -c."""
     del markers
@@ -436,19 +476,22 @@ def is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) ->
             return False
         seg_has_marker = bool(_G["_policy"]("anti_bypass").match_anti_bypass_marker(seg))
         if _READONLY_CMD_RE.match(seg):
-            if re.match(r"^(?:LD_|DYLD_|PYTHON|GIT_|LESSOPEN|LESSCLOSE|NODE_OPTIONS|EDITOR|PAGER|PATH|HOME|ENV|BASH_ENV|IFS|SHELL|SED)[A-Z0-9_]*=", seg, re.IGNORECASE):
-                return False
             env_m = re.match(rf"^({_ENV_PREFIX})", seg)
-            if env_m and re.search(r"(?:^|\s)(?:LD_|DYLD_|PYTHON|GIT_|LESSOPEN|LESSCLOSE|NODE_OPTIONS|EDITOR|PAGER|PATH|HOME|ENV|BASH_ENV|IFS|SHELL|SED)[A-Z0-9_]*=", env_m.group(1), re.IGNORECASE):
-                return False
+            if env_m and env_m.group(1).strip():
+                for assign in env_m.group(1).split():
+                    key = assign.split("=", 1)[0].upper()
+                    if key not in _SAFE_INSPECTION_ENV_KEYS:
+                        return False
             seg_cmd = re.sub(rf"^{_ENV_PREFIX}", "", seg).casefold()
             if seg_cmd.startswith("find ") and _FIND_MUTATOR_RE.search(seg_cmd):
                 return False
             if seg_cmd.startswith("sort ") and re.search(r"(?:^|\s)(?:-o\b|--output(?:=|\s|$))", seg_cmd):
                 return False
-            if re.match(r"gh\s", seg_cmd) and cmd_has_marker and not _GH_SAFE_QUERY_RE.match(seg_cmd):
+            if re.match(r"gh\s+api\b", seg_cmd):
                 if not _is_readonly_gh_api_segment(raw_seg):
                     return False
+            elif re.match(r"gh\s", seg_cmd) and cmd_has_marker and not _GH_SAFE_QUERY_RE.match(seg_cmd):
+                return False
             continue
         if is_readonly_sed_segment(raw_seg) or _is_readonly_base64_segment(raw_seg):
             continue

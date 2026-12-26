@@ -18,7 +18,7 @@ class CodegraphWalTests(unittest.TestCase):
                 "EXPLAIN QUERY PLAN SELECT source FROM edges WHERE target = ? AND kind = 'calls'", (root,)
             ).fetchall())
             self.assertIn("idx_edges_target_kind", plan)
-            outward_callers(con, root)  # warm page cache
+            self.assertGreater(len(outward_callers(con, root)), 10)  # warm page cache
             cpu_samples, wall_samples = [], []
             for _ in range(21):
                 c0, w0 = time.process_time(), time.perf_counter()

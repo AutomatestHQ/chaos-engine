@@ -314,7 +314,7 @@ def audit_three_r3f_source(source_text: str, *, require_demand_frameloop: bool =
         if canvas_tags:
             demand_ok = all(re.search(r"""\bframeloop\s*=\s*["']demand["']""", tag) for tag in canvas_tags)
         else:
-            demand_ok = bool(re.search(r"""<[^>]*\bframeloop\s*=\s*["']demand["']""", stripped))
+            demand_ok = bool(re.search(r"""<[A-Z][\w.]*\b[^>]*\sframeloop\s*=\s*["']demand["']""", stripped))
         if not demand_ok:
             violations.append("R3F_FRAMELOOP_DEMAND_REQUIRED:headless/Remotion capture requires frameloop='demand'")
     if _GPU_CLASS_RE.search(code_only):
@@ -472,12 +472,15 @@ def _emit_report(rep: StackAuditReport) -> int:
 
 
 def _read_cli_file(path: Path, max_bytes: int) -> str:
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    lst = os.lstat(str(path))
+    if not stat.S_ISREG(lst.st_mode):
+        raise PermissionError(f"Refusing non-regular or symlink file: {path}")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
     fd = os.open(str(path), flags)
     try:
         st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise PermissionError(f"Refusing non-regular file: {path}")
+        if not stat.S_ISREG(st.st_mode) or not os.path.samestat(lst, st):
+            raise PermissionError(f"Refusing non-regular or replaced file: {path}")
         if st.st_size > max_bytes:
             raise ValueError(f"File exceeds {max_bytes} byte cap: {path}")
         chunks: list[bytes] = []

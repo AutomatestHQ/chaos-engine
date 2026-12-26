@@ -636,7 +636,12 @@ def _sanitize_json_strings(obj: Any, hits: list[str], *, _depth: int = 0) -> Any
     if isinstance(obj, list):
         return [_sanitize_json_strings(v, hits, _depth=_depth + 1) for v in obj]
     if isinstance(obj, dict):
-        return {sanitize_untrusted_description(str(k))[0]: _sanitize_json_strings(v, hits, _depth=_depth + 1) for k, v in obj.items()}
+        out: dict[str, Any] = {}
+        for k, v in obj.items():
+            ck, kh = sanitize_untrusted_description(str(k))
+            hits.extend(kh)
+            out[ck] = _sanitize_json_strings(v, hits, _depth=_depth + 1)
+        return out
     return obj
 
 

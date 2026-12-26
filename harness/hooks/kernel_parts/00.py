@@ -927,6 +927,7 @@ def normalize_hook_input(raw: Mapping[str, object]) -> dict[str, object]:
             native = value.strip()
             break
     normalized.pop("native_hook_event_name", None)
+    normalized.pop("native_tool_name", None)
     normalized.update(
         {
             "_raw_fields": event.raw_fields,

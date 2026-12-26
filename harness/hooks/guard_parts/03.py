@@ -177,7 +177,7 @@ def _delegation_commit_review(
     folded_tool = str(tool_name or "")
     if not _DELEGATION_WRITER_OR_SUBAGENT.search(folded_tool) and "agent" not in folded_tool.casefold():
         if isinstance(tool_input, Mapping):
-            blob = json.dumps(dict(tool_input), ensure_ascii=False).casefold()
+            blob = json.dumps(dict(tool_input), ensure_ascii=False, default=str).casefold()
         else:
             blob = str(tool_input or "").casefold()
         if "review" not in blob and "adversarial" not in blob:

@@ -262,8 +262,9 @@ def _liveness_hook(event: dict, host: str, ev_n: str, is_sub_start: bool, result
                 lv.record_heartbeat(proj, sid, event="SubagentStart", parent_session_id=_event_parent_session_id(event), role=str(event.get("agent_type") or event.get("subagent_type") or ""), host=host, status="running")
             elif ev_cf == "pretooluse":
                 tc = event.get("toolCall")
-                raw_tn = (tc.get("name") if isinstance(tc, dict) and isinstance(tc.get("name"), str) else "") or str(event.get("native_tool_name") or "")
-                tn = (raw_tn or str(event.get("tool_name") or event.get("toolName") or "")).strip()
+                tc_tn = tc.get("name").strip() if isinstance(tc, dict) and isinstance(tc.get("name"), str) else ""
+                nat_tn = event.get("native_tool_name").strip() if isinstance(event.get("native_tool_name"), str) else ""
+                tn = tc_tn or nat_tn or str(event.get("tool_name") or event.get("toolName") or "").strip()
                 ti = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
                 cmd = str(ti.get("command") or ti.get("cmd") or ti.get("CommandLine") or "")[:120]
                 to_s = _liveness_timeout_s(event)

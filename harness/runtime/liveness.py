@@ -387,7 +387,9 @@ def _row_has_live_pid(row: dict) -> bool:
 
 def format_stall_alert(row: dict) -> str:
     age = row.get("in_flight_age_s") if row.get("in_flight_age_s") is not None else row.get("age_s", 0)
-    parts = [f"[ce-stall-alert] sid={row.get('session_id') or '?'}", f"tool={row.get('in_flight_tool') or row.get('last_event') or 'idle'}", f"age={int(float(age))}s"]
+    sid = _sanitize_preview(row.get("session_id") or "?", 80) or "?"
+    tool = _sanitize_preview(row.get("in_flight_tool") or row.get("last_event") or "idle", 64) or "idle"
+    parts = [f"[ce-stall-alert] sid={sid}", f"tool={tool}", f"age={int(float(age))}s"]
     if row.get("expired"):
         parts.append("status=expired")
     pgid = row.get("pgid")
@@ -399,6 +401,30 @@ def format_stall_alert(row: dict) -> str:
     return " ".join(parts)
 
 
+_MAX_ALERT_VIEWERS = 32
+_MAX_ALERTS_PER_VIEWER = 128
+def _entry_at(val: object) -> float:
+    if isinstance(val, dict):
+        return _finite_float(val.get("at")) or 0.0
+    return _finite_float(val) or 0.0
+def _bound_alert_state(state: dict[str, dict[str, object]]) -> dict[str, dict[str, object]]:
+    bounded: dict[str, dict[str, object]] = {}
+    for vk, mp in sorted(
+        state.items(),
+        key=lambda kv: max((_entry_at(v) for v in kv[1].values()), default=0.0),
+        reverse=True,
+    )[:_MAX_ALERT_VIEWERS]:
+        if len(mp) > _MAX_ALERTS_PER_VIEWER:
+            mp = dict(sorted(mp.items(), key=lambda kv: _entry_at(kv[1]), reverse=True)[:_MAX_ALERTS_PER_VIEWER])
+        if mp:
+            bounded[vk] = mp
+    while bounded and len(json.dumps(bounded, separators=(",", ":"), sort_keys=True)) > _MAX_BYTES - 1024:
+        oldest_vk = min(bounded, key=lambda k: min((_entry_at(v) for v in bounded[k].values()), default=0.0))
+        oldest_ck = min(bounded[oldest_vk], key=lambda ck: _entry_at(bounded[oldest_vk][ck]))
+        del bounded[oldest_vk][oldest_ck]
+        if not bounded[oldest_vk]:
+            del bounded[oldest_vk]
+    return bounded
 def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: float, ts: float, known_sids: set[str] | None = None) -> list[dict]:
     if cooldown_s <= 0 or not rows:
         return rows
@@ -427,9 +453,9 @@ def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: f
                     kept[ck] = val
             if kept:
                 cleaned[vk] = kept
-        bucket = cleaned.setdefault(vkey, {})
+        changed = cleaned != state
+        bucket = dict(cleaned.get(vkey) or {})
         emit: list[dict] = []
-        changed = False
         for r in rows:
             csid = str(r.get("session_id") or "")
             prev = bucket.get(csid)
@@ -449,8 +475,10 @@ def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: f
             bucket[csid] = ts
             emit.append(r)
             changed = True
+        if bucket:
+            cleaned[vkey] = bucket
         if changed:
-            _atomic_write_json(cpath, cleaned, root)
+            _atomic_write_json(cpath, _bound_alert_state(cleaned), root)
         return emit
 
 
@@ -626,18 +654,34 @@ def reap_stale(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECO
             else:
                 results.append({"session_id": sid, "action": "skipped", "reason": "no-pgid"})
         elif not exp:
-            results.append({"session_id": sid, "action": "skipped", "reason": "missing-start-token"})
+            if orphan_ttl_s > 0 and float(row.get("age_s") or 0.0) >= orphan_ttl_s:
+                record_heartbeat(root, sid, event="expire", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="expired", now=now)
+                results.append({"session_id": sid, "action": "expired", "reason": "orphan-ttl"})
+            else:
+                results.append({"session_id": sid, "action": "skipped", "reason": "missing-start-token"})
         elif not cookie:
-            results.append({"session_id": sid, "action": "skipped", "reason": "missing-run-cookie"})
+            if orphan_ttl_s > 0 and float(row.get("age_s") or 0.0) >= orphan_ttl_s:
+                record_heartbeat(root, sid, event="expire", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="expired", now=now)
+                results.append({"session_id": sid, "action": "expired", "reason": "orphan-ttl"})
+            else:
+                results.append({"session_id": sid, "action": "skipped", "reason": "missing-run-cookie"})
         elif pu.is_protected_pid(pgid, pgid=pgid):
-            results.append({"session_id": sid, "action": "skipped", "reason": "protected-pid"})
+            if orphan_ttl_s > 0 and float(row.get("age_s") or 0.0) >= orphan_ttl_s:
+                record_heartbeat(root, sid, event="expire", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="expired", now=now)
+                results.append({"session_id": sid, "action": "expired", "reason": "orphan-ttl"})
+            else:
+                results.append({"session_id": sid, "action": "skipped", "reason": "protected-pid"})
         elif not pu.pid_alive(pgid):
             record_heartbeat(root, sid, event="reap", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="done", now=now)
             results.append({"session_id": sid, "pgid": pgid, "action": "skipped", "reason": "already-exited"})
         else:
             ok, why = _verify_pgid_owner(pgid, exp, pu, cookie)
             if not ok:
-                results.append({"session_id": sid, "pgid": pgid, "action": "skipped", "reason": why})
+                if orphan_ttl_s > 0 and float(row.get("age_s") or 0.0) >= orphan_ttl_s:
+                    record_heartbeat(root, sid, event="expire", in_flight_tool="", clear_timeout=True, clear_pgid=True, status="expired", now=now)
+                    results.append({"session_id": sid, "pgid": pgid, "action": "expired", "reason": why})
+                else:
+                    results.append({"session_id": sid, "pgid": pgid, "action": "skipped", "reason": why})
             else:
                 killed, err = _safe_terminate_pgid(pgid, exp, pu, cookie)
                 if err and err != "already-exited":

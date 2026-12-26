@@ -821,20 +821,23 @@ def test_bare_exec_module_flags_post_control_flow_bare_second_call(tmp_path: Pat
 
 
 def test_unresolved_conflicts_refuses_census(tmp_path: Path, capsys) -> None:
-  subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-  subprocess.run(["git", "-C", str(tmp_path), "config", "user.email", "t@example.invalid"], check=True)
-  subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "t"], check=True)
+  env = {k: v for k, v in os.environ.items() if k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}}
+  def _g(*args: str, check: bool = True):
+    return subprocess.run(["git", *args], check=check, capture_output=True, env=env)
+  _g("init", "-q", str(tmp_path))
+  _g("-C", str(tmp_path), "config", "user.email", "t@example.invalid")
+  _g("-C", str(tmp_path), "config", "user.name", "t")
   f = tmp_path / "a.txt"
   f.write_text("base\n", encoding="utf-8")
-  subprocess.run(["git", "-C", str(tmp_path), "add", "a.txt"], check=True)
-  subprocess.run(["git", "-C", str(tmp_path), "commit", "-q", "-m", "base"], check=True)
-  subprocess.run(["git", "-C", str(tmp_path), "checkout", "-q", "-b", "b1"], check=True)
+  _g("-C", str(tmp_path), "add", "a.txt")
+  _g("-C", str(tmp_path), "commit", "-q", "-m", "base")
+  _g("-C", str(tmp_path), "checkout", "-q", "-b", "b1")
   f.write_text("ours\n", encoding="utf-8")
-  subprocess.run(["git", "-C", str(tmp_path), "commit", "-q", "-am", "b1"], check=True)
-  subprocess.run(["git", "-C", str(tmp_path), "checkout", "-q", "-"], check=True)
+  _g("-C", str(tmp_path), "commit", "-q", "-am", "b1")
+  _g("-C", str(tmp_path), "checkout", "-q", "-")
   f.write_text("theirs\n", encoding="utf-8")
-  subprocess.run(["git", "-C", str(tmp_path), "commit", "-q", "-am", "b2"], check=True)
-  subprocess.run(["git", "-C", str(tmp_path), "merge", "b1"], check=False, capture_output=True)
+  _g("-C", str(tmp_path), "commit", "-q", "-am", "b2")
+  _g("-C", str(tmp_path), "merge", "b1", check=False)
   assert hygiene.unresolved_conflicts(tmp_path) == ["a.txt"]
   assert hygiene.main(["--root", str(tmp_path)]) == 1
   out = capsys.readouterr().out
