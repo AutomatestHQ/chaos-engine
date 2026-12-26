@@ -241,6 +241,16 @@ def stopped_companion_names(text: str) -> frozenset[str]:
     if "stop radio silence" in folded or "verbose mode" in folded:
         stopped.add("radio_silence")
     return frozenset(stopped)
+_WORK_GITHUB_RE = re.compile(r"\bwork[\s-]+github\b", re.IGNORECASE)
+_WORK_GITHUB_DIRECTIVE = (
+    "work-github: default=max-parallel 3-PDCA "
+    "(PO refine->kill, disjoint workstreams, bounded build mutex, "
+    "1x/2x seq adv review, --merge/merge_queue, RSI+Learning Session) "
+    "-> references/work-github-playbook.md"
+)
+def work_github_directive(text: str) -> str:
+    """Return compact routing line when prompt invokes work github; else ''."""
+    return _WORK_GITHUB_DIRECTIVE if _WORK_GITHUB_RE.search(str(text or "")) else ""
 def _state_root() -> Path:
     """Resolve the workspace root so hooks run from `.agents/` never write inside `.agents/`."""
     env_proj = os.environ.get("CHAOS_ENGINE_PROJECT_DIR", "").strip()

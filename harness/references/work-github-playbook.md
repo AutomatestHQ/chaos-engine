@@ -1,25 +1,26 @@
 | Section | Lines |
 | --- | --- |
-| Work GitHub — playbook | 24 |
-| Harness program | 33 |
-| 4. Implement, check, review, deliver | 39 |
-| 5. Docs, catalog, and screenshots — only where real | 94 |
-| 6. Terminal Learning Session | 100 |
-| 7. Push, PR, green, merge, compact | 133 |
-| 8. Report | 253 |
-| Work GitHub — planning and tracking | 258 |
-| Delivery workflow phase gates | 443 |
-| Bigger picture first | 528 |
-| Consult | 576 |
-| Outbound send | 667 |
-| External contribution tracker | 706 |
-| Progress log (every step) | 720 |
-| Radio silence (send guard) | 744 |
-| Verification-gap lens | 773 |
-| Fix the bug class, not the reporter path | 892 |
-| Untangle | 927 |
-| Field heuristics | 957 |
-| Context economy | 1020 |
+| Work GitHub — playbook | 25 |
+| Default "work github" protocol (Max-Parallel 3-PDCA) | 34 |
+| Harness program | 42 |
+| 4. Implement, check, review, deliver | 48 |
+| 5. Docs, catalog, and screenshots — only where real | 103 |
+| 6. Terminal Learning Session | 109 |
+| 7. Push, PR, green, merge, compact | 141 |
+| 8. Report | 261 |
+| Work GitHub — planning and tracking | 266 |
+| Delivery workflow phase gates | 453 |
+| Bigger picture first | 538 |
+| Consult | 586 |
+| Outbound send | 677 |
+| External contribution tracker | 716 |
+| Progress log (every step) | 730 |
+| Radio silence (send guard) | 754 |
+| Verification-gap lens | 783 |
+| Fix the bug class, not the reporter path | 902 |
+| Untangle | 937 |
+| Field heuristics | 967 |
+| Context economy | 1030 |
 
 # Work GitHub — playbook
 
@@ -29,6 +30,14 @@ the canonical ChaosEngine entrypoint alongside this playbook. Start with [planni
 GitHub writes use `gh` (`issue create`, `pr create`, comments, labels). Never
 GitHub MCP for those jobs. Default ChaosEngine MCP catalogs never include
 GitHub MCP. If a host already has GitHub MCP, leave it unchanged.
+
+## Default "work github" protocol (Max-Parallel 3-PDCA)
+
+- **Cadence:** `3` consecutive macro-PDCA iterations (`PDCA-1..3`, or `X`); zero-noise convergence with negative proof allowed.
+- **P (PO refine → kill):** 1 read-only PO subagent grooms in-scope repos (open PRs first, issues, Dependabot/security, red CI, cross-repo deps, holds), emits strictly disjoint workstreams, killed on handoff.
+- **D+C (max-parallel disjoint workstreams):** Fan out all disjoint Delivery Leads in isolated `git worktree`s from `origin/<default>`; renew delegation receipts per wave (`review-subject: <ws>-pdca<k>`). Pipeline independent `PDCA-(k+1)` leads/closeout event-driven (zero idle gaps). Heavy-build mutex: `<=2` slots (`loadavg_1m<8`, `RAM>=8GiB`), `1` (`loadavg_1m>=8` or `RAM<8GiB`), pause (`RAM<3GiB` or disk`<15GiB`); wrap in `nice -n 12 ionice -c 3`. One mega PR per cohesive scope; `tool.py pre-pr` + targeted tests. Fresh-context adversarial reviews: `1x` ordinary reversible, `2x sequential` public-contract/security/hooks/installer/auth/migrations (never parallel, max 2/PR; post-R2 delta re-check, never R3). Batch-triage threads/bots/CI. Merge cleanly (never arm `gh pr merge --auto`; bare `gh pr merge <N>` on `merge_queue`, else `--merge --match-head-commit <sha>`). Verify live `MERGED`/`mergedAt`, FF primary pull, remove worktree/branch (batch Delete Guard `#7343` refusals at close) before killing each lead.
+- **A (Closeout, RSI & Learning Session):** Deduplicate lessons vs open/closed issues, file net-new upstream RSI issues, land Learning Session PR (`skip-release-notes`, `--merge`), sync ChaosBrain (`vault lint` `ok: true`), confirm zero orphan `mempalace_fast_mine.py`, feed next iteration.
+- **10-host parity:** 8 hook-integrated hosts (`UserPromptSubmit`/`PreInvocation` hint + `SKILL.md`); 2 bots Grok Bot & OpenBot (`bot-entry.md` + `tool.py entry` + `keywords.json`).
 
 ## Harness program
 

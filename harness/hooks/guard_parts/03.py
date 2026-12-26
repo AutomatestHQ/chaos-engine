@@ -887,6 +887,7 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
             module.reset_session(session_id)
     prompt = event.get("prompt") or event.get("user_prompt") or ""
     intake = ""
+    wg_line = _lifecycle.work_github_directive(prompt) if isinstance(prompt, str) else ""
     proj = _architect_project(event)
     if isinstance(prompt, str):
         proj_root = _plan_repo_root(proj)
@@ -938,8 +939,9 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
                 tkey = autoseed.plan_model.current_terminal_key(_plan_repo_root(proj)) if hasattr(autoseed.plan_model, "current_terminal_key") else ""
                 autoseed.seed_prompt_plan(_plan_repo_root(proj), session_id=session_id, prompt=prompt, terminal_key=tkey)
         daily_line = _lifecycle.first_prompt_daily_update_line(project=proj, hook_event=prompt_hook_event)
-        if daily_line:
-            print(json.dumps({"additionalContext": daily_line}))
+        combined_ag = "\n".join(part for part in (wg_line, daily_line) if part)
+        if combined_ag:
+            print(json.dumps({"additionalContext": combined_ag}))
             return 0
         return None
     if host == "grok" or not session_id or _entry_injected(session_id):
@@ -950,7 +952,7 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
         daily_line = ""
         if host != "grok" and native_event != "PostInvocation":
             daily_line = _lifecycle.first_prompt_daily_update_line(project=proj, hook_event=prompt_hook_event)
-        combined = "\n".join(part for part in (intake, daily_line, opencode_reminder) if part)
+        combined = "\n".join(part for part in (intake, wg_line, daily_line, opencode_reminder) if part)
         if combined and host != "grok":
             print(json.dumps({"additionalContext": combined}))
             return 0
@@ -968,7 +970,7 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
         with contextlib.suppress(Exception), _scoped_tasks_dir(plan_proj):
             tkey = autoseed.plan_model.current_terminal_key(plan_proj) if hasattr(autoseed.plan_model, "current_terminal_key") else ""
             autoseed.seed_prompt_plan(plan_proj, session_id=session_id, prompt=prompt, terminal_key=tkey)
-    parts = [part for part in (intake, context, opencode_reminder) if part]
+    parts = [part for part in (intake, wg_line, context, opencode_reminder) if part]
     print(json.dumps({"additionalContext": "\n".join(parts)}))
     return 0
 def _mobile_retro_post_run(event: dict, commands: tuple) -> None:
