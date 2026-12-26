@@ -1,6 +1,5 @@
 """Unit and CLI tests for harness/scripts/orchestration_preflight.py (#860)."""
 from __future__ import annotations
-import importlib.util
 import json
 import subprocess
 import sys

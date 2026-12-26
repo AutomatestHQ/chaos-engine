@@ -74,7 +74,7 @@ _LEGACY_LINE_CEILINGS = {
     "harness/runtime/user_layer.py": 2054,
     "harness/runtime/worktree_overlay.py": 1829,
     "harness/hooks/guard_parts/00.py": 2782,
-    "harness/hooks/guard_parts/01.py": 3598,
+    "harness/hooks/guard_parts/01.py": 2853,
     "harness/hooks/guard_parts/02.py": 2189,
     "harness/hooks/guard_parts/03.py": 2309,
     "harness/hooks/kernel_parts/00.py": 1778,
@@ -83,8 +83,10 @@ _LEGACY_LINE_CEILINGS = {
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
 # Prior SIZE_CAP census notes remain in git history.
-# 2026-12-26 (#1306,#1298): Measured census 21264346, 38  B slack; pruning guard/heredoc FPs + pagination.
-SIZE_CAP = 15 * 1024 * 1024 + 5406 * 1024
+# 2026-12-26 (#1309,#1310,#1298): Measured census 21447711, 2017 B slack; pruning: test load_mod dedup.
+# 2026-12-26 (#1321,#1312): Measured census 21464631, 457 B slack; pruning private sibling auto-discovery.
+# 2026-12-26 (#1313): Measured census 21464990, 98 B slack; pruning: docs-only owned-channel-comms note.
+SIZE_CAP = 15 * 1024 * 1024 + 5602 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {
@@ -490,7 +492,7 @@ def tracked_file_delta(root: Path, base: str | None = None) -> str:
     else:
         ref = f"origin/{ref}"
     env = os.environ.copy()
-    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE"):
         env.pop(key, None)
     try:
         listed = subprocess.run(
@@ -631,6 +633,37 @@ def quarantine_audit(root: Path) -> tuple[int, list[str]]:
             failures.append(f"quarantine.txt:{lineno}: missing # issue-NNN tag on {entry}")
     return count, failures
 
+def unresolved_conflicts(root: Path) -> list[str]:
+    """Return unique paths with unresolved Git index conflict stages (``git ls-files -u``)."""
+    root = Path(root)
+    if not (root / ".git").exists():
+        return []
+    env = os.environ.copy()
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE"):
+        env.pop(key, None)
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-u"],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+    except OSError as exc:
+        return [f"<git-ls-files-error:{exc}>"]
+    if proc.returncode != 0:
+        return [f"<git-ls-files-failed:{proc.returncode}>"]
+    if not proc.stdout:
+        return []
+    paths: list[str] = []
+    seen: set[str] = set()
+    for line in proc.stdout.splitlines():
+        _, sep, rel = line.partition("\t")
+        if sep and rel and rel not in seen:
+            seen.add(rel)
+            paths.append(rel)
+    return sorted(paths)
+
 def main(argv: list[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     if "--shrink" in raw_argv:
@@ -654,6 +687,12 @@ def main(argv: list[str] | None = None) -> int:
         print("true" if schedule_heavy_jobs(paths) else "false")
         return 0
     root = arguments.root if arguments.root is not None else Path.cwd()
+    conflicts = unresolved_conflicts(root)
+    if conflicts:
+        for rel in conflicts:
+            print(f"unresolved_conflicts: {rel}")
+        print("check_repo_hygiene: resolve merge conflicts before running census")
+        return 1
     crush_hits = []
     crush_suffixes = {".py", ".go", ".json", ".yml", ".yaml", ".toml"}
     for path in root.rglob("*"):

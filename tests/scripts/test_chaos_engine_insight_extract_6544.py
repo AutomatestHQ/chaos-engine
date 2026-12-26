@@ -1,6 +1,5 @@
 """#6544: insight extraction from success/failure pairs (ExpeL + ReasoningBank)."""
 from __future__ import annotations
-import importlib.util
 import pathlib
 import tempfile
 _TD = tempfile.TemporaryDirectory

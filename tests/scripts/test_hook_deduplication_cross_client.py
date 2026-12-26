@@ -1,6 +1,5 @@
 """Cross-client hook dedupe: project-wins, burst window, Grok one channel (#610)."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess
@@ -8,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root  # noqa: E402
@@ -22,11 +22,7 @@ HOST_FILES = {
     "antigravity": Path(".agents/hooks.json"),
 }
 def _load(name: str, relative: str):
-    path = hooks_root(ROOT) / relative
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+ path = hooks_root(ROOT) / relative; return load_mod(name, path, register=False)
 class HookDedupeTests(unittest.TestCase):
     def test_project_wins_short_circuit_for_every_host(self):
         launch = hooks_root(ROOT) / "launch.py"

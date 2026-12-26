@@ -1,6 +1,5 @@
 """#448: host-adapter manifest, parity proofs, git backstop, and bot turn gates."""
 from __future__ import annotations
-import importlib.util
 import json
 import math
 import re
@@ -8,6 +7,7 @@ import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
@@ -33,11 +33,7 @@ CAPABILITIES = {
 }
 BACKSTOP_HOSTS = {"copilot", "cursor", "opencode", "antigravity"}
 MANIFEST_FIELDS = ("entry_point", "hooks", "skill_projection", "plugin_packaging", "mcp")
-def load_module(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load_module(path: Path, name: str): return load_mod(name, path, register=False)
 def run_tool(*arguments: str, cwd: Path | None = None, env: dict[str, str] | None = None):
  return subprocess.run([sys.executable, str(tool_entry(ROOT)), *arguments], cwd=str(cwd or ROOT), env=env, capture_output=True, text=True, check=False, )
 def read_json(path: Path) -> dict:

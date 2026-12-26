@@ -1,6 +1,5 @@
 """Paid brief_ok receipt authorizes a headless host direct edit."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 import tempfile

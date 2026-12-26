@@ -1,6 +1,5 @@
 """Offline epic verification suite for #635: Obsidian-compatible raw/ + wiki/ domain vault."""
 from __future__ import annotations
-import importlib.util
 import json
 import subprocess
 import sys

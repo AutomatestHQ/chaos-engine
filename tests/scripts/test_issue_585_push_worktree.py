@@ -4,7 +4,6 @@ worktree. A push with no ``-C`` must not report that primary's bundle_bytes.
 ``git -C`` the worktree still satisfies the head-destination check.
 """
 from __future__ import annotations
-import importlib.util
 import os
 import subprocess
 import tempfile

@@ -1,6 +1,5 @@
 """#623: one shell retrieve nudge, benign commands pass, Tier-A still denies."""
 from __future__ import annotations
-import importlib.util
 import os
 import subprocess
 import sys
@@ -8,14 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 def _load(name: str, relative: str):
-  path = ROOT / relative
-  spec = importlib.util.spec_from_file_location(name, path)
-  module = importlib.util.module_from_spec(spec)
-  sys.modules[name] = module
-  spec.loader.exec_module(module)
-  return module
+ path = ROOT / relative; return load_mod(name, path)
 def _read(gate, project: Path, command: str, session_id):
   return gate.file_read_block_reason(project=project, event_name="PreToolUse", tool_name="Bash", tool_input={"command": command}, commands=(command,), session_id=session_id, )
 class RetrieveSoftNudgeTest(unittest.TestCase):

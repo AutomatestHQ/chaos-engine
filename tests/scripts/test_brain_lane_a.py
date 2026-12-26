@@ -1,18 +1,14 @@
 """Lane A Memory Brain tests: Graphify explain, KG hardening, FTS5 BM25, RRF, and refresh."""
 from __future__ import annotations
-import importlib.util, json, sqlite3, subprocess, sys, tempfile, unittest
+import json, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 from runtime.repo_layout import ensure_import_path, runtime_root
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 ensure_import_path(ROOT)
 def _load(name: str, rel: str):
- path = (ROOT / "harness" / rel) if rel.startswith("hooks/") else (runtime_root(ROOT) / rel)
- spec = importlib.util.spec_from_file_location(name, path)
- mod = importlib.util.module_from_spec(spec)
- sys.modules[name] = mod
- spec.loader.exec_module(mod)
- return mod
+ path = ROOT / 'harness' / rel if rel.startswith('hooks/') else runtime_root(ROOT) / rel; return load_mod(name, path)
 class BrainLaneATest(unittest.TestCase):
  @classmethod
  def setUpClass(cls) -> None:
@@ -176,9 +172,7 @@ class AdversarialBrainReviewTests(unittest.TestCase):
   from pathlib import Path
   import importlib.util as _ilu
   def _load_mod(name, path):
-   spec = _ilu.spec_from_file_location(name, str(Path(path).resolve()))
-   mod = _ilu.module_from_spec(spec)
-   spec.loader.exec_module(mod)
+   mod = load_mod(name, str(Path(path).resolve()), register=False)
    return mod
   bb = _load_mod("ce_adv_bb", Path("harness/runtime/brain_bridge.py"))
   with tempfile.TemporaryDirectory() as td:

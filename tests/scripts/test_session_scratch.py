@@ -1,11 +1,11 @@
 """Session scratch folder and the one-hour session-end retrospective."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import time
 import unittest
@@ -13,11 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
-def load_scratch():
-  spec = importlib.util.spec_from_file_location("session_scratch_under_test", hooks_root(ROOT) / "session_scratch.py")
-  module = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(module)
-  return module
+def load_scratch(): return load_mod('session_scratch_under_test', hooks_root(ROOT) / 'session_scratch.py', register=False)
 def isolated_env(temporary: str) -> dict[str, str]:
   protected = [item for item in os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS", "").split(os.pathsep) if item]
   protected.append(str(ROOT))
@@ -205,9 +201,7 @@ class SessionScratchTest(unittest.TestCase):
       self.assertIn(f"- tracked: {url}", follow)
       self.assertNotIn("evil/hidden", follow)
   def test_learning_session_reason_includes_the_prevention_question(self):
-    spec = importlib.util.spec_from_file_location("ce_guard_prevention", HOOK)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = load_mod('ce_guard_prevention', HOOK, register=False)
     session = "learn-prevention-question"
     with _TD() as temporary:
       previous = {key: os.environ.get(key) for key in ("TMPDIR", "TEMP", "TMP")}

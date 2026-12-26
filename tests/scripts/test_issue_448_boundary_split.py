@@ -5,6 +5,7 @@ import sys
 import tempfile
 import shutil
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import rules_root  # noqa: E402
 RULES = rules_root(ROOT)
@@ -46,11 +47,7 @@ def test_operation_boundary_is_split_across_package_modules() -> None:
  package_text = "\n".join(path.read_text(encoding="utf-8") for path in modules)
  assert "def force_push_block" in package_text
  assert "def _shell_statements" in package_text
- spec = importlib.util.spec_from_file_location("ce_operation_boundary_448", FACADE)
- if spec is None or spec.loader is None:
-  raise RuntimeError(FACADE)
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
+ module = load_mod('ce_operation_boundary_448', FACADE, register=False)
  for name in PUBLIC:
   assert callable(getattr(module, name)), name
 def test_operation_boundary_isolates_package_and_sibling_modules_across_checkouts() -> None:
@@ -70,10 +67,7 @@ def test_operation_boundary_isolates_package_and_sibling_modules_across_checkout
     shutil.copy2(RULES / "delegation_cycle.py", repo_rules / "delegation_cycle.py")
     shutil.copy2(RULES / "pdca_cap.py", repo_rules / "pdca_cap.py")
     facade = repo_rules / "operation_boundary.py"
-    spec = importlib.util.spec_from_file_location(f"ce_ob_{tag}", facade)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = load_mod(f'ce_ob_{tag}', facade, register=False)
     repos.append(repo_rules)
     mods.append(mod)
    assert sys.modules.get("operation_boundary_pkg") is sentinel

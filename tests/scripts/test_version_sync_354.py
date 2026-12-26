@@ -1,17 +1,12 @@
 """VERSION and bootstrap _EMBEDDED_VERSION match derive_commit_version at HEAD."""
 from __future__ import annotations
-import importlib.util
 import subprocess
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 MOD = ROOT / "scripts/ci/ce_version.py"
-def _load():
- spec = importlib.util.spec_from_file_location("ce_version", MOD)
- module = importlib.util.module_from_spec(spec)
- assert spec.loader is not None
- spec.loader.exec_module(module)
- return module
+def _load(): return load_mod('ce_version', MOD, register=False)
 class VersionSync354Test(unittest.TestCase):
  @classmethod
  def setUpClass(cls) -> None:
@@ -24,11 +19,6 @@ class VersionSync354Test(unittest.TestCase):
   embedded = self.mod.embedded_version(ROOT)
   self.assertEqual(derived, version)
   self.assertEqual(derived, embedded)
-def _load_sibling(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- assert spec is not None and spec.loader is not None
- spec.loader.exec_module(module)
- return module
+def _load_sibling(name: str, path: Path): return load_mod(name, path, register=False)
 if __name__ == "__main__":
  unittest.main()

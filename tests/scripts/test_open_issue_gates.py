@@ -1,6 +1,7 @@
 """Offline gates for remaining open-issue slices."""
 import json,os,socket,sys,tempfile,unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(ROOT),str(ROOT/"harness"),str(ROOT/"scripts"/"ci")]
 from runtime.lease_peer import authorize_peer,guard_task_writes,landlock_status,restrict_writes,route_ok,scrub_journal,scrub_secret
@@ -138,9 +139,7 @@ verify_hub_pack(mod_pack,root),
   self.assertTrue(scan_text("setup.sh","git reset --hard origin/main\n"))
   ctl_path=ROOT/"addons/artcraft-suite/scripts/artcraft_ctl.py"
   import importlib.util
-  spec=importlib.util.spec_from_file_location("artcraft_ctl_gate",ctl_path)
-  ctl=importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(ctl)
+  ctl = load_mod('artcraft_ctl_gate', ctl_path, register=False)
   with tempfile.TemporaryDirectory()as tmp:
    os.environ["CRAFT_AI_DIR"]=tmp
    self.assertEqual(2,ctl.models_folder(require_mount="/media/ce-missing-volume")[0])

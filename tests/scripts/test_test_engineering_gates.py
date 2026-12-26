@@ -4,6 +4,7 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 import pytest
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, skills_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
@@ -489,13 +490,7 @@ def test_f5_real_assertions_still_pass(body):
 def test_f9_templates_and_midline_comments(body, ok, status, reasons):
  assert sdlc_flows.assertion_signal_gate(_diff(body)) == {"ok": ok, "status": status, "reasons": reasons, }
 def _load_module(name: str, relative: str):
- import importlib.util
- path = ROOT / relative
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec is not None and spec.loader is not None
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+ path = ROOT / relative; return load_mod(name, path, register=False)
 def test_router_names_unit_db_web_api_and_ignores_other_prompts():
  router = _load_module("ce_test_router_565", "harness/hooks/test_router.py")
  unit = router.route_testing_skills("add a unit test for the component")

@@ -3,7 +3,6 @@ PostToolUse stdout secret scan reads ``tool_response``. The bridge must put the
 after-hook output on that field.
 """
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import shutil

@@ -1,6 +1,5 @@
 """Official self-heal via each dependency's install command (#5811)."""
 from __future__ import annotations
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path

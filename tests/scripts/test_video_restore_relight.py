@@ -1,21 +1,17 @@
 """Tests for thin video_restore_relight chaos://chaos-cut delegation (#1221)."""
 # assert-justified: issue #1221 deduplicates retired ArtCraft relight CLI to chaos://chaos-cut delegation; tests updated to cover the new delegator contract.
 from __future__ import annotations
-import importlib.util, io, json, sys, tempfile, unittest
+import io, json, sys, tempfile, unittest
 from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
 from runtime import harness_index, skill_overlay  # noqa: E402
 AD = ROOT / "addons" / "artcraft-suite"
 SCRIPT = AD / "scripts" / "video_restore_relight.py"
-def _load():
- spec = importlib.util.spec_from_file_location("video_restore_relight", SCRIPT)
- assert spec and spec.loader
- mod = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(mod)
- return mod
+def _load(): return load_mod('video_restore_relight', SCRIPT, register=False)
 class VideoRestoreRelightTests(unittest.TestCase):
  def test_delegates_when_resolved_and_forwards_args(self) -> None:
   mod = _load()

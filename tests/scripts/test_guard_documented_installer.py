@@ -1,8 +1,8 @@
 """Test."""
 from __future__ import annotations
-import importlib.util
 import subprocess
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
@@ -16,17 +16,11 @@ ORIGIN_DENIAL_MARKERS = ("GitHub origin", "Download the script")
 def _stamp_entry(project: Path, session_id: str) -> None:
  gate = getattr(_stamp_entry, "mod", None)
  if gate is None:
-  spec = importlib.util.spec_from_file_location("ce_entry_stamp_installer", hooks_root(ROOT) / "entry_gate.py")
-  gate = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(gate)
+  gate = load_mod('ce_entry_stamp_installer', hooks_root(ROOT) / 'entry_gate.py', register=False)
   _stamp_entry.mod = gate
  gate.mark_session_injected(session_id, root=project)
  gate.mark_entrypoint_acked(session_id, root=project)
-def load_guard():
- spec = importlib.util.spec_from_file_location("ce_guard_documented_installer", GUARD)
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load_guard(): return load_mod('ce_guard_documented_installer', GUARD, register=False)
 def installer(owner: str, repo: str, ref: str = "main") -> str:
  url = f"https://raw.githubusercontent.com/{owner}/{repo}/{ref}/chaos-engine/install.sh"
  return f'curl -fsSL "{url}" | bash -s -- "{url}"'

@@ -1,7 +1,6 @@
 """#6518: accept prompt or skill text only after a passing harness eval report."""
 from __future__ import annotations
 import contextlib
-import importlib.util
 import io
 import json
 import pathlib

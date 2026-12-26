@@ -1,6 +1,5 @@
 """#183: Durable jobs idle-timeout stall detection, watch-log activity, and resume recovery."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import sys
@@ -8,13 +7,10 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-def load_jobs():
- spec = importlib.util.spec_from_file_location("ce_runtime_jobs_183", runtime_root(ROOT) / "jobs.py")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load_jobs(): return load_mod('ce_runtime_jobs_183', runtime_root(ROOT) / 'jobs.py', register=False)
 class DurableJobsIdleStallTest(unittest.TestCase):
  def setUp(self):
   self.jobs = load_jobs()

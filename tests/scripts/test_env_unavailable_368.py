@@ -1,6 +1,5 @@
 """Issue 368: a missing executable is env-unavailable and does not count as a fix attempt."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import os
@@ -93,9 +92,7 @@ check=False,
   self.assertIn("unchecked: ffmpeg",text)
   self.assertIn("retry",text.casefold())
  def test_pre_done_lists_unchecked_and_does_not_call_it_pass(self)->None:
-  spec=importlib.util.spec_from_file_location("pre_done_368",PRE_DONE_PATH)
-  pre_done=importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(pre_done)
+  pre_done = _lm__load('pre_done_368', PRE_DONE_PATH, register=False)
   status=pre_done.norm("unchecked: ffmpeg")
   self.assertNotIn(status,{"pass","passed","done"})
   self.assertIn("unchecked",status)

@@ -1,9 +1,10 @@
 """Cross-host & hookless anti-stall guard regression suite (#1225)."""
 from __future__ import annotations
-import importlib.util, io, json, os, subprocess, sys, threading, time
+import io, json, os, subprocess, sys, threading, time
 from pathlib import Path
 from unittest import mock
 import pytest
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 for p in (str(ROOT), str(HARNESS)):
@@ -12,17 +13,7 @@ for p in (str(ROOT), str(HARNESS)):
 from runtime import aider_host, architect_intake, bot_paste, bounded_exec, liveness, proc_utils, verify_turn
 from runtime.installer_ux import wizard
 def _load_guard():
- path = HARNESS / "hooks" / "guard.py"
- spec = importlib.util.spec_from_file_location("ce_guard_anti_hang", path)
- assert spec and spec.loader
- mod = importlib.util.module_from_spec(spec)
- sys.modules[spec.name] = mod
- try:
-  spec.loader.exec_module(mod)
- except BaseException:
-  sys.modules.pop(spec.name, None)
-  raise
- return mod
+ path = HARNESS / 'hooks' / 'guard.py'; return load_mod('ce_guard_anti_hang', path)
 GUARD = _load_guard()
 HOSTS = (
   ("claude", "Bash", {"timeout": 60000}),

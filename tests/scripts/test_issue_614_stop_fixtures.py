@@ -1,15 +1,12 @@
 """#614: Stop-close tests share one payment grammar module."""
 from __future__ import annotations
-import importlib.util
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 HERE = Path(__file__).resolve().parent
 def _fixtures():
     path = HERE / "stop_close_fixtures.py"
-    spec = importlib.util.spec_from_file_location("stop_close_fixtures_614", path)
-    module = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    spec.loader.exec_module(module)
+    module = load_mod('stop_close_fixtures_614', path, register=False)
     return module
 class Issue614StopFixturesTest(unittest.TestCase):
     def test_shared_grammar_and_importers(self) -> None:

@@ -1,7 +1,6 @@
 """Regression contracts for issue #596 owned-file remediation."""
 from __future__ import annotations
 import ast
-import importlib.util
 import json
 import sys
 import unittest

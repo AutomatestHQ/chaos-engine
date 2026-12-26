@@ -1,6 +1,5 @@
 """#7278: shared stores resolve inside the worktree when the git dir is separate."""
 from __future__ import annotations
-import importlib.util
 import os
 import shutil
 import subprocess
@@ -8,14 +7,11 @@ import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 GIT = shutil.which("git") or "git"
-def load():
-    spec = importlib.util.spec_from_file_location("ce_stores_7278", runtime_root(ROOT) / "stores.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def load(): return load_mod('ce_stores_7278', runtime_root(ROOT) / 'stores.py', register=False)
 def git(cwd: Path, *args: str) -> None:
     subprocess.run([GIT, *args], cwd=cwd, check=True, capture_output=True)
 class SeparateGitDir7278Test(unittest.TestCase):

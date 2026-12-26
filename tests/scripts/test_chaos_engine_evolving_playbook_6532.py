@@ -1,6 +1,5 @@
 """#6532: evolving playbook helpful/harmful counters, deltas, entry-stamp verify."""
 from __future__ import annotations
-import importlib.util
 import pathlib
 import tempfile
 _TD = tempfile.TemporaryDirectory

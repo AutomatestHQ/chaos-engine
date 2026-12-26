@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 def test_01_set_secret_guard():
  os.environ["CHAOS_ENGINE_SECRET_GUARD"] = "0"
@@ -51,9 +52,7 @@ def test_05_harness_env_key_tracks_xdg_state_and_tmpdir():
 class CeUiSyncSpeedTest(unittest.TestCase):
  def test_fast_validator_detects_inline_drift(self):
   import importlib.util
-  spec = importlib.util.spec_from_file_location("ce_overlay_234", ROOT / "scripts" / "ci" / "overlay_pre_push.py")
-  module = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(module)
+  module = load_mod('ce_overlay_234', ROOT / 'scripts' / 'ci' / 'overlay_pre_push.py', register=False)
   with tempfile.TemporaryDirectory() as temporary:
    root = Path(temporary)
    (root / "runtime").mkdir()

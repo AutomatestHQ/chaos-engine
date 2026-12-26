@@ -1,6 +1,5 @@
 """Unit tests for addons/secure-by-design/scripts/tool_server_guard.py."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import os
@@ -9,13 +8,10 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GUARD_PATH = REPO_ROOT / "addons" / "secure-by-design" / "scripts" / "tool_server_guard.py"
-_SPEC = importlib.util.spec_from_file_location("tool_server_guard", GUARD_PATH)
-assert _SPEC is not None and _SPEC.loader is not None
-guard = importlib.util.module_from_spec(_SPEC)
-sys.modules["tool_server_guard"] = guard
-_SPEC.loader.exec_module(guard)
+guard = load_mod('tool_server_guard', GUARD_PATH)
 class TestAstScanner(unittest.TestCase):
   def _rule_ids(self, code: str) -> set[str]:
     return {f.rule_id for f in guard.scan_python_tool_server("sample.py", source=code)}

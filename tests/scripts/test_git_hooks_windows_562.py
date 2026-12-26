@@ -1,6 +1,5 @@
 """#562: pre-commit and pre-push must not exec a command named colon."""
 from __future__ import annotations
-import importlib.util
 import os
 import shutil
 import subprocess # nosec B404 - runs sh and git in temp repos only

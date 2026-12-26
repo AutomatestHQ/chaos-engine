@@ -1,7 +1,6 @@
 """API pack routing, security posture, and skill boundaries (#220)."""
 from __future__ import annotations
 import difflib
-import importlib.util
 import re
 import unittest
 from pathlib import Path

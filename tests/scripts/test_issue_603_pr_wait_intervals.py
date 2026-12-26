@@ -1,18 +1,13 @@
 """Offline contract for PR wait intervals (issue 603). No network."""
 from __future__ import annotations
-import importlib.util
 import sys
 import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
-def _load():
- spec = importlib.util.spec_from_file_location("watch_pr_checks_603", ROOT / "scripts" / "agents" / "watch_pr_checks.py", )
- module = importlib.util.module_from_spec(spec)
- assert spec.loader is not None
- spec.loader.exec_module(module)
- return module
+def _load(): return load_mod('watch_pr_checks_603', ROOT / 'scripts' / 'agents' / 'watch_pr_checks.py', register=False)
 WPC = _load()
 class WaitPolicyTests(unittest.TestCase):
  def test_event_wake_sleeps_zero(self):

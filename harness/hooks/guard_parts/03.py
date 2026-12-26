@@ -168,14 +168,16 @@ def _delegation_commit_review(
     tool_name: str,
     tool_input: object,
     commands: tuple,
+    *,
+    delegation_checked: bool = True,
 ) -> str:
-    """Record a review round only after all downstream PreToolUse checks pass."""
-    if not _preventive_event(event_name):
+    """Record a review round only after all downstream PreToolUse checks pass (#1309)."""
+    if not delegation_checked or not _preventive_event(event_name):
         return ""
     folded_tool = str(tool_name or "")
     if not _DELEGATION_WRITER_OR_SUBAGENT.search(folded_tool) and "agent" not in folded_tool.casefold():
         if isinstance(tool_input, Mapping):
-            blob = json.dumps(dict(tool_input), ensure_ascii=False).casefold()
+            blob = json.dumps(dict(tool_input), ensure_ascii=False, default=str).casefold()
         else:
             blob = str(tool_input or "").casefold()
         if "review" not in blob and "adversarial" not in blob:
@@ -885,6 +887,7 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
             module.reset_session(session_id)
     prompt = event.get("prompt") or event.get("user_prompt") or ""
     intake = ""
+    wg_line = _lifecycle.work_github_directive(prompt) if isinstance(prompt, str) else ""
     proj = _architect_project(event)
     if isinstance(prompt, str):
         proj_root = _plan_repo_root(proj)
@@ -936,8 +939,9 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
                 tkey = autoseed.plan_model.current_terminal_key(_plan_repo_root(proj)) if hasattr(autoseed.plan_model, "current_terminal_key") else ""
                 autoseed.seed_prompt_plan(_plan_repo_root(proj), session_id=session_id, prompt=prompt, terminal_key=tkey)
         daily_line = _lifecycle.first_prompt_daily_update_line(project=proj, hook_event=prompt_hook_event)
-        if daily_line:
-            print(json.dumps({"additionalContext": daily_line}))
+        combined_ag = "\n".join(part for part in (wg_line, daily_line) if part)
+        if combined_ag:
+            print(json.dumps({"additionalContext": combined_ag}))
             return 0
         return None
     if host == "grok" or not session_id or _entry_injected(session_id):
@@ -948,8 +952,13 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
         daily_line = ""
         if host != "grok" and native_event != "PostInvocation":
             daily_line = _lifecycle.first_prompt_daily_update_line(project=proj, hook_event=prompt_hook_event)
-        combined = "\n".join(part for part in (intake, daily_line, opencode_reminder) if part)
-        if combined and host != "grok":
+        combined = "\n".join(part for part in (intake, wg_line, daily_line, opencode_reminder) if part)
+        if host == "grok":
+            if wg_line:
+                print(json.dumps({"additionalContext": wg_line, "systemMessage": wg_line}))
+                return 0
+            return None
+        if combined:
             print(json.dumps({"additionalContext": combined}))
             return 0
         return None
@@ -966,7 +975,7 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
         with contextlib.suppress(Exception), _scoped_tasks_dir(plan_proj):
             tkey = autoseed.plan_model.current_terminal_key(plan_proj) if hasattr(autoseed.plan_model, "current_terminal_key") else ""
             autoseed.seed_prompt_plan(plan_proj, session_id=session_id, prompt=prompt, terminal_key=tkey)
-    parts = [part for part in (intake, context, opencode_reminder) if part]
+    parts = [part for part in (intake, wg_line, context, opencode_reminder) if part]
     print(json.dumps({"additionalContext": "\n".join(parts)}))
     return 0
 def _mobile_retro_post_run(event: dict, commands: tuple) -> None:
@@ -1929,6 +1938,7 @@ def _run_event(event: dict, _host: str) -> int:
     quality = _test_quality_block(event, event_name, tool_name, tool_input, _host)
     if quality is not None:
         return quality
+    delegation_passed = False
     if not weak_identity and not exempt_cmd:
         decompose_reason = _decompose_first_block(event, event_name, tool_name, tool_input)
         if decompose_reason:
@@ -1936,6 +1946,7 @@ def _run_event(event: dict, _host: str) -> int:
         delegation_reason = _delegation_block(event, event_name, tool_name, tool_input, commands)
         if delegation_reason:
             return _deny(event, event_name, tool_name, delegation_reason)
+        delegation_passed = True
     kernel_blocked, _normalized = _kernel_block(
         event,
         event_name,
@@ -2028,7 +2039,14 @@ def _run_event(event: dict, _host: str) -> int:
     _delegation_rollback_review(event, event_name)
     if _record_failed_result(event, event_name, commands, tool_name, session_id):
         return 0
-    review_commit_error = _delegation_commit_review(event, event_name, tool_name, tool_input, commands)
+    review_commit_error = _delegation_commit_review(
+        event,
+        event_name,
+        tool_name,
+        tool_input,
+        commands,
+        delegation_checked=delegation_passed,
+    )
     if review_commit_error:
         return _deny(event, event_name, tool_name, review_commit_error)
     _post_tool_activity(event, event_name, commands, session_id, receipt_command, mutation)

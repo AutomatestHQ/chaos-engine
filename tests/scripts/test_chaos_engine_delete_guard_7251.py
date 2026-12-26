@@ -11,7 +11,7 @@ _K7='different path list'
 _K8='yt-verified-delete.txt'
 _K9='cd to a computed path before a delete'
 _K10='Path(n.name).unlink(missing_ok=True)'
-import contextlib,hashlib,importlib.util,io,json,os,re,shutil,sys,tempfile,textwrap,time,unittest
+import contextlib, hashlib, io, json, os, re, shutil, sys, tempfile, textwrap, time, unittest
 import subprocess # nosec B404 - fixed git argv in temp fixtures.
 from pathlib import Path
 from unittest import mock

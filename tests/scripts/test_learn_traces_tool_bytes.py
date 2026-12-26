@@ -1,23 +1,16 @@
 """Per-tool-result byte counts and the code-mode step 0 share."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, evals_experiments_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 def _load():
-    path = runtime_root(ROOT) / "learn_traces.py"
-    spec = importlib.util.spec_from_file_location("ce_learn_traces_bytes", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+ path = runtime_root(ROOT) / 'learn_traces.py'; return load_mod('ce_learn_traces_bytes', path)
 class LearnTracesToolBytesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

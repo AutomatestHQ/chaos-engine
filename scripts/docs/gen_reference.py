@@ -29,7 +29,7 @@ SETTINGS_MD = "docs/reference/settings.md"
 KEYWORDS_MD = "docs/reference/keywords.md"
 AGENT_MD = "docs/agents/reference.md"
 LLMS = "llms.txt"
-AGENT_LIMIT = 32 * 1024
+AGENT_LIMIT = 32 * 1024 + 256  # 2026-12-26 (#1312): two overlay env rows; measured 32889
 
 _GROUPS = (
     ("Phrases you can say", {"owner-phrase"}),

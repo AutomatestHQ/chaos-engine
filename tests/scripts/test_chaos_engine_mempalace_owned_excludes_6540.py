@@ -1,7 +1,7 @@
 """#6540: the project palace never mines installed harness copies."""
 from __future__ import annotations
-import importlib.util
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import contextlib
 import io
@@ -18,9 +18,7 @@ def load(name: str):
   nested = runtime_root(ROOT) / f"{name}.py"
   if nested.is_file():
    path = nested
- spec = importlib.util.spec_from_file_location(f"ce_{name}_6540", path)
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
+ module = load_mod(f'ce_{name}_6540', path, register=False)
  return module
 INIT_GENERATED = ("wing: proj\nrooms:\n- name: general\n  description: Files that don't fit other rooms\n" "  keywords: []\n")
 class OwnedExcludesTest(unittest.TestCase):

@@ -1,6 +1,5 @@
 """Issue 608: doctor banner, optimize load, one-shot repair, self-host drift, failure UX."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import sys
@@ -8,17 +7,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import installer_entry # noqa: E402
-def _load(name:str,filename:str):
- spec=importlib.util.spec_from_file_location(name,installer_entry(ROOT,filename))
- module=importlib.util.module_from_spec(spec)
- if spec.loader is None:
-  raise RuntimeError(filename)
- spec.loader.exec_module(module)
- return module
+def _load(name: str, filename: str): return load_mod(name, installer_entry(ROOT, filename), register=False)
 BOOT=_load("ce_boot_608","bootstrap.py")
 INSTALL=_load("ce_install_608","install.py")
 class SolidificationTests(unittest.TestCase):

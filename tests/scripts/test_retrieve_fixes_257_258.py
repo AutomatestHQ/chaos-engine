@@ -1,9 +1,9 @@
 """Focused regressions for #257 retrieval receipts and #258 worktree/doctor fallbacks."""
 from __future__ import annotations
-import importlib.util
 import subprocess
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD=tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
@@ -21,15 +21,8 @@ def _repo_path(relative:str)->Path:
  if relative.startswith("runtime/"):
   return runtime_root(ROOT)/relative.removeprefix("runtime/")
  return ROOT/relative
-def _load(name:str,relative:str):
- path=_repo_path(relative)
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"unable to load {path}")
- module=importlib.util.module_from_spec(spec)
- sys.modules[name]=module
- spec.loader.exec_module(module)
- return module
+def _load(name: str, relative: str):
+ path = _repo_path(relative); return load_mod(name, path)
 def _git(cwd:Path,*args:str)->str:
  completed=subprocess.run(["git","-c","commit.gpgsign=false",*args],cwd=cwd,check=True,capture_output=True,text=True)
  return completed.stdout.strip()

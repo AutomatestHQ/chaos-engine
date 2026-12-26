@@ -4,7 +4,6 @@ A stub checker that always fails must deny plain ``git push`` and
 is the repository being pushed.
 """
 from __future__ import annotations
-import importlib.util
 import os
 import shutil
 import subprocess
@@ -12,6 +11,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root # noqa: E402
 GUARD=hooks_root(ROOT)/"guard.py"
@@ -22,11 +22,7 @@ def overlay_pre_push_failures(root, paths=None):
     Path({sentinel!r}).write_text(str(Path(root).resolve()))
     return ["stub denied"]
 """
-def load_guard():
- spec=importlib.util.spec_from_file_location("ce_guard_shift_left_541",GUARD)
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load_guard(): return load_mod('ce_guard_shift_left_541', GUARD, register=False)
 def init_repo(path:Path)->None:
  subprocess.run(["git","init"],cwd=path,check=True,capture_output=True)
 class ShiftLeftPush541Test(unittest.TestCase):
@@ -164,11 +160,7 @@ def _offline_run_steps(workflow:str)->list[str]:
  if current and saw_run:
   names.append(current)
  return names
-def load_overlay():
- spec=importlib.util.spec_from_file_location("ce_overlay_shift_left_541",ROOT/"scripts"/"ci"/"overlay_pre_push.py",)
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load_overlay(): return load_mod('ce_overlay_shift_left_541', ROOT / 'scripts' / 'ci' / 'overlay_pre_push.py', register=False)
 class ShiftLeftOffline541Test(unittest.TestCase):
  @classmethod
  def setUpClass(cls)->None:
@@ -244,10 +236,7 @@ class ShiftLeftOffline541Test(unittest.TestCase):
   self.assertIn("Generated reference check",self.overlay.OFFLINE_RUN_REGISTRY)
 class TestIssue739CdWorktreeOverlayPush(unittest.TestCase):
  def test_cd_worktree_before_git_push_targets_worktree_while_git_dash_c_still_wins(self):
-  spec=importlib.util.spec_from_file_location("ce_guard_739",ROOT/"harness"/"hooks"/"guard.py")
-  assert spec and spec.loader
-  guard=importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(guard)
+  guard = load_mod('ce_guard_739', ROOT / 'harness' / 'hooks' / 'guard.py', register=False)
   observed:list[tuple[list[str],str|None,Path|None]]=[]
   def fake_one_push(prefix,work_tree,push_args,cwd=None):
    observed.append((list(prefix),work_tree,Path(cwd)if cwd is not None else None))

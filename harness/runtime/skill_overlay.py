@@ -8,9 +8,20 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
+
+
+def _user_cache_dir() -> Path:
+    """ChaosEngine user cache. Import works as a package or a standalone runtime script."""
+    try:
+        from user_paths import cache_dir
+    except ImportError:
+        from runtime.user_paths import cache_dir
+    return cache_dir()
+
 
 SKILL_REPOS: tuple[dict[str, object], ...] = (
     {"id": "chaos-engine", "repo": "AutomatestHQ/chaos-engine", "kind": "public", "siblings": ("chaos-engine",), "skill_dirs": ("harness/skills", "addons")},
@@ -18,10 +29,12 @@ SKILL_REPOS: tuple[dict[str, object], ...] = (
     {"id": "chaos-cut", "repo": "AutomatestHQ/chaos-cut", "kind": "public", "siblings": ("chaos-cut",), "skill_dirs": (".", "skills")},
     {"id": "chaos-control", "repo": "AutomatestHQ/chaos-control", "kind": "public", "siblings": ("chaos-control",), "skill_dirs": ("skills",)},
     {"id": "chaos-terminal", "repo": "AutomatestHQ/chaos-terminal", "kind": "public", "siblings": ("chaos-terminal",), "skill_dirs": ("skills",)},
-    {"id": "automatest-docs", "repo": "ShaftHQ/shafthq.github.io", "kind": "public", "siblings": ("shafthq.github.io",), "skill_dirs": (".",)},
-    {"id": "automatest-brain", "repo": "AutomatestHQ/automatest-brain", "kind": "private-overlay", "env": "AUTOMATEST_BRAIN_DIR", "siblings": ("automatest-brain",), "skill_dirs": (".", "skills", "brand/automatest/skills", "brand/automatest/from-chaos-cut/skills")},
+    {"id": "automatest-docs", "repo": "ShaftHQ/shafthq.github.io", "kind": "public", "siblings": ("shafthq.github.io",), "skill_dirs": (".", "static/.well-known/agent-skills")},
+    {"id": "automatest-brain", "repo": "AutomatestHQ/automatest-brain", "kind": "private-overlay", "env": "AUTOMATEST_BRAIN_DIR", "siblings": (), "skill_dirs": (".", "skills", "brand/automatest/skills", "brand/automatest/from-chaos-cut/skills")},
+    {"id": "omg-brain", "repo": "AutomatestHQ/omg-brain", "kind": "private-overlay", "env": "OMG_BRAIN_DIR", "siblings": (), "skill_dirs": (".", "skills", "brand/omg/skills", "brand/omg/from-chaos-cut")},
     {"id": "brand-overlay", "repo": "optional-brand-overlay", "kind": "private-overlay", "env_list": ("CHAOS_ENGINE_SKILL_OVERLAY_PATH", "CHAOSCUT_BRAND_OVERLAY", "CHAOSCUT_BRAND_OVERLAY_PATH", "SKILL_OVERLAY_PATH"), "siblings": (), "skill_dirs": (".", "skills", "from-chaos-cut/skills")},
 )
+_REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _HEX_RE = re.compile(r"^[0-9a-f]{7,40}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,79}$")
@@ -53,6 +66,34 @@ def _env_dirs(var: str) -> list[Path]:
             if p.is_dir() and not p.is_symlink() and p.resolve() not in out:
                 out.append(p.resolve())
     return out
+
+
+def skill_cache_root() -> Path:
+    """Return the standard cache directory for optional public skill-repo clones."""
+    override = os.environ.get("CHAOS_ENGINE_SKILL_CACHE", "").strip()
+    if override:
+        return Path(override).expanduser()
+    return _user_cache_dir() / "skill-repos"
+
+
+def _usable_dir(path: Path) -> Path | None:
+    if path.is_dir() and not path.is_symlink():
+        return path.resolve()
+    return None
+
+
+def _cache_checkout(entry: dict[str, object], cache_root: Path | None = None) -> Path | None:
+    root = cache_root if cache_root is not None else skill_cache_root()
+    if _usable_dir(root) is None:
+        return None
+    names = (str(entry["id"]), *(str(s) for s in entry.get("siblings", ()) or ()))
+    for name in names:
+        if not name or "/" in name or "\\" in name or name in {".", ".."}:
+            continue
+        hit = _usable_dir(root / name)
+        if hit is not None:
+            return hit
+    return None
 
 
 def _expand_nested_skill_dirs(base: Path, subs: tuple[str, ...]) -> list[Path]:
@@ -133,6 +174,7 @@ def configured_overlay_roots(repo_root: Path | None = None, *, include_siblings:
     by_id = {str(entry["id"]): entry for entry in SKILL_REPOS}
     brand_dirs = tuple(by_id["brand-overlay"]["skill_dirs"])  # type: ignore[arg-type]
     brain_dirs = tuple(by_id["automatest-brain"]["skill_dirs"])  # type: ignore[arg-type]
+    omg_dirs = tuple(by_id["omg-brain"]["skill_dirs"])  # type: ignore[arg-type]
     generic_dirs = (*brand_dirs, "shaft-skills", "harness/skills")
     for p in _env_dirs("CHAOS_ENGINE_SKILL_OVERLAY_PATH") + _env_dirs("SKILL_OVERLAY_PATH"):
         _add("skill-overlay-path", "overlay", p, generic_dirs)
@@ -140,22 +182,28 @@ def configured_overlay_roots(repo_root: Path | None = None, *, include_siblings:
         _add("brand-overlay", "private-overlay", p, brand_dirs)
     for p in _env_dirs("AUTOMATEST_BRAIN_DIR"):
         _add("automatest-brain", "private-overlay", p, brain_dirs)
+    for p in _env_dirs("OMG_BRAIN_DIR"):
+        _add("omg-brain", "private-overlay", p, omg_dirs)
     for p in _env_dirs("CHAOSCUT_BRAND_OVERLAY_PATH"):
         _add(f"brand-overlay:{p.name}", "private-overlay", p, brand_dirs)
+
+    cache_root = skill_cache_root()
+    for entry in SKILL_REPOS:
+        if str(entry.get("kind")) != "public" or str(entry["id"]) == "chaos-engine":
+            continue
+        hit = _cache_checkout(entry, cache_root)
+        if hit is not None:
+            _add(str(entry["id"]), "public", hit, tuple(entry["skill_dirs"]))  # type: ignore[arg-type]
 
     if include_siblings and repo_root is not None:
         base_res = Path(repo_root).resolve()
         for entry in SKILL_REPOS[1:]:
+            if str(entry.get("kind")) != "public":
+                continue
             for sib in entry.get("siblings", ()):  # type: ignore[union-attr]
                 cand = base_res.parent / str(sib)
                 if cand.is_dir() and not cand.is_symlink() and cand.resolve() != base_res:
                     _add(str(entry["id"]), str(entry["kind"]), cand, tuple(entry["skill_dirs"]))  # type: ignore[arg-type]
-        if base_res.parent.is_dir():
-            for sib in sorted(base_res.parent.iterdir()):
-                if not sib.is_dir() or sib.is_symlink() or sib.resolve() == base_res or sib.resolve() in seen:
-                    continue
-                if (sib / "brand").is_dir() and not (sib / "brand").is_symlink():
-                    _add(f"sibling-overlay:{sib.name}", "private-overlay", sib, (".", "skills"))
     return roots
 
 
@@ -532,6 +580,93 @@ def verify_chaos_links(repo_root: Path, *, include_siblings: bool = True) -> dic
     return {"ok": not broken, "checked": checked, "broken": broken, "optional_absent": optional_absent}
 
 
+def resolve_skill_repo(repo_id: str, repo_root: Path | None = None, *, include_siblings: bool = True) -> Path | None:
+    """Resolve a registered skill repo: env overlay, then cache, then public sibling."""
+    clean = str(repo_id or "").strip()
+    by_id = {str(entry["id"]): entry for entry in SKILL_REPOS}
+    entry = by_id.get(clean)
+    if entry is None:
+        return None
+    if clean == "chaos-engine" and repo_root is not None:
+        hit = _usable_dir(Path(repo_root))
+        if hit is not None:
+            return hit
+    for root_info in configured_overlay_roots(repo_root, include_siblings=include_siblings):
+        sid = str(root_info["source_id"])
+        if sid == clean or sid.startswith(f"{clean}:"):
+            return Path(str(root_info["root"]))
+    return None
+
+
+def skill_repo_status(repo_root: Path | None = None, *, include_siblings: bool = True) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    for entry in skill_repo_registry():
+        repo_id = str(entry["id"])
+        path = resolve_skill_repo(repo_id, repo_root, include_siblings=include_siblings)
+        rows.append({
+            "id": repo_id,
+            "repo": entry.get("repo"),
+            "kind": entry.get("kind"),
+            "resolved": str(path) if path is not None else None,
+            "present": path is not None,
+        })
+    return rows
+
+
+def fetch_public_skill_repos(
+    *,
+    cache_dir: Path | None = None,
+    repo_ids: list[str] | None = None,
+    update: bool = False,
+) -> dict[str, object]:
+    """Clone missing public skill repos into the cache. Private brains are never fetched here."""
+    dest_root = Path(cache_dir).expanduser() if cache_dir is not None else skill_cache_root()
+    dest_root.mkdir(parents=True, exist_ok=True)
+    if dest_root.is_symlink():
+        return {"ok": False, "error": "cache-dir-is-symlink", "results": []}
+    wanted = {str(x) for x in repo_ids} if repo_ids else None
+    results: list[dict[str, object]] = []
+    ok = True
+    for entry in SKILL_REPOS:
+        repo_id = str(entry["id"])
+        if str(entry.get("kind")) != "public" or repo_id == "chaos-engine":
+            continue
+        if wanted is not None and repo_id not in wanted:
+            continue
+        slug = str(entry.get("repo") or "")
+        if not _REPO_SLUG_RE.fullmatch(slug):
+            ok = False
+            results.append({"id": repo_id, "status": "invalid-repo", "repo": slug})
+            continue
+        dest = dest_root / repo_id
+        if dest.is_symlink():
+            ok = False
+            results.append({"id": repo_id, "status": "symlink-dest", "path": str(dest)})
+            continue
+        if dest.is_dir() and not update:
+            results.append({"id": repo_id, "status": "present", "path": str(dest.resolve())})
+            continue
+        url = f"https://github.com/{slug}.git"
+        cmd = ["git", "clone", "--depth", "1", "--", url, str(dest)] if not dest.exists() else ["git", "-C", str(dest), "pull", "--ff-only"]
+        try:
+            proc = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=120)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            ok = False
+            results.append({"id": repo_id, "status": "fetch-failed", "error": str(exc)})
+            continue
+        if proc.returncode != 0:
+            ok = False
+            results.append({"id": repo_id, "status": "fetch-failed", "error": (proc.stderr or proc.stdout or "")[-400:]})
+            continue
+        results.append({"id": repo_id, "status": "fetched" if not update else "updated", "path": str(dest.resolve())})
+    if wanted is not None:
+        known = {str(e["id"]) for e in SKILL_REPOS if str(e.get("kind")) == "public"}
+        for missing in sorted(wanted - known - {"chaos-engine"}):
+            ok = False
+            results.append({"id": missing, "status": "unknown-or-private"})
+    return {"ok": ok, "cache_dir": str(dest_root.resolve()), "results": results}
+
+
 def audit_tree_zip_budgets(repo_root: Path, *, max_zip_entries: int = 88) -> dict[str, object]:
     """Audit skill directories for portable ZIP entry count <= max_zip_entries."""
     base = Path(repo_root).resolve()
@@ -569,6 +704,15 @@ def audit_tree_zip_budgets(repo_root: Path, *, max_zip_entries: int = 88) -> dic
 
 def main(argv: list[str] | None = None) -> int:
     raw_args = list(sys.argv[1:] if argv is None else argv)
+    if raw_args and raw_args[0] == "fetch":
+        fp = argparse.ArgumentParser(prog="skill_overlay_ctl.py fetch")
+        fp.add_argument("--repo", action="append", default=[])
+        fp.add_argument("--cache-dir", type=Path, default=None)
+        fp.add_argument("--update", action="store_true")
+        ns = fp.parse_args(raw_args[1:])
+        report = fetch_public_skill_repos(cache_dir=ns.cache_dir, repo_ids=ns.repo or None, update=ns.update)
+        print(json.dumps(report, indent=2))
+        return 0 if report["ok"] else 1
     if raw_args and raw_args[0] == "export-portable":
         ep = argparse.ArgumentParser(prog="skill_overlay_ctl.py export-portable")
         ep.add_argument("--skill-dir", type=Path, required=True)
@@ -588,6 +732,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Cross-repo skill overlay & audit helper")
     ap.add_argument("--root", type=Path, default=None)
     ap.add_argument("--list-registry", action="store_true")
+    ap.add_argument("--status", action="store_true")
     ap.add_argument("--discover", action="store_true")
     ap.add_argument("--resolve", type=str, default=None)
     ap.add_argument("--verify-backup", nargs="*", default=None)
@@ -600,6 +745,9 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(raw_args)
     if args.list_registry:
         print(json.dumps(skill_repo_registry(), indent=2))
+        return 0
+    if args.status:
+        print(json.dumps(skill_repo_status(args.root), indent=2))
         return 0
     if args.discover:
         print(json.dumps(discover_external_skills(args.root), indent=2))

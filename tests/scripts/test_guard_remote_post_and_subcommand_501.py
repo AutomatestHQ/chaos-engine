@@ -1,5 +1,4 @@
 """Tests for issue #501 / #508 — gh remote-post polish and subcommand scoping."""
-import importlib.util
 import shutil
 import subprocess
 import sys
@@ -7,6 +6,7 @@ import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 _ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = _ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -15,10 +15,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 from runtime.repo_layout import hooks_root  # noqa: E402
 _GUARD_PATH = hooks_root(_ROOT) / "guard.py"
-_spec = importlib.util.spec_from_file_location("guard", _GUARD_PATH)
-_guard_mod = importlib.util.module_from_spec(_spec)
-sys.modules["guard"] = _guard_mod
-_spec.loader.exec_module(_guard_mod)
+_guard_mod = load_mod('guard', _GUARD_PATH)
 guard = _guard_mod
 class TestGhRemotePostPolish(unittest.TestCase):
     """#501 / #508: gh issue create with --body should pass when no subshell."""

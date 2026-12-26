@@ -1,6 +1,5 @@
 """Verification suite for Wave 1C: #897 (3-Arm ChaosBrain Domain Wiki) & #892 Wave 3 (4-Pillar Self-Heal + Write-Back)."""
 from __future__ import annotations
-import importlib.util
 import json
 import subprocess
 import sys

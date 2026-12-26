@@ -1,6 +1,5 @@
 """#6377: retrieve-first and companions are concrete; Grok Bot loads the core card."""
 import contextlib
-import importlib.util
 import io
 import json
 import os
@@ -13,6 +12,7 @@ import unittest
 import unittest.mock as mock
 from contextlib import redirect_stdout
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -36,9 +36,7 @@ def _load(name: str):
   nested = runtime_root(SOURCE) / f"{name}.py"
   if nested.is_file():
    path = nested
- spec = importlib.util.spec_from_file_location(f"_t6377_{name}", path)
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
+ module = load_mod(f'_t6377_{name}', path, register=False)
  return module
 class CoreCardTest(unittest.TestCase):
  def test_retrieve_is_a_concrete_step(self):
@@ -548,9 +546,7 @@ class MaintainTest(unittest.TestCase):
   try:
    self.assertFalse((dual_snap / "harness" / ".chaos-engine-state").exists())
    self.assertFalse((dual_snap / ".chaos-engine").exists())
-   spec = importlib.util.spec_from_file_location("ce_snap_inst", dual_snap / "installer" / "install.py")
-   mod = importlib.util.module_from_spec(spec)
-   spec.loader.exec_module(mod)
+   mod = load_mod('ce_snap_inst', dual_snap / 'installer' / 'install.py', register=False)
    _distribution, _digest = mod.load_distribution(dual_snap, "portable")
    loaded = mod.source_files(dual_snap, "portable")
    self.assertTrue(any(p.name == "identity.md" for p in loaded))

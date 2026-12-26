@@ -1,6 +1,5 @@
 """Trial-set qualification reads the outcome ledger. It does not run a model."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import sys

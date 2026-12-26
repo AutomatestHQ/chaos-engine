@@ -1,19 +1,13 @@
 """Tests for #879 + #893 cross-OS shell and PowerShell portability lint."""
 from __future__ import annotations
-import importlib.util
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "validate_skill_os_portability.py"
-def _load():
- spec = importlib.util.spec_from_file_location("ce_os_portability", SCRIPT)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- sys.modules["ce_os_portability"] = mod
- spec.loader.exec_module(mod)
- return mod
+def _load(): return load_mod('ce_os_portability', SCRIPT)
 class SkillOsPortabilityTests(unittest.TestCase):
  def test_flags_unguarded_gnu_ps7_and_hardcoded_tmp(self) -> None:
   mod = _load()

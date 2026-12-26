@@ -1,6 +1,5 @@
 """The ChaosEngine entry gate blocks mutating tools until the session is injected and acked (#629)."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 import tempfile

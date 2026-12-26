@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Table-driven unit tests for WS-CE-W1-ASK (#1063, #1065)."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import subprocess
@@ -11,17 +10,12 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
+from tests.support.io_helpers import load_mod
 REPO=Path(__file__).resolve().parents[2]
 for _p in(str(REPO),str(REPO/"harness")):
  if _p not in sys.path:
   sys.path.insert(0,_p)
-def _load(name:str,rel:str):
- spec=importlib.util.spec_from_file_location(name,REPO/rel)
- assert spec and spec.loader
- mod=importlib.util.module_from_spec(spec)
- sys.modules[name]=mod
- spec.loader.exec_module(mod)
- return mod
+def _load(name: str, rel: str): return load_mod(name, REPO / rel)
 VS=_load("_ce_vs_w1","scripts/ci/validate_skills.py")
 AQ=_load("_ce_aq_w1","scripts/ci/artifact_qa.py")
 from runtime import skill_eval # noqa: E402

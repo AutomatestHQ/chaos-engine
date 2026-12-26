@@ -1,10 +1,10 @@
 """Darwin keychain PEM must be str cadata. Bytes are DER to OpenSSL."""
 from __future__ import annotations
 import sys
-import importlib.util
 import ssl
 from pathlib import Path
 import pytest
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -14,13 +14,7 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import installer_entry  # noqa: E402
 PEM = b"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
 KEYCHAIN = "/System/Library/Keychains/SystemRootCertificates.keychain"
-def _load():
-    spec = importlib.util.spec_from_file_location("bootstrap_system_ca_cadata_196", installer_entry(ROOT, "bootstrap.py"))
-    if spec is None or spec.loader is None:
-        raise RuntimeError("bootstrap")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def _load(): return load_mod('bootstrap_system_ca_cadata_196', installer_entry(ROOT, 'bootstrap.py'), register=False)
 class _RecordingContext:
     def __init__(self) -> None:
         self.verify_mode = ssl.CERT_REQUIRED

@@ -1,7 +1,6 @@
 """Tests for #857: project guard, scoped backup/rollback, shell parity, and AST coverage."""
 from __future__ import annotations
 import ast
-import importlib.util
 import json
 import os
 import shutil
@@ -11,6 +10,7 @@ import sys
 from pathlib import Path
 from unittest import mock
 import pytest
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 HARNESS=ROOT/"harness"
 if str(HARNESS)not in sys.path:
@@ -19,13 +19,7 @@ if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
 from runtime import install_backup,upgrade_manifest # noqa: E402
 from runtime.hosts import managed_paths # noqa: E402
-def _load_mod(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- assert spec is not None and spec.loader is not None
- mod=importlib.util.module_from_spec(spec)
- sys.modules[name]=mod
- spec.loader.exec_module(mod)
- return mod
+def _load_mod(name: str, path: Path): return load_mod(name, path)
 def _isolated_env(tmp_path:Path)->dict[str,str]:
  home=tmp_path/"home"
  state=tmp_path/"state"

@@ -9,6 +9,7 @@ import http.server
 import importlib
 import json
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import socketserver
 import threading
@@ -325,9 +326,7 @@ class TestAC1AbsentLocalRuntime(unittest.TestCase):
  def test_dispatch_resolve_local_abient_mock(self):
   """dispatch.py resolve_local() with probe mocked ABSENT returns cleanly."""
   _dispatch_path = skills_root(Path(__file__).resolve().parents[2]) / "local-agency" / "scripts" / "dispatch.py"
-  spec = importlib.util.spec_from_file_location("dispatch_test", _dispatch_path)
-  dispatch_mod = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(dispatch_mod)
+  dispatch_mod = load_mod('dispatch_test', _dispatch_path, register=False)
   with patch.object(dispatch_mod, "probe_runtime", return_value={"state": "ABSENT", "runtime": "openai-compat"}):
    result = dispatch_mod.resolve_local(prefer=None, model=None, allow_cloud=False)
    self.assertIn("state", result)
@@ -402,9 +401,7 @@ class LocalRuntimeKV495Test(unittest.TestCase):
   from http.server import BaseHTTPRequestHandler, HTTPServer
   from runtime.repo_layout import skills_root
   probe = skills_root(_ROOT) / "local-runtimes" / "scripts" / "local-openai-compat" / "kv_probe.py"
-  spec = importlib.util.spec_from_file_location("ce_test_kv_probe", probe)
-  kv = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(kv)
+  kv = load_mod('ce_test_kv_probe', probe, register=False)
   requests_seen: list[tuple[str, str]] = []
   payload = {"default_generation_settings": {"n_ctx": 65536, "cache_type_k": "q8_0", "cache_type_v": "q8_0"}, "total_slots": 1}
   class Handler(BaseHTTPRequestHandler):
@@ -456,9 +453,7 @@ class LocalRuntimeKV495Test(unittest.TestCase):
  def test_issue_712_gpu_session_guard_crash_restore_thermal_and_spaces(self):
   import importlib.util, json, tempfile, threading
   guard_path = skills_root(_ROOT) / "local-runtimes" / "scripts" / "gpu_session_guard.py"
-  spec = importlib.util.spec_from_file_location("gpu_session_guard_712", guard_path)
-  mod = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(mod)
+  mod = load_mod('gpu_session_guard_712', guard_path, register=False)
   self.assertEqual(["systemctl", "--user", "stop", "my llm"], mod._service_argv("stop", "my llm", "linux"))
   self.assertEqual(["sc.exe", "start", "my llm"], mod._service_argv("start", "my llm", "win32"))
   with _TD() as td:

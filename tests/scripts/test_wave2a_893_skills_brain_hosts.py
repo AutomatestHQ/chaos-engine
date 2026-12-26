@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 import pytest
+from tests.support.io_helpers import load_mod
 REPO = Path(__file__).resolve().parents[2]
 HARNESS = REPO / "harness"
 if str(HARNESS) not in sys.path:
@@ -135,10 +136,7 @@ def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path, 
  for top_name in ("VERSION", "LICENSE"):
   if (REPO / top_name).is_file():
    shutil.copy2(REPO / top_name, src / top_name)
- inst_ns = __import__("importlib.util").util.spec_from_file_location("ce_test_inst_893", src / "installer" / "install.py")
- assert inst_ns is not None and inst_ns.loader is not None
- inst = __import__("importlib.util").util.module_from_spec(inst_ns)
- inst_ns.loader.exec_module(inst)
+ inst = load_mod('ce_test_inst_893', src / 'installer' / 'install.py', register=False)
  target = inst.install(proj, src, commit, distribution="portable")
  integrity = target / "manifests" / "skills-integrity.sha256"
  assert integrity.is_file()
@@ -186,10 +184,7 @@ def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path, 
    root=proj,
  )
  assert rel_trav is not None and "tool.py dsl override-skill" in rel_trav
- guard_ns = __import__("importlib.util").util.spec_from_file_location("ce_guard_r2_893", HARNESS / "hooks" / "guard.py")
- assert guard_ns is not None and guard_ns.loader is not None
- guard_mod = __import__("importlib.util").util.module_from_spec(guard_ns)
- guard_ns.loader.exec_module(guard_mod)
+ guard_mod = load_mod('ce_guard_r2_893', HARNESS / 'hooks' / 'guard.py', register=False)
  old_layer = os.environ.get("CHAOS_ENGINE_HOOK_LAYER")
  os.environ["CHAOS_ENGINE_HOOK_LAYER"] = "user"
  try:
@@ -379,10 +374,7 @@ def test_skill_frontmatter_hardening_and_paired_assertions(tmp_path: Path, monke
  from scripts.ci import validate_skills
  from runtime import skill_compress_audit
  import importlib.util
- spec = importlib.util.spec_from_file_location("ce_error_analysis", REPO / "evals" / "error_analysis.py")
- assert spec and spec.loader
- ea = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(ea)
+ ea = load_mod('ce_error_analysis', REPO / 'evals' / 'error_analysis.py', register=False)
  assert validate_skills.check_agentskills_frontmatter_and_body(REPO) == []
  assert any(p.is_relative_to(REPO / "harness" / "skills") for p in skill_compress_audit.skill_markdown_paths(REPO))
  assert skill_compress_audit.lint_skill_frontmatter(REPO) == []
@@ -502,7 +494,7 @@ def test_self_improve_synonym_routing(tmp_path:Path)->None:
  import importlib.util
  p=tmp_path/"p";ce=p/".chaos-engine";shutil.copytree(HARNESS/"skills",ce/"skills",symlinks=False)
  (ce/"manifest.json").write_text('{"schemaVersion":1,"source":{"commit":"t"}}')
- sp=importlib.util.spec_from_file_location("g",HARNESS/"hooks"/"guard.py");g=importlib.util.module_from_spec(sp);sp.loader.exec_module(g)
+ g = load_mod('g', HARNESS / 'hooks' / 'guard.py', register=False)
  skill_brain_index.ensure_skills_indexed(p,force=True)
  for q in("self-improve","self-improvement","self  improvement","run a retro","run  a retro","do a retro","start the retro","recursive self-improvement",*skill_brain_index._SKILL_SYNONYMS["self-improve"]):
   assert g.learning_requested({"prompt":q})and skill_brain_index.query_skills(p,q,top_k=1)["results"][0]["slug"]=="self-improve",q
