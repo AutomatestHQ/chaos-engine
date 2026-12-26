@@ -1370,7 +1370,7 @@ DIFF_RELIABILITY_CHECKS = (
     ("installer-catalog-embed", ("harness/runtime/install_options.py", "installer/bootstrap_parts/05.py"), r"_INSTALL_CATALOG_EMBED|CATALOG", "#1019", "Run scripts/ci/build_bootstrap.py --check after catalog edits."),
     ("sqlite-quick-check-stamp", ("harness/runtime/stores_parts/", "harness/runtime/retrieve_parts/"), r"quick-check-stamp|progress_handler", "#1019", "Verify SQLite 1.5s progress handler and stamp fallback."),
     ("windows-hook-argv-9009", ("harness/hooks/launch.py", "harness/runtime/hosts_parts/"), r"\bargv\b|launch\.py|windows-hook-argv", "#1019", "Verify hook argv avoids unquoted Windows 9009 shell strings."),
-    ("always-loaded-and-skill-budget", ("harness/identity.md", "harness/companions/", "harness/skills/"), r"SKILL\.md|always-loaded", "#1019", "Preserve always-loaded-budget.json (7085 B) and max_skill_listing_chars."),
+    ("always-loaded-and-skill-budget", ("harness/identity.md", "harness/companions/", "harness/skills/"), r"SKILL\.md|always-loaded", "#1019", "Preserve always-loaded-budget.json (7083 B) and max_skill_listing_chars."),
     ("crlf-gitattributes-guard", (".gitattributes", "install.sh", "install.ps1"), r"\beol=", "#1019", "Keep LF for .sh and expected line endings per .gitattributes."),
     ("worktree-overlay-push", ("harness/runtime/worktree_overlay.py", "harness/runtime/git_hooks.py"), r"worktree|overlay", "#1019", "Verify worktree overlay preserves primary checkout safety."),
 )

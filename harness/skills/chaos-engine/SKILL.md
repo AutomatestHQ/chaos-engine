@@ -33,4 +33,4 @@ Branch/worktree -> one consolidated mega PR per cycle where applicable -> review
 
 ## Route
 
-Route via `tool.py brain skill "<intent>"` or `tool.py brain catalog`. Family skills: [skill-overlays](../../references/skill-overlays.md).
+Route: `tool.py brain skill "<intent>"`; `chaos-engine tool brain catalog`. Family: [skill-overlays](../../references/skill-overlays.md).
