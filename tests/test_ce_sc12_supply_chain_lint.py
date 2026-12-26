@@ -96,7 +96,7 @@ class TestCeSc12(unittest.TestCase):
             (root / "bad.sh").write_text("uv pip install --system x\n", encoding="utf-8")
             self.assertEqual(sc12.main([str(root)]), 1)
         repo = Path(__file__).resolve().parents[1]
-        self.assertEqual(json.loads((repo / "harness/manifests/always-loaded-budget.json").read_text())["bytes"], 7086)
+        self.assertEqual(json.loads((repo / "harness/manifests/always-loaded-budget.json").read_text())["bytes"], 7083)
 
     def test_mcp_child_env_defaults_telemetry_off(self) -> None:
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))

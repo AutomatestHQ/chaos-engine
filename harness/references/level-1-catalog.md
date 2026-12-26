@@ -9,3 +9,4 @@ Consolidated into [`harness-index.json`](../manifests/harness-index.json) and Ch
 - Semantic route: `chaos-engine tool brain skill "<intent>"`
 - Zero-LLM full table: `chaos-engine tool brain catalog` (`tool.py catalog`)
 - Security audit: [`../skills/security-audit/SKILL.md`](../skills/security-audit/SKILL.md)
+- Family skills: [skill-overlays](skill-overlays.md)
