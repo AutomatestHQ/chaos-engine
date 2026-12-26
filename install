@@ -95,7 +95,7 @@ fi
 ce_lu="https://raw.githubusercontent.com/${ce_repo}/${ce_ref}/install.sh"
 ce_legacy="$(mktemp "$ce_tmp/ce-legacy-XXXXXX")"
 if command -v curl >/dev/null 2>&1;then curl --proto =https --tlsv1.2 -fsSL --max-time 60 --max-filesize 2097152 -o "$ce_legacy" "$ce_lu"
-elif command -v wget >/dev/null 2>&1;then wget --https-only --secure-protocol=TLSv1_2 -qO "$ce_legacy" --timeout=60 "$ce_lu"
+elif command -v wget >/dev/null 2>&1;then ce_wh="$(wget --help 2>&1 || true)";case "$ce_wh" in *--https-only*) case "$ce_wh" in *--secure-protocol*) wget --https-only --secure-protocol=TLSv1_2 -qO "$ce_legacy" --timeout=60 "$ce_lu";; *) wget --https-only -qO "$ce_legacy" --timeout=60 "$ce_lu";; esac;; *) printf 'ChaosEngine: curl or GNU wget (--https-only) required to avoid HTTPS downgrade\n' >&2;exit 1;; esac
 else printf 'ChaosEngine: curl or wget required\n' >&2;exit 1;fi
 [ -s "$ce_legacy" ] || { printf 'ChaosEngine: failed to download %s\n' "$ce_lu" >&2;exit 1; }
 _ce_rlc

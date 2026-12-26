@@ -1296,7 +1296,7 @@ def main(argv: list[str]) -> int:
             arg = gate_args[idx]
             if arg == "--deliverable-root":
                 if idx + 1 >= len(gate_args) or not gate_args[idx + 1].strip():
-                    print("usage: pre_done_review.py --gate OBS.json [--deliverable-root PATH ...]", file=sys.stderr)
+                    print("usage: tool.py pre-done --gate OBS.json [--deliverable-root PATH ...]", file=sys.stderr)
                     return 2
                 deliverable_roots.append(gate_args[idx + 1])
                 idx += 2
@@ -1304,18 +1304,18 @@ def main(argv: list[str]) -> int:
             if arg.startswith("--deliverable-root="):
                 val = arg.split("=", 1)[1]
                 if not val.strip():
-                    print("usage: pre_done_review.py --gate OBS.json [--deliverable-root PATH ...]", file=sys.stderr)
+                    print("usage: tool.py pre-done --gate OBS.json [--deliverable-root PATH ...]", file=sys.stderr)
                     return 2
                 deliverable_roots.append(val)
                 idx += 1
                 continue
             if arg.startswith("--"):
-                print("usage: pre_done_review.py --gate OBS.json [--deliverable-root PATH ...]", file=sys.stderr)
+                print("usage: tool.py pre-done --gate OBS.json [--deliverable-root PATH ...]", file=sys.stderr)
                 return 2
             gate_pos.append(arg)
             idx += 1
         if len(gate_pos) != 1:
-            print("usage: pre_done_review.py --gate OBS.json [--deliverable-root PATH ...]", file=sys.stderr)
+            print("usage: tool.py pre-done --gate OBS.json [--deliverable-root PATH ...]", file=sys.stderr)
             return 2
         return _gate_main(Path(gate_pos[0]), deliverable_roots)
     if argv[:1] == ["--efficiency"]:
@@ -1324,7 +1324,7 @@ def main(argv: list[str]) -> int:
         include_latency = "--latency" in flags
         pos = [a for a in argv[1:] if a not in {"--run-affected-shards", "--latency"}]
         if len(pos) > 1 or any(a.startswith("--") for a in pos):
-            print("usage: pre_done_review.py --efficiency [PROJECT_ROOT] [--run-affected-shards] [--latency]", file=sys.stderr)
+            print("usage: tool.py pre-done --efficiency [PROJECT_ROOT] [--run-affected-shards] [--latency]", file=sys.stderr)
             return 2
         root = Path(pos[0]) if pos else Path.cwd()
         lines, shard_rc = render_efficiency_summary(root, run_shards=run_shards, include_latency=include_latency)
@@ -1333,7 +1333,7 @@ def main(argv: list[str]) -> int:
         return 1 if shard_rc != 0 else 0
     if argv[:1] == ["--shell-check"]:
         if len(argv) > 2 or (len(argv) == 2 and argv[1].startswith("--")):
-            print("usage: pre_done_review.py --shell-check [PROJECT_ROOT]", file=sys.stderr)
+            print("usage: tool.py pre-done --shell-check [PROJECT_ROOT]", file=sys.stderr)
             return 2
         root = Path(argv[1]) if len(argv) == 2 else Path.cwd()
         if not root.is_dir():
@@ -1342,7 +1342,14 @@ def main(argv: list[str]) -> int:
         return _shell_check_main(root)
     paths = [arg for arg in argv if not arg.startswith("--")]
     if len(paths) != 1 or any(arg not in {"--json"} for arg in argv if arg.startswith("--")):
-        print("usage: pre_done_review.py REPORT.md [--json]", file=sys.stderr)
+        print(
+            "usage: tool.py pre-done REPORT.md [--json]\n"
+            "       tool.py pre-done --gate OBS.json [--deliverable-root PATH ...]\n"
+            "       tool.py pre-done --efficiency [PROJECT_ROOT] [--run-affected-shards] [--latency]\n"
+            "       tool.py pre-done --shell-check [PROJECT_ROOT]\n"
+            "note: pre-done takes REPORT.md (or --efficiency/--shell-check PROJECT_ROOT), not --project DIR.",
+            file=sys.stderr,
+        )
         return 2
     path = Path(paths[0])
     if not path.is_file():

@@ -1222,11 +1222,19 @@ def _validate_commit_sha(commit: str) -> str:
     if re.fullmatch(r"[0-9a-f]{1,40}", value) is None:
         raise ValueError(f"invalid user-layer commit sha: {value!r}")
     return value
+def _is_link_or_reparse(path: Path) -> bool:
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400))
 def _checked_payload_dir(data: Path, commit: str) -> Path:
     sha = _validate_commit_sha(commit)
     root = data / "payload"
+    if _is_link_or_reparse(root):
+        raise ValueError(f"refusing symlink payload root: {root}")
     target = root / sha
-    if target.is_symlink() or getattr(target, "is_junction", lambda: False)():
+    if _is_link_or_reparse(target):
         raise ValueError(f"refusing symlink payload directory: {target}")
     if not target.resolve().is_relative_to(root.resolve()):
         raise ValueError(f"payload path escapes payload root: {target}")
@@ -1314,12 +1322,33 @@ def install_user_layer(
             raise HookProbeError(f"hook probe failed: {probe_result.get('detail', 'unknown')}")
         if "probedAt" not in probe_result:
             probe_result["probedAt"] = time.time()
-    if not payload.exists():
-        stage_payload.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(stage_payload, payload)
-    else:
-        _copy_payload(stage_payload, payload)
+    try:
+        if _is_link_or_reparse(payload_root):
+            raise OSError(f"refusing symlink or junction payload root: {payload_root}")
+        try:
+            st_payload = os.lstat(payload)
+        except FileNotFoundError:
+            st_payload = None
+        if st_payload is not None and (
+            stat.S_ISLNK(st_payload.st_mode)
+            or bool(getattr(st_payload, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400))
+            or not stat.S_ISDIR(st_payload.st_mode)
+        ):
+            raise OSError(f"refusing symlink, junction, or non-directory user payload target: {payload}")
+        if st_payload is None:
+            stage_payload.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(stage_payload, payload)
+        else:
+            for dpath, dnames, fnames in os.walk(payload, followlinks=False):
+                dp = Path(dpath)
+                for name in (*dnames, *fnames):
+                    if _is_link_or_reparse(dp / name):
+                        raise OSError(f"refusing symlink or junction inside user payload target: {dp / name}")
+            _copy_payload(stage_payload, payload)
+            shutil.rmtree(stage_payload, ignore_errors=True)
+    except BaseException:
         shutil.rmtree(stage_payload, ignore_errors=True)
+        raise
     launch, current_tool = write_current_forwarders(data)
     shim = _write_shim(data)
     _heal_stale_local_cli_stub(shim)

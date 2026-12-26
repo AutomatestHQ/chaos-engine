@@ -2368,6 +2368,8 @@ def pull_request_merge_target(command: str) -> str | object | None:
     pull request for the current branch. ``_UNREADABLE_MERGE`` means a merge
     is present but its target cannot be isolated, so the caller fails closed.
     """
+    if "<<" in command and ("\n" in command or "\r" in command) and "_strip_safe_gh_data_heredocs" in globals():
+        command = _strip_safe_gh_data_heredocs(command)
     cleaned = _strip_shell_redirections(command) if "_strip_shell_redirections" in globals() else command
     parsed = shell_tokens(cleaned)
     if not parsed:

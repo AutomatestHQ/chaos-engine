@@ -14,11 +14,11 @@
     },
     {
       "path": "lockup-light.svg",
-      "sha256": "a115f4e765f8e0c40ca8252e0461ab1d78ab214b703c83d490e51407d07fef44"
+      "sha256": "7aa93986c9a2dce1c8bccabde2f093960dbcc7d658bca87dbe01e62e362ce94e"
     },
     {
       "path": "lockup-dark.svg",
-      "sha256": "b9aa4fe01af8d3bd1e7ef516e6e7ad3fadabd9d4b390743a6b1d65403d8db66b"
+      "sha256": "602af6186b1399768f79eb35d4c48697ef5eef986a4d8b17af23469f2c72ae52"
     },
     {
       "path": "palette.json",
