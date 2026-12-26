@@ -1,22 +1,16 @@
 """#139: evidence-close a nightly tracker when the cause is already on main."""
 from __future__ import annotations
-import importlib.util
 import re
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, references_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 SHA = "a40ede0b368ddff9d2fda803968708ecb7322a28"
 RUN = "https://github.com/example/widgets/actions/runs/44833666425"
 def _load():
-    path = runtime_root(ROOT) / "harness_mindset.py"
-    spec = importlib.util.spec_from_file_location("ce_mindset_139", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+ path = runtime_root(ROOT) / 'harness_mindset.py'; return load_mod('ce_mindset_139', path, register=False)
 class _Result:
     def __init__(self) -> None:
         self.returncode = 0

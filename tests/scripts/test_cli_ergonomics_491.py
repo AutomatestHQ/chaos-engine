@@ -6,6 +6,7 @@ import sys
 import unittest
 from pathlib import Path
 from unittest import mock
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 _HARNESS=ROOT/"harness"
 if _HARNESS.is_dir()and str(_HARNESS)not in sys.path:
@@ -15,15 +16,8 @@ def _repo_path(relative:str)->Path:
  if relative.startswith("runtime/"):
   return runtime_root(ROOT)/relative.removeprefix("runtime/")
  return ROOT/relative
-def _load(name:str,relative:str):
- path=_repo_path(relative)
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"unable to load {path}")
- module=importlib.util.module_from_spec(spec)
- sys.modules[name]=module
- spec.loader.exec_module(module)
- return module
+def _load(name: str, relative: str):
+ path = _repo_path(relative); return load_mod(name, path)
 UUID_RE=re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 FAKE_UUID="a"*8+"-"+"b"*4+"-"+"c"*4+"-"+"d"*4+"-"+"e"*12
 def _load_parts(name:str,parts:list[str]):

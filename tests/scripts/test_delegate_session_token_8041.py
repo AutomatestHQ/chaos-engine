@@ -1,6 +1,5 @@
 """A worktree hook adopt must copy session_token_usage.py or every tool call is blocked."""
 from __future__ import annotations
-import importlib.util
 import json
 import shutil
 import sys

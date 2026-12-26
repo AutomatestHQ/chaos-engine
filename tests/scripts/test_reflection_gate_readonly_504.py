@@ -1,6 +1,5 @@
 """Issue 504/508: verify _skip_git_global_options fix, branch flags, guard_parts/02.py condition, and reflection gate."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import re

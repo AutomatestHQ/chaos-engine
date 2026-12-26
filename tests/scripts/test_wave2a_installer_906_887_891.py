@@ -1,6 +1,5 @@
 """Wave 2A (#887, #891 S3, #892 W2, #906) regression and boundary tests."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess

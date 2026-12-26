@@ -1,6 +1,5 @@
 """Regression tests for Wave 2 Lane 2C (#881, #880, #879)."""
 from __future__ import annotations
-import importlib.util
 import sys
 import unittest
 from pathlib import Path

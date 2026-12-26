@@ -1,10 +1,10 @@
 """Issue #241: L92 stale harness checkout drift and rollback plugin reconciliation."""
 from __future__ import annotations
-import importlib.util
 import json
 import subprocess
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD=tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
@@ -13,13 +13,7 @@ ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import installer_entry # noqa: E402
-def _load_install():
- spec=importlib.util.spec_from_file_location("ce_install_241",installer_entry(ROOT,"install.py"))
- module=importlib.util.module_from_spec(spec)
- if spec.loader is None:
-  raise RuntimeError("install.py has no loader")
- spec.loader.exec_module(module)
- return module
+def _load_install(): return load_mod('ce_install_241', installer_entry(ROOT, 'install.py'), register=False)
 INSTALL=_load_install()
 def _git(repo:Path,*args:str)->str:
  completed=subprocess.run(["git","-C",str(repo),"-c","user.email=test@example.com","-c","user.name=Test User",*args,],check=True,capture_output=True,text=True)

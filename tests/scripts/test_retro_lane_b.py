@@ -3,12 +3,12 @@ retro_cli quiet mode, session_scratch pending persistence, and reflection->retro
 """
 from __future__ import annotations
 import contextlib
-import importlib.util
 import io
 import json
 import os
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import threading
 import unittest
@@ -336,9 +336,7 @@ class AdversarialRetroLockTests(unittest.TestCase):
     from pathlib import Path
     import importlib.util as _ilu
     def _load_mod(name, path):
-      spec = _ilu.spec_from_file_location(name, str(Path(path).resolve()))
-      mod = _ilu.module_from_spec(spec)
-      spec.loader.exec_module(mod)
+      mod = load_mod(name, str(Path(path).resolve()), register=False)
       return mod
     aio = _load_mod("ce_adv_aio", Path("harness/runtime/atomic_io.py"))
     rl = _load_mod("ce_adv_rl", Path("harness/runtime/retro_ledger.py"))

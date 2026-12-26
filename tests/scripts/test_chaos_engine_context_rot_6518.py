@@ -1,7 +1,6 @@
 """#6518: context over the module budget is rot; compaction must shrink it."""
 from __future__ import annotations
 import contextlib
-import importlib.util
 import io
 import json
 import pathlib

@@ -1,21 +1,15 @@
 """The #129 URL-cap rule and the recorded anonymous measurement."""
 from __future__ import annotations
-import importlib.util
 import json
 import urllib.parse
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import evals_experiments_root  # noqa: E402
 _EXPERIMENTS = evals_experiments_root(ROOT)
 MEASURE = _EXPERIMENTS / "installer-url-cap" / "measure.py"
 RESULTS = _EXPERIMENTS / "installer-url-cap" / "results.json"
-def load_measure():
-    spec = importlib.util.spec_from_file_location("ce_installer_url_cap", MEASURE)
-    if spec is None or spec.loader is None:
-        raise ImportError(MEASURE)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def load_measure(): return load_mod('ce_installer_url_cap', MEASURE, register=False)
 def test_probe_url_has_the_requested_length():
     measure = load_measure()
     url = measure.issues_new_url(6973)

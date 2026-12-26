@@ -1,6 +1,5 @@
 """Canonical docs/brand/brand-manifest.json and self-review integrity tests (#860)."""
 from __future__ import annotations
-import importlib.util
 import json
 import shutil
 import sys

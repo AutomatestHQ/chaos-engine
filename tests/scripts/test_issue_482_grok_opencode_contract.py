@@ -10,6 +10,7 @@ import os
 import subprocess  # nosec B404
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import threading
 import unittest
@@ -35,21 +36,9 @@ _SKILLS_ROOT = skills_root(ROOT)
 _DISPATCH_PATH = _SKILLS_ROOT / "local-agency/scripts/dispatch.py"
 _DELEGATE_PATH = _SKILLS_ROOT / "local-agency/scripts/delegate.py"
 def _load_dispatch() -> importlib.util.ModuleType:
- spec = importlib.util.spec_from_file_location("ce_dispatch_482", _DISPATCH_PATH)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {_DISPATCH_PATH}")
- mod = importlib.util.module_from_spec(spec)
- sys.modules["ce_dispatch_482"] = mod
- spec.loader.exec_module(mod)
+ mod = load_mod('ce_dispatch_482', _DISPATCH_PATH)
  return mod
-def _load_delegate() -> importlib.util.ModuleType:
- spec = importlib.util.spec_from_file_location("ce_delegate_482", _DELEGATE_PATH)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {_DELEGATE_PATH}")
- mod = importlib.util.module_from_spec(spec)
- sys.modules["ce_delegate_482"] = mod
- spec.loader.exec_module(mod)
- return mod
+def _load_delegate(): return load_mod('ce_delegate_482', _DELEGATE_PATH)
 class TestDetectWriters(unittest.TestCase):
  def test_detect_writers_absent(self):
   dispatch = _load_dispatch()

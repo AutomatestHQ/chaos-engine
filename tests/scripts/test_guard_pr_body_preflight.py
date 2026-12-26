@@ -1,16 +1,12 @@
 """#6986: gh pr create/edit bodies are checked for the riskiest-assumption section."""
 from __future__ import annotations
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
-def _load_guard():
-    spec = importlib.util.spec_from_file_location("ce_guard_6986", hooks_root(ROOT) / "guard.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def _load_guard(): return load_mod('ce_guard_6986', hooks_root(ROOT) / 'guard.py', register=False)
 class PrBodyPreflightTest(unittest.TestCase):
     def setUp(self) -> None:
         self.guard = _load_guard()

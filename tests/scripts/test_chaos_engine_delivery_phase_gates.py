@@ -1,6 +1,5 @@
 """Delivery phase gates + opt-in research-before-mutation (#5583)."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess  # nosec B404 - fixed interpreter and hook.
@@ -9,6 +8,7 @@ import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, references_root  # noqa: E402
 DOC = references_root(ROOT) / "work-github-playbook.md"
@@ -17,10 +17,7 @@ def load_module(name: str, relative: str):
   path = hooks_root(ROOT) / relative.removeprefix("hooks/")
  else:
   path = ROOT / relative
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- sys.modules[spec.name] = module
- spec.loader.exec_module(module)
+ module = load_mod(name, path)
  return module
 class DeliveryPhaseGatesTests(unittest.TestCase):
  @classmethod
@@ -110,12 +107,8 @@ class DeliveryPhaseGatesTests(unittest.TestCase):
    self.assertTrue("Reflection required" in refused or "operation boundary" in folded or "architect escalation active" in folded, refused, )
  def test_reflection_receipt_cwd_and_quoted_cd(self):
   import importlib.util
-  spec = importlib.util.spec_from_file_location("ce_guard_cwd", hooks_root(ROOT) / "guard.py")
-  guard = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(guard)
-  spec2 = importlib.util.spec_from_file_location("ce_arch_cwd", ROOT / "harness/runtime/architect_intake.py")
-  arch = importlib.util.module_from_spec(spec2)
-  spec2.loader.exec_module(arch)
+  guard = load_mod('ce_guard_cwd', hooks_root(ROOT) / 'guard.py', register=False)
+  arch = load_mod('ce_arch_cwd', ROOT / 'harness/runtime/architect_intake.py', register=False)
   self.assertEqual("receipt", guard.reflection_recovery("python3 hooks/reflection.py receipt --session-id s1", cwd=hooks_root(ROOT).parent))
   self.assertIsNotNone(arch._REFLECTION_RECEIPT.match('cd "my repo" && python3 -u -B hooks/reflection.py receipt --session-id s1'))
 if __name__ == "__main__":

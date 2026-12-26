@@ -1,6 +1,5 @@
 """Standalone self-improve skill — activation + learning.py wrap (#5613)."""
 from __future__ import annotations
-import importlib.util
 import sys
 import tempfile
 import unittest
@@ -38,7 +37,7 @@ UPSTREAM=skills_root(ROOT)/"self-improve/UPSTREAM.md"
 LICENSE=skills_root(ROOT)/"self-improve/LICENSE"
 NOTICES=ROOT/"THIRD_PARTY_NOTICES.md"
 LEARNING=runtime_root(ROOT)/"learning.py"
-from tests.support.io_helpers import load_path_mod as load
+from tests.support.io_helpers import load_path_mod as load, load_mod
 class SelfImproveSkillTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
@@ -169,18 +168,14 @@ class SelfImproveSkillTests(unittest.TestCase):
 def test_awaiting_approval_non_empty_draft_no_errors():
  """A ## Enhancements block whose only bullet is awaiting approval: plus a draft returns no errors."""
  _PATH=runtime_root(ROOT)/"enhancement_disposition.py"
- _spec=importlib.util.spec_from_file_location("enhancement_disposition",_PATH)
- _mod=importlib.util.module_from_spec(_spec)
- _spec.loader.exec_module(_mod)
+ _mod = load_mod('enhancement_disposition', _PATH, register=False)
  enhancement_errors=_mod.enhancement_errors
  note = f"# Retrospective\n\n## Enhancements\n\n- awaiting approval: initial notes"
  assert enhancement_errors(note)==[]
 def test_awaiting_approval_empty_draft_error_names_draft():
  """awaiting approval: with an empty draft returns an error that names the draft."""
  _PATH=runtime_root(ROOT)/"enhancement_disposition.py"
- _spec=importlib.util.spec_from_file_location("enhancement_disposition",_PATH)
- _mod=importlib.util.module_from_spec(_spec)
- _spec.loader.exec_module(_mod)
+ _mod = load_mod('enhancement_disposition', _PATH, register=False)
  enhancement_errors=_mod.enhancement_errors
  note = f"# Retrospective\n\n## Enhancements\n\n- awaiting approval:"
  errs=enhancement_errors(note)
@@ -189,9 +184,7 @@ def test_awaiting_approval_empty_draft_error_names_draft():
 def test_nothing_actionable_with_draft_bullet_error():
  """nothing actionable together with that draft bullet returns an error."""
  _PATH=runtime_root(ROOT)/"enhancement_disposition.py"
- _spec=importlib.util.spec_from_file_location("enhancement_disposition",_PATH)
- _mod=importlib.util.module_from_spec(_spec)
- _spec.loader.exec_module(_mod)
+ _mod = load_mod('enhancement_disposition', _PATH, register=False)
  enhancement_errors=_mod.enhancement_errors
  note = f"# Retrospective\n\n## Enhancements\n\nnothing actionable\n- awaiting approval: draft"
  errs=enhancement_errors(note)
@@ -200,18 +193,14 @@ def test_nothing_actionable_with_draft_bullet_error():
 def test_nothing_actionable_inside_awaiting_approval_draft_no_errors():
  """A ## Enhancements block whose only bullet is awaiting approval: say nothing actionable in the draft returns no errors."""
  _PATH=runtime_root(ROOT)/"enhancement_disposition.py"
- _spec=importlib.util.spec_from_file_location("enhancement_disposition",_PATH)
- _mod=importlib.util.module_from_spec(_spec)
- _spec.loader.exec_module(_mod)
+ _mod = load_mod('enhancement_disposition', _PATH, register=False)
  enhancement_errors=_mod.enhancement_errors
  note = f"# Retrospective\n\n## Enhancements\n\n- awaiting approval: say nothing actionable in the draft"
  assert enhancement_errors(note)==[]
 def test_tracked_without_url_error():
  """tracked: without a GitHub URL returns an error."""
  _PATH=runtime_root(ROOT)/"enhancement_disposition.py"
- _spec=importlib.util.spec_from_file_location("enhancement_disposition",_PATH)
- _mod=importlib.util.module_from_spec(_spec)
- _spec.loader.exec_module(_mod)
+ _mod = load_mod('enhancement_disposition', _PATH, register=False)
  enhancement_errors=_mod.enhancement_errors
  note = f"# Retrospective\n\n## Enhancements\n\n- tracked: memory leak in parser"
  errs=enhancement_errors(note)

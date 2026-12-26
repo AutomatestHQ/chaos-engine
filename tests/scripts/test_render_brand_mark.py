@@ -1,6 +1,5 @@
 """Scan of the Caliber v2.0 (caliber-v1) ChaosEngine symbol, 5-tier HiDPI engine, and CI validator (#1270)."""
 from __future__ import annotations
-import importlib.util
 import re
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]

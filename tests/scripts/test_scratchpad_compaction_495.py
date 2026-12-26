@@ -1,6 +1,5 @@
 """#495 REQ-4: Atomic Step-Boundary Scratchpad, Kill-Resume, OpenCode Compaction & Output Store."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import shutil

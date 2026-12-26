@@ -3,7 +3,6 @@ The older hook module is quarantined because it imports SHAFT-only
 ``scripts.agents``. These checks load the portable hooks directly.
 """
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess

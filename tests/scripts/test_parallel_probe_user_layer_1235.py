@@ -1,9 +1,10 @@
 """Tests for #1235: parallel user-layer hook probes, --fast doctor check, and stale plan watch retirement."""
 from __future__ import annotations
-import argparse, importlib.util, io, json, os, subprocess, sys, tempfile, threading, time, unittest
+import argparse, io, json, os, subprocess, sys, tempfile, threading, time, unittest
 from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 def _wt(p: Path, s: str) -> None: p.write_text(s, encoding="utf-8")
 ROOT = Path(__file__).resolve().parents[2]
@@ -14,11 +15,7 @@ from harness.runtime.repo_layout import installer_entry  # noqa: E402
 def _load_install():
   name = "ce_install_1235_test"
   if name in sys.modules: return sys.modules[name]
-  spec = importlib.util.spec_from_file_location(name, installer_entry(ROOT, "install.py"))
-  assert spec is not None and spec.loader is not None
-  mod = importlib.util.module_from_spec(spec)
-  sys.modules[name] = mod
-  spec.loader.exec_module(mod)
+  mod = load_mod(name, installer_entry(ROOT, 'install.py'))
   return mod
 INSTALL = _load_install()
 def _make_payload(root: Path, commit: str = "a" * 40) -> tuple[Path, Path]:

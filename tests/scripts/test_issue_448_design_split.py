@@ -1,17 +1,12 @@
 """Issue 448: design_qc and craft_qc are importable packages behind the old paths."""
 from __future__ import annotations
-import importlib.util
 import sys
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "addons" / "design-qc" / "scripts"
 def _load(name: str):
-    path = SCRIPTS / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+ path = SCRIPTS / f'{name}.py'; return load_mod(name, path)
 def test_design_qc_main_stays_on_the_facade() -> None:
     module = _load("design_qc")
     assert callable(module.main)

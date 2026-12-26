@@ -1,21 +1,15 @@
 """#469: do not move a gate until the failed step's log names it."""
 from __future__ import annotations
-import importlib.util
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "ceiling_raise.py"
 MISSING = "missing failed-step log: do not move a gate without a failed step naming it"
-def load():
- spec = importlib.util.spec_from_file_location("ceiling_raise_469", SCRIPT)
- if spec is None or spec.loader is None:
-  raise RuntimeError("ceiling_raise could not be loaded")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load(): return load_mod('ceiling_raise_469', SCRIPT, register=False)
 class GateEvidenceTest(unittest.TestCase):
  @classmethod
  def setUpClass(cls):

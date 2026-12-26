@@ -1,9 +1,8 @@
 """Wave-8 media & governance tests (#1218)."""
 import importlib.util as iu,unittest
 from pathlib import Path
-_S=iu.spec_from_file_location("v1218",Path(__file__).resolve().parents[2]/"harness/skills/security-audit/verify.py")
-assert _S and _S.loader
-V=iu.module_from_spec(_S);_S.loader.exec_module(V)
+from tests.support.io_helpers import load_mod
+V = load_mod('v1218', Path(__file__).resolve().parents[2] / 'harness/skills/security-audit/verify.py', register=False)
 class T(unittest.TestCase):
  def test_sc(self):
   b=V.scan_media_supply_chain({"LICENSE":"MIT\nNOASSERTION","a":"yt-dlp -U --cookies-from-browser chrome","b":"x.shadowRoot.q().click()","c":"npx hyperframes events","d":"mod-script-pipe","f.ttf":"","v.mp3":"elevenlabs"})

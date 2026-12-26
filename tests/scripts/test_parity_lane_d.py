@@ -1,13 +1,13 @@
 """Lane D regression tests: host parity, backstop git hooks, env registry, and installer."""
 from __future__ import annotations
 import ast
-import importlib.util
 import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 RUNTIME = HARNESS / "runtime"
@@ -16,11 +16,7 @@ def _load(name: str, path: Path):
  for extra in (str(HARNESS), str(RUNTIME), str(ROOT)):
   if extra not in sys.path:
    sys.path.insert(0, extra)
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec and spec.loader
- mod = importlib.util.module_from_spec(spec)
- sys.modules[name] = mod
- spec.loader.exec_module(mod)
+ mod = load_mod(name, path)
  return mod
 def test_install_options_hosts_and_addons_parity() -> None:
  opts = _load("ce_lane_d_install_options", RUNTIME / "install_options.py")

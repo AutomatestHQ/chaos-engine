@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT/"harness")not in sys.path:
  sys.path.insert(0,str(ROOT/"harness"))
@@ -323,11 +324,7 @@ encoding="utf-8",
   from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
   import threading
   v_path=ROOT/"harness/skills/local-runtimes/scripts/local-openai-compat/verify.py"
-  spec=importlib.util.spec_from_file_location("ce_lr_verify_1214",v_path)
-  assert spec and spec.loader
-  vmod=importlib.util.module_from_spec(spec)
-  sys.modules[spec.name]=vmod
-  spec.loader.exec_module(vmod)
+  vmod = load_mod('ce_lr_verify_1214', v_path)
   class _WireHandler(BaseHTTPRequestHandler):
    def log_message(self,fmt:str,*args:object)->None:
     return

@@ -1,11 +1,11 @@
 """Portable ChaosEngine core and project-profile contract tests (#4792)."""
-import importlib.util
 import json
 import re
 import unittest
 import xml.etree.ElementTree as ET # nosec B405
 from pathlib import Path
 import sys
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 _HARNESS=ROOT/"harness"
 if _HARNESS.is_dir()and str(_HARNESS)not in sys.path:
@@ -15,11 +15,7 @@ if str(ROOT)not in sys.path:
 from runtime.repo_layout import execution_workflows_corpus,harness_root,installer_entry,references_root,skills_root,vendor_root # noqa: E402
 from tests.support.io_helpers import _rt # noqa: E402
 CORE=ROOT
-INSTALLER_SPEC=importlib.util.spec_from_file_location("chaos_engine_installer_portable_core",installer_entry(CORE,"install.py"))
-if INSTALLER_SPEC is None or INSTALLER_SPEC.loader is None:
- raise RuntimeError("portable core tests could not load install.py")
-INSTALLER=importlib.util.module_from_spec(INSTALLER_SPEC)
-INSTALLER_SPEC.loader.exec_module(INSTALLER)
+INSTALLER = load_mod('chaos_engine_installer_portable_core', installer_entry(CORE, 'install.py'), register=False)
 CANONICAL_SKILL=skills_root(CORE)/"chaos-engine/SKILL.md"
 DELIVERY_CYCLE=references_root(CORE)/"delivery-cycle.md"
 LIFECYCLE_HOOKS=references_root(CORE)/"lifecycle-hooks.md"
@@ -448,9 +444,7 @@ cleanup_scopes.replace("Graphify, and MemPalace.","Graphify, and MemPalace. Grap
   imported={alias.name.split(".",1)[0]for node in tree.body if isinstance(node,(ast.Import,ast.ImportFrom))for alias in(node.names if isinstance(node,ast.Import)else[ast.alias(node.module or "",None)])}
   allowed={"__future__","argparse","json","os","platform","ctypes","subprocess","sys","pathlib",}
   self.assertTrue(imported<=allowed,imported-allowed)
-  spec=importlib.util.spec_from_file_location("probe_hardware",probe)
-  module=importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(module)
+  module = load_mod('probe_hardware', probe, register=False)
   gib=1024**3
   self.assertEqual("refuse",module.classify(ram_bytes=4*gib,gpu_bytes=None,os_name="Windows")["recommendation"],)
   self.assertEqual("small",module.classify(ram_bytes=12*gib,gpu_bytes=None,os_name="Linux")["recommendation"],)

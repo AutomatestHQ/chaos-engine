@@ -1,23 +1,17 @@
 #!/usr/bin/env python3
 """Wave-9 RDW9 (#1222): surface_qc 63-rule SARIF 2.1.0, hierarchical DESIGN.md, firewall & architect docs."""
 from __future__ import annotations
-import importlib.util
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 SURFACE_QC = ROOT / "addons" / "design-qc" / "scripts" / "surface_qc.py"
 DESIGN_QC = ROOT / "addons" / "design-qc" / "scripts" / "design_qc.py"
-def _load_surface():
- spec = importlib.util.spec_from_file_location("surface_qc_w9", SURFACE_QC)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- sys.modules[spec.name] = mod
- spec.loader.exec_module(mod)
- return mod
+def _load_surface(): return load_mod('surface_qc_w9', SURFACE_QC)
 CLEAN_HTML = (
  '<!doctype html><html lang="en"><head>'
  '<meta name="viewport" content="width=device-width, initial-scale=1">'

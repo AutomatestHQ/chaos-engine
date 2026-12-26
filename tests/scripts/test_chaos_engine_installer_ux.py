@@ -1,6 +1,5 @@
 from __future__ import annotations
 import sys
-import importlib.util
 import inspect
 import io
 import json
@@ -15,6 +14,7 @@ import urllib.parse
 import unittest
 import unittest.mock as mock
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 _HARNESS=ROOT/"harness"
 if _HARNESS.is_dir()and str(_HARNESS)not in sys.path:
@@ -2148,9 +2148,7 @@ class InstallerUxPolish594Test(unittest.TestCase):
   from unittest import mock
   import runtime.dependencies as dependencies
   from runtime.repo_layout import installer_entry
-  boot_spec=importlib.util.spec_from_file_location("ce_bootstrap_594",installer_entry(ROOT,"bootstrap.py"))
-  boot=importlib.util.module_from_spec(boot_spec)
-  boot_spec.loader.exec_module(boot)
+  boot = load_mod('ce_bootstrap_594', installer_entry(ROOT, 'bootstrap.py'), register=False)
   def visible_len(text:str)->int:
    plain,i="",0
    while i<len(text):

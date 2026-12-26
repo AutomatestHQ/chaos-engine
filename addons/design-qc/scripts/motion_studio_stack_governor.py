@@ -15,8 +15,10 @@ from dataclasses import dataclass
 import html
 import json
 import math
+import os
 from pathlib import Path
 import re
+import stat
 import sys
 import xml.etree.ElementTree as ET
 from typing import Any
@@ -292,6 +294,85 @@ def _strip_js_comments(text: str, *, blank_strings: bool = False) -> str:
     return "".join(out)
 
 
+def _extract_jsx_opening_tags(code: str) -> list[str]:
+    """Scan JSX opening tags (<Name ...>) outside JS strings/comments, respecting quotes and {braces}."""
+    tags: list[str] = []
+    n, i = len(code), 0
+    while i < n:
+        ch = code[i]
+        if ch in ('"', "'", "`"):
+            q, j = ch, i + 1
+            while j < n:
+                if code[j] == "\\":
+                    j += 2
+                    continue
+                if code[j] == q:
+                    j += 1
+                    break
+                j += 1
+            i = j
+            continue
+        if ch == "<" and i + 1 < n and code[i + 1].isupper():
+            j, brace, quote = i + 1, 0, ""
+            while j < n:
+                cj = code[j]
+                if quote:
+                    if cj == "\\":
+                        j += 2
+                        continue
+                    if cj == quote:
+                        quote = ""
+                elif cj in ('"', "'", "`"):
+                    quote = cj
+                elif cj == "{":
+                    brace += 1
+                elif cj == "}" and brace > 0:
+                    brace -= 1
+                elif cj == ">" and brace == 0:
+                    tags.append(code[i:j + 1])
+                    break
+                j += 1
+            i = j + 1
+            continue
+        i += 1
+    return tags
+
+
+def _tag_has_demand_frameloop(tag: str) -> bool:
+    """True only when tag has a top-level frameloop='demand' attribute (not inside another attr string)."""
+    n, i, brace, quote = len(tag), 1, 0, ""
+    while i < n and (tag[i].isalnum() or tag[i] in "_."):
+        i += 1
+    while i < n:
+        ch = tag[i]
+        if quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch in ('"', "'", "`"):
+            quote = ch
+            i += 1
+            continue
+        if ch == "{":
+            brace += 1
+            i += 1
+            continue
+        if ch == "}" and brace > 0:
+            brace -= 1
+            i += 1
+            continue
+        if brace == 0 and ch.isspace():
+            m = re.match(r"""\s+frameloop\s*=\s*(?:["']demand["']|\{\s*["']demand["']\s*\})""", tag[i:])
+            if m:
+                return True
+        i += 1
+    return False
+
+
 def audit_three_r3f_source(source_text: str, *, require_demand_frameloop: bool = True) -> StackAuditReport:
     raw = str(source_text or "")
     if len(raw.encode("utf-8")) > MAX_SOURCE_BYTES:
@@ -306,13 +387,12 @@ def audit_three_r3f_source(source_text: str, *, require_demand_frameloop: bool =
     for host in FORBIDDEN_REMOTE_3D_HOSTS:
         if host in low:
             violations.append(f"REMOTE_3D_CDN_FORBIDDEN:{host}")
-    canvas_tags = _CANVAS_TAG_RE.findall(stripped)
+    jsx_tags = _extract_jsx_opening_tags(stripped)
+    canvas_tags = [t for t in jsx_tags if re.match(r"<Canvas\b", t, re.IGNORECASE)]
     uses_frame = bool(re.search(r"\buseFrame\s*\(", code_only))
     if (canvas_tags or uses_frame) and require_demand_frameloop:
-        if canvas_tags:
-            demand_ok = all(re.search(r"""\bframeloop\s*=\s*["']demand["']""", tag) for tag in canvas_tags)
-        else:
-            demand_ok = bool(re.search(r"""\bframeloop\s*=\s*["']demand["']""", stripped))
+        targets = canvas_tags if canvas_tags else jsx_tags
+        demand_ok = bool(targets) and all(_tag_has_demand_frameloop(t) for t in targets) if canvas_tags else any(_tag_has_demand_frameloop(t) for t in targets)
         if not demand_ok:
             violations.append("R3F_FRAMELOOP_DEMAND_REQUIRED:headless/Remotion capture requires frameloop='demand'")
     if _GPU_CLASS_RE.search(code_only):
@@ -469,6 +549,33 @@ def _emit_report(rep: StackAuditReport) -> int:
     return 0 if rep.ok else 2
 
 
+def _read_cli_file(path: Path, max_bytes: int) -> str:
+    lst = os.lstat(str(path))
+    if not stat.S_ISREG(lst.st_mode):
+        raise PermissionError(f"Refusing non-regular or symlink file: {path}")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(str(path), flags)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or not os.path.samestat(lst, st):
+            raise PermissionError(f"Refusing non-regular or replaced file: {path}")
+        if st.st_size > max_bytes:
+            raise ValueError(f"File exceeds {max_bytes} byte cap: {path}")
+        chunks: list[bytes] = []
+        total = 0
+        while total <= max_bytes:
+            buf = os.read(fd, min(65536, max_bytes + 1 - total))
+            if not buf:
+                break
+            chunks.append(buf)
+            total += len(buf)
+        if total > max_bytes:
+            raise ValueError(f"File exceeds {max_bytes} byte cap: {path}")
+        return b"".join(chunks).decode("utf-8")
+    finally:
+        os.close(fd)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Motion Design Studio & YouTube Creator Stack Governor")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -489,12 +596,10 @@ def main(argv: list[str] | None = None) -> int:
         return _emit_report(audit_package_dependencies(args.packages, team_size=args.team_size))
     if args.cmd == "audit-creator":
         return _emit_report(audit_creator_action_plan(args.actions))
-    p = Path(args.file)
+    max_bytes = {"audit-three": MAX_SOURCE_BYTES, "audit-svg": MAX_SVG_BYTES, "audit-lottie": MAX_LOTTIE_BYTES}.get(args.cmd, MAX_SOURCE_BYTES)
     try:
-        if p.is_symlink():
-            raise PermissionError(f"Refusing symlink: {p}")
-        text = p.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as exc:
+        text = _read_cli_file(Path(args.file), max_bytes)
+    except (OSError, UnicodeError, ValueError) as exc:
         print(json.dumps({"ok": False, "violations": [f"FILE_READ_FAILED:{exc}"], "checked_packages": 0}))
         return 2
     if args.cmd == "audit-three":

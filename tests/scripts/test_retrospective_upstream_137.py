@@ -1,24 +1,18 @@
 """#137: a retrospective files one upstream harness issue, or cites the open one."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 REPO = "AutomatestHQ/chaos-engine"
 PROOF = "https://github.com/ShaftHQ/SHAFT_ENGINE/pull/8107"
 TEXT = "scan the surviving tip text for committed secrets"
 def _load(name: str):
-    path = runtime_root(ROOT) / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(f"ce_{name}_137", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+ path = runtime_root(ROOT) / f'{name}.py'; return load_mod(f'ce_{name}_137', path, register=False)
 class _Done:
     def __init__(self, stdout: str) -> None:
         self.returncode = 0

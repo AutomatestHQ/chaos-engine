@@ -1,6 +1,5 @@
 """Windows launcher spelling and two-line git text. No shell=True."""
 from __future__ import annotations
-import importlib.util
 import os
 import subprocess
 import tempfile

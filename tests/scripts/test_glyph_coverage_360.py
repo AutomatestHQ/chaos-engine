@@ -1,21 +1,16 @@
 """Issue 360: cmap coverage. Missing fontTools or font exits 2."""
 from __future__ import annotations
-import importlib.util
 import subprocess
 import sys
 import types
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "addons/design-qc/scripts/glyph_coverage.py"
 ARABIC = (ROOT / "tests/fixtures/design-413/glyph/arabic.txt").read_text(encoding="utf-8").strip()
 def _cli(*args: str) -> subprocess.CompletedProcess[str]:
  return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, check=False)
-def _load():
- spec = importlib.util.spec_from_file_location("glyph_coverage_360", SCRIPT)
- module = importlib.util.module_from_spec(spec)
- assert spec.loader is not None
- spec.loader.exec_module(module)
- return module
+def _load(): return load_mod('glyph_coverage_360', SCRIPT, register=False)
 def _install_fake(cmap_for) -> None:
  ttlib = types.ModuleType("fontTools.ttLib")
  class TTFont:

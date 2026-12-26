@@ -1,11 +1,11 @@
 """#170: tool.py maintain help must not install."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import subprocess
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD=tempfile.TemporaryDirectory
 import unittest
 import zipfile
@@ -14,11 +14,7 @@ from pathlib import Path
 from unittest import mock
 ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root,tool_entry # noqa: E402
-def load_tool():
- spec=importlib.util.spec_from_file_location("ce_tool_maintain_170",tool_entry(ROOT))
- module=importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load_tool(): return load_mod('ce_tool_maintain_170', tool_entry(ROOT), register=False)
 class MaintainHelpTest(unittest.TestCase):
  def setUp(self):
   self.tool=load_tool()
@@ -65,9 +61,7 @@ class EntryRefreshTest(unittest.TestCase):
   self.assertEqual([ROOT],seen)
  def test_default_branch_commit_fast_path_skips_git_for_symref_and_packed_refs(self):
   import importlib.util
-  spec=importlib.util.spec_from_file_location("stores_00",runtime_root(ROOT)/"stores_parts"/"00.py")
-  stores_00=importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(stores_00)
+  stores_00 = load_mod('stores_00', runtime_root(ROOT) / 'stores_parts' / '00.py', register=False)
   with _TD()as tmp:
    tmp=Path(tmp)
    git=tmp/".git"

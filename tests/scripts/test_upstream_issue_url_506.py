@@ -1,23 +1,15 @@
 """Verify #506: `tool.py issues` prints upstream harness issue URL and safe gh command."""
 from __future__ import annotations
-import importlib.util
 import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root,tool_entry # noqa: E402
 def _load_tool():
- """Load tool.py as a module and return it."""
- path=tool_entry(ROOT)
- spec=importlib.util.spec_from_file_location("ce_tool_506",path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"unable to load {path}")
- module=importlib.util.module_from_spec(spec)
- sys.modules["ce_tool_506"]=module
- spec.loader.exec_module(module)
- return module
+ path = tool_entry(ROOT); return load_mod('ce_tool_506', path)
 class SourceCheckoutTest(unittest.TestCase):
  """Test `tool.py issues` from a source checkout."""
  @classmethod

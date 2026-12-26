@@ -1,7 +1,6 @@
 """Test."""
 from __future__ import annotations
 import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -16,6 +15,7 @@ import threading
 import unittest.mock
 from pathlib import Path
 import pytest
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
@@ -30,13 +30,7 @@ CURSOR_UP = re.compile(r"\x1b\[\d+F")
 ANSI = re.compile(r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\)?)")
 LONG_DETAIL = ("the installer is fetching a very long dependency list with several " "package names and versions ") * 4
 SNAPSHOT_CASES = (("tty", 80, False, False, "success"), ("tty", 80, True, True, "success"), ("tty", 80, False, False, "failure"), ("tty", 80, True, True, "failure"), )
-def load_bootstrap():
- spec = importlib.util.spec_from_file_location("ce_bootstrap_snapshots", installer_entry(ROOT, "bootstrap.py"))
- if spec is None or spec.loader is None:
-  raise ImportError("cannot load bootstrap.py")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load_bootstrap(): return load_mod('ce_bootstrap_snapshots', installer_entry(ROOT, 'bootstrap.py'), register=False)
 BOOTSTRAP = load_bootstrap()
 class _Clock:
  def __init__(self) -> None:
@@ -319,10 +313,7 @@ def test_no_color_tty_redraws_in_place(tmp_path):
   assert code in {"0", "1", "2", "22"}, code
 def test_plan_prints_bare_tool_names_on_stderr():
  """Test."""
- spec = importlib.util.spec_from_file_location("ce_prerequisites_snapshots", runtime_root(ROOT) / "prerequisites.py")
- module = importlib.util.module_from_spec(spec)
- assert spec is not None and spec.loader is not None
- spec.loader.exec_module(module)
+ module = load_mod('ce_prerequisites_snapshots', runtime_root(ROOT) / 'prerequisites.py', register=False)
  with tempfile.TemporaryDirectory() as tmp:
   project = Path(tmp)
   git_dir = project / ".git"

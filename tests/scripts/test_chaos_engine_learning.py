@@ -1,10 +1,10 @@
 """Privacy-safe portable ChaosEngine learning tests (#4796)."""
 from __future__ import annotations
-import importlib.util
 import json
 import subprocess  # nosec B404 - tests spawn fixed interpreters for lock fixtures.
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import threading
 import unittest
@@ -14,13 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 LEARNING = runtime_root(ROOT) / "learning.py"
-def load():
-  specification = importlib.util.spec_from_file_location("chaos_engine_learning", LEARNING)
-  if specification is None or specification.loader is None:
-    raise RuntimeError("learning controller test module could not be loaded")
-  module = importlib.util.module_from_spec(specification)
-  specification.loader.exec_module(module)
-  return module
+def load(): return load_mod('chaos_engine_learning', LEARNING, register=False)
 class ChaosEngineLearningTest(unittest.TestCase):
   def test_learning_lock_closes_descriptor_when_stream_creation_fails(self):
     module = load()
@@ -395,9 +389,7 @@ class Learning5852ProvenanceTests(unittest.TestCase):
   """Consolidated #5852 memory provenance accept & direct memory write denial."""
   def test_note_gate_and_guard_memory_write_denial(self):
     from runtime.repo_layout import hooks_root, runtime_root
-    spec_p = importlib.util.spec_from_file_location("ce_memory_provenance_5852", runtime_root(ROOT) / "memory_provenance.py")
-    prov = importlib.util.module_from_spec(spec_p)
-    spec_p.loader.exec_module(prov)
+    prov = load_mod('ce_memory_provenance_5852', runtime_root(ROOT) / 'memory_provenance.py', register=False)
     self.assertEqual({"ok": True, "rejected": False, "reasons": []}, prov.accept_memory_note("A reusable lesson stays local until the owner records it."))
     caused = prov.accept_memory_note("The root cause is a missing gate.")
     self.assertTrue(not caused["ok"] and caused["rejected"] and "cause-without-hypothesis-or-verified" in caused["reasons"])
@@ -406,10 +398,7 @@ class Learning5852ProvenanceTests(unittest.TestCase):
     self.assertEqual(("trusted", "owner"), (prov.stamp_fields(origin="owner")["trust"], prov.stamp_fields(origin="owner")["origin"]))
     with self.assertRaises(ValueError):
       prov.stamp_fields(origin="web", trust="trusted")
-    spec_g = importlib.util.spec_from_file_location("ce_guard_memory_5852", hooks_root(ROOT) / "guard.py")
-    guard = importlib.util.module_from_spec(spec_g)
-    sys.modules[spec_g.name] = guard
-    spec_g.loader.exec_module(guard)
+    guard = load_mod('ce_guard_memory_5852', hooks_root(ROOT) / 'guard.py')
     base = {"hook_event_name": "PreToolUse", "cwd": str(ROOT)}
     with mock.patch.object(guard, "_record_denial_with_significance"), mock.patch.object(guard, "_run_event", return_value=0) as rest:
       for tn, ti in (("Write", {"file_path": ".memory/notes/hand.md", "content": "x"}), ("Edit", {"file_path": ".memory/notes/hand.md", "old_string": "a", "new_string": "b"}), ("Bash", {"command": "echo x > .memory/notes/hand.md"}), ("Bash", {"command": "cp notes.md .memory/notes/hand.md"})):

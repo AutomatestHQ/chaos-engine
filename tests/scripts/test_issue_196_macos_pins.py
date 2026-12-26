@@ -1,6 +1,5 @@
 """Issue 196: MemPalace macOS x86_64 pin, and npm beside the managed Node."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import tempfile
@@ -8,18 +7,13 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import manifest_path, runtime_root  # noqa: E402
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 SPECIFICATION = manifest_path(ROOT, "dependencies.json")
 NODE_SPEC = {"schemaVersion": 3, "dependencies": {"node": {"executables": ["node", "npm", "npx"], "probe": ["node", "--version"], }}, }
-def load_controller():
- spec = importlib.util.spec_from_file_location("chaos_engine_dependencies", CONTROLLER)
- if spec is None or spec.loader is None:
-  raise RuntimeError("dependency controller test module could not be loaded")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load_controller(): return load_mod('chaos_engine_dependencies', CONTROLLER, register=False)
 def _python_pin(argv: list[str]) -> str:
  return argv[argv.index("--python") + 1]
 def _touch(path: Path) -> None:

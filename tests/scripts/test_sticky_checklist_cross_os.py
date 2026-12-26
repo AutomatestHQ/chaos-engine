@@ -1,10 +1,10 @@
 """Default-on sticky checklist: session plan, tool names, live projection, pane."""
 from __future__ import annotations
-import importlib.util
 import json
 import sys
 from pathlib import Path
 from unittest import mock
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
@@ -15,12 +15,7 @@ import plan_pane  # noqa: E402
 KERNEL = hooks_root(ROOT) / "kernel.py"
 MATCHERS = hooks_root(ROOT) / "matchers.json"
 def _kernel():
-    specification = importlib.util.spec_from_file_location("chaos_engine_kernel_sticky", KERNEL)
-    if specification is None or specification.loader is None:
-        raise RuntimeError("kernel module is unavailable")
-    module = importlib.util.module_from_spec(specification)
-    sys.modules[specification.name] = module
-    specification.loader.exec_module(module)
+    module = load_mod('chaos_engine_kernel_sticky', KERNEL)
     return module
 def _todos(title: str = "Ship") -> dict:
     return {"todos": [{"id": "s1", "content": title, "status": "pending"}, {"id": "s2", "content": "Next", "status": "pending"}]}

@@ -1,6 +1,5 @@
 """Issue 645 wave 1: epic briefs skip the free rung; post-report fixers are tier high."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import sys

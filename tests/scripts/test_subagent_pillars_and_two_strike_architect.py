@@ -1,6 +1,5 @@
 """#652: 5-pillar activation and the two-strike Architect escalation gate."""
 from __future__ import annotations
-import importlib.util
 import json
 import time
 from pathlib import Path

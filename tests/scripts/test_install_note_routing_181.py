@@ -1,6 +1,5 @@
 """Issue 181: internal notes stay off the TTY header and in the console log."""
 from __future__ import annotations
-import importlib.util
 import io
 import os
 import sqlite3

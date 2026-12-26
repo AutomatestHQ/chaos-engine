@@ -1,6 +1,6 @@
 """#1234: fail-closed gh pr merge strategy & auditable --admin receipt checks."""
 from __future__ import annotations
-import importlib.util,json,os,shutil,subprocess,sys,tempfile,unittest
+import json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 ROOT=Path(__file__).resolve().parents[2]

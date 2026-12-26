@@ -1,6 +1,5 @@
 """#8052 R1-R2: offline layout conformance and docs drift. No network. No model API."""
 from __future__ import annotations
-import importlib.util
 import json
 import shutil
 import tempfile

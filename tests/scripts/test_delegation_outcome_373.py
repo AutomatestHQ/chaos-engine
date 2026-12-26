@@ -1,7 +1,6 @@
 """Outcome ledger for a delegation receipt. The ledger records; it does not gate."""
 from __future__ import annotations
 import hashlib
-import importlib.util
 import io
 import json
 import sys

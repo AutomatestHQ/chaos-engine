@@ -6,7 +6,6 @@ import json
 import os
 import stat
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -44,8 +43,8 @@ def test_living_wiki_episode_index_and_mtime_stability(tmp_path: Path) -> None:
     assert r1["index"]["errors"] == []
     assert any(t["valid_to"] == "superseded" for t in r1["kg_triples"])
     note = Path(r1["note_path"])
-    mtime1 = note.stat().st_mtime_ns
-    time.sleep(0.02)
+    old_ns = note.stat().st_mtime_ns - 5_000_000_000
+    os.utime(note, ns=(old_ns, old_ns))
     r2 = m.ingest_episode(
         wiki,
         pillar="decisions",
@@ -60,7 +59,7 @@ def test_living_wiki_episode_index_and_mtime_stability(tmp_path: Path) -> None:
     )
     assert r2["changed"] is False
     assert r2["index"]["changed"] is False
-    assert note.stat().st_mtime_ns == mtime1
+    assert note.stat().st_mtime_ns == old_ns
     with pytest.raises(ValueError, match="Unsafe character"):
         m.ingest_episode(
             wiki, pillar="decisions", slug="bad", title="Bad", body="x",

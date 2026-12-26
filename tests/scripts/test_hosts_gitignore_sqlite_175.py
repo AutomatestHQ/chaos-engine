@@ -1,22 +1,16 @@
 """Managed gitignore host bytecode and external sqlite create race (#175, #178)."""
 from __future__ import annotations
-import importlib.util
 import sqlite3
 import subprocess  # nosec B404 - fixed Git acceptance commands.
 import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
-def load(name: str):
-    specification = importlib.util.spec_from_file_location(name, HOSTS)
-    if specification is None or specification.loader is None:
-        raise RuntimeError("host controller test module could not be loaded")
-    module = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(module)
-    return module
+def load(name: str): return load_mod(name, HOSTS, register=False)
 class ManagedGitignoreHostBytecodeTest(unittest.TestCase):
     def test_session_scratch_and_host_pycache_stay_ignored(self):
         module = load("chaos_engine_gitignore_session_scratch_175")

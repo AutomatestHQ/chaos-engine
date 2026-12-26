@@ -1,6 +1,5 @@
 """Test."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import tempfile
@@ -10,6 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from tests.scripts import test_chaos_engine_bootstrap as bootstrap_tests
 from runtime.repo_layout import ensure_import_path,installer_entry,runtime_root # noqa: E402
+from tests.support.io_helpers import load_mod
 COMMIT="3"*40
 SOURCE_SKILL=b"new core skill\n"
 INSTALLED_SKILL=b"old core skill\n"
@@ -157,9 +157,7 @@ class TestIssue461UpgradeDryRun(unittest.TestCase):
    self.assertFalse((alone/"runtime").exists())
    original=(json.dumps({"hooks":{"SessionStart":[{"command":"hooks/launch.py"}]}})+"\n").encode()
    project=_manifest_project(temporary,{".cursor/hooks.json":original,".chaos-engine/runtime/hook_surfaces.py":(runtime_root(root)/"hook_surfaces.py").read_bytes()})
-   spec=importlib.util.spec_from_file_location("ce_bootstrap_alone_461",bootstrap_path)
-   module=importlib.util.module_from_spec(spec)
-   spec.loader.exec_module(module)
+   module = load_mod('ce_bootstrap_alone_461', bootstrap_path, register=False)
    self.assertNotIn("runtime/hook_surfaces.py",_source_payload())
    res=_install_dry_run(self,project,hosts="claude",module=module)
    plans={str(r["path"]):r for r in res["plan"]}

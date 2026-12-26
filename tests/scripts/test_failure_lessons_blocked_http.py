@@ -1,7 +1,6 @@
 """Blocked HTTP URL, one-request retry, and sqlite close (#failure lessons)."""
 from __future__ import annotations
 import sys
-import importlib.util
 import io
 import json
 import sqlite3
@@ -13,6 +12,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -22,20 +22,8 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
 DEPENDENCIES = runtime_root(ROOT) / "dependencies.py"
 INSTALLER = installer_entry(ROOT, "install.py")
-def load_dependencies():
-    spec = importlib.util.spec_from_file_location("ce_failure_lesson_dependencies", DEPENDENCIES)
-    if spec is None or spec.loader is None:
-        raise RuntimeError("dependency controller could not be loaded")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-def load_installer():
-    spec = importlib.util.spec_from_file_location("ce_failure_lesson_installer", INSTALLER)
-    if spec is None or spec.loader is None:
-        raise RuntimeError("installer could not be loaded")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def load_dependencies(): return load_mod('ce_failure_lesson_dependencies', DEPENDENCIES, register=False)
+def load_installer(): return load_mod('ce_failure_lesson_installer', INSTALLER, register=False)
 def _http(url: str, code: int, reason: str, headers: dict[str, str] | None = None):
     return urllib.error.HTTPError(url, code, reason, headers or {}, None)
 class OpenWithRetryLessonTest(unittest.TestCase):

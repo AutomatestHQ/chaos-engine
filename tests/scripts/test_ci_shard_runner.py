@@ -6,14 +6,10 @@ import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "scripts/ci/run_test_shard.py"
-def load_runner():
- spec = importlib.util.spec_from_file_location("ce_run_test_shard", RUNNER)
- module = importlib.util.module_from_spec(spec)
- assert spec is not None and spec.loader is not None
- spec.loader.exec_module(module)
- return module
+def load_runner(): return load_mod('ce_run_test_shard', RUNNER, register=False)
 class CiShardRunnerTest(unittest.TestCase):
  @classmethod
  def setUpClass(cls):

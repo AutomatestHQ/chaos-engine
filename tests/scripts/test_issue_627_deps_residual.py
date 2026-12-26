@@ -1,6 +1,5 @@
 """Issue #627 residuals: SAC shims, policy degrade, uv sentinel, macOS, Linux."""
 from __future__ import annotations
-import importlib.util
 import os
 import subprocess
 import sys
@@ -8,18 +7,13 @@ import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import runtime_root  # noqa: E402
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
-def load_controller():
-    spec = importlib.util.spec_from_file_location("ce_issue_627_dependencies", CONTROLLER)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"could not load {CONTROLLER}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def load_controller(): return load_mod('ce_issue_627_dependencies', CONTROLLER, register=False)
 class ResidualDepsTest(unittest.TestCase):
     def setUp(self):
         self.module = load_controller()

@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
@@ -621,9 +622,7 @@ class TestHooksAndStores969(unittest.TestCase):
    self.assertNotIn("contract: branch=", ed.stdout)
    pp = subprocess.run([sys.executable, str(tool_py), "pre-pr", "--project", ".", "--help"], cwd=ROOT, capture_output=True, text=True, check=False)
    self.assertEqual(pp.returncode, 0, pp.stderr)
-   cell_spec = importlib.util.spec_from_file_location("ce_icc_999", ROOT / "scripts" / "ci" / "installer_contract_cell.py")
-   cell_mod = importlib.util.module_from_spec(cell_spec)
-   cell_spec.loader.exec_module(cell_mod)
+   cell_mod = load_mod('ce_icc_999', ROOT / 'scripts' / 'ci' / 'installer_contract_cell.py', register=False)
    m2 = (base / "shared-m2").resolve()
    prev_env = dict(cell_mod._FACTOR_ENV)
    try:

@@ -1,14 +1,10 @@
 """#625 SessionStart-only pane launch + #629 bidirectional hook dedupe burst."""
 from __future__ import annotations
-import importlib.util
 import tempfile
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
-def _load(name: str, relative: str):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "harness" / relative)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def _load(name: str, relative: str): return load_mod(name, ROOT / 'harness' / relative, register=False)
 def test_session_start_only_launches_plan_pane(monkeypatch, tmp_path):
     lifecycle = _load("ce_lifecycle_session_only", "hooks/lifecycle.py")
     seen = []

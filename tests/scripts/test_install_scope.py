@@ -6,20 +6,14 @@ import stat
 import subprocess
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD=tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
 ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root # noqa: E402
-def _load(name:str,path:Path):
- import importlib.util
- import sys
- spec=importlib.util.spec_from_file_location(name,path)
- module=importlib.util.module_from_spec(spec)
- sys.modules[name]=module
- spec.loader.exec_module(module)
- return module
+def _load(name: str, path: Path): return load_mod(name, path)
 LAYER=_load("user_layer_runtime",runtime_root(ROOT)/"user_layer.py")
 STORES=_load("user_layer_stores",runtime_root(ROOT)/"stores.py")
 class UserLayerTests(unittest.TestCase):
@@ -277,9 +271,7 @@ check=False,
     self.assertFalse((project/".chaos-engine-state").exists())
     guard_path=ROOT/"harness"/"hooks"/"guard.py"
     import importlib.util
-    spec=importlib.util.spec_from_file_location("_ce_guard_u",guard_path)
-    guard_mod=importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(guard_mod)
+    guard_mod = load_mod('_ce_guard_u', guard_path, register=False)
     self.assertTrue(guard_mod._is_project_tool_py(str(root/"data"/"current"/"tool.py"),project))
     self.assertTrue(guard_mod._is_project_tool_py(str(root/"data"/"payload"/("a"*40)/"tool.py"),project))
 if __name__=="__main__":

@@ -1,12 +1,12 @@
 """Tests for #857: U1-U11 upgrade safety, manifest/report, idempotent merges, and UX."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import sys
 from pathlib import Path
 from unittest import mock
 import pytest
+from tests.support.io_helpers import load_mod
 ROOT=Path(__file__).resolve().parents[2]
 HARNESS=ROOT/"harness"
 if str(HARNESS)not in sys.path:
@@ -15,13 +15,7 @@ if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
 from runtime import install_backup,setup_optimizer,upgrade_manifest,user_layer # noqa: E402
 import runtime.hosts as hosts # noqa: E402
-def _load_boot():
- spec=importlib.util.spec_from_file_location("ce_boot_upg_857",ROOT/"installer"/"bootstrap.py")
- assert spec is not None and spec.loader is not None
- mod=importlib.util.module_from_spec(spec)
- sys.modules["ce_boot_upg_857"]=mod
- spec.loader.exec_module(mod)
- return mod
+def _load_boot(): return load_mod('ce_boot_upg_857', ROOT / 'installer' / 'bootstrap.py')
 def _iso_env(monkeypatch,tmp_path:Path)->dict[str,Path]:
  home=tmp_path/"home"
  data=home/".local"/"share"/"chaos-engine"
@@ -227,11 +221,7 @@ def test_installer_upgrade_keeps_edits_by_default_and_legacy_synthesis(tmp_path,
  import importlib.util
  import io
  _iso_env(monkeypatch,tmp_path)
- spec=importlib.util.spec_from_file_location("ce_boot_upg_857",ROOT/"installer"/"bootstrap.py")
- assert spec is not None and spec.loader is not None
- boot=importlib.util.module_from_spec(spec)
- sys.modules["ce_boot_upg_857"]=boot
- spec.loader.exec_module(boot)
+ boot = load_mod('ce_boot_upg_857', ROOT / 'installer' / 'bootstrap.py')
  proj=tmp_path/"proj-upg"
  proj.mkdir()
  (proj/"package.json").write_text("{}\n",encoding="utf-8")

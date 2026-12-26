@@ -1,6 +1,5 @@
 """Test."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import os
@@ -13,6 +12,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
@@ -626,10 +626,7 @@ class WorkflowContractTest(unittest.TestCase):
   self.assertIn("/repos/arvindand/maven-tools-mcp/releases/latest", probe)
   self.assertNotIn("ghs_", probe)
  def _cell(self):
-  spec = importlib.util.spec_from_file_location("installer_contract_cell", CELL)
-  module = importlib.util.module_from_spec(spec)
-  assert spec.loader is not None
-  spec.loader.exec_module(module)
+  module = load_mod('installer_contract_cell', CELL, register=False)
   return module
  def test_json_factor_skips_the_pinned_installer_and_checks_this_checkout(self):
   cell = self._cell()
@@ -811,10 +808,7 @@ class SkillContractTest(unittest.TestCase):
   self.assertIn("needs-repair", unreleased)
   self.assertIn("installer-contract.yml", unreleased)
  def test_issue_709_pinned_tag_resolution_and_non_ancestor_core_commit_drift(self):
-  cell_spec = importlib.util.spec_from_file_location("ce_contract_cell_709", CELL)
-  cell = importlib.util.module_from_spec(cell_spec)
-  assert cell_spec and cell_spec.loader
-  cell_spec.loader.exec_module(cell)
+  cell = load_mod('ce_contract_cell_709', CELL, register=False)
   cell._RESOLVED_TAG = None
   fake_ls = subprocess.CompletedProcess(["git"], 0, "abc\trefs/tags/1.20261209.1\n", "")
   with mock.patch.object(cell.subprocess, "run", return_value=fake_ls):
@@ -858,10 +852,7 @@ class SkillContractTest(unittest.TestCase):
    self.assertEqual("", consumer_msg)
 class TestIssue737FastStoreRepair(unittest.TestCase):
  def test_repair_graphify_uses_fast_store_refresh_when_runtime_healthy_and_falls_back_when_unhealthy(self):
-  spec = importlib.util.spec_from_file_location("ce_install_737", ROOT / "installer" / "install.py")
-  assert spec and spec.loader
-  inst = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(inst)
+  inst = load_mod('ce_install_737', ROOT / 'installer' / 'install.py', register=False)
   with _TD() as td:
    proj = Path(td)
    target = proj / ".chaos-engine"
@@ -910,10 +901,7 @@ class TestIssue737FastStoreRepair(unittest.TestCase):
    self.assertEqual("account-reinstall", res_fallback["action"])
    fake_ctl.install_account_dependencies.assert_called_once()
  def test_retry_after_and_inline_tail_on_failure(self):
-  cell_spec = importlib.util.spec_from_file_location("ce_contract_cell_k3", CELL)
-  assert cell_spec is not None and cell_spec.loader is not None
-  cell = importlib.util.module_from_spec(cell_spec)
-  cell_spec.loader.exec_module(cell)
+  cell = load_mod('ce_contract_cell_k3', CELL, register=False)
   res_429 = subprocess.CompletedProcess(["mvn"], 1, "", "HTTP Status: 429\nRetry-After: 7\n")
   self.assertEqual(7, cell._retry_after_seconds(res_429))
   self.assertEqual(7, cell._retry_delay_seconds(res_429, 60))

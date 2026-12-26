@@ -137,7 +137,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_DRAFT_SKILL_PRS`|user|opt-in|`unset`|Set to 1, with…|[owner](../../harness/runtime/draft_skill_pr.py#L7)|
 |`CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL`|user|opt-in|`0`|When 1, true, y…|[owner](../../harness/runtime/plan_gate.py#L19)|
 |`CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT`|user|opt-in|`unset`|Set to a truthy…|[owner](../../harness/hooks/guard_parts/02.py#L1819)|
-|`CHAOS_ENGINE_EXECUTION_MODE`|user|opt-in|`single`|Delivery mode:…|[owner](../../harness/hooks/delegation_gate_parts/01.py#L390)|
+|`CHAOS_ENGINE_EXECUTION_MODE`|user|opt-in|`single`|Delivery mode:…|[owner](../../harness/hooks/delegation_gate_parts/01.py#L397)|
 |`CHAOS_ENGINE_EXTERNAL_BRAIN`|user|value|``|External shared…|[owner](../../harness/runtime/chaosbrain_heal.py#L684)|
 |`CHAOS_ENGINE_FILE_ISSUE`|user|value|`unset`|Set to 1 to ena…|[owner](../../installer/bootstrap_parts/00.py#L1458)|
 |`CHAOS_ENGINE_FORCE_PATH_DIRS`|user|opt-in|`unset`|Set to 1 to tre…|[owner](../../harness/hooks/launch.js#L246)|
@@ -254,7 +254,7 @@ Full text: [keywords](../reference/keywords.md).
 
 | Code | Meaning | Source |
 | --- | --- | --- |
-|`CE_CANCELLED`|Cancelled before finish.|[owner](../../harness/hooks/kernel_parts/00.py#L1534)|
+|`CE_CANCELLED`|Cancelled before finish.|[owner](../../harness/hooks/kernel_parts/00.py#L1542)|
 |`CE_CONFIG_INVALID`|Invalid config file.|[owner](../configuration.md#L15)|
 |`CE_CONFIG_REPLACE_FROM_FILE`|replace forbidden in co…|[owner](../configuration.md#L5)|
 |`CE_CONFIG_SECRET`|Secret key in config fi…|[owner](../configuration.md#L5)|
@@ -289,13 +289,13 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_RETRIEVE_DEGRADED`|Retrieve store degraded.|[owner](../../harness/runtime/overlay_match.py#L445)|
 |`CE_SCOPE_USER_UNSUPPORTED`|User scope unsupported.|[owner](../../installer/bootstrap_parts/05.py#L535)|
 |`CE_SCOPE_USER_WROTE_PROJECT`|User scope touched proj…|[owner](../../installer/install_parts/07.py#L1654)|
-|`CE_SESSION_MISSING_STOP`|Stop missing session id.|[owner](../../harness/hooks/kernel_parts/00.py#L1562)|
-|`CE_SESSION_REQUIRED`|Verified session requir…|[owner](../../harness/hooks/kernel_parts/00.py#L1552)|
-|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L1911)|
-|`CE_STOP_COMPLETE`|Stop passed all gates.|[owner](../../harness/hooks/kernel_parts/00.py#L1571)|
+|`CE_SESSION_MISSING_STOP`|Stop missing session id.|[owner](../../harness/hooks/kernel_parts/00.py#L1570)|
+|`CE_SESSION_REQUIRED`|Verified session requir…|[owner](../../harness/hooks/kernel_parts/00.py#L1560)|
+|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L1913)|
+|`CE_STOP_COMPLETE`|Stop passed all gates.|[owner](../../harness/hooks/kernel_parts/00.py#L1579)|
 |`CE_STOP_INCOMPLETE`|Stop gate incomplete.|[owner](../../harness/hooks/kernel_parts/01.py#L454)|
 |`CE_TERMINAL_REPLAY`|Replayed terminal event.|[owner](../../harness/hooks/kernel_parts/01.py#L373)|
-|`CE_TIMEOUT`|Hook timed out.|[owner](../../harness/hooks/kernel_parts/00.py#L1543)|
+|`CE_TIMEOUT`|Hook timed out.|[owner](../../harness/hooks/kernel_parts/00.py#L1551)|
 |`CE_UNKNOWN_EVENT`|Unknown hook event name.|[owner](../../harness/hooks/kernel_parts/01.py#L389)|
 |`CE_UNKNOWN_PHASE`|Unknown lifecycle phase.|[owner](../../harness/hooks/kernel_parts/01.py#L362)|
 |`CE_USER_CODEX_OVERRIDE`|Codex AGENTS.override a…|[owner](../../harness/runtime/user_layer.py#L1391)|

@@ -1,6 +1,5 @@
 """Two unchanged implement turns stop. Check-only turns do not count."""
 from __future__ import annotations
-import importlib.util
 import sys
 from pathlib import Path
 import pytest

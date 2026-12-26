@@ -1,20 +1,14 @@
 """Historical Memory object rewrite (#5845)."""
 from __future__ import annotations
-import importlib.util
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import harness_root, runtime_root  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
-def load():
- spec = importlib.util.spec_from_file_location("hosts_memory_migrate_5845", HOSTS)
- if spec is None or spec.loader is None:
-  raise RuntimeError("memory migrate test module could not be loaded")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load(): return load_mod('hosts_memory_migrate_5845', HOSTS, register=False)
 def _write_minimal_store(project: Path, obj: dict) -> Path:
  memory = project / ".memory"
  (memory / "schema").mkdir(parents=True)

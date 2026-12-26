@@ -1,6 +1,5 @@
 """#831: Antigravity PLANNER_RESPONSE Stop close, non-filing finalizer, adopter pre-push."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess

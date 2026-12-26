@@ -234,8 +234,8 @@ def test_skill_only_diff_skips_installer_and_keeps_offline_job() -> None:
   assert "needs.offline-checks.outputs.core == 'true'" in ci
   assert "run_test_shard.py" in ci
 def test_tree_size_dead_modules_and_production_loader() -> None:
-  assert hygiene.SIZE_CAP == 15 * 1024 * 1024 + 5603 * 1024
-  assert hygiene.SIZE_CAP == 21466112
+  assert hygiene.SIZE_CAP == 15 * 1024 * 1024 + 5601 * 1024
+  assert hygiene.SIZE_CAP == 21464064
   assert hygiene.size_failures(ROOT) == []
   assert hygiene.dead_modules(ROOT) == []
   spec = importlib.util.spec_from_file_location("ce_tool_production", tool_entry(ROOT))
@@ -818,3 +818,33 @@ def test_bare_exec_module_flags_post_control_flow_bare_second_call(tmp_path: Pat
   )
   assert "harness/sample/early_raise.py:7:exec_module" in hygiene.bare_exec_module(tmp_path)
   assert hygiene.bare_exec_module(ROOT) == []
+
+
+def test_unresolved_conflicts_refuses_census(tmp_path: Path, capsys) -> None:
+  env = {k: v for k, v in os.environ.items() if k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}}
+  def _g(*args: str, check: bool = True):
+    return subprocess.run(["git", *args], check=check, capture_output=True, env=env)
+  _g("init", "-q", str(tmp_path))
+  _g("-C", str(tmp_path), "config", "user.email", "t@example.invalid")
+  _g("-C", str(tmp_path), "config", "user.name", "t")
+  f = tmp_path / "a.txt"
+  f.write_text("base\n", encoding="utf-8")
+  _g("-C", str(tmp_path), "add", "a.txt")
+  _g("-C", str(tmp_path), "commit", "-q", "-m", "base")
+  _g("-C", str(tmp_path), "checkout", "-q", "-b", "b1")
+  f.write_text("ours\n", encoding="utf-8")
+  _g("-C", str(tmp_path), "commit", "-q", "-am", "b1")
+  _g("-C", str(tmp_path), "checkout", "-q", "-")
+  f.write_text("theirs\n", encoding="utf-8")
+  _g("-C", str(tmp_path), "commit", "-q", "-am", "b2")
+  _g("-C", str(tmp_path), "merge", "b1", check=False)
+  assert hygiene.unresolved_conflicts(tmp_path) == ["a.txt"]
+  from unittest import mock
+  with mock.patch.dict(os.environ, {"GIT_DIR": str(tmp_path / "bogus"), "GIT_INDEX_FILE": str(tmp_path / "idx")}):
+    assert hygiene.unresolved_conflicts(tmp_path) == ["a.txt"]
+  with mock.patch.object(subprocess, "run", side_effect=OSError("no git")):
+    assert hygiene.unresolved_conflicts(tmp_path) == ["<git-ls-files-error:no git>"]
+  assert hygiene.main(["--root", str(tmp_path)]) == 1
+  out = capsys.readouterr().out
+  assert "unresolved_conflicts: a.txt" in out
+  assert "size_slack:" not in out

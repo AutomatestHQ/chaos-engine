@@ -1,12 +1,12 @@
 """Regression suite for hardening and ergonomics epic #848 (slices 1-7)."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
+from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
@@ -15,11 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def _load(name: str, path: Path):
  if str(ROOT / "harness") not in sys.path:
   sys.path.insert(0, str(ROOT / "harness"))
- spec = importlib.util.spec_from_file_location(name, path)
- assert spec is not None and spec.loader is not None
- mod = importlib.util.module_from_spec(spec)
- sys.modules[name] = mod
- spec.loader.exec_module(mod)
+ mod = load_mod(name, path)
  return mod
 class HardeningEpic848Tests(unittest.TestCase):
  def test_slice1_hook_lazy_and_standalone_pre_push_gate(self) -> None:

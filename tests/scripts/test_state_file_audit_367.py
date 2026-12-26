@@ -1,6 +1,5 @@
 """Corrupt or foreign review-round state cannot silently reset the gate (#367)."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import sys

@@ -1,12 +1,12 @@
 """Host parity #5698: one router, catalog, CLI-over-MCP, project-mode, hooks."""
 from __future__ import annotations
-import importlib.util
 import json
 import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -183,10 +183,7 @@ class HostParity5780AndMatrixTests(unittest.TestCase):
   import os
   from unittest import mock
   def _load(name: str, path: Path):
-   spec = importlib.util.spec_from_file_location(name, path)
-   mod = importlib.util.module_from_spec(spec)
-   sys.modules[spec.name] = mod
-   spec.loader.exec_module(mod)
+   mod = load_mod(name, path)
    return mod
   policy = _load("ce_mcp_policy_5780", runtime_root(ROOT) / "mcp_policy.py")
   learn = _load("ce_learn_traces_5780", runtime_root(ROOT) / "learn_traces.py")

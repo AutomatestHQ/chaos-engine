@@ -1,19 +1,15 @@
 """Latest Temurin with no binary for this platform yet falls back to the pinned runtime."""
-import importlib.util
 import json
 import sys
 import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase, mock
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import manifest_path, runtime_root  # noqa: E402
-def load():
-    spec = importlib.util.spec_from_file_location("ce_deps_java", runtime_root(ROOT) / "dependencies.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def load(): return load_mod('ce_deps_java', runtime_root(ROOT) / 'dependencies.py', register=False)
 def http(code):
     return urllib.error.HTTPError("u", code, "x", {}, None)
 class JavaPinnedFallbackTest(TestCase):

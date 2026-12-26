@@ -1,6 +1,5 @@
 """lint-brief is advisory. It does not change brief_ok and it does not block record."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import sys

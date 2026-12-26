@@ -1,6 +1,5 @@
 """Issue 576: local health, writer budget, duplicate tasks, read hints, store yield."""
 from __future__ import annotations
-import importlib.util
 import io
 import json
 import socket

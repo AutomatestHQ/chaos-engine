@@ -1,7 +1,6 @@
 """Wave 1B (#901, #902, #909 consumer/install, #910, #911) regression tests."""
 from __future__ import annotations
 import contextlib
-import importlib.util
 import io
 import json
 import os

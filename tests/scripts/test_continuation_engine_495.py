@@ -1,6 +1,5 @@
 """#495 REQ-5: Unified Anti-Premature-Stop Continuation Engine & Adapters."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import shutil

@@ -1,6 +1,5 @@
 """Issue 564: Codex marketplace source paths must exist beside each manifest."""
 from __future__ import annotations
-import importlib.util
 import json
 import ntpath
 import os
@@ -9,18 +8,13 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 from runtime.repo_layout import runtime_root
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 HOSTS = runtime_root(ROOT) / "hosts.py"
 PLUGIN_NAMES = ("chaos-engine", "caveman", "ponytail", "icm-architect")
 RESOLVE_ERROR = ("failed to resolve local marketplace source path: " "The system cannot find the file specified. (os error 2)")
 SOURCE = "./plugins/chaos-engine"
-def load_hosts():
- spec = importlib.util.spec_from_file_location("ce_hosts_issue_564", HOSTS)
- if spec is None or spec.loader is None:
-  raise RuntimeError("hosts.py could not be loaded")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+def load_hosts(): return load_mod('ce_hosts_issue_564', HOSTS, register=False)
 def windows_joined_dir(base: Path) -> Path:
  """Local directory for ntpath.normpath(ntpath.join(base, './plugins/chaos-engine'))."""
  windows = ntpath.normpath(ntpath.join(os.fspath(base), SOURCE))

@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 import pytest
 from runtime.repo_layout import ensure_import_path  # noqa: E402
+from tests.support.io_helpers import load_mod
 ensure_import_path(Path(__file__).resolve().parents[2])
 import runtime.explore as explore
 import runtime.user_overlay as user_overlay
@@ -18,9 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests" / "fixtures" / "explore"
 def _install_module():
  import importlib.util
- spec = importlib.util.spec_from_file_location("ce_explore_install", installer_entry(ROOT, "install.py"))
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
+ module = load_mod('ce_explore_install', installer_entry(ROOT, 'install.py'), register=False)
  return module
 def test_user_scope_honours_home_and_skeleton_is_create_only(tmp_path, monkeypatch):
  home = tmp_path / "home"
@@ -387,9 +386,7 @@ def test_host_table_and_docs_name_the_overlay():
 def test_tool_py_explore_and_retrieve_scope(tmp_path, monkeypatch):
  import importlib.util
  tool_path = tool_entry(ROOT)
- spec = importlib.util.spec_from_file_location("ce_tool_explore_465", tool_path)
- tool_mod = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(tool_mod)
+ tool_mod = load_mod('ce_tool_explore_465', tool_path, register=False)
  project = tmp_path / "proj"
  project.mkdir()
  code = tool_mod._dispatch_core(ROOT, "explore", ["lint", "--project", str(project)])

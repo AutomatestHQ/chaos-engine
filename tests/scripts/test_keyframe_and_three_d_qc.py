@@ -1,6 +1,6 @@
 """Unit tests for keyframe_qc.py (#1167) and three_d_qc.py (#1166)."""
 from __future__ import annotations
-import gzip, importlib.util, json, re, struct, subprocess, sys, tempfile, unittest
+import gzip, json, re, struct, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]

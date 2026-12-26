@@ -1,6 +1,5 @@
 """Issue 448 phase 1: prompt bytes, style card, delegate entry, architect intake."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import re
@@ -8,6 +7,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
@@ -37,9 +37,7 @@ def _load(name: str, relative: str):
  path = ROOT / relative
  if relative.startswith("runtime/"):
   path = runtime_root(ROOT) / relative.split("/", 1)[1]
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
+ module = load_mod(name, path, register=False)
  return module
 def _isolated_env(tmp: Path) -> dict[str, str]:
  env = os.environ.copy()
@@ -101,9 +99,7 @@ def _rendered(completed: subprocess.CompletedProcess[str]) -> str:
 def _entry_gate():
  module = getattr(_entry_gate, "mod", None)
  if module is None:
-  spec = importlib.util.spec_from_file_location("ce_entry_stamp_448", hooks_root(ROOT) / "entry_gate.py")
-  module = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(module)
+  module = load_mod('ce_entry_stamp_448', hooks_root(ROOT) / 'entry_gate.py', register=False)
   _entry_gate.mod = module
  return module
 def _stamp_entry(project: Path, session: str) -> None:

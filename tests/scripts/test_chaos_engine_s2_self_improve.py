@@ -1,6 +1,5 @@
 """Wave S2 (#5658/#5659): significance-filtered capture + SkillOpt compress audit."""
 from __future__ import annotations
-import importlib.util
 import json
 import os
 import subprocess
@@ -13,7 +12,7 @@ from runtime.repo_layout import hooks_root,references_root,runtime_root # noqa: 
 CATALOG=references_root(ROOT)/"zero-llm-catalog.md"
 SIG_DOC=references_root(ROOT)/"harness-learn.md"
 COMPRESS_DOC=references_root(ROOT)/"harness-learn.md"
-from tests.support.io_helpers import load_path_mod as load
+from tests.support.io_helpers import load_path_mod as load, load_mod
 class S2SelfImproveTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
@@ -121,9 +120,7 @@ class S2SelfImproveTests(unittest.TestCase):
    self.assertTrue(self.compress.audit_tree(project,skill="demo")["skills"][0]["score"]["overBudget"])
    self.assertTrue(self.compress.audit_tree(project)["frontmatterErrors"])
  def test_validate_skills_structural_addon_and_portable_router_982(self):
-  spec=importlib.util.spec_from_file_location("vs_982",ROOT/"scripts/ci/validate_skills.py")
-  vs=importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(vs)
+  vs = load_mod('vs_982', ROOT / 'scripts/ci/validate_skills.py', register=False)
   with tempfile.TemporaryDirectory()as td:
    root=Path(td)
    ad=root/"addons"/"demo"
