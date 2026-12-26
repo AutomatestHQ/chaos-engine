@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 import pytest
 ROOT = Path(__file__).resolve().parents[2]
-DS = ROOT / "addons/design-skills/scripts"
+DS = ROOT / "addons/design-qc/scripts"
 PKG = DS / "design_qc_pkg"
 def _load(path: Path, name: str):
  spec = importlib.util.spec_from_file_location(name, path)

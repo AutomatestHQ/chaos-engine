@@ -3,7 +3,7 @@
 These are on-demand rules with checks, adapted or referenced from
 reviewed resources. Load the matching D-card or craft card first, then
 one web-craft card. The licence verdicts are in
-[design resources](../research/design-resources-2026-10.md).
+[design resources](../../../design-qc/references/research/design-resources-2026-10.md).
 
 | Card | Use when |
 | --- | --- |

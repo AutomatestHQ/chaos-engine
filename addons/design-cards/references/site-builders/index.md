@@ -57,9 +57,9 @@ Always paste from the **build artifact** full file. After Save, run the headless
 | Live matrix receipt | `design_qc.py livecms <report.json>` |
 
 ### Scripts
-- Python gates (loaded by `design_qc.py`): [`hosted_cms_gates.py`](../../scripts/hosted_cms_gates.py)
-- Live header measure (Selenium): [`hosted_cms_live.py`](../../scripts/hosted_cms_live.py)
-- Hostile CSS fixture: [`hostile_cms_css.py`](../../scripts/hostile_cms_css.py)
+- Python gates (loaded by `design_qc.py`): [`hosted_cms_gates.py`](../../../design-qc/scripts/hosted_cms_gates.py)
+- Live header measure (Selenium): [`hosted_cms_live.py`](../../../design-qc/scripts/hosted_cms_live.py)
+- Hostile CSS fixture: [`hostile_cms_css.py`](../../../design-qc/scripts/hostile_cms_css.py)
 
 ---
 

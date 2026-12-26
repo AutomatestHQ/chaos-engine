@@ -144,7 +144,7 @@ class TestWave3Consolidation917(unittest.TestCase):
   for rel in (
    "harness/references/design-review-video-checklist.md",
    "harness/references/iterative-flow.md",
-   "addons/design-skills/references/craft/web-design.md",
+   "addons/design-cards/references/craft/web-design.md",
   ):
    text = (ROOT / rel).read_text(encoding="utf-8")
    self.assertIn("delivery-cycle.md", text, rel)

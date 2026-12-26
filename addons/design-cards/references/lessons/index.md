@@ -62,7 +62,7 @@ one lesson card.
 | [L82 memory dump own shard](#memory-dump-own-shard) | count_ok vs own shard; transcript required; CLI |
 | [L83 install download retry](#install-download-retry) | SSL EOF / GnuTLS retry + local-clone fallback |
 
-External resources and verdicts: [design resources](../research/design-resources-2026-10.md).
+External resources and verdicts: [design resources](../../../design-qc/references/research/design-resources-2026-10.md).
 Avatar QC not listed above (frozen-tail, wardrobe, likeness): [lesson index extension](#index-extension). Load one row.
 
 # Lesson card text
@@ -549,7 +549,7 @@ visible `[muted]` burn) leak what the cut was meant to hide.
 ## Related (phase-1 memory abstraction; see also `index-extension.md`)
 
 - [YouTube upload language order](#youtube-upload-language-order)
-- [Spoken-lock scope words](#spoken-lock-scope-words) → [`title_scope_gate.py`](../../scripts/title_scope_gate.py)
+- [Spoken-lock scope words](#spoken-lock-scope-words) → [`title_scope_gate.py`](../../../design-qc/scripts/title_scope_gate.py)
 - [Chrome follows title](#chrome-follows-title)
 - [LQ vs short dup](#lq-vs-short-dup)
 
@@ -1398,7 +1398,7 @@ A product embed must survive hosted-builder global type/colour and
 
 1. **Hostile injection before SIGN.** Inject global heading colour/font
    hijack, visible skip spoiler, and `img{width:100%}` (see
-   [`hostile_cms_css.py`](../../scripts/hostile_cms_css.py)).
+   [`hostile_cms_css.py`](../../../design-qc/scripts/hostile_cms_css.py)).
 2. **Near-white headings on dark.** `h1–h3` on dark surfaces compute
    relative luminance ≥ **0.85** (or RGB ≥ 230 each) under hostile CSS.
 3. **Identity squircle.** Light tile (near-white background) holds a dark
@@ -1530,7 +1530,7 @@ L63 uses ASS Style/Name containing `Human` or inline `human=true` via
 A continuous karaoke fragment inside a human cue (dur &lt; 0.8 s) shipped past
 SIGN; template fix followed. Gate makes the miss fail closed.
 
-Shared helper: [`human_cue.py`](../../scripts/human_cue.py).
+Shared helper: [`human_cue.py`](../../../design-qc/scripts/human_cue.py).
 
 <a id="less-css-grid-calc"></a>
 
@@ -1765,7 +1765,7 @@ Burned-in captions, hook lines or labels mix RTL and Latin. It extends
    true` → FAIL.
 8. **Reviewer briefs** must list these MG checks explicitly
    (`reviewer_brief_lists_mg_checks: true`).
-9. Gate: `craft_qc.py mggate <observations.json>` ([helper](../../scripts/motion_graphics_gate.py)).
+9. Gate: `craft_qc.py mggate <observations.json>` ([helper](../../../design-qc/scripts/motion_graphics_gate.py)).
 10. Missing observations / required keys / ASR → **FAIL** (fail-closed).
 
 ## L65 follow-ups + L73 (CE 2026.10.31.7)
@@ -2429,7 +2429,7 @@ Titling a cut that is ear-locked to a spoken answer frame (Q&A, long-form chapte
 1. Keep the **scope noun phrase** the speaker used (or clearly meant). Do not collapse to a shorter hypernym.
 2. Examples of keep → do-not-collapse: penetration testing → testing; test design → testing; agentic testing → testing; software engineering → engineering.
 3. Near-title similarity gates are **not** enough; scope is a separate check.
-4. Gate: [`title_scope_gate.py`](../../scripts/title_scope_gate.py) `check --title T --srt answer.srt` — every scope noun from the title must appear in the answer SRT topic text.
+4. Gate: [`title_scope_gate.py`](../../../design-qc/scripts/title_scope_gate.py) `check --title T --srt answer.srt` — every scope noun from the title must appear in the answer SRT topic text.
 
 ## Verify
 
@@ -2552,7 +2552,7 @@ band and description consistent.
 1. Every ASR speech span with duration **≥ 300 ms** must be covered **≥ 50%**
    by human cues that set JSON **`human: true`**. Non-hall text **without** the
    flag does **not** count as coverage.
-2. Gate: `craft_qc.py uncaptionedspeech --cues cues.json --asr asr.json` ([helper](../../scripts/uncaptioned_speech.py)).
+2. Gate: `craft_qc.py uncaptionedspeech --cues cues.json --asr asr.json` ([helper](../../../design-qc/scripts/uncaptioned_speech.py)).
 3. Missing cues or ASR input → **FAIL** (fail-closed).
 4. Hall / non-speech cue text (`[music]`, applause, filler) does not count as coverage.
 5. **Human predicate (vs L63):** L64 coverage uses JSON `human: true` only
@@ -2574,7 +2574,7 @@ Uncaptioned speech shipped past phrase-only karaoke checks when ASR heard
 talking but human cues left a hole. Coverage against ASR is the gate. Doc must
 name the `human: true` JSON flag so H-DOC-CLAIM holds.
 
-Shared helper: [`human_cue.py`](../../scripts/human_cue.py).
+Shared helper: [`human_cue.py`](../../../design-qc/scripts/human_cue.py).
 
 ## Source
 

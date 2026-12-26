@@ -14,7 +14,7 @@ radius, motion, logo, and tone. Run before D03, D07, D09, D10, and D14.
 
 The project's brand files when they exist (a `brand/` folder, a theme JSON,
 CSS custom properties, a logo set). The ChaosEngine source keeps its own
-palette in `addons/design-skills/brand/` (the pack that ships with the
+palette in `addons/design-qc/brand/` (the pack that ships with the
 add-on; `docs/brand/` is the repo source and is mirrored into that pack).
 Project packs may point at their own files.
 
@@ -115,7 +115,7 @@ sources and mark new copy (for example FAQ questions) for owner sign-off.
 
 ## Caliber Design System v2.0 Brand Card (`caliber-v1`)
 
-- **Version & Source:** Caliber Design System v2.0 (`data-geometry="caliber-v1"`, `docs/brand/palette.json` `schemaVersion: 4`, mirrored into `addons/design-skills/brand/` with 100% SHA-256 parity).
+- **Version & Source:** Caliber Design System v2.0 (`data-geometry="caliber-v1"`, `docs/brand/palette.json` `schemaVersion: 4`, mirrored into `addons/design-qc/brand/` with 100% SHA-256 parity).
 - **Universal Plate:** Every color product mark sits on an opaque `#FFFFFF` Calm Canvas tile (`rx="220"` at `1024x1024`; `1px #CBD5E1` keyline on light surfaces; `rx="7.5"` on `32x32` favicons). Dark surfaces use `#0F172A` Stealth Obsidian behind the `#FFFFFF` tile.
 - **Strict Color-Partition Law:**
   - `#00335C` Deep Navy (`12.90:1` AAA): shared structural steel (`Automatest`, `SHAFT`, `ChaosEngine`, `ChaosControl`, `ChaosTerminal`, `ChaosCut`).

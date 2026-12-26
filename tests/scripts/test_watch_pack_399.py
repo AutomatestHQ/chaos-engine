@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "addons/design-skills/scripts/watch_pack.py"
+SCRIPT = ROOT / "addons/design-qc/scripts/watch_pack.py"
 FIXTURE = ROOT / "tests/fixtures/watch-399"
 PY = sys.executable
 _PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01" b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDAT\x08\xd7c\xf8\xcf" b"\xc0\x00\x00\x00\x03\x00\x01\x00\x05\xfe\xd4\xef\x00\x00\x00\x00IEND" b"\xaeB`\x82")

@@ -157,7 +157,7 @@ def test_caliber_brand_validator_rejects_spoofs_xss_alt_colors_and_unlisted_svgs
  import hashlib
  import json
  brand = tmp_path / "docs" / "brand"
- pack = tmp_path / "addons" / "design-skills" / "brand"
+ pack = tmp_path / "addons" / "design-qc" / "brand"
  brand.mkdir(parents=True)
  pack.mkdir(parents=True)
  pal = {

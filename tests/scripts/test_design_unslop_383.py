@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-QC = ROOT / "addons/design-skills/scripts/design_qc.py"
+QC = ROOT / "addons/design-qc/scripts/design_qc.py"
 FIX = ROOT / "tests/fixtures/design-413/unslop"
 RULES = ("pulse-loop", "hover-scale", "coloured-glow", "hue-wash", "arbitrary-px", "ui-exclamation", "ui-emoji", )
 def unslop(path: Path) -> tuple[int, list[str]]:

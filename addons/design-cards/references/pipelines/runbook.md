@@ -19,7 +19,7 @@ work. Five stages, in order; one CPU-heavy job at a time.
   is not the idea) and the first-association test on each.
 - Pick one of the three directions with a one-line reason in `STATUS.md`;
   the other two stay as fallbacks. Source: motionmaxxing SKILL.md:90, map in
-  [research/motionmaxxing-map.md](../research/motionmaxxing-map.md).
+  [research/motionmaxxing-map.md](../../../design-qc/references/research/motionmaxxing-map.md).
 
 - Frame metrics depend on the measuring resolution: calibrate a band on
   reference films at the check's own metric (64x36 luma) before trusting it.

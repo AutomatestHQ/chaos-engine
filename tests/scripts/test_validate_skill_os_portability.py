@@ -107,16 +107,17 @@ class SkillOsPortabilityTests(unittest.TestCase):
   live_hits = mod.check_skill_file_budget(ROOT)
   self.assertEqual([], live_hits)
   self.assertLessEqual(mod.MAX_PORTABLE_SKILL_FILES, 90)
-  design_pkg = ROOT / "addons" / "design-skills"
-  non_script = [
-   f
-   for f in design_pkg.rglob("*")
-   if f.is_file()
-   and not f.is_symlink()
-   and not f.relative_to(design_pkg).as_posix().startswith("scripts/")
-   and f.relative_to(design_pkg).as_posix() not in mod._BUDGET_EXCLUDE_NAMES
-  ]
-  self.assertLessEqual(len(non_script), 85, f"design-skills non-script files={len(non_script)}")
+  for design_name in ("design-skills", "design-cards", "design-qc"):
+   design_pkg = ROOT / "addons" / design_name
+   non_script = [
+    f
+    for f in design_pkg.rglob("*")
+    if f.is_file()
+    and not f.is_symlink()
+    and not f.relative_to(design_pkg).as_posix().startswith("scripts/")
+    and f.relative_to(design_pkg).as_posix() not in mod._BUDGET_EXCLUDE_NAMES
+   ]
+   self.assertLessEqual(len(non_script), 85, f"{design_name} non-script files={len(non_script)}")
   with tempfile.TemporaryDirectory() as td:
    root = Path(td)
    over = root / "addons" / "too-many"
@@ -144,7 +145,7 @@ class SkillOsPortabilityTests(unittest.TestCase):
   sec_ref = (ROOT / "harness" / "skills" / "security-audit" / "references" / "review-auth-and-agents.md").read_text(encoding="utf-8")
   self.assertIn("x-goog-user-project", sec_ref)
   self.assertIn("/api/llm-proxy", sec_ref)
-  web_pat = (ROOT / "addons" / "design-skills" / "references" / "web-craft" / "web-patterns.md").read_text(encoding="utf-8")
+  web_pat = (ROOT / "addons" / "design-cards" / "references" / "web-craft" / "web-patterns.md").read_text(encoding="utf-8")
   self.assertIn("CLS = 0.000", web_pat)
   gha_ref = (ROOT / "harness" / "skills" / "ci-cd" / "references" / "github-actions-workflows.md").read_text(encoding="utf-8")
   self.assertIn("a11y-nightly.yml", gha_ref)

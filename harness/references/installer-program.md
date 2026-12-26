@@ -652,14 +652,14 @@ Every row is reuse of a path in this repo, or deferred (private source, not port
 
 | Item | Disposition | Where |
 | --- | --- | --- |
-| 24 D-cards (D01–D24) | reuse | `chaos-engine/addons/design-skills/SKILL.md` and `chaos-engine/addons/design-skills/references/` |
-| Training-deck workflow skill | reuse | `chaos-engine/addons/design-skills/references/craft/training-decks.md` |
+| 24 D-cards (D01–D24) | reuse | `chaos-engine/addons/design-skills/SKILL.md` and the `references/` of its parts `chaos-engine/addons/design-*/` |
+| Training-deck workflow skill | reuse | `chaos-engine/addons/design-cards/references/craft/training-decks.md` |
 | Hookless bot-entry workflow | reuse | `chaos-engine/references/bot-entry.md` |
 | host-cli-handoff | deferred | Private local handoff, not ported |
 | automatest-voice | deferred | Private local handoff, not ported |
-| Objective QC | reuse | `chaos-engine/addons/design-skills/scripts/design_qc.py` |
+| Objective QC | reuse | `chaos-engine/addons/design-qc/scripts/design_qc.py` |
 | Add-on install contract | reuse | `chaos-engine/references/addons.md` |
-| Landed design lesson cards | reuse | `chaos-engine/addons/design-skills/references/lessons/` (not restated) |
+| Landed design lesson cards | reuse | `chaos-engine/addons/design-cards/references/lessons/` (not restated) |
 | Private raw knowledge dump | deferred | Private source, not ported |
 | Private will | deferred | Designer profile does not publish the private will permalink. |
 
