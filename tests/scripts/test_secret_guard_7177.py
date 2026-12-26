@@ -16,11 +16,8 @@ HOOKS = runtime_root(ROOT) / "git_hooks.py"
 TEMPLATE = ROOT / "shaft-engine/src/main/resources/examples/tools/git-hooks"
 LEAK_VALUE = "Sup3rSecretAccessKey99"  # nosec B105 - synthetic test value
 GIT = shutil.which("git") or "git"
-def load(path: Path, name: str):
-  spec = importlib.util.spec_from_file_location(name, path)
-  module = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(module)
-  return module
+from tests.support.io_helpers import load_path_mod as _lm_load
+load = lambda a, b: _lm_load(a, b, register=False)
 def run(cwd: Path, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
   env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e", GIT_COMMITTER_NAME="t",
                GIT_COMMITTER_EMAIL="t@e", CHAOS_ENGINE_SECRET_GUARD="1")  # nosec B106 - a switch, not a secret

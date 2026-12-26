@@ -18,14 +18,7 @@ DRAFT_PR=runtime_root(ROOT)/"draft_skill_pr.py"
 SILENT_VERIFY=runtime_root(ROOT)/"silent_verify.py"
 GIT=shutil.which("git")or "git"
 SYNTHETIC_SECRET="SYNTHETIC_TEST_TOKEN_999" # nosec B105 - synthetic test token
-def _load(path:Path,name:str):
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module=importlib.util.module_from_spec(spec)
- sys.modules[name]=module
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_path_mod as _load
 def _git(cwd:Path,*args:str)->subprocess.CompletedProcess:
  env=dict(os.environ,GIT_AUTHOR_NAME="t",GIT_AUTHOR_EMAIL="t@e",GIT_COMMITTER_NAME="t",GIT_COMMITTER_EMAIL="t@e",CHAOS_ENGINE_SECRET_GUARD="1",)
  env.pop("GIT_DIR",None)

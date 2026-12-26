@@ -8,13 +8,8 @@ from pathlib import Path
 from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from tests.support.io_helpers import load_mod as _lm__load
+_load = lambda a, b: _lm__load(a, b, register=False)
 class GreenlitStoreToolTest(unittest.TestCase):
     def test_store_tool_uses_the_recorded_path_when_path_is_older(self):
         stores = _load("stores_greenlit", runtime_root(ROOT) / "stores.py")

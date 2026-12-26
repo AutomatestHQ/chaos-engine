@@ -1980,7 +1980,14 @@ def _is_ce_self_cleanup_entry(
    and target is not None
    and not is_dir_entry
    and not target.is_symlink()
-   and rel_clean.strip("/").split("/")[-1] in _ALLOWLISTED_TRACKED_EPHEMERAL_EXACT
+   and (
+    rel_clean.strip("/").split("/")[-1] in _ALLOWLISTED_TRACKED_EPHEMERAL_EXACT
+    or (
+     rel_clean in {f"{STATE_DIR}/direct-edits.jsonl", f"{STATE_DIR}/retrieve-justification.json"}
+     and not (wt_path / STATE_DIR).is_symlink()
+     and not getattr(wt_path / STATE_DIR, "is_junction", lambda: False)()
+    )
+   )
   ):
    return True, rel_clean
   return False, rel

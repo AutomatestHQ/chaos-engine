@@ -21,13 +21,7 @@ for p in(str(HARNESS),str(ROOT)):
  if p not in sys.path:
   sys.path.insert(0,p)
 from runtime.repo_layout import installer_entry,runtime_root # noqa: E402
-def _load(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- assert spec is not None and spec.loader is not None
- mod=importlib.util.module_from_spec(spec)
- sys.modules[name]=mod
- spec.loader.exec_module(mod)
- return mod
+from tests.support.io_helpers import load_mod as _load
 def _git(cwd:Path,*args:str)->subprocess.CompletedProcess[str]:
  return subprocess.run(
 ["git",*args],

@@ -1491,11 +1491,14 @@ class BrainNodeTest(unittest.TestCase):
    calls.append(root.name)
    if root.name=="slow":
     raise subprocess.TimeoutExpired(["mempalace"],300.0)
-  with (
-   mock.patch.object(self.stores,"_registered_refresh_roots",return_value=[Path("/tmp/slow"),Path("/tmp/fast")]),
-   mock.patch.object(self.stores,"refresh",side_effect=_fake_refresh),
-  ):
-   self.assertEqual(0,self.stores.refresh_registered())
+  with tempfile.TemporaryDirectory() as reg_td:
+   slow_d=Path(reg_td)/"slow";fast_d=Path(reg_td)/"fast";missing_d=Path(reg_td)/"gone"
+   slow_d.mkdir();fast_d.mkdir()
+   with (
+    mock.patch.object(self.stores,"_registered_refresh_roots",return_value=[slow_d,missing_d,fast_d]),
+    mock.patch.object(self.stores,"refresh",side_effect=_fake_refresh),
+   ):
+    self.assertEqual(0,self.stores.refresh_registered())
   self.assertEqual(["slow","fast"],calls)
   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS":"inf"}):
    self.assertEqual(300.0,self.stores.store_if_stale_wall_seconds())

@@ -8,13 +8,8 @@ import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "ceiling_raise.py"
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"{path} could not be loaded")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_mod as _lm__load
+_load = lambda a, b: _lm__load(a, b, register=False)
 _MOD = _load("ceiling_raise_8032_suite", ROOT / "scripts" / "ci" / "ceiling_raise.py")
 class TestCeilingRaise(unittest.TestCase):
  """#8032 R3 + #469 CLI regression on the stable test_ceiling_raise entry point."""

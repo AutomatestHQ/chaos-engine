@@ -25,14 +25,7 @@ def _module_text(path:Path)->str:
 SKILL=skills_root(ROOT)/"test-engineering"
 FORBIDDEN=("ShaftHQ","SHAFT_ENGINE")
 GAP_HOSTS=frozenset({"copilot","cursor","opencode"})
-def load(path:Path,name:str):
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module=importlib.util.module_from_spec(spec)
- sys.modules[name]=module
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_path_mod as load
 def cat(*parts:str)->str:
  return "".join(parts)
 def sleep_call(prefix:str="time.")->str:

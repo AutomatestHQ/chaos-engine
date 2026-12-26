@@ -66,6 +66,12 @@ def test_921_classify_and_extract_bots_and_threads()->None:
 "isMinimized":False,
 },
 {
+"id":"C_CF_PAGES",
+"author":{"login":"cloudflare-workers-and-pages[bot]"},
+"body":"Deployment successful! Preview URL ready; no issue fixing needed.",
+"isMinimized":False,
+},
+{
 "id":"C_MIXED_INFO_WARN",
 "author":{"login":"reviewdog[bot]"},
 "body":"0 vulnerabilities. Warning: unused variable detected.",
@@ -82,7 +88,7 @@ def test_921_classify_and_extract_bots_and_threads()->None:
  actionable,ignored,has_next=pr_watch.extract_actionable_bot_comments(comments_conn)
  assert has_next is False
  assert[c["id"]for c in actionable]==["C_CODACY","C_GH_CQ","C_MIXED_INFO_WARN"]
- assert{c["id"]for c in ignored}=={"C_CODECOV","C_CLEAN_CQ","C_NO_ACTIONABLE","C_GH_ACTIONS"}
+ assert{c["id"]for c in ignored}=={"C_CODECOV","C_CLEAN_CQ","C_NO_ACTIONABLE","C_GH_ACTIONS","C_CF_PAGES"}
  threads_conn={
 "pageInfo":{"hasNextPage":False},
 "nodes":[

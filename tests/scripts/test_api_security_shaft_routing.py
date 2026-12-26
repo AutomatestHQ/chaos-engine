@@ -15,12 +15,8 @@ API_REF = TEST_ENG / "references" / "api-integration-testing.md"
 SECURITY = skills_root(ROOT) / "security-audit"
 FORBIDDEN = ("ShaftHQ", "SHAFT_ENGINE")
 PYRAMID_MAX = int(4.5 * 1024)
-def _load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- module = importlib.util.module_from_spec(spec)
- assert spec is not None and spec.loader is not None
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_mod as _lm__load
+_load = lambda a, b: _lm__load(a, b, register=False)
 VERIFY = _load("ce_security_verify_220", SECURITY / "verify.py")
 ROUTE = _load("ce_api_route_220", TEST_ENG / "route.py")
 def _description(path: Path) -> str:

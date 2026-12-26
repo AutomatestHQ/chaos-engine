@@ -28,6 +28,7 @@ INFORMATIONAL_BOTS = frozenset({
     "coveralls",
     "netlify",
     "vercel",
+    "cloudflare-workers-and-pages",
     "dependabot",
     "renovate",
 })

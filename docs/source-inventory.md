@@ -145,7 +145,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | tempfile | stdlib | 1,7,21,25,38,43,66,70,75,79,86,88,93,104,109,116,121,125,178,188,191,202,216,222,224,262,265,277,299,306,314,317,325,371,373,376,387,389,391,405,408,412,414,434,449,450,456,461,464 | required | all | python | runtime | fails closed |
 | termios | stdlib | 165,310 | required | all | python | runtime | fails closed |
 | textwrap | stdlib | 66,141,163,310,336,449,450 | required | all | python | runtime | fails closed |
-| threading | stdlib | 57,107,117,122,125,150,154,159,204,256,258,263,265,268,269,309,317,338,375,389,412,423,434,449,450 | required | all | python | runtime | fails closed |
+| threading | stdlib | 57,107,117,122,125,150,154,159,204,256,258,263,265,268,269,309,317,338,374,375,389,412,423,434,449,450 | required | all | python | runtime | fails closed |
 | time | stdlib | 7,25,57,70,75,84,86,89,92,95,103,104,105,107,109,110,112,116,117,119,121,122,124,125,137,150,152,153,154,155,156,159,160,165,167,168,171,172,173,182,188,191,200,207,208,209,216,222,225,230,233,239,241,242,255,258,259,263,264,265,266,268,269,273,275,277,278,280,281,285,287,290,298,304,305,306,307,308,309,310,311,315,317,319,327,341,347,349,351,352,353,356,369,371,373,375,378,382,386,388,389,396,397,400,402,412,414,423,430,434,440,449,450,456 | required | all | python | runtime | fails closed |
 | tokenize | stdlib | 88,362,363 | required | all | python | runtime | fails closed |
 | tomllib | stdlib | 1,87,176,177,179,197,198,216,243,262,266,272,299,308,347,352,410 | required | all | python | runtime | fails closed |

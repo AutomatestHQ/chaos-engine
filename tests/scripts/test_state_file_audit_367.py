@@ -12,14 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import execution_workflows_corpus, hooks_root, references_root, runtime_root  # noqa: E402
 AUDIT = references_root(ROOT) / "execution-workflows.md"
-def load(name: str, path: Path):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module = importlib.util.module_from_spec(spec)
- sys.modules[name] = module
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_mod as load
 GATE = load("ce_state_file_audit_367", hooks_root(ROOT) / "delegation_gate.py")
 GUARD = load("ce_state_file_audit_367_guard", hooks_root(ROOT) / "guard.py")
 PHASE = load("ce_state_file_audit_367_phase", runtime_root(ROOT) / "phase_ledger.py")

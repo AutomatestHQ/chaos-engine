@@ -6,11 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import harness_root, runtime_root, skills_root, tool_entry  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
-def load(path: Path, name: str):
-    specification = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(module)
-    return module
+from tests.support.io_helpers import load_path_mod as _lm_load
+load = lambda a, b: _lm_load(a, b, register=False)
 def outside_block(text: str, start: str, end: str) -> list[str]:
     if start in text:
         text = text[: text.index(start)] + text[text.index(end) + len(end):]

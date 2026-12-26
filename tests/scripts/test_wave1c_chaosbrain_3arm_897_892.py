@@ -20,14 +20,7 @@ import runtime.domain_vault as domain_vault # noqa: E402
 import runtime.explore as explore # noqa: E402
 import runtime.stores as stores # noqa: E402
 import runtime.user_overlay as user_overlay # noqa: E402
-def _load(name:str,path:Path):
- spec=importlib.util.spec_from_file_location(name,path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- mod=importlib.util.module_from_spec(spec)
- sys.modules[name]=mod
- spec.loader.exec_module(mod)
- return mod
+from tests.support.io_helpers import load_mod as _load
 def _init_git_repo(repo:Path)->None:
  subprocess.run(["git","init"],cwd=repo,check=True,capture_output=True)
  subprocess.run(["git","config","user.email","dev@example.com"],cwd=repo,check=True,capture_output=True)

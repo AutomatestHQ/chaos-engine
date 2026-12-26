@@ -24,13 +24,8 @@ URLSAFE_SECRET = "CloudKey211?xy"  # nosec B105 - synthetic test fixture
 YAML_TOKEN = "YamlCloudToken211776655"  # nosec B105 - synthetic test fixture
 JSON_SECRET = "JsonCloudAppId211334455"  # nosec B105 - synthetic test fixture
 ENV_SECRET = "EnvCloudSecret211667788"  # nosec B105 - synthetic test fixture
-def _load(path: Path, name: str):
- spec = importlib.util.spec_from_file_location(name, path)
- if spec is None or spec.loader is None:
-  raise RuntimeError(f"cannot load {path}")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
- return module
+from tests.support.io_helpers import load_path_mod as _lm__load
+_load = lambda a, b: _lm__load(a, b, register=False)
 class ReadSecretKeyTest(unittest.TestCase):
  def setUp(self) -> None:
   self.guard = _load(GUARD_PATH, "secret_guard_211_read")
