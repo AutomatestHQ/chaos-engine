@@ -196,6 +196,43 @@ def _env_chdir(sg):
   break
  if chdir is None:return None
  return chdir," ".join(shlex.quote(p) for p in parts[i:])
+def _is_git_rm_cached_only(seg,sl=None):
+ if not seg or "$'" in seg:return False
+ if sl is not None:
+  if sl.has_command_substitution(seg):return False
+  cl=sl.strip_safe_null_redirections(seg)
+  if sl._UNQUOTED_REDIRECT_RE.search(sl.strip_shell_quotes(cl)):return False
+ else:
+  return False
+ try:parts=shlex.split(cl)
+ except ValueError:return False
+ if not parts or Path(parts[0]).name.casefold() not in {"git","git.exe"}:return False
+ i=1
+ while i<len(parts):
+  t=parts[i]
+  if t in {"-C","--git-dir","--work-tree"}:i+=2;continue
+  if t.startswith(("--git-dir=","--work-tree=")) or t in {"--no-pager","--literal-pathspecs"}:i+=1;continue
+  break
+ if i>=len(parts) or parts[i]!="rm":return False
+ cached=False;ok_flags={"--cached","--force","-f","-r","--quiet","-q","--dry-run","-n","--ignore-unmatch"}
+ for t in parts[i+1:]:
+  if t=="--":break
+  if t=="--cached":cached=True;continue
+  if t in ok_flags or re.fullmatch(r"-[rfnq]+",t):continue
+  if t.startswith("-") and t!="-":return False
+ return cached
+def _state_delete_blocked(raw_cmds,cp):
+ sh=_G.get("_strip_safe_gh_data_heredocs");sl=_G.get("_policy") and _G["_policy"]("shell_lex")
+ for c in raw_cmds:
+  if not isinstance(c,str) or not c:continue
+  sc=sh(c) if callable(sh) else c
+  if not _R["sdl"].search(sc) or _is_stale_wt_index_lock_rm(sc,cp):continue
+  segs=sl.split_raw_shell_segments(sc) if sl is not None else [sc]
+  for seg in segs:
+   if _R["sdl"].search(seg) and not _is_stale_wt_index_lock_rm(seg,cp):
+    if sl is not None and _is_git_rm_cached_only(seg,sl):continue
+    return True
+ return False
 def _is_stale_wt_index_lock_rm(cmds,cp):
  if not cmds or any(c in cmds for c in ";|&`\n\r><*?[$") or ".chaos-engine" in cmds:return False
  try:parts=shlex.split(cmds)
@@ -1007,7 +1044,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
   if not rem and tn.casefold() in {"write","write_file","write_to_file","create_file"}:rem="\n".join(b.decode("utf-8","replace") for rp in ps if (b:=_rb(Path(rp) if Path(rp).is_absolute() else cp/rp)) is not None)
   if (".knownDefect(" in rem and ".knownDefect(" not in add) or (any(x in (md+str(ev.get("branch") or "")+str(d.get("reason") or "")).casefold() for x in ("heal-ci","self_heal","auto_heal")) and (_R["skp"].search(add) or len(_R["asr"].findall(add))<len(_R["asr"].findall(rem)))):return "L6_ORACLE_IMMUTABILITY_DENY"
  if nb and _R["tos"].search(nb):return "INV-TOS-01"
- if (_R["sdl"].search(cmds) and not _is_stale_wt_index_lock_rm(cmds,cp)) or (tn.casefold() in {"delete","delete_file"} and any(s in _sl(p) for p in ps for s in (".chaos-engine",".git/worktrees"))):return "CE-STATE-IMMUTABLE-001"
+ if _state_delete_blocked(raw_cmds,cp) or (tn.casefold() in {"delete","delete_file"} and any(s in _sl(p) for p in ps for s in (".chaos-engine",".git/worktrees"))):return "CE-STATE-IMMUTABLE-001"
  if cmds and (gw:=_git(cp))[1] and gw[0]:
   ins=tuple(x for x in raw_cmds if isinstance(x,str));scan="\n".join(_G["_inspected_commands"](ins,cp) if callable(_G.get("_inspected_commands")) else ins)
   if "git" in scan.casefold():

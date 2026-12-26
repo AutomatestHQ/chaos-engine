@@ -8,7 +8,7 @@ Clean-room design study of colbymchenry/codegraph (MIT, 0 copied source lines):
   - v1.6.7 @ 1dd70eb2f9987e2110f8962557f467f6107a94ae (2026-11-30)
 
 Subsystems:
-  1. 2.25-chars/token progressive graph slicer (L0 / L1 / L2) & residual-context
+  1. 2.25-UTF-8-bytes/token progressive graph slicer (L0 / L1 / L2) & residual-context
      eviction compactor (<40 tok receipt eliminating #1500 multi-turn bloat).
   2. Compiler-free polyglot route & cross-boundary bridge extractor with
      O_NOFOLLOW + S_ISREG safety (#3309), EACCES build-dir skipping (#3868),
@@ -87,10 +87,10 @@ _AUTO_ALLOW_KEYS = frozenset({
 
 
 def estimate_codegraph_tokens(text: str) -> int:
-    """Conservative code-token estimate using 2.25 chars/token ceiling."""
+    """Conservative code-token estimate using 2.25 UTF-8 bytes/token ceiling."""
     if not text:
         return 0
-    return math.ceil(len(text) / CHARS_PER_TOKEN)
+    return math.ceil(len(text.encode("utf-8")) / CHARS_PER_TOKEN)
 
 
 def _format_node_line(node: Mapping[str, Any], tier: str) -> str:
@@ -428,7 +428,8 @@ def _regular_file_size_nofollow(path: Path) -> int:
         st = os.lstat(path)
     except OSError:
         return 0
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+    is_reparse = bool(getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400))
+    if stat.S_ISLNK(st.st_mode) or is_reparse or not stat.S_ISREG(st.st_mode):
         return 0
     return st.st_size
 
@@ -516,7 +517,19 @@ def open_graph_readonly_zero_write(db_path: Path) -> dict[str, Any]:
     # Use immutable=1 whenever no regular -wal sidecar exists so WAL-mode DBs never create -wal/-shm.
     resolved = db_path.resolve()
     encoded = quote(resolved.as_posix(), safe="/:").lstrip("/")
+    shm_path = Path(f"{resolved}-shm")
     has_wal = _regular_file_size_nofollow(Path(f"{resolved}-wal")) > 0
+    try:
+        st_shm = os.lstat(shm_path)
+    except FileNotFoundError:
+        has_shm = False
+    else:
+        is_reparse = bool(getattr(st_shm, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400))
+        if stat.S_ISLNK(st_shm.st_mode) or is_reparse or not stat.S_ISREG(st_shm.st_mode):
+            raise ValueError(f"SYMLINK_SHM_FORBIDDEN: {shm_path}")
+        has_shm = True
+    if has_wal and not has_shm:
+        raise ValueError(f"WAL_WITHOUT_SHM_FORBIDDEN: {db_path}")
     uri = f"file:///{encoded}?mode=ro" if has_wal else f"file:///{encoded}?mode=ro&immutable=1"
     conn = sqlite3.connect(uri, uri=True, timeout=0.0)
     try:

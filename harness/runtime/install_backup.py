@@ -117,7 +117,7 @@ def _read_version_file(root: Path) -> str:
     if vf.is_file() and not vf.is_symlink():
         try:
             return vf.read_text(encoding="utf-8").strip()
-        except OSError:
+        except (OSError, UnicodeError):
             pass
     return ""
 def _read_project_core_info(project: Path) -> tuple[str, str]:
