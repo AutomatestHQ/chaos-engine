@@ -156,11 +156,11 @@ def has_sixel_raster(payload: str) -> bool:
         return False
     body = payload[2:-2]
     idx = body.find("q")
-    if idx < 0:
-        return False
     import re as _re
-    tail = _re.sub(r"#\d+(?:;\d+)*", "", body[idx + 1 :])
-    return bool(_re.search(r"[!\"$-~]", tail))
+    if idx < 0 or not _re.fullmatch(r"[0-9;]*", body[:idx]):
+        return False
+    tail = _re.sub(r'#\d+(?:;\d+)*|"\d+(?:;\d+)*', "", body[idx + 1 :])
+    return bool(_re.search(r"[?-~]", tail))
 
 
 def render_quadrant_mark(grid: list[list[tuple[int, int, int]]], *, truecolor: bool = True) -> str:

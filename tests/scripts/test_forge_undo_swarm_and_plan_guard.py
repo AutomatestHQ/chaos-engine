@@ -170,3 +170,37 @@ def test_r2_security_hardening_negative_cases(tmp_path: Path) -> None:
     )
     assert not res["ok"]
     assert any(e.startswith("overlapping_glob:") for e in res["errors"])
+    # R2 F2: plan-mode bypasses
+    for cmd in (
+        "git -c core.pager=sh status",
+        "git -ccore.fsmonitor=sh status",
+        "sed -ni s/a/b/ f",
+        "sed -rni s/a/b/ f",
+        "find . -fprint out",
+        "find . -fprintf out '%p'",
+        "find . -fls out",
+        'python3 -c "print(1)"',
+        "python3.14 -m http.server",
+        'node -e "1"',
+        'perl -e "1"',
+        'ruby -e "1"',
+    ):
+        assert not guard.check_tool_call("bash", {"command": cmd}, mode="plan").allowed, f"plan should block: {cmd}"
+    # R2 F2: headless destructive bypasses
+    for cmd in (
+        "rm -r -f /",
+        "rm --recursive --force /home",
+        "rm -rf /*",
+        "rm -rf /etc",
+        "rm -rf /usr",
+        "rm -rf /var",
+        "find /tmp -exec rm -rf {} +",
+        "find /tmp -execdir rm {} ;",
+        """python3 -c "import shutil; shutil.rmtree('/')" """,
+        """python3 -c "import os; os.remove('/etc/passwd')" """,
+    ):
+        assert not guard.check_tool_call("bash", {"command": cmd}, mode="headless").allowed, f"headless should block: {cmd}"
+    # R2 F6: case-insensitive secret filename matching
+    assert MOD._is_secret_name(".ENV")
+    assert MOD._is_secret_name("KEY.PEM")
+    assert MOD._is_secret_name("ID_RSA")

@@ -24,7 +24,7 @@ class TestCveTriageAndSsvcGovernor(unittest.TestCase):
         self.assertEqual(gov.HOOK_PYTHON_FLOOR, (3, 14))
         self.assertEqual(gov.ALWAYS_LOADED_BUDGET_BYTES, 7083)
         self.assertEqual(gov.MAX_SKILL_LISTING_CHARS, 2200)
-        self.assertEqual(gov.SIZE_CAP_BYTES, 21558272)
+        self.assertEqual(gov.SIZE_CAP_BYTES, 21575680)
         self.assertEqual(gov.SCORING_VERSION, "chaos-cve-risk-v1.0")
 
     def test_composite_risk_kev_hard_override(self) -> None:
@@ -191,6 +191,21 @@ class TestCveTriageAndSsvcGovernor(unittest.TestCase):
             gov.assert_safe_xml_payload(b"<r>\x00</r>")
         with self.assertRaisesRegex(ValueError, "XML_DEPTH_EXCEEDED"):
             gov.assert_safe_xml_payload("<a>" * 70 + "</a>" * 70)
+        # R2 F6: invalid UTF-8, bool kev_due_date_hours, string "false" for in_kev
+        with self.assertRaisesRegex(ValueError, "XXE_ENTITY_FORBIDDEN"):
+            gov.assert_safe_xml_payload(b"\x80\x81<r/>")
+        with self.assertRaises(ValueError):
+            gov.evaluate_ssvc_deployer("active", True, "total", "high", kev_due_date_hours=True)
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
+            json.dump({"tools": [], "cvss_score": 4.0, "epss_score": 0.05, "in_kev": "false", "has_poc": "0"}, tf)
+            p_false = tf.name
+        try:
+            buf_f = io.StringIO()
+            with redirect_stdout(buf_f):
+                self.assertEqual(gov.main(["--input", p_false, "--json"]), 0)
+            self.assertNotEqual(json.loads(buf_f.getvalue())["risk"]["label"], "CRITICAL")
+        finally:
+            Path(p_false).unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

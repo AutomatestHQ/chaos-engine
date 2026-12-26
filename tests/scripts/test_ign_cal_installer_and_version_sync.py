@@ -65,6 +65,10 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
     def test_sixel_raster_guard_distinguishes_stub_from_raster(self) -> None:
         self.assertFalse(ce_ui_ignition.has_sixel_raster(ce_ui_ignition.encode_sixel_stub()))
         self.assertFalse(ce_ui_ignition.has_sixel_raster("not-sixel#0!32~\x1b\\"))
+        self.assertFalse(ce_ui_ignition.has_sixel_raster("\x1bPbad;hdrq#0~\x1b\\"))
+        self.assertFalse(ce_ui_ignition.has_sixel_raster("\x1bPq-$\x1b\\"))
+        self.assertFalse(ce_ui_ignition.has_sixel_raster("\x1bPq!10\x1b\\"))
+        self.assertFalse(ce_ui_ignition.has_sixel_raster('\x1bPq"1;1;10;10\x1b\\'))
         self.assertTrue(ce_ui_ignition.has_sixel_raster(ce_ui_ignition.encode_sixel_stub(raster_band="#0!32~")))
 
     def test_install_sh_notice_wraps_under_52_cols_title_case(self) -> None:
@@ -104,6 +108,25 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
             except (OSError, NotImplementedError) as exc:
                 self.skipTest(f"symlinks unavailable: {exc}")
             self.assertEqual(version_resolver.resolve_version(sym_dir).source, "offline-fallback")
+            # F3: empty commit receipt and symlink receipt must fail closed.
+            emp_dir = root / "emp"
+            emp_dir.mkdir()
+            (emp_dir / "VERSION").write_text("2.20261223.22\n", encoding="utf-8")
+            (emp_dir / "RELEASE_META.json").write_text(
+                json.dumps({"schema": 1, "version": "2.20261226.1", "commit": "1489285b8361db29dcd61447f1b4a341e2ddbf13"}),
+                encoding="utf-8",
+            )
+            (emp_dir / "user-receipt.json").write_text(json.dumps({"commit": ""}), encoding="utf-8")
+            self.assertEqual(version_resolver.resolve_version(emp_dir).source, "offline-fallback")
+            sym_rec = root / "sym_rec"
+            sym_rec.mkdir()
+            (sym_rec / "VERSION").write_text("2.20261223.22\n", encoding="utf-8")
+            (sym_rec / "RELEASE_META.json").write_text(
+                json.dumps({"schema": 1, "version": "2.20261226.1", "commit": "1489285b8361db29dcd61447f1b4a341e2ddbf13"}),
+                encoding="utf-8",
+            )
+            (sym_rec / "user-receipt.json").symlink_to(root / "user-receipt.json")
+            self.assertEqual(version_resolver.resolve_version(sym_rec).source, "offline-fallback")
 
     def test_user_shim_respects_foreign_alias_ownership(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -114,6 +137,11 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
             alias.write_text("#!/bin/sh\necho foreign\n", encoding="utf-8")
             user_layer._write_shim(data)
             self.assertIn("foreign", alias.read_text(encoding="utf-8"))
+            # F6: spoofed markers outside header/exec lines must not claim ownership.
+            alias.write_text("#!/bin/sh\necho user\n# chaos-engine-alias-v1 chaosengine-harness\n", encoding="utf-8")
+            self.assertFalse(user_layer._is_owned_alias_shim(alias))
+            user_layer._write_shim(data)
+            self.assertIn("echo user", alias.read_text(encoding="utf-8"))
 
     def test_stage_dir_rejects_mismatched_commit_metadata(self) -> None:
         import importlib.util, json
@@ -166,6 +194,56 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
                     os.environ.pop("CHAOS_ENGINE_BRANCH", None)
                 else:
                     os.environ["CHAOS_ENGINE_BRANCH"] = old_branch
+
+    def test_stage_dir_reextracts_from_verified_tarball_ignoring_tampered_tree(self) -> None:
+        import hashlib, importlib.util, io, json, tarfile
+        spec = importlib.util.spec_from_file_location("bp_r2_f1", ROOT / "installer" / "bootstrap.py")
+        assert spec and spec.loader
+        bp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bp)
+        # Verify install resolves immutable commit SHA before codeload tarball download.
+        inst_txt = (ROOT / "install").read_text(encoding="utf-8")
+        self.assertLess(inst_txt.index("/commits/${ce_ref}"), inst_txt.index("codeload.github.com/${ce_repo}/tar.gz/${ce_tar_ref}"))
+        with tempfile.TemporaryDirectory() as td:
+            stage = pathlib.Path(td) / "stage"
+            dst = pathlib.Path(td) / "dst"
+            dst.mkdir()
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+                for rel, body in (
+                    ("repo-abc/harness/skills/chaos-engine/SKILL.md", b"VERIFIED_SKILL"),
+                    ("repo-abc/installer/bootstrap.py", b"VERIFIED_BOOT"),
+                ):
+                    info = tarfile.TarInfo(name=rel)
+                    info.size = len(body)
+                    tf.addfile(info, io.BytesIO(body))
+            tgz = buf.getvalue()
+            stage.mkdir(parents=True)
+            (stage / "src.tgz").write_bytes(tgz)
+            (stage / "harness/skills/chaos-engine").mkdir(parents=True)
+            (stage / "harness/skills/chaos-engine/SKILL.md").write_text("POISON", encoding="utf-8")
+            (stage / "installer").mkdir(parents=True)
+            (stage / "installer/bootstrap.py").write_text("POISON", encoding="utf-8")
+            (stage / ".ce-stage-meta.json").write_text(
+                json.dumps({"repo": "AutomatestHQ/chaos-engine", "commit": "3" * 40, "sha256": hashlib.sha256(tgz).hexdigest()}),
+                encoding="utf-8",
+            )
+            called: list[int] = []
+            old_stage = os.environ.get("CHAOS_ENGINE_STAGE_DIR")
+            os.environ["CHAOS_ENGINE_STAGE_DIR"] = str(stage)
+            try:
+                res = bp.download_source(
+                    "AutomatestHQ/chaos-engine", "3" * 40, dst,
+                    opener=lambda *_a, **_k: (called.append(1), (_ for _ in ()).throw(OSError("unexpected")))[1],
+                )
+                self.assertEqual(called, [])
+                self.assertEqual((res / "harness/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8"), "VERIFIED_SKILL")
+                self.assertEqual((res / "installer/bootstrap.py").read_text(encoding="utf-8"), "VERIFIED_BOOT")
+            finally:
+                if old_stage is None:
+                    os.environ.pop("CHAOS_ENGINE_STAGE_DIR", None)
+                else:
+                    os.environ["CHAOS_ENGINE_STAGE_DIR"] = old_stage
 
 
 if __name__ == "__main__":

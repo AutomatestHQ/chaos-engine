@@ -145,8 +145,8 @@ def _redact_obj(val: Any) -> Any:
 
 
 def _is_secret_name(rel_path: str) -> bool:
-    name = Path(rel_path).name
-    return any(fnmatch.fnmatch(name, pat) for pat in SECRET_NAME_GLOBS)
+    name = Path(rel_path).name.lower()
+    return any(fnmatch.fnmatch(name, pat.lower()) for pat in SECRET_NAME_GLOBS)
 
 
 def _normalize_rel(raw_path: str) -> str | None:
@@ -372,6 +372,92 @@ def _git_subcommand(argv: list[str]) -> str | None:
     return None
 
 
+_CRITICAL_ROOTS = frozenset({"/", "/home", "/etc", "/usr", "/var", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/root", "/opt", "/System", "/Users"})
+_INTERP_BINS = frozenset({"node", "perl", "ruby"})
+_DESTRUCTIVE_EXEC_BINS = frozenset({"rm", "sh", "bash", "dash", "zsh", "unlink", "mv"})
+
+
+def _is_interp(exe: str) -> bool:
+    low = exe.lower()
+    return low.startswith("python") or low in _INTERP_BINS
+
+
+def _is_sed_inplace(argv: list[str]) -> bool:
+    i = 1
+    while i < len(argv):
+        tok = argv[i]
+        if tok == "--":
+            return False
+        if tok in ("-e", "-f"):
+            i += 2
+            continue
+        if tok == "--in-place" or tok.startswith("--in-place="):
+            return True
+        if tok.startswith("-") and not tok.startswith("--"):
+            if "i" in tok[1:]:
+                return True
+            i += 1
+            continue
+        break
+    return False
+
+
+def _rm_is_root_destructive(argv: list[str]) -> bool:
+    recursive = force = False
+    after_dd = False
+    targets: list[str] = []
+    for tok in argv[1:]:
+        if not after_dd and tok == "--":
+            after_dd = True
+        elif not after_dd and tok.startswith("--"):
+            if tok == "--recursive":
+                recursive = True
+            elif tok == "--force":
+                force = True
+        elif not after_dd and tok.startswith("-") and tok != "-":
+            flags = tok[1:].lower()
+            if "r" in flags:
+                recursive = True
+            if "f" in flags:
+                force = True
+        else:
+            targets.append(tok)
+    if not recursive:
+        return False
+    for tgt in targets:
+        raw = tgt.rstrip("/") or "/"
+        if raw in ("/", "/*") or tgt == "/*":
+            return True
+        if tgt.startswith("/"):
+            norm = os.path.normpath(tgt)
+            if norm in _CRITICAL_ROOTS or (force and norm.rstrip("/") in _CRITICAL_ROOTS):
+                return True
+            if any(tgt.startswith(r + "/*") for r in _CRITICAL_ROOTS if r != "/"):
+                return True
+    return False
+
+
+def _find_exec_destructive(argv: list[str]) -> bool:
+    i = 1
+    while i < len(argv):
+        if argv[i] == "-delete":
+            return True
+        if argv[i] in ("-exec", "-execdir", "-ok", "-okdir") and i + 1 < len(argv):
+            j = i + 1
+            sub: list[str] = []
+            while j < len(argv) and argv[j] not in (";", "+"):
+                sub.append(argv[j])
+                j += 1
+            if sub:
+                sexe = os.path.basename(sub[0])
+                if sexe in _DESTRUCTIVE_EXEC_BINS or _is_interp(sexe):
+                    return True
+            i = j + 1
+            continue
+        i += 1
+    return False
+
+
 class PlanAndHeadlessGuard:
     """Mechanical plan-mode read-only enforcer & headless --yes blast-radius guard."""
 
@@ -389,12 +475,8 @@ class PlanAndHeadlessGuard:
             return PolicyDecision(False, "subshell_or_command_substitution", mutating=True)
         if _REDIR_RX.search(cmd):
             return PolicyDecision(False, "shell_redirection", mutating=True)
-        if re.search(r"\bsed\b[^\n;&|]*(?:--in-place|-i\b)", cmd):
-            return PolicyDecision(False, "sed_inplace", mutating=True)
-        if re.search(r"\bfind\b[^\n;&|]*(?:-delete\b|-exec\b|-execdir\b|-ok\b)", cmd):
+        if re.search(r"\bfind\b[^\n;&|]*(?:-delete\b|-exec\b|-execdir\b|-ok\b|-okdir\b|-fprint0?\b|-fprintf\b|-fls\b)", cmd):
             return PolicyDecision(False, "find_mutating", mutating=True)
-        if re.search(r"\b(python3?|node|perl|ruby)\s+-c\b[^\n;&|]*(open\(|write_text|writeFile|unlink|rmtree)", cmd):
-            return PolicyDecision(False, "inline_script_write", mutating=True)
         for segment in _SHELL_SPLIT_RX.split(cmd):
             seg = segment.strip()
             if not seg:
@@ -410,7 +492,31 @@ class PlanAndHeadlessGuard:
                 return PolicyDecision(False, f"wrapper_binary:{exe}", mutating=True)
             if exe in _MUTATING_BINS:
                 return PolicyDecision(False, f"mutating_binary:{exe}", mutating=True)
+            if exe == "sed" and _is_sed_inplace(argv):
+                return PolicyDecision(False, "sed_inplace", mutating=True)
+            if _is_interp(exe):
+                if any(
+                    tok in ("-c", "-m", "-e")
+                    or (tok.startswith("-") and not tok.startswith("--") and bool(set(tok[1:]) & {"c", "m", "e"}))
+                    for tok in argv[1:]
+                ):
+                    return PolicyDecision(False, f"inline_interpreter:{exe}", mutating=True)
             if exe == "git":
+                i = 1
+                while i < len(argv):
+                    tok = argv[i]
+                    if tok == "-c" or tok.startswith("-c") or tok == "--config-env" or tok.startswith("--config-env="):
+                        return PolicyDecision(False, "git_config_override", mutating=True)
+                    if tok in _GIT_VALUE_FLAGS:
+                        i += 2
+                        continue
+                    if any(tok.startswith(f + "=") for f in _GIT_VALUE_FLAGS if f.startswith("--")):
+                        i += 1
+                        continue
+                    if tok.startswith("-"):
+                        i += 1
+                        continue
+                    break
                 sub = _git_subcommand(argv)
                 if sub in _GIT_MUTATING_SUBS:
                     rest = set(argv[2:])
@@ -457,8 +563,23 @@ class PlanAndHeadlessGuard:
             cmd = str(args.get("command", ""))
             if pol.forbid_destructive_git and _DESTRUCTIVE_GIT_RX.search(cmd):
                 return PolicyDecision(False, "forbid_destructive_git", mutating=True, destructive=True)
-            if re.search(r"\brm\s+-[a-z]*r[a-z]*f\s+/(?:\s|$)", cmd) or re.search(r"\bfind\b[^\n;&|]*-delete\b", cmd):
+            if re.search(r"(?:shutil\.rmtree|os\.remove|os\.unlink|fs\.rmSync)\s*\(\s*(?:Path\s*\(\s*)?['\"]/(?:['\"]|\*|home|etc|usr|var|bin|sbin|lib|boot|root)", cmd):
                 return PolicyDecision(False, "destructive_bash_blocked", mutating=True, destructive=True)
+            for segment in _SHELL_SPLIT_RX.split(cmd):
+                seg = segment.strip()
+                if not seg:
+                    continue
+                try:
+                    argv = shlex.split(seg)
+                except ValueError:
+                    continue
+                if not argv:
+                    continue
+                exe = os.path.basename(argv[0])
+                if exe == "rm" and _rm_is_root_destructive(argv):
+                    return PolicyDecision(False, "destructive_bash_blocked", mutating=True, destructive=True)
+                if exe == "find" and _find_exec_destructive(argv):
+                    return PolicyDecision(False, "destructive_bash_blocked", mutating=True, destructive=True)
             return PolicyDecision(True, "headless_bash_allowed", mutating=True)
 
         if tool_name in self.MUTATING_TOOLS and "path" in args:

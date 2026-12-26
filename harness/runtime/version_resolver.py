@@ -124,14 +124,22 @@ def _release_meta_stamp(root: Path) -> str:
         version = document.get("version")
         meta_commit = str(document.get("commit") or "").strip().casefold()
         receipt = path.parent / "user-receipt.json"
-        if receipt.is_file() and not receipt.is_symlink():
+        if receipt.exists() or receipt.is_symlink():
+            if receipt.is_symlink() or not meta_commit: continue
+            rfd = -1
             try:
-                rdoc = json.loads(receipt.read_text(encoding="utf-8"))
+                rfd = os.open(str(receipt), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+                rst = os.fstat(rfd)
+                if not _stat.S_ISREG(rst.st_mode) or rst.st_size > 65536: continue
+                rraw = os.read(rfd, 65537)
+                if len(rraw) > 65536: continue
+                rdoc = json.loads(rraw.decode("utf-8"))
                 rcommit = str(rdoc.get("commit") or "").strip().casefold() if isinstance(rdoc, dict) else ""
-                if rcommit and rcommit != meta_commit:
-                    continue
+                if not rcommit or rcommit != meta_commit: continue
             except (OSError, UnicodeError, ValueError):
                 continue
+            finally:
+                if rfd >= 0: os.close(rfd)
         if valid_commit_version(version):
             return str(version).strip()
     return ""

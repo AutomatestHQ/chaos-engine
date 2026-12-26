@@ -682,9 +682,9 @@ def _heal_stale_local_cli_stub(managed_shim: Path) -> Path | None:
 def _is_owned_alias_shim(path: Path) -> bool:
     if not path.exists() and not path.is_symlink(): return True
     if _is_link_or_reparse(path) or not path.is_file(): return False
-    try: raw = path.read_text(encoding="utf-8", errors="ignore")
+    try: lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
     except OSError: return False
-    return "chaosengine-harness" in raw and "chaos-engine-alias-v1" in raw
+    return len(lines) >= 3 and lines[1].strip() in ("# chaos-engine-alias-v1", "REM chaos-engine-alias-v1") and "chaosengine-harness" in lines[2]
 def _write_shim(data: Path) -> Path:
     destination_dir = data / "bin"
     if destination_dir.exists() and _is_link_or_reparse(destination_dir):

@@ -23,7 +23,7 @@ HOOK_PYTHON_FLOOR: tuple[int, int] = (3, 14)
 SCORING_VERSION: str = "chaos-cve-risk-v1.0"
 ALWAYS_LOADED_BUDGET_BYTES: int = 7083
 MAX_SKILL_LISTING_CHARS: int = 2200
-SIZE_CAP_BYTES: int = 21558272
+SIZE_CAP_BYTES: int = 21575680
 MAX_EAGER_TOOLS: int = 4
 MAX_EAGER_SCHEMA_TOKENS: int = 1800
 MAX_XML_BYTES: int = 4 * 1024 * 1024
@@ -192,6 +192,8 @@ def evaluate_ssvc_deployer(
 
     sla_hours = _SSVC_SLA_HOURS[decision]
     if decision == "Act" and kev_due_date_hours is not None:
+        if isinstance(kev_due_date_hours, bool):
+            raise ValueError("kev_due_date_hours must be int, not bool")
         sla_hours = min(sla_hours, max(0, int(kev_due_date_hours)))
 
     return {
@@ -427,22 +429,25 @@ def sanitize_untrusted_intel_text(text: str) -> dict[str, Any]:
 
 def assert_safe_xml_payload(xml_data: str | bytes) -> None:
     """Fail closed on oversized XML, NUL bytes, DTD/ENTITY declarations, or excessive depth."""
-    if isinstance(xml_data, bytes):
-        if len(xml_data) > MAX_XML_BYTES:
-            raise ValueError("XXE_ENTITY_FORBIDDEN: XML payload exceeds size limit.")
-        if b"\x00" in xml_data:
-            if xml_data.startswith((b"\xff\xfe", b"\xfe\xff")):
-                text = xml_data.decode("utf-16")
+    try:
+        if isinstance(xml_data, bytes):
+            if len(xml_data) > MAX_XML_BYTES:
+                raise ValueError("XXE_ENTITY_FORBIDDEN: XML payload exceeds size limit.")
+            if b"\x00" in xml_data:
+                if xml_data.startswith((b"\xff\xfe", b"\xfe\xff")):
+                    text = xml_data.decode("utf-16")
+                else:
+                    raise ValueError("XXE_ENTITY_FORBIDDEN: NUL byte in XML payload.")
             else:
-                raise ValueError("XXE_ENTITY_FORBIDDEN: NUL byte in XML payload.")
+                text = xml_data.decode("utf-8")
         else:
-            text = xml_data.decode("utf-8")
-    else:
-        text = xml_data
-        if len(text.encode("utf-8")) > MAX_XML_BYTES:
-            raise ValueError("XXE_ENTITY_FORBIDDEN: XML payload exceeds size limit.")
-        if "\x00" in text:
-            raise ValueError("XXE_ENTITY_FORBIDDEN: NUL byte in XML payload.")
+            text = xml_data
+            if len(text.encode("utf-8")) > MAX_XML_BYTES:
+                raise ValueError("XXE_ENTITY_FORBIDDEN: XML payload exceeds size limit.")
+            if "\x00" in text:
+                raise ValueError("XXE_ENTITY_FORBIDDEN: NUL byte in XML payload.")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"XXE_ENTITY_FORBIDDEN: invalid UTF-8/UTF-16 payload ({exc})") from exc
 
     if _XML_DTD_RE.search(text):
         raise ValueError("XXE_ENTITY_FORBIDDEN: DTD or ENTITY declaration rejected.")
@@ -542,8 +547,21 @@ def main(argv: list[str] | None = None) -> int:
     corr = correlate_cve_sources(payload["records"], depth=str(payload.get("depth", "standard"))) if payload.get("records") else None
     cvss = payload.get("cvss_score", (corr["selected_cvss"]["cvss_score"] if corr and corr["selected_cvss"] else 0.0))
     epss = payload.get("epss_score", (corr["epss_score"] if corr else 0.0))
-    in_kev = bool(payload.get("in_kev", corr["in_kev"] if corr else False))
-    has_poc = bool(payload.get("has_poc", corr["has_poc"] if corr else False))
+    def _parse_bool(val: Any) -> bool:
+        if isinstance(val, bool):
+            return val
+        if isinstance(val, int) and val in (0, 1):
+            return bool(val)
+        if isinstance(val, str):
+            low = val.strip().lower()
+            if low in ("true", "1", "yes"):
+                return True
+            if low in ("false", "0", "no", ""):
+                return False
+        raise ValueError(f"Invalid boolean value: {val!r}")
+
+    in_kev = _parse_bool(payload.get("in_kev", corr["in_kev"] if corr else False))
+    has_poc = _parse_bool(payload.get("has_poc", corr["has_poc"] if corr else False))
 
     audit = audit_mcp_security_surface(
         payload.get("tools", []),
@@ -554,7 +572,7 @@ def main(argv: list[str] | None = None) -> int:
     risk = calculate_composite_cve_risk(cvss, epss, in_kev=in_kev, has_poc=has_poc)
     ssvc = evaluate_ssvc_deployer(
         payload.get("exploitation", "active" if in_kev else "none"),
-        bool(payload.get("automatable", False)),
+        _parse_bool(payload.get("automatable", False)),
         payload.get("technical_impact", "partial"),
         payload.get("mission_well_being", "low"),
         kev_due_date_hours=payload.get("kev_due_date_hours"),

@@ -7038,12 +7038,64 @@ def download_source(
      and re.fullmatch(r"[0-9a-f]{64}", meta_sha)
      and tgz_path.is_file()
      and not tgz_path.is_symlink()
-     and hashlib.sha256(tgz_path.read_bytes()).hexdigest() == meta_sha
     ):
-     if reporter is not None:
-      reporter.trace("reusing verified staged tarball source (0 extra HTTP requests)")
-     download_source.last_root_layout = True  # type: ignore[attr-defined]
-     return copy_source_from_local_clone(stage_root, destination, reporter=reporter)
+     import stat as _stat
+     tgz_fd = os.open(str(tgz_path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+     try:
+      tgz_st = os.fstat(tgz_fd)
+      if not _stat.S_ISREG(tgz_st.st_mode) or tgz_st.st_size > 67108864:
+       raise ValueError("unsafe staged tarball")
+      with os.fdopen(tgz_fd, "rb", closefd=False) as _tfh:
+       tgz_bytes = _tfh.read(67108865)
+     finally:
+      os.close(tgz_fd)
+     if len(tgz_bytes) <= 67108864 and hashlib.sha256(tgz_bytes).hexdigest() == meta_sha:
+      out_root = (destination / "chaos-engine").resolve()
+      if out_root.exists():
+       shutil.rmtree(out_root)
+      out_root.mkdir(parents=True, exist_ok=True)
+      try:
+       import io as _io, tarfile as _tarfile
+       w, ex, mm, mf, mt, px = ("installer/", "harness/", "addons/"), {"VERSION", "install.sh", "install.ps1"}, 100000, 2097152, 33554432, None
+       cnt = tot = 0
+       with _tarfile.open(fileobj=_io.BytesIO(tgz_bytes), mode="r:gz") as tf:
+        for m in tf:
+         cnt += 1
+         if cnt > mm or m.name.startswith(("/", "\\")) or "\\" in m.name:
+          raise ValueError("unsafe tarball entry")
+         if not m.isfile() or m.issym() or m.islnk() or m.size < 0 or m.size > mf:
+          continue
+         ps = PurePosixPath(m.name).parts
+         if len(ps) < 2 or any(p in ("", ".", "..") for p in ps):
+          raise ValueError("unsafe tarball path")
+         if px is None:
+          px = ps[0]
+         elif ps[0] != px:
+          raise ValueError("mixed tarball prefix")
+         rel = "/".join(ps[1:])
+         if not (rel in ex or rel.startswith(w)):
+          continue
+         target_p = (out_root / rel).resolve()
+         if not target_p.is_relative_to(out_root):
+          raise ValueError("tarball path escape")
+         fh = tf.extractfile(m)
+         if fh is None:
+          continue
+         data_b = fh.read(mf + 1)
+         tot += len(data_b)
+         if len(data_b) > mf or tot > mt:
+          raise ValueError("tarball size cap")
+         target_p.parent.mkdir(parents=True, exist_ok=True)
+         target_p.write_bytes(data_b)
+       if not (out_root / "harness/skills/chaos-engine/SKILL.md").is_file() or not (out_root / "installer/bootstrap.py").is_file():
+        raise ValueError("staged tarball incomplete")
+       if reporter is not None:
+        reporter.trace("re-extracted verified staged tarball source (0 extra HTTP requests)")
+       download_source.last_root_layout = True  # type: ignore[attr-defined]
+       return out_root
+      except Exception:
+       shutil.rmtree(out_root, ignore_errors=True)
+       raise
   except (OSError, ValueError, TypeError):
    pass
  try:
