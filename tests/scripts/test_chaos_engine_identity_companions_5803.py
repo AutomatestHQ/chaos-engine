@@ -67,7 +67,7 @@ class CompanionPolicyTests(unittest.TestCase):
   for m in ("", "fix ci", "network github", "github work", "work-github-playbook.md", "harness/references/work-github-playbook.md", "work github-actions"):
    self.assertEqual("", lif.work_github_directive(m), m)
   guard = load(hooks_root(ROOT) / "guard.py", "gr_wg_5803")
-  # isolated TMPDIR: pre+post-entry.
+  # TMPDIR isolates pre & post path.
   with tempfile.TemporaryDirectory() as t, mock.patch.dict(os.environ, {"TMPDIR": t, "TEMP": t}):
    for host, en in (("claude", "UserPromptSubmit"), ("antigravity", "PreInvocation"), ("grok", "UserPromptSubmit")):
     sid = f"wg-{host}-{uuid.uuid4().hex[:8]}"

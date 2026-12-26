@@ -1,6 +1,6 @@
 ---
 name: chaos-engine
-description: "ChaosEngine router at task start."
+description: "Use at task start: ChaosEngine router for main threads & delegates."
 license: MIT
 ---
 
