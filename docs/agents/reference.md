@@ -176,6 +176,8 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_SHAFT_AUTO_TOOLS`|user|value|`unset`|1=auto-provisio…|[owner](../../harness/packs/shaft/sync.py#L1109)|
 |`CHAOS_ENGINE_SHAFT_FORCE`|user|opt-in|`unset`|When 1, bypass…|[owner](../../harness/packs/shaft/provision.py#L172)|
 |`CHAOS_ENGINE_SIGNIFICANCE_CAPTURE`|user|opt-in|`unset`|Set to 1 to cap…|[owner](../../harness/runtime/significance.py#L203)|
+|`CHAOS_ENGINE_SKILL_CACHE`|user|value|`unset`|Override the ca…|[owner](../../harness/runtime/skill_overlay.py#L73)|
+|`CHAOS_ENGINE_SKILL_OVERLAY_PATH`|user|value|`unset`|Optional overla…|[owner](../../harness/runtime/skill_overlay.py#L179)|
 |`CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL`|user|opt-out|`unset`|Set to 1 to ski…|[owner](../../harness/hooks/entry_gate.py#L340)|
 |`CHAOS_ENGINE_SKIP_UPDATE_CHECK`|user|opt-out|`unset`|Set to 1 to ski…|[owner](../../harness/hooks/lifecycle.py#L538)|
 |`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|user|opt-in|`unset`|Set to 1 to ski…|[owner](../../harness/hooks/delegation_gate_parts/02.py#L925)|

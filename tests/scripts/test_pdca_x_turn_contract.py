@@ -28,5 +28,5 @@ def test_x_turn_pdca_cross_references_and_glossary():
   kr=[l for l in _rd(R/"docs/reference/keywords.md").splitlines() if T in l]
   assert kr and any(U in l for l in kr);assert T in _rd(R/"docs/agents/reference.md")
 def test_bot_entry_and_always_loaded_budget_preserved():
-  assert json.loads(_rd(mp(R,"always-loaded-budget.json")))["bytes"]==7086
+  assert json.loads(_rd(mp(R,"always-loaded-budget.json")))["bytes"]==7085
   assert T not in _rd(rr(R)/"bot-entry.md")

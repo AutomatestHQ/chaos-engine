@@ -12,6 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT/"harness")not in sys.path:
  sys.path.insert(0,str(ROOT/"harness"))
 from runtime import skill_overlay # noqa: E402
+from tests.overlay_support import isolate_overlay_env, restore_overlay_env, skill_repo_or_skip
 def _preflight():
  p=ROOT/"addons/owned-channel-comms/scripts/preflight.py"
  spec=importlib.util.spec_from_file_location("ce_occ_pf",p)
@@ -27,10 +28,15 @@ def _preflight():
 class SkillOverlayAuditTests(unittest.TestCase):
  def test_registry_entries_and_neutral_vars(self)->None:
   reg=skill_overlay.skill_repo_registry()
-  self.assertTrue({"chaos-engine","shaft-skills","chaos-cut","chaos-control","chaos-terminal","automatest-brain","brand-overlay"}.issubset({r["id"]for r in reg}))
+  self.assertTrue({"chaos-engine","shaft-skills","chaos-cut","chaos-control","chaos-terminal","automatest-docs","automatest-brain","omg-brain","brand-overlay"}.issubset({r["id"]for r in reg}))
   blob=json.dumps(reg)
   self.assertIn("CHAOSCUT_BRAND_OVERLAY_PATH",blob)
-  self.assertNotIn("OMG_"+"BRAIN_DIR",blob)
+  self.assertIn("OMG_BRAIN_DIR",blob)
+  by_id={r["id"]:r for r in reg}
+  self.assertEqual(by_id["automatest-brain"]["siblings"],())
+  self.assertEqual(by_id["omg-brain"]["siblings"],())
+  self.assertEqual(by_id["automatest-brain"]["kind"],"private-overlay")
+  self.assertEqual(by_id["omg-brain"]["kind"],"private-overlay")
  def test_resolve_local_skill(self)->None:
   p=skill_overlay.resolve_skill_path("chaos-engine",ROOT,include_siblings=False)
   self.assertTrue(p is not None and p.is_file())
@@ -91,7 +97,11 @@ class SkillOverlayAuditTests(unittest.TestCase):
    sf=Path(tmp)/"shaft/shaft-skills/shaft-developer/SKILL.md"
    sf.parent.mkdir(parents=True)
    sf.write_text("---\nname: shaft-developer\n---\n",encoding="utf-8")
-   self.assertEqual(skill_overlay.resolve_skill_path("shaft-developer",ce,include_siblings=True),sf.resolve())
+   prev=isolate_overlay_env(Path(tmp)/"empty-cache")
+   try:
+    self.assertEqual(skill_overlay.resolve_skill_path("shaft-developer",ce,include_siblings=True),sf.resolve())
+   finally:
+    restore_overlay_env(prev)
  def test_missing_or_traversal_returns_none(self)->None:
   self.assertIsNone(skill_overlay.resolve_skill_path("missing-xyz",ROOT,include_siblings=False))
   self.assertIsNone(skill_overlay.resolve_skill_path("../bad",ROOT,include_siblings=False))
@@ -175,8 +185,81 @@ class SkillOverlayAuditTests(unittest.TestCase):
    ext_md=ws/"custom-brain"/"brand"/"retro"/"skills"/"retro-pack"/"SKILL.md"
    ext_md.parent.mkdir(parents=True)
    ext_md.write_text("---\nname: retro-pack\ndescription: overlay\n---\n",encoding="utf-8")
-   self.assertEqual(skill_overlay.resolve_skill_path("video-producer",ce_dir,include_siblings=True),cc_md.resolve())
-   self.assertEqual(skill_overlay.resolve_skill_path("retro-pack",ce_dir,include_siblings=True),ext_md.resolve())
+   prev=isolate_overlay_env(Path(tmp)/"empty-cache")
+   try:
+    self.assertEqual(skill_overlay.resolve_skill_path("video-producer",ce_dir,include_siblings=True),cc_md.resolve())
+    self.assertIsNone(skill_overlay.resolve_skill_path("retro-pack",ce_dir,include_siblings=True))
+    os.environ["CHAOSCUT_BRAND_OVERLAY_PATH"]=str(ws/"custom-brain")
+    self.assertEqual(skill_overlay.resolve_skill_path("retro-pack",ce_dir,include_siblings=True),ext_md.resolve())
+   finally:
+    restore_overlay_env(prev)
+ def test_private_brain_sibling_requires_env(self)->None:
+  with tempfile.TemporaryDirectory()as tmp:
+   ws=Path(tmp)
+   ce_dir=ws/"chaos-engine"
+   ce_dir.mkdir()
+   brain_md=ws/"automatest-brain"/"skills"/"14-owner-rules"/"SKILL.md"
+   brain_md.parent.mkdir(parents=True)
+   brain_md.write_text("---\nname: 14-owner-rules\ndescription: private\n---\n",encoding="utf-8")
+   omg_md=ws/"omg-brain"/"skills"/"01-formula"/"SKILL.md"
+   omg_md.parent.mkdir(parents=True)
+   omg_md.write_text("---\nname: 01-formula\ndescription: private\n---\n",encoding="utf-8")
+   prev=isolate_overlay_env(Path(tmp)/"empty-cache")
+   try:
+    self.assertIsNone(skill_overlay.resolve_skill_path("14-owner-rules",ce_dir,include_siblings=True))
+    self.assertIsNone(skill_overlay.resolve_skill_path("01-formula",ce_dir,include_siblings=True))
+    os.environ["AUTOMATEST_BRAIN_DIR"]=str(ws/"automatest-brain")
+    os.environ["OMG_BRAIN_DIR"]=str(ws/"omg-brain")
+    self.assertEqual(skill_overlay.resolve_skill_path("14-owner-rules",ce_dir,include_siblings=True),brain_md.resolve())
+    self.assertEqual(skill_overlay.resolve_skill_path("01-formula",ce_dir,include_siblings=True),omg_md.resolve())
+   finally:
+    restore_overlay_env(prev)
+ def test_cache_dir_resolves_public_clone(self)->None:
+  with tempfile.TemporaryDirectory()as tmp:
+   cache=Path(tmp)/"cache"
+   skill=cache/"chaos-cut"/"skills"/"brand-overlay-loader"/"SKILL.md"
+   skill.parent.mkdir(parents=True)
+   skill.write_text("---\nname: brand-overlay-loader\ndescription: overlay\n---\n",encoding="utf-8")
+   prev=isolate_overlay_env(cache)
+   try:
+    self.assertEqual(skill_overlay.resolve_skill_path("brand-overlay-loader",ROOT,include_siblings=False),skill.resolve())
+    self.assertEqual(skill_overlay.resolve_skill_repo("chaos-cut",ROOT,include_siblings=False), (cache/"chaos-cut").resolve())
+   finally:
+    restore_overlay_env(prev)
+ def test_fetch_public_skill_repos_uses_git_and_skips_private(self)->None:
+  with tempfile.TemporaryDirectory()as tmp:
+   cache=Path(tmp)/"cache"
+   calls=[]
+   def fake_run(cmd,**kwargs):
+    calls.append(cmd)
+    dest=Path(cmd[-1])
+    dest.mkdir(parents=True)
+    class P:
+     returncode=0
+     stdout=""
+     stderr=""
+    return P()
+   from unittest import mock
+   with mock.patch.object(skill_overlay.subprocess,"run",side_effect=fake_run):
+    report=skill_overlay.fetch_public_skill_repos(cache_dir=cache,repo_ids=["chaos-cut","automatest-brain"])
+   self.assertFalse(report["ok"])
+   self.assertTrue(any(r["id"]=="chaos-cut" and r["status"]=="fetched" for r in report["results"]))
+   self.assertTrue(any(r["id"]=="automatest-brain" and r["status"]=="unknown-or-private" for r in report["results"]))
+   self.assertTrue(calls and calls[0][:4]==["git","clone","--depth","1"])
+   self.assertTrue((cache/"chaos-cut").is_dir())
+   self.assertFalse((cache/"automatest-brain").exists())
+ def test_live_public_repo_or_skip(self)->None:
+  path=skill_repo_or_skip("chaos-cut")
+  self.assertTrue(path.is_dir())
+ def test_status_lists_registry_without_requiring_clones(self)->None:
+  prev=isolate_overlay_env(Path(tempfile.mkdtemp())/"missing-cache")
+  try:
+   rows=skill_overlay.skill_repo_status(ROOT,include_siblings=False)
+   ids={r["id"] for r in rows}
+   self.assertIn("chaos-cut",ids)
+   self.assertTrue(any(r["id"]=="chaos-engine" and r["present"] for r in rows))
+  finally:
+   restore_overlay_env(prev)
  def test_filter_active_source_repos_and_portable_exporter(self)->None:
   import zipfile
   repos=[

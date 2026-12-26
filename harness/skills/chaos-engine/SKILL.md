@@ -33,4 +33,4 @@ Branch/worktree -> one consolidated mega PR per cycle where applicable -> review
 
 ## Route
 
-Route via `agentskills.io` frontmatter, `tool.py brain skill "<intent>"`, or zero-LLM `chaos-engine tool brain catalog` (`tool.py catalog`).
+Route via `tool.py brain skill "<intent>"` or `tool.py brain catalog`. Family skills: [skill-overlays](../../references/skill-overlays.md).

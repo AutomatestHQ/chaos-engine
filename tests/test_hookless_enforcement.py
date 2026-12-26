@@ -83,7 +83,7 @@ class TestHooklessEnforcement(unittest.TestCase):
     entry_gate.mark_session_injected("s-new", root=zed, heal_chaosbrain=False)
     self.assertFalse(git_hooks.check_hookless_entry_receipt(zed)[0])
     self.assertIsNotNone(entry_gate.check_pretool("Write", {"path": "a"}, session_id="s-new", root=zed))
-  self.assertEqual(json.loads((REPO / "harness/manifests/always-loaded-budget.json").read_text())["bytes"], 7086)
+  self.assertEqual(json.loads((REPO / "harness/manifests/always-loaded-budget.json").read_text())["bytes"], 7085)
   self.assertEqual(hosts.competing_policy_errors(REPO), [])
  def test_live_entrypoints_enforce_hookless_receipt(self) -> None:
   with tempfile.TemporaryDirectory() as t:
