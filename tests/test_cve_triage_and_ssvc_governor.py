@@ -24,7 +24,7 @@ class TestCveTriageAndSsvcGovernor(unittest.TestCase):
         self.assertEqual(gov.HOOK_PYTHON_FLOOR, (3, 14))
         self.assertEqual(gov.ALWAYS_LOADED_BUDGET_BYTES, 7083)
         self.assertEqual(gov.MAX_SKILL_LISTING_CHARS, 2200)
-        self.assertEqual(gov.SIZE_CAP_BYTES, 21676032)
+        self.assertEqual(gov.SIZE_CAP_BYTES, 22085632)
         self.assertEqual(gov.SCORING_VERSION, "chaos-cve-risk-v1.0")
 
     def test_composite_risk_kev_hard_override(self) -> None:

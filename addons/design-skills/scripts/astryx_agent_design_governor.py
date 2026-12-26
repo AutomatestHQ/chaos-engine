@@ -56,7 +56,8 @@ _SHELL_SPLIT_RE = re.compile(r"(?:&&|\|\||[;\n|])")
 _PKG_FLAGS: frozenset[str] = frozenset({"-p", "--package"})
 _CALL_FLAGS: frozenset[str] = frozenset({"-c", "--call"})
 _OTHER_VALUE_FLAGS: frozenset[str] = frozenset({
-    "--registry", "--prefix", "--userconfig", "--cache", "--workspace", "-w", "--cwd",
+    *(f"--{name}" for name in ("registry", "prefix", "userconfig", "cache", "workspace", "cwd")),
+    "-w",
 })
 _SHELL_BINS: frozenset[str] = frozenset({"sh", "bash", "dash", "zsh"})
 
