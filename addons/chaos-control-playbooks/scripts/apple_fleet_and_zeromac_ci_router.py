@@ -13,7 +13,9 @@ import argparse
 from collections.abc import Iterable, Sequence
 import json
 import posixpath
+import re
 import sys
+import unicodedata
 
 TIER1_IOS_COMMANDS: frozenset[str] = frozenset(
     {
@@ -24,23 +26,16 @@ TIER1_IOS_COMMANDS: frozenset[str] = frozenset(
     }
 )
 DESKTOP_ONLY_CMD_NAMESPACES: frozenset[str] = frozenset({"browser", "desktop", "shaft"})
-DESKTOP_ONLY_CMD_PREFIXES: tuple[str, ...] = ("browser.", "desktop.", "cli.exec_scoped.", "shaft.")
+DESKTOP_ONLY_CMD_PREFIXES: tuple[str, ...] = ("browser.", "desktop.", "cli.exec_scoped", "shaft.")
 APPLE_CI_DIR_PREFIXES: tuple[str, ...] = ("ios-app", "macos-app", "apple-client", "ui-shared")
 APPLE_MACOS_AGENT_PREFIX: str = "desktop-agent/macos"
 LINUX_FAST_VERIFY_STAGE: str = "linux_fast_verify:protocol_kmp_swift_core"
 MACOS_15_CI_STAGE: str = "macos_15_ci:xcodegen_simctl_loopback_xcuitest"
-
-
-def _has_control_or_space(value: str) -> bool:
-    return any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value)
+_ASCII_TOKEN_RE = re.compile(r"^[a-z0-9]+(?:[._-][a-z0-9]+)*$", re.ASCII)
 
 
 def _is_desktop_only_command(command: str) -> bool:
-    return (
-        command == "cli.exec_scoped"
-        or command in DESKTOP_ONLY_CMD_NAMESPACES
-        or command.startswith(DESKTOP_ONLY_CMD_PREFIXES)
-    )
+    return command in DESKTOP_ONLY_CMD_NAMESPACES or command.startswith(DESKTOP_ONLY_CMD_PREFIXES)
 
 
 def route_apple_fleet_task(
@@ -50,17 +45,19 @@ def route_apple_fleet_task(
     tier2_wireless_paired: bool = False,
 ) -> dict[str, object]:
     """Route an Apple fleet command across desktop-macos or mobile-ios Tier-1/Tier-2."""
-    if not isinstance(target_platform, str):
+    if not isinstance(target_platform, str) or not target_platform.isascii():
         raise ValueError(f"Unsupported Apple target_platform: {target_platform!r}")
     platform = target_platform.strip().lower()
     if platform not in {"desktop-macos", "mobile-ios"}:
         raise ValueError(f"Unsupported Apple target_platform: {target_platform!r}")
 
-    if not isinstance(command_prefix, str):
-        raise ValueError("command_prefix must be a non-empty string")
+    if not isinstance(command_prefix, str) or not command_prefix.isascii():
+        raise ValueError("command_prefix must be an ASCII non-empty command token")
     command = command_prefix.strip().lower()
-    if not command or _has_control_or_space(command):
-        raise ValueError("command_prefix must be a non-empty token without whitespace or control characters")
+    if not command or not _ASCII_TOKEN_RE.fullmatch(command):
+        raise ValueError(
+            "command_prefix must be an ASCII dot/dash/underscore-delimited token without spaces or control chars"
+        )
 
     if not isinstance(tier2_wireless_paired, bool):
         raise ValueError("tier2_wireless_paired must be a bool")
@@ -88,23 +85,30 @@ def route_apple_fleet_task(
             "allowed": True,
             "mode": "tier1_sandboxed_ios",
         }
+    if command.startswith("ui."):
+        return {
+            "wire_slot": "desktop" if tier2_wireless_paired else "mobile",
+            "platform_profile": platform,
+            "allowed": True,
+            "mode": (
+                "tier2_paired_wireless_wda_via_host"
+                if tier2_wireless_paired
+                else "tier1_guide_hud_fallback"
+            ),
+        }
     return {
-        "wire_slot": "desktop" if tier2_wireless_paired else "mobile",
+        "wire_slot": "mobile",
         "platform_profile": platform,
-        "allowed": True,
-        "mode": (
-            "tier2_paired_wireless_wda_via_host"
-            if tier2_wireless_paired
-            else "tier1_guide_hud_fallback"
-        ),
+        "allowed": False,
+        "reason": "UNKNOWN_COMMAND_FORBIDDEN_ON_MOBILE_SLOT",
     }
 
 
 def _normalize_repo_path(raw: object) -> str:
     if not isinstance(raw, str):
         raise ValueError(f"changed_paths entries must be strings, got {type(raw).__name__}")
-    if any(ord(ch) < 32 or ord(ch) == 127 for ch in raw):
-        raise ValueError("changed_paths entries must not contain control characters")
+    if any(unicodedata.category(ch) in {"Cc", "Cf"} for ch in raw):
+        raise ValueError("changed_paths entries must not contain control or format characters")
     cleaned = raw.strip().replace("\\", "/")
     if not cleaned:
         return ""
@@ -113,27 +117,33 @@ def _normalize_repo_path(raw: object) -> str:
     norm = posixpath.normpath(cleaned)
     if norm == ".." or norm.startswith("../"):
         raise ValueError(f"changed_paths entry escapes repository root: {raw!r}")
-    return "" if norm == "." else norm.lower()
+    return "" if norm == "." else norm
+
+
+def _matches_apple_prefix(lower_path: str) -> bool:
+    if not lower_path:
+        return False
+    if any(lower_path == prefix or lower_path.startswith(f"{prefix}/") for prefix in APPLE_CI_DIR_PREFIXES):
+        return True
+    return lower_path.startswith(APPLE_MACOS_AGENT_PREFIX)
 
 
 def _is_apple_ci_path(norm_path: str) -> bool:
     if not norm_path:
         return False
-    if any(norm_path == prefix or norm_path.startswith(f"{prefix}/") for prefix in APPLE_CI_DIR_PREFIXES):
+    if _matches_apple_prefix(norm_path.lower()):
         return True
-    return norm_path == APPLE_MACOS_AGENT_PREFIX or norm_path.startswith(
-        (
-            f"{APPLE_MACOS_AGENT_PREFIX}/",
-            f"{APPLE_MACOS_AGENT_PREFIX}_",
-            f"{APPLE_MACOS_AGENT_PREFIX}-",
-        )
-    )
+    if not norm_path.isascii():
+        # Fail-safe fold (e.g. Turkish dotted-I '\u0130os-app/...') so non-ASCII variants never skip macos-15 CI.
+        folded = unicodedata.normalize("NFKD", norm_path).encode("ascii", "ignore").decode("ascii").lower()
+        return _matches_apple_prefix(folded)
+    return False
 
 
 def plan_zeromac_verification_stages(*, changed_paths: Iterable[str]) -> list[str]:
     """Plan Linux-first Zero-Mac CI verification stages, gating macos-15 strictly on Apple paths."""
-    if isinstance(changed_paths, (str, bytes)) or not isinstance(changed_paths, Iterable):
-        raise ValueError("changed_paths must be an iterable of repo-relative path strings, not str/bytes")
+    if isinstance(changed_paths, (str, bytes, bytearray)) or not isinstance(changed_paths, Iterable):
+        raise ValueError("changed_paths must be an iterable of repo-relative path strings, not str/bytes/bytearray")
     out = [LINUX_FAST_VERIFY_STAGE]
     needs_macos = False
     for entry in changed_paths:
@@ -145,11 +155,39 @@ def plan_zeromac_verification_stages(*, changed_paths: Iterable[str]) -> list[st
     return out
 
 
+def _run_self_check() -> dict[str, object]:
+    sample = route_apple_fleet_task(
+        target_platform="mobile-ios",
+        command_prefix="ui.tree",
+        tier2_wireless_paired=True,
+    )
+    macos_res = route_apple_fleet_task(target_platform="desktop-macos", command_prefix="ui.tree")
+    t1_res = route_apple_fleet_task(target_platform="mobile-ios", command_prefix="web.share_link_batch")
+    deny_res = route_apple_fleet_task(
+        target_platform="mobile-ios",
+        command_prefix="desktop.observe",
+        tier2_wireless_paired=True,
+    )
+    linux_only = plan_zeromac_verification_stages(changed_paths=["README.md"])
+    apple_both = plan_zeromac_verification_stages(changed_paths=["ios-app/project.yml"])
+    checks = {
+        "desktop_macos": macos_res.get("mode") == "native_macos_daemon" and macos_res.get("allowed") is True,
+        "mobile_ios_tier1": t1_res.get("mode") == "tier1_sandboxed_ios" and t1_res.get("wire_slot") == "mobile",
+        "mobile_ios_tier2": sample.get("mode") == "tier2_paired_wireless_wda_via_host"
+        and sample.get("wire_slot") == "desktop",
+        "mobile_ios_desktop_deny": deny_res.get("allowed") is False
+        and deny_res.get("reason") == "DESKTOP_PREFIX_FORBIDDEN_ON_MOBILE_SLOT",
+        "zeromac_ci_stages": linux_only == [LINUX_FAST_VERIFY_STAGE]
+        and apple_both == [LINUX_FAST_VERIFY_STAGE, MACOS_15_CI_STAGE],
+    }
+    return {"ok": all(checks.values()), "checks": checks, "sample": sample}
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Opt-in ChaosEngine Apple fleet & Zero-Mac CI stage router (+0 B L1)."
     )
-    mode = parser.add_mutually_exclusive_group()
+    mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--self-check-json",
         action="store_true",
@@ -162,9 +200,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     mode.add_argument(
         "--plan-ci",
-        nargs="*",
-        metavar="PATH",
-        help="Plan Zero-Mac CI stages for changed repo-relative paths.",
+        action="store_true",
+        help="Plan Zero-Mac CI stages for positional repo-relative changed paths (use -- before dash-prefixed paths).",
     )
     parser.add_argument("--platform", help="Target platform (mobile-ios or desktop-macos) for --route.")
     parser.add_argument("--cmd", help="Command prefix for --route.")
@@ -172,6 +209,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "--tier2-wireless-paired",
         action="store_true",
         help="Enable Tier-2 paired wireless WDA host bridge routing for --route.",
+    )
+    parser.add_argument(
+        "paths",
+        nargs="*",
+        metavar="PATH",
+        help="Changed repo-relative paths for --plan-ci.",
     )
     return parser
 
@@ -184,21 +227,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     if route_extras_used and not args.route:
         parser.error("--platform, --cmd, and --tier2-wireless-paired require --route")
+    if args.paths and not args.plan_ci:
+        parser.error("positional PATH arguments require --plan-ci")
     if args.self_check_json:
-        print(
-            json.dumps(
-                {
-                    "ok": True,
-                    "sample": route_apple_fleet_task(
-                        target_platform="mobile-ios",
-                        command_prefix="ui.tree",
-                        tier2_wireless_paired=True,
-                    ),
-                },
-                sort_keys=True,
-            )
-        )
-        return 0
+        payload = _run_self_check()
+        print(json.dumps(payload, sort_keys=True))
+        return 0 if payload["ok"] else 1
     if args.route:
         if args.platform is None or args.cmd is None:
             parser.error("--route requires both --platform and --cmd")
@@ -213,14 +247,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         print(json.dumps(decision, sort_keys=True))
         return 0
-    if args.plan_ci is not None:
-        try:
-            stages = plan_zeromac_verification_stages(changed_paths=args.plan_ci)
-        except ValueError as exc:
-            print(str(exc), file=sys.stderr)
-            return 2
-        print(json.dumps({"stages": stages}, sort_keys=True))
-        return 0
+    try:
+        stages = plan_zeromac_verification_stages(changed_paths=args.paths)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(json.dumps({"stages": stages}, sort_keys=True))
     return 0
 
 
