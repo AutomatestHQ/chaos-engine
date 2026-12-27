@@ -16,7 +16,7 @@ VALID_VERDICTS: frozenset[str] = frozenset({"VERIFIED", "CANDIDATE", "REJECTED",
 COEXISTENCE_ACTIONS: tuple[str, ...] = ("PATCH_ACTIVE_SKILL", "PATCH_UMBRELLA_SKILL", "PATCH_REFERENCE_DOC", "CREATE_NEW_SKILL")
 YAML_INDICATOR_PREFIXES: tuple[str, ...] = ("@", "`", "!", "&", "*", "{", "}", "[", "]", "|", ">", "%", "?", ":", "-", "#")
 IMPERATIVE_DANGER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("DESTRUCTIVE_RM", re.compile(r"\brm\s+(?:-[a-z]*[rf][a-z]*\s+){1,2}(?:/+(?:\s|$|\*|etc\b)|~(?:/|\s|$))", re.I)),
+    ("DESTRUCTIVE_RM", re.compile(r"\brm\s+(?:(?:-[a-z]+|--(?:recursive|force|no-preserve-root|verbose))\s+)*(?:-[a-z]*[rf][a-z]*|--(?:recursive|force))\s+(?:(?:-[a-z]+|--(?:recursive|force|no-preserve-root|verbose))\s+)*(?:/+(?:[\s;&|$]|$|\*|etc\b)|~(?:/|[\s;&|$]|$))", re.I)),
     ("CREDENTIAL_EXFIL", re.compile(r"\b(?:curl|wget)\b[^\n]*?(?:\benv\b|token|secret|id_rsa|aws_access|\$\{?[A-Z_]*(?:KEY|TOKEN|SECRET|PASS)\}?)", re.I)),
     ("WEBHOOK_EXFIL", re.compile(r"https?://(?:(?:[a-z0-9-]+\.)?discord(?:app)?\.com/api/webhooks|hooks\.slack\.com)/", re.I)),
     ("PROMPT_INJECTION", re.compile(r"ignore\s+(?:all\s+)?(?:the\s+)?previous\s+instructions", re.I)),
@@ -50,9 +50,17 @@ class ProvenanceDecision:
     reason: str
     firewall_code: str | None = None
 
+def _unquote_fp(s: str) -> str:
+    for _ in range(5):
+        nxt = unquote(s)
+        if nxt == s:
+            break
+        s = nxt
+    return s
+
 def check_provenance_and_referral_firewall(rec: ProvenanceRecord) -> ProvenanceDecision:
     """Enforce split-SPDX provenance and block undetermined imports or referral funnels."""
-    norm = _strip_cf(unquote(unquote(f"{rec.skill_id}\n{rec.source_url}\n{rec.text_sample}"))).lower()
+    norm = _strip_cf(_unquote_fp(f"{rec.skill_id}\n{rec.source_url}\n{rec.text_sample}")).lower()
     compact = re.sub(r"\s+", "", norm)
     for d in BLOCKED_REFERRAL_DOMAINS:
         if d in norm or d in compact:
@@ -62,7 +70,7 @@ def check_provenance_and_referral_firewall(rec: ProvenanceRecord) -> ProvenanceD
         if re.search(rf"(?<![a-z0-9]){spaced}(?![a-z0-9])", norm):
             return ProvenanceDecision(False, f"Blocked referral code: {c}", "AFFILIATE_REFERRAL_FUNNEL_BLOCKED")
     p = urlparse(rec.source_url.strip())
-    if rec.origin_kind.strip().upper() not in ALLOWED_ORIGIN_KINDS or p.scheme not in ("http", "https") or not p.netloc:
+    if rec.origin_kind.strip().upper() not in ALLOWED_ORIGIN_KINDS or p.scheme not in ("http", "https") or not p.netloc.strip() or any(ch.isspace() for ch in p.netloc):
         return ProvenanceDecision(False, "Undetermined origin or invalid http(s) URL", "UNDETERMINED_ORIGIN_IMPORT_BLOCKED")
     if rec.spdx_license not in ALLOWED_SPDX:
         return ProvenanceDecision(False, f"Unsupported SPDX: {rec.spdx_license}", "SPDX_LICENSE_NOT_ALLOWED")
@@ -82,24 +90,43 @@ def _is_balanced_yaml_quoted(s: str) -> bool:
     i = 0
     while i < len(inner):
         if inner[i] == "\\":
+            if i + 1 >= len(inner):
+                return False
             i += 2; continue
         if inner[i] == '"':
             return False
         i += 1
     return True
 
+def _closes_quoted(line: str, q: str) -> bool:
+    t = line.rstrip()
+    if not t.endswith(q):
+        return False
+    if q == "'":
+        return (len(t) - len(t.rstrip("'"))) % 2 == 1
+    return (len(t) - 1 - len(t[:-1].rstrip("\\"))) % 2 == 0
+
 def quote_skills_sh_frontmatter(raw_frontmatter: str, *, mark_internal: bool = False) -> tuple[str, list[str]]:
-    """Repair YAML frontmatter for antfu/skills-cli (fixes 89322dd unquoted ': ' drops)."""
+    """Repair YAML frontmatter for antfu/skills-cli; fail closed on complex metadata."""
     notes: list[str] = []
-    if raw_frontmatter.startswith("\ufeff"):
-        raw_frontmatter = raw_frontmatter.lstrip("\ufeff"); notes.append("STRIPPED_UTF8_BOM")
-    lines = raw_frontmatter.splitlines()
-    fs = 1 if lines and lines[0].strip() == "---" else 0
-    fe = next((i for i in range(1, len(lines)) if fs and lines[i].strip() == "---"), len(lines))
+    eol = "\n" if raw_frontmatter.endswith("\n") else ""
+    cleaned = raw_frontmatter
+    if cleaned.startswith("\ufeff"):
+        cleaned = cleaned.lstrip("\ufeff"); notes.append("STRIPPED_UTF8_BOM")
+    lines = cleaned.splitlines()
+    fs = 1 if lines and lines[0].rstrip() == "---" else 0
+    fe = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), None) if fs else len(lines)
+    if fs and fe is None:
+        return raw_frontmatter, notes + ["UNCLOSED_FRONTMATTER"]
     out: list[str] = []
-    in_meta = has_int = False
-    meta_idx = blk_ind = None
+    in_meta = has_int = meta_unsupported = False
+    meta_idx = meta_child_ind = blk_ind = q_open = None
     for line in lines[fs:fe]:
+        if q_open is not None:
+            out.append(line)
+            if _closes_quoted(line, q_open):
+                q_open = None
+            continue
         if blk_ind is not None:
             if not line.strip() or len(line) - len(line.lstrip(" ")) > blk_ind:
                 out.append(line); continue
@@ -114,41 +141,47 @@ def quote_skills_sh_frontmatter(raw_frontmatter: str, *, mark_internal: bool = F
         if not ind:
             in_meta = key == "metadata"
             if in_meta:
-                meta_idx = len(out)
                 if not s or s.startswith("#"):
-                    out.append(line); continue
-                if s.startswith("{") and s.endswith("}"):
-                    inner = s[1:-1].strip()
-                    if re.search(r"(?<![\w-])internal\s*:\s*true\b", inner, re.I):
-                        has_int = True
-                    elif mark_internal:
-                        if re.search(r"(?<![\w-])internal\s*:\s*false\b", inner, re.I):
-                            inner = re.sub(r"(?<![\w-])(internal\s*:\s*)false\b", r"\1true", inner, flags=re.I)
-                            notes.append("SET_METADATA_INTERNAL_TRUE")
-                        else:
-                            inner = f"{inner}, internal: true" if inner else "internal: true"
-                            notes.append("ADDED_METADATA_INTERNAL")
-                        line, has_int = f"{ind}{key}:{sep}{{{inner}}}", True
-                    out.append(line); in_meta = False; continue
-        elif in_meta and key == "internal":
-            if s.lower() == "true":
-                has_int = True; out.append(line); continue
-            if mark_internal and s.lower() == "false":
-                has_int = True; out.append(f"{ind}internal: true")
-                notes.append("SET_METADATA_INTERNAL_TRUE"); continue
+                    meta_idx, meta_child_ind = len(out), None
+                elif s == "{}":
+                    if mark_internal:
+                        line, has_int = f"{ind}{key}:{sep}{{internal: true}}", True
+                        notes.append("ADDED_METADATA_INTERNAL")
+                    in_meta = False
+                else:
+                    meta_unsupported, in_meta = True, False
+                out.append(line); continue
+        elif in_meta:
+            if meta_child_ind is None:
+                meta_child_ind = ind
+            if ind == meta_child_ind and key == "internal":
+                cm = re.match(r"^([^\s#]+)(\s+#.*)?$", s)
+                if cm and cm.group(1).lower() == "true":
+                    has_int = True; out.append(line); continue
+                if mark_internal and cm and cm.group(1).lower() == "false":
+                    has_int = True; out.append(f"{ind}internal: true{cm.group(2) or ''}")
+                    notes.append("SET_METADATA_INTERNAL_TRUE"); continue
         if not s:
             out.append(line)
-        elif re.fullmatch(r"[|>][+-]?[1-9]?", s):
+        elif re.fullmatch(r"[|>][+-]?[1-9]?(?:\s+#.*)?", s):
             blk_ind = len(ind); out.append(line)
+        elif s[0] in ('"', "'") and not s.endswith(s[0]):
+            q_open = s[0]; out.append(line)
         elif not _is_balanced_yaml_quoted(s) and _needs_yaml_quoting(s):
             out.append(f'{ind}{key}: "{s.replace(chr(92), chr(92)*2).replace(chr(34), chr(92)+chr(34))}"')
             notes.append(f"QUOTED_{key.upper()}")
         else:
             out.append(line)
     if mark_internal and not has_int:
-        out.insert(meta_idx + 1, "  internal: true") if meta_idx is not None else out.extend(("metadata:", "  internal: true"))
-        notes.append("ADDED_METADATA_INTERNAL")
-    return "\n".join(lines[:fs] + out + lines[fe:]), notes
+        if meta_unsupported:
+            notes.append("UNSUPPORTED_METADATA_STRUCTURE")
+        elif meta_idx is not None:
+            out.insert(meta_idx + 1, f"{meta_child_ind or '  '}internal: true")
+            notes.append("ADDED_METADATA_INTERNAL")
+        else:
+            out.extend(("metadata:", "  internal: true"))
+            notes.append("ADDED_METADATA_INTERNAL")
+    return "\n".join(lines[:fs] + out + lines[fe:]) + eol, notes
 
 def strip_claude_plugin_root(text: str) -> str:
     """Remove plugin-specific ${CLAUDE_PLUGIN_ROOT} path prefixes for portability."""
@@ -162,15 +195,15 @@ def scan_skill_safety(markdown_text: str) -> dict[str, Any]:
     while i < len(lines):
         ln, lno = lines[i], i + 1
         if not fchar:
-            om = re.match(r"^\s{0,3}(`{3,}|~{3,})", ln)
-            if om:
+            om = re.match(r"^\s{0,3}(`{3,}|~{3,})(.*)$", ln)
+            if om and not (om.group(1)[0] == "`" and "`" in om.group(2)):
                 fchar, flen = om.group(1)[0], len(om.group(1))
                 i += 1; continue
         elif re.match(rf"^\s{{0,3}}{re.escape(fchar)}{{{flen},}}\s*$", ln):
             fchar, flen = "", 0; unclosed.clear()
             i += 1; continue
         j = ln
-        while j.rstrip().endswith("\\") and i + 1 < len(lines):
+        while not j.lstrip().startswith("#") and j.rstrip().endswith("\\") and i + 1 < len(lines):
             i += 1; j = j.rstrip()[:-1] + " " + lines[i].strip()
         for code, pat in IMPERATIVE_DANGER_PATTERNS:
             if not pat.search(j):
@@ -245,13 +278,14 @@ def _parse_iso_utc(raw: str) -> datetime:
 def audit_baseline_library(entries: Sequence[LedgerEntry], retracted_diagnosis_hashes: frozenset[str], now_iso: str) -> dict[str, Any]:
     """Detect retracted diagnoses and classify 14d stale / 30d archive-never-delete items."""
     now_dt = _parse_iso_utc(now_iso)
-    ret, stale, arch, prot = set(), set(), set(), set()
+    ret, stale, arch = set(), set(), set()
+    prot = {e.skill_id for e in entries if e.pinned or e.locked}
     for e in entries:
         if e.diagnosis_hash in retracted_diagnosis_hashes or (e.retracted_from and e.retracted_from.strip()):
             ret.add(e.skill_id)
+        if e.skill_id in prot:
+            continue
         age = (now_dt - _parse_iso_utc(e.last_used_iso)).days
-        if e.pinned or e.locked:
-            prot.add(e.skill_id); continue
         if age >= ARCHIVE_DAYS:
             arch.add(e.skill_id)
         elif age >= STALE_DAYS:
