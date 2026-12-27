@@ -1,11 +1,11 @@
 """README evidence block must be generated from the committed #5522 aggregate."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
 import json
 import tempfile
 import unittest
 from pathlib import Path
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
+from tests.support import ROOT, _TD  # noqa: E402
 from scripts.ci import validate_chaos_engine_readme as readme_owner
 from tests.scripts.test_validate_chaos_engine_readme import _copy_repo
 AGGREGATE = ROOT / "docs/evidence/decision-quality-calibration.aggregate.json"

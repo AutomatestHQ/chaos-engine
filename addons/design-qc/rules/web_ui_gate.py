@@ -5,11 +5,28 @@ from pathlib import Path
 from typing import Any
 _AR = re.compile(r"[\u0621-\u063A\u0641-\u064A]")
 _LA = re.compile(r"[A-Za-z]{2,}")
-_BAD_TOK = re.compile(r"\bautoma-test\b|ShaftHQ/SHAFT_ENGINE/main/chaos-engine", re.I)
+_BAD_TOK = re.compile(r"(?<![A-Za-z0-9-])automa-test(?![A-Za-z0-9-])|ShaftHQ/SHAFT_ENGINE/main/chaos-engine", re.I)
+def _bidi_isolated(s: str) -> bool:
+    depth, start, ok = 0, -1, False
+    for i, ch in enumerate(s):
+        if ch == "\u2066":
+            if depth == 0: start = i + 1
+            depth += 1
+        elif ch == "\u2069":
+            if depth == 0: return False
+            depth -= 1
+            if depth == 0 and start >= 0:
+                seg = s[start:i]
+                if _AR.search(seg) or _LA.search(seg): ok = True
+    return depth == 0 and ok
 def _bbox(o: Any) -> dict[str, float] | None:
     if not isinstance(o, dict): return None
     try:
-        return {"x": float(o.get("x", 0)), "y": float(o.get("y", 0)), "w": float(o.get("w") if o.get("w") is not None else o.get("width", 0)), "h": float(o.get("h") if o.get("h") is not None else o.get("height", 0))}
+        vals = (o.get("x", 0), o.get("y", 0), o.get("w") if o.get("w") is not None else o.get("width", 0), o.get("h") if o.get("h") is not None else o.get("height", 0))
+        if any(isinstance(v, bool) for v in vals): return None
+        x, y, w, h = (float(v) for v in vals)
+        if not all(math.isfinite(v) for v in (x, y, w, h)) or w < 0 or h < 0: return None
+        return {"x": x, "y": y, "w": w, "h": h}
     except (TypeError, ValueError):
         return None
 def _inside(i: dict[str, float], o: dict[str, float], *, tol: float = 1.0) -> bool:
@@ -29,7 +46,11 @@ def layout_overflow_hits(obs: dict[str, Any]) -> list[str]:
         eh: list[str] = []
         try:
             sw, cw = el.get("scrollWidth"), el.get("clientWidth")
-            if sw is not None and cw is not None and float(sw) > float(cw) + 1.0: eh.append(f"elements[{idx}]:overflow-scrollwidth")
+            if sw is not None and cw is not None:
+                if isinstance(sw, bool) or isinstance(cw, bool): raise ValueError("bool")
+                fsw, fcw = float(sw), float(cw)
+                if not (math.isfinite(fsw) and math.isfinite(fcw)) or fsw < 0 or fcw < 0: raise ValueError("bad")
+                if fsw > fcw + 1.0: eh.append(f"elements[{idx}]:overflow-scrollwidth")
         except (TypeError, ValueError):
             eh.append(f"elements[{idx}]:bad-scroll-metrics")
         box = _bbox(el.get("bbox") or el)
@@ -50,7 +71,9 @@ def layout_overflow_hits(obs: dict[str, Any]) -> list[str]:
         if fe and any(k in h for h in eh for k in ("overflow-scrollwidth", "clipped-by-ancestor", "bbox-outside")):
             eh.append(f"elements[{idx}]:fluid-engine-off-centre-clip")
         bwl = el.get("brand_wrap_lines", 1)
-        if isinstance(bwl, (int, float)) and not isinstance(bwl, bool) and math.isfinite(bwl) and bwl > 1:
+        if isinstance(bwl, bool) or not isinstance(bwl, (int, float)) or not math.isfinite(bwl) or bwl < 0:
+            eh.append(f"elements[{idx}]:bad-brand-wrap-lines")
+        elif bwl > 1:
             eh.append(f"elements[{idx}]:mid-word-brand-wrap")
         if el.get("role") == "nav" or el.get("nav_item") is True: nav_boxes.append((idx, box))
         hits.extend(eh)
@@ -64,11 +87,15 @@ def _receipt_hits(obs: dict[str, Any]) -> list[str]:
     og_t = str(obs.get("og_title") or "")
     if og_t:
         if "\u2014" in og_t: hits.append("og-title-banned-em-dash")
-        if _AR.search(og_t) and _LA.search(og_t) and ("\u2066" not in og_t or "\u2069" not in og_t): hits.append("og-title-unisolated-bidi")
+        if _AR.search(og_t) and _LA.search(og_t) and not _bidi_isolated(og_t): hits.append("og-title-unisolated-bidi")
     if _BAD_TOK.search(str(obs.get("page_text") or "")): hits.append("tombstoned-or-stale-token")
     if obs.get("no_raw_urls_in_copy") is not True: hits.append("raw-urls-in-copy")
     try:
-        if float(obs.get("min_contrast_ratio")) < 4.5: hits.append("wcag-aa-contrast<4.5")
+        mcr = obs.get("min_contrast_ratio")
+        if isinstance(mcr, bool): raise ValueError("bool")
+        fmcr = float(mcr)
+        if not math.isfinite(fmcr): raise ValueError("nan")
+        if fmcr < 4.5: hits.append("wcag-aa-contrast<4.5")
     except (TypeError, ValueError):
         hits.append("missing-contrast")
     if obs.get("alignment_ok") is not True: hits.append("alignment-not-ok")

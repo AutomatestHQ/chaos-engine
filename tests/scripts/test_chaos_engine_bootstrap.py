@@ -1,6 +1,5 @@
 """Latest-main ChaosEngine bootstrap acceptance tests (#4798)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, _TDP, _mk, _rt, _wt  # noqa: E402
 import io
 import hashlib
 import json
@@ -17,6 +16,7 @@ from types import SimpleNamespace
 from urllib.parse import unquote, urlparse
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # noqa: E402 - self-locating under python3 -I (#7197)
+from tests.support import ROOT, _TD, _TDP, _mk, _rt, _wt  # noqa: E402
 from tests.scripts.test_chaos_engine_install_wrappers import (has_implicit_string_concat, source_segment_for_function)
 from runtime.repo_layout import install_doc, installer_root, runtime_root  # noqa: E402
 from tests.scripts.ce_installed_fixture import load_module, load_unregistered  # noqa: E402

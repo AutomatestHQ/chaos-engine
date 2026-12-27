@@ -616,6 +616,7 @@ def _read_regular_text_and_mode(path: Path) -> tuple[str, int]:
         os.close(fd)
 def _read_regular_text(path: Path) -> str:
     return _read_regular_text_and_mode(path)[0]
+_RC_TMP_NONCE = itertools.count() if "itertools" in globals() else __import__("itertools").count()
 def _write_rc_text(path: Path, text: str, *, mode: int | None = None) -> None:
     import os, threading
     from runtime import atomic_io
@@ -624,7 +625,7 @@ def _write_rc_text(path: Path, text: str, *, mode: int | None = None) -> None:
         return
     data = text.encode("utf-8")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.rc.tmp")
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.{next(_RC_TMP_NONCE)}.rc.tmp")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     created = False
     try:
@@ -697,7 +698,7 @@ def _replace_path_block(text: str, block: str) -> str:
         out.extend(lines[cursor:])
         return "".join(out)
     sep = "" if (not text or text.endswith("\n")) else "\n"
-    pad = "\n" if text and not text.endswith("\n\n") else ""
+    pad = "\n" if text and not text.endswith(("\n\n", "\r\n\r\n")) else ""
     return f"{text}{sep}{pad}{block}"
 def _strip_path_block(text: str) -> tuple[str, bool]:
     lines = text.splitlines(keepends=True)
@@ -708,7 +709,7 @@ def _strip_path_block(text: str) -> tuple[str, bool]:
     cursor = 0
     for s, e in spans:
         seg = lines[cursor:s]
-        if e == len(lines) and len(seg) >= 2 and seg[-1] in {"\n", "\r\n"} and seg[-2].strip() != "":
+        if e == len(lines) and len(seg) >= 2 and seg[-1] == "\n" and seg[-2].strip() != "":
             seg = seg[:-1]
         out.extend(seg)
         cursor = e

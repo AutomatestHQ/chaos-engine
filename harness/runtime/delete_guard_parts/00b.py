@@ -65,7 +65,7 @@ _WRAPPER_SPECS: dict[str, tuple[tuple[str, ...], tuple[str, ...], frozenset[str]
         frozenset(),
     ),
     "caffeinate": ((), (), frozenset("dimsu"), frozenset("tw")),
-    "doas": ((), (), frozenset("Lns"), frozenset("Cu")),
+    "doas": ((), (), frozenset("Lns"), frozenset("aCu")),
     "chroot": ((), (), frozenset(), frozenset()),
 }
 _CHRT_PRIO_RE = re.compile(r"\A[0-9]+\Z")
@@ -361,16 +361,13 @@ def _shell_options_request_noexec(arguments: list[str]) -> bool:
     """True when shell options before ``--`` or first operand request ``-n`` / ``--noexec``."""
     return _scan_shell_options(arguments)[2]
 def _is_abs_temp_root(val: str) -> bool:
-    import posixpath, tempfile
+    import posixpath
     if not val or not val.startswith("/") or ".." in val.split("/"):
         return False
     norm = posixpath.normpath(val)
     if norm == "/":
         return False
-    roots = ["/tmp", "/var/tmp", "/private/tmp", "/var/folders", "/dev/shm"]
-    td = os.path.normpath(tempfile.gettempdir()).replace("\\", "/")
-    if td.startswith("/") and td != "/":
-        roots.append(td)
+    roots = ("/tmp", "/var/tmp", "/private/tmp", "/var/folders", "/dev/shm")
     return any(norm == r or norm.startswith(r + "/") for r in roots)
 def _is_safe_mktemp_dir(rhs: str) -> bool:
     """True only for `mktemp -d` staying inside an absolute temp root (#1362)."""
@@ -403,11 +400,10 @@ def _is_safe_mktemp_dir(rhs: str) -> bool:
             has_t = True
         elif tok in {"-q", "--quiet"}:
             pass
-        elif tok in {"-p", "--tmpdir"}:
-            if tok == "-p":
-                if idx + 1 >= len(toks) or not _is_abs_temp_root(toks[idx + 1]):
-                    return False
-                idx += 1
+        elif tok == "-p":
+            if idx + 1 >= len(toks) or not _is_abs_temp_root(toks[idx + 1]):
+                return False
+            idx += 1
             has_p = True
         elif tok.startswith(("--tmpdir=", "-p")):
             val = tok.split("=", 1)[1] if tok.startswith("--tmpdir=") else tok[2:]
@@ -424,4 +420,9 @@ def _is_safe_mktemp_dir(rhs: str) -> bool:
         idx += 1
     if not is_dir or len(pos) > 1:
         return False
-    return (_is_abs_temp_root(pos[0]) if "/" in pos[0] else (has_t or has_p)) if pos else True
+    if pos:
+        tmpl = pos[0]
+        if tmpl in {".", ".."} or ".." in tmpl.split("/"):
+            return False
+        return _is_abs_temp_root(tmpl) if "/" in tmpl else (has_t or has_p)
+    return True

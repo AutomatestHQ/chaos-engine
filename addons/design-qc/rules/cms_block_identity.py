@@ -27,7 +27,7 @@ def evaluate(obs: dict[str, Any] | None) -> dict[str, Any]:
         else:
             try:
                 fvw, fcw = float(vw), float(cw)
-                if not (math.isfinite(fvw) and math.isfinite(fcw) and fvw > 0): hits.append("bad-fe-width-metrics")
+                if not (math.isfinite(fvw) and math.isfinite(fcw) and fvw > 0 and fcw >= 0): hits.append("bad-fe-width-metrics")
                 elif fvw >= 768.0 and (fcw / fvw) < 0.85: hits.append("fluid-engine-desktop-crush")
             except (TypeError, ValueError): hits.append("bad-fe-width-metrics")
     return {"ok": not hits, "hits": hits, "error": None if not hits else "L79 CMS block identity failed", "block_id": block_id}

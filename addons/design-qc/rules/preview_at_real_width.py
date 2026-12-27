@@ -11,7 +11,7 @@ def evaluate(obs: dict[str, Any] | None) -> dict[str, Any]:
     if isinstance(preview_w, bool) or isinstance(real_w, bool): return {"ok": False, "hits": hits + ["missing-width-pair"]}
     try: pw, rw = float(preview_w), float(real_w)
     except (TypeError, ValueError): return {"ok": False, "hits": hits + ["missing-width-pair"]}
-    if not (math.isfinite(pw) and math.isfinite(rw)): return {"ok": False, "hits": hits + ["missing-width-pair"]}
+    if not (math.isfinite(pw) and math.isfinite(rw) and pw > 0 and rw > 0): return {"ok": False, "hits": hits + ["missing-width-pair"]}
     if abs(pw - rw) > 1.0: hits.append(f"preview-width-mismatch:{pw:g}!={rw:g}")
     vw = obs.get("viewport_width_px")
     if vw is not None:

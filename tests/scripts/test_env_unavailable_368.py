@@ -90,7 +90,7 @@ check=False,
   self.assertIn("unchecked: ffmpeg",text)
   self.assertIn("retry",text.casefold())
  def test_pre_done_lists_unchecked_and_does_not_call_it_pass(self)->None:
-  pre_done = _lm__load('pre_done_368', PRE_DONE_PATH, register=False)
+  pre_done = _load('pre_done_368', PRE_DONE_PATH)
   status=pre_done.norm("unchecked: ffmpeg")
   self.assertNotIn(status,{"pass","passed","done"})
   self.assertIn("unchecked",status)

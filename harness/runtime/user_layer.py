@@ -1523,22 +1523,20 @@ def install_user_layer(
         "healed": healed,
         "handoffs": handoffs,
     }
-def uninstall_user_layer(home: Path | None = None) -> dict[str, object]:
+def uninstall_user_layer(home: Path | None = None, *, data_root: Path | None = None, state_root: Path | None = None) -> dict[str, object]:
     """Restore every recorded home file without clobbering later user edits on merged files."""
     target_home = Path(home) if home is not None else user_home()
-    _stop_user_hook_daemon(state_dir())
-    data = data_dir()
+    _alt = home is not None and target_home.resolve() != user_home().resolve()
+    _base = target_home / ("AppData/Local/chaos-engine" if os.name == "nt" else ("Library/Application Support/chaos-engine" if sys.platform == "darwin" else ".local/share/chaos-engine"))
+    _st_def = (_base / "state") if os.name == "nt" or sys.platform == "darwin" else (target_home / ".local/state/chaos-engine")
+    eff_state = Path(state_root) if state_root is not None else (_st_def if _alt and not os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip() else state_dir())
+    data = Path(data_root) if data_root is not None else (_base if _alt and not os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip() else data_dir())
+    _stop_user_hook_daemon(eff_state)
     receipt_path = data / "user-receipt.json"
     if not receipt_path.is_file():
         return {"status": "absent", "scope": "user"}
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-    restore_user_files_on_uninstall(
-        list(receipt.get("files", [])),
-        start_marker=START,
-        end_marker=END,
-        user_skill=USER_SKILL,
-        is_ce_command=_is_ce_user_command,
-    )
+    restore_user_files_on_uninstall(list(receipt.get("files", [])), start_marker=START, end_marker=END, user_skill=USER_SKILL, is_ce_command=_is_ce_user_command)
     commit = str(receipt.get("commit") or "").strip()
     if commit:
         payload = _checked_payload_dir(data, commit)
@@ -1557,7 +1555,7 @@ def uninstall_user_layer(home: Path | None = None) -> dict[str, object]:
     try:
         from runtime import identity_audit as _id_audit
         _id_audit.append_health_event(
-            state_root=state_dir(),
+            state_root=eff_state,
             host="all",
             event="UserUninstall",
             tier="none",

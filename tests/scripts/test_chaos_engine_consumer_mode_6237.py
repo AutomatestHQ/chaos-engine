@@ -1,6 +1,5 @@
 """#6237: consumer-repository install keeps the overlay out of `git status`."""
 from __future__ import annotations
-from tests.support import ROOT, load_path_mod as load
 import os
 import subprocess  # nosec B404 - tests drive local git on temp fixtures.
 import sys
@@ -8,9 +7,10 @@ import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # noqa: E402 - self-locating under python3 -I (#7197)
+from tests.support import ROOT, load_path_mod as load  # noqa: E402
 from runtime.repo_layout import ensure_import_path, installer_entry, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
-sys.path.insert(0, str(ROOT))  # noqa: E402 - self-locating under python3 -I (#7197)
 from tests.scripts.test_chaos_engine_installer import MODULE, SOURCE, AccountDependencyController
 CONSUMER = runtime_root(SOURCE) / "consumer_mode.py"
 def git(cwd: Path, *arguments: str) -> str:

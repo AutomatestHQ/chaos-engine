@@ -1,6 +1,5 @@
 """Harness eval suite: schema, pass@k report, and PR-gate wiring (#6519)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, references_root
 import io
 import json
 import sys
@@ -10,6 +9,7 @@ import unittest.mock
 from contextlib import redirect_stdout
 from pathlib import Path
 import sys as _sys;from pathlib import Path as _Path;_sys.path.insert(0,str(_Path(__file__).resolve().parents[2])) # noqa: E402,E702 - self-locating under python3 -I (#7197)
+from tests.support import ROOT, _TD, references_root  # noqa: E402
 from scripts.ci.chaos_engine_harness_eval_suite import (evaluate_suite,evaluate_task,flakiness,load_manifest,pass_at_k,pass_pow_k,summarize_usage,validate_manifest,_run_command,_run_pytest,main,)
 DOC=references_root(ROOT)/"harness-learn.md"
 MANIFEST=ROOT/"evals/harness-suite/manifest.json"
