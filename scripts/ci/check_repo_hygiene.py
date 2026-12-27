@@ -91,7 +91,7 @@ BUNDLE_CAP = 9500
 # 2026-12-27 (headed session orchestration doc): Measured census 22037822, 47810 B slack; pruning: none, docs-only reference.
 # 2026-12-27 (#1346,#1348): Measured census 22054083, 31549 B slack; pruning: split #1347 out, +0 B L1 delete_guard.
 # 2026-12-27 (#1351,#1328): Measured census 22079824, 5808 B slack; pruning: drop Class col & reuse read_regular.
-# 2026-12-27 (#1315,#1319): Measured census 22146020, 37916 B slack; pruning: zero dead_modules, +39.6KB Caliber Duo v1.0.0 fonts.
+# 2026-12-27 (#1315,#1319): Measured census 22131304, 52632 B slack; pruning: zero dead_modules, +39.6KB Caliber Duo v1.0.0 fonts.
 SIZE_CAP = 15 * 1024 * 1024 + 6304 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
