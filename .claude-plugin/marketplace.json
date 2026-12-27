@@ -63,7 +63,8 @@
         "./ontology-observability",
         "./owned-channel-comms",
         "./reel-style-task",
-        "./secure-by-design"
+        "./secure-by-design",
+        "./skill-curator"
       ],
       "license": "MIT",
       "strict": false
