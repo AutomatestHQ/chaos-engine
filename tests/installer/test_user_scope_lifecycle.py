@@ -457,3 +457,86 @@ def test_issue_915_install_uninstall_absent_core_prepares_and_heals_hosts(instal
  assert json.loads((proj/".chaos-engine-hosts.json").read_text(encoding=U))["phase"]=="installed"
  installer.uninstall_with_dependencies(proj)
  _assert_foreign_hooks_kept_and_ce_gone(proj)
+def test_issue_1346_upgrade_source_missing_root_fails_closed(bootstrap,installer,hosts,src,tmp_path):
+ from runtime import user_layer
+ sub=tmp_path/"rsi1346";sub.mkdir()
+ life,c=Life(),_Cell(sub)
+ subprocess.run(["git","init","-q",str(c.p)],check=True,capture_output=True)
+ with life.isolated(bootstrap,c):
+  rc,out,err=life.run(bootstrap,_argv(c.p,"--scope","user"),commit=A,source=src)
+  assert rc==0,(out,err)
+  receipt_path=user_layer.data_dir()/"user-receipt.json"
+  before_receipt=receipt_path.read_text(encoding=U) if receipt_path.is_file() else ""
+  def _ginit(repo_dir):
+   subprocess.run(["git","init","-q",str(repo_dir)],check=True,capture_output=True)
+   subprocess.run(["git","-C",str(repo_dir),"config","user.email","t@example.invalid"],check=True,capture_output=True)
+   subprocess.run(["git","-C",str(repo_dir),"config","user.name","T"],check=True,capture_output=True)
+   subprocess.run(["git","-C",str(repo_dir),"commit","--allow-empty","-qm","init"],check=True,capture_output=True)
+   return subprocess.check_output(["git","-C",str(repo_dir),"rev-parse","HEAD"],text=True).strip()
+  non_git_pin=sub/"non_git_no_commit";non_git_pin.mkdir()
+  with pytest.raises(ValueError,match="pin-required"):
+   installer._install_user_scope(installer.parser().parse_args(["upgrade","--project",str(c.p),"--source",str(non_git_pin),"--scope","user"]))
+  bad_src=sub/"fake-repo"/"harness";bad_src.mkdir(parents=True)
+  (bad_src/"tool.py").write_text("# stub\n",encoding=U)
+  (sub/"fake-repo"/"install.py").write_text("# root\n",encoding=U)
+  (sub/"fake-repo"/"installer").mkdir()
+  _ginit(sub/"fake-repo")
+  args=installer.parser().parse_args(["upgrade","--project",str(c.p),"--source",str(bad_src),"--scope","user"])
+  with pytest.raises(ValueError) as exc:
+   installer._install_user_scope(args)
+  msg=str(exc.value)
+  assert "invalid-upgrade-source" in msg and "install.py" in msg and "installer/" in msg
+  assert str(sub/"fake-repo") in msg
+  for label,setup in (
+   ("symlink_file",lambda r:(os.symlink(sub/"fake-repo"/"install.py",r/"install.py"),(r/"installer").mkdir())),
+   ("symlink_dir",lambda r:((r/"install.py").write_text("# x\n",encoding=U),os.symlink(sub/"fake-repo"/"installer",r/"installer"))),
+   ("wrong_kind",lambda r:((r/"install.py").mkdir(),(r/"installer").write_text("# x\n",encoding=U))),
+  ):
+   br=sub/label;br.mkdir();setup(br);bsha=_ginit(br)
+   bargs=installer.parser().parse_args(["upgrade","--project",str(c.p),"--source",str(br),"--scope","user"])
+   with pytest.raises(ValueError,match="invalid-upgrade-source"):
+    installer._install_user_scope(bargs)
+   cargs=installer.parser().parse_args(["upgrade","--project",str(c.p),"--source",str(br),"--commit",bsha,"--allow-dirty","--scope","user"])
+   with pytest.raises(ValueError,match="invalid-upgrade-source"):
+    installer._guided_pin(cargs)
+  broken_ln=sub/"broken_src";os.symlink(sub/"does-not-exist",broken_ln)
+  file_src=sub/"file_src";file_src.write_text("# not a dir\n",encoding=U)
+  for bad_entry in (broken_ln,file_src):
+   with pytest.raises(ValueError,match="invalid-upgrade-source"):
+    installer.validate_upgrade_source_root(bad_entry)
+  unr_src=sub/"unreadable_src";unr_src.mkdir()
+  (unr_src/"install.py").write_text("# x\n",encoding=U);(unr_src/"installer").mkdir()
+  usha=_ginit(unr_src)
+  os.chmod(unr_src/"install.py",0)
+  unr_dir=sub/"unreadable_dir";unr_dir.mkdir()
+  (unr_dir/"install.py").write_text("# x\n",encoding=U);(unr_dir/"installer").mkdir()
+  _ginit(unr_dir)
+  os.chmod(unr_dir/"installer",0)
+  unr_parent=sub/"unreadable_parent";unr_child=unr_parent/"child"
+  unr_child.mkdir(parents=True);(unr_parent/"install.py").write_text("# x\n",encoding=U);(unr_parent/"installer").mkdir()
+  os.chmod(unr_parent,0)
+  try:
+   if hasattr(os,"geteuid") and os.geteuid()!=0:
+    uargs=installer.parser().parse_args(["upgrade","--project",str(c.p),"--source",str(unr_src),"--scope","user"])
+    with pytest.raises(ValueError,match="invalid-upgrade-source"):
+     installer._install_user_scope(uargs)
+    ucargs=installer.parser().parse_args(["upgrade","--project",str(c.p),"--source",str(unr_src),"--commit",usha,"--allow-dirty","--scope","user"])
+    with pytest.raises(ValueError,match="invalid-upgrade-source"):
+     installer._guided_pin(ucargs)
+    dargs=installer.parser().parse_args(["upgrade","--project",str(c.p),"--source",str(unr_dir),"--scope","user"])
+    with pytest.raises(ValueError,match="invalid-upgrade-source"):
+     installer._install_user_scope(dargs)
+    pargs=installer.parser().parse_args(["upgrade","--project",str(c.p),"--source",str(unr_child),"--commit",A,"--scope","user"])
+    with pytest.raises(ValueError) as pe:
+     installer._install_user_scope(pargs)
+    assert "invalid-upgrade-source" in str(pe.value)
+    assert "--source <repo-root>" in str(pe.value) and f"--source {unr_parent}" not in str(pe.value)
+    with pytest.raises(ValueError) as ve:
+     installer.validate_upgrade_source_root(unr_child)
+    assert "--source <repo-root>" in str(ve.value) and f"--source {unr_parent}" not in str(ve.value)
+  finally:
+   os.chmod(unr_src/"install.py",0o644)
+   os.chmod(unr_dir/"installer",0o755)
+   os.chmod(unr_parent,0o755)
+  if receipt_path.is_file():
+   assert receipt_path.read_text(encoding=U)==before_receipt

@@ -1374,6 +1374,41 @@ def _reject_url_install_source(source: object) -> None:
                 "clone or create a detached worktree locally and pass --source <local-path>, "
                 "or run the remote install.sh / bootstrap.py upgrade command"
             )
+def _safe_path_exists(path: Path) -> bool:
+    try:
+        return path.exists()
+    except OSError:
+        return False
+def _safe_is_file(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+def _is_valid_source_entry(base: Path, name: str, is_dir: bool, perm: int) -> bool:
+    import stat as _stat
+    entry = base / name
+    try:
+        st = os.lstat(entry)
+    except OSError:
+        return False
+    ok_kind = _stat.S_ISDIR(st.st_mode) if is_dir else _stat.S_ISREG(st.st_mode)
+    return not _stat.S_ISLNK(st.st_mode) and ok_kind and os.access(entry, perm)
+def validate_upgrade_source_root(source: Path | str) -> None:
+    """Fail closed when ``upgrade --source <dir>`` lacks readable non-symlink root entries."""
+    root = Path(source)
+    entries = (("install.py", False, os.R_OK), ("installer", True, os.R_OK | os.X_OK))
+    missing = [nm + ("/" if d else "") for nm, d, perm in entries if not _is_valid_source_entry(root, nm, d, perm)]
+    if missing:
+        try:
+            parent = root.resolve().parent if root.exists() else root.parent
+        except OSError:
+            parent = root.parent
+        parent_valid = all(_is_valid_source_entry(parent, nm, d, perm) for nm, d, perm in entries)
+        hint = str(parent) if parent_valid else "<repo-root>"
+        raise ValueError(
+            f"invalid-upgrade-source: {root} is missing readable non-symlink "
+            f"{', '.join(missing)}; pass the repository root (e.g., --source {hint})"
+        )
 def normalize_install_source(source: Path | str) -> Path:
     """Accept ``<repo>/chaos-engine`` or the clone root that contains it.
 
@@ -1383,12 +1418,18 @@ def normalize_install_source(source: Path | str) -> Path:
     nested directory.
     """
     _reject_url_install_source(source)
-    source = Path(source).expanduser().resolve()
-    if (source / "install.py").is_file() and (source / "VERSION").is_file():
+    try:
+        source = Path(source).expanduser().resolve()
+    except OSError:
+        source = Path(source).expanduser()
+    if _safe_is_file(source / "install.py") and _safe_is_file(source / "VERSION"):
         return source
     nested = source / "chaos-engine"
-    if (nested / "install.py").is_file() and (nested / "VERSION").is_file():
-        return nested.resolve()
+    if _safe_is_file(nested / "install.py") and _safe_is_file(nested / "VERSION"):
+        try:
+            return nested.resolve()
+        except OSError:
+            return nested
     return source
 def detect_repo_chaos_engine_source(project: Path) -> Path | None:
     """Return the ChaosEngine source root when `project` sits in a source checkout (#906 REQ-3)."""
@@ -1640,7 +1681,7 @@ def _install_user_scope(args, *, defer_cleanup: bool = False, progress_cb=None, 
         source = Path(raw_source) if raw_source is not None else checkout_root()
         if getattr(args, "command", None) == "upgrade":
             raw_commit = str(getattr(args, "commit", None) or "").strip()
-            is_git_src = any((p / ".git").exists() for p in (source, *source.parents))
+            is_git_src = any(_safe_path_exists(p / ".git") for p in (source, *source.parents))
             if raw_source is None and raw_commit and not is_git_src:
                 raise ValueError(
                     f"source-required: upgrade --scope user --commit {raw_commit} requires --source "
@@ -1649,6 +1690,9 @@ def _install_user_scope(args, *, defer_cleanup: bool = False, progress_cb=None, 
             if raw_commit:
                 source, commit = _guided_pin(args)
             else:
+                if raw_source is not None:
+                    _reject_url_install_source(raw_source)
+                source = normalize_install_source(source)
                 detected_src = detect_full_commit(source)
                 if not detected_src:
                     raise ValueError(f"pin-required: upgrade --scope user requires --commit <40-hex> for non-git source {source}")
@@ -1656,6 +1700,8 @@ def _install_user_scope(args, *, defer_cleanup: bool = False, progress_cb=None, 
         else:
             commit = _user_layer_commit(args)
     user_layer.check_payload_source_commit(source, commit)
+    if getattr(args, "command", None) == "upgrade":
+        validate_upgrade_source_root(source)
     try:
         result = user_layer.install_user_layer(
             home=home,

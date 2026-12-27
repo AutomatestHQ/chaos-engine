@@ -22,7 +22,7 @@ _RS={
 "htp":(r'"type"\s*:\s*"http"',2),"spf":(r"\b(?:xdotool|ydotool|osascript|sendinput|overlay\.annotate|mouse_event|keybd_event)\b",2),
 "act":(r"(?:^|__)(?:desktop[._]act|mcp__[^|]*desktop[^|]*act)$",2),
 "bad":(r"vlx-decide|omai-1\.0|qwen2\.5-vl|qwen-research|liquidai/d1-2b|lfm1\.0|--trust-remote-code\b|trust_remote_code\s*[:=]\s*true|(?:vllm|llama|worker|uvicorn|gunicorn|dexter|qwen|omniparser)[^\n;&|]{0,200}0\.0\.0\.0|0\.0\.0\.0[^\n;&|]{0,200}(?:--model|worker|vllm)",2),
-"agpl":(r"agpl-?3\.0|agplv3",2),"dep":(r"(?:^|/)(?:pom\.xml|package\.json|pyproject\.toml|requirements[^/]*\.txt|Cargo\.toml|go\.mod|build\.gradle(?:\.kts)?)$",2),"code":(r"\.(?:java|py|[cm]?[jt]sx?|go|rs|md|mdx|svg|rst|txt)$",2),
+"agpl":(r"agpl-?3\.0|agplv3",2),"dep":(r"(?:^|/)(?:(?:sbom|bom|spdx|cyclonedx|deps|dependencies|packages)/.*\.json|pom\.xml|(?:[^/]*[-._])?package(?:-lock)?\d*(?:[-._][^/]*)?\.json|npm-shrinkwrap\.json|(?:[^/]*[-._])?lock\d*(?:[-._][^/]*)?\.json|(?:[^/]*[-._])?composer(?:[-._][^/]*)?\.(?:json|lock)|deno\.jsonc?|jsr\.jsonc?|bower\.json|vcpkg(?:[-._][^/]*)?\.json|project\.(?:assets\.)?json|(?:[^/]*[-._])?(?:deps?\d*|dependenc(?:y|ies)|packages?|components?|manifest)(?:[-._][^/]*)?\.json|(?:[^/]*[-._])?(?:s?bom\d*|cyclonedx|spdx|cdx|syft|trivy|grype)(?:[-._][^/]*)?\.json|licenses(?:[-._][^/]*)?\.json|license[_-]report\.json|third-party-licenses\.json|elm\.json|dub\.json|esy\.json|pyproject\.toml|requirements[^/]*\.txt|Cargo\.(?:toml|lock)|go\.mod|build\.gradle(?:\.kts)?|bun\.lockb?|pnpm-lock\.yaml|yarn\.lock|uv\.lock|poetry\.lock)$",2),"code":(r"\.(?:java|py|[cm]?[jt]sx?|go|rs|md|mdx|svg|rst|txt)$",2),
 "vrm":(r"(?:--vram(?:[-_]mib)?|vram_mib|peak_vram_mib)\s*[:= ]+(\d+)",2),"url":(r"https?://[^\s\"'<>;&|]+",2),"car":(r"--(?:secret|account)(?:[= ]+|$)",2),
 "lit":(r"--(?:password|api-key|secret)[= ]+[\"']?(?!\$|vault://|file:)([^\"'\s;&|]+)|\$\{?TEST_ACCOUNT_\w*|%TEST_ACCOUNT_\w*%|\bprintenv\s+TEST_ACCOUNT_|\bos\.environ[^\n]{0,200}TEST_ACCOUNT_|\benv\s*\|\s*grep[^\n]{0,200}TEST_ACCOUNT_",2),
 "pay":(r"\b(?:place[-_]order|payment\.submit|submit[-_]payment)\b|/payments/charges|stripe\.com/v1/charges|\bcheckout\b[^\n]{0,200}(?:submit|pay|confirm)",2),
@@ -1034,7 +1034,25 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
   except (ec.EnvelopeContractError,ValueError,TypeError) as e:return f"CE-ENVELOPE-001: {e}"
  if (_R["spf"].search(tn) or _R["spf"].search(cmds)) and (any(str(s.get("phase") or s.get("session_state") or "").upper()=="REVIEWING" for s in (d,ev)) or any((st:=_st(r,"session-state.json")) and str(st.get("state") or st.get("phase") or "").upper()=="REVIEWING" for r in rs)):return "REVIEW_CONFIRM_BYPASS_DENY"
  if _R["act"].search(tn) and (("x" in d and "y" in d) or d.get("coordinates") or d.get("point")) and not str((d.get("observation_envelope") if isinstance(d.get("observation_envelope"),dict) else {}).get("scene_revision") or d.get("scene_revision") or "").strip():return "UNFENCED_COORDINATE_ACT_DENY"
- if (cmds and _R["agpl"].search(cmds)) or (wr and add and _R["agpl"].search(add) and (any(_R["dep"].search(_sl(p)) for p in ps) or not all(_R["code"].search(_sl(p)) for p in ps))) or (nb and (_R["bad"].search(nb) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(nb)))):return "UNSAFE_WORKER_MODEL_DENY"
+ def _is_agpl_denylist_json(ps,add):
+  if tn.casefold() not in {"write","write_file","write_to_file","create_file"}:return False
+  if not ps or any(not (np:=os.path.normpath(_sl(p)).replace("\\","/")).casefold().endswith(".json") or _R["dep"].search(np) for p in ps):return False
+  try:
+   def _nodup_ci(pairs):
+    out={};seen=set()
+    for k,v in pairs:
+     ck=k.casefold()
+     if ck in seen:raise ValueError("dup")
+     seen.add(ck);out[k]=v
+    return out
+   obj=json.loads(add,object_pairs_hook=_nodup_ci)
+  except (ValueError,TypeError,RecursionError):return False
+  if not isinstance(obj,dict) or not obj:return False
+  dlk={"blocked","blocked_licenses","blocked-licenses","denied","denied_licenses","denied-licenses","forbidden","forbidden_licenses","forbidden-licenses","disallowed","disallowed_licenses","disallowed-licenses","prohibited","prohibited_licenses","prohibited-licenses","denylist","license_denylist","license-denylist","blocklist","license_blocklist","license-blocklist","banned","banned_licenses","banned-licenses","rejected","rejected_licenses","rejected-licenses"}
+  spdx=re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
+  return all(isinstance(k,str) and k.isascii() and k.casefold() in dlk and isinstance(v,list) and all(isinstance(x,str) and bool(spdx.fullmatch(x)) for x in v) for k,v in obj.items())
+ add_u=re.sub(r"\\u([0-9a-fA-F]{4})",lambda m:chr(int(m.group(1),16)),add) if add and "\\u" in add else add
+ if (cmds and _R["agpl"].search(cmds)) or (wr and add_u and _R["agpl"].search(add_u) and (any(_R["dep"].search(_sl(p)) for p in ps) or (not all(_R["code"].search(_sl(p)) for p in ps) and not _is_agpl_denylist_json(ps,add)))) or (nb and (_R["bad"].search(nb) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(nb)))):return "UNSAFE_WORKER_MODEL_DENY"
  if cmds and (_R["lit"].search(cmds) or ((_R["car"].search(cmds) or "secret" in d or "account" in d) and (pin:=_orig(str(d.get("sut_origin") or d.get("base_origin") or ev.get("sut_origin") or ev.get("base_origin") or (om.group(1) if (om:=_R["ofl"].search(cmds)) else "")))) and any((o:=_orig(u)) and o!=pin for u in _R["url"].findall(cmds+" "+str(d.get("url") or d.get("target_url") or ""))))):return "SUT_CROSS_ORIGIN_SECRET_DENY"
  md,cl=str(d.get("mode") or ev.get("mode") or ev.get("phase") or "").casefold(),cmds.casefold()
  if cmds and (_R["pay"].search(cmds) or ("explor" in md+cl and ("card" in cl or "pan" in cl) and any((g:=re.sub(r"[ -]","",m.group(1))) not in _TPAN and _luhn(g) for m in _R["pan"].finditer(cmds)))):return "EXPLORATORY_PAYMENT_SUBMIT_DENY"
