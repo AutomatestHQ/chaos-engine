@@ -1924,22 +1924,48 @@ def _optimize_user_scope(project,home,pay,*,migrate,reporter,remaining,backup_di
   healed_orphans=[]
  reporter.complete(label,remaining=rem)
  return list(healed_orphans) if isinstance(healed_orphans,(list,tuple)) else []
-def _publish_user_shim(shim,args):
- if args is not None and getattr(args,"no_modify_path",False):
-  return
- if os.environ.get("CHAOS_ENGINE_MODIFY_PATH","").strip().casefold()in{"0","false","no","off"}:
-  return
+def _publish_user_shim(shim,args,*,home=None,data_root=None):
+ quiet=bool(args is not None and (getattr(args,"quiet",False) or getattr(args,"json",False))) or os.environ.get("CHAOS_ENGINE_QUIET","").strip()=="1" or os.environ.get("CHAOS_ENGINE_JSON","").strip()=="1"
+ modify=not(args is not None and getattr(args,"no_modify_path",False)) and os.environ.get("CHAOS_ENGINE_MODIFY_PATH","").strip().casefold() not in {"0","false","no","off"}
+ bindir=Path(shim).parent
+ target_home,target_data=home,data_root
+ if target_home is None or target_data is None:
+  try:
+   h_def,d_def,_=user_scope_paths()
+   target_home=target_home if target_home is not None else h_def
+   target_data=target_data if target_data is not None else d_def
+  except Exception:
+   target_home=target_home if target_home is not None else Path.home()
+   target_data=target_data if target_data is not None else bindir.parent
+ um=None
  try:
-  import runtime.dependencies as deps
+  import runtime.upgrade_manifest as um
  except ImportError:
-  return
- pub=getattr(deps,"publish_user_tool_paths",None)
- if callable(pub):
-  tools_map={"chaosengine-harness":str(shim)}
-  alias=Path(shim).with_name("chaos-engine.cmd"if os.name=="nt"else"chaos-engine")
-  if alias.is_file() and not alias.is_symlink():
-   tools_map["chaos-engine"]=str(alias)
-  pub(tools_map,{})
+  um=None
+ if modify:
+  try:
+   import runtime.dependencies as deps
+   pub=getattr(deps,"publish_user_tool_paths",None)
+   if callable(pub):
+    tools_map={"chaosengine-harness":str(shim)}
+    alias=Path(shim).with_name("chaos-engine.cmd"if os.name=="nt"else"chaos-engine")
+    if alias.is_file() and not alias.is_symlink():
+     tools_map["chaos-engine"]=str(alias)
+    pub(tools_map,{})
+  except ImportError:
+   pass
+ if um is not None and hasattr(um,"wire_user_bin_path"):
+  res=um.wire_user_bin_path(target_home,bindir,data_root=target_data,modify=modify)
+  if not quiet:
+   manual=str(res.get("manual") or "")
+   if not modify:
+    print(f"PATH unchanged (--no-modify-path). Add manually: {manual} (then open a new shell).")
+   elif res.get("modified"):
+    print(f"Added PATH entry ({manual}) to {', '.join(res['modified'])}. Open a new shell to use `chaos-engine`.")
+   elif res.get("skipped") and not res.get("unchanged"):
+    print(f"Skipped symlink shell profile(s): {', '.join(res['skipped'])}. Add manually: {manual} (then open a new shell).")
+  return res
+ return None
 def _migrate_project_to_user(inst,project):
  if not(project/".chaos-engine").is_dir():
   return False
@@ -2049,7 +2075,7 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
    healed_orphans=list(_call(mod,"heal_orphaned_project_hooks",Path(project),home=home,backup_dir=getattr(install_args,"_backup_dir",None),post_verify=True) or [])
  shim=str(checked.get("shim")or"")
  if shim:
-  _publish_user_shim(shim,install_args)
+  _publish_user_shim(shim,install_args,home=home,data_root=data)
  result={"status":"installed","scope":"user","root":str(data),"commit":commit,"shim":shim,"launch":str(checked.get("launch")or"")}
  if healed_orphans:
   result["healedOrphanHooks"]=healed_orphans

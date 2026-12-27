@@ -16,11 +16,13 @@ from pathlib import Path
 from runtime.hook_surfaces import ANTIGRAVITY_EVENTS, ANTIGRAVITY_MATCHER_EVENTS, _OPENCODE_SESSION_OBSERVE
 from runtime.hosts import END, START
 from runtime.upgrade_manifest import (
-    _detect_json_indent, atomic_write_bytes, atomic_write_text, check_payload_source_commit,
+    _detect_json_indent, atomic_write_bytes, atomic_write_text, bin_dir_on_path,
+    check_payload_source_commit, format_path_export_line,
     merge_json_hooks_preserving_format, merge_marker_block_idempotent, prune_unselected_user_files,
     read_json_object, receipt_source_commit_mismatch, record_user_manifest_and_report,
-    restore_user_files_on_uninstall, sha256_bytes, strip_json_hooks_preserving_format,
-    synthesize_legacy_manifest, user_manifest_path, validate_json_files, write_if_changed,
+    remove_user_bin_path, restore_user_files_on_uninstall, sha256_bytes,
+    strip_json_hooks_preserving_format, synthesize_legacy_manifest, user_manifest_path,
+    validate_json_files, write_if_changed,
 )
 from runtime.user_paths import data_dir, home_dir, state_dir
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
@@ -1551,6 +1553,7 @@ def uninstall_user_layer(home: Path | None = None) -> dict[str, object]:
     manifest_p = user_manifest_path(data)
     if manifest_p.is_file():
         manifest_p.unlink()
+    remove_user_bin_path(user_home(), data_root=data)
     try:
         from runtime import identity_audit as _id_audit
         _id_audit.append_health_event(
@@ -1676,6 +1679,15 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
             "code": "CE_STALE_CLI_STUB",
             "detail": f"stale chaosengine-harness stub detected at {stale_stub}",
             "fixNext": "Run `chaosengine-harness heal` or reinstall cleanly with `--scope user`.",
+        }
+    if not bin_dir_on_path(data / "bin"):
+        _hint = f'Add "{data / "bin"}" to user PATH' if os.name == "nt" else f"Add `{format_path_export_line(data / 'bin', user_home())}` to your shell profile"
+        components["cli-path"] = {
+            "status": "advisory",
+            "taskImpact": "optional",
+            "code": "CE_CLI_NOT_ON_PATH",
+            "detail": f"{data / 'bin'} is not on PATH",
+            "fixNext": f"{_hint} or rerun the installer without `--no-modify-path`, then open a new shell.",
         }
     skill_md = (payload / "skills" / "chaos-engine" / "SKILL.md") if payload is not None else None
     skill_dirs_ok = payload is None or not any(
@@ -1845,7 +1857,7 @@ def is_non_actionable_doctor_component(name: str, row: Mapping[str, object]) -> 
     fix_next = str(row.get("fixNext") or "").strip().lower()
     return (
         status in {"healthy", "compatible-legacy"}
-        or (status == "absent" and impact == "optional")
+        or (status in {"absent", "advisory"} and impact == "optional")
         or (
             status == "sync-advisory"
             and (

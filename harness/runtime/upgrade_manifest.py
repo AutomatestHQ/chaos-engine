@@ -573,3 +573,200 @@ def receipt_source_commit_mismatch(receipt_doc: object) -> str:
     if src_sha and not _commits_compatible(src_sha, commit):
         return f"user-receipt.json source payload commit {src_sha[:12]} != receipt commit {commit[:12]}"
     return ""
+PATH_BLOCK_START = "# >>> chaos-engine path >>>"
+PATH_BLOCK_END = "# <<< chaos-engine path <<<"
+USER_PATH_RECEIPT_NAME = "user-path-files.json"
+def _escape_dq(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`")
+def _escape_fish_sq(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("'", "\\'")
+def _safe_path_expr(bindir: Path, home: Path, *, fish: bool = False) -> str:
+    raw = str(bindir)
+    if any(ch in raw for ch in ("\n", "\r", "\x00")):
+        raise ValueError(f"invalid PATH directory containing control character: {raw!r}")
+    try:
+        rel = bindir.relative_to(home).as_posix()
+        if rel and not rel.startswith("..") and not any(ch in rel for ch in ('$', '"', '\\', '`', "'")):
+            return f'"$HOME/{rel}"'
+    except ValueError:
+        pass
+    return f"'{_escape_fish_sq(raw)}'" if fish else f'"{_escape_dq(raw)}"'
+def format_path_export_line(bindir: Path, home: Path, *, fish: bool = False) -> str:
+    """Return a single manual shell line that prepends *bindir* to ``PATH``."""
+    expr = _safe_path_expr(bindir, home, fish=fish)
+    return f"fish_add_path {expr}" if fish else f'export PATH={expr}:"$PATH"'
+def _render_path_block(bindir: Path, home: Path, *, fish: bool = False) -> str:
+    expr = _safe_path_expr(bindir, home, fish=fish)
+    if fish:
+        body = f"if test -d {expr}\n    fish_add_path {expr}\nend"
+    else:
+        body = f'case ":$PATH:" in\n  *:{expr}:*) ;;\n  *) export PATH={expr}:"$PATH" ;;\nesac'
+    return f"{PATH_BLOCK_START}\n{body}\n{PATH_BLOCK_END}\n"
+def _replace_path_block(text: str, block: str) -> str:
+    pat = re.compile(re.escape(PATH_BLOCK_START) + r".*?" + re.escape(PATH_BLOCK_END) + r"[ \t]*\r?\n?", re.S)
+    m = pat.search(text)
+    if m:
+        return text[:m.start()] + block + pat.sub("", text[m.end():])
+    sep = "" if (not text or text.endswith("\n")) else "\n"
+    pad = "\n" if text and not text.endswith("\n\n") else ""
+    return f"{text}{sep}{pad}{block}"
+def _strip_path_block(text: str) -> tuple[str, bool]:
+    pat = re.compile(r"\n?" + re.escape(PATH_BLOCK_START) + r".*?" + re.escape(PATH_BLOCK_END) + r"[ \t]*\r?\n?", re.S)
+    cleaned, count = pat.subn("\n", text)
+    if not count:
+        return text, False
+    cleaned = cleaned.strip("\n")
+    return (cleaned + "\n" if cleaned else ""), True
+def bin_dir_on_path(bindir: Path, *, path_env: str | None = None) -> bool:
+    """Return True when *bindir* appears as an entry in ``PATH``."""
+    import os
+    raw = os.environ.get("PATH", "") if path_env is None else path_env
+    if not raw:
+        return False
+    def _norm(p: str) -> str:
+        try:
+            return os.path.normcase(os.path.normpath(os.path.expanduser(p)))
+        except OSError:
+            return os.path.normcase(os.path.normpath(p))
+    targets = {_norm(str(bindir))}
+    try:
+        targets.add(_norm(str(bindir.resolve())))
+    except OSError:
+        pass
+    for entry in raw.split(os.pathsep):
+        entry = entry.strip()
+        if not entry:
+            continue
+        if _norm(entry) in targets:
+            return True
+        try:
+            if _norm(str(Path(entry).expanduser().resolve())) in targets:
+                return True
+        except OSError:
+            continue
+    return False
+def _path_rc_targets(home: Path, shell_name: str) -> list[tuple[Path, bool]]:
+    targets: list[tuple[Path, bool]] = [(home / ".profile", False)]
+    bp = home / ".bash_profile"
+    if bp.is_file() and not bp.is_symlink():
+        try:
+            if ".profile" not in bp.read_text(encoding="utf-8", errors="ignore"):
+                targets.append((bp, False))
+        except OSError:
+            pass
+    if shell_name == "bash" or (home / ".bashrc").exists():
+        targets.append((home / ".bashrc", False))
+    if shell_name == "zsh" or (home / ".zshrc").exists() or (home / ".zprofile").exists():
+        targets.append((home / ".zshrc", False))
+    if shell_name == "zsh" or (home / ".zprofile").exists():
+        targets.append((home / ".zprofile", False))
+    if shell_name == "fish" or (home / ".config" / "fish").is_dir():
+        targets.append((home / ".config" / "fish" / "conf.d" / "chaos-engine.fish", True))
+    seen: set[Path] = set()
+    out: list[tuple[Path, bool]] = []
+    for path, is_fish in targets:
+        if path not in seen:
+            seen.add(path)
+            out.append((path, is_fish))
+    return out
+def _has_symlink_ancestor(path: Path, stop_at: Path) -> bool:
+    return path.is_symlink() or any(p.is_symlink() for p in path.parents if p != stop_at and stop_at in p.parents)
+def wire_user_bin_path(
+    home: Path,
+    bindir: Path,
+    *,
+    data_root: Path | None = None,
+    shell: str | None = None,
+    modify: bool = True,
+    os_name: str | None = None,
+) -> dict[str, object]:
+    """Idempotently add a marked ``PATH`` block to POSIX shell rc files (#1351)."""
+    import os
+    raw_shell = (os.environ.get("SHELL", "") if shell is None else shell).strip()
+    shell_name = Path(raw_shell).name.casefold() if raw_shell else ""
+    is_fish = shell_name == "fish"
+    eff_os = os.name if os_name is None else os_name
+    if eff_os == "nt":
+        manual = f'Add "{bindir}" to your user PATH environment variable.'
+        return {"modified": [], "unchanged": [], "skipped": [], "manual": manual, "shell": shell_name}
+    manual = format_path_export_line(bindir, home, fish=is_fish)
+    if not modify:
+        return {"modified": [], "unchanged": [], "skipped": [], "manual": manual, "shell": shell_name}
+    receipt_p = (data_root / USER_PATH_RECEIPT_NAME) if data_root is not None else None
+    prior_entries: dict[str, dict[str, object]] = {}
+    if receipt_p is not None and not receipt_p.is_symlink():
+        doc = read_json_object(receipt_p)
+        for row in doc.get("files") if isinstance(doc.get("files"), list) else ():
+            if isinstance(row, dict) and row.get("path"):
+                prior_entries[str(row["path"])] = dict(row)
+    modified: list[str] = []
+    unchanged: list[str] = []
+    skipped: list[str] = []
+    recorded: dict[str, dict[str, object]] = dict(prior_entries)
+    for rc_path, rc_fish in _path_rc_targets(home, shell_name):
+        if _has_symlink_ancestor(rc_path, home):
+            skipped.append(str(rc_path))
+            continue
+        block = _render_path_block(bindir, home, fish=rc_fish)
+        existed = rc_path.is_file()
+        try:
+            old_text = rc_path.read_text(encoding="utf-8") if existed else ""
+        except (OSError, UnicodeDecodeError):
+            skipped.append(str(rc_path))
+            continue
+        new_text = _replace_path_block(old_text, block)
+        if not existed:
+            rc_path.parent.mkdir(parents=True, exist_ok=True)
+        if new_text != old_text or not existed:
+            atomic_write_text(rc_path, new_text)
+            modified.append(str(rc_path))
+        else:
+            unchanged.append(str(rc_path))
+        prev = prior_entries.get(str(rc_path))
+        recorded[str(rc_path)] = {
+            "path": str(rc_path),
+            "created": bool(prev.get("created")) if prev is not None else (not existed),
+            "fish": rc_fish,
+        }
+    if receipt_p is not None and recorded and not receipt_p.is_symlink():
+        receipt_p.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(
+            receipt_p,
+            json.dumps({"schema": 1, "files": [recorded[k] for k in sorted(recorded)]}, indent=2, sort_keys=True) + "\n",
+        )
+    return {"modified": modified, "unchanged": unchanged, "skipped": skipped, "manual": manual, "shell": shell_name}
+def remove_user_bin_path(home: Path, *, data_root: Path | None = None) -> list[str]:
+    """Remove marked ChaosEngine ``PATH`` blocks from POSIX shell rc files (#1351)."""
+    receipt_p = (data_root / USER_PATH_RECEIPT_NAME) if data_root is not None else None
+    created_map: dict[str, bool] = {}
+    candidates: list[Path] = []
+    if receipt_p is not None and receipt_p.is_file() and not receipt_p.is_symlink():
+        doc = read_json_object(receipt_p)
+        for row in doc.get("files") if isinstance(doc.get("files"), list) else ():
+            if isinstance(row, dict) and row.get("path"):
+                rp = Path(str(row["path"]))
+                created_map[str(rp)] = bool(row.get("created"))
+                candidates.append(rp)
+    for rel in (".profile", ".bash_profile", ".bashrc", ".zshrc", ".zprofile", ".config/fish/conf.d/chaos-engine.fish"):
+        p = home / rel
+        if p not in candidates:
+            candidates.append(p)
+    cleaned: list[str] = []
+    for rc_path in candidates:
+        if _has_symlink_ancestor(rc_path, home) or not rc_path.is_file():
+            continue
+        try:
+            old_text = rc_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        new_text, changed = _strip_path_block(old_text)
+        if not changed:
+            continue
+        if not new_text and (created_map.get(str(rc_path)) or rc_path.name == "chaos-engine.fish"):
+            rc_path.unlink()
+        else:
+            atomic_write_text(rc_path, new_text)
+        cleaned.append(str(rc_path))
+    if receipt_p is not None and receipt_p.is_file() and not receipt_p.is_symlink():
+        receipt_p.unlink()
+    return cleaned

@@ -540,3 +540,81 @@ def test_issue_1346_upgrade_source_missing_root_fails_closed(bootstrap,installer
    os.chmod(unr_parent,0o755)
   if receipt_path.is_file():
    assert receipt_path.read_text(encoding=U)==before_receipt
+
+def test_issue_1351_user_path_wiring_doctor_and_uninstall(installer,tmp_path,monkeypatch,capsys):
+ from runtime import upgrade_manifest as um, user_layer
+ home=tmp_path/"home";data=tmp_path/"data";bindir=data/"bin"
+ home.mkdir();bindir.mkdir(parents=True)
+ shim=bindir/"chaosengine-harness";alias=bindir/"chaos-engine"
+ shim.write_text("#!/bin/sh\necho ok-shim\n",encoding=U);shim.chmod(0o755)
+ alias.write_text("#!/bin/sh\n# chaos-engine-alias-v1\nexec \"$(dirname \"$0\")/chaosengine-harness\" \"$@\"\n",encoding=U);alias.chmod(0o755)
+ # Pre-existing user content in .bashrc must be preserved across install/reinstall/uninstall.
+ bashrc=home/".bashrc";bashrc.write_text("export USER_CUSTOM=1\n",encoding=U)
+ (home/".config"/"fish").mkdir(parents=True)
+ monkeypatch.setenv("HOME",str(home))
+ monkeypatch.setenv("SHELL","/bin/zsh")
+ monkeypatch.setenv("CHAOS_ENGINE_USER_DIR",str(data))
+ # 1. Fresh install without --no-modify-path wires .profile, .bashrc, .zshrc, .zprofile, and fish conf.d.
+ args=installer.parser().parse_args(["install","--project",str(tmp_path),"--scope","user"])
+ res=installer._publish_user_shim(str(shim),args,home=home,data_root=data)
+ out=capsys.readouterr().out
+ assert res is not None and res["modified"]
+ assert "Open a new shell" in out
+ prof_txt=(home/".profile").read_text(encoding=U)
+ bashrc_txt=bashrc.read_text(encoding=U)
+ zshrc_txt=(home/".zshrc").read_text(encoding=U)
+ zprof_txt=(home/".zprofile").read_text(encoding=U)
+ fish_p=home/".config"/"fish"/"conf.d"/"chaos-engine.fish"
+ assert um.PATH_BLOCK_START in prof_txt and str(bindir) in prof_txt
+ assert "export USER_CUSTOM=1" in bashrc_txt and bashrc_txt.count(um.PATH_BLOCK_START)==1
+ assert zshrc_txt.count(um.PATH_BLOCK_START)==1 and zprof_txt.count(um.PATH_BLOCK_START)==1
+ assert fish_p.is_file() and "fish_add_path" in fish_p.read_text(encoding=U)
+ # Verify real bash/zsh login shells and rc sourcing resolve chaos-engine (avoid tty-blocking -i).
+ env_clean={"HOME":str(home),"PATH":"/usr/bin:/bin"}
+ if os.name!="nt" and shutil.which("bash"):
+  bl=subprocess.run(["bash","-l","-c","command -v chaos-engine"],env=env_clean,stdin=subprocess.DEVNULL,capture_output=True,text=True,check=False,timeout=15)
+  assert bl.returncode==0 and Path(bl.stdout.strip())==alias,(bl.stdout,bl.stderr)
+  bi=subprocess.run(["bash","-c",'. "$HOME/.bashrc" && command -v chaos-engine'],env=env_clean,stdin=subprocess.DEVNULL,capture_output=True,text=True,check=False,timeout=15)
+  assert bi.returncode==0 and Path(bi.stdout.strip())==alias,(bi.stdout,bi.stderr)
+ if os.name!="nt" and shutil.which("zsh"):
+  zl=subprocess.run(["zsh","-l","-c","command -v chaos-engine"],env=env_clean,stdin=subprocess.DEVNULL,capture_output=True,text=True,check=False,timeout=15)
+  assert zl.returncode==0 and Path(zl.stdout.strip())==alias,(zl.stdout,zl.stderr)
+  zi=subprocess.run(["zsh","-f","-c",'source "$HOME/.zshrc" && command -v chaos-engine'],env=env_clean,stdin=subprocess.DEVNULL,capture_output=True,text=True,check=False,timeout=15)
+  assert zi.returncode==0 and Path(zi.stdout.strip())==alias,(zi.stdout,zi.stderr)
+ # 2. Re-running install is idempotent (no duplicate block).
+ res2=installer._publish_user_shim(str(shim),args,home=home,data_root=data)
+ assert res2 is not None and not res2["modified"]
+ assert (home/".profile").read_text(encoding=U).count(um.PATH_BLOCK_START)==1
+ assert bashrc.read_text(encoding=U).count(um.PATH_BLOCK_START)==1
+ # 3. --no-modify-path leaves rc files untouched and prints manual instructions.
+ h2=tmp_path/"home2";d2=tmp_path/"data2";h2.mkdir();(d2/"bin").mkdir(parents=True)
+ s2=d2/"bin"/"chaosengine-harness";s2.write_text("#!/bin/sh\n",encoding=U);s2.chmod(0o755)
+ nm_args=installer.parser().parse_args(["install","--project",str(tmp_path),"--scope","user","--no-modify-path"])
+ res_nm=installer._publish_user_shim(str(s2),nm_args,home=h2,data_root=d2)
+ nm_out=capsys.readouterr().out
+ assert res_nm is not None and not res_nm["modified"]
+ assert not (h2/".profile").exists() and not (h2/".bashrc").exists() and not (h2/".zshrc").exists()
+ assert "PATH unchanged (--no-modify-path)" in nm_out and "export PATH=" in nm_out
+ # 4. doctor flags missing PATH entry with advisory + fix hint, and clears when present.
+ monkeypatch.setenv("PATH","/usr/bin:/bin")
+ doc_miss=user_layer.doctor_user_scope(probe_hooks=False)
+ cp=doc_miss["components"]["cli-path"]
+ assert cp["status"]=="advisory" and cp["taskImpact"]=="optional" and cp["code"]=="CE_CLI_NOT_ON_PATH" and "fixNext" in cp
+ monkeypatch.setenv("PATH",f"{bindir}{os.pathsep}/usr/bin:/bin")
+ assert "cli-path" not in user_layer.doctor_user_scope(probe_hooks=False)["components"]
+ # 5. Symlink profile is skipped and newline injection is rejected.
+ h3=tmp_path/"home3";h3.mkdir();target=tmp_path/"real_profile";target.write_text("# keep\n",encoding=U)
+ (h3/".profile").symlink_to(target)
+ res_sym=um.wire_user_bin_path(h3,bindir,shell="/bin/bash",os_name="posix")
+ assert str(h3/".profile") in res_sym["skipped"] and target.read_text(encoding=U)=="# keep\n"
+ with pytest.raises(ValueError,match="control character"):
+  um.format_path_export_line(tmp_path/"bad\npath",h3)
+ # 6. uninstall removes marked blocks, keeps user edits, and deletes created-empty files.
+ receipt=data/"user-receipt.json";receipt.write_text(json.dumps({"scope":"user","commit":"","files":[]}),encoding=U)
+ user_layer.uninstall_user_layer(home)
+ assert "export USER_CUSTOM=1" in bashrc.read_text(encoding=U)
+ assert um.PATH_BLOCK_START not in bashrc.read_text(encoding=U)
+ assert not (home/".profile").exists()
+ assert not (home/".zshrc").exists()
+ assert not fish_p.exists()
+ assert not (data/um.USER_PATH_RECEIPT_NAME).exists()
