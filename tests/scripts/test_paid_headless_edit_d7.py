@@ -1,6 +1,6 @@
 """Paid brief_ok receipt authorizes a headless host direct edit."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod as load
+from tests.support import ROOT, _TD, load_mod as load, _mk, _wt
 import json
 import unittest
 from pathlib import Path
@@ -20,7 +20,7 @@ BRIEF = "\n".join(
 GATE = load("ce_paid_headless_edit_d7", hooks_root(ROOT) / "delegation_gate.py")
 def _brief(root: Path) -> str:
     path = root / "brief.md"
-    path.write_text(BRIEF, encoding="utf-8")
+    _wt(path, BRIEF)
     return path.as_posix()
 def _receipt(root: Path, **overrides: object) -> dict:
     payload = {
@@ -39,13 +39,13 @@ def _receipt(root: Path, **overrides: object) -> dict:
     }
     payload.update(overrides)
     path = GATE.receipt_path(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload), encoding="utf-8")
+    _mk(path.parent)
+    _wt(path, json.dumps(payload))
     return payload
 def _root(temporary: str) -> Path:
     root = Path(temporary)
     (root / "skills" / "chaos-engine").mkdir(parents=True)
-    (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+    _wt(root / "skills" / "chaos-engine" / "SKILL.md", "x")
     GATE.set_execution_mode(root, "orchestrated")
     return root
 def _direct(root: Path):

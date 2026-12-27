@@ -1,6 +1,6 @@
 """#475: the version names the installed commit (#253 scheme), never a stale pin."""
 from __future__ import annotations
-from tests.support import ROOT, installer_entry
+from tests.support import ROOT, installer_entry, _wt
 import os
 import shutil
 import subprocess
@@ -28,8 +28,8 @@ class VersionFollowsCommit475Test(unittest.TestCase):
         subprocess.run([*git, "init", "-q"], check=True)
         shas = []
         for when in ("2026-11-29T23:30Z", "2026-12-01T00:10Z", "2026-12-01T07:40Z", "2026-12-01T07:55Z"):
-            (repo / "VERSION").write_text("1.20261129.26\n", encoding="utf-8")
-            (repo / "f").write_text(when, encoding="utf-8")
+            _wt(repo / "VERSION", "1.20261129.26\n")
+            _wt(repo / "f", when)
             env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
             subprocess.run([*git, "add", "-A"], check=True)
             subprocess.run([*git, "commit", "-qm", when], check=True, env=env)

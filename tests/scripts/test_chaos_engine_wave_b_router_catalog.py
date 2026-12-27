@@ -1,6 +1,6 @@
 """Wave B (#5621/#5622): triage→budget, zero-LLM/Heal/Level-1, GAP-EXIT2 UX."""
 from __future__ import annotations
-from tests.support import ROOT, hooks_root, load_path_mod as load, references_root, skills_root
+from tests.support import ROOT, hooks_root, load_path_mod as load, references_root, skills_root, _rt
 import unittest
 LIFECYCLE = hooks_root(ROOT) / "lifecycle.py"
 ZERO = references_root(ROOT) / "zero-llm-catalog.md"
@@ -20,23 +20,23 @@ class WaveBRouterCatalogTests(unittest.TestCase):
         self.assertEqual("deep", self.lifecycle.triage_token_budget("public-contract"))
         self.assertEqual("deep", self.lifecycle.triage_token_budget("hard-to-reverse"))
         self.assertEqual("balanced", self.lifecycle.triage_token_budget("unknown-triage"))
-        text = TOKEN.read_text(encoding="utf-8")
+        text = _rt(TOKEN)
         self.assertIn("Triage", text)
         self.assertIn("ultra-lean", text)
         self.assertIn("public contract", text.casefold())
     def test_zero_llm_catalog_lists_repair_and_heal(self):
-        text = ZERO.read_text(encoding="utf-8")
+        text = _rt(ZERO)
         self.assertIn("repair --project . --component", text)
         self.assertIn("heal-route.md", text)
         self.assertIn("tool.py catalog", text)
     def test_level1_catalog_is_sorted_and_lean(self):
         import json
         from runtime import harness_index as hi
-        text = LEVEL1.read_text(encoding="utf-8")
+        text = _rt(LEVEL1)
         self.assertIn("Level-1", text)
         self.assertIn("harness-index.json", text)
         self.assertLessEqual(len(text.encode("utf-8")), 600)
-        payload = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))
+        payload = json.loads(_rt(ROOT / "harness/manifests/harness-index.json"))
         catalog = hi.render_brain_catalog(payload)
         self.assertIn("heal-route.md", catalog)
         for line in catalog.splitlines():
@@ -48,29 +48,29 @@ class WaveBRouterCatalogTests(unittest.TestCase):
         import json
         from runtime import harness_index as hi
         self.assertTrue(HEAL.is_file())
-        text = HEAL.read_text(encoding="utf-8")
+        text = _rt(HEAL)
         self.assertIn("repair --project", text)
         self.assertIn("marketplace plugin is absent", text.casefold())
-        route = (skills_root(ROOT) / "chaos-engine/route-table.md").read_text(encoding="utf-8")
+        route = _rt(skills_root(ROOT) / "chaos-engine/route-table.md")
         self.assertIn("harness-index.json", route)
-        payload = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))
+        payload = json.loads(_rt(ROOT / "harness/manifests/harness-index.json"))
         catalog = hi.render_brain_catalog(payload)
         self.assertIn("heal-route.md", catalog)
-        self.assertIn("brain catalog", SKILL.read_text(encoding="utf-8"))
+        self.assertIn("brain catalog", _rt(SKILL))
     def test_self_install_card_has_os_one_liners(self):
         import json
         from runtime import harness_index as hi
         card = references_root(ROOT) / "self-install.md"
         self.assertTrue(card.is_file())
-        text = card.read_text(encoding="utf-8")
+        text = _rt(card)
         self.assertIn('curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash', text)
         self.assertIn('irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex', text)
         self.assertIn("--scope project", text)
         self.assertIn("-Scope project", text)
         self.assertNotIn("INSTALL.md", text)
-        heal = HEAL.read_text(encoding="utf-8")
+        heal = _rt(HEAL)
         self.assertIn("self-install.md", heal)
-        payload = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))
+        payload = json.loads(_rt(ROOT / "harness/manifests/harness-index.json"))
         catalog = hi.render_brain_catalog(payload)
         self.assertIn("self-install.md", catalog)
         for rel in (
@@ -80,11 +80,11 @@ class WaveBRouterCatalogTests(unittest.TestCase):
             "harness/runtime/installer_ux/errors.py",
             "installer/install_parts/05.py",
         ):
-            runtime = (ROOT / rel).read_text(encoding="utf-8")
+            runtime = _rt(ROOT / rel)
             self.assertNotIn("INSTALL.md", runtime, rel)
             self.assertIn("self-install.md", runtime, rel)
     def test_gap_exit2_checklist_present(self):
-        text = MATRIX.read_text(encoding="utf-8")
+        text = _rt(MATRIX)
         self.assertIn("GAP-EXIT2 compensating UX checklist", text)
         self.assertIn("Do **not** pretend", text)
         self.assertIn("test_chaos_engine_exit2_fidelity", text)
@@ -94,11 +94,11 @@ class WaveBRouterCatalogTests(unittest.TestCase):
         self.assertLessEqual(len(encoded), self.lifecycle.SESSION_START_MAX_BYTES)
         import json
         from runtime import harness_index as hi
-        payload = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))
+        payload = json.loads(_rt(ROOT / "harness/manifests/harness-index.json"))
         catalog = hi.render_brain_catalog(payload)
         for locator in ("zero-llm-catalog.md", "level-1-catalog.md", "heal-route.md"):
             self.assertNotIn(locator, context.casefold())
             self.assertIn(locator, catalog)
-        self.assertNotIn(LEVEL1.read_text(encoding="utf-8")[:80], context)
+        self.assertNotIn(_rt(LEVEL1)[:80], context)
 if __name__ == "__main__":
     unittest.main()

@@ -5,13 +5,13 @@ import tempfile
 import unittest
 from pathlib import Path
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
-from tests.support import ROOT, _TD  # noqa: E402
+from tests.support import ROOT, _TD, _rt, _wt  # noqa: E402
 from scripts.ci import validate_chaos_engine_readme as readme_owner
 from tests.scripts.test_validate_chaos_engine_readme import _copy_repo
 AGGREGATE = ROOT / "docs/evidence/decision-quality-calibration.aggregate.json"
 class DecisionQualityReadmeEvidenceTest(unittest.TestCase):
     def test_renderer_uses_aggregate_values_without_zero_filling_unavailable(self):
-        evidence = json.loads(AGGREGATE.read_text(encoding="utf-8"))
+        evidence = json.loads(_rt(AGGREGATE))
         render = getattr(readme_owner, "render_omniroute_evidence", None)
         self.assertTrue(callable(render))
         block = render(ROOT)
@@ -37,21 +37,21 @@ class DecisionQualityReadmeEvidenceTest(unittest.TestCase):
             root = Path(temporary)
             _copy_repo(root)
             readme = root / "docs/source-inventory.md"
-            original = readme.read_text(encoding="utf-8")
+            original = _rt(readme)
             start = "<!-- evidence:omniroute-calibration:start -->"
             end = "<!-- evidence:omniroute-calibration:end -->"
             self.assertEqual(1, original.count(start))
             self.assertEqual(1, original.count(end))
             before, rest = original.split(start, 1)
             _, after = rest.split(end, 1)
-            readme.write_text(f"{before}{start}\n| Metric | control | chaos-engine |\n| --- | --- | --- |\n| `tokens` | 1 | 2 |\n{end}{after}", encoding="utf-8", )
+            _wt(readme, f"{before}{start}\n| Metric | control | chaos-engine |\n| --- | --- | --- |\n| `tokens` | 1 | 2 |\n{end}{after}")
             errors = readme_owner.validate(root)
             self.assertTrue(any("omniroute-calibration" in error for error in errors), errors, )
             write_generated(root)
             self.assertEqual([], readme_owner.validate(root))
-            after_first = readme.read_text(encoding="utf-8")
+            after_first = _rt(readme)
             write_generated(root)
-            self.assertEqual(after_first, readme.read_text(encoding="utf-8"))
+            self.assertEqual(after_first, _rt(readme))
             expected = readme_owner.render_omniroute_evidence(root)
             actual = after_first.split(start, 1)[1].split(end, 1)[0].strip()
             self.assertEqual(expected, actual)

@@ -1,6 +1,6 @@
 """#254: cross-repo -R/--repo forwarding and merge_queue BLOCKED readiness gate."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_mod as _load
+from tests.support import ROOT, _TD, hooks_root, load_mod as _load, _wt
 import unittest
 from pathlib import Path
 GUARD = _load("chaos_engine_guard_254", hooks_root(ROOT) / "guard.py")
@@ -453,7 +453,7 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
    other = Path(td) / "other"
    base.mkdir()
    (other / ".chaos-engine-state").mkdir(parents=True)
-   (other / ".chaos-engine-state" / "review-verdict.txt").write_text("residual: unfiled bug\n", encoding="utf-8")
+   _wt(other / ".chaos-engine-state" / "review-verdict.txt", "residual: unfiled bug\n")
    cmd = f"cd {other} && gh pr merge 8320"
    _rc, _mut, reason = GUARD._command_guard_state(
     {"cwd": str(base), "session_id": "s795"},
@@ -541,7 +541,7 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
    (repo_b / ".git").mkdir(parents=True)
    sub_b.mkdir(parents=True)
    (repo_b / ".chaos-engine-state").mkdir()
-   (repo_b / ".chaos-engine-state" / "review-verdict.txt").write_text("residual: open item\n", encoding="utf-8")
+   _wt(repo_b / ".chaos-engine-state" / "review-verdict.txt", "residual: open item\n")
    for bad_cmd in (
     f"cd {repo_b}\ngh pr merge 8320",
     f"cd {sub_b} && gh pr merge 8320",

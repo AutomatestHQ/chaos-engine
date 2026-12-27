@@ -8,7 +8,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
-from tests.support import ROOT, _TD  # noqa: E402
+from tests.support import ROOT, _TD, _rt, _wt  # noqa: E402
 from scripts.ci.watch_upstream_pins import (
   _VERSION_KINDS,
   CAVEMAN_OVERLAY,
@@ -54,7 +54,7 @@ class RefusingStore:
   raise AssertionError(number)
 class WatchUpstreamPinsTest(unittest.TestCase):
  def setUp(self) -> None:
-  self.temporary = tempfile.TemporaryDirectory()
+  self.temporary = _TD()
   self.addCleanup(self.temporary.cleanup)
  def write_repo(self, *, graphify: str = "0.9.43", mempalace: str = "3.10.0", receipt: str = "0.9.88") -> Path:
   root = Path(self.temporary.name)
@@ -63,13 +63,13 @@ class WatchUpstreamPinsTest(unittest.TestCase):
     "dependencies": {"mempalace": {"stableChannel": MEMPALACE_URL}, "graphify": {"stableChannel": GRAPHIFY_URL}, "memory": {"stableChannel": "https://registry.npmjs.org/@aictx%2fmemory/latest"}, },
     "tools": {"mempalace": {"package": f"mempalace=={mempalace}"}, "graphify": {"package": f"graphifyy=={graphify}"}, "memory": {"package": "@aictx/memory@0.2.1"}, "uv": {"package": "uv==0.11.29"}, },
   }
-  (chaos / "dependencies.json").write_text(json.dumps(spec), encoding="utf-8")
-  (root / ".chaos-engine-dependencies.json").write_text(json.dumps({"components": {"graphify": {"installedVersion": receipt, "version": receipt}}}), encoding="utf-8", )
+  _wt(chaos / "dependencies.json", json.dumps(spec))
+  _wt(root / ".chaos-engine-dependencies.json", json.dumps({"components": {"graphify": {"installedVersion": receipt, "version": receipt}}}))
   vendors = (("caveman", "a" * 40, "JuliusBrussee/caveman"), ("icm-architect", "b" * 40, "RinDig/icm-architect"), ("ponytail", "c" * 40, "DietrichGebert/ponytail"), )
   for name, commit, repository in vendors:
    pin_dir = chaos / "vendor" / name
    pin_dir.mkdir(parents=True)
-   (pin_dir / "PIN.json").write_text(json.dumps({"repository": repository, "commit": commit}), encoding="utf-8", )
+   _wt(pin_dir / "PIN.json", json.dumps({"repository": repository, "commit": commit}))
   return root
  def fetch_graphify_behind(self, pin: Pin) -> Stable:
   if pin.name == "graphify":
@@ -262,7 +262,7 @@ class WatchUpstreamPinsTest(unittest.TestCase):
   root = self.write_repo()
   extra = root / "vendor" / "extra"
   extra.mkdir()
-  (extra / "PIN.json").write_text(json.dumps({"repository": "acme/extra", "commit": "6" * 40}), encoding="utf-8", )
+  _wt(extra / "PIN.json", json.dumps({"repository": "acme/extra", "commit": "6" * 40}))
   pins = {pin.name: pin for pin in load_pins(root)}
   self.assertEqual({"mempalace", "graphify", "memory", "caveman", "icm-architect", "ponytail", "extra"}, set(pins), )
   self.assertEqual("npm", pins["memory"].kind)
@@ -279,7 +279,7 @@ class WatchUpstreamPinsTest(unittest.TestCase):
   self.assertFalse(any(name.startswith("ci-python@3.11") for name in names), names)
   self.assertFalse(any(name.startswith("ci-python@3.13") for name in names), names)
  def test_workflow_schedules_the_same_entry_and_is_inventoried(self) -> None:
-  text = (ROOT / ".github" / "workflows" / "upstream-watch.yml").read_text(encoding="utf-8")
+  text = _rt(ROOT / ".github" / "workflows" / "upstream-watch.yml")
   cron = re.search(r"cron:\s*'([^']+)'", text)
   self.assertIsNotNone(cron)
   fields = cron.group(1).split()
@@ -292,10 +292,10 @@ class WatchUpstreamPinsTest(unittest.TestCase):
   self.assertNotEqual("", minute + hour + month)
   self.assertIn("permissions:", text)
  def test_pr_gate_selects_this_module_for_pins_and_the_workflow(self) -> None:
-  workflow = (ROOT / ".github" / "workflows" / "upstream-watch.yml").read_text(encoding="utf-8")
+  workflow = _rt(ROOT / ".github" / "workflows" / "upstream-watch.yml")
   self.assertIn("python3 scripts/ci/watch_upstream_pins.py --write", workflow)
   self.assertNotIn("--apply", workflow)
-  script = (ROOT / "scripts/ci/watch_upstream_pins.py").read_text(encoding="utf-8")
+  script = _rt(ROOT / "scripts/ci/watch_upstream_pins.py")
   self.assertIn("dependencies.json", script)
   self.assertIn("vendor/*/PIN.json", script)
 class LinkedPinSyncTest(unittest.TestCase):
@@ -355,19 +355,19 @@ class LinkedPinSyncTest(unittest.TestCase):
   root = Path(tempfile.mkdtemp())
   self.addCleanup(lambda: __import__("shutil").rmtree(root, ignore_errors=True))
   chaos = root
-  (chaos / "dependencies.json").write_text(json.dumps(self.spec()), encoding="utf-8")
-  (chaos / "install.ps1").write_text(self.wrappers()["install.ps1"], encoding="utf-8")
-  (chaos / "install.sh").write_text(self.wrappers()["install.sh"], encoding="utf-8")
+  _wt(chaos / "dependencies.json", json.dumps(self.spec()))
+  _wt(chaos / "install.ps1", self.wrappers()["install.ps1"])
+  _wt(chaos / "install.sh", self.wrappers()["install.sh"])
   for name, commit, repository in (("caveman", "a" * 40, "JuliusBrussee/caveman"), ("icm-architect", "b" * 40, "RinDig/icm-architect"), ("ponytail", "c" * 40, "DietrichGebert/ponytail"), ):
    pin_dir = chaos / "vendor" / name
    pin_dir.mkdir(parents=True)
-   (pin_dir / "PIN.json").write_text(json.dumps({"repository": repository, "commit": commit}), encoding="utf-8", )
+   _wt(pin_dir / "PIN.json", json.dumps({"repository": repository, "commit": commit}))
   spec = self.spec()
   spec["dependencies"]["mempalace"] = {"stableChannel": MEMPALACE_URL}
   spec["dependencies"]["graphify"] = {"stableChannel": GRAPHIFY_URL}
   spec["tools"]["graphify"] = {"package": "graphifyy==0.9.88"}
   spec["dependencies"]["uv"] = {"stableChannel": "https://api.github.com/repos/astral-sh/uv/releases/latest"}
-  (chaos / "dependencies.json").write_text(json.dumps(spec), encoding="utf-8")
+  _wt(chaos / "dependencies.json", json.dumps(spec))
   def fetch(pin: Pin) -> Stable:
    if pin.kind in _VERSION_KINDS:
     return Stable(version=pin.current)
@@ -375,9 +375,9 @@ class LinkedPinSyncTest(unittest.TestCase):
   with redirect_stdout(io.StringIO()):
    code = main(["--root", str(root), "--apply"], fetch=fetch, release_for=lambda component: self.release() if component == "uv" else None, )
   self.assertEqual(0, code)
-  written = json.loads((chaos / "dependencies.json").read_text(encoding="utf-8"))
-  ps1 = (chaos / "install.ps1").read_text(encoding="utf-8")
-  shell = (chaos / "install.sh").read_text(encoding="utf-8")
+  written = json.loads(_rt(chaos / "dependencies.json"))
+  ps1 = _rt(chaos / "install.ps1")
+  shell = _rt(chaos / "install.sh")
   self.assertEqual(self.NEW, written["runtimes"]["uv"]["version"])
   self.assertEqual(f"uv=={self.NEW}", written["tools"]["uv"]["package"])
   self.assertIn(self.NEW, ps1)
@@ -390,9 +390,9 @@ class LinkedPinSyncTest(unittest.TestCase):
   root = Path(tempfile.mkdtemp())
   self.addCleanup(lambda: __import__("shutil").rmtree(root, ignore_errors=True))
   chaos = root
-  (chaos / "dependencies.json").write_text(json.dumps(self.spec()), encoding="utf-8")
-  (chaos / "install.ps1").write_text(self.wrappers()["install.ps1"], encoding="utf-8")
-  (chaos / "install.sh").write_text(self.wrappers()["install.sh"], encoding="utf-8")
+  _wt(chaos / "dependencies.json", json.dumps(self.spec()))
+  _wt(chaos / "install.ps1", self.wrappers()["install.ps1"])
+  _wt(chaos / "install.sh", self.wrappers()["install.sh"])
   before = {path.name: path.read_bytes() for path in (chaos / "dependencies.json", chaos / "install.ps1", chaos / "install.sh")}
   apply_release_files(root, {"component": "uv", "version": self.OLD, "artifacts": {"windows-x64": {"sha256": self.WINDOWS_OLD}, "linux-x64": {"sha256": self.LINUX_OLD}, }})
   after = {path.name: path.read_bytes() for path in (chaos / "dependencies.json", chaos / "install.ps1", chaos / "install.sh")}
@@ -402,7 +402,7 @@ class LinkedPinSyncTest(unittest.TestCase):
   self.addCleanup(lambda: __import__("shutil").rmtree(root, ignore_errors=True))
   pin = root / "vendor" / "caveman"
   pin.mkdir(parents=True)
-  (pin / "PIN.json").write_text(json.dumps({"repository": "JuliusBrussee/caveman", "commit": "a" * 40}), encoding="utf-8", )
+  _wt(pin / "PIN.json", json.dumps({"repository": "JuliusBrussee/caveman", "commit": "a" * 40}))
   with self.assertRaisesRegex(ValueError, "without dependencies.json"):
    load_pins(root)
   with redirect_stderr(io.StringIO()):
@@ -445,7 +445,7 @@ class PreserveFormatTest(unittest.TestCase):
   after = {"a": "1", "b": "2"}
   self.assertEqual(json.dumps(after, indent=2) + "\n", preserve_format('{"a": "1"}', before, after))
  def test_workflow_no_longer_rewrites_moved_chaos_engine_pins(self):
-  workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/upstream-watch.yml").read_text(encoding="utf-8")
+  workflow = _rt(Path(__file__).resolve().parents[2] / ".github/workflows/upstream-watch.yml")
   self.assertNotIn("--apply", workflow)
   self.assertNotIn("chaos-engine/", workflow)
   self.assertNotIn("contents: write", workflow)
@@ -491,17 +491,17 @@ class FullCoverage7738Test(unittest.TestCase):
    root = Path(raw)
    wf = root / ".github" / "workflows"
    wf.mkdir(parents=True)
-   (wf / "a.yml").write_text("      node-version: '20'\n      java-version: 17\n      python-version: '3.12'\n      maven-version: '3.9.12'\n      python-version: ${{ matrix.python }}\n      node-version: lts/*\n", encoding="utf-8")
-   (root / "pom.xml").write_text("<jdk.version>25</jdk.version>", encoding="utf-8")
+   _wt(wf / "a.yml", "      node-version: '20'\n      java-version: 17\n      python-version: '3.12'\n      maven-version: '3.9.12'\n      python-version: ${{ matrix.python }}\n      node-version: lts/*\n")
+   _wt(root / "pom.xml", "<jdk.version>25</jdk.version>")
    pins = sorted(p.name for p in wup.repository_runtime_pins(root))
   self.assertEqual(["ci-java@17 (.github/workflows/a.yml)", "ci-java@25 (pom.xml)", "ci-maven@3.9.12 (.github/workflows/a.yml)", "ci-node@20 (.github/workflows/a.yml)", "ci-python@3.12 (.github/workflows/a.yml)"], pins)
   with _TD() as tmp:
    wf = Path(tmp, ".github", "workflows")
    wf.mkdir(parents=True)
-   (wf / "a.yml").write_text("    runs-on: ubuntu-22.04\n      - uses: actions/cache@v4\n      maven-version: 3.9.12\n", encoding="utf-8")
+   _wt(wf / "a.yml", "    runs-on: ubuntu-22.04\n      - uses: actions/cache@v4\n      maven-version: 3.9.12\n")
    act = Path(tmp, ".github", "actions", "env")
    act.mkdir(parents=True)
-   (act / "action.yml").write_text("inputs:\n  node-version:\n    default: '25'\n", encoding="utf-8")
+   _wt(act / "action.yml", "inputs:\n  node-version:\n    default: '25'\n")
    rp = {p.name: p for p in wup.repository_runtime_pins(Path(tmp))}
   self.assertTrue(any(k.startswith("ci-runner@ubuntu-22.04") for k in rp))
   self.assertTrue(any(k.startswith("ci-action@actions/cache@v4") for k in rp))
@@ -540,8 +540,8 @@ class FullCoverage7738Test(unittest.TestCase):
    root = Path(tmp)
    ctl = root / "addons" / "artcraft-suite" / "scripts" / "artcraft_ctl.py"
    ctl.parent.mkdir(parents=True)
-   ctl.write_text('UPSTREAM_SKILLS_REPO = "storytold/craft-ai-integrations"\nUPSTREAM_SKILLS_REF = "main"\n', encoding="utf-8")
+   _wt(ctl, 'UPSTREAM_SKILLS_REPO = "storytold/craft-ai-integrations"\nUPSTREAM_SKILLS_REF = "main"\n')
    self.assertEqual([], wup.addon_skill_pins(root))
-   ctl.write_text('UPSTREAM_SKILLS_REPO = "storytold/craft-ai-integrations"\nUPSTREAM_SKILLS_REF = ""\n', encoding="utf-8")
+   _wt(ctl, 'UPSTREAM_SKILLS_REPO = "storytold/craft-ai-integrations"\nUPSTREAM_SKILLS_REF = ""\n')
    with self.assertRaises(ValueError):
     wup.addon_skill_pins(root)

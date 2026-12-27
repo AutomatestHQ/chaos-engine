@@ -1,6 +1,6 @@
 """Required-check merge gate, consumer Stop receipt, and zsh-safe hook commands."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_mod, references_root, skills_root
+from tests.support import ROOT, _TD, hooks_root, load_mod, references_root, skills_root, _rt, _wt
 import json
 import os
 import shutil
@@ -202,7 +202,7 @@ class UnixHookLauncherArgTests(unittest.TestCase):
     project = Path(temporary) / "project with spaces"
     (project / ".chaos-engine" / "hooks").mkdir(parents=True)
     target = project / ".chaos-engine" / "hooks" / "launch.py"
-    target.write_text(launcher, encoding="utf-8")
+    _wt(target, launcher)
     return project, target
   def _run_shell(self, shell: str, command: str, cwd: Path, env: dict[str, str] | None = None, ) -> subprocess.CompletedProcess[str]:
     return subprocess.run([shell, "-c", command], cwd=cwd, env=env, capture_output=True, text=True, check=False, )
@@ -221,7 +221,7 @@ class UnixHookLauncherArgTests(unittest.TestCase):
         result = self._run_shell(shell, command, project, env)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("{}\n", result.stdout)
-        self.assertEqual(["codex", "Stop"], json.loads(argv_file.read_text(encoding="utf-8")))
+        self.assertEqual(["codex", "Stop"], json.loads(_rt(argv_file)))
   def test_unix_command_uses_literal_words_without_variable_splitting(self):
     for host, event, words in (("codex", "Stop", "codex Stop"), ("grok", "PreToolUse", "grok PreToolUse"), ("claude", None, "claude"), ):
       with self.subTest(host=host, event=event):
@@ -244,7 +244,7 @@ class UnixHookLauncherArgTests(unittest.TestCase):
       bin_dir = Path(temporary) / "bin"
       bin_dir.mkdir()
       py = bin_dir / "py"
-      py.write_text(f"#!{sys.executable}\n" "import json, os, sys\n" "with open(os.environ['CE_TEST_PY_ARGV'], 'w', encoding='utf-8') as handle:\n" "    json.dump(sys.argv[1:], handle)\n" 'print("{}")\n', encoding="utf-8", )
+      _wt(py, f"#!{sys.executable}\n" "import json, os, sys\n" "with open(os.environ['CE_TEST_PY_ARGV'], 'w', encoding='utf-8') as handle:\n" "    json.dump(sys.argv[1:], handle)\n" 'print("{}")\n')
       py.chmod(0o755)
       argv_file = project / "argv.json"
       py_argv_file = project / "py-argv.json"
@@ -252,7 +252,7 @@ class UnixHookLauncherArgTests(unittest.TestCase):
       result = self._run_shell(bash, command, project, env)
       self.assertEqual(0, result.returncode, result.stderr)
       self.assertEqual("{}\n", result.stdout)
-      self.assertEqual(["-3", str(launcher), "codex", "Stop"], json.loads(py_argv_file.read_text(encoding="utf-8")), )
+      self.assertEqual(["-3", str(launcher), "codex", "Stop"], json.loads(_rt(py_argv_file)), )
       self.assertFalse(argv_file.exists())
   def test_host_only_launcher_gets_no_second_argument(self):
     command = hosts.chaos_guard_locator_command(windows=False, host="claude")
@@ -264,7 +264,7 @@ class UnixHookLauncherArgTests(unittest.TestCase):
       env = dict(os.environ, CE_TEST_ARGV=str(argv_file))
       result = self._run_shell(bash, command, project, env)
       self.assertEqual(0, result.returncode, result.stderr)
-      self.assertEqual(["claude"], json.loads(argv_file.read_text(encoding="utf-8")))
+      self.assertEqual(["claude"], json.loads(_rt(argv_file)))
   def test_launcher_exit_2_propagates_without_py_fallback(self):
     command = hosts.chaos_guard_locator_command(windows=False, host="codex", event="Stop")
     bash = shutil.which("bash")
@@ -275,7 +275,7 @@ class UnixHookLauncherArgTests(unittest.TestCase):
       bin_dir.mkdir()
       marker = bin_dir / "py-ran"
       py = bin_dir / "py"
-      py.write_text(f"#!{sys.executable}\n" "import os, pathlib, sys\n" "pathlib.Path(os.environ['CE_TEST_PY_MARKER']).write_text('ran')\n" 'print("{}")\n', encoding="utf-8", )
+      _wt(py, f"#!{sys.executable}\n" "import os, pathlib, sys\n" "pathlib.Path(os.environ['CE_TEST_PY_MARKER']).write_text('ran')\n" 'print("{}")\n')
       py.chmod(0o755)
       env = dict(os.environ, CE_TEST_PY_MARKER=str(marker), PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", )
       result = self._run_shell(bash, command, project, env)
@@ -289,10 +289,10 @@ class UnixHookLauncherArgTests(unittest.TestCase):
       hosts.chaos_guard_locator_command(windows=False, host="codex", event="Stop extra")
 class DeliveryGuidanceTests(unittest.TestCase):
   def test_delivery_and_retrospective_text(self):
-    cycle = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")
-    reflection = (references_root(ROOT) / "harness-learn.md").read_text(encoding="utf-8")
-    lifecycle = (references_root(ROOT) / "lifecycle-hooks.md").read_text(encoding="utf-8")
-    skill = (skills_root(ROOT) / "self-improve" / "SKILL.md").read_text(encoding="utf-8")
+    cycle = _rt(references_root(ROOT) / "delivery-cycle.md")
+    reflection = _rt(references_root(ROOT) / "harness-learn.md")
+    lifecycle = _rt(references_root(ROOT) / "lifecycle-hooks.md")
+    skill = _rt(skills_root(ROOT) / "self-improve" / "SKILL.md")
     retrospective = ("Write the learning retrospective only after the merge SHA exists " "and after subagents and monitors have exited. A non-required check " "must not start the note and must not be the only reason the note waits.")
     for text in (cycle, reflection):
       self.assertIn("GIT_COMMITTER_NAME", text)

@@ -1,6 +1,6 @@
 """#6518: context over the module budget is rot; compaction must shrink it."""
 from __future__ import annotations
-from tests.support import _TD, load_path_nr as load, references_root, runtime_root
+from tests.support import _TD, load_path_nr as load, references_root, runtime_root, _rt, _wt
 import contextlib
 import io
 import json
@@ -14,7 +14,7 @@ class ContextRotTest(unittest.TestCase):
     def _project(self, tmp: str) -> pathlib.Path:
         project = pathlib.Path(tmp)
         (project / ".chaos-engine").mkdir()
-        (project / ".chaos-engine" / "install.py").write_text("# probe\n", encoding="utf-8")
+        _wt(project / ".chaos-engine" / "install.py", "# probe\n")
         return project
     def _cli(self, argv: list[str]):
         buffer = io.StringIO()
@@ -24,10 +24,10 @@ class ContextRotTest(unittest.TestCase):
         return json.loads(buffer.getvalue())
     def test_reference_and_permanent_rule(self):
         refs = references_root(ROOT)
-        text = (refs / "harness-learn.md").read_text(encoding="utf-8")
+        text = _rt(refs / "harness-learn.md")
         self.assertIn("reg-context-rot-6518", text)
         self.assertIn("BUDGET_CHARS", text)
-        permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
+        permanent = _rt(refs / "permanent-rules.md")
         self.assertIn("harness-learn.md#context-rot-budget-and-compaction", permanent)
     def test_check_and_compact_use_the_shipped_budget(self):
         with _TD() as tmp:
@@ -45,13 +45,13 @@ class ContextRotTest(unittest.TestCase):
             self.assertTrue(before["compactionNeeded"])
             self.assertGreater(before["chars"], budget)
             closed = pathlib.Path(tmp) / "closed.json"
-            closed.write_text('{"tasks": []}\n', encoding="utf-8")
+            _wt(closed, '{"tasks": []}\n')
             with self.assertRaises(ValueError):
                 self.mod.compact(project, eval_manifest=closed)
             shrunk = self._cli(["compact", "--eval-manifest", manifest, *base])
             self.assertLess(shrunk["after"], shrunk["before"])
             self.assertLessEqual(shrunk["after"], budget)
-            body = pathlib.Path(shrunk["path"]).read_text(encoding="utf-8")
+            body = _rt(pathlib.Path(shrunk["path"]))
             self.assertIn(anchor, body)
             self.assertNotIn(filler, body)
             after = self._cli(["check", *base])

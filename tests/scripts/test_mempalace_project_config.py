@@ -1,6 +1,6 @@
 """Project MemPalace config follows the palace embedder and stays on sqlite_exact."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import json
 import sqlite3
 import subprocess
@@ -34,11 +34,11 @@ class MempalaceProjectConfigTest(unittest.TestCase):
             _repo(root, "minilm")
             config = root / ".git" / "chaos-engine" / "mempalace-config" / "config.json"
             config.parent.mkdir(parents=True)
-            config.write_text(json.dumps({"backend": "chroma", "embedding_model": "embeddinggemma2", "kept": 1}), encoding="utf-8", )
+            _wt(config, json.dumps({"backend": "chroma", "embedding_model": "embeddinggemma2", "kept": 1}))
             first = stores["ensure_mempalace_project_config"](root)
             self.assertEqual("minilm", first["embeddingModel"])
             self.assertIs(True, first["wrote"])
-            written = json.loads(config.read_text(encoding="utf-8"))
+            written = json.loads(_rt(config))
             self.assertEqual("sqlite_exact", written["backend"])
             self.assertEqual("minilm", written["embedding_model"])
             self.assertEqual(1, written["kept"])
@@ -61,7 +61,7 @@ class MempalaceProjectConfigTest(unittest.TestCase):
             _repo(root, "minilm")
             config = stores["mempalace_project_config_dir"](root) / "config.json"
             config.parent.mkdir(parents=True)
-            config.write_text(json.dumps({"backend": "sqlite_exact", "embedding_model": "embeddinggemma2"}) + "\n", encoding="utf-8", )
+            _wt(config, json.dumps({"backend": "sqlite_exact", "embedding_model": "embeddinggemma2"}) + "\n")
             result = {"status": "healthy", "components": {}}
             overlay["apply_mempalace_backend_doctor"](result, root)
             row = result["components"]["mempalace-config"]
@@ -78,10 +78,10 @@ class MempalaceProjectConfigTest(unittest.TestCase):
             root = Path(temporary)
             _repo(root, "minilm")
             (root / ".chaos-engine").mkdir(exist_ok=True)
-            (root / ".chaos-engine-dependencies.json").write_text(json.dumps({"commands": {}}), encoding="utf-8")
+            _wt(root / ".chaos-engine-dependencies.json", json.dumps({"commands": {}}))
             config = root / ".git" / "chaos-engine" / "mempalace-config" / "config.json"
             config.parent.mkdir(parents=True)
-            config.write_text(json.dumps({"backend": "chroma", "embedding_model": "embeddinggemma2", "kept": 7}), encoding="utf-8", )
+            _wt(config, json.dumps({"backend": "chroma", "embedding_model": "embeddinggemma2", "kept": 7}))
             before = {"status": "healthy", "components": {}}
             overlay["apply_mempalace_backend_doctor"](before, root)
             self.assertEqual("degraded", before["components"]["mempalace-config"]["status"])
@@ -93,7 +93,7 @@ class MempalaceProjectConfigTest(unittest.TestCase):
             self.assertEqual("repaired", repaired["status"])
             self.assertIs(True, repaired["configWritten"])
             self.assertEqual("minilm", repaired["configEmbeddingModel"])
-            written = json.loads(config.read_text(encoding="utf-8"))
+            written = json.loads(_rt(config))
             self.assertEqual("sqlite_exact", written["backend"])
             self.assertEqual("minilm", written["embedding_model"])
             self.assertEqual(7, written["kept"])
@@ -108,7 +108,7 @@ class MempalaceProjectConfigTest(unittest.TestCase):
             _repo(root, "minilm")
             hosts["initialize_mempalace_runtime"](root)
             config = root / ".git" / "chaos-engine" / "mempalace-config" / "config.json"
-            written = json.loads(config.read_text(encoding="utf-8"))
+            written = json.loads(_rt(config))
             self.assertEqual("sqlite_exact", written["backend"])
             self.assertEqual("minilm", written["embedding_model"])
 if __name__ == "__main__":

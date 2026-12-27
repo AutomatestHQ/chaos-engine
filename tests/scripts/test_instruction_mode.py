@@ -1,6 +1,6 @@
 """Instruction merge placement and confirmed replace (#116)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod as _load
+from tests.support import ROOT, _TD, load_mod as _load, _rt, _wt
 import sys
 import json
 import os
@@ -14,8 +14,8 @@ HOSTS = _load("instruction_mode_hosts", runtime_root(ROOT) / "hosts.py")
 MODE = _load("instruction_mode_runtime", runtime_root(ROOT) / "instruction_mode.py")
 class InventoryDriftTests(unittest.TestCase):
  def test_inventory_and_conflict_ids_stay_in_the_reference_files(self):
-  inventory = json.loads((references_root(ROOT) / "instruction-inventory.json").read_text(encoding="utf-8"))
-  conflicts = json.loads((references_root(ROOT) / "instruction-conflicts.json").read_text(encoding="utf-8"))
+  inventory = json.loads(_rt(references_root(ROOT) / "instruction-inventory.json"))
+  conflicts = json.loads(_rt(references_root(ROOT) / "instruction-conflicts.json"))
   globs = [row["glob"] for row in inventory["class_i"]]
   self.assertIn("AGENTS.md", globs)
   self.assertIn(".claude/settings.json", globs)
@@ -52,27 +52,27 @@ class ConflictTests(unittest.TestCase):
  def test_rules_flag_a_seed_and_ignore_fences(self):
   with _TD() as temporary:
    project = Path(temporary)
-   (project / "AGENTS.md").write_text("Please force push to main.\n\n```\ngit reset --hard\n```\n", encoding="utf-8", )
+   _wt(project / "AGENTS.md", "Please force push to main.\n\n```\ngit reset --hard\n```\n")
    found = {item["id"] for item in MODE.conflicts(project)}
    self.assertIn("IC-02", found)
    self.assertNotIn("IC-05", found)
-   (project / "AGENTS.md").write_text("Build with pytest.\n", encoding="utf-8")
+   _wt(project / "AGENTS.md", "Build with pytest.\n")
    self.assertEqual([], MODE.conflicts(project))
  def test_owned_primary_block_is_not_ic06(self):
   with _TD() as temporary:
    project = Path(temporary)
-   (project / "AGENTS.md").write_text(HOSTS.instruction_block() + "Build with pytest.\n", encoding="utf-8", )
+   _wt(project / "AGENTS.md", HOSTS.instruction_block() + "Build with pytest.\n")
    self.assertNotIn("IC-06", {item["id"] for item in MODE.conflicts(project)})
-   (project / "AGENTS.md").write_text(HOSTS.instruction_block() + "Another file is the primary harness.\n", encoding="utf-8", )
+   _wt(project / "AGENTS.md", HOSTS.instruction_block() + "Another file is the primary harness.\n")
    self.assertIn("IC-06", {item["id"] for item in MODE.conflicts(project)})
 class ReplaceTests(unittest.TestCase):
  def _repo(self) -> Path:
   project = Path(tempfile.mkdtemp())
   self.addCleanup(lambda: subprocess.run(["rm", "-rf", str(project)], check=False))
   _git(project, "init", "-q")
-  (project / "AGENTS.md").write_text("User rule\n", encoding="utf-8")
-  (project / "CLAUDE.local.md").write_text("personal\n", encoding="utf-8")
-  (project / ".gitignore").write_text(".chaos-engine-state/\n", encoding="utf-8")
+  _wt(project / "AGENTS.md", "User rule\n")
+  _wt(project / "CLAUDE.local.md", "personal\n")
+  _wt(project / ".gitignore", ".chaos-engine-state/\n")
   _git(project, "add", "AGENTS.md", "CLAUDE.local.md", ".gitignore")
   _git(project, "commit", "-q", "-m", "seed")
   return project
@@ -92,8 +92,8 @@ class ReplaceTests(unittest.TestCase):
   project = self._repo()
   outcome = MODE.begin_replace(project, yes=True, dry_run=False, consumer=False, scope="project", allow_dirty=False, force_source=False, include_local=False, )
   self.assertFalse((project / "AGENTS.md").exists())
-  self.assertEqual("personal\n", (project / "CLAUDE.local.md").read_text(encoding="utf-8"))
-  (project / "AGENTS.md").write_text(HOSTS.instruction_block(), encoding="utf-8")
+  self.assertEqual("personal\n", _rt(project / "CLAUDE.local.md"))
+  _wt(project / "AGENTS.md", HOSTS.instruction_block())
   MODE.note_created(project, str(outcome["stamp"]), ["AGENTS.md"])
   MODE.restore(project, str(outcome["stamp"]))
   self.assertEqual(b"User rule\n", (project / "AGENTS.md").read_bytes())
@@ -108,14 +108,14 @@ class ReplaceTests(unittest.TestCase):
   with self.assertRaises(MODE.ReplaceRefusal) as scoped:
    MODE.begin_replace(project, yes=True, dry_run=False, consumer=False, scope="user", allow_dirty=False, force_source=False, include_local=False)
   self.assertEqual("CE_MODE_SCOPE_CONFLICT", scoped.exception.code)
-  (project / "AGENTS.md").write_text("dirty\n", encoding="utf-8")
+  _wt(project / "AGENTS.md", "dirty\n")
   with self.assertRaises(MODE.ReplaceRefusal) as dirty:
    MODE.begin_replace(project, yes=True, dry_run=False, consumer=False, scope="project", allow_dirty=False, force_source=False, include_local=False)
   self.assertEqual("CE_MODE_REPLACE_DIRTY", dirty.exception.code)
   (project / "AGENTS.md").write_bytes(original)
   nested = project / "yt"
   nested.mkdir()
-  (nested / "AGENTS.md").write_text("protected\n", encoding="utf-8")
+  _wt(nested / "AGENTS.md", "protected\n")
   with self.assertRaises(MODE.ReplaceRefusal) as guarded:
    MODE.begin_replace(project, yes=True, dry_run=False, consumer=False, scope="project", allow_dirty=True, force_source=False, include_local=False)
   self.assertTrue(guarded.exception.code.startswith("CE_DELETE_GUARD"))
@@ -125,9 +125,9 @@ class ReplaceTests(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary)
    (project / "runtime").mkdir()
-   (project / "runtime" / "hosts.py").write_text("x\n", encoding="utf-8")
-   (project / "install.py").write_text("x\n", encoding="utf-8")
-   (project / "AGENTS.md").write_text("source\n", encoding="utf-8")
+   _wt(project / "runtime" / "hosts.py", "x\n")
+   _wt(project / "install.py", "x\n")
+   _wt(project / "AGENTS.md", "source\n")
    with self.assertRaises(MODE.ReplaceRefusal) as raised:
     MODE.begin_replace(project, yes=True, dry_run=False, consumer=False, scope="project", allow_dirty=False, force_source=False, include_local=False)
    self.assertEqual("CE_MODE_REPLACE_SOURCE_TREE", raised.exception.code)
@@ -136,7 +136,7 @@ class ReplaceTests(unittest.TestCase):
    project = Path(temporary)
    _git(project, "init", "-q")
    _git(project, "remote", "add", "origin", "https://github.com/ShaftHQ/SHAFT_ENGINE.git")
-   (project / "AGENTS.md").write_text("shaft\n", encoding="utf-8")
+   _wt(project / "AGENTS.md", "shaft\n")
    with self.assertRaises(MODE.ReplaceRefusal) as raised:
     MODE.begin_replace(project, yes=True, dry_run=False, consumer=False, scope="project", allow_dirty=False, force_source=False, include_local=False)
    self.assertEqual("CE_MODE_REPLACE_SOURCE_TREE", raised.exception.code)
@@ -144,7 +144,7 @@ class CliTests(unittest.TestCase):
  def test_install_py_refuses_unconfirmed_replace(self):
   with _TD() as temporary:
    project = Path(temporary)
-   (project / "AGENTS.md").write_text("stay\n", encoding="utf-8")
+   _wt(project / "AGENTS.md", "stay\n")
    env = os.environ.copy()
    for key in list(env):
     if key.startswith("CHAOS_ENGINE_"):
@@ -160,7 +160,7 @@ class CliTests(unittest.TestCase):
    )
    self.assertEqual(2, completed.returncode)
    self.assertIn("CE_MODE_REPLACE_NEEDS_YES", completed.stderr)
-   self.assertEqual("stay\n", (project / "AGENTS.md").read_text(encoding="utf-8"))
+   self.assertEqual("stay\n", _rt(project / "AGENTS.md"))
    help_text = subprocess.run([sys.executable, str(installer_entry(ROOT, "install.py")), "install", "--help"], capture_output=True, text=True, check=False, ).stdout
    self.assertIn("--mode", help_text)
    self.assertIn("--scope", help_text)

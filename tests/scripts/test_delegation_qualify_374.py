@@ -1,6 +1,6 @@
 """Trial-set qualification reads the outcome ledger. It does not run a model."""
 from __future__ import annotations
-from tests.support import ROOT, hooks_root, load_mod as load
+from tests.support import ROOT, hooks_root, load_mod as load, _rt, _wt
 import io
 import json
 import sys
@@ -20,7 +20,7 @@ BRIEF = "\n".join(
 def _project(tmp_path: Path) -> Path:
     root = tmp_path / "proj"
     (root / "skills" / "chaos-engine").mkdir(parents=True)
-    (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+    _wt(root / "skills" / "chaos-engine" / "SKILL.md", "x")
     return root
 def _call(argv: list[str]) -> tuple[int, str, str]:
     out = io.StringIO()
@@ -48,7 +48,7 @@ def _qualify(root: Path, task_class: str) -> tuple[int, str, str]:
 def test_three_matches_on_one_brief_are_qualified(tmp_path: Path) -> None:
     root = _project(tmp_path)
     brief = root / "brief.md"
-    brief.write_text(BRIEF, encoding="utf-8")
+    _wt(brief, BRIEF)
     for index in range(3):
         _seed(root, brief, "match", task_class="parser", trial=f"t{index}", evidence="test:ok")
     code, out, err = _qualify(root, "parser")
@@ -62,7 +62,7 @@ def test_three_matches_on_one_brief_are_qualified(tmp_path: Path) -> None:
 def test_two_of_three_matches_are_not_qualified(tmp_path: Path) -> None:
     root = _project(tmp_path)
     brief = root / "brief.md"
-    brief.write_text(BRIEF, encoding="utf-8")
+    _wt(brief, BRIEF)
     _seed(root, brief, "match", task_class="parser", trial="a", evidence="test:ok")
     _seed(root, brief, "match", task_class="parser", trial="b", evidence="test:ok")
     _seed(root, brief, "close", task_class="parser", trial="c")
@@ -74,7 +74,7 @@ def test_two_of_three_matches_are_not_qualified(tmp_path: Path) -> None:
 def test_two_matches_are_insufficient(tmp_path: Path) -> None:
     root = _project(tmp_path)
     brief = root / "brief.md"
-    brief.write_text(BRIEF, encoding="utf-8")
+    _wt(brief, BRIEF)
     _seed(root, brief, "match", task_class="parser", trial="a", evidence="test:ok")
     _seed(root, brief, "match", task_class="parser", trial="b", evidence="test:ok")
     code, out, err = _qualify(root, "parser")
@@ -85,7 +85,7 @@ def test_changed_brief_is_not_qualified(tmp_path: Path) -> None:
     root = _project(tmp_path)
     brief = root / "brief.md"
     for index, extra in enumerate(("one", "one", "two")):
-        brief.write_text(BRIEF + "\n" + extra + "\n", encoding="utf-8")
+        _wt(brief, BRIEF + "\n" + extra + "\n")
         _seed(root, brief, "match", task_class="parser", trial=f"t{index}", evidence="test:ok")
     code, out, err = _qualify(root, "parser")
     assert code == 0, err
@@ -94,7 +94,7 @@ def test_changed_brief_is_not_qualified(tmp_path: Path) -> None:
 def test_env_broken_row_is_listed_and_not_a_full_set(tmp_path: Path) -> None:
     root = _project(tmp_path)
     brief = root / "brief.md"
-    brief.write_text(BRIEF, encoding="utf-8")
+    _wt(brief, BRIEF)
     _seed(root, brief, "match", task_class="parser", trial="a", evidence="test:ok")
     _seed(root, brief, "env-broken", task_class="parser", trial="broken-workspace")
     _seed(root, brief, "match", task_class="parser", trial="c", evidence="test:ok")
@@ -106,12 +106,12 @@ def test_env_broken_row_is_listed_and_not_a_full_set(tmp_path: Path) -> None:
 def test_record_warns_once_when_the_class_is_unqualified(tmp_path: Path) -> None:
     root = _project(tmp_path)
     brief = root / "brief.md"
-    brief.write_text(BRIEF, encoding="utf-8")
+    _wt(brief, BRIEF)
     code, out, err = _record(root, brief, task_class="parser")
     assert code == 0, err
     assert err.strip().count("\n") == 0
     assert "unqualified rung" in err
-    receipt = json.loads(GATE.receipt_path(root).read_text(encoding="utf-8"))
+    receipt = json.loads(_rt(GATE.receipt_path(root)))
     assert receipt["rung"] == "free"
     for index in range(3):
         _seed(root, brief, "match", task_class="parser", trial=f"q{index}", evidence="test:ok")
@@ -122,7 +122,7 @@ def test_record_warns_once_when_the_class_is_unqualified(tmp_path: Path) -> None
 def test_qualify_uses_the_eval_suite_metrics() -> None:
     gate_path = hooks_root(ROOT) / "delegation_gate.py"
     parts_dir = gate_path.parent / "delegation_gate_parts"
-    source = "".join([gate_path.read_text(encoding="utf-8"), *(p.read_text(encoding="utf-8") for p in (sorted(parts_dir.glob("*.py")) if parts_dir.is_dir() else ()))])
+    source = "".join([_rt(gate_path), *(_rt(p) for p in (sorted(parts_dir.glob("*.py")) if parts_dir.is_dir() else ()))])
     assert "chaos_engine_harness_eval_suite" in source
     assert "pass_pow_k" in source
     assert "flakiness" in source
@@ -152,7 +152,7 @@ def test_user_payload_ships_runtime_ci_scripts_and_runs_qualify_and_ce_version(t
     assert qualify.stdout.splitlines()[0] == "insufficient-trials"
     ce_ver = run(tool, "ce-version", "read")
     assert ce_ver.returncode == 0, ce_ver.stderr + ce_ver.stdout
-    assert ce_ver.stdout.strip() == (payload / "VERSION").read_text(encoding="utf-8").strip()
+    assert ce_ver.stdout.strip() == _rt(payload / "VERSION").strip()
     ce_chk = run(tool, "ce-version", "check", "--root", str(payload))
     assert ce_chk.returncode == 0, ce_chk.stderr + ce_chk.stdout
     assert "ce_version: pass" in ce_chk.stdout

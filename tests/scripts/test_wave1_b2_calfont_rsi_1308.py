@@ -1,6 +1,7 @@
 """Regression tests for Wave-1 B2: CAL-FONT (#1315), RSI (#1319), relayed-delete hint (#1308)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, _rt, _wt  # noqa: E402
 
 import hashlib
 import json
@@ -22,7 +23,7 @@ class TestWave1B2(unittest.TestCase):
     def test_caliber_brand_full_duo_suite_present(self) -> None:
         self.assertEqual([], check_caliber_brand.audit_caliber_brand(ROOT))
         fonts = ROOT / "docs/brand/fonts"
-        fm = json.loads((fonts / "caliber-duo-font-manifest.json").read_text(encoding="utf-8"))
+        fm = json.loads(_rt(fonts / "caliber-duo-font-manifest.json"))
         self.assertEqual(fm["fontSuiteId"], "caliber-duo-v1")
         self.assertNotIn("pendingUpstream", fm)
         for name in (
@@ -36,7 +37,7 @@ class TestWave1B2(unittest.TestCase):
             "CaliberText-Regular.ttf",
         ):
             self.assertTrue((fonts / name).is_file(), msg=name)
-        css = (fonts / "caliber-duo.css").read_text(encoding="utf-8")
+        css = _rt(fonts / "caliber-duo.css")
         self.assertIn("CaliberDisplay-Bold.woff2", css)
         self.assertIn("font-weight: 700;", css)
         self.assertIn("'JetBrains Mono'", css)
@@ -54,20 +55,20 @@ class TestWave1B2(unittest.TestCase):
             bm_p = copy_root / "docs/brand/brand-manifest.json"
             pal_p = copy_root / "docs/brand/palette.json"
             pack_m_p = copy_root / "addons/design-qc/brand/MANIFEST.json"
-            base_fm = json.loads(fm_path.read_text(encoding="utf-8"))
+            base_fm = json.loads(_rt(fm_path))
             real_css = css_p.read_bytes()
-            real_bm = bm_p.read_text(encoding="utf-8")
-            real_pal = pal_p.read_text(encoding="utf-8")
-            real_pack_m = pack_m_p.read_text(encoding="utf-8")
+            real_bm = _rt(bm_p)
+            real_pal = _rt(pal_p)
+            real_pack_m = _rt(pack_m_p)
             self.assertEqual([], check_caliber_brand.audit_caliber_brand(copy_root))
 
             # 1. pendingUpstream forbidden outright (even null/empty/dummy)
             for pu in (None, {}, {"corruptWoff2": [{"file": "CaliberDisplay-Bold.woff2"}]}):
                 bad = json.loads(json.dumps(base_fm))
                 bad["pendingUpstream"] = pu
-                fm_path.write_text(json.dumps(bad), encoding="utf-8")
+                _wt(fm_path, json.dumps(bad))
                 self.assertTrue(any("pendingUpstream is forbidden" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)), msg=repr(pu))
-            fm_path.write_text(json.dumps(base_fm), encoding="utf-8")
+            _wt(fm_path, json.dumps(base_fm))
 
             # 2. 1-byte CSS tamper fails closed (covers comment-in-string, @media not all, hex escape, weight swap)
             css_p.write_bytes(real_css + b"\n")
@@ -91,22 +92,22 @@ class TestWave1B2(unittest.TestCase):
             # 4. Extra/missing/wrong-family/wrong-ext/malformed/JSON-null/missing manifest
             extra_fm = json.loads(json.dumps(base_fm))
             extra_fm["fonts"].append(extra_fm["fonts"][0])
-            fm_path.write_text(json.dumps(extra_fm), encoding="utf-8")
+            _wt(fm_path, json.dumps(extra_fm))
             self.assertTrue(any("expected exactly 4 font entries" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
             ren_fm = json.loads(json.dumps(base_fm))
             ren_fm["fonts"][0]["family"] = "Comic Sans MS"
-            fm_path.write_text(json.dumps(ren_fm), encoding="utf-8")
+            _wt(fm_path, json.dumps(ren_fm))
             self.assertTrue(any("unexpected or duplicate font entry" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
             ext_fm = json.loads(json.dumps(base_fm))
             ext_fm["fonts"][0]["ttf"]["file"] = "CaliberDisplay-Bold.bin"
-            fm_path.write_text(json.dumps(ext_fm), encoding="utf-8")
+            _wt(fm_path, json.dumps(ext_fm))
             self.assertTrue(any("pin mismatch" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
             for bad_raw in ("{broken", "null"):
-                fm_path.write_text(bad_raw, encoding="utf-8")
+                _wt(fm_path, bad_raw)
                 self.assertTrue(check_caliber_brand.audit_caliber_brand(copy_root))
             fm_path.unlink()
             self.assertTrue(any("missing docs/brand/fonts/caliber-duo-font-manifest.json" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
-            fm_path.write_text(json.dumps(base_fm), encoding="utf-8")
+            _wt(fm_path, json.dumps(base_fm))
 
             # 5. Font binary tamper (1-byte flip / missing file)
             bold_t = fonts / "CaliberDisplay-Bold.ttf"
@@ -117,36 +118,36 @@ class TestWave1B2(unittest.TestCase):
 
             # 6. brand-manifest.json symlinked parent dir, abs path, non-dict first_party/assets, missing canonicalNames, malformed JSONs
             (copy_root / "docs/brand/clients/extlink").symlink_to(ext_dir)
-            (ext_dir / "grok.svg").write_text('<svg viewBox="0 0 1 1" data-geometry="caliber-v1"/>', encoding="utf-8")
+            _wt(ext_dir / "grok.svg", '<svg viewBox="0 0 1 1" data-geometry="caliber-v1"/>')
             bm_sym = json.loads(real_bm)
             bm_sym["clients"]["grok"]["path"] = "clients/extlink/grok.svg"
-            bm_p.write_text(json.dumps(bm_sym), encoding="utf-8")
+            _wt(bm_p, json.dumps(bm_sym))
             self.assertTrue(any("symlink rejected" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
             (copy_root / "docs/brand/clients/extlink").unlink()
             bm_abs = json.loads(real_bm)
             bm_abs["clients"]["grok"]["path"] = str(ext_dir / "grok.svg")
-            bm_p.write_text(json.dumps(bm_abs), encoding="utf-8")
+            _wt(bm_p, json.dumps(bm_abs))
             self.assertTrue(any("invalid path" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
             bm_nd = json.loads(real_bm)
             bm_nd["first_party"]["chaosengine"]["assets"] = "bad"
             bm_nd.pop("canonicalNames", None)
-            bm_p.write_text(json.dumps(bm_nd), encoding="utf-8")
+            _wt(bm_p, json.dumps(bm_nd))
             nd_hits = check_caliber_brand.audit_caliber_brand(copy_root)
             self.assertTrue(any("assets must be an object" in f for f in nd_hits) and any("canonicalNames" in f for f in nd_hits))
-            bm_p.write_text(real_bm, encoding="utf-8")
+            _wt(bm_p, real_bm)
             for p_obj, real_txt in ((bm_p, real_bm), (pal_p, real_pal), (pack_m_p, real_pack_m)):
-                p_obj.write_text("{broken", encoding="utf-8")
+                _wt(p_obj, "{broken")
                 self.assertTrue(any("malformed JSON" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)), msg=p_obj.name)
-                p_obj.write_text(real_txt, encoding="utf-8")
+                _wt(p_obj, real_txt)
             # Symlinked palette.json and uppercase ROGUE.SVG
             pal_p.unlink()
-            (ext_dir / "pal.json").write_text(real_pal, encoding="utf-8")
+            _wt(ext_dir / "pal.json", real_pal)
             pal_p.symlink_to(ext_dir / "pal.json")
             self.assertTrue(any("palette.json: symlink rejected" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
             pal_p.unlink()
-            pal_p.write_text(real_pal, encoding="utf-8")
+            _wt(pal_p, real_pal)
             rogue_svg = copy_root / "docs/brand/ROGUE.SVG"
-            rogue_svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" data-geometry="caliber-v1"/>', encoding="utf-8")
+            _wt(rogue_svg, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" data-geometry="caliber-v1"/>')
             self.assertTrue(any("ROGUE.SVG" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
             rogue_svg.unlink()
             # Symlinked docs/brand/ and fonts/ directories
@@ -165,7 +166,7 @@ class TestWave1B2(unittest.TestCase):
             shutil.move(str(moved_brand), str(brand_dir))
             # Malformed SVG handled without crashing
             svg_p = copy_root / "docs/brand/chaos-engine-lockup-light.svg"
-            svg_p.write_text("<svg broken", encoding="utf-8")
+            _wt(svg_p, "<svg broken")
             self.assertTrue(any("malformed SVG" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
             svg_p.write_bytes(b"\xff\xfe<svg/>")
             self.assertTrue(any("malformed SVG" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))

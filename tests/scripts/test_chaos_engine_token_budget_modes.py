@@ -1,6 +1,6 @@
 """Token budget modes ultra-lean | balanced | deep (#5581)."""
 from __future__ import annotations
-from tests.support import ROOT, hooks_root, load_mod, references_root
+from tests.support import ROOT, hooks_root, load_mod, references_root, _rt
 import os
 import unittest
 DOC = references_root(ROOT) / "token-budget-modes.md"
@@ -13,7 +13,7 @@ class TokenBudgetModesTests(unittest.TestCase):
     def test_default_is_balanced_and_modes_are_documented(self):
         self.assertEqual("balanced", self.lifecycle.TOKEN_BUDGET_DEFAULT)
         self.assertEqual({"ultra-lean", "balanced", "deep"}, set(self.lifecycle.TOKEN_BUDGET_MODES), )
-        text = DOC.read_text(encoding="utf-8")
+        text = _rt(DOC)
         for mode in ("ultra-lean", "balanced", "deep"):
             self.assertIn(f"`{mode}`", text)
         self.assertIn("CHAOS_ENGINE_TOKEN_BUDGET", text)

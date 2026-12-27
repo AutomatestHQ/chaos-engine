@@ -3,12 +3,11 @@ from __future__ import annotations
 import os
 import subprocess  # nosec B404 - tests drive local git on temp fixtures.
 import sys
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # noqa: E402 - self-locating under python3 -I (#7197)
-from tests.support import ROOT, load_path_mod as load  # noqa: E402
+from tests.support import ROOT, load_path_mod as load, _TD, _mk, _rt, _wt  # noqa: E402
 from runtime.repo_layout import ensure_import_path, installer_entry, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 from tests.scripts.test_chaos_engine_installer import MODULE, SOURCE, AccountDependencyController
@@ -19,7 +18,7 @@ def git(cwd: Path, *arguments: str) -> str:
     ).stdout
 class ConsumerFixture(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory()
+        temporary = _TD()
         self.addCleanup(temporary.cleanup)
         self.project = Path(temporary.name).resolve() / "consumer"
         self.project.mkdir()
@@ -30,12 +29,12 @@ class ConsumerFixture(unittest.TestCase):
         self.gitignore = b"node_modules/\n"
         (self.project / "AGENTS.md").write_bytes(self.agents)
         (self.project / ".gitignore").write_bytes(self.gitignore)
-        (self.project / "README.md").write_text("consumer\n", encoding="utf-8")
+        _wt(self.project / "README.md", "consumer\n")
         git(self.project, "add", "-A")
         git(self.project, "commit", "-qm", "initial")
         self.exclude = Path(git(self.project, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").strip())
-        self.exclude.parent.mkdir(parents=True, exist_ok=True)
-        self.exclude.write_text("# user rule\n*.local\n", encoding="utf-8")
+        _mk(self.exclude.parent)
+        _wt(self.exclude, "# user rule\n*.local\n")
         load_controller = MODULE.load_dependency_controller
         patcher = mock.patch.object(MODULE, "load_dependency_controller", side_effect=lambda root: AccountDependencyController(load_controller(root)), )
         patcher.start()
@@ -60,7 +59,7 @@ class ConsumerModeInstallTest(ConsumerFixture):
         self.assertEqual(self.agents, (self.project / "AGENTS.md").read_bytes())
         self.assertEqual(self.gitignore, (self.project / ".gitignore").read_bytes())
         self.assertTrue((self.project / ".chaos-engine/skills/chaos-engine/SKILL.md").is_file())
-        exclude = self.exclude.read_text(encoding="utf-8")
+        exclude = _rt(self.exclude)
         self.assertTrue(exclude.startswith("# user rule\n*.local\n"))
         self.assertEqual(1, exclude.count("# CHAOSENGINE-CONSUMER:START"))
         self.assertIn("/.chaos-engine/", exclude)
@@ -123,17 +122,17 @@ class ConsumerModeInstallTest(ConsumerFixture):
         self.install()
         self.install(consumer=False)
         self.assertEqual("", self.status())
-        self.assertEqual(1, self.exclude.read_text(encoding="utf-8").count("# CHAOSENGINE-CONSUMER:START"))
+        self.assertEqual(1, _rt(self.exclude).count("# CHAOSENGINE-CONSUMER:START"))
     def test_uninstall_removes_only_the_consumer_block(self):
         self.install()
         MODULE.uninstall_with_dependencies(self.project)
-        self.assertEqual("# user rule\n*.local\n", self.exclude.read_text(encoding="utf-8"))
+        self.assertEqual("# user rule\n*.local\n", _rt(self.exclude))
         self.assertEqual(self.agents, (self.project / "AGENTS.md").read_bytes())
         self.assertEqual(self.gitignore, (self.project / ".gitignore").read_bytes())
     def test_default_adopter_install_keeps_the_tracked_overlay_behavior(self):
         self.install(consumer=False)
-        self.assertIn("CHAOSENGINE-RUNTIME:START", (self.project / ".gitignore").read_text(encoding="utf-8"))
-        self.assertNotIn("CHAOSENGINE-CONSUMER", self.exclude.read_text(encoding="utf-8"))
+        self.assertIn("CHAOSENGINE-RUNTIME:START", _rt(self.project / ".gitignore"))
+        self.assertNotIn("CHAOSENGINE-CONSUMER", _rt(self.exclude))
     def test_linked_worktrees_share_the_common_exclude_file(self):
         consumer = load(CONSUMER, "ce_consumer_worktree")
         linked = self.project.parent / "linked"

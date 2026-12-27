@@ -1,7 +1,6 @@
 """Official self-heal via each dependency's install command (#5811)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_nr as load
-import tempfile
+from tests.support import ROOT, _TD, load_path_nr as load, _mk, _rt, _wt
 import unittest
 from pathlib import Path
 from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
@@ -31,7 +30,7 @@ class MemoryStoreDataIsNotHealedByReinstall6234Test(unittest.TestCase):
  def test_doctor_does_not_mark_store_data_healed(self):
   module = load(HEAL, "ce_official_self_heal_store_6234")
   for code in ("memory-store-schema-invalid", "memory-check-invalid-store"):
-   with self.subTest(code=code), tempfile.TemporaryDirectory() as temporary:
+   with self.subTest(code=code), _TD() as temporary:
     project = Path(temporary)
     (project / ".chaos-engine-state").mkdir(parents=True)
     result = {
@@ -90,8 +89,8 @@ class OfficialSelfHeal5811Test(unittest.TestCase):
    def fake_rematerialize(proj, *, names=None):
     for name in names or ():
      path = Path(proj) / f"plugins/{name}/skills/{name}/SKILL.md"
-     path.parent.mkdir(parents=True, exist_ok=True)
-     path.write_text("# skill\n", encoding="utf-8")
+     _mk(path.parent)
+     _wt(path, "# skill\n")
     return {"status": "healed", "written": list(names or []), "names": list(names or [])}
    def fake_repair(proj, name, **_kwargs):
     return {"status": "repaired", "component": name, "action": "account-reinstall"}
@@ -124,7 +123,7 @@ class OfficialSelfHeal5811Test(unittest.TestCase):
    self.assertEqual("recovery-required", result["status"])
    companion_handoff = project / ".chaos-engine-state/companion-handoff.md"
    self.assertTrue(companion_handoff.is_file())
-   companion_text = companion_handoff.read_text(encoding="utf-8")
+   companion_text = _rt(companion_handoff)
    self.assertIn("Agent prompt:", companion_text)
    self.assertIn("official", companion_text.casefold())
    self.assertNotIn("rerun doctor", companion_text.casefold().split("agent prompt:")[-1][:80])
@@ -133,7 +132,7 @@ class OfficialSelfHeal5811Test(unittest.TestCase):
    self.assertNotEqual("rerun doctor", str(prompt).casefold().strip())
    tool_handoff = project / ".chaos-engine-state/official-self-heal-handoff.md"
    self.assertTrue(tool_handoff.is_file())
-   tool_text = tool_handoff.read_text(encoding="utf-8")
+   tool_text = _rt(tool_handoff)
    self.assertIn("Official install command:", tool_text)
    self.assertIn("uv tool install", tool_text + result["components"]["graphify"].get("officialCommand", ""))
    memory_prompt = result["components"]["memory"]["agentPrompt"]

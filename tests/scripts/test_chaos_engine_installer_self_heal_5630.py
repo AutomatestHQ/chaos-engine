@@ -1,6 +1,7 @@
 """Installer self-heal coverage for #5630 and Windows provision diagnostics #5629."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as load
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, load_path_mod as load, _wt  # noqa: E402
 import json
 import sys
 import unittest
@@ -63,7 +64,7 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
    project=Path(temporary)
    core=project/".chaos-engine"
    core.mkdir()
-   (project/".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion":2,"components":{},"commands":{}}),encoding="utf-8")
+   _wt(project/".chaos-engine-dependencies.json", json.dumps({"schemaVersion":2,"components":{},"commands":{}}))
    (project/f".chaos-engine-hosts.active-{'b'*64}").write_bytes(b"")
    self.assertFalse(install.account_dependency_receipt_missing(project))
    self.assertFalse(install.stale_host_state_after_wiped_runtime(project))
@@ -79,7 +80,7 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
    palace.mkdir(parents=True)
    tool=project/".chaos-engine"/"tool.py"
    tool.parent.mkdir(parents=True)
-   tool.write_text("# tool\n",encoding="utf-8")
+   _wt(tool, "# tool\n")
    desync=mock.Mock(returncode=1,stdout="",stderr=("primary checkout HEAD (aaa) != origin/main (bbb) " "(not synchronized with origin/main). " "fix-next: git fetch origin main && git merge --ff-only origin/main\n"))
    healthy=mock.Mock(returncode=0,stdout="\n".join((json.dumps({"jsonrpc":"2.0","id":1,"result":{}}),json.dumps({"jsonrpc":"2.0","id":2,"result":{"tools":[]}})))+"\n")
    with mock.patch.object(hosts,"mempalace_directory_status",return_value={"status":"healthy"}),mock.patch.object(
@@ -99,7 +100,7 @@ hosts.subprocess,"run",side_effect=[desync,healthy]
    palace.mkdir(parents=True)
    tool=project/".chaos-engine"/"tool.py"
    tool.parent.mkdir(parents=True)
-   tool.write_text("# tool\n",encoding="utf-8")
+   _wt(tool, "# tool\n")
    crashed=mock.Mock(returncode=17,stdout="",stderr="segfault boom")
    with mock.patch.object(hosts,"mempalace_directory_status",return_value={"status":"healthy"}),mock.patch.object(
 hosts,"resolved_central_palace",return_value=palace
@@ -112,7 +113,7 @@ hosts,"resolved_central_palace",return_value=palace
   with _TD()as temporary:
    project=Path(temporary)
    (project/"tools/repository-map").mkdir(parents=True)
-   (project/"tools/repository-map/resolve_mempalace.py").write_text("def find_shared_mempalace(p): return p\n",encoding="utf-8")
+   _wt(project/"tools/repository-map/resolve_mempalace.py", "def find_shared_mempalace(p): return p\n")
    with mock.patch.object(tool,"shared_project_root",return_value=project),mock.patch.object(
 tool,"origin_main_revisions",return_value=("aaa","bbb")
 ):

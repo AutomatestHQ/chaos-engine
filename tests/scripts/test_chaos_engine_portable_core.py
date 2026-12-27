@@ -1,4 +1,5 @@
 """Portable ChaosEngine core and project-profile contract tests (#4792)."""
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
 from tests.support import HARNESS as _HARNESS, ROOT, _rt, installer_entry, load_mod, skills_root  # noqa: E402
 import json
 import re
@@ -58,8 +59,8 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
 (
 skill_text,
 cycle_text,
-(references_root(CORE)/"token-budget-modes.md").read_text(encoding="utf-8"),
-(references_root(CORE)/"context-firewall.md").read_text(encoding="utf-8"),
+_rt(references_root(CORE)/"token-budget-modes.md"),
+_rt(references_root(CORE)/"context-firewall.md"),
 )
 )
   self.assertIn("balanced default",cycle_text)
@@ -71,7 +72,7 @@ cycle_text,
   self.assertNotIn("load both vendor skills",skill_text.casefold())
   self.assertLessEqual(len(skill_text.splitlines()),500)
   licenses_corpus="\n".join(
-(references_root(CORE)/name).read_text(encoding="utf-8")
+_rt(references_root(CORE)/name)
 for name in("preserved-decisions.md","work-github-playbook.md","roles.md")
 )
   for relative,disk_path in(
@@ -85,7 +86,7 @@ for name in("preserved-decisions.md","work-github-playbook.md","roles.md")
    located=references_root(CORE)/disk_path.removeprefix("references/")if disk_path.startswith("references/")else CORE/disk_path
    self.assertTrue(located.is_file(),disk_path)
  def test_portable_graphify_retrieval_is_read_only_and_ordered(self):
-  guidance=(references_root(CORE)/"graphify.md").read_text(encoding="utf-8")
+  guidance=_rt(references_root(CORE)/"graphify.md")
   retrieval=guidance.split("## Refresh",1)[0]
   query=retrieval.find('graphify query "<bounded structural question>"')
   diagnostic=retrieval.find("graphify diagnose multigraph")
@@ -100,7 +101,7 @@ for name in("preserved-decisions.md","work-github-playbook.md","roles.md")
 },
 )
  def test_graphify_refresh_is_primary_ff_only_then_mempalace(self):
-  guidance=(references_root(CORE)/"graphify.md").read_text(encoding="utf-8")
+  guidance=_rt(references_root(CORE)/"graphify.md")
   refresh=" ".join(guidance.split("## Refresh",1)[1].split())
   self.assertIn("detached snapshot of the local default-branch tip",refresh)
   self.assertIn("may fetch",refresh)
@@ -115,10 +116,10 @@ for name in("preserved-decisions.md","work-github-playbook.md","roles.md")
   profile=harness_root(ROOT)/"profiles/portable/entrypoint.md"
   routing=harness_root(ROOT)/"profiles/portable/references/routing.md"
   self.assertTrue(routing.is_file())
-  self.assertIn("references/routing.md",profile.read_text(encoding="utf-8"))
+  self.assertIn("references/routing.md",_rt(profile))
  def test_router_reads_selected_profile_when_portable_entrypoint_is_omitted(self):
-  profiles_readme=" ".join((harness_root(CORE)/"profiles/README.md").read_text(encoding="utf-8").split())
-  identity=" ".join((harness_root(CORE)/"identity.md").read_text(encoding="utf-8").split())
+  profiles_readme=" ".join(_rt(harness_root(CORE)/"profiles/README.md").split())
+  identity=" ".join(_rt(harness_root(CORE)/"identity.md").split())
   self.assertIn("profiles/<id>/entrypoint.md",profiles_readme)
   self.assertIn("portable entrypoint on purpose",profiles_readme)
   self.assertIn("A 404 on the portable link is not a skipped load.",profiles_readme)
@@ -185,8 +186,8 @@ for name in("preserved-decisions.md","work-github-playbook.md","roles.md")
      description=next(element.text or "" for element in root.iter()if element.tag.rsplit("}",1)[-1]=="desc")
      self.assertNotIn("amber",description.lower())
  def test_brand_v4_uses_the_polished_quantum_mandate_geometry_and_palette(self):
-  brand=(BRAND_ASSETS/"BRAND.md").read_text(encoding="utf-8")
-  palette=json.loads((BRAND_ASSETS/"palette.json").read_text(encoding="utf-8"))
+  brand=_rt(BRAND_ASSETS/"BRAND.md")
+  palette=json.loads(_rt(BRAND_ASSETS/"palette.json"))
   expected_palette={
 "calmCanvas":"#FFFFFF",
 "tileKeyline":"#CBD5E1",
@@ -262,15 +263,15 @@ for name in("preserved-decisions.md","work-github-playbook.md","roles.md")
  def test_vendor_companions_are_pinned_trees_outside_owned_core_policy(self):
   for name in("caveman","ponytail"):
    vendor=vendor_root(CORE)/name
-   pin=json.loads((vendor/"PIN.json").read_text(encoding="utf-8"))
+   pin=json.loads(_rt(vendor/"PIN.json"))
    self.assertTrue((vendor/"skills"/name/"SKILL.md").is_file())
    self.assertGreaterEqual(len(pin["files"]),3)
    for relative in pin["files"]:
     self.assertTrue((vendor/relative).is_file(),relative)
  def test_companions_are_always_on_ultra_and_beat_host_prose(self):
   skill=router_text()
-  hooks=(references_root(CORE)/"lifecycle-hooks.md").read_text(encoding="utf-8")
-  agents=(ROOT/"AGENTS.md").read_text(encoding="utf-8")
+  hooks=_rt(references_root(CORE)/"lifecycle-hooks.md")
+  agents=_rt(ROOT/"AGENTS.md")
   lowered=skill.casefold()
   self.assertIn("vendor bodies load only on explicit invocation",lowered)
   self.assertIn("companions/style-card.md",lowered)
@@ -288,7 +289,7 @@ for name in("preserved-decisions.md","work-github-playbook.md","roles.md")
   self.assertIn("every supported host adapter",lowered)
   self.assertIn("silently no-ops the others",lowered)
  def test_canonical_cleanup_policy_is_portable_and_has_three_scopes(self):
-  perm=(references_root(CORE)/"permanent-rules.md").read_text(encoding="utf-8")
+  perm=_rt(references_root(CORE)/"permanent-rules.md")
   cleanup_scopes=_cleanup_scopes_section()
   self.assertIn("execution-workflows.md#cleanup-scopes)",perm)
   for heading in("#### Task scope (default)","#### Repository scope (explicit)","#### Machine scope (approval-gated)",):
@@ -348,7 +349,7 @@ cleanup_scopes.replace("Graphify, and MemPalace.","Graphify, and MemPalace. Grap
   self.assertNotIn("push --force-with-lease to the configured default",compact_recipe.replace("no `--force-with-lease` to the configured default",""))
   self.assertIn("no `--force-with-lease` to the configured default",compact_recipe)
  def test_task_isolation_gates_planning_on_a_clean_primary_checkout(self):
-  perm=(references_root(CORE)/"permanent-rules.md").read_text(encoding="utf-8")
+  perm=_rt(references_root(CORE)/"permanent-rules.md")
   self.assertIn("workflows/04-worker-keep-alive-keep-alive.md#task-isolation)",perm)
   task_isolation=_task_isolation_section()
   normalized=" ".join(task_isolation.split())
@@ -374,9 +375,9 @@ cleanup_scopes.replace("Graphify, and MemPalace.","Graphify, and MemPalace. Grap
  def test_ordinary_tasks_do_not_maintain_or_wait_for_knowledge_stores(self):
   canonical=router_text()
   task_isolation=_task_isolation_section()
-  retrieval=(references_root(CORE)/"retrieve-first.md").read_text(encoding="utf-8")
-  graphify=(references_root(CORE)/"graphify.md").read_text(encoding="utf-8")
-  planning=(references_root(CORE)/"work-github-playbook.md").read_text(encoding="utf-8")
+  retrieval=_rt(references_root(CORE)/"retrieve-first.md")
+  graphify=_rt(references_root(CORE)/"graphify.md")
+  planning=_rt(references_root(CORE)/"work-github-playbook.md")
   combined=" ".join((canonical,task_isolation,retrieval,graphify,planning)).lower()
   self.assertNotIn("refresh and validate native memory, mempalace, and graphify from that exact revision",task_isolation.lower(),)
   for phrase in(
@@ -391,19 +392,19 @@ cleanup_scopes.replace("Graphify, and MemPalace.","Graphify, and MemPalace. Grap
   self.assertIn("status",retrieval.lower())
   self.assertIn("doctor",retrieval.lower())
   self.assertIn("strict",retrieval.lower())
-  receipt=(references_root(CORE)/"research-receipt.md").read_text(encoding="utf-8").lower()
+  receipt=_rt(references_root(CORE)/"research-receipt.md").lower()
   self.assertIn("after a plan is approved",receipt)
   self.assertIn("first implementation mutation",receipt)
   self.assertIn("after a plan is approved",retrieval.lower())
   self.assertNotIn("graphify refresh",planning.lower())
   self.assertIn("maintenance owner",planning.lower())
  def test_planning_grounds_issue_state_before_first_commit(self):
-  planning=(references_root(CORE)/"work-github-playbook.md").read_text(encoding="utf-8")
+  planning=_rt(references_root(CORE)/"work-github-playbook.md")
   for phrase in("First grounding table","issue state","closing PRs","live-file contradiction","remaining-acceptance","next RED","kill-after-merge","stream count","host-local","plan.md","not enough",):
    with self.subTest(phrase=phrase):
     self.assertIn(phrase,planning)
  def test_graphify_cache_is_only_an_untrusted_positive_lead(self):
-  graphify=(references_root(CORE)/"graphify.md").read_text(encoding="utf-8").lower()
+  graphify=_rt(references_root(CORE)/"graphify.md").lower()
   for phrase in("any available cache","untrusted lead","verify every returned path","targeted `rg`","never infer completeness","no callers",):
    self.assertIn(phrase,graphify)
  def test_posix_absolute_path_guard_is_non_vacuous(self):
@@ -451,9 +452,9 @@ cleanup_scopes.replace("Graphify, and MemPalace.","Graphify, and MemPalace. Grap
   self.assertEqual("large",module.classify(ram_bytes=64*gib,gpu_bytes=16*gib,os_name="Linux")["recommendation"],)
  def test_planning_keeps_asking_follow_ups_then_runs_unattended(self):
   """#5248: ask-once-then-unattended cannot silently return."""
-  planning=(references_root(CORE)/"work-github-playbook.md").read_text(encoding="utf-8")
-  receipt=(references_root(CORE)/"research-receipt.md").read_text(encoding="utf-8")
-  consult=(references_root(CORE)/"work-github-playbook.md").read_text(encoding="utf-8")
+  planning=_rt(references_root(CORE)/"work-github-playbook.md")
+  receipt=_rt(references_root(CORE)/"research-receipt.md")
+  consult=_rt(references_root(CORE)/"work-github-playbook.md")
   skill=router_text()
   forbidden="Ask once, at the start, then go unattended"
   for text,name in((planning,"work-github-playbook.md"),(receipt,"research-receipt.md"),(consult,"work-github-playbook.md"),(skill,"SKILL.md"),):
@@ -478,11 +479,11 @@ class OrchestratorModeContractTest(unittest.TestCase):
  def _delegation(self)->str:
   return re.sub(r"\s+"," ",execution_workflows_corpus(CORE),)
  def _combined(self)->str:
-  texts=[router_text(),execution_workflows_corpus(CORE),(references_root(CORE)/"roles.md").read_text(encoding="utf-8"),]
+  texts=[router_text(),execution_workflows_corpus(CORE),_rt(references_root(CORE)/"roles.md"),]
   return re.sub(r"\s+"," ","\n".join(texts))
  def test_planning_asks_attendance_mode_default_unattended(self):
   """Attendance mode sits with review/PR planning; default fully unattended."""
-  planning=(references_root(CORE)/"work-github-playbook.md").read_text(encoding="utf-8")
+  planning=_rt(references_root(CORE)/"work-github-playbook.md")
   identity=execution_workflows_corpus(CORE)
   skill=router_text()
   self.assertIn("Attendance mode",planning)
@@ -492,10 +493,10 @@ class OrchestratorModeContractTest(unittest.TestCase):
   self.assertIn("يُتْقِنَهُ",identity)
   self.assertIn("unattended",skill.lower())
  def test_unattended_persistence_survives_compaction_in_overlay(self):
-  planning=(references_root(CORE)/"work-github-playbook.md").read_text(encoding="utf-8")
-  playbook=(references_root(CORE)/"work-github-playbook.md").read_text(encoding="utf-8")
+  planning=_rt(references_root(CORE)/"work-github-playbook.md")
+  playbook=_rt(references_root(CORE)/"work-github-playbook.md")
   identity=execution_workflows_corpus(CORE)
-  process=(references_root(CORE)/"process-owner-scrum-master.md").read_text(encoding="utf-8")
+  process=_rt(references_root(CORE)/"process-owner-scrum-master.md")
   self.assertIn("Compaction is not stop",planning)
   self.assertIn("gh pr merge --merge --auto",planning)
   self.assertIn("jobs=all",playbook)
@@ -503,7 +504,7 @@ class OrchestratorModeContractTest(unittest.TestCase):
   self.assertIn("Compaction is not stop",identity)
   self.assertIn("Compaction is not stop",process)
  def test_worktree_unittest_uses_worktree_pythonpath(self):
-  planning=(references_root(CORE)/"work-github-playbook.md").read_text(encoding="utf-8")
+  planning=_rt(references_root(CORE)/"work-github-playbook.md")
   self.assertIn("worktree_unittest.py",planning)
   self.assertIn("PYTHONPATH alone is not sufficient",planning)
   self.assertIn("python3 <worktree>/tests/scripts/<file>.py",planning)
@@ -511,8 +512,8 @@ class OrchestratorModeContractTest(unittest.TestCase):
   self.assertNotIn("PYTHONPATH=<worktree>",planning)
  def test_host_model_reviews_even_when_implementation_is_local(self):
   delegation=execution_workflows_corpus(CORE)
-  agency=(skills_root(CORE)/"local-agency/references/mechanical-dispatch.md").read_text(encoding="utf-8")
-  identity=(harness_root(CORE)/"identity.md").read_text(encoding="utf-8")
+  agency=_rt(skills_root(CORE)/"local-agency/references/mechanical-dispatch.md")
+  identity=_rt(harness_root(CORE)/"identity.md")
   self.assertIn("same host model",delegation)
   self.assertIn("Never assign that review to",delegation)
   self.assertIn("Never use it for independent adversarial review",agency)
@@ -546,7 +547,7 @@ class OrchestratorModeContractTest(unittest.TestCase):
   self.assertIn("No second poll",policy)
   self.assertIn("Compaction is not stop",policy)
  def test_harness_merge_reinstalls_overlay_from_main(self):
-  playbook=(references_root(CORE)/"work-github-playbook.md").read_text(encoding="utf-8")
+  playbook=_rt(references_root(CORE)/"work-github-playbook.md")
   self.assertIn("python3 .chaos-engine/bootstrap.py --project . --repository <configured-upstream> --branch <default>",playbook)
   self.assertIn("python3 .chaos-engine/install.py doctor --project .",playbook)
   self.assertIn("git merge --ff-only origin/<default>",playbook)
@@ -587,8 +588,8 @@ class OrchestratorModeContractTest(unittest.TestCase):
  def test_portable_delegation_sentences_live_in_their_owning_files(self):
   delegation=execution_workflows_corpus(CORE)
   cleanup=execution_workflows_corpus(CORE)
-  cycle=(references_root(CORE)/"delivery-cycle.md").read_text(encoding="utf-8")
-  streams=(references_root(CORE)/"parallel-streams.md").read_text(encoding="utf-8")
+  cycle=_rt(references_root(CORE)/"delivery-cycle.md")
+  streams=_rt(references_root(CORE)/"parallel-streams.md")
   self.assertIn("same entry path as the main agent",delegation)
   self.assertIn("end-of-stream retrospective",delegation)
   self.assertIn("returns durable lessons to the root and does not open the terminal Learning Session pull request",delegation,)

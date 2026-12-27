@@ -1,6 +1,6 @@
 """#787: Cross-session retro carry-over, pending-approval queue, BUG-01..11 & 8-state TUI."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
+from tests.support import ROOT, _TD, _rt, _wt
 import json
 import os
 import subprocess
@@ -44,7 +44,7 @@ class Retro787Test(unittest.TestCase):
       base = Path(td)
       proj = base / "proj"
       (proj / ".chaos-engine").mkdir(parents=True)
-      (proj / ".chaos-engine" / "install.py").write_text("# install\n", encoding="utf-8")
+      _wt(proj / ".chaos-engine" / "install.py", "# install\n")
       user_state = base / "user-state"
       env = {**os.environ, "CHAOS_ENGINE_STATE_DIR": str(user_state)}
       with mock.patch.dict(os.environ, env, clear=True):
@@ -135,7 +135,7 @@ class Retro787Test(unittest.TestCase):
         r1_dup = self.ledger.ingest_retrospective(ws_a, md_inline, session_id="s-md-2", stage_only=False)
         self.assertEqual("default", r1_dup["state"])
         self.ledger.ingest_retrospective(ws_b, md_inline, session_id="s-md-3", stage_only=False)
-        udoc = json.loads((state / "retro" / "behavioral-memories.json").read_text(encoding="utf-8"))
+        udoc = json.loads(_rt(state / "retro" / "behavioral-memories.json"))
         self.assertEqual(2, sum(1 for m in udoc["items"] if m.get("polarity") == "STOP"))
         stop_id = next(m["id"] for m in r1["memories"] if m["polarity"] == "STOP")
         self.ledger.record_memory_feedback(ws_a, stop_id, outcome="harmful")

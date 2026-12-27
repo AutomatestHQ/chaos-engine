@@ -1,6 +1,6 @@
 """Wave 1B (#893 W1, #879 portability, PR #896 supersession) regression tests."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT
+from tests.support import HARNESS, ROOT, _rt
 import json
 import unittest
 from hooks._part_loader import load_module as _load
@@ -53,14 +53,14 @@ class Wave1BSkillsConflictsTests(unittest.TestCase):
    res = cb.micro_brief_budget(bad)  # type: ignore[arg-type]
    self.assertEqual(65536, res["context_budget"], repr(bad))
  def test_pr896_architect_card_and_wave1b_budgets(self) -> None:
-  architect = (HARNESS / "skills" / "architect" / "SKILL.md").read_text(encoding="utf-8")
+  architect = _rt(HARNESS / "skills" / "architect" / "SKILL.md")
   card = HARNESS / "skills" / "architect" / "references" / "deep-gap-conflict-wave-reasoning.md"
   self.assertTrue(card.is_file())
   self.assertIn("references/deep-gap-conflict-wave-reasoning.md", architect)
-  idx = json.loads((HARNESS / "manifests" / "harness-index.json").read_text(encoding="utf-8"))
+  idx = json.loads(_rt(HARNESS / "manifests" / "harness-index.json"))
   ref_paths = {r["path"] for r in (idx.get("references") or [])}
   self.assertIn("skills/architect/references/deep-gap-conflict-wave-reasoning.md", ref_paths)
-  always = json.loads((HARNESS / "manifests" / "always-loaded-budget.json").read_text(encoding="utf-8"))
+  always = json.loads(_rt(HARNESS / "manifests" / "always-loaded-budget.json"))
   self.assertLess(always["bytes"], 8000)
 if __name__ == "__main__":
  unittest.main()

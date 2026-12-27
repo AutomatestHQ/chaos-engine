@@ -1,6 +1,7 @@
 """G1: doctor overall soft statuses + #5812/#5813 official heal follow-ons."""
 from __future__ import annotations
-from tests.support import HARNESS as _HARNESS, ROOT, _TD, load_path_mod as load
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS as _HARNESS, ROOT, _TD, load_path_mod as load, _mk, _wt  # noqa: E402
 import sys
 import unittest
 from pathlib import Path
@@ -67,8 +68,8 @@ class OfficialHealFollowOn5812_5813Test(unittest.TestCase):
    def fake_rematerialize(proj,*,names=None):
     for n in names or():
      path=Path(proj)/f"plugins/{n}/skills/{n}/SKILL.md"
-     path.parent.mkdir(parents=True,exist_ok=True)
-     path.write_text("# skill\n",encoding="utf-8")
+     _mk(path.parent)
+     _wt(path, "# skill\n")
     return{"status":"healed","names":list(names or[])}
    summary=module.apply_doctor_official_self_heal(result,project,rematerialize=fake_rematerialize,repair=fake_repair,bundle={"memory":False,"mempalace":False,"graphify":False,"caveman":False,"ponytail":False,},)
    self.assertIn("mcps",repaired)

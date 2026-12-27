@@ -1,6 +1,6 @@
 """Unit and CLI tests for harness/scripts/orchestration_preflight.py (#860)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod as _load
+from tests.support import ROOT, _TD, load_mod as _load, _wt
 import json
 import subprocess
 import sys
@@ -46,8 +46,8 @@ class OrchestrationPreflightTests(unittest.TestCase):
   with _TD() as td:
    pack = Path(td) / "pack"
    (pack / "assets").mkdir(parents=True)
-   (pack / "assets" / "logo.svg").write_text("<svg viewBox='0 0 10 10'/>\n", encoding="utf-8")
-   (pack / "builder.py").write_text("PROVIDES = ('assets/built.mp3',)\n", encoding="utf-8")
+   _wt(pack / "assets" / "logo.svg", "<svg viewBox='0 0 10 10'/>\n")
+   _wt(pack / "builder.py", "PROVIDES = ('assets/built.mp3',)\n")
    (pack / "plan.json").write_text(
     json.dumps(
      {
@@ -59,7 +59,7 @@ class OrchestrationPreflightTests(unittest.TestCase):
     encoding="utf-8",
    )
    self.assertEqual([], MOD.verify_hermetic_handoff(pack))
-   (pack / "leak.json").write_text(json.dumps({"asset": "/working_dir/secret.mp4", "missing": "assets/absent.png"}), encoding="utf-8")
+   _wt(pack / "leak.json", json.dumps({"asset": "/working_dir/secret.mp4", "missing": "assets/absent.png"}))
    findings = MOD.verify_hermetic_handoff(pack)
    self.assertTrue(any("/working_dir/" in f for f in findings), findings)
    self.assertTrue(any("assets/absent.png" in f for f in findings), findings)
@@ -68,10 +68,10 @@ class OrchestrationPreflightTests(unittest.TestCase):
  def test_positive_manifests_and_structured_scan(self) -> None:
   with _TD() as td:
    d = Path(td)
-   (d / "good.json").write_text(json.dumps({"brand": "alpha", "surface_plate": "#FFFFFF"}), encoding="utf-8")
+   _wt(d / "good.json", json.dumps({"brand": "alpha", "surface_plate": "#FFFFFF"}))
    self.assertEqual([], MOD.check_positive_manifests(d))
-   (d / "bad.yaml").write_text("forbidden_tokens:\n  - secret\n", encoding="utf-8")
-   (d / "bad.json").write_text(json.dumps({"nested": {"disallowed_names": ["x"]}}), encoding="utf-8")
+   _wt(d / "bad.yaml", "forbidden_tokens:\n  - secret\n")
+   _wt(d / "bad.json", json.dumps({"nested": {"disallowed_names": ["x"]}}))
    findings = MOD.check_positive_manifests(d)
    self.assertEqual(2, len(findings), findings)
    hits = MOD.scan_manifest_values({"a": ["ok", "leaked_TOK"]}, ["leaked_tok"])

@@ -1,6 +1,7 @@
 """Issue #241: L92 stale harness checkout drift and rollback plugin reconciliation."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, installer_entry, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, installer_entry, load_mod, _mk, _rt, _wt  # noqa: E402
 import json
 import subprocess
 import sys
@@ -15,23 +16,23 @@ def _git(repo:Path,*args:str)->str:
  completed=subprocess.run(["git","-C",str(repo),"-c","user.email=test@example.com","-c","user.name=Test User",*args,],check=True,capture_output=True,text=True)
  return completed.stdout.strip()
 def _init_harness_repo(root:Path,version:str)->str:
- root.mkdir(parents=True,exist_ok=True)
+ _mk(root)
  _git(root,"init","-q")
- (root/"install.py").write_text("# stub\n",encoding="utf-8")
+ _wt(root/"install.py", "# stub\n")
  skill=root/"skills"/"chaos-engine"
- skill.mkdir(parents=True,exist_ok=True)
- (skill/"SKILL.md").write_text("# skill\n",encoding="utf-8")
- (root / "VERSION").write_text(f"{version}\n", encoding="utf-8")
+ _mk(skill)
+ _wt(skill/"SKILL.md", "# skill\n")
+ _wt(root / "VERSION", f"{version}\n")
  _git(root,"add","install.py","skills/chaos-engine/SKILL.md","VERSION")
  _git(root, "commit", "-q", "-m", f"release {version}")
  return _git(root,"rev-parse","HEAD")
 def _write_overlay(project:Path,version:str,commit:str|None)->Path:
  overlay=project/".chaos-engine"
- overlay.mkdir(parents=True,exist_ok=True)
- (overlay / "VERSION").write_text(f"{version}\n", encoding="utf-8")
+ _mk(overlay)
+ _wt(overlay / "VERSION", f"{version}\n")
  if commit is not None:
   manifest={"source":{"commit":commit,"kind":"local"}}
-  (overlay/"manifest.json").write_text(json.dumps(manifest),encoding="utf-8")
+  _wt(overlay/"manifest.json", json.dumps(manifest))
  return overlay
 class _AccountDependencyController:
  def __init__(self,delegate):
@@ -40,7 +41,7 @@ class _AccountDependencyController:
   return getattr(self._delegate,name)
  def install_account_dependencies(self,project:Path,_specification,**_kwargs):
   receipt={"schemaVersion":2,"scope":"user","components":{},"commands":{"memory-mcp":sys.executable,"mempalace-mcp":sys.executable,"node":sys.executable,"python3":sys.executable,},}
-  (Path(project)/".chaos-engine-dependencies.json").write_text(json.dumps(receipt,indent=2)+"\n",encoding="utf-8")
+  _wt(Path(project)/".chaos-engine-dependencies.json", json.dumps(receipt,indent=2)+"\n")
   return receipt
 class InstallerL92CheckoutDrift241Test(unittest.TestCase):
  def test_stale_harness_checkout_with_fetched_newer_commit_is_healthy_advisory(self):
@@ -48,7 +49,7 @@ class InstallerL92CheckoutDrift241Test(unittest.TestCase):
    project=Path(temporary)/"harness"
    commit_a=_init_harness_repo(project,"0.4.20261115.5")
    _git(project,"checkout","-q","-b","newer")
-   (project/"VERSION").write_text("1.20261126.0\n",encoding="utf-8")
+   _wt(project/"VERSION", "1.20261126.0\n")
    _git(project,"add","VERSION")
    _git(project,"commit","-q","-m","bump to 1.20261126.0")
    commit_b=_git(project,"rev-parse","HEAD")
@@ -84,7 +85,7 @@ class InstallerL92CheckoutDrift241Test(unittest.TestCase):
   with _TD()as temporary:
    project=Path(temporary)/"harness"
    commit_a=_init_harness_repo(project,"0.4.20261115.5")
-   (project/"VERSION").write_text("1.20261126.0\n",encoding="utf-8")
+   _wt(project/"VERSION", "1.20261126.0\n")
    _git(project,"add","VERSION")
    _git(project,"commit","-q","-m","bump to 1.20261126.0")
    overlay=_write_overlay(project,"0.4.20261115.5",commit_a)
@@ -108,10 +109,10 @@ class InstallerL92CheckoutDrift241Test(unittest.TestCase):
   with _TD()as temporary:
    project=Path(temporary)/"plain-harness"
    project.mkdir()
-   (project/"install.py").write_text("# stub\n",encoding="utf-8")
+   _wt(project/"install.py", "# stub\n")
    (project/"skills"/"chaos-engine").mkdir(parents=True)
-   (project/"skills"/"chaos-engine"/"SKILL.md").write_text("# s\n",encoding="utf-8")
-   (project/"VERSION").write_text("0.4.20261115.5\n",encoding="utf-8")
+   _wt(project/"skills"/"chaos-engine"/"SKILL.md", "# s\n")
+   _wt(project/"VERSION", "0.4.20261115.5\n")
    overlay=_write_overlay(project,"1.20261126.0","b"*40)
    finding=INSTALL._ce_version_after_upgrade_finding(project,overlay)
   self.assertIsNotNone(finding)
@@ -122,7 +123,7 @@ class InstallerL92CheckoutDrift241Test(unittest.TestCase):
    project=Path(temporary)/"harness"
    commit_a=_init_harness_repo(project,"0.4.20261115.5")
    _git(project,"checkout","-q","-b","mid")
-   (project/"VERSION").write_text("0.4.20261116.0\n",encoding="utf-8")
+   _wt(project/"VERSION", "0.4.20261116.0\n")
    _git(project,"add","VERSION")
    _git(project,"commit","-q","-m","mid")
    commit_mid=_git(project,"rev-parse","HEAD")
@@ -176,7 +177,7 @@ class RollbackPluginReconciliation241Test(unittest.TestCase):
    def load_ctrl(installed_root,name):
     controller=real_ctrl_loader(installed_root,name)
     if name=="hosts":
-     commit=json.loads((Path(installed_root)/"manifest.json").read_text(encoding="utf-8"))["source"]["commit"]
+     commit=json.loads(_rt(Path(installed_root)/"manifest.json"))["source"]["commit"]
      controller.detected_plugin_status=mock.Mock(return_value={"claude":{"status":"absent","marketplace":"healthy","plugin":"stale","plugins":{"chaos-engine":"stale"},}})
      def _activate(proj):
       activations.append((commit,Path(proj)))

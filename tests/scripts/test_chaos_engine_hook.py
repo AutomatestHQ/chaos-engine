@@ -134,8 +134,8 @@ class ChaosEngineHookTest(unittest.TestCase):
   result=self.run_hook({"hook_event_name":"SessionStart"})
   payload=json.loads(result.stdout)
   context=unwrap_context(payload)
-  caveman=(vendor_root(ROOT)/"caveman/skills/caveman/SKILL.md").read_text(encoding="utf-8")
-  ponytail=(vendor_root(ROOT)/"ponytail/skills/ponytail/SKILL.md").read_text(encoding="utf-8")
+  caveman=_rt(vendor_root(ROOT)/"caveman/skills/caveman/SKILL.md")
+  ponytail=_rt(vendor_root(ROOT)/"ponytail/skills/ponytail/SKILL.md")
   self.assertEqual(0,result.returncode)
   self.assertNotIn(caveman,context)
   self.assertNotIn(ponytail,context)
@@ -219,7 +219,7 @@ class ChaosEngineHookTest(unittest.TestCase):
   with _TD() as temporary:
    ledger=Path(temporary)/_K0
    ledger.mkdir()
-   (ledger/"retrieve-justification.json").write_text(json.dumps({"schemaVersion":1,"citations":["src/Foo.java"],}),encoding="utf-8")
+   _wt(ledger/"retrieve-justification.json", json.dumps({"schemaVersion":1,"citations":["src/Foo.java"],}))
    allows=[]
    for host,event in hosts:
     payload={**event,"cwd":temporary,"session_id":f"read-allow-{host}","tool_input":{"file_path":"src/Foo.java"},"toolArgs":{"file_path":"src/Foo.java"},}
@@ -235,7 +235,7 @@ class ChaosEngineHookTest(unittest.TestCase):
    )
   self.assertEqual(0,result.returncode,result.stdout+result.stderr)
  def test_preventive_matcher_invokes_the_guard_for_file_reads(self):
-  matchers=json.loads((hooks_root(ROOT)/"matchers.json").read_text(encoding="utf-8"))
+  matchers=json.loads(_rt(hooks_root(ROOT)/"matchers.json"))
   pattern="|".join(matchers["preventive"])
   for tool in ("Read","read_file","Grep","grep_search","Glob","list_dir"):
    with self.subTest(tool=tool):
@@ -312,12 +312,12 @@ class ChaosEngineHookTest(unittest.TestCase):
    self.assertTrue((ROOT/locator).is_file(),locator)
   self.assertLessEqual(len(source.stdout.encode("utf-8")),4096)
  def test_shared_lifecycle_core_owns_protocol_dispatch_for_both_launchers(self):
-  lifecycle=(hooks_root(ROOT)/"lifecycle.py").read_text(encoding="utf-8")
+  lifecycle=_rt(hooks_root(ROOT)/"lifecycle.py")
   def _launcher_source(path:Path)->str:
-   text=path.read_text(encoding="utf-8")
+   text=_rt(path)
    parts=path.parent/"guard_parts"
    if parts.is_dir():
-    extra="".join(part.read_text(encoding="utf-8") for part in sorted(parts.glob("*.py")))
+    extra="".join(_rt(part) for part in sorted(parts.glob("*.py")))
     text=text+extra
    return text
   portable=_launcher_source(HOOK)
@@ -361,7 +361,7 @@ class ChaosEngineHookTest(unittest.TestCase):
  def test_javascript_launch_temp_denies_when_install_marker_present(self):
   """#7425: journal without guard → temporary deny after short wait."""
   with _TD() as temporary:
-   Path(temporary,_K6).write_text('{"operation":"install"}\n',encoding="utf-8")
+   _wt(Path(temporary,_K6), '{"operation":"install"}\n')
    completed=self._run_launch_js(temporary,{**os.environ,_K1:"400"})
   rendered=_out(completed)
   self.assertNotEqual(0,completed.returncode,rendered)
@@ -404,7 +404,7 @@ class ChaosEngineHookTest(unittest.TestCase):
   node=self._node()
   with _TDP() as root:
    marker=root/_K6
-   marker.write_text('{"operation":"update"}\n',encoding="utf-8")
+   _wt(marker, '{"operation":"update"}\n')
    clearer=("const fs=require('fs');" f"const marker={json.dumps(str(marker))};" "setTimeout(()=>{try{fs.unlinkSync(marker)}catch(e){}},250);" "setTimeout(()=>{},2000);")
    planter=subprocess.Popen([node,"-e",clearer]) # nosec B603
    try:
@@ -437,7 +437,7 @@ if (guardWaitMs("9999999") !== 600000) process.exit(4);
   )
   self.assertEqual(0,checked.returncode,checked.stderr)
   with _TDP() as root:
-   (root/_K6).write_text('{"operation":"install"}\n',encoding="utf-8")
+   _wt(root/_K6, '{"operation":"install"}\n')
    event=json.dumps({"hook_event_name":"BeforeTool","tool_name":"write_file"})
    env={**os.environ,_K1:"not-a-number"}
    planter=subprocess.Popen( # nosec B603
@@ -473,7 +473,7 @@ if (guardWaitMs("9999999") !== 600000) process.exit(4);
  def test_javascript_launch_negative_wait_ms_with_markers_temps_immediately(self):
   """#7434: negative WAIT_MS clamps to 0s (hosts.py parity); markers → TEMP."""
   with _TD() as temporary:
-   Path(temporary,_K6).write_text('{"operation":"install"}\n',encoding="utf-8")
+   _wt(Path(temporary,_K6), '{"operation":"install"}\n')
    completed=self._run_launch_js(temporary,{**os.environ,_K1:"-5"})
   rendered=_out(completed)
   self.assertNotEqual(0,completed.returncode,rendered)
@@ -517,7 +517,7 @@ process.stderr.write(result.stderr || '');
   self.assertIn("repository working directory unavailable",rendered)
   self.assertNotIn(private,rendered)
   self.assertNotEqual({},payload)
-  launcher_source=launcher.read_text(encoding="utf-8")
+  launcher_source=_rt(launcher)
   self.assertIn("existsSync(cwd)",launcher_source)
  def test_javascript_launch_keeps_ordinary_guard_execution_when_cwd_restored(self):
   node=self._node()
@@ -774,7 +774,7 @@ process.stderr.write(result.stderr || '');
    changed=self.run_hook({**failure,"hook_event_name":"PreToolUse","tool_response":{},"tool_input":{"command":"py -3 -m unittest changed.probe < /dev/null","timeout_seconds":60},},environment)
    ledger=Path(temporary)/_K0
    ledger.mkdir(exist_ok=True)
-   (ledger/"retrieve-justification.json").write_text(json.dumps({"schemaVersion":1,"citations":["chaos-engine/hooks/guard.py"]}),encoding="utf-8")
+   _wt(ledger/"retrieve-justification.json", json.dumps({"schemaVersion":1,"citations":["chaos-engine/hooks/guard.py"]}))
    diagnosis=self.run_hook(
    {"hook_event_name":"PreToolUse","tool_name":"PowerShell","cwd":temporary,"tool_input":{"command":"rg reflection chaos-engine/hooks/guard.py"},"session_id":_K2,},
    environment,
@@ -887,7 +887,7 @@ process.stderr.write(result.stderr || '');
    self.assertEqual(0,submitted.returncode,submitted.stdout+submitted.stderr)
    marker=root/_K0/"owner-finish-goal.json"
    self.assertTrue(marker.is_file()," /goal must write owner-finish-goal.json")
-   payload=json.loads(marker.read_text(encoding="utf-8"))
+   payload=json.loads(_rt(marker))
    self.assertTrue(payload.get("active"))
    self.assertEqual("/goal",payload.get("source"))
  def test_until_merged_refused_for_out_of_scope_pull_request(self):
@@ -910,7 +910,7 @@ process.stderr.write(result.stderr || '');
    self.assertIn("out-of-scope",rendered)
    self.assertIn("18254",rendered)
    mark=root/_K0/_K4
-   mark.write_text(json.dumps({"active":True,"state":"open","pullRequest":18254,"repository":"SeleniumHQ/selenium",})+"\n",encoding="utf-8")
+   _wt(mark, json.dumps({"active":True,"state":"open","pullRequest":18254,"repository":"SeleniumHQ/selenium",})+"\n")
    stopped=self.run_hook({"hook_event_name":"Stop","cwd":str(root),"session_id":"oos-7443","stop_hook_active":True,},environment)
    text=(stopped.stdout+stopped.stderr).casefold()
    self.assertNotIn("until merged",text)
@@ -945,7 +945,7 @@ process.stderr.write(result.stderr || '');
    self.assertEqual(0,submitted.returncode,submitted.stdout+submitted.stderr)
    allow=root/_K0/_K9
    self.assertTrue(allow.is_file(),"bare 'do not merge' must record the pull request")
-   payload=json.loads(allow.read_text(encoding="utf-8"))
+   payload=json.loads(_rt(allow))
    entries=payload["pullRequests"]
    self.assertTrue(any(item.get("pullRequest")==17 and item.get("repository")=="ShaftHQ/example" for item in entries),entries)
  def test_brief_word_with_owner_scope_cue_records_pull_request(self):
@@ -959,7 +959,7 @@ process.stderr.write(result.stderr || '');
    self.assertEqual(0,submitted.returncode,submitted.stdout+submitted.stderr)
    allow=root/_K0/_K9
    self.assertTrue(allow.is_file(),"a brief that also says out of scope must still record the pull request")
-   payload=json.loads(allow.read_text(encoding="utf-8"))
+   payload=json.loads(_rt(allow))
    entries=payload["pullRequests"]
    self.assertTrue(any(item.get("pullRequest")==19 and item.get("repository")=="ShaftHQ/example" for item in entries),entries)
  def test_session_start_reports_reflection_controller_drift_only_when_files_differ(self):
@@ -1132,7 +1132,7 @@ class LinkedWorktreeStashGuardTest(unittest.TestCase):
     with self.subTest(command=command):
      self.assertNotIn("R8",self._hook(command,linked).stdout)
  def test_delegate_card_carries_the_rule(self):
-  card=(references_root(ROOT)/"delegate-card.md").read_text(encoding="utf-8")
+  card=_rt(references_root(ROOT)/"delegate-card.md")
   self.assertIn("git stash",card)
   self.assertIn("git worktree add",card)
 class TokenEconomyWave2HookParityTest(unittest.TestCase):
@@ -1149,11 +1149,11 @@ class TokenEconomyWave2HookParityTest(unittest.TestCase):
 class RetrieveGateScopeTest(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
-  cls._tmp=tempfile.TemporaryDirectory()
+  cls._tmp=_TD()
   cls.project=build_installed_project(Path(cls._tmp.name)/"adopter")
   cls.gate=load_module("ce_retrieve_gate_scope",cls.project/".chaos-engine/hooks/retrieve_justification.py")
   (cls.project/"docs").mkdir(exist_ok=True)
-  (cls.project/"docs"/"a.md").write_text("x\n",encoding="utf-8")
+  _wt(cls.project/"docs"/"a.md", "x\n")
  @classmethod
  def tearDownClass(cls):
   cls._tmp.cleanup()
@@ -1166,7 +1166,7 @@ class RetrieveGateScopeTest(unittest.TestCase):
     self.assertIsNotNone(reason)
  def test_outside_tree_read_is_not_a_project_read(self):
   outside=Path(self._tmp.name)/"elsewhere.txt"
-  outside.write_text("y\n",encoding="utf-8")
+  _wt(outside, "y\n")
   command=f"cat {outside}"
   reason=self.gate.file_read_block_reason(project=self.project,event_name="PreToolUse",tool_name="Bash",tool_input={"command":command},commands=(command,),session_id="outside")
   self.assertIsNone(reason)

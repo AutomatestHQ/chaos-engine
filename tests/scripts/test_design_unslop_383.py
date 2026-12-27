@@ -1,6 +1,6 @@
 """Issue 383: named unslop hits, one fixture per rule."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _wt
 import json
 import subprocess
 import sys
@@ -26,13 +26,13 @@ def test_clean_fixture_yields_zero_hits() -> None:
     assert code == 0
 def test_allow_comment_suppresses_the_line(tmp_path: Path) -> None:
     page = tmp_path / "allowed.html"
-    page.write_text('<div class="animate-pulse"></div> <!-- design-qc: allow -->\n', encoding="utf-8")
+    _wt(page, '<div class="animate-pulse"></div> <!-- design-qc: allow -->\n')
     code, rules = unslop(page)
     assert rules == []
     assert code == 0
 def test_legacy_gradient_text_still_hits(tmp_path: Path) -> None:
     page = tmp_path / "legacy.css"
-    page.write_text(".title { background-clip: text; }\n", encoding="utf-8")
+    _wt(page, ".title { background-clip: text; }\n")
     code, rules = unslop(page)
     assert rules == ["gradient-text"]
     assert code == 1

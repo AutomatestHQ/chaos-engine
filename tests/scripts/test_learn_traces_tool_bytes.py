@@ -1,6 +1,6 @@
 """Per-tool-result byte counts and the code-mode step 0 share."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import json
 import unittest
 from pathlib import Path
@@ -35,7 +35,7 @@ class LearnTracesToolBytesTest(unittest.TestCase):
             out = home / "run"
             manifest = self.learn.collect(home, out)
             self.assertEqual(1, manifest["sessions_kept"])
-            saved = json.loads(next((out / "sessions").glob("*.json")).read_text(encoding="utf-8"))
+            saved = json.loads(_rt(next((out / "sessions").glob("*.json"))))
             self.assertEqual([2], saved["toolResultBytes"])
             block = saved["messages"][1]["message"]["content"][0]
             self.assertEqual(2, block["resultBytes"])
@@ -79,7 +79,7 @@ class LearnTracesToolBytesTest(unittest.TestCase):
             for index in range(15):
                 path = raw / f"arm{index}" / "01" / "transcript.md"
                 path.parent.mkdir(parents=True)
-                path.write_text(transcript, encoding="utf-8")
+                _wt(path, transcript)
             report = self.learn.harness_ab_step0(raw)
         self.assertEqual(15, report["transcripts"])
         self.assertEqual(0, report["llm_calls"])
@@ -92,7 +92,7 @@ class LearnTracesToolBytesTest(unittest.TestCase):
         rendered = self.learn.format_step0(report)
         self.assertIn("transcripts=15", rendered)
         self.assertIn("llm_calls=0", rendered)
-        summary = (evals_experiments_root(ROOT) / "harness-ab" / "step0-summary.md").read_text(encoding="utf-8")
+        summary = _rt(evals_experiments_root(ROOT) / "harness-ab" / "step0-summary.md")
         self.assertIn("chained tool-output share", summary)
         self.assertIn("intermediate tool-result share", summary)
         self.assertIn("transcripts=15", summary)

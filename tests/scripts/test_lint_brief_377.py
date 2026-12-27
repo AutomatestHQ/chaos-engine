@@ -1,6 +1,6 @@
 """lint-brief is advisory. It does not change brief_ok and it does not block record."""
 from __future__ import annotations
-from tests.support import ROOT, hooks_root, load_mod as load
+from tests.support import ROOT, hooks_root, load_mod as load, _rt, _wt
 import io
 import json
 import sys
@@ -21,7 +21,7 @@ NO_VERIFY = "no verify-before-done block naming a command"
 def _project(tmp_path: Path) -> Path:
     root = tmp_path / "proj"
     (root / "skills" / "chaos-engine").mkdir(parents=True)
-    (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+    _wt(root / "skills" / "chaos-engine" / "SKILL.md", "x")
     return root
 def _lint(path: Path) -> tuple[int, str, str]:
     out = io.StringIO()
@@ -40,13 +40,13 @@ def test_each_fixture_emits_only_its_warning(tmp_path: Path) -> None:
     }
     for warning, text in fixtures.items():
         path = tmp_path / "brief.md"
-        path.write_text(text, encoding="utf-8")
+        _wt(path, text)
         code, out, err = _lint(path)
         assert code == 0, err
         assert out.strip() == warning
 def test_complete_brief_is_silent(tmp_path: Path) -> None:
     path = tmp_path / "brief.md"
-    path.write_text(HEADING + FENCE + SERVER + VERIFY, encoding="utf-8")
+    _wt(path, HEADING + FENCE + SERVER + VERIFY)
     code, out, err = _lint(path)
     assert code == 0, err
     assert out.strip() == ""
@@ -54,8 +54,8 @@ def test_complete_brief_is_silent(tmp_path: Path) -> None:
 def test_record_and_brief_ok_ignore_lint(tmp_path: Path) -> None:
     root = _project(tmp_path)
     path = root / "brief.md"
-    path.write_text(MARKERS + "\n# Notes\n", encoding="utf-8")
-    assert GATE.brief_ok(path.read_text(encoding="utf-8")) is True
+    _wt(path, MARKERS + "\n# Notes\n")
+    assert GATE.brief_ok(_rt(path)) is True
     out = io.StringIO()
     err = io.StringIO()
     with pytest.MonkeyPatch.context() as patch:
@@ -65,7 +65,7 @@ def test_record_and_brief_ok_ignore_lint(tmp_path: Path) -> None:
     assert code == 0
     assert err.getvalue().strip() == ""
     assert out.getvalue().strip().endswith("delegation-receipt.json")
-    receipt = json.loads(GATE.receipt_path(root).read_text(encoding="utf-8"))
+    receipt = json.loads(_rt(GATE.receipt_path(root)))
     assert receipt["brief_ok"] is True
     lint_code, lint_out, _lint_err = _lint(path)
     assert lint_code == 0

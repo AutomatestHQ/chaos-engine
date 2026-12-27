@@ -1,6 +1,6 @@
 """Wave S0+S1 (#5653/#5654/#5655/#5656): metrics, silent-verify, CLI-over-MCP, ERL heuristics."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as load
+from tests.support import ROOT, _TD, load_path_mod as load, _mk, _rt, _wt
 import io
 import json
 import os
@@ -28,7 +28,7 @@ class S0S1SelfImproveTests(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
-   (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
+   _wt(project / "chaos-engine" / "install.py", "# stub\n")
    state = project / ".chaos-engine-state" / "learning"
    candidate = {
     "category": "tooling",
@@ -48,8 +48,8 @@ class S0S1SelfImproveTests(unittest.TestCase):
    self.counters.record_denial(project=project)
    self.counters.record_delivery_digest("deadbeef", project=project)
    sess = project / ".chaos-engine-state" / "learning-session"
-   sess.mkdir(parents=True, exist_ok=True)
-   (sess / "s1.completion.json").write_text(json.dumps({"schemaVersion": 1, "kind": "learning-session-portable-finalize", "disposition": "issues-first", }) + "\n", encoding="utf-8", )
+   _mk(sess)
+   _wt(sess / "s1.completion.json", json.dumps({"schemaVersion": 1, "kind": "learning-session-portable-finalize", "disposition": "issues-first", }) + "\n")
    cwd = Path.cwd()
    try:
     os.chdir(project)
@@ -85,7 +85,7 @@ class S0S1SelfImproveTests(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
-   (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
+   _wt(project / "chaos-engine" / "install.py", "# stub\n")
    cwd = Path.cwd()
    try:
     os.chdir(project)
@@ -114,13 +114,13 @@ class S0S1SelfImproveTests(unittest.TestCase):
    finally:
     os.chdir(cwd)
  def test_cli_over_mcp_iron_law_in_catalog_and_session_start(self):
-  learn_doc = (references_root(ROOT) / "harness-learn.md").read_text(encoding="utf-8")
-  perm_doc = (references_root(ROOT) / "permanent-rules.md").read_text(encoding="utf-8")
-  si_proc = (ROOT / "harness/skills/self-improve/references/session-procedure.md").read_text(encoding="utf-8")
+  learn_doc = _rt(references_root(ROOT) / "harness-learn.md")
+  perm_doc = _rt(references_root(ROOT) / "permanent-rules.md")
+  si_proc = _rt(ROOT / "harness/skills/self-improve/references/session-procedure.md")
   self.assertIn("CLI-over-MCP iron law", learn_doc)
   self.assertIn("`gh`", perm_doc)
   self.assertIn("learning.py", si_proc)
-  self.assertIn("phase_ledger.py", (references_root(ROOT) / "work-github-playbook.md").read_text(encoding="utf-8"))
+  self.assertIn("phase_ledger.py", _rt(references_root(ROOT) / "work-github-playbook.md"))
   self.assertTrue(SILENT_DOC.is_file())
   context = self.lifecycle.session_start_context("tok", "activation")
   self.assertNotIn("CLI-over-MCP", context)
@@ -129,7 +129,7 @@ class S0S1SelfImproveTests(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
-   (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
+   _wt(project / "chaos-engine" / "install.py", "# stub\n")
    added = self.heuristics.add_heuristic("Prefer silent verify on Check path", project=project, source="learning-session", )
    self.assertIn("id", added)
    locator = self.heuristics.session_start_locator(project)

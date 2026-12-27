@@ -1,6 +1,7 @@
 """A root-layout primary adopts delegate hooks into the linked worktree."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_path_mod as load, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, hooks_root, load_path_mod as load, runtime_root, _wt  # noqa: E402
 import os
 import shutil
 import subprocess
@@ -74,14 +75,14 @@ check=False,
    hooks=primary/"hooks"
    hooks.mkdir(parents=True)
    for name in overlay._REQUIRED_DELEGATE_HOOKS:
-    (hooks/name).write_text(f"print({name!r})\n",encoding="utf-8")
+    _wt(hooks/name, f"print({name!r})\n")
    outside=base/"outside.py"
-   outside.write_text("print('linked')\n",encoding="utf-8")
+   _wt(outside, "print('linked')\n")
    launch=hooks/"launch.py"
    launch.unlink()
    launch.symlink_to(outside)
-   (primary/"session_token_usage.py").write_text("TOKEN = 'root'\n",encoding="utf-8")
-   (primary/"worktree_overlay.py").write_text("# root\n",encoding="utf-8")
+   _wt(primary/"session_token_usage.py", "TOKEN = 'root'\n")
+   _wt(primary/"worktree_overlay.py", "# root\n")
    session=base/"session"
    session.mkdir()
    with self.assertRaises(RuntimeError)as raised:

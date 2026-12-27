@@ -1,6 +1,6 @@
 """Test."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_nr as _load
+from tests.support import ROOT, _TD, load_nr as _load, _mk, _wt
 import subprocess
 import sys
 import unittest
@@ -24,8 +24,8 @@ class TestCeilingRaise(unittest.TestCase):
    root = Path(temporary)
    for relative in ("always-loaded-budget.json", "docs/evidence/decision-quality-score.baseline.json", ):
     target = root / relative
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text('{"scores": {}, "tolerance": 0}', encoding="utf-8")
+    _mk(target.parent)
+    _wt(target, '{"scores": {}, "tolerance": 0}')
    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"], cwd=root, check=True, )

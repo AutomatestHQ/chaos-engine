@@ -1,6 +1,7 @@
 """The delegation ladder is one router section, enforced on every hook host."""
 from __future__ import annotations
-from tests.support import _TD, _TDP, _mk, _rt, _wt
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import _TD, _TDP, _mk, _rt, _wt  # noqa: E402
 _K0='run_terminal_command'
 _K1='.chaos-engine-state'
 _K2='chaos-engine-reviewer'
@@ -1447,7 +1448,7 @@ def test_1021_readonly_ci_scripts_docstring_masking_and_agy_lineage(tmp_path:Pat
  parent_sid,child_sid="agy-parent-1","agy-child-1"
  meta=json.dumps({"conversationId":child_sid,_K5:parent_sid})
  sp=GATE.receipt_path(repo,parent_sid)
- sp.parent.mkdir(parents=True,exist_ok=True)
+ _mk(sp.parent)
  _wt(sp,json.dumps({"rung":"paid","effort":"low","free":_K4,"why":"test","tier":"cheapest","brief_ok":True,"root":repo.as_posix(),"recorded_at":1_000.0}))
  with mock.patch.dict(os.environ,{"ANTIGRAVITY_SOURCE_METADATA":meta}):
   assert GATE._has_subagent_lineage(child_sid) is True

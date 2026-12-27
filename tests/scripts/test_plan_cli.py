@@ -1,6 +1,7 @@
 """Plan CLI, approval gate, and pre-done evidence."""
 from __future__ import annotations
-from tests.support import ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _mk, _rt, _wt  # noqa: E402
 import json
 import os
 import subprocess
@@ -15,7 +16,7 @@ import plan_render  # noqa: E402
 import pre_done_review  # noqa: E402
 import tool  # noqa: E402
 def _write(path: Path, text: str) -> None:
- path.write_text(text, encoding="utf-8")
+ _wt(path, text)
 def test_tool_registers_plan_and_state():
  assert tool.SCRIPT_TOOLS["plan"] == "plan_cli.py"
  assert tool.SCRIPT_TOOLS["state"] == "state_bundle.py"
@@ -24,14 +25,14 @@ def test_tool_registers_plan_and_state():
   assert line in help_text
 def test_no_network_and_no_sticky_comment():
  for name in ("plan_model.py", "plan_render.py", "plan_cli.py", "plan_gate.py"):
-  text = (runtime_root(ROOT) / name).read_text(encoding="utf-8")
+  text = _rt(runtime_root(ROOT) / name)
   assert "urllib" not in text
   assert "requests" not in text
   assert "gh api" not in text
   assert "<!-- ce-plan:" not in text
   assert "Mohab" not in text
 def test_host_probe_is_skipped():
- probe = json.loads((ROOT / "tests" / "fixtures" / "plan" / "host-ui-probe.json").read_text(encoding="utf-8"))
+ probe = json.loads(_rt(ROOT / "tests" / "fixtures" / "plan" / "host-ui-probe.json"))
  assert probe["captured"] is False
  assert probe["hosts"]
  assert {row["status"] for row in probe["hosts"]} == {"skipped"}
@@ -102,7 +103,7 @@ def test_owner_code_and_approval_block(tmp_path, monkeypatch, capsys):
 def test_done_without_evidence_fails_pre_done(tmp_path, monkeypatch):
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
  source = tmp_path / "plan.json"
- source.write_text(json.dumps({"steps": [{"id": "s1", "title": "Check", "status": "pending", "verify": [{"kind": "test", "spec": "pytest"}], }]}), encoding="utf-8", )
+ _wt(source, json.dumps({"steps": [{"id": "s1", "title": "Check", "status": "pending", "verify": [{"kind": "test", "spec": "pytest"}], }]}))
  assert plan_cli.main(["new", "bare", "--from", str(source)]) == 0
  assert plan_cli.main(["step", "bare", "s1", "--status", "done"]) == 1
  assert plan_model.load("bare")["steps"][0]["status"] == "pending"
@@ -145,7 +146,7 @@ def test_second_run_same_done_total_and_evidence(tmp_path, monkeypatch, capsys):
  assert first == second
  assert first[0] == 1 and first[1] == 3
  assert first_walk.read_bytes() == second_walk.read_bytes()
- assert "exit 0" in first_walk.read_text(encoding="utf-8")
+ assert "exit 0" in _rt(first_walk)
 def test_pr_section_and_public_contract(tmp_path, monkeypatch, capsys):
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
  markdown = tmp_path / "in.md"
@@ -200,8 +201,8 @@ def test_watch_alt_screen_and_reopen_ce_plan_recovery(tmp_path, monkeypatch):
  assert "\033[2J" not in out
  assert "\033[?2026h\033[H" in out
  sentinel = plan_pane.sentinel_path(tmp_path)
- sentinel.parent.mkdir(parents=True, exist_ok=True)
- sentinel.write_text(json.dumps({"key": "desktop::test", "pid": 999999, "heartbeatAt": 1.0}), encoding="utf-8")
+ _mk(sentinel.parent)
+ _wt(sentinel, json.dumps({"key": "desktop::test", "pid": 999999, "heartbeatAt": 1.0}))
  popped: list[list[str]] = []
  monkeypatch.setattr(plan_pane.subprocess, "Popen", lambda argv, **_k: popped.append(list(argv)))
  monkeypatch.setattr(plan_pane.shutil, "which", lambda n: "/usr/bin/xfce4-terminal" if n == "xfce4-terminal" else None)
@@ -719,7 +720,7 @@ def test_rc05_no_global_window_size_home_cursor_parking_and_multiclient_tmux_cla
   if plain_r:
    assert len(plain_r) == 84
  fake_sock = tmp_path / "tmux.sock"
- fake_sock.write_text("", encoding="utf-8")
+ _wt(fake_sock, "")
  ran_cmds: list[list[str]] = []
  monkeypatch.setattr(plan_pane.shutil, "which", lambda name: "/usr/bin/tmux" if name == "tmux" else None)
  monkeypatch.setattr(plan_pane.subprocess, "run", lambda argv, **_kw: ran_cmds.append(list(argv)) or type("R", (), {"returncode": 0, "stdout": ""})())

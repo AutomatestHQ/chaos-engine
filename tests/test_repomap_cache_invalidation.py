@@ -1,5 +1,6 @@
 """#1169 RepoMap JSON/SQLite cache: st_mtime + sha256 + git HEAD invalidation, no pickle."""
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _wt  # noqa: E402
 import os, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -10,10 +11,10 @@ class RepoMapCacheTests(unittest.TestCase):
     def test_invalidation(self):
         with _TD() as t:
             r = Path(t); f = r / "a.py"
-            f.write_text("def alpha():\n  pass\n", encoding="utf-8")
+            _wt(f, "def alpha():\n  pass\n")
             st = f.stat()
             self.assertEqual(repomap.collect_tags(r)["a.py"]["defs"], ["alpha"])
-            f.write_text("def bravo():\n  pass\n", encoding="utf-8")
+            _wt(f, "def bravo():\n  pass\n")
             os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
             self.assertEqual(repomap.collect_tags(r)["a.py"]["defs"], ["bravo"])
             with mock.patch.object(repomap, "_tags", side_effect=AssertionError("reparsed")):

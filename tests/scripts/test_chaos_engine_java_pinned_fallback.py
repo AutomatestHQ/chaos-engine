@@ -1,5 +1,5 @@
 """Latest Temurin with no binary for this platform yet falls back to the pinned runtime."""
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt
 import json
 import urllib.error
 from types import SimpleNamespace
@@ -58,7 +58,7 @@ class TemurinFourComponentBuildTest(TestCase):
     """Adoptium GA 25.0.5.1+2 has one more dotted component than 25.0.5+8."""
     def test_pinned_archive_url_matches_the_recorded_linux_artifact(self):
         module = load()
-        spec = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
+        spec = json.loads(_rt(manifest_path(ROOT, "dependencies.json")))
         pinned = spec["runtimes"]["temurin"]["version"]
         expected = spec["runtimes"]["temurin"]["artifacts"]["linux-x64"]["url"]
         with mock.patch.object(module.platform, "machine", return_value="x86_64"):

@@ -1,6 +1,6 @@
 """Docs drift fails a new CHAOS_ENGINE_* read and passes the committed tree."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _mk, _rt, _wt
 import unittest
 from pathlib import Path
 def load(name: str, relative: str): return load_mod(name, ROOT / relative, register=False)
@@ -17,8 +17,8 @@ class DocsDriftTest(unittest.TestCase):
    root = Path(temporary)
    runtime = root / "runtime"
    runtime.mkdir()
-   (runtime / "env_registry.json").write_text('{"schema": "ce-env/v1", "entries": []}\n', encoding="utf-8", )
-   (runtime / "x.py").write_text('import os\nos.environ.get("CHAOS_ENGINE_NEW_THING")\n', encoding="utf-8", )
+   _wt(runtime / "env_registry.json", '{"schema": "ce-env/v1", "entries": []}\n')
+   _wt(runtime / "x.py", 'import os\nos.environ.get("CHAOS_ENGINE_NEW_THING")\n')
    found = self.drift.gate_findings(root, ["runtime/x.py"])
   self.assertEqual(["CHAOS_ENGINE_NEW_THING read at runtime/x.py:2 has no entry in " "runtime/env_registry.json; add it and run scripts/docs/gen_reference.py"], found, )
  def test_unrelated_diff_skips_the_scan(self):
@@ -29,7 +29,7 @@ class DocsDriftTest(unittest.TestCase):
    root = Path(temporary)
    runtime = root / "runtime"
    runtime.mkdir()
-   (runtime / "install_options.py").write_text("_opt(key='new.key', default=False, kind='bool', levels='U', help='New.')\n", encoding="utf-8", )
+   _wt(runtime / "install_options.py", "_opt(key='new.key', default=False, kind='bool', levels='U', help='New.')\n")
    found = self.drift.gate_findings(root, ["runtime/install_options.py"])
   self.assertEqual(["new.key is missing optin or effect; set both on the InstallOption in runtime/install_options.py"], [item for item in found if item.startswith("new.key")], )
  def test_new_addon_id_names_the_flag(self):
@@ -38,8 +38,8 @@ class DocsDriftTest(unittest.TestCase):
    root = Path(temporary)
    runtime = root / "runtime"
    runtime.mkdir()
-   (runtime / "install_options.py").write_text('ADDON_IDS = ("brand-new",)\n', encoding="utf-8")
-   (runtime / "env_registry.json").write_text('{"schema": "ce-env/v1", "addon_flags": [], "entries": []}\n', encoding="utf-8", )
+   _wt(runtime / "install_options.py", 'ADDON_IDS = ("brand-new",)\n')
+   _wt(runtime / "env_registry.json", '{"schema": "ce-env/v1", "addon_flags": [], "entries": []}\n')
    found = self.drift.gate_findings(root, ["runtime/install_options.py"])
   self.assertEqual(["addon id brand-new has no --with-brand-new flag row in " "runtime/env_registry.json; add it and run scripts/docs/gen_reference.py"], found, )
  def test_new_stop_phrase_names_the_phrase(self):
@@ -48,9 +48,9 @@ class DocsDriftTest(unittest.TestCase):
    root = Path(temporary)
    hooks = root / "hooks"
    hooks.mkdir()
-   (hooks / "lifecycle.py").write_text("def stopped_companion_names(text):\n" "    if 'stop newthing' in text:\n" "        return set()\n", encoding="utf-8", )
+   _wt(hooks / "lifecycle.py", "def stopped_companion_names(text):\n" "    if 'stop newthing' in text:\n" "        return set()\n")
    (root / "references").mkdir()
-   (root / "references" / "keywords.json").write_text('{"schema": "ce-keywords/v1", "keywords": []}\n', encoding="utf-8", )
+   _wt(root / "references" / "keywords.json", '{"schema": "ce-keywords/v1", "keywords": []}\n')
    found = self.drift.gate_findings(root, ["hooks/lifecycle.py"])
   self.assertEqual(["stop phrase stop newthing at hooks/lifecycle.py:2 has no entry in " "references/keywords.json; add it and run scripts/docs/gen_reference.py"], found, )
  def test_generator_check_matches_committed_pages(self):
@@ -61,10 +61,10 @@ class DocsDriftTest(unittest.TestCase):
    root = Path(temporary)
    (root / "docs" / "reference").mkdir(parents=True)
    target = root / "sample.py"
-   target.write_text("x = 1\n", encoding="utf-8")
+   _wt(target, "x = 1\n")
    ref_doc = root / "docs" / "reference" / "settings.md"
-   ref_doc.write_text("[owner](../../sample.py#L999)\n", encoding="utf-8")
-   findings = self.gen._line_ref_failures(root, "docs/reference/settings.md", ref_doc.read_text(encoding="utf-8"))
+   _wt(ref_doc, "[owner](../../sample.py#L999)\n")
+   findings = self.gen._line_ref_failures(root, "docs/reference/settings.md", _rt(ref_doc))
   self.assertEqual(1, len(findings))
   self.assertIn("out-of-range", findings[0])
   self.assertIn("sample.py#L999", findings[0])
@@ -73,18 +73,18 @@ class DocsDriftTest(unittest.TestCase):
   import re
   import tempfile
   self.assertEqual([], self.drift.host_parity_doc_findings(ROOT))
-  parity = json.loads((ROOT / "scripts" / "ci" / "agent_harness_parity.json").read_text(encoding="utf-8"))
+  parity = json.loads(_rt(ROOT / "scripts" / "ci" / "agent_harness_parity.json"))
   with _TD() as temporary:
    root = Path(temporary)
    (root / "scripts" / "ci").mkdir(parents=True)
    (root / "docs" / "guides").mkdir(parents=True)
-   (root / "scripts" / "ci" / "agent_harness_parity.json").write_text(json.dumps(parity), encoding="utf-8")
+   _wt(root / "scripts" / "ci" / "agent_harness_parity.json", json.dumps(parity))
    (root / "scripts" / "ci" / "agent_guidance_budget.json").write_text(
-    (ROOT / "scripts" / "ci" / "agent_guidance_budget.json").read_text(encoding="utf-8"),
+    _rt(ROOT / "scripts" / "ci" / "agent_guidance_budget.json"),
     encoding="utf-8",
    )
    for rel in ("docs/install.md", "docs/guides/architecture.md", "README.md", "llms.txt"):
-    text = (ROOT / rel).read_text(encoding="utf-8")
+    text = _rt(ROOT / rel)
     if rel == "docs/install.md":
      text = re.sub(r"(?i)openbot", "", text)
     elif rel == "docs/guides/architecture.md":
@@ -93,7 +93,7 @@ class DocsDriftTest(unittest.TestCase):
      text = re.sub(r"(?i)openbot", "", text)
     elif rel == "llms.txt":
      text = re.sub(r"(?i)openbot", "", text)
-    (root / rel).write_text(text, encoding="utf-8")
+    _wt(root / rel, text)
    findings = self.drift.host_parity_doc_findings(root)
   self.assertTrue(any("docs/install.md: missing host id openbot" in f for f in findings), findings)
   self.assertTrue(any("docs/guides/architecture.md: missing antigravity alias agy" in f for f in findings), findings)
@@ -103,21 +103,21 @@ class DocsDriftTest(unittest.TestCase):
   import json
   import re
   import tempfile
-  parity = json.loads((ROOT / "scripts" / "ci" / "agent_harness_parity.json").read_text(encoding="utf-8"))
-  budget = json.loads((ROOT / "scripts" / "ci" / "agent_guidance_budget.json").read_text(encoding="utf-8"))
+  parity = json.loads(_rt(ROOT / "scripts" / "ci" / "agent_harness_parity.json"))
+  budget = json.loads(_rt(ROOT / "scripts" / "ci" / "agent_guidance_budget.json"))
   with _TD() as temporary:
    root = Path(temporary)
    self.assertEqual(["scripts/ci/agent_harness_parity.json missing"], self.drift.host_parity_doc_findings(root))
    (root / "scripts" / "ci").mkdir(parents=True)
    (root / "docs" / "guides").mkdir(parents=True)
-   (root / "scripts" / "ci" / "agent_harness_parity.json").write_text('{"hosts": []}\n', encoding="utf-8")
+   _wt(root / "scripts" / "ci" / "agent_harness_parity.json", '{"hosts": []}\n')
    self.assertEqual(
     ["scripts/ci/agent_harness_parity.json: hosts list is empty"],
     self.drift.host_parity_doc_findings(root),
    )
-   (root / "scripts" / "ci" / "agent_harness_parity.json").write_text(json.dumps(parity), encoding="utf-8")
+   _wt(root / "scripts" / "ci" / "agent_harness_parity.json", json.dumps(parity))
    for rel in ("docs/install.md", "docs/guides/architecture.md", "README.md", "llms.txt"):
-    text = (ROOT / rel).read_text(encoding="utf-8")
+    text = _rt(ROOT / rel)
     if rel == "docs/guides/architecture.md":
      text = re.sub(r"(?i)\bopencode\b", "", text)
     elif rel == "README.md":
@@ -126,7 +126,7 @@ class DocsDriftTest(unittest.TestCase):
     elif rel == "llms.txt":
      text = re.sub(r"(?i)cursor", "precursor", text)
      text = re.sub(r"(?i)grok", "grokking", text)
-    (root / rel).write_text(text, encoding="utf-8")
+    _wt(root / rel, text)
    missing_budget = self.drift.host_parity_doc_findings(root)
    self.assertIn("scripts/ci/agent_guidance_budget.json missing", missing_budget)
    self.assertTrue(any("docs/guides/architecture.md: missing host id opencode" in f for f in missing_budget), missing_budget)
@@ -137,7 +137,7 @@ class DocsDriftTest(unittest.TestCase):
    dropped = json.loads(json.dumps(budget))
    dropped["host_skill_metadata_globs"].pop("openbot")
    dropped["mandated_chain"]["hosts"] = [h for h in dropped["mandated_chain"]["hosts"] if h != "antigravity"]
-   (root / "scripts" / "ci" / "agent_guidance_budget.json").write_text(json.dumps(dropped), encoding="utf-8")
+   _wt(root / "scripts" / "ci" / "agent_guidance_budget.json", json.dumps(dropped))
    budget_findings = self.drift.host_parity_doc_findings(root)
    self.assertIn("scripts/ci/agent_guidance_budget.json: host_skill_metadata_globs missing openbot", budget_findings)
    self.assertIn("scripts/ci/agent_guidance_budget.json: mandated_chain.hosts missing antigravity", budget_findings)
@@ -145,8 +145,8 @@ class DocsDriftTest(unittest.TestCase):
   cmds = self.gen._commands(ROOT)
   names = {name for _rel, name, _line in cmds}
   self.assertTrue({"install", "doctor", "repair", "status", "uninstall"}.issubset(names), names)
-  settings = (ROOT / "docs" / "reference" / "settings.md").read_text(encoding="utf-8")
-  agent_ref = (ROOT / "docs" / "agents" / "reference.md").read_text(encoding="utf-8")
+  settings = _rt(ROOT / "docs" / "reference" / "settings.md")
+  agent_ref = _rt(ROOT / "docs" / "agents" / "reference.md")
   self.assertIn("Default 3.14.", settings)
   self.assertNotIn("Default 3.12.", settings)
   self.assertNotIn("`components.memory` | opt-out | `true`", "\n".join(l for l in settings.splitlines() if "#L1)" in l))
@@ -164,11 +164,11 @@ class DocsDriftTest(unittest.TestCase):
  def test_human_tree_has_nine_mermaid_diagrams(self):
   text = []
   for path in (ROOT / "docs").rglob("*.md"):
-   text.append(path.read_text(encoding="utf-8"))
+   text.append(_rt(path))
   self.assertGreaterEqual("".join(text).count("```mermaid"), 9)
   self.assertEqual([], self.drift.mermaid_findings(ROOT))
  def test_agent_reference_is_dense_and_small(self):
-  text = (ROOT / "docs/agents/reference.md").read_text(encoding="utf-8")
+  text = _rt(ROOT / "docs/agents/reference.md")
   self.assertLessEqual(len(text.encode("utf-8")), 32 * 1024 + 256)
   self.assertNotIn("```mermaid", text)
   self.assertNotIn("![", text)
@@ -181,7 +181,7 @@ class DocsDriftTest(unittest.TestCase):
    (root / "skills" / "demo").mkdir(parents=True)
    (root / "scripts" / "ci").mkdir(parents=True)
    (root / "skills" / "chaos-engine").mkdir(parents=True)
-   (root / "scripts" / "ci" / "real.py").write_text("# ok\n", encoding="utf-8")
+   _wt(root / "scripts" / "ci" / "real.py", "# ok\n")
    (root / "skills" / "demo" / "SKILL.md").write_text(
     "\n".join(
      [
@@ -223,17 +223,17 @@ class DocsDriftTest(unittest.TestCase):
  def test_scan_env_reads_skips_venv_and_external_symlinks(self):
   import os
   import tempfile
-  with _TD() as temporary, tempfile.TemporaryDirectory() as ext:
+  with _TD() as temporary, _TD() as ext:
    root = Path(temporary)
    (root / ".venv" / "bin").mkdir(parents=True)
    ext_py = Path(ext) / "ext.py"
-   ext_py.write_text('import os\nos.environ.get("CHAOS_ENGINE_EXT_ONLY")\n', encoding="utf-8")
+   _wt(ext_py, 'import os\nos.environ.get("CHAOS_ENGINE_EXT_ONLY")\n')
    try:
     os.symlink(ext_py, root / ".venv" / "bin" / "python.py")
     os.symlink(ext_py, root / "dangling_ext.py")
    except (OSError, NotImplementedError):
     self.skipTest("symlinks unavailable")
-   (root / ".venv" / "lib.py").write_text('import os\nos.environ.get("CHAOS_ENGINE_VENV_ONLY")\n', encoding="utf-8")
+   _wt(root / ".venv" / "lib.py", 'import os\nos.environ.get("CHAOS_ENGINE_VENV_ONLY")\n')
    found = self.drift.scan_env_reads(root)
   self.assertEqual({}, found)
  def test_1028_nested_subparsers_fence_and_parity_type_guards(self):
@@ -251,28 +251,28 @@ class DocsDriftTest(unittest.TestCase):
   self.assertEqual((True, None), hygiene._step_fence("```", ("`", 3)))
   with _TD() as td:
    r = Path(td)
-   (r / "mod.py").write_text("# SYM comment\nSYM = 1\n", encoding="utf-8")
+   _wt(r / "mod.py", "# SYM comment\nSYM = 1\n")
    self.assertEqual(("mod.py", 2), self.gen._resolve_split_site("mod.py", None, "SYM", root=r))
    ci = r / "scripts" / "ci"
    ci.mkdir(parents=True)
-   (ci / "agent_harness_parity.json").write_text("{bad", encoding="utf-8")
+   _wt(ci / "agent_harness_parity.json", "{bad")
    self.assertTrue(any("unreadable" in x for x in self.drift.host_parity_doc_findings(r)))
-   (ci / "agent_harness_parity.json").write_text('{"hosts": ["claude", 1]}', encoding="utf-8")
+   _wt(ci / "agent_harness_parity.json", '{"hosts": ["claude", 1]}')
    self.assertTrue(any("list of strings" in x for x in self.drift.host_parity_doc_findings(r)))
-   (ci / "agent_harness_parity.json").write_text('{"hosts": ["codex"]}', encoding="utf-8")
-   (r / "docs" / "install.md").parent.mkdir(parents=True, exist_ok=True)
-   (r / "docs" / "install.md").write_text("codex\n", encoding="utf-8")
-   (r / "docs" / "guides").mkdir(parents=True, exist_ok=True)
-   (r / "docs" / "guides" / "architecture.md").write_text("codex\n", encoding="utf-8")
-   (r / "README.md").write_text("codex\n", encoding="utf-8")
-   (r / "llms.txt").write_text("codex\n", encoding="utf-8")
-   (ci / "agent_guidance_budget.json").write_text('{"host_skill_metadata_globs": [], "mandated_chain": {"hosts": "bad"}}', encoding="utf-8")
+   _wt(ci / "agent_harness_parity.json", '{"hosts": ["codex"]}')
+   _mk((r / "docs" / "install.md").parent)
+   _wt(r / "docs" / "install.md", "codex\n")
+   _mk(r / "docs" / "guides")
+   _wt(r / "docs" / "guides" / "architecture.md", "codex\n")
+   _wt(r / "README.md", "codex\n")
+   _wt(r / "llms.txt", "codex\n")
+   _wt(ci / "agent_guidance_budget.json", '{"host_skill_metadata_globs": [], "mandated_chain": {"hosts": "bad"}}')
    bf = self.drift.host_parity_doc_findings(r)
    self.assertTrue(any("must be an object" in x for x in bf), bf)
    self.assertTrue(any("must be a list of strings" in x for x in bf), bf)
    import subprocess
    subprocess.run(["git", "init", "-q"], cwd=r, check=True)
-   (r / "untracked.py").write_text("x = 1\n", encoding="utf-8")
+   _wt(r / "untracked.py", "x = 1\n")
    self.assertNotIn("untracked.py", hygiene._census_paths(r))
 if __name__ == "__main__":
  unittest.main()

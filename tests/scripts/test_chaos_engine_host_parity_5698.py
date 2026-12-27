@@ -1,6 +1,7 @@
 """Host parity #5698: one router, catalog, CLI-over-MCP, project-mode, hooks."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod, load_path_mod as load
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, load_mod, load_path_mod as load, _rt, _wt  # noqa: E402
 import json
 import re
 import unittest
@@ -9,9 +10,9 @@ from runtime.repo_layout import vendor_root, hooks_root, manifest_path, runtime_
 from runtime import harness_index  # noqa: E402
 def _module_text(path: Path) -> str:
  parts = path.parent / f"{path.stem}_parts"
- chunks = [path.read_text(encoding="utf-8")]
+ chunks = [_rt(path)]
  if parts.is_dir():
-  chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
+  chunks.extend(_rt(item) for item in sorted(parts.glob("*.py")))
  return "".join(chunks)
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
 from tests.scripts.overlay_in_temp import lazy_session_overlay  # noqa: E402
@@ -46,10 +47,10 @@ class HostParity5698Tests(unittest.TestCase):
   cls.policy = load(runtime_root(ROOT) / "mcp_policy.py", "ce_mcp_policy_5698")
   cls.hosts = load(runtime_root(ROOT) / "hosts.py", "ce_hosts_5698")
   cls.kernel = load(hooks_root(ROOT) / "kernel.py", "ce_kernel_5698")
-  cls.skill = CANONICAL.read_text(encoding="utf-8")
-  cls.index = json.loads(manifest_path(ROOT, "harness-index.json").read_text(encoding="utf-8"))
+  cls.skill = _rt(CANONICAL)
+  cls.index = json.loads(_rt(manifest_path(ROOT, "harness-index.json")))
   cls.catalog = harness_index.render_brain_catalog(cls.index)
-  cls.hooks_doc = (references_root(ROOT) / "lifecycle-hooks.md").read_text(encoding="utf-8")
+  cls.hooks_doc = _rt(references_root(ROOT) / "lifecycle-hooks.md")
  def test_router_catalog_lists_every_skill_and_role(self):
   self.assertIn("chaos-engine tool brain catalog", self.skill)
   rows = catalog_rows(self.catalog)
@@ -62,7 +63,7 @@ class HostParity5698Tests(unittest.TestCase):
   for vendor in VENDOR_SKILLS:
    name = vendor.name
    self.assertIn(name, rows, f"companion skill missing from catalog: {name}")
-  role_headings = re.findall(r"(?m)^##\s+(.+)$", ROLES.read_text(encoding="utf-8"))
+  role_headings = re.findall(r"(?m)^##\s+(.+)$", _rt(ROLES))
   for heading in role_headings:
    slug = re.sub(r"[^a-z0-9]+", "-", heading.strip().casefold()).strip("-")
    self.assertTrue(any(slug in key.casefold() or heading.casefold() in key.casefold() for key in rows), f"role missing from catalog: {heading}", )
@@ -75,16 +76,16 @@ class HostParity5698Tests(unittest.TestCase):
   self.assertIn("ponytail", rows)
  def test_role_adapters_load_canonical_router_not_agents_pointer(self):
   for path in sorted((OVERLAY / ".claude/agents").glob("*.md")):
-   text = path.read_text(encoding="utf-8")
+   text = _rt(path)
    self.assertIn("chaos-engine/references/delegate-card.md", text)
    self.assertNotIn(".agents/skills/chaos-engine/SKILL.md", text)
   for path in sorted((OVERLAY / ".codex/agents").glob("*.toml")):
-   text = path.read_text(encoding="utf-8")
+   text = _rt(path)
    self.assertIn("chaos-engine/references/delegate-card.md", text)
    self.assertNotIn(".agents/skills/chaos-engine/SKILL.md", text)
    self.assertNotIn(".agents/skills/chaos-engine/SKILL.md", text)
  def test_agents_skill_pointer_cannot_drift_from_canonical(self):
-  pointer = (OVERLAY / ".agents/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8")
+  pointer = _rt(OVERLAY / ".agents/skills/chaos-engine/SKILL.md")
   self.assertIn("chaos-engine/skills/chaos-engine/SKILL.md", pointer)
   self.assertNotIn("## Iron laws", pointer)
   source = _module_text(runtime_root(ROOT) / "hosts.py")
@@ -104,7 +105,7 @@ class HostParity5698Tests(unittest.TestCase):
  def test_existing_github_mcp_in_project_overlay_does_not_conflict(self):
   with _TD() as temporary:
    project = Path(temporary)
-   (project / ".mcp.json").write_text(json.dumps({"mcpServers": {"github": {"command": "npx"}, "maven-tools-mcp": {"command": "java"}}}), encoding="utf-8", )
+   _wt(project / ".mcp.json", json.dumps({"mcpServers": {"github": {"command": "npx"}, "maven-tools-mcp": {"command": "java"}}}))
    ids = self.policy.collect_server_ids(project, home=project / "home")
    self.assertIsNone(self.policy.cli_owned_conflict_error(ids))
    self.assertIsNone(self.policy.project_mcp_policy_error(project))
@@ -137,7 +138,7 @@ class HostParity5698Tests(unittest.TestCase):
   self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", block)
   self.assertIn("Use `harness/tool.py` here, or `.chaos-engine/tool.py` when installed, " "for the project-local Memory, MemPalace, and Graphify tools.", block, )
  def test_hook_trigger_map_names_event_hosts_and_mode(self):
-  text = HOOK_MAP.read_text(encoding="utf-8")
+  text = _rt(HOOK_MAP)
   required = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "SubagentStop", "PreCompact", "SessionEnd", )
   for event in required:
    self.assertIn(event, text)
@@ -148,8 +149,8 @@ class HostParity5698Tests(unittest.TestCase):
   self.assertIn("SessionStart stdout", text)
   self.assertRegex(text, r"(?i)PostToolUse.*silent|silent.*PostToolUse")
  def test_caveman_project_mode_skips_user_config_fallthrough(self):
-  activate = (vendor_root(ROOT) / "caveman/src/hooks/caveman-activate.js").read_text(encoding="utf-8")
-  config = (vendor_root(ROOT) / "caveman/src/hooks/caveman-config.js").read_text(encoding="utf-8")
+  activate = _rt(vendor_root(ROOT) / "caveman/src/hooks/caveman-activate.js")
+  config = _rt(vendor_root(ROOT) / "caveman/src/hooks/caveman-config.js")
   for text in (activate, config):
    self.assertIn("ChaosEngine project mode", text)
    self.assertIn("isChaosEngineProject", text)
@@ -160,10 +161,10 @@ class HostParity5698Tests(unittest.TestCase):
    project = root / "project"
    home = root / "home"
    project.mkdir()
-   (project / "AGENTS.md").write_text("<!-- CHAOSENGINE:START -->\nproject block\n<!-- CHAOSENGINE:END -->\n", encoding="utf-8", )
+   _wt(project / "AGENTS.md", "<!-- CHAOSENGINE:START -->\nproject block\n<!-- CHAOSENGINE:END -->\n")
    claude = home / ".claude"
    claude.mkdir(parents=True)
-   (claude / "CLAUDE.md").write_text("<!-- CHAOSENGINE:START -->\nproject block\n<!-- CHAOSENGINE:END -->\n", encoding="utf-8", )
+   _wt(claude / "CLAUDE.md", "<!-- CHAOSENGINE:START -->\nproject block\n<!-- CHAOSENGINE:END -->\n")
    error = self.policy.user_instruction_conflict_error(project, home=home)
    self.assertIsNotNone(error)
    self.assertIn("duplicates the project instruction block", error)
@@ -186,48 +187,48 @@ class HostParity5780AndMatrixTests(unittest.TestCase):
   with _TD() as tmp:
    home = Path(tmp)
    claude = home / ".claude.json"
-   claude.write_text(json.dumps({"mcpServers": {"github": {"command": "npx"}, "keep": {"command": "echo"}}}) + "\n", encoding="utf-8")
+   _wt(claude, json.dumps({"mcpServers": {"github": {"command": "npx"}, "keep": {"command": "echo"}}}) + "\n")
    codex = home / ".codex" / "config.toml"
    codex.parent.mkdir(parents=True)
-   codex.write_text('[mcp_servers.github]\ncommand = "npx"\n\n[mcp_servers.other]\ncommand = "echo"\n', encoding="utf-8")
+   _wt(codex, '[mcp_servers.github]\ncommand = "npx"\n\n[mcp_servers.other]\ncommand = "echo"\n')
    with mock.patch.dict(os.environ, clean, clear=True):
     res = policy.repair_user_github_mcp(home, gh_healthy=True)
     self.assertTrue(res["ghHealthy"] and len(res["stripped"]) == 2)
-    self.assertNotIn("github", json.loads(claude.read_text(encoding="utf-8"))["mcpServers"])
-    self.assertNotIn("[mcp_servers.github]", codex.read_text(encoding="utf-8"))
-    claude.write_text(json.dumps({"mcpServers": {"github": {"command": "npx"}}}) + "\n", encoding="utf-8")
+    self.assertNotIn("github", json.loads(_rt(claude))["mcpServers"])
+    self.assertNotIn("[mcp_servers.github]", _rt(codex))
+    _wt(claude, json.dumps({"mcpServers": {"github": {"command": "npx"}}}) + "\n")
     res2 = policy.repair_user_github_mcp(home, gh_healthy=False)
     self.assertFalse(res2["ghHealthy"])
     self.assertEqual([], res2["stripped"])
-    self.assertIn("github", json.loads(claude.read_text(encoding="utf-8"))["mcpServers"])
+    self.assertIn("github", json.loads(_rt(claude))["mcpServers"])
    proj = home / "proj"
    proj.mkdir()
-   (proj / ".mcp.json").write_text(json.dumps({"mcpServers": {"maven-tools-mcp": {"command": "/usr/bin/java", "args": ["-jar", "/home/me/.local/share/ChaosEngine/tools/maven-tools-mcp/3.2.0/x.jar"]}}}) + "\n", encoding="utf-8")
+   _wt(proj / ".mcp.json", json.dumps({"mcpServers": {"maven-tools-mcp": {"command": "/usr/bin/java", "args": ["-jar", "/home/me/.local/share/ChaosEngine/tools/maven-tools-mcp/3.2.0/x.jar"]}}}) + "\n")
    self.assertIn("workstation-absolute", policy.project_absolute_maven_error(proj) or "")
-   (proj / ".mcp.json").write_text(json.dumps({"mcpServers": {"maven-tools-mcp": {"command": "python3", "args": [".chaos-engine/tool.py", "maven-tools-mcp"], "cwd": "."}}}) + "\n", encoding="utf-8")
+   _wt(proj / ".mcp.json", json.dumps({"mcpServers": {"maven-tools-mcp": {"command": "python3", "args": [".chaos-engine/tool.py", "maven-tools-mcp"], "cwd": "."}}}) + "\n")
    self.assertIsNone(policy.project_absolute_maven_error(proj))
    for bad_dir in ("pdf", "game-chess"):
     d = proj / ".chaos-engine" / "skills" / bad_dir
     d.mkdir(parents=True)
-    (d / "SKILL.md").write_text("nope\n", encoding="utf-8")
+    _wt(d / "SKILL.md", "nope\n")
    err = policy.overlay_bundled_skill_error(proj)
    self.assertIsNotNone(err)
    self.assertIn("pdf", err)
    self.assertIn("game-chess", err)
    lh = home / "learn_home"
    (lh / ".claude" / "projects" / "-tmp-demo").mkdir(parents=True)
-   (lh / ".claude" / "projects" / "-tmp-demo" / "s.jsonl").write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "fix api_key=SECRET123"}}) + "\n" + json.dumps({"type": "assistant", "message": {"role": "assistant", "content": "ok"}}) + "\n", encoding="utf-8")
-   (lh / ".claude" / "projects" / "-tmp-demo" / "sub.jsonl").write_text(json.dumps({"type": "user", "isSidechain": True, "message": {"role": "user", "content": "sub"}}) + "\n", encoding="utf-8")
+   _wt(lh / ".claude" / "projects" / "-tmp-demo" / "s.jsonl", json.dumps({"type": "user", "message": {"role": "user", "content": "fix api_key=SECRET123"}}) + "\n" + json.dumps({"type": "assistant", "message": {"role": "assistant", "content": "ok"}}) + "\n")
+   _wt(lh / ".claude" / "projects" / "-tmp-demo" / "sub.jsonl", json.dumps({"type": "user", "isSidechain": True, "message": {"role": "user", "content": "sub"}}) + "\n")
    (lh / ".grok" / "sessions").mkdir(parents=True)
-   (lh / ".grok" / "sessions" / "g1.json").write_text(json.dumps({"messages": [{"role": "user", "content": "hello token=abc"}, {"role": "assistant", "content": "hi"}]}), encoding="utf-8")
+   _wt(lh / ".grok" / "sessions" / "g1.json", json.dumps({"messages": [{"role": "user", "content": "hello token=abc"}, {"role": "assistant", "content": "hi"}]}))
    (lh / ".codex" / "sessions" / "2026" / "09").mkdir(parents=True)
-   (lh / ".codex" / "sessions" / "2026" / "09" / "r.jsonl").write_text(json.dumps({"type": "event_msg", "payload": {"type": "user_message", "message": "codex hi"}}) + "\n", encoding="utf-8")
+   _wt(lh / ".codex" / "sessions" / "2026" / "09" / "r.jsonl", json.dumps({"type": "event_msg", "payload": {"type": "user_message", "message": "codex hi"}}) + "\n")
    out = home / "run"
    with mock.patch.dict(os.environ, clean, clear=True):
     manifest = learn.collect(lh, out)
    self.assertGreaterEqual(manifest["sessions_kept"], 3)
    self.assertGreaterEqual(manifest["dropped"].get("subagent", 0), 1)
-   all_text = "\n".join(p.read_text(encoding="utf-8") for p in (out / "sessions").glob("*.json"))
+   all_text = "\n".join(_rt(p) for p in (out / "sessions").glob("*.json"))
    self.assertNotIn("SECRET123", all_text)
    self.assertIn("<redacted>", all_text)
   self.assertNotIn("github", hosts.owned_servers())
@@ -243,11 +244,11 @@ class HostParity5780AndMatrixTests(unittest.TestCase):
   self.assertIsNone(policy.enabled_plugins_policy_error(pinned))
   self.assertEqual([], policy.overlay_forbidden_bundled_skills(skills_root(ROOT)))
   self.assertEqual("documented-limit", policy.grok_host_product_status()["status"])
-  self.assertIn("GAP-GROK-BUNDLED", (references_root(ROOT) / "prefer-cli-over-mcp.md").read_text(encoding="utf-8"))
-  self.assertIn("GAP-GROK-BUNDLED", (references_root(ROOT) / "host-parity-matrix.md").read_text(encoding="utf-8"))
+  self.assertIn("GAP-GROK-BUNDLED", _rt(references_root(ROOT) / "prefer-cli-over-mcp.md"))
+  self.assertIn("GAP-GROK-BUNDLED", _rt(references_root(ROOT) / "host-parity-matrix.md"))
   with mock.patch.object(policy, "gh_is_configured", return_value=True):
    self.assertTrue(policy.gh_is_configured())
-  matrix = json.loads((ROOT / "evals" / "conformance-matrix.json").read_text(encoding="utf-8"))
+  matrix = json.loads(_rt(ROOT / "evals" / "conformance-matrix.json"))
   matrix_ids = {r["host"] for r in matrix["hosts"] if isinstance(r, dict) and isinstance(r.get("host"), str)}
   enumerated = set(hosts.host_routes())
   self.assertTrue(enumerated and any(h in enumerated for h in matrix_ids))

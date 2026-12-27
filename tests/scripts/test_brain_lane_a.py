@@ -1,6 +1,6 @@
 """Lane A Memory Brain tests: Graphify explain, KG hardening, FTS5 BM25, RRF, and refresh."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _mk, _rt, _wt
 import json, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -40,9 +40,9 @@ class BrainLaneATest(unittest.TestCase):
     self.assertIn("staleness", res)
    state = project / ".chaos-engine-state"
    state.mkdir()
-   (state / "ce-brief.md").write_text("# Brief\nLane A memory brain.\n", encoding="utf-8")
-   (state / "retrieve-citations.json").write_text(json.dumps({"paths": ["harness/runtime/brain_bridge.py"]}), encoding="utf-8")
-   (state / "wake-pack.md").write_text("# Wake\n", encoding="utf-8")
+   _wt(state / "ce-brief.md", "# Brief\nLane A memory brain.\n")
+   _wt(state / "retrieve-citations.json", json.dumps({"paths": ["harness/runtime/brain_bridge.py"]}))
+   _wt(state / "wake-pack.md", "# Wake\n")
    pkt = self.bridge.build_compaction_survival_packet(project)
    self.assertIn("Lane A memory brain", pkt["active_brief"])
    self.assertEqual(["harness/runtime/brain_bridge.py"], pkt["top_cited_paths"])
@@ -73,13 +73,13 @@ class BrainLaneATest(unittest.TestCase):
    gout = project / "graphify-out"
    gout.mkdir()
    init = {"schema_version": 3, "nodes": [{"id": "n1", "label": "a", "community": "core"}], "hyperedges": [{"id": "h1"}], "links": [{"source": "n1", "target": "n2"}]}
-   (gout / "graph.json").write_text(json.dumps(init), encoding="utf-8")
+   _wt(gout / "graph.json", json.dumps(init))
    with mock.patch.object(self.stores, "resolve_graph_out", return_value=gout):
     self.stores.write_graph_edge(project, {"source": "n2", "target": "n3"})
     self.assertEqual(2, len(self.stores.graph_edges(project)))
-   saved = json.loads((gout / "graph.json").read_text(encoding="utf-8"))
+   saved = json.loads(_rt(gout / "graph.json"))
    self.assertEqual((3, init["nodes"], init["hyperedges"]), (saved["schema_version"], saved["nodes"], saved["hyperedges"]))
-   bmap = self.stores._write_brain_map(project, gout, project / "palace").read_text(encoding="utf-8")
+   bmap = _rt(self.stores._write_brain_map(project, gout, project / "palace"))
    self.assertIn("god: n2", bmap)
    self.assertIn("rooms: core", bmap)
  def test_fts_312_fallback_sanitized_bm25_and_backend_rrf_fallback(self) -> None:
@@ -116,7 +116,7 @@ class BrainLaneATest(unittest.TestCase):
    self.assertEqual("hybrid", json.loads((self.stores.mempalace_project_config_dir(project) / "config.json").read_text())["backend"])
    self.assertIsNone(self.stores.mempalace_config_gap(project))
    (project / "src").mkdir()
-   (project / "src" / "alpha.py").write_text("def alpha_fn():\n    return 1\n", encoding="utf-8")
+   _wt(project / "src" / "alpha.py", "def alpha_fn():\n    return 1\n")
    subprocess.run(["git", "add", "src/alpha.py"], cwd=project, check=True)
    self.assertEqual(["src/alpha.py"], [h["path"] for h in self.retrieve._parse_mempalace_output(project, json.dumps({"results": [{"source_file": "src/alpha.py"}]}), "alpha")])
    self.assertEqual(["src/alpha.py"], [h["path"] for h in self.retrieve._parse_mempalace_output(project, "Source: src/alpha.py\nalpha_fn\n", "alpha")])
@@ -131,7 +131,7 @@ class BrainLaneATest(unittest.TestCase):
    self.assertEqual(("used", ["graphify", "mempalace"], "w1", "r1"), (rec["status"], [s["store"] for s in seen], seen[1]["wing"], seen[1]["room"]))
    wdir = project / ".chaos-engine-user" / "wiki"
    wdir.mkdir(parents=True)
-   (wdir / "alpha.md").write_text("# alpha_fn\nalpha_fn lexical fallback.\n", encoding="utf-8")
+   _wt(wdir / "alpha.md", "# alpha_fn\nalpha_fn lexical fallback.\n")
    with mock.patch.object(self.retrieve, "_run_store", return_value={"store": "mempalace", "status": "degraded", "reason": "timeout", "query": "alpha_fn"}), mock.patch.object(self.retrieve, "_commit_retrieve_receipt"):
     fb = self.retrieve.retrieve("alpha_fn", store="mempalace", project=project, account=False)
    self.assertEqual(("used", "local-index", True), (fb["status"], fb["store"], fb.get("degraded_external")))
@@ -145,22 +145,22 @@ class BrainLaneATest(unittest.TestCase):
    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
    for rel in ("docs/README.md", "pkg/README.md", "harness/runtime/stores_parts/00.py", "harness/runtime/retrieve_parts/00.py"):
     t = project / rel
-    t.parent.mkdir(parents=True, exist_ok=True)
-    t.write_text(f"# {rel}\n", encoding="utf-8")
+    _mk(t.parent)
+    _wt(t, f"# {rel}\n")
    subprocess.run(["git", "add", "."], cwd=project, check=True)
    body = "Source: harness/runtime/stores_parts/00.py\nstores\nSource: README.md\nSee docs/README.md overview\n"
    self.assertEqual(["harness/runtime/stores_parts/00.py", "docs/README.md"], [h["path"] for h in self.retrieve._source_name_hits(project, body)])
    log = project / ".chaos-engine-state" / "logs" / "stores-refresh.log"
-   log.parent.mkdir(parents=True, exist_ok=True)
+   _mk(log.parent)
    log.write_bytes(b"x" * 2048)
    fh = self.stores._open_refresh_log(project, max_bytes=1024)
    self.assertIsNotNone(fh)
    fh.close()
    self.assertLessEqual(log.stat().st_size, 1024)
    (project / "src").mkdir(exist_ok=True)
-   (project / "src" / "mod.py").write_text("import json\ndef compute_delta():\n    return 42\n", encoding="utf-8")
+   _wt(project / "src" / "mod.py", "import json\ndef compute_delta():\n    return 42\n")
    self.assertEqual("queued", self.stores.maybe_spawn_worktree_graph_delta(project, ["src/mod.py"]))
-   delta = json.loads((project / ".chaos-engine-state" / "graph-delta.json").read_text(encoding="utf-8"))
+   delta = json.loads(_rt(project / ".chaos-engine-state" / "graph-delta.json"))
    self.assertIn("src/mod.py::compute_delta", {n["id"] for n in delta["nodes"]})
    self.assertTrue(any(e["target"] == "json" and e["relation"] == "imports" for e in delta["edges"]))
 if __name__ == "__main__":
@@ -199,7 +199,7 @@ class AdversarialBrainReviewTests(unittest.TestCase):
    self.assertNotIn("stale.py::old", ids)
    ex = bb._graphify_explain(root, "dup")
    self.assertTrue(any(c["id"] == "b.py::dup" for c in ex["callees"]))
-   (sdir / "retrieve-justification.json").write_text(json.dumps({"citations": ["src/app.py"]}), encoding="utf-8")
+   _wt(sdir / "retrieve-justification.json", json.dumps({"citations": ["src/app.py"]}))
    pkt = bb.build_compaction_survival_packet(root)
    self.assertIn("src/app.py", pkt["top_cited_paths"])
    db = sdir / "knowledge-graph.sqlite3"

@@ -2,7 +2,7 @@
 from __future__ import annotations
 import unittest
 from pathlib import Path
-from tests.support import load_mod
+from tests.support import load_mod, _rt
 HERE = Path(__file__).resolve().parent
 def _fixtures():
     path = HERE / "stop_close_fixtures.py"
@@ -16,5 +16,5 @@ class Issue614StopFixturesTest(unittest.TestCase):
         self.assertTrue(fixtures.paid_disposition(f"{fixtures.AWAITING} session lesson draft"))
         self.assertFalse(fixtures.paid_disposition(fixtures.NOTHING_ACTIONABLE))
         for name in ("test_issue_593_one_stop_close.py", "test_issue_602_learning_session_tickets.py", ):
-            text = (HERE / name).read_text(encoding="utf-8")
+            text = _rt(HERE / name)
             self.assertIn("stop_close_fixtures", text)

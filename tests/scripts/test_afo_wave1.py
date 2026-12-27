@@ -1,6 +1,7 @@
 """Wave 1 unit tests for AgentFinOps #1085, #1086, #1088."""
 from __future__ import annotations
-from tests.support import ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _mk, _wt  # noqa: E402
 import hashlib, http.server, json, os, stat, subprocess, sys, threading, time
 from pathlib import Path
 import pytest
@@ -16,9 +17,9 @@ def test_resolve_ticket_from_linked_worktree_ledger_and_subagent(tmp_path: Path,
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "t")); monkeypatch.delenv("CHAOS_ENGINE_TICKET", raising=False)
     bg, wg, wt = tmp_path / "r/.git", tmp_path / "r/.git/worktrees/w", tmp_path / "w"
     wg.mkdir(parents=True); wt.mkdir()
-    (bg / "config").write_text(f'[remote "origin"]\n\turl = git@github.com:{R}.git\n', encoding="utf-8")
-    (wg / "commondir").write_text("../..\n", encoding="utf-8"); (wg / "HEAD").write_text("ref: refs/heads/ChaosEngine/issue-1085-afo\n", encoding="utf-8")
-    (wt / ".git").write_text(f"gitdir: {wg}\n", encoding="utf-8")
+    _wt(bg / "config", f'[remote "origin"]\n\turl = git@github.com:{R}.git\n')
+    _wt(wg / "commondir", "../..\n"); _wt(wg / "HEAD", "ref: refs/heads/ChaosEngine/issue-1085-afo\n")
+    _wt(wt / ".git", f"gitdir: {wg}\n")
     assert tl.resolve_ticket_key(workdir=wt) == f"{R}#1085"
     assert tl.resolve_ticket_key(workdir=tmp_path / "u") == "UNTRACKED"
     assert tl.record_item("t1", "#42", status="todo", workdir=str(wt))["ticket_key"] == f"{R}#42"
@@ -43,8 +44,8 @@ def test_session_token_usage_v2_costs_privacy_and_rev(tmp_path: Path, monkeypatc
     monkeypatch.setenv(stu.RECORD_MODEL_ID_ENV, "1")
     opt = stu.record("so", channel="cloud", prompt_tokens=10, completion_tokens=10, model_id="claude-opus-4", project=tmp_path)["events"][0]
     assert opt["model_id"] == "claude-opus-4" and opt["model_tier"] == "frontier"
-    vp = stu._ledger_path("v1", tmp_path); vp.parent.mkdir(parents=True, exist_ok=True)
-    vp.write_text(json.dumps({"schemaVersion": 1, "sessionId": "v1", "events": [], "totals": {}}), encoding="utf-8")
+    vp = stu._ledger_path("v1", tmp_path); _mk(vp.parent)
+    _wt(vp, json.dumps({"schemaVersion": 1, "sessionId": "v1", "events": [], "totals": {}}))
     assert stu._load("v1", tmp_path)["schemaVersion"] == 2
 @pytest.mark.parametrize("h,ri,cr,cw5,cw1h,exp", [("claude", 100, 50, 20, 10, 100), ("codex", 100, 60, 0, 0, 40), ("gemini", 120, 30, 10, 0, 80), ("opencode", 50, 80, 0, 0, 0), ("cursor", 90, 20, 10, 5, 55)])
 def test_input_token_normalization(h: str, ri: int, cr: int, cw5: int, cw1h: int, exp: int) -> None:
@@ -55,22 +56,22 @@ def test_learn_traces_8_hosts_and_parsers(tmp_path: Path) -> None:
     assert "export const recordUsage" in lt.opencode_bridge_esm()
     cm, sd = tmp_path / "s.jsonl", tmp_path / "s/subagents"; sd.mkdir(parents=True)
     ls = [_cmsg("r1", "m1", "claude-sonnet-4", input_tokens=10, output_tokens=5, cache_creation={"ephemeral_5m_input_tokens": 3, "ephemeral_1h_input_tokens": 2}, cache_read_input_tokens=4), _cmsg("r1", "m1", "claude-sonnet-4", input_tokens=10, output_tokens=20, cache_creation={"ephemeral_5m_input_tokens": 7, "ephemeral_1h_input_tokens": 2}, cache_read_input_tokens=4), _cmsg("r2", "m2", "<synthetic>", input_tokens=999, output_tokens=999)]
-    cm.write_text("\n".join(ls) + "\n{partial", encoding="utf-8")
-    (sd / "a.jsonl").write_text(_cmsg("rs", "ms", "claude-haiku-4", input_tokens=5, output_tokens=6) + "\n", encoding="utf-8")
+    _wt(cm, "\n".join(ls) + "\n{partial")
+    _wt(sd / "a.jsonl", _cmsg("rs", "ms", "claude-haiku-4", input_tokens=5, output_tokens=6) + "\n")
     cevs, off = lt.read_host_token_events(cm, "claude", session_id="cs")
     assert len(cevs) == 2 and off == len(("\n".join(ls) + "\n").encode())
     mev = next(e for e in cevs if not e["is_subagent"])
     assert mev["completion_tokens"] == 20 and mev["cache_write_5m_tokens"] == 7 and mev["cache_write_1h_tokens"] == 2
     assert any(e["is_subagent"] and e["prompt_tokens"] == 5 for e in cevs)
     cl = json.dumps({"payload": {"type": "PostModelRequest", "model": "codex-1", "info": {"last_token_usage": {"input_tokens": 100, "cached_input_tokens": 40, "output_tokens": 12, "reasoning_tokens": 3}}}})
-    cf = tmp_path / "cx.jsonl"; cf.write_text(cl + "\n", encoding="utf-8")
+    cf = tmp_path / "cx.jsonl"; _wt(cf, cl + "\n")
     e1, _ = lt.read_host_token_events(cf, "codex", session_id="cx"); e2, _ = lt.read_host_token_events(cf, "codex", session_id="cx")
     assert e1[0]["dedupe_key"] == e2[0]["dedupe_key"] == hashlib.sha256(f"cx:0:{cl}".encode()).hexdigest() and e1[0]["prompt_tokens"] == 60
-    gf = tmp_path / "g.jsonl"; gf.write_text(json.dumps({"name": "token.usage", "attributes": [{"key": "gen_ai.usage.input_tokens", "value": {"intValue": 100}}, {"key": "gen_ai.usage.cache_read.input_tokens", "value": {"intValue": 25}}, {"key": "gen_ai.usage.output_tokens", "value": {"intValue": 15}}]}) + "\n" + json.dumps({"name": "chat_compression", "attributes": []}) + "\n", encoding="utf-8")
+    gf = tmp_path / "g.jsonl"; _wt(gf, json.dumps({"name": "token.usage", "attributes": [{"key": "gen_ai.usage.input_tokens", "value": {"intValue": 100}}, {"key": "gen_ai.usage.cache_read.input_tokens", "value": {"intValue": 25}}, {"key": "gen_ai.usage.output_tokens", "value": {"intValue": 15}}]}) + "\n" + json.dumps({"name": "chat_compression", "attributes": []}) + "\n")
     gevs, cn, _ = lt.read_gemini_otlp(gf, session_id="gm")
     assert cn == 1 and gevs[0]["prompt_tokens"] == 75 and gevs[0]["cache_read_tokens"] == 25
     for h, row in (("opencode", {"tokens": {"input": 50, "output": 10, "reasoning": 2, "cache": {"read": 20, "write": 5}}}), ("grok", {"usage": {"input_tokens": 30, "output_tokens": 4}}), ("copilot", {"usage": {"prompt_tokens": 40, "completion_tokens": 5}}), ("cursor", {"token_usage": {"input_tokens": 60, "cached_input_tokens": 10, "output_tokens": 6}}), ("antigravity", {"usage": {"input_tokens": 70, "cache_read_tokens": 20, "output_tokens": 7}})):
-        fp = tmp_path / f"{h}.jsonl"; fp.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        fp = tmp_path / f"{h}.jsonl"; _wt(fp, json.dumps(row) + "\n")
         hv, _ = lt.read_host_token_events(fp, h, session_id=f"s-{h}")
         assert len(hv) == 1 and hv[0]["host"] == h and len(hv[0]["dedupe_key"]) == 64
 def test_chaoshub_sync_noop_token_security_hmac_and_lease(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -79,7 +80,7 @@ def test_chaoshub_sync_noop_token_security_hmac_and_lease(tmp_path: Path, monkey
     assert res == {"ok": True, "skipped": "unconfigured"} and (time.perf_counter() - t0) < 0.01
     assert not (tmp_path / ".chaos-engine-state").exists()
     cfg, tok, lnk = tmp_path / "config.json", tmp_path / "t", tmp_path / "l"
-    cfg.write_text('{"token":"x"}', encoding="utf-8"); tok.write_text("sec\n", encoding="utf-8"); os.chmod(tok, 0o644); lnk.symlink_to(tok)
+    _wt(cfg, '{"token":"x"}'); _wt(tok, "sec\n"); os.chmod(tok, 0o644); lnk.symlink_to(tok)
     with pytest.raises(PermissionError): cs.load_auth_token(token_file=cfg, use_keyring=False)
     if os.name == "posix":
         with pytest.raises(PermissionError): cs.load_auth_token(token_file=tok, use_keyring=False)
@@ -100,7 +101,7 @@ def test_chaoshub_sync_noop_token_security_hmac_and_lease(tmp_path: Path, monkey
     assert seen[0][1]["stdin"] is subprocess.DEVNULL and seen[0][1]["stdout"] is subprocess.DEVNULL
     assert cs.request_sync(tmp_path, spawn=lambda *a, **k: D())["skipped"] == "lease_active"
 def test_chaoshub_sync_worker_e2e_mock_server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    tok = tmp_path / "t"; tok.write_text("k\n", encoding="utf-8"); os.chmod(tok, 0o600)
+    tok = tmp_path / "t"; _wt(tok, "k\n"); os.chmod(tok, 0o600)
     stu.record("s1", channel="cloud", prompt_tokens=1000, completion_tokens=200, model_id="claude-sonnet-4", subscription=True, project=tmp_path)
     got: dict[str, object] = {}
     class _H(http.server.BaseHTTPRequestHandler):
@@ -144,7 +145,7 @@ def test_r1_chaoshub_sync_security_and_lease_token(tmp_path: Path, monkeypatch: 
     cs._release_lease(tmp_path, owner_token="tok-b")
     assert cs.acquire_lease(tmp_path, now=260.0, owner_token="tok-c")
     cs._release_lease(tmp_path, owner_token="tok-c")
-    tok = tmp_path / "t"; tok.write_text("k\n", encoding="utf-8"); os.chmod(tok, 0o600)
+    tok = tmp_path / "t"; _wt(tok, "k\n"); os.chmod(tok, 0o600)
     stu.record("sr", channel="cloud", prompt_tokens=10, completion_tokens=5, project=tmp_path)
     mode = {"kind": "redirect"}
     class _H(http.server.BaseHTTPRequestHandler):
@@ -174,19 +175,19 @@ def test_r1_stu_dedupe_task_ledger_and_learn_traces(tmp_path: Path, monkeypatch:
     assert ev2["model_tier"] == "strong" and ev2["subscription"] is True and ev2["cost_usd"] == 0.0 and ev2["promptTokens"] == 200
     repo = tmp_path / "repo"; sub = repo / "a" / "b"; sub.mkdir(parents=True)
     (repo / ".git").mkdir()
-    (repo / ".git" / "config").write_text(f'[remote "origin"]\n\turl = git@github.com:{R}.git\n', encoding="utf-8")
-    (repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    _wt(repo / ".git" / "config", f'[remote "origin"]\n\turl = git@github.com:{R}.git\n')
+    _wt(repo / ".git" / "HEAD", "ref: refs/heads/main\n")
     row_bare = tl.record_item("tb", "1", status="todo", workdir=str(sub))
     assert "ticket_key" not in row_bare
     (repo / ".chaos-engine-state").mkdir()
-    (repo / ".chaos-engine-state" / "ticket.json").write_text(json.dumps({"ticket_key": f"{R}#777"}), encoding="utf-8")
+    _wt(repo / ".chaos-engine-state" / "ticket.json", json.dumps({"ticket_key": f"{R}#777"}))
     assert tl.resolve_ticket_key(workdir=sub) == f"{R}#777"
     monkeypatch.delenv("COPILOT_HOME", raising=False)
     assert dict(lt.host_roots(tmp_path))["copilot"] == tmp_path / ".copilot" / "sessions"
     cm, sd = tmp_path / "cs.jsonl", tmp_path / "cs/subagents"; sd.mkdir(parents=True)
-    cm.write_text(_cmsg("r1", "m1", "claude-sonnet-4", input_tokens=10, output_tokens=5) + "\n", encoding="utf-8")
+    _wt(cm, _cmsg("r1", "m1", "claude-sonnet-4", input_tokens=10, output_tokens=5) + "\n")
     sp = sd / "sub1.jsonl"
-    sp.write_text(_cmsg("rs1", "ms1", "claude-haiku-4", input_tokens=3, output_tokens=4) + "\n", encoding="utf-8")
+    _wt(sp, _cmsg("rs1", "ms1", "claude-haiku-4", input_tokens=3, output_tokens=4) + "\n")
     sub_offs: dict[str, int] = {}
     e1, off1 = lt.read_host_token_events(cm, "claude", session_id="s-inc", subagent_offsets=sub_offs)
     assert len(e1) == 2
@@ -196,7 +197,7 @@ def test_r1_stu_dedupe_task_ledger_and_learn_traces(tmp_path: Path, monkeypatch:
     e3, _ = lt.read_host_token_events(cm, "claude", session_id="s-inc", start_offset=off2, subagent_offsets=sub_offs)
     assert len(e3) == 1 and e3[0]["is_subagent"] is True and e3[0]["prompt_tokens"] == 7
     gj = tmp_path / "gem.json"
-    gj.write_text(json.dumps({"name": "token.usage", "attributes": [{"key": "gen_ai.usage.input_tokens", "value": {"intValue": 50}}, {"key": "gen_ai.usage.output_tokens", "value": {"intValue": 10}}]}), encoding="utf-8")
+    _wt(gj, json.dumps({"name": "token.usage", "attributes": [{"key": "gen_ai.usage.input_tokens", "value": {"intValue": 50}}, {"key": "gen_ai.usage.output_tokens", "value": {"intValue": 10}}]}))
     ge1, _, go1 = lt.read_gemini_otlp(gj, session_id="g1")
     ge2, _, go2 = lt.read_gemini_otlp(gj, session_id="g1", start_offset=go1)
     assert len(ge1) == 1 and ge2 == [] and go2 == go1

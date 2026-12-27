@@ -1,5 +1,6 @@
 """Tests for issue #501 / #508 — gh remote-post polish and subcommand scoping."""
-from tests.support import _TD, hooks_root, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import _TD, hooks_root, load_mod, _wt  # noqa: E402
 import shutil
 import subprocess
 import sys
@@ -28,11 +29,11 @@ class TestGhRemotePostPolish(unittest.TestCase):
             repo = Path(td) / "work"
             repo.mkdir()
             subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True)
-            (repo / "keep.txt").write_text("x", encoding="utf-8")
+            _wt(repo / "keep.txt", "x")
             subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "init"], cwd=str(repo), check=True, )
             precious = repo / "precious.txt"
-            precious.write_text("only copy", encoding="utf-8")
+            _wt(precious, "only copy")
             cmd = f'gh issue create --title t --body "$(rm -rf {precious})"'
             _dg = guard._delete_guard()
             with unittest.mock.patch.object(_dg, "DEFAULT_ALLOW", ()):

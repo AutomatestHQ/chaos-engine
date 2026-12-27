@@ -1,6 +1,6 @@
 """Lane E regression tests: skill metadata budget, always-loaded slimming, path hygiene, and probe dedup."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod as _load
+from tests.support import ROOT, _TD, load_mod as _load, _rt, _wt
 import json
 import re
 import unittest
@@ -18,7 +18,7 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
         self.assertEqual(len(skills), 29)
         total_chars = 0
         for sp in skills:
-            txt = sp.read_text(encoding="utf-8")
+            txt = _rt(sp)
             m = re.match(r"^---\n(.*?)\n---", txt, re.DOTALL)
             self.assertIsNotNone(m, f"Missing frontmatter in {sp}")
             dm = re.search(r"(?ms)^description:\s*(.+?)(?:\n[a-z_-]+:|\Z)", m.group(1))
@@ -31,14 +31,14 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
             total_chars += len(desc)
         self.assertLessEqual(total_chars, 4000, f"Total skill descriptions {total_chars} > 4000")
     def test_agent_guidance_budget_has_no_dead_globs(self) -> None:
-        agb = json.loads((ROOT / "scripts/ci/agent_guidance_budget.json").read_text(encoding="utf-8"))
+        agb = json.loads(_rt(ROOT / "scripts/ci/agent_guidance_budget.json"))
         for host, globs in agb["host_skill_metadata_globs"].items():
             self.assertNotIn("skills/*/SKILL.md", globs, f"Dead glob in {host}")
             self.assertIn("harness/skills/*/SKILL.md", globs)
         self.assertEqual(len(agb["host_skill_metadata_globs"]), 10)
         self.assertEqual(set(agb["host_skill_metadata_globs"]), set(agb["mandated_chain"]["hosts"]))
     def test_agent_harness_parity_paths_resolve_and_opencode_uses_launch_py(self) -> None:
-        par = json.loads((ROOT / "scripts/ci/agent_harness_parity.json").read_text(encoding="utf-8"))
+        par = json.loads(_rt(ROOT / "scripts/ci/agent_harness_parity.json"))
         for cap in par["capabilities"]:
             if cap["id"] == "entry_point_autoload":
                 self.assertEqual(cap["opencode"], ["harness/hooks/launch.py"])
@@ -53,7 +53,7 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
         with _TD() as tmp:
             t = Path(tmp)
             (t / "harness").mkdir()
-            (t / "harness" / "tool.py").write_text("", encoding="utf-8")
+            _wt(t / "harness" / "tool.py", "")
             nested = t / "a" / "b"
             nested.mkdir(parents=True)
             self.assertEqual(up.project_root(nested), t.resolve())
@@ -66,7 +66,7 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
             "workflow_induce.py",
         ]
         for fname in stale_17:
-            txt = (ROOT / "harness/runtime" / fname).read_text(encoding="utf-8")
+            txt = _rt(ROOT / "harness/runtime" / fname)
             self.assertNotIn('"chaos-engine" / "install.py"', txt, f"Stale root check left in {fname}")
             self.assertIn('"harness" / "tool.py"', txt, f"Modern root check missing in {fname}")
     def test_ce_brief_and_worker_budget_use_harness_paths(self) -> None:
@@ -106,7 +106,7 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
             self.assertIs(mod.loopback_models_url, common.loopback_models_url)
             self.assertIs(mod.fetch_models, common.fetch_models)
     def test_docs_links_and_maintainers_cutover(self) -> None:
-        rd = (ROOT / "docs/README.md").read_text(encoding="utf-8")
+        rd = _rt(ROOT / "docs/README.md")
         self.assertIn("guides/tools/grok-bot.md", rd)
         self.assertIn("guides/tools/openbot.md", rd)
         self.assertFalse((ROOT / "docs/maint/contributor-history-cutover.md").exists())

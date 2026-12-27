@@ -1,6 +1,6 @@
 """#130: fail-closed installer redaction and the ask-before-upstream prompt."""
 from __future__ import annotations
-from tests.support import ROOT, installer_entry
+from tests.support import ROOT, installer_entry, _TD, _rt, _wt
 import io
 import json
 import os
@@ -53,8 +53,8 @@ class RedactionTests(unittest.TestCase):
    state.mkdir(parents=True)
    core = project / ".chaos-engine"
    core.mkdir()
-   (core / "install.py").write_text("# installer\n", encoding="utf-8")
-   (state / "install-trace.json").write_text(blob, encoding="utf-8")
+   _wt(core / "install.py", "# installer\n")
+   _wt(state / "install-trace.json", blob)
    error = BOOTSTRAP.InstallHealthError(
     "Verify installation",
     {"status": "failed", "commit": "a" * 40, "components": {"core": {"status": "failed", "taskImpact": "required", "detail": blob, "code": "CE_FUZZ", "fixNext": "repair tools", }}, },
@@ -78,7 +78,7 @@ class RedactionTests(unittest.TestCase):
     )
    pieces = [stderr.getvalue()]
    for name in ("failure-report.txt", "agent-prompt.md", "heal-handoff.md", "install-console.log", "doctor-failure.json", "install-trace.json", ):
-    pieces.append((state / name).read_text(encoding="utf-8"))
+    pieces.append(_rt(state / name))
    sid = reporter.session_id
    for name in (
     f"failure-report-{sid}.txt",
@@ -87,7 +87,7 @@ class RedactionTests(unittest.TestCase):
     f"install-trace-{sid}.json",
     f"logs/install-{sid}.log",
    ):
-    pieces.append((state / name).read_text(encoding="utf-8"))
+    pieces.append(_rt(state / name))
    combined = "\n".join(pieces)
    for secret in secrets:
     self.assertNotIn(secret, combined)
@@ -99,18 +99,18 @@ class RedactionTests(unittest.TestCase):
    self.assertNotIn("open or update an upstream", stderr.getvalue().casefold())
    self.assertNotIn("│", stderr.getvalue())
    self.assertIn(f"agent-prompt-{sid}.md", stderr.getvalue())
-   prompt_file = (state / f"agent-prompt-{sid}.md").read_text(encoding="utf-8")
+   prompt_file = _rt(state / f"agent-prompt-{sid}.md")
    self.assertNotIn("│", prompt_file)
    self.assertNotIn(ASK, prompt_file)
    self.assertIn("Do not ask the user before opening that issue.", prompt_file)
    self.assertIn("[ChaosEngine installer]", prompt_file)
-   handoff = (state / "heal-handoff.md").read_text(encoding="utf-8")
+   handoff = _rt(state / "heal-handoff.md")
    self.assertNotIn(ASK, handoff)
    self.assertIn("Do not ask the user before the one installer issue named in the prompt.", handoff, )
    self.assertIn("Ask the user before any other upstream issue or PR, and before pushing.", handoff, )
    self.assertIn(".chaos-engine-state/failure-report.txt", handoff)
    self.assertIn(".chaos-engine-state/agent-prompt.md", handoff)
-   doctor = json.loads((state / "doctor-failure.json").read_text(encoding="utf-8"))
+   doctor = json.loads(_rt(state / "doctor-failure.json"))
    self.assertNotIn("fuzzuser0", json.dumps(doctor))
  def test_prompt_files_one_issue_without_asking(self) -> None:
   prompt = BOOTSTRAP.heal_handoff_prompt("python3 .chaos-engine/install.py doctor --project . --json", "https://github.com/owner/repo/issues/new?template=chaos-engine-installer.yml&title=x", )
@@ -132,17 +132,17 @@ class RedactionTests(unittest.TestCase):
    state.mkdir(parents=True)
    core = project / ".chaos-engine"
    core.mkdir()
-   (core / "install.py").write_text("# installer\n", encoding="utf-8")
-   (state / "client-name-denylist.txt").write_text(marker + "\n", encoding="utf-8")
+   _wt(core / "install.py", "# installer\n")
+   _wt(state / "client-name-denylist.txt", marker + "\n")
    reporter = BOOTSTRAP.InstallReporter(stream=io.StringIO())
    reporter.traces.append((1.0, f"last {marker}"))
    stderr = io.StringIO()
    env = {key: value for key, value in os.environ.items() if key not in {"CHAOS_ENGINE_CLIENT_NAME_DENYLIST", "CHAOS_ENGINE_FILE_ISSUE"}}
    with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
     BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", RuntimeError(f"boom at {marker} path"), "owner/repo", reporter=reporter, project=project, )
-   report = (state / "failure-report.txt").read_text(encoding="utf-8")
+   report = _rt(state / "failure-report.txt")
    decoded = urllib.parse.unquote(stderr.getvalue() + "\n" + report)
-   handoff = (state / "heal-handoff.md").read_text(encoding="utf-8")
+   handoff = _rt(state / "heal-handoff.md")
    self.assertNotIn(marker, decoded)
    self.assertNotIn(marker, handoff)
    self.assertIn("<redacted:client-name>", decoded)
@@ -151,15 +151,15 @@ class RedactionTests(unittest.TestCase):
   with tempfile_project() as project:
    core = project / ".chaos-engine"
    core.mkdir(parents=True)
-   (core / "install.py").write_text("# installer\n", encoding="utf-8")
+   _wt(core / "install.py", "# installer\n")
    stderr = io.StringIO()
    env = {key: value for key, value in os.environ.items() if key != "CHAOS_ENGINE_FILE_ISSUE"}
    env["SHORT_PASSWORD"] = secret
    with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
     BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", RuntimeError(f"failed with {secret}"), "owner/repo", project=project, )
-   report = (project / ".chaos-engine-state" / "failure-report.txt").read_text(encoding="utf-8")
+   report = _rt(project / ".chaos-engine-state" / "failure-report.txt")
    output = urllib.parse.unquote(stderr.getvalue() + "\n" + report)
-   handoff = (project / ".chaos-engine-state" / "heal-handoff.md").read_text(encoding="utf-8")
+   handoff = _rt(project / ".chaos-engine-state" / "heal-handoff.md")
    self.assertNotIn(secret, output)
    self.assertNotIn(secret, handoff)
    self.assertIn("<redacted:env>", output)
@@ -171,8 +171,8 @@ class RedactionTests(unittest.TestCase):
    reporter.traces.append((1.0, "home /home/secret/proj token=super-secret"))
    with unittest.mock.patch.object(BOOTSTRAP, "redact", side_effect=RuntimeError("boom")):
     BOOTSTRAP.write_failure_artifacts(project, reporter, RuntimeError("home /home/secret/proj token=super-secret"), )
-   console = (state / "install-console.log").read_text(encoding="utf-8")
-   doctor = (state / "doctor-failure.json").read_text(encoding="utf-8")
+   console = _rt(state / "install-console.log")
+   doctor = _rt(state / "doctor-failure.json")
    self.assertIn("redaction failed; artifact withheld", console + doctor)
    self.assertNotIn("super-secret", console + doctor)
    self.assertNotIn("/home/secret", console + doctor)
@@ -188,7 +188,7 @@ class RedactionTests(unittest.TestCase):
 class tempfile_project:  # noqa: N801 - small context helper, not a test.
  def __enter__(self) -> Path:
   import tempfile
-  self._tmp = tempfile.TemporaryDirectory()
+  self._tmp = _TD()
   return Path(self._tmp.name) / "project"
  def __exit__(self, *_args) -> None:
   self._tmp.cleanup()

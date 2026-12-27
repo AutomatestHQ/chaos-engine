@@ -1,6 +1,7 @@
 """Issue 579: one commit-version resolver and an auth-aware GitHub walk."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, _TD, installer_entry
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS, ROOT, _TD, installer_entry, _wt  # noqa: E402
 import io
 import json
 import os
@@ -36,7 +37,7 @@ class PrecedenceTest(unittest.TestCase):
  def test_five_tiers_and_offline_label(self):
   with _TD()as temporary:
    root=Path(temporary)
-   (root/"VERSION").write_text("1.20261129.26\n",encoding="utf-8")
+   _wt(root/"VERSION", "1.20261129.26\n")
    env={"CHAOS_ENGINE_OFFLINE":"1"}
    with mock.patch.dict(os.environ,env,clear=False):
     os.environ.pop("CHAOS_ENGINE_DERIVED_VERSION",None)
@@ -44,7 +45,7 @@ class PrecedenceTest(unittest.TestCase):
    self.assertEqual("offline-fallback",fallback.source)
    self.assertTrue(fallback.is_fallback)
    self.assertEqual("1.20261129.26 (offline-fallback)",format_display_version(fallback))
-   (root/"manifest.json").write_text(json.dumps({"source":{"version":"1.20261201.3"}}),encoding="utf-8",)
+   _wt(root/"manifest.json", json.dumps({"source":{"version":"1.20261201.3"}}))
    with mock.patch.dict(os.environ,env,clear=False):
     os.environ.pop("CHAOS_ENGINE_DERIVED_VERSION",None)
     stamped=resolve_version(root)
@@ -56,7 +57,7 @@ class PrecedenceTest(unittest.TestCase):
  def test_remote_sits_above_the_static_pin(self):
   with _TD()as temporary:
    root=Path(temporary)
-   (root/"VERSION").write_text("1.20261129.26\n",encoding="utf-8")
+   _wt(root/"VERSION", "1.20261129.26\n")
    def fetcher(request,timeout=None):
     self.assertIn("Bearer",request.header_items()[-1][1]if False else "")
     url=request.full_url
@@ -117,8 +118,8 @@ class CeVersionReadTest(unittest.TestCase):
   ce_version=_load("ce_version_579",ROOT/"scripts"/"ci"/"ce_version.py")
   with _TD()as temporary:
    root=Path(temporary)
-   (root/"VERSION").write_text("1.20261129.26\n",encoding="utf-8")
-   (root/"manifest.json").write_text(json.dumps({"source":{"version":"1.20261202.7"}}),encoding="utf-8",)
+   _wt(root/"VERSION", "1.20261129.26\n")
+   _wt(root/"manifest.json", json.dumps({"source":{"version":"1.20261202.7"}}))
    buffer=io.StringIO()
    with mock.patch.dict(os.environ,{"CHAOS_ENGINE_OFFLINE":"1"},clear=False):
     os.environ.pop("CHAOS_ENGINE_DERIVED_VERSION",None)

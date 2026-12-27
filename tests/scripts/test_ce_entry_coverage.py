@@ -1,6 +1,6 @@
 """Always-loaded entry bytes match the recorded budget."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
+from tests.support import ROOT, _TD, _rt
 import json
 import os
 import subprocess
@@ -28,7 +28,7 @@ class EntryCoverageTest(unittest.TestCase):
         self.assertIn(b"## Truth", stdout)
         bot = (references_root(ROOT) / "bot-entry.md").read_bytes()
         agents = (ROOT / "AGENTS.md").read_bytes()
-        budget = json.loads((manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8"))
+        budget = json.loads(_rt(manifest_path(ROOT, "always-loaded-budget.json")))
         measured = len(stdout) + len(bot) + len(agents)
         self.assertEqual(budget["bytes"], measured)
 if __name__ == "__main__":

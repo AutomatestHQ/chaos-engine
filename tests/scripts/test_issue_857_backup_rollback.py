@@ -1,6 +1,7 @@
 """Tests for #857: project guard, scoped backup/rollback, shell parity, and AST coverage."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS, ROOT, load_mod, _mk, _rt, _wt  # noqa: E402
 import ast
 import json
 import os
@@ -24,7 +25,7 @@ def _isolated_env(tmp_path:Path)->dict[str,str]:
  data=tmp_path/"data"
  cfg=tmp_path/"config"
  for p in(home,state,data,cfg):
-  p.mkdir(parents=True,exist_ok=True)
+  _mk(p)
  env=os.environ.copy()
  env.update({
 "HOME":str(home),
@@ -58,7 +59,7 @@ def test_project_guard_refuses_unsafe_targets_and_warns_git_subdir(tmp_path,monk
  for idx,marker in enumerate(("package.json","pom.xml","build.gradle.kts",".chaos-engine-user")):
   proj = tmp_path / f"marked-{idx}"
   proj.mkdir()
-  (proj/marker).mkdir()if marker.startswith(".")else(proj/marker).write_text("{}",encoding="utf-8")
+  (proj/marker).mkdir()if marker.startswith(".")else _wt(proj/marker, "{}")
   res=install_backup.check_project_target(proj,scope="project",home=home,data_root=tmp_path/"data")
   assert marker in res.markers
  repo=tmp_path/"repo"
@@ -68,7 +69,7 @@ def test_project_guard_refuses_unsafe_targets_and_warns_git_subdir(tmp_path,monk
  res=install_backup.check_project_target(sub,scope="project",home=home,data_root=tmp_path/"data")
  assert "not at git top-level" in res.warning
 def test_stage0_install_sh_and_ps1_guard_and_removed_whole_tree_snapshots(tmp_path):
- sh_text=(ROOT/"install.sh").read_text(encoding="utf-8")
+ sh_text=_rt(ROOT/"install.sh")
  ps1_bytes=(ROOT/"install.ps1").read_bytes()
  assert not ps1_bytes.startswith(b"\xef\xbb\xbf")
  assert b"\xef\xbb\xbf" not in ps1_bytes
@@ -86,7 +87,7 @@ def test_stage0_install_sh_and_ps1_guard_and_removed_whole_tree_snapshots(tmp_pa
  fake_bin.mkdir()
  curl_log=tmp_path/"curl.log"
  curl=fake_bin/"curl"
- curl.write_text(f"#!/bin/sh\necho CALLED > {curl_log}\nexit 99\n", encoding="utf-8")
+ _wt(curl, f"#!/bin/sh\necho CALLED > {curl_log}\nexit 99\n")
  curl.chmod(0o755)
  env=_isolated_env(tmp_path)
  env["PATH"] = f"{fake_bin}:{env.get('PATH', '')}"
@@ -130,8 +131,8 @@ def test_scoped_backup_skips_1gb_sparse_file_and_enforces_cap_and_space(tmp_path
  monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR",str(tmp_path/"state"))
  proj=tmp_path/"proj"
  proj.mkdir()
- (proj/"package.json").write_text("{}\n",encoding="utf-8")
- (proj/"AGENTS.md").write_text("# user\n",encoding="utf-8")
+ _wt(proj/"package.json", "{}\n")
+ _wt(proj/"AGENTS.md", "# user\n")
  big=proj/"big.bin"
  with open(big,"wb")as fh:
   os.truncate(fh.fileno(),1024*1024*1024)
@@ -159,12 +160,12 @@ def test_rollback_matrix_restores_modified_removes_created_preserves_foreign_and
  monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR",str(tmp_path/"state"))
  proj=tmp_path/"proj"
  proj.mkdir()
- (proj/"package.json").write_text('{"name":"demo"}\n',encoding="utf-8")
- (proj/"AGENTS.md").write_text("# my agents\n",encoding="utf-8")
- (proj/"foreign.txt").write_text("keep-me\n",encoding="utf-8")
+ _wt(proj/"package.json", '{"name":"demo"}\n')
+ _wt(proj/"AGENTS.md", "# my agents\n")
+ _wt(proj/"foreign.txt", "keep-me\n")
  py_dir=tmp_path/"managed-python"
  py_dir.mkdir()
- (py_dir/"python3").write_text("3.14",encoding="utf-8")
+ _wt(py_dir/"python3", "3.14")
  plan=install_backup.InstallPlan(
 project=proj,
 scope="project",
@@ -175,23 +176,23 @@ install_backup.PlanEntry(path=".chaos-engine/edited_later.txt",scope="project",o
 ],
 )
  backup=install_backup.create_install_backup(plan,state_root=tmp_path/"state")
- (proj/"AGENTS.md").write_text("# overwritten\n",encoding="utf-8")
+ _wt(proj/"AGENTS.md", "# overwritten\n")
  (proj/".chaos-engine").mkdir()
- (proj/".chaos-engine"/"new.txt").write_text("created\n",encoding="utf-8")
- (proj/".chaos-engine"/"edited_later.txt").write_text("v1\n",encoding="utf-8")
+ _wt(proj/".chaos-engine"/"new.txt", "created\n")
+ _wt(proj/".chaos-engine"/"edited_later.txt", "v1\n")
  install_backup.record_created_hashes(backup.backup_dir,proj)
- (proj/".chaos-engine"/"edited_later.txt").write_text("user-concurrent-edit\n",encoding="utf-8")
- (proj/"concurrent-foreign.txt").write_text("do-not-delete\n",encoding="utf-8")
+ _wt(proj/".chaos-engine"/"edited_later.txt", "user-concurrent-edit\n")
+ _wt(proj/"concurrent-foreign.txt", "do-not-delete\n")
  report=install_backup.restore_install_backup(backup.backup_dir)
  assert report.restored>=1
- assert(proj/"AGENTS.md").read_text(encoding="utf-8")=="# my agents\n"
+ assert _rt(proj/"AGENTS.md")=="# my agents\n"
  assert not(proj/".chaos-engine"/"new.txt").exists()
  assert ".chaos-engine/edited_later.txt" in report.kept_changed
- assert(proj/".chaos-engine"/"edited_later.txt").read_text(encoding="utf-8")=="user-concurrent-edit\n"
- assert(proj/"foreign.txt").read_text(encoding="utf-8")=="keep-me\n"
- assert(proj/"concurrent-foreign.txt").read_text(encoding="utf-8")=="do-not-delete\n"
+ assert _rt(proj/".chaos-engine"/"edited_later.txt")=="user-concurrent-edit\n"
+ assert _rt(proj/"foreign.txt")=="keep-me\n"
+ assert _rt(proj/"concurrent-foreign.txt")=="do-not-delete\n"
  assert(py_dir/"python3").is_file()
- (proj/"AGENTS.md").write_text("# my agents\n",encoding="utf-8")
+ _wt(proj/"AGENTS.md", "# my agents\n")
  bak2=install_backup.create_install_backup(
 install_backup.InstallPlan(
 project=proj,
@@ -200,7 +201,7 @@ entries=[install_backup.PlanEntry(path="AGENTS.md",scope="project",op="modify",k
 ),
 backup_dir=tmp_path/"manual-bak",
 )
- (proj/"AGENTS.md").write_text("dirty-again\n",encoding="utf-8")
+ _wt(proj/"AGENTS.md", "dirty-again\n")
  inst_proc=subprocess.run(
 [sys.executable,str(ROOT/"installer"/"install.py"),"rollback","--project",str(proj),"--backup",str(bak2.backup_dir)],
 cwd=proj,
@@ -209,7 +210,7 @@ text=True,
 check=False,
 )
  assert inst_proc.returncode==0,inst_proc.stderr+inst_proc.stdout
- assert(proj/"AGENTS.md").read_text(encoding="utf-8")=="# my agents\n"
+ assert _rt(proj/"AGENTS.md")=="# my agents\n"
  miss_proc=subprocess.run(
 [sys.executable,str(ROOT/"installer"/"install.py"),"rollback","--project",str(proj),"--backup",str(tmp_path/"no-such-bak")],
 cwd=proj,
@@ -223,14 +224,14 @@ def test_rollback_runs_on_every_phase_failure_and_signals(tmp_path):
  for fail_stage in("install_core","verify","sigint","sigterm"):
   proj = tmp_path / f"case-{fail_stage}"
   proj.mkdir()
-  (proj/"package.json").write_text("{}\n",encoding="utf-8")
+  _wt(proj/"package.json", "{}\n")
   agents=proj/"AGENTS.md"
-  agents.write_text("# original\n",encoding="utf-8")
+  _wt(agents, "# original\n")
   (tmp_path / f"state-{fail_stage}").mkdir(exist_ok=True)
   os.environ["CHAOS_ENGINE_STATE_DIR"] = str(tmp_path / f"state-{fail_stage}")
   installer=mock.Mock()
   def do_install(p,*_a,**_k):
-   (Path(p)/"AGENTS.md").write_text("# mutated\n",encoding="utf-8")
+   _wt(Path(p)/"AGENTS.md", "# mutated\n")
    if fail_stage=="install_core":
     raise RuntimeError("boom during core")
    if fail_stage=="sigint":
@@ -241,9 +242,9 @@ def test_rollback_runs_on_every_phase_failure_and_signals(tmp_path):
   installer.install_with_dependencies.side_effect=do_install
   installer.doctor_with_dependencies.side_effect=RuntimeError("boom verify")
   (proj/".chaos-engine").mkdir()
-  (proj/".chaos-engine"/"install.py").write_text("# prior\n",encoding="utf-8")
+  _wt(proj/".chaos-engine"/"install.py", "# prior\n")
   (proj/".chaos-engine.backup").mkdir()
-  (proj/".chaos-engine.backup"/"install.py").write_text("# prior\n",encoding="utf-8")
+  _wt(proj/".chaos-engine.backup"/"install.py", "# prior\n")
   args=mock.Mock(_resolved_scope="project",allow_non_project=False,allow_downgrade=False,keep_backup=False,overwrite_edits=False,skip_pack_post_install=True,_resolved_hosts=("grok",),_user_scope=False)
   with (
 mock.patch.object(boot,"resolve_latest",return_value=("a"*40,"main")),
@@ -253,12 +254,12 @@ mock.patch.object(boot,"install_user_layer",create=True),
 ):
    with pytest.raises(BaseException):
     boot.install_latest(proj,repository="ShaftHQ/chaos-engine",branch="main",opener=mock.Mock(),reporter=boot.InstallReporter(stream=mock.MagicMock()),install_args=args,check_project=True)
-  assert agents.read_text(encoding="utf-8")=="# original\n"
+  assert _rt(agents)=="# original\n"
 def test_ast_writer_inventory_covered_by_plan(tmp_path):
  writer_funcs=set()
  for folder in(HARNESS/"runtime"/"hosts_parts",ROOT/"installer"/"install_parts"):
   for py_file in sorted(folder.glob("*.py")):
-   tree=ast.parse(py_file.read_text(encoding="utf-8"),filename=str(py_file))
+   tree=ast.parse(_rt(py_file),filename=str(py_file))
    for node in ast.walk(tree):
     if isinstance(node,ast.FunctionDef)and node.name in{
 "write_if_changed","_write","install","_install_core","_write_git_hooks"
@@ -268,13 +269,13 @@ def test_ast_writer_inventory_covered_by_plan(tmp_path):
  assert len(managed_paths())>50
  proj=tmp_path/"inv"
  proj.mkdir()
- (proj/"package.json").write_text("{}\n",encoding="utf-8")
+ _wt(proj/"package.json", "{}\n")
  plan=install_backup.plan_install_changes(proj,ROOT,{"scope":"project","commit":"a"*40})
  planned_paths={entry.path for entry in plan.entries}
  for rel in("AGENTS.md",".gitignore",".gitattributes",".chaos-engine/tool.py",".chaos-engine-hosts.json"):
   assert rel in planned_paths
  (proj/".chaos-engine").mkdir()
- (proj/".chaos-engine"/"manifest.json").write_text("{}",encoding="utf-8")
+ _wt(proj/".chaos-engine"/"manifest.json", "{}")
  plan2=install_backup.plan_install_changes(proj,ROOT,{"scope":"project","commit":"a"*40})
  assert ".chaos-engine" in{entry.path for entry in plan2.entries}
  claude_plan=install_backup.plan_install_changes(proj,ROOT,{"scope":"project","commit":"a"*40,"hosts":("claude",)})
@@ -285,8 +286,8 @@ def test_backup_security_traversal_low_disk_scheduled_job_and_real_sigterm(tmp_p
  monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR",str(tmp_path/"state"))
  proj=tmp_path/"proj"
  proj.mkdir()
- (proj/"package.json").write_text("{}\n",encoding="utf-8")
- (proj/"AGENTS.md").write_text("# orig\n",encoding="utf-8")
+ _wt(proj/"package.json", "{}\n")
+ _wt(proj/"AGENTS.md", "# orig\n")
  with pytest.raises(ValueError,match ="traversal"):
   install_backup._resolve_entry_path(proj,"../outside.txt",scope="project")
  outside=tmp_path/"outside-dir"
@@ -297,7 +298,7 @@ def test_backup_security_traversal_low_disk_scheduled_job_and_real_sigterm(tmp_p
   install_backup._resolve_entry_path(proj,"sym-escape/secret.txt",scope="project")
  bad_bak=tmp_path/"bad-bak"
  (bad_bak/"files").mkdir(parents=True)
- (bad_bak/"manifest.json").write_text(json.dumps({"schemaVersion":1,"project":str(proj),"scope":"project","entries":[{"path":"AGENTS.md","scope":"project","op":"modify","kind":"merged-block","existed":True,"backupRel":"../../etc/passwd"}]}),encoding="utf-8")
+ _wt(bad_bak/"manifest.json", json.dumps({"schemaVersion":1,"project":str(proj),"scope":"project","entries":[{"path":"AGENTS.md","scope":"project","op":"modify","kind":"merged-block","existed":True,"backupRel":"../../etc/passwd"}]}))
  rep_bad=install_backup.restore_install_backup(bad_bak)
  assert rep_bad.failed and "unsafe backupRel" in rep_bad.failed[0]
  fresh_state=tmp_path/"fresh-state"
@@ -309,7 +310,7 @@ def test_backup_security_traversal_low_disk_scheduled_job_and_real_sigterm(tmp_p
  assert not(fresh_state/"backups").exists()
  sched=tmp_path/"home"/"sched.service"
  sched.parent.mkdir(parents=True)
- sched.write_text("old-service\n",encoding="utf-8")
+ _wt(sched, "old-service\n")
  sched_plan=install_backup.InstallPlan(
 project=proj,
 scope="user",
@@ -317,16 +318,16 @@ entries=[install_backup.PlanEntry(path=str(sched),scope="user",op="modify",kind=
 )
  assert len(sched_plan.backup_candidates())==1
  sched_bak=install_backup.create_install_backup(sched_plan,backup_dir=tmp_path/"sched-bak")
- sched.write_text("mutated-service\n",encoding="utf-8")
+ _wt(sched, "mutated-service\n")
  sched_rep=install_backup.restore_install_backup(sched_bak.backup_dir)
  assert not sched_rep.failed
- assert sched.read_text(encoding="utf-8")=="old-service\n"
+ assert _rt(sched)=="old-service\n"
  sig_proj=tmp_path/"sigterm-proj"
  sig_proj.mkdir()
- (sig_proj/"package.json").write_text("{}\n",encoding="utf-8")
- (sig_proj/"AGENTS.md").write_text("# sig-orig\n",encoding="utf-8")
+ _wt(sig_proj/"package.json", "{}\n")
+ _wt(sig_proj/"AGENTS.md", "# sig-orig\n")
  ready_flag,script=tmp_path/"sig-ready",tmp_path/"sig_driver.py"
- script.write_text(f"import importlib.util,io,pathlib,sys,threading\nfrom unittest import mock\nsys.path.insert(0,{str(ROOT)!r})\nspec=importlib.util.spec_from_file_location('ce_boot_sig',{str(ROOT/'installer'/'bootstrap.py')!r})\nboot=importlib.util.module_from_spec(spec);spec.loader.exec_module(boot)\nproj=pathlib.Path({str(sig_proj)!r})\ninstaller=mock.Mock()\ndef slow_install(p,*_a,**_k):\n    (pathlib.Path(p)/'AGENTS.md').write_text('# mutated-sigterm\\n',encoding='utf-8')\n    pathlib.Path({str(ready_flag)!r}).write_text('1',encoding='utf-8')\n    threading.Event().wait(30)\ninstaller.install_with_dependencies.side_effect=slow_install\nargs=mock.Mock(_resolved_scope='project',allow_non_project=False,allow_downgrade=False,keep_backup=False,overwrite_edits=False,skip_pack_post_install=True,_resolved_hosts=('grok',),_user_scope=False)\nwith mock.patch.object(boot,'resolve_latest',return_value=('a'*40,'main')),mock.patch.object(boot,'download_source',return_value=pathlib.Path({str(ROOT)!r})),mock.patch.object(boot,'load_installer',return_value=installer),mock.patch.object(boot,'install_user_layer',create=True):\n    try: boot.install_latest(proj,repository='ShaftHQ/chaos-engine',branch='main',opener=mock.Mock(),reporter=boot.InstallReporter(stream=io.StringIO()),install_args=args,check_project=True)\n    except KeyboardInterrupt as exc: raise SystemExit(getattr(exc,'signal_exit_code',130))\n", encoding="utf-8")
+ _wt(script, f"import importlib.util,io,pathlib,sys,threading\nfrom unittest import mock\nsys.path.insert(0,{str(ROOT)!r})\nspec=importlib.util.spec_from_file_location('ce_boot_sig',{str(ROOT/'installer'/'bootstrap.py')!r})\nboot=importlib.util.module_from_spec(spec);spec.loader.exec_module(boot)\nproj=pathlib.Path({str(sig_proj)!r})\ninstaller=mock.Mock()\ndef slow_install(p,*_a,**_k):\n    (pathlib.Path(p)/'AGENTS.md').write_text('# mutated-sigterm\\n',encoding='utf-8')\n    pathlib.Path({str(ready_flag)!r}).write_text('1',encoding='utf-8')\n    threading.Event().wait(30)\ninstaller.install_with_dependencies.side_effect=slow_install\nargs=mock.Mock(_resolved_scope='project',allow_non_project=False,allow_downgrade=False,keep_backup=False,overwrite_edits=False,skip_pack_post_install=True,_resolved_hosts=('grok',),_user_scope=False)\nwith mock.patch.object(boot,'resolve_latest',return_value=('a'*40,'main')),mock.patch.object(boot,'download_source',return_value=pathlib.Path({str(ROOT)!r})),mock.patch.object(boot,'load_installer',return_value=installer),mock.patch.object(boot,'install_user_layer',create=True):\n    try: boot.install_latest(proj,repository='ShaftHQ/chaos-engine',branch='main',opener=mock.Mock(),reporter=boot.InstallReporter(stream=io.StringIO()),install_args=args,check_project=True)\n    except KeyboardInterrupt as exc: raise SystemExit(getattr(exc,'signal_exit_code',130))\n")
  proc=subprocess.Popen([sys.executable,str(script)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
  try:
   import threading
@@ -341,7 +342,7 @@ entries=[install_backup.PlanEntry(path=str(sched),scope="user",op="modify",kind=
   os.kill(proc.pid,signal.SIGTERM)
   out,err=proc.communicate(timeout=15)
   assert proc.returncode==143,(out,err)
-  assert(sig_proj/"AGENTS.md").read_text(encoding="utf-8")=="# sig-orig\n"
+  assert _rt(sig_proj/"AGENTS.md")=="# sig-orig\n"
  finally:
   if proc.poll()is None:
    proc.kill()

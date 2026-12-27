@@ -1,13 +1,12 @@
 """Test quality gate, 8-host guard deny, and pre-done parity (#219)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as load
+from tests.support import ROOT, _TD, load_path_mod as load, _rt, _wt
 import io
 import json
 import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
 from contextlib import redirect_stdout
@@ -16,9 +15,9 @@ from unittest import mock
 from runtime.repo_layout import hooks_root,rules_root,runtime_root,skills_root # noqa: E402
 def _module_text(path:Path)->str:
  parts = path.parent / f"{path.stem}_parts"
- chunks=[path.read_text(encoding="utf-8")]
+ chunks=[_rt(path)]
  if parts.is_dir():
-  chunks.extend(item.read_text(encoding="utf-8")for item in sorted(parts.glob("*.py")))
+  chunks.extend(_rt(item)for item in sorted(parts.glob("*.py")))
  return "".join(chunks)
 SKILL=skills_root(ROOT)/"test-engineering"
 FORBIDDEN=("ShaftHQ","SHAFT_ENGINE")
@@ -195,14 +194,14 @@ class QualityGateTests(unittest.TestCase):
   self.assertLessEqual(len(description),160)
   self.assertIn("name: test-engineering",text)
   self.assertIn("license: MIT",text)
-  web_text=web_ref.read_text(encoding="utf-8")
+  web_text=_rt(web_ref)
   for relative in("locators-dom.md","network-console.md","playwright.md","selenium-bidi.md"):
    self.assertTrue((SKILL/"references"/relative).is_file(),relative)
    self.assertIn(relative,web_text)
   for path in SKILL.rglob("*"):
    if not path.is_file():
     continue
-   source=path.read_text(encoding="utf-8")
+   source=_rt(path)
    folded=source.casefold()
    for token in FORBIDDEN:
     self.assertNotIn(token,source,path)
@@ -555,14 +554,14 @@ class GuardParityTests(unittest.TestCase):
    self.assertNotIn("GAP-EXIT2",clean_blob)
  def _covered_project(self,root:Path,*,receipt:bool=True)->None:
   (root/".chaos-engine").mkdir()
-  (root/".chaos-engine"/"install.py").write_text("# marker\n",encoding="utf-8")
+  _wt(root/".chaos-engine"/"install.py", "# marker\n")
   state=root/".chaos-engine-state"
   state.mkdir()
-  (state/"research-receipt.md").write_text("retrieve: used\n",encoding="utf-8")
+  _wt(state/"research-receipt.md", "retrieve: used\n")
   if receipt:
    self._direct_receipt(root)
   else:
-   (state/"session-mode.json").write_text('{"mode": "orchestrated"}\n',encoding="utf-8")
+   _wt(state/"session-mode.json", '{"mode": "orchestrated"}\n')
  def _direct_receipt(self,root:Path)->None:
   state=root/".chaos-engine-state"
   state.mkdir(exist_ok=True)
@@ -582,7 +581,7 @@ class GuardParityTests(unittest.TestCase):
 }
   sessions=state/"sessions"
   sessions.mkdir(exist_ok=True)
-  (sessions/"ws3-quality.delegation-receipt.json").write_text(json.dumps(payload)+"\n",encoding="utf-8")
+  _wt(sessions/"ws3-quality.delegation-receipt.json", json.dumps(payload)+"\n")
  def _deny_payload(self,host:str,tool_name:str,tool_input:dict,cwd:str|None=None)->dict:
   completed=self._run(host,tool_name,tool_input,cwd=cwd)
   self.assertEqual(0 if host=="antigravity" else 2,completed.returncode,completed.stdout+completed.stderr)
@@ -606,7 +605,7 @@ class GuardParityTests(unittest.TestCase):
    self._covered_project(project)
    target=project/"tests"/"test_new.py"
    target.parent.mkdir(parents=True)
-   target.write_text(fn_with("    assertEqual(1, 1)"),encoding="utf-8")
+   _wt(target, fn_with("    assertEqual(1, 1)"))
    cwd=str(project)
    kept=self._run("antigravity","edit_file",{"Path":"tests/test_new.py","Target":"    assertEqual(1, 1)","Replacement":"    assertEqual(2, 2)",},cwd=cwd)
    kept_blob=kept.stdout+kept.stderr
@@ -673,7 +672,7 @@ class GuardParityTests(unittest.TestCase):
    project=Path(temporary)
    target=project/"tests"/"test_keep.py"
    target.parent.mkdir(parents=True)
-   target.write_text(fn_with("    assertEqual(1, 1)"),encoding="utf-8")
+   _wt(target, fn_with("    assertEqual(1, 1)"))
    _stamp_entry(project,"f1")
    event={"hook_event_name":"PreToolUse","cwd":str(project),"session_id":"f1"}
    missing={"file_path":"tests/test_keep.py"}
@@ -720,7 +719,7 @@ class PreDoneParityTests(unittest.TestCase):
   self.assertFalse(any(item.startswith("test-quality:")for item in self.pre_done.mechanical_problems({"proof_required":False,"diff":clean})))
   with _TD()as temporary:
    path=Path(temporary)/"obs.json"
-   path.write_text(json.dumps({"proof_required":False,"diff":bad}),encoding="utf-8")
+   _wt(path, json.dumps({"proof_required":False,"diff":bad}))
    completed=subprocess.run([sys.executable,str(runtime_root(ROOT)/"pre_done_review.py"),"--gate",str(path)],capture_output=True,text=True,check=False)
    self.assertEqual(1,completed.returncode,completed.stderr)
    self.assertIn("test-quality:sleep:",completed.stdout)
@@ -730,7 +729,7 @@ class PreDoneParityTests(unittest.TestCase):
    subprocess.run(["git","init"],cwd=root,check=True,capture_output=True)
    target=root/"tests"/"test_new.py"
    target.parent.mkdir(parents=True)
-   target.write_text(fn_with(f"    {sleep_call()}", "    assertEqual(1, 1)"), encoding="utf-8")
+   _wt(target, fn_with(f"    {sleep_call()}", "    assertEqual(1, 1)"))
    findings=self.pre_done.mechanical_problems({"proof_required":False,"project_root":str(root)})
    self.assertTrue(any(item.startswith("test-quality:sleep:")for item in findings),findings)
 _MISS=object()
@@ -866,7 +865,7 @@ class QualityGate230And236Tests(unittest.TestCase):
    self.assertIn(tok,reason)
  def test_802_impact_receipt_skipped_for_paths_outside_repo_root(self):
   rj=load(hooks_root(ROOT)/"retrieve_justification.py","ce_rj_802")
-  with _TD()as proj_tmp,tempfile.TemporaryDirectory()as ext_tmp:
+  with _TD()as proj_tmp,_TD()as ext_tmp:
    proj=Path(proj_tmp)
    ext_file=Path(ext_tmp)/"external_notes.py"
    self.assertIsNone(

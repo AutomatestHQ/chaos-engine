@@ -8,7 +8,8 @@ Verifies:
     is absent or >40 min old, and stops injecting once fresh.
 """
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, hooks_root, _mk, _rt, _wt  # noqa: E402
 import json
 import os
 import shutil
@@ -35,7 +36,7 @@ class OpenCodeDocAssertions(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.doc_path = ROOT / "docs" / "guides" / "tools" / "opencode.md"
-        cls.content = cls.doc_path.read_text(encoding="utf-8")
+        cls.content = _rt(cls.doc_path)
     def test_session_start_section_exists(self):
         self.assertIn("## Session start and load-stamp order", self.content)
     def test_entry_full_command_mentioned(self):
@@ -91,12 +92,12 @@ class GuardInjectionTests(unittest.TestCase):
         ce_dir = project / ".chaos-engine"
         shutil.copytree(self.overlay, ce_dir, dirs_exist_ok=True)
         runtime_dir = ce_dir / "runtime"
-        runtime_dir.mkdir(parents=True, exist_ok=True)
+        _mk(runtime_dir)
         stamp_path = runtime_dir / "entry-stamp"
         if stamp_age_seconds is not None:
             now = int(time.time())
             digest_line = "0" * 12
-            stamp_path.write_text(f"{digest_line} {now - stamp_age_seconds}\n", encoding="utf-8")
+            _wt(stamp_path, f"{digest_line} {now - stamp_age_seconds}\n")
         return project
     def test_injects_when_stamp_missing(self):
         project = self._make_project(stamp_age_seconds=None)
@@ -130,7 +131,7 @@ class GuardInjectionTests(unittest.TestCase):
         self.assertEqual(0, result2.returncode, result2.stderr)
         self.assertIn("tool.py entry --full", json.loads(result2.stdout).get("additionalContext", ""))
         stamp = project / ".chaos-engine" / "runtime" / "entry-stamp"
-        stamp.write_text(f"{'0' * 12} {int(time.time())}\n", encoding="utf-8")
+        _wt(stamp, f"{'0' * 12} {int(time.time())}\n")
         result3 = _run_user_prompt(project, sid)
         self.assertEqual(0, result3.returncode, result3.stderr)
         ctx3 = json.loads(result3.stdout).get("additionalContext", "") if result3.stdout.strip() else ""

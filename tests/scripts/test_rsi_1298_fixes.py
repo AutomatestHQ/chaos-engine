@@ -1,6 +1,7 @@
 """Regression tests for #1298 RSI hardening (stores killpg/help/prune-missing, Delete Guard, shell_lex, hygiene)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, load_mod, _rt, _wt  # noqa: E402
 import json, os, signal, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 from unittest import mock
@@ -17,16 +18,16 @@ def test_stores_prune_missing_dry_run_and_apply(tmp_path: Path, monkeypatch) -> 
     reg = tmp_path / "reg"; reg.mkdir()
     alive = tmp_path / "alive_user_store"; alive.mkdir()
     gone = tmp_path / "gone_wt"
-    not_dir = tmp_path / "afile"; not_dir.write_text("x", encoding="utf-8")
+    not_dir = tmp_path / "afile"; _wt(not_dir, "x")
     rec = reg / "repo.json"
-    rec.write_text(json.dumps({"roots": [str(alive), str(gone), str(not_dir), "relative/keep"]}), encoding="utf-8")
+    _wt(rec, json.dumps({"roots": [str(alive), str(gone), str(not_dir), "relative/keep"]}))
     monkeypatch.setattr(stores, "_registry_dir", lambda: reg)
     dry = stores.prune_missing_registered_roots(apply=False)
     assert dry["missing_count"] == 2 and dry["kept_count"] == 2 and dry["applied"] is False and dry["files_updated"] == 0 and dry["files_would_update"] == 1
-    assert json.loads(rec.read_text(encoding="utf-8"))["roots"] == [str(alive), str(gone), str(not_dir), "relative/keep"]
+    assert json.loads(_rt(rec))["roots"] == [str(alive), str(gone), str(not_dir), "relative/keep"]
     applied = stores.prune_missing_registered_roots(apply=True)
     assert applied["applied"] is True and applied["files_updated"] == 1
-    assert json.loads(rec.read_text(encoding="utf-8"))["roots"] == [str(alive), "relative/keep"]
+    assert json.loads(_rt(rec))["roots"] == [str(alive), "relative/keep"]
     rs = os.stat
     with mock.patch("os.stat", side_effect=lambda p, *a, **k: (_ for _ in ()).throw(PermissionError("EACCES")) if str(p) == str(alive) else rs(p, *a, **k)):
         assert stores.prune_missing_registered_roots(apply=False)["missing_count"] == 0
@@ -60,7 +61,7 @@ def test_stop_process_tree_sigterm_then_sigkill_and_parent_sigterm() -> None:
         while not pf.is_file() and time.monotonic() < deadline:
             ev.wait(0.05)
         assert pf.is_file(), "child did not start"
-        child_pid = int(pf.read_text(encoding="utf-8").strip())
+        child_pid = int(_rt(pf).strip())
         parent.send_signal(signal.SIGTERM)
         rc = parent.wait(timeout=10)
         assert rc != 0
@@ -77,8 +78,8 @@ def test_stop_process_tree_sigterm_then_sigkill_and_parent_sigterm() -> None:
 def test_delete_guard_tracked_state_and_489_hint(tmp_path: Path) -> None:
     dg = load_mod("ce_dg_1298", ROOT / "harness" / "runtime" / "delete_guard.py")
     state_file = tmp_path / ".chaos-engine-state" / "direct-edits.jsonl"
-    state_file.parent.mkdir(); state_file.write_text("{}\n", encoding="utf-8")
-    code_file = tmp_path / "src.py"; code_file.write_text("x=1\n", encoding="utf-8")
+    state_file.parent.mkdir(); _wt(state_file, "{}\n")
+    code_file = tmp_path / "src.py"; _wt(code_file, "x=1\n")
     assert dg._remaining_non_ce_dirty(tmp_path, lines=[" M .chaos-engine-state/direct-edits.jsonl"], allow_tracked_ephemeral=True) == []
     assert dg._remaining_non_ce_dirty(tmp_path, lines=[" M .chaos-engine-state/direct-edits.jsonl"], allow_tracked_ephemeral=False) == [".chaos-engine-state/direct-edits.jsonl"]
     assert dg._remaining_non_ce_dirty(tmp_path, lines=[" M .chaos-engine-state/retrieve-justification.json"], allow_tracked_ephemeral=True) == []
@@ -101,9 +102,9 @@ def test_guard_allows_readonly_python_after_hook_grep_and_blocks_write() -> None
     assert not guard._is_safe_inspection_or_gh_command('gh\tapi -X PUT "/repos/o/r/contents/.claude/settings.json" -f x=y')
 def test_hygiene_walk_excludes_user_and_state(tmp_path: Path) -> None:
     hc = load_mod("ce_hc_1298", ROOT / "scripts" / "ci" / "hygiene_checks.py")
-    (tmp_path / ".chaos-engine-user").mkdir(); (tmp_path / ".chaos-engine-user" / "a.md").write_text("x", encoding="utf-8")
-    (tmp_path / ".chaos-engine-state").mkdir(); (tmp_path / ".chaos-engine-state" / "b.json").write_text("{}", encoding="utf-8")
-    (tmp_path / "ok.py").write_text("x=1\n", encoding="utf-8")
+    (tmp_path / ".chaos-engine-user").mkdir(); _wt(tmp_path / ".chaos-engine-user" / "a.md", "x")
+    (tmp_path / ".chaos-engine-state").mkdir(); _wt(tmp_path / ".chaos-engine-state" / "b.json", "{}")
+    _wt(tmp_path / "ok.py", "x=1\n")
     assert hc._walk_files(tmp_path) == ["ok.py"]
 def test_delegation_record_help_shows_example(capsys) -> None:
     dg = load_mod("ce_del_1298", ROOT / "harness" / "hooks" / "delegation_gate.py")
@@ -119,7 +120,7 @@ def test_domain_technology_skips_non_git_home(tmp_path: Path, monkeypatch) -> No
     assert domain_technology._scan_manifest_paths(tmp_path) == []
     assert domain_technology._scan_manifest_paths(Path(tmp_path.anchor)) == []
 def test_load_mod_rolls_back_sys_modules_on_failure(tmp_path: Path) -> None:
-    bad = tmp_path / "boom.py"; bad.write_text("raise ValueError('boom')\n", encoding="utf-8")
+    bad = tmp_path / "boom.py"; _wt(bad, "raise ValueError('boom')\n")
     try:
         load_mod("_ce_boom_1298", bad)
     except ValueError:

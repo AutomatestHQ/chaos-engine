@@ -1,6 +1,7 @@
 """Epic #650 verification matrix: cross-host dedupe, 8-host schemas, plan reset & TUI UX."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS, ROOT, _mk, _rt, _wt  # noqa: E402
 import io
 import json
 import os
@@ -45,8 +46,8 @@ def _fake_source(root:Path)->None:
 )
  for rel in payload:
   path=root/"harness"/rel
-  path.parent.mkdir(parents=True,exist_ok=True)
-  path.write_text(rel+"\n",encoding="utf-8")
+  _mk(path.parent)
+  _wt(path, rel+"\n")
 def test_suite1_cross_tool_inheritance_suppression(tmp_path:Path,monkeypatch:pytest.MonkeyPatch)->None:
  launch_py=hooks_root(ROOT)/"launch.py"
  launch_js=hooks_root(ROOT)/"launch.js"
@@ -77,22 +78,22 @@ def test_suite2_legacy_hooks_companion_plugins_and_stale_cache_cleanup(tmp_path:
  _fake_source(src)
  legacy_files=(home/".grok"/"hooks"/"chaos-engine.json",home/".copilot"/"hooks"/"chaos-engine.json",home/".config"/"opencode"/"plugins"/"chaos-engine-user.js",)
  for path in legacy_files:
-  path.parent.mkdir(parents=True,exist_ok=True)
-  path.write_text("{}\n",encoding="utf-8")
+  _mk(path.parent)
+  _wt(path, "{}\n")
  sym_target=tmp_path/"keep.json"
- sym_target.write_text("{}\n",encoding="utf-8")
+ _wt(sym_target, "{}\n")
  sym=home/".grok"/"hooks"/"custom-symlink.json"
  sym.symlink_to(sym_target)
  stale_hash="chaos-engine-0123456789ab"
  for base in(home/".claude"/"plugins"/"marketplaces",home/".claude"/"plugins"/"cache"):
-  (base/stale_hash).mkdir(parents=True,exist_ok=True)
-  (base/stale_hash/"x.txt").write_text("stale",encoding="utf-8")
-  (base/"chaos-engine-project").mkdir(parents=True,exist_ok=True)
-  (base/"other-plugin").mkdir(parents=True,exist_ok=True)
+  _mk(base/stale_hash)
+  _wt(base/stale_hash/"x.txt", "stale")
+  _mk(base/"chaos-engine-project")
+  _mk(base/"other-plugin")
  known_mp=home/".claude"/"plugins"/"known_marketplaces.json"
- known_mp.write_text(json.dumps({stale_hash:{},"chaos-engine-project":{}}),encoding="utf-8")
+ _wt(known_mp, json.dumps({stale_hash:{},"chaos-engine-project":{}}))
  installed_pl=home/".claude"/"plugins"/"installed_plugins.json"
- installed_pl.write_text(json.dumps({"plugins": {f"chaos-engine@{stale_hash}": [], "chaos-engine@chaos-engine-project": []}}), encoding="utf-8", )
+ _wt(installed_pl, json.dumps({"plugins": {f"chaos-engine@{stale_hash}": [], "chaos-engine@chaos-engine-project": []}}))
  dry=setup_optimizer.heal_upgrade_debris(project,home=home,dry_run=True)
  assert all(path.exists()for path in legacy_files)
  assert dry["fixed"]
@@ -104,8 +105,8 @@ def test_suite2_legacy_hooks_companion_plugins_and_stale_cache_cleanup(tmp_path:
  assert not(home/".claude"/"plugins"/"cache"/stale_hash).exists()
  assert(home/".claude"/"plugins"/"marketplaces"/"chaos-engine-project").is_dir()
  assert(home/".claude"/"plugins"/"cache"/"other-plugin").is_dir()
- assert stale_hash not in json.loads(known_mp.read_text(encoding="utf-8"))
- assert f"chaos-engine@{stale_hash}" not in json.loads(installed_pl.read_text(encoding="utf-8"))["plugins"]
+ assert stale_hash not in json.loads(_rt(known_mp))
+ assert f"chaos-engine@{stale_hash}" not in json.loads(_rt(installed_pl))["plugins"]
  for name in("caveman","ponytail"):
   payload=hosts.companion_plugin_payload(name)
   manifest = json.loads(payload[f"plugins/{name}/.claude-plugin/plugin.json"].decode("utf-8"))
@@ -121,7 +122,7 @@ def test_suite2_legacy_hooks_companion_plugins_and_stale_cache_cleanup(tmp_path:
  monkeypatch.setenv("CHAOS_ENGINE_USER_DIR",str(data))
  for env_key in("CODEX_HOME","COPILOT_HOME","GROK_HOME","XDG_CONFIG_HOME"):
   monkeypatch.delenv(env_key,raising=False)
- (home/".grok"/"hooks"/"chaos-engine.json").write_text("{}\n",encoding="utf-8")
+ _wt(home/".grok"/"hooks"/"chaos-engine.json", "{}\n")
  user_layer.install_user_layer(home=home,project=project,source=src,commit="abc",hosts=("grok",))
  assert not(home/".grok"/"hooks"/"chaos-engine.json").exists()
 def test_suite3_official_eight_host_schema_conformance(tmp_path:Path,monkeypatch:pytest.MonkeyPatch)->None:
@@ -139,11 +140,11 @@ def test_suite3_official_eight_host_schema_conformance(tmp_path:Path,monkeypatch
  for env_key in("CODEX_HOME","COPILOT_HOME","GROK_HOME","XDG_CONFIG_HOME"):
   monkeypatch.delenv(env_key,raising=False)
  user_layer.install_user_layer(home=home,project=tmp_path/"proj",source=src,commit="abc",hosts=("copilot","cursor","gemini","antigravity","codex","opencode"),)
- copilot=json.loads((home/".copilot"/"hooks"/"chaos-engine-user.json").read_text(encoding="utf-8"))
+ copilot=json.loads(_rt(home/".copilot"/"hooks"/"chaos-engine-user.json"))
  assert copilot["version"]==1
  assert{"sessionStart","sessionEnd","userPromptSubmitted","preToolUse","postToolUse","subagentStart","subagentStop","agentStop","errorOccurred",}<=set(copilot["hooks"])
  assert "bash" in copilot["hooks"]["preToolUse"][0]and "powershell" in copilot["hooks"]["preToolUse"][0]
- cursor_user=json.loads((home/".cursor"/"hooks.json").read_text(encoding="utf-8"))
+ cursor_user=json.loads(_rt(home/".cursor"/"hooks.json"))
  assert cursor_user["version"]==1
  assert "sessionEnd" in cursor_user["hooks"]
  assert cursor_user["hooks"]["preToolUse"][0].get("failClosed")is False
@@ -151,7 +152,7 @@ def test_suite3_official_eight_host_schema_conformance(tmp_path:Path,monkeypatch
  assert cursor_project["version"]==1
  for ev in("preToolUse","beforeShellExecution","beforeReadFile"):
   assert cursor_project["hooks"][ev][0].get("failClosed")is True
- gemini=json.loads((home/".gemini"/"settings.json").read_text(encoding="utf-8"))
+ gemini=json.loads(_rt(home/".gemini"/"settings.json"))
  assert{"SessionStart","SessionEnd","BeforeAgent","AfterAgent","BeforeTool","AfterTool"}<=set(gemini["hooks"])
  ag_doc=hook_surfaces.antigravity_hooks_document()
  assert len(hook_surfaces.antigravity_hook_events(ag_doc))==6
@@ -181,7 +182,7 @@ def test_suite4_plan_clear_before_fill_and_epoch_isolation(tmp_path:Path,monkeyp
  assert len(loaded["steps"])==4
  assert plan_model.progress(loaded)==(0,4)
  md=tmp_path/"p.md"
- md.write_text("- [ ] Alpha\n- [ ] Beta\n",encoding="utf-8")
+ _wt(md, "- [ ] Alpha\n- [ ] Beta\n")
  assert plan_cli.main(["new","explicit-a","--from-md",str(md)])==0
  assert plan_cli.main(["new","explicit-a","--from-md",str(md),"--replace"])==0
  assert plan_cli.main(["clear","explicit-a"])==0
@@ -273,10 +274,10 @@ def test_review1_regressions_named_plan_checklist_repo_local_and_subdir(tmp_path
  named=plan_model.fresh_plan("named-local",[plan_model.blank_step("s1","Repo local slice 1","pending")],goal="Repo local goal",now=10.0,)
  plan_model.save(named)
  checklist_md=repo/".chaos-engine-state"/"active-checklist.md"
- assert "Repo local goal" in checklist_md.read_text(encoding="utf-8")
+ assert "Repo local goal" in _rt(checklist_md)
  monkeypatch.delenv("CHAOS_ENGINE_TASKS_DIR",raising=False)
  guard._clear_stale_session_plan(repo,"sess-named-1")
- assert "Waiting for task (0/0)" in checklist_md.read_text(encoding="utf-8")
+ assert "Waiting for task (0/0)" in _rt(checklist_md)
  plan_model.bind_active_task("named-local",session_id="sess-named-1",root=repo)
  guard._sync_plan_subagent_start({"hook_event_name":"SubagentStart","agent_id":"sub-local","description":"Repo local slice 1"},sub,)
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR",str(local_tasks))
@@ -347,18 +348,18 @@ def test_review2_shell_mutations_trigger_begin_diff_and_direct_edits_log(tmp_pat
   subprocess.run(["git","-C",str(repo),"init","-q"],check=True)
   subprocess.run(["git","-C",str(repo),"config","user.name","t"],check=True)
   subprocess.run(["git","-C",str(repo),"config","user.email","t@example.invalid"],check=True)
-  (repo/"README.md").write_text("old\n",encoding="utf-8")
+  _wt(repo/"README.md", "old\n")
   subprocess.run(["git","-C",str(repo),"add","README.md"],check=True)
   subprocess.run(["git","-C",str(repo),"commit","-q","-m","init"],check=True)
   monkeypatch.chdir(repo)
   guard._delegation_block({"cwd":str(repo)},"PreToolUse","Bash",{"command":cmd},(cmd,))
   snap=repo/".chaos-engine-state"/"diff-snapshot.json"
   assert snap.is_file(), f"missing diff-snapshot.json for {cmd}"
-  (repo/"README.md").write_text("new\n",encoding="utf-8")
+  _wt(repo/"README.md", "new\n")
   guard._finish_delegation_diff({"cwd":str(repo)},"Bash",{"command":cmd},(cmd,))
   log_path=repo/".chaos-engine-state"/"direct-edits.jsonl"
   assert log_path.is_file(), f"missing direct-edits.jsonl for {cmd}"
-  assert "README.md" in log_path.read_text(encoding="utf-8")
+  assert "README.md" in _rt(log_path)
 def test_issue_658_fresh_session_hides_stale_named_plan_and_renders_empty_tui(tmp_path:Path,monkeypatch:pytest.MonkeyPatch)->None:
  _iso_tasks(tmp_path,monkeypatch)
  (tmp_path/".chaos-engine").mkdir()
@@ -368,7 +369,7 @@ def test_issue_658_fresh_session_hides_stale_named_plan_and_renders_empty_tui(tm
  assert plan_cli.latest_active_task(root=tmp_path)=="policy-645"
  guard._clear_stale_session_plan(tmp_path,"fresh-agy-session")
  assert plan_cli.latest_active_task(root=tmp_path)is None
- checklist_md=(tmp_path/".chaos-engine-state"/"active-checklist.md").read_text(encoding="utf-8")
+ checklist_md=_rt(tmp_path/".chaos-engine-state"/"active-checklist.md")
  assert "Waiting for task (0/0)" in checklist_md
  class _Tty(io.StringIO):
   encoding="utf-8"
@@ -418,7 +419,7 @@ def test_issue_674_unified_grok_cursor_plan_mirroring(tmp_path:Path,monkeypatch:
  _iso_tasks(tmp_path,monkeypatch)
  (tmp_path/".chaos-engine").mkdir()
  kernel=_load(hooks_root(ROOT)/"kernel.py","ce_epic674_kernel")
- matchers=json.loads((hooks_root(ROOT)/"matchers.json").read_text(encoding="utf-8"))
+ matchers=json.loads(_rt(hooks_root(ROOT)/"matchers.json"))
  obs_re=re.compile("(?:"+"|".join(matchers["observational"])+")",re.I)
  for tool_name in sorted(kernel._TODO_TOOLS):
   assert obs_re.fullmatch(tool_name), f"{tool_name!r} missing from matchers.json['observational']"
@@ -496,7 +497,7 @@ def test_hook_runtime_stability_668_stop_dedupe_and_nested_cwd(tmp_path:Path)->N
  jobs=project/".chaos-engine-state"/"jobs"
  for name,cmd in(("bg-1","server"),):
   (jobs/name).mkdir(parents=True)
-  (jobs/name/"lease.json").write_text(json.dumps({"state":"running","pid":os.getpid(),"command":cmd,"heartbeat_at":time.time(),"stale_s":3600}),encoding="utf-8",)
+  _wt(jobs/name/"lease.json", json.dumps({"state":"running","pid":os.getpid(),"command":cmd,"heartbeat_at":time.time(),"stale_s":3600}))
  env=_hook_env_668(tmp_path)
  event={"hook_event_name":"Stop","session_id":"stop-dedupe-1","cwd":str(project)}
  first=_run_hook_668(project,event,env)
@@ -504,7 +505,7 @@ def test_hook_runtime_stability_668_stop_dedupe_and_nested_cwd(tmp_path:Path)->N
  second=_run_hook_668(project,event,env)
  assert second.returncode==0 and second.stdout.strip()=="{}"
  (jobs/"bg-2").mkdir(parents=True)
- (jobs/"bg-2"/"lease.json").write_text(json.dumps({"state":"running","pid":os.getpid(),"command":"worker","heartbeat_at":time.time(),"stale_s":3600}),encoding="utf-8",)
+ _wt(jobs/"bg-2"/"lease.json", json.dumps({"state":"running","pid":os.getpid(),"command":"worker","heartbeat_at":time.time(),"stale_s":3600}))
  retry=_run_hook_668(project,{**event,"stop_hook_active":True},env)
  assert retry.returncode==0 and retry.stdout.strip()=="{}"
  entry_gate=_load(hooks_root(ROOT)/"entry_gate.py","ce_entry_gate_668")
@@ -521,7 +522,7 @@ json.dumps({"schemaVersion":install_mod.SCHEMA_VERSION,"source":{"kind":"local",
 encoding="utf-8",
 )
  (ce_dir/".chaos-engine-state").mkdir(parents=True)
- (ce_dir/".chaos-engine-state"/"rogue.txt").write_text("x\n",encoding="utf-8")
+ _wt(ce_dir/".chaos-engine-state"/"rogue.txt", "x\n")
  with pytest.raises(ValueError,match =r"\.chaos-engine-state/rogue\.txt"):
   install_mod.verify_install(ce_dir)
 def test_hook_runtime_stability_668_delegation_paths_and_cp1252(tmp_path:Path)->None:
@@ -529,7 +530,7 @@ def test_hook_runtime_stability_668_delegation_paths_and_cp1252(tmp_path:Path)->
  gate=_load(hooks_root(ROOT)/"delegation_gate.py","ce_delegation_gate_668")
  project=tmp_path/"repo"
  (project/".chaos-engine").mkdir(parents=True)
- (project/".chaos-engine"/"tool.py").write_text('"""Tool"""\nwith open("foo/bar.py", "w") as f:\n    f.write("x")\n',encoding="utf-8")
+ _wt(project/".chaos-engine"/"tool.py", '"""Tool"""\nwith open("foo/bar.py", "w") as f:\n    f.write("x")\n')
  (project/".chaos-engine-state").mkdir(parents=True)
  gate.writer_block("Bash",{"command":"python3 .chaos-engine/tool.py entry --full"},("python3 .chaos-engine/tool.py entry --full",),project,session_id="sess-a")
  assert not(project/".chaos-engine-state"/"direct-edits.jsonl").exists()

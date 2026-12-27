@@ -1,6 +1,6 @@
 """Regression tests for #1331 (user upgrade source/commit pin) and #1328 (PDCA-1 RSI fixes)."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, load_mod
+from tests.support import HARNESS, ROOT, load_mod, _mk, _rt, _wt
 
 import argparse
 import io
@@ -28,15 +28,15 @@ SHA_B = "b" * 40
 
 
 def _make_minimal_tree(dest: Path, marker: str) -> Path:
-    dest.mkdir(parents=True, exist_ok=True)
-    (dest / "tool.py").write_text(f"# marker={marker}\n", encoding="utf-8")
-    (dest / "install.py").write_text("# stub\n", encoding="utf-8")
+    _mk(dest)
+    _wt(dest / "tool.py", f"# marker={marker}\n")
+    _wt(dest / "install.py", "# stub\n")
     (dest / "installer").mkdir(exist_ok=True)
-    (dest / "VERSION").write_text("2.0.0\n", encoding="utf-8")
+    _wt(dest / "VERSION", "2.0.0\n")
     (dest / "hooks").mkdir(exist_ok=True)
-    (dest / "hooks" / "launch.py").write_text("# launch\n", encoding="utf-8")
-    (dest / "skills" / "chaos-engine").mkdir(parents=True, exist_ok=True)
-    (dest / "skills" / "chaos-engine" / "SKILL.md").write_text("---\nname: chaos-engine\ndescription: x\n---\n", encoding="utf-8")
+    _wt(dest / "hooks" / "launch.py", "# launch\n")
+    _mk(dest / "skills" / "chaos-engine")
+    _wt(dest / "skills" / "chaos-engine" / "SKILL.md", "---\nname: chaos-engine\ndescription: x\n---\n")
     return dest
 
 
@@ -123,7 +123,7 @@ def test_1331_upgrade_without_source_and_mismatched_payload_fail_closed(tmp_path
     ):
         res = INSTALL._install_user_scope(args_ok)
     assert res["status"] == "installed" and res["commit"] == SHA_B
-    assert "marker=fresh-B" in (data / "payload" / SHA_B / "tool.py").read_text(encoding="utf-8")
+    assert "marker=fresh-B" in _rt(data / "payload" / SHA_B / "tool.py")
 
 
 def test_1331_doctor_user_scope_detects_receipt_source_commit_mismatch(tmp_path: Path) -> None:
@@ -131,17 +131,17 @@ def test_1331_doctor_user_scope_detects_receipt_source_commit_mismatch(tmp_path:
     pay = data / "payload" / SHA_B
     for rel in ("hooks/guard.py", "tool.py", "scripts/ci/chaos_engine_harness_eval_suite.py", "scripts/ci/ce_version.py", "scripts/ci/env_doctor.py", "skills/chaos-engine/SKILL.md", "skills/other/SKILL.md"):
         p = pay / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text("# ok\n", encoding="utf-8")
-    (data / "current").mkdir(parents=True, exist_ok=True)
-    (data / "current" / "launch.py").write_text("# l\n", encoding="utf-8")
-    (data / "bin").mkdir(parents=True, exist_ok=True)
+        _mk(p.parent)
+        _wt(p, "# ok\n")
+    _mk(data / "current")
+    _wt(data / "current" / "launch.py", "# l\n")
+    _mk(data / "bin")
     shim = data / "bin" / ("chaosengine-harness.cmd" if sys.platform == "win32" else "chaosengine-harness")
-    shim.write_text("# s\n", encoding="utf-8")
+    _wt(shim, "# s\n")
     receipt = data / "user-receipt.json"
     with mock.patch.object(USER_LAYER, "data_dir", return_value=data), mock.patch.object(USER_LAYER, "state_dir", return_value=tmp_path / "state"):
         for bad_src in (str(data / "payload" / SHA_A), f"C:\\Users\\x\\chaos-engine\\payload\\{SHA_A}"):
-            receipt.write_text(json.dumps({"commit": SHA_B, "source": bad_src, "files": []}), encoding="utf-8")
+            _wt(receipt, json.dumps({"commit": SHA_B, "source": bad_src, "files": []}))
             doc = USER_LAYER.doctor_user_scope(probe_hooks=False)
             assert doc["status"] == "recovery-required"
             assert doc["components"]["core"]["status"] == "recovery-required"
@@ -152,7 +152,7 @@ def test_1331_doctor_user_scope_detects_receipt_source_commit_mismatch(tmp_path:
         # Short 7-hex SHA mismatch caught too
         assert "!= receipt commit" in USER_LAYER.receipt_source_commit_mismatch({"commit": SHA_B, "source": f"/x/payload/{SHA_A[:7]}"})
         assert "!= receipt commit" in USER_LAYER.receipt_source_commit_mismatch({"commit": SHA_B[:7], "source": f"/x/payload/{SHA_A}"})
-        receipt.write_text(json.dumps({"commit": SHA_B, "source": str(tmp_path / "tree-at-B"), "files": []}), encoding="utf-8")
+        _wt(receipt, json.dumps({"commit": SHA_B, "source": str(tmp_path / "tree-at-B"), "files": []}))
         doc_ok = USER_LAYER.doctor_user_scope(probe_hooks=False)
         assert doc_ok["components"]["core"]["status"] == "healthy"
 
@@ -220,22 +220,22 @@ def test_1328_pre_pr_includes_readme_and_skill_doc_checks_and_warns_when_absent(
     assert ("scripts/ci/overlay_pre_push.py", "--skill-doc") in BRAIN_CLI._PRE_PR_CHECKS
     ci = tmp_path / "scripts" / "ci"
     ci.mkdir(parents=True)
-    (ci / "check_repo_hygiene.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
+    _wt(ci / "check_repo_hygiene.py", "raise SystemExit(0)\n")
     err = io.StringIO()
     with redirect_stderr(err):
         rc = BRAIN_CLI.pre_pr_command(HARNESS, [], lambda _r, _a: (tmp_path, []), lambda p: p)
     assert rc == 0
     assert "validate_chaos_engine_readme.py --check" in err.getvalue()
     assert "overlay_pre_push.py --skill-doc" in err.getvalue()
-    (ci / "validate_chaos_engine_readme.py").write_text("import sys; raise SystemExit(0 if '--check' in sys.argv else 2)\n", encoding="utf-8")
-    (ci / "overlay_pre_push.py").write_text("import sys; raise SystemExit(1 if '--skill-doc' in sys.argv else 0)\n", encoding="utf-8")
+    _wt(ci / "validate_chaos_engine_readme.py", "import sys; raise SystemExit(0 if '--check' in sys.argv else 2)\n")
+    _wt(ci / "overlay_pre_push.py", "import sys; raise SystemExit(1 if '--skill-doc' in sys.argv else 0)\n")
     assert BRAIN_CLI.pre_pr_command(HARNESS, [], lambda _r, _a: (tmp_path, []), lambda p: p) == 1
 
 
 def test_1328_keywords_code_refs_match_live_lifecycle_lines() -> None:
-    data = json.loads((HARNESS / "references" / "keywords.json").read_text(encoding="utf-8"))
+    data = json.loads(_rt(HARNESS / "references" / "keywords.json"))
     by_id = {row["id"]: row for row in data["keywords"]}
-    lines = (HARNESS / "hooks" / "lifecycle.py").read_text(encoding="utf-8").splitlines()
+    lines = _rt(HARNESS / "hooks" / "lifecycle.py").splitlines()
     expectations = {
         "stop-caveman": [(237, 'stop caveman')],
         "stop-ponytail": [(239, 'stop ponytail')],
@@ -271,7 +271,7 @@ def test_1328_work_github_re_residuals_and_companions_main_guard() -> None:
         "do not run work github",
     ):
         assert LIFECYCLE.work_github_directive(miss) == "", miss
-    src = (ROOT / "tests" / "scripts" / "test_chaos_engine_identity_companions_5803.py").read_text(encoding="utf-8")
+    src = _rt(ROOT / "tests" / "scripts" / "test_chaos_engine_identity_companions_5803.py")
     assert src.index("class CompanionHealTests") < src.index('if __name__ == "__main__":')
 
 
@@ -328,8 +328,8 @@ def test_1362_upgrade_manifest_user_layer_delete_guard_and_stall_ttl(tmp_path: P
         exp_data = exp_home / ".local" / "share" / "chaos-engine"
     exp_data.mkdir(parents=True)
     caller_data = tmp_path / "caller_data"; caller_data.mkdir()
-    (caller_data / "user-receipt.json").write_text(json.dumps({"scope": "user", "commit": "", "files": []}), encoding="utf-8")
-    (exp_data / "user-receipt.json").write_text(json.dumps({"scope": "user", "commit": "", "files": []}), encoding="utf-8")
+    _wt(caller_data / "user-receipt.json", json.dumps({"scope": "user", "commit": "", "files": []}))
+    _wt(exp_data / "user-receipt.json", json.dumps({"scope": "user", "commit": "", "files": []}))
     monkeypatch.delenv("CHAOS_ENGINE_USER_DIR", raising=False)
     monkeypatch.delenv("CHAOS_ENGINE_STATE_DIR", raising=False)
     seen_homes: list[Path] = []
@@ -378,5 +378,5 @@ def test_1362_upgrade_manifest_user_layer_delete_guard_and_stall_ttl(tmp_path: P
     for safe in ("setsid echo hi", "chrt -f 10 echo hi", "ionice -c 3 echo hi", "ionice --class 3 echo hi", "ionice --class=3 echo hi", "taskset -c 0 echo hi", "caffeinate -d echo hi", "doas -u root echo hi"):
         assert dg.block_reason(safe, cwd=tmp_path) == "", safe
     # 6. guard_parts/04.py expires passive sibling [ce-stall-alert] rows at 600s TTL.
-    gp4 = (HARNESS / "hooks" / "guard_parts" / "04.py").read_text(encoding="utf-8")
+    gp4 = _rt(HARNESS / "hooks" / "guard_parts" / "04.py")
     assert "orphan_ttl_s=600.0" in gp4

@@ -1,25 +1,25 @@
 """Unit tests for hosted-assistant bot-compat linter & safe export adapter (#1302)."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _mk, _rt, _wt
 import json, sys
 from pathlib import Path
 import pytest
 from runtime import skill_bot_compat as sbc  # noqa: E402
 def _mk_skill(base: Path, name: str, desc: str, body: str = "Use this skill.\n", *, quoted: bool = True) -> Path:
-    d = base / name; d.mkdir(parents=True, exist_ok=True)
+    d = base / name; _mk(d)
     dv = f'"{desc}"' if quoted else desc
-    (d / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {dv}\n---\n\n{body}", encoding="utf-8")
+    _wt(d / "SKILL.md", f"---\nname: {name}\ndescription: {dv}\n---\n\n{body}")
     return d
 def test_lint_flags_all_rules_and_privacy_bypasses(tmp_path: Path) -> None:
     bad = _mk_skill(tmp_path, "job-search", "Use when select tools, and.", 'See [card](../../cards/a.md "t"). Delete old files.\n', quoted=False)
-    (bad / "qa.yaml").write_text("k: v\n", encoding="utf-8")
-    (bad / "templates").mkdir(); (bad / "templates" / "a.txt").write_text("same", encoding="utf-8")
-    (bad / "assets").mkdir(); (bad / "assets" / "b.txt").write_text("same", encoding="utf-8")
+    _wt(bad / "qa.yaml", "k: v\n")
+    (bad / "templates").mkdir(); _wt(bad / "templates" / "a.txt", "same")
+    (bad / "assets").mkdir(); _wt(bad / "assets" / "b.txt", "same")
     (bad / "references").mkdir()
-    (bad / "references" / "r.md").write_text("See [x](..\\..\\out.md) deadbeef@github.com sk-0123456789abcdef0123 /home/alice/x\n", encoding="utf-8")
-    (bad / "scripts").mkdir(); (bad / "scripts" / "__init__.py").write_text("", encoding="utf-8")
-    (bad / "assets" / "__init__.py").write_text("", encoding="utf-8")
-    (bad / "scripts" / "s.py").write_text("from pathlib import Path\nR = Path(__file__).resolve().parents[3]\n", encoding="utf-8")
+    _wt(bad / "references" / "r.md", "See [x](..\\..\\out.md) deadbeef@github.com sk-0123456789abcdef0123 /home/alice/x\n")
+    (bad / "scripts").mkdir(); _wt(bad / "scripts" / "__init__.py", "")
+    _wt(bad / "assets" / "__init__.py", "")
+    _wt(bad / "scripts" / "s.py", "from pathlib import Path\nR = Path(__file__).resolve().parents[3]\n")
     rep = sbc.lint_bot_compat(bad, reserved_names={"job-search"})
     errs, warns = "\n".join(rep["errors"]), "\n".join(rep["warnings"])
     assert not rep["ok"]
@@ -31,9 +31,9 @@ def test_lint_flags_all_rules_and_privacy_bypasses(tmp_path: Path) -> None:
     assert any("BOT-08" in e for e in sbc.lint_bot_compat(ptr)["errors"])
 def test_export_safety_frontmatter_and_100_file_cap(tmp_path: Path) -> None:
     src = _mk_skill(tmp_path, "my-skill", "Use when exporting canonical skill bundles. Do NOT use for CLI hooks.")
-    (src / "PROVENANCE.json").write_text("{}", encoding="utf-8")
-    (src / "references").mkdir(); (src / "references" / "big.txt").write_text("x" * 102_500, encoding="utf-8")
-    (src / "assets").mkdir(); (src / "assets" / "k.txt").write_text("ok", encoding="utf-8")
+    _wt(src / "PROVENANCE.json", "{}")
+    (src / "references").mkdir(); _wt(src / "references" / "big.txt", "x" * 102_500)
+    (src / "assets").mkdir(); _wt(src / "assets" / "k.txt", "ok")
     with pytest.raises(ValueError): sbc.export_bot_skill(src, src, source_repo="o/r", commit_sha="1")
     with pytest.raises(ValueError): sbc.export_bot_skill(src, tmp_path, source_repo="o/r", commit_sha="1")
     with pytest.raises(ValueError): sbc.export_bot_skill(src, tmp_path / "out", source_repo="o/r", commit_sha="1", alias="bad\nname: evil", enforce_lint=False)
@@ -42,14 +42,14 @@ def test_export_safety_frontmatter_and_100_file_cap(tmp_path: Path) -> None:
     dst = tmp_path / "exported"
     prov = sbc.export_bot_skill(src, dst, source_repo="AutomatestHQ/chaos-engine", commit_sha="1489285b", alias="my-skill-v2", description_override='Use when handling "quoted" \\ text. Do NOT use elsewhere.', enforce_lint=False)
     assert prov["slug"] == "my-skill-v2"
-    disk_md = (dst / "SKILL.md").read_text(encoding="utf-8")
+    disk_md = _rt(dst / "SKILL.md")
     assert 'description: "Use when handling \\"quoted\\" \\\\ text. Do NOT use elsewhere."' in disk_md
     assert len(prov["dropped"]) == 2  # big.txt + root PROVENANCE.json
-    disk_prov = json.loads((dst / "references" / "PROVENANCE.json").read_text(encoding="utf-8"))
+    disk_prov = json.loads(_rt(dst / "references" / "PROVENANCE.json"))
     assert disk_prov["commit_sha"] == "1489285b"
     many = _mk_skill(tmp_path, "many-skill", "Use when testing 100 file export cap. Do NOT use elsewhere.")
     (many / "references").mkdir()
-    for i in range(99): (many / "references" / f"{i:02d}.txt").write_text(f"f{i}", encoding="utf-8")
+    for i in range(99): _wt(many / "references" / f"{i:02d}.txt", f"f{i}")
     dst2 = tmp_path / "exp2"
     sbc.export_bot_skill(many, dst2, source_repo="o/r", commit_sha="1489285b")
     assert sum(1 for p in dst2.rglob("*") if p.is_file()) <= 100

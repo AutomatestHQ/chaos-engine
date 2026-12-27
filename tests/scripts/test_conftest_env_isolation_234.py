@@ -1,6 +1,6 @@
 """#234: harness env does not leak, and the ce_ui sync check is fast."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _wt
 import os
 import shutil
 import time
@@ -57,9 +57,9 @@ class CeUiSyncSpeedTest(unittest.TestCase):
    (root / "scripts" / "ci").mkdir(parents=True)
    shutil.copy(ROOT / "scripts" / "ci" / "sync_ce_ui.py", root / "scripts" / "ci" / "sync_ce_ui.py")
    source = root / "runtime" / "ce_ui.py"
-   source.write_text("VALUE = 1\n", encoding="utf-8")
+   _wt(source, "VALUE = 1\n")
    bootstrap = root / "bootstrap.py"
-   bootstrap.write_text("head\n# >>> generated: ce_ui\nVALUE = 0\n# <<< generated: ce_ui\ntail\n", encoding="utf-8", )
+   _wt(bootstrap, "head\n# >>> generated: ce_ui\nVALUE = 0\n# <<< generated: ce_ui\ntail\n")
    started = time.perf_counter()
    failures = module.ce_ui_sync_failures(root)
    self.assertLess(time.perf_counter() - started, 1.0)

@@ -1,6 +1,7 @@
 """Mechanical test-engineering gates and the on-demand skill (#218)."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod, runtime_root, skills_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, load_mod, runtime_root, skills_root, _rt, _wt  # noqa: E402
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -40,7 +41,7 @@ def _quarantine(**overrides):
  record.update(overrides)
  return record
 def test_skill_contract_size_description_and_banned_tokens():
- skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+ skill = _rt(SKILL / "SKILL.md")
  assert len(skill.encode("utf-8")) <= 2100
  front = _frontmatter(skill)
  assert front["name"] == "test-engineering"
@@ -63,14 +64,14 @@ def test_skill_contract_size_description_and_banned_tokens():
  sizes = {"test-analysis-design.md": 4608, "test-evidence-static.md": 4096, "test-report-flake.md": int(3.8 * 1024), }
  blobs = [skill]
  for name, limit in sizes.items():
-  body = (REFERENCES / name).read_text(encoding="utf-8")
+  body = _rt(REFERENCES / name)
   blobs.append(body)
   assert len(body.encode("utf-8")) <= limit, name
  joined = "\n".join(blobs)
  for token in BANNED:
   assert token not in joined
 def test_analysis_reference_keeps_the_design_rules():
- text = (REFERENCES / "test-analysis-design.md").read_text(encoding="utf-8")
+ text = _rt(REFERENCES / "test-analysis-design.md")
  for phrase in (
    "input_bearing",
    "controllability",
@@ -103,7 +104,7 @@ def test_analysis_reference_keeps_the_design_rules():
  ):
   assert phrase in text
 def test_evidence_reference_names_the_tool_matrix_and_sarif_slice():
- text = (REFERENCES / "test-evidence-static.md").read_text(encoding="utf-8")
+ text = _rt(REFERENCES / "test-evidence-static.md")
  for phrase in (
    "MC/DC",
    "killed / (killed + survived)",
@@ -145,7 +146,7 @@ def test_evidence_reference_names_the_tool_matrix_and_sarif_slice():
  assert "static-analysis-gate.md" in text
  assert "complexity-gate.md" in text
 def test_report_reference_names_formats_trace_and_flake_causes():
- text = (REFERENCES / "test-report-flake.md").read_text(encoding="utf-8")
+ text = _rt(REFERENCES / "test-report-flake.md")
  for phrase in (
    "CTRF",
    "JUnit",
@@ -264,7 +265,7 @@ def test_bva_depth_partitions(level, check, ok):
 def test_mutation_target_exists_under_root_and_survivors_block(tmp_path: Path):
  source = tmp_path / "runtime" / "pay.py"
  source.parent.mkdir()
- source.write_text("def pay():\n    return 1\n", encoding="utf-8")
+ _wt(source, "def pay():\n    return 1\n")
  assert sdlc_flows.mutation_target_gate(7, "", survivors=[{"line": 1}])["ok"] is True
  missing = sdlc_flows.mutation_target_gate(8, "  ")
  assert missing["ok"] is False
@@ -282,7 +283,7 @@ def test_mutation_target_exists_under_root_and_survivors_block(tmp_path: Path):
  assert both["reasons"] == ["survived-mutant"]
  assert sdlc_flows.mutation_target_gate(8, "runtime/pay.py", repo_root=tmp_path, survivors=[])["ok"] is True
  escaped = tmp_path / "outside.py"
- escaped.write_text("x = 1\n", encoding="utf-8")
+ _wt(escaped, "x = 1\n")
  flee = sdlc_flows.mutation_target_gate(8, escaped, repo_root=tmp_path / "runtime")
  assert flee["ok"] is False
  assert "missing-mutation-target" in flee["reasons"]
@@ -499,7 +500,7 @@ def test_router_names_unit_db_web_api_and_ignores_other_prompts():
  assert "test-engineering/references/web-e2e-automation.md" in web_api
  assert "test-engineering/references/api-integration-testing.md" in web_api
  assert router.route_testing_skills("refactor the parser and rename helpers") == ""
- assert "sys.exit(2)" not in (ROOT / "harness/hooks/test_router.py").read_text(encoding="utf-8")
+ assert "sys.exit(2)" not in _rt(ROOT / "harness/hooks/test_router.py")
 def test_router_hook_returns_zero_and_empty_text_for_non_testing(capsys):
  import json
  router = _load_module("ce_test_router_hook_565", "harness/hooks/test_router.py")
@@ -512,7 +513,7 @@ def test_router_hook_returns_zero_and_empty_text_for_non_testing(capsys):
  assert router.hook_main(json.dumps({"hook_event_name": "PreToolUse", "prompt": "unit test"})) == 0
  assert capsys.readouterr().out == ""
 def test_kernel_prompt_hook_point_calls_router_and_does_not_exit_2():
- text = (ROOT / "harness/hooks/kernel_parts/00.py").read_text(encoding="utf-8")
+ text = _rt(ROOT / "harness/hooks/kernel_parts/00.py")
  assert "_testing_prompt_hook_point" in text
  assert "hook_main" in text
  assert "sys.exit(2)" not in text[text.rfind("_testing_prompt_hook_point") :]
@@ -549,8 +550,8 @@ def test_recorder_parses_ctrf_junit_and_stdout(tmp_path: Path, monkeypatch):
  assert recorder.infer_test_level("npx playwright test e2e") == "web-e2e"
  assert recorder.infer_test_level("pytest tests/unit") == "unit"
  ctrf = {"results": {"summary": {"passed": 3, "failed": 1, "skipped": 0}, "tests": [{"name": "keeps", "status": "failed", "message": "boom"}], }}
- (tmp_path / "ctrf.json").write_text(json.dumps(ctrf), encoding="utf-8")
- (tmp_path / "junit.xml").write_text('<testsuite tests="4" failures="0" errors="1" skipped="1" time="1.5">' '<testcase name="a"><error message="disk"/></testcase></testsuite>', encoding="utf-8", )
+ _wt(tmp_path / "ctrf.json", json.dumps(ctrf))
+ _wt(tmp_path / "junit.xml", '<testsuite tests="4" failures="0" errors="1" skipped="1" time="1.5">' '<testcase name="a"><error message="disk"/></testcase></testsuite>')
  parsed = recorder.parse_test_results("pytest tests/unit", "", "", 1, tmp_path, 0)
  assert parsed["passed"] == 3
  assert parsed["failed"] == 1
@@ -558,7 +559,7 @@ def test_recorder_parses_ctrf_junit_and_stdout(tmp_path: Path, monkeypatch):
  assert parsed["level"] == "unit"
  junit_dir = tmp_path / "reports"
  junit_dir.mkdir()
- (junit_dir / "suite.xml").write_text('<testsuite tests="4" failures="1" errors="0" skipped="1" time="2.0">' '<testcase name="b"><failure message="nope"/></testcase></testsuite>', encoding="utf-8", )
+ _wt(junit_dir / "suite.xml", '<testsuite tests="4" failures="1" errors="0" skipped="1" time="2.0">' '<testcase name="b"><failure message="nope"/></testcase></testsuite>')
  assert recorder.parse_test_results("pytest", "", "", 1, tmp_path, 0)["passed"] == 3
  empty = tmp_path / "empty"
  empty.mkdir()

@@ -1,6 +1,6 @@
 """Session-start update check. The fetcher is injected. No network."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, references_root
+from tests.support import ROOT, _TD, hooks_root, references_root, _rt, _wt
 from contextlib import redirect_stdout
 import io
 import json
@@ -14,9 +14,9 @@ import unittest.mock
 from pathlib import Path
 def _module_text(path: Path) -> str:
  parts = path.parent / f"{path.stem}_parts"
- chunks = [path.read_text(encoding="utf-8")]
+ chunks = [_rt(path)]
  if parts.is_dir():
-  chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
+  chunks.extend(_rt(item) for item in sorted(parts.glob("*.py")))
  return "".join(chunks)
 from runtime.update_check import session_start_update_check  # noqa: E402
 class UpdateCheckTests(unittest.TestCase):
@@ -48,14 +48,14 @@ class UpdateCheckTests(unittest.TestCase):
   with _TD() as temporary:
    root = Path(temporary)
    marker = root / "VERSION"
-   marker.write_text("1.0.0\n", encoding="utf-8")
+   _wt(marker, "1.0.0\n")
    payload = {"version": "1.1.0", "root": str(root), "files": {"VERSION": "1.1.0\n", "../outside": "no\n"}, }
    reported = session_start_update_check(lambda: payload, "1.0.0", False)
    self.assertEqual("update available: 1.1.0", reported)
-   self.assertEqual("1.0.0\n", marker.read_text(encoding="utf-8"))
+   self.assertEqual("1.0.0\n", _rt(marker))
    applied = session_start_update_check(lambda: payload, "1.0.0", True)
    self.assertEqual("update confirmed: 1.1.0", applied)
-   self.assertEqual("1.1.0\n", marker.read_text(encoding="utf-8"))
+   self.assertEqual("1.1.0\n", _rt(marker))
    self.assertFalse((root.parent / "outside").exists())
  def test_failed_fetch_does_not_raise_or_change_files(self):
   target = self._version_file("0.4.20261115.5")
@@ -66,16 +66,16 @@ class UpdateCheckTests(unittest.TestCase):
   self.assertEqual("update check failed", status)
   self.assertEqual(before, target.read_bytes())
  def test_session_start_names_the_check_in_lifecycle_and_the_guard(self):
-  text = (references_root(ROOT) / "lifecycle-hooks.md").read_text(encoding="utf-8")
+  text = _rt(references_root(ROOT) / "lifecycle-hooks.md")
   row = next(line for line in text.splitlines() if line.startswith("| `SessionStart` |"))
   self.assertIn("session_start_update_check", row)
-  lifecycle = (hooks_root(ROOT) / "lifecycle.py").read_text(encoding="utf-8")
+  lifecycle = _rt(hooks_root(ROOT) / "lifecycle.py")
   guard = _module_text(hooks_root(ROOT) / "guard.py")
   self.assertIn("session_start_update_check()", lifecycle)
   self.assertNotIn("session_start_update_check(", guard)
  def test_session_start_reports_a_newer_release_without_changing_files(self):
   version_path = ROOT / "VERSION"
-  before = version_path.read_text(encoding="utf-8")
+  before = _rt(version_path)
   environment = {**os.environ, "CHAOS_ENGINE_RELEASE_VERSION": "9.9.9", "CHAOS_ENGINE_STORE_REFRESH": "0", "CHAOS_ENGINE_PROTECTED_CHECKOUTS": str(ROOT), }
   environment.pop("CHAOS_ENGINE_APPLY_UPDATE", None)
   result = subprocess.run(  # nosec B603 - fixed interpreter and hook.
@@ -89,7 +89,7 @@ class UpdateCheckTests(unittest.TestCase):
   self.assertEqual(0, result.returncode, result.stderr)
   self.assertIn("9.9.9", result.stdout)
   self.assertNotIn("update confirmed", result.stdout)
-  self.assertEqual(before, version_path.read_text(encoding="utf-8"))
+  self.assertEqual(before, _rt(version_path))
  def test_daily_update_check_once_per_calendar_day_and_first_prompt(self):
   from runtime.update_check import daily_update_check_once, format_update_offer, update_check_cli
   with _TD() as td:
@@ -137,8 +137,8 @@ class UpdateCheckTests(unittest.TestCase):
    subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.invalid"], check=True)
    subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True)
    (repo / "harness" / "hooks").mkdir(parents=True)
-   (repo / "harness" / "hooks" / "guard.py").write_text("# v1\n", encoding="utf-8")
-   (repo / "README.md").write_text("v1\n", encoding="utf-8")
+   _wt(repo / "harness" / "hooks" / "guard.py", "# v1\n")
+   _wt(repo / "README.md", "v1\n")
    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
    subprocess.run(["git", "-C", str(repo), "commit", "-m", "v1"], check=True, capture_output=True)
    subprocess.run(["git", "-C", str(repo), "push", "-u", "origin", "main"], check=True, capture_output=True)
@@ -146,14 +146,14 @@ class UpdateCheckTests(unittest.TestCase):
     ["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
    ).stdout.strip()
    receipt = base / "user-receipt.json"
-   receipt.write_text(json.dumps({"commit": c1, "source": str(repo)}), encoding="utf-8")
+   _wt(receipt, json.dumps({"commit": c1, "source": str(repo)}))
    self.assertIsNone(payload_freshness_notice(repo, receipt_path=receipt))
-   (repo / "README.md").write_text("v2\n", encoding="utf-8")
+   _wt(repo / "README.md", "v2\n")
    subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True)
    subprocess.run(["git", "-C", str(repo), "commit", "-m", "docs"], check=True, capture_output=True)
    subprocess.run(["git", "-C", str(repo), "push", "origin", "main"], check=True, capture_output=True)
    self.assertIsNone(payload_freshness_notice(repo, receipt_path=receipt))
-   (repo / "harness" / "hooks" / "guard.py").write_text("# v2\n", encoding="utf-8")
+   _wt(repo / "harness" / "hooks" / "guard.py", "# v2\n")
    subprocess.run(["git", "-C", str(repo), "add", "harness/hooks/guard.py"], check=True)
    subprocess.run(["git", "-C", str(repo), "commit", "-m", "hooks v2"], check=True, capture_output=True)
    subprocess.run(["git", "-C", str(repo), "push", "origin", "main"], check=True, capture_output=True)
@@ -164,7 +164,7 @@ class UpdateCheckTests(unittest.TestCase):
    msg = format_payload_reload_notice(info)
    self.assertIn("tool.py upgrade --scope user", msg)
    self.assertIn("never auto-applies", msg)
-   self.assertEqual(c1, json.loads(receipt.read_text(encoding="utf-8"))["commit"])
+   self.assertEqual(c1, json.loads(_rt(receipt))["commit"])
    env = {
     **os.environ,
     "CHAOS_ENGINE_USER_RECEIPT": str(receipt),
@@ -177,10 +177,10 @@ class UpdateCheckTests(unittest.TestCase):
     parsed = json.loads(out.getvalue())
     self.assertIn("tool.py upgrade --scope user", parsed.get("payload_notice", ""))
    missing_rcpt = base / "missing-receipt.json"
-   missing_rcpt.write_text(json.dumps({"commit": "deadbeef" * 5, "source": str(repo)}), encoding="utf-8")
+   _wt(missing_rcpt, json.dumps({"commit": "deadbeef" * 5, "source": str(repo)}))
    self.assertIsNone(payload_freshness_notice(repo, receipt_path=missing_rcpt))
    bad_rcpt = base / "bad-receipt.json"
-   bad_rcpt.write_text(json.dumps({"commit": "--upload-pack=evil", "source": str(repo)}), encoding="utf-8")
+   _wt(bad_rcpt, json.dumps({"commit": "--upload-pack=evil", "source": str(repo)}))
    self.assertIsNone(payload_freshness_notice(repo, receipt_path=bad_rcpt))
    from hooks import lifecycle as lc_mod
    ss_env = {
@@ -197,7 +197,7 @@ class UpdateCheckTests(unittest.TestCase):
   directory = Path(tempfile.mkdtemp())
   self.addCleanup(shutil.rmtree, directory, True)
   path = directory / "VERSION"
-  path.write_text(text + "\n", encoding="utf-8")
+  _wt(path, text + "\n")
   return path
 if __name__ == "__main__":
  unittest.main()

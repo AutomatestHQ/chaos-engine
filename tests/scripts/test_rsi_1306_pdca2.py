@@ -1,6 +1,6 @@
 """Regression tests for #1306 (P0 merge pagination & guard FPs) and #1298 Wave B fixes (R1+R2 hardened)."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt, _wt
 
 import hashlib
 import json
@@ -262,11 +262,11 @@ def test_pre_pr_probes_validate_skills_check_flag_strict(tmp_path: Path) -> None
     brain_cli = load_mod("ce_brain_cli_1306", ROOT / "harness" / "runtime" / "brain_cli.py")
     (tmp_path / "scripts" / "ci").mkdir(parents=True)
     vs = tmp_path / "scripts" / "ci" / "validate_skills.py"
-    vs.write_text("import sys\nif '--help' in sys.argv: print('usage: --check-links'); raise SystemExit(0)\nraise SystemExit(2 if '--check' in sys.argv else 0)\n", encoding="utf-8")
+    _wt(vs, "import sys\nif '--help' in sys.argv: print('usage: --check-links'); raise SystemExit(0)\nraise SystemExit(2 if '--check' in sys.argv else 0)\n")
     assert brain_cli.pre_pr_command(ROOT / "harness", [], lambda _r, a: (tmp_path, []), lambda p: p) == 0
-    vs.write_text("import sys\nif '--help' in sys.argv: print('usage: --check'); raise SystemExit(0)\nraise SystemExit(0 if '--check' in sys.argv else 3)\n", encoding="utf-8")
+    _wt(vs, "import sys\nif '--help' in sys.argv: print('usage: --check'); raise SystemExit(0)\nraise SystemExit(0 if '--check' in sys.argv else 3)\n")
     assert brain_cli.pre_pr_command(ROOT / "harness", [], lambda _r, a: (tmp_path, []), lambda p: p) == 0
-    vs.write_text("import sys\nif '--help' in sys.argv: raise SystemExit(1)\nraise SystemExit(0 if '--check' in sys.argv else 3)\n", encoding="utf-8")
+    _wt(vs, "import sys\nif '--help' in sys.argv: raise SystemExit(1)\nraise SystemExit(0 if '--check' in sys.argv else 3)\n")
     assert brain_cli.pre_pr_command(ROOT / "harness", [], lambda _r, a: (tmp_path, []), lambda p: p) == 0
 
 
@@ -288,7 +288,7 @@ def test_pre_done_bootstrap_c1_linear_install_backup_and_user_layer(tmp_path: Pa
     if hasattr(os, "symlink"):
         data = tmp_path / "data"; (data / "payload").mkdir(parents=True)
         real_dst = tmp_path / "real_dst"; real_dst.mkdir()
-        src = tmp_path / "src"; src.mkdir(); (src / "tool.py").write_text("x=1\n", encoding="utf-8")
+        src = tmp_path / "src"; src.mkdir(); _wt(src / "tool.py", "x=1\n")
         commit = "a" * 40
         (data / "payload" / commit).symlink_to(real_dst)
         with mock.patch.object(ul, "data_dir", return_value=data), mock.patch.object(ul, "probe_user_hooks", return_value={"passed": True}):
@@ -296,7 +296,7 @@ def test_pre_done_bootstrap_c1_linear_install_backup_and_user_layer(tmp_path: Pa
                 ul.install_user_layer(home=tmp_path / "home", project=tmp_path, source=src, commit=commit, hooks=False)
         # Non-dir regular file at payload path refused (R2 #8)
         (data / "payload" / commit).unlink()
-        (data / "payload" / commit).write_text("not a dir", encoding="utf-8")
+        _wt(data / "payload" / commit, "not a dir")
         with mock.patch.object(ul, "data_dir", return_value=data), mock.patch.object(ul, "probe_user_hooks", return_value={"passed": True}):
             with pytest.raises(OSError, match="non-directory"):
                 ul.install_user_layer(home=tmp_path / "home", project=tmp_path, source=src, commit=commit, hooks=False)
@@ -344,20 +344,20 @@ def test_codegraph_utf8_bytes_and_wal_without_shm_refused(tmp_path: Path) -> Non
 
 
 def test_brand_svg_drift_manifest_sha_and_install_tls() -> None:
-    mf = json.loads((ROOT / "docs" / "brand" / "brand-manifest.json").read_text(encoding="utf-8"))
+    mf = json.loads(_rt(ROOT / "docs" / "brand" / "brand-manifest.json"))
     for rel in (
         "docs/brand/lockup-light.svg",
         "docs/brand/lockup-dark.svg",
         "docs/brand/chaosterminal/lockup-light.svg",
         "docs/brand/chaosterminal/lockup-dark.svg",
     ):
-        txt = (ROOT / rel).read_text(encoding="utf-8")
+        txt = _rt(ROOT / rel)
         assert 'transform="translate(40 447)"' in txt and 'translate(0 447)' not in txt, rel
     for rel in (
         "docs/brand/chaoscontrol/lockup-dark.svg",
         "docs/brand/chaoscut/lockup-dark.svg",
     ):
-        txt = (ROOT / rel).read_text(encoding="utf-8")
+        txt = _rt(ROOT / rel)
         assert "on Calm Canvas. Composed beside" not in txt, rel
     checked = 0
     def _check_manifest(obj):
@@ -375,6 +375,6 @@ def test_brand_svg_drift_manifest_sha_and_install_tls() -> None:
                 _check_manifest(v)
     _check_manifest(mf)
     assert checked >= 6
-    inst = (ROOT / "install").read_text(encoding="utf-8")
+    inst = _rt(ROOT / "install")
     assert "--https-only" in inst and "avoid HTTPS downgrade" in inst
     assert subprocess.run(["sh", "-n", str(ROOT / "install")], capture_output=True, text=True, check=False).returncode == 0

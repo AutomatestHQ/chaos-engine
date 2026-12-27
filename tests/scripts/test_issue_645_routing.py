@@ -1,6 +1,7 @@
 """Issue 645 wave 1: epic briefs skip the free rung; post-report fixers are tier high."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod as load
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, load_mod as load, _rt, _wt  # noqa: E402
 import io
 import json
 import sys
@@ -77,32 +78,32 @@ class TestIssue645Routing(unittest.TestCase):
  def test_free_record_of_epic_brief_exits_2(self) -> None:
   with _TD() as temporary:
    root = Path(temporary)
-   (root / ".git").write_text("gitdir: none\n", encoding="utf-8")
+   _wt(root / ".git", "gitdir: none\n")
    brief = root / "brief.md"
-   brief.write_text(BRIEF + "\ncomplexity: epic\n", encoding="utf-8")
+   _wt(brief, BRIEF + "\ncomplexity: epic\n")
    code, err = _record(root, brief, "--rung", "free", "--effort", "high", "--free", "selected")
    self.assertEqual(code, 2)
    self.assertIn("epic-skips-free", err)
  def test_paid_epic_receipt_keeps_skip_reason(self) -> None:
   with _TD() as temporary:
    root = Path(temporary)
-   (root / ".git").write_text("gitdir: none\n", encoding="utf-8")
+   _wt(root / ".git", "gitdir: none\n")
    brief = root / "brief.md"
-   brief.write_text(BRIEF + "\ncomplexity: epic\n", encoding="utf-8")
+   _wt(brief, BRIEF + "\ncomplexity: epic\n")
    code, err = _record(root, brief, "--rung", "paid", "--effort", "low", "--free", "too-complex", "--tier", "cheapest", )
    self.assertEqual(code, 0, err)
-   receipt = json.loads(GATE.receipt_path(root).read_text(encoding="utf-8"))
+   receipt = json.loads(_rt(GATE.receipt_path(root)))
    self.assertEqual(receipt["skip_reason"], "epic-skips-free")
    self.assertEqual(receipt["free"], "too-complex")
  def test_follows_report_overwrites_writer_tier(self) -> None:
   with _TD() as temporary:
    root = Path(temporary)
-   (root / ".git").write_text("gitdir: none\n", encoding="utf-8")
+   _wt(root / ".git", "gitdir: none\n")
    brief = root / "brief.md"
-   brief.write_text(BRIEF, encoding="utf-8")
+   _wt(brief, BRIEF)
    code, err = _record(root, brief, "--rung", "paid", "--effort", "low", "--free", "too-complex", "--tier", "cheapest", "--follows-report", "--writer-tier", "low", )
    self.assertEqual(code, 0, err)
-   receipt = json.loads(GATE.receipt_path(root).read_text(encoding="utf-8"))
+   receipt = json.loads(_rt(GATE.receipt_path(root)))
    self.assertEqual(receipt["writer_tier"], "high")
    self.assertEqual(receipt["escalation_reason"], "follows-adv-or-ci-report")
    self.assertTrue(receipt["follows_report"])
@@ -133,31 +134,31 @@ class TestIssue645Routing(unittest.TestCase):
    ROOT / "harness/references/roles.md",
   )
   for path in files:
-   text = path.read_text(encoding="utf-8")
+   text = _rt(path)
    for token in paragraph_tokens:
     self.assertIn(token, text, path.name)
-  skill_text = (ROOT / "harness/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8")
+  skill_text = _rt(ROOT / "harness/skills/chaos-engine/SKILL.md")
   for token in paragraph_tokens:
    self.assertNotIn(token, skill_text)
   self.assertIn("lowest viable tier", skill_text)
   self.assertIn("### Delegation ladder", skill_text)
   self.assertEqual(skill_text.count("lowest viable tier"), 1)
   self.assertEqual(skill_text.count("### Delegation ladder"), 1)
-  roles = (ROOT / "harness/references/roles.md").read_text(encoding="utf-8")
+  roles = _rt(ROOT / "harness/references/roles.md")
   for token in ("initial-low", "escalated-after-fail", "complex-scope", "never `xhigh`"):
    self.assertIn(token, roles)
-  routing = (ROOT / "harness/runtime/model_routing.py").read_text(encoding="utf-8")
+  routing = _rt(ROOT / "harness/runtime/model_routing.py")
   self.assertIn("adversarial", routing)
   self.assertNotIn("advisory or CI report", routing)
-  workflow = (ROOT / "harness/references/workflows/02-delegation.md").read_text(encoding="utf-8")
+  workflow = _rt(ROOT / "harness/references/workflows/02-delegation.md")
   self.assertIn("epic or high-complexity stall does not try another free model", workflow)
   self.assertIn("non-epic stall may still try another reachable free model", workflow)
  def test_normal_free_brief_still_records(self) -> None:
   with _TD() as temporary:
    root = Path(temporary)
-   (root / ".git").write_text("gitdir: none\n", encoding="utf-8")
+   _wt(root / ".git", "gitdir: none\n")
    brief = root / "brief.md"
-   brief.write_text(BRIEF, encoding="utf-8")
+   _wt(brief, BRIEF)
    code, err = _record(root, brief, "--rung", "free", "--effort", "high", "--free", "selected")
    self.assertEqual(code, 0, err)
 if __name__ == "__main__":

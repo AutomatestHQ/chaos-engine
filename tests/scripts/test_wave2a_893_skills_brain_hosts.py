@@ -10,7 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 import pytest
-from tests.support import load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import load_mod  # noqa: E402
 REPO = Path(__file__).resolve().parents[2]
 HARNESS = REPO / "harness"
 if str(HARNESS) not in sys.path:

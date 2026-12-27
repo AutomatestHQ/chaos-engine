@@ -1,6 +1,6 @@
 """#652: 5-pillar activation and the two-strike Architect escalation gate."""
 from __future__ import annotations
-from tests.support import ROOT, load_nr as _load
+from tests.support import ROOT, load_nr as _load, _mk, _rt, _wt
 import json
 import time
 from pathlib import Path
@@ -9,10 +9,10 @@ RUNTIME = ROOT / "harness" / "runtime"
 PILLARS = ("caveman=ultra", "ponytail=ultra", "graphify", "mempalace", "memory")
 BARE_BRIEF = "goal: ship\nfile scope: a.py\npreserve: behavior\nacceptance: green\ntest command: pytest\nstop: done\n"
 def _project(path: Path) -> Path:
- path.mkdir(parents=True, exist_ok=True)
+ _mk(path)
  skill = path / "skills" / "chaos-engine"
  skill.mkdir(parents=True)
- (skill / "SKILL.md").write_text("x\n", encoding="utf-8")
+ _wt(skill / "SKILL.md", "x\n")
  (path / ".chaos-engine-state").mkdir()
  return path
 def _receipt(root: Path, rung: str, brief: Path) -> None:
@@ -34,7 +34,7 @@ def _receipt(root: Path, rung: str, brief: Path) -> None:
    "escalation_reason": "initial-low",
  }
  path = root / ".chaos-engine-state" / "delegation-receipt.json"
- path.write_text(json.dumps(payload), encoding="utf-8")
+ _wt(path, json.dumps(payload))
 def _assert_pillars(text: str, *, two_strike: bool = False) -> None:
  folded = text.casefold()
  for token in PILLARS:
@@ -48,7 +48,7 @@ def test_session_and_subagent_start_keep_pillars(tmp_path: Path) -> None:
   for with_map, sid in ((False, "s652a"), (True, "s652b")):
    project = _project(tmp_path / f"{event}-{int(with_map)}")
    if with_map:
-    (project / ".chaos-engine-state" / "brain-map.md").write_text("MAP\n" + ("x" * 8000) + "\n", encoding="utf-8")
+    _wt(project / ".chaos-engine-state" / "brain-map.md", "MAP\n" + ("x" * 8000) + "\n")
    text = life.session_start_context("tok", "activation", session_id=sid, project=project, hook_event=event)
    _assert_pillars(text)
    assert len(text.encode("utf-8")) <= life.SESSION_START_MAX_BYTES
@@ -63,9 +63,9 @@ def test_dispatches_stamp_every_subagent_brief(tmp_path: Path) -> None:
  gate = _load("ce_gate_652", HOOKS / "delegation_gate.py")
  direct = _project(tmp_path / "direct")
  brief = direct / "brief.md"
- brief.write_text("ship the parser\n", encoding="utf-8")
+ _wt(brief, "ship the parser\n")
  gate._stamp_companion_brief({"brief": brief.as_posix()})
- _assert_pillars(brief.read_text(encoding="utf-8"), two_strike=True)
+ _assert_pillars(_rt(brief), two_strike=True)
  cases = (
    ("host-writer", "paid", "Task", {"prompt": "implement the parser\n{brief}"}, ()),
    ("fixer", "paid", "Task", {"prompt": "fix the parser\n{brief}"}, ()),
@@ -75,14 +75,14 @@ def test_dispatches_stamp_every_subagent_brief(tmp_path: Path) -> None:
  for name, rung, tool, tool_input, commands in cases:
   root = _project(tmp_path / name)
   path = root / "brief.md"
-  path.write_text(BARE_BRIEF, encoding="utf-8")
+  _wt(path, BARE_BRIEF)
   if rung:
    _receipt(root, rung, path)
   rendered_input = {key: value.format(brief=path.resolve().as_posix()) if isinstance(value, str) else value for key, value in tool_input.items()}
   rendered_commands = tuple(item.format(brief=path.resolve().as_posix()) for item in commands)
   reason = gate.writer_block(tool, rendered_input, rendered_commands, root, now=time.time())
   assert reason is None, (name, reason)
-  _assert_pillars(path.read_text(encoding="utf-8"), two_strike=True)
+  _assert_pillars(_rt(path), two_strike=True)
 def test_inline_prompt_without_pillars_is_blocked(tmp_path: Path) -> None:
  gate = _load("ce_gate_652b", HOOKS / "delegation_gate.py")
  root = _project(tmp_path / "inline")
@@ -103,7 +103,7 @@ def test_inline_prompt_without_pillars_is_blocked(tmp_path: Path) -> None:
    "writer_tier": "low",
    "escalation_reason": "initial-low",
  }
- (root / ".chaos-engine-state" / "delegation-receipt.json").write_text(json.dumps(payload), encoding="utf-8")
+ _wt(root / ".chaos-engine-state" / "delegation-receipt.json", json.dumps(payload))
  bare = gate.writer_block("Task", {"prompt": "implement the fix"}, (), root, now=moment)
  assert bare and "essential pillars" in bare.casefold()
  stamped = "implement the fix\n" + gate.ESSENTIAL_SUBAGENT_PILLARS
@@ -157,8 +157,8 @@ def test_two_strike_locks_edits_until_replan(tmp_path: Path) -> None:
  assert intake.write_block("Bash", project, sid, commands=(tool_receipt,)) == ""
  tool_sneak = "python3 .chaos-engine/tool.py reflection receipt --session-id e2e652\ngit commit -m fix"
  assert "architect replan" in intake.write_block("Bash", project, sid, commands=(tool_sneak,))
- guard = (HOOKS / "guard_parts" / "03.py").read_text(encoding="utf-8")
- post = (HOOKS / "guard_parts" / "02.py").read_text(encoding="utf-8")
+ guard = _rt(HOOKS / "guard_parts" / "03.py")
+ post = _rt(HOOKS / "guard_parts" / "02.py")
  assert "architect.write_block(" in guard
  assert "note_verification_failure" in post and "additionalContext" in post
  assert esc.main(["replan", "--rca", "   ", "--session", sid, "--project", str(project)]) == 2
@@ -379,16 +379,16 @@ def test_parallel_edit_enoent_and_windows_diagnostics_1219(tmp_path: Path) -> No
    '{"approved_by":"owner","session_id":"s1219","action":"upgrade","expires_at":Infinity}',
    json.dumps({"approved_by": "owner", "session_id": sid, "action": "upgrade", "expires_at": time.time() - 5}),
  ):
-  marker.write_text(bad_body, encoding="utf-8")
+  _wt(marker, bad_body)
   _os.chmod(marker, 0o600)
   assert "architect replan" in intake.write_block("Bash", project, sid, commands=("py -3 .chaos-engine/tool.py upgrade --yes",)), bad_body
- marker.write_text(json.dumps({"approved_by": "owner", "session_id": sid, "action": "upgrade", "expires_at": time.time() + 300}), encoding="utf-8")
+ _wt(marker, json.dumps({"approved_by": "owner", "session_id": sid, "action": "upgrade", "expires_at": time.time() + 300}))
  _os.chmod(marker, 0o600)
  assert intake.write_block("Bash", project, sid, commands=("py -3 .chaos-engine/tool.py upgrade --source /tmp/ce-wt --yes",)) == ""
  assert "architect replan" in intake.write_block("Bash", project, sid, commands=("py -3 /tmp/tool.py upgrade --yes",))
  marker.unlink()
  outside = tmp_path / "outside-approved"
- outside.write_text(json.dumps({"approved_by": "owner", "session_id": sid, "action": "upgrade", "expires_at": time.time() + 300}), encoding="utf-8")
+ _wt(outside, json.dumps({"approved_by": "owner", "session_id": sid, "action": "upgrade", "expires_at": time.time() + 300}))
  marker.symlink_to(outside)
  assert "architect replan" in intake.write_block("Bash", project, sid, commands=("py -3 .chaos-engine/tool.py upgrade --yes",))
  marker.unlink()

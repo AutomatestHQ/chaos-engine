@@ -3,11 +3,10 @@ Issue #73: a linked worktree was denied ``git push origin HEAD:<its-branch>``
 because rev-parse ran in the hook root, which was still on ``main``.
 """
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _wt
 import os
 import shlex
 import subprocess # nosec B404 - git init and worktree add on a temp fixture.
-import tempfile
 import unittest
 from pathlib import Path
 from runtime.repo_layout import rules_root # noqa: E402
@@ -24,14 +23,14 @@ text=True,
 )
 class HeadPushWorktreeTest(unittest.TestCase):
  def setUp(self):
-  self.temporary=tempfile.TemporaryDirectory()
+  self.temporary=_TD()
   self.addCleanup(self.temporary.cleanup)
   self.addCleanup(os.chdir,Path.cwd())
   self.hook=Path(self.temporary.name)/"hook"
   self.hook.mkdir()
   git(self.hook,"init","-q","-b","main")
   readme=self.hook/"README"
-  readme.write_text("x\n",encoding="utf-8")
+  _wt(readme, "x\n")
   git(self.hook,"add","README")
   git(self.hook,"commit","-q","-m","init")
   self.work=Path(self.temporary.name)/"wt"
@@ -84,7 +83,7 @@ class HeadPushWorktreeTest(unittest.TestCase):
  def test_detached_worktree_symbolic_head_feature_push(self):
   detached_wt=Path(self.temporary.name)/"detached_wt"
   git(self.hook,"worktree","add","-q","--detach",str(detached_wt),"HEAD")
-  (detached_wt/"DETACHED").write_text("detached\n",encoding="utf-8")
+  _wt(detached_wt/"DETACHED", "detached\n")
   git(detached_wt,"add","DETACHED")
   git(detached_wt,"commit","-q","-m","detached commit")
   detached_q=shlex.quote(str(detached_wt))
@@ -97,7 +96,7 @@ cwd=detached_wt,check=True,capture_output=True,text=True,
 )
   detached_sha=result.stdout.strip()
   os.chdir(self.hook)
-  (self.hook/"AHEAD").write_text("ahead\n",encoding="utf-8")
+  _wt(self.hook/"AHEAD", "ahead\n")
   git(self.hook,"add","AHEAD")
   git(self.hook,"commit","-q","-m","ahead commit")
   ahead_sha=subprocess.run( # nosec B603 B607 - fixed git argv on a temp fixture.
@@ -114,7 +113,7 @@ class OutputSecretProjectRootTest(unittest.TestCase):
   boundary=load_boundary()
   with _TD()as temporary:
    project=Path(temporary)
-   (project/"browserstack.yml").write_text("user: projectonlysecret\n",encoding="utf-8")
+   _wt(project/"browserstack.yml", "user: projectonlysecret\n")
    blocked=boundary.output_secret_block({"stdout":"saw projectonlysecret in the log\n","exit_code":0},project,)
    empty=project/"empty"
    empty.mkdir()

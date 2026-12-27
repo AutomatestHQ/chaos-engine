@@ -1,6 +1,6 @@
 """#6518: runs emit OpenTelemetry GenAI invoke_agent and execute_tool spans."""
 from __future__ import annotations
-from tests.support import _TD, load_path_nr as load, references_root, runtime_root
+from tests.support import _TD, load_path_nr as load, references_root, runtime_root, _rt, _wt
 import contextlib
 import io
 import json
@@ -14,7 +14,7 @@ class GenAISpansTest(unittest.TestCase):
     def _project(self, tmp: str) -> pathlib.Path:
         project = pathlib.Path(tmp)
         (project / ".chaos-engine").mkdir()
-        (project / ".chaos-engine" / "install.py").write_text("# probe\n", encoding="utf-8")
+        _wt(project / ".chaos-engine" / "install.py", "# probe\n")
         return project
     def _cli(self, argv: list[str]):
         buffer = io.StringIO()
@@ -24,10 +24,10 @@ class GenAISpansTest(unittest.TestCase):
         return json.loads(buffer.getvalue())
     def test_reference_and_permanent_rule(self):
         refs = references_root(ROOT)
-        text = (refs / "harness-learn.md").read_text(encoding="utf-8")
+        text = _rt(refs / "harness-learn.md")
         self.assertIn("gen-ai-agent-spans", text)
         self.assertIn("reg-genai-spans-6518", text)
-        permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
+        permanent = _rt(refs / "permanent-rules.md")
         self.assertIn("harness-learn.md#opentelemetry-genai-agent-spans", permanent)
     def test_emit_links_a_tool_span_to_the_agent_span(self):
         with _TD() as tmp:
@@ -35,7 +35,7 @@ class GenAISpansTest(unittest.TestCase):
             base = ["--project", str(project)]
             manifest = str(ROOT / "evals/harness-suite/manifest.json")
             closed = pathlib.Path(tmp) / "closed.json"
-            closed.write_text('{"tasks": []}\n', encoding="utf-8")
+            _wt(closed, '{"tasks": []}\n')
             with self.assertRaises(ValueError):
                 self.mod.emit_span(self.mod.INVOKE_AGENT, "local", agent="runner", project=project, eval_manifest=closed, )
             agent = self._cli(["emit", "--operation", self.mod.INVOKE_AGENT, "--provider", "local", "--agent", "runner", "--eval-manifest", manifest, *base, ])

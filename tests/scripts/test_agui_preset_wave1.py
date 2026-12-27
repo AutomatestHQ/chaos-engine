@@ -1,6 +1,6 @@
 """Offline tests for AG-UI 1.0/1.1 (#1050), TurnCoordinator (#1051) & preset_probe (#1091)."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _rt
 import json, pytest, sys, tracemalloc
 from pathlib import Path
 from runtime import agui_stream as ag, preset_probe
@@ -67,10 +67,10 @@ def test_turn_coordinator_1051_and_preset_probe_1091(tmp_path: Path) -> None:
  persist = tmp_path / "preset.json"
  fb = {"engine": "cpu", "threads": 4}
  ok = preset_probe.validate_preset_in_subprocess(fb, fallback=None, persist_path=persist)
- assert ok["ok"] is True and json.loads(persist.read_text(encoding="utf-8")) == fb
+ assert ok["ok"] is True and json.loads(_rt(persist)) == fb
  bad = preset_probe.validate_preset_in_subprocess({"engine": "cpu", "threads": -5}, fallback=fb, persist_path=persist)
  assert bad["ok"] is False and bad["preserved_fallback"] is True and bad["active"] == fb
- assert json.loads(persist.read_text(encoding="utf-8")) == fb
+ assert json.loads(_rt(persist)) == fb
 def test_r1_agui_and_preset_probe_regressions(tmp_path: Path) -> None:
  import threading
  with pytest.raises(ValueError):

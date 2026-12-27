@@ -1,6 +1,6 @@
 """Companion intensity and vendored pin commits follow the canonical sources."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_nr as _load
+from tests.support import ROOT, _TD, load_nr as _load, _rt, _wt
 import json
 import os
 import shutil
@@ -14,14 +14,14 @@ class VendorPinCommitTest(unittest.TestCase):
         hosts = _load("hosts_latest_stable_pins", runtime_root(SOURCE) / "hosts.py")
         images = hosts.companion_plugin_images()
         for name, attribute in (("caveman", "CAVEMAN_UPSTREAM_COMMIT"), ("ponytail", "PONYTAIL_UPSTREAM_COMMIT"), ("icm-architect", "ICM_ARCHITECT_UPSTREAM_COMMIT"), ):
-            pin = json.loads((vendor_root(SOURCE) / name / "PIN.json").read_text(encoding="utf-8"))
+            pin = json.loads(_rt(vendor_root(SOURCE) / name / "PIN.json"))
             with self.subTest(vendor=name):
                 self.assertEqual(pin["commit"], getattr(hosts, attribute))
                 upstream = images[f"plugins/{name}/UPSTREAM.md"].decode("utf-8")
                 self.assertIn(f"`{pin['commit']}`", upstream)
     def test_pin_loader_follows_a_mutated_copy(self):
         hosts = _load("hosts_latest_stable_pins_copy", runtime_root(SOURCE) / "hosts.py")
-        original = json.loads((vendor_root(SOURCE) / "caveman/PIN.json").read_text(encoding="utf-8"))
+        original = json.loads(_rt(vendor_root(SOURCE) / "caveman/PIN.json"))
         mutated = dict(original)
         replacement = "b" if not str(original["commit"]).startswith("b") else "c"
         mutated["commit"] = replacement + str(original["commit"])[1:]
@@ -29,7 +29,7 @@ class VendorPinCommitTest(unittest.TestCase):
         with _TD() as temporary:
             vendor = Path(temporary) / "vendor" / "caveman"
             vendor.mkdir(parents=True)
-            (vendor / "PIN.json").write_text(json.dumps(mutated), encoding="utf-8")
+            _wt(vendor / "PIN.json", json.dumps(mutated))
             self.assertEqual(mutated["commit"], hosts._vendor_pin_commit("caveman", root=Path(temporary)))
 @unittest.skipIf(shutil.which("node") is None, "node is required for companion mode resolvers")
 class CompanionProjectModeTest(unittest.TestCase):
@@ -96,7 +96,7 @@ process.stdout.write(lines.join('\n') + '\n');
             home = root / "home"
             marker = project / "chaos-engine/skills/chaos-engine/SKILL.md"
             marker.parent.mkdir(parents=True)
-            marker.write_text("# ChaosEngine\n", encoding="utf-8")
+            _wt(marker, "# ChaosEngine\n")
             empty.mkdir()
             home.mkdir()
             env = os.environ.copy()

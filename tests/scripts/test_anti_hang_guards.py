@@ -4,7 +4,8 @@ import io, json, os, subprocess, sys, threading, time
 from pathlib import Path
 from unittest import mock
 import pytest
-from tests.support import load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import load_mod, _rt, _wt  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 for p in (str(ROOT), str(HARNESS)):
@@ -69,11 +70,11 @@ def test_ce_cmd_bound_matrix_all_hosts(host: str, tool: str, bound: dict) -> Non
  assert _check_w2(host, tool, {}, "Start-Job { mvn test } | Wait-Job -Timeout 60") == ""
 def test_hookless_guidance_and_verify_turn_alert(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
  assert "tool.py run" in bot_paste.BLOCK and "tool.py agents status" in bot_paste.BLOCK
- assert "tool.py run" in (HARNESS / "references" / "bot-entry.md").read_text(encoding="utf-8")
+ assert "tool.py run" in _rt(HARNESS / "references" / "bot-entry.md")
  assert "verify-turn --host aider" in aider_host.render_aider_conf()
  liveness.record_heartbeat(tmp_path, "stale-bot", host="openbot", in_flight_tool="run", cmd_preview="hang", now=10.0)
  fix = tmp_path / "fix.json"
- fix.write_text(json.dumps({"entry": True, "retrieve": True, "gates": ["pre-done", "ethics-check"], "root": str(tmp_path)}), encoding="utf-8")
+ _wt(fix, json.dumps({"entry": True, "retrieve": True, "gates": ["pre-done", "ethics-check"], "root": str(tmp_path)}))
  assert verify_turn.main(["--fixture", str(fix)]) == 0
  out = capsys.readouterr().out
  assert "verify-turn: PASS" in out and "[ce-stall-alert]" in out and "stale-bot" in out
@@ -92,7 +93,7 @@ def test_bounded_exec_timeout_kills_group_and_idle_timeout(tmp_path: Path) -> No
  assert res.returncode == 124
  assert "status=timeout" in res.stderr and "killed_pgid=" in res.stderr and "last_output_tail=" in res.stderr
  assert pid_file.is_file()
- gc_pid = int(pid_file.read_text(encoding="utf-8").strip())
+ gc_pid = int(_rt(pid_file).strip())
  poll_ev = threading.Event()
  deadline = time.monotonic() + 2.0
  while time.monotonic() < deadline and proc_utils.pid_alive(gc_pid):
@@ -140,7 +141,7 @@ def test_liveness_safety_and_reap_ownership(tmp_path: Path) -> None:
  p2 = tmp_path / "ok"
  p2.mkdir()
  liveness.record_heartbeat(p2, "child-1", parent_session_id="par", role="impl", host="codex", in_flight_tool="exec_command", cmd_preview="npm test", now=100.0)
- (liveness.sessions_dir(p2) / "bad.liveness.json").write_text('{"last_event_at":NaN}', encoding="utf-8")
+ _wt(liveness.sessions_dir(p2) / "bad.liveness.json", '{"last_event_at":NaN}')
  alerts = liveness.stall_alerts(p2, stale_seconds=60.0, exclude_session="par", now=200.0)
  assert len(alerts) == 1 and "[ce-stall-alert]" in alerts[0] and "child-1" in alerts[0]
  ro = tmp_path / "ro"
@@ -320,7 +321,7 @@ def test_round2_subagent_event_alerts_cooldown_and_sigterm(tmp_path: Path) -> No
   while time.monotonic() < dl and not pid_file.is_file():
    ev.wait(0.05)
   assert pid_file.is_file()
-  gc_pid = int(pid_file.read_text(encoding="utf-8").strip())
+  gc_pid = int(_rt(pid_file).strip())
   proc.send_signal(_sig.SIGTERM)
   assert proc.wait(timeout=5) == 143
   dl2 = time.monotonic() + 2.0

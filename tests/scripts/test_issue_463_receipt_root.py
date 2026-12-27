@@ -1,6 +1,6 @@
 """Issue 463: the edit gate reads the edited file's project-root receipt."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import json
 import unittest
 from pathlib import Path
@@ -23,10 +23,10 @@ GATE = load_gate()
 def mark_project(path: Path) -> None:
     skill = path / "skills" / "chaos-engine"
     skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text("x", encoding="utf-8")
+    _wt(skill / "SKILL.md", "x")
 def write_brief(path: Path) -> Path:
     brief = path / "brief.md"
-    brief.write_text(BRIEF, encoding="utf-8")
+    _wt(brief, BRIEF)
     return brief
 def record(root: Path, rung: str, brief: Path | None = None) -> None:
     argv = ["record", "--root", str(root), "--rung", rung, "--effort", "high" if rung == "free" else "low", "--free", "selected" if rung == "free" else "not-applicable", "--why", "issue 463 receipt root", ]
@@ -46,8 +46,8 @@ class ReceiptRootIssue463Tests(unittest.TestCase):
             mark_project(worktree)
             record(session, "free", write_brief(session))
             record(worktree, "direct")
-            session_payload = json.loads((session / RECEIPT).read_text(encoding="utf-8"))
-            worktree_payload = json.loads((worktree / RECEIPT).read_text(encoding="utf-8"))
+            session_payload = json.loads(_rt(session / RECEIPT))
+            worktree_payload = json.loads(_rt(worktree / RECEIPT))
             self.assertEqual(session_payload["rung"], "free")
             self.assertEqual(worktree_payload["rung"], "direct")
             self.assertEqual(session_payload["root"], session.resolve().as_posix())
@@ -97,7 +97,7 @@ class ReceiptRootIssue463Tests(unittest.TestCase):
                 start = at + 7
             return bool(sites) and all("--root <worktree>" in line[max(0, a - 40):a] for a in sites)
         for path in (references_root(ROOT) / "execution-workflows.md", ROOT / "docs/guides/local-agency.md", skills_root(ROOT) / "local-agency/SKILL.md"):
-            text = execution_workflows_corpus(ROOT) if path.name == "execution-workflows.md" else path.read_text(encoding="utf-8")
+            text = execution_workflows_corpus(ROOT) if path.name == "execution-workflows.md" else _rt(path)
             hits = [line for line in text.splitlines() if "--rung " in line]
             self.assertGreaterEqual(sum(line.count("--rung ") for line in hits), 2, path.name)
             for line in hits:

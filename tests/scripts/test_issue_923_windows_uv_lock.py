@@ -1,6 +1,7 @@
 """Issue #923: recover cleanly when Windows uv.exe is locked in use during upgrade."""
 from __future__ import annotations
-from tests.support import _TD, load_mod, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import _TD, load_mod, runtime_root, _rt, _wt  # noqa: E402
 import contextlib
 import io
 import json
@@ -90,12 +91,12 @@ provider=None,
    install_dir.mkdir(parents=True)
    uv_exe=install_dir/"uv.exe"
    uvx_exe=install_dir/"uvx.exe"
-   uv_exe.write_text("old-uv",encoding="utf-8")
-   uvx_exe.write_text("old-uvx",encoding="utf-8")
+   _wt(uv_exe, "old-uv")
+   _wt(uvx_exe, "old-uvx")
    stale_leftover=install_dir/"uv.exe.ce-stale-999-deadbeef"
-   stale_leftover.write_text("old-stale",encoding="utf-8")
+   _wt(stale_leftover, "old-stale")
    unrelated=install_dir/"other-tool.exe"
-   unrelated.write_text("keep-me",encoding="utf-8")
+   _wt(unrelated, "keep-me")
    attempts={"count":0}
    def runner(command,**_kwargs):
     attempts["count"]+=1
@@ -110,8 +111,8 @@ f"The process cannot access the file '{uv_exe}' because it is being used by anot
 )
     self.assertFalse(uv_exe.exists())
     self.assertFalse(uvx_exe.exists())
-    uv_exe.write_text("new-uv-0.13.16",encoding="utf-8")
-    uvx_exe.write_text("new-uvx-0.13.16",encoding="utf-8")
+    _wt(uv_exe, "new-uv-0.13.16")
+    _wt(uvx_exe, "new-uvx-0.13.16")
     return SimpleNamespace(returncode=0,stdout="ok",stderr="")
    real_unlink=Path.unlink
    def unlink_with_locked_backup(path_self:Path,missing_ok:bool=False):
@@ -131,8 +132,8 @@ commands=commands,
 which=lambda name,path=None:str(uv_exe)if name=="uv" else None,
 )
    self.assertEqual(2,attempts["count"])
-   self.assertEqual("new-uv-0.13.16",uv_exe.read_text(encoding="utf-8"))
-   self.assertEqual("keep-me",unrelated.read_text(encoding="utf-8"))
+   self.assertEqual("new-uv-0.13.16",_rt(uv_exe))
+   self.assertEqual("keep-me",_rt(unrelated))
    self.assertFalse(stale_leftover.exists())
  def test_partial_rename_aside_rolls_back_all_moved_binaries(self):
   with _TD()as tmp:
@@ -141,8 +142,8 @@ which=lambda name,path=None:str(uv_exe)if name=="uv" else None,
    install_dir.mkdir(parents=True)
    uv_exe=install_dir/"uv.exe"
    uvx_exe=install_dir/"uvx.exe"
-   uv_exe.write_text("old-uv",encoding="utf-8")
-   uvx_exe.write_text("old-uvx",encoding="utf-8")
+   _wt(uv_exe, "old-uv")
+   _wt(uvx_exe, "old-uvx")
    real_replace=Path.replace
    def replace_fail_on_uvx(path_self:Path,target:Path):
     if path_self==uvx_exe:
@@ -151,14 +152,14 @@ which=lambda name,path=None:str(uv_exe)if name=="uv" else None,
    with mock.patch.object(Path,"replace",replace_fail_on_uvx):
     renamed=self.module._rename_aside_windows_uv_binaries(install_dir)
    self.assertEqual([],renamed)
-   self.assertEqual("old-uv",uv_exe.read_text(encoding="utf-8"))
-   self.assertEqual("old-uvx",uvx_exe.read_text(encoding="utf-8"))
+   self.assertEqual("old-uv",_rt(uv_exe))
+   self.assertEqual("old-uvx",_rt(uvx_exe))
    self.assertEqual([],list(install_dir.glob("*.ce-stale-*")))
  def test_symlinks_are_untouched_by_rename_aside_and_stale_cleanup(self):
   with _TD()as tmp:
    install_dir=Path(tmp)
    target=install_dir/"real-target.exe"
-   target.write_text("target",encoding="utf-8")
+   _wt(target, "target")
    uv_link=install_dir/"uv.exe"
    stale_link=install_dir/"uv.exe.ce-stale-123"
    try:
@@ -177,8 +178,8 @@ which=lambda name,path=None:str(uv_exe)if name=="uv" else None,
    install_dir.mkdir(parents=True)
    uv_exe=install_dir/"uv.exe"
    uvx_exe=install_dir/"uvx.exe"
-   uv_exe.write_text("old-uv",encoding="utf-8")
-   uvx_exe.write_text("old-uvx",encoding="utf-8")
+   _wt(uv_exe, "old-uv")
+   _wt(uvx_exe, "old-uvx")
    attempts={"count":0}
    def runner(command,**_kwargs):
     attempts["count"]+=1
@@ -194,15 +195,15 @@ stderr=f"The process cannot access the file '{uv_exe}' because it is being used 
    local={"uv":{"healthy":True,"version":"0.13.15"}}
    with self.assertRaisesRegex(self.module._AccountCommandError,"404 Not Found"):
     self._run_prereqs(home=home,runner=runner,local=local,actions=actions,commands=commands)
-   self.assertEqual("old-uv",uv_exe.read_text(encoding="utf-8"))
-   self.assertEqual("old-uvx",uvx_exe.read_text(encoding="utf-8"))
+   self.assertEqual("old-uv",_rt(uv_exe))
+   self.assertEqual("old-uvx",_rt(uvx_exe))
  def test_rename_aside_restores_original_binaries_if_retry_times_out(self):
   with _TD()as tmp:
    home=Path(tmp)
    install_dir=home/".local"/"bin"
    install_dir.mkdir(parents=True)
    uv_exe=install_dir/"uv.exe"
-   uv_exe.write_text("old-uv",encoding="utf-8")
+   _wt(uv_exe, "old-uv")
    attempts={"count":0}
    def runner(command,**_kwargs):
     attempts["count"]+=1
@@ -218,14 +219,14 @@ stderr=f"The process cannot access the file '{uv_exe}' because it is being used 
    local={"uv":{"healthy":True,"version":"0.13.15"}}
    with self.assertRaises(subprocess.TimeoutExpired):
     self._run_prereqs(home=home,runner=runner,local=local,actions=actions,commands=commands)
-   self.assertEqual("old-uv",uv_exe.read_text(encoding="utf-8"))
+   self.assertEqual("old-uv",_rt(uv_exe))
  def test_retry_hits_second_lock_then_falls_back_to_reusing_healthy_uv(self):
   with _TD()as tmp:
    home=Path(tmp)
    install_dir=home/".local"/"bin"
    install_dir.mkdir(parents=True)
    uv_exe=install_dir/"uv.exe"
-   uv_exe.write_text("old-uv",encoding="utf-8")
+   _wt(uv_exe, "old-uv")
    attempts={"count":0}
    def runner(command,**_kwargs):
     attempts["count"]+=1
@@ -246,7 +247,7 @@ home=home,runner=runner,local=local,actions=actions,commands=commands
    self.assertEqual("reused",actions["uv"]["action"])
    self.assertEqual("executable-in-use",actions["uv"]["upgradeDeferredReason"])
    self.assertEqual(str(uv_exe),bound_commands["uv"])
-   self.assertEqual("old-uv",uv_exe.read_text(encoding="utf-8"))
+   self.assertEqual("old-uv",_rt(uv_exe))
    self.assertIn("reusing healthy uv 0.13.15",stderr_buf.getvalue())
  def test_raw_winerror_32_oserror_triggers_healthy_reuse_fallback(self):
   with _TD()as tmp:
@@ -254,7 +255,7 @@ home=home,runner=runner,local=local,actions=actions,commands=commands
    install_dir=home/".local"/"bin"
    install_dir.mkdir(parents=True)
    uv_exe=install_dir/"uv.exe"
-   uv_exe.write_text("old-uv",encoding="utf-8")
+   _wt(uv_exe, "old-uv")
    def runner(command,**_kwargs):
     err=OSError(32,"sharing violation")
     err.winerror=32 # type: ignore[attr-defined]
@@ -273,7 +274,7 @@ home=home,runner=runner,local=local,actions=actions,commands=commands
    install_dir=home/".local"/"bin"
    install_dir.mkdir(parents=True)
    uv_exe=install_dir/"uv.exe"
-   uv_exe.write_text("broken-uv",encoding="utf-8")
+   _wt(uv_exe, "broken-uv")
    def runner(command,**_kwargs):
     return SimpleNamespace(
 returncode=1,
@@ -296,7 +297,7 @@ stderr=f"The process cannot access the file '{uv_exe}' because it is being used 
    install_dir=home/".local"/"bin"
    install_dir.mkdir(parents=True)
    uv_exe=install_dir/"uv.exe"
-   uv_exe.write_text("old-uv",encoding="utf-8")
+   _wt(uv_exe, "old-uv")
    attempts={"count":0}
    def runner(command,**_kwargs):
     attempts["count"]+=1
@@ -337,8 +338,8 @@ selected_system="linux",
    install_dir=home/".local"/"bin"
    install_dir.mkdir(parents=True)
    uv_exe=install_dir/"uv.exe"
-   uv_exe.write_text("old-uv",encoding="utf-8")
-   specification=json.loads(SPECIFICATION.read_text(encoding="utf-8"))
+   _wt(uv_exe, "old-uv")
+   specification=json.loads(_rt(SPECIFICATION))
    healthy_local={
 name:{
 "healthy":True,

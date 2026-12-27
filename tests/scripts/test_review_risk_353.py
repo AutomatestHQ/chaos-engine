@@ -1,6 +1,7 @@
 """Risk tier for money, auth, and secrets paths (#353)."""
 from __future__ import annotations
-from tests.support import ROOT, references_root, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, references_root, runtime_root, _rt  # noqa: E402
 import sys
 sys.path.insert(0, str(runtime_root(ROOT)))
 import review_packet  # noqa: E402
@@ -43,5 +44,5 @@ def test_old_floor_holds_when_nothing_sensitive_matches():
     assert review_packet.required_reviews(public_contract=True) == 2
     small = review_packet.budget(files=1, lines=12)
     assert small["min"] == 1 and small["max"] == 1
-    text = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")
+    text = _rt(references_root(ROOT) / "delivery-cycle.md")
     assert "money" in text and "auth" in text and "secrets" in text

@@ -1,6 +1,6 @@
 """Issue 456: an owner stop ends the session and is not nudged back into work."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _rt
 from hooks._part_loader import load_module as _load_mod
 import json
 from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
@@ -102,8 +102,8 @@ def test_nudge_without_stop_or_follow_up_still_schedules():
 def test_owner_finish_marker_stays_and_ledger_delegates_the_stop(tmp_path):
     ledger = _load("task_ledger_456", "runtime/task_ledger.py")
     path = ledger.write_owner_finish_goal(tmp_path, active=True, source="/goal")
-    assert json.loads(path.read_text(encoding="utf-8")) == {"active": True, "source": "/goal"}
+    assert json.loads(_rt(path)) == {"active": True, "source": "/goal"}
     result = ledger.next_implementation_step(["end the session"], [{"id": "c1", "branch": "ChaosEngine/c1"}], )
     assert result["action"] == "stop"
     assert "branch" not in result
-    assert json.loads(path.read_text(encoding="utf-8")) == {"active": True, "source": "/goal"}
+    assert json.loads(_rt(path)) == {"active": True, "source": "/goal"}

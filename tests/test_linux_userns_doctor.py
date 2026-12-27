@@ -1,6 +1,7 @@
 """Tests for Ubuntu 24.04 AppArmor userns sandbox doctor (#1174)."""
 from __future__ import annotations
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _wt  # noqa: E402
 import sys
 import unittest
 from pathlib import Path
@@ -17,9 +18,9 @@ class LinuxUsernsDoctorTests(unittest.TestCase):
    clone_ctl=root/"unprivileged_userns_clone"
    profile=root/"chaos-bwrap"
    loaded=root/"profiles"
-   sysctl.write_text("1\n",encoding="utf-8")
-   clone_ctl.write_text("1\n",encoding="utf-8")
-   loaded.write_text("usr.bin.firefox (enforce)\n",encoding="utf-8")
+   _wt(sysctl, "1\n")
+   _wt(clone_ctl, "1\n")
+   _wt(loaded, "usr.bin.firefox (enforce)\n")
    rep=diagnose_linux_userns(
 os_name="Linux",
 sysctl_path=sysctl,
@@ -40,10 +41,10 @@ which_fn=self._which,
    clone_ctl=root/"unprivileged_userns_clone"
    profile=root/"chaos-bwrap"
    loaded=root/"profiles"
-   sysctl.write_text("1\n",encoding="utf-8")
-   clone_ctl.write_text("1\n",encoding="utf-8")
-   profile.write_text(render_apparmor_profile(),encoding="utf-8")
-   loaded.write_text("chaos-bwrap (unconfined)\n",encoding="utf-8")
+   _wt(sysctl, "1\n")
+   _wt(clone_ctl, "1\n")
+   _wt(profile, render_apparmor_profile())
+   _wt(loaded, "chaos-bwrap (unconfined)\n")
    rep=diagnose_linux_userns(
 os_name="Linux",
 sysctl_path=sysctl,
@@ -71,7 +72,7 @@ which_fn=lambda _n:None,
    self.assertEqual("missing_runtime",missing.status)
    self.assertFalse(missing.allow_unsandboxed_fallback)
    clone_ctl=root/"unprivileged_userns_clone"
-   clone_ctl.write_text("0\n",encoding="utf-8")
+   _wt(clone_ctl, "0\n")
    blocked=diagnose_linux_userns(
 os_name="Linux",
 sysctl_path=root/"none",

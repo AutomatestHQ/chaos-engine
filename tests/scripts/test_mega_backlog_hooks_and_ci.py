@@ -1,6 +1,7 @@
 """Regression tests for mega backlog delivery (#859, #863, #864, #865, #867, #868)."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS, ROOT, _TD, _mk, _wt  # noqa: E402
 import contextlib
 import io
 import json
@@ -22,11 +23,11 @@ HYG=_load("ce_hyg_mega_test",ROOT/"scripts"/"ci"/"check_repo_hygiene.py")
 EVAL_SUITE=_load("ce_eval_suite_mega_test",ROOT/"scripts"/"ci"/"chaos_engine_harness_eval_suite.py")
 class MegaBacklogHooksAndCITests(unittest.TestCase):
  def _git_repo(self,path:Path,branch:str="ChaosEngine/demo-branch")->Path:
-  path.mkdir(parents=True,exist_ok=True)
+  _mk(path)
   subprocess.run(["git","init","-q","-b",branch,str(path)],check=True)
   subprocess.run(["git","-C",str(path),"config","user.email","t@example.invalid"],check=True)
   subprocess.run(["git","-C",str(path),"config","user.name","Test"],check=True)
-  (path/"README.md").write_text("# demo\n",encoding="utf-8")
+  _wt(path/"README.md", "# demo\n")
   subprocess.run(["git","-C",str(path),"add","README.md"],check=True)
   subprocess.run(["git","-C",str(path),"commit","-qm","init"],check=True)
   return path
@@ -48,7 +49,7 @@ class MegaBacklogHooksAndCITests(unittest.TestCase):
    root=Path(td)
    brief=root/".chaos-engine-state"/"brief.md"
    brief.parent.mkdir(parents=True)
-   brief.write_text("# Goal\nDemo\n## File scope\na.py\n## Preserve\nok\n## Acceptance\npass\n## Test command\npytest\n## Stop\ndone\n",encoding="utf-8")
+   _wt(brief, "# Goal\nDemo\n## File scope\na.py\n## Preserve\nok\n## Acceptance\npass\n## Test command\npytest\n## Stop\ndone\n")
    denied=DG.writer_block("spawn_subagent",{"subagent_type":"implementer","prompt":"Implement the product file a.py."},(),root,now=1_000.0)or ""
    self.assertIn("python3 .chaos-engine/tool.py delegation record",denied)
    self.assertNotIn(".chaos-engine/hooks/delegation_gate.py",denied)
@@ -72,8 +73,8 @@ check=False,
 "## Riskiest assumption\nChecked by `tests/scripts/test_mega_backlog_hooks_and_ci.py`.\n"
 )
    cmd=f"cd {wt} && gh pr create --title 'feat: demo' --body '{valid_body}'"
-   (wt/"pr-body-good.md").write_text(valid_body,encoding="utf-8")
-   (wt/"pr-body-bad.md").write_text("No sections here.\n",encoding="utf-8")
+   _wt(wt/"pr-body-good.md", valid_body)
+   _wt(wt/"pr-body-bad.md", "No sections here.\n")
    prev=Path.cwd()
    os.chdir(main_repo)
    try:
@@ -87,7 +88,7 @@ check=False,
    root=Path(td)
    repo=self._git_repo(root/"repo",branch="main")
    old_head=subprocess.check_output(["git","-C",str(repo),"rev-parse","HEAD"],text=True).strip()
-   (repo/"next.txt").write_text("x\n",encoding="utf-8")
+   _wt(repo/"next.txt", "x\n")
    subprocess.run(["git","-C",str(repo),"add","next.txt"],check=True)
    subprocess.run(["git","-C",str(repo),"commit","-qm","second"],check=True)
    tasks_dir=root/"tasks"
@@ -111,10 +112,10 @@ check=False,
   with _TD()as td:
    fx=Path(td)
    (fx/"harness"/"skills"/"chaos-engine").mkdir(parents=True)
-   (fx/"harness"/"skills"/"chaos-engine"/"SKILL.md").write_text("# empty\n",encoding="utf-8")
+   _wt(fx/"harness"/"skills"/"chaos-engine"/"SKILL.md", "# empty\n")
    self.assertGreater(len(THIN.check_skill_router_pins(fx)),0)
    (fx/"harness"/"runtime").mkdir(parents=True)
-   (fx/"harness"/"runtime"/"bad_cli.py").write_text('import os\nx = os.environ.get("CHAOS_ENGINE_SESSION_ID", "")\n',encoding="utf-8")
+   _wt(fx/"harness"/"runtime"/"bad_cli.py", 'import os\nx = os.environ.get("CHAOS_ENGINE_SESSION_ID", "")\n')
    self.assertEqual(1,len(HYG.direct_session_env_reads(fx)))
    (fx/"install.ps1").write_bytes(b"\xef\xbb\xbfWrite-Host 'hi'\n")
    self.assertEqual(1,len(HYG.install_ps1_bom_failures(fx)))
@@ -142,7 +143,7 @@ check=False,
 }
   with _TD()as td:
    manifest_path=Path(td)/"manifest.json"
-   manifest_path.write_text(json.dumps(manifest),encoding="utf-8")
+   _wt(manifest_path, json.dumps(manifest))
    stdout,stderr=io.StringIO(),io.StringIO()
    with(
 mock.patch.object(EVAL_SUITE,"_run_unittest",return_value=(False,"AssertionError: boom")),

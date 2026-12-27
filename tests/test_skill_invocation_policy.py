@@ -1,6 +1,7 @@
 """Unit tests for skill_invocation_policy (#1257) and Wave CE-W0 hardening (#1246)."""
 from __future__ import annotations
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _rt, _wt  # noqa: E402
 import os
 import sqlite3
 import subprocess
@@ -54,7 +55,7 @@ class SkillInvocationPolicyTests(unittest.TestCase):
   with _TD() as tmp:
    repo = Path(tmp) / "my-app"
    repo.mkdir()
-   (repo / "pyproject.toml").write_text("[project]\nname='my-app'\n", encoding="utf-8")
+   _wt(repo / "pyproject.toml", "[project]\nname='my-app'\n")
    info = sip.interview_workspace(repo)
    self.assertIn("python", info["stack"])
    dry = sip.scaffold_verify_skill(repo, write=False)
@@ -62,7 +63,7 @@ class SkillInvocationPolicyTests(unittest.TestCase):
    self.assertFalse(Path(dry["path"]).exists())
    real = sip.scaffold_verify_skill(repo, write=True)
    self.assertTrue(real["written"])
-   text = Path(real["path"]).read_text(encoding="utf-8")
+   text = _rt(Path(real["path"]))
    self.assertIn("disable-model-invocation: true", text)
    self.assertEqual("verify-my-app", real["slug"])
    self.assertTrue(sip.audit_pid_scoped_teardown(text)["ok"])
@@ -91,10 +92,10 @@ class SkillInvocationPolicyTests(unittest.TestCase):
  def test_cache_digest_and_deslop(self) -> None:
   with _TD() as tmp:
    d = Path(tmp)
-   (d / "a.txt").write_text("v1", encoding="utf-8")
+   _wt(d / "a.txt", "v1")
    dig = sip.directory_content_digest(d)
    self.assertFalse(sip.check_cache_digest_drift(d, dig)["drifted"])
-   (d / "a.txt").write_text("v2", encoding="utf-8")
+   _wt(d / "a.txt", "v2")
    self.assertTrue(sip.check_cache_digest_drift(d, dig)["drifted"])
   slop = (
    "# load user config\n"
@@ -113,7 +114,7 @@ class SkillInvocationPolicyTests(unittest.TestCase):
   with _TD() as tmp:
    repo = Path(tmp) / "repo"
    (repo / "harness" / "manifests").mkdir(parents=True)
-   (repo / "harness" / "manifests" / "harness-index.json").write_text('{"entries":[]}\n', encoding="utf-8")
+   _wt(repo / "harness" / "manifests" / "harness-index.json", '{"entries":[]}\n')
    sdir = repo / "harness" / "skills" / "verify-demo"
    sdir.mkdir(parents=True)
    (sdir / "SKILL.md").write_text(
@@ -127,9 +128,9 @@ class SkillInvocationPolicyTests(unittest.TestCase):
    self.assertEqual(0, rc)
    yaml_files = list(dst_codex.rglob("openai.yaml"))
    self.assertEqual(1, len(yaml_files))
-   yml = yaml_files[0].read_text(encoding="utf-8")
+   yml = _rt(yaml_files[0])
    self.assertIn("allow_implicit_invocation: false", yml)
-   codex_md = next(dst_codex.rglob("SKILL.md")).read_text(encoding="utf-8")
+   codex_md = _rt(next(dst_codex.rglob("SKILL.md")))
    self.assertNotIn("user-invocable", codex_md)
    self.assertNotIn("disable-model-invocation", codex_md)
    dst_claude = Path(tmp) / "claude_out"
@@ -139,7 +140,7 @@ class SkillInvocationPolicyTests(unittest.TestCase):
    self.assertEqual(0, rc2)
    md_files = list(dst_claude.rglob("SKILL.md"))
    self.assertEqual(1, len(md_files))
-   md = md_files[0].read_text(encoding="utf-8")
+   md = _rt(md_files[0])
    self.assertIn("disable-model-invocation: true", md)
    self.assertIn("user-invocable: true", md)
  def test_mempalace_sqlite_dedup_and_vacuum_into(self) -> None:
@@ -229,7 +230,7 @@ class SkillInvocationPolicyTests(unittest.TestCase):
    sym_ci = repo / "scripts" / "ci"
    sym_ci.mkdir(parents=True)
    ext = Path(tmp) / "evil_shrink.py"
-   ext.write_text("pass\n", encoding="utf-8")
+   _wt(ext, "pass\n")
    os.symlink(ext, sym_ci / "hygiene_shrink.py")
    self.assertFalse(dg._is_builtin_maintenance_command(["python3 scripts/ci/hygiene_shrink.py --dry-run"], cwd=repo, root=repo))
  def test_w0_delete_guard_fifo_and_tool_max_gib(self) -> None:

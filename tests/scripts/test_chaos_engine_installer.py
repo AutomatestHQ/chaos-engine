@@ -255,7 +255,7 @@ class AccountDependencyController:
   "components":{name:{"status":"healthy","action":"reused"} for name in ("uv","python","node","java","mempalace","graphify","memory","context7")},
   "commands":{name:str(Path(sys.executable).resolve()) for name in ("python3","node","memory-mcp","mempalace-mcp")},
   }
-  project.joinpath(_DEP_J).write_text(json.dumps(receipt),encoding="utf-8")
+  _wt(project.joinpath(_DEP_J), json.dumps(receipt))
   return receipt
 def legacy_dependency_controller_fixture():
  load_controller=_lc()
@@ -269,16 +269,16 @@ class ChaosEngineDependenciesRunner:
   del environment
   executable=Path(command[0])
   if not executable.exists() and executable.is_relative_to(self.runtime.parent):
-   executable.parent.mkdir(parents=True,exist_ok=True)
-   executable.write_text("tool\n",encoding="utf-8")
+   _mk(executable.parent)
+   _wt(executable, "tool\n")
   return SimpleNamespace(stdout="tool 1.0\n",stderr="")
 def sha256(path:Path)->str:
  return hashlib.sha256(path.read_bytes()).hexdigest()
 def module_source(path:Path)->str:
  parts=path.parent/f"{path.stem}_parts"
- chunks=[path.read_text(encoding="utf-8")]
+ chunks=[_rt(path)]
  if parts.is_dir():
-  chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
+  chunks.extend(_rt(item) for item in sorted(parts.glob("*.py")))
  return "".join(chunks)
 def rewrite_split(path:Path,old:str,new:str)->None:
  targets=[path]
@@ -287,10 +287,10 @@ def rewrite_split(path:Path,old:str,new:str)->None:
   targets.extend(sorted(part_dir.glob("*.py")))
  changed=False
  for target in targets:
-  text=target.read_text(encoding="utf-8")
+  text=_rt(target)
   updated=text.replace(old,new)
   if updated!=text:
-   target.write_text(updated,encoding="utf-8")
+   _wt(target, updated)
    changed=True
  if not changed:
   raise AssertionError(f"{old!r} not found under {path}")

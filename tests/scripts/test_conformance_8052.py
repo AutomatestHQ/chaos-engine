@@ -1,6 +1,6 @@
 """#8052 R1-R2: offline layout conformance and docs drift. No network. No model API."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_nr as load
+from tests.support import ROOT, _TD, load_path_nr as load, _rt, _wt
 import json
 import shutil
 import unittest
@@ -12,12 +12,12 @@ class ConformanceTests(unittest.TestCase):
   cls.hosts=load(runtime_root(ROOT)/"hosts.py","ce_hosts_8052")
   cls.conformance=load(runtime_root(ROOT)/"conformance.py","ce_conformance_8052")
  def _write_current(self,project:Path)->None:
-  (project/"AGENTS.md").write_text(self.hosts.instruction_block(),encoding="utf-8")
+  _wt(project/"AGENTS.md", self.hosts.instruction_block())
   (project/"CLAUDE.md").write_bytes(self.hosts.claude_pointer_bytes())
   (project/"GEMINI.md").write_bytes(self.hosts.import_pointer_instruction(None,relative="GEMINI.md"))
   github=project/".github"
   github.mkdir()
-  (github/"copilot-instructions.md").write_text(self.hosts.copilot_instruction_block(),encoding="utf-8")
+  _wt(github/"copilot-instructions.md", self.hosts.copilot_instruction_block())
   codex=project/".codex"
   codex.mkdir()
   (codex/"config.toml").write_bytes(self.hosts.codex_content(None,with_mcp=False))
@@ -42,20 +42,20 @@ class ConformanceTests(unittest.TestCase):
    self.assertEqual([],self.conformance.check_layout(project,fixture))
  def test_instruction_catalog_tracks_marker_policy_files(self):
   self.assertEqual([],self.conformance.check_instruction_catalog(harness_root(ROOT),self.hosts.MARKER_POLICY_FILES))
-  inventory=json.loads((references_root(ROOT)/"instruction-inventory.json").read_text(encoding="utf-8"))
-  conflicts=json.loads((references_root(ROOT)/"instruction-conflicts.json").read_text(encoding="utf-8"))
+  inventory=json.loads(_rt(references_root(ROOT)/"instruction-inventory.json"))
+  conflicts=json.loads(_rt(references_root(ROOT)/"instruction-conflicts.json"))
   with _TD()as temporary:
    tree=Path(temporary)
    refs=tree/"references"
    refs.mkdir()
    dropped=[row for row in inventory["class_i"]if row["glob"]!="AGENTS.md"]
-   (refs/"instruction-inventory.json").write_text(json.dumps({**inventory,"class_i":dropped}),encoding="utf-8")
-   (refs/"instruction-conflicts.json").write_text(json.dumps(conflicts),encoding="utf-8")
+   _wt(refs/"instruction-inventory.json", json.dumps({**inventory,"class_i":dropped}))
+   _wt(refs/"instruction-conflicts.json", json.dumps(conflicts))
    missing_glob=self.conformance.check_instruction_catalog(tree,self.hosts.MARKER_POLICY_FILES)
    self.assertTrue(any("AGENTS.md" in item for item in missing_glob))
    kept=[row for row in conflicts["rules"]if row["id"]!="IC-06"]
-   (refs/"instruction-inventory.json").write_text(json.dumps(inventory),encoding="utf-8")
-   (refs/"instruction-conflicts.json").write_text(json.dumps({**conflicts,"rules":kept}),encoding="utf-8")
+   _wt(refs/"instruction-inventory.json", json.dumps(inventory))
+   _wt(refs/"instruction-conflicts.json", json.dumps({**conflicts,"rules":kept}))
    missing_rule=self.conformance.check_instruction_catalog(tree,self.hosts.MARKER_POLICY_FILES)
    self.assertTrue(any("IC-06" in item for item in missing_rule))
  def test_wrong_filename_and_disallowed_keys_fail(self):
@@ -64,7 +64,7 @@ class ConformanceTests(unittest.TestCase):
    project=Path(temporary)
    self._write_current(project)
    (project/"CLAUDE.md").unlink()
-   (project/"CLAUDE.txt").write_text(self.hosts.instruction_block(),encoding="utf-8")
+   _wt(project/"CLAUDE.txt", self.hosts.instruction_block())
    errors=self.conformance.check_layout(project,fixture)
    self.assertTrue(any("CLAUDE.md" in item for item in errors))
    self.assertTrue(any("CLAUDE.txt" in item for item in errors))
@@ -72,19 +72,19 @@ class ConformanceTests(unittest.TestCase):
    project=Path(temporary)
    self._write_current(project)
    gemini=project/".gemini"/"settings.json"
-   document=json.loads(gemini.read_text(encoding="utf-8"))
+   document=json.loads(_rt(gemini))
    document["not_in_pin"]=True
    document["context"]={"fileName":"AGENTS.md","apiKey":"nope"}
-   gemini.write_text(json.dumps(document),encoding="utf-8")
+   _wt(gemini, json.dumps(document))
    codex=project/".codex"/"config.toml"
-   codex.write_text(codex.read_text(encoding="utf-8")+"not_in_pin = true\n",encoding="utf-8")
+   _wt(codex, _rt(codex)+"not_in_pin = true\n")
    grok=project/".grok"/"hooks"/"lifecycle.json"
-   hook=json.loads(grok.read_text(encoding="utf-8"))
+   hook=json.loads(_rt(grok))
    hook["not_in_pin"]=True
-   grok.write_text(json.dumps(hook),encoding="utf-8")
+   _wt(grok, json.dumps(hook))
    rules=project/".cursor"/"rules"
    rules.mkdir(parents=True)
-   (rules/"policy.md").write_text("ignored plain markdown\n",encoding="utf-8")
+   _wt(rules/"policy.md", "ignored plain markdown\n")
    errors=self.conformance.check_layout(project,fixture)
    self.assertTrue(any("not_in_pin" in item and "settings.json" in item for item in errors))
    self.assertTrue(any("context.apiKey" in item for item in errors))
@@ -139,7 +139,7 @@ class ConformanceTests(unittest.TestCase):
   with _TD()as temporary:
    pages=Path(temporary)
    for tool,entry in(("claude","CLAUDE.txt"),("codex","AGENTS.md"),("gemini","GEMINI.md"),("cursor","AGENTS.md"),("grok","AGENTS.md")):
-    (pages / f"{tool}.md").write_text(f"<!-- host-doc-example: {tool}\nentry: {entry}\npaths: {entry}\n-->\n", encoding="utf-8")
+    _wt(pages / f"{tool}.md", f"<!-- host-doc-example: {tool}\nentry: {entry}\npaths: {entry}\n-->\n")
    findings=self.conformance.published_example_findings(pages,fixture)
   self.assertTrue(any(item.startswith("fail:")and "disagrees" in item for item in findings))
   self.assertEqual([],self.conformance.published_example_findings(ROOT/"docs"/"guides"/"tools",fixture))
@@ -150,7 +150,7 @@ class ConformanceTests(unittest.TestCase):
    self._write_current(project)
    rules=project/".cursor"/"rules"
    rules.mkdir(parents=True)
-   (rules/"policy.md").write_text("# policy\n",encoding="utf-8")
+   _wt(rules/"policy.md", "# policy\n")
    layouts=self.conformance.check_tool_layouts(project,fixture)
   self.assertEqual([],layouts["claude"])
   self.assertEqual([],layouts["codex"])
@@ -163,7 +163,7 @@ class ConformanceTests(unittest.TestCase):
   with _TD()as temporary:
    pages=Path(temporary)
    for tool,entry in entries.items():
-    (pages / f"{tool}.md").write_text(f"<!-- host-doc-example: {tool}\nentry: {entry}\nconfig_keys: not_in_pin\n-->\n", encoding="utf-8")
+    _wt(pages / f"{tool}.md", f"<!-- host-doc-example: {tool}\nentry: {entry}\nconfig_keys: not_in_pin\n-->\n")
    findings=self.conformance.published_example_findings(pages,fixture)
   for tool in entries:
    self.assertTrue(any(item.startswith("warn:")and tool in item and "not_in_pin" in item for item in findings),findings)
@@ -295,7 +295,7 @@ class ConformanceTests(unittest.TestCase):
    guide=guides/"antigravity.md"
    self.assertTrue(guide.is_file())
    removed=next(iter(registry["antigravity"]))
-   guide.write_text(guide.read_text(encoding="utf-8").replace(removed,"removed-event"),encoding="utf-8")
+   _wt(guide, _rt(guide).replace(removed,"removed-event"))
    errors=self.conformance.check_host_guide_events(registry,guides)
    self.assertTrue(any("antigravity" in item and removed in item for item in errors),errors)
  def test_grok_bot_pin_retrieved_and_skill_discovery(self):

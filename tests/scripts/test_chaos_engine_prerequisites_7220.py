@@ -1,12 +1,11 @@
 """#7220: host prerequisite detection, skip-when-latest, Windows branches, upgrade prompt."""
 from __future__ import annotations
-from tests.support import load_mod, runtime_root
+from tests.support import load_mod, runtime_root, _TD, _rt, _wt
 import io
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -18,7 +17,7 @@ SHAFT_POM = ("<project><dependencies><dependency><groupId>io.github.shafthq</gro
 class Prerequisites7220Test(unittest.TestCase):
  def setUp(self):
   self.m = load()
-  self.tmp = tempfile.TemporaryDirectory()
+  self.tmp = _TD()
   self.project = Path(self.tmp.name)
  def tearDown(self):
   self.tmp.cleanup()
@@ -26,8 +25,8 @@ class Prerequisites7220Test(unittest.TestCase):
   self.assertEqual(["node"], self.m.required(self.project, windows=False))
   (self.project / ".git").mkdir()
   self.assertEqual(["git", "node"], self.m.required(self.project, windows=False))
-  (self.project / "pom.xml").write_text("<project/>", encoding="utf-8")
-  (self.project / ".git" / "config").write_text('[remote "origin"]\n url = https://github.com/a/b\n', encoding="utf-8")
+  _wt(self.project / "pom.xml", "<project/>")
+  _wt(self.project / ".git" / "config", '[remote "origin"]\n url = https://github.com/a/b\n')
   self.assertEqual(["git", "mvn", "gh", "node"], self.m.required(self.project, windows=False))
   self.assertEqual(["winget", "pwsh", "git", "mvn", "gh", "node"], self.m.required(self.project, windows=True))
  def test_skip_when_latest_and_upgrade_when_older(self):
@@ -96,7 +95,7 @@ class Prerequisites7220Test(unittest.TestCase):
  def hook(self):
   path = ROOT / "shaft-skills/ce-addons/shaft-engine-users/post-install.json"
   if path.is_file():
-   return json.loads(path.read_text(encoding="utf-8"))
+   return json.loads(_rt(path))
   return {
    "schemaVersion": 1,
    "framework": "SHAFT_ENGINE",
@@ -106,7 +105,7 @@ class Prerequisites7220Test(unittest.TestCase):
    "latestReleaseRepository": "ShaftHQ/SHAFT_ENGINE",
   }
  def test_framework_upgrade_only_after_success_and_when_outdated(self):
-  (self.project / "pom.xml").write_text(SHAFT_POM.format("9.0.0"), encoding="utf-8")
+  _wt(self.project / "pom.xml", SHAFT_POM.format("9.0.0"))
   hook = self.hook()
   runner = mock.Mock(return_value=SimpleNamespace(returncode=0))
   result = self.m.framework_steps(self.project, hook, install_ok=False, env=INSTALL, runner=runner, latest_tag=lambda: "10.4.20261020", ask=lambda *a, **k: True)
@@ -114,7 +113,7 @@ class Prerequisites7220Test(unittest.TestCase):
   self.assertEqual("installed", result["agenticInstall"])
   result = self.m.framework_steps(self.project, hook, install_ok=True, env=INSTALL, runner=runner, latest_tag=lambda: "10.4.20261020", ask=lambda *a, **k: False)
   self.assertEqual("declined", result["upgrade"])
-  (self.project / "pom.xml").write_text(SHAFT_POM.format("10.5.0"), encoding="utf-8")
+  _wt(self.project / "pom.xml", SHAFT_POM.format("10.5.0"))
   result = self.m.framework_steps(self.project, hook, install_ok=True, env=INSTALL, runner=runner, latest_tag=lambda: "10.4.20261020", ask=lambda *a, **k: True)
   self.assertEqual("current", result["upgrade"])
   report = self.m.framework_steps(self.project, hook, install_ok=True, env={"CI": "1"}, runner=runner)
@@ -123,7 +122,7 @@ class Prerequisites7220Test(unittest.TestCase):
   self.assertEqual([], self.m.framework_hooks(self.project))
   target = self.project / ".chaos-engine/addons/x"
   target.mkdir(parents=True)
-  (target / "post-install.json").write_text(json.dumps(self.hook()), encoding="utf-8")
+  _wt(target / "post-install.json", json.dumps(self.hook()))
   self.assertEqual(1, len(self.m.framework_hooks(self.project)))
  def test_not_detected_and_never_raises(self):
   self.assertFalse(self.m.framework_steps(self.project, self.hook(), install_ok=True, env=INSTALL)["detected"])
@@ -151,7 +150,7 @@ class Prerequisites7220Test(unittest.TestCase):
     rows = self.m.plan(self.project, windows=False, current_mode="report", cache_file=self.project / "cache.json", version_of=lambda _e: ())
     self.assertIsInstance(rows, list)
  def test_941_windows_powershell_invocation_scrubs_psmodulepath_and_ps1_helpers(self):
-  (self.project / "pom.xml").write_text(SHAFT_POM.format("9.0.0"), encoding="utf-8")
+  _wt(self.project / "pom.xml", SHAFT_POM.format("9.0.0"))
   seen_envs = []
   def fake_runner(argv, **kwargs):
    seen_envs.append((list(argv), dict(kwargs.get("env") or {})))
@@ -175,7 +174,7 @@ class Prerequisites7220Test(unittest.TestCase):
     self.assertIn("retry", stderr_capture.getvalue().casefold())
     self.assertEqual(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"], seen_envs[0][0][1:5])
     self.assertFalse(any(k.casefold() == "psmodulepath" for k in seen_envs[0][1]))
-  ps1 = (ROOT / "install.ps1").read_text(encoding="utf-8")
+  ps1 = _rt(ROOT / "install.ps1")
   self.assertIn("Repair-ChaosEnginePsModulePath", ps1)
   self.assertIn("Get-ChaosEngineFileSha256", ps1)
   self.assertIn("Expand-ChaosEngineZip", ps1)

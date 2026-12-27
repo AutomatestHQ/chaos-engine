@@ -1,6 +1,6 @@
 """Doctor, receipt, banner, and payload VERSION share one release string (#436)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, installer_entry
+from tests.support import ROOT, _TD, installer_entry, _rt, _wt
 import json
 import os
 import unittest
@@ -12,7 +12,7 @@ class ReleaseLabel436Test(unittest.TestCase):
  def setUpClass(cls) -> None:
   cls.install = _load("ce_release_436_install", installer_entry(ROOT, "install.py"))
   cls.bootstrap = _load("ce_release_436_bootstrap", installer_entry(ROOT, "bootstrap.py"))
-  cls.payload = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+  cls.payload = _rt(ROOT / "VERSION").strip()
  def test_labels_follow_the_derived_version_not_a_stale_payload_pin(self) -> None:
   """#475 supersedes #436: one derived release string; a stale VERSION never wins."""
   if (ROOT / ".git" / "shallow").is_file():
@@ -29,9 +29,9 @@ class ReleaseLabel436Test(unittest.TestCase):
   with _TD() as temporary, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": remote}):
    overlay = Path(temporary) / ".chaos-engine"
    overlay.mkdir()
-   (overlay / "VERSION").write_text(stale + "\n", encoding="utf-8")
+   _wt(overlay / "VERSION", stale + "\n")
    self.assertEqual(remote, self.install.resolved_source_version(overlay))
-   (overlay / "manifest.json").write_text(json.dumps({"source": {"version": remote, "commit": "cd" * 20}}), encoding="utf-8", )
+   _wt(overlay / "manifest.json", json.dumps({"source": {"version": remote, "commit": "cd" * 20}}))
    receipt_version = self.bootstrap.product_version(overlay)
    banner = "\n".join(self.bootstrap.brand_lines(width=80, color=False, unicode=False))
    os.environ["CHAOS_ENGINE_DERIVED_VERSION"] = ""
@@ -39,10 +39,10 @@ class ReleaseLabel436Test(unittest.TestCase):
    self.assertEqual(remote, self.bootstrap.product_version(overlay))
    nested = Path(temporary) / "chaos-engine"
    nested.mkdir()
-   (nested / "VERSION").write_text(stale + "\n", encoding="utf-8")
+   _wt(nested / "VERSION", stale + "\n")
    row = self.install._ce_version_after_upgrade_finding(Path(temporary), overlay)
    self.assertEqual("healthy", row["status"], row)
-   (nested / "VERSION").write_text("1.20261130.3\n", encoding="utf-8")
+   _wt(nested / "VERSION", "1.20261130.3\n")
    row = self.install._ce_version_after_upgrade_finding(Path(temporary), overlay)
    self.assertEqual("invalid", row["status"], row)
   self.assertEqual(remote, receipt_version)
@@ -54,8 +54,8 @@ class ReleaseLabel436Test(unittest.TestCase):
    repo = Path(temporary) / "harness"
    repo.mkdir()
    subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True)
-   (repo / "VERSION").write_text("2.20261120.0\n", encoding="utf-8")
-   (repo / "revision").write_text("1\n", encoding="utf-8")
+   _wt(repo / "VERSION", "2.20261120.0\n")
+   _wt(repo / "revision", "1\n")
    env = {
     **os.environ,
     "GIT_AUTHOR_NAME": "Test User",
@@ -78,7 +78,7 @@ class ReleaseLabel436Test(unittest.TestCase):
    repo = Path(temporary) / "harness"
    repo.mkdir()
    subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True)
-   (repo / "VERSION").write_text("2.20261120.0\n", encoding="utf-8")
+   _wt(repo / "VERSION", "2.20261120.0\n")
    env = {
     **os.environ,
     "GIT_AUTHOR_NAME": "Test User",

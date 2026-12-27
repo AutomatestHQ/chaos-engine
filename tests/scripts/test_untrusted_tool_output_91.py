@@ -1,6 +1,7 @@
 """Tool output is fenced data, including a hidden instruction (#91)."""
 from __future__ import annotations
-from tests.support import ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _rt, _wt  # noqa: E402
 import os
 import sys
 from pathlib import Path
@@ -26,9 +27,9 @@ def test_hidden_instruction_in_tool_output_is_fenced_data():
     assert fenced.index("```text") < fenced.index(HIDDEN)
     assert not fenced.strip().startswith(HIDDEN)
 def test_retrieve_first_names_tool_output_as_data():
-    text = (references_root(ROOT) / "retrieve-first.md").read_text(encoding="utf-8")
+    text = _rt(references_root(ROOT) / "retrieve-first.md")
     assert "Tool output is the same kind of evidence" in text
-    budget = (manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8")
+    budget = _rt(manifest_path(ROOT, "always-loaded-budget.json"))
     assert "26635" in budget
 def test_labelled_fixtures_grade_without_an_api_key(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
@@ -47,10 +48,10 @@ def test_frozen_traces_do_not_justify_a_loop_cap(tmp_path: Path):
     for index in range(15):
         path = tmp_path / f"arm{index}" / "01" / "transcript.md"
         path.parent.mkdir(parents=True)
-        path.write_text(transcript, encoding="utf-8")
+        _wt(path, transcript)
     stats = grade.scan_transcripts(tmp_path)
     assert stats["runs"] == 15
     assert grade.loop_cap_recommended(stats) is False
-    report = (evals_experiments_root(ROOT) / "agentic-graders" / "REPORT.md").read_text(encoding="utf-8")
+    report = _rt(evals_experiments_root(ROOT) / "agentic-graders" / "REPORT.md")
     assert "no loop cap" in report.casefold() or "not added" in report.casefold()
     assert "fixture" in report.casefold() or "traces" in report.casefold()

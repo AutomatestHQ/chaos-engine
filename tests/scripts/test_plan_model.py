@@ -1,6 +1,7 @@
 """ce-plan/v1 validation, ledger projection, and host fold."""
 from __future__ import annotations
-from tests.support import ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _rt, _wt  # noqa: E402
 import json
 import sys
 from pathlib import Path
@@ -14,7 +15,7 @@ def _plan(steps: list[dict], **extra) -> dict:
     body.update(extra)
     return body
 def test_schema_enums_match_the_model():
-    schema = json.loads((harness_root(ROOT) / "schemas" / "ce-plan.v1.json").read_text(encoding="utf-8"))
+    schema = json.loads(_rt(harness_root(ROOT) / "schemas" / "ce-plan.v1.json"))
     assert schema["$defs"]["step"]["properties"]["status"]["enum"] == list(plan_model.STATUSES)
     assert schema["$defs"]["evidence"]["properties"]["kind"]["enum"] == list(plan_model.EVIDENCE_KINDS)
     assert schema["properties"]["steps"]["maxItems"] == 100
@@ -58,9 +59,9 @@ def test_ledger_restores_cached_status(tmp_path, monkeypatch):
     plan_model.set_status(plan, "s1", "done", now=10)
     plan_model.save(plan)
     path = plan_model.plan_path("sample")
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = json.loads(_rt(path))
     raw["steps"][0]["status"] = "pending"
-    path.write_text(json.dumps(raw), encoding="utf-8")
+    _wt(path, json.dumps(raw))
     assert plan_model.load("sample")["steps"][0]["status"] == "done"
 def test_host_status_map():
     assert plan_model.host_status("in_progress", "openbot") == "inProgress"
@@ -106,7 +107,7 @@ def test_parallel_checklist_writes_keep_their_temp_files(tmp_path: Path) -> None
     for thread in threads:
         thread.join()
     assert errors == []
-    assert target.read_text(encoding="utf-8").strip().isdigit()
+    assert _rt(target).strip().isdigit()
 def test_838_taskupdate_numeric_id_and_invalid_partition(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
     monkeypatch.setattr(plan_model.sys.stderr, "write", lambda _s: 0)
@@ -148,7 +149,7 @@ def test_838_apply_fold_delta_jsonl_and_concurrent_file_lock(tmp_path: Path, mon
     plan_model.save(plan_model.fresh_plan("delta-lock", steps, now=1.0))
     assert plan_model.apply_fold("delta-lock", "TaskUpdate", {"taskId": "s1", "status": "in_progress"}) is True
     jsonl = plan_model.task_ledger.ledger("delta-lock")
-    rows = [line for line in jsonl.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = [line for line in _rt(jsonl).splitlines() if line.strip()]
     assert len(rows) == 1 and json.loads(rows[0])["step"] == "s1"
     errors: list[BaseException] = []
     def update_step(idx: int) -> None:
@@ -183,6 +184,6 @@ def test_838_reset_plan_clears_session_terminal_and_owners(tmp_path: Path, monke
     plan_model.save(plan_model.fresh_plan("env-reset", [plan_model.blank_step("s1", "Env", "in_progress")], now=1.0))
     plan_model.bind_active_task("env-reset", session_id="reset-sid-123", terminal_key="tmux:%11", root=ws)
     plan_model.reset_plan("env-reset", root=ws)
-    sdoc = json.loads(plan_model.session_record_path("reset-sid-123", root=ws).read_text(encoding="utf-8"))
+    sdoc = json.loads(_rt(plan_model.session_record_path("reset-sid-123", root=ws)))
     assert sdoc.get("task") == ""
     assert (plan_model.read_active_session(root=ws, session_id="reset-sid-123", terminal_key="tmux:%11") or {}).get("task", "") == ""

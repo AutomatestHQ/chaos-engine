@@ -1,9 +1,8 @@
 """Weighted LPT shard runner: exact partition, deterministic, balanced."""
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _mk, _wt
 import importlib.util
 import subprocess
 import sys
-import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -46,7 +45,7 @@ class CiShardRunnerTest(unittest.TestCase):
   with _TD() as tmp:
    root = Path(tmp)
    (root / "tests").mkdir()
-   (root / "tests" / "test_alpha.py").write_text("def test_a(): pass\n", encoding="utf-8")
+   _wt(root / "tests" / "test_alpha.py", "def test_a(): pass\n")
    self.assertEqual([], self.runner.verify_no_stranded_tests(root, 6))
  def test_synthetic_root_discovery_and_weights(self):
   runner = self.runner
@@ -54,9 +53,9 @@ class CiShardRunnerTest(unittest.TestCase):
    root = Path(tmp)
    heavy = root / "tests/sub/test_heavy.py"
    heavy.parent.mkdir(parents=True)
-   heavy.write_text("import subprocess\n" + "x = 1\n" * 50, encoding="utf-8")
-   (root / "tests/test_light.py").write_text("x = 1\n", encoding="utf-8")
-   (root / "tests/not_a_test.py").write_text("x = 1\n", encoding="utf-8")
+   _wt(heavy, "import subprocess\n" + "x = 1\n" * 50)
+   _wt(root / "tests/test_light.py", "x = 1\n")
+   _wt(root / "tests/not_a_test.py", "x = 1\n")
    files = runner.discover_files(root)
    self.assertEqual({heavy, root / "tests/test_light.py"}, set(files))
    light = root / "tests/test_light.py"
@@ -69,8 +68,8 @@ class CiShardRunnerTest(unittest.TestCase):
    hook_test = root / "tests/test_entry_gate.py"
    other_test = root / "tests/test_alpha.py"
    hook_test.parent.mkdir(parents=True)
-   hook_test.write_text("import entry_gate\ndef test_a(): pass\n", encoding="utf-8")
-   other_test.write_text("def test_b(): pass\n", encoding="utf-8")
+   _wt(hook_test, "import entry_gate\ndef test_a(): pass\n")
+   _wt(other_test, "def test_b(): pass\n")
    mapped = self.runner.affected_shards(root, ["harness/hooks/entry_gate.py"], total=2)
    all_hits = {p for paths in mapped.values() for p in paths}
    self.assertEqual({hook_test}, all_hits)
@@ -108,7 +107,7 @@ class CiShardRunnerTest(unittest.TestCase):
    self.assertEqual({"tests/scripts/test_alpha.py": 1.25}, parse_junit_durations([xml]))
    fake_root = Path(tmp) / "repo"
    (fake_root / "tests" / "scripts").mkdir(parents=True)
-   (fake_root / "tests" / "scripts" / "test_big.py").write_text("pass\n", encoding="utf-8")
+   _wt(fake_root / "tests" / "scripts" / "test_big.py", "pass\n")
    xml_cls = Path(tmp) / "junit_cls.xml"
    xml_cls.write_text(
     '<testsuite>'
@@ -138,9 +137,9 @@ class CiShardRunnerTest(unittest.TestCase):
   import json;from scripts.ci import check_generator_drift as g;from tests.support.fast_harness import invoke_cli_inproc as run
   rs,oj="raise SystemExit('x')",["--offline","--json"]
   for fl,ov,w,rc,e in ((oj,{5:rs},"",0,("roadmap","skip")),(oj[:1],{0:rs},"replay: python3 "+g.SPECS[0][1],1,0),(oj[1:],{5:rs},"",1,("roadmap","fail")),(oj,{3:None},"",1,("harness_map","fail"))):
-   with self.subTest(fl=fl,ov=ov),tempfile.TemporaryDirectory() as t:
+   with self.subTest(fl=fl,ov=ov),_TD() as t:
     for i,s in enumerate(g.SPECS):
-     if(b:=ov.get(i,"pass"))is not None:p=Path(t)/s[1];p.parent.mkdir(parents=True,exist_ok=True);p.write_text(b+"\n")
+     if(b:=ov.get(i,"pass"))is not None:p=Path(t)/s[1];_mk(p.parent);p.write_text(b+"\n")
     got,out,err=run(g.main,["--root",t,*fl]);self.assertEqual(rc,got,out+err)
     if w:self.assertIn(w,out)
     if e:self.assertEqual(e[1],{r["name"]:r["status"]for r in json.loads(out)["results"]}[e[0]])

@@ -1,6 +1,6 @@
 """Outcome ledger for a delegation receipt. The ledger records; it does not gate."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod as load
+from tests.support import ROOT, load_mod as load, _rt, _wt
 import hashlib
 import io
 import json
@@ -23,11 +23,11 @@ BRIEF = "\n".join(
 def _project(tmp_path: Path) -> Path:
     root = tmp_path / "proj"
     (root / "skills" / "chaos-engine").mkdir(parents=True)
-    (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+    _wt(root / "skills" / "chaos-engine" / "SKILL.md", "x")
     return root
 def _brief(root: Path, name: str = "brief.md", text: str = BRIEF) -> Path:
     path = root / name
-    path.write_text(text, encoding="utf-8")
+    _wt(path, text)
     return path
 def _record(root: Path, brief: Path, **extra: str) -> int:
     argv = ["record", "--rung", extra.get("rung", "free"), "--effort", extra.get("effort", "high"), "--free", extra.get("free", "selected"), "--why", extra.get("why", "reachable free writer"), "--brief", str(brief), "--root", str(root), ]
@@ -41,7 +41,7 @@ def _rows(root: Path) -> list[dict]:
     if not path.is_file():
         return []
     rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in _rt(path).splitlines():
         if line.strip():
             rows.append(json.loads(line))
     return rows
@@ -83,9 +83,9 @@ def test_expired_receipt_exits_2(tmp_path: Path) -> None:
     brief = _brief(root)
     assert _record(root, brief) == 0
     path = GATE.receipt_path(root)
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload = json.loads(_rt(path))
     payload["recorded_at"] = time.time() - GATE.TTL_SECONDS - 5
-    path.write_text(json.dumps(payload), encoding="utf-8")
+    _wt(path, json.dumps(payload))
     code, _out, err = _outcome(root, "--verdict", "miss", "--task", "t1", "--divergence", "late")
     assert code == 2
     assert "TTL" in err or "older" in err
@@ -130,7 +130,7 @@ def test_two_records_and_two_outcomes_keep_one_receipt(tmp_path: Path) -> None:
     assert rows[1]["brief_sha256"] == hashlib.sha256(second.read_bytes()).hexdigest()
     assert rows[1]["effort"] == "max"
     assert rows[1]["tokens"] == 12
-    receipt_text = GATE.receipt_path(root).read_text(encoding="utf-8")
+    receipt_text = _rt(GATE.receipt_path(root))
     receipt = json.loads(receipt_text)
     assert receipt["brief"].endswith("two.md")
     assert "verdict" not in receipt
@@ -153,11 +153,11 @@ def test_prior_outcome_resolves_and_other_prior_is_unchanged(tmp_path: Path) -> 
     assert _record(root, brief) == 0
     assert _outcome(root, "--verdict", "miss", "--task", "t1", "--divergence", "stalled")[0] == 0
     assert _record(root, brief, prior="outcome:1") == 0
-    receipt = json.loads(GATE.receipt_path(root).read_text(encoding="utf-8"))
+    receipt = json.loads(_rt(GATE.receipt_path(root)))
     assert "miss" in receipt["prior"]
     assert receipt["prior"] != "outcome:1"
     assert _record(root, brief, prior="stall at step 2") == 0
-    receipt = json.loads(GATE.receipt_path(root).read_text(encoding="utf-8"))
+    receipt = json.loads(_rt(GATE.receipt_path(root)))
     assert receipt["prior"] == "stall at step 2"
     assert _record(root, brief, prior="outcome:9") == 2
 def test_free_text_fields_stay_within_200(tmp_path: Path) -> None:
@@ -174,7 +174,7 @@ def test_free_text_fields_stay_within_200(tmp_path: Path) -> None:
                 assert len(value) <= 200
 def test_ledger_path_stays_under_untracked_state(tmp_path: Path) -> None:
     assert GATE.OUTCOMES_NAME == ".chaos-engine-state/delegation-outcomes.jsonl"
-    gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+    gitignore = _rt(ROOT / ".gitignore")
     assert ".chaos-engine-state/" in gitignore
     root = _project(tmp_path)
     brief = _brief(root)

@@ -1,6 +1,7 @@
 """Always-loaded size, one-hop skill links, and merge-policy contradictions."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, load_mod, _rt  # noqa: E402
 import json
 import re
 import sys
@@ -23,13 +24,13 @@ def _text(relative: str) -> str:
   path = skills_root(ROOT) / rest
  else:
   path = ROOT / relative
- return path.read_text(encoding="utf-8")
+ return _rt(path)
 def test_every_skill_is_linked_from_the_entry_point_and_the_walk_is_clean() -> None:
  core = skills_root(ROOT) / "chaos-engine" / "SKILL.md"
- index = json.loads((manifest_path(ROOT, "harness-index.json")).read_text(encoding="utf-8"))
+ index = json.loads(_rt(manifest_path(ROOT, "harness-index.json")))
  by_path = {entry["path"]: entry for entry in index["entries"]}
  core_links = set()
- for raw in reach.MARKDOWN_LINK.findall(core.read_text(encoding="utf-8")):
+ for raw in reach.MARKDOWN_LINK.findall(_rt(core)):
   target = raw.strip().strip("<>").split("#", 1)[0]
   if not target or reach.URI_SCHEME.match(target):
    continue
@@ -38,7 +39,7 @@ def test_every_skill_is_linked_from_the_entry_point_and_the_walk_is_clean() -> N
    core_links.add(resolved.relative_to(harness_root(ROOT).resolve()).as_posix())
   except ValueError:
    continue
- core_text = core.read_text(encoding="utf-8")
+ core_text = _rt(core)
  assert "brain skill" in core_text and "brain catalog" in core_text
  assert "references/delivery-cycle.md" in core_links
  assert "skills/brain-retrieval/SKILL.md" in core_links
@@ -60,7 +61,7 @@ def test_every_skill_is_linked_from_the_entry_point_and_the_walk_is_clean() -> N
 def test_core_card_is_trimmed_without_a_fixed_byte_cap() -> None:
  card = _text(CORE)
  assert card.count("### Delegation ladder") == 1
- budget = json.loads((manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8"))
+ budget = json.loads(_rt(manifest_path(ROOT, "always-loaded-budget.json")))
  assert "not a target" in budget["note"]
  assert "keep every decision" in budget["note"]
 def test_merge_queue_enqueues_without_a_strategy_flag() -> None:

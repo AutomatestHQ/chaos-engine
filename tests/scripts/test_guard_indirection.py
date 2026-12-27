@@ -1,6 +1,6 @@
 """Guarded operations stay denied when they are not the literal shell argv."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root
+from tests.support import ROOT, _TD, hooks_root, _wt
 import json
 import os
 import shlex
@@ -55,7 +55,7 @@ class GuardIndirectionTests(unittest.TestCase):
         self.assert_denies({"hook_event_name": "PreToolUse", "session_id": "indirection", "tool_name": "functions.exec", "tool_input": {"input": nested}, })
         with _TD() as temporary:
             script = Path(temporary) / "task.sh"
-            script.write_text("git reset --hard\n", encoding="utf-8")
+            _wt(script, "git reset --hard\n")
             self.assert_denies({"hook_event_name": "PreToolUse", "session_id": "indirection", "cwd": temporary, "tool_input": {"command": "bash " + shlex.quote(str(script))}, })
     def test_pre_tool_allows_plain_interpreter_text(self):
         for command in ('python3 -c "print(1)"', 'node -e "console.log(1)"', "python3 -m pytest -q", ):
@@ -63,5 +63,5 @@ class GuardIndirectionTests(unittest.TestCase):
         self.assert_allows({"hook_event_name": "PreToolUse", "session_id": "indirection-allow", "tool_name": "functions.exec", "tool_input": {"input": 'await tools.exec_command({cmd:"echo hi"});'}, })
         with _TD() as temporary:
             script = Path(temporary) / "task.sh"
-            script.write_text("echo hi\n", encoding="utf-8")
+            _wt(script, "echo hi\n")
             self.assert_allows({"hook_event_name": "PreToolUse", "session_id": "indirection-allow", "cwd": temporary, "tool_input": {"command": "bash " + shlex.quote(str(script))}, })

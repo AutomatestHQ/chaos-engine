@@ -363,13 +363,22 @@ def _shell_options_request_noexec(arguments: list[str]) -> bool:
     return _scan_shell_options(arguments)[2]
 def _is_abs_temp_root(val: str) -> bool:
     import posixpath
-    if not val or not val.startswith("/") or ".." in val.split("/"):
+    if not val or "\x00" in val or not val.startswith("/") or ".." in val.split("/"):
         return False
     norm = posixpath.normpath(val)
     if norm == "/":
         return False
     roots = ("/tmp", "/var/tmp", "/private/tmp", "/var/folders", "/dev/shm")
-    return any(norm == r or norm.startswith(r + "/") for r in roots)
+    if not any(norm == r or norm.startswith(r + "/") for r in roots):
+        return False
+    if os.name != "nt":
+        try:
+            real = os.path.realpath(norm)
+            real_roots = {os.path.realpath(r) for r in roots}
+        except (OSError, ValueError):
+            return False
+        return any(real == r or real.startswith(r + "/") for r in real_roots)
+    return True
 def _mktemp_dir_status(rhs: str) -> tuple[bool, bool]:
     """Return ``(is_safe, has_explicit_abs_root)`` for ``mktemp -d`` (#1362)."""
     if rhs.startswith("$(") and rhs.endswith(")"):

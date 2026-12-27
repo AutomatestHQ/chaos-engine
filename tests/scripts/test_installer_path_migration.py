@@ -1,6 +1,6 @@
 """Installer legacy-path migration and consumer payload lean-out."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, installer_entry, load_mod
+from tests.support import ROOT, _TD, installer_entry, load_mod, _rt, _wt
 import json
 import os
 import unittest
@@ -35,7 +35,7 @@ def _healthy_overlay(project: Path) -> None:
  target = project / ".chaos-engine"
  target.mkdir()
  manifest = {"schemaVersion": INSTALL.SCHEMA_VERSION, "distribution": {"id": "portable", "policySha256": "0" * 64}, "source": {"commit": "a" * 40, "kind": "local"}, "files": {}, "hostToken": "b" * 64, }
- (target / INSTALL.MANIFEST_NAME).write_text(json.dumps(manifest), encoding="utf-8")
+ _wt(target / INSTALL.MANIFEST_NAME, json.dumps(manifest))
 class LegacyPathMigrationTest(unittest.TestCase):
  def test_upgrade_cleans_pointers_orphans_and_a_verified_backup(self):
   with _TD() as temporary:
@@ -58,10 +58,10 @@ class LegacyPathMigrationTest(unittest.TestCase):
    (project / "CLAUDE.md").write_bytes(claude_outside)
    state = project / ".chaos-engine-state"
    state.mkdir()
-   (state / "notes.txt").write_text("user-owned\n", encoding="utf-8")
+   _wt(state / "notes.txt", "user-owned\n")
    for index in range(5):
     path = state / f"orphaned-hosts-receipt-{index}.json"
-    path.write_text("{}\n", encoding="utf-8")
+    _wt(path, "{}\n")
     os.utime(path, (1_700_000_000 + index, 1_700_000_000 + index))
    anchor_old = state / "orphaned-.chaos-engine-hosts.active-old"
    anchor_new = state / "orphaned-.chaos-engine-hosts.active-new"
@@ -71,10 +71,10 @@ class LegacyPathMigrationTest(unittest.TestCase):
    os.utime(anchor_new, (1_700_000_100, 1_700_000_100))
    backup = project / ".chaos-engine.backup.old"
    backup.mkdir()
-   (backup / "stale.txt").write_text("stale\n", encoding="utf-8")
+   _wt(backup / "stale.txt", "stale\n")
    target_dir = project / "backup-target"
    target_dir.mkdir()
-   (target_dir / "keep.txt").write_text("keep\n", encoding="utf-8")
+   _wt(target_dir / "keep.txt", "keep\n")
    link = project / ".chaos-engine-uninstall-old-backup"
    link.symlink_to(target_dir, target_is_directory=True)
    palace = state / "mempalace"
@@ -96,7 +96,7 @@ class LegacyPathMigrationTest(unittest.TestCase):
    self.assertNotIn(b"Load chaos-engine/skills", text)
    self.assertNotIn(b"references/ce-rules-2026-10-31-7.md", text)
    self.assertEqual(claude_outside, (project / "CLAUDE.md").read_bytes())
-   self.assertEqual("user-owned\n", (state / "notes.txt").read_text(encoding="utf-8"))
+   self.assertEqual("user-owned\n", _rt(state / "notes.txt"))
    remaining = sorted(path.name for path in state.glob("orphaned-hosts-receipt-*.json"))
    self.assertEqual(["orphaned-hosts-receipt-4.json"], remaining)
    self.assertFalse(anchor_old.exists())
@@ -104,7 +104,7 @@ class LegacyPathMigrationTest(unittest.TestCase):
    self.assertFalse(backup.exists())
    self.assertFalse(link.exists())
    self.assertFalse(link.is_symlink())
-   self.assertEqual("keep\n", (target_dir / "keep.txt").read_text(encoding="utf-8"))
+   self.assertEqual("keep\n", _rt(target_dir / "keep.txt"))
    self.assertEqual(b'{"pages":1}\n', (state / "mempalace-documentation-pages.json").read_bytes())
    self.assertFalse((palace / "documentation-pages.json").exists())
    self.assertEqual(b"already\n", parent_sidecar.read_bytes())
@@ -119,10 +119,10 @@ class LegacyPathMigrationTest(unittest.TestCase):
    project = Path(temporary)
    backup = project / ".chaos-engine.backup.old"
    backup.mkdir()
-   (backup / "mine.txt").write_text("mine\n", encoding="utf-8")
+   _wt(backup / "mine.txt", "mine\n")
    summary = INSTALL.migrate_legacy_paths(project)
    self.assertEqual([], summary["backupsRemoved"])
-   self.assertEqual("mine\n", (backup / "mine.txt").read_text(encoding="utf-8"))
+   self.assertEqual("mine\n", _rt(backup / "mine.txt"))
  def test_guided_upgrade_requests_graphify_extra_repair(self):
   with _TD() as temporary:
    project = Path(temporary)
@@ -160,7 +160,7 @@ class LegacyPathMigrationTest(unittest.TestCase):
    project = Path(temporary)
    overlay = project / ".chaos-engine"
    overlay.mkdir()
-   (overlay / "dependencies.json").write_text("{}\n", encoding="utf-8")
+   _wt(overlay / "dependencies.json", "{}\n")
    with mock.patch.object(INSTALL, "load_dependency_controller") as loader:
     INSTALL._repair_graphify_extra_after_upgrade(project)
   loader.assert_not_called()

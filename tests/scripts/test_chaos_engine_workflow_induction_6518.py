@@ -1,6 +1,6 @@
 """#6518: induce repeated successful step windows (AWM) behind the eval gate."""
 from __future__ import annotations
-from tests.support import _TD, load_path_nr as load, references_root, runtime_root
+from tests.support import _TD, load_path_nr as load, references_root, runtime_root, _rt, _wt
 import contextlib
 import io
 import json
@@ -14,7 +14,7 @@ class WorkflowInductionTest(unittest.TestCase):
     def _project(self, tmp: str) -> pathlib.Path:
         project = pathlib.Path(tmp)
         (project / ".chaos-engine").mkdir()
-        (project / ".chaos-engine" / "install.py").write_text("# probe\n", encoding="utf-8")
+        _wt(project / ".chaos-engine" / "install.py", "# probe\n")
         return project
     def _cli(self, argv: list[str]) -> dict:
         buffer = io.StringIO()
@@ -24,10 +24,10 @@ class WorkflowInductionTest(unittest.TestCase):
         return json.loads(buffer.getvalue())
     def test_reference_and_permanent_rule(self):
         refs = references_root(ROOT)
-        text = (refs / "harness-learn.md").read_text(encoding="utf-8")
+        text = _rt(refs / "harness-learn.md")
         self.assertIn("2409.07429", text)
         self.assertIn("reg-workflow-induction-6518", text)
-        permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
+        permanent = _rt(refs / "permanent-rules.md")
         self.assertIn("harness-learn.md#workflow-induction", permanent)
     def test_cli_induces_repeated_success_and_ignores_failure(self):
         with _TD() as tmp:
@@ -64,12 +64,12 @@ class WorkflowInductionTest(unittest.TestCase):
             induced = self._cli(["induce", *base])
             workflow_id = induced[0]["id"]
             closed = project / "closed.json"
-            closed.write_text('{"tasks": []}\n', encoding="utf-8")
+            _wt(closed, '{"tasks": []}\n')
             with self.assertRaises(ValueError):
                 self.mod.main(["materialize", "--id", workflow_id, "--eval-manifest", str(closed), *base])
             opened = self._cli(["materialize", "--id", workflow_id, "--eval-manifest", str(ROOT / "evals/harness-suite/manifest.json"), *base, ])
             skill = pathlib.Path(opened["path"])
-            body = skill.read_text(encoding="utf-8")
+            body = _rt(skill)
             self.assertIn("edit gate", body)
             self.assertTrue(str(skill).endswith(f"skills/{workflow_id}/SKILL.md"))
             report = self._cli(["summary", *base])

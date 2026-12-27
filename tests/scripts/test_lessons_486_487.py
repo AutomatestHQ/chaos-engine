@@ -1,6 +1,6 @@
 """Regression coverage for #486 (contract-test grep) and #487 (component opt-out trace)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as _load
+from tests.support import ROOT, _TD, load_path_mod as _load, _rt, _wt
 import json
 import unittest
 import unittest.mock as mock
@@ -27,12 +27,12 @@ class ComponentOptOut487Tests(unittest.TestCase):
         deps = _load(runtime_root(ROOT) / "dependencies.py", "ce_deps_487")
         hosts = _load(runtime_root(ROOT) / "hosts.py", "ce_hosts_487")
         inst = _load(installer_entry(ROOT, "install.py"), "ce_inst_487")
-        spec = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
+        spec = json.loads(_rt(manifest_path(ROOT, "dependencies.json")))
         with _TD() as tmp:
             project = Path(tmp) / "proj"
             project.mkdir()
             (project / ".chaos-engine-state").mkdir()
-            (project / ".chaos-engine-state" / "bundle-options.json").write_text(json.dumps({"enabled": {"memory": True, "mempalace": False, "graphify": True}}), encoding="utf-8", )
+            _wt(project / ".chaos-engine-state" / "bundle-options.json", json.dumps({"enabled": {"memory": True, "mempalace": False, "graphify": True}}))
             local = {name: {"healthy": True, "status": "healthy", "version": "1.0", "detail": "passed"} for name in ("uv", "python", "node", "java", "mempalace", "graphify", "memory", "context7")}
             commands = {"uv": "/tools/uv", "npm": "/tools/npm", "graphify": "/tools/graphify", "memory": "/tools/memory", "memory-mcp": "/tools/memory-mcp", }
             seen_plans: list[dict] = []

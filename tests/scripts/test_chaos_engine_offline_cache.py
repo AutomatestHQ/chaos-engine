@@ -1,6 +1,7 @@
 """Offline install from a checksum-verified bundle (#6415) and the shared download cache (#6416)."""
 from __future__ import annotations
-from tests.support import HARNESS as _HARNESS, ROOT, _TD, installer_entry, load_path_mod as load, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS as _HARNESS, ROOT, _TD, installer_entry, load_path_mod as load, runtime_root, _wt  # noqa: E402
 import sys
 import hashlib
 import io
@@ -96,8 +97,8 @@ class OfflineBundleTest(unittest.TestCase):
     self.assertEqual("2.20261225.7",json.loads(z.read("chaos-engine-bundle.json"))["version"])
     self.assertEqual("2.20261225.7",z.read("VERSION").decode("utf-8").strip())
    u,_=INSTALL.extract_bundle(b,t/"o");ov=t/"ov";ov.mkdir()
-   (ov/"VERSION").write_text("2.20261223.22\n",encoding="utf-8")
-   (ov/"manifest.json").write_text(json.dumps({"source":{"version":"2.20261225.7"}}),encoding="utf-8")
+   _wt(ov/"VERSION", "2.20261223.22\n")
+   _wt(ov/"manifest.json", json.dumps({"source":{"version":"2.20261225.7"}}))
    with mock.patch.dict(os.environ,{"CHAOS_ENGINE_DERIVED_VERSION":""}):
     self.assertEqual("2.20261225.7",INSTALL.resolved_source_version(u));self.assertEqual("2.20261225.7",INSTALL.resolved_source_version(ov))
    self.assertEqual("2.20261225.7",upgrade_manifest._detect_installed_version(ov))

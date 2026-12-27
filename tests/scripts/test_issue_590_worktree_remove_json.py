@@ -1,11 +1,11 @@
 """A worktree-remove loop must name the delete-guard failure (#590)."""
 from __future__ import annotations
-from tests.support import ROOT, hooks_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, hooks_root, _TD, _mk, _rt, _wt  # noqa: E402
 import io
 import json
 import subprocess
 import sys
-import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -19,7 +19,7 @@ class WorktreeRemoveJsonTest(unittest.TestCase):
  def setUp(self) -> None:
   self.guard = _load("ce_guard_590", HOOK)
   self.lifecycle = _load("ce_lifecycle_590", LIFECYCLE)
-  self.temp = tempfile.TemporaryDirectory()
+  self.temp = _TD()
   self.addCleanup(self.temp.cleanup)
   base = Path(self.temp.name)
   origin = base / "origin.git"
@@ -29,14 +29,14 @@ class WorktreeRemoveJsonTest(unittest.TestCase):
   _git(self.repo, "checkout", "-B", "main")
   _git(self.repo, "config", "user.email", "t@example.invalid")
   _git(self.repo, "config", "user.name", "Test")
-  (self.repo / "a.txt").write_text("base\n", encoding="utf-8")
+  _wt(self.repo / "a.txt", "base\n")
   _git(self.repo, "add", "a.txt")
   _git(self.repo, "commit", "-m", "base")
   _git(self.repo, "push", "-u", "origin", "main")
   _git(self.repo, "remote", "set-head", "origin", "main")
   self.dirty = base / "wt-dirty"
   subprocess.run(["git", "-C", str(self.repo), "worktree", "add", "-b", "feat-dirty", str(self.dirty), "origin/main"], check=True, capture_output=True, )
-  (self.dirty / "dirty.txt").write_text("wip\n", encoding="utf-8")
+  _wt(self.dirty / "dirty.txt", "wip\n")
  def _decision(self, command: str) -> tuple[int, dict]:
   event = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(self.repo), "tool_input": {"command": command}, }
   stdout = io.StringIO()
@@ -80,7 +80,7 @@ class WorktreeRemoveJsonTest(unittest.TestCase):
   project = Path(self.temp.name) / "overlay-project"
   script = project / "scripts" / "ci" / "overlay_pre_push.py"
   script.parent.mkdir(parents=True)
-  script.write_text("def overlay_pre_push_failures(project):\n    raise RuntimeError('boom overlay')\n", encoding="utf-8", )
+  _wt(script, "def overlay_pre_push_failures(project):\n    raise RuntimeError('boom overlay')\n")
   reason = self.guard._overlay_one_push([], None, [], project)
   self.assertTrue(reason.startswith("overlay pre-push contract failed:"))
   self.assertIn("boom overlay", reason)
@@ -92,7 +92,7 @@ class WorktreeOverlayUnadoptTests(unittest.TestCase):
   from runtime import worktree_overlay as wo
   base = Path(self.temp.name) if hasattr(self, "temp") else None
   if base is None:
-   td = tempfile.TemporaryDirectory()
+   td = _TD()
    self.addCleanup(td.cleanup)
    base = Path(td.name)
   origin = base / "origin-ov.git"
@@ -102,7 +102,7 @@ class WorktreeOverlayUnadoptTests(unittest.TestCase):
   _git(primary, "checkout", "-B", "main")
   _git(primary, "config", "user.email", "t@example.invalid")
   _git(primary, "config", "user.name", "Test")
-  (primary / "README.md").write_text("base\n", encoding="utf-8")
+  _wt(primary / "README.md", "base\n")
   _git(primary, "add", "README.md")
   _git(primary, "commit", "-m", "init")
   _git(primary, "push", "-u", "origin", "main")
@@ -115,8 +115,8 @@ class WorktreeOverlayUnadoptTests(unittest.TestCase):
    (".agents/skills/chaos-engine/SKILL.md", "# agents\n"),
   ):
    p = primary / rel
-   p.parent.mkdir(parents=True, exist_ok=True)
-   p.write_text(body, encoding="utf-8")
+   _mk(p.parent)
+   _wt(p, body)
   wt = primary / ".chaos-engine-state" / "worktrees" / "epic-652"
   wt.parent.mkdir(parents=True)
   subprocess.run(["git", "-C", str(primary), "worktree", "add", "-b", "epic-652", str(wt), "origin/main"], check=True, capture_output=True)
@@ -127,7 +127,7 @@ class WorktreeOverlayUnadoptTests(unittest.TestCase):
   primary, wt, wo = self._seed()
   manifest_path = wt / ".chaos-engine-state" / "adopted-paths.json"
   self.assertTrue(manifest_path.is_file())
-  files = json.loads(manifest_path.read_text(encoding="utf-8"))["files"]
+  files = json.loads(_rt(manifest_path))["files"]
   for rel in (".grok/rules/companions.md", ".claude/skills/chaos-engine/SKILL.md", ".agents/skills/chaos-engine/SKILL.md"):
    self.assertIn(rel, files)
   self.assertEqual(hashlib.sha256((wt / ".grok/rules/companions.md").read_bytes()).hexdigest(), files[".grok/rules/companions.md"])
@@ -138,14 +138,14 @@ class WorktreeOverlayUnadoptTests(unittest.TestCase):
  def test_unadopt_refuses_fail_closed_on_user_edit_or_extra_file(self) -> None:
   primary, wt, wo = self._seed()
   companions = wt / ".grok" / "rules" / "companions.md"
-  companions.write_text("# user edited\n", encoding="utf-8")
+  _wt(companions, "# user edited\n")
   with self.assertRaises(wo.OverlayLocalEditError) as ctx:
    wo.unadopt(wt, primary=primary)
   self.assertIn(".grok/rules/companions.md", str(ctx.exception))
   self.assertTrue(companions.is_file())
-  companions.write_text("# companions\n", encoding="utf-8")
+  _wt(companions, "# companions\n")
   extra = wt / ".grok" / "notes.txt"
-  extra.write_text("user notes\n", encoding="utf-8")
+  _wt(extra, "user notes\n")
   with self.assertRaises(wo.OverlayLocalEditError) as ctx2:
    wo.unadopt(wt, primary=primary)
   self.assertIn(".grok/notes.txt", str(ctx2.exception))
@@ -153,23 +153,23 @@ class WorktreeOverlayUnadoptTests(unittest.TestCase):
  def test_unadopt_cli_returns_nonzero_on_modified_file(self) -> None:
   primary, wt, wo = self._seed()
   companions = wt / ".grok" / "rules" / "companions.md"
-  companions.write_text("# modified\n", encoding="utf-8")
+  _wt(companions, "# modified\n")
   self.assertEqual(2, wo.main(["unadopt", "--session", str(wt), "--primary", str(primary)]))
-  companions.write_text("# companions\n", encoding="utf-8")
+  _wt(companions, "# companions\n")
   self.assertEqual(0, wo.main(["unadopt", "--session", str(wt), "--primary", str(primary)]))
  def test_unadopt_without_manifest_cleans_unmodified_and_refuses_modified_or_unknown(self) -> None:
   primary, wt, wo = self._seed()
   manifest_path = wt / ".chaos-engine-state" / "adopted-paths.json"
   manifest_path.unlink()
   companions = wt / ".grok" / "rules" / "companions.md"
-  companions.write_text("# user edit without manifest\n", encoding="utf-8")
+  _wt(companions, "# user edit without manifest\n")
   with self.assertRaises(wo.OverlayLocalEditError) as mod_ctx:
    wo.unadopt(wt, primary=primary)
   self.assertIn(".grok/rules/companions.md", str(mod_ctx.exception))
   self.assertTrue((wt / ".claude/skills/chaos-engine/SKILL.md").is_file())
-  companions.write_text("# companions\n", encoding="utf-8")
+  _wt(companions, "# companions\n")
   extra = wt / ".grok" / "user-extra.md"
-  extra.write_text("custom\n", encoding="utf-8")
+  _wt(extra, "custom\n")
   with self.assertRaises(wo.OverlayLocalEditError) as unk_ctx:
    wo.unadopt(wt, primary=primary)
   self.assertIn(".grok/user-extra.md", str(unk_ctx.exception))
@@ -183,19 +183,19 @@ class WorktreeOverlayUnadoptTests(unittest.TestCase):
   primary, wt, wo = self._seed()
   manifest_path = wt / ".chaos-engine-state" / "adopted-paths.json"
   manifest_path.unlink()
-  (primary / ".chaos-engine" / "hooks" / "launch.py").parent.mkdir(parents=True, exist_ok=True)
+  _mk((primary / ".chaos-engine" / "hooks" / "launch.py").parent)
   for name in wo._REQUIRED_DELEGATE_HOOKS:
    src_hook = ROOT / "harness" / "hooks" / name
    dst_hook = primary / ".chaos-engine" / "hooks" / name
    if src_hook.is_file():
     dst_hook.write_bytes(src_hook.read_bytes())
    else:
-    dst_hook.write_text(f"# real hook {name}\n" * 400, encoding="utf-8")
+    _wt(dst_hook, f"# real hook {name}\n" * 400)
   for name in wo._REQUIRED_DELEGATE_ROOTS:
-   (primary / ".chaos-engine" / name).write_text(f"# root {name}\n", encoding="utf-8")
+   _wt(primary / ".chaos-engine" / name, f"# root {name}\n")
   wo.ensure_delegate_hooks(primary, wt)
   self.assertTrue(manifest_path.is_file())
-  recorded = json.loads(manifest_path.read_text(encoding="utf-8"))["files"]
+  recorded = json.loads(_rt(manifest_path))["files"]
   self.assertIn(".grok/rules/companions.md", recorded)
   self.assertIn(".claude/skills/chaos-engine/SKILL.md", recorded)
  def test_unadopt_without_manifest_fails_closed_on_ls_files_error_and_keeps_editable(self) -> None:
@@ -204,8 +204,8 @@ class WorktreeOverlayUnadoptTests(unittest.TestCase):
   (wt / ".chaos-engine-state" / "adopted-paths.json").unlink()
   for folder in (primary, wt):
    p = folder / ".agents" / "skills" / "README.md"
-   p.parent.mkdir(parents=True, exist_ok=True)
-   p.write_text("# consumer doc\n", encoding="utf-8")
+   _mk(p.parent)
+   _wt(p, "# consumer doc\n")
   with mock.patch.object(wo, "_git", return_value=None):
    with self.assertRaises(wo.OverlayLocalEditError):
     wo.unadopt(wt, primary=primary)

@@ -1,6 +1,7 @@
 """File evidence freshness and screenshot bytes (#343)."""
 from __future__ import annotations
-from tests.support import ROOT, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, runtime_root, _wt  # noqa: E402
 import os
 import sys
 from pathlib import Path
@@ -30,7 +31,7 @@ def _obs(tmp: Path, evidence: list[dict], *, note: str = "", task_start: float |
     return body
 def test_file_evidence_records_utc_and_head(tmp_path: Path):
     log = tmp_path / "run.log"
-    log.write_text("ok\nexit: 0\n", encoding="utf-8")
+    _wt(log, "ok\nexit: 0\n")
     item = plan_model.build_evidence(f"command:{log.name}", tmp_path)
     assert item["sha256"]
     assert item["recordedAt"].endswith("Z")
@@ -38,7 +39,7 @@ def test_file_evidence_records_utc_and_head(tmp_path: Path):
     assert isinstance(item["headSha"], str) and item["headSha"]
 def test_missing_file_or_digest_fails_and_fresh_log_passes(tmp_path: Path):
     log = tmp_path / "run.log"
-    log.write_text("ok\nexit: 0\n", encoding="utf-8")
+    _wt(log, "ok\nexit: 0\n")
     os.utime(log, (10, 10))
     fresh = plan_model.build_evidence(f"command:{log.name}", tmp_path)
     assert plan_gate.evidence_findings(_obs(tmp_path, [fresh], task_start=1)) == []
@@ -95,7 +96,7 @@ def test_ledger_start_sha_mismatch_and_nondict(tmp_path: Path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     import task_ledger
     log = tmp_path / "run.log"
-    log.write_text("ok\nexit: 0\n", encoding="utf-8")
+    _wt(log, "ok\nexit: 0\n")
     os.utime(log, (10, 10))
     item = plan_model.build_evidence(f"command:{log.name}", tmp_path)
     plan = _plan([_done([item])])
@@ -126,7 +127,7 @@ def test_ledger_start_sha_mismatch_and_nondict(tmp_path: Path, monkeypatch):
     assert any("no evidence" in line for line in pre)
 def test_recorded_at_when_mtime_is_unavailable(tmp_path: Path, monkeypatch):
     log = tmp_path / "run.log"
-    log.write_text("ok\n", encoding="utf-8")
+    _wt(log, "ok\n")
     item = plan_model.build_evidence(f"command:{log.name}", tmp_path)
     item["recordedAt"] = "1999-01-01T00:00:00Z"
     monkeypatch.setattr(plan_gate, "_mtime", lambda path: None)

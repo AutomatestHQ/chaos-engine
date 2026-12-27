@@ -1,6 +1,7 @@
 """#474 Organization Lessons Hub tests."""
 from __future__ import annotations
-from tests.support import ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _mk, _rt, _wt  # noqa: E402
 import hashlib
 import inspect
 import io
@@ -70,13 +71,13 @@ def make_lesson(
 def _lc(title: str = "t", rule: str = _RC, trigger: str = _TC, **kw) -> dict:
   return make_lesson(title, rule, trigger, **kw)
 def write_lesson(path: Path, lesson: dict, body: str = "") -> Path:
-  path.parent.mkdir(parents=True, exist_ok=True)
-  path.write_text(emit_lesson(lesson, body), encoding="utf-8")
+  _mk(path.parent)
+  _wt(path, emit_lesson(lesson, body))
   return path
 def _wl(tp: Path, lesson: dict, name: str = "l.md", body: str = "") -> Path:
   return write_lesson(tp / name, lesson, body=body)
 def _git_init(p: Path, email: str = "p@x.invalid", name: str = "P") -> Path:
-  p.mkdir(parents=True, exist_ok=True)
+  _mk(p)
   sh(p, "init", "-q", "-b", "main")
   sh(p, "config", "user.email", email)
   sh(p, "config", "user.name", name)
@@ -141,14 +142,14 @@ def make_bare_hub(tmp_path: Path, lessons: list[dict] | None = None) -> Path:
 def write_org_hub(project: Path, url: str, **overrides) -> Path:
   cfg = {**_SC, "url": url, "branch": "main", "contribute": True, "consume": True, **overrides}
   path = project / _UE / _CFG
-  path.write_text(json.dumps(cfg), encoding="utf-8")
+  _wt(path, json.dumps(cfg))
   return path
 def _synced_project(env_isolated, tmp_path, lessons, **cfg_overrides):
   bare = make_bare_hub(tmp_path, lessons)
   return _mk_proj(tmp_path, str(bare), **cfg_overrides), bare
 def _consent(tmp_path: Path, decision: str) -> Path:
   p = tmp_path / "org-hub-consent.json"
-  p.write_text(json.dumps({"decision": decision}), encoding="utf-8")
+  _wt(p, json.dumps({"decision": decision}))
   return p
 def test_req1_feature_off_zero_git_no_config(project, monkeypatch):
   calls: list = []
@@ -186,14 +187,14 @@ def test_req2_schema_defaults_and_unknown_rejected(project, tmp_path):
   assert row["state"] == "error" and row["reason"] == "config"
 def test_req1_project_overlay_wins_over_user_scope(project, tmp_path):
   user_scope = user_overlay.user_scope_overlay() / _CFG
-  user_scope.parent.mkdir(parents=True, exist_ok=True)
+  _mk(user_scope.parent)
   user_scope.write_text(json.dumps({"schema": 1, "hubId": "userscope", "url": "https://github.com/org/other.git", "contribute": True, "consume": True}))
   write_org_hub(project, _HUB_URL, hubId=HUB_ID)
   cfg = load_config(project)
   assert cfg.hubId == HUB_ID and cfg.url == _HUB_URL
 def test_req2_per_repo_opt_out(project, tmp_path):
   user_scope = user_overlay.user_scope_overlay() / _CFG
-  user_scope.parent.mkdir(parents=True, exist_ok=True)
+  _mk(user_scope.parent)
   user_scope.write_text(json.dumps({**_SC, "url": _HUB_URL, "contribute": True, "consume": True}))
   (project / _UE / _CFG).write_text(json.dumps({**_SC, "url": _HUB_URL, "contribute": False, "consume": True}))
   src = _wl(tmp_path, _lc())
@@ -212,7 +213,7 @@ def test_req2_consume_false_blocks_sync(project, tmp_path):
   assert ol.main(["sync"], project=project) == 0
   assert ol.doctor_row(project)["state"] in {"opted-out", "ok", "stale"}
 def test_req3_schema_file_valid_json():
-  schema = json.loads((harness_root(ROOT) / "schemas" / "org-lesson.v1.json").read_text(encoding="utf-8"))
+  schema = json.loads(_rt(harness_root(ROOT) / "schemas" / "org-lesson.v1.json"))
   assert schema["type"] == "object"
   assert schema["additionalProperties"] is False
   for field in ol.LESSON_REQUIRED if hasattr(ol, "LESSON_REQUIRED") else schema["required"]:
@@ -311,8 +312,8 @@ def test_req4_denylisted_client_fail_closed_and_warn_once(project, tmp_path, mon
   assert "AcmeCorp" not in cap.out and "AcmeCorp" not in cap.err
 def test_req4_privacy_terms(project, tmp_path):
   terms = project / _ST / "privacy-terms.txt"
-  terms.parent.mkdir(parents=True, exist_ok=True)
-  terms.write_text("ProjectFalcon\n", encoding="utf-8")
+  _mk(terms.parent)
+  _wt(terms, "ProjectFalcon\n")
   lesson = _lc()
   lesson["rationale"] = "Mentions ProjectFalcon internals."
   lesson["id"] = lesson_id(lesson["rule"], lesson["trigger"])
@@ -527,9 +528,9 @@ def test_req17_sync_on_upgrade_calls_sync_when_enabled(env_isolated, tmp_path, m
   ol.sync_on_upgrade(proj)
   assert called
 def test_req11_doc_carveout():
-  text = (runtime_root(ROOT) / "user_overlay.py").read_text(encoding="utf-8")
+  text = _rt(runtime_root(ROOT) / "user_overlay.py")
   assert "org-lessons/" in text and "lessons sync" in text and "#465" in text
-  install = install_doc(ROOT).read_text(encoding="utf-8")
+  install = _rt(install_doc(ROOT))
   assert "org-lessons/" in install and _CFG in install
 def test_req12_org_hub_origin_not_promotable():
   assert _OH in memory_provenance.ORIGINS
@@ -555,10 +556,10 @@ def test_req19_precedence(env_isolated, tmp_path):
   proj, bare = _synced_project(env_isolated, tmp_path, [_lc("A", _RP, enforcement="advisory"), _lc("E", _RP, "When committing changes", enforcement="org")])
   _push_pack(tmp_path, bare)
   kdir, idir = proj / _UE / "knowledge", proj / _UE / "instructions"
-  kdir.mkdir(parents=True, exist_ok=True)
-  (kdir / "x.md").write_text("# When committing\nAlways run tests before pushing.\n", encoding="utf-8")
+  _mk(kdir)
+  _wt(kdir / "x.md", "# When committing\nAlways run tests before pushing.\n")
   idir.mkdir(exist_ok=True)
-  (idir / "y.md").write_text("When committing always run tests before pushing.\n", encoding="utf-8")
+  _wt(idir / "y.md", "When committing always run tests before pushing.\n")
   sync(proj)
   def idxs():
     hits = explore.retrieve_overlay(proj, "committing run tests pushing", limit=10)["hits"]
@@ -642,7 +643,7 @@ def test_req20_learning_session_wiring(env_isolated, tmp_path, monkeypatch):
   monkeypatch.setenv("CHAOS_ENGINE_USER_HOME", str(ph))
   monkeypatch.setenv("CHAOS_ENGINE_CONFIG_HOME", str(ph / ".config"))
   c = ph / ".config" / "chaos-engine" / "org-hub-consent.json"
-  c.parent.mkdir(parents=True, exist_ok=True)
+  _mk(c.parent)
   c.write_text(json.dumps({"decision": "allow"}))
   assert learning_session.finalize("sess-1", disposition="issues-first", extract_heuristics=False)["draftPrs"] is False
 def test_req21_verdict_only_reviewer(env_isolated, tmp_path, monkeypatch):
@@ -706,9 +707,9 @@ def test_main_cli_full_e2e(env_isolated, tmp_path):
   sh(merge, "fetch", "origin", branch)
   sh(merge, "merge", "--no-edit", "FETCH_HEAD")
   lf = merge / "lessons" / f"{lesson['id']}.md"
-  fields, body, _fm = split_frontmatter(lf.read_text(encoding="utf-8"))
+  fields, body, _fm = split_frontmatter(_rt(lf))
   fields["status"] = "active"
-  lf.write_text(emit_lesson(fields, body), encoding="utf-8")
+  _wt(lf, emit_lesson(fields, body))
   assert ol.main(["pack", "--hub", str(merge)], project=proj) == 0
   sh(merge, "add", "-A")
   sh(merge, "commit", "-qm", "merge + pack")
@@ -733,7 +734,7 @@ def test_review1_regressions_flush_stale_flags_body_gate_and_quarantine(env_isol
   res = explore.retrieve_overlay(proj, "SessionNotCreatedException", index_stale=True)
   assert isinstance(res, dict) and "hits" in res
   allow = tmp_path / "consent.json"
-  allow.write_text(json.dumps({"decision": "allow"}), encoding="utf-8")
+  _wt(allow, json.dumps({"decision": "allow"}))
   q_notes = [{"track": "heuristic", "lesson": "Unverified quarantined heuristic rule.", "trust": "quarantined"}]
   assert ol.draft_from_learning_session(proj, q_notes, consent_path=allow) == []
   bare = make_bare_hub(tmp_path / "flush-bare", [])
@@ -781,7 +782,7 @@ def test_review2_regressions_body_propose_unlisted_pack_and_flush_failure(env_is
   assert sync_res["ok"] and int(sync_res.get("skippedFiles", 0)) >= 1
   assert not (proj2 / _UE / _OL / "acme" / "lessons" / f"{unlisted['id']}.md").exists()
   ob = _oh_dir(proj, "outbox")
-  ob.mkdir(parents=True, exist_ok=True)
-  (ob / "bad.md").write_text("not: valid: lesson", encoding="utf-8")
+  _mk(ob)
+  _wt(ob / "bad.md", "not: valid: lesson")
   flushed_bad = ol.flush_outbox(proj)
   assert flushed_bad["ok"] is False and "bad.md" in flushed_bad["failed"]

@@ -2,7 +2,7 @@
 The gate installs nothing. Tests call supply_chain.stage_outside_skill.
 """
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_nr as load
+from tests.support import ROOT, _TD, load_path_nr as load, _wt
 import unittest
 from pathlib import Path
 from runtime.repo_layout import runtime_root,tool_entry # noqa: E402
@@ -36,7 +36,7 @@ class SupplyChainTests(unittest.TestCase):
   with _TD()as temporary:
    asset=Path(temporary)/"assets"/"note.html"
    asset.parent.mkdir()
-   asset.write_text(planted,encoding="utf-8")
+   _wt(asset, planted)
    findings=self.supply.scan_skill_tree(Path(temporary))
    self.assertTrue(any("hidden-html-instruction" in item for item in findings))
  def test_allow_list_needs_a_reason_and_is_not_global(self):

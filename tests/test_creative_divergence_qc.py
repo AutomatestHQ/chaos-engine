@@ -1,6 +1,7 @@
 """Pure-stdlib unit tests for creative_divergence_qc.py ([AAL-CE-E1])."""
 from __future__ import annotations
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _rt, _wt  # noqa: E402
 
 from contextlib import redirect_stdout
 import io
@@ -63,7 +64,7 @@ class TestCreativeSeedAndLedger(unittest.TestCase):
             sd = Path(td) / "state"
             sd.mkdir()
             hist = sd / "history.jsonl"
-            hist.write_text("{bad json\n", encoding="utf-8")
+            _wt(hist, "{bad json\n")
             res = cdq.roll_creative_seed("visual", sd, keep={"material": "flat-vector"}, max_history=0)
             self.assertEqual(res["seed"]["material"], "flat-vector")
             self.assertEqual(res["corrupt_lines_count"], 1)
@@ -143,7 +144,7 @@ class TestSvgLegibilityAndBrandGuard(unittest.TestCase):
         self.assertIn("<text", calls[0][1])
 
     def test_roughen_fails_closed_on_caliber_v1_and_entities(self) -> None:
-        caliber_svg = (ROOT / "docs" / "brand" / "symbol-primary.svg").read_text(encoding="utf-8")
+        caliber_svg = _rt(ROOT / "docs" / "brand" / "symbol-primary.svg")
         rc, out, meta = cdq.roughen_svg_handmade(caliber_svg, method="ink", seed=42)
         self.assertEqual(rc, cdq.EXIT_BRAND_PROTECTED)
         self.assertTrue(meta["blocked"])

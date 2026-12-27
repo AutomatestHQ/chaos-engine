@@ -1,6 +1,7 @@
 """Tests for #1019 Slice 4: indirect secret/sandbox guards & held-out hillclimb gate."""
 from __future__ import annotations
-from tests.support import ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _mk, _rt, _wt  # noqa: E402
 import json
 import sys
 from pathlib import Path
@@ -40,11 +41,11 @@ def test_stratified_split_and_holdout_overfit_rollback(tmp_path: Path) -> None:
     p = self_modify.propose("skill", "v1", project=tmp_path)
     doc = self_modify.load_index(tmp_path)
     dest = tmp_path / ".chaos-engine-state" / "self-modify" / "applied" / "skill.md"
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text("old\n", encoding="utf-8")
+    _mk(dest.parent)
+    _wt(dest, "old\n")
     doc["archive"].append({"id": "arch1", "label": "skill", "text": "old"})
     self_modify._save(doc, tmp_path)
-    dest.write_text("new\n", encoding="utf-8")
+    _wt(dest, "new\n")
     res = self_modify.evaluate_holdout_gate(
         {"train_score": 0.96, "held_out_score": 0.60, "grader_run_1": 1, "grader_run_2": 0, "held_out_passed": 6, "held_out_total": 10},
         {"train_score": 0.80, "held_out_score": 0.80},
@@ -55,7 +56,7 @@ def test_stratified_split_and_holdout_overfit_rollback(tmp_path: Path) -> None:
     assert not res["accepted"] and res["rolledBack"] is True
     assert "overfit_rejected" in res["reasons"] and "grader_nondeterministic" in res["reasons"]
     assert "stalled_root_cause_reflection" in res["warnings"]
-    assert dest.read_text(encoding="utf-8") == "old\n"
+    assert _rt(dest) == "old\n"
     nan_res = self_modify.evaluate_holdout_gate(
         {"train_score": float("nan"), "held_out_score": 0.9},
         {"train_score": 0.8, "held_out_score": 0.8},

@@ -1,6 +1,6 @@
 """Hooks and store refresh use the installer-recorded tool, not PATH."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_nr as _load, runtime_root
+from tests.support import ROOT, _TD, load_nr as _load, runtime_root, _wt
 import os
 import unittest
 from pathlib import Path
@@ -14,12 +14,12 @@ class GreenlitStoreToolTest(unittest.TestCase):
             older = root / "path" / "mempalace"
             recorded.parent.mkdir()
             older.parent.mkdir()
-            recorded.write_text("#!/bin/sh\n", encoding="utf-8")
-            older.write_text("#!/bin/sh\n", encoding="utf-8")
+            _wt(recorded, "#!/bin/sh\n")
+            _wt(older, "#!/bin/sh\n")
             recorded.chmod(0o755)
             user = root / "user"
             user.mkdir()
-            (user / "user.properties").write_text(f"mempalace={recorded}\n", encoding="utf-8")
+            _wt(user / "user.properties", f"mempalace={recorded}\n")
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_DIR": str(user)}):
                 with mock.patch.object(stores.shutil, "which", return_value=str(older)):
                     chosen = stores._store_tool("mempalace")

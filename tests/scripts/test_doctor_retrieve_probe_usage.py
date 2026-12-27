@@ -1,6 +1,6 @@
 """Doctor store probes must not make the next doctor JSON grow retrieve usage."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod as _load_mod, runtime_root
+from tests.support import ROOT, _TD, load_mod as _load_mod, runtime_root, _rt
 import json
 import unittest
 from pathlib import Path
@@ -17,5 +17,5 @@ class DoctorRetrieveProbeUsageTest(unittest.TestCase):
             self.assertFalse(usage.exists(), usage)
             receipt = retrieve.retrieve("doctor policy", store="graphify", project=project, account=True)
             self.assertIn(receipt.get("status"), {"used", "skipped"})
-            document = json.loads(usage.read_text(encoding="utf-8"))
+            document = json.loads(_rt(usage))
             self.assertEqual(1, len(document["records"]))

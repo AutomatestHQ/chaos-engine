@@ -1,21 +1,20 @@
 """Test."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod, runtime_root
 import os
 import shutil
 import subprocess # nosec B404 - git init on a temp fixture.
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[2])) # noqa: E402 - self-locating under python3 -I (#7197)
+from tests.support import ROOT, load_mod, runtime_root, _TD, _mk, _wt  # noqa: E402
 from tests.scripts.test_chaos_engine_installer import(MODULE,REAL_REPAIR_COMPONENT,SOURCE,AccountDependencyController,)
 PALACE=".chaos-engine-state/mempalace"
 def load_hosts(): return load_mod('ce_hosts_6236', runtime_root(SOURCE) / 'hosts.py', register=False)
 class MemPalaceInitializationTest(unittest.TestCase):
  def setUp(self):
-  self.temporary=tempfile.TemporaryDirectory()
+  self.temporary=_TD()
   self.addCleanup(self.temporary.cleanup)
   self.project=Path(self.temporary.name).resolve()/"consumer"
   self.project.mkdir()
@@ -60,7 +59,7 @@ class MemPalaceInitializationTest(unittest.TestCase):
   shutil.rmtree(self.project/PALACE,ignore_errors=True)
   resolver=self.project/"tools/repository-map/resolve_mempalace.py"
   resolver.parent.mkdir(parents=True)
-  resolver.write_text("print('')\n",encoding="utf-8")
+  _wt(resolver, "print('')\n")
   self.repair()
   self.assertFalse((self.project/PALACE).exists())
  def test_account_mode_outside_git_leaves_the_palace_to_the_account_flow(self):
@@ -131,9 +130,9 @@ class MemPalaceInitializationTest(unittest.TestCase):
   from runtime.repo_layout import runtime_root
   deps = load_mod('ce_deps_890', runtime_root(ROOT) / 'dependencies.py', register=False)
   palace=deps.mempalace_project_palace(self.project)
-  palace.mkdir(parents=True,exist_ok=True)
+  _mk(palace)
   (palace/".mined").mkdir()
-  (palace/".mined"/"stamp").write_text("old\n",encoding="utf-8")
+  _wt(palace/".mined"/"stamp", "old\n")
   (palace/"chroma.sqlite3").write_bytes(b"legacy-chroma")
   uuid_dir=palace/"11111111-2222-3333-4444-555555555555"
   uuid_dir.mkdir()
@@ -143,7 +142,7 @@ class MemPalaceInitializationTest(unittest.TestCase):
   quarantine.mkdir(parents=True)
   (quarantine/"sqlite_exact.sqlite3").write_bytes(b"bad")
   (palace/".mempalace").mkdir()
-  (palace/".mempalace"/"origin.json").write_text("{}",encoding="utf-8")
+  _wt(palace/".mempalace"/"origin.json", "{}")
   aside=deps.set_aside_mempalace_index(self.project)
   self.assertIsNotNone(aside)
   assert aside is not None
@@ -172,7 +171,7 @@ class MemPalaceInitializationTest(unittest.TestCase):
   self.assertIn("MemPalace init did not create the exact target:",str(ctx.exception))
   self.assertIn("unexpected_blob.bin",str(ctx.exception))
   shutil.rmtree(palace)
-  palace.write_text("not a dir",encoding="utf-8")
+  _wt(palace, "not a dir")
   with self.assertRaises(RuntimeError)as ctx_nondir:
    deps.ensure_mempalace_exact_target(self.project)
   self.assertIn("symlink or non-directory",str(ctx_nondir.exception))

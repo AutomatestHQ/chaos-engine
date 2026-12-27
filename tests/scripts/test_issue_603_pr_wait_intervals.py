@@ -1,6 +1,6 @@
 """Offline contract for PR wait intervals (issue 603). No network."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import sys
 import unittest
 from unittest import mock
@@ -35,18 +35,18 @@ class WaitPolicyTests(unittest.TestCase):
   with _TD() as tmp:
    path = Path(tmp) / "wake"
    self.assertIsNone(WPC.wake_file_token(path))
-   path.write_text("pending\n", encoding="utf-8")
+   _wt(path, "pending\n")
    first = WPC.wake_file_token(path)
-   path.write_text("failure\n", encoding="utf-8")
+   _wt(path, "failure\n")
    second = WPC.wake_file_token(path)
    self.assertNotEqual(first, second)
  def test_llm_poll_forbidden_in_economy_doc(self):
-  text = (ROOT / "harness" / "references" / "workflows" / "09-ci-status-economy.md").read_text(encoding="utf-8")
+  text = _rt(ROOT / "harness" / "references" / "workflows" / "09-ci-status-economy.md")
   self.assertIn("never by LLM poll", text)
   self.assertIn("--wake-file", text)
   self.assertIn("--adaptive", text)
   self.assertIn("15s", text)
-  skill = (ROOT / "harness" / "skills" / "ci-cd" / "SKILL.md").read_text(encoding="utf-8")
+  skill = _rt(ROOT / "harness" / "skills" / "ci-cd" / "SKILL.md")
   self.assertIn("--wake-file", skill)
   self.assertIn("must not poll CI", skill)
  def test_main_adaptive_in_progress_sleeps_15(self):

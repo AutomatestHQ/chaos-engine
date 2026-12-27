@@ -1,6 +1,7 @@
 """Sticky plan materialize, watch --latest, compact line, and todo mirror."""
 from __future__ import annotations
-from tests.support import ROOT, hooks_root, load_mod, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, hooks_root, load_mod, runtime_root, _wt  # noqa: E402
 import os
 import sys
 import time
@@ -31,7 +32,7 @@ def test_scoped_and_big_materialize_trivial_one_file_does_not(tmp_path,monkeypat
 def test_watch_latest_waits_then_attaches(tmp_path,monkeypatch,capsys):
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR",str(tmp_path))
  markdown=tmp_path/"in.md"
- markdown.write_text("- [ ] One\n",encoding="utf-8")
+ _wt(markdown, "- [ ] One\n")
  def on_wait()->None:
   if not plan_model.plan_path("job").is_file():
    assert plan_cli.main(["new","job","--from-md",str(markdown)])==0
@@ -46,8 +47,8 @@ def test_watch_latest_switches_to_newer_open_plan(tmp_path,monkeypatch,capsys):
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR",str(tmp_path))
  one=tmp_path/"one.md"
  two=tmp_path/"two.md"
- one.write_text("- [ ] Old\n",encoding="utf-8")
- two.write_text("- [ ] A\n- [ ] B\n",encoding="utf-8")
+ _wt(one, "- [ ] Old\n")
+ _wt(two, "- [ ] A\n- [ ] B\n")
  assert plan_cli.main(["new","old","--from-md",str(one)])==0
  os.utime(plan_model.plan_path("old"),(1,1))
  created={"done":False}
@@ -131,7 +132,7 @@ def test_mirror_ignores_non_todo_and_applies_native_tools(tmp_path,monkeypatch):
  assert(time.perf_counter()-started)/30<0.001
  assert list(tmp_path.glob("*.plan.json"))==[]
  markdown=tmp_path/"in.md"
- markdown.write_text("- [ ] Keep\n",encoding="utf-8")
+ _wt(markdown, "- [ ] Keep\n")
  assert plan_cli.main(["new","job","--from-md",str(markdown)])==0
  assert kernel.mirror_todo_tool("TaskCreate",{"taskId":"s2","subject":"Follow"},task="job",)is True
  assert kernel.mirror_todo_tool("TaskUpdate",{"taskId":"s2","status":"in_progress","activeForm":"Following"},task="job",)is True
@@ -148,7 +149,7 @@ def test_post_tool_use_mirrors_only_todo_tools(tmp_path,monkeypatch):
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR",str(tmp_path))
  kernel=_kernel()
  markdown=tmp_path/"in.md"
- markdown.write_text("- [ ] Keep\n",encoding="utf-8")
+ _wt(markdown, "- [ ] Keep\n")
  assert plan_cli.main(["new","job","--from-md",str(markdown)])==0
  before=plan_model.plan_path("job").read_bytes()
  read_event=kernel.normalize_event({"hook_event_name":"PostToolUse","session_id":"plan-session","tool_name":"Read","tool_input":{"file_path":"a.py"},},"claude",)

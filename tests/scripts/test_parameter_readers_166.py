@@ -1,6 +1,7 @@
 """Replaced literals and unmarked memory causes (#166)."""
 from __future__ import annotations
-from tests.support import ROOT, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, runtime_root, _wt  # noqa: E402
 import sys
 from pathlib import Path
 sys.path.insert(0, str(runtime_root(ROOT)))
@@ -18,7 +19,7 @@ def _clean(**extra) -> dict:
     obs.update(extra)
     return obs
 def test_replaced_literal_names_the_remaining_reader(tmp_path: Path):
-    (tmp_path / "other.py").write_text("port = 8080\n", encoding="utf-8")
+    _wt(tmp_path / "other.py", "port = 8080\n")
     warnings = pre_done_review.check_replaced_literal_readers(DIFF, tmp_path)
     assert any("other.py:1" in item and "8080" in item for item in warnings)
     unchanged = DIFF.replace('os.environ.get("PORT", "8080")', "9090")

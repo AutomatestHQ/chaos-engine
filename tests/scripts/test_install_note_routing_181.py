@@ -1,6 +1,6 @@
 """Issue 181: internal notes stay off the TTY header and in the console log."""
 from __future__ import annotations
-from tests.support import _TD, load_nr as load, runtime_root
+from tests.support import _TD, load_nr as load, runtime_root, _mk, _wt
 import io
 import os
 import sqlite3
@@ -21,7 +21,7 @@ MINE="stores: mempalace mine (full tree) at "+("a"*12)
 GRAPHIFY_CONTINUED="chaos-engine: graphify setup continued: graph is empty"
 INDEX_NOTES=(INDEX_MODE,PRUNE_SKIPPED,PRUNED,INDEX_SKIPS,MINE)
 def _populate_palace(palace:Path,drawers:int=1)->None:
- palace.mkdir(parents=True,exist_ok=True)
+ _mk(palace)
  database=palace/"sqlite_exact.sqlite3"
  database.unlink(missing_ok=True)
  connection=sqlite3.connect(database)
@@ -78,7 +78,7 @@ self.dependencies,"apply_owned_mempalace_excludes",return_value=True
   proxy=_Proxy()
   with _TD()as temporary:
    project=Path(temporary)
-   (project/"mempalace.yaml").write_text("wing: x\n",encoding="utf-8")
+   _wt(project/"mempalace.yaml", "wing: x\n")
    with mock.patch.object(self.dependencies,"_stores_namespace",return_value={"nested_repository_roots":lambda _project:["other"]}),mock.patch.object(
 self.dependencies,"apply_owned_mempalace_excludes",return_value=False
 ),mock.patch.object(self.dependencies,"missing_owned_mempalace_excludes",return_value=["owned"]),mock.patch.object(sys,"stderr",proxy):

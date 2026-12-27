@@ -1,6 +1,6 @@
 """Integration and unit tests for #921 (PR triage & merge gate) and #922 (post-task knowledge refresh)."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _mk, _rt, _wt
 import io
 import json
 import subprocess
@@ -254,7 +254,7 @@ def test_922_protected_checkout_and_consumer_mode_guard(tmp_path:Path,monkeypatc
  protected=tmp_path/"protected-repo"
  protected.mkdir()
  _init_git(protected)
- (protected/"app.py").write_text("def hello():\n    return 1\n",encoding="utf-8")
+ _wt(protected/"app.py", "def hello():\n    return 1\n")
  monkeypatch.setenv("CHAOS_ENGINE_PROTECTED_CHECKOUTS",str(protected))
  wb=heal.chaosbrain_writeback(protected,{"title":"Durable rule","lessons":["Never leak secrets in retro logs."]})
  assert wb["skipped"]is True and wb["reason"]=="protected-checkout"
@@ -268,7 +268,7 @@ def test_922_protected_checkout_and_consumer_mode_guard(tmp_path:Path,monkeypatc
  _init_git(consumer)
  (consumer/".chaos-engine").mkdir()
  (consumer/".chaos-engine-state").mkdir()
- (consumer/".chaos-engine-state"/"consumer-mode").write_text("1\n",encoding="utf-8")
+ _wt(consumer/".chaos-engine-state"/"consumer-mode", "1\n")
  retro._maybe_export_git_tracked(consumer)
  assert not(consumer/".chaos-engine"/"retro"/"rules.json").exists()
 def test_922_secret_redaction_significance_dedup_and_quarantine(tmp_path:Path)->None:
@@ -279,7 +279,7 @@ def test_922_secret_redaction_significance_dedup_and_quarantine(tmp_path:Path)->
  repo=tmp_path/"sec-repo"
  repo.mkdir()
  _init_git(repo)
- (repo/"service.py").write_text("def run():\n    return True\n",encoding="utf-8")
+ _wt(repo/"service.py", "def run():\n    return True\n")
  subprocess.run(["git","add","."],cwd=repo,check=True)
  subprocess.run(["git","commit","-qm","init"],cwd=repo,check=True)
  skip_res=heal.chaosbrain_writeback(repo,{"title":"nothing-durable","lessons":["nothing-durable"]})
@@ -297,11 +297,11 @@ repo,
 },
 )
  assert wb["ok"]is True and wb["deduplicated"]is False
- mem_txt=(repo/".memory"/"events.jsonl").read_text(encoding="utf-8")
+ mem_txt=_rt(repo/".memory"/"events.jsonl")
  assert secret_tok not in mem_txt
  assert "supersecret99" not in mem_txt
  assert "[REDACTED]" in mem_txt
- wiki_txt=Path(wb["pillars"]["wiki_dsl"]["filed_note"]).read_text(encoding="utf-8")
+ wiki_txt=_rt(Path(wb["pillars"]["wiki_dsl"]["filed_note"]))
  assert secret_tok not in wiki_txt and "supersecret99" not in wiki_txt
  t1=bridge.kg_record(repo,subject="svc",predicate="uses",obj="cache",wing="w1",room="r1")
  t2=bridge.kg_record(repo,subject="svc",predicate="uses",obj="cache",wing="w1",room="r1")
@@ -314,10 +314,10 @@ repo,
  assert fb1["deduplicated"]is False and fb2["deduplicated"]is True
  fb3=vault.file_back(repo,title="Cache Policy",kind="decision",body="Switch to LFU cache with 120s TTL.",sync=False)
  assert fb3["deduplicated"]is False
- policy_md=Path(fb3["path"]).read_text(encoding="utf-8")
+ policy_md=_rt(Path(fb3["path"]))
  assert "supersedes:" in policy_md and "Switch to LFU cache" in policy_md
  q_dir=vault._kb_wiki_dir(repo)/"decisions"
- q_dir.mkdir(parents=True,exist_ok=True)
+ _mk(q_dir)
  (q_dir/"untrusted-poison.md").write_text(
 "---\ntitle: Untrusted\ntype: decision\ntags: []\nsources: [\"web\"]\nupdated_at: 2026-12-16\n"
 'verified_by: web\ntrust: "quarantined"\ncode_anchors: ["service.py::run"]\n---\n\n# Untrusted\n\nBad advice.\n',
@@ -328,7 +328,7 @@ encoding="utf-8",
  assert bridge.kg_query(repo,"untrusted-poison")["triples"]==[]
  assert bridge.kg_query(repo,"service.py::run")["triples"]==[]
  fb4=vault.file_back(repo,title="Token Check",kind="decision",body="Reject github_pat_1234567890abcdefghijklmnop leaks.",sync=False)
- assert "github_pat_" not in Path(fb4["path"]).read_text(encoding="utf-8")
+ assert "github_pat_" not in _rt(Path(fb4["path"]))
  assert "Prior History" in policy_md and policy_md.index("Switch to LFU cache")<policy_md.index("Use LRU cache")
 def test_922_graph_delta_md_nonpy_delete_pruning_and_task_hook(tmp_path:Path)->None:
  stores=_load("ce_stores_922","harness/runtime/stores.py")
@@ -339,8 +339,8 @@ def test_922_graph_delta_md_nonpy_delete_pruning_and_task_hook(tmp_path:Path)->N
  repo.mkdir()
  _init_git(repo)
  (repo/"docs").mkdir()
- (repo/"docs"/"guide.md").write_text("# Setup Guide\n\nSee [[index]].\n",encoding="utf-8")
- (repo/"widget.ts").write_text("export class WidgetBox {\n  render() {}\n}\n",encoding="utf-8")
+ _wt(repo/"docs"/"guide.md", "# Setup Guide\n\nSee [[index]].\n")
+ _wt(repo/"widget.ts", "export class WidgetBox {\n  render() {}\n}\n")
  gout=repo/"graphify-out"
  gout.mkdir()
  (gout/"graph.json").write_text(
@@ -348,7 +348,7 @@ json.dumps({"nodes":[{"id":"deleted.py::Ghost","label":"Ghost","source_file":"de
 encoding="utf-8",
 )
  (repo/".github"/"workflows").mkdir(parents=True)
- (repo/".github"/"workflows"/"ci.yml").write_text("name: CI\n",encoding="utf-8")
+ _wt(repo/".github"/"workflows"/"ci.yml", "name: CI\n")
  stores.refresh_graph_staleness_metadata(repo,["docs/guide.md","widget.ts","deleted.py",".github/workflows/ci.yml","../outside.py","docs/../../etc/passwd"])
  loaded=bridge.load_graph_json(repo)
  node_ids={str(n.get("id"))for n in loaded["nodes"]}
@@ -356,7 +356,7 @@ encoding="utf-8",
  assert "docs/guide.md::h:Setup Guide" in node_ids
  assert "widget.ts::WidgetBox" in node_ids
  assert "file:.github/workflows/ci.yml" in node_ids
- delta_raw=json.loads((repo/".chaos-engine-state"/"graph-delta.json").read_text(encoding="utf-8"))
+ delta_raw=json.loads(_rt(repo/".chaos-engine-state"/"graph-delta.json"))
  assert "../outside.py" not in delta_raw["files"]and "outside.py" not in delta_raw["files"]
  assert "docs/../../etc/passwd" not in delta_raw["files"]
  r1=heal.post_task_knowledge_refresh(

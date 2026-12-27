@@ -1,6 +1,6 @@
 """Issue 549: Linux hook budgets, Windows/macOS p95 cap, session counter."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt, _wt
 import json
 from pathlib import Path
 SCRIPT = ROOT / "scripts" / "ci" / "hook_latency.py"
@@ -51,7 +51,7 @@ def test_recorded_windows_or_macos_p95_over_20_percent_exits_nonzero():
  assert latency.compare_exit(over, "macos", {}) == 0
 def test_other_os_failures_follow_the_recorded_file(tmp_path: Path, monkeypatch):
  path = tmp_path / "hook_latency_baselines.json"
- path.write_text(json.dumps({"macos": {"stop": {"p95": 50.0}}}) + "\n", encoding="utf-8", )
+ _wt(path, json.dumps({"macos": {"stop": {"p95": 50.0}}}) + "\n")
  monkeypatch.setattr(latency, "BASELINES", path)
  monkeypatch.setattr(latency, "_os_key", lambda: "macos")
  assert latency.other_os_failures({"stop": {"p95": 60.1}})
@@ -60,17 +60,17 @@ def test_other_os_failures_follow_the_recorded_file(tmp_path: Path, monkeypatch)
  assert latency.other_os_failures({"stop": {"p95": 999.0}}) == []
 def test_first_success_records_baseline_without_failing(tmp_path: Path, monkeypatch):
  path = tmp_path / "hook_latency_baselines.json"
- path.write_text(json.dumps({"note": "keep", "linux": None}) + "\n", encoding="utf-8")
+ _wt(path, json.dumps({"note": "keep", "linux": None}) + "\n")
  monkeypatch.setattr(latency, "BASELINES", path)
  report = {"pre_bash": {"p50": 80.0, "p95": 90.0}}
  assert latency.compare_exit(report, "windows", {"note": "keep", "linux": None}) == 0
  assert latency.record_first_baseline(report, "windows") is True
- saved = json.loads(path.read_text(encoding="utf-8"))
+ saved = json.loads(_rt(path))
  assert saved["note"] == "keep"
  assert saved["linux"] is None
  assert saved["windows"]["pre_bash"] == {"p50": 80.0, "p95": 90.0}
  assert latency.record_first_baseline({"pre_bash": {"p50": 1.0, "p95": 1.0}}, "windows") is False
- assert json.loads(path.read_text(encoding="utf-8"))["windows"]["pre_bash"]["p95"] == 90.0
+ assert json.loads(_rt(path))["windows"]["pre_bash"]["p95"] == 90.0
  assert latency.record_first_baseline(report, "linux") is False
 def test_bench_env_isolates_home_xdg_and_foreign_host_vars(tmp_path: Path, monkeypatch):
  project = tmp_path / "bench"
@@ -138,7 +138,7 @@ def test_bench_stop_ignores_host_tasks_and_plans(tmp_path: Path, monkeypatch):
    "project": str(project),
    "steps": [{"id": "s1", "title": "Run step", "status": "in_progress"}],
   })
-  plan_file.write_text(plan_text, encoding="utf-8")
+  _wt(plan_file, plan_text)
   (tasks_dir / "slow-task.jsonl").write_text(
    json.dumps({
     "t": time.time(),
@@ -166,7 +166,7 @@ def test_bench_stop_ignores_host_tasks_and_plans(tmp_path: Path, monkeypatch):
    check=False,
   )
   assert raw_proc.stdout != "{}\n" or raw_proc.stderr != "" or raw_proc.returncode != 0
-  plan_file.write_text(plan_text, encoding="utf-8")
+  _wt(plan_file, plan_text)
   env = latency._bench_env(project)
   proc = subprocess.run(
    [latency.sys.executable, str(latency.LAUNCH), "claude", "Stop"],
@@ -179,7 +179,7 @@ def test_bench_stop_ignores_host_tasks_and_plans(tmp_path: Path, monkeypatch):
   )
   assert proc.returncode == 0
   assert "slow-task" not in (proc.stdout + proc.stderr)
-  assert plan_file.read_text(encoding="utf-8") == plan_text
+  assert _rt(plan_file) == plan_text
  finally:
   if env is not None:
    pyc = Path(env["PYTHONPYCACHEPREFIX"])

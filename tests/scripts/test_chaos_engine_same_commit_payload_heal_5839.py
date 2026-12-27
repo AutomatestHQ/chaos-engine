@@ -1,6 +1,6 @@
 """Same-commit payload drift rematerializes instead of fail-closing (#5839)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, installer_entry, load_mod
+from tests.support import ROOT, _TD, installer_entry, load_mod, _rt, _wt
 import json
 import shutil
 import unittest
@@ -37,24 +37,24 @@ class SameCommitPayloadHeal5839Test(unittest.TestCase):
             source_b = copy_source(root / "source-b")
             record = {"kind": "git", "commit": TEST_COMMIT, "repository": "shafthq/shaft_engine", "branch": "main", }
             installed = MODULE.install(project, source_a, TEST_COMMIT, source_record=record, distribution="repository", )
-            manifest = json.loads((installed / "manifest.json").read_text(encoding="utf-8"))
+            manifest = json.loads(_rt(installed / "manifest.json"))
             host_token = manifest["hostToken"]
             identity = installed / "identity.md"
             identity.chmod(identity.stat().st_mode | 0o200)
-            identity.write_text(identity.read_text(encoding="utf-8") + "\n# overlay-drift\n", encoding="utf-8")
-            rewritten = json.loads((installed / "manifest.json").read_text(encoding="utf-8"))
+            _wt(identity, _rt(identity) + "\n# overlay-drift\n")
+            rewritten = json.loads(_rt(installed / "manifest.json"))
             rewritten["files"] = MODULE.installed_payload(installed)
-            (installed / "manifest.json").write_text(json.dumps(rewritten, indent=2, sort_keys=True) + "\n", encoding="utf-8", )
+            _wt(installed / "manifest.json", json.dumps(rewritten, indent=2, sort_keys=True) + "\n")
             MODULE.verify_install(installed)
             drifted = (source_b / "harness" if (source_b / "harness").is_dir() else source_b) / "identity.md"
-            drifted.write_text(drifted.read_text(encoding="utf-8") + "\n# resolved-source\n", encoding="utf-8")
+            _wt(drifted, _rt(drifted) + "\n# resolved-source\n")
             healed = MODULE.install(project, source_b, TEST_COMMIT, source_record=record, distribution="repository", )
             MODULE.verify_install(healed)
-            after = json.loads((healed / "manifest.json").read_text(encoding="utf-8"))
+            after = json.loads(_rt(healed / "manifest.json"))
             self.assertEqual(host_token, after["hostToken"])
             self.assertEqual(TEST_COMMIT, after["source"]["commit"])
             self.assertEqual(MODULE.file_sha256(drifted), after["files"]["identity.md"], )
-            self.assertIn("# resolved-source", (healed / "identity.md").read_text(encoding="utf-8"))
+            self.assertIn("# resolved-source", _rt(healed / "identity.md"))
     def test_identical_same_commit_install_remains_noop(self):
         with _TD() as temporary:
             project = Path(temporary) / "consumer"

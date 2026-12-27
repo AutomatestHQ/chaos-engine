@@ -1,6 +1,6 @@
 """Issue 595: hook repair, marketplace sweep, mcp-cli conversion, user scope."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _mk, _rt, _wt
 import json
 import os
 import subprocess
@@ -21,10 +21,10 @@ class SetupOptimizerTests(unittest.TestCase):
    for name in ("caveman", "ponytail"):
     path = project / "plugins" / name / "plugin.json"
     path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"name": name, "hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "statusMessage": "x"}]}]}}) + "\n", encoding="utf-8", )
+    _wt(path, json.dumps({"name": name, "hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "statusMessage": "x"}]}]}}) + "\n")
    heal_upgrade_debris(project, home=home)
    for name in ("caveman", "ponytail"):
-    text = (project / "plugins" / name / "plugin.json").read_text(encoding="utf-8")
+    text = _rt(project / "plugins" / name / "plugin.json")
     self.assertNotIn("statusMessage", text)
     json.loads(text)
  def test_legacy_marketplace_and_skill_dedupe(self) -> None:
@@ -34,10 +34,10 @@ class SetupOptimizerTests(unittest.TestCase):
    (market / "chaos-engine-project").mkdir()
    skill = project / ".claude" / "skills" / "chaos-engine"
    skill.mkdir(parents=True)
-   (skill / "SKILL.md").write_text("local\n", encoding="utf-8")
+   _wt(skill / "SKILL.md", "local\n")
    plugin = project / "plugins" / "chaos-engine" / "skills" / "chaos-engine"
    plugin.mkdir(parents=True)
-   (plugin / "SKILL.md").write_text("plugin\n", encoding="utf-8")
+   _wt(plugin / "SKILL.md", "plugin\n")
    heal_upgrade_debris(project, home=home)
    self.assertFalse((market / "chaos-engine-5c3cbffcf7ef").exists())
    self.assertTrue((market / "chaos-engine-project").is_dir())
@@ -53,9 +53,9 @@ class SetupOptimizerTests(unittest.TestCase):
    cache_other = cache_root / "other-plugin"
    for directory in (market_hashed, cache_hashed, cache_project, cache_other):
     directory.mkdir(parents=True)
-   (cache_hashed / "plugin.json").write_text("{}\n", encoding="utf-8")
-   (cache_project / "plugin.json").write_text("{}\n", encoding="utf-8")
-   (cache_other / "plugin.json").write_text("{}\n", encoding="utf-8")
+   _wt(cache_hashed / "plugin.json", "{}\n")
+   _wt(cache_project / "plugin.json", "{}\n")
+   _wt(cache_other / "plugin.json", "{}\n")
    known = home / ".claude" / "plugins" / "known_marketplaces.json"
    known.write_text(
      json.dumps({hashed: {"installLocation": str(market_hashed)}, "chaos-engine-project": {"installLocation": str(project)}, "claude-plugins-official": {"installLocation": "/tmp/official"}, })
@@ -85,11 +85,11 @@ class SetupOptimizerTests(unittest.TestCase):
    self.assertTrue((cache_other / "plugin.json").is_file())
    self.assertEqual([f"marketplace:{hashed}"], [s for s in healed["fixed"] if s.startswith("marketplace:")])
    self.assertEqual([f"plugin-cache:{hashed}"], [s for s in healed["fixed"] if s.startswith("plugin-cache:")])
-   known_after = json.loads(known.read_text(encoding="utf-8"))
+   known_after = json.loads(_rt(known))
    self.assertNotIn(hashed, known_after)
    self.assertIn("chaos-engine-project", known_after)
    self.assertIn("claude-plugins-official", known_after)
-   installed_after = json.loads(installed.read_text(encoding="utf-8"))
+   installed_after = json.loads(_rt(installed))
    self.assertNotIn(f"chaos-engine@{hashed}", installed_after["plugins"])
    self.assertNotIn(f"caveman@{hashed}", installed_after["plugins"])
    self.assertIn("chaos-engine@chaos-engine-project", installed_after["plugins"])
@@ -98,13 +98,13 @@ class SetupOptimizerTests(unittest.TestCase):
   with self._tmp() as (project, home):
    legacy_files = (home / ".grok" / "hooks" / "chaos-engine.json", home / ".copilot" / "hooks" / "chaos-engine.json", home / ".config" / "opencode" / "plugins" / "chaos-engine-user.js", )
    for path in legacy_files:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("{}\n", encoding="utf-8")
+    _mk(path.parent)
+    _wt(path, "{}\n")
    target_dir = home / "real-target"
    target_dir.mkdir()
-   (target_dir / "keep.txt").write_text("keep\n", encoding="utf-8")
+   _wt(target_dir / "keep.txt", "keep\n")
    symlink_cache = home / ".claude" / "plugins" / "cache" / "chaos-engine-abcdef123456"
-   symlink_cache.parent.mkdir(parents=True, exist_ok=True)
+   _mk(symlink_cache.parent)
    symlink_cache.symlink_to(target_dir, target_is_directory=True)
    dry = heal_upgrade_debris(project, home=home, dry_run=True)
    for path in legacy_files:
@@ -126,8 +126,8 @@ class SetupOptimizerTests(unittest.TestCase):
    copilot_legacy = home / ".copilot" / "hooks" / "chaos-engine.json"
    opencode_legacy = home / ".config" / "opencode" / "plugins" / "chaos-engine-user.js"
    for path in (grok_legacy, copilot_legacy, opencode_legacy):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("{}\n", encoding="utf-8")
+    _mk(path.parent)
+    _wt(path, "{}\n")
    with unittest.mock.patch.dict(os.environ, env, clear=True):
     install_user_layer(home=home, project=project, source=ROOT, commit="cd" * 20, hosts=("claude",), hooks=False)
    self.assertFalse(grok_legacy.exists())
@@ -183,25 +183,25 @@ class SetupOptimizerTests(unittest.TestCase):
    assert'Traceback'not in aa.stderr+aa.stdout;assert 0==aa.returncode,aa.stderr+aa.stdout
  def test_cross_host_mcp_conversion_keeps_native(self) -> None:
   with self._tmp() as (project, home):
-   (project / ".chaos-engine.toml").write_text('schema = 1\n[mcp]\nkeep_native = ["leave-me"]\n', encoding="utf-8", )
-   (project / ".mcp.json").write_text(json.dumps({"mcpServers": {"maven-tools-mcp": {"command": "npx", "args": ["maven-tools-mcp"]}, "leave-me": {"command": "keep"}, }}), encoding="utf-8", )
+   _wt(project / ".chaos-engine.toml", 'schema = 1\n[mcp]\nkeep_native = ["leave-me"]\n')
+   _wt(project / ".mcp.json", json.dumps({"mcpServers": {"maven-tools-mcp": {"command": "npx", "args": ["maven-tools-mcp"]}, "leave-me": {"command": "keep"}, }}))
    cursor = home / ".cursor" / "mcp.json"
    cursor.parent.mkdir(parents=True)
-   cursor.write_text(json.dumps({"mcpServers": {"custom-stdio": {"command": "tool", "args": ["run"]}}}), encoding="utf-8", )
+   _wt(cursor, json.dumps({"mcpServers": {"custom-stdio": {"command": "tool", "args": ["run"]}}}))
    codex = home / ".codex" / "config.toml"
    codex.parent.mkdir(parents=True)
-   codex.write_text('[mcp_servers.codex-one]\ncommand = "echo"\n', encoding="utf-8")
+   _wt(codex, '[mcp_servers.codex-one]\ncommand = "echo"\n')
    result = convert_host_mcps_to_cli(project, home=home, scope="user")
    names = {item["server"] for item in result["converted"]}
    self.assertEqual(names, {"maven-tools-mcp", "custom-stdio", "codex-one"})
    self.assertIn("leave-me", result["kept_native"])
-   saved = json.loads((project / ".chaos-engine-user" / "mcp-cli.json").read_text(encoding="utf-8"))
+   saved = json.loads(_rt(project / ".chaos-engine-user" / "mcp-cli.json"))
    self.assertEqual(set(saved["mcpServers"]), names)
-   project_left = json.loads((project / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]
+   project_left = json.loads(_rt(project / ".mcp.json"))["mcpServers"]
    self.assertEqual(set(project_left), {"leave-me"})
-   cursor_left = json.loads(cursor.read_text(encoding="utf-8"))["mcpServers"]
+   cursor_left = json.loads(_rt(cursor))["mcpServers"]
    self.assertEqual(cursor_left, {})
-   self.assertNotIn("codex-one", codex.read_text(encoding="utf-8"))
+   self.assertNotIn("codex-one", _rt(codex))
    self.assertTrue(list((project / ".chaos-engine-state" / "backups").glob("*/*")))
  def test_receipt_owned_mcp(self):
   with self._tmp()as(d,r):
@@ -234,18 +234,18 @@ class SetupOptimizerTests(unittest.TestCase):
   with self._tmp() as (project, home):
    hook = home / ".grok" / "hooks" / "chaos-engine-user.json"
    hook.parent.mkdir(parents=True)
-   hook.write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"command": "python3 launch.py grok PreToolUse"}]}]}}) + "\n", encoding="utf-8", )
+   _wt(hook, json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"command": "python3 launch.py grok PreToolUse"}]}]}}) + "\n")
    skill = project / ".chaos-engine" / "skills" / "chaos-engine"
    skill.mkdir(parents=True)
-   (skill / "SKILL.md").write_text("project\n", encoding="utf-8")
+   _wt(skill / "SKILL.md", "project\n")
    user_skill = home / ".claude" / "skills" / "chaos-engine-user"
    user_skill.mkdir(parents=True)
-   (user_skill / "SKILL.md").write_text("user\n", encoding="utf-8")
+   _wt(user_skill / "SKILL.md", "user\n")
    unified = home / ".claude" / "skills" / "chaos-engine"
    unified.mkdir(parents=True)
-   (unified / "SKILL.md").write_text("---\nname: chaos-engine\n---\n<!-- chaos-engine-layer: user -->\n", encoding="utf-8")
+   _wt(unified / "SKILL.md", "---\nname: chaos-engine\n---\n<!-- chaos-engine-layer: user -->\n")
    heal_upgrade_debris(project, home=home)
-   stamped = json.loads(hook.read_text(encoding="utf-8"))
+   stamped = json.loads(_rt(hook))
    command = stamped["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
    self.assertIn("--layer user", command)
    self.assertFalse(user_skill.exists())
@@ -255,22 +255,22 @@ class SetupOptimizerTests(unittest.TestCase):
   with self._tmp() as (project, home):
    manifest = project / "plugins" / "chaos-engine" / ".codex-plugin" / "plugin.json"
    manifest.parent.mkdir(parents=True)
-   manifest.write_text(json.dumps({"name": "chaos-engine", "version": "1.2.3"}) + "\n", encoding="utf-8")
+   _wt(manifest, json.dumps({"name": "chaos-engine", "version": "1.2.3"}) + "\n")
    _bundle, active_name, _plugin_id, _ver = activation_contract(project)
    repo_b = project.parent / "repo-b"
    manifest_b = repo_b / "plugins" / "chaos-engine" / ".codex-plugin" / "plugin.json"
    manifest_b.parent.mkdir(parents=True)
-   manifest_b.write_text(json.dumps({"name": "chaos-engine", "version": "1.2.3"}) + "\n", encoding="utf-8")
+   _wt(manifest_b, json.dumps({"name": "chaos-engine", "version": "1.2.3"}) + "\n")
    _bundle_b, repo_b_name, _pid_b, _ver_b = activation_contract(repo_b)
    orphan_name = "chaos-engine-deadbeef1234"
    cache_root = home / ".claude" / "plugins" / "cache"
    for mkt in (active_name, repo_b_name, orphan_name):
     d = cache_root / mkt / "chaos-engine" / "1.2.3"
     d.mkdir(parents=True)
-    (d / "plugin.json").write_text("{}\n", encoding="utf-8")
+    _wt(d / "plugin.json", "{}\n")
    known = home / ".claude" / "plugins" / "known_marketplaces.json"
-   known.parent.mkdir(parents=True, exist_ok=True)
-   known.write_text(json.dumps({active_name: {"installLocation": str(project)}, repo_b_name: {"installLocation": str(repo_b)}, orphan_name: {"installLocation": str(project.parent / "deleted-repo")}, }) + "\n", encoding="utf-8", )
+   _mk(known.parent)
+   _wt(known, json.dumps({active_name: {"installLocation": str(project)}, repo_b_name: {"installLocation": str(repo_b)}, orphan_name: {"installLocation": str(project.parent / "deleted-repo")}, }) + "\n")
    installed = home / ".claude" / "plugins" / "installed_plugins.json"
    installed.write_text(
      json.dumps(
@@ -291,11 +291,11 @@ class SetupOptimizerTests(unittest.TestCase):
    self.assertTrue((cache_root / repo_b_name / "chaos-engine" / "1.2.3" / "plugin.json").is_file())
    self.assertFalse((cache_root / orphan_name).exists())
    self.assertIn(f"plugin-cache:{orphan_name}", healed["fixed"])
-   known_after = json.loads(known.read_text(encoding="utf-8"))
+   known_after = json.loads(_rt(known))
    self.assertIn(active_name, known_after)
    self.assertIn(repo_b_name, known_after)
    self.assertNotIn(orphan_name, known_after)
-   installed_after = json.loads(installed.read_text(encoding="utf-8"))
+   installed_after = json.loads(_rt(installed))
    self.assertIn(f"chaos-engine@{active_name}", installed_after["plugins"])
    self.assertIn(f"chaos-engine@{repo_b_name}", installed_after["plugins"])
    self.assertNotIn(f"chaos-engine@{orphan_name}", installed_after["plugins"])
@@ -318,13 +318,13 @@ class SetupOptimizerTests(unittest.TestCase):
    commit = "c" * 40
    payload = data_root / "payload" / commit
    payload.mkdir(parents=True)
-   (payload / "tool.py").write_text("# user payload tool\n", encoding="utf-8")
-   (payload / "install.py").write_text("# user payload install\n", encoding="utf-8")
+   _wt(payload / "tool.py", "# user payload tool\n")
+   _wt(payload / "install.py", "# user payload install\n")
    current = data_root / "current"
    current.mkdir(parents=True)
    current_tool = current / "tool.py"
-   current_tool.write_text("# user current forwarder\n", encoding="utf-8")
-   (data_root / "user-receipt.json").write_text(json.dumps({"commit": commit}), encoding="utf-8")
+   _wt(current_tool, "# user current forwarder\n")
+   _wt(data_root / "user-receipt.json", json.dumps({"commit": commit}))
    state_dir = home / "user-state"
    user_env = {
      "CHAOS_ENGINE_USER_HOME": str(home),
@@ -383,8 +383,8 @@ class SetupOptimizerTests(unittest.TestCase):
     self.assertEqual(expected_tool, st._tool_cli_st(project))
     self.assertEqual(expected_install, st._install_cli_st(project))
     local_tool = project / ".chaos-engine" / "tool.py"
-    local_tool.parent.mkdir(parents=True, exist_ok=True)
-    local_tool.write_text("# project tool\n", encoding="utf-8")
+    _mk(local_tool.parent)
+    _wt(local_tool, "# project tool\n")
     self.assertEqual(".chaos-engine/tool.py", user_paths.tool_cli_for_root(project=project))
  def test_http_mcp_preserves_url_headers_and_mcp_cli_exempt_from_drift(self) -> None:
   with self._tmp() as (project, home):
@@ -397,7 +397,7 @@ class SetupOptimizerTests(unittest.TestCase):
    res = convert_host_mcps_to_cli(project, home=home, scope="project")
    self.assertEqual([i["server"] for i in res["converted"]], ["idea"])
    self.assertEqual(set(res["kept_native"]), {"blank", "secret"})
-   saved = json.loads((project / ".chaos-engine" / "mcp-cli.json").read_text(encoding="utf-8"))["mcpServers"]["idea"]
+   saved = json.loads(_rt(project / ".chaos-engine" / "mcp-cli.json"))["mcpServers"]["idea"]
    self.assertEqual(saved["transport"], "http")
    self.assertEqual(saved["url"], "http://127.0.0.1:64342/sse")
    self.assertEqual(saved["headers"], {"X-Test": "1"})
@@ -407,8 +407,8 @@ class SetupOptimizerTests(unittest.TestCase):
   inst = load_mod('ce_inst_1211', installer_entry(ROOT, 'install.py'), register=False)
   self.assertTrue(inst.is_generated_runtime_file(Path("mcp-cli.json")))
   self.assertNotIn("mcp-cli.json", inst.ownership_record({"tool.py": "aa", "mcp-cli.json": "bb"}))
-  ps1 = (ROOT / "install.ps1").read_text(encoding="utf-8")
-  sh = (ROOT / "install.sh").read_text(encoding="utf-8")
+  ps1 = _rt(ROOT / "install.ps1")
+  sh = _rt(ROOT / "install.sh")
   self.assertIn("[switch]$NoStoreSchedule", ps1)
   self.assertIn("--no-store-schedule", sh)
   boot = load_mod('ce_boot_1211', installer_entry(ROOT, 'bootstrap.py'), register=False)

@@ -1,6 +1,6 @@
 """The one-liner upgrade re-wires the git secret guard, as ``install.py install`` does."""
 from __future__ import annotations
-from tests.support import ROOT, installer_entry, load_mod
+from tests.support import ROOT, installer_entry, load_mod, _rt
 import types
 import unittest
 from pathlib import Path
@@ -17,7 +17,7 @@ class BootstrapSecretGuardUpgradeTest(unittest.TestCase):
         module = load()
         module._wire_post_install_side_effects(types.SimpleNamespace(), Path("/project"))
     def test_install_latest_wires_after_core_install(self):
-        source = (installer_entry(ROOT, "bootstrap.py")).read_text(encoding="utf-8")
+        source = _rt(installer_entry(ROOT, "bootstrap.py"))
         steps = source.index("_complete_dependency_steps(reporter, remaining, with_maven_tools")
         wire = source.index("_wire_post_install_side_effects(installer, project)")
         finish = source.index("_finish_host_completion(installer, project, completion_targets")

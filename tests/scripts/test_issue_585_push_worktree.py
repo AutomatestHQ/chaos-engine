@@ -4,7 +4,7 @@ worktree. A push with no ``-C`` must not report that primary's bundle_bytes.
 ``git -C`` the worktree still satisfies the head-destination check.
 """
 from __future__ import annotations
-from tests.support import ROOT, load_path_nr as load
+from tests.support import ROOT, load_path_nr as load, _wt
 import os
 import subprocess
 import tempfile
@@ -33,12 +33,12 @@ class PushWorktreeCwdTest(unittest.TestCase):
             git(primary, "init", "-q", "-b", "main")
             script = primary / "scripts" / "ci" / "overlay_pre_push.py"
             script.parent.mkdir(parents=True)
-            script.write_text(STUB, encoding="utf-8")
+            _wt(script, STUB)
             git(primary, "add", "scripts/ci/overlay_pre_push.py")
             git(primary, "commit", "-q", "-m", "overlay")
             work = Path(raw) / "wt"
             git(primary, "worktree", "add", "-q", "-b", BRANCH, str(work), "HEAD")
-            (primary / "DIRTY").write_text("oversized\n", encoding="utf-8")
+            _wt(primary / "DIRTY", "oversized\n")
             command = f"git push origin HEAD:{BRANCH}"
             os.chdir(primary)
             try:

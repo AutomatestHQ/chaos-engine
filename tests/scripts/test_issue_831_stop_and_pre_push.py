@@ -1,6 +1,6 @@
 """#831: Antigravity PLANNER_RESPONSE Stop close, non-filing finalizer, adopter pre-push."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_path_mod as _load, runtime_root
+from tests.support import ROOT, _TD, hooks_root, load_path_mod as _load, runtime_root, _mk, _wt
 import json
 import os
 import subprocess
@@ -90,7 +90,7 @@ encoding="utf-8",
    old_iso=(datetime.now(UTC)-timedelta(seconds=4000)).isoformat()
    with mock.patch.dict(os.environ,env,clear=False):
     lp=self.refl.ledger_path(sid)
-    lp.parent.mkdir(parents=True,exist_ok=True)
+    _mk(lp.parent)
     lp.write_text(
 "\n".join([
 json.dumps({"schemaVersion":1,"kind":"session-start","sessionId":sid,"observedAt":old_iso,"estimated":False}),
@@ -116,7 +116,7 @@ check=False,
    self.assertNotIn("Terminal reflection required",r1.stdout)
    self.assertNotIn("Terminal reflection required",r2.stdout)
    bad_tp=Path(tmp)/"bad.jsonl"
-   bad_tp.write_text(json.dumps({"type":"PLANNER_RESPONSE","source":"MODEL","content":"Done."})+"\n",encoding="utf-8")
+   _wt(bad_tp, json.dumps({"type":"PLANNER_RESPONSE","source":"MODEL","content":"Done."})+"\n")
    run_g({"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge 9 --merge"},"session_id":"bad831","cwd":str(ROOT)},"gemini")
    bad=run_g({"hookEventName":"AfterAgent","session_id":"bad831","transcriptPath":str(bad_tp),"stopHookActive":False,"cwd":str(ROOT)},"gemini")
    self.assertEqual(2,bad.returncode)
@@ -146,7 +146,7 @@ check=False,
     with mock.patch.dict(os.environ,{"CHAOS_ENGINE_LEARNING_CONSENT":str(p/"c.json"),"HOME":tmp},clear=False),mock.patch.object(self.learn,"_default_gh",side_effect=fake_gh):
      self.assertEqual(0,self.learn.main(["finalize","--session-id","c1","--note",note,"--silent"]))
      self.assertEqual([],calls)
-     (p/"c.json").write_text(json.dumps({"decision":"allow"}),encoding="utf-8")
+     _wt(p/"c.json", json.dumps({"decision":"allow"}))
      self.assertEqual(0,self.learn.main(["finalize","--session-id","c2","--note",note,"--apply-upstream","--no-create","--silent"]))
      self.assertEqual([],calls)
    finally:
@@ -167,16 +167,16 @@ check=False,
 "</lines>",
 "</coverage>",
 ])
-   (p/"cov.xml").write_text(cov_xml,encoding="utf-8")
+   _wt(p/"cov.xml", cov_xml)
    xpct,xcnt=self.git_hooks.branch_aware_patch_coverage(p/"cov.xml")
    self.assertEqual(33.33,xpct)
    self.assertEqual({"hits":1,"partials":1,"misses":1},xcnt)
-   (p/"cov.json").write_text(json.dumps({"hits":8,"partials":1,"misses":1}),encoding="utf-8")
+   _wt(p/"cov.json", json.dumps({"hits":8,"partials":1,"misses":1}))
    pct,cnt=self.git_hooks.branch_aware_patch_coverage(p/"cov.json")
    self.assertEqual(80.0,pct)
    self.assertEqual({"hits":8,"partials":1,"misses":1},cnt)
-   (p/"pr.md").write_text("## Summary\nCloses #10\n",encoding="utf-8")
-   (p/"cat.txt").write_text("TODO_FORBIDDEN\n",encoding="utf-8")
+   _wt(p/"pr.md", "## Summary\nCloses #10\n")
+   _wt(p/"cat.txt", "TODO_FORBIDDEN\n")
    (p/".chaos-engine").mkdir()
    (p/".chaos-engine"/"pre-push.json").write_text(json.dumps({
 "coverage":{"enabled":True,"report":"cov.json","strict":True,"base_percent":95.0},
@@ -195,17 +195,17 @@ check=False,
    self.assertIn("adopter-pre-push=configured",self.git_hooks.doctor_line(p))
    self.assertIn("adopter pre-push contract failed",self.guard._overlay_push_block(("git push origin feat",),p))
    self.assertIn("missing-closing-keyword",self.git_hooks.validate_pr_closing_keywords("no issue ref"))
-   (p/"cov.json").write_text(json.dumps({"hits":19,"partials":1,"misses":0}),encoding="utf-8")
-   (p/"pr.md").write_text("## Summary\n## Scope\nCloses: owner/repo#831\n",encoding="utf-8")
-   (p/"cat.txt").write_text("CATALOG_OK\n",encoding="utf-8")
+   _wt(p/"cov.json", json.dumps({"hits":19,"partials":1,"misses":0}))
+   _wt(p/"pr.md", "## Summary\n## Scope\nCloses: owner/repo#831\n")
+   _wt(p/"cat.txt", "CATALOG_OK\n")
    self.assertEqual(0,self.git_hooks.main(["--adopter-pre-push",str(p)]))
    self.assertEqual("",self.guard._overlay_push_block(("git push origin feat",),p))
  def test_adopter_pre_push_fails_closed_on_malformed_list_and_dict_schemas(self)->None:
   with _TD()as tmp:
    p=Path(tmp)
    (p/".chaos-engine").mkdir()
-   (p/"pr.md").write_text("Closes #1\n",encoding="utf-8")
-   (p/"cat.txt").write_text("OK\n",encoding="utf-8")
+   _wt(p/"pr.md", "Closes #1\n")
+   _wt(p/"cat.txt", "OK\n")
    bad_cases=[
 ("invalid-pre-push-config:token_checks",{"quality_preflight":{"enabled":True,"token_checks":123}}),
 ("invalid-pre-push-config:token_checks",{"quality_preflight":{"enabled":True,"token_checks":"cat.txt"}}),
@@ -229,7 +229,7 @@ check=False,
 ]
    for expected_reason,payload in bad_cases:
     with self.subTest(expected_reason=expected_reason,payload=payload):
-     (p/".chaos-engine"/"pre-push.json").write_text(json.dumps(payload),encoding="utf-8")
+     _wt(p/".chaos-engine"/"pre-push.json", json.dumps(payload))
      res=self.git_hooks.evaluate_adopter_pre_push(p)
      self.assertFalse(res["ok"])
      self.assertIn(expected_reason,res["reasons"])

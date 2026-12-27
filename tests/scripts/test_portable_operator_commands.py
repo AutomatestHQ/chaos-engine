@@ -1,6 +1,6 @@
 """Windows launcher spelling and two-line git text. No shell=True."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_nr as load
+from tests.support import ROOT, _TD, load_path_nr as load, _mk, _rt, _wt
 import os
 import subprocess
 import unittest
@@ -8,8 +8,8 @@ import unittest.mock as mock
 from pathlib import Path
 from runtime.repo_layout import runtime_root, tool_entry  # noqa: E402
 def _executable(path: Path) -> None:
- path.parent.mkdir(parents=True, exist_ok=True)
- path.write_text("", encoding="utf-8")
+ _mk(path.parent)
+ _wt(path, "")
  path.chmod(0o755)
 class PortableOperatorCommandTest(unittest.TestCase):
  @classmethod
@@ -39,7 +39,7 @@ class PortableOperatorCommandTest(unittest.TestCase):
     palace = root / "palace"
     quarantine = palace / ".chaos-engine-quarantine"
     quarantine.mkdir(parents=True)
-    (quarantine / "left").write_text("x", encoding="utf-8")
+    _wt(quarantine / "left", "x")
     detail = self.hosts._classify_missing_exact_after_quarantine(palace)["detail"]
     self.assertIn("py -3 .chaos-engine/tool.py stores refresh", detail)
     self.assertNotIn("python3", detail)
@@ -81,7 +81,7 @@ class PortableOperatorCommandTest(unittest.TestCase):
   self.assertNotIn("function u(", unix)
   self.assertLessEqual(len(unix), self.hosts.HOOK_COMMAND_MAX_CHARS)
  def test_install_sh_jdk_lookup_keeps_linux_and_accepts_macos_layout(self):
-  text = (ROOT / "install.sh").read_text(encoding="utf-8")
+  text = _rt(ROOT / "install.sh")
   start = text.index("_chaos_engine_jdk_home_under()")
   end = text.index("\nassert_maven_tools_jdk_preflight()")
   script = ("uname() { printf '%s\\n' \"$FAKE_UNAME\"; }\n" + text[start:end] + "\nfind_chaos_engine_managed_jdk_home\n")
@@ -121,7 +121,7 @@ class PortableOperatorCommandTest(unittest.TestCase):
    self.assertEqual(0, found.returncode, found.stderr)
    self.assertEqual(str(data.parent), found.stdout.strip())
  def test_install_ps1_also_reads_localappdata_java_root(self):
-  powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
+  powershell = _rt(ROOT / "install.ps1")
   start = powershell.index("function Get-ChaosEngineManagedJdkHome")
   end = powershell.index("function Assert-ChaosEngineMavenToolsJdkPreflight")
   body = powershell[start:end]

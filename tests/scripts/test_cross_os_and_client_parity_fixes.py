@@ -1,6 +1,6 @@
 """Regression tests for the seven cross-OS and cross-client parity bugs (#583)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_path_mod as load, runtime_root
+from tests.support import ROOT, _TD, hooks_root, load_path_mod as load, runtime_root, _wt
 import subprocess
 import unittest
 from pathlib import Path
@@ -46,9 +46,9 @@ class CrossOsAndClientParityTests(unittest.TestCase):
    base = Path(tmp)
    pointer = base / ".chaos-engine-state" / "hook-python"
    pointer.parent.mkdir(parents=True)
-   pointer.write_text("/managed/python\n", encoding="utf-8")
+   _wt(pointer, "/managed/python\n")
    guard = base / "guard.py"
-   guard.write_text("raise SystemExit(2)\n", encoding="utf-8")
+   _wt(guard, "raise SystemExit(2)\n")
    with (
     mock.patch.object(self.launch.os, "name", "nt"),
     mock.patch.object(self.launch.os.path, "isfile", return_value=True),
@@ -99,7 +99,7 @@ class CrossOsAndClientParityTests(unittest.TestCase):
    return real_import(name, globals, locals, fromlist, level)
   with _TD() as tmp:
    target = Path(tmp) / "config.toml"
-   target.write_text("x\n", encoding="utf-8")
+   _wt(target, "x\n")
    with (mock.patch("builtins.__import__", side_effect=hooked), mock.patch.object(self.grok_config, "CONFIG_LOCK_TIMEOUT_SECONDS", 0), ):
     with self.assertRaises(TimeoutError):
      with self.grok_config._config_lock(target):
@@ -114,16 +114,16 @@ class CrossOsAndClientParityTests(unittest.TestCase):
    root = Path(tmp)
    common = root / "common"
    common.mkdir()
-   (root / ".git").write_text("gitdir: common\n", encoding="utf-8")
-   (common / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
-   (common / "packed-refs").write_text("# pack\n", encoding="utf-8")
-   (common / "config").write_text("[core]\n", encoding="utf-8")
+   _wt(root / ".git", "gitdir: common\n")
+   _wt(common / "HEAD", "ref: refs/heads/main\n")
+   _wt(common / "packed-refs", "# pack\n")
+   _wt(common / "config", "[core]\n")
    origin = common / "refs" / "remotes" / "origin"
    origin.mkdir(parents=True)
-   (origin / "HEAD").write_text("a" * 40 + "\n", encoding="utf-8")
+   _wt(origin / "HEAD", "a" * 40 + "\n")
    heads = common / "refs" / "heads"
    heads.mkdir(parents=True)
-   (heads / "main").write_text("b" * 40 + "\n", encoding="utf-8")
+   _wt(heads / "main", "b" * 40 + "\n")
    with mock.patch.object(Path, "read_text", spy):
     self.stores._fast_git_common_dir(root)
     self.stores._read_ref(common, "refs/heads/main")

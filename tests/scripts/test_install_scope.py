@@ -1,6 +1,6 @@
 """Opt-in user scope (#115)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod, runtime_root
+from tests.support import ROOT, _TD, load_mod, runtime_root, _mk, _rt, _wt
 import json
 import os
 import stat
@@ -31,16 +31,16 @@ class UserLayerTests(unittest.TestCase):
    project.mkdir()
    subprocess.run(["git","-C",str(project),"init","-q"],check=True)
    marker=project/"README.md"
-   marker.write_text("project\n",encoding="utf-8")
+   _wt(marker, "project\n")
    home=root/"home"
    (home/".claude").mkdir(parents=True)
-   (home/".claude"/"CLAUDE.md").write_text("mine\n",encoding="utf-8")
+   _wt(home/".claude"/"CLAUDE.md", "mine\n")
    env=self._env(root)
    with mock.patch.dict(os.environ,env,clear=True):
     first=LAYER.install_user_layer(home=home,project=project,source=ROOT,commit="a"*40,hosts=("claude","codex","opencode","grok"),hooks=True)
-    command=(home/".codex"/"hooks.json").read_text(encoding="utf-8")
+    command=_rt(home/".codex"/"hooks.json")
     second=LAYER.install_user_layer(home=home,project=project,source=ROOT,commit="b"*40,hosts=("claude","codex","opencode","grok"),hooks=True)
-    command_again=(home/".codex"/"hooks.json").read_text(encoding="utf-8")
+    command_again=_rt(home/".codex"/"hooks.json")
    self.assertEqual("installed",first["status"])
    self.assertEqual(command,command_again)
    self.assertIn("current/launch.py",command)
@@ -48,7 +48,7 @@ class UserLayerTests(unittest.TestCase):
    self.assertNotIn("/payload/b",command)
    self.assertFalse((home/".config"/"opencode"/"AGENTS.md").exists())
    self.assertTrue((home/".grok"/"rules"/"chaos-engine-user.md").is_file())
-   claude_skill=(home/".claude"/"skills"/"chaos-engine"/"SKILL.md").read_text(encoding="utf-8")
+   claude_skill=_rt(home/".claude"/"skills"/"chaos-engine"/"SKILL.md")
    self.assertIn("name: chaos-engine",claude_skill)
    self.assertIn("<!-- chaos-engine-layer: user -->",claude_skill)
    self.assertNotIn("name: chaos-engine-user",claude_skill)
@@ -58,13 +58,13 @@ class UserLayerTests(unittest.TestCase):
    porcelain=subprocess.run(["git","-C",str(project),"status","--porcelain"],check=True,capture_output=True,text=True)
    self.assertIn("README.md",porcelain.stdout)
    self.assertNotIn(".claude",porcelain.stdout)
-   receipt=json.loads((root/"data"/"user-receipt.json").read_text(encoding="utf-8"))
+   receipt=json.loads(_rt(root/"data"/"user-receipt.json"))
    self.assertEqual("b"*40,receipt["commit"])
    self.assertTrue(receipt["files"])
    with mock.patch.dict(os.environ,env,clear=True):
     LAYER.uninstall_user_layer(home)
-   self.assertEqual("mine\n",(home/".claude"/"CLAUDE.md").read_text(encoding="utf-8"))
-   self.assertEqual("project\n",marker.read_text(encoding="utf-8"))
+   self.assertEqual("mine\n",_rt(home/".claude"/"CLAUDE.md"))
+   self.assertEqual("project\n",_rt(marker))
    self.assertFalse((root/"data"/"user-receipt.json").exists())
    self.assertEqual("installed",second["status"])
  def test_opencode_and_grok_rules_follow_the_claude_pointer(self):
@@ -72,7 +72,7 @@ class UserLayerTests(unittest.TestCase):
    root=Path(temporary)
    home=root/"home"
    (home/".claude").mkdir(parents=True)
-   (home/".claude"/"CLAUDE.md").write_text("mine\n",encoding="utf-8")
+   _wt(home/".claude"/"CLAUDE.md", "mine\n")
    env=self._env(root)
    with mock.patch.dict(os.environ,env,clear=True):
     LAYER.install_user_layer(home=home,project=root/"empty",source=ROOT,commit="c"*40,hosts=("claude","grok","opencode"),hooks=True)
@@ -84,16 +84,16 @@ class UserLayerTests(unittest.TestCase):
    project=root/"project"
    overlay=project/".chaos-engine"
    overlay.mkdir(parents=True)
-   (overlay/"install.py").write_text("print('SENTINEL')\n",encoding="utf-8")
+   _wt(overlay/"install.py", "print('SENTINEL')\n")
    home=root/"home"
    env=self._env(root)
    with mock.patch.dict(os.environ,env,clear=True):
     LAYER.install_user_layer(home=home,project=project,source=ROOT,commit="d"*40,hosts=("claude",),hooks=False)
-    shim=Path(json.loads((root/"data"/"user-receipt.json").read_text(encoding="utf-8"))["shim"])
+    shim=Path(json.loads(_rt(root/"data"/"user-receipt.json"))["shim"])
    shim.chmod(shim.stat().st_mode|stat.S_IEXEC)
    self.assertEqual(shim.name,"chaosengine-harness.cmd" if os.name=="nt" else "chaosengine-harness")
    if os.name!="nt":
-    body=shim.read_text(encoding="utf-8")
+    body=_rt(shim)
     self.assertIn(sys.executable,body)
     self.assertIn("PY=python3",body)
    if os.name=="nt":
@@ -109,11 +109,11 @@ class UserLayerTests(unittest.TestCase):
    project=root/"project"
    overlay=project/".chaos-engine"
    overlay.mkdir(parents=True)
-   (overlay/"install.py").write_text("print('SENTINEL')\n",encoding="utf-8")
+   _wt(overlay/"install.py", "print('SENTINEL')\n")
    script=root/"bin"/"chaosengine-harness.py"
    script.parent.mkdir()
-   script.write_text(LAYER._windows_shim_py(),encoding="utf-8")
-   (root/"user-receipt.json").write_text(json.dumps({"commit":"f"*40}),encoding="utf-8")
+   _wt(script, LAYER._windows_shim_py())
+   _wt(root/"user-receipt.json", json.dumps({"commit":"f"*40}))
    completed=subprocess.run([sys.executable,str(script),"doctor"],cwd=project,capture_output=True,text=True,check=False)
    self.assertEqual(0,completed.returncode,completed.stderr)
    self.assertIn("SENTINEL",completed.stdout)
@@ -134,10 +134,10 @@ class UserLayerTests(unittest.TestCase):
    self.assertEqual("block",json.loads(blocked.stderr)["decision"])
    overlay=project/".chaos-engine"
    overlay.mkdir()
-   (overlay/"install.py").write_text("print('project')\n",encoding="utf-8")
+   _wt(overlay/"install.py", "print('project')\n")
    layer=project/".chaos-engine-state"/"sessions"/"sess-1.layer"
    layer.parent.mkdir(parents=True)
-   layer.write_text("project\n",encoding="utf-8")
+   _wt(layer, "project\n")
    deferred=subprocess.run(
 ["python3",str(launch),"claude","PreToolUse","--layer","user"],
 input=json.dumps({"session_id":"sess-1","tool_input":{"command":"git reset --hard"}}),
@@ -152,8 +152,8 @@ check=False,
    foreign=subprocess.run(["python3",str(launch),"claude","PreToolUse","--layer","user"],input=payload,capture_output=True,text=True,cwd=project,env={**env,"GROK_HOOK_EVENT":"1"},check=False)
    self.assertEqual(0,foreign.returncode)
  def _wj(self,v,p):
-  v.parent.mkdir(parents=True,exist_ok=True)
-  v.write_text(json.dumps(p),encoding='utf-8')
+  _mk(v.parent)
+  _wt(v, json.dumps(p))
  def test_stale_user_hooks_are_replaced_and_old_payloads_pruned(self):
   E='utf-8'
   C=LAYER._is_ce_user_command
@@ -167,7 +167,7 @@ check=False,
    c=f'{sys.executable} /tmp/old/launch.py cursor preToolUse --layer user'
    self._wj(j,{'version':1,'hooks':{'preToolUse':['keep-raw',{'command':c,'timeout':5},{'command':i}]}})
    l=r/'.config/opencode/plugins/chaos-engine-user.js'
-   l.parent.mkdir(parents=True,exist_ok=True)
+   _mk(l.parent)
    l.write_text('legacy\n',encoding=E)
    q,t,h=(w/'data','b'*40,'c'*40)
    for u in('a'*40,t,h):
@@ -193,9 +193,9 @@ check=False,
    second=root/"two"
    with mock.patch.dict(os.environ,env,clear=True):
     timer_a=STORES.install_schedule(first,home=home)
-    text_a=timer_a.read_text(encoding="utf-8")+timer_a.with_name("chaosengine-stores.service").read_text(encoding="utf-8")
+    text_a=_rt(timer_a)+_rt(timer_a.with_name("chaosengine-stores.service"))
     timer_b=STORES.install_schedule(second,home=home)
-    text_b=timer_b.read_text(encoding="utf-8")+timer_b.with_name("chaosengine-stores.service").read_text(encoding="utf-8")
+    text_b=_rt(timer_b)+_rt(timer_b.with_name("chaosengine-stores.service"))
    self.assertEqual(text_a,text_b)
    self.assertNotIn(str(first),text_b)
    self.assertNotIn(str(second),text_b)
@@ -210,7 +210,7 @@ check=False,
    home=root/"home"
    stale=home/".claude"/"skills"/"chaos-engine-user"
    stale.mkdir(parents=True)
-   (stale/"SKILL.md").write_text("stale\n",encoding="utf-8")
+   _wt(stale/"SKILL.md", "stale\n")
    env=self._env(root)
    with mock.patch.dict(os.environ,env,clear=True):
     result=LAYER.install_user_layer(
@@ -237,15 +237,15 @@ home/".gemini"/"config"/"skills"/"chaos-engine"/"SKILL.md",
 )
     for item in expected_paths:
      self.assertTrue(item.is_file(), f"missing {item}")
-     self.assertIn(LAYER.USER_LAYER_MARKER,item.read_text(encoding="utf-8"))
+     self.assertIn(LAYER.USER_LAYER_MARKER,_rt(item))
     self.assertFalse(stale.exists())
     self.assertTrue((root/"data"/"current"/"tool.py").is_file())
     self.assertEqual([],mcp_policy.colliding_user_skills(home))
     foreign=home/".claude"/"skills"/"foreign-skill"
     foreign.mkdir(parents=True)
-    (foreign/"SKILL.md").write_text("---\nname: foreign\n---\n",encoding="utf-8")
+    _wt(foreign/"SKILL.md", "---\nname: foreign\n---\n")
     foreign_ce=home/".cursor"/"skills"/"chaos-engine"/"SKILL.md"
-    foreign_ce.write_text("---\nname: chaos-engine\n---\nforeign\n",encoding="utf-8")
+    _wt(foreign_ce, "---\nname: chaos-engine\n---\nforeign\n")
     self.assertIn(str(foreign_ce.parent),mcp_policy.colliding_user_skills(home))
     self.assertEqual(root/"data"/"current"/"tool.py",plan_pane._tool_entry_for_project(project))
     sp=plan_pane.sentinel_path(project)

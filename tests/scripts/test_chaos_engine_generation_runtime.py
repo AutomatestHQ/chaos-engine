@@ -210,7 +210,7 @@ class GenerationRuntimeTests(unittest.TestCase):
    self.assertFalse((project/module.POINTER_NAME).exists())
    self.assertFalse((project/module.POINTER_REMOVING_NAME).exists())
    self.assertFalse(transactions.exists())
-   self.assertEqual("mine\n",foreign.read_text(encoding="utf-8"))
+   self.assertEqual("mine\n",_rt(foreign))
  def test_normal_generation_install_uninstall_removes_runtime_control_plane(self):
   installer=load_installer()
   controller=load_controller()
@@ -325,7 +325,7 @@ class GenerationRuntimeTests(unittest.TestCase):
      _wt(runtime/_K11,"preserve\n")
    with mock.patch.object(controller,"verify_sealed_ownership",side_effect=verify):
     controller.remove_generation(project,record)
-   self.assertEqual("preserve\n",(generation/_K11).read_text(encoding="utf-8"))
+   self.assertEqual("preserve\n",_rt(generation/_K11))
    self.assertEqual([_K11],[path.name for path in generation.iterdir()])
  def test_failure_before_pointer_restores_core_hosts_and_removes_candidate(self):
   installer,controller=load_installer(),load_controller()
@@ -715,7 +715,7 @@ class GenerationRuntimeTests(unittest.TestCase):
     self.select(module,linked,active)
    generation_link=root/"generation-link"
    generation_link.symlink_to(generation,target_is_directory=True)
-   receipt=json.loads((generation/"receipt.json").read_text(encoding="utf-8"))
+   receipt=json.loads(_rt(generation/"receipt.json"))
    with self.assertRaisesRegex(ValueError,"root.*unsafe|ancestor|link"):
     module.dispatch_command(generation_link,receipt,"mempalace",[])
  @unittest.skipIf(os.name=="nt","directory fsync is POSIX-only")
@@ -1008,7 +1008,7 @@ class GenerationRuntimeTests(unittest.TestCase):
     module.dispatch_command(generation,{"tools":mutated},"memory-mcp",["--help"])
  def test_memory_install_failure_keeps_command_and_names_timeout(self):
   module=load_controller()
-  specification=json.loads((manifest_path(ROOT,"dependencies.json")).read_text(encoding="utf-8"))
+  specification=json.loads(_rt(manifest_path(ROOT,"dependencies.json")))
   self.assertGreater(module.tool_install_timeout(),300)
   def runner(command,environment):
    del environment

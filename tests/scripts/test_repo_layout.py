@@ -1,6 +1,7 @@
 """Unit tests for runtime.repo_layout dual-layout helpers."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, _wt  # noqa: E402
 import sys
 import unittest
 from pathlib import Path
@@ -29,11 +30,11 @@ class RepoLayoutHelpersTest(unittest.TestCase):
  def test_legacy_flat_checkout(self):
   with _TD()as temporary:
    repo=Path(temporary)
-   (repo/"identity.md").write_text("x\n",encoding="utf-8")
-   (repo/"install.py").write_text("x\n",encoding="utf-8")
-   (repo/"always-loaded-budget.json").write_text("{}\n",encoding="utf-8")
+   _wt(repo/"identity.md", "x\n")
+   _wt(repo/"install.py", "x\n")
+   _wt(repo/"always-loaded-budget.json", "{}\n")
    (repo/"experiments").mkdir()
-   (repo/"INSTALL.md").write_text("# Install\n",encoding="utf-8")
+   _wt(repo/"INSTALL.md", "# Install\n")
    (repo/"assets"/"brand").mkdir(parents=True)
    self.assertEqual(harness_root(repo),repo)
    self.assertEqual(installer_root(repo),repo)
@@ -59,13 +60,13 @@ class RepoLayoutHelpersTest(unittest.TestCase):
    harness.mkdir()
    installer.mkdir()
    manifests.mkdir()
-   (harness/"identity.md").write_text("x\n",encoding="utf-8")
-   (installer/"install.py").write_text("x\n",encoding="utf-8")
-   (manifests/"always-loaded-budget.json").write_text("{}\n",encoding="utf-8")
+   _wt(harness/"identity.md", "x\n")
+   _wt(installer/"install.py", "x\n")
+   _wt(manifests/"always-loaded-budget.json", "{}\n")
    (repo/"evals"/"experiments").mkdir(parents=True)
    (repo/"experiments").mkdir()
    (repo/"docs").mkdir(parents=True)
-   (repo/"docs"/"install.md").write_text("# Install\n",encoding="utf-8")
+   _wt(repo/"docs"/"install.md", "# Install\n")
    (repo/"docs"/"brand").mkdir()
    self.assertEqual(harness_root(repo),harness)
    self.assertEqual(installer_root(repo),installer)
@@ -77,7 +78,7 @@ class RepoLayoutHelpersTest(unittest.TestCase):
    (harness/"runtime").mkdir()
    (harness/"hooks").mkdir()
    (harness/"rules").mkdir()
-   (harness/"tool.py").write_text("x\n",encoding="utf-8")
+   _wt(harness/"tool.py", "x\n")
    self.assertEqual(runtime_root(repo),harness/"runtime")
    self.assertEqual(hooks_root(repo),harness/"hooks")
    self.assertEqual(rules_root(repo),harness/"rules")
@@ -93,9 +94,9 @@ class RepoLayoutHelpersTest(unittest.TestCase):
  def test_install_doc_prefers_docs_paths(self):
   with _TD()as temporary:
    repo=Path(temporary)
-   (repo/"INSTALL.md").write_text("# Legacy Install\n",encoding="utf-8")
+   _wt(repo/"INSTALL.md", "# Legacy Install\n")
    (repo/"docs").mkdir()
-   (repo/"docs"/"install.md").write_text("# Docs Install\n",encoding="utf-8")
+   _wt(repo/"docs"/"install.md", "# Docs Install\n")
    (repo/"assets"/"brand").mkdir(parents=True)
    (repo/"docs"/"brand").mkdir()
    self.assertEqual(install_doc(repo),repo/"docs"/"install.md")
@@ -103,10 +104,10 @@ class RepoLayoutHelpersTest(unittest.TestCase):
  def test_manifests_under_harness_before_identity_move(self):
   with _TD()as temporary:
    repo=Path(temporary)
-   (repo/"identity.md").write_text("x\n",encoding="utf-8")
+   _wt(repo/"identity.md", "x\n")
    manifests=repo/"harness"/"manifests"
    manifests.mkdir(parents=True)
-   (manifests/"always-loaded-budget.json").write_text("{}\n",encoding="utf-8")
+   _wt(manifests/"always-loaded-budget.json", "{}\n")
    self.assertEqual(harness_root(repo),repo)
    self.assertEqual(manifest_path(repo,"always-loaded-budget.json"),manifests/"always-loaded-budget.json",)
 if __name__=="__main__":

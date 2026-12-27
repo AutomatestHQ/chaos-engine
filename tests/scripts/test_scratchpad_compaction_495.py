@@ -1,6 +1,6 @@
 """#495 REQ-4: Atomic Step-Boundary Scratchpad, Kill-Resume, OpenCode Compaction & Output Store."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as _load
+from tests.support import ROOT, _TD, load_path_mod as _load, _rt, _wt
 import json
 import os
 import shutil
@@ -34,7 +34,7 @@ class ScratchpadCompaction495Test(unittest.TestCase):
    work = root / "work"
    work.mkdir()
    spec = root / "spec.md"
-   spec.write_text("# spec\n", encoding="utf-8")
+   _wt(spec, "# spec\n")
    env = self._env(root)
    subprocess.run(
     [sys.executable, str(TOOL), "checkpoint", "t-kill", "start", "--start", "--workdir", str(work), "--allow-volatile", "--spec", str(spec), "--next", "complete I1"],
@@ -46,18 +46,18 @@ class ScratchpadCompaction495Test(unittest.TestCase):
      cwd=work, env=env, check=True, capture_output=True, text=True,
     )
    for idx in (1, 2):
-    (work / f"f{idx}.py").write_text("ok = True\n", encoding="utf-8")
+    _wt(work / f"f{idx}.py", "ok = True\n")
     subprocess.run([sys.executable, str(TOOL), "checkpoint", "t-kill", "--item", f"I{idx}", "--run-check", "--workdir", str(work)], cwd=work, env=env, check=True, capture_output=True, text=True, )
     subprocess.run([sys.executable, str(TOOL), "checkpoint", "t-kill", "--item", f"I{idx}", "--status", "done", "--workdir", str(work)], cwd=work, env=env, check=True, capture_output=True, text=True, )
    subprocess.run([sys.executable, str(TOOL), "checkpoint", "t-kill", "after-i2", "--workdir", str(work), "--allow-volatile", "--next", "implement I3"], cwd=work, env=env, check=True, capture_output=True, text=True, )
    scratch = Path(env["CHAOS_ENGINE_TASKS_DIR"]) / "t-kill.scratch.md"
    self.assertTrue(scratch.is_file())
-   self.assertLessEqual(len(scratch.read_text(encoding="utf-8").splitlines()), 60)
+   self.assertLessEqual(len(_rt(scratch).splitlines()), 60)
    self.assertFalse((work / "t-kill.scratch.md").exists())
    resumed = subprocess.run([sys.executable, str(TOOL), "resume", "t-kill"], cwd=work, env=env, check=True, capture_output=True, text=True, )
    self.assertIn("Resume at: implement I3", resumed.stdout)
    for idx in (3, 4):
-    (work / f"f{idx}.py").write_text("ok = True\n", encoding="utf-8")
+    _wt(work / f"f{idx}.py", "ok = True\n")
     subprocess.run([sys.executable, str(TOOL), "checkpoint", "t-kill", "--item", f"I{idx}", "--run-check", "--workdir", str(work)], cwd=work, env=env, check=True, capture_output=True, text=True, )
     subprocess.run([sys.executable, str(TOOL), "checkpoint", "t-kill", "--item", f"I{idx}", "--status", "done", "--workdir", str(work)], cwd=work, env=env, check=True, capture_output=True, text=True, )
    done = subprocess.run([sys.executable, str(TOOL), "checkpoint", "t-kill", "done", "--workdir", str(work), "--allow-volatile", "--check", "true", "--run-check"], cwd=work, env=env, check=True, capture_output=True, text=True, )
@@ -71,7 +71,7 @@ class ScratchpadCompaction495Test(unittest.TestCase):
    work = root / "work"
    work.mkdir()
    spec = root / "spec.md"
-   spec.write_text("# spec\n", encoding="utf-8")
+   _wt(spec, "# spec\n")
    env = self._env(root)
    subprocess.run(
     [sys.executable, str(TOOL), "checkpoint", "t-cmp", "s1", "--start", "--workdir", str(work), "--allow-volatile", "--spec", str(spec), "--next", "run I2 tests"],
@@ -80,16 +80,16 @@ class ScratchpadCompaction495Test(unittest.TestCase):
    guard_res = subprocess.run([sys.executable, str(GUARD)], input=json.dumps({"hook_event_name": "PreCompact", "session_id": "s-cmp", "cwd": str(work)}), cwd=work, env=env, capture_output=True, text=True, check=True, )
    parsed = json.loads(guard_res.stdout)
    self.assertIn("Resume at: run I2 tests", parsed.get("compactionResult", ""))
-   (work / "package.json").write_text('{"type":"module"}\n', encoding="utf-8")
-   (work / "plugin.js").write_text(self.surfaces.opencode_plugin_source(), encoding="utf-8")
+   _wt(work / "package.json", '{"type":"module"}\n')
+   _wt(work / "plugin.js", self.surfaces.opencode_plugin_source())
    stub = work / "node_modules" / "@opencode" / "plugin"
    stub.mkdir(parents=True)
-   (stub / "package.json").write_text('{"type":"module","main":"index.js"}\n', encoding="utf-8")
-   (stub / "index.js").write_text("export const Plugin = { define(d) { return d; } };\n", encoding="utf-8")
+   _wt(stub / "package.json", '{"type":"module","main":"index.js"}\n')
+   _wt(stub / "index.js", "export const Plugin = { define(d) { return d; } };\n")
    hooks_dir = work / ".chaos-engine" / "hooks"
    hooks_dir.mkdir(parents=True)
    shutil.copy2(GUARD, hooks_dir / "launch.py")
-   (hooks_dir / "launch.py").write_text(f"import runpy, sys; sys.exit(runpy.run_path({str(GUARD)!r}, run_name='__main__'))\n", encoding="utf-8", )
+   _wt(hooks_dir / "launch.py", f"import runpy, sys; sys.exit(runpy.run_path({str(GUARD)!r}, run_name='__main__'))\n")
    driver = work / "driver.mjs"
    driver.write_text(
     'import plugin from "./plugin.js";\n'

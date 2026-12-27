@@ -1,6 +1,6 @@
 """#448: at least twelve offline live tasks that validate and prove without a model."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
+from tests.support import ROOT, _TD, _wt
 import json
 import unittest
 from pathlib import Path
@@ -61,7 +61,7 @@ class Issue448LiveTasks(unittest.TestCase):
    with self.subTest(name=name):
     def mutate(work: Path, files=files) -> None:
      for relative, text in files.items():
-      (work / relative).write_text(text, encoding="utf-8")
+      _wt(work / relative, text)
     graded = _graded(name, mutate)
     self.assertEqual("scored", graded["status"])
     self.assertEqual(expected, graded["reward"])

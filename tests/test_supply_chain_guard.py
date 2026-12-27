@@ -1,6 +1,7 @@
 """supply_chain_guard traps for scanners, PG, and media (#1190 #1193 #1194)."""
 from __future__ import annotations
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _rt, _wt  # noqa: E402
 import sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,7 +12,7 @@ class GuardTests(unittest.TestCase):
     def _scan(self, name, text):
         with _TD() as tmp:
             path = Path(tmp) / name
-            path.write_text(text, encoding="utf-8")
+            _wt(path, text)
             return guard.scan([path])
 
     def test_traps(self):
@@ -25,8 +26,8 @@ class GuardTests(unittest.TestCase):
         with _TD() as tmp:
             ref = Path(tmp) / "references" / "hazards.md"
             ref.parent.mkdir()
-            ref.write_text("# Guard\n| Hazard | Guard |\n| --- | --- |\n| pedalboard SIGILL | do not use pedalboard |\n```\nespeak-ng\n```\n", encoding="utf-8")
-            self.assertEqual([], guard.extra_findings(ref.as_posix(), ref.read_text(encoding="utf-8")))
+            _wt(ref, "# Guard\n| Hazard | Guard |\n| --- | --- |\n| pedalboard SIGILL | do not use pedalboard |\n```\nespeak-ng\n```\n")
+            self.assertEqual([], guard.extra_findings(ref.as_posix(), _rt(ref)))
             for label, body in (
                 ("unclosed_fence", "```\nPramaLLC/BEN3\n"),
                 ("nested_fence_4_3", "````\n```\n````\nPramaLLC/BEN3\n"),

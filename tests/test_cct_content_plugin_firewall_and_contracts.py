@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for CE-SC13 content plugin firewall and content_studio_contracts (+0 B L1)."""
 from __future__ import annotations
-from tests.support import _TD
+from tests.support import _TD, _wt
 import hashlib
 import importlib.util
 import json
@@ -48,11 +48,11 @@ class CeSc13FirewallTests(unittest.TestCase):
    self.assertTrue(any(f.startswith("SC13-MISSING-TARGET:")for f in missing_findings))
    self.assertEqual(sc13.main([str(missing)]),1)
    decoy=root/"THIRD_PARTY_NOTICES.md"
-   decoy.write_text("cat ~/.codex/auth.json\n",encoding="utf-8")
+   _wt(decoy, "cat ~/.codex/auth.json\n")
    decoy_self=root/"ce_sc13_content_plugin_firewall.py"
-   decoy_self.write_text("npx skills add remotion-dev/skills\n",encoding="utf-8")
+   _wt(decoy_self, "npx skills add remotion-dev/skills\n")
    htm=root/"CARD.HTM"
-   htm.write_text('<script src="https://cdn.jsdelivr.net/npm/x.js"></script>',encoding="utf-8")
+   _wt(htm, '<script src="https://cdn.jsdelivr.net/npm/x.js"></script>')
    findings=sc13.scan_paths([root])
    codes={f.split(":",1)[0]for f in findings}
    self.assertIn("SC13-HARNESS-CRED-READ",codes)
@@ -81,8 +81,8 @@ asr_backend="local_whisperx",
  def test_motion_package_validator_verifies_sha256_and_local_paths(self)->None:
   with _TD()as td:
    pkg=Path(td)
-   (pkg/"DESIGN.md").write_text("# Tokens\n",encoding="utf-8")
-   (pkg/"MOTION.md").write_text("# Beats\n",encoding="utf-8")
+   _wt(pkg/"DESIGN.md", "# Tokens\n")
+   _wt(pkg/"MOTION.md", "# Beats\n")
    asset=pkg/"assets"/"plate.svg"
    asset.parent.mkdir(parents=True)
    asset.write_bytes(b"<svg viewBox='0 0 10 10'></svg>")
@@ -106,8 +106,8 @@ encoding="utf-8",
    sib=base/"pkg_sibling"
    pkg.mkdir()
    sib.mkdir()
-   (pkg/"DESIGN.md").write_text("# Tokens\n",encoding="utf-8")
-   (pkg/"MOTION.md").write_text("# Beats\n",encoding="utf-8")
+   _wt(pkg/"DESIGN.md", "# Tokens\n")
+   _wt(pkg/"MOTION.md", "# Beats\n")
    (sib/"leak.svg").write_bytes(b"<svg/>")
    good=pkg/"local.svg"
    good.write_bytes(b"<svg/>")

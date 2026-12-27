@@ -1,6 +1,6 @@
 """Verification suite for Wave 1C: #897 (3-Arm ChaosBrain Domain Wiki) & #892 Wave 3 (4-Pillar Self-Heal + Write-Back)."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod as _load
+from tests.support import ROOT, load_mod as _load, _mk, _rt, _wt
 import json
 import subprocess
 import sys
@@ -35,14 +35,14 @@ f"      <version>{version}</version>",
  parts.append("    </dependency>")
  return "\n".join(parts)
 def _create_multi_ecosystem_repo(repo:Path)->None:
- repo.mkdir(parents=True,exist_ok=True)
+ _mk(repo)
  _init_git_repo(repo)
- (repo/".gitignore").write_text(".venv/\nnode_modules/\ntarget/\n",encoding="utf-8")
+ _wt(repo/".gitignore", ".venv/\nnode_modules/\ntarget/\n")
  (repo/"package.json").write_text(
 json.dumps({"name":"polyglot-mono","workspaces":["services/*"]}),
 encoding="utf-8",
 )
- (repo/"Dockerfile").write_text("FROM python:3.14-slim\n",encoding="utf-8")
+ _wt(repo/"Dockerfile", "FROM python:3.14-slim\n")
  wf=repo/".github"/"workflows"
  wf.mkdir(parents=True)
  (wf/"ci.yml").write_text(
@@ -88,8 +88,8 @@ json.dumps({
 }),
 encoding="utf-8",
 )
- (web_svc/"src"/"index.ts").write_text("export function renderHome() { return 'home'; }\n",encoding="utf-8")
- (web_svc/"e2e"/"home.spec.ts").write_text("test('home renders', () => {});\n",encoding="utf-8")
+ _wt(web_svc/"src"/"index.ts", "export function renderHome() { return 'home'; }\n")
+ _wt(web_svc/"e2e"/"home.spec.ts", "test('home renders', () => {});\n")
  jvm_svc=repo/"services"/"billing-jvm"
  (jvm_svc/"src"/"main").mkdir(parents=True)
  (jvm_svc/"src"/"test").mkdir(parents=True)
@@ -123,7 +123,7 @@ encoding="utf-8",
 "module example.com/gateway\n\ngo 1.23.4\n\nrequire (\n\tgithub.com/gin-gonic/gin v1.10.0\n\tgithub.com/stretchr/testify v1.9.0\n)\n",
 encoding="utf-8",
 )
- (go_svc/"main.go").write_text("package main\nfunc routeTraffic() {}\n",encoding="utf-8")
+ _wt(go_svc/"main.go", "package main\nfunc routeTraffic() {}\n")
  subprocess.run(["git","add","."],cwd=repo,check=True,capture_output=True)
  subprocess.run(["git","commit","-qm","init polyglot repo"],cwd=repo,check=True,capture_output=True)
 def test_897_discovery_curriculum_lint_bidirectional_and_untracked_hygiene(tmp_path:Path)->None:
@@ -159,12 +159,12 @@ def test_897_discovery_curriculum_lint_bidirectional_and_untracked_hygiene(tmp_p
  assert domain_vault.lint(repo)==[]
  pytest_note=wiki/"technology"/"test-automation"/"pytest.md"
  assert pytest_note.is_file()
- meta,body=domain_vault._parse_frontmatter(pytest_note.read_text(encoding="utf-8"))
+ meta,body=domain_vault._parse_frontmatter(_rt(pytest_note))
  for req_key in("dependency","version","category","subprojects","code_areas","official_sources","last_verified"):
   assert req_key in meta
  assert meta["category"]=="test-automation"
  assert "Domain Mastery Curriculum" in body
- tech_syl=json.loads((wiki/"technology"/"learning-syllabus.json").read_text(encoding="utf-8"))
+ tech_syl=json.loads(_rt(wiki/"technology"/"learning-syllabus.json"))
  assert tech_syl["scoutPolicy"]["taintIsolation"]=="scout-web-only"
  assert tech_syl["scoutPolicy"]["officialSourcesOnly"]is True
  with pytest.raises(ValueError):
@@ -190,7 +190,7 @@ content="Verified pytest 8.3.4 fixture scope rules and tmp_path isolation from d
  assert brief["technology_knowledge"]and brief["product_knowledge"]and brief["business_knowledge"]
  impact=domain_vault.kb_impact(repo,"services/api")
  assert impact["touched_technology"]
- skill_txt=Path(boot["resident_skill"]["skill_path"]).read_text(encoding="utf-8")
+ skill_txt=_rt(Path(boot["resident_skill"]["skill_path"]))
  assert "technology/l0-technology-landscape.md" in skill_txt
  assert "product/l0-product-map.md" in skill_txt
  assert "business/l0-domain-landscape.md" in skill_txt
@@ -210,8 +210,8 @@ def test_897_and_892_first_prompt_4pillar_and_stale_technology_self_heal(tmp_pat
  repo=tmp_path/"heal-repo"
  repo.mkdir()
  _init_git_repo(repo)
- (repo/"pyproject.toml").write_text('[project]\nname = "svc"\ndependencies = ["httpx==0.28.0"]\n',encoding="utf-8")
- (repo/"app.py").write_text("class SessionToken:\n    pass\n",encoding="utf-8")
+ _wt(repo/"pyproject.toml", '[project]\nname = "svc"\ndependencies = ["httpx==0.28.0"]\n')
+ _wt(repo/"app.py", "class SessionToken:\n    pass\n")
  subprocess.run(["git","add","."],cwd=repo,check=True,capture_output=True)
  subprocess.run(["git","commit","-qm","init"],cwd=repo,check=True,capture_output=True)
  entry_gate=_load("wave1c_entry_gate",hooks_root(ROOT)/"entry_gate.py")
@@ -242,7 +242,7 @@ def test_897_and_892_first_prompt_4pillar_and_stale_technology_self_heal(tmp_pat
  (stores.resolve_graph_out(repo)/"graph.json").unlink()
  rep_gr=entry_gate.ensure_first_prompt_chaosbrain(repo,auto_heal=True)
  assert rep_gr["healed"]==["graphify"]and(stores.resolve_graph_out(repo)/"graph.json").is_file()
- (repo/"pyproject.toml").write_text('[project]\nname = "svc"\ndependencies = ["httpx==0.28.0", "pytest==8.3.4"]\n',encoding="utf-8")
+ _wt(repo/"pyproject.toml", '[project]\nname = "svc"\ndependencies = ["httpx==0.28.0", "pytest==8.3.4"]\n')
  assert domain_technology.technology_drift_status(repo)["stale"]is True
  rep_drift=chaosbrain_heal.probe_and_heal_pillars(repo,auto_heal=True)
  assert "dsl" in rep_drift["healed"]
@@ -252,8 +252,8 @@ def test_892_transactional_chaosbrain_writeback_dedupe_and_rollback(tmp_path:Pat
  repo=tmp_path/"wb-repo"
  repo.mkdir()
  _init_git_repo(repo)
- (repo/"pyproject.toml").write_text('[project]\nname = "billing"\ndependencies = ["fastapi==0.115.0", "pytest==8.3.4"]\n',encoding="utf-8")
- (repo/"billing.py").write_text("class Invoice:\n    pass\n",encoding="utf-8")
+ _wt(repo/"pyproject.toml", '[project]\nname = "billing"\ndependencies = ["fastapi==0.115.0", "pytest==8.3.4"]\n')
+ _wt(repo/"billing.py", "class Invoice:\n    pass\n")
  subprocess.run(["git","add","."],cwd=repo,check=True,capture_output=True)
  subprocess.run(["git","commit","-qm","init"],cwd=repo,check=True,capture_output=True)
  summary={
@@ -278,19 +278,19 @@ def test_892_transactional_chaosbrain_writeback_dedupe_and_rollback(tmp_path:Pat
  assert res1["pillars"]["memory"]["written"]==1
  assert res1["pillars"]["mempalace"]["kg_triples"]>=2
  assert res1["pillars"]["mempalace"]["tunnels"]>=2
- events_before=(repo/".memory"/"events.jsonl").read_text(encoding="utf-8").splitlines()
+ events_before=_rt(repo/".memory"/"events.jsonl").splitlines()
  res2=chaosbrain_heal.chaosbrain_writeback(repo,summary)
  assert res2["ok"]is True and res2["deduplicated"]is True
- events_after=(repo/".memory"/"events.jsonl").read_text(encoding="utf-8").splitlines()
+ events_after=_rt(repo/".memory"/"events.jsonl").splitlines()
  assert len(events_before)==len(events_after)
  kg_res=brain_bridge.kg_query(repo,"pytest")
  assert any(t["predicate"]=="has_gotcha" for t in kg_res["triples"])
  assert(repo/".chaos-engine-state"/"graph-staleness.json").is_file()
- delta_doc=json.loads((repo/".chaos-engine-state"/"graph-delta.json").read_text(encoding="utf-8"))
+ delta_doc=json.loads(_rt(repo/".chaos-engine-state"/"graph-delta.json"))
  assert "billing.py" in delta_doc["files"]
  wiki=domain_vault._kb_wiki_dir(repo)
  assert Path(res1["pillars"]["wiki_dsl"]["filed_note"]).is_file()
- pytest_txt=(wiki/"technology"/"test-automation"/"pytest.md").read_text(encoding="utf-8")
+ pytest_txt=_rt(wiki/"technology"/"test-automation"/"pytest.md")
  assert "SQLite WAL lock with xdist workers" in pytest_txt
  assert domain_vault.lint(repo)==[]
  events_snap=(repo/".memory"/"events.jsonl").read_bytes()
@@ -306,16 +306,16 @@ cwd=str(ROOT),capture_output=True,text=True,check=False,
 def test_897_additional_ecosystems_and_stubbed_scout_transport(tmp_path:Path)->None:
  repo=tmp_path/"extra-eco"
  (repo/"rust-svc").mkdir(parents=True)
- (repo/"rust-svc"/"Cargo.toml").write_text('[package]\nname = "rsvc"\n[dependencies]\ntokio = "1.0"\n[dev-dependencies]\ncriterion = "0.5"\n',encoding="utf-8")
- (repo/"rust-svc"/"Cargo.lock").write_text('[[package]]\nname = "tokio"\nversion = "1.42.0"\n[[package]]\nname = "criterion"\nversion = "0.5.1"\n',encoding="utf-8")
+ _wt(repo/"rust-svc"/"Cargo.toml", '[package]\nname = "rsvc"\n[dependencies]\ntokio = "1.0"\n[dev-dependencies]\ncriterion = "0.5"\n')
+ _wt(repo/"rust-svc"/"Cargo.lock", '[[package]]\nname = "tokio"\nversion = "1.42.0"\n[[package]]\nname = "criterion"\nversion = "0.5.1"\n')
  (repo/"gradle-svc").mkdir(parents=True)
- (repo/"gradle-svc"/"build.gradle.kts").write_text('dependencies {\n  implementation("io.ktor:ktor-server-core:3.0.1")\n  testImplementation("io.mockk:mockk:1.13.13")\n}\n',encoding="utf-8")
+ _wt(repo/"gradle-svc"/"build.gradle.kts", 'dependencies {\n  implementation("io.ktor:ktor-server-core:3.0.1")\n  testImplementation("io.mockk:mockk:1.13.13")\n}\n')
  (repo/"dotnet-svc").mkdir(parents=True)
- (repo/"dotnet-svc"/"App.csproj").write_text('<Project><PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="xunit" Version="2.9.2" /></ItemGroup></Project>\n',encoding="utf-8")
+ _wt(repo/"dotnet-svc"/"App.csproj", '<Project><PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="xunit" Version="2.9.2" /></ItemGroup></Project>\n')
  (repo/"ruby-svc").mkdir(parents=True)
- (repo/"ruby-svc"/"Gemfile").write_text("gem 'rspec', '~> 3.13'\n",encoding="utf-8")
+ _wt(repo/"ruby-svc"/"Gemfile", "gem 'rspec', '~> 3.13'\n")
  (repo/"php-svc").mkdir(parents=True)
- (repo/"php-svc"/"composer.json").write_text('{"require":{"laravel/framework":"^11.0"},"require-dev":{"phpunit/phpunit":"^11.4"}}',encoding="utf-8")
+ _wt(repo/"php-svc"/"composer.json", '{"require":{"laravel/framework":"^11.0"},"require-dev":{"phpunit/phpunit":"^11.4"}}')
  inv=domain_technology.discover_technology(repo)
  by_dep={d["dependency"]:d for d in inv["dependencies"]}
  assert by_dep["tokio"]["version"]=="1.42.0" and by_dep["tokio"]["category"]=="dev"
@@ -330,7 +330,7 @@ scout_transport=lambda dep: f"Official guide verified for {dep['dependency']}@{d
 sync_stores=False,
 )
  assert res["counts"]["total"]>=7
- tokio_txt=(domain_vault._kb_wiki_dir(repo)/"technology"/"dev"/"tokio.md").read_text(encoding="utf-8")
+ tokio_txt=_rt(domain_vault._kb_wiki_dir(repo)/"technology"/"dev"/"tokio.md")
  assert "Official guide verified for tokio@1.42.0." in tokio_txt
  assert domain_vault.lint(repo)==[]
 def test_6239_chaosbrain_heal_skips_protected_checkout(tmp_path:Path,monkeypatch)->None:
@@ -350,12 +350,12 @@ def test_retro_stage_only_and_external_brain_firewall(tmp_path:Path,monkeypatch)
  (ext/"knowledge").mkdir(parents=True)
  client_excl=tmp_path/"excluded-ws"
  client_excl.mkdir()
- (ext/"manifest.json").write_text(json.dumps({"excludedPaths":[str(client_excl)]}),encoding="utf-8")
+ _wt(ext/"manifest.json", json.dumps({"excludedPaths":[str(client_excl)]}))
  monkeypatch.setenv("CHAOS_ENGINE_EXTERNAL_BRAIN",str(ext))
  repo=tmp_path/"chaos-engine-ws"
  repo.mkdir()
  _init_git_repo(repo)
- (repo/"app.py").write_text("def ok():\n    return 1\n",encoding="utf-8")
+ _wt(repo/"app.py", "def ok():\n    return 1\n")
  ref=chaosbrain_heal.post_task_knowledge_refresh(repo,session_id="s-ro",changed_files=["app.py"],message="KEEP: validate path inputs")
  assert ref["ok"]is True and ref["writeback"]["skipped"]is True and ref["writeback"]["reason"]=="stage-only"
  assert not(repo/".memory"/"events.jsonl").exists()

@@ -1,6 +1,6 @@
 """Compact Wave 1/2 tests for #1096 #1097 #1098 #1099 #1100 #1102 #1103 #1104."""
 from __future__ import annotations
-from tests.support import ROOT, load_path_mod as _load
+from tests.support import ROOT, load_path_mod as _load, _wt
 import json
 import os
 import shutil
@@ -52,8 +52,8 @@ def test_1097_hard_ban_non_downgrade_and_delta_rereview(tmp_path: Path) -> None:
  dr = bc.format_delta_rereview_context(["frame_12.png"], ["R1"])
  assert dr["changed_files_or_frames"] == ["frame_12.png"] and dr["fixed_issue_ids"] == ["R1"]
  bp, ap = tmp_path / "b.json", tmp_path / "a.json"
- bp.write_text(json.dumps({"required_texts": ["Hi"], "required_hex": ["#112233"], "hard_bans": ["HB1"], "fixed_issue_ids": ["R0"]}), encoding="utf-8")
- ap.write_text(json.dumps({"boxes": ["Hi"], "fills": [{"hex": "#112233", "height": 20}], "findings": [{"hard_ban_id": "HB1", "severity": "minor", "waived": True}]}), encoding="utf-8")
+ _wt(bp, json.dumps({"required_texts": ["Hi"], "required_hex": ["#112233"], "hard_bans": ["HB1"], "fixed_issue_ids": ["R0"]}))
+ _wt(ap, json.dumps({"boxes": ["Hi"], "fills": [{"hex": "#112233", "height": 20}], "findings": [{"hard_ban_id": "HB1", "severity": "minor", "waived": True}]}))
  p = subprocess.run([sys.executable, str(DS / "brief_contract.py"), str(bp), str(ap)], capture_output=True, text=True, check=False)
  data = json.loads(p.stdout)
  assert p.returncode == 1 and data["hard_ban_gate"]["blocked_downgrades"] == ["HB1"] and "delta_rereview" in data
@@ -61,9 +61,9 @@ def test_1098_verify_skill_pack_atomic_and_rejections(tmp_path: Path) -> None:
  vp = _load(ROOT / "scripts/ci/verify_skill_pack.py", "w1_vp")
  src = tmp_path / "src"
  src.mkdir()
- (src / "a.md").write_text("# Top\n\nSee [B](b.md#sec-one).\n", encoding="utf-8")
- (src / "b.md").write_text("# Sec One\n\nBody.\n", encoding="utf-8")
- (src / "ok.py").write_text("x = 1\n", encoding="utf-8")
+ _wt(src / "a.md", "# Top\n\nSee [B](b.md#sec-one).\n")
+ _wt(src / "b.md", "# Sec One\n\nBody.\n")
+ _wt(src / "ok.py", "x = 1\n")
  out1, out2 = tmp_path / "p1.zip", tmp_path / "p2.zip"
  r1 = vp.build_verified_pack(src, ["a.md", "b.md", "ok.py"], out1)
  r2 = vp.build_verified_pack(src, ["ok.py", "b.md", "a.md"], out2)
@@ -76,12 +76,12 @@ def test_1098_verify_skill_pack_atomic_and_rejections(tmp_path: Path) -> None:
   vp.build_verified_pack(src, ["a.md", "b.md"], bad_out, tamper_hook=tamper)
  assert not bad_out.exists()
  cases = [
-  ("anchor", lambda d: (d / "a.md").write_text("# Top\n[x](b.md#missing)\n", encoding="utf-8"), ["a.md", "b.md"]),
+  ("anchor", lambda d: _wt(d / "a.md", "# Top\n[x](b.md#missing)\n"), ["a.md", "b.md"]),
   ("crlf", lambda d: (d / "c.md").write_bytes(b"hi\r\n"), ["c.md"]),
   ("bom", lambda d: (d / "c.md").write_bytes(b"\xef\xbb\xbfhi\n"), ["c.md"]),
   ("bin", lambda d: (d / "pic.png").write_bytes(b"x"), ["pic.png"]),
   ("trav", lambda _d: None, ["../etc/passwd"]),
-  ("syntax", lambda d: (d / "bad.py").write_text("def (:\n", encoding="utf-8"), ["bad.py"]),
+  ("syntax", lambda d: _wt(d / "bad.py", "def (:\n"), ["bad.py"]),
  ]
  for name, mutate, allow in cases:
   case_dir = tmp_path / f"c_{name}"
@@ -106,8 +106,8 @@ def test_1099_component_doc_props_graceful_and_syntax(tmp_path: Path) -> None:
  assert chk.returncode == 0, chk.stderr
  entry = tmp_path / "index.ts"
  doc = tmp_path / "doc.md"
- entry.write_text("export function BisquareStageGround(props: { tone: string; opacity?: number }) { return null; }\n", encoding="utf-8")
- doc.write_text("```tsx\n<BisquareStageGround bogusProp={true} />\n```\n", encoding="utf-8")
+ _wt(entry, "export function BisquareStageGround(props: { tone: string; opacity?: number }) { return null; }\n")
+ _wt(doc, "```tsx\n<BisquareStageGround bogusProp={true} />\n```\n")
  p = subprocess.run(["node", str(script), "--entry", str(entry), str(doc)], capture_output=True, text=True, check=False)
  out = json.loads(p.stdout)
  if p.returncode == 4:
@@ -166,7 +166,7 @@ def test_1102_critic_median_calibration_and_revert() -> None:
 )
 def test_1103_motion_seek_lint_rules(tmp_path: Path, rule: str, html: str) -> None:
  fp = tmp_path / f"{rule}.html"
- fp.write_text(html, encoding="utf-8")
+ _wt(fp, html)
  code, data = _cli("--check-motion-html", str(fp))
  assert code == 1 and rule in data["rules"], data
 def test_1103_clean_rtl_fromto_passes(tmp_path: Path) -> None:
@@ -184,11 +184,11 @@ def test_1104_palette_delta_e2000_and_sprite_qc(tmp_path: Path) -> None:
  okl = _load(PKG / "oklab_palette.py", "w1_okl2")
  assert abs(okl.delta_e_2000((50.0, 2.6772, -79.7751), (50.0, 0.0, -82.7485)) - 2.0425) < 0.01
  p_ok = tmp_path / "ok.json"
- p_ok.write_text(json.dumps({"pairs": [{"name": "navy", "expected": "#101820", "actual": "#101820"}]}), encoding="utf-8")
+ _wt(p_ok, json.dumps({"pairs": [{"name": "navy", "expected": "#101820", "actual": "#101820"}]}))
  code, data = _cli("--check-palette", str(p_ok))
  assert code == 0 and data["results"][0]["delta_e00"] == 0.0
  p_bad = tmp_path / "bad.json"
- p_bad.write_text(json.dumps({"pairs": [{"name": "brand", "expected": "#2563EB", "actual": "#1D4ED8"}]}), encoding="utf-8")
+ _wt(p_bad, json.dumps({"pairs": [{"name": "brand", "expected": "#2563EB", "actual": "#1D4ED8"}]}))
  code, data = _cli("--check-palette", str(p_bad))
  assert code == 1 and data["results"][0]["delta_e00"] > 2.0
  np = pytest.importorskip("numpy")

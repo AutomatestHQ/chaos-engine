@@ -1,6 +1,6 @@
 """Hybrid MemPalace backend resolution and rank fusion."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod, runtime_root
+from tests.support import ROOT, load_mod, runtime_root, _mk
 import os
 import unittest
 from pathlib import Path
@@ -13,7 +13,7 @@ class HybridBackendTest(unittest.TestCase):
   self.retrieve = _load("ce_hybrid_retrieve", "retrieve.py")
   self.project = Path(self.id().replace(".", "_"))
   self.palace = self.project / "palace"
-  self.palace.mkdir(parents=True, exist_ok=True)
+  _mk(self.palace)
  def tearDown(self) -> None:
   import shutil
   shutil.rmtree(self.project, ignore_errors=True)

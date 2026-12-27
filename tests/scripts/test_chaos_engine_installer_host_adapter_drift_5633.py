@@ -1,6 +1,7 @@
 """Installer self-heal for host adapter drift with deps+core present (#5633)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD # noqa: E402
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, _rt, _wt # noqa: E402
 import json
 import shutil
 import sys
@@ -27,8 +28,8 @@ _EMPTY_MEM={"before":{"exists":False,"files":{}},"after":{"exists":False,"files"
 def _src(r):return r/"chaos-engine-source"
 def _iwd1(m,p,s):return m.install_with_dependencies(p,s,_C1)
 def _patch_acct(m,f):return mock.patch.object(m,"load_dependency_controller",side_effect=f)
-def _rj(p:Path):return json.loads(p.read_text(encoding="utf-8"))
-def _wj(p:Path,data,pretty:bool=False):p.write_text(json.dumps(data,indent=2,sort_keys=True)+"\n" if pretty else json.dumps(data),encoding="utf-8")
+def _rj(p:Path):return json.loads(_rt(p))
+def _wj(p:Path,data,pretty:bool=False):_wt(p, json.dumps(data,indent=2,sort_keys=True)+"\n" if pretty else json.dumps(data))
 def _inst(tag: str): return load(INSTALL, f"chaos_engine_install_{tag}")
 def _acct(install):
  lc=install.load_dependency_controller
@@ -56,7 +57,7 @@ def _drift_mkt(project:Path,name:str):
  return mkt
 def _add_foreign_mcp(project:Path,key:str,command="keep-me",args=("--foreign",)):
  mcp_path=project/_MCP
- raw=mcp_path.read_text(encoding="utf-8")if mcp_path.is_file()else "{}\n"
+ raw=_rt(mcp_path)if mcp_path.is_file()else "{}\n"
  payload=json.loads(raw)if raw.strip()else{}
  if not isinstance(payload,dict):
   payload={}
@@ -112,7 +113,7 @@ _HERMETIC_WHICH_PATCH=None
 def setUpModule()->None: # noqa: N802 - unittest hook for hermetic #714 isolation.
  global _HERMETIC_HOME_DIR,_HERMETIC_ENV_PATCH,_HERMETIC_WHICH_PATCH,_CACHED_SOURCE
  import os
- _HERMETIC_HOME_DIR=tempfile.TemporaryDirectory()
+ _HERMETIC_HOME_DIR=_TD()
  home=Path(_HERMETIC_HOME_DIR.name)
  cached=Path(_HERMETIC_HOME_DIR.name)/"_src_template"
  shutil.copytree(SOURCE,cached,ignore=_ignore_checkout)
@@ -339,7 +340,7 @@ install,"remove_account_rollback_journal"
     anchor.unlink()
    journal_dir=project/".chaos-engine-account-rollback"
    journal_dir.mkdir(exist_ok=True)
-   (journal_dir/"journal.json").write_text("{}",encoding="utf-8")
+   _wt(journal_dir/"journal.json", "{}")
    self.assertTrue(install.orphan_core_without_hosts_receipt(project))
    with _patch_acct(install,loader),mock.patch.object(
 install,"read_account_rollback_journal",return_value=_pending(_C2,_C1)

@@ -1,6 +1,6 @@
 """Wave S4 (#5664/#5665): periodic meta-optimize + opt-in eval-gated draft skill PRs."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as load, references_root, runtime_root, skills_root
+from tests.support import ROOT, _TD, load_path_mod as load, references_root, runtime_root, skills_root, _rt, _wt
 import json
 import os
 import subprocess
@@ -26,14 +26,14 @@ class S4SelfImproveTests(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
-   (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
+   _wt(project / "chaos-engine" / "install.py", "# stub\n")
    self.significance.record_mark("correction", "Prefer meta-optimize periodic cadence", session_id="s4", project=project, source="cli", )
    skill = project / "chaos-engine" / "skills" / "demo"
    skill.mkdir(parents=True)
    body = "---\nname: demo\ndescription: demo\n---\n\n"
    body += "Note that this is important.\nIt is important to remember filler.\n"
    body += "\n".join(f"line {i}" for i in range(10)) + "\n"
-   (skill / "SKILL.md").write_text(body, encoding="utf-8")
+   _wt(skill / "SKILL.md", body)
    document = self.meta.review(project)
    self.assertEqual("meta-optimize-review", document["kind"])
    self.assertFalse(document["continuous"])
@@ -86,10 +86,10 @@ class S4SelfImproveTests(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
-   (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
+   _wt(project / "chaos-engine" / "install.py", "# stub\n")
    skill = project / "chaos-engine" / "skills" / "demo"
    skill.mkdir(parents=True)
-   (skill / "SKILL.md").write_text("---\nname: demo\ndescription: d\n---\n\nNote that filler.\n", encoding="utf-8", )
+   _wt(skill / "SKILL.md", "---\nname: demo\ndescription: d\n---\n\nNote that filler.\n")
    before = (skill / "SKILL.md").read_bytes()
    result = self.draft.open_draft_pr(project, flag=False, dry_run=True, environ={}, skip_tests=True, )
    self.assertFalse(result["ok"])
@@ -102,11 +102,11 @@ class S4SelfImproveTests(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
-   (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
+   _wt(project / "chaos-engine" / "install.py", "# stub\n")
    skill = project / "chaos-engine" / "skills" / "demo"
    skill.mkdir(parents=True)
    target = skill / "SKILL.md"
-   target.write_text("---\nname: demo\ndescription: d\n---\n\n" "Note that this is important.\nIt is important to remember.\n", encoding="utf-8", )
+   _wt(target, "---\nname: demo\ndescription: d\n---\n\n" "Note that this is important.\nIt is important to remember.\n")
    before = target.read_bytes()
    calls: list[dict] = []
    def fake_gh(root, *, title, body):
@@ -145,39 +145,39 @@ class S4SelfImproveTests(unittest.TestCase):
  def test_docs_and_overlay_wiring(self):
   for path in (META_DOC, DRAFT_DOC, COMPRESS_DOC, CATALOG, LEVEL1, AGENTS, CE_SKILL, SI_SKILL):
    self.assertTrue(path.is_file(), msg=str(path))
-  meta = META_DOC.read_text(encoding="utf-8")
+  meta = _rt(META_DOC)
   for needle in ("Task Observer", "SessionStart", "periodic", "meta_optimize.py", "Reject", ):
    self.assertIn(needle, meta)
   self.assertIn("never", meta.lower())
   self.assertIn("sessionstart", meta.lower())
-  draft = DRAFT_DOC.read_text(encoding="utf-8")
+  draft = _rt(DRAFT_DOC)
   for needle in ("CHAOS_ENGINE_DRAFT_SKILL_PRS", "Default OFF", "eval-parity", "all hosts", ):
    self.assertIn(needle, draft)
   self.assertIn("auto-merge", draft.lower())
   self.assertIn("never", draft.lower())
   from runtime import harness_index
   from runtime.repo_layout import manifest_path
-  proc_doc = (ROOT / "harness/skills/self-improve/references/session-procedure.md").read_text(encoding="utf-8")
+  proc_doc = _rt(ROOT / "harness/skills/self-improve/references/session-procedure.md")
   self.assertIn("meta_optimize.py", proc_doc)
   self.assertIn("draft_skill_pr.py", proc_doc)
-  brain_catalog = harness_index.render_brain_catalog(json.loads(manifest_path(ROOT, "harness-index.json").read_text(encoding="utf-8")))
+  brain_catalog = harness_index.render_brain_catalog(json.loads(_rt(manifest_path(ROOT, "harness-index.json"))))
   self.assertIn("meta-optimize.md", brain_catalog)
   self.assertIn("draft-skill-pr.md", brain_catalog)
-  level1 = LEVEL1.read_text(encoding="utf-8")
+  level1 = _rt(LEVEL1)
   self.assertIn("harness-index.json", level1)
   self.assertIn("tool.py catalog", level1)
-  agents = (references_root(ROOT) / "catalog.md").read_text(encoding="utf-8")
+  agents = _rt(references_root(ROOT) / "catalog.md")
   self.assertIn("harness-index.json", agents)
   self.assertIn("tool.py catalog", agents)
-  ce = CE_SKILL.read_text(encoding="utf-8")
+  ce = _rt(CE_SKILL)
   self.assertIn("chaos-engine tool brain catalog", ce)
   self.assertIn("skills/self-improve/SKILL.md", brain_catalog)
-  si = SI_SKILL.read_text(encoding="utf-8")
+  si = _rt(SI_SKILL)
   self.assertIn("meta-optimize.md", si)
   self.assertIn("draft-skill-pr.md", si)
   self.assertIn("meta_optimize.py", si)
   self.assertIn("draft_skill_pr.py", si)
-  compress = COMPRESS_DOC.read_text(encoding="utf-8")
+  compress = _rt(COMPRESS_DOC)
   self.assertIn("draft_skill_pr.py", compress)
   self.assertIn("CHAOS_ENGINE_DRAFT_SKILL_PRS", compress)
  def test_cli_status_default_off(self):

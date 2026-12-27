@@ -1,4 +1,5 @@
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _wt  # noqa: E402
 import json
 import sys
 import unittest
@@ -32,14 +33,14 @@ class WatchUpstreamPinsCooldownAndLicenseTests(unittest.TestCase):
     def test_scan_subdirectory_license_splits_detects_fsl_gpl_and_mismatch(self) -> None:
         with _TD() as tmp:
             root = Path(tmp)
-            (root / "LICENSE").write_text("Apache License 2.0\n", encoding="utf-8")
-            (root / "package.json").write_text(json.dumps({"name": "demo", "license": "MIT"}), encoding="utf-8")
+            _wt(root / "LICENSE", "Apache License 2.0\n")
+            _wt(root / "package.json", json.dumps({"name": "demo", "license": "MIT"}))
             pro = root / "src" / "pro"
             pro.mkdir(parents=True)
-            (pro / "LICENSE").write_text("Functional Source License, Version 1.1, Apache 2.0 Future License (FSL-1.1-ALv2)\n", encoding="utf-8")
+            _wt(pro / "LICENSE", "Functional Source License, Version 1.1, Apache 2.0 Future License (FSL-1.1-ALv2)\n")
             crate = root / "crates" / "collab"
             crate.mkdir(parents=True)
-            (crate / "Cargo.toml").write_text('[package]\nname = "collab"\nlicense = "GPL-3.0-or-later"\n', encoding="utf-8")
+            _wt(crate / "Cargo.toml", '[package]\nname = "collab"\nlicense = "GPL-3.0-or-later"\n')
 
             findings = wup.scan_subdirectory_license_splits(root, declared_root_license="Apache-2.0")
             self.assertTrue(any("FSL-1.1" in f for f in findings))

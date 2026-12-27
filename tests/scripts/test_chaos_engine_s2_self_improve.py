@@ -1,6 +1,6 @@
 """Wave S2 (#5658/#5659): significance-filtered capture + SkillOpt compress audit."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_mod, load_path_mod as load, references_root, runtime_root
+from tests.support import ROOT, _TD, hooks_root, load_mod, load_path_mod as load, references_root, runtime_root, _rt, _wt
 import json
 import os
 import subprocess
@@ -28,7 +28,7 @@ class S2SelfImproveTests(unittest.TestCase):
   with _TD()as temporary:
    project=Path(temporary)
    (project/"chaos-engine").mkdir()
-   (project/"chaos-engine"/"install.py").write_text("# stub\n",encoding="utf-8")
+   _wt(project/"chaos-engine"/"install.py", "# stub\n")
    self.assertIsNone(self.significance.soft_post_tool_capture({"session_id":"s2","tool_name":"Edit"},event_name="PostToolUse",failed=False,denied=False,tool_name="Edit",project=project,))
    self.assertEqual(0,len(self.significance.list_marks(project)))
    marked=self.significance.soft_post_tool_capture({"session_id":"s2","tool_name":"Bash"},event_name="PostToolUseFailure",failed=True,tool_name="Bash",project=project,)
@@ -51,7 +51,7 @@ class S2SelfImproveTests(unittest.TestCase):
   with _TD()as temporary:
    project=Path(temporary)
    (project/"chaos-engine").mkdir()
-   (project/"chaos-engine"/"install.py").write_text("# stub\n",encoding="utf-8")
+   _wt(project/"chaos-engine"/"install.py", "# stub\n")
    self.significance.record_mark("missing-skill","Need doctor recovery playbook pointer",session_id="s2-drain",project=project,)
    cwd=Path.cwd()
    try:
@@ -85,14 +85,14 @@ class S2SelfImproveTests(unittest.TestCase):
    project=Path(temporary)
    skill=project/"chaos-engine"/"skills"/"demo"
    skill.mkdir(parents=True)
-   (project/"chaos-engine"/"install.py").write_text("# stub\n",encoding="utf-8")
+   _wt(project/"chaos-engine"/"install.py", "# stub\n")
    body="---\nname: demo\ndescription: demo\n---\n\n"
    body+="Note that this is important.\n\n\n\n"
    body+="It is important to remember filler.\n"
    body+="```\n"+("x\n"*30)+"```\n"
    body += "\n".join(f"line {i}" for i in range(20)) + "\n"
    target=skill/"SKILL.md"
-   target.write_text(body,encoding="utf-8")
+   _wt(target, body)
    snap=target.read_bytes()
    audited=self.compress.audit_skill(target)
    self.assertGreaterEqual(audited["score"]["fillerHits"],1)
@@ -103,17 +103,17 @@ class S2SelfImproveTests(unittest.TestCase):
    self.assertEqual(snap,target.read_bytes())
    bad=project/"skills"/"other-bad"
    bad.mkdir(parents=True)
-   (bad/"SKILL.md").write_text("---\nname: wrong\n---\nbody\n",encoding="utf-8")
+   _wt(bad/"SKILL.md", "---\nname: wrong\n---\nbody\n")
    (project/"skills"/"demo").mkdir(parents=True)
-   (project/"skills"/"demo"/"SKILL.md").write_text("---\nname: wrong\n---\nbody\n",encoding="utf-8")
+   _wt(project/"skills"/"demo"/"SKILL.md", "---\nname: wrong\n---\nbody\n")
    demo_md=project/"chaos-engine"/"skills"/"demo"/"SKILL.md"
-   demo_md.write_text("---\nname: demo\ndescription: ok\n---\n"+("x\n"*499),encoding="utf-8")
+   _wt(demo_md, "---\nname: demo\ndescription: ok\n---\n"+("x\n"*499))
    at_lim=self.compress.audit_tree(project,skill="demo")
    self.assertEqual([],at_lim["frontmatterErrors"])
    self.assertFalse(at_lim["skills"][0]["score"]["overBudget"])
    self.assertTrue(at_lim["skills"][0]["score"]["totalOverBudget"])
    self.assertEqual("",self.compress.propose_diff_stub(at_lim["skills"][0]))
-   demo_md.write_text("---\nname: demo\ndescription: ok\n---\n"+("x\n"*500),encoding="utf-8")
+   _wt(demo_md, "---\nname: demo\ndescription: ok\n---\n"+("x\n"*500))
    self.assertTrue(self.compress.audit_tree(project,skill="demo")["skills"][0]["score"]["overBudget"])
    self.assertTrue(self.compress.audit_tree(project)["frontmatterErrors"])
  def test_validate_skills_structural_addon_and_portable_router_982(self):
@@ -124,52 +124,52 @@ class S2SelfImproveTests(unittest.TestCase):
    sub=ad/"skills"/"test"
    sub.mkdir(parents=True)
    (ad/"scripts").mkdir()
-   (ad/"addon.json").write_text(json.dumps({"kind":"not-addon","name":"demo","router":"SKILL.md","skills":["test"]}),encoding="utf-8")
-   (ad/"scripts"/"demo_ctl.py").write_text("attest = True\n",encoding="utf-8")
-   (ad/"SKILL.md").write_text("---\nname: demo\ndescription: ok\n---\nalt-skills/test/SKILL.md\n",encoding="utf-8")
-   (sub/"SKILL.md").write_text("---\nname: test\ndescription: ok\n---\n# sub\n",encoding="utf-8")
+   _wt(ad/"addon.json", json.dumps({"kind":"not-addon","name":"demo","router":"SKILL.md","skills":["test"]}))
+   _wt(ad/"scripts"/"demo_ctl.py", "attest = True\n")
+   _wt(ad/"SKILL.md", "---\nname: demo\ndescription: ok\n---\nalt-skills/test/SKILL.md\n")
+   _wt(sub/"SKILL.md", "---\nname: test\ndescription: ok\n---\n# sub\n")
    pr=root/"skills"/"chaos-engine"
    pr.mkdir(parents=True)
-   (pr/"SKILL.md").write_text("---\nname: chaos-engine\ndescription: ok\n---\n"+("word "*500),encoding="utf-8")
+   _wt(pr/"SKILL.md", "---\nname: chaos-engine\ndescription: ok\n---\n"+("word "*500))
    findings="\n".join(vs.check_agentskills_frontmatter_and_body(root))
    self.assertIn("valid addon.json",findings)
    self.assertIn("addons/demo/skills/test/SKILL.md: unregistered",findings)
    self.assertIn("startup router has 500 words",findings)
-   (ad/"addon.json").write_text(json.dumps({"kind":"addon","name":"demo","router":"SKILL.md","skills":["test"]}),encoding="utf-8")
+   _wt(ad/"addon.json", json.dumps({"kind":"addon","name":"demo","router":"SKILL.md","skills":["test"]}))
    ok_findings="\n".join(vs.check_agentskills_frontmatter_and_body(root))
    self.assertNotIn("valid addon.json",ok_findings)
    self.assertNotIn("unregistered",ok_findings)
    alt_sub=ad/"alt-skills"/"other"
    alt_sub.mkdir(parents=True)
-   (alt_sub/"SKILL.md").write_text("---\nname: other\ndescription: ok\n---\n# other\n",encoding="utf-8")
-   (ad/"addon.json").write_text(json.dumps({"kind":"addon","name":"demo","router":"SKILL.md","skills":["test","other"]}),encoding="utf-8")
+   _wt(alt_sub/"SKILL.md", "---\nname: other\ndescription: ok\n---\n# other\n")
+   _wt(ad/"addon.json", json.dumps({"kind":"addon","name":"demo","router":"SKILL.md","skills":["test","other"]}))
    alt_findings="\n".join(vs.check_agentskills_frontmatter_and_body(root))
    self.assertIn("addons/demo/alt-skills/other/SKILL.md: unregistered",alt_findings)
    linked=ad/"skills"/"linked"
    linked.mkdir(parents=True)
-   (linked/"SKILL.md").write_text("---\nname: linked\ndescription: ok\n---\n# linked\n",encoding="utf-8")
-   (ad/"SKILL.md").write_text("---\nname: demo\ndescription: ok\n---\n[linked](./skills/linked/SKILL.md)\n",encoding="utf-8")
+   _wt(linked/"SKILL.md", "---\nname: linked\ndescription: ok\n---\n# linked\n")
+   _wt(ad/"SKILL.md", "---\nname: demo\ndescription: ok\n---\n[linked](./skills/linked/SKILL.md)\n")
    link_findings="\n".join(vs.check_agentskills_frontmatter_and_body(root))
    self.assertNotIn("addons/demo/skills/linked/SKILL.md: unregistered",link_findings)
    stray=root/"addons"/"SKILL.md"
-   stray.write_text("---\nname: addons\ndescription: ok\n---\n# stray\n",encoding="utf-8")
+   _wt(stray, "---\nname: addons\ndescription: ok\n---\n# stray\n")
    self.assertIn("stray SKILL.md","\n".join(vs.check_agentskills_frontmatter_and_body(root)))
    stray.unlink()
    m_dir=root/"manifests"
    m_dir.mkdir()
    ref_md=pr/"references"/"card.md"
    ref_md.parent.mkdir(parents=True)
-   ref_md.write_text("# card\n",encoding="utf-8")
-   (m_dir/"harness-index.json").write_text("[]",encoding="utf-8")
+   _wt(ref_md, "# card\n")
+   _wt(m_dir/"harness-index.json", "[]")
    l2_non_dict="\n".join(vs.check_l2_index_and_links(root))
    self.assertIn("must be a JSON object",l2_non_dict)
    self.assertNotIn("unindexed L2 skill reference",l2_non_dict)
    (root/"scripts"/"ci").mkdir(parents=True)
-   (root/"scripts"/"ci"/"agent_guidance_budget.json").write_text("[]",encoding="utf-8")
+   _wt(root/"scripts"/"ci"/"agent_guidance_budget.json", "[]")
    self.assertIn("JSON object","\n".join(vs.check_listing_budget(root)))
    if hasattr(os,"symlink")and os.name=="posix":
     tgt=root/"real.json"
-    tgt.write_text("{}",encoding="utf-8")
+    _wt(tgt, "{}")
     (root/"scripts"/"ci"/"agent_guidance_budget.json").unlink()
     (root/"scripts"/"ci"/"agent_guidance_budget.json").symlink_to(tgt)
     self.assertIn("symlinked skill listing budget","\n".join(vs.check_listing_budget(root)))
@@ -182,10 +182,10 @@ class S2SelfImproveTests(unittest.TestCase):
     self.assertNotIn("skills/chaos-engine/SKILL.md: unregistered",ag_sym)
     with _TD()as ext_td:
      ext=Path(ext_td)
-     (ext/"harness-index.json").write_text(json.dumps({"entries":[],"references":[]}),encoding="utf-8")
-     (ext/"identity.md").write_text("id\n",encoding="utf-8")
+     _wt(ext/"harness-index.json", json.dumps({"entries":[],"references":[]}))
+     _wt(ext/"identity.md", "id\n")
      (ext/"skills"/"ext").mkdir(parents=True)
-     (ext/"skills"/"ext"/"SKILL.md").write_text("---\nname: ext\ndescription: bad\n---\n",encoding="utf-8")
+     _wt(ext/"skills"/"ext"/"SKILL.md", "---\nname: ext\ndescription: bad\n---\n")
      idx_file.unlink()
      m_dir.rmdir()
      m_dir.symlink_to(ext)
@@ -200,7 +200,7 @@ class S2SelfImproveTests(unittest.TestCase):
  def test_skill_compress_cli_and_docs(self):
   self.assertTrue(SIG_DOC.is_file())
   self.assertTrue(COMPRESS_DOC.is_file())
-  proc_doc=(ROOT/"harness/skills/self-improve/references/session-procedure.md").read_text(encoding="utf-8")
+  proc_doc=_rt(ROOT/"harness/skills/self-improve/references/session-procedure.md")
   self.assertIn("significance.py",proc_doc)
   self.assertIn("skill_compress_audit.py",proc_doc)
   self.assertIn("Task Observer",proc_doc)
@@ -218,7 +218,7 @@ check=False,
   with _TD()as temporary:
    project=Path(temporary)
    (project/"chaos-engine").mkdir()
-   (project/"chaos-engine"/"install.py").write_text("# stub\n",encoding="utf-8")
+   _wt(project/"chaos-engine"/"install.py", "# stub\n")
    completed=subprocess.run( # nosec B603
 [sys.executable,str(runtime_root(ROOT)/"significance.py"),"mark","--kind","correction","--note","Prefer CLI over MCP","--project",str(project),],
 cwd=ROOT,

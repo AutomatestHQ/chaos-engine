@@ -1,6 +1,7 @@
 """Tests for cross-repo skill overlay linking and knowledge-audit safeguards (#1207)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, load_mod, _mk, _wt  # noqa: E402
 import hashlib
 import importlib.util
 import json
@@ -45,7 +46,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
    base=Path(tmp)/"b" if multi else Path(tmp)
    sf=base/sub/sname/"SKILL.md" if sub else base/sname/"SKILL.md"
    sf.parent.mkdir(parents=True)
-   sf.write_text("---\nname: x\n---\n",encoding="utf-8")
+   _wt(sf, "---\nname: x\n---\n")
    val = f"{Path(tmp) / 'a'}{os.pathsep}{base}" if multi else str(base)
    if multi:
     (Path(tmp)/"a").mkdir()
@@ -73,7 +74,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
   with _TD()as tmp:
    base=Path(tmp)
    ext=base/"ext";ext.mkdir()
-   (ext/"SKILL.md").write_text("---\nname: sym\n---\n",encoding="utf-8")
+   _wt(ext/"SKILL.md", "---\nname: sym\n---\n")
    ov=base/"ov";ov.mkdir()
    (ov/"SKILL.md").symlink_to(ext/"SKILL.md")
    old=os.environ.get("SKILL_OVERLAY_PATH")
@@ -96,7 +97,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
    ce.mkdir()
    sf=Path(tmp)/"shaft/shaft-skills/shaft-developer/SKILL.md"
    sf.parent.mkdir(parents=True)
-   sf.write_text("---\nname: shaft-developer\n---\n",encoding="utf-8")
+   _wt(sf, "---\nname: shaft-developer\n---\n")
    prev=isolate_overlay_env(Path(tmp)/"empty-cache")
    try:
     self.assertEqual(skill_overlay.resolve_skill_path("shaft-developer",ce,include_siblings=True),sf.resolve())
@@ -109,15 +110,15 @@ class SkillOverlayAuditTests(unittest.TestCase):
   with _TD()as tmp:
    s,b=Path(tmp)/"s.txt",Path(tmp)/"ov/sub/s.txt"
    b.parent.mkdir(parents=True)
-   s.write_text("ok",encoding="utf-8")
-   b.write_text("ok",encoding="utf-8")
+   _wt(s, "ok")
+   _wt(b, "ok")
    self.assertTrue(skill_overlay.verify_backup_before_delete([s],[Path(tmp)/"ov"])["ok"])
  def test_verify_backup_fail_closed(self)->None:
   with _TD()as tmp:
    s,b=Path(tmp)/"s.txt",Path(tmp)/"ov/s.txt"
    b.parent.mkdir()
-   s.write_text("v1",encoding="utf-8")
-   b.write_text("v2",encoding="utf-8")
+   _wt(s, "v1")
+   _wt(b, "v2")
    self.assertFalse(skill_overlay.verify_backup_before_delete([s],[Path(tmp)/"ov"])["ok"])
  def test_import_manifest_valid(self)->None:
   with _TD()as tmp:
@@ -157,8 +158,8 @@ class SkillOverlayAuditTests(unittest.TestCase):
    s_brand=brain/"brand"/"alpha"/"skills"/"alpha-shorts"/"SKILL.md"
    s_fcc=brain/"brand"/"alpha"/"from-chaos-cut"/"fan-control"/"hw-fan-ctl"/"SKILL.md"
    for sf in(s_top,s_brand,s_fcc):
-    sf.parent.mkdir(parents=True,exist_ok=True)
-    sf.write_text(f"---\nname: {sf.parent.name}\ndescription: ok\n---\n", encoding="utf-8")
+    _mk(sf.parent)
+    _wt(sf, f"---\nname: {sf.parent.name}\ndescription: ok\n---\n")
    old=os.environ.get("CHAOSCUT_BRAND_OVERLAY_PATH")
    try:
     os.environ["CHAOSCUT_BRAND_OVERLAY_PATH"]=str(brain)
@@ -181,10 +182,10 @@ class SkillOverlayAuditTests(unittest.TestCase):
    ce_dir.mkdir()
    cc_md=ws/"chaos-cut"/"SKILL.md"
    cc_md.parent.mkdir()
-   cc_md.write_text("---\nname: video-producer\ndescription: entry\n---\n",encoding="utf-8")
+   _wt(cc_md, "---\nname: video-producer\ndescription: entry\n---\n")
    ext_md=ws/"custom-brain"/"brand"/"retro"/"skills"/"retro-pack"/"SKILL.md"
    ext_md.parent.mkdir(parents=True)
-   ext_md.write_text("---\nname: retro-pack\ndescription: overlay\n---\n",encoding="utf-8")
+   _wt(ext_md, "---\nname: retro-pack\ndescription: overlay\n---\n")
    prev=isolate_overlay_env(Path(tmp)/"empty-cache")
    try:
     self.assertEqual(skill_overlay.resolve_skill_path("video-producer",ce_dir,include_siblings=True),cc_md.resolve())
@@ -200,10 +201,10 @@ class SkillOverlayAuditTests(unittest.TestCase):
    ce_dir.mkdir()
    brain_md=ws/"automatest-brain"/"skills"/"14-owner-rules"/"SKILL.md"
    brain_md.parent.mkdir(parents=True)
-   brain_md.write_text("---\nname: 14-owner-rules\ndescription: private\n---\n",encoding="utf-8")
+   _wt(brain_md, "---\nname: 14-owner-rules\ndescription: private\n---\n")
    omg_md=ws/"omg-brain"/"skills"/"01-formula"/"SKILL.md"
    omg_md.parent.mkdir(parents=True)
-   omg_md.write_text("---\nname: 01-formula\ndescription: private\n---\n",encoding="utf-8")
+   _wt(omg_md, "---\nname: 01-formula\ndescription: private\n---\n")
    prev=isolate_overlay_env(Path(tmp)/"empty-cache")
    try:
     self.assertIsNone(skill_overlay.resolve_skill_path("14-owner-rules",ce_dir,include_siblings=True))
@@ -219,7 +220,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
    cache=Path(tmp)/"cache"
    skill=cache/"chaos-cut"/"skills"/"brand-overlay-loader"/"SKILL.md"
    skill.parent.mkdir(parents=True)
-   skill.write_text("---\nname: brand-overlay-loader\ndescription: overlay\n---\n",encoding="utf-8")
+   _wt(skill, "---\nname: brand-overlay-loader\ndescription: overlay\n---\n")
    prev=isolate_overlay_env(cache)
    try:
     self.assertEqual(skill_overlay.resolve_skill_path("brand-overlay-loader",ROOT,include_siblings=False),skill.resolve())
@@ -278,9 +279,9 @@ class SkillOverlayAuditTests(unittest.TestCase):
 "---\nname: My Skill\ndescription: >-\n  Multi-line: colon description\n  second line\nhost_only: true\n---\nUse scripts/helper.ts, ./scripts/helper.ts, scripts/helper.tsx, scripts/cfg.toml, and scripts/bin_tool.\n",
 encoding="utf-8",
 )
-   (sk/"scripts"/"helper.ts").write_text("export const x = 1;\n",encoding="utf-8")
-   (sk/"scripts"/"cfg.toml").write_text("k = 'v'\n",encoding="utf-8")
-   (sk/"scripts"/"bin_tool").write_text("#!/bin/sh\n",encoding="utf-8")
+   _wt(sk/"scripts"/"helper.ts", "export const x = 1;\n")
+   _wt(sk/"scripts"/"cfg.toml", "k = 'v'\n")
+   _wt(sk/"scripts"/"bin_tool", "#!/bin/sh\n")
    import hashlib
    out=base/"dist"
    rep=skill_overlay.export_portable_skill(sk,out,max_zip_entries=88,repo_meta=repos[0])

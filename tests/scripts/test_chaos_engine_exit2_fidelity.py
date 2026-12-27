@@ -1,6 +1,6 @@
 """Hook exit-2 / hard-block fidelity across five hosts (#5579)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _mk, _rt
 import io
 import json
 import os
@@ -126,7 +126,7 @@ class Exit2FidelityTests(unittest.TestCase):
         payload = json.loads(rendered.strip().splitlines()[-1])
         self.assertEqual(expected_deny[host], payload)
   def test_matrix_documents_gap_exit2_for_thin_hosts(self):
-    text = MATRIX.read_text(encoding="utf-8")
+    text = _rt(MATRIX)
     self.assertIn("GAP-EXIT2", text)
     self.assertIn("process_exit2_honored", text)
     self.assertIn("test_chaos_engine_exit2_fidelity.py", text)
@@ -250,7 +250,7 @@ class Exit2FidelityTests(unittest.TestCase):
     env.pop("CE_HOOK_TRACE", None)
     if find_guard:
       link_parent = Path(cwd) / "harness"
-      link_parent.mkdir(parents=True, exist_ok=True)
+      _mk(link_parent)
       link = link_parent / "hooks"
       if not link.exists():
         link.symlink_to(hooks_root(ROOT), target_is_directory=True)
@@ -259,7 +259,7 @@ class Exit2FidelityTests(unittest.TestCase):
       env.pop("CLAUDE_PROJECT_DIR", None)
     return subprocess.run([sys.executable, str(hooks_root(ROOT) / "launch.py"), host, event], input=payload, capture_output=True, text=True, cwd=cwd, env=env, check=False, timeout=90, )
   def test_launch_missing_guard_deny_writes_stderr(self):
-    launch = (hooks_root(ROOT) / "launch.py").read_text(encoding="utf-8")
+    launch = _rt(hooks_root(ROOT) / "launch.py")
     deny = launch.split("def deny(", 1)[1].split("\ndef ", 1)[0]
     self.assertIn("file=sys.stderr", deny)
     self.assertLess(deny.index("file=sys.stderr"), deny.index("SystemExit(2)"))

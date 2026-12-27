@@ -1,6 +1,7 @@
 """Sticky tracker: sentinel ownership, pane backends, pane_mode, TUI."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, load_mod, runtime_root, _rt, _wt  # noqa: E402
 import json
 import os
 import sys
@@ -30,7 +31,7 @@ def test_clear_skips_foreign_pid(tmp_path):
  path = plan_pane.sentinel_path(tmp_path)
  plan_pane._atomic(path, {"key": "k", "pid": 1, "project": str(tmp_path)})
  assert plan_pane.clear_watch_sentinel(tmp_path) is False
- assert json.loads(path.read_text(encoding="utf-8"))["pid"] == 1
+ assert json.loads(_rt(path))["pid"] == 1
 def test_native_and_desktop_backends(tmp_path, monkeypatch):
  calls: list[list[str]] = []
  def which(name: str):
@@ -263,7 +264,7 @@ def test_multitab_session_isolation_across_terminals_and_todo_mirroring(tmp_path
   guard._clear_stale_session_plan(proj, f"tab2-sid-{idx}")
   assert plan_cli.latest_active_task(root=proj, terminal_key=tab1_key) == t1_task
   assert plan_model.progress(plan_model.load(t1_task)) == (1, 4)
-  top_checklist = (proj / ".chaos-engine-state" / "active-checklist.md").read_text(encoding="utf-8")
+  top_checklist = _rt(proj / ".chaos-engine-state" / "active-checklist.md")
   assert "Tab 1 Mega PR (1/4)" in top_checklist
   assert plan_cli.latest_active_task(root=proj, terminal_key=tab2_key) is None
   tab2_sess = plan_model.read_active_session(root=proj, terminal_key=tab2_key)
@@ -302,9 +303,9 @@ def test_cross_os_terminal_keys_sentinels_and_spawning_matrix(tmp_path, monkeypa
  (fake_proc / str(cur_pid) / "fd").mkdir(parents=True)
  (fake_proc / str(parent_pid) / "fd").mkdir(parents=True)
  os.symlink("pipe:[111]", fake_proc / str(cur_pid) / "fd" / "0")
- (fake_proc / str(cur_pid) / "stat").write_text(f"{cur_pid} (python3.14) S {parent_pid} {parent_pid} {parent_pid} 0 -1\n", encoding="utf-8")
+ _wt(fake_proc / str(cur_pid) / "stat", f"{cur_pid} (python3.14) S {parent_pid} {parent_pid} {parent_pid} 0 -1\n")
  os.symlink("/dev/pts/42", fake_proc / str(parent_pid) / "fd" / "0")
- (fake_proc / str(parent_pid) / "stat").write_text(f"{parent_pid} (bash) S 1 1 1 34858 -1\n", encoding="utf-8")
+ _wt(fake_proc / str(parent_pid) / "stat", f"{parent_pid} (bash) S 1 1 1 34858 -1\n")
  assert plan_pane._discover_live_tty_key(proc_root=fake_proc) == "tty:/dev/pts/42"
  ran_cmds: list[list[str]] = []
  monkeypatch.setattr(plan_pane.sys, "platform", "darwin")
@@ -396,7 +397,7 @@ def test_adversarial_headless_hook_concurrency_pid_recycling_and_shim_quoting(tm
  guard._clear_stale_session_plan(proj, "sid-headless-bg")
  assert plan_model.plan_path("session").is_file()
  assert plan_cli.latest_active_task(root=proj, terminal_key="tmux:%1") == "session"
- assert "Tab A Live Session (1/2)" in (proj / ".chaos-engine-state" / "active-checklist.md").read_text(encoding="utf-8")
+ assert "Tab A Live Session (1/2)" in _rt(proj / ".chaos-engine-state" / "active-checklist.md")
  assert plan_model.read_active_session(root=proj, session_id="", terminal_key="") is None
  errs: list[BaseException] = []
  def _hammer(tid: int) -> None:
@@ -441,8 +442,8 @@ def test_adversarial_headless_hook_concurrency_pid_recycling_and_shim_quoting(tm
  apostrophe_home = tmp_path / "O'Connor & Co"
  monkeypatch.setenv("CHAOS_ENGINE_USER_DIR", str(apostrophe_home))
  shims = plan_pane.install_ce_plan_shim(tmp_path / "win-shims", is_windows=True)
- cmd_txt = shims[0].read_text(encoding="utf-8")
- ps1_txt = shims[1].read_text(encoding="utf-8")
+ cmd_txt = _rt(shims[0])
+ ps1_txt = _rt(shims[1])
  assert "EnableDelayedExpansion" in cmd_txt and "!ERRORLEVEL!" in cmd_txt and 'set "_py="%%~P""' in cmd_txt
  assert "O''Connor & Co" in ps1_txt
  esc_apple = plan_pane._apple_escape('bad"quote\\slash\r\ninject')
@@ -480,18 +481,18 @@ def test_838_dead_pid_reap_headless_and_legacy_checklist_protection(tmp_path: Pa
  plan_model.save(plan_a)
  plan_model.bind_active_task("tab-a", session_id="sid-a", terminal_key="tmux:%1", root=ws)
  md_legacy = ws / ".chaos-engine-state" / "active-checklist.md"
- assert "Alpha work" in md_legacy.read_text(encoding="utf-8")
+ assert "Alpha work" in _rt(md_legacy)
  assert plan_model.foreign_bound_tasks(root=ws, session_id="sid-b", terminal_key="")
  monkeypatch.setenv("TMUX", "1")
  monkeypatch.setenv("TMUX_PANE", "%2")
  plan_model.save(plan_b)
- assert "Alpha work" in md_legacy.read_text(encoding="utf-8")
+ assert "Alpha work" in _rt(md_legacy)
  tpath_a = plan_model.terminal_record_path("tmux:%1", root=ws)
  spath_a = plan_model.session_record_path("sid-a", root=ws)
  for fp in (tpath_a, spath_a):
-  doc = json.loads(fp.read_text(encoding="utf-8"))
+  doc = json.loads(_rt(fp))
   doc["pid"] = 99999999
-  fp.write_text(json.dumps(doc), encoding="utf-8")
+  _wt(fp, json.dumps(doc))
  assert not plan_model.has_foreign_terminal_binding(root=ws, terminal_key="tmux:%2", session_id="sid-b")
  assert not tpath_a.exists()
  assert not spath_a.exists()

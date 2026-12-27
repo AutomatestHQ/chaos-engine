@@ -1,6 +1,6 @@
 """Unit tests for MIT corporate Hub client & local fail-closed verifiers (#1301)."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _wt
 import base64, json, sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -59,13 +59,13 @@ def test_local_lease_and_posture_verifier(tmp_path: Path) -> None:
     with cc.local_single_slot_lease(tmp_path / "build.lock") as lease:
         assert lease["mode"] == "local-fallback"
     wf = tmp_path / ".github" / "workflows"; wf.mkdir(parents=True)
-    (wf / "ci.yml").write_text("jobs:\n  t:\n    steps:\n      - { name: x, uses: actions/checkout@v4 }\n      - uses: docker://@sha256:" + "b" * 64 + "\n      - uses:\n          actions/setup-python@v5 # comment\n      - uses: ./../../evil\n      - run: |\n          uses: ignored\n", encoding="utf-8")
+    _wt(wf / "ci.yml", "jobs:\n  t:\n    steps:\n      - { name: x, uses: actions/checkout@v4 }\n      - uses: docker://@sha256:" + "b" * 64 + "\n      - uses:\n          actions/setup-python@v5 # comment\n      - uses: ./../../evil\n      - run: |\n          uses: ignored\n")
     bad = cc.verify_repo_posture(tmp_path, require_sbom_slsa=True)
     assert bad["ok"] is False and len(bad["unpinned_actions"]) == 4 and bad["sbom_present"] is False
-    (wf / "ci.yml").write_text(f"jobs:\n  t:\n    steps:\n      - uses:\n          actions/checkout@{'a' * 40} # v7\n      - uses: docker://alpine@sha256:{'b' * 64}\n", encoding="utf-8")
-    (tmp_path / "sbom.cdx.json").write_text('{"bomFormat":"CycloneDX"}', encoding="utf-8")
-    (tmp_path / "provenance.intoto.jsonl").write_text("{}\n", encoding="utf-8")
+    _wt(wf / "ci.yml", f"jobs:\n  t:\n    steps:\n      - uses:\n          actions/checkout@{'a' * 40} # v7\n      - uses: docker://alpine@sha256:{'b' * 64}\n")
+    _wt(tmp_path / "sbom.cdx.json", '{"bomFormat":"CycloneDX"}')
+    _wt(tmp_path / "provenance.intoto.jsonl", "{}\n")
     assert cc.verify_repo_posture(tmp_path, require_sbom_slsa=True)["slsa_present"] is False
-    (tmp_path / "provenance.intoto.jsonl").write_text('{"_type":"in-toto"}\n', encoding="utf-8")
+    _wt(tmp_path / "provenance.intoto.jsonl", '{"_type":"in-toto"}\n')
     assert cc.verify_repo_posture(tmp_path, require_sbom_slsa=True)["ok"] is True
     assert cc.verify_repo_posture(tmp_path, require_signed_commit=True)["ok"] is False

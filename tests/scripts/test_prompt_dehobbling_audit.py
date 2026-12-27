@@ -1,6 +1,6 @@
 """Tests for #1019 Slice 1: static prompt & skill de-hobbling audit."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _wt
 import json
 from pathlib import Path
 from runtime import brain_cli, context_rot  # noqa: E402
@@ -16,7 +16,7 @@ def test_audit_prompt_hobbles_detects_rules_and_skips_fences(tmp_path: Path) -> 
         encoding="utf-8",
     )
     fenced = tmp_path / "CLEAN.md"
-    fenced.write_text("```md\n<brainstorm>negative example</brainstorm>\n```\n", encoding="utf-8")
+    _wt(fenced, "```md\n<brainstorm>negative example</brainstorm>\n```\n")
     res = context_rot.audit_prompt_hobbles([bad, fenced], strict_ci=True)
     assert not res["ok"] and res["errorCount"] == 2
     rules = {item["rule"] for item in res["findings"]}

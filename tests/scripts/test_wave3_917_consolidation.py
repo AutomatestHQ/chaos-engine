@@ -1,6 +1,7 @@
 """Consolidation & conformance gate regression tests for Wave 3 (#917)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, load_mod, _rt, _wt  # noqa: E402
 import json
 import subprocess
 import sys
@@ -41,8 +42,8 @@ class TestWave3Consolidation917(unittest.TestCase):
   with _TD() as td:
    proj = Path(td)
    (proj / ".github").mkdir(parents=True)
-   (proj / "AGENTS.md").write_text(agents, encoding="utf-8")
-   (proj / ".github/copilot-instructions.md").write_text(copilot, encoding="utf-8")
+   _wt(proj / "AGENTS.md", agents)
+   _wt(proj / ".github/copilot-instructions.md", copilot)
    self.assertEqual([], vag.cross_host_duplication_findings(proj))
    (proj / ".github/copilot-instructions.md").write_text(
     copilot + "\nBefore every task, follow the canonical ChaosEngine skill.\n",
@@ -57,22 +58,22 @@ class TestWave3Consolidation917(unittest.TestCase):
    "harness/references/host-parity-matrix.md",
    "llms.txt",
   ):
-   self.assertIn(phrase, (ROOT / rel).read_text(encoding="utf-8"), rel)
+   self.assertIn(phrase, _rt(ROOT / rel), rel)
   for rel in ("install.ps1", "harness/references/roles.md", "CONTRIBUTING.md"):
-   text = (ROOT / rel).read_text(encoding="utf-8")
+   text = _rt(ROOT / rel)
    self.assertNotIn("INSTALL.md", text, rel)
    self.assertIn("docs/install.md", text, rel)
   gen_ref = _load("ce_917_gen_ref", "scripts/docs/gen_reference.py")
   self.assertEqual([], gen_ref.validate_llms_txt(ROOT))
   with _TD() as td:
    fx = Path(td)
-   (fx / "VERSION").write_text((ROOT / "VERSION").read_text(encoding="utf-8"), encoding="utf-8")
-   (fx / "llms.txt").write_text("# stale\n", encoding="utf-8")
+   _wt(fx / "VERSION", _rt(ROOT / "VERSION"))
+   _wt(fx / "llms.txt", "# stale\n")
    self.assertTrue(gen_ref.validate_llms_txt(fx))
  def test_req3_orchestrated_relocation_and_always_loaded_budget(self) -> None:
-  budget = json.loads((ROOT / "harness/manifests/always-loaded-budget.json").read_text(encoding="utf-8"))
+  budget = json.loads(_rt(ROOT / "harness/manifests/always-loaded-budget.json"))
   self.assertLessEqual(budget["bytes"], 7200)
-  skill_text = (ROOT / "harness/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8")
+  skill_text = _rt(ROOT / "harness/skills/chaos-engine/SKILL.md")
   for relocated in (
    "epic-skips-free",
    "epic-no-second-free",
@@ -95,7 +96,7 @@ class TestWave3Consolidation917(unittest.TestCase):
   ):
    raw = (ROOT / rel).read_bytes()
    self.assertLessEqual(len(raw), 600, rel)
-  self.assertLessEqual(len((ROOT / "harness/tool.py").read_text(encoding="utf-8").splitlines()), 1700)
+  self.assertLessEqual(len(_rt(ROOT / "harness/tool.py").splitlines()), 1700)
   cat = subprocess.run(
    [sys.executable, str(ROOT / "harness/tool.py"), "brain", "catalog", "--family", "delivery"],
    cwd=ROOT,
@@ -120,7 +121,7 @@ class TestWave3Consolidation917(unittest.TestCase):
    proj = Path(td) / "proj"
    (proj / ".chaos-engine").mkdir(parents=True)
    local_tool = proj / ".chaos-engine" / "tool.py"
-   local_tool.write_text("# local\n", encoding="utf-8")
+   _wt(local_tool, "# local\n")
    resolved = cli_mod.resolve_tool_py(proj)
    self.assertEqual(local_tool.resolve(), resolved)
   res = subprocess.run(
@@ -138,7 +139,7 @@ class TestWave3Consolidation917(unittest.TestCase):
    "harness/references/iterative-flow.md",
    "addons/design-cards/references/craft/web-design.md",
   ):
-   text = (ROOT / rel).read_text(encoding="utf-8")
+   text = _rt(ROOT / rel)
    self.assertIn("delivery-cycle.md", text, rel)
   vag = _load("ce_917_vag", "scripts/ci/validate_agent_guidance.py")
   vs = _load("ce_917_vs", "scripts/ci/validate_skills.py")
@@ -149,7 +150,7 @@ class TestWave3Consolidation917(unittest.TestCase):
   with _TD() as td:
    fx = Path(td)
    (fx / "harness/skills/bad-skill").mkdir(parents=True)
-   (fx / "harness/identity.md").write_text("# id\n", encoding="utf-8")
+   _wt(fx / "harness/identity.md", "# id\n")
    (fx / "harness/skills/bad-skill/SKILL.md").write_text(
     "---\nname: [invalid: yaml\n---\nRun python3 .chaos-engine/tool.py check\n",
     encoding="utf-8",

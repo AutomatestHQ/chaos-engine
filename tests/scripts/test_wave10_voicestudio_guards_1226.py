@@ -1,6 +1,6 @@
 """Wave 10 VoiceStudio clean-room guards (#1226)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
+from tests.support import ROOT, _TD, _rt, _wt
 
 import json
 import unittest
@@ -12,7 +12,7 @@ from runtime import ml_loader_lint as mll  # noqa: E402
 class Wave10VoiceStudioGuardsTest(unittest.TestCase):
     def test_allowlist_has_three_spdx_axes_and_passes_lint(self) -> None:
         path = ROOT / "harness/contracts/commercial_model_allowlist.json"
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc = json.loads(_rt(path))
         self.assertTrue(doc["models"])
         for row in doc["models"]:
             self.assertTrue(str(row.get("tokenizer_spdx", "")).strip())
@@ -88,15 +88,15 @@ class Wave10VoiceStudioGuardsTest(unittest.TestCase):
     def test_cli_nonzero_and_parse_error(self) -> None:
         with _TD() as tmp:
             bad_py = Path(tmp) / "unsafe.py"
-            bad_py.write_text('import torch\ntorch.load("x")\n', encoding="utf-8")
+            _wt(bad_py, 'import torch\ntorch.load("x")\n')
             self.assertEqual(mll.main([str(bad_py)]), 1)
             syn = Path(tmp) / "syn.py"
-            syn.write_text("def broken(:\n", encoding="utf-8")
+            _wt(syn, "def broken(:\n")
             self.assertTrue(any("ML-PARSE-ERROR" in h for h in mll.lint_paths([syn])))
 
     def test_reference_cards_present(self) -> None:
-        lic = (ROOT / "harness/skills/data-and-ai-systems/references/three-axis-model-license-and-loader-safety.md").read_text(encoding="utf-8")
-        ops = (ROOT / "harness/skills/local-runtimes/references/cross-os-pytorch-audio-guards.md").read_text(encoding="utf-8")
+        lic = _rt(ROOT / "harness/skills/data-and-ai-systems/references/three-axis-model-license-and-loader-safety.md")
+        ops = _rt(ROOT / "harness/skills/local-runtimes/references/cross-os-pytorch-audio-guards.md")
         for tok in ("code_spdx", "weights_spdx", "tokenizer_spdx", "weights_only=True", "trust_remote_code=True"):
             self.assertIn(tok, lic)
         for tok in (

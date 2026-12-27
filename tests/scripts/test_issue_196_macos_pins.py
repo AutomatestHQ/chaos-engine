@@ -1,6 +1,6 @@
 """Issue 196: MemPalace macOS x86_64 pin, and npm beside the managed Node."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _mk, _rt, _wt
 import json
 import os
 import unittest
@@ -15,8 +15,8 @@ def load_controller(): return load_mod('chaos_engine_dependencies', CONTROLLER, 
 def _python_pin(argv: list[str]) -> str:
  return argv[argv.index("--python") + 1]
 def _touch(path: Path) -> None:
- path.parent.mkdir(parents=True, exist_ok=True)
- path.write_text("#!/bin/sh\n", encoding="utf-8")
+ _mk(path.parent)
+ _wt(path, "#!/bin/sh\n")
  path.chmod(0o755)
 def _version_tree(root: Path) -> tuple[Path, Path, Path]:
  """Node, npm, and npx laid out the way the account installer writes them."""
@@ -32,7 +32,7 @@ def _probe_runner(*_args, **_kwargs):
 class MempalaceMacosPinTest(unittest.TestCase):
  def setUp(self):
   self.module = load_controller()
-  self.specification = json.loads(SPECIFICATION.read_text(encoding="utf-8"))
+  self.specification = json.loads(_rt(SPECIFICATION))
  def plan(self, system: str, machine: str, python: str = "3.14.10"):
   return self.module.account_tool_plan(
    Path("."),
@@ -80,7 +80,7 @@ class ManagedNodeNpmTest(unittest.TestCase):
     return None
    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_DIR": str(user), "CHAOS_ENGINE_USER_PATHS": "1", }):
     _local, commands = module.discover_account_commands(NODE_SPEC, which=which, runner=_probe_runner)
-    text = (user / "user.properties").read_text(encoding="utf-8")
+    text = _rt(user / "user.properties")
   self.assertEqual(str(managed_npm.resolve()), commands["npm"])
   self.assertEqual(str(managed_npx.resolve()), commands["npx"])
   self.assertIn(str(managed_npm.resolve()), text)
@@ -107,7 +107,7 @@ class ManagedNodeNpmTest(unittest.TestCase):
     with self.assertRaises((RuntimeError, ValueError)):
      module.discover_account_commands(NODE_SPEC, which=which, runner=_probe_runner)
     properties = user / "user.properties"
-    text = properties.read_text(encoding="utf-8") if properties.exists() else ""
+    text = _rt(properties) if properties.exists() else ""
   self.assertNotIn(str(node13_npm.resolve()), text)
   self.assertNotIn("npm=", text)
  def test_unmanaged_node_keeps_the_path_npm(self):
@@ -158,7 +158,7 @@ class ManagedNodeNpmTest(unittest.TestCase):
      opener=None,
      which=lambda *_args, **_kwargs: None,
     )
-    text = (user / "user.properties").read_text(encoding="utf-8")
+    text = _rt(user / "user.properties")
   self.assertEqual("written", published["path"])
   self.assertEqual(str(managed_npm.resolve()), commands["npm"])
   self.assertEqual(str(managed_npx.resolve()), commands["npx"])

@@ -4,7 +4,8 @@ Covers REQ-1 through REQ-11 plus the existing dispatch probe / host writer / fre
 delegation tests to keep them green.
 """
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, load_mod  # noqa: E402
 import importlib.util
 import json
 import os

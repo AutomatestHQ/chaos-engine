@@ -2,7 +2,7 @@
 VERIFY: python3 -m pytest -q tests/scripts/test_issue_620_schedule_tz.py
 """
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt
 PREFLIGHT = ROOT / "addons" / "owned-channel-comms" / "scripts" / "preflight.py"
 SKILL = ROOT / "addons" / "owned-channel-comms" / "SKILL.md"
 def _load(): return load_mod('ce_issue_620_preflight', PREFLIGHT, register=False)
@@ -32,7 +32,7 @@ def test_happy_pass_exposes_utc_and_owner_zone():
  assert "2099-06-15" in result["scheduled_utc"]
  assert result["owner_zone"] == "America/New_York"
  assert result["owner_local"]
- skill = SKILL.read_text(encoding="utf-8")
+ skill = _rt(SKILL)
  assert "scheduled_utc" in skill
  assert "owner_zone" in skill
  assert "Read-back" in skill

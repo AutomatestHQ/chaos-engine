@@ -1,6 +1,6 @@
 """Issue 357: PPTX deck audit from zip and XML."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _wt
 import hashlib
 import json
 import subprocess
@@ -103,13 +103,13 @@ def test_asset_hash_is_exact(tmp_path: Path) -> None:
     deck = tmp_path / "media.pptx"
     _pptx(deck, [_shape("Title", 0, 0, 3000000, 800000, "Hi")], {"hero.bin": payload})
     bad = tmp_path / "bad.json"
-    bad.write_text(json.dumps([{"claim_id": "hero", "source_file_sha256": digest[:16]}]), encoding="utf-8")
+    _wt(bad, json.dumps([{"claim_id": "hero", "source_file_sha256": digest[:16]}]))
     code, data = _run(deck, "--manifest", str(bad))
     assert code == 1
     assert "ASSET_MISSING" in _codes(data)
     assert "hero" in json.dumps(data)
     good = tmp_path / "good.json"
-    good.write_text(json.dumps([{"claim_id": "hero", "source_file_sha256": digest}]), encoding="utf-8")
+    _wt(good, json.dumps([{"claim_id": "hero", "source_file_sha256": digest}]))
     code, data = _run(deck, "--manifest", str(good))
     assert code == 0, data
     assert "ASSET_MISSING" not in _codes(data)

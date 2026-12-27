@@ -1,6 +1,6 @@
 """Brain bridge anchors, temporal triples, explain, brain map, and grep redirect."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod, runtime_root
+from tests.support import ROOT, load_mod, runtime_root, _rt, _wt
 import json
 import tempfile
 import unittest
@@ -33,7 +33,7 @@ class BrainBridgeTest(unittest.TestCase):
   self.assertIn("structural", merged)
   self.assertIn("decisions", merged)
   self.assertFalse(merged["degraded"])
-  self.assertIn("brain_bridge", (runtime_root(ROOT) / "brain_cli.py").read_text(encoding="utf-8"))
+  self.assertIn("brain_bridge", _rt(runtime_root(ROOT) / "brain_cli.py"))
   cli = _load("ce_brain_cli_bridge", "brain_cli.py")
   import runtime.brain_bridge as live_bridge
   with mock.patch.object(live_bridge, "explain_with_context", return_value=merged):
@@ -45,16 +45,16 @@ class BrainBridgeTest(unittest.TestCase):
   graph_out.mkdir()
   nodes = [{"id": f"node-{index}", "label": f"room-{index}", "community": f"room-{index}"} for index in range(40)]
   edges = [{"source": f"node-{index}", "target": "node-0"} for index in range(40)]
-  (graph_out / "graph.json").write_text(json.dumps({"nodes": nodes, "edges": edges}), encoding="utf-8")
+  _wt(graph_out / "graph.json", json.dumps({"nodes": nodes, "edges": edges}))
   destination = stores._write_brain_map(project, graph_out, project / "palace")
   self.assertLessEqual(destination.stat().st_size, 600)
-  self.assertIn("god:", destination.read_text(encoding="utf-8"))
+  self.assertIn("god:", _rt(destination))
  def test_broad_grep_redirects_once(self) -> None:
   gate = _load("ce_brain_retrieve_gate", "hooks/retrieve_justification.py")
   project = Path(tempfile.mkdtemp())
   graph = project / "graphify-out"
   graph.mkdir()
-  (graph / "graph.json").write_text(json.dumps({"nodes": [{"source_file": "src/app.py", "id": "App"}]}), encoding="utf-8", )
+  _wt(graph / "graph.json", json.dumps({"nodes": [{"source_file": "src/app.py", "id": "App"}]}))
   reason = gate.file_read_block_reason(project=project, event_name="PreToolUse", tool_name="Grep", tool_input={"pattern": "resolve_palace"}, commands=(), session_id="brain-nudge", )
   self.assertIsNotNone(reason)
   self.assertIn('retrieve "resolve_palace"', reason)

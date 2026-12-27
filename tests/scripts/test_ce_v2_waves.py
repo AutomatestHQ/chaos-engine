@@ -1,6 +1,6 @@
 """Acceptance gates for CE-W1, CE-W2, and CE-W3."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, _TD
+from tests.support import HARNESS, ROOT, _TD, _rt, _wt
 import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from hooks._part_loader import load_module as _load
@@ -28,9 +28,9 @@ class CeW1Test(unittest.TestCase):
   from runtime.host_preflight import doctor_issues
   with _TD() as tmp:
    root = Path(tmp)
-   (root / "AGENTS.override.md").write_text("\n", encoding="utf-8")
-   (root / "AGENTS.md").write_text("x" * 40000, encoding="utf-8")
-   (root / ".mcp.json").write_text(json.dumps({"mcpServers": {"bad_name": {"command": "x", "args": ["--allowed-hosts", "*"]}}}), encoding="utf-8")
+   _wt(root / "AGENTS.override.md", "\n")
+   _wt(root / "AGENTS.md", "x" * 40000)
+   _wt(root / ".mcp.json", json.dumps({"mcpServers": {"bad_name": {"command": "x", "args": ["--allowed-hosts", "*"]}}}))
    joined = "\n".join(doctor_issues(root))
    self.assertIn("AGENTS.override.md", joined)
    self.assertIn("cap is", joined)
@@ -40,7 +40,7 @@ class CeW1Test(unittest.TestCase):
   from runtime.safe_patch import AmbiguousHunk, apply_patch
   with _TD() as tmp:
    root = Path(tmp)
-   (root / "a.txt").write_text("same\nsame\n", encoding="utf-8")
+   _wt(root / "a.txt", "same\nsame\n")
    with self.assertRaises(AmbiguousHunk) as raised:
     apply_patch("--- a/a.txt\n+++ b/a.txt\n@@\n-same\n+other\n", root=root)
    self.assertIn("CE_AMBIGUOUS_HUNK", str(raised.exception))
@@ -77,10 +77,10 @@ class CeW1Test(unittest.TestCase):
   self.assertEqual(32, len(key))
   self.assertRegex(key, r"^[0-9a-f]{32}$")
  def test_opencode_plugin_exports_v1_and_v2(self) -> None:
-  text = (ROOT / ".opencode" / "plugins" / "chaos-engine" / "index.js").read_text(encoding="utf-8")
+  text = _rt(ROOT / ".opencode" / "plugins" / "chaos-engine" / "index.js")
   self.assertIn("export async function setup", text)
   self.assertIn("export async function server", text)
-  self.assertNotIn("dependencies", json.loads((ROOT / "package.json").read_text(encoding="utf-8")))
+  self.assertNotIn("dependencies", json.loads(_rt(ROOT / "package.json")))
  def test_snapshot_rejects_home_skips_large_and_aborts_128(self) -> None:
   from runtime.worktree_snapshot import SnapshotError, restore, snapshot
   with self.assertRaises(SnapshotError):
@@ -97,15 +97,15 @@ class CeW1Test(unittest.TestCase):
    root = Path(tmp) / "repo"
    root.mkdir()
    subprocess.run(["git", "init", "-q", str(root)], check=True)
-   (root / "small.txt").write_text("ok\n", encoding="utf-8")
+   _wt(root / "small.txt", "ok\n")
    (root / "big.bin").write_bytes(b"x" * (2 * 1024 * 1024 + 10))
    dest = Path(tmp) / "snap"
    meta = snapshot(root, dest)
    self.assertIn("small.txt", meta["files"])
    self.assertIn("big.bin", meta["skipped"])
-   (root / "small.txt").write_text("changed\n", encoding="utf-8")
+   _wt(root / "small.txt", "changed\n")
    restore(dest, root)
-   self.assertEqual("ok\n", (root / "small.txt").read_text(encoding="utf-8"))
+   self.assertEqual("ok\n", _rt(root / "small.txt"))
  def test_repeat_cycle_and_block_at_eight(self) -> None:
   from hooks import repeat_reminder as rr
   rr.reset_session("s")
@@ -120,20 +120,20 @@ class CeW1Test(unittest.TestCase):
   dispatch = _load("dispatch", HARNESS / "skills" / "local-agency" / "scripts" / "dispatch.py")
   argv = dispatch.opencode_argv({"opencode_model": "local/example"}, prompt="secret prompt text")
   self.assertNotIn("secret prompt text", argv)
-  source = (HARNESS / "skills" / "local-agency" / "scripts" / "dispatch.py").read_text(encoding="utf-8")
+  source = _rt(HARNESS / "skills" / "local-agency" / "scripts" / "dispatch.py")
   self.assertIn("stdin=subprocess.PIPE", source)
   self.assertIn("proc.stdin.write", source)
 class CeW2Test(unittest.TestCase):
  def test_repomap_fits_budget_without_pickle(self) -> None:
   from runtime import repomap
-  source = Path(repomap.__file__).read_text(encoding="utf-8")
+  source = _rt(Path(repomap.__file__))
   self.assertNotIn("import pickle", source)
   self.assertNotIn("pickle.dumps", source)
   self.assertNotIn("pickle.load", source)
   with _TD() as tmp:
    root = Path(tmp)
-   (root / "a.py").write_text("def alpha():\n    return beta()\n", encoding="utf-8")
-   (root / "b.py").write_text("def beta():\n    return 1\n", encoding="utf-8")
+   _wt(root / "a.py", "def alpha():\n    return beta()\n")
+   _wt(root / "b.py", "def beta():\n    return 1\n")
    text = repomap.render_map(root, max_map_tokens=32)
    self.assertTrue(repomap.fits_budget(text, 32) or len(text.split()) <= 40)
  def test_local_writer_rejects_small_context(self) -> None:
@@ -145,7 +145,7 @@ class CeW2Test(unittest.TestCase):
   from runtime.proc_utils import python_safe_argv, python_safe_env
   with _TD() as tmp:
    decoy = Path(tmp) / "json.py"
-   decoy.write_text("raise RuntimeError('decoy')\n", encoding="utf-8")
+   _wt(decoy, "raise RuntimeError('decoy')\n")
    argv = python_safe_argv(["-c", "import json,sys; sys.stdout.write(json.__file__)"])
    proc = subprocess.run(argv, cwd=tmp, capture_output=True, text=True, env=python_safe_env(), check=False)
    self.assertEqual(0, proc.returncode, proc.stderr)
@@ -203,7 +203,7 @@ class CeW3Test(unittest.TestCase):
   with _TD() as tmp:
    skills = Path(tmp) / "skills" / "demo"
    skills.mkdir(parents=True)
-   (skills / "SKILL.md").write_text("# demo\n", encoding="utf-8")
+   _wt(skills / "SKILL.md", "# demo\n")
    payload = write_index(skills.parent, Path(tmp) / "index.json")
    self.assertEqual(64, len(payload["skills"][0]["sha256"]))
    self.assertEqual(64, len(payload["index_sha256"]))

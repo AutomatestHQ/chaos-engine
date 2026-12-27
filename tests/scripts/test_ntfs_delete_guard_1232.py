@@ -1,6 +1,6 @@
 """Regression tests for #1232: configurable delete-check timeout, bounded NTFS walks, same-FS mv -n, runner config.sh."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
+from tests.support import ROOT, _TD, _mk, _wt
 import io,os,shutil,subprocess,sys,tempfile,time,unittest
 from contextlib import redirect_stderr,redirect_stdout
 from pathlib import Path
@@ -9,8 +9,8 @@ from runtime import delete_guard as G # noqa: E402
 def _git(cwd:Path,*args:str)->None:
  subprocess.run(["git","-C",str(cwd),"-c","user.name=test","-c","user.email=test@example.com",*args],check=True,capture_output=True,text=True)
 def _write(path:Path,text:str)->Path:
- path.parent.mkdir(parents=True,exist_ok=True)
- path.write_text(text,encoding="utf-8")
+ _mk(path.parent)
+ _wt(path, text)
  return path
 class DeleteGuardTimeout1232Test(unittest.TestCase):
  def test_configured_shell_timeout_env_validation(self)->None:
@@ -71,7 +71,7 @@ class DeleteGuardTimeout1232Test(unittest.TestCase):
     os.chdir(prev)
 class DeleteGuardBoundedWalks1232Test(unittest.TestCase):
  def setUp(self)->None:
-  self.tmp=tempfile.TemporaryDirectory()
+  self.tmp=_TD()
   self.addCleanup(self.tmp.cleanup)
   self.base=Path(self.tmp.name).resolve()
  def test_bounded_tree_scan_stops_on_entry_depth_and_deadline(self)->None:
@@ -160,7 +160,7 @@ class DeleteGuardBoundedWalks1232Test(unittest.TestCase):
   self.assertLess(elapsed,15.0)
 class DeleteGuardSameFsMv1232Test(unittest.TestCase):
  def setUp(self)->None:
-  self.tmp=tempfile.TemporaryDirectory()
+  self.tmp=_TD()
   self.addCleanup(self.tmp.cleanup)
   self.base=Path(self.tmp.name).resolve()
   self.p_allow=mock.patch.object(G,"DEFAULT_ALLOW",())
@@ -234,7 +234,7 @@ class DeleteGuardSameFsMv1232Test(unittest.TestCase):
   self.assertNotEqual("",self.reason(f"mv -n {repo} {self.base/'moved_repo'}"))
 class DeleteGuardRunnerConfig1232Test(unittest.TestCase):
  def setUp(self)->None:
-  self.tmp=tempfile.TemporaryDirectory()
+  self.tmp=_TD()
   self.addCleanup(self.tmp.cleanup)
   self.base=Path(self.tmp.name).resolve()
   self.p_allow=mock.patch.object(G,"DEFAULT_ALLOW",())
@@ -242,7 +242,7 @@ class DeleteGuardRunnerConfig1232Test(unittest.TestCase):
   self.addCleanup(self.p_allow.stop)
  def _make_runner(self,name:str,script:str,*,with_listener:bool=True,script_name:str="config.sh")->Path:
   rdir=self.base/name
-  rdir.mkdir(parents=True,exist_ok=True)
+  _mk(rdir)
   if with_listener:
    _write(rdir/"bin"/"Runner.Listener","#!/bin/sh\n")
   p=_write(rdir/script_name,script)

@@ -1,6 +1,6 @@
 """#634 writer tier audit, #625 delegation plan seed, #629 companion flags."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt, _wt
 import json
 from pathlib import Path
 from harness.runtime import plan_model
@@ -32,12 +32,12 @@ def _iso(tmp_path, monkeypatch, task):
  return root
 def _brief(root: Path, body: str) -> Path:
  path = root / "brief.md"
- path.write_text(BRIEF + body, encoding="utf-8")
+ _wt(path, BRIEF + body)
  return path
 def _record(root: Path, brief: Path, *extra: str) -> dict:
  code = GATE.main(["record", "--rung", "paid", "--effort", "low", "--free", "too-complex", "--why", "bounded writer", "--brief", str(brief), "--root", str(root), *extra, ])
  assert code == 0
- return json.loads(GATE.receipt_path(root).read_text(encoding="utf-8"))
+ return json.loads(_rt(GATE.receipt_path(root)))
 def _step(task, step_id):
  plan = plan_model.load(task)
  assert plan is not None
@@ -89,7 +89,7 @@ def test_micro_worker_companion_flags(tmp_path, monkeypatch):
  _record(root, missing)
  allowed = GATE.writer_block("Task", {"subagent_type": "worker", "description": "parser", "prompt": _prompt()}, (), root, )
  assert allowed is None
- stamped = missing.read_text(encoding="utf-8").casefold()
+ stamped = _rt(missing).casefold()
  assert "caveman=ultra" in stamped
  assert "ponytail=ultra" in stamped
  assert "radio silence" in stamped

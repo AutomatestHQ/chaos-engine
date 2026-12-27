@@ -1,6 +1,6 @@
 """#5831: soft doctor statuses must not retain install-failure heal-handoff fixNext."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, installer_entry, load_path_mod as load
+from tests.support import ROOT, _TD, installer_entry, load_path_mod as load, _wt
 import unittest
 from pathlib import Path
 INSTALL = installer_entry(ROOT, "install.py")
@@ -12,7 +12,7 @@ class SoftStatusFixNext5831Test(unittest.TestCase):
             project = Path(temporary)
             state = project / ".chaos-engine-state"
             state.mkdir(parents=True)
-            (state / "heal-handoff.md").write_text("# leftover install failure\n", encoding="utf-8")
+            _wt(state / "heal-handoff.md", "# leftover install failure\n")
             components = {
                 "core": {"status": "healthy", "taskImpact": "required"},
                 "memory": {

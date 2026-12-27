@@ -3,7 +3,7 @@ The step list comes from the workflow YAML. A second hard-coded list would
 drift from the files the repository runs.
 """
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _rt
 import re
 import yaml
 from runtime.repo_layout import ensure_import_path, references_root  # noqa: E402
@@ -16,7 +16,7 @@ HARNESS_EVAL_STEP = "Harness eval suite"
 VERSION_STEP = "Harness tests"
 HEADINGS = ("### regression", "### missing-adoption", "### broken-verification", "### unbound-check", "### verdict", )
 def _document(name: str) -> dict:
-    loaded = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+    loaded = yaml.safe_load(_rt(WORKFLOWS / name))
     if not isinstance(loaded, dict):
         raise AssertionError(f"{name} did not parse to a mapping")
     return loaded
@@ -55,7 +55,7 @@ def _workflow_step_names() -> set[str]:
                     names.add(_step_name(step))
     return names
 def _reviewer_section() -> str:
-    text = ROLES.read_text(encoding="utf-8")
+    text = _rt(ROLES)
     match = re.search(r"^## Reviewer\n(.*)^## ", text, re.M | re.S)
     if match is None:
         raise AssertionError("references/roles.md has no Reviewer section")

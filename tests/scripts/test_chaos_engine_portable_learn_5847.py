@@ -1,6 +1,6 @@
 """#5847: portable /learn UX — map-reduce-verify file contract, no host TUI."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as load, references_root, runtime_root
+from tests.support import ROOT, _TD, load_path_mod as load, references_root, runtime_root, _mk, _rt, _wt
 import contextlib
 import json
 import os
@@ -15,8 +15,8 @@ def _cleared_host_homes():
  finally:
   os.environ.update(saved)
 def _write_human_session(path: Path, content: str) -> None:
- path.parent.mkdir(parents=True, exist_ok=True)
- path.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": content}, }) + "\n" + json.dumps({"type": "assistant", "message": {"role": "assistant", "content": "ack"}, }) + "\n", encoding="utf-8", )
+ _mk(path.parent)
+ _wt(path, json.dumps({"type": "user", "message": {"role": "user", "content": content}, }) + "\n" + json.dumps({"type": "assistant", "message": {"role": "assistant", "content": "ack"}, }) + "\n")
 class PortableLearn5847Tests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
@@ -38,12 +38,12 @@ class PortableLearn5847Tests(unittest.TestCase):
    self.assertTrue((out / "reduce" / "synthesis.json").is_file())
    self.assertTrue((out / "verify" / "verdict.json").is_file())
    self.assertTrue((out / "prompts" / "map.md").is_file())
-   manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+   manifest = json.loads(_rt(out / "manifest.json"))
    kept = int(manifest["sessions_kept"])
    self.assertGreaterEqual(kept, 2)
-   report = (out / "report.md").read_text(encoding="utf-8")
+   report = _rt(out / "report.md")
    self.assertIn(f"Coverage: {kept} sessions kept in manifest", report)
-   actions = json.loads((out / "actions.json").read_text(encoding="utf-8"))
+   actions = json.loads(_rt(out / "actions.json"))
    self.assertEqual(kept, actions["sessions_kept"])
    self.assertIn(f"Coverage: {kept} sessions kept", actions["coverageLine"])
    self.assertTrue(actions["policy"]["forbidHomeSkills"])
@@ -60,9 +60,9 @@ class PortableLearn5847Tests(unittest.TestCase):
   with _TD() as temporary:
    run = Path(temporary) / "run"
    run.mkdir()
-   (run / "manifest.json").write_text(json.dumps({"schemaVersion": 1, "sessions_kept": 1, "sessions": [{"id": "s1", "path": "sessions/s1.json"}], "dropped": {}, }) + "\n", encoding="utf-8", )
+   _wt(run / "manifest.json", json.dumps({"schemaVersion": 1, "sessions_kept": 1, "sessions": [{"id": "s1", "path": "sessions/s1.json"}], "dropped": {}, }) + "\n")
    (run / "sessions").mkdir()
-   (run / "sessions" / "s1.json").write_text(json.dumps({"id": "s1", "messages": [{"role": "user", "content": "x"}]}) + "\n", encoding="utf-8", )
+   _wt(run / "sessions" / "s1.json", json.dumps({"id": "s1", "messages": [{"role": "user", "content": "x"}]}) + "\n")
    verify = run / "verify"
    verify.mkdir()
    (verify / "verdict.json").write_text(
@@ -95,7 +95,7 @@ class PortableLearn5847Tests(unittest.TestCase):
    self.assertEqual("awaiting_host_map_reduce_verify", result["status"])
    self.assertTrue((out / "prompts" / "map.md").is_file())
    self.assertFalse((out / "report.md").is_file())
-   prompts = (out / "prompts" / "map.md").read_text(encoding="utf-8")
+   prompts = _rt(out / "prompts" / "map.md")
    self.assertNotIn("learn-traces.rhai", prompts)
    self.assertNotIn("~/.grok/bundled/skills/learn", prompts)
  def test_collect_contract_still_works(self):
@@ -107,9 +107,9 @@ class PortableLearn5847Tests(unittest.TestCase):
    self.assertEqual(1, manifest["schemaVersion"])
    self.assertTrue((out / "manifest.json").is_file())
  def test_docs_forbid_rhai_and_document_portable_learn(self):
-  traces = (references_root(ROOT) / "learn-traces.md").read_text(encoding="utf-8")
-  harness = (references_root(ROOT) / "harness-learn.md").read_text(encoding="utf-8")
-  catalog = (references_root(ROOT) / "zero-llm-catalog.md").read_text(encoding="utf-8")
+  traces = _rt(references_root(ROOT) / "learn-traces.md")
+  harness = _rt(references_root(ROOT) / "harness-learn.md")
+  catalog = _rt(references_root(ROOT) / "zero-llm-catalog.md")
   self.assertIn("learn_traces.py learn", traces)
   self.assertIn("actions.json", traces)
   self.assertIn("Thin host adapters", traces)

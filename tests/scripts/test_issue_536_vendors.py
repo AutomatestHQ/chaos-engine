@@ -1,7 +1,7 @@
-from tests.support import ROOT
+from tests.support import ROOT, _rt
 NOTE = ROOT / "docs" / "decisions" / "brain-vendors.md"
 def test_brain_vendors_are_not_required():
-    text = NOTE.read_text(encoding="utf-8")
+    text = _rt(NOTE)
     folded = text.casefold()
     assert "are not required" in folded
     for name in ("Hindsight", "Obsidian Sync", "Hermes", "Muse", "Tailscale"):

@@ -1,6 +1,6 @@
 """#7242 chunk 3: the lazy harness map is complete, fresh, and costs one entry line."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as load
+from tests.support import ROOT, _TD, load_path_mod as load, _mk, _rt, _wt
 import contextlib
 import io
 import json
@@ -15,7 +15,7 @@ class HarnessMapTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.map = load(runtime_root(CE) / "harness_map.py", "ce_harness_map_7242")
-        cls.text = (references_root(CE) / "harness-map.md").read_text(encoding="utf-8")
+        cls.text = _rt(references_root(CE) / "harness-map.md")
     def test_map_is_fresh(self):
         self.assertEqual(self.map.render(CE), self.text, "run python3 chaos-engine/runtime/harness_map.py --write")
     def test_every_harness_file_is_listed(self):
@@ -30,7 +30,7 @@ class HarnessMapTests(unittest.TestCase):
     def test_every_index_skill_inside_the_overlay_is_listed(self):
         import json
         from runtime import harness_index as hi
-        index = json.loads((manifest_path(CE, "harness-index.json")).read_text(encoding="utf-8"))
+        index = json.loads(_rt(manifest_path(CE, "harness-index.json")))
         tracked = {p for _, p in self.map.mapped_files(CE)}
         catalog = hi.render_brain_catalog(index)
         for entry in index["entries"]:
@@ -69,15 +69,15 @@ class HarnessMapTests(unittest.TestCase):
             self.assertEqual(1, code)
             match = re.fullmatch(r"harness-map overflow: host=harness-map count=(\d+) ceiling=(\d+)", buffer.getvalue().strip(), )
             self.assertIsNotNone(match)
-            budgets = json.loads(budget_path.read_text(encoding="utf-8"))["file_budgets"]
+            budgets = json.loads(_rt(budget_path))["file_budgets"]
             ceiling = budgets["chaos-engine/references/*.md"]["max_bytes"]
             self.assertEqual(len(rendered.encode("utf-8")), int(match.group(1)))
             self.assertEqual(ceiling, int(match.group(2)))
             self.assertGreater(int(match.group(1)), ceiling)
 def _write_map_budget(repo: Path, ceiling: int) -> Path:
     path = repo / "scripts/ci/agent_guidance_budget.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"file_budgets": {"chaos-engine/references/*.md": {"max_bytes": ceiling}}}), encoding="utf-8", )
+    _mk(path.parent)
+    _wt(path, json.dumps({"file_budgets": {"chaos-engine/references/*.md": {"max_bytes": ceiling}}}))
     return path
 if __name__ == "__main__":
     unittest.main()

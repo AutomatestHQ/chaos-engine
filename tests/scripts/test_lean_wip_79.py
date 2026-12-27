@@ -1,6 +1,7 @@
 """Waste digests, WIP caps, and the repeated-defect ratchet (#79)."""
 from __future__ import annotations
-from tests.support import ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _rt, _wt  # noqa: E402
 import json
 import sys
 from pathlib import Path
@@ -22,7 +23,7 @@ def test_usage_rows_carry_waste_digests_not_transcripts(tmp_path: Path):
         "cycleTimeSeconds": 30,
         "prompt": "do not store this transcript",
     }
-    (tmp_path / "alpha.json").write_text(json.dumps(ledger), encoding="utf-8")
+    _wt(tmp_path / "alpha.json", json.dumps(ledger))
     rows = session_token_usage.usage_rows(tmp_path)
     assert rows[0]["tokenWaste"] == 3
     assert rows[0]["contextWaste"] == 4
@@ -81,8 +82,8 @@ def test_ledger_view_reports_wip_and_blocks_a_repeated_defect():
     assert "visual-inventory" in ratchet["blocked"]
     ledger["preventive_checks"] = {"visual-inventory": "spec-template-headings"}
     assert task_ledger.defect_ratchet(ledger)["ok"] is True
-    text = (references_root(ROOT) / "lean-agile.md").read_text(encoding="utf-8")
-    card = (references_root(ROOT) / "bot-entry.md").read_text(encoding="utf-8")
+    text = _rt(references_root(ROOT) / "lean-agile.md")
+    card = _rt(references_root(ROOT) / "bot-entry.md")
     assert WAIVER not in text
     assert WAIVER not in card
     assert "fixture" in text
@@ -97,7 +98,7 @@ def test_seven_wastes_cycle_time_and_feedback_receipt(tmp_path: Path):
         "feedbackReceipt": {"id": "fb-1", "accepted": True, "prompt": "hidden"},
         "cycleTimeSeconds": 12,
     }
-    (tmp_path / "beta.json").write_text(json.dumps(ledger), encoding="utf-8")
+    _wt(tmp_path / "beta.json", json.dumps(ledger))
     row = session_token_usage.usage_rows(tmp_path)[0]
     assert row["softwareWastes"]["tagged"] == ["defects"]
     assert row["softwareWastes"]["waived"] == ["waiting"]

@@ -1,4 +1,4 @@
-from tests.support import ROOT, _TD
+from tests.support import ROOT, _TD, _rt
 import tempfile, unittest
 from pathlib import Path
 from runtime.cob_openbot import export_tenant
@@ -8,17 +8,17 @@ class T(unittest.TestCase):
   with _TD() as td:
    out = export_tenant(Path(td), [{"id": "ci-cd", "skill_tools": ["read"]}])
    self.assertEqual("copilotkit-openbot", out["host"])
-   text = (Path(td) / "skills.yaml").read_text(encoding="utf-8")
+   text = _rt(Path(td) / "skills.yaml")
    self.assertIn("pure_narrowing", text)
    self.assertNotIn("{", text)
-   agents = (Path(td) / "agents.yaml").read_text(encoding="utf-8")
+   agents = _rt(Path(td) / "agents.yaml")
    self.assertIn("channels.allowed_groups", agents)
    self.assertNotIn("{", agents)
  def test_live_export_reads_skill_permissions(self):
   with _TD() as td:
    rc = skill_sync.main(["--export-copilotkit-openbot", td, "--root", str(ROOT)])
    self.assertEqual(0, rc)
-   text = (Path(td) / "skills.yaml").read_text(encoding="utf-8")
+   text = _rt(Path(td) / "skills.yaml")
    self.assertIn("skill_tools:", text)
    self.assertIn("- id: work-item\n  narrows: true\n  skill_tools:\n  - read\n  - write", text)
    self.assertRegex(text, r"skill_tools:\n  - ")

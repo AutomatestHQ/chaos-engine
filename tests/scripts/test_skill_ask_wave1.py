@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Table-driven unit tests for WS-CE-W1-ASK (#1063, #1065)."""
 from __future__ import annotations
-from tests.support import _TD, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import _TD, load_mod, _wt  # noqa: E402
 import io
 import json
 import subprocess
@@ -45,7 +46,7 @@ class TestSkillAskWave1(unittest.TestCase):
   with _TD()as td:
    root=Path(td)
    (root/"harness").mkdir()
-   (root/"harness/identity.md").write_text("",encoding="utf-8")
+   _wt(root/"harness/identity.md", "")
    sdir=root/"harness/skills/demo"
    sdir.mkdir(parents=True)
    (sdir/"SKILL.md").write_bytes(
@@ -67,7 +68,7 @@ encoding="utf-8",
 )
    self.assertEqual(VS.check_skill_content_smuggling(root),[])
    for ch,code in(("\ufeff","U+FEFF"),("\u202e","U+202E"),("\U000e0041","U+E0041")):
-    (sdir/"SKILL.md").write_text(f"---\nname: demo\ndescription: Use when testing.\n---\nx{ch}y\n",encoding="utf-8")
+    _wt(sdir/"SKILL.md", f"---\nname: demo\ndescription: Use when testing.\n---\nx{ch}y\n")
     self.assertTrue(any(code in h for h in VS.check_skill_content_smuggling(root)),code)
  def test_compute_skill_tree_sha256_crlf_and_symlink(self)->None:
   with _TD()as td:

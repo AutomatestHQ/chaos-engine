@@ -1,8 +1,7 @@
 """Unit tests for Slice 1: commit-invariant causal signatures, fault-side attribution & self-patch guard."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _TD
 import os
-import tempfile
 import unittest
 import uuid
 from hooks import reflection  # noqa: E402
@@ -18,7 +17,7 @@ class TestReflectionCausalAttribution(unittest.TestCase):
   def _chk(self, diff: str, files: list[str] | None = None):
     return reflection.check_self_patch_integrity(diff) if files is None else reflection.check_self_patch_integrity(diff, files)
   def setUp(self) -> None:
-    self._tmp = tempfile.TemporaryDirectory()
+    self._tmp = _TD()
     self._old_env = {k: os.environ.get(k) for k in ("CHAOS_ENGINE_STATE_DIR", "CHAOS_ENGINE_USER_DIR", "XDG_DATA_HOME")}
     os.environ["CHAOS_ENGINE_STATE_DIR"] = self._tmp.name
     os.environ["CHAOS_ENGINE_USER_DIR"] = self._tmp.name

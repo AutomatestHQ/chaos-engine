@@ -1,6 +1,6 @@
 """#138: a token expression is not a password, and a deleted line does not stay red."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import subprocess # nosec B404 - git init on a temp fixture only
 import unittest
 from pathlib import Path
@@ -40,7 +40,7 @@ class SecretAssignmentTest(unittest.TestCase):
    result=self.rules.evaluate_secrets_text(line,kind="commit")
    self.assertNotIn("password-in-commit",result["hits"],line)
  def test_the_rule_source_does_not_contain_a_secret_assignment(self):
-  source=(rules_root(ROOT)/"delegation_cycle.py").read_text(encoding="utf-8")
+  source=_rt(rules_root(ROOT)/"delegation_cycle.py")
   result=self.rules.evaluate_secrets_text(source,kind="commit")
   self.assertNotIn("password-in-commit",result["hits"])
  def test_github_actions_and_template_expressions_allow_contexts_and_block_literals(self):
@@ -185,14 +185,14 @@ class RemovedCommitLineTest(unittest.TestCase):
    _git(root,"init","-q","-b","main")
    source=root/"src"/"Main.java"
    source.parent.mkdir(parents=True)
-   source.write_text("class Main {}\n",encoding="utf-8")
+   _wt(source, "class Main {}\n")
    _git(root,"add","src/Main.java")
    _git(root,"commit","-q","-m","init")
-   source.write_text("class Main {\n    "+CREDENTIAL+";\n}\n",encoding="utf-8",)
+   _wt(source, "class Main {\n    "+CREDENTIAL+";\n}\n")
    _git(root,"add","src/Main.java")
    _git(root,"commit","-q","-m","add secret")
    self.assertIn("password-in-commit",boundary.committed_secret_failures(root))
-   source.write_text("class Main {}\n",encoding="utf-8")
+   _wt(source, "class Main {}\n")
    _git(root,"add","src/Main.java")
    _git(root,"commit","-q","-m","remove secret")
    self.assertEqual([],boundary.committed_secret_failures(root))

@@ -1,6 +1,6 @@
 """Managed gitignore host bytecode and external sqlite create race (#175, #178)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod, runtime_root
+from tests.support import ROOT, _TD, load_mod, runtime_root, _mk, _wt
 import sqlite3
 import subprocess  # nosec B404 - fixed Git acceptance commands.
 import unittest
@@ -17,13 +17,13 @@ class ManagedGitignoreHostBytecodeTest(unittest.TestCase):
             self.assertGreater(block.index(line), floor, line)
         with _TD() as temporary:
             project = Path(temporary)
-            project.joinpath(".gitignore").write_text("__pycache__/\n" + block, encoding="utf-8")
+            _wt(project.joinpath(".gitignore"), "__pycache__/\n" + block)
             ignored = (".grok/rules/session-scratch.md", ".claude/skills/x/__pycache__/a.pyc", ".codex/skills/x/__pycache__/a.pyc", )
             kept = ".claude/skills/x/skill.md"
             for relative in (*ignored, kept):
                 path = project / relative
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text("payload\n", encoding="utf-8")
+                _mk(path.parent)
+                _wt(path, "payload\n")
             subprocess.run(["git", "init", "-q", str(project)], check=True)  # nosec B603 B607 - fixed git argv on a temp fixture.
             for relative in ignored:
                 result = subprocess.run(

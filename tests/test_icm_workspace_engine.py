@@ -1,10 +1,9 @@
 """Tests for clean-room hardened icm_workspace_engine."""
 from __future__ import annotations
-from tests.support import _TD
+from tests.support import _TD, _rt, _wt
 
 import importlib.util
 import os
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -27,10 +26,10 @@ class IcmWorkspaceEngineTests(unittest.TestCase):
     def test_stage_contract_and_cold_walk(self):
         with _TD() as td:
             r = Path(td)
-            (r / "AGENTS.md").write_text("# Router\n[stage](stages/01/CONTEXT.md)\n", encoding="utf-8")
+            _wt(r / "AGENTS.md", "# Router\n[stage](stages/01/CONTEXT.md)\n")
             s = r / "stages/01"
             s.mkdir(parents=True)
-            (s / "in.md").write_text("hello", encoding="utf-8")
+            _wt(s / "in.md", "hello")
             (s / "CONTEXT.md").write_text(
                 "## Inputs\n- Working: `in.md`\n- Do NOT load: `secret.md`\n- `working_notes.md`\n"
                 "## Write Scope\n- `stages/01/out/`\n## Outputs\n- `out.md`\n## Check\npass\n",
@@ -56,10 +55,10 @@ class IcmWorkspaceEngineTests(unittest.TestCase):
             self.assertTrue(any("missing required section: check" in e for e in bad["errors"]))
 
     def test_symlink_escape_ancestor_and_fail_closed_cli(self):
-        with _TD() as td, tempfile.TemporaryDirectory() as ext:
+        with _TD() as td, _TD() as ext:
             r, e = Path(td), Path(ext)
             secret = e / "outside.md"
-            secret.write_text("SECRET", encoding="utf-8")
+            _wt(secret, "SECRET")
             os.symlink(secret, r / "leak.md")
             os.symlink(e, r / "extdir")
             (r / "index.md").write_text(
@@ -78,7 +77,7 @@ class IcmWorkspaceEngineTests(unittest.TestCase):
         with _TD() as td:
             out = Path(td) / "viz.html"
             M.export_offline_graph_html({"nodes": ["<script>alert(1)</script>"], "edges": []}, out)
-            body = out.read_text(encoding="utf-8")
+            body = _rt(out)
             self.assertNotIn("cdn.jsdelivr.net", body)
             self.assertNotIn("<script>alert(1)</script>", body)
             self.assertIn("&lt;script&gt;", body)
@@ -97,21 +96,21 @@ class IcmWorkspaceEngineTests(unittest.TestCase):
     def test_paged_index_and_gitignore(self):
         with _TD() as td:
             r = Path(td)
-            (r / ".gitignore").write_text("ignored.md\ndocs/drafts/\n/top.md\n!docs/drafts/keep.md\n", encoding="utf-8")
-            (r / "ignored.md").write_text("[dead](nope.md)\n", encoding="utf-8")
-            (r / "top.md").write_text("[dead](nope.md)\n", encoding="utf-8")
+            _wt(r / ".gitignore", "ignored.md\ndocs/drafts/\n/top.md\n!docs/drafts/keep.md\n")
+            _wt(r / "ignored.md", "[dead](nope.md)\n")
+            _wt(r / "top.md", "[dead](nope.md)\n")
             (r / "sub").mkdir()
-            (r / "sub/top.md").write_text("# kept\n", encoding="utf-8")
-            (r / "_index_guide.md").write_text("# guide\n", encoding="utf-8")
+            _wt(r / "sub/top.md", "# kept\n")
+            _wt(r / "_index_guide.md", "# guide\n")
             for i in range(12):
-                (r / f"note_{i:02d}_long_name.md").write_text("# h\n", encoding="utf-8")
+                _wt(r / f"note_{i:02d}_long_name.md", "# h\n")
             res = M.audit_links_and_inputs(r)
             self.assertTrue(res["ok"], res)
             self.assertIn("sub/top.md", res["nodes"])
             self.assertNotIn("top.md", res["nodes"])
             pages = M.build_paged_index(r, r, max_tokens_per_page=40)
             self.assertGreater(len(pages), 1)
-            self.assertIn("_index_guide.md", "".join(p.read_text(encoding="utf-8") for p in pages))
+            self.assertIn("_index_guide.md", "".join(_rt(p) for p in pages))
 
     def test_unicode_arabic_quotes_negation_and_keepout(self):
         src = {
@@ -140,9 +139,9 @@ class IcmWorkspaceEngineTests(unittest.TestCase):
             (r / "a").mkdir()
             (r / "b").mkdir()
             (r / "my_output").mkdir()
-            (r / "my_output/note.md").write_text("hi", encoding="utf-8")
-            (r / "a/check.md").write_text("pass\n", encoding="utf-8")
-            (r / "b/check.md").write_text("fail: missing input\n", encoding="utf-8")
+            _wt(r / "my_output/note.md", "hi")
+            _wt(r / "a/check.md", "pass\n")
+            _wt(r / "b/check.md", "fail: missing input\n")
             plan = M.plan_restructure(r, backup_confirmed=True)
             self.assertTrue(plan["ok"])
             role_map = {act["path"]: act["role"] for act in plan["actions"]}

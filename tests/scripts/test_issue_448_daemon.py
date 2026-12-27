@@ -1,6 +1,7 @@
 """Issue 448: opt-in hook daemon, idle cutoff, and the safe Read fast path."""
 from __future__ import annotations
-from tests.support import ROOT, hooks_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, hooks_root, _mk, _wt  # noqa: E402
 import os
 import statistics
 import subprocess
@@ -45,7 +46,7 @@ def test_worker_round_trip_median_is_under_3ms(tmp_path: Path) -> None:
     assert statistics.median(samples) < 3
 def test_safe_read_skips_the_heavy_stacks(tmp_path: Path) -> None:
     target = tmp_path / "notes.txt"
-    target.write_text("hello\n", encoding="utf-8")
+    _wt(target, "hello\n")
     payload = ('{"hook_event_name":"PreToolUse","tool_name":"Read",' '"tool_input":{"file_path":"notes.txt"}}')
     assert safe_read({"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "notes.txt"}}, tmp_path, )
     assert not safe_read({"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": ".env"}}, tmp_path, )
@@ -60,8 +61,8 @@ def test_daemon_dispatches_hooks_invalidates_mtime_and_auth_loopback(tmp_path: P
     from hooks import hook_daemon
     hooks_dir = tmp_path / "hooks"
     hooks_dir.mkdir()
-    (hooks_dir / "guard.py").write_text('import json, sys\n' 'ev = json.loads(sys.stdin.read() or "{}")\n' 'print(json.dumps({"decision": "allow", "tool": ev.get("tool_name")}))\n', encoding="utf-8", )
-    (tmp_path / "note.txt").write_text("hi\n", encoding="utf-8")
+    _wt(hooks_dir / "guard.py", 'import json, sys\n' 'ev = json.loads(sys.stdin.read() or "{}")\n' 'print(json.dumps({"decision": "allow", "tool": ev.get("tool_name")}))\n')
+    _wt(tmp_path / "note.txt", "hi\n")
     shutil.copy2(hooks_root(ROOT) / "fast_path.py", hooks_dir / "fast_path.py")
     ep = tmp_path / "hook-daemon.json"
     ready = threading.Event()
@@ -105,10 +106,10 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
     (repo / ".chaos-engine").mkdir()
     script = repo / "scripts" / "ci" / "sync_ce_ui.py"
     script.parent.mkdir(parents=True)
-    script.write_text('"""Inline runtime/ce_ui.py."""\nfrom pathlib import Path\ndef w(p):\n    Path(p).write_text("x")\n', encoding="utf-8")
+    _wt(script, '"""Inline runtime/ce_ui.py."""\nfrom pathlib import Path\ndef w(p):\n    Path(p).write_text("x")\n')
     delegation_gate.set_execution_mode(repo, "orchestrate-only")
     sp = delegation_gate.receipt_path(repo, "agy-parent-1031")
-    sp.parent.mkdir(parents=True, exist_ok=True)
+    _mk(sp.parent)
     sp.write_text(
         json.dumps({"rung": "paid", "effort": "low", "free": "unreachable-declined", "why": "test", "tier": "cheapest", "brief_ok": True, "root": repo.as_posix(), "recorded_at": time.time()}),
         encoding="utf-8",

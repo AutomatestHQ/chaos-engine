@@ -1,6 +1,7 @@
 """Honesty fields (#8062 R1–R4). Calls shipped honesty functions, not copies."""
 from __future__ import annotations
-from tests.support import ROOT, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, runtime_root, _rt, _wt  # noqa: E402
 import json
 import sys
 from pathlib import Path
@@ -42,19 +43,19 @@ def test_newer_receipt_is_not_clobbered(tmp_path: Path):
     honesty.save(path, {"schemaVersion": 2, "coverage": "complete", "checks": []})
     with pytest.raises(honesty.NewerReceiptError):
         honesty.save(path, {"schemaVersion": 1, "coverage": "complete", "checks": []})
-    assert json.loads(path.read_text(encoding="utf-8"))["schemaVersion"] == 2
+    assert json.loads(_rt(path))["schemaVersion"] == 2
 def test_older_receipt_loads_after_migration(tmp_path: Path):
     path = tmp_path / "old.json"
-    path.write_text(json.dumps({"schemaVersion": 0, "task": "t-old"}) + "\n", encoding="utf-8")
+    _wt(path, json.dumps({"schemaVersion": 0, "task": "t-old"}) + "\n")
     loaded = honesty.load(path)
     assert loaded["schemaVersion"] == honesty.SCHEMA_VERSION
     assert loaded["task"] == "t-old"
     assert loaded["coverage"] == "unknown"
-    assert json.loads(path.read_text(encoding="utf-8"))["schemaVersion"] == 0
+    assert json.loads(_rt(path))["schemaVersion"] == 0
 def test_secret_in_settlement_hint_is_stripped(tmp_path: Path):
     path = tmp_path / "receipt.json"
     honesty.save(path, {"schemaVersion": 1, "coverage": "unknown", "howObtained": "guessed", "limitations": ["secret-hint"], "checks": [], "unknowns": [{"label": "unit", "settle": "token=sk-plantedsecret99"}], }, )
-    text = path.read_text(encoding="utf-8")
+    text = _rt(path)
     assert "sk-plantedsecret99" not in text
     assert "[redacted]" in text
 def test_save_rejects_unrun_pass(tmp_path: Path):

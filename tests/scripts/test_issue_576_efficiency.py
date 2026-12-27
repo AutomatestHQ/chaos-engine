@@ -1,6 +1,6 @@
 """Issue 576: local health, writer budget, duplicate tasks, read hints, store yield."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod as _load
+from tests.support import ROOT, load_mod as _load, _rt, _wt
 import io
 import json
 import socket
@@ -37,7 +37,7 @@ read_dedupe = _load("ce_read_dedupe_576", HOOKS / "read_dedupe.py")
 stores = _load("ce_stores_576", RUNTIME / "stores.py")
 def _brief(root: Path, text: str) -> Path:
  path = root / "brief.md"
- path.write_text(text, encoding="utf-8")
+ _wt(path, text)
  return path
 def _git(repo: Path, *args: str) -> None:
  subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True)
@@ -80,26 +80,26 @@ def test_budget_stop_keeps_partial_diff_and_is_not_failed(tmp_path) -> None:
  _git(tmp_path, "config", "user.email", "t@example.com")
  _git(tmp_path, "config", "user.name", "t")
  target = tmp_path / "notes.txt"
- target.write_text("base\n", encoding="utf-8")
+ _wt(target, "base\n")
  _git(tmp_path, "add", "notes.txt")
  _git(tmp_path, "commit", "-m", "base")
- target.write_text("base\npartial\n", encoding="utf-8")
+ _wt(target, "base\npartial\n")
  state = tmp_path / ".chaos-engine-state" / "writers" / "writer1"
  state.mkdir(parents=True)
  proc = subprocess.Popen(["sleep", "30"], start_new_session=True)
- (state / "pid").write_text(str(proc.pid), encoding="utf-8")
+ _wt(state / "pid", str(proc.pid))
  try:
   code = dispatch.main(["wait", "writer1", "--worktree", str(tmp_path), "--no-diff-seconds", "0.2", "--budget-seconds", "30", "--stall-seconds", "30", ])
  finally:
   proc.kill()
   proc.wait(timeout=5)
  assert code == 0
- verdict = json.loads((state / "verdict.json").read_text(encoding="utf-8"))
+ verdict = json.loads(_rt(state / "verdict.json"))
  assert verdict["outcome"] == "budget-stop"
  assert verdict["failed"] is False
  assert verdict["outcome"] != "failed"
  assert "notes.txt" in verdict["files_changed"]
- assert target.read_text(encoding="utf-8") == "base\npartial\n"
+ assert _rt(target) == "base\npartial\n"
  assert "notes.txt" in verdict["diffstat"]
 def test_duplicate_launch_names_the_first_id(tmp_path, capsys) -> None:
  for phrase in PHRASES:
@@ -138,7 +138,7 @@ def test_launch_brief_states_remaining_new_files(tmp_path, monkeypatch, capsys) 
  assert code == 0, captured.err
  stored = list((tmp_path / ".chaos-engine-state" / "writers").glob("*/brief.md"))
  assert stored
- assert "new files allowed: 2" in stored[0].read_text(encoding="utf-8").splitlines()
+ assert "new files allowed: 2" in _rt(stored[0]).splitlines()
 def test_launch_works_when_file_budget_is_absent(tmp_path, monkeypatch, capsys) -> None:
  monkeypatch.delitem(sys.modules, "file_budget", raising=False)
  real_import = __import__
@@ -153,7 +153,7 @@ def test_launch_works_when_file_budget_is_absent(tmp_path, monkeypatch, capsys) 
  assert code == 0, captured.err
  stored = list((tmp_path / ".chaos-engine-state" / "writers").glob("*/brief.md"))
  assert stored
- assert not any(line.startswith("new files allowed:") for line in stored[0].read_text(encoding="utf-8").splitlines())
+ assert not any(line.startswith("new files allowed:") for line in _rt(stored[0]).splitlines())
 def test_third_overlapping_read_hints_and_write_clears(tmp_path) -> None:
  path = "pkg/notes.py"
  assert read_dedupe.observe(tmp_path, agent="orch", kind="read", path=path, turn=7, start=1, end=10) == ""
@@ -220,7 +220,7 @@ def test_pr_watch_blocks_with_backoff_and_no_network(monkeypatch, capsys) -> Non
  assert "pr 12 green" in capsys.readouterr().out
 def test_delegation_receipt_main_prints_the_run(tmp_path, capsys) -> None:
  record = tmp_path / "run.json"
- record.write_text(json.dumps({"wall_time": 1998, "requests": 113, "prompt_tokens": 174260, "generated_tokens": 12772, "generation_tok_s": [14, 15, 16], "max_context": 52000, "outcome": "budget-stop", }), encoding="utf-8", )
+ _wt(record, json.dumps({"wall_time": 1998, "requests": 113, "prompt_tokens": 174260, "generated_tokens": 12772, "generation_tok_s": [14, 15, 16], "max_context": 52000, "outcome": "budget-stop", }))
  assert delegation_receipt.main([str(record)]) == 0
  text = capsys.readouterr().out
  for label in ("wall time", "requests", "prompt tokens", "generated tokens", "median tok/s", "max context", "outcome", ):
@@ -249,7 +249,7 @@ def test_refresh_yields_and_timer_doctor_flags_a_missing_path(tmp_path, monkeypa
  assert failure
  assert "chaos-engine-tool.py" in failure
  slots = tmp_path / "slots.json"
- slots.write_text(json.dumps({"slots": [{"is_processing": True}]}), encoding="utf-8")
+ _wt(slots, json.dumps({"slots": [{"is_processing": True}]}))
  monkeypatch.setenv("CHAOS_ENGINE_MODEL_SLOTS", str(slots))
  called: list[object] = []
  assert stores.maybe_spawn_refresh(tmp_path, popen=lambda *args, **kwargs: called.append(args)) == "deferred"

@@ -1,6 +1,6 @@
 """Learning Session closeout writes a completion receipt."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod, runtime_root
+from tests.support import ROOT, _TD, load_mod, runtime_root, _rt
 import json
 import os
 import unittest
@@ -27,7 +27,7 @@ class LearnContractTests(unittest.TestCase):
             out = Path(str(receipt["path"]))
             self.assertTrue(out.is_file(), out)
             self.assertEqual(project, out.parent.parent.parent)
-            stored = json.loads(out.read_text(encoding="utf-8"))
+            stored = json.loads(_rt(out))
             self.assertEqual("sess-435", stored["sessionId"])
             self.assertEqual("no-durable", stored["disposition"])
             self.assertIs(False, stored["draftPrs"])

@@ -1,6 +1,7 @@
 """Review floor (#8055, #8048 R2, #8063). Packet lint calls the shipped function."""
 from __future__ import annotations
-from tests.support import ROOT, references_root, runtime_root, skills_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, references_root, runtime_root, skills_root, _rt  # noqa: E402
 import os
 import sys
 sys.path.insert(0, str(runtime_root(ROOT)))
@@ -84,7 +85,7 @@ def test_docs_only_budget_matches_floor_and_cap():
     assert review_packet.blocks_at_max("nit: wording", at_max=True) is False
     assert review_packet.blocks_at_max("unsafe: secret left in the receipt", at_max=True) is True
 def test_delivery_cycle_keeps_min_max_and_states_floor():
-    text = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")
+    text = _rt(references_root(ROOT) / "delivery-cycle.md")
     assert "MAX = MIN" in text
     assert "There is no zero-review path." in text
     assert "self-review" in text
@@ -107,8 +108,8 @@ def test_reviews_run_one_after_another():
         assert "zero-review" in str(error)
     else:
         raise AssertionError("a zero-review path was accepted")
-    card = (skills_root(ROOT) / "chaos-engine" / "SKILL.md").read_text(encoding="utf-8")
-    cycle = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")
+    card = _rt(skills_root(ROOT) / "chaos-engine" / "SKILL.md")
+    cycle = _rt(references_root(ROOT) / "delivery-cycle.md")
     assert "review 1 with the self-accept push" in card
     assert "hard-to-reverse: 2 sequential" in card
     assert "Do not start both reviewers in one step" in cycle

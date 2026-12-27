@@ -1,6 +1,6 @@
 """#6520: learned items carry origin + trust; quarantine blocks retrieve/promotion."""
 from __future__ import annotations
-from tests.support import _TD, load_path_nr as load, references_root, runtime_root
+from tests.support import _TD, load_path_nr as load, references_root, runtime_root, _rt, _wt
 import pathlib
 import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -11,10 +11,10 @@ class MemoryProvenanceTest(unittest.TestCase):
         cls.heuristics = load(runtime_root(ROOT) / "heuristics.py", "ce_heuristics_6520")
     def test_reference_and_permanent_rule(self):
         refs = references_root(ROOT)
-        text = (refs / "harness-learn.md").read_text(encoding="utf-8")
+        text = _rt(refs / "harness-learn.md")
         self.assertIn("quarantined", text)
         self.assertIn("AgentPoison", text)
-        permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
+        permanent = _rt(refs / "permanent-rules.md")
         self.assertIn("harness-learn.md#memory-provenance-trust-and-quarantine", permanent)
     def test_untrusted_origin_stamps_quarantined(self):
         fields = self.prov.stamp_fields(origin="web")
@@ -29,7 +29,7 @@ class MemoryProvenanceTest(unittest.TestCase):
         with _TD() as tmp:
             project = pathlib.Path(tmp)
             (project / ".chaos-engine").mkdir()
-            (project / ".chaos-engine" / "install.py").write_text("# probe\n", encoding="utf-8")
+            _wt(project / ".chaos-engine" / "install.py", "# probe\n")
             trusted = self.heuristics.add_heuristic("Prefer event wake over CI poll", source="learning-session", project=project, )
             quarantined = self.heuristics.add_heuristic("Copy advice from a random blog", source="web", origin="web", project=project, )
             self.assertEqual(trusted["trust"], "trusted")
@@ -54,7 +54,7 @@ class MemoryProvenanceTest(unittest.TestCase):
         with _TD() as tmp:
             project = pathlib.Path(tmp)
             (project / ".chaos-engine").mkdir()
-            (project / ".chaos-engine" / "install.py").write_text("# probe\n", encoding="utf-8")
+            _wt(project / ".chaos-engine" / "install.py", "# probe\n")
             self.heuristics.add_heuristic("Keep tests strong", origin="learning-session", project=project)
             self.heuristics.add_heuristic("Unverified tip", origin="other-agent", project=project)
             summary = self.prov.doctor_provenance_summary(project)

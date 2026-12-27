@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Unit tests for harness/skills/explore/scripts/codegraph_cleanroom_governor.py."""
 from __future__ import annotations
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _wt  # noqa: E402
 
 import json
 import os
@@ -157,7 +158,7 @@ class TestCodeGraphCleanroomGovernor(unittest.TestCase):
             lease_clean = gov.check_step_aside_lease(cg)
             self.assertEqual(lease_clean["mode"], "READY_READONLY")
 
-            (cg / "writer.pid").write_text("12345", encoding="utf-8")
+            _wt(cg / "writer.pid", "12345")
             lease_busy = gov.check_step_aside_lease(cg)
             self.assertEqual(lease_busy["mode"], "STEP_ASIDE_READONLY_SNAPSHOT")
             self.assertFalse(lease_busy["should_block"])
@@ -184,7 +185,7 @@ class TestCodeGraphCleanroomGovernor(unittest.TestCase):
                     gov.open_graph_readonly_zero_write(bad)
 
             not_db = cg / "fake.db"
-            not_db.write_text("not sqlite", encoding="utf-8")
+            _wt(not_db, "not sqlite")
             with self.assertRaises(ValueError):
                 gov.open_graph_readonly_zero_write(not_db)
 
@@ -196,7 +197,7 @@ class TestCodeGraphCleanroomGovernor(unittest.TestCase):
             wt.mkdir()
             cg = base / ".codegraph"
             cg.mkdir()
-            (wt / ".git").write_text(f"gitdir: {base}/.git/worktrees/wt1\n", encoding="utf-8")
+            _wt(wt / ".git", f"gitdir: {base}/.git/worktrees/wt1\n")
 
             stale = gov.detect_borrowed_worktree_index(wt, cg, has_worktree_overlay=False)
             self.assertTrue(stale["borrowed_parent_index"])
@@ -321,7 +322,7 @@ class TestCodeGraphCleanroomGovernor(unittest.TestCase):
             wt_par = d / "wt-parent"
             wt.mkdir()
             (wt_par / ".codegraph").mkdir(parents=True)
-            (wt / ".git").write_text("gitdir: ../wt-parent/.git/worktrees/wt\n", encoding="utf-8")
+            _wt(wt / ".git", "gitdir: ../wt-parent/.git/worktrees/wt\n")
             chk = gov.detect_borrowed_worktree_index(wt, wt_par / ".codegraph")
             self.assertTrue(chk["borrowed_parent_index"])
             self.assertEqual(chk["status"], "BORROWED_WORKTREE_GRAPH_STALE")
@@ -431,7 +432,7 @@ class TestCodeGraphCleanroomGovernor(unittest.TestCase):
         if hasattr(os, "symlink"):
             with _TD() as td:
                 tgt = Path(td) / "real.json"
-                tgt.write_text("{}", encoding="utf-8")
+                _wt(tgt, "{}")
                 lnk = Path(td) / "link.json"
                 os.symlink(tgt, lnk)
                 proc = subprocess.run(

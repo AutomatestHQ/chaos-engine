@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from pathlib import PurePosixPath
+import shlex
 from typing import Any
 
 # 10 families spanning 11 repos (JoltPhysics + JoltPhysics.js).
@@ -77,9 +78,49 @@ def validate_spdx_firewall(manifest: dict[str, Any]) -> list[str]:
             errs.append(f"DXLIB_SAMPLE_BLOCK: {nm}")
         if d.get("requires_display_export"):
             errs.append(f"HEADLESS_EXPORT_BLOCK: {nm}")
-        rt = str(d.get("converter_tool", "")).strip().lower().replace("\\", "/")
-        if rt in BLOCKED_TOOLS or PurePosixPath(rt).name.removesuffix(".exe").replace(" ", "_") in BLOCKED_TOOLS:
-            errs.append(f"PROPRIETARY_TOOL_BLOCK: {nm} ({rt!r})")
+        raw_tool = d.get("converter_tool", "")
+        def _flat(v: Any) -> list[str]:
+            if isinstance(v, (list, tuple)):
+                return [s for x in v for s in _flat(x)]
+            if isinstance(v, dict):
+                return [s for k, val in v.items() for s in (*_flat(k), *_flat(val))]
+            return [str(v)] if v not in (None, "") else []
+        def _blocked(cand: str) -> bool:
+            nc = cand.strip().strip("'\"").lower().replace("\\", "/")
+            if not nc:
+                return False
+            if nc in BLOCKED_TOOLS or nc.replace(" ", "_") in BLOCKED_TOOLS:
+                return True
+            if PurePosixPath(nc).name.removesuffix(".exe").replace(" ", "_") in BLOCKED_TOOLS:
+                return True
+            return False
+        hit = ""
+        for item in _flat(raw_tool):
+            ni = item.strip().lower().replace("\\", "/")
+            if _blocked(ni) or any(_blocked(s) for s in ni.split("/")):
+                hit = ni; break
+            try:
+                toks = shlex.split(ni)
+            except ValueError:
+                toks = ni.split()
+            for tok in toks:
+                head, sep, rhs = tok.partition("=")
+                segs = (tok, head, *head.split("/"), *((rhs, *rhs.split("/")) if sep else ()))
+                if any(_blocked(s) for s in segs):
+                    hit = tok; break
+                nt = tok
+                for ch in (";", "&", "|", "$", ",", "(", ")", "`", "/"):
+                    nt = nt.replace(ch, " ")
+                for part in nt.split():
+                    ph, psep, pr = part.partition("=")
+                    if _blocked(part) or _blocked(ph) or (psep and _blocked(pr)):
+                        hit = part; break
+                if hit:
+                    break
+            if hit:
+                break
+        if hit:
+            errs.append(f"PROPRIETARY_TOOL_BLOCK: {nm} ({hit!r})")
         if "ext_meshopt_compression_version" in d:
             ver = d["ext_meshopt_compression_version"]
             if isinstance(ver, bool) or not isinstance(ver, int) or ver != 0:

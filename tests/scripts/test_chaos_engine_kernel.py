@@ -1,6 +1,6 @@
 """Provider-neutral ChaosEngine lifecycle-kernel contracts."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_mod as _load, references_root, runtime_root
+from tests.support import ROOT, _TD, hooks_root, load_mod as _load, references_root, runtime_root, _rt, _wt
 _K0='hookSpecificOutput'
 _K1='BeforeToolSelection'
 _K2='permissionDecision'
@@ -504,13 +504,13 @@ class ChaosEngineKernelTest(TestCase):
    self.assertNotEqual(planned.key,approved.key)
    records=journal.records("session")
    records[-1]["phase"]="Blocked"
-   path.write_text("\n".join(json.dumps(item,sort_keys=True) for item in records)+"\n",encoding="utf-8")
+   _wt(path, "\n".join(json.dumps(item,sort_keys=True) for item in records)+"\n")
    with self.assertRaisesRegex(self.kernel.JournalCorruptionError,"invalid"):
     journal.records("session")
  def test_effect_journal_fails_closed_on_corruption_and_lock_timeout(self):
   with _TD() as directory:
    path=Path(directory)/"state-v2.jsonl"
-   path.write_text("not-json\n",encoding="utf-8")
+   _wt(path, "not-json\n")
    journal=self.kernel.EffectJournal(path,lock_timeout=0)
    with self.assertRaises(self.kernel.JournalCorruptionError):
     journal.records("s")
@@ -524,13 +524,13 @@ class ChaosEngineKernelTest(TestCase):
    effect=self.kernel.Effect("s","PreToolUse","call","rule","record")
    malformed=effect.to_record()
    malformed.pop("event")
-   path.write_text(json.dumps(malformed)+"\n",encoding="utf-8")
+   _wt(path, json.dumps(malformed)+"\n")
    journal=self.kernel.EffectJournal(path)
    with self.assertRaises(self.kernel.JournalCorruptionError):
     journal.append(effect)
    malformed=effect.to_record()
    malformed["sessionId"]=7
-   path.write_text(json.dumps(malformed)+"\n",encoding="utf-8")
+   _wt(path, json.dumps(malformed)+"\n")
    with self.assertRaises(self.kernel.JournalCorruptionError):
     journal.records("s")
  def test_effect_journal_validates_legacy_v1_before_idempotency_check(self):
@@ -541,7 +541,7 @@ class ChaosEngineKernelTest(TestCase):
    valid["schemaVersion"]=1
    valid["identity"]=self.kernel.CANONICAL_IDENTITY
    valid["idempotencyKey"]=hashlib.sha256("\0".join(valid[field] for field in ("sessionId","event","toolCallId","rule","effect")).encode("utf-8")).hexdigest()
-   path.write_text(json.dumps(valid)+"\n",encoding="utf-8")
+   _wt(path, json.dumps(valid)+"\n")
    journal=self.kernel.EffectJournal(path)
    self.assertFalse(journal.append(effect))
    for field,value in (("event",None),("sessionId",7),("identity","foreign-kernel"),("idempotencyKey","0"*64)):
@@ -551,7 +551,7 @@ class ChaosEngineKernelTest(TestCase):
       malformed.pop(field)
      else:
       malformed[field]=value
-     path.write_text(json.dumps(malformed)+"\n",encoding="utf-8")
+     _wt(path, json.dumps(malformed)+"\n")
      with self.assertRaises(self.kernel.JournalCorruptionError):
       journal.append(effect)
    ambiguous=dict(valid)
@@ -559,7 +559,7 @@ class ChaosEngineKernelTest(TestCase):
    ambiguous["rule"]="record"
    ambiguous["effect"]=""
    ambiguous["idempotencyKey"]=hashlib.sha256("\0".join(ambiguous[field] for field in ("sessionId","event","toolCallId","rule","effect")).encode("utf-8")).hexdigest()
-   path.write_text(json.dumps(ambiguous)+"\n",encoding="utf-8")
+   _wt(path, json.dumps(ambiguous)+"\n")
    with self.assertRaises(self.kernel.JournalCorruptionError):
     journal.records("s")
  def test_effect_journal_reads_pre_phase_v2_without_trusting_a_phase(self):
@@ -571,7 +571,7 @@ class ChaosEngineKernelTest(TestCase):
    record.pop("phase")
    values=[record[field] for field in ("sessionId","event","toolCallId","rule","effect")]
    record["idempotencyKey"]=hashlib.sha256(json.dumps(values,ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
-   path.write_text(json.dumps(record)+"\n",encoding="utf-8")
+   _wt(path, json.dumps(record)+"\n")
    loaded=self.kernel.EffectJournal(path).records("s")
    self.assertEqual(2,loaded[0]["schemaVersion"])
    self.assertNotIn("phase",loaded[0])
@@ -643,10 +643,10 @@ class GeminiHookEventsTest(TestCase):
   normalized=self.kernel.normalize_hook_input({"hook_event_name":"BeforeModel","session_id":"s"})
   self.assertEqual("PreToolUse",normalized["hook_event_name"])
   self.assertEqual("BeforeModel",normalized["native_hook_event_name"])
-  guide=(ROOT/"docs"/"guides"/"tools"/"gemini.md").read_text(encoding="utf-8")
+  guide=_rt(ROOT/"docs"/"guides"/"tools"/"gemini.md")
   for name in _GEMINI_HOOK_NAMES:
    self.assertIn(name,guide)
-  matrix=(references_root(ROOT)/_K12).read_text(encoding="utf-8")
+  matrix=_rt(references_root(ROOT)/_K12)
   row=next(line for line in matrix.splitlines() if line.startswith("| Gemini CLI |"))
   cells=[cell.strip() for cell in row.strip().strip("|").split("|")]
   for name in ("BeforeModel","AfterModel",_K1,"Notification"):
@@ -785,18 +785,18 @@ class CopilotHookEventsTest(TestCase):
   self.assertEqual("notification",self.kernel._event_name("Notification","copilot"))
   self.assertIn("Notification",self.lifecycle.LIFECYCLE_EVENTS)
   self.assertFalse(self.kernel.HOST_CAPABILITIES["copilot"].process_exit2_honored)
-  guide=(ROOT/"docs"/"guides"/"tools"/"copilot.md").read_text(encoding="utf-8")
+  guide=_rt(ROOT/"docs"/"guides"/"tools"/"copilot.md")
   for name in _COPILOT_HOOK_EVENTS:
    self.assertIn(name,guide)
   self.assertIn("additionalContext",guide)
   self.assertIn("observe",guide)
-  matrix=(references_root(ROOT)/_K12).read_text(encoding="utf-8")
+  matrix=_rt(references_root(ROOT)/_K12)
   row=next(line for line in matrix.splitlines() if line.startswith("| Copilot |"))
   cells=[cell.strip() for cell in row.strip().strip("|").split("|")]
   for name in ("permissionRequest","subagentStart",_K7,"errorOccurred","notification"):
    self.assertIn(name,cells[2])
   self.assertEqual("none",cells[3])
-  pin=next(item for item in json.loads((ROOT/"evals"/"host-doc-conformance.json").read_text(encoding="utf-8"))["hook_events"] if item.get("host")=="copilot")
+  pin=next(item for item in json.loads(_rt(ROOT/"evals"/"host-doc-conformance.json"))["hook_events"] if item.get("host")=="copilot")
   self.assertEqual("https://docs.github.com/copilot/reference/hooks-reference",pin["url"])
   self.assertEqual("878c60659283b26d2dd7899132ec20345887ab9ce0445e8a2b9fe977f0f57a5e",pin["content_sha256"])
  def test_copilot_permission_request_deny_includes_behavior_and_decision(self):
@@ -821,7 +821,7 @@ class CopilotHookEventsTest(TestCase):
   self.assertFalse(_payload_denies(json.loads(pre_ok_stdout)))
   self.assertFalse(_payload_denies(json.loads(perm_ok_stdout)))
  def test_copilot_subagent_start_prepends_session_context_and_does_not_deny(self):
-  with _TD() as started,tempfile.TemporaryDirectory() as spawned:
+  with _TD() as started,_TD() as spawned:
    start_code,start_stdout=self._run({"hook_event_name":"sessionStart","sessionId":"c278-start","cwd":started,})
    sub_code,sub_stdout=self._run({"hook_event_name":"subagentStart","sessionId":"c278-sub","cwd":spawned,})
   self.assertEqual(0,start_code)
@@ -943,7 +943,7 @@ class CursorHookEventsTest(TestCase):
    self.assertEqual(name,observed.name)
    self.assertNotIn(name,self.lifecycle.LIFECYCLE_EVENTS)
   self.assertFalse(self.kernel.HOST_CAPABILITIES["cursor"].process_exit2_honored)
-  guide=(ROOT/"docs"/"guides"/"tools"/"cursor.md").read_text(encoding="utf-8")
+  guide=_rt(ROOT/"docs"/"guides"/"tools"/"cursor.md")
   for name in _CURSOR_HOOK_EVENTS:
    self.assertIn(name,guide)
   self.assertIn("failClosed",guide)
@@ -951,7 +951,7 @@ class CursorHookEventsTest(TestCase):
   self.assertIn("beforeReadFile",guide)
   self.assertIn("observe",guide)
   self.assertIn("updated_input",guide)
-  matrix=(references_root(ROOT)/_K12).read_text(encoding="utf-8")
+  matrix=_rt(references_root(ROOT)/_K12)
   row=next(line for line in matrix.splitlines() if line.startswith("| Cursor | https://"))
   cells=[cell.strip() for cell in row.strip().strip("|").split("|")]
   for name in _CURSOR_OBSERVE_EVENTS:
@@ -961,7 +961,7 @@ class CursorHookEventsTest(TestCase):
   self.assertIn("beforeReadFile",cells[2])
   self.assertIn("beforeTabFileRead",cells[2])
   self.assertEqual("none",cells[3])
-  pin=next(item for item in json.loads((ROOT/"evals"/"host-doc-conformance.json").read_text(encoding="utf-8"))["hook_events"] if item.get("host")=="cursor")
+  pin=next(item for item in json.loads(_rt(ROOT/"evals"/"host-doc-conformance.json"))["hook_events"] if item.get("host")=="cursor")
   self.assertEqual("https://cursor.com/docs/hooks",pin["url"])
   self.assertEqual("042b405d7559f39f130dc8cb32df7193b9a8e0735c35e0b422cc12ab1eb92d8e",pin["content_sha256"])
   for key in aliases:
@@ -992,9 +992,9 @@ class CursorHookEventsTest(TestCase):
  def test_cursor_read_hooks_deny_a_secret_path_and_tab_is_permission_only(self):
   with _TD() as temporary:
    secret=str(Path(temporary)/"secrets.properties")
-   Path(secret).write_text("k=v\n",encoding="utf-8")
+   _wt(Path(secret), "k=v\n")
    plain=str(Path(temporary)/"notes.txt")
-   Path(plain).write_text("ok\n",encoding="utf-8")
+   _wt(Path(plain), "ok\n")
    read_code,read_stdout=self._run({"hook_event_name":"beforeReadFile","conversation_id":"c279-rd","cwd":temporary,"file_path":secret,})
    tab_code,tab_stdout=self._run({"hook_event_name":"beforeTabFileRead","conversation_id":"c279-tab","cwd":temporary,"file_path":secret,})
    plain_code,plain_stdout=self._run({"hook_event_name":"beforeReadFile","conversation_id":"c279-nt","cwd":temporary,"file_path":plain,})

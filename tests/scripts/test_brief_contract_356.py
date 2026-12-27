@@ -1,6 +1,6 @@
 """Issue 356: design-brief strings compare under NFC only."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _wt
 import hashlib
 import json
 import subprocess
@@ -52,8 +52,8 @@ def test_changed_brief_names_both_hashes(tmp_path: Path) -> None:
  artifact = {"boxes": ["Hello there"], "fills": [{"hex": "#112233", "height": 24}]}
  brief_path = tmp_path / "brief.json"
  art_path = tmp_path / "art.json"
- brief_path.write_text(json.dumps(brief), encoding="utf-8")
- art_path.write_text(json.dumps(artifact), encoding="utf-8")
+ _wt(brief_path, json.dumps(brief))
+ _wt(art_path, json.dumps(artifact))
  code, data = run(brief_path, art_path)
  assert code == 1
  blob = json.dumps(data)

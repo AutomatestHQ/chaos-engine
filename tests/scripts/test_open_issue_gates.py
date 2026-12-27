@@ -1,5 +1,5 @@
 """Offline gates for remaining open-issue slices."""
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _wt
 import json,os,socket,sys,tempfile,unittest
 from pathlib import Path
 sys.path[:0]=[str(ROOT),str(ROOT/"harness"),str(ROOT/"scripts"/"ci")]
@@ -22,7 +22,7 @@ class OpenIssueGateTests(unittest.TestCase):
  def test_noca_peer_discipline_federation_elf_layers(self):
   with _TD()as tmp:
    art=Path(tmp)/"a.txt"
-   art.write_text("ok",encoding="utf-8")
+   _wt(art, "ok")
    bad=assess({"requirements":[{"status":"satisfied"}],"citations":[{"step_id":"s","observation_id":"o"}],"handoff_sha256":"00"},receipts={("s","o"):{}},artifacts={"a":art})
    self.assertEqual("handoff_sha256_drift",bad["code"])
    self.assertFalse(step_details("raw")["citable_as_own_evidence"])
@@ -78,7 +78,7 @@ class OpenIssueGateTests(unittest.TestCase):
    self.assertEqual("chaos-cut",owner_repo("chaos-cut-motion"))
    self.assertEqual(["STALE_SKILL_ANCHOR:explore"],stale_skill_anchors(["harness/runtime/explore.py"],{"explore":["harness/runtime/explore.py"]},[]))
    self.assertEqual(4,len(live_legs()))
-   src=root/"skillsrc";src.mkdir();(src/"SKILL.md").write_text("x",encoding="utf-8")
+   src=root/"skillsrc";src.mkdir();_wt(src/"SKILL.md", "x")
    self.assertEqual("copy",materialize(src,root/"codex-skill","codex"))
    self.assertFalse((root/"codex-skill").is_symlink())
    pack={"resources":[{"path":"a.txt","sha256":"nope"}]}
@@ -122,9 +122,9 @@ verify_hub_pack(mod_pack,root),
    sliced=graph_slice("def ",ROOT)
    self.assertLessEqual(len(sliced),24000)
    proj=root/"edit.otio"
-   proj.write_text(json.dumps({"tracks":[{"id":"a","locked":True}],"overrides":["keep"]}),encoding="utf-8")
+   _wt(proj, json.dumps({"tracks":[{"id":"a","locked":True}],"overrides":["keep"]}))
    session=begin(proj,root/"sess")
-   Path(str(proj)+".lock").write_text("gui",encoding="utf-8")
+   _wt(Path(str(proj)+".lock"), "gui")
    locked=commit(proj,session,{"tracks":[]},root/"sess")
    self.assertEqual("catch_up",locked["mode"])
   self.assertEqual([],check_outputs("Shared library: [libc.so.6]","GLIBC_2.35"))
@@ -143,7 +143,7 @@ verify_hub_pack(mod_pack,root),
    os.environ["CRAFT_AI_DIR"]=tmp
    self.assertEqual(2,ctl.models_folder(require_mount="/media/ce-missing-volume")[0])
    inside=Path(tmp)/"p.fcproj"
-   inside.write_text("{}",encoding="utf-8")
+   _wt(inside, "{}")
    self.assertEqual(inside.resolve(),ctl.confine_path(str(inside),tmp))
    if os.name!="nt":
     self.assertEqual("2",ctl.filmcraft_env(tmp).get("MALLOC_ARENA_MAX"))
@@ -174,7 +174,7 @@ verify_hub_pack(mod_pack,root),
   from skill_security import partition_findings,scan_mcp,scan_text
   with _TD()as tmp:
    td=Path(tmp)
-   art=td/"a.txt";art.write_text("ok",encoding="utf-8")
+   art=td/"a.txt";_wt(art, "ok")
    dig=hashlib.sha256(f"a:{len(b'ok')}:".encode()+b"ok").hexdigest()
    wcon=wal_journal.open_journal(td/"wal.sqlite")
    try:
@@ -253,7 +253,7 @@ verify_hub_pack(mod_pack,root),
    self.assertEqual(1,skill_sync.main(["--prune-orphans","a","--no-manifests-ok"]))
    mpath=skill_federation.emit_host_manifest(td/"cx","codex",{"name":"ce"})
    self.assertTrue(mpath is not None and mpath.is_file()and(td/"cx"/"plugin.json").is_file())
-   csrc=td/"csrc";csrc.mkdir();(csrc/"SKILL.md").write_text("x",encoding="utf-8")
+   csrc=td/"csrc";csrc.mkdir();_wt(csrc/"SKILL.md", "x")
    self.assertEqual("copy",skill_federation.materialize(csrc,td/"cur","cursor",meta={"name":"cur"}))
    self.assertTrue((td/"cur"/".cursor-plugin"/"plugin.json").is_file())
    self.assertEqual(2,brain_cli.catalog_command(["--limit","bad"]))
@@ -270,14 +270,14 @@ verify_hub_pack(mod_pack,root),
    subprocess.run(["git","init"],cwd=repo,check=True,capture_output=True)
    subprocess.run(["git","config","user.email","ce@example.test"],cwd=repo,check=True)
    subprocess.run(["git","config","user.name","ce"],cwd=repo,check=True)
-   (repo/"f.txt").write_text("hi\n",encoding="utf-8")
+   _wt(repo/"f.txt", "hi\n")
    subprocess.run(["git","add","f.txt"],cwd=repo,check=True)
    subprocess.run(["git","commit","-m","c"],cwd=repo,check=True,capture_output=True)
    with self.assertRaises(ValueError):
     dirty_graph_overlay.overlay_dirty(repo,td/"b.db",td/"o.db",indexed_sha="--output=/tmp/pwn")
    rep=heal_ci.detached_replay(repo,"",[sys.executable,"-c","pass"],runs=3)
    self.assertEqual(3,rep["green_passes"])
-   ep=repo/"edit.otio";ep.write_text(json.dumps({"tracks":[]}),encoding="utf-8")
+   ep=repo/"edit.otio";_wt(ep, json.dumps({"tracks":[]}))
    s=edit_session_ledger.begin(ep,td/"es")
    self.assertEqual(2,edit_session_ledger.main(["commit",str(repo/"other.otio"),str(td/"es"),str(ep)]))
    cm=edit_session_ledger.commit(ep,s,{"tracks":[{"id":"n"}]},td/"es")

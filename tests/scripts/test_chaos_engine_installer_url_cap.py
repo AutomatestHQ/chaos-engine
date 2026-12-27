@@ -1,6 +1,6 @@
 """The #129 URL-cap rule and the recorded anonymous measurement."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt
 import json
 import urllib.parse
 from runtime.repo_layout import evals_experiments_root  # noqa: E402
@@ -26,7 +26,7 @@ def test_choose_cap_keeps_7800_only_when_it_is_under_the_boundary():
     assert lowered["chosen"] < 7800
 def test_recorded_anonymous_probe_matches_the_cap_rule():
     measure = load_measure()
-    document = json.loads(RESULTS.read_text(encoding="utf-8"))
+    document = json.loads(_rt(RESULTS))
     anonymous = document["clients"]["anonymous"]
     decision = measure.choose_cap(list(anonymous["failureLengths"]))
     assert document["decision"]["chosen"] == decision["chosen"]

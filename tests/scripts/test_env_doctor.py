@@ -1,6 +1,5 @@
 """Read-only env_doctor plus the test-env-setup and mobile-testing skills."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
 import ast
 import io
 import json
@@ -13,6 +12,7 @@ from unittest.mock import patch
 import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402 - self-locating under python3 -I
+from tests.support import ROOT, _TD, _rt  # noqa: E402
 from runtime.repo_layout import execution_workflows_corpus, ensure_import_path, references_root, skills_root  # noqa: E402
 ensure_import_path(_Path(__file__).resolve().parents[2])
 from scripts.ci import env_doctor as mod  # noqa: E402
@@ -387,7 +387,7 @@ class EnvDoctorTest(unittest.TestCase):
    text = " ".join(argv)
    for phrase in phrases:
     self.assertNotIn(phrase, text, argv)
-  source = (ROOT / "scripts" / "ci" / "env_doctor.py").read_text(encoding="utf-8")
+  source = _rt(ROOT / "scripts" / "ci" / "env_doctor.py")
   self.assertNotIn("shell=True", source)
   self.assertNotIn("os.system", source)
   payload = json.loads(out)
@@ -400,7 +400,7 @@ class EnvDoctorTest(unittest.TestCase):
   self.assertIn("Colima/OrbStack/rootless", states["testcontainers"]["evidence"])
   self.assertIn("context=default", states["docker"]["evidence"])
  def test_imports_are_stdlib_allowlist(self) -> None:
-  tree = ast.parse((ROOT / "scripts" / "ci" / "env_doctor.py").read_text(encoding="utf-8"))
+  tree = ast.parse(_rt(ROOT / "scripts" / "ci" / "env_doctor.py"))
   allowed = {"argparse", "json", "os", "platform", "re", "shutil", "subprocess", "sys", "urllib.request", "pathlib", }
   found: list[str] = []
   for node in ast.walk(tree):
@@ -416,7 +416,7 @@ class EnvDoctorTest(unittest.TestCase):
   for folder in SKILL_DIRS:
    for path in folder.rglob("*"):
     if path.is_file():
-     text = path.read_text(encoding="utf-8")
+     text = _rt(path)
      for token in BANNED_TOKENS:
       self.assertNotIn(token, text, path)
   setup_path = skills_root(ROOT) / "test-env-setup" / "SKILL.md"
@@ -435,7 +435,7 @@ class EnvDoctorTest(unittest.TestCase):
   self.assertIn("references/env-matrix.md", text)
   mobile_path = skills_root(ROOT) / "test-engineering" / "references" / "mobile-testing.md"
   self.assertLessEqual(len(mobile_path.read_bytes()), 2048, "mobile-testing.md")
-  mobile = mobile_path.read_text(encoding="utf-8")
+  mobile = _rt(mobile_path)
   self.assertIn("scripts/ci/env_doctor.py", mobile)
   for needle in ("references/execution-workflows.md", "references/mobile-retro-harness.md", "references/appium-driver-npm-recover.md", "mobile-automation-patterns.md", "test-env-setup", ):
    self.assertIn(needle, mobile)

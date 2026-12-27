@@ -1,14 +1,13 @@
 """The ChaosEngine entry gate blocks mutating tools until the session is injected and acked (#629)."""
 from __future__ import annotations
-from tests.support import ROOT, hooks_root, load_nr as _load
+from tests.support import ROOT, hooks_root, load_nr as _load, _TD, _mk, _rt, _wt
 import json
-import tempfile
 import unittest
 from pathlib import Path
 ENTRY_GATE = _load("ce_entry_gate_test", hooks_root(ROOT) / "entry_gate.py")
 class EntryGateTest(unittest.TestCase):
  def setUp(self) -> None:
-  self._temporary = tempfile.TemporaryDirectory()
+  self._temporary = _TD()
   self.root = Path(self._temporary.name)
  def tearDown(self) -> None:
   self._temporary.cleanup()
@@ -48,7 +47,7 @@ class EntryGateTest(unittest.TestCase):
   self.assertFalse(state["acked"])
   path = ENTRY_GATE.entry_state_path(self.root, "sess-mark")
   self.assertTrue(path.is_file())
-  payload = json.loads(path.read_text(encoding="utf-8"))
+  payload = json.loads(_rt(path))
   self.assertTrue(payload["injected"])
   self.assertFalse(payload["acked"])
   self.assertEqual(1_000.0, float(payload["updatedAt"]))
@@ -57,13 +56,13 @@ class EntryGateTest(unittest.TestCase):
   state = ENTRY_GATE.mark_entrypoint_acked("sess-ack2", root=self.root, now=2_000.0)
   self.assertTrue(state["acked"])
   self.assertTrue(state["injected"])
-  payload = json.loads(ENTRY_GATE.entry_state_path(self.root, "sess-ack2").read_text(encoding="utf-8"))
+  payload = json.loads(_rt(ENTRY_GATE.entry_state_path(self.root, "sess-ack2")))
   self.assertTrue(payload["acked"])
   self.assertTrue(payload["injected"])
  def test_fail_closed_on_unreadable_state(self) -> None:
   path = ENTRY_GATE.entry_state_path(self.root, "sess-corrupt")
-  path.parent.mkdir(parents=True, exist_ok=True)
-  path.write_text("{not json", encoding="utf-8")
+  _mk(path.parent)
+  _wt(path, "{not json")
   reason = ENTRY_GATE.check_pretool("Edit", {"file_path": "x"}, session_id="sess-corrupt", root=self.root)
   self.assertIsNotNone(reason)
  def test_blank_session_id_does_not_deny_mutation(self) -> None:
@@ -138,7 +137,7 @@ def test_entry_gate_wiring_and_antigravity_parity_629(monkeypatch, tmp_path):
  assert pane_calls == [{"session_id": "sid-pad"}, {}]
  fwd_sids = []
  fake_pane = type("Pane", (), {"maybe_launch_watch_pane": staticmethod(lambda _proj, session_id="": fwd_sids.append(session_id))})()
- (tmp_path / "dummy.py").write_text("", encoding="utf-8")
+ _wt(tmp_path / "dummy.py", "")
  with monkeypatch.context() as mp:
   mp.setattr(lifecycle, "_overlay_module", lambda name: tmp_path / "dummy.py")
   mp.setattr(lifecycle, "_ce_load_module", lambda name, path: fake_pane)
@@ -177,7 +176,7 @@ def test_entry_gate_wiring_and_antigravity_parity_629(monkeypatch, tmp_path):
  assert guard.entry_gate_pretool_reason(dict(blank_edit, session_id="   "), "PreToolUse") == ""
  assert "entry gate" in guard.entry_gate_pretool_reason(dict(blank_edit, session_id="sess-still-closed"), "PreToolUse")
  (tmp_path / ".chaos-engine-state").mkdir(exist_ok=True)
- (tmp_path / ".chaos-engine-state" / "brain-map.md").write_text("symbol: Widget\n", encoding="utf-8")
+ _wt(tmp_path / ".chaos-engine-state" / "brain-map.md", "symbol: Widget\n")
  monkeypatch.setenv("CHAOS_ENGINE_HOOK_EVENT", "SessionStart")
  monkeypatch.setattr(lifecycle, "_launch_plan_pane", lambda project, session_id="": None)
  bmap_text = lifecycle.session_start_context("token", "activation", session_id="sess-map", project=tmp_path)
@@ -185,7 +184,7 @@ def test_entry_gate_wiring_and_antigravity_parity_629(monkeypatch, tmp_path):
  (tmp_path / ".git").mkdir()
  skill_file = tmp_path / "harness" / "skills" / "chaos-engine" / "SKILL.md"
  skill_file.parent.mkdir(parents=True)
- skill_file.write_text("# skill\n", encoding="utf-8")
+ _wt(skill_file, "# skill\n")
  assert fast_path.safe_read({"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "harness/skills/chaos-engine/SKILL.md"}}, cwd=tmp_path) is False
  r_deny, _ = guard._open_pr_pretool({"hook_event_name": "PreToolUse", "session_id": "sess-deny", "cwd": str(tmp_path), "tool_name": "Write", "tool_input": {"path": "installer/bootstrap.py", "content": "SKILL.md"}}, "PreToolUse", ())
  assert r_deny and ENTRY_GATE.load_entry_state(tmp_path, "sess-deny")["acked"] is False

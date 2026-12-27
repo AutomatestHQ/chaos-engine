@@ -1,6 +1,6 @@
 """Test."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_mod, runtime_root
+from tests.support import ROOT, _TD, hooks_root, load_mod, runtime_root, _wt
 import json
 import os
 import shutil
@@ -85,7 +85,7 @@ check=False,
    launch_dir.mkdir(parents=True)
    shutil.copy2(hooks_root(ROOT)/"launch.py",launch_dir/"launch.py")
    (Path(temporary)/".chaos-engine-state").mkdir(exist_ok=True)
-   (Path(temporary)/".chaos-engine-state/hook-python").write_text(__import__("sys").executable+"\n",encoding="utf-8")
+   _wt(Path(temporary)/".chaos-engine-state/hook-python", __import__("sys").executable+"\n")
    environment=os.environ.copy()
    for _k in("CLAUDE_PROJECT_DIR","BASH_ENV","ENV"):
     environment.pop(_k,None)
