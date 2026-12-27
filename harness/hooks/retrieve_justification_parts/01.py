@@ -427,7 +427,7 @@ def _scratch_edit(project: Path, tool_input: dict | None) -> bool:
             resolved_cache.append(base.resolve())
         except OSError:
             continue
-    root_is_repo = (root / ".git").exists()
+    root_is_repo = any((p / ".git").exists() for p in (root, *root.parents))
     for raw in paths:
         candidate = Path(raw).expanduser()
         if not candidate.is_absolute():
@@ -439,9 +439,11 @@ def _scratch_edit(project: Path, tool_input: dict | None) -> bool:
         parts_low = [part.casefold() for part in candidate.parts]
         if ".gemini" in parts_low and "brain" in parts_low:
             continue
-        in_cache = any(candidate == cb or cb in candidate.parents for cb in resolved_cache)
-        if in_cache and not (root_is_repo and (candidate == root or root in candidate.parents)):
-            continue
+        cache_hit = next((cb for cb in resolved_cache if candidate == cb or cb in candidate.parents), None)
+        if cache_hit is not None:
+            git_under_cache = any((p / ".git").exists() for p in candidate.parents if cache_hit in p.parents)
+            if not git_under_cache and not (root_is_repo and (candidate == root or root in candidate.parents)):
+                continue
         if candidate == root or root in candidate.parents:
             return False
         if not any(candidate == base or base in candidate.parents for base in resolved_bases):

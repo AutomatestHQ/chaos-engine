@@ -48,7 +48,7 @@ def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None
   else:
    for lim,dst in((x,p),(y,t)):
     if(v>=lim if h else v<lim):dst.append(f"{k}={v:.1f}{'>='if h else'<'}{lim}");break
- r=s.get("platform_profile")
+ r=str(s.get("platform_profile")or"").lower()
  if r=="performance":t.append("platform_profile=performance")
  elif r=="balanced":a.append("advisory:platform_profile=balanced")
  if s.get("custom_fan_curve")is False:t.append("custom_fan_curve=inactive")

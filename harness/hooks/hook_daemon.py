@@ -433,12 +433,12 @@ def serve(
             try:
                 conn.settimeout(5.0)
                 data = b""
-                while len(data) < 2_097_152:
+                while len(data) <= 2_097_152:
                     piece = conn.recv(65536)
                     if not piece:
                         break
                     data += piece
-                if not data or len(data) >= 2_097_152:
+                if not data or len(data) > 2_097_152:
                     continue
                 conn.sendall(worker.handle(data.decode("utf-8")).encode("utf-8"))
             except (OSError, UnicodeDecodeError):

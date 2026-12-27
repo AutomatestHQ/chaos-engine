@@ -410,8 +410,8 @@ def test_1371_escalation_allows_chained_replan_and_teardown_blocks_edits(tmp_pat
   esc.note_edit(project, sid, "a.py")
   esc.note_verification_failure(project, sid, tool="Bash", command="pytest", target="a.py")
  for ok in (
-  'python3 .chaos-engine/tool.py architect replan --rca "net flake" && adb disconnect && pkill -f xvfb || true',
-  'cd "/my path" && git status && ls -la',
+  'python3 .chaos-engine/tool.py architect replan --rca "a;b" && adb disconnect && pkill -f xvfb || :',
+  'cd "/my path" && git status && git branch --show-current && ls -la',
   "adb shell am force-stop com.example.app",
   "systemctl --user stop chaos-terminal.service",
  ):
@@ -421,13 +421,13 @@ def test_1371_escalation_allows_chained_replan_and_teardown_blocks_edits(tmp_pat
   'python3 .chaos-engine/tool.py architect replan --rca "x" && python3 -c "open(\'a.py\',\'w\')"',
   'adb shell am force-stop "com.x; pm clear com.x"',
   'adb shell ps "x; reboot"',
-  "git diff --output=a.py",
-  "git branch -D main",
-  "find . -fprint0 a.py",
-  "rg --pre sh -e x a.py",
-  "tmux kill-server",
-  "find . -delete",
-  "adb disconnect && rm -rf /tmp/x",
+  'find . "-delete"', "find . '-delete'", "find . $'-delete'", r"find . \-delete",
+  'find . "-exec" sh "-c" "echo x" ";"', r"find . \-exec s\ed \-i s/a/b/ a.py +",
+  "git diff --output=a.py", 'git diff "--output=a.py"', r"git diff \--output=a.py",
+  "git branch -D main", 'git branch "-D" main', r"git branch \-D main",
+  "git branch new-branch", "git branch -c main evil", "git branch -C main evil", "git branch -u origin/other",
+  "find . -fprint0 a.py", "rg --pre sh -e x a.py", 'rg "--pre=sh" -e x a.py', r"rg \--pre=sh -e x a.py",
+  "tmux kill-server", "find . -delete", "adb disconnect && rm -rf /tmp/x",
  ):
   assert "architect replan" in intake.write_block("Bash", project, sid, commands=(bad,)), bad
  assert "architect replan" in intake.write_block("Write", project, sid)

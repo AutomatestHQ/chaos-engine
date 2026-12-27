@@ -98,7 +98,7 @@ BUNDLE_CAP = 9500
 # 2026-12-27 (#1368,#1328,#7197): Measured census 22137135, 46801 B slack; pruning: tests/support _wt/_rt/_mk/_TD reuse.
 # 2026-12-27 (#1366): Measured census 22165497, 18439 B slack; pruning: none (+0 B L1, Wave MSK skill curator).
 # 2026-12-27 (#1356): Measured census 22170252, 13684 B slack; pruning: reused post-#1364 design-qc rules.
-# 2026-12-27 (#1363,#1371,#1372,#1374): Measured census 22177076, 6860 B slack; pruning: tests/support dedup, +0 L1.
+# 2026-12-27 (#1363,#1371,#1372,#1374): Measured census 22180064, 3872 B slack; pruning: tests/support dedup, +0 L1.
 SIZE_CAP = 15 * 1024 * 1024 + 6304 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(

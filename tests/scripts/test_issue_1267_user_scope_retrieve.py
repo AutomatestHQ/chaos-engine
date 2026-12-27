@@ -339,6 +339,7 @@ text=True,capture_output=True,env=env_c,check=False,timeout=30,
     self.assertIsNone(rj.impact_edit_block_reason(project=home,event_name="PreToolUse",tool_name="Write",session_id="s1371",tool_input={"file_path":str(cache_file)}))
     self.assertIsNone(rj.impact_edit_block_reason(project=ws,event_name="PreToolUse",tool_name="Write",session_id="s1371",tool_input={"file_path":str(cache_file)}))
     self.assertIsNotNone(rj.impact_edit_block_reason(project=cache_repo,event_name="PreToolUse",tool_name="Write",session_id="s1371",tool_input={"file_path":str(cache_repo/"src"/"booking.py")}))
+    self.assertIsNotNone(rj.impact_edit_block_reason(project=cache_repo/"src",event_name="PreToolUse",tool_name="Write",session_id="s1371",tool_input={"file_path":str(cache_repo/"src"/"booking.py")}))
    rj.record_cross_repo(ws,clean_sib,session_id="s1371")
    rj._mark_session(clean_sib,"s1371",owe=True)
    self.assertIsNone(rj.session_retrieve_gap(ws,"s1371"))
