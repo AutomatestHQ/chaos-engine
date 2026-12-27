@@ -1014,7 +1014,7 @@ def _positional_shell_invocation(rest: list[str], cwd: Path) -> tuple[Path | Non
   if token == "--":
    index += 1
    break
-  if token in {"-o", "+o"}:
+  if token in _SHELL_ARG_OPTIONS:
    index += 2
    continue
   if token.startswith(("-", "+")) and len(token) > 1:
@@ -1402,7 +1402,10 @@ def _command_targets(
     for _kind, sub_cmd in _scan_heredoc_cmd_subs_tagged(hd.body):
      sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
      found.extend(sub_found)
-  head, rest = _head(cmd.words)
+  head, rest, wrap_chdirs = _head_with_chdirs(cmd.words)
+  if head == "$(env)":
+   raise Unsure("unverifiable env -S invocation")
+  seg_cwd, seg_cwd_computed = _apply_wrapper_chdirs(wrap_chdirs, cwd, cwd_computed)
   rest_masks = _suffix_masks(cmd.words, rest, cmd.word_masks)
   if not _is_allowed_runner_ldconfig_head(head, cmd.words):
    _refuse_computed_head(head, cmd.words, cwd=cwd, cwd_computed=cwd_computed)
@@ -1459,10 +1462,10 @@ def _command_targets(
      py_sources.extend(inherited_bodies)
    for py_src in py_sources:
     py_entries = _python_entries(py_src)
-    if py_entries and cwd_computed and _needs_computed_cwd([item for item, _follow in py_entries]):
+    if py_entries and seg_cwd_computed and _needs_computed_cwd([item for item, _follow in py_entries]):
      raise Unsure("cd to a computed path before a delete")
     if py_entries:
-     found.extend(_expand_entries(py_entries, cwd))
+     found.extend(_expand_entries(py_entries, seg_cwd))
    continue
   if head in _SCRIPT_DOT_COMMANDS:
    if any(_is_process_sub_word(word) for word in rest):
@@ -1477,9 +1480,9 @@ def _command_targets(
    )
    if operand is not None and attached and ("$" in operand or "`" in operand):
     raise Unsure("computed source path")
-   if operand is not None and cwd_computed and attached and _relative_shell_operand(operand):
+   if operand is not None and seg_cwd_computed and attached and _relative_shell_operand(operand):
     raise Unsure("computed cwd before a relative source")
-   if operand is not None and _is_stdin_script_path(operand, None if cwd_computed else cwd):
+   if operand is not None and _is_stdin_script_path(operand, None if seg_cwd_computed else seg_cwd):
     stdin_scripts = [hd.body for hd in cmd.heredocs]
     stdin_scripts.extend(cmd.here_strings)
     stdin_scripts.extend(piped_bodies)
@@ -1536,10 +1539,10 @@ def _command_targets(
     sub_found, _ = _command_targets(script, cwd, cwd_computed=cwd_computed)
     found.extend(sub_found)
    if not shell_scripts:
-    if not cwd_computed and _is_strict_noexec_shell_check(rest, rest_masks):
+    if head != "zsh" and not seg_cwd_computed and _is_strict_noexec_shell_check(rest, rest_masks):
      continue
-    if not cwd_computed:
-     pos_script, subcmd, cli_args, pos_text = _positional_shell_invocation(rest, cwd)
+    if not seg_cwd_computed:
+     pos_script, subcmd, cli_args, pos_text = _positional_shell_invocation(rest, seg_cwd)
      if pos_script is not None:
       found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=cli_args, pos_text=pos_text))
       continue
@@ -1554,12 +1557,12 @@ def _command_targets(
     found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=rest, pos_text=pos_text))
     continue
   if head == "git":
-   seg_cwd, seg_computed = _git_effective_cwd(rest, cwd, cwd_computed)
+   git_cwd, git_computed = _git_effective_cwd(rest, seg_cwd, seg_cwd_computed)
    raw = _git_clean_targets(_drop_git_options(rest, rest_masks)) or []
    if raw:
-    if seg_computed and _needs_computed_cwd([item for item, _mask in raw]):
+    if git_computed and _needs_computed_cwd([item for item, _mask in raw]):
      raise Unsure("cd to a computed path before a delete")
-    found.extend(_expand_entries([(item, False, mask) for item, mask in raw], seg_cwd))
+    found.extend(_expand_entries([(item, False, mask) for item, mask in raw], git_cwd))
    continue
   if clean_tracked and head in {"rm", "unlink", "shred"}:
    filtered_words: list[str] = []
@@ -1609,7 +1612,7 @@ def _command_targets(
    )
    continue
   found.extend(
-   _segment_targets(cmd.words, cwd, cwd_computed=cwd_computed, quote_masks=cmd.word_masks)
+   _segment_targets(cmd.words, seg_cwd, cwd_computed=seg_cwd_computed, quote_masks=cmd.word_masks)
   )
  return found, cwd
 def _brace_expansion_is_active(raw: str, quote_mask: str | None) -> bool:
