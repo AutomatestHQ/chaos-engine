@@ -19,8 +19,10 @@ def _load_governor():
 
 
 def _woff2(payload: bytes = b"\x01\x02\x03\x04\x05\x06\x07\x08", *, sfnt: int = 2048, mo: int = 0, ml: int = 0, mo_orig: int = 0, po: int = 0, pl: int = 0, decl: int | None = None) -> bytes:
-    n = 48 + len(payload)
-    return struct.pack(">IIIHHIIHHIIIII", 0x774F4632, 0x4F54544F, n if decl is None else decl, 4, 0, sfnt, min(8, len(payload)), 1, 0, mo, ml, mo_orig, po, pl) + payload
+    tdir = b"\x00\x01"  # 1 known table (cmap), origLength=1, non-transformed
+    body = tdir + payload
+    n = 48 + len(body)
+    return struct.pack(">IIIHHIIHHIIIII", 0x774F4632, 0x4F54544F, n if decl is None else decl, 1, 0, sfnt, min(8, len(payload)), 1, 0, mo, ml, mo_orig, po, pl) + body
 
 
 class VisualAbStudioGovernorTests(unittest.TestCase):
@@ -45,7 +47,13 @@ class VisualAbStudioGovernorTests(unittest.TestCase):
     def test_woff2_verifier_valid_and_bounds(self) -> None:
         blob = _woff2()
         self.assertTrue(self.gov.verify_woff2_ots_header_and_sha256(blob, expected_sha256=hashlib.sha256(blob).hexdigest())["ok"])
-        for bad in (_woff2()[:-1], _woff2(mo=0, ml=4), _woff2(po=0, pl=4), _woff2(mo=50, ml=2, mo_orig=4), _woff2(sfnt=1), _woff2(b"x" * 16)):
+        fonts = sorted((MOD_PATH.parents[3] / "docs" / "brand" / "fonts").glob("*.woff2"))
+        self.assertEqual(len(fonts), 4)
+        for fp in fonts:
+            fb = fp.read_bytes()
+            self.assertTrue(self.gov.verify_woff2_ots_header_and_sha256(fb)["ok"], fp.name)
+            self.assertFalse(self.gov.verify_woff2_ots_header_and_sha256(fb[:-1])["ok"], fp.name)
+        for bad in (_woff2()[:-1], _woff2(mo=0, ml=4), _woff2(po=0, pl=4), _woff2(mo=52, ml=2, mo_orig=4), _woff2(sfnt=1), _woff2(b"x" * 16)):
             self.assertFalse(self.gov.verify_woff2_ots_header_and_sha256(bad)["ok"])
 
     def test_hb5_glyph_check_and_spec_coverage(self) -> None:
@@ -57,6 +65,10 @@ class VisualAbStudioGovernorTests(unittest.TestCase):
         self.assertFalse(self.gov.lint_ab_pair_spec(p2)["ok"])
         p3 = self._sample_pairs(); p3[0]["option_a"]["stage_html"] = "<script>alert(1)</script>"
         self.assertFalse(self.gov.lint_ab_pair_spec(p3)["ok"])
+        for bad_st in ('<a href="&#106;avascript:alert(1)">x</a>', '<div style="color:#005596">x</div>', "<p>ChaosEngine</p>", '<img src=" https://evil.com/p.png">'):
+            pb = self._sample_pairs(); pb[0]["option_a"]["stage_html"] = bad_st
+            with self.assertRaises(ValueError, msg=bad_st):
+                self.gov.render_visual_ab_studio_html({"title": "Chaos Engine Studio", "product_line": "chaos-engine", "pairs": pb})
 
     def test_caliber_brand_isolation_and_shaft_roundtrip(self) -> None:
         self.assertEqual(len(self.gov.validate_caliber_brand_isolation("chaos-engine", ["#005596"], ["ChaosEngine"])["problems"]), 2)
@@ -87,6 +99,12 @@ class VisualAbStudioGovernorTests(unittest.TestCase):
             "<style>body{background:url(https://evil.com/bg.png)}</style>",
             "@import 'https://evil.com/c.css';",
             "<script>fetch('https://evil.com')</script>",
+            '<img src=" https://evil.com/a.png">',
+            '<img srcset="data:image/png;base64,a 1x, https://evil.com/b.png 2x">',
+            '<style>body{background:image-set("https://evil.com/a.png" 1x)}</style>',
+            '<form action="https://evil.com"></form>',
+            '<iframe srcdoc="hi"></iframe>',
+            '<img src=x onerror=alert(1)>',
             "<div style='color:#005596ff'></div>",
             "<p>ChaosEngine</p>",
         ):
