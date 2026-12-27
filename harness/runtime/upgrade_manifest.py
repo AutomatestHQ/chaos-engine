@@ -686,10 +686,17 @@ def bin_dir_on_path(bindir: Path, *, path_env: str | None = None) -> bool:
         except OSError:
             continue
     return False
-def _zdotdir(home: Path) -> Path:
+def _zdotdir_and_base(norm_home: Path) -> tuple[Path, Path]:
     import os
     raw = os.environ.get("ZDOTDIR", "").strip()
-    return _norm_abs(Path(raw)) if raw else home
+    if not raw:
+        return norm_home, norm_home
+    cand = Path(raw).expanduser()
+    if not cand.is_absolute():
+        return norm_home, norm_home
+    zdot = _norm_abs(cand)
+    base = norm_home if (zdot == norm_home or norm_home in zdot.parents) else zdot
+    return zdot, base
 def _has_symlink_ancestor(path: Path, stop_at: Path) -> bool:
     norm_p = _norm_abs(path)
     norm_stop = _norm_abs(stop_at)
@@ -700,21 +707,21 @@ def _has_symlink_ancestor(path: Path, stop_at: Path) -> bool:
     return norm_p.is_symlink() or any(p.is_symlink() for p in norm_p.parents if p != norm_stop and norm_stop in p.parents)
 def _path_rc_targets(home: Path, shell_name: str) -> list[tuple[Path, bool, Path]]:
     norm_home = _norm_abs(home)
-    zdot = _zdotdir(norm_home)
+    zdot, zdot_base = _zdotdir_and_base(norm_home)
     targets: list[tuple[Path, bool, Path]] = [(norm_home / ".profile", False, norm_home)]
     bp = norm_home / ".bash_profile"
     if not _has_symlink_ancestor(bp, norm_home) and bp.is_file():
         try:
-            if not re.search(r"^\s*(?:\.|source)\s+[^#\n]*\.profile\b", _read_regular_text(bp), re.M):
+            if not re.search(r"^\s*(?:\.|source)[^\S\n]+[^#\n]*\.profile(?=$|[\s;'\"#)&|])", _read_regular_text(bp), re.M):
                 targets.append((bp, False, norm_home))
         except (OSError, UnicodeDecodeError):
             pass
     if shell_name == "bash" or (norm_home / ".bashrc").exists():
         targets.append((norm_home / ".bashrc", False, norm_home))
     if shell_name == "zsh" or (zdot / ".zshrc").exists() or (zdot / ".zprofile").exists():
-        targets.append((zdot / ".zshrc", False, zdot))
+        targets.append((zdot / ".zshrc", False, zdot_base))
     if shell_name == "zsh" or (zdot / ".zprofile").exists():
-        targets.append((zdot / ".zprofile", False, zdot))
+        targets.append((zdot / ".zprofile", False, zdot_base))
     if shell_name == "fish" or (norm_home / ".config" / "fish").is_dir():
         targets.append((norm_home / ".config" / "fish" / "conf.d" / "chaos-engine.fish", True, norm_home))
     seen: set[Path] = set()
@@ -726,13 +733,13 @@ def _path_rc_targets(home: Path, shell_name: str) -> list[tuple[Path, bool, Path
     return out
 def _allowed_rc_map(home: Path) -> dict[Path, Path]:
     norm_home = _norm_abs(home)
-    zdot = _zdotdir(norm_home)
+    zdot, zdot_base = _zdotdir_and_base(norm_home)
     return {
         norm_home / ".profile": norm_home,
         norm_home / ".bash_profile": norm_home,
         norm_home / ".bashrc": norm_home,
-        zdot / ".zshrc": zdot,
-        zdot / ".zprofile": zdot,
+        zdot / ".zshrc": zdot_base,
+        zdot / ".zprofile": zdot_base,
         norm_home / ".config" / "fish" / "conf.d" / "chaos-engine.fish": norm_home,
     }
 def wire_user_bin_path(
@@ -779,6 +786,9 @@ def wire_user_bin_path(
             continue
         block = _render_path_block(bindir, norm_home, fish=rc_fish)
         existed = rc_path.is_file()
+        if not existed and os.path.lexists(rc_path):
+            skipped.append(str(rc_path))
+            continue
         prev_mode = 0o644
         try:
             if existed:
@@ -803,7 +813,7 @@ def wire_user_bin_path(
         prev = prior_entries.get(str(rc_path))
         recorded[str(rc_path)] = {
             "path": str(rc_path),
-            "created": bool(prev.get("created")) if prev is not None else (not existed),
+            "created": (prev.get("created") is True) if prev is not None else (not existed),
             "fish": rc_fish,
         }
     if receipt_ok and receipt_p is not None and recorded:
@@ -832,7 +842,7 @@ def remove_user_bin_path(home: Path, *, data_root: Path | None = None, os_name: 
                 if isinstance(row, dict) and row.get("path"):
                     rp = _norm_abs(Path(str(row["path"])))
                     if rp in allowed:
-                        created_map[rp] = bool(row.get("created"))
+                        created_map[rp] = (row.get("created") is True)
         except (OSError, ValueError, UnicodeDecodeError):
             pass
     cleaned: list[str] = []

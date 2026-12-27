@@ -1681,7 +1681,7 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
             "fixNext": "Run `chaosengine-harness heal` or reinstall cleanly with `--scope user`.",
         }
     if not bin_dir_on_path(data / "bin"):
-        _is_fish = Path(os.environ.get("SHELL", "")).name.casefold() == "fish"
+        _is_fish = Path(os.environ.get("SHELL", "").strip()).name.casefold() == "fish"
         if os.name == "nt":
             _hint = f'Add "{data / "bin"}" to user PATH'
         else:
