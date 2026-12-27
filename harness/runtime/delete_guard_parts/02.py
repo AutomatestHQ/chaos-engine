@@ -185,7 +185,8 @@ def _stdin_passthrough(command: _SimpleCommand) -> bool:
     """
  if command.heredocs or command.here_strings:
   return False
- head, rest = _head(command.words)
+ head, rest, _, _hf = _head_ex(command.words)
+ if _hf: return False
  if head == "tee":
   return True
  if head != "cat":
@@ -198,7 +199,8 @@ def _cat_flag_changes_script(command: _SimpleCommand) -> bool:
     A here-doc or here-string is the script text. It does not exempt ``-n``,
     ``-v``, or any other flag that rewrites those bytes.
     """
- head, rest = _head(command.words)
+ head, rest, _, _hf = _head_ex(command.words)
+ if _hf: return True
  if head != "cat":
   return False
  return any(item.startswith("-") and item not in _CAT_STDIN_FLAGS for item in rest)
@@ -236,7 +238,8 @@ def _piped_stdin_bodies(
     """
  if command.heredocs or command.here_strings:
   return None
- head, rest = _head(command.words)
+ head, rest, _, _hf = _head_ex(command.words)
+ if _hf: return [], True
  executes_stdin = False
  forwards_stdin = False
  if head in SHELLS:
@@ -1008,19 +1011,7 @@ def _read_positional_shell_script(path: Path) -> str | None:
   except OSError:
    pass
 def _positional_shell_invocation(rest: list[str], cwd: Path) -> tuple[Path | None, str, list[str], str]:
- index = 0
- while index < len(rest):
-  token = rest[index]
-  if token == "--":
-   index += 1
-   break
-  if token in {"-o", "+o"}:
-   index += 2
-   continue
-  if token.startswith(("-", "+")) and len(token) > 1:
-   index += 1
-   continue
-  break
+ index, _, _ = _scan_shell_options(rest)
  if index >= len(rest):
   return None, "", [], ""
  candidate = rest[index]
@@ -1101,8 +1092,8 @@ def _ldconfig_events_safe(text: str, depth: int = 0) -> tuple[bool, bool]:
    if not sub_ok:
     return False, False
    saw_assign = saw_assign or sub_seen
-  head_tok, rest_toks = _head(payload.words)
-  if head_tok == "eval":
+  head_tok, rest_toks, _, _hf = _head_ex(payload.words)
+  if _hf or head_tok == "eval":
    return False, False
   if head_tok == "printf" and any(a == "-v" or a.startswith("-v") for a in rest_toks):
    return False, False
@@ -1402,10 +1393,13 @@ def _command_targets(
     for _kind, sub_cmd in _scan_heredoc_cmd_subs_tagged(hd.body):
      sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
      found.extend(sub_found)
-  head, rest = _head(cmd.words)
+  head, rest, wrap_chdirs, head_failed = _head_ex(cmd.words)
+  if head_failed:
+   raise Unsure("unverifiable wrapper invocation")
+  seg_cwd, seg_cwd_computed = _apply_wrapper_chdirs(wrap_chdirs, cwd, cwd_computed)
   rest_masks = _suffix_masks(cmd.words, rest, cmd.word_masks)
   if not _is_allowed_runner_ldconfig_head(head, cmd.words):
-   _refuse_computed_head(head, cmd.words, cwd=cwd, cwd_computed=cwd_computed)
+   _refuse_computed_head(head, cmd.words, cwd=seg_cwd, cwd_computed=seg_cwd_computed)
   if clean_tracked and _apply_clean_script_assignments(cmd.words, local_vars, local_mktemp, cwd, script_path):
    continue
   if clean_tracked and head == "trap" and rest:
@@ -1417,8 +1411,8 @@ def _command_targets(
    if trap_idx < len(rest) and rest[trap_idx]:
     sub_found, _ = _command_targets(
      rest[trap_idx],
-     cwd,
-     cwd_computed=cwd_computed,
+     seg_cwd,
+     cwd_computed=seg_cwd_computed,
      clean_tracked=True,
      script_path=script_path,
      vars_map=local_vars,
@@ -1436,7 +1430,7 @@ def _command_targets(
    for item in scripts:
     if not item:
      continue
-    sub_found, _ = _command_targets(item, cwd, cwd_computed=cwd_computed)
+    sub_found, _ = _command_targets(item, seg_cwd, cwd_computed=seg_cwd_computed)
     found.extend(sub_found)
    continue
   if head in {"cd", "pushd"}:
@@ -1459,10 +1453,10 @@ def _command_targets(
      py_sources.extend(inherited_bodies)
    for py_src in py_sources:
     py_entries = _python_entries(py_src)
-    if py_entries and cwd_computed and _needs_computed_cwd([item for item, _follow in py_entries]):
+    if py_entries and seg_cwd_computed and _needs_computed_cwd([item for item, _follow in py_entries]):
      raise Unsure("cd to a computed path before a delete")
     if py_entries:
-     found.extend(_expand_entries(py_entries, cwd))
+     found.extend(_expand_entries(py_entries, seg_cwd))
    continue
   if head in _SCRIPT_DOT_COMMANDS:
    if any(_is_process_sub_word(word) for word in rest):
@@ -1477,9 +1471,9 @@ def _command_targets(
    )
    if operand is not None and attached and ("$" in operand or "`" in operand):
     raise Unsure("computed source path")
-   if operand is not None and cwd_computed and attached and _relative_shell_operand(operand):
+   if operand is not None and seg_cwd_computed and attached and _relative_shell_operand(operand):
     raise Unsure("computed cwd before a relative source")
-   if operand is not None and _is_stdin_script_path(operand, None if cwd_computed else cwd):
+   if operand is not None and _is_stdin_script_path(operand, None if seg_cwd_computed else seg_cwd):
     stdin_scripts = [hd.body for hd in cmd.heredocs]
     stdin_scripts.extend(cmd.here_strings)
     stdin_scripts.extend(piped_bodies)
@@ -1490,7 +1484,7 @@ def _command_targets(
     for script in stdin_scripts:
      if not script:
       continue
-     sub_found, _ = _command_targets(script, cwd, cwd_computed=cwd_computed)
+     sub_found, _ = _command_targets(script, seg_cwd, cwd_computed=seg_cwd_computed)
      found.extend(sub_found)
    continue
   if head in SHELLS:
@@ -1507,8 +1501,8 @@ def _command_targets(
      forward_computed = stdin_computed
     sub_found, _ = _command_targets(
      c_script,
-     cwd,
-     cwd_computed=cwd_computed,
+     seg_cwd,
+     cwd_computed=seg_cwd_computed,
      stdin_bodies=forward_bodies,
      stdin_computed=forward_computed,
     )
@@ -1516,7 +1510,7 @@ def _command_targets(
     for extra in [item.body for item in cmd.heredocs] + list(cmd.here_strings):
      if not extra:
       continue
-     sub_found, _ = _command_targets(extra, cwd, cwd_computed=cwd_computed)
+     sub_found, _ = _command_targets(extra, seg_cwd, cwd_computed=seg_cwd_computed)
      found.extend(sub_found)
     continue
    if any(_is_process_sub_word(word) for word in rest):
@@ -1533,27 +1527,34 @@ def _command_targets(
    for script in shell_scripts:
     if not script:
      continue
-    sub_found, _ = _command_targets(script, cwd, cwd_computed=cwd_computed)
+    sub_found, _ = _command_targets(script, seg_cwd, cwd_computed=seg_cwd_computed)
     found.extend(sub_found)
-   if not shell_scripts and not cwd_computed:
-    pos_script, subcmd, cli_args, pos_text = _positional_shell_invocation(rest, cwd)
-    if pos_script is not None:
-     found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=cli_args, pos_text=pos_text))
+   if not shell_scripts:
+    if wrap_chdirs and seg_cwd_computed: raise Unsure("computed wrapper cwd before shell script")
+    if head != "zsh" and not seg_cwd_computed and _is_strict_noexec_shell_check(rest, rest_masks): continue
+    if not seg_cwd_computed:
+     pos_script, subcmd, cli_args, pos_text = _positional_shell_invocation(rest, seg_cwd)
+     if pos_script is not None:
+      found.extend(_positional_shell_targets(pos_script, subcmd, seg_cwd, cwd_computed=seg_cwd_computed, cli_args=cli_args, pos_text=pos_text))
+      continue
+    if _shell_options_request_noexec(rest): raise Unsure("ambiguous -n shell invocation")
    continue
-  if head.endswith(".sh") and not cwd_computed and not cmd.heredocs and not cmd.here_strings:
+  if head.endswith(".sh") and not cmd.heredocs and not cmd.here_strings:
    raw_head = next((w for w in cmd.words if os.path.basename(w) == head), head)
-   pos_script, _, _, pos_text = _positional_shell_invocation([raw_head], cwd)
-   if pos_script is not None:
-    subcmd = next((arg for arg in rest if arg and not arg.startswith("-")), "")
-    found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=rest, pos_text=pos_text))
-    continue
+   if wrap_chdirs and seg_cwd_computed and _relative_shell_operand(raw_head): raise Unsure("computed wrapper cwd before shell script")
+   if not seg_cwd_computed:
+    pos_script, _, _, pos_text = _positional_shell_invocation([raw_head], seg_cwd)
+    if pos_script is not None:
+     subcmd = next((arg for arg in rest if arg and not arg.startswith("-")), "")
+     found.extend(_positional_shell_targets(pos_script, subcmd, seg_cwd, cwd_computed=seg_cwd_computed, cli_args=rest, pos_text=pos_text))
+     continue
   if head == "git":
-   seg_cwd, seg_computed = _git_effective_cwd(rest, cwd, cwd_computed)
+   git_cwd, git_computed = _git_effective_cwd(rest, seg_cwd, seg_cwd_computed)
    raw = _git_clean_targets(_drop_git_options(rest, rest_masks)) or []
    if raw:
-    if seg_computed and _needs_computed_cwd([item for item, _mask in raw]):
+    if git_computed and _needs_computed_cwd([item for item, _mask in raw]):
      raise Unsure("cd to a computed path before a delete")
-    found.extend(_expand_entries([(item, False, mask) for item, mask in raw], seg_cwd))
+    found.extend(_expand_entries([(item, False, mask) for item, mask in raw], git_cwd))
    continue
   if clean_tracked and head in {"rm", "unlink", "shred"}:
    filtered_words: list[str] = []

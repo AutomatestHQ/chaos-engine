@@ -781,7 +781,9 @@ def _segment_targets(
  cwd_computed: bool = False,
  quote_masks: list[str] | None = None,
 ) -> list[tuple[Path, bool]]:
- head, rest = _head(arguments)
+ head, rest, _wc, _hf = _head_ex(arguments)
+ if _hf: raise Unsure("unverifiable wrapper invocation")
+ cwd, cwd_computed = _apply_wrapper_chdirs(_wc, cwd, cwd_computed)
  rest_masks = _suffix_masks(arguments, rest, quote_masks)
  if not _is_allowed_runner_ldconfig_head(head, arguments):
   _refuse_computed_head(head, arguments)

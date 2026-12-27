@@ -700,7 +700,10 @@ def _only_delete_segments(command: str, cwd: Path) -> bool:
         if payload.cmd_subs or not payload.words:
             return False
         arguments = payload.words
-        head, rest = _head(arguments)
+        head, rest, _wc, _hf = _head_ex(arguments)
+        if _hf: return False
+        seg_cwd, seg_comp = _apply_wrapper_chdirs(_wc, cwd, False)
+        if seg_comp: return False
         if head in {"cd", "pushd"}:
             target = _cd_target(rest)
             if target == "-" or UNSURE.search(target):
@@ -711,7 +714,7 @@ def _only_delete_segments(command: str, cwd: Path) -> bool:
             script = _shell_c_script(rest)
             if script is None or payload.heredocs or payload.here_strings:
                 return False
-            if not _only_delete_segments(script, cwd):
+            if not _only_delete_segments(script, seg_cwd):
                 return False
             has_delete = True
             continue
@@ -754,7 +757,8 @@ def _delete_check_cli_args(command: str) -> list[str] | None:
         return None
     if len(segments) != 1:
         return None
-    head, rest = _head(segments[0])
+    head, rest, _, _hf = _head_ex(segments[0])
+    if _hf: return None
     if head.startswith("python"):
         idx = 0
         while idx < len(rest) and rest[idx].startswith("-"):
@@ -976,9 +980,8 @@ _GH_PREFIX_OVERRIDES = (
 )
 def _is_gh_pr_merge_no_auto(words: list[str]) -> tuple[bool, bool]:
     """Return ``(is_merge_without_auto, has_repo_override)`` for a direct ``gh ... pr merge``."""
-    head, rest = _head(words)
-    if head != "gh":
-        return False, False
+    head, rest, _, _hf = _head_ex(words)
+    if _hf or head != "gh": return False, False
     prefix_len = max(0, len(words) - len(rest) - 1)
     if any(tok.startswith(_GH_PREFIX_OVERRIDES) for tok in words[:prefix_len]):
         return False, True
@@ -1155,11 +1158,13 @@ def _git_session_cleanup_reason(command: str, cwd: Path | None) -> str:
         if is_merge:
             merge_ctx = (cur_cwd, has_repo) if (not has_repo and not cwd_computed) else None
             continue
-        head, rest = _head(payload.words)
+        head, rest, _wc, _hf = _head_ex(payload.words)
+        if _hf: return "unverifiable wrapper invocation"
         if head != "git":
             merge_ctx = None
             continue
-        seg_cwd, seg_computed = _git_effective_cwd(rest, cur_cwd, cwd_computed)
+        _gc, _gco = _apply_wrapper_chdirs(_wc, cur_cwd, cwd_computed)
+        seg_cwd, seg_computed = _git_effective_cwd(rest, _gc, _gco)
         rest_masks = _suffix_masks(payload.words, rest, payload.word_masks)
         clean_args = _drop_git_options(rest, rest_masks)
         wt_targets, forced = _git_worktree_remove_targets(clean_args)
@@ -1181,6 +1186,7 @@ def _git_session_cleanup_reason(command: str, cwd: Path | None) -> str:
                 if reason:
                     return reason
         for branch in _git_branch_force_delete_targets(clean_args):
+            if seg_computed: return "cannot verify computed git branch repo cwd"
             reason = _branch_force_delete_reason(seg_cwd, branch)
             if reason:
                 return reason
