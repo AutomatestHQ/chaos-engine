@@ -38,3 +38,4 @@ python3 addons/chaos-control-playbooks/scripts/chaos_ctl.py validate-bind --url 
 
 - `scripts/cross_device_continuity_governor.py` — Clean-room cross-device continuity SAS commit-reveal, capability matrix, dual-signed manifest, and keepalive planner.
 - `scripts/fleet_mesh_target_router.py` — Fleet mesh target router enforcing peer/slot bounds under `MAX_APPROVALS = 1`.
+- `scripts/apple_fleet_and_zeromac_ci_router.py` — Opt-in `mobile-ios` (Tier-1/Tier-2), `desktop-macos`, and Zero-Mac CI stage router (`+0 B` L1).
