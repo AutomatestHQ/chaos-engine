@@ -981,6 +981,8 @@ def session_retrieve_gap(project: Path, session_id: str) -> str | None:
                     and (rp / "install.py").is_file()
                 ):
                     continue
+            if not _cross_repo_mutated(repo_path):
+                continue
             gap = _single_project_retrieve_gap(repo_path, session_id)
             if gap:
                 return f"{gap} --repo {repo_path}"

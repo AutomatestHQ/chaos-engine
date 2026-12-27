@@ -402,3 +402,24 @@ def test_parallel_edit_enoent_and_windows_diagnostics_1219(tmp_path: Path) -> No
  assert ab.match_anti_bypass_marker("echo hi > .chaos-engine-state/reflection/s1219.patch-streak.json")
  assert ab.match_anti_bypass_marker("echo hi > x", cwd=intake_dir)
  assert ".upgrade-approved" in ab._PROTECTED_MARKERS
+def test_1371_escalation_allows_chained_replan_and_teardown_blocks_edits(tmp_path: Path) -> None:
+ esc = _load("ce_esc_1371", RUNTIME / "architect_escalation.py")
+ intake = _load("ce_intake_1371", RUNTIME / "architect_intake.py")
+ project = tmp_path / "p1371"; project.mkdir(); sid = "s1371"
+ for _ in range(2):
+  esc.note_edit(project, sid, "a.py")
+  esc.note_verification_failure(project, sid, tool="Bash", command="pytest", target="a.py")
+ for ok in (
+  'python3 .chaos-engine/tool.py architect replan --rca "net flake" && adb disconnect && pkill -f xvfb || true',
+  "git status && ls -la",
+  "systemctl --user stop chaos-terminal.service",
+ ):
+  assert intake.write_block("Bash", project, sid, commands=(ok,)) == "", ok
+ for bad in (
+  'python3 .chaos-engine/tool.py architect replan --rca "x" && sed -i "s/a/b/" a.py',
+  'python3 .chaos-engine/tool.py architect replan --rca "x" && python3 -c "open(\'a.py\',\'w\')"',
+  "find . -delete",
+  "adb disconnect && rm -rf /tmp/x",
+ ):
+  assert "architect replan" in intake.write_block("Bash", project, sid, commands=(bad,)), bad
+ assert "architect replan" in intake.write_block("Write", project, sid)

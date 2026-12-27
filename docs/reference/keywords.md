@@ -30,7 +30,7 @@ Code means a hook or parser matches the phrase. Prose means only the linked inst
 | `supersede` | Open one replacing pull request per the kanban rule. | prose | supersede | [owner](../../harness/skills/kanban/SKILL.md#L1) |
 | `tool.py entry` | Hookless bots pass a stop phrase to entry to drop companions. | code | tool.py entry stop caveman | [owner](../../harness/tool.py#L486) |
 | `work as orchestrator`, `parallelize` | Selects orchestrated mode. With parallelize, selects parallel implementers. | prose | work as orchestrator | [owner](../../harness/references/execution-workflows.md#L1) |
-| `work github`, `work-github` | Runs default max-parallel 3-PDCA GitHub delivery protocol (PO refine->kill, disjoint workstreams, 1x/2x seq review, --merge/merge_queue, RSI+Learning Session). | code | work github | [owner](../../harness/hooks/lifecycle.py#L251) |
+| `work github`, `work-github` | Runs default max-parallel 3-PDCA GitHub delivery protocol (PO refine->kill, persistent Resource Watcher step-up 2->3->4->max safe via spawn-gate, top-tier Leads + fast-high workers/reviewers, 1x/2x seq review, --merge/merge_queue, RSI+Learning Session). | code | work github | [owner](../../harness/hooks/lifecycle.py#L251) |
 
 ## Roles and workflows
 

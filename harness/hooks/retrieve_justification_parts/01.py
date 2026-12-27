@@ -403,20 +403,31 @@ def _scratch_edit(project: Path, tool_input: dict | None) -> bool:
         if env_val:
             bases.append(Path(env_val))
     bases.append(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Temp" if os.name == "nt" else Path("/tmp"))
+    cache_bases: list[Path] = []
+    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
+    if xdg_cache:
+        cache_bases.append(Path(xdg_cache).expanduser())
     home = _ce_safe_home()
     if home is not None:
+        cache_bases.append(home / ".cache")
         for rel_brain in ((".gemini", "antigravity-cli", "brain"), (".gemini", "antigravity", "brain")):
             bases.append(home.joinpath(*rel_brain))
     try:
         root = Path(project).resolve()
     except OSError:
         return False
-    resolved_bases = []
+    resolved_bases, resolved_cache = [], []
     for base in bases:
         try:
             resolved_bases.append(base.resolve())
         except OSError:
             continue
+    for base in cache_bases:
+        try:
+            resolved_cache.append(base.resolve())
+        except OSError:
+            continue
+    root_is_repo = (root / ".git").exists()
     for raw in paths:
         candidate = Path(raw).expanduser()
         if not candidate.is_absolute():
@@ -426,8 +437,10 @@ def _scratch_edit(project: Path, tool_input: dict | None) -> bool:
         except OSError:
             return False
         parts_low = [part.casefold() for part in candidate.parts]
-        in_brain_dir = ".gemini" in parts_low and "brain" in parts_low
-        if in_brain_dir:
+        if ".gemini" in parts_low and "brain" in parts_low:
+            continue
+        in_cache = any(candidate == cb or cb in candidate.parents for cb in resolved_cache)
+        if in_cache and not (root_is_repo and (candidate == root or root in candidate.parents)):
             continue
         if candidate == root or root in candidate.parents:
             return False
@@ -532,6 +545,28 @@ def _git_lines(project: Path, *args: str) -> list[str]:
     if completed.returncode != 0:
         return []
     return [line.strip() for line in completed.stdout.splitlines() if line.strip()]
+def _cross_repo_mutated(repo: Path) -> bool:
+    """True when *repo* has working-tree or staged edits outside `.chaos-engine-state/` (#1371)."""
+    if not (Path(repo) / ".git").exists():
+        return False
+    try:
+        proc = subprocess.run(  # nosec B603
+            ["git", "-C", str(repo), "-c", "core.quotepath=false", "status", "--porcelain", "--untracked-files=all"],
+            capture_output=True, text=True, check=False, timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if proc.returncode != 0:
+        return False
+    for raw in proc.stdout.splitlines():
+        if len(raw) < 4:
+            continue
+        rel = raw[3:].strip().strip('"').split(" -> ")[-1].replace("\\", "/")
+        while rel.startswith("./"):
+            rel = rel[2:]
+        if rel and rel != ".chaos-engine-state" and not rel.startswith(".chaos-engine-state/"):
+            return True
+    return False
 def branch_delta_paths(project: Path) -> set[str]:
     """Paths in the worktree, the index, or the branch delta against a base."""
     found = set(_git_lines(project, "diff", "--name-only"))

@@ -20,7 +20,7 @@ _POSIX_SHEBANGS = frozenset({"#!/bin/sh", "#!/usr/bin/env sh", "#!/usr/bin/env b
 _PM = r"(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)"
 _CW = r"(?:curl|wget)"
 _HTML_RE = re.compile(r"<!doctype|<html\b|<head\b|<body\b|<\?xml", re.I)
-_URL_RE = re.compile(r"""'(https?://[^'\s]+)'|"(https?://[^"\s]+)"|(https?://[^\s"'|)`]+)""", re.I)
+_URL_RE = re.compile(r"""'(https?://(?:''|[^'\r\n])+)'|"(https?://(?:\\.|`.|""|[^"\\`\r\n])+)"|(https?://[^\s"'|)`]+)""", re.I)
 
 
 def _find_urls(s: str) -> list[str]:
@@ -35,12 +35,17 @@ _MAX_B = 2_097_152
 
 
 def _qsplit(s: str, pipe: bool = False) -> list[str]:
-    out, buf, q, i = [], [], "", 0
-    while i < len(s):
+    out, buf, q, i, n = [], [], "", 0, len(s)
+    while i < n:
         ch = s[i]
-        if ch in ("'", '"'):
-            q = "" if q == ch else (ch if not q else q)
-        elif not q and ((pipe and ch == "|") or (not pipe and (ch == ";" or s[i : i + 2] == "&&"))):
+        if q:
+            if (q == '"' and ch in ("\\", "`") and i + 1 < n) or (ch == q and i + 1 < n and s[i + 1] == q):
+                buf.append(s[i : i + 2]); i += 2; continue
+            if ch == q:
+                q = ""
+        elif ch in ("'", '"'):
+            q = ch
+        elif (pipe and ch == "|") or (not pipe and (ch == ";" or s[i : i + 2] == "&&")):
             out.append("".join(buf)); buf = []; i += 2 if (not pipe and s[i : i + 2] == "&&") else 1; continue
         buf.append(ch); i += 1
     out.append("".join(buf))
@@ -48,29 +53,29 @@ def _qsplit(s: str, pipe: bool = False) -> list[str]:
 
 
 def _sb_urls(line: str) -> list[str]:
-    out: list[str] = []
-    pos = 0
-    while (m := _SB_HEAD_RE.search(line, pos)) is not None:
-        i, depth, q = m.end(), 1, ""
-        while i < len(line) and depth > 0:
-            ch = line[i]
-            if q:
-                if ch == q:
-                    q = ""
-            elif ch in ("'", '"'):
-                q = ch
-            elif ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth -= 1
-                if depth == 0:
-                    break
-            i += 1
-        if depth != 0:
-            break
-        if re.match(r"^\s*(?:\.content\s*)?\)", line[i + 1 :], re.I):
-            out.extend(_find_urls(line[m.start() : i + 1]))
-        pos = i + 1
+    st, mp, q, i, n = [], {}, "", 0, len(line)
+    while i < n:
+        ch = line[i]
+        if q:
+            if (q == '"' and ch == "`" and i + 1 < n) or (ch == q and i + 1 < n and line[i + 1] == q):
+                i += 2; continue
+            if ch == q:
+                q = ""
+        elif ch in ("'", '"'):
+            q = ch
+        elif ch == "(":
+            st.append(i)
+        elif ch == ")" and st:
+            mp[st.pop()] = i
+        i += 1
+    out, pos = [], 0
+    for m in _SB_HEAD_RE.finditer(line):
+        if m.start() < pos:
+            continue
+        end = mp.get(line.find("((", m.start()) + 1)
+        if end is not None and re.match(r"^\s*(?:\.content\s*)?\)", line[end + 1 :], re.I):
+            out.extend(_find_urls(line[m.start() : end + 1]))
+            pos = end + 1
     return out
 
 
@@ -94,8 +99,7 @@ def _join_continuations(text: str) -> list[tuple[int, str]]:
         buf = lines[i]
         while i + 1 < len(lines):
             bs = len(buf) - len(buf.rstrip("\\"))
-            bt_m = None if re.fullmatch(r"`{3,}", buf.strip()) else re.search(r"(?:^|\s)(`+)$", buf)
-            if (bs % 2 == 1) or (bt_m is not None and len(bt_m.group(1)) % 2 == 1):
+            if (bs % 2 == 1) or (re.search(r"(?:^|\s)`$", buf) is not None):
                 buf = buf[:-1] + " " + lines[i + 1].lstrip()
                 i += 1
             else:

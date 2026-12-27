@@ -349,7 +349,7 @@ def worker_up(path: Path) -> bool:
         if not info:
             return False
         try:
-            client = socket.create_connection(("127.0.0.1", int(info["port"])), timeout=0.05)
+            client = socket.create_connection(("127.0.0.1", int(info["port"])), timeout=0.25)
             client.close()
             return True
         except OSError:
@@ -358,7 +358,7 @@ def worker_up(path: Path) -> bool:
         return False
     try:
         client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        client.settimeout(0.05)
+        client.settimeout(0.25)
         client.connect(str(path))
         client.close()
     except OSError:
@@ -432,15 +432,20 @@ def serve(
                 conn, _addr = server.accept()
             except socket.timeout:
                 continue
-            data = b""
-            while True:
-                piece = conn.recv(65536)
-                if not piece:
-                    break
-                data += piece
-            text = data.decode("utf-8")
-            conn.sendall(worker.handle(text).encode("utf-8"))
-            conn.close()
+            try:
+                data = b""
+                while True:
+                    piece = conn.recv(65536)
+                    if not piece:
+                        break
+                    data += piece
+                if not data:
+                    continue
+                conn.sendall(worker.handle(data.decode("utf-8")).encode("utf-8"))
+            except OSError:
+                continue
+            finally:
+                conn.close()
     finally:
         server.close()
         if path.exists():

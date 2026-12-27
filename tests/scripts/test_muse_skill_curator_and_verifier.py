@@ -143,7 +143,11 @@ class TestMuseSkillCuratorAndVerifier(unittest.TestCase):
         cap = mod.compile_paste_capsule(
             title="Test /home/alice/title",
             role_lines=["Act as reviewer."],
-            workflow_steps=["Read (/home/alice/secret/file.py) and ~/notes.md and /root/.ssh/id_rsa and /var/folders/a/b and /mnt/c/x."],
+            workflow_steps=[
+                "Read (/home/alice/secret/file.py) and ~/notes.md and /root/.ssh/id_rsa and /var/folders/a/b and /mnt/c/x.",
+                r"Open C:\Users\Alice Smith\secret.txt now.",
+                r"copy C:\Users\Alice Smith\a.txt to D:\Bob Jones\b.txt",
+            ],
             constraints=["Never fabricate links."],
             output_contract=["Return JSON ledger."],
             examples=["Input -> Output"],
@@ -151,9 +155,11 @@ class TestMuseSkillCuratorAndVerifier(unittest.TestCase):
         lines = cap.splitlines()
         self.assertGreaterEqual(len(lines), 80)
         self.assertLessEqual(len(lines), 150)
-        for leaked in ("/home/alice", "~/notes.md", "/root/.ssh", "/var/folders", "/mnt/c"):
+        for leaked in ("/home/alice", "~/notes.md", "/root/.ssh", "/var/folders", "/mnt/c", "Alice Smith", "Bob Jones"):
             self.assertNotIn(leaked, cap)
         self.assertIn("(<REDACTED_PATH>)", cap)
+        self.assertIn("Open <REDACTED_PATH> now.", cap)
+        self.assertIn("copy <REDACTED_PATH> to <REDACTED_PATH>", cap)
         big = mod.compile_paste_capsule(
             title="Big",
             role_lines=["r1\nr2"] * 30,

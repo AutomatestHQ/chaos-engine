@@ -24,7 +24,7 @@ IMPERATIVE_DANGER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 _PLACEHOLDERS = ("EXAMPLE", "PLACEHOLDER", "YOUR_TOKEN", "<TOKEN>")
 _UNSUPPRESSED_FENCE = frozenset({"DESTRUCTIVE_RM", "BASE64_EXEC", "PROMPT_INJECTION"})
-_LOCAL_PATH_RE = re.compile(r"(?:~/|/home/|/Users/|/root/|/var/folders/|/mnt/[A-Za-z]/|[A-Za-z]:\\|/tmp/)[^\s),;\"']+")
+_LOCAL_PATH_RE = re.compile(r"(?:[A-Za-z]:\\(?:(?:[^\\/:*?\"<>|\r\n),;]+\\)+[^\s),;\"']*|[^\s),;\"']+)|(?:~/|/home/|/Users/|/root/|/var/folders/|/mnt/[A-Za-z]/|/tmp/)[^\s),;\"']+)")
 SUMMARY_CHAR_BUDGET_PRIMARY = 2200
 SUMMARY_CHAR_BUDGET_SECONDARY = 1375
 STALE_DAYS = 14

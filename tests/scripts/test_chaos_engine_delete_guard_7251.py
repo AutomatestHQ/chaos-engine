@@ -1413,6 +1413,8 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     ["env","-S",'GH_REPO=o/$r "gh" pr merge 1'],
     ["env","-S","GH_REPO=o/$r gh pr 'merge' 1"],
     ["env","-S","GH_REPO=o/$r (gh pr merge 1)"],
+    ["env","-S","GH_REPO=o/$r `gh` {pr} merge 1"],
+    ["env","-S","GH_REPO=o/$r ${gh} pr merge 1"],
    ):
     self.assertEqual((False,True),G._is_gh_pr_merge_no_auto(merge_cmd),str(merge_cmd))
    self.assertFalse(G._is_abs_temp_root("/tmp/foo\x00bar"))
@@ -1432,5 +1434,22 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     self.assertFalse(G._is_strict_noexec_shell_check(rejected_args),str(rejected_args))
    self.assertFalse(G._is_strict_noexec_shell_check(["-n","{+n,danger.sh}"],["00","0"*14]))
    self.assertFalse(G._is_strict_noexec_shell_check(["-n","install"],["00"]))
+ def test_1372_standalone_state(self)->None:
+  import tempfile
+  with tempfile.TemporaryDirectory() as td:
+   rem,repo=Path(td)/"r.git",Path(td)/"p"
+   run=lambda *a:subprocess.run(["git",*a],check=True,capture_output=True)
+   g=lambda *a:run("-C",str(repo),*a)
+   run("init","--bare",str(rem)); run("clone",str(rem),str(repo))
+   g("config","user.email","t@e"); g("config","user.name","t")
+   (repo/".gitignore").write_text(".chaos-engine-state/\n")
+   g("add",".gitignore"); g("commit","-m","i"); g("branch","-M","main"); g("push","-u","origin","main")
+   sd=repo/".chaos-engine-state"; sd.mkdir(); (sd/"x").write_text("{}")
+   self.assertEqual("",G._git_reason(repo,repo))
+   (repo/"o").write_text("x"); self.assertTrue(G._git_reason(repo,repo)); (repo/"o").unlink()
+   g("add","-f",".chaos-engine-state/x"); self.assertTrue(G._git_reason(repo,repo)); g("rm","--cached",".chaos-engine-state/x")
+   if os.name!="nt" and hasattr(os,"symlink"):
+    (sd/"l").symlink_to(repo); self.assertTrue(G._git_reason(repo,repo)); (sd/"l").unlink()
+   (repo/"u").write_text("1"); g("add","u"); g("commit","-m","c2"); self.assertIn("ahead",G._git_reason(repo,repo))
 if __name__=="__main__":
  unittest.main()

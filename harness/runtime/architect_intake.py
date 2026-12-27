@@ -249,8 +249,21 @@ _READ_ONLY_DIAGNOSTIC_CMD = _LazyPattern(
     r"^\s*(?:git\s+(?:status|diff|log|show|branch|rev-parse|ls-files)\b|(?:ls|pwd|rg|grep|ag|cat|head|tail|wc|which|echo|find|Get-ChildItem|Select-String|Get-Content)\b)",
     re.IGNORECASE,
 )
+_UNSAFE_SHELL_META = _LazyPattern(
+    r"\r|\n|\x00|\$\(|`|<\(|>\(|[<>]|\$\{|\$env:|@\(|%[^%\s]+%|(?<!&)&(?!&)",
+    re.IGNORECASE,
+)
+_SAFE_TEARDOWN_CMD = _LazyPattern(
+    r"^\s*(?:(?:cd(?:\s+/d)?|chdir|Set-Location(?:\s+-Path)?)\s+\S+"
+    r"|(?:kill|pkill|killall|taskkill|Stop-Process)\b"
+    r"|systemctl\s+--user\s+(?:stop|status|is-active)\b"
+    r"|tmux\s+(?:kill-session|kill-window|kill-server|ls|list-sessions)\b"
+    r"|adb\s+(?:devices|disconnect|emu\s+kill|shell\s+(?:am\s+force-stop|wm\s+(?:size|density)\s+reset|dumpsys|ps|pgrep))\b"
+    r"|(?:pgrep|ps|ss|lsof|free|df|uname|date|stat|true|:)\b)",
+    re.IGNORECASE,
+)
 _SHELL_MUTATION_MARKER = _LazyPattern(
-    r"(?:>>?|\b(?:rm|mv|cp|tee|touch|mkdir|chmod|chown|sed\s+-i|git\s+(?:add|commit|push|merge|rebase|reset|checkout|switch|clean)|apply_patch)\b)",
+    r"(?:>>?|\b(?:rm|mv|cp|tee|touch|mkdir|chmod|chown|sed\s+-i|git\s+(?:add|commit|push|merge|rebase|reset|checkout|switch|clean)|apply_patch)\b|\s-(?:delete|exec|execdir|ok|okdir|fprint|fprintf|fls)\b)",
     re.IGNORECASE,
 )
 _SUBAGENT_READONLY_ROLE = _LazyPattern(
@@ -595,21 +608,22 @@ def _architect_diagnostic_command(command: str, *, allow_upgrade: bool = False) 
     if any(ch in text for ch in ("\r", "\n", "\x00")):
         return False
     visible = _strip_safe_double_quotes(text)
-    if visible is None:
-        return False
-    if _SHELL_MUTATION_MARKER.search(visible):
+    if visible is None or _SHELL_MUTATION_MARKER.search(visible):
         return False
     if _REFLECTION_RECEIPT.match(visible):
         return True
-    if _SHELL_COMPOSITION.search(visible):
+    if _UNSAFE_SHELL_META.search(visible):
         return False
-    if _ARCHITECT_ALLOWED_CMD.match(visible):
-        return True
-    if allow_upgrade and _ARCHITECT_UPGRADE_CMD.match(visible):
-        return True
-    if _READ_ONLY_DIAGNOSTIC_CMD.match(visible):
-        return True
-    return False
+    segs = [s.strip() for s in re.split(r"&&|\|\||[;|]", visible) if s.strip()]
+    if not segs:
+        return False
+    return all(
+        _ARCHITECT_ALLOWED_CMD.match(s)
+        or (allow_upgrade and _ARCHITECT_UPGRADE_CMD.match(s))
+        or _READ_ONLY_DIAGNOSTIC_CMD.match(s)
+        or _SAFE_TEARDOWN_CMD.match(s)
+        for s in segs
+    )
 _SUBAGENT_NEGATED_EDIT = _LazyPattern(
     r"\b(?:do not|don't|does not|never)\s+"
     r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create)\b",

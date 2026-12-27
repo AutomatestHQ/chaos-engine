@@ -323,5 +323,29 @@ text=True,capture_output=True,env=env_c,check=False,timeout=30,
    _write_user_receipt(user_dir, {"graphify": f"  {real_g}  "})
    with mock.patch.dict(os.environ,env,clear=False),mock.patch.object(stores,"_is_windows_platform",return_value=True):
     self.assertEqual(str(real_g_exe.resolve()),stores._receipt_tool("graphify",proj))
+ def test_1371_cache_write_and_unmutated_cross_repo_exempt(self)->None:
+  """#1371: ~/.cache writes skip Graphify receipt in $HOME; unmutated crossRepos skip Stop block."""
+  rj=_load("ce_1371_rj",HARNESS/"hooks"/"retrieve_justification.py")
+  with _TD()as td:
+   home=Path(td)/"home"
+   cache_file=home/".cache"/"web-qa-wave.json"
+   _mk(cache_file.parent)
+   ws=home/"ws"; _init_repo(ws)
+   clean_sib=home/"clean-sib"; _init_repo(clean_sib)
+   dirty_sib=home/"dirty-sib"; _init_repo(dirty_sib)
+   _wt(dirty_sib/"app.py","x=1\n")
+   cache_repo=home/".cache"/"real-repo"; _init_repo(cache_repo)
+   with mock.patch.object(rj,"_ce_safe_home",return_value=home):
+    self.assertIsNone(rj.impact_edit_block_reason(project=home,event_name="PreToolUse",tool_name="Write",session_id="s1371",tool_input={"file_path":str(cache_file)}))
+    self.assertIsNone(rj.impact_edit_block_reason(project=ws,event_name="PreToolUse",tool_name="Write",session_id="s1371",tool_input={"file_path":str(cache_file)}))
+    self.assertIsNotNone(rj.impact_edit_block_reason(project=cache_repo,event_name="PreToolUse",tool_name="Write",session_id="s1371",tool_input={"file_path":str(cache_repo/"src"/"booking.py")}))
+   rj.record_cross_repo(ws,clean_sib,session_id="s1371")
+   rj._mark_session(clean_sib,"s1371",owe=True)
+   self.assertIsNone(rj.session_retrieve_gap(ws,"s1371"))
+   rj.record_cross_repo(ws,dirty_sib,session_id="s1371")
+   rj._mark_session(dirty_sib,"s1371",owe=True)
+   gap=rj.session_retrieve_gap(ws,"s1371")
+   self.assertIsNotNone(gap)
+   self.assertIn(str(dirty_sib.resolve()),gap or "")
 if __name__=="__main__":
  unittest.main()
