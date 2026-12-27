@@ -616,7 +616,8 @@ def _read_regular_text_and_mode(path: Path) -> tuple[str, int]:
         os.close(fd)
 def _read_regular_text(path: Path) -> str:
     return _read_regular_text_and_mode(path)[0]
-_RC_TMP_NONCE = itertools.count() if "itertools" in globals() else __import__("itertools").count()
+import itertools
+_RC_TMP_NONCE = itertools.count()
 def _write_rc_text(path: Path, text: str, *, mode: int | None = None) -> None:
     import os, threading
     from runtime import atomic_io
