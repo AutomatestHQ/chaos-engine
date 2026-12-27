@@ -10,62 +10,62 @@ from scripts.ci import validate_chaos_engine_readme as readme_owner
 from tests.scripts.test_validate_chaos_engine_readme import _copy_repo
 AGGREGATE = ROOT / "docs/evidence/decision-quality-calibration.aggregate.json"
 class DecisionQualityReadmeEvidenceTest(unittest.TestCase):
-    def test_renderer_uses_aggregate_values_without_zero_filling_unavailable(self):
-        evidence = json.loads(_rt(AGGREGATE))
-        render = getattr(readme_owner, "render_omniroute_evidence", None)
-        self.assertTrue(callable(render))
-        block = render(ROOT)
-        metrics = evidence["metrics"]
-        gate = evidence["comparison"]["gateVerdict"]
-        self.assertIn("directional walking skeleton", block.casefold())
-        self.assertIn(str(evidence["trialAccounting"]["observed"]), block)
-        self.assertIn(str(gate["verdict"]), block)
-        self.assertIn(str(metrics["control"]["tokens"]), block)
-        self.assertIn(str(metrics["chaos-engine"]["tokens"]), block)
-        self.assertIn(str(metrics["control"]["latency_seconds"]), block)
-        self.assertIn(str(metrics["chaos-engine"]["latency_seconds"]), block)
-        self.assertIn("UNAVAILABLE", block)
-        self.assertIn("decision-quality-calibration.aggregate.json", block)
-        self.assertIn("decision-quality-report.md", block)
-        self.assertRegex(block, r"\|\s*`cost_usd`\s*\|\s*UNAVAILABLE\s*\|\s*UNAVAILABLE\s*\|")
-        self.assertRegex(block, r"\|\s*`external_run_minutes`\s*\|\s*UNAVAILABLE\s*\|\s*UNAVAILABLE\s*\|", )
-    def test_repository_readme_evidence_matches_renderer_and_write_is_idempotent(self):
-        write_generated = getattr(readme_owner, "write_generated", None)
-        self.assertTrue(callable(write_generated))
-        self.assertEqual([], readme_owner.validate(ROOT))
-        with _TD() as temporary:
-            root = Path(temporary)
-            _copy_repo(root)
-            readme = root / "docs/source-inventory.md"
-            original = _rt(readme)
-            start = "<!-- evidence:omniroute-calibration:start -->"
-            end = "<!-- evidence:omniroute-calibration:end -->"
-            self.assertEqual(1, original.count(start))
-            self.assertEqual(1, original.count(end))
-            before, rest = original.split(start, 1)
-            _, after = rest.split(end, 1)
-            _wt(readme, f"{before}{start}\n| Metric | control | chaos-engine |\n| --- | --- | --- |\n| `tokens` | 1 | 2 |\n{end}{after}")
-            errors = readme_owner.validate(root)
-            self.assertTrue(any("omniroute-calibration" in error for error in errors), errors, )
-            write_generated(root)
-            self.assertEqual([], readme_owner.validate(root))
-            after_first = _rt(readme)
-            write_generated(root)
-            self.assertEqual(after_first, _rt(readme))
-            expected = readme_owner.render_omniroute_evidence(root)
-            actual = after_first.split(start, 1)[1].split(end, 1)[0].strip()
-            self.assertEqual(expected, actual)
-    def test_root_temp_directory_is_left_out_of_the_readme_copy(self):
-        """A live repo-root tmp directory must not be copied. Nested tmp names stay."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as root_tmp, tempfile.TemporaryDirectory(dir=ROOT / "tests", prefix="tmp") as nested_tmp:
-            root_name = Path(root_tmp).name
-            nested_name = Path(nested_tmp).name
-            self.assertTrue(root_name.startswith("tmp"), root_name)
-            self.assertTrue(nested_name.startswith("tmp"), nested_name)
-            with _TD() as temporary:
-                root = Path(temporary)
-                _copy_repo(root)
-                self.assertTrue((root / "tests" / nested_name).is_dir(), nested_name)
-                self.assertFalse((root / root_name).exists(), root_name)
+ def test_renderer_uses_aggregate_values_without_zero_filling_unavailable(self):
+  evidence = json.loads(_rt(AGGREGATE))
+  render = getattr(readme_owner, "render_omniroute_evidence", None)
+  self.assertTrue(callable(render))
+  block = render(ROOT)
+  metrics = evidence["metrics"]
+  gate = evidence["comparison"]["gateVerdict"]
+  self.assertIn("directional walking skeleton", block.casefold())
+  self.assertIn(str(evidence["trialAccounting"]["observed"]), block)
+  self.assertIn(str(gate["verdict"]), block)
+  self.assertIn(str(metrics["control"]["tokens"]), block)
+  self.assertIn(str(metrics["chaos-engine"]["tokens"]), block)
+  self.assertIn(str(metrics["control"]["latency_seconds"]), block)
+  self.assertIn(str(metrics["chaos-engine"]["latency_seconds"]), block)
+  self.assertIn("UNAVAILABLE", block)
+  self.assertIn("decision-quality-calibration.aggregate.json", block)
+  self.assertIn("decision-quality-report.md", block)
+  self.assertRegex(block, r"\|\s*`cost_usd`\s*\|\s*UNAVAILABLE\s*\|\s*UNAVAILABLE\s*\|")
+  self.assertRegex(block, r"\|\s*`external_run_minutes`\s*\|\s*UNAVAILABLE\s*\|\s*UNAVAILABLE\s*\|", )
+ def test_repository_readme_evidence_matches_renderer_and_write_is_idempotent(self):
+  write_generated = getattr(readme_owner, "write_generated", None)
+  self.assertTrue(callable(write_generated))
+  self.assertEqual([], readme_owner.validate(ROOT))
+  with _TD() as temporary:
+   root = Path(temporary)
+   _copy_repo(root)
+   readme = root / "docs/source-inventory.md"
+   original = _rt(readme)
+   start = "<!-- evidence:omniroute-calibration:start -->"
+   end = "<!-- evidence:omniroute-calibration:end -->"
+   self.assertEqual(1, original.count(start))
+   self.assertEqual(1, original.count(end))
+   before, rest = original.split(start, 1)
+   _, after = rest.split(end, 1)
+   _wt(readme, f"{before}{start}\n| Metric | control | chaos-engine |\n| --- | --- | --- |\n| `tokens` | 1 | 2 |\n{end}{after}")
+   errors = readme_owner.validate(root)
+   self.assertTrue(any("omniroute-calibration" in error for error in errors), errors, )
+   write_generated(root)
+   self.assertEqual([], readme_owner.validate(root))
+   after_first = _rt(readme)
+   write_generated(root)
+   self.assertEqual(after_first, _rt(readme))
+   expected = readme_owner.render_omniroute_evidence(root)
+   actual = after_first.split(start, 1)[1].split(end, 1)[0].strip()
+   self.assertEqual(expected, actual)
+ def test_root_temp_directory_is_left_out_of_the_readme_copy(self):
+  """A live repo-root tmp directory must not be copied. Nested tmp names stay."""
+  with tempfile.TemporaryDirectory(dir=ROOT) as root_tmp, tempfile.TemporaryDirectory(dir=ROOT / "tests", prefix="tmp") as nested_tmp:
+   root_name = Path(root_tmp).name
+   nested_name = Path(nested_tmp).name
+   self.assertTrue(root_name.startswith("tmp"), root_name)
+   self.assertTrue(nested_name.startswith("tmp"), nested_name)
+   with _TD() as temporary:
+    root = Path(temporary)
+    _copy_repo(root)
+    self.assertTrue((root / "tests" / nested_name).is_dir(), nested_name)
+    self.assertFalse((root / root_name).exists(), root_name)
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

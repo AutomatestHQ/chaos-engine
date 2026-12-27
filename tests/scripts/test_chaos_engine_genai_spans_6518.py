@@ -8,56 +8,56 @@ import pathlib
 import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 class GenAISpansTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.mod = load(runtime_root(ROOT) / "genai_spans.py", "ce_genai_6518")
-    def _project(self, tmp: str) -> pathlib.Path:
-        project = pathlib.Path(tmp)
-        (project / ".chaos-engine").mkdir()
-        _wt(project / ".chaos-engine" / "install.py", "# probe\n")
-        return project
-    def _cli(self, argv: list[str]):
-        buffer = io.StringIO()
-        with contextlib.redirect_stdout(buffer):
-            code = self.mod.main(argv)
-        self.assertEqual(code, 0)
-        return json.loads(buffer.getvalue())
-    def test_reference_and_permanent_rule(self):
-        refs = references_root(ROOT)
-        text = _rt(refs / "harness-learn.md")
-        self.assertIn("gen-ai-agent-spans", text)
-        self.assertIn("reg-genai-spans-6518", text)
-        permanent = _rt(refs / "permanent-rules.md")
-        self.assertIn("harness-learn.md#opentelemetry-genai-agent-spans", permanent)
-    def test_emit_links_a_tool_span_to_the_agent_span(self):
-        with _TD() as tmp:
-            project = self._project(tmp)
-            base = ["--project", str(project)]
-            manifest = str(ROOT / "evals/harness-suite/manifest.json")
-            closed = pathlib.Path(tmp) / "closed.json"
-            _wt(closed, '{"tasks": []}\n')
-            with self.assertRaises(ValueError):
-                self.mod.emit_span(self.mod.INVOKE_AGENT, "local", agent="runner", project=project, eval_manifest=closed, )
-            agent = self._cli(["emit", "--operation", self.mod.INVOKE_AGENT, "--provider", "local", "--agent", "runner", "--eval-manifest", manifest, *base, ])
-            self.assertEqual(agent["kind"], self.mod.SPAN_KIND)
-            self.assertEqual(agent["name"], f"{self.mod.INVOKE_AGENT} runner")
-            self.assertEqual(agent["attributes"][self.mod.ATTR_OPERATION], self.mod.INVOKE_AGENT)
-            self.assertEqual(agent["attributes"][self.mod.ATTR_PROVIDER], "local")
-            self.assertEqual(len(agent["traceId"]), 32)
-            self.assertEqual(len(agent["spanId"]), 16)
-            with self.assertRaises(ValueError):
-                self.mod.emit_span(self.mod.EXECUTE_TOOL, "local", tool="suite", project=project, eval_manifest=pathlib.Path(manifest), )
-            tool = self._cli(["emit", "--operation", self.mod.EXECUTE_TOOL, "--provider", "local", "--tool", "suite", "--parent", agent["spanId"], "--eval-manifest", manifest, *base, ])
-            self.assertEqual(tool["parentSpanId"], agent["spanId"])
-            self.assertEqual(tool["name"], f"{self.mod.EXECUTE_TOOL} suite")
-            self.assertEqual(tool["attributes"][self.mod.ATTR_TOOL], "suite")
-            report = self._cli(["summary", *base])
-            self.assertEqual(report["spanCount"], 2)
-            self.assertEqual(report["byOperation"][self.mod.INVOKE_AGENT], 1)
-            self.assertEqual(report["byOperation"][self.mod.EXECUTE_TOOL], 1)
-            self.assertEqual(report["status"], "healthy")
-    def test_private_provider_is_refused(self):
-        with _TD() as tmp:
-            project = self._project(tmp)
-            with self.assertRaises(ValueError):
-                self.mod.emit_span(self.mod.INVOKE_AGENT, "api_key.abcdefghijklmnop", agent="runner", project=project, eval_manifest=ROOT / "evals/harness-suite/manifest.json", )
+ @classmethod
+ def setUpClass(cls):
+  cls.mod = load(runtime_root(ROOT) / "genai_spans.py", "ce_genai_6518")
+ def _project(self, tmp: str) -> pathlib.Path:
+  project = pathlib.Path(tmp)
+  (project / ".chaos-engine").mkdir()
+  _wt(project / ".chaos-engine" / "install.py", "# probe\n")
+  return project
+ def _cli(self, argv: list[str]):
+  buffer = io.StringIO()
+  with contextlib.redirect_stdout(buffer):
+   code = self.mod.main(argv)
+  self.assertEqual(code, 0)
+  return json.loads(buffer.getvalue())
+ def test_reference_and_permanent_rule(self):
+  refs = references_root(ROOT)
+  text = _rt(refs / "harness-learn.md")
+  self.assertIn("gen-ai-agent-spans", text)
+  self.assertIn("reg-genai-spans-6518", text)
+  permanent = _rt(refs / "permanent-rules.md")
+  self.assertIn("harness-learn.md#opentelemetry-genai-agent-spans", permanent)
+ def test_emit_links_a_tool_span_to_the_agent_span(self):
+  with _TD() as tmp:
+   project = self._project(tmp)
+   base = ["--project", str(project)]
+   manifest = str(ROOT / "evals/harness-suite/manifest.json")
+   closed = pathlib.Path(tmp) / "closed.json"
+   _wt(closed, '{"tasks": []}\n')
+   with self.assertRaises(ValueError):
+    self.mod.emit_span(self.mod.INVOKE_AGENT, "local", agent="runner", project=project, eval_manifest=closed, )
+   agent = self._cli(["emit", "--operation", self.mod.INVOKE_AGENT, "--provider", "local", "--agent", "runner", "--eval-manifest", manifest, *base, ])
+   self.assertEqual(agent["kind"], self.mod.SPAN_KIND)
+   self.assertEqual(agent["name"], f"{self.mod.INVOKE_AGENT} runner")
+   self.assertEqual(agent["attributes"][self.mod.ATTR_OPERATION], self.mod.INVOKE_AGENT)
+   self.assertEqual(agent["attributes"][self.mod.ATTR_PROVIDER], "local")
+   self.assertEqual(len(agent["traceId"]), 32)
+   self.assertEqual(len(agent["spanId"]), 16)
+   with self.assertRaises(ValueError):
+    self.mod.emit_span(self.mod.EXECUTE_TOOL, "local", tool="suite", project=project, eval_manifest=pathlib.Path(manifest), )
+   tool = self._cli(["emit", "--operation", self.mod.EXECUTE_TOOL, "--provider", "local", "--tool", "suite", "--parent", agent["spanId"], "--eval-manifest", manifest, *base, ])
+   self.assertEqual(tool["parentSpanId"], agent["spanId"])
+   self.assertEqual(tool["name"], f"{self.mod.EXECUTE_TOOL} suite")
+   self.assertEqual(tool["attributes"][self.mod.ATTR_TOOL], "suite")
+   report = self._cli(["summary", *base])
+   self.assertEqual(report["spanCount"], 2)
+   self.assertEqual(report["byOperation"][self.mod.INVOKE_AGENT], 1)
+   self.assertEqual(report["byOperation"][self.mod.EXECUTE_TOOL], 1)
+   self.assertEqual(report["status"], "healthy")
+ def test_private_provider_is_refused(self):
+  with _TD() as tmp:
+   project = self._project(tmp)
+   with self.assertRaises(ValueError):
+    self.mod.emit_span(self.mod.INVOKE_AGENT, "api_key.abcdefghijklmnop", agent="runner", project=project, eval_manifest=ROOT / "evals/harness-suite/manifest.json", )

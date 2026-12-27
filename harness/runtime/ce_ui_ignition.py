@@ -196,3 +196,93 @@ def osc94_progress(percent: int | None = None, *, state: int = 1) -> str:
 def render_sync_frame(text: str, *, caps: DisplayCaps | None = None, stream=None) -> None:
     out = sys.stdout if stream is None else stream
     out.write(f"{SYNC_BEGIN}{text}{SYNC_END}" if caps and caps.sync_output else text); out.flush()
+
+
+COCKPIT_STAGES: tuple[tuple[str, str], ...] = (
+    ("preflight", "Preflight"),
+    ("source", "Source"),
+    ("install", "Install"),
+    ("verify", "Verify"),
+)
+_STAGE_KEYWORDS: tuple[tuple[int, tuple[str, ...]], ...] = (
+    (3, ("verify", "doctor", "clean", "finalize", "roll back")),
+    (1, ("resolve", "download", "fetch", "source")),
+    (0, ("check", "preflight", "backup", "plan")),
+    (2, ("install", "write", "activate", "overlay", "hook", "shim", "addon", "depend", "python")),
+)
+
+
+def map_operation_to_cockpit_stage(operation: str) -> int:
+    """Map an installer operation name to one of the 4 Caliber v2.0 cockpit stages (0..3)."""
+    low = (operation or "").strip().casefold()
+    for idx, keys in _STAGE_KEYWORDS:
+        if any(k in low for k in keys):
+            return idx
+    return 2
+
+
+def _ver_key(ver: str) -> tuple[int, ...] | None:
+    parts = ver.strip().split(".")
+    return tuple(int(p) for p in parts) if parts and all(p.isascii() and p.isdigit() for p in parts) else None
+
+
+def format_version_transition(old_version: str = "", new_version: str = "") -> str:
+    """Format explicit Upgrade / Downgrade / Already up to date / Install version transition text."""
+    old_v, new_v = (old_version or "").strip(), (new_version or "").strip()
+    if old_v and new_v:
+        if old_v == new_v:
+            return f"Already up to date ({new_v})"
+        ok_o, ok_n = _ver_key(old_v), _ver_key(new_v)
+        verb = "Downgrade" if (ok_o is not None and ok_n is not None and ok_n < ok_o) else "Upgrade"
+        return f"{verb} {old_v} -> {new_v}"
+    if new_v:
+        return f"Install {new_v}"
+    return f"Installed {old_v}" if old_v else ""
+
+
+def clamp_notice_lines(text: str, *, cols: int = 80) -> list[str]:
+    """Word-boundary wrap notice text to min(cols - 1, 76) preserving URLs on their own line."""
+    width = max(19, min(int(_finite_num(cols, lo=20.0, hi=500.0)) - 1, 76))
+    lines: list[str] = []
+    for raw in (text or "").splitlines():
+        words = raw.split()
+        if not words:
+            lines.append("")
+            continue
+        cur = ""
+        for word in words:
+            if word.startswith(("https://", "http://")):
+                if cur:
+                    lines.append(cur)
+                    cur = ""
+                lines.append(word)
+                continue
+            cand = f"{cur} {word}" if cur else word
+            if len(cand) <= width or not cur:
+                cur = cand
+            else:
+                lines.append(cur)
+                cur = word
+        if cur:
+            lines.append(cur)
+    return lines
+
+
+def render_cockpit_summary(
+    stages_done: int,
+    *,
+    current_stage: int = 0,
+    transition: str = "",
+    cols: int = 80,
+    unicode: bool = True,
+) -> list[str]:
+    """Render compact 4-stage Caliber v2.0 cockpit summary clamped for mobile portrait."""
+    total = len(COCKPIT_STAGES)
+    done = max(0, min(total, int(_finite_num(stages_done, lo=0.0, hi=float(total)))))
+    cur = max(0, min(total - 1, int(_finite_num(current_stage, lo=0.0, hi=float(total - 1)))))
+    sep = " · " if unicode else " | "
+    bar = ("█" * done + "░" * (total - done)) if unicode else ("#" * done + "-" * (total - done))
+    stage_label = f"Stage {min(cur + 1, total)}/{total}{sep}{COCKPIT_STAGES[cur][1]} [{bar}]"
+    header = f"Chaos Engine{sep}{transition}" if transition else "Chaos Engine"
+    out = clamp_notice_lines(header, cols=cols) + clamp_notice_lines(stage_label, cols=cols)
+    return out

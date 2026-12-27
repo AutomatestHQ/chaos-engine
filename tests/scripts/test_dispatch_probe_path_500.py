@@ -14,85 +14,85 @@ ensure_import_path(ROOT)
 _SKILLS_ROOT = skills_root(ROOT)
 _DISPATCH_PATH = _SKILLS_ROOT / "local-agency/scripts/dispatch.py"
 def _load_dispatch() -> ModuleType:
-    mod = load_mod('dispatch', _DISPATCH_PATH, register=False)
-    return mod
+ mod = load_mod('dispatch', _DISPATCH_PATH, register=False)
+ return mod
 class _ModelsHandler(http.server.BaseHTTPRequestHandler):
-    """Return a minimal /v1/models response."""
-    def do_GET(self):  # noqa: N802
-        if self.path == "/v1/models":
-            body = b'{"data": [{"id": "qwen-coder"}]}'
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        else:
-            self.send_response(404)
-            self.end_headers()
-    def log_message(self, fmt, *args):  # noqa: N802
-        pass  # silence logging
+ """Return a minimal /v1/models response."""
+ def do_GET(self):  # noqa: N802
+  if self.path == "/v1/models":
+   body = b'{"data": [{"id": "qwen-coder"}]}'
+   self.send_response(200)
+   self.send_header("Content-Type", "application/json")
+   self.send_header("Content-Length", str(len(body)))
+   self.end_headers()
+   self.wfile.write(body)
+  else:
+   self.send_response(404)
+   self.end_headers()
+ def log_message(self, fmt, *args):  # noqa: N802
+  pass  # silence logging
 class TestProbeHelpersImportCleanly(unittest.TestCase):
-    """Verify the three probe helpers load and expose expected attributes."""
-    def test_local_openai_probe_exposes_probe_backend(self):
-        dispatch = _load_dispatch()
-        loc = dispatch.local_openai_probe()
-        self.assertTrue(hasattr(loc, "probe_backend"), "local_openai_probe must expose probe_backend")
-    def test_freetoken_probe_exposes_probe(self):
-        dispatch = _load_dispatch()
-        ft = dispatch.freetoken_probe()
-        self.assertTrue(hasattr(ft, "probe"), "freetoken_probe must expose probe")
-    def test_colibri_probe_exposes_probe(self):
-        dispatch = _load_dispatch()
-        coli = dispatch.colibri_probe()
-        self.assertTrue(hasattr(coli, "probe"), "colibri_probe must expose probe")
-    def test_require_rog_freetoken_probe_path_exists(self):
-        """Verify the new probe path in require_rog_freetoken resolves correctly."""
-        req_path = _SKILLS_ROOT / "local-agency/scripts/require_rog_freetoken.py"
-        self.assertTrue(req_path.is_file(), f"{req_path} must exist")
-        spec = importlib.util.spec_from_file_location("require_rog_freetoken", req_path)
-        self.assertIsNotNone(spec)
-        self.assertIsNotNone(spec.loader)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        test_url = "http://127.0.0.1:1/v1/models"
-        mod.FREETOKEN_MODELS_URL = test_url
-        probe_check = (skills_root(ROOT) / "local-runtimes/scripts/freetoken/probe.py").is_file()
-        self.assertTrue(probe_check, "local-runtimes/scripts/freetoken/probe.py must exist")
-        state = mod._probe_freetoken_state()
-        self.assertIn(state, ["ABSENT", "UNHEALTHY", "READY"])
+ """Verify the three probe helpers load and expose expected attributes."""
+ def test_local_openai_probe_exposes_probe_backend(self):
+  dispatch = _load_dispatch()
+  loc = dispatch.local_openai_probe()
+  self.assertTrue(hasattr(loc, "probe_backend"), "local_openai_probe must expose probe_backend")
+ def test_freetoken_probe_exposes_probe(self):
+  dispatch = _load_dispatch()
+  ft = dispatch.freetoken_probe()
+  self.assertTrue(hasattr(ft, "probe"), "freetoken_probe must expose probe")
+ def test_colibri_probe_exposes_probe(self):
+  dispatch = _load_dispatch()
+  coli = dispatch.colibri_probe()
+  self.assertTrue(hasattr(coli, "probe"), "colibri_probe must expose probe")
+ def test_require_rog_freetoken_probe_path_exists(self):
+  """Verify the new probe path in require_rog_freetoken resolves correctly."""
+  req_path = _SKILLS_ROOT / "local-agency/scripts/require_rog_freetoken.py"
+  self.assertTrue(req_path.is_file(), f"{req_path} must exist")
+  spec = importlib.util.spec_from_file_location("require_rog_freetoken", req_path)
+  self.assertIsNotNone(spec)
+  self.assertIsNotNone(spec.loader)
+  mod = importlib.util.module_from_spec(spec)
+  spec.loader.exec_module(mod)
+  test_url = "http://127.0.0.1:1/v1/models"
+  mod.FREETOKEN_MODELS_URL = test_url
+  probe_check = (skills_root(ROOT) / "local-runtimes/scripts/freetoken/probe.py").is_file()
+  self.assertTrue(probe_check, "local-runtimes/scripts/freetoken/probe.py must exist")
+  state = mod._probe_freetoken_state()
+  self.assertIn(state, ["ABSENT", "UNHEALTHY", "READY"])
 class TestPreferLlamacppProbesLoopbackServer(unittest.TestCase):
-    """End-to-end: ephemeral server -> local_openai_probe -> resolve_local."""
-    def setUp(self):
-        self.server = socketserver.TCPServer(("127.0.0.1", 0), _ModelsHandler)
-        self.port = self.server.socket.getsockname()[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-    def tearDown(self):
-        self.server.shutdown()
-        self.server.server_close()
-    def test_prefer_llamacpp_probes_loopback_server(self):
-        dispatch = _load_dispatch()
-        loc = dispatch.local_openai_probe()
-        llamacpp_backend = loc.BACKENDS["llamacpp"]
-        orig_default_url = llamacpp_backend["default_url"]
-        patched_base = f"http://127.0.0.1:{self.port}/v1"
-        patched_models = f"http://127.0.0.1:{self.port}/v1/models"
-        llamacpp_backend["default_url"] = patched_models
-        orig_openai_base = dispatch.OPENAI_COMPAT_BASES["llamacpp"]
-        dispatch.OPENAI_COMPAT_BASES["llamacpp"] = patched_base
-        real_probe_runtime = dispatch.probe_runtime
-        def fake_probe_runtime(rt):
-            if rt == "llamacpp":
-                return real_probe_runtime(rt)
-            return {"runtime": rt, "state": "ABSENT", "openai_base_url": "http://127.0.0.1:1/v1", "models": [], "provider_id": rt, }
-        with patch.object(dispatch, "probe_runtime", side_effect=fake_probe_runtime):
-            with patch.object(dispatch, "local_openai_probe", return_value=loc):
-                payload = dispatch.resolve_local(prefer="llamacpp")
-        llamacpp_backend["default_url"] = orig_default_url
-        dispatch.OPENAI_COMPAT_BASES["llamacpp"] = orig_openai_base
-        self.assertEqual(payload["state"], "READY")
-        self.assertIsNotNone(payload.get("chosen"))
-        self.assertEqual(payload["chosen"]["runtime"], "llamacpp")
-        self.assertEqual(payload["chosen"]["model"], "qwen-coder")
+ """End-to-end: ephemeral server -> local_openai_probe -> resolve_local."""
+ def setUp(self):
+  self.server = socketserver.TCPServer(("127.0.0.1", 0), _ModelsHandler)
+  self.port = self.server.socket.getsockname()[1]
+  self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+  self.thread.start()
+ def tearDown(self):
+  self.server.shutdown()
+  self.server.server_close()
+ def test_prefer_llamacpp_probes_loopback_server(self):
+  dispatch = _load_dispatch()
+  loc = dispatch.local_openai_probe()
+  llamacpp_backend = loc.BACKENDS["llamacpp"]
+  orig_default_url = llamacpp_backend["default_url"]
+  patched_base = f"http://127.0.0.1:{self.port}/v1"
+  patched_models = f"http://127.0.0.1:{self.port}/v1/models"
+  llamacpp_backend["default_url"] = patched_models
+  orig_openai_base = dispatch.OPENAI_COMPAT_BASES["llamacpp"]
+  dispatch.OPENAI_COMPAT_BASES["llamacpp"] = patched_base
+  real_probe_runtime = dispatch.probe_runtime
+  def fake_probe_runtime(rt):
+   if rt == "llamacpp":
+    return real_probe_runtime(rt)
+   return {"runtime": rt, "state": "ABSENT", "openai_base_url": "http://127.0.0.1:1/v1", "models": [], "provider_id": rt, }
+  with patch.object(dispatch, "probe_runtime", side_effect=fake_probe_runtime):
+   with patch.object(dispatch, "local_openai_probe", return_value=loc):
+    payload = dispatch.resolve_local(prefer="llamacpp")
+  llamacpp_backend["default_url"] = orig_default_url
+  dispatch.OPENAI_COMPAT_BASES["llamacpp"] = orig_openai_base
+  self.assertEqual(payload["state"], "READY")
+  self.assertIsNotNone(payload.get("chosen"))
+  self.assertEqual(payload["chosen"]["runtime"], "llamacpp")
+  self.assertEqual(payload["chosen"]["model"], "qwen-coder")
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

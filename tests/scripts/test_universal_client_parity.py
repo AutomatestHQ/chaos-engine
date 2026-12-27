@@ -12,93 +12,93 @@ _UNDOTTED_SKILL = re.compile(r"(?<!\.)chaos-engine/skills/chaos-engine/SKILL\.md
 _LEGACY_SKILL_SHIMS = (".agents/skills/chaos-engine/SKILL.md", ".claude/skills/chaos-engine/SKILL.md", ".github/skills/chaos-engine/SKILL.md", "plugins/chaos-engine/skills/chaos-engine/SKILL.md", )
 def load(name: str): return load_mod(name, HOSTS, register=False)
 class UniversalClientParityTests(unittest.TestCase):
-    def setUp(self):
-        self.runtime_state = _TD()
-        self.runtime_environment = mock.patch.dict(
-            os.environ,
-            {"LOCALAPPDATA": self.runtime_state.name, "XDG_DATA_HOME": self.runtime_state.name, "CHAOSENGINE_JAVA": "", "CHAOSENGINE_MAVEN_TOOLS_MCP_JAR": "", "JAVA_HOME": "", },
-            clear=False,
-        )
-        self.runtime_environment.start()
-    def tearDown(self):
-        self.runtime_environment.stop()
-        self.runtime_state.cleanup()
-    def _project(self, temporary: str) -> Path:
-        project = Path(temporary) / "consumer"
-        project.joinpath(".chaos-engine/skills/chaos-engine").mkdir(parents=True)
-        _wt(project.joinpath(".chaos-engine/skills/chaos-engine/SKILL.md"), "# ChaosEngine\n")
-        _wt(project.joinpath(".chaos-engine/identity.md"), "# Identity\n")
-        return project
-    def test_entry_paths_name_the_universal_baseline(self):
-        module = load("chaos_engine_universal_entries")
-        self.assertEqual(("AGENTS.md", ".agents/skills/chaos-engine/SKILL.md", ".chaos-engine/skills/chaos-engine/SKILL.md", ), module.UNIVERSAL_ENTRY_PATHS, )
-        self.assertEqual(module.UNIVERSAL_ENTRY_PATHS, module.universal_entry_paths())
-    def test_fresh_install_without_named_cli_writes_the_universal_baseline(self):
-        module = load("chaos_engine_universal_install")
-        with _TD() as temporary:
-            project = self._project(temporary)
-            with mock.patch.object(module.shutil, "which", return_value=None), mock.patch.object(module, "sync_grok_user_lean_config", return_value={"status": "skipped"}):
-                module.install(project, core_commit="1" * 40)
-            agents = _rt(project.joinpath("AGENTS.md"))
-            shim = _rt(project.joinpath(".agents/skills/chaos-engine/SKILL.md"))
-            self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", agents)
-            self.assertIn(".chaos-engine/identity.md", agents)
-            self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", shim)
-            self.assertIsNone(_UNDOTTED_SKILL.search(agents))
-            self.assertIsNone(_UNDOTTED_SKILL.search(shim))
-            self.assertNotIn("py -3", shim)
-            self.assertNotIn("python3", shim)
-            self.assertFalse((project / ".gemini/skills/chaos-engine/SKILL.md").is_file())
-            for relative in module.universal_entry_paths():
-                self.assertTrue((project / relative).is_file(), relative)
-            self.assertEqual("healthy", module.verify(project, core_commit="1" * 40)["status"])
-            self.assertEqual([], module.competing_policy_errors(project))
-    def test_upgrade_rewrites_legacy_source_tree_pointers_and_keeps_user_prose(self):
-        module = load("chaos_engine_universal_upgrade")
-        prose = "Team rule: keep the public API stable.\n"
-        with _TD() as temporary:
-            project = self._project(temporary)
-            with mock.patch.object(module, "sync_grok_user_lean_config", return_value={"status": "skipped"}):
-                module.install(project, core_commit="1" * 40)
-                agents_path = project / "AGENTS.md"
-                legacy = _rt(agents_path).replace(".chaos-engine/", "chaos-engine/")
-                _wt(agents_path, prose + legacy)
-                for relative in _LEGACY_SKILL_SHIMS:
-                    path = project / relative
-                    _wt(path, _rt(path).replace(".chaos-engine/", "chaos-engine/"))
-                module.install(project, core_commit="2" * 40)
-            text = _rt(agents_path)
-            outside = text.split(module.END, 1)[-1]
-            self.assertIn(prose.strip(), outside)
-            self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", text)
-            self.assertIn(".chaos-engine/identity.md", text)
-            self.assertIsNone(_UNDOTTED_SKILL.search(text))
-            shim = _rt(project.joinpath(".agents/skills/chaos-engine/SKILL.md"))
-            self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", shim)
-            self.assertIsNone(_UNDOTTED_SKILL.search(shim))
-            self.assertEqual("healthy", module.verify(project, core_commit="2" * 40)["status"])
-            self.assertEqual([], module.competing_policy_errors(project))
-    def test_merge_rewrites_a_source_tree_marker_and_leaves_foreign_markers(self):
-        module = load("chaos_engine_universal_marker")
-        module.consume_merge_handoffs()
-        legacy = ("Owner rule stays.\n" "<!-- CHAOSENGINE:START -->\n" "Follow `chaos-engine/skills/chaos-engine/SKILL.md` and `chaos-engine/identity.md`.\n" "<!-- CHAOSENGINE:END -->\n")
-        merged = module.merge_instruction(legacy.encode(), module.agents_md_block(), relative="AGENTS.md", ).decode()
-        self.assertIn("Owner rule stays.", merged)
-        self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", merged)
-        self.assertIsNone(_UNDOTTED_SKILL.search(merged))
-        self.assertNotIn("Follow `chaos-engine/skills/chaos-engine/SKILL.md`", merged)
-        self.assertEqual([], module.consume_merge_handoffs())
-        foreign = ("<!-- CHAOSENGINE:START -->\n" "This is my own note.\n" "<!-- CHAOSENGINE:END -->\n")
-        self.assertEqual(foreign.encode(), module.merge_instruction(foreign.encode(), module.agents_md_block(), relative="AGENTS.md"), )
-        self.assertTrue(module.consume_merge_handoffs())
-    def test_foreign_skill_bytes_still_raise_host_adapter_drift(self):
-        module = load("chaos_engine_universal_foreign_skill")
-        with _TD() as temporary:
-            project = self._project(temporary)
-            with mock.patch.object(module, "sync_grok_user_lean_config", return_value={"status": "skipped"}):
-                module.install(project, core_commit="1" * 40)
-                _wt(project.joinpath(".agents/skills/chaos-engine/SKILL.md"), "user owned skill\n")
-                with self.assertRaisesRegex(ValueError, "host adapter drift detected"):
-                    module.install(project, core_commit="2" * 40)
+ def setUp(self):
+  self.runtime_state = _TD()
+  self.runtime_environment = mock.patch.dict(
+   os.environ,
+   {"LOCALAPPDATA": self.runtime_state.name, "XDG_DATA_HOME": self.runtime_state.name, "CHAOSENGINE_JAVA": "", "CHAOSENGINE_MAVEN_TOOLS_MCP_JAR": "", "JAVA_HOME": "", },
+   clear=False,
+  )
+  self.runtime_environment.start()
+ def tearDown(self):
+  self.runtime_environment.stop()
+  self.runtime_state.cleanup()
+ def _project(self, temporary: str) -> Path:
+  project = Path(temporary) / "consumer"
+  project.joinpath(".chaos-engine/skills/chaos-engine").mkdir(parents=True)
+  _wt(project.joinpath(".chaos-engine/skills/chaos-engine/SKILL.md"), "# ChaosEngine\n")
+  _wt(project.joinpath(".chaos-engine/identity.md"), "# Identity\n")
+  return project
+ def test_entry_paths_name_the_universal_baseline(self):
+  module = load("chaos_engine_universal_entries")
+  self.assertEqual(("AGENTS.md", ".agents/skills/chaos-engine/SKILL.md", ".chaos-engine/skills/chaos-engine/SKILL.md", ), module.UNIVERSAL_ENTRY_PATHS, )
+  self.assertEqual(module.UNIVERSAL_ENTRY_PATHS, module.universal_entry_paths())
+ def test_fresh_install_without_named_cli_writes_the_universal_baseline(self):
+  module = load("chaos_engine_universal_install")
+  with _TD() as temporary:
+   project = self._project(temporary)
+   with mock.patch.object(module.shutil, "which", return_value=None), mock.patch.object(module, "sync_grok_user_lean_config", return_value={"status": "skipped"}):
+    module.install(project, core_commit="1" * 40)
+   agents = _rt(project.joinpath("AGENTS.md"))
+   shim = _rt(project.joinpath(".agents/skills/chaos-engine/SKILL.md"))
+   self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", agents)
+   self.assertIn(".chaos-engine/identity.md", agents)
+   self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", shim)
+   self.assertIsNone(_UNDOTTED_SKILL.search(agents))
+   self.assertIsNone(_UNDOTTED_SKILL.search(shim))
+   self.assertNotIn("py -3", shim)
+   self.assertNotIn("python3", shim)
+   self.assertFalse((project / ".gemini/skills/chaos-engine/SKILL.md").is_file())
+   for relative in module.universal_entry_paths():
+    self.assertTrue((project / relative).is_file(), relative)
+   self.assertEqual("healthy", module.verify(project, core_commit="1" * 40)["status"])
+   self.assertEqual([], module.competing_policy_errors(project))
+ def test_upgrade_rewrites_legacy_source_tree_pointers_and_keeps_user_prose(self):
+  module = load("chaos_engine_universal_upgrade")
+  prose = "Team rule: keep the public API stable.\n"
+  with _TD() as temporary:
+   project = self._project(temporary)
+   with mock.patch.object(module, "sync_grok_user_lean_config", return_value={"status": "skipped"}):
+    module.install(project, core_commit="1" * 40)
+    agents_path = project / "AGENTS.md"
+    legacy = _rt(agents_path).replace(".chaos-engine/", "chaos-engine/")
+    _wt(agents_path, prose + legacy)
+    for relative in _LEGACY_SKILL_SHIMS:
+     path = project / relative
+     _wt(path, _rt(path).replace(".chaos-engine/", "chaos-engine/"))
+    module.install(project, core_commit="2" * 40)
+   text = _rt(agents_path)
+   outside = text.split(module.END, 1)[-1]
+   self.assertIn(prose.strip(), outside)
+   self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", text)
+   self.assertIn(".chaos-engine/identity.md", text)
+   self.assertIsNone(_UNDOTTED_SKILL.search(text))
+   shim = _rt(project.joinpath(".agents/skills/chaos-engine/SKILL.md"))
+   self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", shim)
+   self.assertIsNone(_UNDOTTED_SKILL.search(shim))
+   self.assertEqual("healthy", module.verify(project, core_commit="2" * 40)["status"])
+   self.assertEqual([], module.competing_policy_errors(project))
+ def test_merge_rewrites_a_source_tree_marker_and_leaves_foreign_markers(self):
+  module = load("chaos_engine_universal_marker")
+  module.consume_merge_handoffs()
+  legacy = ("Owner rule stays.\n" "<!-- CHAOSENGINE:START -->\n" "Follow `chaos-engine/skills/chaos-engine/SKILL.md` and `chaos-engine/identity.md`.\n" "<!-- CHAOSENGINE:END -->\n")
+  merged = module.merge_instruction(legacy.encode(), module.agents_md_block(), relative="AGENTS.md", ).decode()
+  self.assertIn("Owner rule stays.", merged)
+  self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", merged)
+  self.assertIsNone(_UNDOTTED_SKILL.search(merged))
+  self.assertNotIn("Follow `chaos-engine/skills/chaos-engine/SKILL.md`", merged)
+  self.assertEqual([], module.consume_merge_handoffs())
+  foreign = ("<!-- CHAOSENGINE:START -->\n" "This is my own note.\n" "<!-- CHAOSENGINE:END -->\n")
+  self.assertEqual(foreign.encode(), module.merge_instruction(foreign.encode(), module.agents_md_block(), relative="AGENTS.md"), )
+  self.assertTrue(module.consume_merge_handoffs())
+ def test_foreign_skill_bytes_still_raise_host_adapter_drift(self):
+  module = load("chaos_engine_universal_foreign_skill")
+  with _TD() as temporary:
+   project = self._project(temporary)
+   with mock.patch.object(module, "sync_grok_user_lean_config", return_value={"status": "skipped"}):
+    module.install(project, core_commit="1" * 40)
+    _wt(project.joinpath(".agents/skills/chaos-engine/SKILL.md"), "user owned skill\n")
+    with self.assertRaisesRegex(ValueError, "host adapter drift detected"):
+     module.install(project, core_commit="2" * 40)
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

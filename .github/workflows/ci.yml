@@ -157,10 +157,14 @@ jobs:
         run: python3 scripts/ci/check_thin_router.py
 
       - name: Docs drift
-        run: python3 scripts/ci/docs_drift.py --all
+        run: |
+          python3 scripts/ci/docs_drift.py --all
+          python3 scripts/ci/verify_advertised_install_commands.py README.md llms.txt docs
 
       - name: Skill-doc contract
-        run: python3 scripts/ci/overlay_pre_push.py --skill-doc
+        run: |
+          python3 scripts/ci/overlay_pre_push.py --skill-doc
+          python3 scripts/ci/check_bot_compat.py
 
       - name: Skill OS portability
         run: python3 scripts/ci/validate_skill_os_portability.py --check

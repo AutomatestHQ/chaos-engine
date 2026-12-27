@@ -405,6 +405,35 @@ def cmd_wellknown(args: argparse.Namespace) -> int:
     out = Path(args.output); out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
   return _emit({"ok": True, "schema": doc["$schema"], "count": len(doc["skills"]), "output": str(args.output or "")})
+def cmd_export_bot(args: argparse.Namespace) -> int:
+  from runtime import skill_bot_compat, skill_lint
+  proj = _proj(args.root)
+  cand = Path(args.slug)
+  if cand.exists() or cand.is_symlink():
+    if skill_bot_compat._is_link_or_junction(cand) or skill_bot_compat._is_link_or_junction(cand / "SKILL.md"):
+      return _emit({"ok": False, "error": f"refusing symlinked skill path: {args.slug}"}, EXIT_FAIL)
+    sdir = cand if cand.is_dir() and (cand / "SKILL.md").is_file() else None
+  else:
+    if not skill_lint._SLUG.fullmatch(args.slug):
+      return _emit({"ok": False, "error": f"invalid skill slug: {args.slug}"}, EXIT_FAIL)
+    sdir = _find_skill(proj, args.slug)
+  if sdir is None:
+    return _emit({"ok": False, "error": f"skill not found: {args.slug}"}, EXIT_FAIL)
+  if skill_bot_compat._is_link_or_junction(sdir) or skill_bot_compat._is_link_or_junction(sdir / "SKILL.md"):
+    return _emit({"ok": False, "error": f"refusing symlinked skill path: {sdir}"}, EXIT_FAIL)
+  resolved = sdir.resolve()
+  vals, _, _, _ = skill_lint.parse_frontmatter_strict((sdir / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
+  fm_slug = vals.get("name", "").strip() or resolved.name
+  alias = args.alias or skill_bot_compat.DEFAULT_EXPORT_ALIASES.get(fm_slug) or skill_bot_compat.DEFAULT_EXPORT_ALIASES.get(resolved.name)
+  reserved = set(skill_bot_compat.DEFAULT_RESERVED_NAMES) | set(args.reserved or ())
+  try:
+    prov = skill_bot_compat.export_bot_skill(
+      sdir, Path(args.dest), source_repo=args.source_repo, commit_sha=args.commit,
+      alias=alias, enforce_lint=not args.no_lint, reserved_names=reserved,
+    )
+  except ValueError as exc:
+    return _emit({"ok": False, "error": str(exc)}, EXIT_FAIL)
+  return _emit({"ok": True, "provenance": prov})
 def main(argv: list[str] | None = None) -> int:
   ap = argparse.ArgumentParser(prog="chaos-engine tool skill")
   ap.add_argument("--root", type=Path, default=None)
@@ -420,6 +449,7 @@ def main(argv: list[str] | None = None) -> int:
   p = sub.add_parser("find"); p.add_argument("query", nargs="+"); p.add_argument("--limit", type=int, default=8); p.set_defaults(func=cmd_find)
   p = sub.add_parser("lock"); p.add_argument("--verify", action="store_true"); p.add_argument("--lock-file", default="skills-lock.json"); p.add_argument("--source", default="local"); p.add_argument("--source-type", default="local"); p.add_argument("--commit", default=""); p.set_defaults(func=cmd_lock)
   p = sub.add_parser("well-known"); p.add_argument("--output", default=""); p.set_defaults(func=cmd_wellknown)
+  p = sub.add_parser("export-bot"); p.add_argument("slug"); p.add_argument("--dest", required=True); p.add_argument("--alias", default=None); p.add_argument("--source-repo", default="AutomatestHQ/chaos-engine"); p.add_argument("--commit", default="HEAD"); p.add_argument("--reserved", nargs="*", default=[]); p.add_argument("--no-lint", action="store_true"); p.set_defaults(func=cmd_export_bot)
   ns = ap.parse_args(argv)
   return int(ns.func(ns))
 if __name__ == "__main__": raise SystemExit(main())

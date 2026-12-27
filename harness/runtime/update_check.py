@@ -167,7 +167,8 @@ def format_update_offer(status: str, installed: str = "") -> str:
     current_note = f" (current {installed})" if installed else ""
     return (
         f"Chaos Engine update available: {remote}{current_note}. "
-        "Run `chaos-engine upgrade`, `chaosengine-harness upgrade`, `tool.py upgrade`, or `curl -fsSL https://docs.automatest.org/install | sh` "
+        "Run `chaos-engine upgrade`, `chaosengine-harness upgrade`, `tool.py upgrade`, or "
+        "`curl -fsSL https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install | sh` "
         "to update (auto-apply is opt-in only)."
     )
 def daily_update_check_once(
@@ -192,7 +193,7 @@ def daily_update_check_once(
                 return "skipped"
         except (OSError, UnicodeError, json.JSONDecodeError):
             pass
-    active_fetcher = fetcher if fetcher is not None else (lambda: _default_fetcher(timeout=timeout_seconds))
+    active_fetcher = fetcher if fetcher is not None else (lambda: _default_fetcher(timeout=timeout_seconds, include_meta=True))
     status = session_start_update_check(
         fetcher=active_fetcher,
         installed_version=installed_version,

@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import ensure_import_path, installer_entry, installer_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 SOURCE = runtime_root(ROOT) / "ce_ui.py"
+HIDPI_SOURCE = runtime_root(ROOT) / "ce_ui_hidpi.py"
 TARGET = installer_entry(ROOT, "bootstrap.py")
 PART0 = installer_root(ROOT) / "bootstrap_parts" / "00.py"
 START = "# >>> generated: ce_ui\n"
@@ -44,6 +45,8 @@ def _targets(target: Path | None) -> tuple[Path, ...]:
     return (TARGET, PART0) if PART0.is_file() else (TARGET,)
 
 def matches(target: Path | None = None, source: Path | None = None) -> bool:
+    if target is None and not HIDPI_SOURCE.is_file():
+        return False
     payload = payload_text(source)
     for item in _targets(target):
         original = item.read_text(encoding="utf-8")

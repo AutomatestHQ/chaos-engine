@@ -6,6 +6,8 @@ from typing import Any
 from runtime import client_name_scrub, skill_lint, win_fs
 _ALLOWED_TOP_DIRS = frozenset({"scripts", "references", "assets"})
 _ASSET_MAP_DIRS = frozenset({"templates", "schemas", "rules", "brand"})
+DEFAULT_RESERVED_NAMES = frozenset({"job-search"})
+DEFAULT_EXPORT_ALIASES = {"job-search": "job-search-pipeline"}
 _SKIP = frozenset({".git", "__pycache__", ".DS_Store", ".pytest_cache", ".chaos-engine-state"})
 _EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 _BAD_END_RE = re.compile(r"(?:,\s*and\.|\band\.|\bor\.|\bwith\.|\bfor\.|\bto\.|,|\.{3})$", re.I)
@@ -60,8 +62,9 @@ def _is_redirect_only_pointer(body: str, vals: dict[str, str]) -> bool:
     return 0 < len(lines) <= 4 and len(body.encode("utf-8")) <= 600 and bool(_REDIRECT_RE.search(body))
 def _link_escapes_skill(sdir: Path, doc_path: Path, target: str) -> bool:
     norm = target.replace("\\", "/")
-    if norm.startswith(("http://", "https://", "mailto:", "tel:", "chaos://", "#")): return False
-    if norm.startswith(("file://", "/", "//")) or re.match(r"^[A-Za-z]:/", norm): return True
+    low = norm.casefold()
+    if low.startswith(("http://", "https://", "mailto:", "tel:", "chaos://", "#")): return False
+    if low.startswith(("file://", "/", "//")) or re.match(r"^[A-Za-z]:/", norm): return True
     return not (doc_path.parent / norm).resolve().is_relative_to(sdir)
 def lint_bot_compat(
     skill_dir: Path, *, reserved_names: frozenset[str] | set[str] = frozenset(),
@@ -226,3 +229,66 @@ def export_bot_skill(
     except BaseException:
         if stage.exists(): win_fs.safe_rmtree(stage)
         raise
+
+
+def check_store_drift(skill_dir: Path) -> dict[str, Any]:
+    """Detect dual canonical/remapped paths, diverged duplicates, leftover .tmp/.stage/.bak & symlinks (BOT-11)."""
+    raw_dir = Path(skill_dir)
+    if _is_link_or_junction(raw_dir):
+        return {"ok": False, "path": str(raw_dir), "duplicates": [], "tmp_files": [], "symlinks": [str(raw_dir)], "error": "symlinked skill_dir"}
+    sdir = raw_dir.resolve()
+    if not sdir.is_dir():
+        return {"ok": False, "path": str(sdir), "duplicates": [], "tmp_files": [], "symlinks": [], "error": "not a directory"}
+    symlinks: list[str] = []
+    tmp_files: list[str] = []
+    rel_map: dict[str, Path] = {}
+    for root, dirs, files_in in os.walk(sdir, followlinks=False):
+        kept_dirs: list[str] = []
+        for d in sorted(dirs):
+            if d in _SKIP: continue
+            dp = Path(root) / d
+            rel_d = dp.relative_to(sdir).as_posix()
+            if _is_link_or_junction(dp):
+                symlinks.append(rel_d); continue
+            if ".stage." in d or ".bak." in d:
+                tmp_files.append(rel_d); continue
+            kept_dirs.append(d)
+        dirs[:] = kept_dirs
+        for fn in sorted(files_in):
+            if fn in _SKIP or fn.endswith(".pyc"): continue
+            fp = Path(root) / fn
+            rel_f = fp.relative_to(sdir).as_posix()
+            if _is_link_or_junction(fp):
+                symlinks.append(rel_f); continue
+            if fp.is_file():
+                rel_map[rel_f] = fp
+    ci_map: dict[str, list[tuple[str, Path]]] = {}
+    for rel, fp in sorted(rel_map.items()):
+        ci_map.setdefault(rel.casefold(), []).append((rel, fp))
+    duplicates: list[dict[str, Any]] = []
+    for entries in ci_map.values():
+        if len(entries) > 1:
+            base_rel, base_fp = entries[0]
+            b0 = base_fp.read_bytes()
+            for alt_rel, alt_fp in entries[1:]:
+                b1 = alt_fp.read_bytes()
+                duplicates.append({"legacy_path": alt_rel, "canonical_path": base_rel, "status": "identical" if b0 == b1 else "diverged", "legacy_bytes": len(b1), "canonical_bytes": len(b0)})
+    for rel, fp in sorted(rel_map.items()):
+        if rel.endswith(".tmp") or ".tmp." in fp.name:
+            tmp_files.append(rel)
+            continue
+        if rel == "SKILL.md":
+            continue
+        canon = _canonical_export_rel(rel)
+        hits = ci_map.get(canon.casefold())
+        if canon.casefold() != rel.casefold() and hits:
+            canon_rel, canon_fp = hits[0]
+            b1, b2 = fp.read_bytes(), canon_fp.read_bytes()
+            duplicates.append({
+                "legacy_path": rel,
+                "canonical_path": canon_rel,
+                "status": "identical" if b1 == b2 else "diverged",
+                "legacy_bytes": len(b1),
+                "canonical_bytes": len(b2),
+            })
+    return {"ok": not duplicates and not tmp_files and not symlinks, "path": str(sdir), "duplicates": duplicates, "tmp_files": tmp_files, "symlinks": symlinks}

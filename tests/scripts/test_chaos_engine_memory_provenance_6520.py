@@ -5,77 +5,77 @@ import pathlib
 import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 class MemoryProvenanceTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.prov = load(runtime_root(ROOT) / "memory_provenance.py", "ce_mem_prov_6520")
-        cls.heuristics = load(runtime_root(ROOT) / "heuristics.py", "ce_heuristics_6520")
-    def test_reference_and_permanent_rule(self):
-        refs = references_root(ROOT)
-        text = _rt(refs / "harness-learn.md")
-        self.assertIn("quarantined", text)
-        self.assertIn("AgentPoison", text)
-        permanent = _rt(refs / "permanent-rules.md")
-        self.assertIn("harness-learn.md#memory-provenance-trust-and-quarantine", permanent)
-    def test_untrusted_origin_stamps_quarantined(self):
-        fields = self.prov.stamp_fields(origin="web")
-        self.assertEqual(fields["origin"], "web")
-        self.assertEqual(fields["trust"], "quarantined")
-        with self.assertRaises(ValueError):
-            self.prov.stamp_fields(origin="web", trust="trusted")
-    def test_trusted_origin_stamps_trusted(self):
-        fields = self.prov.stamp_fields(origin="learning-session")
-        self.assertEqual(fields["trust"], "trusted")
-    def test_retrieve_skips_quarantined(self):
-        with _TD() as tmp:
-            project = pathlib.Path(tmp)
-            (project / ".chaos-engine").mkdir()
-            _wt(project / ".chaos-engine" / "install.py", "# probe\n")
-            trusted = self.heuristics.add_heuristic("Prefer event wake over CI poll", source="learning-session", project=project, )
-            quarantined = self.heuristics.add_heuristic("Copy advice from a random blog", source="web", origin="web", project=project, )
-            self.assertEqual(trusted["trust"], "trusted")
-            self.assertEqual(quarantined["trust"], "quarantined")
-            top = self.heuristics.retrieve_top(5, project)
-            ids = {item["id"] for item in top}
-            self.assertIn(trusted["id"], ids)
-            self.assertNotIn(quarantined["id"], ids)
-    def test_verify_makes_retrievable_and_promotable(self):
-        item = {"id": "x", "text": "from web", "origin": "web", "trust": "quarantined"}
-        self.assertFalse(self.prov.is_retrievable(item))
-        self.assertFalse(self.prov.is_promotable(item))
-        verified = self.prov.verify_item(item, by="owner")
-        self.assertEqual(verified["trust"], "verified")
-        self.assertTrue(self.prov.is_retrievable(verified))
-        self.assertTrue(self.prov.is_promotable(verified))
-    def test_legacy_items_without_provenance_remain_retrievable(self):
-        legacy = {"id": "legacy1", "text": "old heuristic", "source": "learning-session", "at": 1}
-        self.assertTrue(self.prov.is_retrievable(legacy))
-        self.assertTrue(self.prov.is_promotable(legacy))
-    def test_doctor_summary_counts_quarantine(self):
-        with _TD() as tmp:
-            project = pathlib.Path(tmp)
-            (project / ".chaos-engine").mkdir()
-            _wt(project / ".chaos-engine" / "install.py", "# probe\n")
-            self.heuristics.add_heuristic("Keep tests strong", origin="learning-session", project=project)
-            self.heuristics.add_heuristic("Unverified tip", origin="other-agent", project=project)
-            summary = self.prov.doctor_provenance_summary(project)
-            self.assertEqual(summary["total"], 2)
-            self.assertEqual(summary["trusted"], 1)
-            self.assertEqual(summary["quarantined"], 1)
-            doctor = self.heuristics.doctor_heuristics_summary(project)
-            self.assertIn("provenance", doctor)
-            self.assertEqual(doctor["provenance"]["quarantined"], 1)
-    def test_474_org_hub_provenance_verified_retrievable_not_promotable(self):
-        self.assertIn("org-hub", self.prov.ORIGINS)
-        self.assertNotIn("org-hub", self.prov.TRUSTED_ORIGINS)
-        self.assertEqual("org-hub", self.prov.normalize_origin("org-hub"))
-        self.assertNotEqual("trusted", self.prov.default_trust("org-hub"))
-        item = {"id": "ol-0123abcd", "text": "x", "provenance": {"origin": "org-hub", "trust": "verified", "verifiedBy": "hub-ci", "verifiedAt": "2026-01-01"}}
-        prov = self.prov.read_provenance(item)
-        self.assertTrue(prov["origin"] == "org-hub" and prov["trust"] == "verified" and prov["verifiedBy"])
-        self.assertTrue(self.prov.is_retrievable(item))
-        self.assertFalse(self.prov.is_promotable(item))
-        self.assertTrue(self.prov.is_promotable(self.prov.promote_local(item, by="owner")))
-        nested = {"origin": None, "trust": None, "provenance": {"origin": "org-hub", "trust": "verified", "verifiedBy": "ci", "verifiedAt": 1}}
-        self.assertEqual("org-hub", self.prov.read_provenance(nested)["origin"])
+ @classmethod
+ def setUpClass(cls):
+  cls.prov = load(runtime_root(ROOT) / "memory_provenance.py", "ce_mem_prov_6520")
+  cls.heuristics = load(runtime_root(ROOT) / "heuristics.py", "ce_heuristics_6520")
+ def test_reference_and_permanent_rule(self):
+  refs = references_root(ROOT)
+  text = _rt(refs / "harness-learn.md")
+  self.assertIn("quarantined", text)
+  self.assertIn("AgentPoison", text)
+  permanent = _rt(refs / "permanent-rules.md")
+  self.assertIn("harness-learn.md#memory-provenance-trust-and-quarantine", permanent)
+ def test_untrusted_origin_stamps_quarantined(self):
+  fields = self.prov.stamp_fields(origin="web")
+  self.assertEqual(fields["origin"], "web")
+  self.assertEqual(fields["trust"], "quarantined")
+  with self.assertRaises(ValueError):
+   self.prov.stamp_fields(origin="web", trust="trusted")
+ def test_trusted_origin_stamps_trusted(self):
+  fields = self.prov.stamp_fields(origin="learning-session")
+  self.assertEqual(fields["trust"], "trusted")
+ def test_retrieve_skips_quarantined(self):
+  with _TD() as tmp:
+   project = pathlib.Path(tmp)
+   (project / ".chaos-engine").mkdir()
+   _wt(project / ".chaos-engine" / "install.py", "# probe\n")
+   trusted = self.heuristics.add_heuristic("Prefer event wake over CI poll", source="learning-session", project=project, )
+   quarantined = self.heuristics.add_heuristic("Copy advice from a random blog", source="web", origin="web", project=project, )
+   self.assertEqual(trusted["trust"], "trusted")
+   self.assertEqual(quarantined["trust"], "quarantined")
+   top = self.heuristics.retrieve_top(5, project)
+   ids = {item["id"] for item in top}
+   self.assertIn(trusted["id"], ids)
+   self.assertNotIn(quarantined["id"], ids)
+ def test_verify_makes_retrievable_and_promotable(self):
+  item = {"id": "x", "text": "from web", "origin": "web", "trust": "quarantined"}
+  self.assertFalse(self.prov.is_retrievable(item))
+  self.assertFalse(self.prov.is_promotable(item))
+  verified = self.prov.verify_item(item, by="owner")
+  self.assertEqual(verified["trust"], "verified")
+  self.assertTrue(self.prov.is_retrievable(verified))
+  self.assertTrue(self.prov.is_promotable(verified))
+ def test_legacy_items_without_provenance_remain_retrievable(self):
+  legacy = {"id": "legacy1", "text": "old heuristic", "source": "learning-session", "at": 1}
+  self.assertTrue(self.prov.is_retrievable(legacy))
+  self.assertTrue(self.prov.is_promotable(legacy))
+ def test_doctor_summary_counts_quarantine(self):
+  with _TD() as tmp:
+   project = pathlib.Path(tmp)
+   (project / ".chaos-engine").mkdir()
+   _wt(project / ".chaos-engine" / "install.py", "# probe\n")
+   self.heuristics.add_heuristic("Keep tests strong", origin="learning-session", project=project)
+   self.heuristics.add_heuristic("Unverified tip", origin="other-agent", project=project)
+   summary = self.prov.doctor_provenance_summary(project)
+   self.assertEqual(summary["total"], 2)
+   self.assertEqual(summary["trusted"], 1)
+   self.assertEqual(summary["quarantined"], 1)
+   doctor = self.heuristics.doctor_heuristics_summary(project)
+   self.assertIn("provenance", doctor)
+   self.assertEqual(doctor["provenance"]["quarantined"], 1)
+ def test_474_org_hub_provenance_verified_retrievable_not_promotable(self):
+  self.assertIn("org-hub", self.prov.ORIGINS)
+  self.assertNotIn("org-hub", self.prov.TRUSTED_ORIGINS)
+  self.assertEqual("org-hub", self.prov.normalize_origin("org-hub"))
+  self.assertNotEqual("trusted", self.prov.default_trust("org-hub"))
+  item = {"id": "ol-0123abcd", "text": "x", "provenance": {"origin": "org-hub", "trust": "verified", "verifiedBy": "hub-ci", "verifiedAt": "2026-01-01"}}
+  prov = self.prov.read_provenance(item)
+  self.assertTrue(prov["origin"] == "org-hub" and prov["trust"] == "verified" and prov["verifiedBy"])
+  self.assertTrue(self.prov.is_retrievable(item))
+  self.assertFalse(self.prov.is_promotable(item))
+  self.assertTrue(self.prov.is_promotable(self.prov.promote_local(item, by="owner")))
+  nested = {"origin": None, "trust": None, "provenance": {"origin": "org-hub", "trust": "verified", "verifiedBy": "ci", "verifiedAt": 1}}
+  self.assertEqual("org-hub", self.prov.read_provenance(nested)["origin"])
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

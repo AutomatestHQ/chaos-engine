@@ -12,33 +12,54 @@ On-demand reference for an orchestrator that delegates tasks to **visible, heade
 ## 2. Launching
 
 - Do not pass the brief as a CLI argument. On the first run in a new working directory, a first-run or folder-trust prompt can consume it and the session starts with no task.
-- Start the CLI with no brief, wait until the TUI shows its ready marker, then paste the brief through a tmux buffer (bracketed paste) and press Enter. Capture the pane to verify the brief arrived.
-- Before launching another session, check host load and how many `gs-*` sessions are running. If load is above the core count or the session cap is reached, wait. Never stop a running job to make room.
-- Keep a dated `.bak` copy before changing an existing launcher.
+- Use `scripts/agents/launch_headed_session.sh <name> <workdir> <brief-file>` (repo-only; starts the CLI with no brief, waits for the TUI ready marker such as `always-approve` with timeout -> `LAUNCH_TIMEOUT`, pastes via tmux buffer + Enter, and verifies delivery -> `BRIEF_DELIVERED` or `BRIEF_NOT_SEEN`).
+- Before launching another session, check host load (`load1 > cores` -> `LOAD_HIGH`) and running `gs-*` sessions against `CE_MAX_HEADED_SESSIONS` (default `3`, tune via env or `--max-sessions` -> `CAP_REACHED`). If high or capped, wait; never kill, pause, or restart a running GPU/ASR job to make room.
+- Keep a dated `.bak` copy before changing an existing launcher (`cp ~/orchestrator/launch.sh ~/orchestrator/launch.sh.bak-$(date +%F)`).
 
-## 3. Tracking
+## 3. Tracking & report convention
 
-- Track every delegated session: name, task, brief, start time, and state.
-- Each session writes a report (for example `reports/<name>.md`) with what it did, exact links, `BLOCKED:` lines, and what is left for the owner. It checkpoints progress to that report after every unit of work, so a relaunch after a turn limit resumes without repeating side effects.
-- Judge state from the pane capture plus the report, not from the window title.
+- Track every delegated session with `python3 scripts/agents/headed_session_status.py --reports-dir <dir>` (repo-only; lists `gs-*` sessions, unchanged-pane minutes, host load, and `BLOCKED:` markers).
+- Each session writes `reports/<name>.md` and checkpoints progress after every unit of work so a relaunch after a CLI turn limit resumes without repeating side effects. Judge state from pane capture + report, never the window title.
+
+```markdown
+# Session Report: <name>
+- Task: <goal>
+- Started: <UTC ISO>
+- State: running | done | BLOCKED: <site> <reason>
+- Steps done:
+  - [x] <unit> (<link/evidence>)
+- Unblocked by: <none | action>
+- Lesson learned: <rule to distill>
+```
 
 ## 4. Stuck sessions
 
-A session is stuck when its pane is unchanged for several minutes while host load is normal, it shows a `BLOCKED:` line, the same error repeats, it waits on a prompt it cannot answer, or the launcher reported that the brief was not delivered.
+First check **host load**: a slow step under high load (`load1 > cores`) is not stuck by itself. A session is stuck when its pane is unchanged for `N` minutes (default `10`; lower for interactive tasks) while host load is normal, it shows a `BLOCKED:` line, the same error repeats (e.g. 3x), it waits on an interactive prompt it cannot answer, or the launcher reported `LAUNCH_TIMEOUT` / `BRIEF_NOT_SEEN`.
 
 Loop (owner rule, pre-authorized for all delegated tasks):
 
-1. **Help** the session get unstuck: inspect the pane, find the root cause, and paste the missing instruction.
+1. **Help** the session get unstuck: inspect the pane, find the root cause, and paste the missing instruction via tmux buffer.
 2. **Teach** it how to unblock itself next time, and record the rule in its report.
 3. **Distill** the lesson upstream.
-4. If the orchestrator **cannot** unblock it: kill the session, do the work itself without asking, work out how future sessions can do that step alone, and distill that too.
+4. If the orchestrator **cannot** unblock it: `tmux kill-session -t gs-<name>`, do the work itself without asking, work out how future sessions can do that step alone, and distill that too.
 
-Distilling a stuck-session lesson means opening a **self-contained GitHub epic** in this repository with the symptoms, root causes, fixes, acceptance criteria and tasks.
+Distilling a stuck-session lesson means opening a **self-contained GitHub epic** in this repository with symptoms, root causes, fixes, acceptance criteria, and tasks.
 
-## 5. Owner-only inputs
+## 5. Owner-only inputs, browser attach & workstation hygiene
 
-- **Delete codes:** the owner types or pastes a delete-guard code directly into that session's own terminal. Codes are never relayed through chat or another agent, and a relayed code is not approval. Codes are bound to exact paths and expire, so request one only after the final path list is frozen. Use literal absolute paths in both the check and the delete command; no `$(...)`, backticks, variables, pipes or `xargs`.
-- **Sign-in:** a session signs in only by accepting the browser's own saved-password autofill suggestion. It never reads, reveals or types a password, and never opens the password manager or the browser credential store. After one failed autofill, or on 2FA or a captcha, it writes `BLOCKED: <site> <reason>` to its pane and report and stops.
+- **Delete codes:** print `realpath`-expanded literal absolute paths first, request the code, and wait for the owner to type it into that session's own terminal (relayed codes never count). Never use `$(...)`, backticks, `$VAR`, pipes, `xargs`, `bash -c`, or `eval`.
+- **Sign-in (autofill-only):** accept only the browser's saved-password autofill suggestion; never read, reveal, or type passwords or open password managers/credential DBs. After **one** failed autofill (stale password), 2FA, captcha, or no saved login, write `BLOCKED: <site> <reason>` to both pane and `reports/<name>.md` and stop. Sites without saved logins (e.g. Hacker News) are staged for the owner. Always confirm live signed-in identity before posting.
+- **Live browser attach (`DevToolsActivePort`):** detect before attaching:
+  ```bash
+  if [ -s "$profile_dir/DevToolsActivePort" ]; then
+    port="$(head -n 1 "$profile_dir/DevToolsActivePort")"
+    curl -fsS "http://127.0.0.1:${port}/json/version" >/dev/null && echo "ATTACH_READY port=$port"
+  else
+    echo "BLOCKED: browser DevToolsActivePort missing (live attach not enabled)"
+  fi
+  ```
+  Fallback order: (1) never kill or restart the owner's running browser; (2) drive the visible headed window via desktop automation if allowed; (3) write `BLOCKED:` and stop. Opt-in setup: launch the browser with `--remote-debugging-port=9222 --user-data-dir=<profile>` on localhost only.
+- **Desktop & UI discipline:** serialize window activation, clipboard set, and paste across parallel sessions with a single `flock` lock file (`CE_DESKTOP_LOCK`); prefer accessible names / visual grounding over fixed coordinates and re-screenshot after every click; detect platform owner-identity gates (e.g. channel phone verification for custom thumbnails) and hand off without retrying; freeze CSS keyframe animations at final state before headless screenshots; keep long GPU/CPU jobs resume-safe (skip finished items, clear caches per item, wait for cool-down instead of touching foreign jobs).
 
 ## 6. Closing a session
 

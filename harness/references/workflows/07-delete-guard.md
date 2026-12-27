@@ -34,6 +34,12 @@ expanding globs. Each target is checked:
 - Outside git: refused unless it is on the scratch allow-list.
 - Unsure parse (`$VAR`, command substitution, `xargs rm`, non-literal Python
   paths): refused. Rewrite with literal paths.
+
+#### Literal-path recipe (`#1349`)
+Before calling `--request-code`, expand every glob/variable with `realpath` and print the literal absolute paths. Blocked shapes: `$(...)`, backticks, `$VAR`, pipes, `xargs`, `bash -c`, `eval`, subshells.
+1. `python3 .chaos-engine/tool.py delete-check --request-code /abs/path/one /abs/path/two`
+2. Owner types the one-time code directly in that session's own terminal (relayed codes never count).
+3. `python3 .chaos-engine/tool.py delete-check --code <code> --command 'rm -rf -- /abs/path/one /abs/path/two'`
 - Symlink operands: plain `rm`/`unlink`/`mv` of the link inode are link-only.
   Tree ops that follow links (`find -delete`/`-exec rm`, `rsync --delete*`/
   `--remove-source-files`, `rm -r` with a trailing slash, `shutil.rmtree`/

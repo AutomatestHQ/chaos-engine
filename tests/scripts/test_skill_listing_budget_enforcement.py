@@ -6,63 +6,63 @@ import unittest
 from pathlib import Path
 HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "antigravity", "grok-bot", "openbot")
 class SkillListingBudgetEnforcementTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.skills = _load("ce_listing_budget_skills", ROOT / "scripts/ci/validate_skills.py")
-        cls.index = _load("ce_listing_budget_index", runtime_root(ROOT) / "harness_index.py")
-        cls.readme = _load("ce_listing_budget_readme", ROOT / "scripts/ci/validate_chaos_engine_readme.py")
-    def test_every_host_glob_is_wired_and_the_listing_is_under_the_cap(self):
-        budget = json.loads(_rt(ROOT / "scripts/ci/agent_guidance_budget.json"))
-        globs = budget["host_skill_metadata_globs"]
-        self.assertEqual(set(HOSTS), set(globs))
-        for host in HOSTS:
-            self.assertEqual(["harness/skills/*/SKILL.md"], globs[host], host)
-        self.assertEqual([], self.index.listing_overflows(ROOT))
-        self.assertEqual([], self.skills.check_listing_budget(ROOT))
-    def test_check_listing_budget_fails_when_a_temp_tree_exceeds_the_cap(self):
-        with _TD() as temporary:
-            root = Path(temporary)
-            budget_dir = root / "scripts/ci"
-            budget_dir.mkdir(parents=True)
-            _wt(budget_dir / "agent_guidance_budget.json", json.dumps({"max_skill_listing_chars": 30, "host_skill_metadata_globs": {"codex": ["skills/*/SKILL.md"], }, }))
-            skill = root / "skills/demo/SKILL.md"
-            skill.parent.mkdir(parents=True)
-            _wt(skill, "---\n" "name: demo\n" "description: Use when this fixture exceeds the configured skill listing ceiling.\n" "---\n" "# demo\n")
-            findings = self.skills.check_listing_budget(root)
-        self.assertTrue(findings)
-        self.assertIn("listing overflow", findings[0])
-        self.assertIn("host=codex", findings[0])
-        self.assertIn("ceiling=30", findings[0])
-        self.assertGreater(int(findings[0].split("count=", 1)[1].split(" ", 1)[0]), 30, )
-    def test_architecture_mermaid_includes_the_ten_host_launch_path(self):
-        architecture = _rt(ROOT / "docs/guides/architecture.md")
-        titles, errors = self.readme._parse_mermaid(architecture)
-        self.assertEqual([], errors)
-        self.assertIn("Ten host launch path", titles)
-        for title in (
-            "Prerequisite and dependency topology",
-            "Skill topology",
-            "Five-host lifecycle topology",
-            "Fresh installation flow",
-            "Managed upgrade and repair flow",
-            "Dependency provisioning flow",
-            "POSIX symlink and Windows junction flow",
-            "Rollback flow",
-            "Ownership and foreign-file preservation flow",
-            "Lifecycle terminal-state flow",
-        ):
-            self.assertIn(title, titles)
-        report = self.readme.validate(ROOT)
-        self.assertFalse(any("Mermaid" in item or "topology" in item for item in report), report, )
-    def test_human_docs_name_the_new_diagrams(self):
-        overview = _rt(ROOT / "docs/guides/overview.md")
-        self.assertIn("mindmap", overview)
-        self.assertIn("Delivery and verification cycle", overview)
-        self.assertIn("## What it does", overview)
-        starter = _rt(ROOT / "docs/guides/start-tester.md")
-        self.assertIn("Tester evidence router", starter)
-    def test_l1_skill_cards_stay_within_the_byte_cap(self):
-        self.assertLessEqual((skills_root(ROOT) / "ci-cd/SKILL.md").stat().st_size, 3200)
-        self.assertLessEqual((skills_root(ROOT) / "self-improve/SKILL.md").stat().st_size, 3200)
+ @classmethod
+ def setUpClass(cls):
+  cls.skills = _load("ce_listing_budget_skills", ROOT / "scripts/ci/validate_skills.py")
+  cls.index = _load("ce_listing_budget_index", runtime_root(ROOT) / "harness_index.py")
+  cls.readme = _load("ce_listing_budget_readme", ROOT / "scripts/ci/validate_chaos_engine_readme.py")
+ def test_every_host_glob_is_wired_and_the_listing_is_under_the_cap(self):
+  budget = json.loads(_rt(ROOT / "scripts/ci/agent_guidance_budget.json"))
+  globs = budget["host_skill_metadata_globs"]
+  self.assertEqual(set(HOSTS), set(globs))
+  for host in HOSTS:
+   self.assertEqual(["harness/skills/*/SKILL.md"], globs[host], host)
+  self.assertEqual([], self.index.listing_overflows(ROOT))
+  self.assertEqual([], self.skills.check_listing_budget(ROOT))
+ def test_check_listing_budget_fails_when_a_temp_tree_exceeds_the_cap(self):
+  with _TD() as temporary:
+   root = Path(temporary)
+   budget_dir = root / "scripts/ci"
+   budget_dir.mkdir(parents=True)
+   _wt(budget_dir / "agent_guidance_budget.json", json.dumps({"max_skill_listing_chars": 30, "host_skill_metadata_globs": {"codex": ["skills/*/SKILL.md"], }, }))
+   skill = root / "skills/demo/SKILL.md"
+   skill.parent.mkdir(parents=True)
+   _wt(skill, "---\n" "name: demo\n" "description: Use when this fixture exceeds the configured skill listing ceiling.\n" "---\n" "# demo\n")
+   findings = self.skills.check_listing_budget(root)
+  self.assertTrue(findings)
+  self.assertIn("listing overflow", findings[0])
+  self.assertIn("host=codex", findings[0])
+  self.assertIn("ceiling=30", findings[0])
+  self.assertGreater(int(findings[0].split("count=", 1)[1].split(" ", 1)[0]), 30, )
+ def test_architecture_mermaid_includes_the_ten_host_launch_path(self):
+  architecture = _rt(ROOT / "docs/guides/architecture.md")
+  titles, errors = self.readme._parse_mermaid(architecture)
+  self.assertEqual([], errors)
+  self.assertIn("Ten host launch path", titles)
+  for title in (
+   "Prerequisite and dependency topology",
+   "Skill topology",
+   "Five-host lifecycle topology",
+   "Fresh installation flow",
+   "Managed upgrade and repair flow",
+   "Dependency provisioning flow",
+   "POSIX symlink and Windows junction flow",
+   "Rollback flow",
+   "Ownership and foreign-file preservation flow",
+   "Lifecycle terminal-state flow",
+  ):
+   self.assertIn(title, titles)
+  report = self.readme.validate(ROOT)
+  self.assertFalse(any("Mermaid" in item or "topology" in item for item in report), report, )
+ def test_human_docs_name_the_new_diagrams(self):
+  overview = _rt(ROOT / "docs/guides/overview.md")
+  self.assertIn("mindmap", overview)
+  self.assertIn("Delivery and verification cycle", overview)
+  self.assertIn("## What it does", overview)
+  starter = _rt(ROOT / "docs/guides/start-tester.md")
+  self.assertIn("Tester evidence router", starter)
+ def test_l1_skill_cards_stay_within_the_byte_cap(self):
+  self.assertLessEqual((skills_root(ROOT) / "ci-cd/SKILL.md").stat().st_size, 3200)
+  self.assertLessEqual((skills_root(ROOT) / "self-improve/SKILL.md").stat().st_size, 3200)
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

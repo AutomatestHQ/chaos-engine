@@ -55,13 +55,13 @@ Works across every repository on your machine without adding a single untracked 
 macOS or Linux:
 
 ```bash
-curl -fsSL https://docs.automatest.org/install | sh
+curl -fsSL https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install | sh
 ```
 
 Windows PowerShell:
 
 ```powershell
-irm https://docs.automatest.org/install | iex
+irm https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install | iex
 ```
 
 > **Supply-Chain Pinning & Rollback:** Pin an immutable 40-hex commit with `.sha256` verification, scoped pre-install backup, and automatic rollback via `--version <40-hex>` (mutable `HEAD` or mismatched checksums are refused; see [docs/install.md](docs/install.md)).
@@ -71,7 +71,7 @@ irm https://docs.automatest.org/install | iex
 Append `-s -- --scope project` to the POSIX command above (for example, `... | sh -s -- --scope project`), or run on Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm https://docs.automatest.org/install))) -Scope project
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install))) -Scope project
 ```
 
 Legacy direct wrappers (supported until `2027-01-23`; append `-s -- --scope project` for project scope):

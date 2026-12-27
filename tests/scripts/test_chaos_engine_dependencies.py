@@ -2080,8 +2080,8 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
    )
   self.assertNotEqual(0,completed.returncode)
   self.assertIn(_K11,completed.stderr)
-  self.assertIn("ChaosEngine bootstrap failed with exit",completed.stderr)
-  self.assertNotEqual("ChaosEngine bootstrap failed with exit 1",completed.stderr.strip().splitlines()[-1])
+  self.assertIn("Chaos Engine bootstrap failed with exit",completed.stderr)
+  self.assertNotEqual("Chaos Engine bootstrap failed with exit 1",completed.stderr.strip().splitlines()[-1])
 class DanglingCeUvToolShimsTest(unittest.TestCase):
  def test_dangling_ce_uv_tool_shims_detects_broken_symlinks_only(self):
   module=load_controller()

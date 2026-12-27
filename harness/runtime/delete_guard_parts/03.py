@@ -1251,17 +1251,10 @@ def check(
         try:
             targets = command_targets(command, cwd)
         except Unsure as error:
-            gh_hint = ""
-            if str(error).startswith("unparsable delete:") and _is_gh_body_command(command):
-                gh_hint = (
-                    " For GitHub issue/PR bodies containing quotes or code snippets, "
-                    "write the Markdown to a file and pass `--body-file <path>` instead of inline `--body`."
-                )
-            return (
-                f"Delete guard (#7251): refused, cannot tell what this deletes ({error}). "
-                f"{_matched_clause(command)} "
-                f"Name literal paths and run `tool.py delete-check <paths>`.{gh_hint}"
-            ), []
+            et = str(error)
+            gh_hint = " For GitHub issue/PR bodies containing quotes or code snippets, write the Markdown to a file and pass `--body-file <path>` instead of inline `--body`." if et.startswith("unparsable delete:") and _is_gh_body_command(command) else ""
+            lit_hint = " Expand paths to literal absolute paths and retry." if (any(k in et.casefold() for k in ("substitution", "variable", "xargs", "computed", "non-literal", "pipe", "$", "`", "dynamic", "expansion")) or any(t in command for t in ("$(", "`", "$", "|"))) else ""
+            return f"Delete guard (#7251): refused, cannot tell what this deletes ({error}). {_matched_clause(command)} Name literal paths and run `tool.py delete-check <paths>`.{lit_hint}{gh_hint}", []
         if code is not None and not targets:
             return "Delete guard (#7251): refused: no delete targets.", []
         for target in targets:
