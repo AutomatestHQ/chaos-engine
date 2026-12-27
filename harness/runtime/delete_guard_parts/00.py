@@ -146,6 +146,13 @@ PATHLIB_DELETE = re.compile(
 PY_DELETE_HINT = re.compile(r"\b(?:remove|removedirs|unlink|rmdir|rmtree)\s*\(")
 RS_DELETE = re.compile(r"^--delete(?:-|$)|^-delete$|^--remove-source-files$")
 WRAPPERS = frozenset({"command", "env", "sudo", "timeout", "nice", "nohup", "exec", "builtin"})
+_WRAPPER_ARG_OPTIONS: dict[str, frozenset[str]] = {
+    "env": frozenset({"-u", "-C", "-S", "-a", "--unset", "--chdir", "--split-string", "--argv0", "--ignore-signal", "--block-signal", "--default-signal"}),
+    "sudo": frozenset({"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-r", "-t", "-U", "--user", "--group", "--host", "--prompt", "--close-from", "--chdir", "--chroot", "--command-timeout", "--role", "--type", "--other-user"}),
+    "nice": frozenset({"-n", "--adjustment"}),
+    "timeout": frozenset({"-s", "-k", "--signal", "--kill-after"}),
+    "exec": frozenset({"-a"}),
+}
 SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ash", "ksh", "mksh"})
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _SHELL_KEYWORDS_PREFIX = frozenset({"if", "then", "elif", "else", "do", "while", "until", "!", "{"})
@@ -315,10 +322,47 @@ def _head(arguments: list[str]) -> tuple[str, list[str]]:
                 index += 1
             continue
         if head in WRAPPERS:
+            arg_opts = _WRAPPER_ARG_OPTIONS.get(head, frozenset())
+            short_arg_chars = {o[1] for o in arg_opts if len(o) == 2 and o.startswith("-")}
             index += 1
-            while index < len(arguments) and (arguments[index].startswith("-") or ENV_ASSIGNMENT.match(arguments[index])):
-                index += 1
-            if head == "timeout" and index < len(arguments) and re.fullmatch(r"\d+[smhd]?", arguments[index]):
+            split_depth = 0
+            while index < len(arguments):
+                tok = arguments[index]
+                if tok == "--":
+                    index += 1
+                    break
+                if head == "env" and (tok in {"-S", "--split-string"} or tok.startswith("--split-string=") or (tok.startswith("-") and not tok.startswith("--") and "S" in tok[1:])):
+                    if tok in {"-S", "--split-string"}:
+                        if index + 1 >= len(arguments):
+                            return "$(env)", []
+                        s_val, next_i = arguments[index + 1], index + 2
+                    elif tok.startswith("--split-string="):
+                        s_val, next_i = tok.split("=", 1)[1], index + 1
+                    else:
+                        s_pos = tok.index("S")
+                        if s_pos + 1 < len(tok):
+                            s_val, next_i = tok[s_pos + 1 :], index + 1
+                        elif index + 1 < len(arguments):
+                            s_val, next_i = arguments[index + 1], index + 2
+                        else:
+                            return "$(env)", []
+                    if split_depth >= 4:
+                        return "$(env)", arguments[next_i:]
+                    try:
+                        s_parts = shlex.split(s_val)
+                    except ValueError:
+                        return "$(env)", arguments[next_i:]
+                    arguments = arguments[:index] + s_parts + arguments[next_i:]
+                    split_depth += 1
+                    continue
+                if tok in arg_opts or (len(tok) > 1 and tok[0] == "-" and not tok.startswith("--") and tok[-1] in short_arg_chars):
+                    index += 2 if index + 1 < len(arguments) else 1
+                    continue
+                if tok.startswith("-") or ENV_ASSIGNMENT.match(tok):
+                    index += 1
+                    continue
+                break
+            if head == "timeout" and index < len(arguments) and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", arguments[index]):
                 index += 1
             continue
         return head, arguments[index + 1 :]
@@ -1062,6 +1106,54 @@ def _shell_c_script(arguments: list[str]) -> str | None:
             continue
         return None
     return None
+def _is_strict_noexec_shell_check(arguments: list[str], quote_masks: list[str] | None = None) -> bool:
+    """True only for non-executing ``-n`` shell checks on literal, non-expanding operands (#1347)."""
+    if quote_masks is not None and len(quote_masks) != len(arguments):
+        return False
+    saw_noexec, options, operands = False, True, 0
+    for idx, token in enumerate(arguments):
+        if not token or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in token):
+            return False
+        mask = quote_masks[idx] if quote_masks is not None else "0" * len(token)
+        if len(mask) != len(token) or any(ch in "*?[]{}" and flag == "0" for ch, flag in zip(token, mask)):
+            return False
+        if (token[0] in "= ~" and token[0] != " " and mask[0] == "0") or any(token[i : i + 2] == "=(" and mask[i : i + 2] == "00" for i in range(len(token) - 1)):
+            return False
+        if options and token == "--":
+            options = False
+            continue
+        if options and token.startswith(("--", "+")):
+            return False
+        if options and token.startswith("-") and len(token) > 1:
+            chars = set(token[1:])
+            if not chars <= {"n", "e", "u", "v", "x"}:
+                return False
+            saw_noexec = saw_noexec or ("n" in chars)
+            continue
+        options = False
+        if token == "-" or UNSURE.search(token):
+            return False
+        operands += 1
+    return saw_noexec and operands > 0
+def _shell_options_request_noexec(arguments: list[str]) -> bool:
+    """True when a shell option (before ``--`` or first operand) requests ``-n`` / ``--noexec``."""
+    index = 0
+    while index < len(arguments):
+        tok = arguments[index]
+        if tok == "--":
+            return False
+        if tok in {"-o", "+o"}:
+            if index + 1 < len(arguments) and arguments[index + 1] == "noexec":
+                return True
+            index += 2
+            continue
+        if tok == "--noexec" or (tok.startswith("-") and not tok.startswith("--") and "n" in tok[1:]):
+            return True
+        if tok.startswith(("-", "+")) and len(tok) > 1:
+            index += 1
+            continue
+        return False
+    return False
 def _cd_target(arguments: list[str]) -> str:
     """First path operand to ``cd`` / ``pushd``, skipping standard flags."""
     options = True

@@ -1150,5 +1150,87 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    fake_lock.write_bytes(b"")
    os.utime(fake_lock,(old,old))
    self.assertNotEqual("",G.path_reason(fake_lock,repo),"outside-git fake .git/index.lock")
+ def test_strict_noexec_and_wrapper_option_values_1347(self)->None:
+  with tempfile.TemporaryDirectory() as td:
+   base=Path(td)
+   inst=base/"install"
+   _w(inst,'#!/bin/sh\nrm -rf "$ce_stage"\n')
+   danger=base/"danger.sh"
+   _w(danger,'rm -rf "$x"\n')
+   py_del=base/"upgrade.sh"
+   _w(py_del,'#!/bin/sh\npython3 - <<\'PY\'\nimport os\nos.unlink(tmp_name, dir_fd=dfd)\nPY\n')
+   _w(base/"+n","rm -rf $x\n")
+   for ok_cmd in (
+    "sh -n install",
+    "sh -n ./install",
+    "sh -n -- install",
+    "bash -n install",
+    "dash -n install",
+    "sh -n -e install",
+    "sh -ne install",
+    "sh -n -- -dash.sh",
+    "bash script.sh -name foo",
+    "bash nonexistent.sh -json",
+    'cd "$x" && bash ./install -name foo',
+    'cd "$x" && sh script.sh -json',
+    "bash -s -- -name foo",
+    "env -S 'bash -n install'",
+   ):
+    self.assertEqual("",G.check(ok_cmd,cwd=base)[0],ok_cmd)
+   for bad_cmd in (
+    'sh -nc "rm -rf $x"',
+    'bash -n -c "rm -rf $x"',
+    "sh -n install && rm -rf $x",
+    "bash --noexec install",
+    "bash --login -n install",
+    "bash --rcfile danger.sh -n install",
+    "bash --init-file danger.sh -n install",
+    "bash -n {+n,danger.sh}",
+    "bash -n {+n,-c} 'rm -rf $x'",
+    "env bash -n {+n,danger.sh}",
+    "FOO=1 bash -n {+n,danger.sh}",
+    "env -u FOO bash -n {+n,danger.sh}",
+    "sudo -u root bash -n {+n,danger.sh}",
+    "timeout -s KILL 5 bash -n {+n,danger.sh}",
+    "timeout -k 1 5 bash -n {+n,danger.sh}",
+    "nice -n 5 bash -n {+n,danger.sh}",
+    "env -S 'bash -n {+n,danger.sh}'",
+    "env -S 'bash +n danger.sh'",
+    "env -S '-u FOO rm -rf $x'",
+    "env -u FOO rm -rf $x",
+    "sudo -u root rm -rf $x",
+    "nice -n 10 rm -rf $x",
+    "timeout -s KILL 5 rm -rf $x",
+    "timeout -k 5 30 rm -rf $x",
+    "env -iS 'rm -rf $x'",
+    "sh -n ?n danger.sh",
+    "sh -n [+]n danger.sh",
+    "sh -n * danger.sh",
+    "sh -n ?n ?c 'rm -rf $x'",
+    "zsh -n =(+n) danger.sh",
+    "zsh -n =(danger) safe.sh",
+    "sh -n ~root/danger.sh",
+    "sh -n +n install",
+    "sh +n -n install",
+    "sh -n -o errexit install",
+    "sh -o noexec install",
+    'echo "rm -rf $x" | sh -n -',
+    'sh -n "$(rm -rf $x)"',
+    "sh -n <(rm -rf $x)",
+    "sh -e install -n",
+    'echo "rm -rf $x" | sh -n install',
+    "bash -s -name foo",
+    "./upgrade.sh",
+   ):
+    self.assertNotEqual("",G.check(bad_cmd,cwd=base)[0],bad_cmd)
+   for rejected_args in (
+    ["-n","-"],["--noexec","install"],["--login","-n","install"],["-n","+n","install"],
+    ["-n","-o","errexit","install"],["-nc","echo"],["-n","$(rm)"],["-n","{+n,danger.sh}"],
+    ["-n","?n","danger.sh"],["-n","=(+n)","danger.sh"],["-n","~root/a.sh"],
+    ["-n","install\x7f"],["-n","a\nb"],["-n","   "],
+   ):
+    self.assertFalse(G._is_strict_noexec_shell_check(rejected_args),str(rejected_args))
+   self.assertFalse(G._is_strict_noexec_shell_check(["-n","{+n,danger.sh}"],["00","0"*14]))
+   self.assertFalse(G._is_strict_noexec_shell_check(["-n","install"],["00"]))
 if __name__=="__main__":
  unittest.main()

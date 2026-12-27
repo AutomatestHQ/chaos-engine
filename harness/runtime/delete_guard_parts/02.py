@@ -1535,10 +1535,16 @@ def _command_targets(
      continue
     sub_found, _ = _command_targets(script, cwd, cwd_computed=cwd_computed)
     found.extend(sub_found)
-   if not shell_scripts and not cwd_computed:
-    pos_script, subcmd, cli_args, pos_text = _positional_shell_invocation(rest, cwd)
-    if pos_script is not None:
-     found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=cli_args, pos_text=pos_text))
+   if not shell_scripts:
+    if not cwd_computed and _is_strict_noexec_shell_check(rest, rest_masks):
+     continue
+    if not cwd_computed:
+     pos_script, subcmd, cli_args, pos_text = _positional_shell_invocation(rest, cwd)
+     if pos_script is not None:
+      found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=cli_args, pos_text=pos_text))
+      continue
+    if _shell_options_request_noexec(rest):
+     raise Unsure("ambiguous -n shell invocation")
    continue
   if head.endswith(".sh") and not cwd_computed and not cmd.heredocs and not cmd.here_strings:
    raw_head = next((w for w in cmd.words if os.path.basename(w) == head), head)
