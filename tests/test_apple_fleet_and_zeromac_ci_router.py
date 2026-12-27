@@ -119,7 +119,6 @@ class AppleFleetAndZeroMacRouterTests(unittest.TestCase):
                     },
                 )
 
-        # Non-allowlisted commands never escalate to desktop wire_slot even when Tier-2 is paired
         for unknown in ("cli.exec", "shell.exec", "desktop_observe", "browser_open", "ui", "other.action"):
             for paired in (False, True):
                 res = r(
@@ -139,7 +138,18 @@ class AppleFleetAndZeroMacRouterTests(unittest.TestCase):
 
     def test_route_rejects_invalid_and_unicode_bypass_inputs_fail_closed(self) -> None:
         r = afr.route_apple_fleet_task
-        for bad_plat in ("android", "windows", "", "   ", "DES\u212aTOP-MACOS", "mobile-\u0130os", None, 123):
+        for bad_plat in (
+            "android",
+            "windows",
+            "",
+            "   ",
+            "mobile-ios\n",
+            "\x1cmobile-ios\x1f",
+            "DES\u212aTOP-MACOS",
+            "mobile-\u0130os",
+            None,
+            123,
+        ):
             with self.assertRaises(ValueError):
                 r(target_platform=bad_plat, command_prefix="ui.tree")  # type: ignore[arg-type]
 
@@ -148,6 +158,8 @@ class AppleFleetAndZeroMacRouterTests(unittest.TestCase):
             "   ",
             "ui.tree --extra",
             "ui.tree\nfoo",
+            "ui.tree\r\n",
+            "\tdesktop.observe\x0b",
             "ui.tree\x00",
             "ui.tree\x9b",
             "ui.tree\ufeff",
@@ -176,7 +188,15 @@ class AppleFleetAndZeroMacRouterTests(unittest.TestCase):
         plan = afr.plan_zeromac_verification_stages
 
         self.assertEqual(
-            plan(changed_paths=["README.md", "core/apple_tier1_client_contract.py", "docs/caf\u00e9.md"]),
+            plan(
+                changed_paths=[
+                    "README.md",
+                    "core/apple_tier1_client_contract.py",
+                    "docs/caf\u00e9.md",
+                    "\u4e2dios-app/README.md",
+                    "ui-\u4e2dshared/README.md",
+                ]
+            ),
             [afr.LINUX_FAST_VERIFY_STAGE],
         )
         self.assertEqual(plan(changed_paths=[]), [afr.LINUX_FAST_VERIFY_STAGE])
@@ -190,6 +210,8 @@ class AppleFleetAndZeroMacRouterTests(unittest.TestCase):
             r"ios-app\Sources\App.swift",
             "IOS-App/Info.plist",
             "\u0130os-app/project.yml",
+            "\uff0e/ios-app/project.yml",
+            "docs/\uff0e\uff0e/ios-app/project.yml",
             "macos-app/ChaosControl.xcodeproj/project.pbxproj",
             "apple-client/Sources/ChaosWireCore/Frame.swift",
             "ui-shared/CaliberTheme.kt",
@@ -215,8 +237,10 @@ class AppleFleetAndZeroMacRouterTests(unittest.TestCase):
             123,
             [None],
             ["/ios-app/project.yml"],
+            ["\uff0fios-app/project.yml"],
             [r"C:\repo\ios-app\project.yml"],
             ["../ios-app/project.yml"],
+            ["ios-app/project.yml", "../escape.txt"],
             ["ios-app/foo\x00bar"],
             ["ios-app\u200b/project.yml"],
             ["desktop-agent/macos\x9b/daemon.swift"],
@@ -248,6 +272,20 @@ class AppleFleetAndZeroMacRouterTests(unittest.TestCase):
         self.assertEqual(routed["mode"], "tier2_paired_wireless_wda_via_host")
         self.assertEqual(routed["wire_slot"], "desktop")
 
+        for denied_cmd, expected_reason in (
+            ("desktop.observe", "DESKTOP_PREFIX_FORBIDDEN_ON_MOBILE_SLOT"),
+            ("shell.exec", "UNKNOWN_COMMAND_FORBIDDEN_ON_MOBILE_SLOT"),
+        ):
+            deny_buf = io.StringIO()
+            with redirect_stdout(deny_buf):
+                rc = afr.main(
+                    ["--route", "--platform", "mobile-ios", "--cmd", denied_cmd, "--tier2-wireless-paired"]
+                )
+            self.assertEqual(rc, 1)
+            denied = json.loads(deny_buf.getvalue())
+            self.assertFalse(denied["allowed"])
+            self.assertEqual(denied["reason"], expected_reason)
+
         plan_buf = io.StringIO()
         with redirect_stdout(plan_buf):
             rc = afr.main(["--plan-ci", "README.md", "ios-app/project.yml"])
@@ -257,7 +295,6 @@ class AppleFleetAndZeroMacRouterTests(unittest.TestCase):
             [afr.LINUX_FAST_VERIFY_STAGE, afr.MACOS_15_CI_STAGE],
         )
 
-        # Empty --plan-ci and dash-prefixed paths after --
         empty_buf = io.StringIO()
         with redirect_stdout(empty_buf):
             self.assertEqual(afr.main(["--plan-ci"]), 0)
@@ -281,6 +318,8 @@ class AppleFleetAndZeroMacRouterTests(unittest.TestCase):
 
         for bad_argv in (
             [],
+            ["--self"],
+            ["--rou"],
             ["--self-check-json", "--route"],
             ["--self-check-json", "--platform", "mobile-ios"],
             ["--route", "--platform", "mobile-ios"],

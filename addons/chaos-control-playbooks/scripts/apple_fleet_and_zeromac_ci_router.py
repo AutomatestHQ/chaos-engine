@@ -34,6 +34,10 @@ MACOS_15_CI_STAGE: str = "macos_15_ci:xcodegen_simctl_loopback_xcuitest"
 _ASCII_TOKEN_RE = re.compile(r"^[a-z0-9]+(?:[._-][a-z0-9]+)*$", re.ASCII)
 
 
+def _has_control_or_format(value: str) -> bool:
+    return any(unicodedata.category(ch) in {"Cc", "Cf"} for ch in value)
+
+
 def _is_desktop_only_command(command: str) -> bool:
     return command in DESKTOP_ONLY_CMD_NAMESPACES or command.startswith(DESKTOP_ONLY_CMD_PREFIXES)
 
@@ -45,14 +49,14 @@ def route_apple_fleet_task(
     tier2_wireless_paired: bool = False,
 ) -> dict[str, object]:
     """Route an Apple fleet command across desktop-macos or mobile-ios Tier-1/Tier-2."""
-    if not isinstance(target_platform, str) or not target_platform.isascii():
+    if not isinstance(target_platform, str) or not target_platform.isascii() or _has_control_or_format(target_platform):
         raise ValueError(f"Unsupported Apple target_platform: {target_platform!r}")
     platform = target_platform.strip().lower()
     if platform not in {"desktop-macos", "mobile-ios"}:
         raise ValueError(f"Unsupported Apple target_platform: {target_platform!r}")
 
-    if not isinstance(command_prefix, str) or not command_prefix.isascii():
-        raise ValueError("command_prefix must be an ASCII non-empty command token")
+    if not isinstance(command_prefix, str) or not command_prefix.isascii() or _has_control_or_format(command_prefix):
+        raise ValueError("command_prefix must be an ASCII non-empty command token without control chars")
     command = command_prefix.strip().lower()
     if not command or not _ASCII_TOKEN_RE.fullmatch(command):
         raise ValueError(
@@ -107,7 +111,7 @@ def route_apple_fleet_task(
 def _normalize_repo_path(raw: object) -> str:
     if not isinstance(raw, str):
         raise ValueError(f"changed_paths entries must be strings, got {type(raw).__name__}")
-    if any(unicodedata.category(ch) in {"Cc", "Cf"} for ch in raw):
+    if _has_control_or_format(raw):
         raise ValueError("changed_paths entries must not contain control or format characters")
     cleaned = raw.strip().replace("\\", "/")
     if not cleaned:
@@ -128,15 +132,26 @@ def _matches_apple_prefix(lower_path: str) -> bool:
     return lower_path.startswith(APPLE_MACOS_AGENT_PREFIX)
 
 
+def _fold_non_ascii_path(norm_path: str) -> str:
+    folded = "".join(
+        ch for ch in unicodedata.normalize("NFKD", norm_path) if not unicodedata.combining(ch)
+    ).replace("\\", "/")
+    if folded.startswith("/") or (len(folded) >= 2 and folded[1] == ":" and folded[0].isalpha()):
+        raise ValueError(f"changed_paths must contain repo-relative paths, got {norm_path!r}")
+    folded_norm = posixpath.normpath(folded)
+    if folded_norm == ".." or folded_norm.startswith("../"):
+        raise ValueError(f"changed_paths entry escapes repository root: {norm_path!r}")
+    return "" if folded_norm == "." else folded_norm.lower()
+
+
 def _is_apple_ci_path(norm_path: str) -> bool:
     if not norm_path:
         return False
     if _matches_apple_prefix(norm_path.lower()):
         return True
     if not norm_path.isascii():
-        # Fail-safe fold (e.g. Turkish dotted-I '\u0130os-app/...') so non-ASCII variants never skip macos-15 CI.
-        folded = unicodedata.normalize("NFKD", norm_path).encode("ascii", "ignore").decode("ascii").lower()
-        return _matches_apple_prefix(folded)
+        # Fold combining marks and fullwidth ASCII/separators without dropping unrelated base characters.
+        return _matches_apple_prefix(_fold_non_ascii_path(norm_path))
     return False
 
 
@@ -171,9 +186,15 @@ def _run_self_check() -> dict[str, object]:
     linux_only = plan_zeromac_verification_stages(changed_paths=["README.md"])
     apple_both = plan_zeromac_verification_stages(changed_paths=["ios-app/project.yml"])
     checks = {
-        "desktop_macos": macos_res.get("mode") == "native_macos_daemon" and macos_res.get("allowed") is True,
-        "mobile_ios_tier1": t1_res.get("mode") == "tier1_sandboxed_ios" and t1_res.get("wire_slot") == "mobile",
-        "mobile_ios_tier2": sample.get("mode") == "tier2_paired_wireless_wda_via_host"
+        "desktop_macos": macos_res.get("mode") == "native_macos_daemon"
+        and macos_res.get("wire_slot") == "desktop"
+        and macos_res.get("capture_backend") == "ScreenCaptureKit.SCStream"
+        and macos_res.get("allowed") is True,
+        "mobile_ios_tier1": t1_res.get("allowed") is True
+        and t1_res.get("mode") == "tier1_sandboxed_ios"
+        and t1_res.get("wire_slot") == "mobile",
+        "mobile_ios_tier2": sample.get("allowed") is True
+        and sample.get("mode") == "tier2_paired_wireless_wda_via_host"
         and sample.get("wire_slot") == "desktop",
         "mobile_ios_desktop_deny": deny_res.get("allowed") is False
         and deny_res.get("reason") == "DESKTOP_PREFIX_FORBIDDEN_ON_MOBILE_SLOT",
@@ -185,7 +206,8 @@ def _run_self_check() -> dict[str, object]:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Opt-in ChaosEngine Apple fleet & Zero-Mac CI stage router (+0 B L1)."
+        description="Opt-in ChaosEngine Apple fleet & Zero-Mac CI stage router (+0 B L1).",
+        allow_abbrev=False,
     )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
@@ -196,7 +218,7 @@ def _build_parser() -> argparse.ArgumentParser:
     mode.add_argument(
         "--route",
         action="store_true",
-        help="Route a single Apple fleet task using --platform and --cmd.",
+        help="Route a single Apple fleet task using --platform and --cmd (exits 0 allowed, 1 denied, 2 invalid).",
     )
     mode.add_argument(
         "--plan-ci",
@@ -246,7 +268,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(str(exc), file=sys.stderr)
             return 2
         print(json.dumps(decision, sort_keys=True))
-        return 0
+        return 0 if decision["allowed"] else 1
     try:
         stages = plan_zeromac_verification_stages(changed_paths=args.paths)
     except ValueError as exc:
