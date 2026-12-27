@@ -9,69 +9,69 @@ from pathlib import Path
 HOSTS = runtime_root(ROOT) / "hosts.py"
 def load(name: str): return load_mod(name, HOSTS, register=False)
 class ManagedGitignoreHostBytecodeTest(unittest.TestCase):
-    def test_session_scratch_and_host_pycache_stay_ignored(self):
-        module = load("chaos_engine_gitignore_session_scratch_175")
-        block = module.gitignore_content(None).decode()
-        floor = max(block.index("!.claude/**\n"), block.index("!.grok/\n"))
-        for line in (".grok/rules/session-scratch.md\n", ".claude/**/__pycache__/\n", ".codex/**/__pycache__/\n", ):
-            self.assertGreater(block.index(line), floor, line)
-        with _TD() as temporary:
-            project = Path(temporary)
-            _wt(project.joinpath(".gitignore"), "__pycache__/\n" + block)
-            ignored = (".grok/rules/session-scratch.md", ".claude/skills/x/__pycache__/a.pyc", ".codex/skills/x/__pycache__/a.pyc", )
-            kept = ".claude/skills/x/skill.md"
-            for relative in (*ignored, kept):
-                path = project / relative
-                _mk(path.parent)
-                _wt(path, "payload\n")
-            subprocess.run(["git", "init", "-q", str(project)], check=True)  # nosec B603 B607 - fixed git argv on a temp fixture.
-            for relative in ignored:
-                result = subprocess.run(
-                    ["git", "-C", str(project), "check-ignore", "-q", "--", relative],  # nosec B603 B607 - fixed git argv on a temp fixture.
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                self.assertEqual(0, result.returncode, relative)
-            kept_result = subprocess.run(
-                ["git", "-C", str(project), "check-ignore", "-q", "--", kept],  # nosec B603 B607 - fixed git argv on a temp fixture.
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(1, kept_result.returncode, kept)
+ def test_session_scratch_and_host_pycache_stay_ignored(self):
+  module = load("chaos_engine_gitignore_session_scratch_175")
+  block = module.gitignore_content(None).decode()
+  floor = max(block.index("!.claude/**\n"), block.index("!.grok/\n"))
+  for line in (".grok/rules/session-scratch.md\n", ".claude/**/__pycache__/\n", ".codex/**/__pycache__/\n", ):
+   self.assertGreater(block.index(line), floor, line)
+  with _TD() as temporary:
+   project = Path(temporary)
+   _wt(project.joinpath(".gitignore"), "__pycache__/\n" + block)
+   ignored = (".grok/rules/session-scratch.md", ".claude/skills/x/__pycache__/a.pyc", ".codex/skills/x/__pycache__/a.pyc", )
+   kept = ".claude/skills/x/skill.md"
+   for relative in (*ignored, kept):
+    path = project / relative
+    _mk(path.parent)
+    _wt(path, "payload\n")
+   subprocess.run(["git", "init", "-q", str(project)], check=True)  # nosec B603 B607 - fixed git argv on a temp fixture.
+   for relative in ignored:
+    result = subprocess.run(
+     ["git", "-C", str(project), "check-ignore", "-q", "--", relative],  # nosec B603 B607 - fixed git argv on a temp fixture.
+     capture_output=True,
+     text=True,
+     check=False,
+    )
+    self.assertEqual(0, result.returncode, relative)
+   kept_result = subprocess.run(
+    ["git", "-C", str(project), "check-ignore", "-q", "--", kept],  # nosec B603 B607 - fixed git argv on a temp fixture.
+    capture_output=True,
+    text=True,
+    check=False,
+   )
+   self.assertEqual(1, kept_result.returncode, kept)
 class ExternalSqliteCreateRaceTest(unittest.TestCase):
-    def test_file_exists_keeps_the_other_sqlite_and_sidecars(self):
-        module = load("chaos_engine_external_sqlite_exists_178")
-        with _TD() as temporary:
-            palace = Path(temporary)
-            database = palace / "sqlite_exact.sqlite3"
-            wal = Path(f"{database}-wal")
-            shm = Path(f"{database}-shm")
-            def collide(path: Path) -> None:
-                path.write_bytes(b"other-process")
-                wal.write_bytes(b"wal")
-                shm.write_bytes(b"shm")
-                raise FileExistsError(path)
-            with mock.patch.object(module, "_write_empty_exact_sqlite", side_effect=collide):
-                module._create_missing_external_sqlite(palace)
-            self.assertEqual(b"other-process", database.read_bytes())
-            self.assertEqual(b"wal", wal.read_bytes())
-            self.assertEqual(b"shm", shm.read_bytes())
-    def test_sqlite_error_after_create_removes_the_new_file(self):
-        module = load("chaos_engine_external_sqlite_error_178")
-        with _TD() as temporary:
-            palace = Path(temporary)
-            database = palace / "sqlite_exact.sqlite3"
-            wal = Path(f"{database}-wal")
-            shm = Path(f"{database}-shm")
-            def fail(path: Path) -> None:
-                path.write_bytes(b"ours")
-                wal.write_bytes(b"wal")
-                shm.write_bytes(b"shm")
-                raise sqlite3.Error("schema failed")
-            with mock.patch.object(module, "_write_empty_exact_sqlite", side_effect=fail):
-                module._create_missing_external_sqlite(palace)
-            self.assertFalse(database.exists())
-            self.assertFalse(wal.exists())
-            self.assertFalse(shm.exists())
+ def test_file_exists_keeps_the_other_sqlite_and_sidecars(self):
+  module = load("chaos_engine_external_sqlite_exists_178")
+  with _TD() as temporary:
+   palace = Path(temporary)
+   database = palace / "sqlite_exact.sqlite3"
+   wal = Path(f"{database}-wal")
+   shm = Path(f"{database}-shm")
+   def collide(path: Path) -> None:
+    path.write_bytes(b"other-process")
+    wal.write_bytes(b"wal")
+    shm.write_bytes(b"shm")
+    raise FileExistsError(path)
+   with mock.patch.object(module, "_write_empty_exact_sqlite", side_effect=collide):
+    module._create_missing_external_sqlite(palace)
+   self.assertEqual(b"other-process", database.read_bytes())
+   self.assertEqual(b"wal", wal.read_bytes())
+   self.assertEqual(b"shm", shm.read_bytes())
+ def test_sqlite_error_after_create_removes_the_new_file(self):
+  module = load("chaos_engine_external_sqlite_error_178")
+  with _TD() as temporary:
+   palace = Path(temporary)
+   database = palace / "sqlite_exact.sqlite3"
+   wal = Path(f"{database}-wal")
+   shm = Path(f"{database}-shm")
+   def fail(path: Path) -> None:
+    path.write_bytes(b"ours")
+    wal.write_bytes(b"wal")
+    shm.write_bytes(b"shm")
+    raise sqlite3.Error("schema failed")
+   with mock.patch.object(module, "_write_empty_exact_sqlite", side_effect=fail):
+    module._create_missing_external_sqlite(palace)
+   self.assertFalse(database.exists())
+   self.assertFalse(wal.exists())
+   self.assertFalse(shm.exists())

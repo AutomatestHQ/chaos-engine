@@ -101,12 +101,14 @@ Full text: [settings](../reference/settings.md).
 | --- | --- | --- | --- | --- |
 |`ANTIGRAVITY_HOME`|value|`unset`|Override ba…|[owner](../../harness/runtime/learn_traces.py#L249)|
 |`CE_ALLOW_BOX_LOCAL_AGENCY`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L18)|
+|`CE_DESKTOP_LOCK`|opt-in|`unset`|Optional fl…|[owner](../../scripts/agents/launch_headed_session.sh#L32)|
 |`CE_EVAL_SAFE_MODE`|opt-in|`unset`|Set to 1 to…|[owner](../../evals/eval_loader.py#L8)|
 |`CE_HOOKS_DISABLED`|opt-out|`unset`|Disable Cha…|[owner](../../harness/hooks/launch.py#L866)|
 |`CE_HOOK_DAEMON`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/hook_daemon.py#L1)|
 |`CE_HOOK_DAEMON_SOCK`|value|`unset`|Unix socket…|[owner](../../harness/hooks/hook_daemon.py#L469)|
 |`CE_HOOK_SESSION`|value|`unset`|Session id…|[owner](../../harness/hooks/hook_daemon.py#L468)|
 |`CE_HOOK_TRACE`|value|`unset`|Write hook…|[owner](../../harness/hooks/launch.py#L906)|
+|`CE_MAX_HEADED_SESSIONS`|value|`3`|Maximum con…|[owner](../../scripts/agents/launch_headed_session.sh#L31)|
 |`CE_OPENCODE_GUARD_TIMEOUT_MS`|value|`unset`|Timeout in…|[owner](../../harness/runtime/hook_surfaces.py#L177)|
 |`CE_OPENCODE_PYTHON`|value|`unset`|Explicit Py…|[owner](../../harness/runtime/hook_surfaces.py#L182)|
 |`CE_OWNER_EMAIL`|value|`unset`|Expected ow…|[owner](../../harness/runtime/commit_identity.py#L148)|
@@ -119,7 +121,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOSHUB_URL`|opt-in|`unset`|Base URL en…|[owner](../../harness/runtime/chaoshub_sync.py#L14)|
 |`CHAOS_ALLOW_MAIN_PUSH`|opt-in|`unset`|Allows a di…|[owner](../../harness/runtime/secret_guard.py#L13)|
 |`CHAOS_CONTROL_HTTP_URL`|value|`unset`|Optional lo…|[owner](../../addons/chaos-control-playbooks/scripts/chaos_ctl.py#L39)|
-|`CHAOS_DELETE_SHELL_TIMEOUT_S`|value|`60`|Timeout in…|[owner](../../harness/runtime/delete_guard_parts/03.py#L1544)|
+|`CHAOS_DELETE_SHELL_TIMEOUT_S`|value|`60`|Timeout in…|[owner](../../harness/runtime/delete_guard_parts/03.py#L1537)|
 |`CHAOS_ENGINE_ADDON_PATHS`|value|`unset`|Search path…|[owner](../../harness/runtime/addon_catalog.py#L25)|
 |`CHAOS_ENGINE_ALLOW_DOWNGRADE`|opt-in|`0`|Allow insta…|[owner](../../installer/bootstrap_parts/05.py#L806)|
 |`CHAOS_ENGINE_ALLOW_LINKED_WORKTREE`|value|`unset`|Set to 1 to…|[owner](../../installer/install_parts/06.py#L63)|
@@ -159,7 +161,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_MEMPALACE_BACKEND`|value|`unset`|Palace back…|[owner](../../harness/runtime/stores_parts/00.py#L255)|
 |`CHAOS_ENGINE_MEMPALACE_MINE_CODE`|opt-in|`unset`|Set to 0 to…|[owner](../../harness/runtime/corpus_split.py#L27)|
 |`CHAOS_ENGINE_MODEL_SLOTS`|value|`unset`|Defers stor…|[owner](../../harness/runtime/stores_parts/01.py#L1413)|
-|`CHAOS_ENGINE_NO_INPUT`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/02.py#L1790)|
+|`CHAOS_ENGINE_NO_INPUT`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/02.py#L1815)|
 |`CHAOS_ENGINE_NO_OPTIMIZE`|opt-in|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/05.py#L223)|
 |`CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/user_layer.py#L1444)|
 |`CHAOS_ENGINE_ORG_HUB`|opt-out|`unset`|Set to off…|[owner](../../harness/runtime/org_lessons_parts/constants.py#L44)|

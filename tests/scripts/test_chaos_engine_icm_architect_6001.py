@@ -7,95 +7,95 @@ import unittest
 from pathlib import Path
 import sys
 if str(ROOT / 'harness') not in sys.path:
-    sys.path.insert(0, str(ROOT / 'harness'))
+ sys.path.insert(0, str(ROOT / 'harness'))
 from runtime.repo_layout import vendor_root  # noqa: E402
 VENDOR = vendor_root(ROOT) / "icm-architect"
 class IcmArchitectVendorTests(unittest.TestCase):
-    def test_pin_and_skill_layout(self):
-        pin = json.loads(_rt(VENDOR / "PIN.json"))
-        self.assertEqual(pin["repository"], "RinDig/icm-architect")
-        self.assertEqual(pin["license"], "MIT")
-        self.assertTrue(pin["commit"])
-        skill = VENDOR / "skills/icm-architect/SKILL.md"
-        self.assertTrue(skill.is_file())
-        body = _rt(skill)
-        self.assertTrue(body.startswith("---"))
-        self.assertIn("name: icm-architect", body)
-        self.assertIn("ICM", body)
-        for rel in pin["files"]:
-            path = VENDOR / rel
-            self.assertTrue(path.is_file(), rel)
-            digest = __import__("hashlib").sha256(path.read_bytes()).hexdigest()
-            self.assertEqual(digest, pin["files"][rel], rel)
+ def test_pin_and_skill_layout(self):
+  pin = json.loads(_rt(VENDOR / "PIN.json"))
+  self.assertEqual(pin["repository"], "RinDig/icm-architect")
+  self.assertEqual(pin["license"], "MIT")
+  self.assertTrue(pin["commit"])
+  skill = VENDOR / "skills/icm-architect/SKILL.md"
+  self.assertTrue(skill.is_file())
+  body = _rt(skill)
+  self.assertTrue(body.startswith("---"))
+  self.assertIn("name: icm-architect", body)
+  self.assertIn("ICM", body)
+  for rel in pin["files"]:
+   path = VENDOR / rel
+   self.assertTrue(path.is_file(), rel)
+   digest = __import__("hashlib").sha256(path.read_bytes()).hexdigest()
+   self.assertEqual(digest, pin["files"][rel], rel)
 class IcmArchitectHostsTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.hosts = load(runtime_root(ROOT) / "hosts.py", "hosts_icm_6001")
-    def test_companion_constants(self):
-        self.assertIn(self.hosts.ICM_ARCHITECT_PLUGIN_NAME, self.hosts.COMPANION_PLUGIN_NAMES)
-        self.assertIn(self.hosts.ICM_ARCHITECT_PLUGIN_NAME, self.hosts.ADVISORY_COMPANION_PLUGIN_NAMES, )
-        self.assertNotIn(self.hosts.ICM_ARCHITECT_PLUGIN_NAME, self.hosts.INTENSITY_COMPANION_PLUGIN_NAMES, )
-    def test_rematerialize_icm_architect(self):
-        with _TD() as tmp:
-            project = Path(tmp)
-            result = self.hosts.rematerialize_companions(project, names=(self.hosts.ICM_ARCHITECT_PLUGIN_NAME,))
-            self.assertEqual(result["status"], "healthy")
-            skill = project / "plugins/icm-architect/skills/icm-architect/SKILL.md"
-            self.assertTrue(skill.is_file())
-            self.assertTrue((project / "plugins/icm-architect/UPSTREAM.md").is_file())
-            self.assertTrue((project / "plugins/icm-architect/.claude-plugin/plugin.json").is_file())
+ @classmethod
+ def setUpClass(cls):
+  cls.hosts = load(runtime_root(ROOT) / "hosts.py", "hosts_icm_6001")
+ def test_companion_constants(self):
+  self.assertIn(self.hosts.ICM_ARCHITECT_PLUGIN_NAME, self.hosts.COMPANION_PLUGIN_NAMES)
+  self.assertIn(self.hosts.ICM_ARCHITECT_PLUGIN_NAME, self.hosts.ADVISORY_COMPANION_PLUGIN_NAMES, )
+  self.assertNotIn(self.hosts.ICM_ARCHITECT_PLUGIN_NAME, self.hosts.INTENSITY_COMPANION_PLUGIN_NAMES, )
+ def test_rematerialize_icm_architect(self):
+  with _TD() as tmp:
+   project = Path(tmp)
+   result = self.hosts.rematerialize_companions(project, names=(self.hosts.ICM_ARCHITECT_PLUGIN_NAME,))
+   self.assertEqual(result["status"], "healthy")
+   skill = project / "plugins/icm-architect/skills/icm-architect/SKILL.md"
+   self.assertTrue(skill.is_file())
+   self.assertTrue((project / "plugins/icm-architect/UPSTREAM.md").is_file())
+   self.assertTrue((project / "plugins/icm-architect/.claude-plugin/plugin.json").is_file())
 class IcmArchitectInstallTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.install = load(installer_entry(ROOT, "install.py"), "install_icm_6001")
-    def test_bundle_default_and_without_flag(self):
-        self.assertIn("icm-architect", self.install.DEFAULT_BUNDLE_COMPONENTS)
-        options = self.install.normalize_bundle_options({"icm-architect": False})
-        self.assertFalse(options["icm-architect"])
-        parser = self.install.parser()
-        install = next(action.choices["install"] for action in parser._actions if getattr(action, "choices", None) and "install" in action.choices)
-        flags = {opt for action in install._actions for opt in action.option_strings}
-        self.assertIn("--without-icm-architect", flags)
+ @classmethod
+ def setUpClass(cls):
+  cls.install = load(installer_entry(ROOT, "install.py"), "install_icm_6001")
+ def test_bundle_default_and_without_flag(self):
+  self.assertIn("icm-architect", self.install.DEFAULT_BUNDLE_COMPONENTS)
+  options = self.install.normalize_bundle_options({"icm-architect": False})
+  self.assertFalse(options["icm-architect"])
+  parser = self.install.parser()
+  install = next(action.choices["install"] for action in parser._actions if getattr(action, "choices", None) and "install" in action.choices)
+  flags = {opt for action in install._actions for opt in action.option_strings}
+  self.assertIn("--without-icm-architect", flags)
 class IcmArchitectLifecycleTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.life = load(hooks_root(ROOT) / "lifecycle.py", "life_icm_6001")
-    def test_advisory_not_required_intensity(self):
-        self.assertEqual(self.life.COMPANION_NAMES, ("caveman", "ponytail"))
-        self.assertEqual(self.life.ADVISORY_COMPANION_NAMES, ("icm-architect",))
-        with _TD() as tmp:
-            root = Path(tmp)
-            skill = root / "plugins/icm-architect/skills/icm-architect/SKILL.md"
-            skill.parent.mkdir(parents=True)
-            _wt(skill, "---\nname: icm-architect\n---\n")
-            for name in ("caveman", "ponytail"):
-                path = root / f"plugins/{name}/skills/{name}/SKILL.md"
-                path.parent.mkdir(parents=True)
-                _wt(path, f"---\nname: {name}\n---\n")
-            import os
-            previous = os.getcwd()
-            try:
-                os.chdir(root)
-                context = self.life.session_start_context(None, "active")
-            finally:
-                os.chdir(previous)
-        self.assertIn("Advisory companion (design/structure): load", context)
-        self.assertIn("icm-architect", context)
-        self.assertNotIn("Required companion: read and follow `plugins/icm-architect", context)
+ @classmethod
+ def setUpClass(cls):
+  cls.life = load(hooks_root(ROOT) / "lifecycle.py", "life_icm_6001")
+ def test_advisory_not_required_intensity(self):
+  self.assertEqual(self.life.COMPANION_NAMES, ("caveman", "ponytail"))
+  self.assertEqual(self.life.ADVISORY_COMPANION_NAMES, ("icm-architect",))
+  with _TD() as tmp:
+   root = Path(tmp)
+   skill = root / "plugins/icm-architect/skills/icm-architect/SKILL.md"
+   skill.parent.mkdir(parents=True)
+   _wt(skill, "---\nname: icm-architect\n---\n")
+   for name in ("caveman", "ponytail"):
+    path = root / f"plugins/{name}/skills/{name}/SKILL.md"
+    path.parent.mkdir(parents=True)
+    _wt(path, f"---\nname: {name}\n---\n")
+   import os
+   previous = os.getcwd()
+   try:
+    os.chdir(root)
+    context = self.life.session_start_context(None, "active")
+   finally:
+    os.chdir(previous)
+  self.assertIn("Advisory companion (design/structure): load", context)
+  self.assertIn("icm-architect", context)
+  self.assertNotIn("Required companion: read and follow `plugins/icm-architect", context)
 class IcmArchitectPhraseGates(unittest.TestCase):
-    def test_readme_and_notices_phrases(self):
-        readme = _rt(ROOT / "README.md")
-        self.assertIn("ICM Architect", readme)
-        self.assertIn("--without-icm-architect", readme)
-        notices = _rt(ROOT / "THIRD_PARTY_NOTICES.md")
-        self.assertIn("RinDig/icm-architect", notices)
-        skill = _rt(skills_root(ROOT) / "chaos-engine/SKILL.md")
-        roles = _rt(references_root(ROOT) / "roles.md")
-        index_text = _rt(ROOT / "harness/manifests/harness-index.json")
-        self.assertIn("chaos-engine tool brain catalog", skill)
-        self.assertIn("design-loop.md", roles)
-        self.assertIn("references/design-loop.md", index_text)
-        design = _rt(references_root(ROOT) / "design-loop.md")
-        self.assertIn("ICM Architect", design)
+ def test_readme_and_notices_phrases(self):
+  readme = _rt(ROOT / "README.md")
+  self.assertIn("ICM Architect", readme)
+  self.assertIn("--without-icm-architect", readme)
+  notices = _rt(ROOT / "THIRD_PARTY_NOTICES.md")
+  self.assertIn("RinDig/icm-architect", notices)
+  skill = _rt(skills_root(ROOT) / "chaos-engine/SKILL.md")
+  roles = _rt(references_root(ROOT) / "roles.md")
+  index_text = _rt(ROOT / "harness/manifests/harness-index.json")
+  self.assertIn("chaos-engine tool brain catalog", skill)
+  self.assertIn("design-loop.md", roles)
+  self.assertIn("references/design-loop.md", index_text)
+  design = _rt(references_root(ROOT) / "design-loop.md")
+  self.assertIn("ICM Architect", design)
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

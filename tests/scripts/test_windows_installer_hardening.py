@@ -9,86 +9,86 @@ from unittest import mock
 from runtime.win_fs import safe_link, safe_replace, safe_rmtree  # noqa: E402
 from hooks._part_loader import load_module as _load
 class SafeFsTest(unittest.TestCase):
-    def test_rmtree_retries_transient_lock_and_clears_readonly(self):
-        with _TD() as temporary:
-            target = Path(temporary) / "tree"
-            target.mkdir()
-            locked = target / "locked.txt"
-            _wt(locked, "x")
-            os.chmod(locked, 0o444)
-            calls = {"n": 0}
-            real = __import__("shutil").rmtree
-            def flaky(path, onexc=None, onerror=None):
-                calls["n"] += 1
-                if calls["n"] == 1:
-                    error = PermissionError(13, "locked")
-                    error.winerror = 32
-                    handler = onexc or onerror
-                    if handler is not None:
-                        handler(os.remove, str(locked), error)
-                    raise error
-                real(path)
-            with mock.patch("runtime.win_fs.shutil.rmtree", flaky):
-                with mock.patch("runtime.win_fs.time.sleep"):
-                    safe_rmtree(target, retries=3)
-            self.assertFalse(target.exists())
-            self.assertGreaterEqual(calls["n"], 2)
-    def test_rmtree_uses_onerror_before_python_3_12(self):
-        with mock.patch("runtime.win_fs.sys.version_info", (3, 11, 9)):
-            with mock.patch("runtime.win_fs.shutil.rmtree") as rmtree:
-                safe_rmtree(Path("unused"), retries=1)
-        self.assertIn("onerror", rmtree.call_args.kwargs)
-        self.assertNotIn("onexc", rmtree.call_args.kwargs)
-    def test_replace_retries_winerror_5(self):
-        with _TD() as temporary:
-            src = Path(temporary) / "src"
-            dst = Path(temporary) / "dst"
-            _wt(src, "a")
-            calls = {"n": 0}
-            real = os.replace
-            def flaky(source, dest):
-                calls["n"] += 1
-                if calls["n"] == 1:
-                    error = PermissionError(13, "busy")
-                    error.winerror = 5
-                    raise error
-                real(source, dest)
-            with mock.patch("runtime.win_fs.os.replace", flaky):
-                with mock.patch("runtime.win_fs.time.sleep"):
-                    safe_replace(src, dst, retries=3)
-            self.assertEqual("a", _rt(dst))
-    def test_link_falls_back_when_symlink_privilege_is_missing(self):
-        with _TD() as temporary:
-            target = Path(temporary) / "payload.txt"
-            link = Path(temporary) / "alias.txt"
-            _wt(target, "body")
-            def denied(*_args, **_kwargs):
-                error = OSError(1, "privilege")
-                error.winerror = 1314
-                raise error
-            with mock.patch("runtime.win_fs.os.symlink", denied):
-                kind = safe_link(target, link)
-            self.assertEqual("copy", kind)
-            self.assertEqual("body", _rt(link))
+ def test_rmtree_retries_transient_lock_and_clears_readonly(self):
+  with _TD() as temporary:
+   target = Path(temporary) / "tree"
+   target.mkdir()
+   locked = target / "locked.txt"
+   _wt(locked, "x")
+   os.chmod(locked, 0o444)
+   calls = {"n": 0}
+   real = __import__("shutil").rmtree
+   def flaky(path, onexc=None, onerror=None):
+    calls["n"] += 1
+    if calls["n"] == 1:
+     error = PermissionError(13, "locked")
+     error.winerror = 32
+     handler = onexc or onerror
+     if handler is not None:
+      handler(os.remove, str(locked), error)
+     raise error
+    real(path)
+   with mock.patch("runtime.win_fs.shutil.rmtree", flaky):
+    with mock.patch("runtime.win_fs.time.sleep"):
+     safe_rmtree(target, retries=3)
+   self.assertFalse(target.exists())
+   self.assertGreaterEqual(calls["n"], 2)
+ def test_rmtree_uses_onerror_before_python_3_12(self):
+  with mock.patch("runtime.win_fs.sys.version_info", (3, 11, 9)):
+   with mock.patch("runtime.win_fs.shutil.rmtree") as rmtree:
+    safe_rmtree(Path("unused"), retries=1)
+  self.assertIn("onerror", rmtree.call_args.kwargs)
+  self.assertNotIn("onexc", rmtree.call_args.kwargs)
+ def test_replace_retries_winerror_5(self):
+  with _TD() as temporary:
+   src = Path(temporary) / "src"
+   dst = Path(temporary) / "dst"
+   _wt(src, "a")
+   calls = {"n": 0}
+   real = os.replace
+   def flaky(source, dest):
+    calls["n"] += 1
+    if calls["n"] == 1:
+     error = PermissionError(13, "busy")
+     error.winerror = 5
+     raise error
+    real(source, dest)
+   with mock.patch("runtime.win_fs.os.replace", flaky):
+    with mock.patch("runtime.win_fs.time.sleep"):
+     safe_replace(src, dst, retries=3)
+   self.assertEqual("a", _rt(dst))
+ def test_link_falls_back_when_symlink_privilege_is_missing(self):
+  with _TD() as temporary:
+   target = Path(temporary) / "payload.txt"
+   link = Path(temporary) / "alias.txt"
+   _wt(target, "body")
+   def denied(*_args, **_kwargs):
+    error = OSError(1, "privilege")
+    error.winerror = 1314
+    raise error
+   with mock.patch("runtime.win_fs.os.symlink", denied):
+    kind = safe_link(target, link)
+   self.assertEqual("copy", kind)
+   self.assertEqual("body", _rt(link))
 class FailureDiagnosticTest(unittest.TestCase):
-    def test_failure_file_redacts_token_and_profile(self):
-        bootstrap = _load("ce_bootstrap_579_win", installer_entry(ROOT, "bootstrap.py"))
-        with _TD() as temporary:
-            project = Path(temporary) / "proj"
-            project.mkdir()
-            home = str(Path.home())
-            error = OSError(f"failed under {home} with token super-secret-value")
-            error.winerror = 32
-            with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "super-secret-value", "CHAOS_ENGINE_OFFLINE": "1"}, clear=False, ):
-                path = bootstrap.write_last_install_failure(project, error, step="Replace overlay")
-            text = _rt(path)
-            self.assertNotIn("super-secret-value", text)
-            self.assertNotIn(home, text)
-            self.assertIn("<USER>", text)
-            self.assertIn("<redacted>", text)
-            self.assertIn("source=", text)
-            self.assertIn("step=Replace overlay", text)
-            self.assertIn("winerror=32", text)
-            self.assertIn("fix-next=", text)
+ def test_failure_file_redacts_token_and_profile(self):
+  bootstrap = _load("ce_bootstrap_579_win", installer_entry(ROOT, "bootstrap.py"))
+  with _TD() as temporary:
+   project = Path(temporary) / "proj"
+   project.mkdir()
+   home = str(Path.home())
+   error = OSError(f"failed under {home} with token super-secret-value")
+   error.winerror = 32
+   with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "super-secret-value", "CHAOS_ENGINE_OFFLINE": "1"}, clear=False, ):
+    path = bootstrap.write_last_install_failure(project, error, step="Replace overlay")
+   text = _rt(path)
+   self.assertNotIn("super-secret-value", text)
+   self.assertNotIn(home, text)
+   self.assertIn("<USER>", text)
+   self.assertIn("<redacted>", text)
+   self.assertIn("source=", text)
+   self.assertIn("step=Replace overlay", text)
+   self.assertIn("winerror=32", text)
+   self.assertIn("fix-next=", text)
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

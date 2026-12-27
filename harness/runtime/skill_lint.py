@@ -232,8 +232,23 @@ def main(argv: list[str] | None = None) -> int:
   ap.add_argument("--max-zip-entries", type=int, default=88)
   ap.add_argument("--cosine-threshold", type=float, default=0.72)
   ap.add_argument("--no-privacy", action="store_true")
+  ap.add_argument("--bot-compat", action="store_true")
   ap.add_argument("--json", action="store_true")
   ns = ap.parse_args(argv)
+  if ns.bot_compat:
+    from runtime import skill_bot_compat
+    if ns.all:
+      dirs = [c for rel in ("harness/skills", ".chaos-engine-user/skills") if (ns.root / rel).is_dir() for c in sorted((ns.root / rel).iterdir()) if c.is_dir() and not c.is_symlink() and (c / "SKILL.md").is_file()]
+      seen: set[str] = set()
+      res = [skill_bot_compat.lint_bot_compat(d, seen_slugs=seen, check_privacy=not ns.no_privacy) for d in dirs]
+      rep = {"ok": all(r["ok"] for r in res), "count": len(res), "failed_count": sum(not r["ok"] for r in res), "results": res}
+    elif ns.target:
+      rep = skill_bot_compat.lint_bot_compat(ns.target.parent if ns.target.name == "SKILL.md" else ns.target, check_privacy=not ns.no_privacy)
+    else:
+      ap.error("specify a skill directory or --all")
+      return 2
+    print(json.dumps(rep, indent=2))
+    return 0 if rep["ok"] else 1
   if ns.all:
     dirs = [c for rel in ("harness/skills", ".chaos-engine-user/skills") if (ns.root / rel).is_dir() for c in sorted((ns.root / rel).iterdir()) if c.is_dir() and not c.is_symlink() and (c / "SKILL.md").is_file()]
     rep = lint_catalog(dirs, root=ns.root, strict_v2=ns.strict_v2, enforce_placement=ns.enforce_placement, max_zip_entries=ns.max_zip_entries, cosine_threshold=ns.cosine_threshold, check_privacy=not ns.no_privacy)

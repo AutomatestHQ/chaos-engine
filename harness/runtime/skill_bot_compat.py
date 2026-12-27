@@ -6,6 +6,8 @@ from typing import Any
 from runtime import client_name_scrub, skill_lint, win_fs
 _ALLOWED_TOP_DIRS = frozenset({"scripts", "references", "assets"})
 _ASSET_MAP_DIRS = frozenset({"templates", "schemas", "rules", "brand"})
+DEFAULT_RESERVED_NAMES = frozenset({"job-search"})
+DEFAULT_EXPORT_ALIASES = {"job-search": "job-search-pipeline"}
 _SKIP = frozenset({".git", "__pycache__", ".DS_Store", ".pytest_cache", ".chaos-engine-state"})
 _EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 _BAD_END_RE = re.compile(r"(?:,\s*and\.|\band\.|\bor\.|\bwith\.|\bfor\.|\bto\.|,|\.{3})$", re.I)
@@ -226,3 +228,32 @@ def export_bot_skill(
     except BaseException:
         if stage.exists(): win_fs.safe_rmtree(stage)
         raise
+
+
+def check_store_drift(skill_dir: Path) -> dict[str, Any]:
+    """Detect dual canonical/remapped paths, diverged duplicates, and leftover .tmp files (BOT-11)."""
+    sdir = Path(skill_dir).resolve()
+    if not sdir.is_dir():
+        return {"ok": False, "path": str(sdir), "duplicates": [], "tmp_files": [], "error": "not a directory"}
+    files = _iter_skill_files(sdir)
+    rel_map: dict[str, Path] = {fp.relative_to(sdir).as_posix(): fp for fp in files}
+    duplicates: list[dict[str, Any]] = []
+    tmp_files: list[str] = []
+    for rel, fp in sorted(rel_map.items()):
+        if rel.endswith(".tmp") or ".tmp." in fp.name:
+            tmp_files.append(rel)
+            continue
+        if rel == "SKILL.md":
+            continue
+        canon = _canonical_export_rel(rel)
+        if canon != rel and canon in rel_map:
+            b1, b2 = fp.read_bytes(), rel_map[canon].read_bytes()
+            h1, h2 = hashlib.sha256(b1).hexdigest()[:16], hashlib.sha256(b2).hexdigest()[:16]
+            duplicates.append({
+                "legacy_path": rel,
+                "canonical_path": canon,
+                "status": "identical" if h1 == h2 else "diverged",
+                "legacy_bytes": len(b1),
+                "canonical_bytes": len(b2),
+            })
+    return {"ok": not duplicates and not tmp_files, "path": str(sdir), "duplicates": duplicates, "tmp_files": tmp_files}

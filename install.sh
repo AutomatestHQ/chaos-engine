@@ -1157,7 +1157,7 @@ _ce_stage0_status() {
   _ce_can_stage0_tty || return 0
   printf '%s\n' "$1" >&2
 }
-_ce_stage0_status "ChaosEngine: starting ${_ce_effective_scope}-scoped installation (${repository}@${branch})..."
+_ce_stage0_status "Chaos Engine: starting ${_ce_effective_scope}-scoped installation (${repository}@${branch})..."
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/chaos-engine-bootstrap-XXXXXX")"
 trap on_interrupt INT TERM
@@ -1178,7 +1178,7 @@ if [ -n "$python" ]; then
   _ce_stage0_status "  Set up Python   found ${_py_ver:-3.14+}"
 else
   _ce_stage0_status "  Set up Python   download uv · verify uv · install Python 3.14"
-  _ce_stage0_status "ChaosEngine: downloading uv & Python 3.14 runtime..."
+  _ce_stage0_status "Chaos Engine: downloading uv & Python 3.14 runtime..."
   shim_dir="${CHAOS_ENGINE_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/chaos-engine}/bin"
   if [ -x "$shim_dir/uv" ] && "$shim_dir/uv" --version >/dev/null 2>&1; then
     managed_uv="$shim_dir/uv"
@@ -1198,7 +1198,7 @@ else
       Linux:aarch64|Linux:arm64) uv_target=aarch64-unknown-linux-gnu; uv_sha=8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef ;;
       Darwin:x86_64) uv_target=x86_64-apple-darwin; uv_sha=07fdb9ee2c47f75a690aa112499a47795d16f4d4c6003e1fb039d129a7f75f45 ;;
       Darwin:arm64) uv_target=aarch64-apple-darwin; uv_sha=9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1 ;;
-      *) fail "Unsupported ChaosEngine platform: $system/$machine" ;;
+      *) fail "Unsupported Chaos Engine platform: $system/$machine" ;;
     esac
     uv_archive="$work/uv.tar.gz"
     fetch "$uv_archive" "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-${uv_target}.tar.gz"
@@ -1349,18 +1349,18 @@ case "$script_path" in
       elif [ -f "$script_dir/bootstrap.py" ] && is_chaos_engine_source_tree "$script_dir"; then
         cp "$script_dir/bootstrap.py" "$bootstrap"
       else
-        _ce_stage0_status "ChaosEngine: downloading installer bootstrap..."
+        _ce_stage0_status "Chaos Engine: downloading installer bootstrap..."
         fetch_remote_bootstrap "$bootstrap" "$bootstrap_url"
         fetch_remote_bootstrap_sibling "$bootstrap" "$bootstrap_url"
       fi
     else
-      _ce_stage0_status "ChaosEngine: downloading installer bootstrap..."
+      _ce_stage0_status "Chaos Engine: downloading installer bootstrap..."
       fetch_remote_bootstrap "$bootstrap" "$bootstrap_url"
       fetch_remote_bootstrap_sibling "$bootstrap" "$bootstrap_url"
     fi
     ;;
   *)
-    _ce_stage0_status "ChaosEngine: downloading installer bootstrap..."
+    _ce_stage0_status "Chaos Engine: downloading installer bootstrap..."
     fetch_remote_bootstrap "$bootstrap" "$bootstrap_url"
     fetch_remote_bootstrap_sibling "$bootstrap" "$bootstrap_url"
     ;;
@@ -1437,15 +1437,15 @@ if isinstance(cause, str) and cause.strip():
     fi
   fi
   if [ -n "$cause" ]; then
-    echo "ChaosEngine bootstrap failed with exit ${status}: ${cause}" >&2
+    echo "Chaos Engine bootstrap failed with exit ${status}: ${cause}" >&2
   elif [ "$status" -eq 143 ]; then
-    echo "ChaosEngine bootstrap failed with exit ${status} (terminated by SIGTERM; install aborted externally or by a watchdog)" >&2
+    echo "Chaos Engine bootstrap failed with exit ${status} (terminated by SIGTERM; install aborted externally or by a watchdog)" >&2
   elif [ "$status" -eq 137 ]; then
-    echo "ChaosEngine bootstrap failed with exit ${status} (killed by SIGKILL; check OOM or session timeout)" >&2
+    echo "Chaos Engine bootstrap failed with exit ${status} (killed by SIGKILL; check OOM or session timeout)" >&2
   elif [ "$status" -eq 130 ]; then
-    echo "ChaosEngine bootstrap failed with exit ${status} (interrupted by SIGINT)" >&2
+    echo "Chaos Engine bootstrap failed with exit ${status} (interrupted by SIGINT)" >&2
   else
-    echo "ChaosEngine bootstrap failed with exit ${status}" >&2
+    echo "Chaos Engine bootstrap failed with exit ${status}" >&2
   fi
   if [ -n "${_ce_show_card:-}" ]; then
     echo "[CODE] chaosengine install --hosts <client-id> --yes" >&2

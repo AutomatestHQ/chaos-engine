@@ -85,6 +85,7 @@ class InstallReporter:
   self._log_header_sent = False
   self.user_scope: bool = False
   self.scope: str | None = None
+  self.version_transition: str | None = None
 
  def _stderr_is_tty(self) -> bool:
   if self._env.get("TERM") == "dumb":
@@ -337,7 +338,7 @@ class InstallReporter:
    ):
    # A pipe has no live frame. One line, not a tick per chunk (#67).
     self.stream.write(
-    self._truncate(f"  ... download {self._byte_size(self._download_total)}") + "\n"
+    self._truncate(f"  ... download {self._byte_size(self._download_total, compact=self._width() < 64)}") + "\n"
     )
     self.stream.flush()
    is_alive = getattr(self._thread, "is_alive", None)
@@ -453,14 +454,14 @@ class InstallReporter:
   return transferred / elapsed
 
  @staticmethod
- def _byte_size(total: int) -> str:
+ def _byte_size(total: int, *, compact: bool = False) -> str:
   if total < 1024:
    return f"{total} B"
   val = float(total)
   for unit in ("KiB", "MiB", "GiB"):
    val /= 1024.0
    if val < 1024.0 or unit == "GiB":
-    return f"{val:.1f} {unit} ({total} bytes)"
+    return f"{val:.1f} {unit}" if compact else f"{val:.1f} {unit} ({total} bytes)"
   return f"{total} B"
 
  @staticmethod
@@ -501,10 +502,30 @@ class InstallReporter:
   self.stream.flush()
   self._log_header_sent = True
 
+ def note_version_transition(self, old_version: str = "", new_version: str = "") -> None:
+  """Record explicit Upgrade / Already up to date version transition for the cockpit header."""
+  old_v, new_v = (old_version or "").strip(), (new_version or "").strip()
+  if old_v and new_v:
+   self.version_transition = f"Already up to date ({new_v})" if old_v == new_v else f"Upgrade {old_v} -> {new_v}"
+  elif new_v:
+   self.version_transition = f"Install {new_v}"
+
+ def _cockpit_stage(self, operation: str | None) -> tuple[int, str]:
+  low = (operation or "").strip().casefold()
+  if any(k in low for k in ("check", "preflight", "python", "backup", "plan")):
+   return 1, "Preflight"
+  if any(k in low for k in ("resolve", "download", "fetch", "source")):
+   return 2, "Source"
+  if any(k in low for k in ("verify", "doctor", "clean", "finalize", "roll back")):
+   return 4, "Verify"
+  return 3, "Install"
+
  def _header_lines(self) -> list[str]:
   lines: list[str] = []
   if self.scope and self._env.get("CHAOS_ENGINE_HEADER_SHOWN") != "1":
    lines.append(self._aligned_live_row("Scope", _format_scope_label(strip_controls(self.scope)), indent=""))
+  if self.version_transition:
+   lines.append(self._aligned_live_row("Version", strip_controls(self.version_transition), indent=""))
   if self.project_root and getattr(self, "scope", None) != "user":
    lines.append(self._aligned_live_row("Project", strip_controls(self.project_root), indent=""))
   if self.source_label:
@@ -587,7 +608,8 @@ class InstallReporter:
   done = sum(1 for item in operations if item in self.completed_operations)
   total = max(self._planned_total, len(operations))
   separator = " · " if self._unicode else " | "
-  metrics = [f"{done}/{total}", f"Elapsed {self._duration(elapsed)}"]
+  stage_num, stage_name = self._cockpit_stage(self.current_operation)
+  metrics = [f"Stage {stage_num}/4 {stage_name}", f"{done}/{total}", f"Elapsed {self._duration(elapsed)}"]
   if self._transfer_stalled(now):
    metrics.append("waiting for data")
   else:
@@ -706,7 +728,10 @@ class InstallReporter:
   term_ok = self.cursor and self._env.get("TERM") != "dumb" and not self._env.get("CI") and self._env.get("CHAOS_ENGINE_JSON") != "1"
   fp: list[str] = []
   if term_ok:
-   self.stream.write(caliber_osc94_progress(50, enabled=True)); self._progress_shown = True
+   ops_core = [op for op in operations if op != "Roll back"]
+   done_n = sum(1 for op in ops_core if op in self.completed_operations)
+   pct = min(99, max(5, int(round(100 * done_n / max(self._planned_total, len(ops_core), 1)))))
+   self.stream.write(caliber_osc94_progress(pct, enabled=True)); self._progress_shown = True
   if self.cursor and self._lines: fp.append(f"\x1b[{self._lines}F")
   sfx = "\x1b[K" if self.cursor else ""
   fp.append("\n".join(line + sfx for line in lines) + "\n" + ("\x1b[J" if self.cursor else ""))
@@ -772,7 +797,7 @@ class InstallReporter:
    doctor_cli = "py -3" if os.name == "nt" else "python3"
    doctor_command = f"{doctor_cli} .chaos-engine/install.py doctor --project ."
    prompt = (
-   "Merge ChaosEngine host configuration using "
+   "Merge Chaos Engine host configuration using "
    ".chaos-engine-state/merge-handoff.md. Follow "
    "chaos-engine/references/installer-program.md deterministic merge. "
    "Preserve every foreign handler and MCP server. Apply only the listed "
@@ -791,7 +816,7 @@ class InstallReporter:
    doctor_cli = "py -3" if os.name == "nt" else "python3"
    doctor_command = f"{doctor_cli} .chaos-engine/install.py doctor --project ."
    prompt = (
-   "Heal ChaosEngine overlay using .chaos-engine-state/overlay-handoff.md. "
+   "Heal Chaos Engine overlay using .chaos-engine-state/overlay-handoff.md. "
    "Copy only the listed owned files from chaos-engine/ to .chaos-engine/ "
    "(byte-identical; create parents as needed). Preserve every foreign "
    "overlay bit. Rewrite .chaos-engine/manifest.json files digests to match "
@@ -1200,7 +1225,7 @@ def _user_heal_prompt_from_doctor(doctor: object, handoff_path: Path) -> str:
   else:
    summary_parts.append(str(entry))
  return (
- "Heal ChaosEngine user install issues ("
+ "Heal Chaos Engine user install issues ("
  + "; ".join(summary_parts)
  + f"). Details: `{handoff_path.as_posix()}`. Then verify with `chaosengine-harness doctor --scope user --json`."
  )

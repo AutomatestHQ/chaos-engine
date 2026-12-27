@@ -203,7 +203,9 @@ def doctor_check(root: Path = HERE) -> tuple[str, str]:
         match = _re.search(r"\((\d+)\s+tracked harness files\)", current)
         expected_count = int(match.group(1)) if match else -1
         shipped_base = _content_root(HERE)
-        if root.resolve() == shipped_base.resolve() and len(mapped) != expected_count:
+        is_flat_payload = not (root.parent / "harness").is_dir() and not (root / "chaosengine_harness.py").is_file()
+        allowed_counts = {expected_count, expected_count - 1} if is_flat_payload else {expected_count}
+        if root.resolve() == shipped_base.resolve() and len(mapped) not in allowed_counts:
             return "fail", f"harness map stale (expected {expected_count}, got {len(mapped)})"
         unlisted = [rel for _, rel in mapped if not harness_map._listed_source(shipped_base, rel).is_file()]
         if unlisted:

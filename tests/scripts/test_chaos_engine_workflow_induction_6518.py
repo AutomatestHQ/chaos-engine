@@ -8,71 +8,71 @@ import pathlib
 import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 class WorkflowInductionTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.mod = load(runtime_root(ROOT) / "workflow_induce.py", "ce_workflow_6518")
-    def _project(self, tmp: str) -> pathlib.Path:
-        project = pathlib.Path(tmp)
-        (project / ".chaos-engine").mkdir()
-        _wt(project / ".chaos-engine" / "install.py", "# probe\n")
-        return project
-    def _cli(self, argv: list[str]) -> dict:
-        buffer = io.StringIO()
-        with contextlib.redirect_stdout(buffer):
-            code = self.mod.main(argv)
-        self.assertEqual(code, 0)
-        return json.loads(buffer.getvalue())
-    def test_reference_and_permanent_rule(self):
-        refs = references_root(ROOT)
-        text = _rt(refs / "harness-learn.md")
-        self.assertIn("2409.07429", text)
-        self.assertIn("reg-workflow-induction-6518", text)
-        permanent = _rt(refs / "permanent-rules.md")
-        self.assertIn("harness-learn.md#workflow-induction", permanent)
-    def test_cli_induces_repeated_success_and_ignores_failure(self):
-        with _TD() as tmp:
-            project = self._project(tmp)
-            base = ["--project", str(project)]
-            self._cli(["trajectory", "--name", "ship-a", "--step", "edit gate", "--step", "run tests", *base])
-            self._cli(["trajectory", "--name", "ship-b", "--step", "edit gate", "--step", "run tests", *base])
-            self._cli(["trajectory", "--name", "ship-fail", "--step", "edit gate", "--step", "skip tests", "--failure", *base, ])
-            induced = self._cli(["induce", *base])
-            self.assertEqual(len(induced), 1)
-            self.assertEqual(induced[0]["steps"], ["edit gate", "run tests"])
-            self.assertEqual(induced[0]["support"], 2)
-            ranked = self._cli(["retrieve", "--query", "run tests", *base])
-            self.assertEqual(ranked[0]["id"], induced[0]["id"])
-    def test_one_trajectory_induces_nothing(self):
-        with _TD() as tmp:
-            project = self._project(tmp)
-            base = ["--project", str(project)]
-            self._cli(["trajectory", "--name", "once", "--step", "edit gate", "--step", "run tests", *base])
-            self.assertEqual(self._cli(["induce", *base]), [])
-    def test_privacy_rejects_secret_and_path(self):
-        with _TD() as tmp:
-            project = self._project(tmp)
-            with self.assertRaises(ValueError):
-                self.mod.record_trajectory("leak", ["api_key=abcdefghijklmnop"], project=project)
-            with self.assertRaises(ValueError):
-                self.mod.record_trajectory("path", ["read /home/owner/file"], project=project)
-    def test_materialize_follows_eval_manifest(self):
-        with _TD() as tmp:
-            project = self._project(tmp)
-            base = ["--project", str(project)]
-            self._cli(["trajectory", "--name", "ship-a", "--step", "edit gate", "--step", "run tests", *base])
-            self._cli(["trajectory", "--name", "ship-b", "--step", "edit gate", "--step", "run tests", *base])
-            induced = self._cli(["induce", *base])
-            workflow_id = induced[0]["id"]
-            closed = project / "closed.json"
-            _wt(closed, '{"tasks": []}\n')
-            with self.assertRaises(ValueError):
-                self.mod.main(["materialize", "--id", workflow_id, "--eval-manifest", str(closed), *base])
-            opened = self._cli(["materialize", "--id", workflow_id, "--eval-manifest", str(ROOT / "evals/harness-suite/manifest.json"), *base, ])
-            skill = pathlib.Path(opened["path"])
-            body = _rt(skill)
-            self.assertIn("edit gate", body)
-            self.assertTrue(str(skill).endswith(f"skills/{workflow_id}/SKILL.md"))
-            report = self._cli(["summary", *base])
-            self.assertEqual(report["workflowCount"], 1)
-            self.assertEqual(report["status"], "healthy")
-            self.assertTrue(report["evalGateOpen"])
+ @classmethod
+ def setUpClass(cls):
+  cls.mod = load(runtime_root(ROOT) / "workflow_induce.py", "ce_workflow_6518")
+ def _project(self, tmp: str) -> pathlib.Path:
+  project = pathlib.Path(tmp)
+  (project / ".chaos-engine").mkdir()
+  _wt(project / ".chaos-engine" / "install.py", "# probe\n")
+  return project
+ def _cli(self, argv: list[str]) -> dict:
+  buffer = io.StringIO()
+  with contextlib.redirect_stdout(buffer):
+   code = self.mod.main(argv)
+  self.assertEqual(code, 0)
+  return json.loads(buffer.getvalue())
+ def test_reference_and_permanent_rule(self):
+  refs = references_root(ROOT)
+  text = _rt(refs / "harness-learn.md")
+  self.assertIn("2409.07429", text)
+  self.assertIn("reg-workflow-induction-6518", text)
+  permanent = _rt(refs / "permanent-rules.md")
+  self.assertIn("harness-learn.md#workflow-induction", permanent)
+ def test_cli_induces_repeated_success_and_ignores_failure(self):
+  with _TD() as tmp:
+   project = self._project(tmp)
+   base = ["--project", str(project)]
+   self._cli(["trajectory", "--name", "ship-a", "--step", "edit gate", "--step", "run tests", *base])
+   self._cli(["trajectory", "--name", "ship-b", "--step", "edit gate", "--step", "run tests", *base])
+   self._cli(["trajectory", "--name", "ship-fail", "--step", "edit gate", "--step", "skip tests", "--failure", *base, ])
+   induced = self._cli(["induce", *base])
+   self.assertEqual(len(induced), 1)
+   self.assertEqual(induced[0]["steps"], ["edit gate", "run tests"])
+   self.assertEqual(induced[0]["support"], 2)
+   ranked = self._cli(["retrieve", "--query", "run tests", *base])
+   self.assertEqual(ranked[0]["id"], induced[0]["id"])
+ def test_one_trajectory_induces_nothing(self):
+  with _TD() as tmp:
+   project = self._project(tmp)
+   base = ["--project", str(project)]
+   self._cli(["trajectory", "--name", "once", "--step", "edit gate", "--step", "run tests", *base])
+   self.assertEqual(self._cli(["induce", *base]), [])
+ def test_privacy_rejects_secret_and_path(self):
+  with _TD() as tmp:
+   project = self._project(tmp)
+   with self.assertRaises(ValueError):
+    self.mod.record_trajectory("leak", ["api_key=abcdefghijklmnop"], project=project)
+   with self.assertRaises(ValueError):
+    self.mod.record_trajectory("path", ["read /home/owner/file"], project=project)
+ def test_materialize_follows_eval_manifest(self):
+  with _TD() as tmp:
+   project = self._project(tmp)
+   base = ["--project", str(project)]
+   self._cli(["trajectory", "--name", "ship-a", "--step", "edit gate", "--step", "run tests", *base])
+   self._cli(["trajectory", "--name", "ship-b", "--step", "edit gate", "--step", "run tests", *base])
+   induced = self._cli(["induce", *base])
+   workflow_id = induced[0]["id"]
+   closed = project / "closed.json"
+   _wt(closed, '{"tasks": []}\n')
+   with self.assertRaises(ValueError):
+    self.mod.main(["materialize", "--id", workflow_id, "--eval-manifest", str(closed), *base])
+   opened = self._cli(["materialize", "--id", workflow_id, "--eval-manifest", str(ROOT / "evals/harness-suite/manifest.json"), *base, ])
+   skill = pathlib.Path(opened["path"])
+   body = _rt(skill)
+   self.assertIn("edit gate", body)
+   self.assertTrue(str(skill).endswith(f"skills/{workflow_id}/SKILL.md"))
+   report = self._cli(["summary", *base])
+   self.assertEqual(report["workflowCount"], 1)
+   self.assertEqual(report["status"], "healthy")
+   self.assertTrue(report["evalGateOpen"])

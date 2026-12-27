@@ -167,7 +167,8 @@ def format_update_offer(status: str, installed: str = "") -> str:
     current_note = f" (current {installed})" if installed else ""
     return (
         f"Chaos Engine update available: {remote}{current_note}. "
-        "Run `chaos-engine upgrade`, `chaosengine-harness upgrade`, `tool.py upgrade`, or `curl -fsSL https://docs.automatest.org/install | sh` "
+        "Run `chaos-engine upgrade`, `chaosengine-harness upgrade`, `tool.py upgrade`, or "
+        "`curl -fsSL https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install | sh` "
         "to update (auto-apply is opt-in only)."
     )
 def daily_update_check_once(

@@ -165,6 +165,12 @@ jobs:
       - name: Skill OS portability
         run: python3 scripts/ci/validate_skill_os_portability.py --check
 
+      - name: Verify advertised install URLs
+        run: python3 scripts/ci/verify_advertised_install_commands.py README.md llms.txt docs
+
+      - name: Bot-compat skill audit (advisory)
+        run: python3 scripts/ci/check_bot_compat.py
+
       - name: Render snapshot PR diff
         if: github.event_name == 'pull_request'
         env:

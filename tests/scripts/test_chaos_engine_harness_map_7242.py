@@ -12,72 +12,72 @@ from pathlib import Path
 from runtime.repo_layout import harness_root, manifest_path, references_root, runtime_root, tool_entry  # noqa: E402
 CE = harness_root(ROOT)
 class HarnessMapTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.map = load(runtime_root(CE) / "harness_map.py", "ce_harness_map_7242")
-        cls.text = _rt(references_root(CE) / "harness-map.md")
-    def test_map_is_fresh(self):
-        self.assertEqual(self.map.render(CE), self.text, "run python3 chaos-engine/runtime/harness_map.py --write")
-    def test_every_harness_file_is_listed(self):
-        expected = set()
-        for pattern in ("identity.md", "companions/*.md", "skills/*/SKILL.md", "references/*.md", "hooks/*.py", "*.py"):
-            expected |= {p.relative_to(CE).as_posix() for p in CE.glob(pattern) if p.is_file()}
-        expected.discard(self.map.MAP)
-        tracked = {p for _, p in self.map.mapped_files(CE)}
-        missing = sorted(path for path in expected if path not in tracked)
-        self.assertEqual([], missing)
-        self.assertIn("harness-index.json", self.text)
-    def test_every_index_skill_inside_the_overlay_is_listed(self):
-        import json
-        from runtime import harness_index as hi
-        index = json.loads(_rt(manifest_path(CE, "harness-index.json")))
-        tracked = {p for _, p in self.map.mapped_files(CE)}
-        catalog = hi.render_brain_catalog(index)
-        for entry in index["entries"]:
-            path = entry["path"]
-            if path.startswith("skills/") and path.count("/") == 2 and (CE / path).is_file():
-                self.assertIn(path, tracked)
-                self.assertIn(entry["name"], catalog)
-    def test_entry_prints_one_pointer_line_not_the_map(self):
-        out = subprocess.run([sys.executable, str(tool_entry(CE)), "entry", "--full"],  # nosec B603
+ @classmethod
+ def setUpClass(cls):
+  cls.map = load(runtime_root(CE) / "harness_map.py", "ce_harness_map_7242")
+  cls.text = _rt(references_root(CE) / "harness-map.md")
+ def test_map_is_fresh(self):
+  self.assertEqual(self.map.render(CE), self.text, "run python3 chaos-engine/runtime/harness_map.py --write")
+ def test_every_harness_file_is_listed(self):
+  expected = set()
+  for pattern in ("identity.md", "companions/*.md", "skills/*/SKILL.md", "references/*.md", "hooks/*.py", "*.py"):
+   expected |= {p.relative_to(CE).as_posix() for p in CE.glob(pattern) if p.is_file()}
+  expected.discard(self.map.MAP)
+  tracked = {p for _, p in self.map.mapped_files(CE)}
+  missing = sorted(path for path in expected if path not in tracked)
+  self.assertEqual([], missing)
+  self.assertIn("harness-index.json", self.text)
+ def test_every_index_skill_inside_the_overlay_is_listed(self):
+  import json
+  from runtime import harness_index as hi
+  index = json.loads(_rt(manifest_path(CE, "harness-index.json")))
+  tracked = {p for _, p in self.map.mapped_files(CE)}
+  catalog = hi.render_brain_catalog(index)
+  for entry in index["entries"]:
+   path = entry["path"]
+   if path.startswith("skills/") and path.count("/") == 2 and (CE / path).is_file():
+    self.assertIn(path, tracked)
+    self.assertIn(entry["name"], catalog)
+ def test_entry_prints_one_pointer_line_not_the_map(self):
+  out = subprocess.run([sys.executable, str(tool_entry(CE)), "entry", "--full"],  # nosec B603
                              cwd=ROOT, capture_output=True, text=True, timeout=60, check=True).stdout
-        lines = [line for line in out.splitlines() if line.startswith("entry: ")]
-        self.assertEqual(1, len(lines))
-        self.assertIn(f"index={len(self.map.mapped_files(CE))}", lines[0])
-        self.assertIn("brain catalog", out)
-        self.assertNotIn("# Harness map", out)
-    def test_real_rendered_map_fits_the_reference_cap(self):
-        rendered = self.map.render(CE)
-        cap = self.map.reference_byte_cap(ROOT)
-        self.assertIsNone(self.map.overflow_finding(ROOT, rendered))
-        if cap is not None:
-            self.assertLessEqual(len(rendered.encode("utf-8")), cap)
-        self.assertEqual(0, self.map.main(["--check"]))
-    def test_check_passes_a_fixture_cap_above_the_rendered_map(self):
-        with _TD() as directory:
-            repo = Path(directory)
-            _write_map_budget(repo, 10**9)
-            self.assertEqual(0, self.map.main(["--check"], repo=repo))
-    def test_check_fails_when_rendered_map_exceeds_the_reference_cap(self):
-        with _TD() as directory:
-            repo = Path(directory)
-            budget_path = _write_map_budget(repo, 10)
-            rendered = self.map.render(CE)
-            buffer = io.StringIO()
-            with contextlib.redirect_stderr(buffer):
-                code = self.map.main(["--check"], repo=repo)
-            self.assertEqual(1, code)
-            match = re.fullmatch(r"harness-map overflow: host=harness-map count=(\d+) ceiling=(\d+)", buffer.getvalue().strip(), )
-            self.assertIsNotNone(match)
-            budgets = json.loads(_rt(budget_path))["file_budgets"]
-            ceiling = budgets["chaos-engine/references/*.md"]["max_bytes"]
-            self.assertEqual(len(rendered.encode("utf-8")), int(match.group(1)))
-            self.assertEqual(ceiling, int(match.group(2)))
-            self.assertGreater(int(match.group(1)), ceiling)
+  lines = [line for line in out.splitlines() if line.startswith("entry: ")]
+  self.assertEqual(1, len(lines))
+  self.assertIn(f"index={len(self.map.mapped_files(CE))}", lines[0])
+  self.assertIn("brain catalog", out)
+  self.assertNotIn("# Harness map", out)
+ def test_real_rendered_map_fits_the_reference_cap(self):
+  rendered = self.map.render(CE)
+  cap = self.map.reference_byte_cap(ROOT)
+  self.assertIsNone(self.map.overflow_finding(ROOT, rendered))
+  if cap is not None:
+   self.assertLessEqual(len(rendered.encode("utf-8")), cap)
+  self.assertEqual(0, self.map.main(["--check"]))
+ def test_check_passes_a_fixture_cap_above_the_rendered_map(self):
+  with _TD() as directory:
+   repo = Path(directory)
+   _write_map_budget(repo, 10**9)
+   self.assertEqual(0, self.map.main(["--check"], repo=repo))
+ def test_check_fails_when_rendered_map_exceeds_the_reference_cap(self):
+  with _TD() as directory:
+   repo = Path(directory)
+   budget_path = _write_map_budget(repo, 10)
+   rendered = self.map.render(CE)
+   buffer = io.StringIO()
+   with contextlib.redirect_stderr(buffer):
+    code = self.map.main(["--check"], repo=repo)
+   self.assertEqual(1, code)
+   match = re.fullmatch(r"harness-map overflow: host=harness-map count=(\d+) ceiling=(\d+)", buffer.getvalue().strip(), )
+   self.assertIsNotNone(match)
+   budgets = json.loads(_rt(budget_path))["file_budgets"]
+   ceiling = budgets["chaos-engine/references/*.md"]["max_bytes"]
+   self.assertEqual(len(rendered.encode("utf-8")), int(match.group(1)))
+   self.assertEqual(ceiling, int(match.group(2)))
+   self.assertGreater(int(match.group(1)), ceiling)
 def _write_map_budget(repo: Path, ceiling: int) -> Path:
-    path = repo / "scripts/ci/agent_guidance_budget.json"
-    _mk(path.parent)
-    _wt(path, json.dumps({"file_budgets": {"chaos-engine/references/*.md": {"max_bytes": ceiling}}}))
-    return path
+ path = repo / "scripts/ci/agent_guidance_budget.json"
+ _mk(path.parent)
+ _wt(path, json.dumps({"file_budgets": {"chaos-engine/references/*.md": {"max_bytes": ceiling}}}))
+ return path
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

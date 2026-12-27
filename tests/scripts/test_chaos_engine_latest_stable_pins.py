@@ -10,32 +10,32 @@ from pathlib import Path
 from runtime.repo_layout import runtime_root, vendor_root  # noqa: E402
 SOURCE = ROOT
 class VendorPinCommitTest(unittest.TestCase):
-    def test_published_upstream_commit_is_the_pin_file(self):
-        hosts = _load("hosts_latest_stable_pins", runtime_root(SOURCE) / "hosts.py")
-        images = hosts.companion_plugin_images()
-        for name, attribute in (("caveman", "CAVEMAN_UPSTREAM_COMMIT"), ("ponytail", "PONYTAIL_UPSTREAM_COMMIT"), ("icm-architect", "ICM_ARCHITECT_UPSTREAM_COMMIT"), ):
-            pin = json.loads(_rt(vendor_root(SOURCE) / name / "PIN.json"))
-            with self.subTest(vendor=name):
-                self.assertEqual(pin["commit"], getattr(hosts, attribute))
-                upstream = images[f"plugins/{name}/UPSTREAM.md"].decode("utf-8")
-                self.assertIn(f"`{pin['commit']}`", upstream)
-    def test_pin_loader_follows_a_mutated_copy(self):
-        hosts = _load("hosts_latest_stable_pins_copy", runtime_root(SOURCE) / "hosts.py")
-        original = json.loads(_rt(vendor_root(SOURCE) / "caveman/PIN.json"))
-        mutated = dict(original)
-        replacement = "b" if not str(original["commit"]).startswith("b") else "c"
-        mutated["commit"] = replacement + str(original["commit"])[1:]
-        self.assertNotEqual(original["commit"], mutated["commit"])
-        with _TD() as temporary:
-            vendor = Path(temporary) / "vendor" / "caveman"
-            vendor.mkdir(parents=True)
-            _wt(vendor / "PIN.json", json.dumps(mutated))
-            self.assertEqual(mutated["commit"], hosts._vendor_pin_commit("caveman", root=Path(temporary)))
+ def test_published_upstream_commit_is_the_pin_file(self):
+  hosts = _load("hosts_latest_stable_pins", runtime_root(SOURCE) / "hosts.py")
+  images = hosts.companion_plugin_images()
+  for name, attribute in (("caveman", "CAVEMAN_UPSTREAM_COMMIT"), ("ponytail", "PONYTAIL_UPSTREAM_COMMIT"), ("icm-architect", "ICM_ARCHITECT_UPSTREAM_COMMIT"), ):
+   pin = json.loads(_rt(vendor_root(SOURCE) / name / "PIN.json"))
+   with self.subTest(vendor=name):
+    self.assertEqual(pin["commit"], getattr(hosts, attribute))
+    upstream = images[f"plugins/{name}/UPSTREAM.md"].decode("utf-8")
+    self.assertIn(f"`{pin['commit']}`", upstream)
+ def test_pin_loader_follows_a_mutated_copy(self):
+  hosts = _load("hosts_latest_stable_pins_copy", runtime_root(SOURCE) / "hosts.py")
+  original = json.loads(_rt(vendor_root(SOURCE) / "caveman/PIN.json"))
+  mutated = dict(original)
+  replacement = "b" if not str(original["commit"]).startswith("b") else "c"
+  mutated["commit"] = replacement + str(original["commit"])[1:]
+  self.assertNotEqual(original["commit"], mutated["commit"])
+  with _TD() as temporary:
+   vendor = Path(temporary) / "vendor" / "caveman"
+   vendor.mkdir(parents=True)
+   _wt(vendor / "PIN.json", json.dumps(mutated))
+   self.assertEqual(mutated["commit"], hosts._vendor_pin_commit("caveman", root=Path(temporary)))
 @unittest.skipIf(shutil.which("node") is None, "node is required for companion mode resolvers")
 class CompanionProjectModeTest(unittest.TestCase):
-    def test_project_mode_beats_user_default_and_stop_turns_off(self):
-        node = shutil.which("node")
-        script = r"""
+ def test_project_mode_beats_user_default_and_stop_turns_off(self):
+  node = shutil.which("node")
+  script = r"""
 const fs = require('fs');
 const path = require('path');
 const project = process.argv[1];
@@ -89,55 +89,55 @@ const outside = resolve(empty);
 lines.push('non-project caveman=' + outside.caveman + ' ponytail=' + outside.ponytail);
 process.stdout.write(lines.join('\n') + '\n');
 """
-        with _TD() as temporary:
-            root = Path(temporary)
-            project = root / "project"
-            empty = root / "empty"
-            home = root / "home"
-            marker = project / "chaos-engine/skills/chaos-engine/SKILL.md"
-            marker.parent.mkdir(parents=True)
-            _wt(marker, "# ChaosEngine\n")
-            empty.mkdir()
-            home.mkdir()
-            env = os.environ.copy()
-            env.pop("CAVEMAN_DEFAULT_MODE", None)
-            env.pop("PONYTAIL_DEFAULT_MODE", None)
-            env["HOME"] = str(home)
-            env["USERPROFILE"] = str(home)
-            env["XDG_CONFIG_HOME"] = str(home)
-            completed = subprocess.run(  # nosec B603 - resolved node path and a fixed script.
-                [
-                    node,
-                    "-e",
-                    script,
-                    str(project),
-                    str(home),
-                    str(empty),
-                    str(vendor_root(SOURCE) / "caveman/src/hooks/caveman-config.js"),
-                    str(vendor_root(SOURCE) / "caveman/src/hooks/caveman-parse.js"),
-                    str(vendor_root(SOURCE) / "ponytail/hooks/ponytail-config.js"),
-                ],
-                cwd=project,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=False,
-            )
-        self.assertEqual(0, completed.returncode, completed.stderr)
-        print(completed.stdout, end="")
-        lines = completed.stdout.splitlines()
-        self.assertEqual(
-            [
-                "off-run-1 caveman=ultracave ponytail=ultra",
-                "off-run-2 caveman=ultracave ponytail=ultra",
-                "lower-run caveman=ultracave ponytail=ultra",
-                "stop caveman=clear ponytail=off",
-                "normal caveman=clear ponytail=off",
-                "non-project caveman=off ponytail=off",
-            ],
-            lines,
-        )
-        self.assertEqual(lines[0].split(" ", 1)[1], lines[1].split(" ", 1)[1])
+  with _TD() as temporary:
+   root = Path(temporary)
+   project = root / "project"
+   empty = root / "empty"
+   home = root / "home"
+   marker = project / "chaos-engine/skills/chaos-engine/SKILL.md"
+   marker.parent.mkdir(parents=True)
+   _wt(marker, "# ChaosEngine\n")
+   empty.mkdir()
+   home.mkdir()
+   env = os.environ.copy()
+   env.pop("CAVEMAN_DEFAULT_MODE", None)
+   env.pop("PONYTAIL_DEFAULT_MODE", None)
+   env["HOME"] = str(home)
+   env["USERPROFILE"] = str(home)
+   env["XDG_CONFIG_HOME"] = str(home)
+   completed = subprocess.run(  # nosec B603 - resolved node path and a fixed script.
+    [
+     node,
+     "-e",
+     script,
+     str(project),
+     str(home),
+     str(empty),
+     str(vendor_root(SOURCE) / "caveman/src/hooks/caveman-config.js"),
+     str(vendor_root(SOURCE) / "caveman/src/hooks/caveman-parse.js"),
+     str(vendor_root(SOURCE) / "ponytail/hooks/ponytail-config.js"),
+    ],
+    cwd=project,
+    env=env,
+    capture_output=True,
+    text=True,
+    timeout=30,
+    check=False,
+   )
+  self.assertEqual(0, completed.returncode, completed.stderr)
+  print(completed.stdout, end="")
+  lines = completed.stdout.splitlines()
+  self.assertEqual(
+   [
+    "off-run-1 caveman=ultracave ponytail=ultra",
+    "off-run-2 caveman=ultracave ponytail=ultra",
+    "lower-run caveman=ultracave ponytail=ultra",
+    "stop caveman=clear ponytail=off",
+    "normal caveman=clear ponytail=off",
+    "non-project caveman=off ponytail=off",
+   ],
+   lines,
+  )
+  self.assertEqual(lines[0].split(" ", 1)[1], lines[1].split(" ", 1)[1])
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

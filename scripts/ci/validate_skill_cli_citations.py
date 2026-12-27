@@ -98,13 +98,14 @@ def load_cli_registries(root: Path = _REPO) -> tuple[set[str], dict[str, set[str
         "retro": _parse_add_parsers(rt / "retro_cli.py") | {"record", "show", "memories", "pending", "triage", "apply", "approve", "reject", "defer", "promote", "feedback", "meta"},
         "reflection": _parse_add_parsers(hk / "reflection.py") | {"status", "research-preflight", "receipt", "trigger", "non-attempt"},
         "architect": {"replan"},
-        "stores": {"refresh", "install-schedule", "status", "doctor", "rebuild", "verify"},
+        "stores": {"refresh", "refresh-registered", "prune-missing", "install-schedule", "status", "doctor", "rebuild", "verify"},
+        "skill": _parse_add_parsers(rt / "skill_forge.py"),
         "memory": {"query", "inspect", "save", "status", "doctor", "export", "prune", "reindex", "search", "list", "delete", "refresh", "verify", "pack"},
         "mempalace": {"search", "mine", "wake-up", "status", "doctor"},
         "prompt": {"prefix-hash"},
         "usage": {"report"},
         "pr": {"watch", "triage"},
-        "delegation": {"report"},
+        "delegation": {"report", "record"},
     }
     return top, subs
 

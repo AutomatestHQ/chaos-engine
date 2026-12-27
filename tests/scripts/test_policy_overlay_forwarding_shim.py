@@ -5,79 +5,79 @@ import unittest
 from pathlib import Path
 load = lambda name: _load_mod(name.replace(".", "_"), p if (p := ROOT / name).is_file() else runtime_root(ROOT) / name)
 def plant_overlay(project: Path, skill: str) -> None:
-    overlay = project / ".chaos-engine"
-    (overlay / "skills/chaos-engine").mkdir(parents=True)
-    _wt(overlay / "skills/chaos-engine/SKILL.md", skill)
-    (overlay / "hooks").mkdir()
-    _wt(overlay / "hooks/guard.py", "hook\n")
-    _wt(overlay / "identity.md", "identity\n")
+ overlay = project / ".chaos-engine"
+ (overlay / "skills/chaos-engine").mkdir(parents=True)
+ _wt(overlay / "skills/chaos-engine/SKILL.md", skill)
+ (overlay / "hooks").mkdir()
+ _wt(overlay / "hooks/guard.py", "hook\n")
+ _wt(overlay / "identity.md", "identity\n")
 def plant_shim(project: Path) -> None:
-    shim = project / "chaos-engine"
-    shim.mkdir()
-    _wt(shim / "README.md", "moved\n")
-    _wt(shim / "install.sh", "#!/bin/sh\n")
-    cache = shim / "skills/local-runtimes/scripts/colibri/__pycache__"
-    cache.mkdir(parents=True)
-    (cache / "probe.cpython-312.pyc").write_bytes(b"pyc")
+ shim = project / "chaos-engine"
+ shim.mkdir()
+ _wt(shim / "README.md", "moved\n")
+ _wt(shim / "install.sh", "#!/bin/sh\n")
+ cache = shim / "skills/local-runtimes/scripts/colibri/__pycache__"
+ cache.mkdir(parents=True)
+ (cache / "probe.cpython-312.pyc").write_bytes(b"pyc")
 class PolicyOverlayForwardingShimTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.overlay = load("overlay_match.py")
-        cls.install = load("install.py")
-    def test_shim_policy_files_do_not_fail_doctor(self):
-        import tempfile
-        with _TD() as temporary:
-            project = Path(temporary)
-            plant_shim(project)
-            plant_overlay(project, "portable router\n")
-            mismatches = self.overlay.policy_hash_mismatches(project / "chaos-engine", project / ".chaos-engine")
-            self.assertIn("skills/chaos-engine/SKILL.md", mismatches)
-            result = {"status": "healthy", "components": {}}
-            self.overlay.apply_policy_hash_doctor(result, project)
-            self.assertEqual("healthy", result["status"])
-            row = result["components"]["policy-overlay"]
-            self.assertEqual("healthy", row["status"])
-            self.assertEqual("not-a-repository-checkout", row["reason"])
-    def test_repository_checkout_still_reports_policy_drift(self):
-        import tempfile
-        with _TD() as temporary:
-            project = Path(temporary)
-            plant_shim(project)
-            plant_overlay(project, "portable router\n")
-            source_skill = project / "chaos-engine/skills/chaos-engine"
-            source_skill.mkdir(parents=True)
-            _wt(source_skill / "SKILL.md", "older router\n")
-            result = {"status": "healthy", "components": {}}
-            self.overlay.apply_policy_hash_doctor(result, project)
-            self.assertEqual("recovery-required", result["status"])
-            self.assertEqual("recovery-required", result["components"]["policy-overlay"]["status"])
-            self.assertEqual("policy hash drift", result["components"]["policy-overlay"]["reason"])
-    def test_shim_repair_does_not_ask_for_the_one_liner(self):
-        import tempfile
-        with _TD() as temporary:
-            project = Path(temporary)
-            plant_shim(project)
-            plant_overlay(project, "portable router\n")
-            repaired = self.install.repair_component(project, "policy-overlay")
-            self.assertEqual("repaired", repaired["status"])
-            self.assertEqual("not-a-repository-checkout", repaired["action"])
-    def test_shim_nested_overlay_still_repairs(self):
-        import tempfile
-        with _TD() as temporary:
-            project = Path(temporary)
-            plant_shim(project)
-            plant_overlay(project, "portable router\n")
-            nested = project / ".chaos-engine/.chaos-engine/skills/chaos-engine"
-            nested.mkdir(parents=True)
-            _wt(nested / "SKILL.md", "stale router\n")
-            _wt(project / ".chaos-engine/identity.md", "identity\n")
-            nested_identity = project / ".chaos-engine/.chaos-engine/identity.md"
-            _wt(nested_identity, "other identity\n")
-            result = {"status": "healthy", "components": {}}
-            self.overlay.apply_policy_hash_doctor(result, project)
-            self.assertEqual("recovery-required", result["status"])
-            repaired = self.install.repair_component(project, "policy-overlay")
-            self.assertEqual("removed-nested-overlay", repaired["action"])
-            self.assertFalse((project / ".chaos-engine/.chaos-engine").exists())
+ @classmethod
+ def setUpClass(cls):
+  cls.overlay = load("overlay_match.py")
+  cls.install = load("install.py")
+ def test_shim_policy_files_do_not_fail_doctor(self):
+  import tempfile
+  with _TD() as temporary:
+   project = Path(temporary)
+   plant_shim(project)
+   plant_overlay(project, "portable router\n")
+   mismatches = self.overlay.policy_hash_mismatches(project / "chaos-engine", project / ".chaos-engine")
+   self.assertIn("skills/chaos-engine/SKILL.md", mismatches)
+   result = {"status": "healthy", "components": {}}
+   self.overlay.apply_policy_hash_doctor(result, project)
+   self.assertEqual("healthy", result["status"])
+   row = result["components"]["policy-overlay"]
+   self.assertEqual("healthy", row["status"])
+   self.assertEqual("not-a-repository-checkout", row["reason"])
+ def test_repository_checkout_still_reports_policy_drift(self):
+  import tempfile
+  with _TD() as temporary:
+   project = Path(temporary)
+   plant_shim(project)
+   plant_overlay(project, "portable router\n")
+   source_skill = project / "chaos-engine/skills/chaos-engine"
+   source_skill.mkdir(parents=True)
+   _wt(source_skill / "SKILL.md", "older router\n")
+   result = {"status": "healthy", "components": {}}
+   self.overlay.apply_policy_hash_doctor(result, project)
+   self.assertEqual("recovery-required", result["status"])
+   self.assertEqual("recovery-required", result["components"]["policy-overlay"]["status"])
+   self.assertEqual("policy hash drift", result["components"]["policy-overlay"]["reason"])
+ def test_shim_repair_does_not_ask_for_the_one_liner(self):
+  import tempfile
+  with _TD() as temporary:
+   project = Path(temporary)
+   plant_shim(project)
+   plant_overlay(project, "portable router\n")
+   repaired = self.install.repair_component(project, "policy-overlay")
+   self.assertEqual("repaired", repaired["status"])
+   self.assertEqual("not-a-repository-checkout", repaired["action"])
+ def test_shim_nested_overlay_still_repairs(self):
+  import tempfile
+  with _TD() as temporary:
+   project = Path(temporary)
+   plant_shim(project)
+   plant_overlay(project, "portable router\n")
+   nested = project / ".chaos-engine/.chaos-engine/skills/chaos-engine"
+   nested.mkdir(parents=True)
+   _wt(nested / "SKILL.md", "stale router\n")
+   _wt(project / ".chaos-engine/identity.md", "identity\n")
+   nested_identity = project / ".chaos-engine/.chaos-engine/identity.md"
+   _wt(nested_identity, "other identity\n")
+   result = {"status": "healthy", "components": {}}
+   self.overlay.apply_policy_hash_doctor(result, project)
+   self.assertEqual("recovery-required", result["status"])
+   repaired = self.install.repair_component(project, "policy-overlay")
+   self.assertEqual("removed-nested-overlay", repaired["action"])
+   self.assertFalse((project / ".chaos-engine/.chaos-engine").exists())
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

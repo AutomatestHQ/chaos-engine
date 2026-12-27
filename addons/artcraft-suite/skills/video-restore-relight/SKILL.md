@@ -2,6 +2,7 @@
 name: video-restore-relight
 description: Thin pointer delegating presenter plate cleanup to public chaos-cut (renamed presenter-plate-cleanup on 2026-12-11; no ArtCraft relight stage).
 license: MIT
+deprecated: true
 ---
 
 # video-restore-relight

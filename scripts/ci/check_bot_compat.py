@@ -29,9 +29,20 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Hosted-assistant bot-compat skill linter")
     ap.add_argument("--roots", nargs="*", type=Path, default=[ROOT])
     ap.add_argument("--reserved", nargs="*", default=[])
+    ap.add_argument("--drift-check", action="store_true", help="Check kept skill dirs for dual legacy/canonical paths or .tmp drift")
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("--json", action="store_true")
     ns = ap.parse_args(argv)
+    if ns.drift_check:
+        drifts = [skill_bot_compat.check_store_drift(sdir) for root in ns.roots for sdir in discover_skill_dirs(root.resolve())]
+        bad = [d for d in drifts if not d["ok"]]
+        if ns.json:
+            print(json.dumps({"count": len(drifts), "failed_count": len(bad), "results": drifts}, indent=2))
+        else:
+            print(f"bot-drift: scanned={len(drifts)} failed={len(bad)}")
+            for d in bad[:20]:
+                print(f"  {d['path']}: dups={len(d['duplicates'])} tmp={len(d['tmp_files'])}")
+        return 1 if (ns.strict and bad) else 0
     seen_slugs: set[str] = set()
     results = []
     for root in ns.roots:
