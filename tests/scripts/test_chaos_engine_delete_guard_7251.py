@@ -1150,5 +1150,47 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    fake_lock.write_bytes(b"")
    os.utime(fake_lock,(old,old))
    self.assertNotEqual("",G.path_reason(fake_lock,repo),"outside-git fake .git/index.lock")
+ def test_strict_noexec_syntax_check_and_negative_controls_1347(self)->None:
+  with tempfile.TemporaryDirectory() as td:
+   base=Path(td)
+   inst=base/"install"
+   _w(inst,'#!/bin/sh\nrm -rf "$ce_stage"\n')
+   danger=base/"danger.sh"
+   _w(danger,'rm -rf "$x"\n')
+   py_del=base/"upgrade.sh"
+   _w(py_del,'#!/bin/sh\npython3 - <<\'PY\'\nimport os\nos.unlink(tmp_name, dir_fd=dfd)\nPY\n')
+   for ok_cmd in (
+    "sh -n install",
+    "sh -n ./install",
+    "sh -n -- install",
+    "bash -n install",
+    "sh -n -e install",
+    "sh -ne install",
+    "sh -n -- -dash.sh",
+    "bash --noexec install",
+    "python3 - <<'EOF' < /dev/null\nprint(1)\nEOF",
+   ):
+    self.assertEqual("",G.check(ok_cmd,cwd=base)[0],ok_cmd)
+   for bad_cmd in (
+    'sh -nc "rm -rf $x"',
+    'bash -n -c "rm -rf $x"',
+    'sh -n install && rm -rf $x',
+    "bash --login -n install",
+    "bash --rcfile danger.sh -n install",
+    "bash --init-file danger.sh -n install",
+    "sh -n +n install",
+    "sh +n -n install",
+    "sh -n -o errexit install",
+    'echo "rm -rf $x" | sh -n -',
+    'sh -n "$(rm -rf $x)"',
+    "sh -n <(rm -rf $x)",
+    "sh -e install -n",
+    'echo "rm -rf $x" | sh -n install',
+    "python3 - <<'EOF' < /dev/null\nimport os, sys; os.unlink(sys.argv[1])\nEOF",
+    "./upgrade.sh",
+   ):
+    self.assertNotEqual("",G.check(bad_cmd,cwd=base)[0],bad_cmd)
+   for rejected_args in (["-n","-"],["--login","-n","install"],["--rcfile","danger.sh","-n","install"],["-n","+n","install"],["-n","-o","errexit","install"],["-nc","echo"],["-n","$(rm)"]):
+    self.assertFalse(G._is_strict_noexec_shell_check(rejected_args),str(rejected_args))
 if __name__=="__main__":
  unittest.main()

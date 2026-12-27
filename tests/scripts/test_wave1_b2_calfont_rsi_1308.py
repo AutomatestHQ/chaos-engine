@@ -21,14 +21,28 @@ from rules.operation_boundary_pkg import policy as ob_policy  # noqa: E402
 
 
 class TestWave1B2(unittest.TestCase):
-    def test_caliber_brand_and_pending_upstream_bold_omitted(self) -> None:
+    def test_caliber_brand_full_duo_suite_present(self) -> None:
         self.assertEqual([], check_caliber_brand.audit_caliber_brand(ROOT))
-        fm = json.loads((ROOT / "docs/brand/fonts/caliber-duo-font-manifest.json").read_text(encoding="utf-8"))
+        fonts = ROOT / "docs/brand/fonts"
+        fm = json.loads((fonts / "caliber-duo-font-manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(fm["fontSuiteId"], "caliber-duo-v1")
-        self.assertFalse((ROOT / "docs/brand/fonts/CaliberDisplay-Bold.woff2").exists())
-        self.assertTrue((ROOT / "docs/brand/fonts/CaliberDisplay-SemiBold.woff2").is_file())
-        self.assertTrue((ROOT / "docs/brand/fonts/CaliberText-Medium.woff2").is_file())
-        self.assertTrue((ROOT / "docs/brand/fonts/CaliberText-Regular.woff2").is_file())
+        self.assertNotIn("pendingUpstream", fm)
+        for name in (
+            "CaliberDisplay-Bold.woff2",
+            "CaliberDisplay-SemiBold.woff2",
+            "CaliberText-Medium.woff2",
+            "CaliberText-Regular.woff2",
+            "CaliberDisplay-Bold.ttf",
+            "CaliberDisplay-SemiBold.ttf",
+            "CaliberText-Medium.ttf",
+            "CaliberText-Regular.ttf",
+        ):
+            self.assertTrue((fonts / name).is_file(), msg=name)
+        css = (fonts / "caliber-duo.css").read_text(encoding="utf-8")
+        self.assertIn("CaliberDisplay-Bold.woff2", css)
+        self.assertIn("font-weight: 700;", css)
+        self.assertIn("'JetBrains Mono'", css)
+        self.assertNotIn("pending clean re-upload", css)
 
     def test_caliber_brand_rejects_traversal_symlink_bad_woff2_and_malformed_svg(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -66,19 +80,24 @@ class TestWave1B2(unittest.TestCase):
             fm_path.write_text(json.dumps(bad_sub), encoding="utf-8")
             self.assertTrue(any("symlink font asset" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
             (fonts / "sub").unlink()
-            # 3. Broken symlink at pending Bold font + ./ normalization
-            fm_path.write_text(json.dumps(base_fm), encoding="utf-8")
+            # 3. pendingUpstream fixture rejects committed broken symlink & ./ normalization
+            pending_fm = json.loads(json.dumps(base_fm))
+            pending_fm["pendingUpstream"] = {"corruptWoff2": [{"file": "CaliberDisplay-Bold.woff2"}]}
+            fm_path.write_text(json.dumps(pending_fm), encoding="utf-8")
             bold = fonts / "CaliberDisplay-Bold.woff2"
+            real_bold = bold.read_bytes()
+            bold.unlink()
             bold.symlink_to(fonts / "does-not-exist.woff2")
             self.assertTrue(any("symlink font asset" in f or "pendingUpstream" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
             bold.unlink()
-            dot_bold = json.loads(json.dumps(base_fm))
+            dot_bold = json.loads(json.dumps(pending_fm))
             dot_bold["pendingUpstream"]["corruptWoff2"][0]["file"] = " ./CaliberDisplay-Bold.woff2 "
             dot_bold["fonts"][0]["woff2"]["file"] = "./CaliberDisplay-Bold.woff2"
             bold.write_bytes(b"corrupt")
             fm_path.write_text(json.dumps(dot_bold), encoding="utf-8")
             self.assertTrue(any("pendingUpstream" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
             bold.unlink()
+            bold.write_bytes(real_bold)
             # 4. Invalid WOFF2 payloads: len < 12, len == 44, bad magic, hdr_len != len(raw)
             for payload in (b"wOF2", b"wOF2" + b"\x00" * 40, b"NOPE" + b"\x00" * 44, b"wOF2\x00\x00\x00\x00\x00\x00\x00\x10" + b"\x00" * 36):
                 bad_w = json.loads(json.dumps(base_fm))
@@ -87,8 +106,23 @@ class TestWave1B2(unittest.TestCase):
                 fm_path.write_text(json.dumps(bad_w), encoding="utf-8")
                 self.assertTrue(any("invalid woff2 magic" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)), msg=str(len(payload)))
             sb.write_bytes(real_sb)
+            # 5. TTF master bad magic, size mismatch, missing required weight
+            ttf_p = fonts / "CaliberDisplay-Bold.ttf"
+            real_ttf = ttf_p.read_bytes()
+            bad_ttf = b"NOPE" + b"\x00" * 16
+            bad_tfm = json.loads(json.dumps(base_fm))
+            bad_tfm["fonts"][0]["ttf"]["bytes"] = len(bad_ttf)
+            bad_tfm["fonts"][0]["ttf"]["sha256"] = hashlib.sha256(bad_ttf).hexdigest()
+            ttf_p.write_bytes(bad_ttf)
+            fm_path.write_text(json.dumps(bad_tfm), encoding="utf-8")
+            self.assertTrue(any("invalid ttf magic" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
+            ttf_p.write_bytes(real_ttf)
+            missing_w = json.loads(json.dumps(base_fm))
+            missing_w["fonts"] = [f for f in missing_w["fonts"] if f.get("weight") != 700]
+            fm_path.write_text(json.dumps(missing_w), encoding="utf-8")
+            self.assertTrue(any("missing required weights" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))
             fm_path.write_text(json.dumps(base_fm), encoding="utf-8")
-            # 5. Malformed and non-UTF-8 SVG handled without crashing
+            # 6. Malformed and non-UTF-8 SVG handled without crashing
             svg_p = copy_root / "docs/brand/chaos-engine-lockup-light.svg"
             svg_p.write_text("<svg broken", encoding="utf-8")
             self.assertTrue(any("malformed SVG" in f for f in check_caliber_brand.audit_caliber_brand(copy_root)))

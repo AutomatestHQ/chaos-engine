@@ -1536,6 +1536,8 @@ def _command_targets(
     sub_found, _ = _command_targets(script, cwd, cwd_computed=cwd_computed)
     found.extend(sub_found)
    if not shell_scripts and not cwd_computed:
+    if _is_strict_noexec_shell_check(rest):
+     continue
     pos_script, subcmd, cli_args, pos_text = _positional_shell_invocation(rest, cwd)
     if pos_script is not None:
      found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=cli_args, pos_text=pos_text))

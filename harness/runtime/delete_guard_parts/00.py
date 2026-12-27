@@ -1062,6 +1062,32 @@ def _shell_c_script(arguments: list[str]) -> str | None:
             continue
         return None
     return None
+def _is_strict_noexec_shell_check(arguments: list[str]) -> bool:
+    """True only for non-executing shell syntax checks (``-n`` / ``--noexec``) on literal operands (#1347)."""
+    saw_noexec = False
+    operands: list[str] = []
+    options = True
+    for token in arguments:
+        if options and token == "--":
+            options = False
+            continue
+        if options and token == "--noexec":
+            saw_noexec = True
+            continue
+        if options and token.startswith(("--", "+")):
+            return False
+        if options and token.startswith("-") and len(token) > 1:
+            chars = set(token[1:])
+            if not chars <= {"n", "e", "u", "v", "x"}:
+                return False
+            if "n" in chars:
+                saw_noexec = True
+            continue
+        options = False
+        if not token or token == "-" or UNSURE.search(token):
+            return False
+        operands.append(token)
+    return saw_noexec and bool(operands)
 def _cd_target(arguments: list[str]) -> str:
     """First path operand to ``cd`` / ``pushd``, skipping standard flags."""
     options = True

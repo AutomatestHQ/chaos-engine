@@ -400,27 +400,44 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
             pending.add(norm)
             if ppath is not None and (ppath.is_symlink() or ppath.exists()):
                 findings.append(f"docs/brand/fonts/{norm}: corrupt pendingUpstream asset must not be committed")
+        seen_weights: set[int] = set()
         for font in fm.get("fonts") or []:
-            woff = font.get("woff2") if isinstance(font, dict) else None
-            if not isinstance(woff, dict):
+            if not isinstance(font, dict):
                 continue
-            fpath, err, norm = _validate_font_rel(woff.get("file"))
-            if err or fpath is None:
-                findings.append(err or "docs/brand/fonts/: invalid font path")
-                continue
-            if norm in pending:
-                if fpath.is_symlink() or fpath.exists():
-                    findings.append(f"docs/brand/fonts/{norm}: corrupt pendingUpstream asset must not be committed")
-                continue
-            if not fpath.is_file():
-                findings.append(f"docs/brand/fonts/{norm}: missing valid woff2 font asset")
-                continue
-            raw = fpath.read_bytes()
-            if len(raw) < 48 or raw[:4] != b"wOF2" or _struct.unpack(">I", raw[8:12])[0] != len(raw):
-                findings.append(f"docs/brand/fonts/{norm}: invalid woff2 magic or header length")
-                continue
-            if len(raw) != woff.get("bytes") or hashlib.sha256(raw).hexdigest() != woff.get("sha256"):
-                findings.append(f"docs/brand/fonts/{norm}: size/sha256 mismatch against manifest")
+            w_val = font.get("weight")
+            if isinstance(w_val, int):
+                seen_weights.add(w_val)
+            woff = font.get("woff2")
+            if isinstance(woff, dict):
+                fpath, err, norm = _validate_font_rel(woff.get("file"))
+                if err or fpath is None:
+                    findings.append(err or "docs/brand/fonts/: invalid font path")
+                elif norm in pending:
+                    if fpath.is_symlink() or fpath.exists():
+                        findings.append(f"docs/brand/fonts/{norm}: corrupt pendingUpstream asset must not be committed")
+                elif not fpath.is_file():
+                    findings.append(f"docs/brand/fonts/{norm}: missing valid woff2 font asset")
+                else:
+                    raw = fpath.read_bytes()
+                    if len(raw) < 48 or raw[:4] != b"wOF2" or _struct.unpack(">I", raw[8:12])[0] != len(raw):
+                        findings.append(f"docs/brand/fonts/{norm}: invalid woff2 magic or header length")
+                    elif len(raw) != woff.get("bytes") or hashlib.sha256(raw).hexdigest() != woff.get("sha256"):
+                        findings.append(f"docs/brand/fonts/{norm}: size/sha256 mismatch against manifest")
+            ttf = font.get("ttf")
+            if isinstance(ttf, dict):
+                tpath, err, tnorm = _validate_font_rel(ttf.get("file"))
+                if err or tpath is None:
+                    findings.append(err or "docs/brand/fonts/: invalid font path")
+                elif not tpath.is_file():
+                    findings.append(f"docs/brand/fonts/{tnorm}: missing valid ttf font asset")
+                else:
+                    traw = tpath.read_bytes()
+                    if len(traw) < 12 or traw[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
+                        findings.append(f"docs/brand/fonts/{tnorm}: invalid ttf magic header")
+                    elif len(traw) != ttf.get("bytes") or hashlib.sha256(traw).hexdigest() != ttf.get("sha256"):
+                        findings.append(f"docs/brand/fonts/{tnorm}: size/sha256 mismatch against manifest")
+        if not pending and not {400, 500, 600, 700}.issubset(seen_weights):
+            findings.append(f"caliber-duo-font-manifest.json missing required weights: {sorted({400, 500, 600, 700} - seen_weights)}")
     for lockup_name in ("chaos-engine-lockup-light.svg", "chaos-engine-lockup-dark.svg"):
         lp = brand_dir / lockup_name
         if lp.is_file():

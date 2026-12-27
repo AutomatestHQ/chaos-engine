@@ -60,25 +60,25 @@ from hygiene_checks import (  # noqa: E402
 LINE_CEILING = 1700
 # Shrink-only ratchet for legacy >1700-line modules under harness/runtime and harness/hooks (#1010).
 _LEGACY_LINE_CEILINGS = {
-    "harness/runtime/delete_guard_parts/00.py": 1802,
+    "harness/runtime/delete_guard_parts/00.py": 1620,
     "harness/runtime/delete_guard_parts/01.py": 1785,
     "harness/runtime/delete_guard_parts/02.py": 2938,
-    "harness/runtime/delete_guard_parts/03.py": 1706,
-    "harness/runtime/dependencies_parts/00.py": 1800,
-    "harness/runtime/dependencies_parts/01.py": 2058,
-    "harness/runtime/dependencies_parts/02.py": 2073,
+    "harness/runtime/delete_guard_parts/03.py": 1590,
+    "harness/runtime/dependencies_parts/00.py": 1580,
+    "harness/runtime/dependencies_parts/01.py": 1860,
+    "harness/runtime/dependencies_parts/02.py": 1940,
     "harness/runtime/plan_pane.py": 1749,
-    "harness/runtime/retrieve_parts/00.py": 1801,
-    "harness/runtime/stores_parts/00.py": 2235,
+    "harness/runtime/retrieve_parts/00.py": 1615,
+    "harness/runtime/stores_parts/00.py": 1900,
     "harness/runtime/stores_parts/01.py": 2204,
     "harness/runtime/user_layer.py": 2054,
-    "harness/runtime/worktree_overlay.py": 1829,
-    "harness/hooks/guard_parts/00.py": 2782,
+    "harness/runtime/worktree_overlay.py": 1595,
+    "harness/hooks/guard_parts/00.py": 2505,
     "harness/hooks/guard_parts/01.py": 2853,
-    "harness/hooks/guard_parts/02.py": 2189,
-    "harness/hooks/guard_parts/03.py": 2309,
-    "harness/hooks/kernel_parts/00.py": 1778,
-    "harness/hooks/retrieve_justification_parts/00.py": 1947,
+    "harness/hooks/guard_parts/02.py": 1995,
+    "harness/hooks/guard_parts/03.py": 2195,
+    "harness/hooks/kernel_parts/00.py": 1615,
+    "harness/hooks/retrieve_justification_parts/00.py": 1755,
 }
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
@@ -91,7 +91,8 @@ BUNDLE_CAP = 9500
 # 2026-12-27 (headed session orchestration doc): Measured census 22037822, 47810 B slack; pruning: none, docs-only reference.
 # 2026-12-27 (#1346,#1348): Measured census 22054083, 31549 B slack; pruning: split #1347 out, +0 B L1 delete_guard.
 # 2026-12-27 (#1351,#1328): Measured census 22079824, 5808 B slack; pruning: drop Class col & reuse read_regular.
-SIZE_CAP = 15 * 1024 * 1024 + 6208 * 1024
+# 2026-12-27 (#1315,#1347,#1319): Measured census 22124848, 42704 B slack; pruning: zero dead_modules, +39.6KB Caliber Duo v1.0.0 fonts.
+SIZE_CAP = 15 * 1024 * 1024 + 6288 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {

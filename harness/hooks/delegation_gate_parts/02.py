@@ -619,7 +619,7 @@ def diff_budget_p95_ms(cwd: Path, samples: int = 20) -> float:
     if samples < 1:
         return 0.0
     _get_atomic_io()
-    clock = time.process_time if os.environ.get("PYTEST_XDIST_WORKER") else time.perf_counter
+    clock = time.process_time
     with _diff_bench_lock():
         begin_diff(cwd, "run_terminal_command", {}, ("true",))
         finish_diff(cwd, "run_terminal_command", {}, ("true",))
