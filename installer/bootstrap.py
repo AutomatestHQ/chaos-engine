@@ -3506,12 +3506,14 @@ class InstallReporter:
   """Record explicit Upgrade / Downgrade / Already up to date version transition for the cockpit header."""
   old_v, new_v = (old_version or "").strip(), (new_version or "").strip()
   if old_v and new_v:
-   if old_v == new_v:
+   so = old_v[1:] if old_v[:1] in {"v", "V"} else old_v
+   sn = new_v[1:] if new_v[:1] in {"v", "V"} else new_v
+   po, pn = so.split("."), sn.split(".")
+   ko = tuple(int(x) for x in po) if po and all(x.isascii() and x.isdigit() for x in po) else None
+   kn = tuple(int(x) for x in pn) if pn and all(x.isascii() and x.isdigit() for x in pn) else None
+   if old_v == new_v or (ko is not None and ko == kn):
     self.version_transition = f"Already up to date ({new_v})"
    else:
-    po, pn = old_v.lstrip("vV").split("."), new_v.lstrip("vV").split(".")
-    ko = tuple(int(x) for x in po) if all(x.isascii() and x.isdigit() for x in po) else None
-    kn = tuple(int(x) for x in pn) if all(x.isascii() and x.isdigit() for x in pn) else None
     verb = "Downgrade" if (ko is not None and kn is not None and kn < ko) else "Upgrade"
     self.version_transition = f"{verb} {old_v} -> {new_v}"
   elif new_v:
@@ -3744,9 +3746,11 @@ class InstallReporter:
    osc94_ok, sync_ok = bool(caps.osc94_progress), bool(caps.sync_output)
   elif term_ok:
    no_color = bool(self._env.get("NO_COLOR")) or self._env.get("CHAOS_ENGINE_COLOR") == "never" or self._env.get("CHAOS_ENGINE_ASCII") == "1"
+   in_tmux = bool(self._env.get("TMUX"))
+   term = (self._env.get("TERM") or "").lower()
    prog = (self._env.get("TERM_PROGRAM") or "").casefold()
    osc94_ok = False if no_color else bool(self._env.get("WT_SESSION") or prog in {"wezterm", "ghostty"})
-   sync_ok = False if no_color else (_is_truecolor_env(self._env) or bool(self._env.get("KITTY_WINDOW_ID")) or "kitty" in (self._env.get("TERM") or "").lower() or prog in {"iterm.app", "wezterm", "ghostty", "mlterm"})
+   sync_ok = False if no_color else (_is_truecolor_env(self._env) or "sixel" in term or prog == "mlterm" or (not in_tmux and (bool(self._env.get("KITTY_WINDOW_ID")) or "kitty" in term or prog in {"iterm.app", "wezterm", "ghostty"})))
   else:
    osc94_ok = sync_ok = False
   fp: list[str] = []

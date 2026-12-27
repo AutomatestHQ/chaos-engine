@@ -96,7 +96,7 @@ def probe_account_dependency(
   command = [*command_prefix, *probe[1:]]
  else:
   command = [executable_path, *_shim_arguments(_probe_path(executable_path)), *probe[1:]]
- if os.name == "nt" and executable_path.lower().endswith((".cmd", ".bat")):
+ if os.name == "nt" and command and command[0].lower().endswith((".cmd", ".bat")):
   command = ["cmd", "/c", *command]
  environment = {
   key: value
@@ -254,6 +254,7 @@ def _retry_unsigned_launcher(
   return result
  if result.get("classification") != "code-integrity-blocked":
   return result
+ first_failed: dict[str, object] | None = None
  for prefix in _unsigned_launcher_prefixes(name, executable_path):
   retried = probe_account_dependency(
    name,
@@ -267,7 +268,12 @@ def _retry_unsigned_launcher(
    continue
   retried["launcherFallback"] = prefix
   retried["executable"] = prefix[0]
-  return retried
+  if retried.get("healthy") is True:
+   return retried
+  if first_failed is None:
+   first_failed = retried
+ if first_failed is not None:
+  return first_failed
  result["taskImpact"] = "advisory"
  result["status"] = "degraded"
  result["sacFallbackExhausted"] = True
@@ -837,7 +843,7 @@ def discover_account_commands(
   )
   fallback = probed.get("launcherFallback")
   chosen = sibling_paths[primary]
-  if isinstance(fallback, list) and fallback and isinstance(fallback[0], str):
+  if probed.get("healthy") is True and isinstance(fallback, list) and fallback and isinstance(fallback[0], str):
    alt = fallback[0] if len(fallback) == 1 else (write_optional_store_cmd_shim(chosen, fallback[0]) if len(fallback) >= 3 and fallback[1] == "-m" else None)
    if alt:
     chosen = commands[primary] = sibling_paths[primary] = alt

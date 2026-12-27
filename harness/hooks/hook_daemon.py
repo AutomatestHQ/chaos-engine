@@ -411,9 +411,11 @@ def serve(
     clock = clock or time.monotonic
     tcp_mode = (os.name == "nt" or not hasattr(socket, "AF_UNIX") or path.suffix == ".json") if use_tcp is None else use_tcp
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        path.unlink()
+    bound_id: tuple[int, int] | None = None
     if tcp_mode:
+        if os.path.lexists(path):
+            with contextlib.suppress(OSError):
+                path.unlink()
         auth_token = token or secrets.token_hex(24)
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server.bind(("127.0.0.1", 0))
@@ -421,19 +423,48 @@ def serve(
         server.settimeout(0.05)
         port = int(server.getsockname()[1])
         _write_endpoint(path, port=port, token=auth_token, pid=os.getpid())
+        with contextlib.suppress(OSError):
+            st = os.lstat(path)
+            bound_id = (st.st_dev, st.st_ino)
         worker = Worker(clock, token=auth_token, hooks_dir=hooks_dir)
     else:
+        if os.path.lexists(path):
+            if worker_up(path):
+                return
+            with contextlib.suppress(OSError):
+                path.unlink()
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        if hasattr(os, "umask"):
-            old_umask = os.umask(0o177)
-            try:
+        tmp_dir: Path | None = None
+        tmp_sock: Path | None = None
+        try:
+            import tempfile
+            cand_dir = Path(tempfile.mkdtemp(dir=str(path.parent), prefix=".ce-"))
+            tmp_dir = cand_dir
+            cand_sock = cand_dir / "s"
+            if len(str(cand_sock).encode("utf-8")) < 100:
+                tmp_sock = cand_sock
+                server.bind(str(tmp_sock))
+                with contextlib.suppress(OSError):
+                    os.chmod(tmp_sock, 0o600)
+                os.replace(tmp_sock, path)
+                tmp_sock = None
+            else:
                 server.bind(str(path))
-            finally:
-                os.umask(old_umask)
-        else:
-            server.bind(str(path))
+                with contextlib.suppress(OSError):
+                    os.chmod(path, 0o600)
+        except Exception:
+            server.close()
+            raise
+        finally:
+            if tmp_sock is not None:
+                with contextlib.suppress(OSError):
+                    tmp_sock.unlink()
+            if tmp_dir is not None:
+                with contextlib.suppress(OSError):
+                    tmp_dir.rmdir()
         with contextlib.suppress(OSError):
-            os.chmod(path, 0o600)
+            st = os.lstat(path)
+            bound_id = (st.st_dev, st.st_ino)
         server.listen(64)
         server.settimeout(0.05)
         worker = Worker(clock, token=token, hooks_dir=hooks_dir)
@@ -447,14 +478,21 @@ def serve(
                 continue
             try:
                 conn.settimeout(5.0)
-                data = b""
-                while len(data) <= 2_097_152:
+                chunks: list[bytes] = []
+                size = 0
+                too_big = False
+                while True:
                     piece = conn.recv(65536)
                     if not piece:
                         break
-                    data += piece
-                if not data or len(data) > 2_097_152:
+                    size += len(piece)
+                    if size > 2_097_152:
+                        too_big = True
+                        break
+                    chunks.append(piece)
+                if too_big or size == 0:
                     continue
+                data = b"".join(chunks)
                 conn.sendall(worker.handle(data.decode("utf-8")).encode("utf-8"))
             except (OSError, UnicodeDecodeError):
                 continue
@@ -462,9 +500,11 @@ def serve(
                 conn.close()
     finally:
         server.close()
-        if path.exists():
+        if bound_id is not None:
             with contextlib.suppress(OSError):
-                path.unlink()
+                st = os.lstat(path)
+                if (st.st_dev, st.st_ino) == bound_id:
+                    path.unlink()
 def _safe_cwd_str() -> str:
     try:
         return str(Path.cwd())

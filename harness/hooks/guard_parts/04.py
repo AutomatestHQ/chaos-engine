@@ -118,7 +118,11 @@ def _evaluate_pretool_policies(event,tool_name,tool_input,raw_commands,commands,
  sid=(_scope_session(event) or str(event.get("session_id") or event.get("sessionId") or "")) if isinstance(event,dict) else ""
  w2=None if ev_n=="PreToolUse" and tn_cf in {"read","read_file","read_many_files","view","view_file","grep","grep_search","search","glob","list_dir","find_by_name"} and not any(str(k).casefold().replace("-","_") in _W2_FK for s in (event,tool_input) if isinstance(s,dict) for k in s) else _policy("w2_barriers")
  if w2 and (ev_n in {"PreSkillShellCommand","Monitor"} or tn_cf in {"monitor","powershell","pwsh"}) and (ex:=w2.extra_commands(event,tool_name,tool_input)):raw_commands,commands=tuple(dict.fromkeys((*raw_commands,*ex))),tuple(dict.fromkeys((*commands,*ex)))
- return _guard_policies().evaluate_pretool_policies({"scout_taint":lambda:_scout_taint_guard_reason(event,tool_name,tool_input),**({"w2_pre":lambda:w2.check_pre(event,tool_name,tool_input)} if w2 else {}),"delete_guard":lambda:delete_guard_reason(commands,cwd),"direct_memory_write":lambda:direct_memory_write_reason(tool_name,tool_input,raw_commands),"scope_freeze":lambda:_scope_freeze_guard_reason(tool_name,tool_input,cwd),"anti_bypass":lambda:_anti_bypass_target_reason(tool_name,tool_input,raw_commands,cwd,session_id=sid),**({"w2_barriers":lambda:w2.check_event(event,tool_name,tool_input,raw_commands,cwd)} if w2 else {})})
+ reason=_guard_policies().evaluate_pretool_policies({"scout_taint":lambda:_scout_taint_guard_reason(event,tool_name,tool_input),**({"w2_pre":lambda:w2.check_pre(event,tool_name,tool_input)} if w2 else {}),"delete_guard":lambda:delete_guard_reason(commands,cwd),"direct_memory_write":lambda:direct_memory_write_reason(tool_name,tool_input,raw_commands),"scope_freeze":lambda:_scope_freeze_guard_reason(tool_name,tool_input,cwd),"anti_bypass":lambda:_anti_bypass_target_reason(tool_name,tool_input,raw_commands,cwd,session_id=sid),**({"w2_barriers":lambda:w2.check_event(event,tool_name,tool_input,raw_commands,cwd)} if w2 else {})})
+ if reason.startswith(("CE_UNREAD_FILE_OVERWRITE","CE_STALE_FILE_WRITE")):
+  if imm:=_chaosskills_immutable_reason(tool_name,tool_input,commands,root=cwd):return imm
+  if w2 and (w2_r:=w2.check_event(event,tool_name,tool_input,raw_commands,cwd)):return str(w2_r)
+ return reason
 def _json_objects(rendered: str) -> list[dict] | None:
     text = rendered.strip()
     if not text:

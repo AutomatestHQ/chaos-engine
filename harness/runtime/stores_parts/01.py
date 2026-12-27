@@ -745,7 +745,7 @@ def _live_git_holds_snapshot(snapshot: Path, lock_path: Path) -> bool:
       return True
   except (OSError, subprocess.SubprocessError):
    pass
- return False
+ return os.name == "nt"
 def _prune_orphaned_snapshot_locks(common: Path, snapshot: Path) -> list[Path]:
  """Safely remove orphaned snapshot index.lock files under refresh_lock (#771)."""
  import stat

@@ -234,7 +234,6 @@ def test_ask_bounds_decode_and_serve_umask(tmp_path: Path, monkeypatch) -> None:
  if hasattr(socket, "AF_UNIX") and hasattr(os, "umask"):
   sock = tmp_path / "u.sock"; rdy = threading.Event(); seen_umask = []
   real_umask = os.umask
-  orig_umask = real_umask(0o022); real_umask(orig_umask)
   def _spy_umask(val: int) -> int:
    seen_umask.append(val)
    return real_umask(val)
@@ -243,5 +242,18 @@ def test_ask_bounds_decode_and_serve_umask(tmp_path: Path, monkeypatch) -> None:
   t = threading.Thread(target=hook_daemon.serve, args=(sock,), kwargs={"clock": lambda: stop_flag[0], "ready_event": rdy}, daemon=True)
   t.start(); assert rdy.wait(2.0)
   assert stat.S_IMODE(sock.stat().st_mode) == 0o600
-  assert seen_umask == [0o177, orig_umask]
+  assert seen_umask == []
+  assert hook_daemon.serve(sock) is None
+  assert hook_daemon.ask(sock, "alive") == "alive"
+  sentinel = tmp_path / "sentinel.sock"; sentinel.write_text("keep")
+  os.replace(sentinel, sock)
   stop_flag[0] = 400.0; t.join(timeout=2.0)
+  assert sock.exists() and sock.read_text() == "keep"
+  sock.unlink()
+  sock.symlink_to(tmp_path / "dangling-target")
+  rdy2 = threading.Event(); stop2 = [0.0]
+  t2 = threading.Thread(target=hook_daemon.serve, args=(sock,), kwargs={"clock": lambda: stop2[0], "ready_event": rdy2}, daemon=True)
+  t2.start(); assert rdy2.wait(2.0)
+  assert not sock.is_symlink() and stat.S_IMODE(sock.stat().st_mode) == 0o600
+  stop2[0] = 400.0; t2.join(timeout=2.0)
+  assert not os.path.lexists(sock)

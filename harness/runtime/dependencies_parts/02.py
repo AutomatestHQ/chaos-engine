@@ -268,12 +268,14 @@ def release_optional_store_blocks(
    write_optional_store_cmd_shim(executable, python)
  return [name for name in unhealthy if name not in advisory]
 def _module_launch_fallback(command: list[str]) -> list[str] | None:
- """Swap an unsigned uv ``.exe`` for ``.cmd`` or signed ``python -m``."""
+ """Swap an unsigned uv ``.exe``/``.cmd``/``.bat`` for ``.cmd`` or signed ``python -m``."""
  if not command:
   return None
  stem = Path(command[0]).name.casefold()
- if stem.endswith(".exe"):
-  stem = stem[:-4]
+ for suffix in (".exe", ".cmd", ".bat"):
+  if stem.endswith(suffix):
+   stem = stem[: -len(suffix)]
+   break
  if stem not in {"graphify", "mempalace"}:
   return None
  tail = list(command[1:])

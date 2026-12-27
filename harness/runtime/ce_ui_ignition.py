@@ -244,7 +244,17 @@ def format_version_transition(old_version: str = "", new_version: str = "") -> s
     return f"Installed {old_v}" if old_v else ""
 
 
-_ANSI_CTRL_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+_ANSI_CTRL_RE = re.compile(
+    r"\x1b[P_^X][\s\S]*?(?:\x1b\\|\x07|$)"
+    r"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|$)"
+    r"|\x1b\[[0-9;?]*[ -/]*[@-~]"
+    r"|\x9b[0-9;?]*[ -/]*[@-~]"
+    r"|\x9d[^\x07\x9c]*(?:\x07|\x9c|$)"
+    r"|[\x90\x98\x9e\x9f][^\x9c]*(?:\x9c|$)"
+    r"|\x1b[()][A-Za-z0-9]"
+    r"|\x1b[@-~]"
+    r"|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]"
+)
 
 
 def clamp_notice_lines(text: str, *, cols: int = 80) -> list[str]:

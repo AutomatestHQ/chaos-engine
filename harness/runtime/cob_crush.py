@@ -123,21 +123,48 @@ def _load_read_rows(state: Path) -> list[dict]:
     try: data = json.loads(state.read_text(encoding="utf-8")) if state.is_file() else []
     except (OSError, ValueError, TypeError): return []
     return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
+_MAX_HASH_BYTES = 8 * 1024 * 1024
 def record_read(state: Path, session_id: str, path: Path) -> dict:
     path, state = Path(path), Path(state)
     st = path.stat()
-    rec = {"session_id": session_id, "realpath": str(path.resolve()), "read_at_ms": int(time.time() * 1000), "mtime_ns": st.st_mtime_ns, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    digest = None if st.st_size > _MAX_HASH_BYTES else hashlib.sha256(path.read_bytes()).hexdigest()
+    rec = {"session_id": session_id, "realpath": str(path.resolve()), "read_at_ms": int(time.time() * 1000), "mtime_ns": st.st_mtime_ns, "size": st.st_size, "sha256": digest}
     state.parent.mkdir(parents=True, exist_ok=True)
-    lk = open(state.parent / ".rf.lock", "a+", encoding="utf-8") if fcntl else None
+    lock_path = state.parent / ".rf.lock"
+    lk = open(lock_path, "a+", encoding="utf-8") if fcntl else (open(lock_path, "a+b") if os.name == "nt" else None)
+    locked_nt = False
     try:
-        if lk: fcntl.flock(lk.fileno(), fcntl.LOCK_EX)
+        if lk:
+            if fcntl:
+                fcntl.flock(lk.fileno(), fcntl.LOCK_EX)
+            else:
+                import msvcrt
+                lk.seek(0)
+                for _ in range(50):
+                    try:
+                        msvcrt.locking(lk.fileno(), msvcrt.LK_NBLCK, 1)
+                        locked_nt = True
+                        break
+                    except OSError:
+                        time.sleep(0.01)
+                if not locked_nt:
+                    raise OSError("timed out acquiring read-files lock")
         rows = [r for r in _load_read_rows(state) if not (r.get("session_id") == session_id and r.get("realpath") == rec["realpath"])] + [rec]
         from runtime import atomic_io
         atomic_io.atomic_write_json(state, rows, indent=None, sort_keys=False, fsync=False)
     finally:
         if lk:
-            try: fcntl.flock(lk.fileno(), fcntl.LOCK_UN)
-            finally: lk.close()
+            try:
+                if fcntl:
+                    fcntl.flock(lk.fileno(), fcntl.LOCK_UN)
+                elif locked_nt:
+                    import msvcrt
+                    lk.seek(0)
+                    msvcrt.locking(lk.fileno(), msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
+            finally:
+                lk.close()
     return rec
 def stale_write(state: Path, session_id: str, path: Path, *, require_read: bool = False, root: Path | None = None) -> str:
     path, state = Path(path), Path(state)
@@ -155,7 +182,21 @@ def stale_write(state: Path, session_id: str, path: Path, *, require_read: bool 
                 except (ValueError, OSError): return ""
             return f"CE_UNREAD_FILE_OVERWRITE: {path} already exists and was not read in this session; read it first or use edit_file to avoid clobbering existing content"
         return ""
-    if path.stat().st_mtime_ns != prev.get("mtime_ns") or hashlib.sha256(path.read_bytes()).hexdigest() != prev.get("sha256"):
+    try:
+        st = path.stat()
+    except OSError:
+        return ""
+    if prev.get("sha256") is None:
+        if st.st_mtime_ns != prev.get("mtime_ns") or st.st_size != prev.get("size"):
+            return f"CE_STALE_FILE_WRITE: {path} modified since last read"
+        return ""
+    if st.st_size > _MAX_HASH_BYTES:
+        return f"CE_STALE_FILE_WRITE: {path} modified since last read"
+    try:
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return ""
+    if st.st_mtime_ns != prev.get("mtime_ns") or digest != prev.get("sha256"):
         return f"CE_STALE_FILE_WRITE: {path} modified since last read"
     return ""
 def headless_env(base: dict | None = None) -> dict:
@@ -293,10 +334,11 @@ def file_access_guard(tool_name: str, tool_input: object, cwd: Path, session_id:
             paths.append(val.strip())
     sid = session_id or "hook"
     state = read_state_path(root)
-    reads = kind in {"read", "readfile", "viewfile", "view", "grep", "grepsearch"}
+    reads = kind in {"read", "readfile", "viewfile", "view"}
     full_writes = kind in {"write", "writefile", "writetofile", "createfile"}
     writes = full_writes or kind in {"edit", "editfile", "multiedit", "applypatch", "patch", "strreplace"}
-    require_read = full_writes and not bool(tool_input.get("Append") or tool_input.get("append"))
+    is_append = tool_input.get("Append") is True or tool_input.get("append") is True
+    require_read = full_writes and not is_append
     for raw in paths:
         try:
             resolved = confine_claimed(root, Path(raw).expanduser())
@@ -308,8 +350,7 @@ def file_access_guard(tool_name: str, tool_input: object, cwd: Path, session_id:
                 return stale
         if reads and resolved.is_file():
             try:
-                if resolved.stat().st_size <= 8 * 1024 * 1024:
-                    record_read(state, sid, resolved)
+                record_read(state, sid, resolved)
             except OSError:
                 pass
     return ""

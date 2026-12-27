@@ -79,5 +79,32 @@ class T(unittest.TestCase):
    self.assertEqual("", file_access_guard("write_file", {"Path": str(existing), "Overwrite": True}, root, "s"))
    existing.write_text("changed", encoding="utf-8")
    self.assertIn("CE_STALE_FILE_WRITE", file_access_guard("Write", {"file_path": str(existing)}, root, "s"))
+ def test_r1_p2_6_append_grep_large_and_ro_state(self):
+  import json, os
+  with tempfile.TemporaryDirectory() as td:
+   root = Path(td); (root / ".git").mkdir()
+   existing = root / "data.txt"; existing.write_text("keep", encoding="utf-8")
+   self.assertIn("CE_UNREAD_FILE_OVERWRITE", file_access_guard("write_file", {"Path": str(existing), "Append": "false"}, root, "s"))
+   self.assertIn("CE_UNREAD_FILE_OVERWRITE", file_access_guard("write_file", {"Path": str(existing), "append": "0"}, root, "s"))
+   self.assertEqual("", file_access_guard("grep", {"path": str(existing)}, root, "s"))
+   self.assertEqual("", file_access_guard("GrepSearch", {"path": str(existing)}, root, "s"))
+   self.assertIn("CE_UNREAD_FILE_OVERWRITE", file_access_guard("Write", {"file_path": str(existing)}, root, "s"))
+   big = root / "big.bin"
+   with open(big, "wb") as fh:
+    fh.truncate(8 * 1024 * 1024 + 1)
+   self.assertEqual("", file_access_guard("Read", {"path": str(big)}, root, "s"))
+   rows = json.loads((root / ".chaos-engine-state" / "read-files.json").read_text("utf-8"))
+   big_row = next(r for r in rows if r["realpath"] == str(big.resolve()))
+   self.assertIsNone(big_row["sha256"])
+   self.assertEqual(8 * 1024 * 1024 + 1, big_row["size"])
+   self.assertEqual("", file_access_guard("Write", {"file_path": str(big)}, root, "s"))
+   st = big.stat()
+   os.utime(big, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+   self.assertIn("CE_STALE_FILE_WRITE", file_access_guard("Write", {"file_path": str(big)}, root, "s"))
+  with tempfile.TemporaryDirectory() as td:
+   root = Path(td); (root / ".git").mkdir()
+   (root / ".chaos-engine-state").write_text("blocker", encoding="utf-8")
+   f = root / "a.txt"; f.write_text("x", encoding="utf-8")
+   self.assertEqual("", file_access_guard("Read", {"path": str(f)}, root, "s"))
 if __name__ == "__main__":
  unittest.main()

@@ -2184,7 +2184,7 @@ class InstallerUxPolish594Test(unittest.TestCase):
    r_jb.close()
   self.assertNotIn("\x1b[?2026h",s_jb.getvalue())
   s_live=_Tty()
-  env_live={"TERM":"xterm","COLUMNS":"60"}
+  env_live={"TERM":"xterm-256color","COLORTERM":"truecolor","COLUMNS":"60"}
   with mock.patch.dict(os.environ,env_live,clear=True):
    r_live=boot.InstallReporter(stream=s_live,clock=lambda:1.0,environ=env_live)
    r_live.detail="x"*120

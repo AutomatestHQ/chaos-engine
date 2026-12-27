@@ -28,23 +28,27 @@ def _find_urls(s: str, *, ps: bool = False) -> list[str]:
     pat = _URL_RE if ps else _POSIX_URL_RE
     return [next(g for g in m.groups() if g) for m in pat.finditer(s)]
 _CURL_RE = re.compile(rf"(?:^|[\s;&(<\"'])(?:/usr/bin/|/bin/)?{_CW}\b", re.I)
-_SH_RE = re.compile(r"^\s*(?:sudo\s+)?(?:(?:/usr/bin/|/bin/)?env\s+)?(?:/usr/bin/|/bin/)?(?:ba)?sh\b", re.I)
+_SH_RE = re.compile(r"^\s*(?:sudo(?:\s+(?:-[ugUhCp]\s+\S+|-(?![ugUhCp]\b)\S+))*\s+)?(?:command\s+)?(?:(?:/usr/bin/|/bin/)?env\s+)?(?:/usr/bin/|/bin/)?(?:ba|z|da|a|k)?sh\b", re.I)
+_SH_C_RE = re.compile(r"""(?:^|[\s;&(])(?:sudo(?:\s+(?:-[ugUhCp]\s+\S+|-(?![ugUhCp]\b)\S+))*\s+)?(?:command\s+)?(?:(?:/usr/bin/|/bin/)?env\s+)?(?:/usr/bin/|/bin/)?(?:ba|z|da|a|k)?sh\s+-[a-zA-Z]*c\s+(?:"((?:\\.|[^"\\])*)"|'([^']*)')""", re.I)
+_PS_C_RE = re.compile(r"""(?:^|[\s;&(])(?:powershell(?:\.exe)?|pwsh(?:\.exe)?)\s+(?:-\S+\s+)*-(?:c|command)\s+(?:"((?:`.|\\.|""|[^"\\`])*)"|'((?:''|[^'])*)')""", re.I)
 _PS_RE = re.compile(rf"(?:^|[\s;&(]){_PM}\b", re.I)
 _IEX_RE = re.compile(r"^\s*(?:iex|Invoke-Expression)\b", re.I)
 _SB_HEAD_RE = re.compile(rf"scriptblock\]::Create\(\s*\(\s*{_PM}\b", re.I)
-_WRAP_RE = re.compile(rf"(?:(?:iex|Invoke-Expression)\s*\(\s*{_PM}\b[^)]*\)|(?:ba)?sh\s+<\(\s*{_CW}\b[^)]*\)|(?:ba)?sh\s+-c\s+[\"']?\$\(\s*{_CW}\b[^)]*\))", re.I)
+_WRAP_RE = re.compile(rf"(?:(?:iex|Invoke-Expression)\s*\(\s*{_PM}\b[^)]*\)|(?:ba|z|da|a|k)?sh\s+<\(\s*{_CW}\b[^)]*\)|(?:ba|z|da|a|k)?sh\s+-c\s+[\"']?\$\(\s*{_CW}\b[^)]*\))", re.I)
 _MAX_B = 2_097_152
 
 
-def _qsplit(s: str, pipe: bool = False) -> list[str]:
+def _qsplit(s: str, pipe: bool = False, ps: bool = False) -> list[str]:
     out, buf, q, i, n = [], [], "", 0, len(s)
     while i < n:
         ch = s[i]
         if q:
-            if (q == '"' and ch in ("\\", "`") and i + 1 < n) or (ch == q and i + 1 < n and s[i + 1] == q):
+            if (q == '"' and ch in ("\\", "`") and i + 1 < n) or (ch == q and i + 1 < n and s[i + 1] == q and (ps or q == '"')):
                 buf.append(s[i : i + 2]); i += 2; continue
             if ch == q:
                 q = ""
+        elif not ps and ch == "\\" and i + 1 < n:
+            buf.append(s[i : i + 2]); i += 2; continue
         elif ch in ("'", '"'):
             q = ch
         elif (pipe and ch == "|") or (not pipe and (ch == ";" or s[i : i + 2] == "&&")):
@@ -83,7 +87,7 @@ def _sb_urls(line: str) -> list[str]:
     return out
 
 
-def _line_urls(line: str) -> list[str]:
+def _line_urls(line: str, _depth: int = 0) -> list[str]:
     out = _sb_urls(line) + [u for m in _WRAP_RE.finditer(line) for u in _find_urls(m.group(0), ps=bool(_IEX_RE.match(m.group(0))))]
     for grp in _qsplit(line):
         segs = _qsplit(grp, True)
@@ -91,8 +95,22 @@ def _line_urls(line: str) -> list[str]:
             tl = segs[i + 1 :]
             if _CURL_RE.search(s) and any(_SH_RE.match(t) for t in tl):
                 out.extend(_find_urls(s))
-            elif _PS_RE.search(s) and any(_IEX_RE.match(t) for t in tl):
+    for grp in _qsplit(line, ps=True):
+        segs = _qsplit(grp, True, ps=True)
+        for i, s in enumerate(segs):
+            tl = segs[i + 1 :]
+            if _PS_RE.search(s) and any(_IEX_RE.match(t) for t in tl):
                 out.extend(_find_urls(s, ps=True))
+    if _depth < 2:
+        for m in _SH_C_RE.finditer(line):
+            inner = re.sub(r'\\(["\\$`])', r"\1", m.group(1)) if m.group(1) is not None else m.group(2)
+            out.extend(_line_urls(inner, _depth + 1))
+        for m in _PS_C_RE.finditer(line):
+            if m.group(1) is not None:
+                inner = m.group(1).replace('""', '"').replace('`"', '"').replace('\\"', '"')
+            else:
+                inner = m.group(2).replace("''", "'")
+            out.extend(_line_urls(inner, _depth + 1))
     return out
 
 

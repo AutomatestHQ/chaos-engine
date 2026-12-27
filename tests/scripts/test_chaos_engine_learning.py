@@ -402,7 +402,7 @@ class Learning5852ProvenanceTests(unittest.TestCase):
    for tn, ti in (("Write", {"file_path": ".memory/notes/hand.md", "content": "x"}), ("Edit", {"file_path": ".memory/notes/hand.md", "old_string": "a", "new_string": "b"}), ("Bash", {"command": "echo x > .memory/notes/hand.md"}), ("Bash", {"command": "cp notes.md .memory/notes/hand.md"})):
     self.assertEqual(2, guard._guarded_event({**base, "tool_name": tn, "tool_input": ti}, "claude"))
    self.assertFalse(rest.called)
-   for tn, ti in (("Write", {"file_path": "README.md", "content": "ok"}), ("Bash", {"command": "python3 tool.py memory save --stdin"}), ("Read", {"file_path": ".memory/notes/hand.md"})):
+   for tn, ti in (("Write", {"file_path": "new-note.md", "content": "ok"}), ("Bash", {"command": "python3 tool.py memory save --stdin"}), ("Read", {"file_path": ".memory/notes/hand.md"})):
     self.assertEqual(0, guard._guarded_event({**base, "tool_name": tn, "tool_input": ti}, "claude"))
    self.assertEqual(3, rest.call_count)
 if __name__ == "__main__":
