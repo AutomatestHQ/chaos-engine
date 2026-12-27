@@ -516,7 +516,7 @@ def test_issue_1346_upgrade_source_missing_root_fails_closed(bootstrap,installer
   unr_child.mkdir(parents=True);(unr_parent/"install.py").write_text("# x\n",encoding=U);(unr_parent/"installer").mkdir()
   os.chmod(unr_parent,0)
   try:
-   if os.geteuid()!=0:
+   if hasattr(os,"geteuid") and os.geteuid()!=0:
     uargs=installer.parser().parse_args(["upgrade","--project",str(c.p),"--source",str(unr_src),"--scope","user"])
     with pytest.raises(ValueError,match="invalid-upgrade-source"):
      installer._install_user_scope(uargs)

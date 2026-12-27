@@ -1,6 +1,6 @@
 """Wave 2 barriers (#1035,#1044,#1054,#1059,#1074,#1078,#1080,#1085)."""
 from __future__ import annotations
-import base64 as b64,hashlib,json,math,os,posixpath,re,shlex,subprocess,sys,time
+import base64 as b64,hashlib,json,math,os,re,shlex,subprocess,sys,time
 from pathlib import Path
 from urllib.parse import urlsplit
 _G,_PC,_RC,_QP={},{},{},r"""(?:"[^"]+"|'[^']+'|\S+)"""
@@ -1036,7 +1036,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  if _R["act"].search(tn) and (("x" in d and "y" in d) or d.get("coordinates") or d.get("point")) and not str((d.get("observation_envelope") if isinstance(d.get("observation_envelope"),dict) else {}).get("scene_revision") or d.get("scene_revision") or "").strip():return "UNFENCED_COORDINATE_ACT_DENY"
  def _is_agpl_denylist_json(ps,add):
   if tn.casefold() not in {"write","write_file","write_to_file","create_file"}:return False
-  if not ps or any(not (np:=posixpath.normpath(_sl(p))).casefold().endswith(".json") or _R["dep"].search(np) for p in ps):return False
+  if not ps or any(not (np:=os.path.normpath(_sl(p)).replace("\\","/")).casefold().endswith(".json") or _R["dep"].search(np) for p in ps):return False
   try:
    def _nodup_ci(pairs):
     out={};seen=set()
