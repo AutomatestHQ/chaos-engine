@@ -380,7 +380,7 @@ def ask(path: Path, payload: str, *, tcp_port: int | None = None) -> str | None:
             client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             client.settimeout(0.5)
             client.connect(str(path))
-        client.sendall(payload.encode("utf-8"))
+        client.settimeout(5.0); client.sendall(payload.encode("utf-8"))
         client.shutdown(socket.SHUT_WR)
         chunks = []
         while True:
