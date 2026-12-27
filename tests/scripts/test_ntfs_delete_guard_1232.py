@@ -303,5 +303,10 @@ class DeleteGuardRunnerConfig1232Test(unittest.TestCase):
   ok_dir=self._make_runner("ok_outer",good)
   self.assertIn("computed command head",G.block_reason("LDCONFIG_COMMAND=rm ./config.sh --labels clean",ok_dir,ok_dir))
   self.assertIn("computed command head",G.block_reason("./config.sh --labels clean && $LDCONFIG_COMMAND -p",ok_dir,ok_dir))
+ def test_windows_shell_check_strips_quotes_and_splits_newlines_r2(self)->None:
+  seen=[]
+  with mock.patch.object(G.os,"name","nt"),mock.patch.object(G.subprocess,"run",side_effect=lambda a,**k:(seen.append((a,k.get("shell"))) or mock.Mock(returncode=0))):
+   G._run_configured_shell_check('rm "C:\\tmp\\a.txt"\nrm "C:\\tmp\\b.txt"',cwd=self.base,timeout=5)
+  self.assertEqual([(["rm",r"C:\tmp\a.txt"],False),(["rm",r"C:\tmp\b.txt"],False)],seen)
 if __name__=="__main__":
  unittest.main()

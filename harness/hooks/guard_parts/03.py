@@ -729,21 +729,21 @@ def _kernel_block(
                 impact_reason = justification.impact_edit_block_reason(**impact_kwargs)
         if impact_reason:
             return _deny(event, event_name, tool_name, impact_reason), normalized
-        if hasattr(justification, "record_cross_repo"):
-            ti_dict = tool_input if isinstance(tool_input, dict) else {}
-            is_mut = bool(normalized.stateful_mutation) or (hasattr(justification, "_impact_edit") and justification._impact_edit(str(normalized.tool_name or tool_name), ti_dict))
-            is_scr = hasattr(justification, "_scratch_edit") and justification._scratch_edit(target_proj, ti_dict)
-            try:
-                cross_repo = is_mut and not is_scr and target_proj.resolve() != ws_proj.resolve()
-            except OSError:
-                cross_repo = False
-            if cross_repo:
-                justification.record_cross_repo(ws_proj, target_proj, session_id=session_id, mutated=True)
     research_reason = _research_before_mutation_reason(
         event_name, bool(normalized.stateful_mutation), session_id
     )
     if research_reason:
         return _deny(event, event_name, tool_name, research_reason), normalized
+    if justification is not None and hasattr(justification, "record_cross_repo"):
+        ti_dict = tool_input if isinstance(tool_input, dict) else {}
+        is_mut = bool(normalized.stateful_mutation) or (hasattr(justification, "_impact_edit") and justification._impact_edit(str(normalized.tool_name or tool_name), ti_dict))
+        is_scr = hasattr(justification, "_scratch_edit") and justification._scratch_edit(target_proj, ti_dict)
+        try:
+            cross_repo = is_mut and not is_scr and target_proj.resolve() != ws_proj.resolve()
+        except OSError:
+            cross_repo = False
+        if cross_repo:
+            justification.record_cross_repo(ws_proj, target_proj, session_id=session_id, mutated=True)
     return None, normalized
 def _session_token(event_name: str, session_id: str):
     if event_name == "SessionStart":

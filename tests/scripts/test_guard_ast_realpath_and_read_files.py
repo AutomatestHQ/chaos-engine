@@ -106,5 +106,10 @@ class T(unittest.TestCase):
    (root / ".chaos-engine-state").write_text("blocker", encoding="utf-8")
    f = root / "a.txt"; f.write_text("x", encoding="utf-8")
    self.assertEqual("", file_access_guard("Read", {"path": str(f)}, root, "s"))
+  with tempfile.TemporaryDirectory() as td:
+   root = Path(td); (root / ".git").mkdir()
+   f = root / "denied.txt"; f.write_text("keep", encoding="utf-8")
+   self.assertEqual("", file_access_guard("Read", {"path": str(f)}, root, "s", record_reads=False))
+   self.assertIn("CE_UNREAD_FILE_OVERWRITE", file_access_guard("Write", {"file_path": str(f)}, root, "s"))
 if __name__ == "__main__":
  unittest.main()

@@ -414,6 +414,8 @@ def serve(
     bound_id: tuple[int, int] | None = None
     if tcp_mode:
         if os.path.lexists(path):
+            if worker_up(path):
+                return
             with contextlib.suppress(OSError):
                 path.unlink()
         auth_token = token or secrets.token_hex(24)

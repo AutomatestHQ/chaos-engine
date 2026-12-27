@@ -190,5 +190,15 @@ class ResidualDepsTest(unittest.TestCase):
    self.assertEqual(str(exe.resolve()), cmds["graphify"])
    self.assertEqual(str(exe.resolve()), comps["graphify"]["executable"])
    self.assertEqual(str(exe.resolve()), comps["graphify"]["siblings"]["graphify"])
+   _wt(cmd, "@echo off\r\nexit /b 1\r\n")
+   ok_fb = {"healthy": True, "version": "0.1", "detail": "passed", "launcherFallback": [str(py), "-m", "graphify"]}
+   with mock.patch.object(m, "load_greenlit_commands", return_value={}), \
+     mock.patch.object(m, "publish_user_tool_paths"), \
+     mock.patch.object(m, "_which_account_command", return_value=str(exe)), \
+     mock.patch.object(m, "probe_account_dependency", return_value=ok_fb):
+    comps2, cmds2 = m.discover_account_commands(spec)
+   self.assertEqual(str(cmd.resolve()), cmds2["graphify"])
+   self.assertIn("-m graphify", _rt(cmd))
+   self.assertNotIn("exit /b 1", _rt(cmd))
 if __name__ == "__main__":
  unittest.main()

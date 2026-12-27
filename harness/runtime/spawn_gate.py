@@ -7,7 +7,7 @@ def _ok_dir(p):
 def _dl():
  if os.name=="nt":return str(P(T.gettempdir())/"ce-heavy-build.lock")
  x=os.environ.get("XDG_RUNTIME_DIR","").strip()
- if x and _ok_dir(x):return str(P(x)/"ce-heavy-build.lock")
+ if x and P(x).is_absolute() and _ok_dir(x):return str(P(x)/"ce-heavy-build.lock")
  return str(P(T.gettempdir())/f"ce-heavy-build-{os.getuid()}"/"ce-heavy-build.lock")
 def _n(v):return float(v)if type(v)in(int,float)and math.isfinite(v)and v>=0 else None
 def _t(f,e=OSError):

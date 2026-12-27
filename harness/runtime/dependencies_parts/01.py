@@ -379,14 +379,14 @@ def optional_store_cmd_path(executable_path: str) -> Path | None:
  if path.suffix.casefold() == ".exe":
   return path.with_suffix(".cmd")
  return path.parent / f"{path.stem}.cmd"
-def write_optional_store_cmd_shim(executable_path: str, python: str) -> str | None:
+def write_optional_store_cmd_shim(executable_path: str, python: str, *, overwrite: bool = False) -> str | None:
  """Write a ``.cmd`` shim that launches the store via signed ``python -m``.
-    An existing shim is reused. A write failure stays non-fatal.
+    An existing shim is reused unless *overwrite* is True. A write failure stays non-fatal.
     """
  cmd = optional_store_cmd_path(executable_path)
  if cmd is None or not python:
   return None
- if cmd.is_file():
+ if cmd.is_file() and not overwrite:
   return str(cmd)
  stem = Path(executable_path).stem
  body = f'@echo off\r\n"{python}" -m {stem} %*\r\n'
@@ -844,7 +844,7 @@ def discover_account_commands(
   fallback = probed.get("launcherFallback")
   chosen = sibling_paths[primary]
   if probed.get("healthy") is True and isinstance(fallback, list) and fallback and isinstance(fallback[0], str):
-   alt = fallback[0] if len(fallback) == 1 else (write_optional_store_cmd_shim(chosen, fallback[0]) if len(fallback) >= 3 and fallback[1] == "-m" else None)
+   alt = fallback[0] if len(fallback) == 1 else (write_optional_store_cmd_shim(chosen, fallback[0], overwrite=True) if len(fallback) >= 3 and fallback[1] == "-m" else None)
    if alt:
     chosen = commands[primary] = sibling_paths[primary] = alt
   components[name] = {

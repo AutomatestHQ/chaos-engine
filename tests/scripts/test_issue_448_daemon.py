@@ -210,6 +210,9 @@ def test_worker_up_probes_safe(tmp_path: Path, monkeypatch) -> None:
  hd.mkdir(); _wt(hd / "guard.py", 'print("{}")\n')
  threading.Thread(target=hook_daemon.serve, args=(ep,), kwargs={"token": "t", "use_tcp": True, "hooks_dir": hd, "ready_event": rdy}, daemon=True).start()
  assert rdy.wait(5.0)
+ before_ep = ep.read_text(encoding="utf-8")
+ assert hook_daemon.serve(ep, use_tcp=True) is None
+ assert ep.read_text(encoding="utf-8") == before_ep
  assert all(hook_daemon.worker_up(ep) for _ in range(10))
  monkeypatch.setenv("CE_HOOK_DAEMON", "1"); monkeypatch.setenv("CE_HOOK_DAEMON_SOCK", str(ep))
  assert hook_daemon.dispatch_via_daemon('{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{}}', cwd=tmp_path)[:2] == (0, "{}\n")

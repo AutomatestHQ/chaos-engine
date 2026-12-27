@@ -322,7 +322,7 @@ def confine_claimed(root: Path, candidate: Path) -> Path:
     return target.resolve(strict=False)
 def read_state_path(root: Path) -> Path:
     return Path(root) / ".chaos-engine-state" / "read-files.json"
-def file_access_guard(tool_name: str, tool_input: object, cwd: Path, session_id: str = "") -> str:
+def file_access_guard(tool_name: str, tool_input: object, cwd: Path, session_id: str = "", *, record_reads: bool = True) -> str:
     if not isinstance(tool_input, dict):
         return ""
     root = project_root(cwd)
@@ -348,7 +348,7 @@ def file_access_guard(tool_name: str, tool_input: object, cwd: Path, session_id:
             stale = stale_write(state, sid, resolved, require_read=require_read, root=root)
             if stale:
                 return stale
-        if reads and resolved.is_file():
+        if record_reads and reads and resolved.is_file():
             try:
                 record_read(state, sid, resolved)
             except OSError:

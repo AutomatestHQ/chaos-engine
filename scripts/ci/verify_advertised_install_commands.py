@@ -43,7 +43,7 @@ def _qsplit(s: str, pipe: bool = False, ps: bool = False) -> list[str]:
     while i < n:
         ch = s[i]
         if q:
-            if (q == '"' and ch in ("\\", "`") and i + 1 < n) or (ch == q and i + 1 < n and s[i + 1] == q and (ps or q == '"')):
+            if (q == '"' and ((not ps and ch == "\\") or (ps and ch == "`")) and i + 1 < n) or (ps and ch == q and i + 1 < n and s[i + 1] == q):
                 buf.append(s[i : i + 2]); i += 2; continue
             if ch == q:
                 q = ""
