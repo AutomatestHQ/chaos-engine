@@ -45,12 +45,13 @@ def _targets(target: Path | None) -> tuple[Path, ...]:
     return (TARGET, PART0) if PART0.is_file() else (TARGET,)
 
 def matches(target: Path | None = None, source: Path | None = None) -> bool:
-    if not HIDPI_SOURCE.is_file():
-        return False
-    try:
-        compile(HIDPI_SOURCE.read_text(encoding="utf-8"), str(HIDPI_SOURCE), "exec")
-    except SyntaxError:
-        return False
+    if target is None:
+        if not HIDPI_SOURCE.is_file():
+            return False
+        try:
+            compile(HIDPI_SOURCE.read_text(encoding="utf-8"), str(HIDPI_SOURCE), "exec")
+        except SyntaxError:
+            return False
     payload = payload_text(source)
     for item in _targets(target):
         original = item.read_text(encoding="utf-8")

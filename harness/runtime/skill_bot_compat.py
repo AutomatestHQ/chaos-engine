@@ -231,14 +231,36 @@ def export_bot_skill(
 
 
 def check_store_drift(skill_dir: Path) -> dict[str, Any]:
-    """Detect dual canonical/remapped paths, diverged duplicates, and leftover .tmp files (BOT-11)."""
-    sdir = Path(skill_dir).resolve()
+    """Detect dual canonical/remapped paths, diverged duplicates, leftover .tmp/.stage/.bak & symlinks (BOT-11)."""
+    raw_dir = Path(skill_dir)
+    if _is_link_or_junction(raw_dir):
+        return {"ok": False, "path": str(raw_dir), "duplicates": [], "tmp_files": [], "symlinks": [str(raw_dir)], "error": "symlinked skill_dir"}
+    sdir = raw_dir.resolve()
     if not sdir.is_dir():
-        return {"ok": False, "path": str(sdir), "duplicates": [], "tmp_files": [], "error": "not a directory"}
+        return {"ok": False, "path": str(sdir), "duplicates": [], "tmp_files": [], "symlinks": [], "error": "not a directory"}
+    symlinks: list[str] = []
+    tmp_files: list[str] = []
+    for root, dirs, files_in in os.walk(sdir, followlinks=False):
+        kept_dirs: list[str] = []
+        for d in sorted(dirs):
+            if d in _SKIP: continue
+            dp = Path(root) / d
+            rel_d = dp.relative_to(sdir).as_posix()
+            if _is_link_or_junction(dp):
+                symlinks.append(rel_d); continue
+            if ".stage." in d or ".bak." in d:
+                tmp_files.append(rel_d); continue
+            kept_dirs.append(d)
+        dirs[:] = kept_dirs
+        for fn in sorted(files_in):
+            if fn in _SKIP or fn.endswith(".pyc"): continue
+            fp = Path(root) / fn
+            if _is_link_or_junction(fp):
+                symlinks.append(fp.relative_to(sdir).as_posix())
     files = _iter_skill_files(sdir)
     rel_map: dict[str, Path] = {fp.relative_to(sdir).as_posix(): fp for fp in files}
+    ci_map: dict[str, tuple[str, Path]] = {rel.casefold(): (rel, fp) for rel, fp in sorted(rel_map.items())}
     duplicates: list[dict[str, Any]] = []
-    tmp_files: list[str] = []
     for rel, fp in sorted(rel_map.items()):
         if rel.endswith(".tmp") or ".tmp." in fp.name:
             tmp_files.append(rel)
@@ -246,14 +268,15 @@ def check_store_drift(skill_dir: Path) -> dict[str, Any]:
         if rel == "SKILL.md":
             continue
         canon = _canonical_export_rel(rel)
-        if canon != rel and canon in rel_map:
-            b1, b2 = fp.read_bytes(), rel_map[canon].read_bytes()
-            h1, h2 = hashlib.sha256(b1).hexdigest()[:16], hashlib.sha256(b2).hexdigest()[:16]
+        hit = ci_map.get(canon.casefold())
+        if canon.casefold() != rel.casefold() and hit is not None:
+            canon_rel, canon_fp = hit
+            b1, b2 = fp.read_bytes(), canon_fp.read_bytes()
             duplicates.append({
                 "legacy_path": rel,
-                "canonical_path": canon,
-                "status": "identical" if h1 == h2 else "diverged",
+                "canonical_path": canon_rel,
+                "status": "identical" if b1 == b2 else "diverged",
                 "legacy_bytes": len(b1),
                 "canonical_bytes": len(b2),
             })
-    return {"ok": not duplicates and not tmp_files, "path": str(sdir), "duplicates": duplicates, "tmp_files": tmp_files}
+    return {"ok": not duplicates and not tmp_files and not symlinks, "path": str(sdir), "duplicates": duplicates, "tmp_files": tmp_files, "symlinks": symlinks}

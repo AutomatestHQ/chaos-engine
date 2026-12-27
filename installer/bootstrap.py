@@ -3608,8 +3608,10 @@ class InstallReporter:
   done = sum(1 for item in operations if item in self.completed_operations)
   total = max(self._planned_total, len(operations))
   separator = " · " if self._unicode else " | "
-  stage_num, stage_name = self._cockpit_stage(self.current_operation)
-  metrics = [f"Stage {stage_num}/4 {stage_name}", f"{done}/{total}", f"Elapsed {self._duration(elapsed)}"]
+  metrics = [f"{done}/{total}", f"Elapsed {self._duration(elapsed)}"]
+  if self.version_transition:
+   stage_num, stage_name = self._cockpit_stage(self.current_operation)
+   metrics.insert(0, f"Stage {stage_num}/4 {stage_name}")
   if self._transfer_stalled(now):
    metrics.append("waiting for data")
   else:
@@ -3728,9 +3730,11 @@ class InstallReporter:
   term_ok = self.cursor and self._env.get("TERM") != "dumb" and not self._env.get("CI") and self._env.get("CHAOS_ENGINE_JSON") != "1"
   fp: list[str] = []
   if term_ok:
-   ops_core = [op for op in operations if op != "Roll back"]
-   done_n = sum(1 for op in ops_core if op in self.completed_operations)
-   pct = min(99, max(5, int(round(100 * done_n / max(self._planned_total, len(ops_core), 1)))))
+   pct = 50
+   if self.version_transition:
+    ops_core = [op for op in operations if op != "Roll back"]
+    done_n = sum(1 for op in ops_core if op in self.completed_operations)
+    pct = 50 if done_n == 0 else min(99, max(5, int(round(100 * done_n / max(self._planned_total, len(ops_core), 1)))))
    self.stream.write(caliber_osc94_progress(pct, enabled=True)); self._progress_shown = True
   if self.cursor and self._lines: fp.append(f"\x1b[{self._lines}F")
   sfx = "\x1b[K" if self.cursor else ""

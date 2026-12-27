@@ -193,7 +193,7 @@ def daily_update_check_once(
                 return "skipped"
         except (OSError, UnicodeError, json.JSONDecodeError):
             pass
-    active_fetcher = fetcher if fetcher is not None else (lambda: _default_fetcher(timeout=timeout_seconds))
+    active_fetcher = fetcher if fetcher is not None else (lambda: _default_fetcher(timeout=timeout_seconds, include_meta=True))
     status = session_start_update_check(
         fetcher=active_fetcher,
         installed_version=installed_version,

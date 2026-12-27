@@ -12,18 +12,26 @@ def discover_skill_dirs(repo_root: Path) -> list[Path]:
     found: list[Path] = []
     seen: set[Path] = set()
     def _add(p: Path) -> None:
+        if p.is_symlink(): return
         rp = p.resolve()
         if rp not in seen and rp.is_dir() and (rp / "SKILL.md").is_file() and not (rp / "SKILL.md").is_symlink():
             seen.add(rp); found.append(rp)
     _add(repo_root)
-    for rel in ("harness/skills", "skills", "addons", "harness/vendor", "harness/plugin-adapters", "harness/runtime/grok_bot_skill"):
+    ce_bases = ("harness/skills", "skills", "addons", "harness/vendor", "harness/plugin-adapters", "harness/runtime/grok_bot_skill")
+    matched_ce = False
+    for rel in ce_bases:
         base = repo_root / rel
         if not base.is_dir() or base.is_symlink(): continue
+        matched_ce = True
         if (base / "SKILL.md").is_file(): _add(base)
         for md in sorted(base.rglob("SKILL.md")):
             rparts = md.relative_to(base).parts
             if ".git" not in rparts and "tests" not in rparts:
                 _add(md.parent)
+    if not matched_ce:
+        for child in sorted(repo_root.iterdir()):
+            if child.name in {".git", "tests", "__pycache__"} or child.is_symlink(): continue
+            if child.is_dir(): _add(child)
     return found
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Hosted-assistant bot-compat skill linter")

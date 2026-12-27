@@ -205,10 +205,10 @@ COCKPIT_STAGES: tuple[tuple[str, str], ...] = (
     ("verify", "Verify"),
 )
 _STAGE_KEYWORDS: tuple[tuple[int, tuple[str, ...]], ...] = (
-    (0, ("check", "preflight", "python", "backup", "plan")),
-    (1, ("resolve", "download", "fetch", "source")),
     (3, ("verify", "doctor", "clean", "finalize", "roll back")),
-    (2, ("install", "write", "activate", "overlay", "hook", "shim", "addon", "depend")),
+    (1, ("resolve", "download", "fetch", "source")),
+    (0, ("check", "preflight", "backup", "plan")),
+    (2, ("install", "write", "activate", "overlay", "hook", "shim", "addon", "depend", "python")),
 )
 
 
@@ -221,11 +221,20 @@ def map_operation_to_cockpit_stage(operation: str) -> int:
     return 2
 
 
+def _ver_key(ver: str) -> tuple[int, ...] | None:
+    parts = ver.strip().split(".")
+    return tuple(int(p) for p in parts) if parts and all(p.isascii() and p.isdigit() for p in parts) else None
+
+
 def format_version_transition(old_version: str = "", new_version: str = "") -> str:
-    """Format explicit Upgrade / Already up to date / Install version transition text."""
+    """Format explicit Upgrade / Downgrade / Already up to date / Install version transition text."""
     old_v, new_v = (old_version or "").strip(), (new_version or "").strip()
     if old_v and new_v:
-        return f"Already up to date ({new_v})" if old_v == new_v else f"Upgrade {old_v} -> {new_v}"
+        if old_v == new_v:
+            return f"Already up to date ({new_v})"
+        ok_o, ok_n = _ver_key(old_v), _ver_key(new_v)
+        verb = "Downgrade" if (ok_o is not None and ok_n is not None and ok_n < ok_o) else "Upgrade"
+        return f"{verb} {old_v} -> {new_v}"
     if new_v:
         return f"Install {new_v}"
     return f"Installed {old_v}" if old_v else ""
@@ -233,7 +242,7 @@ def format_version_transition(old_version: str = "", new_version: str = "") -> s
 
 def clamp_notice_lines(text: str, *, cols: int = 80) -> list[str]:
     """Word-boundary wrap notice text to min(cols - 1, 76) preserving URLs on their own line."""
-    width = max(20, min(int(_finite_num(cols, lo=20.0, hi=500.0)) - 1, 76))
+    width = max(19, min(int(_finite_num(cols, lo=20.0, hi=500.0)) - 1, 76))
     lines: list[str] = []
     for raw in (text or "").splitlines():
         words = raw.split()

@@ -37,4 +37,4 @@ chaos-engine tool skill-sync --export-to /path/to/pack --verify-privacy
 - Re-read the current kept skill folder right before saving; never overwrite a newer file blindly.
 - Compare kept file SHA-256 hashes against `references/PROVENANCE.json` (`source_repo`, `commit_sha`, `files[]`) and run a three-way merge (upstream base, kept copy, new upstream).
 - Write only to the canonical path (`scripts/`, `references/`, `assets/`); never emit a legacy remapped copy (`templates/`, `schemas/`, root `qa.yaml`) alongside it.
-- Run `python3 scripts/ci/check_bot_compat.py --drift-check --roots <store> --strict` to catch dual-path drift or leftover `*.tmp` files before finalizing.
+- Run `python3 scripts/ci/check_bot_compat.py --drift-check --roots <store> --strict` (repo-only) to catch dual-path drift or leftover `*.tmp` files before finalizing.

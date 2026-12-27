@@ -12,13 +12,13 @@ On-demand reference for an orchestrator that delegates tasks to **visible, heade
 ## 2. Launching
 
 - Do not pass the brief as a CLI argument. On the first run in a new working directory, a first-run or folder-trust prompt can consume it and the session starts with no task.
-- Use `scripts/agents/launch_headed_session.sh <name> <workdir> <brief-file>` (starts the CLI with no brief, waits for the TUI ready marker such as `always-approve` with timeout -> `LAUNCH_TIMEOUT`, pastes via tmux buffer + Enter, and verifies delivery -> `BRIEF_DELIVERED` or `BRIEF_NOT_SEEN`).
+- Use `scripts/agents/launch_headed_session.sh <name> <workdir> <brief-file>` (repo-only; starts the CLI with no brief, waits for the TUI ready marker such as `always-approve` with timeout -> `LAUNCH_TIMEOUT`, pastes via tmux buffer + Enter, and verifies delivery -> `BRIEF_DELIVERED` or `BRIEF_NOT_SEEN`).
 - Before launching another session, check host load (`load1 > cores` -> `LOAD_HIGH`) and running `gs-*` sessions against `CE_MAX_HEADED_SESSIONS` (default `3`, tune via env or `--max-sessions` -> `CAP_REACHED`). If high or capped, wait; never kill, pause, or restart a running GPU/ASR job to make room.
 - Keep a dated `.bak` copy before changing an existing launcher (`cp ~/orchestrator/launch.sh ~/orchestrator/launch.sh.bak-$(date +%F)`).
 
 ## 3. Tracking & report convention
 
-- Track every delegated session with `python3 scripts/agents/headed_session_status.py --reports-dir <dir>` (lists `gs-*` sessions, unchanged-pane minutes, host load, and `BLOCKED:` markers).
+- Track every delegated session with `python3 scripts/agents/headed_session_status.py --reports-dir <dir>` (repo-only; lists `gs-*` sessions, unchanged-pane minutes, host load, and `BLOCKED:` markers).
 - Each session writes `reports/<name>.md` and checkpoints progress after every unit of work so a relaunch after a CLI turn limit resumes without repeating side effects. Judge state from pane capture + report, never the window title.
 
 ```markdown
