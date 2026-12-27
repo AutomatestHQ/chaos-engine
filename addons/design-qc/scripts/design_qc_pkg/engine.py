@@ -621,6 +621,12 @@ _HOVER_SCALE_UTIL = re.compile(r"(?<![\w-])hover:scale-")
 _ARBITRARY_PX = re.compile(r"\[(\d+)px\]")
 _UI_TEXT = re.compile(r"<(button|h[1-6]|label|th|li)\b[^>]*>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
 _INNER_TAGS = re.compile(r"<[^>]+>")
+_LEGACY_MARK = re.compile(
+ r"AUTOMA[\s-]?TEST|split-gear-C|swirl-S|A\+gear|mark-160",
+ re.IGNORECASE,
+)
+_LEGACY_PALETTE = tuple("#" + part for part in ("FFB547", "FF3B4D", "4CC2FF", "14B8A6"))
+_SVG_SUFFIX = ".svg"
 _NAMED_RGB = {
  "black": (0, 0, 0), "white": (255, 255, 255), "gray": (128, 128, 128), "grey": (128, 128, 128),
  "red": (255, 0, 0), "blue": (0, 0, 255), "green": (0, 128, 0), "orange": (255, 165, 0), "purple": (128, 0, 128),
@@ -775,6 +781,11 @@ def extra_unslop(path: Path, raw: str, allow: list[str]) -> list[str]:
    add(number, "coloured-glow")
   if _line_has_hue_wash(line):
    add(number, "hue-wash")
+  if _LEGACY_MARK.search(line):
+   add(number, "legacy-brand-mark")
+  upper = line.upper()
+  if any(token in upper for token in _LEGACY_PALETTE):
+   add(number, "legacy-caliber-palette")
  for match in _UI_TEXT.finditer(text):
   inner = _INNER_TAGS.sub("", match.group(2))
   line = text[:match.start()].count("\n") + 1
@@ -783,6 +794,11 @@ def extra_unslop(path: Path, raw: str, allow: list[str]) -> list[str]:
   if any(_is_pictograph(char) for char in inner):
    add(line, "ui-emoji")
  return hits
+def _svg_unslop_files(root: str) -> list[Path]:
+ base = Path(root)
+ if base.is_file():
+  return [base] if base.suffix.lower() == _SVG_SUFFIX else []
+ return [p for p in base.rglob("*") if p.suffix.lower() == _SVG_SUFFIX and p.is_file()]
 def cmd_unslop(args: argparse.Namespace) -> int:
  files = lint_files(args.path)
  hits: list[str] = []
@@ -795,6 +811,13 @@ def cmd_unslop(args: argparse.Namespace) -> int:
     if rule not in args.allow and re.search(pattern, line, re.IGNORECASE):
      hits.append(f"{file}:{number} {rule}")
   hits.extend(extra_unslop(file, raw, args.allow))
+ seen = {file.resolve() for file in files}
+ for file in _svg_unslop_files(args.path):
+  if file.resolve() in seen:
+   continue
+  raw = file.read_text(encoding="utf-8", errors="replace")
+  hits.extend(extra_unslop(file, raw, args.allow))
+  files.append(file)
  return report("unslop", FAIL if hits else PASS, files=len(files), hits=hits)
 _RTL_DECLARE = re.compile(
  r"dir\s*=\s*['\"]rtl['\"]|\[dir\s*=\s*rtl\]|lang\s*=\s*['\"]ar['\"]",
