@@ -29,7 +29,7 @@ SETTINGS_MD = "docs/reference/settings.md"
 KEYWORDS_MD = "docs/reference/keywords.md"
 AGENT_MD = "docs/agents/reference.md"
 LLMS = "llms.txt"
-AGENT_LIMIT = 32 * 1024 + 256  # Keep docs/agents/reference.md <= 33024 B (test_docs_drift.py:173)
+AGENT_LIMIT = 32 * 1024  # Keep docs/agents/reference.md < 32768 B (#1328 item 1)
 
 _GROUPS = (
     ("Phrases you can say", {"owner-phrase"}),
@@ -560,17 +560,16 @@ def render_agent(root: Path) -> str:
         "",
         "Full text: [settings](../reference/settings.md).",
         "",
-        "| Name | Class | Opt | Default | Effect | Source |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| Name | Opt | Default | Effect | Source |",
+        "| --- | --- | --- | --- | --- |",
     ])
     for row in load_env_entries(root):
         if row.get("class") in {"internal", "maint"}:
             continue
         sites = list(row.get("read_at") or [])[:1]
         out.append(
-            "|`{name}`|{cls}|{optin}|`{default}`|{effect}|{source}|".format(
+            "|`{name}`|{optin}|`{default}`|{effect}|{source}|".format(
                 name=_cell(row["name"]),
-                cls=_cell(row.get("class", "")),
                 optin=_cell(row.get("optin", "")),
                 default=_cell(row.get("default", "unset")),
                 effect=_cell(_clip(str(row.get("effect", "")), 12)),
@@ -616,8 +615,8 @@ def render_agent(root: Path) -> str:
         out.append(f"|`{_cell(name)}`|{_own(AGENT_MD, [f'{rel}:{line}'])}|")
     out.append("")
     text = "\n".join(out)
-    if len(text.encode("utf-8")) > AGENT_LIMIT:
-        raise SystemExit(f"docs/agents/reference.md is {len(text.encode('utf-8'))} bytes; limit is {AGENT_LIMIT}")
+    if len(text.encode("utf-8")) >= AGENT_LIMIT:
+        raise SystemExit(f"docs/agents/reference.md is {len(text.encode('utf-8'))} bytes; limit is < {AGENT_LIMIT}")
     return text
 
 def render_llms(root: Path) -> str:

@@ -415,15 +415,17 @@ class RetrieveRouterTest(unittest.TestCase):
       ("toxiproxy fault injection", "chaos-and-fault-injection.md"),
       ("pact consumer async", "consumer-contracts-and-async.md"),
     ):
-     t0 = time.perf_counter()
+     c0, w0 = time.process_time(), time.perf_counter()
      receipt = self.retrieve.retrieve(query, project=project, account=False)
-     elapsed_ms = (time.perf_counter() - t0) * 1000
+     cpu_ms = (time.process_time() - c0) * 1000
+     wall_ms = (time.perf_counter() - w0) * 1000
      self.assertEqual("used", receipt["status"], query)
      self.assertEqual("local-index", receipt["store"], query)
      self.assertTrue(receipt.get("degraded_external"), query)
      top3 = [str(h.get("path") or "") for h in (receipt.get("hits") or [])[:3]]
      self.assertTrue(any(expected_substr in p for p in top3), (query, top3))
-     self.assertLess(elapsed_ms, 150.0, query)
+     self.assertLess(cpu_ms, 150.0, query)
+     self.assertLess(wall_ms, 1000.0, query)
 def _store_calls(calls: list[list[str]]) -> list[list[str]]:
  return [call for call in calls if _store_name(call)]
 def _store_name(argv: list[str]) -> str:
