@@ -1,20 +1,18 @@
 """#495 REQ-1: Context-Budget Mode, Read-Only Detection, and Prefix-Order Invariant."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as _load
 import http.server
 import json
 import os
 import subprocess
 import sys
 import tempfile
-_TD=tempfile.TemporaryDirectory
 import threading
 import unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root,runtime_root,tool_entry,harness_root # noqa: E402
 CONTEXT_BUDGET=runtime_root(ROOT)/"context_budget.py"
 LIFECYCLE=hooks_root(ROOT)/"lifecycle.py"
-from tests.support.io_helpers import load_path_mod as _load
 class ContextBudget495Test(unittest.TestCase):
  @classmethod
  def setUpClass(cls)->None:

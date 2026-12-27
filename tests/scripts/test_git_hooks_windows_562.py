@@ -1,5 +1,6 @@
 """#562: pre-commit and pre-push must not exec a command named colon."""
 from __future__ import annotations
+from tests.support import ROOT, load_path_mod as _load, runtime_root
 import os
 import shutil
 import subprocess # nosec B404 - runs sh and git in temp repos only
@@ -7,14 +8,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root # noqa: E402
 GIT_HOOKS=runtime_root(ROOT)/"git_hooks.py"
 GIT=shutil.which("git")or "git"
 SH=shutil.which("sh")or "sh"
 MISSING="ChaosEngine hook: python3 or python not found"
 _TOOLS=("git","sed","tr","dirname","cat","rm","mktemp")
-from tests.support.io_helpers import load_path_mod as _load
 class GitHooksWindows562Test(unittest.TestCase):
  @classmethod
  def setUpClass(cls)->None:

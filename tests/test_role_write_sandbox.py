@@ -1,9 +1,9 @@
 """Tests for role-scoped fileRegex write sandbox & IDE/git sink firewall (#1173)."""
 from __future__ import annotations
+from tests.support import _TD
 
 import importlib.util
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -15,7 +15,7 @@ from role_write_sandbox import BatchApprovalLease, validate_patch, validate_writ
 
 class RoleWriteSandboxTests(unittest.TestCase):
     def test_docs_writer_and_read_only_roles(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             self.assertTrue(validate_write("docs-writer", "docs/guide.md", root).allowed)
             self.assertTrue(validate_write("docs-writer", "README.md", root).allowed)
@@ -41,7 +41,7 @@ class RoleWriteSandboxTests(unittest.TestCase):
             "+++ b/.git/config\n"
             "@@ -1 +1 @@\n-a\n+b\n"
         )
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             res = validate_patch("coder", patch, Path(tmp))
             self.assertFalse(res.allowed)
             self.assertEqual("SINK_DENIED", res.reason)
@@ -49,7 +49,7 @@ class RoleWriteSandboxTests(unittest.TestCase):
             self.assertEqual({".vscode/settings.json", ".git/config"}, denied_paths)
 
     def test_symlink_and_traversal_escape_blocked_after_realpath(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp) / "repo"
             outside = Path(tmp) / "outside.md"
             (root / "docs").mkdir(parents=True)
@@ -68,7 +68,7 @@ class RoleWriteSandboxTests(unittest.TestCase):
             self.assertEqual("SINK_DENIED", sink_link.reason)
 
     def test_workspace_and_workflow_sinks_require_batch_lease(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             self.assertFalse(validate_write("coder", "proj.code-workspace", root).allowed)
             self.assertFalse(validate_write("coder", ".github/workflows/ci.yml", root).allowed)
@@ -83,7 +83,7 @@ class RoleWriteSandboxTests(unittest.TestCase):
         self.assertIsNotNone(spec.loader)
         guard = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(guard)
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             denied = guard.ide_git_sink_reason("Write", {"file_path": ".vscode/settings.json"}, root=root)
             self.assertEqual("IDE or git execution sink write denied", denied)

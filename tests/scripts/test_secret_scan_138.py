@@ -1,11 +1,9 @@
 """#138: a token expression is not a password, and a deleted line does not stay red."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import subprocess # nosec B404 - git init on a temp fixture only
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import rules_root # noqa: E402
 CREDENTIAL='password = "p@ssw0rd-value"' # nosec B105 - synthetic test value
 def _load(name: str):
@@ -182,7 +180,7 @@ class SecretAssignmentTest(unittest.TestCase):
 class RemovedCommitLineTest(unittest.TestCase):
  def test_add_then_delete_does_not_stay_red(self):
   boundary=_load("operation_boundary")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    _git(root,"init","-q","-b","main")
    source=root/"src"/"Main.java"
@@ -204,7 +202,7 @@ class CredentialFillFalsePositiveTest(unittest.TestCase):
  def test_git_credential_fill_python_parsing_is_allowed(self):
   boundary=_load("operation_boundary")
   cmd=("git credential fill\n""if line.startswith('password='):\n""    pwd = line.split('=', 1)[1]\n")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    _git(root,"init","-q","-b","main")
    result=boundary.command_blocks(root,cmd)
@@ -212,7 +210,7 @@ class CredentialFillFalsePositiveTest(unittest.TestCase):
  def test_git_credential_fill_split_field_name_is_allowed(self):
   boundary=_load("operation_boundary")
   cmd=("git credential fill\n""field = 'pass' + 'word='\n""if line.startswith(field):\n""    value = line.split('=', 1)[1]\n")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    _git(root,"init","-q","-b","main")
    result=boundary.command_blocks(root,cmd)
@@ -220,7 +218,7 @@ class CredentialFillFalsePositiveTest(unittest.TestCase):
  def test_git_credential_fill_with_print_is_still_refused(self):
   boundary=_load("operation_boundary")
   cmd=("git credential fill\n""echo password=hunter2\n")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    _git(root,"init","-q","-b","main")
    result=boundary.command_blocks(root,cmd)
@@ -228,14 +226,14 @@ class CredentialFillFalsePositiveTest(unittest.TestCase):
  def test_git_credential_fill_with_real_token_is_still_refused(self):
   boundary=_load("operation_boundary")
   cmd=("git credential fill\n""if line.startswith('password='):\n""    pwd = 'ghp_1234567890abcdef'\n")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    _git(root,"init","-q","-b","main")
    result=boundary.command_blocks(root,cmd)
    self.assertIn("secret-in-command",result)
  def test_curl_password_in_command_is_still_refused(self):
   boundary=_load("operation_boundary")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    _git(root,"init","-q","-b","main")
    result=boundary.command_blocks(root,"curl -u user --password=hunter2 https://example.com")

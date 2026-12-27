@@ -1,10 +1,10 @@
 """Unit tests for addons/design-qc/scripts/sfx_manifest_qc.py (ce-sfx-manifest/v1)."""
 from __future__ import annotations
+from tests.support import _TD
 import hashlib
 import importlib.util
 import math
 import struct
-import tempfile
 import unittest
 import wave
 from pathlib import Path
@@ -88,7 +88,7 @@ class TestSfxManifestQc(unittest.TestCase):
   self.assertEqual(res["status"], "fail")
   self.assertTrue(any("low_shelf_duck_db" in e for e in res["errors"]))
  def test_wav_sha_and_antiphase_stereo_rejection(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    wav_p = Path(td) / "anti.wav"
    samples = [(0.4 * math.sin(2 * math.pi * 440 * i / 48000), -0.4 * math.sin(2 * math.pi * 440 * i / 48000)) for i in range(4800)]
    sha = _write_wav(wav_p, samples, sr=48000, sw=3)
@@ -97,7 +97,7 @@ class TestSfxManifestQc(unittest.TestCase):
    self.assertEqual(res["status"], "fail")
    self.assertTrue(any("stereo correlation" in e for e in res["errors"]))
  def test_wav_path_escape_corrupt_wav_and_p2_guards(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    wav_dir = root / "sfx"
    wav_dir.mkdir()

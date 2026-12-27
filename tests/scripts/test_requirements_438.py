@@ -1,9 +1,7 @@
 """Vague requests lint a requirements file. Headless does not wait on a question."""
 from __future__ import annotations
+from tests.support import ROOT, load_nr as _load, runtime_root
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 CALCULATOR = """# Requirements: build me a calculator
 Source request: "build me a calculator"
 Mode: headless
@@ -22,8 +20,6 @@ Q-1: which interface is in scope? (default taken: A-1)
 ## Out of scope
 personas and UX research
 """
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 REQ = _load("ce_requirements_438", runtime_root(ROOT) / "requirements_file.py")
 PRE_DONE = _load("ce_pre_done_438", runtime_root(ROOT) / "pre_done_review.py")
 class RequirementsLintTest(unittest.TestCase):

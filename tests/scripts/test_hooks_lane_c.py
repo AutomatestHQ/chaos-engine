@@ -1,20 +1,17 @@
 """Lane C tests: fast_path security, dedupe correctness/perf, daemon caching, launch parity, lifecycle/guard/kernel."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, _TD, load_mod as _load
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
-_TD=tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT=Path(__file__).resolve().parents[2]
-HARNESS=ROOT/"harness"
 HOOKS=HARNESS/"hooks"
 RUNTIME=HARNESS/"runtime"
-from tests.support.io_helpers import load_mod as _load
 class TestFastPathLaneC(unittest.TestCase):
  @classmethod
  def setUpClass(cls)->None:

@@ -1,15 +1,12 @@
 """Issue 564: Codex marketplace source paths must exist beside each manifest."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, runtime_root
 import json
 import ntpath
 import os
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-from runtime.repo_layout import runtime_root
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 HOSTS = runtime_root(ROOT) / "hosts.py"
 PLUGIN_NAMES = ("chaos-engine", "caveman", "ponytail", "icm-architect")
 RESOLVE_ERROR = ("failed to resolve local marketplace source path: " "The system cannot find the file specified. (os error 2)")
@@ -42,7 +39,7 @@ def tree_files(path: Path) -> dict[str, bytes]:
 class CodexMarketplaceSourceTests(unittest.TestCase):
  def test_codex_marketplace_materializes_manifest_relative_sources(self):
   module = load_hosts()
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root_dir = Path(temporary)
    project = root_dir / "consumer"
    data = root_dir / "data"
@@ -78,7 +75,7 @@ class CodexMarketplaceSourceTests(unittest.TestCase):
    self.assertNotIn(".", module.agents_plugin_path("chaos-engine").split("/"))
  def test_codex_marketplace_resolve_error_keeps_project_install_py(self):
   module = load_hosts()
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root_dir = Path(temporary)
    project = root_dir / "consumer"
    data = root_dir / "data"
@@ -111,7 +108,7 @@ class CodexMarketplaceSourceTests(unittest.TestCase):
   import contextlib
   import io
   module = load_hosts()
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root_dir = Path(temporary)
    data = root_dir / "data"
    for scenario in ("enoent", "invisible", "already_added"):

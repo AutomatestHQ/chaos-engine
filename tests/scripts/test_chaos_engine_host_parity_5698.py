@@ -1,18 +1,10 @@
 """Host parity #5698: one router, catalog, CLI-over-MCP, project-mode, hooks."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, load_path_mod as load
 import json
 import re
-import sys
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
- sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import vendor_root, hooks_root, manifest_path, runtime_root, skills_root, references_root  # noqa: E402
 from runtime import harness_index  # noqa: E402
 def _module_text(path: Path) -> str:
@@ -32,8 +24,6 @@ ROLES = references_root(ROOT) / "roles.md"
 SKILLS_ROOT = skills_root(ROOT)
 VENDOR_SKILLS = (vendor_root(ROOT) / "caveman/skills/caveman", vendor_root(ROOT) / "ponytail/skills/ponytail", )
 CONTRACT_MARKERS = ("## Iron laws", "### Ethical conduct", "EC1: Tell the truth", "## Operating contract", )
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 def catalog_rows(skill_text: str) -> dict[str, dict[str, str]]:
  """Parse `| name | kind | family | path | description |` rows from render_brain_catalog."""
  rows: dict[str, dict[str, str]] = {}
@@ -112,7 +102,7 @@ class HostParity5698Tests(unittest.TestCase):
   self.assertIn("CLI over MCP when both exist", self.policy.HEAL_PROMPT)
   self.assertIn("Default MCP catalog never includes GitHub MCP", self.policy.HEAL_PROMPT)
  def test_existing_github_mcp_in_project_overlay_does_not_conflict(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / ".mcp.json").write_text(json.dumps({"mcpServers": {"github": {"command": "npx"}, "maven-tools-mcp": {"command": "java"}}}), encoding="utf-8", )
    ids = self.policy.collect_server_ids(project, home=project / "home")
@@ -165,7 +155,7 @@ class HostParity5698Tests(unittest.TestCase):
    self.assertIn("isChaosEngineProject", text)
    self.assertIn("project mode only", text.casefold())
  def test_user_instruction_conflict_detected_in_temp_home(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    project = root / "project"
    home = root / "home"
@@ -193,7 +183,7 @@ class HostParity5780AndMatrixTests(unittest.TestCase):
   self.assertIn("when gh auth status succeeds", policy.HEAL_PROMPT)
   self.assertIn("leave existing GitHub MCP", policy.HEAL_PROMPT)
   self.assertNotIn("Leave an existing GitHub MCP config unchanged forever", policy.HEAL_PROMPT)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    home = Path(tmp)
    claude = home / ".claude.json"
    claude.write_text(json.dumps({"mcpServers": {"github": {"command": "npx"}, "keep": {"command": "echo"}}}) + "\n", encoding="utf-8")

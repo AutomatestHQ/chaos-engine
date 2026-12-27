@@ -1,5 +1,6 @@
 """Compact Wave 1/2 tests for #1096 #1097 #1098 #1099 #1100 #1102 #1103 #1104."""
 from __future__ import annotations
+from tests.support import ROOT, load_path_mod as _load
 import json
 import os
 import shutil
@@ -8,10 +9,8 @@ import sys
 import zipfile
 from pathlib import Path
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
 DS = ROOT / "addons/design-qc/scripts"
 PKG = DS / "design_qc_pkg"
-from tests.support.io_helpers import load_path_mod as _load
 def _cli(*args: str) -> tuple[int, dict]:
  p = subprocess.run([sys.executable, str(DS / "design_qc.py"), *args], capture_output=True, text=True, check=False)
  return p.returncode, json.loads(p.stdout)

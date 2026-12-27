@@ -1,22 +1,13 @@
 """Host directory ownership drift false positives (#627 W7)."""
 from __future__ import annotations
+from tests.support import HARNESS as _HARNESS, ROOT, installer_entry, load_path_mod as load
 import os
-import sys
 import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if str(_HARNESS) not in sys.path:
-    sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry  # noqa: E402
 HOSTS = _HARNESS / "runtime" / "hosts.py"
 INSTALLER = installer_entry(ROOT, "install.py")
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 class HostDirectoryDriftTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

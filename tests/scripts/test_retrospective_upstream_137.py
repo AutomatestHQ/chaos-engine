@@ -1,13 +1,10 @@
 """#137: a retrospective files one upstream harness issue, or cites the open one."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, runtime_root
 import json
 import os
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 REPO = "AutomatestHQ/chaos-engine"
 PROOF = "https://github.com/ShaftHQ/SHAFT_ENGINE/pull/8107"
 TEXT = "scan the surviving tip text for committed secrets"
@@ -62,7 +59,7 @@ class RetrospectiveUpstreamTest(unittest.TestCase):
     def test_finalize_cites_the_filed_issue_and_does_not_implement(self):
         created = f"https://github.com/{REPO}/issues/202"
         note = self._note(surface="memory module") + "\n## Enhancements\nnothing actionable\n"
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             previous = Path.cwd()
             os.chdir(temporary)
             try:

@@ -1,5 +1,4 @@
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
+from tests.support import ROOT
 NOTE = ROOT / "docs" / "decisions" / "brain-vendors.md"
 def test_brain_vendors_are_not_required():
     text = NOTE.read_text(encoding="utf-8")

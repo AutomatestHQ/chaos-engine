@@ -1,13 +1,12 @@
 """Unit tests for keyframe_qc.py (#1167) and three_d_qc.py (#1166)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as _load
 import gzip, json, re, struct, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
 DS = ROOT / "addons" / "design-qc" / "scripts"
 PKG = DS / "design_qc_pkg"
 
-from tests.support.io_helpers import load_path_mod as _load
 
 def _cli(*args: str) -> tuple[int, dict]:
  p = subprocess.run([sys.executable, str(DS / "design_qc.py"), *args], capture_output=True, text=True, check=False)
@@ -43,7 +42,7 @@ class KeyframeCurveQCTests(unittest.TestCase):
   kf = _load(PKG / "keyframe_qc.py", "t_kf_qc")
   self.assertAlmostEqual(kf.solve_unit_bezier(0.25, 0.1, 0.25, 1.0, 0.0), 0.0)
   self.assertAlmostEqual(kf.solve_unit_bezier(0.25, 0.1, 0.25, 1.0, 1.0), 1.0)
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    d = Path(td)
    (d/"c.json").write_text(json.dumps({"schema":"ChaosCurveTrack/v1","tracks":[{"property":"opacity","keyframes":[{"position":0,"value":0,"handles":[0.2,0,0.8,1]},{"position":1,"value":1,"type":"hold"},{"position":1+1/30,"value":0}]},{"property":"cam.rot","trackType":"QuaternionSlerpTrack","shortestArc":True,"keyframes":[{"position":0,"value":[0,0,0,1]},{"position":1,"value":[0,0,0,-1]}]}]}), encoding="utf-8")
    rc, out = _cli("keyframe-curve-qc", str(d/"c.json"), "--fps", "30", "--duration-s", "2")
@@ -53,7 +52,7 @@ class KeyframeCurveQCTests(unittest.TestCase):
    self.assertEqual(rc2, 0, out2)
 
  def test_rejections_and_warnings(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    d = Path(td)
    bad = [
     ("s.json", {"schema":"ChaosCurveTrack/v1","meta":"__TheatreJS_StudioBundle","tracks":[{"property":"x","keyframes":[{"position":0,"value":1}]}]}, "HB_KF_SCHEMA"),
@@ -75,7 +74,7 @@ class KeyframeCurveQCTests(unittest.TestCase):
 
 class ThreeDMeshAndSplatQCTests(unittest.TestCase):
  def test_mesh_glb_and_stl_gates(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    d = Path(td)
    (d/"ok.glb").write_bytes(_build_glb())
    for pr in ("web_hero", "cad_solid"):
@@ -108,7 +107,7 @@ class ThreeDMeshAndSplatQCTests(unittest.TestCase):
    self.assertEqual(_cli("mesh-glb-qc", str(d/"b.stl"))[0], 1)
 
  def test_splat_ply_splat_spz_and_gates(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    d = Path(td); okp, badp = d/"ok.json", d/"bad.json"
    okp.write_text(json.dumps({"generator":"gsplat","license":"Apache-2.0"}), encoding="utf-8")
    badp.write_text(json.dumps({"generator":"graphdeco-inria","license":"Inria-NC"}), encoding="utf-8")

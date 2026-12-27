@@ -1,13 +1,9 @@
 """CLI over MCP, user-home skill collisions, portable learn/deep-research runners."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as load, references_root, runtime_root, skills_root
 import json
-import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root, runtime_root, skills_root  # noqa: E402
-from tests.support.io_helpers import load_path_mod as load
 class CliOverMcpTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -19,7 +15,7 @@ class CliOverMcpTests(unittest.TestCase):
         self.assertIn("gh exists and is configured", self.policy.HEAL_PROMPT)
         self.assertNotIn("Leave an existing GitHub MCP config unchanged", self.policy.HEAL_PROMPT)
     def test_user_skill_collision_detected(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             home = Path(temporary)
             target = home / ".claude" / "skills" / "graphify"
             target.mkdir(parents=True)
@@ -28,10 +24,10 @@ class CliOverMcpTests(unittest.TestCase):
             self.assertIsNotNone(error)
             self.assertIn("graphify", error)
     def test_user_skill_collision_absent_when_clean(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             self.assertIsNone(self.policy.user_skill_collision_error(Path(temporary)))
     def test_learn_traces_collect_writes_manifest(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             home = Path(temporary)
             out = home / "run"
             manifest = self.learn.collect(home, out)
@@ -40,7 +36,7 @@ class CliOverMcpTests(unittest.TestCase):
             self.assertIn("sessions", manifest)
             self.assertIn("dropped", manifest)
     def test_deep_research_init_writes_run(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             out = Path(temporary) / "run"
             run = self.research.init("token skills", out, 4)
             self.assertEqual("token skills", run["query"])
@@ -70,7 +66,7 @@ class CliOverMcpTests(unittest.TestCase):
         self.assertIn("deep_research.py", research)
     def test_nine_hosts_and_report_only_tool_bytes(self):
         hosts = {"claude", "codex", "grok", "gemini", "copilot", "opencode", "cursor", "antigravity", "grok-bot", }
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             home = Path(temporary) / "home"
             home.mkdir()
             mcp_ids = {host for host, _path in self.policy.user_mcp_paths(home)}

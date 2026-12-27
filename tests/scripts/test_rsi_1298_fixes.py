@@ -1,10 +1,9 @@
 """Regression tests for #1298 RSI hardening (stores killpg/help/prune-missing, Delete Guard, shell_lex, hygiene)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import json, os, signal, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 from unittest import mock
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 def test_stores_refresh_registered_help_never_refreshes(capsys) -> None:
     tool = load_mod("ce_tool_1298", ROOT / "harness" / "tool.py")
     fake_stores = {"refresh_registered": mock.Mock(side_effect=AssertionError("must not run"))}
@@ -54,7 +53,7 @@ def test_stop_process_tree_sigterm_then_sigkill_and_parent_sigterm() -> None:
         "stores.run_until_stalled([sys.executable, '-c', inner], stall_seconds=60)\n"
     )
     ev = threading.Event()
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
         pf = Path(td) / "child.pid"
         parent = subprocess.Popen([sys.executable, "-c", child_code, str(pf)])
         deadline = time.monotonic() + 10.0

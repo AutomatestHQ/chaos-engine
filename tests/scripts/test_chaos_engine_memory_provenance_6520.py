@@ -1,12 +1,9 @@
 """#6520: learned items carry origin + trust; quarantine blocks retrieve/promotion."""
 from __future__ import annotations
+from tests.support import _TD, load_path_nr as load, references_root, runtime_root
 import pathlib
-import tempfile
 import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root, runtime_root  # noqa: E402
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 class MemoryProvenanceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -29,7 +26,7 @@ class MemoryProvenanceTest(unittest.TestCase):
         fields = self.prov.stamp_fields(origin="learning-session")
         self.assertEqual(fields["trust"], "trusted")
     def test_retrieve_skips_quarantined(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = pathlib.Path(tmp)
             (project / ".chaos-engine").mkdir()
             (project / ".chaos-engine" / "install.py").write_text("# probe\n", encoding="utf-8")
@@ -54,7 +51,7 @@ class MemoryProvenanceTest(unittest.TestCase):
         self.assertTrue(self.prov.is_retrievable(legacy))
         self.assertTrue(self.prov.is_promotable(legacy))
     def test_doctor_summary_counts_quarantine(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = pathlib.Path(tmp)
             (project / ".chaos-engine").mkdir()
             (project / ".chaos-engine" / "install.py").write_text("# probe\n", encoding="utf-8")

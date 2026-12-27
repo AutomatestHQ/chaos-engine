@@ -1,10 +1,9 @@
 """Unit tests for hosted-assistant bot-compat linter & safe export adapter (#1302)."""
 from __future__ import annotations
+from tests.support import ROOT
 import json, sys
 from pathlib import Path
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
 from runtime import skill_bot_compat as sbc  # noqa: E402
 def _mk_skill(base: Path, name: str, desc: str, body: str = "Use this skill.\n", *, quoted: bool = True) -> Path:
     d = base / name; d.mkdir(parents=True, exist_ok=True)

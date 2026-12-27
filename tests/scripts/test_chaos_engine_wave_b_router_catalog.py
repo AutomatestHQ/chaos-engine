@@ -1,10 +1,7 @@
 """Wave B (#5621/#5622): triage→budget, zero-LLM/Heal/Level-1, GAP-EXIT2 UX."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, hooks_root, load_path_mod as load, references_root, skills_root
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root, references_root, skills_root  # noqa: E402
 LIFECYCLE = hooks_root(ROOT) / "lifecycle.py"
 ZERO = references_root(ROOT) / "zero-llm-catalog.md"
 TOKEN = references_root(ROOT) / "token-budget-modes.md"
@@ -12,7 +9,6 @@ LEVEL1 = references_root(ROOT) / "level-1-catalog.md"
 HEAL = references_root(ROOT) / "heal-route.md"
 SKILL = skills_root(ROOT) / "chaos-engine/SKILL.md"
 MATRIX = references_root(ROOT) / "host-parity-matrix.md"
-from tests.support.io_helpers import load_path_mod as load
 class WaveBRouterCatalogTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

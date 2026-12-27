@@ -1,10 +1,8 @@
 """#139: evidence-close a nightly tracker when the cause is already on main."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import re
 import unittest
-from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, references_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 SHA = "a40ede0b368ddff9d2fda803968708ecb7322a28"

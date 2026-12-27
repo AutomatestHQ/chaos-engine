@@ -1,5 +1,6 @@
 """Verification suite for Wave 1C: #897 (3-Arm ChaosBrain Domain Wiki) & #892 Wave 3 (4-Pillar Self-Heal + Write-Back)."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod as _load
 import json
 import subprocess
 import sys
@@ -7,7 +8,6 @@ import time
 from pathlib import Path
 from unittest import mock
 import pytest
-ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path,hooks_root,tool_entry # noqa: E402
 ensure_import_path(ROOT)
 import runtime.brain_bridge as brain_bridge # noqa: E402
@@ -19,7 +19,6 @@ import runtime.domain_vault as domain_vault # noqa: E402
 import runtime.explore as explore # noqa: E402
 import runtime.stores as stores # noqa: E402
 import runtime.user_overlay as user_overlay # noqa: E402
-from tests.support.io_helpers import load_mod as _load
 def _init_git_repo(repo:Path)->None:
  subprocess.run(["git","init"],cwd=repo,check=True,capture_output=True)
  subprocess.run(["git","config","user.email","dev@example.com"],cwd=repo,check=True,capture_output=True)

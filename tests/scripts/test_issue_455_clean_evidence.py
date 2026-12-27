@@ -1,9 +1,9 @@
 """Issue 455: a pass on a dirty checkout is not evidence about the commit."""
 from __future__ import annotations
+from tests.support import ROOT
 from hooks._part_loader import load_module as _load_mod
 import subprocess
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 _load = lambda name, rel: _load_mod(name, runtime_root(ROOT) / rel.split("/", 1)[1])

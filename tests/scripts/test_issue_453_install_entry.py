@@ -1,5 +1,6 @@
 """Test."""
 from __future__ import annotations
+from tests.support import ROOT, installer_entry, load_mod
 import hashlib
 import json
 import os
@@ -14,11 +15,6 @@ import time
 import zipfile
 from pathlib import Path
 import pytest
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry  # noqa: E402
 COMMIT = "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18"
 INSTALL_SH = ROOT / "install.sh"
 INSTALL_PS1 = ROOT / "install.ps1"

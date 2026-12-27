@@ -1,19 +1,10 @@
 """Same-commit payload drift rematerializes instead of fail-closing (#5839)."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, _TD, installer_entry, load_mod
 import json
 import shutil
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
-    sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry  # noqa: E402
 INSTALLER = installer_entry(ROOT, "install.py")
 SOURCE = ROOT
 TEST_COMMIT = "a" * 40
@@ -38,7 +29,7 @@ def copy_source(destination: Path) -> Path:
     return copied
 class SameCommitPayloadHeal5839Test(unittest.TestCase):
     def test_same_commit_payload_drift_rematerializes_preserving_host_token(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "consumer"
             project.mkdir()
@@ -65,7 +56,7 @@ class SameCommitPayloadHeal5839Test(unittest.TestCase):
             self.assertEqual(MODULE.file_sha256(drifted), after["files"]["identity.md"], )
             self.assertIn("# resolved-source", (healed / "identity.md").read_text(encoding="utf-8"))
     def test_identical_same_commit_install_remains_noop(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "consumer"
             project.mkdir()
             installed = MODULE.install(project, SOURCE, TEST_COMMIT)

@@ -1,5 +1,6 @@
 """Cross-client hook dedupe: project-wins, burst window, Grok one channel (#610)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_mod
 import json
 import os
 import subprocess
@@ -7,10 +8,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import hooks_root  # noqa: E402
 HOST_FILES = {
     "grok": Path(".grok/hooks/lifecycle.json"),
     "claude": Path(".claude/settings.json"),
@@ -47,7 +44,7 @@ class HookDedupeTests(unittest.TestCase):
                 self.assertEqual({}, json.loads(completed.stdout))
     def test_user_layer_runs_without_project_overlay(self):
         launch = hooks_root(ROOT) / "launch.py"
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             completed = subprocess.run(
                 [sys.executable, str(launch), "claude", "SessionStart", "--layer", "user"],
@@ -62,7 +59,7 @@ class HookDedupeTests(unittest.TestCase):
             self.assertNotIn("Traceback", completed.stderr)
     def test_session_start_burst_and_new_session(self):
         module = _load("ce_hook_dedupe_test", "hook_dedupe.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             digest = "abc"
             first = module.already_emitted(project, host="grok", event_name="SessionStart", session_id=None, tool_call_id=None, content_digest=digest, )
@@ -80,7 +77,7 @@ class HookDedupeTests(unittest.TestCase):
         self.assertNotIn("additionalContext", adapted)
     def test_pretool_tool_call_id_dedupes(self):
         module = _load("ce_hook_dedupe_tool", "hook_dedupe.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             kwargs = dict(project=project, host="claude", event_name="PreToolUse", session_id="s", tool_call_id="call-1", content_digest="", )
             self.assertFalse(module.already_emitted(**kwargs))

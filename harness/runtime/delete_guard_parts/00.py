@@ -145,7 +145,10 @@ PATHLIB_DELETE = re.compile(
 )
 PY_DELETE_HINT = re.compile(r"\b(?:remove|removedirs|unlink|rmdir|rmtree)\s*\(")
 RS_DELETE = re.compile(r"^--delete(?:-|$)|^-delete$|^--remove-source-files$")
-WRAPPERS = frozenset({"command", "env", "sudo", "timeout", "nice", "nohup", "exec", "builtin"})
+WRAPPERS = frozenset({
+    "command", "env", "sudo", "timeout", "nice", "nohup", "exec", "builtin",
+    "setsid", "chrt", "ionice", "taskset", "caffeinate", "chroot", "doas",
+})
 SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ash", "ksh", "mksh"})
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _SHELL_KEYWORDS_PREFIX = frozenset({"if", "then", "elif", "else", "do", "while", "until", "!", "{"})
@@ -190,6 +193,11 @@ def _match_long_option(arg: str, flag_opts: tuple[str, ...], value_opts: tuple[s
     name, sep, _attached = arg[2:].partition("=")
     if not name:
         return None
+    exact = f"--{name}"
+    if exact in flag_opts:
+        return "flag"
+    if exact in value_opts:
+        return "flag" if sep else "value"
     def hits(options: tuple[str, ...]) -> list[str]:
         return [opt for opt in options if opt.startswith("--") and opt[2:].startswith(name)]
     flag_hits = hits(flag_opts)

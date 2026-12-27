@@ -1,5 +1,6 @@
 """Regression tests for #1331 (user upgrade source/commit pin) and #1328 (PDCA-1 RSI fixes)."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, load_mod
 
 import argparse
 import io
@@ -12,13 +13,7 @@ from unittest import mock
 
 import pytest
 
-from tests.support.io_helpers import load_mod
 
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-for _p in (str(ROOT), str(HARNESS)):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
 
 from runtime import liveness  # noqa: E402
 
@@ -295,3 +290,93 @@ def test_1328_stall_alert_expired_sibling_deduped_by_tree_root(tmp_path: Path) -
     liveness.record_heartbeat(tmp_path, "p1:agent:orph", parent_session_id="p1", host="antigravity", event="PreToolUse", in_flight_tool="PowerShell", status="running", now=9100.0)
     again = liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=3600.0, viewer_session="p1:agent:sib3", exclude_session="p1:agent:sib3", cooldown_s=60.0, now=13000.0)
     assert len(again) == 1 and "status=expired" in again[0]
+
+
+def test_1362_upgrade_manifest_user_layer_delete_guard_and_stall_ttl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    import os, stat
+    from runtime import delete_guard, upgrade_manifest as um
+    # 1. _strip_path_block roundtrip removes inserted separator blank line; new rc file respects umask.
+    orig = "export USER_A=1\n"
+    blk = um._render_path_block(tmp_path / "bin", tmp_path, fish=False)
+    stripped, changed = um._strip_path_block(um._replace_path_block(orig, blk))
+    assert changed is True and stripped == orig
+    home = tmp_path / "h"; home.mkdir(); data = tmp_path / "d"; data.mkdir()
+    if os.name == "posix":
+        old_u = os.umask(0o077)
+        try:
+            um.wire_user_bin_path(home, tmp_path / "bin", data_root=data, shell="/bin/bash", os_name="posix")
+        finally:
+            os.umask(old_u)
+        assert stat.S_IMODE((home / ".profile").stat().st_mode) == 0o600
+    # 2. install_parts/07.py reports exact CHAOS_ENGINE_MODIFY_PATH value and generic skip wording.
+    monkeypatch.setenv("CHAOS_ENGINE_MODIFY_PATH", "false")
+    INSTALL._publish_user_shim(str(tmp_path / "bin" / "chaosengine-harness"), argparse.Namespace(quiet=False, json=False, no_modify_path=False), home=home, data_root=data)
+    assert "CHAOS_ENGINE_MODIFY_PATH=false" in capsys.readouterr().out
+    monkeypatch.delenv("CHAOS_ENGINE_MODIFY_PATH", raising=False)
+    h2 = tmp_path / "h2"; h2.mkdir(); (h2 / ".profile").mkdir()
+    with mock.patch.object(um, "wire_user_bin_path", return_value={"modified": [], "unchanged": [], "skipped": [str(h2 / ".profile")], "manual": "export PATH=x"}):
+        INSTALL._publish_user_shim(str(tmp_path / "bin" / "chaosengine-harness"), argparse.Namespace(quiet=False, json=False, no_modify_path=False), home=h2, data_root=data)
+    out2 = capsys.readouterr().out
+    assert "Skipped shell profile(s):" in out2 and "Skipped symlink" not in out2
+    # 3. uninstall_user_layer(explicit_home) honors explicit home without touching caller data_dir.
+    exp_home = tmp_path / "explicit_home"
+    if os.name == "nt":
+        exp_data = exp_home / "AppData" / "Local" / "chaos-engine"
+    elif sys.platform == "darwin":
+        exp_data = exp_home / "Library" / "Application Support" / "chaos-engine"
+    else:
+        exp_data = exp_home / ".local" / "share" / "chaos-engine"
+    exp_data.mkdir(parents=True)
+    caller_data = tmp_path / "caller_data"; caller_data.mkdir()
+    (caller_data / "user-receipt.json").write_text(json.dumps({"scope": "user", "commit": "", "files": []}), encoding="utf-8")
+    (exp_data / "user-receipt.json").write_text(json.dumps({"scope": "user", "commit": "", "files": []}), encoding="utf-8")
+    monkeypatch.delenv("CHAOS_ENGINE_USER_DIR", raising=False)
+    monkeypatch.delenv("CHAOS_ENGINE_STATE_DIR", raising=False)
+    seen_homes: list[Path] = []
+    with (
+        mock.patch.object(USER_LAYER, "data_dir", return_value=caller_data),
+        mock.patch.object(USER_LAYER, "state_dir", return_value=tmp_path / "caller_st"),
+        mock.patch.object(USER_LAYER, "remove_user_bin_path", side_effect=lambda h, **_k: seen_homes.append(h) or []),
+    ):
+        USER_LAYER.uninstall_user_layer(exp_home)
+    assert seen_homes == [exp_home]
+    assert not (exp_data / "user-receipt.json").exists()
+    assert (caller_data / "user-receipt.json").exists()
+    # 4. _is_safe_mktemp_dir rejects relative dirs / bare --tmpdir / .. / TMPDIR=/etc; accepts safe abs temp dirs.
+    dg = delete_guard
+    assert dg._is_safe_mktemp_dir("$(mktemp -d)") is True
+    assert dg._is_safe_mktemp_dir("$(mktemp -d /tmp/ce.XXXXXX)") is True
+    assert dg._is_safe_mktemp_dir("$(mktemp -d -t ce.XXXXXX)") is True
+    for bad in ("$(mktemp -d -p .)", "$(mktemp -d --tmpdir=sub)", "$(mktemp -d --tmpdir foo.XXXXXX)", "$(mktemp -d -p /tmp ..)", "$(mktemp -d -t ..)", "$(mktemp -d -p /etc)", "$(mktemp -d foo.XXXXXX)", "$(mktemp -d ./x.XXXXXX)", "$(mktemp -d -u)"):
+        assert dg._is_safe_mktemp_dir(bad) is False, bad
+    for bad_env_cmd in (
+        'TMPDIR=/etc\nd=$(mktemp -d)\nrm -rf "$d"\n',
+        'TMPDIR=/etc\nd=$(mktemp -d -t foo-p.XXXXXX)\nrm -rf "$d"\n',
+        'TMPDIR=/etc\nd=$(mktemp -d --suffix=-p)\nrm -rf "$d"\n',
+        'TMPDIR=/etc\nd=$(mktemp -d --suffix=--tmpdir=)\nrm -rf "$d"\n',
+        'TMPDIR=/etc\nd=$(mktemp -d -t -- -p)\nrm -rf "$d"\n',
+        'export TMPDIR=/etc\nd=$(mktemp -d -t my-prefix-XXXXXX)\nrm -rf "$d"\n',
+    ):
+        with pytest.raises(dg.Unsure):
+            dg._command_targets(bad_env_cmd, tmp_path, clean_tracked=True)
+    assert dg._command_targets('TMPDIR=/etc\nd=$(mktemp -d -p /tmp)\nrm -rf "$d"\n', tmp_path, clean_tracked=True)[0] == []
+    # 5. New WRAPPERS unwrap cleanly (including ionice --class 3) and chroot / sudo -R fail closed.
+    for cmd in (
+        "setsid rm -rf /etc/passwd",
+        "chrt -f 10 rm -rf /etc/passwd",
+        "ionice -c 3 rm -rf /etc/passwd",
+        "ionice --class 3 rm -rf /etc/passwd",
+        "taskset -c 0 rm -rf /etc/passwd",
+        "taskset 0x1 rm -rf /etc/passwd",
+        "caffeinate -d rm -rf /etc/passwd",
+        "doas -u root rm -rf /etc/passwd",
+        "chroot /other rm -rf /tmp/x",
+        "sudo -R /other rm -rf /tmp/x",
+        "sudo --chroot /other rm -rf /tmp/x",
+    ):
+        assert dg.block_reason(cmd, cwd=tmp_path), cmd
+    for safe in ("setsid echo hi", "chrt -f 10 echo hi", "ionice -c 3 echo hi", "ionice --class 3 echo hi", "ionice --class=3 echo hi", "taskset -c 0 echo hi", "caffeinate -d echo hi", "doas -u root echo hi"):
+        assert dg.block_reason(safe, cwd=tmp_path) == "", safe
+    # 6. guard_parts/04.py expires passive sibling [ce-stall-alert] rows at 600s TTL.
+    gp4 = (HARNESS / "hooks" / "guard_parts" / "04.py").read_text(encoding="utf-8")
+    assert "orphan_ttl_s=600.0" in gp4

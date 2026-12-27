@@ -1,8 +1,8 @@
+from tests.support import _TD
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -26,7 +26,7 @@ class SpecContractAndVdcTests(unittest.TestCase):
   self.assertEqual(brief["status"],"ok")
   self.assertNotIn("commands",brief)
  def test_vdc_output_identity_and_not_measured_fail_closed(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    p=Path(tmp)/"out.txt"
    p.write_text("hello",encoding="utf-8")
    ident=vdc_verifier.compute_output_identity(p)

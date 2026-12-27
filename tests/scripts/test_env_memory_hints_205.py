@@ -1,16 +1,13 @@
 """Pre-task OS/shell/tools memory index matching (#205)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import os
 import re
 import subprocess
 import sys
-import tempfile
-from tests.support.io_helpers import load_mod
-_TD=tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root,runtime_root,tool_entry # noqa: E402
 def load_module(name:str,relative:str):
  if relative=="tool.py":

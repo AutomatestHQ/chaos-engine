@@ -1,11 +1,11 @@
 """Offline epic verification suite for #635: Obsidian-compatible raw/ + wiki/ domain vault."""
 from __future__ import annotations
+from tests.support import ROOT, load_path_mod as _load
 import json
 import subprocess
 import sys
 from pathlib import Path
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, hooks_root, runtime_root, tool_entry  # noqa: E402
 ensure_import_path(ROOT)
 import runtime.brain_bridge as brain_bridge  # noqa: E402
@@ -15,7 +15,6 @@ import runtime.intake as intake  # noqa: E402
 import runtime.plan_model as plan_model  # noqa: E402
 import runtime.pre_done_review as pre_done_review  # noqa: E402
 import runtime.user_overlay as user_overlay  # noqa: E402
-from tests.support.io_helpers import load_path_mod as _load
 def test_vault_skeleton_external_path_and_non_destructive_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
  proj = tmp_path / "proj"
  proj.mkdir()

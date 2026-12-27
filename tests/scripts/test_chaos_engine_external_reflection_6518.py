@@ -1,15 +1,12 @@
 """#6518: reflections stay grounded in tests, CI, or doctor."""
 from __future__ import annotations
+from tests.support import _TD, load_path_nr as load, references_root, runtime_root
 import contextlib
 import io
 import json
 import pathlib
-import tempfile
 import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root, runtime_root  # noqa: E402
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 class ExternalReflectionTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -33,7 +30,7 @@ class ExternalReflectionTest(unittest.TestCase):
         permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
         self.assertIn("harness-learn.md#external-signal-reflection", permanent)
     def test_cli_keeps_external_signals_and_ranks_failures(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             base = ["--project", str(project)]
             for signal, outcome, summary in (("tests", "pass", "focused unittest passed"), ("ci", "fail", "pr gate failed on the new module"), ("doctor", "pass", "doctor reported a healthy install"), ):
@@ -45,7 +42,7 @@ class ExternalReflectionTest(unittest.TestCase):
             self.assertEqual(report["bySignal"], {"tests": 1, "ci": 1, "doctor": 1})
             self.assertEqual(report["status"], "healthy")
     def test_self_report_and_private_text_are_refused(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             with self.assertRaises(ValueError):
                 self.mod.record_reflection("model", "pass", "I believe the change is correct", project=project)

@@ -1,5 +1,6 @@
 """Renderer, inline drift, VT fallback, URL layout, JSON, and exit codes (#131)."""
 from __future__ import annotations
+from tests.support import ROOT
 import contextlib
 import hashlib
 import io
@@ -12,9 +13,6 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, installer_root, packs_root, runtime_root  # noqa: E402
 from harness.hooks._part_loader import load_module as load
 BOOTSTRAP = load("ce_bootstrap_ui_131", installer_entry(ROOT, "bootstrap.py"))

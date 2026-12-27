@@ -1,19 +1,15 @@
 """Portable ChaosEngine core and project-profile contract tests (#4792)."""
+from tests.support import HARNESS as _HARNESS, ROOT, _rt, installer_entry, load_mod, skills_root  # noqa: E402
 import json
 import re
 import unittest
 import xml.etree.ElementTree as ET # nosec B405
-from pathlib import Path
 import sys
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
-_HARNESS=ROOT/"harness"
 if _HARNESS.is_dir()and str(_HARNESS)not in sys.path:
  sys.path.insert(0,str(_HARNESS))
 if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import execution_workflows_corpus,harness_root,installer_entry,references_root,skills_root,vendor_root # noqa: E402
-from tests.support.io_helpers import _rt # noqa: E402
 CORE=ROOT
 INSTALLER = load_mod('chaos_engine_installer_portable_core', installer_entry(CORE, 'install.py'), register=False)
 CANONICAL_SKILL=skills_root(CORE)/"chaos-engine/SKILL.md"
@@ -35,7 +31,6 @@ def _task_isolation_section()->str:
  text=execution_workflows_corpus(CORE)
  return text.split("## Task isolation",1)[1].split("\n## Cleanup scopes",1)[0]
 import sys as _sys;from pathlib import Path as _Path;_sys.path.insert(0,str(_Path(__file__).resolve().parents[2])) # noqa: E402,E702 - self-locating under python3 -I (#7197)
-from runtime.repo_layout import skills_root,installer_entry # noqa: E402
 from tests.scripts.overlay_in_temp import lazy_session_overlay # noqa: E402
 from tests.scripts.ce_host_files import installed_overlay_text # noqa: E402  (#6197)
 BRAND_ASSETS=CORE/"docs"/"brand"

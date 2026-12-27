@@ -1,19 +1,15 @@
 """Regression tests for mega PR #970 covering #960-#969."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, load_mod
 import json
 import os
 import subprocess
 import sys
 import tempfile
-from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-if str(HARNESS) not in sys.path:
- sys.path.insert(0, str(HARNESS))
 import hooks.delegation_gate as dg  # noqa: E402
 import hooks.entry_gate as eg  # noqa: E402
 import hooks.lifecycle as lc  # noqa: E402

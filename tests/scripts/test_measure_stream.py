@@ -1,11 +1,11 @@
 """Calls the measure-stream functions. No network and no model."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import json
 import os
 import shutil
 import subprocess
 import tempfile
-from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
@@ -25,7 +25,6 @@ from runtime.conformance import ledger_check_status  # noqa: E402
 from runtime.state_bundle import SecretHit  # noqa: E402
 def _planted_secret() -> str:
   return "api_" + "key = " + "Abcdefgh" + "12345678"
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import evals_experiments_root, hooks_root, references_root, runtime_root  # noqa: E402
 def _module_text(path: Path) -> str:
   parts = path.parent / f"{path.stem}_parts"

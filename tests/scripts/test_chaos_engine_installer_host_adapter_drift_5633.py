@@ -1,5 +1,6 @@
 """Installer self-heal for host adapter drift with deps+core present (#5633)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD # noqa: E402
 import json
 import shutil
 import sys
@@ -8,12 +9,10 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
-ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import ensure_import_path,installer_entry # noqa: E402
 from tests.scripts.ce_installed_fixture import load_unregistered # noqa: E402
-from tests.support.io_helpers import _TD # noqa: E402
 ensure_import_path(ROOT)
 INSTALL=installer_entry(ROOT,"install.py")
 SOURCE=ROOT

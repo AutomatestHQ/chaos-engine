@@ -1,11 +1,11 @@
 """Issue #253: automatic commit-date version calculation on startup."""
 from __future__ import annotations
+from tests.support import ROOT
 import argparse
 import io
 import json
 import os
 import shutil
-import sys
 import subprocess
 import tempfile
 _TD = tempfile.TemporaryDirectory
@@ -13,9 +13,6 @@ import unittest
 import urllib.request
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-  sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import harness_root, hooks_root, installer_entry, manifest_path, runtime_root, skills_root  # noqa: E402
 from harness.hooks._part_loader import load_module as _load
 BOOTSTRAP = _load("ce_bootstrap_253", installer_entry(ROOT, "bootstrap.py"))

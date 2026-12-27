@@ -1,18 +1,14 @@
 """A worktree hook adopt must copy session_token_usage.py or every tool call is blocked."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_path_mod as load, runtime_root
 import json
 import shutil
-import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
-from tests.support.io_helpers import load_path_mod as load
 class DelegateSessionTokenTests(unittest.TestCase):
     def test_adopt_copies_session_token_usage_and_pretool_does_not_crash(self):
         overlay = load(runtime_root(ROOT) / "worktree_overlay.py", "ce_delegate_overlay_token")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             base = Path(temporary)
             primary = base / "primary"
             hooks = primary / ".chaos-engine" / "hooks"
@@ -39,7 +35,7 @@ class DelegateSessionTokenTests(unittest.TestCase):
         self.assertNotIn("invalid JSON", rendered)
     def test_adopt_rejects_a_symlinked_session_token_usage(self):
         overlay = load(runtime_root(ROOT) / "worktree_overlay.py", "ce_delegate_overlay_symlink")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             base = Path(temporary)
             primary = base / "primary"
             hooks = primary / ".chaos-engine" / "hooks"

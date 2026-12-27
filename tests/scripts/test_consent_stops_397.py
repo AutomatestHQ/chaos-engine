@@ -1,11 +1,10 @@
 """Issue 397: consent-stop table and a CDP attach deny for a default browser profile."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_nr as _load
 import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "evals") not in sys.path:
   sys.path.insert(0, str(ROOT / "evals"))
 import guard_replay  # noqa: E402
@@ -13,8 +12,6 @@ from runtime.repo_layout import hooks_root, rules_root, references_root  # noqa:
 GUARD_PATH = hooks_root(ROOT) / "guard.py"
 CONSENT_PATH = rules_root(ROOT) / "consent_stops.py"
 CONDUCT_PATH = references_root(ROOT) / "ethical-conduct.md"
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 class ConsentStops397(unittest.TestCase):
   def setUp(self) -> None:
     self.guard = _load("guard_397", GUARD_PATH)
@@ -206,7 +203,7 @@ class ConsentStops397(unittest.TestCase):
     }
     named_receipt = {**receipt_t, "target": "owned-tool"}
     short_receipt = {**receipt_t, "target": "tool"}
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
       proj = Path(td)
       (proj / ".git").mkdir()
       subdir = proj / "sub" / "nested"

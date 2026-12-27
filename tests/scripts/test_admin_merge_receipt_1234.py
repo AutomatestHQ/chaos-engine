@@ -1,12 +1,9 @@
 """#1234: fail-closed gh pr merge strategy & auditable --admin receipt checks."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_mod as _load
 import json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root # noqa: E402
-_TD=tempfile.TemporaryDirectory
-from tests.support.io_helpers import load_mod as _load
 RECEIPT=_load("ce_admin_receipt_1234",hooks_root(ROOT)/"guard_policies"/"admin_receipt.py")
 GUARD=_load("ce_guard_admin_1234",hooks_root(ROOT)/"guard.py")
 REPO="AutomatestHQ/chaos-engine"

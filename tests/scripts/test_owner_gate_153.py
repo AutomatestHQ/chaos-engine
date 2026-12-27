@@ -1,13 +1,10 @@
 """#153: record one unverifiable owner gate and do not poll it again."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_mod, references_root, runtime_root
 import json
-import tempfile
 import unittest
 import uuid
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root, references_root, runtime_root  # noqa: E402
 def _load():
  path = runtime_root(ROOT) / 'owner_gate.py'; return load_mod('ce_owner_gate_153', path, register=False)
 class OwnerGateTest(unittest.TestCase):
@@ -59,7 +56,7 @@ class OwnerGateTest(unittest.TestCase):
         self.assertNotIn("while ", source)
     def test_apply_persists_the_blocker_once(self):
         import tempfile
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             path = Path(temporary) / "owner-gate.json"
             first = self.gate.apply_owner_gate(path, blocker="rendered proof for Windows Terminal", session_can_create=False, only_remaining=True, )
             self.assertTrue(first["record"])
@@ -94,7 +91,7 @@ class StopPathTest(unittest.TestCase):
         return self.guard._stop_block(event, "Stop", "", session_id)
     def test_a_short_owner_artifact_yields_the_open_pull_request_once(self):
         message = "rendered proof for the frame"
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             self._open_pr(root)
             reason = self.guard._open_pull_request_reason("unused-session", {"cwd": str(root), "hook_event_name": "Stop", })
@@ -110,13 +107,13 @@ class StopPathTest(unittest.TestCase):
     def test_a_long_essay_that_mentions_the_artifact_stays_denied(self):
         essay = "rendered proof " + ("still open " * 20)
         self.assertGreater(len(essay), 120)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             self._open_pr(root)
             self.assertEqual(2, self._stop(root, essay))
             self.assertFalse((root / ".chaos-engine-state" / "owner-gate.json").exists())
     def test_an_ordinary_stop_still_denies_the_open_pull_request(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             self._open_pr(root)
             self.assertEqual(2, self._stop(root, "checks are still running"))

@@ -1,23 +1,18 @@
 """Wave S0+S1 (#5653/#5654/#5655/#5656): metrics, silent-verify, CLI-over-MCP, ERL heuristics."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as load
 import io
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, hooks_root, installer_entry, runtime_root, references_root  # noqa: E402
 ensure_import_path(ROOT)
 CATALOG = references_root(ROOT) / "zero-llm-catalog.md"
 SILENT_DOC = references_root(ROOT) / "execution-workflows.md"
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 class S0S1SelfImproveTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
@@ -30,7 +25,7 @@ class S0S1SelfImproveTests(unittest.TestCase):
   cls.retrieve = load(runtime_root(ROOT) / "retrieve.py", "ce_retrieve_s0s1")
   cls.install = load(installer_entry(ROOT, "install.py"), "ce_install_s0s1")
  def test_learning_metrics_aggregates_queue_and_counters(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
    (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
@@ -87,7 +82,7 @@ class S0S1SelfImproveTests(unittest.TestCase):
   self.assertEqual("", stdout.getvalue())
   self.assertEqual("fix: run doctor --fix-next-only\n", stderr.getvalue())
  def test_silent_session_start_budget_and_finalize(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
    (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
@@ -131,7 +126,7 @@ class S0S1SelfImproveTests(unittest.TestCase):
   self.assertNotIn("CLI-over-MCP", context)
   self.assertLessEqual(len(context.encode("utf-8")), self.lifecycle.SESSION_START_MAX_BYTES)
  def test_erl_heuristics_locator_only_and_retrieve_once(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
    (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")

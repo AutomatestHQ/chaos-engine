@@ -1,5 +1,6 @@
 """supply_chain_guard traps for scanners, PG, and media (#1190 #1193 #1194)."""
 from __future__ import annotations
+from tests.support import _TD
 import sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
@@ -8,7 +9,7 @@ import supply_chain_guard as guard
 
 class GuardTests(unittest.TestCase):
     def _scan(self, name, text):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             path = Path(tmp) / name
             path.write_text(text, encoding="utf-8")
             return guard.scan([path])
@@ -21,7 +22,7 @@ class GuardTests(unittest.TestCase):
         self.assertTrue(any("SC12-BEN3" in x for x in self._scan("m.md", "PramaLLC/BEN3\n")))
         self.assertTrue(any("SC12-VRAM" in x for x in self._scan("model_manifest.json", '{"peak_vram_mib": 5110, "code_spdx":"MIT","weights_spdx":"MIT","tokenizer_spdx":"MIT","backbone_spdx":"MIT","hf_commit_sha40":"%s","file_sha256":"%s","format":"onnx"}' % ("a"*40, "b"*64))))
         self.assertTrue(any("SC12-TRIPLE-SPDX" in x for x in self._scan("model_manifest.json", '{"code_spdx":"MIT","weights_spdx":"MIT","backbone_spdx":"MIT","hf_commit_sha40":"%s","file_sha256":"%s","format":"onnx"}' % ("a"*40, "b"*64))))
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             ref = Path(tmp) / "references" / "hazards.md"
             ref.parent.mkdir()
             ref.write_text("# Guard\n| Hazard | Guard |\n| --- | --- |\n| pedalboard SIGILL | do not use pedalboard |\n```\nespeak-ng\n```\n", encoding="utf-8")

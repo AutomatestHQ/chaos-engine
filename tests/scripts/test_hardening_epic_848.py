@@ -1,17 +1,16 @@
 """Regression suite for hardening and ergonomics epic #848 (slices 1-7)."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
-from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
 def _load(name: str, path: Path):
  if str(ROOT / "harness") not in sys.path:
   sys.path.insert(0, str(ROOT / "harness"))

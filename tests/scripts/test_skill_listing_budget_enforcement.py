@@ -1,14 +1,10 @@
 """#222: skill-listing budget is enforced, and the human Mermaid docs parse."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod as _load, runtime_root, skills_root
 import json
-import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root, skills_root  # noqa: E402
 HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "antigravity", "grok-bot", "openbot")
-from tests.support.io_helpers import load_mod as _load
 class SkillListingBudgetEnforcementTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -24,7 +20,7 @@ class SkillListingBudgetEnforcementTest(unittest.TestCase):
         self.assertEqual([], self.index.listing_overflows(ROOT))
         self.assertEqual([], self.skills.check_listing_budget(ROOT))
     def test_check_listing_budget_fails_when_a_temp_tree_exceeds_the_cap(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             budget_dir = root / "scripts/ci"
             budget_dir.mkdir(parents=True)

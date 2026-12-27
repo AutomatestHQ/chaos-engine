@@ -1,18 +1,16 @@
 """#170: tool.py maintain help must not install."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import io
 import json
 import subprocess
 import sys
 import tempfile
-from tests.support.io_helpers import load_mod
-_TD=tempfile.TemporaryDirectory
 import unittest
 import zipfile
 from contextlib import redirect_stderr,redirect_stdout
 from pathlib import Path
 from unittest import mock
-ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root,tool_entry # noqa: E402
 def load_tool(): return load_mod('ce_tool_maintain_170', tool_entry(ROOT), register=False)
 class MaintainHelpTest(unittest.TestCase):

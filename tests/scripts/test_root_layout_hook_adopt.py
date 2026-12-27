@@ -1,17 +1,14 @@
 """A root-layout primary adopts delegate hooks into the linked worktree."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_path_mod as load, runtime_root
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root,runtime_root # noqa: E402
 sys.path.insert(0,str(runtime_root(ROOT)))
 import hosts # noqa: E402
-from tests.support.io_helpers import load_path_mod as load
 def _root_overlay_candidate(command:str)->str:
  """Locator text with the two nested overlay paths removed."""
  return command.replace(".chaos-engine/worktree_overlay.py","").replace("chaos-engine/worktree_overlay.py","")
@@ -25,7 +22,7 @@ class RootLayoutHookAdoptTest(unittest.TestCase):
    else:
     self.assertIn("for n in .chaos-engine chaos-engine .;do",command)
   overlay=load(runtime_root(ROOT)/"worktree_overlay.py","ce_root_layout_adopt")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    base=Path(temporary)
    primary=base/"primary"
    primary.mkdir()
@@ -71,7 +68,7 @@ check=False,
     self.assertEqual((primary/"hooks"/name).read_bytes(),path.read_bytes(),name)
  def test_root_layout_adopt_rejects_a_symlink_primary_hook(self):
   overlay=load(runtime_root(ROOT)/"worktree_overlay.py","ce_root_layout_symlink")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    base=Path(temporary)
    primary=base/"primary"
    hooks=primary/"hooks"

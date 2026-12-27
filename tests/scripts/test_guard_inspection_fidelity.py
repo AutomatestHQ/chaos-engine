@@ -1,5 +1,6 @@
 """Issue 540: destructive intent is denied, including one encoding, and the reproduction rows are allowed."""
 from __future__ import annotations
+from tests.support import ROOT
 import base64
 import json
 import os
@@ -9,7 +10,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 LAUNCH = ROOT / "harness" / "hooks" / "launch.py"
 GIT = shutil.which("git") or "git"
 def _git(cwd: Path, *argv: str) -> None:

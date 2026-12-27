@@ -1,11 +1,8 @@
 """Two unchanged implement turns stop. Check-only turns do not count."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, load_mod as load, runtime_root
 from pathlib import Path
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
-from tests.support.io_helpers import load_mod as load
 TURNS = load("ce_unchanged_turns_366", runtime_root(ROOT) / "unchanged_turns.py")
 def _touch(root: Path, name: str, text: str) -> str:
     path = root / name

@@ -1,12 +1,11 @@
 """Unit tests for Slice 2: memory-edge fault taxonomy, causal KG triples & AST blast-radius join."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
-HARNESS=ROOT/"harness"
 if str(HARNESS)not in sys.path:
  sys.path.insert(0,str(HARNESS))
 from runtime import brain_bridge,retro_distill # noqa: E402

@@ -1,5 +1,6 @@
 """Installer immediate UX, scope display, user-scope self-heal parity, and once-per-session updates (#858)."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, _TD
 import contextlib
 import io
 import json
@@ -8,16 +9,9 @@ import pty
 import select
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-if str(HARNESS) not in sys.path:
-  sys.path.insert(0, str(HARNESS))
-if str(ROOT) not in sys.path:
-  sys.path.insert(0, str(ROOT))
 from hooks._part_loader import load_module as _load
 class InstallerUxAndUserParityTests(unittest.TestCase):
   def _clean_repo(self, td: str) -> Path:
@@ -65,7 +59,7 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
         os.close(master)
   @unittest.skipIf(os.name == "nt", "POSIX shell & PTY test")
   def test_install_sh_emits_scope_and_download_status_before_fetch(self):
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
       root = Path(td)
       proj = root / "empty-proj"
       proj.mkdir()
@@ -124,7 +118,7 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
     def spy_resolve(*_args, **_kwargs):
       events.append("resolve_announced_version")
     reporter.announce = spy_announce  # type: ignore[method-assign]
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
       proj = Path(td)
       install_args = type("Args", (), {"_resolved_scope": "user", "_user_scope": True})()
       with (
@@ -173,7 +167,7 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
     self.assertIn("Project-scoped (.chaos-engine in this workspace)", proj_report)
     self.assertIn("Project + user-scoped (overlay + global)", both_report)
   def test_tool_self_heal_wires_git_hooks_cleanly_and_is_idempotent(self):
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
       repo = self._clean_repo(td)
       pre = subprocess.run(
         [sys.executable, str(HARNESS / "tool.py"), "self-heal", "--check", "--project", str(repo), "--json"],
@@ -236,7 +230,7 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
       nonlocal calls
       calls += 1
       return "9.9.9"
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
       repo = self._clean_repo(td)
       state_dir = repo / ".chaos-engine-state"
       first = uc.session_update_check_once("sess-a", state_dir, fetcher=fake_fetch, installed="1.0.0")
@@ -312,7 +306,7 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
       self.assertEqual(0, codex2.returncode, codex2.stderr)
       self.assertEqual("update available: 9.9.9", json.loads(codex1.stdout)["status"])
       self.assertEqual("skipped", json.loads(codex2.stdout)["status"])
-      with tempfile.TemporaryDirectory() as td2:
+      with _TD() as td2:
         repo2 = self._clean_repo(td2)
         plain1 = subprocess.run(
           [sys.executable, str(HARNESS / "tool.py"), "update-check", "--once", "--project", str(repo2), "--json"],

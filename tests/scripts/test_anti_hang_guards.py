@@ -4,7 +4,7 @@ import io, json, os, subprocess, sys, threading, time
 from pathlib import Path
 from unittest import mock
 import pytest
-from tests.support.io_helpers import load_mod
+from tests.support import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 for p in (str(ROOT), str(HARNESS)):

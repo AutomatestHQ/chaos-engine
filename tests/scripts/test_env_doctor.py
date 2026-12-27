@@ -1,10 +1,10 @@
 """Read-only env_doctor plus the test-env-setup and mobile-testing skills."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import ast
 import io
 import json
 import os
-import tempfile
 import unittest
 import urllib.error
 from contextlib import redirect_stderr, redirect_stdout
@@ -16,7 +16,6 @@ _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402 - s
 from runtime.repo_layout import execution_workflows_corpus, ensure_import_path, references_root, skills_root  # noqa: E402
 ensure_import_path(_Path(__file__).resolve().parents[2])
 from scripts.ci import env_doctor as mod  # noqa: E402
-ROOT = Path(__file__).resolve().parents[2]
 BANNED_TOKENS = ("ShaftHQ", "SHAFT_ENGINE")
 SKILL_DIRS = (skills_root(ROOT) / "test-env-setup", skills_root(ROOT) / "test-engineering", )
 class _Proc:
@@ -297,7 +296,7 @@ class EnvDoctorTest(unittest.TestCase):
   self.assertEqual(1, code)
   code, _out, _err = _invoke(["--strict", "all"])
   self.assertEqual(1, code)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    cache = Path(tmp) / "ms-playwright"
    cache.mkdir()
    (cache / "chromium").mkdir()
@@ -375,7 +374,7 @@ class EnvDoctorTest(unittest.TestCase):
   self.assertTrue(mod.command_allowed(["/usr/bin/npx", "--no-install", "playwright", "--version"]))
   self.assertTrue(mod.command_allowed(["/usr/bin/adb", "-s", "emulator-5554", "shell", "getprop", "sys.boot_completed"]))
   self.assertFalse(mod.command_allowed(["/usr/bin/adb", "-s", "-rf", "shell", "getprop", "sys.boot_completed"]))
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    cache = Path(tmp) / "browsers"
    cache.mkdir()
    (cache / "chromium").mkdir()

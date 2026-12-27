@@ -1,18 +1,16 @@
 """Issue 645 wave 1: epic briefs skip the free rung; post-report fixers are tier high."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod as load
 import io
 import json
 import sys
-import tempfile
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, hooks_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 sys.path.insert(0, str(runtime_root(ROOT)))
 import model_routing as mr  # noqa: E402
-from tests.support.io_helpers import load_mod as load
 GATE = load("ce_delegation_gate_645", hooks_root(ROOT) / "delegation_gate.py")
 BRIEF = "\n".join(
  [
@@ -77,7 +75,7 @@ class TestIssue645Routing(unittest.TestCase):
   self.assertEqual(set(mr.WRITER_TIER_REASONS), {"initial-low", "escalated-after-fail", "complex-scope"}, )
   self.assertNotIn("follows-adv-or-ci-report", mr.WRITER_TIER_REASONS)
  def test_free_record_of_epic_brief_exits_2(self) -> None:
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    (root / ".git").write_text("gitdir: none\n", encoding="utf-8")
    brief = root / "brief.md"
@@ -86,7 +84,7 @@ class TestIssue645Routing(unittest.TestCase):
    self.assertEqual(code, 2)
    self.assertIn("epic-skips-free", err)
  def test_paid_epic_receipt_keeps_skip_reason(self) -> None:
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    (root / ".git").write_text("gitdir: none\n", encoding="utf-8")
    brief = root / "brief.md"
@@ -97,7 +95,7 @@ class TestIssue645Routing(unittest.TestCase):
    self.assertEqual(receipt["skip_reason"], "epic-skips-free")
    self.assertEqual(receipt["free"], "too-complex")
  def test_follows_report_overwrites_writer_tier(self) -> None:
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    (root / ".git").write_text("gitdir: none\n", encoding="utf-8")
    brief = root / "brief.md"
@@ -155,7 +153,7 @@ class TestIssue645Routing(unittest.TestCase):
   self.assertIn("epic or high-complexity stall does not try another free model", workflow)
   self.assertIn("non-epic stall may still try another reachable free model", workflow)
  def test_normal_free_brief_still_records(self) -> None:
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    (root / ".git").write_text("gitdir: none\n", encoding="utf-8")
    brief = root / "brief.md"

@@ -1,19 +1,16 @@
 """Always-loaded entry bytes match the recorded budget."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import manifest_path, references_root, tool_entry  # noqa: E402
 class EntryCoverageTest(unittest.TestCase):
     def test_entry_full_matches_always_loaded_budget(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             for name in ("mempalace", "graphify", "registry", "tasks", "home"):
                 (root / name).mkdir()

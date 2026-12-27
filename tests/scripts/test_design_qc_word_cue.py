@@ -1,10 +1,8 @@
 """Word-cue gate: missing evidence fails closed. No ASR model is run."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import json
-import sys
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 design_qc = load_mod('design_qc_wordcue', ROOT / 'addons/design-qc/scripts/design_qc.py')
 def _line(**overrides: object) -> dict:
  line = {

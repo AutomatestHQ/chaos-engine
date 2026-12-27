@@ -1,12 +1,10 @@
 """Hybrid MemPalace backend resolution and rank fusion."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod, runtime_root
 import os
 import unittest
 from pathlib import Path
 from unittest import mock
-from runtime.repo_layout import runtime_root
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 def _load(name: str, relative: str):
  path = runtime_root(ROOT) / relative; return load_mod(name, path)
 class HybridBackendTest(unittest.TestCase):

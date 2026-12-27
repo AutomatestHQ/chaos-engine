@@ -1,11 +1,8 @@
 """#254: cross-repo -R/--repo forwarding and merge_queue BLOCKED readiness gate."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, _TD, hooks_root, load_mod as _load
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root  # noqa: E402
-from tests.support.io_helpers import load_mod as _load
 GUARD = _load("chaos_engine_guard_254", hooks_root(ROOT) / "guard.py")
 def ready(**overrides):
  snapshot = {"checks": [{"name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True}, ], "unresolved": 0, "hasNextPage": False, "mergeStateStatus": "CLEAN", "files": ["README.md"], "filesComplete": True, }
@@ -444,14 +441,14 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
   self.assertIn("-R owner/repo", err_snapshot["error"])
  def test_missing_cd_directory_fails_closed_on_real_probe(self) -> None:
   import tempfile
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    missing = Path(td) / "does-not-exist"
    reason = GUARD.merge_before_ready_reason(f"cd {missing} && gh pr merge 8320")
    self.assertNotEqual("", reason)
    self.assertIn("ChaosEngine refused gh pr merge", reason)
  def test_command_guard_state_checks_cd_repo_residual_and_passes_event_cwd(self) -> None:
   import tempfile
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    base = Path(td) / "site"
    other = Path(td) / "other"
    base.mkdir()
@@ -536,7 +533,7 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
    reason = GUARD.merge_before_ready_reason(cmd, probe=probe_q, cwd=base)
    self.assertEqual("", reason, msg=cmd)
    self.assertEqual([("8320", expected_cwd)], seen, msg=cmd)
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    repo_a = Path(td) / "a"
    repo_b = Path(td) / "b"
    sub_b = repo_b / "packages" / "sub"

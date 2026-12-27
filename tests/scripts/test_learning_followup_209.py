@@ -1,16 +1,15 @@
 """Issue #209: wrapper fetch fallback, nested-link backup guard, non-UTF-8 pointer report, doc alignment."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import json
 import os
 import subprocess
 import tempfile
-from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
 import sys
 if str(ROOT / 'harness') not in sys.path:
  sys.path.insert(0, str(ROOT / 'harness'))

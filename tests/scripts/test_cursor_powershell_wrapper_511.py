@@ -1,14 +1,12 @@
 """#511 — Cursor Windows preToolUse PowerShell wrapper pipeline safety."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, runtime_root
 import os
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 def _load(): return load_mod('hosts', runtime_root(ROOT) / 'hosts.py', register=False)
 class CursorPowerShellWrapperTest(unittest.TestCase):
     def test_cursor_windows_pretooluse_is_pipeline_safe_and_under_char_cap(self):
@@ -27,7 +25,7 @@ class CursorPowerShellWrapperTest(unittest.TestCase):
         self.assertNotIn("no Python 3.14+", err)
     def test_installed_hook_drift_flags_legacy_cursor_assignment_command(self):
         hosts = _load()
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             hooks_json = Path(td) / ".cursor" / "hooks.json"
             hooks_json.parent.mkdir(parents=True)
             hooks_json.write_text('{"hooks":{"preToolUse":[{"command":"$a=\'.chaos-engine/hooks/launch.py\',\'cursor\',\'preToolUse\'"}]}}', encoding="utf-8", )
@@ -39,7 +37,7 @@ class CursorPowerShellWrapperTest(unittest.TestCase):
             self.skipTest("pwsh not available")
         hosts = _load()
         cmd = hosts.chaos_guard_locator_command(windows=True, host="cursor", event="preToolUse")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             td_path = Path(td)
             hooks_dir = td_path / ".chaos-engine" / "hooks"
             hooks_dir.mkdir(parents=True)

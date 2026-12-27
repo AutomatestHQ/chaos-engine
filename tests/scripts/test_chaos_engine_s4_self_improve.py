@@ -1,14 +1,12 @@
 """Wave S4 (#5664/#5665): periodic meta-optimize + opt-in eval-gated draft skill PRs."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as load, references_root, runtime_root, skills_root
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root, runtime_root, skills_root  # noqa: E402
 CATALOG = references_root(ROOT) / "zero-llm-catalog.md"
 LEVEL1 = references_root(ROOT) / "level-1-catalog.md"
 META_DOC = references_root(ROOT) / "meta-optimize.md"
@@ -17,7 +15,6 @@ COMPRESS_DOC = references_root(ROOT) / "harness-learn.md"
 AGENTS = ROOT / "AGENTS.md"
 CE_SKILL = skills_root(ROOT) / "chaos-engine/SKILL.md"
 SI_SKILL = skills_root(ROOT) / "self-improve/SKILL.md"
-from tests.support.io_helpers import load_path_mod as load
 class S4SelfImproveTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
@@ -26,7 +23,7 @@ class S4SelfImproveTests(unittest.TestCase):
   cls.significance = load(runtime_root(ROOT) / "significance.py", "ce_significance_s4")
   cls.compress = load(runtime_root(ROOT) / "skill_compress_audit.py", "ce_skill_compress_s4")
  def test_meta_optimize_review_aggregates_and_stays_offline(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
    (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
@@ -86,7 +83,7 @@ class S4SelfImproveTests(unittest.TestCase):
   self.assertFalse(self.draft.opt_in_enabled(flag=False, environ={self.draft.OPT_IN_ENV: "1"}))
   self.assertTrue(self.draft.opt_in_enabled(flag=True, environ={self.draft.OPT_IN_ENV: "1"}))
  def test_draft_open_blocked_without_opt_in(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
    (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
@@ -102,7 +99,7 @@ class S4SelfImproveTests(unittest.TestCase):
    self.assertFalse(result["applied"])
    self.assertEqual(before, (skill / "SKILL.md").read_bytes())
  def test_draft_open_dry_run_with_opt_in_no_mutate_no_gh(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
    (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")

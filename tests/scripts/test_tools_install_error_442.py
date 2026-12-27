@@ -1,19 +1,14 @@
 """Tool install failures name timeout, exit code, or stderr (#442)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import json
 import os
 import subprocess
-import sys
-import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import manifest_path, runtime_root  # noqa: E402
 def _load(): return load_mod('ce_tools_install_442', runtime_root(ROOT) / 'dependencies.py', register=False)
 class ToolsInstallError442Test(unittest.TestCase):
@@ -55,7 +50,7 @@ class ToolsInstallError442Test(unittest.TestCase):
             if any("npm" in Path(part).name for part in command[:2]):
                 raise subprocess.TimeoutExpired(command, 900)
             return SimpleNamespace(stdout="ok\n", stderr="")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             with self.assertRaisesRegex(RuntimeError, "install command failed") as raised:
                 module.execute_plan(Path(temporary), self.specification, runner=timeout_runner)
         message = str(raised.exception)
@@ -68,7 +63,7 @@ class ToolsInstallError442Test(unittest.TestCase):
                 error.stderr = "npm ERR! network timeout while fetching memory\n"
                 raise error
             return SimpleNamespace(stdout="ok\n", stderr="")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             with self.assertRaisesRegex(RuntimeError, "install command failed") as raised:
                 module.execute_plan(Path(temporary), self.specification, runner=stderr_runner)
         message = str(raised.exception)
@@ -81,7 +76,7 @@ class ToolsInstallError442Test(unittest.TestCase):
             error = subprocess.CalledProcessError(2, command)
             error.stderr = "x" * 450 + "TAIL-MARKER"
             raise error
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             generation = project / "generation"
             with self.assertRaisesRegex(RuntimeError, "install command failed") as raised:

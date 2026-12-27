@@ -1,9 +1,9 @@
 """#1204 Wave-6B RAG tests: cAST chunking, PPR quarantine isolation, manifest drift, MMR, CRAG & SPDX."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import sys, tempfile, unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "harness")]
 from runtime import bitemporal_graph as bg, brain_bridge as bb, delta_indexer as di
 from scripts.memory import hybrid_temporal_retriever as htr
@@ -14,7 +14,7 @@ class Wave6RagTests(unittest.TestCase):
   chunks = di.cast_chunk_file("pkg/mod.py", src, max_chunk_chars=30)
   self.assertEqual(len(chunks), 2)
   self.assertIn("[pkg/mod.py::repo/core::alpha]", chunks[0]["header"])
-  with tempfile.TemporaryDirectory() as t:
+  with _TD() as t:
    gs = bg.GraphStore(Path(t) / "g.db")
    gs.set_index_manifest("embed-a", 384, "cAST-v1")
    gs.verify_index_manifest("embed-a", 384, "cAST-v1")
@@ -39,7 +39,7 @@ class Wave6RagTests(unittest.TestCase):
    {"id": "3", "text": "delta epsilon zeta", "score": 0.8},
   ], top_k=2, lam=0.7)
   self.assertEqual([x["id"] for x in sel], ["1", "3"])
-  with tempfile.TemporaryDirectory() as t:
+  with _TD() as t:
    res = htr.crag_verify_chunks(Path(t), [{"repo_relpath": "gone.py", "start_line": 1, "end_line": 1}])
    self.assertEqual(res["status"], "ABSTAIN_NO_VERIFIED_ANCHOR")
   with self.assertRaises(ValueError):

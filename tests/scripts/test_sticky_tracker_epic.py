@@ -1,13 +1,10 @@
 """Sticky tracker: sentinel ownership, pane backends, pane_mode, TUI."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod, runtime_root
 import json
 import os
 import sys
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import install_options  # noqa: E402
 import plan_cli  # noqa: E402

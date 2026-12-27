@@ -1,5 +1,6 @@
 """Layered installer config: one flag table, precedence, and no default change."""
 from __future__ import annotations
+from tests.support import ROOT, load_path_mod as load
 import argparse
 import io
 import json
@@ -11,12 +12,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-  sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, installer_root, runtime_root  # noqa: E402
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 INSTALL = load(installer_entry(ROOT, "install.py"), "install_config_install")
 BOOTSTRAP = load(installer_entry(ROOT, "bootstrap.py"), "install_config_bootstrap")
 CONFIG = load(runtime_root(ROOT) / "install_config.py", "install_config_runtime")

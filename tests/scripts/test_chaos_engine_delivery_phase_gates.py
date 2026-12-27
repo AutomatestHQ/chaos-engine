@@ -1,16 +1,12 @@
 """Delivery phase gates + opt-in research-before-mutation (#5583)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_mod, references_root
 import json
 import os
 import subprocess  # nosec B404 - fixed interpreter and hook.
 import sys
-import tempfile
 import unittest
 import unittest.mock
-from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root, references_root  # noqa: E402
 DOC = references_root(ROOT) / "work-github-playbook.md"
 def load_module(name: str, relative: str):
  if relative.startswith("hooks/"):
@@ -29,7 +25,7 @@ class DeliveryPhaseGatesTests(unittest.TestCase):
   self.assertIn("CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT", text)
   self.assertIn("research-preflight", text)
  def test_research_preflight_marker_round_trip(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    with unittest.mock.patch.dict(os.environ, {"TMPDIR": temporary, "TEMP": temporary}):
     session = "research-gate-session"
     self.assertFalse(self.reflection.has_research_preflight(session))
@@ -37,7 +33,7 @@ class DeliveryPhaseGatesTests(unittest.TestCase):
     self.assertTrue(self.reflection.has_research_preflight(session))
  def test_guard_denies_mutation_until_preflight_when_enforced(self):
   guard = load_module("ce_guard_gates", "hooks/guard.py")
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    env = {**os.environ, "TMPDIR": temporary, "TEMP": temporary, "CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT": "1", "CHAOS_ENGINE_HOST": "claude", }
    event = {"hook_event_name": "PreToolUse", "session_id": "enforce-research", "tool_name": "Bash", "tool_input": {"command": "echo changed > out.txt"}, }
    with unittest.mock.patch.dict(os.environ, env, clear=False):
@@ -74,7 +70,7 @@ class DeliveryPhaseGatesTests(unittest.TestCase):
   hook = hooks_root(ROOT) / "guard.py"
   controller = hooks_root(ROOT) / "reflection.py"
   session = "receipt-route"
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    environment = {**os.environ, "TMPDIR": temporary, "TEMP": temporary, "CHAOS_ENGINE_STORE_REFRESH": "0", }
    failure = {"hook_event_name": "PostToolUse", "cwd": temporary, "tool_name": "Bash", "tool_input": {"command": "python3 -m unittest focused"}, "tool_response": {"status": "failed", "exit_code": 1}, "session_id": session, }
    def run(event: dict) -> subprocess.CompletedProcess[str]:

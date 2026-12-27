@@ -1,14 +1,12 @@
 """Any AI client discovers ChaosEngine, including a machine with no named CLI."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, runtime_root
 import os
 import re
 import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
 HOSTS = runtime_root(ROOT) / "hosts.py"
 _UNDOTTED_SKILL = re.compile(r"(?<!\.)chaos-engine/skills/chaos-engine/SKILL\.md")
@@ -38,7 +36,7 @@ class UniversalClientParityTests(unittest.TestCase):
         self.assertEqual(module.UNIVERSAL_ENTRY_PATHS, module.universal_entry_paths())
     def test_fresh_install_without_named_cli_writes_the_universal_baseline(self):
         module = load("chaos_engine_universal_install")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = self._project(temporary)
             with mock.patch.object(module.shutil, "which", return_value=None), mock.patch.object(module, "sync_grok_user_lean_config", return_value={"status": "skipped"}):
                 module.install(project, core_commit="1" * 40)
@@ -59,7 +57,7 @@ class UniversalClientParityTests(unittest.TestCase):
     def test_upgrade_rewrites_legacy_source_tree_pointers_and_keeps_user_prose(self):
         module = load("chaos_engine_universal_upgrade")
         prose = "Team rule: keep the public API stable.\n"
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = self._project(temporary)
             with mock.patch.object(module, "sync_grok_user_lean_config", return_value={"status": "skipped"}):
                 module.install(project, core_commit="1" * 40)
@@ -96,7 +94,7 @@ class UniversalClientParityTests(unittest.TestCase):
         self.assertTrue(module.consume_merge_handoffs())
     def test_foreign_skill_bytes_still_raise_host_adapter_drift(self):
         module = load("chaos_engine_universal_foreign_skill")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = self._project(temporary)
             with mock.patch.object(module, "sync_grok_user_lean_config", return_value={"status": "skipped"}):
                 module.install(project, core_commit="1" * 40)

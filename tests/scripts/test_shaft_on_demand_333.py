@@ -4,16 +4,9 @@ the portable-core check rejects. The installer flags stay in the origin-only
 reference. This file does not install or run that installer.
 """
 from __future__ import annotations
-import sys
+from tests.support import ROOT, load_mod
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
-    sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, packs_root, references_root, skills_root  # noqa: E402
 REFERENCE = references_root(ROOT) / "details/automation-on-demand.md"
 SKILL = skills_root(ROOT) / "chaos-engine/SKILL.md"

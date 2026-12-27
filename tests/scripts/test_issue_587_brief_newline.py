@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Tests for issue #587: reject a small-context brief pasting a doc without trailing newline."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import importlib.util
-import sys
 import unittest
-from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 _DISPATCH_PATH = ROOT / "harness/skills/local-agency/scripts/dispatch.py"
 def _load_dispatch() -> importlib.util.ModuleType:
  mod = load_mod('ce_dispatch_587', _DISPATCH_PATH)

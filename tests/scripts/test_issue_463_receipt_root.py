@@ -1,11 +1,9 @@
 """Issue 463: the edit gate reads the edited file's project-root receipt."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import json
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import execution_workflows_corpus, ensure_import_path, hooks_root, references_root  # noqa: E402
 ensure_import_path(ROOT)
 RECEIPT = ".chaos-engine-state/delegation-receipt.json"
@@ -40,7 +38,7 @@ def edit(cwd: Path, target: Path) -> str | None:
     return GATE.writer_block("search_replace", {"file_path": str(target)}, (), cwd, )
 class ReceiptRootIssue463Tests(unittest.TestCase):
     def test_worktree_direct_receipt_allows_edit_when_session_is_free(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             base = Path(temporary)
             session = base / "session"
             worktree = base / "worktree"
@@ -57,7 +55,7 @@ class ReceiptRootIssue463Tests(unittest.TestCase):
             target = worktree / "hooks" / "delegation_gate.py"
             self.assertIsNone(edit(session, target))
     def test_same_edit_denied_when_neither_receipt_is_direct(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             base = Path(temporary)
             session = base / "session"
             worktree = base / "worktree"
@@ -69,7 +67,7 @@ class ReceiptRootIssue463Tests(unittest.TestCase):
             denied = edit(session, target)
             self.assertIn("rung=direct", denied or "")
     def test_direct_receipt_does_not_cross_project_roots(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             base = Path(temporary)
             session = base / "session"
             worktree = base / "worktree"

@@ -1,5 +1,6 @@
 """Test."""
 from __future__ import annotations
+from tests.support import _TD, _rt, load_mod  # noqa: E402
 import io
 import json
 import os
@@ -12,12 +13,10 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
-from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, installer_root, references_root, runtime_root, skills_root  # noqa: E402
-from tests.support.io_helpers import _TD, _rt  # noqa: E402
 ensure_import_path(ROOT)
 COMMIT = "a" * 40
 WORKFLOW = ROOT / ".github/workflows" / "installer-contract.yml"

@@ -1,10 +1,9 @@
 """Tests for #1019 Slice 4: indirect secret/sandbox guards & held-out hillclimb gate."""
 from __future__ import annotations
+from tests.support import ROOT
 import json
 import sys
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
 sys.path.insert(0, str(ROOT / "harness" / "hooks"))
 import _secret_sandbox_guard as ssg  # noqa: E402
 from runtime import self_modify  # noqa: E402

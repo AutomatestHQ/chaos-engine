@@ -1,23 +1,16 @@
 """Issue 579: Windows filesystem retries and sanitized install diagnostics."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, installer_entry
 import os
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-if str(HARNESS) not in sys.path:
-    sys.path.insert(0, str(HARNESS))
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry  # noqa: E402
 from runtime.win_fs import safe_link, safe_replace, safe_rmtree  # noqa: E402
 from hooks._part_loader import load_module as _load
 class SafeFsTest(unittest.TestCase):
     def test_rmtree_retries_transient_lock_and_clears_readonly(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             target = Path(temporary) / "tree"
             target.mkdir()
             locked = target / "locked.txt"
@@ -47,7 +40,7 @@ class SafeFsTest(unittest.TestCase):
         self.assertIn("onerror", rmtree.call_args.kwargs)
         self.assertNotIn("onexc", rmtree.call_args.kwargs)
     def test_replace_retries_winerror_5(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             src = Path(temporary) / "src"
             dst = Path(temporary) / "dst"
             src.write_text("a", encoding="utf-8")
@@ -65,7 +58,7 @@ class SafeFsTest(unittest.TestCase):
                     safe_replace(src, dst, retries=3)
             self.assertEqual("a", dst.read_text(encoding="utf-8"))
     def test_link_falls_back_when_symlink_privilege_is_missing(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             target = Path(temporary) / "payload.txt"
             link = Path(temporary) / "alias.txt"
             target.write_text("body", encoding="utf-8")
@@ -80,7 +73,7 @@ class SafeFsTest(unittest.TestCase):
 class FailureDiagnosticTest(unittest.TestCase):
     def test_failure_file_redacts_token_and_profile(self):
         bootstrap = _load("ce_bootstrap_579_win", installer_entry(ROOT, "bootstrap.py"))
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "proj"
             project.mkdir()
             home = str(Path.home())

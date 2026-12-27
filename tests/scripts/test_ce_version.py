@@ -1,13 +1,11 @@
 """ChaosEngine VERSION + upgrade broadcast string (ported from SHAFT #8057)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, tool_entry  # noqa: E402
 MOD = ROOT / "scripts/ci/ce_version.py"
 def _load(): return load_mod('ce_version', MOD, register=False)
@@ -48,7 +46,7 @@ class CeVersionTest(unittest.TestCase):
   with self.assertRaises(ValueError):
    key("0.1.20261231.1")
  def test_invalid_rejected(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    bad = Path(tmp) / "VERSION"
    bad.write_text("not-a-version\n", encoding="utf-8")
    with self.assertRaises(ValueError):
@@ -61,7 +59,7 @@ class CeVersionTest(unittest.TestCase):
   embedded = self.mod.embedded_version(ROOT)
   self.assertEqual(embedded, (ROOT / "VERSION").read_text(encoding="utf-8").strip())
  def test_derive_commit_version_indexes_same_utc_day(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    repo = Path(tmp)
    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid", }
@@ -80,7 +78,7 @@ class CeVersionTest(unittest.TestCase):
   self.assertIn("next_version", doc)
  def test_sync_and_build_bootstrap_round_trip_and_embed_drift(self) -> None:
   builder = load_mod('ce_build_bootstrap_774', ROOT / 'scripts/ci/build_bootstrap.py', register=False)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    inst = root / "installer"
    parts = inst / "bootstrap_parts"
@@ -128,7 +126,7 @@ class CeVersionTest(unittest.TestCase):
    ("llms.txt", f"> Sum. Version {v}.\n", f"> Sum. Version {o}.\n"),
    ("docs/guides/overview.md", f"Tree version: `{v}`.\n", f"Tree version: `{o}`.\n"),
   )
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    (root / "VERSION").write_text(f"{v}\n", encoding="utf-8")
    for rel, ok, _ in rows:
@@ -148,7 +146,7 @@ class CeVersionTest(unittest.TestCase):
   self.assertEqual([], drift.gate_findings(ROOT, ["install.sh", "harness/runtime/install_options.py"]))
   self.assertEqual([], drift.host_parity_doc_findings(ROOT))
   self.assertIn("Install, platform, contract, or VERSION", (ROOT / ".github/PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8"))
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    (root / "install.sh").write_text('echo "${CHAOS_ENGINE_UNDOC_1092}"\n', encoding="utf-8")
    self.assertTrue(drift.gate_findings(root, ["install.sh"]))

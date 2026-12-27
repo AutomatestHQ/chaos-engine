@@ -1,10 +1,10 @@
 """Issue 383: named unslop hits, one fixture per rule."""
 from __future__ import annotations
+from tests.support import ROOT
 import json
 import subprocess
 import sys
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 QC = ROOT / "addons/design-qc/scripts/design_qc.py"
 FIX = ROOT / "tests/fixtures/design-413/unslop"
 RULES = ("pulse-loop", "hover-scale", "coloured-glow", "hue-wash", "arbitrary-px", "ui-exclamation", "ui-emoji", )

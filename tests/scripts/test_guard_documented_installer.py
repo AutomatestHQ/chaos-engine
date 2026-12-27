@@ -1,14 +1,12 @@
 """Test."""
 from __future__ import annotations
+from tests.support import ROOT, hooks_root, load_mod
 import subprocess
 import tempfile
-from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 _PRETOOL_SEQ = 0
-from runtime.repo_layout import hooks_root  # noqa: E402
 GUARD = hooks_root(ROOT) / "guard.py"
 PUBLISHED = ('curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/SHAFT_ENGINE/main/chaos-engine/install.sh"' " | bash -s -- " '"https://raw.githubusercontent.com/ShaftHQ/SHAFT_ENGINE/main/chaos-engine/install.sh"')
 DENIAL = "ChaosEngine rejected destructive broad scope."

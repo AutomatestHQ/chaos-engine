@@ -1,18 +1,16 @@
 """Privacy-safe portable ChaosEngine learning tests (#4796)."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod, runtime_root
 import json
 import subprocess  # nosec B404 - tests spawn fixed interpreters for lock fixtures.
 import sys
 import tempfile
-from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import threading
 import unittest
 import unittest.mock as mock
 from urllib.parse import parse_qs, urlparse
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 LEARNING = runtime_root(ROOT) / "learning.py"
 def load(): return load_mod('chaos_engine_learning', LEARNING, register=False)
 class ChaosEngineLearningTest(unittest.TestCase):

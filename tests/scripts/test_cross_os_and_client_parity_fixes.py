@@ -1,16 +1,12 @@
 """Regression tests for the seven cross-OS and cross-client parity bugs (#583)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_path_mod as load, runtime_root
 import subprocess
-import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 HOSTS = ("grok", "cursor", "codex", "claude", "antigravity", "copilot")
 BLOCK_EVENTS = ("PreToolUse", "Stop")
-from tests.support.io_helpers import load_path_mod as load
 def _strings(node: object) -> str:
  found: list[str] = []
  def walk(value: object) -> None:
@@ -46,7 +42,7 @@ class CrossOsAndClientParityTests(unittest.TestCase):
   self.assertIn("stop-block", str(stop.get("systemMessage")))
   self.assertTrue(str(stop.get("systemMessage")).startswith("already\n"))
  def test_windows_launch_propagates_child_exit_without_execv(self):
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    base = Path(tmp)
    pointer = base / ".chaos-engine-state" / "hook-python"
    pointer.parent.mkdir(parents=True)
@@ -101,7 +97,7 @@ class CrossOsAndClientParityTests(unittest.TestCase):
    if name == "msvcrt":
     return FakeMsvcrt()
    return real_import(name, globals, locals, fromlist, level)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    target = Path(tmp) / "config.toml"
    target.write_text("x\n", encoding="utf-8")
    with (mock.patch("builtins.__import__", side_effect=hooked), mock.patch.object(self.grok_config, "CONFIG_LOCK_TIMEOUT_SECONDS", 0), ):
@@ -114,7 +110,7 @@ class CrossOsAndClientParityTests(unittest.TestCase):
   def spy(path, *args, **kwargs):
    seen.append(kwargs.get("encoding"))
    return real(path, *args, **kwargs)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    common = root / "common"
    common.mkdir()

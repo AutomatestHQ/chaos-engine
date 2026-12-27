@@ -1,5 +1,6 @@
 """Integration and unit tests for #921 (PR triage & merge gate) and #922 (post-task knowledge refresh)."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import io
 import json
 import subprocess
@@ -8,8 +9,6 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 import pytest
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
 TOOL=ROOT/"harness"/"tool.py"
 GUARD=ROOT/"harness"/"hooks"/"guard.py"
 def _load(name: str, rel: str):

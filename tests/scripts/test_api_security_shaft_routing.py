@@ -1,10 +1,10 @@
 """API pack routing, security posture, and skill boundaries (#220)."""
 from __future__ import annotations
+from tests.support import ROOT, load_nr as _load
 import difflib
 import re
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 import sys
 if str(ROOT / 'harness') not in sys.path:
  sys.path.insert(0, str(ROOT / 'harness'))
@@ -14,8 +14,6 @@ API_REF = TEST_ENG / "references" / "api-integration-testing.md"
 SECURITY = skills_root(ROOT) / "security-audit"
 FORBIDDEN = ("ShaftHQ", "SHAFT_ENGINE")
 PYRAMID_MAX = int(4.5 * 1024)
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 VERIFY = _load("ce_security_verify_220", SECURITY / "verify.py")
 ROUTE = _load("ce_api_route_220", TEST_ENG / "route.py")
 def _description(path: Path) -> str:

@@ -1,11 +1,10 @@
 """Honesty fields (#8062 R1–R4). Calls shipped honesty functions, not copies."""
 from __future__ import annotations
+from tests.support import ROOT, runtime_root
 import json
 import sys
 from pathlib import Path
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import honesty  # noqa: E402
 def test_unrun_check_marked_passed_is_rejected():

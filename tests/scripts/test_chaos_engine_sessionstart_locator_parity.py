@@ -1,17 +1,15 @@
 """SessionStart identity, locators, and progressive disclosure parity (#5580)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import io
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 import uuid
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import (  # noqa: E402
  harness_root,
  hooks_root,
@@ -72,7 +70,7 @@ class SessionStartLocatorParityTests(unittest.TestCase):
   self.assertIn("caveman=ultra; ponytail=ultra", context)
  def test_session_start_omits_a_stopped_companion(self):
   previous = Path.cwd()
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    os.chdir(temporary)
    try:
     self.lifecycle.record_companion_opt_out("stop-session", "please stop caveman")
@@ -185,7 +183,7 @@ class SessionStartLocatorParityTests(unittest.TestCase):
    body = dict(payload)
    body["cwd"] = str(work)
    return subprocess.run([sys.executable, str(guard)], input=json.dumps(body), text=True, capture_output=True, env=env, cwd=work, check=False, )
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    work = Path(temporary)
    grok = run("grok", {"hook_event_name": "SubagentStart", "session_id": f"entry-probe-grok-{uuid.uuid4().hex}", "agent_id": "delegate", }, work)
    self.assertEqual(0, grok.returncode, grok.stderr)

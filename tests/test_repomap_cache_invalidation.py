@@ -1,4 +1,5 @@
 """#1169 RepoMap JSON/SQLite cache: st_mtime + sha256 + git HEAD invalidation, no pickle."""
+from tests.support import _TD
 import os, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -7,7 +8,7 @@ sys.path.insert(0, str(ROOT / "harness"))
 from runtime import repomap
 class RepoMapCacheTests(unittest.TestCase):
     def test_invalidation(self):
-        with tempfile.TemporaryDirectory() as t:
+        with _TD() as t:
             r = Path(t); f = r / "a.py"
             f.write_text("def alpha():\n  pass\n", encoding="utf-8")
             st = f.stat()
@@ -24,7 +25,7 @@ class RepoMapCacheTests(unittest.TestCase):
             self.assertEqual(len(calls), 1)
             self.assertFalse(list(r.rglob("*.pkl")) or list(r.rglob("*.pickle")))
     def test_git_head(self):
-        with tempfile.TemporaryDirectory() as t:
+        with _TD() as t:
             g = Path(t) / ".git"; (g / "refs/heads").mkdir(parents=True)
             (g / "HEAD").write_text("ref: refs/heads/main\n"); (g / "refs/heads/main").write_text("abc123\n")
             self.assertEqual(repomap._git_head(Path(t)), "abc123")

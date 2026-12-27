@@ -1,11 +1,8 @@
 """Tests for #879 + #893 cross-OS shell and PowerShell portability lint."""
 from __future__ import annotations
-import sys
-import tempfile
+from tests.support import ROOT, _TD, load_mod
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "validate_skill_os_portability.py"
 def _load(): return load_mod('ce_os_portability', SCRIPT)
 class SkillOsPortabilityTests(unittest.TestCase):
@@ -74,7 +71,7 @@ class SkillOsPortabilityTests(unittest.TestCase):
   mod = _load()
   hits = mod.scan_text("harness/skills/demo/SKILL.md", "```bash\npython3 tool.py status\n```", strict_python3=True)
   self.assertEqual(["OS-PYTHON3-CMD"], [h["code"] for h in hits])
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    skill = root / "harness" / "skills" / "demo" / "SKILL.md"
    skill.parent.mkdir(parents=True)
@@ -89,7 +86,7 @@ class SkillOsPortabilityTests(unittest.TestCase):
   mod = _load()
   inline_only = "Use ```` ```bash ```` notation carefully.\nsed -i 's/a/b/' file.txt\n"
   self.assertEqual([], mod.scan_text("harness/skills/demo/SKILL.md", inline_only))
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    sh = root / "harness" / "skills" / "demo" / "run.bash"
    sh.parent.mkdir(parents=True)
@@ -112,7 +109,7 @@ class SkillOsPortabilityTests(unittest.TestCase):
     and f.relative_to(design_pkg).as_posix() not in mod._BUDGET_EXCLUDE_NAMES
    ]
    self.assertLessEqual(len(non_script), 85, f"{design_name} non-script files={len(non_script)}")
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    over = root / "addons" / "too-many"
    (over / "refs").mkdir(parents=True)

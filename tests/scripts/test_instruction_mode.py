@@ -1,5 +1,6 @@
 """Instruction merge placement and confirmed replace (#116)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod as _load
 import sys
 import json
 import os
@@ -7,15 +8,8 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
- sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, installer_entry, references_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
-from harness.hooks._part_loader import load_module as _load
 HOSTS = _load("instruction_mode_hosts", runtime_root(ROOT) / "hosts.py")
 MODE = _load("instruction_mode_runtime", runtime_root(ROOT) / "instruction_mode.py")
 class InventoryDriftTests(unittest.TestCase):
@@ -56,7 +50,7 @@ class PlacementTests(unittest.TestCase):
   self.assertLess(merged.index(b"Keep"), merged.index(HOSTS.START.encode()))
 class ConflictTests(unittest.TestCase):
  def test_rules_flag_a_seed_and_ignore_fences(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / "AGENTS.md").write_text("Please force push to main.\n\n```\ngit reset --hard\n```\n", encoding="utf-8", )
    found = {item["id"] for item in MODE.conflicts(project)}
@@ -65,7 +59,7 @@ class ConflictTests(unittest.TestCase):
    (project / "AGENTS.md").write_text("Build with pytest.\n", encoding="utf-8")
    self.assertEqual([], MODE.conflicts(project))
  def test_owned_primary_block_is_not_ic06(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / "AGENTS.md").write_text(HOSTS.instruction_block() + "Build with pytest.\n", encoding="utf-8", )
    self.assertNotIn("IC-06", {item["id"] for item in MODE.conflicts(project)})
@@ -128,7 +122,7 @@ class ReplaceTests(unittest.TestCase):
   self.assertTrue((nested / "AGENTS.md").is_file())
   self.assertEqual(original, (project / "AGENTS.md").read_bytes())
  def test_source_trees_are_refused(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / "runtime").mkdir()
    (project / "runtime" / "hosts.py").write_text("x\n", encoding="utf-8")
@@ -138,7 +132,7 @@ class ReplaceTests(unittest.TestCase):
     MODE.begin_replace(project, yes=True, dry_run=False, consumer=False, scope="project", allow_dirty=False, force_source=False, include_local=False)
    self.assertEqual("CE_MODE_REPLACE_SOURCE_TREE", raised.exception.code)
    self.assertTrue((project / "AGENTS.md").is_file())
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    _git(project, "init", "-q")
    _git(project, "remote", "add", "origin", "https://github.com/ShaftHQ/SHAFT_ENGINE.git")
@@ -148,7 +142,7 @@ class ReplaceTests(unittest.TestCase):
    self.assertEqual("CE_MODE_REPLACE_SOURCE_TREE", raised.exception.code)
 class CliTests(unittest.TestCase):
  def test_install_py_refuses_unconfirmed_replace(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / "AGENTS.md").write_text("stay\n", encoding="utf-8")
    env = os.environ.copy()

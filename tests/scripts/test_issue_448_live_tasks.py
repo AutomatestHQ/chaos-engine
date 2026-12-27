@@ -1,11 +1,10 @@
 """#448: at least twelve offline live tasks that validate and prove without a model."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import json
-import tempfile
 import unittest
 from pathlib import Path
 from runtime import live_task
-ROOT = Path(__file__).resolve().parents[2]
 TASKS = ROOT / "evals" / "live-tasks"
 REQUIRED_SCENARIOS = (
  "004-vague-prompt-architect-intake",
@@ -21,7 +20,7 @@ def _dirs() -> list[Path]:
  return sorted(path for path in TASKS.iterdir() if path.is_dir())
 def _graded(name: str, mutate) -> dict:
  task = TASKS / name
- with tempfile.TemporaryDirectory() as tmp:
+ with _TD() as tmp:
   work = Path(tmp) / "work"
   live_task.agent_workspace(task, work)
   mutate(work)

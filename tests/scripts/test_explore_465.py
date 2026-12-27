@@ -1,5 +1,6 @@
 """Issue 465 explore overlay checks. Each test fails if that behavior is removed."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import fnmatch
 import hashlib
 import http.server
@@ -9,13 +10,11 @@ import threading
 from pathlib import Path
 import pytest
 from runtime.repo_layout import ensure_import_path  # noqa: E402
-from tests.support.io_helpers import load_mod
 ensure_import_path(Path(__file__).resolve().parents[2])
 import runtime.explore as explore
 import runtime.user_overlay as user_overlay
 from runtime.hosts import remove_retired_receipt_files
 from runtime.repo_layout import ensure_import_path, install_doc, installer_entry, references_root, runtime_root, skills_root, tool_entry  # noqa: E402
-ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests" / "fixtures" / "explore"
 def _install_module():
  import importlib.util

@@ -1,15 +1,12 @@
 """#6518: induce repeated successful step windows (AWM) behind the eval gate."""
 from __future__ import annotations
+from tests.support import _TD, load_path_nr as load, references_root, runtime_root
 import contextlib
 import io
 import json
 import pathlib
-import tempfile
 import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root, runtime_root  # noqa: E402
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 class WorkflowInductionTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -33,7 +30,7 @@ class WorkflowInductionTest(unittest.TestCase):
         permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
         self.assertIn("harness-learn.md#workflow-induction", permanent)
     def test_cli_induces_repeated_success_and_ignores_failure(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             base = ["--project", str(project)]
             self._cli(["trajectory", "--name", "ship-a", "--step", "edit gate", "--step", "run tests", *base])
@@ -46,20 +43,20 @@ class WorkflowInductionTest(unittest.TestCase):
             ranked = self._cli(["retrieve", "--query", "run tests", *base])
             self.assertEqual(ranked[0]["id"], induced[0]["id"])
     def test_one_trajectory_induces_nothing(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             base = ["--project", str(project)]
             self._cli(["trajectory", "--name", "once", "--step", "edit gate", "--step", "run tests", *base])
             self.assertEqual(self._cli(["induce", *base]), [])
     def test_privacy_rejects_secret_and_path(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             with self.assertRaises(ValueError):
                 self.mod.record_trajectory("leak", ["api_key=abcdefghijklmnop"], project=project)
             with self.assertRaises(ValueError):
                 self.mod.record_trajectory("path", ["read /home/owner/file"], project=project)
     def test_materialize_follows_eval_manifest(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             base = ["--project", str(project)]
             self._cli(["trajectory", "--name", "ship-a", "--step", "edit gate", "--step", "run tests", *base])

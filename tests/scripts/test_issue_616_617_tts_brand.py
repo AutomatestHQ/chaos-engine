@@ -1,12 +1,12 @@
 """#616 protected-name TTS gate and ASR provenance; #617 shipped brand pack."""
 from __future__ import annotations
+from tests.support import ROOT
 import hashlib
 import json
 import subprocess
 import sys
 from pathlib import Path
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "addons" / "design-qc" / "scripts"
 PACK = ROOT / "addons" / "design-qc" / "brand"
 DOCS = ROOT / "docs" / "brand"

@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
 """Table-driven unit tests for WS-CE-W1-ASK (#1063, #1065)."""
 from __future__ import annotations
+from tests.support import _TD, load_mod
 import io
 import json
 import subprocess
 import sys
-import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
-from tests.support.io_helpers import load_mod
 REPO=Path(__file__).resolve().parents[2]
 for _p in(str(REPO),str(REPO/"harness")):
  if _p not in sys.path:
@@ -43,7 +42,7 @@ class TestSkillAskWave1(unittest.TestCase):
     got=VS.check_skill_description_frontload(desc,wtu,"demo")
     self.assertEqual(len(got),want,got)
  def test_bom_smuggling_and_comments(self)->None:
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    root=Path(td)
    (root/"harness").mkdir()
    (root/"harness/identity.md").write_text("",encoding="utf-8")
@@ -71,7 +70,7 @@ encoding="utf-8",
     (sdir/"SKILL.md").write_text(f"---\nname: demo\ndescription: Use when testing.\n---\nx{ch}y\n",encoding="utf-8")
     self.assertTrue(any(code in h for h in VS.check_skill_content_smuggling(root)),code)
  def test_compute_skill_tree_sha256_crlf_and_symlink(self)->None:
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    t1,t2=Path(td)/"lf",Path(td)/"crlf"
    for base,eol in((t1,b"\n"),(t2,b"\r\n")):
     (base/".git").mkdir(parents=True)
@@ -87,7 +86,7 @@ encoding="utf-8",
    with self.assertRaises(ValueError):
     VS.compute_skill_tree_sha256(t1)
  def test_skill_eval_zero_pollution_and_gates(self)->None:
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    root=Path(td)
    queries=[
 {"id":f"p{i}","query":f"audit ci workflow pipeline {i}","should_trigger":True,
@@ -119,7 +118,7 @@ for i in range(12)
     self.assertEqual(skill_eval._score_tier2("audit ci",suite["catalog"],1,"http://127.0.0.1:18080/v1","m"),["ci-cd"])
  def test_artifact_qa_isolated_exit_strict(self)->None:
   script=REPO/"scripts/ci/artifact_qa.py"
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    d=Path(td)
    ok_sheet=(
 b"<worksheet>\n"

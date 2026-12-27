@@ -1,15 +1,13 @@
 """Guarded operations stay denied when they are not the literal shell argv."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root
 import json
 import os
 import shlex
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
 def _run(event: dict) -> subprocess.CompletedProcess[str]:
     protected = [item for item in os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS", "").split(os.pathsep) if item]
@@ -55,7 +53,7 @@ class GuardIndirectionTests(unittest.TestCase):
         nested = "await tools.exec_command({cmd:" + json.dumps(nested_cmd) + "});"
         self.assertNotIn("git reset --hard", nested)
         self.assert_denies({"hook_event_name": "PreToolUse", "session_id": "indirection", "tool_name": "functions.exec", "tool_input": {"input": nested}, })
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             script = Path(temporary) / "task.sh"
             script.write_text("git reset --hard\n", encoding="utf-8")
             self.assert_denies({"hook_event_name": "PreToolUse", "session_id": "indirection", "cwd": temporary, "tool_input": {"command": "bash " + shlex.quote(str(script))}, })
@@ -63,7 +61,7 @@ class GuardIndirectionTests(unittest.TestCase):
         for command in ('python3 -c "print(1)"', 'node -e "console.log(1)"', "python3 -m pytest -q", ):
             self.assert_allows({"hook_event_name": "PreToolUse", "session_id": "indirection-allow", "tool_input": {"command": command}, })
         self.assert_allows({"hook_event_name": "PreToolUse", "session_id": "indirection-allow", "tool_name": "functions.exec", "tool_input": {"input": 'await tools.exec_command({cmd:"echo hi"});'}, })
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             script = Path(temporary) / "task.sh"
             script.write_text("echo hi\n", encoding="utf-8")
             self.assert_allows({"hook_event_name": "PreToolUse", "session_id": "indirection-allow", "cwd": temporary, "tool_input": {"command": "bash " + shlex.quote(str(script))}, })

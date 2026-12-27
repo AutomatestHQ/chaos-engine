@@ -1,9 +1,9 @@
 """Wave 1 unit tests for AgentFinOps #1085, #1086, #1088."""
 from __future__ import annotations
+from tests.support import ROOT
 import hashlib, http.server, json, os, stat, subprocess, sys, threading, time
 from pathlib import Path
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
 ensure_import_path(ROOT); sys.path.insert(0, str(runtime_root(ROOT)))
 import chaoshub_sync as cs, learn_traces as lt, session_token_usage as stu, task_ledger as tl  # noqa: E402

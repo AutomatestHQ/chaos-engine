@@ -1,13 +1,9 @@
 """Latest Temurin with no binary for this platform yet falls back to the pinned runtime."""
+from tests.support import ROOT, load_mod
 import json
-import sys
 import urllib.error
-from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase, mock
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import manifest_path, runtime_root  # noqa: E402
 def load(): return load_mod('ce_deps_java', runtime_root(ROOT) / 'dependencies.py', register=False)
 def http(code):

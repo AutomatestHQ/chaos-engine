@@ -1,8 +1,7 @@
 """Clarity alignment for dedup, merge policy, hook honesty, and the 8 hook hosts."""
 from __future__ import annotations
+from tests.support import ROOT
 import sys
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, harness_root, references_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
 def _read(relative: str) -> str:

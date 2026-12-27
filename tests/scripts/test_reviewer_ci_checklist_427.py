@@ -3,10 +3,9 @@ The step list comes from the workflow YAML. A second hard-coded list would
 drift from the files the repository runs.
 """
 from __future__ import annotations
+from tests.support import ROOT
 import re
-from pathlib import Path
 import yaml
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, references_root  # noqa: E402
 ensure_import_path(ROOT)
 ROLES = references_root(ROOT) / "roles.md"

@@ -1,10 +1,8 @@
 """Advisory and below-bar evidence labels (#369). Same honesty fields."""
 from __future__ import annotations
+from tests.support import ROOT, runtime_root
 import sys
-from pathlib import Path
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import honesty  # noqa: E402
 def test_numeric_result_without_a_bar_must_say_advisory():

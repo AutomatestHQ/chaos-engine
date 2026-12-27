@@ -1,13 +1,11 @@
 """Trial-set qualification reads the outcome ledger. It does not run a model."""
 from __future__ import annotations
+from tests.support import ROOT, hooks_root, load_mod as load
 import io
 import json
 import sys
 from pathlib import Path
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root  # noqa: E402
-from tests.support.io_helpers import load_mod as load
 GATE = load("ce_delegation_qualify_374", hooks_root(ROOT) / "delegation_gate.py")
 BRIEF = "\n".join(
     [

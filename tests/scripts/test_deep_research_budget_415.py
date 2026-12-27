@@ -1,13 +1,9 @@
 """#415 deep-research per-track budget, slow breadth, and report stub."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, references_root, runtime_root
 import json
-import sys
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root, references_root  # noqa: E402
 def load_init():
  path = runtime_root(ROOT) / 'deep_research.py'; return load_mod('ce_deep_research_415', path)
 class DeepResearchBudget415Test(unittest.TestCase):
@@ -29,7 +25,7 @@ class DeepResearchBudget415Test(unittest.TestCase):
         self.assertNotIn("high-stakes", text)
     def test_init_writes_budget_breadth_and_report_stub(self):
         init = self.mod.init
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             out = Path(temporary) / "run"
             run = init("how do two sources disagree", out, 4)
             self.assertEqual(10, run["budget"])
@@ -47,7 +43,7 @@ class DeepResearchBudget415Test(unittest.TestCase):
             self.assertTrue(report.endswith("## Unresolved\n"))
     def test_breadth_outside_range_falls_back_and_slow_caps_at_three(self):
         init = self.mod.init
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             wide = init("q", root / "wide", 9)
             narrow = init("q", root / "narrow", 1)
@@ -60,7 +56,7 @@ class DeepResearchBudget415Test(unittest.TestCase):
             self.assertEqual(2, kept["breadth"])
             self.assertTrue(capped["slow"])
     def test_current_positional_call_still_accepted(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             out = Path(temporary) / "run"
             run = self.mod.init("token skills", out, 4)
             self.assertEqual("token skills", run["query"])

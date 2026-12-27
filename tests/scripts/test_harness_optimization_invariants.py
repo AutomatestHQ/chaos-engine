@@ -1,13 +1,9 @@
 """Always-loaded size, one-hop skill links, and merge-policy contradictions."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import json
 import re
 import sys
-from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts" / "ci"))
 from runtime.repo_layout import ensure_import_path, harness_root, manifest_path, references_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)

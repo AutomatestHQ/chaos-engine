@@ -1,10 +1,9 @@
 """One handoff object (#8054, #8032 R2, #8048 R5). Resume reads the receipt."""
 from __future__ import annotations
+from tests.support import ROOT, runtime_root
 import json
 import sys
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import handoff_receipt  # noqa: E402
 import task_ledger  # noqa: E402

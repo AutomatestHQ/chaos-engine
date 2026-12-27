@@ -19,14 +19,13 @@ install.sh
 - never delete .chaos-engine-state diagnostics on restore
 """
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 INSTALL_PS1 = ROOT / "install.ps1"
 INSTALL_SH = ROOT / "install.sh"
 CE_SURFACE_MARK = ".chaos-engine"
@@ -118,7 +117,7 @@ class PowerShellSnapshotBehaviorTest(unittest.TestCase):
  def test_scoped_snapshot_and_state_preserved(self):
   ps1 = _read(INSTALL_PS1)
   block = _extract_ps1_block(ps1, "# #627 scoped CE surface snapshot", "function Install-ChaosEngineFromBundle")
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    proj = Path(td) / "proj"
    (proj / ".chaos-engine" / "harness").mkdir(parents=True)
    snap = Path(td) / "snap"
@@ -211,7 +210,7 @@ class ShellSnapshotBehaviorTest(unittest.TestCase):
   cls.snap_body = _extract_sh_python(sh, "snapshot_project_bytes")
   cls.restore_body = _extract_sh_python(sh, "restore_project_bytes")
  def test_scoped_snapshot_and_state_preserved(self):
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    proj = Path(td) / "proj"
    (proj / ".chaos-engine" / "harness").mkdir(parents=True)
    snap = Path(td) / "snap"

@@ -1,11 +1,7 @@
 """P0 ce_brief locator-only builder (#6067)."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, load_path_mod as load, runtime_root
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
-from tests.support.io_helpers import load_path_mod as load
 class CeBriefTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

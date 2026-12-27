@@ -1,13 +1,9 @@
 """Project .agents marketplace ownership collision rewrites our plugin paths (#421)."""
 from __future__ import annotations
+from tests.support import ROOT, load_path_nr as load, runtime_root
 import json
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 class AgentsCollision421Tests(unittest.TestCase):
     def test_agents_collision_rewrites_chaos_plugin_sources(self):
         module = load(HOSTS, "chaos_engine_agents_collision_421")

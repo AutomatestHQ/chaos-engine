@@ -1,6 +1,6 @@
+from tests.support import _TD
 import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -14,7 +14,7 @@ from scripts.ci import assemble_chaos_engine_plugin as asm
 class PluginManifestParityTests(unittest.TestCase):
     def test_six_manifest_multi_host_parity_and_mcp_server_json(self) -> None:
         version = asm.engine_version(ROOT)
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             pkg = Path(tmp) / "chaos-engine"
             asm.assemble(ROOT, pkg)
             errors = asm.validate_assembled_manifests(pkg, version)

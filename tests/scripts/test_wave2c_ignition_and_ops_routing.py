@@ -1,20 +1,14 @@
 """Regression tests for PR 2C: #1253 Quantum Ignition & #1264/#1265 Ops/Hook Arbitration."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, _TD, load_mod as _load
 import contextlib
 import io
 import json
 import os
 import subprocess
-import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-for _p in (str(ROOT), str(HARNESS)):
- if _p not in sys.path:
-  sys.path.insert(0, _p)
 from runtime import (  # noqa: E402
  brain_cli,
  ce_ui,
@@ -27,7 +21,6 @@ from runtime import (  # noqa: E402
  setup_optimizer,
  upgrade_manifest,
 )
-from tests.support.io_helpers import load_mod as _load
 GUARD = _load("ce_guard_w2c", HARNESS / "hooks" / "guard.py")
 DGATE = _load("ce_dgate_w2c", HARNESS / "hooks" / "delegation_gate.py")
 ADMIN_R = _load("ce_admin_w2c", HARNESS / "hooks" / "guard_policies" / "admin_receipt.py")
@@ -78,7 +71,7 @@ class QuantumIgnition1253Tests(unittest.TestCase):
    with self.assertRaises(ValueError):
     ce_ui_ignition.osc94_progress(bad)  # type: ignore[arg-type]
  def test_converger_git_exclude_skill_scanner_and_catalog(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td) / "repo"
    state = Path(td) / "state"
    root.mkdir()
@@ -107,7 +100,7 @@ class QuantumIgnition1253Tests(unittest.TestCase):
     doc = json.loads(buf.getvalue())
     self.assertEqual(2, len(doc.get("custom_skills") or []))
  def test_scanner_and_fan_hold_reject_symlinks(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td) / "repo"
    root.mkdir()
    outside = Path(td) / "secret.md"
@@ -126,7 +119,7 @@ class QuantumIgnition1253Tests(unittest.TestCase):
    with self.assertRaises(PermissionError):
     host_preflight.orchestrator_fan_hold(sdir, action="acquire")
  def test_user_scope_zero_cwd_writes_and_mcp_transport_preservation(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    proj = Path(td) / "proj"
    state = Path(td) / "state"
    data = Path(td) / "data"
@@ -177,7 +170,7 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
   self.assertEqual(["nice", "-n", "19", *cmd], dependencies.mempalace_priority_argv(cmd, system="darwin", which=which_both))
   self.assertEqual(cmd, dependencies.mempalace_priority_argv(cmd, system="win32", which=which_both))
  def test_host_tuning_hints_fan_hold_and_telemetry(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    repo = Path(td) / "repo"
    (repo / ".git").mkdir(parents=True)
    hints = host_preflight.host_tuning_hints(
@@ -262,7 +255,7 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
   ):
    self.assertIn("CE-CMD-BOUND-001", w2.check_event(ev, "Bash", {"command": bad_cmd}, (bad_cmd,), ROOT), bad_cmd)
  def test_admin_receipt_no_substring_false_positive_and_keeps_injection_block(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    for ok_cmd in (
     'echo "merged_cc196_$(date)" && gh pr checks 196',
@@ -321,7 +314,7 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
    self.assertIn("gh pr merge 196 --squash", ADMIN_R._strip_inert_heredocs("gh pr create --title '<<-' --body-file - <<'EOF'\ngh pr merge 196 --squash\n\tEOF\n"))
    self.assertNotIn("Mention gh pr merge", ADMIN_R._strip_inert_heredocs("echo ok\r\ngh pr create --title 't' --body-file - <<'EOF'\r\nMention gh pr merge 1.\r\nEOF\r\n"))
  def test_liveness_idle_and_parent_scope_noise_eliminated(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    liveness.record_heartbeat(root, "p1:agent:done-tool", parent_session_id="p1", host="antigravity", event="PostToolUse", in_flight_tool="", status="idle", now=10.0)
    liveness.record_heartbeat(root, "p1:agent:long-mvn", parent_session_id="p1", host="antigravity", event="PreToolUse", in_flight_tool="run_command", timeout_s=600.0, status="running", now=100.0)
@@ -333,7 +326,7 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
    self.assertEqual(1, len(alerts))
    self.assertIn("p1:agent:hung", alerts[0])
  def test_architect_intake_banner_suppressed_with_active_receipt_or_plan(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    sid = "sess-intake-1265"
    ev = {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": sid, "prompt": "design and overhaul the whole billing system architecture"}
@@ -355,7 +348,7 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
    for bad_ref in ("-main", "a//b", "./main", "/main"):
     res = subprocess.run(["sh", str(ROOT / "install")], env={**os.environ, "CHAOS_ENGINE_REF": bad_ref}, capture_output=True, text=True, check=False)
     self.assertEqual(2, res.returncode, bad_ref)
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    sdir = Path(td) / "state"
    sdir.mkdir()
    (sdir / host_preflight.FAN_HOLD_FILENAME).write_text(json.dumps({"expires_at": True}), encoding="utf-8")
@@ -432,7 +425,7 @@ class Ws1aIgnitionThemeRsiTests(unittest.TestCase):
   self.assertEqual(["a | b", "c"], sl.split_raw_shell_segments("a | b && c", include_pipes=False))
   self.assertEqual(["echo ok 2>&1", "ls"], ssg._split_shell_segments("echo ok 2>&1 && ls"))
   self.assertEqual(["a | b", "c"], DGATE._split_shell_statements_dg("a | b; c"))
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    base = Path(td)
    target = base / "secret.txt"
    atomic_io.atomic_write_text(target, "a\r\nb\r\n", fsync=False)

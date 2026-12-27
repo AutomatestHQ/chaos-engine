@@ -1,17 +1,14 @@
 """Issue 541 remainder: git -C push predicate, generated bundle, budget, known-red, pointers."""
 from __future__ import annotations
+from tests.support import ROOT, hooks_root, runtime_root
 import json
 import os
 import subprocess
-import sys
 import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
-from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 GUARD = hooks_root(ROOT) / "guard.py"
 NODE = ("tests/scripts/test_chaos_engine_bootstrap.py::ChaosEngineBootstrapTest::" "test_public_default_path_installs_healthy_hosts_and_local_tools")
 TEST_NAME = "test_public_default_path_installs_healthy_hosts_and_local_tools"

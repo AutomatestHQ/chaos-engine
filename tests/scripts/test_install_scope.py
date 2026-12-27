@@ -1,18 +1,14 @@
 """Opt-in user scope (#115)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, runtime_root
 import json
 import os
 import stat
 import subprocess
 import sys
-import tempfile
-from tests.support.io_helpers import load_mod
-_TD=tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root # noqa: E402
 def _load(name: str, path: Path): return load_mod(name, path)
 LAYER=_load("user_layer_runtime",runtime_root(ROOT)/"user_layer.py")
 STORES=_load("user_layer_stores",runtime_root(ROOT)/"stores.py")
@@ -161,7 +157,7 @@ check=False,
  def test_stale_user_hooks_are_replaced_and_old_payloads_pruned(self):
   E='utf-8'
   C=LAYER._is_ce_user_command
-  with tempfile.TemporaryDirectory()as d:
+  with _TD()as d:
    w,r=(Path(d),Path(d)/'home')
    o=f'{sys.executable} /tmp/old/launch.py claude PreToolUse --layer user'
    i='echo keep-me'

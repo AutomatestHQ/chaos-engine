@@ -1,5 +1,6 @@
 """Issue 448: opt-in hook daemon, idle cutoff, and the safe Read fast path."""
 from __future__ import annotations
+from tests.support import ROOT, hooks_root
 import os
 import statistics
 import subprocess
@@ -7,9 +8,6 @@ import sys
 import threading
 import time
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import hooks_root  # noqa: E402
 from hooks.fast_path import safe_read  # noqa: E402
 from hooks.hook_daemon import Worker, ask, idle_expired, serve  # noqa: E402
 def test_idle_cutoff_uses_the_clock() -> None:

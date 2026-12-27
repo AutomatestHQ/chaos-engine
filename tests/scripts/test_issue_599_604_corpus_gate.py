@@ -1,13 +1,8 @@
 """Corpus helper and thin-router content-pin gate (#599, #604)."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, load_mod
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-if str(HARNESS) not in sys.path:
-    sys.path.insert(0, str(HARNESS))
 from runtime.repo_layout import (  # noqa: E402
     execution_workflows_corpus,
     reference_corpus,

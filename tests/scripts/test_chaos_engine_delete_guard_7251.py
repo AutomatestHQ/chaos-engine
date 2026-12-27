@@ -1,5 +1,6 @@
 """#7251: the delete guard refuses deletes of work that exists nowhere else."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_nr as load
 _K0='Path(t).unlink(missing_ok=True)'
 _K1='.chaos-engine-state'
 _K2='computed command head'
@@ -16,7 +17,6 @@ import subprocess # nosec B404 - fixed git argv in temp fixtures.
 from pathlib import Path
 from unittest import mock
 GIT=shutil.which("git") or "git"
-ROOT=Path(__file__).resolve().parents[2]
 for _p in (ROOT/"harness",ROOT):
  if (_p.is_dir() or _p==ROOT) and str(_p) not in sys.path:
   sys.path.insert(0,str(_p))
@@ -31,8 +31,6 @@ def _module_text(path:Path)->str:
  parts=path.parent/f"{path.stem}_parts"
  extra=sorted((path.parent/"guard_policies").glob("*.py")) if path.stem=="guard" and (path.parent/"guard_policies").is_dir() else []
  return "".join([_r(path),*(_r(item) for item in (sorted(parts.glob("*.py")) if parts.is_dir() else ())),*(_r(item) for item in extra)])
-from tests.support.io_helpers import load_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 GUARD=G=load("chaos_engine_delete_guard_7251",runtime_root(CORE)/"delete_guard.py")
 def git(cwd:Path,*argv:str)->None:
  _run_git("-C",str(cwd),"-c","user.name=t","-c","user.email=t@example.invalid","-c","commit.gpgsign=false",*argv)
@@ -766,7 +764,7 @@ class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
   self._hit(("CMD=rm; $CMD file",),_K2,"matched `","$CMD")
   hook=hooks_root(ROOT)/"guard.py"
   for state,expect in (("live",True),("done",False),("stopped",False),(None,False)):
-   with tempfile.TemporaryDirectory() as tmp:
+   with _TD() as tmp:
     cwd=Path(tmp)
     if state:
      d=cwd/_K1/"jobs"/"emulator";d.mkdir(parents=True)
@@ -786,7 +784,7 @@ class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
  def test_237_self_cleanup_and_fd_redirection_boundary(self):
   from runtime import worktree_overlay as wo
   from rules.operation_boundary_pkg import parser,policy
-  with tempfile.TemporaryDirectory() as raw:
+  with _TD() as raw:
    primary=_origin_repo(Path(raw),"repo",{"README.md":"base\n"})
    for rel,body in ((".chaos-engine/skills/chaos-engine/SKILL.md","# CE\n"),(".chaos-engine/VERSION","1.20261206.15\n"),(".grok/rules/companions.md","# companions\n"),(".claude/skills/chaos-engine/SKILL.md","# claude\n"),(".agents/skills/chaos-engine/SKILL.md","# agents\n")):
     t=primary/rel;t.parent.mkdir(parents=True,exist_ok=True);_w(t,body)
@@ -936,7 +934,7 @@ class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
   self._hit((f"gh issue create --title 't' --body-file - <<EOF\n`rm -rf {p}; echo 'unclosed`\nEOF\n",f"gh issue create --title 'unclosed --body-file - <<EOF\n`rm -rf {p}`\nEOF\n",f"gh issue create --title 'unclosed --body-file - <<EOF\n$(rm -rf {p}\nEOF\n"),"unparsable delete")
 class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
  def test_merged_worktree_with_gitignored_caches_allows_force_remove_while_dirty_or_unmerged_blocks(self):
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    primary=_origin_repo(Path(td),"primary",{".gitignore":"target/\n.pytest_cache/\nnode_modules\n","README.md":"hi\n"},sym_head=True)
    wt=Path(td)/"wt-merged";_wt_add(primary,"feat/done",wt,"main")
    (wt/"target"/"classes").mkdir(parents=True);(wt/"target"/"classes"/"A.class").write_bytes(b"cafe")
@@ -1151,7 +1149,7 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    os.utime(fake_lock,(old,old))
    self.assertNotEqual("",G.path_reason(fake_lock,repo),"outside-git fake .git/index.lock")
  def test_strict_noexec_and_wrapper_option_values_1347(self)->None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    base=Path(td)
    inst=base/"install"
    _w(inst,'#!/bin/sh\nrm -rf "$ce_stage"\n')

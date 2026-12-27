@@ -1,5 +1,6 @@
 """CE-SC12 supply-chain lint regression tests (#1166 #1167 #1169 #1172-#1177 #1179 #1180)."""
 from __future__ import annotations
+from tests.support import _TD
 import json, sys, tempfile, unittest
 from pathlib import Path
 
@@ -77,7 +78,7 @@ class TestCeSc12(unittest.TestCase):
         self.assertEqual(ids("mcp.json", json.dumps(good)), set())
 
     def test_mit_gpl_cross_import(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             (root / "gpl_mod.py").write_text("# SPDX-License-Identifier: GPL-3.0\nVALUE = 1\n", encoding="utf-8")
             (root / "mit_mod.py").write_text("# SPDX-License-Identifier: MIT\nimport gpl_mod\n", encoding="utf-8")
@@ -89,7 +90,7 @@ class TestCeSc12(unittest.TestCase):
         self.assertEqual(ids("LICENSE", "MIT License\n\nPermission is hereby granted, free of charge...\n"), set())
 
     def test_cli_scans_tree_and_budget_unchanged(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             (root / "ok.py").write_text("x = 1\n", encoding="utf-8")
             self.assertEqual(sc12.main([str(root)]), 0)

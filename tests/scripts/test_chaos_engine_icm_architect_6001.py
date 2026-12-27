@@ -1,20 +1,14 @@
 """ICM Architect companion integration (#6001)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, installer_entry, load_path_mod as load, references_root, runtime_root, skills_root
 import json
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 import sys
 if str(ROOT / 'harness') not in sys.path:
     sys.path.insert(0, str(ROOT / 'harness'))
 from runtime.repo_layout import vendor_root  # noqa: E402
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import hooks_root, installer_entry, references_root, runtime_root, skills_root  # noqa: E402
 VENDOR = vendor_root(ROOT) / "icm-architect"
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 class IcmArchitectVendorTests(unittest.TestCase):
     def test_pin_and_skill_layout(self):
         pin = json.loads((VENDOR / "PIN.json").read_text(encoding="utf-8"))
@@ -41,7 +35,7 @@ class IcmArchitectHostsTests(unittest.TestCase):
         self.assertIn(self.hosts.ICM_ARCHITECT_PLUGIN_NAME, self.hosts.ADVISORY_COMPANION_PLUGIN_NAMES, )
         self.assertNotIn(self.hosts.ICM_ARCHITECT_PLUGIN_NAME, self.hosts.INTENSITY_COMPANION_PLUGIN_NAMES, )
     def test_rematerialize_icm_architect(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp)
             result = self.hosts.rematerialize_companions(project, names=(self.hosts.ICM_ARCHITECT_PLUGIN_NAME,))
             self.assertEqual(result["status"], "healthy")
@@ -68,7 +62,7 @@ class IcmArchitectLifecycleTests(unittest.TestCase):
     def test_advisory_not_required_intensity(self):
         self.assertEqual(self.life.COMPANION_NAMES, ("caveman", "ponytail"))
         self.assertEqual(self.life.ADVISORY_COMPANION_NAMES, ("icm-architect",))
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             skill = root / "plugins/icm-architect/skills/icm-architect/SKILL.md"
             skill.parent.mkdir(parents=True)

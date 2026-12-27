@@ -1,17 +1,15 @@
 """#8041-#8044: open-PR advisory recognizes -R, pages past 30, and loud-fails bad UTF-8."""
 from __future__ import annotations
+from tests.support import _TD, load_path_nr as load
 import json
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, hooks_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 def _stamp_entry(root: Path, session_id: str) -> None:
     gate = getattr(_stamp_entry, "mod", None)
     if gate is None:
@@ -42,14 +40,14 @@ class OpenPrAdvisoryTests(unittest.TestCase):
             limit = int(argv[argv.index("--limit") + 1])
             page = rows if limit >= 31 else rows[:30]
             return subprocess.CompletedProcess(argv, 0, json.dumps(page), "")
-        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(self.guard, "_which", return_value="gh"), mock.patch.object(self.guard.subprocess, "run", side_effect=fake_run) as ran:
+        with _TD() as temporary, mock.patch.object(self.guard, "_which", return_value="gh"), mock.patch.object(self.guard.subprocess, "run", side_effect=fake_run) as ran:
             numbers = self.guard._open_pr_numbers(Path(temporary))
         self.assertEqual(31, len(numbers or []))
         self.assertNotEqual(30, len(numbers or []))
         limit_used = int(ran.call_args.args[0][ran.call_args.args[0].index("--limit") + 1])
         self.assertGreater(limit_used, 30)
     def test_non_utf8_config_exits_without_a_decision_block(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             config = root / "chaos-engine" / "hooks" / "open-pr-advisory.json"
             config.parent.mkdir(parents=True)
@@ -69,7 +67,7 @@ class OpenPrAdvisoryTests(unittest.TestCase):
         self.assertNotIn('"decision":"block"', stdout.getvalue())
         self.assertIn("open-pr-advisory.json", stderr.getvalue())
     def test_default_cap_is_one_stream_until_config_sets_streams(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             cap, problem = self.guard._open_pr_cap(root)
             self.assertEqual("", problem)

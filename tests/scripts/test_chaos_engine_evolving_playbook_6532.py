@@ -1,14 +1,12 @@
 """#6532: evolving playbook helpful/harmful counters, deltas, entry-stamp verify."""
 from __future__ import annotations
+from tests.support import installer_entry, load_path_nr as load, references_root, runtime_root
 import pathlib
 import tempfile
 _TD = tempfile.TemporaryDirectory
 import time
 import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-from runtime.repo_layout import installer_entry, references_root, runtime_root  # noqa: E402
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 class EvolvingPlaybookTest(unittest.TestCase):
  @classmethod
  def setUpClass(cls):

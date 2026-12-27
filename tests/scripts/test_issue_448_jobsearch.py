@@ -1,7 +1,6 @@
 """Issue 448: job-search is one skill and one abstraction check."""
 from __future__ import annotations
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
+from tests.support import ROOT
 ADDON = ROOT / "addons" / "job-search"
 def test_job_search_has_one_skill_md() -> None:
     skills = sorted(path.relative_to(ADDON).as_posix() for path in ADDON.rglob("SKILL.md"))

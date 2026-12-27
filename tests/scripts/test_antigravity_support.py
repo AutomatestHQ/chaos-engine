@@ -1,5 +1,6 @@
 """Antigravity (agy) hook schema, runtime protocol, installer, user layer, and doctor tests."""
 from __future__ import annotations
+from tests.support import ROOT
 import base64
 import hashlib
 import json
@@ -12,9 +13,6 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root, installer_entry, references_root, rules_root, runtime_root  # noqa: E402
 _TD = tempfile.TemporaryDirectory
 _AGY = "antigravity"

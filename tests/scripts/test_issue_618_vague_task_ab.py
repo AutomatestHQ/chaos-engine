@@ -1,14 +1,12 @@
 """Issue #618: vague-task pilot rig is reproducible from the tree."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod as _load
 import csv
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 EXP = ROOT / "evals" / "experiments" / "vague-task-ab"
-from tests.support.io_helpers import load_mod as _load
 class VagueTaskAbTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
@@ -23,7 +21,7 @@ class VagueTaskAbTests(unittest.TestCase):
   import hashlib
   self.assertNotEqual(hashlib.sha256(flipped).hexdigest(), hashes["live"]["hidden/acceptance_cases.json"])
  def test_dry_run_csv_matches_schema(self):
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    dest = Path(tmp) / "results.csv"
    proc = subprocess.run([sys.executable, str(EXP / "analyze.py"), "--dry-run", "--output", str(dest)], cwd=EXP, check=False, capture_output=True, text=True, )
    self.assertEqual(proc.returncode, 0, proc.stderr)

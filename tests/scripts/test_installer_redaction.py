@@ -1,6 +1,6 @@
 """#130: fail-closed installer redaction and the ask-before-upstream prompt."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, installer_entry
 import io
 import json
 import os
@@ -9,13 +9,6 @@ import unittest
 import unittest.mock
 import urllib.parse
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
- sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry  # noqa: E402
 from harness.hooks._part_loader import load_module as _load
 BOOTSTRAP = _load("chaos_engine_bootstrap_redact", installer_entry(ROOT, "bootstrap.py"))
 ASK = "Ask the user before opening or updating an upstream issue or PR, or pushing."

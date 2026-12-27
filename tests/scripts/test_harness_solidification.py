@@ -1,13 +1,11 @@
 """Regression checks for issue #844 harness solidification."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod as _load
 import json
 import re
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from tests.support.io_helpers import load_mod as _load
 class HarnessSolidificationTests(unittest.TestCase):
  def test_ten_host_parity_symmetry(self) -> None:
   agb = json.loads((ROOT / "scripts/ci/agent_guidance_budget.json").read_text(encoding="utf-8"))
@@ -45,7 +43,7 @@ class HarnessSolidificationTests(unittest.TestCase):
   self.assertIn("brain catalog", router)
   self.assertIn("harness-index.json", route_table)
   self.assertLessEqual(len(route_table.encode("utf-8")), 600)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    hcopy = Path(tmp) / "harness"
    (hcopy / "skills/chaos-engine").mkdir(parents=True)
    (hcopy / "references").mkdir(parents=True)

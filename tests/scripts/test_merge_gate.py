@@ -1,5 +1,6 @@
 """gh pr merge waits for successful checks and resolved review threads."""
 from __future__ import annotations
+from tests.support import ROOT, _mk, _rt, _wt  # noqa: E402
 import io
 import json as _json
 import os
@@ -9,11 +10,9 @@ import unittest
 import unittest.mock as mock
 from contextlib import redirect_stdout
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, hooks_root, references_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
 from tests.scripts.ce_installed_fixture import load_module  # noqa: E402
-from tests.support.io_helpers import _mk, _rt, _wt  # noqa: E402
 _OFFLINE_NAME = "Offline structure and syntax checks"
 _INST_WF = "installer-contract"
 _UBU_UPG = "ubuntu-latest upgrade empty"

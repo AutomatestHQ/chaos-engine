@@ -1,5 +1,6 @@
 """Immutable ChaosEngine dependency-generation tests (#5299)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, _TDP, _mk, _rt, _wt # noqa: E402
 from contextlib import contextmanager
 _K0='specificationSha256'
 _K1='load_dependency_controller'
@@ -20,15 +21,8 @@ import unittest.mock as mock
 from datetime import datetime,timezone
 from pathlib import Path
 from types import SimpleNamespace
-ROOT=Path(__file__).resolve().parents[2]
-_HARNESS=ROOT/"harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
- sys.path.insert(0,str(_HARNESS))
-if str(ROOT) not in sys.path:
- sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import hooks_root,installer_entry,manifest_path,runtime_root,tool_entry # noqa: E402
 from tests.scripts.ce_installed_fixture import load_unregistered # noqa: E402
-from tests.support.io_helpers import _TD,_TDP,_mk,_rt,_wt # noqa: E402
 CONTROLLER=runtime_root(ROOT)/"dependencies.py"
 TOOL=tool_entry(ROOT)
 INSTALLER=installer_entry(ROOT,"install.py")

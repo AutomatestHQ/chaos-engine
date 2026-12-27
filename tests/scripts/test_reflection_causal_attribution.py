@@ -1,15 +1,10 @@
 """Unit tests for Slice 1: commit-invariant causal signatures, fault-side attribution & self-patch guard."""
 from __future__ import annotations
+from tests.support import ROOT
 import os
-import sys
 import tempfile
 import unittest
 import uuid
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-if str(HARNESS) not in sys.path:
-  sys.path.insert(0, str(HARNESS))
 from hooks import reflection  # noqa: E402
 OLD = "tests/scripts/test_old.py"
 HYG = "scripts/ci/check_repo_hygiene.py"

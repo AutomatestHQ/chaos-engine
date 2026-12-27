@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from pathlib import Path
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
+from tests.support import ROOT, _TD  # noqa: E402
 from scripts.ci import validate_chaos_engine_readme as readme_owner
 from tests.scripts.test_validate_chaos_engine_readme import _copy_repo
-ROOT = Path(__file__).resolve().parents[2]
 AGGREGATE = ROOT / "docs/evidence/decision-quality-calibration.aggregate.json"
 class DecisionQualityReadmeEvidenceTest(unittest.TestCase):
     def test_renderer_uses_aggregate_values_without_zero_filling_unavailable(self):
@@ -33,7 +33,7 @@ class DecisionQualityReadmeEvidenceTest(unittest.TestCase):
         write_generated = getattr(readme_owner, "write_generated", None)
         self.assertTrue(callable(write_generated))
         self.assertEqual([], readme_owner.validate(ROOT))
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _copy_repo(root)
             readme = root / "docs/source-inventory.md"
@@ -62,7 +62,7 @@ class DecisionQualityReadmeEvidenceTest(unittest.TestCase):
             nested_name = Path(nested_tmp).name
             self.assertTrue(root_name.startswith("tmp"), root_name)
             self.assertTrue(nested_name.startswith("tmp"), nested_name)
-            with tempfile.TemporaryDirectory() as temporary:
+            with _TD() as temporary:
                 root = Path(temporary)
                 _copy_repo(root)
                 self.assertTrue((root / "tests" / nested_name).is_dir(), nested_name)

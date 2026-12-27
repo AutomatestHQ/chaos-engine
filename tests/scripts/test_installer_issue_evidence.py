@@ -1,28 +1,19 @@
 """Filed installer issues carry the redacted evidence. TLS retries the OS store."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, _TD, installer_entry, load_mod
 import io
 import json
 import ssl
-import tempfile
 import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
 from unittest import mock
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
-    sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry  # noqa: E402
 def _load(): return load_mod('bootstrap_issue_evidence', installer_entry(ROOT, 'bootstrap.py'), register=False)
 class IssueEvidenceTest(unittest.TestCase):
     def test_markdown_contains_the_full_redacted_trace(self):
         module = _load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             state = project / ".chaos-engine-state"
             state.mkdir(parents=True)

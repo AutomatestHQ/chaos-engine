@@ -1,5 +1,6 @@
 """Install-verify health vs host-environment advisory (#5699)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as load
 import json
 import os
 import shutil
@@ -8,7 +9,6 @@ import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path,installer_entry,runtime_root # noqa: E402
 ensure_import_path(ROOT)
 SOURCE=ROOT
@@ -36,7 +36,6 @@ def tearDownModule()->None: # noqa: N802
   _HERMETIC_ENV.stop()
  if _HERMETIC_TMP is not None:
   _HERMETIC_TMP.cleanup()
-from tests.support.io_helpers import load_path_mod as load
 INSTALL=load(installer_entry(SOURCE,"install.py"),"ce_install_verify_5699")
 POLICY=load(runtime_root(SOURCE)/"mcp_policy.py","ce_mcp_policy_5699")
 BOOTSTRAP=load(installer_entry(SOURCE,"bootstrap.py"),"ce_bootstrap_5699")
@@ -80,7 +79,7 @@ hosts,"grok_runtime_status",return_value={"status":"not-detected"}
 ),mock.patch.object(INSTALL,"load_installed_controller",side_effect=lambda root,name:(hosts if name=="hosts" else original_load(root,name)),):
    return INSTALL.doctor_with_dependencies(project,verify_clients=False)
  def test_portable_verify_ignores_user_mcp_aliases_and_nonowned_hook_probe(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    project=root/"consumer"
    home=root/"home"
@@ -121,7 +120,7 @@ hosts,"grok_runtime_status",return_value={"status":"not-detected"}
   self.assertTrue(BOOTSTRAP._required_install_unhealthy(missing_hook))
   self.assertTrue(BOOTSTRAP._required_install_unhealthy(missing_mcp))
  def test_project_level_github_mcp_is_left_unchanged_and_does_not_fail_doctor(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)
    (project/".mcp.json").write_text(json.dumps({"mcpServers":{"github":{"command":"npx"},"github-gh":{"command":"npx"},"maven-tools-mcp":{"command":"java"},}}),encoding="utf-8",)
    self.assertIsNone(POLICY.project_mcp_policy_error(project))
@@ -132,7 +131,7 @@ hosts,"grok_runtime_status",return_value={"status":"not-detected"}
    self.assertEqual("healthy",doctor["status"])
    self.assertFalse(BOOTSTRAP._required_install_unhealthy(doctor))
  def test_grok_untrusted_probe_is_sync_advisory_when_hosts_verify_healthy(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    project=root/"consumer"
    home=root/"home"
@@ -162,7 +161,7 @@ hosts,"grok_runtime_status",return_value=advisory
    self.assertFalse(BOOTSTRAP._required_install_unhealthy(doctor))
  def test_5703_installer_python_fallback_prevents_managed_python_missing(self):
   self.assertEqual(Path(sys.executable).resolve(),INSTALL.resolve_managed_python(None,None,windows=True))
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)/"consumer"
    project.mkdir()
    self._install_portable(project)

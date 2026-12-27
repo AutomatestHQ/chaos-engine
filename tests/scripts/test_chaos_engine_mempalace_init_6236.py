@@ -1,5 +1,6 @@
 """Test."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod, runtime_root
 import os
 import shutil
 import subprocess # nosec B404 - git init on a temp fixture.
@@ -8,11 +9,8 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 import sys
-from tests.support.io_helpers import load_mod
 sys.path.insert(0,str(Path(__file__).resolve().parents[2])) # noqa: E402 - self-locating under python3 -I (#7197)
 from tests.scripts.test_chaos_engine_installer import(MODULE,REAL_REPAIR_COMPONENT,SOURCE,AccountDependencyController,)
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root # noqa: E402
 PALACE=".chaos-engine-state/mempalace"
 def load_hosts(): return load_mod('ce_hosts_6236', runtime_root(SOURCE) / 'hosts.py', register=False)
 class MemPalaceInitializationTest(unittest.TestCase):

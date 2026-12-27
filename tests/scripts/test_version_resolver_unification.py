@@ -1,20 +1,17 @@
 """Issue 579: one commit-version resolver and an auth-aware GitHub walk."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, _TD, installer_entry
 import io
 import json
 import os
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT=Path(__file__).resolve().parents[2]
-HARNESS=ROOT/"harness"
 if str(HARNESS)not in sys.path:
  sys.path.insert(0,str(HARNESS))
 if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
-from runtime.repo_layout import installer_entry # noqa: E402
 from runtime.version_resolver import( # noqa: E402
 format_display_version,
 resolve_version,
@@ -37,7 +34,7 @@ class _Response:
   return self._raw
 class PrecedenceTest(unittest.TestCase):
  def test_five_tiers_and_offline_label(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    (root/"VERSION").write_text("1.20261129.26\n",encoding="utf-8")
    env={"CHAOS_ENGINE_OFFLINE":"1"}
@@ -57,7 +54,7 @@ class PrecedenceTest(unittest.TestCase):
    self.assertEqual("override",override.source)
    self.assertEqual("1.20261205.4",override.version)
  def test_remote_sits_above_the_static_pin(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    (root/"VERSION").write_text("1.20261129.26\n",encoding="utf-8")
    def fetcher(request,timeout=None):
@@ -118,7 +115,7 @@ class RemoteWalkTest(unittest.TestCase):
 class CeVersionReadTest(unittest.TestCase):
  def test_read_prefers_manifest_over_stale_version_file(self):
   ce_version=_load("ce_version_579",ROOT/"scripts"/"ci"/"ce_version.py")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    (root/"VERSION").write_text("1.20261129.26\n",encoding="utf-8")
    (root/"manifest.json").write_text(json.dumps({"source":{"version":"1.20261202.7"}}),encoding="utf-8",)

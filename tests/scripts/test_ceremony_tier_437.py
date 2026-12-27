@@ -1,5 +1,6 @@
 """Ceremony tier, compact small entry, guards, memory template, and the small reviewer."""
 from __future__ import annotations
+from tests.support import ROOT, load_nr as _load
 import json
 import os
 import subprocess
@@ -8,10 +9,7 @@ import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, rules_root, runtime_root, skills_root, tool_entry  # noqa: E402
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 TIER = _load("ce_ceremony_tier_437", runtime_root(ROOT) / "ceremony_tier.py")
 TOOL = _load("ce_tool_437", tool_entry(ROOT))
 GATE = _load("ce_delegation_gate_437", hooks_root(ROOT) / "delegation_gate.py")

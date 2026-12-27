@@ -1,10 +1,9 @@
 """Test-design gates, traceability, generated rules, and stale paths (#71)."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import json
 import sys
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import (  # noqa: E402
     evals_experiments_root,
     execution_workflows_corpus,

@@ -1,17 +1,13 @@
 """Regressions for cross-OS / cross-provider shared-brain and user-overlay fixes."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT
 import json
 import os
-import sys
 import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-if str(HARNESS) not in sys.path:
-  sys.path.insert(0, str(HARNESS))
 from hooks import lifecycle, retrieve_justification  # noqa: E402
 from runtime import (  # noqa: E402
   brain_bridge,

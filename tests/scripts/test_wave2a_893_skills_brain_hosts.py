@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 import pytest
-from tests.support.io_helpers import load_mod
+from tests.support import load_mod
 REPO = Path(__file__).resolve().parents[2]
 HARNESS = REPO / "harness"
 if str(HARNESS) not in sys.path:

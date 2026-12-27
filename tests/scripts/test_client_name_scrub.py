@@ -1,11 +1,10 @@
 """Client-name scrub gate (synthetic placeholders only — no real client markers)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import ast
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import execution_workflows_corpus, references_root, runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import client_name_scrub  # noqa: E402
@@ -13,14 +12,14 @@ PLACEHOLDER = "AcmeClientX"
 PLACEHOLDER_ALT = "ZephyrEngagement9"
 class LoadDenylistTest(unittest.TestCase):
  def test_empty_when_unconfigured(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    self.assertEqual((), client_name_scrub.load_denylist(Path(tmp), environ={}))
  def test_env_tokens(self) -> None:
   env = {client_name_scrub.ENV_KEY: f"{PLACEHOLDER}, {PLACEHOLDER_ALT}"}
   tokens = client_name_scrub.load_denylist(Path("/"), environ=env)
   self.assertEqual(tokens, (PLACEHOLDER, PLACEHOLDER_ALT))
  def test_state_file_tokens(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    path = root / client_name_scrub.STATE_REL
    path.parent.mkdir(parents=True)
@@ -110,7 +109,7 @@ class LessonAndWiringTest(unittest.TestCase):
   self.assertIn("client_name_scrub_failures", calls, "removing client_name_scrub_failures wiring from overlay_pre_push must fail this test", )
  def test_overlay_helper_skips_when_unconfigured(self) -> None:
   from scripts.ci import overlay_pre_push  # SHAFT_ENGINE module; this test is quarantined here
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    self.assertEqual([], overlay_pre_push.client_name_scrub_failures(root, environ={}), )
  def test_overlay_loads_helper_from_runtime_layout(self) -> None:
@@ -118,7 +117,7 @@ class LessonAndWiringTest(unittest.TestCase):
   helper = ("def client_name_scrub_failures(root, environ=None, **kwargs):\n" "    return ['runtime-helper']\n")
   layouts = (Path(".chaos-engine") / "runtime" / "client_name_scrub.py", Path("harness") / "runtime" / "client_name_scrub.py", Path("chaos-engine") / "runtime" / "client_name_scrub.py", Path("runtime") / "client_name_scrub.py", )
   for relative in layouts:
-   with tempfile.TemporaryDirectory() as tmp:
+   with _TD() as tmp:
     root = Path(tmp)
     path = root / relative
     path.parent.mkdir(parents=True)

@@ -4,24 +4,18 @@ Covers REQ-1 through REQ-11 plus the existing dispatch probe / host writer / fre
 delegation tests to keep them green.
 """
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import importlib.util
 import json
 import os
 import subprocess  # nosec B404
 import sys
 import tempfile
-from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch, MagicMock
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
- sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, skills_root  # noqa: E402
 ensure_import_path(ROOT)
 sys.path.insert(0, str(skills_root(ROOT) / "local-agency" / "scripts"))

@@ -1,17 +1,14 @@
 """The companions publisher points an install overlay at `.chaos-engine/`."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, runtime_root
 import re
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 REMOVED = re.compile(r"(?<!\.)chaos-engine/(?:skills|references|companions)/")
 def load_publisher(path: Path): return load_mod('grok_model_load_overlay_paths', path, register=False)
 class CompanionsOverlayPathTests(unittest.TestCase):
     def test_publish_into_an_overlay_emits_dot_paths(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             overlay = project / ".chaos-engine"
             skill = overlay / "skills" / "chaos-engine" / "SKILL.md"

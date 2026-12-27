@@ -1,10 +1,7 @@
 """#629 worker entry pillars: companions, radio silence, brain anchor, size."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, runtime_root
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
-from runtime.repo_layout import runtime_root  # noqa: E402
 MAX_BYTES = 900
 from hooks._part_loader import load_module as _load
 def test_worker_entry_always_emits_pillars(tmp_path: Path) -> None:

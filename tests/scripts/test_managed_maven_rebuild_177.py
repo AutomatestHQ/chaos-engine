@@ -1,15 +1,12 @@
 """Issue 177: an invalid managed Maven directory is removed and reprovisioned."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, runtime_root
 import hashlib
 import io
 import os
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root # noqa: E402
 def load_hosts():
  path = runtime_root(ROOT) / 'hosts.py'; return load_mod('chaos_engine_hosts_maven_177', path, register=False)
 HOSTS=load_hosts()
@@ -36,7 +33,7 @@ def _extract(_archive,transaction:Path)->None:
  binary.chmod(0o755)
 class ManagedMavenRebuild177Tests(unittest.TestCase):
  def test_invalid_managed_directory_is_rebuilt(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    destination=root/"maven"/VERSION/PLATFORM
    destination.mkdir(parents=True)
@@ -61,7 +58,7 @@ class ManagedMavenRebuild177Tests(unittest.TestCase):
    self.assertEqual(b"keep",(outside/"keep").read_bytes())
    self.assertEqual(["https://example.invalid/maven.tgz"],opened)
  def test_missing_java_home_does_not_delete_the_invalid_tree(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    destination=root/"maven"/VERSION/PLATFORM
    destination.mkdir(parents=True)
@@ -77,7 +74,7 @@ class ManagedMavenRebuild177Tests(unittest.TestCase):
    self.assertEqual(b"keep-me",marker.read_bytes())
    self.assertEqual([],opened)
  def test_linked_managed_root_is_not_deleted(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    target=root/"elsewhere"
    target.mkdir()
@@ -92,7 +89,7 @@ class ManagedMavenRebuild177Tests(unittest.TestCase):
    self.assertEqual(b"keep",(target/"keep").read_bytes())
 class SurefireRootCauseStop664Tests(unittest.TestCase):
  def test_consecutive_identical_token_stops_with_exit_5(self):
-  with tempfile.TemporaryDirectory()as raw:
+  with _TD()as raw:
    log=Path(raw)/"mvn.log"
    log.write_text(
 '[ERROR] Root cause: "AssertionError: DEF-004: archive hint kept reappearing"\n'
@@ -113,7 +110,7 @@ encoding="utf-8",
    self.assertIn("Resume at:",cli.stderr)
    self.assertIn("--keep-results",cli.stderr)
  def test_distinct_tokens_and_env_limit_and_windows_taskkill(self):
-  with tempfile.TemporaryDirectory()as raw:
+  with _TD()as raw:
    log=Path(raw)/"distinct.log"
    log.write_text(
 "\n".join(

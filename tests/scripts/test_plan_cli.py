@@ -1,12 +1,11 @@
 """Plan CLI, approval gate, and pre-done evidence."""
 from __future__ import annotations
+from tests.support import ROOT
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import runtime_root, tool_entry  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import plan_cli  # noqa: E402

@@ -1,11 +1,8 @@
 """Acceptance gates for CE-W1, CE-W2, and CE-W3."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, _TD
 import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-if str(HARNESS) not in sys.path:
- sys.path.insert(0, str(HARNESS))
 from hooks._part_loader import load_module as _load
 class CeW1Test(unittest.TestCase):
  def test_git_safe_argv_disables_fsmonitor(self) -> None:
@@ -29,7 +26,7 @@ class CeW1Test(unittest.TestCase):
   self.assertTrue(hosts)
  def test_doctor_flags_override_docs_and_mcp_names(self) -> None:
   from runtime.host_preflight import doctor_issues
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    (root / "AGENTS.override.md").write_text("\n", encoding="utf-8")
    (root / "AGENTS.md").write_text("x" * 40000, encoding="utf-8")
@@ -41,7 +38,7 @@ class CeW1Test(unittest.TestCase):
    self.assertIn("--allowed-hosts", joined)
  def test_safe_patch_rejects_ambiguous_hunk(self) -> None:
   from runtime.safe_patch import AmbiguousHunk, apply_patch
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    (root / "a.txt").write_text("same\nsame\n", encoding="utf-8")
    with self.assertRaises(AmbiguousHunk) as raised:
@@ -91,12 +88,12 @@ class CeW1Test(unittest.TestCase):
   class Runner:
    def __call__(self, argv, **kwargs):
     return subprocess.CompletedProcess(argv, 128, "", "fatal")
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp) / "repo"
    root.mkdir()
    with self.assertRaises(SnapshotError):
     snapshot(root, Path(tmp) / "snap", runner=Runner())
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp) / "repo"
    root.mkdir()
    subprocess.run(["git", "init", "-q", str(root)], check=True)
@@ -133,7 +130,7 @@ class CeW2Test(unittest.TestCase):
   self.assertNotIn("import pickle", source)
   self.assertNotIn("pickle.dumps", source)
   self.assertNotIn("pickle.load", source)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    (root / "a.py").write_text("def alpha():\n    return beta()\n", encoding="utf-8")
    (root / "b.py").write_text("def beta():\n    return 1\n", encoding="utf-8")
@@ -146,7 +143,7 @@ class CeW2Test(unittest.TestCase):
   self.assertIn("CE_LOCAL_CTX_TOO_SMALL", str(raised.exception))
  def test_python_safe_ignores_cwd_decoy(self) -> None:
   from runtime.proc_utils import python_safe_argv, python_safe_env
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    decoy = Path(tmp) / "json.py"
    decoy.write_text("raise RuntimeError('decoy')\n", encoding="utf-8")
    argv = python_safe_argv(["-c", "import json,sys; sys.stdout.write(json.__file__)"])
@@ -159,7 +156,7 @@ class CeW2Test(unittest.TestCase):
   self.assertNotIn("abc", redacted)
   self.assertIn("REDACTED", redacted)
   blob = "heading\n" + ("- item [cursor=pointer] extra-bytes-to-cross-the-spill-cap\n" * 2000)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    out = spill_aria_snapshot(blob, project=Path(tmp))
    self.assertIn("snapshot-find", out)
    self.assertLess(len(out.encode()), len(blob.encode()))
@@ -194,7 +191,7 @@ class CeW3Test(unittest.TestCase):
   def provider(payload):
    calls["n"] += 1
    return {"ok": True, "payload": payload}
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    first, n1 = cache.run_cached(Path(tmp), {"q": 1}, provider)
    second, n2 = cache.run_cached(Path(tmp), {"q": 1}, provider)
    self.assertEqual(1, n1)
@@ -203,7 +200,7 @@ class CeW3Test(unittest.TestCase):
    self.assertEqual(1, calls["n"])
  def test_skill_index_is_sha256(self) -> None:
   from runtime.skill_federation import write_index
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    skills = Path(tmp) / "skills" / "demo"
    skills.mkdir(parents=True)
    (skills / "SKILL.md").write_text("# demo\n", encoding="utf-8")

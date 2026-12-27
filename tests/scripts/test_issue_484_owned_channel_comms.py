@@ -10,6 +10,7 @@ Test command::
         tests/scripts/test_harness_optimization_invariants.py
 """
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import importlib.util
 import json
 import re
@@ -17,8 +18,6 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import ensure_import_path,manifest_path,references_root,runtime_root,skills_root # noqa: E402
@@ -341,7 +340,7 @@ class TestVoiceCardOnboarding710(unittest.TestCase):
   evc = load_mod('extract_voice_card_710', mod_path, register=False)
   pre_path=ADDON_ROOT/"scripts"/"preflight.py"
   pre = load_mod('preflight_710', pre_path, register=False)
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    root=Path(td)
    samples=root/"samples"
    for ch in("linkedin","x","newsletter"):

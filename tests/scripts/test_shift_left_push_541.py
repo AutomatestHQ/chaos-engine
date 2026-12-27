@@ -4,6 +4,7 @@ A stub checker that always fails must deny plain ``git push`` and
 is the repository being pushed.
 """
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_mod
 import os
 import shutil
 import subprocess
@@ -11,9 +12,6 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root # noqa: E402
 GUARD=hooks_root(ROOT)/"guard.py"
 DENIAL="overlay pre-push contract failed"
 STUB = """
@@ -221,7 +219,7 @@ class ShiftLeftOffline541Test(unittest.TestCase):
   self.assertEqual(first[0],"hygiene broke")
   self.assertEqual(second[0],"hygiene broke")
  def test_fixture_without_hygiene_script_does_not_raise(self)->None:
-  with tempfile.TemporaryDirectory()as raw:
+  with _TD()as raw:
    root=Path(raw)
    (root/"runtime").mkdir()
    (root/"scripts"/"ci").mkdir(parents=True)
@@ -241,7 +239,7 @@ class TestIssue739CdWorktreeOverlayPush(unittest.TestCase):
   def fake_one_push(prefix,work_tree,push_args,cwd=None):
    observed.append((list(prefix),work_tree,Path(cwd)if cwd is not None else None))
    return ""
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    primary=Path(td)/"primary"
    wt=Path(td)/"wt-clean"
    rel_wt=primary/"sub-wt"

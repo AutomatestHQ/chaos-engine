@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 """Wave-9 RDW9 (#1222): surface_qc 63-rule SARIF 2.1.0, hierarchical DESIGN.md, firewall & architect docs."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import json
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 SURFACE_QC = ROOT / "addons" / "design-qc" / "scripts" / "surface_qc.py"
 DESIGN_QC = ROOT / "addons" / "design-qc" / "scripts" / "design_qc.py"
 def _load_surface(): return load_mod('surface_qc_w9', SURFACE_QC)
@@ -31,7 +29,7 @@ class TestWave9RDW91222(unittest.TestCase):
   ids = [r[0] for r in mod.SLOP_RULES]
   self.assertEqual(63, len(set(ids)))
   self.assertEqual({"P0", "P1", "P2", "P3"}, {r[1] for r in mod.SLOP_RULES})
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    clean = Path(td) / "clean.html"
    clean.write_text(CLEAN_HTML, encoding="utf-8")
    for entry in (SURFACE_QC, DESIGN_QC):
@@ -66,7 +64,7 @@ class TestWave9RDW91222(unittest.TestCase):
    "import gsap from 'gsap';",
    "navigator.sendBeacon('/ping');",
   ])
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    bad = Path(td) / "bad.tsx"
    bad.write_text(dirty, encoding="utf-8")
    proc = subprocess.run(
@@ -103,7 +101,7 @@ class TestWave9RDW91222(unittest.TestCase):
    self.assertIn("::notice file=bad.tsx,", p_ann.stdout)
  def test_hierarchical_design_tokens_and_traversal_guard(self) -> None:
   mod = _load_surface()
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    (root / "PRODUCT.md").write_text("# Product\n", encoding="utf-8")
    (root / "design-system" / "pages").mkdir(parents=True)

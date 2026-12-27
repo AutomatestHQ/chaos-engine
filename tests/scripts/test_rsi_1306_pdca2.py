@@ -1,5 +1,6 @@
 """Regression tests for #1306 (P0 merge pagination & guard FPs) and #1298 Wave B fixes (R1+R2 hardened)."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 
 import hashlib
 import json
@@ -12,9 +13,7 @@ from unittest import mock
 
 import pytest
 
-from tests.support.io_helpers import load_mod
 
-ROOT = Path(__file__).resolve().parents[2]
 
 
 def _guard():

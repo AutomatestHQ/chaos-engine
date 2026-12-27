@@ -1,16 +1,14 @@
 """Regression tests for Wave-1 B2: CAL-FONT (#1315), RSI (#1319), relayed-delete hint (#1308)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 
 import hashlib
 import json
 import shutil
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
 sys.path.insert(0, str(ROOT / "scripts" / "ci"))
 
 import check_caliber_brand  # noqa: E402
@@ -46,7 +44,7 @@ class TestWave1B2(unittest.TestCase):
 
     # assert-justified: exact-pin validator replaces generic CSS regex and pendingUpstream heuristics (#1315)
     def test_caliber_brand_exact_pin_rejects_all_r2_bypasses(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             copy_root = Path(td) / "repo"
             shutil.copytree(ROOT / "docs/brand", copy_root / "docs/brand")
             shutil.copytree(ROOT / "addons/design-qc/brand", copy_root / "addons/design-qc/brand")

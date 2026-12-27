@@ -1,5 +1,6 @@
 """Build the portable chaos-engine agent plugin from this repository."""
 from __future__ import annotations
+from tests.support import ROOT
 import json
 import os
 import shutil
@@ -9,8 +10,6 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import agent_plugins_root, manifest_path, references_root, skills_root  # noqa: E402
 from scripts.ci.assemble_chaos_engine_plugin import assemble  # noqa: E402
 from scripts.ci.check_plugin_changelog_version import defects, engine_version  # noqa: E402

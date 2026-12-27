@@ -1,10 +1,10 @@
 """Tests for TypedStateGraph finite-state transitions & JSON checkpoints (#1177)."""
 
 from __future__ import annotations
+from tests.support import _TD
 
 import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -75,7 +75,7 @@ class TypedStateGraphTests(unittest.TestCase):
         }
 
     def test_valid_transitions_and_strict_json_checkpoints(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             graph = TypedStateGraph(
                 [ValidateNode, BuildNode],
                 state_schema=self.schema,

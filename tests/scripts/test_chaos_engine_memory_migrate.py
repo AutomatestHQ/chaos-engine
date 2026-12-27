@@ -1,11 +1,9 @@
 """Historical Memory object rewrite (#5845)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import json
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import harness_root, runtime_root  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
 def load(): return load_mod('hosts_memory_migrate_5845', HOSTS, register=False)
@@ -26,7 +24,7 @@ def _write_minimal_store(project: Path, obj: dict) -> Path:
 class MemoryMigrateTests(unittest.TestCase):
  def test_rewrites_extra_fields_and_types_with_backup(self):
   hosts = load()
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    original = {
     "body_path": "memory/architecture.md",
@@ -66,7 +64,7 @@ class MemoryMigrateTests(unittest.TestCase):
    self.assertNotIn('"id":"architecture.current"', events.read_text(encoding="utf-8"))
  def test_transform_error_restores_originals(self):
   hosts = load()
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    original = {
     "body_path": "memory/architecture.md",
@@ -92,7 +90,7 @@ class MemoryMigrateTests(unittest.TestCase):
    self.assertEqual(before, path.read_bytes())
  def test_id_collision_fails_closed(self):
   hosts = load()
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    first = {
     "body_path": "memory/architecture.md",
@@ -122,7 +120,7 @@ class MemoryMigrateTests(unittest.TestCase):
    self.assertEqual(before, path.read_bytes())
  def test_doctor_probe_does_not_migrate(self):
   hosts = load()
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    original = {
     "body_path": "memory/architecture.md",

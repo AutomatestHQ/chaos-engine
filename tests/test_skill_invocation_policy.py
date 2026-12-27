@@ -1,10 +1,10 @@
 """Unit tests for skill_invocation_policy (#1257) and Wave CE-W0 hardening (#1246)."""
 from __future__ import annotations
+from tests.support import _TD
 import os
 import sqlite3
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,7 +51,7 @@ class SkillInvocationPolicyTests(unittest.TestCase):
   self.assertIn("allow_implicit_invocation: false", yml)
   self.assertNotIn('"false"', yml)
  def test_interview_and_scaffold_verify_skill(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    repo = Path(tmp) / "my-app"
    repo.mkdir()
    (repo / "pyproject.toml").write_text("[project]\nname='my-app'\n", encoding="utf-8")
@@ -89,7 +89,7 @@ class SkillInvocationPolicyTests(unittest.TestCase):
   self.assertTrue(sip.audit_pid_scoped_teardown("kill -TERM $PID\n")["ok"])
   self.assertTrue(sip.audit_pid_scoped_teardown("never run `pkill` or `killall`.\n")["ok"])
  def test_cache_digest_and_deslop(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    d = Path(tmp)
    (d / "a.txt").write_text("v1", encoding="utf-8")
    dig = sip.directory_content_digest(d)
@@ -110,7 +110,7 @@ class SkillInvocationPolicyTests(unittest.TestCase):
   ok_chain = "try:\n    x = 1\nexcept KeyboardInterrupt:\n    raise\nexcept Exception:\n    x = 2\n"
   self.assertTrue(sip.scan_code_deslop(ok_chain)["ok"])
  def test_run_skill_sync_codex_respects_disable_model_invocation(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    repo = Path(tmp) / "repo"
    (repo / "harness" / "manifests").mkdir(parents=True)
    (repo / "harness" / "manifests" / "harness-index.json").write_text('{"entries":[]}\n', encoding="utf-8")
@@ -144,7 +144,7 @@ class SkillInvocationPolicyTests(unittest.TestCase):
    self.assertIn("user-invocable: true", md)
  def test_mempalace_sqlite_dedup_and_vacuum_into(self) -> None:
   from unittest import mock
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    db = Path(tmp) / "sqlite_exact.sqlite3"
    conn = sqlite3.connect(str(db))
    conn.execute("PRAGMA journal_mode=WAL")
@@ -199,7 +199,7 @@ class SkillInvocationPolicyTests(unittest.TestCase):
   corpus = dg._dispatch_corpus({"prompt": f"Read {skill_path}"}, ())
   self.assertNotIn("stop caveman", corpus.casefold())
   self.assertIsNotNone(skill_overrides.resolve_base_skill_path(ROOT, "ultracave"))
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    repo = Path(tmp)
    (repo / ".chaos-engine-state").mkdir()
    dg.set_execution_mode(repo, "orchestrate-only")
@@ -235,7 +235,7 @@ class SkillInvocationPolicyTests(unittest.TestCase):
  def test_w0_delete_guard_fifo_and_tool_max_gib(self) -> None:
   from runtime import delete_guard as dguard  # noqa: E402
   import tool as ce_tool  # noqa: E402
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    fifo = Path(tmp) / "trap.sh"
    if hasattr(os, "mkfifo"):
     os.mkfifo(fifo)

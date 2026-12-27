@@ -1,20 +1,10 @@
 """PowerShell 5.1 text and the py -3 / python3 install spelling."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, _TD, installer_entry, load_path_mod as load
 import inspect
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
-    sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry  # noqa: E402
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 class PortableShellTextTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -41,7 +31,7 @@ class PortableShellTextTest(unittest.TestCase):
         self.assertIn("python3 chaos-engine/install.py", posix)
         self.assertNotIn("py -3", posix)
     def test_epilog_and_missing_install_fallback_follow_os_name(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             self.assertIsNone(self.bootstrap.installer_cli_prefix(Path(temporary)))
         with mock.patch.object(self.bootstrap.os, "name", "nt"):
             self.assertEqual("py -3 .chaos-engine/install.py", self.bootstrap._installer_cli_text(), )

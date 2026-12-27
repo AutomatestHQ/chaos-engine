@@ -42,7 +42,34 @@ _WRAPPER_SPECS: dict[str, tuple[tuple[str, ...], tuple[str, ...], frozenset[str]
     "command": ((), (), frozenset("pvV"), frozenset()),
     "nohup": (("--help", "--version"), (), frozenset(), frozenset()),
     "builtin": ((), (), frozenset(), frozenset()),
+    "setsid": (("--ctty", "--fork", "--wait", "--help", "--version"), (), frozenset("cfwVh"), frozenset()),
+    "chrt": (
+        (
+            "--all-tasks", "--batch", "--deadline", "--fifo", "--idle", "--other",
+            "--rr", "--reset-on-fork", "--max", "--pid", "--verbose", "--help", "--version",
+        ),
+        ("--sched-runtime", "--sched-deadline", "--sched-period"),
+        frozenset("abdfiorRmpvVh"),
+        frozenset("TPD"),
+    ),
+    "ionice": (
+        ("--ignore", "--help", "--version"),
+        ("--class", "--classdata", "--pid", "--pgid", "--uid"),
+        frozenset("tVh"),
+        frozenset("cnpPu"),
+    ),
+    "taskset": (
+        ("--all-tasks", "--pid", "--cpu-list", "--help", "--version"),
+        (),
+        frozenset("apcVh"),
+        frozenset(),
+    ),
+    "caffeinate": ((), (), frozenset("dimsu"), frozenset("tw")),
+    "doas": ((), (), frozenset("Lns"), frozenset("aCu")),
+    "chroot": ((), (), frozenset(), frozenset()),
 }
+_CHRT_PRIO_RE = re.compile(r"\A[0-9]+\Z")
+_TASKSET_MASK_RE = re.compile(r"\A(?:0[xX][0-9a-fA-F]+|[0-9a-fA-F]+|[0-9]+(?:[-,:][0-9]+)*)\Z")
 _SHELL_ARG_OPTIONS = frozenset({"-o", "+o", "-O", "+O", "--rcfile", "--init-file"})
 _TIMEOUT_SIMPLE_DUR_RE = re.compile(r"\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[smhd]?\Z")
 _TIMEOUT_FAIL_DUR_RE = re.compile(r"\A(?:[+-]|inf|nan|0[xX])", re.IGNORECASE)
@@ -81,11 +108,14 @@ def _consume_wrapper_options(
     split_depth: int,
 ) -> tuple[list[str], int, bool, int]:
     """Fail-closed wrapper option consumer; returns ``(args, next_idx, failed, split_depth)``."""
+    if head == "chroot":
+        return arguments, index, True, split_depth
     long_flags, long_values, short_flags, short_values = _WRAPPER_SPECS.get(
         head, ((), (), frozenset(), frozenset())
     )
     chdir_long = "--chdir" if head in {"env", "sudo"} else ""
     chdir_short = "C" if head == "env" else ("D" if head == "sudo" else "")
+    saw_pid = False
     index += 1
     while index < len(arguments):
         tok = arguments[index]
@@ -100,7 +130,8 @@ def _consume_wrapper_options(
             if matched is None:
                 return arguments, index, True, split_depth
             name, sep, attached = tok[2:].partition("=")
-            canon = next(o for o in (*long_values, *long_flags) if o[2:].startswith(name))
+            opts = (*long_values, *long_flags)
+            canon = next((o for o in opts if o == f"--{name}"), None) or next(o for o in opts if o[2:].startswith(name))
             if matched == "flag":
                 if head == "env" and canon == "--split-string":
                     if not sep:
@@ -111,10 +142,16 @@ def _consume_wrapper_options(
                     arguments = arguments[:index] + s_parts + arguments[index + 1 :]
                     split_depth += 1
                     continue
+                if head == "sudo" and canon == "--chroot":
+                    return arguments, index, True, split_depth
+                if head in {"chrt", "taskset"} and canon == "--pid":
+                    saw_pid = True
                 if chdir_long and canon == chdir_long and sep:
                     chdirs.append(attached)
                 index += 1
                 continue
+            if head == "sudo" and canon == "--chroot":
+                return arguments, index, True, split_depth
             if index + 1 >= len(arguments):
                 if head == "env" and canon == "--split-string":
                     return arguments, index, True, split_depth
@@ -135,6 +172,8 @@ def _consume_wrapper_options(
             consumed = False
             for pos, ch in enumerate(tok[1:]):
                 if ch in short_values:
+                    if head == "sudo" and ch == "R":
+                        return arguments, index, True, split_depth
                     rem = tok[pos + 2 :]
                     if head == "env" and ch == "S":
                         if rem:
@@ -164,6 +203,8 @@ def _consume_wrapper_options(
                     break
                 if ch not in short_flags:
                     return arguments, index, True, split_depth
+                if head in {"chrt", "taskset"} and ch == "p":
+                    saw_pid = True
             if not consumed:
                 index += 1
             continue
@@ -186,6 +227,14 @@ def _consume_wrapper_options(
             return arguments, index, True, split_depth
         if _TIMEOUT_SIMPLE_DUR_RE.fullmatch(dur):
             index += 1
+    if head == "chrt" and not saw_pid:
+        if index >= len(arguments) or _CHRT_PRIO_RE.fullmatch(arguments[index]) is None:
+            return arguments, index, True, split_depth
+        index += 1
+    if head == "taskset" and not saw_pid:
+        if index >= len(arguments) or _TASKSET_MASK_RE.fullmatch(arguments[index]) is None:
+            return arguments, index, True, split_depth
+        index += 1
     return arguments, index, False, split_depth
 
 
@@ -312,3 +361,74 @@ def _is_strict_noexec_shell_check(arguments: list[str], quote_masks: list[str] |
 def _shell_options_request_noexec(arguments: list[str]) -> bool:
     """True when shell options before ``--`` or first operand request ``-n`` / ``--noexec``."""
     return _scan_shell_options(arguments)[2]
+def _is_abs_temp_root(val: str) -> bool:
+    import posixpath
+    if not val or not val.startswith("/") or ".." in val.split("/"):
+        return False
+    norm = posixpath.normpath(val)
+    if norm == "/":
+        return False
+    roots = ("/tmp", "/var/tmp", "/private/tmp", "/var/folders", "/dev/shm")
+    return any(norm == r or norm.startswith(r + "/") for r in roots)
+def _mktemp_dir_status(rhs: str) -> tuple[bool, bool]:
+    """Return ``(is_safe, has_explicit_abs_root)`` for ``mktemp -d`` (#1362)."""
+    if rhs.startswith("$(") and rhs.endswith(")"):
+        inner = rhs[2:-1].strip()
+    elif rhs.startswith("`") and rhs.endswith("`"):
+        inner = rhs[1:-1].strip()
+    else:
+        return False, False
+    if any(ch in inner for ch in ("$", "`", ";", "&", "|", "\n", "\r", "\0")):
+        return False, False
+    try:
+        toks = shlex.split(inner)
+    except ValueError:
+        return False, False
+    if not toks or toks[0] != "mktemp":
+        return False, False
+    is_dir = has_t = has_p = False
+    pos: list[str] = []
+    idx = 1
+    while idx < len(toks):
+        tok = toks[idx]
+        if tok == "--":
+            pos.extend(toks[idx + 1 :]); break
+        if tok in {"-d", "--directory"}:
+            is_dir = True
+        elif tok in {"-u", "--dry-run"}:
+            return False, False
+        elif tok == "-t":
+            has_t = True
+        elif tok in {"-q", "--quiet"}:
+            pass
+        elif tok == "-p":
+            if idx + 1 >= len(toks) or not _is_abs_temp_root(toks[idx + 1]):
+                return False, False
+            idx += 1
+            has_p = True
+        elif tok.startswith(("--tmpdir=", "-p")):
+            val = tok.split("=", 1)[1] if tok.startswith("--tmpdir=") else tok[2:]
+            if not _is_abs_temp_root(val):
+                return False, False
+            has_p = True
+        elif tok.startswith("--suffix="):
+            if "/" in tok.split("=", 1)[1] or ".." in tok:
+                return False, False
+        elif tok.startswith("-") and tok != "-":
+            return False, False
+        else:
+            pos.append(tok)
+        idx += 1
+    if not is_dir or len(pos) > 1:
+        return False, False
+    if pos:
+        tmpl = pos[0]
+        if tmpl in {".", ".."} or ".." in tmpl.split("/"):
+            return False, False
+        if "/" in tmpl:
+            return _is_abs_temp_root(tmpl), True
+        return (has_t or has_p), has_p
+    return True, has_p
+def _is_safe_mktemp_dir(rhs: str) -> bool:
+    """True only for `mktemp -d` staying inside an absolute temp root (#1362)."""
+    return _mktemp_dir_status(rhs)[0]

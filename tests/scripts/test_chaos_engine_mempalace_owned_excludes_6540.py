@@ -1,7 +1,7 @@
 """#6540: the project palace never mines installed harness copies."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import tempfile
-from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import contextlib
 import io
@@ -10,7 +10,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import manifest_path, runtime_root  # noqa: E402
 def load(name: str):
  path = ROOT / f"{name}.py"

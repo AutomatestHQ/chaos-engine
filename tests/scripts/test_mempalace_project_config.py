@@ -1,16 +1,13 @@
 """Project MemPalace config follows the palace embedder and stays on sqlite_exact."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import json
 import sqlite3
 import subprocess
-import sys
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
 import runpy
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 def _runtime_path(relative: str) -> Path:
@@ -32,7 +29,7 @@ def _repo(path: Path, model: str) -> None:
 class MempalaceProjectConfigTest(unittest.TestCase):
     def test_minilm_palace_overwrites_a_gemma_config_and_stays_aligned(self) -> None:
         stores = _load("ce_mempalace_config_stores", "runtime/stores.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _repo(root, "minilm")
             config = root / ".git" / "chaos-engine" / "mempalace-config" / "config.json"
@@ -50,7 +47,7 @@ class MempalaceProjectConfigTest(unittest.TestCase):
             self.assertIsNone(stores["mempalace_config_gap"](root))
     def test_missing_config_on_a_recorded_palace_is_a_gap_until_ensure(self) -> None:
         stores = _load("ce_mempalace_config_gap", "runtime/stores.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _repo(root, "minilm")
             self.assertEqual("missing", stores["mempalace_config_gap"](root))
@@ -59,7 +56,7 @@ class MempalaceProjectConfigTest(unittest.TestCase):
     def test_doctor_names_a_disagreement_without_requiring_recovery(self) -> None:
         stores = _load("ce_mempalace_config_doctor_stores", "runtime/stores.py")
         overlay = _load("ce_mempalace_config_overlay", "runtime/overlay_match.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _repo(root, "minilm")
             config = stores["mempalace_project_config_dir"](root) / "config.json"
@@ -77,7 +74,7 @@ class MempalaceProjectConfigTest(unittest.TestCase):
         overlay = _load("ce_mempalace_config_repair_overlay", "runtime/overlay_match.py")
         stores = _load("ce_mempalace_config_repair_stores", "runtime/stores.py")
         install = _load_module("ce_mempalace_config_repair_install", "install.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _repo(root, "minilm")
             (root / ".chaos-engine").mkdir(exist_ok=True)
@@ -106,7 +103,7 @@ class MempalaceProjectConfigTest(unittest.TestCase):
             self.assertNotIn("mempalace-config", after["components"])
     def test_runtime_init_writes_the_config_for_an_existing_palace(self) -> None:
         hosts = _load("ce_mempalace_config_hosts", "runtime/hosts.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _repo(root, "minilm")
             hosts["initialize_mempalace_runtime"](root)

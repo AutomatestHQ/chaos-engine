@@ -1,5 +1,5 @@
+from tests.support import _TD
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -64,7 +64,7 @@ class TaintAstScanTests(unittest.TestCase):
         self.assertEqual(len(taint_ast_scan.scan_python_source(direct, "direct.py")), 1)
 
     def test_opengrep_rejects_proprietary_semgrep_rules_and_cloud_tokens(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             rdir = Path(tmp) / "rules"
             rdir.mkdir()
             (rdir / "LICENSE").write_text("Semgrep Rules License v1.0\n", encoding="utf-8")

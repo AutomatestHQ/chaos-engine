@@ -1,7 +1,7 @@
 """Tests for Ubuntu 24.04 AppArmor userns sandbox doctor (#1174)."""
 from __future__ import annotations
+from tests.support import _TD
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -11,7 +11,7 @@ class LinuxUsernsDoctorTests(unittest.TestCase):
  def _which(self,name:str)->str|None:
   return "/usr/bin/bwrap" if name=="bwrap" else None
  def test_ubuntu_2404_restricted_without_profile_fails_closed(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    root=Path(tmp)
    sysctl=root/"apparmor_restrict_unprivileged_userns"
    clone_ctl=root/"unprivileged_userns_clone"
@@ -34,7 +34,7 @@ which_fn=self._which,
    self.assertFalse(rep.allow_unsandboxed_fallback)
    self.assertIn("userns,",rep.remediation_profile)
  def test_ubuntu_2404_with_loaded_profile_passes(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    root=Path(tmp)
    sysctl=root/"apparmor_restrict_unprivileged_userns"
    clone_ctl=root/"unprivileged_userns_clone"
@@ -57,7 +57,7 @@ userns_probe_fn=lambda:(True,"ok"),
    self.assertEqual("ok",rep.status)
    self.assertFalse(rep.allow_unsandboxed_fallback)
  def test_missing_runtime_and_disabled_clone_never_fallback(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    root=Path(tmp)
    missing=diagnose_linux_userns(
 os_name="Linux",

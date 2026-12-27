@@ -1,12 +1,9 @@
 """Product learning queue transitions, and harness-track refusal."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, runtime_root
 import json
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 def _load():
  path = runtime_root(ROOT) / 'learning.py'; return load_mod('ce_learning_s3', path, register=False)
 CANDIDATE = {
@@ -20,7 +17,7 @@ CANDIDATE = {
 class S3SelfImproveTests(unittest.TestCase):
     def test_product_queue_records_queued_and_harness_track_refuses(self) -> None:
         learning = _load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary)
             with self.assertRaises(ValueError) as refused:
                 learning.queue_learning(state, dict(CANDIDATE), "acme/widgets")

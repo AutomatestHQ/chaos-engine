@@ -1,11 +1,8 @@
 """Issue #597: delegates pick up AutomatestHQ/chaos-engine by default."""
 from __future__ import annotations
-import sys
-import tempfile
+from tests.support import ROOT, _TD, load_mod
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 DISPATCH = ROOT / "harness" / "skills" / "local-agency" / "scripts" / "dispatch.py"
 POLICY = ROOT / "harness" / "references" / "workflows" / "02-delegation.md"
 def _load_dispatch():
@@ -17,7 +14,7 @@ class DefaultPickup597Test(unittest.TestCase):
   self.assertEqual(mod.DEFAULT_DELEGATE_REPO, "AutomatestHQ/chaos-engine")
  def test_explicit_project_wins(self) -> None:
   mod = _load_dispatch()
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    other = Path(tmp).resolve()
    self.assertEqual(mod.default_delegate_project(other), other)
  def test_policy_names_default_pickup_beside_quota(self) -> None:

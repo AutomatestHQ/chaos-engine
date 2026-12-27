@@ -1,19 +1,15 @@
 """Test."""
 from __future__ import annotations
+from tests.support import ROOT, installer_entry, runtime_root
 import io
 import json
 import os
 import subprocess
-import sys
 import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
 SHA = "0123456789abcdef" * 2 + "01234567"
 HEAD = "fedcba9876543210" * 2 + "fedcba98"
 assert len(SHA) == 40 and len(HEAD) == 40

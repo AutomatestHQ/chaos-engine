@@ -1,22 +1,16 @@
 """Hook parity: pins, Cursor and Antigravity rendering, OpenCode bridge, trace."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, _mk, _rt, _wt, hooks_root, load_path_mod as load, references_root, runtime_root  # noqa: E402
 import io, json, os, re, shutil, subprocess, sys, textwrap, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import hooks_root, references_root, runtime_root  # noqa: E402
-from tests.support.io_helpers import _TD, _mk, _rt, _wt  # noqa: E402
 _PRE, _POST, _HEN, _CE, _HK = "PreToolUse", "PostToolUse", "hook_event_name", ".chaos-engine", "hooks"
 _LP, _GP, _LJ, _TN, _TI, _CMD = "launch.py", "guard.py", "launch.js", "tool_name", "tool_input", "command"
 _SID, _DEC, _AGY, _CUR = "session_id", "decision", "antigravity", "cursor"
 _CID, _RCID, _PSID, _INST, _U8 = "conversationId", "rootConversationId", "parent_session_id", "# install\n", "utf-8"
 _PB = json.dumps({_HEN: _PRE, _TN: "Bash"})
 _ALLOW_G = 'import json; print(json.dumps({"decision": "allow"}))\n'
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 def _mk_hk(proj: Path, guard: str | None = None, install: bool = True) -> Path:
  hd = proj / _CE / _HK
  _mk(hd)

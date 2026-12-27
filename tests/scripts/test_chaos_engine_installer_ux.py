@@ -1,4 +1,5 @@
 from __future__ import annotations
+from tests.support import HARNESS as _HARNESS, ROOT, _TD, installer_entry, load_mod, runtime_root
 import sys
 import inspect
 import io
@@ -14,18 +15,13 @@ import urllib.parse
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
-_HARNESS=ROOT/"harness"
 if _HARNESS.is_dir()and str(_HARNESS)not in sys.path:
  sys.path.insert(0,str(_HARNESS))
 if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
-from runtime.repo_layout import installer_entry,runtime_root # noqa: E402
 from harness.hooks._part_loader import load_module as load
 BOOTSTRAP=load("chaos_engine_bootstrap_ux",installer_entry(ROOT,"bootstrap.py"))
 INSTALL=load("chaos_engine_install_ux",installer_entry(ROOT,"install.py"))
-_TD=tempfile.TemporaryDirectory
 def _rep(s):return BOOTSTRAP.InstallReporter(stream=s)
 def _repc(s,c):return BOOTSTRAP.InstallReporter(stream=s,clock=c)
 def _rep1(s,e):return BOOTSTRAP.InstallReporter(stream=s,clock=lambda:1.0,environ=e)

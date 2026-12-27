@@ -1,16 +1,13 @@
 """Issue 371: git push to a merged or closed pull request is denied by the guard."""
 from __future__ import annotations
+from tests.support import ROOT, hooks_root, load_nr as _load
 import io
 import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root  # noqa: E402
 GUARD_PATH = hooks_root(ROOT) / "guard.py"
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 class MergedPrPush371(unittest.TestCase):
     def setUp(self) -> None:
         self.guard = _load("guard_371", GUARD_PATH)

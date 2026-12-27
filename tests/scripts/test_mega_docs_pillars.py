@@ -1,15 +1,12 @@
 """#625 docs/doctor, #629 budget-safe pillars, #634 one lowest-tier sentence."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 import pytest
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, manifest_path, references_root, skills_root, tool_entry  # noqa: E402
 HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "grok-bot", "openbot", "antigravity", )
 def _skill() -> str:

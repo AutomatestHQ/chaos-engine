@@ -1,5 +1,6 @@
 """Regression and boundary tests for #839, #840, and #842."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, load_mod
 import io
 import json
 import os
@@ -7,17 +8,10 @@ import re
 import subprocess
 import sys
 import tempfile
-from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-if str(HARNESS) not in sys.path:
- sys.path.insert(0, str(HARNESS))
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 from hooks import session_scratch  # noqa: E402
 from runtime import ce_ui, dependencies, hosts, learning_session, pre_done_review, stores  # noqa: E402
 def _load_module(name: str, path: Path): return load_mod(name, path, register=False)

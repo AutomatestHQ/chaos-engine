@@ -1,5 +1,6 @@
 """Worker entry stays small, and a micro-worker brief must name it."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod as _load
 import json
 import os
 import subprocess
@@ -7,12 +8,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import hooks_root,skills_root,tool_entry # noqa: E402
 WORKER_ENTRY_MAX_BYTES=900
-from harness.hooks._part_loader import load_module as _load
 GATE=_load("ce_worker_entry_gate",hooks_root(ROOT)/"delegation_gate.py")
 LINT=_load("ce_worker_ce_entry",skills_root(ROOT)/"local-agency"/"scripts"/"worker_ce_entry.py",)
 def _entry(*args:str)->subprocess.CompletedProcess[bytes]:
@@ -58,7 +57,7 @@ class WorkerEntryCommandTest(unittest.TestCase):
 GATE.ESSENTIAL_SUBAGENT_PILLARS,
 ]
 )
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    (root/"skills"/"chaos-engine").mkdir(parents=True)
    (root/"skills"/"chaos-engine"/"SKILL.md").write_text("x",encoding="utf-8")
@@ -83,7 +82,7 @@ GATE.ESSENTIAL_SUBAGENT_PILLARS,
 GATE.ESSENTIAL_SUBAGENT_PILLARS,
 ]
 )
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    root=Path(temporary)
    (root/"skills"/"chaos-engine").mkdir(parents=True)
    (root/"skills"/"chaos-engine"/"SKILL.md").write_text("x",encoding="utf-8")

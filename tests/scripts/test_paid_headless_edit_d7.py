@@ -1,11 +1,9 @@
 """Paid brief_ok receipt authorizes a headless host direct edit."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod as load
 import json
-import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import execution_workflows_corpus, hooks_root, references_root  # noqa: E402
 DENIAL = "delegation ladder: a direct host edit needs rung=direct."
 SENTENCE = ("After a delivery merges, remove this repository's other worktrees and " "leave one checkout fast-forwarded to origin/main, then refresh Graphify and MemPalace.")
@@ -19,7 +17,6 @@ BRIEF = "\n".join(
         "stop conditions: stop if another production file is required",
     ]
 )
-from tests.support.io_helpers import load_mod as load
 GATE = load("ce_paid_headless_edit_d7", hooks_root(ROOT) / "delegation_gate.py")
 def _brief(root: Path) -> str:
     path = root / "brief.md"
@@ -55,7 +52,7 @@ def _direct(root: Path):
     return GATE.writer_block("edit_file", {"path": "hooks/guard.py"}, (), root, now=1_000.0, is_subagent=False, )
 class PaidHeadlessEditD7Test(unittest.TestCase):
     def test_paid_brief_ok_authorizes_headless_direct_edit(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = _root(temporary)
             brief = _brief(root)
             _receipt(root, rung="paid", free="too-complex", effort="low", brief=brief, brief_ok=True)
@@ -63,19 +60,19 @@ class PaidHeadlessEditD7Test(unittest.TestCase):
             self.assertIsNone(result)
             self.assertNotIn(DENIAL, result or "")
     def test_free_receipt_still_denies_headless_direct_edit(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = _root(temporary)
             brief = _brief(root)
             _receipt(root, rung="free", free="selected", effort="high", brief=brief, brief_ok=True)
             result = _direct(root)
             self.assertIn(DENIAL, result or "")
     def test_missing_receipt_still_denies_headless_direct_edit(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = _root(temporary)
             result = _direct(root)
             self.assertIn(DENIAL, result or "")
     def test_paid_brief_not_ok_still_denies_headless_direct_edit(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = _root(temporary)
             brief = _brief(root)
             _receipt(root, rung="paid", free="too-complex", effort="low", brief=brief, brief_ok=False)

@@ -4,12 +4,12 @@ worktree. A push with no ``-C`` must not report that primary's bundle_bytes.
 ``git -C`` the worktree still satisfies the head-destination check.
 """
 from __future__ import annotations
+from tests.support import ROOT, load_path_nr as load
 import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, rules_root  # noqa: E402
 GUARD = hooks_root(ROOT) / "guard.py"
 BRANCH = "the-worktree-branch"
@@ -20,8 +20,6 @@ def overlay_pre_push_failures(root, paths=None):
         return ["bundle_bytes: 999999 > 1"]
     return []
 """
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 def git(cwd: Path, *args: str) -> None:
     subprocess.run(["git", "-c", "user.email=t@example.com", "-c", "user.name=Tester", *args], cwd=cwd, check=True, capture_output=True, text=True, )
 class PushWorktreeCwdTest(unittest.TestCase):

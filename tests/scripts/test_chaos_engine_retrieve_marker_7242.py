@@ -1,14 +1,11 @@
 """#7242 chunk 5b: a bot's work checkpoint is refused until a retrieve is recorded since entry."""
 from __future__ import annotations
-import tempfile
+from tests.support import ROOT, _TD, load_path_nr as load
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import tool_entry  # noqa: E402
 CE = ROOT
 STUB = ("from pathlib import Path\n" "def retrieved_since(project, since):\n" "    marker = Path(project) / 'retrieved'\n" "    return marker.is_file() and float(marker.read_text()) >= since\n")
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 class RetrieveMarkerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -21,7 +18,7 @@ class RetrieveMarkerTests(unittest.TestCase):
         (root / "runtime/entry-stamp").write_text(f"abc {entry_time}", encoding="utf-8")
         return root
     def test_work_checkpoint_is_owed_without_a_retrieve_since_entry(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = self._installed(Path(tmp), 1000)
             self.assertTrue(self.tool.retrieve_owed(root, ["TASK", "step"]))
             (Path(tmp) / "retrieved").write_text("999", encoding="utf-8")
@@ -29,7 +26,7 @@ class RetrieveMarkerTests(unittest.TestCase):
             (Path(tmp) / "retrieved").write_text("1001", encoding="utf-8")
             self.assertFalse(self.tool.retrieve_owed(root, ["TASK", "step"]))
     def test_start_budget_and_done_are_never_gated(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = self._installed(Path(tmp), 1000)
             for arguments in (["TASK", "--start"], ["TASK", "--budget"], ["TASK", "done"]):
                 with self.subTest(arguments=arguments):

@@ -1,11 +1,11 @@
 """Watch pack #399: injected frames, citation timestamps, no pasted frames."""
 from __future__ import annotations
+from tests.support import ROOT
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "addons/design-qc/scripts/watch_pack.py"
 FIXTURE = ROOT / "tests/fixtures/watch-399"
 PY = sys.executable

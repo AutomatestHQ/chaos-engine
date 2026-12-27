@@ -1,11 +1,8 @@
 """Shared installer helpers live in runtime.common and callers re-export them."""
 from __future__ import annotations
+from tests.support import ROOT, installer_entry, load_mod as _load, runtime_root
 import importlib.util
-import sys
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
 from runtime.common import (  # noqa: E402
     file_sha256,
     is_link_or_reparse,
@@ -13,7 +10,6 @@ from runtime.common import (  # noqa: E402
     runtime_module,
     valid_branch,
 )
-from harness.hooks._part_loader import load_module as _load
 def test_installer_hosts_and_dependencies_reexport_common():
     import importlib
     common = importlib.import_module("runtime.common")

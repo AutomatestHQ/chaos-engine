@@ -1,9 +1,8 @@
 """Issue 456: an owner stop ends the session and is not nudged back into work."""
 from __future__ import annotations
+from tests.support import ROOT
 from hooks._part_loader import load_module as _load_mod
 import json
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 _load = lambda name, rel: _load_mod(name, runtime_root(ROOT) / rel.split("/", 1)[1])

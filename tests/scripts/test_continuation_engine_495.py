@@ -1,5 +1,6 @@
 """#495 REQ-5: Unified Anti-Premature-Stop Continuation Engine & Adapters."""
 from __future__ import annotations
+from tests.support import ROOT, load_nr as _load
 import json
 import os
 import shutil
@@ -10,13 +11,10 @@ _TD = tempfile.TemporaryDirectory
 import textwrap
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, rules_root, runtime_root, skills_root, tool_entry  # noqa: E402
 TOOL = tool_entry(ROOT)
 GUARD = hooks_root(ROOT) / "guard.py"
 DISPATCH = skills_root(ROOT) / "local-agency" / "scripts" / "dispatch.py"
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 CG = _load("ce_test_cg", hooks_root(ROOT) / "continuation_gate.py")
 LEDGER = _load("ce_test_ledger", runtime_root(ROOT) / "task_ledger.py")
 SURFACES = _load("ce_test_surfaces", runtime_root(ROOT) / "hook_surfaces.py")

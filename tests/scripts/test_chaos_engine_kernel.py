@@ -1,5 +1,6 @@
 """Provider-neutral ChaosEngine lifecycle-kernel contracts."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_mod as _load, references_root, runtime_root
 _K0='hookSpecificOutput'
 _K1='BeforeToolSelection'
 _K2='permissionDecision'
@@ -14,16 +15,12 @@ _K10='git reset --hard HEAD'
 _K11='Retry with a session.'
 _K12='host-parity-matrix.md'
 import hashlib, importlib.util, io, json, os, sys, tempfile
-_TD=tempfile.TemporaryDirectory
 import threading, time
 from pathlib import Path
 from contextlib import redirect_stdout
 from unittest import TestCase,main,mock
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root,references_root,runtime_root # noqa: E402
 KERNEL=hooks_root(ROOT)/"kernel.py"
 LIFECYCLE=hooks_root(ROOT)/"lifecycle.py"
-from tests.support.io_helpers import load_mod as _load
 def load_kernel():return _load("chaos_engine_kernel",KERNEL)
 def load_lifecycle():return _load("chaos_engine_lifecycle",LIFECYCLE)
 class ChaosEngineKernelTest(TestCase):

@@ -1,13 +1,9 @@
 """Generated host pointers always name the installed overlay (#5727)."""
 from __future__ import annotations
-import tempfile
+from tests.support import ROOT, _TD, load_path_nr as load, runtime_root
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 class OverlayOnlyHostPointerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -29,7 +25,7 @@ class OverlayOnlyHostPointerTests(unittest.TestCase):
         self.assertNotIn("skills/../chaos-engine", block)
         self.assertNotIn("../chaos-engine/", block.replace("../.chaos-engine/", ""))
     def test_origin_style_markers_share_one_normalized_policy(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             agents = self.hosts.instruction_block()
             copilot = self.hosts.copilot_instruction_block()
@@ -41,7 +37,7 @@ class OverlayOnlyHostPointerTests(unittest.TestCase):
             (github / "copilot-instructions.md").write_text(copilot, encoding="utf-8")
             self.assertEqual([], self.hosts.competing_policy_errors(project))
     def test_desired_content_on_source_checkout_writes_overlay_pointers(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             skill = project / "chaos-engine/skills/chaos-engine/SKILL.md"
             skill.parent.mkdir(parents=True)

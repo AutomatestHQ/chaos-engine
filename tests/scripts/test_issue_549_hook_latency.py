@@ -1,9 +1,8 @@
 """Issue 549: Linux hook budgets, Windows/macOS p95 cap, session counter."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import json
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "hook_latency.py"
 def _load(): return load_mod('hook_latency_549', SCRIPT, register=False)
 latency = _load()

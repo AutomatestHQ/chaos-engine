@@ -10,7 +10,7 @@ import sys
 from unittest import mock
 import pytest
 from harness.runtime import identity_audit,user_layer
-from tests.support.io_helpers import load_mod
+from tests.support import load_mod
 REPO_ROOT=Path(__file__).resolve().parents[2]
 TOOL_PY=REPO_ROOT/"harness"/"tool.py"
 def _isolated_env(tmp_path:Path,**extra:str)->tuple[dict[str,str],Path,Path,Path]:

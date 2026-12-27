@@ -1,20 +1,18 @@
 """#495 REQ-4: Atomic Step-Boundary Scratchpad, Kill-Resume, OpenCode Compaction & Output Store."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as _load
 import json
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, runtime_root, tool_entry  # noqa: E402
 TOOL = tool_entry(ROOT)
 GUARD = hooks_root(ROOT) / "guard.py"
 SURFACES = runtime_root(ROOT) / "hook_surfaces.py"
 OUTPUT_STORE = runtime_root(ROOT) / "tool_output_store.py"
-from tests.support.io_helpers import load_path_mod as _load
 class ScratchpadCompaction495Test(unittest.TestCase):
  @classmethod
  def setUpClass(cls) -> None:
@@ -31,7 +29,7 @@ class ScratchpadCompaction495Test(unittest.TestCase):
   env.pop("CHAOS_ENGINE_CONTEXT_WINDOW", None)
   return env
  def test_req4_ac1_and_ac2_scratchpad_location_cap_and_kill_resume(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    work = root / "work"
    work.mkdir()
@@ -68,7 +66,7 @@ class ScratchpadCompaction495Test(unittest.TestCase):
   node = shutil.which("node")
   if node is None:
    self.skipTest("node is required")
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    work = root / "work"
    work.mkdir()
@@ -114,7 +112,7 @@ class ScratchpadCompaction495Test(unittest.TestCase):
    evt_out = json.loads(res.stdout.strip().splitlines()[-1])
    self.assertIn("Resume at: run I2 tests", str(evt_out.get("result") or ""))
  def test_req4_ac4_large_tool_output_head_and_retrievable(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    project = Path(td)
    big = "\n".join(f"line-{i}: payload " + ("x" * 60) for i in range(40))
    preview = self.store.compact_head_preview(big, name="big.log", max_head_lines=10, budget="ultra-lean", project=project)

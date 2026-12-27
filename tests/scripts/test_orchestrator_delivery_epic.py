@@ -1,9 +1,9 @@
 """Tests for #634 W2-W4: Adv R1 auto on mega-PR push docs/helpers, full-scope CI fanout event, mid-cycle barrier state."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import json
 import importlib
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 def test_delivery_cycle_has_adv_r1_mega_pr_push() -> None:
  """Acceptance 1: delivery-cycle.md has Adv R1 parallel with CI on mega-PR push."""
  path = ROOT / "harness" / "references" / "delivery-cycle.md"
@@ -18,7 +18,7 @@ def test_orchestrator_state_tracks_review1_ci_ci_analyst() -> None:
  """Acceptance 2: orchestrator_state tracks review1/ci/ci_analyst in orchestrator-cycle.json."""
  from harness.runtime.orchestrator_state import save, load
  import tempfile
- with tempfile.TemporaryDirectory() as tmp:
+ with _TD() as tmp:
   root = Path(tmp)
   payload = {"pull_requests": [1], "shas": ["abc123"], "open_slices": ["slice1"], "review1": ["review1-1", "review1-2"], "ci": ["ci-1"], "ci_analyst": ["analyst-1"], }
   saved = save(root, **payload)

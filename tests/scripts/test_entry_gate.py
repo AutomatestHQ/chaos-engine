@@ -1,16 +1,10 @@
 """The ChaosEngine entry gate blocks mutating tools until the session is injected and acked (#629)."""
 from __future__ import annotations
+from tests.support import ROOT, hooks_root, load_nr as _load
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import hooks_root  # noqa: E402
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 ENTRY_GATE = _load("ce_entry_gate_test", hooks_root(ROOT) / "entry_gate.py")
 class EntryGateTest(unittest.TestCase):
  def setUp(self) -> None:

@@ -1,12 +1,10 @@
 """Mechanical test-engineering gates and the on-demand skill (#218)."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod, runtime_root, skills_root
 import sys
 from datetime import date, timedelta
 from pathlib import Path
 import pytest
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root, skills_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import sdlc_flows  # noqa: E402
 SKILL = skills_root(ROOT) / "test-engineering"

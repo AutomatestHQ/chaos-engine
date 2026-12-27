@@ -1,10 +1,6 @@
 """#609 companions, plan defaults, host parity, install docs."""
 from __future__ import annotations
-from pathlib import Path
-import sys
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
-from runtime.repo_layout import hooks_root, runtime_root
+from tests.support import ROOT, hooks_root, runtime_root
 HOSTS = ("Claude Code", "Codex", "Grok CLI / Grok Build", "GitHub Copilot CLI", "OpenCode", "Antigravity", "Cursor", "Gemini CLI")
 from hooks._part_loader import load_module as _lm
 _load=lambda p,n:_lm(n,p)

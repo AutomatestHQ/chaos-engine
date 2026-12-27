@@ -1,11 +1,11 @@
 """Issue 356: design-brief strings compare under NFC only."""
 from __future__ import annotations
+from tests.support import ROOT
 import hashlib
 import json
 import subprocess
 import sys
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "addons/design-qc/scripts/brief_contract.py"
 FIX = ROOT / "tests/fixtures/design-413/brief"
 def canon(texts: list[str], colours: list[str]) -> str:

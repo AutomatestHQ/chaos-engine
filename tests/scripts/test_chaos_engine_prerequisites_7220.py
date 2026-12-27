@@ -1,5 +1,6 @@
 """#7220: host prerequisite detection, skip-when-latest, Windows branches, upgrade prompt."""
 from __future__ import annotations
+from tests.support import load_mod, runtime_root
 import io
 import json
 import os
@@ -10,9 +11,7 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
-from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 def load(): return load_mod('ce_prereq_7220', runtime_root(ROOT) / 'prerequisites.py', register=False)
 INSTALL = {"CHAOS_ENGINE_PREREQUISITES": "install"}
 SHAFT_POM = ("<project><dependencies><dependency><groupId>io.github.shafthq</groupId>" "<artifactId>shaft-engine</artifactId><version>{}</version></dependency></dependencies></project>")

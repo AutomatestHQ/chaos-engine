@@ -1,8 +1,7 @@
 """OpenCode argv: shipped auto and pure flags."""
 from __future__ import annotations
+from tests.support import ROOT
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, skills_root  # noqa: E402
 ensure_import_path(ROOT)
 from hooks._part_loader import load_module as _load_mod

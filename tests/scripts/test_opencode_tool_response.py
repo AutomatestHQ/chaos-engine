@@ -3,18 +3,15 @@ PostToolUse stdout secret scan reads ``tool_response``. The bridge must put the
 after-hook output on that field.
 """
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod as load, runtime_root
 import json
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import textwrap
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
-from tests.support.io_helpers import load_mod as load
 class OpenCodeToolResponseTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -25,7 +22,7 @@ class OpenCodeToolResponseTests(unittest.TestCase):
             self.fail("node is required to prove the OpenCode tool_response bridge")
         source = self.surfaces.opencode_plugin_source()
         self.assertIn("tool_response", source)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             (root / "package.json").write_text('{"type":"module"}\n', encoding="utf-8")
             (root / "plugin.js").write_text(source, encoding="utf-8")

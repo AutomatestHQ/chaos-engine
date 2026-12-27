@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Unit tests for harness/skills/explore/scripts/codegraph_cleanroom_governor.py."""
 from __future__ import annotations
+from tests.support import _TD
 
 import json
 import os
 import sqlite3
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -90,7 +90,7 @@ class TestCodeGraphCleanroomGovernor(unittest.TestCase):
         self.assertIn("#sha256:", receipt["receipt"])
 
     def test_route_and_bridge_extractor_with_symlink_and_long_import(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             (root / "api.py").write_text(
                 "@app.get('/v1/health')\n"
@@ -142,7 +142,7 @@ class TestCodeGraphCleanroomGovernor(unittest.TestCase):
             self.assertIn(expected, segs)
 
     def test_wal_valve_and_step_aside_lease(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             cg = Path(td) / ".codegraph"
             cg.mkdir()
             db = cg / "graph.db"
@@ -163,7 +163,7 @@ class TestCodeGraphCleanroomGovernor(unittest.TestCase):
             self.assertFalse(lease_busy["should_block"])
 
     def test_readonly_zero_write_open_and_symlink_block(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             cg = Path(td) / ".codegraph"
             cg.mkdir()
             db = cg / "graph.db"
@@ -189,7 +189,7 @@ class TestCodeGraphCleanroomGovernor(unittest.TestCase):
                 gov.open_graph_readonly_zero_write(not_db)
 
     def test_borrowed_worktree_detector(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td) / "main"
             wt = Path(td) / "wt1"
             base.mkdir()
@@ -236,7 +236,7 @@ class TestCodeGraphCleanroomGovernor(unittest.TestCase):
         self.assertEqual(uninstalled["updated_doc"], orig)
 
     def test_firewall_blocks_hazards_and_cli_runs(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             cg = Path(td) / ".codegraph"
             cg.mkdir()
             os.chmod(cg, 0o777)
@@ -297,7 +297,7 @@ class TestCodeGraphCleanroomGovernor(unittest.TestCase):
             self.assertIn(exp, segs)
 
         # 4. SQLite URI injection & WAL-mode zero-write sidecar safety
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             d = Path(td)
             for fname in ("a?mode=rwc&x=.db", "dir#1.db", "pct%20.db", "wal.db"):
                 db = d / fname
@@ -359,7 +359,7 @@ class TestCodeGraphCleanroomGovernor(unittest.TestCase):
         from unittest import mock
 
         # 1. Windows mode=0o777 dir must not false-fail outside POSIX
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             cg = Path(td) / ".codegraph"
             cg.mkdir()
             os.chmod(cg, 0o777)
@@ -429,7 +429,7 @@ class TestCodeGraphCleanroomGovernor(unittest.TestCase):
 
         # 7. CLI audit-config exits 2 on symlink instead of unhandled traceback
         if hasattr(os, "symlink"):
-            with tempfile.TemporaryDirectory() as td:
+            with _TD() as td:
                 tgt = Path(td) / "real.json"
                 tgt.write_text("{}", encoding="utf-8")
                 lnk = Path(td) / "link.json"

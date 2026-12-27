@@ -1,15 +1,12 @@
 """#6518: accept prompt or skill text only after a passing harness eval report."""
 from __future__ import annotations
+from tests.support import _TD, load_path_nr as load, references_root, runtime_root
 import contextlib
 import io
 import json
 import pathlib
-import tempfile
 import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root, runtime_root  # noqa: E402
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 def suite_report(*, task_passed: bool, suite_passed: bool, required: float) -> dict:
     missed = required - required
     held = required if suite_passed and task_passed else missed
@@ -45,7 +42,7 @@ class PromptEvolutionTest(unittest.TestCase):
         permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
         self.assertIn("harness-learn.md#prompt-and-skill-evolution-eval-scored", permanent)
     def test_accept_requires_a_passing_suite_report(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             base = ["--project", str(project)]
             manifest = str(ROOT / "evals/harness-suite/manifest.json")
@@ -69,7 +66,7 @@ class PromptEvolutionTest(unittest.TestCase):
             self.assertEqual(report["acceptedCount"], 1)
             self.assertTrue(report["evalGateOpen"])
     def test_closed_gate_and_private_text_are_refused(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             closed = pathlib.Path(tmp) / "closed.json"
             closed.write_text('{"tasks": []}\n', encoding="utf-8")

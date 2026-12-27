@@ -1,10 +1,8 @@
 """The #129 URL-cap rule and the recorded anonymous measurement."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import json
 import urllib.parse
-from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import evals_experiments_root  # noqa: E402
 _EXPERIMENTS = evals_experiments_root(ROOT)
 MEASURE = _EXPERIMENTS / "installer-url-cap" / "measure.py"

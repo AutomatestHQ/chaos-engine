@@ -1,10 +1,9 @@
 """Tests for issue #466 architect intake + skill byte caps."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, skills_root
 import unittest
 from pathlib import Path
-from runtime.repo_layout import skills_root
 from runtime import architect_intake
-ROOT = Path(__file__).resolve().parents[2]
 SKILLS = skills_root(ROOT)
 class ClassifyTierTests(unittest.TestCase):
  def test_trivial_fast_track(self):
@@ -20,18 +19,18 @@ class ClassifyTierTests(unittest.TestCase):
 class WriteBlockTests(unittest.TestCase):
  def test_big_or_vague_denied_until_approved(self):
   import tempfile, os
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    project = Path(tmp)
    architect_intake.mark(project, "sess")
    self.assertEqual(architect_intake.DENY, architect_intake.write_block("Write", project, "sess"))
  def test_trivial_allowed(self):
   import tempfile
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    project = Path(tmp)
    self.assertEqual("", architect_intake.write_block("Write", project, "sess2"))
  def test_fast_track_not_marked(self):
   import tempfile
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    project = Path(tmp)
    self.assertEqual("", architect_intake.write_block("Edit", project, "nope"))
  def test_session_uuid12_slug_and_bound_task_unblock_intake_805(self):
@@ -40,7 +39,7 @@ class WriteBlockTests(unittest.TestCase):
   full_sid = "16de236a-46fe-454d-82d7-bdc6e361ac06"
   other_sid = "99999999-1111-2222-3333-444444444444"
   short_task = "session-16de236a-46f"
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    project = Path(tmp)
    tdir = project / ".chaos-engine-state" / "tasks"
    tdir.mkdir(parents=True)

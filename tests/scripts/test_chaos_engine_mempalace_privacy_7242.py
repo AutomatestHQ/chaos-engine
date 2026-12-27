@@ -1,5 +1,6 @@
 """#7242 chunk 6: the MemPalace privacy check finds private data without echoing it."""
 from __future__ import annotations
+from tests.support import ROOT, load_path_nr as load, runtime_root
 import contextlib
 import io
 import os
@@ -9,11 +10,7 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 CE = ROOT
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 class MempalacePrivacyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

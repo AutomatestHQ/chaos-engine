@@ -1,14 +1,11 @@
 """Test."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_nr as _load
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "ceiling_raise.py"
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 _MOD = _load("ceiling_raise_8032_suite", ROOT / "scripts" / "ci" / "ceiling_raise.py")
 class TestCeilingRaise(unittest.TestCase):
  """#8032 R3 + #469 CLI regression on the stable test_ceiling_raise entry point."""
@@ -23,7 +20,7 @@ class TestCeilingRaise(unittest.TestCase):
   self.assertEqual([], _MOD.findings("docs/evidence/decision-quality-score.baseline.json", base_s, '{"scores": {"correctness": 5.0, "protective_fixtures": 4.0}, "tolerance": 0}'))
   self.assertEqual([], _MOD.findings("README.md", "1", "2"))
  def test_base_cli_still_passes_an_unchanged_ceiling(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    for relative in ("always-loaded-budget.json", "docs/evidence/decision-quality-score.baseline.json", ):
     target = root / relative

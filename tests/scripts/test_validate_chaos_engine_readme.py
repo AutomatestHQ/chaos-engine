@@ -8,9 +8,9 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
+from tests.support import ROOT  # noqa: E402
 from scripts.ci import validate_chaos_engine_readme as readme_owner
 from scripts.ci.validate_chaos_engine_readme import inventory_sections, validate
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import manifest_path  # noqa: E402
 def _ignore_repo_copy(directory, contents):
  """Skip VCS, install state, and repo-root tmp directories.

@@ -1,5 +1,6 @@
 """Issue 576: local health, writer budget, duplicate tasks, read hints, store yield."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod as _load
 import io
 import json
 import socket
@@ -9,7 +10,6 @@ import time
 import types
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 DISPATCH_PATH = ROOT / "harness/skills/local-agency/scripts/dispatch.py"
 RUNTIME = ROOT / "harness/runtime"
 HOOKS = ROOT / "harness/hooks"
@@ -29,7 +29,6 @@ when the check fails
 FILES notes.txt
 VERIFY true
 """
-from tests.support.io_helpers import load_mod as _load
 dispatch = _load("ce_dispatch_576", DISPATCH_PATH)
 pr_watch = _load("ce_pr_watch_576", RUNTIME / "pr_watch.py")
 delegation_receipt = _load("ce_delegation_receipt_576", RUNTIME / "delegation_receipt.py")

@@ -1,15 +1,13 @@
 """#652: 5-pillar activation and the two-strike Architect escalation gate."""
 from __future__ import annotations
+from tests.support import ROOT, load_nr as _load
 import json
 import time
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 HOOKS = ROOT / "harness" / "hooks"
 RUNTIME = ROOT / "harness" / "runtime"
 PILLARS = ("caveman=ultra", "ponytail=ultra", "graphify", "mempalace", "memory")
 BARE_BRIEF = "goal: ship\nfile scope: a.py\npreserve: behavior\nacceptance: green\ntest command: pytest\nstop: done\n"
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 def _project(path: Path) -> Path:
  path.mkdir(parents=True, exist_ok=True)
  skill = path / "skills" / "chaos-engine"

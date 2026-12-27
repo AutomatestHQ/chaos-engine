@@ -1,14 +1,11 @@
 """Managed gitignore host bytecode and external sqlite create race (#175, #178)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, runtime_root
 import sqlite3
 import subprocess  # nosec B404 - fixed Git acceptance commands.
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
 def load(name: str): return load_mod(name, HOSTS, register=False)
 class ManagedGitignoreHostBytecodeTest(unittest.TestCase):
@@ -18,7 +15,7 @@ class ManagedGitignoreHostBytecodeTest(unittest.TestCase):
         floor = max(block.index("!.claude/**\n"), block.index("!.grok/\n"))
         for line in (".grok/rules/session-scratch.md\n", ".claude/**/__pycache__/\n", ".codex/**/__pycache__/\n", ):
             self.assertGreater(block.index(line), floor, line)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             project.joinpath(".gitignore").write_text("__pycache__/\n" + block, encoding="utf-8")
             ignored = (".grok/rules/session-scratch.md", ".claude/skills/x/__pycache__/a.pyc", ".codex/skills/x/__pycache__/a.pyc", )
@@ -46,7 +43,7 @@ class ManagedGitignoreHostBytecodeTest(unittest.TestCase):
 class ExternalSqliteCreateRaceTest(unittest.TestCase):
     def test_file_exists_keeps_the_other_sqlite_and_sidecars(self):
         module = load("chaos_engine_external_sqlite_exists_178")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             palace = Path(temporary)
             database = palace / "sqlite_exact.sqlite3"
             wal = Path(f"{database}-wal")
@@ -63,7 +60,7 @@ class ExternalSqliteCreateRaceTest(unittest.TestCase):
             self.assertEqual(b"shm", shm.read_bytes())
     def test_sqlite_error_after_create_removes_the_new_file(self):
         module = load("chaos_engine_external_sqlite_error_178")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             palace = Path(temporary)
             database = palace / "sqlite_exact.sqlite3"
             wal = Path(f"{database}-wal")

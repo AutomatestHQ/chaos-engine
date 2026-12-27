@@ -1,15 +1,15 @@
+from tests.support import _TD, load_mod
 import tempfile, unittest
 from pathlib import Path
 from runtime.cob_crush import append_entry, compaction_budget, passive_capsule, recall
 from runtime.context_budget import compaction_reserve
 from runtime.tool_output_store import store_text
-from tests.support.io_helpers import load_mod
 _SCRATCH = Path(__file__).resolve().parents[2] / "harness" / "hooks" / "session_scratch.py"
 _SS = load_mod('session_scratch', _SCRATCH, register=False)
 passive_postcompact = _SS.passive_postcompact
 class T(unittest.TestCase):
  def test_ledger_recall_and_passive_capsule(self):
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    append_entry(root, "s1", "decision", "kept api_key=abcd", cut_turn_seq=2)
    rows = recall(root, "s1", query="kept")

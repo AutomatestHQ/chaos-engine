@@ -1,5 +1,6 @@
 """Issue 504/508: verify _skip_git_global_options fix, branch flags, guard_parts/02.py condition, and reflection gate."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_nr as _load, runtime_root
 import json
 import os
 import re
@@ -12,12 +13,8 @@ import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 GUARD_PATH = hooks_root(ROOT) / "guard.py"
 REFLECTION_PATH = hooks_root(ROOT) / "reflection.py"
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 class TestReflectionGateReadonly504(unittest.TestCase):
  def setUp(self) -> None:
   self._saved_tmpdir = os.environ.get("TMPDIR")
@@ -441,7 +438,7 @@ class TestIssue544Closeout(TestReflectionGateReadonly504):
    rcpt, _mut, guard_reason = self.guard._command_guard_state(event, "PreToolUse", (cmd,), "Bash", {"command": cmd}, "", "", self.sid)
    self.assertTrue(rcpt)
    self.assertEqual("", guard_reason)
-   with tempfile.TemporaryDirectory() as udir:
+   with _TD() as udir:
     ptool = Path(udir) / "payload" / "0123456789abcdef" / "tool.py"
     ptool.parent.mkdir(parents=True)
     ptool.write_text((ROOT / "harness" / "tool.py").read_text(encoding="utf-8"), encoding="utf-8")

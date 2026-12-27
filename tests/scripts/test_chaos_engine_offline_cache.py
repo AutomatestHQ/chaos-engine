@@ -1,33 +1,28 @@
 """Offline install from a checksum-verified bundle (#6415) and the shared download cache (#6416)."""
 from __future__ import annotations
+from tests.support import HARNESS as _HARNESS, ROOT, _TD, installer_entry, load_path_mod as load, runtime_root
 import sys
 import hashlib
 import io
 import os
 import socket
-import tempfile
 import unittest
 import unittest.mock as mock
 import zipfile
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
-_HARNESS=ROOT/"harness"
 if _HARNESS.is_dir()and str(_HARNESS)not in sys.path:
  sys.path.insert(0,str(_HARNESS))
 if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
-from runtime.repo_layout import installer_entry,runtime_root # noqa: E402
 SOURCE=ROOT
 COMMIT="1"*40
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 INSTALL=load(installer_entry(SOURCE,"install.py"),"ce_install_offline_6415")
 DEPENDENCIES=load(runtime_root(SOURCE)/"dependencies.py","ce_dependencies_cache_6416")
 def _no_network(*_args,**_kwargs):
  raise OSError("network blocked by test guard")
 class OfflineBundleTest(unittest.TestCase):
  def test_bundle_installs_with_network_blocked(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    bundle=INSTALL.build_bundle(SOURCE,COMMIT,Path(temporary)/"ce.zip")
    project=Path(temporary)/"consumer"
    project.mkdir()
@@ -38,7 +33,7 @@ class OfflineBundleTest(unittest.TestCase):
    self.assertEqual(COMMIT,commit)
    self.assertEqual(COMMIT,manifest["source"]["commit"])
  def test_tampered_file_aborts(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    bundle=INSTALL.build_bundle(SOURCE,COMMIT,Path(temporary)/"ce.zip")
    tampered=Path(temporary)/"tampered.zip"
    with zipfile.ZipFile(bundle)as original,zipfile.ZipFile(tampered,"w")as copy:
@@ -51,7 +46,7 @@ class OfflineBundleTest(unittest.TestCase):
     INSTALL.extract_bundle(tampered,Path(temporary)/"unpacked")
    self.assertFalse((Path(temporary)/"unpacked").exists())
  def test_unlisted_member_aborts(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    bundle=INSTALL.build_bundle(SOURCE,COMMIT,Path(temporary)/"ce.zip")
    with zipfile.ZipFile(bundle,"a")as archive:
     archive.writestr("../escape.py","x")
@@ -65,7 +60,7 @@ class OfflineBundleTest(unittest.TestCase):
   self.assertEqual("bundle",bundle_args.command)
  def test_bundle_inside_source_dist_avoids_self_inclusion(self):
   import json,shutil
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    src_copy=Path(temporary)/"src"
    src_copy.mkdir()
    (src_copy/"harness").mkdir()
@@ -94,7 +89,7 @@ class OfflineBundleTest(unittest.TestCase):
  def test_bundle_and_user_manifest_stamp_derived_version(self):
   import json
   from runtime import upgrade_manifest,user_layer
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    t=Path(td)
    with mock.patch.dict(os.environ,{"CHAOS_ENGINE_DERIVED_VERSION":"2.20261225.7"}):b=INSTALL.build_bundle(SOURCE,COMMIT,t/"v.zip")
    with zipfile.ZipFile(b)as z:
@@ -125,7 +120,7 @@ class DownloadCacheTest(unittest.TestCase):
   def opener(url,timeout=None):
    calls.append(url)
    return _Response(payload)
-  with tempfile.TemporaryDirectory()as temporary,mock.patch.dict(os.environ,{"CHAOS_ENGINE_CACHE_DIR":str(Path(temporary)/"cache")}):
+  with _TD()as temporary,mock.patch.dict(os.environ,{"CHAOS_ENGINE_CACHE_DIR":str(Path(temporary)/"cache")}):
    for project in("one","two"):
     destination=Path(temporary)/project/"runtime.zip"
     destination.parent.mkdir()
@@ -138,7 +133,7 @@ class DownloadCacheTest(unittest.TestCase):
  def test_corrupt_cache_entry_is_redownloaded(self):
   payload=b"runtime-archive"
   expected=hashlib.sha256(payload).hexdigest()
-  with tempfile.TemporaryDirectory()as temporary,mock.patch.dict(os.environ,{"CHAOS_ENGINE_CACHE_DIR":str(Path(temporary)/"cache")}):
+  with _TD()as temporary,mock.patch.dict(os.environ,{"CHAOS_ENGINE_CACHE_DIR":str(Path(temporary)/"cache")}):
    entry=DEPENDENCIES.download_cache_root()/expected
    entry.parent.mkdir(parents=True)
    entry.write_bytes(b"corrupt")

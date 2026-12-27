@@ -1,9 +1,8 @@
 """#602: stop/start drafts and evidence packs on harness issue bodies."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 def _load_fixtures():
  path = Path(__file__).with_name('stop_close_fixtures.py'); return load_mod('stop_close_fixtures_602', path, register=False)
 def _load(name: str):
@@ -65,7 +64,7 @@ class Issue602TicketsTest(unittest.TestCase):
   from unittest import mock
   import runtime.org_lessons as org_lessons
   from runtime import learning_session
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    tmp_path = Path(td)
    (tmp_path / ".chaos-engine-user").mkdir()
    notes = [{"track": "project", "lesson": "A verified project-track insight about testing discipline.", "instruction": "x"}]
@@ -91,7 +90,7 @@ class Issue602TicketsTest(unittest.TestCase):
   import tempfile
   from unittest import mock
   from runtime import learning_session, retro_triage
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    proj = Path(td)
    (proj / ".chaos-engine").mkdir()
    note = (

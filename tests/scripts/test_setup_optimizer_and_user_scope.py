@@ -1,5 +1,6 @@
 """Issue 595: hook repair, marketplace sweep, mcp-cli conversion, user scope."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import json
 import os
 import subprocess
@@ -7,11 +8,6 @@ import sys
 import unittest
 import unittest.mock
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-if str(HARNESS) not in sys.path:
- sys.path.insert(0, str(HARNESS))
 from runtime.install_options import CATALOG  # noqa: E402
 from runtime.setup_optimizer import convert_host_mcps_to_cli, heal_upgrade_debris  # noqa: E402
 from runtime.stores import resolve_graph_out, user_scoped_project_state  # noqa: E402
@@ -425,7 +421,7 @@ class SetupOptimizerTests(unittest.TestCase):
   from contextlib import contextmanager
   @contextmanager
   def _inner():
-   with tempfile.TemporaryDirectory() as raw:
+   with _TD() as raw:
     root = Path(raw)
     project = root / "project"
     home = root / "home"

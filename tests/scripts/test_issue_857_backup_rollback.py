@@ -1,5 +1,6 @@
 """Tests for #857: project guard, scoped backup/rollback, shell parity, and AST coverage."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, load_mod
 import ast
 import json
 import os
@@ -10,9 +11,6 @@ import sys
 from pathlib import Path
 from unittest import mock
 import pytest
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
-HARNESS=ROOT/"harness"
 if str(HARNESS)not in sys.path:
  sys.path.insert(0,str(HARNESS))
 if str(ROOT)not in sys.path:

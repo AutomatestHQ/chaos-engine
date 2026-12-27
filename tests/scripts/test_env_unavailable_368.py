@@ -1,5 +1,6 @@
 """Issue 368: a missing executable is env-unavailable and does not count as a fix attempt."""
 from __future__ import annotations
+from tests.support import _TD, hooks_root, load_nr as _load, runtime_root
 import io
 import json
 import os
@@ -9,12 +10,9 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root,runtime_root # noqa: E402
 GUARD_PATH=hooks_root(ROOT)/"guard.py"
 REFLECTION_PATH=hooks_root(ROOT)/"reflection.py"
 PRE_DONE_PATH=runtime_root(ROOT)/"pre_done_review.py"
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 class EnvUnavailable368(unittest.TestCase):
  def setUp(self)->None:
   self.ledger_root=Path("/tmp")/"ce-413-ledger"/self.id().replace(".","_")
@@ -92,7 +90,7 @@ check=False,
   self.assertIn("unchecked: ffmpeg",text)
   self.assertIn("retry",text.casefold())
  def test_pre_done_lists_unchecked_and_does_not_call_it_pass(self)->None:
-  pre_done = _lm__load('pre_done_368', PRE_DONE_PATH, register=False)
+  pre_done = _load('pre_done_368', PRE_DONE_PATH)
   status=pre_done.norm("unchecked: ffmpeg")
   self.assertNotIn(status,{"pass","passed","done"})
   self.assertIn("unchecked",status)
@@ -124,7 +122,7 @@ command="stat AGENTS.md",
 )
   self.assertEqual("env-unavailable",failure_class)
   self.assertEqual("git",tool)
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    p=Path(td)
    (p/".git").mkdir()
    with mock.patch.object(Path,"is_file",side_effect=OSError(errno.ENOTCONN,"Transport endpoint is not connected")):

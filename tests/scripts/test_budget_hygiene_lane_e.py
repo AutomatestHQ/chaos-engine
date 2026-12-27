@@ -1,14 +1,11 @@
 """Lane E regression tests: skill metadata budget, always-loaded slimming, path hygiene, and probe dedup."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod as _load
 import json
 import re
-import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-from tests.support.io_helpers import load_mod as _load
 class LaneEBudgetAndHygieneTests(unittest.TestCase):
     def test_all_28_skill_descriptions_within_65_chars(self) -> None:
         contract_pinned = {
@@ -53,7 +50,7 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
         up = _load("test_lane_e_user_paths", ROOT / "harness/runtime/user_paths.py")
         sub = ROOT / "harness" / "runtime"
         self.assertEqual(up.project_root(sub), ROOT.resolve())
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             t = Path(tmp)
             (t / "harness").mkdir()
             (t / "harness" / "tool.py").write_text("", encoding="utf-8")
@@ -82,7 +79,7 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
         self.assertTrue(res["ok"], res)
     def test_tool_py_allows_mcp_light_and_rejects_storage_args(self) -> None:
         tool = _load("test_lane_e_tool", ROOT / "harness/tool.py")
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             palace = Path(tmp) / "palace"
             palace.mkdir()
             with (

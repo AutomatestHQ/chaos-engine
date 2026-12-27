@@ -12,7 +12,7 @@ import sys as _sys;from pathlib import Path as _Path;_sys.path.insert(0,str(_Pat
 from runtime.repo_layout import harness_root,hooks_root,manifest_path,runtime_root,tool_entry,vendor_root,skills_root # noqa: E402
 from tests.scripts.ce_installed_fixture import load_unregistered # noqa: E402
 from tests.scripts.overlay_in_temp import lazy_session_overlay # noqa: E402
-from tests.support.io_helpers import _TD,_TDP,_mk,_rt,_wt # noqa: E402
+from tests.support import _TD,_TDP,_mk,_rt,_wt # noqa: E402
 OVERLAY,HOSTS,TOOL=lazy_session_overlay(ROOT),runtime_root(ROOT)/"hosts.py",tool_entry(ROOT)
 _COPILOT_HOOK_EVENTS={"sessionStart","sessionEnd","userPromptSubmitted","userPromptTransformed","preToolUse","postToolUse","postToolUseFailure","permissionRequest","agentStop","subagentStart","subagentStop","preCompact","errorOccurred","notification"}
 _GROK_EVENTS=("session_start","subagent_start","user_prompt_submit","pre_tool_use","post_tool_use","post_tool_use_failure","stop","subagent_stop","session_end")

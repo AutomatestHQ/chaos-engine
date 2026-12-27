@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import pytest
 from runtime.installer_ux.preview import (STALE_UNINSTALL_PLAN, project_uninstall_plan, refuse_stale_plan, release_uninstalled_blobs, render_uninstall_preview, )
-from tests.support.io_helpers import load_mod
+from tests.support import load_mod
 def _blob(body: bytes) -> tuple[str, dict[str, str]]:
  digest = hashlib.sha256(body).hexdigest()
  return digest, {"sha256": digest, "blob": f".chaos-engine-state/backups/{digest}"}

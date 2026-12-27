@@ -1,5 +1,6 @@
 """Session-start update check. The fetcher is injected. No network."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, references_root
 from contextlib import redirect_stdout
 import io
 import json
@@ -11,15 +12,12 @@ import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 def _module_text(path: Path) -> str:
  parts = path.parent / f"{path.stem}_parts"
  chunks = [path.read_text(encoding="utf-8")]
  if parts.is_dir():
   chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
  return "".join(chunks)
-sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import hooks_root, references_root  # noqa: E402
 from runtime.update_check import session_start_update_check  # noqa: E402
 class UpdateCheckTests(unittest.TestCase):
  def test_same_version_is_up_to_date_and_does_not_change_the_file(self):
@@ -47,7 +45,7 @@ class UpdateCheckTests(unittest.TestCase):
   self.assertEqual("update confirmed: v0.4.20261116.1", status)
   self.assertEqual(["v0.4.20261116.1"], applied)
  def test_confirmed_payload_writes_named_files_and_refuses_traversal(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    marker = root / "VERSION"
    marker.write_text("1.0.0\n", encoding="utf-8")
@@ -94,7 +92,7 @@ class UpdateCheckTests(unittest.TestCase):
   self.assertEqual(before, version_path.read_text(encoding="utf-8"))
  def test_daily_update_check_once_per_calendar_day_and_first_prompt(self):
   from runtime.update_check import daily_update_check_once, format_update_offer, update_check_cli
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    state = Path(td) / "state"
    calls = []
    def fake_fetch():
@@ -129,7 +127,7 @@ class UpdateCheckTests(unittest.TestCase):
    self.assertIn("skipped", cli_out2.getvalue())
  def test_948_payload_freshness_notice_detects_hook_drift_without_auto_applying(self):
   from runtime.update_check import format_payload_reload_notice, payload_freshness_notice, update_check_cli
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    base = Path(td)
    origin = base / "origin.git"
    repo = base / "repo"

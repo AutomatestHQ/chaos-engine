@@ -1,6 +1,6 @@
+from tests.support import _TD
 import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -30,7 +30,7 @@ class WatchUpstreamPinsCooldownAndLicenseTests(unittest.TestCase):
         self.assertEqual(reason_bad, "invalid_published_at")
 
     def test_scan_subdirectory_license_splits_detects_fsl_gpl_and_mismatch(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             (root / "LICENSE").write_text("Apache License 2.0\n", encoding="utf-8")
             (root / "package.json").write_text(json.dumps({"name": "demo", "license": "MIT"}), encoding="utf-8")
