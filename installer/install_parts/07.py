@@ -1937,7 +1937,7 @@ def _publish_user_shim(shim,args,*,home=None,data_root=None):
    target_home=target_home if target_home is not None else h_def
    target_data=target_data if target_data is not None else d_def
   except Exception:
-   target_home=target_home if target_home is not None else Path.home()
+   target_home=target_home if target_home is not None else Path(os.environ.get("HOME") or os.environ.get("USERPROFILE") or os.path.expanduser("~"))
    target_data=target_data if target_data is not None else bindir.parent
  um=None
  try:
