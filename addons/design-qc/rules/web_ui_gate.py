@@ -7,18 +7,22 @@ _AR = re.compile(r"[\u0621-\u063A\u0641-\u064A]")
 _LA = re.compile(r"[A-Za-z]{2,}")
 _BAD_TOK = re.compile(r"(?<![A-Za-z0-9-])automa-test(?![A-Za-z0-9-])|ShaftHQ/SHAFT_ENGINE/main/chaos-engine", re.I)
 def _bidi_isolated(s: str) -> bool:
-    depth, start, ok = 0, -1, False
+    stack: list[int] = []
+    outside: list[str] = []
+    saw_iso = False
     for i, ch in enumerate(s):
-        if ch == "\u2066":
-            if depth == 0: start = i + 1
-            depth += 1
+        if ch in "\u2066\u2067\u2068":
+            stack.append(i + 1)
         elif ch == "\u2069":
-            if depth == 0: return False
-            depth -= 1
-            if depth == 0 and start >= 0:
-                seg = s[start:i]
-                if _AR.search(seg) or _LA.search(seg): ok = True
-    return depth == 0 and ok
+            if not stack: return False
+            seg = s[stack.pop():i]
+            if not (_AR.search(seg) or _LA.search(seg)): return False
+            saw_iso = True
+        elif not stack:
+            outside.append(ch)
+    if stack or not saw_iso: return False
+    out = "".join(outside)
+    return not (_AR.search(out) and _LA.search(out))
 def _bbox(o: Any) -> dict[str, float] | None:
     if not isinstance(o, dict): return None
     try:

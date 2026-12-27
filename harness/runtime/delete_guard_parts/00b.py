@@ -130,7 +130,8 @@ def _consume_wrapper_options(
             if matched is None:
                 return arguments, index, True, split_depth
             name, sep, attached = tok[2:].partition("=")
-            canon = next(o for o in (*long_values, *long_flags) if o[2:].startswith(name))
+            opts = (*long_values, *long_flags)
+            canon = next((o for o in opts if o == f"--{name}"), None) or next(o for o in opts if o[2:].startswith(name))
             if matched == "flag":
                 if head == "env" and canon == "--split-string":
                     if not sep:
@@ -369,22 +370,22 @@ def _is_abs_temp_root(val: str) -> bool:
         return False
     roots = ("/tmp", "/var/tmp", "/private/tmp", "/var/folders", "/dev/shm")
     return any(norm == r or norm.startswith(r + "/") for r in roots)
-def _is_safe_mktemp_dir(rhs: str) -> bool:
-    """True only for `mktemp -d` staying inside an absolute temp root (#1362)."""
+def _mktemp_dir_status(rhs: str) -> tuple[bool, bool]:
+    """Return ``(is_safe, has_explicit_abs_root)`` for ``mktemp -d`` (#1362)."""
     if rhs.startswith("$(") and rhs.endswith(")"):
         inner = rhs[2:-1].strip()
     elif rhs.startswith("`") and rhs.endswith("`"):
         inner = rhs[1:-1].strip()
     else:
-        return False
+        return False, False
     if any(ch in inner for ch in ("$", "`", ";", "&", "|", "\n", "\r", "\0")):
-        return False
+        return False, False
     try:
         toks = shlex.split(inner)
     except ValueError:
-        return False
+        return False, False
     if not toks or toks[0] != "mktemp":
-        return False
+        return False, False
     is_dir = has_t = has_p = False
     pos: list[str] = []
     idx = 1
@@ -395,34 +396,39 @@ def _is_safe_mktemp_dir(rhs: str) -> bool:
         if tok in {"-d", "--directory"}:
             is_dir = True
         elif tok in {"-u", "--dry-run"}:
-            return False
+            return False, False
         elif tok == "-t":
             has_t = True
         elif tok in {"-q", "--quiet"}:
             pass
         elif tok == "-p":
             if idx + 1 >= len(toks) or not _is_abs_temp_root(toks[idx + 1]):
-                return False
+                return False, False
             idx += 1
             has_p = True
         elif tok.startswith(("--tmpdir=", "-p")):
             val = tok.split("=", 1)[1] if tok.startswith("--tmpdir=") else tok[2:]
             if not _is_abs_temp_root(val):
-                return False
+                return False, False
             has_p = True
         elif tok.startswith("--suffix="):
             if "/" in tok.split("=", 1)[1] or ".." in tok:
-                return False
+                return False, False
         elif tok.startswith("-") and tok != "-":
-            return False
+            return False, False
         else:
             pos.append(tok)
         idx += 1
     if not is_dir or len(pos) > 1:
-        return False
+        return False, False
     if pos:
         tmpl = pos[0]
         if tmpl in {".", ".."} or ".." in tmpl.split("/"):
-            return False
-        return _is_abs_temp_root(tmpl) if "/" in tmpl else (has_t or has_p)
-    return True
+            return False, False
+        if "/" in tmpl:
+            return _is_abs_temp_root(tmpl), True
+        return (has_t or has_p), has_p
+    return True, has_p
+def _is_safe_mktemp_dir(rhs: str) -> bool:
+    """True only for `mktemp -d` staying inside an absolute temp root (#1362)."""
+    return _mktemp_dir_status(rhs)[0]

@@ -1287,10 +1287,9 @@ def _apply_clean_script_assignments(
   return False
  for item in words[idx:]:
   name, rhs = item.split("=", 1)
-  rhs_s = rhs.strip()
-  has_expl_tmp = any(tok in rhs_s for tok in ("-p", "--tmpdir="))
+  mk_ok, has_expl_tmp = _mktemp_dir_status(rhs.strip())
   tmpdir_val = vars_map.get("TMPDIR")
-  if _is_safe_mktemp_dir(rhs_s) and (has_expl_tmp or tmpdir_val is None or _is_abs_temp_root(tmpdir_val)):
+  if mk_ok and (has_expl_tmp or tmpdir_val is None or _is_abs_temp_root(tmpdir_val)):
    mktemp_vars.add(name)
    vars_map.pop(name, None)
    continue

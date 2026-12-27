@@ -349,8 +349,17 @@ def test_1362_upgrade_manifest_user_layer_delete_guard_and_stall_ttl(tmp_path: P
     assert dg._is_safe_mktemp_dir("$(mktemp -d -t ce.XXXXXX)") is True
     for bad in ("$(mktemp -d -p .)", "$(mktemp -d --tmpdir=sub)", "$(mktemp -d --tmpdir foo.XXXXXX)", "$(mktemp -d -p /tmp ..)", "$(mktemp -d -t ..)", "$(mktemp -d -p /etc)", "$(mktemp -d foo.XXXXXX)", "$(mktemp -d ./x.XXXXXX)", "$(mktemp -d -u)"):
         assert dg._is_safe_mktemp_dir(bad) is False, bad
-    with pytest.raises(dg.Unsure):
-        dg._command_targets('TMPDIR=/etc\nd=$(mktemp -d)\nrm -rf "$d"\n', tmp_path, clean_tracked=True)
+    for bad_env_cmd in (
+        'TMPDIR=/etc\nd=$(mktemp -d)\nrm -rf "$d"\n',
+        'TMPDIR=/etc\nd=$(mktemp -d -t foo-p.XXXXXX)\nrm -rf "$d"\n',
+        'TMPDIR=/etc\nd=$(mktemp -d --suffix=-p)\nrm -rf "$d"\n',
+        'TMPDIR=/etc\nd=$(mktemp -d --suffix=--tmpdir=)\nrm -rf "$d"\n',
+        'TMPDIR=/etc\nd=$(mktemp -d -t -- -p)\nrm -rf "$d"\n',
+        'export TMPDIR=/etc\nd=$(mktemp -d -t my-prefix-XXXXXX)\nrm -rf "$d"\n',
+    ):
+        with pytest.raises(dg.Unsure):
+            dg._command_targets(bad_env_cmd, tmp_path, clean_tracked=True)
+    assert dg._command_targets('TMPDIR=/etc\nd=$(mktemp -d -p /tmp)\nrm -rf "$d"\n', tmp_path, clean_tracked=True)[0] == []
     # 5. New WRAPPERS unwrap cleanly (including ionice --class 3) and chroot / sudo -R fail closed.
     for cmd in (
         "setsid rm -rf /etc/passwd",

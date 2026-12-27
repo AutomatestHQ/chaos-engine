@@ -185,5 +185,6 @@ def test_web_qa_1356_design_qc_rules(tmp_path: Path):
     for exp in ("missing-contrast", "og-title-unisolated-bidi", "elements[0]:bad-scroll-metrics", "elements[0]:missing-bbox"):
         assert exp in bh, (exp, bh)
     assert "elements[0]:bad-brand-wrap-lines" in wug.evaluate({**base_wug, "layout": {"viewport": {"x": 0, "y": 0, "w": 1512, "h": 900}, "elements": [{"x": 0, "y": 0, "w": 1400, "h": 100, "brand_wrap_lines": "2"}]}})["hits"]
-    ok_wug = {**base_wug, "og_title": "\u2066مرحبا SHAFT\u2069", "page_text": "Automatest", "layout": {"viewport": {"x": 0, "y": 0, "w": 1512, "h": 900}, "elements": [{"x": 0, "y": 0, "w": 1400, "h": 100, "engine": "fluid"}]}}
+    assert "og-title-unisolated-bidi" in wug.evaluate({**base_wug, "og_title": "\u2066\u2066\u2069مرحبا SHAFT\u2069", "layout": {"viewport": {"x": 0, "y": 0, "w": 1512, "h": 900}, "elements": [{"x": 0, "y": 0, "w": 1400, "h": 100}]}})["hits"]
+    ok_wug = {**base_wug, "og_title": "مرحبا \u2068SHAFT\u2069", "page_text": "Automatest", "layout": {"viewport": {"x": 0, "y": 0, "w": 1512, "h": 900}, "elements": [{"x": 0, "y": 0, "w": 1400, "h": 100, "engine": "fluid"}]}}
     assert wug.evaluate(ok_wug)["ok"] is True
