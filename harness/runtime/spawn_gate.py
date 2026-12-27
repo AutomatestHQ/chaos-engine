@@ -1,8 +1,8 @@
-import contextlib as C,glob,json,math,os,re,shutil,subprocess as S,sys,tempfile as T
+import contextlib as C,errno,glob,json,math,os,re,shutil,subprocess as S,sys,tempfile as T,time
 from pathlib import Path as P
 _H="/sys/class/hwmon/hwmon*/";_G=1<<30;_E=(OSError,S.SubprocessError,ValueError)
 def _dl():return str(P(T.gettempdir())/"ce-heavy-build.lock")if os.name=="nt"else"/tmp/ce-heavy-build.lock"
-def _n(v):return float(v)if type(v)in(int,float)and math.isfinite(v)else None
+def _n(v):return float(v)if type(v)in(int,float)and math.isfinite(v)and v>=0 else None
 def _t(f,e=OSError):
  try:return f()
  except e:return None
@@ -24,7 +24,7 @@ def _mm():
  if os.name=="nt":
   def w():
    import ctypes as c
-   class M(c.Structure):_fields_=[("l",c.c_ulong),("d",c.c_ulong)]+[(k,c.c_ulonglong)for k in"abcdefg"]
+   class M(c.Structure):_fields_=[("l",c.c_ulong),("d",c.c_ulong)]+[(k,c.c_ulonglong)for k in"abcefgz"]
    m=M(l=c.sizeof(M));return m.b/_G if c.windll.kernel32.GlobalMemoryStatusEx(c.byref(m))else None
   return _t(w,Exception)
  if sys.platform=="darwin":
@@ -34,7 +34,7 @@ def _mm():
   return _t(d,_E)
 def _fn():
  if pw:=_gv(_H+"pwm*_enable"):return any(v in("0","1")for v in pw)
- if bs:=_gv("/sys/devices/platform/*/fan_boost_mode"):return any(v!="0"for v in bs)
+ if bs:=_gv("/sys/devices/platform/*/fan_boost_mode"):return any(v=="1"for v in bs)
 def probe_sensors(path=None):
  l=sys.platform.startswith("linux");g,e=_gp();r=_rd("/sys/firmware/acpi/platform_profile")if l else None
  ld=getattr(os,"getloadavg",None)
@@ -56,10 +56,17 @@ def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None
  return dict(status=st,max_concurrent=mc,stagger_s=sg,heavy_build_mutex=dict(lock_path=lp,max_slots=1,nice=12,ionice_class=3,posix_prefix=["flock","-x",lp,"nice","-n","12","ionice","-c","3"]),reasons=p+t+a,sensors=dict(s))
 @C.contextmanager
 def heavy_build_mutex(lock_path=None):
- p=P(lock_path or _dl());p.parent.mkdir(parents=True,exist_ok=True)
- with p.open("a+b")as f:
-  nt=os.name=="nt"
-  if nt:import msvcrt as m;f.seek(0,2);f.tell()or(f.write(b"\0"),f.flush());f.seek(0);m.locking(f.fileno(),m.LK_LOCK,1)
+ p=P(lock_path or _dl());p.parent.mkdir(parents=True,exist_ok=True);nt=os.name=="nt"
+ fd=os.open(str(p),os.O_CREAT|os.O_RDWR|(0 if nt else getattr(os,"O_NOFOLLOW",0)),0o600)
+ with os.fdopen(fd,"a+b")as f:
+  if nt:
+   import msvcrt as m;f.seek(0,2);f.tell()or(f.write(b"\0"),f.flush())
+   while True:
+    f.seek(0)
+    try:m.locking(f.fileno(),m.LK_NBLCK,1);break
+    except OSError as e:
+     if e.errno not in(errno.EACCES,errno.EDEADLK,13,36)and getattr(e,"winerror",None)!=33:raise
+     time.sleep(0.1)
   else:import fcntl as m;m.flock(f.fileno(),m.LOCK_EX)
   try:yield p
   finally:
@@ -78,10 +85,12 @@ def main(argv=None):
   elif x in o and i+1<len(raw):i+=1;o[x]=raw[i]
   else:print(f"bad arg: {x}",file=sys.stderr);return 2
   i+=1
- if(om:=_t(lambda:int(o["--ok-max"]),ValueError))is None:print("bad --ok-max",file=sys.stderr);return 2
+ if(om:=_t(lambda:int(o["--ok-max"]),ValueError))is None or om<1:print("bad --ok-max",file=sys.stderr);return 2
  if ex:
   if not cmd:print("missing -- <cmd>",file=sys.stderr);return 2
-  with heavy_build_mutex(o["--lock-path"]):return S.run(cmd,check=False).returncode
+  with heavy_build_mutex(o["--lock-path"]):
+   try:return S.run(cmd,check=False,preexec_fn=(lambda:os.nice(12))if hasattr(os,"nice")else None).returncode
+   except OSError as e:print(f"exec failed: {e}",file=sys.stderr);return 127 if isinstance(e,FileNotFoundError)else 126
  r=evaluate_spawn_gate(probe_sensors(o["--path"]),ok_max=om,require_gpu=rg,lock_path=o["--lock-path"])
  print(json.dumps(r,sort_keys=True));return{"OK":0,"THROTTLE":1,"PAUSE":2}[r["status"]]
 if __name__=="__main__":raise SystemExit(main())

@@ -250,20 +250,23 @@ _READ_ONLY_DIAGNOSTIC_CMD = _LazyPattern(
     re.IGNORECASE,
 )
 _UNSAFE_SHELL_META = _LazyPattern(
-    r"\r|\n|\x00|\$\(|`|<\(|>\(|[<>]|\$\{|\$env:|@\(|%[^%\s]+%|(?<!&)&(?!&)",
+    r"\r|\n|\x00|\$\(|`|<\(|>\(|[<>]|\$\{|\$env:|@\(|%[^%\s]+%|(?<!&)&(?!&)|&&&",
     re.IGNORECASE,
 )
 _SAFE_TEARDOWN_CMD = _LazyPattern(
-    r"^\s*(?:(?:cd(?:\s+/d)?|chdir|Set-Location(?:\s+-Path)?)\s+\S+"
+    r"^\s*(?:(?:cd(?:\s+/d)?|chdir|Set-Location(?:\s+-Path)?)(?:\s+\S+)?\s*$"
     r"|(?:kill|pkill|killall|taskkill|Stop-Process)\b"
     r"|systemctl\s+--user\s+(?:stop|status|is-active)\b"
-    r"|tmux\s+(?:kill-session|kill-window|kill-server|ls|list-sessions)\b"
-    r"|adb\s+(?:devices|disconnect|emu\s+kill|shell\s+(?:am\s+force-stop|wm\s+(?:size|density)\s+reset|dumpsys|ps|pgrep))\b"
+    r"|tmux\s+(?:kill-session|kill-window|ls|list-sessions)\b"
     r"|(?:pgrep|ps|ss|lsof|free|df|uname|date|stat|true|:)\b)",
     re.IGNORECASE,
 )
+_SAFE_ADB_RAW_CMD = _LazyPattern(
+    r"^\s*adb\s+(?:devices|disconnect(?:\s+[A-Za-z0-9._:-]+)?|emu\s+kill|shell\s+(?:am\s+force-stop\s+[A-Za-z0-9._-]+|wm\s+(?:size|density)\s+reset))\s*$",
+    re.IGNORECASE,
+)
 _SHELL_MUTATION_MARKER = _LazyPattern(
-    r"(?:>>?|\b(?:rm|mv|cp|tee|touch|mkdir|chmod|chown|sed\s+-i|git\s+(?:add|commit|push|merge|rebase|reset|checkout|switch|clean)|apply_patch)\b|\s-(?:delete|exec|execdir|ok|okdir|fprint|fprintf|fls)\b)",
+    r"(?:>>?|\b(?:rm|mv|cp|tee|touch|mkdir|chmod|chown|sed\s+-i|git\s+(?:add|commit|push|merge|rebase|reset|checkout|switch|clean)|apply_patch)\b|\bgit\s+branch\b.*\s(?:-[dDfMm]|--(?:delete|force|move|copy|set-upstream|unset-upstream))\b|\s--(?:output|pre)(?:=|\s)|\s-(?:delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)\b)",
     re.IGNORECASE,
 )
 _SUBAGENT_READONLY_ROLE = _LazyPattern(
@@ -615,15 +618,16 @@ def _architect_diagnostic_command(command: str, *, allow_upgrade: bool = False) 
     if _UNSAFE_SHELL_META.search(visible):
         return False
     segs = [s.strip() for s in re.split(r"&&|\|\||[;|]", visible) if s.strip()]
+    raw_segs = [s.strip() for s in re.split(r"&&|\|\||[;|]", text) if s.strip()]
     if not segs:
         return False
-    return all(
-        _ARCHITECT_ALLOWED_CMD.match(s)
-        or (allow_upgrade and _ARCHITECT_UPGRADE_CMD.match(s))
-        or _READ_ONLY_DIAGNOSTIC_CMD.match(s)
-        or _SAFE_TEARDOWN_CMD.match(s)
-        for s in segs
-    )
+    def _ok_seg(i: int, s: str) -> bool:
+        if _ARCHITECT_ALLOWED_CMD.match(s) or (allow_upgrade and _ARCHITECT_UPGRADE_CMD.match(s)) or _READ_ONLY_DIAGNOSTIC_CMD.match(s) or _SAFE_TEARDOWN_CMD.match(s):
+            return True
+        if s.casefold().startswith("adb"):
+            return len(raw_segs) == len(segs) and _SAFE_ADB_RAW_CMD.match(raw_segs[i]) is not None
+        return False
+    return all(_ok_seg(i, s) for i, s in enumerate(segs))
 _SUBAGENT_NEGATED_EDIT = _LazyPattern(
     r"\b(?:do not|don't|does not|never)\s+"
     r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create)\b",

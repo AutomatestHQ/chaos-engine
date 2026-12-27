@@ -1,5 +1,6 @@
 """Offline SHAFT detection and version-pinned skills (issue 33)."""
 from __future__ import annotations
+from tests.support import _TD, _mk, _rt, _wt
 import io
 import json
 import os
@@ -180,11 +181,11 @@ def test_maven_gradle_parent_and_caps(tmp_path, monkeypatch):
     try:
         project = tmp_path / "user"
         project.mkdir()
-        (project / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+        _wt(project / "pom.xml", _pom(NEW))
         source = tmp_path / "source"
         source.mkdir()
         result = _prepare(project, source, origin, sync, monkeypatch)
-        receipt = json.loads((source / "addons" / "shaft-engine-users" / "receipt.json").read_text(encoding="utf-8"))
+        receipt = json.loads(_rt(source / "addons" / "shaft-engine-users" / "receipt.json"))
         files = list((source / "addons" / "shaft-engine-users").rglob("*"))
         payloads = [path for path in files if path.is_file() and path.name not in {"addon.json", "receipt.json"}]
         assert len(payloads) == 119
@@ -198,14 +199,13 @@ def test_maven_gradle_parent_and_caps(tmp_path, monkeypatch):
         for artifact in ("shaft-engine", "shaft-bom"):
             other = tmp_path / artifact
             other.mkdir()
-            (other / "pom.xml").write_text(_pom(OLD, artifact), encoding="utf-8")
+            _wt(other / "pom.xml", _pom(OLD, artifact))
             assert detect.detect(other)["version"] == OLD
         parent = tmp_path / "parent"
         child = parent / "child"
         child.mkdir(parents=True)
-        (parent / "pom.xml").write_text("<project><properties><shaft.version>10.4.20261108</shaft.version></properties></project>", encoding="utf-8", )
-        (child / "pom.xml").write_text(
-            """<project>
+        _wt(parent / "pom.xml", "<project><properties><shaft.version>10.4.20261108</shaft.version></properties></project>")
+        _wt(child / "pom.xml", """<project>
               <parent><relativePath>..</relativePath></parent>
               <dependencies>
                 <dependency>
@@ -214,54 +214,52 @@ def test_maven_gradle_parent_and_caps(tmp_path, monkeypatch):
                   <version>${shaft.version}</version>
                 </dependency>
               </dependencies>
-            </project>""",
-            encoding="utf-8",
-        )
+            </project>""")
         assert detect.detect(child)["version"] == OLD
         modules = tmp_path / "modules"
         (modules / "module-a").mkdir(parents=True)
-        (modules / "pom.xml").write_text("<project><modules><module>module-a</module></modules></project>", encoding="utf-8")
-        (modules / "module-a" / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+        _wt(modules / "pom.xml", "<project><modules><module>module-a</module></modules></project>")
+        _wt(modules / "module-a" / "pom.xml", _pom(NEW))
         assert detect.detect(modules)["kind"] == "user"
         deep = tmp_path / "deep"
         current = deep
         text = "<project><modules><module>m</module></modules></project>"
         current.mkdir()
         for depth in range(3):
-            (current / "pom.xml").write_text(text, encoding="utf-8")
+            _wt(current / "pom.xml", text)
             current = current / "m"
             current.mkdir()
-        (current / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+        _wt(current / "pom.xml", _pom(NEW))
         assert detect.detect(deep)["kind"] == "none"
         capped = tmp_path / "capped"
         capped.mkdir()
         modules_xml = "".join(f"<module>m{index}</module>" for index in range(60))
-        (capped / "pom.xml").write_text(f"<project><modules>{modules_xml}</modules></project>", encoding="utf-8")
+        _wt(capped / "pom.xml", f"<project><modules>{modules_xml}</modules></project>")
         for index in range(60):
             folder = capped / f"m{index}"
             folder.mkdir()
-            (folder / "pom.xml").write_text(_pom(NEW) if index == 59 else "<project></project>", encoding="utf-8")
+            _wt(folder / "pom.xml", _pom(NEW) if index == 59 else "<project></project>")
         read = detect.iter_poms(capped)
         assert len(read) == 50
         assert not any(path.name == "pom.xml" and path.parent.name == "m59" for path, _text in read)
         commented = tmp_path / "comment"
         commented.mkdir()
-        (commented / "pom.xml").write_text("<!-- <dependency><groupId>io.github.shafthq</groupId><artifactId>SHAFT_ENGINE</artifactId><version>10.4.20261112</version></dependency> -->", encoding="utf-8", )
+        _wt(commented / "pom.xml", "<!-- <dependency><groupId>io.github.shafthq</groupId><artifactId>SHAFT_ENGINE</artifactId><version>10.4.20261112</version></dependency> -->")
         (commented / "src").mkdir()
-        (commented / "src" / "App.java").write_text("import com.shaft.tools;\n", encoding="utf-8")
+        _wt(commented / "src" / "App.java", "import com.shaft.tools;\n")
         assert detect.detect(commented)["kind"] == "none"
         gradle = tmp_path / "gradle"
         gradle.mkdir()
-        (gradle / "build.gradle.kts").write_text('dependencies { testImplementation("io.github.shafthq:SHAFT_ENGINE:10.4.20261108") }\n', encoding="utf-8", )
+        _wt(gradle / "build.gradle.kts", 'dependencies { testImplementation("io.github.shafthq:SHAFT_ENGINE:10.4.20261108") }\n')
         assert detect.detect(gradle)["version"] == OLD
         catalog = tmp_path / "catalog"
         (catalog / "gradle").mkdir(parents=True)
-        (catalog / "gradle" / "libs.versions.toml").write_text('[versions]\nshaft = "10.4.20261108"\n[libraries]\nshaft = { module = "io.github.shafthq:SHAFT_ENGINE", version.ref = "shaft" }\n', encoding="utf-8", )
+        _wt(catalog / "gradle" / "libs.versions.toml", '[versions]\nshaft = "10.4.20261108"\n[libraries]\nshaft = { module = "io.github.shafthq:SHAFT_ENGINE", version.ref = "shaft" }\n')
         assert detect.detect(catalog)["version"] == OLD
         mixed = tmp_path / "mixed"
         mixed.mkdir()
-        (mixed / "pom.xml").write_text(_pom("${missing.prop}"), encoding="utf-8")
-        (mixed / "build.gradle").write_text('implementation "io.github.shafthq:SHAFT_ENGINE:10.4.20261112"\n', encoding="utf-8", )
+        _wt(mixed / "pom.xml", _pom("${missing.prop}"))
+        _wt(mixed / "build.gradle", 'implementation "io.github.shafthq:SHAFT_ENGINE:10.4.20261112"\n')
         assert detect.detect(mixed)["version"] == NEW
         plain = tmp_path / "plain"
         plain.mkdir()
@@ -278,21 +276,21 @@ def test_unknown_version_then_reuse_and_upgrade_downloads(tmp_path, monkeypatch,
     try:
         project = tmp_path / "snap"
         project.mkdir()
-        (project / "pom.xml").write_text(_pom("1.0-SNAPSHOT"), encoding="utf-8")
+        _wt(project / "pom.xml", _pom("1.0-SNAPSHOT"))
         source = tmp_path / "source"
         source.mkdir()
         _prepare(project, source, origin, sync, monkeypatch)
         warning = capsys.readouterr().out
         assert "releases/latest" not in warning or NEW in warning
         assert f"using {NEW}" in warning
-        receipt = json.loads((project / ".chaos-engine" / "addons" / "shaft-engine-users" / "receipt.json").read_text(encoding="utf-8")) if False else json.loads((source / "addons" / "shaft-engine-users" / "receipt.json").read_text(encoding="utf-8"))
+        receipt = json.loads(_rt(project / ".chaos-engine" / "addons" / "shaft-engine-users" / "receipt.json")) if False else json.loads(_rt(source / "addons" / "shaft-engine-users" / "receipt.json"))
         assert receipt["tag"] == NEW
         installed = project / ".chaos-engine" / "addons" / "shaft-engine-users"
         installed.mkdir(parents=True)
         for path in (source / "addons" / "shaft-engine-users").rglob("*"):
             if path.is_file():
                 target = installed / path.relative_to(source / "addons" / "shaft-engine-users")
-                target.parent.mkdir(parents=True, exist_ok=True)
+                _mk(target.parent)
                 target.write_bytes(path.read_bytes())
         before = len(server.hits)
         _prepare(project, tmp_path / "source2", origin, sync, monkeypatch)
@@ -301,7 +299,7 @@ def test_unknown_version_then_reuse_and_upgrade_downloads(tmp_path, monkeypatch,
         assert blob_hits == []
         upgraded = tmp_path / "upgrade"
         upgraded.mkdir()
-        (upgraded / "pom.xml").write_text(_pom(OLD), encoding="utf-8")
+        _wt(upgraded / "pom.xml", _pom(OLD))
         first = tmp_path / "upgrade-source"
         first.mkdir()
         _prepare(upgraded, first, origin, sync, monkeypatch)
@@ -309,9 +307,9 @@ def test_unknown_version_then_reuse_and_upgrade_downloads(tmp_path, monkeypatch,
         for path in (first / "addons" / "shaft-engine-users").rglob("*"):
             if path.is_file():
                 target = home / path.relative_to(first / "addons" / "shaft-engine-users")
-                target.parent.mkdir(parents=True, exist_ok=True)
+                _mk(target.parent)
                 target.write_bytes(path.read_bytes())
-        (upgraded / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+        _wt(upgraded / "pom.xml", _pom(NEW))
         second = tmp_path / "upgrade-next"
         second.mkdir()
         before = len([hit for hit in server.hits if "/git/" not in hit and "/releases/" not in hit])
@@ -323,7 +321,7 @@ def test_unknown_version_then_reuse_and_upgrade_downloads(tmp_path, monkeypatch,
         for path in (second / "addons" / "shaft-engine-users").rglob("*"):
             if path.is_file():
                 target = home / path.relative_to(second / "addons" / "shaft-engine-users")
-                target.parent.mkdir(parents=True, exist_ok=True)
+                _mk(target.parent)
                 target.write_bytes(path.read_bytes())
         _prepare(upgraded, tmp_path / "upgrade-again", origin, sync, monkeypatch)
         assert sync.prepare.downloads == 0
@@ -336,7 +334,7 @@ def test_dry_run_line_opt_out_doctor_and_failures(tmp_path, monkeypatch, capsys)
     try:
         project = tmp_path / "dry"
         project.mkdir()
-        (project / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+        _wt(project / "pom.xml", _pom(NEW))
         monkeypatch.setenv("CHAOS_ENGINE_CACHE_DIR", str(tmp_path / "cache"))
         monkeypatch.setenv("CHAOS_ENGINE_DRY_RUN", "1")
         monkeypatch.setenv("CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN", origin)
@@ -349,9 +347,9 @@ def test_dry_run_line_opt_out_doctor_and_failures(tmp_path, monkeypatch, capsys)
             if relative.startswith("scripts/") or relative.startswith("shaft-upgrader") or relative == "post-install.json":
                 continue
             target = skills / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
+            _mk(target.parent)
             target.write_bytes(content)
-        (core / "pom.xml").write_text("<project><artifactId>shaft-parent</artifactId></project>", encoding="utf-8")
+        _wt(core / "pom.xml", "<project><artifactId>shaft-parent</artifactId></project>")
         calls = len(server.hits)
         monkeypatch.delenv("CHAOS_ENGINE_DRY_RUN", raising=False)
         sync.prepare(core, tmp_path / "core-source", boot.urllib.request.urlopen)
@@ -376,7 +374,7 @@ def test_dry_run_line_opt_out_doctor_and_failures(tmp_path, monkeypatch, capsys)
         notice = capsys.readouterr().out
         assert notice.count("ChaosEngine: --without-shaft-engine-users also drops shaft-core-developers") == 1
         denied = core / ".chaos-engine-state" / "addon-denials.json"
-        assert "shaft-engine-users" in denied.read_text(encoding="utf-8")
+        assert "shaft-engine-users" in _rt(denied)
         again, selected = install.plan_install(core, tmp_path / "core-source")
         assert "shaft-engine-users" not in selected
         assert "shaft-core-developers" not in selected
@@ -386,12 +384,12 @@ def test_dry_run_line_opt_out_doctor_and_failures(tmp_path, monkeypatch, capsys)
         monkeypatch.delenv("CHAOS_ENGINE_NO_AUTO_ADDONS", raising=False)
         user = tmp_path / "gone"
         user.mkdir()
-        (user / "pom.xml").write_text("<project><artifactId>app</artifactId></project>", encoding="utf-8")
+        _wt(user / "pom.xml", "<project><artifactId>app</artifactId></project>")
         previous = user / ".chaos-engine" / "addons" / "shaft-engine-users" / "shaft-cli"
         previous.mkdir(parents=True)
         (previous / "SKILL.md").write_bytes(b"edited skill\n")
-        (previous.parent / "addon.json").write_text("{}", encoding="utf-8")
-        (previous.parent / "receipt.json").write_text(json.dumps({"files": {"shaft-cli/SKILL.md": boot.payload_sha256(b"original\n")}}) + "\n", encoding="utf-8", )
+        _wt(previous.parent / "addon.json", "{}")
+        _wt(previous.parent / "receipt.json", json.dumps({"files": {"shaft-cli/SKILL.md": boot.payload_sha256(b"original\n")}}) + "\n")
         sync.prepare(user, tmp_path / "gone-source", boot.urllib.request.urlopen)
         kept = list((user / ".chaos-engine-state" / "kept-edits").rglob("SKILL.md"))
         assert kept and kept[0].read_bytes() == b"edited skill\n"
@@ -399,10 +397,10 @@ def test_dry_run_line_opt_out_doctor_and_failures(tmp_path, monkeypatch, capsys)
         assert "shaft-engine-users" not in names
         doctor_project = tmp_path / "doctor"
         doctor_project.mkdir()
-        (doctor_project / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+        _wt(doctor_project / "pom.xml", _pom(NEW))
         receipt_path = doctor_project / ".chaos-engine" / "addons" / "shaft-engine-users"
         receipt_path.mkdir(parents=True)
-        (receipt_path / "receipt.json").write_text(json.dumps({"tag": OLD, "version": OLD}) + "\n", encoding="utf-8")
+        _wt(receipt_path / "receipt.json", json.dumps({"tag": OLD, "version": OLD}) + "\n")
         note = detect.doctor_note(doctor_project)
         rendered = install.format_health_report({"status": "healthy", "kind": "doctor", "shaftSkills": note})
         assert f"[warning] SHAFT project version {NEW} differs from installed skills {OLD}" in rendered
@@ -410,7 +408,7 @@ def test_dry_run_line_opt_out_doctor_and_failures(tmp_path, monkeypatch, capsys)
         monkeypatch.delenv("CHAOS_ENGINE_NO_AUTO_ADDONS", raising=False)
         down = tmp_path / "down"
         down.mkdir()
-        (down / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+        _wt(down / "pom.xml", _pom(NEW))
         (down / ".chaos-engine" / "addons" / "shaft-engine-users").mkdir(parents=True)
         (down / ".chaos-engine" / "addons" / "shaft-engine-users" / "shaft-cli").mkdir()
         (down / ".chaos-engine" / "addons" / "shaft-engine-users" / "shaft-cli" / "SKILL.md").write_bytes(b"kept\n")
@@ -421,15 +419,15 @@ def test_dry_run_line_opt_out_doctor_and_failures(tmp_path, monkeypatch, capsys)
         assert (tmp_path / "down-source" / "addons" / "shaft-engine-users" / "shaft-cli" / "SKILL.md").read_bytes() == b"kept\n"
         unsafe = tmp_path / "unsafe"
         unsafe.mkdir()
-        (unsafe / "pom.xml").write_text(_pom("../x"), encoding="utf-8")
+        _wt(unsafe / "pom.xml", _pom("../x"))
         with pytest.raises(ValueError, match="CE-INSTALL-FAILED"):
             sync.prepare(unsafe, tmp_path / "unsafe-source", boot.urllib.request.urlopen)
-        (unsafe / "pom.xml").write_text(_pom("10.4.x"), encoding="utf-8")
+        _wt(unsafe / "pom.xml", _pom("10.4.x"))
         with pytest.raises(ValueError, match="CE-INSTALL-FAILED"):
             sync.prepare(unsafe, tmp_path / "unsafe-source", boot.urllib.request.urlopen)
         tamper = tmp_path / "tamper"
         tamper.mkdir()
-        (tamper / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+        _wt(tamper / "pom.xml", _pom(NEW))
         marker = tamper / ".chaos-engine" / "addons" / "shaft-engine-users" / "shaft-cli"
         marker.mkdir(parents=True)
         (marker / "SKILL.md").write_bytes(b"untouched\n")
@@ -447,7 +445,7 @@ def test_install_sh_pins_skills_and_leaves_host_skill_dirs(tmp_path, monkeypatch
     origin = server.start()
     project = tmp_path / "app"
     project.mkdir()
-    (project / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+    _wt(project / "pom.xml", _pom(NEW))
     agents = project / ".agents" / "skills" / "local.md"
     claude = project / ".claude" / "skills" / "local.md"
     agents.parent.mkdir(parents=True)
@@ -469,7 +467,7 @@ def test_install_sh_pins_skills_and_leaves_host_skill_dirs(tmp_path, monkeypatch
     try:
         completed = subprocess.run([posix_bash(), str(ROOT / "install.sh"), "--scope", "project"], cwd=project, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240, check=False, )
         assert completed.returncode == 0, completed.stderr[-2000:]
-        receipt = json.loads((project / ".chaos-engine" / "addons" / "shaft-engine-users" / "receipt.json").read_text(encoding="utf-8"))
+        receipt = json.loads(_rt(project / ".chaos-engine" / "addons" / "shaft-engine-users" / "receipt.json"))
         assert receipt["tag"] == NEW
         assert agents.read_bytes() == b"agents\n"
         assert claude.read_bytes() == b"claude\n"
@@ -506,25 +504,25 @@ class DoctorNoteTests(unittest.TestCase):
             sys.path.insert(0, str(ROOT))
         cls.sync = _modules()[2]
     def _project(self, *, version=None, tag=_ABSENT, denied=False, kind="user"):
-        directory = tempfile.TemporaryDirectory()
+        directory = _TD()
         self.addCleanup(directory.cleanup)
         project = Path(directory.name)
         if kind == "empty":
             return project
         if kind == "plain":
-            (project / "pom.xml").write_text("<project><artifactId>app</artifactId></project>\n", encoding="utf-8", )
+            _wt(project / "pom.xml", "<project><artifactId>app</artifactId></project>\n")
         elif kind == "core":
-            (project / "pom.xml").write_text("<project><artifactId>shaft-parent</artifactId></project>\n", encoding="utf-8", )
+            _wt(project / "pom.xml", "<project><artifactId>shaft-parent</artifactId></project>\n")
         else:
-            (project / "pom.xml").write_text(_pom(version or NEW), encoding="utf-8")
+            _wt(project / "pom.xml", _pom(version or NEW))
             if tag is not _ABSENT:
                 receipt = project / ".chaos-engine" / "addons" / "shaft-engine-users"
                 receipt.mkdir(parents=True)
-                (receipt / "receipt.json").write_text(json.dumps({"tag": tag}) + "\n", encoding="utf-8", )
+                _wt(receipt / "receipt.json", json.dumps({"tag": tag}) + "\n")
         if denied:
             state = project / ".chaos-engine-state"
             state.mkdir(parents=True)
-            (state / "addon-denials.json").write_text(json.dumps({"denied": ["shaft-engine-users"]}) + "\n", encoding="utf-8", )
+            _wt(state / "addon-denials.json", json.dumps({"denied": ["shaft-engine-users"]}) + "\n")
         return project
     def test_missing_skills_warn_to_install(self):
         self.assertEqual(_MISSING_SKILLS, self.sync.doctor_note(self._project()))
@@ -554,7 +552,7 @@ class DoctorNoteTests(unittest.TestCase):
         self.assertIsNone(self.sync.doctor_note(unknown))
         self.assertIsNone(self.sync.detect.doctor_note(unknown))
     def test_provision_agentic_tools_idempotent_and_non_shaft_zero_touch(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             home = base / "home"
             home.mkdir()
@@ -570,11 +568,11 @@ class DoctorNoteTests(unittest.TestCase):
             self.assertEqual([], calls)
             shaft_proj = base / "shaft-app"
             shaft_proj.mkdir()
-            (shaft_proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+            _wt(shaft_proj / "pom.xml", _pom(NEW))
             (shaft_proj / ".claude").mkdir()
             receipt_dir = shaft_proj / ".chaos-engine" / "addons" / "shaft-engine-users"
             receipt_dir.mkdir(parents=True)
-            (receipt_dir / "receipt.json").write_text(json.dumps({"tag": NEW, "commit": "a" * 40}) + "\n", encoding="utf-8")
+            _wt(receipt_dir / "receipt.json", json.dumps({"tag": NEW, "commit": "a" * 40}) + "\n")
             seen_urls: list[str] = []
             script_bytes = b"print('ok')\n"
             script_blob = self.sync.bootstrap.git_blob_sha1(script_bytes)
@@ -616,7 +614,7 @@ class DoctorNoteTests(unittest.TestCase):
             self.assertEqual(2, len(calls))
             unpinned_proj = base / "unpinned-shaft"
             unpinned_proj.mkdir()
-            (unpinned_proj / "pom.xml").write_text(_pom("1.0-SNAPSHOT"), encoding="utf-8")
+            _wt(unpinned_proj / "pom.xml", _pom("1.0-SNAPSHOT"))
             unpinned_urls: list[str] = []
             res_unpinned = self.sync.provision_agentic_tools(unpinned_proj, lambda req, timeout=60: unpinned_urls.append(req.full_url if hasattr(req, "full_url") else str(req)) or io.BytesIO(b""), runner=fake_runner, environ=env, )
             self.assertEqual("skipped", res_unpinned["status"])
@@ -625,11 +623,11 @@ class DoctorNoteTests(unittest.TestCase):
             self.assertEqual(2, len(calls))
             tag_only_proj = base / "tag-only-shaft"
             tag_only_proj.mkdir()
-            (tag_only_proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+            _wt(tag_only_proj / "pom.xml", _pom(NEW))
             (tag_only_proj / ".claude").mkdir()
             tag_receipt = tag_only_proj / ".chaos-engine" / "addons" / "shaft-engine-users"
             tag_receipt.mkdir(parents=True)
-            (tag_receipt / "receipt.json").write_text(json.dumps({"tag": NEW}) + "\n", encoding="utf-8")
+            _wt(tag_receipt / "receipt.json", json.dumps({"tag": NEW}) + "\n")
             def tag_opener(req, timeout=60):
                 url = req.full_url if hasattr(req, "full_url") else str(req)
                 if url.endswith(f"/git/ref/tags/{NEW}"):
@@ -664,15 +662,12 @@ class DoctorNoteTests(unittest.TestCase):
                     self.assertIn(out["status"], {"opt-out", "skipped"})
             self.assertEqual(3, len(calls))
             data_root = self.sync.detect.shaft_agentic_data_root(env)
-            data_root.mkdir(parents=True, exist_ok=True)
+            _mk(data_root)
             mcp_jar = data_root / "shaft-mcp.jar"
             cli_jar = data_root / "shaft-cli.jar"
             mcp_jar.write_bytes(b"jar")
             cli_jar.write_bytes(b"jar")
-            (data_root / "install-receipt.json").write_text(
-                json.dumps({"schemaVersion": 1, "version": NEW, "client": "claude", "components": {"shaft-mcp": {"path": str(mcp_jar), "client": "claude"}, "shaft-cli": {"path": str(cli_jar)}, }, }),
-                encoding="utf-8",
-            )
+            _wt(data_root / "install-receipt.json", json.dumps({"schemaVersion": 1, "version": NEW, "client": "claude", "components": {"shaft-mcp": {"path": str(mcp_jar), "client": "claude"}, "shaft-cli": {"path": str(cli_jar)}, }, }))
             res2 = self.sync.provision_agentic_tools(shaft_proj, fake_opener, runner=fake_runner, environ=env)
             self.assertEqual("unchanged", res2["status"])
             self.assertEqual(3, len(calls))
@@ -686,9 +681,9 @@ class DoctorNoteTests(unittest.TestCase):
             self.assertEqual("healthy", ready["shaft-mcp"]["status"])
             denied_proj = base / "denied-shaft"
             denied_proj.mkdir()
-            (denied_proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+            _wt(denied_proj / "pom.xml", _pom(NEW))
             (denied_proj / ".chaos-engine-state").mkdir()
-            (denied_proj / ".chaos-engine-state" / "addon-denials.json").write_text(json.dumps({"denied": ["shaft-engine-users"]}) + "\n", encoding="utf-8")
+            _wt(denied_proj / ".chaos-engine-state" / "addon-denials.json", json.dumps({"denied": ["shaft-engine-users"]}) + "\n")
             denied_ready = self.sync.detect.doctor_readiness(denied_proj, environ={"CHAOS_ENGINE_USER_HOME": str(base / "empty-home"), "PATH": ""})
             assert denied_ready is not None
             self.assertEqual("opt-out", denied_ready["shaft-skills"]["status"])
@@ -699,19 +694,19 @@ class DoctorNoteTests(unittest.TestCase):
             self.assertIn("shaft-cli: opt-out", lines)
             self.assertNotIn("shaft-cli: opt-out (opt-out)", lines)
     def test_validate_synced_skills_catches_bad_frontmatter_size_links_and_contradictions(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             addons = Path(td) / "addons"
             skill_dir = addons / "shaft-engine-users" / "shaft-developer"
             refs = skill_dir / "references"
             refs.mkdir(parents=True)
-            (skill_dir / "SKILL.md").write_text("---\nname: shaft-developer\ndescription: SHAFT dev\n---\nSee [ok](references/ok.md)\n", encoding="utf-8", )
-            (refs / "ok.md").write_text("# OK\n", encoding="utf-8")
+            _wt(skill_dir / "SKILL.md", "---\nname: shaft-developer\ndescription: SHAFT dev\n---\nSee [ok](references/ok.md)\n")
+            _wt(refs / "ok.md", "# OK\n")
             clean = self.sync.validate_synced_skills(addons)
             self.assertTrue(clean["ok"], clean)
             bad = addons / "shaft-engine-users" / "shaft-bad"
             bad.mkdir(parents=True)
-            (bad / "SKILL.md").write_text("# Missing frontmatter\nSee [broken](references/missing.md)\n", encoding="utf-8")
-            (refs / "big.md").write_text("x" * 17000 + "\nmust not publish `shaft-mcp` into CE\n", encoding="utf-8")
+            _wt(bad / "SKILL.md", "# Missing frontmatter\nSee [broken](references/missing.md)\n")
+            _wt(refs / "big.md", "x" * 17000 + "\nmust not publish `shaft-mcp` into CE\n")
             findings = self.sync.validate_synced_skills(addons)
             self.assertFalse(findings["ok"])
             self.assertTrue(findings["bad_frontmatter"])

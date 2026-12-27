@@ -10,7 +10,7 @@ OK={"cpu_c":58.0,"gpu_c":52.0,"gpu_probe_error":False,"loadavg_1m":1.2,"mem_avai
  ({"mem_avail_gib":5.9},"mem_avail_gib"),({"disk_free_gib":14.9},"disk_free_gib"),
  ({"cpu_c":None},"sensor_unreadable:cpu_c"),({"loadavg_1m":None},"sensor_unreadable:loadavg_1m"),
  ({"mem_avail_gib":None},"sensor_unreadable:mem_avail_gib"),({"disk_free_gib":None},"sensor_unreadable:disk_free_gib"),
- ({"gpu_c":None,"gpu_probe_error":True},"sensor_unreadable:gpu_c"),({"cpu_c":float("nan")},"sensor_unreadable:cpu_c"),
+ ({"gpu_c":None,"gpu_probe_error":True},"sensor_unreadable:gpu_c"),({"cpu_c":float("nan")},"sensor_unreadable:cpu_c"),({"cpu_c":-5},"sensor_unreadable:cpu_c"),
 ])
 def test_pause(o,k):
  r=SG.evaluate_spawn_gate({**OK,**o})
@@ -20,6 +20,7 @@ def test_require_gpu():
  r=SG.evaluate_spawn_gate({**OK,"gpu_c":None},require_gpu=True)
  assert r["status"]=="PAUSE"
  assert "sensor_unreadable:gpu_c" in r["reasons"]
+ assert SG.main(["--ok-max","0"])==2
 @pytest.mark.parametrize("o,k",[
  ({"cpu_c":76},"cpu_c"),({"gpu_c":72},"gpu_c"),({"loadavg_1m":4},"loadavg_1m"),
  ({"mem_avail_gib":9.9},"mem_avail_gib"),({"disk_free_gib":29.9},"disk_free_gib"),

@@ -1,5 +1,6 @@
 """Comprehensive tests for once-per-project, delta-optimized SHAFT provisioning."""
 from __future__ import annotations
+from tests.support import _mk, _rt, _wt
 import hashlib
 import importlib.util
 import io
@@ -178,7 +179,7 @@ def _healthy_fake_runner_factory(env: dict[str, str], detect_mod):
   def runner(argv, **_kwargs):
     calls.append([str(x) for x in argv])
     data_root = detect_mod.shaft_agentic_data_root(env)
-    data_root.mkdir(parents=True, exist_ok=True)
+    _mk(data_root)
     mcp_jar = data_root / "shaft-mcp.jar"
     cli_jar = data_root / "shaft-cli.jar"
     mcp_jar.write_bytes(b"jar-mcp")
@@ -202,15 +203,14 @@ def _healthy_fake_runner_factory(env: dict[str, str], detect_mod):
             "shaft-cli": {"path": str(cli_jar)},
         },
     }
-    (data_root / "install-receipt.json").write_text(json.dumps(receipt) + "\n", encoding="utf-8")
+    _wt(data_root / "install-receipt.json", json.dumps(receipt) + "\n")
     return subprocess.CompletedProcess(argv, 0, json.dumps({"status": "ok"}), "")
   return calls, runner
 def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(tmp_path):
   _boot, detect, _sync, _prov = _modules()
   parent_pom_proj = tmp_path / "mvn-parent"
   parent_pom_proj.mkdir()
-  (parent_pom_proj / "pom.xml").write_text(
-      "\n".join(
+  _wt(parent_pom_proj / "pom.xml", "\n".join(
           [
               "<project>",
               "  <parent>",
@@ -221,47 +221,33 @@ def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(t
               "</project>",
               "",
           ]
-      ),
-      encoding="utf-8",
-  )
+      ))
   info_mvn = detect.detect(parent_pom_proj)
   assert info_mvn["kind"] == "user"
   assert info_mvn["version"] == NEW
   gradle_multi = tmp_path / "gradle-multi"
   (gradle_multi / "e2e-suite").mkdir(parents=True)
-  (gradle_multi / "settings.gradle.kts").write_text('include(":e2e-suite")\n', encoding="utf-8")
-  (gradle_multi / "gradle.properties").write_text(f"shaftVersion={OLD}\n", encoding="utf-8")
-  (gradle_multi / "e2e-suite" / "build.gradle.kts").write_text(
-      'dependencies { testImplementation("io.github.shafthq:SHAFT_ENGINE:${shaftVersion}") }\n',
-      encoding="utf-8",
-  )
+  _wt(gradle_multi / "settings.gradle.kts", 'include(":e2e-suite")\n')
+  _wt(gradle_multi / "gradle.properties", f"shaftVersion={OLD}\n")
+  _wt(gradle_multi / "e2e-suite" / "build.gradle.kts", 'dependencies { testImplementation("io.github.shafthq:SHAFT_ENGINE:${shaftVersion}") }\n')
   info_gradle = detect.detect(gradle_multi)
   assert info_gradle["kind"] == "user"
   assert info_gradle["version"] == OLD
   toml_proj = tmp_path / "gradle-toml"
   (toml_proj / "gradle").mkdir(parents=True)
-  (toml_proj / "gradle" / "libs.versions.toml").write_text(
-      '[versions]\nshaftVer = "10.4.20261112"\n'
-      '[libraries]\nshaft-engine = { name = "SHAFT_ENGINE", group = "io.github.shafthq", version.ref = "shaftVer" }\n',
-      encoding="utf-8",
-  )
+  _wt(toml_proj / "gradle" / "libs.versions.toml", '[versions]\nshaftVer = "10.4.20261112"\n'
+      '[libraries]\nshaft-engine = { name = "SHAFT_ENGINE", group = "io.github.shafthq", version.ref = "shaftVer" }\n')
   info_toml = detect.detect(toml_proj)
   assert info_toml["kind"] == "user"
   assert info_toml["version"] == NEW
   plain_java = tmp_path / "plain-junit"
   plain_java.mkdir()
-  (plain_java / "pom.xml").write_text(
-      _pom("5.11.0", artifact="junit-jupiter", group="org.junit.jupiter"),
-      encoding="utf-8",
-  )
+  _wt(plain_java / "pom.xml", _pom("5.11.0", artifact="junit-jupiter", group="org.junit.jupiter"))
   assert detect.detect(plain_java)["kind"] == "none"
   unrelated_toml = tmp_path / "unrelated-toml"
   (unrelated_toml / "gradle").mkdir(parents=True)
-  (unrelated_toml / "gradle" / "libs.versions.toml").write_text(
-      '[versions]\nu = "1.0.0"\n'
-      '[libraries]\nhelper = { group = "io.github.shafthq", name = "unrelated-helper", version.ref = "u" }\n',
-      encoding="utf-8",
-  )
+  _wt(unrelated_toml / "gradle" / "libs.versions.toml", '[versions]\nu = "1.0.0"\n'
+      '[libraries]\nhelper = { group = "io.github.shafthq", name = "unrelated-helper", version.ref = "u" }\n')
   assert detect.detect(unrelated_toml)["kind"] == "none"
   fp_a = detect.project_fingerprint(toml_proj, info=info_toml, environ={})
   fp_b = detect.project_fingerprint(toml_proj, info=info_toml, environ={"CHAOS_ENGINE_SHAFT_SKILLS_VERSION": OLD})
@@ -294,7 +280,7 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
     user_state = home / ".local" / "state" / "chaos-engine"
     proj = tmp_path / "shaft-consumer"
     proj.mkdir()
-    (proj / "pom.xml").write_text(_pom(OLD), encoding="utf-8")
+    _wt(proj / "pom.xml", _pom(OLD))
     env = {
         "CHAOS_ENGINE_USER_HOME": str(home),
         "CHAOS_ENGINE_USER_DIR": str(user_data),
@@ -336,7 +322,7 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
     assert res2["cached"] is True
     assert len(server.requests) == req_count_after_first
     assert len(calls) == 1
-    (proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+    _wt(proj / "pom.xml", _pom(NEW))
     (detect.shaft_agentic_data_root(env) / "install-receipt.json").unlink()
     before_bump_reqs = len(server.requests)
     res3 = prov.ensure_shaft_provisioned(
@@ -384,8 +370,8 @@ def test_shared_cache_cross_project_reuse_and_etag_304(tmp_path):
     proj_b = tmp_path / "proj-b"
     proj_a.mkdir()
     proj_b.mkdir()
-    (proj_a / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
-    (proj_b / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+    _wt(proj_a / "pom.xml", _pom(NEW))
+    _wt(proj_b / "pom.xml", _pom(NEW))
     calls, fake_runner = _healthy_fake_runner_factory(env, detect)
     res_a = prov.ensure_shaft_provisioned(
         proj_a, trigger="installer", scope="user", opener=urllib.request.urlopen, runner=fake_runner, quiet_stdout=True, environ=env
@@ -422,7 +408,7 @@ def test_offline_degradation_and_recovery(tmp_path):
   }
   proj = tmp_path / "offline-proj"
   proj.mkdir()
-  (proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+  _wt(proj / "pom.xml", _pom(NEW))
   def offline_opener(*_args, **_kwargs):
     raise urllib.error.URLError("offline simulation")
   with mock.patch.object(prov.urllib.request, "urlopen", side_effect=offline_opener):
@@ -477,7 +463,7 @@ def test_concurrency_lock_double_checked_once(tmp_path):
     }
     proj = tmp_path / "conc-proj"
     proj.mkdir()
-    (proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+    _wt(proj / "pom.xml", _pom(NEW))
     calls, base_runner = _healthy_fake_runner_factory(env, detect)
     runner_entered = threading.Event()
     release_runner = threading.Event()
@@ -520,7 +506,7 @@ def test_6239_protected_checkouts_and_uninstall_and_mcp_merge(tmp_path):
   _boot, detect, sync, prov = _modules()
   protected = tmp_path / "protected-shaft"
   protected.mkdir()
-  (protected / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+  _wt(protected / "pom.xml", _pom(NEW))
   user_state = tmp_path / "state"
   env = {
       "CHAOS_ENGINE_USER_DIR": str(tmp_path / "udata"),
@@ -535,12 +521,12 @@ def test_6239_protected_checkouts_and_uninstall_and_mcp_merge(tmp_path):
   assert not (protected / ".chaos-engine-state").exists()
   assert not user_state.exists()
   mcp_cfg = tmp_path / ".mcp.json"
-  mcp_cfg.write_text(json.dumps({"mcpServers": {"custom-tool": {"command": "node"}}}), encoding="utf-8")
+  _wt(mcp_cfg, json.dumps({"mcpServers": {"custom-tool": {"command": "node"}}}))
   changed = sync.merge_mcp_server_config(mcp_cfg, "mcpServers", "shaft-mcp", {"command": "java", "args": ["@args"]})
   assert changed is True
   changed_again = sync.merge_mcp_server_config(mcp_cfg, "mcpServers", "shaft-mcp", {"command": "java", "args": ["@args"]})
   assert changed_again is False
-  parsed = json.loads(mcp_cfg.read_text(encoding="utf-8"))
+  parsed = json.loads(_rt(mcp_cfg))
   assert "custom-tool" in parsed["mcpServers"]
   assert "shaft-mcp" in parsed["mcpServers"]
   with pytest.raises(ValueError):
@@ -556,8 +542,8 @@ def test_6239_protected_checkouts_and_uninstall_and_mcp_merge(tmp_path):
     mac_root = detect._ce_user_data_root({"CHAOS_ENGINE_USER_HOME": "/Users/dev"})
     assert mac_root == PurePosixPath("/Users/dev/Library/Application Support/chaos-engine")
   spath = prov.sentinel_path(protected, scope="project", environ={})
-  spath.parent.mkdir(parents=True, exist_ok=True)
-  spath.write_text('{"status": "provisioned"}\n', encoding="utf-8")
+  _mk(spath.parent)
+  _wt(spath, '{"status": "provisioned"}\n')
   assert prov.clear_project_sentinel(protected, scope="project") is True
   assert not spath.exists()
 def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
@@ -577,14 +563,14 @@ def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
     udata = home / ".local" / "share" / "chaos-engine"
     ustate = home / ".local" / "state" / "chaos-engine"
     payload = udata / "payload" / ("7" * 40)
-    payload.parent.mkdir(parents=True, exist_ok=True)
+    _mk(payload.parent)
     shutil.copytree(ROOT / "harness", payload)
     shutil.copy2(ROOT / "installer" / "bootstrap.py", payload / "bootstrap.py")
-    (udata / "user-receipt.json").write_text(json.dumps({"commit": "7" * 40, "hosts": ["claude"]}), encoding="utf-8")
-    (home / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+    _wt(udata / "user-receipt.json", json.dumps({"commit": "7" * 40, "hosts": ["claude"]}))
+    _wt(home / ".claude" / "settings.json", "{}")
     proj = tmp_path / "consumer-sha"
     proj.mkdir()
-    (proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+    _wt(proj / "pom.xml", _pom(NEW))
     env = {
         "CHAOS_ENGINE_USER_HOME": str(home),
         "CHAOS_ENGINE_USER_DIR": str(udata),
@@ -651,7 +637,7 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
       src_f = ROOT / rel
       if src_f.is_file() and not src_f.is_symlink():
         dst_f = tracked / rel
-        dst_f.parent.mkdir(parents=True, exist_ok=True)
+        _mk(dst_f.parent)
         shutil.copy2(src_f, dst_f)
     install_mod = _load("ce_install_trigger_a", "installer/install.py")
     home = tmp_path / "home"
@@ -660,7 +646,7 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
     ustate = home / ".local" / "state" / "chaos-engine"
     proj = tmp_path / "sha-inst-proj"
     proj.mkdir()
-    (proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+    _wt(proj / "pom.xml", _pom(NEW))
     (proj / ".claude").mkdir()
     env = {
         "CHAOS_ENGINE_USER_HOME": str(home),
@@ -723,7 +709,7 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
     assert user_skills.read_bytes().startswith(b"---")
     both_proj = tmp_path / "sha-both-proj"
     both_proj.mkdir()
-    (both_proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+    _wt(both_proj / "pom.xml", _pom(NEW))
     (both_proj / ".claude").mkdir()
     for clear_key in (
         "CHAOS_ENGINE_JSON",
@@ -771,7 +757,7 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
     assert detect.user_workspace_sentinel_path(both_proj, environ=env).is_file()
     git_proj = tmp_path / "sha-git-src-proj"
     git_proj.mkdir()
-    (git_proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+    _wt(git_proj / "pom.xml", _pom(NEW))
     (git_proj / ".claude").mkdir()
     if (tracked / "addons" / "shaft-engine-users").exists():
       shutil.rmtree(tracked / "addons" / "shaft-engine-users")
@@ -835,28 +821,22 @@ def test_shaft_dev_git_source_seals_core_addon_and_passes_verify_install(tmp_pat
     src_f = ROOT / rel
     if src_f.is_file() and not src_f.is_symlink():
       dst_f = tracked / rel
-      dst_f.parent.mkdir(parents=True, exist_ok=True)
+      _mk(dst_f.parent)
       shutil.copy2(src_f, dst_f)
   (tracked / ".git").mkdir()
   proj = tmp_path / "shaft-dev"
   proj.mkdir()
-  (proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+  _wt(proj / "pom.xml", _pom(NEW))
   ce_pack = proj / "shaft-skills" / "ce-pack"
   (ce_pack / "references").mkdir(parents=True)
   dev_skill = proj / "shaft-skills" / "shaft-developer"
   dev_skill.mkdir(parents=True)
   (dev_skill / "SKILL.md").write_bytes(_skill_bytes("shaft-developer", "dev"))
-  (ce_pack / "addon.json").write_text(
-      json.dumps({"schemaVersion": 1, "kind": "addon", "name": "shaft-core-developers"}) + "\r\n",
-      encoding="utf-8",
-  )
-  (ce_pack / "profile.json").write_text(
-      json.dumps({"repository": "ShaftHQ/SHAFT_ENGINE", "name": "shaft"}) + "\r\n",
-      encoding="utf-8",
-  )
-  (ce_pack / "entrypoint.md").write_text("# Entry\r\n", encoding="utf-8")
-  (ce_pack / "references" / "graphify.md").write_text("# Graphify\r\n", encoding="utf-8")
-  (ce_pack / "references" / "self-improve-master-plan.md").write_text("**Owner:** Mohab Mohie\r\n", encoding="utf-8")
+  _wt(ce_pack / "addon.json", json.dumps({"schemaVersion": 1, "kind": "addon", "name": "shaft-core-developers"}) + "\r\n")
+  _wt(ce_pack / "profile.json", json.dumps({"repository": "ShaftHQ/SHAFT_ENGINE", "name": "shaft"}) + "\r\n")
+  _wt(ce_pack / "entrypoint.md", "# Entry\r\n")
+  _wt(ce_pack / "references" / "graphify.md", "# Graphify\r\n")
+  _wt(ce_pack / "references" / "self-improve-master-plan.md", "**Owner:** Mohab Mohie\r\n")
   (proj / ".claude").mkdir()
   home = tmp_path / "home"
   (home / ".claude").mkdir(parents=True)
@@ -893,7 +873,7 @@ def test_shaft_dev_git_source_seals_core_addon_and_passes_verify_install(tmp_pat
         assert install_mod.main() == 0
     install_mod.verify_install(proj / ".chaos-engine")
     assert install_mod.verify_payload_report(proj)["drifted"] == []
-    manifest = json.loads((proj / ".chaos-engine" / "manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads(_rt(proj / ".chaos-engine" / "manifest.json"))
     assert "addons/shaft-core-developers/addon.json" in manifest["files"]
     assert "addons/shaft-core-developers/ce-pack/entrypoint.md" in manifest["files"]
     doc_out = io.StringIO()
@@ -908,13 +888,10 @@ def test_shaft_gradle_three_arg_psmodulepath_scrub_and_prompt_line(tmp_path: Pat
   sync_mod = prov_mod._sync()
   proj = tmp_path / "gradle-three-arg"
   proj.mkdir()
-  (proj / "build.gradle.kts").write_text(
-      'val shaftVersion = "9.1.20260101"\n'
+  _wt(proj / "build.gradle.kts", 'val shaftVersion = "9.1.20260101"\n'
       'dependencies {\n'
       '    implementation("io.github.shafthq", "SHAFT_ENGINE", "$shaftVersion")\n'
-      '}\n',
-      encoding="utf-8",
-  )
+      '}\n')
   info = detect_mod.detect(proj)
   assert info["kind"] == "user"
   assert info["version"] == "9.1.20260101"
@@ -922,7 +899,7 @@ def test_shaft_gradle_three_arg_psmodulepath_scrub_and_prompt_line(tmp_path: Pat
   line = prov_mod.format_shaft_session_line({"status": "provisioned", "tag": "9.1.20260101"})
   assert "9.1.20260101" in line and "shaft-developer" in line
   (proj / "scripts" / "mcp").mkdir(parents=True)
-  (proj / "scripts" / "mcp" / "install_shaft_agentic_tools.py").write_text("# stub\n", encoding="utf-8")
+  _wt(proj / "scripts" / "mcp" / "install_shaft_agentic_tools.py", "# stub\n")
   seen_envs = []
   def fake_runner(argv, **kwargs):
     seen_envs.append(dict(kwargs.get("env") or {}))
@@ -946,12 +923,12 @@ def test_shaft_gradle_three_arg_psmodulepath_scrub_and_prompt_line(tmp_path: Pat
     return mock.MagicMock(returncode=4, stdout="", stderr="offline")
   sentinel_tmp = tmp_path / "rc4-proj"
   sentinel_tmp.mkdir()
-  (sentinel_tmp / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+  _wt(sentinel_tmp / "pom.xml", _pom(NEW))
   monkeypatch.setenv("CHAOS_ENGINE_SHAFT_AUTO_TOOLS", "1")
   with mock.patch.object(sync_mod, "prepare_user_scope", return_value={"status": "installed", "tag": NEW, "commit": "8" * 40, "receipt": {"commit": "8" * 40}}):
     monkeypatch.setattr(sync_mod, "_is_windows", lambda: False)
     (sentinel_tmp / "scripts" / "mcp").mkdir(parents=True)
-    (sentinel_tmp / "scripts" / "mcp" / "install_shaft_agentic_tools.py").write_text("# stub\n", encoding="utf-8")
+    _wt(sentinel_tmp / "scripts" / "mcp" / "install_shaft_agentic_tools.py", "# stub\n")
     def_res = prov_mod.ensure_shaft_provisioned(
         sentinel_tmp,
         scope="user",

@@ -411,13 +411,21 @@ def test_1371_escalation_allows_chained_replan_and_teardown_blocks_edits(tmp_pat
   esc.note_verification_failure(project, sid, tool="Bash", command="pytest", target="a.py")
  for ok in (
   'python3 .chaos-engine/tool.py architect replan --rca "net flake" && adb disconnect && pkill -f xvfb || true',
-  "git status && ls -la",
+  'cd "/my path" && git status && ls -la',
+  "adb shell am force-stop com.example.app",
   "systemctl --user stop chaos-terminal.service",
  ):
   assert intake.write_block("Bash", project, sid, commands=(ok,)) == "", ok
  for bad in (
   'python3 .chaos-engine/tool.py architect replan --rca "x" && sed -i "s/a/b/" a.py',
   'python3 .chaos-engine/tool.py architect replan --rca "x" && python3 -c "open(\'a.py\',\'w\')"',
+  'adb shell am force-stop "com.x; pm clear com.x"',
+  'adb shell ps "x; reboot"',
+  "git diff --output=a.py",
+  "git branch -D main",
+  "find . -fprint0 a.py",
+  "rg --pre sh -e x a.py",
+  "tmux kill-server",
   "find . -delete",
   "adb disconnect && rm -rf /tmp/x",
  ):

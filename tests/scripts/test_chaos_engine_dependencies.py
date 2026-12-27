@@ -1107,7 +1107,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
  def test_mempalace_retry_rejects_near_miss_and_other_ssl_errors(self):
   module=load_controller()
   for detail in (_K14,"[SSL: CERTIFICATE_VERIFY_FAILED]"):
-   with self.subTest(detail=detail),tempfile.TemporaryDirectory() as temporary:
+   with self.subTest(detail=detail),_TD() as temporary:
     calls=[]
     def runner(command,**_kwargs):
      calls.append(command)
@@ -1121,7 +1121,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
   module=load_controller()
   signature=_K5
   for stderr,stdout in (("x"*501+signature,""),("unrelated stderr",signature)):
-   with self.subTest(stderr=stderr[:20],stdout=stdout),tempfile.TemporaryDirectory() as temporary:
+   with self.subTest(stderr=stderr[:20],stdout=stdout),_TD() as temporary:
     calls=[]
     def runner(command,**_kwargs):
      calls.append(command)
@@ -1302,7 +1302,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
  def test_missing_managed_tools_rebuild_but_foreign_content_fails_closed(self):
   module,specification=_ls()
   for missing in (("graphify",),("mempalace",),("graphify","mempalace")):
-   with self.subTest(missing=missing),tempfile.TemporaryDirectory() as temporary:
+   with self.subTest(missing=missing),_TD() as temporary:
     runtime=_rt(temporary)
     runner=self.fake_runner(runtime)
     first=module.repair(runtime,specification,runner=runner)
@@ -2047,8 +2047,7 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
    fake_bin.mkdir()
    real_python=sys.executable
    fake=fake_bin/"python3"
-   fake.write_text(
-   "#!/bin/sh\n"
+   _wt(fake, "#!/bin/sh\n"
    "if [ \"$1\" = \"-c\" ]; then\n"
    f"  exec {real_python} \"$@\"\n"
    "fi\n"
@@ -2064,9 +2063,7 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
    "error: path not found: /no/such\",\"error\":\"CE-INSTALL-FAILED\","
    "\"status\":\"failed\"},\"trace\":[]}' "
    "> \"$project/.chaos-engine-state/install-trace.json\"\n"
-   "exit 1\n",
-   encoding="utf-8",
-   )
+   "exit 1\n")
    fake.chmod(0o755)
    env=os.environ.copy()
    env["PATH"]=str(fake_bin)+os.pathsep+env.get("PATH","")

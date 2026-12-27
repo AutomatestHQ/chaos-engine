@@ -405,8 +405,8 @@ def _scratch_edit(project: Path, tool_input: dict | None) -> bool:
     bases.append(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Temp" if os.name == "nt" else Path("/tmp"))
     cache_bases: list[Path] = []
     xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
-    if xdg_cache:
-        cache_bases.append(Path(xdg_cache).expanduser())
+    if xdg_cache and (xp := Path(xdg_cache).expanduser()).is_absolute():
+        cache_bases.append(xp)
     home = _ce_safe_home()
     if home is not None:
         cache_bases.append(home / ".cache")
@@ -546,7 +546,7 @@ def _git_lines(project: Path, *args: str) -> list[str]:
         return []
     return [line.strip() for line in completed.stdout.splitlines() if line.strip()]
 def _cross_repo_mutated(repo: Path) -> bool:
-    """True when *repo* has working-tree or staged edits outside `.chaos-engine-state/` (#1371)."""
+    """True when *repo* has working-tree/staged edits outside `.chaos-engine-state/` (#1371)."""
     if not (Path(repo) / ".git").exists():
         return False
     try:
@@ -555,17 +555,18 @@ def _cross_repo_mutated(repo: Path) -> bool:
             capture_output=True, text=True, check=False, timeout=5,
         )
     except (OSError, subprocess.TimeoutExpired):
-        return False
+        return True
     if proc.returncode != 0:
-        return False
+        return True
     for raw in proc.stdout.splitlines():
         if len(raw) < 4:
             continue
-        rel = raw[3:].strip().strip('"').split(" -> ")[-1].replace("\\", "/")
-        while rel.startswith("./"):
-            rel = rel[2:]
-        if rel and rel != ".chaos-engine-state" and not rel.startswith(".chaos-engine-state/"):
-            return True
+        for side in raw[3:].split(" -> "):
+            rel = side.strip().strip('"').replace("\\", "/")
+            while rel.startswith("./"):
+                rel = rel[2:]
+            if rel and rel != ".chaos-engine-state" and not rel.startswith(".chaos-engine-state/"):
+                return True
     return False
 def branch_delta_paths(project: Path) -> set[str]:
     """Paths in the worktree, the index, or the branch delta against a base."""

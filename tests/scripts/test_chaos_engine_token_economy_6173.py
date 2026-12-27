@@ -1,5 +1,6 @@
 """Test."""
 from __future__ import annotations
+from tests.support import _mk, _rt, _wt
 import json
 import os
 import shutil
@@ -21,7 +22,7 @@ from runtime.repo_layout import (  # noqa: E402
   tool_entry,
 )
 from tests.scripts.ce_installed_fixture import (ROOT, SOURCE, build_installed_project, load_module, parity_hosts)
-BUDGET = json.loads((ROOT / "scripts/ci/agent_guidance_budget.json").read_text(encoding="utf-8"))
+BUDGET = json.loads(_rt(ROOT / "scripts/ci/agent_guidance_budget.json"))
 def git(cwd: Path, *arguments: str) -> str:
  executable = shutil.which("git") or "git"
  return subprocess.run(  # nosec B603 B607 - resolved git, fixed arguments in a temp repo.
@@ -32,16 +33,16 @@ def temp_repo(path: Path) -> Path:
  git(path, "init", "-q", "-b", "main")
  git(path, "config", "user.email", "t@example.invalid")
  git(path, "config", "user.name", "t")
- (path / "AGENTS.md").write_text("# a\n", encoding="utf-8")
+ _wt(path / "AGENTS.md", "# a\n")
  git(path, "add", "AGENTS.md")
  git(path, "commit", "-q", "-m", "init")
  return path
 class LeanBootstrapTest(unittest.TestCase):
  """#6176."""
  def test_router_core_card_is_trimmed_without_a_fixed_byte_cap(self):
-  text = (skills_root(SOURCE) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
+  text = _rt(skills_root(SOURCE) / "chaos-engine/SKILL.md")
   self.assertEqual(1, text.count("### Delegation ladder"))
-  budget = json.loads((manifest_path(SOURCE, "always-loaded-budget.json")).read_text(encoding="utf-8"))
+  budget = json.loads(_rt(manifest_path(SOURCE, "always-loaded-budget.json")))
   self.assertIn("keep every decision", budget["note"])
  def test_mandated_chain_budget_holds_on_every_host(self):
   guidance = load_module("ce_c_guidance", ROOT / "scripts/ci/validate_agent_guidance.py")
@@ -72,7 +73,7 @@ class LeanBootstrapTest(unittest.TestCase):
   errors = guidance.mandated_chain_errors(ROOT, {**BUDGET, "mandated_chain": {**BUDGET["mandated_chain"], "max_bytes": 1000}})
   self.assertTrue(errors)
  def test_delegate_card_is_small_and_complete(self):
-  card = (references_root(SOURCE) / "delegate-card.md").read_text(encoding="utf-8")
+  card = _rt(references_root(SOURCE) / "delegate-card.md")
   self.assertLessEqual(len(card.encode("utf-8")), 2048)
   for phrase in ("Iron laws", "Stop on ambiguity", "Report", "one duty"):
    self.assertIn(phrase, card)
@@ -86,7 +87,7 @@ class LeanBootstrapTest(unittest.TestCase):
     self.assertNotIn("skills/chaos-engine/SKILL.md", body)
  def test_eliminate_waste_names_assertion_fix_stop_7445(self):
   """#7445: named assertion fix guidance is in eliminate-waste card."""
-  text = (references_root(SOURCE) / "eliminate-waste.md").read_text(encoding="utf-8")
+  text = _rt(references_root(SOURCE) / "eliminate-waste.md")
   self.assertIn("Named assertion fix", text)
   self.assertIn("Do not rediscover the repository first", text)
  def test_role_adapters_prefer_source_tree_references(self):
@@ -106,31 +107,31 @@ class LeanBootstrapTest(unittest.TestCase):
    shutil.copyfile(ROOT / "scripts/ci/agent_guidance_budget.json", root / "scripts/ci/agent_guidance_budget.json")
    skill = root / "chaos-engine/skills/huge/SKILL.md"
    skill.parent.mkdir(parents=True)
-   skill.write_text("x" * 20001, encoding="utf-8")
+   _wt(skill, "x" * 20001)
    failures, warnings = pre_push.skill_budget_findings(root)
    self.assertTrue(any("huge" in item for item in failures))
-   skill.write_text("x" * 19800, encoding="utf-8")
+   _wt(skill, "x" * 19800)
    failures, warnings = pre_push.skill_budget_findings(root)
    self.assertEqual([], failures)
    self.assertTrue(any("huge" in item for item in warnings))
 class AlwaysLoadedTest(unittest.TestCase):
  """#6178."""
  def test_single_pointer(self):
-  self.assertEqual("@AGENTS.md\n", (ROOT / "CLAUDE.md").read_text(encoding="utf-8"))
-  agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+  self.assertEqual("@AGENTS.md\n", _rt(ROOT / "CLAUDE.md"))
+  agents = _rt(ROOT / "AGENTS.md")
   self.assertIn("Read one, never both.", agents)
   self.assertNotIn("Read one of those", agents)
   self.assertIn("harness/skills/chaos-engine/SKILL.md", agents)
   hosts = load_module("ce_e_hosts", runtime_root(SOURCE) / "hosts.py")
   self.assertEqual("@AGENTS.md\n", hosts.claude_pointer_bytes().decode("utf-8"))
  def test_gemini_loads_agents_md(self):
-  gemini = (ROOT / "GEMINI.md").read_text(encoding="utf-8")
+  gemini = _rt(ROOT / "GEMINI.md")
   self.assertTrue(gemini.startswith("@AGENTS.md\n"), gemini)
   self.assertNotIn("CHAOSENGINE:START", gemini)
  def test_instruction_only_hosts_are_registered(self):
   hosts = load_module("ce_e_hosts_rows", runtime_root(SOURCE) / "hosts.py")
   self.assertEqual({"grok-bot", "independent-bot", "openbot"}, set(hosts.INSTRUCTION_ONLY_HOSTS))
-  matrix = (references_root(SOURCE) / "host-parity-matrix.md").read_text(encoding="utf-8")
+  matrix = _rt(references_root(SOURCE) / "host-parity-matrix.md")
   for token in ("OpenCode", "Cursor", "Grok Bot", "OpenBot", "GAP-OPENCODE-HOOKS", "GAP-CURSOR-HOOKS", "GAP-GROKBOT-HOOKS", "GAP-OPENBOT-HOOKS"):
    self.assertIn(token, matrix)
  def test_ce_loads_from_subdirectory_session_worktree_and_fresh_clone(self):
@@ -140,7 +141,7 @@ class AlwaysLoadedTest(unittest.TestCase):
    primary = temp_repo(base / "primary")
    build_installed_project(primary)
    (primary / ".claude").mkdir()
-   (primary / ".claude/settings.json").write_text("{}\n", encoding="utf-8")
+   _wt(primary / ".claude/settings.json", "{}\n")
    report = overlay.verify_ce_loads(primary / "src/sub")
    self.assertEqual({"ok"}, set(report.values()), report)
    session = base / "primary.session-x"
@@ -179,7 +180,7 @@ class InstallHygieneTest(unittest.TestCase):
   tracked = git(ROOT, "ls-files", ".mcp.json", ".claude", ".codex", ".gemini", ".grok", ".github/hooks").split()
   for relative in tracked:
    with self.subTest(file=relative):
-    text = (ROOT / relative).read_text(encoding="utf-8")
+    text = _rt(ROOT / relative)
     self.assertNotRegex(text, r"(/home/|/Users/|[A-Za-z]:\\\\Users)")
  def test_default_mcp_catalog_has_no_cli_equivalents(self):
   policy = load_module("ce_f_mcp", runtime_root(SOURCE) / "mcp_policy.py")
@@ -193,7 +194,7 @@ class InstallHygieneTest(unittest.TestCase):
   with _TD() as temporary:
    project = build_installed_project(Path(temporary) / "adopter")
    self.assertTrue(install.overlay_unchanged(harness_root(SOURCE), project / ".chaos-engine"))
-   (project / ".chaos-engine/tool.py").write_text("# drift\n", encoding="utf-8")
+   _wt(project / ".chaos-engine/tool.py", "# drift\n")
    self.assertFalse(install.overlay_unchanged(harness_root(SOURCE), project / ".chaos-engine"))
  def test_ledger_only_records_existing_files(self):
   with _TD() as temporary:
@@ -211,12 +212,12 @@ class InstallHygieneTest(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary)
    install.seed_graphify_ignore(project)
-   lines = (project / ".graphifyignore").read_text(encoding="utf-8").splitlines()
+   lines = _rt(project / ".graphifyignore").splitlines()
    for entry in (".chaos-engine/", "plugins/", ".claude/", ".codex/", ".memory/"):
     self.assertIn(entry, lines)
-   (project / ".graphifyignore").write_text("custom/\n", encoding="utf-8")
+   _wt(project / ".graphifyignore", "custom/\n")
    install.seed_graphify_ignore(project)
-   self.assertIn("custom/", (project / ".graphifyignore").read_text(encoding="utf-8"))
+   self.assertIn("custom/", _rt(project / ".graphifyignore"))
  def test_doctor_digest_is_one_line_when_healthy(self):
   hosts = load_module("ce_f_hosts_digest", runtime_root(SOURCE) / "hosts.py")
   healthy = hosts.doctor_digest({"status": "healthy", "checks": [{"id": "a", "status": "healthy"}]})
@@ -247,26 +248,26 @@ class OverlayCleanupTest(unittest.TestCase):
  def test_no_always_loaded_file_mandates_local_writers(self):
   for relative in self.ALWAYS_LOADED:
    base = ROOT if relative == "AGENTS.md" else harness_root(ROOT)
-   text = (base / relative).read_text(encoding="utf-8")
+   text = _rt(base / relative)
    for phrase in ("prefer a READY loopback coder", "stay orchestrator for product and overlay", "Keep long work-machine writers"):
     with self.subTest(file=relative, phrase=phrase):
      self.assertNotIn(phrase, text)
-  rog = (skills_root(SOURCE) / "local-agency/references/parent-rog-shell.md").read_text(encoding="utf-8")
+  rog = _rt(skills_root(SOURCE) / "local-agency/references/parent-rog-shell.md")
   self.assertNotIn("Keep long work-machine writers", rog)
   self.assertIn("one-shot job", rog)
  def test_delta_only_status_and_conditional_metering(self):
-  text = (references_root(SOURCE) / "process-owner-scrum-master.md").read_text(encoding="utf-8")
+  text = _rt(references_root(SOURCE) / "process-owner-scrum-master.md")
   self.assertIn("Delta-only status", text)
   self.assertIn("nothing changed means no message", text)
   self.assertIn("Do not estimate tokens, model", text)
   self.assertIn("price, or currency in that note", text)
   self.assertNotIn("Learning Session finalize can attach", text)
  def test_permanent_rules_live_in_ce(self):
-  text = (references_root(SOURCE) / "permanent-rules.md").read_text(encoding="utf-8")
+  text = _rt(references_root(SOURCE) / "permanent-rules.md")
   self.assertIn("Assistant memory keeps only this pointer", text)
   self.assertIn("no-proxy", text)
   self.assertIn("not done until pushed", text)
-  gates = (references_root(SOURCE) / "work-github-playbook.md").read_text(encoding="utf-8")
+  gates = _rt(references_root(SOURCE) / "work-github-playbook.md")
   self.assertIn("Delivery is merge", gates)
   self.assertIn("A green local test is not", gates)
 class HarnessBugsTest(unittest.TestCase):
@@ -304,7 +305,7 @@ class HarnessBugsTest(unittest.TestCase):
   offenders = [
     name
     for name in ("test_agent_router_contract", "test_guard_lifecycle", "test_guard_memory_worktree", "test_chaos_engine_portable_core")
-    if "ce_host_files" not in (ROOT / f"tests/scripts/{name}.py").read_text(encoding="utf-8")
+    if "ce_host_files" not in _rt(ROOT / f"tests/scripts/{name}.py")
   ]
   self.assertEqual([], offenders)
 class TokenEconomy7242And7293Tests(unittest.TestCase):
@@ -317,10 +318,10 @@ class TokenEconomy7242And7293Tests(unittest.TestCase):
  def _root(self, tmp: Path) -> Path:
   root = tmp / ".chaos-engine"
   for rel in dict.fromkeys(list(self.economy.CORE_CARDS.values()) + list(self.economy.ETHICS_TEXT_SHA256)):
-   (root / rel).parent.mkdir(parents=True, exist_ok=True)
+   _mk((root / rel).parent)
    shutil.copy(self.ce / rel, root / rel)
   rt = root / "runtime"
-  rt.mkdir(parents=True, exist_ok=True)
+  _mk(rt)
   for mod in ("harness_map.py", "stores.py"):
    shutil.copy(runtime_root(self.ce) / mod, rt / mod)
   return root
@@ -330,7 +331,7 @@ class TokenEconomy7242And7293Tests(unittest.TestCase):
    t = Path(tmp)
    palace = t / "palace"
    palace.mkdir()
-   (palace / "note.txt").write_text("stray\n", encoding="utf-8")
+   _wt(palace / "note.txt", "stray\n")
    env = {"CHAOS_ENGINE_MEMPALACE": str(palace), "CHAOS_ENGINE_GRAPHIFY_OUT": str(t / "graph")}
    with unittest.mock.patch.dict(os.environ, env):
     self.assertEqual(self.economy.MISSING, self.economy.store_states(t)[0])
@@ -348,16 +349,16 @@ class TokenEconomy7242And7293Tests(unittest.TestCase):
    self.assertIn("caveman=off ponytail=ultra", self.economy.receipt(self.ce, project=ROOT, stopped=frozenset({"caveman"})))
    addon = root / "addons" / "demo-bot"
    (addon / "skills/demo-persona").mkdir(parents=True)
-   (addon / "skills/demo-persona/SKILL.md").write_text("# Persona\n", encoding="utf-8")
-   (addon / "addon.json").write_text(json.dumps({"schemaVersion": 1, "kind": "addon", "name": "demo-bot", "persona": "skills/demo-persona/SKILL.md"}), encoding="utf-8")
+   _wt(addon / "skills/demo-persona/SKILL.md", "# Persona\n")
+   _wt(addon / "addon.json", json.dumps({"schemaVersion": 1, "kind": "addon", "name": "demo-bot", "persona": "skills/demo-persona/SKILL.md"}))
    self.assertIn("persona=loaded", self.economy.receipt(root, project=t))
-   (addon / "skills/demo-persona/SKILL.md").write_text("x" * 3000, encoding="utf-8")
+   _wt(addon / "skills/demo-persona/SKILL.md", "x" * 3000)
    self.assertIn("persona=none", self.economy.receipt(root, project=t))
    self.assertEqual("pass", self.economy.doctor_check(self.ce)[0])
    (root / "references").mkdir(exist_ok=True)
-   (root / "references/harness-map.md").write_text((references_root(self.ce) / "harness-map.md").read_text(encoding="utf-8"), encoding="utf-8")
+   _wt(root / "references/harness-map.md", (references_root(self.ce) / "harness-map.md").read_text(encoding="utf-8"))
    self.assertEqual("pass", self.economy.doctor_check(root)[0])
-   (root / "references/new-unlisted.md").write_text("# New\n", encoding="utf-8")
+   _wt(root / "references/new-unlisted.md", "# New\n")
    self.assertEqual("fail", self.economy.doctor_check(root)[0])
    (root / "companions/ethics-card.md").unlink()
    self.assertEqual("fail", self.economy.doctor_check(root)[0])
@@ -367,9 +368,9 @@ class TokenEconomy7242And7293Tests(unittest.TestCase):
    self.assertLessEqual(len(rendered.splitlines()), self.install.AGENT_SUMMARY_MAX_LINES)
    proj = t / "proj"
    proj.mkdir()
-   (proj / "CLAUDE.md").write_text("x\n" * 150, encoding="utf-8")
+   _wt(proj / "CLAUDE.md", "x\n" * 150)
    self.assertEqual([], self.economy.instruction_overflow(proj))
-   (proj / "CLAUDE.md").write_text("x\n" * 671, encoding="utf-8")
+   _wt(proj / "CLAUDE.md", "x\n" * 671)
    self.assertEqual(["CLAUDE.md 671>150 lines"], self.economy.instruction_overflow(proj))
 if __name__ == "__main__":
  unittest.main()

@@ -346,21 +346,19 @@ def _read_endpoint(path: Path) -> dict | None:
 def worker_up(path: Path) -> bool:
     if path.suffix == ".json":
         info = _read_endpoint(path)
-        if not info:
+        if not info or not (1 <= int(info["port"]) <= 65535):
             return False
         try:
-            client = socket.create_connection(("127.0.0.1", int(info["port"])), timeout=0.25)
-            client.close()
-            return True
+            with socket.create_connection(("127.0.0.1", int(info["port"])), timeout=1.0):
+                return True
         except OSError:
             return False
     if not path.exists() or not hasattr(socket, "AF_UNIX"):
         return False
     try:
-        client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        client.settimeout(0.25)
-        client.connect(str(path))
-        client.close()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(1.0)
+            client.connect(str(path))
     except OSError:
         return False
     return True
@@ -411,7 +409,7 @@ def serve(
         auth_token = token or secrets.token_hex(24)
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server.bind(("127.0.0.1", 0))
-        server.listen(8)
+        server.listen(64)
         server.settimeout(0.05)
         port = int(server.getsockname()[1])
         _write_endpoint(path, port=port, token=auth_token, pid=os.getpid())
@@ -421,7 +419,7 @@ def serve(
         server.bind(str(path))
         with contextlib.suppress(OSError):
             os.chmod(path, 0o600)
-        server.listen(8)
+        server.listen(64)
         server.settimeout(0.05)
         worker = Worker(clock, token=token, hooks_dir=hooks_dir)
     if ready_event is not None:
@@ -433,16 +431,17 @@ def serve(
             except socket.timeout:
                 continue
             try:
+                conn.settimeout(5.0)
                 data = b""
-                while True:
+                while len(data) < 2_097_152:
                     piece = conn.recv(65536)
                     if not piece:
                         break
                     data += piece
-                if not data:
+                if not data or len(data) >= 2_097_152:
                     continue
                 conn.sendall(worker.handle(data.decode("utf-8")).encode("utf-8"))
-            except OSError:
+            except (OSError, UnicodeDecodeError):
                 continue
             finally:
                 conn.close()

@@ -1,6 +1,6 @@
 """Issue #253: automatic commit-date version calculation on startup."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _mk, _rt, _wt
 import argparse
 import io
 import json
@@ -29,14 +29,14 @@ def _git(repo: Path, *args: str, when: str | None = None) -> str:
   completed = subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, env=env)
   return completed.stdout.strip()
 def _commit(repo: Path, when: str, label: str) -> str:
-  (repo / "revision").write_text(label + "\n", encoding="utf-8")
+  _wt(repo / "revision", label + "\n")
   _git(repo, "add", "revision")
   _git(repo, "commit", "-qm", label, when=when)
   return _git(repo, "rev-parse", "HEAD")
 def _repository(root: Path, version: str = STALE_VERSION) -> Path:
-  root.mkdir(parents=True, exist_ok=True)
+  _mk(root)
   _git(root, "init", "-q", "-b", "main")
-  (root / "VERSION").write_text(f"{version}\n", encoding="utf-8")
+  _wt(root / "VERSION", f"{version}\n")
   _commit(root, "2026-11-26T01:00:00Z", "first")
   return root
 def _commit_document(sha: str, stamp: str, *, author_stamp: str | None = None, parents: list[str] | None = None) -> dict[str, object]:
@@ -67,7 +67,7 @@ def _minimal_source(root: Path) -> Path:
   source = root / "chaos-engine"
   source.mkdir(parents=True)
   shutil.copy2(installer_entry(ROOT, "install.py"), source / "install.py")
-  (source / "VERSION").write_text(STALE_VERSION + "\n", encoding="utf-8")
+  _wt(source / "VERSION", STALE_VERSION + "\n")
   shutil.copy2(manifest_path(ROOT, "distributions.json"), source / "distributions.json")
   shutil.copy2(manifest_path(ROOT, "dependencies.json"), source / "dependencies.json")
   copies = {"profiles/portable": harness_root(ROOT) / "profiles" / "portable", "runtime": runtime_root(ROOT), "hooks": hooks_root(ROOT), "skills/chaos-engine": skills_root(ROOT) / "chaos-engine", }
@@ -82,7 +82,7 @@ class LocalCommitVersion253Test(unittest.TestCase):
       self.assertEqual(EXPECTED_DAY + ".0", BOOTSTRAP.product_version(repo))
       self.assertEqual(EXPECTED_DAY + ".0", INSTALL.source_version(repo))
       self.assertEqual(EXPECTED_DAY + ".0", CE_VERSION.derive_commit_version(repo))
-      self.assertEqual(STALE_VERSION, (repo / "VERSION").read_text(encoding="utf-8").strip())
+      self.assertEqual(STALE_VERSION, _rt(repo / "VERSION").strip())
   def test_second_and_third_commit_increment_and_next_day_resets(self):
     with _TD() as temporary:
       repo = _repository(Path(temporary) / "harness")
@@ -102,7 +102,7 @@ class LocalCommitVersion253Test(unittest.TestCase):
       clone = Path(temporary) / "shallow"
       _git(base, "clone", "-q", "--depth", "1", f"file://{base}", str(clone))
       self.assertEqual("true", _git(clone, "rev-parse", "--is-shallow-repository"))
-      (clone / "VERSION").write_text(STALE_VERSION + "\n", encoding="utf-8")
+      _wt(clone / "VERSION", STALE_VERSION + "\n")
       self.assertEqual(STALE_VERSION, BOOTSTRAP.product_version(clone))
       self.assertEqual(STALE_VERSION, INSTALL.source_version(clone))
       with self.assertRaises(ValueError):
@@ -162,30 +162,30 @@ class InstallerDerivedVersion253Test(unittest.TestCase):
       project = root / "consumer"
       project.mkdir()
       source = _minimal_source(root / "source")
-      (source / "VERSION").write_text(STALE_VERSION + "\n", encoding="utf-8")
+      _wt(source / "VERSION", STALE_VERSION + "\n")
       _git(source, "init", "-q", "-b", "main")
       first = _commit(source, "2026-11-26T01:00:00Z", "first")
       second = _commit(source, "2026-11-26T02:00:00Z", "second")
       third = _commit(source, "2026-11-26T03:00:00Z", "third")
       expected = "2.20261126.2"
       self.assertEqual(expected, INSTALL.source_version(source))
-      (project / "install.py").write_text("# checkout stub\n", encoding="utf-8")
+      _wt(project / "install.py", "# checkout stub\n")
       skill = project / "skills" / "chaos-engine"
       skill.mkdir(parents=True)
-      (skill / "SKILL.md").write_text("# checkout stub\n", encoding="utf-8")
-      (project / "VERSION").write_text(STALE_VERSION + "\n", encoding="utf-8")
+      _wt(skill / "SKILL.md", "# checkout stub\n")
+      _wt(project / "VERSION", STALE_VERSION + "\n")
       _git(project, "init", "-q", "-b", "main")
       _git(project, "add", "install.py", "skills/chaos-engine/SKILL.md", "VERSION")
       _git(project, "commit", "-qm", "checkout first", when="2026-11-26T01:00:00Z")
-      (project / "f").write_text("2\n", encoding="utf-8")
+      _wt(project / "f", "2\n")
       _git(project, "add", "f")
       _git(project, "commit", "-qm", "checkout second", when="2026-11-26T02:00:00Z")
-      (project / "f").write_text("3\n", encoding="utf-8")
+      _wt(project / "f", "3\n")
       _git(project, "add", "f")
       _git(project, "commit", "-qm", "checkout third", when="2026-11-26T03:00:00Z")
       overlay = INSTALL.install(project, source, third)
       self.assertEqual((source / "VERSION").read_bytes(), (overlay / "VERSION").read_bytes())
-      manifest = json.loads((overlay / "manifest.json").read_text(encoding="utf-8"))
+      manifest = json.loads(_rt(overlay / "manifest.json"))
       self.assertEqual(third, manifest["source"]["commit"])
       self.assertEqual(expected, manifest["source"]["version"])
       self.assertEqual(INSTALL.file_sha256(source / "VERSION"), manifest["files"]["VERSION"])
@@ -210,7 +210,7 @@ class ManifestPayloadInvariant253Test(unittest.TestCase):
       expected = "2.20261126.1"
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}, clear=False):
         overlay = INSTALL.install(project, source, second)
-      manifest = json.loads((overlay / "manifest.json").read_text(encoding="utf-8"))
+      manifest = json.loads(_rt(overlay / "manifest.json"))
       self.assertEqual(expected, INSTALL.resolved_source_version(source))
       self.assertEqual(expected, manifest["source"]["version"])
       self.assertEqual((source / "VERSION").read_bytes(), (overlay / "VERSION").read_bytes())
@@ -230,15 +230,15 @@ class ManifestPayloadInvariant253Test(unittest.TestCase):
       project.mkdir()
       source = _minimal_source(root / "source")
       legacy = "0.4.20261115.5"
-      (source / "VERSION").write_text(legacy + "\n", encoding="utf-8")
+      _wt(source / "VERSION", legacy + "\n")
       _git(source, "init", "-q", "-b", "main")
       _commit(source, "2026-11-26T01:00:00Z", "first")
       _commit(source, "2026-11-26T02:00:00Z", "second")
-      (project / "install.py").write_text("# checkout stub\n", encoding="utf-8")
+      _wt(project / "install.py", "# checkout stub\n")
       skill = project / "skills" / "chaos-engine"
       skill.mkdir(parents=True)
-      (skill / "SKILL.md").write_text("# checkout stub\n", encoding="utf-8")
-      (project / "VERSION").write_text(legacy + "\n", encoding="utf-8")
+      _wt(skill / "SKILL.md", "# checkout stub\n")
+      _wt(project / "VERSION", legacy + "\n")
       _git(project, "init", "-q", "-b", "main")
       _git(project, "add", "install.py", "skills/chaos-engine/SKILL.md", "VERSION")
       _git(project, "commit", "-qm", "checkout", when="2026-11-26T01:00:00Z")
@@ -247,7 +247,7 @@ class ManifestPayloadInvariant253Test(unittest.TestCase):
         self.assertEqual(legacy, INSTALL.resolved_source_version(source))
         self.assertEqual(legacy, INSTALL.source_intended_version(source))
         overlay = INSTALL.install(project, source, head)
-        manifest = json.loads((overlay / "manifest.json").read_text(encoding="utf-8"))
+        manifest = json.loads(_rt(overlay / "manifest.json"))
         self.assertEqual(legacy, manifest["source"]["version"])
         finding = INSTALL._ce_version_after_upgrade_finding(project, overlay)
       self.assertEqual((source / "VERSION").read_bytes(), (overlay / "VERSION").read_bytes())
@@ -258,16 +258,16 @@ class StaleCheckoutDerivedVersion253Test(unittest.TestCase):
   def _checkout(self, root: Path, first_version: str, second_version: str) -> tuple[Path, str, str]:
     project = root / "harness"
     project.mkdir(parents=True)
-    (project / "install.py").write_text("# checkout stub\n", encoding="utf-8")
+    _wt(project / "install.py", "# checkout stub\n")
     skill = project / "skills" / "chaos-engine"
     skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text("# checkout stub\n", encoding="utf-8")
-    (project / "VERSION").write_text(first_version + "\n", encoding="utf-8")
+    _wt(skill / "SKILL.md", "# checkout stub\n")
+    _wt(project / "VERSION", first_version + "\n")
     _git(project, "init", "-q", "-b", "main")
     _git(project, "add", "install.py", "skills/chaos-engine/SKILL.md", "VERSION")
     _git(project, "commit", "-qm", "first", when="2026-11-26T01:00:00Z")
     first = _git(project, "rev-parse", "HEAD")
-    (project / "VERSION").write_text(second_version + "\n", encoding="utf-8")
+    _wt(project / "VERSION", second_version + "\n")
     _git(project, "add", "VERSION")
     _git(project, "commit", "-qm", "second", when="2026-11-26T02:00:00Z")
     second = _git(project, "rev-parse", "HEAD")
@@ -275,10 +275,10 @@ class StaleCheckoutDerivedVersion253Test(unittest.TestCase):
     return project, first, second
   def _finding(self, project: Path, commit: str, installed_version: str):
     overlay = project / ".chaos-engine"
-    overlay.mkdir(parents=True, exist_ok=True)
-    (overlay / "VERSION").write_text(installed_version + "\n", encoding="utf-8")
+    _mk(overlay)
+    _wt(overlay / "VERSION", installed_version + "\n")
     manifest = {"source": {"commit": commit, "kind": "local", "version": installed_version}}
-    (overlay / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    _wt(overlay / "manifest.json", json.dumps(manifest))
     return INSTALL._ce_version_after_upgrade_finding(project, overlay)
   def test_manifest_version_recognizes_stale_checkout_as_drift(self):
     with _TD() as temporary:

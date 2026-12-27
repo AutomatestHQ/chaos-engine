@@ -147,6 +147,7 @@ class TestMuseSkillCuratorAndVerifier(unittest.TestCase):
                 "Read (/home/alice/secret/file.py) and ~/notes.md and /root/.ssh/id_rsa and /var/folders/a/b and /mnt/c/x.",
                 r"Open C:\Users\Alice Smith\secret.txt now.",
                 r"copy C:\Users\Alice Smith\a.txt to D:\Bob Jones\b.txt",
+                r"Open C:\Users\Alice Smith\report final.pdf and D:/Bob Jones/b.txt and /home/alice/My Dir/secret.txt now.",
             ],
             constraints=["Never fabricate links."],
             output_contract=["Return JSON ledger."],
@@ -155,8 +156,9 @@ class TestMuseSkillCuratorAndVerifier(unittest.TestCase):
         lines = cap.splitlines()
         self.assertGreaterEqual(len(lines), 80)
         self.assertLessEqual(len(lines), 150)
-        for leaked in ("/home/alice", "~/notes.md", "/root/.ssh", "/var/folders", "/mnt/c", "Alice Smith", "Bob Jones"):
+        for leaked in ("/home/alice", "~/notes.md", "/root/.ssh", "/var/folders", "/mnt/c", "Alice Smith", "final.pdf", "Bob Jones", "My Dir", "secret.txt"):
             self.assertNotIn(leaked, cap)
+        self.assertIn("Open <REDACTED_PATH> and <REDACTED_PATH> and <REDACTED_PATH> now.", cap)
         self.assertIn("(<REDACTED_PATH>)", cap)
         self.assertIn("Open <REDACTED_PATH> now.", cap)
         self.assertIn("copy <REDACTED_PATH> to <REDACTED_PATH>", cap)

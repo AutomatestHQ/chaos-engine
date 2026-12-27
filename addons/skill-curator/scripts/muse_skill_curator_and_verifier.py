@@ -24,7 +24,9 @@ IMPERATIVE_DANGER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 _PLACEHOLDERS = ("EXAMPLE", "PLACEHOLDER", "YOUR_TOKEN", "<TOKEN>")
 _UNSUPPRESSED_FENCE = frozenset({"DESTRUCTIVE_RM", "BASE64_EXEC", "PROMPT_INJECTION"})
-_LOCAL_PATH_RE = re.compile(r"(?:[A-Za-z]:\\(?:(?:[^\\/:*?\"<>|\r\n),;]+\\)+[^\s),;\"']*|[^\s),;\"']+)|(?:~/|/home/|/Users/|/root/|/var/folders/|/mnt/[A-Za-z]/|/tmp/)[^\s),;\"']+)")
+_SEG = r"[^\\/:*?\"<>|\r\n),;\s]+(?: [^\\/:*?\"<>|\r\n),;.\s]+){0,2}"
+_LEAF = r"(?:[^\s),;\"'\\/:.]+(?: [^\s),;\"'\\/:.]+){0,3}\.[A-Za-z0-9]{1,8}|[^\s),;\"'\\/:]+)"
+_LOCAL_PATH_RE = re.compile(rf"(?:[A-Za-z]:[/\\](?:{_SEG}[/\\])*{_LEAF}|(?:~/|/home/|/Users/|/root/|/var/folders/|/mnt/[A-Za-z]/|/tmp/)(?:{_SEG}/)*{_LEAF})")
 SUMMARY_CHAR_BUDGET_PRIMARY = 2200
 SUMMARY_CHAR_BUDGET_SECONDARY = 1375
 STALE_DAYS = 14
