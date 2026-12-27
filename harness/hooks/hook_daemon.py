@@ -293,14 +293,18 @@ class Worker:
 def _safe_session(session: str) -> str:
     return "".join(char for char in session if char.isalnum() or char in "-_")[:80] or "session"
 def socket_path(session: str, root: Path | None = None) -> Path:
-    import tempfile
-    base = root or Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
-    safe = _safe_session(session)
-    candidate = base / f"ce-hook-{safe}.sock"
-    if len(str(candidate).encode("utf-8")) >= 96:
-        digest = hashlib.sha256(session.encode("utf-8")).hexdigest()[:16]
-        candidate = base / f"ce-{digest}.sock"
-    return candidate
+    import stat, tempfile
+    if root is not None: base = root
+    elif (x := os.environ.get("XDG_RUNTIME_DIR")): base = Path(x)
+    else:
+        base = Path(tempfile.gettempdir()) / (f"ce-uid-{os.getuid()}" if hasattr(os, "getuid") else "ce-user")
+        if not os.path.lexists(base): os.makedirs(base, mode=0o700, exist_ok=True)
+        if hasattr(os, "getuid"):
+            st = os.lstat(base)
+            if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid(): raise PermissionError(f"unsafe dir: {base}")
+            if st.st_mode & 0o777 != 0o700: os.chmod(base, 0o700)
+    c = base / f"ce-hook-{_safe_session(session)}.sock"
+    return base / f"ce-{hashlib.sha256(session.encode('utf-8')).hexdigest()[:16]}.sock" if len(str(c).encode("utf-8")) >= 96 else c
 def endpoint_path(session: str, project: Path | None = None) -> Path:
     import tempfile
     safe = _safe_session(session)
@@ -325,12 +329,19 @@ def _write_endpoint(path: Path, *, port: int, token: str, pid: int) -> None:
             payload["startToken"] = start_tok
     body = json.dumps(payload).encode("utf-8")
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp")
-    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        os.write(fd, body)
-    finally:
-        os.close(fd)
-    os.replace(tmp, path)
+        try:
+            v, i = memoryview(body), 0
+            while i < len(body):
+                n = os.write(fd, v[i:])
+                if n <= 0: raise OSError("short write")
+                i += n
+        finally: os.close(fd)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError): os.unlink(tmp)
+        raise
 def _read_endpoint(path: Path) -> dict | None:
     if not path.is_file():
         return None

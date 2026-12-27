@@ -1451,5 +1451,17 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    if os.name!="nt" and hasattr(os,"symlink"):
     (sd/"l").symlink_to(repo); self.assertTrue(G._git_reason(repo,repo)); (sd/"l").unlink()
    (repo/"u").write_text("1"); g("add","u"); g("commit","-m","c2"); self.assertIn("ahead",G._git_reason(repo,repo))
+ def test_1384_stale_index_lock_guards(self)->None:
+  import tempfile
+  with tempfile.TemporaryDirectory() as td:
+   repo=Path(td)/"r"; repo.mkdir(); subprocess.run([GIT,"init","-q",str(repo)],check=True)
+   lock=repo/".git"/"index.lock"; lock.write_bytes(b""); old=time.time()-40; os.utime(lock,(old,old))
+   with _PO(G,"_live_git_for_dir",return_value=False): self.assertTrue(G._is_stale_git_index_lock(lock,os.lstat(lock).st_mode))
+   with _PO(G,"_live_git_for_dir",return_value=True): self.assertFalse(G._is_stale_git_index_lock(lock,os.lstat(lock).st_mode))
+   fresh=time.time()-10; os.utime(lock,(fresh,fresh)); self.assertFalse(G._is_stale_git_index_lock(lock,os.lstat(lock).st_mode))
+   os.utime(lock,(old,old)); lnk=Path(td)/"rl"; lnk.symlink_to(repo)
+   self.assertFalse(G._is_stale_git_index_lock(lnk/".git"/"index.lock",os.lstat(lock).st_mode))
+   d2=Path(td)/"r2"; d2.mkdir(); (d2/".git").symlink_to(repo/".git")
+   self.assertFalse(G._is_stale_git_index_lock(d2/".git"/"index.lock",os.lstat(lock).st_mode))
 if __name__=="__main__":
  unittest.main()

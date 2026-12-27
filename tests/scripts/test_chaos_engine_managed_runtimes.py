@@ -22,13 +22,13 @@ def _healthy_maven_probe_stdout(startup_log: str = "") -> str:
  listed = json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"tools": [{"name": name} for name in names]}})
  lines = [startup_log] if startup_log else []
  lines.extend(
-  [
-   '{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"maven-tools-mcp"}}}',
-   '{"jsonrpc":"2.0","method":"notifications/message","params":{}}',
-   listed,
-   '{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"exists"}]}}',
-   '{"jsonrpc":"2.0","id":4,"error":{"code":-32602,"message":"unknown tool"}}',
-  ]
+ [
+ '{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"maven-tools-mcp"}}}',
+ '{"jsonrpc":"2.0","method":"notifications/message","params":{}}',
+ listed,
+ '{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"exists"}]}}',
+ '{"jsonrpc":"2.0","id":4,"error":{"code":-32602,"message":"unknown tool"}}',
+ ]
  )
  return "\n".join(lines) + "\n"
 _WITH_MCP = None
@@ -159,7 +159,7 @@ class ManagedRuntimeManifestTest(TestCase):
    def __enter__(self): return self
    def __exit__(self, *_args): self.close()
   with _TD() as temporary, \
-             mock.patch.object(DEPENDENCIES, "MAX_RUNTIME_ARCHIVE_BYTES", 4):
+ mock.patch.object(DEPENDENCIES, "MAX_RUNTIME_ARCHIVE_BYTES", 4):
    destination = Path(temporary) / "runtime.zip"
    with self.assertRaisesRegex(ValueError, "download limit"):
     DEPENDENCIES._download_artifact("https://example.invalid/runtime.zip", destination, "0" * 64, opener=lambda *_args, **_kwargs: Response(b"too-large"))
@@ -263,7 +263,7 @@ class ManagedRuntimeCliTest(TestCase):
   dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0")
   specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
   with mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
-             mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies):
+ mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies):
    self.assertEqual(expected, INSTALLER.ensure_maven_tools(Path("/core"), specification))
   hosts.discover_maven_tools_runtime.assert_called_once_with()
   hosts.discard_invalid_maven_tools_cache.assert_not_called()
@@ -278,18 +278,18 @@ class ManagedRuntimeCliTest(TestCase):
    final = (java.resolve(), cache / "3.2.0/maven-tools-mcp-3.2.0.jar")
    discarded = []
    hosts = SimpleNamespace(
-    maven_tools_cache_status=lambda *_a, **_k: {"status": "invalid", "reason": "JAR receipt validation failed", },
-    discard_invalid_maven_tools_cache=lambda version: discarded.append(version)
-    or {"status": "discarded", "version": version},
-    discover_maven_tools_runtime=mock.Mock(return_value=final),
-    java_major=lambda _path: 25,
-    java_compiler_present=lambda _path: True,
-    ensure_managed_temurin_jdk=lambda *_a, **_k: None,
-    maven_tools_cache_root=lambda: cache,
-    MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
-    publish_maven_tools_cache=mock.Mock(),
-    probe_maven_tools_runtime=mock.Mock(return_value=True),
-   )
+ maven_tools_cache_status=lambda *_a, **_k: {"status": "invalid", "reason": "JAR receipt validation failed", },
+ discard_invalid_maven_tools_cache=lambda version: discarded.append(version)
+ or {"status": "discarded", "version": version},
+ discover_maven_tools_runtime=mock.Mock(return_value=final),
+ java_major=lambda _path: 25,
+ java_compiler_present=lambda _path: True,
+ ensure_managed_temurin_jdk=lambda *_a, **_k: None,
+ maven_tools_cache_root=lambda: cache,
+ MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
+ publish_maven_tools_cache=mock.Mock(),
+ probe_maven_tools_runtime=mock.Mock(return_value=True),
+ )
    dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0")
    specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
    def runner(command, **kwargs):
@@ -305,9 +305,9 @@ class ManagedRuntimeCliTest(TestCase):
      return SimpleNamespace(returncode=0, stdout=("a" * 40) + "\n", stderr="")
     return SimpleNamespace(returncode=0, stdout="", stderr="")
    with mock.patch.dict("os.environ", {"CHAOSENGINE_JAVA": str(java)}, clear=False), \
-                 mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
-                 mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies), \
-                 mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else "")):
+ mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
+ mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies), \
+ mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else "")):
     self.assertEqual(final, INSTALLER.ensure_maven_tools(Path("/core"), specification, runner=runner))
    self.assertEqual(["3.2.0"], discarded)
    hosts.publish_maven_tools_cache.assert_called_once()
@@ -317,7 +317,7 @@ class ManagedRuntimeCliTest(TestCase):
   dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0")
   specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
   with mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
-             mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies):
+ mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies):
    with self.assertRaisesRegex(RuntimeError, "busy"):
     INSTALLER.ensure_maven_tools(Path("/core"), specification)
   hosts.discard_invalid_maven_tools_cache.assert_not_called()
@@ -331,11 +331,11 @@ class ManagedRuntimeCliTest(TestCase):
    jar.parent.mkdir(parents=True)
    jar.write_bytes(b"jar")
    with mock.patch.dict("os.environ", {"XDG_DATA_HOME": str(data_root)}, clear=True), \
-                 mock.patch.object(HOSTS.sys, "platform", "linux"), \
-                 mock.patch.object(HOSTS, "verified_maven_tools_jar", return_value=jar), \
-                 mock.patch.object(HOSTS, "verified_managed_temurin", return_value=java), \
-                 mock.patch.object(HOSTS, "java_major", return_value=25), \
-                 mock.patch.object(HOSTS.shutil, "which", return_value=None):
+ mock.patch.object(HOSTS.sys, "platform", "linux"), \
+ mock.patch.object(HOSTS, "verified_maven_tools_jar", return_value=jar), \
+ mock.patch.object(HOSTS, "verified_managed_temurin", return_value=java), \
+ mock.patch.object(HOSTS, "java_major", return_value=25), \
+ mock.patch.object(HOSTS.shutil, "which", return_value=None):
     self.assertEqual((java, jar), HOSTS.discover_maven_tools_runtime())
  def test_maven_tools_probe_requires_initialize_and_nonempty_tools_list(self):
   process = mock.Mock()
@@ -389,16 +389,16 @@ class ManagedRuntimeCliTest(TestCase):
    cache = root / "cache"
    final = (java.resolve(), cache / "3.2.0/maven-tools-mcp-3.2.0.jar")
    hosts = SimpleNamespace(
-    discover_maven_tools_runtime=mock.Mock(return_value=final),
-    java_major=lambda _path: 25,
-    java_compiler_present=lambda _path: True,
-    ensure_managed_temurin_jdk=lambda *_a, **_k: None,
-    maven_tools_cache_status=lambda *_a, **_k: {"status": "absent"},
-    maven_tools_cache_root=lambda: cache,
-    MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
-    publish_maven_tools_cache=mock.Mock(),
-    probe_maven_tools_runtime=mock.Mock(return_value=True),
-   )
+ discover_maven_tools_runtime=mock.Mock(return_value=final),
+ java_major=lambda _path: 25,
+ java_compiler_present=lambda _path: True,
+ ensure_managed_temurin_jdk=lambda *_a, **_k: None,
+ maven_tools_cache_status=lambda *_a, **_k: {"status": "absent"},
+ maven_tools_cache_root=lambda: cache,
+ MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
+ publish_maven_tools_cache=mock.Mock(),
+ probe_maven_tools_runtime=mock.Mock(return_value=True),
+ )
    dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0")
    specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
    def runner(command, **kwargs):
@@ -414,9 +414,9 @@ class ManagedRuntimeCliTest(TestCase):
      return SimpleNamespace(returncode=0, stdout=("a" * 40) + "\n", stderr="")
     return SimpleNamespace(returncode=0, stdout="", stderr="")
    with mock.patch.dict("os.environ", {"CHAOSENGINE_JAVA": str(java)}, clear=False), \
-                 mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
-                 mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies), \
-                 mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else "")):
+ mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
+ mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies), \
+ mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else "")):
     self.assertEqual(final, INSTALLER.ensure_maven_tools(Path("/core"), specification, runner=runner))
    hosts.publish_maven_tools_cache.assert_called_once()
  def test_maven_tools_provisions_managed_jdk_when_ambient_java_missing(self):
@@ -431,22 +431,22 @@ class ManagedRuntimeCliTest(TestCase):
    final = (managed_java.resolve(), cache / "3.2.0/maven-tools-mcp-3.2.0.jar")
    provisioned = []
    hosts = SimpleNamespace(
-    discover_maven_tools_runtime=mock.Mock(return_value=final),
-    java_major=lambda path: 25 if Path(path) == managed_java.resolve() else None,
-    java_compiler_present=lambda _path: True,
-    ensure_managed_temurin_jdk=lambda *_a, **_k: (provisioned.append("jdk") or managed_java.resolve()),
-    ensure_managed_maven=lambda *_a, **_k: (provisioned.append("maven") or None),
-    maven_tools_cache_status=lambda *_a, **_k: {"status": "absent"},
-    maven_tools_cache_root=lambda: cache,
-    MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
-    publish_maven_tools_cache=mock.Mock(),
-    probe_maven_tools_runtime=mock.Mock(return_value=True),
-   )
+ discover_maven_tools_runtime=mock.Mock(return_value=final),
+ java_major=lambda path: 25 if Path(path) == managed_java.resolve() else None,
+ java_compiler_present=lambda _path: True,
+ ensure_managed_temurin_jdk=lambda *_a, **_k: (provisioned.append("jdk") or managed_java.resolve()),
+ ensure_managed_maven=lambda *_a, **_k: (provisioned.append("maven") or None),
+ maven_tools_cache_status=lambda *_a, **_k: {"status": "absent"},
+ maven_tools_cache_root=lambda: cache,
+ MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
+ publish_maven_tools_cache=mock.Mock(),
+ probe_maven_tools_runtime=mock.Mock(return_value=True),
+ )
    dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0")
    specification = {
-    "dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}, "java": {"minimumVersion": "25.0.0"}, },
-    "runtimes": json.loads(_rt(manifest_path(ROOT, "dependencies.json")))["runtimes"],
-   }
+ "dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}, "java": {"minimumVersion": "25.0.0"}, },
+ "runtimes": json.loads(_rt(manifest_path(ROOT, "dependencies.json")))["runtimes"],
+ }
    def runner(command, **kwargs):
     if "clone" in command:
      source = Path(command[-1])
@@ -462,9 +462,9 @@ class ManagedRuntimeCliTest(TestCase):
      return SimpleNamespace(returncode=0, stdout=("a" * 40) + "\n", stderr="")
     return SimpleNamespace(returncode=0, stdout="", stderr="")
    with mock.patch.dict("os.environ", {}, clear=False), \
-                 mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
-                 mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies), \
-                 mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git) if name == "git" else None):
+ mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
+ mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies), \
+ mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git) if name == "git" else None):
     self.assertEqual(final, INSTALLER.ensure_maven_tools(Path("/core"), specification, runner=runner))
    self.assertEqual(["jdk", "maven"], provisioned)
    hosts.publish_maven_tools_cache.assert_called_once()
@@ -479,17 +479,17 @@ class ManagedRuntimeCliTest(TestCase):
    final = (java.resolve(), cache / "3.2.0/maven-tools-mcp-3.2.0.jar")
    provisioned = []
    hosts = SimpleNamespace(
-    discover_maven_tools_runtime=mock.Mock(return_value=final),
-    java_major=lambda _path: 25,
-    java_compiler_present=lambda _path: True,
-    ensure_managed_temurin_jdk=lambda *_a, **_k: provisioned.append("jdk"),
-    ensure_managed_maven=lambda *_a, **_k: (provisioned.append("maven") or Path("/mvn")),
-    maven_tools_cache_status=lambda *_a, **_k: {"status": "absent"},
-    maven_tools_cache_root=lambda: cache,
-    MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
-    publish_maven_tools_cache=mock.Mock(),
-    probe_maven_tools_runtime=mock.Mock(return_value=True),
-   )
+ discover_maven_tools_runtime=mock.Mock(return_value=final),
+ java_major=lambda _path: 25,
+ java_compiler_present=lambda _path: True,
+ ensure_managed_temurin_jdk=lambda *_a, **_k: provisioned.append("jdk"),
+ ensure_managed_maven=lambda *_a, **_k: (provisioned.append("maven") or Path("/mvn")),
+ maven_tools_cache_status=lambda *_a, **_k: {"status": "absent"},
+ maven_tools_cache_root=lambda: cache,
+ MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
+ publish_maven_tools_cache=mock.Mock(),
+ probe_maven_tools_runtime=mock.Mock(return_value=True),
+ )
    dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0")
    specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}, "java": {"minimumVersion": "25.0.0"}, }}
    def runner(command, **kwargs):
@@ -505,9 +505,9 @@ class ManagedRuntimeCliTest(TestCase):
      return SimpleNamespace(returncode=0, stdout=("b" * 40) + "\n", stderr="")
     return SimpleNamespace(returncode=0, stdout="", stderr="")
    with mock.patch.dict("os.environ", {"CHAOSENGINE_JAVA": str(java)}, clear=False), \
-                 mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
-                 mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies), \
-                 mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else "")):
+ mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
+ mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies), \
+ mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else "")):
     self.assertEqual(final, INSTALLER.ensure_maven_tools(Path("/core"), specification, runner=runner))
    self.assertNotIn("jdk", provisioned)
    self.assertEqual(["maven"], provisioned)
@@ -516,7 +516,7 @@ class ManagedRuntimeCliTest(TestCase):
    ambient = Path(temporary) / "mvn"
    ambient.write_bytes(b"mvn")
    with mock.patch.object(HOSTS, "maven_version", return_value="3.9.0"), \
-                 mock.patch.object(HOSTS, "_load_dependencies_controller", return_value=DEPENDENCIES):
+ mock.patch.object(HOSTS, "_load_dependencies_controller", return_value=DEPENDENCIES):
     result = HOSTS.ensure_managed_maven({"runtimes": {"maven": {"version": "3.9.12", "minimumVersion": "3.9.0"}}}, which=lambda name: str(ambient) if name == "mvn" else None)
    self.assertEqual(ambient.resolve(), result)
  def test_ensure_managed_maven_provisions_when_ambient_missing(self):
@@ -542,12 +542,12 @@ class ManagedRuntimeCliTest(TestCase):
    def fake_verified(candidate, _platform, version="3.9.12"):
     return candidate.resolve() if candidate.is_file() else None
    with mock.patch.object(HOSTS, "managed_maven_root", return_value=destination), \
-                 mock.patch.object(HOSTS, "maven_tools_cache_root", return_value=root / "cache"), \
-                 mock.patch.object(HOSTS.sys, "platform", "linux"), \
-                 mock.patch.object(HOSTS, "_tools_host_platform", return_value=("linux", "x64", host_platform)), \
-                 mock.patch.object(HOSTS, "verified_managed_maven", side_effect=fake_verified), \
-                 mock.patch.object(DEPENDENCIES, "_extract_runtime_archive", side_effect=fake_extract), \
-                 mock.patch.object(HOSTS, "_load_dependencies_controller", return_value=DEPENDENCIES):
+ mock.patch.object(HOSTS, "maven_tools_cache_root", return_value=root / "cache"), \
+ mock.patch.object(HOSTS.sys, "platform", "linux"), \
+ mock.patch.object(HOSTS, "_tools_host_platform", return_value=("linux", "x64", host_platform)), \
+ mock.patch.object(HOSTS, "verified_managed_maven", side_effect=fake_verified), \
+ mock.patch.object(DEPENDENCIES, "_extract_runtime_archive", side_effect=fake_extract), \
+ mock.patch.object(HOSTS, "_load_dependencies_controller", return_value=DEPENDENCIES):
     result = HOSTS.ensure_managed_maven(specification, opener=opener, which=lambda *_a, **_k: None)
    self.assertEqual(mvn.resolve(), result)
    self.assertTrue(mvn.is_file())
@@ -574,7 +574,7 @@ class TemurinPartialTree7115Test(TestCase):
   with _TD() as temporary:
    data = Path(temporary)
    with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(data)}, clear=False), \
-                 mock.patch.object(HOSTS, "_load_dependencies_controller", return_value=self._controller()):
+ mock.patch.object(HOSTS, "_load_dependencies_controller", return_value=self._controller()):
     root = HOSTS.managed_temurin_root()
     root.mkdir(parents=True)
     (root / "partial").write_bytes(b"12mb-was-a-lie")
@@ -605,7 +605,7 @@ class TemurinPartialTree7115Test(TestCase):
     lock = root.parent / f"{root.name}.provision.lock"
     flag = data / "held"
     holder = subprocess.Popen(  # nosec B603 - fixed interpreter and flock script.
-     [sys.executable, "-c", """import fcntl, sys, time
+ [sys.executable, "-c", """import fcntl, sys, time
 from pathlib import Path
 p = Path(sys.argv[1])
 p.parent.mkdir(parents=True, exist_ok=True)
@@ -618,7 +618,7 @@ fcntl.flock(f.fileno(), fcntl.LOCK_EX)
 Path(sys.argv[2]).write_text('held')
 time.sleep(30)
 """, str(lock), str(flag)],
-    )
+ )
     try:
      for _ in range(50):
       if flag.is_file():
@@ -682,7 +682,7 @@ class ManagedMavenJavaHomeProbeTest(TestCase):
    _wt(mvn, "#!/bin/bash\n" "if [ -z \"${JAVA_HOME}\" ]; then echo missing>&2; exit 1; fi\n" "echo \"Apache Maven 3.9.12\"\n")
    mvn.chmod(0o755)
    with mock.patch.dict(os.environ, {"JAVA_HOME": ""}, clear=False), \
-     mock.patch.object(HOSTS, "_java_home_for_maven_probe", return_value=str(java_home)):
+ mock.patch.object(HOSTS, "_java_home_for_maven_probe", return_value=str(java_home)):
     self.assertEqual("3.9.12", HOSTS.maven_version(mvn))
  def test_maven_version_injects_managed_java_home_when_unusable(self):
   """#7558: set-but-unusable JAVA_HOME must fall back to managed JDK."""
@@ -695,14 +695,14 @@ class ManagedMavenJavaHomeProbeTest(TestCase):
    missing_home = root / "missing-jdk"
    mvn = root / "mvn"
    _wt(mvn, "#!/bin/bash\n"
-    "case \"${JAVA_HOME}\" in\n"
-    "  */missing-jdk) echo unusable>&2; exit 1;;\n"
-    "esac\n"
-    "if [ -z \"${JAVA_HOME}\" ]; then echo missing>&2; exit 1; fi\n"
-    "echo \"Apache Maven 3.9.12\"\n")
+ "case \"${JAVA_HOME}\" in\n"
+ "  */missing-jdk) echo unusable>&2; exit 1;;\n"
+ "esac\n"
+ "if [ -z \"${JAVA_HOME}\" ]; then echo missing>&2; exit 1; fi\n"
+ "echo \"Apache Maven 3.9.12\"\n")
    mvn.chmod(0o755)
    with mock.patch.dict(os.environ, {"JAVA_HOME": str(missing_home)}, clear=False), \
-     mock.patch.object(HOSTS, "_java_home_for_maven_probe", return_value=str(java_home)):
+ mock.patch.object(HOSTS, "_java_home_for_maven_probe", return_value=str(java_home)):
     self.assertEqual("3.9.12", HOSTS.maven_version(mvn))
    dead_home = root / "dead-jdk"
    (dead_home / "bin").mkdir(parents=True)
@@ -711,7 +711,7 @@ class ManagedMavenJavaHomeProbeTest(TestCase):
    dead_java.chmod(0o644)
    self.assertIsNone(HOSTS._jdk_home_if_usable(dead_home))
    with mock.patch.dict(os.environ, {"JAVA_HOME": str(dead_home)}, clear=False), \
-     mock.patch.object(HOSTS, "_java_home_for_maven_probe", return_value=str(java_home)):
+ mock.patch.object(HOSTS, "_java_home_for_maven_probe", return_value=str(java_home)):
     self.assertEqual("3.9.12", HOSTS.maven_version(mvn))
  def test_ensure_managed_maven_names_java_home_when_no_jdk_for_probe(self):
   with _TD() as temporary:
@@ -724,13 +724,13 @@ class ManagedMavenJavaHomeProbeTest(TestCase):
    mvn.chmod(0o755)
    specification = {"runtimes": {"maven": {"version": version, "minimumVersion": "3.9.0", "artifacts": {"linux-x64": {"url": "https://example.test/maven.tgz", "sha256": "a" * 64, }}, }}}
    with mock.patch.object(HOSTS, "_tools_host_platform", return_value=("linux", "x64", "linux-x64")), \
-     mock.patch.object(HOSTS, "managed_maven_root", return_value=maven_root), \
-     mock.patch.object(HOSTS, "_ambient_maven", return_value=None), \
-     mock.patch.object(HOSTS, "verified_managed_maven", return_value=None), \
-     mock.patch.object(HOSTS, "_java_home_for_maven_probe", return_value=None), \
-     mock.patch.object(HOSTS, "_load_dependencies_controller", return_value=DEPENDENCIES), \
-     mock.patch.object(HOSTS, "_runtime_contract", side_effect=lambda spec, name: spec["runtimes"][name]), \
-     mock.patch.object(HOSTS, "is_link_or_reparse", return_value=False):
+ mock.patch.object(HOSTS, "managed_maven_root", return_value=maven_root), \
+ mock.patch.object(HOSTS, "_ambient_maven", return_value=None), \
+ mock.patch.object(HOSTS, "verified_managed_maven", return_value=None), \
+ mock.patch.object(HOSTS, "_java_home_for_maven_probe", return_value=None), \
+ mock.patch.object(HOSTS, "_load_dependencies_controller", return_value=DEPENDENCIES), \
+ mock.patch.object(HOSTS, "_runtime_contract", side_effect=lambda spec, name: spec["runtimes"][name]), \
+ mock.patch.object(HOSTS, "is_link_or_reparse", return_value=False):
     with self.assertRaisesRegex(ValueError, "JAVA_HOME"):
      HOSTS.ensure_managed_maven(specification)
 if __name__ == "__main__":

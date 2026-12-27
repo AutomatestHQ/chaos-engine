@@ -67,27 +67,28 @@ def _parsed(payload: object) -> tuple[str, object, dict, str]:
         return version, payload.get("root"), files if isinstance(files, dict) else {}, commit
     return "", None, {}, ""
 _HEX_COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
+def _read_json_nofollow(path: Path, max_bytes: int = 65536) -> dict | None:
+    import stat as _s
+    if path.is_symlink(): return None
+    fd = -1
+    try:
+        fd = os.open(str(path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+        st = os.fstat(fd)
+        if not _s.S_ISREG(st.st_mode) or st.st_size > max_bytes: return None
+        with os.fdopen(fd, "rb") as fh:
+            fd = -1; raw = fh.read(max_bytes + 1)
+        doc = json.loads(raw.decode("utf-8")) if len(raw) <= max_bytes else None
+        return doc if isinstance(doc, dict) else None
+    except (OSError, UnicodeError, ValueError): return None
+    finally:
+        if fd >= 0: os.close(fd)
 def read_release_meta(root: Path | None) -> dict[str, str]:
     if root is None:
         return {}
-    import stat as _stat
     for cand in (Path(root) / "RELEASE_META.json", Path(root) / ".chaos-engine" / "RELEASE_META.json"):
-        if cand.is_symlink():
-            continue
-        fd = -1
-        try:
-            fd = os.open(str(cand), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-            st = os.fstat(fd)
-            if not _stat.S_ISREG(st.st_mode) or st.st_size > 65536:
-                continue
-            doc = json.loads(os.read(fd, 65537).decode("utf-8"))
-            if isinstance(doc, dict):
-                return {k: str(v).strip() for k, v in doc.items() if isinstance(v, (str, int, float))}
-        except (OSError, UnicodeError, ValueError):
-            continue
-        finally:
-            if fd >= 0:
-                os.close(fd)
+        doc = _read_json_nofollow(cand)
+        if doc is not None:
+            return {k: str(v).strip() for k, v in doc.items() if isinstance(v, (str, int, float))}
     return {}
 def _commits_match(installed_commit: str, target_commit: str) -> bool:
     ic = (installed_commit or "").strip().casefold()
@@ -132,11 +133,10 @@ def session_start_update_check(
     try:
         payload = (lambda: _default_fetcher(include_meta=True))() if fetcher is None else fetcher()
         remote, root, files, target_commit = _parsed(payload)
-        meta_path = version_file if version_file is not None else _version_file()
-        meta_root = meta_path.parent if meta_path.name == "VERSION" else meta_path
-        if target_commit and meta_root is not None:
-            installed_commit = read_release_meta(meta_root).get("commit", "")
-            if _commits_match(installed_commit, target_commit):
+        if target_commit and (version_file is not None or (installed is None and installed_version is None)):
+            meta_path = version_file if version_file is not None else _version_file()
+            meta_root = meta_path.parent if meta_path.name == "VERSION" else meta_path
+            if meta_root is not None and _commits_match(read_release_meta(meta_root).get("commit", ""), target_commit):
                 return "up-to-date"
         current_parts = _parts(str(current))
         remote_parts = _parts(remote)
@@ -186,13 +186,9 @@ def daily_update_check_once(
     """Run release check at most once per local calendar day under user ``state_root``."""
     marker_path = Path(state_root) / "update-check-daily.json"
     day_key = (today or time.strftime("%Y-%m-%d", time.localtime())).strip()
-    if marker_path.is_file() and not marker_path.is_symlink():
-        try:
-            loaded = json.loads(marker_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict) and str(loaded.get("date") or "") == day_key:
-                return "skipped"
-        except (OSError, UnicodeError, json.JSONDecodeError):
-            pass
+    loaded = _read_json_nofollow(marker_path)
+    if loaded is not None and str(loaded.get("date") or "") == day_key:
+        return "skipped"
     active_fetcher = fetcher if fetcher is not None else (lambda: _default_fetcher(timeout=timeout_seconds, include_meta=True))
     status = session_start_update_check(
         fetcher=active_fetcher,
@@ -225,13 +221,10 @@ def session_update_check_once(
     marker_path = Path(state_root) / "update-check-sessions.json"
     key = hashlib.sha256(sid.encode("utf-8")).hexdigest()[:16] if sid else ""
     recorded: dict[str, dict[str, object]] = {}
-    if key and marker_path.is_file():
-        try:
-            loaded = json.loads(marker_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                recorded = {str(k): v for k, v in loaded.items() if isinstance(v, dict)}
-        except (OSError, UnicodeError, json.JSONDecodeError):
-            recorded = {}
+    if key:
+        loaded = _read_json_nofollow(marker_path)
+        if loaded is not None:
+            recorded = {str(k): v for k, v in loaded.items() if isinstance(v, dict)}
         if key in recorded:
             return "skipped"
     status = session_start_update_check(
@@ -354,13 +347,8 @@ def payload_freshness_notice(
     import subprocess  # nosec B404 - fixed git argv, no shell.
     installed_root = Path(__file__).resolve().parents[1]
     target_receipt = _resolve_user_receipt_path(installed_root, receipt_path)
-    if target_receipt is None or not target_receipt.is_file():
-        return None
-    try:
-        doc = json.loads(target_receipt.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        return None
-    if not isinstance(doc, dict):
+    doc = _read_json_nofollow(target_receipt) if target_receipt is not None else None
+    if doc is None:
         return None
     installed = str(doc.get("commit") or "").strip()
     if not installed or ".." in installed or _COMMIT_ISH_RE.fullmatch(installed) is None:

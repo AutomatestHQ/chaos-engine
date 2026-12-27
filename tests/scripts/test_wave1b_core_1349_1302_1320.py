@@ -140,6 +140,8 @@ class Wave1BCoreTests(unittest.TestCase):
     wrapped = ce_ui_ignition.clamp_notice_lines("Chaos Engine install notice https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install now", cols=52)
     self.assertTrue(any(ln.startswith("https://") for ln in wrapped))
     self.assertTrue(all(len(ln) <= 51 or ln.startswith("https://") for ln in wrapped))
+    cjk=ce_ui_ignition.clamp_notice_lines("日本語テスト 日本語テスト 🚀🚀🚀🚀",cols=20)
+    self.assertGreater(len(cjk),1);self.assertTrue(all(ce_ui_ignition._cell_width(ln)<=19 for ln in cjk))
     summary = ce_ui_ignition.render_cockpit_summary(2, current_stage=1, transition="Upgrade 1 -> 2", cols=54, unicode=False)
     self.assertTrue(any("Stage 2/4" in ln for ln in summary))
     rep = BOOT_MOD.InstallReporter(stream=io.StringIO(), environ={"TERM": "xterm-256color"})

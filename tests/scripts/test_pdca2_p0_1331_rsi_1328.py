@@ -249,6 +249,11 @@ def test_1328_pre_pr_includes_readme_and_skill_doc_checks_and_warns_when_absent(
   with redirect_stderr(e4):
    assert BRAIN_CLI.pre_pr_command(HARNESS, [], lambda _r, _a: (tmp_path, []), lambda p: p) == 0
   assert ("SKILL.md description" in e4.getvalue()) is w, d
+ _wt(hi,"X=('chaos-engine','a','b','it\\'s ok')\n")
+ for d,w in (("it's ok # c",False),("it's bad # c",True)):
+  _wt(sk,f"---\nname: chaos-engine\ndescription: {d}\n---\n");e5=io.StringIO()
+  with redirect_stderr(e5):assert BRAIN_CLI.pre_pr_command(HARNESS,[],lambda _r,_a:(tmp_path,[]),lambda p:p)==0
+  assert ("SKILL.md description" in e5.getvalue()) is w,d
 
 
 def test_1328_keywords_code_refs_match_live_lifecycle_lines() -> None:

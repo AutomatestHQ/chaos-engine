@@ -1878,3 +1878,26 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
    with mock.patch.dict(os.environ,{"CHAOS_ENGINE_USER_OVERLAY":str(ov),"CHAOS_ENGINE_MEMPALACE":str(gpal)}),mock.patch.object(st,"index_documentation",side_effect=lambda t,*a,**k:cs.append(Path(t).resolve()) or orig(t,*a,**k)):
     res=domain_dsl.sync_untracked_overlay_to_stores(repo)
    self.assertTrue(res["ok"]);self.assertTrue(res["graph_json"] and Path(res["graph_json"]).is_file());self.assertIn(repo.resolve(),cs)
+def test_1384_recorded_tool_and_live_git_snapshot_scope(tmp_path:Path,monkeypatch)->None:
+ import runtime.dependencies as deps,runtime.stores as st
+ monkeypatch.setattr(deps,"resolve_greenlit_command",lambda _n:"/x/python3.12.exe")
+ assert st._recorded_tool("graphify") is None
+ monkeypatch.setattr(deps,"resolve_greenlit_command",lambda _n:"/x/python.sh")
+ assert st._recorded_tool("graphify")=="/x/python.sh"
+ snap=tmp_path/"repo"/".git"/"chaos-engine"/"store-snapshot";lock=tmp_path/"repo"/".git"/"worktrees"/"store-snapshot"/"index.lock"
+ real_is_dir=Path.is_dir
+ monkeypatch.setattr(Path,"is_dir",lambda self:False if str(self)=="/proc" else real_is_dir(self))
+ monkeypatch.setattr(st.os,"name","posix")
+ monkeypatch.setattr(st.shutil,"which",lambda c:f"/usr/bin/{c}" if c in {"ps","lsof"} else None)
+ ps_out,lsof_out="",""
+ def fake_run(cmd,**_k):
+  return subprocess.CompletedProcess(cmd,0,stdout=ps_out if cmd[0]=="ps" else lsof_out,stderr="")
+ monkeypatch.setattr(st.subprocess,"run",fake_run)
+ ps_out="999 git -C /other/repo/.git/chaos-engine/store-snapshot status\n";lsof_out="p999\nn/other/repo/.git/chaos-engine/store-snapshot\n"
+ assert not st._live_git_holds_snapshot(snap,lock)
+ ps_out=f"999 git -C {snap} status\n"
+ assert st._live_git_holds_snapshot(snap,lock)
+ ps_out="999 git status\n";lsof_out=f"p999\nn{snap}\n"
+ assert st._live_git_holds_snapshot(snap,lock)
+ ps_out="999 /usr/bin/python3 app.py\n"
+ assert not st._live_git_holds_snapshot(snap,lock)

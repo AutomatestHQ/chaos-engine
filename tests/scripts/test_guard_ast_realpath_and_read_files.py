@@ -111,5 +111,12 @@ class T(unittest.TestCase):
    f = root / "denied.txt"; f.write_text("keep", encoding="utf-8")
    self.assertEqual("", file_access_guard("Read", {"path": str(f)}, root, "s", record_reads=False))
    self.assertIn("CE_UNREAD_FILE_OVERWRITE", file_access_guard("Write", {"file_path": str(f)}, root, "s"))
+ def test_read_files_ttl_prune_and_row_cap(self):
+  import json,time;from runtime import cob_crush as cc
+  with tempfile.TemporaryDirectory() as td:
+   r=Path(td);s,f=r/"rf.json",r/"a.txt";f.write_text("x","utf-8");now=int(time.time()*1000)
+   s.write_text(json.dumps([{"session_id":"old","realpath":"/o","read_at_ms":now-cc._READ_ROW_TTL_MS-1},{"session_id":"bad","realpath":"/b"}]+[{"session_id":f"s{i}","realpath":f"/f{i}","read_at_ms":now} for i in range(cc._MAX_READ_ROWS+5)]),"utf-8")
+   cc.record_read(s,"cur",f);rows=json.loads(s.read_text("utf-8"));sids={x["session_id"] for x in rows}
+   self.assertEqual(cc._MAX_READ_ROWS,len(rows));self.assertNotIn("old",sids);self.assertNotIn("bad",sids);self.assertIn("cur",sids)
 if __name__ == "__main__":
  unittest.main()

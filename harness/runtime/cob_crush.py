@@ -123,7 +123,7 @@ def _load_read_rows(state: Path) -> list[dict]:
     try: data = json.loads(state.read_text(encoding="utf-8")) if state.is_file() else []
     except (OSError, ValueError, TypeError): return []
     return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
-_MAX_HASH_BYTES = 8 * 1024 * 1024
+_MAX_HASH_BYTES=8*1024*1024;_MAX_READ_ROWS=512;_READ_ROW_TTL_MS=86_400_000
 def record_read(state: Path, session_id: str, path: Path) -> dict:
     path, state = Path(path), Path(state)
     st = path.stat()
@@ -149,7 +149,7 @@ def record_read(state: Path, session_id: str, path: Path) -> dict:
                         time.sleep(0.01)
                 if not locked_nt:
                     raise OSError("timed out acquiring read-files lock")
-        rows = [r for r in _load_read_rows(state) if not (r.get("session_id") == session_id and r.get("realpath") == rec["realpath"])] + [rec]
+        c=rec["read_at_ms"]-_READ_ROW_TTL_MS;rows=([r for r in _load_read_rows(state) if not(r.get("session_id")==session_id and r.get("realpath")==rec["realpath"]) and type(r.get("read_at_ms")) in (int,float) and r["read_at_ms"]>=c]+[rec])[-_MAX_READ_ROWS:]
         from runtime import atomic_io
         atomic_io.atomic_write_json(state, rows, indent=None, sort_keys=False, fsync=False)
     finally:

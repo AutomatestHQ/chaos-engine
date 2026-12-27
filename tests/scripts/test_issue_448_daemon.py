@@ -260,3 +260,18 @@ def test_ask_bounds_decode_and_serve_umask(tmp_path: Path, monkeypatch) -> None:
   assert not sock.is_symlink() and stat.S_IMODE(sock.stat().st_mode) == 0o600
   stop2[0] = 400.0; t2.join(timeout=2.0)
   assert not os.path.lexists(sock)
+def test_socket_path_0700_and_short_write(tmp_path:Path,monkeypatch)->None:
+ import pytest,stat,tempfile;from hooks import hook_daemon as hd
+ if os.name=="posix" and hasattr(os,"getuid"):
+  monkeypatch.delenv("XDG_RUNTIME_DIR",raising=False);monkeypatch.setattr(tempfile,"tempdir",str(tmp_path))
+  ud=tmp_path/f"ce-uid-{os.getuid()}";assert hd.socket_path("s1").parent==ud and stat.S_IMODE(ud.lstat().st_mode)==0o700
+  bt,rd=tmp_path/"sym",tmp_path/"r";bt.mkdir();rd.mkdir();(bt/f"ce-uid-{os.getuid()}").symlink_to(rd);monkeypatch.setattr(tempfile,"tempdir",str(bt))
+  with pytest.raises(PermissionError):hd.socket_path("s1")
+ ep,calls,rw=tmp_path/"ep.json",[0],os.write
+ monkeypatch.setattr(os,"write",lambda fd,d:(calls.__setitem__(0,calls[0]+1),rw(fd,bytes(d)[:5]))[1])
+ hd._write_endpoint(ep,port=1234,token="t",pid=os.getpid())
+ assert calls[0]>1 and hd._read_endpoint(ep)["port"]==1234
+ assert not list(tmp_path.glob("ep.json.*.tmp"))
+ monkeypatch.setattr(os,"write",lambda fd,d:(_ for _ in ()).throw(OSError("full")))
+ with pytest.raises(OSError):hd._write_endpoint(tmp_path/"e2.json",port=1,token="t",pid=os.getpid())
+ assert not list(tmp_path.glob("e2.json.*.tmp"))

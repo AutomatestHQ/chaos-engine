@@ -300,7 +300,7 @@ def _recorded_tool(name: str) -> str | None:
   recorded = resolve_greenlit_command(name)
  except (OSError, ValueError):
   return None
- if recorded and name in {"graphify", "mempalace"} and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?", Path(recorded.replace("\\", "/")).stem.casefold()):
+ if recorded and name in {"graphify", "mempalace"} and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?(?:\.exe)?", Path(recorded.replace("\\", "/")).name.casefold()):
   return None
  return recorded
 _RECEIPT_UNSAFE = frozenset("&|<>^%!\r\n\x00")
@@ -690,64 +690,40 @@ def _snapshot_lock_paths(common: Path, snapshot: Path) -> list[tuple[Path, Path]
    deduped.append((item, stop))
  return deduped
 def _live_git_holds_snapshot(snapshot: Path, lock_path: Path) -> bool:
- """True when a live git process (not self) references the snapshot worktree/lock."""
- targets = {STORE_SNAPSHOT, str(snapshot), str(lock_path.parent)}
- self_pid = os.getpid()
- proc = Path("/proc")
+ """True when a live git process references snapshot/lock."""
+ tgts = {str(p) for p in (snapshot, lock_path.parent)}
+ for p in (snapshot, lock_path.parent):
+  try: tgts.add(str(p.resolve()))
+  except OSError: pass
+ hit = lambda s: any(s == t or s.startswith(t.rstrip("/\\") + os.sep) for t in tgts)
+ me, proc = os.getpid(), Path("/proc")
  if proc.is_dir():
-  for entry in proc.iterdir():
-   name = entry.name
-   if not name.isdigit() or int(name) == self_pid:
-    continue
+  for e in proc.iterdir():
+   if not e.name.isdigit() or int(e.name) == me: continue
+   try: a = [x.decode("utf-8", "replace") for x in (e / "cmdline").read_bytes().split(b"\0") if x]
+   except OSError: continue
+   if not a or Path(a[0]).name.casefold() not in {"git", "git.exe"}: continue
+   if any(t in " ".join(a) for t in tgts): return True
    try:
-    raw = (entry / "cmdline").read_bytes()
-   except OSError:
-    continue
-   if not raw:
-    continue
-   argv = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
-   if not argv:
-    continue
-   exe = Path(argv[0]).name.casefold()
-   if exe not in {"git", "git.exe"}:
-    continue
-   joined = " ".join(argv)
-   if any(tok in joined for tok in targets):
-    return True
-   try:
-    cwd_link = os.readlink(entry / "cwd")
-    if any(tok in cwd_link for tok in targets):
-     return True
-   except OSError:
-    pass
+    if hit(os.readlink(e / "cwd")): return True
+   except OSError: pass
   return False
- if os.name == "nt" or not shutil.which("ps"):
-  return True
+ if os.name == "nt" or not shutil.which("ps"): return True
  try:
-  proc_res = subprocess.run(
-   ["ps", "-ax", "-o", "pid=,args="],
-   capture_output=True,
-   text=True,
-   timeout=2,
-   check=False,
-  )
-  if proc_res.returncode != 0:
-   return True
-  for row in proc_res.stdout.splitlines():
-   stripped = row.strip()
-   if not stripped:
-    continue
-   parts = stripped.split(None, 1)
-   if len(parts) < 2 or not parts[0].isdigit() or int(parts[0]) == self_pid:
-    continue
-   cmd = parts[1]
-   if re.search(r"(?:^|[/\\])git(?:\.exe)?(?:\s|$)", cmd, re.IGNORECASE) and any(
-    tok in cmd for tok in targets
-   ):
-    return True
-  return False
- except (OSError, subprocess.SubprocessError):
-  return True
+  r = subprocess.run(["ps", "-ax", "-o", "pid=,args="], capture_output=True, text=True, timeout=2, check=False)
+  if r.returncode != 0: return True
+  pids = []
+  for row in r.stdout.splitlines():
+   p = row.strip().split(None, 1)
+   if len(p) == 2 and p[0].isdigit() and int(p[0]) != me and re.search(r"(?:^|[/\\])git(?:\.exe)?(?:\s|$)", p[1], re.I):
+    if any(t in p[1] for t in tgts): return True
+    pids.append(p[0])
+  if not pids: return False
+  lsof = shutil.which("lsof")
+  if not lsof: return True
+  c = subprocess.run([lsof, "-a", "-d", "cwd", "-Fn", "-p", ",".join(pids)], capture_output=True, text=True, timeout=2, check=False)
+  return c.returncode != 0 or any(hit(l[1:]) for l in c.stdout.splitlines() if l.startswith("n"))
+ except (OSError, subprocess.SubprocessError): return True
 def _prune_orphaned_snapshot_locks(common: Path, snapshot: Path) -> list[Path]:
  """Safely remove orphaned snapshot index.lock files under refresh_lock (#771)."""
  import stat
