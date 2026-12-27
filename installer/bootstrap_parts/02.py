@@ -1119,6 +1119,7 @@ def is_non_actionable_doctor_component(name: str, row: Mapping[str, object]) -> 
  return (
  status in {"healthy", "compatible-legacy"}
  or (status == "absent" and impact == "optional")
+ or (str(name) == "cli-path" and status == "advisory" and impact == "optional")
  or (
  status == "sync-advisory"
  and (

@@ -1926,7 +1926,9 @@ def _optimize_user_scope(project,home,pay,*,migrate,reporter,remaining,backup_di
  return list(healed_orphans) if isinstance(healed_orphans,(list,tuple)) else []
 def _publish_user_shim(shim,args,*,home=None,data_root=None):
  quiet=bool(args is not None and (getattr(args,"quiet",False) or getattr(args,"json",False))) or os.environ.get("CHAOS_ENGINE_QUIET","").strip()=="1" or os.environ.get("CHAOS_ENGINE_JSON","").strip()=="1"
- modify=not(args is not None and getattr(args,"no_modify_path",False)) and os.environ.get("CHAOS_ENGINE_MODIFY_PATH","").strip().casefold() not in {"0","false","no","off"}
+ flag_off=bool(args is not None and getattr(args,"no_modify_path",False))
+ env_off=os.environ.get("CHAOS_ENGINE_MODIFY_PATH","").strip().casefold() in {"0","false","no","off"}
+ modify=not flag_off and not env_off
  bindir=Path(shim).parent
  target_home,target_data=home,data_root
  if target_home is None or target_data is None:
@@ -1959,11 +1961,14 @@ def _publish_user_shim(shim,args,*,home=None,data_root=None):
   if not quiet:
    manual=str(res.get("manual") or "")
    if not modify:
-    print(f"PATH unchanged (--no-modify-path). Add manually: {manual} (then open a new shell).")
+    why="--no-modify-path" if flag_off else "CHAOS_ENGINE_MODIFY_PATH=0"
+    msg=manual if manual.startswith("Add ") else f"Add manually: {manual}"
+    print(f"PATH unchanged ({why}). {msg} (then open a new shell).")
    elif res.get("modified"):
     print(f"Added PATH entry ({manual}) to {', '.join(res['modified'])}. Open a new shell to use `chaos-engine`.")
    elif res.get("skipped") and not res.get("unchanged"):
-    print(f"Skipped symlink shell profile(s): {', '.join(res['skipped'])}. Add manually: {manual} (then open a new shell).")
+    msg=manual if manual.startswith("Add ") else f"Add manually: {manual}"
+    print(f"Skipped symlink shell profile(s): {', '.join(res['skipped'])}. {msg} (then open a new shell).")
   return res
  return None
 def _migrate_project_to_user(inst,project):

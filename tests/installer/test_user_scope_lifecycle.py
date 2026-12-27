@@ -549,7 +549,7 @@ def test_issue_1351_user_path_wiring_doctor_and_uninstall(installer,tmp_path,mon
  shim.write_text("#!/bin/sh\necho ok-shim\n",encoding=U);shim.chmod(0o755)
  alias.write_text("#!/bin/sh\n# chaos-engine-alias-v1\nexec \"$(dirname \"$0\")/chaosengine-harness\" \"$@\"\n",encoding=U);alias.chmod(0o755)
  # Pre-existing user content in .bashrc must be preserved across install/reinstall/uninstall.
- bashrc=home/".bashrc";bashrc.write_text("export USER_CUSTOM=1\n",encoding=U)
+ bashrc=home/".bashrc";bashrc.write_text("export USER_CUSTOM=1\n",encoding=U);bashrc.chmod(0o644)
  (home/".config"/"fish").mkdir(parents=True)
  monkeypatch.setenv("HOME",str(home))
  monkeypatch.setenv("SHELL","/bin/zsh")
@@ -602,18 +602,39 @@ def test_issue_1351_user_path_wiring_doctor_and_uninstall(installer,tmp_path,mon
  assert cp["status"]=="advisory" and cp["taskImpact"]=="optional" and cp["code"]=="CE_CLI_NOT_ON_PATH" and "fixNext" in cp
  monkeypatch.setenv("PATH",f"{bindir}{os.pathsep}/usr/bin:/bin")
  assert "cli-path" not in user_layer.doctor_user_scope(probe_hooks=False)["components"]
- # 5. Symlink profile is skipped and newline injection is rejected.
+ # 5. Symlink profile, unnormalized home, arbitrary receipt deletion, mode preservation, marker safety, and bad PATH chars.
  h3=tmp_path/"home3";h3.mkdir();target=tmp_path/"real_profile";target.write_text("# keep\n",encoding=U)
  (h3/".profile").symlink_to(target)
  res_sym=um.wire_user_bin_path(h3,bindir,shell="/bin/bash",os_name="posix")
  assert str(h3/".profile") in res_sym["skipped"] and target.read_text(encoding=U)=="# keep\n"
- with pytest.raises(ValueError,match="control character"):
+ assert um._has_symlink_ancestor(h3/".profile",tmp_path/"x"/".."/"home3") is True
+ assert um._has_symlink_ancestor(tmp_path/"outside.sh",h3) is True
+ outside=tmp_path/"outside_file.sh";outside.write_text(f"{um.PATH_BLOCK_START}\nx\n{um.PATH_BLOCK_END}\n",encoding=U)
+ bad_data=tmp_path/"baddata";bad_data.mkdir()
+ (bad_data/um.USER_PATH_RECEIPT_NAME).write_text(json.dumps({"schema":1,"files":[{"path":str(outside),"created":True}]}),encoding=U)
+ fish_keep=h3/".config"/"fish"/"conf.d"/"chaos-engine.fish";fish_keep.parent.mkdir(parents=True)
+ fish_keep.write_text(f"{um.PATH_BLOCK_START}\nfish_add_path /x\n{um.PATH_BLOCK_END}\n",encoding=U)
+ um.remove_user_bin_path(h3,data_root=bad_data,os_name="posix")
+ assert outside.exists() and fish_keep.exists()
+ unclosed=f"{um.PATH_BLOCK_START}\nexport USER_IMPORTANT=1\n"
+ assert "export USER_IMPORTANT=1" in um._replace_path_block(unclosed,f"{um.PATH_BLOCK_START}\nnew\n{um.PATH_BLOCK_END}\n")
+ assert um._strip_path_block(unclosed)==(unclosed,False)
+ inline=f'echo "{um.PATH_BLOCK_START}"\nexport KEEP=1\necho "{um.PATH_BLOCK_END}"\n'
+ assert um._strip_path_block(inline)==(inline,False)
+ trailing=f"{um.PATH_BLOCK_START}\nx\n{um.PATH_BLOCK_END}; export Y=1\n"
+ assert um._strip_path_block(trailing)==(trailing,False)
+ assert (bashrc.stat().st_mode & 0o777)==0o644
+ with pytest.raises(ValueError,match="control character or colon"):
   um.format_path_export_line(tmp_path/"bad\npath",h3)
+ with pytest.raises(ValueError,match="control character or colon"):
+  um.format_path_export_line(tmp_path/"a:b"/"bin",h3)
+ assert "$HOME/." not in um.format_path_export_line(h3,h3)
  # 6. uninstall removes marked blocks, keeps user edits, and deletes created-empty files.
  receipt=data/"user-receipt.json";receipt.write_text(json.dumps({"scope":"user","commit":"","files":[]}),encoding=U)
  user_layer.uninstall_user_layer(home)
  assert "export USER_CUSTOM=1" in bashrc.read_text(encoding=U)
  assert um.PATH_BLOCK_START not in bashrc.read_text(encoding=U)
+ assert (bashrc.stat().st_mode & 0o777)==0o644
  assert not (home/".profile").exists()
  assert not (home/".zshrc").exists()
  assert not fish_p.exists()

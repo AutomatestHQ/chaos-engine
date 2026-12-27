@@ -1681,7 +1681,14 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
             "fixNext": "Run `chaosengine-harness heal` or reinstall cleanly with `--scope user`.",
         }
     if not bin_dir_on_path(data / "bin"):
-        _hint = f'Add "{data / "bin"}" to user PATH' if os.name == "nt" else f"Add `{format_path_export_line(data / 'bin', user_home())}` to your shell profile"
+        _is_fish = Path(os.environ.get("SHELL", "")).name.casefold() == "fish"
+        if os.name == "nt":
+            _hint = f'Add "{data / "bin"}" to user PATH'
+        else:
+            try:
+                _hint = f"Add `{format_path_export_line(data / 'bin', user_home(), fish=_is_fish)}` to your shell profile"
+            except ValueError:
+                _hint = f'Add "{data / "bin"}" to PATH'
         components["cli-path"] = {
             "status": "advisory",
             "taskImpact": "optional",
@@ -1857,7 +1864,8 @@ def is_non_actionable_doctor_component(name: str, row: Mapping[str, object]) -> 
     fix_next = str(row.get("fixNext") or "").strip().lower()
     return (
         status in {"healthy", "compatible-legacy"}
-        or (status in {"absent", "advisory"} and impact == "optional")
+        or (status == "absent" and impact == "optional")
+        or (str(name) == "cli-path" and status == "advisory" and impact == "optional")
         or (
             status == "sync-advisory"
             and (
