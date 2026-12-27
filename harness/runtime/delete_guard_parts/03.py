@@ -203,45 +203,56 @@ def ce_managed_revert_allows(path: Path, *, primary: Path | None = None) -> bool
     """
     return False
 def _live_git_for_dir(g: Path, s: Path) -> bool:
- tgts = {os.path.abspath(p) for p in (g, s)}
- for p in (g, s):
+ roots, tgts = [g, s], set()
+ if g.parent.name == "worktrees" and (gd := g / "gitdir").is_file() and not gd.is_symlink():
+  try:
+   if (raw := gd.read_text(encoding="utf-8", errors="replace").strip()): roots.append(((rp := Path(raw)) if rp.is_absolute() else g / rp).parent)
+  except OSError: pass
+ for p in roots:
+  tgts.add(os.path.abspath(p))
   try: tgts.add(str(p.resolve()))
   except OSError: pass
- me, proc = os.getpid(), Path("/proc")
+ hit = lambda x: any(x == t or x.startswith(t.rstrip("/\\") + os.sep) for t in tgts)
+ tok_hit = lambda ts: any(hit(v) for t in ts for v in (t, t.split("=", 1)[-1]))
+ me, proc, sr = os.getpid(), Path("/proc"), lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=2, check=False)
  if proc.is_dir():
   for e in proc.iterdir():
    if not e.name.isdigit() or int(e.name) == me: continue
    try: a = [x.decode("utf-8", "replace") for x in (e / "cmdline").read_bytes().split(b"\0") if x]
    except OSError: continue
    if not a or Path(a[0]).name.casefold() not in {"git", "git.exe"}: continue
-   if any(t in " ".join(a) for t in tgts): return True
+   if tok_hit(a): return True
    try:
-    c = os.readlink(e / "cwd")
-    if any(c == t or c.startswith(t.rstrip("/\\") + os.sep) for t in tgts): return True
+    if hit(os.readlink(e / "cwd")): return True
    except OSError: pass
   return False
- if os.name == "nt" or not shutil.which("ps"): return False
  try:
-  r = subprocess.run(["ps", "-ax", "-o", "pid=,args="], capture_output=True, text=True, timeout=2, check=False)
-  return r.returncode == 0 and any(len(p) == 2 and p[0].isdigit() and int(p[0]) != me and re.search(r"(?:^|[/\\])git(?:\.exe)?(?:\s|$)", p[1], re.I) and any(t in p[1] for t in tgts) for p in (w.strip().split(None, 1) for w in r.stdout.splitlines()))
- except (OSError, subprocess.SubprocessError): return False
+  if os.name == "nt": return (r := sr(["tasklist", "/FI", "IMAGENAME eq git.exe", "/FO", "CSV", "/NH"])).returncode != 0 or "git.exe" in r.stdout.lower()
+  if not shutil.which("ps") or (r := sr(["ps", "-ax", "-o", "pid=,args="])).returncode != 0: return True
+  pids = []
+  for p in (w.strip().split(None, 1) for w in r.stdout.splitlines()):
+   if len(p) != 2 or not p[0].isdigit() or int(p[0]) == me or not re.search(r"^(?:[^\s]*[/\\])?git(?:\.exe)?(?:\s|$)", p[1], re.I): continue
+   try: ts = shlex.split(p[1])
+   except ValueError: ts = p[1].split()
+   if tok_hit(ts): return True
+   pids.append(p[0])
+  return bool(pids) and (not (lsof := shutil.which("lsof")) or (c := sr([lsof, "-a", "-d", "cwd", "-Fn", "-p", ",".join(pids)])).returncode != 0 or any(hit(ln[1:]) for ln in c.stdout.splitlines() if ln.startswith("n")))
+ except (OSError, subprocess.SubprocessError): return True
 def _is_stale_git_index_lock(path: Path, mode: int) -> bool:
  """Allow removing a stale 0-byte git index.lock file only."""
- if path.name != "index.lock" or not stat.S_ISREG(mode): return False
- par = path.parent
+ if path.name != "index.lock" or not stat.S_ISREG(mode) or ".." in path.parts: return False
+ p = Path(os.path.abspath(path)); par = p.parent
  if par.name != ".git" and not (par.parent.name == "worktrees" and par.parent.parent.name == ".git"): return False
- stop = par.parent if par.name == ".git" else par.parent.parent.parent
- cur, st = path, None
+ stop, cur, st = (par.parent if par.name == ".git" else par.parent.parent.parent), p, None
  while True:
   try: ls = os.lstat(cur)
   except OSError: return False
-  if stat.S_ISLNK(ls.st_mode): return False
-  if st is None: st = ls
+  if stat.S_ISLNK(ls.st_mode) or bool(getattr(cur, "is_junction", lambda: False)()): return False
+  st = ls if st is None else st
   if cur == stop or cur.parent == cur: break
   cur = cur.parent
  if not st or not stat.S_ISREG(st.st_mode) or st.st_size or time.time() - st.st_mtime < 30.0: return False
- r = _git(par, "rev-parse", "--is-inside-git-dir")
- return r.returncode == 0 and r.stdout.strip() == "true" and not _live_git_for_dir(par, stop)
+ return (r := _git(par, "rev-parse", "--is-inside-git-dir")).returncode == 0 and r.stdout.strip() == "true" and not _live_git_for_dir(par, stop)
 def path_reason(path: Path, project: Path | None = None, rev: str | None = None) -> str:
     """
     Empty string when deleting ``path`` loses nothing; else the refusal reason.

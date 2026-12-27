@@ -691,6 +691,7 @@ def _snapshot_lock_paths(common: Path, snapshot: Path) -> list[tuple[Path, Path]
  return deduped
 def _live_git_holds_snapshot(snapshot: Path, lock_path: Path) -> bool:
  """True when a live git process references snapshot/lock."""
+ import shlex
  tgts = {str(p) for p in (snapshot, lock_path.parent)}
  for p in (snapshot, lock_path.parent):
   try: tgts.add(str(p.resolve()))
@@ -703,7 +704,7 @@ def _live_git_holds_snapshot(snapshot: Path, lock_path: Path) -> bool:
    try: a = [x.decode("utf-8", "replace") for x in (e / "cmdline").read_bytes().split(b"\0") if x]
    except OSError: continue
    if not a or Path(a[0]).name.casefold() not in {"git", "git.exe"}: continue
-   if any(t in " ".join(a) for t in tgts): return True
+   if any(hit(v) for tok in a for v in (tok, tok.split("=", 1)[-1])): return True
    try:
     if hit(os.readlink(e / "cwd")): return True
    except OSError: pass
@@ -715,8 +716,10 @@ def _live_git_holds_snapshot(snapshot: Path, lock_path: Path) -> bool:
   pids = []
   for row in r.stdout.splitlines():
    p = row.strip().split(None, 1)
-   if len(p) == 2 and p[0].isdigit() and int(p[0]) != me and re.search(r"(?:^|[/\\])git(?:\.exe)?(?:\s|$)", p[1], re.I):
-    if any(t in p[1] for t in tgts): return True
+   if len(p) == 2 and p[0].isdigit() and int(p[0]) != me and re.search(r"^(?:[^\s]*[/\\])?git(?:\.exe)?(?:\s|$)", p[1], re.I):
+    try: toks = shlex.split(p[1])
+    except ValueError: toks = p[1].split()
+    if any(hit(v) for tok in toks for v in (tok, tok.split("=", 1)[-1])): return True
     pids.append(p[0])
   if not pids: return False
   lsof = shutil.which("lsof")

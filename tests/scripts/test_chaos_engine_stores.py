@@ -1895,6 +1895,10 @@ def test_1384_recorded_tool_and_live_git_snapshot_scope(tmp_path:Path,monkeypatc
  monkeypatch.setattr(st.subprocess,"run",fake_run)
  ps_out="999 git -C /other/repo/.git/chaos-engine/store-snapshot status\n";lsof_out="p999\nn/other/repo/.git/chaos-engine/store-snapshot\n"
  assert not st._live_git_holds_snapshot(snap,lock)
+ ps_out=f"999 git -C {snap}2 status\n";lsof_out=f"p999\nn{snap}2\n"
+ assert not st._live_git_holds_snapshot(snap,lock)
+ ps_out=f"999 /usr/bin/python3 /x/git -C {snap} status\n";lsof_out=""
+ assert not st._live_git_holds_snapshot(snap,lock)
  ps_out=f"999 git -C {snap} status\n"
  assert st._live_git_holds_snapshot(snap,lock)
  ps_out="999 git status\n";lsof_out=f"p999\nn{snap}\n"

@@ -214,14 +214,14 @@ class ResidualDepsTest(unittest.TestCase):
    spec = {"schemaVersion": 3, "dependencies": {"graphify": {"executables": ["graphify"], "probe": ["graphify", "--version"]}}}
    with mock.patch.multiple(m, load_greenlit_commands=M(return_value={}), publish_user_tool_paths=mock.DEFAULT, _which_account_command=M(return_value=str(exe)), probe_account_dependency=M(return_value={"healthy": True, "version": "0.1", "detail": "ok", "launcherFallback": [str(cmd)]})):
     self.assertEqual(str(cmd.resolve()), m.discover_account_commands(spec)[1]["graphify"])
-   loc = {"graphify": {"healthy": False, "classification": "code-integrity-blocked", "sacFallbackExhausted": True, "executable": str(exe)}}
-   with po(m, "_signed_module_python", return_value=str(py)), po(m, "write_optional_store_cmd_shim") as ws:
-    self.assertEqual([], m.release_optional_store_blocks(loc, ["graphify"]))
-   self.assertEqual(str(py), loc["graphify"]["python"]); ws.assert_called_once_with(str(exe), str(py))
-   uv, err, sc = str(d / "uv.exe"), m._AccountCommandError("blocked", stderr="os error 4551", stdout=""), []
+   loc = {"graphify": {"healthy": False, "classification": "code-integrity-blocked", "sacFallbackExhausted": True, "executable": str(exe)}, "memory": {"healthy": False, "classification": "code-integrity-blocked", "sacFallbackExhausted": True, "executable": str(d / "memory.cmd")}}
+   with po(m, "_signed_module_python", return_value=str(py)) as sp, po(m, "write_optional_store_cmd_shim") as ws:
+    self.assertEqual([], m.release_optional_store_blocks(loc, ["graphify", "memory"]))
+   self.assertEqual(str(py), loc["graphify"]["python"]); ws.assert_called_once_with(str(exe), str(py)); sp.assert_called_once_with("graphify", str(exe)); self.assertNotIn("python", loc["memory"])
+   uv, err, sc, sp_py = str(d / "uv.exe"), m._AccountCommandError("blocked", stderr="os error 4551", stdout=""), [], str(d / "signed-py.exe")
    l2, c2 = {"graphify": {"executable": str(exe)}}, {"uv": uv, "npm": "npm", "graphify": str(exe)}
-   with mock.patch.multiple(m, validate_runtime_specification=mock.DEFAULT, read_account_receipt=M(side_effect=ValueError), discover_account_commands=M(side_effect=[(l2, c2), (l2, c2)]), resolve_account_actions=M(return_value={"graphify": {"action": "installed"}}), _ensure_account_prerequisites=M(return_value=(l2, c2)), _resolve_account_python=M(return_value=(str(py), "Valid", "only-system")), account_tool_plan=M(return_value={"graphify": [[uv, "tool", "install", "graphifyy"]]}), run_uv_tool_install_with_lock=M(side_effect=err), write_optional_store_cmd_shim=M(side_effect=lambda a, b: sc.append((a, b)) or str(cmd)), release_optional_store_blocks=M(return_value=[]), _run_account_mempalace_setup=mock.DEFAULT, select_account_receipt_components=M(return_value={}), write_account_receipt=M(return_value={})):
+   with mock.patch.multiple(m, validate_runtime_specification=mock.DEFAULT, read_account_receipt=M(side_effect=ValueError), discover_account_commands=M(side_effect=[(l2, c2), (l2, c2)]), resolve_account_actions=M(return_value={"graphify": {"action": "installed"}}), _ensure_account_prerequisites=M(return_value=(l2, c2)), _resolve_account_python=M(return_value=(str(py), "Valid", "only-system")), _signed_module_python=M(return_value=sp_py), account_tool_plan=M(return_value={"graphify": [[uv, "tool", "install", "graphifyy"]]}), run_uv_tool_install_with_lock=M(side_effect=err), write_optional_store_cmd_shim=M(side_effect=lambda a, b: sc.append((a, b)) or str(cmd)), release_optional_store_blocks=M(return_value=[]), _run_account_mempalace_setup=mock.DEFAULT, select_account_receipt_components=M(return_value={}), write_account_receipt=M(return_value={})):
     m.install_account_dependencies(d, spec, allow_root=True)
-   self.assertEqual([(str(exe), str(py))], sc); self.assertEqual(str(py), l2["graphify"]["python"])
+   self.assertEqual([(str(exe), sp_py)], sc); self.assertEqual(sp_py, l2["graphify"]["python"])
 if __name__ == "__main__":
  unittest.main()

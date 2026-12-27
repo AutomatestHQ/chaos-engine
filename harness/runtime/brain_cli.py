@@ -630,10 +630,10 @@ def pre_pr_command(installed_root: Path, arguments: list[str], resolve_proj, sha
     hi = proj / "harness" / "runtime" / "harness_index.py"
     if sk.is_file() and hi.is_file():
         fm = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", sk.read_text(encoding="utf-8", errors="replace"), re.S)
-        sm = re.search(r'^description:[ \t]*(?:("((?:\\.|[^"\\])*)"|\'((?:\'\'|[^\'])*)\')[ \t]*(?:#[^\r\n]*)?|([^\r\n]+))[ \t]*\r?$', fm.group(1), re.M) if fm else None
+        sm = re.search(r'^description:[ \t]*(?:("((?:\\.|[^"\\])*)"|\'((?:\'\'|[^\'])*)\')(?:[ \t]+#[^\r\n]*)?|([^\r\n]+))[ \t]*\r?$', fm.group(1), re.M) if fm else None
         sd = (re.sub(r'\\([\\"])', r'\1', sm.group(2)) if sm.group(2) is not None else sm.group(3).replace("''", "'") if sm.group(3) is not None else re.sub(r"(?:^|[ \t]+)#[^\r\n]*$", "", sm.group(4))).strip() if sm else ""
         im = re.search(r'''\(\s*(?:"chaos-engine"|'chaos-engine')\s*,\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')\s*,\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')\s*,\s*(?:"((?:\\.|[^"\\])+)"|'((?:\\.|[^'\\])+)')''', hi.read_text(encoding="utf-8", errors="replace"))
-        if sd and sd[0] not in {">", "|"} and im and sd != re.sub(r'\\(["\'\\])', r'\1', im.group(1) if im.group(1) is not None else im.group(2)).strip():
+        if sd and sd[0] not in {">", "|"} and im and sd != (re.sub(r'\\([\\"])', r'\1', im.group(1)) if im.group(1) is not None else re.sub(r"\\([\\'])", r"\1", im.group(2))).strip():
             missing_warn.append("SKILL.md description != harness_index.py")
     if missing_warn:
         print("pre-pr: warn: skipped/drift check(s): " + ", ".join(missing_warn), file=sys.stderr)

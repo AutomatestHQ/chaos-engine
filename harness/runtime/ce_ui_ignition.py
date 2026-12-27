@@ -259,7 +259,13 @@ _ANSI_CTRL_RE = re.compile(
 
 
 def _cell_width(s: str) -> int:
-    return sum(0 if unicodedata.combining(c) or unicodedata.category(c) in {"Mn","Me","Cf"} else 2 if unicodedata.east_asian_width(c) in {"W","F"} else 1 for c in s)
+    t=pw=0
+    for c in s:
+        if c=="\ufe0f" and pw==1:t+=1;pw=2;continue
+        w=0 if unicodedata.combining(c) or unicodedata.category(c) in {"Mn","Me","Cf"} else 2 if unicodedata.east_asian_width(c) in {"W","F"} else 1
+        t+=w
+        if w:pw=w
+    return t
 def clamp_notice_lines(text: str, *, cols: int = 80) -> list[str]:
     """Word-boundary wrap notice text to min(cols - 1, 76) preserving URLs on their own line."""
     width = max(19, min(int(_finite_num(cols, lo=20.0, hi=500.0)) - 1, 76))

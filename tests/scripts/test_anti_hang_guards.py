@@ -344,9 +344,9 @@ def test_round2_wizard_session_envs_and_architect_replan_payload(tmp_path: Path)
  assert architect_intake._ARCHITECT_ALLOWED_CMD.match(f'python3 {HARNESS / "tool.py"} brain explain Foo')
  assert not architect_intake._ARCHITECT_REPLAN_CMD.match('python3 /tmp/evil/tool.py architect replan --rca "fix"')
 def test_1385_gradle_and_javac(tmp_path:Path)->None:
- for c,t in (("gradle build",{}),("./gradlew assembleDebug",{"timeout_seconds":60}),("timeout 60 ./gradlew build",{}),("python3 tool.py run --timeout 60 -- ./gradlew build",{}),("./gradlew --no-daemon --daemon build",{"timeout_seconds":60}),("./gradlew --no-daemon build",{})):
+ for c,t in (("gradle build",{}),("./gradlew assembleDebug",{"timeout_seconds":60}),("timeout 60 ./gradlew build",{}),("python3 tool.py run --timeout 60 -- ./gradlew build",{}),("./gradlew --no-daemon --daemon build",{"timeout_seconds":60}),("./gradlew --no-daemon build",{}),("sh ./gradlew build",{}),("timeout 60 sh ./gradlew build",{})):
   assert "CE-CMD-BOUND-001" in _check_w2("claude","Bash",t,c),c
- for c in ("timeout 60 ./gradlew --no-daemon build","python3 tool.py run --timeout 60 -- gradle --no-daemon test","timeout 30 ./gradlew --stop","./gradlew --version","gradle -v"):
+ for c in ("timeout 60 ./gradlew --no-daemon build","timeout 60 sh ./gradlew --no-daemon build","python3 tool.py run --timeout 60 -- gradle --no-daemon test","timeout 30 ./gradlew --stop","./gradlew --version","gradle -v"):
   assert _check_w2("claude","Bash",{},c)=="",c
  from runtime import host_preflight as hp;j=tmp_path/"j";(j/"bin").mkdir(parents=True);e={"JAVA_HOME":str(j),"PYTHONPYCACHEPREFIX":"/tmp/p"}
  assert any("JRE-only" in h for h in hp.host_tuning_hints(tmp_path,environ=e,platform="linux"))
@@ -354,3 +354,5 @@ def test_1385_gradle_and_javac(tmp_path:Path)->None:
  assert hp.host_tuning_hints(tmp_path,environ=e,platform="linux")==[]
  p=tmp_path/"p";p.mkdir();(p/"build.gradle").write_text("","utf-8")
  assert any("JAVA_HOME unset" in h for h in hp.host_tuning_hints(p,environ={"PYTHONPYCACHEPREFIX":"/tmp/p"},platform="linux"))
+ ps=tmp_path/"ps";ps.mkdir();(ps/"settings.gradle").write_text("","utf-8")
+ assert "Test-Path" in (hp.jdk_javac_hint(ps,environ={},platform="win32") or "")

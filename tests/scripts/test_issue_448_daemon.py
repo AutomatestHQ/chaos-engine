@@ -265,6 +265,7 @@ def test_socket_path_0700_and_short_write(tmp_path:Path,monkeypatch)->None:
  if os.name=="posix" and hasattr(os,"getuid"):
   monkeypatch.delenv("XDG_RUNTIME_DIR",raising=False);monkeypatch.setattr(tempfile,"tempdir",str(tmp_path))
   ud=tmp_path/f"ce-uid-{os.getuid()}";assert hd.socket_path("s1").parent==ud and stat.S_IMODE(ud.lstat().st_mode)==0o700
+  monkeypatch.setenv("XDG_RUNTIME_DIR","   ");assert hd.socket_path("s1").parent==ud and hd.endpoint_path("s1").parent==ud
   bt,rd=tmp_path/"sym",tmp_path/"r";bt.mkdir();rd.mkdir();(bt/f"ce-uid-{os.getuid()}").symlink_to(rd);monkeypatch.setattr(tempfile,"tempdir",str(bt))
   with pytest.raises(PermissionError):hd.socket_path("s1")
  ep,calls,rw=tmp_path/"ep.json",[0],os.write

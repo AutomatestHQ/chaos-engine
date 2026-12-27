@@ -108,11 +108,12 @@ def jdk_javac_hint(root: Path, *, environ: Mapping[str, str] | None = None, plat
     e = os.environ if environ is None else environ
     w = (platform if platform is not None else sys.platform).strip().lower().startswith("win")
     jn = "javac.exe" if w else "javac"
+    vh = 'Test-Path "$env:JAVA_HOME\\bin\\javac.exe"' if w else 'test -x "$JAVA_HOME/bin/javac"'
     jh = str(e.get("JAVA_HOME") or "").strip()
     if jh:
         jc = Path(jh) / "bin" / jn
-        return None if jc.is_file() and (w or os.access(jc, os.X_OK)) else f'JAVA_HOME ({jh}) missing bin/{jn} (JRE-only); verify `test -x "$JAVA_HOME/bin/javac"`'
-    return 'JAVA_HOME unset; set JDK and verify `test -x "$JAVA_HOME/bin/javac"`' if any((Path(root) / m).exists() for m in ("gradlew", "build.gradle", "build.gradle.kts", "pom.xml")) else None
+        return None if jc.is_file() and (w or os.access(jc, os.X_OK)) else f"JAVA_HOME ({jh}) missing bin/{jn} (JRE-only); verify `{vh}`"
+    return f"JAVA_HOME unset; set JDK and verify `{vh}`" if any((Path(root) / m).exists() for m in ("gradlew", "mvnw", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "pom.xml")) else None
 def host_tuning_hints(
     root: Path,
     *,

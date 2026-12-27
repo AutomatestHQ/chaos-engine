@@ -606,6 +606,7 @@ def _tool_py_run_info(core):
    return core[j],core[j+2:]
  return "",[]
 def _gradle_daemon_err(toks):
+ if toks and _strip_exe(toks[0]) in _BOUND_SHELLS and len(toks)>=2 and not toks[1].startswith("-") and _strip_exe(toks[1]) in {"gradle","gradlew"}:toks=toks[1:]
  if not toks or (hd:=_strip_exe(toks[0])) not in {"gradle","gradlew"}:return ""
  rest=toks[1:]
  if _leading_help_flag(rest,hd):return ""
@@ -665,6 +666,7 @@ def _extract_shell_inner(core):
  return ""
 def _bound_target(toks):
  if not toks:return "",False,False
+ if _strip_exe(toks[0]) in _BOUND_SHELLS and len(toks)>=2 and not toks[1].startswith("-") and _strip_exe(toks[1]) in {"gradle","gradlew"}:toks=toks[1:]
  hd=_strip_exe(toks[0])
  rest=toks[1:]
  if hd not in _BOUND_SHELLS and not _BOUND_RE_PY.match(hd) and _leading_help_flag(rest,hd):
