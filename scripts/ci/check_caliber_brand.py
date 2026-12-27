@@ -235,6 +235,9 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
     findings: list[str] = []
     brand_dir = root / "docs" / "brand"
     pack_dir = root / "addons" / "design-qc" / "brand"
+    brand_escaped = brand_dir.is_symlink() or not brand_dir.resolve(strict=False).is_relative_to(root.resolve())
+    if brand_escaped:
+        return ["docs/brand: symlink or escaping brand directory rejected"]
 
     # 1. palette.json schemaVersion == 4
     palette_path = brand_dir / "palette.json"
@@ -276,7 +279,9 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
     # 4. docs/brand/brand-manifest.json bidirectional SVG coverage, SHA-256 & XML viewBox parity
     manifest_path = brand_dir / "brand-manifest.json"
     manifest_doc: object = None
-    if not manifest_path.is_file():
+    if manifest_path.is_symlink():
+        findings.append("docs/brand/brand-manifest.json: symlink manifest rejected")
+    elif not manifest_path.is_file():
         findings.append("missing docs/brand/brand-manifest.json")
     else:
         try:
@@ -290,19 +295,30 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
     if isinstance(manifest_doc, dict):
         manifest = manifest_doc
         entries: list[tuple[str, dict]] = []
-        for brand_key, brand_val in (manifest.get("first_party") or {}).items():
-            if isinstance(brand_val, dict) and isinstance(brand_val.get("assets"), dict):
-                for asset_key, asset_val in brand_val["assets"].items():
-                    if isinstance(asset_val, dict):
-                        entries.append((f"first_party.{brand_key}.{asset_key}", asset_val))
-        for client_key, client_val in (manifest.get("clients") or {}).items():
-            if isinstance(client_val, dict):
-                entries.append((f"clients.{client_key}", client_val))
+        fp_raw = manifest.get("first_party")
+        if fp_raw is not None and not isinstance(fp_raw, dict):
+            findings.append("docs/brand/brand-manifest.json: first_party must be an object")
+        else:
+            for brand_key, brand_val in (fp_raw or {}).items():
+                if isinstance(brand_val, dict) and isinstance(brand_val.get("assets"), dict):
+                    for asset_key, asset_val in brand_val["assets"].items():
+                        if isinstance(asset_val, dict):
+                            entries.append((f"first_party.{brand_key}.{asset_key}", asset_val))
+        cl_raw = manifest.get("clients")
+        if cl_raw is not None and not isinstance(cl_raw, dict):
+            findings.append("docs/brand/brand-manifest.json: clients must be an object")
+        else:
+            for client_key, client_val in (cl_raw or {}).items():
+                if isinstance(client_val, dict):
+                    entries.append((f"clients.{client_key}", client_val))
         manifest_svgs: set[str] = set()
         for label, entry in entries:
             rel_p = Path(str(entry.get("path") or "")).as_posix()
             manifest_svgs.add(rel_p)
             target = brand_dir / rel_p
+            if target.is_symlink():
+                findings.append(f"brand-manifest:{label}: symlink SVG rejected docs/brand/{rel_p}")
+                continue
             if not target.is_file():
                 findings.append(f"brand-manifest:{label}: missing docs/brand/{rel_p}")
                 continue
@@ -375,10 +391,7 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
 
     # 7. Caliber Duo v1.0.0 font manifest & Space-Separated Title Case gate (#1315)
     font_manifest_path = brand_dir / "fonts" / "caliber-duo-font-manifest.json"
-    brand_escaped = brand_dir.is_symlink() or not brand_dir.resolve(strict=False).is_relative_to(root.resolve())
-    if brand_escaped:
-        findings.append("docs/brand: symlink or escaping brand directory rejected")
-    elif not (font_manifest_path.exists() or font_manifest_path.is_symlink()):
+    if not (font_manifest_path.exists() or font_manifest_path.is_symlink()):
         if brand_dir.exists():
             findings.append("missing docs/brand/fonts/caliber-duo-font-manifest.json")
     else:
@@ -402,7 +415,7 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
                 return None, f"docs/brand/fonts/{raw_name!r}: invalid font path", str(raw_name)
             fname = raw_name
             p_rel = Path(fname)
-            if not fname or not p_rel.parts or p_rel.is_absolute() or ".." in p_rel.parts or "\\" in fname:
+            if not fname or fname.endswith("/") or not p_rel.parts or p_rel.is_absolute() or ".." in p_rel.parts or "\\" in fname:
                 return None, f"docs/brand/fonts/{fname}: invalid font path", fname
             norm = p_rel.as_posix()
             fpath = fonts_dir / fname
@@ -422,9 +435,17 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
             header_end = 12 + num_tables * 16
             if num_tables == 0 or header_end > len(traw):
                 return False
+            seen_tags: set[bytes] = set()
+            ranges: list[tuple[int, int]] = []
             for ti in range(num_tables):
                 tag, _csum, offset, length = _struct.unpack(">4sIII", traw[12 + ti * 16 : 28 + ti * 16])
-                if not all(0x20 <= b <= 0x7E for b in tag) or offset < header_end or length == 0 or offset + length > len(traw):
+                if not all(0x20 <= b <= 0x7E for b in tag) or tag in seen_tags or offset < header_end or length == 0 or offset + length > len(traw):
+                    return False
+                seen_tags.add(tag)
+                ranges.append((offset, offset + length))
+            ranges.sort()
+            for idx_r in range(1, len(ranges)):
+                if ranges[idx_r - 1][1] > ranges[idx_r][0]:
                     return False
             return True
 
@@ -437,17 +458,17 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
         elif isinstance(fm, dict):
             if fm.get("fontSuiteId") != "caliber-duo-v1":
                 findings.append(f"caliber-duo-font-manifest.json fontSuiteId={fm.get('fontSuiteId')!r}, expected 'caliber-duo-v1'")
-            pending_raw = fm.get("pendingUpstream")
             pending: set[str] = set()
-            if pending_raw is not None:
+            if "pendingUpstream" in fm:
+                pending_raw = fm.get("pendingUpstream")
                 if not isinstance(pending_raw, dict):
                     findings.append("caliber-duo-font-manifest.json: pendingUpstream must be an object")
                 else:
                     corrupt_list = pending_raw.get("corruptWoff2")
-                    if corrupt_list is not None and not isinstance(corrupt_list, list):
-                        findings.append("caliber-duo-font-manifest.json: pendingUpstream.corruptWoff2 must be a list")
+                    if not isinstance(corrupt_list, list) or not corrupt_list:
+                        findings.append("caliber-duo-font-manifest.json: pendingUpstream.corruptWoff2 must be a non-empty list")
                     else:
-                        for item in (corrupt_list or []):
+                        for item in corrupt_list:
                             if not isinstance(item, dict) or not isinstance(item.get("file"), str) or not item.get("file"):
                                 findings.append(f"caliber-duo-font-manifest.json: invalid pendingUpstream.corruptWoff2 item {item!r}")
                                 continue
@@ -466,8 +487,10 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
             seen_pairs: set[tuple[str, int]] = set()
             seen_woff_files: set[str] = set()
             seen_ttf_files: set[str] = set()
+            seen_inodes: set[tuple[int, int]] = set()
+            seen_shas: set[str] = set()
             pending_weights: set[int] = set()
-            active_woff_files: set[str] = set()
+            expected_faces: set[tuple[str, int, str]] = set()
             for font in fonts_list:
                 if not isinstance(font, dict):
                     findings.append("caliber-duo-font-manifest.json: font entry must be an object")
@@ -485,6 +508,7 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
                 woff = font.get("woff2")
                 woff_ok = False
                 woff_pending = False
+                woff_norm = ""
                 if not isinstance(woff, dict):
                     findings.append(f"caliber-duo-font-manifest.json: weight {w_val} missing woff2 object")
                 else:
@@ -495,6 +519,7 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
                         findings.append(f"docs/brand/fonts/{norm}: duplicate woff2 file reference")
                     else:
                         seen_woff_files.add(norm)
+                        woff_norm = norm
                         if norm in pending:
                             woff_pending = True
                             if fpath.is_symlink() or fpath.exists():
@@ -505,13 +530,20 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
                             findings.append(f"docs/brand/fonts/{norm}: missing valid woff2 font asset")
                         else:
                             raw = fpath.read_bytes()
+                            st_f = fpath.stat()
+                            ino = (st_f.st_dev, st_f.st_ino)
+                            sha_f = hashlib.sha256(raw).hexdigest()
                             if len(raw) < 48 or raw[:4] != b"wOF2" or _struct.unpack(">I", raw[8:12])[0] != len(raw):
                                 findings.append(f"docs/brand/fonts/{norm}: invalid woff2 magic or header length")
                             elif not _valid_size_sha(raw, woff):
                                 findings.append(f"docs/brand/fonts/{norm}: size/sha256 mismatch against manifest")
+                            elif ino in seen_inodes or sha_f in seen_shas:
+                                findings.append(f"docs/brand/fonts/{norm}: duplicate/aliased font asset content")
                             else:
+                                seen_inodes.add(ino)
+                                seen_shas.add(sha_f)
                                 woff_ok = True
-                                active_woff_files.add(norm)
+                                expected_faces.add((fam.strip(), w_val, norm))
                 ttf = font.get("ttf")
                 ttf_ok = False
                 if ttf is None:
@@ -530,20 +562,34 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
                             findings.append(f"docs/brand/fonts/{tnorm}: missing valid ttf font asset")
                         else:
                             traw = tpath.read_bytes()
+                            st_t = tpath.stat()
+                            ino_t = (st_t.st_dev, st_t.st_ino)
+                            sha_t = hashlib.sha256(traw).hexdigest()
                             if not _valid_ttf_bytes(traw):
                                 findings.append(f"docs/brand/fonts/{tnorm}: invalid ttf magic header or table directory")
                             elif not _valid_size_sha(traw, ttf):
                                 findings.append(f"docs/brand/fonts/{tnorm}: size/sha256 mismatch against manifest")
+                            elif ino_t in seen_inodes or sha_t in seen_shas:
+                                findings.append(f"docs/brand/fonts/{tnorm}: duplicate/aliased font asset content")
                             else:
+                                seen_inodes.add(ino_t)
+                                seen_shas.add(sha_t)
                                 ttf_ok = True
                 if woff_ok and ttf_ok:
                     (pending_weights if woff_pending else seen_weights).add(w_val)
+                del woff_norm
+            listed_font_files = seen_woff_files | seen_ttf_files
+            for disk_f in sorted(fonts_dir.rglob("*")):
+                if disk_f.is_file() and disk_f.suffix.lower() in {".woff2", ".ttf"}:
+                    rel_f = disk_f.relative_to(fonts_dir).as_posix()
+                    if rel_f not in listed_font_files:
+                        findings.append(f"docs/brand/fonts/{rel_f}: unlisted font asset")
             unmatched_pending = sorted(pending - seen_woff_files)
             if unmatched_pending:
                 findings.append(f"caliber-duo-font-manifest.json: pendingUpstream lists undeclared font(s): {unmatched_pending}")
             required_weights = {400, 500, 600, 700}
-            if len(pending_weights) >= len(required_weights):
-                findings.append("caliber-duo-font-manifest.json: pendingUpstream cannot exempt all required weights")
+            if len(pending_weights) > 1:
+                findings.append("caliber-duo-font-manifest.json: pendingUpstream cannot exempt more than 1 weight")
             covered_weights = seen_weights | pending_weights
             if not required_weights.issubset(covered_weights):
                 findings.append(f"caliber-duo-font-manifest.json missing required weights: {sorted(required_weights - covered_weights)}")
@@ -557,15 +603,23 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
                     except (OSError, UnicodeError) as exc:
                         findings.append(f"docs/brand/fonts/caliber-duo.css: unreadable or invalid UTF-8 ({exc})")
                     else:
-                        if "'JetBrains Mono'" not in css_text:
+                        css_nc = re.sub(r"/\*.*?\*/", "", css_text, flags=re.S)
+                        if "'JetBrains Mono'" not in css_nc:
                             findings.append("docs/brand/fonts/caliber-duo.css: missing required token \"'JetBrains Mono'\"")
-                        for w_req in sorted(required_weights - pending_weights):
-                            if f"font-weight: {w_req};" not in css_text:
-                                findings.append(f"docs/brand/fonts/caliber-duo.css: missing font-weight: {w_req};")
-                        for woff_file in sorted(active_woff_files):
-                            if woff_file not in css_text:
-                                findings.append(f"docs/brand/fonts/caliber-duo.css: missing woff2 reference {woff_file!r}")
-                        if not pending_weights and "pending clean re-upload" in css_text:
+                        found_faces: set[tuple[str, int, str]] = set()
+                        for blk in re.findall(r"@font-face\s*\{([^{}]*)\}", css_nc, flags=re.I):
+                            mf = re.search(r"font-family\s*:\s*['\"]([^'\"]+)['\"]", blk, re.I)
+                            mw = re.search(r"font-weight\s*:\s*(\d+)", blk, re.I)
+                            ms = re.search(r"url\(\s*['\"]?(?:\./)?([^'\"()]+)['\"]?\s*\)", blk, re.I)
+                            if mf and mw and ms:
+                                found_faces.add((mf.group(1).strip(), int(mw.group(1)), ms.group(1).strip()))
+                        for face in sorted(expected_faces):
+                            if face not in found_faces:
+                                findings.append(f"docs/brand/fonts/caliber-duo.css: missing @font-face {face!r}")
+                        for p_file in sorted(pending):
+                            if p_file in css_nc:
+                                findings.append(f"docs/brand/fonts/caliber-duo.css: references pending woff2 {p_file!r}")
+                        if not pending_weights and "pending clean re-upload" in css_text.casefold():
                             findings.append("docs/brand/fonts/caliber-duo.css: stale pendingUpstream comment present")
             else:
                 findings.append("docs/brand/fonts/caliber-duo.css: missing stylesheet")
@@ -581,7 +635,9 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
                 findings.append(f"docs/brand/{lockup_name}: aria-label={aria!r}, expected 'Chaos Engine'")
     if isinstance(manifest_doc, dict):
         canon = manifest_doc.get("canonicalNames")
-        if isinstance(canon, dict):
+        if not isinstance(canon, dict):
+            findings.append("brand-manifest.json: missing or invalid canonicalNames object")
+        else:
             expected_canon = {"chaos-engine": "Chaos Engine", "shaft": "SHAFT Engine", "automatest": "Automatest"}
             for k, v in expected_canon.items():
                 if canon.get(k) != v:

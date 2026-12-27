@@ -150,10 +150,12 @@ def test_wide_wordmark_and_hidpi_engine_match_generator() -> None:
 def test_caliber_brand_validator_rejects_spoofs_xss_alt_colors_and_unlisted_svgs(tmp_path) -> None:
  import hashlib
  import json
+ import shutil
  brand = tmp_path / "docs" / "brand"
  pack = tmp_path / "addons" / "design-qc" / "brand"
  brand.mkdir(parents=True)
  pack.mkdir(parents=True)
+ shutil.copytree(ROOT / "docs" / "brand" / "fonts", brand / "fonts")
  pal = {
   "schemaVersion": 4,
   "colors": {
@@ -167,7 +169,10 @@ def test_caliber_brand_validator_rejects_spoofs_xss_alt_colors_and_unlisted_svgs
   target = brand / "symbol-primary.svg"
   target.write_text(svg_text, encoding="utf-8")
   sha = hashlib.sha256(target.read_bytes()).hexdigest()
-  manifest = {"first_party": {"chaosengine": {"assets": {"symbol": {"path": "symbol-primary.svg", "viewBox": "0 0 10 10", "sha256": sha}}}}}
+  manifest = {
+   "canonicalNames": {"chaos-engine": "Chaos Engine", "shaft": "SHAFT Engine", "automatest": "Automatest"},
+   "first_party": {"chaosengine": {"assets": {"symbol": {"path": "symbol-primary.svg", "viewBox": "0 0 10 10", "sha256": sha}}}},
+  }
   (brand / "brand-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
   (pack / "MANIFEST.json").write_text(json.dumps({"files": []}), encoding="utf-8")
   extra = brand / "rogue.svg"
